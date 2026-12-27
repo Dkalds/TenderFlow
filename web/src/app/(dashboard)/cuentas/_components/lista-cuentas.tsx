@@ -47,9 +47,9 @@ function Organos({ cuenta }: { cuenta: Cuenta }) {
   // Una cuenta de un órgano que se llama como él no necesita repetirlo.
   if (organos.length === 1 && organos[0].organo_nombre === cuenta.nombre) return null;
   if (organos.length === 1) {
-    return <span className="block truncate text-tf-meta text-muted-foreground">{organos[0].organo_nombre}</span>;
+    return <span className="text-tf-meta text-muted-foreground block truncate">{organos[0].organo_nombre}</span>;
   }
-  return <span className="block text-tf-meta text-muted-foreground">{organos.length} órganos</span>;
+  return <span className="text-tf-meta text-muted-foreground block">{organos.length} órganos</span>;
 }
 
 function QueCuentan({ resumen }: { resumen: CuentasResumen }) {
@@ -61,13 +61,11 @@ function QueCuentan({ resumen }: { resumen: CuentasResumen }) {
   ];
   return (
     <details className="text-tf-meta text-muted-foreground">
-      <summary className="cursor-pointer select-none font-medium text-foreground">
-        Qué cuentan estas cifras
-      </summary>
+      <summary className="text-foreground cursor-pointer font-medium select-none">Qué cuentan estas cifras</summary>
       <dl className="mt-2 grid gap-2 sm:grid-cols-2">
         {filas.map(({ cifra, ambito }) => (
           <div key={cifra}>
-            <dt className="font-medium text-foreground">{cifra}</dt>
+            <dt className="text-foreground font-medium">{cifra}</dt>
             <dd>
               {ambito.ventana} {ambito.universo}
             </dd>
@@ -78,13 +76,7 @@ function QueCuentan({ resumen }: { resumen: CuentasResumen }) {
   );
 }
 
-export function ListaCuentas({
-  puedeEscribir,
-  onNueva,
-}: {
-  puedeEscribir: boolean;
-  onNueva?: () => void;
-}) {
+export function ListaCuentas({ puedeEscribir, onNueva }: { puedeEscribir: boolean; onNueva?: () => void }) {
   const { data, isLoading, isError, error, refetch } = useCuentas();
   const resumen = useCuentasResumen();
   const { dejarDeSeguir, pendiente } = useBajaConDeshacer();
@@ -94,7 +86,10 @@ export function ListaCuentas({
   // organización que las cuentas: hasta 2026-09-25 la lista salía de la
   // personal y las etiquetas de la activa.
   const etiquetas =
-    useEtiquetasDe("cuenta", cuentas.map((cuenta) => String(cuenta.id))).data ?? {};
+    useEtiquetasDe(
+      "cuenta",
+      cuentas.map((cuenta) => String(cuenta.id)),
+    ).data ?? {};
   const porCuenta = React.useMemo(() => {
     const mapa = new Map<number, CuentaResumen>();
     for (const fila of resumen.data?.filas ?? []) mapa.set(fila.cuenta_id, fila);
@@ -103,9 +98,7 @@ export function ListaCuentas({
 
   if (isLoading) return <ListaCuentasEsqueleto />;
   if (isError) {
-    return (
-      <PanelError title="No se pudieron cargar las cuentas" error={error} onRetry={() => void refetch()} />
-    );
+    return <PanelError title="No se pudieron cargar las cuentas" error={error} onRetry={() => void refetch()} />;
   }
 
   if (cuentas.length === 0) {
@@ -155,17 +148,12 @@ export function ListaCuentas({
             return (
               <TableRow key={cuenta.id}>
                 <TableCell className="max-w-[22rem]">
-                  <Link
-                    href={`/cuentas/${cuenta.id}`}
-                    className="block truncate font-medium hover:underline"
-                  >
+                  <Link href={`/cuentas/${cuenta.id}`} className="block truncate font-medium hover:underline">
                     {cuenta.nombre}
                   </Link>
                   <Organos cuenta={cuenta} />
                   {cuenta.nota && (
-                    <span className="block truncate text-tf-meta text-muted-foreground italic">
-                      {cuenta.nota}
-                    </span>
+                    <span className="text-tf-meta text-muted-foreground block truncate italic">{cuenta.nota}</span>
                   )}
                 </TableCell>
                 <TableCell className="text-right">
@@ -214,7 +202,10 @@ export function ListaCuentas({
                       variant="ghost"
                       size="icon-sm"
                       onClick={() =>
-                        dejarDeSeguir(cuenta, (aplicadas ?? []).map((etiqueta) => etiqueta.id))
+                        dejarDeSeguir(
+                          cuenta,
+                          (aplicadas ?? []).map((etiqueta) => etiqueta.id),
+                        )
                       }
                       disabled={pendiente}
                     >

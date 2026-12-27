@@ -27,7 +27,7 @@ export function TitularVista({
       <div className="min-w-0">
         <h1 className="sr-only">{nombre}</h1>
         <h2 className="font-display text-tf-title font-semibold text-balance">{titular ?? pregunta}</h2>
-        {detalle ? <p className="mt-1 text-tf-meta text-muted-foreground">{detalle}</p> : null}
+        {detalle ? <p className="text-tf-meta text-muted-foreground mt-1">{detalle}</p> : null}
       </div>
       {children ? <div className="flex flex-wrap items-center gap-2">{children}</div> : null}
     </div>

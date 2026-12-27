@@ -79,9 +79,7 @@ describe("PursuitEditor — esquema", () => {
     expect(screen.getByLabelText("Oferta prevista, sin IVA (€)")).toHaveValue("450,125");
     fireEvent.change(screen.getByLabelText("Oferta prevista, sin IVA (€)"), { target: { value: "450.000" } });
     fireEvent.click(screen.getByRole("button", { name: /Guardar cambios/ }));
-    await waitFor(() =>
-      expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ offer_price_eur: 450000 })),
-    );
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ offer_price_eur: 450000 })));
 
     rerender(<PursuitEditor pursuit={{ ...PURSUIT, offer_price_eur: 450000, version: 4 }} />);
     expect(screen.getByLabelText("Oferta prevista, sin IVA (€)")).toHaveValue("450000");

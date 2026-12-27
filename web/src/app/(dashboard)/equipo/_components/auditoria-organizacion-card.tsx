@@ -72,10 +72,7 @@ export function AuditoriaOrganizacionCard({ organizationId }: { organizationId: 
 
   const rastro = useAuditoriaOrganizacion(organizationId, rango, !alReves);
   const nombres = useNombresDeMiembros(organizationId);
-  const entradas = React.useMemo(
-    () => rastro.data?.pages.flatMap((pagina) => pagina.items) ?? [],
-    [rastro.data],
-  );
+  const entradas = React.useMemo(() => rastro.data?.pages.flatMap((pagina) => pagina.items) ?? [], [rastro.data]);
 
   const descargar = async () => {
     setDescargando(true);
@@ -101,13 +98,28 @@ export function AuditoriaOrganizacionCard({ organizationId }: { organizationId: 
 
   return (
     <Panel>
-      <PanelTitle title="Rastro de auditoría" hint="cambios en el equipo y su configuración, del más reciente al más antiguo" />
+      <PanelTitle
+        title="Rastro de auditoría"
+        hint="cambios en el equipo y su configuración, del más reciente al más antiguo"
+      />
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <Field label="Desde" htmlFor={idDesde} className="w-40">
-          <Input id={idDesde} type="date" value={desde} max={hasta || undefined} onChange={(e) => setDesde(e.target.value)} />
+          <Input
+            id={idDesde}
+            type="date"
+            value={desde}
+            max={hasta || undefined}
+            onChange={(e) => setDesde(e.target.value)}
+          />
         </Field>
         <Field label="Hasta" htmlFor={idHasta} className="w-40" error={alReves ? "Es anterior a «Desde»." : undefined}>
-          <Input id={idHasta} type="date" value={hasta} min={desde || undefined} onChange={(e) => setHasta(e.target.value)} />
+          <Input
+            id={idHasta}
+            type="date"
+            value={hasta}
+            min={desde || undefined}
+            onChange={(e) => setHasta(e.target.value)}
+          />
         </Field>
         <Button
           type="button"
@@ -154,7 +166,7 @@ export function AuditoriaOrganizacionCard({ organizationId }: { organizationId: 
                 const resultado = etiquetaResultado(entrada.outcome);
                 return (
                   <TableRow key={entrada.id}>
-                    <TableCell className="tf-tnum whitespace-nowrap text-tf-meta">
+                    <TableCell className="tf-tnum text-tf-meta whitespace-nowrap">
                       <time dateTime={entrada.ts}>{formatDateTime(entrada.ts)}</time>
                     </TableCell>
                     <TableCell>
@@ -166,7 +178,10 @@ export function AuditoriaOrganizacionCard({ organizationId }: { organizationId: 
                       )}
                     </TableCell>
                     <TableCell>{nombreActor(entrada, nombres)}</TableCell>
-                    <TableCell className="max-w-72 truncate font-mono text-tf-micro text-muted-foreground" title={entrada.detail}>
+                    <TableCell
+                      className="text-tf-micro text-muted-foreground max-w-72 truncate font-mono"
+                      title={entrada.detail}
+                    >
                       {entrada.detail}
                     </TableCell>
                   </TableRow>
@@ -185,7 +200,7 @@ export function AuditoriaOrganizacionCard({ organizationId }: { organizationId: 
               {rastro.isFetchingNextPage ? "Cargando…" : "Cargar más"}
             </Button>
           ) : (
-            <p className="mt-3 text-tf-meta text-muted-foreground">No hay eventos anteriores en este rango.</p>
+            <p className="text-tf-meta text-muted-foreground mt-3">No hay eventos anteriores en este rango.</p>
           )}
         </>
       )}

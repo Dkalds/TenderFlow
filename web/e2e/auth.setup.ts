@@ -14,17 +14,12 @@
  */
 
 import { test as setup, expect } from "@playwright/test";
-import {
-  ADMIN_USER,
-  DEMO_USER,
-  STORAGE_STATE_ADMIN,
-  STORAGE_STATE_USER,
-} from "./fixtures";
+import { ADMIN_USER, DEMO_USER, STORAGE_STATE_ADMIN, STORAGE_STATE_USER } from "./fixtures";
 
 async function login(
   request: import("@playwright/test").APIRequestContext,
   credentials: { email: string; password: string },
-  storagePath: string
+  storagePath: string,
 ) {
   const response = await request.post("/api/v1/auth/login", {
     data: { email: credentials.email, password: credentials.password },
@@ -33,15 +28,12 @@ async function login(
   expect(
     response.ok(),
     `Login de ${credentials.email} devolvió ${response.status()}. ` +
-      `¿Está la API viva y la BD sembrada con \`python scripts/seed_dev.py --with-predicciones\`?`
+      `¿Está la API viva y la BD sembrada con \`python scripts/seed_dev.py --with-predicciones\`?`,
   ).toBeTruthy();
 
   const state = await request.storageState();
   const sessionCookie = state.cookies.find((c) => c.name === "session");
-  expect(
-    sessionCookie,
-    "El login no dejó cookie `session`: el resto de specs no estarían autenticados."
-  ).toBeDefined();
+  expect(sessionCookie, "El login no dejó cookie `session`: el resto de specs no estarían autenticados.").toBeDefined();
 
   await request.storageState({ path: storagePath });
 }

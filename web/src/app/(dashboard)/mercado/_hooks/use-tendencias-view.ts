@@ -138,10 +138,7 @@ export function useTendenciasView() {
   const histMin = Math.min(...histBins.filter((b) => b.count > 0).map((b) => b.count), histMax);
   const useLogScale = histMax / histMin > 100;
 
-  const forecastData = useMemo<ForecastRow[]>(
-    () => splitForecastSeries(forecast?.series),
-    [forecast],
-  );
+  const forecastData = useMemo<ForecastRow[]>(() => splitForecastSeries(forecast?.series), [forecast]);
 
   return {
     series,

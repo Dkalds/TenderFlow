@@ -39,7 +39,7 @@ function Bloque({
   return (
     <section aria-labelledby={tituloId} className="flex min-w-0 flex-col">
       <p className="text-tf-body text-muted-foreground">{pregunta}</p>
-      <h3 id={tituloId} className="mt-1 font-display text-tf-title text-balance">
+      <h3 id={tituloId} className="font-display text-tf-title mt-1 text-balance">
         {consulta.isPending ? <Skeleton className="h-6 w-3/4" /> : consulta.error ? "No se pudo cargar" : conclusion}
       </h3>
       {consulta.isPending ? (
@@ -54,7 +54,7 @@ function Bloque({
       ) : (
         <>
           <div className="mt-4 space-y-4">{children}</div>
-          {origen ? <p className="mt-4 text-tf-meta text-muted-foreground">{origen}</p> : null}
+          {origen ? <p className="text-tf-meta text-muted-foreground mt-4">{origen}</p> : null}
         </>
       )}
     </section>
@@ -101,7 +101,7 @@ export function BloqueRequisitos({ pursuit }: { pursuit: Pursuit }) {
       origen={total > 0 ? "Contraste con lo que tu organización tiene declarado. No decide: informa." : undefined}
     >
       {total === 0 ? (
-        <p className="text-tf-lede font-normal text-muted-foreground">
+        <p className="text-tf-lede text-muted-foreground font-normal">
           {datos?.ficha_estado == null
             ? "Falta extraer la ficha del pliego, en la pestaña «Pliego» de la oportunidad."
             : (SIN_REQUISITOS[datos.ficha_estado] ??
@@ -117,7 +117,7 @@ export function BloqueRequisitos({ pursuit }: { pursuit: Pursuit }) {
             {ordenados.slice(0, MAX_REQUISITOS).map((item, i) => {
               const { Icono, clase, texto } = VEREDICTO[item.veredicto];
               return (
-                <li key={`${item.requisito}-${i}`} className="flex gap-2 text-tf-lede font-normal">
+                <li key={`${item.requisito}-${i}`} className="text-tf-lede flex gap-2 font-normal">
                   <Icono className={cn("mt-0.5 h-4 w-4 flex-none", clase)} aria-hidden="true" />
                   <span className="line-clamp-2 min-w-0">
                     <span className={cn("font-semibold", clase)}>{texto}: </span>
@@ -167,16 +167,16 @@ export function BloqueCompetencia({ pursuit }: { pursuit: Pursuit }) {
       }
     >
       {n == null && datos?.ofertas.sin_datos ? (
-        <p className="text-tf-lede font-normal text-muted-foreground">{datos.ofertas.sin_datos}</p>
+        <p className="text-tf-lede text-muted-foreground font-normal">{datos.ofertas.sin_datos}</p>
       ) : n != null && mediaGlobal ? (
-        <p className="text-tf-lede font-normal text-muted-foreground">
-          {datos?.cpv4 ? "El CPV no tiene muestra propia" : "El expediente no publica CPV"}. La media de todo el
-          mercado es de unas {formatNumber(n)} {n === 1 ? "oferta" : "ofertas"}.
+        <p className="text-tf-lede text-muted-foreground font-normal">
+          {datos?.cpv4 ? "El CPV no tiene muestra propia" : "El expediente no publica CPV"}. La media de todo el mercado
+          es de unas {formatNumber(n)} {n === 1 ? "oferta" : "ofertas"}.
         </p>
       ) : segmento ? (
         <div>
           <RepartoOfertas segmento={segmento} className="h-3" />
-          <p className="mt-2 text-tf-body text-muted-foreground">
+          <p className="text-tf-body text-muted-foreground mt-2">
             {formatPercent(segmento.pct_oferta_unica, 0)} de los expedientes parecidos se cerró con una sola oferta.
           </p>
         </div>
@@ -186,7 +186,9 @@ export function BloqueCompetencia({ pursuit }: { pursuit: Pursuit }) {
           <>
             Lo tiene hoy{" "}
             <strong className="font-semibold">
-              {incumbente.es_propia ? "tu organización" : (incumbente.adjudicatario ?? "un adjudicatario sin nombre publicado")}
+              {incumbente.es_propia
+                ? "tu organización"
+                : (incumbente.adjudicatario ?? "un adjudicatario sin nombre publicado")}
             </strong>
             {incumbente.baja_pct != null ? `, que lo ganó con una baja del ${formatPercent(incumbente.baja_pct)}` : ""}.
           </>
@@ -198,7 +200,7 @@ export function BloqueCompetencia({ pursuit }: { pursuit: Pursuit }) {
         <ul aria-label="Quién gana en este segmento" className="space-y-3">
           {rivales.map((rival, i) => (
             <li key={`${rival.empresa_id ?? rival.nombre}-${i}`}>
-              <div className="flex items-baseline gap-3 text-tf-lede font-normal">
+              <div className="text-tf-lede flex items-baseline gap-3 font-normal">
                 <span className="min-w-0 flex-1 truncate">{rival.nombre}</span>
                 <span className="tf-tnum font-semibold">{formatPercent(rival.cuota_pct, 0)}</span>
               </div>
@@ -252,7 +254,7 @@ export function BloquePrecio({ pursuit }: { pursuit: Pursuit }) {
       }
     >
       {central && orientativo ? (
-        <p className="text-tf-lede font-normal text-muted-foreground">
+        <p className="text-tf-lede text-muted-foreground font-normal">
           {mismoObjeto
             ? "Son muy pocos casos: toma estos precios como orientación."
             : "Estos precios salen de contratos de cualquier objeto: tómalos como orientación."}
@@ -267,7 +269,7 @@ export function BloquePrecio({ pursuit }: { pursuit: Pursuit }) {
         <ul aria-label="Escenarios de precio" className="space-y-4">
           {escenarios.map((e) => (
             <li key={e.name}>
-              <div className="flex items-baseline gap-3 text-tf-lede font-normal">
+              <div className="text-tf-lede flex items-baseline gap-3 font-normal">
                 <span className="flex-1">{ESCENARIO[e.name]}</span>
                 <span className="tf-tnum text-muted-foreground">−{formatPercent(e.discount * 100)}</span>
                 <span className="tf-tnum font-semibold">{formatCurrency(e.price_eur)}</span>
@@ -277,7 +279,7 @@ export function BloquePrecio({ pursuit }: { pursuit: Pursuit }) {
           ))}
         </ul>
       ) : (
-        <p className="text-tf-lede font-normal text-muted-foreground">
+        <p className="text-tf-lede text-muted-foreground font-normal">
           {sinImporte
             ? `${pursuit.lote_id != null ? "El lote" : "El expediente"} no publica importe, y las bajas se aplican sobre él.`
             : "Sin bajas parecidas publicadas, el precio lo fija el equipo."}

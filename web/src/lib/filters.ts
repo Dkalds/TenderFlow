@@ -318,18 +318,8 @@ export function useWithFilters(): (path: string) => string {
  * doesn't refetch on every render.
  */
 export function useFilterParams(): Record<string, string> {
-  const {
-    q,
-    rango,
-    estados,
-    ccaas,
-    tecnologias,
-    importeMin,
-    soloAbiertas,
-    procedimientos,
-    provincias,
-    importeMax,
-  } = useFilters();
+  const { q, rango, estados, ccaas, tecnologias, importeMin, soloAbiertas, procedimientos, provincias, importeMax } =
+    useFilters();
   // Serialize arrays to strings so object identity doesn't cause unnecessary recalculations
   const estadosKey = estados.join();
   const ccaasKey = ccaas.join();

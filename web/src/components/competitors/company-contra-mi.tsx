@@ -36,7 +36,15 @@
 
 import * as React from "react";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
-import { Aviso, EnlaceIr, PanelEmpty, PanelError, PanelLoading, ROTULO_DATO, Segmented } from "@/components/console/panel";
+import {
+  Aviso,
+  EnlaceIr,
+  PanelEmpty,
+  PanelError,
+  PanelLoading,
+  ROTULO_DATO,
+  Segmented,
+} from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useBatallasContraMi } from "@/hooks/use-empresa-competencia";
@@ -127,8 +135,8 @@ export function CompanyContraMi({
               role="note"
               action={<EnlaceIr href="/equipo">Declararlo en Equipo › Organización</EnlaceIr>}
             >
-              Tu organización no ha declarado su NIF, así que no sabemos cuál es tu empresa entre los
-              adjudicatarios: de un cierre perdido solo se puede afirmar que tu equipo perdió, no quién ganó.
+              Tu organización no ha declarado su NIF, así que no sabemos cuál es tu empresa entre los adjudicatarios: de
+              un cierre perdido solo se puede afirmar que tu equipo perdió, no quién ganó.
             </Aviso>
           )}
 
@@ -149,8 +157,8 @@ export function CompanyContraMi({
           ) : (
             <>
               <p className="text-tf-body">
-                <span className="font-semibold">{data.n}</span>{" "}
-                {data.n === 1 ? "expediente" : "expedientes"} en común en los {data.ventana}
+                <span className="font-semibold">{data.n}</span> {data.n === 1 ? "expediente" : "expedientes"} en común
+                en los {data.ventana}
                 {ORDEN_RESULTADOS.filter((resultado) => conteo[resultado]).map((resultado) => (
                   <span key={resultado} className="text-muted-foreground">
                     {" · "}
@@ -181,21 +189,25 @@ export function CompanyContraMi({
                       <TableCell>
                         <EnlaceFicha
                           idExterno={batalla.licitacion_id}
-                          className="font-medium transition-colors hover:text-primary"
+                          className="hover:text-primary font-medium transition-colors"
                         >
                           {truncate(batalla.titulo ?? batalla.licitacion_id, 80)}
                         </EnlaceFicha>
-                        <span className="block text-tf-meta text-muted-foreground">
+                        <span className="text-tf-meta text-muted-foreground block">
                           {batalla.organo_contratacion ?? EMPTY}
                           {batalla.importe != null && ` · ${formatCurrency(batalla.importe)}`}
                         </span>
                       </TableCell>
                       <TableCell>
-                        <Badge variant={RESULTADO_BATALLA[batalla.resultado].variant} size="sm" className="whitespace-nowrap">
+                        <Badge
+                          variant={RESULTADO_BATALLA[batalla.resultado].variant}
+                          size="sm"
+                          className="whitespace-nowrap"
+                        >
                           {RESULTADO_BATALLA[batalla.resultado].label}
                         </Badge>
                         {batalla.contradiccion && (
-                          <span className="mt-1 block text-tf-micro font-medium text-warning">
+                          <span className="text-tf-micro text-warning mt-1 block font-medium">
                             Cerrado perdido, adjudicado a tu organización
                           </span>
                         )}

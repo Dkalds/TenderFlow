@@ -48,8 +48,7 @@ export type WebhookUpdateInput = WebhookUpdate & { id: number };
 export function useWebhookEventTypes() {
   return useQuery({
     queryKey: webhookKeys.eventTypes,
-    queryFn: () =>
-      apiGet("/api/v1/webhooks/event-types").then((response) => response.event_types),
+    queryFn: () => apiGet("/api/v1/webhooks/event-types").then((response) => response.event_types),
     staleTime: 60 * 60_000,
   });
 }
@@ -135,10 +134,7 @@ export function useRotateWebhookSecret(organizationId?: number | null) {
   const qc = useQueryClient();
   return useMutation<WebhookSecretRotated, unknown, number>({
     mutationFn: (id) =>
-      apiMutate<WebhookSecretRotated>(
-        "POST",
-        conOrganizacion(`/api/v1/webhooks/${id}/rotate-secret`, organizationId),
-      ),
+      apiMutate<WebhookSecretRotated>("POST", conOrganizacion(`/api/v1/webhooks/${id}/rotate-secret`, organizationId)),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: WEBHOOKS_KEY });
     },

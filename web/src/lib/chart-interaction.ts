@@ -4,9 +4,7 @@
 
 /** Add/remove a value from a multi-select filter array (toggle semantics). */
 export function toggleValue(value: string, current: string[]): string[] {
-  return current.includes(value)
-    ? current.filter((v) => v !== value)
-    : [...current, value];
+  return current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
 }
 
 /**

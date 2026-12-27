@@ -245,7 +245,14 @@ describe("Dirección › Resultado", () => {
             titulo: "Órgano",
             media: 0.4,
             filas: [
-              { clave: "Ayuntamiento de Madrid", valor: 0.8, n: 10, intervalo_bajo: 0.49, intervalo_alto: 0.94, posicion: "por_encima" },
+              {
+                clave: "Ayuntamiento de Madrid",
+                valor: 0.8,
+                n: 10,
+                intervalo_bajo: 0.49,
+                intervalo_alto: 0.94,
+                posicion: "por_encima",
+              },
             ],
             filas_sin_base: [
               { clave: "Diputación de Soria", n: 2 },
@@ -293,9 +300,13 @@ describe("Dirección › Resultado", () => {
   });
 
   it("sin base enseña lo que la empresa ya ganó según lo publicado, o cómo llegar a verlo", async () => {
-    const historial = { nifs: 1, desde: "2023-10-09", contratos: 7, importe_eur: 900000, muestra: [
-      { licitacion_id: "ES/7", organo: "Diputación de Soria", fecha: "2025-02-01", importe_eur: 400000 },
-    ] };
+    const historial = {
+      nifs: 1,
+      desde: "2023-10-09",
+      contratos: 7,
+      importe_eur: 900000,
+      muestra: [{ licitacion_id: "ES/7", organo: "Diputación de Soria", fecha: "2025-02-01", importe_eur: 400000 }],
+    };
     apiGet.mockResolvedValue(cuadro({ cierres: 0, cierres_historico: 0, historial_publico: historial }));
     renderPage();
     const contrato = await screen.findByRole("link", { name: "Diputación de Soria" });
@@ -304,7 +315,11 @@ describe("Dirección › Resultado", () => {
     cleanup();
 
     apiGet.mockResolvedValue(
-      cuadro({ cierres: 0, cierres_historico: 0, historial_publico: { ...historial, nifs: 0, contratos: 0, muestra: [] } }),
+      cuadro({
+        cierres: 0,
+        cierres_historico: 0,
+        historial_publico: { ...historial, nifs: 0, contratos: 0, muestra: [] },
+      }),
     );
     renderPage();
     const declarar = await screen.findByRole("link", { name: "Declarar el NIF en Equipo" });
@@ -314,10 +329,22 @@ describe("Dirección › Resultado", () => {
   it("el objetivo se fija desde la propia cifra, conservando el resto de los ajustes", async () => {
     apiGet.mockResolvedValue(
       cuadro({
-        objetivo: { anio: 2026, objetivo_eur: null, ganado_eur: 300000, ganadas_sin_importe: 0, previsto_eur: 0, falta_eur: null, pct: null },
+        objetivo: {
+          anio: 2026,
+          objetivo_eur: null,
+          ganado_eur: 300000,
+          ganadas_sin_importe: 0,
+          previsto_eur: 0,
+          falta_eur: null,
+          pct: null,
+        },
       }),
     );
-    fetchWithAuth.mockResolvedValue({ organization_id: 21, tecnologias: ["SAP"], probabilidades_etapa: { submitted: 40 } });
+    fetchWithAuth.mockResolvedValue({
+      organization_id: 21,
+      tecnologias: ["SAP"],
+      probabilidades_etapa: { submitted: 40 },
+    });
     apiMutate.mockResolvedValue({ organization_id: 21 });
     renderPage();
 
@@ -338,7 +365,12 @@ describe("Dirección › Resultado", () => {
 
   it("las probabilidades observadas no se aplican solas, y al usarlas no se tocan las que no tienen base", async () => {
     const etapa = (clave: string, usada: number, observada: number | null, n: number) => ({
-      etapa: clave, usada, observada, n, ganadas: 6, n_minimo: 10,
+      etapa: clave,
+      usada,
+      observada,
+      n,
+      ganadas: 6,
+      n_minimo: 10,
     });
     apiGet.mockResolvedValue(
       cuadro({ probabilidades_etapa: [etapa("preparing", 35, 24, 25), etapa("submitted", 60, null, 8)] }),
@@ -359,7 +391,12 @@ describe("Dirección › Resultado", () => {
 
   it("cuenta aparte lo que no ganó nadie y lo que se dejó a medias", async () => {
     apiGet.mockResolvedValue(
-      cuadro({ perdidas: 2, desiertas: 3, retiradas: 6, retiradas_por_motivo: [{ motivo: "sin_capacidad", n: 6, pct: 1 }] }),
+      cuadro({
+        perdidas: 2,
+        desiertas: 3,
+        retiradas: 6,
+        retiradas_por_motivo: [{ motivo: "sin_capacidad", n: 6, pct: 1 }],
+      }),
     );
     renderPage();
 
@@ -369,12 +406,23 @@ describe("Dirección › Resultado", () => {
 
   it("con dos bandas que no se distinguen no dice que falten cierres ni que ordene bien", async () => {
     const banda = (nombre: string, ganadas: number) => ({
-      banda: nombre, abiertas: 10, resueltas: 10, ganadas, perdidas: 10 - ganadas, precision: ganadas / 10, suficiente: true,
+      banda: nombre,
+      abiertas: 10,
+      resueltas: 10,
+      ganadas,
+      perdidas: 10 - ganadas,
+      precision: ganadas / 10,
+      suficiente: true,
     });
     apiGet.mockResolvedValue(
       cuadro({
         radar_ordena_bien: null,
-        radar_quality: { minimo_por_banda: 5, pursuits_con_banda: 20, pursuits_total: 20, bandas: [banda("Caliente", 6), banda("Tibia", 5)] },
+        radar_quality: {
+          minimo_por_banda: 5,
+          pursuits_con_banda: 20,
+          pursuits_total: 20,
+          bandas: [banda("Caliente", 6), banda("Tibia", 5)],
+        },
       }),
     );
     renderPage();
@@ -430,9 +478,42 @@ describe("Dirección › otras vistas", () => {
       total_abiertas: 3,
       truncado: false,
       responsables: [
-        { user_id: 1, nombre: "Ana López", abiertas: 3, presentadas: 1, importe_en_preparacion_eur: 250000, sin_importe: 1, plazos_proximos: 1, plazos_vencidos: 4, sin_proxima_accion: 2, acciones_vencidas: 0 },
-        { user_id: 2, nombre: "Luis Pérez", abiertas: 0, presentadas: 0, importe_en_preparacion_eur: 0, sin_importe: 0, plazos_proximos: 0, plazos_vencidos: 0, sin_proxima_accion: 0, acciones_vencidas: 0 },
-        { user_id: null, nombre: null, abiertas: 1, presentadas: 0, importe_en_preparacion_eur: 0, sin_importe: 1, plazos_proximos: 0, plazos_vencidos: 0, sin_proxima_accion: 1, acciones_vencidas: 1 },
+        {
+          user_id: 1,
+          nombre: "Ana López",
+          abiertas: 3,
+          presentadas: 1,
+          importe_en_preparacion_eur: 250000,
+          sin_importe: 1,
+          plazos_proximos: 1,
+          plazos_vencidos: 4,
+          sin_proxima_accion: 2,
+          acciones_vencidas: 0,
+        },
+        {
+          user_id: 2,
+          nombre: "Luis Pérez",
+          abiertas: 0,
+          presentadas: 0,
+          importe_en_preparacion_eur: 0,
+          sin_importe: 0,
+          plazos_proximos: 0,
+          plazos_vencidos: 0,
+          sin_proxima_accion: 0,
+          acciones_vencidas: 0,
+        },
+        {
+          user_id: null,
+          nombre: null,
+          abiertas: 1,
+          presentadas: 0,
+          importe_en_preparacion_eur: 0,
+          sin_importe: 1,
+          plazos_proximos: 0,
+          plazos_vencidos: 0,
+          sin_proxima_accion: 1,
+          acciones_vencidas: 1,
+        },
       ],
     });
     renderPage();

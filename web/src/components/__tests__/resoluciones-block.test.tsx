@@ -90,10 +90,7 @@ describe("ResolucionesBlock", () => {
     expect(screen.getByText("Estimado")).toBeInTheDocument();
     expect(screen.getByText(/TACRC 123\/2024/)).toBeInTheDocument();
     expect(screen.getByText("Recurso nº R-9")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Ver resolución/ })).toHaveAttribute(
-      "href",
-      "https://example.org/res.pdf",
-    );
+    expect(screen.getByRole("link", { name: /Ver resolución/ })).toHaveAttribute("href", "https://example.org/res.pdf");
     // Second item has null sentido → falls back to "Resolución".
     expect(screen.getByText("Resolución")).toBeInTheDocument();
   });

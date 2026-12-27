@@ -21,14 +21,7 @@ vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 import { track } from "@vercel/analytics";
 import { toast } from "@/lib/toast";
-import {
-  buildExportUrl,
-  csvBlob,
-  csvCell,
-  descargarBlob,
-  neutralizarFormula,
-  triggerDownload,
-} from "@/lib/export";
+import { buildExportUrl, csvBlob, csvCell, descargarBlob, neutralizarFormula, triggerDownload } from "@/lib/export";
 
 const trackMock = vi.mocked(track);
 const toastErrorMock = vi.mocked(toast.error);
@@ -50,9 +43,7 @@ beforeEach(() => {
     liberadas.push(url);
   };
 
-  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
-    this: HTMLAnchorElement,
-  ) {
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
     anclas.push(this);
   });
 });
@@ -112,12 +103,7 @@ describe("buildExportUrl", () => {
   });
 
   it("merges extra params on top of filter params", () => {
-    const url = buildExportUrl(
-      "/api/v1/exports/download",
-      "excel",
-      { q: "obras" },
-      { scope: "all" },
-    );
+    const url = buildExportUrl("/api/v1/exports/download", "excel", { q: "obras" }, { scope: "all" });
     const params = new URLSearchParams(url.split("?")[1]);
     expect(params.get("format")).toBe("excel");
     expect(params.get("q")).toBe("obras");
@@ -125,12 +111,7 @@ describe("buildExportUrl", () => {
   });
 
   it("lets extraParams override a colliding filter param key", () => {
-    const url = buildExportUrl(
-      "/api/v1/exports/download",
-      "csv",
-      { scope: "filtered" },
-      { scope: "all" },
-    );
+    const url = buildExportUrl("/api/v1/exports/download", "csv", { scope: "filtered" }, { scope: "all" });
     const params = new URLSearchParams(url.split("?")[1]);
     expect(params.get("scope")).toBe("all");
   });
@@ -143,9 +124,7 @@ describe("buildExportUrl", () => {
 
 describe("triggerDownload", () => {
   it("pide la URL con la cookie de sesión y entrega el fichero", async () => {
-    const fetchMock = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(respuestaOk("licitaciones_20260828.csv"));
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(respuestaOk("licitaciones_20260828.csv"));
     vi.stubGlobal("fetch", fetchMock);
 
     await triggerDownload("/api/v1/exports/download?format=csv&q=obras");
@@ -159,10 +138,7 @@ describe("triggerDownload", () => {
   });
 
   it("respeta el nombre que anuncia el servidor y libera el object URL", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>().mockResolvedValue(respuestaOk("licitaciones_20260828.xlsx")),
-    );
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(respuestaOk("licitaciones_20260828.xlsx")));
 
     await triggerDownload("/api/v1/exports/download?format=excel");
 
@@ -176,10 +152,7 @@ describe("triggerDownload", () => {
   });
 
   it("mide el Excel como `xlsx` aunque se pida como `excel`", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>().mockResolvedValue(respuestaOk("licitaciones_20260828.xlsx")),
-    );
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(respuestaOk("licitaciones_20260828.xlsx")));
 
     await triggerDownload("/api/v1/exports/download?format=excel&q=SAP");
 
@@ -214,10 +187,7 @@ describe("triggerDownload", () => {
   });
 
   it("no cuenta como exportación una respuesta de error, y avisa", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>().mockResolvedValue(new Response("", { status: 422 })),
-    );
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response("", { status: 422 })));
 
     await triggerDownload("/api/v1/exports/download?format=excel");
 
@@ -230,10 +200,7 @@ describe("triggerDownload", () => {
   });
 
   it("dice que la sesión caducó ante un 401", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>().mockResolvedValue(new Response("", { status: 401 })),
-    );
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(new Response("", { status: 401 })));
 
     await triggerDownload("/api/v1/exports/download?format=csv");
 
@@ -305,20 +272,14 @@ describe("csvCell / neutralizarFormula", () => {
     car(32) + "=1", // espacio
     car(0xa0) + "@x", // espacio duro
     car(10) + "=1", // salto de línea
-  ])(
-    "deja como texto lo que Excel ejecutaría: %j",
-    (texto) => {
-      expect(neutralizarFormula(texto)).toBe(`'${texto}`);
-      expect(csvCell(texto).startsWith(`"'`)).toBe(true);
-    },
-  );
+  ])("deja como texto lo que Excel ejecutaría: %j", (texto) => {
+    expect(neutralizarFormula(texto)).toBe(`'${texto}`);
+    expect(csvCell(texto).startsWith(`"'`)).toBe(true);
+  });
 
-  it.each(["", "Obras", "a=b", "1,5", "x -y", "https://x.example/?a=1"])(
-    "no toca el texto normal: %j",
-    (texto) => {
-      expect(neutralizarFormula(texto)).toBe(texto);
-    },
-  );
+  it.each(["", "Obras", "a=b", "1,5", "x -y", "https://x.example/?a=1"])("no toca el texto normal: %j", (texto) => {
+    expect(neutralizarFormula(texto)).toBe(texto);
+  });
 
   it("entrecomilla, dobla las comillas y escribe vacío un nulo", () => {
     expect(csvCell('di "hola"')).toBe('"di ""hola"""');
@@ -338,7 +299,12 @@ describe("csvBlob", () => {
   it("separa con punto y coma y lleva el BOM, como el CSV de la API", async () => {
     // `services/exports.py::generate_csv` escribe `sep=";"` con BOM: con coma,
     // Excel en español abre el fichero entero en la columna A.
-    const bytes = new Uint8Array(await csvBlob([["a", "b"], ["x;y", 1]]).arrayBuffer());
+    const bytes = new Uint8Array(
+      await csvBlob([
+        ["a", "b"],
+        ["x;y", 1],
+      ]).arrayBuffer(),
+    );
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     expect(new TextDecoder().decode(bytes)).toBe('"a";"b"\n"x;y";"1"');
   });

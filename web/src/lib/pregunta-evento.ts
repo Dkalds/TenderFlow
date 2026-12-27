@@ -20,9 +20,7 @@ export function preguntaDeEvento(evento: {
   if (evento.event_type !== "pregunta_organo") return null;
   const { estado, texto, correccion } = evento.payload ?? {};
   return {
-    titulo:
-      (!correccion && typeof estado === "string" && PREGUNTA_LEGIBLE[estado]) ||
-      "Pregunta al órgano corregida",
+    titulo: (!correccion && typeof estado === "string" && PREGUNTA_LEGIBLE[estado]) || "Pregunta al órgano corregida",
     texto: typeof texto === "string" ? texto : null,
   };
 }

@@ -64,7 +64,7 @@ function EnlaceFicha({ href, children }: { href: string; children: React.ReactNo
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 text-tf-meta text-primary hover:underline"
+      className="text-tf-meta text-primary inline-flex items-center gap-1 hover:underline"
     >
       {children}
       <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -145,8 +145,8 @@ export function DocumentosBlock({
       <div className="mt-6 space-y-2">
         <SectionTitle as="h3">Documentos</SectionTitle>
         <p className="text-tf-meta text-muted-foreground">
-          No hemos indexado pliegos de este expediente. Pueden estar publicados en la ficha
-          de la plataforma de contratación.
+          No hemos indexado pliegos de este expediente. Pueden estar publicados en la ficha de la plataforma de
+          contratación.
         </p>
         <EnlaceFicha href={fichaUrl}>{textosFicha(fichaUrl).ver}</EnlaceFicha>
         <VersionesRetiradas documentos={retirados} />
@@ -162,8 +162,8 @@ export function DocumentosBlock({
       <SectionTitle as="h3">Documentos</SectionTitle>
       {haySinPublicar && (
         <p className="text-tf-meta text-muted-foreground">
-          PLACSP ha anunciado estos documentos, pero todavía no ha publicado el pliego: hasta que lo
-          haga, sus enlaces dan error.
+          PLACSP ha anunciado estos documentos, pero todavía no ha publicado el pliego: hasta que lo haga, sus enlaces
+          dan error.
         </p>
       )}
       <ul className="space-y-2">
@@ -179,11 +179,14 @@ export function DocumentosBlock({
             <li key={doc.id} className="flex items-start gap-2">
               <FileText
                 aria-hidden="true"
-                className={cn("mt-0.5 h-4 w-4 shrink-0", apagado ? "text-muted-foreground/60" : "text-muted-foreground")}
+                className={cn(
+                  "mt-0.5 h-4 w-4 shrink-0",
+                  apagado ? "text-muted-foreground/60" : "text-muted-foreground",
+                )}
               />
               <div className="min-w-0 flex-1">
                 {!enlace ? (
-                  <span className="break-all text-tf-body text-muted-foreground">
+                  <span className="text-tf-body text-muted-foreground break-all">
                     {doc.filename ?? etiquetaTipo(doc)}
                   </span>
                 ) : (
@@ -192,7 +195,7 @@ export function DocumentosBlock({
                     target="_blank"
                     rel="noopener noreferrer"
                     className={cn(
-                      "inline-flex items-center gap-1 break-all text-tf-body hover:underline",
+                      "text-tf-body inline-flex items-center gap-1 break-all hover:underline",
                       caducado ? "text-muted-foreground" : "text-primary",
                     )}
                   >
@@ -245,10 +248,10 @@ function VersionesRetiradas({ documentos }: { documentos: DocumentoSummary[] }) 
   if (documentos.length === 0) return null;
   return (
     <details className="text-tf-meta">
-      <summary className="w-fit cursor-pointer select-none rounded-sm text-muted-foreground hover:text-foreground">
+      <summary className="text-muted-foreground hover:text-foreground w-fit cursor-pointer rounded-sm select-none">
         {documentos.length === 1 ? "1 versión retirada" : `${documentos.length} versiones retiradas`}
       </summary>
-      <p className="mt-1.5 text-muted-foreground">
+      <p className="text-muted-foreground mt-1.5">
         {documentos.length === 1
           ? "La plataforma de origen ya no lo publica. No se usa en la ficha ni en el asistente."
           : "La plataforma de origen ya no los publica. No se usan en la ficha ni en el asistente."}
@@ -259,21 +262,21 @@ function VersionesRetiradas({ documentos }: { documentos: DocumentoSummary[] }) 
           const nombre = doc.filename ?? etiquetaTipo(doc);
           return (
             <li key={doc.id} className="flex items-start gap-2">
-              <FileText aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground/60" />
+              <FileText aria-hidden="true" className="text-muted-foreground/60 mt-0.5 h-4 w-4 shrink-0" />
               <div className="min-w-0 flex-1">
                 {enlace ? (
                   <a
                     href={enlace}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 break-all text-tf-body text-muted-foreground hover:underline"
+                    className="text-tf-body text-muted-foreground inline-flex items-center gap-1 break-all hover:underline"
                   >
                     {nombre}
                     <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                     <AvisoPestanaNueva />
                   </a>
                 ) : (
-                  <span className="break-all text-tf-body text-muted-foreground">{nombre}</span>
+                  <span className="text-tf-body text-muted-foreground break-all">{nombre}</span>
                 )}
                 <p className="text-muted-foreground">
                   {etiquetaTipo(doc)} · retirado el {formatDate(doc.retirado_at)}

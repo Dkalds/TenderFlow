@@ -34,7 +34,8 @@ test("Detalle y el tablero se acotan por etiqueta, responsable, plazo y texto, c
   // ── Preparación: el equipo, sus etiquetas y sus oportunidades ────────────
   const oid = await formarEquipo(page.request, companera, "Equipo CU-28");
   const etiqueta = async (nombre: string, color: string) =>
-    (await escribirPorApi<{ id: number }>(page.request, "POST", `/etiquetas?organization_id=${oid}`, { nombre, color })).id;
+    (await escribirPorApi<{ id: number }>(page.request, "POST", `/etiquetas?organization_id=${oid}`, { nombre, color }))
+      .id;
   const aplicar = (etiquetaId: number, objetoTipo: "favorito" | "oportunidad", objetoId: string) =>
     escribirPorApi(page.request, "POST", `/etiquetas/aplicar?organization_id=${oid}`, {
       etiqueta_id: etiquetaId,
@@ -136,9 +137,9 @@ test("Detalle y el tablero se acotan por etiqueta, responsable, plazo y texto, c
   await seVenSolo(page, [EN_41_DIAS]);
 
   // Un filtro sin nada que casar lo dice y ofrece quitarlos.
-  expect(
-    await tablero({ q: "videoconferencia", plazo: "vencido" }, () => elegir(page, plazo, "Plazo vencido")),
-  ).toBe(0);
+  expect(await tablero({ q: "videoconferencia", plazo: "vencido" }, () => elegir(page, plazo, "Plazo vencido"))).toBe(
+    0,
+  );
   await expect(page.getByText("Ninguna oportunidad con estos filtros")).toBeVisible();
   await page.getByRole("button", { name: "Quitar filtros" }).click();
   await seVenSolo(page, [VENCIDO, EN_10_DIAS, EN_20_DIAS, EN_41_DIAS]);

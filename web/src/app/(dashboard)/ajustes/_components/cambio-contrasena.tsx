@@ -44,9 +44,9 @@ export function CambioContrasena() {
   return (
     <Panel>
       <PanelTitle title="Contraseña" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
-        Al cambiarla, esta sesión sigue abierta, se cierran las demás y tus claves de API personales dejan de valer.
-        Te avisaremos por correo.
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        Al cambiarla, esta sesión sigue abierta, se cierran las demás y tus claves de API personales dejan de valer. Te
+        avisaremos por correo.
       </p>
       <form onSubmit={enviar} noValidate className="max-w-sm space-y-3">
         <Field label="Contraseña actual" htmlFor={campo("current_password")} error={errores.current_password?.message}>

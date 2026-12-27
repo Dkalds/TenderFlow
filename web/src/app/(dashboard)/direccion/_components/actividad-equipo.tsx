@@ -57,7 +57,7 @@ function FilaActividad({ item }: { item: ItemActividad }) {
         </Link>
       </p>
       {cambios.length > 0 ? (
-        <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-tf-meta" aria-label="Qué cambió">
+        <ul className="text-tf-meta flex flex-wrap gap-x-3 gap-y-0.5" aria-label="Qué cambió">
           {cambios.map((cambio) => (
             <li key={cambio.campo}>{etiquetaCambio(cambio)}</li>
           ))}
@@ -89,7 +89,7 @@ function FiltroPersona({
       value={usuario != null ? String(usuario) : TODOS}
       onValueChange={(valor) => onChange(valor === TODOS ? null : Number(valor))}
     >
-      <SelectTrigger className="h-8 w-56 text-tf-meta" aria-label="Filtrar por persona">
+      <SelectTrigger className="text-tf-meta h-8 w-56" aria-label="Filtrar por persona">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -116,10 +116,7 @@ export function ActividadEquipo({ organizationId }: { organizationId: Organizaci
 
   const feed = useActividadEquipo(organizationId, usuario);
 
-  const items = React.useMemo(
-    () => feed.data?.pages.flatMap((pagina) => pagina.items ?? []) ?? [],
-    [feed.data],
-  );
+  const items = React.useMemo(() => feed.data?.pages.flatMap((pagina) => pagina.items ?? []) ?? [], [feed.data]);
   const dias = React.useMemo(() => agruparPorDia(items, new Date(), (item) => item.cuando), [items]);
 
   return (
@@ -153,7 +150,7 @@ export function ActividadEquipo({ organizationId }: { organizationId: Organizaci
           <div className="flex flex-col gap-4">
             {dias.map((dia) => (
               <section key={dia.clave} aria-labelledby={`actividad-${dia.clave}`}>
-                <h3 id={`actividad-${dia.clave}`} className="text-tf-micro font-semibold text-muted-foreground">
+                <h3 id={`actividad-${dia.clave}`} className="text-tf-micro text-muted-foreground font-semibold">
                   {dia.etiqueta}
                 </h3>
                 <ol aria-label={`Actividad del equipo, ${dia.etiqueta.toLowerCase()}`}>

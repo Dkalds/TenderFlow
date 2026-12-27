@@ -172,13 +172,7 @@ export function FormularioRespuesta({
       </Field>
       <div className="grid gap-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
         <Field label="Respondida el" htmlFor={`${id}-dia`} error={errorFecha}>
-          <Input
-            id={`${id}-dia`}
-            type="date"
-            max={hoy}
-            value={dia}
-            onChange={(event) => setDia(event.target.value)}
-          />
+          <Input id={`${id}-dia`} type="date" max={hoy} value={dia} onChange={(event) => setDia(event.target.value)} />
         </Field>
         <Field label="Documento del expediente" htmlFor={idDocumento}>
           <Select value={documento} onValueChange={setDocumento}>

@@ -27,8 +27,6 @@ describe("WaterfallChart", () => {
   });
 
   it("accepts a custom height without throwing", () => {
-    expect(() =>
-      render(<WaterfallChart data={DATA} height={200} />),
-    ).not.toThrow();
+    expect(() => render(<WaterfallChart data={DATA} height={200} />)).not.toThrow();
   });
 });

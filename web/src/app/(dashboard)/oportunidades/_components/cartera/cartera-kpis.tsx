@@ -17,13 +17,7 @@ import { StatCell, StatStrip } from "@/components/console/panel";
 import type { CarteraResumen } from "@/hooks/use-cartera";
 import { EMPTY, formatCompactCurrency, formatNumber } from "@/lib/utils";
 
-export function CarteraKpis({
-  resumen,
-  cargando,
-}: {
-  resumen: CarteraResumen | undefined;
-  cargando: boolean;
-}) {
+export function CarteraKpis({ resumen, cargando }: { resumen: CarteraResumen | undefined; cargando: boolean }) {
   // Sin resumen (error de esa petición, con la cartera cargada) se pinta el
   // hueco, no un cero: la tabla sigue siendo útil aunque los totales fallen.
   const sinRenovacion = resumen?.sin_renovacion_preparada ?? 0;
@@ -46,9 +40,7 @@ export function CarteraKpis({
         label="Vencen en 6 meses"
         loading={cargando}
         value={resumen ? formatNumber(resumen.vencen_6_meses) : EMPTY}
-        hint={
-          resumen ? `${formatCompactCurrency(resumen.vencen_6_meses_importe_eur)} en juego` : EMPTY
-        }
+        hint={resumen ? `${formatCompactCurrency(resumen.vencen_6_meses_importe_eur)} en juego` : EMPTY}
       />
       <StatCell
         label="Sin renovación preparada"

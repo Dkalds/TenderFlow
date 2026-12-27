@@ -31,14 +31,7 @@ import {
   type TramoReparto,
 } from "./competidores-series";
 import { filterBySearch, sortCompetitors } from "./competidores-tabla";
-import type {
-  Competitor,
-  EstacionalidadEntry,
-  HeatmapEntry,
-  Lente,
-  Metrica,
-  SortKey,
-} from "./competidores-types";
+import type { Competitor, EstacionalidadEntry, HeatmapEntry, Lente, Metrica, SortKey } from "./competidores-types";
 
 export interface CompetidoresViewInput {
   competitors: Competitor[] | undefined;
@@ -97,10 +90,7 @@ export function useCompetidoresView({
   vigiladas,
 }: CompetidoresViewInput): CompetidoresView {
   const todos = competitors ?? SIN_COMPETIDORES;
-  const totales = useMemo(
-    () => ({ totalAdjudicaciones, totalEmpresas }),
-    [totalAdjudicaciones, totalEmpresas],
-  );
+  const totales = useMemo(() => ({ totalAdjudicaciones, totalEmpresas }), [totalAdjudicaciones, totalEmpresas]);
 
   const filtrados = useMemo(() => filterBySearch(todos, search), [todos, search]);
   const ordenados = useMemo(() => ordenarPorMetrica(filtrados, metrica), [filtrados, metrica]);

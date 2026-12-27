@@ -40,14 +40,8 @@ const PANTALLAS = [
 ];
 
 test.describe("Regresión visual", () => {
-  test.skip(
-    ({ browserName }) => browserName !== "chromium",
-    "Los baselines se mantienen solo para chromium"
-  );
-  test.skip(
-    !process.env.VISUAL_BASELINE,
-    "Sin baselines commiteados todavía: ver la cabecera de este fichero"
-  );
+  test.skip(({ browserName }) => browserName !== "chromium", "Los baselines se mantienen solo para chromium");
+  test.skip(!process.env.VISUAL_BASELINE, "Sin baselines commiteados todavía: ver la cabecera de este fichero");
 
   for (const { nombre, ruta } of PANTALLAS) {
     test(`${nombre} coincide con su baseline`, async ({ page }) => {
@@ -84,14 +78,8 @@ test.describe("Regresión visual", () => {
  */
 test.describe("Regresión visual de la portada", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
-  test.skip(
-    ({ browserName }) => browserName !== "chromium",
-    "Los baselines se mantienen solo para chromium"
-  );
-  test.skip(
-    !process.env.VISUAL_BASELINE,
-    "Sin baselines commiteados todavía: ver la cabecera de este fichero"
-  );
+  test.skip(({ browserName }) => browserName !== "chromium", "Los baselines se mantienen solo para chromium");
+  test.skip(!process.env.VISUAL_BASELINE, "Sin baselines commiteados todavía: ver la cabecera de este fichero");
 
   test("la portada coincide con su baseline", async ({ page }) => {
     await page.goto("/");

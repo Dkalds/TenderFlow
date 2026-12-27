@@ -45,15 +45,7 @@ function porQue(item: PipelineAgendaItem): string {
   return item.due_date ? `Plazo: ${formatDate(item.due_date)}` : "Sin fecha límite";
 }
 
-function Fila({
-  item,
-  marcada,
-  onAlternar,
-}: {
-  item: PipelineAgendaItem;
-  marcada: boolean;
-  onAlternar: () => void;
-}) {
+function Fila({ item, marcada, onAlternar }: { item: PipelineAgendaItem; marcada: boolean; onAlternar: () => void }) {
   const tituloId = React.useId();
   return (
     <li className="flex items-start gap-2 py-1.5">
@@ -64,10 +56,10 @@ function Fila({
         className="mt-0.5 h-3.5 w-3.5"
       />
       <div className="min-w-0 flex-1">
-        <span id={tituloId} className="block text-tf-meta">
+        <span id={tituloId} className="text-tf-meta block">
           {tituloDe(item)}
         </span>
-        <span className="block text-tf-micro text-muted-foreground">{porQue(item)}</span>
+        <span className="text-tf-micro text-muted-foreground block">{porQue(item)}</span>
       </div>
     </li>
   );
@@ -94,9 +86,7 @@ function Confirmacion({ items, retirando, onCancelar, onConfirmar }: Props) {
   return (
     <Dialog open onOpenChange={(abierto) => (abierto ? undefined : onCancelar())}>
       <DialogContent className="w-[460px] max-w-[calc(100vw-2rem)] p-5">
-        <DialogTitle>
-          {varias ? "Retirar como no presentadas" : "Retirar como no presentada"}
-        </DialogTitle>
+        <DialogTitle>{varias ? "Retirar como no presentadas" : "Retirar como no presentada"}</DialogTitle>
         <DialogDescription className="mt-1 mb-4">
           {varias
             ? "Desmarca la que sí se presentó: se queda en la agenda, para registrarla en su ficha."
@@ -104,7 +94,7 @@ function Confirmacion({ items, retirando, onCancelar, onConfirmar }: Props) {
         </DialogDescription>
 
         {varias && (
-          <ul className="mb-4 max-h-[40vh] divide-y divide-divider-subtle overflow-y-auto">
+          <ul className="divide-divider-subtle mb-4 max-h-[40vh] divide-y overflow-y-auto">
             {items.map((item) => (
               <Fila
                 key={claveDe(item)}
@@ -116,7 +106,7 @@ function Confirmacion({ items, retirando, onCancelar, onConfirmar }: Props) {
           </ul>
         )}
 
-        <p className="mb-4 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mb-4">
           {varias
             ? "Se cierran como retiradas, con el motivo «No presentada», y salen de la agenda. No se pueden reabrir."
             : `${
@@ -133,11 +123,7 @@ function Confirmacion({ items, retirando, onCancelar, onConfirmar }: Props) {
           {/* «Retirar» y no «Cerrar»: la X del diálogo ya se anuncia así, y dos
               botones con el mismo nombre y sentidos opuestos es justo lo que
               oye quien navega con lector de pantalla. */}
-          <Button
-            size="sm"
-            disabled={retirando || seleccion.length === 0}
-            onClick={() => onConfirmar(seleccion)}
-          >
+          <Button size="sm" disabled={retirando || seleccion.length === 0} onClick={() => onConfirmar(seleccion)}>
             {retirando
               ? "Retirando…"
               : varias && seleccion.length > 0

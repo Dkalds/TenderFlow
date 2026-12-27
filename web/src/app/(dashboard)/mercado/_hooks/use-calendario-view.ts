@@ -235,10 +235,7 @@ export function useCalendarioView() {
   // Sin ningún día con dato no se pinta una rejilla de ceros: la tarjeta cae
   // en su estado vacío, que dice lo mismo sin parecer una medición.
   const { weeks, months } = useMemo(
-    () =>
-      dayMap.size === 0
-        ? { weeks: [], months: [] }
-        : buildCalendarGrid(dayMap, selectedYear, new Date()),
+    () => (dayMap.size === 0 ? { weeks: [], months: [] } : buildCalendarGrid(dayMap, selectedYear, new Date())),
     [dayMap, selectedYear],
   );
   const monthlyData = useMemo(() => monthlyFromDays(dayMap, selectedYear), [dayMap, selectedYear]);

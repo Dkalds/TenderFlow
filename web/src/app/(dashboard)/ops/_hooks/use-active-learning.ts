@@ -108,9 +108,7 @@ export function useActiveLearning(): ActiveLearning {
         relevante: vars.relevante,
         nota: vars.nota || undefined,
         tecnologia: vars.tecnologia ?? undefined,
-        tecnologias_secundarias: vars.tecnologias_secundarias?.length
-          ? vars.tecnologias_secundarias
-          : undefined,
+        tecnologias_secundarias: vars.tecnologias_secundarias?.length ? vars.tecnologias_secundarias : undefined,
       }),
     onSuccess: (_data, vars) => {
       setDismissed((prev) => new Set(prev).add(vars.expediente));
@@ -136,9 +134,7 @@ export function useActiveLearning(): ActiveLearning {
   const activeModel = leerModeloActivo(modelInfo?.active);
   const metric = activeModel ? headlineMetric(activeModel.metrics) : null;
   const prevMetric =
-    metric && modelInfo && modelInfo.history.length > 1
-      ? modelInfo.history[1]?.metrics?.[metric.label]
-      : undefined;
+    metric && modelInfo && modelInfo.history.length > 1 ? modelInfo.history[1]?.metrics?.[metric.label] : undefined;
   const metricTrend = metric && typeof prevMetric === "number" ? metric.value - prevMetric : null;
 
   const confirmLabel = useCallback(

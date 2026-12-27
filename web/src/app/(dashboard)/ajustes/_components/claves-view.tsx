@@ -68,16 +68,13 @@ export default function ClavesView() {
       toast.error("Ponle un nombre para reconocerla después");
       return;
     }
-    crear.mutate(
-      conFeed ? { name: limpio, scopes: SCOPES_CON_FEED } : { name: limpio },
-      {
-        onSuccess: (nueva) => {
-          setReciente({ token: nueva.api_key, conFeed });
-          setNombre("");
-          setConFeed(false);
-        },
+    crear.mutate(conFeed ? { name: limpio, scopes: SCOPES_CON_FEED } : { name: limpio }, {
+      onSuccess: (nueva) => {
+        setReciente({ token: nueva.api_key, conFeed });
+        setNombre("");
+        setConFeed(false);
       },
-    );
+    });
   };
 
   return (
@@ -91,7 +88,7 @@ export default function ClavesView() {
 
       <Panel>
         <PanelTitle title="Nueva clave" as="h2" />
-        <p className="mb-3 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mb-3">
           Una clave personal actúa en tu nombre y deja de valer si cambias la contraseña. Para una integración del
           equipo, quien administra la organización puede crear una clave que no depende de nadie.
         </p>
@@ -119,9 +116,8 @@ export default function ClavesView() {
           />
           <label htmlFor="clave-con-feed" className="text-tf-meta">
             Leer también mis alertas desde un lector de feeds
-            <span className="block text-muted-foreground">
-              Al crearla verás la URL del feed, con la clave dentro, para pegarla en Feedly, Inoreader o
-              Thunderbird.
+            <span className="text-muted-foreground block">
+              Al crearla verás la URL del feed, con la clave dentro, para pegarla en Feedly, Inoreader o Thunderbird.
             </span>
           </label>
         </div>
@@ -150,7 +146,7 @@ export default function ClavesView() {
             hint="Con una clave de API, tus sistemas consultan TenderFlow sin pasar por el navegador."
           />
         ) : (
-          <ul className="divide-y divide-divider">
+          <ul className="divide-divider divide-y">
             {claves.map((clave) => (
               <ClaveFila key={clave.id} clave={clave} onRotada={(token, nota) => setReciente({ token, nota })} />
             ))}

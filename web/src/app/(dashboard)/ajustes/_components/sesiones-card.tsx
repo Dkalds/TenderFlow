@@ -46,12 +46,7 @@ export function SesionesCard() {
         as="h2"
         actions={
           hayOtras && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={cerrarOtras.isPending}
-              onClick={() => cerrarOtras.mutate()}
-            >
+            <Button size="sm" variant="outline" disabled={cerrarOtras.isPending} onClick={() => cerrarOtras.mutate()}>
               Cerrar las demás
             </Button>
           )
@@ -69,19 +64,15 @@ export function SesionesCard() {
       ) : sesiones.length === 0 ? (
         // No debería pasar —quien lee esta pantalla tiene al menos su sesión—
         // pero un estado vacío mudo sería peor que uno que dice qué significa.
-        <PanelEmpty
-          size="sm"
-          title="Sin sesiones activas"
-          hint="Solo aparecen las sesiones abiertas y sin caducar."
-        />
+        <PanelEmpty size="sm" title="Sin sesiones activas" hint="Solo aparecen las sesiones abiertas y sin caducar." />
       ) : (
-        <ul className="divide-y divide-divider">
+        <ul className="divide-divider divide-y">
           {sesiones.map((sesion) => {
             const nombre = dispositivo(sesion.user_agent);
             return (
               <li key={sesion.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
                 <div className="min-w-0">
-                  <p className="flex flex-wrap items-center gap-2 text-tf-body font-medium">
+                  <p className="text-tf-body flex flex-wrap items-center gap-2 font-medium">
                     {nombre}
                     {sesion.actual && (
                       <Badge variant="secondary" size="sm">
@@ -89,7 +80,7 @@ export function SesionesCard() {
                       </Badge>
                     )}
                   </p>
-                  <p className="mt-0.5 text-tf-meta text-muted-foreground">{detalle(sesion)}</p>
+                  <p className="text-tf-meta text-muted-foreground mt-0.5">{detalle(sesion)}</p>
                 </div>
                 {!sesion.actual && (
                   <Button

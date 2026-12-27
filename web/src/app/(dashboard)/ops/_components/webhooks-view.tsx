@@ -85,10 +85,10 @@ export function WebhooksGlobales() {
         <h2 id="ops-webhooks" className="text-tf-body font-semibold">
           Webhooks
         </h2>
-        <p className="mt-1 max-w-prose text-muted-foreground text-tf-meta">
+        <p className="text-muted-foreground text-tf-meta mt-1 max-w-prose">
           Todos los de la instancia, en solo lectura. Cada equipo gestiona los suyos desde{" "}
-          <strong className="font-medium text-foreground">Equipo › Integraciones</strong>; aquí aparecen además
-          los que no tienen organización, heredados de antes de que los webhooks tuvieran dueño.
+          <strong className="text-foreground font-medium">Equipo › Integraciones</strong>; aquí aparecen además los que
+          no tienen organización, heredados de antes de que los webhooks tuvieran dueño.
         </p>
       </div>
 

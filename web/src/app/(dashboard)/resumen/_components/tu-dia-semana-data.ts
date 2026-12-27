@@ -36,11 +36,7 @@ function diaDentroDe(hoy: Date, dias: number): Date {
   return new Date(anio, mes - 1, dia);
 }
 
-export function semanaEnCarriles(
-  items: readonly PipelineAgendaItem[],
-  hoy: Date,
-  dias = DIAS_SEMANA,
-): TramoSemana[] {
+export function semanaEnCarriles(items: readonly PipelineAgendaItem[], hoy: Date, dias = DIAS_SEMANA): TramoSemana[] {
   const tramos: TramoSemana[] = [];
 
   const vencidos = items.filter((item) => item.urgencia === "vencida");
@@ -108,11 +104,7 @@ const DIA_CORTO = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"] as const;
  * carriles, coloca por la `urgencia` y los `dias_restantes` del backend; lo
  * vencido no entra: no es de ningún día de la semana que viene.
  */
-export function diasDeLaSemana(
-  items: readonly PipelineAgendaItem[],
-  hoy: Date,
-  dias = DIAS_SEMANA,
-): DiaSemana[] {
+export function diasDeLaSemana(items: readonly PipelineAgendaItem[], hoy: Date, dias = DIAS_SEMANA): DiaSemana[] {
   return Array.from({ length: dias + 1 }, (_, dia) => {
     const fecha = diaDentroDe(hoy, dia);
     const n = items.filter((item) =>

@@ -9,8 +9,24 @@ import {
 } from "@/components/charts/tecnologias-charts";
 
 const VOLUME = [
-  { tecnologia: "IA", count: 30, importe: 500000, importe_medio: 16000, pct: 40, pct_adjudicado: 20, _color: "#4f46e5" },
-  { tecnologia: "Cloud", count: 20, importe: 300000, importe_medio: 15000, pct: 25, pct_adjudicado: 12, _color: "#059669" },
+  {
+    tecnologia: "IA",
+    count: 30,
+    importe: 500000,
+    importe_medio: 16000,
+    pct: 40,
+    pct_adjudicado: 20,
+    _color: "#4f46e5",
+  },
+  {
+    tecnologia: "Cloud",
+    count: 20,
+    importe: 300000,
+    importe_medio: 15000,
+    pct: 25,
+    pct_adjudicado: 12,
+    _color: "#059669",
+  },
 ];
 
 describe("tecnologias charts", () => {

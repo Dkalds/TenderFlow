@@ -194,9 +194,7 @@ export const ICONOS: Record<IconoAgenda, LucideIcon> = {
 };
 
 export function claseDeIcono(item: PipelineAgendaItem): IconoAgenda {
-  return item.kind === "contrato" && item.due_kind === "relicitacion"
-    ? "relicitacion"
-    : item.kind;
+  return item.kind === "contrato" && item.due_kind === "relicitacion" ? "relicitacion" : item.kind;
 }
 
 const ETIQUETA_POR_KIND: Record<AgendaKind, string> = {
@@ -239,8 +237,7 @@ export function destinoDe(item: PipelineAgendaItem): string {
   if (esRevisionDeContrato(item)) {
     return `/oportunidades?vista=cartera&obligaciones=${item.pursuit_id}`;
   }
-  const pursuit =
-    item.kind === "contrato" ? (item.renovacion_pursuit_id ?? item.pursuit_id) : item.pursuit_id;
+  const pursuit = item.kind === "contrato" ? (item.renovacion_pursuit_id ?? item.pursuit_id) : item.pursuit_id;
   if (pursuit != null && item.kind !== "senal" && item.kind !== "renovacion") {
     return `/oportunidades/${pursuit}`;
   }
@@ -288,9 +285,7 @@ export function tareasAnidadas(filas: readonly PipelineAgendaItem[]): boolean[] 
   let cabeza: number | null = null;
   return filas.map((item) => {
     const anidada =
-      (item.kind === "tarea" || item.kind === "hito") &&
-      item.pursuit_id != null &&
-      item.pursuit_id === cabeza;
+      (item.kind === "tarea" || item.kind === "hito") && item.pursuit_id != null && item.pursuit_id === cabeza;
     if (item.kind === "pursuit") cabeza = item.pursuit_id ?? null;
     else if (!anidada) cabeza = null;
     return anidada;

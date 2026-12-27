@@ -190,7 +190,9 @@ describe("serieEvolucion", () => {
   it("con pocos meses reserva hueco para que las columnas no se ensanchen", () => {
     const serie = serieEvolucion(EVOLUCION);
     expect(serie.relleno).toBe(9);
-    expect(serieEvolucion(Array.from({ length: 30 }, (_, i) => ({ period: `p${i}`, contratos: 1, importe: 1 }))).relleno).toBe(0);
+    expect(
+      serieEvolucion(Array.from({ length: 30 }, (_, i) => ({ period: `p${i}`, contratos: 1, importe: 1 }))).relleno,
+    ).toBe(0);
   });
 
   it("sin meses no hay serie ni máximos", () => {

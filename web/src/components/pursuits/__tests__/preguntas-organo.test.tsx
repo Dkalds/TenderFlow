@@ -32,8 +32,22 @@ const DATOS = preguntas as unknown as PreguntasOrgano;
 const DOCUMENTOS = {
   id_externo: "EXP-1",
   items: [
-    { id: 11, tipo: "legal", filename: "PCAP.pdf", uri: "https://ejemplo.test/11", status: "extracted", created_at: "2027-01-01T00:00:00Z" },
-    { id: 12, tipo: "additional", filename: "Nota.pdf", uri: "https://ejemplo.test/12", status: "extracted", created_at: "2027-01-06T00:00:00Z" },
+    {
+      id: 11,
+      tipo: "legal",
+      filename: "PCAP.pdf",
+      uri: "https://ejemplo.test/11",
+      status: "extracted",
+      created_at: "2027-01-01T00:00:00Z",
+    },
+    {
+      id: 12,
+      tipo: "additional",
+      filename: "Nota.pdf",
+      uri: "https://ejemplo.test/12",
+      status: "extracted",
+      created_at: "2027-01-06T00:00:00Z",
+    },
   ],
 };
 
@@ -49,9 +63,7 @@ function montar(cambios: Partial<PreguntasOrgano> = {}, status?: number) {
     const { texto, estado } = JSON.parse(String(init.body)) as CambiosPregunta;
     const clave = decodeURIComponent(/\/preguntas\/([^?]+)/.exec(input)?.[1] ?? "");
     const previa = DATOS.preguntas?.find((pregunta) => pregunta.clave === clave) ?? escrita;
-    return Promise.resolve(
-      jsonResponse({ ...previa, ...(texto ? { texto } : {}), ...(estado ? { estado } : {}) }),
-    );
+    return Promise.resolve(jsonResponse({ ...previa, ...(texto ? { texto } : {}), ...(estado ? { estado } : {}) }));
   });
   renderConQuery(<PreguntasOrganoPanel pursuitId={7} licitacionId="EXP-1" />);
   return fetch;
@@ -102,7 +114,9 @@ describe("PreguntasOrganoPanel", () => {
     const equipo = screen.getByRole("region", { name: "Preguntas del equipo" });
     expect(within(equipo).getByText("¿Cuál de las dos fechas es la válida?")).toBeInTheDocument();
     expect(within(equipo).getByText("¿Se puede visitar la sede?")).toBeInTheDocument();
-    expect(fetch.mock.calls.filter(([url, init]) => /\/preguntas/.test(String(url)) && init?.method !== "POST")).toHaveLength(1);
+    expect(
+      fetch.mock.calls.filter(([url, init]) => /\/preguntas/.test(String(url)) && init?.method !== "POST"),
+    ).toHaveLength(1);
   });
 
   it("anota una duda propia y vacía el campo", async () => {
@@ -161,10 +175,7 @@ describe("PreguntasOrganoPanel", () => {
       documento_id: 12,
     };
     montar({ preguntas: [respondida] });
-    expect(await screen.findByRole("link", { name: /Nota\.pdf/ })).toHaveAttribute(
-      "href",
-      "https://ejemplo.test/12",
-    );
+    expect(await screen.findByRole("link", { name: /Nota\.pdf/ })).toHaveAttribute("href", "https://ejemplo.test/12");
   });
 
   it("edita y descarta un borrador, y recupera una descartada", async () => {
@@ -212,10 +223,13 @@ describe("PreguntasOrganoPanel", () => {
     // Si no se pudo leer el pliego, no se sabe qué recoge la ficha ni si está.
     ["extraida", true, "No se ha podido leer el pliego"],
     ["sin_ficha", true, "No se ha podido leer el pliego"],
-  ] as const)("sin plazo dice por qué: ficha %s, revisión fallida %s", async (estado_ficha, revision_fallida, frase) => {
-    montar({ plazo: null, estado_ficha, revision_fallida, propuestas: [] });
-    expect((await screen.findByText(/Plazo para preguntar: sin dato/)).textContent).toContain(frase);
-  });
+  ] as const)(
+    "sin plazo dice por qué: ficha %s, revisión fallida %s",
+    async (estado_ficha, revision_fallida, frase) => {
+      montar({ plazo: null, estado_ficha, revision_fallida, propuestas: [] });
+      expect((await screen.findByText(/Plazo para preguntar: sin dato/)).textContent).toContain(frase);
+    },
+  );
 
   it("dice que la revisión ha fallado y que no hay preguntas", async () => {
     montar({ plazo: null, estado_ficha: "sin_ficha", revision_fallida: true, propuestas: [], preguntas: [] });

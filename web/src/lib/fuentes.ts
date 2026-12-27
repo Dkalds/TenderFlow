@@ -60,10 +60,7 @@ function esEnlaceDeTed(url: string | null | undefined): boolean {
  * icono: es la misma promesa en los dos sitios. `url` solo hace falta para
  * `ted`; omitirlo degrada esa fuente a la etiqueta genérica, nunca a una falsa.
  */
-export function fuenteLinkLabel(
-  fuente: string | null | undefined,
-  url?: string | null,
-): string {
+export function fuenteLinkLabel(fuente: string | null | undefined, url?: string | null): string {
   const clave = fuente?.trim().toLowerCase();
   if (!clave) return ETIQUETA_GENERICA;
   if (clave === "ted") return esEnlaceDeTed(url) ? ETIQUETAS.ted : ETIQUETA_GENERICA;

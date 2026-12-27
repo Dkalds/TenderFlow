@@ -123,9 +123,7 @@ async function pedir(consulta: ConsultaServidor, cabeceras: Record<string, strin
  * `HydrationBoundary`. Sin cookie no pide nada: el proxy de borde ya manda a
  * `/login` a quien no tiene sesión, y una petición anónima sólo devolvería 401.
  */
-export async function prefetchEnServidor(
-  consultas: readonly ConsultaServidor[],
-): Promise<DehydratedState> {
+export async function prefetchEnServidor(consultas: readonly ConsultaServidor[]): Promise<DehydratedState> {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });

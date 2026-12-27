@@ -27,14 +27,7 @@ export function FichaCampos({
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        REJILLA_DATOS,
-        "grid-cols-2",
-        variante === "completa" && "lg:grid-cols-4",
-        className,
-      )}
-    >
+    <div className={cn(REJILLA_DATOS, "grid-cols-2", variante === "completa" && "lg:grid-cols-4", className)}>
       <Fact
         label="Tipo de contrato"
         value={l.tipo_contrato ? <CodigoLegible familia="tipo_contrato" codigo={l.tipo_contrato} /> : null}
@@ -64,7 +57,7 @@ export function FichaCampos({
             value={
               l.provincia && l.nuts_code ? (
                 <>
-                  {l.provincia} <span className="font-mono text-tf-micro text-muted-foreground">{l.nuts_code}</span>
+                  {l.provincia} <span className="text-tf-micro text-muted-foreground font-mono">{l.nuts_code}</span>
                 </>
               ) : (
                 l.provincia
@@ -82,7 +75,11 @@ export function FichaCampos({
       {/* La duración y las prórrogas, tal como las publica el anuncio: con el
           importe son lo que dice de qué tamaño es el contrato. */}
       <Fact label="Duración" value={duracionLegible(l.duracion_valor, l.duracion_unidad)} />
-      <Fact label="Prórroga" value={l.prorroga_descripcion} className={variante === "completa" ? "col-span-2" : undefined} />
+      <Fact
+        label="Prórroga"
+        value={l.prorroga_descripcion}
+        className={variante === "completa" ? "col-span-2" : undefined}
+      />
     </div>
   );
 }
@@ -134,7 +131,7 @@ export function FichaCalendario({
       // Una columna igual por hito con `grid-flow-col` + `auto-cols-fr`, sin
       // contar los hitos en un `style`: la ficha se pinta en servidor y una CSP
       // sin `'unsafe-inline'` bloquea ese atributo (C2.8).
-      className={cn("flex flex-col gap-2 sm:grid sm:grid-flow-col sm:auto-cols-fr sm:gap-0", className)}
+      className={cn("flex flex-col gap-2 sm:grid sm:auto-cols-fr sm:grid-flow-col sm:gap-0", className)}
     >
       {hitos.map((hito, i) => {
         const siguiente = hitos[i + 1];
@@ -150,10 +147,10 @@ export function FichaCalendario({
             </span>
             <span className="flex min-w-0 flex-col sm:pr-2">
               <span className={ROTULO_DATO}>{hito.etiqueta}</span>
-              <span className="tf-tnum flex flex-wrap items-baseline gap-x-1.5 text-tf-body font-medium">
+              <span className="tf-tnum text-tf-body flex flex-wrap items-baseline gap-x-1.5 font-medium">
                 {formatFechaExpediente(hito.fecha)}{" "}
                 {hito.plazo && hito.banda && (
-                  <span className={cn("whitespace-nowrap text-tf-meta", TEXTO_LIMITE[hito.banda])}>{hito.plazo}</span>
+                  <span className={cn("text-tf-meta whitespace-nowrap", TEXTO_LIMITE[hito.banda])}>{hito.plazo}</span>
                 )}
               </span>
             </span>

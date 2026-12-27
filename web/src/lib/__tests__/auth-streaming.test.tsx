@@ -143,13 +143,19 @@ describe("SessionProvider y el HTML en streaming", () => {
     const respuesta = new Promise<Response>((resolver) => {
       responder = () =>
         resolver(
-          new Response(JSON.stringify({ user_id: 1, email: "ana@example.test", display_name: "Ana", is_admin: false }), {
-            status: 200,
-            headers: { "content-type": "application/json" },
-          }),
+          new Response(
+            JSON.stringify({ user_id: 1, email: "ana@example.test", display_name: "Ana", is_admin: false }),
+            {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            },
+          ),
         );
     });
-    vi.stubGlobal("fetch", vi.fn(() => respuesta));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => respuesta),
+    );
 
     const raiz = document.createElement("div");
     raiz.innerHTML = html;

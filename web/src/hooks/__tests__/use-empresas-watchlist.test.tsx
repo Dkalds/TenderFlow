@@ -42,9 +42,7 @@ function stubFetch(
     const forzada = mutacion(call);
     if (forzada) return Promise.resolve(forzada);
     if (callMethod(call) === "GET") {
-      return Promise.resolve(
-        jsonResponse({ items: seguidas.map((empresa_id) => ({ empresa_id })) }),
-      );
+      return Promise.resolve(jsonResponse({ items: seguidas.map((empresa_id) => ({ empresa_id })) }));
     }
     if (callMethod(call) === "DELETE") return Promise.resolve(new Response(null, { status: 204 }));
     return Promise.resolve(jsonResponse({ ok: true }, 201));
@@ -111,10 +109,7 @@ describe("useToggleEmpresaWatch", () => {
     await result.current.mutateAsync({ empresaIds: [7, 9], watched: false });
 
     const posts = fetchMock.mock.calls.filter((call) => callMethod(call) === "POST");
-    expect(posts.map(callUrl)).toEqual([
-      "/api/v1/competitive/watchlist",
-      "/api/v1/competitive/watchlist",
-    ]);
+    expect(posts.map(callUrl)).toEqual(["/api/v1/competitive/watchlist", "/api/v1/competitive/watchlist"]);
     expect(posts.map((call) => JSON.parse(String((call[1] as RequestInit).body)))).toEqual([
       { empresa_id: 7, frequency: "daily" },
       { empresa_id: 9, frequency: "daily" },
@@ -129,10 +124,7 @@ describe("useToggleEmpresaWatch", () => {
     await result.current.mutateAsync({ empresaIds: [7, 9], watched: true });
 
     const deletes = fetchMock.mock.calls.filter((call) => callMethod(call) === "DELETE");
-    expect(deletes.map(callUrl)).toEqual([
-      "/api/v1/competitive/watchlist/7",
-      "/api/v1/competitive/watchlist/9",
-    ]);
+    expect(deletes.map(callUrl)).toEqual(["/api/v1/competitive/watchlist/7", "/api/v1/competitive/watchlist/9"]);
   });
 
   it("al terminar refresca la lista de seguidas, que es lo que pinta el icono", async () => {
@@ -151,10 +143,9 @@ describe("useToggleEmpresaWatch", () => {
     });
     const { wrapper } = crearEntorno();
 
-    const { result } = renderHook(
-      () => ({ lista: useEmpresasWatchlist(), toggle: useToggleEmpresaWatch() }),
-      { wrapper },
-    );
+    const { result } = renderHook(() => ({ lista: useEmpresasWatchlist(), toggle: useToggleEmpresaWatch() }), {
+      wrapper,
+    });
     await waitFor(() => expect(result.current.lista.isSuccess).toBe(true));
     expect(result.current.lista.watchedIds).toEqual(new Set());
 
@@ -182,9 +173,7 @@ describe("useToggleEmpresaWatch", () => {
     await result.current.mutateAsync({ empresaIds: [7], watched: false });
 
     await waitFor(() =>
-      expect(invalidar).toHaveBeenCalledWith(
-        expect.objectContaining({ queryKey: watchlistKeys.empresas }),
-      ),
+      expect(invalidar).toHaveBeenCalledWith(expect.objectContaining({ queryKey: watchlistKeys.empresas })),
     );
   });
 
@@ -192,24 +181,18 @@ describe("useToggleEmpresaWatch", () => {
     // `onSettled`, no `onSuccess`: si el alta se rechaza, la pantalla tiene que
     // volver al estado real del servidor. Con `onSuccess` el botón se quedaba
     // como estuviera hasta el siguiente refetch por tiempo.
-    stubFetch([], (call) =>
-      callMethod(call) === "POST" ? jsonResponse({ detail: "no se pudo" }, 500) : undefined,
-    );
+    stubFetch([], (call) => (callMethod(call) === "POST" ? jsonResponse({ detail: "no se pudo" }, 500) : undefined));
     const { client, wrapper } = crearEntorno();
     client.setQueryData(watchlistKeys.empresas, { items: [] });
 
     const invalidar = vi.spyOn(client, "invalidateQueries");
     const { result } = renderHook(() => useToggleEmpresaWatch(), { wrapper });
-    await expect(
-      result.current.mutateAsync({ empresaIds: [7], watched: false }),
-    ).rejects.toThrow("no se pudo");
+    await expect(result.current.mutateAsync({ empresaIds: [7], watched: false })).rejects.toThrow("no se pudo");
 
     // Mismo motivo que arriba: se comprueba la invalidación, no el flag
     // `isInvalidated`, que el cliente limpia por su cuenta.
     await waitFor(() =>
-      expect(invalidar).toHaveBeenCalledWith(
-        expect.objectContaining({ queryKey: watchlistKeys.empresas }),
-      ),
+      expect(invalidar).toHaveBeenCalledWith(expect.objectContaining({ queryKey: watchlistKeys.empresas })),
     );
   });
 });

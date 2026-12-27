@@ -24,19 +24,9 @@
 
 import { Field, ariaDeField } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BANDA_OPTIONS, esDeLaComunidad } from "../_hooks/watchlist-rule-options";
-import type {
-  CatalogosCodificados,
-  OpcionCodificada,
-  RuleFormState,
-} from "../_hooks/watchlist-rule-types";
+import type { CatalogosCodificados, OpcionCodificada, RuleFormState } from "../_hooks/watchlist-rule-types";
 import {
   CampoCcaa,
   CampoCpv,

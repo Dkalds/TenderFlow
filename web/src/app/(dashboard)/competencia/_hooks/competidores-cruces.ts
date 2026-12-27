@@ -29,9 +29,7 @@ const EMPTY_HEATMAP: HeatmapModel = { empresas: [], ccaas: [], matrix: {}, max: 
 /** Matriz empresa × CCAA, recortada a las 10 empresas con más contratos. */
 export function buildHeatmap(entries: HeatmapEntry[] | undefined, search: string): HeatmapModel {
   if (!entries?.length) return EMPTY_HEATMAP;
-  const filtered = search
-    ? entries.filter((h) => h.empresa.toLowerCase().includes(search.toLowerCase()))
-    : entries;
+  const filtered = search ? entries.filter((h) => h.empresa.toLowerCase().includes(search.toLowerCase())) : entries;
 
   const empresaCounts: Record<string, number> = {};
   for (const h of filtered) {

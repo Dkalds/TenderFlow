@@ -87,7 +87,7 @@ export function CompetidoresTabla({
                   onClick={() => onSort(key)}
                   className={cn(
                     CABECERA_COLUMNA,
-                    "group inline-flex items-center gap-1 transition-colors hover:text-foreground",
+                    "group hover:text-foreground inline-flex items-center gap-1 transition-colors",
                     activa && "text-foreground",
                   )}
                 >

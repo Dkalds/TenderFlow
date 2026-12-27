@@ -49,7 +49,9 @@ describe("Asistente — el resumen falla", () => {
 
     render(<AsistentePanel />);
     act(() =>
-      useAsistente.getState().abrir({ contexto: { expedientes: [{ id: "EXP-1", titulo: "Soporte" }], origen: "ficha" } }),
+      useAsistente
+        .getState()
+        .abrir({ contexto: { expedientes: [{ id: "EXP-1", titulo: "Soporte" }], origen: "ficha" } }),
     );
     fireEvent.click(await screen.findByRole("button", { name: "Resumir el expediente" }));
 

@@ -56,9 +56,7 @@ describe("mensajeDelSegundoFactor", () => {
   });
 
   it("el bloqueo por intentos dice que hay que esperar", () => {
-    expect(mensajeDelSegundoFactor(new ApiError(429, "Too many failed MFA attempts."))).toMatch(
-      /Espera unos minutos/,
-    );
+    expect(mensajeDelSegundoFactor(new ApiError(429, "Too many failed MFA attempts."))).toMatch(/Espera unos minutos/);
   });
 
   it("cualquier otro fallo usa el mensaje de acción de siempre", () => {

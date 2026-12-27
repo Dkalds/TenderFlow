@@ -58,7 +58,7 @@ import { useMetaFilters } from "@/hooks/use-meta-filters";
 const cargarEditor = () => import("@/components/layout/scope-editor");
 const ScopeEditor = dynamic(() => cargarEditor().then((modulo) => modulo.ScopeEditor), {
   ssr: false,
-  loading: () => <p className="text-muted-foreground px-2 py-3 text-center text-tf-meta">Cargando…</p>,
+  loading: () => <p className="text-muted-foreground text-tf-meta px-2 py-3 text-center">Cargando…</p>,
 });
 
 const TODAS_LAS_CLAVES = Object.keys(FILTER_KEY_PARAMS) as GlobalFilterKey[];
@@ -103,7 +103,10 @@ export function ScopeBar() {
   // La ventana de cierre de /detalle no es un chip, pero acota la tabla: el
   // export la lleva para bajar lo que se ve.
   const cierreExport = React.useMemo(
-    () => Object.fromEntries(["cierre_desde", "cierre_hasta"].flatMap((k) => (searchParams?.get(k) ? [[k, searchParams.get(k)!]] : []))),
+    () =>
+      Object.fromEntries(
+        ["cierre_desde", "cierre_hasta"].flatMap((k) => (searchParams?.get(k) ? [[k, searchParams.get(k)!]] : [])),
+      ),
     [searchParams],
   );
   const subsetKeys = pageGlobalFilterKeys(pathname, vista);
@@ -190,7 +193,12 @@ export function ScopeBar() {
   // El mismo editor en el popover de escritorio y en la hoja de móvil (cada uno solo existe abierto).
   const editor = (
     <>
-      <ScopeEditor meta={meta} shows={shows} singleTecnologia={singleValueKeys.includes("tecnologia")} busqueda={busqueda} />
+      <ScopeEditor
+        meta={meta}
+        shows={shows}
+        singleTecnologia={singleValueKeys.includes("tecnologia")}
+        busqueda={busqueda}
+      />
       {activeCount > 0 && (
         <div className="border-divider mt-1 border-t pt-2">
           <Button variant="ghost" size="sm" className="w-full justify-start" onClick={filters.resetFilters}>

@@ -49,9 +49,7 @@ export interface SupuestoEtapa {
  * Probabilidades que el backend **usó** (sólo etapas con oportunidades
  * abiertas), con el campo con el que `PursuitMetrics` los declara.
  */
-export function supuestosEtapas(
-  metrics: Pick<PursuitMetrics, "probabilidades_etapa_usadas">,
-): SupuestoEtapa[] {
+export function supuestosEtapas(metrics: Pick<PursuitMetrics, "probabilidades_etapa_usadas">): SupuestoEtapa[] {
   const usadas = metrics.probabilidades_etapa_usadas ?? {};
   const posicion = (etapa: string) => {
     const i = (ORDEN_ETAPAS as readonly string[]).indexOf(etapa);
@@ -79,9 +77,7 @@ export function etiquetaTrimestre(clave: string): string {
 }
 
 /** Previsión por trimestre en orden cronológico (Oportunidades › Rendimiento). */
-export function previsionOrdenada(
-  metrics: Pick<PursuitMetrics, "prevision_trimestral">,
-): TrimestrePrevision[] {
+export function previsionOrdenada(metrics: Pick<PursuitMetrics, "prevision_trimestral">): TrimestrePrevision[] {
   return Object.entries(metrics.prevision_trimestral ?? {})
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([clave, valor]) => ({ clave, etiqueta: etiquetaTrimestre(clave), valor }));

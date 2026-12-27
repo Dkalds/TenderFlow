@@ -52,9 +52,7 @@ function montar(health: unknown, { admin = false, status = 200 } = {}) {
   const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
     const url = callUrl(call);
     if (url.startsWith("/api/v1/auth/me")) {
-      return Promise.resolve(
-        jsonResponse({ ...respuestaDeContrato("/api/v1/auth/me"), is_admin: admin }),
-      );
+      return Promise.resolve(jsonResponse({ ...respuestaDeContrato("/api/v1/auth/me"), is_admin: admin }));
     }
     if (url.startsWith("/api/v1/health")) return Promise.resolve(jsonResponse(health, status));
     if (url.startsWith("/api/v1/security/client-errors")) {

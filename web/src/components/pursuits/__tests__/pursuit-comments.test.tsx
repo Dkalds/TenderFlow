@@ -1,10 +1,7 @@
 import type { ReactElement } from "react";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import {
-  PursuitCommentsButton,
-  PursuitCommentsThread,
-} from "@/components/pursuits/pursuit-comments";
+import { PursuitCommentsButton, PursuitCommentsThread } from "@/components/pursuits/pursuit-comments";
 import type { PursuitComment } from "@/hooks/use-pursuit-comments";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { TooltipProvider } from "@/components/ui/tooltip";

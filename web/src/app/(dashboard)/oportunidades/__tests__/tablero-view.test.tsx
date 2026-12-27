@@ -65,7 +65,8 @@ function servir(listado: { items: unknown[]; total: number }) {
         }),
       );
     }
-    if (url.startsWith("/api/v1/pursuits")) return Promise.resolve(jsonResponse({ organization_id: 7, limit: 200, offset: 0, ...listado }));
+    if (url.startsWith("/api/v1/pursuits"))
+      return Promise.resolve(jsonResponse({ organization_id: 7, limit: 200, offset: 0, ...listado }));
     if (url.startsWith("/api/v1/etiquetas/por-objeto")) return Promise.resolve(jsonResponse({ por_objeto: {} }));
     return Promise.resolve(jsonResponse([]));
   });
@@ -190,9 +191,7 @@ describe("DialogoCierreTablero", () => {
   }
 
   it("la fila del listado no trae la adjudicación: la busca y propone su fecha", async () => {
-    abrir(() =>
-      Promise.resolve(jsonResponse({ ...fila, adjudicacion: { fecha_adjudicacion: "2026-06-15" } })),
-    );
+    abrir(() => Promise.resolve(jsonResponse({ ...fila, adjudicacion: { fecha_adjudicacion: "2026-06-15" } })));
     // Hasta saberlo no se confirma con la fecha de hoy.
     expect(screen.getByRole("button", { name: "Confirmar cierre" })).toBeDisabled();
     await waitFor(() => expect(screen.getByLabelText("Resuelta el")).toHaveValue("2026-06-15"));

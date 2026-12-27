@@ -193,7 +193,10 @@ export default function EmpresasVista({ vista }: { vista: string }) {
           // Con la lista en error, el maestro ya lo dice a la izquierda: aquí
           // no se pinta un «ninguna coincide» que no es verdad.
           <div className="grid flex-1 place-items-center p-10">
-            <PanelEmpty title="Ninguna empresa coincide con la búsqueda" hint="Prueba con otro nombre, un alias o el NIF." />
+            <PanelEmpty
+              title="Ninguna empresa coincide con la búsqueda"
+              hint="Prueba con otro nombre, un alias o el NIF."
+            />
           </div>
         ) : (
           <EmpresaPerfil

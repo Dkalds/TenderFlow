@@ -78,9 +78,7 @@ export default function TendenciasView() {
 
       {waterfall.length > 0 && <TendenciasWaterfall data={waterfall} />}
 
-      {histBins.length > 0 && (
-        <TendenciasHistograma bins={histBins} useLogScale={useLogScale} />
-      )}
+      {histBins.length > 0 && <TendenciasHistograma bins={histBins} useLogScale={useLogScale} />}
 
       <TendenciasHeatmap heatmapData={heatmapData} isLoading={isLoading} />
 

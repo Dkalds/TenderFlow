@@ -122,19 +122,21 @@ export default defineConfig({
       // Con `--shard` corre un trozo de la suite, que no puede llegar a los pisos
       // de la suite entera: se exigen al juntar las partes (`--merge-reports`,
       // job `frontend-tests` de ci.yml).
-      thresholds: process.argv.some((arg) => arg.startsWith("--shard")) ? undefined : {
-        statements: 54,
-        branches: 46,
-        functions: 49,
-        lines: 55,
-        "src/lib/**": { statements: 91, branches: 85, functions: 92, lines: 92 },
-        "src/hooks/**": { statements: 75, branches: 66, functions: 70, lines: 75 },
-        "src/components/**": { statements: 69, branches: 61, functions: 66, lines: 71 },
-        // Solo sube: `src/app/**` es donde viven las páginas cliente que durante
-        // meses estuvieron fuera del denominador, y este piso es lo que impide
-        // que vuelvan a salirse sin que nadie lo decida.
-        "src/app/**": { statements: 37, branches: 32, functions: 32, lines: 37 },
-      },
+      thresholds: process.argv.some((arg) => arg.startsWith("--shard"))
+        ? undefined
+        : {
+            statements: 54,
+            branches: 46,
+            functions: 49,
+            lines: 55,
+            "src/lib/**": { statements: 91, branches: 85, functions: 92, lines: 92 },
+            "src/hooks/**": { statements: 75, branches: 66, functions: 70, lines: 75 },
+            "src/components/**": { statements: 69, branches: 61, functions: 66, lines: 71 },
+            // Solo sube: `src/app/**` es donde viven las páginas cliente que durante
+            // meses estuvieron fuera del denominador, y este piso es lo que impide
+            // que vuelvan a salirse sin que nadie lo decida.
+            "src/app/**": { statements: 37, branches: 32, functions: 32, lines: 37 },
+          },
       reporter: ["text", "text-summary", "lcov"],
     },
   },

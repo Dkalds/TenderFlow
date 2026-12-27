@@ -76,11 +76,7 @@ function renderTab(props: { canManage: boolean; isPersonal?: boolean }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <OrganizacionTab
-        organizationId={7}
-        canManage={props.canManage}
-        isPersonal={props.isPersonal ?? false}
-      />
+      <OrganizacionTab organizationId={7} canManage={props.canManage} isPersonal={props.isPersonal ?? false} />
     </QueryClientProvider>,
   );
 }
@@ -94,9 +90,7 @@ describe("OrganizacionTab", () => {
     stubFetch(CAPACIDAD_VACIA);
     renderTab({ canManage: true });
 
-    await waitFor(() =>
-      expect(screen.getByText(/responderá «desconocido» en estas familias/i)).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText(/responderá «desconocido» en estas familias/i)).toBeInTheDocument());
     // Cada familia aparece dos veces: como aviso de lo que falta y como
     // título de su sección editable. Las certificaciones comparten sección con
     // la documentación administrativa (v147), que tiene su propio título.
@@ -122,13 +116,9 @@ describe("OrganizacionTab", () => {
     stubFetch(CAPACIDAD_PARCIAL);
     renderTab({ canManage: false });
 
-    await waitFor(() =>
-      expect(screen.getByDisplayValue("ISO/IEC 27001")).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByDisplayValue("ISO/IEC 27001")).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: /guardar perfil/i })).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/Solo el propietario o un administrador pueden cambiar el perfil/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Solo el propietario o un administrador pueden cambiar el perfil/i)).toBeInTheDocument();
   });
 
   it("con la lectura caída no afirma huecos ni NIFs que no ha leído", async () => {

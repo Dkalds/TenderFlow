@@ -19,20 +19,14 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => searchParamsRef.current,
 }));
 
-import {
-  useFilters,
-  useFilterParams,
-  useFiltersQueryString,
-  useWithFilters,
-} from "@/lib/filters";
+import { useFilters, useFilterParams, useFiltersQueryString, useWithFilters } from "@/lib/filters";
 
 afterEach(() => {
   cleanup();
 });
 
 const FULL_URL =
-  "?q=obras&estado=PUB,ADJ&ccaa=MD&tecnologia=IA&importe_min=1000" +
-  "&fecha_desde=2024-01-01&fecha_hasta=2024-12-31";
+  "?q=obras&estado=PUB,ADJ&ccaa=MD&tecnologia=IA&importe_min=1000" + "&fecha_desde=2024-01-01&fecha_hasta=2024-12-31";
 
 describe("useFilters", () => {
   it("reads and derives all filter values from the URL", () => {

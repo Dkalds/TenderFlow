@@ -4,7 +4,8 @@ import { PaginaEvidencia, type SeccionEvidencia } from "../_components/pagina-ev
 
 export const metadata: Metadata = metadatosPublicos({
   titulo: "Seguridad",
-  descripcion: "Controles de identidad, sesión, segundo factor, aislamiento y claves de API implementados en TenderFlow.",
+  descripcion:
+    "Controles de identidad, sesión, segundo factor, aislamiento y claves de API implementados en TenderFlow.",
   ruta: "/seguridad",
 });
 

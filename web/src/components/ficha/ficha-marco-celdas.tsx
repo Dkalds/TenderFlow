@@ -45,7 +45,9 @@ export function Admitidos({ marco, label, esSda }: { marco: MarcoDeLicitacion; l
           <span className="tf-tnum">{contar(total, "empresa", "empresas")}</span>
         ) : esSda ? (
           // Medido el 2026-11-10: PLACSP y TED no publican quién entra en un sistema dinámico.
-          <SinDato>No hay empresas admitidas publicadas. En un sistema dinámico las fuentes casi nunca las publican.</SinDato>
+          <SinDato>
+            No hay empresas admitidas publicadas. En un sistema dinámico las fuentes casi nunca las publican.
+          </SinDato>
         ) : (
           <SinDato>La fuente no ha publicado admitidos. Aparecen cuando se adjudica.</SinDato>
         )

@@ -11,17 +11,28 @@ import dynamic from "next/dynamic";
 
 import { Panel, PanelEmpty, PanelLoading, PanelTitle, Segmented } from "@/components/console/panel";
 
-import type {
-  BarItem,
-  TecnologiaItem,
-  TrendMetric,
-} from "../_hooks/use-tecnologias-view";
+import type { BarItem, TecnologiaItem, TrendMetric } from "../_hooks/use-tecnologias-view";
 
-const TecnologiasEvolutionChart = dynamic(() => import("@/components/charts/tecnologias-charts").then(m => ({ default: m.TecnologiasEvolutionChart })), { ssr: false, loading: () => <PanelLoading height={340} /> });
-const TecnologiasVolumeBarChart = dynamic(() => import("@/components/charts/tecnologias-charts").then(m => ({ default: m.TecnologiasVolumeBarChart })), { ssr: false, loading: () => <PanelLoading height={420} /> });
-const TecnologiasImporteBarChart = dynamic(() => import("@/components/charts/tecnologias-charts").then(m => ({ default: m.TecnologiasImporteBarChart })), { ssr: false, loading: () => <PanelLoading height={420} /> });
-const TecnologiasDonutChart = dynamic(() => import("@/components/charts/tecnologias-charts").then(m => ({ default: m.TecnologiasDonutChart })), { ssr: false, loading: () => <PanelLoading height={400} /> });
-const TecnologiasGeoBarChart = dynamic(() => import("@/components/charts/tecnologias-charts").then(m => ({ default: m.TecnologiasGeoBarChart })), { ssr: false, loading: () => <PanelLoading height={400} /> });
+const TecnologiasEvolutionChart = dynamic(
+  () => import("@/components/charts/tecnologias-charts").then((m) => ({ default: m.TecnologiasEvolutionChart })),
+  { ssr: false, loading: () => <PanelLoading height={340} /> },
+);
+const TecnologiasVolumeBarChart = dynamic(
+  () => import("@/components/charts/tecnologias-charts").then((m) => ({ default: m.TecnologiasVolumeBarChart })),
+  { ssr: false, loading: () => <PanelLoading height={420} /> },
+);
+const TecnologiasImporteBarChart = dynamic(
+  () => import("@/components/charts/tecnologias-charts").then((m) => ({ default: m.TecnologiasImporteBarChart })),
+  { ssr: false, loading: () => <PanelLoading height={420} /> },
+);
+const TecnologiasDonutChart = dynamic(
+  () => import("@/components/charts/tecnologias-charts").then((m) => ({ default: m.TecnologiasDonutChart })),
+  { ssr: false, loading: () => <PanelLoading height={400} /> },
+);
+const TecnologiasGeoBarChart = dynamic(
+  () => import("@/components/charts/tecnologias-charts").then((m) => ({ default: m.TecnologiasGeoBarChart })),
+  { ssr: false, loading: () => <PanelLoading height={400} /> },
+);
 
 const VACIO = "Ninguna licitación del ámbito actual tiene tecnología identificada.";
 

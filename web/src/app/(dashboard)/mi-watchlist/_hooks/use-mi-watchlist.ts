@@ -283,8 +283,7 @@ export function useMiWatchlist(): MiWatchlistState {
     activeRules,
     editingRule,
     setEditingRule,
-    saveEdit: (id, body) =>
-      updateMut.mutate({ id, body }, { onSuccess: () => setEditingRule(null) }),
+    saveEdit: (id, body) => updateMut.mutate({ id, body }, { onSuccess: () => setEditingRule(null) }),
     savingEdit: updateMut.isPending,
     updateRule: (id, body) => updateMut.mutate({ id, body }),
     deleteRule: (id) => deleteMut.mutate(id),

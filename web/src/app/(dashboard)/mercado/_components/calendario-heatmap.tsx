@@ -130,14 +130,14 @@ export function CalendarioHeatmap({
   return (
     <Panel>
       <PanelTitle title={`${textos.titulo} — ${selectedYear}`} className="mb-1" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">{textos.descripcion}</p>
+      <p className="text-tf-meta text-muted-foreground mb-3">{textos.descripcion}</p>
       {isLoading ? (
         <PanelLoading height={300} />
       ) : weeks.length > 0 ? (
         <div className="overflow-x-auto">
           <div className="inline-block min-w-max">
             {/* Month labels */}
-            <div className="flex ml-10">
+            <div className="ml-10 flex">
               {months.map((m, idx) => {
                 const nextIdx = idx + 1 < months.length ? months[idx + 1].weekIdx : weeks.length;
                 const span = nextIdx - m.weekIdx;
@@ -156,27 +156,25 @@ export function CalendarioHeatmap({
             {/* Grid */}
             {DAY_LABELS.map((dayLabel, dayIdx) => (
               <div key={dayLabel} className="flex items-center">
-                <div className="w-10 shrink-0 pr-2 text-right text-tf-micro text-muted-foreground">
+                <div className="text-tf-micro text-muted-foreground w-10 shrink-0 pr-2 text-right">
                   {dayIdx % 2 === 0 ? dayLabel : ""}
                 </div>
                 {weeks.map((week, weekIdx) => {
                   const cell = week.days[dayIdx];
                   if (!cell) {
-                    return <div key={weekIdx} className="w-5 h-5 m-[1px] rounded-sm" />;
+                    return <div key={weekIdx} className="m-[1px] h-5 w-5 rounded-sm" />;
                   }
-                  return (
-                    <Celda key={weekIdx} cell={cell} modo={modo} scopedHref={scopedHref} />
-                  );
+                  return <Celda key={weekIdx} cell={cell} modo={modo} scopedHref={scopedHref} />;
                 })}
               </div>
             ))}
 
             {/* Legend */}
-            <div className="flex items-center gap-2 mt-4 ml-10">
+            <div className="mt-4 ml-10 flex items-center gap-2">
               <span className="text-tf-micro text-muted-foreground">Menos</span>
               {COLOR_SCALE.map((c, i) => (
                 <Pista key={i} contenido={c.label}>
-                  <div role="img" aria-label={c.label} className={cn("w-5 h-5 rounded-sm", c.bg)} />
+                  <div role="img" aria-label={c.label} className={cn("h-5 w-5 rounded-sm", c.bg)} />
                 </Pista>
               ))}
               <span className="text-tf-micro text-muted-foreground">Más</span>

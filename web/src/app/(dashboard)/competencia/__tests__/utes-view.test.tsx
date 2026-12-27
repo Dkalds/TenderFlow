@@ -148,7 +148,9 @@ describe("UTE — el contrato de la API llega a pantalla", () => {
 
     const tabla = screen.getByRole("table", { name: "UTE adjudicadas e importe, por mes" });
     const celdasDe = (period: string) => {
-      const fila = within(tabla).getByRole("rowheader", { name: formatMonth(period, true) }).closest("tr");
+      const fila = within(tabla)
+        .getByRole("rowheader", { name: formatMonth(period, true) })
+        .closest("tr");
       return within(fila as HTMLElement)
         .getAllByRole("cell")
         .map((celda) => plano(celda.textContent ?? ""));
@@ -276,9 +278,7 @@ describe("UTE — sin dato", () => {
   it("sin UTE en el ámbito cada panel lo dice, y el titular no afirma un importe medio de cero", () => {
     montar({ data: SIN_UTE });
 
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
-      "Con quién se alía cada competidor para ganar",
-    );
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Con quién se alía cada competidor para ganar");
     expect(screen.getByText("Ningún par de socios")).toBeInTheDocument();
     expect(
       screen.getByText("Ninguna pareja de empresas ha firmado una UTE junta en el ámbito actual."),
@@ -297,9 +297,7 @@ describe("UTE — sin dato", () => {
   it("mientras carga se queda en la pregunta de la vista, sin cifras a medias", () => {
     montar({ isLoading: true });
 
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
-      "Con quién se alía cada competidor para ganar",
-    );
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Con quién se alía cada competidor para ganar");
     expect(screen.queryByText(/en solitario/)).not.toBeInTheDocument();
     expect(screen.queryByText("Ningún par de socios")).not.toBeInTheDocument();
   });

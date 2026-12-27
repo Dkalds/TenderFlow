@@ -33,7 +33,10 @@ import { ROLE_LABELS, STATUS_LABELS, type RolAsignable } from "../_lib/etiquetas
 const AnadirMiembroForm = dynamic(() => import("./anadir-miembro-form").then((modulo) => modulo.AnadirMiembroForm), {
   ssr: false,
   loading: () => (
-    <div className="flex flex-wrap items-end gap-2 rounded-md border border-dashed border-divider p-3" aria-hidden="true">
+    <div
+      className="border-divider flex flex-wrap items-end gap-2 rounded-md border border-dashed p-3"
+      aria-hidden="true"
+    >
       <div className="min-w-56 flex-1 space-y-1.5">
         <Skeleton className="h-4 w-36" />
         <Skeleton className="h-9 w-full" />
@@ -86,7 +89,7 @@ function MemberRow({
         {canManage && !isOwner ? (
           <Select value={member.role} onValueChange={(value) => void changeRole(value as RolAsignable)}>
             <SelectTrigger
-              className="h-8 w-36 text-tf-meta"
+              className="text-tf-meta h-8 w-36"
               aria-label={`Rol de ${member.display_name ?? member.email ?? `Usuario ${member.user_id}`}`}
             >
               <SelectValue />

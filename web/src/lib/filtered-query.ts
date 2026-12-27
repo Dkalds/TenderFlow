@@ -50,10 +50,6 @@ export function filteredQueryUrl(url: string, merged: Record<string, string>): s
  * invalidaciones por prefijo (`invalidateQueries({ queryKey: baseKey })`)
  * siguen alcanzando todas las variantes.
  */
-export function filteredQueryKey(
-  baseKey: readonly string[],
-  url: string,
-  merged: Record<string, string>,
-): unknown[] {
+export function filteredQueryKey(baseKey: readonly string[], url: string, merged: Record<string, string>): unknown[] {
   return [...baseKey, url, merged];
 }

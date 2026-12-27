@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  Panel,
-  PanelTitle,
-  SUPERFICIE_PANEL,
-  StatCell,
-  StatStrip,
-  TONO_PANEL,
-} from "@/components/console/panel";
+import { Panel, PanelTitle, SUPERFICIE_PANEL, StatCell, StatStrip, TONO_PANEL } from "@/components/console/panel";
 import { Pista } from "@/components/ui/pista";
 import { cn, EMPTY, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
@@ -39,14 +32,14 @@ function BreakdownColumn({
   return (
     <section className="min-w-0 p-4" aria-label={title}>
       <h3 className="text-tf-body font-semibold">{title}</h3>
-      <p className="mt-0.5 text-tf-meta text-muted-foreground">{description}</p>
+      <p className="text-tf-meta text-muted-foreground mt-0.5">{description}</p>
       {rows.length ? (
         <div className="mt-4 space-y-4">
           {rows.slice(0, 5).map((row, index) => {
             const label = cpv ? cpvFamilyLabel(row.codigo) : row.label;
             return (
               <div key={`${row.codigo ?? row.label}-${index}`} className="space-y-1.5">
-                <div className="flex items-start justify-between gap-3 text-tf-body">
+                <div className="text-tf-body flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <Pista contenido={label}>
                       <p className="truncate font-medium">{label}</p>
@@ -58,9 +51,9 @@ function BreakdownColumn({
                     <p className="text-tf-meta text-muted-foreground">{formatPercent(row.cuota_empresa_pct, 0)}</p>
                   </div>
                 </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                <div className="bg-muted h-1.5 overflow-hidden rounded-full" aria-hidden="true">
                   <div
-                    className="h-full rounded-full bg-primary"
+                    className="bg-primary h-full rounded-full"
                     style={{ width: `${Math.max(2, row.cuota_empresa_pct)}%` }}
                   />
                 </div>
@@ -69,7 +62,7 @@ function BreakdownColumn({
           })}
         </div>
       ) : (
-        <p className="py-10 text-center text-tf-meta text-muted-foreground">{empty}</p>
+        <p className="text-tf-meta text-muted-foreground py-10 text-center">{empty}</p>
       )}
     </section>
   );
@@ -90,14 +83,11 @@ export function CompanyProfileSummary({ profile }: { profile: CompanyProfileData
 
   return (
     <div className="space-y-6">
-      <section
-        className={cn(SUPERFICIE_PANEL, TONO_PANEL.accent, "px-5 py-4")}
-        aria-labelledby="profile-reading-title"
-      >
+      <section className={cn(SUPERFICIE_PANEL, TONO_PANEL.accent, "px-5 py-4")} aria-labelledby="profile-reading-title">
         <h2 id="profile-reading-title" className="text-tf-body font-semibold">
           Perfil operativo
         </h2>
-        <p className="mt-1.5 max-w-5xl text-tf-body text-muted-foreground">{buildExecutiveSummary(profile)}</p>
+        <p className="text-tf-body text-muted-foreground mt-1.5 max-w-5xl">{buildExecutiveSummary(profile)}</p>
       </section>
 
       <section aria-labelledby="profile-kpis-title">
@@ -106,7 +96,7 @@ export function CompanyProfileSummary({ profile }: { profile: CompanyProfileData
             <h2 id="profile-kpis-title" className="text-tf-lede">
               Operativa en cifras
             </h2>
-            <p className="mt-0.5 text-tf-meta text-muted-foreground">Tamaño, ritmo, posición y presión competitiva</p>
+            <p className="text-tf-meta text-muted-foreground mt-0.5">Tamaño, ritmo, posición y presión competitiva</p>
           </div>
           <p className="text-tf-meta text-muted-foreground">Datos del periodo seleccionado</p>
         </div>
@@ -172,7 +162,7 @@ export function CompanyProfileSummary({ profile }: { profile: CompanyProfileData
           title="Dónde y para quién opera"
           hint="Especialización, compradores recurrentes y huella territorial"
         />
-        <div className="grid divide-y divide-divider xl:grid-cols-3 xl:divide-x xl:divide-y-0">
+        <div className="divide-divider grid divide-y xl:grid-cols-3 xl:divide-x xl:divide-y-0">
           <BreakdownColumn
             title="Especialización"
             description="Familias CPV por peso económico"
@@ -193,9 +183,9 @@ export function CompanyProfileSummary({ profile }: { profile: CompanyProfileData
             empty="Sin territorio identificado"
           />
         </div>
-        <p className="border-t border-divider px-4 py-3 text-tf-meta text-muted-foreground">
-          Dependencia del primer cliente: {formatPercent(profile.concentracion_clientes.top1_importe_pct)} del
-          importe. La cobertura del número de ofertas es del {formatPercent(totals.cobertura_ofertas_pct)}.
+        <p className="border-divider text-tf-meta text-muted-foreground border-t px-4 py-3">
+          Dependencia del primer cliente: {formatPercent(profile.concentracion_clientes.top1_importe_pct)} del importe.
+          La cobertura del número de ofertas es del {formatPercent(totals.cobertura_ofertas_pct)}.
         </p>
       </Panel>
 
@@ -222,11 +212,11 @@ export function CompanyProfileSummary({ profile }: { profile: CompanyProfileData
             <h2 id="movements-title" className="text-tf-lede">
               Cambios relevantes
             </h2>
-            <p className="mt-0.5 text-tf-meta text-muted-foreground">
+            <p className="text-tf-meta text-muted-foreground mt-0.5">
               Señales que ayudan a interpretar el progreso reciente
             </p>
           </div>
-          <ul className={cn(SUPERFICIE_PANEL, "divide-y divide-divider overflow-hidden")}>
+          <ul className={cn(SUPERFICIE_PANEL, "divide-divider divide-y overflow-hidden")}>
             {profile.movimientos.slice(0, 4).map((movement, index) => (
               <li key={`${movement.kind}-${index}`} className="flex gap-2 px-4 py-3.5">
                 <span
@@ -235,7 +225,7 @@ export function CompanyProfileSummary({ profile }: { profile: CompanyProfileData
                 />
                 <div className="min-w-0">
                   <p className="text-tf-body font-medium">{movement.title}</p>
-                  <p className="mt-0.5 text-tf-body text-muted-foreground">{movement.detail}</p>
+                  <p className="text-tf-body text-muted-foreground mt-0.5">{movement.detail}</p>
                 </div>
               </li>
             ))}

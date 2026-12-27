@@ -129,10 +129,7 @@ describe("CondicionesOficialesBloque", () => {
     render(<CondicionesOficialesBloque datos={datos()} licitacionId="LIC-1" />);
 
     expect(screen.getByText("Publicación oficial (PLACSP)")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Ver la publicación en PLACSP/ })).toHaveAttribute(
-      "href",
-      URL_PLACSP,
-    );
+    expect(screen.getByRole("link", { name: /Ver la publicación en PLACSP/ })).toHaveAttribute("href", URL_PLACSP);
     expect(screen.getByText(/Leída el/)).toBeInTheDocument();
   });
 
@@ -169,9 +166,7 @@ describe("CondicionesOficialesBloque", () => {
   });
 
   it("dice cuándo la publicación es la del expediente original", () => {
-    render(
-      <CondicionesOficialesBloque datos={datos({ licitacion_id: "PLACSP-1" })} licitacionId="TED-1" />,
-    );
+    render(<CondicionesOficialesBloque datos={datos({ licitacion_id: "PLACSP-1" })} licitacionId="TED-1" />);
 
     expect(screen.getByText(/publicación oficial del expediente original PLACSP-1/)).toBeInTheDocument();
   });
@@ -188,7 +183,11 @@ describe("CondicionesOficialesBloque", () => {
   });
 
   it("lo que publica la PSCP se rotula y se enlaza como PSCP", () => {
-    const deLaPscp = datos({ fuente: "pscp", licitacion_id: "pscp:X", url_publicacion: "https://contractaciopublica.cat/x" });
+    const deLaPscp = datos({
+      fuente: "pscp",
+      licitacion_id: "pscp:X",
+      url_publicacion: "https://contractaciopublica.cat/x",
+    });
     render(<CondicionesOficialesBloque datos={deLaPscp} licitacionId="pscp:X" />);
 
     expect(screen.getByText("Publicación oficial (PSCP)")).toBeInTheDocument();
@@ -280,9 +279,7 @@ describe("CondicionesOficialesBloque", () => {
   });
 
   it("sin ámbitos no pinta nada", () => {
-    const { container } = render(
-      <CondicionesOficialesBloque datos={datos({ ambitos: [] })} licitacionId="LIC-1" />,
-    );
+    const { container } = render(<CondicionesOficialesBloque datos={datos({ ambitos: [] })} licitacionId="LIC-1" />);
 
     expect(container).toBeEmptyDOMElement();
   });

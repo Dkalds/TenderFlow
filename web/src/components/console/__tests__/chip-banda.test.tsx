@@ -115,11 +115,8 @@ describe("contraste del chip sobre la tarjeta (4,5:1)", () => {
     expect(ratio(texto, tinte(texto, color(":root", "card"), 0.1))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(BANDAS)(
-    "tema oscuro: %s sobre su tinte al 10 %%",
-    (_banda, token) => {
-      const texto = color(".dark", token);
-      expect(ratio(texto, tinte(texto, color(".dark", "card"), 0.1))).toBeGreaterThanOrEqual(4.5);
-    },
-  );
+  it.each(BANDAS)("tema oscuro: %s sobre su tinte al 10 %%", (_banda, token) => {
+    const texto = color(".dark", token);
+    expect(ratio(texto, tinte(texto, color(".dark", "card"), 0.1))).toBeGreaterThanOrEqual(4.5);
+  });
 });

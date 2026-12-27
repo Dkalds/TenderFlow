@@ -51,7 +51,12 @@ function useArrastre(aplicado: number): [number, (valor: number) => void] {
   return [arrastre ?? aplicado, setArrastre];
 }
 
-export function InvestigadorConfigCuerpo({ config, onChange, models, fusionDisponible }: InvestigadorConfigCuerpoProps) {
+export function InvestigadorConfigCuerpo({
+  config,
+  onChange,
+  models,
+  fusionDisponible,
+}: InvestigadorConfigCuerpoProps) {
   const [topK, setTopK] = useArrastre(config.topK);
   const [alpha, setAlpha] = useArrastre(Math.round(config.alpha * 100));
   const idResultados = useId();

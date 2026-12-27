@@ -213,7 +213,7 @@ export function AsistentePanel() {
                   Resumir el expediente
                 </Button>
               )}
-              <p className="text-tf-meta font-medium text-muted-foreground">Preguntas de ejemplo</p>
+              <p className="text-tf-meta text-muted-foreground font-medium">Preguntas de ejemplo</p>
               <div className="flex flex-wrap gap-2">
                 {sugerencias.map((q) => (
                   <Sugerencia key={q} onClick={() => preguntar(q)}>
@@ -225,7 +225,7 @@ export function AsistentePanel() {
           )}
         </div>
 
-        <div className="mt-3 space-y-2 border-t border-border pt-3">
+        <div className="border-border mt-3 space-y-2 border-t pt-3">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className={ROTULO_DATO}>Sobre</span>
             {expedientes.length === 0 ? (

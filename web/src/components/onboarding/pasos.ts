@@ -131,8 +131,7 @@ export function progresoDe(pasos: readonly PasoDerivado[]): Progreso {
   return {
     hechos: pasos.filter((paso) => paso.estado === "hecho").length,
     total: pasos.length,
-    sinResolver: pasos.filter((paso) => paso.estado === "cargando" || paso.estado === "desconocido")
-      .length,
+    sinResolver: pasos.filter((paso) => paso.estado === "cargando" || paso.estado === "desconocido").length,
   };
 }
 

@@ -1,13 +1,13 @@
-"use client"
+"use client";
 
-import * as React from "react"
-import { HelpCircle } from "lucide-react"
+import * as React from "react";
+import { HelpCircle } from "lucide-react";
 
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { registrarEvento } from "@/lib/analytics"
-import { espacioActual } from "@/lib/espacio-actual"
-import { type EntradaGlosario, glosario } from "@/lib/glosario"
-import { cn } from "@/lib/utils"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { registrarEvento } from "@/lib/analytics";
+import { espacioActual } from "@/lib/espacio-actual";
+import { type EntradaGlosario, glosario } from "@/lib/glosario";
+import { cn } from "@/lib/utils";
 
 /**
  * F1.8 — el `?` que explica un término sin sacar al usuario de la pantalla.
@@ -28,41 +28,38 @@ import { cn } from "@/lib/utils"
  */
 export interface GlosarioHintProps {
   /** Clave del glosario (`ADJ`, `baja`…). Ignorada si se pasa `entrada`. */
-  termino?: string
+  termino?: string;
   /**
    * Entrada ya resuelta. La usan procedimiento y tramitación, cuyo texto llega
    * de `GET /meta/filters` y no del diccionario local (invariante 3).
    */
-  entrada?: EntradaGlosario
-  className?: string
+  entrada?: EntradaGlosario;
+  className?: string;
 }
 
 export function GlosarioHint({ termino, entrada, className }: GlosarioHintProps) {
-  const definicion = entrada ?? glosario(termino)
+  const definicion = entrada ?? glosario(termino);
   // Una vez por ayuda montada: pasar el ratón tres veces por el mismo `?` no
   // son tres consultas al glosario, y contarlas inflaría el uso.
-  const medida = React.useRef(false)
+  const medida = React.useRef(false);
   // Controlado para que el toque también lo abra: un `Tooltip` solo
   // responde a hover y foco, y en el móvil la definición era inalcanzable.
-  const [abierto, setAbierto] = React.useState(false)
-  const alAbrir = React.useCallback(
-    (abierto: boolean) => {
-      setAbierto(abierto)
-      if (!abierto || medida.current) return
-      medida.current = true
-      // F1.8 — sin el término: qué palabra no entiende alguien es un dato
-      // sobre esa persona. Basta con saber que se usa y en qué espacio.
-      registrarEvento("espacio_abierto", {
-        espacio: espacioActual(),
-        origen: "glosario",
-        glosario_abierto: "si",
-      })
-    },
-    []
-  )
+  const [abierto, setAbierto] = React.useState(false);
+  const alAbrir = React.useCallback((abierto: boolean) => {
+    setAbierto(abierto);
+    if (!abierto || medida.current) return;
+    medida.current = true;
+    // F1.8 — sin el término: qué palabra no entiende alguien es un dato
+    // sobre esa persona. Basta con saber que se usa y en qué espacio.
+    registrarEvento("espacio_abierto", {
+      espacio: espacioActual(),
+      origen: "glosario",
+      glosario_abierto: "si",
+    });
+  }, []);
   // Sin entrada no se pinta nada. Un `?` que al abrirse dice «sin definición»
   // gasta la atención del usuario para no darle nada.
-  if (!definicion) return null
+  if (!definicion) return null;
 
   return (
     <Tooltip open={abierto} onOpenChange={alAbrir}>
@@ -76,19 +73,19 @@ export function GlosarioHint({ termino, entrada, className }: GlosarioHintProps)
           // 24×24 de diana (WCAG 2.5.8) con el margen negativo que la deja en
           // los 16 px de siempre en el flujo: el icono no cambia de sitio.
           "-m-1 inline-flex size-6 shrink-0 items-center justify-center rounded-full align-middle",
-          "text-muted-foreground/70 transition-colors hover:text-foreground",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
-          className
+          "text-muted-foreground/70 hover:text-foreground transition-colors",
+          "focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none",
+          className,
         )}
       >
         <HelpCircle className="size-3.5" aria-hidden="true" />
         <span className="sr-only">Qué es {definicion.termino}</span>
       </TooltipTrigger>
-      <TooltipContent className="max-w-[18rem] text-pretty leading-relaxed">
+      <TooltipContent className="max-w-[18rem] leading-relaxed text-pretty">
         <p className="font-medium">{definicion.termino}</p>
-        <p className="mt-1 text-muted-foreground">{definicion.definicion}</p>
-        <p className="mt-1.5 text-tf-micro text-muted-foreground">Más en Metodología</p>
+        <p className="text-muted-foreground mt-1">{definicion.definicion}</p>
+        <p className="text-tf-micro text-muted-foreground mt-1.5">Más en Metodología</p>
       </TooltipContent>
     </Tooltip>
-  )
+  );
 }

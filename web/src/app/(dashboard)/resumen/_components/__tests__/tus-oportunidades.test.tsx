@@ -56,7 +56,6 @@ describe("filasDeFase", () => {
     expect(filas[1].detalle).toBe("próximo cierre en 14 d");
     expect(filas[2].detalle).toBeNull();
   });
-
 });
 
 describe("TusOportunidades", () => {

@@ -69,7 +69,7 @@ export function AgendaFila({
     <div
       data-active={activa || undefined}
       className={cn(
-        "relative flex flex-col gap-2 border-b border-divider-subtle px-3 py-3 transition-colors",
+        "border-divider-subtle relative flex flex-col gap-2 border-b px-3 py-3 transition-colors",
         "md:grid md:items-center md:py-0",
         GRID,
         rowPad,
@@ -99,38 +99,24 @@ export function AgendaFila({
           event.preventDefault();
           acciones.onAbrir();
         }}
-        className="absolute inset-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-line-strong focus-visible:ring-inset"
+        className="focus-visible:ring-primary-line-strong absolute inset-0 cursor-pointer focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
       />
       {/* Envoltorios de la ficha: `md:contents` los disuelve
           y sus hijos vuelven a las columnas de la tabla, en
           el mismo orden. Un árbol, dos presentaciones. */}
       <div className="flex min-w-0 items-center gap-2 md:contents">
         <span className="flex w-[72px] flex-none flex-col items-start gap-0.5 md:w-auto">
-          <span
-            className={cn(
-              FORMA_CHIP_PLAZO,
-              claseChip(item),
-            )}
-          >
-            {plazoChip(item)}
-          </span>
-          {fecha && (
-            <span className="tf-tnum whitespace-nowrap text-tf-micro text-muted-foreground">
-              {fecha}
-            </span>
-          )}
+          <span className={cn(FORMA_CHIP_PLAZO, claseChip(item))}>{plazoChip(item)}</span>
+          {fecha && <span className="tf-tnum text-tf-micro text-muted-foreground whitespace-nowrap">{fecha}</span>}
         </span>
-        <Icono className="h-3.5 w-3.5 flex-none text-muted-foreground" aria-hidden="true" />
+        <Icono className="text-muted-foreground h-3.5 w-3.5 flex-none" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           {/* Dos líneas en móvil, una en la tabla: el
               título de un expediente no cabe en 240 px. */}
           {/* El icono va `aria-hidden` porque la clase de compromiso ya está en
               el `aria-label` de la fila: repetirla la anunciaría dos veces. */}
           <p
-            className={cn(
-              "line-clamp-2 text-tf-body md:line-clamp-1",
-              anidada ? "text-foreground/90" : "font-medium",
-            )}
+            className={cn("text-tf-body line-clamp-2 md:line-clamp-1", anidada ? "text-foreground/90" : "font-medium")}
           >
             {tituloDe(item)}
           </p>
@@ -139,7 +125,7 @@ export function AgendaFila({
           <p className={cn("text-tf-micro text-muted-foreground", !item.hito && "truncate")}>
             {aviso && (
               <>
-                <span className="font-semibold text-warning">{aviso}</span>
+                <span className="text-warning font-semibold">{aviso}</span>
                 {" · "}
               </>
             )}
@@ -148,7 +134,7 @@ export function AgendaFila({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3 border-t border-divider-subtle pt-2 md:contents">
+      <div className="border-divider-subtle flex items-center justify-between gap-3 border-t pt-2 md:contents">
         <span className="tf-tnum text-tf-meta text-foreground/85 md:text-right">
           {/* El importe es de la licitación: va una vez, en su fila, y no en
               cada tarea suya (tres tareas no son tres veces 2,3 M €). */}

@@ -15,8 +15,14 @@ import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/consol
 
 import type { DowPoint, MonthlyPoint } from "../_hooks/use-calendario-view";
 
-const CalendarioMonthlyChart = dynamic(() => import("@/components/charts/calendario-charts").then(m => ({ default: m.CalendarioMonthlyChart })), { ssr: false, loading: () => <PanelLoading height={300} /> });
-const CalendarioDowChart = dynamic(() => import("@/components/charts/calendario-charts").then(m => ({ default: m.CalendarioDowChart })), { ssr: false, loading: () => <PanelLoading height={200} /> });
+const CalendarioMonthlyChart = dynamic(
+  () => import("@/components/charts/calendario-charts").then((m) => ({ default: m.CalendarioMonthlyChart })),
+  { ssr: false, loading: () => <PanelLoading height={300} /> },
+);
+const CalendarioDowChart = dynamic(
+  () => import("@/components/charts/calendario-charts").then((m) => ({ default: m.CalendarioDowChart })),
+  { ssr: false, loading: () => <PanelLoading height={200} /> },
+);
 
 export function CalendarioMensual({
   data,

@@ -81,7 +81,7 @@ export function AgendaContadores({
                   onClick={() => agenda.alternarFiltro(contador.key)}
                   className={cn(
                     // 32 px de alto en móvil: se pulsa con el pulgar.
-                    "tf-pressable inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-left text-tf-meta font-medium md:min-h-7 md:flex-none",
+                    "tf-pressable text-tf-meta inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-left font-medium md:min-h-7 md:flex-none",
                     on
                       ? "border-primary-line bg-primary-selected text-primary"
                       : "border-divider text-muted-foreground hover:text-foreground",
@@ -93,7 +93,7 @@ export function AgendaContadores({
                   <span className="min-w-0 flex-1 leading-tight md:flex-none">{contador.label}</span>
                   <span
                     className={cn(
-                      "tf-tnum flex-none text-tf-body font-semibold",
+                      "tf-tnum text-tf-body flex-none font-semibold",
                       !on && n > 0 && (contador.tono ? TONO[contador.tono] : "text-foreground"),
                     )}
                   >

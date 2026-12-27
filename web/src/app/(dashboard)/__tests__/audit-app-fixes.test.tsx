@@ -191,9 +191,7 @@ describe("config-storage · aislamiento por identidad de usuario", () => {
 
     expect(window.localStorage.length).toBe(clavesAntes);
     expect(loadHistory(42)).toEqual(["consulta privada"]);
-    expect(window.localStorage.getItem("lsap:v1:search_history")).toBe(
-      JSON.stringify(["consulta compartida"]),
-    );
+    expect(window.localStorage.getItem("lsap:v1:search_history")).toBe(JSON.stringify(["consulta compartida"]));
   });
 });
 
@@ -219,9 +217,7 @@ describe("useDetalleFavoritos · migración segura de detalle_watchlist", () => 
   it("conserva los IDs fallidos y elimina únicamente los confirmados ante fallo parcial", async () => {
     window.localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(["EXP-OK", "EXP-FAIL"]));
     apiMutateMock.mockImplementation((_method: string, _url: string, body: { id_externo: string }) =>
-      body.id_externo === "EXP-OK"
-        ? Promise.resolve({ id_externo: "EXP-OK" })
-        : Promise.reject(new Error("Error 500")),
+      body.id_externo === "EXP-OK" ? Promise.resolve({ id_externo: "EXP-OK" }) : Promise.reject(new Error("Error 500")),
     );
 
     const { invalidateSpy } = montarFavoritos();
@@ -271,9 +267,7 @@ describe("useAjustes · aislamiento ante cambio de sesión con mutación en vuel
   it("no contamina al usuario B si la mutación de A resuelve tras cambiar la sesión, y no muta sin sesión", async () => {
     marcarHistorialSubido(1);
     marcarHistorialSubido(2);
-    apiGetMock
-      .mockResolvedValueOnce({ consultas: ["previa A"] })
-      .mockResolvedValueOnce({ consultas: ["propia B"] });
+    apiGetMock.mockResolvedValueOnce({ consultas: ["previa A"] }).mockResolvedValueOnce({ consultas: ["propia B"] });
 
     let resolverMutacionA!: (valor: { consultas: string[] }) => void;
     apiMutateMock.mockReturnValueOnce(
@@ -494,9 +488,7 @@ describe("RenovacionesCartera · estados de carga y error del resumen", () => {
   });
 
   it("solo muestra el estado vacío cuando el resumen terminó sin error y sin datos", () => {
-    const { container } = render(
-      <RenovacionesCartera meses="6" topCartera={[]} isLoading={false} error={null} />,
-    );
+    const { container } = render(<RenovacionesCartera meses="6" topCartera={[]} isLoading={false} error={null} />);
 
     expect(screen.getByRole("status")).toBeInTheDocument();
     expect(screen.getByText("Ningún contrato vence en esta ventana")).toBeInTheDocument();

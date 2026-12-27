@@ -38,11 +38,14 @@ function createWrapper() {
 }
 
 function mockFetchMe(status: number, body: unknown) {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
-    ok: status >= 200 && status < 300,
-    status,
-    json: vi.fn().mockResolvedValue(body),
-  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue({
+      ok: status >= 200 && status < 300,
+      status,
+      json: vi.fn().mockResolvedValue(body),
+    }),
+  );
 }
 
 afterEach(() => {

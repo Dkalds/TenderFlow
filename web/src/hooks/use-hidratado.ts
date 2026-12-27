@@ -14,5 +14,9 @@ const sinSuscripcion = () => () => {};
  * de servidor es el resultado actual. Lo mismo pasa con `localStorage`.
  */
 export function useHidratado(): boolean {
-  return useSyncExternalStore(sinSuscripcion, () => true, () => false);
+  return useSyncExternalStore(
+    sinSuscripcion,
+    () => true,
+    () => false,
+  );
 }

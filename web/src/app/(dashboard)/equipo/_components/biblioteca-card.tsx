@@ -66,9 +66,9 @@ export function BibliotecaCard({ organizationId }: { organizationId: number }) {
             ) : undefined
           }
         />
-        <p className="mb-3 text-tf-meta text-muted-foreground">
-          Los certificados, currículos y memorias que se repiten en cada oferta. En una oportunidad se añaden desde
-          sus adjuntos. Solo los ve tu organización.
+        <p className="text-tf-meta text-muted-foreground mb-3">
+          Los certificados, currículos y memorias que se repiten en cada oferta. En una oportunidad se añaden desde sus
+          adjuntos. Solo los ve tu organización.
         </p>
 
         <div className="space-y-3">
@@ -145,7 +145,7 @@ function Documentos({
     <>
       <AvisoCaducidad documentos={documentos} />
       <Select value={tipo} onValueChange={(valor) => setTipo(valor as typeof tipo)}>
-        <SelectTrigger aria-label="Filtrar por tipo" className="h-8 w-full text-tf-meta sm:w-52">
+        <SelectTrigger aria-label="Filtrar por tipo" className="text-tf-meta h-8 w-full sm:w-52">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -160,7 +160,7 @@ function Documentos({
       {visibles.length === 0 ? (
         <PanelEmpty size="sm" title="No hay documentos de este tipo" />
       ) : (
-        <ul className="divide-y divide-divider" aria-label="Documentos de la biblioteca">
+        <ul className="divide-divider divide-y" aria-label="Documentos de la biblioteca">
           {visibles.map((documento) => (
             <FilaDocumento
               key={documento.id}

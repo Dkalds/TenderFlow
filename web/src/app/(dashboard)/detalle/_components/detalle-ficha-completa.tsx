@@ -81,12 +81,14 @@ export function DetalleFichaCompleta({
   const anuncio = urlHttp(licitacion?.url);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex min-h-11 flex-none flex-wrap items-center gap-2 border-b border-divider px-3.5 py-1.5">
+      <div className="border-divider flex min-h-11 flex-none flex-wrap items-center gap-2 border-b px-3.5 py-1.5">
         <Button type="button" variant="ghost" size="sm" onClick={onVolver} className="-ml-1.5">
           <ArrowLeft aria-hidden="true" />
           Volver a la tabla
         </Button>
-        <span className="min-w-0 truncate font-mono text-tf-micro text-muted-foreground">{licitacion?.expediente ?? idExterno}</span>
+        <span className="text-tf-micro text-muted-foreground min-w-0 truncate font-mono">
+          {licitacion?.expediente ?? idExterno}
+        </span>
         <div className="flex-1" />
         {posicion && (
           <span className="tf-tnum text-tf-meta text-muted-foreground">
@@ -122,7 +124,7 @@ export function DetalleFichaCompleta({
       </div>
 
       {licitacion && anuncio && (
-        <div className="flex flex-none border-t border-divider bg-card px-4 py-3 md:hidden">
+        <div className="border-divider bg-card flex flex-none border-t px-4 py-3 md:hidden">
           <Button asChild className="h-11 w-full">
             <a href={anuncio} target="_blank" rel="noopener noreferrer">
               {fuenteLinkLabel(licitacion.fuente, anuncio)}

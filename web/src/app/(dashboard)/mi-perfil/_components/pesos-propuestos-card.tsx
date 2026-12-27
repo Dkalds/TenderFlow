@@ -65,15 +65,9 @@ function Base({ propuesta }: { propuesta: PesosPropuestos }) {
   );
 }
 
-function DimensionRow({
-  dimension,
-  fuente,
-}: {
-  dimension: PesoPropuestoDimension;
-  fuente: PesosPropuestos["fuente"];
-}) {
+function DimensionRow({ dimension, fuente }: { dimension: PesoPropuestoDimension; fuente: PesosPropuestos["fuente"] }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-divider py-2 last:border-0">
+    <li className="border-divider flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b py-2 last:border-0">
       <div className="min-w-0">
         <p className="text-tf-body font-medium">{WEIGHT_LABELS[dimension.dimension] ?? dimension.dimension}</p>
         <p className="text-tf-meta text-muted-foreground">
@@ -83,9 +77,9 @@ function DimensionRow({
       </div>
       {/* Un cambio (antes → después): la flecha es el único sitio donde la
           regla de la casa la admite, y el lector de pantalla lee «pasa a». */}
-      <div className="tf-tnum flex flex-none items-center gap-2 text-tf-body">
+      <div className="tf-tnum text-tf-body flex flex-none items-center gap-2">
         <span className="text-muted-foreground">{dimension.peso_actual}</span>
-        <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+        <ArrowRight className="text-muted-foreground h-3.5 w-3.5" aria-hidden="true" />
         <span className="sr-only"> pasa a </span>
         <span className="font-semibold">{dimension.peso_propuesto}</span>
       </div>
@@ -98,11 +92,11 @@ function Insuficiente({ propuesta }: { propuesta: PesosPropuestos }) {
   return (
     <p className="text-tf-body text-muted-foreground">
       Todavía no hay base para proponer nada. Hacen falta{" "}
-      <span className="font-medium text-foreground">{propuesta.minimo_cierres}</span> cierres con desglose
-      sellado (llevas {propuesta.n_cierres}) o, mientras tanto,{" "}
-      <span className="font-medium text-foreground">{minimo}</span> oportunidades abiertas y {minimo} señales
-      descartadas desde el Radar o el resumen diario (llevas {propuesta.n_abiertas} y{" "}
-      {propuesta.n_descartadas}). Un ajuste sobre menos decisiones diría más del azar que de tu equipo.
+      <span className="text-foreground font-medium">{propuesta.minimo_cierres}</span> cierres con desglose sellado
+      (llevas {propuesta.n_cierres}) o, mientras tanto, <span className="text-foreground font-medium">{minimo}</span>{" "}
+      oportunidades abiertas y {minimo} señales descartadas desde el Radar o el resumen diario (llevas{" "}
+      {propuesta.n_abiertas} y {propuesta.n_descartadas}). Un ajuste sobre menos decisiones diría más del azar que de tu
+      equipo.
     </p>
   );
 }
@@ -133,9 +127,9 @@ export function PesosPropuestosCard({ bloqueada = false }: { bloqueada?: boolean
   return (
     <Panel>
       <PanelTitle title="Pesos que sugieren tus decisiones" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
-        Comparación entre el desglose del score de lo que tu organización ganó y el de lo que perdió o, mientras
-        haya pocos cierres, de lo que abrió y lo que descartó. Es una propuesta: no se aplica sola.
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        Comparación entre el desglose del score de lo que tu organización ganó y el de lo que perdió o, mientras haya
+        pocos cierres, de lo que abrió y lo que descartó. Es una propuesta: no se aplica sola.
       </p>
       <div className="space-y-3">
         {isPending && <p className="text-tf-meta text-muted-foreground">Calculando la propuesta…</p>}

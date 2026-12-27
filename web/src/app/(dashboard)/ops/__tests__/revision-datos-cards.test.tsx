@@ -75,9 +75,11 @@ const VERDAD = {
 };
 
 function montar(nodo: React.ReactNode, listado: unknown, status = 200, resultado: unknown = {}) {
-  const fetchMock = vi.fn().mockImplementation((...call: unknown[]) =>
-    Promise.resolve(callMethod(call) === "POST" ? jsonResponse(resultado) : jsonResponse(listado, status)),
-  );
+  const fetchMock = vi
+    .fn()
+    .mockImplementation((...call: unknown[]) =>
+      Promise.resolve(callMethod(call) === "POST" ? jsonResponse(resultado) : jsonResponse(listado, status)),
+    );
   vi.stubGlobal("fetch", fetchMock);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -135,9 +137,7 @@ describe("RevisionDuplicadosCard", () => {
       ],
     });
 
-    expect(
-      await screen.findByText(/coinciden el importe, el adjudicatario y la fecha límite/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/coinciden el importe, el adjudicatario y la fecha límite/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Es el mismo: ted:123-2026" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "No es el mismo: ted:123-2026" })).toBeInTheDocument();
     expect(screen.getByText(/se volvió a convocar después de cerrarse/)).toBeInTheDocument();

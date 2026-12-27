@@ -65,8 +65,8 @@ export function OrganizacionTab({
       {isPersonal ? (
         <>
           <Aviso tone="info" role="note">
-            Tu organización personal no concurre a licitaciones: la identidad fiscal, los datos para los
-            documentos y el perfil de capacidad se declaran en una organización compartida.
+            Tu organización personal no concurre a licitaciones: la identidad fiscal, los datos para los documentos y el
+            perfil de capacidad se declaran en una organización compartida.
           </Aviso>
           {/* Quien trabaja solo repite los mismos papeles: la biblioteca sí es suya. */}
           <BibliotecaCard organizationId={organizationId} />

@@ -276,9 +276,7 @@ export const ROLES_GESTION: ReadonlySet<string> = new Set(["owner", "admin"]);
  * activa) es «no»: un destino que aparece al cargar es menos grave que uno que
  * desaparece.
  */
-export function gestionaOrganizacion(
-  organizacion: { role: string; is_personal?: boolean } | undefined,
-): boolean {
+export function gestionaOrganizacion(organizacion: { role: string; is_personal?: boolean } | undefined): boolean {
   return organizacion !== undefined && !organizacion.is_personal && ROLES_GESTION.has(organizacion.role);
 }
 
@@ -297,12 +295,7 @@ export function isSpaceVisible(space: ConsoleSpace, acceso: AccesoEspacios): boo
   return true;
 }
 
-export const CONSOLE_GROUP_ORDER: ConsoleGroup[] = [
-  "trabajo",
-  "analisis",
-  "personal",
-  "organizacion",
-];
+export const CONSOLE_GROUP_ORDER: ConsoleGroup[] = ["trabajo", "analisis", "personal", "organizacion"];
 
 /** Lo que se configura, no lo que se trabaja: el rail lo pega al pie. */
 export const GRUPOS_AL_PIE: ReadonlySet<ConsoleGroup> = new Set(["personal", "organizacion"]);

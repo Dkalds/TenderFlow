@@ -70,12 +70,7 @@ export function OrganosCabecera({
         piezas.length > 0 ? `${piezas.join(" · ")}. ` : ""
       }Pulsa un órgano en el mapa o en el ranking para abrir su perfil.`}
     >
-      <Segmented
-        value={metrica}
-        onChange={onMetricaChange}
-        options={OPCIONES_METRICA}
-        aria-label="Medir por"
-      />
+      <Segmented value={metrica} onChange={onMetricaChange} options={OPCIONES_METRICA} aria-label="Medir por" />
       <SearchAutocomplete
         data-search-input
         className="w-64 max-w-full"

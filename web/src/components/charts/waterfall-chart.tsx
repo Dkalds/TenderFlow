@@ -1,15 +1,7 @@
 "use client";
 
 import * as React from "react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  Cell,
-} from "recharts";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { PanelEmpty } from "@/components/console/panel";
 import { cn, formatNumber, formatMonth } from "@/lib/utils";
 import { ChartTooltip } from "@/components/charts/chart-tooltip";
@@ -96,10 +88,7 @@ export function WaterfallChart({
           <Bar dataKey="base" stackId="waterfall" fill="transparent" />
           <Bar dataKey="delta" stackId="waterfall">
             {transformed.map((entry, index) => (
-              <Cell
-                key={index}
-                fill={entry.isPositive ? "hsl(var(--primary))" : "hsl(var(--muted-foreground))"}
-              />
+              <Cell key={index} fill={entry.isPositive ? "hsl(var(--primary))" : "hsl(var(--muted-foreground))"} />
             ))}
           </Bar>
         </BarChart>

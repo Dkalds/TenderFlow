@@ -20,13 +20,7 @@ import { formatNumber } from "@/lib/utils";
 
 type Etapa = Schemas["ProbabilidadEtapa"];
 
-export function ProbabilidadesDireccion({
-  etapas,
-  organizationId,
-}: {
-  etapas: Etapa[];
-  organizationId: number;
-}) {
+export function ProbabilidadesDireccion({ etapas, organizationId }: { etapas: Etapa[]; organizationId: number }) {
   const guardar = useUpdateOrganizationSettings(organizationId);
   if (etapas.length === 0) return null;
   const distintas = etapas.filter((etapa) => etapa.observada != null && etapa.observada !== etapa.usada);
@@ -49,7 +43,7 @@ export function ProbabilidadesDireccion({
   return (
     <Panel>
       <PanelTitle as="h2" title="¿Aciertan las probabilidades?" hint="Todo el histórico" />
-      <p className="mb-2 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mb-2">
         El valor ponderado multiplica cada importe por la probabilidad de su etapa.{" "}
         {sinBase
           ? `Tu histórico se compara a partir de ${etapas[0].n_minimo} cierres por etapa.`

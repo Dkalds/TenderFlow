@@ -1,9 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { render } from "@testing-library/react";
-import {
-  CalendarioMonthlyChart,
-  CalendarioDowChart,
-} from "@/components/charts/calendario-charts";
+import { CalendarioMonthlyChart, CalendarioDowChart } from "@/components/charts/calendario-charts";
 
 describe("calendario charts", () => {
   it("renders the monthly chart without throwing", () => {

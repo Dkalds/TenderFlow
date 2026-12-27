@@ -28,7 +28,7 @@ import { FechaFinContrato } from "./fecha-fin-contrato";
 function Dato({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-0.5">
-      <dt className="flex-none text-muted-foreground">{label}</dt>
+      <dt className="text-muted-foreground flex-none">{label}</dt>
       <dd className="min-w-0 text-right">{children}</dd>
     </div>
   );
@@ -53,16 +53,14 @@ export function AgendaContrato({
   return (
     <div>
       <SectionTitle>Contrato</SectionTitle>
-      <dl className="space-y-0.5 text-tf-meta">
+      <dl className="text-tf-meta space-y-0.5">
         <Dato label="Fin efectivo">
           <span className="inline-flex items-center gap-1.5">
             {item.fecha_fin_efectiva ? formatDate(item.fecha_fin_efectiva) : EMPTY}
             <FechaFinOrigenBadge origen={item.fecha_fin_origen} />
           </span>
           {origenFechaFin(item.fecha_fin_origen) && (
-            <span className="block text-tf-micro text-muted-foreground">
-              {origenFechaFin(item.fecha_fin_origen)}
-            </span>
+            <span className="text-tf-micro text-muted-foreground block">{origenFechaFin(item.fecha_fin_origen)}</span>
           )}
         </Dato>
         <Dato label="Prórrogas aplicadas">
@@ -72,13 +70,11 @@ export function AgendaContrato({
         </Dato>
         <Dato label="Ventana de relicitación">{ventana ?? EMPTY}</Dato>
         <Dato label="Importe adjudicado">
-          <span className="tf-tnum">
-            {item.importe_eur != null ? formatCompactCurrency(item.importe_eur) : EMPTY}
-          </span>
+          <span className="tf-tnum">{item.importe_eur != null ? formatCompactCurrency(item.importe_eur) : EMPTY}</span>
         </Dato>
       </dl>
 
-      <p className="mt-2 text-tf-micro text-muted-foreground">
+      <p className="text-tf-micro text-muted-foreground mt-2">
         Las alertas de este contrato salen a 6, 3 y 1 mes del fin efectivo.
       </p>
 

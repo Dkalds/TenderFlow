@@ -8,13 +8,13 @@ import { VotosAsistenteCard } from "../_components/active-learning/votos-asisten
 function montar(modos: unknown[], peores: unknown[], status = 200) {
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockImplementation((...call: unknown[]) =>
-      Promise.resolve(
-        callUrl(call).includes("/peores")
-          ? jsonResponse(peores, status)
-          : jsonResponse({ dias: 90, modos }),
+    vi
+      .fn()
+      .mockImplementation((...call: unknown[]) =>
+        Promise.resolve(
+          callUrl(call).includes("/peores") ? jsonResponse(peores, status) : jsonResponse({ dias: 90, modos }),
+        ),
       ),
-    ),
   );
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -42,7 +42,13 @@ describe("VotosAsistenteCard", () => {
   });
 
   it("enseña la pregunta solo si hubo permiso para guardarla", async () => {
-    montar([MODO], [{ ...PEOR, ejemplo: "¿Qué plazo tiene?" }, { ...PEOR, pregunta_hash: "b", ejemplo: null }]);
+    montar(
+      [MODO],
+      [
+        { ...PEOR, ejemplo: "¿Qué plazo tiene?" },
+        { ...PEOR, pregunta_hash: "b", ejemplo: null },
+      ],
+    );
 
     expect(await screen.findByText("¿Qué plazo tiene?")).toBeInTheDocument();
     expect(screen.getByText("Quien votó no dejó guardar el texto")).toBeInTheDocument();

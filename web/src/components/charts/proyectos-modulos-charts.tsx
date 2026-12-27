@@ -55,37 +55,13 @@ export function CategoriasBarChart({ data }: { data: CategoriaBarEntry[] }) {
   const ancho = Math.min(200, Math.max(60, ...data.map((d) => d.nombre.length * 6.5)));
   return (
     <ChartErrorBoundary>
-      <ResponsiveContainer
-        width="100%"
-        height={Math.max(300, data.length * 30)}
-      >
-        <BarChart accessibilityLayer
-          data={data}
-          layout="vertical"
-          margin={{ left: 8 }}
-        >
-          <CartesianGrid
-            strokeDasharray="3 3"
-            className="stroke-border"
-          />
+      <ResponsiveContainer width="100%" height={Math.max(300, data.length * 30)}>
+        <BarChart accessibilityLayer data={data} layout="vertical" margin={{ left: 8 }}>
+          <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
           <XAxis type="number" tick={{ fontSize: 11 }} />
-          <YAxis
-            dataKey="nombre"
-            type="category"
-            width={ancho}
-            tick={{ fontSize: 11 }}
-          />
-          <Tooltip
-            formatter={(value) => [
-              formatNumber(value as number),
-              "Licitaciones",
-            ]}
-          />
-          <Bar
-            dataKey="count"
-            fill={CHART_SERIES[0]}
-            radius={[0, 4, 4, 0]}
-          />
+          <YAxis dataKey="nombre" type="category" width={ancho} tick={{ fontSize: 11 }} />
+          <Tooltip formatter={(value) => [formatNumber(value as number), "Licitaciones"]} />
+          <Bar dataKey="count" fill={CHART_SERIES[0]} radius={[0, 4, 4, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </ChartErrorBoundary>
@@ -104,27 +80,16 @@ export function TiposPieChart({ data }: { data: TipoPieEntry[] }) {
             cx="50%"
             cy="50%"
             outerRadius={140}
-            label={({
-              name,
-              percent,
-            }: {
-              name?: string;
-              percent?: number;
-            }) =>
+            label={({ name, percent }: { name?: string; percent?: number }) =>
               `${name ?? ""} (${formatPercent((percent ?? 0) * 100)})`
             }
             labelLine={{ strokeWidth: 1 }}
           >
             {data.map((_, idx) => (
-              <Cell
-                key={idx}
-                fill={getSeriesColor(idx)}
-              />
+              <Cell key={idx} fill={getSeriesColor(idx)} />
             ))}
           </Pie>
-          <Tooltip
-            formatter={(value) => formatNumber(value as number)}
-          />
+          <Tooltip formatter={(value) => formatNumber(value as number)} />
           <Legend />
         </PieChart>
       </ResponsiveContainer>
@@ -141,26 +106,26 @@ export function ImporteTreemap({ data }: { data: TreemapEntry[] }) {
           data={data}
           dataKey="size"
           nameKey="name"
-          content={<TreemapContent minWidth={35} minHeight={22} fontSize={10} valueFontSize={9} borderRadius={3} formatValue={(v) => formatCurrency(v)} />}
+          content={
+            <TreemapContent
+              minWidth={35}
+              minHeight={22}
+              fontSize={10}
+              valueFontSize={9}
+              borderRadius={3}
+              formatValue={(v) => formatCurrency(v)}
+            />
+          }
         />
       </ResponsiveContainer>
     </ChartErrorBoundary>
   );
 }
 
-export function TipoEstadoStackedChart({
-  data,
-  estados,
-}: {
-  data: TipoEstadoRow[];
-  estados: string[];
-}) {
+export function TipoEstadoStackedChart({ data, estados }: { data: TipoEstadoRow[]; estados: string[] }) {
   return (
     <ChartErrorBoundary>
-      <ResponsiveContainer
-        width="100%"
-        height={Math.max(320, data.length * 42)}
-      >
+      <ResponsiveContainer width="100%" height={Math.max(320, data.length * 42)}>
         <BarChart accessibilityLayer data={data} layout="vertical" margin={{ left: 120 }}>
           <CartesianGrid />
           <XAxis type="number" tick={{ fontSize: 11 }} />
@@ -168,13 +133,7 @@ export function TipoEstadoStackedChart({
           <Tooltip formatter={(v, name) => [formatNumber(v as number), name as string]} />
           <Legend />
           {estados.map((estado, idx) => (
-            <Bar
-              key={estado}
-              dataKey={estado}
-              name={estado}
-              stackId="estado"
-              fill={getSeriesColor(idx)}
-            />
+            <Bar key={estado} dataKey={estado} name={estado} stackId="estado" fill={getSeriesColor(idx)} />
           ))}
         </BarChart>
       </ResponsiveContainer>

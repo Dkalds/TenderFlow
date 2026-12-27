@@ -11,25 +11,11 @@ import Link from "next/link";
 import { Panel, PanelEmpty, PanelTitle } from "@/components/console/panel";
 import { IndicadorOrden } from "@/components/ui/indicador-orden";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  CABECERA_COLUMNA,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { CABECERA_COLUMNA, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useScopedHref } from "@/lib/filters";
 import { cn, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
-import type {
-  GeoItem,
-  ProvSortKey,
-  ProvinciaItem,
-  SortDir,
-  SortKey,
-} from "../_hooks/use-geografia-view";
+import type { GeoItem, ProvSortKey, ProvinciaItem, SortDir, SortKey } from "../_hooks/use-geografia-view";
 
 /**
  * Cabecera ordenable: rotula la columna y anuncia por cuál se ordena. El
@@ -63,7 +49,7 @@ function SortableHead<K extends string>({
         onClick={() => onSort(columnKey)}
         className={cn(
           CABECERA_COLUMNA,
-          "group inline-flex items-center gap-1 transition-colors hover:text-foreground",
+          "group hover:text-foreground inline-flex items-center gap-1 transition-colors",
           activa && "text-foreground",
         )}
       >
@@ -169,7 +155,7 @@ export function GeografiaTablaCcaa({
             })}
             {filas.length === 0 && (
               <TableRow>
-                <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
+                <TableCell colSpan={4} className="text-muted-foreground py-8 text-center">
                   Ninguna CCAA con licitaciones en el ámbito actual.
                 </TableCell>
               </TableRow>
@@ -233,7 +219,7 @@ export function GeografiaTablaProvincias({
                   <Link
                     href={conAmbito(`/detalle?provincia=${encodeURIComponent(item.provincia)}`)}
                     aria-label={`Ver las licitaciones de ${item.provincia}`}
-                    className="inline-flex min-h-6 items-center transition-colors hover:text-primary"
+                    className="hover:text-primary inline-flex min-h-6 items-center transition-colors"
                   >
                     {item.provincia}
                   </Link>
@@ -245,10 +231,7 @@ export function GeografiaTablaProvincias({
           </TableBody>
         </Table>
       ) : (
-        <PanelEmpty
-          title="Sin provincias"
-          hint="Las licitaciones del ámbito actual no traen provincia."
-        />
+        <PanelEmpty title="Sin provincias" hint="Las licitaciones del ámbito actual no traen provincia." />
       )}
     </Panel>
   );

@@ -36,16 +36,16 @@ export function DondeGana({
   territorios: number;
 }) {
   const { casillas, sinCasilla } = buildCasillas(porCcaa);
-  const conDato = casillas
-    .flatMap((c) => (c.pct != null ? [{ ...c, pct: c.pct }] : []))
-    .sort((a, b) => b.pct - a.pct);
+  const conDato = casillas.flatMap((c) => (c.pct != null ? [{ ...c, pct: c.pct }] : [])).sort((a, b) => b.pct - a.pct);
   return (
     <section>
       <SectionTitle as="h3" hint={territorios > 0 ? `${formatNumber(territorios)} territorios` : undefined}>
         Dónde gana
       </SectionTitle>
       {porCcaa.length === 0 ? (
-        <p className="text-tf-meta text-muted-foreground">Sin adjudicaciones con comunidad autónoma en el ámbito actual.</p>
+        <p className="text-tf-meta text-muted-foreground">
+          Sin adjudicaciones con comunidad autónoma en el ámbito actual.
+        </p>
       ) : (
         <>
           <div
@@ -66,7 +66,7 @@ export function DondeGana({
               >
                 <span
                   className={cn(
-                    "grid place-items-center rounded-sm text-tf-micro font-medium",
+                    "text-tf-micro grid place-items-center rounded-sm font-medium",
                     COLUMNA_CASILLA[casilla.columna],
                     FILA_CASILLA[casilla.fila],
                     PASO_CASILLA[casilla.paso],
@@ -77,7 +77,7 @@ export function DondeGana({
               </Pista>
             ))}
           </div>
-          <p className="mt-2 text-tf-meta text-muted-foreground">
+          <p className="text-tf-meta text-muted-foreground mt-2">
             {conDato
               .slice(0, CCAA_EN_PIE)
               .map((c) => `${c.nombre} ${formatPercent(c.pct, 0)}`)
@@ -142,12 +142,14 @@ export function QuienLeCompra({ organos, totalOrganos }: { organos: CompanyBreak
             {tramos.map((t) => {
               const inicio = x;
               x += t.pct;
-              return <rect key={t.nombre} x={inicio} y="0" width={Math.max(0, t.pct - 0.4)} height="8" fill={t.color} />;
+              return (
+                <rect key={t.nombre} x={inicio} y="0" width={Math.max(0, t.pct - 0.4)} height="8" fill={t.color} />
+              );
             })}
           </svg>
           <ol className="mt-2 space-y-1">
             {tramos.map((t) => (
-              <li key={t.nombre} className="flex items-center gap-2 text-tf-meta">
+              <li key={t.nombre} className="text-tf-meta flex items-center gap-2">
                 <Muestra color={t.color} />
                 <Pista contenido={t.nombre}>
                   <span className="min-w-0 flex-1 truncate font-medium">{t.nombre}</span>
@@ -238,7 +240,10 @@ export function ContraTi({
                   <li key={b.licitacion_id}>
                     <Pista contenido={`${RESULTADO_BATALLA[resultado].label}: ${b.titulo ?? b.licitacion_id}`}>
                       <span
-                        className={cn("block h-[1.125rem] w-[1.125rem] rounded-sm border", CASILLA_RESULTADO[resultado].casilla)}
+                        className={cn(
+                          "block h-[1.125rem] w-[1.125rem] rounded-sm border",
+                          CASILLA_RESULTADO[resultado].casilla,
+                        )}
                       >
                         <span className="sr-only">
                           {RESULTADO_BATALLA[resultado].label}: {b.titulo ?? b.licitacion_id}
@@ -249,7 +254,7 @@ export function ContraTi({
                 )),
             )}
           </ul>
-          <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-tf-meta font-medium">
+          <p className="text-tf-meta mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 font-medium">
             {porResultado.map(({ resultado, n }) => (
               <span key={resultado} className={cn("tf-tnum", CASILLA_RESULTADO[resultado].texto)}>
                 {RESULTADO_BATALLA[resultado].label}: {formatNumber(n)}
@@ -257,7 +262,7 @@ export function ContraTi({
             ))}
           </p>
           {data.sin_nif_propio && (
-            <p className="mt-1 text-tf-meta text-muted-foreground">
+            <p className="text-tf-meta text-muted-foreground mt-1">
               Tu organización no ha declarado su NIF: de un cierre perdido solo se sabe que perdiste, no quién ganó.
             </p>
           )}

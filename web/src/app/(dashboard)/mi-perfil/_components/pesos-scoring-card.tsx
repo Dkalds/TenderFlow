@@ -24,7 +24,8 @@ const WEIGHT_DESCRIPTIONS: Record<string, string> = {
   plazo: "Premia los contratos con plazo de presentación próximo (7-90 días).",
   competencia: "Favorece segmentos CPV con menos licitadores históricos.",
   margen: "Favorece contratos con baja esperada menor (más margen).",
-  afinidad: "Puntúa las coincidencias con tus palabras clave y CPV o, si no tienes, con lo que declara tu organización.",
+  afinidad:
+    "Puntúa las coincidencias con tus palabras clave y CPV o, si no tienes, con lo que declara tu organización.",
   senal_tecnica:
     "Premia la evidencia de tecnología en el pliego y el clasificador, de la tecnología que estés filtrando.",
 };
@@ -55,7 +56,7 @@ function BarraReparto({ dimensiones }: { dimensiones: [string, number][] }) {
       preserveAspectRatio="none"
       role="img"
       aria-label={`Reparto de los 100 puntos: ${dimensiones.map(([name, valor]) => `${rotulo(name)} ${valor}`).join(", ")}`}
-      className="h-2 w-full overflow-hidden rounded-full bg-muted"
+      className="bg-muted h-2 w-full overflow-hidden rounded-full"
     >
       {tramos.map(({ name, x, ancho }, indice) => (
         // Medio punto de aire entre tramos: dos colores vecinos se leen como
@@ -88,7 +89,7 @@ function WeightSlider({
     <div className="space-y-2">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="flex items-center gap-2 text-tf-body font-medium">
+          <p className="text-tf-body flex items-center gap-2 font-medium">
             <Marca color={color} />
             {rotulo(name)}
           </p>
@@ -104,7 +105,7 @@ function WeightSlider({
           >
             {fijada ? "Fijado" : "Fijar"}
           </Button>
-          <span className="tf-tnum w-10 rounded-sm bg-muted px-2 py-0.5 text-center text-tf-body font-semibold">
+          <span className="tf-tnum bg-muted text-tf-body w-10 rounded-sm px-2 py-0.5 text-center font-semibold">
             {value}
           </span>
         </div>
@@ -143,9 +144,7 @@ export function PesosScoringCard({
   // 12/11/11/11/10 donde tocaba 10/14/14/10/7) y no vuelve a su sitio al
   // deshacer. El gesto dura mientras se siga moviendo la misma dimensión y
   // nadie más cambie los pesos: un arrastre entero o una tanda de flechas.
-  const gesto = useRef<{ clave: string; base: Record<string, number>; emitido: Record<string, number> } | null>(
-    null,
-  );
+  const gesto = useRef<{ clave: string; base: Record<string, number>; emitido: Record<string, number> } | null>(null);
 
   const dimensiones = Object.entries(weights).filter(([name]) => !esPenalizacion(name));
 
@@ -185,9 +184,8 @@ export function PesosScoringCard({
           </Button>
         }
       />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
-        Siempre suman 100: al mover uno, los demás se reparten la diferencia. Fija los que no quieras que
-        cambien.
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        Siempre suman 100: al mover uno, los demás se reparten la diferencia. Fija los que no quieras que cambien.
       </p>
       <div className="space-y-6">
         <BarraReparto dimensiones={dimensiones} />
@@ -213,14 +211,14 @@ export function PesosScoringCard({
 
         {/* F1.4: una penalización no es una dimensión. No suma en el 100: se
             enciende o se apaga, con los puntos que resta a la vista. */}
-        <div className="flex items-start justify-between gap-4 rounded-md border border-divider px-3 py-2">
+        <div className="border-divider flex items-start justify-between gap-4 rounded-md border px-3 py-2">
           <div>
             <label htmlFor="pen-anulacion" className="text-tf-body font-medium">
               Penalizar órganos que anulan a menudo
             </label>
             <p className="text-tf-meta text-muted-foreground">
-              Resta {PENALIZACIONES.organo_anula_frecuente} puntos cuando el órgano anula o deja desiertos al menos
-              uno de cada cuatro expedientes (mínimo diez en 24 meses). No cuenta en la suma de 100.
+              Resta {PENALIZACIONES.organo_anula_frecuente} puntos cuando el órgano anula o deja desiertos al menos uno
+              de cada cuatro expedientes (mínimo diez en 24 meses). No cuenta en la suma de 100.
             </p>
           </div>
           <Switch

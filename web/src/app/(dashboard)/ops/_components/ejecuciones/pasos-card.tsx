@@ -53,9 +53,9 @@ function FilaPaso({ paso }: { paso: PasoEjecucion }) {
   const roto = paso.ultimo_estado === "error" && !retirado;
 
   return (
-    <tr className={cn("border-b border-divider last:border-0", roto && "bg-destructive/5")}>
+    <tr className={cn("border-divider border-b last:border-0", roto && "bg-destructive/5")}>
       <td className={CELDA}>
-        <span className="font-mono text-tf-body">{paso.paso}</span>
+        <span className="text-tf-body font-mono">{paso.paso}</span>
         {/* El último error se enseña mientras el paso lo arrastre en la
             ventana, aunque la última ejecución ya fuera bien: es lo que
             explica el recuento de la derecha. En ese caso va con su fecha,
@@ -65,14 +65,12 @@ function FilaPaso({ paso }: { paso: PasoEjecucion }) {
         {paso.ultimo_error && (roto || paso.fallos > 0) && (
           <>
             {!roto && paso.ultimo_fallo && (
-              <p className="tf-tnum mt-0.5 text-tf-meta text-muted-foreground">
+              <p className="tf-tnum text-tf-meta text-muted-foreground mt-0.5">
                 Último fallo: {formatDateTime(paso.ultimo_fallo)}
               </p>
             )}
             <Pista contenido={paso.ultimo_error}>
-              <p className="mt-0.5 line-clamp-2 max-w-prose text-tf-meta text-muted-foreground">
-                {paso.ultimo_error}
-              </p>
+              <p className="text-tf-meta text-muted-foreground mt-0.5 line-clamp-2 max-w-prose">{paso.ultimo_error}</p>
             </Pista>
           </>
         )}
@@ -81,19 +79,23 @@ function FilaPaso({ paso }: { paso: PasoEjecucion }) {
         {paso.tier ? (TIER[paso.tier] ?? paso.tier) : "Retirado"}
       </td>
       <td className={CELDA}>
-        <Pista contenido={retirado ? "El cierre ya no incluye este paso: es su último resultado." : PISTA_ESTADO[paso.ultimo_estado]}>
+        <Pista
+          contenido={
+            retirado ? "El cierre ya no incluye este paso: es su último resultado." : PISTA_ESTADO[paso.ultimo_estado]
+          }
+        >
           <Badge size="sm" variant={retirado ? "neutral" : insignia.variant}>
             {insignia.texto}
           </Badge>
         </Pista>
       </td>
-      <td className={cn(CELDA, "tf-tnum whitespace-nowrap text-tf-meta text-muted-foreground")}>
+      <td className={cn(CELDA, "tf-tnum text-tf-meta text-muted-foreground whitespace-nowrap")}>
         {fecha(paso.ultima_ejecucion)}
       </td>
-      <td className={cn(CELDA, "tf-tnum whitespace-nowrap text-tf-meta text-muted-foreground")}>
+      <td className={cn(CELDA, "tf-tnum text-tf-meta text-muted-foreground whitespace-nowrap")}>
         {fecha(paso.ultima_ok)}
       </td>
-      <td className={cn(CELDA, "tf-tnum whitespace-nowrap text-right")}>
+      <td className={cn(CELDA, "tf-tnum text-right whitespace-nowrap")}>
         {paso.ejecuciones === 0 ? (
           <span className="text-muted-foreground">—</span>
         ) : (
@@ -123,9 +125,9 @@ export function PasosCard({ resumen }: { resumen: EjecucionesResumen }) {
           : "Ningún paso falló en su última ejecución"}
       </Aviso>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-left text-tf-body">
+        <table className="text-tf-body w-full min-w-[760px] text-left">
           <caption className="sr-only">Pasos del cierre post-ingesta y su última ejecución</caption>
-          <thead className="border-y border-divider">
+          <thead className="border-divider border-y">
             <tr>
               <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
                 Paso
@@ -154,9 +156,9 @@ export function PasosCard({ resumen }: { resumen: EjecucionesResumen }) {
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-tf-meta text-muted-foreground">
-        «Sin ejecuciones» significa que el paso no ha dejado ninguna fila en {resumen.horizonte_dias} días.
-        Un paso bloqueante que falla pone la pasada en rojo; uno informativo avisa y no la detiene.
+      <p className="text-tf-meta text-muted-foreground mt-3">
+        «Sin ejecuciones» significa que el paso no ha dejado ninguna fila en {resumen.horizonte_dias} días. Un paso
+        bloqueante que falla pone la pasada en rojo; uno informativo avisa y no la detiene.
       </p>
     </Panel>
   );

@@ -48,19 +48,13 @@ const FORMULAS: Record<string, string> = {
 export const MOTIVOS_SIN_CALCULO: Record<NonNullable<SimulacionPrecio["sin_calculo"]>, string> = {
   sin_formula:
     "Fórmula no encontrada en el pliego. Sin ella el simulador no calcula: revisa el criterio de precio en el pliego.",
-  formula_no_calculable:
-    "El pliego publica una fórmula de precio que el simulador no sabe calcular.",
+  formula_no_calculable: "El pliego publica una fórmula de precio que el simulador no sabe calcular.",
   sin_puntos_de_precio:
     "El pliego no dice cuántos puntos reparte el precio y no consta su peso: sin ese máximo no hay puntos que simular.",
 };
 
 type FormulaTelemetria =
-  | "proporcional_inversa"
-  | "inversa_precio"
-  | "lineal_por_tramos"
-  | "con_umbral_temeridad"
-  | "otra"
-  | "sin_formula";
+  "proporcional_inversa" | "inversa_precio" | "lineal_por_tramos" | "con_umbral_temeridad" | "otra" | "sin_formula";
 
 function formulaParaTelemetria(tipo: string | null | undefined): FormulaTelemetria {
   if (!tipo) return "sin_formula";
@@ -99,8 +93,8 @@ function Hueco({ hueco }: { hueco: number }) {
   if (hueco > 0) return <>Sacas {puntos(hueco)} puntos de precio al rival.</>;
   return (
     <>
-      Te faltan <strong>{puntos(-hueco)} puntos</strong> de precio frente al rival: habría que
-      compensarlos en juicio de valor.
+      Te faltan <strong>{puntos(-hueco)} puntos</strong> de precio frente al rival: habría que compensarlos en juicio de
+      valor.
     </>
   );
 }
@@ -127,13 +121,14 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
   const propia = parsearBajaPct(propiaTexto);
   const rivalValida = rivalTexto.trim() === "" || parsearBajaPct(rivalTexto) != null;
   const mediaValida = mediaTexto.trim() === "" || parsearBajaPct(mediaTexto) != null;
-  const errorForm = propiaTexto.trim() !== "" && propia == null
-    ? "Tu baja tiene que ser un porcentaje entre 0 y 100."
-    : !rivalValida
-      ? "La baja del rival tiene que ser un porcentaje entre 0 y 100."
-      : !mediaValida
-        ? "La baja media tiene que ser un porcentaje entre 0 y 100."
-        : null;
+  const errorForm =
+    propiaTexto.trim() !== "" && propia == null
+      ? "Tu baja tiene que ser un porcentaje entre 0 y 100."
+      : !rivalValida
+        ? "La baja del rival tiene que ser un porcentaje entre 0 y 100."
+        : !mediaValida
+          ? "La baja media tiene que ser un porcentaje entre 0 y 100."
+          : null;
 
   const propio = useSimuladorPrecio(
     enviada ? licitacionId : null,
@@ -198,7 +193,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
         <PanelEmpty size="sm" title="Sin puntos que simular" hint={MOTIVOS_SIN_CALCULO[data.sin_calculo]} />
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-1.5 text-tf-meta text-muted-foreground">
+          <div className="text-tf-meta text-muted-foreground flex flex-wrap items-center gap-1.5">
             {data.formula_tipo && (
               <Badge variant="secondary" size="sm">
                 {FORMULAS[data.formula_tipo] ?? data.formula_tipo}
@@ -221,15 +216,15 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
 
           {data.temeridad_sobre_media && (
             <p className="text-tf-meta text-muted-foreground">
-              El pliego mide la temeridad sobre la baja media de las ofertas (art. 85 RGLCAP):
-              indica la media que esperas para saber desde qué baja habría que justificarla.
+              El pliego mide la temeridad sobre la baja media de las ofertas (art. 85 RGLCAP): indica la media que
+              esperas para saber desde qué baja habría que justificarla.
             </p>
           )}
 
-          <table className="w-full text-tf-body">
+          <table className="text-tf-body w-full">
             <caption className="sr-only">Puntos de precio por baja de referencia</caption>
             <thead>
-              <tr className="border-b border-divider text-left">
+              <tr className="border-divider border-b text-left">
                 <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5")}>
                   Baja
                 </th>
@@ -243,7 +238,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
             </thead>
             <tbody>
               {(data.escenarios ?? []).map((escenario) => (
-                <tr key={escenario.baja} className="border-b border-divider-subtle last:border-b-0">
+                <tr key={escenario.baja} className="border-divider-subtle border-b last:border-b-0">
                   <td className="tf-tnum py-1.5">{pctDe(escenario.baja)}</td>
                   <td className="tf-tnum py-1.5 font-medium">
                     {puntos(escenario.puntos)}
@@ -263,7 +258,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
             </tbody>
           </table>
 
-          <form onSubmit={simular} className="space-y-2 rounded-md border border-divider p-3" noValidate>
+          <form onSubmit={simular} className="border-divider space-y-2 rounded-md border p-3" noValidate>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
                 <label htmlFor={idPropia} className={ETIQUETA_CAMPO}>
@@ -315,7 +310,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                 {p90 != null && (
                   <button
                     type="button"
-                    className="text-tf-meta font-medium text-primary hover:underline"
+                    className="text-tf-meta text-primary font-medium hover:underline"
                     onClick={() => setRivalTexto(String(Math.round(p90 * 1000) / 10).replace(".", ","))}
                   >
                     Usar como rival el p90 de la baja esperada ({pctDe(p90)})
@@ -324,7 +319,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                 {bajaIncumbente != null && (
                   <button
                     type="button"
-                    className="text-tf-meta font-medium text-primary hover:underline"
+                    className="text-tf-meta text-primary font-medium hover:underline"
                     onClick={() => setRivalTexto(textoDePorcentaje(bajaIncumbente))}
                   >
                     Usar como rival la baja del incumbente ({formatPercent(bajaIncumbente)})
@@ -333,7 +328,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                 {bajaGanador != null && (
                   <button
                     type="button"
-                    className="text-tf-meta font-medium text-primary hover:underline"
+                    className="text-tf-meta text-primary font-medium hover:underline"
                     onClick={() => setRivalTexto(textoDePorcentaje(bajaGanador))}
                   >
                     Usar como rival la baja típica del ganador ({formatPercent(bajaGanador)})
@@ -400,21 +395,19 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                     {propio.data.escenarios?.map((e) => (
                       <span key={e.baja}>
                         Con una baja del {pctDe(e.baja)} obtienes <strong>{puntos(e.puntos)}</strong>
-                        {propio.data.puntos_precio != null && ` de ${puntos(propio.data.puntos_precio)}`}{" "}
-                        puntos de precio.{e.temeraria && " Cae en temeridad: habría que justificarla."}{" "}
+                        {propio.data.puntos_precio != null && ` de ${puntos(propio.data.puntos_precio)}`} puntos de
+                        precio.{e.temeraria && " Cae en temeridad: habría que justificarla."}{" "}
                       </span>
                     ))}
                     {propio.data.temeridad_sobre_media &&
                       propio.data.baja_media != null &&
                       propio.data.umbral_temeridad != null && (
                         <>
-                          Con una baja media del {pctDe(propio.data.baja_media)}, es temeraria la baja
-                          por encima del {pctDe(propio.data.umbral_temeridad)}.{" "}
+                          Con una baja media del {pctDe(propio.data.baja_media)}, es temeraria la baja por encima del{" "}
+                          {pctDe(propio.data.umbral_temeridad)}.{" "}
                         </>
                       )}
-                    {propio.data.hueco_vs_referencia != null && (
-                      <Hueco hueco={propio.data.hueco_vs_referencia} />
-                    )}
+                    {propio.data.hueco_vs_referencia != null && <Hueco hueco={propio.data.hueco_vs_referencia} />}
                   </p>
                 </div>
               )

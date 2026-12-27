@@ -94,7 +94,7 @@ function Contenido({ datos, licitacionId }: { datos: Cambios; licitacionId: stri
       ))}
       <DocumentosNuevos documentos={nuevos} />
       {sinSustituto.map(({ documento, motivo }) => (
-        <p key={documento.id} className="max-w-[75ch] text-tf-meta text-muted-foreground break-words">
+        <p key={documento.id} className="text-tf-meta text-muted-foreground max-w-[75ch] break-words">
           {nombreDe(documento)} se retiró el {formatDate(documento.retirado_at)}
           {motivo === "ambiguo"
             ? ", y hay más de un documento que podría sustituirlo: no lo comparamos para no mezclar versiones."

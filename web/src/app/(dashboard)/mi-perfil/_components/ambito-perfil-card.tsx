@@ -22,9 +22,9 @@ export function AmbitoPerfilCard({
   return (
     <Panel>
       <PanelTitle title="Ámbito del perfil" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
-        El Radar usa el perfil del ámbito activo. Un perfil compartido sirve de referencia a los miembros que no
-        tengan uno propio.
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        El Radar usa el perfil del ámbito activo. Un perfil compartido sirve de referencia a los miembros que no tengan
+        uno propio.
       </p>
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-4">

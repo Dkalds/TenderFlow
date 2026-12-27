@@ -324,7 +324,10 @@ describe("useChat — resumen del expediente", () => {
 
     expect(mockStreamResumen.mock.calls[0][0]).toMatchObject({ idExterno: "EXP-1", force: false });
     expect(result.current.messages).toHaveLength(2);
-    expect(result.current.messages[0]).toMatchObject({ role: "user", content: "Resume el expediente «Mantenimiento SAP»" });
+    expect(result.current.messages[0]).toMatchObject({
+      role: "user",
+      content: "Resume el expediente «Mantenimiento SAP»",
+    });
     expect(result.current.messages[1]).toMatchObject({
       role: "assistant",
       modo: "resumen",
@@ -408,9 +411,7 @@ describe("useAskModels", () => {
   it("reads the models list off the API contract", async () => {
     const fetchMock = vi
       .fn()
-      .mockImplementation(() =>
-        Promise.resolve(jsonResponse({ default: "gpt-4", models: ["gpt-4", "gpt-3.5"] })),
-      );
+      .mockImplementation(() => Promise.resolve(jsonResponse({ default: "gpt-4", models: ["gpt-4", "gpt-3.5"] })));
     vi.stubGlobal("fetch", fetchMock);
 
     const { result } = renderHook(() => useAskModels(), {

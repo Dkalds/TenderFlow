@@ -55,9 +55,9 @@ export function CamposCompletos({
             abierto && "rotate-90",
           )}
         />
-        <span className="flex-none text-tf-body font-semibold">Editar todos los campos</span>
+        <span className="text-tf-body flex-none font-semibold">Editar todos los campos</span>
         {/* Como en la matriz plegada: en móvil, debajo del título y entera. */}
-        <span className="text-muted-foreground min-w-0 truncate text-tf-micro max-md:basis-full max-md:pl-5.5 max-md:whitespace-normal">
+        <span className="text-muted-foreground text-tf-micro min-w-0 truncate max-md:basis-full max-md:pl-5.5 max-md:whitespace-normal">
           {esTerminal(pursuit.status) ? "Responsable, decisión, oferta y cierre" : "Responsable, decisión y oferta"}
         </span>
       </button>

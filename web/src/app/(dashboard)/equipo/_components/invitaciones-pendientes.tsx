@@ -26,13 +26,7 @@ import {
 } from "../_hooks/use-invitations";
 import { INVITATION_STATUS_LABELS, ROLE_LABELS } from "../_lib/etiquetas";
 
-export function InvitacionesPendientes({
-  organizationId,
-  canManage,
-}: {
-  organizationId: number;
-  canManage: boolean;
-}) {
+export function InvitacionesPendientes({ organizationId, canManage }: { organizationId: number; canManage: boolean }) {
   const invitations = useOrganizationInvitations(organizationId, canManage);
   const resend = useResendInvitation(organizationId);
   const revoke = useRevokeInvitation(organizationId);

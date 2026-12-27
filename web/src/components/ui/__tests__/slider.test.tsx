@@ -24,17 +24,13 @@ describe("Slider", () => {
   });
 
   it("can be disabled", () => {
-    const { container } = render(
-      <Slider aria-label="importe" defaultValue={[50]} max={100} disabled />,
-    );
+    const { container } = render(<Slider aria-label="importe" defaultValue={[50]} max={100} disabled />);
     // Radix marks the root with data-disabled when disabled
     expect(container.querySelector("[data-disabled]")).toBeInTheDocument();
   });
 
   it("applies a custom className to the root", () => {
-    const { container } = render(
-      <Slider aria-label="importe" defaultValue={[50]} max={100} className="my-slider" />,
-    );
+    const { container } = render(<Slider aria-label="importe" defaultValue={[50]} max={100} className="my-slider" />);
     expect(container.firstChild).toHaveClass("my-slider");
   });
 

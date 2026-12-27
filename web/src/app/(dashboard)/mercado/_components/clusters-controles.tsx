@@ -35,7 +35,7 @@ export function ClustersControles({
   return (
     <Panel className="flex flex-wrap items-center gap-6">
       <div className="flex min-w-[240px] flex-1 flex-col gap-2">
-        <div className="flex items-center justify-between text-tf-meta">
+        <div className="text-tf-meta flex items-center justify-between">
           <span className="font-medium">Número de clusters</span>
           <span className="text-muted-foreground">{autoK ? "Automático" : kDraft}</span>
         </div>
@@ -49,7 +49,7 @@ export function ClustersControles({
           aria-label="Número de clusters"
         />
       </div>
-      <label htmlFor="cl-autok" className="flex items-center gap-2 text-tf-meta">
+      <label htmlFor="cl-autok" className="text-tf-meta flex items-center gap-2">
         <Switch id="cl-autok" checked={autoK} onCheckedChange={onAutoKChange} />
         Elegir el número automáticamente
       </label>

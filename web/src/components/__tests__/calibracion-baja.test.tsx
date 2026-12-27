@@ -74,9 +74,7 @@ describe("CalibracionBajaBlock", () => {
     expect(screen.getByText("Calibración degradada")).toBeInTheDocument();
     expect(screen.getByText("42,0%")).toBeInTheDocument();
     expect(screen.getByText(/Sesgo p50: -8,0%/)).toBeInTheDocument();
-    expect(
-      screen.getByText(/menos fiables de lo que indican/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/menos fiables de lo que indican/)).toBeInTheDocument();
   });
 
   it("attributes a degraded reading to the baseline when that is what is served", () => {

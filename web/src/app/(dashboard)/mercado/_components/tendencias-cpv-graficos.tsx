@@ -29,11 +29,7 @@ import { CHART_SERIES, getSeriesColor } from "@/lib/chart-colors";
 import { formatCurrency, formatNumber, formatCompactCurrency, formatMonth } from "@/lib/utils";
 
 import type { ForecastRow } from "../_hooks/forecast-series";
-import type {
-  CpvChartRow,
-  CpvSeries,
-  TopCpv,
-} from "../_hooks/use-tendencias-cpv-view";
+import type { CpvChartRow, CpvSeries, TopCpv } from "../_hooks/use-tendencias-cpv-view";
 
 const VACIO_CPV = "Ningún CPV con licitaciones en el ámbito actual. Amplía las fechas o quita filtros.";
 
@@ -131,10 +127,10 @@ export function TendenciasCpvForecast({
             <Badge variant={esGlobal ? "warning" : "outline"} size="sm">
               {esGlobal ? "Todo el mercado" : `CPV ${cpvRespuesta}`}
             </Badge>
-            <label className="flex items-center gap-2 text-tf-meta">
+            <label className="text-tf-meta flex items-center gap-2">
               <span className="text-muted-foreground">Prever</span>
               <select
-                className="h-8 rounded-md border border-divider bg-card px-2 text-tf-meta md:h-7"
+                className="border-divider bg-card text-tf-meta h-8 rounded-md border px-2 md:h-7"
                 value={cpv ?? ""}
                 onChange={(e) => onCpvChange(e.target.value === "" ? null : e.target.value)}
               >
@@ -150,17 +146,16 @@ export function TendenciasCpvForecast({
           </>
         }
       />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mb-3">
         {esGlobal ? (
           <>
-            Estimación del volumen de <strong className="font-semibold text-foreground">todo el mercado</strong>,
-            no de un CPV concreto.
+            Estimación del volumen de <strong className="text-foreground font-semibold">todo el mercado</strong>, no de
+            un CPV concreto.
           </>
         ) : (
           <>
             Estimación de las licitaciones del CPV{" "}
-            <strong className="font-semibold text-foreground">{etiquetaCpv}</strong>, sobre su propia serie
-            mensual.
+            <strong className="text-foreground font-semibold">{etiquetaCpv}</strong>, sobre su propia serie mensual.
           </>
         )}
       </p>
@@ -174,11 +169,40 @@ export function TendenciasCpvForecast({
               <XAxis dataKey="mes" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
               <YAxis tick={{ fontSize: 12 }} />
               <Tooltip />
-              <Area type="monotone" dataKey="upper" stroke="none" fill={CHART_SERIES[0]} fillOpacity={0.1} name="Banda (máximo)" />
+              <Area
+                type="monotone"
+                dataKey="upper"
+                stroke="none"
+                fill={CHART_SERIES[0]}
+                fillOpacity={0.1}
+                name="Banda (máximo)"
+              />
               {/* Goma theme-safe: token de fondo de la card, no blanco (rompía en dark mode). */}
-              <Area type="monotone" dataKey="lower" stroke="none" fill="hsl(var(--card))" fillOpacity={1} name="Banda (mínimo)" />
-              <Line type="monotone" dataKey="historico" stroke={CHART_SERIES[0]} strokeWidth={2} dot={{ r: 2 }} name="Histórico" />
-              <Line type="monotone" dataKey="forecast_val" stroke={CHART_SERIES[0]} strokeWidth={2} strokeDasharray="6 3" dot={{ r: 2 }} name="Previsión" />
+              <Area
+                type="monotone"
+                dataKey="lower"
+                stroke="none"
+                fill="hsl(var(--card))"
+                fillOpacity={1}
+                name="Banda (mínimo)"
+              />
+              <Line
+                type="monotone"
+                dataKey="historico"
+                stroke={CHART_SERIES[0]}
+                strokeWidth={2}
+                dot={{ r: 2 }}
+                name="Histórico"
+              />
+              <Line
+                type="monotone"
+                dataKey="forecast_val"
+                stroke={CHART_SERIES[0]}
+                strokeWidth={2}
+                strokeDasharray="6 3"
+                dot={{ r: 2 }}
+                name="Previsión"
+              />
             </AreaChart>
           </ResponsiveContainer>
         </ChartErrorBoundary>
@@ -193,13 +217,7 @@ export function TendenciasCpvForecast({
   );
 }
 
-export function TendenciasCpvTop({
-  topCpvs,
-  isLoading,
-}: {
-  topCpvs: TopCpv[];
-  isLoading: boolean;
-}) {
+export function TendenciasCpvTop({ topCpvs, isLoading }: { topCpvs: TopCpv[]; isLoading: boolean }) {
   return (
     <Panel>
       <PanelTitle title="Los 15 CPV con más importe" />

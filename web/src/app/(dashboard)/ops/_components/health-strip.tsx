@@ -71,8 +71,8 @@ export function OpsHealthStrip() {
                 ? // «0 de 0, todas responden» daría por buena una ingesta sin registrar.
                   "ninguna fuente registrada"
                 : sourcesDegraded
-                ? "alguna fuente degradada"
-                : "todas responden"
+                  ? "alguna fuente degradada"
+                  : "todas responden"
         }
         tono={sourcesDegraded ? "warning" : undefined}
         loading={sources.isLoading}

@@ -34,19 +34,16 @@ export function TendenciasCpvSelector({
         {isLoading ? (
           <Skeleton className="h-24 w-full" />
         ) : (
-          <div className="relative flex flex-wrap gap-2 max-h-48 overflow-y-auto">
+          <div className="relative flex max-h-48 flex-wrap gap-2 overflow-y-auto">
             {allCpvs.map((cpvItem, idx) => {
               const isSelected = effectiveCpvs.has(cpvItem.cpv);
               return (
                 <label
                   key={cpvItem.cpv}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-divider px-2.5 py-1.5 text-tf-meta transition-colors hover:bg-primary-hover"
+                  className="border-divider text-tf-meta hover:bg-primary-hover inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 transition-colors"
                   style={isSelected ? { borderColor: getSeriesColor(idx) } : undefined}
                 >
-                  <Checkbox
-                    checked={isSelected}
-                    onCheckedChange={() => onToggle(cpvItem.cpv)}
-                  />
+                  <Checkbox checked={isSelected} onCheckedChange={() => onToggle(cpvItem.cpv)} />
                   <span
                     aria-hidden="true"
                     className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"

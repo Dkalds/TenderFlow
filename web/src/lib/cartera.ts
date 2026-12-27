@@ -38,10 +38,7 @@ export function opcionesCartera(contratos: readonly ContratoCartera[]): {
   return { tecnologias: [...tecnologias].sort(orden), organos: [...organos].sort(orden) };
 }
 
-export function filtrarCartera(
-  contratos: readonly ContratoCartera[],
-  filtros: FiltrosCartera,
-): ContratoCartera[] {
+export function filtrarCartera(contratos: readonly ContratoCartera[], filtros: FiltrosCartera): ContratoCartera[] {
   return contratos.filter(
     (contrato) =>
       (!filtros.tecnologia || tecnologiasDe(contrato).includes(filtros.tecnologia)) &&

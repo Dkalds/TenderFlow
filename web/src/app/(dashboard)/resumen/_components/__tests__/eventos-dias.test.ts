@@ -23,7 +23,14 @@ describe("agruparPorDia", () => {
   });
 
   it("lo que no trae fecha legible va al final, en su propio grupo", () => {
-    const grupos = agruparPorDia([{ id: "x", fecha: null }, { id: "y", fecha: en(8) }, { id: "z", fecha: "nunca" }], ahora);
+    const grupos = agruparPorDia(
+      [
+        { id: "x", fecha: null },
+        { id: "y", fecha: en(8) },
+        { id: "z", fecha: "nunca" },
+      ],
+      ahora,
+    );
     expect(grupos.map((g) => [g.etiqueta, g.eventos.map((e) => e.id)])).toEqual([
       ["Hoy", ["y"]],
       ["Sin fecha", ["x", "z"]],

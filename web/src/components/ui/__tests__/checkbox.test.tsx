@@ -52,9 +52,7 @@ describe("Checkbox", () => {
 
   it("lets onClick cancel the toggle with preventDefault", () => {
     const handler = vi.fn();
-    render(
-      <Checkbox aria-label="acepto" onClick={(e) => e.preventDefault()} onCheckedChange={handler} />
-    );
+    render(<Checkbox aria-label="acepto" onClick={(e) => e.preventDefault()} onCheckedChange={handler} />);
     fireEvent.click(screen.getByRole("checkbox"));
     expect(handler).not.toHaveBeenCalled();
   });

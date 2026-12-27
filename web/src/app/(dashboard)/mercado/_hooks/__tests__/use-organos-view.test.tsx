@@ -101,9 +101,7 @@ describe("useOrganosView", () => {
   it("el deep-link `?organo_q=` siembra la búsqueda y viaja al servidor", async () => {
     const { result, urls } = montar("?organo_q=Móstoles");
     expect(result.current.filter).toBe("Móstoles");
-    await waitFor(() =>
-      expect(urls().some((u) => u.searchParams.get("organo_q") === "Móstoles")).toBe(true),
-    );
+    await waitFor(() => expect(urls().some((u) => u.searchParams.get("organo_q") === "Móstoles")).toBe(true));
   });
 
   it("la búsqueda escrita espera al debounce antes de pedir", async () => {
@@ -112,9 +110,7 @@ describe("useOrganosView", () => {
 
     act(() => result.current.setFilter("salud"));
     // El filtro local se aplica al instante sobre lo que ya hay…
-    expect(result.current.filteredItems.map((i) => i.organo_contratacion)).toEqual([
-      "Servicio Andaluz de Salud",
-    ]);
+    expect(result.current.filteredItems.map((i) => i.organo_contratacion)).toEqual(["Servicio Andaluz de Salud"]);
     // …y la petición al servidor llega después del debounce.
     expect(urls().some((u) => u.searchParams.get("organo_q") === "salud")).toBe(false);
     await waitFor(() => expect(urls().some((u) => u.searchParams.get("organo_q") === "salud")).toBe(true));
@@ -125,9 +121,7 @@ describe("useOrganosView", () => {
     await waitFor(() => expect(result.current.data).toBeDefined());
 
     act(() => result.current.setFilter("mostoles"));
-    expect(result.current.filteredItems.map((i) => i.organo_contratacion)).toEqual([
-      "Ayuntamiento de Móstoles",
-    ]);
+    expect(result.current.filteredItems.map((i) => i.organo_contratacion)).toEqual(["Ayuntamiento de Móstoles"]);
     act(() => result.current.setFilter("CATALUÑA"));
     expect(result.current.filteredItems.map((i) => i.organo_contratacion)).toEqual(["Consorci Sanitari"]);
   });
@@ -142,8 +136,7 @@ describe("useOrganosView", () => {
     await waitFor(() => expect(result.current.detailData).toEqual(DETALLE));
 
     act(() => result.current.abrirOrgano("Servicio Andaluz de Salud"));
-    const esSas = (u: URL) =>
-      decodeURIComponent(u.pathname) === "/api/v1/analytics/organos/Servicio Andaluz de Salud";
+    const esSas = (u: URL) => decodeURIComponent(u.pathname) === "/api/v1/analytics/organos/Servicio Andaluz de Salud";
     await waitFor(() => expect(urls().some(esSas)).toBe(true));
 
     const detalle = urls().find(esSas)!;

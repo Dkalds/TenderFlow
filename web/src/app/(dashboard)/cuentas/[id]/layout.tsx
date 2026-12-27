@@ -6,11 +6,7 @@ import type { Metadata } from "next";
  * llamada autenticada desde el servidor para una cadena decorativa (ver la
  * ficha de oportunidad, que decidió lo mismo).
  */
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}): Promise<Metadata> {
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   return { title: `Cuenta ${decodeURIComponent(id)}` };
 }

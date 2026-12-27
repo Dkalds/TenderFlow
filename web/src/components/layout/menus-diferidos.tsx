@@ -38,7 +38,7 @@ export function DisparadorCuenta(props: React.ComponentProps<"button">) {
       aria-label="Menú de cuenta"
       aria-haspopup="menu"
       aria-expanded={false}
-      className="tf-pressable grid h-8 w-8 place-items-center rounded-full border border-divider bg-secondary text-muted-foreground hover:text-foreground"
+      className="tf-pressable border-divider bg-secondary text-muted-foreground hover:text-foreground grid h-8 w-8 place-items-center rounded-full border"
       {...props}
     >
       <IconoCuenta className="h-4 w-4" aria-hidden="true" />

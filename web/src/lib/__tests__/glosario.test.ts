@@ -1,8 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  GLOSARIO,
-  glosario,
-} from "@/lib/glosario";
+import { GLOSARIO, glosario } from "@/lib/glosario";
 import { ESTADO_LABELS } from "@/lib/estados";
 
 describe("glosario", () => {

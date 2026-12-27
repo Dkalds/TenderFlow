@@ -141,10 +141,7 @@ describe("CuentasPage", () => {
   it("cada fila enlaza a su ficha y trae las cifras del resumen", () => {
     render(<CuentasPage />);
 
-    expect(screen.getByRole("link", { name: "Ayuntamiento de Madrid" })).toHaveAttribute(
-      "href",
-      "/cuentas/1",
-    );
+    expect(screen.getByRole("link", { name: "Ayuntamiento de Madrid" })).toHaveAttribute("href", "/cuentas/1");
     const madrid = within(fila("Ayuntamiento de Madrid"));
     // Una cuenta de varios órganos dice cuántos; su nota va debajo.
     expect(madrid.getByText("2 órganos")).toBeInTheDocument();
@@ -202,18 +199,12 @@ describe("CuentasPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dejar de seguir Ayuntamiento de Madrid" }));
 
     expect(estado.dejar).toHaveBeenCalledTimes(1);
-    const [variables, opciones] = estado.dejar.mock.calls[0] as [
-      { id: number },
-      { onSuccess: () => void },
-    ];
+    const [variables, opciones] = estado.dejar.mock.calls[0] as [{ id: number }, { onSuccess: () => void }];
     expect(variables).toEqual({ id: 1 });
     opciones.onSuccess();
 
     expect(estado.toast).toHaveBeenCalledTimes(1);
-    const [titulo, aviso] = estado.toast.mock.calls[0] as [
-      string,
-      { action: { label: string; onClick: () => void } },
-    ];
+    const [titulo, aviso] = estado.toast.mock.calls[0] as [string, { action: { label: string; onClick: () => void } }];
     expect(titulo).toBe("Dejaste de seguir «Ayuntamiento de Madrid»");
     expect(aviso.action.label).toBe("Deshacer");
 

@@ -27,7 +27,7 @@ export function ContenidoDisparadorCampana({ sinLeer }: { sinLeer: number }) {
       {sinLeer > 0 && (
         <span
           aria-hidden="true"
-          className="tf-tnum absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-tf-micro leading-none font-semibold text-primary-foreground"
+          className="tf-tnum bg-primary text-tf-micro text-primary-foreground absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 leading-none font-semibold"
         >
           {sinLeer > 99 ? "99+" : sinLeer}
         </span>

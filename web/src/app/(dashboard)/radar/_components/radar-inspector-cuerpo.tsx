@@ -42,9 +42,9 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
       aria-label="Detalle de la señal"
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- región con scroll sin controles: WCAG 2.1.1 exige que el teclado pueda desplazarla (axe scrollable-region-focusable)
       tabIndex={0}
-      className="relative min-h-0 flex-1 overflow-y-auto px-4.5 pt-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="focus-visible:ring-ring relative min-h-0 flex-1 overflow-y-auto px-4.5 pt-4 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
     >
-      <div className="mb-5 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-divider bg-divider">
+      <div className="border-divider bg-divider mb-5 grid grid-cols-2 gap-px overflow-hidden rounded-md border">
         <Fact label="Órgano" value={tender.organo_contratacion} />
         <Fact label="Importe" value={tender.importe != null ? formatCurrency(tender.importe) : null} variant="cifra" />
         <Fact
@@ -65,17 +65,11 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
             etiqueta y la definición las sirve `/meta/filters`. */}
         <Fact
           label="Procedimiento"
-          value={
-            tender.procedimiento ? (
-              <CodigoLegible familia="procedimiento" codigo={tender.procedimiento} />
-            ) : null
-          }
+          value={tender.procedimiento ? <CodigoLegible familia="procedimiento" codigo={tender.procedimiento} /> : null}
         />
         <Fact
           label="Tramitación"
-          value={
-            tender.tramitacion ? <CodigoLegible familia="tramitacion" codigo={tender.tramitacion} /> : null
-          }
+          value={tender.tramitacion ? <CodigoLegible familia="tramitacion" codigo={tender.tramitacion} /> : null}
         />
       </div>
 

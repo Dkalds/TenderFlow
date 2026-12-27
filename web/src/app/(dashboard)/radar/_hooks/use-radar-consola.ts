@@ -127,8 +127,7 @@ export function useRadarConsola(): RadarConsola {
 
   const counts = React.useMemo(
     () => ({
-      bandeja: all.filter((t) => !dismissed.has(t.id_externo) && !followedIds.has(t.id_externo))
-        .length,
+      bandeja: all.filter((t) => !dismissed.has(t.id_externo) && !followedIds.has(t.id_externo)).length,
       proximas: proximas.total,
       siguiendo: followedIds.size,
       descartadas: descartadas.vigentes.length,
@@ -144,20 +143,17 @@ export function useRadarConsola(): RadarConsola {
     if (segment === "proximas") return [];
     // El backend ya excluyó las descartadas; el filtro cliente cubre la ventana
     // entre la mutación optimista y el refetch del ranking.
-    const base =
-      segment === "descartadas" ? descartadas.items : segment === "siguiendo" ? seguidas.items : all;
+    const base = segment === "descartadas" ? descartadas.items : segment === "siguiendo" ? seguidas.items : all;
     const filtered = base.filter((tender) => {
       if (!pasaEtiqueta(tender.id_externo)) return false;
-      if (segment === "bandeja")
-        return !dismissed.has(tender.id_externo) && !followedIds.has(tender.id_externo);
+      if (segment === "bandeja") return !dismissed.has(tender.id_externo) && !followedIds.has(tender.id_externo);
       if (segment === "siguiendo") return followedIds.has(tender.id_externo);
       if (segment === "descartadas") return true;
       return !dismissed.has(tender.id_externo);
     });
     return filtered.slice().sort((a, b) => {
       if (sort === "score") return (b.score ?? -1) - (a.score ?? -1);
-      if (sort === "plazo")
-        return (daysLeft(a.fecha_limite) ?? 9999) - (daysLeft(b.fecha_limite) ?? 9999);
+      if (sort === "plazo") return (daysLeft(a.fecha_limite) ?? 9999) - (daysLeft(b.fecha_limite) ?? 9999);
       return (b.importe ?? 0) - (a.importe ?? 0);
     });
   }, [all, descartadas.items, seguidas.items, segment, sort, dismissed, followedIds, pasaEtiqueta]);

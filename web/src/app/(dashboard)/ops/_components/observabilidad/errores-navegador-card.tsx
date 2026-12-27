@@ -49,9 +49,9 @@ export function ErroresNavegadorCard() {
         />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-tf-body">
+          <table className="text-tf-body w-full min-w-[640px] text-left">
             <caption className="sr-only">Errores de JavaScript del navegador, agrupados</caption>
-            <thead className="border-y border-divider">
+            <thead className="border-divider border-y">
               <tr>
                 <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
                   Mensaje
@@ -69,7 +69,7 @@ export function ErroresNavegadorCard() {
             </thead>
             <tbody>
               {filas.map((fila) => (
-                <tr key={fila.fingerprint} className="border-b border-divider last:border-0">
+                <tr key={fila.fingerprint} className="border-divider border-b last:border-0">
                   {/* `w-full` con `max-w-0`: la columna se queda todo el ancho que
                       sobra y el mensaje largo se recorta en vez de estirarla. */}
                   <td className="w-full max-w-0 px-3 py-2">
@@ -78,7 +78,7 @@ export function ErroresNavegadorCard() {
                     </Pista>
                     {/* Desde cuándo y en qué versión: es lo que dice si lo trajo
                         el último despliegue o si ya estaba. */}
-                    <span className="tf-tnum block truncate text-tf-meta text-muted-foreground">
+                    <span className="tf-tnum text-tf-meta text-muted-foreground block truncate">
                       {fila.primera_vez ? `Desde el ${formatDateTime(fila.primera_vez)}` : "Sin fecha de inicio"}
                       {fila.build ? (
                         <>
@@ -88,13 +88,11 @@ export function ErroresNavegadorCard() {
                       ) : null}
                     </span>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 font-mono text-tf-meta text-muted-foreground">
+                  <td className="text-tf-meta text-muted-foreground px-3 py-2 font-mono whitespace-nowrap">
                     {fila.ruta ?? "—"}
                   </td>
-                  <td className="tf-tnum px-3 py-2 text-right font-medium">
-                    {formatNumber(fila.ocurrencias)}
-                  </td>
-                  <td className="tf-tnum whitespace-nowrap px-3 py-2 text-tf-meta text-muted-foreground">
+                  <td className="tf-tnum px-3 py-2 text-right font-medium">{formatNumber(fila.ocurrencias)}</td>
+                  <td className="tf-tnum text-tf-meta text-muted-foreground px-3 py-2 whitespace-nowrap">
                     {fila.ultima_vez ? formatDateTime(fila.ultima_vez) : "—"}
                   </td>
                 </tr>

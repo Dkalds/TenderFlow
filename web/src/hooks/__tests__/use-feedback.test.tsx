@@ -64,16 +64,16 @@ describe("useFeedbackStats", () => {
     const fetchMock = stub({ total: 5 });
     const { client, wrapper } = crearEntorno();
 
-    const { result } = renderHook(
-      () => ({ tira: useFeedbackStats(), aprendizaje: useFeedbackStats() }),
-      { wrapper },
-    );
+    const { result } = renderHook(() => ({ tira: useFeedbackStats(), aprendizaje: useFeedbackStats() }), { wrapper });
     await waitFor(() => expect(result.current.tira.isSuccess).toBe(true));
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(client.getQueryCache().getAll().map((query) => query.queryKey)).toEqual([
-      feedbackKeys.stats,
-    ]);
+    expect(
+      client
+        .getQueryCache()
+        .getAll()
+        .map((query) => query.queryKey),
+    ).toEqual([feedbackKeys.stats]);
     expect(result.current.aprendizaje.data).toEqual(result.current.tira.data);
   });
 
@@ -95,9 +95,7 @@ describe("useFeedbackStats", () => {
     // La tira de salud pinta «sin dato» ante el error; si el hook devolviera un
     // objeto vacío como si fuera una respuesta, /ops afirmaría que hay cero
     // etiquetas cuando lo que hay es un backend caído.
-    const fetchMock = vi
-      .fn()
-      .mockImplementation(() => Promise.resolve(jsonResponse({ detail: "caído" }, 503)));
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(jsonResponse({ detail: "caído" }, 503)));
     vi.stubGlobal("fetch", fetchMock);
     const { wrapper } = crearEntorno();
 

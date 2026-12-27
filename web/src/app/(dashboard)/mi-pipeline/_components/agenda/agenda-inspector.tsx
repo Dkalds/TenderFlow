@@ -43,20 +43,13 @@ import { AgendaContrato } from "./agenda-contrato";
 import { AgendaFechas } from "./agenda-fechas";
 import { AgendaSenal } from "./agenda-senal";
 import { AgendaTareas } from "./agenda-tareas";
-import {
-  bandaDe,
-  claseChip,
-  claveDe,
-  esRevisionDeContrato,
-  etiquetaKind,
-  FORMA_CHIP_PLAZO,
-} from "./agenda-meta";
+import { bandaDe, claseChip, claveDe, esRevisionDeContrato, etiquetaKind, FORMA_CHIP_PLAZO } from "./agenda-meta";
 import { estadoDeFila, plazoChip, tipoDeFecha, tituloDe } from "./agenda-texto";
 
 function Dato({ label, valor }: { label: string; valor: ReactNode }) {
   return (
     <div className="flex justify-between gap-3">
-      <dt className="flex-none text-muted-foreground">{label}</dt>
+      <dt className="text-muted-foreground flex-none">{label}</dt>
       <dd className="min-w-0 truncate text-right">{valor}</dd>
     </div>
   );
@@ -66,19 +59,12 @@ function Cabecera({ item }: { item: PipelineAgendaItem }) {
   return (
     <div>
       <div className="mb-1.5 flex items-center gap-1.5">
-        <span
-          className={cn(
-            FORMA_CHIP_PLAZO,
-            claseChip(item),
-          )}
-        >
-          {plazoChip(item)}
-        </span>
+        <span className={cn(FORMA_CHIP_PLAZO, claseChip(item))}>{plazoChip(item)}</span>
         <span className={ROTULO_DATO}>{etiquetaKind(item)}</span>
       </div>
       <h3 className="text-tf-body font-semibold">{tituloDe(item)}</h3>
-      {item.hito && <p className="mt-0.5 text-tf-meta">{item.titulo ?? item.licitacion_id}</p>}
-      <p className="mt-1 text-tf-micro text-muted-foreground">
+      {item.hito && <p className="text-tf-meta mt-0.5">{item.titulo ?? item.licitacion_id}</p>}
+      <p className="text-tf-micro text-muted-foreground mt-1">
         {tipoDeFecha(item)}
         {item.due_date ? ` · ${formatDate(item.due_date)}` : " · sin fecha"}
         {item.due_hora ? `, ${item.due_hora}` : ""}
@@ -161,9 +147,8 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
             <div>
               <SectionTitle>Lo que dice el pliego</SectionTitle>
               <blockquote className="text-tf-meta">«{item.hito.texto}»</blockquote>
-              <p className="mt-1.5 text-tf-micro text-muted-foreground">
-                {item.hito.explicacion ??
-                  (item.hito.origen_fecha === "leida" ? "Fecha escrita en el pliego." : "")}
+              <p className="text-tf-micro text-muted-foreground mt-1.5">
+                {item.hito.explicacion ?? (item.hito.origen_fecha === "leida" ? "Fecha escrita en el pliego." : "")}
                 {item.hito.cita ? ` Página ${item.hito.cita.page_number}.` : ""}
               </p>
               {item.hito.cita && (
@@ -172,7 +157,7 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
                   variant="outline"
                   size="sm"
                   onClick={() => agenda.verCita(item)}
-                  className="mt-2.5 text-muted-foreground hover:text-foreground"
+                  className="text-muted-foreground hover:text-foreground mt-2.5"
                 >
                   Ver en el pliego
                 </Button>
@@ -189,7 +174,7 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
             />
           )}
 
-          <dl className="space-y-1.5 border-t border-divider pt-3 text-tf-meta">
+          <dl className="border-divider text-tf-meta space-y-1.5 border-t pt-3">
             {item.organo && <Dato label="Órgano" valor={truncate(item.organo, 40)} />}
             <Dato
               label="Importe"
@@ -213,11 +198,7 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
             {item.kind === "renovacion" && item.riesgo_cambio != null && (
               <Dato
                 label="Riesgo de cambio"
-                valor={
-                  <span className="tf-tnum">
-                    {Math.round(item.riesgo_cambio * 100)}%
-                  </span>
-                }
+                valor={<span className="tf-tnum">{Math.round(item.riesgo_cambio * 100)}%</span>}
               />
             )}
           </dl>
@@ -232,9 +213,7 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
               soloPlazo={porCerrar}
             />
           )}
-          {esPursuitOTarea && !porCerrar && item.pursuit_id != null && (
-            <AgendaTareas pursuitId={item.pursuit_id} />
-          )}
+          {esPursuitOTarea && !porCerrar && item.pursuit_id != null && <AgendaTareas pursuitId={item.pursuit_id} />}
           {item.kind === "contrato" && (
             <AgendaContrato
               item={item}

@@ -75,16 +75,14 @@ export function PrepararRenovacion({
         <DialogContent className="max-w-md">
           <DialogTitle>Preparar la renovación</DialogTitle>
           <DialogDescription>
-            Crea la oportunidad de la relicitación de «{titulo}» en «identificada», con una nota que
-            enlaza este contrato. Indica el expediente de la relicitación publicada.
+            Crea la oportunidad de la relicitación de «{titulo}» en «identificada», con una nota que enlaza este
+            contrato. Indica el expediente de la relicitación publicada.
           </DialogDescription>
           <form onSubmit={enviar} className="space-y-3">
             <Field
               label="Expediente de la relicitación"
               htmlFor={inputId}
-              error={
-                esElVigente ? "Ese es el expediente del contrato vigente: la renovación es el siguiente." : null
-              }
+              error={esElVigente ? "Ese es el expediente del contrato vigente: la renovación es el siguiente." : null}
             >
               <Input
                 id={inputId}

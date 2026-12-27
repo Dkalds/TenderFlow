@@ -34,11 +34,10 @@ import { cn, EMPTY, formatNumber, formatPercent } from "@/lib/utils";
  * celda de «Importe 30 d»; aquí la cifra queda en raya.
  */
 export function CifrasPeriodo({ className }: { className?: string }) {
-  const overview = useFilteredQuery(
-    ["analytics", "overview"],
-    "/api/v1/analytics/overview",
-    { staleTime: 5 * 60 * 1000, meta: META_ERROR_EN_LINEA },
-  );
+  const overview = useFilteredQuery(["analytics", "overview"], "/api/v1/analytics/overview", {
+    staleTime: 5 * 60 * 1000,
+    meta: META_ERROR_EN_LINEA,
+  });
   const data = overview.data;
   const delta = data?.yoy_delta;
 
@@ -55,12 +54,7 @@ export function CifrasPeriodo({ className }: { className?: string }) {
             </span>
           )}
           {delta != null && (
-            <span
-              className={cn(
-                "tf-tnum text-tf-meta font-medium",
-                delta >= 0 ? "text-success" : "text-destructive",
-              )}
-            >
+            <span className={cn("tf-tnum text-tf-meta font-medium", delta >= 0 ? "text-success" : "text-destructive")}>
               {delta >= 0 ? "+" : ""}
               {formatPercent(delta)}
               <span className="sr-only"> frente a los 30 días previos</span>

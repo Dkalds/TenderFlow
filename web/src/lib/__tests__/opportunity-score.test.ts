@@ -22,12 +22,8 @@ describe("opportunityScore", () => {
   const horizonteDias = 180;
 
   it("is 0 when risk or importe is missing (no blind prioritisation)", () => {
-    expect(
-      opportunityScore({ riesgoCambio: null, importe: 1_000_000, diasRestantes: 10, horizonteDias }),
-    ).toBe(0);
-    expect(
-      opportunityScore({ riesgoCambio: 0.9, importe: null, diasRestantes: 10, horizonteDias }),
-    ).toBe(0);
+    expect(opportunityScore({ riesgoCambio: null, importe: 1_000_000, diasRestantes: 10, horizonteDias })).toBe(0);
+    expect(opportunityScore({ riesgoCambio: 0.9, importe: null, diasRestantes: 10, horizonteDias })).toBe(0);
   });
 
   it("ranks a high-risk, imminent contract above a larger but safe one", () => {

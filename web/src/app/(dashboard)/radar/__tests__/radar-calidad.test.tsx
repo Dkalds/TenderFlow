@@ -57,9 +57,7 @@ describe("franja de calidad del Radar", () => {
 
     render(<RadarCalidad />);
 
-    expect(
-      screen.getByText(/Precisión de la banda Caliente en tu organización/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Precisión de la banda Caliente en tu organización/)).toBeInTheDocument();
     expect(screen.getByText("8/12")).toBeInTheDocument();
   });
 
@@ -98,9 +96,7 @@ describe("franja de calidad del Radar", () => {
     render(<RadarCalidad />);
 
     expect(screen.queryByText(/Precisión de la banda Caliente/)).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/Ninguna oportunidad abierta desde la banda Caliente/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Ninguna oportunidad abierta desde la banda Caliente/)).toBeInTheDocument();
   });
 
   it("el detalle por bandas está plegado hasta que se pide", () => {
@@ -114,10 +110,7 @@ describe("franja de calidad del Radar", () => {
 
     fireEvent.click(boton);
 
-    expect(screen.getByRole("button", { name: /Ocultar bandas/ })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
+    expect(screen.getByRole("button", { name: /Ocultar bandas/ })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText(/Ventana 1 jun 2026 → 31 ago 2026/)).toBeVisible();
     expect(screen.getByText(/21 de 40 oportunidades guardan la banda/)).toBeVisible();
   });

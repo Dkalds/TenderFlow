@@ -34,11 +34,7 @@ export function ColumnaDatos({
       // que al fijarse no se mueve.
       className="flex flex-col gap-3 xl:sticky xl:top-4 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:self-start"
     >
-      <FichaDatos
-        pursuit={pursuit}
-        editando={editando === "proxima" ? null : editando}
-        onEditar={onEditar}
-      />
+      <FichaDatos pursuit={pursuit} editando={editando === "proxima" ? null : editando} onEditar={onEditar} />
       <ProximaAccion
         key={`${pursuit.id}:${pursuit.version}`}
         pursuit={pursuit}

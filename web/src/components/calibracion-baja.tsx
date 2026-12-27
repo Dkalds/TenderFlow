@@ -24,10 +24,7 @@ const ESTADO_INFO: Record<
 /** Qué está produciendo hoy los intervalos. El backend lo lee de la última
  * pasada de scoring, no del registro de modelos: el serving degrada a baseline
  * aunque haya una versión activa si el artefacto no se resuelve. */
-const REGIMEN_INFO: Record<
-  "modelo" | "baseline",
-  { etiqueta: string; nota: string }
-> = {
+const REGIMEN_INFO: Record<"modelo" | "baseline", { etiqueta: string; nota: string }> = {
   modelo: {
     etiqueta: "modelo entrenado",
     nota: "Los intervalos vienen del modelo de baja activo.",
@@ -73,33 +70,23 @@ export function CalibracionBajaBlock() {
       ) : data.estado === "insuficiente" ? (
         <div className="space-y-2">
           <p className="text-tf-body text-muted-foreground">
-            Aún no hay suficientes licitaciones adjudicadas con predicción previa
-            para medir la calibración
+            Aún no hay suficientes licitaciones adjudicadas con predicción previa para medir la calibración
             {data.n_evaluadas > 0 && ` (${data.n_evaluadas} evaluadas hasta ahora)`}.
           </p>
           {data.regimen_servido && (
-            <p className="text-tf-meta text-muted-foreground">
-              {REGIMEN_INFO[data.regimen_servido].nota}
-            </p>
+            <p className="text-tf-meta text-muted-foreground">{REGIMEN_INFO[data.regimen_servido].nota}</p>
           )}
           <Badge variant={info!.badge}>{info!.label}</Badge>
         </div>
       ) : (
         <div className="space-y-2">
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <p
-              className={cn(
-                "tf-tnum text-tf-title font-semibold",
-                data.estado === "degradado" && "text-destructive",
-              )}
-            >
+            <p className={cn("tf-tnum text-tf-title font-semibold", data.estado === "degradado" && "text-destructive")}>
               {data.cobertura != null ? pct(data.cobertura) : "Sin dato"}
             </p>
-            <p className="text-tf-body text-muted-foreground">
-              cobertura real · nominal {pct(data.cobertura_nominal)}
-            </p>
+            <p className="text-tf-body text-muted-foreground">cobertura real · nominal {pct(data.cobertura_nominal)}</p>
           </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-tf-body text-muted-foreground">
+          <div className="text-tf-body text-muted-foreground flex flex-wrap gap-x-4 gap-y-1">
             {data.mae_p50 != null && <span>MAE p50: {pct(data.mae_p50)}</span>}
             {data.sesgo_p50 != null && (
               <span>
@@ -108,15 +95,13 @@ export function CalibracionBajaBlock() {
               </span>
             )}
             <span>{data.n_evaluadas} licitaciones evaluadas</span>
-            {data.regimen_servido && (
-              <span>Origen: {REGIMEN_INFO[data.regimen_servido].etiqueta}</span>
-            )}
+            {data.regimen_servido && <span>Origen: {REGIMEN_INFO[data.regimen_servido].etiqueta}</span>}
           </div>
           <Badge variant={info!.badge}>{info!.label}</Badge>
           {data.estado === "degradado" && (
             <p className="text-tf-meta text-muted-foreground">
-              La cobertura real está por debajo de lo esperado: los intervalos
-              p10-p90 servidos son menos fiables de lo que indican.
+              La cobertura real está por debajo de lo esperado: los intervalos p10-p90 servidos son menos fiables de lo
+              que indican.
               {data.regimen_servido && ` ${REGIMEN_INFO[data.regimen_servido].nota}`}
             </p>
           )}

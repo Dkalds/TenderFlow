@@ -117,7 +117,10 @@ describe("useTecnologiasView", () => {
     act(() => result.current.setSelectedTech("SAP"));
     await waitFor(() => expect(result.current.detalle).toEqual(DETALLE));
 
-    const detalle = new URL(urls().find((u) => u.includes("/tecnologias/detail"))!, "http://x");
+    const detalle = new URL(
+      urls().find((u) => u.includes("/tecnologias/detail"))!,
+      "http://x",
+    );
     expect(detalle.searchParams.get("tecnologia")).toBe("SAP");
     expect(detalle.searchParams.get("ccaa")).toBe("MD");
   });
@@ -132,12 +135,18 @@ describe("useTecnologiasView", () => {
     act(() => result.current.setSelectedTech("Oracle"));
     await waitFor(() => expect(result.current.detalle).toBeDefined());
 
-    const detalle = new URL(urls().find((u) => u.includes("/tecnologias/detail"))!, "http://x");
+    const detalle = new URL(
+      urls().find((u) => u.includes("/tecnologias/detail"))!,
+      "http://x",
+    );
     expect(detalle.searchParams.get("tecnologia")).toBe("Oracle");
     // El resto del ámbito sigue aplicando al detalle…
     expect(detalle.searchParams.get("ccaa")).toBe("MD");
     // …y el agregado sigue filtrado por la tecnología de la URL.
-    const agregado = new URL(urls().find((u) => u.startsWith("/api/v1/analytics/tecnologias?"))!, "http://x");
+    const agregado = new URL(
+      urls().find((u) => u.startsWith("/api/v1/analytics/tecnologias?"))!,
+      "http://x",
+    );
     expect(agregado.searchParams.get("tecnologia")).toBe("SAP");
 
     // La caché guarda el detalle bajo la clave de `lib/filtered-query.ts` con la
@@ -223,13 +232,15 @@ describe("useTecnologiasView", () => {
   });
 
   it("sin cruces no hay heatmap: no se fabrica una matriz vacía", async () => {
-    const fetchMock = vi.fn().mockImplementation((...call: unknown[]) =>
-      Promise.resolve(
-        jsonResponse(
-          callUrl(call).includes("scoring") ? SCORING : { ...AGREGADO, cross_organo: [], tecnologias: [] },
+    const fetchMock = vi
+      .fn()
+      .mockImplementation((...call: unknown[]) =>
+        Promise.resolve(
+          jsonResponse(
+            callUrl(call).includes("scoring") ? SCORING : { ...AGREGADO, cross_organo: [], tecnologias: [] },
+          ),
         ),
-      ),
-    );
+      );
     vi.stubGlobal("fetch", fetchMock);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const Nuqs = withNuqsTestingAdapter({ searchParams: "" });

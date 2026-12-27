@@ -27,7 +27,7 @@ export function BotonAnadir({ className, ...props }: React.ComponentProps<"butto
       type="button"
       aria-haspopup="dialog"
       className={cn(
-        "border-border text-tf-meta text-muted-foreground hover:border-primary-line-strong hover:text-foreground inline-flex h-8 flex-none md:h-6.5 cursor-pointer items-center gap-1.5 rounded-md border border-dashed bg-transparent px-2.5 font-medium transition-colors",
+        "border-border text-tf-meta text-muted-foreground hover:border-primary-line-strong hover:text-foreground inline-flex h-8 flex-none cursor-pointer items-center gap-1.5 rounded-md border border-dashed bg-transparent px-2.5 font-medium transition-colors md:h-6.5",
         className,
       )}
       {...props}

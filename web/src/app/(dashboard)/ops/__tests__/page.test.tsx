@@ -36,9 +36,7 @@ function montar({ vista = null as string | null, admin = true } = {}) {
   const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
     const url = callUrl(call);
     if (url.startsWith("/api/v1/auth/me")) {
-      return Promise.resolve(
-        jsonResponse({ ...respuestaDeContrato("/api/v1/auth/me"), is_admin: admin }),
-      );
+      return Promise.resolve(jsonResponse({ ...respuestaDeContrato("/api/v1/auth/me"), is_admin: admin }));
     }
     if (url.startsWith("/api/v1/admin/ejecuciones")) {
       return Promise.resolve(

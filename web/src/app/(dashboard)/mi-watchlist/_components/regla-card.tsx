@@ -35,7 +35,7 @@ import type { ApiRule, CatalogosCodificados, OpcionCodificada, RuleBody } from "
 function Criterio({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <dt className="flex-none text-muted-foreground">{label}</dt>
+      <dt className="text-muted-foreground flex-none">{label}</dt>
       <dd className="min-w-0 truncate">{children}</dd>
     </div>
   );
@@ -81,7 +81,7 @@ export function ReglaCard({
     <Panel>
       <div className={cn("mb-2.5 flex items-start justify-between gap-2", apagada)}>
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-tf-body font-semibold">{nombre}</h3>
+          <h3 className="text-tf-body truncate font-semibold">{nombre}</h3>
           {/* Lo que casa y sigue a tiempo, sin duplicados: lo mismo que lista
               «Resultados de tus reglas». La API acota el conteo; al tope se
               pinta «999+», no un falso exacto. */}
@@ -166,7 +166,7 @@ export function ReglaCard({
           </div>
         </Aviso>
       )}
-      <dl className={cn("space-y-1.5 text-tf-meta", apagada)}>
+      <dl className={cn("text-tf-meta space-y-1.5", apagada)}>
         {rule.keyword && (
           <Criterio label="Palabra clave">
             <Badge size="sm" variant="outline">
@@ -216,7 +216,7 @@ export function ReglaCard({
         )}
         <Criterio label="Frecuencia">{FREQ_LABEL[rule.frequency]}</Criterio>
       </dl>
-      <p className={cn("mt-2 flex items-center gap-1.5 text-tf-meta text-muted-foreground", apagada)}>
+      <p className={cn("text-tf-meta text-muted-foreground mt-2 flex items-center gap-1.5", apagada)}>
         <Mail className="h-3 w-3 flex-none" aria-hidden="true" />
         <span className="truncate">{rule.email ? rule.email : "Solo notificaciones en TenderFlow"}</span>
       </p>

@@ -136,14 +136,11 @@ describe("consolidar no elimina funcionalidad", () => {
     }
   });
 
-  it.each(Object.keys(ROUTES))(
-    "/%s no vuelve a existir como ruta a la sombra de su redirect",
-    (route) => {
-      // Un `page.tsx` bajo una ruta redirigida no se puede alcanzar: el redirect
-      // gana. Reintroducirlo sólo añade código que se compila y no se ejecuta.
-      expect(existsSync(path.join(DASHBOARD_DIR, route))).toBe(false);
-    },
-  );
+  it.each(Object.keys(ROUTES))("/%s no vuelve a existir como ruta a la sombra de su redirect", (route) => {
+    // Un `page.tsx` bajo una ruta redirigida no se puede alcanzar: el redirect
+    // gana. Reintroducirlo sólo añade código que se compila y no se ejecuta.
+    expect(existsSync(path.join(DASHBOARD_DIR, route))).toBe(false);
+  });
 });
 
 describe("invariante de árbol: ningún page.tsx importa otro page.tsx", () => {

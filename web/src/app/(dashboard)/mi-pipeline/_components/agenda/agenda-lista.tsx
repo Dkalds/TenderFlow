@@ -34,15 +34,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Agenda } from "../../_hooks/use-agenda";
 import { AgendaFila } from "./agenda-fila";
-import {
-  atajosPara,
-  bandaDe,
-  BANDAS,
-  type Carril,
-  claveDe,
-  CONTADORES,
-  tareasAnidadas,
-} from "./agenda-meta";
+import { atajosPara, bandaDe, BANDAS, type Carril, claveDe, CONTADORES, tareasAnidadas } from "./agenda-meta";
 import { Kbd } from "@/components/ui/kbd";
 
 const VACIO: Record<Carril, { title: string; hint: string }> = {
@@ -75,9 +67,9 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
 
   return (
     <section className={cn(SUPERFICIE_PANEL, "flex min-w-0 flex-col overflow-hidden md:min-h-0")}>
-      <div className="flex flex-none flex-wrap items-center gap-2 border-b border-divider px-3 py-2 md:px-3.5">
+      <div className="border-divider flex flex-none flex-wrap items-center gap-2 border-b px-3 py-2 md:px-3.5">
         {agenda.sinReglas ? (
-          <h2 className="px-1 text-tf-body font-semibold">Compromisos</h2>
+          <h2 className="text-tf-body px-1 font-semibold">Compromisos</h2>
         ) : (
           // `PanelTabs` trae su propia línea inferior, pensada para separarse
           // del gráfico que hay debajo; aquí la cabecera ya tiene la suya.
@@ -108,7 +100,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
           onClick={agenda.alternarSoloMios}
           className={cn(
             // 32 px de alto en móvil: el filtro se pulsa con el pulgar.
-            "tf-pressable h-8 flex-none rounded-md border px-2.5 text-tf-meta font-medium md:h-7",
+            "tf-pressable text-tf-meta h-8 flex-none rounded-md border px-2.5 font-medium md:h-7",
             agenda.soloMios
               ? "border-primary-line bg-primary-selected text-primary"
               : "border-divider text-muted-foreground hover:text-foreground",
@@ -116,7 +108,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
         >
           Solo míos
         </button>
-        <span className="truncate text-tf-micro text-muted-foreground">
+        <span className="text-tf-micro text-muted-foreground truncate">
           {isLoading
             ? "Cargando agenda…"
             : filtrado
@@ -124,7 +116,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
               : `${formatNumber(items.length)} en este carril`}
         </span>
         {agenda.sinReglas && (
-          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-tf-micro text-muted-foreground">
+          <span className="text-tf-micro text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-1.5">
             Aún no llega nada por triar.
             <EnlaceIr href="/mi-watchlist" className="text-tf-micro">
               Crea tu primera regla
@@ -134,10 +126,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
         <div className="flex-1" />
         <div className="hidden items-center gap-2 md:flex">
           {atajos.map((shortcut) => (
-            <span
-              key={shortcut.key}
-              className="flex items-center gap-1 text-tf-micro text-muted-foreground"
-            >
+            <span key={shortcut.key} className="text-tf-micro text-muted-foreground flex items-center gap-1">
               <Kbd>{shortcut.key}</Kbd>
               {shortcut.label}
             </span>
@@ -169,12 +158,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
             title={`Nada en «${filtrado.label}»`}
             hint="Ya no queda ninguna fila en este contador. El resto de tus compromisos sigue ahí."
             action={
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => agenda.alternarFiltro(filtrado.key)}
-              >
+              <Button type="button" variant="outline" size="sm" onClick={() => agenda.alternarFiltro(filtrado.key)}>
                 Quitar el filtro
               </Button>
             }
@@ -208,14 +192,12 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
                     por debajo del borde, con las filas asomando por encima. */}
                 {/* Envuelve: en una ficha estrecha el botón de «Por cerrar»
                     baja debajo del texto en vez de estrujarlo a su lado. */}
-                <div className="z-10 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-divider bg-card px-3 py-1 md:sticky md:top-0 md:px-3.5">
+                <div className="border-divider bg-card z-10 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-3 py-1 md:sticky md:top-0 md:px-3.5">
                   <div className="min-w-[14rem] flex-1">
                     <p className={cn("text-tf-meta font-semibold", banda.tone)}>
                       {banda.label} · {filas.length}
                     </p>
-                    {banda.hint && (
-                      <p className="text-tf-micro text-muted-foreground">{banda.hint}</p>
-                    )}
+                    {banda.hint && <p className="text-tf-micro text-muted-foreground">{banda.hint}</p>}
                   </div>
                   {/* Con una sola, su propia fila ya lo ofrece. */}
                   {porCerrar.length > 1 && (
@@ -224,7 +206,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
                       variant="outline"
                       size="sm"
                       onClick={() => agenda.pedirRetirada(porCerrar)}
-                      className="flex-none text-muted-foreground hover:text-foreground"
+                      className="text-muted-foreground hover:text-foreground flex-none"
                     >
                       Retirar las {formatNumber(porCerrar.length)}
                     </Button>
@@ -251,14 +233,11 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
                       },
                       onVerRenovacion: agenda.verRenovacion,
                       onRetirar: () => agenda.pedirRetirada([item]),
-                      onApuntarAccion: (accion, alGuardar) =>
-                        agenda.apuntarAccion(item, accion, alGuardar),
+                      onApuntarAccion: (accion, alGuardar) => agenda.apuntarAccion(item, accion, alGuardar),
                       apuntando: agenda.apuntando,
-                      onDecidir: (decision, alGuardar) =>
-                        agenda.decidir(item, decision, alGuardar),
+                      onDecidir: (decision, alGuardar) => agenda.decidir(item, decision, alGuardar),
                       decidiendo: agenda.decidiendo,
-                      onFijarFechaFin: (fecha, alGuardar) =>
-                        agenda.fijarFechaFin(item, fecha, alGuardar),
+                      onFijarFechaFin: (fecha, alGuardar) => agenda.fijarFechaFin(item, fecha, alGuardar),
                       guardandoFechaFin: agenda.guardandoFechaFin,
                     }}
                   />

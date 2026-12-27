@@ -48,7 +48,10 @@ const GUION: GuionOferta = {
   ],
 };
 
-const DOCUMENTOS = { id_externo: "LIC-1", items: [{ id: 7, tipo: "legal", uri: "u", status: "extracted", filename: "PPT.pdf" }] };
+const DOCUMENTOS = {
+  id_externo: "LIC-1",
+  items: [{ id: 7, tipo: "legal", uri: "u", status: "extracted", filename: "PPT.pdf" }],
+};
 
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.unstubAllGlobals());
@@ -145,20 +148,14 @@ describe("GuionOfertaPanel", () => {
     renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
     fireEvent.click(screen.getByRole("button", { name: "Generar guion" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Presupuesto de IA agotado: Tope mensual alcanzado",
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Presupuesto de IA agotado: Tope mensual alcanzado");
   });
 });
 
 describe("GuionOfertaPanel · PDF", () => {
   it("descarga el PDF del guion ya generado, con GET y sin volver a generar", async () => {
     const descargar = vi.mocked(descargarBlob);
-    const fetch = fetchPorRuta(
-      [/guion\.pdf$/, { ok: true }],
-      [/\/guion$/, GUION],
-      [/documentos$/, DOCUMENTOS],
-    );
+    const fetch = fetchPorRuta([/guion\.pdf$/, { ok: true }], [/\/guion$/, GUION], [/documentos$/, DOCUMENTOS]);
     renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
     fireEvent.click(screen.getByRole("button", { name: "Generar guion" }));
     fireEvent.click(await screen.findByRole("button", { name: "Descargar PDF" }));
@@ -172,11 +169,7 @@ describe("GuionOfertaPanel · PDF", () => {
 
   it("la plantilla de la memoria baja en Word desde el mismo guion (CU-39)", async () => {
     const descargar = vi.mocked(descargarBlob);
-    const fetch = fetchPorRuta(
-      [/memoria\.docx$/, { ok: true }],
-      [/\/guion$/, GUION],
-      [/documentos$/, DOCUMENTOS],
-    );
+    const fetch = fetchPorRuta([/memoria\.docx$/, { ok: true }], [/\/guion$/, GUION], [/documentos$/, DOCUMENTOS]);
     renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
     fireEvent.click(screen.getByRole("button", { name: "Generar guion" }));
     fireEvent.click(await screen.findByRole("button", { name: "Plantilla en Word" }));
@@ -260,18 +253,12 @@ describe("GuionOfertaPanel · PDF de la organización activa", () => {
   it("pide el PDF con la misma organización que el guion", async () => {
     useOrganizationStore.setState({ activeOrganizationId: 9 });
     try {
-      const fetch = fetchPorRuta(
-        [/guion\.pdf/, { ok: true }],
-        [/\/guion\?/, GUION],
-        [/documentos$/, DOCUMENTOS],
-      );
+      const fetch = fetchPorRuta([/guion\.pdf/, { ok: true }], [/\/guion\?/, GUION], [/documentos$/, DOCUMENTOS]);
       renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
       fireEvent.click(screen.getByRole("button", { name: "Generar guion" }));
       fireEvent.click(await screen.findByRole("button", { name: "Descargar PDF" }));
 
-      await vi.waitFor(() =>
-        expect(fetch.mock.calls.some((c) => callUrl(c).includes("/guion.pdf"))).toBe(true),
-      );
+      await vi.waitFor(() => expect(fetch.mock.calls.some((c) => callUrl(c).includes("/guion.pdf"))).toBe(true));
       const pdf = fetch.mock.calls.find((c) => callUrl(c).includes("/guion.pdf"))!;
       expect(callUrl(pdf)).toMatch(/guion\.pdf\?organization_id=9$/);
     } finally {

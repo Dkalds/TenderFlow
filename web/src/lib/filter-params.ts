@@ -114,9 +114,7 @@ export type SearchParamsServidor = Record<string, string | string[] | undefined>
  * (`lib/__tests__/filter-params.test.tsx`) compara las dos salidas sobre las
  * mismas URLs; si alguien añade un filtro a `filters.ts` y no aquí, falla.
  */
-export function filterParamsFromSearch(
-  search: URLSearchParams | SearchParamsServidor,
-): Record<string, string> {
+export function filterParamsFromSearch(search: URLSearchParams | SearchParamsServidor): Record<string, string> {
   const leer = (clave: string): string => {
     if (search instanceof URLSearchParams) return search.get(clave) ?? "";
     const valor = search[clave];

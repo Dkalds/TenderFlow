@@ -30,11 +30,7 @@ function renderAtajos() {
 describe("AtajosAnalisis", () => {
   it("enlaza a las vistas de Mercado, no a las rutas heredadas que redirigen", () => {
     renderAtajos();
-    expect(hrefs()).toEqual([
-      "/mercado?vista=tiempo",
-      "/mercado?vista=tecnologias",
-      "/mercado?vista=organos",
-    ]);
+    expect(hrefs()).toEqual(["/mercado?vista=tiempo", "/mercado?vista=tecnologias", "/mercado?vista=organos"]);
   });
 
   it("no promociona ninguna vista experimental", () => {

@@ -53,13 +53,7 @@ const ESTADO_TAREA: Record<string, string> = {
 
 const SIN_RESPONSABLE = "sin-responsable";
 
-export function KitPresentacionPanel({
-  pursuitId,
-  organizationId,
-}: {
-  pursuitId: number;
-  organizationId: number;
-}) {
+export function KitPresentacionPanel({ pursuitId, organizationId }: { pursuitId: number; organizationId: number }) {
   const { data: kit, isPending, error, refetch } = usePursuitKit(pursuitId);
   const marcar = useMarcarKitItem(pursuitId);
   const asignar = useAsignarKitItem(pursuitId);
@@ -114,48 +108,42 @@ export function KitPresentacionPanel({
             return (
               <section key={sobre.key} aria-label={sobre.titulo}>
                 <h5 className={cn("mb-1.5", ROTULO_DATO)}>{sobre.titulo}</h5>
-                <ul className="divide-y divide-divider">
+                <ul className="divide-divider divide-y">
                   {items.map((item) => {
                     const checkId = `kit-${pursuitId}-${item.clave}`;
                     const selectId = `${checkId}-responsable`;
                     return (
-                      <li
-                        key={item.clave}
-                        className="flex flex-col gap-2 py-2 sm:flex-row sm:items-start sm:gap-3"
-                      >
+                      <li key={item.clave} className="flex flex-col gap-2 py-2 sm:flex-row sm:items-start sm:gap-3">
                         <div className="flex min-w-0 flex-1 items-start gap-2">
                           <Checkbox
                             id={checkId}
                             className="mt-0.5"
                             checked={item.listo}
                             disabled={marcar.isPending}
-                            onCheckedChange={(value) =>
-                              marcar.mutate({ clave: item.clave, listo: value === true })
-                            }
+                            onCheckedChange={(value) => marcar.mutate({ clave: item.clave, listo: value === true })}
                           />
                           <div className="min-w-0">
-                            <label
-                              htmlFor={checkId}
-                              className="text-tf-body leading-snug font-medium"
-                            >
+                            <label htmlFor={checkId} className="text-tf-body leading-snug font-medium">
                               {item.nombre}
                             </label>
                             {item.descripcion ? (
-                              <p className="text-tf-meta leading-snug text-muted-foreground">
-                                {item.descripcion}
-                              </p>
+                              <p className="text-tf-meta text-muted-foreground leading-snug">{item.descripcion}</p>
                             ) : null}
                             <p className="text-tf-micro text-muted-foreground">
                               {item.subsanable === true ? "Subsanable · " : null}
                               {item.listo && item.marcado_en
                                 ? `Listo desde ${formatDate(item.marcado_en)}`
                                 : "Pendiente"}
-                              {item.tarea_estado
-                                ? ` · ${ESTADO_TAREA[item.tarea_estado] ?? item.tarea_estado}`
-                                : null}
+                              {item.tarea_estado ? ` · ${ESTADO_TAREA[item.tarea_estado] ?? item.tarea_estado}` : null}
                               {item.tarea_vence ? ` · vence ${formatDate(item.tarea_vence)}` : null}
                             </p>
-                            {!item.listo && <SugerenciaBiblioteca pursuitId={pursuitId} organizationId={organizationId} pedido={item.nombre} />}
+                            {!item.listo && (
+                              <SugerenciaBiblioteca
+                                pursuitId={pursuitId}
+                                organizationId={organizationId}
+                                pedido={item.nombre}
+                              />
+                            )}
                             {item.plantilla ? (
                               <KitDocumento
                                 pursuitId={pursuitId}
@@ -183,7 +171,7 @@ export function KitPresentacionPanel({
                               );
                             }}
                           >
-                            <SelectTrigger id={selectId} className="h-8 text-tf-meta">
+                            <SelectTrigger id={selectId} className="text-tf-meta h-8">
                               <SelectValue placeholder="Sin responsable" />
                             </SelectTrigger>
                             <SelectContent>
@@ -206,8 +194,8 @@ export function KitPresentacionPanel({
             );
           })}
           <p className="text-tf-micro text-muted-foreground">
-            Asignar un documento crea una tarea con su nombre. Si la tarea se borra, el documento
-            vuelve a quedar sin responsable.
+            Asignar un documento crea una tarea con su nombre. Si la tarea se borra, el documento vuelve a quedar sin
+            responsable.
           </p>
         </div>
       )}

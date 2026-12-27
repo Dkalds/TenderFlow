@@ -9,12 +9,7 @@ import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, daysLeft, formatCompactCurrency } from "@/lib/utils";
 import type { RadarTender } from "@/hooks/use-radar";
 import { RadarAcciones } from "./radar-acciones";
-import {
-  RADAR_GRID,
-  claseFondoBanda,
-  claseTextoBanda,
-  urgency,
-} from "./radar-shared";
+import { RADAR_GRID, claseFondoBanda, claseTextoBanda, urgency } from "./radar-shared";
 
 /**
  * Una señal del Radar: fila de la tabla a partir de `lg`, ficha en columna por
@@ -82,7 +77,7 @@ export function RadarFila({
       // ocupa dos líneas y recortarla a 44 px la dejaría sin nada.
       style={{ "--tf-radar-fila": `${rowHeight}px` } as React.CSSProperties}
       className={cn(
-        "relative flex flex-col gap-2 border-b border-divider-subtle px-3 py-3 md:px-3.5",
+        "border-divider-subtle relative flex flex-col gap-2 border-b px-3 py-3 md:px-3.5",
         "lg:grid lg:h-[var(--tf-radar-fila)] lg:items-center lg:py-0",
         RADAR_GRID,
         // `/9` y no `/10` en la fila activa: es el tinte que mide
@@ -129,7 +124,7 @@ export function RadarFila({
           onSelect(index);
           onOpenPursuit(tender);
         }}
-        className="focus-visible:ring-ring absolute inset-0 cursor-pointer focus-visible:ring-2 focus-visible:ring-inset focus-visible:outline-none"
+        className="focus-visible:ring-ring absolute inset-0 cursor-pointer focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
       />
 
       <span
@@ -163,7 +158,7 @@ export function RadarFila({
                   columna, así que la rejilla no cambia. */}
               <span
                 className={cn(
-                  "tf-tnum flex items-center gap-1 text-tf-lede font-semibold leading-none",
+                  "tf-tnum text-tf-lede flex items-center gap-1 leading-none font-semibold",
                   claseTextoBanda(tender.band),
                 )}
               >
@@ -174,13 +169,13 @@ export function RadarFila({
                   «s/p» y luego un rótulo en versal de 8 px: un código que nadie
                   fuera del equipo podía leer. Con score y sin banda no se
                   inventa una: sin score, se dice. */}
-              <span className="text-tf-micro font-medium leading-none text-muted-foreground">
+              <span className="text-tf-micro text-muted-foreground leading-none font-medium">
                 {tender.score == null ? "Sin puntuar" : tender.band || null}
               </span>
             </button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-[300px]" onClick={(e) => e.stopPropagation()}>
-            <p className="mb-2.5 text-tf-meta font-semibold">Cómo se compone esta puntuación</p>
+            <p className="text-tf-meta mb-2.5 font-semibold">Cómo se compone esta puntuación</p>
             <ScoreDesglose
               desglose={tender.desglose}
               pesos={tender.pesos}
@@ -188,9 +183,9 @@ export function RadarFila({
               explicacion={tender.explicacion}
               afinidadOrigen={afinidadOrigen}
             />
-            <p className="mt-2.5 text-tf-micro text-muted-foreground">
-              Ordena las licitaciones abiertas del Radar. No es una recomendación comercial: mide
-              encaje con tu perfil, no probabilidad de ganar.
+            <p className="text-tf-micro text-muted-foreground mt-2.5">
+              Ordena las licitaciones abiertas del Radar. No es una recomendación comercial: mide encaje con tu perfil,
+              no probabilidad de ganar.
             </p>
           </PopoverContent>
         </Popover>
@@ -214,8 +209,8 @@ export function RadarFila({
                 distintas que escriben `display`. */}
             <span
               className={cn(
-                "min-w-0 line-clamp-2 text-tf-body lg:line-clamp-1",
-                isActive ? "font-semibold text-foreground" : "font-medium",
+                "text-tf-body line-clamp-2 min-w-0 lg:line-clamp-1",
+                isActive ? "text-foreground font-semibold" : "font-medium",
               )}
             >
               {tender.titulo}
@@ -224,9 +219,11 @@ export function RadarFila({
           {/* Flujo inline, no flex: `text-overflow` se ignora en un
               contenedor flex y la línea se cortaría a medias. La mono solo
               para los códigos (expediente y CPV); la comunidad es una palabra. */}
-          <div className="mt-0.5 block truncate text-tf-micro text-muted-foreground">
+          <div className="text-tf-micro text-muted-foreground mt-0.5 block truncate">
             <span className="font-mono">
-              {[tender.expediente ?? tender.id_externo, tender.cpv ? `CPV ${tender.cpv}` : null].filter(Boolean).join(" · ")}
+              {[tender.expediente ?? tender.id_externo, tender.cpv ? `CPV ${tender.cpv}` : null]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
             {tender.ccaa ? <> · {tender.ccaa}</> : null}
             {/* Desde `xl` la tecnología no tiene columna (el inspector anclado
@@ -240,7 +237,7 @@ export function RadarFila({
           en móvil: siguen ahí, en una línea secundaria bajo el
           título, en vez de competir con score, plazo e importe. */}
       <div className="flex min-w-0 items-center justify-between gap-2 lg:contents">
-        <span className="min-w-0 flex-1 truncate text-tf-meta text-muted-foreground">
+        <span className="text-tf-meta text-muted-foreground min-w-0 flex-1 truncate">
           {tender.organo_contratacion ?? "—"}
         </span>
 
@@ -255,20 +252,22 @@ export function RadarFila({
             {tech}
           </Badge>
         ) : (
-          <span className="flex-none text-tf-micro text-muted-foreground xl:hidden">—</span>
+          <span className="text-tf-micro text-muted-foreground flex-none xl:hidden">—</span>
         )}
       </div>
 
       <div className="flex items-center justify-between gap-3 lg:contents">
-        <span className="tf-tnum text-tf-body font-semibold lg:text-right">{formatCompactCurrency(tender.importe)}</span>
+        <span className="tf-tnum text-tf-body font-semibold lg:text-right">
+          {formatCompactCurrency(tender.importe)}
+        </span>
 
         <div className="flex flex-none flex-col items-end gap-1.5">
-          <span className={cn("tf-tnum text-tf-meta font-semibold leading-none", urg.texto)}>
+          <span className={cn("tf-tnum text-tf-meta leading-none font-semibold", urg.texto)}>
             {days != null ? `${days} d` : "—"}
           </span>
           {/* La mecha se pinta ya en su valor: una transición entre dos
               expedientes diría que uno de ellos cambió. */}
-          <span className="block h-0.5 w-14 overflow-hidden rounded-sm bg-muted-foreground/20">
+          <span className="bg-muted-foreground/20 block h-0.5 w-14 overflow-hidden rounded-sm">
             <span className={cn("block h-full", urg.fondo, urg.ancho)} />
           </span>
         </div>

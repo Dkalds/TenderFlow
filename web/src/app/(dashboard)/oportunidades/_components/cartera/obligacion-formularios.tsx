@@ -77,9 +77,7 @@ export function FormularioRevision({
 }) {
   const [fecha, setFecha] = React.useState(corrige?.fecha ?? diaISO());
   // Sin resultado marcado: con «Cumple» puesto, registrar sería dar a Guardar.
-  const [resultado, setResultado] = React.useState<"si" | "no" | "">(
-    corrige ? (corrige.cumple ? "si" : "no") : "",
-  );
+  const [resultado, setResultado] = React.useState<"si" | "no" | "">(corrige ? (corrige.cumple ? "si" : "no") : "");
   const [nota, setNota] = React.useState(corrige?.nota ?? "");
   const importe = useImporte(corrige?.penalizacion_eur);
   const [proxima, setProxima] = React.useState<Proxima>({
@@ -125,9 +123,7 @@ export function FormularioRevision({
             onChange={(event) => setFecha(event.target.value)}
           />
         </Field>
-        {resultado === "no" && (
-          <CampoImporte label="Penalización (€)" hint="Si la hubo." importe={importe} />
-        )}
+        {resultado === "no" && <CampoImporte label="Penalización (€)" hint="Si la hubo." importe={importe} />}
       </div>
       <Field label="Nota" htmlFor={notaId}>
         <Textarea
@@ -138,9 +134,7 @@ export function FormularioRevision({
           onChange={(event) => setNota(event.target.value)}
         />
       </Field>
-      {!corrige && (
-        <CamposProxima valor={proxima} onChange={setProxima} hint="Aparece en la agenda." />
-      )}
+      {!corrige && <CamposProxima valor={proxima} onChange={setProxima} hint="Aparece en la agenda." />}
       <AccionesFormulario
         guardando={guardando}
         etiqueta={corrige ? "Guardar corrección" : "Guardar revisión"}

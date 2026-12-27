@@ -76,7 +76,14 @@ function licitacion(extra: Partial<LicitacionDetail> = {}): LicitacionDetail {
 
 function responder(url: string): Promise<unknown> {
   if (url.includes("/prediccion-baja")) {
-    return Promise.resolve({ licitacion_id: "PLACSP-1", p10: 0.061, p50: 0.124, p90: 0.198, serving: "modelo", model_version: "3" });
+    return Promise.resolve({
+      licitacion_id: "PLACSP-1",
+      p10: 0.061,
+      p50: 0.124,
+      p90: 0.198,
+      serving: "modelo",
+      model_version: "3",
+    });
   }
   if (url.includes("/competencia-esperada")) {
     return Promise.resolve({
@@ -109,12 +116,39 @@ function responder(url: string): Promise<unknown> {
           lote_numero: null,
           lote_titulo: null,
           criterios: [
-            { orden: 1, padre_orden: null, descripcion: "Oferta económica", peso: 80, peso_pct: 80, es_precio: true, tipo_codigo: "OBJ", subtipo_codigo: "1", nota: null },
-            { orden: 2, padre_orden: null, descripcion: "Otros criterios automáticos", peso: 20, peso_pct: 20, es_precio: false, tipo_codigo: "OBJ", subtipo_codigo: "2", nota: "Acuerdos de nivel de servicio (ANS)" },
+            {
+              orden: 1,
+              padre_orden: null,
+              descripcion: "Oferta económica",
+              peso: 80,
+              peso_pct: 80,
+              es_precio: true,
+              tipo_codigo: "OBJ",
+              subtipo_codigo: "1",
+              nota: null,
+            },
+            {
+              orden: 2,
+              padre_orden: null,
+              descripcion: "Otros criterios automáticos",
+              peso: 20,
+              peso_pct: 20,
+              es_precio: false,
+              tipo_codigo: "OBJ",
+              subtipo_codigo: "2",
+              nota: "Acuerdos de nivel de servicio (ANS)",
+            },
           ],
           garantias: [],
           solvencia: [
-            { orden: 1, clase: "tecnica", tipo_codigo: "OSR-COMPTASK", descripcion: "Relación de los principales servicios realizados", umbral_importe: null, moneda: null },
+            {
+              orden: 1,
+              clase: "tecnica",
+              tipo_codigo: "OSR-COMPTASK",
+              descripcion: "Relación de los principales servicios realizados",
+              umbral_importe: null,
+              moneda: null,
+            },
           ],
         },
       ],
@@ -187,9 +221,9 @@ describe("DetailInspector", () => {
     pintar({}, { sistema_contratacion: "basado_marco" });
     fireEvent.click(screen.getByRole("tab", { name: "Competencia" }));
 
-    const bloque = (
-      await screen.findByRole("heading", { name: "Contrato basado en un acuerdo marco" })
-    ).closest("section")!;
+    const bloque = (await screen.findByRole("heading", { name: "Contrato basado en un acuerdo marco" })).closest(
+      "section",
+    )!;
     expect(await within(bloque).findByText(/Su marco es el aviso TED 601173-2023/)).toBeInTheDocument();
     const competencia = await screen.findByRole("heading", { name: "Competencia esperada" });
     expect(bloque.compareDocumentPosition(competencia) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -261,7 +295,17 @@ describe("DetailInspector", () => {
 
   it("si los lotes solo están en el anuncio de TED, dice de cuál es el reparto y no niega que los haya", async () => {
     const porDefecto = fetchWithAuth.getMockImplementation()!;
-    const criterio = { orden: 1, padre_orden: null, descripcion: "Memoria del lote", peso: 100, peso_pct: 100, es_precio: false, tipo_codigo: "quality", subtipo_codigo: null, nota: null };
+    const criterio = {
+      orden: 1,
+      padre_orden: null,
+      descripcion: "Memoria del lote",
+      peso: 100,
+      peso_pct: 100,
+      es_precio: false,
+      tipo_codigo: "quality",
+      subtipo_codigo: null,
+      nota: null,
+    };
     fetchWithAuth.mockImplementation((url: string, ...resto: unknown[]) =>
       url.includes("/condiciones-oficiales")
         ? Promise.resolve({
@@ -269,7 +313,13 @@ describe("DetailInspector", () => {
             fuente: "ted",
             url_publicacion: null,
             actualizado: "2026-12-25",
-            ambitos: ["3", "4"].map((n) => ({ lote_numero: n, lote_titulo: `Título ${n}`, criterios: [criterio], garantias: [], solvencia: [] })),
+            ambitos: ["3", "4"].map((n) => ({
+              lote_numero: n,
+              lote_titulo: `Título ${n}`,
+              criterios: [criterio],
+              garantias: [],
+              solvencia: [],
+            })),
           })
         : porDefecto(url, ...resto),
     );
@@ -294,7 +344,17 @@ describe("DetailInspector", () => {
   });
 
   it("enseña la duración publicada cuando no hay fechas de inicio y fin", () => {
-    pintar({}, { fecha_inicio: null, fecha_fin: null, duracion_valor: 3, duracion_unidad: "ANN", importe_tipo: "sin_iva", importe_con_iva: 1_510_080 });
+    pintar(
+      {},
+      {
+        fecha_inicio: null,
+        fecha_fin: null,
+        duracion_valor: 3,
+        duracion_unidad: "ANN",
+        importe_tipo: "sin_iva",
+        importe_con_iva: 1_510_080,
+      },
+    );
     expect(screen.getByText(/^Sin IVA · 1\.510\.080\s€ con IVA · ejecución de 3 años$/)).toBeInTheDocument();
   });
 

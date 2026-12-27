@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/utils";
 
 /**
  * Esqueleto de carga: el único lenguaje de carga de la app (el barrido
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
  * barrido puede cambiar, el papel no.
  */
 function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div data-slot="skeleton" className={cn("tf-shimmer rounded-md", className)} {...props} />
+  return <div data-slot="skeleton" className={cn("tf-shimmer rounded-md", className)} {...props} />;
 }
 
 function SkeletonTable({ rows = 6, className }: { rows?: number; className?: string }) {
@@ -21,7 +21,7 @@ function SkeletonTable({ rows = 6, className }: { rows?: number; className?: str
         <Skeleton key={i} className="h-12 w-full" />
       ))}
     </div>
-  )
+  );
 }
 
-export { Skeleton, SkeletonTable }
+export { Skeleton, SkeletonTable };

@@ -142,7 +142,7 @@ function Preferencias({ data }: { data: NotificationPreferencesResult }) {
                     </span>
                   ))}
               </div>
-              <ul className="divide-y divide-divider">
+              <ul className="divide-divider divide-y">
                 {avisos.map((tipo) => (
                   <Fila key={tipo.tipo} tipo={tipo} valorDe={valorDe} onCambiar={cambiar} />
                 ))}
@@ -159,7 +159,7 @@ function Preferencias({ data }: { data: NotificationPreferencesResult }) {
             Si tu organización envía estos avisos a Slack, Teams u otro sistema, el envío es de todo el equipo: solo se
             detiene cuando lo apagan todas las personas a las que avisa.
           </p>
-          <ul className="mt-1 divide-y divide-divider">
+          <ul className="divide-divider mt-1 divide-y">
             {deWebhook.map(({ tipo, canal }) => (
               <li key={tipo.tipo} className="flex items-center justify-between gap-4 py-3 last:pb-0">
                 <span className="text-tf-body">{tipo.label}</span>
@@ -187,11 +187,7 @@ export default function NotificacionesView() {
       {isPending ? (
         <Skeleton className="h-64 w-full rounded-xl" />
       ) : error ? (
-        <PanelError
-          title="No se pudieron cargar tus preferencias"
-          error={error}
-          onRetry={() => void refetch()}
-        />
+        <PanelError title="No se pudieron cargar tus preferencias" error={error} onRetry={() => void refetch()} />
       ) : (
         <Preferencias data={data} />
       )}

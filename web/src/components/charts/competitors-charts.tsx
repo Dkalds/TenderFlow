@@ -107,10 +107,9 @@ function TooltipEmpresa({ punto, lente }: { punto: PuntoMapaCompetidor; lente: L
           lee como «nunca gana sin competencia», que es lo contrario de «no lo
           sabemos». */}
       <p className="tf-tnum text-muted-foreground">
-        Gana sin competencia:{" "}
-        {e.pct_monopolio == null ? "sin dato de ofertantes" : formatPercent(e.pct_monopolio)}
+        Gana sin competencia: {e.pct_monopolio == null ? "sin dato de ofertantes" : formatPercent(e.pct_monopolio)}
       </p>
-      {punto.vigilada && <p className="font-medium text-foreground">La vigilas</p>}
+      {punto.vigilada && <p className="text-foreground font-medium">La vigilas</p>}
     </div>
   );
 }
@@ -244,9 +243,7 @@ export function CompetidoresMapaChart({
                 key={punto.nombre}
                 fill={punto.seleccionado ? "hsl(var(--primary))" : CHART_SERIES[0]}
                 fillOpacity={punto.seleccionado ? 1 : 0.75}
-                stroke={
-                  punto.seleccionado ? "hsl(var(--primary))" : punto.vigilada ? "hsl(var(--foreground))" : "none"
-                }
+                stroke={punto.seleccionado ? "hsl(var(--primary))" : punto.vigilada ? "hsl(var(--foreground))" : "none"}
                 strokeWidth={punto.seleccionado ? 3 : punto.vigilada ? 2 : 0}
               />
             ))}

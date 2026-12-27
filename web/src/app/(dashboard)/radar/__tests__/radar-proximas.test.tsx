@@ -3,10 +3,7 @@ import { render, screen, cleanup } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 import { RadarProximas } from "@/app/(dashboard)/radar/_components/radar-proximas";
-import type {
-  RadarProxima,
-  RadarProximasConsola,
-} from "@/app/(dashboard)/radar/_hooks/use-radar-proximas";
+import type { RadarProxima, RadarProximasConsola } from "@/app/(dashboard)/radar/_hooks/use-radar-proximas";
 
 /**
  * T5 — la bandeja «Próximas».
@@ -114,9 +111,7 @@ describe("RadarProximas", () => {
     });
 
     expect(screen.getByText("Consulta preliminar")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Qué es Consulta preliminar/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Qué es Consulta preliminar/ })).toBeInTheDocument();
   });
 
   it("la bandeja vacía explica qué es una próxima, no dice «sin resultados»", () => {

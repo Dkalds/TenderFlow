@@ -64,21 +64,21 @@ function Sugerencias({
   const puestos = new Set(filas.map((fila) => fila.concepto));
   const id = React.useId();
   return (
-    <section aria-labelledby={id} className="rounded-md border border-divider p-3">
+    <section aria-labelledby={id} className="border-divider rounded-md border p-3">
       <h4 id={id} className="text-tf-meta font-semibold">
         Perfiles que pide el pliego
       </h4>
-      <p className="mt-0.5 max-w-prose text-tf-meta text-muted-foreground">
-        Añádelos como línea de partida y pon lo que te cuestan. La tarifa máxima del pliego es un precio, no tu
-        coste, y no se rellena.
+      <p className="text-tf-meta text-muted-foreground mt-0.5 max-w-prose">
+        Añádelos como línea de partida y pon lo que te cuestan. La tarifa máxima del pliego es un precio, no tu coste, y
+        no se rellena.
         {deUnLote && " Son del expediente completo: ajusta las horas a tu lote."}
       </p>
-      <ul className="mt-2 divide-y divide-divider-subtle">
+      <ul className="divide-divider-subtle mt-2 divide-y">
         {sugerencias.map((s) => (
-          <li key={s.concepto} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-tf-meta">
+          <li key={s.concepto} className="text-tf-meta flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
             <span className="min-w-0 flex-1 basis-48">
               <span className="text-tf-body">{s.concepto}</span>
-              {detalle(s) && <span className="block text-muted-foreground">{detalle(s)}</span>}
+              {detalle(s) && <span className="text-muted-foreground block">{detalle(s)}</span>}
             </span>
             <BotonCita evidencia={s.evidencia} onVer={setCita} que={s.concepto} />
             <Button
@@ -102,12 +102,12 @@ function Sugerencias({
 /** Las líneas para quien solo lee. */
 function LineasLeidas({ lineas }: { lineas: NonNullable<CosteOferta["lineas"]> }) {
   return (
-    <ul aria-label="Líneas de coste" className="divide-y divide-divider-subtle text-tf-body">
+    <ul aria-label="Líneas de coste" className="divide-divider-subtle text-tf-body divide-y">
       {lineas.map((linea, i) => (
         <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 py-1.5">
           <span>
             {linea.concepto}
-            <span className="block text-tf-meta text-muted-foreground">
+            <span className="text-tf-meta text-muted-foreground block">
               {CATEGORIAS[linea.categoria]} ·{" "}
               {linea.porcentaje != null
                 ? `${formatPercent(linea.porcentaje)} del coste directo`

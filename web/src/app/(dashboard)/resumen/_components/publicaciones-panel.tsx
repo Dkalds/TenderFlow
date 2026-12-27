@@ -2,13 +2,7 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import {
-  PanelError,
-  PanelLoading,
-  PanelTabs,
-  PanelTitle,
-  panelDePestana,
-} from "@/components/console/panel";
+import { PanelError, PanelLoading, PanelTabs, PanelTitle, panelDePestana } from "@/components/console/panel";
 import { usePublicaciones } from "../_hooks/use-publicaciones";
 import { CifrasPeriodo } from "./cifras-periodo";
 import { ImportesHistograma } from "./publicaciones/importes-histograma";

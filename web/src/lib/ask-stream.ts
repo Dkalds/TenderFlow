@@ -422,10 +422,7 @@ export async function streamResumen({
   ...callbacks
 }: ResumenParams): Promise<AskStreamResult> {
   const csrf = getCsrfToken();
-  const url = conOrganizacion(
-    `/api/v1/licitaciones/${encodeURIComponent(idExterno)}/resumen`,
-    organizationId,
-  );
+  const url = conOrganizacion(`/api/v1/licitaciones/${encodeURIComponent(idExterno)}/resumen`, organizationId);
   const res = await fetch(url, {
     method: "POST",
     credentials: "include",

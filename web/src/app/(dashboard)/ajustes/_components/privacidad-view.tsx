@@ -45,10 +45,10 @@ function ExportCard() {
   return (
     <Panel>
       <PanelTitle title="Exportar mis datos" as="h2" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
-        Descarga un ZIP con todo lo que TenderFlow guarda de tu cuenta: perfil, Watchlist, vistas guardadas, reglas
-        de alerta y registro de actividad. De tu biblioteca personal va la lista de documentos; los ficheros se
-        descargan en Equipo.
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        Descarga un ZIP con todo lo que TenderFlow guarda de tu cuenta: perfil, Watchlist, vistas guardadas, reglas de
+        alerta y registro de actividad. De tu biblioteca personal va la lista de documentos; los ficheros se descargan
+        en Equipo.
       </p>
       <div className="space-y-3">
         <Button
@@ -107,12 +107,12 @@ function DeleteAccountCard({ email }: { email: string }) {
   return (
     <Panel tono="danger">
       <PanelTitle title="Eliminar mi cuenta" as="h2" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mb-3">
         Anonimiza tu histórico y revoca todas tus claves de API y sesiones.{" "}
         <strong className="text-foreground">No se puede deshacer.</strong> Si quieres conservar una copia, exporta tus
         datos antes.
       </p>
-      <p className="mb-3 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mb-3">
         De tu organización personal borra los documentos que haya en la biblioteca y las copias que añadiste a tus
         oportunidades. Los demás adjuntos de tus oportunidades no se borran, ni las copias de documentos que ya habías
         quitado de la biblioteca. Lo que subiste a una organización compartida se queda en ella.

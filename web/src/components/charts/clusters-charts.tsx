@@ -1,15 +1,6 @@
 "use client";
 
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Cell,
-} from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { CAJA_TOOLTIP } from "@/components/charts/chart-tooltip";
 import { formatCurrency, formatNumber, formatCompactCurrency } from "@/lib/utils";
@@ -38,18 +29,12 @@ export interface BoxDatum {
   color: string;
 }
 
-function BoxTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: { payload: BoxDatum }[];
-}) {
+function BoxTooltip({ active, payload }: { active?: boolean; payload?: { payload: BoxDatum }[] }) {
   if (!active || !payload || payload.length === 0) return null;
   const d = payload[0].payload;
   return (
     <div className={CAJA_TOOLTIP}>
-      <p className="mb-1 font-semibold text-foreground">{d.label}</p>
+      <p className="text-foreground mb-1 font-semibold">{d.label}</p>
       <dl className="space-y-0.5">
         <div className="flex items-center justify-between gap-3">
           <dt className="text-muted-foreground">Máximo</dt>
@@ -61,7 +46,7 @@ function BoxTooltip({
         </div>
         <div className="flex items-center justify-between gap-3">
           <dt className="text-muted-foreground">Mediana</dt>
-          <dd className="font-semibold text-primary">{formatCurrency(d.median)}</dd>
+          <dd className="text-primary font-semibold">{formatCurrency(d.median)}</dd>
         </div>
         <div className="flex items-center justify-between gap-3">
           <dt className="text-muted-foreground">Q1</dt>
@@ -104,11 +89,7 @@ export function ClustersBoxChart({ data }: { data: BoxDatum[] }) {
       <ResponsiveContainer width="100%" height={Math.max(320, data.length * 32)}>
         <BarChart accessibilityLayer data={data} layout="vertical" margin={{ left: 130 }}>
           <CartesianGrid />
-          <XAxis
-            type="number"
-            tick={{ fontSize: 10 }}
-            tickFormatter={(v: number) => formatCompactCurrency(v)}
-          />
+          <XAxis type="number" tick={{ fontSize: 10 }} tickFormatter={(v: number) => formatCompactCurrency(v)} />
           <YAxis dataKey="label" type="category" width={120} tick={{ fontSize: 10 }} />
           <Tooltip content={<BoxTooltip />} />
           <Bar dataKey="_pad" stackId="b" fill="transparent" />

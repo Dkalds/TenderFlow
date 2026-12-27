@@ -1,5 +1,3 @@
 {
-  "event_types": [
-    "texto"
-  ]
+  "event_types": ["texto"]
 }

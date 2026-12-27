@@ -63,7 +63,7 @@ export function ParaTi() {
           />
         ) : radar.isLoading ? (
           Array.from({ length: VISIBLES_PARA_TI }, (_, indice) => (
-            <Skeleton key={indice} className="h-12 w-full rounded-none border-t border-divider-subtle" />
+            <Skeleton key={indice} className="border-divider-subtle h-12 w-full rounded-none border-t" />
           ))
         ) : filas.length === 0 ? (
           <PanelEmpty
@@ -78,29 +78,33 @@ export function ParaTi() {
                 <li key={tender.id_externo}>
                   <EnlaceFicha
                     idExterno={tender.id_externo}
-                    className="-mx-1.5 grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-md border-t border-divider-subtle px-1.5 py-2 transition-colors hover:bg-primary-hover active:bg-primary-selected active:duration-0 sm:grid-cols-[48px_minmax(0,1fr)_auto_80px_44px]"
+                    className="border-divider-subtle hover:bg-primary-hover active:bg-primary-selected -mx-1.5 grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-md border-t px-1.5 py-2 transition-colors active:duration-0 sm:grid-cols-[48px_minmax(0,1fr)_auto_80px_44px]"
                   >
                     <span className="flex flex-col gap-0.5">
-                      <span className={cn("tf-tnum text-tf-lede font-semibold leading-none", claseTextoBanda(tender.band))}>
+                      <span
+                        className={cn("tf-tnum text-tf-lede leading-none font-semibold", claseTextoBanda(tender.band))}
+                      >
                         {Math.round(tender.score)}
                       </span>
-                      <span className="text-tf-micro font-medium leading-none text-muted-foreground">
+                      <span className="text-tf-micro text-muted-foreground leading-none font-medium">
                         {tender.band}
                       </span>
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-tf-meta font-medium">{tender.titulo ?? tender.id_externo}</span>
-                      <span className="block truncate text-tf-micro text-muted-foreground">
+                      <span className="text-tf-meta block truncate font-medium">
+                        {tender.titulo ?? tender.id_externo}
+                      </span>
+                      <span className="text-tf-micro text-muted-foreground block truncate">
                         {[tender.organo_contratacion, tender.ccaa].filter(Boolean).join(" · ")}
                       </span>
                     </span>
-                    <span className="hidden max-w-32 truncate rounded-md bg-muted px-1.5 text-tf-micro font-medium text-muted-foreground sm:inline">
+                    <span className="bg-muted text-tf-micro text-muted-foreground hidden max-w-32 truncate rounded-md px-1.5 font-medium sm:inline">
                       {nombreTecnologia(tender.tecnologia)}
                     </span>
-                    <span className="tf-tnum text-right text-tf-meta font-medium">
+                    <span className="tf-tnum text-tf-meta text-right font-medium">
                       {tender.importe != null ? formatCompactCurrency(tender.importe) : EMPTY}
                     </span>
-                    <span className="tf-tnum hidden text-right text-tf-meta text-muted-foreground sm:block">
+                    <span className="tf-tnum text-tf-meta text-muted-foreground hidden text-right sm:block">
                       {dias != null && dias >= 0 ? `${dias} d` : EMPTY}
                       <span className="sr-only"> para presentar</span>
                     </span>
@@ -112,7 +116,7 @@ export function ParaTi() {
         )}
 
         {filas.length > 0 && (
-          <p className="mt-auto pt-2 text-tf-micro text-muted-foreground">
+          <p className="text-tf-micro text-muted-foreground mt-auto pt-2">
             {formatNumber(filas.length)} de {formatNumber(bandeja.length)}. Descartar o seguir, en el Radar.
           </p>
         )}

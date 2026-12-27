@@ -435,17 +435,12 @@ describe("stream interrumpido", () => {
       vi
         .fn()
         .mockResolvedValue(
-          sseAbortadoTras(
-            ['data: {"text": "El plazo de presentación termina el"}\n\n'],
-            new Error("network error"),
-          ),
+          sseAbortadoTras(['data: {"text": "El plazo de presentación termina el"}\n\n'], new Error("network error")),
         ),
     );
 
     const tokens: string[] = [];
-    await expect(
-      streamAsk({ question: "¿plazo?", onToken: (acc) => tokens.push(acc) }),
-    ).rejects.toThrow();
+    await expect(streamAsk({ question: "¿plazo?", onToken: (acc) => tokens.push(acc) })).rejects.toThrow();
 
     // El texto llegó a pintarse —eso es el streaming— pero la promesa no
     // resolvió: el estado "terminado" nunca se alcanza.
@@ -455,10 +450,7 @@ describe("stream interrumpido", () => {
   it("un corte de red no cuenta como uso del asistente", async () => {
     // Ni "ok" ni "error": el asistente no falló, se cayó el enlace. Contarlo
     // como error ensuciaría la única métrica que dice si esto sirve.
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(sseAbortadoTras([], new Error("network error"))),
-    );
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseAbortadoTras([], new Error("network error"))));
 
     await expect(streamAsk({ question: "q", onToken: vi.fn() })).rejects.toThrow();
     expect(registrarEvento).not.toHaveBeenCalled();
@@ -468,9 +460,7 @@ describe("stream interrumpido", () => {
     const abortError = new DOMException("The user aborted a request.", "AbortError");
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(abortError));
 
-    await expect(streamAsk({ question: "q", onToken: vi.fn() })).rejects.toThrow(
-      "The user aborted a request.",
-    );
+    await expect(streamAsk({ question: "q", onToken: vi.fn() })).rejects.toThrow("The user aborted a request.");
     expect(registrarEvento).not.toHaveBeenCalled();
   });
 });
@@ -479,10 +469,7 @@ describe("stream interrumpido", () => {
 
 describe("telemetría asistente_usado", () => {
   it("una respuesta con síntesis cuenta como uso que sirvió", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(sseResponse(['data: {"text": "ok"}\n\n', "data: [DONE]\n\n"])),
-    );
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse(['data: {"text": "ok"}\n\n', "data: [DONE]\n\n"])));
 
     await streamAsk({ question: "q", onToken: vi.fn() });
 
@@ -526,10 +513,7 @@ describe("telemetría asistente_usado", () => {
 
     await streamAsk({ question: "q", idsExternos: ["EXP-1"], onToken: vi.fn() });
 
-    expect(registrarEvento).toHaveBeenCalledWith(
-      "asistente_usado",
-      expect.objectContaining({ ambito: "licitacion" }),
-    );
+    expect(registrarEvento).toHaveBeenCalledWith("asistente_usado", expect.objectContaining({ ambito: "licitacion" }));
   });
 
   it("un rechazo del servidor sí cuenta como error", async () => {
@@ -548,12 +532,7 @@ describe("telemetría asistente_usado", () => {
       "fetch",
       vi
         .fn()
-        .mockResolvedValue(
-          sseResponse([
-            'data: {"degraded": true, "reason": "sin_pliego"}\n\n',
-            "data: [DONE]\n\n",
-          ]),
-        ),
+        .mockResolvedValue(sseResponse(['data: {"degraded": true, "reason": "sin_pliego"}\n\n', "data: [DONE]\n\n"])),
     );
 
     await streamResumen({ idExterno: "EXP-1", onToken: vi.fn() });
@@ -661,9 +640,7 @@ describe("ask_meta y resumen cacheado", () => {
   it("force viaja en el body del resumen (y se omite por defecto)", async () => {
     // Una Response nueva por llamada: el body de una Response solo puede leerse
     // una vez, y aquí el mock atiende dos peticiones.
-    const fetchMock = vi.fn().mockImplementation(() =>
-      Promise.resolve(sseResponse(["data: [DONE]\n\n"])),
-    );
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(sseResponse(["data: [DONE]\n\n"])));
     vi.stubGlobal("fetch", fetchMock);
 
     await streamResumen({ idExterno: "EXP-1", onToken: vi.fn() });

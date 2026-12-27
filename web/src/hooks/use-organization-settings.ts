@@ -24,8 +24,7 @@ const organizationSettingsKeys = {
 export function useOrganizationSettings(organizationId: OrganizacionActiva) {
   return useQuery({
     queryKey: organizationSettingsKeys.detail(organizationId),
-    queryFn: () =>
-      fetchWithAuth<OrganizationSettingsOut>(`/api/v1/organizations/${organizationId}/settings`),
+    queryFn: () => fetchWithAuth<OrganizationSettingsOut>(`/api/v1/organizations/${organizationId}/settings`),
     enabled: organizationId != null,
     staleTime: 60_000,
     meta: META_ERROR_EN_LINEA,
@@ -48,13 +47,10 @@ export function useUpdateOrganizationSettings(organizationId: OrganizacionActiva
      * guardado se pide en el momento, no sale de la caché.
      */
     mutationFn: async (
-      cambio:
-        | Partial<OrganizationSettings>
-        | ((guardados: OrganizationSettingsOut) => Partial<OrganizationSettings>),
+      cambio: Partial<OrganizationSettings> | ((guardados: OrganizationSettingsOut) => Partial<OrganizationSettings>),
     ) => {
       const url = `/api/v1/organizations/${organizationId}/settings`;
-      const cuerpo =
-        typeof cambio === "function" ? cambio(await fetchWithAuth<OrganizationSettingsOut>(url)) : cambio;
+      const cuerpo = typeof cambio === "function" ? cambio(await fetchWithAuth<OrganizationSettingsOut>(url)) : cambio;
       return apiMutate<OrganizationSettingsOut>("PUT", url, cuerpo);
     },
     onSuccess: (settings) => {

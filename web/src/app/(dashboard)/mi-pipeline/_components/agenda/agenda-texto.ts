@@ -167,8 +167,7 @@ const DIAS_CON_DIA_DE_LA_SEMANA = 30;
  */
 export function fechaDeFila(item: PipelineAgendaItem): string | null {
   if (!item.due_date) return null;
-  const lejos =
-    item.dias_restantes == null || Math.abs(item.dias_restantes) > DIAS_CON_DIA_DE_LA_SEMANA;
+  const lejos = item.dias_restantes == null || Math.abs(item.dias_restantes) > DIAS_CON_DIA_DE_LA_SEMANA;
   if (lejos) return formatDate(item.due_date);
   // Medianoche local, no UTC: `new Date("2026-08-16")` es el día 15 por la
   // tarde al oeste de Greenwich.

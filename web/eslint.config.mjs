@@ -9,7 +9,6 @@ const jsxA11yRecommendedAsError = Object.fromEntries(
   Object.keys(jsxA11y.configs.recommended.rules).map((rule) => [rule, "error"]),
 );
 
-
 // Las cuatro restricciones de sintaxis que aplican a TODO `src` salvo `src/lib`
 // y los tests. Viven en una constante porque hay dos bloques que las declaran:
 // el de abajo, y el que añade la quinta (`title` nativo, C7.4) sobre un
@@ -32,14 +31,11 @@ const restriccionesDeSintaxis = [
   {
     selector:
       "NewExpression[callee.object.name='Intl'][callee.property.name=/^(NumberFormat|DateTimeFormat|RelativeTimeFormat)$/]",
-    message:
-      "Usa los helpers de @/lib/utils (formatCurrency, formatNumber, formatDate…). Si falta uno, añádelo allí.",
+    message: "Usa los helpers de @/lib/utils (formatCurrency, formatNumber, formatDate…). Si falta uno, añádelo allí.",
   },
   {
-    selector:
-      "CallExpression[callee.property.name=/^(toLocaleString|toLocaleDateString|toLocaleTimeString)$/]",
-    message:
-      "Usa los helpers de @/lib/utils (formatNumber, formatDate…) en vez de toLocaleString.",
+    selector: "CallExpression[callee.property.name=/^(toLocaleString|toLocaleDateString|toLocaleTimeString)$/]",
+    message: "Usa los helpers de @/lib/utils (formatNumber, formatDate…) en vez de toLocaleString.",
   },
   // Las URL de anuncios, pliegos y resoluciones las escribe quien publica en
   // PLACSP/TED: texto de terceros. Un campo `url`/`uri`/`url_*`/`*_url` no va
@@ -175,9 +171,7 @@ const restriccionesDeAspecto = [
   // órgano llevaba 🏢 📉 📅 🏆). ©, ® y ™ son tipografía, no iconos.
   ...conMensaje(
     "Emoji o glifo como icono: usa un icono de lucide (mapa de conceptos en @/lib/iconos) con aria-hidden, o el texto. ✓ ✕ ● ○ tampoco: Check, X, Circle.",
-    [
-      String.raw`(?![©®™])\p{Extended_Pictographic}|[✓✕✗✘○●]`,
-    ].flatMap((patron) => [
+    [String.raw`(?![©®™])\p{Extended_Pictographic}|[✓✕✗✘○●]`].flatMap((patron) => [
       { selector: `JSXText[value=/${patron}/u]` },
       { selector: `Literal[value=/${patron}/u]` },
       { selector: `TemplateElement[value.raw=/${patron}/u]` },
@@ -290,7 +284,8 @@ const importacionesRetiradas = [
       "CircleDollarSignIcon",
       "LucideCircleDollarSign",
     ],
-    message: "Un importe en euros no lleva icono de dólar: sin icono (la cifra ya lo dice) o Euro. Mapa en @/lib/iconos.",
+    message:
+      "Un importe en euros no lleva icono de dólar: sin icono (la cifra ya lo dice) o Euro. Mapa en @/lib/iconos.",
   },
   {
     // `AlertTriangle` es el nombre viejo de `TriangleAlert` en lucide: con los
@@ -416,10 +411,7 @@ const eslintConfig = defineConfig([
       "react-hooks/purity": "error",
       "react-hooks/immutability": "error",
       // Prevent unused variables (ignore _ prefixed)
-      "@typescript-eslint/no-unused-vars": [
-        "error",
-        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
-      ],
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
     },
   },
   // Dos invariantes de `src/lib/**` como única fuente, en un solo bloque: en
@@ -459,19 +451,9 @@ const eslintConfig = defineConfig([
   // el último bloque que declara la regla la gana entera).
   {
     files: ["src/**/*.tsx"],
-    ignores: [
-      "src/lib/**",
-      "src/**/__tests__/**",
-      "src/**/*.test.tsx",
-      ...deudaTitleNativo,
-    ],
+    ignores: ["src/lib/**", "src/**/__tests__/**", "src/**/*.test.tsx", ...deudaTitleNativo],
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        ...restriccionesDeSintaxis,
-        ...restriccionesDeAspecto,
-        restriccionTitleNativo,
-      ],
+      "no-restricted-syntax": ["error", ...restriccionesDeSintaxis, ...restriccionesDeAspecto, restriccionTitleNativo],
     },
   },
   // Las de aspecto también en `src/lib`, que los dos bloques de arriba dejan
@@ -544,10 +526,7 @@ const eslintConfig = defineConfig([
     files: ["src/app/**/*.ts", "src/app/**/*.tsx"],
     ignores: ["**/__tests__/**", "**/*.test.ts", "**/*.test.tsx"],
     rules: {
-      "max-lines": [
-        "error",
-        { max: 300, skipBlankLines: false, skipComments: false },
-      ],
+      "max-lines": ["error", { max: 300, skipBlankLines: false, skipComments: false }],
     },
   },
   // ALLOWLIST — **vacía desde el 2026-09-08, y así se queda**. Solo podía

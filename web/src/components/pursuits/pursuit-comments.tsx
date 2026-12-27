@@ -4,13 +4,7 @@ import * as React from "react";
 import { Loader2, MessageSquare, SendHorizontal, Trash2, UserRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -70,7 +64,7 @@ function CommentAvatar({ comment }: { comment: PursuitComment }) {
     <span
       aria-hidden="true"
       className={cn(
-        "grid h-7 w-7 flex-none place-items-center rounded-full text-tf-micro font-semibold",
+        "text-tf-micro grid h-7 w-7 flex-none place-items-center rounded-full font-semibold",
         anonymous ? "bg-muted-foreground/10 text-muted-foreground" : "bg-primary-selected text-primary",
       )}
     >
@@ -100,7 +94,7 @@ function CommentItem({
       <CommentAvatar comment={comment} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="truncate text-tf-meta font-semibold">{name}</span>
+          <span className="text-tf-meta truncate font-semibold">{name}</span>
           {mine && (
             <Badge variant="default" size="sm">
               Tú
@@ -108,10 +102,7 @@ function CommentItem({
           )}
           <Tooltip>
             <TooltipTrigger asChild>
-              <time
-                dateTime={comment.created_at}
-                className="text-tf-micro text-muted-foreground"
-              >
+              <time dateTime={comment.created_at} className="text-tf-micro text-muted-foreground">
                 {formatRelativeTime(comment.created_at)}
               </time>
             </TooltipTrigger>
@@ -124,21 +115,15 @@ function CommentItem({
               onClick={() => setConfirming(true)}
               disabled={deleting}
               aria-label="Borrar comentario"
-              className="tf-pressable grid h-6 w-6 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+              className="tf-pressable text-muted-foreground hover:bg-destructive/10 hover:text-destructive grid h-6 w-6 place-items-center rounded-md disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           )}
         </div>
-        <p className="mt-0.5 whitespace-pre-wrap break-words text-tf-body leading-normal">
-          {comment.body}
-        </p>
+        <p className="text-tf-body mt-0.5 leading-normal break-words whitespace-pre-wrap">{comment.body}</p>
         {confirming && (
-          <div
-            role="group"
-            aria-label="Confirmar borrado"
-            className="mt-1.5 flex items-center gap-1.5 text-tf-meta"
-          >
+          <div role="group" aria-label="Confirmar borrado" className="text-tf-meta mt-1.5 flex items-center gap-1.5">
             <span className="text-muted-foreground">¿Borrar este comentario?</span>
             <Button
               type="button"
@@ -191,7 +176,7 @@ function CommentComposer({ pursuitId, onSent }: { pursuitId: number; onSent?: ()
         event.preventDefault();
         void send();
       }}
-      className="flex-none border-t border-divider pt-3"
+      className="border-divider flex-none border-t pt-3"
     >
       <label className="sr-only" htmlFor={inputId}>
         Escribe un comentario para el equipo
@@ -209,19 +194,14 @@ function CommentComposer({ pursuitId, onSent }: { pursuitId: number; onSent?: ()
         }}
         placeholder="Escribe un comentario para el equipo…"
         aria-invalid={tooLong || undefined}
-        className="min-h-[56px] resize-y text-tf-body"
+        className="text-tf-body min-h-[56px] resize-y"
       />
       <div className="mt-2 flex items-center gap-3">
         <span className="text-tf-micro text-muted-foreground">
           <Kbd>Ctrl</Kbd> + <Kbd>Intro</Kbd> para publicar
         </span>
         {trimmed.length > COMMENT_MAX_CHARS * 0.8 && (
-          <span
-            className={cn(
-              "tf-tnum text-tf-micro",
-              tooLong ? "text-destructive" : "text-muted-foreground",
-            )}
-          >
+          <span className={cn("tf-tnum text-tf-micro", tooLong ? "text-destructive" : "text-muted-foreground")}>
             {trimmed.length}/{COMMENT_MAX_CHARS}
           </span>
         )}
@@ -240,13 +220,7 @@ function CommentComposer({ pursuitId, onSent }: { pursuitId: number; onSent?: ()
 }
 
 /** Hilo completo: mensajes en orden cronológico y el cuadro para escribir. */
-export function PursuitCommentsThread({
-  pursuitId,
-  className,
-}: {
-  pursuitId: number;
-  className?: string;
-}) {
+export function PursuitCommentsThread({ pursuitId, className }: { pursuitId: number; className?: string }) {
   const thread = usePursuitComments(pursuitId);
   const remove = useDeletePursuitComment(pursuitId);
   const { user } = useSession();
@@ -306,11 +280,11 @@ export function PursuitCommentsThread({
         ) : (
           <>
             {hidden > 0 && (
-              <p className="px-1 pb-1 text-tf-micro text-muted-foreground">
+              <p className="text-tf-micro text-muted-foreground px-1 pb-1">
                 Se muestran los {items.length} comentarios más recientes de {thread.data?.total}.
               </p>
             )}
-            <ol className="divide-y divide-divider-subtle" aria-label="Comentarios">
+            <ol className="divide-divider-subtle divide-y" aria-label="Comentarios">
               {items.map((comment) => (
                 <CommentItem
                   key={comment.id}
@@ -342,21 +316,19 @@ function PursuitCommentsSheet({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
-        <SheetHeader className="flex-none border-b border-divider px-4 pb-3 pt-4 text-left">
-          <SheetTitle className="pr-8 text-tf-body font-semibold text-pretty">
+        <SheetHeader className="border-divider flex-none border-b px-4 pt-4 pb-3 text-left">
+          <SheetTitle className="text-tf-body pr-8 font-semibold text-pretty">
             {pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`}
           </SheetTitle>
           <SheetDescription className="text-tf-meta">
             Conversación del equipo · Referencia{" "}
-            <span className="font-mono text-foreground/80">{pursuit.licitacion_id}</span>
+            <span className="text-foreground/80 font-mono">{pursuit.licitacion_id}</span>
           </SheetDescription>
         </SheetHeader>
         {/* Solo montado mientras está abierto: así el hilo no se refresca en
             segundo plano por cada tarjeta del tablero. El foco al abrir lo
             gestiona el propio Sheet (Radix): sin `autoFocus` a mano. */}
-        {open && (
-          <PursuitCommentsThread pursuitId={pursuit.id} className="min-h-0 flex-1 px-4 pb-4 pt-2" />
-        )}
+        {open && <PursuitCommentsThread pursuitId={pursuit.id} className="min-h-0 flex-1 px-4 pt-2 pb-4" />}
       </SheetContent>
     </Sheet>
   );
@@ -367,12 +339,7 @@ export function PursuitCommentsButton({ pursuit }: { pursuit: Pursuit }) {
   const [commentsOpen, setCommentsOpen] = React.useState(false);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const count = pursuit.comments_count ?? 0;
-  const label =
-    count === 0
-      ? "Comentar"
-      : count === 1
-        ? "1 comentario"
-        : `${count} comentarios`;
+  const label = count === 0 ? "Comentar" : count === 1 ? "1 comentario" : `${count} comentarios`;
 
   const handleOpenChange = React.useCallback((nextOpen: boolean) => {
     setCommentsOpen(nextOpen);
@@ -389,7 +356,7 @@ export function PursuitCommentsButton({ pursuit }: { pursuit: Pursuit }) {
         onClick={() => setCommentsOpen(true)}
         aria-label={`Abrir la conversación del equipo (${label})`}
         className={cn(
-          "tf-pressable inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-tf-meta font-medium",
+          "tf-pressable text-tf-meta inline-flex h-6 items-center gap-1 rounded-md px-1.5 font-medium",
           count > 0
             ? "text-primary hover:bg-primary-selected"
             : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -400,13 +367,7 @@ export function PursuitCommentsButton({ pursuit }: { pursuit: Pursuit }) {
       </button>
       {/* Sólo montado cuando el usuario lo abre: evita montar cientos de
           árboles Radix Dialog cerrados en el tablero Kanban. */}
-      {commentsOpen && (
-        <PursuitCommentsSheet
-          pursuit={pursuit}
-          open={commentsOpen}
-          onOpenChange={handleOpenChange}
-        />
-      )}
+      {commentsOpen && <PursuitCommentsSheet pursuit={pursuit} open={commentsOpen} onOpenChange={handleOpenChange} />}
     </>
   );
 }

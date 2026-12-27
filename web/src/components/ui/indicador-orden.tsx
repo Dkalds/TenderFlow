@@ -26,10 +26,10 @@ export function IndicadorOrden({
   className?: string;
 }) {
   if (direccion === "asc") {
-    return <ArrowUp className={cn("h-3 w-3 flex-none text-foreground", className)} aria-hidden="true" />;
+    return <ArrowUp className={cn("text-foreground h-3 w-3 flex-none", className)} aria-hidden="true" />;
   }
   if (direccion === "desc") {
-    return <ArrowDown className={cn("h-3 w-3 flex-none text-foreground", className)} aria-hidden="true" />;
+    return <ArrowDown className={cn("text-foreground h-3 w-3 flex-none", className)} aria-hidden="true" />;
   }
   return (
     <ArrowUpDown

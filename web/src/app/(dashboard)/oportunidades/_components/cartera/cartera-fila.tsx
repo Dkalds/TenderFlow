@@ -39,13 +39,10 @@ export function CarteraFila({
   return (
     <TableRow data-state={activo ? "selected" : undefined}>
       <TableCell className="max-w-[28rem]">
-        <Link
-          href={`/oportunidades/${contrato.pursuit_id}`}
-          className="line-clamp-2 font-medium hover:underline"
-        >
+        <Link href={`/oportunidades/${contrato.pursuit_id}`} className="line-clamp-2 font-medium hover:underline">
           {nombre}
         </Link>
-        <p className="truncate text-tf-micro text-muted-foreground">
+        <p className="text-tf-micro text-muted-foreground truncate">
           {contrato.organo_contratacion ?? "Órgano sin publicar"}
           {contrato.tecnologia ? ` · ${nombreTecnologia(contrato.tecnologia)}` : null}
         </p>
@@ -65,11 +62,7 @@ export function CarteraFila({
               Ver oportunidad de renovación
             </EnlaceIr>
           ) : (
-            <PrepararRenovacion
-              carteraId={contrato.id}
-              licitacionVigente={contrato.licitacion_id}
-              titulo={nombre}
-            />
+            <PrepararRenovacion carteraId={contrato.id} licitacionVigente={contrato.licitacion_id} titulo={nombre} />
           )}
         </div>
       </TableCell>
@@ -81,9 +74,7 @@ export function CarteraFila({
         <p
           className={cn(
             "text-tf-micro",
-            urgencia === "vencido" || urgencia === "pronto"
-              ? "font-medium text-warning"
-              : "text-muted-foreground",
+            urgencia === "vencido" || urgencia === "pronto" ? "text-warning font-medium" : "text-muted-foreground",
           )}
         >
           {plazoRestante(contrato)}
@@ -96,18 +87,14 @@ export function CarteraFila({
             <span className="tf-tnum whitespace-nowrap">
               {fechaCorta(contrato.relicitacion_desde)} – {fechaCorta(contrato.relicitacion_hasta)}
             </span>
-            <p className="text-tf-micro text-muted-foreground">
-              Estimación: 6 a 3 meses antes del fin
-            </p>
+            <p className="text-tf-micro text-muted-foreground">Estimación: 6 a 3 meses antes del fin</p>
           </>
         ) : (
           <span className="text-muted-foreground">Sin fecha de fin</span>
         )}
       </TableCell>
       <TableCell className="tf-tnum text-right">
-        {contrato.importe_adjudicado != null
-          ? formatCompactCurrency(contrato.importe_adjudicado)
-          : EMPTY}
+        {contrato.importe_adjudicado != null ? formatCompactCurrency(contrato.importe_adjudicado) : EMPTY}
       </TableCell>
       <TableCell className="hidden text-right xl:table-cell">
         {/* Botón propio y no la fila entera como control: la fila ya lleva dos

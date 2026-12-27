@@ -159,8 +159,7 @@ export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcc
   const grantsQuery = useQuery<AccessGrant[]>({
     queryKey: adminKeys.accessGrants,
     // Con las revocadas: el panel las enseña y deja volver a concederlas.
-    queryFn: () =>
-      fetchWithAuth<AccessGrant[]>("/api/v1/admin/solicitudes-acceso/grants?include_inactive=true"),
+    queryFn: () => fetchWithAuth<AccessGrant[]>("/api/v1/admin/solicitudes-acceso/grants?include_inactive=true"),
     // También se pinta en el panel: un fallo aquí no es «no hay concesiones».
     meta: META_ERROR_EN_LINEA,
   });
@@ -212,8 +211,7 @@ export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcc
   });
 
   const revocar = useMutation({
-    mutationFn: (grantId: number) =>
-      apiMutate("DELETE", `/api/v1/admin/solicitudes-acceso/grants/${grantId}`),
+    mutationFn: (grantId: number) => apiMutate("DELETE", `/api/v1/admin/solicitudes-acceso/grants/${grantId}`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.accessGrants });
       void queryClient.invalidateQueries({ queryKey: adminKeys.auditoria });

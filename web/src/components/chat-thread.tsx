@@ -63,7 +63,7 @@ function FuentesBlock({ fuentes }: { fuentes: FuenteDocumento[] }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-controls={idFuentes}
-        className="flex items-center gap-1 rounded-sm text-tf-meta font-medium text-muted-foreground transition-colors hover:text-foreground"
+        className="text-tf-meta text-muted-foreground hover:text-foreground flex items-center gap-1 rounded-sm font-medium transition-colors"
       >
         <ChevronRight className={cn("h-3 w-3 transition-[rotate]", open && "rotate-90")} aria-hidden="true" />
         Fuentes del pliego ({totalChunks})
@@ -75,18 +75,18 @@ function FuentesBlock({ fuentes }: { fuentes: FuenteDocumento[] }) {
         inert={!open}
         className={cn(
           "grid transition-[grid-template-rows] duration-150 ease-out",
-          open ? "mt-2 grid-rows-[1fr]" : "grid-rows-[0fr]"
+          open ? "mt-2 grid-rows-[1fr]" : "grid-rows-[0fr]",
         )}
       >
         <div className="overflow-hidden">
           <div className="space-y-2">
             {fuentes.map((f, i) => (
-              <div key={`${f.id_externo}-${i}`} className="rounded-md border border-border bg-muted/40 p-2">
-                <div className="mb-1 text-tf-meta font-medium">
+              <div key={`${f.id_externo}-${i}`} className="border-border bg-muted/40 rounded-md border p-2">
+                <div className="text-tf-meta mb-1 font-medium">
                   {f.id_externo ? (
                     <Link
                       href={`/detalle?lic=${encodeURIComponent(f.id_externo)}`}
-                      className="font-mono text-primary hover:underline"
+                      className="text-primary font-mono hover:underline"
                     >
                       {f.id_externo}
                     </Link>
@@ -94,7 +94,7 @@ function FuentesBlock({ fuentes }: { fuentes: FuenteDocumento[] }) {
                   {f.titulo ? <span className="text-muted-foreground"> — {f.titulo}</span> : null}
                 </div>
                 {f.chunks?.map((c, j) => (
-                  <blockquote key={j} className="mt-1 border-l-2 border-border pl-2 text-tf-meta text-muted-foreground">
+                  <blockquote key={j} className="border-border text-tf-meta text-muted-foreground mt-1 border-l-2 pl-2">
                     {(c.tipo || c.filename) && (
                       <span className="font-medium">[{[c.tipo, c.filename].filter(Boolean).join(" · ")}] </span>
                     )}
@@ -122,13 +122,11 @@ function CitasBlock({ info }: { info: SourcesInfo }) {
   if (info.sources.length === 0) return null;
   return (
     <div className="mt-2 space-y-1">
-      <p className="text-tf-meta font-medium text-muted-foreground">
-        Citado del pliego ({info.sources.length})
-      </p>
+      <p className="text-tf-meta text-muted-foreground font-medium">Citado del pliego ({info.sources.length})</p>
       {info.sources.map((f, i) => (
         <blockquote
           key={`${f.documento_id}-${f.page_number ?? "s"}-${i}`}
-          className="border-l-2 border-border pl-2 text-tf-meta text-muted-foreground"
+          className="border-border text-tf-meta text-muted-foreground border-l-2 pl-2"
         >
           <span className="text-foreground font-medium">
             {f.id_externo ? `${f.id_externo} · ` : ""}
@@ -152,7 +150,7 @@ function CitasBlock({ info }: { info: SourcesInfo }) {
  */
 function SinFuentesNotice() {
   return (
-    <p className="mt-2 flex items-start gap-1.5 text-tf-meta text-muted-foreground">
+    <p className="text-tf-meta text-muted-foreground mt-2 flex items-start gap-1.5">
       <TriangleAlert className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
       <span>Sin fuentes en el pliego: esta respuesta no cita ningún fragmento de los documentos.</span>
     </p>
@@ -165,8 +163,8 @@ function SinFuentesNotice() {
 function ScopeFallbackNotice() {
   return (
     <Aviso tone="warning" title="Respuesta sin el contexto de este expediente" className="mt-2">
-      No se pudo cargar la licitación (o sus pliegos), así que esta respuesta se basa en el resto de
-      licitaciones y en conocimiento general.
+      No se pudo cargar la licitación (o sus pliegos), así que esta respuesta se basa en el resto de licitaciones y en
+      conocimiento general.
     </Aviso>
   );
 }
@@ -182,9 +180,7 @@ function ComparacionNotice({ meta }: { meta: AskMeta }) {
   const expedientes = meta.expedientes ?? [];
   const ausentes = expedientes.filter((e) => !e.encontrado).map((e) => e.id_externo);
   const recortados = expedientes.filter((e) => e.encontrado && e.truncado).map((e) => e.id_externo);
-  const sinPliego = expedientes
-    .filter((e) => e.encontrado && e.has_pliego_text === false)
-    .map((e) => e.id_externo);
+  const sinPliego = expedientes.filter((e) => e.encontrado && e.has_pliego_text === false).map((e) => e.id_externo);
   if (ausentes.length === 0 && recortados.length === 0 && sinPliego.length === 0) return null;
   return (
     <Aviso tone="warning" title="Comparación incompleta" className="mt-2">
@@ -211,7 +207,7 @@ function RecuperacionFallidaNotice() {
 /** La respuesta sale igual; lo que falta es lo que el equipo ya había escrito. */
 function CitasPropiasFallidasNotice() {
   return (
-    <p className="mt-2 text-tf-meta text-muted-foreground">
+    <p className="text-tf-meta text-muted-foreground mt-2">
       No se pudieron consultar los documentos de tu organización, así que esta respuesta no los cita.
     </p>
   );
@@ -366,9 +362,7 @@ const TurnoAsistente = React.memo(function TurnoAsistente({
           ▌
         </span>
       ) : null}
-      {esperaExpediente && turno.askMeta && turno.askMeta.contexto === "general" ? (
-        <ScopeFallbackNotice />
-      ) : null}
+      {esperaExpediente && turno.askMeta && turno.askMeta.contexto === "general" ? <ScopeFallbackNotice /> : null}
       {turno.askMeta?.expedientes ? <ComparacionNotice meta={turno.askMeta} /> : null}
       {turno.askMeta?.recuperacion_fallida ? <RecuperacionFallidaNotice /> : null}
       {turno.degraded ? <DegradedNotice degraded={turno.degraded} /> : null}
@@ -379,7 +373,7 @@ const TurnoAsistente = React.memo(function TurnoAsistente({
       {turno.fuentes && turno.fuentes.length > 0 ? <FuentesBlock fuentes={turno.fuentes} /> : null}
       {turno.content && !turno.degraded && fase === "terminado" ? (
         <>
-          <p className="mt-2 text-tf-micro text-muted-foreground">
+          <p className="text-tf-micro text-muted-foreground mt-2">
             {esperaExpediente ? AVISO_GENERADO : AVISO_GENERADO_VARIOS}
           </p>
           {/* El resumen no responde a una pregunta del usuario: su voto va
@@ -425,14 +419,7 @@ function estaCercaDelFinal(contenedor: HTMLElement): boolean {
  * El hilo de la conversación, sin caja de texto: lo pinta el asistente único
  * (`components/asistente/asistente-panel.tsx`), que es quien escribe.
  */
-export function ChatThread({
-  messages,
-  streaming,
-  loading,
-  error,
-  className,
-  onRegenerarResumen,
-}: ChatThreadProps) {
+export function ChatThread({ messages, streaming, loading, error, className, onRegenerarResumen }: ChatThreadProps) {
   const bottomRef = React.useRef<HTMLDivElement>(null);
   const userTurnCount = messages.reduce((n, m) => n + (m.role === "user" ? 1 : 0), 0);
   const prevUserTurnCountRef = React.useRef(userTurnCount);
@@ -473,7 +460,9 @@ export function ChatThread({
         if (m.role === "user") {
           return (
             <div key={i} className="flex justify-end">
-              <div className="max-w-[85%] rounded-xl bg-muted px-3 py-2 text-tf-body whitespace-pre-wrap">{m.content}</div>
+              <div className="bg-muted text-tf-body max-w-[85%] rounded-xl px-3 py-2 whitespace-pre-wrap">
+                {m.content}
+              </div>
             </div>
           );
         }

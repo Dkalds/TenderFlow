@@ -55,7 +55,7 @@ function RepartoSegmento({ consulta }: { consulta: NonNullable<ConsultasDeSegmen
                 {empresa.empresa_id != null ? (
                   <Link
                     href={`/competencia/empresa/${empresa.empresa_id}`}
-                    className="min-w-0 truncate font-medium transition-colors hover:text-primary"
+                    className="hover:text-primary min-w-0 truncate font-medium transition-colors"
                   >
                     {empresa.empresa ?? "Empresa sin nombre"}
                   </Link>
@@ -76,7 +76,7 @@ function RepartoSegmento({ consulta }: { consulta: NonNullable<ConsultasDeSegmen
         ))}
       </ol>
       {data?.scope && (
-        <p className="mt-2 text-tf-micro text-muted-foreground">
+        <p className="text-tf-micro text-muted-foreground mt-2">
           Cuota sobre {formatNumber(data.scope.denominator_records)} adjudicaciones y{" "}
           {formatCurrency(data.scope.denominator_amount_eur)} del segmento. {data.scope.caveat}
         </p>
@@ -85,11 +85,7 @@ function RepartoSegmento({ consulta }: { consulta: NonNullable<ConsultasDeSegmen
   );
 }
 
-function ReferenciaSegmento({
-  consulta,
-}: {
-  consulta: NonNullable<ConsultasDeSegmento["referencia"]>;
-}) {
+function ReferenciaSegmento({ consulta }: { consulta: NonNullable<ConsultasDeSegmento["referencia"]> }) {
   const { data, isLoading, error, refetch } = useBajaReferencia(consulta);
   if (isLoading) return <Skeleton className="h-16 w-full" />;
   if (error) {
@@ -124,7 +120,7 @@ function ReferenciaSegmento({
           ` con ${formatNumber(data.ofertas_medias, "es-ES", { decimales: 1 })} ofertas de media`}
         .
       </p>
-      <p className="mt-1 text-tf-micro text-muted-foreground">{textoBase(data.base)}</p>
+      <p className="text-tf-micro text-muted-foreground mt-1">{textoBase(data.base)}</p>
     </div>
   );
 }

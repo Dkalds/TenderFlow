@@ -101,9 +101,9 @@ export function OrganizacionCapacidadCard({
   return (
     <Panel>
       <PanelTitle title="Perfil de capacidad" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
-        Con qué puede acreditarse la organización. Es lo que el checklist de cada oportunidad contrasta con el
-        pliego, así que lo que no esté aquí saldrá allí como «desconocido».
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        Con qué puede acreditarse la organización. Es lo que el checklist de cada oportunidad contrasta con el pliego,
+        así que lo que no esté aquí saldrá allí como «desconocido».
       </p>
       <div ref={secciones} className="space-y-5">
         {capacidad.isLoading ? (

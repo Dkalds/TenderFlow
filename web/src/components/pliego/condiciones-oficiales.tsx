@@ -56,9 +56,9 @@ function Criterio({ criterio, hijos }: { criterio: CriterioOficial; hijos: Crite
         ? `Peso publicado: ${formatNumber(criterio.peso)}`
         : null;
   return (
-    <li className="rounded-md border border-divider bg-background p-3">
+    <li className="border-divider bg-background rounded-md border p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="min-w-0 text-tf-body font-medium leading-snug">
+        <p className="text-tf-body min-w-0 leading-snug font-medium">
           {criterio.descripcion ?? "Criterio sin descripción"}
         </p>
         <div className="flex flex-none flex-wrap gap-1.5">
@@ -74,16 +74,14 @@ function Criterio({ criterio, hijos }: { criterio: CriterioOficial; hijos: Crite
           )}
         </div>
       </div>
-      {criterio.nota && <p className="mt-1 text-tf-meta text-muted-foreground">{criterio.nota}</p>}
+      {criterio.nota && <p className="text-tf-meta text-muted-foreground mt-1">{criterio.nota}</p>}
       {hijos.length > 0 && (
-        <ul className="mt-2 space-y-1.5 border-l border-divider pl-3">
+        <ul className="border-divider mt-2 space-y-1.5 border-l pl-3">
           {hijos.map((hijo) => (
-            <li key={hijo.orden} className="flex flex-wrap items-baseline justify-between gap-2 text-tf-meta">
+            <li key={hijo.orden} className="text-tf-meta flex flex-wrap items-baseline justify-between gap-2">
               <span>{hijo.descripcion ?? "Subcriterio sin descripción"}</span>
               {hijo.peso != null && (
-                <span className="tf-tnum text-muted-foreground">
-                  Peso publicado: {formatNumber(hijo.peso)}
-                </span>
+                <span className="tf-tnum text-muted-foreground">Peso publicado: {formatNumber(hijo.peso)}</span>
               )}
             </li>
           ))}
@@ -99,7 +97,7 @@ function Garantia({ garantia }: { garantia: GarantiaOficial }) {
     garantia.importe != null ? importe(garantia.importe, garantia.moneda) : null,
   ].filter((valor): valor is string => valor != null);
   return (
-    <li className="flex flex-wrap items-baseline justify-between gap-2 rounded-md border border-divider bg-background px-3 py-2">
+    <li className="border-divider bg-background flex flex-wrap items-baseline justify-between gap-2 rounded-md border px-3 py-2">
       <span className="text-tf-body">
         {cifras.length > 0 ? (
           <span className="tf-tnum font-medium">{cifras.join(" · ")}</span>
@@ -107,7 +105,7 @@ function Garantia({ garantia }: { garantia: GarantiaOficial }) {
           (garantia.descripcion ?? "Garantía exigida")
         )}
         {cifras.length > 0 && garantia.descripcion && (
-          <span className="ml-2 text-tf-meta text-muted-foreground">{garantia.descripcion}</span>
+          <span className="text-tf-meta text-muted-foreground ml-2">{garantia.descripcion}</span>
         )}
       </span>
       {garantia.tipo_codigo && <span className={ROTULO_DATO}>Tipo {garantia.tipo_codigo}</span>}
@@ -121,10 +119,10 @@ function Requisito({ requisito, vacio }: { requisito: RequisitoSolvenciaOficial;
       ? [requisito.tipo_codigo, requisito.descripcion].filter(Boolean).join(" · ") || vacio
       : (requisito.descripcion ?? vacio);
   return (
-    <li className="rounded-md border border-divider bg-background px-3 py-2">
+    <li className="border-divider bg-background rounded-md border px-3 py-2">
       <p className="text-tf-body leading-snug">{texto}</p>
       {requisito.umbral_importe != null && (
-        <p className="tf-tnum mt-1 text-tf-meta text-muted-foreground">
+        <p className="tf-tnum text-tf-meta text-muted-foreground mt-1">
           Umbral {importe(requisito.umbral_importe, requisito.moneda)}
         </p>
       )}
@@ -237,7 +235,7 @@ function Indicios({ indicios, plazo }: { indicios: IndicioPliego[]; plazo: Plazo
 function PlazoRecurso({ plazo }: { plazo: PlazoRecursoEspecial }) {
   const vence = formatDate(plazo.vence, "es-ES", "UTC");
   return (
-    <div className="mt-2.5 space-y-0.5 border-t border-divider pt-2.5">
+    <div className="border-divider mt-2.5 space-y-0.5 border-t pt-2.5">
       <p className="text-tf-body leading-snug font-medium">
         {plazo.vence < diaISO()
           ? `Según la fecha del anuncio, el plazo para recurrir los pliegos habría vencido el ${vence}`
@@ -266,10 +264,7 @@ export function CondicionesOficialesBloque({
   if (ambitos.length === 0) return null;
   return (
     <div className="space-y-4">
-      <SectionTitle
-        hint={datos.actualizado ? `Leída el ${formatDate(datos.actualizado)}` : undefined}
-        className="mb-1"
-      >
+      <SectionTitle hint={datos.actualizado ? `Leída el ${formatDate(datos.actualizado)}` : undefined} className="mb-1">
         Publicación oficial ({fuente})
       </SectionTitle>
       {publicacion && (
@@ -277,7 +272,7 @@ export function CondicionesOficialesBloque({
           href={publicacion}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-tf-meta font-medium text-primary hover:underline"
+          className="text-tf-meta text-primary inline-flex items-center gap-1 font-medium hover:underline"
         >
           Ver la publicación en {fuente}
           <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />

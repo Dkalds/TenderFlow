@@ -21,9 +21,7 @@ import { duracionLegible, mesesDeEjecucion } from "./ficha-fechas";
 export function pieDeImporte(l: LicitacionDetail): string | undefined {
   const base = l.importe_tipo === "sin_iva" ? "Sin IVA" : l.importe_tipo === "con_iva" ? "Con IVA" : null;
   const conIva =
-    l.importe_tipo !== "con_iva" && l.importe_con_iva != null
-      ? `${formatCurrency(l.importe_con_iva)} con IVA`
-      : null;
+    l.importe_tipo !== "con_iva" && l.importe_con_iva != null ? `${formatCurrency(l.importe_con_iva)} con IVA` : null;
   const meses = mesesDeEjecucion(l.fecha_inicio, l.fecha_fin);
   const duracion = meses
     ? `${formatNumber(meses)} ${meses === 1 ? "mes" : "meses"}`

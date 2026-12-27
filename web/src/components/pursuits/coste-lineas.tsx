@@ -37,10 +37,10 @@ function Linea({
   const cambiar = (cambios: Partial<FilaCoste>) => onCambio({ ...cambios, importe: null });
 
   return (
-    <li className={cn(REJILLA, "items-start border-b border-divider-subtle py-3 last:border-b-0 md:py-2")}>
+    <li className={cn(REJILLA, "border-divider-subtle items-start border-b py-3 last:border-b-0 md:py-2")}>
       <Field label="Tipo" htmlFor={campo("tipo")} className={cn(ETIQUETA_SOLO_MOVIL, "max-md:col-span-2")}>
         {fila.forma === "porcentaje" ? (
-          <p id={campo("tipo")} className="flex h-9 items-center text-tf-body">
+          <p id={campo("tipo")} className="text-tf-body flex h-9 items-center">
             Indirectos
           </p>
         ) : (
@@ -88,19 +88,14 @@ function Linea({
               onChange={(e) => cambiar({ porcentaje: e.target.value })}
               {...ariaDeField(campo("porcentaje"), { error: errores.porcentaje })}
             />
-            <span aria-hidden="true" className="flex-none text-tf-meta text-muted-foreground">
+            <span aria-hidden="true" className="text-tf-meta text-muted-foreground flex-none">
               % del directo
             </span>
           </div>
         </Field>
       ) : (
         <>
-          <Field
-            label="Cantidad"
-            htmlFor={campo("cantidad")}
-            error={errores.cantidad}
-            className={ETIQUETA_SOLO_MOVIL}
-          >
+          <Field label="Cantidad" htmlFor={campo("cantidad")} error={errores.cantidad} className={ETIQUETA_SOLO_MOVIL}>
             <Input
               id={campo("cantidad")}
               inputMode="decimal"
@@ -125,8 +120,8 @@ function Linea({
           </Field>
         </>
       )}
-      <p className="tf-tnum flex items-center text-tf-body md:h-9 md:justify-end">
-        <span className="mr-1.5 text-tf-meta text-muted-foreground md:sr-only">Importe</span>
+      <p className="tf-tnum text-tf-body flex items-center md:h-9 md:justify-end">
+        <span className="text-tf-meta text-muted-foreground mr-1.5 md:sr-only">Importe</span>
         {fila.importe != null ? (
           formatCurrency(fila.importe)
         ) : (
@@ -161,7 +156,7 @@ export function CosteLineas({
     <div>
       <div
         aria-hidden="true"
-        className={cn(REJILLA, "border-b border-divider pb-1.5 text-tf-meta font-medium max-md:hidden")}
+        className={cn(REJILLA, "border-divider text-tf-meta border-b pb-1.5 font-medium max-md:hidden")}
       >
         <span>Tipo</span>
         <span>Concepto</span>

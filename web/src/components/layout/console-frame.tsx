@@ -63,7 +63,7 @@ export function ConsoleFrame({ children, lateral }: { children: React.ReactNode;
           pública. Va en el marco que ya existía, no en un div nuevo que
           rompería la cadena de alturas. Los rellenos laterales son los de la
           muesca con el móvil apaisado (`viewport-fit=cover`, en el layout). */}
-      <div className="flex h-dvh flex-col bg-background pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-tf-body text-foreground md:flex-row">
+      <div className="bg-background text-tf-body text-foreground flex h-dvh flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:flex-row">
         <ConsoleRail />
 
         {/* `min-h-0`: apilada bajo la barra móvil, la columna es un hijo flex

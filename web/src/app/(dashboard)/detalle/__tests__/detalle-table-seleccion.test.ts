@@ -20,7 +20,6 @@ import { row } from "./detalle-fixtures";
 
 vi.mock("@/lib/export", () => ({ descargarBlob: vi.fn() }));
 
-
 describe("isClientSorted", () => {
   it("distingue orden de servidor de orden de página", () => {
     expect(isClientSorted([])).toBe(false);
@@ -43,9 +42,7 @@ describe("nextSorting", () => {
   });
 
   it("cambiar de columna reinicia en ascendente", () => {
-    expect(nextSorting([{ id: "importe", desc: true }], "titulo")).toEqual([
-      { id: "titulo", desc: false },
-    ]);
+    expect(nextSorting([{ id: "importe", desc: true }], "titulo")).toEqual([{ id: "titulo", desc: false }]);
   });
 });
 
@@ -79,10 +76,7 @@ describe("selección", () => {
 
 describe("pageIdsOf", () => {
   it("son los id_externo de las filas visibles — lo que se pide al scoring", () => {
-    expect(pageIdsOf([row({ id_externo: "A" }), row({ id_externo: "B" })])).toEqual([
-      "A",
-      "B",
-    ]);
+    expect(pageIdsOf([row({ id_externo: "A" }), row({ id_externo: "B" })])).toEqual(["A", "B"]);
   });
 
   it("lista vacía mientras la página no ha cargado", () => {
@@ -132,9 +126,7 @@ describe("buildCsv", () => {
   });
 
   it("entrecomilla y duplica las comillas internas", () => {
-    const csv = buildCsv([
-      row({ id_externo: "A", titulo: 'Obras con "acta"', importe: 1000 }),
-    ]);
+    const csv = buildCsv([row({ id_externo: "A", titulo: 'Obras con "acta"', importe: 1000 })]);
     const [, line] = csv.split("\n");
     expect(line).toContain('"Obras con ""acta"""');
   });
@@ -170,9 +162,7 @@ describe("buildCsv", () => {
   });
 
   it("exporta solo las nueve columnas del contrato, en orden", () => {
-    const csv = buildCsv([
-      row({ id_externo: "A", ccaa: "MD", cpv: "72000000" } as never),
-    ]);
+    const csv = buildCsv([row({ id_externo: "A", ccaa: "MD", cpv: "72000000" } as never)]);
     expect(csv.split("\n")[0].split(";")).toHaveLength(9);
   });
 });

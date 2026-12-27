@@ -101,7 +101,7 @@ export function CompetidorPerfil({
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
               <p className={ROTULO_DATO}>{rotulo}</p>
-              <h2 className="mt-0.5 font-display text-tf-title font-semibold leading-tight">{empresa.nombre}</h2>
+              <h2 className="font-display text-tf-title mt-0.5 leading-tight font-semibold">{empresa.nombre}</h2>
               {(empresa.es_agrupacion || perfil?.empresa.es_ute || enDuelo) && (
                 <p className="mt-1 flex flex-wrap gap-1.5">
                   {empresa.es_agrupacion && (
@@ -126,7 +126,7 @@ export function CompetidorPerfil({
               type="button"
               aria-label="Cerrar perfil del competidor"
               onClick={() => startTransition(onClose)}
-              className="tf-pressable grid h-6 w-6 flex-none place-items-center rounded-md border border-divider text-muted-foreground hover:text-foreground"
+              className="tf-pressable border-divider text-muted-foreground hover:text-foreground grid h-6 w-6 flex-none place-items-center rounded-md border"
             >
               <X className="h-3 w-3" aria-hidden="true" />
             </button>
@@ -191,7 +191,7 @@ export function CompetidorPerfil({
         {empresaId == null ? (
           <div className="md:col-span-1 xl:col-span-3">
             <SectionTitle as="h3">Sin identidad en el maestro de empresas</SectionTitle>
-            <p className="max-w-prose text-tf-meta text-muted-foreground">
+            <p className="text-tf-meta text-muted-foreground max-w-prose">
               Esta adjudicataria todavía no está resuelta a una empresa del maestro, así que no hay perfil que cruzar:
               dónde gana, quién le compra y cómo le ha ido contra ti aparecen cuando lo esté.
             </p>

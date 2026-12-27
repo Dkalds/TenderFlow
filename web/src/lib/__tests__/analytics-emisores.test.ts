@@ -67,16 +67,12 @@ describe("catálogo de eventos de producto", () => {
   });
 
   it("todo evento del catálogo tiene al menos un registrarEvento", () => {
-    const sinEmisor = catalogo.filter(
-      (evento) => !emitidos.has(evento) && !(evento in SIN_EMISOR_JUSTIFICADO),
-    );
+    const sinEmisor = catalogo.filter((evento) => !emitidos.has(evento) && !(evento in SIN_EMISOR_JUSTIFICADO));
     expect(sinEmisor).toEqual([]);
   });
 
   it("una excepción no sobrevive a su emisor", () => {
-    const obsoletas = Object.keys(SIN_EMISOR_JUSTIFICADO).filter((evento) =>
-      emitidos.has(evento),
-    );
+    const obsoletas = Object.keys(SIN_EMISOR_JUSTIFICADO).filter((evento) => emitidos.has(evento));
     expect(obsoletas).toEqual([]);
   });
 

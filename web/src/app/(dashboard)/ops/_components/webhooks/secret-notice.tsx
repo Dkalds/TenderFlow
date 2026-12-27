@@ -29,11 +29,11 @@ export function SecretNotice({
   return (
     <Aviso tone="warning" role="alert" title="Guarda este secreto ahora">
       <p className="text-muted-foreground">
-        Es la única vez que se muestra: sirve para verificar la firma HMAC de cada entrega y no hay forma de
-        recuperarlo después.
+        Es la única vez que se muestra: sirve para verificar la firma HMAC de cada entrega y no hay forma de recuperarlo
+        después.
       </p>
       {children && <p className="mt-1">{children}</p>}
-      <code className="bg-background mt-2 block truncate rounded-sm border border-divider px-2 py-1.5 font-mono text-tf-meta">
+      <code className="bg-background border-divider text-tf-meta mt-2 block truncate rounded-sm border px-2 py-1.5 font-mono">
         {secret}
       </code>
       <div className="mt-2 flex gap-2">

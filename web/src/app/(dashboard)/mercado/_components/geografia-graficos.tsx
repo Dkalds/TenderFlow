@@ -12,8 +12,14 @@ import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/consol
 
 import type { GeoItem } from "../_hooks/use-geografia-view";
 
-const GeografiaBarChart = dynamic(() => import("@/components/charts/geografia-charts").then(m => ({ default: m.GeografiaBarChart })), { ssr: false, loading: () => <PanelLoading height={400} /> });
-const GeografiaPieChart = dynamic(() => import("@/components/charts/geografia-charts").then(m => ({ default: m.GeografiaPieChart })), { ssr: false, loading: () => <PanelLoading height={400} /> });
+const GeografiaBarChart = dynamic(
+  () => import("@/components/charts/geografia-charts").then((m) => ({ default: m.GeografiaBarChart })),
+  { ssr: false, loading: () => <PanelLoading height={400} /> },
+);
+const GeografiaPieChart = dynamic(
+  () => import("@/components/charts/geografia-charts").then((m) => ({ default: m.GeografiaPieChart })),
+  { ssr: false, loading: () => <PanelLoading height={400} /> },
+);
 
 export function GeografiaGraficos({
   barData,
@@ -51,11 +57,7 @@ export function GeografiaGraficos({
         ) : pieData.length > 0 ? (
           <GeografiaPieChart data={pieData} onSelect={onSelect} />
         ) : (
-          <PanelEmpty
-            title="Sin importes"
-            hint="Ninguna licitación del ámbito actual trae importe."
-            height={400}
-          />
+          <PanelEmpty title="Sin importes" hint="Ninguna licitación del ámbito actual trae importe." height={400} />
         )}
       </Panel>
     </div>

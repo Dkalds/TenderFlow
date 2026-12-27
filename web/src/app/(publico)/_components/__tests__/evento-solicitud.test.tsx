@@ -14,9 +14,7 @@ const { track } = await import("@vercel/analytics");
 const { EventoSolicitud } = await import("../evento-solicitud");
 
 function conNavegacion(tipo: NavigationTimingType) {
-  vi.spyOn(performance, "getEntriesByType").mockReturnValue([
-    { type: tipo } as PerformanceNavigationTiming,
-  ]);
+  vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: tipo } as PerformanceNavigationTiming]);
 }
 
 describe("EventoSolicitud", () => {

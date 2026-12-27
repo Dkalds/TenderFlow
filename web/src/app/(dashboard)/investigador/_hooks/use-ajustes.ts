@@ -66,10 +66,7 @@ export function useAjustes(): AjustesInvestigador {
   const identidadRef = useRef<string | null>(identidad);
   const lista = useHidratado();
   const [configGuardada, setConfigGuardada] = useState<InvestigadorConfig | null>(null);
-  const config = useMemo(
-    () => configGuardada ?? (lista ? loadConfig() : DEFAULT_CONFIG),
-    [configGuardada, lista],
-  );
+  const config = useMemo(() => configGuardada ?? (lista ? loadConfig() : DEFAULT_CONFIG), [configGuardada, lista]);
   const [cacheOverride, setCacheOverride] = useState<{ identidad: string; items: string[] } | null>(null);
   // Sin identidad resuelta no se lee caché local de ninguna cuenta: evita
   // mostrar búsquedas de otro usuario en un navegador compartido.
@@ -147,12 +144,9 @@ export function useAjustes(): AjustesInvestigador {
       if (!idActual) return;
       const siguiente = arriba(consulta, cacheRef.current);
       // Se ve al momento; la respuesta del servidor la sustituye (normaliza espacios).
-      queryClient.setQueryData<ConsultasRecientes>(
-        [...investigadorKeys.historial, idActual],
-        (previa) => ({
-          consultas: arriba(consulta, previa?.consultas ?? cacheRef.current),
-        }),
-      );
+      queryClient.setQueryData<ConsultasRecientes>([...investigadorKeys.historial, idActual], (previa) => ({
+        consultas: arriba(consulta, previa?.consultas ?? cacheRef.current),
+      }));
       saveHistory(siguiente, idActual);
       setCacheOverride({ identidad: idActual, items: siguiente });
       cacheRef.current = siguiente;

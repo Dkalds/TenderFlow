@@ -26,10 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  useOrganizationSettings,
-  useUpdateOrganizationSettings,
-} from "@/hooks/use-organization-settings";
+import { useOrganizationSettings, useUpdateOrganizationSettings } from "@/hooks/use-organization-settings";
 import type { OrganizationSettingsOut } from "@/lib/api-types";
 import { probabilidadesEtapa } from "@/lib/forms/esquemas";
 import { numeroDeTexto } from "@/lib/forms/valores";
@@ -69,21 +66,15 @@ function conEtapasTocadas(
   return salida;
 }
 
-export function ProbabilidadesEtapaCard({
-  organizationId,
-  canManage,
-}: {
-  organizationId: number;
-  canManage: boolean;
-}) {
+export function ProbabilidadesEtapaCard({ organizationId, canManage }: { organizationId: number; canManage: boolean }) {
   const { data, isLoading, error, refetch } = useOrganizationSettings(organizationId);
 
   return (
     <Panel>
       <PanelTitle title="Probabilidad de cierre por etapa" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
-        Con estos porcentajes se pondera el valor del Pipeline en Oportunidades › Rendimiento: cada oportunidad
-        abierta cuenta su importe por la probabilidad de su etapa. Un campo vacío usa el valor por defecto.
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        Con estos porcentajes se pondera el valor del Pipeline en Oportunidades › Rendimiento: cada oportunidad abierta
+        cuenta su importe por la probabilidad de su etapa. Un campo vacío usa el valor por defecto.
       </p>
       {isLoading ? (
         <Skeleton className="h-40 w-full" />
@@ -137,9 +128,7 @@ function FormularioProbabilidades({
   });
 
   if (etapas.length === 0) {
-    return (
-      <p className="text-tf-meta text-muted-foreground">No hay etapas del Pipeline que ponderar.</p>
-    );
+    return <p className="text-tf-meta text-muted-foreground">No hay etapas del Pipeline que ponderar.</p>;
   }
 
   return (

@@ -23,7 +23,7 @@ export function TextoResaltado({
   if (tramos.length === 0) return alternativa;
   return tramos.map((tramo, i) =>
     tramo.resaltado ? (
-      <mark key={i} className="rounded-sm bg-warning/15 font-semibold text-foreground">
+      <mark key={i} className="bg-warning/15 text-foreground rounded-sm font-semibold">
         {tramo.texto}
       </mark>
     ) : (

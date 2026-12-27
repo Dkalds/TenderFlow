@@ -69,7 +69,7 @@ export function FiltrosListadoEditor({
           </label>
           <Input
             id="scope-provincia"
-            className="bg-background h-8 w-full text-tf-meta"
+            className="bg-background text-tf-meta h-8 w-full"
             placeholder="Escribe una provincia y pulsa Intro"
             value={provincia}
             onChange={(event) => setProvincia(event.target.value)}
@@ -110,7 +110,7 @@ function ImporteMaximo({ filters }: { filters: FiltersState }) {
       </label>
       <InputImporte
         id="scope-importe-max"
-        className="bg-background h-8 w-full text-tf-meta"
+        className="bg-background text-tf-meta h-8 w-full"
         placeholder="Sin máximo"
         valor={valor}
         onCambiar={setValor}

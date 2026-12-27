@@ -16,11 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { decisionLabel } from "@/components/pursuits/pursuit-presenters";
 import { usePuedeEscribir } from "@/hooks/use-organization";
-import {
-  usePuntuarCriterio,
-  usePursuitGoNoGo,
-  type CriterioPuntuado,
-} from "@/hooks/use-pursuit-go-no-go";
+import { usePuntuarCriterio, usePursuitGoNoGo, type CriterioPuntuado } from "@/hooks/use-pursuit-go-no-go";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { cn, EMPTY, formatNumber } from "@/lib/utils";
 
@@ -84,8 +80,7 @@ function FilaCriterio({
 }) {
   const puntuacion = borrador?.puntuacion ?? criterio.puntuacion ?? null;
   const motivo = borrador?.motivo ?? criterio.motivo ?? "";
-  const sucio =
-    puntuacion !== (criterio.puntuacion ?? null) || motivo.trim() !== (criterio.motivo ?? "").trim();
+  const sucio = puntuacion !== (criterio.puntuacion ?? null) || motivo.trim() !== (criterio.motivo ?? "").trim();
 
   return (
     <li className="border-divider border-t py-2.5 first:border-t-0 first:pt-0 last:pb-0">
@@ -114,7 +109,7 @@ function FilaCriterio({
             maxLength={1000}
             placeholder="Por qué esta puntuación"
             onChange={(event) => onCambio({ motivo: event.target.value })}
-            className="h-8 flex-1 text-tf-body"
+            className="text-tf-body h-8 flex-1"
           />
           {sucio ? (
             <Button
@@ -128,11 +123,11 @@ function FilaCriterio({
           ) : null}
         </div>
       ) : criterio.motivo ? (
-        <p className="text-muted-foreground mt-1 text-tf-meta">{criterio.motivo}</p>
+        <p className="text-muted-foreground text-tf-meta mt-1">{criterio.motivo}</p>
       ) : null}
 
       {criterio.puntuacion != null && criterio.author_name ? (
-        <p className="text-muted-foreground mt-1 text-tf-micro">Puntuó {criterio.author_name}</p>
+        <p className="text-muted-foreground text-tf-micro mt-1">Puntuó {criterio.author_name}</p>
       ) : null}
     </li>
   );
@@ -194,9 +189,7 @@ export function MatrizGoNoGo({ pursuit }: { pursuit: Pursuit }) {
 
   return (
     <Panel id="ficha-matriz" role="region" aria-label="Matriz go/no-go">
-      <SectionTitle hint={`${data.criterios_puntuados} de ${totalCriterios} puntuados`}>
-        Matriz go/no-go
-      </SectionTitle>
+      <SectionTitle hint={`${data.criterios_puntuados} de ${totalCriterios} puntuados`}>Matriz go/no-go</SectionTitle>
 
       <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <p className="tf-tnum text-tf-title font-semibold" aria-label="Puntuación total">
@@ -208,7 +201,7 @@ export function MatrizGoNoGo({ pursuit }: { pursuit: Pursuit }) {
           Umbral para el GO: {formatNumber(data.umbral, "es-ES", { decimales: 1 })}
         </p>
       </div>
-      <p className="text-muted-foreground -mt-1.5 mb-3 text-tf-meta leading-relaxed">
+      <p className="text-muted-foreground text-tf-meta -mt-1.5 mb-3 leading-relaxed">
         {!hayDatos
           ? "Puntúa al menos un criterio para obtener una recomendación."
           : data.completa
@@ -218,8 +211,8 @@ export function MatrizGoNoGo({ pursuit }: { pursuit: Pursuit }) {
 
       {data.discrepa && tomada ? (
         <Aviso tone="warning" title={`La decisión ${tomada} contradice la matriz`} className="mb-3">
-          La matriz recomienda {recomendacion.sentido}. La decisión puede estar justificada: queda
-          a la vista para revisarla después.
+          La matriz recomienda {recomendacion.sentido}. La decisión puede estar justificada: queda a la vista para
+          revisarla después.
         </Aviso>
       ) : null}
 

@@ -35,8 +35,6 @@ export function documentosNuevos(
   if (marcas.length === 0) return new Set();
   const primero = Math.min(...marcas.map((d) => d.t));
   return new Set(
-    marcas
-      .filter((d) => d.t - primero >= MS_DIA && ahora - d.t <= DIAS_DOCUMENTO_NUEVO * MS_DIA)
-      .map((d) => d.id),
+    marcas.filter((d) => d.t - primero >= MS_DIA && ahora - d.t <= DIAS_DOCUMENTO_NUEVO * MS_DIA).map((d) => d.id),
   );
 }

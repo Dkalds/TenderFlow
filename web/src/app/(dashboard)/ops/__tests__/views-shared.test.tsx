@@ -128,12 +128,9 @@ describe("consolidar no elimina funcionalidad", () => {
     }
   });
 
-  it.each(RUTAS_ABSORBIDAS)(
-    "/%s no vuelve a existir como ruta a la sombra de su redirect",
-    (route) => {
-      expect(existsSync(path.join(DASHBOARD_DIR, route))).toBe(false);
-    },
-  );
+  it.each(RUTAS_ABSORBIDAS)("/%s no vuelve a existir como ruta a la sombra de su redirect", (route) => {
+    expect(existsSync(path.join(DASHBOARD_DIR, route))).toBe(false);
+  });
 });
 
 function createWrapper() {
@@ -183,19 +180,16 @@ describe("guarda de administrador de las vistas de Ops", () => {
     ["active-learning", ActiveLearningView, "Cola de etiquetado"],
   ];
 
-  it.each(GUARDED)(
-    "%s no monta su cuerpo para un usuario sin permisos",
-    async (_name, View, marker) => {
-      const fetchMock = mockNonAdminSession();
-      render(<View />, { wrapper: createWrapper() });
+  it.each(GUARDED)("%s no monta su cuerpo para un usuario sin permisos", async (_name, View, marker) => {
+    const fetchMock = mockNonAdminSession();
+    render(<View />, { wrapper: createWrapper() });
 
-      expect(await screen.findByText("Acceso restringido")).toBeDefined();
-      expect(screen.queryByText(new RegExp(marker, "i"))).toBeNull();
+    expect(await screen.findByText("Acceso restringido")).toBeDefined();
+    expect(screen.queryByText(new RegExp(marker, "i"))).toBeNull();
 
-      // La guarda envuelve al componente, no a su JSX: si envolviera al JSX los
-      // `useQuery` de la vista ya habrían salido a la API.
-      const called = fetchMock.mock.calls.map((call) => String(call[0]));
-      expect(called.every((url) => url === "/api/v1/auth/me")).toBe(true);
-    },
-  );
+    // La guarda envuelve al componente, no a su JSX: si envolviera al JSX los
+    // `useQuery` de la vista ya habrían salido a la API.
+    const called = fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(called.every((url) => url === "/api/v1/auth/me")).toBe(true);
+  });
 });

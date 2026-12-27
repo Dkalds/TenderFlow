@@ -86,9 +86,7 @@ describe("pursuit comment hooks", () => {
 
   it("posts the draft with its idempotency key in the header, not the body", async () => {
     useOrganizationStore.setState({ activeOrganizationId: 1 });
-    const fetchMock = stubFetch((call) =>
-      callMethod(call) === "POST" ? jsonResponse(comment, 201) : undefined,
-    );
+    const fetchMock = stubFetch((call) => (callMethod(call) === "POST" ? jsonResponse(comment, 201) : undefined));
 
     const { result } = renderHook(() => useAddPursuitComment(7), { wrapper });
     const created = await result.current.mutateAsync({ body: "hola", idempotencyKey: "draft-1" });

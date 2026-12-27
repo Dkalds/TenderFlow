@@ -121,10 +121,7 @@ describe("PasswordResetPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Actualizar contraseña" }));
 
     await waitFor(() =>
-      expect(screen.getByRole("link", { name: "Volver a iniciar sesión" })).toHaveAttribute(
-        "href",
-        "/login",
-      ),
+      expect(screen.getByRole("link", { name: "Volver a iniciar sesión" })).toHaveAttribute("href", "/login"),
     );
   });
 

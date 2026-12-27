@@ -70,7 +70,7 @@ export function FichaSimilares({
           {importe != null && tope > 0 && (
             // La vara de medir va primero: las barras de debajo están a su escala.
             <div className="border-divider mb-2 border-b pb-2.5">
-              <p className="tf-tnum flex justify-between gap-3 text-tf-meta">
+              <p className="tf-tnum text-tf-meta flex justify-between gap-3">
                 <span className="text-muted-foreground">Este expediente</span>
                 <span className="font-semibold">{formatCurrency(importe)}</span>
               </p>
@@ -82,7 +82,7 @@ export function FichaSimilares({
               <li key={similar.id_externo} className="py-2 first:pt-0">
                 <EnlaceFicha
                   idExterno={similar.id_externo}
-                  className="text-tf-body font-medium text-pretty hover:text-primary"
+                  className="text-tf-body hover:text-primary font-medium text-pretty"
                 >
                   {similar.titulo || similar.id_externo}
                 </EnlaceFicha>
@@ -102,7 +102,7 @@ export function FichaSimilares({
               </li>
             ))}
           </ul>
-          <p className="text-muted-foreground mt-2 text-tf-micro">
+          <p className="text-muted-foreground text-tf-micro mt-2">
             {formatNumber(data.n)} expedientes del mismo CPV evaluados, ordenados por{" "}
             {ORDEN[data.metodo ?? "fts"] ?? data.metodo}.
           </p>

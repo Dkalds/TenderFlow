@@ -63,16 +63,38 @@ function CriteriosDelPrefillNota({
   const importeMaximo = importeDeTexto(criterios.max_importe);
   const cierre = textoCierre(criterios.cierre_desde, criterios.cierre_hasta);
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2 text-tf-meta">
+    <div className="text-tf-meta mt-3 flex flex-wrap items-center gap-2">
       <span className="text-muted-foreground">Además filtra por</span>
-      {provincia && <Badge size="sm" variant="outline">Provincia: {provincia}</Badge>}
-      {importeMaximo != null && <Badge size="sm" variant="outline">Hasta {formatCurrency(importeMaximo)}</Badge>}
-      {cierre && <Badge size="sm" variant="outline">Cierran {cierre}</Badge>}
-      {organo.trim() && <Badge size="sm" variant="outline">Órgano: {organo.trim()}</Badge>}
-      {procedimiento && (
-        <Badge size="sm" variant="outline">Procedimiento: {etiquetaDe(catalogos.procedimiento, procedimiento)}</Badge>
+      {provincia && (
+        <Badge size="sm" variant="outline">
+          Provincia: {provincia}
+        </Badge>
       )}
-      {tipo && <Badge size="sm" variant="outline">Contrato: {etiquetaDe(catalogos.tipo_contrato, tipo)}</Badge>}
+      {importeMaximo != null && (
+        <Badge size="sm" variant="outline">
+          Hasta {formatCurrency(importeMaximo)}
+        </Badge>
+      )}
+      {cierre && (
+        <Badge size="sm" variant="outline">
+          Cierran {cierre}
+        </Badge>
+      )}
+      {organo.trim() && (
+        <Badge size="sm" variant="outline">
+          Órgano: {organo.trim()}
+        </Badge>
+      )}
+      {procedimiento && (
+        <Badge size="sm" variant="outline">
+          Procedimiento: {etiquetaDe(catalogos.procedimiento, procedimiento)}
+        </Badge>
+      )}
+      {tipo && (
+        <Badge size="sm" variant="outline">
+          Contrato: {etiquetaDe(catalogos.tipo_contrato, tipo)}
+        </Badge>
+      )}
       {margen && (
         <Badge size="sm" variant="outline">
           {margen === "0" ? "En plazo" : `Plazo mínimo: ${margen} días`}
@@ -109,7 +131,11 @@ export function NuevaReglaCard({
   const cuerpoId = React.useId();
   // El HTML del servidor trae «Añadir regla» desactivado (no sabe la organización)
   // y React no corrige atributos al hidratar: con todo ya en caché se quedaba así.
-  const hidratado = React.useSyncExternalStore(sinSuscripcion, () => true, () => false);
+  const hidratado = React.useSyncExternalStore(
+    sinSuscripcion,
+    () => true,
+    () => false,
+  );
 
   return (
     <Panel className="p-0">
@@ -120,21 +146,18 @@ export function NuevaReglaCard({
           // Solo con el cuerpo montado: plegado no existe el id al que apuntar.
           aria-controls={open ? cuerpoId : undefined}
           onClick={onToggle}
-          className="tf-pressable flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left text-tf-body font-semibold"
+          className="tf-pressable text-tf-body flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left font-semibold"
         >
           Nueva regla de seguimiento
           <ChevronDown
             aria-hidden="true"
             // `rotate-*` escribe `rotate`, no `transform`: la transición nombra esa.
-            className={cn(
-              "ml-auto h-4 w-4 flex-none text-muted-foreground transition-[rotate]",
-              !open && "-rotate-90",
-            )}
+            className={cn("text-muted-foreground ml-auto h-4 w-4 flex-none transition-[rotate]", !open && "-rotate-90")}
           />
         </button>
       </h2>
       {open && (
-        <div id={cuerpoId} className="border-t border-divider px-4 pb-4 pt-3.5">
+        <div id={cuerpoId} className="border-divider border-t px-4 pt-3.5 pb-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <CampoPalabraClave
               id="wl-keyword"
@@ -160,23 +183,14 @@ export function NuevaReglaCard({
               control={control}
               name="ccaa"
               render={({ field }) => (
-                <CampoCcaa
-                  id="wl-ccaa"
-                  value={field.value}
-                  onValueChange={field.onChange}
-                  ccaaList={ccaaList}
-                />
+                <CampoCcaa id="wl-ccaa" value={field.value} onValueChange={field.onChange} ccaaList={ccaaList} />
               )}
             />
             <Controller
               control={control}
               name="frequency"
               render={({ field }) => (
-                <CampoFrecuencia
-                  id="wl-frequency"
-                  value={field.value}
-                  onValueChange={field.onChange}
-                />
+                <CampoFrecuencia id="wl-frequency" value={field.value} onValueChange={field.onChange} />
               )}
             />
           </div>
@@ -186,12 +200,12 @@ export function NuevaReglaCard({
             onQuitar={form.quitarCriteriosDelPrefill}
           />
           {form.provinciaSinGuardar && (
-            <p className="mt-3 text-tf-meta text-muted-foreground">
+            <p className="text-tf-meta text-muted-foreground mt-3">
               Provincia «{form.provinciaSinGuardar}»: una regla no puede guardarla. Elige la comunidad o crea una regla
               por provincia.
             </p>
           )}
-          <p className="mt-3 max-w-[78ch] text-pretty text-tf-meta text-muted-foreground">
+          <p className="text-tf-meta text-muted-foreground mt-3 max-w-[78ch] text-pretty">
             Te avisa de las licitaciones nuevas que casan y, con hasta 12 meses de margen, de los contratos de ese
             segmento que vencen y de quién los tiene.
           </p>
@@ -216,9 +230,7 @@ export function NuevaReglaCard({
               >
                 Ver cuántas alertas daría
               </Button>
-              {sinCriterio && (
-                <span className="text-tf-meta text-muted-foreground">Rellena al menos un criterio.</span>
-              )}
+              {sinCriterio && <span className="text-tf-meta text-muted-foreground">Rellena al menos un criterio.</span>}
               {form.preview.isPending && <span className="text-tf-meta text-muted-foreground">Calculando…</span>}
               {form.preview.isError && (
                 <span className="text-tf-meta text-destructive">No se pudo calcular la vista previa.</span>

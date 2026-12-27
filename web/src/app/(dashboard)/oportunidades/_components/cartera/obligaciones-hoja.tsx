@@ -106,9 +106,7 @@ function Contenido({
           as="h3"
           id="obligaciones-vigentes"
           hint={
-            datos.penalizaciones_eur != null
-              ? `Penalizaciones anotadas: ${euros(datos.penalizaciones_eur)}`
-              : undefined
+            datos.penalizaciones_eur != null ? `Penalizaciones anotadas: ${euros(datos.penalizaciones_eur)}` : undefined
           }
         >
           En seguimiento
@@ -136,7 +134,7 @@ function Contenido({
         {puedeEscribir && (
           <div className="mt-3">
             {anadiendo ? (
-              <div className="rounded-xl border border-divider p-3">
+              <div className="border-divider rounded-xl border p-3">
                 <FormularioObligacion
                   guardando={anadir.isPending}
                   onCancelar={() => setAnadiendo(false)}
@@ -167,7 +165,7 @@ function Contenido({
         {propuestas.length === 0 ? (
           <p className="text-tf-meta text-muted-foreground">{sinPropuestas(datos)}</p>
         ) : (
-          <ul className="divide-y divide-divider">
+          <ul className="divide-divider divide-y">
             {propuestas.map((obligacion) => (
               <li key={obligacion.clave} className="space-y-2 py-3 first:pt-0">
                 <CabeceraObligacion obligacion={obligacion} onVerCita={onVerCita} />
@@ -204,13 +202,13 @@ function Contenido({
 
       {descartadas.length > 0 && (
         <details>
-          <summary className="cursor-pointer text-tf-meta font-semibold text-muted-foreground">
+          <summary className="text-tf-meta text-muted-foreground cursor-pointer font-semibold">
             Descartadas ({descartadas.length})
           </summary>
-          <ul className="mt-2 divide-y divide-divider">
+          <ul className="divide-divider mt-2 divide-y">
             {descartadas.map((obligacion) => (
               <li key={obligacion.clave} className="flex items-center justify-between gap-3 py-2">
-                <span className="min-w-0 text-tf-meta break-words">{obligacion.titulo}</span>
+                <span className="text-tf-meta min-w-0 break-words">{obligacion.titulo}</span>
                 {puedeEscribir && (
                   <Button
                     type="button"
@@ -253,11 +251,7 @@ export function ObligacionesHoja({
           <SheetDescription className="text-tf-meta text-muted-foreground">{titulo}</SheetDescription>
         </SheetHeader>
         {error ? (
-          <PanelError
-            title="No se pudieron cargar las obligaciones"
-            error={error}
-            onRetry={() => void refetch()}
-          />
+          <PanelError title="No se pudieron cargar las obligaciones" error={error} onRetry={() => void refetch()} />
         ) : isPending ? (
           <div className="space-y-3" role="status" aria-label="Cargando las obligaciones">
             <Skeleton className="h-24 w-full rounded-xl" />
@@ -267,11 +261,7 @@ export function ObligacionesHoja({
           <Contenido datos={data} carteraId={carteraId} onVerCita={setCita} />
         )}
         {cita && data && (
-          <PaginaPliegoDialog
-            licitacionId={data.licitacion_id}
-            cita={cita}
-            onClose={() => setCita(null)}
-          />
+          <PaginaPliegoDialog licitacionId={data.licitacion_id} cita={cita} onClose={() => setCita(null)} />
         )}
       </SheetContent>
     </Sheet>

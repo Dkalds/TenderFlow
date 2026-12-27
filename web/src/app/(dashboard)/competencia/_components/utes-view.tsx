@@ -29,19 +29,8 @@ import { UtesMariposa } from "./utes-mariposa";
 import { UtesRed } from "./utes-red";
 
 export default function UtesView() {
-  const {
-    data,
-    isLoading,
-    error,
-    refetch,
-    red,
-    alianzas,
-    elegirEmpresa,
-    mariposa,
-    busqueda,
-    setBusqueda,
-    evolucion,
-  } = useUtesData();
+  const { data, isLoading, error, refetch, red, alianzas, elegirEmpresa, mariposa, busqueda, setBusqueda, evolucion } =
+    useUtesData();
 
   if (error) {
     return <PanelError title="No se pudieron cargar las UTE" error={error} onRetry={refetch} />;

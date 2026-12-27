@@ -44,12 +44,13 @@ export default function CoberturaPage() {
       <section className="border-divider bg-card border-t">
         <div className="mx-auto w-full max-w-4xl px-6 py-12">
           <h2 className={TITULO_SECCION}>Familias observadas</h2>
-          <p className="text-muted-foreground mt-3 max-w-[68ch] text-sm leading-relaxed">
-            {CONTENIDO.familiasTitulo}
-          </p>
+          <p className="text-muted-foreground mt-3 max-w-[68ch] text-sm leading-relaxed">{CONTENIDO.familiasTitulo}</p>
           <ul className="mt-6 flex flex-wrap gap-2">
             {CONTENIDO.familias.map((familia) => (
-              <li key={familia} className="border-divider bg-background rounded-md border px-3 py-1.5 text-sm font-medium">
+              <li
+                key={familia}
+                className="border-divider bg-background rounded-md border px-3 py-1.5 text-sm font-medium"
+              >
                 {familia}
               </li>
             ))}

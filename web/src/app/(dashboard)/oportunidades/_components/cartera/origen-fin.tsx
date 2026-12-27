@@ -25,7 +25,7 @@ export function OrigenFin({ origen }: { origen: string | null | undefined }) {
         <button
           type="button"
           aria-label={`Fecha de fin ${info.texto}: ${info.explicacion}`}
-          className={cn(badgeVariants({ size: "sm" }), "tf-pressable ml-1.5 hover:text-foreground")}
+          className={cn(badgeVariants({ size: "sm" }), "tf-pressable hover:text-foreground ml-1.5")}
         >
           {info.texto}
         </button>

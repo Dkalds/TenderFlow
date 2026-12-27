@@ -69,12 +69,7 @@ export function DetalleInspectorPanel({
 
   return (
     <div className="hidden w-[clamp(30rem,40vw,46rem)] flex-none xl:flex">
-      <DetailInspector
-        key={licitacion.id_externo}
-        licitacion={licitacion}
-        onClose={onClose}
-        onExpandir={onExpandir}
-      />
+      <DetailInspector key={licitacion.id_externo} licitacion={licitacion} onClose={onClose} onExpandir={onExpandir} />
     </div>
   );
 }

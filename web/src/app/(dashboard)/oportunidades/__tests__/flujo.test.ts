@@ -45,9 +45,7 @@ describe("flujo de una oportunidad", () => {
   });
 
   it("no deja preparar oferta sin la decisión GO", () => {
-    expect(motivoBloqueo(en("go_no_go"), "preparing")).toBe(
-      "Preparar o presentar una oferta exige la decisión GO.",
-    );
+    expect(motivoBloqueo(en("go_no_go"), "preparing")).toBe("Preparar o presentar una oferta exige la decisión GO.");
     expect(motivoBloqueo(en("go_no_go", "no_go"), "preparing")).not.toBeNull();
     expect(motivoBloqueo(en("go_no_go", "go"), "preparing")).toBeNull();
   });

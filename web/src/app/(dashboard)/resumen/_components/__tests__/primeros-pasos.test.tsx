@@ -89,9 +89,7 @@ const CAPACIDAD = "Completa la capacidad de tu organización";
 const ALERTA = "Revisa tu alerta";
 const OPORTUNIDAD = "Abre tu primera oportunidad";
 
-function renderBanda(
-  props: { onDescartar?: () => void; posicion?: "arriba" | "abajo" } = {},
-) {
+function renderBanda(props: { onDescartar?: () => void; posicion?: "arriba" | "abajo" } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -120,9 +118,7 @@ function rutasPedidas(): string[] {
  * antes de rechazar, así que esto sí distingue «no sale» de «todavía no salió».
  */
 async function noApareceLaBanda(): Promise<void> {
-  await expect(
-    screen.findByRole("heading", { name: "Primeros pasos" }, { timeout: 400 }),
-  ).rejects.toThrow();
+  await expect(screen.findByRole("heading", { name: "Primeros pasos" }, { timeout: 400 })).rejects.toThrow();
 }
 
 /** La cuenta recién creada: nada declarado, nada abierto. */
@@ -262,11 +258,7 @@ describe("PrimerosPasos", () => {
   });
 
   it("no se enciende cuando todavía no se sabe nada de ningún paso", async () => {
-    backend.cuelgan = new Set([
-      "/api/v1/organizations/1/capabilities",
-      "/api/v1/watchlist/rules",
-      "/api/v1/pursuits",
-    ]);
+    backend.cuelgan = new Set(["/api/v1/organizations/1/capabilities", "/api/v1/watchlist/rules", "/api/v1/pursuits"]);
     renderBanda();
     await waitFor(() => expect(rutasPedidas()).toContain("/api/v1/pursuits"));
     await noApareceLaBanda();

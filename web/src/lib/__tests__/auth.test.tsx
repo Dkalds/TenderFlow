@@ -30,11 +30,14 @@ function createWrapper(retry: boolean | number = false) {
 
 function mockFetchMe(status: number, body: unknown) {
   const jsonFn = vi.fn().mockResolvedValue(body);
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
-    ok: status >= 200 && status < 300,
-    status,
-    json: jsonFn,
-  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue({
+      ok: status >= 200 && status < 300,
+      status,
+      json: jsonFn,
+    }),
+  );
 }
 
 afterEach(() => {
@@ -48,9 +51,7 @@ describe("useSession", () => {
   });
 
   it("throws when used outside SessionProvider", () => {
-    expect(() => renderHook(() => useSession())).toThrow(
-      "useSession must be used within a SessionProvider",
-    );
+    expect(() => renderHook(() => useSession())).toThrow("useSession must be used within a SessionProvider");
   });
 
   it("returns authenticated user data", async () => {

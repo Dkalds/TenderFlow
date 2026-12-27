@@ -44,7 +44,7 @@ export function NavegacionMovil({
         side="bottom"
         className="max-h-[85dvh] overflow-y-auto rounded-t-xl p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden"
       >
-        <SheetTitle className="px-2 pb-2 text-tf-meta font-semibold text-muted-foreground">Espacios</SheetTitle>
+        <SheetTitle className="text-tf-meta text-muted-foreground px-2 pb-2 font-semibold">Espacios</SheetTitle>
         <nav aria-label="Navegación móvil" className="grid grid-cols-2 gap-x-1 gap-y-0.5">
           {groups.map((entry, index) => (
             <React.Fragment key={entry.group}>
@@ -68,7 +68,7 @@ export function NavegacionMovil({
                     }}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex min-h-11 min-w-0 items-center gap-2 rounded-md px-3 text-tf-body font-medium transition-colors",
+                      "text-tf-body flex min-h-11 min-w-0 items-center gap-2 rounded-md px-3 font-medium transition-colors",
                       active
                         ? "bg-primary-selected text-foreground"
                         : "text-muted-foreground hover:bg-primary-hover hover:text-foreground",

@@ -67,7 +67,7 @@ export function InspectorAcciones({
   const anuncio = urlHttp(tender.url);
 
   return (
-    <div data-slot="radar-inspector-acciones" className="flex-none border-t border-divider bg-card">
+    <div data-slot="radar-inspector-acciones" className="border-divider bg-card flex-none border-t">
       {/* A 11 px y sin iconos: a 12 px la fila cabía en Windows con 4 px de
           aire, pero no en el Chromium de Linux del E2E, que redondea el avance de
           cada glifo a píxel entero y la ensanchaba unos 6 px. Por eso no son
@@ -75,12 +75,12 @@ export function InspectorAcciones({
       <div
         role="group"
         aria-label="Más tarde"
-        className="flex flex-wrap items-center gap-[7px] border-b border-divider-subtle px-4.5 py-2 text-tf-micro"
+        className="border-divider-subtle text-tf-micro flex flex-wrap items-center gap-[7px] border-b px-4.5 py-2"
       >
         <button
           type="button"
           onClick={() => onAplazar("silenciar", DIAS_SILENCIO)}
-          className="tf-pressable inline-flex h-7 items-center rounded-md border border-border px-2.5 font-medium text-muted-foreground hover:text-foreground"
+          className="tf-pressable border-border text-muted-foreground hover:text-foreground inline-flex h-7 items-center rounded-md border px-2.5 font-medium"
         >
           Silenciar {DIAS_SILENCIO} días
         </button>
@@ -97,7 +97,7 @@ export function InspectorAcciones({
             value={plazo}
             onChange={(event) => setPlazo(Number(event.target.value))}
             // `text-campo` en móvil: a 11 px iOS hace zoom al enfocarlo.
-            className="h-7 rounded-md border border-border bg-card px-1.5 text-campo md:text-tf-micro"
+            className="border-border bg-card text-campo md:text-tf-micro h-7 rounded-md border px-1.5"
           >
             {PLAZOS_RECORDATORIO.map((dias) => (
               <option key={dias} value={dias}>
@@ -108,7 +108,7 @@ export function InspectorAcciones({
           <button
             type="button"
             onClick={() => onAplazar("posponer", plazo)}
-            className="tf-pressable inline-flex h-7 items-center rounded-md border border-border px-2.5 font-medium text-muted-foreground hover:text-foreground"
+            className="tf-pressable border-border text-muted-foreground hover:text-foreground inline-flex h-7 items-center rounded-md border px-2.5 font-medium"
           >
             Posponer
           </button>
@@ -119,7 +119,7 @@ export function InspectorAcciones({
           <button
             type="button"
             onClick={onDismiss}
-            className="tf-pressable h-8.5 flex-none rounded-md border border-border px-3 text-tf-body font-medium text-muted-foreground hover:border-destructive/50 hover:text-destructive"
+            className="tf-pressable border-border text-tf-body text-muted-foreground hover:border-destructive/50 hover:text-destructive h-8.5 flex-none rounded-md border px-3 font-medium"
           >
             Descartar
           </button>
@@ -142,7 +142,7 @@ export function InspectorAcciones({
           <CompararBoton
             id={tender.id_externo}
             titulo={tender.titulo}
-            className="tf-pressable inline-flex h-8.5 flex-none items-center gap-1.5 rounded-md border border-border px-3 text-tf-body font-medium text-muted-foreground hover:text-foreground aria-pressed:border-primary-line-strong aria-pressed:bg-primary-soft aria-pressed:text-primary"
+            className="tf-pressable border-border text-tf-body text-muted-foreground hover:text-foreground aria-pressed:border-primary-line-strong aria-pressed:bg-primary-soft aria-pressed:text-primary inline-flex h-8.5 flex-none items-center gap-1.5 rounded-md border px-3 font-medium"
           />
         </div>
         <div className="flex items-center gap-[7px]">
@@ -150,7 +150,7 @@ export function InspectorAcciones({
             type="button"
             onClick={onOpenPursuit}
             disabled={opening}
-            className="h-8.5 flex-1 gap-1.5 text-tf-body font-semibold [&_svg]:size-3.5"
+            className="text-tf-body h-8.5 flex-1 gap-1.5 font-semibold [&_svg]:size-3.5"
           >
             {opening && <Loader2 className="animate-spin" aria-hidden="true" />}
             Abrir oportunidad
@@ -161,7 +161,7 @@ export function InspectorAcciones({
               target="_blank"
               rel="noreferrer"
               aria-label={`${fuenteLinkLabel(tender.fuente, anuncio)}${AVISO_PESTANA_NUEVA}`}
-              className="tf-pressable grid size-8.5 flex-none place-items-center rounded-md border border-border text-muted-foreground hover:text-foreground"
+              className="tf-pressable border-border text-muted-foreground hover:text-foreground grid size-8.5 flex-none place-items-center rounded-md border"
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </a>

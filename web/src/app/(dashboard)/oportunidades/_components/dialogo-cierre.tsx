@@ -1,22 +1,11 @@
 "use client";
 
 import * as React from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { ETIQUETA_CAMPO, Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CamposFechasCierre } from "@/components/pursuits/campos-fechas-cierre";
 import {
   cambiosDeFechas,
@@ -97,9 +86,7 @@ export function DialogoCierre({
   // combinación más frecuente y ponerlas preseleccionadas haría que cerrar sea
   // dar a Aceptar, que es exactamente como se ensucia el informe de pérdidas.
   // Con un único resultado posible no hay nada que elegir, y sí se marca.
-  const [resultado, setResultado] = React.useState<Resultado | null>(
-    resultados.length === 1 ? resultados[0] : null,
-  );
+  const [resultado, setResultado] = React.useState<Resultado | null>(resultados.length === 1 ? resultados[0] : null);
   const [motivo, setMotivo] = React.useState<string>("");
   const [importe, setImporte] = React.useState<string>("");
   const [fechasEditadas, setFechasEditadas] = React.useState<Partial<FechasCierre>>({});
@@ -159,9 +146,8 @@ export function DialogoCierre({
         </DialogDescription>
 
         {soloRetirar ? (
-          <p className="text-muted-foreground mb-4 text-tf-meta">
-            «Ganada» y «Perdida» solo se registran desde «Presentada». Desde esta fase, cerrar es
-            retirarla.
+          <p className="text-muted-foreground text-tf-meta mb-4">
+            «Ganada» y «Perdida» solo se registran desde «Presentada». Desde esta fase, cerrar es retirarla.
           </p>
         ) : (
           <fieldset className="mb-4">
@@ -174,7 +160,7 @@ export function DialogoCierre({
                   aria-pressed={resultado === opcion.key}
                   onClick={() => elegirResultado(opcion.key)}
                   className={cn(
-                    "tf-pressable h-8 flex-1 rounded-md border text-tf-body font-semibold",
+                    "tf-pressable text-tf-body h-8 flex-1 rounded-md border font-semibold",
                     resultado === opcion.key
                       ? opcion.clase
                       : "border-input text-muted-foreground hover:text-foreground",
@@ -215,7 +201,7 @@ export function DialogoCierre({
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-muted-foreground mt-1 text-tf-meta">
+            <p className="text-muted-foreground text-tf-meta mt-1">
               {motivos.find((opcion) => opcion.codigo === motivo)?.ayuda}
             </p>
           </div>
@@ -232,7 +218,7 @@ export function DialogoCierre({
         ) : null}
 
         <div className="flex items-center gap-2">
-          <p className="text-muted-foreground flex-1 text-tf-meta">
+          <p className="text-muted-foreground text-tf-meta flex-1">
             {conFechas && buscandoAdjudicacion
               ? "Buscando la adjudicación publicada…"
               : resultado === "won"
