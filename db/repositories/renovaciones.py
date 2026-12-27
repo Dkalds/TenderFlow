@@ -39,7 +39,6 @@ from db.sql_fragments import (
     exclude_ted_pendiente_sql,
     fecha_fin_origen_sql,
     fecha_fin_sql,
-    organo_normalizado_sql,
     tecnologia_en_csv_sql,
 )
 
@@ -516,26 +515,25 @@ def casan_con_segmentos(
     return casan
 
 
-def vencimientos_ya_avisados_a_organizaciones(
+def cartera_con_aviso(
     organization_ids: Collection[int], licitacion_ids: Collection[str]
 ) -> set[tuple[int, str]]:
-    """Pares ``(organización, contrato)`` cuyo fin ya avisa otra vía de equipo.
+    """Pares ``(organización, contrato)`` de la cartera propia cuyo fin avisa a alguien.
 
-    Dos: su cartera (``pursuit.cartera_vence``) y los contratos de una cuenta
-    que sigue (``cuenta.vencimiento_proximo``). El órgano se compara igual que
-    en ``CuentasRepository.vencimientos_entrando``, que es quien emite ese aviso.
+    ``pursuit.cartera_vence`` sale de la fecha de fin de la cartera y va solo al
+    responsable de la oportunidad: sin fecha, sin responsable o con uno que ya
+    no está en la organización, ese aviso no le llega a nadie del equipo.
     """
     if not organization_ids or not licitacion_ids:
         return set()
-    organizaciones, ids = list(organization_ids), list(licitacion_ids)
     with connect_read() as c:
         filas = c.execute(
-            "SELECT organization_id, licitacion_id FROM contratos_cartera "
-            "WHERE organization_id = ANY(%s) AND licitacion_id = ANY(%s) "
-            "UNION "
-            "SELECT co.organization_id, l.id_externo FROM licitaciones l "
-            f"JOIN cuenta_organos co ON co.organo_norm = {organo_normalizado_sql('l')} "
-            "WHERE co.organization_id = ANY(%s) AND l.id_externo = ANY(%s)",
-            (organizaciones, ids, organizaciones, ids),
+            "SELECT cc.organization_id, cc.licitacion_id FROM contratos_cartera cc "
+            "JOIN pursuits p ON p.id = cc.pursuit_id "
+            "JOIN organization_memberships m ON m.organization_id = cc.organization_id "
+            " AND m.user_id = p.responsible_user_id AND m.status = 'active' "
+            "WHERE cc.organization_id = ANY(%s) AND cc.licitacion_id = ANY(%s) "
+            "  AND cc.fecha_fin_efectiva IS NOT NULL",
+            (list(organization_ids), list(licitacion_ids)),
         ).fetchall()
     return {(int(org), str(lic)) for org, lic in filas}

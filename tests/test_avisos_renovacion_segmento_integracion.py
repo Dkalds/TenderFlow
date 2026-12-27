@@ -273,43 +273,141 @@ def test_quien_dejo_la_organizacion_no_recibe_el_aviso(ana):
 # ── Lo que ya avisa otra vía ─────────────────────────────────────────────────
 
 
-def test_no_repite_lo_que_ya_avisan_favoritos_cuentas_y_cartera(ana):
-    from db.repositories.cuentas import CuentasRepository
+def _oportunidad(org_id: int, licitacion_id: str, status: str, responsable: int | None) -> int:
+    with connect() as c:
+        ((pursuit_id,),) = c.execute(
+            "INSERT INTO pursuits (organization_id, licitacion_id, status, responsible_user_id, "
+            " created_at, updated_at) VALUES (%s, %s, %s, %s, '2026-09-01', '2026-09-01') "
+            "RETURNING id",
+            (org_id, licitacion_id, status, responsable),
+        ).fetchall()
+    return int(pursuit_id)
 
+
+def _en_cartera(
+    org_id: int, licitacion_id: str, *, responsable: int | None, fecha_fin: str | None
+) -> None:
+    pursuit_id = _oportunidad(org_id, licitacion_id, "won", responsable)
+    with connect() as c:
+        c.execute(
+            "INSERT INTO contratos_cartera (organization_id, pursuit_id, licitacion_id, "
+            " fecha_fin_efectiva, created_at, updated_at) "
+            "VALUES (%s, %s, %s, %s, '2026-09-01', '2026-09-01')",
+            (org_id, pursuit_id, licitacion_id, fecha_fin),
+        )
+
+
+def test_guardar_o_preparar_un_contrato_no_calla_su_aviso(ana):
+    """El favorito avisa a 30, 7 y 1 días y la oportunidad no mira el fin: aquí faltan meses."""
     user_id, org_id = ana
-    otro_id, otra_org = _persona("segmento-otro@example.test")
-    _contrato("SEG-NUEVO", _en_meses(5))
     _contrato("SEG-FAVORITO", _en_meses(5))
-    _contrato("SEG-CUENTA", _en_meses(5), organo_contratacion="Ayuntamiento Seguido")
-    _contrato("SEG-CARTERA", _en_meses(5))
+    _contrato("SEG-OPORTUNIDAD", _en_meses(2))
     with connect() as c:
         c.execute(
             "INSERT INTO watchlist_items (user_key, user_id, id_externo, created_at, "
             " organization_id) VALUES ('clave', %s, 'SEG-FAVORITO', '2026-09-01', %s)",
             (user_id, org_id),
         )
-        ((pursuit_id,),) = c.execute(
-            "INSERT INTO pursuits (organization_id, licitacion_id, status, created_at, updated_at) "
-            "VALUES (%s, 'SEG-CARTERA', 'won', '2026-09-01', '2026-09-01') RETURNING id",
-            (org_id,),
-        ).fetchall()
-        c.execute(
-            "INSERT INTO contratos_cartera (organization_id, pursuit_id, licitacion_id, "
-            " created_at, updated_at) VALUES (%s, %s, 'SEG-CARTERA', '2026-09-01', '2026-09-01')",
-            (org_id, pursuit_id),
-        )
+    _oportunidad(org_id, "SEG-OPORTUNIDAD", "preparing", user_id)
+    _regla(user_id, org_id, tecnologia="SAP")
+
+    assert productor.emitir_vencimientos_de_segmentos() == 1
+    assert _ids(_avisos()[0]) == {"SEG-FAVORITO", "SEG-OPORTUNIDAD"}
+
+
+@pytest.fixture()
+def cuenta(ana) -> tuple[int, int]:
+    """Ana, cuya organización sigue como cuenta al «Ayuntamiento Seguido»."""
+    from db.repositories.cuentas import CuentasRepository
+
     CuentasRepository().follow(
-        organization_id=org_id, organo_nombre="AYUNTAMIENTO SEGUIDO", user_id=user_id
+        organization_id=ana[1], organo_nombre="AYUNTAMIENTO SEGUIDO", user_id=ana[0]
     )
-    mia = _regla(user_id, org_id, tecnologia="SAP")
-    suya = _regla(otro_id, otra_org, tecnologia="SAP")
+    return ana
 
-    assert productor.emitir_vencimientos_de_segmentos() == 2
 
+def _contrato_de_cuenta(id_externo: str, fecha_fin: str) -> None:
+    _contrato(id_externo, fecha_fin, organo_contratacion="Ayuntamiento Seguido")
+
+
+def test_seguir_la_cuenta_no_calla_lo_que_su_aviso_no_conto(cuenta):
+    """El de la cuenta solo salta al cruzar los seis meses: antes y después no dice nada."""
+    from services.avisos_outbox import emitir_vencimientos_de_cuentas
+
+    _contrato_de_cuenta("SEG-CUENTA", _en_meses(5))
+    _contrato_de_cuenta("SEG-CUENTA-LEJOS", _en_meses(11))
+    _regla(*cuenta, tecnologia="SAP")
+
+    assert emitir_vencimientos_de_cuentas() == 0
+    assert productor.emitir_vencimientos_de_segmentos() == 1
+    assert _ids(_avisos()[0]) == {"SEG-CUENTA", "SEG-CUENTA-LEJOS"}
+
+
+def test_lo_que_ya_conto_la_cuenta_no_se_repite_hasta_los_tres_meses(cuenta):
+    from services.avisos_outbox import emitir_vencimientos_de_cuentas
+
+    fin = (HOY + timedelta(days=180)).isoformat()
+    _contrato_de_cuenta("SEG-CUENTA", fin)
+    _contrato_de_cuenta("SEG-PRORROGADO", fin)
+    mia = _regla(*cuenta, tecnologia="SAP")
+    otra = _persona("segmento-otro@example.test")
+    suya = _regla(*otra, tecnologia="SAP")
+    assert emitir_vencimientos_de_cuentas() == 2
+    # La cuenta avisó de otro final: del nuevo no ha dicho nada.
+    _mover_fin("SEG-PRORROGADO", _en_meses(9))
+
+    productor.emitir_vencimientos_de_segmentos()
     por_regla = {a["rule_id"]: _ids(a) for a in _avisos()}
-    assert por_regla[mia] == {"SEG-NUEVO"}
-    # Lo que sigue una organización no silencia a otra.
-    assert por_regla[suya] == {"SEG-NUEVO", "SEG-FAVORITO", "SEG-CUENTA", "SEG-CARTERA"}
+    assert por_regla[mia] == {"SEG-PRORROGADO"}
+    # Lo que se avisó a una organización no silencia a otra.
+    assert por_regla[suya] == {"SEG-CUENTA", "SEG-PRORROGADO"}
+
+    # A tres meses la cuenta ya no avisa, y la regla sí.
+    productor.emitir_vencimientos_de_segmentos(HOY + timedelta(days=100))
+    assert "SEG-CUENTA" in _ids([a for a in _avisos() if a["rule_id"] == mia][-1])
+
+
+def test_quien_apago_el_aviso_de_la_cuenta_recibe_el_de_su_regla(cuenta):
+    from db.repositories.notification_preferences import guardar_varias
+    from services.avisos_outbox import emitir_vencimientos_de_cuentas
+
+    _contrato_de_cuenta("SEG-CUENTA", (HOY + timedelta(days=180)).isoformat())
+    _regla(*cuenta, tecnologia="SAP")
+    guardar_varias(cuenta[0], [("cuenta.vencimiento_proximo", "in_app", "off", None)])
+    assert emitir_vencimientos_de_cuentas() == 1
+
+    assert productor.emitir_vencimientos_de_segmentos() == 1
+
+
+def test_la_cartera_propia_queda_fuera_solo_si_alguien_recibe_su_aviso(ana):
+    """`pursuit.cartera_vence` va al responsable: sin él no le llega a nadie."""
+    from services.cartera import emitir_avisos_de_fin
+
+    user_id, org_id = ana
+    baja_id, _ = _persona("segmento-baja@example.test")
+    fin = _en_meses(5)
+    for id_externo, responsable, fecha_fin in (
+        ("SEG-CARTERA", user_id, fin),
+        ("SEG-SIN-RESPONSABLE", None, fin),
+        ("SEG-RESPONSABLE-FUERA", baja_id, fin),
+        ("SEG-SIN-FECHA", user_id, None),
+    ):
+        _contrato(id_externo, fin)
+        _en_cartera(org_id, id_externo, responsable=responsable, fecha_fin=fecha_fin)
+    _regla(user_id, org_id, tecnologia="SAP")
+
+    emitir_avisos_de_fin()
+    productor.emitir_vencimientos_de_segmentos()
+
+    from db.events import get_events_by_type
+
+    de_cartera = {
+        e["payload"]["licitacion_id"]
+        for e in get_events_by_type("pursuit.cartera_vence")
+        if user_id in e["payload"]["destinatarios"]
+    }
+    assert de_cartera == {"SEG-CARTERA"}
+    assert _ids(_avisos()[0]) == {"SEG-SIN-RESPONSABLE", "SEG-RESPONSABLE-FUERA", "SEG-SIN-FECHA"}
 
 
 # ── Una vez ──────────────────────────────────────────────────────────────────
@@ -337,6 +435,37 @@ def test_se_evalua_una_vez_al_dia(ana, monkeypatch):
         productor, "filas_de_reglas_a_evaluar", lambda: pytest.fail("no debía evaluar")
     )
     assert productor.emitir_vencimientos_de_segmentos() == 0
+
+
+def test_dos_pasadas_a_la_vez_avisan_una_vez(ana, monkeypatch):
+    """La segunda arranca cuando la primera ya leyó qué se avisó y aún no ha escrito."""
+    _contrato("SEG-1", _en_meses(5))
+    _regla(*ana, tecnologia="SAP")
+    de_la_otra: list[int] = []
+
+    def _con_otra_pasada_en_medio(**kwargs):
+        monkeypatch.setattr(productor, "vencimientos_de_la_ventana", vencimientos_de_la_ventana)
+        de_la_otra.append(productor.emitir_vencimientos_de_segmentos())
+        return vencimientos_de_la_ventana(**kwargs)
+
+    monkeypatch.setattr(productor, "vencimientos_de_la_ventana", _con_otra_pasada_en_medio)
+    assert productor.emitir_vencimientos_de_segmentos() == 1
+    assert de_la_otra == [0]
+    assert len(_avisos()) == 1
+
+
+def test_una_pasada_que_falla_no_deja_el_dia_sin_evaluar(ana, monkeypatch):
+    _contrato("SEG-1", _en_meses(5))
+    _regla(*ana, tecnologia="SAP")
+
+    def _falla(**_):
+        raise RuntimeError("consulta caída")
+
+    with monkeypatch.context() as m:
+        m.setattr(productor, "vencimientos_de_la_ventana", _falla)
+        with pytest.raises(RuntimeError):
+            productor.emitir_vencimientos_de_segmentos()
+    assert productor.emitir_vencimientos_de_segmentos() == 1
 
 
 def test_una_regla_descansa_entre_avisos_y_no_pierde_lo_que_cruza(ana):

@@ -20,11 +20,17 @@ saber. Se evalúa una vez al día y cada regla avisa como mucho una vez cada
 la fecha con que se avisó, y :func:`_ya_avisado` lo compara. El evento se
 conserva un año desde que se reparte (``RETENTION_DOMAIN_EVENTS_DAYS``), que es
 lo que abarca la ventana más larga.
+
+**Lo que avisan otras vías.** Seguir un contrato o su órgano no lo saca de aquí:
+el favorito avisa a 30, 7 y 1 días del fin y la oportunidad abierta no lo mira.
+Solo se calla lo que ya se contó (:func:`_contados_por_cuentas`) y la cartera
+propia cuando su aviso le llega a alguien (``cartera_con_aviso``).
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+import uuid
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 
 from pydantic import ValidationError
@@ -34,14 +40,16 @@ from db.events import (
     EventoDominio,
     append_domain_event,
     eventos_de_agregados,
-    seguidores_de_licitaciones,
+    vencimientos_contados_por_cuentas,
 )
+from db.job_locks import acquire, release
+from db.repositories import notification_preferences
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.renovaciones import (
     VencimientoVentana,
+    cartera_con_aviso,
     casan_con_segmentos,
     vencimientos_de_la_ventana,
-    vencimientos_ya_avisados_a_organizaciones,
 )
 from db.repositories.watchlist_rules import filas_de_reglas_a_evaluar
 from observability.logging import get_logger
@@ -60,6 +68,13 @@ log = get_logger(__name__)
 EVENTO = "renovacion.en_segmento"
 AGREGADO = "watchlist_rule"
 CURSOR = "outbox_renovaciones_segmento"
+
+#: Lo que retiene el cerrojo una pasada que muere sin soltarlo. La evaluación
+#: son segundos; pasado el plazo, la siguiente la repite.
+TTL_CERROJO_S = 600
+
+#: La ventana de ``cuenta.vencimiento_proximo`` (``avisos_outbox.DIAS_VENCIMIENTO``).
+VENTANA_CUENTA_MESES = 6
 
 #: Meses antes del fin en que se avisa de un contrato. A diferencia de la cartera
 #: propia (6, 3 y 1): el contrato es de otro, y a un año se está a tiempo de
@@ -202,13 +217,29 @@ def emitir_vencimientos_de_segmentos(hoy: date | None = None) -> int:
     """Un ``renovacion.en_segmento`` por regla con contratos por contar.
 
     Una evaluación al día: la pasada del despachador corre varias, y ni las
-    ventanas ni las fechas cambian entre una y otra.
+    ventanas ni las fechas cambian entre una y otra. Con cerrojo, porque el
+    cierre y el cron pueden coincidir: entre leer lo ya avisado y escribir, la
+    otra pasada emitiría lo mismo.
     """
     dia = hoy or datetime.now(UTC).date()
-    cursor = get_cursor(CURSOR) or {}
-    if str(cursor.get("last_seen_updated") or "")[:10] >= dia.isoformat():
+    if _evaluado(dia):
         return 0
+    holder = uuid.uuid4().hex
+    if not acquire(CURSOR, ttl_seconds=TTL_CERROJO_S, holder=holder):
+        return 0
+    try:
+        # Otra vez, ya con el cerrojo: la pasada que lo tenía pudo terminar.
+        return 0 if _evaluado(dia) else _evaluar(dia)
+    finally:
+        release(CURSOR, holder=holder)
 
+
+def _evaluado(dia: date) -> bool:
+    cursor = get_cursor(CURSOR) or {}
+    return str(cursor.get("last_seen_updated") or "")[:10] >= dia.isoformat()
+
+
+def _evaluar(dia: date) -> int:
     reglas = _reglas_que_vigilan()
     previos = eventos_de_agregados(EVENTO, AGREGADO, [r.id for r in reglas])
     descansan = _descansan(previos, dia)
@@ -218,6 +249,29 @@ def emitir_vencimientos_de_segmentos(hoy: date | None = None) -> int:
     return emitidos
 
 
+def _contados_por_cuentas(
+    organization_ids: Iterable[int], licitacion_ids: Collection[str]
+) -> set[tuple[int, int, str, str]]:
+    """``(persona, organización, contrato, fecha de fin)`` que ya contó el aviso de una cuenta.
+
+    Solo si le llegó: ese aviso va a la campana, y quien lo apagó en Ajustes no
+    se ha enterado.
+    """
+    contados = vencimientos_contados_por_cuentas(set(organization_ids), licitacion_ids)
+    apagado = {
+        (user_id, organization_id)
+        for user_id, organization_id in {(c[0], c[1]) for c in contados}
+        if notification_preferences.resolver(
+            user_id,
+            tipo="cuenta.vencimiento_proximo",
+            canal="in_app",
+            organization_id=organization_id,
+        )
+        == "off"
+    }
+    return {c for c in contados if (c[0], c[1]) not in apagado}
+
+
 def _avisar(
     reglas: Sequence[_Regla], previos: Mapping[str, Sequence[EventoDominio]], hoy: date
 ) -> int:
@@ -225,17 +279,10 @@ def _avisar(
     ids = list(dict.fromkeys(f["licitacion_id"] for f in filas))
     casan = _casan(dict.fromkeys(r.segmento for r in reglas), ids)
 
-    # De un contrato que la persona sigue, o que ya vigila su equipo por la
-    # cuenta o la cartera, avisan esos avisos, que son más concretos.
     candidatos = set().union(*casan.values())
-    seguidos = {
-        (fila["user_id"], licitacion_id)
-        for licitacion_id, seguidores in seguidores_de_licitaciones(candidatos).items()
-        for fila in seguidores
-    }
-    del_equipo = vencimientos_ya_avisados_a_organizaciones(
-        {r.organization_id for r in reglas}, candidatos
-    )
+    organizaciones = {r.organization_id for r in reglas}
+    propios = cartera_con_aviso(organizaciones, candidatos)
+    por_cuentas = _contados_por_cuentas(organizaciones, candidatos)
 
     emitidos = 0
     for regla in reglas:
@@ -251,8 +298,18 @@ def _avisar(
                 ),
                 hoy,
             )
-            if (regla.user_id, contrato["licitacion_id"]) not in seguidos
-            and (regla.organization_id, contrato["licitacion_id"]) not in del_equipo
+            if (regla.organization_id, contrato["licitacion_id"]) not in propios
+            # Lo que contó la cuenta a seis meses no calla el aviso de los tres.
+            and not (
+                contrato["ventana_meses"] >= VENTANA_CUENTA_MESES
+                and (
+                    regla.user_id,
+                    regla.organization_id,
+                    contrato["licitacion_id"],
+                    contrato["fecha_fin"],
+                )
+                in por_cuentas
+            )
             and not _ya_avisado(contrato, contados.get(contrato["licitacion_id"], ()))
         ]
         if contratos:

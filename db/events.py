@@ -290,6 +290,40 @@ def eventos_de_agregados(
     return por_agregado
 
 
+def vencimientos_contados_por_cuentas(
+    organization_ids: Collection[int], licitacion_ids: Collection[str]
+) -> set[tuple[int, int, str, str]]:
+    """``(persona, organización, contrato, fecha de fin)`` de cada ``cuenta.vencimiento_proximo``.
+
+    El agregado de ese evento es ``<cuenta>:<contrato>``. Por el pool de
+    escritura, como :func:`get_events`: su productor corre justo antes que quien
+    la llama, en la misma pasada.
+    """
+    if not organization_ids or not licitacion_ids:
+        return set()
+    with connect() as c:
+        filas = c.execute(
+            "SELECT organization_id, payload_json FROM domain_events "
+            "WHERE event_type = 'cuenta.vencimiento_proximo' AND organization_id = ANY(%s) "
+            "  AND substr(aggregate_id, strpos(aggregate_id, ':') + 1) = ANY(%s)",
+            (list(organization_ids), list(licitacion_ids)),
+        ).fetchall()
+    contados: set[tuple[int, int, str, str]] = set()
+    for organization_id, payload_json in filas:
+        payload = json.loads(str(payload_json))
+        contados.update(
+            (
+                int(seguidor["user_id"]),
+                int(organization_id),
+                str(payload.get("licitacion_id")),
+                str(payload.get("fecha_fin")),
+            )
+            for seguidor in payload.get("seguidores") or []
+            if seguidor.get("user_id") is not None
+        )
+    return contados
+
+
 def agregados_pendientes(event_type: str, aggregate_type: str) -> set[str]:
     """Agregados con un evento de ese tipo que el despachador aún no repartió.
 

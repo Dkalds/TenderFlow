@@ -617,8 +617,12 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Al revés: desde Renovaciones, con filtros puestos, «Avisarme de este segmento»
   abre la regla rellena y dice lo que no cabe en ella.
 - Un contrato no se repite, salvo que entre en una ventana más urgente o una
-  prórroga larga le ponga otro final. No llegan los que ya sigues, los de una
-  cuenta seguida ni los de tu cartera: de esos avisan los suyos.
+  prórroga larga le ponga otro final. Guardarlo en favoritos o preparar su
+  oportunidad no lo calla.
+- No llega otra vez a seis meses lo que ya te contó el aviso de una cuenta que
+  sigues. Tampoco lo que tu organización tiene en cartera con un responsable
+  activo y fecha de fin: de eso avisa la cartera, solo a esa persona, a 6, 3 y
+  1 meses.
 - Se apaga en Ajustes › Notificaciones, o pausando la regla.
 
 ### CU-44 — Saber si a ese precio se gana dinero
