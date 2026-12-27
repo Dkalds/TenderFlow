@@ -75,7 +75,7 @@ docker compose up -d postgres
 
 `make dev` instala las dependencias de desarrollo y el pre-commit. Extras
 opcionales de `pyproject.toml`: `[ml]` (embeddings con sentence-transformers,
-~2 GB por PyTorch), `[llm]`, `[crypto]`.
+~2 GB por PyTorch), `[llm]`.
 
 Para arrancar las piezas por separado:
 

@@ -29,13 +29,6 @@ llm = [
 ml = [
     "sentence-transformers>=2.2.0,<7",
 ]
-# Cifrado de webhooks y secretos derivados.
-# Instalar con: pip install tenderflow[crypto]
-crypto = [
-    # Suelo alineado con requirements.in: por debajo de 50.0.0 el extra
-    # arrastraría CVE-2026-69247/69248/69249 (ver nota allí).
-    "cryptography>=50.0.0,<51",
-]
 # No hay extra `pliegos` desde 2026-11-19: el lector de PDF está en requirements.in, y DOCX
 # y OpenDocument se leen con la biblioteca estándar (scraper/document_fetcher.py).
 # El OCR (ocrmypdf) es un binario del sistema que instala pliegos.yml.
