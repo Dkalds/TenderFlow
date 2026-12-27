@@ -12,29 +12,10 @@
 import { SectionTitle } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import type { Schemas } from "@/lib/api-types";
-import { formatDate } from "@/lib/utils";
+import { estadoDeVigencia } from "@/lib/vigencia";
 import { TIPO_DOCUMENTO_LABELS } from "../_lib/etiquetas";
 
 type Vigencia = Schemas["VigenciaDocumento"];
-type Tono = "destructive" | "warning" | "success" | "neutral";
-
-/** Qué se dice de cada estado, con su tono. */
-export function estadoDeVigencia(vigencia: Vigencia): { texto: string; tono: Tono } {
-  const dias = vigencia.dias_restantes;
-  const fecha = formatDate(vigencia.vigente_hasta);
-  switch (vigencia.estado) {
-    case "caducado":
-      return { texto: `Caducado el ${fecha}`, tono: "destructive" };
-    case "caduca_pronto":
-      if (dias === 0) return { texto: "Caduca hoy", tono: "warning" };
-      if (dias === 1) return { texto: "Caduca mañana", tono: "warning" };
-      return { texto: `Caduca en ${dias} días`, tono: "warning" };
-    case "vigente":
-      return { texto: `Vigente hasta el ${fecha}`, tono: "success" };
-    case "sin_caducidad":
-      return { texto: "Sin caducidad declarada", tono: "neutral" };
-  }
-}
 
 export function OrganizacionVigencias({ vigencias }: { vigencias: Vigencia[] }) {
   if (vigencias.length === 0) return null;

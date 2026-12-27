@@ -142,7 +142,9 @@ Decisión en [ADR-034](adr/ADR-034-rls-por-tenant.md); migración
    `new row violates row-level security policy`.
 
 Sin ámbito (scheduler, scripts, migraciones, backups) las políticas son paso
-franco: la variable no está, o está a `''`, y se ve todo. Las filas legadas
+franco: la variable no está, o está a `''`, y se ve todo. Tres tablas son
+estrictas y sin ámbito no enseñan ninguna fila: `pursuit_attachment_chunks`,
+`pursuit_cost_lines` y `organization_documents`. Las filas legadas
 con `organization_id NULL` siguen visibles desde cualquier ámbito. Una
 operación que deba cruzar organizaciones dentro de una petición acotada lo
 declara con `tenant_scope(None)` (hoy: `services/organizations.py::claim_legacy_scope`).
@@ -362,7 +364,7 @@ en el log — es un bug del llamante, no un motivo para perder el rastro.
 
 | Familia | Eventos | Dónde se escriben |
 |---|---|---|
-| `org.*` | `created`, `deleted`, `settings_updated`, `nifs_updated`, `capabilities_updated`, `member_added`, `member_role_changed`, `member_removed`, `ownership_transferred`, `left`, `invitation_sent`, `invitation_resent`, `invitation_revoked`, `invitation_accepted`, `mcp_client_connected`, `mcp_client_disconnected` | `api/routes/pursuits.py`, `organization_settings.py`, `organizations_capacidad.py`, `_me_cuenta.py` y `mcp_server/auth/proveedor.py` |
+| `org.*` | `created`, `deleted`, `settings_updated`, `nifs_updated`, `capabilities_updated`, `member_added`, `member_role_changed`, `member_removed`, `ownership_transferred`, `left`, `invitation_sent`, `invitation_resent`, `invitation_revoked`, `invitation_accepted`, `mcp_client_connected`, `mcp_client_disconnected`, `document_uploaded`, `document_updated`, `document_deleted` | `api/routes/pursuits.py`, `organization_settings.py`, `organizations_capacidad.py`, `_me_cuenta.py` y `mcp_server/auth/proveedor.py`; los de la biblioteca de documentos, `db/repositories/organization_documents.py`, en la misma transacción que el cambio y con el id y el tipo, nunca el título ni el nombre del fichero |
 | `auth.*` | `login_success`, `login_failed`, `logout`, `logout_all`, `password_reset_requested`, `password_reset_completed`, `password_changed`, `totp_enabled`, `totp_disabled`, `totp_recovery_codes_regenerated`, `session_revoked`, `mcp_client_revoked` | `api/routes/auth.py`, `api/routes/me.py`, `api/routes/_me_cuenta.py` y `services/password_reset.py` (la solicitud de recuperación, que se registra después de responder) |
 | `api_key.*` | `created`, `rotated`, `revoked` | `api/routes/_me_keys.py` las personales y `api/routes/organization_api_keys.py` las de organización (con `resource=org:<id>`); `revoked` también lo emite la revocación por Secret Scanning de GitHub (`api/routes/security.py`) |
 | `export.*` | `downloaded`, `calendar_link_created` | `api/routes/exports.py` |

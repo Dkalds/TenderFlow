@@ -145,6 +145,7 @@ function LoQueSeBorra({ resumen }: { resumen: ResumenDeBorrado }) {
       <li>{recuento(resumen.oportunidades ?? 0, "oportunidad", "oportunidades")}</li>
       <li>{recuento(resumen.comentarios ?? 0, "comentario", "comentarios")}</li>
       <li>{recuento(resumen.adjuntos ?? 0, "adjunto", "adjuntos")}</li>
+      <li>{recuento(resumen.documentos ?? 0, "documento de la biblioteca", "documentos de la biblioteca")}</li>
       <li>{miembros(resumen.miembros ?? 0)}</li>
     </ul>
   );

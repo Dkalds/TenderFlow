@@ -22,6 +22,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Panel, PanelEmpty, PanelError, PanelLoading, ROTULO_DATO, SectionTitle } from "@/components/console/panel";
 import { formatDate } from "@/components/pursuits/pursuit-presenters";
+import { SugerenciaBiblioteca } from "@/components/pursuits/sugerencia-biblioteca";
 import { useOrganizationMembers } from "@/hooks/use-organization";
 import { useTenderFactSheetExtraction } from "@/hooks/use-tender-fact-sheet";
 import { cn } from "@/lib/utils";
@@ -153,6 +154,7 @@ export function KitPresentacionPanel({
                                 : null}
                               {item.tarea_vence ? ` · vence ${formatDate(item.tarea_vence)}` : null}
                             </p>
+                            {!item.listo && <SugerenciaBiblioteca pursuitId={pursuitId} organizationId={organizationId} pedido={item.nombre} />}
                           </div>
                         </div>
                         <div className="sm:w-52">

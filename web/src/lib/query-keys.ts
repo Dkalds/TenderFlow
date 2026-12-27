@@ -104,6 +104,15 @@ export const documentosKeys = {
   byLicitacion: (licitacionId: string) => ["documentos", licitacionId] as const,
 };
 
+/**
+ * Biblioteca de documentos de la organización (`GET /organizations/{id}/documentos`,
+ * CU-45). La leen Equipo, los adjuntos de una oportunidad y su kit.
+ */
+export const bibliotecaKeys = {
+  all: ["biblioteca"] as const,
+  lista: (organizationId: number | null | undefined) => ["biblioteca", organizationId] as const,
+};
+
 export const eventosKeys = {
   all: ["eventos"] as const,
   byLicitacion: (licitacionId: string) => ["eventos", licitacionId] as const,

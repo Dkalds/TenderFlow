@@ -585,6 +585,22 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Cualquier propietario o administrador la rota o la revoca. Si no queda nadie
   que la gestione, se apaga.
 
+### CU-45 — Guardar una vez los documentos que se repiten en cada oferta
+
+- **Quién:** equipo de preventa. **Dónde:** Equipo › Organización, «Biblioteca de
+  documentos», y la ficha de la oportunidad.
+- Sube certificados, currículos y memorias con su tipo y su vigencia, los filtra,
+  los corrige y los descarga. Lo caducado y lo que caduca pronto se avisa.
+- Un certificado que se llama como una certificación declarada en el perfil de
+  capacidad aparece como su documento.
+- En una oportunidad, «Añadir de la biblioteca» copia el documento como adjunto.
+  Si el kit de presentación pide algo que está en la biblioteca, lo ofrece y avisa
+  si ha caducado; marcarlo como listo sigue siendo cosa de una persona.
+- Borrar un documento borra también su fichero. Las copias ya añadidas a una
+  oferta se quedan. Al borrar la organización se borra todo.
+- Quien solo lee los ve y los descarga, pero no sube, corrige ni borra; otra
+  organización no los alcanza ni por su identificador.
+
 ### CU-50 — Preguntar por tu trabajo desde tu propio asistente
 
 - **Quién:** cualquier miembro de una organización, con su Claude u otro asistente
@@ -646,8 +662,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-39** Empezar la memoria técnica en Word desde el guion | [test_escenario_memoria_tecnica.py](../tests/test_escenario_memoria_tecnica.py) | — | [test_unit_memoria_docx.py](../tests/test_unit_memoria_docx.py)<br>[guion-oferta.test.tsx](../web/src/components/pliego/__tests__/guion-oferta.test.tsx) |
 | **CU-40** Presentar una oportunidad en el comité | — | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [presentacion-comite.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/presentacion-comite.test.tsx) |
 | **CU-41** Integrar los sistemas del equipo con una clave que no es de nadie | [test_escenario_claves_de_organizacion.py](../tests/test_escenario_claves_de_organizacion.py) | — | [claves-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/claves-organizacion-card.test.tsx) |
+| **CU-45** Guardar una vez los documentos que se repiten en cada oferta | [test_escenario_biblioteca.py](../tests/test_escenario_biblioteca.py) (x5) | — | [biblioteca-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/biblioteca-card.test.tsx)<br>[adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx)<br>[kit-presentacion.test.tsx](../web/src/components/pursuits/__tests__/kit-presentacion.test.tsx) |
 | **CU-50** Preguntar por tu trabajo desde tu propio asistente | [test_escenario_asistente_propio.py](../tests/test_escenario_asistente_propio.py) | — | [test_mcp_perfil_cliente.py](../tests/test_mcp_perfil_cliente.py)<br>[test_mcp_perfil_cliente_integration.py](../tests/test_mcp_perfil_cliente_integration.py) |
 
-**42 casos**, 42 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**43 casos**, 43 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

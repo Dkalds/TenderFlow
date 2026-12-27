@@ -117,13 +117,14 @@ _CUERPO_413: Message = {"type": "http.response.body", "body": _MaxBodyMiddleware
 _RUTA_ADJUNTOS = "/api/v1/pursuits/7/adjuntos"
 
 
-def test_un_adjunto_de_mas_de_1_mib_llega_a_la_ruta() -> None:
-    """La subida de adjuntos admite el tope del adjunto, no el de un JSON.
+@pytest.mark.parametrize("ruta", [_RUTA_ADJUNTOS, "/api/v1/organizations/7/documentos"])
+def test_un_adjunto_de_mas_de_1_mib_llega_a_la_ruta(ruta: str) -> None:
+    """La subida de un fichero propio admite su tope, no el de un JSON.
 
     Con el tope general, el 413 salía del middleware y ningún fichero mayor de
     1 MiB podía subirse, aunque la política anuncia 25.
     """
-    app, enviados = _enviar_troceado("POST", [b"x" * TROZO] * 8, _RUTA_ADJUNTOS)
+    app, enviados = _enviar_troceado("POST", [b"x" * TROZO] * 8, ruta)
 
     assert [m["status"] for m in _inicios(enviados)] == [200]
     assert app.bytes_recibidos == 8 * TROZO

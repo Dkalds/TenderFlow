@@ -63,6 +63,21 @@ datos había que deducirlas leyendo el esquema.
 | **Quién es el responsable** | **La organización cliente**, no la plataforma. La plataforma es **encargada** (ver el [anexo de encargo](anexo-encargo-tratamiento.md)). |
 | **Plazo** | Mientras la organización exista. Su borrado se lleva el dato corporativo; el dato personal de cada miembro sobrevive con ellos, según [ADR-030 §D](../adr/ADR-030-identidad-user-id-y-oidc.md). |
 
+#### Biblioteca de documentos
+
+Dentro de este tratamiento, la organización puede guardar documentos que
+reutiliza entre ofertas (`organization_documents`):
+
+| | |
+|---|---|
+| **Categorías de datos** | Lo que contenga cada fichero. Uno de los tipos es el **currículum**, así que es de esperar dato personal de terceros —identificación, formación y experiencia— que pueden no tener cuenta. Además: título, nombre del fichero, vigencia, quién lo subió y cuándo. |
+| **Quién accede** | Los miembros activos de la organización. El rol de solo lectura descarga, pero no sube ni borra. |
+| **Plazo** | Hasta que alguien lo borra o se borra la organización. Borrarlo elimina el fichero del almacén y la fila, sin borrado lógico. **Las copias ya añadidas a una oportunidad son adjuntos aparte y se quedan**: para suprimir a una persona hay que retirarlas también, y un adjunto retirado conserva su binario hasta que se borra la organización. |
+| **Qué no se hace** | No se indexan ni se envían a un modelo. El título y el nombre del fichero no van a los logs ni al rastro de auditoría. |
+
+La organización personal no puede guardar documentos: borrar la cuenta la
+conserva, y un currículum quedaría sin nadie que pudiera borrarlo.
+
 ### 2.4 Telemetría de producto y errores de cliente
 
 | | |

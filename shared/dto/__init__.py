@@ -40,6 +40,7 @@ parche para eso; el paquete las sustituye:
 - ``analitica``: cobertura de métricas y dosier competitivo.
 - ``organizaciones``: miembros, configuración, invitaciones y auditoría.
 - ``capacidad``: NIF, documentación y solvencia de la organización.
+- ``biblioteca``: documentos que la organización reutiliza entre ofertas.
 - ``cuentas``: cuentas objetivo, etiquetas y calendario.
 - ``pursuits``: oportunidades, comentarios, métricas y calidad del Radar.
 - ``agenda``: la agenda de Mi Pipeline.
@@ -96,6 +97,12 @@ from shared.dto.analitica import (
     CompetitiveCompanyYearDTO,
     EventoProductoIn,
     SenalClasificadorDTO,
+)
+from shared.dto.biblioteca import (
+    CertificacionEnlazada,
+    DocumentoBibliotecaIn,
+    DocumentoBibliotecaOut,
+    TipoDocumentoBiblioteca,
 )
 from shared.dto.capacidad import (
     EstadoVigencia,
@@ -300,6 +307,7 @@ __all__ = [
     "BloquePublicacionesCuenta",
     "BloqueVencimientosCuenta",
     "CalendarioEnlace",
+    "CertificacionEnlazada",
     "ClaseSolvenciaOficial",
     "CoberturaMetricaDTO",
     "CompetitiveCompanyActaCriterioDTO",
@@ -337,6 +345,8 @@ __all__ = [
     "CursorPaginatedResponseWithTotal",
     "DetailMessage",
     "DiferenciaCriterio",
+    "DocumentoBibliotecaIn",
+    "DocumentoBibliotecaOut",
     "Error",
     "ErrorDeValidacion",
     "EstadoDelPipeline",
@@ -437,6 +447,7 @@ __all__ = [
     "SessionsRevoked",
     "StatusMessage",
     "StatusOk",
+    "TipoDocumentoBiblioteca",
     "TotalCount",
     "VencimientoCuenta",
     "VigenciaDocumento",

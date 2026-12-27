@@ -298,6 +298,36 @@ NUEVAS: dict[str, str] = {
         "Se miró POST /me/keys/rotate, que exige ser el dueño de la clave. Rotar la de la "
         "organización es lo que toca justo cuando quien la creó ya no está."
     ),
+    # ── Biblioteca de documentos de la organización (CU-45) ─────────────────
+    "GET /api/v1/organizations/{organization_id}/documentos": (
+        "Se miró GET /pursuits/{id}/adjuntos, que cuelga de una oportunidad y muere con "
+        "ella, y GET /organizations/{id}/capabilities, que declara certificaciones sin "
+        "fichero. El documento que se repite en cada oferta no tenía dónde vivir."
+    ),
+    "POST /api/v1/organizations/{organization_id}/documentos": (
+        "Se miró POST /pursuits/{id}/adjuntos: exige una oportunidad y no lleva tipo, título "
+        "ni vigencia. Comparte sus reglas de fichero y su cuota, no su dueño."
+    ),
+    "PATCH /api/v1/organizations/{organization_id}/documentos/{documento_id}": (
+        "Se miró PUT /organizations/{id}/capabilities, que reescribe el perfil entero y no "
+        "sabe de ficheros. Sin esta, renovar una fecha obligaba a borrar y volver a subir."
+    ),
+    "DELETE /api/v1/organizations/{organization_id}/documentos/{documento_id}": (
+        "Se miró DELETE /pursuits/adjuntos/{id}, que es un borrado lógico y conserva el "
+        "binario (v131). Aquí puede haber currículos: se borra de verdad."
+    ),
+    "GET /api/v1/organizations/{organization_id}/documentos/{documento_id}/enlace": (
+        "Se miró GET /pursuits/adjuntos/{id}/enlace: autoriza por la oportunidad y firma otro "
+        "dominio; con el mismo, el enlace de un adjunto abriría un documento con su id."
+    ),
+    "GET /api/v1/organizations/{organization_id}/documentos/{documento_id}/descargar": (
+        "Se miró GET /pursuits/adjuntos/{id}/descargar: lee pursuit_attachments y su firma no "
+        "vale para un documento de la biblioteca, que es justo lo que se busca."
+    ),
+    "POST /api/v1/pursuits/{pursuit_id}/adjuntos/desde-biblioteca": (
+        "Se miró POST /pursuits/{id}/adjuntos, cuyo cuerpo es el fichero crudo: usarlo "
+        "obligaría a bajar el documento al navegador y volver a subirlo."
+    ),
 }
 
 

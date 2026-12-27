@@ -25,6 +25,7 @@
 
 import { Aviso, PanelEmpty } from "@/components/console/panel";
 import { type OrganizacionActiva, type Organization } from "@/hooks/use-organization";
+import { BibliotecaCard } from "./biblioteca-card";
 import { CicloOrganizacion } from "./ciclo-organizacion";
 import { InformeSemanalCard } from "./informe-semanal-card";
 import { OrganizacionCapacidadCard } from "./organizacion-capacidad-card";
@@ -68,6 +69,7 @@ export function OrganizacionTab({
         <>
           <OrganizacionNifsCard organizationId={organizationId} canManage={canManage} />
           <OrganizacionCapacidadCard organizationId={organizationId} canManage={canManage} />
+          <BibliotecaCard organizationId={organizationId} />
           <PlantillaTareasCard organizationId={organizationId} />
           <ProbabilidadesEtapaCard organizationId={organizationId} canManage={canManage} />
         </>

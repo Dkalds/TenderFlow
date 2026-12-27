@@ -1,0 +1,15 @@
+{
+  "id": 12,
+  "pursuit_id": 3,
+  "organization_id": 7,
+  "filename": "iso.pdf",
+  "content_type": "application/pdf",
+  "size_bytes": 2048,
+  "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "uploaded_by_user_id": 2,
+  "uploaded_by_name": "Marta Díaz",
+  "indexable": false,
+  "index_status": null,
+  "index_error": null,
+  "created_at": "2026-12-26T10:00:00Z"
+}

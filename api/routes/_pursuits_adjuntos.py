@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
-from urllib.parse import quote, unquote
+from collections.abc import Iterator
+from contextlib import contextmanager
+from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
 from api.concurrency import run_db
+from api.routes._ficheros import (
+    NombreDeFichero,
+    errores_de_fichero,
+    leer_fichero,
+    servir_fichero,
+)
 from api.routes._pursuits_schemas import (
+    PursuitAttachmentFromLibraryIn,
     PursuitAttachmentIndexableIn,
     PursuitAttachmentLink,
     PursuitAttachmentOut,
@@ -22,19 +31,6 @@ from shared.identity import Principal
 #: Rutas bajo ``/pursuits/adjuntos/*`` (deben declararse antes de ``/pursuits/{pursuit_id}``).
 static_router = APIRouter()
 router = APIRouter()
-
-
-def _content_disposition(nombre: str) -> str:
-    """``attachment`` con el nombre en ASCII y, entero, en ``filename*`` (RFC 5987).
-
-    Las cabeceras de respuesta viajan en Latin-1: un ``filename="Oferta Łódź.pdf"``
-    a secas no se puede ni escribir y la descarga respondía 500. El nombre
-    saneado admite cualquier letra (``\\w`` Unicode), así que no basta con
-    confiar en él. El navegador prefiere ``filename*``; el ``filename`` en ASCII
-    queda para quien no lo entienda.
-    """
-    ascii_ = nombre.encode("ascii", "replace").decode("ascii").replace('"', "_")
-    return f"attachment; filename=\"{ascii_}\"; filename*=UTF-8''{quote(nombre, safe='')}"
 
 
 @static_router.get("/pursuits/adjuntos/politica", response_model=PursuitAttachmentPolicy)
@@ -142,11 +138,7 @@ async def get_adjunto_descarga(
         raise HTTPException(status_code=404, detail="Adjunto no encontrado.")
 
     fila, contenido = resultado
-    return Response(
-        content=contenido,
-        media_type=str(fila["content_type"]),
-        headers={"Content-Disposition": _content_disposition(str(fila["filename"]))},
-    )
+    return servir_fichero(contenido, content_type=fila["content_type"], filename=fila["filename"])
 
 
 @static_router.put(
@@ -265,16 +257,7 @@ async def get_pursuit_adjuntos(
 async def post_pursuit_adjunto(
     request: Request,
     pursuit_id: int,
-    x_filename: str = Header(
-        alias="X-Filename",
-        # Tres veces los 255 del nombre guardado: codificado como URI, cada
-        # carácter no ASCII ocupa hasta tres `%XX`.
-        max_length=1024,
-        description=(
-            "Nombre original del fichero, codificado como componente de URI "
-            "(`encodeURIComponent`). Se decodifica y se sanea antes de guardarlo."
-        ),
-    ),
+    x_filename: NombreDeFichero,
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_any_auth),
 ) -> PursuitAttachmentOut:
@@ -293,32 +276,11 @@ async def post_pursuit_adjunto(
     U+2014), y un nombre con tilde llegaba según cómo lo serializara cada
     cliente. Un nombre sin `%` se decodifica a sí mismo, así que el cliente que
     lo mande en claro sigue funcionando.
-
-    El tamaño se comprueba **dos veces**: contra `Content-Length` antes de leer
-    —para no traer 500 MB a memoria y rechazarlos después— y contra los bytes
-    reales, porque la cabecera la escribe el cliente.
     """
-    from db.repositories.pursuit_attachments import PursuitAttachmentExists
-    from services.pursuit_attachments import (
-        MAX_BYTES,
-        AttachmentError,
-        AttachmentStoreUnavailable,
-        AttachmentTooLarge,
-        AttachmentTypeRejected,
-        subir,
-    )
+    from services.pursuit_attachments import subir
 
-    declarado = request.headers.get("content-length")
-    if declarado and declarado.isdigit() and int(declarado) > MAX_BYTES:
-        raise HTTPException(
-            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail=f"El fichero declara {declarado} bytes y el tope es {MAX_BYTES}.",
-        )
-
-    datos = await request.body()
-    content_type = request.headers.get("content-type") or ""
-
-    try:
+    content_type, datos = await leer_fichero(request)
+    with _errores_de_adjunto():
         fila = await run_db(
             subir,
             int(ctx["user_id"]),
@@ -328,8 +290,57 @@ async def post_pursuit_adjunto(
             data=datos,
             organization_id=organization_id,
         )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    if fila is None:
+        raise HTTPException(status_code=404, detail="Oportunidad no encontrada.")
+    return PursuitAttachmentOut.model_validate(fila)
+
+
+@router.post(
+    "/pursuits/{pursuit_id}/adjuntos/desde-biblioteca",
+    response_model=PursuitAttachmentOut,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        403: {"description": "No perteneces a esa organización, o eres viewer"},
+        404: {"description": "La oportunidad o el documento no son de tu organización"},
+        409: {"description": "Ese mismo fichero ya está adjunto aquí"},
+        413: {"description": "Supera el tope de la organización"},
+        503: {"description": "El almacén de documentos no está disponible"},
+    },
+)
+async def post_pursuit_adjunto_desde_biblioteca(
+    pursuit_id: int,
+    body: PursuitAttachmentFromLibraryIn,
+    organization_id: int | None = Query(default=None, ge=1),
+    ctx: Principal = Depends(require_any_auth),
+) -> PursuitAttachmentOut:
+    """Copia un documento de la biblioteca de la organización como adjunto.
+
+    Es una copia: borrar después el original no toca la oferta. El fichero no
+    vuelve a pasar por el navegador.
+    """
+    from services.biblioteca import adjuntar
+
+    with _errores_de_adjunto():
+        fila = await run_db(
+            adjuntar,
+            int(ctx["user_id"]),
+            pursuit_id,
+            body.documento_id,
+            organization_id=organization_id,
+        )
+    if fila is None:
+        raise HTTPException(status_code=404, detail="Ese documento ya no está en la biblioteca.")
+    return PursuitAttachmentOut.model_validate(fila)
+
+
+@contextmanager
+def _errores_de_adjunto() -> Iterator[None]:
+    """Los rechazos de :func:`errores_de_fichero` y los de colgarlo de una oportunidad."""
+    from db.repositories.pursuit_attachments import PursuitAttachmentExists
+
+    try:
+        with errores_de_fichero():
+            yield
     except PursuitNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except PursuitAttachmentExists as exc:
@@ -337,17 +348,3 @@ async def post_pursuit_adjunto(
             status_code=409,
             detail="Ese mismo fichero ya está adjunto a esta oportunidad.",
         ) from exc
-    except AttachmentStoreUnavailable as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except AttachmentTooLarge as exc:
-        raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail=str(exc)) from exc
-    except AttachmentTypeRejected as exc:
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=str(exc)
-        ) from exc
-    except AttachmentError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-    if fila is None:
-        raise HTTPException(status_code=404, detail="Oportunidad no encontrada.")
-    return PursuitAttachmentOut.model_validate(fila)

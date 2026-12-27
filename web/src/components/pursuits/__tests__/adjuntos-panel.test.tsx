@@ -48,10 +48,29 @@ const ADJUNTO = {
   created_at: "2026-10-01T10:00:00Z",
 };
 
-function servir({ politica = POLITICA, adjuntos = [ADJUNTO] }: { politica?: unknown; adjuntos?: unknown[] } = {}) {
+const DE_BIBLIOTECA = {
+  id: 40,
+  organization_id: 7,
+  tipo: "certificado",
+  titulo: "ISO 27001",
+  vigente_hasta: "2026-01-31",
+  estado: "caducado",
+  filename: "iso.pdf",
+  content_type: "application/pdf",
+  size_bytes: 2048,
+  sha256: "b".repeat(64),
+  created_at: "2026-10-01T10:00:00Z",
+};
+
+function servir({
+  politica = POLITICA,
+  adjuntos = [ADJUNTO],
+  biblioteca = [DE_BIBLIOTECA],
+}: { politica?: unknown; adjuntos?: unknown[]; biblioteca?: unknown[] } = {}) {
   const fetchMock = vi.fn((...call: unknown[]) => {
     const url = callUrl(call);
     const metodo = callMethod(call);
+    if (url === "/api/v1/organizations/7/documentos") return Promise.resolve(jsonResponse(biblioteca));
     if (url.startsWith("/api/v1/pursuits/adjuntos/politica")) return Promise.resolve(jsonResponse(politica));
     if (url.startsWith("/api/v1/pursuits/3/adjuntos") && metodo === "POST") {
       return Promise.resolve(jsonResponse(ADJUNTO, 201));
@@ -97,6 +116,48 @@ afterEach(() => {
   toast.success.mockClear();
   toast.error.mockClear();
   guardarFichero.mockClear();
+});
+
+describe("Añadir de la biblioteca (CU-45)", () => {
+  it("no la pide hasta abrirla, avisa de lo caducado y manda copiar el documento", async () => {
+    const fetchMock = servir();
+    montar();
+    const abrir = await screen.findByRole("button", { name: "Añadir de la biblioteca" });
+    expect(abrir).toHaveAttribute("aria-expanded", "false");
+    expect(llamadas(fetchMock, "GET", "/api/v1/organizations/7/documentos")).toHaveLength(0);
+
+    fireEvent.click(abrir);
+    const region = await screen.findByRole("region", { name: /Biblioteca de documentos/ });
+    expect(await within(region).findByText("ISO 27001")).toBeInTheDocument();
+    expect(within(region).getByText(/^Caducad/)).toBeInTheDocument();
+    fireEvent.click(within(region).getByRole("button", { name: "Añadir ISO 27001 a los adjuntos" }));
+
+    const ruta = "/api/v1/pursuits/3/adjuntos/desde-biblioteca";
+    await waitFor(() => expect(llamadas(fetchMock, "POST", ruta)).toHaveLength(1));
+    const [url, init] = llamadas(fetchMock, "POST", ruta)[0] as [string, RequestInit];
+    expect(url).toBe(`${ruta}?organization_id=7`);
+    expect(JSON.parse(String(init.body))).toEqual({ documento_id: 40 });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("«ISO 27001» añadido a los adjuntos"));
+  });
+
+  it("no ofrece añadir otra vez el mismo fichero", async () => {
+    servir({ biblioteca: [{ ...DE_BIBLIOTECA, sha256: ADJUNTO.sha256 }] });
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Añadir de la biblioteca" }));
+
+    expect(await screen.findByText("Ya está en los adjuntos")).toBeInTheDocument();
+  });
+
+  it("vacía, lleva a donde se llena", async () => {
+    servir({ biblioteca: [] });
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Añadir de la biblioteca" }));
+
+    expect(await screen.findByRole("link", { name: "Ir a la biblioteca" })).toHaveAttribute(
+      "href",
+      "/equipo?tab=organizacion",
+    );
+  });
 });
 
 describe("AdjuntosPanel", () => {
