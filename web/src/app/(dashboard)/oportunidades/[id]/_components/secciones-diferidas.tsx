@@ -109,7 +109,7 @@ function PestanaPrecio({ pursuit }: { pursuit: Pursuit }) {
     actualizar.mutate(
       { offer_price_eur: precio, expected_version: pursuit.version },
       {
-        onSuccess: () => toast.success(`Oferta prevista: ${formatCurrency(precio)}`),
+        onSuccess: () => toast.success(`Oferta prevista: ${formatCurrency(precio)} sin IVA`),
       },
     );
 

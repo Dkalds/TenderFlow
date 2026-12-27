@@ -156,6 +156,11 @@ function Detalle({
         </Field>
       )}
       <Faltan documento={data} />
+      {plantilla === "oferta_economica" && (
+        <p className="max-w-prose text-tf-meta text-muted-foreground">
+          El precio sale de tu oferta prevista, sin IVA. Si la anotaste con IVA, corrígela antes de descargar.
+        </p>
+      )}
       <Button
         size="sm"
         variant="outline"

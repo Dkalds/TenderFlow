@@ -90,6 +90,7 @@ describe("KitDocumento", () => {
   it("la oferta económica se descarga con el IVA escrito, y uno imposible no se manda", async () => {
     const urls = abrir({ ...DOCUMENTO, plantilla: "oferta_economica" }, "oferta_economica");
     const iva = await screen.findByLabelText("Tipo de IVA (%)");
+    expect(screen.getByText(/El precio sale de tu oferta prevista, sin IVA/)).toBeInTheDocument();
 
     fireEvent.change(iva, { target: { value: "210" } });
     expect(screen.getByText(/Escribe un porcentaje entre 0 y 100/)).toBeInTheDocument();

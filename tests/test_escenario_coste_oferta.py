@@ -100,8 +100,15 @@ def test_cu44_del_coste_al_margen_de_cada_precio(client, api_db):
     assert conflicto.status_code == 409, conflicto.text
     assert len(sesion.get(f"/pursuits/{pid}/costes").json()["lineas"]) == 3
 
+    # Solo con los indirectos en % el total es cero: falta el coste directo, no
+    # es un margen del 100 %.
+    solo_indirectos = _guardar(sesion, pid, con_precio["version"], lineas=_LINEAS[2:]).json()
+    assert len(solo_indirectos["lineas"]) == 1
+    assert solo_indirectos["resumen"] is None
+    assert solo_indirectos["margenes"] == []
+
     # Vaciarlo vuelve a «falta el coste».
-    sin_lineas = _guardar(sesion, pid, con_precio["version"], lineas=[]).json()
+    sin_lineas = _guardar(sesion, pid, solo_indirectos["version"], lineas=[]).json()
     assert sin_lineas["resumen"] is None
     assert sin_lineas["margenes"] == []
 
@@ -119,6 +126,9 @@ def test_cu44_un_presupuesto_con_iva_no_se_compara(client, api_db):
     }
     assert coste["resumen"]["baja_equilibrio"] is None
     assert coste["margenes"] == []
+    # El escenario dice la misma base: su precio no se guarda como sin IVA.
+    escenarios = sesion.get("/licitaciones/EXP-IVA/escenarios-precio").json()
+    assert escenarios["tender_amount_base"] == "con_iva"
 
 
 def test_cu44_el_coste_es_de_la_organizacion_y_no_sale_por_ningun_otro_sitio(

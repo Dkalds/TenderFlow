@@ -69,6 +69,51 @@ def test_los_importes_son_decimales_exactos_y_redondean_por_linea():
     assert directo == Decimal("0.47")
 
 
+def _coste(lineas: list[LineaCosteRow]) -> coste_oferta.CosteOferta:
+    repo = SimpleNamespace(
+        get_oferta=lambda *_: _oferta(offer_price_eur=Decimal("90000")),
+        list_lines=lambda *_: lineas,
+    )
+    with (
+        patch.object(coste_oferta, "_repo", repo),
+        patch.object(coste_oferta, "_sugerencias", return_value=[]),
+        patch("services.ml.pricing_scenarios.get_price_scenarios", return_value=None),
+    ):
+        return coste_oferta._coste(1, 1)
+
+
+@pytest.mark.parametrize(
+    "lineas",
+    [
+        [_linea("indirectos", porcentaje="13")],
+        [_linea("personal", "100", "0")],
+        # Unos indirectos fijos tampoco dicen lo que cuesta ejecutar el contrato.
+        [_linea("indirectos", "1", "300")],
+    ],
+)
+def test_sin_coste_directo_no_hay_resumen_ni_margen(lineas):
+    coste = _coste(lineas)
+    assert len(coste.lineas) == 1
+    assert coste.resumen is None
+    assert coste.margenes == []
+
+
+@pytest.mark.parametrize(
+    ("total", "baja"),
+    [
+        ("87140", 0.1286),
+        # Al 12,86 % ya se pierden 4 €: la máxima sin perder es la de abajo.
+        ("87144", 0.1285),
+        # Un céntimo por encima del presupuesto ya no lo cubre ninguna baja.
+        ("100000.01", -0.0001),
+    ],
+)
+def test_la_baja_de_equilibrio_se_redondea_hacia_abajo(total, baja):
+    resumen = _coste([_linea("personal", "1", total)]).resumen
+    assert resumen is not None
+    assert resumen.baja_equilibrio == baja
+
+
 def test_el_margen_de_la_oferta_y_el_de_cada_baja():
     escenarios = SimpleNamespace(scenarios=[SimpleNamespace(name="central", discount=0.12)])
     with patch("services.ml.pricing_scenarios.get_price_scenarios", return_value=escenarios):

@@ -92,6 +92,8 @@ class WinProbabilityGate(BaseModel):
     )
 
 
+BaseImporte = Literal["sin_iva", "con_iva", "desconocido"]
+
 _METHODOLOGY_EXPEDIENTE = "Distribución empírica de bajas en adjudicaciones comparables observadas."
 
 
@@ -134,6 +136,10 @@ class PriceScenariosResult(BaseModel):
     #: Identidad estable del lote (``lotes.numero``): ``lotes.id`` se renumera
     #: en cada re-ingesta (ver la cabecera de la revisión ``v110``).
     lote_numero: str | None = None
+    #: ADR-032 — la base de ``tender_amount_eur`` y, con ella, la de cada
+    #: ``price_eur``. No es ``base``, que habla de las bajas del histórico. Quien
+    #: guarde uno de estos precios como oferta sin IVA tiene que mirarla antes.
+    tender_amount_base: BaseImporte = "desconocido"
 
 
 class PricingDataSource(Protocol):
@@ -287,6 +293,7 @@ class _Ambito:
     """La unidad sobre la que se puja: el expediente entero, o uno de sus lotes."""
 
     amount: float
+    amount_base: BaseImporte
     organ: str
     cpv4: str
     lote_id: int | None
@@ -295,8 +302,10 @@ class _Ambito:
 
 
 def _ambito_expediente(target: dict[str, Any]) -> _Ambito:
+    tipo = target.get("importe_tipo")
     return _Ambito(
         amount=float(target.get("importe") or 0.0),
+        amount_base=tipo if tipo in ("sin_iva", "con_iva") else "desconocido",
         organ=str(target.get("organo_contratacion") or "").strip().casefold(),
         cpv4=_cpv4(target.get("cpv")),
         lote_id=None,
@@ -331,6 +340,8 @@ def _ambito_lote(lote: dict[str, Any]) -> _Ambito:
     partes.append(" Sin margen implícito: las tarifas del pliego son del expediente completo.")
     return _Ambito(
         amount=float(lote.get("importe") or 0.0),
+        # Sale de su ``TaxExclusiveAmount``.
+        amount_base="sin_iva",
         organ=str(lote.get("organo_contratacion") or "").strip().casefold(),
         cpv4=cpv4,
         lote_id=identificador,
@@ -371,6 +382,7 @@ def get_price_scenarios(
         "expected_competition": expected_competition,
         "lote_id": ambito.lote_id,
         "lote_numero": ambito.lote_numero,
+        "tender_amount_base": ambito.amount_base,
         "methodology": ambito.methodology,
     }
     amount = ambito.amount

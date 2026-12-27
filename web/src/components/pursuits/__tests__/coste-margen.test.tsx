@@ -92,6 +92,35 @@ describe("CosteMargenPanel", () => {
     expect(screen.getByText("Baja máxima sin perder: 10,0%")).toBeInTheDocument();
   });
 
+  it("la baja máxima sin perder nunca se redondea hacia arriba", () => {
+    h.coste = { ...CON_COSTE, resumen: { ...CON_COSTE.resumen!, baja_equilibrio: 0.1286 } };
+    montar();
+    expect(screen.getByText("Baja máxima sin perder: 12,8%")).toBeInTheDocument();
+  });
+
+  it("dice que el precio del que sale el margen va sin IVA", () => {
+    h.coste = CON_COSTE;
+    montar();
+    expect(screen.getByText(/ de 95\.000 € sin IVA$/)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Importe sin IVA" })).toBeInTheDocument();
+  });
+
+  it.each([true, false])("con líneas pero sin coste directo dice que falta (escribe: %s)", (escribe) => {
+    h.coste = {
+      ...CON_COSTE,
+      lineas: [{ categoria: "indirectos", concepto: "Estructura", porcentaje: 13, importe_eur: 0 }],
+      resumen: null,
+      margenes: [],
+    };
+    h.escribe = escribe;
+    montar();
+    expect(screen.getByText("Falta el coste directo")).toBeInTheDocument();
+    expect(screen.queryByText("Falta el coste de la oferta")).not.toBeInTheDocument();
+    expect(screen.queryByText("Margen de tu oferta prevista")).not.toBeInTheDocument();
+    // Quien solo lee sigue viendo lo que hay escrito.
+    if (!escribe) expect(screen.getByText("Estructura")).toBeInTheDocument();
+  });
+
   it("al editar avisa de que las cifras son del último coste guardado", () => {
     h.coste = CON_COSTE;
     montar();

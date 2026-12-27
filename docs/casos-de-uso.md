@@ -633,12 +633,14 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   unitario y los indirectos como porcentaje sobre las directas. Los perfiles que
   pide el pliego se añaden con sus horas y su cita, siempre sin coste: la tarifa
   máxima es un precio.
-- Ve el coste directo, los indirectos, el total, la baja a la que deja de ganar y
-  el margen en euros y en porcentaje de la oferta prevista, de los tres
-  escenarios del mercado y de las bajas del simulador. Sin líneas no hay margen:
-  se dice que falta el coste.
-- Todo va sin IVA. Si el presupuesto lleva IVA, no consta su base o falta, lo dice
-  y no lo compara.
+- Ve el coste directo, los indirectos, el total, la baja máxima sin perder
+  (redondeada hacia abajo) y el margen en euros y en porcentaje de la oferta
+  prevista, de los tres escenarios del mercado y de las bajas del simulador. Sin
+  líneas, o con el coste directo a cero, no hay margen: se dice qué falta.
+- Todo va sin IVA, también la oferta prevista. Si el presupuesto lleva IVA, no
+  consta su base o falta, lo dice y no lo compara. El precio de un escenario se
+  fija como oferta prevista de un clic solo si va sin IVA: si no consta, pide
+  confirmarlo; si lo lleva, no lo ofrece.
 - Si alguien guarda a la vez, no se pisa nada sin avisar. Quien solo lee lo ve y
   no lo edita, y no sale en la ficha en PDF, las exportaciones, los enlaces
   compartidos ni los webhooks. Tampoco lo abre una clave de API.

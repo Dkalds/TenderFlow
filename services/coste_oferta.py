@@ -6,8 +6,9 @@ que le cuesta y se contrasta con el precio de la oferta y con cada escenario.
 
 Tres reglas gobiernan el módulo:
 
-* **Sin líneas no hay margen.** Un coste a cero daría un margen del 100 %, así
-  que se dice que falta y no se calcula nada.
+* **Sin coste directo no hay margen.** Sin líneas, con solo indirectos o con las
+  directas a cero saldría un margen del 100 %, así que se dice que falta y no se
+  calcula nada.
 * **Solo se comparan importes sin IVA** (ADR-032). La oferta prevista se guarda
   sin IVA; el presupuesto, solo si la fuente lo declara. Con otra base no salen
   escenarios: una baja sobre un presupuesto con IVA da un precio con IVA, y
@@ -22,7 +23,7 @@ sumar, para que la suma de lo que se ve sea el total que se ve.
 
 from __future__ import annotations
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -45,6 +46,7 @@ log = get_logger(__name__)
 _repo = PursuitCostsRepository()
 
 _CENTIMO = Decimal("0.01")
+_DIEZMILESIMA = Decimal("0.0001")
 _CIEN = Decimal(100)
 
 #: Tope de líneas por oferta. Un presupuesto de costes con más de cien partidas
@@ -102,6 +104,7 @@ class ResumenCoste(BaseModel):
     indirectos_eur: float
     total_eur: float
     #: Baja sobre el presupuesto a la que el margen es cero, en tanto por uno.
+    #: Redondeada hacia abajo: hacia arriba sería una baja que ya pierde dinero.
     #: Negativa: ni al presupuesto completo se cubre el coste. ``None`` sin
     #: presupuesto comparable.
     baja_equilibrio: float | None = None
@@ -145,7 +148,7 @@ class CosteOferta(BaseModel):
     #: Versión de la oportunidad: va de vuelta en ``expected_version``.
     version: int
     lineas: list[LineaCosteOut] = Field(default_factory=list)
-    #: ``None`` = sin líneas: falta el coste y no hay margen que enseñar.
+    #: ``None`` = sin coste directo, haya líneas o no: no hay margen que enseñar.
     resumen: ResumenCoste | None = None
     presupuesto: PresupuestoOferta
     margenes: list[MargenEscenario] = Field(default_factory=list)
@@ -318,13 +321,15 @@ def _coste(organization_id: int, pursuit_id: int) -> CosteOferta:
             indirectos_eur=float(indirectos),
             total_eur=float(total),
             baja_equilibrio=(
-                float(round(1 - total / comparable, 4)) if comparable is not None else None
+                float((1 - total / comparable).quantize(_DIEZMILESIMA, rounding=ROUND_FLOOR))
+                if comparable is not None
+                else None
             ),
         )
-        if filas
+        if directo > 0
         else None,
         presupuesto=presupuesto,
-        margenes=_margenes(oferta, comparable, total) if filas else [],
+        margenes=_margenes(oferta, comparable, total) if directo > 0 else [],
         sugerencias=_sugerencias(oferta["licitacion_id"]),
     )
 
