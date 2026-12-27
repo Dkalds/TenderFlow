@@ -28,6 +28,9 @@ if TYPE_CHECKING:
 #: ``(fecha_limite, importe)`` de cada expediente abierto que no ha vencido.
 PlazosVivos = list[tuple[str, float | None]]
 
+#: ``(fecha_publicacion, expedientes, importe)`` de cada fecha de los últimos 60 días.
+PublicadasPorFecha = list[tuple[str, int, float]]
+
 
 class ParaHoy(TypedDict):
     """Lo que devuelve :meth:`AggregateRepository.overview_para_hoy`."""
@@ -293,12 +296,33 @@ class OverviewMixin:
             "adj_con_n_ofertas": float(adj_con_n_ofertas or 0.0),
         }
 
+    def publicadas_por_fecha(
+        self, *, desde_iso: str, conn: _PgConnAdapter | None = None
+    ) -> PublicadasPorFecha:
+        """Lo publicado desde ``desde_iso``, sumado por fecha, para el snapshot.
+
+        Por fecha y no los totales porque las ventanas de
+        :meth:`overview_yoy_and_recent` dependen de la hora en que se miran.
+        Mismos predicados que ella. Son 61 filas (producción, 2026-12-27).
+        """
+        where, params = _build_where(LicitacionesFilters(), presentacion=True)
+        col = "fecha_publicacion"
+        sql = (
+            f"SELECT {col}, COUNT(*), COALESCE(SUM(importe), 0) FROM licitaciones "
+            f"WHERE {where} AND {iso_guard(col)} AND {col} >= %s "
+            f"GROUP BY {col} ORDER BY {col}"
+        )
+        with _lectura(conn) as c:
+            filas = c.execute(sql, [*params, desde_iso]).fetchall()
+        return [(str(f), int(n), float(imp)) for f, n, imp in filas]
+
     def overview_yoy_and_recent(
         self,
         filters: LicitacionesFilters,
         *,
         hace_30d_iso: str,
         hace_60d_iso: str,
+        publicadas: PublicadasPorFecha | None = None,
     ) -> dict[str, float]:
         """Ventanas ``>= hoy-30d`` (SIN cota superior, igual que el pandas original:
 
@@ -308,9 +332,20 @@ class OverviewMixin:
 
         El corte de 60 días va en el ``WHERE``: ninguna de las tres cifras mira
         más atrás, y solo en los ``FILTER`` el índice de ``fecha_publicacion`` se
-        recorre entero (15.061 bloques y 1.387 ms sin filtros en producción,
-        frente a 2.195 y 18 ms).
+        recorre entero (15.061 bloques sin filtros en producción, frente a 2.195).
+
+        Con ``publicadas`` y sin filtros no se consulta nada: esos 2.195 bloques
+        son 18 ms en memoria, pero entre 1 y 2,1 s si hay que leerlos de disco.
         """
+        if publicadas is not None and filters.is_empty():
+            recientes = [(n, imp) for f, n, imp in publicadas if f >= hace_30d_iso]
+            return {
+                "lics_30d": float(sum(n for n, _ in recientes)),
+                "lics_prev30d": float(
+                    sum(n for f, n, _ in publicadas if hace_60d_iso <= f < hace_30d_iso)
+                ),
+                "importe_30d": float(sum(imp for _, imp in recientes)),
+            }
         where, params = _build_where(filters, presentacion=True)
         col = "fecha_publicacion"
         sql = (
