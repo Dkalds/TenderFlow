@@ -461,8 +461,19 @@ def test_una_cuenta_de_varios_organos_avisa_de_todos_y_nombra_al_cliente(tmp_db)
     assert payload["organo"] == "Organismo Autónomo Informática del Ayuntamiento de Madrid"
 
 
-def test_la_republicacion_ted_pendiente_no_avisa_dos_veces_del_vencimiento(cuenta):
-    """El aviso TED ``pending`` cuya canónica adjudica a la misma empresa es el mismo contrato."""
+@pytest.mark.parametrize(
+    ("estado", "decidido_por", "vencen"),
+    [
+        ("pending", None, 1),
+        # La regla lo separó por no saber; una persona, por saber que es otro.
+        ("rejected", "auto:sin_evidencia", 1),
+        ("rejected", "7", 2),
+    ],
+)
+def test_la_republicacion_ted_pendiente_no_avisa_dos_veces_del_vencimiento(
+    cuenta, estado, decidido_por, vencen
+):
+    """El aviso TED sin decidir cuya canónica adjudica a la misma empresa es el mismo contrato."""
     from db.repositories.cuentas import CuentasRepository
 
     _user_id, org_id = cuenta
@@ -478,15 +489,16 @@ def test_la_republicacion_ted_pendiente_no_avisa_dos_veces_del_vencimiento(cuent
             )
         c.execute(
             "INSERT INTO licitaciones_duplicados "
-            "(licitacion_id, canonical_id, confianza, status, clave_match) "
-            "VALUES ('ted:11-2026', 'ted:10-2026', 0.8, 'pending', 'test')"
+            "(licitacion_id, canonical_id, confianza, status, clave_match, resolved_by) "
+            "VALUES ('ted:11-2026', 'ted:10-2026', 0.8, %s, 'test', %s)",
+            (estado, decidido_por),
         )
 
-    assert avisos_outbox.emitir_vencimientos_de_cuentas() == 1
-    (vencimiento,) = _eventos("cuenta.vencimiento_proximo")
-    assert vencimiento["payload"]["id_externo"] == "ted:10-2026"
+    assert avisos_outbox.emitir_vencimientos_de_cuentas() == vencen
+    avisados = {e["payload"]["id_externo"] for e in _eventos("cuenta.vencimiento_proximo")}
+    assert avisados == {"ted:10-2026", "ted:11-2026"} if vencen == 2 else {"ted:10-2026"}
     (fila,) = CuentasRepository().resumen(org_id, meses_vencimiento=12)
-    assert fila["vencen"] == 1
+    assert fila["vencen"] == vencen
 
 
 def _duplicado_confirmado(licitacion_id: str, canonical_id: str) -> None:

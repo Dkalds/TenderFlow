@@ -1,7 +1,7 @@
-"""v209: costes de la oferta y biblioteca de documentos de la organización.
+"""v218: costes de la oferta y biblioteca de documentos de la organización.
 
-Revision ID: v209_costes_y_biblioteca
-Revises: v208_mv_canonicas_relanzamiento_pscp
+Revision ID: v218_costes_y_biblioteca
+Revises: v217_registros_mantenimiento
 Create Date: 2026-12-26
 
 Qué añade
@@ -38,11 +38,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-import sqlalchemy as sa
 from alembic import op
 
-revision: str = "v209_costes_y_biblioteca"
-down_revision: str | Sequence[str] | None = "v208_mv_canonicas_relanzamiento_pscp"
+revision: str = "v218_costes_y_biblioteca"
+down_revision: str | Sequence[str] | None = "v217_registros_mantenimiento"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -58,10 +57,6 @@ _PREDICADO_TENANT = (
 
 def _is_postgres() -> bool:
     return op.get_bind().dialect.name == "postgresql"
-
-
-def _tablas() -> set[str]:
-    return set(sa.inspect(op.get_bind()).get_table_names())
 
 
 def _proteger(tabla: str) -> None:
@@ -94,7 +89,7 @@ def _proteger(tabla: str) -> None:
 
 
 def upgrade() -> None:
-    if not _is_postgres() or "pursuits" not in _tablas():
+    if not _is_postgres():
         return
 
     op.execute(

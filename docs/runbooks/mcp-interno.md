@@ -70,6 +70,11 @@ Google tras el primer deploy: paso 2); el 4 es por persona y va al final.
 
    Es idempotente, pero la contraseña solo se fija al **crear** el rol; para
    cambiarla después, ver la sección 3.
+
+   Con el rol ya creado no hay que repetirlo a mano: `migrate.yml` reaplica este
+   fichero detrás de cada migración, y `entrega.yml` también cuando cambia sin
+   migración ([ADR-042](../adr/ADR-042-entrega-automatica-tras-ci.md)). Para forzarlo:
+   `gh workflow run migrate.yml -f mode=grants-mcp`.
 4. Construir `MCP_DATABASE_URL` con el **session pooler de Supavisor**, donde
    el usuario lleva el ref del proyecto (`tenderflow_mcp.<project-ref>`):
 
@@ -328,7 +333,7 @@ Logs: Render → `tenderflow-mcp` → *Logs*. Los propios del MCP salen en JSON
 | `consultar_sql`: «La función X no está permitida en el MCP» | Llamada vetada (cerrojos `pg_advisory_*`, `pg_notify`, `set_config`, señales a otros procesos, las que escriben WAL —`pg_logical_*`, `txid_current`, ranuras de replicación—, funciones que ejecutan SQL en texto); ADR-036 | Reescribir la consulta sin esa función. Si el LLM la escribió sin que nadie se lo pidiera, mirar si venía de un pliego (inyección de instrucciones) |
 | **421 Misdirected Request** en `/mcp` | El `Host` de la petición no coincide con `MCP_PUBLIC_URL`. Típico: `MCP_PUBLIC_URL` escrito con `:443` explícito (`https://host:443`), o llamar por otro dominio | Poner `MCP_PUBLIC_URL=https://host` sin puerto y sin barra final; usar el mismo host en el conector |
 | **403** con `Origin` en `/mcp` | Petición de navegador desde un origen que no es el del propio servicio, claude.ai/claude.com, chatgpt.com o localhost | Si es un cliente legítimo nuevo, requiere un cambio de código en `mcp_server/servidor.py::_ORIGENES_CLIENTES` |
-| `consultar_sql` devuelve **`42501`** inesperado | La tabla/columna no está concedida al rol: o es oculta a propósito (`api_keys`, `sessions`, `users.password_hash`…), o es nueva y falta clasificarla en `mcp_server/catalogo.py` y regenerar | Si es nueva: clasificar, `python scripts/gen_mcp_grants.py` y reaplicar el SQL (paso 1.3; la contraseña ya existe, el script no la toca) |
+| `consultar_sql` devuelve **`42501`** inesperado | La tabla/columna no está concedida al rol: o es oculta a propósito (`api_keys`, `sessions`, `users.password_hash`…), o es nueva y falta clasificarla en `mcp_server/catalogo.py` y regenerar | Si es nueva: clasificar, `python scripts/gen_mcp_grants.py` y mergear: la entrega reaplica el SQL (paso 1.3; la contraseña ya existe, el script no la toca) |
 | **`57014`** (timeout) | Consulta > `statement_timeout = 15s` del rol | Acotar por fecha o agregar antes; no se sube el límite desde el cliente |
 | Una tool de dominio responde «La consulta tardó más de 15 s y se cortó» | Sus lecturas por el pool de la app llevan el mismo techo de 15 s (`TECHO_SENTENCIA_MS` en `mcp_server/envoltura.py`): con 2 conexiones en el pool, dos llamadas lentas lo dejarían sin servicio | Acotar con filtros o con el `id_externo`; si una consulta concreta lo necesita a menudo, es un índice o un cambio en su repositorio |
 | `25006` (read-only) | Se intentó escribir; está bloqueado a propósito | — |

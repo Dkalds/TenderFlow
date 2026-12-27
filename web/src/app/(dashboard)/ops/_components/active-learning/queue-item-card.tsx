@@ -16,6 +16,8 @@ import { SelectorTaxonomia } from "./selector-taxonomia";
 
 /** Por qué está un expediente en la cola por desacuerdo (`db/repositories/revision_ti.py`). */
 const MOTIVO_LEGIBLE: Record<string, string> = {
+  muestra_evaluacion: "Muestra al azar: tu respuesta dice cuánto acierta el LLM",
+  lecturas_en_desacuerdo: "Dos lecturas del LLM no coinciden",
   llm_no_reglas_si: "El LLM dice que no es TI; las reglas, que sí",
   llm_si_reglas_no: "El LLM dice que es TI; ni las reglas ni el CPV lo ven",
   llm_no_cpv_si: "El CPV es de informática; el LLM dice que no es TI",

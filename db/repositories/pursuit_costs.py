@@ -1,4 +1,4 @@
-"""Líneas de coste de una oferta (v209).
+"""Líneas de coste de una oferta (v218).
 
 Es lo más sensible que guarda una oportunidad: lo que le cuesta a la empresa
 ejecutar lo que oferta. Por eso vive en su tabla y su repositorio, fuera de
@@ -23,7 +23,7 @@ from db.repositories.pursuits import (
 
 
 class LineaCosteRow(TypedDict):
-    """Una línea: cantidad por coste unitario **o** porcentaje (CHECK de v209)."""
+    """Una línea: cantidad por coste unitario **o** porcentaje (CHECK de v218)."""
 
     categoria: str
     concepto: str

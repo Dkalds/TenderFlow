@@ -45,6 +45,7 @@ class TestAdminListUsers:
                 "deactivated_at": None,
                 "last_access": None,
                 "oauth_provider": "google",
+                "correo_suspendido": "queja",
             },
         ]
         app.dependency_overrides[require_any_auth] = lambda: _admin_user()
@@ -55,6 +56,7 @@ class TestAdminListUsers:
             app.dependency_overrides.clear()
         assert resp.status_code == 200
         assert resp.json()[0]["email"] == "a@b.com"
+        assert resp.json()[0]["correo_suspendido"] == "queja"
 
 
 class TestAdminDeactivateUser:

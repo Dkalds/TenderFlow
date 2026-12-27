@@ -2,7 +2,9 @@
 
 /**
  * Lo que queda tras el alta cerrada: la API respondió 202, no hay sesión y la
- * cuenta espera a que se abra el enlace del correo (`/verificar-correo`).
+ * cuenta espera a que se abra el enlace del correo: `/verificar-correo` o, si el
+ * acceso lo concedió la regla automática, `/restablecer-contrasena`. La API no
+ * dice cuál, así que el texto vale para los dos.
  *
  * Sustituye a las pestañas y al formulario, como `SesionAbierta`: no hay nada
  * más que rellenar. Ofrece las dos salidas que tiene quien no ve el correo:
@@ -27,8 +29,8 @@ export function RevisaCorreo({ login }: { login: LoginForm }) {
     <div className="space-y-4">
       <Aviso tone="success" icon={MailCheck} title="Revisa tu correo">
         {enlaceReenviado ? "Te hemos enviado otro enlace a " : "Te hemos enviado un enlace a "}
-        <strong className="font-semibold break-all">{correoPendiente}</strong> para activar la cuenta. Al abrirlo
-        entrarás en TenderFlow.
+        <strong className="font-semibold break-all">{correoPendiente}</strong> para activar la cuenta. Ábrelo pronto,
+        porque caduca. Si te pide elegir una contraseña, será la que valga para entrar.
       </Aviso>
 
       {error && <AvisoError id="login-error" texto={error} accion={login.errorAccion} />}

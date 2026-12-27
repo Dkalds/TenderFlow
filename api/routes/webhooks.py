@@ -93,8 +93,8 @@ router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 #:
 #: `solicitud_acceso.creada` (hoy en el catálogo) lo emite
 #: `publico_solicitudes.py` cuando entra una petición desde la landing: sin una
-#: suscripción a ese evento, la cola de acceso —que se atiende a mano— solo se
-#: descubre abriendo el panel.
+#: suscripción a ese evento ni correo al operador, lo que la concesión
+#: automática deja en la cola de acceso solo se descubre abriendo el panel.
 _EVENTOS_LEGACY = ("watchlist_match", "daily_summary")
 
 _VALID_EVENTS = frozenset({*suscripciones_validas(), *_EVENTOS_LEGACY})

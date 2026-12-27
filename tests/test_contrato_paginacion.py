@@ -163,6 +163,13 @@ def test_dependencia_acepta_el_tope_exacto():
     assert cliente.get(f"/cosas?limit={MAX_PAGE_LIMIT}").json()["limit"] == MAX_PAGE_LIMIT
 
 
+def test_el_offset_se_rechaza_solo_donde_postgres_desborda():
+    """Por encima de `bigint` la consulta lanzaba `NumericValueOutOfRange`: un 500."""
+    cliente = _cliente_con_pagina(50)
+    assert cliente.get(f"/cosas?offset={2**63 - 1}").json()["offset"] == 2**63 - 1
+    assert cliente.get(f"/cosas?offset={2**63}").status_code == 422
+
+
 @pytest.mark.parametrize("default", [0, MAX_PAGE_LIMIT + 1])
 def test_un_default_fuera_de_rango_falla_al_registrar(default: int):
     """Si no, toda petición sin `limit` a esa ruta respondería 422."""

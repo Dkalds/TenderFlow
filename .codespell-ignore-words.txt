@@ -141,6 +141,7 @@ simular
 sme
 smove
 sucesor
+supresion
 suport
 suscribe
 te

@@ -16,12 +16,15 @@ es su email.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Final, Literal
 
 __all__ = [
     "DOMINIOS_DE_CORREO_PUBLICO",
     "AccessGrantKind",
     "ConcesionInvalida",
+    "dominio_abierto",
+    "servidor_abierto",
     "validar_concesion",
 ]
 
@@ -73,6 +76,128 @@ DOMINIOS_DE_CORREO_PUBLICO: Final[frozenset[str]] = frozenset(
         "ono.com",
     }
 )
+
+
+#: Unos 36.000 dominios gratuitos y desechables de dos listas mantenidas por
+#: terceros; cada fichero lleva su fuente y su licencia. No prohíbe nada a un
+#: administrador: solo deja la solicitud en la cola en vez de concederla sola
+#: (RFC 2026-12-26).
+#:
+#: shortcut: es una copia con fecha, no sigue sola a los que nacen cada semana.
+#: Refrescarla (docs/runbooks/conceder-acceso.md) si se cuela uno.
+_LISTAS = Path(__file__).with_name("correo_abierto")
+
+#: Lo que falta en esas listas y recibe correo (comprobado el 2026-12-26).
+_CORREO_ABIERTO_SIN_LISTAR: Final[frozenset[str]] = frozenset(
+    {
+        # Operadores y proveedores con buzón para cualquiera.
+        "bbox.fr",
+        "clix.pt",
+        "disroot.org",
+        "euskalnet.net",
+        "euskaltel.net",
+        "hey.com",
+        "hispeed.ch",
+        "ik.me",
+        "jazztel.es",
+        "mailbox.org",
+        "menta.net",
+        "movistar.com",
+        "mundo-r.com",
+        "mundo-r.net",
+        "netcabo.pt",
+        "startmail.com",
+        "telecable.es",
+        "vivaldi.net",
+        "vodafone.es",
+        "ya.com",
+        # Alias anónimos que reenvían a otro buzón.
+        "addy.io",
+        "addymail.com",
+        "anonaddy.com",
+        "anonaddy.me",
+        "burnermail.io",
+        "erine.email",
+        "mozmail.com",
+        "privaterelay.appleid.com",
+        "relay.firefox.com",
+        "simplelogin.co",
+        "simplelogin.com",
+        "simplelogin.io",
+        "temp-mail.io",
+        # Erratas de los grandes que recoge un tercero.
+        "gamil.com",
+        "gmsil.com",
+        "gnail.com",
+        "hotmali.com",
+        "hotmil.com",
+        "hotnail.com",
+        "iclud.com",
+        "oulook.com",
+        "outloo.com",
+    }
+)
+
+#: Servidores de correo (MX) de los proveedores públicos. Recogen sus dominios
+#: de país (hotmail.fr, gmx.at) sin listarlos uno a uno. Van aparte de los
+#: dominios porque no son lo mismo: el correo de **empresa** de Microsoft está en
+#: ``*.mail.protection.outlook.com`` y el de Google en ``aspmx.l.google.com``.
+#: Los de Proton, Zoho, Yandex, Mail.ru y Tutanota sirven también a dominios de
+#: empresa y no se distinguen: esas empresas esperan en la cola.
+_SERVIDORES_PUBLICOS: Final[frozenset[str]] = frozenset(
+    {
+        "gmail-smtp-in.l.google.com",
+        "olc.protection.outlook.com",
+        "yahoodns.net",
+        "mail.icloud.com",
+        "gmx.net",
+        "mail.ru",
+        "proton.ch",
+        "protonmail.ch",
+        "simplelogin.co",
+        "anonaddy.me",
+        "tutanota.de",
+        "yandex.net",
+        "yandex.ru",
+        "zoho.com",
+        "zoho.eu",
+    }
+)
+
+
+def dominio_abierto(dominio: str) -> bool:
+    """¿Puede cualquiera hacerse un buzón en ``dominio``? Correo público o desechable.
+
+    Cuentan los subdominios: ``x.yopmail.com`` es tan desechable como su padre.
+    """
+    return not _con_sus_padres(dominio).isdisjoint(
+        DOMINIOS_DE_CORREO_PUBLICO.union(
+            _CORREO_ABIERTO_SIN_LISTAR, _lista("desechables"), _lista("gratuitos")
+        )
+    )
+
+
+def servidor_abierto(servidor: str) -> bool:
+    """Lo mismo mirando el servidor MX al que el dominio manda su correo.
+
+    De las listas valen solo los desechables: entre los gratuitos está
+    ``outlook.com``, de donde cuelga también el correo de empresa.
+    """
+    return not _con_sus_padres(servidor).isdisjoint(
+        _SERVIDORES_PUBLICOS.union(_lista("desechables"))
+    )
+
+
+def _lista(nombre: Literal["desechables", "gratuitos"]) -> list[str]:
+    # Sin caché: son unos milisegundos por solicitud de acceso, y guardarlas
+    # serían varios MB en la memoria de la API para unas pocas al día.
+    # Las líneas `#` de cabecera no estorban: ningún dominio casa con ellas.
+    return (_LISTAS / f"{nombre}.txt").read_text(encoding="utf-8").splitlines()
+
+
+def _con_sus_padres(nombre: str) -> set[str]:
+    etiquetas = nombre.strip().rstrip(".").lower().split(".")
+    return {".".join(etiquetas[i:]) for i in range(len(etiquetas))}
 
 
 def validar_concesion(kind: AccessGrantKind, value: str) -> None:

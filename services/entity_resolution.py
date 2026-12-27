@@ -5,11 +5,17 @@ Cadena de resolución por adjudicación sin ``empresa_id``:
 1. UTE detectada (``parse_ute_members``) → empresa UTE propia (``es_ute=1``)
    con sus miembros resueltos/creados y registrados en ``ute_miembros``.
 2. Match exacto por NIF normalizado → enlace automático.
-3. Match exacto por nombre normalizado (alias) → enlace automático, salvo
-   conflicto de NIF (ambos no nulos y distintos) → cola de revisión.
-4. Match fuzzy (difflib, umbral ``FUZZY_THRESHOLD``) → cola de revisión
-   humana; la adjudicación queda sin enlazar hasta que se resuelva.
+3. Match exacto por nombre normalizado (alias) → enlace automático. Si además
+   trae un NIF que no es el de la ficha, deciden las reglas de
+   ``services.empresas_dudosas``: unir, o alta de una empresa propia.
+4. Match fuzzy (difflib, umbral ``FUZZY_THRESHOLD``) → empresa propia, con la
+   parecida anotada para poder unirlas después.
 5. Sin match → alta de empresa nueva + enlace.
+
+Lo que deciden 3 y 4 queda en ``empresa_review_queue`` ya resuelto
+(``auto:<regla>``). Solo se encola pendiente lo que las reglas no pueden decidir
+todavía (la candidata mezcla varias empresas) o, con ``EMPRESAS_DUDOSAS_AUTO``
+apagado, todo lo dudoso.
 
 Idempotente y reanudable: opera solo sobre filas con ``empresa_id IS NULL``
 y salta las que tienen revisión pendiente. Sirve igual para el backfill
@@ -25,11 +31,15 @@ from typing import TYPE_CHECKING
 
 from rapidfuzz import fuzz, process
 
+from config import settings
 from db.database import get_cursor, set_cursor
 from db.empresas import (
+    AdjudicacionSinEmpresa,
+    DecisionAutomatica,
     EmpresaCaches,
     add_aliases,
     add_ute_member,
+    cargar_candidatas,
     create_empresa,
     en_transaccion,
     enqueue_review,
@@ -37,9 +47,11 @@ from db.empresas import (
     link_adjudicaciones,
     load_caches,
     pending_review_keys,
+    registrar_decisiones,
     set_nif_canonico_if_null,
 )
 from observability.logging import get_logger
+from services.empresas_dudosas import FUZZY_THRESHOLD, Decision, Fichas
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
@@ -52,10 +64,6 @@ from services.normalization import (
 )
 
 log = get_logger(__name__)
-
-# Umbral de similitud (ratio difflib 0-1) a partir del cual un casi-match va
-# a revisión humana. Por debajo se considera empresa distinta y se crea nueva.
-FUZZY_THRESHOLD = 0.92
 
 # Presupuesto de pared por defecto para la resolución colgada de un hook
 # post-ingesta. Los steps de conector del workflow diario tienen 5-10 min: la
@@ -82,6 +90,8 @@ class ResolutionStats:
     #: Adjudicaciones con un NIF de relleno (``0``, ``N/A``…) o enmascarado
     #: (``*****0413**``): también se resuelven solo por nombre (2026-12-06).
     nif_relleno: int = 0
+    #: Dudas que una regla resolvió al entrar, sin pasar por la cola.
+    decididas: int = 0
 
     @property
     def processed(self) -> int:
@@ -97,6 +107,7 @@ class ResolutionStats:
             "skipped": self.skipped,
             "nif_invalido": self.nif_invalido,
             "nif_relleno": self.nif_relleno,
+            "decididas": self.decididas,
         }
 
 
@@ -124,6 +135,8 @@ class _EscriturasDelLote:
     alias: dict[tuple[int, str, str | None, str], None] = field(default_factory=dict)
     #: ``(empresa_id, adjudicacion_id)``.
     enlaces: list[tuple[int, int]] = field(default_factory=list)
+    #: Lo que decidieron las reglas, para dejarlo consultable en la cola.
+    decisiones: list[DecisionAutomatica] = field(default_factory=list)
 
     def anotar_alias(
         self, empresa_id: int, alias: str, *, nif_variante: str | None = None, fuente: str = ""
@@ -136,6 +149,7 @@ class _EscriturasDelLote:
     def volcar(self, conn: _PgConnAdapter) -> None:
         add_aliases(conn, list(self.alias))
         link_adjudicaciones(conn, self.enlaces)
+        registrar_decisiones(conn, self.decisiones)
 
 
 def _cache_alias(caches: EmpresaCaches, alias: str, empresa_id: int) -> None:
@@ -175,77 +189,106 @@ def _resolve_simple(
     pending: set[tuple[str, str]],
     stats: ResolutionStats,
     escrituras: _EscriturasDelLote,
+    fichas: Fichas,
     *,
     nombre: str,
     nif_norm: str | None,
+    nif_enmascarado: str | None = None,
     alias: str,
     es_pyme: int | None,
     fuente: str,
     fuzzy: bool,
 ) -> int | None:
-    """Resuelve una empresa individual (no-UTE). Devuelve empresa_id o None (en revisión)."""
+    """Resuelve una empresa individual (no-UTE). Devuelve empresa_id o None (en revisión).
+
+    ``nif_norm`` es una clave; ``nif_enmascarado``, solo un indicio que se compara
+    con el de la ficha que ya tiene ese nombre.
+    """
     # 2. NIF exacto
     if nif_norm and nif_norm in caches.nif:
         empresa_id = caches.nif[nif_norm]
         escrituras.anotar_alias(empresa_id, alias, nif_variante=nif_norm, fuente=fuente)
         _cache_alias(caches, alias, empresa_id)
+        fichas.anotar(empresa_id, nombre, alias, nif_norm)
         stats.linked_nif += 1
         return empresa_id
 
+    indicio = nif_norm or nif_enmascarado
+    automatico = settings.EMPRESAS_DUDOSAS_AUTO
+
+    def encolar(candidata: int, score: float) -> None:
+        key = (alias, nif_norm or "")
+        if key not in pending:
+            enqueue_review(
+                conn,
+                nombre_original=nombre,
+                alias_normalizado=alias,
+                nif=nif_norm,
+                candidato_empresa_id=candidata,
+                score=score,
+            )
+            pending.add(key)
+            stats.queued_review += 1
+
+    def registrar(candidata: int, score: float, decision: Decision, resuelta: int) -> None:
+        escrituras.decisiones.append(
+            DecisionAutomatica(
+                nombre, alias, indicio, candidata, score, decision.unir, decision.regla, resuelta
+            )
+        )
+        stats.decididas += 1
+
+    #: La ficha de la que se separa la empresa nueva, si la hay, y su similitud.
+    separada_de: tuple[int, float, Decision] | None = None
+
     # 3. Alias exacto
     if alias in caches.alias:
-        empresa_id = caches.alias[alias]
-        nif_canon = caches.nif_canonico.get(empresa_id)
-        if nif_norm and nif_canon and nif_norm != nif_canon:
-            # Mismo nombre normalizado, NIF distinto: posible filial u homónimo.
-            key = (alias, nif_norm)
-            if key not in pending:
-                enqueue_review(
-                    conn,
-                    nombre_original=nombre,
-                    alias_normalizado=alias,
-                    nif=nif_norm,
-                    candidato_empresa_id=empresa_id,
-                    score=1.0,
-                )
-                pending.add(key)
-                stats.queued_review += 1
+        elegida = fichas.elegir(nombre, alias, indicio) if indicio else None
+        empresa_id, decision = elegida or (caches.alias[alias], Decision(True, "sin_nif"))
+        dudosa = (
+            decision is None or not decision.unir or decision.regla not in ("sin_nif", "mismo_nif")
+        )
+        if nif_norm and dudosa and (decision is None or not automatico):
+            encolar(empresa_id, 1.0)
             return None
-        escrituras.anotar_alias(empresa_id, alias, nif_variante=nif_norm, fuente=fuente)
-        if nif_norm and not nif_canon and set_nif_canonico_if_null(conn, empresa_id, nif_norm):
-            caches.nif_canonico[empresa_id] = nif_norm
-            caches.nif[nif_norm] = empresa_id
-        stats.linked_alias += 1
-        return empresa_id
+        if decision is not None and not decision.unir and automatico:
+            separada_de = (empresa_id, 1.0, decision)
+        else:
+            # Aquí cae también el enmascarado cuya candidata mezcla empresas: se
+            # enlaza por nombre, y al separar la ficha se irá con el suyo.
+            escrituras.anotar_alias(empresa_id, alias, nif_variante=indicio, fuente=fuente)
+            fichas.anotar(empresa_id, nombre, alias, indicio)
+            if (
+                nif_norm
+                and not caches.nif_canonico.get(empresa_id)
+                and set_nif_canonico_if_null(conn, empresa_id, nif_norm)
+            ):
+                caches.nif_canonico[empresa_id] = nif_norm
+                caches.nif[nif_norm] = empresa_id
+            if decision is not None and dudosa and automatico:
+                registrar(empresa_id, 1.0, decision, empresa_id)
+            stats.linked_alias += 1
+            return empresa_id
 
-    # 4. Fuzzy → revisión humana (nunca enlace automático)
-    if fuzzy:
-        candidate = _fuzzy_candidate(alias, caches)
-        if candidate is not None:
-            empresa_id, score = candidate
-            key = (alias, nif_norm or "")
-            if key not in pending:
-                enqueue_review(
-                    conn,
-                    nombre_original=nombre,
-                    alias_normalizado=alias,
-                    nif=nif_norm,
-                    candidato_empresa_id=empresa_id,
-                    score=score,
-                )
-                pending.add(key)
-                stats.queued_review += 1
+    # 4. Fuzzy: nombre parecido pero no igual → nunca se une solo
+    elif fuzzy and (parecida := _fuzzy_candidate(alias, caches)) is not None:
+        if not automatico:
+            encolar(*parecida)
             return None
+        separada_de = (*parecida, Decision(False, "nombre_distinto"))
 
     # 5. Empresa nueva
     empresa_id = create_empresa(
         conn, nombre_canonico=nombre.strip(), nif_canonico=nif_norm, es_pyme=es_pyme
     )
-    escrituras.anotar_alias(empresa_id, alias, nif_variante=nif_norm, fuente=fuente)
+    escrituras.anotar_alias(empresa_id, alias, nif_variante=indicio, fuente=fuente)
     _cache_alias(caches, alias, empresa_id)
+    fichas.anotar(empresa_id, nombre, alias, indicio)
     caches.nif_canonico[empresa_id] = nif_norm
     if nif_norm:
         caches.nif[nif_norm] = empresa_id
+    if separada_de is not None:
+        registrar(*separada_de, empresa_id)
     stats.created += 1
     return empresa_id
 
@@ -292,6 +335,16 @@ def _resolve_ute(
     return ute_id
 
 
+def _nombres_por_contrastar(rows: list[AdjudicacionSinEmpresa], caches: EmpresaCaches) -> set[str]:
+    """Nombres del lote que ya tienen ficha y llegan con un NIF que ella no conoce."""
+    alias_y_nif = ((normalize_company(r.get("nombre")), normalize_nif(r.get("nif"))) for r in rows)
+    return {
+        alias
+        for alias, nif in alias_y_nif
+        if nif and nif not in caches.nif and alias in caches.alias
+    }
+
+
 def resolve_unlinked_adjudicaciones(
     batch_size: int = 5000,
     *,
@@ -323,11 +376,13 @@ def resolve_unlinked_adjudicaciones(
         pending = pending_review_keys(conn)
         rows = fetch_unlinked(conn, batch_size, after_id, fuente=scope_fuente)
         stats.fetched = len(rows)
+        fichas = Fichas(cargar_candidatas(conn, alias=_nombres_por_contrastar(rows, caches)))
         for row in rows:
             stats.last_id = max(stats.last_id, int(row["id"]))
             nombre = (row.get("nombre") or "").strip()
             alias = normalize_company(nombre)
             nif_norm = normalize_nif(row.get("nif"))
+            nif_enmascarado = nif_norm if nif_norm and "*" in nif_norm else None
             if nif_de_relleno(nif_norm):
                 # `0` o `*****0413**` no son de nadie: casar por ellos juntaba
                 # decenas de licitadores distintos en una sola empresa.
@@ -372,8 +427,10 @@ def resolve_unlinked_adjudicaciones(
                     pending,
                     stats,
                     escrituras,
+                    fichas,
                     nombre=nombre,
                     nif_norm=nif_norm,
+                    nif_enmascarado=nif_enmascarado,
                     alias=alias,
                     es_pyme=row.get("es_pyme"),
                     fuente=fuente,
@@ -474,6 +531,7 @@ def resolve_all_unlinked(
         total.skipped += batch.skipped
         total.nif_invalido += batch.nif_invalido
         total.nif_relleno += batch.nif_relleno
+        total.decididas += batch.decididas
         total.fetched += batch.fetched
         if batch.fetched == 0:
             break

@@ -10,9 +10,8 @@
  *   cuántos de los guardados aparece. Es una pista y no el total, porque lo que
  *   hoy se descarta al entrar no está en la base; el aviso lo dice.
  * - **Retirar se confirma** y no borra: volver a añadirla la recupera.
- * - **Sin lista propia** rige la de serie. Añadir una sola palabra en ese
- *   estado dejaría esa palabra como diccionario entero, así que primero se
- *   copia la de serie y solo entonces se edita.
+ * - **Sin lista propia** rige la de serie, y para editarla primero se copia.
+ *   Las palabras que se añaden solas sí se pueden retirar sin copiar nada.
  */
 
 import { X } from "lucide-react";
@@ -32,6 +31,7 @@ import {
   useImpactoTermino,
   useRetirarTermino,
   useSembrarDiccionario,
+  type Diccionario,
 } from "../../_hooks/use-diccionario";
 
 /** Los límites que valida la API (`KeywordIn`). */
@@ -77,12 +77,27 @@ export function DiccionarioCard() {
       ) : !data ? (
         <Skeleton className="h-24 w-full" />
       ) : deSerie ? (
-        <Aviso tone="info" title="Está en uso la lista de serie">
-          <p className="mb-2">Para cambiarla, crea primero una copia editable con las mismas palabras.</p>
-          <Button size="sm" variant="outline" disabled={sembrar.isPending} onClick={() => sembrar.mutate()}>
-            {sembrar.isPending ? "Copiando…" : "Crear copia editable"}
-          </Button>
-        </Aviso>
+        <div className="space-y-4">
+          <Aviso tone="info" title="Está en uso la lista de serie">
+            <p className="mb-2">Para cambiarla, crea primero una copia editable con las mismas palabras.</p>
+            <Button size="sm" variant="outline" disabled={sembrar.isPending} onClick={() => sembrar.mutate()}>
+              {sembrar.isPending ? "Copiando…" : "Crear copia editable"}
+            </Button>
+          </Aviso>
+          {/* Sin copia, lo único guardado son las palabras que se añaden solas. */}
+          {data.items.length > 0 && (
+            <div>
+              <p className="mb-2 max-w-prose text-tf-meta text-muted-foreground">
+                Palabras que se han añadido solas a la lista de serie. La que retires no se vuelve a añadir sola.
+              </p>
+              <ListaPalabras
+                items={data.items}
+                etiqueta="Palabras añadidas solas"
+                nombreDe={(codigo) => taxonomia.data?.etiquetas.find((e) => e.codigo === codigo)?.etiqueta ?? codigo}
+              />
+            </div>
+          )}
+        </div>
       ) : taxonomia.error ? (
         <PanelError
           variant="inline"
@@ -109,18 +124,15 @@ function Editor({
   const [elegida, setElegida] = useState(etiquetas[0]?.codigo ?? "");
   const [texto, setTexto] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [retirando, setRetirando] = useState<string | null>(null);
   const impacto = useImpactoTermino();
   const anadir = useAnadirTermino();
-  const retirar = useRetirarTermino();
 
   const nombre = etiquetas.find((e) => e.codigo === elegida)?.etiqueta ?? elegida;
-  const palabras = useMemo(
+  const propias = useMemo(
     () =>
       items
         .filter((i) => i.tecnologia === elegida)
-        .map((i) => i.keyword)
-        .sort((a, b) => a.localeCompare(b, "es")),
+        .sort((a, b) => a.keyword.localeCompare(b.keyword, "es")),
     [items, elegida],
   );
   const medido = impacto.data;
@@ -134,7 +146,7 @@ function Editor({
     evento.preventDefault();
     const palabra = texto.trim();
     if (palabra.length < MIN_LETRAS) return setError(`Escribe al menos ${MIN_LETRAS} letras.`);
-    if (palabras.some((p) => p.toLowerCase() === palabra.toLowerCase())) {
+    if (propias.some((p) => p.keyword.toLowerCase() === palabra.toLowerCase())) {
       return setError(`Ya está en ${nombre}.`);
     }
     limpiar();
@@ -149,7 +161,6 @@ function Editor({
             value={elegida}
             onValueChange={(codigo) => {
               setElegida(codigo);
-              setRetirando(null);
               limpiar();
             }}
           >
@@ -220,47 +231,68 @@ function Editor({
         </Aviso>
       )}
 
-      {palabras.length === 0 ? (
+      {propias.length === 0 ? (
         <p className="text-tf-body text-muted-foreground">{nombre} no tiene ninguna palabra.</p>
       ) : (
-        <ul className="flex flex-wrap gap-1.5" aria-label={`Palabras de ${nombre}`}>
-          {palabras.map((palabra) =>
-            retirando === palabra ? (
-              <li key={palabra} className="flex flex-wrap items-center gap-1.5">
-                <span className="text-tf-meta">¿Retirar «{palabra}»?</span>
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  disabled={retirar.isPending}
-                  onClick={() =>
-                    retirar.mutate(
-                      { tecnologia: elegida, keyword: palabra },
-                      { onSettled: () => setRetirando(null) },
-                    )
-                  }
-                >
-                  Sí, retirar
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setRetirando(null)}>
-                  Cancelar
-                </Button>
-              </li>
-            ) : (
-              <li key={palabra}>
-                <button
-                  type="button"
-                  aria-label={`Retirar ${palabra}`}
-                  onClick={() => setRetirando(palabra)}
-                  className="inline-flex min-h-6 items-center gap-1 rounded-md border border-border px-2 py-0.5 text-tf-meta transition-colors duration-140 ease-out hover:border-destructive/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {palabra}
-                  <X aria-hidden="true" className="size-3 text-muted-foreground" />
-                </button>
-              </li>
-            ),
-          )}
-        </ul>
+        // Con `key`, cambiar de tecnología olvida la confirmación a medias.
+        <ListaPalabras key={elegida} items={propias} etiqueta={`Palabras de ${nombre}`} />
       )}
     </div>
+  );
+}
+
+/** Las palabras como fichas; retirar una se confirma en su sitio. */
+function ListaPalabras({
+  items,
+  etiqueta,
+  nombreDe,
+}: {
+  items: Diccionario["items"];
+  etiqueta: string;
+  /** Con palabras de varias tecnologías, cada ficha dice la suya. */
+  nombreDe?: (codigo: string) => string;
+}) {
+  const [retirando, setRetirando] = useState<string | null>(null);
+  const retirar = useRetirarTermino();
+
+  return (
+    <ul className="flex flex-wrap gap-1.5" aria-label={etiqueta}>
+      {items.map(({ tecnologia, keyword }) => {
+        const clave = `${tecnologia}:${keyword}`;
+        const nombre = nombreDe?.(tecnologia);
+        const detalle = nombre ? ` (${nombre})` : "";
+        return retirando === clave ? (
+          <li key={clave} className="flex flex-wrap items-center gap-1.5">
+            <span className="text-tf-meta">
+              ¿Retirar «{keyword}»{detalle}?
+            </span>
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={retirar.isPending}
+              onClick={() => retirar.mutate({ tecnologia, keyword }, { onSettled: () => setRetirando(null) })}
+            >
+              Sí, retirar
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setRetirando(null)}>
+              Cancelar
+            </Button>
+          </li>
+        ) : (
+          <li key={clave}>
+            <button
+              type="button"
+              aria-label={`Retirar ${keyword}${detalle}`}
+              onClick={() => setRetirando(clave)}
+              className="inline-flex min-h-6 items-center gap-1 rounded-md border border-border px-2 py-0.5 text-left text-tf-meta transition-colors duration-140 ease-out hover:border-destructive/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {keyword}
+              {nombre && <span className="text-muted-foreground">{nombre}</span>}
+              <X aria-hidden="true" className="size-3 text-muted-foreground" />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

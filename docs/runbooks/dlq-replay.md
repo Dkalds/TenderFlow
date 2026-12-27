@@ -1,7 +1,7 @@
 # Runbook: DLQ Replay
 
-**Propósito**: Reintentar o cerrar las extracciones fallidas de la Dead Letter
-Queue (`failed_extractions`).
+**Propósito**: Entender qué hace sola la Dead Letter Queue (`failed_extractions`)
+y qué necesita a una persona: corregir el código cuando un aviso no se sabe leer.
 
 **Responsable**: Equipo de Operaciones  
 **Trigger**: Alerta `DLQ: …` (ver abajo) o degradación del pipeline.
@@ -25,9 +25,18 @@ EOF
 ## Cómo se reintenta
 
 `scheduler.dlq_retry.retry_failed_extractions` corre como paso post-ingesta
-de cada carril (el diario excluye los meses `bulk_YYYYMM` y
-`placsp_watched_company_awards_bulk_YYYYMM`) y como job del scheduler. Para
-lanzarlo a mano:
+de cada carril y como job del scheduler. El carril diario excluye los meses
+`bulk_YYYYMM` y `placsp_watched_company_awards_bulk_YYYYMM`, que tardan de 20 a
+60 min cada uno: de esos, `reprocesos.yml` relee uno por noche
+([reprocesos.md](reprocesos.md)), sin escribir sobre un expediente cuya versión
+guardada sea posterior a la del ZIP.
+
+Una pasada que solo lee una parte del mes se apunta aparte, para que su verde no
+cierre el fallo del mes entero: `ted_bulk_YYYYMM` (los expedientes que espera TED;
+al reintentarla se buscan solo esos) y `cpv_<prefijos>_bulk_YYYYMM` (el backfill de
+una familia de CPV; se relee el mes entero).
+
+Para lanzarlo a mano:
 
 ```bash
 python -c "from scheduler.dlq_retry import retry_failed_extractions as r; print(r())"
@@ -38,8 +47,9 @@ resultado de esa pasada vale para todas sus entradas. Una entrada sale del
 ciclo así:
 
 - **Resuelta**: la pasada fue bien y no volvió a registrar ese mismo fallo.
-- **Agotada tras `DLQ_MAX_RETRIES`** (alerta ERROR «entrada agotada sin
-  resolver»): la pasada siguió fallando.
+- **Agotada tras `DLQ_MAX_RETRIES`**: la pasada siguió fallando. Avisa con la
+  alerta ERROR «entrada agotada sin resolver» solo si el error pide código; los
+  de red, los de la BD y los de esquema los atiende la sección siguiente.
 - **Agotada en el primer ciclo, con su causa** (alerta WARN):
   - «fuente que no se puede reintentar»: la fuente no tiene dispatch o está
     apagada (sindicación sin URL).
@@ -51,16 +61,42 @@ Para devolver a la cola o cerrar una entrada concreta, usá «Reintentar» y
 «Descartar» en la consola (`POST /admin/dlq/{id}/reintentar|descartar`): dejan
 rastro en `audit_log`.
 
-Una agotada avisa una vez, al agotarse. Desde el 2026-12-01 el aviso
-`dlq_above_threshold` del healthcheck cuenta solo las abiertas (`info.dlq_abiertas`):
-antes contaba también las agotadas y se quedaba encendido de forma permanente.
-Las agotadas siguen en `info.dlq_agotadas` y en la consola hasta que alguien las
-reencola o las descarta. Para descartar de una vez las que ya se miraron (cuenta
-sin escribir si no se pasa `--aplicar`, y deja un `dlq.discarded` por entrada):
+El aviso `dlq_above_threshold` del healthcheck cuenta solo las abiertas
+(`info.dlq_abiertas`); las agotadas van en `info.dlq_agotadas`.
 
-```bash
-python scripts/descartar_dlq_agotadas.py --antes-de 2026-10-01
-```
+## Qué pasa con las agotadas
+
+Desde el 2026-12-26, el paso `dlq_agotadas` del cierre (`scheduler/dlq_agotadas.py`)
+decide cada una en cada pasada, por este orden:
+
+| Regla | Cuándo | Qué hace |
+| --- | --- | --- |
+| `pasada_posterior` | falló una pasada entera y una posterior de esa fuente fue bien (el cursor no avanza si falla, así que releyó el tramo) | la cierra |
+| `expediente_presente` | falló un aviso y su expediente se volvió a escribir después, sin repetir el fallo | la cierra |
+| `irrecuperable` | pasaron `DLQ_DESCARTE_DIAS` (30) desde el primer fallo | la descarta, con un aviso WARN por pasada que agrupa todas |
+| `esquema_al_dia` | faltaba una columna o una tabla y la BD ya tiene la revisión del código | la devuelve a la cola |
+| `causa_pasajera` | error de red o de BD, o tramo del feed saltado, un día después de agotarse | la devuelve a la cola |
+
+Las demás esperan a que se corrija el código o se cumpla el plazo. Cada decisión
+deja en `audit_log` un `dlq.discarded` o `dlq.requeued` con actor `auto:<regla>`,
+que firma la API unos minutos después. Solo se cierra el registro del fallo, nunca un dato: si el fallo vuelve, entra una
+entrada nueva. Una cerrada no se reabre; para traer su dato, reprocesá el mes.
+
+De las 62 agotadas del 2026-12-26, a las 62 les corresponde `pasada_posterior`: se
+cierran en la primera pasada con este código, sin hacer nada.
+
+Se apaga con la variable de repo `DLQ_DESCARTE_DIAS=0`; con otro número cambia el
+plazo. Mientras esté apagado avisan todas al agotarse, y se pueden descartar por
+lotes con `python scripts/descartar_dlq_agotadas.py --antes-de 2026-10-01` (cuenta
+sin escribir si no se pasa `--aplicar`).
+
+### Si llega «entradas descartadas sin recuperar el dato»
+
+El correo dice fuente, ámbito y error. Con ámbito `parse` o `adjudicacion` puede
+faltar un aviso o una de sus adjudicaciones: seguí la sección siguiente. Si el
+`payload_ref` es una fecha o un fichero, no se pudo leer la clave del expediente ni
+comprobar si entró después: buscalo antes de reprocesar nada. Con ámbito `fetch`,
+la fuente lleva un mes sin una sola pasada buena, y el healthcheck ya lo dice.
 
 ## Avisos que no parsearon o no persistieron (`scope="parse"` / `"adjudicacion"`)
 
@@ -68,7 +104,9 @@ python scripts/descartar_dlq_agotadas.py --antes-de 2026-10-01
 enruta una adjudicación que viola un constraint (CHECK de fecha, FK a
 `licitaciones`, NOT NULL) con `scope="adjudicacion"` (RFC
 dlq-violaciones-integridad-upsert). En ambos casos `payload_ref` localiza el
-aviso; para adjudicaciones, `licitacion_id:nif:importe_adjudicado`.
+aviso: la clave de su expediente si se pudo leer (en contratos menores y consultas
+de PLACSP, siempre el `<updated>`); para adjudicaciones,
+`licitacion_id:nif:importe_adjudicado`.
 
 Su reintento depende de la fuente:
 
@@ -76,7 +114,8 @@ Su reintento depende de la fuente:
   delante desde su cursor, que ya dejó atrás el aviso. Reintentarlas no lo
   relee, así que la entrada **se agota en su primer ciclo** con la alerta
   «avisos que el reintento no vuelve a leer». Reencolarla desde la consola la
-  vuelve a agotar.
+  vuelve a agotar. Se cierra sola cuando el expediente vuelve a entrar, si su
+  `payload_ref` es la clave del expediente.
 - **Meses** (`bulk_YYYYMM`, `placsp_watched_company_awards_bulk_YYYYMM`): el
   reproceso relee el mes entero. Si el aviso entra, la entrada se resuelve; si
   vuelve a fallar, se agota con «avisos que vuelven a fallar al releerlos».

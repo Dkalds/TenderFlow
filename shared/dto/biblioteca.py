@@ -1,4 +1,4 @@
-"""Biblioteca de documentos de la organización (v209)."""
+"""Biblioteca de documentos de la organización (v218)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from shared.dto.capacidad import EstadoVigencia
 from shared.dto.primitivas import PgDateTime, SafeStr
 
-#: Espejo del ``CHECK`` de v209.
+#: Espejo del ``CHECK`` de v218.
 TipoDocumentoBiblioteca = Literal["certificado", "curriculum", "memoria", "solvencia", "otro"]
 
 

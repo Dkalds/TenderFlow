@@ -14,7 +14,7 @@ Se fija aquí:
 - que ``/health/ready`` publica el commit que sirve (``commit``);
 - que ``scripts/esperar_deploy.py`` no acepta un 200 de otra versión, ni de la
   anterior a este gate (sin el campo);
-- que ``deploy.yml`` espera a ``github.sha`` y que el gate de schema lee el
+- que ``deploy.yml`` espera al commit que desplegó y que el gate de schema lee el
   payload verificado en vez de volver a preguntar;
 - que ``deploy.yml`` corre el preflight de schema (``db.schema_revision``)
   antes de llamar al deploy hook, no solo después.
@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -278,10 +279,13 @@ def test_main_rechaza_la_configuracion_invalida_sin_sondear(
 # ---------------------------------------------------------------------------
 
 
-def test_deploy_yml_espera_a_github_sha_y_el_schema_lee_lo_verificado() -> None:
+def test_deploy_yml_espera_al_commit_pedido_y_el_schema_lee_lo_verificado() -> None:
     texto = _DEPLOY_YML.read_text(encoding="utf-8")
 
-    assert "COMMIT_SHA: ${{ github.sha }}" in texto
+    # Un solo sitio lo decide: ningún paso espera a otro commit que el desplegado.
+    assert re.findall(r"^ *COMMIT_SHA: .*$", texto, re.M) == [
+        "      COMMIT_SHA: ${{ inputs.commit || github.sha }}"
+    ]
     assert (
         'python scripts/esperar_deploy.py --commit "$COMMIT_SHA" '
         '--salida "$RUNNER_TEMP/health-ready.json"'
@@ -305,5 +309,10 @@ def test_deploy_yml_comprueba_el_schema_antes_de_disparar_el_deploy() -> None:
     )
     assert preflight["run"] == "python -m db.schema_revision"
     assert preflight["env"]["DATABASE_URL"] == "${{ secrets.DATABASE_URL }}"
-    # Un rollback consciente (código más viejo que la BD) pasa con skip_smoke.
-    assert preflight["if"] == "${{ !inputs.skip_smoke }}"
+    # Un rollback consciente (código más viejo que la BD) pasa con vuelta_atras, que
+    # verifica todo lo demás, o con skip_smoke.
+    # Retirada = no se despliega nada, así que no hay esquema que comprobar.
+    assert preflight["if"] == (
+        "${{ !inputs.skip_smoke && !inputs.vuelta_atras"
+        " && steps.vigente.outputs.retirada != 'true' }}"
+    )

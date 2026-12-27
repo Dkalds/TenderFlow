@@ -111,10 +111,14 @@ jobs:
       - name: Exportar overrides de repositorio definidos
         env:
           IN_ALERT_MIN_LEVEL: ${{ vars.ALERT_MIN_LEVEL }}
+          IN_ML_PRED_AUTO_ACTIVATE: ${{ vars.ML_PRED_AUTO_ACTIVATE }}
         run: |
           set -u
           if [ -n "${IN_ALERT_MIN_LEVEL:-}" ]; then
             echo "ALERT_MIN_LEVEL=$IN_ALERT_MIN_LEVEL" >> "$GITHUB_ENV"
+          fi
+          if [ -n "${IN_ML_PRED_AUTO_ACTIVATE:-}" ]; then
+            echo "ML_PRED_AUTO_ACTIVATE=$IN_ML_PRED_AUTO_ACTIVATE" >> "$GITHUB_ENV"
           fi
 
       # Generación de código que casa con la BD (ADR-041): con una migración

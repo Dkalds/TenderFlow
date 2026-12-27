@@ -369,6 +369,9 @@ def _tipo_notificacion(evento: EventoPendiente, spec: EspecificacionEvento) -> s
         return f"{base}:{payload.get('documento_id')}"
     if spec.tipo == "licitacion.recurso":
         return f"{base}:{payload.get('resolucion_id')}"
+    if spec.tipo == "licitacion.reporte_resuelto":
+        # Con el estado: si una persona corrige lo que cerró la regla, es otro aviso.
+        return f"{base}:{payload.get('reporte_id')}:{payload.get('estado')}"
     if spec.tipo == "competidor.adjudicacion_en_mi_segmento":
         return f"{base}:{payload.get('empresa_id')}"
     if spec.tipo == "cuenta.vencimiento_proximo":
@@ -526,6 +529,7 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
     if not spec.preferencia_email and spec.clave_ajustes is None:
         return 0, 0
 
+    from db.email_supresion import esta_suprimida
     from services.app_urls import frontend_base_url
     from services.email_digest import asunto_evento, render_evento, url_de_baja_de_tipo
     from services.notifications import modo_email_de
@@ -546,7 +550,9 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
         if modo == "off":
             continue
         email = destinatario.email or _email_de(destinatario)
-        if not email:
+        # Una dirección suprimida se salta: tratarla como un envío fallido
+        # reintentaría el evento entero hasta agotar su cupo.
+        if not email or esta_suprimida(email):
             continue
         if modo == "daily":
             from services.watchlist import store_pending_digest

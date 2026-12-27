@@ -50,8 +50,13 @@ _CON_DATOS_AJENOS_A_LA_INGESTA = {"get_renovaciones", "get_renovaciones_resumen"
 
 
 @pytest.fixture(autouse=True)
-def _cache_vacia():
-    """La caché de respuestas es de proceso: sin vaciarla, un test vería la de otro."""
+def _cache_vacia(monkeypatch: pytest.MonkeyPatch):
+    """La caché de respuestas es de proceso: sin vaciarla, un test vería la de otro.
+
+    La señal de ingesta entra en la clave y su fichero lo comparten los procesos
+    de ``pytest -n``: fija, porque otro test que publica una ingesta la movería.
+    """
+    monkeypatch.setattr("api.cache_http.get_signal_timestamp", lambda: 0.0)
     reset_cache("analytics")
     yield
     reset_cache("analytics")

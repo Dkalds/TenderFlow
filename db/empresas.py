@@ -10,18 +10,23 @@ en transacciones grandes (mismo motivo que ``replace_adjudicaciones_batch``).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, TypedDict, TypeVar
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Literal, NamedTuple, TypedDict, TypeVar
 
 from db.database import connect, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
+from shared.normalization import nif_de_relleno, nif_identificador, normalize_nif
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Collection, Sequence
 
     from db.connection import _PgConnAdapter
 
 T = TypeVar("T")
+
+#: Prefijo de ``empresa_review_queue.resolved_by`` cuando decidió una regla y no
+#: una persona: ``auto:<regla>`` (``services.empresas_dudosas``).
+AUTO = "auto:"
 
 
 class AdjudicacionSinEmpresa(TypedDict):
@@ -35,7 +40,7 @@ class AdjudicacionSinEmpresa(TypedDict):
 
 
 class RevisionEmpresa(TypedDict):
-    """Entrada pendiente de ``empresa_review_queue`` con su candidato."""
+    """Entrada de ``empresa_review_queue`` con su candidato."""
 
     id: int
     nombre_original: str
@@ -46,6 +51,41 @@ class RevisionEmpresa(TypedDict):
     candidato_nombre: str | None
     candidato_nif: str | None
     created_at: str
+    #: ``pending``, ``accepted`` (unida al candidato) o ``rejected`` (separada).
+    status: str
+    resolved_at: str | None
+    #: La regla que la decidió; ``None`` si está pendiente.
+    regla: str | None
+
+
+#: Qué parte de la cola se lista: lo que espera, o lo que decidió una regla y
+#: nadie ha revisado todavía, todo junto o solo lo que unió o lo que separó.
+EstadoRevision = Literal["pendientes", "automaticas", "unidas", "separadas"]
+
+
+@dataclass
+class CandidataEmpresa:
+    """Lo que hace falta saber de una ficha para decidir si otra es la misma."""
+
+    empresa_id: int
+    nombre: str
+    nif_canonico: str | None = None
+    #: ``(alias normalizado, NIF con el que llegó)``. El NIF puede ir enmascarado:
+    #: aquí es un indicio junto a su nombre, no una clave.
+    variantes: set[tuple[str, str | None]] = field(default_factory=set)
+
+
+class DecisionAutomatica(NamedTuple):
+    """Una decisión tomada al entrar, para dejarla en la cola ya resuelta."""
+
+    nombre_original: str
+    alias_normalizado: str
+    nif: str | None
+    candidato_empresa_id: int
+    score: float
+    unida: bool
+    regla: str
+    empresa_resuelta_id: int
 
 
 class EstadisticasResolucion(TypedDict):
@@ -78,7 +118,8 @@ def en_transaccion(fn: Callable[[_PgConnAdapter], T]) -> T:
 class EmpresaCaches:
     """Índices en memoria para resolución en batch.
 
-    ``nif`` mapea NIF normalizado → empresa_id (canónicos y variantes).
+    ``nif`` mapea NIF normalizado → empresa_id (canónicos y variantes), sin los
+    de relleno ni los enmascarados, que no son clave de nadie.
     ``alias`` mapea nombre normalizado → empresa_id.
     """
 
@@ -94,7 +135,7 @@ def load_caches(conn: _PgConnAdapter) -> EmpresaCaches:
     nif_canon: dict[int, str | None] = {}
     for empresa_id, nif in conn.execute("SELECT empresa_id, nif_canonico FROM empresas").fetchall():
         nif_canon[int(empresa_id)] = nif
-        if nif:
+        if nif and not nif_de_relleno(nif):
             nif_map[nif] = int(empresa_id)
 
     alias_map: dict[str, int] = {}
@@ -102,7 +143,7 @@ def load_caches(conn: _PgConnAdapter) -> EmpresaCaches:
         "SELECT empresa_id, alias_normalizado, nif_variante FROM empresa_aliases"
     ).fetchall():
         alias_map.setdefault(alias, int(empresa_id))
-        if nif_var:
+        if nif_var and not nif_de_relleno(nif_var):
             nif_map.setdefault(nif_var, int(empresa_id))
     alias_by_length: dict[int, set[str]] = {}
     for alias in alias_map:
@@ -115,6 +156,34 @@ def load_caches(conn: _PgConnAdapter) -> EmpresaCaches:
     )
 
 
+def cargar_candidatas(
+    conn: _PgConnAdapter, *, alias: Collection[str] = (), ids: Collection[int] = ()
+) -> list[CandidataEmpresa]:
+    """Fichas con alguno de esos nombres normalizados, más las de ``ids``.
+
+    Aparte de :func:`load_caches`, que se carga entera en cada lote: aquí van el
+    nombre y todas las variantes, y solo hacen falta para las pocas que dudan.
+    """
+    if not alias and not ids:
+        return []
+    fichas: dict[int, CandidataEmpresa] = {}
+    for empresa_id, nombre, nif, variante, nif_variante in conn.execute(
+        "SELECT e.empresa_id, e.nombre_canonico, e.nif_canonico, "
+        "       a.alias_normalizado, a.nif_variante "
+        "FROM empresas e LEFT JOIN empresa_aliases a ON a.empresa_id = e.empresa_id "
+        "WHERE e.empresa_id IN (SELECT unnest(%s::int[]) UNION "
+        "      SELECT empresa_id FROM empresa_aliases WHERE alias_normalizado = ANY(%s)) "
+        "ORDER BY e.empresa_id",
+        (list(ids), list(alias)),
+    ).fetchall():
+        ficha = fichas.setdefault(
+            int(empresa_id), CandidataEmpresa(int(empresa_id), str(nombre), nif)
+        )
+        if variante:
+            ficha.variantes.add((variante, nif_variante))
+    return list(fichas.values())
+
+
 def create_empresa(
     conn: _PgConnAdapter,
     *,
@@ -123,6 +192,9 @@ def create_empresa(
     es_ute: bool = False,
     es_pyme: int | None = None,
 ) -> int:
+    """Da de alta una ficha. Un NIF de relleno o enmascarado se queda a ``NULL``."""
+    if nif_de_relleno(nif_canonico):
+        nif_canonico = None
     now = now_utc_iso()
     cur = conn.execute(
         "INSERT INTO empresas (nif_canonico, nombre_canonico, es_ute, es_pyme, created_at, updated_at) "
@@ -183,8 +255,11 @@ def set_nif_canonico_if_null(conn: _PgConnAdapter, empresa_id: int, nif: str) ->
     """Fija el NIF canónico solo si la empresa aún no tiene uno.
 
     Devuelve True si se actualizó. No pisa un NIF existente: un conflicto
-    NIF nuevo vs NIF canónico va a la cola de revisión, no aquí.
+    NIF nuevo vs NIF canónico va a la cola de revisión, no aquí. Uno de relleno
+    o enmascarado no se guarda nunca.
     """
+    if nif_de_relleno(nif):
+        return False
     cur = conn.execute(
         "UPDATE empresas SET nif_canonico = %s, updated_at = %s "
         "WHERE empresa_id = %s AND nif_canonico IS NULL "
@@ -276,7 +351,7 @@ def enqueue_review(
     candidato_empresa_id: int | None,
     score: float,
 ) -> None:
-    """Encola un match dudoso para revisión humana. Idempotente para pendientes."""
+    """Encola un match que aún no se puede decidir. Idempotente para pendientes."""
     conn.execute(
         "INSERT INTO empresa_review_queue "
         "(nombre_original, alias_normalizado, nif, candidato_empresa_id, score, status, created_at) "
@@ -284,6 +359,37 @@ def enqueue_review(
         "ON CONFLICT (alias_normalizado, COALESCE(nif, ''), candidato_empresa_id) "
         "WHERE status = 'pending' DO NOTHING",
         (nombre_original, alias_normalizado, nif, candidato_empresa_id, score, now_utc_iso()),
+    )
+
+
+def registrar_decisiones(conn: _PgConnAdapter, decisiones: Sequence[DecisionAutomatica]) -> None:
+    """Deja en la cola, ya resuelto, lo que una regla decidió sin encolarlo.
+
+    Es el rastro que permite consultarlo y deshacerlo (:func:`apply_review`).
+    """
+    if not decisiones:
+        return
+    ahora = now_utc_iso()
+    conn.executemany(
+        "INSERT INTO empresa_review_queue "
+        "(nombre_original, alias_normalizado, nif, candidato_empresa_id, score, status, "
+        " created_at, resolved_at, resolved_by, empresa_resuelta_id) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        [
+            (
+                d.nombre_original,
+                d.alias_normalizado,
+                d.nif,
+                d.candidato_empresa_id,
+                d.score,
+                "accepted" if d.unida else "rejected",
+                ahora,
+                ahora,
+                f"{AUTO}{d.regla}",
+                d.empresa_resuelta_id,
+            )
+            for d in decisiones
+        ],
     )
 
 
@@ -339,7 +445,7 @@ def normalizar_lote(*, desde_id: int, lote: int) -> tuple[int, int | None]:
     nada desde ``desde_id``. Un nombre que normaliza a ``None`` se queda a
     ``NULL`` y el recorrido sigue por ``id``, así que no se repite.
     """
-    from shared.normalization import normalize_company, normalize_nif
+    from shared.normalization import normalize_company
 
     with connect() as conn:
         filas = conn.execute(
@@ -363,59 +469,234 @@ def normalizar_lote(*, desde_id: int, lote: int) -> tuple[int, int | None]:
         return int(cur.rowcount), int(filas[-1][0])
 
 
-def list_pending_reviews(limit: int = 100) -> list[RevisionEmpresa]:
+#: Decidida por una regla y sin que nadie la haya confirmado ni deshecho.
+_AUTOMATICA_SQL = f"starts_with(COALESCE(q.resolved_by, ''), '{AUTO}')"
+
+_FILTRO_REVISIONES_SQL: dict[EstadoRevision, str] = {
+    "pendientes": "WHERE q.status = 'pending'",
+    "automaticas": f"WHERE {_AUTOMATICA_SQL}",
+    "unidas": f"WHERE {_AUTOMATICA_SQL} AND q.status = 'accepted'",
+    "separadas": f"WHERE {_AUTOMATICA_SQL} AND q.status = 'rejected'",
+}
+
+
+def contar_reviews(estado: EstadoRevision = "pendientes") -> int:
+    """Cuántas entradas tiene esa parte de la cola, quepan o no en una página."""
+    with connect() as c:
+        fila = c.execute(
+            f"SELECT COUNT(*) FROM empresa_review_queue q {_FILTRO_REVISIONES_SQL[estado]}"
+        ).fetchone()
+    return int(fila[0]) if fila else 0
+
+
+def list_reviews(
+    limit: int | None = 100, estado: EstadoRevision = "pendientes", offset: int = 0
+) -> list[RevisionEmpresa]:
+    """La cola: lo que espera, o lo que decidió una regla. ``limit=None`` la trae entera."""
+    orden = "q.score DESC, q.id" if estado == "pendientes" else "q.resolved_at DESC, q.id DESC"
     with connect() as c:
         cur = c.execute(
             "SELECT q.id, q.nombre_original, q.alias_normalizado, q.nif, q.score, "
             "       q.candidato_empresa_id, e.nombre_canonico AS candidato_nombre, "
-            "       e.nif_canonico AS candidato_nif, q.created_at "
+            "       e.nif_canonico AS candidato_nif, q.created_at, q.status, q.resolved_at, "
+            f"      CASE WHEN {_AUTOMATICA_SQL} "
+            f"           THEN substr(q.resolved_by, {len(AUTO) + 1}) END AS regla "
             "FROM empresa_review_queue q "
             "LEFT JOIN empresas e ON e.empresa_id = q.candidato_empresa_id "
-            "WHERE q.status = 'pending' ORDER BY q.score DESC LIMIT %s",
-            (limit,),
+            f"{_FILTRO_REVISIONES_SQL[estado]} ORDER BY {orden} LIMIT %s OFFSET %s",
+            (limit, offset),
         )
         return typed_rows(RevisionEmpresa, rows_to_dicts(cur))
 
 
-def apply_review(review_id: int, *, accept: bool, resolved_by: str = "") -> int | None:
-    """Resuelve una entrada de la cola.
+def _adjudicaciones_de_la_identidad(
+    conn: _PgConnAdapter, *, nombre: str, alias: str, nif: str | None, empresa_id: int | None
+) -> list[int]:
+    """Ids de las adjudicaciones de ``empresa_id`` con ese nombre y ese NIF.
+
+    Casa por la identidad normalizada, que es la clave de la cola: con el texto
+    crudo se quedaban sin enlazar las grafías de un mismo nombre y las filas cuyo
+    NIF la cola guarda a ``NULL`` por no identificar a nadie. ``nombre`` cubre las
+    que aún no tienen ``nombre_normalizado``.
+    """
+    ambito = "empresa_id IS NULL" if empresa_id is None else "empresa_id = %s"
+    parametros = () if empresa_id is None else (empresa_id,)
+    filas = conn.execute(
+        f"SELECT id, nif FROM adjudicaciones WHERE {ambito} "
+        "AND (nombre_normalizado = %s OR nombre = %s)",
+        (*parametros, alias, nombre),
+    ).fetchall()
+    return [
+        int(adj_id)
+        for adj_id, nif_adj in filas
+        if normalize_nif(nif_adj) == nif or (nif is None and nif_identificador(nif_adj) is None)
+    ]
+
+
+def mover_adjudicaciones(conn: _PgConnAdapter, destinos: Sequence[tuple[int, int]]) -> None:
+    """Pasa adjudicaciones ya enlazadas a otra ficha: ``(adjudicacion_id, empresa_id)``.
+
+    No toca ``primera_extraccion``: son contratos ya vistos, y quien sigue a la
+    empresa de destino no tiene que recibirlos como nuevos. Las predicciones de
+    retención de la ficha de origen se borran (las recalcula el scoring) y las del
+    histórico, que se miden contra el desenlace, siguen a su adjudicación.
+    """
+    if not destinos:
+        return
+    movidas = conn.execute(
+        "UPDATE adjudicaciones a SET empresa_id = v.destino "
+        "FROM (SELECT o.id, o.empresa_id AS origen, d.destino "
+        "        FROM unnest(%s::bigint[], %s::int[]) AS d(id, destino) "
+        "        JOIN adjudicaciones o ON o.id = d.id) v "
+        "WHERE a.id = v.id AND v.origen IS DISTINCT FROM v.destino "
+        "RETURNING a.licitacion_id, v.origen, v.destino",
+        ([d[0] for d in destinos], [d[1] for d in destinos]),
+    ).fetchall()
+    ternas = sorted({(str(lic), int(origen), int(destino)) for lic, origen, destino in movidas})
+    if not ternas:
+        return
+    columnas = ([t[0] for t in ternas], [t[1] for t in ternas], [t[2] for t in ternas])
+    conn.execute(
+        "DELETE FROM predicciones_retencion p "
+        "USING unnest(%s::text[], %s::int[]) AS v(licitacion_id, origen) "
+        "WHERE p.licitacion_id = v.licitacion_id AND p.empresa_id = v.origen "
+        "AND NOT EXISTS (SELECT 1 FROM adjudicaciones a "
+        "                 WHERE a.licitacion_id = v.licitacion_id AND a.empresa_id = v.origen)",
+        columnas[:2],
+    )
+    # Dos fichas pueden recibir la misma predicción (dos lotes repartidos): va a una.
+    conn.execute(
+        "UPDATE predicciones_retencion_historico p SET empresa_id = v.destino "
+        "FROM (SELECT licitacion_id, origen, min(destino) AS destino "
+        "        FROM unnest(%s::text[], %s::int[], %s::int[]) AS t(licitacion_id, origen, destino) "
+        "       GROUP BY licitacion_id, origen) v "
+        "WHERE p.licitacion_id = v.licitacion_id AND p.empresa_id = v.origen "
+        "AND NOT EXISTS (SELECT 1 FROM adjudicaciones a "
+        "                 WHERE a.licitacion_id = v.licitacion_id AND a.empresa_id = v.origen) "
+        "AND NOT EXISTS (SELECT 1 FROM predicciones_retencion_historico h "
+        "                 WHERE h.licitacion_id = p.licitacion_id AND h.empresa_id = v.destino "
+        "                   AND h.model_version = p.model_version)",
+        columnas,
+    )
+
+
+def _ficha_propia(
+    conn: _PgConnAdapter, *, nombre: str, alias: str, nif: str | None, candidato_id: int | None
+) -> int:
+    """Ficha para quien no es el candidato: la que ya tenga esa identidad, o una nueva.
+
+    El NIF que identifica a otra ficha manda aunque el nombre difiera, también si
+    es una variante que alguien unió a mano: darlo de alta otra vez chocaría con
+    el índice único de ``nif_canonico`` o se lo quitaría a esa ficha.
+    """
+    clave = nif_identificador(nif)
+    existente = conn.execute(
+        "SELECT empresa_id FROM ("
+        " SELECT empresa_id, 0 AS orden FROM empresas WHERE nif_canonico = %s "
+        " UNION ALL "
+        " SELECT empresa_id, 1 FROM empresa_aliases WHERE nif_variante = %s "
+        " UNION ALL "
+        " SELECT empresa_id, 2 FROM empresa_aliases "
+        "  WHERE alias_normalizado = %s AND COALESCE(nif_variante, '') = COALESCE(%s, '')"
+        ") f WHERE empresa_id IS DISTINCT FROM %s ORDER BY orden, empresa_id LIMIT 1",
+        (clave, clave, alias, nif, candidato_id),
+    ).fetchone()
+    if existente is not None:
+        return int(existente[0])
+    empresa_id = create_empresa(conn, nombre_canonico=nombre.strip())
+    if clave:
+        set_nif_canonico_if_null(conn, empresa_id, clave)
+    return empresa_id
+
+
+def _soltar_identidad(conn: _PgConnAdapter, empresa_id: int, alias: str, nif: str | None) -> None:
+    """Quita de una ficha el alias y el NIF que le puso una decisión que se deshace.
+
+    La ficha se queda aunque no conserve contratos: puede seguirla alguien.
+    """
+    conn.execute(
+        "DELETE FROM empresa_aliases WHERE empresa_id = %s AND alias_normalizado = %s "
+        "AND COALESCE(nif_variante, '') = COALESCE(%s, '')",
+        (empresa_id, alias, nif),
+    )
+    if nif:
+        conn.execute(
+            "UPDATE empresas SET nif_canonico = NULL, updated_at = %s "
+            "WHERE empresa_id = %s AND nif_canonico = %s",
+            (now_utc_iso(), empresa_id, nif),
+        )
+
+
+def apply_review(
+    review_id: int, *, accept: bool, resolved_by: str = "", candidato_id: int | None = None
+) -> int | None:
+    """Resuelve una entrada de la cola, o corrige lo que decidió una regla.
 
     - accept=True: enlaza el alias al candidato y vincula las adjudicaciones
       pendientes que coincidan con (nombre, nif).
-    - accept=False: crea una empresa nueva con ese alias y vincula igual.
+    - accept=False: la lleva a una ficha propia con ese alias y vincula igual.
+
+    Sobre una entrada que resolvió una regla (``auto:…``), una persona confirma
+    (misma decisión: solo queda a su nombre) o deshace (la contraria: se mueven
+    las adjudicaciones, el alias y el NIF). Lo que decidió una persona no se
+    vuelve a tocar, ni a mano ni por regla.
+
+    ``candidato_id`` sustituye al candidato guardado cuando quien decide ha
+    encontrado una ficha mejor con ese mismo nombre.
 
     Devuelve el empresa_id final, o None si la entrada no existe / ya resuelta.
     """
+    por_regla = resolved_by.startswith(AUTO)
     with connect() as c:
         row = c.execute(
-            "SELECT nombre_original, alias_normalizado, nif, candidato_empresa_id "
-            "FROM empresa_review_queue WHERE id = %s AND status = 'pending'",
-            (review_id,),
+            "SELECT q.nombre_original, q.alias_normalizado, q.nif, q.candidato_empresa_id, "
+            "       q.status, q.empresa_resuelta_id "
+            "FROM empresa_review_queue q WHERE q.id = %s "
+            f"AND (q.status = 'pending' OR (%s AND {_AUTOMATICA_SQL})) FOR UPDATE",
+            (review_id, not por_regla),
         ).fetchone()
         if row is None:
             return None
-        nombre_original, alias, nif, candidato_id = row
+        nombre_original, alias, nif, candidato_guardado, status, resuelta_id = row
+        candidato = candidato_id if candidato_id is not None else candidato_guardado
+        nuevo_status = "accepted" if accept else "rejected"
+        clave = nif_identificador(nif)
+        # Un «ORG0002» no se guarda junto al nombre: no dice nada de nadie.
+        variante = nif if clave or (nif and "*" in nif) else None
 
-        if accept and candidato_id is not None:
-            empresa_id = int(candidato_id)
+        if status == nuevo_status and resuelta_id is not None:
+            empresa_id = int(resuelta_id)
         else:
-            empresa_id = create_empresa(
-                c, nombre_canonico=nombre_original.strip(), nif_canonico=nif
+            origen = int(resuelta_id) if status != "pending" and resuelta_id is not None else None
+            if origen is not None:
+                _soltar_identidad(c, origen, alias, variante)
+            empresa_id = (
+                int(candidato)
+                if accept and candidato is not None
+                else _ficha_propia(
+                    c, nombre=nombre_original, alias=alias, nif=variante, candidato_id=candidato
+                )
             )
-        add_alias(c, empresa_id, alias, nif_variante=nif, fuente="review", confianza=1.0)
-        if nif:
-            set_nif_canonico_if_null(c, empresa_id, nif)
+            add_alias(c, empresa_id, alias, nif_variante=variante, fuente="review", confianza=1.0)
+            if clave:
+                set_nif_canonico_if_null(c, empresa_id, clave)
 
-        # Vincular las adjudicaciones que estaban esperando esta decisión
+            # Vincular las adjudicaciones que estaban esperando esta decisión y,
+            # si deshace otra, las que aquella llevó a la ficha equivocada.
+            esperaban = _adjudicaciones_de_la_identidad(
+                c, nombre=nombre_original, alias=alias, nif=nif, empresa_id=None
+            )
+            link_adjudicaciones(c, [(empresa_id, adj_id) for adj_id in esperaban])
+            if origen is not None:
+                mal_puestas = _adjudicaciones_de_la_identidad(
+                    c, nombre=nombre_original, alias=alias, nif=nif, empresa_id=origen
+                )
+                mover_adjudicaciones(c, [(adj_id, empresa_id) for adj_id in mal_puestas])
         c.execute(
-            f"UPDATE adjudicaciones {_ENLAZAR_SET} "
-            "WHERE empresa_id IS NULL AND nombre = %s AND COALESCE(nif, '') = COALESCE(%s, '')",
-            (empresa_id, now_utc_iso(), nombre_original, nif),
-        )
-        c.execute(
-            "UPDATE empresa_review_queue SET status = %s, resolved_at = %s, resolved_by = %s "
+            "UPDATE empresa_review_queue SET status = %s, resolved_at = %s, resolved_by = %s, "
+            "       candidato_empresa_id = %s, empresa_resuelta_id = %s "
             "WHERE id = %s",
-            ("accepted" if accept else "rejected", now_utc_iso(), resolved_by, review_id),
+            (nuevo_status, now_utc_iso(), resolved_by, candidato, empresa_id, review_id),
         )
         return empresa_id
 

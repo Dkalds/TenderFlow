@@ -165,6 +165,23 @@ describe("UsuariosCard", () => {
     expect(within(anonima).queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it("dice a quién no se le escribe y por qué, y deja volver a escribirle", async () => {
+    const [yo, ana, baja] = USUARIOS as object[];
+    const fetchMock = montar([yo, { ...ana, correo_suspendido: "rebote" }, baja]);
+    const fana = await fila("ana@tf.es");
+
+    expect(within(fana).getByText("Correo suspendido: su dirección rebota")).toBeInTheDocument();
+    expect(screen.getAllByText(/Correo suspendido/)).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /Volver a escribir a/ })).toHaveLength(1);
+
+    fireEvent.click(within(fana).getByRole("button", { name: "Volver a escribir a ana@tf.es" }));
+    fireEvent.click(within(fana).getByRole("button", { name: "Confirmar: volver a escribir a ana@tf.es" }));
+    await waitFor(() => expect(escrituras(fetchMock)).toHaveLength(1));
+    const [post] = escrituras(fetchMock);
+    expect(callUrl(post)).toBe("/api/v1/admin/users/2/deactivate");
+    expect(JSON.parse(String((post[1] as RequestInit).body))).toEqual({ action: "restore_email" });
+  });
+
   it("dice con qué entra cada persona", async () => {
     montar();
 

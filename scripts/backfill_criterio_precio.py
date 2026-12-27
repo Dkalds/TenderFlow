@@ -50,42 +50,13 @@ import sys
 import time
 from collections.abc import Callable
 
-from db.criterios_precio import (
-    CriteriosDeLicitacion,
-    Lote,
-    Recalculo,
-    recalcular_lote,
-)
+from db.criterios_precio import Lote, recalcular_lote
 from observability.logging import get_logger
-from scraper.codice_parser import (
-    criterio_es_precio,
-    peso_precio_de_criterios,
-    peso_publicado,
-)
+from scraper.reglas_guardadas import recalcular
 
 log = get_logger(__name__)
 
 _REINTENTOS = 5
-
-
-def recalcular(lic: CriteriosDeLicitacion) -> Recalculo:
-    """Aplica la regla del parser a las filas guardadas de una licitación.
-
-    ``peso_precio_pct`` sale, como en ``parse_peso_precio``, de los criterios
-    raíz del expediente (sin lote ni padre).
-    """
-    nuevas = {
-        c.id: criterio_es_precio(c.tipo_codigo, c.subtipo_codigo, c.descripcion)
-        for c in lic.criterios
-    }
-    raiz = [c for c in lic.criterios if c.lote_numero is None and c.padre_orden is None]
-    return Recalculo(
-        es_precio=nuevas,
-        peso_antes=peso_precio_de_criterios((c.peso, c.es_precio) for c in raiz),
-        peso_despues=peso_precio_de_criterios(
-            (peso_publicado(c.peso, c.descripcion), nuevas[c.id]) for c in raiz
-        ),
-    )
 
 
 def _con_reintentos(paso: Callable[[], Lote], desde: str) -> Lote | None:

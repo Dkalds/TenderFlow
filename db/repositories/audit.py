@@ -15,10 +15,11 @@ from shared.audit_events import API_KEY_REVOKED, FAMILIAS
 
 log = get_logger(__name__)
 
-#: Las familias que solo escriben las rutas de administración de la plataforma y
-#: los scripts de operación, que firman con ``script:<nombre>``.
+#: Las familias que solo escriben las rutas de administración de la plataforma,
+#: los scripts de operación (``script:<nombre>``) y las reglas automáticas
+#: (``auto:<regla>``).
 EVENTOS_ADMINISTRACION: frozenset[str] = frozenset().union(
-    *(FAMILIAS[familia] for familia in ("user", "acceso", "configuracion", "operacion"))
+    *(FAMILIAS[familia] for familia in ("user", "acceso", "email", "configuracion", "operacion"))
 )
 
 #: Predicado de identidad dual (v129). Parámetros: ``(user_id, user_key, user_id)``.
@@ -245,7 +246,7 @@ class AuditRepository:
             cur = c.execute(
                 "SELECT a.id, a.user_key, a.user_id, a.action, a.detail, a.created_at, "
                 "       COALESCE(NULLIF(u.display_name, ''), u.email, "
-                "                substring(a.user_key FROM '^script:.+$')) AS actor "
+                "                substring(a.user_key FROM '^(?:script|auto):.+$')) AS actor "
                 "FROM audit_log a LEFT JOIN users u ON u.id = COALESCE("
                 "  a.user_id, substring(a.user_key FROM '^(?:user:)?([0-9]{1,9})$')::int) "
                 f"{donde} ORDER BY a.created_at DESC, a.id DESC LIMIT %s OFFSET %s",

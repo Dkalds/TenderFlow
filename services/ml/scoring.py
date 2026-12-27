@@ -225,7 +225,9 @@ def _score_baja(
     sombra = (
         None
         if por_lote
-        else _score_baja_sombra(filas, int(activa["version"]) if activa else 0, computed_at)
+        else _score_baja_sombra(
+            filas, int(activa["version"]) if activa else 0, computed_at, servida=version is not None
+        )
     )
     log.info(
         "baja_scoring_done",
@@ -250,43 +252,67 @@ def _score_baja(
 
 
 def _score_baja_sombra(
-    filas: list[FilaDataset], version_activa: int, computed_at: str
+    filas: list[FilaDataset], version_activa: int, computed_at: str, *, servida: bool
 ) -> dict[str, object] | None:
-    """Puntúa el candidato (la versión registrada más nueva que la activa) sin servirlo.
+    """Puntúa lo que no se sirve: el candidato y las alternativas a la activa.
 
-    Escribe en ``predicciones_baja_sombra`` (v174) para que, cuando esas
-    licitaciones se adjudiquen, haya pares predicción↔realidad del candidato
-    antes de decidir activarlo (``MlDatasetRepository.calibracion_baja_sombra``).
+    El candidato es la versión registrada más nueva que la activa. Escribe en
+    ``predicciones_baja_sombra`` (v174) para que, cuando esas licitaciones se
+    adjudiquen, haya pares predicción↔realidad suyos
+    (``MlDatasetRepository.calibracion_baja_sombra``).
+
+    Con ``servida`` (se está sirviendo un modelo) puntúa además el baseline y la
+    versión anterior: es contra lo que se juzga si la activa ha empeorado
+    (``services.ml.vigilancia``).
+
     Fail-open: el batch servido ya está escrito y nada de aquí lo toca. Se
-    apaga con ``ML_BAJA_SOMBRA=false``.
+    apaga con ``ML_BAJA_SOMBRA=false``, y con ello esa comparación.
 
-    ``None`` si está apagado o no hay candidato; si no, ``{version, filas}`` o
-    ``{version, error}``.
+    Devuelve el resultado del **candidato**: ``None`` si está apagado o no hay;
+    si no, ``{version, filas}`` o ``{version, error}``.
     """
     from config import settings
     from db.model_registry import list_versions
-    from services.ml.model_artifacts import resolve_version_artifact
+    from services.ml.vigilancia import BASELINE, version_anterior
 
     if not bool(getattr(settings, "ML_BAJA_SOMBRA", True)):
         return None
-    minima = version_activa
     try:
-        candidatas = [
-            int(v["version"])
-            for v in list_versions(MODEL_NAME)
-            if not v["is_active"] and int(v["version"]) > minima
-        ]
+        versiones = list_versions(MODEL_NAME, limit=200)
     except Exception as exc:  # fail-open: sin registro legible no hay candidato
         log.warning("baja_sombra_error", version=None, error=str(exc))
         return {"version": None, "error": type(exc).__name__}
-    if not candidatas:
+    candidato = max(
+        (v["version"] for v in versiones if not v["is_active"] and v["version"] > version_activa),
+        default=None,
+    )
+    alternativas: list[int] = []
+    if servida:
+        alternativas.append(BASELINE)
+        if (anterior := version_anterior(versiones)) is not None:
+            alternativas.append(anterior["version"])
+    medidas = [*alternativas, *([candidato] if candidato is not None else [])]
+    for version in alternativas:
+        _puntuar_en_sombra(filas, version, computed_at, conservar=medidas)
+    if candidato is None:
         return None
-    version = max(candidatas)
+    return _puntuar_en_sombra(filas, candidato, computed_at, conservar=medidas)
+
+
+def _puntuar_en_sombra(
+    filas: list[FilaDataset], version: int, computed_at: str, *, conservar: list[int]
+) -> dict[str, object]:
+    """Guarda en sombra lo que predice ``version`` (0, el baseline). Nunca lanza."""
+    from services.ml.model_artifacts import resolve_version_artifact
+
     try:
-        artefacto = resolve_version_artifact(MODEL_NAME, version)
-        if artefacto is None:
-            return {"version": version, "error": "artefacto_irresoluble"}
-        preds = BajaModel.load(artefacto).predict(filas)
+        if version:
+            artefacto = resolve_version_artifact(MODEL_NAME, version)
+            if artefacto is None:
+                return {"version": version, "error": "artefacto_irresoluble"}
+            preds = BajaModel.load(artefacto).predict(filas)
+        else:
+            preds = predecir_baseline(filas, _media_global_baja(), _offset_baseline())
         n = PrediccionesRepository().guardar_baja_sombra(
             [
                 (
@@ -300,6 +326,7 @@ def _score_baja_sombra(
             ],
             model_version=version,
             computed_at=computed_at,
+            conservar=conservar,
         )
     except Exception as exc:  # fail-open: la sombra nunca tumba el batch servido
         log.warning("baja_sombra_error", version=version, error=str(exc))
@@ -349,6 +376,21 @@ class _BaselineRetencion:
         if cpv4 and cpv4 in self.por_cpv4:
             return self.por_cpv4[cpv4], "cpv4"
         return self.tasa_global, "global"
+
+    def probas(self, filas: list[ParRetencion], niveles: Counter[str] | None = None) -> list[float]:
+        """Probabilidad de retención de cada fila; suma en ``niveles`` de dónde salió."""
+        salida: list[float] = []
+        for f in filas:
+            # La clave tiene que ser la MISMA con la que se agregaron las tasas:
+            # ``(normalize_organo(organo), cpv4)``. Hasta 2026-08 se leían
+            # ``f.cpv`` y ``f.organo_contratacion`` con ``getattr(..., "")``,
+            # dos atributos que ``ParRetencion`` no tiene: los dos salían
+            # vacíos y TODAS las filas recibían la media global.
+            tasa, nivel = self.tasa(normalize_organo(f.organo), f.cpv4)
+            if niveles is not None:
+                niveles[nivel] += 1
+            salida.append(min(max(tasa, 0.0), 1.0))
+        return salida
 
 
 def _baseline_retencion(
@@ -457,6 +499,43 @@ def _separar_resueltos(
     return [f for f in filas if f.licitacion_id not in resueltos], len(resueltos), len(resueltos)
 
 
+def _registrar_alternativas_retencion(
+    repo: PrediccionesRepository,
+    filas: list[ParRetencion],
+    etiquetas: EtiquetasPorSegmento | None,
+    computed_at: str,
+) -> None:
+    """Guarda en el histórico lo que habrían dicho el baseline y la versión anterior.
+
+    Nadie lo sirve: es contra lo que se juzga a la activa cuando se renueven los
+    contratos (``services.ml.vigilancia.comparar_retencion``).
+    """
+    from db.model_registry import list_versions
+    from services.ml.model_artifacts import resolve_version_artifact
+    from services.ml.retencion_model import MODEL_NAME as NOMBRE
+    from services.ml.retencion_model import RetencionModel
+    from services.ml.vigilancia import BASELINE, version_anterior
+
+    alternativas: dict[int, list[float]] = {}
+    # Sin etiquetas el baseline es un 0,6 fijo: no es lo que se serviría.
+    if etiquetas is not None:
+        alternativas[BASELINE] = _baseline_retencion(etiquetas).probas(filas)
+    anterior = version_anterior(list_versions(NOMBRE, limit=200))
+    if anterior is not None:
+        artefacto = resolve_version_artifact(NOMBRE, anterior["version"])
+        if artefacto is not None:
+            alternativas[anterior["version"]] = RetencionModel.load(
+                artefacto
+            ).predict_proba_retencion(filas)
+    for version, probas in alternativas.items():
+        repo.registrar_retencion(
+            [
+                (f.licitacion_id, f.empresa_id, round(p, 5), round(1 - p, 5), version, computed_at)
+                for f, p in zip(filas, probas, strict=True)
+            ]
+        )
+
+
 def score_predicciones_retencion(
     *, months_ahead: int = HORIZONTE_RENOVACIONES_MAX_MESES
 ) -> dict[str, Any]:
@@ -492,6 +571,7 @@ def score_predicciones_retencion(
     from services.ml import retencion_labels
     from services.ml.calibration import calibracion_retencion
     from services.ml.model_artifacts import resolve_active_artifact
+    from services.ml.vigilancia import medir_retencion
 
     activa = get_active("retencion_model")
     artefacto = resolve_active_artifact("retencion_model") if activa else None
@@ -566,16 +646,7 @@ def score_predicciones_retencion(
     else:
         log.info("retencion_scoring_baseline", reason="sin_modelo_activo", filas=len(filas))
         baseline = _baseline_retencion(etiquetas)
-        probas = []
-        for f in filas:
-            # La clave tiene que ser la MISMA con la que se agregaron las tasas:
-            # ``(normalize_organo(organo), cpv4)``. Hasta 2026-08 se leían
-            # ``f.cpv`` y ``f.organo_contratacion`` con ``getattr(..., "")``,
-            # dos atributos que ``ParRetencion`` no tiene: los dos salían
-            # vacíos y TODAS las filas recibían la media global.
-            tasa, nivel = baseline.tasa(normalize_organo(f.organo), f.cpv4)
-            niveles[nivel] += 1
-            probas.append(min(max(tasa, 0.0), 1.0))
+        probas = baseline.probas(filas, niveles)
 
     computed_at = now_utc_iso()
     predicciones = [
@@ -588,8 +659,11 @@ def score_predicciones_retencion(
     # (v201 sin aplicar) lo servido tiene que salir igual.
     try:
         repo.registrar_retencion(predicciones)
+        if version is not None:
+            _registrar_alternativas_retencion(repo, filas, etiquetas, computed_at)
     except Exception as exc:
         log.warning("retencion_historico_failed", error=str(exc))
+    desenlaces = etiquetas.desenlaces if etiquetas is not None else ()
     serving: Literal["modelo", "baseline"] = "modelo" if version is not None else "baseline"
     resultado: dict[str, Any] = {
         "status": "ok" if version is not None else "baseline",
@@ -607,8 +681,11 @@ def score_predicciones_retencion(
         "computed_at": computed_at,
         # Aquí y no como fase suelta: los desenlaces salen del emparejamiento
         # que esta corrida ya hizo.
-        "calibracion": calibracion_retencion(
-            etiquetas.desenlaces if etiquetas is not None else (), regimen=serving
+        "calibracion": calibracion_retencion(desenlaces, regimen=serving, version=version),
+        "vigilancia": (
+            medir_retencion(version, desenlaces)
+            if version is not None
+            else {"status": "sin_modelo_activo"}
         ),
     }
     log.info(

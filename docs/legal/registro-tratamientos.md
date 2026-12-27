@@ -52,6 +52,7 @@ datos había que deducirlas leyendo el esquema.
 | **Categorías de datos** | Email y el texto que la persona escriba. |
 | **Plazo** | **24 meses**, publicado en el aviso legal y aplicado por `retention_cleanup`. Es el único plazo que además es una promesa hecha al visitante: ver [SECURITY.md](../SECURITY.md#retención-de-datos). |
 | **Derechos** | Acceso, rectificación, supresión, oposición y portabilidad por el buzón de `/aviso-legal`. |
+| **Decisión automatizada** | Una regla concede sola el acceso a un correo de empresa (`services/concesion_automatica.py`). Nunca lo deniega: lo que no concede lo decide una persona. |
 
 ### 2.3 Colaboración de equipo (dato corporativo)
 
@@ -111,6 +112,16 @@ export (`GET /me/data`) incluye la ficha de cada documento personal, sin el fich
 | **Base jurídica** | No aplica en general — es información pública reutilizable. |
 | **Excepción** | Un adjudicatario **persona física** (autónomo) es dato personal, y su NIF lo identifica. La superficie anónima no lo expone: lo verifica `make check-public-surface` con `--strict`. |
 | **Plazo** | Sin purga: `licitaciones` y `adjudicaciones` son el dato que el producto existe para conservar. |
+
+### 2.6 Lista de supresión del correo
+
+| | |
+|---|---|
+| **Finalidad** | No volver a escribir a una dirección que rebota o que marcó un correo como no deseado. |
+| **Base jurídica** | Interés legítimo (art. 6.1.f): respetar la queja y poder seguir entregando correo. |
+| **Categorías de interesados** | Destinatarios del correo del producto. |
+| **Categorías de datos** | SHA-256 de la dirección (dato seudonimizado, no anónimo), motivo y fecha. Aparte, un recuento de envíos y rebotes sin dirección. |
+| **Plazo** | 365 días desde el último rebote o queja (`RETENTION_EMAIL_SUPRESIONES_DAYS`); 30 días el recuento. El borrado de la cuenta no la vacía: volver a escribir sería el efecto contrario al pedido. |
 
 ---
 

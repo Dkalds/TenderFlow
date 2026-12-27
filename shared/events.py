@@ -290,6 +290,19 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             grupo_ajustes=_SEGUIDOS,
             etiqueta_ajustes="Se resuelve un recurso",
         ),
+        # Lo emite `services/reportes_dato.cerrar` cuando un «este dato está mal»
+        # se cierra. Solo la campana de quien lo envió: ni al equipo ni a sus
+        # integraciones les sirve.
+        _spec(
+            "licitacion.reporte_resuelto",
+            "Revisado el dato que reportaste",
+            ("id_externo", "reporte_id", "estado"),
+            ("in_app",),
+            tipo_notificacion="reporte_resuelto",
+            clave_ajustes="licitacion.reporte_resuelto",
+            grupo_ajustes=_SEGUIDOS,
+            etiqueta_ajustes="Se revisa un dato que reportaste",
+        ),
         _spec(
             "adjudicacion.detectada",
             "Adjudicación detectada",

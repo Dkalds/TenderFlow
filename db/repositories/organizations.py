@@ -990,7 +990,7 @@ class OrganizationRepository:
                     "adjuntos",
                     "SELECT COUNT(*) FROM pursuit_attachments WHERE organization_id = %s",
                 ),
-                # La biblioteca (v209) también vive fuera de Postgres. Su RLS es
+                # La biblioteca (v218) también vive fuera de Postgres. Su RLS es
                 # estricta: sin ámbito de tenencia esto contaría cero.
                 (
                     "documentos",

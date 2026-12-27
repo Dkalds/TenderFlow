@@ -8,9 +8,8 @@ import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call"
 /**
  * Colas de revisión del dato y auditoría de verdad (Ops › Datos).
  *
- * Las dos colas se llenaban solas —el detector de duplicados y el resolver de
- * órganos dejan lo dudoso para una persona— y no había dónde vaciarlas. La
- * auditoría solo llegaba por correo. Lo que se fija aquí: cada decisión pide
+ * Las dos colas se deciden solas en el cierre y aquí se corrigen. Lo que se
+ * fija: lo decidido dice por qué y solo ofrece cambiarlo, cada decisión pide
  * confirmación antes de ir a la API, una sola a la vez, y el «sin permisos» se
  * dice en el panel.
  */
@@ -102,7 +101,7 @@ afterEach(() => {
 
 describe("RevisionDuplicadosCard", () => {
   it("enseña las dos filas del par y lo confirma sólo tras pedir confirmación", async () => {
-    const fetchMock = montar(<RevisionDuplicadosCard />, DUPLICADOS, 200, {
+    const fetchMock = montar(<RevisionDuplicadosCard pendientes={1} />, DUPLICADOS, 200, {
       licitacion_id: "ted:123-2026",
       estado: "confirmed",
       detalle: "Confirmado",
@@ -125,11 +124,68 @@ describe("RevisionDuplicadosCard", () => {
     expect(cuerpoDelPost(fetchMock)).toEqual({ aceptar: true });
   });
 
-  it("si la cola es más larga que la página, dice cuántos se enseñan", async () => {
-    montar(<RevisionDuplicadosCard />, { ...DUPLICADOS, total: 340 });
+  it("de lo que decidió una regla dice el motivo y solo ofrece lo contrario", async () => {
+    const [par] = DUPLICADOS.items;
+    montar(<RevisionDuplicadosCard />, {
+      total: 3,
+      items: [
+        { ...par, estado: "confirmed", regla: "importe+adjudicatario+fecha_limite" },
+        { ...par, licitacion_id: "pscp:2", estado: "rejected", regla: "relanzamiento" },
+        { ...par, licitacion_id: "pscp:3", estado: "rejected", regla: "regla_nueva" },
+      ],
+    });
 
-    expect(await screen.findByText("340 pendientes")).toBeInTheDocument();
-    expect(screen.getByText(/Se enseñan 1 de 340\./)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/coinciden el importe, el adjudicatario y la fecha límite/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Es el mismo: ted:123-2026" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "No es el mismo: ted:123-2026" })).toBeInTheDocument();
+    expect(screen.getByText(/se volvió a convocar después de cerrarse/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Es el mismo: pscp:2" })).toBeInTheDocument();
+    // Una regla que la pantalla no conoce se enseña con su nombre.
+    expect(screen.getByText(/regla_nueva/)).toBeInTheDocument();
+  });
+
+  it("si la cola es más larga que la página, lo dice y deja llegar al resto", async () => {
+    // Todo decidido por la regla: sin pendientes sigue habiendo páginas que recorrer.
+    const fetchMock = montar(<RevisionDuplicadosCard pendientes={0} />, { ...DUPLICADOS, total: 1360 });
+
+    expect(await screen.findByText("Se enseñan 1–1 de 1360.")).toBeInTheDocument();
+    expect(screen.getByText("0 pendientes")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anteriores" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Siguientes" }));
+    await waitFor(() => expect(callUrl(fetchMock.mock.lastCall ?? [])).toContain("offset=50"));
+
+    // Buscar vuelve a la primera página.
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "ted:9" } });
+    await waitFor(() => {
+      const url = callUrl(fetchMock.mock.lastCall ?? []);
+      expect(url).toContain("offset=0");
+      expect(url).toContain("q=ted");
+    });
+  });
+
+  it("lo que espera a la fuente dice por qué y deja decidir las dos cosas", async () => {
+    montar(<RevisionDuplicadosCard />, {
+      total: 1,
+      items: [{ ...DUPLICADOS.items[0], estado: "pending", regla: "adjudicada_solo_la_duplicada" }],
+    });
+
+    expect(await screen.findByText(/todavía no tiene la adjudicación/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Es el mismo: ted:123-2026" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "No es el mismo: ted:123-2026" })).toBeInTheDocument();
+  });
+
+  it("si la búsqueda no encuentra nada, no dice que la cola está vacía", async () => {
+    const fetchMock = montar(<RevisionDuplicadosCard />, DUPLICADOS);
+    await screen.findByText("Soporte SAP (TED)");
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ total: 0, items: [] })));
+
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nada" } });
+
+    expect(await screen.findByText("Ningún par coincide")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveValue("nada");
   });
 
   it("rechazar manda aceptar=false", async () => {
@@ -175,6 +231,16 @@ describe("RevisionOrganosCard", () => {
       expect(post && callUrl(post)).toBe("/api/v1/admin/revision/organos/4/resolver");
     });
     expect(cuerpoDelPost(fetchMock)).toEqual({ aceptar: false });
+  });
+
+  it("lo que juntó una regla dice por qué y se puede separar", async () => {
+    montar(<RevisionOrganosCard />, {
+      total: 0,
+      items: [{ ...ORGANOS.items[0], estado: "accepted", regla: "id_plataforma" }],
+    });
+    expect(await screen.findByText(/comparten perfil del contratante/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Es otro órgano: Ayto. Villanueva" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Es el mismo: Ayto. Villanueva" })).not.toBeInTheDocument();
   });
 
   it("sin candidato no ofrece juntarla con nadie", async () => {

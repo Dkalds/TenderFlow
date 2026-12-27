@@ -287,13 +287,9 @@ def meses_a_procesar(
       más antiguo. Es el orden que ya tenía el bucle: si el job se corta por
       timeout, lo que sí entró es lo reciente, que es lo que mira el producto.
     - ``desde=(año, mes)`` (backfill histórico): de ese mes hasta hoy, en orden
-      **cronológico ascendente**. Es el orden que construía
-      ``scraper.pipeline.backfill``, y no es cosmético: el ZIP mensual de
-      PLACSP no trae ``<updated>`` por entry, así que
-      ``fecha_actualizacion_fuente`` va vacía y el desempate entre dos
-      apariciones del mismo expediente en meses distintos lo decide el orden de
-      escritura — gana el último mes procesado. Ascendente, ese último es el
-      más reciente, que es la versión buena.
+      **cronológico ascendente**, para que el historial de cambios se escriba en
+      el orden en que pasaron. Qué versión queda ya no depende del orden:
+      ``PlacspBulkConnector`` no pisa una fila de ``<updated>`` posterior.
 
     Args:
         months: Número de meses recientes (ignorado si se pasa ``desde``).

@@ -52,17 +52,20 @@ def _tech_patterns() -> dict[str, re.Pattern[str]]:
     podrían tener versiones distintas cacheadas. Ahora los dos piden a
     `services.tecnologias_diccionario`, que memoiza por versión — así que
     comparten contenido *y* momento.
+
+    Sin los términos añadidos solos: su precisión se midió en títulos, y un
+    pliego dice «formato Microsoft Word» en cualquier contrato.
     """
     from services.tecnologias_diccionario import patrones
 
-    return patrones()
+    return patrones(automaticos=False)
 
 
 def _tech_keywords() -> dict[str, list[str]]:
-    """Keywords del diccionario vigente, para contar por término canónico."""
-    from services.tecnologias_diccionario import vigente
+    """Las keywords de esos patrones, para contar por término canónico."""
+    from services.tecnologias_diccionario import vigente_sin_automaticos
 
-    return vigente()[0]
+    return vigente_sin_automaticos()[0]
 
 
 # Un pliego técnico que menciona una tecnología es señal más fuerte que una

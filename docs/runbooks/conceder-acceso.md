@@ -1,19 +1,74 @@
 # Runbook: conceder acceso a quien lo ha solicitado
 
-El acceso a TenderFlow es **por invitación** y se concede a mano. Este runbook
-es el procedimiento completo, de la solicitud a la persona dentro.
-
-Existe porque el embudo tenía el final sin escribir: el formulario de la landing
-guardaba la petición, pero nadie avisaba al operador salvo por un webhook que
-puede no estar configurado, y a quien pedía acceso no se le escribía **nunca**
-—pese a que la página de gracias le promete literalmente que "la respuesta llega
-por correo"—.
+El acceso a TenderFlow es **por solicitud**. La de un correo de empresa se
+concede sola; las demás esperan en la cola de Ops a que decida una persona.
+Este runbook dice qué hace la regla y cómo se atiende lo que deja.
 
 ---
 
-## 0. Antes de nada: ¿me entero de que hay solicitudes?
+## La regla automática
 
-Hay dos canales, y conviene tener al menos uno vivo:
+Al enviarse el formulario se encola un job (`services/concesion_automatica.py`)
+que concede **esa dirección, nunca su dominio**, y escribe a la persona. No hay
+que hacer nada. El porqué está en el
+[RFC](../rfc/2026-12-26-rfc-conceder-acceso-automatico.md).
+
+Se queda en la cola, con un aviso al operador que dice el motivo:
+
+| Motivo | Qué hacer |
+|---|---|
+| Correo público o desechable | Decidir: conceder por email o descartar |
+| Dirección mal formada, o dominio que no existe o no recibe correo | Suele ser una errata: descartar |
+| Dominio sin comprobar tras 3 intentos | El DNS no contestó: conceder a mano si se reconoce la empresa |
+| Decisión previa en contra (acceso revocado, solicitud descartada, cuenta desactivada) | La regla no la deshace: decidir de nuevo |
+| Tope de 24 horas | Mirar si las solicitudes tienen sentido y conceder a mano |
+| Acceso concedido, pero el correo no salió | Escribir a la persona; revisar `email_producto_failed` |
+
+Con la regla, la persona elige su contraseña desde un enlace que llega a su
+buzón: la que ponga en el alta no se guarda. Al elegirla se activan también las
+invitaciones de equipo que tuviera pendientes.
+
+**Qué cuenta como correo público.** Los dominios de
+`shared/correo_abierto/` (unos 36.000, de dos listas públicas), los
+que faltan en ellas y están en `shared/concesiones_acceso.py`, y cualquier
+dominio cuyo servidor de correo sea el de uno de esos proveedores. Una empresa
+con su correo en Proton, Zoho, Yandex o Tutanota también cae ahí: se concede a
+mano.
+
+Las listas son una copia con la fecha en su cabecera. No hace falta seguirlas,
+pero si se cuela un desechable se refrescan así, se corrige la fecha y se sube
+por PR:
+
+```bash
+cd shared/correo_abierto && export LC_ALL=C
+GH=https://raw.githubusercontent.com
+curl -fsS "$GH/disposable-email-domains/disposable-email-domains/main/disposable_email_blocklist.conf" |
+  sort -u > /tmp/desechables
+curl -fsS "$GH/Kikobeats/free-email-domains/master/domains.json" |
+  jq -r '.[]' | sort -u | comm -23 - /tmp/desechables > /tmp/gratuitos
+for f in desechables gratuitos; do
+  { grep '^#' "$f.txt"; cat "/tmp/$f"; } > "/tmp/$f.nuevo" && mv "/tmp/$f.nuevo" "$f.txt"
+done
+git diff --stat .   # unas decenas de líneas; si se vacían, la descarga falló
+```
+
+**Ajustes** (variables de Render; valen al reiniciar):
+`ACCESO_AUTO_CONCEDER=false` la apaga y todo vuelve a la cola;
+`ACCESO_AUTO_MAX_DIARIAS` (10) y `ACCESO_AUTO_MAX_POR_DOMINIO` (3) son los topes.
+Necesita que la API consuma la cola de trabajos, que es lo normal en producción
+(`JOBS_CONSUMIDOR_EN_API`); si no la consume, se avisa al operador como antes.
+
+**Qué ha concedido**: en Ops, «Concedido por la regla automática»; en la
+auditoría, el autor `auto:correo_corporativo`. Se revoca como cualquier otra
+(§3) y lo revocado no se vuelve a conceder solo, tampoco con una etiqueta
+(`ana+otra@` es el buzón de `ana@`).
+
+---
+
+## 0. ¿Me entero de lo que queda en la cola?
+
+Hay dos canales, y conviene tener al menos uno vivo. El correo llega solo por lo
+que espera a una persona; el webhook, por toda solicitud nueva:
 
 | Canal | Cómo se activa | Cómo comprobar que funciona |
 |---|---|---|
@@ -42,14 +97,10 @@ Cada fila trae `id`, `email`, `empresa`, `mensaje`, `origen` y `created_at`.
 
 ## 2. Decidir, conceder y avisar
 
-Lo que es atómico es **la concesión y el cambio de estado**: van en una misma
-transacción, así que no puede quedar una solicitud atendida sin concesión ni una
-concesión con la solicitud pendiente. La auditoría y el correo vienen después,
-con la transacción ya confirmada, y los dos son best-effort:
-
-- si el registro de auditoría falla, la concesión se queda hecha y el fallo va al
-  log (`audit_log_persist_failed`), no a la respuesta;
-- si el correo no sale, la respuesta lo dice (`notificado: false`).
+**La concesión, el cambio de estado y su auditoría** van en una misma
+transacción ([ADR-039](../adr/ADR-039-auditoria-como-condicion-del-control-de-acceso.md)):
+si algo falla no queda nada a medias. El correo viene después y es best-effort:
+si no sale, la respuesta lo dice (`notificado: false`).
 
 `conceder` avisa siempre a la persona, se pase o no `notificar`.
 
@@ -138,9 +189,10 @@ peor que el silencio.
 - Todo cambio de estado queda en el log de auditoría encadenado
   (`solicitud_acceso.estado`), verificable con `scripts/verify_audit_chain.py`.
 - Cada alta/baja dinámica deja `access_grant.granted`/`access_grant.revoked` con
-  el `user_id` del administrador y el id de la concesión, sin copiar el email o
-  dominio al detalle del audit log. Quién **revocó** solo consta ahí: la tabla
-  `access_grants` guarda quién concedió (`granted_by`), no quién revocó.
+  el `user_id` del administrador —o la regla, como actor— y el id de la
+  concesión, sin copiar el email o dominio al detalle del audit log.
+  `access_grants` guarda quién concedió (`granted_by`, o `granted_by_rule` si fue
+  una regla) y quién revocó (`revoked_by`).
 - El correo a la persona registra sólo el **dominio** del destinatario
   (`solicitud_acceso_aviso_persona`), nunca la dirección completa.
 - Reenviar el formulario con el mismo email **no** crea una fila nueva mientras
@@ -151,7 +203,9 @@ peor que el silencio.
 - `api/routes/admin_solicitudes.py` — la cola, el cambio de estado, conceder y revocar.
 - `db/access_grants.py` — las concesiones: conceder (con la solicitud, en una
   transacción), revocar, listar y la consulta que hace el login.
-- `shared/concesiones_acceso.py` — qué no se puede conceder (proveedores de correo público).
+- `services/concesion_automatica.py` — la regla automática.
+- `shared/concesiones_acceso.py` — correo público y desechable: lo que no se
+  concede como dominio ni concede la regla.
 - `services/solicitudes_acceso.py` — qué dicen los avisos y a quién.
 - `api/routes/publico_solicitudes.py` — la entrada del formulario y los dos avisos.
 - `db/solicitudes_acceso.py` — la persistencia de la cola.

@@ -1,4 +1,4 @@
-"""v209: qué líneas de coste y qué documentos admite el esquema.
+"""v218: qué líneas de coste y qué documentos admite el esquema.
 
 La RLS de las dos tablas la contrasta ``tests/test_rls_tenant_scope_integration.py``;
 aquí se fija lo que solo dice esta revisión: que una línea de coste tiene una
@@ -21,7 +21,7 @@ from shared.tenant_context import tenant_scope
 
 
 def _migracion() -> Any:
-    return importlib.import_module("db.alembic.versions.v209_costes_y_biblioteca")
+    return importlib.import_module("db.alembic.versions.v218_costes_y_biblioteca")
 
 
 def test_fuera_de_postgres_no_emite_nada() -> None:
@@ -43,7 +43,7 @@ def oportunidad(tmp_db: tuple[ModuleType, Path]) -> tuple[int, int]:
 
     user_id = int(
         create_user(
-            email="costes@v209.test",
+            email="costes@v218.test",
             password_hash="test-hash",  # pragma: allowlist secret -- literal de test
             display_name="Costes",
         )
@@ -52,11 +52,11 @@ def oportunidad(tmp_db: tuple[ModuleType, Path]) -> tuple[int, int]:
     with connect() as c:
         c.execute(
             "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion) "
-            "VALUES ('exp-v209', 'Soporte', '2026-12-26')"
+            "VALUES ('exp-v218', 'Soporte', '2026-12-26')"
         )
         fila = c.execute(
             "INSERT INTO pursuits (organization_id, licitacion_id, created_by_user_id, "
-            "created_at, updated_at) VALUES (%s, 'exp-v209', %s, '2026-12-26', '2026-12-26') "
+            "created_at, updated_at) VALUES (%s, 'exp-v218', %s, '2026-12-26', '2026-12-26') "
             "RETURNING id",
             (org, user_id),
         ).fetchone()

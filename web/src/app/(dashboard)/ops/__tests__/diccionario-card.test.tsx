@@ -131,7 +131,6 @@ describe("DiccionarioCard", () => {
   });
 
   it("con la lista de serie no deja editar: ofrece la copia", async () => {
-    // Una sola palabra añadida en ese estado sería el diccionario entero.
     const fetchMock = montar(SERIE);
 
     const copiar = await screen.findByRole("button", { name: "Crear copia editable" });
@@ -140,5 +139,16 @@ describe("DiccionarioCard", () => {
 
     await waitFor(() => expect(escrituras(fetchMock)).toHaveLength(1));
     expect(callUrl(escrituras(fetchMock)[0])).toBe("/api/v1/tecnologias/keywords/sembrar");
+  });
+
+  it("con la lista de serie deja retirar lo que se añadió solo", async () => {
+    const fetchMock = montar({ ...SERIE, items: [{ ...termino("zetadesk", "Microsoft"), origen: "auto" }] });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Retirar zetadesk (Microsoft)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sí, retirar" }));
+
+    await waitFor(() => expect(escrituras(fetchMock)).toHaveLength(1));
+    expect(callMethod(escrituras(fetchMock)[0])).toBe("DELETE");
+    expect(callUrl(escrituras(fetchMock)[0])).toContain("tecnologia=Microsoft&keyword=zetadesk");
   });
 });

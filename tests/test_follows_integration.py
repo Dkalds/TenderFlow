@@ -358,3 +358,62 @@ def test_un_descarte_caducado_deja_de_contar_sin_borrarse(tmp_db: tuple[ModuleTy
     assert [f["target_id"] for f in todos] == ["LIC-VENCIDO"]
     # Y tampoco se lo lleva `seguidores`, que es lo que mira el despachador.
     assert repo.seguidores("licitacion", "LIC-VENCIDO", kind="descartar") == []
+
+
+# ── 7. La caducidad que manda un cliente ───────────────────────────────────
+
+
+def _descartar_por_api(
+    client: Any, auth: dict[str, str], hasta: str, kind: str = "descartar"
+) -> Any:
+    return client.post(
+        "/api/v1/follows",
+        headers=auth,
+        json={"target_type": "cpv", "target_id": "72", "kind": kind, "hasta": hasta},
+    )
+
+
+@pytest.mark.parametrize(
+    ("enviado", "guardado"),
+    [
+        ("2026-12-27", "2026-12-27T00:00:00Z"),
+        ("20261227", "2026-12-27T00:00:00Z"),  # básico, no segundos desde 1970
+        ("2026-12-27T10:00:00", "2026-12-27T10:00:00Z"),
+        ("2026-12-27 10:00:00+00", "2026-12-27T10:00:00Z"),
+        ("2026-12-27T10:00:00+02:00", "2026-12-27T08:00:00Z"),
+        ("2026-12-27T10:00:00+23:00", "2026-12-26T11:00:00Z"),  # Postgres no admite ese desfase
+    ],
+)
+def test_la_caducidad_admite_iso_8601(
+    client: Any, auth: dict[str, str], enviado: str, guardado: str
+) -> None:
+    respuesta = _descartar_por_api(client, auth, enviado)
+    assert respuesta.status_code == 201, respuesta.text
+    assert respuesta.json()["hasta"] == guardado
+
+
+@pytest.mark.parametrize(
+    "hasta",
+    ["", "mañana", "1", "infinity", "0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-10:00"],
+)
+def test_una_caducidad_que_no_es_fecha_es_un_422(
+    client: Any, auth: dict[str, str], hasta: str
+) -> None:
+    """Llegaba a Postgres y volvía como «no se pudo guardar» (503): invitaba a reintentar."""
+    respuesta = _descartar_por_api(client, auth, hasta)
+    assert respuesta.status_code == 422
+    assert "hasta" in respuesta.text
+
+
+@pytest.mark.parametrize("tipo", ["cpv", "licitacion"])
+def test_un_objetivo_con_byte_nulo_es_un_422(client: Any, auth: dict[str, str], tipo: str) -> None:
+    respuesta = client.post(
+        "/api/v1/follows", headers=auth, json={"target_type": tipo, "target_id": "a\x00b"}
+    )
+    assert respuesta.status_code == 422
+
+
+def test_seguir_sigue_ignorando_la_caducidad(client: Any, auth: dict[str, str]) -> None:
+    respuesta = _descartar_por_api(client, auth, "", kind="seguir")
+    assert respuesta.status_code == 201
+    assert respuesta.json()["hasta"] is None

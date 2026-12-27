@@ -75,19 +75,20 @@ class EstadoSenal:
 NO_VALIDADA_SIN_VERSION = EstadoSenal(validada=False, motivo=MOTIVO_SIN_VERSION_ACTIVA)
 
 
-def _golden_holdout(metrics: Mapping[str, object]) -> GoldenEvalResult | None:
-    """Reconstruye el ``GoldenEvalResult`` del holdout guardado con la versión.
+def _golden_guardado(metrics: Mapping[str, object], prefijo: str) -> GoldenEvalResult | None:
+    """Reconstruye un ``GoldenEvalResult`` guardado con la versión.
 
-    ``promote_if_better`` registra ``golden_holdout_<campo>`` para cada campo
-    de ``GoldenEvalResult.as_dict``. Si falta alguno, la versión no se evaluó
-    sobre el golden y se devuelve ``None`` (el gate lo rechaza por eso).
+    ``promote_if_better`` registra ``<prefijo>_<campo>`` para cada campo de
+    ``GoldenEvalResult.as_dict``: ``golden_holdout`` sobre las etiquetas humanas
+    y ``golden_consenso`` sobre las del consenso LLM. Si falta alguno, la versión
+    no se evaluó sobre eso y se devuelve ``None``.
     """
     from services.ml_eval import GoldenEvalResult
 
     def real(campo: str) -> float:
-        valor = metrics[f"golden_holdout_{campo}"]
+        valor = metrics[f"{prefijo}_{campo}"]
         if isinstance(valor, bool) or not isinstance(valor, int | float | str):
-            raise TypeError(f"golden_holdout_{campo}: {valor!r}")
+            raise TypeError(f"{prefijo}_{campo}: {valor!r}")
         return float(valor)
 
     def entero(campo: str) -> int:
@@ -113,8 +114,18 @@ def _golden_holdout(metrics: Mapping[str, object]) -> GoldenEvalResult | None:
         return None
 
 
-def evaluar_version_activa(activa: Mapping[str, object] | None) -> EstadoSenal:
+def _metricas(activa: Mapping[str, object] | None) -> dict[str, object]:
+    metrics = (activa or {}).get("metrics")
+    return dict(metrics) if isinstance(metrics, Mapping) else {}
+
+
+def evaluar_version_activa(
+    activa: Mapping[str, object] | None, *, consenso_vigente: bool = False
+) -> EstadoSenal:
     """Decide sobre la fila activa de ``model_versions`` (pura: sin BD ni red).
+
+    ``consenso_vigente`` dice si el consenso LLM sigue calibrado hoy. Si dejó de
+    estarlo, una versión que completó su holdout con él vuelve a quedarse corta.
 
     ``activa`` es lo que devuelve ``db.model_registry.get_active``: con
     ``path``, ``sha256``, ``version`` y ``metrics`` ya decodificado.
@@ -132,12 +143,15 @@ def evaluar_version_activa(activa: Mapping[str, object] | None) -> EstadoSenal:
     if not sha or not path.name or content_addressed_path(path, sha) != path:
         return EstadoSenal(validada=False, motivo=MOTIVO_ARTEFACTO_SIN_GATE, version=version)
 
-    metrics_raw = activa.get("metrics")
-    metrics: dict[str, object] = dict(metrics_raw) if isinstance(metrics_raw, Mapping) else {}
-    golden = _golden_holdout(metrics)
+    metrics = _metricas(activa)
     # El mínimo de holdout (`services.ml_eval.MIN_HOLDOUT_EXAMPLES`) vive en el
     # propio gate: promover y servir miden con la misma regla.
-    motivos = evaluar_gate(metrics, metricas_activas=None, golden=golden)
+    motivos = evaluar_gate(
+        metrics,
+        metricas_activas=None,
+        golden=_golden_guardado(metrics, "golden_holdout"),
+        golden_consenso=_golden_guardado(metrics, "golden_consenso") if consenso_vigente else None,
+    )
     if motivos:
         return EstadoSenal(
             validada=False,
@@ -158,10 +172,16 @@ def estado_senal_sap() -> EstadoSenal:
 
     try:
         activa = get_active(MODELO)
+        consenso_vigente = False
+        # Solo cuesta otra consulta en las versiones que se apoyaron en él.
+        if "golden_consenso_n" in _metricas(activa):
+            from services.consenso_llm import calibracion_vigente
+
+            consenso_vigente = calibracion_vigente("sap").apta
     except Exception as exc:
         log.warning("senal_clasificador.registry_ilegible", error=str(exc))
         return EstadoSenal(validada=False, motivo=MOTIVO_REGISTRY_ILEGIBLE)
-    return evaluar_version_activa(activa)
+    return evaluar_version_activa(activa, consenso_vigente=consenso_vigente)
 
 
 __all__ = [

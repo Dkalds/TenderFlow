@@ -48,7 +48,9 @@ Lista completa de subencargados y mecanismos de transferencia:
 - **Autorización:** roles por organización (`owner`, `admin`, `member`,
   `viewer`), scopes por operación centralizados en `api/scopes.py` y
   verificados en CI contra `docs/api-design.md`.
-- **Acceso al producto:** por invitación o solicitud aprobada; sin alta libre
+- **Acceso al producto:** por invitación o solicitud aprobada, a mano o por la
+  regla del correo corporativo, que concede solo esa dirección
+  ([RFC](rfc/2026-12-26-rfc-conceder-acceso-automatico.md)); sin alta libre
   (`ALLOW_SELF_REGISTRATION=false`). Quien tiene el acceso concedido se da de
   alta con correo y contraseña, y la cuenta no entra hasta verificar el correo
   con un enlace de un solo uso; cada login con contraseña vuelve a comprobar la
@@ -70,8 +72,9 @@ Dos capas ([ADR-034](adr/ADR-034-rls-por-tenant.md)):
 
 ## 5. Auditoría
 
-- `audit_log` encadenado con SHA-256/HMAC por entrada (`db/audit.py`), verificable
-  con `scripts/verify_audit_chain.py` y `GET /api/v1/security/audit/verify`.
+- `audit_log` encadenado con SHA-256/HMAC por entrada (`db/audit.py`), verificado
+  entero a diario con alerta crítica si se rompe (`scheduler/custodia.py`), y a
+  demanda con `scripts/verify_audit_chain.py` y `GET /api/v1/security/audit/verify`.
 - Catálogo cerrado de eventos (`shared/audit_events.py`): organización,
   miembros, invitaciones, capacidad y NIF, autenticación, sesiones, claves API,
   exportaciones, GDPR, webhooks.
