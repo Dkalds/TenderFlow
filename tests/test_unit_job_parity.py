@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -217,6 +218,69 @@ def test_periodic_releases_lock_on_failure(tmp_db):
     llamadas = []
     assert _run_periodic("t_retry", 3600, lambda: llamadas.append(1)) == "ok"
     assert len(llamadas) == 1
+
+
+_SEMANA_S = 7 * 24 * 3600
+
+
+def _caduca_en_s(nombre: str) -> float:
+    from datetime import UTC, datetime
+
+    from db.database import connect
+
+    with connect() as c:
+        fila = c.execute("SELECT expires_at FROM job_locks WHERE name = %s", (nombre,)).fetchone()
+    return (datetime.fromisoformat(fila[0]) - datetime.now(UTC)).total_seconds()
+
+
+def test_periodic_un_corte_a_mitad_no_bloquea_el_periodo(tmp_db):
+    """Un proceso matado no suelta el lock: sin acabar, la ventana no se gasta.
+
+    ``KeyboardInterrupt`` no es ``Exception``, así que el lock se queda puesto,
+    como cuando Actions mata el step.
+    """
+    from scheduler.pipeline_pasos_impl import _run_periodic
+
+    def _corte():
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        _run_periodic("t_corte", _SEMANA_S, _corte)
+
+    # La pasada siguiente llega a las 4 h; el margen cubre un cron adelantado.
+    assert 0 < _caduca_en_s("t_corte") < 3 * 3600
+
+
+def test_periodic_la_ventana_cuenta_desde_el_inicio(tmp_db, monkeypatch):
+    """Lo que tarda el paso no corre la ventana: a la semana siguiente, a la misma hora."""
+    from scheduler import pipeline_pasos_impl
+
+    reloj = iter([1000.0, 1000.0 + 1800])
+    monkeypatch.setattr(pipeline_pasos_impl, "time", SimpleNamespace(monotonic=lambda: next(reloj)))
+
+    assert pipeline_pasos_impl._run_periodic("t_inicio", _SEMANA_S, lambda: None) == "ok"
+
+    assert _caduca_en_s("t_inicio") == pytest.approx(_SEMANA_S - 1800, abs=60)
+
+
+def test_periodic_quien_perdio_el_lock_no_toca_el_de_la_otra_pasada(tmp_db):
+    """Un paso que excede su TTL y luego falla no suelta el lock de quien lo relevó."""
+    from db.database import connect
+    from scheduler.pipeline_pasos_impl import _run_periodic
+
+    otra: list[str] = []
+
+    def _lento():
+        with connect() as c:
+            c.execute("UPDATE job_locks SET expires_at = '2020-01-01' WHERE name = 't_relevo'")
+        otra.append(_run_periodic("t_relevo", _SEMANA_S, lambda: None))
+        raise RuntimeError("falla tarde")
+
+    with pytest.raises(RuntimeError):
+        _run_periodic("t_relevo", _SEMANA_S, _lento)
+
+    assert otra == ["ok"]
+    assert _run_periodic("t_relevo", _SEMANA_S, lambda: None) == "skipped"
 
 
 # ---------------------------------------------------------------------------
