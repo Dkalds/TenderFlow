@@ -16,7 +16,6 @@ en blanco (que `COUNT(DISTINCT)` sí cuenta y un selector de filtros no).
 from __future__ import annotations
 
 import json
-from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -447,7 +446,15 @@ def test_overview_da_el_mismo_resultado_con_y_sin_snapshot(snapshot_db):
     """El endpoint completo no cambia de respuesta por leer el precálculo."""
     from services.analytics.overview import OverviewFilters, get_overview
 
+    # El corpus es de fechas fijas: sin esto, la comparación de 30 días sería 0 con 0.
+    with snapshot_db.connect() as conn:
+        for id_externo, dias in (("SNAP-CALIENTE", 5), ("SNAP-BARATA", 6), ("SNAP-VENCE", 40)):
+            conn.execute(
+                "UPDATE licitaciones SET fecha_publicacion = %s WHERE id_externo = %s",
+                ((datetime.now(UTC) - timedelta(days=dias)).date().isoformat(), id_externo),
+            )
     sin_snapshot = get_overview(OverviewFilters())
+    assert (sin_snapshot.licitaciones_30d, sin_snapshot.yoy_delta) == (2, 100.0)
 
     from scheduler.kpi_precompute import run_kpi_precompute
 
@@ -455,6 +462,16 @@ def test_overview_da_el_mismo_resultado_con_y_sin_snapshot(snapshot_db):
     con_snapshot = get_overview(OverviewFilters())
 
     assert con_snapshot.model_dump() == sin_snapshot.model_dump()
+
+    # Y sale de lo guardado: con la tabla vacía, la comparación sigue siendo la de la pasada.
+    with snapshot_db.connect() as conn:
+        conn.execute("DELETE FROM licitaciones")
+    guardado = get_overview(OverviewFilters())
+    assert (guardado.licitaciones_30d, guardado.importe_30d, guardado.yoy_delta) == (
+        sin_snapshot.licitaciones_30d,
+        sin_snapshot.importe_30d,
+        sin_snapshot.yoy_delta,
+    )
 
 
 @pytest.mark.parametrize("horas", [0, 12])
@@ -526,32 +543,6 @@ def test_la_comparacion_de_30_dias_con_filtros_ignora_el_snapshot(snapshot_db):
         "lics_prev30d": 0.0,
         "importe_30d": 400_000.0,
     }
-
-
-def test_el_overview_sin_filtros_no_repite_la_comparacion_de_30_dias(snapshot_db, monkeypatch):
-    from db.repositories.aggregates import overview as repo_overview
-    from scheduler.kpi_precompute import run_kpi_precompute
-    from services.analytics.overview import OverviewFilters, get_overview
-
-    lanzadas: list[str] = []
-    original = repo_overview.connect_read
-
-    @contextmanager
-    def _anotar():
-        with original() as c:
-
-            class _Conn:
-                def execute(self, sql, *args):
-                    lanzadas.append(sql)
-                    return c.execute(sql, *args)
-
-            yield _Conn()
-
-    run_kpi_precompute()
-    monkeypatch.setattr(repo_overview, "connect_read", _anotar)
-    get_overview(OverviewFilters())
-
-    assert not [sql for sql in lanzadas if "importe_30d" in sql]
 
 
 # ---------------------------------------------------------------------------

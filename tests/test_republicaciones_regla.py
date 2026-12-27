@@ -90,6 +90,7 @@ class TestSuperficies:
         "overview_por_mes",
         "overview_top_organos",
         "overview_yoy_and_recent",
+        "publicadas_por_fecha",
         "overview_concentracion_organos",
         "overview_por_ccaa",
         "overview_ccaa_cubiertas",
