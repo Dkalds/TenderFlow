@@ -75,7 +75,7 @@ def test_ml_confidence_threshold_negative_raises():
 
 @pytest.mark.parametrize(
     "variable",
-    ["OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_SERVICE_NAME", "OTEL_SAMPLE_RATIO"],
+    ["OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_SAMPLE_RATIO", "SECRETS_CACHE_TTL_SECONDS"],
 )
 def test_una_variable_retirada_que_sigue_en_el_entorno_se_ignora(monkeypatch, variable):
     """Un despliegue puede seguir exportándola: no debe impedir el arranque."""

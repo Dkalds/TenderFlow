@@ -1632,14 +1632,6 @@
       "tipo": "<class 'bool'>",
       "validation_alias": "None"
     },
-    "SECRETS_CACHE_TTL_SECONDS": {
-      "alias": "None",
-      "default": "300",
-      "default_factory": "None",
-      "metadata": "[]",
-      "tipo": "<class 'int'>",
-      "validation_alias": "None"
-    },
     "SENSITIVE_ACTION_MAX_AGE_SECONDS": {
       "alias": "None",
       "default": "900",

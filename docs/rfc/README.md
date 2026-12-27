@@ -17,7 +17,7 @@ Todos los RFCs siguen esta estructura.
 
 <!-- BEGIN indice-rfc (generado por scripts/gen_rfc_index.py — no editar a mano) -->
 
-**87 RFC**, de los cuales **25** siguen abiertos. `draft` 4 · `implemented` 54 · `obsolete` 6 · `partially-implemented` 19 · `review` 2 · `superseded` 2.
+**87 RFC**, de los cuales **25** siguen abiertos. `draft` 4 · `implemented` 52 · `obsolete` 8 · `partially-implemented` 19 · `review` 2 · `superseded` 2.
 
 **Criterio de `implemented`: que el código exista en el árbol, no que el PR se haya mergeado.** Un RFC cuyo código está pero cuyo PR quedó abierto está implementado; uno cuyo PR se mergeó sin dejar código, no.
 
@@ -56,7 +56,6 @@ Esta tabla se genera con `python scripts/gen_rfc_index.py`; CI la verifica con `
 | [Alinear reset_timeout inicial del CircuitBreaker con BREAKER_BASE_TIMEOUT](052-circuit-breaker-dead-code.md) | `implemented` | 2026-05-24 | — |
 | [Chunked upsert_licitaciones_with_history para liberar write lock](053-upsert-chunking.md) | `implemented` | 2026-05-24 | — |
 | [Añadir rate limiting al endpoint /api/v1/ask (LLM)](058-rate-limit-ask-endpoint.md) | `implemented` | 2026-05-24 | — |
-| [No cachear valores None en config/secrets.py](059-secrets-none-cache-retry.md) | `implemented` | 2026-05-24 | — |
 | [Dockerfile.api CMD: exec form para propagación correcta de señales](061-dockerfile-api-exec-form.md) | `implemented` | 2026-05-24 | — |
 | [OAuth nonce store: fail-closed con fallback in-memory](062-oauth-nonce-fail-closed.md) | `implemented` | 2026-05-24 | — |
 | [Migrar MaxBodyMiddleware de BaseHTTPMiddleware a raw ASGI](063-maxbody-raw-asgi-middleware.md) | `implemented` | 2026-05-24 | — |
@@ -65,7 +64,6 @@ Esta tabla se genera con `python scripts/gen_rfc_index.py`; CI la verifica con `
 | [Normalización canónica de fechas ISO-8601 en el boundary de ingesta CODICE](2026-06-16-rfc-normalizacion-canonica-fechas-ingesta.md) | `implemented` | 2026-06-16 | — |
 | [Observabilidad de pérdida de filas en el upsert de adjudicaciones (INSERT OR IGNORE)](2026-06-16-rfc-observabilidad-perdida-filas-upsert.md) | `implemented` | 2026-06-16 | — |
 | [Soft-delete + anonimización de usuarios (preservar audit trail, GDPR Art.17)](2026-06-16-rfc-soft-delete-anonimizacion-usuarios.md) | `implemented` | 2026-06-16 | — |
-| [TTL en el cache de secrets — rotación de vault sin reiniciar el proceso](2026-06-16-rfc-ttl-cache-secrets.md) | `implemented` | 2026-06-16 | — |
 | [UX/KPIs · Active Learning — cerrar el bucle (impacto en el modelo) y etiquetado multi-clase](2026-06-16-rfc-ux-active-learning.md) | `implemented` | 2026-06-16 | #1 y #3 el 2026-06-25; #2 (multi-clase) vía el RFC 2026-06-28-rfc-ux-active-learning-multi-tech: FeedbackRequest.tecnologia y tecnologias_secundarias en api/routes/feedback.py, consumidos por ops/_hooks/use-active-learning.ts (verificado 2026-09-19) |
 | [UX · Administración — usuarios reales (no MOCK_USERS) y gestión funcional](2026-06-16-rfc-ux-administracion.md) | `implemented` | 2026-06-16 | — |
 | [UX/KPIs · Clusters — guía de calidad para elegir K e interpretabilidad de clusters](2026-06-16-rfc-ux-clusters.md) | `implemented` | 2026-06-16 | — |
@@ -98,9 +96,11 @@ Esta tabla se genera con `python scripts/gen_rfc_index.py`; CI la verifica con `
 | [Recuperación segura de contraseña para cuentas locales](243-recuperacion-contrasena-local.md) | `implemented` | 2026-09-01 | Revisión `v96_password_reset_tokens`, `db/password_reset.py`, `services/password_reset.py` y las rutas `/password-reset/request` y `/password-reset/confirm` de `api/routes/auth.py`, con cuotas por IP y por hash del email (`_password_reset_rate_allowed`). Cada criterio de aceptación cita el test que lo prueba (`tests/test_password_reset.py`, `tests/test_password_reset_limites.py`). Revisado contra el código el 2026-10-09: la auditoría de ese día encontró cinco huecos (política de confirm distinta de la del alta, tokens hermanos vivos tras el cambio, cubo de cuota compartido, canal temporal en request y token en el log del backend `console`) y se cerraron con sus tests. |
 | [Fix incorrect condition in tracing.py that allows spans without OpenTelemetry configured](056-fix-tracing-condition.md) | `obsolete` | 2026-05-24 | — |
 | [Implementar CSRF tokens para sesiones del dashboard](057-csrf-tokens-dashboard.md) | `obsolete` | 2026-05-24 | — |
+| [No cachear valores None en config/secrets.py](059-secrets-none-cache-retry.md) | `obsolete` | 2026-05-24 | — |
 | [Añadir dashboard como scrape target de Prometheus](060-prometheus-dashboard-scrape.md) | `obsolete` | 2026-05-24 | — |
 | [Linaje analítico canónico — manifest Parquet y orden de materialización](086-linaje-analitico-parquet-manifest.md) | `obsolete` | 2026-06-09 | — |
 | [RFC de handoff humano: bloqueos por denylist](2026-05-28-implementacion-bloqueos-denylist.md) | `obsolete` | 2026-05-28 | — |
+| [TTL en el cache de secrets — rotación de vault sin reiniciar el proceso](2026-06-16-rfc-ttl-cache-secrets.md) | `obsolete` | 2026-06-16 | — |
 | [UX · Relaciones → Estructura de mercado: del hairball a vistas orientadas a preguntas (concentración, ego-network, drill-down de arista)](2026-07-21-rfc-relaciones-estructura-mercado.md) | `obsolete` | 2026-07-21 | — |
 | [Plan integral ejecutable para 7 mejoras transversales (typing, CI tests, markers, migraciones, observabilidad, DX Windows, graphify)](2026-05-28-rfc-plan-integral-7-mejoras.md) | `partially-implemented` | 2026-05-28 | Fase 0 COMPLETADA (2026-06-28); typing strict en todo el código de producción (pyproject.toml, overrides solo para tests/scripts y deps sin stubs); SLIs en docs/sli-slo.md; make doctor; /graph-refresh y hooks de graphify. Falta el alerting de burn-rate de la Fase 4 (verificado 2026-09-19) |
 | [Fase 5 — Conectores autonómicos (PSCP Catalunya primero) y resoluciones TACRC](2026-06-11-rfc-conectores-autonomicos-tacrc.md) | `partially-implemented` | 2026-06-11 | — |

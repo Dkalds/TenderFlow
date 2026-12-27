@@ -119,8 +119,7 @@ sqlalchemy>=2.0,<2.1
 pydantic>=2,<3
 # Analítica y modelos (`services/analytics/`, `services/ml/`); llegaba vía pandas.
 numpy>=2,<3
-# Almacén de objetos S3-compatible (shared/object_store.py, ADR-029) y AWS
-# Secrets Manager (config/secrets.py).
+# Almacén de objetos S3-compatible (shared/object_store.py, ADR-029).
 boto3>=1.44.23,<1.45
 # Extracción de texto de PDFs de pliegos. Vivía solo en el extra [pliegos]
 # (cron nocturno), pero la API también la necesita desde que
