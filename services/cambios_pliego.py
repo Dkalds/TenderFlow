@@ -777,9 +777,14 @@ def _candidatas(vieja: VersionPliego, versiones: Sequence[VersionPliego]) -> lis
 
 def _emparejar_versiones(
     material: MaterialPliego,
-) -> tuple[list[tuple[VersionPliego, VersionPliego]], list[tuple[VersionPliego, bool]]]:
-    """``(pares, sueltas)``; de cada suelta, si lo es por ambigüedad."""
+) -> tuple[list[tuple[VersionPliego, VersionPliego]], list[tuple[VersionPliego, bool]], set[int]]:
+    """``(pares, sueltas, dudosas)``.
+
+    De cada suelta, si lo es por ambigüedad; ``dudosas`` son las versiones que
+    podrían sustituir a una de ellas.
+    """
     huellas: dict[int, Counter[str]] = {}
+    dudosas: set[int] = set()
 
     def _huella(doc: VersionPliego) -> Counter[str]:
         if doc["id"] not in huellas:
@@ -835,6 +840,7 @@ def _emparejar_versiones(
             or (len(posibles) > 1 and posibles[0][0] - posibles[1][0] < _MARGEN)
         ):
             sueltas.append((vieja, bool(posibles)))
+            dudosas.update(nueva["id"] for _, nueva in posibles)
         else:
             elegidas[vieja["id"]] = posibles[0][1]
 
@@ -846,9 +852,10 @@ def _emparejar_versiones(
             continue
         if pretendientes[elegida["id"]] > 1:
             sueltas.append((vieja, True))
+            dudosas.add(elegida["id"])
         else:
             pares.append((vieja, elegida))
-    return pares, sueltas
+    return pares, sueltas, dudosas
 
 
 def _llego_despues_de_retirar(nueva: VersionPliego, otra: VersionPliego) -> bool:
@@ -877,6 +884,8 @@ def _documentos_nuevos(
     versiones: Sequence[VersionPliego], sustitutas: set[int]
 ) -> list[VersionDocumento]:
     """Los vigentes llegados al menos un día después del primero y que no sustituyen a otro.
+
+    ``sustitutas`` trae también las que podrían serlo sin que se sepa de cuál.
 
     El mismo criterio que la marca «Nuevo» de la lista de documentos
     (``web/src/lib/documento-nuevo.ts``), sin su ventana de siete días.
@@ -1001,7 +1010,7 @@ def leer_material(id_externo: str) -> MaterialPliego:
 
 def comparar_material(material: MaterialPliego) -> CambiosPliego:
     """El cálculo, sin base de datos: es lo que va a ``run_cpu``."""
-    pares, sueltas = _emparejar_versiones(material)
+    pares, sueltas, dudosas = _emparejar_versiones(material)
     comparaciones: list[ComparacionDocumento] = []
     for vieja, nueva in pares:
         antes = material.paginas.get(vieja["id"], [])
@@ -1032,7 +1041,7 @@ def comparar_material(material: MaterialPliego) -> CambiosPliego:
             for doc, ambiguo in sueltas
         ],
         documentos_nuevos=_documentos_nuevos(
-            material.versiones, {nueva["id"] for _, nueva in pares}
+            material.versiones, dudosas | {nueva["id"] for _, nueva in pares}
         ),
         cambios_anuncio=_cambios_anuncio(material),
     )
