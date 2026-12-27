@@ -1,23 +1,27 @@
 """Sub-rutas de las preguntas al órgano (CU-48) bajo ``/pursuits``.
 
-Las tres devuelven la lista entera: la lleva todo el equipo, y la respuesta de
-un cambio trae también lo que han anotado los demás.
+Leer el pliego va en ``run_db`` y contrastarlo en ``run_cpu``: son cientos de
+páginas y no deben retener una conexión. Las escrituras devuelven solo la
+pregunta que cambian, así que no vuelven a leer el pliego; adoptar una propuesta
+sí, porque su texto lo pone el servidor.
 """
 
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from api.concurrency import run_db
+from api.concurrency import run_cpu, run_db
 from api.routes.dual_auth import require_any_auth
 from services.organizations import OrganizationAccessError, OrganizationPermissionError
 from services.preguntas_organo import (
     CambiosPregunta,
+    PreguntaOrgano,
     PreguntaOrganoCrear,
     PreguntasOrgano,
     cambiar_pregunta,
     crear_pregunta,
-    preguntas_de_pursuit,
+    leer_preguntas,
+    revisar_preguntas,
 )
 from services.pursuits import PursuitNotFoundError, PursuitValidationError
 from shared.identity import Principal
@@ -37,12 +41,10 @@ async def get_pursuit_preguntas(
 ) -> PreguntasOrgano:
     """Lo anotado por el equipo y las contradicciones del pliego, con sus citas."""
     try:
-        return await run_db(
-            preguntas_de_pursuit,
-            int(ctx["user_id"]),
-            pursuit_id,
-            organization_id=organization_id,
+        lectura = await run_db(
+            leer_preguntas, int(ctx["user_id"]), pursuit_id, organization_id=organization_id
         )
+        return await run_cpu(revisar_preguntas, lectura)
     except OrganizationAccessError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except PursuitNotFoundError as exc:
@@ -63,14 +65,22 @@ async def post_pursuit_pregunta(
     body: PreguntaOrganoCrear,
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_any_auth),
-) -> PreguntasOrgano:
+) -> PreguntaOrgano:
     """No envía nada al órgano: queda como borrador del equipo."""
+    user_id = int(ctx["user_id"])
     try:
+        revision = None
+        if body.propuesta is not None:
+            lectura = await run_db(
+                leer_preguntas, user_id, pursuit_id, organization_id=organization_id
+            )
+            revision = await run_cpu(revisar_preguntas, lectura)
         return await run_db(
             crear_pregunta,
-            int(ctx["user_id"]),
+            user_id,
             pursuit_id,
             body,
+            revision,
             organization_id=organization_id,
         )
     except (OrganizationAccessError, OrganizationPermissionError) as exc:
@@ -95,7 +105,7 @@ async def patch_pursuit_pregunta(
     body: CambiosPregunta,
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_any_auth),
-) -> PreguntasOrgano:
+) -> PreguntaOrgano:
     """Cada cambio es un evento más del historial: corregir no borra lo anterior."""
     try:
         return await run_db(

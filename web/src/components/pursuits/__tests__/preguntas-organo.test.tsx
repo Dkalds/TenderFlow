@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { fetchPorRuta, renderConQuery } from "@/components/pliego/__tests__/pliego-render";
 import { diaISO, diaISOEnDias } from "@/lib/utils";
+import { jsonResponse } from "@/hooks/__tests__/fetch-call";
+import escrita from "@/test/fixtures/pursuit-pregunta.json";
 import preguntas from "@/test/fixtures/pursuit-preguntas.json";
 
 /** CU-48 — preguntas al órgano: propuestas con sus dos partes, estados y plazo. */
@@ -19,7 +21,12 @@ vi.mock("@/lib/export", async (importOriginal) => ({
 }));
 
 import { PreguntasOrganoPanel } from "@/components/pursuits/preguntas-organo";
-import { textoDeBorradores, type PreguntaOrgano, type PreguntasOrgano } from "@/hooks/use-preguntas-organo";
+import {
+  textoDeBorradores,
+  type CambiosPregunta,
+  type PreguntaOrgano,
+  type PreguntasOrgano,
+} from "@/hooks/use-preguntas-organo";
 
 const DATOS = preguntas as unknown as PreguntasOrgano;
 const DOCUMENTOS = {
@@ -35,6 +42,17 @@ function montar(cambios: Partial<PreguntasOrgano> = {}, status?: number) {
     [/\/preguntas/, status ? { detail: "Fallo" } : { ...DATOS, ...cambios }, status],
     [/\/documentos$/, DOCUMENTOS],
   );
+  // Una escritura devuelve su pregunta con lo que se le pidió, no la lista.
+  const leer = fetch.getMockImplementation()!;
+  fetch.mockImplementation((input: string, init?: RequestInit) => {
+    if (init?.method !== "POST" && init?.method !== "PATCH") return leer(input, init);
+    const { texto, estado } = JSON.parse(String(init.body)) as CambiosPregunta;
+    const clave = decodeURIComponent(/\/preguntas\/([^?]+)/.exec(input)?.[1] ?? "");
+    const previa = DATOS.preguntas?.find((pregunta) => pregunta.clave === clave) ?? escrita;
+    return Promise.resolve(
+      jsonResponse({ ...previa, ...(texto ? { texto } : {}), ...(estado ? { estado } : {}) }),
+    );
+  });
   renderConQuery(<PreguntasOrganoPanel pursuitId={7} licitacionId="EXP-1" />);
   return fetch;
 }
@@ -77,6 +95,14 @@ describe("PreguntasOrganoPanel", () => {
     const { url, cuerpo } = await escritura(fetch, "POST");
     expect(url).toContain("/api/v1/pursuits/7/preguntas?organization_id=21");
     expect(cuerpo).toEqual({ propuesta: "p:fecha_limite:def", descartar: false });
+    // Pasa de propuesta a pregunta sin volver a pedir la lista, que relee el pliego.
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Lo que no cuadra en el pliego" })).not.toBeInTheDocument(),
+    );
+    const equipo = screen.getByRole("region", { name: "Preguntas del equipo" });
+    expect(within(equipo).getByText("¿Cuál de las dos fechas es la válida?")).toBeInTheDocument();
+    expect(within(equipo).getByText("¿Se puede visitar la sede?")).toBeInTheDocument();
+    expect(fetch.mock.calls.filter(([url, init]) => /\/preguntas/.test(String(url)) && init?.method !== "POST")).toHaveLength(1);
   });
 
   it("anota una duda propia y vacía el campo", async () => {
@@ -153,6 +179,9 @@ describe("PreguntasOrganoPanel", () => {
     const { url, cuerpo } = await escritura(fetch, "PATCH");
     expect(url).toContain("/preguntas/m%3A2?");
     expect(cuerpo).toEqual({ estado: "borrador" });
+    // La recuperada cambia en su sitio: ya no queda ninguna descartada.
+    await waitFor(() => expect(screen.queryByText(/^Descartadas/)).not.toBeInTheDocument());
+    expect(screen.getAllByText("Esta ya no interesa")).toHaveLength(1);
   });
 
   it("copia y descarga solo los borradores, y enlaza el expediente publicado", async () => {
@@ -177,10 +206,20 @@ describe("PreguntasOrganoPanel", () => {
     expect(screen.getAllByRole("button", { name: "Copiar" })).toHaveLength(2);
   });
 
-  it("dice lo que no se sabe: plazo sin dato, revisión fallida y sin preguntas", async () => {
+  it.each([
+    ["extraida", false, "La ficha del pliego no lo recoge"],
+    ["sin_ficha", false, "aún no está extraída"],
+    // Si no se pudo leer el pliego, no se sabe qué recoge la ficha ni si está.
+    ["extraida", true, "No se ha podido leer el pliego"],
+    ["sin_ficha", true, "No se ha podido leer el pliego"],
+  ] as const)("sin plazo dice por qué: ficha %s, revisión fallida %s", async (estado_ficha, revision_fallida, frase) => {
+    montar({ plazo: null, estado_ficha, revision_fallida, propuestas: [] });
+    expect((await screen.findByText(/Plazo para preguntar: sin dato/)).textContent).toContain(frase);
+  });
+
+  it("dice que la revisión ha fallado y que no hay preguntas", async () => {
     montar({ plazo: null, estado_ficha: "sin_ficha", revision_fallida: true, propuestas: [], preguntas: [] });
-    expect(await screen.findByText(/Plazo para preguntar: sin dato/)).toHaveTextContent("aún no está extraída");
-    expect(screen.getByText("No se ha podido revisar el pliego")).toBeInTheDocument();
+    expect(await screen.findByText("No se ha podido revisar el pliego")).toBeInTheDocument();
     expect(screen.getByText("El equipo no ha anotado ninguna pregunta.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Copiar los borradores" })).not.toBeInTheDocument();
   });

@@ -11,15 +11,21 @@ import hashlib
 from datetime import date, timedelta
 from typing import Any
 
+import pytest
+
+from db import connection
 from db.database import DocumentoReferencia
 from db.repositories.documentos import DocumentoPagina, DocumentosRepository
+from db.repositories.pursuits import PursuitRepository
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
+from services import preguntas_organo
 from services.rag.fact_sheet import EXTRACTION_VERSION
 from shared.dates import hoy_peninsular
 from shared.tender_facts import DeadlineFact, EvidenceRef, TenderFactSheet
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 
 EXPEDIENTE = "EXP-PREGUNTAS"
+HOY = str(hoy_peninsular())
 URL = "https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=abc"
 PLAZO = "Las ofertas se presentarán hasta el 20 de enero de 2027."
 CONSULTAS = "Se podrán formular consultas hasta el 12 de enero de 2027."
@@ -128,16 +134,17 @@ def test_cu48_de_la_contradiccion_a_la_respuesta(client, api_db):
     assert inicial["revision_fallida"] is False
 
     # Se adopta: deja de proponerse y el texto lo pone el servidor.
-    adoptada = _ok(ana.post(ruta, json={"propuesta": propuesta["clave"]}))
-    assert adoptada["propuestas"] == []
-    [pregunta] = adoptada["preguntas"]
+    pregunta = _ok(ana.post(ruta, json={"propuesta": propuesta["clave"]}))
     assert (pregunta["estado"], pregunta["texto"]) == ("borrador", propuesta["texto"])
     assert pregunta["citas"] == propuesta["citas"]
     # Un segundo clic no la duplica.
-    assert len(_ok(ana.post(ruta, json={"propuesta": propuesta["clave"]}))["preguntas"]) == 1
+    assert _ok(ana.post(ruta, json={"propuesta": propuesta["clave"]})) == pregunta
+    adoptada = _ok(ana.get(ruta))
+    assert (adoptada["propuestas"], adoptada["preguntas"]) == ([], [pregunta])
 
     # Y una duda propia.
-    propia = _ok(ana.post(ruta, json={"texto": "  ¿Se puede visitar la sede?  "}))["preguntas"][1]
+    propia = _ok(ana.post(ruta, json={"texto": "  ¿Se puede visitar la sede?  "}))
+    assert _ok(ana.get(ruta))["preguntas"] == [pregunta, propia]
     assert (propia["texto"], propia["codigo"]) == ("¿Se puede visitar la sede?", None)
 
     # La envía la persona: hace falta la fecha, y no puede ser futura.
@@ -147,7 +154,7 @@ def test_cu48_de_la_contradiccion_a_la_respuesta(client, api_db):
     futura = {"estado": "enviada", "enviada_el": str(hoy + timedelta(days=1))}
     assert ana.patch(una, json=futura).status_code == 422
     ayer = str(hoy - timedelta(days=1))
-    enviada = _ok(ana.patch(una, json={"estado": "enviada", "enviada_el": ayer}))["preguntas"][0]
+    enviada = _ok(ana.patch(una, json={"estado": "enviada", "enviada_el": ayer}))
     assert (enviada["estado"], enviada["enviada_el"]) == ("enviada", ayer)
 
     # El órgano contesta con un documento nuevo: nadie lo asocia solo.
@@ -160,7 +167,7 @@ def test_cu48_de_la_contradiccion_a_la_respuesta(client, api_db):
         "respondida_el": str(hoy - timedelta(days=5)),
     }
     assert ana.patch(una, json=antes).status_code == 422
-    respondida = _ok(ana.patch(una, json={**antes, "respondida_el": str(hoy)}))["preguntas"][0]
+    respondida = _ok(ana.patch(una, json={**antes, "respondida_el": str(hoy)}))
     assert (respondida["estado"], respondida["documento_id"]) == ("respondida", nota)
     assert respondida["enviada_el"] == ayer
 
@@ -181,12 +188,12 @@ def test_descartar_corregir_y_deshacer(client, api_db):
     clave = _ok(ana.get(ruta))["propuestas"][0]["clave"]
 
     descartada = _ok(ana.post(ruta, json={"propuesta": clave, "descartar": True}))
-    assert descartada["propuestas"] == []
-    assert descartada["preguntas"][0]["estado"] == "descartada"
+    assert descartada["estado"] == "descartada"
+    assert _ok(ana.get(ruta))["propuestas"] == []
 
     una = f"{ruta}/{clave}"
-    assert _ok(ana.patch(una, json={"estado": "borrador"}))["preguntas"][0]["estado"] == "borrador"
-    corregida = _ok(ana.patch(una, json={"texto": "¿Qué fecha vale?"}))["preguntas"][0]
+    assert _ok(ana.patch(una, json={"estado": "borrador"}))["estado"] == "borrador"
+    corregida = _ok(ana.patch(una, json={"texto": "¿Qué fecha vale?"}))
     assert corregida["texto"] == "¿Qué fecha vale?"
     assert corregida["citas"]
 
@@ -203,10 +210,89 @@ def test_descartar_corregir_y_deshacer(client, api_db):
         )
     )
     # Volver a «enviada» quita la respuesta; volver a borrador, también el envío.
-    enviada = _ok(ana.patch(una, json={"estado": "enviada"}))["preguntas"][0]
+    enviada = _ok(ana.patch(una, json={"estado": "enviada"}))
     assert (enviada["enviada_el"], enviada["respuesta"]) == (hoy, None)
-    borrador = _ok(ana.patch(una, json={"estado": "borrador"}))["preguntas"][0]
+    borrador = _ok(ana.patch(una, json={"estado": "borrador"}))
     assert (borrador["enviada_el"], borrador["respondida_el"]) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("de_otra", "propio", "queda"),
+    [
+        # Vuelve a borrador sin haber visto la respuesta que otra acaba de anotar.
+        (
+            {"estado": "respondida", "respuesta": "Sí.", "respondida_el": HOY},
+            {"estado": "borrador"},
+            ("borrador", None, None),
+        ),
+        # Corrige la respuesta sin haber visto que otra la devolvió a borrador.
+        (
+            {"estado": "borrador"},
+            {"estado": "respondida", "respuesta": "Sí.", "respondida_el": HOY},
+            ("respondida", "Sí.", HOY),
+        ),
+    ],
+)
+def test_dos_cambios_a_la_vez_no_dejan_un_estado_mezclado(
+    client, api_db, monkeypatch, de_otra, propio, queda
+):
+    """El segundo escribe sobre una lectura que el primero ya ha dejado vieja."""
+    ana = abrir_sesion("a-la-vez@example.com", client)
+    ruta, _ = _preparar(ana)
+    clave = _ok(ana.post(ruta, json={"texto": "¿Hay visita?"}))["clave"]
+    una = f"{ruta}/{clave}"
+    previa = {"estado": "enviada", "enviada_el": HOY}
+    if de_otra["estado"] == "borrador":
+        previa |= {"estado": "respondida", "respuesta": "No.", "respondida_el": HOY}
+    _ok(ana.patch(una, json=previa))
+
+    leer = PursuitRepository.pregunta_events
+    viejos: list[Any] = []
+
+    def _guardar(self: PursuitRepository, *args: int) -> Any:
+        filas = leer(self, *args)
+        viejos.append(filas)
+        return filas
+
+    monkeypatch.setattr(PursuitRepository, "pregunta_events", _guardar)
+    _ok(ana.patch(una, json=de_otra))
+    # La primera lectura del cambio propio es la de antes del cambio ajeno.
+    pendientes = [viejos[0]]
+    monkeypatch.setattr(
+        PursuitRepository,
+        "pregunta_events",
+        lambda self, *args: pendientes.pop() if pendientes else leer(self, *args),
+    )
+    _ok(ana.patch(una, json=propio))
+    [pregunta] = _ok(ana.get(ruta))["preguntas"]
+    assert (pregunta["estado"], pregunta["respuesta"], pregunta["respondida_el"]) == queda
+
+
+def test_revisar_el_pliego_no_retiene_la_conexion_ni_estorba_a_un_cambio(
+    client, api_db, monkeypatch
+):
+    ana = abrir_sesion("sin-retener@example.com", client)
+    ruta, _ = _preparar(ana)
+    detectar = preguntas_organo.detectar_dudas
+    agrupadas: list[bool] = []
+
+    def _detectar(material: Any) -> Any:
+        agrupadas.append(connection._lectura_agrupada.get() is not None)
+        return detectar(material)
+
+    monkeypatch.setattr(preguntas_organo, "detectar_dudas", _detectar)
+    [propuesta] = _ok(ana.get(ruta))["propuestas"]
+    clave = _ok(ana.post(ruta, json={"propuesta": propuesta["clave"]}))["clave"]
+    assert agrupadas == [False, False]
+
+    # Anotar una duda propia o cambiar una pregunta no necesita el pliego.
+    def _no(*_: object) -> None:
+        raise AssertionError("ha leído el pliego")
+
+    monkeypatch.setattr(preguntas_organo, "leer_material", _no)
+    _ok(ana.post(ruta, json={"texto": "¿Hay visita?"}))
+    _ok(ana.patch(f"{ruta}/{clave}", json={"estado": "enviada", "enviada_el": HOY}))
+    assert agrupadas == [False, False]
 
 
 def test_entradas_que_no_valen(client, api_db):
@@ -214,7 +300,7 @@ def test_entradas_que_no_valen(client, api_db):
     ruta, _ = _preparar(ana)
     sembrar_licitacion("EXP-AJENO", "Otro expediente")
     ajeno = _publicar("EXP-AJENO", "Otro.pdf", "otro", "Otro pliego.")
-    clave = _ok(ana.post(ruta, json={"texto": "¿Hay visita?"}))["preguntas"][0]["clave"]
+    clave = _ok(ana.post(ruta, json={"texto": "¿Hay visita?"}))["clave"]
 
     for cuerpo in (
         {},
@@ -224,7 +310,14 @@ def test_entradas_que_no_valen(client, api_db):
         {"propuesta": "p:fecha_limite:inventada"},
     ):
         assert ana.post(ruta, json=cuerpo).status_code == 422, cuerpo
-    for cambio in ({}, {"texto": None}, {"estado": None}, {"documento_id": ajeno}):
+    for cambio in (
+        {},
+        {"texto": None},
+        {"estado": None},
+        # Una respuesta sin decir que está respondida dejaría un borrador contestado.
+        {"respuesta": "Sí."},
+        {"estado": "respondida", "respondida_el": HOY, "documento_id": ajeno},
+    ):
         assert ana.patch(f"{ruta}/{clave}", json=cambio).status_code == 422, cambio
     assert ana.patch(f"{ruta}/m:nadie", json={"texto": "x"}).status_code == 404
     assert ana.get("/pursuits/999999/preguntas").status_code == 404
@@ -236,7 +329,7 @@ def test_otra_organizacion_no_ve_ni_escribe_y_lectura_no_escribe(client, api_db)
     oid = int(ana.post("/organizations", json={"name": "Integradora Preguntas"}).json()["id"])
     ruta, _ = _preparar(ana, oid)
     con_org = f"{ruta}?organization_id={oid}"
-    clave = _ok(ana.post(con_org, json={"texto": "¿Hay visita?"}))["preguntas"][0]["clave"]
+    clave = _ok(ana.post(con_org, json={"texto": "¿Hay visita?"}))["clave"]
     una = f"{ruta}/{clave}"
 
     otra = abrir_sesion("rival-preguntas@example.com")
