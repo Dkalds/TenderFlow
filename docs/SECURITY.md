@@ -50,7 +50,7 @@ Se cambian si se filtran o si cambia lo que nombran, no por fecha. No avisan.
 | `AUDIT_HMAC_KEY` | Hay una sola: cambiarla deja sin verificar toda la cadena de auditoría |
 | `API_HMAC_SECRET` | Cambiarla invalida de golpe todas las claves de API emitidas |
 | `TOTP_ENCRYPTION_KEY` | Cambiarla inutiliza el segundo factor de todas las cuentas |
-| `SIGNING_KEY` | Firma enlaces sin caducidad (calendario, baja de correos): cambiarla los rompe todos |
+| `SIGNING_KEY` | Firma enlaces sin caducidad (calendario, baja de correos): cambiarla los rompe todos. Vive en Render y en GitHub Secrets con el mismo valor |
 | `SIGNING_KEYS_JSON` | Firma los mismos enlaces: el solape no evita la rotura, solo la aplaza hasta retirar la clave vieja. Si se filtra: [playbook §7](runbooks/incident-playbooks.md#7-enlace-firmado-filtrado-calendario-ics-o-baja-de-correos) |
 | `WEBHOOK_SIGNING_KEY` | De ella se deriva el secreto de cada webhook de cliente |
 | `API_ORIGIN_SECRET_PREVIOUS` | Es el valor anterior de `API_ORIGIN_SECRET` mientras se rota |

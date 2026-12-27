@@ -35,6 +35,18 @@ def test_cae_al_origen_del_callback_oauth(monkeypatch: pytest.MonkeyPatch) -> No
     assert app_urls.frontend_base_url() == "https://api.example"
 
 
+@pytest.mark.parametrize(("entorno", "origen"), [("prod", None), ("dev", "http://localhost:8000")])
+def test_el_callback_por_defecto_solo_vale_en_desarrollo(
+    monkeypatch: pytest.MonkeyPatch, entorno: str, origen: str | None
+) -> None:
+    """Sin configurar nada, los correos de producción enlazaban a ``localhost``."""
+    monkeypatch.setattr(app_urls.settings, "ENV", entorno)
+    monkeypatch.setattr(app_urls.settings, "CORS_ALLOWED_ORIGINS", "")
+    por_defecto = type(app_urls.settings).model_fields["OAUTH_REDIRECT_URI"].default
+    monkeypatch.setattr(app_urls.settings, "OAUTH_REDIRECT_URI", por_defecto)
+    assert app_urls.frontend_base_url() == origen
+
+
 def test_sin_configuracion_no_hay_enlace(sin_origenes: None) -> None:
     assert app_urls.frontend_base_url() is None
     assert app_urls.url_absoluta("/login") is None

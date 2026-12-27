@@ -28,6 +28,10 @@ def frontend_base_url() -> str | None:
 
     partes = urlparse(settings.OAUTH_REDIRECT_URI or "")
     if partes.scheme and partes.netloc:
+        # El valor por defecto del callback es el de desarrollo: un proceso de prod
+        # sin configurar mandaría a los usuarios enlaces a su propia máquina.
+        if partes.hostname in ("localhost", "127.0.0.1") and settings.ENV != "dev":
+            return None
         return f"{partes.scheme}://{partes.netloc}"
     return None
 

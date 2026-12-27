@@ -225,10 +225,14 @@ suyo desde Mi Pipeline.
 2. En Render, añadir el `kid` nuevo a `SIGNING_KEYS_JSON` y apuntar
    `SIGNING_KEY_ACTIVE` a él, **sin borrar todavía** la clave anterior: así los
    tokens CSRF/OAuth en vuelo siguen verificando durante el despliegue.
+   Poner lo mismo en GitHub (`secrets.SIGNING_KEYS_JSON` y
+   `vars.SIGNING_KEY_ACTIVE`): los correos que salen de `scrape-daily.yml` y
+   `scrape-bulk.yml` firman allí su enlace de baja, y con otra clave la API lo
+   rechaza.
 3. Redesplegar. Comprobar que `GET /exports/calendario/enlace` devuelve una firma
    con el `kid` nuevo.
-4. Retirar el `kid` viejo de `SIGNING_KEYS_JSON` y redesplegar: ese es el paso
-   que invalida el enlace filtrado.
+4. Retirar el `kid` viejo de `SIGNING_KEYS_JSON` en los dos sitios y redesplegar:
+   ese es el paso que invalida el enlace filtrado.
 
 **Ojo:** `SIGNING_KEY` (variable única, legacy) sigue funcionando como fallback
 si `SIGNING_KEYS_JSON` está vacía. Rotar solo esa variable invalida de golpe
