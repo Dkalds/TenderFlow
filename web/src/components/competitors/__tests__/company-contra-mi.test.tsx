@@ -107,7 +107,7 @@ describe("CompanyContraMi", () => {
     });
     renderPestana();
 
-    expect(await screen.findByText("Sin presupuesto sin IVA")).toBeInTheDocument();
+    expect(await screen.findByText("Base sin IVA desconocida")).toBeInTheDocument();
     expect(screen.queryByText(/no registró su precio/)).not.toBeInTheDocument();
   });
 

@@ -203,7 +203,7 @@ export function CompanyContraMi({
                       <TableCell numeric>
                         {batalla.nuestra_baja == null ? (
                           <span className="text-tf-meta text-muted-foreground">
-                            {batalla.precio_registrado ? "Sin presupuesto sin IVA" : "Sin precio registrado"}
+                            {batalla.precio_registrado ? "Base sin IVA desconocida" : "Sin precio registrado"}
                           </span>
                         ) : (
                           baja(batalla.nuestra_baja)
