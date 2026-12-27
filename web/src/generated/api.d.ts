@@ -1795,7 +1795,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Cartera en juego por empresa */
+        /**
+         * Cartera en juego por empresa
+         * @description La cartera por empresa y los totales, con los mismos filtros que el listado.
+         */
         get: operations["get_renovaciones_resumen_api_v1_competitive_renovaciones_resumen_get"];
         put?: never;
         post?: never;
@@ -6883,6 +6886,11 @@ export interface components {
             body?: string | null;
             /** Created At */
             created_at?: string | null;
+            /**
+             * Destino
+             * @description Ruta de la consola del aviso que no trata de un expediente: el segmento en Renovaciones de `renovacion_segmento`. Nula en los demás.
+             */
+            destino?: string | null;
             /** Id */
             id: number;
             /** Licitacion Id */
@@ -23106,14 +23114,29 @@ export interface operations {
                 /** @description Horizonte en meses */
                 months?: number;
                 empresa_id?: number | null;
-                ccaa?: string | null;
-                /** @description Tecnología(s) separadas por comas (filtro global) */
-                tecnologia?: string | null;
-                min_importe?: number | null;
                 /** @description Orden del listado: 'fecha' (vencimiento más próximo primero) o 'score' (oportunidad = riesgo x importe x urgencia, descendente). Con 'score' el `limit` recorta el top-N real del dataset. */
                 order_by?: "fecha" | "score";
                 limit?: number;
                 offset?: number;
+                /** @description Palabras del anuncio o del órgano; casan todas */
+                q?: string | null;
+                /** @description CCAA separadas por comas */
+                ccaa?: string | null;
+                /** @description Tecnología(s) separadas por comas (filtro global) */
+                tecnologia?: string | null;
+                /** @description Provincias separadas por comas */
+                provincia?: string | null;
+                /** @description Códigos CODICE de procedimiento separados por comas */
+                procedimiento?: string | null;
+                /** @description Prefijo CPV */
+                cpv?: string | null;
+                /** @description Órgano de contratación */
+                organo?: string | null;
+                tipo_contrato?: string | null;
+                /** @description Importe de adjudicación mínimo, sin IVA */
+                min_importe?: number | null;
+                /** @description Importe de adjudicación máximo, sin IVA */
+                max_importe?: number | null;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;
@@ -23158,8 +23181,25 @@ export interface operations {
         parameters: {
             query?: {
                 months?: number;
+                /** @description Palabras del anuncio o del órgano; casan todas */
+                q?: string | null;
+                /** @description CCAA separadas por comas */
+                ccaa?: string | null;
                 /** @description Tecnología(s) separadas por comas (filtro global) */
                 tecnologia?: string | null;
+                /** @description Provincias separadas por comas */
+                provincia?: string | null;
+                /** @description Códigos CODICE de procedimiento separados por comas */
+                procedimiento?: string | null;
+                /** @description Prefijo CPV */
+                cpv?: string | null;
+                /** @description Órgano de contratación */
+                organo?: string | null;
+                tipo_contrato?: string | null;
+                /** @description Importe de adjudicación mínimo, sin IVA */
+                min_importe?: number | null;
+                /** @description Importe de adjudicación máximo, sin IVA */
+                max_importe?: number | null;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;

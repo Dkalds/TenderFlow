@@ -259,6 +259,7 @@ def send_pending_digests(frequency: str = "daily") -> int:
         bloques_de_avisos,
         cierra_pronto,
         contar_avisos,
+        contar_vencimientos,
         etiqueta_de_regla,
         primero_lo_que_cierra,
         render_digest,
@@ -352,7 +353,12 @@ def send_pending_digests(frequency: str = "daily") -> int:
         enviado = enviar_email_transaccional(
             to_addr=recipient,
             subject=asunto_digest(
-                frequency, n, avisos=n_avisos, otros_avisos=n_otros, urgentes=urgentes
+                frequency,
+                n,
+                avisos=n_avisos,
+                otros_avisos=n_otros,
+                vencimientos=contar_vencimientos(bloques),
+                urgentes=urgentes,
             ),
             texto=texto,
             html=html,

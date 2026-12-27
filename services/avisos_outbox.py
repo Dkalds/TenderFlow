@@ -19,7 +19,9 @@ Tres reglas comunes:
   y una pasada repetida no duplica.
 - **La primera pasada no mira atrás.** Sin cursor, se fija en el máximo actual
   y no se emite nada: encender esto no puede convertir el histórico entero en
-  avisos (la misma decisión que la antigüedad máxima del despachador).
+  avisos (la misma decisión que la antigüedad máxima del despachador). La
+  excepción es ``services/avisos_renovacion_segmento.py``, que agrupa: un aviso
+  por regla, también el primero.
 - **Los destinatarios viajan con ``user_id``** (ADR-030). La traducción a la
   clave de la bandeja la hace el despachador en su único punto de traducción.
 """
@@ -36,6 +38,7 @@ from db.repositories.cuentas import CuentasRepository
 from db.repositories.novedades import AvisosSeguidosRepository, ResolucionSeguida
 from observability.logging import get_logger
 from services.avisos import aviso_documento_nuevo, aviso_recurso
+from services.avisos_renovacion_segmento import emitir_vencimientos_de_segmentos
 
 log = get_logger(__name__)
 
@@ -91,6 +94,7 @@ class ResumenAvisos:
     recursos_tarde: int = 0
     publicaciones: int = 0
     vencimientos: int = 0
+    segmentos: int = 0
 
     @property
     def total(self) -> int:
@@ -100,6 +104,7 @@ class ResumenAvisos:
             + self.recursos_tarde
             + self.publicaciones
             + self.vencimientos
+            + self.segmentos
         )
 
 
@@ -462,6 +467,7 @@ def emitir_avisos() -> ResumenAvisos:
         ("recursos_tarde", emitir_recursos_vinculados_tarde),
         ("publicaciones", emitir_avisos_de_cuentas),
         ("vencimientos", emitir_vencimientos_de_cuentas),
+        ("segmentos", emitir_vencimientos_de_segmentos),
     ):
         try:
             setattr(resumen, nombre, int(productor()))
@@ -475,5 +481,6 @@ def emitir_avisos() -> ResumenAvisos:
             recursos_tarde=resumen.recursos_tarde,
             publicaciones=resumen.publicaciones,
             vencimientos=resumen.vencimientos,
+            segmentos=resumen.segmentos,
         )
     return resumen

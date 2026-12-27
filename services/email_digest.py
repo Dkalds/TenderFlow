@@ -113,6 +113,16 @@ class BloqueDigest:
     sobre_lo_seguido: bool = True
     #: Apaga el correo de este aviso, y solo de este (:func:`url_de_baja_de_tipo`).
     url_baja: str | None = None
+    #: Contratos que vencen del segmento de una regla
+    #: (``renovacion.en_segmento``): cuántos son. El evento solo trae los
+    #: primeros, así que puede ser más que ``licitaciones``.
+    vencimientos: int | None = None
+    #: El listado completo en la consola, para lo que no cabe en el correo.
+    url_listado: str | None = None
+
+    @property
+    def total(self) -> int:
+        return len(self.licitaciones) if self.vencimientos is None else self.vencimientos
 
 
 #: Avisos del digest que no tratan de un expediente seguido.
@@ -172,8 +182,12 @@ def bloques_de_avisos(
     grupos: dict[str, tuple[str, list[dict[str, Any]]]] = {}
     fuera_de_lo_seguido: set[str] = set()
     bajas: dict[str, str | None] = {}
+    segmentos: list[BloqueDigest] = []
     for fila in filas:
         payload = _payload(fila.get("evento_payload"))
+        if fila.get("evento_tipo") == "renovacion.en_segmento":
+            segmentos.append(_bloque_de_segmento(payload, fila.get("user_id"), base_url))
+            continue
         clave, etiqueta = clave_de_aviso(fila.get("evento_tipo"), payload)
         spec = CATALOGO.get(str(fila.get("evento_tipo") or ""))
         if clave not in bajas and spec and spec.clave_ajustes:
@@ -207,7 +221,41 @@ def bloques_de_avisos(
             url_baja=bajas.get(clave),
         )
         for clave, (etiqueta, lics) in sorted(grupos.items(), key=lambda kv: _orden(kv[0]))
-    ]
+    ] + segmentos
+
+
+def _bloque_de_segmento(
+    payload: Mapping[str, object], user_id: int | None, base_url: str | None
+) -> BloqueDigest:
+    """Un ``renovacion.en_segmento``: un bloque por regla, una tarjeta por contrato.
+
+    No se agrupa con los de otras reglas: cada uno tiene su listado, y mezclados
+    no se sabría a qué regla responde cada contrato.
+    """
+    from services.avisos import ContratoQueVence, cuando_acaba, quien_lo_tiene
+
+    # Lo escribe `avisos_renovacion_segmento` con esa forma y vuelve como JSON.
+    contratos = cast(list[ContratoQueVence], payload.get("contratos") or [])
+    return BloqueDigest(
+        etiqueta=f"Vencen en «{payload.get('titulo') or 'tu regla'}»",
+        licitaciones=[
+            {
+                "id_externo": c["licitacion_id"],
+                "titulo": c["titulo"],
+                "organo_contratacion": c["organo"],
+                "aviso": f"{cuando_acaba(c)}. {quien_lo_tiene(c)}.",
+                "adjudicado": True,
+            }
+            for c in contratos
+        ],
+        es_aviso=True,
+        sobre_lo_seguido=False,
+        url_baja=url_de_baja_de_tipo(user_id, "renovacion.en_segmento", base_url),
+        vencimientos=int(str(payload.get("total") or len(contratos))),
+        url_listado=f"{base_url}{payload['enlace']}"
+        if base_url and payload.get("enlace")
+        else None,
+    )
 
 
 def etiqueta_de_regla(
@@ -443,55 +491,79 @@ def _plural_avisos(n: int) -> str:
     return "novedad" if n == 1 else "novedades"
 
 
-def _frase_avisos(seguidos: int, otros: int, *, donde: str) -> str:
+def _frase_avisos(seguidos: int, otros: int, vencimientos: int = 0, *, donde: str) -> str:
     """«2 novedades <donde> y 1 aviso sobre tu organización», sin las partes a cero."""
     partes: list[str] = []
     if seguidos:
         partes.append(f"{seguidos} {_plural_avisos(seguidos)} {donde}")
     if otros:
         partes.append(f"{contar(otros, 'aviso', 'avisos')} sobre tu organización")
-    return " y ".join(partes)
+    if vencimientos:
+        partes.append(
+            contar(vencimientos, "contrato", "contratos")
+            + (" de tu segmento que vence" if vencimientos == 1 else " de tu segmento que vencen")
+        )
+    return " y ".join([", ".join(partes[:-1]), partes[-1]] if len(partes) > 1 else partes)
 
 
 def asunto_digest(
-    frecuencia: str, total: int, *, avisos: int = 0, otros_avisos: int = 0, urgentes: int = 0
+    frecuencia: str,
+    total: int,
+    *,
+    avisos: int = 0,
+    otros_avisos: int = 0,
+    vencimientos: int = 0,
+    urgentes: int = 0,
 ) -> str:
     """Asunto del digest. ``total`` son las licitaciones nuevas de reglas,
     ``urgentes`` cuántas de ellas cierran pronto (:data:`DIAS_CIERRE_PROXIMO`),
     ``avisos`` las novedades sobre lo seguido (F5.3) y ``otros_avisos`` los
     de :data:`TIPOS_FUERA_DE_LO_SEGUIDO`: se cuentan aparte porque un plazo
     ampliado no es una licitación nueva, y un certificado que caduca no es algo
-    «que sigues»."""
+    «que sigues». ``vencimientos`` son contratos de un segmento que se acaban."""
     cuando = _ETIQUETA_FRECUENCIA.get(frecuencia, "")
     plural = "licitación nueva" if total == 1 else "licitaciones nuevas"
     novedades = avisos + otros_avisos
     cierran = f" · {contar(urgentes, 'cierra', 'cierran')} esta semana" if urgentes else ""
-    if novedades and not total:
-        return f"TenderFlow · {_frase_avisos(avisos, otros_avisos, donde='en lo que sigues')}"
+    if (novedades or vencimientos) and not total:
+        frase = _frase_avisos(avisos, otros_avisos, vencimientos, donde="en lo que sigues")
+        return f"TenderFlow · {frase}"
+    vencen = f" · {contar(vencimientos, 'vence', 'vencen')} en tu segmento" if vencimientos else ""
     if novedades:
         return (
             f"TenderFlow · {total} {plural} {cuando} y {novedades} {_plural_avisos(novedades)}"
-        ).strip() + cierran
-    return f"TenderFlow · {total} {plural} {cuando}".strip() + cierran
+        ).strip() + f"{cierran}{vencen}"
+    return f"TenderFlow · {total} {plural} {cuando}".strip() + f"{cierran}{vencen}"
 
 
 def contar_avisos(bloques: list[BloqueDigest]) -> tuple[int, int]:
-    """``(sobre lo seguido, el resto)``: los dos recuentos de avisos del digest."""
-    seguidos = sum(len(b.licitaciones) for b in bloques if b.es_aviso and b.sobre_lo_seguido)
-    otros = sum(len(b.licitaciones) for b in bloques if b.es_aviso and not b.sobre_lo_seguido)
+    """``(sobre lo seguido, el resto)``: los dos recuentos de avisos del digest.
+
+    Los contratos de un segmento van aparte: :func:`contar_vencimientos`.
+    """
+    avisos = [b for b in bloques if b.es_aviso and b.vencimientos is None]
+    seguidos = sum(len(b.licitaciones) for b in avisos if b.sobre_lo_seguido)
+    otros = sum(len(b.licitaciones) for b in avisos if not b.sobre_lo_seguido)
     return seguidos, otros
+
+
+def contar_vencimientos(bloques: list[BloqueDigest]) -> int:
+    """Contratos que vencen en los segmentos del digest, también los que no caben."""
+    return sum(b.vencimientos or 0 for b in bloques)
 
 
 def _cabecera(bloques: list[BloqueDigest], cuando: str) -> str:
     nuevas = sum(len(b.licitaciones) for b in bloques if not b.es_aviso)
     seguidos, otros = contar_avisos(bloques)
+    vencimientos = contar_vencimientos(bloques)
     reglas = (
         f"{contar(nuevas, 'licitación nueva', 'licitaciones nuevas')} {cuando} "
         "para tus reglas de seguimiento."
     )
-    if not (seguidos or otros):
+    if not (seguidos or otros or vencimientos):
         return reglas
-    avisos = _frase_avisos(seguidos, otros, donde="en los expedientes que sigues") + "."
+    avisos = _frase_avisos(seguidos, otros, vencimientos, donde="en los expedientes que sigues")
+    avisos += "."
     return avisos if not nuevas else f"{reglas} Además, {avisos}"
 
 
@@ -516,11 +588,11 @@ def render_digest(
     ]
 
     for bloque, visibles in zip(bloques, cupo, strict=True):
-        texto.append(f"== {bloque.etiqueta} ({len(bloque.licitaciones)}) ==")
+        texto.append(f"== {bloque.etiqueta} ({bloque.total}) ==")
         partes_html.append(
             f'<h3 style="margin:20px 0 8px;font-size:14px;color:{SECUNDARIO};'
             f'text-transform:uppercase;letter-spacing:.04em">{html.escape(bloque.etiqueta)}'
-            f' <span style="font-weight:normal">· {len(bloque.licitaciones)}</span></h3>'
+            f' <span style="font-weight:normal">· {bloque.total}</span></h3>'
         )
         for lic in bloque.licitaciones[:visibles]:
             # Los avisos hablan de lo que la persona ya sigue: no hay nada que
@@ -528,10 +600,16 @@ def render_digest(
             tarjeta = _datos_tarjeta(lic, base_url, triaje=not bloque.es_aviso)
             texto.extend(_tarjeta_texto(tarjeta))
             partes_html.append(_tarjeta_html(tarjeta))
-        resto = len(bloque.licitaciones) - visibles
+        resto = bloque.total - visibles
         if resto > 0:
             texto.append(f"  … y {resto} más.")
             partes_html.append(f'<p style="color:{SECUNDARIO}">… y {resto} más en la consola.</p>')
+        if bloque.url_listado:
+            texto.append(f"  Ver el segmento en Renovaciones: {bloque.url_listado}")
+            partes_html.append(
+                f'<p><a href="{html.escape(bloque.url_listado, quote=True)}" '
+                f'style="{ESTILO_ENLACE}">Ver el segmento en Renovaciones</a></p>'
+            )
         if bloque.url_baja:
             texto.append(f"  Dejar de recibir este aviso por correo: {bloque.url_baja}")
             partes_html.append(
@@ -588,6 +666,16 @@ class _Tarjeta:
     #: ``False`` en un aviso sin expediente (un documento que caduca): sin la
     #: línea de órgano, importe y plazo, que saldría «no publicado» y vacía.
     de_licitacion: bool = True
+    #: Contrato ya adjudicado: del expediente solo va el órgano. El importe de
+    #: licitación y la fecha límite son de una convocatoria que ya terminó.
+    adjudicado: bool = False
+
+    @property
+    def datos(self) -> list[str]:
+        """Importe, plazo y extras de una convocatoria; vacío si ya se adjudicó."""
+        if self.adjudicado:
+            return []
+        return [self.importe, f"fecha límite {self.plazo}", *([self.extras] if self.extras else [])]
 
 
 def _datos_tarjeta(
@@ -605,6 +693,7 @@ def _datos_tarjeta(
         aviso=" — ".join(str(x) for x in (lic.get("aviso"), lic.get("aviso_detalle")) if x),
         pliego=lineas_de_pliego(cast(PliegoDigest, pliego) if isinstance(pliego, dict) else None),
         de_licitacion=bool(lic.get("id_externo")),
+        adjudicado=bool(lic.get("adjudicado")),
     )
 
 
@@ -613,10 +702,7 @@ def _tarjeta_texto(t: _Tarjeta) -> list[str]:
     if t.aviso:
         lineas.append(f"  {t.aviso}")
     if t.de_licitacion:
-        lineas.append(
-            f"  {t.organo} | {t.importe} | fecha límite {t.plazo}"
-            + (f" | {t.extras}" if t.extras else "")
-        )
+        lineas.append("  " + " | ".join([t.organo, *t.datos]))
     lineas.extend(f"  {linea}" for linea in t.pliego)
     if t.enlace:
         lineas.append(f"  Ficha: {t.enlace}")
@@ -654,13 +740,10 @@ def _tarjeta_html(t: _Tarjeta) -> str:
         )
     datos_html = ""
     if t.de_licitacion:
-        datos_html = (
-            f'<div style="color:{SECUNDARIO}">{html.escape(t.organo)}</div>'
-            f"<div><strong>{html.escape(t.importe)}</strong>"
-            f" · fecha límite {html.escape(t.plazo)}"
-            + (f" · {html.escape(t.extras)}" if t.extras else "")
-            + "</div>"
-        )
+        datos_html = f'<div style="color:{SECUNDARIO}">{html.escape(t.organo)}</div>'
+        if t.datos:
+            importe, *resto = (html.escape(dato) for dato in t.datos)
+            datos_html += "<div>" + " · ".join([f"<strong>{importe}</strong>", *resto]) + "</div>"
     return (
         f'<div style="padding:10px 12px;margin:0 0 8px;border:1px solid {PAPEL};'
         'border-radius:8px">'
@@ -695,8 +778,12 @@ def render_evento(
     licitacion_id: str | None,
     base_url: str | None = None,
     url_baja: str | None = None,
+    ruta: str | None = None,
 ) -> tuple[str, str]:
     """Devuelve ``(texto_plano, html)`` del correo de un evento.
+
+    ``ruta`` es la pantalla de la consola del evento que no trata de un
+    expediente (el listado de un segmento); con ``licitacion_id`` manda la ficha.
 
     ``url_baja`` apaga este tipo de aviso sin iniciar sesión
     (:func:`url_de_baja_de_tipo`); sin ella, el pie solo dice dónde se gestiona.
@@ -708,6 +795,8 @@ def render_evento(
     enlace = (
         enlace_ficha({"id_externo": licitacion_id}, base_url)
         if licitacion_id and base_url
+        else f"{base_url}{ruta}"
+        if ruta and base_url
         else None
     )
 
@@ -739,7 +828,7 @@ def render_evento(
     partes = [
         abrir_documento(),
         f'<p style="font-size:15px;font-weight:600">{titulo_html}</p>',
-        f'<p style="color:{SECUNDARIO}">{html.escape(cuerpo)}</p>',
+        f'<p style="color:{SECUNDARIO}">{html.escape(cuerpo).replace(chr(10), "<br>")}</p>',
         f'<p style="{ESTILO_PIE};margin-top:24px">TenderFlow · {pie}</p>' + CERRAR_DOCUMENTO,
     ]
     return "\n".join(texto).rstrip() + "\n", "".join(partes)

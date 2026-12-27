@@ -313,6 +313,21 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             grupo_ajustes=_SEGUIDOS,
             etiqueta_ajustes="Se acerca el fin de un contrato en favoritos",
         ),
+        # Lo emite `services/avisos_renovacion_segmento` una vez por regla de
+        # seguimiento con todos los contratos de su segmento que cruzan los 12,
+        # 6 o 3 meses. Nace como los demás de Ajustes, campana encendida y correo
+        # diario: agrupado son pocos avisos por regla, no uno por contrato. El
+        # único seguidor es el dueño de la regla.
+        _spec(
+            "renovacion.en_segmento",
+            "Contratos de tu segmento que vencen",
+            ("rule_id", "organization_id", "total", "contratos", "avisados"),
+            ("in_app", "digest", "webhook"),
+            tipo_notificacion="renovacion_segmento",
+            clave_ajustes="renovacion.en_segmento",
+            grupo_ajustes=_MERCADO,
+            etiqueta_ajustes="Vencen contratos del segmento de una de tus reglas",
+        ),
         # Los emite `services/deadline_reminders`: plazo de presentación de un
         # favorito o de una oportunidad (`deadline_<n>`), próxima acción de una
         # oportunidad (`accion_<n>`), plazo para recurrir los pliegos de un
@@ -451,8 +466,15 @@ TIPOS: frozenset[str] = frozenset(CATALOGO)
 #: Tipos que el despachador entrega aunque superen la antigüedad máxima.
 #: Sus productores mueven la ventana de la regla o de la entrada al escribir el
 #: evento, así que caducarlo perdería las coincidencias para siempre: son un
-#: digest, no un aviso que se quede viejo.
-TIPOS_SIN_CADUCIDAD: frozenset[str] = frozenset({"watchlist_rule.matched", "watchlist_match"})
+#: digest, no un aviso que se quede viejo. ``renovacion.en_segmento`` igual: el
+#: evento es también el registro de lo ya avisado.
+TIPOS_SIN_CADUCIDAD: frozenset[str] = frozenset(
+    {"watchlist_rule.matched", "watchlist_match", "renovacion.en_segmento"}
+)
+
+#: Claves del payload que son del despachador o del productor y no salen por
+#: webhook: a quién va el aviso, y la contabilidad de lo ya avisado.
+CLAVES_INTERNAS: frozenset[str] = frozenset({"seguidores", "avisados"})
 
 
 def validar_tipo(tipo: str) -> str:
@@ -658,7 +680,9 @@ def _hechos(payload: Mapping[str, object], *, maximo: int = 8) -> list[tuple[str
         if valor is None or valor == "" or valor == [] or valor == {}:
             continue
         if isinstance(valor, list | tuple):
-            texto = ", ".join(str(v) for v in valor)
+            texto = ", ".join(
+                str(v.get("titulo") or v) if isinstance(v, dict) else str(v) for v in valor
+            )
         elif isinstance(valor, dict):
             texto = ", ".join(f"{k}={v}" for k, v in sorted(valor.items()))
         else:
@@ -808,6 +832,7 @@ def normalizar_formato(valor: str | None) -> Formato:
 
 __all__ = [
     "CATALOGO",
+    "CLAVES_INTERNAS",
     "FAMILIAS",
     "FORMATOS",
     "FORMATO_POR_DEFECTO",
