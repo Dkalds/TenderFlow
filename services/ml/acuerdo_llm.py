@@ -13,8 +13,10 @@ los humanos en el golden es ``>= ACUERDO_MIN_ES_TI`` en ``es_ti`` y
 ``>= F1_MIN_FAMILIA`` de F1 en cada familia con soporte suficiente. En
 ``es_ti`` el acuerdo solo no basta: con 5 «sí» y 95 «no», contestar siempre
 «no» acierta el 95 %. Por eso pasa además por
-:func:`services.consenso_llm.calibrar`, la misma vara que el consenso: mínimo
-de ejemplos de cada clase y cota del IC95 de precisión y exhaustividad. El soporte
+:func:`services.consenso_llm.calibrar`: mínimo de ejemplos de cada clase y cota
+del IC95 de precisión y exhaustividad, aquí para el «sí» y para el «no». A
+diferencia del consenso, un «sí» humano que el LLM no contestó no cuenta como
+no recuperado: esa respuesta no entrena. El soporte
 de una familia son sus aciertos y errores (``tp + fp + fn``) sobre los
 comparables que el humano dice TI, es decir, los positivos del humano **o**
 del LLM: una familia que el LLM afirma y ningún humano confirma también se
@@ -50,7 +52,7 @@ from collections.abc import Iterable
 from typing import NamedTuple
 
 from config.keywords import TECH_LABEL_TIPO
-from services.consenso_llm import calibrar
+from services.consenso_llm import COTA_MINIMA, calibrar
 from services.ml.golden_ti import EjemploGoldenTi
 
 #: Acuerdo mínimo en «¿es TI?» (nivel 1) para que las etiquetas del LLM entrenen.
@@ -190,14 +192,25 @@ def medir_acuerdo(golden: list[EjemploGoldenTi], respuestas: dict[str, Respuesta
     elif acuerdo_es_ti < ACUERDO_MIN_ES_TI:
         motivos.append(f"es_ti {acuerdo_es_ti:.2f} < {ACUERDO_MIN_ES_TI:.2f}")
     if comparables:
-        calibracion = calibrar(
-            "es_ti",
-            [
-                {"pregunta": "es_ti", "humana": ejemplo.es_ti, "consenso": respuesta.es_ti}
-                for ejemplo, respuesta in comparables
-            ],
+        # Las dos clases: `calibrar` mide solo los «sí», y con pocos «no» en el
+        # golden contestar siempre «sí» también pasaría.
+        por_si, por_no = (
+            calibrar(
+                "es_ti",
+                [
+                    {"pregunta": "es_ti", "humana": e.es_ti is clase, "consenso": r.es_ti is clase}
+                    for e, r in comparables
+                ],
+            )
+            for clase in (True, False)
         )
-        motivos.extend(f"es_ti {motivo}" for motivo in calibracion.motivos)
+        motivos.extend(f"es_ti {motivo}" for motivo in por_si.motivos)
+        for medida, cota in (
+            ("precisión", por_no.cota_precision),
+            ("exhaustividad", por_no.cota_exhaustividad),
+        ):
+            if cota < COTA_MINIMA:
+                motivos.append(f"es_ti=no {medida}: cota IC95 {cota:.2f} < {COTA_MINIMA:.2f}")
     for familia, f1 in f1_por_familia.items():
         if f1 < F1_MIN_FAMILIA:
             motivos.append(f"{familia} f1 {f1:.2f} < {F1_MIN_FAMILIA:.2f}")

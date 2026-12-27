@@ -108,8 +108,8 @@ Hoy fabricantes y categorías van en la misma lista, y por eso unos «funcionan�
      golden es ≥ 0,90 en `es_ti` y ≥ 0,80 de F1 por familia. Si no, se afina el
      prompt antes de seguir. En `es_ti` se exige además la calibración del
      consenso (`services/consenso_llm.py`): 16 ejemplos de cada clase y cota del
-     IC95 de precisión y exhaustividad ≥ 0,80. Con pocos «sí» en el golden,
-     contestar siempre «no» pasa del 0,90.
+     IC95 de precisión y exhaustividad ≥ 0,80, para el «sí» y para el «no». Con
+     un golden descompensado, contestar siempre lo mismo pasa del 0,90.
    - Una fila sin etiqueta **no** es un negativo.
 
 ## 4. Los modelos

@@ -49,9 +49,10 @@ Por pregunta (`sap`, `es_ti`), las dos condiciones a la vez:
 
 Se mira la cota y no el porcentaje porque 9 de 9 es un 100 % y no descarta un
 70 %. El 16 sale de ahí: 16 de 16 es el primer pleno con la cota por encima de
-0,80, el listón que `medir_acuerdo_llm.py` ya usaba. Ese script aplica estas
-mismas dos condiciones a `es_ti`, además de su acuerdo ≥ 0,90, para decidir si
-las etiquetas del LLM pueden entrenar.
+0,80, el listón que `medir_acuerdo_llm.py` ya usaba. Ese script aplica las
+dos condiciones a `es_ti`, tanto al «sí» como al «no», además de su acuerdo
+≥ 0,90, para decidir si las etiquetas del LLM pueden entrenar. Lo que el LLM no
+contestó no entrena, y ahí no cuenta.
 
 Un «sí» humano en el que las dos lecturas discrepan cuenta como **no recuperado**:
 si no, un consenso que solo acierta los casos fáciles saldría perfecto. Un «no»

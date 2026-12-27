@@ -55,6 +55,18 @@ def test_un_llm_que_siempre_dice_no_no_es_apto(positivos: int, negativos: int) -
     assert acuerdo.motivos
 
 
+@pytest.mark.parametrize(("positivos", "negativos"), [(144, 16), (450, 50)])
+def test_un_llm_que_siempre_dice_si_tampoco_es_apto(positivos: int, negativos: int) -> None:
+    golden = [_golden(f"G{i}", i < positivos) for i in range(positivos + negativos)]
+    respuestas = {g.id_externo: RespuestaLlm(True, frozenset()) for g in golden}
+
+    acuerdo = medir_acuerdo(golden, respuestas)
+
+    assert acuerdo.acuerdo_es_ti == 0.9
+    assert acuerdo.apto is False
+    assert any(m.startswith("es_ti=no exhaustividad") for m in acuerdo.motivos)
+
+
 def test_sin_los_dos_tipos_de_ejemplo_no_es_apto() -> None:
     golden = [_golden(f"G{i}", True) for i in range(40)]
     respuestas = {g.id_externo: RespuestaLlm(True, frozenset()) for g in golden}
