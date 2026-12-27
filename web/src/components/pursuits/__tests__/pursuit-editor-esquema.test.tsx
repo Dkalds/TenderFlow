@@ -73,6 +73,20 @@ describe("PursuitEditor — esquema", () => {
     );
   });
 
+  it("el punto de los miles no divide la oferta, y la guardada se relee igual", async () => {
+    // Tres decimales con punto se leerían como miles al volver a guardar.
+    const { rerender } = render(<PursuitEditor pursuit={{ ...PURSUIT, offer_price_eur: 450.125 }} />);
+    expect(screen.getByLabelText("Oferta prevista (€)")).toHaveValue("450,125");
+    fireEvent.change(screen.getByLabelText("Oferta prevista (€)"), { target: { value: "450.000" } });
+    fireEvent.click(screen.getByRole("button", { name: /Guardar cambios/ }));
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ offer_price_eur: 450000 })),
+    );
+
+    rerender(<PursuitEditor pursuit={{ ...PURSUIT, offer_price_eur: 450000, version: 4 }} />);
+    expect(screen.getByLabelText("Oferta prevista (€)")).toHaveValue("450000");
+  });
+
   it("un importe adjudicado negativo se para en cliente", async () => {
     // El importe adjudicado solo se edita con la oportunidad ganada: abierta,
     // el cierre va por «Registrar resultado».

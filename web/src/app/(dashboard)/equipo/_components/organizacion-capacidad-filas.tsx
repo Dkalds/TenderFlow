@@ -15,6 +15,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { SectionTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InputImporte } from "@/components/ui/input-importe";
 import type { Schemas } from "@/lib/api-types";
 
 export type Certificacion = Schemas["OrganizationCertification"];
@@ -123,11 +124,11 @@ export function filaFacturacion(
         />
       </Campo>
       <Campo etiqueta="Importe (€)" ancho="min-w-40 flex-1">
-        <Input
-          type="number"
-          value={fila.importe_eur}
+        <InputImporte
+          // El cero es «sin rellenar»: escrito en el campo, estorba al teclear.
+          valor={fila.importe_eur || null}
           disabled={!editable}
-          onChange={(event) => actualizar({ importe_eur: numero(event.target.value) })}
+          onCambiar={(importe) => actualizar({ importe_eur: importe ?? 0 })}
         />
       </Campo>
     </>
@@ -158,13 +159,10 @@ export function filaReferencia(
         />
       </Campo>
       <Campo etiqueta="Importe (€)" ancho="min-w-32">
-        <Input
-          type="number"
-          value={fila.importe_eur ?? ""}
+        <InputImporte
+          valor={fila.importe_eur ?? null}
           disabled={!editable}
-          onChange={(event) =>
-            actualizar({ importe_eur: event.target.value ? numero(event.target.value) : null })
-          }
+          onCambiar={(importe) => actualizar({ importe_eur: importe })}
         />
       </Campo>
       <Campo etiqueta="Tecnología" ancho="min-w-32">
