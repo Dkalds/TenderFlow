@@ -21,7 +21,7 @@ import * as React from "react";
 import { Download } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { ErrorDeAccion } from "@/components/console/aviso-reautenticacion";
-import { Panel, PanelTitle } from "@/components/console/panel";
+import { Aviso, Panel, PanelTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -71,23 +71,51 @@ function DeleteAccountCard({ email }: { email: string }) {
   const eliminar = useEliminarMiCuenta();
   const matches = confirmation.trim().toLowerCase() === email.toLowerCase();
 
+  const salir = () => {
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa a propósito: la cuenta ya no existe y la caché de React Query y el SessionProvider tienen que arrancar sin sesión
+    window.location.href = "/login";
+  };
+
   const remove = () =>
     eliminar.mutate(undefined, {
-      onSuccess: () => {
+      onSuccess: ({ documentos_sin_borrar }) => {
+        if (documentos_sin_borrar) return;
         toast.success("Cuenta eliminada");
-        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa a propósito: la cuenta ya no existe y la caché de React Query y el SessionProvider tienen que arrancar sin sesión
-        window.location.href = "/login";
+        salir();
       },
     });
+
+  if (eliminar.data?.documentos_sin_borrar) {
+    return (
+      <Panel>
+        <PanelTitle title="Tu cuenta se ha eliminado" as="h2" />
+        <Aviso
+          tone="warning"
+          role="alert"
+          action={
+            <Button size="sm" variant="outline" onClick={salir}>
+              Salir
+            </Button>
+          }
+        >
+          {eliminar.data.message}
+        </Aviso>
+      </Panel>
+    );
+  }
 
   return (
     <Panel tono="danger">
       <PanelTitle title="Eliminar mi cuenta" as="h2" />
       <p className="mb-3 text-tf-meta text-muted-foreground">
-        Anonimiza tu histórico, borra los documentos de la biblioteca de tu organización personal y revoca todas tus
-        claves de API y sesiones.{" "}
+        Anonimiza tu histórico y revoca todas tus claves de API y sesiones.{" "}
         <strong className="text-foreground">No se puede deshacer.</strong> Si quieres conservar una copia, exporta tus
         datos antes.
+      </p>
+      <p className="mb-3 text-tf-meta text-muted-foreground">
+        De tu organización personal borra los documentos que haya en la biblioteca y las copias que añadiste a tus
+        oportunidades. Los demás adjuntos de tus oportunidades no se borran, ni las copias de documentos que ya habías
+        quitado de la biblioteca. Lo que subiste a una organización compartida se queda en ella.
       </p>
       <Field
         htmlFor="confirm-email"

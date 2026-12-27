@@ -647,11 +647,17 @@ def test_la_biblioteca_se_cuenta_y_se_purga_con_la_rls_puesta(
 
     # B es la personal de su dueño. Al borrar la cuenta, sin ámbito la purga no
     # vería ninguna fila y diría que no había nada que borrar.
+    copia = _adjunto_indexado(db_mod, s["org_b"], s["user_b"], "currículo")
+    with db_mod.connect() as c:
+        c.execute("UPDATE pursuit_attachments SET sha256 = %s WHERE id = %s", ("a" * 64, copia))
     assert len(biblioteca.exportar_personal(s["user_b"])) == 1
     assert biblioteca.purgar_personal(s["user_b"]) == 0
     assert almacen.get(claves[s["org_b"]]) is None
     with tenant_scope(s["org_b"]):
         assert repo.list_for_organization(s["org_b"], tipo=None) == []
+        # La copia, con su texto indexado: aquí el borrado lo hace el rol de la app.
+        assert _organizaciones_visibles(db_mod, "pursuit_attachments") == []
+        assert _organizaciones_visibles(db_mod, "pursuit_attachment_chunks") == []
     reset_object_store_cache()
 
 

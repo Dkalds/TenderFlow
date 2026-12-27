@@ -653,7 +653,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Borrar un documento borra también su fichero. Las copias ya añadidas a una
   oferta se quedan. Al borrar la organización se borra todo.
 - Quien trabaja solo la tiene en su organización personal. Borrar la cuenta borra
-  esos documentos y sus ficheros, y no toca los de una organización compartida.
+  esos documentos y sus copias en oportunidades de esa organización, y no toca los
+  demás adjuntos ni los de una organización compartida. Si algo no se puede
+  borrar, se lo dice antes de salir.
 - Quien solo lee los ve y los descarga, pero no sube, corrige ni borra; otra
   organización no los alcanza ni por su identificador.
 
@@ -783,7 +785,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-42** No perder los demás plazos que fija el pliego | [test_escenario_plazos_del_pliego.py](../tests/test_escenario_plazos_del_pliego.py) | — | — |
 | **CU-43** Enterarse con meses de lo que vence en tu segmento y de quién lo tiene | [test_escenario_renovaciones_segmento.py](../tests/test_escenario_renovaciones_segmento.py) | — | [renovaciones-view.test.tsx](../web/src/app/(dashboard)/mercado/_components/__tests__/renovaciones-view.test.tsx)<br>[page.test.tsx](../web/src/app/(dashboard)/mi-watchlist/__tests__/page.test.tsx) |
 | **CU-44** Saber si a ese precio se gana dinero | [test_escenario_coste_oferta.py](../tests/test_escenario_coste_oferta.py) | — | [test_unit_coste_oferta.py](../tests/test_unit_coste_oferta.py) |
-| **CU-45** Guardar una vez los documentos que se repiten en cada oferta | [test_escenario_biblioteca.py](../tests/test_escenario_biblioteca.py) (x6) | — | [biblioteca-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/biblioteca-card.test.tsx)<br>[organizacion-tab.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/organizacion-tab.test.tsx)<br>[adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx)<br>[kit-presentacion.test.tsx](../web/src/components/pursuits/__tests__/kit-presentacion.test.tsx) |
+| **CU-45** Guardar una vez los documentos que se repiten en cada oferta | [test_escenario_biblioteca.py](../tests/test_escenario_biblioteca.py) (x7) | — | [biblioteca-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/biblioteca-card.test.tsx)<br>[organizacion-tab.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/organizacion-tab.test.tsx)<br>[adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx)<br>[kit-presentacion.test.tsx](../web/src/components/pursuits/__tests__/kit-presentacion.test.tsx) |
 | **CU-46** Preparar el DEUC y los anexos sin volver a teclear la empresa | [test_escenario_documentos_oferta.py](../tests/test_escenario_documentos_oferta.py) | — | [test_unit_documentos_kit.py](../tests/test_unit_documentos_kit.py)<br>[datos-licitador-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/datos-licitador-card.test.tsx) |
 | **CU-47** Ver qué cambió cuando rectifican el pliego | [test_escenario_pliego_rectificado.py](../tests/test_escenario_pliego_rectificado.py) | — | [test_unit_cambios_pliego.py](../tests/test_unit_cambios_pliego.py)<br>[cambios-pliego.test.tsx](../web/src/components/pliego/__tests__/cambios-pliego.test.tsx)<br>[use-avisos.test.ts](../web/src/hooks/__tests__/use-avisos.test.ts) |
 | **CU-48** Preguntar al órgano lo que no cuadra | [test_escenario_preguntas_organo.py](../tests/test_escenario_preguntas_organo.py) | — | [test_unit_dudas_pliego.py](../tests/test_unit_dudas_pliego.py)<br>[test_unit_preguntas_organo.py](../tests/test_unit_preguntas_organo.py)<br>[preguntas-organo.test.tsx](../web/src/components/pursuits/__tests__/preguntas-organo.test.tsx) |

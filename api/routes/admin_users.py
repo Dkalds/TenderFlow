@@ -24,6 +24,7 @@ from db.users import (
     set_admin,
 )
 from observability.logging import get_logger
+from services import biblioteca
 from services.gdpr import anonymize_account, revoke_all_api_keys_for_user
 from shared.audit_events import (
     USER_ADMIN_CHANGED,
@@ -180,7 +181,6 @@ def admin_deactivate_user(
     if target is None:
         raise HTTPException(status_code=404, detail="User not found.")
 
-    sin_borrar = 0
     if body.action == "deactivate":
         deactivate_user(user_id)
     elif body.action == "reactivate":
@@ -189,17 +189,13 @@ def admin_deactivate_user(
         # La cadena completa del derecho al olvido (la de `DELETE /me`), no solo
         # `users` y `access_log`: watchlist, reglas, perfil, vistas, alertas,
         # seguimientos, membresías, invitaciones, TOTP y contraseña.
-        sin_borrar = anonymize_account(user_id, target.get("email"))
+        anonymize_account(user_id, target.get("email"))
     else:
         raise HTTPException(
             status_code=400, detail="Invalid action. Use: deactivate|reactivate|anonymize."
         )
 
     detail: dict[str, Any] = {"action": body.action}
-    if sin_borrar:
-        # Documentos de su biblioteca personal que el almacén no dejó borrar;
-        # repetir esta misma acción los reintenta.
-        detail["documentos_sin_borrar"] = sin_borrar
     if body.action in ("deactivate", "anonymize"):
         detail["sessions_revoked"] = revoke_all_sessions(user_id)
         detail["api_keys_revoked"] = revoke_all_api_keys_for_user(user_id)
@@ -212,6 +208,9 @@ def admin_deactivate_user(
             api_keys_revoked=detail["api_keys_revoked"],
             mcp_tokens_revoked=detail["mcp_tokens_revoked"],
         )
+    if body.action == "anonymize" and (sin_borrar := biblioteca.purgar_personal(user_id)):
+        # Lo que el almacén no dejó borrar; repetir esta misma acción lo reintenta.
+        detail["documentos_sin_borrar"] = sin_borrar
 
     log_event(
         event_type=_EVENTO_POR_ACCION[body.action],

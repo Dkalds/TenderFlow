@@ -134,9 +134,9 @@ def _user_key(ctx: Principal) -> str:
     return user_key_from_email(ctx["email"], int(ctx["user_id"]))
 
 
-def _anonimizar_datos_cuenta(ctx: Principal, key_id: int | None, user_id: int) -> int:
+def _anonimizar_datos_cuenta(ctx: Principal, key_id: int | None, user_id: int) -> None:
     """Puente para ``_me_gdpr`` que mantiene la derivación heredada dentro de este módulo."""
-    return anonymize_user_data(_user_key(ctx), key_id, user_id=user_id)
+    anonymize_user_data(_user_key(ctx), key_id, user_id=user_id)
 
 
 def _actor_key(ctx: Principal) -> str:

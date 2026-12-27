@@ -22,7 +22,6 @@ _COLABORADORES = (
     "services.watchlist_rules.delete_all_for_user",
     "db.notifications.borrar_alertas_de_usuario",
     "db.notifications.borrar_preferencias_email",
-    "services.biblioteca.purgar_personal",
 )
 
 

@@ -285,6 +285,7 @@ def _stub_admin_deactivate(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[An
     monkeypatch.setattr(
         admin_users, "anonymize_account", lambda uid, email: calls["anonymize"].append(uid)
     )
+    monkeypatch.setattr("services.biblioteca.purgar_personal", lambda uid: 0)
     monkeypatch.setattr(
         admin_users,
         "revoke_all_sessions",

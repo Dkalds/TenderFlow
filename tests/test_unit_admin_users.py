@@ -101,10 +101,18 @@ class TestAdminDeactivateUser:
     def test_anonymize(self, client):
         target = {"id": 7, "email": "anon@x.com", "is_admin": 0}
         app.dependency_overrides[require_any_auth] = lambda: _admin_user()
+
+        def purgar(user_id: int) -> int:
+            # El almacén puede tardar: para entonces, cuenta y credenciales cerradas.
+            for cierre in (mock_anon, mock_sessions, mock_keys, mock_mcp):
+                cierre.assert_called_once()
+            return 2
+
         try:
             with (
                 patch("api.routes.admin_users.get_user_by_id", return_value=target),
-                patch("api.routes.admin_users.anonymize_account", return_value=2) as mock_anon,
+                patch("services.biblioteca.purgar_personal", side_effect=purgar),
+                patch("api.routes.admin_users.anonymize_account") as mock_anon,
                 patch(
                     "api.routes.admin_users.revoke_all_sessions", return_value=0
                 ) as mock_sessions,

@@ -26,9 +26,17 @@ from datetime import UTC, date, datetime
 from typing import Final
 
 from db.repositories.organization_capabilities import OrganizationCapabilitiesRepository
-from db.repositories.organization_documents import Documento, OrganizationDocumentsRepository
+from db.repositories.organization_documents import (
+    Documento,
+    OrganizationDocumentsRepository,
+    TopeDeDocumentosAlcanzado,
+)
 from db.repositories.organizations import OrganizationRepository
-from db.repositories.pursuit_attachments import Adjunto
+from db.repositories.pursuit_attachments import (
+    Adjunto,
+    CuotaDeDocumentosSuperada,
+    PursuitAttachmentsRepository,
+)
 from observability.logging import get_logger
 from services import pursuit_attachments as adjuntos
 from services.documentacion_caducidad import estado_de
@@ -39,7 +47,7 @@ from shared.dto import (
     DocumentoBibliotecaOut,
     TipoDocumentoBiblioteca,
 )
-from shared.object_store import get_object_store
+from shared.object_store import ObjectStoreError, get_object_store
 from shared.tenant_context import tenant_scope
 
 log = get_logger(__name__)
@@ -60,6 +68,13 @@ class DocumentoRepetido(adjuntos.AttachmentError):
 
 class BibliotecaLlena(adjuntos.AttachmentError):
     """La organización ya tiene :data:`MAX_DOCUMENTOS` documentos."""
+
+
+def _llena() -> BibliotecaLlena:
+    return BibliotecaLlena(
+        f"La biblioteca ya tiene {MAX_DOCUMENTOS} documentos, que es su tope. "
+        "Borra los que ya no uses."
+    )
 
 
 def _blob_key(organization_id: int) -> str:
@@ -135,16 +150,14 @@ def subir(
         )
         titulo = _titulo(titulo, nombre)
         huella = hashlib.sha256(data).hexdigest()
-        # Dos subidas simultáneas del mismo fichero pasan las dos: queda repetido
-        # y se borra uno. No merece un candado.
+        # Rechazo temprano, antes de gastar la subida; los topes los decide el alta,
+        # bajo cerrojo. El repetido no: dos subidas simultáneas del mismo fichero
+        # pasan las dos y se borra una.
         cuantos, repetido = _repo.antes_de_subir(resuelta, sha256=huella)
         if repetido is not None:
             raise DocumentoRepetido(f"Ese mismo fichero ya está en la biblioteca: «{repetido}».")
         if cuantos >= MAX_DOCUMENTOS:
-            raise BibliotecaLlena(
-                f"La biblioteca ya tiene {cuantos} documentos, que es su tope. "
-                "Borra los que ya no uses."
-            )
+            raise _llena()
 
         almacen = adjuntos.almacen_con_hueco(resuelta, len(data))
         clave = _blob_key(resuelta)
@@ -161,10 +174,16 @@ def subir(
                 size_bytes=len(data),
                 sha256=huella,
                 uploaded_by_user_id=user_id,
+                max_bytes=adjuntos.max_bytes_por_organizacion(),
+                max_documentos=MAX_DOCUMENTOS,
             )
-        except Exception:
+        except Exception as exc:
             # Nadie más conoce esta clave: sin fila, el binario quedaría suelto.
             almacen.delete(clave)
+            if isinstance(exc, CuotaDeDocumentosSuperada):
+                raise adjuntos.sin_hueco() from exc
+            if isinstance(exc, TopeDeDocumentosAlcanzado):
+                raise _llena() from exc
             raise
         log.info(
             "organization_document_subido",
@@ -221,42 +240,60 @@ def purgar_personal(user_id: int) -> int:
 
     Esa organización sobrevive a la cuenta sin nadie que entre en ella, así que
     un currículo se quedaría ahí para siempre. Las compartidas no se tocan: sus
-    documentos son del equipo.
+    documentos son del equipo. Con cada documento se van sus copias en
+    oportunidades de esa misma organización, que se reconocen por la huella; los
+    adjuntos que no están en la biblioteca se quedan.
 
-    Devuelve cuántos quedan por borrar. Como en ``purgar_organizacion``, un fallo
-    del almacén no impide el borrado de la cuenta; al contrario que allí, la
-    organización sigue, así que la fila de lo que falló se conserva con su clave
-    y basta con volver a anonimizar la cuenta para reintentarlo.
+    Se llama **después** de anonimizar la cuenta y revocar sus credenciales: el
+    almacén puede tardar un minuto en no contestar. Por lo mismo, su primer fallo
+    da el resto por pendiente sin intentarlo.
+
+    Devuelve cuántos documentos quedan por borrar. Su fila se conserva con la
+    clave y la huella, así que volver a anonimizar la cuenta los reintenta.
     """
     organization_id = OrganizationRepository().personal_de(user_id)
     if organization_id is None:
         return 0
-    pendientes: list[int] = []
+    pendientes = 0
     with tenant_scope(organization_id):
         filas = _repo.list_for_organization(organization_id, tipo=None)
-        almacen = get_object_store()
-        for fila in filas:
+        for hechos, fila in enumerate(filas):
             try:
-                if not almacen.enabled:
-                    raise adjuntos.AttachmentStoreUnavailable("No hay almacén de documentos.")
-                almacen.delete(fila["blob_key"])
-                _repo.delete(fila["id"], organization_id=organization_id, actor_user_id=user_id)
-            except Exception as exc:  # degradar: los demás documentos y la cuenta siguen
-                pendientes.append(fila["id"])
+                _borrar_con_copias(fila, user_id)
+            except Exception as exc:  # degradar: la cuenta ya no existe, se dice y se sigue
+                del_almacen = isinstance(exc, ObjectStoreError | adjuntos.AttachmentError)
+                pendientes += len(filas) - hechos if del_almacen else 1
                 log.error(
                     "biblioteca_personal_purga_fallida",
                     organization_id=organization_id,
                     documento_id=fila["id"],
+                    pendientes=pendientes,
                     error=str(exc)[:200],
                 )
+                if del_almacen:
+                    break
     if filas:
         log.info(
             "biblioteca_personal_purgada",
             organization_id=organization_id,
             documentos=len(filas),
-            pendientes=len(pendientes),
+            pendientes=pendientes,
         )
-    return len(pendientes)
+    return pendientes
+
+
+def _borrar_con_copias(fila: Documento, user_id: int) -> None:
+    """Las copias primero: sin la fila de la biblioteca ya no se sabría cuáles son."""
+    almacen = get_object_store()
+    if not almacen.enabled:
+        raise adjuntos.AttachmentStoreUnavailable("No hay almacén de documentos.")
+    organization_id = fila["organization_id"]
+    copias = PursuitAttachmentsRepository()
+    for adjunto_id, clave in copias.copias_de(organization_id, fila["sha256"]):
+        almacen.delete(clave)
+        copias.borrar_del_todo(adjunto_id, organization_id=organization_id)
+    almacen.delete(fila["blob_key"])
+    _repo.delete(fila["id"], organization_id=organization_id, actor_user_id=user_id)
 
 
 def exportar_personal(user_id: int) -> list[dict[str, object]]:

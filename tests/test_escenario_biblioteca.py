@@ -260,12 +260,29 @@ def _filas() -> list[int]:
     return [int(f[0]) for f in filas]
 
 
-def _borrar_cuenta(sesion: Sesion) -> str:
+def _borrar_cuenta(sesion: Sesion) -> dict[str, Any]:
     baja = sesion.client.request(
         "DELETE", "/api/v1/me", json={"confirmation": "DELETE"}, headers=sesion.cab
     )
     assert baja.status_code == 200, baja.text
-    return str(baja.json()["message"])
+    return dict(baja.json())
+
+
+def _oportunidad(sesion: Sesion, expediente: str, oid: int) -> int:
+    sembrar_licitacion(expediente, "Soporte de SAP")
+    creada = sesion.post("/pursuits", json={"licitacion_id": expediente, "organization_id": oid})
+    assert creada.status_code == 201, creada.text
+    return int(creada.json()["id"])
+
+
+def _copiar(sesion: Sesion, pid: int, oid: int, documento_id: int) -> int:
+    copia = sesion.post(
+        f"/pursuits/{pid}/adjuntos/desde-biblioteca",
+        params={"organization_id": oid},
+        json={"documento_id": documento_id},
+    )
+    assert copia.status_code == 201, copia.text
+    return int(copia.json()["id"])
 
 
 def test_cu45_borrar_la_cuenta_vacia_la_biblioteca_personal_y_no_la_del_equipo(
@@ -290,46 +307,141 @@ def test_cu45_borrar_la_cuenta_vacia_la_biblioteca_personal_y_no_la_del_equipo(
     assert [(f["titulo"], f["filename"]) for f in fichas] == [("Mi CV", "cv.pdf")]
     assert "blob_key" not in fichas[0]
 
-    assert "sin borrar" not in _borrar_cuenta(sola)
-    assert _binarios(almacen) == [del_equipo]
+    # Sus copias en oportunidades propias también se van, aunque una esté retirada:
+    # retirar un adjunto conserva su binario. Lo que no salió de la biblioteca, no.
+    cv, mia = int(propio.json()["id"]), sola.organization_id
+    primera = _oportunidad(sola, "EXP-CV-1", mia)
+    _copiar(sola, primera, mia, cv)
+    retirada = _copiar(sola, _oportunidad(sola, "EXP-CV-2", mia), mia, cv)
+    fuera = sola.delete(f"/pursuits/adjuntos/{retirada}", params={"organization_id": mia})
+    assert fuera.status_code == 204, fuera.text
+    suelto = b"%PDF-1.4 adjunto a mano, nunca en la biblioteca"
+    a_mano = sola.client.post(
+        f"/api/v1/pursuits/{primera}/adjuntos",
+        params={"organization_id": mia},
+        content=suelto,
+        headers={**sola.cab, "Content-Type": "application/pdf", "X-Filename": "oferta.pdf"},
+    )
+    assert a_mano.status_code == 201, a_mano.text
+    assert _binarios(almacen).count(_PDF) == 3
+
+    baja = _borrar_cuenta(sola)
+    assert baja["documentos_sin_borrar"] == 0 and "sin borrar" not in baja["message"]
+    assert _binarios(almacen) == sorted([del_equipo, suelto])
     assert _filas() == [oid]
+    with connect_read() as c:
+        quedan = c.execute("SELECT filename FROM pursuit_attachments").fetchall()
+    assert [f[0] for f in quedan] == ["oferta.pdf"]
     assert len(duena.get(f"/organizations/{oid}/documentos").json()) == 1
 
 
 def test_cu45_si_el_almacen_falla_la_cuenta_se_borra_y_queda_registrado(
     client, api_db, almacen, monkeypatch
 ):
-    """CU-45 — ni a medias ni en silencio: se dice, se audita y se puede repetir."""
-    from services.gdpr import anonymize_account
+    """CU-45 — la cuenta se cierra antes de esperar al almacén, y lo pendiente se dice."""
+    from services.biblioteca import purgar_personal
     from shared.object_store import FilesystemObjectStore, ObjectStoreError
 
     sola = abrir_sesion("sola.fallo@example.com", client)
-    for nombre in ("cv.pdf", "memoria.pdf"):
-        subida = _subir(sola, sola.organization_id, nombre=nombre, datos=nombre.encode())
+    mia = sola.organization_id
+    for nombre in ("a.pdf", "b.pdf", "c.pdf"):
+        subida = _subir(sola, mia, nombre=nombre, datos=nombre.encode())
         assert subida.status_code == 201, subida.text
+    # `c.pdf` está además en una oportunidad: si no se borra, su copia tampoco.
+    _copiar(sola, _oportunidad(sola, "EXP-FALLO", mia), mia, int(subida.json()["id"]))
 
     borrar_de_verdad = FilesystemObjectStore.delete
-    fallos = iter([True, False])
+    sesiones_vivas: list[int] = []
 
     def borrar(self: FilesystemObjectStore, key: str) -> bool:
-        if next(fallos):
+        with connect_read() as c:
+            vivas = c.execute(
+                "SELECT COUNT(*) FROM sessions WHERE user_id = %s AND revoked = 0", (sola.user_id,)
+            ).fetchone()
+        sesiones_vivas.append(int(vivas[0]))
+        if len(sesiones_vivas) == 2:
             raise ObjectStoreError("el almacén no responde")
         return borrar_de_verdad(self, key)
 
     monkeypatch.setattr(FilesystemObjectStore, "delete", borrar)
-    assert "sin borrar (1)" in _borrar_cuenta(sola)
-    # La cuenta se ha ido; del documento que falló queda la fila que lo señala.
+    baja = _borrar_cuenta(sola)
+    assert baja["documentos_sin_borrar"] == 2 and "sin borrar (2)" in baja["message"]
+    # Con el almacén colgado cada intento es un minuto: al primer fallo no se insiste,
+    # y para entonces ya no quedaba ninguna sesión abierta.
+    assert sesiones_vivas == [0, 0]
     assert sola.get("/me/sessions").status_code == 401
-    assert (len(_binarios(almacen)), len(_filas())) == (1, 1)
+    # De lo que falló quedan las filas que lo señalan.
+    assert (len(_binarios(almacen)), len(_filas())) == (3, 2)
     with connect_read() as c:
         detalle = c.execute(
             "SELECT detail FROM audit_log WHERE action LIKE 'gdpr.delete%'"
         ).fetchone()[0]
-    assert '"documentos_sin_borrar": 1' in detalle, detalle
+    assert '"documentos_sin_borrar": 2' in detalle, detalle
 
     monkeypatch.setattr(FilesystemObjectStore, "delete", borrar_de_verdad)
-    assert anonymize_account(sola.user_id, None) == 0
+    assert purgar_personal(sola.user_id) == 0
     assert (_binarios(almacen), _filas()) == ([], [])
+
+
+def test_cu45_dos_subidas_a_la_vez_no_pasan_los_topes(client, api_db, almacen, monkeypatch):
+    """CU-45 — la segunda entra mientras la primera escribe en el almacén, tras su comprobación."""
+    import services.biblioteca as biblioteca
+    import services.pursuit_attachments as svc
+    from shared.object_store import FilesystemObjectStore
+
+    duena, _lectora, oid = _equipo(client, "carrera")
+    pid = _oportunidad(duena, "EXP-CARRERA", oid)
+    monkeypatch.setattr(svc, "max_bytes_por_organizacion", lambda: 100)
+    guardar = FilesystemObjectStore.put
+
+    def documento(letra: str) -> Any:
+        return _subir(
+            duena,
+            oid,
+            nombre=f"{letra}.txt",
+            datos=letra.encode() * 60,
+            content_type="text/plain",
+        )
+
+    def adjunto(letra: str) -> Any:
+        return duena.client.post(
+            f"/api/v1/pursuits/{pid}/adjuntos",
+            params={"organization_id": oid},
+            content=letra.encode() * 60,
+            headers={**duena.cab, "Content-Type": "text/plain", "X-Filename": f"{letra}.txt"},
+        )
+
+    def cruzar(primera: Any, segunda: Any) -> tuple[Any, Any]:
+        dentro: list[Any] = []
+
+        def put(self: Any, key: str, data: bytes, **kw: Any) -> None:
+            guardar(self, key, data, **kw)
+            if not dentro:
+                dentro.append(None)
+                dentro.append(segunda("z"))
+
+        monkeypatch.setattr(FilesystemObjectStore, "put", put)
+        return primera("y"), dentro[1]
+
+    # Cuota de bytes: por la biblioteca y por los adjuntos.
+    perdedora, ganadora = cruzar(documento, documento)
+    assert (perdedora.status_code, ganadora.status_code) == (413, 201), perdedora.text
+    assert "la biblioteca y los adjuntos" in perdedora.json()["detail"]
+    assert _binarios(almacen) == [b"z" * 60]  # el de la que no cupo no se queda suelto
+    ruta = f"/organizations/{oid}/documentos"
+    assert duena.delete(f"{ruta}/{ganadora.json()['id']}").status_code == 204
+    perdedora, ganadora = cruzar(adjunto, documento)
+    assert (perdedora.status_code, ganadora.status_code) == (413, 201), perdedora.text
+    assert _binarios(almacen) == [b"z" * 60]
+
+    # Número de documentos.
+    assert duena.delete(f"{ruta}/{ganadora.json()['id']}").status_code == 204
+    monkeypatch.setattr(svc, "max_bytes_por_organizacion", lambda: 10_000)
+    monkeypatch.setattr(biblioteca, "MAX_DOCUMENTOS", 1)
+    perdedora, ganadora = cruzar(documento, documento)
+    assert (perdedora.status_code, ganadora.status_code) == (422, 201), perdedora.text
+    assert "que es su tope" in perdedora.json()["detail"]
+    assert _binarios(almacen) == [b"z" * 60]
 
 
 def test_cu45_sin_almacen_o_con_firma_mala_lo_dice(client, api_db, monkeypatch):
