@@ -7,6 +7,7 @@ import { TenderFactSheetPanel } from "@/components/pursuits/tender-fact-sheet";
 import { DocumentosBlock } from "@/components/documentos-block";
 import { TecnologiasBlock } from "@/components/tecnologias-block";
 import { PrediccionBajaBlock } from "@/components/prediccion-baja";
+import { CambiosPliego } from "@/components/pliego/cambios-pliego";
 import { SimuladorPuntuacion } from "@/components/pliego/simulador-puntuacion";
 import { GuionOfertaPanel } from "@/components/pliego/guion-oferta";
 import { useResoluciones } from "@/hooks/use-resoluciones";
@@ -245,6 +246,7 @@ export function DetailInspector({
                   responde (tokens rotativos de PLACSP) y cuando no hay ningún
                   pliego indexado. */}
               <DocumentosBlock licitacionId={l.id_externo} fichaUrl={l.url} />
+              <CambiosPliego licitacionId={l.id_externo} />
               {/* Ficha estructurada (lotes, criterios, ANS, certificaciones…)
                   con citas verificables; «Extraer ficha» descarga los pliegos
                   pendientes bajo demanda. */}

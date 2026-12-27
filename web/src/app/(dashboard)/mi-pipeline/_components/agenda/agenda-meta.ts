@@ -20,11 +20,13 @@ import {
   Briefcase,
   CalendarClock,
   CornerDownRight,
+  FileClock,
   RefreshCcw,
   SquareCheck,
   type LucideIcon,
 } from "lucide-react";
 import type { AgendaKind, PipelineAgendaItem } from "@/hooks/use-pursuits";
+import { cn } from "@/lib/utils";
 
 /**
  * Rejilla de la tabla — solo a partir de `md`. Por debajo, ficha en columna.
@@ -102,6 +104,14 @@ export function esVentanaAbierta(item: PipelineAgendaItem): boolean {
 }
 
 /**
+ * El pliego no da el día, da la cuenta («10 días hábiles desde…») y la hizo la
+ * API. El aviso lleva borde discontinuo; el texto de la fila dice «Calculada».
+ */
+export function esFechaCalculada(item: PipelineAgendaItem): boolean {
+  return item.kind === "hito" && item.hito?.origen_fecha === "calculada";
+}
+
+/**
  * Forma del chip de plazo («3 d», «Hoy»): la misma en la fila de la Agenda, en
  * su inspector y en «Tu día» del Resumen, que la escribían con tres radios y dos
  * altos distintos. El color lo pone `claseChip`.
@@ -112,7 +122,11 @@ export const FORMA_CHIP_PLAZO =
 /** Color del aviso de la fila. */
 export function claseChip(item: PipelineAgendaItem): string {
   if (esVentanaAbierta(item)) return CHIP_AMBAR;
-  return CHIP_POR_BANDA[bandaDe(item)];
+  // Un plazo del pliego sin fecha va en el tramo de su oportunidad: heredar
+  // también su color diría que vence, y eso es lo que no se sabe.
+  if (item.kind === "hito" && item.due_date == null) return CHIP_NEUTRO;
+  const color = CHIP_POR_BANDA[bandaDe(item)];
+  return esFechaCalculada(item) ? cn(color, "border border-dashed border-current") : color;
 }
 
 /**
@@ -139,7 +153,9 @@ export const CONTADORES: {
   label: string;
   tono?: "destructive" | "warning";
 }[] = [
-  { key: "plazo_semana", label: "Plazos en 7 días", tono: "destructive" },
+  // «Presentar» y no «Plazos»: los demás que fija el pliego también lo son, y
+  // este contador —con su importe— es solo el de la oferta.
+  { key: "plazo_semana", label: "Presentar en 7 días", tono: "destructive" },
   { key: "accion_vencida", label: "Acciones hoy o vencidas", tono: "destructive" },
   { key: "go_no_go", label: "Go/No-Go pendientes" },
   { key: "sin_paso", label: "Sin próxima acción", tono: "warning" },
@@ -168,6 +184,7 @@ export type IconoAgenda = AgendaKind | "relicitacion" | "anidada";
  */
 export const ICONOS: Record<IconoAgenda, LucideIcon> = {
   pursuit: CalendarClock,
+  hito: FileClock,
   tarea: SquareCheck,
   anidada: CornerDownRight,
   contrato: Briefcase,
@@ -184,6 +201,7 @@ export function claseDeIcono(item: PipelineAgendaItem): IconoAgenda {
 
 const ETIQUETA_POR_KIND: Record<AgendaKind, string> = {
   pursuit: "Oportunidad",
+  hito: "Plazo del pliego",
   tarea: "Tarea",
   contrato: "Contrato",
   senal: "Señal",
@@ -196,16 +214,31 @@ export function etiquetaKind(item: PipelineAgendaItem): string {
 }
 
 /**
- * Identidad de una fila. Lleva `tarea_id` porque una oportunidad y sus tareas
- * comparten `licitacion_id`: sin él, React reutilizaba el nodo de la primera
- * tarea para la segunda y el inspector se quedaba con el detalle anterior.
+ * Identidad de una fila. Lleva `tarea_id` (o la clave del plazo del pliego)
+ * porque una oportunidad y lo suyo comparten `licitacion_id`: sin él, React
+ * reutilizaba el nodo de la primera tarea para la segunda y el inspector se
+ * quedaba con el detalle anterior. Y `pursuit_id`, porque dos lotes del mismo
+ * expediente son dos oportunidades con el mismo pliego.
  */
 export function claveDe(item: PipelineAgendaItem): string {
-  return `${item.kind}:${item.licitacion_id}:${item.tarea_id ?? ""}`;
+  const propio = item.tarea_id ?? item.hito?.clave ?? "";
+  return `${item.kind}:${item.licitacion_id}:${item.pursuit_id ?? ""}:${propio}`;
 }
 
-/** Dónde vive el compromiso: su oportunidad, o la ficha del expediente. */
+/**
+ * La próxima revisión de una obligación de un contrato ganado. Es la única
+ * tarea de una oportunidad ganada que manda la API, y no se «completa»: se
+ * revisa, que es decir si se cumplió.
+ */
+export function esRevisionDeContrato(item: PipelineAgendaItem): boolean {
+  return item.kind === "tarea" && item.status === "won";
+}
+
+/** Dónde vive el compromiso: su oportunidad, su contrato o la ficha del expediente. */
 export function destinoDe(item: PipelineAgendaItem): string {
+  if (esRevisionDeContrato(item)) {
+    return `/oportunidades?vista=cartera&obligaciones=${item.pursuit_id}`;
+  }
   const pursuit =
     item.kind === "contrato" ? (item.renovacion_pursuit_id ?? item.pursuit_id) : item.pursuit_id;
   if (pursuit != null && item.kind !== "senal" && item.kind !== "renovacion") {
@@ -229,7 +262,11 @@ const SHORTCUTS: { key: string; label: string; aplica?: (item: PipelineAgendaIte
   { key: "J K", label: "navegar" },
   { key: "S", label: "seguir", aplica: (item) => item.kind === "senal" || item.kind === "renovacion" },
   { key: "X", label: "descartar", aplica: (item) => item.kind === "senal" },
-  { key: "C", label: "completar tarea", aplica: (item) => item.kind === "tarea" },
+  {
+    key: "C",
+    label: "completar tarea",
+    aplica: (item) => item.kind === "tarea" && !esRevisionDeContrato(item),
+  },
   { key: "⏎", label: "abrir" },
 ];
 
@@ -239,8 +276,8 @@ export function atajosPara(items: readonly PipelineAgendaItem[]): { key: string;
 }
 
 /**
- * Qué filas de un tramo van pegadas a su oportunidad: las tareas que siguen,
- * sin nada en medio, a la fila de su oportunidad. La API las ordena juntas
+ * Qué filas de un tramo van pegadas a su oportunidad: los plazos del pliego y
+ * las tareas que siguen, sin nada en medio, a su fila. La API las ordena juntas
  * (`_ordenar_agenda`); aquí solo se mira si lo están.
  *
  * Hace falta la fila de la oportunidad **encima**: dos tareas seguidas de una
@@ -250,7 +287,10 @@ export function atajosPara(items: readonly PipelineAgendaItem[]): { key: string;
 export function tareasAnidadas(filas: readonly PipelineAgendaItem[]): boolean[] {
   let cabeza: number | null = null;
   return filas.map((item) => {
-    const anidada = item.kind === "tarea" && item.pursuit_id != null && item.pursuit_id === cabeza;
+    const anidada =
+      (item.kind === "tarea" || item.kind === "hito") &&
+      item.pursuit_id != null &&
+      item.pursuit_id === cabeza;
     if (item.kind === "pursuit") cabeza = item.pursuit_id ?? null;
     else if (!anidada) cabeza = null;
     return anidada;

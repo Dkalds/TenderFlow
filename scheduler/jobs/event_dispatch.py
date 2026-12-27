@@ -45,7 +45,14 @@ from db.events import (
     release_channel,
 )
 from observability.logging import get_logger
-from shared.events import CATALOGO, Canal, EspecificacionEvento, renderizar, suscripcion_cubre
+from shared.events import (
+    CATALOGO,
+    CLAVES_INTERNAS,
+    Canal,
+    EspecificacionEvento,
+    renderizar,
+    suscripcion_cubre,
+)
 from shared.types import JsonDict
 
 log = get_logger(__name__)
@@ -386,6 +393,11 @@ def _tipo_notificacion(evento: EventoPendiente, spec: EspecificacionEvento) -> s
         # documento y su vigencia. Sin expediente, el único de la tabla no
         # deduplica (`licitacion_id` es NULL): lo hace el productor.
         return f"{base}:{payload.get('documento_id')}:{payload.get('umbral')}"
+    if spec.tipo == "renovacion.en_segmento":
+        # Una regla avisa varias veces, cada una de contratos distintos. El id
+        # del evento es además de donde la campana saca el enlace
+        # (`db.notifications._DESTINO_DE_LA_ALERTA`).
+        return f"{base}:{evento.get('id')}"
     return base
 
 
@@ -493,6 +505,8 @@ def _canal_in_app(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
             body=cuerpo,
             licitacion_id=str(licitacion_id) if licitacion_id else None,
             organization_id=destinatario.organization_id,
+            # Con la regla, la campana ofrece pausarla.
+            rule_id=_a_int(payload.get("rule_id")),
         ):
             escritas += 1
     return escritas
@@ -573,6 +587,7 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
             licitacion_id=licitacion_id,
             base_url=base_url,
             url_baja=url_baja,
+            ruta=str(payload["enlace"]) if payload.get("enlace") else None,
         )
         from observability.alerts import enviar_email_transaccional
 
@@ -713,7 +728,9 @@ def _canal_webhook(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
     # Los seguidores son dato interno del despachador (quién recibe la campana):
     # llevan `user_key` —sha256 del correo sin sal— e ids de usuario, y un
     # webhook sale del sistema. Nunca viajan en el cuerpo.
-    seguidores = payload.pop("seguidores", None)
+    seguidores = payload.get("seguidores")
+    for clave in CLAVES_INTERNAS:
+        payload.pop(clave, None)
     # Por id: un webhook global sale en la consulta de cada organización.
     suscriptores = {
         int(fila["id"]): fila

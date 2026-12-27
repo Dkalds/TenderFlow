@@ -355,6 +355,34 @@ class TenderFactSheetsRepository:
             fichas[str(row["licitacion_id"])] = row
         return fichas
 
+    def hechos_de_plazo(
+        self, licitacion_ids: Sequence[str]
+    ) -> dict[str, tuple[list[object], frozenset[int]]]:
+        """``licitacion_id -> (critical_deadlines, documentos retirados)`` en una lectura.
+
+        Solo la lista de plazos y no la ficha entera: la agenda la pide para
+        todas las oportunidades abiertas a la vez. Los documentos que la fuente
+        retiró (v194) van con ella porque lo que solo se apoya en ellos ya no
+        es del pliego vigente, aunque la ficha aún no se haya rehecho.
+        """
+        if not licitacion_ids:
+            return {}
+        with connect_read() as c:
+            filas = c.execute(
+                "SELECT tf.licitacion_id, (f.datos -> 'critical_deadlines')::text, "
+                "  ARRAY(SELECT d.id FROM documentos d "
+                "         WHERE d.licitacion_id = tf.licitacion_id AND d.retirado_at IS NOT NULL) "
+                "FROM tender_fact_sheets tf "
+                "CROSS JOIN LATERAL (SELECT NULLIF(tf.data_json, '')::jsonb AS datos) f "
+                "WHERE tf.licitacion_id = ANY(%s) AND tf.status IN ('extracted', 'needs_review') "
+                "  AND jsonb_typeof(f.datos -> 'critical_deadlines') = 'array'",
+                (list(licitacion_ids),),
+            ).fetchall()
+        return {
+            str(lic): (json.loads(plazos), frozenset(int(i) for i in retirados))
+            for lic, plazos, retirados in filas
+        }
+
     def upsert(
         self,
         *,

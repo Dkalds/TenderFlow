@@ -568,11 +568,15 @@ def _rule_clauses(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list[Cl
     Es el predicado de la tarjeta, el detalle, la vista previa, el feed, la
     agenda y el job de alertas.
     """
-    return [*_clausulas_criterios(rule, hoy_iso=hoy_iso), *_clausulas_a_tiempo(hoy_iso)]
+    return [*clausulas_criterios(rule, hoy_iso=hoy_iso), *_clausulas_a_tiempo(hoy_iso)]
 
 
-def _clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list[Clausula]:
+def clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list[Clausula]:
     """Traduce los filtros de la regla a condiciones SQLAlchemy.
+
+    Pública porque los vencimientos de un segmento
+    (``services/segmento_renovaciones.py``) casan con estos mismos criterios
+    sobre contratos ya adjudicados, donde :func:`_clausulas_a_tiempo` no aplica.
 
     Aplica TODOS los criterios: keyword (todas sus palabras), cpv (prefijo),
     min_importe (>=), ccaa (=), tecnología (código dentro del CSV), órgano (plegado),
@@ -747,7 +751,7 @@ def serie_semanal(rule: WatchlistRule, *, semanas: int = SEMANAS_PREVIEW) -> lis
     if en_plazo:
         rule = rule.model_copy(update={"plazo_min_dias": None})
     clauses = [
-        *_clausulas_criterios(rule),
+        *clausulas_criterios(rule),
         *([licitaciones.c.fecha_limite >= licitaciones.c.fecha_publicacion] if en_plazo else []),
         # Lo que habría avisado **entonces**, no lo que sigue abierto hoy: con
         # el corte de `_rule_clauses`, las semanas viejas saldrían vacías.

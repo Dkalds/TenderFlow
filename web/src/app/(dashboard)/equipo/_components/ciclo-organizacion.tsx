@@ -115,7 +115,8 @@ function BorrarPanel({ organizacion }: { organizacion: Organization }) {
     <Panel tono="danger">
       <PanelTitle title="Borrar la organización" />
       <p className={TEXTO}>
-        Se borran sus oportunidades con sus comentarios y adjuntos, y todos sus miembros pierden el acceso. Antes de
+        Se borran sus oportunidades con sus comentarios y adjuntos y su biblioteca de documentos, y todos sus miembros
+        pierden el acceso. Antes de
         confirmar verás cuánto trabajo se lleva. No se puede deshacer.
       </p>
       <Button size="sm" variant="destructive" onClick={() => setAbierto(true)}>

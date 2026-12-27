@@ -95,6 +95,32 @@ PROBABILIDADES_ETAPA_DEFAULT: dict[str, int] = {
 }
 
 
+class DatosLicitador(BaseModel):
+    """Lo que piden el DEUC y las declaraciones de cada oferta, y no cambia de una a otra.
+
+    La razón social y el NIF no van aquí: son de ``organization_nifs``. **El
+    DNI de quien firma tampoco**, a propósito: sale en blanco y marcado en cada
+    documento, para no guardar un identificador que solo hace falta al firmar.
+    """
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    domicilio: SafeStr | None = Field(default=None, max_length=300)
+    persona_contacto: SafeStr | None = Field(default=None, max_length=200)
+    telefono: SafeStr | None = Field(default=None, max_length=40)
+    #: El de las notificaciones de la licitación.
+    email: EmailStr | None = None
+    #: ``None`` = sin declarar, que no es lo mismo que no serlo.
+    pyme: bool | None = None
+    firmante_nombre: SafeStr | None = Field(default=None, max_length=200)
+    firmante_cargo: SafeStr | None = Field(default=None, max_length=200)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _vacio_es_sin_dato(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+
 class OrganizationSettings(BaseModel):
     """Configuración de producto de una organización (``organizations.settings_json``).
 
@@ -143,6 +169,9 @@ class OrganizationSettings(BaseModel):
     #: Importe adjudicado que la organización quiere ganar en el año natural.
     #: `None` = sin objetivo. Lo compara Dirección (`CuadroDireccion.objetivo`).
     objetivo_anual_eur: float | None = Field(default=None, gt=0, le=1e12)
+    #: Lo que rellena los documentos administrativos del kit (CU-46). Un PUT sin
+    #: esta clave no la toca (``services.organizations.update_settings``).
+    datos_licitador: DatosLicitador | None = None
 
     @field_validator("tecnologias")
     @classmethod

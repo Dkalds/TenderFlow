@@ -213,7 +213,13 @@ class TestBorrado:
         monkeypatch.setattr(
             rutas,
             "resumen_de_borrado",
-            lambda **k: {"oportunidades": 14, "comentarios": 37, "miembros": 3, "adjuntos": 12},
+            lambda **k: {
+                "oportunidades": 14,
+                "comentarios": 37,
+                "miembros": 3,
+                "adjuntos": 12,
+                "documentos": 5,
+            },
         )
 
         assert client.get(self.PREVIEW).json() == {
@@ -221,6 +227,7 @@ class TestBorrado:
             "comentarios": 37,
             "miembros": 3,
             "adjuntos": 12,
+            "documentos": 5,
         }
 
     def test_una_confirmacion_incorrecta_es_409(

@@ -20,7 +20,7 @@ import pytest
 from db.repositories.watchlist_rules import ids_que_casan
 from services.watchlist_rules import (
     WatchlistRule,
-    _clausulas_criterios,
+    clausulas_criterios,
     count_matches,
     count_matches_bounded,
     list_matches,
@@ -164,7 +164,7 @@ def _ids(rule: WatchlistRule) -> set[str]:
 
 def _ids_por_criterio(rule: WatchlistRule) -> set[str]:
     """Lo que casa con los criterios, esté o no a tiempo: aísla cada filtro."""
-    return set(ids_que_casan(_clausulas_criterios(rule), limit=50))
+    return set(ids_que_casan(clausulas_criterios(rule), limit=50))
 
 
 # ── Una regla solo trae lo que sigue a tiempo ────────────────────────────────

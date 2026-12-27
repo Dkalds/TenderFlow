@@ -38,7 +38,7 @@ import { cn } from "@/lib/utils";
 import { PrepararRenovacion } from "@/app/(dashboard)/oportunidades/_components/preparar-renovacion";
 import { type Decision, DecidirGoNoGo } from "@/components/pursuits/decidir-go-no-go";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
-import { type AgendaContador, bandaDe } from "./agenda-meta";
+import { type AgendaContador, bandaDe, esRevisionDeContrato } from "./agenda-meta";
 import { tituloDe } from "./agenda-texto";
 import { type AccionApuntada, ApuntarAccion } from "./apuntar-accion";
 import { FechaFinContrato } from "./fecha-fin-contrato";
@@ -56,6 +56,8 @@ export interface AccionesFila {
   onSeguir: () => void;
   onDescartar: () => void;
   onCompletar: () => void;
+  /** Abre la página del pliego donde está el plazo. */
+  onVerCita: () => void;
   onEditarAccion: () => void;
   onVerRenovacion: (pursuitId: number) => void;
   /** Pide confirmación para retirar la oportunidad como no presentada. */
@@ -151,6 +153,15 @@ export function AgendaAccion({
     );
   }
 
+  if (esRevisionDeContrato(item)) {
+    // Cerrarla aquí dejaría el contrato sin saber si cumplió.
+    return (
+      <button type="button" onClick={detener(acciones.onAbrir)} className={cn(BOTON, PRIMARIO)}>
+        Registrar revisión
+      </button>
+    );
+  }
+
   if (item.kind === "tarea") {
     // Sin `tarea_id` la fila es la `next_action` manual del pursuit: no hay
     // tarea que cerrar, así que la acción es editarla donde se escribió.
@@ -161,6 +172,22 @@ export function AgendaAccion({
     ) : (
       <button type="button" onClick={detener(acciones.onCompletar)} className={cn(BOTON, PRIMARIO)}>
         Completar
+      </button>
+    );
+  }
+
+  if (item.kind === "hito") {
+    // El plazo lo leyó una máquina: lo primero es poder ir a comprobarlo.
+    return item.hito?.cita ? (
+      <span className="flex items-center gap-2">
+        <button type="button" onClick={detener(acciones.onVerCita)} className={cn(BOTON, NEUTRO)}>
+          Ver en el pliego
+        </button>
+        {abrirConIcono("Abrir ficha")}
+      </span>
+    ) : (
+      <button type="button" onClick={detener(acciones.onAbrir)} className={cn(BOTON, NEUTRO)}>
+        Abrir ficha
       </button>
     );
   }

@@ -56,6 +56,13 @@ MOTIVO_MINIMO = 40
 # alcanza"``. Una por línea, en orden alfabético de ruta, para que dos ramas
 # que añaden operaciones distintas no choquen al fusionar.
 NUEVAS: dict[str, str] = {
+    "GET /api/v1/licitaciones/{id_externo:path}/cambios-pliego": (
+        "Se miró GET /licitaciones/{id}/documentos, que lista las versiones vigentes y las "
+        "retiradas pero no su texto ni qué cambió entre ellas; compararlas cuesta CPU y ese "
+        "listado se pide en cada ficha. POST /licitaciones/{id}/visita y GET /eventos dicen "
+        "que hubo un cambio o un documento nuevo, no cuál; y el comparador de fichas enfrenta "
+        "dos expedientes, no dos versiones del mismo pliego (CU-47)."
+    ),
     "GET /api/v1/security/csp-violations": (
         "Se miró GET /security/client-errors, que es la vista gemela pero lee client_errors "
         "(errores de JavaScript agregados por huella), no csp_violations; y POST "
@@ -224,6 +231,25 @@ NUEVAS: dict[str, str] = {
         "contratos en uno; la bandeja paginada con filtro de lectura y el número sin leer "
         "es la que pide la campana «solo lo tuyo»."
     ),
+    "GET /api/v1/pursuits/{pursuit_id}/preguntas": (
+        "Se miró GET /pursuits/{id}/kit, el kit de presentación: sus filas salen de "
+        "lo que el pliego exige aportar y tienen estado de cumplimiento, no texto, fecha de "
+        "envío ni respuesta. GET /pursuits/{id}/tasks son tareas internas, sin citas ni "
+        "propuestas; y GET /licitaciones/{id}/ficha-pliego no contrasta el pliego con el "
+        "anuncio ni sabe qué ha preguntado cada organización (CU-48)."
+    ),
+    "POST /api/v1/pursuits/{pursuit_id}/preguntas": (
+        "Se miró POST /pursuits/{id}/tasks: una tarea tiene título, responsable y "
+        "vencimiento, y obligaría a mandar desde el cliente el texto y las citas de una "
+        "propuesta, que solo el servidor puede afirmar. POST del kit marca filas que ya "
+        "existen; aquí nace una pregunta nueva o se adopta o descarta una propuesta (CU-48)."
+    ),
+    "PATCH /api/v1/pursuits/{pursuit_id}/preguntas/{clave}": (
+        "Se miró PATCH /pursuits/{id}, que cambia la oportunidad y su etapa, y PATCH "
+        "/pursuits/{id}/tasks/{task_id}, cuyos estados son abierta y hecha: ninguno guarda "
+        "cuándo se envió la pregunta, qué contestó el órgano y en qué documento, ni deja "
+        "cada corrección en el historial de la oportunidad (CU-48)."
+    ),
     "GET /api/v1/pursuits/adjuntos/politica": (
         "Se miraron GET /pursuits/{id}/adjuntos, que devuelve una lista y no admite "
         "metadatos sin romper su contrato, y POST /pursuits/{id}/adjuntos, que solo "
@@ -283,6 +309,27 @@ NUEVAS: dict[str, str] = {
         "conectados por OAuth viven en mcp_oauth_tokens y ninguna pantalla los "
         "enseñaba: se podía autorizar un cliente y no volver a verlo."
     ),
+    "GET /api/v1/pursuits/{pursuit_id}/costes": (
+        "Se miró GET /pursuits/{id}: su respuesta la leen el tablero, la presentación de "
+        "comité y la ficha en PDF, y el coste de la empresa no puede salir por ahí. Y GET "
+        "/licitaciones/{id}/escenarios-precio y /simulador, que son del expediente y se "
+        "responden igual a cualquier organización."
+    ),
+    "PUT /api/v1/pursuits/{pursuit_id}/costes": (
+        "Se miró PATCH /pursuits/{id}, que cambia columnas sueltas de la oportunidad y "
+        "publica cada cambio en su historial y en los webhooks: las líneas de coste son "
+        "otra tabla, se reemplazan enteras y su detalle no debe quedar en ninguno de los dos."
+    ),
+    "GET /api/v1/pursuits/{pursuit_id}/kit/documentos/{plantilla}.docx": (
+        "Se miró POST /licitaciones/{id}/memoria.docx, que es del expediente y no lleva datos "
+        "de la empresa, y GET /pursuits/{id}/adjuntos/{adjunto_id}, que sirve un fichero "
+        "guardado: este se compone en cada descarga y no se guarda."
+    ),
+    "GET /api/v1/pursuits/{pursuit_id}/kit/documentos/{plantilla}": (
+        "Se miró GET /pursuits/{id}/kit: decir qué falta exige componer el documento y leer "
+        "las páginas del pliego, y el kit se recarga con cada marcado. Se pide al abrir un "
+        "documento, y cambia con el tipo de IVA."
+    ),
     "DELETE /api/v1/me/mcp-clients/{client_id}": (
         "Se miró DELETE /me/sessions/{session_id}, que solo cierra sesiones de navegador, y "
         "la revocación OAuth del servidor MCP, que exige tener el token: la persona no lo "
@@ -311,6 +358,58 @@ NUEVAS: dict[str, str] = {
     "POST /api/v1/organizations/{organization_id}/api-keys/{key_id}/rotate": (
         "Se miró POST /me/keys/rotate, que exige ser el dueño de la clave. Rotar la de la "
         "organización es lo que toca justo cuando quien la creó ya no está."
+    ),
+    # ── Biblioteca de documentos de la organización (CU-45) ─────────────────
+    "GET /api/v1/organizations/{organization_id}/documentos": (
+        "Se miró GET /pursuits/{id}/adjuntos, que cuelga de una oportunidad y muere con "
+        "ella, y GET /organizations/{id}/capabilities, que declara certificaciones sin "
+        "fichero. El documento que se repite en cada oferta no tenía dónde vivir."
+    ),
+    "POST /api/v1/organizations/{organization_id}/documentos": (
+        "Se miró POST /pursuits/{id}/adjuntos: exige una oportunidad y no lleva tipo, título "
+        "ni vigencia. Comparte sus reglas de fichero y su cuota, no su dueño."
+    ),
+    "PATCH /api/v1/organizations/{organization_id}/documentos/{documento_id}": (
+        "Se miró PUT /organizations/{id}/capabilities, que reescribe el perfil entero y no "
+        "sabe de ficheros. Sin esta, renovar una fecha obligaba a borrar y volver a subir."
+    ),
+    "DELETE /api/v1/organizations/{organization_id}/documentos/{documento_id}": (
+        "Se miró DELETE /pursuits/adjuntos/{id}, que es un borrado lógico y conserva el "
+        "binario (v131). Aquí puede haber currículos: se borra de verdad."
+    ),
+    "GET /api/v1/organizations/{organization_id}/documentos/{documento_id}/enlace": (
+        "Se miró GET /pursuits/adjuntos/{id}/enlace: autoriza por la oportunidad y firma otro "
+        "dominio; con el mismo, el enlace de un adjunto abriría un documento con su id."
+    ),
+    "GET /api/v1/organizations/{organization_id}/documentos/{documento_id}/descargar": (
+        "Se miró GET /pursuits/adjuntos/{id}/descargar: lee pursuit_attachments y su firma no "
+        "vale para un documento de la biblioteca, que es justo lo que se busca."
+    ),
+    "POST /api/v1/pursuits/{pursuit_id}/adjuntos/desde-biblioteca": (
+        "Se miró POST /pursuits/{id}/adjuntos, cuyo cuerpo es el fichero crudo: usarlo "
+        "obligaría a bajar el documento al navegador y volver a subirlo."
+    ),
+    # ── Obligaciones del contrato ganado (CU-49) ────────────────────────────
+    "GET /api/v1/pursuits/cartera/{cartera_id}/obligaciones": (
+        "Se miró GET /pursuits/cartera, que trae fechas e importe de cada contrato y se pide "
+        "para la tabla entera: colgar de cada fila las obligaciones leería una ficha de pliego "
+        "por contrato. GET /pursuits/cartera/{id}/eventos son los hechos que publica la fuente, "
+        "no lo que el equipo revisa, y la ficha del pliego no sabe qué se aceptó."
+    ),
+    "POST /api/v1/pursuits/cartera/{cartera_id}/obligaciones": (
+        "Se miró POST /pursuits/{id}/tasks, que crea un pendiente con fecha: una obligación "
+        "no se hace y se cierra, se revisa muchas veces, y su cita, su importe y sus "
+        "penalizaciones no caben en una tarea."
+    ),
+    "PATCH /api/v1/pursuits/cartera/{cartera_id}/obligaciones/{clave}": (
+        "Se miró PATCH /pursuits/cartera/{id}, que fija la fecha de fin del contrato y "
+        "devuelve el contrato. Aceptar o descartar es sobre una de sus obligaciones y "
+        "escribe en el ledger, no en la fila de la cartera."
+    ),
+    "POST /api/v1/pursuits/cartera/{cartera_id}/obligaciones/{clave}/revisiones": (
+        "Se miró PATCH sobre la propia obligación, pero una revisión no la cambia: se añade "
+        "a su historial y no se edita. Marcar hecha la tarea (PATCH /pursuits/{id}/tasks/{id}) "
+        "no dice si se cumplió ni cuánto se penalizó."
     ),
 }
 

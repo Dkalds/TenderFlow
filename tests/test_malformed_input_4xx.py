@@ -75,6 +75,23 @@ def test_nul_byte_en_feature_flags_devuelve_422(client, api_key):
     assert response.status_code < 500
 
 
+def test_nul_byte_en_el_nombre_de_la_cuenta_devuelve_422(client, api_key):
+    """Lo encontró el fuzzer el 2026-12-27."""
+    response = client.patch(
+        "/api/v1/me/account", json={"display_name": "Ana\x00"}, headers=_auth(api_key)
+    )
+    assert response.status_code == 422
+
+
+def test_nul_byte_en_una_pregunta_al_organo_devuelve_422(client, api_key):
+    """El contrato se valida antes de buscar la oportunidad: no hace falta crearla."""
+    url = "/api/v1/pursuits/1/preguntas"
+    for cuerpo in ({"texto": "¿Plazo\x00?"}, {"propuesta": "clave\x00"}):
+        assert client.post(url, json=cuerpo, headers=_auth(api_key)).status_code == 422
+    for cuerpo in ({"texto": "¿Plazo\x00?"}, {"respuesta": "Sí\x00"}):
+        assert client.patch(f"{url}/p1", json=cuerpo, headers=_auth(api_key)).status_code == 422
+
+
 def test_byte_no_utf8_en_el_path_no_es_5xx(client, api_key):
     """``%ff`` en el path no puede reventar antes de llegar a la ruta."""
     response = client.delete("/api/v1/watchlist/items/%ff", headers=_auth(api_key))

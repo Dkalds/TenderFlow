@@ -30,9 +30,19 @@ describe("destinoDeAviso", () => {
     );
   });
 
+  it("un documento nuevo lleva a lo que cambió en el pliego, también si ya es oportunidad (CU-47)", () => {
+    const aviso = { ...BASE, type: "licitacion_documento_nuevo:812", licitacion_id: "A/1", pursuit_id: 4 };
+    expect(destinoDeAviso(aviso)).toBe("/detalle?lic=A%2F1&ficha=completa#ficha-cambios");
+  });
+
   it("lleva la caducidad de un documento al perfil de capacidad", () => {
     const aviso = { ...BASE, type: "documentacion_caduca:corriente_aeat|aeat:30:2026-11-10" };
     expect(destinoDeAviso(aviso)).toBe("/equipo?tab=organizacion");
+  });
+
+  it("lleva los vencimientos de un segmento al listado ya filtrado que trae el aviso", () => {
+    const destino = "/mercado?vista=renovaciones&meses=6&tecnologia=SAP";
+    expect(destinoDeAviso({ ...BASE, type: "renovacion_segmento:9", rule_id: 3, destino })).toBe(destino);
   });
 
   it("un aviso sin expediente ni tipo conocido no inventa destino", () => {

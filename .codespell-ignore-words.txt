@@ -170,3 +170,6 @@ mesures
 eficient
 grup
 compresor
+calle
+constan
+profesional

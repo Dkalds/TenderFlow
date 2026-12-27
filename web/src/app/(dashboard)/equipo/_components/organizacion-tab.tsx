@@ -9,7 +9,8 @@
  *
  * La organización personal se queda fuera de esas dos a propósito: no concurre
  * a nada, así que declararle un NIF o un perfil de solvencia no sirve para
- * nada.
+ * nada. La biblioteca de documentos sí la tiene (CU-45): borrar la cuenta la
+ * vacía.
  *
  * Arriba van los dos ajustes que sí valen para cualquier organización, la
  * personal incluida: qué tecnologías puntúa el Radar y cuándo sale el informe
@@ -25,7 +26,9 @@
 
 import { Aviso, PanelEmpty } from "@/components/console/panel";
 import { type OrganizacionActiva, type Organization } from "@/hooks/use-organization";
+import { BibliotecaCard } from "./biblioteca-card";
 import { CicloOrganizacion } from "./ciclo-organizacion";
+import { DatosLicitadorCard } from "./datos-licitador-card";
 import { InformeSemanalCard } from "./informe-semanal-card";
 import { OrganizacionCapacidadCard } from "./organizacion-capacidad-card";
 import { OrganizacionNifsCard } from "./organizacion-nifs-card";
@@ -60,14 +63,20 @@ export function OrganizacionTab({
       {/* Nace apagado: tiene que verse para que alguien lo encienda. */}
       <InformeSemanalCard organizationId={organizationId} canManage={canManage} />
       {isPersonal ? (
-        <Aviso tone="info" role="note">
-          Tu organización personal no concurre a licitaciones: la identidad fiscal y el perfil de capacidad se
-          declaran en una organización compartida.
-        </Aviso>
+        <>
+          <Aviso tone="info" role="note">
+            Tu organización personal no concurre a licitaciones: la identidad fiscal, los datos para los
+            documentos y el perfil de capacidad se declaran en una organización compartida.
+          </Aviso>
+          {/* Quien trabaja solo repite los mismos papeles: la biblioteca sí es suya. */}
+          <BibliotecaCard organizationId={organizationId} />
+        </>
       ) : (
         <>
           <OrganizacionNifsCard organizationId={organizationId} canManage={canManage} />
+          <DatosLicitadorCard organizationId={organizationId} canManage={canManage} />
           <OrganizacionCapacidadCard organizationId={organizationId} canManage={canManage} />
+          <BibliotecaCard organizationId={organizationId} />
           <PlantillaTareasCard organizationId={organizationId} />
           <ProbabilidadesEtapaCard organizationId={organizationId} canManage={canManage} />
         </>

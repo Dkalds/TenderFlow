@@ -226,7 +226,7 @@ function PursuitEditorForm({
         <legend className={cn(grupo, "mb-3")}>{cerrada ? "Oferta y cierre" : "Oferta"}</legend>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={etiqueta} htmlFor={inputId("offer-price")}>
-            Oferta prevista (€)
+            Oferta prevista, sin IVA (€)
             <Input
               id={inputId("offer-price")}
               inputMode="decimal"

@@ -54,6 +54,28 @@ def mcp_public_url() -> str:
     return os.environ.get("MCP_PUBLIC_URL", "").strip().rstrip("/")
 
 
+#: Ruta del servidor MCP de clientes, dentro del mismo servicio que ``/mcp``. Vive
+#: aquí porque también la necesita la API, que enseña la URL y no importa ``mcp_server``.
+RUTA_MCP_CLIENTE = "/equipo/mcp"
+
+
+def mcp_clientes_enabled() -> bool:
+    """``MCP_CLIENTES_ENABLED`` — ¿un cliente puede conectar su asistente?
+
+    Apagado salvo que se escriba ``1``/``true``/``yes``/``on``: es una decisión
+    del propietario (docs/rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md).
+    Apagarlo corta también los tokens de cliente ya emitidos.
+    """
+    crudo = os.environ.get("MCP_CLIENTES_ENABLED", "").strip().lower()
+    return crudo in ("1", "true", "yes", "on")
+
+
+def mcp_cliente_url() -> str:
+    """La URL que un cliente pega en su asistente, o vacía si no se ofrece."""
+    publica = mcp_public_url()
+    return f"{publica}{RUTA_MCP_CLIENTE}" if publica and mcp_clientes_enabled() else ""
+
+
 def mcp_google_redirect_uri() -> str:
     """``MCP_GOOGLE_REDIRECT_URI`` — callback de Google registrado para el MCP."""
     return os.environ.get("MCP_GOOGLE_REDIRECT_URI", "").strip()

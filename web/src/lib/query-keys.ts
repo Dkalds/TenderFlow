@@ -102,6 +102,17 @@ export const documentosKeys = {
   all: ["documentos"] as const,
   /** Compartida por `DocumentosBlock` y la ficha: una sola petición. */
   byLicitacion: (licitacionId: string) => ["documentos", licitacionId] as const,
+  /** Qué cambió entre versiones (`GET /licitaciones/{id}/cambios-pliego`). */
+  cambios: (licitacionId: string) => ["documentos", licitacionId, "cambios"] as const,
+};
+
+/**
+ * Biblioteca de documentos de la organización (`GET /organizations/{id}/documentos`,
+ * CU-45). La leen Equipo, los adjuntos de una oportunidad y su kit.
+ */
+export const bibliotecaKeys = {
+  all: ["biblioteca"] as const,
+  lista: (organizationId: number | null | undefined) => ["biblioteca", organizationId] as const,
 };
 
 export const eventosKeys = {
@@ -443,6 +454,10 @@ export const pursuitKeys = {
    * Cuelga de la raíz `pursuits` como las tareas: son trabajo de la oportunidad.
    */
   adjuntos: (pursuitId: number | string) => ["pursuits", "adjuntos", String(pursuitId)] as const,
+  /** Coste y margen de la oferta (`GET /pursuits/{id}/costes`, CU-44): cambia con el precio. */
+  costes: (pursuitId: number | string) => ["pursuits", "costes", String(pursuitId)] as const,
+  /** Qué les falta a los documentos del kit (`GET /pursuits/{id}/kit/documentos/{plantilla}`, CU-46). */
+  documentosKit: (pursuitId: number | string) => ["pursuits", "documentos-kit", String(pursuitId)] as const,
   /** Prefijo de `miBaja` para invalidar sin acoplarse a una sola organización. */
   miBajaTodas: ["pursuits", "mi-baja"] as const,
   /**
@@ -500,6 +515,11 @@ export const pursuitKeys = {
    */
   kit: (pursuitId: number | string, organizationId: OrganizacionDeClave) =>
     ["pursuits", "kit", String(pursuitId), organizationId] as const,
+  /** Prefijo de `preguntas`: las propuestas y el plazo salen de la ficha del pliego. */
+  preguntasTodas: ["pursuits", "preguntas"] as const,
+  /** Preguntas al órgano de una oportunidad (`GET /pursuits/{id}/preguntas`, CU-48). */
+  preguntas: (pursuitId: number | string, organizationId: OrganizacionDeClave) =>
+    ["pursuits", "preguntas", String(pursuitId), organizationId] as const,
   /** Prefijo de cartera, su resumen y su cronología de eventos. */
   carteraTodas: ["pursuits", "cartera"] as const,
   /** Contratos ganados en ejecución (`GET /pursuits/cartera`, F4.3). */
@@ -518,6 +538,9 @@ export const pursuitKeys = {
    */
   carteraEventos: (carteraId: number | string, organizationId: OrganizacionDeClave) =>
     ["pursuits", "cartera", "eventos", String(carteraId), organizationId] as const,
+  /** Obligaciones de un contrato (`GET /pursuits/cartera/{id}/obligaciones`). */
+  carteraObligaciones: (carteraId: number | string, organizationId: OrganizacionDeClave) =>
+    ["pursuits", "cartera", "obligaciones", String(carteraId), organizationId] as const,
 };
 
 /**
@@ -646,8 +669,8 @@ export const featureFlagKeys = {
 };
 
 export const renovacionesKeys = {
-  lista: (meses: number, tecnologia: string | null) => ["renovaciones", meses, tecnologia] as const,
-  resumen: (meses: number, tecnologia: string | null) => ["renovaciones-resumen", meses, tecnologia] as const,
+  lista: (meses: number, segmento: Record<string, string>) => ["renovaciones", meses, segmento] as const,
+  resumen: (meses: number, segmento: Record<string, string>) => ["renovaciones-resumen", meses, segmento] as const,
 };
 
 // ---------------------------------------------------------------------------

@@ -333,4 +333,9 @@ def test_las_alertas_de_watchlist_no_caducan(monkeypatch: pytest.MonkeyPatch) ->
     assert event_dispatch.caducar_viejos(48) == 0
 
     (kw,) = llamadas
-    assert set(kw["salvo"]) == {"watchlist_rule.matched", "watchlist_match"}
+    assert set(kw["salvo"]) == {
+        "watchlist_rule.matched",
+        "watchlist_match",
+        # El evento anota lo ya avisado: caducado, esos contratos no se contarían nunca.
+        "renovacion.en_segmento",
+    }

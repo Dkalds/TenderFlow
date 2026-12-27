@@ -20,6 +20,7 @@ from db.repositories.pursuits import (
     _ESTADOS_TERMINALES_SQL,
     _IMPORTE_DEL_PURSUIT_SQL,
     _LOTE_DEL_PURSUIT_JOIN,
+    PursuitRepository,
 )
 
 # Formas de las filas, con los tipos de columna del esquema (`vence`,
@@ -211,7 +212,9 @@ class PursuitTasksRepository:
 
         Solo tareas abiertas (``pendiente``/``en_curso``, no borradas) de
         oportunidades **abiertas**: una tarea pendiente de una oportunidad
-        perdida es trabajo que ya nadie tiene que hacer. ``responsible_user_id``
+        perdida es trabajo que ya nadie tiene que hacer. La excepción son las
+        ganadas: entran sus revisiones de obligaciones (las que enlaza el
+        ledger) y no lo que quedó sin cerrar de la oferta. ``responsible_user_id``
         filtra por el responsable de la **oportunidad**, que es lo que
         significa «solo mías» en el resto de la agenda; el responsable de la
         tarea viaja aparte (``tarea_responsable_user_id``).
@@ -222,9 +225,11 @@ class PursuitTasksRepository:
         clauses = [
             "t.organization_id = %s",
             "t.estado IN ('pendiente', 'en_curso')",
-            "p.status NOT IN " + _ESTADOS_TERMINALES_SQL,
+            "(p.status NOT IN " + _ESTADOS_TERMINALES_SQL + " OR (p.status = 'won' AND EXISTS ("
+            "SELECT 1 FROM pursuit_events e WHERE e.pursuit_id = t.pursuit_id "
+            "AND e.idempotency_key = %s::text || t.id::text)))",
         ]
-        params: list[object] = [organization_id]
+        params: list[object] = [organization_id, PursuitRepository.OBLIGACION_TAREA_PREFIJO]
         if responsible_user_id is not None:
             clauses.append("p.responsible_user_id = %s")
             params.append(responsible_user_id)

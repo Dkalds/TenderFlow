@@ -50,7 +50,9 @@ from observability.logging import get_logger
 # ejecutan esta ruta y el worker de la cola, y el worker no puede importar
 # `api/routes/` para hacerlo. El maquetador, en `services/pdf_tabular.py`.
 from services.exports import SeccionExport, build_pdf_export
+from services.plazos_pursuits import hitos_pendientes
 from shared.audit_events import EXPORT_CALENDAR_LINK_CREATED, EXPORT_DOWNLOADED
+from shared.dates import hoy_peninsular
 from shared.dto import CalendarioEnlace, JobEstadoDTO
 from shared.identity import Principal
 
@@ -785,6 +787,30 @@ def _eventos_calendario(
             )
 
     if len(events) < max_events:
+        # Los demás plazos del pliego. Solo los que tienen fecha, y el calculado
+        # lo dice en el título: en un calendario ajeno nadie ve la agenda.
+        for pendiente in hitos_pendientes(hoy_peninsular(), miembro_user_id=user_id):
+            if len(events) >= max_events:
+                break
+            fila, hito = pendiente.fila, pendiente.hito
+            if hito.fecha is None:
+                continue
+            titulo = str(fila["titulo"] or fila["licitacion_id"])[:200]
+            calculado = " (fecha calculada)" if hito.origen_fecha == "calculada" else ""
+            pagina = f", página {hito.cita.page_number}" if hito.cita else ""
+            origen = hito.explicacion or "Fecha escrita en el pliego."
+            events.append(
+                {
+                    "uid": f"pursuit-{fila['pursuit_id']}-hito-{hito.clave}@tenderflow",
+                    "dtstart": hito.fecha.isoformat(),
+                    "summary": f"{hito.nombre[:120]}{calculado}: {titulo}",
+                    "description": f"Oportunidad #{fila['pursuit_id']} · "
+                    f"{fila['organization_name']} · Licitacion: {fila['licitacion_id']}\n"
+                    f"Pliego{pagina}: {hito.texto[:500]}\n{origen}",
+                    "url": fila["url"] or "",
+                }
+            )
+
         for favorito in _repo_watchlist.calendar_items(user_id, organization_id):
             if len(events) >= max_events:
                 break

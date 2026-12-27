@@ -1,0 +1,84 @@
+{
+  "pursuit_id": 7,
+  "licitacion_id": "EXP-1",
+  "preguntas": [
+    {
+      "clave": "m:1",
+      "estado": "borrador",
+      "texto": "¿Se puede visitar la sede?",
+      "citas": [],
+      "creada_por": 3,
+      "creada_en": "2027-01-04T09:00:00+00:00",
+      "actualizada_por": 3,
+      "actualizada_en": "2027-01-04T09:00:00+00:00"
+    },
+    {
+      "clave": "p:presupuesto_anuncio:abc",
+      "estado": "enviada",
+      "texto": "¿Cuál de los dos importes es el correcto?",
+      "codigo": "presupuesto_anuncio",
+      "citas": [
+        {
+          "fuente": "PCAP.pdf",
+          "texto": "Presupuesto base de licitación: 120.000,00 euros",
+          "evidencia": {
+            "documento_id": 11,
+            "page_number": 4,
+            "quote": "Presupuesto base de licitación: 120.000,00 euros",
+            "start_offset": 0,
+            "end_offset": 48,
+            "ocr": false
+          }
+        },
+        { "fuente": "Anuncio", "texto": "Presupuesto: 90.000 €", "evidencia": null }
+      ],
+      "enviada_el": "2027-01-05",
+      "creada_por": 3,
+      "creada_en": "2027-01-04T09:00:00+00:00",
+      "actualizada_por": 3,
+      "actualizada_en": "2027-01-05T09:00:00+00:00"
+    },
+    {
+      "clave": "m:2",
+      "estado": "descartada",
+      "texto": "Esta ya no interesa",
+      "citas": [],
+      "creada_por": 3,
+      "creada_en": "2027-01-04T09:00:00+00:00",
+      "actualizada_por": 3,
+      "actualizada_en": "2027-01-04T10:00:00+00:00"
+    }
+  ],
+  "propuestas": [
+    {
+      "clave": "p:fecha_limite:def",
+      "codigo": "fecha_limite",
+      "titulo": "La fecha límite del pliego no es la del anuncio",
+      "texto": "¿Cuál de las dos fechas es la válida?",
+      "citas": [
+        {
+          "fuente": "PCAP.pdf",
+          "texto": "Las ofertas se presentarán hasta el 20 de enero de 2027.",
+          "evidencia": {
+            "documento_id": 11,
+            "page_number": 9,
+            "quote": "Las ofertas se presentarán hasta el 20 de enero de 2027.",
+            "start_offset": 0,
+            "end_offset": 56,
+            "ocr": false
+          }
+        },
+        { "fuente": "Anuncio", "texto": "Fecha límite: 25/01/2027", "evidencia": null }
+      ]
+    }
+  ],
+  "revision_fallida": false,
+  "plazo": {
+    "fecha": "2027-01-12",
+    "texto": "Se podrán formular consultas hasta el 12 de enero de 2027.",
+    "cita": null
+  },
+  "plazo_vencido": false,
+  "estado_ficha": "extraida",
+  "enlace_oficial": "https://contrataciondelestado.es/expediente/1"
+}

@@ -32,6 +32,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useClaves, useCrearClave } from "@/hooks/use-ajustes";
 import { useActiveOrganizationId } from "@/hooks/use-organization";
+import { AsistenteCard } from "./asistente-card";
 import { ClaveFila } from "./clave-fila";
 import { FeedAlertas, SCOPE_FEED_ALERTAS } from "./feed-alertas";
 import { SecretoNuevo } from "./secreto-nuevo";
@@ -156,6 +157,7 @@ export default function ClavesView() {
           </ul>
         )}
       </Panel>
+      <AsistenteCard />
       <EnlaceIr href="/equipo">Las claves de tu organización, en Equipo › Integraciones</EnlaceIr>
     </div>
   );

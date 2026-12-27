@@ -248,8 +248,12 @@ def test_una_reingesta_no_retrasa_el_aviso_que_llega_detras(org_seguidora):
 def test_un_lote_lleno_deja_en_el_log_lo_que_queda_pendiente(base, monkeypatch: pytest.MonkeyPatch):
     """Sin presupuesto se procesa un solo lote: el resto espera a la llamada
     siguiente y tiene que verse cuánto es."""
+    import structlog
     from structlog.testing import capture_logs
 
+    # El del módulo puede venir atado a la configuración de otro test, y ese
+    # `capture_logs` no lo ve.
+    monkeypatch.setattr("services.contract_events.log", structlog.get_logger())
     for _ in range(3):
         _historial(_ID, snapshot={"fecha_limite": "2026-11-01"}, changed="fecha_limite")
 

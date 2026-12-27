@@ -19,7 +19,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiMutate, fetchWithAuth } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
-import { organizationKeys } from "@/lib/query-keys";
+import { bibliotecaKeys, organizationKeys } from "@/lib/query-keys";
 
 export type OrganizationNifs = Schemas["OrganizationNifsOut"];
 export type OrganizationNifIn = Schemas["OrganizationNif"];
@@ -93,6 +93,8 @@ export function useSaveOrganizationCapabilities(organizationId: number | null) {
       ),
     onSuccess: (data) => {
       queryClient.setQueryData(capacidadKeys.capabilities(organizationId), data);
+      // La biblioteca enlaza sus certificados por el nombre que hay aquí.
+      void queryClient.invalidateQueries({ queryKey: bibliotecaKeys.lista(organizationId) });
     },
   });
 }

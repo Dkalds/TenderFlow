@@ -25,6 +25,7 @@ from db.users import (
     set_admin,
 )
 from observability.logging import get_logger
+from services import biblioteca
 from services.gdpr import anonymize_account, revoke_all_api_keys_for_user
 from shared.audit_events import (
     EMAIL_SUPPRESSION_LIFTED,
@@ -228,6 +229,9 @@ def admin_deactivate_user(
             api_keys_revoked=detail["api_keys_revoked"],
             mcp_tokens_revoked=detail["mcp_tokens_revoked"],
         )
+    if body.action == "anonymize" and (sin_borrar := biblioteca.purgar_personal(user_id)):
+        # Lo que el almacén no dejó borrar; repetir esta misma acción lo reintenta.
+        detail["documentos_sin_borrar"] = sin_borrar
 
     log_event(
         event_type=_EVENTO_POR_ACCION[body.action],

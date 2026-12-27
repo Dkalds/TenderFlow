@@ -197,8 +197,7 @@ export const SECTIONS: NavSection[] = [
       },
       {
         // Reestructura 2026-09-20: `/renovaciones` la absorbe Mercado
-        // (`?vista=renovaciones`), no la Agenda. Su contrato de filtros no
-        // cambia: sólo aplica tecnología.
+        // (`?vista=renovaciones`), no la Agenda.
         label: "Renovaciones",
         slug: "renovaciones",
         description:
@@ -207,7 +206,11 @@ export const SECTIONS: NavSection[] = [
           // adjudicatario, y lo tuyo sólo se marca.
           "Contratos de cualquier adjudicatario que vencen pronto: cartera en juego por empresa y riesgo de cambio.",
         usesGlobalFilters: false,
-        globalFilterKeys: ["tecnologia"],
+        // Los criterios de una regla de Mi Watchlist: el aviso de vencimientos
+        // de un segmento enlaza aquí con ellos puestos. Ni fechas ni estado:
+        // son de la publicación, y esto ya está adjudicado.
+        globalFilterKeys: ["q", "ccaa", "tecnologia", "importe"],
+        optInFilterKeys: ["procedimiento", "provincia", "importe_max"],
       },
     ],
   },
@@ -447,17 +450,18 @@ export function pageGlobalFilterKeys(pathname: string, vista?: string | null): G
 }
 
 /**
- * Filtros opt-in ({@link FILTROS_OPT_IN}) que la página aplica. Un espacio
- * hereda la unión de las rutas que absorbe: basta con que una vista los
- * aplique para ofrecerlos.
+ * Filtros opt-in ({@link FILTROS_OPT_IN}) que la página aplica. Un espacio sin
+ * vista solo ofrece los que aplican **todas** las rutas que absorbe: con la
+ * unión, `/mercado` (que abre Tiempo) pintaría los de Renovaciones sin usarlos.
  */
 export function pageOptInFilterKeys(pathname: string, vista?: string | null): GlobalFilterKey[] {
   const slug = pathname.replace(/^\//, "").split("/")[0];
   const page = findPage(slug);
   if (page) return page.optInFilterKeys ?? [];
-  const union = new Set<GlobalFilterKey>();
-  for (const item of absorbedPages(slug, vista)) for (const key of item.optInFilterKeys ?? []) union.add(key);
-  return [...union];
+  const absorbidas = absorbedPages(slug, vista);
+  return FILTROS_OPT_IN.filter(
+    (clave) => absorbidas.length > 0 && absorbidas.every((item) => item.optInFilterKeys?.includes(clave)),
+  );
 }
 
 /**

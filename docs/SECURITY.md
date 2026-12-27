@@ -94,6 +94,7 @@ propios (`backup.yml`, `BACKUP_ENCRYPTION_KEY`, bucket S3/R2) se retiraron el
 - **Firma (`shared/signing.py`)**: sin `SIGNING_KEYS_JSON` ni `SIGNING_KEY` (del entorno o de `settings`), solo `ENV=dev` firma con una clave efímera; en prod/staging `sign`/`verify` lanzan `RuntimeError`. Antes caía a una clave derivada del PID, que cualquiera calcula.
 - **TLS del MCP**: `MCP_DATABASE_URL` cumple la misma política de `sslmode` que `DATABASE_URL` (sin `sslmode`, `disable`, `allow` o `prefer` es un error de arranque en prod/staging o con host remoto; `verify-full` es lo que pide el runbook). `require`/`verify-ca` cifran pero no verifican el nombre del servidor: igual que en `DATABASE_URL`, no se rechazan.
 - **Redis**: `redis://` hacia un host público avisa al arrancar (usa `rediss://`); `REDIS_PASSWORD` también llega al almacén de nonces OAuth (antes quedaba en `NOAUTH` y caía a memoria) y el registro del nonce es un único `SET NX`.
+- **MCP de clientes** (`MCP_CLIENTES_ENABLED`, apagado por defecto; [RFC](rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md)): `/equipo/mcp` es otro servidor MCP, con su ámbito, su audiencia y su registro de tools; una tool sin clasificar en `mcp_server/perfiles.py` impide arrancar. El token va ligado a persona y organización, y la pertenencia se comprueba en cada petición, sin caché.
 - **MCP**: las tools que pueden devolver texto de terceros (todas menos `describir_esquema`) declaran `open_world_hint` y su salida lleva `contenido_no_confiable: true`; el login rechaza cuentas con TOTP confirmado y cuentas ligadas a otro proveedor o `sub` ([ADR-037](adr/ADR-037-correo-acreditado-y-vinculacion-por-proveedor.md)) y el callback de Google exige la cookie que `/authorize` fijó en el mismo navegador; el DCR y `/authorize` tienen cuota por IP; `consultar_sql` impone 15 s si el rol llega sin `statement_timeout` y no transfiere `bytea` ni celdas sin tope. Detalle en [runbooks/mcp-interno.md](runbooks/mcp-interno.md) y [ADR-036](adr/ADR-036-acceso-interno-por-mcp.md).
 - **Modelos `.pkl`** (`joblib.load` ejecuta código): el `.pkl` y su `.sha256` salen de la misma Release, así que solo un pin **fuera de ella** impide que quien la controle sustituya los dos. Fijar `ML_MODEL_SHA256` y `ML_TECH_MODEL_SHA256` (sha256 del artefacto publicado) en el entorno de los jobs y de los servicios que cargan modelos; si el pin está, debe coincidir. Sin pin, el log trae `model_integrity.sin_pin_fuera_de_banda` (prod/staging) o `*.verificacion_circular` (al descargar).
 - **Imágenes**: Renovate propone los digests (`docker:pinDigests`) de los Dockerfile y del compose; la imagen de Grafana de `render.yaml` no la ve y se sube a mano junto con la del compose. Prometheus ya no arranca con `--web.enable-lifecycle`.
@@ -282,7 +283,9 @@ Decisión en [ADR-034](adr/ADR-034-rls-por-tenant.md); migración
    `new row violates row-level security policy`.
 
 Sin ámbito (scheduler, scripts, migraciones, backups) las políticas son paso
-franco: la variable no está, o está a `''`, y se ve todo. Las filas legadas
+franco: la variable no está, o está a `''`, y se ve todo. Tres tablas son
+estrictas y sin ámbito no enseñan ninguna fila: `pursuit_attachment_chunks`,
+`pursuit_cost_lines` y `organization_documents`. Las filas legadas
 con `organization_id NULL` siguen visibles desde cualquier ámbito. Una
 operación que deba cruzar organizaciones dentro de una petición acotada lo
 declara con `tenant_scope(None)` (hoy: `services/organizations.py::claim_legacy_scope`).
@@ -543,7 +546,7 @@ en el log — es un bug del llamante, no un motivo para perder el rastro.
 
 | Familia | Eventos | Dónde se escriben |
 |---|---|---|
-| `org.*` | `created`, `deleted`, `settings_updated`, `nifs_updated`, `capabilities_updated`, `member_added`, `member_role_changed`, `member_removed`, `ownership_transferred`, `left`, `invitation_sent`, `invitation_resent`, `invitation_revoked`, `invitation_accepted` | `api/routes/pursuits.py`, `organization_settings.py`, `organizations_capacidad.py` |
+| `org.*` | `created`, `deleted`, `settings_updated`, `nifs_updated`, `capabilities_updated`, `member_added`, `member_role_changed`, `member_removed`, `ownership_transferred`, `left`, `invitation_sent`, `invitation_resent`, `invitation_revoked`, `invitation_accepted`, `mcp_client_connected`, `mcp_client_disconnected`, `document_uploaded`, `document_updated`, `document_deleted` | `api/routes/pursuits.py`, `organization_settings.py`, `organizations_capacidad.py`, `_me_cuenta.py` y `mcp_server/auth/proveedor.py`; los de la biblioteca de documentos, `db/repositories/organization_documents.py`, en la misma transacción que el cambio y con el id y el tipo, nunca el título ni el nombre del fichero |
 | `auth.*` | `login_success`, `login_failed`, `logout`, `logout_all`, `password_reset_requested`, `password_reset_completed`, `password_changed`, `totp_enabled`, `totp_disabled`, `totp_recovery_codes_regenerated`, `session_revoked`, `mcp_client_revoked` | `api/routes/auth.py`, `api/routes/me.py`, `api/routes/_me_cuenta.py` y `services/password_reset.py` (la solicitud de recuperación, que se registra después de responder) |
 | `api_key.*` | `created`, `rotated`, `revoked` | `api/routes/_me_keys.py` las personales y `api/routes/organization_api_keys.py` las de organización (con `resource=org:<id>`); `revoked` también lo emite la revocación por Secret Scanning de GitHub (`api/routes/security.py`) |
 | `export.*` | `downloaded`, `calendar_link_created` | `api/routes/exports.py` |

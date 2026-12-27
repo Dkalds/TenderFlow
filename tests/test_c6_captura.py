@@ -643,8 +643,12 @@ class TestAdjuntosPropios:
     def test_sin_bucket_no_se_acepta_la_subida(self) -> None:
         """`NullObjectStore.put` no lanza: aceptar sería prometer una descarga."""
         import api.routes.pursuits as mod
+        from api.routes._ficheros import errores_de_fichero
+        from api.routes._pursuits_adjuntos import _errores_de_adjunto
 
-        fuente = inspect.getsource(mod.post_pursuit_adjunto)
+        assert "with _errores_de_adjunto():" in inspect.getsource(mod.post_pursuit_adjunto)
+        assert "with errores_de_fichero():" in inspect.getsource(_errores_de_adjunto)
+        fuente = inspect.getsource(errores_de_fichero)
         assert "AttachmentStoreUnavailable" in fuente
         assert "status_code=503" in fuente
 
@@ -713,7 +717,9 @@ class TestAdjuntosPropios:
     def test_subir_no_necesita_python_multipart(self) -> None:
         """D31 no pre-autoriza esa dependencia; el cuerpo crudo evita añadirla."""
         import api.routes.pursuits as mod
+        from api.routes._ficheros import leer_fichero
 
         fuente = inspect.getsource(mod.post_pursuit_adjunto)
         assert "UploadFile" not in fuente
-        assert "await request.body()" in fuente
+        assert "await leer_fichero(request)" in fuente
+        assert "await request.body()" in inspect.getsource(leer_fichero)

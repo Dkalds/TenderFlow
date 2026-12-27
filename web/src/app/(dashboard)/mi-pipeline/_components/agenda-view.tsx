@@ -21,6 +21,7 @@
  */
 
 import { PanelError } from "@/components/console/panel";
+import { PaginaPliegoDialog } from "@/components/pliego/pagina-pliego-dialog";
 import { CalendarioSuscripcion } from "@/components/pursuits/calendario-suscripcion";
 import { useAgenda } from "../_hooks/use-agenda";
 import { AgendaContadores } from "./agenda/agenda-contadores";
@@ -66,6 +67,13 @@ export default function AgendaView() {
         onCancelar={agenda.cancelarRetirada}
         onConfirmar={(seleccion) => void agenda.confirmarRetirada(seleccion)}
       />
+      {agenda.citaAbierta?.cita && (
+        <PaginaPliegoDialog
+          licitacionId={agenda.citaAbierta.expediente_pliego}
+          cita={agenda.citaAbierta.cita}
+          onClose={agenda.cerrarCita}
+        />
+      )}
     </div>
   );
 }

@@ -244,6 +244,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
                       onSeguir: () => void agenda.seguir(item),
                       onDescartar: () => agenda.descartar(item),
                       onCompletar: () => agenda.completarTarea(item),
+                      onVerCita: () => agenda.verCita(item),
                       onEditarAccion: () => {
                         agenda.setSelected(index);
                         agenda.editarAccion(item);

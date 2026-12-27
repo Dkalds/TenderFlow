@@ -591,7 +591,12 @@ def test_callback_de_google_muestra_consentimiento_y_confirma(
             )
 
         async def confirmar_consentimiento(
-            self, token: str, *, aprobar: bool, codigo_totp: str | None = None
+            self,
+            token: str,
+            *,
+            aprobar: bool,
+            codigo_totp: str | None = None,
+            organization_id: int | None = None,
         ) -> str:
             recibido.append(("confirmar", token, aprobar, codigo_totp))
             return "http://localhost:3000/cb?code=c0d1g0&state=s"

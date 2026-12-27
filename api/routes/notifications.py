@@ -88,6 +88,13 @@ class AlertItem(BaseModel):
     #: Oportunidad de la organización sobre ese expediente, si existe: la
     #: campana enlaza a ``/oportunidades/{pursuit_id}`` en vez de al inspector.
     pursuit_id: int | None = None
+    destino: str | None = Field(
+        default=None,
+        description=(
+            "Ruta de la consola del aviso que no trata de un expediente: el segmento "
+            "en Renovaciones de `renovacion_segmento`. Nula en los demás."
+        ),
+    )
     read: bool = False
 
 
@@ -160,6 +167,7 @@ def _alerta(fila: dict[str, Any]) -> AlertItem:
         licitacion_id=fila.get("licitacion_id"),
         rule_id=fila.get("rule_id"),
         pursuit_id=fila.get("pursuit_id"),
+        destino=fila.get("destino"),
         read=fila.get("read_at") is not None,
     )
 

@@ -17,11 +17,12 @@ from fastapi import (
 )
 from pydantic import BaseModel, Field
 
-from api.concurrency import run_db
+from api.concurrency import run_cpu, run_db
 from api.identidad import id_vigente, resolver_id_externo
 from api.routes.dual_auth import require_any_auth
 from api.routes.licitaciones._base import _doc_repo
 from observability.logging import get_logger
+from services.cambios_pliego import CambiosPliego, comparar_material, leer_material
 from services.rag.paginas import PaginaDocumento, get_pagina
 from services.reportes_dato import COLA_POR_TIPO, TipoReporte, registrar_reporte
 from shared.dto import (
@@ -107,6 +108,27 @@ async def get_documentos(
         id_externo=id_externo,
         items=[DocumentoSummary.model_validate(d) for d in items],
     )
+
+
+@router.get(
+    "/licitaciones/{id_externo:path}/cambios-pliego",
+    summary="Qué cambió en el pliego y en el anuncio desde que se publicó",
+    responses={401: {"description": "Autenticación inválida"}},
+)
+async def get_cambios_pliego(
+    _ctx: Principal = Depends(require_any_auth),
+    id_externo: str = Depends(resolver_id_externo),
+) -> CambiosPliego:
+    """CU-47: cada documento rectificado frente a la versión que sustituyó.
+
+    Cláusulas añadidas, quitadas y modificadas con la página de cada versión,
+    los documentos que llegaron después sin sustituir a ninguno y los cambios de
+    fecha límite e importe del anuncio. Lo que no se puede emparejar o comparar
+    sale dicho, no omitido.
+    """
+    material = await run_db(leer_material, id_externo)
+    # `difflib` sobre pliegos de cientos de páginas: fuera del pool de lecturas.
+    return await run_cpu(comparar_material, material)
 
 
 class ReporteDatoBody(BaseModel):

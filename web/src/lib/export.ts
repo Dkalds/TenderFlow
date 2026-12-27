@@ -184,6 +184,8 @@ export type RecursoDescargaLocal =
   // poder explicar un 404 (guion no generado para el pliego vigente) en vez
   // del mensaje genérico de exportación de `triggerDownload`.
   | "guion"
+  // CU-46: el DEUC y los anexos rellenos, en Word.
+  | "documento-kit"
   // El rastro de auditoría de la organización (Equipo → Actividad): el CSV lo
   // arma la API, pero se descarga por aquí para avisar si llegó al tope de
   // filas de una página.

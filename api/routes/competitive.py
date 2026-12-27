@@ -25,6 +25,7 @@ batallas, socios) no se cachea aquí.
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
@@ -67,6 +68,7 @@ from services.competitive.renovaciones import (
 )
 from services.competitive.socios import SugerenciaSocios, socios_del_segmento
 from services.organizations import OrganizationAccessError
+from services.segmento_renovaciones import Segmento
 from shared.cache import ainvalidate_organization_scoped
 from shared.dto import (
     MAX_PAGE_LIMIT,
@@ -108,6 +110,51 @@ def _split_int_filter(value: str | None) -> list[int] | None:
 # ── Renovaciones ──────────────────────────────────────────────────────────
 
 
+def _segmento(
+    q: str | None = Query(
+        None, max_length=200, description="Palabras del anuncio o del órgano; casan todas"
+    ),
+    ccaa: str | None = Query(None, max_length=500, description="CCAA separadas por comas"),
+    tecnologia: str | None = Query(
+        None,
+        max_length=200,
+        description="Tecnología(s) separadas por comas (filtro global)",
+    ),
+    provincia: str | None = Query(
+        None, max_length=200, description="Provincias separadas por comas"
+    ),
+    procedimiento: str | None = Query(
+        None, max_length=100, description="Códigos CODICE de procedimiento separados por comas"
+    ),
+    cpv: str | None = Query(None, max_length=20, description="Prefijo CPV"),
+    organo: str | None = Query(None, max_length=300, description="Órgano de contratación"),
+    tipo_contrato: str | None = Query(None, max_length=50),
+    min_importe: float | None = Query(
+        None, ge=0, description="Importe de adjudicación mínimo, sin IVA"
+    ),
+    max_importe: float | None = Query(
+        None, ge=0, description="Importe de adjudicación máximo, sin IVA"
+    ),
+) -> Segmento:
+    """Los filtros de las dos rutas: los criterios de una regla de seguimiento."""
+
+    def _uno(valor: str | None) -> str | None:
+        return (valor or "").strip() or None
+
+    return Segmento(
+        q=_uno(q),
+        cpv=_uno(cpv),
+        organo=_uno(organo),
+        tipo_contrato=_uno(tipo_contrato),
+        ccaas=tuple(_split_filter(ccaa) or ()),
+        tecnologias=tuple(_split_filter(tecnologia) or ()),
+        provincias=tuple(_split_filter(provincia) or ()),
+        procedimientos=tuple(_split_filter(procedimiento) or ()),
+        min_importe=min_importe,
+        max_importe=max_importe,
+    )
+
+
 @router.get("/renovaciones", summary="Contratos que vencen próximamente")
 @cache_response(ttl=300, user_scoped=False)
 async def get_renovaciones(
@@ -117,13 +164,7 @@ async def get_renovaciones(
         6, ge=1, le=HORIZONTE_RENOVACIONES_MAX_MESES, description="Horizonte en meses"
     ),
     empresa_id: int | None = Query(None),
-    ccaa: str | None = Query(None, max_length=50),
-    tecnologia: str | None = Query(
-        None,
-        max_length=200,
-        description="Tecnología(s) separadas por comas (filtro global)",
-    ),
-    min_importe: float | None = Query(None, ge=0),
+    segmento: Segmento = Depends(_segmento),
     order_by: Literal["fecha", "score"] = Query(
         "fecha",
         description=(
@@ -144,11 +185,9 @@ async def get_renovaciones(
     """Pipeline de renovaciones: cada fila es un contrato-adjudicatario con
     fecha de fin efectiva (explícita o calculada con la duración CODICE)."""
     filtros = FiltrosRenovaciones(
+        **asdict(segmento),
         months=months,
         empresa_id=empresa_id,
-        ccaa=ccaa or None,
-        tecnologias=tuple(_split_filter(tecnologia) or ()),
-        min_importe=min_importe,
         order_by=order_by,
         limit=limit,
         offset=offset,
@@ -160,15 +199,11 @@ async def get_renovaciones(
 @cache_response(ttl=300, user_scoped=False)
 async def get_renovaciones_resumen(
     months: int = Query(12, ge=1, le=HORIZONTE_RENOVACIONES_MAX_MESES),
-    tecnologia: str | None = Query(
-        None,
-        max_length=200,
-        description="Tecnología(s) separadas por comas (filtro global)",
-    ),
+    segmento: Segmento = Depends(_segmento),
     _ctx: Principal = Depends(require_any_auth),
 ) -> RenovacionesResumenResult:
-    tecnologias = tuple(_split_filter(tecnologia) or ())
-    return await run_db(cartera_en_juego, months=months, tecnologias=tecnologias)
+    """La cartera por empresa y los totales, con los mismos filtros que el listado."""
+    return await run_db(cartera_en_juego, months=months, segmento=segmento)
 
 
 # ── Bajas ─────────────────────────────────────────────────────────────────

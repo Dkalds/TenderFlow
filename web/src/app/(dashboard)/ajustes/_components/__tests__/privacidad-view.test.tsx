@@ -1,7 +1,7 @@
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import { crearQueryClientDePrueba } from "@/test/query-client";
 
 vi.mock("@/lib/toast", () => ({
@@ -22,6 +22,7 @@ function renderVista() {
 }
 
 afterEach(() => {
+  onlineManager.setOnline(true);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -81,6 +82,61 @@ describe("Privacidad", () => {
   it("advierte de que el borrado no se puede deshacer", () => {
     renderVista();
     expect(screen.getByText(/No se puede deshacer/)).toBeInTheDocument();
+    // Qué se borra y qué queda, sin prometer de más.
+    expect(screen.getByText(/las copias que añadiste a tus oportunidades/)).toBeInTheDocument();
+    expect(screen.getByText(/Los demás adjuntos de tus oportunidades no se borran/)).toBeInTheDocument();
+  });
+
+  /** Monta la vista con otra consulta viva, como la campana, y elimina la cuenta. */
+  function eliminarCon(respuesta: Response) {
+    const consulta = vi.fn().mockResolvedValue(1);
+    const irA = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(respuesta));
+    vi.stubGlobal("location", {
+      pathname: "/ajustes",
+      set href(destino: string) {
+        irA(destino);
+      },
+    });
+    const cliente = crearQueryClientDePrueba();
+    render(
+      <QueryClientProvider client={cliente}>
+        <PrivacidadView />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(screen.getByLabelText(/para confirmar/), { target: { value: "ana@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: /Eliminar mi cuenta definitivamente/ }));
+    return { cliente, consulta, irA };
+  }
+  const json = (cuerpo: object, status = 200) =>
+    new Response(JSON.stringify(cuerpo), { status, headers: { "Content-Type": "application/json" } });
+
+  it("si quedan documentos sin borrar lo dice y no se va a /login hasta que la persona quiera", async () => {
+    const message = "Quedan documentos de tu biblioteca personal sin borrar (2).";
+    const { cliente, consulta, irA } = eliminarCon(json({ status: "ok", message, documentos_sin_borrar: 2 }));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Eliminar mi cuenta definitivamente/ })).not.toBeInTheDocument();
+    // La sesión ya no existe: una consulta de fondo daría 401 y la sacaría de aquí.
+    void cliente.fetchQuery({ queryKey: ["campana"], queryFn: consulta });
+    await Promise.resolve();
+    expect(consulta).not.toHaveBeenCalled();
+    expect(irA).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Salir" }));
+    expect(irA).toHaveBeenCalledWith("/login");
+  });
+
+  it("si se borró todo, va a /login directamente", async () => {
+    const { irA } = eliminarCon(json({ status: "ok", message: "Listo.", documentos_sin_borrar: 0 }));
+    await waitFor(() => expect(irA).toHaveBeenCalledWith("/login"));
+  });
+
+  it("si el borrado se rechaza, el resto de la pantalla vuelve a consultar", async () => {
+    const { cliente, consulta } = eliminarCon(json({ detail: "Traspasa la propiedad." }, 409));
+    expect(await screen.findByText(/Traspasa la propiedad/)).toBeInTheDocument();
+    await cliente.fetchQuery({ queryKey: ["campana"], queryFn: consulta });
+    expect(consulta).toHaveBeenCalled();
   });
 
   it("el borrado viaja con CSRF y con la confirmación que exige la API", async () => {

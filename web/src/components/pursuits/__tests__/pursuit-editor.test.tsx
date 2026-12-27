@@ -83,7 +83,7 @@ describe("PursuitEditor responsible-person selector", () => {
     render(<PursuitEditor pursuit={{ ...basePursuit, responsible_user_id: 5 }} />);
 
     // Sin cambios no hay nada que guardar: se toca otro campo.
-    fireEvent.change(screen.getByLabelText("Oferta prevista (€)"), { target: { value: "90000" } });
+    fireEvent.change(screen.getByLabelText("Oferta prevista, sin IVA (€)"), { target: { value: "90000" } });
     fireEvent.click(screen.getByRole("button", { name: /Guardar cambios/ }));
 
     await vi.waitFor(() =>
@@ -99,7 +99,7 @@ describe("PursuitEditor — solo lo que la fase admite", () => {
     expect(guardar).toBeDisabled();
     expect(screen.getByText("Sin cambios que guardar.")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Oferta prevista (€)"), { target: { value: "90000" } });
+    fireEvent.change(screen.getByLabelText("Oferta prevista, sin IVA (€)"), { target: { value: "90000" } });
     expect(guardar).toBeEnabled();
   });
 

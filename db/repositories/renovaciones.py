@@ -24,10 +24,15 @@ lo que veía el usuario cuando la tabla se reordenaba en cliente sobre las
 
 from __future__ import annotations
 
+from collections.abc import Collection, Sequence
 from typing import Literal, TypedDict
 
+from sqlalchemy import ARRAY, Text, any_, literal, select, union_all
+
 from db.database import connect_read
+from db.models import compile_query, licitaciones
 from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.licitaciones.filtros import Clausula
 from db.sql_fragments import (
     CON_FECHA_FIN_SQL,
     exclude_duplicados_sql,
@@ -190,6 +195,53 @@ def score_oportunidad_sql(dias_restantes_expr: str) -> str:
     )
 
 
+def _ventana_sql() -> str:
+    """Qué es un contrato que vence en la ventana. Un ``%s``: los meses.
+
+    Lo comparten el listado, sus dos agregados y los avisos por segmento: con
+    una copia en cada uno, el correo contaría contratos que la pantalla no
+    enseña.
+    """
+    return (
+        f"{fecha_fin_sql()} {rango_vencimiento_sql()} AND {CON_FECHA_FIN_SQL} "
+        f"AND {exclude_duplicados_sql()} AND {exclude_ted_pendiente_sql()}"
+    )
+
+
+def _filtros_sql(
+    *,
+    tecnologias: list[str] | None,
+    min_importe: float | None,
+    max_importe: float | None,
+    segmento: Sequence[Clausula],
+) -> tuple[str, list[object]]:
+    """Los filtros comunes al listado y a sus agregados, como `` AND …``.
+
+    El importe es el de la **adjudicación** (sin IVA), no el de licitación: es
+    el del contrato que vence. ``segmento`` son cláusulas sobre ``licitaciones``
+    —las de una regla de seguimiento, ``services/segmento_renovaciones.py``— y
+    entran como subconsulta porque nombran la tabla sin alias.
+    """
+    sql = ""
+    params: list[object] = []
+    tecnologias = [t for t in (tecnologias or []) if t]
+    if tecnologias:
+        # En el CSV de la fila, no con `IN`: «ERP,SAP» también es SAP.
+        sql += f" AND {tecnologia_en_csv_sql('l.tecnologia', n=len(tecnologias))}"
+        params.extend(tecnologias)
+    if min_importe is not None:
+        sql += " AND a.importe_adjudicado >= %s"
+        params.append(min_importe)
+    if max_importe is not None:
+        sql += " AND a.importe_adjudicado <= %s"
+        params.append(max_importe)
+    if segmento:
+        subconsulta, valores = compile_query(select(licitaciones.c.id_externo).where(*segmento))
+        sql += f" AND l.id_externo IN ({subconsulta})"
+        params.extend(valores)
+    return sql, params
+
+
 def proximas_renovaciones(
     *,
     months_ahead: int = 6,
@@ -197,6 +249,8 @@ def proximas_renovaciones(
     ccaa: str | None = None,
     tecnologias: list[str] | None = None,
     min_importe: float | None = None,
+    max_importe: float | None = None,
+    segmento: Sequence[Clausula] = (),
     order_by: OrderBy = "fecha",
     limit: int = 200,
     offset: int = 0,
@@ -264,10 +318,7 @@ def proximas_renovaciones(
         LEFT JOIN predicciones_retencion pr ON pr.licitacion_id = a.licitacion_id
                                            AND pr.empresa_id = a.empresa_id
         {ficha_join}
-        WHERE {fecha_fin} {rango_vencimiento_sql()}
-          AND {CON_FECHA_FIN_SQL}
-          AND {exclude_duplicados_sql()}
-          AND {exclude_ted_pendiente_sql()}
+        WHERE {_ventana_sql()}
     """
     params: list[object] = [months_ahead]
     if empresa_id is not None:
@@ -276,16 +327,14 @@ def proximas_renovaciones(
     if ccaa:
         sql += " AND l.ccaa = %s"
         params.append(ccaa)
-    tecnologias = [t for t in (tecnologias or []) if t]
-    if tecnologias:
-        # En el CSV de la fila, no con `IN`: «ERP,SAP» también es SAP. El
-        # resumen y los totales de `services/competitive/renovaciones.py`
-        # filtran con el mismo fragmento.
-        sql += f" AND {tecnologia_en_csv_sql('l.tecnologia', n=len(tecnologias))}"
-        params.extend(tecnologias)
-    if min_importe is not None:
-        sql += " AND a.importe_adjudicado >= %s"
-        params.append(min_importe)
+    filtros, valores = _filtros_sql(
+        tecnologias=tecnologias,
+        min_importe=min_importe,
+        max_importe=max_importe,
+        segmento=segmento,
+    )
+    sql += filtros
+    params.extend(valores)
     if order_by == "score":
         # `a.id` cierra el desempate: sin él dos filas con el mismo score y el
         # mismo vencimiento pueden alternar de página en página bajo LIMIT/OFFSET.
@@ -307,7 +356,12 @@ def proximas_renovaciones(
 
 
 def resumen_por_empresa(
-    *, months_ahead: int = 12, tecnologias: list[str] | None = None
+    *,
+    months_ahead: int = 12,
+    tecnologias: list[str] | None = None,
+    min_importe: float | None = None,
+    max_importe: float | None = None,
+    segmento: Sequence[Clausula] = (),
 ) -> list[CarteraEmpresaFila]:
     """Vencimientos de la ventana agregados por empresa (top 100 por importe).
 
@@ -325,17 +379,16 @@ def resumen_por_empresa(
         FROM adjudicaciones a
         JOIN licitaciones l ON l.id_externo = a.licitacion_id
         LEFT JOIN empresas e ON e.empresa_id = a.empresa_id
-        WHERE {fecha_fin} {rango_vencimiento_sql()}
-          AND {CON_FECHA_FIN_SQL}
-          AND {exclude_duplicados_sql()}
-          AND {exclude_ted_pendiente_sql()}
+        WHERE {_ventana_sql()}
     """
-    params: list[object] = [months_ahead]
-    tecnologias = [t for t in (tecnologias or []) if t]
-    if tecnologias:
-        # El fragmento del listado (`proximas_renovaciones`): «ERP,SAP» es SAP.
-        sql += f" AND {tecnologia_en_csv_sql('l.tecnologia', n=len(tecnologias))}"
-        params.extend(tecnologias)
+    filtros, valores = _filtros_sql(
+        tecnologias=tecnologias,
+        min_importe=min_importe,
+        max_importe=max_importe,
+        segmento=segmento,
+    )
+    params: list[object] = [months_ahead, *valores]
+    sql += filtros
     sql += """
         GROUP BY a.empresa_id, empresa
         ORDER BY importe_en_juego DESC
@@ -351,6 +404,9 @@ def totales_ventana(
     tecnologias: list[str] | None,
     riesgo_alto: float,
     dias_caliente: int,
+    min_importe: float | None = None,
+    max_importe: float | None = None,
+    segmento: Sequence[Clausula] = (),
 ) -> list[TotalesVentanaFila]:
     """Las cuatro cifras del panel sobre el dataset completo (cero o una fila).
 
@@ -374,16 +430,110 @@ def totales_ventana(
         JOIN licitaciones l ON l.id_externo = a.licitacion_id
         LEFT JOIN predicciones_retencion pr ON pr.licitacion_id = a.licitacion_id
                                            AND pr.empresa_id = a.empresa_id
-        WHERE {fecha_fin} {rango_vencimiento_sql()}
-          AND {CON_FECHA_FIN_SQL}
-          AND {exclude_duplicados_sql()}
-          AND {exclude_ted_pendiente_sql()}
+        WHERE {_ventana_sql()}
     """
-    params: list[object] = [riesgo_alto, riesgo_alto, dias_caliente, months_ahead]
-    tecnologias = [t for t in (tecnologias or []) if t]
-    if tecnologias:
-        # El fragmento del listado (`proximas_renovaciones`): «ERP,SAP» es SAP.
-        sql += f" AND {tecnologia_en_csv_sql('l.tecnologia', n=len(tecnologias))}"
-        params.extend(tecnologias)
+    filtros, valores = _filtros_sql(
+        tecnologias=tecnologias,
+        min_importe=min_importe,
+        max_importe=max_importe,
+        segmento=segmento,
+    )
+    sql += filtros
+    params: list[object] = [riesgo_alto, riesgo_alto, dias_caliente, months_ahead, *valores]
     with connect_read() as c:
         return typed_rows(TotalesVentanaFila, rows_to_dicts(c.execute(sql, params)))
+
+
+# ── Avisos por segmento ───────────────────────────────────────────────────
+# Los lee `services/avisos_renovacion_segmento.py` una vez al día: la ventana
+# entera en una consulta y, aparte, qué regla casa con qué contratos.
+
+
+class VencimientoVentana(TypedDict):
+    """Un contrato-adjudicatario de :func:`vencimientos_de_la_ventana`."""
+
+    licitacion_id: str
+    titulo: str | None
+    organo: str | None
+    empresa: str | None
+    importe_adjudicado: float | None
+    fecha_fin: str
+    fecha_fin_origen: str
+
+
+def vencimientos_de_la_ventana(*, months_ahead: int) -> list[VencimientoVentana]:
+    """**Todos** los contratos que vencen en la ventana, sin tope ni paginación.
+
+    Es el mismo conjunto que :func:`totales_ventana` cuenta: solo expedientes
+    del universo tecnológico con de qué calcular la fecha, del orden de mil al
+    año. El ``LIMIT`` del listado dejaría sin aviso a los últimos.
+    """
+    sql = f"""
+        SELECT a.licitacion_id,
+               l.titulo,
+               l.organo_contratacion AS organo,
+               COALESCE(e.nombre_canonico, a.nombre) AS empresa,
+               a.importe_adjudicado,
+               {fecha_fin_sql()} AS fecha_fin,
+               {fecha_fin_origen_sql()} AS fecha_fin_origen
+        FROM adjudicaciones a
+        JOIN licitaciones l ON l.id_externo = a.licitacion_id
+        LEFT JOIN empresas e ON e.empresa_id = a.empresa_id
+        WHERE {_ventana_sql()}
+        ORDER BY fecha_fin, a.licitacion_id, a.id
+    """
+    meses = max(1, min(int(months_ahead), HORIZONTE_RENOVACIONES_MAX_MESES))
+    with connect_read() as c:
+        return typed_rows(VencimientoVentana, rows_to_dicts(c.execute(sql, [meses])))
+
+
+def casan_con_segmentos(
+    segmentos: Sequence[Sequence[Clausula]], licitacion_ids: Collection[str]
+) -> list[set[str]]:
+    """Cuáles de ``licitacion_ids`` casan con cada segmento, en una consulta.
+
+    Un ``UNION ALL`` con una rama por segmento, acotadas todas por clave a los
+    expedientes de la ventana: sin esa cota cada rama buscaría en todo el corpus.
+    Un segmento sin cláusulas (solo importe) casa con todos.
+    """
+    if not segmentos or not licitacion_ids:
+        return [set() for _ in segmentos]
+    # Un array y no un `IN`: un marcador por expediente y rama agotaría los
+    # 65.535 parámetros de una sentencia.
+    ids = literal(list(licitacion_ids), ARRAY(Text))
+    casan: list[set[str]] = [set() for _ in segmentos]
+    ramas = [
+        select(literal(i).label("segmento"), licitaciones.c.id_externo).where(
+            licitaciones.c.id_externo == any_(ids), *clausulas
+        )
+        for i, clausulas in enumerate(segmentos)
+    ]
+    sql, params = compile_query(union_all(*ramas) if len(ramas) > 1 else ramas[0])
+    with connect_read() as c:
+        for indice, id_externo in c.execute(sql, params).fetchall():
+            casan[int(indice)].add(str(id_externo))
+    return casan
+
+
+def cartera_con_aviso(
+    organization_ids: Collection[int], licitacion_ids: Collection[str]
+) -> set[tuple[int, str]]:
+    """Pares ``(organización, contrato)`` de la cartera propia cuyo fin avisa a alguien.
+
+    ``pursuit.cartera_vence`` sale de la fecha de fin de la cartera y va solo al
+    responsable de la oportunidad: sin fecha, sin responsable o con uno que ya
+    no está en la organización, ese aviso no le llega a nadie del equipo.
+    """
+    if not organization_ids or not licitacion_ids:
+        return set()
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT cc.organization_id, cc.licitacion_id FROM contratos_cartera cc "
+            "JOIN pursuits p ON p.id = cc.pursuit_id "
+            "JOIN organization_memberships m ON m.organization_id = cc.organization_id "
+            " AND m.user_id = p.responsible_user_id AND m.status = 'active' "
+            "WHERE cc.organization_id = ANY(%s) AND cc.licitacion_id = ANY(%s) "
+            "  AND cc.fecha_fin_efectiva IS NOT NULL",
+            (list(organization_ids), list(licitacion_ids)),
+        ).fetchall()
+    return {(int(org), str(lic)) for org, lic in filas}

@@ -186,7 +186,24 @@ export const probabilidadesEtapa = esquemaDeDto("OrganizationSettings")(
     "procedimientos_excluidos",
     // Se fija en Dirección, junto a la cifra que se compara con él.
     "objetivo_anual_eur",
+    // Tiene su propia tarjeta en Equipo › Organización.
+    "datos_licitador",
   ],
+);
+
+/** Datos con los que se rellenan los documentos del kit (`shared/dto/organizaciones.py::DatosLicitador`). */
+export const datosLicitador = esquemaDeDto("DatosLicitador")(
+  {
+    domicilio: textoOpcional(300),
+    persona_contacto: textoOpcional(200),
+    telefono: textoOpcional(40),
+    email: z.union([z.literal(""), correo], "Ese correo no parece válido."),
+    // Vacío es «sin declarar», que no es lo mismo que «no».
+    pyme: z.enum(["", "si", "no"]),
+    firmante_nombre: textoOpcional(200),
+    firmante_cargo: textoOpcional(200),
+  },
+  [],
 );
 
 /* -------------------------------------------------------------- Oportunidad */
@@ -337,6 +354,7 @@ export const CONTRATOS_DE_FORMULARIO: Readonly<Record<string, ContratoDto>> = {
   claveDeOrganizacion: claveDeOrganizacion.contrato,
   invitacion: invitacion.contrato,
   probabilidadesEtapa: probabilidadesEtapa.contrato,
+  datosLicitador: datosLicitador.contrato,
   oportunidad: oportunidad.contrato,
   webhook: webhook.contrato,
   cambioContrasena: cambioContrasena.contrato,

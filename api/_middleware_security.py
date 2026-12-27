@@ -90,13 +90,16 @@ class _MaxBodyMiddleware:
     Comprueba Content-Length (fast path) y acumula tamaño en streaming
     (slow path) sin buffering completo del body.
 
-    La subida de un adjunto es la única ruta cuyo cuerpo es un fichero: su tope
-    es el del adjunto. Con el de 1 MB, el 413 salía de aquí antes de llegar a
-    la ruta y ningún fichero mayor podía subirse.
+    Las subidas de un adjunto y de un documento de la biblioteca son las únicas
+    rutas cuyo cuerpo es un fichero: su tope es el del adjunto. Con el de 1 MB,
+    el 413 salía de aquí antes de llegar a la ruta y ningún fichero mayor podía
+    subirse.
     """
 
     _MAX_BYTES = 1 * 1024 * 1024  # 1 MB
-    _RUTA_ADJUNTOS = re.compile(r"^/api/v1/pursuits/\d+/adjuntos/?$")
+    _RUTA_FICHEROS = re.compile(
+        r"^/api/v1/(?:pursuits/\d+/adjuntos|organizations/\d+/documentos)/?$"
+    )
     # RFC 7807 como el resto de la API. El 413 se emite en ASGI crudo (el body
     # se corta antes de llegar al router, así que no hay exception handler que
     # lo formatee), pero el contrato que ve el cliente es el mismo: un
@@ -117,7 +120,7 @@ class _MaxBodyMiddleware:
 
         method = scope.get("method", "")
         max_bytes = self._MAX_BYTES
-        if method == "POST" and self._RUTA_ADJUNTOS.match(scope.get("path", "")):
+        if method == "POST" and self._RUTA_FICHEROS.match(scope.get("path", "")):
             max_bytes = _ADJUNTO_MAX_BYTES
 
         # Fast path: rechazar inmediatamente si Content-Length lo delata

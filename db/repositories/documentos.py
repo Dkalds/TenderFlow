@@ -469,6 +469,22 @@ class DocumentoMeta(TypedDict):
     retirado_at: str | None
 
 
+class VersionPliego(TypedDict):
+    """Una fila de :meth:`DocumentosRepository.versiones_del_pliego`."""
+
+    id: int
+    tipo: str
+    origen: str | None
+    uri: str
+    filename: str | None
+    status: str
+    sha256: str | None
+    #: Texto ISO: ``documentos.created_at`` no es ``timestamptz``.
+    created_at: str
+    #: Cuándo la fuente dejó de listarlo (ISO UTC), o ``None`` si sigue vigente.
+    retirado_at: str | None
+
+
 class ConvocatoriaPscp(TypedDict):
     """Una fila de :meth:`DocumentosRepository.pscp_para_documentos`."""
 
@@ -1524,6 +1540,41 @@ class DocumentosRepository:
             )
             return typed_rows(PaginaDocumento, rows_to_dicts(cur))
 
+    def versiones_del_pliego(self, licitacion_id: str) -> list[VersionPliego]:
+        """Los documentos del pliego, **también los retirados**, del más antiguo al más nuevo.
+
+        Para comparar una versión con la que la sustituyó hace falta lo que
+        :meth:`list_by_licitacion` no trae: la pasada que la escribió y la huella
+        del fichero. Las actas no son pliego y no salen.
+        """
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT d.id, d.tipo, d.origen, d.uri, d.filename, d.status, d.sha256, "
+                "d.created_at, "
+                "to_char(d.retirado_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') "
+                "AS retirado_at "
+                "FROM documentos d "
+                "WHERE d.licitacion_id = %s AND d.tipo = ANY(%s) "
+                f"ORDER BY {instante_sql('documentos', 'created_at', 'd')}, d.id",
+                (licitacion_id, list(TIPOS_PLIEGO)),
+            )
+            return typed_rows(VersionPliego, rows_to_dicts(cur))
+
+    def paginas_de(self, documento_ids: Sequence[int]) -> dict[int, list[PaginaDocumento]]:
+        """:meth:`list_pages` de varios documentos en una lectura; sin páginas, sin clave."""
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT documento_id, page_number, texto, start_offset, end_offset, ocr "
+                "FROM documento_pages WHERE documento_id = ANY(%s) "
+                "ORDER BY documento_id, page_number",
+                (list(documento_ids),),
+            )
+            filas = typed_rows(PaginaDocumento, rows_to_dicts(cur))
+        paginas: dict[int, list[PaginaDocumento]] = {}
+        for fila in filas:
+            paginas.setdefault(fila["documento_id"], []).append(fila)
+        return paginas
+
     def inicios_de_pagina(self, documento_id: int) -> list[tuple[int, int]]:
         """``[(start_offset, page_number)]`` del documento, sin el texto.
 
@@ -1539,13 +1590,39 @@ class DocumentosRepository:
         return [(int(inicio), int(pagina)) for inicio, pagina in filas]
 
     def list_pages_by_licitacion(
-        self, licitacion_id: str, *, tipos: frozenset[str] = TIPOS_PLIEGO
+        self,
+        licitacion_id: str,
+        *,
+        tipos: frozenset[str] = TIPOS_PLIEGO,
+        incluir_retirados: bool = False,
     ) -> list[PaginaConCita]:
         """Páginas de los documentos de una licitación, con metadatos de cita.
 
         Por defecto solo las de los pliegos (:data:`TIPOS_PLIEGO`): la ficha, la
         señal tecnológica y el guion de oferta leen pliegos y no deben ver el
         acta de la mesa (spec §3.3). Quien lee actas pide ``tipos={TIPO_ACTA}``.
+
+        ``incluir_retirados`` es para el visor de páginas, que abre la versión
+        sustituida al comparar; quien alimenta la ficha o el asistente no lo pide.
+        """
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT dp.documento_id, dp.page_number, dp.texto, "
+                "dp.start_offset, dp.end_offset, dp.ocr, d.tipo, d.filename, d.uri "
+                "FROM documento_pages dp "
+                "JOIN documentos d ON d.id = dp.documento_id "
+                "WHERE d.licitacion_id = %s AND d.tipo = ANY(%s) "
+                "AND (%s OR d.retirado_at IS NULL) "
+                "ORDER BY d.id, dp.page_number",
+                (licitacion_id, list(tipos), incluir_retirados),
+            )
+            return typed_rows(PaginaConCita, rows_to_dicts(cur))
+
+    def paginas_con_anexo(self, licitacion_id: str) -> list[PaginaConCita]:
+        """Las páginas de los pliegos que nombran un anexo, para buscar sus modelos.
+
+        El filtro va en SQL: un pliego trae cientos de páginas y los modelos
+        están en unas pocas.
         """
         with connect_read() as c:
             cur = c.execute(
@@ -1554,8 +1631,9 @@ class DocumentosRepository:
                 "FROM documento_pages dp "
                 "JOIN documentos d ON d.id = dp.documento_id "
                 "WHERE d.licitacion_id = %s AND d.tipo = ANY(%s) AND d.retirado_at IS NULL "
+                "AND dp.texto ILIKE '%%anexo%%' "
                 "ORDER BY d.id, dp.page_number",
-                (licitacion_id, list(tipos)),
+                (licitacion_id, list(TIPOS_PLIEGO)),
             )
             return typed_rows(PaginaConCita, rows_to_dicts(cur))
 

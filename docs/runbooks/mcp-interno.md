@@ -10,6 +10,7 @@ alternativas: [ADR-036](../adr/ADR-036-acceso-interno-por-mcp.md). Diseño:
 | Servicio | Render, `tenderflow-mcp` (`render.yaml`), `python -m mcp_server` |
 | Host | `https://tenderflow-mcp.onrender.com` (`srv-db9cr1om7kps73ctg25g`) |
 | Endpoint MCP | `https://tenderflow-mcp.onrender.com/mcp` |
+| Endpoint de clientes | `https://tenderflow-mcp.onrender.com/equipo/mcp`, solo con `MCP_CLIENTES_ENABLED` (paso 5). **Apagado** |
 | Health / Ready / Metrics | `GET /healthz` → `{"ok": true}` · `GET /readyz` (pool `tenderflow_mcp`, caché 5 s) · `GET /metrics` (Prometheus, `metrics:read`) |
 | Callback / Consentimiento | `GET /oauth/google/callback` → pantalla `POST /oauth/consentimiento` (cliente, destino y TOTP si la cuenta lo tiene) |
 | Rol de BD de lectura | `tenderflow_mcp` (`scripts/setup_pg_role_mcp.sql`, generado) |
@@ -195,7 +196,49 @@ Google responde `redirect_uri_mismatch` en el login.
 
 ---
 
+### Paso 5 (opcional) — Abrirlo a clientes
+
+> **Apagado, pendiente de aprobar**: [RFC](../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md)
+> y la revisión de ADR-036. Sin `MCP_CLIENTES_ENABLED` la ruta `/equipo/mcp` no
+> existe (404) y nada de lo de arriba cambia.
+
+El mismo servicio atiende un segundo servidor MCP para clientes en
+`https://<host>/equipo/mcp`: seis herramientas de lectura sobre **una**
+organización, sin SQL ni esquema. Caso de uso: CU-50.
+
+1. En `tenderflow-mcp`: `MCP_CLIENTES_ENABLED=true` y redesplegar. Comprobar:
+   `curl -i https://<host>/equipo/mcp` → `401` cuyo `WWW-Authenticate` apunta a
+   `/.well-known/oauth-protected-resource/equipo/mcp`.
+2. Conectar una cuenta propia **que no sea admin** y ver que el asistente lista
+   `mi_agenda`, `mis_oportunidades`, `vencimientos_cartera`, `buscar_licitaciones`,
+   `buscar_en_pliegos` y `ficha_licitacion`, y ninguna más.
+3. En `tenderflow-api`: `MCP_CLIENTES_ENABLED=true` y `MCP_PUBLIC_URL` (la misma
+   del MCP). Desde ese momento sale en Ajustes › Claves de API. Antes no.
+
+**Alta de una persona.** La hace ella desde Ajustes. Tiene que poder entrar con
+Google con el mismo correo: `access_grants`, o `OAUTH_ALLOWED_EMAILS`/`_DOMAINS`
+**del servicio MCP**. Ajustes avisa si le falta, pero lo calcula con las variables
+de la API: si las listas difieren, manda la del MCP. Una cuenta vinculada a
+Microsoft no puede. ChatGPT necesita su callback en `MCP_REDIRECT_URIS_EXTRA`,
+como en el paso 4.
+
+**Apagarlo.** Quitar `MCP_CLIENTES_ENABLED` del servicio MCP: al reiniciar, la ruta
+desaparece y ningún token de cliente vale, ni para refrescar. Los de administración
+siguen igual. Quitarlo también de la API para que Ajustes deje de ofrecerlo. Si se
+vuelve a encender antes de 30 días, las conexiones que no se hayan revocado reviven.
+
+---
+
 ## 2. Revocar el acceso a una persona
+
+**Una conexión de cliente** (paso 5) la corta su dueño en Ajustes (Seguridad o
+Claves de API). También deja de valer en la petición siguiente, sin caché, si la persona sale de la
+organización, se desactiva su cuenta, pierde el acceso con Google o se borra la
+organización. Salir de la organización, o que la retiren, la revoca: si vuelve a ser
+miembro tiene que conectar y consentir otra vez. Cambiar de rol no la corta. Quien administra la
+organización no puede cortar la conexión de otro miembro sin sacarlo de ella; el
+operador, sí: `--listar` dice la organización de cada familia (`admin` si es de
+administración) y `--familia` corta esa sola.
 
 **Cortar sesiones ya abiertas** (pierde el portátil, cierra todo ahora):
 
@@ -295,7 +338,10 @@ Logs: Render → `tenderflow-mcp` → *Logs*. Los propios del MCP salen en JSON
 | Una tool de dominio responde «La consulta tardó más de 15 s y se cortó» | Sus lecturas por el pool de la app llevan el mismo techo de 15 s (`TECHO_SENTENCIA_MS` en `mcp_server/envoltura.py`): con 2 conexiones en el pool, dos llamadas lentas lo dejarían sin servicio | Acotar con filtros o con el `id_externo`; si una consulta concreta lo necesita a menudo, es un índice o un cambio en su repositorio |
 | `25006` (read-only) | Se intentó escribir; está bloqueado a propósito | — |
 | Error de conexión / agotado el pool | El rol tiene `CONNECTION LIMIT 5` y el pool llega a 5 | Esperar; si es continuo, mirar `pg_stat_activity` por `usename = 'tenderflow_mcp'` y consultas colgadas |
-| Llamadas con error de cuota | Rate limit por usuario: 60/min, 1 000/día | El mensaje dice cuánto esperar |
+| Llamadas con error de cuota | Rate limit por usuario: 60/min, 1 000/día. En `/equipo/mcp`: 30/min y 300/día por persona y organización, y 1 000/día por organización | El mensaje dice cuánto esperar |
+| `/equipo/mcp` responde 404 | `MCP_CLIENTES_ENABLED` no está en el servicio MCP | Paso 5 |
+| Un cliente recibe 401 en `/equipo/mcp` con el token recién emitido | Ya no es miembro activo de esa organización, su cuenta está desactivada, o perdió el acceso con Google. Con un token de `/mcp` la respuesta también es un rechazo: no son intercambiables | Mirar su membresía; `mcp.login_denegado` trae `clientes_apagado`, `sin_organizacion` u `organizacion_ajena` si falló al conectar |
+| El servicio no arranca: «La herramienta '…' no está en HERRAMIENTAS_POR_PERFIL» | Se registró una tool sin decidir quién la alcanza | Clasificarla en `mcp_server/perfiles.py`. En el perfil `cliente` solo si lee bajo la organización del token |
 | Una tool responde «Error interno» y `audit_log` trae `error = "interno: SalidaFueraDeEsquema"` | Lo que devolvió no casa con su `outputSchema` (el `TypedDict` `Salida*` de `mcp_server/tools/`); el log `mcp_tool_error_interno` lista los campos | Ajustar el `TypedDict` a la forma real; `tests/test_mcp_servidor_integration.py` llama a las seis con datos sembrados |
 | Las llamadas funcionan pero **no hay filas `mcp.*` en `audit_log`** | `AUDIT_HMAC_KEY` ausente o distinta (`log_action` no lanza: `audit_log_persist_failed` en logs) | Poner la clave de la API |
 | Render marca el deploy como fallido tras un health check | `/healthz` responde 421/404, o el arranque abortó por configuración | Ver los logs del arranque; ver sección 6 sobre el `Host` del health check |
@@ -348,6 +394,23 @@ FROM audit_log a
 WHERE a.action = 'mcp.consultar_sql' AND a.detail::json->>'error' IS NOT NULL
   AND a.created_at >= to_char(now() - interval '30 days', 'YYYY-MM-DD')
 GROUP BY 1 ORDER BY 2 DESC;
+```
+
+**Clientes.** Sus filas llevan en `detail` `perfil = "cliente"`, `organization_id` y
+`client_id`, y del texto libre que escribieron solo la longitud. Conectar y
+desconectar deja además `org.mcp_client_connected` y `org.mcp_client_disconnected`
+con `resource = org:<id>`, que es lo que ve la organización en Equipo › Actividad.
+
+```sql
+-- Uso por organización y persona en 7 días. Señales: una cuota agotada a diario,
+-- o `mcp.tool_desconocida` pidiendo herramientas de administración (suele ser un
+-- texto malicioso de un pliego que el asistente intentó obedecer).
+SELECT a.detail::json->>'organization_id' AS org, a.user_id, a.action, count(*) AS n,
+       count(*) FILTER (WHERE a.detail::json->>'error' IS NOT NULL) AS errores
+FROM audit_log a
+WHERE a.action LIKE 'mcp.%' AND a.detail::json->>'perfil' = 'cliente'
+  AND a.created_at >= to_char(now() - interval '7 days', 'YYYY-MM-DD')
+GROUP BY 1, 2, 3 ORDER BY n DESC;
 ```
 
 **`audit_log` es visible para el MCP.** Por decisión (todo visible salvo
