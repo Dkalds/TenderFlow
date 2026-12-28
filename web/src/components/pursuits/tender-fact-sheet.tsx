@@ -358,7 +358,8 @@ export function TenderFactSheetPanel({
               ) : null;
             })}
             <div className="border-divider flex items-center justify-between border-t pt-4">
-              <FeedbackButtons modo="ficha" />
+              {/* El de la ficha servida: en una republicación, el expediente original. */}
+              <FeedbackButtons modo="ficha" licitacionId={record.licitacion_id} />
               <Button variant="outline" size="sm" onClick={() => void requestExtraction()} disabled={extracting}>
                 {extracting && <Loader2 className="animate-spin" aria-hidden="true" />}
                 {extracting ? "Extrayendo…" : "Reprocesar"}
