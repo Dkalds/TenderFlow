@@ -54,6 +54,7 @@ El [Makefile](../Makefile) es la fuente canónica. Targets habituales:
 | Lint / typecheck frontend | `make web-lint` / `make web-typecheck` |
 | Tests unitarios frontend | `make web-test` (con umbrales: `make web-test-coverage`) |
 | Un fichero de test del frontend | `cd web && npm run test -- <ruta>` |
+| Solo los tests del frontend a los que llega lo que difiere de `origin/master` | `cd web && npm run test:changed` |
 | Tests E2E frontend | `make web-test-e2e` |
 | Paridad de variables de entorno | `make check-env-parity` |
 | Arrancar API / frontend | `make api` / `make web-dev` |
@@ -139,9 +140,11 @@ copia coincida:
 `web/oxlint.config.ts`) y `bun fmt --check`, `bun check` y `bun test` (configurado en
 `web/bunfig.toml`). Los tests se lanzan con `npm run test`, no con `bun test` a
 secas: sin `--parallel` los ficheros no se aíslan entre sí, eso no se puede fijar
-en `bunfig.toml`, y salen cientos de fallos falsos. CI ejecuta la suite con `make web-test-coverage`, en vitest,
-porque Bun no mide ramas ni admite umbrales por carpeta: un test nuevo tiene que
-pasar en los dos.
+en `bunfig.toml`, y salen cientos de fallos falsos. Con `--isolate=modules` cada
+fichero estrena módulos, pero comparte los globales con los demás de su proceso:
+lo que un test cambie en `window` o en un prototipo lo deshace él. CI ejecuta la
+suite con `make web-test-coverage`, en vitest, porque Bun no mide ramas ni admite
+umbrales por carpeta: un test nuevo tiene que pasar en los dos.
 
 **`make web-test-coverage` no es `vitest run` a pelo.** Pasa por
 `web/scripts/run-vitest.mjs`, que además del exit code comprueba cuántos

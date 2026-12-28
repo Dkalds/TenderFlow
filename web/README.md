@@ -66,7 +66,8 @@ commitear: lo que se publica es el escaparate del producto.
 ## Tests
 
 ```bash
-npm run test            # bun test --parallel (unit/componentes); configuración en bunfig.toml
+npm run test            # bun test --parallel --isolate=modules (unit/componentes); configuración en bunfig.toml
+npm run test:changed    # solo los tests a los que llega lo cambiado frente a origin/master
 npm run test:coverage   # Vitest con cobertura, lo que corre CI — thresholds en vitest.config.ts
 npm run test:e2e        # Playwright
 npm run test:e2e:ui     # Playwright con UI

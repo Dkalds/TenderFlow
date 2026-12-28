@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 
 /**
@@ -18,6 +18,9 @@ function conNavegacion(tipo: NavigationTimingType) {
 }
 
 describe("EventoSolicitud", () => {
+  // `clearAllMocks` no devuelve el `getItem` real que un test bloquea.
+  afterEach(() => vi.restoreAllMocks());
+
   beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.clear();

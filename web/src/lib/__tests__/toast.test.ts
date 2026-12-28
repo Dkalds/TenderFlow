@@ -2,7 +2,7 @@
  * `toast()` sin Sonner en el First Load: lo que se pide antes de que Sonner
  * llegue se entrega al llegar, en orden; después, la llamada es directa.
  */
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => {
   const sonner = Object.assign(vi.fn(), {
@@ -17,7 +17,15 @@ const h = vi.hoisted(() => {
 
 vi.mock("sonner", () => ({ toast: h.sonner }));
 
-import { cargarSonner, toast } from "@/lib/toast";
+// Si Sonner ya llegó es estado del módulo: cada test estrena uno.
+let cargarSonner: typeof import("@/lib/toast").cargarSonner;
+let toast: typeof import("@/lib/toast").toast;
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  vi.resetModules();
+  ({ cargarSonner, toast } = await import("@/lib/toast"));
+});
 
 describe("toast diferido", () => {
   it("guarda las llamadas hasta que llega Sonner y las entrega en orden", async () => {

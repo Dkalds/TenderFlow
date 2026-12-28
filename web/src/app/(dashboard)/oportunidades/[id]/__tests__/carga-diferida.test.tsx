@@ -192,8 +192,9 @@ describe("ficha de la oportunidad — pestañas bajo demanda", TEST_LENTO, () =>
     expect(screen.getByRole("tab", { name: "Pliego" })).toHaveAttribute("tabindex", "-1");
   });
 
-  // Cada pestaña es la única que importa sus módulos, así que «no descargado
-  // antes del clic» vale en cada caso sin depender del orden de los tests.
+  // Cada pestaña es la única que importa sus módulos y solo se abre aquí, así
+  // que «no descargado antes del clic» no depende del orden de los tests. Un
+  // test nuevo que abra una pestaña rompe eso: va dentro de este.
   it.each([
     ["Expediente", ["panel del expediente"], ["expediente"]],
     ["Pliego", ["ficha del pliego", "guion de la oferta"], ["ficha", "guion"]],
@@ -206,13 +207,16 @@ describe("ficha de la oportunidad — pestañas bajo demanda", TEST_LENTO, () =>
   ])("la pestaña %s no se descarga hasta abrirla", async (nombre, textos, modulos) => {
     render(<OpportunityDetailPage />);
     for (const modulo of modulos) expect(h.descargados.has(modulo)).toBe(false);
+    expect(usePursuitChecklist).toHaveBeenCalledWith(9);
 
+    vi.mocked(usePursuitChecklist).mockClear();
     fireEvent.click(screen.getByRole("tab", { name: nombre }));
 
     for (const texto of textos) expect(await screen.findByText(texto, {}, DESCARGA)).toBeInTheDocument();
     for (const modulo of modulos) expect(h.descargados.has(modulo)).toBe(true);
-    // Resumen ya no está montado.
+    // Resumen ya no está montado, ni se observa lo que solo pinta él.
     expect(screen.queryByText("contraste")).toBeNull();
+    expect(usePursuitChecklist).not.toHaveBeenCalled();
   });
 });
 
@@ -241,15 +245,5 @@ describe("ficha de la oportunidad — sin cascada", () => {
     expect(usePursuitChecklist).not.toHaveBeenCalled();
     expect(usePursuitKit).not.toHaveBeenCalled();
     expect(useEtiquetasDe).toHaveBeenLastCalledWith("oportunidad", []);
-  });
-
-  it("fuera de Resumen deja de observar lo que solo pinta Resumen", () => {
-    render(<OpportunityDetailPage />);
-    expect(usePursuitChecklist).toHaveBeenCalledWith(9);
-
-    vi.mocked(usePursuitChecklist).mockClear();
-    fireEvent.click(screen.getByRole("tab", { name: "Expediente" }));
-
-    expect(usePursuitChecklist).not.toHaveBeenCalled();
   });
 });
