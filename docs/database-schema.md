@@ -6,9 +6,9 @@ tags: [database, schema, generado]
 
 <!-- generado por scripts/gen_schema_doc.py — no editar a mano -->
 
-Generado: 2026-12-27
+Generado: 2026-12-28
 
-Revisión Alembic aplicada: `v219_totp_ultimo_contador`.
+Revisión Alembic aplicada: `v220_retirar_mat_clusters`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -26,14 +26,14 @@ migración que los declara— y, por supuesto, cualquier dato.
 |---|---:|---:|---:|
 | Licitaciones y fuente | 15 | 208 | 69 |
 | Documentos y pliegos | 6 | 71 | 11 |
-| Empresas y mercado | 6 | 35 | 11 |
+| Empresas y mercado | 5 | 31 | 10 |
 | Organizaciones y oportunidades | 18 | 179 | 37 |
 | Identidad, acceso y auditoría | 17 | 121 | 22 |
 | Seguimiento y notificaciones | 12 | 139 | 37 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 29 | 252 | 40 |
-| **Total** | **117** | **1117** | **251** |
+| **Total** | **116** | **1113** | **250** |
 
 ## Licitaciones y fuente
 
@@ -561,19 +561,6 @@ Claves: `PRIMARY KEY (empresa_id)`
 | `created_at` | `text` | no |
 
 Claves: `PRIMARY KEY (grupo_id)` · `UNIQUE (nombre)`
-
-### `mat_clusters`
-
-| Columna | Tipo | Nulo |
-|---|---|---|
-| `id_externo` | `text` | no |
-| `cluster_id` | `integer` | no |
-| `cluster_label` | `text` | no |
-| `updated_at` | `text` | no |
-
-Claves: `PRIMARY KEY (id_externo)`
-
-Índices: `idx_mat_clusters_cluster`
 
 ### `ute_miembros`
 
