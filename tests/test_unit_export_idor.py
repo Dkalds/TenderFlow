@@ -22,7 +22,13 @@ from __future__ import annotations
 
 import inspect
 
+import api.routes._exports_calendario as calendario_mod
+import api.routes._exports_comun as comun_mod
+import api.routes._exports_tablero as tablero_mod
 import api.routes.exports as exports_mod
+
+#: ``exports.py`` y los submódulos entre los que se reparten sus rutas.
+_MODULOS = (exports_mod, calendario_mod, comun_mod, tablero_mod)
 
 # Nombres de los endpoints asíncronos retirados. Si reaparecen sin backend
 # compartido, vuelve la superficie del issue #50.
@@ -40,8 +46,9 @@ def _estado_mutable_de_modulo() -> dict[str, object]:
     estado acumulado. Lo que se persigue aquí es lo segundo.
     """
     return {
-        nombre: valor
-        for nombre, valor in vars(exports_mod).items()
+        f"{modulo.__name__}.{nombre}": valor
+        for modulo in _MODULOS
+        for nombre, valor in vars(modulo).items()
         if isinstance(valor, (dict, list, set))
         and not nombre.startswith("__")
         and not nombre.isupper()
@@ -59,7 +66,7 @@ def test_no_hay_almacen_de_trabajos_compartido() -> None:
     """
     estado = _estado_mutable_de_modulo()
     assert not estado, (
-        f"api/routes/exports.py acumula estado entre peticiones: {sorted(estado)}. "
+        f"los exports acumulan estado entre peticiones: {sorted(estado)}. "
         "Si hace falta estado compartido va a Redis con clave por usuario, no a un contenedor "
         "de módulo — ver el RFC de retirada de exports asíncronos."
     )
@@ -72,7 +79,11 @@ def test_los_endpoints_asincronos_siguen_retirados() -> None:
     el despliegue tiene varios. Si vuelve, que vuelva con backend compartido y
     con este fichero reescrito a conciencia, no por descuido.
     """
-    presentes = [nombre for nombre in _ENDPOINTS_RETIRADOS if hasattr(exports_mod, nombre)]
+    presentes = [
+        nombre
+        for nombre in _ENDPOINTS_RETIRADOS
+        if any(hasattr(modulo, nombre) for modulo in _MODULOS)
+    ]
     assert not presentes, (
         f"han reaparecido endpoints asíncronos de export ({presentes}) sin backend compartido."
     )
@@ -116,16 +127,16 @@ def test_la_firma_del_calendario_es_por_usuario_y_no_transferible() -> None:
     única entrada a este módulo sin sesión, así que su firma tiene que estar
     ligada al usuario y no ser transferible.
     """
-    token_a = exports_mod._firma_calendario(1)
-    token_b = exports_mod._firma_calendario(2)
+    token_a = calendario_mod._firma_calendario(1)
+    token_b = calendario_mod._firma_calendario(2)
 
     assert token_a != token_b, "dos usuarios distintos obtienen la misma firma"
-    assert exports_mod._verificar_firma_calendario(1, token_a)
-    assert exports_mod._verificar_firma_calendario(2, token_b)
+    assert calendario_mod._verificar_firma_calendario(1, token_a)
+    assert calendario_mod._verificar_firma_calendario(2, token_b)
 
-    assert not exports_mod._verificar_firma_calendario(2, token_a), (
+    assert not calendario_mod._verificar_firma_calendario(2, token_a), (
         "la firma del usuario 1 abre el calendario del usuario 2 (IDOR)"
     )
-    assert not exports_mod._verificar_firma_calendario(1, token_b)
-    assert not exports_mod._verificar_firma_calendario(1, "invalido")
-    assert not exports_mod._verificar_firma_calendario(1, "")
+    assert not calendario_mod._verificar_firma_calendario(1, token_b)
+    assert not calendario_mod._verificar_firma_calendario(1, "invalido")
+    assert not calendario_mod._verificar_firma_calendario(1, "")

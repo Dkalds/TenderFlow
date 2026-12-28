@@ -10,7 +10,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from db.repositories.product_metrics import ProductMetricsRepository
-from services.pursuits import calcular_radar_quality, es_perdida
+from services.pursuits_metricas import calcular_radar_quality, es_perdida
 from shared.dates import instante_utc
 from shared.dto import RadarQuality
 

@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
-_ROUTER = _REPO_ROOT / "api" / "routes" / "analytics.py"
+_RUTAS = _REPO_ROOT / "api" / "routes"
 _SERVICIOS = _REPO_ROOT / "services" / "analytics"
 _REPOSITORIOS = _REPO_ROOT / "db" / "repositories"
 
@@ -173,9 +173,9 @@ def _nombres_llamados(fichero: Path) -> set[str]:
 
 def alcanzables_desde_la_analitica() -> set[str]:
     """Nombres invocados por el router de analítica y sus servicios."""
-    nombres = _nombres_llamados(_ROUTER)
-    for servicio in sorted(_SERVICIOS.glob("*.py")):
-        nombres |= _nombres_llamados(servicio)
+    nombres = _nombres_llamados(_RUTAS / "analytics.py")
+    for fichero in (*_RUTAS.glob("_analytics_*.py"), *_SERVICIOS.glob("*.py")):
+        nombres |= _nombres_llamados(fichero)
     return nombres
 
 

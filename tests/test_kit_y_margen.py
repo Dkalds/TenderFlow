@@ -79,7 +79,7 @@ class TestKitVacio:
         documentos: int,
     ) -> None:
         import services.rag.fact_sheet as fact_sheet
-        from services.pursuits import _documentos_del_pliego
+        from services.pursuits_ficha import _documentos_del_pliego
         from shared.tender_facts import TenderFactSheetRecord
 
         record = None

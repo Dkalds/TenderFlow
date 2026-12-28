@@ -11,10 +11,10 @@ from services.organizations import OrganizationAccessError
 from services.pursuits import (
     PursuitTransitionError,
     create_pursuit,
-    get_metrics,
     list_pursuits,
     update_pursuit,
 )
+from services.pursuits_metricas import get_metrics
 from shared.dto import PursuitCreate, PursuitUpdate
 
 

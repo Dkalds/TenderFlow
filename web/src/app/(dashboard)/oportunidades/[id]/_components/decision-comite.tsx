@@ -18,7 +18,7 @@ const OPCIONES: readonly PursuitDecision[] = ["go", "no_go"];
  *
  * Después de esa fase se lee pero no se edita, y no por gusto de bloquear: la
  * API exige GO para preparar o presentar, y un NO-GO sólo lo admite mientras la
- * oportunidad está en «Decisión» o retirada (`services/pursuits.py`). Ofrecer
+ * oportunidad está en «Decisión» o retirada (`services/pursuits_reglas.py`). Ofrecer
  * los botones ahí sería ofrecer un 422. Para los casos raros —corregir una
  * decisión de una oportunidad ya avanzada— sigue estando el formulario completo
  * de «Todos los campos».

@@ -374,7 +374,7 @@ class TestExportDelPipeline:
 
     def test_el_pdf_queda_fuera(self) -> None:
         """Su maquetación es del corpus público, con otras columnas."""
-        import api.routes.exports as mod
+        import api.routes._exports_tablero as mod
 
         fuente = inspect.getsource(mod._download_pursuits)
         assert 'if format == "pdf":' in fuente

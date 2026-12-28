@@ -159,7 +159,7 @@ def construir(
 ) -> InformeSemanal:
     """Arma el informe leyendo las mismas consultas que la pantalla."""
     from db.repositories.pursuits import PursuitRepository
-    from services.pursuits import sin_adjudicatario
+    from services.pursuits_metricas import sin_adjudicatario
 
     instante = (ahora or datetime.now(UTC)).astimezone(UTC)
     # Días **completos**: la ventana acaba ayer, no hoy.

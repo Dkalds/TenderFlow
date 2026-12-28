@@ -21,14 +21,14 @@ from typing import Any
 
 import pytest
 
-import services.pursuits as pursuits_svc
+import services.pursuits_pesos as pursuits_svc
 from config.scoring_weights import WEIGHTS_TOTAL, validate_scoring_weights
-from services.pursuits import (
+from services.pursuits_pesos import (
     PESOS_MINIMO_CIERRES,
     PESOS_MINIMO_TRIAJE_POR_LADO,
-    PursuitValidationError,
     proponer_pesos,
 )
+from services.pursuits_reglas import PursuitValidationError
 from tests.dobles_tenencia import alcance_fijo
 
 _PESOS_BASE = {

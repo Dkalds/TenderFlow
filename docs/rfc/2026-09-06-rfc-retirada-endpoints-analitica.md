@@ -23,8 +23,8 @@ componente llama a esas tres funciones.
 | Operación | Handler |
 |---|---|
 | `GET /api/v1/analytics/compare-periods` | `api/routes/analytics.py::compare_periods` |
-| `GET /api/v1/analytics/resumen/sankey` | `api/routes/analytics.py::resumen_sankey` |
-| `GET /api/v1/analytics/resumen/top` | `api/routes/analytics.py::resumen_top` |
+| `GET /api/v1/analytics/resumen/sankey` | `api/routes/_analytics_resumen.py::resumen_sankey` |
+| `GET /api/v1/analytics/resumen/top` | `api/routes/_analytics_resumen.py::resumen_top` |
 
 La cuarta es distinta: **sí se usa**, pero está sustituida.
 `GET /api/v1/licitaciones` pagina por offset, y `GET /api/v1/licitaciones/cursor`

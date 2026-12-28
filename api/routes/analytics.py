@@ -2,39 +2,28 @@
 
 These endpoints provide the analytical layer that the web frontend
 consumes via server-side JSON responses.
+
+``/analytics/resumen/*`` vive en ``_analytics_resumen.py``, ``/analytics/forecast/*``
+en ``_analytics_forecast.py`` y la marca de ruta deprecada en
+``_analytics_deprecadas.py``.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from api.cache_http import cache_response
-from api.concurrency import run_db
-from api.errors import deprecate_route, sunset_anunciado
-from api.routes.dual_auth import require_any_auth
+from api.routes import _analytics_forecast, _analytics_resumen
+from api.routes._analytics_deprecadas import _DEPRECADA_D19
 from api.routes.dual_auth import require_any_auth as require_analytics_auth
 from api.techo_analitica import techo_sentencia_analitica
-from api.tenancy import require_organization, resolve_organization_ctx
+from api.tenancy import require_organization
 from db.connection import lecturas_agrupadas
-from db.notifications import get_last_seen_ts, marcar_visita
 from services.analytics.compare import CompareFilters, CompareResult, get_compare_periods
 from services.analytics.competitors import CompetitorFilters, CompetitorResult, get_competitors
-from services.analytics.forecast_svc import (
-    VENTANA_ESTACIONALIDAD_MESES,
-    EstacionalidadFilters,
-    EstacionalidadOrganoResult,
-    ForecastFilters,
-    ForecastVolumeResult,
-    RetenderingFilters,
-    RetenderingResult,
-    get_estacionalidad_organo,
-    get_forecast_volume,
-    get_retendering_forecast,
-)
 from services.analytics.geography import GeoFilters, GeoResult, get_geography
 from services.analytics.organo_detail import (
     OrganoDetailFilters,
@@ -44,23 +33,6 @@ from services.analytics.organo_detail import (
 from services.analytics.organos import OrganosFilters, OrganosResult, get_organos
 from services.analytics.overview import OverviewFilters, OverviewResult, get_overview
 from services.analytics.quality import QualityResult, get_quality
-from services.analytics.resumen import (
-    AmbitoResumen,
-    ResumenHoyFilters,
-    ResumenHoyResult,
-    ResumenNovedadesResult,
-    SankeyFilters,
-    SankeyResult,
-    TimelineScatterFilters,
-    TimelineScatterResult,
-    TopLicitacionesFilters,
-    TopLicitacionesResult,
-    get_resumen_hoy,
-    get_resumen_novedades_desde,
-    get_sankey_flow,
-    get_timeline_scatter,
-    get_top_licitaciones,
-)
 from services.analytics.scoring import ScoringFilters, ScoringResult, get_scoring
 from services.analytics.tecnologias import (
     TecnologiaDetalleFilters,
@@ -86,12 +58,6 @@ from services.analytics.vencimientos import (
     get_vencimientos,
     validar_ventana,
 )
-from services.novedades import (
-    NovedadesDesdeUltimaVisita,
-    VisitaMarcada,
-    corte_ultima_visita,
-    desde_ultima_visita,
-)
 from services.source_health import SourceFreshnessResult, get_source_freshness
 from shared.identity import Principal
 
@@ -102,43 +68,6 @@ router = APIRouter(
     tags=["analytics"],
     dependencies=[Depends(techo_sentencia_analitica)],
 )
-
-
-# ── Rutas deprecadas: fecha de apagado y cabeceras (C8.1) ────────────────────
-
-#: Retirada D19 de las tres operaciones sin consumidor (``compare-periods``,
-#: ``resumen/sankey``, ``resumen/top``). La RFC las anunció el 2026-09-06 para
-#: el 2026-12-04, que deja 89 días y no cabe en la ventana de 90 que fijó C8.1
-#: después; el listado por offset, de la misma RFC, ya se había movido al
-#: 2027-01-15 por lo mismo, y aquí se alinean con él (addendum de la RFC).
-SUNSET_ANALITICA_SIN_CONSUMIDOR = sunset_anunciado(date(2027, 1, 15), anunciado=date(2026, 9, 6))
-_RFC_D19 = "docs/rfc/2026-09-06-rfc-retirada-endpoints-analitica.md"
-
-#: ``forecast/retendering`` estaba deprecada desde el 2026-07-20 sin fecha. Se
-#: la pone la RFC del 2026-10-23; la sucesora es ``/competitive/renovaciones``.
-SUNSET_FORECAST_RETENDERING = sunset_anunciado(date(2027, 2, 1), anunciado=date(2026, 10, 23))
-_RFC_2026_10 = "docs/rfc/2026-10-23-rfc-retirada-campana-antigua-y-stream.md"
-
-
-def _deprecada(
-    sunset: date, *, rfc: str, successor: str | None = None
-) -> Callable[[Response], None]:
-    """Dependencia que marca la respuesta como deprecada.
-
-    Es una dependencia y no una llamada dentro del handler porque estas rutas
-    pasan por ``cache_response``, que construye su propia ``Response`` y solo
-    conserva las cabeceras que se fijaron en la respuesta temporal *antes* del
-    handler (``shared/cache.py::_respuesta_http``). En un acierto de caché el
-    handler ni se ejecuta: una cabecera puesta dentro desaparecería justo ahí.
-    """
-
-    def marcar(response: Response) -> None:
-        deprecate_route(response, sunset=sunset, successor=successor, rfc=rfc)
-
-    return marcar
-
-
-_DEPRECADA_D19 = Depends(_deprecada(SUNSET_ANALITICA_SIN_CONSUMIDOR, rfc=_RFC_D19))
 
 
 @router.get("/overview", response_model=OverviewResult)
@@ -534,409 +463,9 @@ def tecnologias_detail(
     return get_tecnologia_detalle(tecnologia, filters)
 
 
-@router.get("/resumen/novedades", response_model=ResumenNovedadesResult)
-async def resumen_novedades(
-    fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
-    fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
-    ccaa: str | None = Query(default=None, description="Filter by CCAA"),
-    tecnologia: str | None = Query(default=None, description="Filter by tecnologia"),
-    estado: str | None = Query(default=None, description="Filter by estado"),
-    q: str | None = Query(
-        default=None, max_length=200, description="Free-text search (titulo, organo, id)"
-    ),
-    importe_min: float | None = Query(default=None, ge=0, description="Min tender budget (EUR)"),
-    importe_max: float | None = Query(
-        default=None, ge=0, description="Importe de licitación máximo, en euros (inclusive)"
-    ),
-    provincia: str | None = Query(
-        default=None, max_length=200, description="Provincia (multi-valor, separadas por comas)"
-    ),
-    procedimiento: str | None = Query(
-        default=None,
-        max_length=100,
-        description="Código CODICE de procedimiento (multi-valor); se compara normalizado",
-    ),
-    solo_abiertas: bool = Query(default=False, description="Sólo las que siguen abiertas"),
-    ctx: Principal = Depends(require_analytics_auth),
-) -> ResumenNovedadesResult:
-    """Licitaciones publicadas desde tu última visita, en el ámbito pedido.
-
-    La última visita es la misma que la de `/resumen/desde-mi-ultima-visita`
-    —la marca de `notification_reads`, con el mismo tope de 14 días—, así que
-    `desde` coincide con el de esa banda y «marcar todo como visto» mueve las
-    dos. Sin última visita, el corte es el tope.
-
-    Acepta el ámbito entero de la barra de filtros, como `/resumen/hoy`: es la
-    cifra de «Nuevas» de la banda «Mercado abierto». Sin filtros, el mercado
-    entero.
-
-    **No se cachea**, por lo mismo que aquella: el corte se mueve con cada
-    lectura y con cada «marcar todo como visto».
-    """
-
-    def _trabajo() -> ResumenNovedadesResult:
-        ambito = AmbitoResumen(
-            fecha_desde=fecha_desde,
-            fecha_hasta=fecha_hasta,
-            ccaa=ccaa,
-            tecnologia=tecnologia,
-            estado=estado,
-            q=q,
-            importe_min=importe_min,
-            importe_max=importe_max,
-            provincia=provincia,
-            procedimiento=procedimiento,
-            solo_abiertas=solo_abiertas,
-        )
-        last_seen = get_last_seen_ts(user_id=int(ctx["user_id"]))
-        desde, _recortada = corte_ultima_visita(last_seen)
-        return get_resumen_novedades_desde(desde.isoformat(), ambito)
-
-    return await run_db(_trabajo)
-
-
-@router.get(
-    "/resumen/desde-mi-ultima-visita",
-    summary="Diff personal: qué cambió en lo que sigues y en el pipeline de tu equipo",
-    responses={403: {"description": "Sin membresía en la organización pedida"}},
-)
-async def resumen_desde_ultima_visita(
-    organization_id: int | None = Query(default=None, ge=1),
-    limit: int = Query(40, ge=1, le=100),
-    ctx: Principal = Depends(require_any_auth),
-) -> NovedadesDesdeUltimaVisita:
-    """F5.4 — lo que ha pasado desde la última vez.
-
-    **No se cachea.** Es un diff por usuario y por marca temporal: dos
-    peticiones del mismo usuario con un minuto de diferencia son dos
-    respuestas distintas, y cachearlas sería enseñarle novedades que ya vio o
-    esconderle las que acaban de llegar.
-
-    Cero ítems devuelve la banda igualmente, con `items` vacío: la UI dice
-    «sin novedades desde el jueves», que confirma que el producto estaba
-    mirando. Una banda ausente se lee como que la pieza está rota.
-    """
-
-    # La banda del equipo se lee del ledger con `WHERE e.organization_id = %s`,
-    # así que la organización se resuelve contra la membresía del usuario en
-    # vez de creerle a la query. `None` significa «sólo lo mío», no «la
-    # organización por defecto», y por eso no se resuelve nada en ese caso.
-    resuelta: int | None = None
-    if organization_id is not None:
-        ambito = await resolve_organization_ctx(ctx, organization_id)
-        resuelta = int(ambito["organization_id"])
-
-    def _trabajo() -> NovedadesDesdeUltimaVisita:
-        user_id = int(ctx["user_id"])
-        with lecturas_agrupadas():
-            return desde_ultima_visita(
-                user_id=user_id,
-                last_seen=get_last_seen_ts(user_id=user_id),
-                organization_id=resuelta,
-                limit=limit,
-            )
-
-    return await run_db(_trabajo)
-
-
-@router.post(
-    "/resumen/desde-mi-ultima-visita/visto",
-    summary="Marcar todo como visto: la última visita pasa a ser ahora",
-)
-async def resumen_marcar_visto(
-    ctx: Principal = Depends(require_any_auth),
-) -> VisitaMarcada:
-    """F5.4 — «marcar todo como visto» en la banda del Resumen.
-
-    La última visita es la lectura más reciente de la campana, y hasta ahora
-    solo avanzaba leyendo notificaciones concretas. Esto la mueve a ahora sin
-    tocar ninguna: la siguiente lectura de la banda empieza aquí. Es personal
-    —la marca es del principal, nunca de un parámetro— y no depende de la
-    organización, igual que la marca que lee el GET.
-    """
-
-    def _trabajo() -> VisitaMarcada:
-        visto_en = marcar_visita(user_id=int(ctx["user_id"]))
-        return VisitaMarcada(visto_en=visto_en)
-
-    return await run_db(_trabajo)
-
-
-@router.get("/resumen/hoy", response_model=ResumenHoyResult)
-@cache_response(ttl=120, user_scoped=False)
-def resumen_hoy(
-    fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
-    fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
-    ccaa: str | None = Query(default=None, description="Filter by CCAA"),
-    tecnologia: str | None = Query(default=None, description="Filter by tecnologia"),
-    estado: str | None = Query(default=None, description="Filter by estado"),
-    q: str | None = Query(
-        default=None, max_length=200, description="Free-text search (titulo, organo, id)"
-    ),
-    importe_min: float | None = Query(default=None, ge=0, description="Min tender budget (EUR)"),
-    importe_max: float | None = Query(
-        default=None, ge=0, description="Importe de licitación máximo, en euros (inclusive)"
-    ),
-    provincia: str | None = Query(
-        default=None, max_length=200, description="Provincia (multi-valor, separadas por comas)"
-    ),
-    procedimiento: str | None = Query(
-        default=None,
-        max_length=100,
-        description="Código CODICE de procedimiento (multi-valor); se compara normalizado",
-    ),
-    solo_abiertas: bool = Query(default=False, description="Sólo las que siguen abiertas"),
-    _user: Principal = Depends(require_analytics_auth),
-) -> ResumenHoyResult:
-    """Para hoy — calientes, vencimientos, nuevas.
-
-    Acepta el ámbito entero de la barra de filtros, con la semántica del
-    listado (`GET /licitaciones`): la tarjeta y el listado que abre miden lo
-    mismo. `vencen_48h` cuenta solo las abiertas, e `importe_p75` es el umbral
-    del ámbito con el que se contó `calientes`.
-    """
-    filters = ResumenHoyFilters(
-        fecha_desde=fecha_desde,
-        fecha_hasta=fecha_hasta,
-        ccaa=ccaa,
-        tecnologia=tecnologia,
-        estado=estado,
-        q=q,
-        importe_min=importe_min,
-        importe_max=importe_max,
-        provincia=provincia,
-        procedimiento=procedimiento,
-        solo_abiertas=solo_abiertas,
-    )
-    return get_resumen_hoy(filters)
-
-
-@router.get("/resumen/timeline", response_model=TimelineScatterResult)
-@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
-def resumen_timeline(
-    fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
-    fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
-    ccaa: str | None = Query(default=None, description="Filter by CCAA"),
-    tecnologia: str | None = Query(default=None, description="Filter by tecnologia"),
-    estado: str | None = Query(default=None, description="Filter by estado"),
-    q: str | None = Query(
-        default=None, max_length=200, description="Free-text search (titulo, organo, id)"
-    ),
-    importe_min: float | None = Query(default=None, ge=0, description="Min tender budget (EUR)"),
-    importe_max: float | None = Query(
-        default=None, ge=0, description="Importe de licitación máximo, en euros (inclusive)"
-    ),
-    provincia: str | None = Query(
-        default=None, max_length=200, description="Provincia (multi-valor, separadas por comas)"
-    ),
-    procedimiento: str | None = Query(
-        default=None,
-        max_length=100,
-        description="Código CODICE de procedimiento (multi-valor); se compara normalizado",
-    ),
-    solo_abiertas: bool = Query(default=False, description="Sólo las que siguen abiertas"),
-    muestra: bool = Query(
-        default=False,
-        description=(
-            "Reparte las filas por toda la ventana (muestra sistemática) en vez "
-            "de devolver las más recientes. Lo pide la nube de puntos del "
-            "Resumen: sin esto, las 1.000 más recientes de una ventana de 30 "
-            "días son 48 horas de datos. La tabla de últimas publicaciones "
-            "necesita el orden contrario, así que el reparto es opt-in."
-        ),
-    ),
-    _user: Principal = Depends(require_analytics_auth),
-) -> TimelineScatterResult:
-    """Scatter data for timeline visualization."""
-    filters = TimelineScatterFilters(
-        fecha_desde=fecha_desde,
-        fecha_hasta=fecha_hasta,
-        ccaa=ccaa,
-        tecnologia=tecnologia,
-        estado=estado,
-        q=q,
-        importe_min=importe_min,
-        importe_max=importe_max,
-        provincia=provincia,
-        procedimiento=procedimiento,
-        solo_abiertas=solo_abiertas,
-        muestrear=muestra,
-    )
-    return get_timeline_scatter(filters)
-
-
-@router.get(
-    "/resumen/sankey",
-    response_model=SankeyResult,
-    deprecated=True,
-    summary="[DEPRECADO 2027-01-15] Flujo Sankey del resumen",
-    dependencies=[_DEPRECADA_D19],
-)
-@cache_response(ttl=300, user_scoped=False)
-def resumen_sankey(
-    fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
-    fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
-    ccaa: str | None = Query(default=None, description="Filter by CCAA"),
-    tecnologia: str | None = Query(default=None, description="Filter by tecnologia"),
-    _user: Principal = Depends(require_analytics_auth),
-) -> SankeyResult:
-    """Sankey flow: tipo_contrato → estado."""
-    filters = SankeyFilters(
-        fecha_desde=fecha_desde,
-        fecha_hasta=fecha_hasta,
-        ccaa=ccaa,
-        tecnologia=tecnologia,
-    )
-    return get_sankey_flow(filters)
-
-
-@router.get(
-    "/resumen/top",
-    response_model=TopLicitacionesResult,
-    deprecated=True,
-    summary="[DEPRECADO 2027-01-15] Top de licitaciones del resumen",
-    dependencies=[_DEPRECADA_D19],
-)
-@cache_response(ttl=300, user_scoped=False)
-def resumen_top(
-    fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
-    fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
-    ccaa: str | None = Query(default=None, description="Filter by CCAA"),
-    tecnologia: str | None = Query(default=None, description="Filter by tecnologia"),
-    n: int = Query(default=10, ge=1, le=100, description="Number of top licitaciones"),
-    _user: Principal = Depends(require_analytics_auth),
-) -> TopLicitacionesResult:
-    """Top N licitaciones by importe."""
-    filters = TopLicitacionesFilters(
-        fecha_desde=fecha_desde,
-        fecha_hasta=fecha_hasta,
-        ccaa=ccaa,
-        tecnologia=tecnologia,
-        n=n,
-    )
-    return get_top_licitaciones(filters)
-
-
-@router.get("/forecast/volume", response_model=ForecastVolumeResult)
-@cache_response(ttl=3600, cpu_bound=True, user_scoped=False, hasta_ingesta=True)
-def forecast_volume_endpoint(
-    months_ahead: int = Query(default=6, ge=1, le=24, description="Months to forecast"),
-    metric: str = Query(default="count", description="Metric: count or sum"),
-    fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
-    fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
-    ccaa: str | None = Query(default=None, description="Filter by CCAA"),
-    tecnologia: str | None = Query(default=None, description="Filter by tecnologia"),
-    cpv: str | None = Query(
-        default=None,
-        max_length=10,
-        pattern=r"^\d{8}(-\d)?$",
-        description=(
-            "Un CPV concreto (8 dígitos, dígito de control opcional), comparado por "
-            "igualdad: el mismo valor que identifica cada serie de `/trends-cpv`. "
-            "Sin él, la previsión es la del mercado entero. La respuesta lo devuelve "
-            "en `cpv`."
-        ),
-    ),
-    _user: Principal = Depends(require_analytics_auth),
-) -> ForecastVolumeResult:
-    """Volume forecast using Holt-Winters / linear regression."""
-    filters = ForecastFilters(
-        months_ahead=months_ahead,
-        metric=metric,
-        fecha_desde=fecha_desde,
-        fecha_hasta=fecha_hasta,
-        ccaa=ccaa,
-        tecnologia=tecnologia,
-        cpv=cpv,
-    )
-    return get_forecast_volume(filters)
-
-
-@router.get("/forecast/estacionalidad", response_model=EstacionalidadOrganoResult)
-@cache_response(ttl=600, user_scoped=False)
-def forecast_estacionalidad_organo(
-    organo: str = Query(description="Órgano de contratación (nombre exacto)"),
-    meses: int = Query(
-        default=VENTANA_ESTACIONALIDAD_MESES,
-        ge=12,
-        le=120,
-        description="Tamaño de la ventana en meses (por defecto 36)",
-    ),
-    hasta: date | None = Query(
-        default=None, description="Ancla de la ventana (YYYY-MM-DD); por defecto hoy"
-    ),
-    ccaa: str | None = Query(default=None, description="Filter by CCAA"),
-    tecnologia: str | None = Query(default=None, description="Filter by tecnologia"),
-    _user: Principal = Depends(require_analytics_auth),
-) -> EstacionalidadOrganoResult:
-    """Calendario de compra de un órgano: publicaciones por mes del calendario.
-
-    La respuesta declara su universo (ventana pedida, tramo cubierto, meses con
-    publicaciones y total) y **no trae curva** cuando el tramo cubierto no llega
-    a doce meses: ahí ``suficiente`` es ``false``, ``motivo`` explica por qué y
-    ``meses`` viene vacío (ADR-014, el corte lo decide el servicio).
-
-    ``meses`` no baja de 12 por la misma razón: pedir una ventana más corta que
-    el ciclo que se quiere medir solo puede devolver "insuficiente".
-    """
-    return get_estacionalidad_organo(
-        EstacionalidadFilters(
-            organo=organo,
-            meses=meses,
-            hasta=hasta,
-            ccaa=ccaa,
-            tecnologia=tecnologia,
-        )
-    )
-
-
-@router.get(
-    "/forecast/retendering",
-    response_model=RetenderingResult,
-    deprecated=True,
-    summary="[DEPRECADO 2027-02-01] Previsión de re-licitaciones",
-    dependencies=[
-        Depends(
-            _deprecada(
-                SUNSET_FORECAST_RETENDERING,
-                rfc=_RFC_2026_10,
-                successor="/api/v1/competitive/renovaciones",
-            )
-        )
-    ],
-)
-@cache_response(ttl=600, cpu_bound=True, user_scoped=False)
-def forecast_retendering(
-    meses_anticipacion: int = Query(default=6, ge=1, le=24, description="Months anticipation"),
-    solo_mantenimiento: bool = Query(default=True, description="Only maintenance contracts"),
-    horizonte_dias: int = Query(default=365, ge=1, le=1825, description="Horizon in days"),
-    fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
-    fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
-    ccaa: str | None = Query(default=None, description="Filter by CCAA"),
-    tecnologia: str | None = Query(default=None, description="Filter by tecnologia"),
-    _user: Principal = Depends(require_analytics_auth),
-) -> RetenderingResult:
-    """Retendering forecast — contracts approaching end of term.
-
-    .. deprecated:: 2026-07-20
-       Sin consumidor en `web/` desde el rework de Pipeline & Alertas — el
-       mismo ángulo ("contratos que vencen próximamente") lo cubre
-       ``GET /competitive/renovaciones`` con un dataset más rico (incluye
-       `riesgo_cambio` y opportunity score). Se mantiene el endpoint por
-       compatibilidad de contrato público (retirarlo es breaking change,
-       AGENTS.md §5). Apagado el 2027-02-01: ver
-       docs/rfc/2026-10-23-rfc-retirada-campana-antigua-y-stream.md.
-    """
-    filters = RetenderingFilters(
-        meses_anticipacion=meses_anticipacion,
-        solo_mantenimiento=solo_mantenimiento,
-        horizonte_dias=horizonte_dias,
-        fecha_desde=fecha_desde,
-        fecha_hasta=fecha_hasta,
-        ccaa=ccaa,
-        tecnologia=tecnologia,
-    )
-    return get_retendering_forecast(filters)
+# El orden de registro es el de siempre: es el del OpenAPI publicado.
+router.include_router(_analytics_resumen.router)
+router.include_router(_analytics_forecast.router)
 
 
 @router.get("/trends-cpv", response_model=TrendsCpvResult)

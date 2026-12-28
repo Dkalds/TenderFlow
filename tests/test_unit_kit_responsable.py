@@ -142,7 +142,7 @@ def entorno(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """`asignar_kit_de_pursuit` con tareas, ledger y pliego doblados."""
     import services.kit_presentacion as kit_mod
     import services.pursuit_tasks as tareas_mod
-    import services.pursuits as mod
+    import services.pursuits_ficha as mod
 
     documento = _doc("Garantía provisional")
     eventos: list[dict[str, Any]] = []

@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-import services.pursuits as pursuits_mod
+import services.pursuits_metricas as metricas_mod
 from services.direccion import (
     MINIMO_CICLO,
     MINIMO_POR_CORTE,
@@ -31,7 +31,7 @@ from services.direccion import (
     ventana_anterior,
 )
 from services.direccion_prevision import MINIMO_PROBABILIDAD, objetivo_anual
-from services.pursuits import MINIMO_PERDIDAS_POR_MOTIVO, RADAR_QUALITY_MINIMO
+from services.pursuits_metricas import MINIMO_PERDIDAS_POR_MOTIVO, RADAR_QUALITY_MINIMO
 from shared.dto import OrganizationSettings
 
 #: «Ahora» fijo: la ventana anterior y los días de las listas dependen de él.
@@ -45,7 +45,7 @@ def _sin_lead_time(monkeypatch: pytest.MonkeyPatch) -> None:
     Aquí sólo interesa el valor, que no depende de él: sin histórico la
     previsión cae a la fecha límite, que es lo que haría un órgano nuevo.
     """
-    monkeypatch.setattr(pursuits_mod, "_lead_time_por_organo", lambda _organos: {})
+    monkeypatch.setattr(metricas_mod, "_lead_time_por_organo", lambda _organos: {})
 
 
 def _cuadro(

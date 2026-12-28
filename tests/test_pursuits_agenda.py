@@ -1,5 +1,5 @@
-"""Unit tests de la agenda de Mi Pipeline (``services.pursuits.get_agenda`` y sus
-piezas en ``services.pursuits_agenda``).
+"""Unit tests de la agenda de Mi Pipeline (``services.pursuits_agenda_montaje`` y
+sus piezas en ``services.pursuits_agenda``).
 
 Las bandas de urgencia, el orden y la fusión son el contrato que el frontend
 renderiza sin recalcular (ADR-014): si esto se mueve, la agenda entera miente.
@@ -21,8 +21,9 @@ from typing import Any
 
 import pytest
 
-import services.pursuits as sp
 import services.pursuits_agenda as spa
+import services.pursuits_agenda_montaje as sp
+import services.pursuits_reglas as reglas
 from services.cartera import ContratoCartera
 from services.watchlist_rules import WatchlistRule
 from tests.dobles_tenencia import alcance_fijo
@@ -1307,7 +1308,7 @@ def test_update_normaliza_next_action_y_serializa_fecha() -> None:
         "closed_at": None,
         "version": 1,
     }
-    changes = sp._normalize_and_validate_update(
+    changes = reglas._normalize_and_validate_update(
         current,
         {"next_action": "  Subir oferta  ", "next_action_due": date(2026, 8, 20)},
         organization_id=7,
@@ -1364,7 +1365,7 @@ class TestSaltoConGo:
 
     @pytest.mark.parametrize("fase", ["identified", "qualifying", "go_no_go"])
     def test_el_go_lleva_a_preparacion_desde_cualquier_fase_anterior(self, fase: str) -> None:
-        cambios = sp._normalize_and_validate_update(
+        cambios = reglas._normalize_and_validate_update(
             self._actual(status=fase),
             {"status": "preparing", "decision": "go", "decision_reason": "Encaja"},
             organization_id=7,
@@ -1374,7 +1375,7 @@ class TestSaltoConGo:
 
     def test_un_go_ya_registrado_tambien_deja_saltar(self) -> None:
         """El GO pudo anotarse antes sin mover la fase: lo que cuenta es tenerlo."""
-        cambios = sp._normalize_and_validate_update(
+        cambios = reglas._normalize_and_validate_update(
             self._actual(decision="go", decision_reason="Encaja"),
             {"status": "preparing"},
             organization_id=7,
@@ -1382,22 +1383,22 @@ class TestSaltoConGo:
         assert cambios["status"] == "preparing"
 
     def test_sin_go_el_salto_sigue_siendo_una_transicion_no_permitida(self) -> None:
-        with pytest.raises(sp.PursuitTransitionError, match="identified -> preparing"):
-            sp._normalize_and_validate_update(
+        with pytest.raises(reglas.PursuitTransitionError, match="identified -> preparing"):
+            reglas._normalize_and_validate_update(
                 self._actual(), {"status": "preparing"}, organization_id=7
             )
 
     def test_el_go_no_deja_saltarse_la_presentacion(self) -> None:
         """Solo se salta lo que precede a la decisión, no lo que la sigue."""
-        with pytest.raises(sp.PursuitTransitionError, match="identified -> submitted"):
-            sp._normalize_and_validate_update(
+        with pytest.raises(reglas.PursuitTransitionError, match="identified -> submitted"):
+            reglas._normalize_and_validate_update(
                 self._actual(),
                 {"status": "submitted", "decision": "go", "decision_reason": "Encaja"},
                 organization_id=7,
             )
 
     def test_el_go_sigue_exigiendo_motivo(self) -> None:
-        with pytest.raises(sp.PursuitValidationError, match="motivo"):
-            sp._normalize_and_validate_update(
+        with pytest.raises(reglas.PursuitValidationError, match="motivo"):
+            reglas._normalize_and_validate_update(
                 self._actual(), {"status": "preparing", "decision": "go"}, organization_id=7
             )

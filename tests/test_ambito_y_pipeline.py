@@ -17,9 +17,8 @@ import pytest
 from pydantic import ValidationError
 
 from services.ambito_mercado import resolver_ambito
-from services.pursuits import (
+from services.pursuits_metricas import (
     MINIMO_PERDIDAS_POR_MOTIVO,
-    MOTIVOS_PERDIDA,
     SIN_CODIFICAR,
     PipelinePonderado,
     _perdidas_por_motivo,
@@ -27,6 +26,7 @@ from services.pursuits import (
     _trimestre,
     _valor_ponderado,
 )
+from services.pursuits_reglas import MOTIVOS_PERDIDA
 from shared.dto import PROBABILIDADES_ETAPA_DEFAULT, OrganizationSettings
 
 # ── F6.1 ────────────────────────────────────────────────────────────────────

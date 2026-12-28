@@ -43,10 +43,12 @@ def test_licitaciones_no_usa_background_tasks() -> None:
 
 def test_exports_solo_usa_background_tasks_para_el_last_used_de_la_api_key() -> None:
     """``BackgroundTasks`` queda para efectos triviales, que es lo que dice el
-    plan. En ``exports.py`` el único uso es el que exige
+    plan. En ``exports.py`` y sus submódulos el único uso es el que exige
     ``validate_api_key_credential`` para apuntar ``last_used`` del enlace del
     calendario: una escritura de una fila, no trabajo de usuario."""
-    texto = (_RAIZ / "api/routes/exports.py").read_text(encoding="utf-8")
+    rutas = _RAIZ / "api/routes"
+    modulos = [rutas / "exports.py", *sorted(rutas.glob("_exports_*.py"))]
+    texto = "".join(modulo.read_text(encoding="utf-8") for modulo in modulos)
     assert "background_tasks=background_tasks" in texto
     # import + el parámetro de `calendario_ics`, cuya anotación y cuyo default
     # nombran el tipo (`BackgroundTasks = BackgroundTasks()`): tres menciones

@@ -62,7 +62,7 @@ def test_cpv_sin_historia_devuelve_serie_vacia_con_su_ambito(monkeypatch):
 
 
 def _patron_cpv() -> str:
-    from api.routes.analytics import forecast_volume_endpoint
+    from api.routes._analytics_forecast import forecast_volume_endpoint
 
     ruta = getattr(forecast_volume_endpoint, "__wrapped__", forecast_volume_endpoint)
     import inspect

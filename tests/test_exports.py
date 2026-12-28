@@ -14,7 +14,7 @@ import pandas as pd
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from api.routes.exports import _generate_ics
+from api.routes._exports_calendario import _generate_ics
 from services.exports import generate_csv, generate_excel, get_export_filename
 
 
