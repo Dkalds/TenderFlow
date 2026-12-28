@@ -395,6 +395,7 @@ def a_core(condicion: str, params: Sequence[object]) -> TextClause:
     """
     trozos = condicion.split("%s")
     texto = trozos[0] + "".join(f":tq_{i}{t}" for i, t in enumerate(trozos[1:]))
-    return text(texto).bindparams(
+    # `condicion` la escribe el código de `db/`; lo que teclea el usuario va en `params`.
+    return text(texto).bindparams(  # nosemgrep: avoid-sqlalchemy-text
         *(bindparam(f"tq_{i}", valor, unique=True) for i, valor in enumerate(params))
     )

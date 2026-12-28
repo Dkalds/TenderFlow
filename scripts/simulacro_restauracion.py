@@ -288,7 +288,8 @@ def _esperar_api(api: subprocess.Popen[bytes], url: str) -> None:
         if api.poll() is not None:
             raise FalloDeFase(f"la API no arrancó (código {api.returncode})")
         try:
-            with urllib.request.urlopen(url, timeout=10):  # noqa: S310 -- URL local fija
+            # URL local fija.
+            with urllib.request.urlopen(url, timeout=10):  # noqa: S310  # nosemgrep: dynamic-urllib-use-detected
                 return
         except OSError:
             time.sleep(1)
