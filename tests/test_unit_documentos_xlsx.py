@@ -24,6 +24,12 @@ from scraper.document_fetcher import (
 )
 
 
+def _guardado(libro: openpyxl.Workbook) -> bytes:
+    salida = io.BytesIO()
+    libro.save(salida)
+    return salida.getvalue()
+
+
 def _libro() -> bytes:
     libro = openpyxl.Workbook()
     precios = libro.active
@@ -36,9 +42,7 @@ def _libro() -> bytes:
     oculta.append(["dato interno"])
     oculta.sheet_state = "hidden"
     libro.create_sheet("Vacia")
-    salida = io.BytesIO()
-    libro.save(salida)
-    return salida.getvalue()
+    return _guardado(libro)
 
 
 def _texto(contenido: bytes, tipo: str) -> str:
@@ -79,16 +83,16 @@ def test_la_firma_manda_sobre_el_tipo_declarado():
 
 
 def test_un_libro_sin_datos_es_error():
-    vacio = io.BytesIO()
-    openpyxl.Workbook().save(vacio)
     with pytest.raises(DocumentFetchError, match="sin texto extraíble"):
-        _extract_paginas(vacio.getvalue(), CONTENT_TYPE_XLSX)
+        _extract_paginas(_guardado(openpyxl.Workbook()), CONTENT_TYPE_XLSX)
 
 
-@pytest.mark.parametrize("contenido", [b"esto no es un xlsx", None])
+@pytest.mark.parametrize(
+    "contenido",
+    [b"esto no es un xlsx", _reescrito(_libro(), "xl/workbook.xml", b"<roto")],
+    ids=["no_es_zip", "xml_roto"],
+)
 def test_un_libro_corrupto_es_error_y_no_falta_de_soporte(contenido):
-    if contenido is None:
-        contenido = _reescrito(_libro(), "xl/workbook.xml", b"<roto")
     with pytest.raises(DocumentFetchError, match="XLSX corrupto") as exc:
         _extract_paginas(contenido, CONTENT_TYPE_XLSX)
     assert not isinstance(exc.value, UnsupportedDocumentError)
@@ -129,16 +133,14 @@ def test_una_cadena_repetida_en_muchas_celdas_no_se_copia_en_memoria():
             b'<Override PartName="/xl/sharedStrings.xml" ContentType="%s"/></Types>' % tipo,
         )
     libro = _reescrito(_libro(), "xl/worksheets/sheet1.xml", hoja)
-    libro = _reescrito(libro, "[Content_Types].xml", tipos)
-    salida = io.BytesIO(libro)
+    salida = io.BytesIO(_reescrito(libro, "[Content_Types].xml", tipos))
     with zipfile.ZipFile(salida, "a", zipfile.ZIP_DEFLATED) as destino:
         destino.writestr("xl/sharedStrings.xml", cadena)
-    libro = salida.getvalue()
 
     tracemalloc.start()
     try:
         with pytest.raises(DocumentFetchError, match="excede el máximo de texto"):
-            _extract_paginas(libro, CONTENT_TYPE_XLSX)
+            _extract_paginas(salida.getvalue(), CONTENT_TYPE_XLSX)
         _, pico = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
@@ -150,10 +152,8 @@ def test_el_tope_de_filas_es_del_libro_y_no_de_cada_hoja(monkeypatch):
     libro = openpyxl.Workbook()
     libro.active["A3"] = "primera"
     libro.create_sheet()["A3"] = "fuera del tope"
-    salida = io.BytesIO()
-    libro.save(salida)
 
-    texto = _texto(salida.getvalue(), CONTENT_TYPE_XLSX)
+    texto = _texto(_guardado(libro), CONTENT_TYPE_XLSX)
     assert "primera" in texto
     assert "fuera del tope" not in texto
 
@@ -167,7 +167,6 @@ def test_el_tope_de_filas_es_del_libro_y_no_de_cada_hoja(monkeypatch):
     ],
 )
 def test_lo_que_se_declara_pdf_y_no_lo_es_dice_su_formato(firma, tipo):
-    """Seis de los 20 PDF «corruptos» que se miraron eran esto."""
     assert _resolver_content_type(firma + b"resto", CONTENT_TYPE_PDF) == tipo
     with pytest.raises(UnsupportedDocumentError):
         _extract_paginas(firma + b"resto", tipo)

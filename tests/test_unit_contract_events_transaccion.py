@@ -1,10 +1,7 @@
 """Un lote de eventos de contrato corre en una sola transacción, abierta en ``db/``.
 
-``services.contract_events`` ya no abre conexiones (ratchet TID251, ADR-022):
-delega en ``db.contrato_eventos.en_transaccion``. Estos tests sustituyen
-``connect`` por uno falso para comprobar, sin Postgres, que la misma conexión
-llega a la lectura del historial y a la escritura de eventos, y que el cursor
-solo avanza si la transacción terminó bien.
+Con un ``connect`` falso se comprueba que la misma conexión llega a la lectura y a
+la escritura, y que el cursor solo avanza si la transacción terminó bien.
 """
 
 from __future__ import annotations

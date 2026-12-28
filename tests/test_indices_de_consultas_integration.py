@@ -1,0 +1,71 @@
+"""Consultas vivas que dependen de un índice concreto: si dejan de casar, no falla nada más."""
+
+from __future__ import annotations
+
+from unittest.mock import MagicMock
+
+import pytest
+
+from db.database import connect
+from tests.planes import plan
+
+pytestmark = pytest.mark.usefixtures("tmp_db")
+
+
+@pytest.mark.parametrize(
+    ("sql", "indice"),
+    [
+        (
+            "SELECT 1 FROM acta_puntuaciones WHERE documento_id = 1",  # cascada al borrar
+            "idx_acta_puntuaciones_documento",
+        ),
+        (
+            "SELECT 1 FROM acta_puntuaciones WHERE licitador_normalizado = ANY(ARRAY['acme'])",
+            "idx_acta_puntuaciones_licitador",
+        ),
+    ],
+    ids=["por-documento", "por-licitador"],
+)
+def test_las_puntuaciones_de_un_acta_se_buscan_por_indice(sql: str, indice: str) -> None:
+    assert indice in plan(sql)
+
+
+def test_el_listado_por_cursor_recorre_su_indice_ya_ordenado() -> None:
+    # Sin apagarlos, el índice simple de v134 más un incremental sort también sirve.
+    obtenido = plan(
+        "SELECT id_externo FROM licitaciones "
+        "ORDER BY fecha_publicacion_ts DESC, id_externo DESC LIMIT 20",
+        sin=("sort", "incremental_sort"),
+    )
+    assert "idx_lic_cursor_ts" in obtenido
+
+
+def test_la_pagina_de_un_organo_recorre_su_indice_ya_ordenada() -> None:
+    """Sin ``Sort``: el índice da el orden, y ``LIMIT`` corta en la primera página.
+
+    Se explica la consulta que emite ``listar``, no una copia.
+    """
+    from db.repositories.publico import PublicoRepository
+
+    with connect() as c:
+        espia = MagicMock(wraps=c)
+        PublicoRepository().listar(organo_slug="ayuntamiento-de-x", limite=25, conn=espia)
+    obtenido = plan(*espia.execute.call_args.args, sin=("bitmapscan", "hashjoin", "mergejoin"))
+    assert "idx_licitaciones_canonicas_organo" in obtenido
+    assert "Sort" not in obtenido
+
+
+def test_el_indice_de_la_analitica_es_uno_valido_y_lleva_sus_columnas() -> None:
+    """Qué columnas necesitan las consultas lo fija ``tests/test_v144_indices_analitica.py``."""
+    from db.alembic.versions.v200_lic_analitica_fuente import COLUMNAS_CUBIERTAS
+
+    with connect() as c:
+        [(nombre, valido, definicion)] = c.execute(
+            "SELECT c.relname, i.indisvalid, pg_get_indexdef(i.indexrelid) FROM pg_index i "
+            "JOIN pg_class c ON c.oid = i.indexrelid "
+            # Los tests en paralelo comparten catálogo: solo el schema de este.
+            "WHERE c.relname LIKE 'idx_lic_analitica%' "
+            "AND c.relnamespace = current_schema()::regnamespace"
+        ).fetchall()
+    assert (nombre, valido) == ("idx_lic_analitica", True)
+    assert definicion.endswith(f"INCLUDE ({', '.join(COLUMNAS_CUBIERTAS)})")

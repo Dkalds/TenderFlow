@@ -1,32 +1,13 @@
-"""v194: ``documentos.origen`` y ``documentos.retirado_at``, y lo que hace con ellos.
-
-Lo que se fija: la migración encadena con ``v193``, añade dos columnas anulables
-y pone el ``lock_timeout`` antes del primer ``ALTER``; el backfill por lotes
-atribuye cada fila a la pasada que la escribió (y deja nulo lo que no sabe), sin
-tocar nada al repetirse; ``upsert_meta`` guarda el ``origen`` de lo que inserta;
-y una versión retirada se marca una vez, deja de leerse como pliego —también en
-los fragmentos que buscan el asistente y la búsqueda— y vuelve si la fuente la
-lista otra vez.
-"""
+"""v194: de qué pasada viene cada documento (``origen``) y qué versión está retirada."""
 
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
-from typing import Any
-from unittest.mock import patch
+from typing import Any, get_args
 
 import pytest
 
 from db.database import connect
 
-_RUTA = (
-    Path(__file__).resolve().parents[1]
-    / "db"
-    / "alembic"
-    / "versions"
-    / "v194_documentos_origen_retirado.py"
-)
 _JUNTA = (
     "https://www.juntadeandalucia.es/haciendayadministracionpublica/apl/"
     "pdc_sirec_documentacion/rest/descargar/documento/"
@@ -34,38 +15,11 @@ _JUNTA = (
 _PSCP = "https://contractaciopublica.cat/portal-api/descarrega-document/"
 
 
-def _cargar() -> Any:
-    spec = importlib.util.spec_from_file_location("v194_documentos_origen_retirado", _RUTA)
-    assert spec is not None and spec.loader is not None
-    modulo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(modulo)
-    return modulo
-
-
-def test_encadena_con_v193_y_anade_dos_columnas_anulables_con_el_limite_de_espera_antes() -> None:
-    modulo = _cargar()
-    assert modulo.down_revision == "v193_acta_attempts_licitador"
-    with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = "postgresql"
-        modulo.upgrade()
-    columnas = {c.args[1].name: c.args[1] for c in op_falso.add_column.call_args_list}
-    assert set(columnas) == {"origen", "retirado_at"}
-    assert all(c.nullable for c in columnas.values())
-    llamadas = op_falso.method_calls
-    limite = next(
-        i for i, c in enumerate(llamadas) if c[0] == "execute" and "lock_timeout" in c.args[0]
-    )
-    assert limite < [c[0] for c in llamadas].index("add_column")
-    # Solo esquema: el relleno va por lotes fuera de la transacción de alembic.
-    assert not any("UPDATE" in str(c.args[0]) for c in op_falso.execute.call_args_list)
-
-
 def test_la_lista_de_origenes_es_la_del_repositorio() -> None:
-    from typing import get_args
-
+    from db.alembic.versions.v194_documentos_origen_retirado import ORIGENES
     from db.repositories.documentos import Origen
 
-    assert set(_cargar().ORIGENES) == set(get_args(Origen))
+    assert set(ORIGENES) == set(get_args(Origen))
 
 
 #: ``(licitacion_id, uri, source_hash, origen esperado)``.

@@ -1,9 +1,8 @@
 """La baja de una oferta a un lote se mide contra el presupuesto de ese lote.
 
-«Mi baja» y «Contra mí» dividían el precio ofertado a un lote entre el
-presupuesto del expediente entero: una oferta de 90.000 € a un lote de 100.000 €
-salía como una baja del 91 % en un expediente de un millón. La base es siempre
-sin IVA (ADR-032); si no se conoce la que toca, no hay baja.
+Dividir entre el presupuesto del expediente entero daría una baja del 91 % a una
+oferta de 90.000 € por un lote de 100.000 €. La base es siempre sin IVA (ADR-032);
+si no se conoce la que toca, no hay baja.
 """
 
 from __future__ import annotations
@@ -12,7 +11,11 @@ from typing import Any
 
 import pytest
 
+from db.database import connect
+from db.repositories.pursuits import PursuitRepository
+from db.upsert import Licitacion, upsert_licitaciones
 from services.competitive.batallas import construir_batallas
+from tests.usuarios import crear_organizacion
 
 _RIVAL = "A11111111"
 _OTRO = "B22222222"
@@ -20,24 +23,13 @@ _OTRO = "B22222222"
 
 @pytest.fixture
 def equipo(tmp_db: object) -> int:
-    from db.repositories.organizations import OrganizationRepository
-    from db.users import create_user
-
-    owner = create_user(
-        email="baja-por-lote@example.test",
-        password_hash="test-hash",  # pragma: allowlist secret -- literal de test
-        display_name="Baja por lote",
-    )
-    return int(OrganizationRepository().create_organization("Baja por lote", owner)["id"])
+    return crear_organizacion("baja-por-lote")
 
 
 def _expediente(
     lic: str, *, tipo: str = "sin_iva", lotes: dict[str, float | None] | None = None
 ) -> None:
     """Un expediente de un millón sin IVA, con los lotes que se pidan."""
-    from db.database import connect
-    from db.upsert import Licitacion, upsert_licitaciones
-
     upsert_licitaciones([Licitacion(id_externo=lic, titulo=f"Servicio {lic}", importe=1_000_000.0)])
     with connect() as conn:
         conn.execute(
@@ -54,8 +46,7 @@ def _expediente(
 
 
 def _adjudicar(lic: str, nif: str, importe: float, lote: str | None = None) -> None:
-    from db.database import connect
-
+    """Sin `empresa_id`, la clave del competidor es su NIF normalizado (`empresa_key_sql`)."""
     with connect() as conn:
         conn.execute(
             "INSERT INTO adjudicaciones (licitacion_id, nombre, nif, importe_adjudicado, "
@@ -67,8 +58,6 @@ def _adjudicar(lic: str, nif: str, importe: float, lote: str | None = None) -> N
 
 
 def _ofertar(equipo: int, lic: str, precio: float, lote: str | None = None) -> None:
-    from db.database import connect
-
     with connect() as conn:
         conn.execute(
             "INSERT INTO pursuits (organization_id, licitacion_id, lote_numero, status, outcome, "
@@ -80,22 +69,18 @@ def _ofertar(equipo: int, lic: str, precio: float, lote: str | None = None) -> N
 
 
 def _presupuestos(equipo: int) -> dict[str, float]:
-    from db.repositories.pursuits import PursuitRepository
-
     return {
         fila["licitacion_id"]: fila["presupuesto"]
         for fila in PursuitRepository().ofertas_presentadas(equipo)
     }
 
 
+def _cruces(equipo: int, *claves: str) -> list[Any]:
+    return PursuitRepository().cruces_con_competidor(equipo, claves, desde_iso="2026-01-01")
+
+
 def _batallas(equipo: int, clave: str = _RIVAL) -> list[Any]:
-    from db.repositories.pursuits import PursuitRepository
-
-    cruces = PursuitRepository().cruces_con_competidor(equipo, [clave], desde_iso="2026-01-01")
-    return construir_batallas(clave, cruces).batallas
-
-
-# ── Mi baja ─────────────────────────────────────────────────────────────────
+    return construir_batallas(clave, _cruces(equipo, clave)).batallas
 
 
 def test_mi_baja_compara_cada_oferta_con_lo_que_se_ofertaba(equipo: int) -> None:
@@ -118,9 +103,6 @@ def test_mi_baja_no_inventa_el_presupuesto_de_un_lote(equipo: int) -> None:
     assert _presupuestos(equipo) == {}
 
 
-# ── Contra mí ───────────────────────────────────────────────────────────────
-
-
 def test_contra_mi_mide_las_dos_bajas_sobre_el_lote_disputado(equipo: int) -> None:
     _expediente("LOTE", lotes={"1": 100_000.0, "2": 900_000.0})
     _adjudicar("LOTE", _RIVAL, 80_000.0, lote="1")
@@ -138,25 +120,17 @@ def test_contra_mi_mide_las_dos_bajas_sobre_el_lote_disputado(equipo: int) -> No
 
 
 def test_contra_mi_con_el_expediente_entero_mide_cada_baja_sobre_lo_suyo(equipo: int) -> None:
-    """Ofertamos al expediente, pero se adjudica lote a lote."""
-    _expediente("ENTERO", lotes={"1": 100_000.0, "2": 900_000.0})
-    _adjudicar("ENTERO", _RIVAL, 80_000.0, lote="1")
-    _ofertar(equipo, "ENTERO", 800_000.0)
+    """Ofertamos al expediente, y se adjudicó lote a lote o entero."""
+    _expediente("POR-LOTES", lotes={"1": 100_000.0, "2": 900_000.0})
+    _adjudicar("POR-LOTES", _RIVAL, 80_000.0, lote="1")
+    _expediente("SIN-LOTES")
+    _adjudicar("SIN-LOTES", _RIVAL, 700_000.0)
+    for lic in ("POR-LOTES", "SIN-LOTES"):
+        _ofertar(equipo, lic, 800_000.0)
 
-    [batalla] = _batallas(equipo)
+    bajas = {b.licitacion_id: (b.nuestra_baja, b.baja_ganadora) for b in _batallas(equipo)}
 
-    assert batalla.nuestra_baja == 0.2
-    assert batalla.baja_ganadora == 0.2
-
-
-def test_contra_mi_sin_lotes_usa_el_presupuesto_del_expediente(equipo: int) -> None:
-    _expediente("SIMPLE")
-    _adjudicar("SIMPLE", _RIVAL, 700_000.0)
-    _ofertar(equipo, "SIMPLE", 800_000.0)
-
-    [batalla] = _batallas(equipo)
-
-    assert (batalla.nuestra_baja, batalla.baja_ganadora) == (0.2, 0.3)
+    assert bajas == {"POR-LOTES": (0.2, 0.2), "SIN-LOTES": (0.2, 0.3)}
 
 
 def test_contra_mi_sin_base_conocida_no_da_baja(equipo: int) -> None:
@@ -175,3 +149,14 @@ def test_contra_mi_sin_base_conocida_no_da_baja(equipo: int) -> None:
     assert por_lic["SIN-BASE"].baja_ganadora is None
     # La baja falta por la base, no porque no se registrara el precio.
     assert por_lic["SIN-BASE"].precio_registrado is True
+
+
+def test_contra_mi_cruza_las_adjudicaciones_de_todas_las_claves(equipo: int) -> None:
+    for lic, nif in (("GRP-1", _RIVAL), ("GRP-2", _OTRO), ("GRP-3", "C33333333")):
+        _expediente(lic)
+        _adjudicar(lic, nif, 88_000.0)
+        _ofertar(equipo, lic, 90_000.0)
+
+    assert {f["licitacion_id"] for f in _cruces(equipo, _RIVAL, _OTRO)} == {"GRP-1", "GRP-2"}
+    assert [f["licitacion_id"] for f in _cruces(equipo, _RIVAL)] == ["GRP-1"]
+    assert _cruces(equipo) == []

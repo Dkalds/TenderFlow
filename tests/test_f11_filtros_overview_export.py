@@ -1,81 +1,63 @@
-"""F1.1 — overview y exports aceptan procedimiento, provincia e importe máximo.
+"""Overview y exports aceptan procedimiento, provincia e importe máximo, como el listado.
 
-``GET /licitaciones`` (y el cursor) filtraban por los tres desde F1.1, pero
-``GET /analytics/overview`` y ``GET /exports/download`` no los aceptaban: con
-la barra de ámbito acotada por provincia, el listado enseñaba doce expedientes
-mientras los KPIs de encima contaban el corpus entero y el export bajaba lo
-que no se estaba viendo. Aquí se fija que los tres viajan hasta el SQL con la
-semántica del listado; el último bloque compara recuentos contra Postgres.
+Con la barra de ámbito acotada, los KPIs y el fichero tienen que contar lo mismo
+que la tabla: los filtros viajan hasta el SQL con la semántica del listado, y el
+último bloque compara recuentos contra Postgres.
 """
 
 from __future__ import annotations
 
 import asyncio
-from contextlib import contextmanager
-from pathlib import Path
-from types import ModuleType
+import inspect
+from contextlib import nullcontext
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-from db.repositories.aggregates import LicitacionesFilters, build_licitaciones_where
-from services.analytics.overview import OverviewFilters, _to_repo_filters
+import api.routes.analytics as rutas
+import api.routes.exports as exports_mod
+import db.repositories.licitaciones.export as repo_mod
+from db.repositories.aggregates import (
+    AggregateRepository,
+    LicitacionesFilters,
+    build_licitaciones_where,
+)
+from db.repositories.licitaciones import LicitacionRepository
+from services.analytics.overview import OverviewFilters, OverviewResult, _to_repo_filters
 from shared.dto import FiltrosLicitacion
+from tests.analitica_comun import sembrar
 
-# ── Overview ────────────────────────────────────────────────────────────────
+
+def _argumentos(handler: Any, **valores: Any) -> dict[str, Any]:
+    """Todos los parámetros de una ruta a ``None``, salvo los que se dan."""
+    return {**dict.fromkeys(inspect.signature(handler).parameters), **valores}
 
 
 def test_overview_traduce_los_tres_filtros_al_repositorio() -> None:
     repo = _to_repo_filters(
         OverviewFilters(importe_max=500_000, provincia="Madrid,Toledo", procedimiento="1")
     )
-    assert repo.importe_max == 500_000
-    assert repo.provincia == "Madrid,Toledo"
-    assert repo.procedimiento == "1"
+    assert (repo.importe_max, repo.provincia, repo.procedimiento) == (500_000, "Madrid,Toledo", "1")
     # Con cualquiera de ellos el overview ya no es global: no puede servirse
     # desde el snapshot precalculado.
     assert not repo.is_empty()
 
 
 def test_la_ruta_de_overview_los_pasa_al_servicio() -> None:
-    import api.routes.analytics as rutas
-
-    capturado: dict[str, Any] = {}
-
-    def _falso(filtros: OverviewFilters) -> Any:
-        capturado["filtros"] = filtros
-        from services.analytics.overview import OverviewResult
-
-        return OverviewResult()
-
     # `cache_response` envuelve el handler; se llama al original para no
     # depender de la caché del proceso.
     handler = getattr(rutas.overview, "__wrapped__", rutas.overview)
-    with patch.object(rutas, "get_overview", _falso):
-        handler(
-            fecha_desde=None,
-            fecha_hasta=None,
-            ccaa=None,
-            tecnologia=None,
-            estado=None,
-            q=None,
-            importe_min=None,
-            importe_max=250_000.0,
-            provincia="Sevilla",
-            procedimiento="6",
-            solo_abiertas=True,
-            _user={"user_id": 1},
-        )
-    filtros = capturado["filtros"]
-    assert (filtros.importe_max, filtros.provincia, filtros.procedimiento) == (
-        250_000.0,
-        "Sevilla",
-        "6",
-    )
-    # El último de la barra que el overview no aceptaba (2026-10): con «solo
-    # abiertas» puesto, la tira de contexto del Resumen contaba las cerradas.
-    assert filtros.solo_abiertas is True
+    valores = {
+        "importe_max": 250_000.0,
+        "provincia": "Sevilla",
+        "procedimiento": "6",
+        "solo_abiertas": True,
+    }
+    with patch.object(rutas, "get_overview", return_value=OverviewResult()) as servicio:
+        handler(**_argumentos(handler, **valores, _user={"user_id": 1}))
+    (filtros,) = servicio.call_args.args
+    assert {campo: getattr(filtros, campo) for campo in valores} == valores
 
 
 def test_el_where_de_analytics_entiende_los_tres() -> None:
@@ -88,147 +70,95 @@ def test_el_where_de_analytics_entiende_los_tres() -> None:
     assert params == [100.0, "Madrid", "Toledo", "1", "6"]
 
 
-# ── Export ──────────────────────────────────────────────────────────────────
-
-
-class _Conexion:
-    def __init__(self) -> None:
-        self.sql = ""
-        self.params: list[Any] = []
-
-    def execute(self, sql: str, params: list[Any]) -> Any:
-        # El cursor no se lee: `rows_to_dicts` va doblado en el test.
-        self.sql, self.params = sql, list(params)
-        return object()
-
-
-def test_la_consulta_del_export_aplica_los_tres(monkeypatch: pytest.MonkeyPatch) -> None:
-    import db.repositories.licitaciones.export as repo_mod
-    from db.repositories.licitaciones import LicitacionRepository
-
-    conexion = _Conexion()
-
-    @contextmanager
-    def _connect_read() -> Any:
-        yield conexion
-
-    monkeypatch.setattr(repo_mod, "connect_read", _connect_read)
-    monkeypatch.setattr(repo_mod, "rows_to_dicts", lambda cur: [])
-    LicitacionRepository().fetch_for_pdf(
-        importe_min=10.0, importe_max=20.0, provincia="Madrid", procedimiento="06", limit=5
-    )
-    assert "importe >= %s" in conexion.sql
-    assert "importe <= %s" in conexion.sql
-    assert "provincia IN (%s)" in conexion.sql
-    assert "COALESCE(NULLIF(ltrim(trim(procedimiento), '0'), ''), '0') IN (%s)" in conexion.sql
-    assert conexion.params == [10.0, 20.0, "Madrid", "6", 5]
-
-
-def test_el_export_aplica_solo_abiertas_y_la_ventana_de_cierre(
+@pytest.mark.parametrize(
+    ("filtros", "fragmentos", "params"),
+    [
+        pytest.param(
+            {
+                "importe_min": 10.0,
+                "importe_max": 20.0,
+                "provincia": "Madrid",
+                "procedimiento": "06",
+            },
+            [
+                "importe >= %s",
+                "importe <= %s",
+                "provincia IN (%s)",
+                "COALESCE(NULLIF(ltrim(trim(procedimiento), '0'), ''), '0') IN (%s)",
+            ],
+            [10.0, 20.0, "Madrid", "6", 5],
+            id="importe_provincia_y_procedimiento",
+        ),
+        pytest.param(
+            {"solo_abiertas": True, "cierre_desde": "2026-11-09", "cierre_hasta": "2026-11-10"},
+            ["licitaciones.estado", "fecha_limite"],
+            # La cota superior es exclusiva del día siguiente, como en el listado.
+            ["2026-11-09", "2026-11-11", 5],
+            id="solo_abiertas_y_ventana_de_cierre",
+        ),
+    ],
+)
+def test_la_consulta_del_export_aplica_los_filtros(
     monkeypatch: pytest.MonkeyPatch,
+    filtros: dict[str, Any],
+    fragmentos: list[str],
+    params: list[Any],
 ) -> None:
-    """«Cierran en 48 h» en /detalle: la tabla y el fichero, con el mismo recorte."""
-    import db.repositories.licitaciones.export as repo_mod
-    from db.repositories.licitaciones import LicitacionRepository
-
-    conexion = _Conexion()
-
-    @contextmanager
-    def _connect_read() -> Any:
-        yield conexion
-
-    monkeypatch.setattr(repo_mod, "connect_read", _connect_read)
+    conexion = MagicMock()
+    monkeypatch.setattr(repo_mod, "connect_read", lambda: nullcontext(conexion))
     monkeypatch.setattr(repo_mod, "rows_to_dicts", lambda cur: [])
-    LicitacionRepository().fetch_for_pdf(
-        solo_abiertas=True, cierre_desde="2026-11-09", cierre_hasta="2026-11-10", limit=5
-    )
-    assert "licitaciones.estado" in conexion.sql
-    assert "fecha_limite" in conexion.sql
-    # La cota superior es exclusiva del día siguiente, como en el listado.
-    assert conexion.params == ["2026-11-09", "2026-11-11", 5]
+
+    LicitacionRepository().fetch_for_pdf(limit=5, **filtros)
+
+    sql, ligados = conexion.execute.call_args.args
+    assert [f for f in fragmentos if f not in sql] == []
+    assert list(ligados) == params
 
 
 def test_el_csv_tambien_los_respeta() -> None:
     """El camino CSV/Excel consulta aparte del PDF: tienen que llegarle igual."""
-    import api.routes.exports as exports_mod
-
-    parametros: dict[str, Any] = {
-        "format": "csv",
-        "recurso": "licitaciones",
-        "pursuit_status": None,
-        "responsible_user_id": None,
-        "q": None,
-        "estado": None,
-        "ccaa": None,
-        "tecnologia": None,
-        "fecha_desde": None,
-        "fecha_hasta": None,
-        "importe_min": None,
-        "importe_max": 300_000.0,
-        "provincia": "Madrid",
-        "procedimiento": "1",
-        "solo_abiertas": False,
-        "cierre_desde": None,
-        "cierre_hasta": None,
-        "limit": 100,
-        "organization_id": None,
-        "por_lote": False,
-    }
-
-    async def _correr() -> None:
-        await exports_mod.download_export(**parametros, _user={"user_id": 1})
-
+    valores = {"importe_max": 300_000.0, "provincia": "Madrid", "procedimiento": "1"}
+    argumentos = _argumentos(
+        exports_mod.download_export,
+        format="csv",
+        recurso="licitaciones",
+        solo_abiertas=False,
+        por_lote=False,
+        limit=100,
+        _user={"user_id": 1},
+        **valores,
+    )
     with (
         patch("services.licitaciones.fetch_for_pdf", return_value=[]) as consultar,
         patch.object(exports_mod, "log_event", lambda **_: None),
     ):
-        asyncio.run(_correr())
+        asyncio.run(exports_mod.download_export(**argumentos))
 
-    kwargs = consultar.call_args.kwargs
-    assert kwargs["importe_max"] == 300_000.0
-    assert kwargs["provincia"] == "Madrid"
-    assert kwargs["procedimiento"] == "1"
-
-
-# ── Paridad contra Postgres ─────────────────────────────────────────────────
-
-
-@pytest.fixture()
-def corpus(tmp_db: tuple[ModuleType, Path]) -> Any:
-    from db.database import connect
-
-    filas = [
-        ("P1", 100_000.0, "Madrid", "1"),
-        ("P2", 900_000.0, "Madrid", "01"),
-        ("P3", 100_000.0, "Toledo", "6"),
-        ("P4", None, "Madrid", "1"),
-    ]
-    with connect() as c:
-        for id_externo, importe, provincia, procedimiento in filas:
-            c.execute(
-                "INSERT INTO licitaciones (id_externo, titulo, importe, provincia, "
-                "procedimiento, tecnologia, estado, fecha_publicacion, fecha_extraccion) "
-                "VALUES (%s, %s, %s, %s, %s, 'SAP', 'PUB', '2026-09-01', '2026-09-01')",
-                (id_externo, f"SAP {id_externo}", importe, provincia, procedimiento),
-            )
-    return tmp_db
+    assert {campo: consultar.call_args.kwargs[campo] for campo in valores} == valores
 
 
 @pytest.mark.parametrize(
-    "filtros",
+    ("filtros", "total"),
     [
-        {"importe_max": 500_000.0},
-        {"provincia": "Madrid"},
-        {"procedimiento": "1"},
-        {"provincia": "Madrid", "procedimiento": "1", "importe_max": 500_000.0},
+        ({"importe_max": 500_000.0}, 2),
+        ({"provincia": "Madrid"}, 3),
+        ({"procedimiento": "1"}, 3),
+        ({"provincia": "Madrid", "procedimiento": "1", "importe_max": 500_000.0}, 1),
     ],
 )
-def test_listado_overview_y_export_cuentan_lo_mismo(corpus: Any, filtros: dict[str, Any]) -> None:
-    from db.repositories.aggregates import AggregateRepository
-    from db.repositories.licitaciones import LicitacionRepository
-
+def test_listado_overview_y_export_cuentan_lo_mismo(
+    tmp_db: Any, filtros: dict[str, Any], total: int
+) -> None:
+    sembrar(
+        {"id_externo": "P1", "importe": 100_000.0, "provincia": "Madrid", "procedimiento": "1"},
+        {"id_externo": "P2", "importe": 900_000.0, "provincia": "Madrid", "procedimiento": "01"},
+        {"id_externo": "P3", "importe": 100_000.0, "provincia": "Toledo", "procedimiento": "6"},
+        {"id_externo": "P4", "importe": None, "provincia": "Madrid", "procedimiento": "1"},
+        tecnologia="SAP",
+        estado="PUB",
+        fecha_publicacion="2026-09-01",
+    )
     repo = LicitacionRepository()
-    _items, total_listado = repo.list_paginated(FiltrosLicitacion(**filtros), limit=200)
-    total_overview = AggregateRepository().overview_kpis(LicitacionesFilters(**filtros))["total"]
-    total_export = len(repo.fetch_for_pdf(limit=200, **filtros))
-    assert total_listado == total_overview == total_export
+    assert repo.list_paginated(FiltrosLicitacion(**filtros), limit=200)[1] == total
+    assert AggregateRepository().overview_kpis(LicitacionesFilters(**filtros))["total"] == total
+    assert len(repo.fetch_for_pdf(limit=200, **filtros)) == total

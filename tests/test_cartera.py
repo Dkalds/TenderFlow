@@ -1,191 +1,272 @@
-"""F4.3 — cartera de contratos en ejecución.
+"""F4.3 — cartera de contratos en ejecución: fechas, resumen y eventos, sin BD.
 
-Dos cosas se fijan aquí. La primera, que **la fecha de fin declara su origen**:
-una publicada por la fuente y una derivada de «doce meses desde el inicio» no
-valen lo mismo en la pantalla donde alguien decide cuándo preparar una
-renovación. La segunda, que sin fecha de ninguna clase **no se inventa una**:
-el contrato entra en la cartera sin ventana de aviso, que es honesto, en vez
-de con un año por defecto que nadie recordará de dónde salió.
+La fecha de fin declara su origen: una publicada y una derivada de «doce meses
+desde el inicio» no valen lo mismo para decidir cuándo preparar una renovación. Y
+sin fecha de ninguna clase no se inventa una: el contrato entra sin ventana de aviso.
+
+El camino de lectura contra Postgres lo fija ``tests/test_cartera_ruta_organizacion.py``.
 """
 
 from __future__ import annotations
 
+from datetime import date
+from typing import Any
+from unittest.mock import MagicMock
+
 import pytest
 
 from services.cartera import (
-    MESES_ANTES_RELICITACION,
-    VENTANAS_AVISO_MESES,
+    CarteraNoEncontradaError,
+    ContratoCartera,
+    _describir_evento,
+    eventos_de_contrato,
     fin_efectivo,
+    resumen_cartera,
+    resumen_de_usuario,
     ventana_relicitacion,
 )
+from tests.dobles_tenencia import alcance_fijo
 
 
-class TestFechaPublicada:
-    def test_gana_a_la_duracion(self) -> None:
-        """Es un dato; la otra es una cuenta."""
-        fecha, origen = fin_efectivo(
-            fecha_fin_publicada="2027-03-31",
-            fecha_inicio="2026-01-01",
-            duracion_valor=12,
-            duracion_unidad="meses",
-        )
-        assert fecha == "2027-03-31"
-        assert origen == "publicada"
-
-    def test_se_declara_siempre(self) -> None:
-        _fecha, origen = fin_efectivo(fecha_fin_publicada="2027-03-31")
-        assert origen == "publicada"
-
-
-class TestDerivadaDeLaDuracion:
-    def test_los_codigos_codice_son_los_que_trae_la_columna(self) -> None:
-        """`duracion_unidad` guarda el `@unitCode`, no una palabra.
-
-        `scraper/codice_parser.py` copia el atributo tal cual: en producción
-        la columna dice `MON`, `ANN` o `DAY`. Buscarlos en castellano devolvía
-        0 para **toda** fila real y la cartera se quedaba sin fecha derivada
-        sin que fallara nada.
-        """
-        assert fin_efectivo(
-            fecha_inicio="2026-01-15", duracion_valor=12, duracion_unidad="MON"
-        ) == ("2027-01-15", "duracion")
-        assert fin_efectivo(fecha_inicio="2026-01-15", duracion_valor=2, duracion_unidad="ANN") == (
-            "2028-01-15",
-            "duracion",
-        )
+@pytest.mark.parametrize(
+    ("publicada", "inicio", "valor", "unidad", "prorrogas", "esperado"),
+    [
+        pytest.param("2027-03-31", None, None, None, 0, ("2027-03-31", "publicada"), id="publica"),
+        # Es un dato; la otra es una cuenta.
+        pytest.param(
+            "2027-03-31",
+            "2026-01-01",
+            12,
+            "meses",
+            0,
+            ("2027-03-31", "publicada"),
+            id="publicada-gana-a-la-duracion",
+        ),
+        # DD/MM/YYYY es la que publican varios conectores.
+        pytest.param("31/03/2027", None, None, None, 0, ("2027-03-31", "publicada"), id="espanola"),
+        # `duracion_unidad` guarda el `@unitCode` de CODICE, no una palabra.
+        pytest.param(None, "2026-01-15", 12, "MON", 0, ("2027-01-15", "duracion"), id="MON"),
+        pytest.param(None, "2026-01-15", 2, "ANN", 0, ("2028-01-15", "duracion"), id="ANN"),
         # 400 días son trece meses largos; se truncan a 13.
-        fecha, _o = fin_efectivo(
-            fecha_inicio="2026-01-15", duracion_valor=400, duracion_unidad="DAY"
+        pytest.param(None, "2026-01-15", 400, "DAY", 0, ("2027-02-15", "duracion"), id="DAY"),
+        pytest.param(None, "2026-01-15", 12, "meses", 0, ("2027-01-15", "duracion"), id="meses"),
+        pytest.param(None, "2026-01-15", 2, "años", 0, ("2028-01-15", "duracion"), id="anos"),
+        pytest.param(None, "2026-01-15", 15, "dias", 0, (None, None), id="menos-de-un-mes"),
+        pytest.param(None, "2026-01-15", 4, "trimestres", 0, (None, None), id="unidad-rara"),
+        pytest.param(None, "2026-01-15", 0, "meses", 0, (None, None), id="duracion-cero"),
+        # Un año por defecto sería una fecha que nadie recuerda que se inventó.
+        pytest.param(None, None, None, None, 0, (None, None), id="sin-nada"),
+        pytest.param(None, None, 12, "meses", 0, (None, None), id="duracion-sin-inicio"),
+        pytest.param("n/d", None, None, None, 0, (None, None), id="malformada"),
+        pytest.param("2027-13-45", None, None, None, 0, (None, None), id="imposible"),
+        # Lo que el usuario tiene delante ya no es lo que publicó la fuente.
+        pytest.param("2027-03-31", None, None, None, 12, ("2028-03-31", "prorroga"), id="prorroga"),
+        pytest.param(
+            None,
+            "2026-01-01",
+            12,
+            "meses",
+            6,
+            ("2027-07-01", "prorroga"),
+            id="prorroga-sobre-la-derivada",
+        ),
+        # «Un mes después del 31 de enero» es fin de mes, no un desbordamiento.
+        pytest.param(None, "2026-01-31", 1, "meses", 0, ("2026-02-28", "duracion"), id="mes-corto"),
+        pytest.param(None, "2028-01-31", 1, "meses", 0, ("2028-02-29", "duracion"), id="bisiesto"),
+        pytest.param(None, "2026-11-15", 3, "meses", 0, ("2027-02-15", "duracion"), id="otro-ano"),
+    ],
+)
+def test_fin_efectivo(
+    publicada: str | None,
+    inicio: str | None,
+    valor: int | None,
+    unidad: str | None,
+    prorrogas: int,
+    esperado: tuple[str | None, str | None],
+) -> None:
+    assert (
+        fin_efectivo(
+            fecha_fin_publicada=publicada,
+            fecha_inicio=inicio,
+            duracion_valor=valor,
+            duracion_unidad=unidad,
+            prorrogas_meses=prorrogas,
         )
-        assert fecha == "2027-02-15"
-
-    def test_meses(self) -> None:
-        fecha, origen = fin_efectivo(
-            fecha_inicio="2026-01-15", duracion_valor=12, duracion_unidad="meses"
-        )
-        assert fecha == "2027-01-15"
-        assert origen == "duracion"
-
-    def test_anos(self) -> None:
-        fecha, _origen = fin_efectivo(
-            fecha_inicio="2026-01-15", duracion_valor=2, duracion_unidad="años"
-        )
-        assert fecha == "2028-01-15"
-
-    def test_dias_solo_si_son_al_menos_un_mes(self) -> None:
-        """45 días no son «un mes y medio» para una ventana de aviso."""
-        fecha, _o = fin_efectivo(
-            fecha_inicio="2026-01-15", duracion_valor=15, duracion_unidad="dias"
-        )
-        assert fecha is None
-
-    def test_unidad_desconocida_no_adivina(self) -> None:
-        fecha, origen = fin_efectivo(
-            fecha_inicio="2026-01-15", duracion_valor=4, duracion_unidad="trimestres"
-        )
-        assert (fecha, origen) == (None, None)
-
-    def test_duracion_cero_o_negativa(self) -> None:
-        assert fin_efectivo(
-            fecha_inicio="2026-01-15", duracion_valor=0, duracion_unidad="meses"
-        ) == (None, None)
+        == esperado
+    )
 
 
-class TestSinFecha:
-    def test_no_se_inventa_ninguna(self) -> None:
-        """Un año por defecto sería una fecha que nadie recuerda que se inventó."""
-        assert fin_efectivo() == (None, None)
-
-    def test_sin_inicio_la_duracion_no_sirve(self) -> None:
-        assert fin_efectivo(duracion_valor=12, duracion_unidad="meses") == (None, None)
-
-    def test_fecha_malformada(self) -> None:
-        assert fin_efectivo(fecha_fin_publicada="n/d") == (None, None)
-        assert fin_efectivo(fecha_fin_publicada="2027-13-45") == (None, None)
-
-    def test_el_formato_espanol_de_los_conectores_se_entiende(self) -> None:
-        """DD/MM/YYYY no es una fecha malformada: es la que publican varios
-        conectores, y `shared/dates.to_iso_date` la normaliza desde siempre.
-
-        Rechazarla aquí sacaba el contrato de la cartera mientras el mismo
-        valor seguía contando en las pantallas que usaban el parser compartido.
-        """
-        assert fin_efectivo(fecha_fin_publicada="31/03/2027") == ("2027-03-31", "publicada")
+@pytest.mark.parametrize(
+    ("fin", "esperada"),
+    [
+        ("2027-06-30", ("2026-12-30", "2027-03-30")),
+        # Se resta por meses, no por días, y se recorta al último día del mes destino.
+        ("2027-03-31", ("2026-09-30", "2026-12-31")),
+        ("2027-05-31", ("2026-11-30", "2027-02-28")),
+        (None, (None, None)),
+        ("", (None, None)),
+    ],
+)
+def test_la_ventana_de_relicitacion_es_un_intervalo(
+    fin: str | None, esperada: tuple[str | None, str | None]
+) -> None:
+    assert ventana_relicitacion(fin) == esperada
 
 
-class TestProrrogas:
-    def test_mueven_la_fecha_y_cambian_el_origen(self) -> None:
-        """Lo que el usuario tiene delante ya no es lo que publicó la fuente."""
-        fecha, origen = fin_efectivo(fecha_fin_publicada="2027-03-31", prorrogas_meses=12)
-        assert fecha == "2028-03-31"
-        assert origen == "prorroga"
-
-    def test_tambien_sobre_la_derivada(self) -> None:
-        fecha, origen = fin_efectivo(
-            fecha_inicio="2026-01-01",
-            duracion_valor=12,
-            duracion_unidad="meses",
-            prorrogas_meses=6,
-        )
-        assert fecha == "2027-07-01"
-        assert origen == "prorroga"
-
-    def test_cero_prorrogas_no_cambia_el_origen(self) -> None:
-        _f, origen = fin_efectivo(fecha_fin_publicada="2027-03-31", prorrogas_meses=0)
-        assert origen == "publicada"
+_HOY = date(2026, 9, 21)
 
 
-class TestAritmeticaDeMeses:
-    def test_fin_de_mes_corto(self) -> None:
-        """«Un mes después del 31 de enero» es el 28, no un desbordamiento."""
-        fecha, _o = fin_efectivo(
-            fecha_inicio="2026-01-31", duracion_valor=1, duracion_unidad="meses"
-        )
-        assert fecha == "2026-02-28"
-
-    def test_ano_bisiesto(self) -> None:
-        fecha, _o = fin_efectivo(
-            fecha_inicio="2028-01-31", duracion_valor=1, duracion_unidad="meses"
-        )
-        assert fecha == "2028-02-29"
-
-    def test_cruce_de_ano(self) -> None:
-        fecha, _o = fin_efectivo(
-            fecha_inicio="2026-11-15", duracion_valor=3, duracion_unidad="meses"
-        )
-        assert fecha == "2027-02-15"
+def _contrato(fin: str | None = None, **campos: Any) -> ContratoCartera:
+    return ContratoCartera(
+        **{
+            "id": 1,
+            "organization_id": 7,
+            "pursuit_id": 11,
+            "licitacion_id": "LIC",
+            "importe_adjudicado": 100_000.0,
+            "fecha_fin_efectiva": fin,
+            "renovacion_pursuit_id": None,
+            **campos,
+        }
+    )
 
 
-class TestVentanaDeRelicitacion:
-    def test_es_un_intervalo_y_no_una_fecha(self) -> None:
-        """Un intervalo no se lee como un compromiso; una fecha sí."""
-        desde, hasta = ventana_relicitacion("2027-06-30")
-        assert desde == "2026-12-30"
-        assert hasta == "2027-03-30"
-        assert desde is not None and hasta is not None and desde < hasta
+@pytest.mark.parametrize(
+    ("contratos", "vivos", "en_ejecucion", "vencen", "vencen_importe", "sin_renovacion"),
+    [
+        pytest.param([], 0, 0.0, 0, 0.0, 0, id="vacia"),
+        # No saber cuándo acaba no es saber que acabó, ni un vencimiento que anticipar.
+        pytest.param([_contrato()], 1, 100_000.0, 0, 0.0, 0, id="sin-fecha-de-fin"),
+        pytest.param([_contrato("2026-09-21")], 1, 100_000.0, 1, 100_000.0, 1, id="acaba-hoy"),
+        pytest.param(
+            [_contrato("2026-09-20", importe_adjudicado=900_000.0), _contrato("2027-05-31")],
+            1,
+            100_000.0,
+            0,
+            0.0,
+            0,
+            id="el-de-ayer-no-suma",
+        ),
+        # El corte es la ventana de aviso más larga: seis meses justos entran.
+        pytest.param(
+            [_contrato("2027-03-21"), _contrato("2027-03-22")],
+            2,
+            200_000.0,
+            1,
+            100_000.0,
+            1,
+            id="corte-de-seis-meses",
+        ),
+        pytest.param(
+            [
+                _contrato("2026-11-30", importe_adjudicado=80_000.0),
+                _contrato("2026-12-31", importe_adjudicado=20_000.5, renovacion_pursuit_id=42),
+                _contrato("2029-01-01", importe_adjudicado=999_000.0),
+            ],
+            3,
+            1_099_000.5,
+            2,
+            100_000.5,
+            1,
+            id="suma-y-una-con-renovacion-preparada",
+        ),
+        pytest.param(
+            [_contrato("2026-11-30", importe_adjudicado=None)], 1, 0.0, 1, 0.0, 1, id="sin-importe"
+        ),
+    ],
+)
+def test_resumen_de_la_cartera(
+    contratos: list[ContratoCartera],
+    vivos: int,
+    en_ejecucion: float,
+    vencen: int,
+    vencen_importe: float,
+    sin_renovacion: int,
+) -> None:
+    resumen = resumen_cartera(contratos, organization_id=3, hoy=_HOY)
+    assert resumen.organization_id == 3
+    assert (resumen.contratos_vivos, resumen.importe_en_ejecucion_eur) == (vivos, en_ejecucion)
+    assert (resumen.vencen_6_meses, resumen.vencen_6_meses_importe_eur) == (vencen, vencen_importe)
+    assert resumen.sin_renovacion_preparada == sin_renovacion
 
-    def test_sin_fecha_de_fin_no_hay_ventana(self) -> None:
-        assert ventana_relicitacion(None) == (None, None)
-        assert ventana_relicitacion("") == (None, None)
 
-    def test_resta_por_meses_no_por_dias(self) -> None:
-        """Tres meses antes del 31 de marzo es el 31 de diciembre."""
-        _desde, hasta = ventana_relicitacion("2027-03-31")
-        assert hasta == "2026-12-31"
+def test_resumen_de_usuario_agrega_sobre_la_organizacion_resuelta(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Un ``organization_id`` a mano devolvería, si no, totales de una cartera ajena."""
+    listar = MagicMock(return_value=[_contrato("2099-01-01")])
+    monkeypatch.setattr("services.organizations.alcance_resuelto", alcance_fijo(99))
+    monkeypatch.setattr("services.cartera.listar_cartera", listar)
 
-    def test_recorta_al_ultimo_dia_del_mes_destino(self) -> None:
-        _desde, hasta = ventana_relicitacion("2027-05-31")
-        assert hasta == "2027-02-28"
+    resumen = resumen_de_usuario(1, organization_id=7)
+
+    listar.assert_called_once_with(99)
+    assert (resumen.organization_id, resumen.contratos_vivos) == (99, 1)
 
 
-class TestConstantes:
-    def test_tres_ventanas_de_aviso(self) -> None:
-        """Menos dejan pasar el primero; más se ignoran todos."""
-        assert VENTANAS_AVISO_MESES == (6, 3, 1)
+@pytest.mark.parametrize(
+    ("fila", "texto"),
+    [
+        ({"tipo": "prorroga", "detalle": "Prórroga de 12 meses"}, "Prórroga de 12 meses"),
+        # Las filas antiguas solo traen campo y los dos valores.
+        (
+            {
+                "tipo": "modificacion",
+                "detalle": "   ",
+                "campo": "importe",
+                "valor_antes": "100000",
+                "valor_despues": "120000",
+            },
+            "modificacion · importe: 100000 → 120000",
+        ),
+        (
+            {"tipo": "modificacion", "campo": "fecha_fin", "valor_despues": "2028-01-01"},
+            "modificacion · fecha_fin: — → 2028-01-01",
+        ),
+        ({"tipo": "formalizacion"}, "formalizacion"),
+        ({}, "evento"),
+    ],
+    ids=["detalle", "sin-detalle", "valor-ausente", "solo-tipo", "vacia"],
+)
+def test_describir_evento(fila: dict[str, Any], texto: str) -> None:
+    assert _describir_evento(fila) == texto
 
-    def test_la_ventana_de_relicitacion_va_de_mas_a_menos(self) -> None:
-        assert MESES_ANTES_RELICITACION[0] > MESES_ANTES_RELICITACION[1]
 
-    @pytest.mark.parametrize("meses", VENTANAS_AVISO_MESES)
-    def test_las_ventanas_son_positivas(self, meses: int) -> None:
-        assert meses > 0
+@pytest.fixture()
+def deps(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """Ámbito en la organización 7, con ``repo.get`` y ``leer`` (los eventos) doblados."""
+    doble = MagicMock()
+    doble.repo.get.return_value = {"id": 3, "organization_id": 7, "licitacion_id": "LIC-9"}
+    monkeypatch.setattr("services.organizations.alcance_resuelto", alcance_fijo(7))
+    monkeypatch.setattr("services.cartera._repo", doble.repo)
+    monkeypatch.setattr("services.cartera.eventos_de_licitacion", doble.leer)
+    return doble
+
+
+def test_eventos_de_contrato_normaliza_la_fecha_y_el_importe(deps: MagicMock) -> None:
+    deps.leer.return_value = [
+        {"fecha": "2025-06-01T00:00:00+00:00", "tipo": "formalizacion", "importe_delta": None},
+        {"fecha": "15/09/2026", "tipo": "modificacion", "importe_delta": "25000"},
+        # Antes que inventar un día, se enseña lo que la fila dice.
+        {"fecha": "n/d", "tipo": "prorroga"},
+    ]
+
+    eventos = eventos_de_contrato(1, 3, organization_id=7)
+
+    deps.repo.get.assert_called_once_with(7, 3)
+    # Por la licitación del contrato y no por su ``cartera_id``.
+    deps.leer.assert_called_once_with("LIC-9")
+    assert [(e.fecha, e.tipo, e.importe_delta_eur) for e in eventos] == [
+        ("2025-06-01", "formalizacion", None),
+        ("2026-09-15", "modificacion", 25_000.0),
+        ("n/d", "prorroga", None),
+    ]
+
+
+def test_un_contrato_de_otra_organizacion_no_existe(deps: MagicMock) -> None:
+    """404, no lista vacía: una entrada ajena ni se lee ni se confirma."""
+    deps.repo.get.return_value = None
+
+    with pytest.raises(CarteraNoEncontradaError):
+        eventos_de_contrato(1, 3, organization_id=7)
+    deps.leer.assert_not_called()

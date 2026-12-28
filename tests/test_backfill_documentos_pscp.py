@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
@@ -29,26 +30,21 @@ def repo(monkeypatch) -> _Repo:
 
 
 def test_sin_aplicar_solo_cuenta(repo, monkeypatch, capsys):
-    def completar(**kw: object) -> ResumenDocumentos:
-        raise AssertionError("sin --aplicar no se pide ninguna ficha")
-
+    completar = Mock()
     monkeypatch.setattr(backfill, "completar_documentos_pscp", completar)
 
     assert backfill.main([]) == 0
     assert "cuya ficha toca leer: 2" in capsys.readouterr().out
     assert repo.ventanas == [None]
+    completar.assert_not_called()
 
 
 def test_aplicar_barre_el_atraso_entero_sin_ventana(repo, monkeypatch):
-    recibido: dict[str, Any] = {}
-
-    def completar(**kw: Any) -> ResumenDocumentos:
-        recibido.update(kw)
-        return ResumenDocumentos()
-
+    completar = Mock(return_value=ResumenDocumentos())
     monkeypatch.setattr(backfill, "completar_documentos_pscp", completar)
 
     assert backfill.main(["--aplicar", "--presupuesto", "60"]) == 0
+    recibido = completar.call_args.kwargs
     assert recibido["dias_cambio"] is None
     assert recibido["presupuesto_s"] == 60
-    assert recibido["limite"] > 19_291  # el atraso medido el 2026-11-09 cabe en una lista
+    assert recibido["limite"] > 19_291  # el atraso medido cabe en una lista

@@ -1,8 +1,5 @@
 """Escenario de la documentación acreditativa: declararla y enterarse antes de que caduque.
 
-Recorrido completo por la API con sesión real. Ver ``tests/escenarios.py`` y
-``docs/casos-de-uso.md``.
-
 El aviso no lo pide nadie: lo escribe el paso ``documentacion_avisos`` del
 cierre de la pasada y lo reparte el despachador del outbox. El escenario los
 corre a mano, en ese orden, como lo haría la pasada.
@@ -16,6 +13,7 @@ import pytest
 
 from shared.dates import hoy_peninsular
 from tests.escenarios import abrir_sesion
+from tests.recorridos import bandeja, crear_equipo, exigir
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
@@ -27,67 +25,45 @@ def _dentro_de(dias: int) -> str:
     return (HOY + timedelta(days=dias)).isoformat()
 
 
-def _pasada() -> None:
-    """El cierre: el paso diario escribe en el outbox y el despachador reparte."""
-    from scheduler.jobs.event_dispatch import dispatch_pending
-    from scheduler.pipeline_pasos_impl import _run_documentacion_avisos
-
-    assert _run_documentacion_avisos() == "ok"
-    dispatch_pending()
-
-
-def _bandeja(sesion, oid: int) -> list[dict]:
-    respuesta = sesion.get("/notifications/alerts", params={"organization_id": oid})
-    assert respuesta.status_code == 200, respuesta.text
-    return respuesta.json()["items"]
-
-
 def test_cu30_la_documentacion_avisa_antes_de_caducar_a_quien_la_renueva(client, api_db):
     """CU-30 — tipos de documento, estado por vigencia y avisos de caducidad una sola vez."""
+    from scheduler.jobs.event_dispatch import dispatch_pending
+    from scheduler.pipeline_pasos_impl import _run_documentacion_avisos
     from services.documentacion_caducidad import emitir_avisos_de_caducidad
 
     duena = abrir_sesion("docs-duena@example.com", client, nombre="Duena")
     admin = abrir_sesion("docs-admin@example.com", nombre="Admin")
     miembro = abrir_sesion("docs-miembro@example.com", nombre="Miembro")
-    equipo = duena.post("/organizations", json={"name": "Integradora Docs"})
-    assert equipo.status_code == 201, equipo.text
-    oid = equipo.json()["id"]
-    for sesion, rol in ((admin, "admin"), (miembro, "member")):
-        alta = duena.post(
-            f"/organizations/{oid}/members", json={"email": sesion.email, "role": rol}
-        )
-        assert alta.status_code == 201, alta.text
+    oid = crear_equipo(duena, "Integradora Docs", admin=admin, member=miembro)
+    ruta = f"/organizations/{oid}/capabilities"
 
     # La documentación administrativa no la acredita una persona.
-    rechazo = duena.put(
-        f"/organizations/{oid}/capabilities",
-        json={"certificaciones": [{"nombre": "AEAT", "tipo": "corriente_aeat", "ambito": "team"}]},
-    )
-    assert rechazo.status_code == 422, rechazo.text
+    de_persona = {"nombre": "AEAT", "tipo": "corriente_aeat", "ambito": "team"}
+    exigir(duena.put(ruta, json={"certificaciones": [de_persona]}), 422)
 
+    aeat = {
+        "nombre": "Certificado AEAT",
+        "tipo": "corriente_aeat",
+        "vigente_hasta": _dentro_de(20),
+    }
+    seguridad_social = {
+        "nombre": "Certificado Seguridad Social",
+        "tipo": "corriente_seguridad_social",
+        "vigente_hasta": _dentro_de(-3),
+    }
     perfil = {
         "certificaciones": [
             {"nombre": "ISO/IEC 27001", "vigente_hasta": _dentro_de(400)},
-            {
-                "nombre": "Certificado AEAT",
-                "tipo": "corriente_aeat",
-                "vigente_hasta": _dentro_de(20),
-            },
-            {
-                "nombre": "Certificado Seguridad Social",
-                "tipo": "corriente_seguridad_social",
-                "vigente_hasta": _dentro_de(-3),
-            },
+            aeat,
+            seguridad_social,
             {"nombre": "Inscripción ROLECE", "tipo": "rolece"},
         ]
     }
-    guardado = duena.put(f"/organizations/{oid}/capabilities", json=perfil)
-    assert guardado.status_code == 200, guardado.text
+    exigir(duena.put(ruta, json=perfil))
 
     # Cualquiera del equipo ve el estado de cada documento, por la próxima caducidad.
-    leido = miembro.get(f"/organizations/{oid}/capabilities")
-    assert leido.status_code == 200, leido.text
-    assert [(v["nombre"], v["estado"], v["dias_restantes"]) for v in leido.json()["vigencias"]] == [
+    vigencias = exigir(miembro.get(ruta))["vigencias"]
+    assert [(v["nombre"], v["estado"], v["dias_restantes"]) for v in vigencias] == [
         ("Certificado Seguridad Social", "caducado", -3),
         ("Certificado AEAT", "caduca_pronto", 20),
         ("ISO/IEC 27001", "vigente", 400),
@@ -95,15 +71,14 @@ def test_cu30_la_documentacion_avisa_antes_de_caducar_a_quien_la_renueva(client,
     ]
 
     # La admin no quiere estos avisos en la campana: lo dice en Ajustes.
-    apagado = admin.put(
-        "/me/notification-preferences",
-        json=[{"tipo": "organizacion.documento_caduca", "canal": "in_app", "frecuencia": "off"}],
-    )
-    assert apagado.status_code == 200, apagado.text
+    apagado = {"tipo": "organizacion.documento_caduca", "canal": "in_app", "frecuencia": "off"}
+    exigir(admin.put("/me/notification-preferences", json=[apagado]))
 
-    _pasada()
+    # El cierre: el paso diario escribe en el outbox y el despachador reparte.
+    assert _run_documentacion_avisos() == "ok"
+    dispatch_pending()
 
-    avisos = {a["title"]: a for a in _bandeja(duena, oid)}
+    avisos = {a["title"]: a for a in bandeja(duena, oid)["items"]}
     assert set(avisos) == {
         "Caduca en 20 días: Certificado AEAT",
         "Ha caducado: Certificado Seguridad Social",
@@ -111,16 +86,14 @@ def test_cu30_la_documentacion_avisa_antes_de_caducar_a_quien_la_renueva(client,
     assert all(a["type"].startswith("documentacion_caduca:") for a in avisos.values())
     assert all(a["licitacion_id"] is None and not a["read"] for a in avisos.values())
     # Ni a quien lo apagó ni a quien no puede renovarlo.
-    assert _bandeja(admin, oid) == []
-    assert _bandeja(miembro, oid) == []
+    assert bandeja(admin, oid)["items"] == []
+    assert bandeja(miembro, oid)["items"] == []
 
     # Una vez por umbral y documento: otra pasada el mismo día no repite.
     assert emitir_avisos_de_caducidad() == 0
 
     # Renovado: deja de estar a punto de caducar y no hay nada que avisar.
-    perfil["certificaciones"][1]["vigente_hasta"] = _dentro_de(300)
-    renovado = duena.put(f"/organizations/{oid}/capabilities", json=perfil)
-    assert renovado.status_code == 200, renovado.text
-    aeat = next(v for v in renovado.json()["vigencias"] if v["nombre"] == "Certificado AEAT")
-    assert aeat["estado"] == "vigente"
+    aeat["vigente_hasta"] = _dentro_de(300)
+    renovado = exigir(duena.put(ruta, json=perfil))["vigencias"]
+    assert {v["nombre"]: v["estado"] for v in renovado}["Certificado AEAT"] == "vigente"
     assert emitir_avisos_de_caducidad() == 0

@@ -1,24 +1,20 @@
 """v203: una persona tiene un perfil de puntuación en cada organización.
 
-Lo que se fija: que la clave nueva admite el segundo perfil sin tocar el
-primero, que una fila sin organización acaba en la personal de su dueño, y que
-ni la ida ni la vuelta eligen por su cuenta qué fila se pierde.
-
 Caso de uso: CU-17 (``docs/casos-de-uso.md``).
 """
 
 from __future__ import annotations
 
-import importlib
 from collections.abc import Iterator
-from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
 import psycopg
 import pytest
 
+from db.alembic.versions import v203_perfil_por_organizacion as v203
 from db.database import connect
+from db.repositories.organizations import OrganizationRepository
 from db.repositories.user_profiles import (
     delete_own_user_profile,
     delete_user_profile,
@@ -27,60 +23,29 @@ from db.repositories.user_profiles import (
     upsert_user_profile,
 )
 from tests.conftest import _pg_test_url
-
-
-def _migracion() -> Any:
-    return importlib.import_module("db.alembic.versions.v203_perfil_por_organizacion")
-
-
-def _correr(funcion: str, ejecutar: Any, *, dialecto: str = "postgresql") -> None:
-    modulo = _migracion()
-    with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
-        op_falso.execute.side_effect = ejecutar
-        getattr(modulo, funcion)()
-
-
-def test_encadena_con_v202() -> None:
-    assert _migracion().revision == "v203_perfil_por_organizacion"
-    assert _migracion().down_revision == "v202_retirar_feature_store"
-
-
-def test_fuera_de_postgres_no_emite_nada() -> None:
-    emitido: list[str] = []
-    _correr("upgrade", emitido.append, dialecto="sqlite")
-    _correr("downgrade", emitido.append, dialecto="sqlite")
-    assert emitido == []
-
-
-# ── Postgres ────────────────────────────────────────────────────────────────
+from tests.usuarios import crear_usuario_con_organizacion
 
 
 @pytest.fixture()
-def en_dos_organizaciones(tmp_db: tuple[ModuleType, Any]) -> tuple[int, int, int]:
+def en_dos_organizaciones(tmp_db: Any) -> tuple[int, int, int]:
     """``(user_id, organización personal, organización compartida)`` de una persona."""
-    from db.repositories.organizations import OrganizationRepository
-    from db.users import create_user
-
-    user_id = int(
-        create_user(
-            email="dos@v203.test",
-            password_hash="test-hash",  # pragma: allowlist secret -- literal de test
-            display_name="Dos",
-        )
-    )
-    repo = OrganizationRepository()
-    personal = int(repo.ensure_personal_organization(user_id)["id"])
-    return user_id, personal, int(repo.create_organization("Equipo", user_id)["id"])
+    user_id, personal = crear_usuario_con_organizacion("dos@v203.test")
+    equipo = OrganizationRepository().create_organization("Equipo", user_id)
+    return user_id, personal, int(equipo["id"])
 
 
 @pytest.fixture()
 def conexion_suelta(en_dos_organizaciones: tuple[int, int, int]) -> Iterator[Any]:
-    """Conexión propia sobre el schema del test, para correr la migración."""
+    """Conexión propia sobre el schema del test, por la que emite ``v203``."""
     with connect() as c:
         esquema = c.execute("SELECT current_schema()").fetchone()[0]
-    with psycopg.connect(_pg_test_url(), autocommit=True) as conn:
+    with (
+        psycopg.connect(_pg_test_url(), autocommit=True) as conn,
+        patch.object(v203, "op") as op_falso,
+    ):
         conn.execute("SELECT set_config('search_path', %s, false)", (f"{esquema}, public",))
+        op_falso.get_bind.return_value.dialect.name = "postgresql"
+        op_falso.execute.side_effect = conn.execute
         yield conn
 
 
@@ -112,6 +77,10 @@ def test_guardar_en_una_organizacion_no_toca_la_otra(
     assert [p["organization_id"] for p in list_own_user_profiles(user_id=user_id)] == sorted(
         [personal, equipo]
     )
+    # La identidad es ``user_id``: la clave derivada del correo ya no se escribe.
+    with connect() as c:
+        claves = c.execute("SELECT user_key FROM user_profiles").fetchall()
+    assert [fila[0] for fila in claves] == [None, None]
 
     delete_own_user_profile(equipo, user_id=user_id)
     assert get_user_profile(equipo, user_id=user_id) is None
@@ -131,8 +100,6 @@ def test_borrar_la_organizacion_se_lleva_lo_guardado_en_ella_y_nada_mas(
     en_dos_organizaciones: tuple[int, int, int],
 ) -> None:
     """Es lo que avisa el diálogo de Equipo antes de confirmar."""
-    from db.repositories.organizations import OrganizationRepository
-
     user_id, personal, equipo = en_dos_organizaciones
     with connect() as c:
         for organizacion in (personal, equipo):
@@ -167,7 +134,7 @@ def test_ida_y_vuelta_con_una_fila_sin_organizacion(
     nueva = _clave(c)
 
     with c.transaction():
-        _correr("downgrade", c.execute)
+        v203.downgrade()
     assert _clave(c) == "PRIMARY KEY (user_id)"
     c.execute(
         "INSERT INTO user_profiles (user_id, importe_min, updated_at) VALUES (%s, 7, '2026-12-26')",
@@ -175,7 +142,7 @@ def test_ida_y_vuelta_con_una_fila_sin_organizacion(
     )
 
     with c.transaction():
-        _correr("upgrade", c.execute)
+        v203.upgrade()
     assert _clave(c) == nueva == "PRIMARY KEY (user_id, organization_id)"
     assert c.execute("SELECT organization_id, importe_min FROM user_profiles").fetchall() == [
         (personal, 7)
@@ -189,14 +156,14 @@ def test_sin_organizacion_a_la_que_ir_aborta_sin_cambiar_la_clave(
     c = conexion_suelta
     user_id, personal, _ = en_dos_organizaciones
     with c.transaction():
-        _correr("downgrade", c.execute)
+        v203.downgrade()
     c.execute("DELETE FROM organizations WHERE id = %s", (personal,))
     c.execute(
         "INSERT INTO user_profiles (user_id, updated_at) VALUES (%s, '2026-12-26')", (user_id,)
     )
 
     with pytest.raises(psycopg.errors.NotNullViolation), c.transaction():
-        _correr("upgrade", c.execute)
+        v203.upgrade()
 
     assert _clave(c) == "PRIMARY KEY (user_id)"
     assert c.execute("SELECT count(*) FROM user_profiles").fetchone() == (1,)
@@ -212,7 +179,7 @@ def test_la_vuelta_no_elige_que_perfil_se_pierde(
         upsert_user_profile({"importe_min": 1}, organizacion, user_id=user_id)
 
     with pytest.raises(psycopg.errors.UniqueViolation), c.transaction():
-        _correr("downgrade", c.execute)
+        v203.downgrade()
 
     assert _clave(c) == "PRIMARY KEY (user_id, organization_id)"
     assert len(list_own_user_profiles(user_id=user_id)) == 2

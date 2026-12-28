@@ -1,8 +1,5 @@
 """Rutas de ``/admin/revision``: colas del dato y panel de verdad, sin BD.
 
-Lo que se fija aquí es la traducción de cada resultado del repositorio o del
-servicio a su respuesta: 404 para lo que ya no está pendiente, auditoría solo
-cuando algo cambió y con el id del administrador (nunca su correo, ADR-030).
 El recorrido con BD está en ``tests/test_escenario_revision_datos.py``.
 """
 
@@ -18,7 +15,7 @@ import api.routes.admin_revision as ruta_mod
 from api.pagination import PageParams
 from services.organos import DecisionRevision
 from services.precalculo import Precalculo
-from services.verdad_dominio import MetricaVerdad, SeccionVerdad
+from services.verdad_dominio import MetricaVerdad, SeccionVerdad, resumir
 
 ADMIN = {"user_id": 3, "email": "admin@example.com", "is_admin": True}
 
@@ -30,9 +27,29 @@ def auditoria(monkeypatch) -> list[dict[str, Any]]:
     return eventos
 
 
-# ---------------------------------------------------------------------------
-# Duplicados
-# ---------------------------------------------------------------------------
+@pytest.fixture()
+def decidir_duplicado(monkeypatch, auditoria):
+    """Decide sobre un duplicado, sin alias que resolver (``api.identidad.id_vigente``)."""
+
+    async def _sin_alias(id_licitacion: str, _response: object) -> str:
+        return id_licitacion
+
+    monkeypatch.setattr(ruta_mod, "id_vigente", _sin_alias)
+
+    def _decidir(aceptar: bool = True) -> Any:
+        return asyncio.run(
+            ruta_mod.resolver_duplicado(
+                id_externo="ted:1-2026",
+                body=ruta_mod.RevisionDecision(aceptar=aceptar),
+                response=Response(),
+                admin=ADMIN,
+            )
+        )
+
+    return _decidir
+
+
+# ── Duplicados ──────────────────────────────────────────────────────────────
 
 
 def test_listado_de_duplicados_mapea_las_dos_filas(monkeypatch) -> None:
@@ -75,12 +92,7 @@ def test_listado_de_duplicados_mapea_las_dos_filas(monkeypatch) -> None:
     assert item.fuente_canonica == "placsp" and item.importe_canonica is None
 
 
-async def _sin_alias(id_licitacion: str, _response: object) -> str:
-    """Sin BD: ningún id es un alias (``api.identidad.id_vigente``)."""
-    return id_licitacion
-
-
-def test_un_fallo_al_olvidar_el_total_no_tira_la_decision(monkeypatch, auditoria) -> None:
+def test_un_fallo_al_olvidar_el_total_no_tira_la_decision(monkeypatch, decidir_duplicado) -> None:
     """Un 500 aquí haría reintentar una decisión ya guardada, que respondería 404."""
 
     def _sin_bd(_self: object) -> None:
@@ -89,23 +101,13 @@ def test_un_fallo_al_olvidar_el_total_no_tira_la_decision(monkeypatch, auditoria
     monkeypatch.setattr(ruta_mod, "invalidate_function", lambda _ns, _nombre: None)
     monkeypatch.setattr(Precalculo, "olvidar", _sin_bd)
     monkeypatch.setattr(ruta_mod, "resolver_pendiente", lambda *_a, **_kw: True)
-    monkeypatch.setattr(ruta_mod, "id_vigente", _sin_alias)
 
-    res = asyncio.run(
-        ruta_mod.resolver_duplicado(
-            id_externo="ted:1-2026",
-            body=ruta_mod.RevisionDecision(aceptar=True),
-            response=Response(),
-            admin=ADMIN,
-        )
-    )
-
-    assert res.estado == "confirmed"
+    assert decidir_duplicado().estado == "confirmed"
 
 
 @pytest.mark.parametrize(("aceptar", "estado"), [(True, "confirmed"), (False, "rejected")])
 def test_resolver_duplicado_audita_con_el_id_del_admin(
-    monkeypatch, auditoria, aceptar: bool, estado: str
+    monkeypatch, auditoria, decidir_duplicado, aceptar: bool, estado: str
 ) -> None:
     llamadas: list[tuple[str, bool, str]] = []
 
@@ -118,16 +120,8 @@ def test_resolver_duplicado_audita_con_el_id_del_admin(
     monkeypatch.setattr(ruta_mod, "invalidate_function", lambda _ns, nombre: tirado.append(nombre))
     monkeypatch.setattr(Precalculo, "olvidar", lambda self: tirado.append(self.metrica))
     monkeypatch.setattr(ruta_mod, "resolver_pendiente", _resolver)
-    monkeypatch.setattr(ruta_mod, "id_vigente", _sin_alias)
 
-    res = asyncio.run(
-        ruta_mod.resolver_duplicado(
-            id_externo="ted:1-2026",
-            body=ruta_mod.RevisionDecision(aceptar=aceptar),
-            response=Response(),
-            admin=ADMIN,
-        )
-    )
+    res = decidir_duplicado(aceptar)
 
     assert res.estado == estado
     assert res.detalle
@@ -144,27 +138,27 @@ def test_resolver_duplicado_audita_con_el_id_del_admin(
     ]
 
 
-def test_duplicado_ya_resuelto_es_404_y_no_se_audita(monkeypatch, auditoria) -> None:
+def test_duplicado_ya_resuelto_es_404_y_no_se_audita(
+    monkeypatch, auditoria, decidir_duplicado
+) -> None:
     monkeypatch.setattr(ruta_mod, "resolver_pendiente", lambda *_a, **_k: False)
-    monkeypatch.setattr(ruta_mod, "id_vigente", _sin_alias)
 
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(
-            ruta_mod.resolver_duplicado(
-                id_externo="X",
-                body=ruta_mod.RevisionDecision(aceptar=True),
-                response=Response(),
-                admin=ADMIN,
-            )
-        )
+        decidir_duplicado()
 
     assert exc.value.status_code == 404
     assert auditoria == []
 
 
-# ---------------------------------------------------------------------------
-# Órganos
-# ---------------------------------------------------------------------------
+# ── Órganos ─────────────────────────────────────────────────────────────────
+
+
+def _decidir_organo(aceptar: bool) -> Any:
+    return asyncio.run(
+        ruta_mod.resolver_organo(
+            revision_id=4, body=ruta_mod.RevisionDecision(aceptar=aceptar), admin=ADMIN
+        )
+    )
 
 
 def test_listado_de_organos_trae_el_candidato(monkeypatch) -> None:
@@ -196,9 +190,11 @@ def test_listado_de_organos_trae_el_candidato(monkeypatch) -> None:
     assert res.total == 1
     assert res.items[0].candidato_nombre == "Ayuntamiento de Villanueva"
     assert res.items[0].score == pytest.approx(0.9)
-    assert (res.items[0].estado, res.items[0].regla) == ("pending", None)
     # Lo que decidió una regla se ve con su regla, para poder cambiarlo.
-    assert (res.items[1].estado, res.items[1].regla) == ("rejected", "sin_evidencia")
+    assert [(i.estado, i.regla) for i in res.items] == [
+        ("pending", None),
+        ("rejected", "sin_evidencia"),
+    ]
 
 
 def test_resolver_organo_dice_que_paso_y_lo_audita(monkeypatch, auditoria) -> None:
@@ -210,11 +206,7 @@ def test_resolver_organo_dice_que_paso_y_lo_audita(monkeypatch, auditoria) -> No
         ),
     )
 
-    res = asyncio.run(
-        ruta_mod.resolver_organo(
-            revision_id=4, body=ruta_mod.RevisionDecision(aceptar=False), admin=ADMIN
-        )
-    )
+    res = _decidir_organo(aceptar=False)
 
     assert res.estado == "rejected"
     assert res.organo_id == 12 and res.organo_nuevo is True and res.filas_asignadas == 40
@@ -234,35 +226,22 @@ def test_organo_ya_resuelto_es_404(monkeypatch, auditoria) -> None:
     monkeypatch.setattr(ruta_mod, "decidir_revision", lambda *_a, **_k: None)
 
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(
-            ruta_mod.resolver_organo(
-                revision_id=4, body=ruta_mod.RevisionDecision(aceptar=True), admin=ADMIN
-            )
-        )
+        _decidir_organo(aceptar=True)
 
     assert exc.value.status_code == 404
     assert auditoria == []
 
 
-# ---------------------------------------------------------------------------
-# Verdad del dato
-# ---------------------------------------------------------------------------
+# ── Verdad del dato ─────────────────────────────────────────────────────────
 
 
 def test_verdad_junta_secciones_y_violaciones(monkeypatch) -> None:
     datos = {"ute": {"pct_filas_afectadas": 9.0}}
     medido_en = "2026-12-26T00:28:00+00:00"
+    metrica = MetricaVerdad("Filas afectadas", 9.0, "%", 0.02, True, "9 de 10")
     monkeypatch.setattr(ruta_mod, "medir_bd_precalculado", lambda: (medido_en, datos))
     monkeypatch.setattr(ruta_mod, "evaluar", lambda d: ["UTE: demasiado"] if d is datos else [])
-    monkeypatch.setattr(
-        ruta_mod,
-        "resumir",
-        lambda d: [
-            SeccionVerdad(
-                "ute", "UTE", (MetricaVerdad("Filas afectadas", 9.0, "%", 0.02, True, "9 de 10"),)
-            )
-        ],
-    )
+    monkeypatch.setattr(ruta_mod, "resumir", lambda d: [SeccionVerdad("ute", "UTE", (metrica,))])
 
     res = ruta_mod.medir_verdad()
 
@@ -311,8 +290,6 @@ def test_los_reportes_llegan_con_su_comentario_y_el_total(monkeypatch) -> None:
 
 
 def test_el_detalle_de_la_baja_se_redondea() -> None:
-    from services.verdad_dominio import resumir
-
     baja = {
         "delta_puntos": 1.5,
         "baja_media_pct_por_adjudicacion": 4.707355816226784,
@@ -323,13 +300,9 @@ def test_el_detalle_de_la_baja_se_redondea() -> None:
     assert seccion.metricas[0].detalle == "por adjudicación 4,71 % · por licitación sin dato"
 
 
-def test_invalidar_calidad_usa_invalidate_function(monkeypatch) -> None:
+def test_invalidar_calidad_tira_la_cache_de_quality(monkeypatch) -> None:
     llamadas: list[tuple[str, str]] = []
-    monkeypatch.setattr(
-        ruta_mod,
-        "invalidate_function",
-        lambda ns, fn: llamadas.append((ns, fn)) or 1,
-    )
+    monkeypatch.setattr(ruta_mod, "invalidate_function", lambda ns, fn: llamadas.append((ns, fn)))
 
     ruta_mod._invalidar_calidad()
 

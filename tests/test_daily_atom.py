@@ -2,8 +2,7 @@
 
 Lo que se fija es lo que el plano de cron del worker promete al sustituir a
 ``scrape-daily.yml``: la misma pasada, en el mismo orden y con el mismo
-aislamiento entre fuentes. El test de paridad compara contra el YAML real, así
-que mientras existan los dos no pueden divergir.
+aislamiento entre fuentes.
 """
 
 from __future__ import annotations
@@ -14,11 +13,10 @@ import inspect
 import textwrap
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
-from unittest.mock import patch
+from typing import Any, NoReturn
 
 import pytest
 import yaml
@@ -30,20 +28,27 @@ from scraper import atom_live
 from scraper.connectors import sindicacion_placsp, watched_company_awards
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "scrape-daily.yml"
+_INGESTA = "scheduler.pipeline_runs.run_daily_pipeline"
+_CIERRE = "scheduler.pipeline_runs.run_post_ingestion_only"
+_SALUD = "scheduler.healthcheck.comprobar_y_alertar"
 
 
 @dataclass(frozen=True)
 class _Falso(Conector):
     """Conector de mentira: en vez de importar un módulo, ejecuta ``accion``."""
 
-    accion: Callable[[], object] = field(default=lambda: None)
+    accion: Callable[[], object]
 
     def ejecutar(self) -> object:
         return self.accion()
 
 
 def _falso(nombre: str, accion: Callable[[], object], presupuesto_s: float = 5) -> _Falso:
-    return _Falso(nombre, f"tests.{nombre}", presupuesto_s, accion)  # type: ignore[arg-type]
+    return _Falso(nombre, f"tests.{nombre}", presupuesto_s, accion)
+
+
+def _revienta(**_: object) -> NoReturn:
+    raise RuntimeError("roto a propósito")
 
 
 @pytest.fixture
@@ -63,9 +68,9 @@ def orden(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         orden.append("healthcheck")
         return {"status": "healthy"}
 
-    monkeypatch.setattr("scheduler.pipeline_runs.run_daily_pipeline", _ingesta)
-    monkeypatch.setattr("scheduler.pipeline_runs.run_post_ingestion_only", _cierre)
-    monkeypatch.setattr("scheduler.healthcheck.comprobar_y_alertar", _salud)
+    monkeypatch.setattr(_INGESTA, _ingesta)
+    monkeypatch.setattr(_CIERRE, _cierre)
+    monkeypatch.setattr(_SALUD, _salud)
     daily_atom._hilos.clear()
     return orden
 
@@ -73,44 +78,24 @@ def orden(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 # ── La pasada ───────────────────────────────────────────────────────────────
 
 
-def test_la_pasada_sigue_el_orden_del_workflow(orden: list[str]) -> None:
-    """Ingesta sin cierre → conectores → cierre → healthcheck.
+def test_la_pasada_sigue_el_orden_del_workflow_aunque_falle_un_conector(orden: list[str]) -> None:
+    """El cierre va detrás de los conectores para que la vista pública, los
+    agregados y las alertas incluyan su corpus del ciclo."""
+    resumen = daily_atom.run(
+        conectores=[
+            _falso("uno", lambda: orden.append("uno")),
+            _falso("roto", _revienta),
+            _falso("dos", lambda: orden.append("dos")),
+        ]
+    )
 
-    El cierre va detrás de los conectores para que la vista pública, los
-    agregados y las alertas incluyan su corpus del ciclo.
-    """
-    conectores = [
-        _falso("uno", lambda: orden.append("uno")),
-        _falso("dos", lambda: orden.append("dos")),
-    ]
-
-    resumen = daily_atom.run(conectores=conectores)
-
-    assert orden == [
-        "ingesta(con_cierre=False)",
-        "uno",
-        "dos",
-        "cierre(daily)",
-        "healthcheck",
-    ]
+    assert orden == ["ingesta(con_cierre=False)", "uno", "dos", "cierre(daily)", "healthcheck"]
     assert resumen == {
         "ingesta": "ok",
-        "conectores": {"uno": "success", "dos": "success"},
+        "conectores": {"uno": "success", "roto": "error", "dos": "success"},
         "cierre": "ok",
         "healthcheck": "healthy",
     }
-
-
-def test_un_conector_que_falla_no_para_a_los_demas_ni_al_cierre(orden: list[str]) -> None:
-    def _revienta() -> None:
-        raise RuntimeError("API caída")
-
-    resumen = daily_atom.run(
-        conectores=[_falso("roto", _revienta), _falso("sano", lambda: orden.append("sano"))]
-    )
-
-    assert resumen["conectores"] == {"roto": "error", "sano": "success"}
-    assert orden[-3:] == ["sano", "cierre(daily)", "healthcheck"]
 
 
 @pytest.mark.parametrize(
@@ -131,20 +116,24 @@ def test_el_estado_sale_de_los_errores_que_declara_la_pasada(
     assert resumen["conectores"] == {"fuente": esperado}
 
 
-def test_una_ingesta_que_lanza_no_impide_conectores_ni_cierre(
-    orden: list[str], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("roto", "corren"),
+    [
+        (_INGESTA, ["ted", "cierre(daily)", "healthcheck"]),
+        (_CIERRE, ["ingesta(con_cierre=False)", "ted", "healthcheck"]),
+    ],
+    ids=["ingesta", "cierre"],
+)
+def test_si_la_ingesta_o_el_cierre_lanzan_corre_el_resto_y_se_relanza_al_final(
+    orden: list[str], monkeypatch: pytest.MonkeyPatch, roto: str, corren: list[str]
 ) -> None:
-    """``!cancelled()`` en el workflow: el resto corre, y el error se relanza al final."""
+    """``!cancelled()`` en el workflow."""
+    monkeypatch.setattr(roto, _revienta)
 
-    def _ingesta_rota(*, con_cierre: bool) -> dict[str, Any]:
-        raise RuntimeError("PLACSP: status inesperado")
-
-    monkeypatch.setattr("scheduler.pipeline_runs.run_daily_pipeline", _ingesta_rota)
-
-    with pytest.raises(RuntimeError, match="PLACSP"):
+    with pytest.raises(RuntimeError, match="roto a propósito"):
         daily_atom.run(conectores=[_falso("ted", lambda: orden.append("ted"))])
 
-    assert orden == ["ted", "cierre(daily)", "healthcheck"]
+    assert orden == corren
 
 
 def test_una_ingesta_con_status_de_error_no_se_relanza(
@@ -152,37 +141,17 @@ def test_una_ingesta_con_status_de_error_no_se_relanza(
 ) -> None:
     """La pipeline ya avisó; relanzar duplicaría el correo y activaría el backoff."""
     monkeypatch.setattr(
-        "scheduler.pipeline_runs.run_daily_pipeline",
-        lambda *, con_cierre: {"ingestion_result": {"status": "error_fetch"}},
+        _INGESTA, lambda *, con_cierre: {"ingestion_result": {"status": "error_fetch"}}
     )
 
-    resumen = daily_atom.run(conectores=[])
-
-    assert resumen["ingesta"] == "error_fetch"
+    assert daily_atom.run(conectores=[])["ingesta"] == "error_fetch"
     assert orden == ["cierre(daily)", "healthcheck"]
-
-
-def test_el_healthcheck_corre_aunque_el_cierre_lance(
-    orden: list[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def _cierre_roto(*, lane: str) -> dict[str, Any]:
-        raise RuntimeError("cierre roto")
-
-    monkeypatch.setattr("scheduler.pipeline_runs.run_post_ingestion_only", _cierre_roto)
-
-    with pytest.raises(RuntimeError, match="cierre roto"):
-        daily_atom.run(conectores=[])
-
-    assert orden[-1] == "healthcheck"
 
 
 def test_un_healthcheck_roto_no_tapa_el_resultado(
     orden: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def _salud_rota() -> dict[str, Any]:
-        raise RuntimeError("sin BD")
-
-    monkeypatch.setattr("scheduler.healthcheck.comprobar_y_alertar", _salud_rota)
+    monkeypatch.setattr(_SALUD, _revienta)
 
     assert daily_atom.run(conectores=[])["healthcheck"] == "error"
 
@@ -196,13 +165,10 @@ def test_un_conector_colgado_agota_su_presupuesto_y_el_cierre_no_lo_espera(
     suelta = threading.Event()
     colgado = _falso("colgado", lambda: suelta.wait(5), presupuesto_s=0.05)
     try:
-        resumen = daily_atom.run(conectores=[colgado])
-        assert resumen["conectores"] == {"colgado": "timeout"}
+        assert daily_atom.run(conectores=[colgado])["conectores"] == {"colgado": "timeout"}
         assert orden[-2:] == ["cierre(daily)", "healthcheck"]
-
         # La pasada siguiente no le apila otro hilo encima mientras siga vivo.
-        resumen = daily_atom.run(conectores=[colgado])
-        assert resumen["conectores"] == {"colgado": "skipped"}
+        assert daily_atom.run(conectores=[colgado])["conectores"] == {"colgado": "skipped"}
     finally:
         suelta.set()
         daily_atom._hilos["colgado"].join(5)
@@ -218,39 +184,36 @@ def test_un_conector_que_termino_vuelve_a_correr(orden: list[str]) -> None:
 # ── Paridad con scrape-daily.yml ────────────────────────────────────────────
 
 
-def _steps_de_conectores() -> list[tuple[str, str, int]]:
-    """``(id, módulo, presupuesto en s)`` de cada step ``python -m scraper.connectors.*``."""
+@pytest.fixture(scope="module")
+def steps() -> list[dict[str, Any]]:
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    steps = workflow["jobs"]["scrape"]["steps"]
-    prefijo = "python -m "
-    return [
-        (step["id"], step["run"].strip()[len(prefijo) :], int(step["timeout-minutes"]) * 60)
-        for step in steps
-        if str(step.get("run", "")).strip().startswith(f"{prefijo}scraper.connectors.")
-    ]
+    return list(workflow["jobs"]["scrape"]["steps"])
 
 
-def test_los_conectores_son_los_del_workflow() -> None:
+def test_los_conectores_son_los_del_workflow(steps: list[dict[str, Any]]) -> None:
     """Mismos conectores, mismo orden y mismo presupuesto que ``scrape-daily.yml``.
 
     Si alguien añade un conector al workflow y no aquí, el cutover lo apagaría
     en silencio: es exactamente el fallo que este job vino a corregir.
     """
-    assert [(c.nombre, c.modulo, c.presupuesto_s) for c in CONECTORES] == _steps_de_conectores()
+    prefijo = "python -m "
+    del_workflow = [
+        (s["id"], s["run"].strip().removeprefix(prefijo), int(s["timeout-minutes"]) * 60)
+        for s in steps
+        if str(s.get("run", "")).strip().startswith(f"{prefijo}scraper.connectors.")
+    ]
+    assert [(c.nombre, c.modulo, c.presupuesto_s) for c in CONECTORES] == del_workflow
 
 
-def test_el_recorrido_del_atom_acaba_antes_que_su_step() -> None:
+def test_el_recorrido_del_atom_acaba_antes_que_su_step(steps: list[dict[str, Any]]) -> None:
     """Cada lector del ATOM para solo, con tiempo para escribir, antes de que GitHub lo mate.
 
     Un step muerto no guarda cursor ni escribe lo leído, así que la pasada
-    siguiente vuelve a empezar (runs 48509296983 y 48724842349). Los márgenes
-    son lo medido en los logs: 5 min de escritura y cierre del pool tras 42
-    páginas (run 48914550481), 15 del ZIP de dos meses (run 47497553968), y 3 de
-    escritura en agregadas y 18 de cierre sin reintentos (run 46672419470), más 9
-    de presupuesto de los pasos que deciden solos. El
-    cierre puede reintentar los tres lectores seguidos (run 49088935990).
+    siguiente vuelve a empezar. Los márgenes son lo medido en los logs: 5 min de
+    escritura y cierre del pool, 15 del ZIP de dos meses, 3 de escritura en
+    agregadas y 18 de cierre sin reintentos, más 9 de los pasos que deciden solos.
+    El cierre puede reintentar los tres lectores seguidos.
     """
-    steps = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["scrape"]["steps"]
     tope = {s.get("name"): int(s.get("timeout-minutes", 0)) * 60 for s in steps}
     placsp = tope["Run daily scraper"]
     por_conector = {c.nombre: c.presupuesto_s for c in CONECTORES}
@@ -274,54 +237,13 @@ def test_ted_corre_despues_de_las_plataformas_del_comprador() -> None:
 
 
 @pytest.mark.parametrize("conector", CONECTORES, ids=lambda c: c.nombre)
-def test_cada_conector_expone_ejecutar_sin_argumentos_obligatorios(conector: Conector) -> None:
-    ejecutar = importlib.import_module(conector.modulo).ejecutar
-    obligatorios = [
-        p
-        for p in inspect.signature(ejecutar).parameters.values()
-        if p.default is inspect.Parameter.empty and p.kind not in (p.VAR_POSITIONAL, p.VAR_KEYWORD)
-    ]
-    assert obligatorios == []
-
-
-@pytest.mark.parametrize("conector", CONECTORES, ids=lambda c: c.nombre)
-def test_ejecutar_no_cierra_el_pool(conector: Conector) -> None:
+def test_ejecutar_corre_sin_argumentos_y_no_cierra_el_pool(conector: Conector) -> None:
     """El worker comparte el pool con la cola: ``close_pool()`` se la llevaría."""
-    fuente = textwrap.dedent(inspect.getsource(importlib.import_module(conector.modulo).ejecutar))
-    usados = {
-        nodo.id if isinstance(nodo, ast.Name) else nodo.attr
-        for nodo in ast.walk(ast.parse(fuente))
-        if isinstance(nodo, ast.Name | ast.Attribute)
-    } | {
-        alias.name
-        for nodo in ast.walk(ast.parse(fuente))
-        if isinstance(nodo, ast.ImportFrom)
-        for alias in nodo.names
-    }
+    ejecutar = importlib.import_module(conector.modulo).ejecutar
+    inspect.signature(ejecutar).bind()
+
+    nodos = list(ast.walk(ast.parse(textwrap.dedent(inspect.getsource(ejecutar)))))
+    usados = {n.id for n in nodos if isinstance(n, ast.Name)}
+    usados |= {n.attr for n in nodos if isinstance(n, ast.Attribute)}
+    usados |= {alias.name for n in nodos if isinstance(n, ast.ImportFrom) for alias in n.names}
     assert not usados & {"close_pool", "init_db"}
-
-
-# ── Pipeline canónica ───────────────────────────────────────────────────────
-
-
-def test_run_continues_when_a_step_raises():
-    """Si un paso post-ingesta falla, la pipeline canónica continúa."""
-    from scheduler.pipeline_cierre import _run_post_ingestion_steps
-
-    with (
-        patch(
-            "scheduler.pipeline_pasos_impl._run_tech_signal_merge",
-            side_effect=RuntimeError("boom"),
-        ),
-        patch("scheduler.pipeline_pasos_impl._run_ml_scoring"),
-        patch("scheduler.pipeline_pasos_impl._run_ml_tecnologias"),
-        patch("scheduler.pipeline_pasos_impl._run_kpi_precompute"),
-        patch("scheduler.pipeline_pasos_impl._run_aggregates_precompute"),
-        patch("scheduler.pipeline_pasos_impl._run_watchlist_notify"),
-        patch("scheduler.pipeline_pasos_impl._run_dlq_retry"),
-        patch("scheduler.pipeline_pasos_impl._run_anomaly_checks"),
-    ):
-        results = _run_post_ingestion_steps()
-
-    assert results["tech_signal_merge"] == "error"
-    assert results["kpi_precompute"] == "ok"

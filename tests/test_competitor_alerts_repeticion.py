@@ -1,9 +1,4 @@
-"""El correo de competidores no se repite en cada pasada ni pierde lo que no salió.
-
-El cierre corre varias veces al día. Hasta 2026-12 cada pasada volvía a mandar
-los mismos vencimientos, no miraba la frecuencia que eligió la persona y daba
-por avisado lo que el correo no había podido entregar.
-"""
+"""El correo de competidores: qué avisa, a quién, y que no repite ni pierde nada entre pasadas."""
 
 from __future__ import annotations
 
@@ -11,9 +6,25 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from tests.test_competitive import _usuario_y_organizacion, insert_contract, resolve
+from db.database import connect
+from db.email_supresion import registrar_incidencia
+from db.events import get_events
+from db.repositories import notification_preferences as prefs
+from db.repositories.cuentas import CuentasRepository
+from db.repositories.organizations import OrganizationRepository
+from db.watchlist_empresas import (
+    WatchlistEmpresaEntry,
+    add_entry,
+    list_all,
+    update_last_notified,
+)
+from observability.mailer import ResultadoEnvio
+from scheduler.competitor_alerts import check_and_notify
+from tests.test_competitive import empresa_de, insert_contract, resolve
+from tests.usuarios import crear_usuario, crear_usuario_con_organizacion
 
-_NIF = "B99999997"
+_RIVAL = {"empresa": "Rival SL", "nif": "B99999997"}
+_ORGANO = "Ayuntamiento de Prueba"
 
 
 class _Buzon:
@@ -24,8 +35,6 @@ class _Buzon:
         self.caido = False
 
     def enviar(self, mensaje):
-        from observability.mailer import ResultadoEnvio
-
         if self.caido:
             return ResultadoEnvio(ok=False, motivo="network", error="caído")
         self.mensajes.append(mensaje)
@@ -39,28 +48,17 @@ def buzon(monkeypatch: pytest.MonkeyPatch) -> _Buzon:
     return b
 
 
-def _dia(dias: int) -> str:
-    return (datetime.now(UTC) + timedelta(days=dias)).date().isoformat()
-
-
-def _contrato(db, lic_id: str, *, vence_en: int, importe: float = 80_000.0, **campos) -> int:
-    from db.database import connect_read
-
-    insert_contract(
-        db, lic_id, "Rival SL", nif=_NIF, fecha_fin=_dia(vence_en), adjudicado=importe, **campos
-    )
+def _contrato(db, lic_id: str, *, vence_en: int = 400, **campos) -> int:
+    """Un contrato del rival ya enlazado; por defecto vence fuera de la ventana de aviso."""
+    fin = (datetime.now(UTC) + timedelta(days=vence_en)).date().isoformat()
+    insert_contract(db, lic_id, **_RIVAL, fecha_fin=fin, **campos)
     resolve(db)
-    with connect_read() as c:
-        fila = c.execute(
-            "SELECT empresa_id FROM empresas WHERE nif_canonico = %s", (_NIF,)
-        ).fetchone()
-    return int(fila[0])
+    empresa_id = empresa_de(lic_id)
+    assert empresa_id is not None
+    return empresa_id
 
 
-def _vigilar(empresa_id: int, nombre: str, frequency: str = "daily") -> tuple[int, int, int]:
-    from db.watchlist_empresas import WatchlistEmpresaEntry, add_entry
-
-    user_id, org = _usuario_y_organizacion(nombre)
+def _entrada(user_id: int, org: int, empresa_id: int, frequency: str) -> int:
     entry_id = add_entry(
         WatchlistEmpresaEntry(
             user_id=user_id,
@@ -71,58 +69,77 @@ def _vigilar(empresa_id: int, nombre: str, frequency: str = "daily") -> tuple[in
         )
     )
     assert entry_id is not None
-    return entry_id, user_id, org
+    return entry_id
+
+
+def _vigilar(empresa_id: int, nombre: str, frequency: str = "daily") -> tuple[int, int, int]:
+    """``(entry_id, user_id, organization_id)`` de un usuario nuevo que vigila a la empresa."""
+    user_id, org = crear_usuario_con_organizacion(f"{nombre}@example.test")
+    return _entrada(user_id, org, empresa_id, frequency), user_id, org
+
+
+def _seguir_organo(org: int) -> None:
+    CuentasRepository().follow(organization_id=org, organo_nombre=_ORGANO, user_id=None)
 
 
 def _avisada_hace(entry_id: int, **hace: float) -> str:
-    from db.watchlist_empresas import update_last_notified
-
     marca = (datetime.now(UTC) - timedelta(**hace)).isoformat()
     update_last_notified(entry_id, marca)
     return marca
 
 
 def _marca(entry_id: int) -> str | None:
-    from db.watchlist_empresas import list_all
-
     return next(e["last_notified_at"] for e in list_all() if e["id"] == entry_id)
 
 
-def _pasada() -> int:
-    from scheduler.competitor_alerts import check_and_notify
-
-    return check_and_notify()
+def test_sin_entradas_no_hay_nada_que_avisar(db) -> None:
+    assert check_and_notify() == 0
 
 
-@pytest.fixture()
-def db(tmp_db):
-    return tmp_db[0]
+def test_avisa_cada_adjudicacion_una_vez_y_solo_cuando_esta_enlazada(db, buzon: _Buzon) -> None:
+    _vigilar(_contrato(db, "W-01"), "competidores-alertas", "immediate")
+
+    assert check_and_notify() == 1  # W-01, dentro del lookback inicial
+    # El destinatario es el correo de la cuenta, no el guardado en la fila.
+    assert buzon.mensajes[0].to == "competidores-alertas@example.test"
+    assert "Rival SL" in buzon.mensajes[0].text
+
+    # Reingerir borra e inserta la adjudicación y re-sella su extracción: no es novedad.
+    _contrato(db, "W-01")
+    assert check_and_notify() == 0
+
+    # Una que se enlaza después de una pasada, en CCAA nueva, sale en la siguiente.
+    insert_contract(db, "W-02", **_RIVAL, ccaa="Galicia")
+    assert empresa_de("W-02") is None
+    assert check_and_notify() == 0
+    resolve(db)
+    assert check_and_notify() == 1
+    assert len(buzon.mensajes) == 2
+    assert "Galicia" in buzon.mensajes[1].text
 
 
 def test_cada_vencimiento_se_avisa_una_vez_al_entrar_en_la_ventana(db, buzon: _Buzon) -> None:
-    empresa = _contrato(db, "V-30", vence_en=30, importe=1_234_567.0)
+    empresa = _contrato(db, "V-30", vence_en=30, adjudicado=1_234_567.0)
     entry_id, _, _ = _vigilar(empresa, "una-vez", "immediate")
 
-    assert _pasada() == 1
+    assert check_and_notify() == 1
     (primero,) = buzon.mensajes
     assert "V-30" in primero.text
     assert "1.234.567 €" in primero.text
     assert "1,234,567" not in primero.text
 
     # La pasada siguiente no tiene nada nuevo que contar.
-    assert _pasada() == 0
+    assert check_and_notify() == 0
     assert len(buzon.mensajes) == 1
 
     # Dos días después: V-89 acaba de cruzar los 90 días, V-60 ya estaba dentro
     # y V-95 todavía no. Ninguno es una adjudicación recién vista.
     for lic_id, dias in (("V-89", 89), ("V-60", 60), ("V-95", 95)):
         _contrato(db, lic_id, vence_en=dias)
-    from db.database import connect
-
     with connect() as c:
         c.execute("UPDATE adjudicaciones SET primera_extraccion = '2025-06-01T00:00:00+00:00'")
     _avisada_hace(entry_id, days=2)
-    assert _pasada() == 1
+    assert check_and_notify() == 1
     texto = buzon.mensajes[-1].text
     assert "V-89" in texto
     assert not any(lic_id in texto for lic_id in ("V-30", "V-60", "V-95"))
@@ -135,37 +152,30 @@ def test_cada_vencimiento_se_avisa_una_vez_al_entrar_en_la_ventana(db, buzon: _B
 def test_respeta_la_frecuencia_elegida(
     db, buzon: _Buzon, frequency: str, aun_no: dict[str, float], ya_toca: dict[str, float]
 ) -> None:
-    empresa = _contrato(db, "F-1", vence_en=400)
-    entry_id, _, _ = _vigilar(empresa, f"frecuencia-{frequency}", frequency)
+    entry_id, _, _ = _vigilar(_contrato(db, "F-1"), f"frecuencia-{frequency}", frequency)
 
     marca = _avisada_hace(entry_id, **aun_no)
-    assert _pasada() == 0
+    assert check_and_notify() == 0
     assert buzon.mensajes == []
     # Y no mueve la marca: la espera se cuenta desde el último aviso.
     assert _marca(entry_id) == marca
 
     _avisada_hace(entry_id, **ya_toca)
-    assert _pasada() == 1
+    assert check_and_notify() == 1
     assert "F-1" in buzon.mensajes[0].text
 
 
 def test_si_el_correo_falla_se_reintenta_sin_repetir_el_evento(db, buzon: _Buzon) -> None:
-    from db.events import get_events
-    from db.repositories.cuentas import CuentasRepository
-
-    empresa = _contrato(db, "E-1", vence_en=400, organo="Ayuntamiento de Prueba")
-    entry_id, _, org = _vigilar(empresa, "reintento")
-    CuentasRepository().follow(
-        organization_id=org, organo_nombre="Ayuntamiento de Prueba", user_id=None
-    )
+    entry_id, _, org = _vigilar(_contrato(db, "E-1", organo=_ORGANO), "reintento")
+    _seguir_organo(org)
 
     buzon.caido = True
-    assert _pasada() == 0
+    assert check_and_notify() == 0
     assert _marca(entry_id) is None
     assert len(get_events("licitacion", "E-1")) == 1
 
     buzon.caido = False
-    assert _pasada() == 1
+    assert check_and_notify() == 1
     assert "E-1" in buzon.mensajes[0].text
     assert _marca(entry_id) is not None
     assert len(get_events("licitacion", "E-1")) == 1
@@ -173,31 +183,14 @@ def test_si_el_correo_falla_se_reintenta_sin_repetir_el_evento(db, buzon: _Buzon
 
 def test_el_evento_llega_a_quien_vigila_aunque_hoy_no_le_toque_correo(db, buzon: _Buzon) -> None:
     """Sale una vez por organización: quien tiene frecuencia semanal no tendría otro."""
-    from db.events import get_events
-    from db.repositories.cuentas import CuentasRepository
-    from db.repositories.organizations import OrganizationRepository
-    from db.watchlist_empresas import WatchlistEmpresaEntry, add_entry
-
-    empresa = _contrato(db, "E-2", vence_en=400, organo="Ayuntamiento de Prueba")
+    empresa = _contrato(db, "E-2", organo=_ORGANO)
     _, ana, org = _vigilar(empresa, "equipo-ana", "daily")
-    CuentasRepository().follow(
-        organization_id=org, organo_nombre="Ayuntamiento de Prueba", user_id=None
-    )
-    bea, _ = _usuario_y_organizacion("equipo-bea")
+    _seguir_organo(org)
+    bea = crear_usuario("equipo-bea@example.test")
     OrganizationRepository().add_membership(org, bea, "member")
-    semanal = add_entry(
-        WatchlistEmpresaEntry(
-            user_id=bea,
-            empresa_id=empresa,
-            organization_id=org,
-            email="x@example.test",
-            frequency="weekly",
-        )
-    )
-    assert semanal is not None
-    _avisada_hace(semanal, days=1)
+    _avisada_hace(_entrada(bea, org, empresa, "weekly"), days=1)
 
-    assert _pasada() == 1
+    assert check_and_notify() == 1
     assert [m.to for m in buzon.mensajes] == ["equipo-ana@example.test"]
     (evento,) = get_events("licitacion", "E-2")
     assert {s["user_id"] for s in evento["payload"]["seguidores"]} == {ana, bea}
@@ -207,10 +200,9 @@ def test_es_un_correo_de_producto_y_dice_como_dejar_de_vigilar(
     db, buzon: _Buzon, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("config.settings.CORS_ALLOWED_ORIGINS", "https://app.example.test")
-    empresa = _contrato(db, "P-1", vence_en=20)
-    _vigilar(empresa, "producto")
+    _vigilar(_contrato(db, "P-1", vence_en=20), "producto")
 
-    assert _pasada() == 1
+    assert check_and_notify() == 1
     (mensaje,) = buzon.mensajes
     assert mensaje.subject == "TenderFlow · Novedades en 1 empresa que vigilas"
     assert "https://app.example.test/competencia" in mensaje.text
@@ -218,37 +210,27 @@ def test_es_un_correo_de_producto_y_dice_como_dejar_de_vigilar(
 
 
 def test_apagar_el_correo_no_apaga_la_campana_ni_acumula_novedades(db, buzon: _Buzon) -> None:
-    from db.events import get_events
-    from db.repositories import notification_preferences as prefs
-    from db.repositories.cuentas import CuentasRepository
-
-    empresa = _contrato(db, "BAJA-1", vence_en=400, organo="Ayuntamiento de Prueba")
-    _, user_id, org = _vigilar(empresa, "baja", "immediate")
-    CuentasRepository().follow(
-        organization_id=org, organo_nombre="Ayuntamiento de Prueba", user_id=None
-    )
-    assert _pasada() == 1
+    _, user_id, org = _vigilar(_contrato(db, "BAJA-1", organo=_ORGANO), "baja", "immediate")
+    _seguir_organo(org)
+    assert check_and_notify() == 1
 
     prefs.apagar_canal(user_id, tipo=prefs.EMPRESAS_VIGILADAS, canal="email")
-    _contrato(db, "BAJA-2", vence_en=400, organo="Ayuntamiento de Prueba")
-    assert _pasada() == 0
+    _contrato(db, "BAJA-2", organo=_ORGANO)
+    assert check_and_notify() == 0
     assert len(buzon.mensajes) == 1
     assert len(get_events("licitacion", "BAJA-2")) == 1
 
     # Al volver a encenderlo no llega de golpe lo que pasó mientras tanto.
     prefs.guardar_varias(user_id, [(prefs.EMPRESAS_VIGILADAS, "email", "daily", None)])
-    _contrato(db, "BAJA-3", vence_en=400)
-    assert _pasada() == 1
+    _contrato(db, "BAJA-3")
+    assert check_and_notify() == 1
     assert "BAJA-3" in buzon.mensajes[-1].text
     assert "BAJA-2" not in buzon.mensajes[-1].text
 
 
 def test_la_baja_vale_para_una_fila_antigua_sin_usuario_del_mismo_correo(db, buzon: _Buzon) -> None:
     """Aunque ese día solo toque la antigua, que por sí sola no dice de quién es."""
-    from db.database import connect
-    from db.repositories import notification_preferences as prefs
-
-    empresa = _contrato(db, "ANT-1", vence_en=400)
+    empresa = _contrato(db, "ANT-1")
     entry_id, user_id, org = _vigilar(empresa, "antigua", "weekly")
     _avisada_hace(entry_id, days=1)
     with connect() as c:
@@ -260,36 +242,31 @@ def test_la_baja_vale_para_una_fila_antigua_sin_usuario_del_mismo_correo(db, buz
         )
     prefs.apagar_canal(user_id, tipo=prefs.EMPRESAS_VIGILADAS, canal="email")
 
-    assert _pasada() == 0
+    assert check_and_notify() == 0
     assert buzon.mensajes == []
 
 
 def test_si_no_se_puede_leer_la_preferencia_ni_envia_ni_lo_da_por_avisado(
     db, buzon: _Buzon, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    empresa = _contrato(db, "PREF-1", vence_en=400)
-    entry_id, _, _ = _vigilar(empresa, "preferencia-ilegible")
+    entry_id, _, _ = _vigilar(_contrato(db, "PREF-1"), "preferencia-ilegible")
 
     def _roto(*_a, **_kw):
         raise RuntimeError("sin base")
 
     with monkeypatch.context() as m:
         m.setattr("db.repositories.notification_preferences.resolver", _roto)
-        assert _pasada() == 0
+        assert check_and_notify() == 0
     assert buzon.mensajes == []
     assert _marca(entry_id) is None
 
-    assert _pasada() == 1
+    assert check_and_notify() == 1
 
 
-def test_a_una_direccion_suprimida_no_se_le_reintenta(tmp_db, buzon):
-    from db.email_supresion import registrar_incidencia
-    from db.watchlist_empresas import list_all
-    from scheduler.competitor_alerts import check_and_notify
-
-    entry_id, _, _ = _vigilar(_contrato(tmp_db, "SUP-1", vence_en=40), "vigia_suprimida")
+def test_a_una_direccion_suprimida_no_se_le_reintenta(db, buzon: _Buzon) -> None:
+    entry_id, _, _ = _vigilar(_contrato(db, "SUP-1", vence_en=40), "vigia_suprimida")
     # Se escribe al correo de la cuenta, no al guardado en la entrada.
-    destino = next(e["email"] for e in list_all() if e["id"] == entry_id)
+    destino = "vigia_suprimida@example.test"
     registrar_incidencia(proveedor="smtp", tipo="rebote", emails=[destino])
 
     assert check_and_notify() == 0

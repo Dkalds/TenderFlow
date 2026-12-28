@@ -1,26 +1,10 @@
-"""Resolución de identidad de competidores en SQL, contra Postgres real.
+"""Resolución de identidad de competidores en SQL (``db/repositories/competitor_identity.py``).
 
-``db/repositories/competitor_identity.py`` reparte las adjudicaciones por
-competidor (componentes conexos de cinco tokens de identidad). Sustituyó el
-2026-11-24 al union-find de pandas, contra el que este fichero midió la
-paridad desde el 2026-09-18; las particiones esperadas de la capa 3 son las
-que daba aquel union-find, congeladas al retirarlo.
-
-Necesita Postgres real (fixture ``tmp_db`` ⇒ marcado ``integration``
-automáticamente por ``conftest``), porque lo que se está verificando es
-justamente el comportamiento del motor: ``unaccent``, el dialecto ARE de las
-expresiones regulares y la terminación del CTE recursivo.
-
-Se comparan **particiones**, no etiquetas: el SQL nombra cada grupo con
-``MIN(token)`` y el nombre visible lo elige después ``_preferred_names``.
-
-Cobertura, en cuatro capas independientes para que un fallo diga *dónde*:
-  1. ``normalize_company`` traducido a SQL (acentos + sufijos societarios).
-  2. ``normalize_nif`` traducido a SQL.
-  3. tokens + componentes conexos, alimentados con un ``base`` literal.
-  4. el camino cableado entero (``_prepare_company_identity``), que cubren
-     además ``tests/test_analytics_competitors.py`` y
-     ``tests/test_analytics_competitors_sql_filters.py``.
+Necesita Postgres real: se verifica el comportamiento del motor (``unaccent``,
+el dialecto ARE de las expresiones regulares y la terminación del CTE
+recursivo). Se comparan **particiones**, no etiquetas: el SQL nombra cada grupo
+con ``MIN(token)`` y el nombre visible lo elige después ``_preferred_names``.
+Cada capa se prueba por separado para que un fallo diga *dónde*.
 """
 
 from __future__ import annotations
@@ -51,15 +35,12 @@ from services.normalization import normalize_company, normalize_nif
 pytestmark = pytest.mark.usefixtures("tmp_db")
 
 
-# ── Utilidades ───────────────────────────────────────────────────────────────
-
-
-def _particion(labels: Sequence[Any]) -> frozenset[frozenset[int]]:
+def _particion(labels: Sequence[Any]) -> list[set[int]]:
     """Reparto de posiciones en grupos, ignorando cómo se llame cada grupo."""
     grupos: dict[Any, set[int]] = {}
     for position, label in enumerate(labels):
         grupos.setdefault(label, set()).add(position)
-    return frozenset(frozenset(miembros) for miembros in grupos.values())
+    return list(grupos.values())
 
 
 def _sql_normalize_company(nombres: Sequence[str]) -> list[str | None]:
@@ -75,25 +56,10 @@ def _sql_normalize_company(nombres: Sequence[str]) -> list[str | None]:
     return [row[0] for row in rows]
 
 
-def _sql_normalize_nif(nifs: Sequence[str]) -> list[str | None]:
-    expr = normalize_nif_sql("src.raw")
-    sql = (
-        # S608 no aplica: `expr` la genera db/, sin datos; el corpus va con %s.
-        "WITH src AS (SELECT * FROM unnest(%s::text[]) WITH ORDINALITY AS s(raw, pos)) "  # noqa: S608
-        f"SELECT {expr} FROM src ORDER BY src.pos"
-    )
-    with connect_read() as c:
-        rows = c.execute(sql, [list(nifs)]).fetchall()
-    return [row[0] for row in rows]
-
-
-# ── 1. normalize_company ─────────────────────────────────────────────────────
-
-# Razones sociales reales del corpus (las mismas que ejercitan los 15 tests de
-# pandas) más los tres mecanismos que la traducción a SQL puede romper por su
-# cuenta: tildes/ñ/ü (unaccent), sufijos anglosajones (``\b`` de PCRE, que en
-# ARE es un backspace y hay que escribir ``\y``) y sufijos apilados (el bucle
-# hasta punto fijo, desenrollado un número finito de veces).
+# Razones sociales reales más los tres mecanismos que la traducción a SQL puede
+# romper por su cuenta: tildes/ñ/ü (unaccent), sufijos anglosajones (``\b`` de
+# PCRE es un backspace en ARE y hay que escribir ``\y``) y sufijos apilados (el
+# bucle hasta punto fijo, desenrollado un número finito de veces).
 _NOMBRES_REALISTAS = (
     "ACCENTURE S.L.",
     "Accenture SLU",
@@ -122,168 +88,115 @@ _NOMBRES_REALISTAS = (
     "U.T.E. Norte Sur",
 )
 
-# Caracteres donde NFKD (Python) y el diccionario de unaccent (Postgres) NO
-# tienen por qué coincidir: ``Ø``/``Æ`` no se descomponen en NFKD pero el
-# diccionario sí los mapea, y la ligadura ``ﬁ`` es al revés. Son residuales en
-# razón social española, así que no se exige igualdad: se exige que la
-# divergencia sea *inofensiva* (una clave estable, no un NULL ni un error).
-_NOMBRES_EXOTICOS = (
-    "Ørsted Energía, S.L.",
-    "Æther Consulting SA",
-    "Oﬁcina Técnica del Norte, S.L.",
-)
-
 
 def test_normalize_company_sql_replica_a_python():
-    esperado = [normalize_company(nombre) for nombre in _NOMBRES_REALISTAS]
     obtenido = _sql_normalize_company(_NOMBRES_REALISTAS)
-    divergentes = {
-        nombre: (py, sql)
-        for nombre, py, sql in zip(_NOMBRES_REALISTAS, esperado, obtenido, strict=True)
-        if py != sql
+    assert dict(zip(_NOMBRES_REALISTAS, obtenido, strict=True)) == {
+        nombre: normalize_company(nombre) for nombre in _NOMBRES_REALISTAS
     }
-    assert divergentes == {}
 
 
 def test_normalize_company_divergencias_de_unaccent_son_inofensivas():
-    obtenido = _sql_normalize_company(_NOMBRES_EXOTICOS)
-    # Lo que no puede pasar: que el motor devuelva NULL (la fila perdería su
-    # token de nombre y dejaría de agrupar) o una cadena vacía.
-    assert all(valor for valor in obtenido)
-    # Idempotencia: normalizar dos veces da lo mismo, igual que en Python.
+    """NFKD y ``unaccent`` no coinciden en ``Ø``/``Æ``/``ﬁ``: basta una clave estable."""
+    obtenido = _sql_normalize_company(
+        ["Ørsted Energía, S.L.", "Æther Consulting SA", "Oﬁcina Técnica del Norte, S.L."]
+    )
+    # Con NULL o vacío la fila perdería su token de nombre y dejaría de agrupar.
+    assert all(obtenido)
     assert _sql_normalize_company([str(v) for v in obtenido]) == obtenido
 
 
-# ── 2. normalize_nif ─────────────────────────────────────────────────────────
-
-_NIFS = (
-    "A-28599033",
-    "a28599033",
-    " B11111111 ",
-    "B 8169 0471",
-    "N/A",
-    "n/a",
-    "NO CONSTA",
-    "000-000-000",
-    "",
-    "   ",
-)
-
-
 def test_normalize_nif_sql_replica_a_python():
-    esperado = [normalize_nif(nif) for nif in _NIFS]
-    assert _sql_normalize_nif(_NIFS) == esperado
+    nifs = [
+        "A-28599033",
+        "a28599033",
+        " B11111111 ",
+        "B 8169 0471",
+        "N/A",
+        "n/a",
+        "NO CONSTA",
+        "000-000-000",
+        "",
+        "   ",
+    ]
+    sql = (
+        # S608 no aplica: la expresión la genera db/, sin datos; el corpus va con %s.
+        "WITH src AS (SELECT * FROM unnest(%s::text[]) WITH ORDINALITY AS s(raw, pos)) "  # noqa: S608
+        f"SELECT {normalize_nif_sql('src.raw')} FROM src ORDER BY src.pos"
+    )
+    with connect_read() as c:
+        obtenido = [row[0] for row in c.execute(sql, [nifs]).fetchall()]
+
+    assert obtenido == [normalize_nif(nif) for nif in nifs]
+    # La barra sobrevive: sin ella ``ES/2024`` y ``ES-2024`` cambiarían de identidad.
+    assert obtenido[nifs.index("N/A")] == "N/A"
 
 
-def test_normalize_nif_no_borra_la_barra_del_placeholder():
-    """``N/A`` sobrevive a la normalización: por eso hace falta la lista negra.
-
-    Si algún día la clase de caracteres incluyera ``/``, ``N/A`` se convertiría
-    en ``NA`` —que también está en ``_INVALID_NIF_KEYS``, así que seguiría
-    filtrándose— pero ``ES/2024`` se convertiría en ``ES2024`` y dejaría de ser
-    el mismo NIF que ``ES-2024``. Este test congela el comportamiento actual.
-    """
-    assert _sql_normalize_nif(["N/A"]) == ["N/A"]
+# (grupo_id, empresa_id, nif_key, name_key): las señales ya normalizadas de cada fila.
+_Senales = tuple[str | None, str | None, str | None, str | None]
 
 
-# ── 3. Tokens + componentes conexos ──────────────────────────────────────────
-
-# Cada escenario reproduce uno de los casos que cubren los tests de pandas,
-# expresado ya en las cuatro señales normalizadas que entran al union-find.
-_ESCENARIOS: dict[str, list[dict[str, Any]]] = {
-    # Dos variantes de nombre crudo colapsadas por el maestro (empresa_id 10).
-    "maestro_por_empresa_id": [
-        {"grupo_id": None, "empresa_id": "10", "nif_key": "A-CANON", "name_key": "ACCENTURE"},
-        {"grupo_id": None, "empresa_id": "10", "nif_key": "A-CANON", "name_key": "ACCENTURE"},
-        {"grupo_id": None, "empresa_id": "20", "nif_key": "B-CANON", "name_key": "SALESFORCE"},
-        {"grupo_id": None, "empresa_id": "30", "nif_key": "C-CANON", "name_key": "ORACLE"},
+@pytest.mark.parametrize(
+    ("filas", "esperado"),
+    [
+        pytest.param(
+            [
+                (None, "10", "A-CANON", "ACCENTURE"),
+                (None, "10", "A-CANON", "ACCENTURE"),
+                (None, "20", "B-CANON", "SALESFORCE"),
+                (None, "30", "C-CANON", "ORACLE"),
+            ],
+            [{0, 1}, {2}, {3}],
+            id="maestro_por_empresa_id",
+        ),
+        pytest.param(
+            [
+                (None, None, "A28599033", "INDRA SISTEMAS"),
+                (None, None, "A28599033", "MINSAIT BUSINESS CONSULTING"),
+            ],
+            [{0, 1}],
+            id="solo_por_nif",
+        ),
+        pytest.param(
+            [(None, "40", "B11111111", "ACME"), (None, "41", "A22222222", "ACME")],
+            [{0, 1}],
+            id="solo_por_nombre",
+        ),
+        pytest.param(
+            [(None, None, None, "EMPRESA NORTE"), (None, None, None, "EMPRESA SUR")],
+            [{0}, {1}],
+            id="placeholder_no_une",
+        ),
+        pytest.param(
+            [
+                ("7", "50", "B11111111", "NORTH CONSULTING"),
+                ("7", "51", "A22222222", "NORTH ADVISORY"),
+            ],
+            [{0, 1}],
+            id="grupo_del_maestro",
+        ),
+        pytest.param(
+            [
+                (None, "66", "B81690471", "DELOITTE"),
+                (None, "551", "B16436099", "DELOITTE TECHNOLOGY TRANSFORMATION"),
+                (None, "116", "B86466448", "DELOITTE ADVISORY"),
+            ],
+            [{0, 1, 2}],
+            id="grupo_curado_deloitte",
+        ),
+        pytest.param(
+            [(None, None, None, None), (None, None, None, None), (None, "9", None, "SOLA")],
+            [{0}, {1}, {2}],
+            id="fila_sin_señales",
+        ),
+        pytest.param(
+            [(None, None, "X1", "ALFA"), (None, None, "X1", "BETA"), (None, None, "X2", "BETA")],
+            [{0, 1, 2}],
+            id="cadena_transitiva",
+        ),
     ],
-    # Nombres distintos unidos solo por el NIF (Indra ↔ Minsait).
-    "solo_por_nif": [
-        {
-            "grupo_id": None,
-            "empresa_id": None,
-            "nif_key": "A28599033",
-            "name_key": "INDRA SISTEMAS",
-        },
-        {
-            "grupo_id": None,
-            "empresa_id": None,
-            "nif_key": "A28599033",
-            "name_key": "MINSAIT BUSINESS CONSULTING",
-        },
-    ],
-    # Mismo nombre normalizado, NIFs distintos: se unen igualmente.
-    "solo_por_nombre": [
-        {"grupo_id": None, "empresa_id": "40", "nif_key": "B11111111", "name_key": "ACME"},
-        {"grupo_id": None, "empresa_id": "41", "nif_key": "A22222222", "name_key": "ACME"},
-    ],
-    # NIF placeholder ya filtrado (llega como None): NO deben unirse.
-    "placeholder_no_une": [
-        {"grupo_id": None, "empresa_id": None, "nif_key": None, "name_key": "EMPRESA NORTE"},
-        {"grupo_id": None, "empresa_id": None, "nif_key": None, "name_key": "EMPRESA SUR"},
-    ],
-    # Grupo empresarial del maestro.
-    "grupo_del_maestro": [
-        {
-            "grupo_id": "7",
-            "empresa_id": "50",
-            "nif_key": "B11111111",
-            "name_key": "NORTH CONSULTING",
-        },
-        {"grupo_id": "7", "empresa_id": "51", "nif_key": "A22222222", "name_key": "NORTH ADVISORY"},
-    ],
-    # Grupo curado por NIF (Deloitte): tres entidades legales distintas.
-    "grupo_curado_deloitte": [
-        {"grupo_id": None, "empresa_id": "66", "nif_key": "B81690471", "name_key": "DELOITTE"},
-        {
-            "grupo_id": None,
-            "empresa_id": "551",
-            "nif_key": "B16436099",
-            "name_key": "DELOITTE TECHNOLOGY TRANSFORMATION",
-        },
-        {
-            "grupo_id": None,
-            "empresa_id": "116",
-            "nif_key": "B86466448",
-            "name_key": "DELOITTE ADVISORY",
-        },
-    ],
-    # Fila sin ninguna señal: singleton, y no arrastra a las demás.
-    "fila_sin_señales": [
-        {"grupo_id": None, "empresa_id": None, "nif_key": None, "name_key": None},
-        {"grupo_id": None, "empresa_id": None, "nif_key": None, "name_key": None},
-        {"grupo_id": None, "empresa_id": "9", "nif_key": None, "name_key": "SOLA"},
-    ],
-    # Cadena transitiva: A-B por NIF, B-C por nombre => los tres en un grupo.
-    "cadena_transitiva": [
-        {"grupo_id": None, "empresa_id": None, "nif_key": "X1", "name_key": "ALFA"},
-        {"grupo_id": None, "empresa_id": None, "nif_key": "X1", "name_key": "BETA"},
-        {"grupo_id": None, "empresa_id": None, "nif_key": "X2", "name_key": "BETA"},
-    ],
-}
-
-
-def _grupos(*grupos: set[int]) -> frozenset[frozenset[int]]:
-    return frozenset(frozenset(g) for g in grupos)
-
-
-#: Lo que repartía el union-find de pandas en cada escenario, congelado al
-#: retirarlo (2026-11-24).
-_ESPERADO: dict[str, frozenset[frozenset[int]]] = {
-    "maestro_por_empresa_id": _grupos({0, 1}, {2}, {3}),
-    "solo_por_nif": _grupos({0, 1}),
-    "solo_por_nombre": _grupos({0, 1}),
-    "placeholder_no_une": _grupos({0}, {1}),
-    "grupo_del_maestro": _grupos({0, 1}),
-    "grupo_curado_deloitte": _grupos({0, 1, 2}),
-    "fila_sin_señales": _grupos({0}, {1}, {2}),
-    "cadena_transitiva": _grupos({0, 1, 2}),
-}
-
-
-def _sql_particion(filas: list[dict[str, Any]]) -> frozenset[frozenset[int]]:
-    """Partición según ``tokens_sql`` + ``components_sql``, el SQL de producción."""
+)
+def test_componentes_sql_reparten_por_identidad(filas: list[_Senales], esperado: list[set[int]]):
     sql = (
         # S608 no aplica: todo lo interpolado sale de db/; los datos van con %s.
         "WITH RECURSIVE base AS ("  # noqa: S608
@@ -292,39 +205,26 @@ def _sql_particion(filas: list[dict[str, Any]]) -> frozenset[frozenset[int]]:
         " curated AS (SELECT * FROM unnest(%s::text[], %s::text[]) AS c(nif, grupo_key)),"
         f"{tokens_sql()},{components_sql()}{IDENTITY_TAIL_SELECT}"
     )
-    nifs_curados = list(_CURATED_GROUPS_BY_NIF)
-    params: list[Any] = [
+    params = [
         list(range(len(filas))),
-        [f["grupo_id"] for f in filas],
-        [f["empresa_id"] for f in filas],
-        [f["nif_key"] for f in filas],
-        [f["name_key"] for f in filas],
-        nifs_curados,
-        [_CURATED_GROUPS_BY_NIF[nif][0] for nif in nifs_curados],
+        *(list(columna) for columna in zip(*filas, strict=True)),
+        list(_CURATED_GROUPS_BY_NIF),
+        [grupo[0] for grupo in _CURATED_GROUPS_BY_NIF.values()],
     ]
     with connect_read() as c:
         rows = c.execute(sql, params).fetchall()
     # `IDENTITY_TAIL_SELECT` ordena por row_id, que aquí es la posición.
-    return _particion([row[1] for row in rows])
+    assert _particion([row[1] for row in rows]) == esperado
 
 
-@pytest.mark.parametrize("escenario", sorted(_ESCENARIOS))
-def test_componentes_sql_reparten_como_el_union_find(escenario: str):
-    assert _sql_particion(_ESCENARIOS[escenario]) == _ESPERADO[escenario]
-
-
-# ── 4. El camino cableado entero ─────────────────────────────────────────────
-
-_FILAS_E2E = (
-    ("INDRA SISTEMAS, S.A.", "A-28599033"),
-    ("MINSAIT BUSINESS CONSULTING, S.L.", "A28599033"),
-    ("Empresa Norte, S.L.", "N/A"),
-    ("Empresa Sur, S.L.", "N/A"),
-)
-
-
-def test_prepare_company_identity_une_por_nif_y_no_por_placeholder(tmp_db):
-    filas = [{"nombre": nombre, "nif": nif} for nombre, nif in _FILAS_E2E]
-    obtenido = _particion(_prepare_company_identity(pd.DataFrame(filas))[_GROUP_KEY].tolist())
-
-    assert obtenido == _grupos({0, 1}, {2}, {3})
+def test_prepare_company_identity_une_por_nif_y_no_por_placeholder():
+    filas = pd.DataFrame(
+        [
+            ("INDRA SISTEMAS, S.A.", "A-28599033"),
+            ("MINSAIT BUSINESS CONSULTING, S.L.", "A28599033"),
+            ("Empresa Norte, S.L.", "N/A"),
+            ("Empresa Sur, S.L.", "N/A"),
+        ],
+        columns=["nombre", "nif"],
+    )
+    assert _particion(_prepare_company_identity(filas)[_GROUP_KEY].tolist()) == [{0, 1}, {2}, {3}]

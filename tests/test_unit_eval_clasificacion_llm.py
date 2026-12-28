@@ -1,26 +1,23 @@
 """``scripts/eval_clasificacion_llm.py`` (``make eval-clasificacion``).
 
-El eval llama al LLM real y por eso no corre en CI; lo que sí se puede fijar
-sin red es lo que lo hace fiable: que no toca ninguna base de datos aunque el
-entorno apunte a producción, y que sus recuentos —inestables, mayoría, cambios
-entre dos ejecuciones— dicen lo que el informe afirma.
+El eval llama al LLM real y no corre en CI; aquí se fija que no toca ninguna base
+aunque el entorno apunte a producción, y que sus recuentos —inestables, mayoría,
+cambios entre dos ejecuciones— dicen lo que el informe afirma.
 """
 
 from __future__ import annotations
 
 import json
-import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic import SecretStr
 
 import scripts.eval_clasificacion_llm as eval_clf
 from services.llm_tech_labeling import Clasificacion
+from tests.eval_comun import fijar_database_url, prohibir_conexiones
 
-# Sin credenciales: basta una URL no vacía que no resuelva a ningún host.
-_URL_PRODUCCION = "postgresql://prod.invalid:5432/tenderflow?sslmode=verify-full"
 _REDIS_PRODUCCION = "rediss://prod.invalid:6379"
 
 
@@ -47,47 +44,49 @@ def entorno_de_produccion(monkeypatch: pytest.MonkeyPatch) -> None:
     """Lo que ve el script lanzado desde un checkout cuyo ``.env`` apunta a producción."""
     from config import settings
 
-    monkeypatch.setenv("DATABASE_URL", _URL_PRODUCCION)
+    fijar_database_url(monkeypatch)
     monkeypatch.setenv("REDIS_URL", _REDIS_PRODUCCION)
-    monkeypatch.setattr(settings, "DATABASE_URL", SecretStr(_URL_PRODUCCION))
     monkeypatch.setattr(settings, "REDIS_URL", _REDIS_PRODUCCION)
-    # `main()` añade la raíz del repo a `sys.path`; que no se quede puesta.
-    monkeypatch.setattr(sys, "path", [*sys.path])
+
+
+@pytest.fixture
+def entrada(tmp_path: Path, entorno_de_produccion: None) -> Callable[..., list[str]]:
+    """Escribe las filas en un fichero y devuelve los argumentos que lo leen."""
+
+    def _entrada(*filas: dict[str, Any], repeticiones: int = 1) -> list[str]:
+        ruta = tmp_path / "filas.json"
+        ruta.write_text(json.dumps(filas), encoding="utf-8")
+        return ["--entrada", str(ruta), "--repeticiones", str(repeticiones)]
+
+    return _entrada
 
 
 @pytest.mark.usefixtures("entorno_de_produccion")
 def test_no_abre_conexiones_aunque_el_entorno_apunte_a_produccion(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    import psycopg
-
     import db.connection as conexion
-    import services.llm_tech_labeling as etiquetado
     from config import settings
 
-    def _conexion_prohibida(*_args: object, **_kwargs: object) -> Any:
-        raise AssertionError("el eval intentó abrir una conexión a la BD")
-
-    monkeypatch.setattr(conexion, "_get_conn", _conexion_prohibida)
-    monkeypatch.setattr(psycopg, "connect", _conexion_prohibida)
-
+    intentos = prohibir_conexiones(monkeypatch)
     vistas: list[tuple[str, str, str]] = []
 
     def _llm_falso(lic: dict[str, Any], *, model: str) -> Clasificacion:
         vistas.append((str(lic["id_externo"]), conexion._database_url(), settings.REDIS_URL))
-        return Clasificacion(scores={}, es_ti=True, confianza_es_ti=0.9)
+        return _todo_ti(lic)
 
-    monkeypatch.setattr(etiquetado, "classify_licitacion", _llm_falso)
-    entrada = tmp_path / "filas.jsonl"
-    entrada.write_text(
+    monkeypatch.setattr("services.llm_tech_labeling.classify_licitacion", _llm_falso)
+    filas = tmp_path / "filas.jsonl"
+    filas.write_text(
         '# comentario\n{"id_externo": "A", "titulo": "t", "descripcion": "d", "cpv": null}\n',
         encoding="utf-8",
     )
 
-    assert eval_clf.main(["--entrada", str(entrada), "--repeticiones", "2"]) == 0
+    assert eval_clf.main(["--entrada", str(filas), "--repeticiones", "2"]) == 0
 
     # Las dos llamadas se hicieron ya sin BD ni Redis a la vista.
     assert vistas == [("A", "", ""), ("A", "", "")]
+    assert intentos == []
 
 
 @pytest.mark.usefixtures("entorno_de_produccion")
@@ -103,17 +102,11 @@ def test_con_el_golden_vacio_lo_dice_y_no_llama_al_llm(
     assert "--entrada" in capsys.readouterr().out
 
 
-@pytest.mark.usefixtures("entorno_de_produccion")
 def test_guarda_el_resultado_y_lo_compara_con_el_de_otra_ejecucion(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    entrada, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    entrada = tmp_path / "filas.json"
-    entrada.write_text(
-        json.dumps([{"id_externo": "A", "es_ti": True}, {"id_externo": "B", "es_ti": False}]),
-        encoding="utf-8",
-    )
+    base = entrada({"id_externo": "A", "es_ti": True}, {"id_externo": "B", "es_ti": False})
     antes = tmp_path / "antes.json"
-    base = ["--entrada", str(entrada), "--repeticiones", "1"]
 
     assert eval_clf.main([*base, "--salida", str(antes)], clasificar=_todo_ti) == 0
     guardado = json.loads(antes.read_text(encoding="utf-8"))
@@ -128,28 +121,24 @@ def test_guarda_el_resultado_y_lo_compara_con_el_de_otra_ejecucion(
     assert "Acierto por mayoría: 1/2 = 50%" in salida
 
 
-@pytest.mark.usefixtures("entorno_de_produccion")
-def test_min_acierto_convierte_el_informe_en_un_gate(tmp_path: Path) -> None:
-    entrada = tmp_path / "filas.json"
-    entrada.write_text(json.dumps([{"id_externo": "A", "es_ti": False}]), encoding="utf-8")
+@pytest.mark.parametrize(
+    ("clasificar", "codigo"), [(_todo_ti, 1), (_nada_ti, 0)], ids=["falla", "acierta"]
+)
+def test_min_acierto_convierte_el_informe_en_un_gate(entrada, clasificar, codigo: int) -> None:
+    argumentos = [*entrada({"id_externo": "A", "es_ti": False}), "--min-acierto", "0.9"]
 
-    argumentos = ["--entrada", str(entrada), "--repeticiones", "1", "--min-acierto", "0.9"]
-
-    assert eval_clf.main(argumentos, clasificar=_todo_ti) == 1
-    assert eval_clf.main(argumentos, clasificar=_nada_ti) == 0
+    assert eval_clf.main(argumentos, clasificar=clasificar) == codigo
 
 
-@pytest.mark.usefixtures("entorno_de_produccion")
 def test_si_todas_las_llamadas_fallan_no_informa_de_un_acierto_del_cero_por_ciento(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    entrada, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    entrada = tmp_path / "filas.json"
-    entrada.write_text(json.dumps([{"id_externo": "A", "es_ti": True}]), encoding="utf-8")
-
     def _sin_api_key(_fila: dict[str, Any]) -> Any:
         raise RuntimeError("El LLM devolvió una respuesta vacía")
 
-    assert eval_clf.main(["--entrada", str(entrada)], clasificar=_sin_api_key) == 2
+    argumentos = entrada({"id_externo": "A", "es_ti": True}, repeticiones=3)
+
+    assert eval_clf.main(argumentos, clasificar=_sin_api_key) == 2
     salida = capsys.readouterr().out
     assert "no se evaluó nada" in salida
     assert "Acierto" not in salida
