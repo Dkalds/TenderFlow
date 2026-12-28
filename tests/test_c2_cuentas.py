@@ -165,7 +165,11 @@ class TestPreferenciasDeNotificacion:
 
     def test_ajustes_ofrece_todo_lo_que_llega_y_nada_mas(self) -> None:
         """Un control sin lector no hace nada; un aviso sin control no se puede callar."""
-        from db.repositories.notification_preferences import AVISOS, INFORME_SEMANAL
+        from db.repositories.notification_preferences import (
+            AVISOS,
+            EMPRESAS_VIGILADAS,
+            INFORME_SEMANAL,
+        )
         from shared.events import CATALOGO
 
         # Sus frecuencias son de cada regla o entrada, en Mi Watchlist.
@@ -178,7 +182,7 @@ class TestPreferenciasDeNotificacion:
         assert all(spec.clave_ajustes for spec in personales.values())
         claves = {spec.clave_ajustes: spec for spec in personales.values()}
         ofrecidos = {aviso.tipo: aviso for aviso in AVISOS}
-        assert set(ofrecidos) == set(claves) | {INFORME_SEMANAL}
+        assert set(ofrecidos) == set(claves) | {EMPRESAS_VIGILADAS, INFORME_SEMANAL}
 
         for clave, spec in claves.items():
             canales = {canal.canal: canal for canal in ofrecidos[str(clave)].canales}

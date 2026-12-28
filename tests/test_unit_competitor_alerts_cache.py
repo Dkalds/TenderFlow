@@ -42,6 +42,7 @@ def test_consulta_una_vez_por_empresa_y_no_mezcla_organizaciones():
         patch(f"{_MOD}._en_mi_segmento", return_value=[(10, {"motivo": "organo"})]) as segmento,
         patch(f"{_MOD}.update_last_notified"),
         patch(f"{_MOD}._emitir_en_segmento", return_value=0),
+        patch("db.repositories.notification_preferences.resolver", return_value="daily"),
         patch(
             f"{_MOD}.enviar_email_transaccional",
             side_effect=lambda **kw: cuerpos.update({kw["to_addr"]: kw["texto"]}) or True,
