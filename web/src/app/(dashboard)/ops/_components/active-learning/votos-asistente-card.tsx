@@ -6,8 +6,11 @@
  * Los pulgares del chat se guardaban y nadie podía leerlos. Se enseña el
  * recuento con su población («3 de 4») y no un porcentaje: con pocos votos, un
  * 75 % aparenta una precisión que no hay. El texto de la pregunta solo está si
- * quien votó dio permiso para guardarlo.
+ * quien votó dio permiso para guardarlo; una ficha o un resumen no responden a
+ * una pregunta, y se señalan por su expediente.
  */
+
+import Link from "next/link";
 
 import {
   Panel,
@@ -74,11 +77,24 @@ export function VotosAsistenteCard() {
               <ul className="divide-divider border-divider mt-2 divide-y rounded-md border">
                 {data.peores.map((p) => (
                   <li
-                    key={`${p.modo}-${p.pregunta_hash}`}
+                    key={`${p.modo}-${p.pregunta_hash}-${p.licitacion_id ?? ""}`}
                     className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 p-3"
                   >
                     <p className="text-tf-body min-w-0 flex-1 basis-64">
-                      {p.ejemplo ?? <span className="text-muted-foreground">Quien votó no dejó guardar el texto</span>}
+                      {p.licitacion_id ? (
+                        <Link
+                          href={`/detalle?lic=${encodeURIComponent(p.licitacion_id)}`}
+                          className="decoration-divider hover:text-foreground font-mono break-all underline underline-offset-4"
+                        >
+                          {p.licitacion_id}
+                        </Link>
+                      ) : (
+                        (p.ejemplo ?? (
+                          <span className="text-muted-foreground">
+                            {p.modo === "pregunta" ? "Quien votó no dejó guardar el texto" : "Voto sin expediente"}
+                          </span>
+                        ))
+                      )}
                     </p>
                     <p className="tf-tnum text-tf-meta text-muted-foreground">
                       {MODO[p.modo] ?? p.modo} · {formatNumber(p.negativos)} en contra de {formatNumber(p.total)}

@@ -62,6 +62,20 @@
       "verifiedHash": "7f3c0aff1e2d6322f3af27a90f115317d16d4271ec10e896010dfa52bcf174da",
       "trust": "community"
     },
+    "error-discovery": {
+      "source": "ai-evals-course/evals-skills",
+      "sourceType": "github",
+      "skillPath": "skills/error-discovery/SKILL.md",
+      "trust": "community",
+      "verifiedHash": "6209ec16842b6edda6e73e1c3c20ea7c8cdd6debbd043207246c92e5a2b0128b"
+    },
+    "eval-audit": {
+      "source": "ai-evals-course/evals-skills",
+      "sourceType": "github",
+      "skillPath": "skills/eval-audit/SKILL.md",
+      "trust": "community",
+      "verifiedHash": "568667b496804877e95ca7af322788ad54e74633ed5f0123839ef414ed9571cc"
+    },
     "fastapi-python": {
       "source": "mindrally/skills",
       "sourceType": "autoskills-registry",

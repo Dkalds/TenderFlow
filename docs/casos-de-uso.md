@@ -279,7 +279,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   que el registro no se ha alterado.
 - Ve los reportes de dato que mandan los usuarios con su comentario y en qué
   acabó cada uno al contrastarlo con la fuente, cierra los que no se pudieron
-  contrastar, y ve los votos sobre las respuestas del asistente.
+  contrastar, y ve los votos sobre las respuestas del asistente, con el expediente de cada
+  ficha o resumen mal valorado.
 - Ve qué duplicados y qué órganos dudosos se han decidido solos, con el motivo, y
   cambia el que esté mal.
 - Añade o retira palabras del diccionario de tecnologías, viendo antes en

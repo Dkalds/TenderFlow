@@ -54,6 +54,16 @@ describe("VotosAsistenteCard", () => {
     expect(screen.getByText("Quien votó no dejó guardar el texto")).toBeInTheDocument();
   });
 
+  it("una ficha mal valorada lleva a su expediente y no habla de una pregunta", async () => {
+    montar([MODO], [{ ...PEOR, modo: "ficha", ejemplo: null, licitacion_id: "2026/LIC/1" }]);
+
+    expect(await screen.findByRole("link", { name: "2026/LIC/1" })).toHaveAttribute(
+      "href",
+      "/detalle?lic=2026%2FLIC%2F1",
+    );
+    expect(screen.queryByText("Quien votó no dejó guardar el texto")).not.toBeInTheDocument();
+  });
+
   it("sin votos lo dice", async () => {
     montar([], []);
     expect(await screen.findByText("Nadie ha votado todavía")).toBeInTheDocument();

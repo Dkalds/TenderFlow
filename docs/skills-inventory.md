@@ -7,7 +7,7 @@ Derivado de [`skills-lock.json`](../skills-lock.json) y el frontmatter de cada
 `python scripts/gen_skills_inventory.py` tras instalar/actualizar un skill.
 Ver AGENTS.md §7 para qué significa `trust`.
 
-Total: 34 skills.
+Total: 36 skills.
 
 | Skill | Trust | Source | Descripción |
 | --- | --- | --- | --- |
@@ -17,6 +17,8 @@ Total: 34 skills.
 | `bash-defensive-patterns` | community | wshobson/agents | Master defensive Bash programming techniques for production-grade scripts. Use when writing robust shell scripts, CI/CD pipelines, or… |
 | `design-taste-frontend` | community | Leonxlnx/taste-skill | tasteskill v2, the anti-slop frontend skill. Art direction for websites, distilled from a study of 247 curated gallery sites (One Page… |
 | `emil-design-eng` | community | emilkowalski/skill | Emil Kowalski's design-engineering rules for UI polish and motion - whether to animate, easing, durations, springs, press feedback,… |
+| `error-discovery` | community | ai-evals-course/evals-skills | Run error analysis on a dataset. Build a review UI, select diverse samples, monitor annotations, and organize failure modes. |
+| `eval-audit` | community | ai-evals-course/evals-skills | Audit an LLM eval pipeline and surface problems: missing error analysis, unvalidated judges, vanity metrics, etc. Use when inheriting… |
 | `fastapi-python` | community | mindrally/skills | Expert in FastAPI Python development with best practices for APIs and async operations |
 | `find-animation-opportunities` | community | emilkowalski/skill | Search a codebase or UI for places that don't animate but should, and reject everything that shouldn't. Read-only; it proposes motion… |
 | `impeccable` | community | pbakaus/impeccable | Use to design, redesign, critique, audit, polish or animate a frontend: websites, landing pages, dashboards, app UI, components, native… |
