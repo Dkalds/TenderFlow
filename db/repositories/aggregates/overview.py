@@ -465,7 +465,7 @@ class OverviewMixin:
         return int(row[0] or 0), int(row[1] or 0)
 
     def importe_p75(self, *, conn: _PgConnAdapter | None = None) -> float | None:
-        """Percentil 75 de ``importe`` sobre toda la tabla.
+        """Percentil 75 de ``importe`` sin ámbito: todo lo que enseña el listado.
 
         Alimenta el snapshot que habilita el camino rápido de
         :meth:`overview_para_hoy`, y es justo la parte cara de aquel cálculo:
@@ -474,11 +474,13 @@ class OverviewMixin:
 
         ``None`` cuando no hay ningún importe. El llamante debe tratarlo como
         "sin umbral" y nunca como cero, que contaría todas las filas. Un 0 es
-        «no informado» y no entra en el percentil.
+        «no informado» y no entra en el percentil; una republicación tampoco,
+        porque la rama en vivo no la ve (ADR-026 D23).
         """
         sql = (
             "SELECT percentile_cont(0.75) WITHIN GROUP (ORDER BY importe) "
-            "FROM licitaciones WHERE importe > 0"
+            "FROM licitaciones WHERE importe > 0 "
+            f"AND {exclude_duplicados_presentacion_sql('id_externo')}"
         )
         with _lectura(conn) as c:
             row = c.execute(sql).fetchone()
@@ -506,14 +508,15 @@ class OverviewMixin:
 
         Van los datos y no los contadores porque «calientes» y «vencen en 48 h»
         dependen de la hora en que se miran. Mismos predicados que
-        :meth:`_para_hoy_fast` y que ``importe_percentiles_universo``. Son ~1.100
-        filas (producción, 2026-12-26).
+        :meth:`_para_hoy_fast` y que ``importe_percentiles_universo``, también
+        sin las republicaciones. Son ~760 filas (producción, 2026-12-28).
         """
         sql = (
             # `importe_sql`: el Radar compara estos importes con los de
             # `scoring_candidates`, que salen de esa misma columna.
             f"SELECT fecha_limite, {importe_sql(None)} FROM licitaciones "
             f"WHERE {abierta_sql()} AND {iso_guard('fecha_limite')} AND fecha_limite >= %s "
+            f"AND {exclude_duplicados_presentacion_sql('id_externo')} "
             "ORDER BY fecha_limite, id_externo"
         )
         with _lectura(conn) as c:
@@ -650,8 +653,10 @@ class OverviewMixin:
         abierta = abierta_sql()
         pub_guard = iso_guard("fecha_publicacion")
         lim_guard = iso_guard("fecha_limite")
+        unica = exclude_duplicados_presentacion_sql("id_externo")
         sql_nuevas = (
-            f"SELECT COUNT(*) FROM licitaciones WHERE {pub_guard} AND fecha_publicacion >= %s"
+            f"SELECT COUNT(*) FROM licitaciones WHERE {pub_guard} AND fecha_publicacion >= %s "
+            f"AND {unica}"
         )
         if vivos is not None:
             with connect_read() as c:
@@ -669,10 +674,10 @@ class OverviewMixin:
             "SELECT "
             "  (SELECT COUNT(*) FROM licitaciones "
             f"    WHERE {abierta} AND {lim_guard} AND fecha_limite > %s "
-            "      AND importe >= %s) AS calientes_hoy, "
+            f"      AND importe >= %s AND {unica}) AS calientes_hoy, "
             "  (SELECT COUNT(*) FROM licitaciones "
-            f"    WHERE {abierta} AND {lim_guard} AND fecha_limite >= %s AND fecha_limite <= %s) "
-            f"     AS vencen_48h, ({sql_nuevas}) AS nuevas_24h"
+            f"    WHERE {abierta} AND {lim_guard} AND fecha_limite >= %s AND fecha_limite <= %s "
+            f"     AND {unica}) AS vencen_48h,({sql_nuevas}) AS nuevas_24h"
         )
         run_params: list[object] = [hoy_iso, p75, hoy_iso, limite_48h_iso, hace_24h_iso]
         with connect_read() as c:

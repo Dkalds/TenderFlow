@@ -133,6 +133,50 @@ def test_para_hoy_precalculado_cuenta_lo_mismo_que_en_vivo(snapshot_db):
     assert en_vivo["total_activas"] == 6
 
 
+@pytest.mark.parametrize("status", ["pending", "confirmed"])
+def test_una_republicacion_no_mueve_ninguna_cifra(snapshot_db, status):
+    """El listado esconde la copia (ADR-026 D23): ni contadores ni percentiles la ven.
+
+    La copia entraría en los tres contadores, en el P75 y en los percentiles del
+    Radar, así que basta con que una sola consulta la olvide para que falle.
+    """
+    repo = AggregateRepository()
+
+    def _cifras():
+        rama = {
+            "hoy_iso": HOY_ISO,
+            "limite_48h_iso": LIMITE_48H_ISO,
+            "hace_24h_iso": HACE_24H_ISO,
+        }
+        globales = {"p75": repo.importe_p75(), "total_activas": repo.count_total_activas()}
+        vivos = repo.plazos_vivos(desde_iso=HOY_ISO[:10])
+        filtros = LicitacionesFilters()
+        return (
+            repo.overview_para_hoy(filtros, **rama),
+            repo.overview_para_hoy(filtros, **rama, **globales),
+            repo.overview_para_hoy(filtros, **rama, **globales, vivos=vivos),
+            repo.importe_percentiles_universo(hoy_iso=HOY_ISO[:10]),
+            repo.importe_percentiles(),
+        )
+
+    antes = _cifras()
+    assert antes[0] == antes[1] == antes[2]
+    with snapshot_db.connect() as conn:
+        conn.execute(
+            "INSERT INTO licitaciones (id_externo, titulo, estado, fecha_publicacion, "
+            "fecha_limite, fecha_extraccion, importe) VALUES ('SNAP-COPIA', 'Copia', 'PUB', "
+            "'2026-08-11T18:00:00+00:00', '2026-08-13T00:00:00+00:00', "
+            "'2026-08-11T00:00:00+00:00', 2000000)"
+        )
+        conn.execute(
+            "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, status) "
+            "VALUES ('SNAP-COPIA', 'SNAP-CALIENTE', %s)",
+            (status,),
+        )
+
+    assert _cifras() == antes
+
+
 def test_los_plazos_vivos_se_guardan_y_quitan_el_recorrido(snapshot_db, monkeypatch):
     """Lo leído es lo que da la consulta, y ni el Resumen ni el Radar la repiten."""
     from db.repositories.kpi_snapshots import read_overview_snapshot
