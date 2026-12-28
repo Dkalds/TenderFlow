@@ -4,7 +4,7 @@ import { render, screen } from "@testing-library/react";
 const extract = vi.fn();
 // v148: lo que devuelve cada fuente se cambia por test. Por defecto, la ficha
 // del pliego y ninguna condición oficial: el caso de antes de v148.
-const h = vi.hoisted(() => ({ sinFicha: false, oficiales: undefined as unknown }));
+const h = vi.hoisted(() => ({ sinFicha: false, oficiales: undefined as unknown, votar: vi.fn() }));
 vi.mock("@/hooks/use-condiciones-oficiales", () => ({
   useCondicionesOficiales: () => ({ isLoading: false, error: null, data: h.oficiales }),
 }));
@@ -144,7 +144,7 @@ vi.mock("@/hooks/use-pagina-documento", () => ({
 }));
 
 // Los pulgares de la ficha votan con una mutación; su envío lo prueba `chat-thread.test.tsx`.
-vi.mock("@/hooks/use-feedback", () => ({ useVotoAsistente: () => ({ mutate: vi.fn() }) }));
+vi.mock("@/hooks/use-feedback", () => ({ useVotoAsistente: () => ({ mutate: h.votar }) }));
 
 import { fireEvent } from "@testing-library/react";
 import { TenderFactSheetPanel } from "@/components/pursuits/tender-fact-sheet";
@@ -188,6 +188,12 @@ describe("TenderFactSheetPanel", () => {
     // la pide desde el anuncio TED.
     render(<TenderFactSheetPanel licitacionId="ted:657574-2026" />);
     expect(screen.getByRole("note")).toHaveTextContent("Pliegos del expediente original LIC-1");
+  });
+
+  it("el voto lleva el expediente de la ficha, también desde una republicación", () => {
+    render(<TenderFactSheetPanel licitacionId="ted:657574-2026" />);
+    fireEvent.click(screen.getByRole("button", { name: "Respuesta no útil" }));
+    expect(h.votar).toHaveBeenCalledWith(expect.objectContaining({ modo: "ficha", licitacion_id: "LIC-1" }));
   });
 
   it("renders v3 families: lots with number, SLAs with target and certifications with scope", () => {

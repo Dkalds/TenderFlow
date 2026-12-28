@@ -206,7 +206,7 @@ def calibrar(pregunta: Pregunta, pares: Iterable[ParCalibracion]) -> Calibracion
     if positivos < MIN_POR_CLASE or negativos < MIN_POR_CLASE:
         motivos.append(
             f"faltan etiquetas humanas: {positivos} positivas y {negativos} negativas "
-            f"con consenso (mínimo {MIN_POR_CLASE} de cada)"
+            f"(mínimo {MIN_POR_CLASE} de cada)"
         )
     if cota_p < COTA_MINIMA:
         motivos.append(f"precisión: cota IC95 {cota_p:.2f} < {COTA_MINIMA:.2f}")

@@ -79,10 +79,10 @@ Equivalentes desde la raíz: `make web-test-e2e`, `make web-test-e2e-ui`.
 ```bash
 npm run lint        # bun lint, con las reglas de oxlint.config.ts
 npm run typecheck   # bun check
-npm run format      # bun fmt, con las opciones de .prettierrc.json
+npm run format      # bun fmt, con las opciones de .prettierrc.json; CI falla sin él
 ```
 
-Equivalentes desde la raíz: `make web-lint`, `make web-typecheck`.
+Equivalentes desde la raíz: `make web-lint` (lint y formato), `make web-typecheck`.
 
 `typescript` es la 7: la usan `npx tsc` y el chequeo de tipos de `next build`
 (`npm run typecheck` va con `bun check`). La 7 no trae la API de JavaScript del
