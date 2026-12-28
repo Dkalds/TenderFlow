@@ -1,26 +1,34 @@
-"""Tests de la evaluación honesta contra el golden set (services/ml_eval.py)."""
+"""Evaluación contra el golden set (``services/ml_eval.py``) y elección de su umbral."""
 
 from __future__ import annotations
+
+import random
+
+import pytest
+from sklearn.metrics import fbeta_score
 
 from services.ml_eval import (
     SPLIT_HOLDOUT,
     SPLIT_TUNE,
+    UMBRAL_CLAMP,
+    UMBRAL_PASO,
     GoldenExample,
+    elegir_umbral,
     evaluate_classifier,
     evaluate_probas,
     load_golden_set,
     tune_threshold_on_golden,
+    umbral_bootstrap,
 )
 
 
 class TestLoadGoldenSet:
     def test_loads_seed_fixture(self) -> None:
         examples = load_golden_set()
-        assert len(examples) >= 20, "El golden set seed debe tener ejemplos suficientes"
+        assert len(examples) >= 20
         assert all(ex.label in (0, 1) for ex in examples)
-        # Debe incluir casos SAP que las keywords NO detectan (el valor del ML).
-        no_kw_pos = [ex for ex in examples if ex.keyword_match is False and ex.label == 1]
-        assert no_kw_pos, "Faltan ejemplos SAP-sin-keyword (zona de desacuerdo)"
+        # Casos SAP que las keywords no detectan: es donde el ML aporta.
+        assert [ex for ex in examples if ex.keyword_match is False and ex.label == 1]
 
     def test_missing_file_returns_empty(self, tmp_path) -> None:
         assert load_golden_set(tmp_path / "no_existe.jsonl") == []
@@ -31,67 +39,52 @@ class TestLoadGoldenSet:
             '# comentario\n\n{"id": "a", "titulo": "SAP", "descripcion": "x", "label": 1}\n',
             encoding="utf-8",
         )
-        examples = load_golden_set(f)
-        assert len(examples) == 1
-        assert examples[0].id == "a"
+        assert [ex.id for ex in load_golden_set(f)] == ["a"]
 
     def test_invalid_json_raises(self, tmp_path) -> None:
         f = tmp_path / "bad.jsonl"
         f.write_text("{no es json}\n", encoding="utf-8")
-        try:
+        with pytest.raises(ValueError, match="línea 1"):
             load_golden_set(f)
-        except ValueError as exc:
-            assert "línea 1" in str(exc)
-        else:  # pragma: no cover
-            raise AssertionError("Debía lanzar ValueError")
 
 
 class TestEvaluateProbas:
     def test_perfect_predictions(self) -> None:
-        y_true = [1, 1, 0, 0]
-        y_proba = [0.9, 0.8, 0.1, 0.2]
-        result = evaluate_probas(y_true, y_proba, threshold=0.5)
-        assert result.precision == 1.0
-        assert result.recall == 1.0
-        assert result.f1 == 1.0
-        assert result.n_positive == 2
-        assert result.n_negative == 2
-
-    def test_recall_no_keyword_isolates_disagreement_zone(self) -> None:
-        # 2 SAP sin keyword: uno detectado (0.8), otro perdido (0.2).
-        y_true = [1, 1, 0]
-        y_proba = [0.8, 0.2, 0.1]
-        keyword_match = [False, False, False]
-        result = evaluate_probas(y_true, y_proba, keyword_match=keyword_match, threshold=0.5)
-        assert result.n_no_keyword_positive == 2
-        assert result.n_no_keyword_caught == 1
-        assert result.recall_no_keyword == 0.5
-
-    def test_keyword_positives_excluded_from_no_keyword_recall(self) -> None:
-        # SAP CON keyword no cuenta en recall_no_keyword.
-        y_true = [1, 1]
-        y_proba = [0.9, 0.9]
-        keyword_match = [True, False]
-        result = evaluate_probas(y_true, y_proba, keyword_match=keyword_match, threshold=0.5)
-        assert result.n_no_keyword_positive == 1
-        assert result.recall_no_keyword == 1.0
+        result = evaluate_probas([1, 1, 0, 0], [0.9, 0.8, 0.1, 0.2], threshold=0.5)
+        assert (result.precision, result.recall, result.f1) == (1.0, 1.0, 1.0)
+        assert (result.n_positive, result.n_negative) == (2, 2)
 
     def test_empty_input(self) -> None:
         result = evaluate_probas([], [], threshold=0.5)
         assert result.n == 0
         assert result.recall == 0.0
 
+    @pytest.mark.parametrize(
+        ("y_true", "y_proba", "keyword_match", "positivos", "detectados"),
+        [
+            ([1, 1, 0], [0.8, 0.2, 0.1], [False, False, False], 2, 1),
+            ([1, 1], [0.9, 0.9], [True, False], 1, 1),
+        ],
+        ids=["uno_detectado_y_otro_perdido", "el_que_lleva_keyword_no_cuenta"],
+    )
+    def test_recall_no_keyword_isolates_disagreement_zone(
+        self, y_true, y_proba, keyword_match, positivos, detectados
+    ) -> None:
+        result = evaluate_probas(y_true, y_proba, keyword_match=keyword_match, threshold=0.5)
+        assert result.n_no_keyword_positive == positivos
+        assert result.n_no_keyword_caught == detectados
+        assert result.recall_no_keyword == detectados / positivos
+
 
 class _StubClassifier:
-    """Clasificador fake: SAP si el texto contiene 'sap' o 'abap' (case-insensitive)."""
+    """Clasificador fake: SAP si el texto contiene 'sap' o 'abap'."""
 
     _threshold = 0.5
 
     def predict(
         self, text: str, *, cpv: str | None = None, importe: float | None = None
     ) -> tuple[bool, float]:
-        low = text.lower()
-        proba = 0.9 if ("sap" in low or "abap" in low) else 0.1
+        proba = 0.9 if "sap" in text.lower() or "abap" in text.lower() else 0.1
         return proba >= self._threshold, proba
 
 
@@ -102,13 +95,9 @@ class TestEvaluateClassifier:
             GoldenExample("b", "Desarrollo ABAP del ERP", "", 1, keyword_match=False),
             GoldenExample("c", "Suministro de mobiliario", "", 0, keyword_match=False),
         ]
-        # ``split=None`` evalúa el conjunto entero: este test mide la
-        # aritmética de las métricas, no el reparto tune/holdout (que por
-        # defecto restringe a la mitad de holdout — ver TestSplitDelGoldenSet
-        # en tests/test_ml_promotion_gate.py).
+        # ``split=None`` evalúa el conjunto entero; por defecto, solo el holdout.
         result = evaluate_classifier(_StubClassifier(), examples, split=None)
         assert result.n == 3
-        # El stub pesca el caso ABAP-sin-keyword → recall_no_keyword == 1.0
         assert result.n_no_keyword_positive == 1
         assert result.recall_no_keyword == 1.0
 
@@ -118,77 +107,106 @@ class TestEvaluateClassifier:
         assert result.threshold == 0.5
 
 
+def _ejemplos(n: int, titulo: str, label: int, split: str = SPLIT_TUNE) -> list[GoldenExample]:
+    """El ``split`` va explícito: sin él, el reparto por hash dejaría fuera la mitad."""
+    return [GoldenExample(f"{titulo}{i}", titulo, "", label, split=split) for i in range(n)]
+
+
 class TestTuneThresholdOnGolden:
-    def _examples(self) -> list[GoldenExample]:
-        # 6 SAP (texto con 'sap'/'abap') + 6 no-SAP, separables por el stub.
-        # ``split=SPLIT_TUNE`` explícito: el tuning solo mira esa mitad, así
-        # que sin marcarlos el reparto por hash dejaría fuera la mitad de los
-        # ejemplos y el test mediría otra cosa.
-        sap = [
-            GoldenExample(f"s{i}", "Soporte SAP", "", 1, keyword_match=True, split=SPLIT_TUNE)
-            for i in range(4)
-        ]
-        sap += [
-            GoldenExample(f"n{i}", "Desarrollo ABAP", "", 1, keyword_match=False, split=SPLIT_TUNE)
-            for i in range(2)
-        ]
-        no = [
-            GoldenExample(
-                f"x{i}", "Mobiliario oficina", "", 0, keyword_match=False, split=SPLIT_TUNE
-            )
-            for i in range(6)
-        ]
-        return sap + no
+    # Separables por el stub.
+    _EXAMPLES = (
+        _ejemplos(4, "Soporte SAP", 1)
+        + _ejemplos(2, "Desarrollo ABAP", 1)
+        + _ejemplos(6, "Mobiliario oficina", 0)
+    )
 
     def test_returns_threshold_in_clamp_range(self) -> None:
-        out = tune_threshold_on_golden(
-            _StubClassifier(), self._examples(), cost_fp=1.0, cost_fn=3.0
-        )
+        out = tune_threshold_on_golden(_StubClassifier(), self._EXAMPLES, cost_fp=1.0, cost_fn=3.0)
         assert out is not None
         assert 0.30 <= out["threshold"] <= 0.95
-        # El stub separa perfectamente → recall 1.0 alcanzable.
         assert out["recall"] == 1.0
         assert out["beta"] > 1.0  # cost_fn > cost_fp favorece recall
 
-    def test_none_when_too_few_examples(self) -> None:
-        out = tune_threshold_on_golden(
-            _StubClassifier(),
-            [GoldenExample("a", "SAP", "", 1, split=SPLIT_TUNE)],
-            min_examples=10,
-        )
-        assert out is None
-
-    def test_none_when_single_class(self) -> None:
-        examples = [GoldenExample(f"s{i}", "SAP", "", 1, split=SPLIT_TUNE) for i in range(12)]
-        out = tune_threshold_on_golden(_StubClassifier(), examples)
-        assert out is None
+    @pytest.mark.parametrize("n", [1, 12], ids=["pocos_ejemplos", "una_sola_clase"])
+    def test_none_when_not_tunable(self, n: int) -> None:
+        examples = _ejemplos(n, "SAP", 1)
+        assert tune_threshold_on_golden(_StubClassifier(), examples, min_examples=10) is None
 
     def test_no_usa_el_holdout_para_elegir_el_umbral(self) -> None:
-        # El invariante central: los ejemplos de holdout no pueden influir en
-        # el umbral que se sirve, o la métrica que luego se reporta sobre
-        # ellos está inflada por el propio tuning.
-        tune = [
-            GoldenExample(f"t{i}", "Soporte SAP", "", i % 2, keyword_match=True, split=SPLIT_TUNE)
-            for i in range(12)
-        ]
-        holdout = [
-            GoldenExample(
-                f"h{i}", "Mobiliario oficina", "", 1, keyword_match=False, split=SPLIT_HOLDOUT
-            )
-            for i in range(40)
-        ]
-        solo_tune = tune_threshold_on_golden(_StubClassifier(), tune, cost_fp=1.0, cost_fn=3.0)
-        con_holdout = tune_threshold_on_golden(
-            _StubClassifier(), tune + holdout, cost_fp=1.0, cost_fn=3.0
+        """Si influyera, la métrica que luego se reporta sobre él estaría inflada."""
+        tune = _ejemplos(6, "Soporte SAP", 0) + _ejemplos(6, "Soporte SAP", 1)
+        holdout = _ejemplos(40, "Mobiliario oficina", 1, SPLIT_HOLDOUT)
+        solo_tune, con_holdout = (
+            tune_threshold_on_golden(_StubClassifier(), ejemplos, cost_fp=1.0, cost_fn=3.0)
+            for ejemplos in (tune, tune + holdout)
         )
         assert solo_tune is not None and con_holdout is not None
         assert solo_tune["threshold"] == con_holdout["threshold"]
         assert solo_tune["n_tune"] == con_holdout["n_tune"] == 12
 
     def test_invalid_costs_raise(self) -> None:
-        try:
-            tune_threshold_on_golden(_StubClassifier(), self._examples(), cost_fp=0.0)
-        except ValueError:
-            pass
-        else:  # pragma: no cover
-            raise AssertionError("Debía lanzar ValueError con cost_fp<=0")
+        with pytest.raises(ValueError):
+            tune_threshold_on_golden(_StubClassifier(), self._EXAMPLES, cost_fp=0.0)
+
+
+def _referencia_sklearn(y: list[int], p: list[float], beta: float) -> tuple[float, float]:
+    """El barrido con un ``fbeta_score`` por punto de la rejilla."""
+    lo, hi = UMBRAL_CLAMP
+    rejilla = [lo + k * UMBRAL_PASO for k in range(round((hi - lo) / UMBRAL_PASO) + 1)]
+    fbetas = [
+        float(fbeta_score(y, [int(v >= t) for v in p], beta=beta, zero_division=0)) for t in rejilla
+    ]
+    mejor = max(fbetas)
+    return rejilla[fbetas.index(mejor)], mejor
+
+
+@pytest.mark.parametrize("semilla", [1, 2, 3, 4, 5])
+@pytest.mark.parametrize("beta", [1.0, 3.0**0.5])
+def test_elige_lo_mismo_que_el_barrido_de_sklearn(semilla: int, beta: float) -> None:
+    rng = random.Random(semilla)
+    y = [rng.randint(0, 1) for _ in range(60)]
+    # Lejos de los puntos de la rejilla: que no dependa del redondeo de np.arange.
+    p = [round(min(1.0, max(0.0, 0.35 * v + rng.random() * 0.65)), 3) + 0.0005 for v in y]
+
+    assert elegir_umbral(y, p, beta=beta) == pytest.approx(_referencia_sklearn(y, p, beta))
+
+
+def test_sin_aciertos_el_fbeta_es_cero() -> None:
+    """``zero_division=0``: ningún positivo predicho no es un error."""
+    assert elegir_umbral([1, 0], [0.0, 0.0], beta=1.0) == (UMBRAL_CLAMP[0], 0.0)
+
+
+class TestUmbralBootstrap:
+    def test_una_sola_clase_no_tiene_umbral(self) -> None:
+        assert umbral_bootstrap([1, 1, 1], [0.2, 0.5, 0.9], beta=1.0) is None
+
+    def test_longitudes_distintas_es_un_error(self) -> None:
+        with pytest.raises(ValueError, match="no miden lo mismo"):
+            umbral_bootstrap([1, 0], [0.5], beta=1.0)
+
+    def test_es_reproducible_con_la_misma_semilla(self) -> None:
+        rng = random.Random(7)
+        y = [rng.randint(0, 1) for _ in range(40)]
+        p = [rng.random() for _ in y]
+        a = umbral_bootstrap(y, p, beta=1.5, n_bootstrap=100, semilla=11)
+        assert a == umbral_bootstrap(y, p, beta=1.5, n_bootstrap=100, semilla=11)
+
+    def test_mas_ejemplos_estrechan_el_intervalo(self) -> None:
+        """Es la propiedad por la que se amplía el golden."""
+
+        def ancho(n: int) -> float:
+            rng = random.Random(3)
+            y = [rng.randint(0, 1) for _ in range(n)]
+            p = [min(1.0, max(0.0, rng.gauss(0.65 if v else 0.40, 0.18))) for v in y]
+            resultado = umbral_bootstrap(y, p, beta=1.5, n_bootstrap=300)
+            assert resultado is not None
+            return resultado.ancho_p5_p95
+
+        assert ancho(400) < ancho(27)
+
+    def test_el_dict_lleva_el_ancho(self) -> None:
+        r = umbral_bootstrap([0, 1, 0, 1], [0.1, 0.9, 0.2, 0.8], beta=1.0, n_bootstrap=50)
+        assert r is not None
+        d = r.as_dict()
+        assert d["ancho_p5_p95"] == pytest.approx(float(d["p95"]) - float(d["p5"]), abs=1e-3)
+        assert int(d["remuestreos_validos"]) <= 50

@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
-from db.consulta_libre import JSONValue
 from db.database import DocumentoReferencia, connect
 from db.repositories.documentos import DocumentosRepository
 from db.upsert import (
@@ -25,18 +25,9 @@ from mcp_server.tools.dominio import buscar_en_pliegos, buscar_licitaciones, fic
 ID = "EXP-MCP-1"
 
 
-def _dict(valor: JSONValue) -> dict[str, JSONValue]:
-    assert isinstance(valor, dict)
-    return valor
-
-
-def _lista(valor: JSONValue) -> list[JSONValue]:
-    assert isinstance(valor, list)
-    return valor
-
-
 @pytest.fixture()
-def licitacion_con_lote_y_adjudicacion(tmp_db: Any) -> str:
+def expedientes(tmp_db: Any) -> None:
+    """Tres licitaciones; la ``ID``, con un lote y su adjudicación."""
     upsert_licitaciones(
         [
             Licitacion(
@@ -73,13 +64,10 @@ def licitacion_con_lote_y_adjudicacion(tmp_db: Any) -> str:
             )
         ],
     )
-    return ID
 
 
 @pytest.fixture()
-def pliego_con_chunks(
-    licitacion_con_lote_y_adjudicacion: str, monkeypatch: pytest.MonkeyPatch
-) -> str:
+def pliego(expedientes: None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("services.embeddings.embeddings_available", lambda: False)
     repo = DocumentosRepository()
     repo.upsert_meta(ID, [DocumentoReferencia(tipo="legal", uri="https://x/pcap.pdf")])
@@ -90,174 +78,130 @@ def pliego_con_chunks(
         [
             "Plazo de ejecución de veinticuatro meses",
             "Solvencia económica: volumen anual de negocios",
+            "penalidades " * 400,
         ],
-        [[0.1] * 384, [0.2] * 384],
-        paginas=[1, 7],
+        [[0.1] * 384, [0.2] * 384, [0.3] * 384],
+        paginas=[1, 7, 9],
     )
-    return ID
 
 
-def test_tool_buscar_licitaciones_limite_maximo(tmp_db: Any) -> None:
-    with pytest.raises(ValidationError):
-        buscar_licitaciones("x", limite=51)
-    with pytest.raises(ValidationError):
-        buscar_licitaciones("x", limite=0)
-
-
-@pytest.mark.parametrize("fecha", ["2026-13-01", "01/03/2026", "2026-3-1", "ayer"])
-def test_tool_buscar_licitaciones_rechaza_fechas_mal_formadas(tmp_db: Any, fecha: str) -> None:
-    with pytest.raises(ValidationError):
-        buscar_licitaciones("x", desde=fecha)
-
-
-def test_tool_buscar_licitaciones_encuentra_y_filtra(
-    licitacion_con_lote_y_adjudicacion: str,
+@pytest.mark.parametrize(
+    ("tool", "argumentos", "error"),
+    [
+        (buscar_licitaciones, {"limite": 51}, "limite"),
+        (buscar_licitaciones, {"limite": 0}, "limite"),
+        (buscar_licitaciones, {"desplazamiento": -1}, "desplazamiento"),
+        (buscar_licitaciones, {"desde": "2026-13-01"}, "desde"),
+        (buscar_licitaciones, {"desde": "01/03/2026"}, "desde"),
+        (buscar_licitaciones, {"desde": "2026-3-1"}, "desde"),
+        (buscar_licitaciones, {"desde": "ayer"}, "desde"),
+        (buscar_licitaciones, {"desde": "2026-05-01", "hasta": "2026-01-01"}, "posterior"),
+        (buscar_en_pliegos, {"limite": 0}, "limite"),
+        (buscar_en_pliegos, {"limite": 21}, "limite"),
+    ],
+)
+def test_argumentos_fuera_de_rango_se_rechazan(
+    tool: Callable[..., Any], argumentos: dict[str, Any], error: str
 ) -> None:
+    with pytest.raises(ValidationError, match=error):
+        tool("x", **argumentos)
+
+
+def test_buscar_licitaciones_encuentra_y_avisa_de_la_cobertura(expedientes: None) -> None:
     res = buscar_licitaciones("sap")
     # Cubre toda `licitaciones`, incluida la fila sin `tecnologia` asignada.
     assert res["total"] == 2
-    resultados = res["resultados"]
-    assert isinstance(resultados, list)
-    assert {_dict(r)["id_externo"] for r in resultados} == {ID, "EXP-MCP-SINTEC"}
+    assert {r["id_externo"] for r in res["resultados"]} == {ID, "EXP-MCP-SINTEC"}
+    assert "ml_tecnologias" in res["aviso"] and "consultar_sql" in res["aviso"]
     json.dumps(res)
 
-    assert buscar_licitaciones("", ccaa=["Galicia"])["total"] == 1
-    assert buscar_licitaciones("", estado=["ADJ"], importe_min=600_000)["total"] == 1
-    assert buscar_licitaciones("", importe_max=5_000)["total"] == 0
-    assert buscar_licitaciones("", desde="2026-01-01")["total"] == 1
-    assert buscar_licitaciones("", hasta="2025-12-31")["total"] == 1
-    assert buscar_licitaciones("", tecnologia=["ORACLE"])["total"] == 1
+
+@pytest.mark.parametrize(
+    "filtro",
+    [
+        {"ccaa": ["Galicia"]},
+        {"estado": ["ADJ"], "importe_min": 600_000},
+        {"desde": "2026-01-01"},
+        {"hasta": "2025-12-31"},
+        {"tecnologia": ["ORACLE"]},
+    ],
+    ids=lambda f: "+".join(f),
+)
+def test_buscar_licitaciones_filtra(expedientes: None, filtro: dict[str, Any]) -> None:
+    assert buscar_licitaciones("", **filtro)["total"] == 1
 
 
-def test_tool_buscar_licitaciones_pagina_con_desplazamiento(
-    licitacion_con_lote_y_adjudicacion: str,
-) -> None:
-    def ids(res: dict[str, JSONValue]) -> list[str]:
-        filas = res["resultados"]
-        assert isinstance(filas, list)
-        return [str(_dict(r)["id_externo"]) for r in filas]
+def test_buscar_licitaciones_sin_resultados_remite_a_sql(expedientes: None) -> None:
+    vacio = buscar_licitaciones("", importe_max=5_000)
+    assert vacio["total"] == 0
+    assert "consultar_sql" in vacio["aviso"]
 
+
+def test_buscar_licitaciones_pagina_con_desplazamiento(expedientes: None) -> None:
     primera = buscar_licitaciones("", limite=1)
     segunda = buscar_licitaciones("", limite=1, desplazamiento=1)
     assert primera["total"] == segunda["total"] == 3
-    assert len(ids(primera)) == len(ids(segunda)) == 1
-    assert ids(primera) != ids(segunda)
-    assert ids(buscar_licitaciones("", desplazamiento=3)) == []
-    with pytest.raises(ValidationError):
-        buscar_licitaciones("", desplazamiento=-1)
+    ((una,), (otra,)) = primera["resultados"], segunda["resultados"]
+    assert una["id_externo"] != otra["id_externo"]
+    assert buscar_licitaciones("", desplazamiento=3)["resultados"] == []
 
 
-def test_tool_ficha_inexistente(tmp_db: Any) -> None:
+def test_ficha_inexistente(tmp_db: Any) -> None:
     with pytest.raises(ErrorHerramienta) as e:
         ficha_licitacion("NO-EXISTE")
     assert "No existe la licitación" in e.value.mensaje
     assert "buscar_licitaciones" in (e.value.pista or "")
 
 
-def test_tool_ficha_serializa_a_json(licitacion_con_lote_y_adjudicacion: str) -> None:
-    ficha = ficha_licitacion(licitacion_con_lote_y_adjudicacion)
+def test_ficha_serializa_a_json(expedientes: None) -> None:
+    ficha = ficha_licitacion(ID)
     json.dumps(ficha)
-    assert _dict(ficha["licitacion"])["titulo"] == "Soporte SAP S/4HANA"
-    assert len(_lista(ficha["lotes"])) == 1
-    assert len(_lista(ficha["adjudicaciones"])) == 1
+    assert ficha["licitacion"]["titulo"] == "Soporte SAP S/4HANA"
+    assert len(ficha["lotes"]) == 1
+    assert len(ficha["adjudicaciones"]) == 1
 
 
-def test_tool_buscar_en_pliegos_con_expediente(pliego_con_chunks: str) -> None:
-    res = buscar_en_pliegos("solvencia económica", id_externo=pliego_con_chunks)
+def test_buscar_en_pliegos_con_expediente(pliego: None) -> None:
+    res = buscar_en_pliegos("solvencia económica", id_externo=ID)
     json.dumps(res)
-    fragmentos = res["fragmentos"]
-    assert isinstance(fragmentos, list)
-    primero = fragmentos[0]
-    assert isinstance(primero, dict)
-    assert "Solvencia" in str(primero["texto"])
+    primero = res["fragmentos"][0]
+    assert "Solvencia" in primero["texto"]
     assert primero["pagina"] == 7
     assert primero["documento"] == "PCAP.pdf"
 
 
-@pytest.mark.parametrize("limite", [0, 21])
-def test_tool_buscar_en_pliegos_limite_fuera_de_rango(tmp_db: Any, limite: int) -> None:
-    with pytest.raises(ValidationError):
-        buscar_en_pliegos("x", limite=limite)
-
-
-def test_tool_buscar_en_pliegos_sin_resultados_explica(tmp_db: Any) -> None:
-    res = buscar_en_pliegos("nada", id_externo="NO-EXISTE")
-    assert res["fragmentos"] == []
-    assert "aviso" in res
-
-
-def test_tool_buscar_en_pliegos_no_recorta_el_fragmento_a_1000(
-    licitacion_con_lote_y_adjudicacion: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("services.embeddings.embeddings_available", lambda: False)
-    repo = DocumentosRepository()
-    repo.upsert_meta(ID, [DocumentoReferencia(tipo="legal", uri="https://x/largo.pdf")])
-    doc = repo.list_pendientes()[0]
-    repo.mark_extracted(doc["id"], texto="pliego", sha256="h2", filename="LARGO.pdf")
-    repo.replace_chunks(doc["id"], ["penalidades " * 400], [[0.1] * 384])
-
-    res = buscar_en_pliegos("penalidades", id_externo=ID)
-    (fragmento,) = _lista(res["fragmentos"])
-    texto = str(_dict(fragmento)["texto"])
-    assert len(texto) == 1_500
-    assert "…[+" not in texto
-
-
-def test_tool_buscar_licitaciones_rechaza_desde_posterior_a_hasta(tmp_db: Any) -> None:
-    with pytest.raises(ValidationError, match="posterior"):
-        buscar_licitaciones("x", desde="2026-05-01", hasta="2026-01-01")
-
-
-def test_tool_buscar_en_pliegos_aviso_sugiere_reintentar(tmp_db: Any) -> None:
-    sin_id = buscar_en_pliegos("palabras que no existen en ninguna parte")
-    assert "otras palabras clave" in str(sin_id["aviso"])
-    con_id = buscar_en_pliegos("nada", id_externo="NO-EXISTE")
-    assert "otras palabras clave" not in str(con_id["aviso"])
-
-
-def test_tool_buscar_licitaciones_sin_resultados_remite_a_sql(
-    licitacion_con_lote_y_adjudicacion: str,
-) -> None:
-    vacio = buscar_licitaciones("", importe_max=5_000)
-    assert vacio["total"] == 0
-    assert "consultar_sql" in str(vacio["aviso"])
-
-
-def test_tool_buscar_licitaciones_con_resultados_avisa_de_la_cobertura(
-    licitacion_con_lote_y_adjudicacion: str,
-) -> None:
-    res = buscar_licitaciones("sap")
-    assert res["total"] == 2
-    assert "ml_tecnologias" in str(res["aviso"])
-    assert "consultar_sql" in str(res["aviso"])
-
-
-def test_tool_buscar_en_pliegos_sin_expediente_encuentra_clausulas_ausentes_del_titulo(
-    pliego_con_chunks: str,
+def test_buscar_en_pliegos_sin_expediente_encuentra_clausulas_ausentes_del_titulo(
+    pliego: None,
 ) -> None:
     """«volumen anual de negocios» solo está en el pliego, no en el título del anuncio."""
-    res = buscar_en_pliegos("volumen anual de negocios")
-    fragmentos = _lista(res["fragmentos"])
-    assert fragmentos
-    assert _dict(fragmentos[0])["id_externo"] == pliego_con_chunks
-    assert "volumen anual" in str(_dict(fragmentos[0])["texto"]).lower()
+    primero = buscar_en_pliegos("volumen anual de negocios")["fragmentos"][0]
+    assert primero["id_externo"] == ID
+    assert "volumen anual" in primero["texto"].lower()
 
 
-def test_tool_buscar_en_pliegos_resuelve_un_id_anterior(pliego_con_chunks: str) -> None:
+def test_buscar_en_pliegos_recorta_el_fragmento_a_1500(pliego: None) -> None:
+    (fragmento,) = buscar_en_pliegos("penalidades", id_externo=ID)["fragmentos"]
+    assert len(fragmento["texto"]) == 1_500
+    assert "…[+" not in fragmento["texto"]
+
+
+def test_buscar_en_pliegos_resuelve_un_id_anterior(pliego: None) -> None:
     with connect() as c:
         c.execute(
             "INSERT INTO licitaciones_id_anterior (id_anterior, id_externo, motivo, creado_en) "
-            "VALUES (%s, %s, %s, %s)",
-            (
-                "EXP-VIEJO-1",
-                pliego_con_chunks,
-                "rekey_placsp_organo",
-                "2026-10-24T10:00:00+00:00",
-            ),
+            "VALUES ('EXP-VIEJO-1', %s, 'rekey_placsp_organo', '2026-10-24T10:00:00+00:00')",
+            (ID,),
         )
-
     res = buscar_en_pliegos("solvencia económica", id_externo="EXP-VIEJO-1")
-    fragmentos = _lista(res["fragmentos"])
-    assert fragmentos
-    assert {_dict(f)["id_externo"] for f in fragmentos} == {pliego_con_chunks}
+    assert {f["id_externo"] for f in res["fragmentos"]} == {ID}
     assert "aviso" not in res
+
+
+def test_buscar_en_pliegos_sin_resultados_sugiere_reintentar_si_no_hay_expediente(
+    tmp_db: Any,
+) -> None:
+    sin_id = buscar_en_pliegos("palabras que no existen en ninguna parte")
+    assert "otras palabras clave" in sin_id["aviso"]
+    con_id = buscar_en_pliegos("nada", id_externo="NO-EXISTE")
+    assert con_id["fragmentos"] == []
+    assert con_id["aviso"] and "otras palabras clave" not in con_id["aviso"]

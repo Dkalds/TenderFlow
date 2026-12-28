@@ -1,17 +1,4 @@
-"""Login, recuperación y streams: lo que no se podía forzar sin una IP por intento.
-
-Cubre, sin BD ni argon2 real (todo simulado):
-
-* el contador de fallos **por cuenta** del login (pausa creciente, sin bloqueo);
-* que el intento se apunta **antes** de verificar la contraseña (la carrera del
-  lockout: N logins en paralelo pasaban el control antes de apuntarse ninguno);
-* que un correo sin cuenta ya no escribe en la auditoría (lock global);
-* la agrupación de una IPv6 por su /64 en el lockout;
-* el bulkhead de tres hilos del KDF (``run_kdf``) y su 503 al saturarse;
-* el tope de streams SSE por cuenta y global;
-* que ``ALLOW_SELF_REGISTRATION`` impide arrancar en prod/staging y que el alta
-  abierta ya no acepta las invitaciones de la dirección.
-"""
+"""Freno por cuenta del login, bulkhead del KDF, cupos SSE y alta abierta, sin BD ni argon2."""
 
 from __future__ import annotations
 
@@ -27,13 +14,13 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from starlette.requests import Request
 
+import api.concurrency as concurrencia
 from api.app import app
 from api.routes import stream
 from api.routes.auth import contrasena, registro
-
-# Lo que se prueba aquí es el login; sus piezas viven en `api/routes/auth/login.py`.
 from api.routes.auth import login as auth
 from shared.concurrency import KDF_TOKENS, kdf_limiter, reset_limiters
+from tests.test_unit_security_review_config import _prod_settings
 
 _CORREO = "ana@example.com"
 _CONTRASENA = "no-es-la-buena-1234"  # pragma: allowlist secret
@@ -58,9 +45,9 @@ def _peticion(ip: str = "203.0.113.7") -> Request:
     ("fallos", "desde_el_ultimo", "esperada"),
     [
         (0, 3600.0, 0.0),
-        (19, 0.0, 0.0),  # bajo el umbral: nada
+        (19, 0.0, 0.0),
         (20, 0.0, 15.0),  # en el umbral: 15 s entre intentos
-        (20, 15.0, 0.0),  # ya pasó la pausa
+        (20, 15.0, 0.0),
         (21, 0.0, 30.0),  # se duplica con cada fallo…
         (22, 10.0, 50.0),
         (23, 0.0, 120.0),  # …hasta dos minutos
@@ -82,19 +69,22 @@ def test_la_clave_de_cuenta_solo_depende_del_correo() -> None:
     assert "ana" not in clave, "las claves acaban en rate_limits: ahí no va la dirección"
 
 
-def test_el_lockout_agrupa_una_ipv6_por_su_64() -> None:
-    mismo_64 = (
-        auth._login_client_key(_peticion("2001:db8:1:2::1"), _CORREO),
-        auth._login_client_key(_peticion("2001:db8:1:2:abcd:ef01:2345:6789"), _CORREO),
-    )
-    assert mismo_64[0] == mismo_64[1], "cambiar de dirección dentro del prefijo evitaba el lockout"
-    assert auth._login_client_key(_peticion("2001:db8:1:3::1"), _CORREO) != mismo_64[0]
-    assert auth._login_client_key(_peticion("203.0.113.7"), _CORREO) != auth._login_client_key(
-        _peticion("203.0.113.8"), _CORREO
-    )
+@pytest.mark.parametrize(
+    ("una", "otra", "misma_clave"),
+    [
+        ("2001:db8:1:2::1", "2001:db8:1:2:abcd:ef01:2345:6789", True),
+        ("2001:db8:1:2::1", "2001:db8:1:3::1", False),
+        ("203.0.113.7", "203.0.113.8", False),
+    ],
+)
+def test_el_lockout_agrupa_una_ipv6_por_su_64(una: str, otra: str, misma_clave: bool) -> None:
+    claves = {auth._login_client_key(_peticion(ip), _CORREO) for ip in (una, otra)}
+    assert (len(claves) == 1) is misma_clave
 
 
 # ── El handler de login ──────────────────────────────────────────────────────
+
+_CUENTA = (auth._login_account_key(_CORREO), auth._LOGIN_CUENTA_BUCKET)
 
 
 class _Contadores:
@@ -135,7 +125,6 @@ def _login(
     *,
     verifica: bool = False,
     denegado: str | None = None,
-    ip: str = "203.0.113.7",
 ) -> tuple[Any, MagicMock]:
     """Ejecuta ``login``; devuelve el resultado o la excepción, y el espía de auditoría."""
 
@@ -169,7 +158,7 @@ def _login(
                 resultado: Any = await auth.login(
                     auth.LoginRequest(email=_CORREO, password=_CONTRASENA),
                     Response(),
-                    _peticion(ip),
+                    _peticion(),
                 )
             except HTTPException as exc:
                 resultado = exc
@@ -234,52 +223,36 @@ def test_un_correo_sin_cuenta_cuenta_como_fallo_de_cuenta_y_no_audita() -> None:
     assert resultado.detail == "Invalid credentials"
     assert "dummy" in contadores.nombres(), "sigue gastando el KDF para no delatar el correo"
     log_event.assert_not_called()  # la auditoría serializa tras un lock global
-    cuenta_key = auth._login_account_key(_CORREO)
-    assert ("record", cuenta_key, auth._LOGIN_CUENTA_BUCKET) in contadores.eventos
+    assert ("record", *_CUENTA) in contadores.eventos
 
 
-def test_una_contrasena_mala_de_una_cuenta_real_si_se_audita() -> None:
+def test_una_contrasena_mala_de_una_cuenta_real_se_audita_sin_retrasar_la_respuesta() -> None:
+    """Auditar en línea la haría tardar más que la de un correo sin cuenta, que no audita:
+    el tiempo delataría qué correos tienen cuenta."""
     contadores = _Contadores()
 
     resultado, log_event = _login(contadores, _USUARIO, verifica=False)
 
     assert resultado.status_code == 401
+    assert log_event.llamadas_al_responder == 0, "la respuesta esperó a la auditoría"
     log_event.assert_called_once()
     assert log_event.call_args.kwargs["user_id"] == 7
     assert log_event.call_args.kwargs["detail"] == {"reason": "bad_password"}
-    cuenta_key = auth._login_account_key(_CORREO)
-    assert ("record", cuenta_key, auth._LOGIN_CUENTA_BUCKET) in contadores.eventos
+    assert ("record", *_CUENTA) in contadores.eventos
 
 
-def test_la_auditoria_de_una_contrasena_mala_no_retrasa_la_respuesta() -> None:
-    """Si el fallo de una cuenta que existe auditara en línea, tardaría más que el de
-    una que no existe (que no audita), y el tiempo delataría qué correos tienen cuenta."""
-    _, log_event = _login(_Contadores(), _USUARIO, verifica=False)
-
-    assert log_event.llamadas_al_responder == 0, "la respuesta esperó a la auditoría"
-    assert log_event.call_count == 1
-
-
-def test_un_acceso_correcto_borra_el_contador_de_ip_y_el_de_cuenta() -> None:
+@pytest.mark.parametrize("denegado", [None, "email_not_verified"])
+def test_una_contrasena_buena_borra_el_contador_de_ip_y_el_de_cuenta(denegado: str | None) -> None:
+    """También sin acceso: la contraseña era la correcta, no es fuerza bruta."""
     contadores = _Contadores()
 
-    resultado, _ = _login(contadores, _USUARIO, verifica=True)
+    resultado, _ = _login(contadores, _USUARIO, verifica=True, denegado=denegado)
 
-    assert resultado.user_id == 7
-    cuenta_key = auth._login_account_key(_CORREO)
-    assert ("clear", cuenta_key, auth._LOGIN_CUENTA_BUCKET) in contadores.eventos
-    assert [e for e in contadores.eventos if e[0] == "clear" and e[2] == "login_fail"]
-
-
-def test_una_contrasena_buena_sin_acceso_tampoco_deja_fallos() -> None:
-    """La contraseña era la correcta (``email_not_verified``): no es fuerza bruta."""
-    contadores = _Contadores()
-
-    resultado, _ = _login(contadores, _USUARIO, verifica=True, denegado="email_not_verified")
-
-    assert resultado.status_code == 403
-    cuenta_key = auth._login_account_key(_CORREO)
-    assert ("clear", cuenta_key, auth._LOGIN_CUENTA_BUCKET) in contadores.eventos
+    if denegado:
+        assert resultado.status_code == 403
+    else:
+        assert resultado.user_id == 7
+    assert ("clear", *_CUENTA) in contadores.eventos
     assert [e for e in contadores.eventos if e[0] == "clear" and e[2] == "login_fail"]
 
 
@@ -305,36 +278,21 @@ def test_el_login_corre_tras_el_bulkhead_del_kdf() -> None:
 
 
 def test_run_kdf_ejecuta_la_funcion_una_vez_y_devuelve_el_hueco() -> None:
-    from api.concurrency import run_kdf
-
-    llamadas: list[int] = []
-
-    async def main() -> int:
-        valor = await run_kdf(lambda x: llamadas.append(x) or x * 2, 21)
-        assert kdf_limiter().borrowed_tokens == 0, "el hueco se devuelve al terminar"
-        return valor
-
-    assert asyncio.run(main()) == 42
-    assert llamadas == [21]
-
-
-def test_run_kdf_devuelve_el_hueco_aunque_la_funcion_falle() -> None:
-    from api.concurrency import run_kdf
-
-    def _falla() -> None:
-        raise ValueError("argon2 roto")
+    funcion = MagicMock(side_effect=[42, ValueError("argon2 roto")])
 
     async def main() -> None:
-        with pytest.raises(ValueError, match="argon2 roto"):
-            await run_kdf(_falla)
+        assert await concurrencia.run_kdf(funcion, 21) == 42
         assert kdf_limiter().borrowed_tokens == 0
+        funcion.assert_called_once_with(21)
+
+        with pytest.raises(ValueError, match="argon2 roto"):
+            await concurrencia.run_kdf(funcion)
+        assert kdf_limiter().borrowed_tokens == 0, "el hueco se devuelve aunque falle"
 
     asyncio.run(main())
 
 
 def test_run_kdf_no_pasa_del_cupo_de_hilos() -> None:
-    from api.concurrency import run_kdf
-
     activos = 0
     maximo = 0
     cerrojo = threading.Lock()
@@ -349,7 +307,7 @@ def test_run_kdf_no_pasa_del_cupo_de_hilos() -> None:
             activos -= 1
 
     async def main() -> None:
-        await asyncio.gather(*(run_kdf(_kdf) for _ in range(12)))
+        await asyncio.gather(*(concurrencia.run_kdf(_kdf) for _ in range(12)))
 
     asyncio.run(main())
 
@@ -359,8 +317,6 @@ def test_run_kdf_no_pasa_del_cupo_de_hilos() -> None:
 def test_run_kdf_saturado_responde_503_con_retry_after_sin_ejecutar_nada(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import api.concurrency as concurrencia
-
     monkeypatch.setattr(concurrencia, "_KDF_ESPERA_S", 0.05)
     llamadas: list[int] = []
 
@@ -458,15 +414,11 @@ def test_un_hueco_que_nunca_arranco_caduca_solo(sin_cupos: Any) -> None:
 
 @pytest.mark.parametrize("env", ["prod", "staging"])
 def test_el_alta_abierta_impide_arrancar_en_prod_y_staging(env: str) -> None:
-    from tests.test_unit_security_review_config import _prod_settings
-
     with pytest.raises(Exception, match="ALLOW_SELF_REGISTRATION"):
         _prod_settings(ENV=env, ALLOW_SELF_REGISTRATION=True)
 
 
 def test_el_alta_abierta_sigue_valiendo_en_dev_y_apagada_en_prod() -> None:
-    from tests.test_unit_security_review_config import _prod_settings
-
     assert _prod_settings(ENV="dev", ALLOW_SELF_REGISTRATION=True).ALLOW_SELF_REGISTRATION
     assert not _prod_settings(ENV="prod").ALLOW_SELF_REGISTRATION
 
@@ -475,11 +427,11 @@ def test_el_alta_abierta_no_acepta_las_invitaciones_de_la_direccion() -> None:
     """Sin probar el buzón, quien registra primero la dirección heredaba sus invitaciones."""
     with (
         patch.object(registro.settings, "ALLOW_SELF_REGISTRATION", True),
-        patch("api.routes.auth.registro.get_user_by_email", return_value=None),
-        patch("api.routes.auth.registro.create_user", return_value=7),
-        patch("api.routes.auth.registro._activar_invitaciones") as activar,
-        patch("api.routes.auth.registro._set_session_cookie"),
-        patch("api.routes.auth.registro.log_access"),
+        patch.object(registro, "get_user_by_email", return_value=None),
+        patch.object(registro, "create_user", return_value=7),
+        patch.object(registro, "_activar_invitaciones") as activar,
+        patch.object(registro, "_set_session_cookie"),
+        patch.object(registro, "log_access"),
     ):
         respuesta = TestClient(app).post(
             "/api/v1/auth/register",

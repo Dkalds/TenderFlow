@@ -1,50 +1,33 @@
-"""``db.notifications.listar_alertas``: la lista completa de la campana.
-
-Es la lectura de «Ver todas»: lo que el canal ``in_app`` dejó en
-``user_notifications`` para una persona en una organización, paginado y con
-filtro leído/no leído. Lo que se fija aquí:
-
-- el filtro ``sin_leer``/``leidas``/``todas`` y el total de cada uno;
-- ``sin_leer`` cuenta las no leídas aunque el filtro pida otra cosa (es el
-  número del distintivo, no el de la página);
-- el orden cronológico estable: marcar una como leída no la mueve de página;
-- la frontera de persona y de organización.
-"""
+"""``db.notifications.listar_alertas``: la lista completa de la campana («Ver todas»)."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
+
+from db.notifications import (
+    alertas_de_usuario,
+    insert_user_notification,
+    insert_user_notifications,
+    listar_alertas,
+    marcar_alertas_leidas,
+)
+from shared.identity import user_key_from_email
+from tests.usuarios import crear_organizacion, crear_usuario
 
 
 @pytest.fixture()
-def organizaciones(tmp_db) -> tuple[int, int]:
-    from db.repositories.organizations import OrganizationRepository
-    from db.users import create_user
-
-    duena = create_user(
-        email="campana-owner@example.test", password_hash="x"
-    )  # pragma: allowlist secret
-    repo = OrganizationRepository()
-    una = int(repo.create_organization("Equipo campana", duena)["id"])
-    otra = int(repo.create_organization("Otro equipo", duena)["id"])
-    return una, otra
+def org(tmp_db) -> int:
+    return crear_organizacion("equipo-campana")
 
 
-def _persona(nombre: str) -> int:
-    """``users.id`` de ``nombre``, creándolo si falta: la bandeja se lee por id."""
-    from db.users import create_user, get_user_by_email
-
-    email = f"{nombre}@campana.test"
-    existente = get_user_by_email(email)
-    if existente is not None:
-        return int(existente["id"])
-    return create_user(email=email, password_hash="x")  # pragma: allowlist secret
+@pytest.fixture()
+def ana(tmp_db) -> int:
+    return crear_usuario("ana@campana.test")
 
 
-def _aviso(user_id: int, org: int, n: int, *, leida: bool = False) -> int:
-    from db.database import connect
-    from db.notifications import insert_user_notification
-
+def _aviso(db: Any, user_id: int, org: int, n: int, *, leida: bool = False) -> int:
     assert insert_user_notification(
         user_id=user_id,
         type_=f"rule_match:{n}",
@@ -55,145 +38,97 @@ def _aviso(user_id: int, org: int, n: int, *, leida: bool = False) -> int:
         # Marcas fijas: el orden no puede depender de la velocidad del test.
         created_at=f"2026-10-{n:02d}T09:00:00+00:00",
     )
-    with connect() as c:
-        fila = c.execute(
-            "SELECT id FROM user_notifications WHERE type = %s AND user_id = %s",
-            (f"rule_match:{n}", user_id),
-        ).fetchone()
-        assert fila is not None
-        if leida:
+    with db.connect() as c:
+        return int(
             c.execute(
-                "UPDATE user_notifications SET read_at = %s WHERE id = %s",
-                ("2026-10-20T10:00:00+00:00", fila[0]),
-            )
-    return int(fila[0])
+                "UPDATE user_notifications SET read_at = %s WHERE type = %s AND user_id = %s "
+                "RETURNING id",
+                ("2026-10-20T10:00:00+00:00" if leida else None, f"rule_match:{n}", user_id),
+            ).fetchone()[0]
+        )
 
 
-def test_filtra_por_leidas_y_cuenta_cada_universo(organizaciones):
-    from db.notifications import listar_alertas
+def _oportunidad(db: Any, org: int, n: int, lote: str | None = None) -> int:
+    with db.connect() as c:
+        c.execute(
+            "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion) "
+            "VALUES (%s, 'Expediente', '2026-10-01') ON CONFLICT DO NOTHING",
+            (f"EXP-{n}",),
+        )
+        return int(
+            c.execute(
+                "INSERT INTO pursuits (organization_id, licitacion_id, lote_numero, status, "
+                "created_at, updated_at) "
+                "VALUES (%s, %s, %s, 'identified', '2026-10-01', '2026-10-01') RETURNING id",
+                (org, f"EXP-{n}", lote),
+            ).fetchone()[0]
+        )
 
-    org, _ = organizaciones
-    ana = _persona("ana")
-    for n in (1, 2, 3):
-        _aviso(ana, org, n)
-    for n in (4, 5):
-        _aviso(ana, org, n, leida=True)
+
+def _titulos(pagina: Any) -> list[str]:
+    return [alerta["title"] for alerta in pagina["items"]]
+
+
+def test_filtra_por_leidas_y_cuenta_cada_universo(db, org, ana):
+    for n in range(1, 6):
+        _aviso(db, ana, org, n, leida=n > 3)
 
     todas = listar_alertas(org, user_id=ana, estado="todas", limit=10, offset=0)
-    assert todas["total"] == 5
-    assert todas["sin_leer"] == 3
+    assert (todas["total"], todas["sin_leer"]) == (5, 3)
     # Cronológico, lo más reciente arriba.
-    assert [a["title"] for a in todas["items"]] == [f"Aviso {n}" for n in (5, 4, 3, 2, 1)]
+    assert _titulos(todas) == [f"Aviso {n}" for n in (5, 4, 3, 2, 1)]
 
     sin_leer = listar_alertas(org, user_id=ana, estado="sin_leer", limit=10, offset=0)
     assert sin_leer["total"] == 3
-    assert {a["title"] for a in sin_leer["items"]} == {"Aviso 1", "Aviso 2", "Aviso 3"}
+    assert set(_titulos(sin_leer)) == {"Aviso 1", "Aviso 2", "Aviso 3"}
     assert all(a["read_at"] is None for a in sin_leer["items"])
 
     leidas = listar_alertas(org, user_id=ana, estado="leidas", limit=10, offset=0)
-    assert leidas["total"] == 2
-    # El distintivo no depende del filtro.
-    assert leidas["sin_leer"] == 3
+    # `sin_leer` es el número del distintivo: no depende del filtro.
+    assert (leidas["total"], leidas["sin_leer"]) == (2, 3)
 
 
-def test_pagina_sin_saltos_aunque_cambie_el_estado_de_lectura(organizaciones):
-    from db.notifications import listar_alertas, marcar_alertas_leidas
-
-    org, _ = organizaciones
-    ana = _persona("ana")
-    ids = {n: _aviso(ana, org, n) for n in range(1, 6)}
+def test_pagina_sin_saltos_aunque_cambie_el_estado_de_lectura(db, org, ana):
+    ids = {n: _aviso(db, ana, org, n) for n in range(1, 6)}
 
     primera = listar_alertas(org, user_id=ana, estado="todas", limit=2, offset=0)
-    assert [a["title"] for a in primera["items"]] == ["Aviso 5", "Aviso 4"]
+    assert _titulos(primera) == ["Aviso 5", "Aviso 4"]
 
     # Abrir uno de la primera página no reordena: la segunda sigue donde estaba.
     marcar_alertas_leidas([ids[5]], org, user_id=ana)
     segunda = listar_alertas(org, user_id=ana, estado="todas", limit=2, offset=2)
-    assert [a["title"] for a in segunda["items"]] == ["Aviso 3", "Aviso 2"]
-    assert segunda["total"] == 5
-    assert segunda["sin_leer"] == 4
+    assert _titulos(segunda) == ["Aviso 3", "Aviso 2"]
+    assert (segunda["total"], segunda["sin_leer"]) == (5, 4)
 
 
-def test_no_mezcla_personas_ni_organizaciones(organizaciones):
-    from db.notifications import listar_alertas
-
-    org, otra = organizaciones
-    ana = _persona("ana")
-    _aviso(ana, org, 1)
-    _aviso(_persona("bea"), org, 2)
-    _aviso(ana, otra, 3)
+def test_no_mezcla_personas_ni_organizaciones(db, org, ana):
+    _aviso(db, ana, org, 1)
+    _aviso(db, crear_usuario("bea@campana.test"), org, 2)
+    _aviso(db, ana, crear_organizacion("otro-equipo"), 3)
 
     pagina = listar_alertas(org, user_id=ana, estado="todas", limit=10, offset=0)
-    assert [a["title"] for a in pagina["items"]] == ["Aviso 1"]
+    assert _titulos(pagina) == ["Aviso 1"]
+    assert (pagina["total"], pagina["sin_leer"]) == (1, 1)
+
+
+@pytest.mark.parametrize("lotes", [[None], ["1", "2"]], ids=["una", "una por lote"])
+def test_trae_la_oportunidad_del_expediente_sin_duplicar_la_alerta(db, org, ana, lotes):
+    """Mismo enlace que la vista previa. Dos lotes del mismo expediente son dos pursuits."""
+    _aviso(db, ana, org, 7)
+    primera = min([_oportunidad(db, org, 7, lote) for lote in lotes])
+
+    pagina = listar_alertas(org, user_id=ana, estado="todas", limit=10, offset=0)
     assert pagina["total"] == 1
-    assert pagina["sin_leer"] == 1
+    assert [a["pursuit_id"] for a in pagina["items"]] == [primera]
+    vista_previa = alertas_de_usuario(organization_id=org, user_id=ana)
+    assert [a["pursuit_id"] for a in vista_previa] == [primera]
 
 
-def test_trae_la_oportunidad_del_expediente_si_existe(organizaciones):
-    """Mismo enlace que la vista previa: a la ficha de la oportunidad."""
-    from db.database import connect
-    from db.notifications import listar_alertas
-
-    org, _ = organizaciones
-    ana = _persona("ana")
-    _aviso(ana, org, 7)
-    with connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion) VALUES (%s, %s, %s)",
-            ("EXP-7", "Expediente siete", "2026-10-01"),
-        )
-        fila = c.execute(
-            "INSERT INTO pursuits (organization_id, licitacion_id, status, created_at, "
-            " updated_at) VALUES (%s, %s, 'identified', '2026-10-01', '2026-10-01') RETURNING id",
-            (org, "EXP-7"),
-        ).fetchone()
-    assert fila is not None
-
-    (alerta,) = listar_alertas(org, user_id=ana, estado="todas", limit=10, offset=0)["items"]
-    assert alerta["pursuit_id"] == int(fila[0])
-
-
-def test_expediente_con_dos_oportunidades_no_duplica_la_alerta(organizaciones):
-    """Dos lotes del mismo expediente son dos pursuits (v110): la alerta sale una vez."""
-    from db.database import connect
-    from db.notifications import alertas_de_usuario, listar_alertas
-
-    org, _ = organizaciones
-    ana = _persona("ana")
-    _aviso(ana, org, 8)
-    with connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion) VALUES (%s, %s, %s)",
-            ("EXP-8", "Expediente ocho", "2026-10-01"),
-        )
-        ids = [
-            c.execute(
-                "INSERT INTO pursuits (organization_id, licitacion_id, lote_numero, status, "
-                " created_at, updated_at) VALUES (%s, 'EXP-8', %s, 'identified', "
-                " '2026-10-01', '2026-10-01') RETURNING id",
-                (org, lote),
-            ).fetchone()[0]
-            for lote in ("1", "2")
-        ]
-
-    pagina = listar_alertas(org, user_id=ana, estado="todas", limit=10, offset=0)
-    assert len(pagina["items"]) == pagina["total"] == 1
-    assert pagina["items"][0]["pursuit_id"] == min(ids)
-    (alerta,) = alertas_de_usuario(organization_id=org, user_id=ana)
-    assert alerta["pursuit_id"] == min(ids)
-
-
-def test_una_alerta_sin_id_es_de_quien_tiene_hoy_su_correo(organizaciones):
+def test_una_alerta_sin_id_es_de_quien_tiene_hoy_su_correo(org, ana):
     """La mitad legacy (ADR-030): una alerta que el backfill no resolvió se
     lee por la clave del correo **actual**, que calcula la base."""
-    from db.notifications import insert_user_notification, listar_alertas
-    from shared.identity import user_key_from_email
-
-    org, _ = organizaciones
-    uid = _persona("dual")
-    clave = user_key_from_email("dual@campana.test", uid)
     assert insert_user_notification(
-        user_key=clave,
+        user_key=user_key_from_email("ana@campana.test", ana),
         type_="rule_match:1",
         title="Aviso sin id",
         body=None,
@@ -201,31 +136,22 @@ def test_una_alerta_sin_id_es_de_quien_tiene_hoy_su_correo(organizaciones):
         organization_id=org,
     )
 
-    assert listar_alertas(org, user_id=uid, estado="todas", limit=10, offset=0)["total"] == 1
-    otra = _persona("otra")
+    assert listar_alertas(org, user_id=ana, estado="todas", limit=10, offset=0)["total"] == 1
+    otra = crear_usuario("otra@campana.test")
     assert listar_alertas(org, user_id=otra, estado="todas", limit=10, offset=0)["total"] == 0
 
 
-def test_varias_alertas_en_una_conexion_son_idempotentes(organizaciones):
-    """``insert_user_notifications`` (el job de reglas): cuenta solo lo que inserta.
-
-    Se escribe por clave (un favorito sin ``user_id``) y se lee por el id de
-    quien tiene hoy ese correo.
-    """
-    from db.notifications import insert_user_notifications, listar_alertas
-    from shared.identity import user_key_from_email
-
-    una, _ = organizaciones
-    uid = _persona("k1")
+def test_varias_alertas_en_una_conexion_son_idempotentes(org, ana):
+    """``insert_user_notifications`` (el job de reglas): cuenta solo lo que inserta."""
     filas = [("EXP-1", "uno"), ("EXP-2", None)]
     comunes = {
         "type_": "rule_match",
         "title": "Regla",
-        "organization_id": una,
-        "user_key": user_key_from_email("k1@campana.test", uid),
+        "organization_id": org,
+        "user_key": user_key_from_email("ana@campana.test", ana),
     }
 
     assert insert_user_notifications(filas=filas, **comunes) == 2
     assert insert_user_notifications(filas=[*filas, ("EXP-3", "tres")], **comunes) == 1
     assert insert_user_notifications(filas=[], **comunes) == 0
-    assert listar_alertas(una, user_id=uid)["total"] == 3
+    assert listar_alertas(org, user_id=ana)["total"] == 3

@@ -1,17 +1,9 @@
-"""Artefactos de modelo con el sha256 en el nombre (2026-09).
+"""Artefactos de modelo con el sha256 en el nombre.
 
-Toda versión de ``baja_model``/``retencion_model`` se guardaba como
-``data/models/baja_model.pkl`` y ``ml-entrenar.yml`` (modelo ``predictivos``) la subía a la
-Release con ``--clobber``. Con vN activa, el reentrenamiento mensual registra
-vN+1 SIN activarla y pisaba su asset: ``ml-scoring`` bajaba vN+1 para la fila
-vN, el sha256 no cuadraba y ``ModelArtifactMismatch`` tumbaba el scoring cada
-día hasta que alguien activara la nueva.
-
-Estos tests fijan el contrato que lo cierra: ``entrenar`` publica
-``<stem>-<sha256[:12]>.pkl`` con su ``.sha256`` al lado, registra esa ruta en
-``model_versions`` y el CLI del workflow sube exactamente esos dos ficheros.
-Sin BD: el registro se sustituye por un doble que captura lo que se
-registraría.
+Con un nombre fijo, el reentrenamiento registraba vN+1 sin activarla y pisaba
+en la Release el asset de la vN activa: el sha256 dejaba de cuadrar y el scoring
+caía. ``entrenar`` publica ``<stem>-<sha256[:12]>.pkl`` con su ``.sha256`` al
+lado, registra esa ruta y el CLI del workflow sube esos dos ficheros.
 """
 
 from __future__ import annotations
@@ -24,7 +16,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from services.ml.model_artifacts import rename_to_content_address
+from services.ml import baja_model, retencion_model
+from services.ml.model_artifacts import content_addressed_path, rename_to_content_address
 from shared.model_integrity import verify_model_integrity
 
 
@@ -34,36 +27,23 @@ def _sha(data: bytes) -> str:
 
 def _guardado(path: Path, contenido: bytes) -> Path:
     """Lo que deja ``save()``: el ``.pkl`` y su ``.sha256`` con el nombre base."""
-    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(contenido)
     path.with_suffix(".sha256").write_text(_sha(contenido), encoding="utf-8")
     return path
 
 
-# ---------------------------------------------------------------------------
-# rename_to_content_address
-# ---------------------------------------------------------------------------
-
-
-def test_el_nombre_lleva_el_prefijo_del_sha256(tmp_path):
-    ruta, sha256 = rename_to_content_address(_guardado(tmp_path / "baja_model.pkl", b"modelo"))
-
-    assert sha256 == _sha(b"modelo")
-    assert ruta == tmp_path / f"baja_model-{sha256[:12]}.pkl"
-    assert ruta.read_bytes() == b"modelo"
-
-
-def test_el_sidecar_viaja_con_el_nombre_nuevo(tmp_path):
-    """``verify_model_integrity`` busca el ``.sha256`` junto al ``.pkl``; el del
-    nombre base describiría un fichero que ya no existe."""
+def test_el_pkl_y_su_sidecar_pasan_a_llamarse_por_su_sha256(tmp_path):
     base = _guardado(tmp_path / "baja_model.pkl", b"modelo")
 
     ruta, sha256 = rename_to_content_address(base)
 
+    assert sha256 == _sha(b"modelo")
+    assert ruta == tmp_path / f"baja_model-{sha256[:12]}.pkl"
+    assert ruta.read_bytes() == b"modelo"
     assert ruta.with_suffix(".sha256").read_text(encoding="utf-8") == sha256
     assert not base.exists()
     assert not base.with_suffix(".sha256").exists()
-    # El invariante de verdad: lo publicado se puede cargar en ENV=prod.
+    # Lo publicado se puede cargar en ENV=prod.
     verify_model_integrity(
         ruta,
         pinned_sha256="",
@@ -71,10 +51,12 @@ def test_el_sidecar_viaja_con_el_nombre_nuevo(tmp_path):
         model_label="baja_model",
         env="prod",
     )
+    # Un ``path`` que ya lleva su prefijo no acumula otro sufijo.
+    assert rename_to_content_address(ruta) == (ruta, sha256)
+    assert ruta.exists()
 
 
 def test_publicar_la_version_nueva_no_pisa_la_activa(tmp_path):
-    """El incidente: vN+1 sobrescribía el artefacto de vN. Ahora conviven."""
     activa, _ = rename_to_content_address(_guardado(tmp_path / "baja_model.pkl", b"modelo-vN"))
     nueva, _ = rename_to_content_address(_guardado(tmp_path / "baja_model.pkl", b"modelo-vN+1"))
 
@@ -85,7 +67,7 @@ def test_publicar_la_version_nueva_no_pisa_la_activa(tmp_path):
 
 
 def test_mismo_contenido_mismo_nombre(tmp_path):
-    """Por eso ``--clobber`` ya es inocuo: solo puede reescribir los mismos bytes."""
+    """Por eso ``--clobber`` es inocuo: solo puede reescribir los mismos bytes."""
     primera, _ = rename_to_content_address(_guardado(tmp_path / "baja_model.pkl", b"igual"))
     segunda, _ = rename_to_content_address(_guardado(tmp_path / "baja_model.pkl", b"igual"))
 
@@ -93,47 +75,21 @@ def test_mismo_contenido_mismo_nombre(tmp_path):
     assert segunda.read_bytes() == b"igual"
 
 
-def test_es_idempotente(tmp_path):
-    """Un ``path`` que ya lleva su prefijo no acumula un segundo sufijo."""
-    ruta, sha256 = rename_to_content_address(_guardado(tmp_path / "baja_model.pkl", b"modelo"))
-
-    assert rename_to_content_address(ruta) == (ruta, sha256)
-    assert ruta.exists()
-
-
 def test_el_nombre_del_sap_sale_de_la_misma_regla(tmp_path):
-    """``promote_if_better`` (clasificador SAP, 2026-10) no renombra: escribe
-    directamente en ``content_addressed_path``, sin tocar el ``.pkl`` de
-    nombre fijo. Tiene que dar el mismo nombre que ``rename_to_content_address``
-    para que un asset no tenga dos nombres según quién lo publique."""
-    from services.ml.model_artifacts import content_addressed_path
-
+    """``promote_if_better`` escribe en ``content_addressed_path`` sin renombrar:
+    un asset no puede tener dos nombres según quién lo publique."""
     sha256 = _sha(b"sap")
     base = tmp_path / "sap_classifier.pkl"
+    esperada = tmp_path / f"sap_classifier-{sha256[:12]}.pkl"
 
-    assert content_addressed_path(base, sha256) == tmp_path / f"sap_classifier-{sha256[:12]}.pkl"
-    assert content_addressed_path(content_addressed_path(base, sha256), sha256) == (
-        content_addressed_path(base, sha256)
-    )
-    renombrado, _ = rename_to_content_address(_guardado(base, b"sap"))
-    assert renombrado == content_addressed_path(base, sha256)
-
-
-# ---------------------------------------------------------------------------
-# entrenar(): lo registrado es el nombre por contenido
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-def registro(monkeypatch):
-    """``register_version`` de mentira: captura lo que se registraría."""
-    falso = MagicMock(return_value=7)
-    monkeypatch.setattr("db.model_registry.register_version", falso)
-    return falso
+    assert content_addressed_path(base, sha256) == esperada
+    assert content_addressed_path(esperada, sha256) == esperada
+    assert rename_to_content_address(_guardado(base, b"sap"))[0] == esperada
 
 
 def _comprobar_publicado(resumen: dict[str, Any], registro: MagicMock, base: Path) -> Path:
     """La ruta del resumen, la registrada y la del disco son la misma, por contenido."""
+    assert resumen["status"] == "ok"
     ruta = Path(resumen["path"])
     registrado = registro.call_args.kwargs
     assert registrado["path"] == str(ruta)
@@ -144,6 +100,13 @@ def _comprobar_publicado(resumen: dict[str, Any], registro: MagicMock, base: Pat
     assert not base.exists()
     assert not base.with_suffix(".sha256").exists()
     return ruta
+
+
+@pytest.fixture
+def registro(monkeypatch):
+    falso = MagicMock(return_value=7)
+    monkeypatch.setattr("db.model_registry.register_version", falso)
+    return falso
 
 
 def _filas_baja() -> list[Any]:
@@ -168,12 +131,10 @@ def _filas_baja() -> list[Any]:
 def test_entrenar_baja_registra_el_nombre_por_contenido(tmp_path, monkeypatch, registro):
     from sklearn.dummy import DummyRegressor
 
-    import services.ml.baja_model as baja_model
     from config import settings
 
     def _ajuste_rapido(q, X, y, _pesos, _cat_mask, _hiper):
-        # Lo que se prueba es el artefacto, no la calidad del ajuste: un
-        # DummyRegressor se serializa igual y cuesta milisegundos.
+        # Lo que se prueba es el artefacto, no la calidad del ajuste.
         return DummyRegressor(strategy="quantile", quantile=q).fit(X, y)
 
     monkeypatch.setattr(baja_model, "MIN_TRAIN_SAMPLES", 40)
@@ -183,10 +144,7 @@ def test_entrenar_baja_registra_el_nombre_por_contenido(tmp_path, monkeypatch, r
     monkeypatch.setattr(settings, "ML_BAJA_SEARCH_COMBOS", 0, raising=False)
 
     base = tmp_path / "baja_model.pkl"
-    resumen = baja_model.entrenar(activar=False, model_path=base)
-
-    assert resumen["status"] == "ok"
-    ruta = _comprobar_publicado(resumen, registro, base)
+    ruta = _comprobar_publicado(baja_model.entrenar(activar=False, model_path=base), registro, base)
     assert isinstance(baja_model.BajaModel.load(ruta), baja_model.BajaModel)
 
 
@@ -194,52 +152,39 @@ def _pares_retencion() -> list[Any]:
     from services.ml.retencion_labels import FEATURE_COLUMNS_RETENCION, ParRetencion
 
     inicio = date(2020, 1, 1)
-    pares = []
-    for i in range(200):
-        retiene = int(i % 3 != 0)
-        pares.append(
-            ParRetencion(
-                licitacion_id=f"P-{i}",
-                sucesor_id=f"S-{i}",
-                empresa_id=i % 7,
-                organo="Organo",
-                fecha_fin=(inicio + timedelta(days=5 * i)).isoformat(),
-                # `entrenar` asume el orden por fecha de sucesor.
-                fecha_sucesor=(inicio + timedelta(days=5 * i + 30)).isoformat(),
-                label=retiene,
-                features={
-                    col: float((i + j) % 5) + retiene
-                    for j, col in enumerate(FEATURE_COLUMNS_RETENCION)
-                },
-            )
+    return [
+        ParRetencion(
+            licitacion_id=f"P-{i}",
+            sucesor_id=f"S-{i}",
+            empresa_id=i % 7,
+            organo="Organo",
+            fecha_fin=(inicio + timedelta(days=5 * i)).isoformat(),
+            # `entrenar` asume el orden por fecha de sucesor.
+            fecha_sucesor=(inicio + timedelta(days=5 * i + 30)).isoformat(),
+            label=int(i % 3 != 0),
+            features={
+                col: float((i + j) % 5) + int(i % 3 != 0)
+                for j, col in enumerate(FEATURE_COLUMNS_RETENCION)
+            },
         )
-    return pares
+        for i in range(200)
+    ]
 
 
 def test_entrenar_retencion_registra_el_nombre_por_contenido(tmp_path, monkeypatch, registro):
-    import services.ml.retencion_model as retencion_model
-
     monkeypatch.setattr("services.ml.retencion_labels.construir_pares", _pares_retencion)
 
     base = tmp_path / "retencion_model.pkl"
-    resumen = retencion_model.entrenar(activar=False, model_path=base)
-
-    assert resumen["status"] == "ok"
-    ruta = _comprobar_publicado(resumen, registro, base)
+    ruta = _comprobar_publicado(
+        retencion_model.entrenar(activar=False, model_path=base), registro, base
+    )
     assert isinstance(retencion_model.RetencionModel.load(ruta), retencion_model.RetencionModel)
 
 
-# ---------------------------------------------------------------------------
-# El CLI del workflow sube lo registrado, sin cambios en el CLI
-# ---------------------------------------------------------------------------
-
-
 def test_el_cli_del_workflow_sube_el_pkl_y_su_sidecar_por_contenido(tmp_path, monkeypatch):
-    """``run_retrain_cli`` deriva el sidecar con ``with_suffix(".sha256")``: con
-    el hash en el stem sigue saliendo el ``.sha256`` que escribió ``entrenar``."""
     from scheduler.jobs import ml_predicciones
 
-    ruta, sha256 = rename_to_content_address(_guardado(tmp_path / "baja_model.pkl", b"modelo"))
+    ruta, _ = rename_to_content_address(_guardado(tmp_path / "baja_model.pkl", b"modelo"))
     salida = tmp_path / "gh_output"
     monkeypatch.setenv("GITHUB_OUTPUT", str(salida))
     resultados = {
@@ -252,9 +197,6 @@ def test_el_cli_del_workflow_sube_el_pkl_y_su_sidecar_por_contenido(tmp_path, mo
     ):
         assert ml_predicciones.run_retrain_cli() == 0
 
-    # La línea entera y no `split()`: el workflow sí la parte por espacios (las
-    # rutas del runner no los llevan), pero `tmp_path` puede llevarlos
-    # (`C:\Users\Nombre Apellido\...`) y el test fallaba fuera de CI.
-    pkl = tmp_path / f"baja_model-{sha256[:12]}.pkl"
-    sidecar = tmp_path / f"baja_model-{sha256[:12]}.sha256"
-    assert salida.read_text(encoding="utf-8").strip() == f"artefactos={pkl} {sidecar}"
+    # La línea entera y no `split()`: `tmp_path` puede llevar espacios fuera de CI.
+    sidecar = ruta.with_suffix(".sha256")
+    assert salida.read_text(encoding="utf-8").strip() == f"artefactos={ruta} {sidecar}"

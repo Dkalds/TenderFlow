@@ -1,10 +1,4 @@
-"""La plantilla de Word de la memoria técnica (CU-39).
-
-Se fija lo que la hace publicable: se abre como ``.docx`` válido aunque el
-pliego traiga caracteres que XML no admite, no lleva ni una frase que el equipo
-pueda confundir con texto propio fuera del estilo «Guía», y deja hueco debajo
-de cada punto.
-"""
+"""La plantilla de Word de la memoria técnica (CU-39)."""
 
 from __future__ import annotations
 

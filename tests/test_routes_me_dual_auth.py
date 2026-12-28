@@ -1,211 +1,138 @@
-"""Tests de /api/v1/me/data y /api/v1/me (DELETE) con autenticación dual
-(F13·C3.1/C3.2, plan Pliegos+RAG).
-
-Antes de este cambio ambos endpoints solo aceptaban API key
-(``require_api_key``) e identificaban los datos de usuario por el
-``key_hash`` crudo — lo que dejaba fuera a los usuarios de solo-sesión y,
-además, nunca encontraba nada en watchlist/watchlist_items/watchlist_rules/
-user_profiles/user_notifications porque esas tablas se escriben con
-``sha256(email o key_hash)[:16]``, no con el hash crudo (ver services/gdpr.py).
-Estos tests cubren el fix con sesión OAuth Y verifican que el comportamiento
-existente con API key no cambió.
-"""
+"""``/api/v1/me`` (datos, borrado y claves) y ``/auth/logout-all``, con sesión y con clave de API."""
 
 from __future__ import annotations
 
 import io
+import json
 import zipfile
 from datetime import UTC, datetime
 from unittest.mock import patch
 
 import pytest
 
-from api.app import app
-from api.routes.dual_auth import require_any_auth
 from api.routes.me import _user_key
 from api.routes.watchlist_rules import _user_id as _watchlist_rules_user_id
+from services.watchlist_rules import WatchlistRule, create_rule, list_rules
+from tests.recorridos import exigir
+from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
 
-# Fixtures client, auth, api_db se heredan de conftest.py
-
-
-def _session_ctx(user_id: int = 7, email: str = "session-user@test.com"):
-    """Simula el ctx que ``require_any_auth`` produce para una sesión OAuth.
-
-    Sin ``user_key``, igual que la dependencia real desde 2026-11: lo que
-    me.py todavía borra por la clave heredada la deriva del correo y el id.
-    """
-    return {
-        "user_id": user_id,
-        "email": email,
-        "display_name": "Session User",
-        "is_admin": False,
-        "auth_method": "session",
-        "authenticated_at": datetime.now(UTC).isoformat(),
-    }
+EMAIL = "session-user@test.com"
 
 
-def _usuario_real(email: str = "session-user@test.com"):
-    """Ctx de sesión de un usuario que existe en ``users``.
-
-    Las reglas se identifican por ``user_id`` y la base deriva su ``user_key``
-    del correo del usuario (v181): con un id inventado la regla no podría ni
-    escribirse.
-    """
-    from db.users import create_user
-
-    user_id = create_user(email=email, password_hash="h")  # pragma: allowlist secret
-    return _session_ctx(user_id, email)
+def _con_sesion(user_id: int):
+    """Una sesión recién abierta por ``EMAIL``."""
+    ahora = datetime.now(UTC).isoformat()
+    return autenticado_como(principal_de_sesion(user_id, email=EMAIL, authenticated_at=ahora))
 
 
-@pytest.fixture(autouse=True)
-def _clear_overrides():
-    yield
-    app.dependency_overrides.clear()
-
-
-# ---------------------------------------------------------------------------
-# Identidad consistente (regresión del bug de identidad)
-# ---------------------------------------------------------------------------
+@pytest.fixture()
+def con_regla(api_db) -> int:
+    """``user_id`` de una cuenta con una regla de watchlist."""
+    user_id = crear_usuario(EMAIL)
+    create_rule(user_id, WatchlistRule(keyword="SAP", frequency="daily"))
+    return user_id
 
 
 def test_me_y_watchlist_rules_identifican_al_mismo_usuario():
-    """me.py y watchlist_rules.py leen del mismo ctx la misma identidad.
-
-    Las reglas van por ``user_id`` desde v181 (su ruta ya no tiene
-    ``_user_key``); lo que me.py sigue derivando es la clave heredada para lo
-    que aún se guarda por ella.
-    """
-    ctx = _session_ctx()
-    assert _watchlist_rules_user_id(ctx) == ctx["user_id"]
-    # sha256("session-user@test.com")[:16]: la clave con la que se guardaron
-    # las filas antiguas, fija aunque cambie cómo se deriva.
+    """Las reglas van por ``user_id``; me.py deriva la clave heredada para lo que aún la usa."""
+    ctx = principal_de_sesion(7, email=EMAIL)
+    assert _watchlist_rules_user_id(ctx) == 7
+    # sha256(EMAIL)[:16]: la clave con la que se guardaron las filas antiguas, fija
+    # aunque cambie cómo se deriva.
     assert _user_key(ctx) == "a36aef12778d6211"  # pragma: allowlist secret
 
 
-# ---------------------------------------------------------------------------
-# GET /me/data — sesión OAuth
-# ---------------------------------------------------------------------------
+def test_export_con_sesion_es_un_zip_con_las_reglas_del_usuario(client, con_regla):
+    with _con_sesion(con_regla):
+        resp = client.get("/api/v1/me/data")
+    assert resp.status_code == 200, resp.text
+    assert resp.headers["content-type"] == "application/zip"
+    zf = zipfile.ZipFile(io.BytesIO(resp.content))
+    assert [r["keyword"] for r in json.loads(zf.read("watchlist_rules.json"))] == ["SAP"]
 
 
-def test_export_my_data_session_auth_returns_zip(client, api_db):
-    app.dependency_overrides[require_any_auth] = _session_ctx
-    resp = client.get("/api/v1/me/data")
+def test_export_con_sesion_saca_las_claves_del_usuario(client):
+    with (
+        _con_sesion(99),
+        patch("api.routes.me._key_repo.get_all_for_user", return_value=[{"name": "k"}]) as claves,
+    ):
+        resp = client.get("/api/v1/me/data")
+    assert resp.status_code == 200, resp.text
+    claves.assert_called_once_with(99)
+
+
+def test_export_con_clave_de_api_es_un_zip(client, auth):
+    resp = client.get("/api/v1/me/data", headers=auth)
     assert resp.status_code == 200, resp.text
     assert resp.headers["content-type"] == "application/zip"
 
 
-def test_export_my_data_session_includes_watchlist_rule(client, api_db):
-    """Regresión: una regla creada vía sesión debe aparecer en el export.
-
-    Antes del fix, export_watchlist* se consultaba con el key_hash crudo
-    (inexistente para sesión) y siempre devolvía listas vacías.
-    """
-    ctx = _usuario_real()
-
-    from services.watchlist_rules import WatchlistRule, create_rule
-
-    create_rule(ctx["user_id"], WatchlistRule(keyword="SAP", frequency="daily"))
-
-    app.dependency_overrides[require_any_auth] = lambda: ctx
-    resp = client.get("/api/v1/me/data")
-    assert resp.status_code == 200, resp.text
-
-    zf = zipfile.ZipFile(io.BytesIO(resp.content))
-    import json
-
-    rules = json.loads(zf.read("watchlist_rules.json"))
-    assert len(rules) == 1
-    assert rules[0]["keyword"] == "SAP"
-
-
-def test_export_my_data_session_uses_get_all_for_user_for_keys(client, api_db):
-    """Con sesión (sin API key), las api_keys exportadas vienen de get_all_for_user."""
-    ctx = _session_ctx(user_id=99)
-    app.dependency_overrides[require_any_auth] = lambda: ctx
-    with patch(
-        "api.routes.me._key_repo.get_all_for_user", return_value=[{"name": "k"}]
-    ) as mock_get:
-        resp = client.get("/api/v1/me/data")
-    assert resp.status_code == 200, resp.text
-    mock_get.assert_called_once_with(99)
-
-
-# ---------------------------------------------------------------------------
-# DELETE /me — sesión OAuth vs API key
-# ---------------------------------------------------------------------------
-
-
-def test_delete_my_data_session_anonymizes_account_and_revokes_everything(client, api_db):
-    ctx = _session_ctx(user_id=42)
-    app.dependency_overrides[require_any_auth] = lambda: ctx
+def test_borrar_la_cuenta_con_sesion_la_anonimiza_y_revoca_todo(client):
     with (
-        patch("db.users.anonymize_user") as mock_anon_user,
-        patch("api.routes.me.revoke_all_sessions", return_value=2) as mock_revoke_sessions,
-        patch("api.routes.me.revoke_all_api_keys_for_user", return_value=1) as mock_revoke_keys,
-        patch("api.routes.me.revocar_tokens_mcp", return_value=1) as mock_revoke_mcp,
+        _con_sesion(42),
+        patch("db.users.anonymize_user") as anonimizar,
+        patch("api.routes.me.revoke_all_sessions", return_value=2) as sesiones,
+        patch("api.routes.me.revoke_all_api_keys_for_user", return_value=1) as claves,
+        patch("api.routes.me.revocar_tokens_mcp", return_value=1) as tokens_mcp,
     ):
-        resp = client.request("DELETE", "/api/v1/me", json={"confirmation": "DELETE"})
-    assert resp.status_code == 200, resp.text
-    mock_anon_user.assert_called_once_with(42)
-    mock_revoke_sessions.assert_called_once_with(42)
-    mock_revoke_keys.assert_called_once_with(42)
-    mock_revoke_mcp.assert_called_once_with(42)
+        exigir(client.request("DELETE", "/api/v1/me", json={"confirmation": "DELETE"}))
+    anonimizar.assert_called_once_with(42)
+    sesiones.assert_called_once_with(42)
+    claves.assert_called_once_with(42)
+    tokens_mcp.assert_called_once_with(42)
 
 
-def test_delete_my_data_rejects_api_key_even_with_explicit_confirmation(client, auth, api_db):
+def test_borrar_la_cuenta_con_sesion_borra_sus_reglas(client, con_regla):
+    assert len(list_rules(con_regla)) == 1
+    with _con_sesion(con_regla):
+        exigir(client.request("DELETE", "/api/v1/me", json={"confirmation": "DELETE"}))
+    assert list_rules(con_regla) == []
+
+
+def test_una_clave_de_api_no_puede_borrar_la_cuenta_ni_confirmandolo(client, auth):
     """Una credencial de automatización no puede borrar una cuenta humana."""
     with (
-        patch("db.users.anonymize_user") as mock_anon_user,
-        patch("api.routes.me.revoke_all_sessions") as mock_revoke_sessions,
-        patch("api.routes.me.revoke_all_api_keys_for_user") as mock_revoke_keys,
-        patch("api.routes.me.anonymize_user_data") as mock_anon_data,
+        patch("db.users.anonymize_user") as anonimizar,
+        patch("api.routes.me.revoke_all_sessions") as sesiones,
+        patch("api.routes.me.revoke_all_api_keys_for_user") as claves,
+        patch("api.routes.me.anonymize_user_data") as datos,
     ):
         resp = client.request("DELETE", "/api/v1/me", headers=auth, json={"confirmation": "DELETE"})
     assert resp.status_code == 403, resp.text
-    mock_anon_user.assert_not_called()
-    mock_revoke_sessions.assert_not_called()
-    mock_revoke_keys.assert_not_called()
-    mock_anon_data.assert_not_called()
+    anonimizar.assert_not_called()
+    sesiones.assert_not_called()
+    claves.assert_not_called()
+    datos.assert_not_called()
 
 
-def test_delete_my_data_session_deletes_watchlist_rule(client, api_db):
-    """End-to-end: borrar mis datos por sesión borra mis reglas de watchlist."""
-    ctx = _usuario_real("borrar-reglas@test.com")
-    user_id = ctx["user_id"]
-
-    from services.watchlist_rules import WatchlistRule, create_rule, list_rules
-
-    create_rule(user_id, WatchlistRule(keyword="SAP", frequency="daily"))
-    assert len(list_rules(user_id)) == 1
-
-    app.dependency_overrides[require_any_auth] = lambda: ctx
-    resp = client.request("DELETE", "/api/v1/me", json={"confirmation": "DELETE"})
-    assert resp.status_code == 200, resp.text
-    assert list_rules(user_id) == []
+def test_una_clave_de_api_no_puede_rotar_claves(client, auth):
+    """Una clave filtrada no puede acuñar otra que sobreviva a su revocación."""
+    with patch("api.routes.me.create_api_key") as crear:
+        resp = client.post("/api/v1/me/keys/rotate?key_id=1", headers=auth)
+    assert resp.status_code == 403, resp.text
+    crear.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# POST /auth/logout-all — sesión OAuth
-# ---------------------------------------------------------------------------
+def test_una_clave_de_api_lista_las_de_su_dueno(client, auth):
+    listado = exigir(client.get("/api/v1/me/keys", headers=auth))
+    assert [c["name"] for c in listado["items"]] == ["test-key"]
 
 
-def test_logout_all_session_uses_own_user_id(client, api_db):
-    ctx = _session_ctx(user_id=11)
-    app.dependency_overrides[require_any_auth] = lambda: ctx
-    with patch("api.routes.me.revoke_all_sessions", return_value=3) as mock_revoke:
-        resp = client.post("/api/v1/auth/logout-all")
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["sessions_revoked"] == 3
-    mock_revoke.assert_called_once_with(11)
-
-
-def test_logout_all_revoca_tambien_los_tokens_mcp(client, api_db):
-    ctx = _session_ctx(user_id=11)
-    app.dependency_overrides[require_any_auth] = lambda: ctx
+def test_logout_all_con_sesion_cierra_lo_suyo_y_los_tokens_mcp(client):
     with (
-        patch("api.routes.me.revoke_all_sessions", return_value=0),
-        patch("api.routes.me.revocar_tokens_mcp", return_value=2) as mock_mcp,
+        _con_sesion(11),
+        patch("api.routes.me.revoke_all_sessions", return_value=3) as sesiones,
+        patch("api.routes.me.revocar_tokens_mcp", return_value=2) as tokens_mcp,
     ):
-        resp = client.post("/api/v1/auth/logout-all")
-    assert resp.status_code == 200, resp.text
-    mock_mcp.assert_called_once_with(11)
+        cuerpo = exigir(client.post("/api/v1/auth/logout-all"))
+    assert cuerpo["sessions_revoked"] == 3
+    sesiones.assert_called_once_with(11)
+    tokens_mcp.assert_called_once_with(11)
+
+
+@pytest.mark.parametrize("revocadas", [3, 0])
+def test_logout_all_con_clave_de_api_cierra_las_sesiones_de_su_dueno(client, auth, revocadas):
+    with patch("api.routes.me.revoke_all_sessions", return_value=revocadas) as sesiones:
+        cuerpo = exigir(client.post("/api/v1/auth/logout-all", headers=auth))
+    assert cuerpo["sessions_revoked"] == revocadas
+    sesiones.assert_called_once()

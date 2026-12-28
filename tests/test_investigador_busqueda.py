@@ -1,30 +1,31 @@
 """``services/investigador/busqueda.py`` y la forma de su SQL, sin BD.
 
-Dos cosas se fijan aquí:
-
 - **La orquestación**: los tres escalones del orden (anuncio completo, pasaje de
   pliego, anuncio parcial), qué dice cada resultado de sí mismo, y que un fallo
-  en los pliegos no tumba la búsqueda en los anuncios. El repositorio se
-  sustituye por un doble.
-- **La forma de las consultas** de ``db/repositories/investigador.py``: que el
-  ámbito va en el ``WHERE`` y que cada marcador tiene su parámetro, en orden.
-  Con una conexión que captura el SQL, igual que ``tests/test_ask_filtros.py``.
+  en los pliegos no tumba la búsqueda en los anuncios.
+- **La forma de las consultas** de ``db/repositories/investigador.py`` que no se
+  ve en el resultado: los marcadores, y lo que el planificador necesita.
 
-Que ese SQL sea válido y devuelva lo que debe lo prueba, contra Postgres,
+Que ese SQL devuelva lo que debe lo prueba, contra Postgres,
 ``tests/test_investigador_busqueda_bd.py``.
 """
 
 from __future__ import annotations
 
+import inspect
+from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import date
 from typing import Any
+from unittest.mock import MagicMock, create_autospec
 
 import pytest
 
 import services.investigador.busqueda as busqueda
 from db.repositories import investigador as repo
 from db.repositories.investigador import MARCA_FIN, MARCA_INICIO, Ambito
+from db.search_backend import hybrid_search_docs
+from db.sql_fragments import fold_expr
 from services.investigador.busqueda import (
     FUENTE_FILTROS,
     FUENTE_LITERAL,
@@ -44,21 +45,17 @@ def _m(texto: str) -> str:
     return texto.replace("[[", MARCA_INICIO).replace("]]", MARCA_FIN)
 
 
+def _tramos(*trozos: str) -> list[dict[str, Any]]:
+    """Los tramos esperados; el que va entre asteriscos, resaltado."""
+    return [{"texto": t.strip("*"), "resaltado": t.startswith("*")} for t in trozos]
+
+
 def _anuncio(id_externo: str, *, cobertura: int = 2, n: int = 2, **extra: Any) -> dict[str, Any]:
     """Una fila de ``anuncios_por_terminos``."""
     return {
         "id_externo": id_externo,
         "titulo": f"Título {id_externo}",
-        "organo_contratacion": "Órgano",
-        "importe": 1000.0,
         "descripcion": "Descripción",
-        "url": None,
-        "fecha_publicacion": "2026-01-01",
-        "fecha_limite": "2026-02-01",
-        "ccaa": "Madrid",
-        "estado": "PUB",
-        "tecnologia": "SAP",
-        "puntos": 1.0,
         "rank": 0.5,
         "cobertura": cobertura,
         "n_terminos": n,
@@ -69,115 +66,49 @@ def _anuncio(id_externo: str, *, cobertura: int = 2, n: int = 2, **extra: Any) -
     }
 
 
-def _fragmento(licitacion_id: str) -> dict[str, Any]:
-    """Una fila de ``mejores_pasajes``."""
-    return {
-        "licitacion_id": licitacion_id,
-        "documento_id": 7,
-        "tipo": "legal",
-        "filename": "PCAP.pdf",
-        "chunk_index": 3,
-        "page_number": 14,
-        "texto": "texto entero del fragmento",
-        "extracto": _m("se considerará [[baja]] [[temeraria]]"),
-    }
+_CHUNK = {
+    "documento_id": 7,
+    "tipo": "legal",
+    "filename": "PCAP.pdf",
+    "chunk_index": 3,
+    "page_number": 14,
+    "texto": "texto entero del fragmento",
+}
 
 
-class _Repo:
-    """Doble de ``db.repositories.investigador`` con las llamadas grabadas."""
-
-    def __init__(self) -> None:
-        self.anuncios: list[dict[str, Any]] = []
-        self.pasajes: list[tuple[str, int]] = []
-        self.mejores: dict[str, dict[str, Any]] = {}
-        self.por_id: dict[str, dict[str, Any]] = {}
-        self.literales: list[dict[str, Any]] = []
-        self.del_ambito: list[dict[str, Any]] = []
-        self.contexto: dict[str, dict[str, Any]] = {}
-        self.pasajes_revienta = False
-        self.mejores_revienta = False
-        self.contexto_revienta = False
-        self.llamadas: list[tuple[str, dict[str, Any]]] = []
-
-    def anuncios_por_terminos(
-        self,
-        terminos: Any,
-        ambito: Ambito,
-        *,
-        limit: int,
-        orden: str = "relevancia",
-        acentuadas: Any = (),
-    ) -> list[dict[str, Any]]:
-        self.llamadas.append(
-            ("terminos", {"terminos": tuple(terminos), "ambito": ambito, "orden": orden})
-        )
-        return list(self.anuncios)[:limit]
-
-    def anuncios_por_expresion(
-        self, expresion: str, ambito: Ambito, *, limit: int, orden: str = "relevancia"
-    ) -> list[dict[str, Any]]:
-        self.llamadas.append(("expresion", {"expresion": expresion, "ambito": ambito}))
-        return list(self.anuncios)[:limit]
-
-    def licitaciones_con_pasaje(
-        self,
-        texto: str,
-        ambito: Ambito,
-        *,
-        expresion: bool = False,
-        acentuado: str | None = None,
-        limit: int = 50,
-        **_: object,
-    ) -> list[tuple[str, int]]:
-        self.llamadas.append(("pasajes", {"texto": texto, "expresion": expresion}))
-        if self.pasajes_revienta:
-            raise RuntimeError("documento_chunks no existe")
-        return list(self.pasajes)[:limit]
-
-    def mejores_pasajes(
-        self, ids: Any, texto: str, *, expresion: bool = False, acentuado: str | None = None
-    ) -> dict[str, dict[str, Any]]:
-        self.llamadas.append(("mejores", {"ids": list(ids)}))
-        if self.mejores_revienta:
-            raise RuntimeError("timeout")
-        return {i: self.mejores[i] for i in ids if i in self.mejores}
-
-    def pasajes_de_contexto(
-        self, ids: Any, terminos: Any, acentuadas: Any = ()
-    ) -> dict[str, dict[str, Any]]:
-        self.llamadas.append(("contexto", {"ids": list(ids), "terminos": tuple(terminos)}))
-        if self.contexto_revienta:
-            raise RuntimeError("timeout")
-        return {i: self.contexto[i] for i in ids if i in self.contexto}
-
-    def anuncios_por_id(self, ids: Any, ambito: Ambito | None = None) -> dict[str, dict[str, Any]]:
-        self.llamadas.append(("por_id", {"ids": list(ids)}))
-        return {i: self.por_id[i] for i in ids if i in self.por_id}
-
-    def anuncios_literales(
-        self, terminos: Any, ambito: Ambito, *, limit: int
-    ) -> list[dict[str, Any]]:
-        self.llamadas.append(("literales", {"terminos": tuple(terminos)}))
-        return list(self.literales)[:limit]
-
-    def anuncios_del_ambito(
-        self, ambito: Ambito, *, limit: int, orden: str = "recientes"
-    ) -> list[dict[str, Any]]:
-        self.llamadas.append(("ambito", {"ambito": ambito, "orden": orden}))
-        return list(self.del_ambito)[:limit]
-
-    def contar_del_ambito(self, ambito: Ambito) -> int:
-        return 41
-
-    def nombres(self) -> list[str]:
-        return [n for n, _ in self.llamadas]
+def _fragmento(licitacion_id: str, **campos: Any) -> dict[str, Any]:
+    """Una fila de ``mejores_pasajes`` o de ``pasajes_de_contexto``."""
+    extracto = _m("se considerará [[baja]] [[temeraria]]")
+    return {**_CHUNK, "licitacion_id": licitacion_id, "extracto": extracto, **campos}
 
 
 @pytest.fixture
-def fake(monkeypatch: pytest.MonkeyPatch) -> _Repo:
-    doble = _Repo()
+def fake(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """El repositorio sustituido, sin nada que devolver."""
+    doble: MagicMock = create_autospec(repo)
+    for funcion in (
+        doble.anuncios_por_terminos,
+        doble.anuncios_por_expresion,
+        doble.anuncios_literales,
+        doble.anuncios_del_ambito,
+        doble.licitaciones_con_pasaje,
+    ):
+        funcion.return_value = []
+    for funcion in (doble.mejores_pasajes, doble.pasajes_de_contexto, doble.anuncios_por_id):
+        funcion.return_value = {}
+    doble.contar_del_ambito.return_value = 41
     monkeypatch.setattr(busqueda, "repo", doble)
     return doble
+
+
+def _solo_en_el_pliego(fake: MagicMock) -> None:
+    fake.licitaciones_con_pasaje.return_value = [("P", 1)]
+    fake.anuncios_por_id.return_value = {"P": {"id_externo": "P", "titulo": "Limpieza"}}
+    fake.mejores_pasajes.return_value = {"P": _fragmento("P")}
+
+
+def _llamadas(fake: MagicMock) -> list[str]:
+    return [nombre for nombre, *_ in fake.method_calls]
 
 
 def _buscar(q: str, top_k: int = 10, **kw: Any) -> busqueda.Resultado:
@@ -185,524 +116,161 @@ def _buscar(q: str, top_k: int = 10, **kw: Any) -> busqueda.Resultado:
     return buscar_por_texto(consulta, ambito, top_k)
 
 
-# ── tramos ───────────────────────────────────────────────────────────────────
-
-
-class TestTramos:
-    def test_trocea_por_lo_que_casa(self) -> None:
-        assert tramos(_m("antes [[casa]] después")) == [
-            {"texto": "antes ", "resaltado": False},
-            {"texto": "casa", "resaltado": True},
-            {"texto": " después", "resaltado": False},
-        ]
-
-    def test_reconstruye_el_texto(self) -> None:
-        marcado = _m("[[Mantenimiento]] de licencias [[SAP]]")
-
-        assert "".join(t["texto"] for t in tramos(marcado)) == "Mantenimiento de licencias SAP"
-
-    def test_colapsa_los_saltos_de_un_pdf(self) -> None:
-        assert tramos(_m("criterios \n  \nde [[baja]]\n")) == [
-            {"texto": "criterios de ", "resaltado": False},
-            {"texto": "baja", "resaltado": True},
-        ]
-
-    def test_sin_marcas_es_un_solo_tramo(self) -> None:
-        assert tramos("texto llano") == [{"texto": "texto llano", "resaltado": False}]
-
-    @pytest.mark.parametrize("vacio", [None, "", "   "])
-    def test_vacio(self, vacio: str | None) -> None:
-        assert tramos(vacio) == []
-
-    def test_una_marca_sin_cerrar_no_revienta(self) -> None:
-        assert tramos(f"antes {MARCA_INICIO}resto") == [
-            {"texto": "antes ", "resaltado": False},
-            {"texto": "resto", "resaltado": True},
-        ]
-
-    def test_las_marcas_nunca_salen(self) -> None:
-        for tramo in tramos(_m("a [[b]] c [[d]]")):
-            assert MARCA_INICIO not in tramo["texto"]
-            assert MARCA_FIN not in tramo["texto"]
-
-
-# ── preparar ─────────────────────────────────────────────────────────────────
-
-
-class TestPreparar:
-    def test_la_frase_rellena_lo_que_la_barra_no_trae(self) -> None:
-        consulta, ambito = preparar("sap abiertas en Madrid de más de 500K desde 2025", hoy=_HOY)
-
-        assert ambito == Ambito(
-            ccaa_del_texto=("Madrid",),
-            fecha_desde="2025-01-01",
-            importe_min=500_000.0,
-            solo_abiertas=True,
-            cierre_desde="2026-10-09",
-        )
-        assert consulta.terminos == ("sap",)
-
-    def test_abiertas_no_adelanta_un_cierre_mas_lejano(self) -> None:
-        _, ambito = preparar("sap abiertas que vencen en 2027", hoy=_HOY)
-
-        assert (ambito.cierre_desde, ambito.cierre_hasta) == ("2027-01-01", "2027-12-31")
-
-    def test_sin_adjudicar_no_mira_el_plazo(self) -> None:
-        _, ambito = preparar("sap sin adjudicar", hoy=_HOY)
-
-        assert ambito.solo_abiertas
-        assert ambito.cierre_desde is None
-
-    def test_una_provincia_de_la_comunidad_marcada_la_acota(self) -> None:
-        consulta, ambito = preparar("sap en Sevilla", ccaa=["Andalucía"])
-
-        assert (ambito.ccaa, ambito.provincia_del_texto) == (("Andalucía",), ("Sevilla",))
-        assert consulta.ignorado_por_ambito == ()
-
-    def test_una_comunidad_de_la_barra_tambien_la_acota(self) -> None:
-        """«En Sevilla o Madrid» con las dos comunidades marcadas dejaba solo Sevilla."""
-        barra = ["Andalucía", "Madrid"]
-        consulta, ambito = preparar("sap en Sevilla o Madrid", ccaa=barra)
-
-        assert (ambito.ccaa_del_texto, ambito.provincia_del_texto) == (("Madrid",), ("Sevilla",))
-        assert consulta.ignorado_por_ambito == ()
-        assert preparar("sap en Madrid", ccaa=barra)[1].ccaa_del_texto == ("Madrid",)
-
-    def test_lo_que_pisa_la_barra_se_declara(self) -> None:
-        """Escribir «en Sevilla» con Madrid marcado y no ver por qué no sale nada."""
-        consulta, ambito = preparar(
-            "sap en Sevilla desde 2025", ccaa=["Madrid"], fecha_desde="2026-01-01"
-        )
-
-        assert ambito.provincia_del_texto == ()
-        assert consulta.ignorado_por_ambito == ("lugar", "publicacion")
-
-    def test_un_filtro_quitado_no_acota(self) -> None:
-        consulta, ambito = preparar("sap abiertas en Madrid", omitir=["en_plazo"], hoy=_HOY)
-
-        assert ambito == Ambito(ccaa_del_texto=("Madrid",))
-        assert not consulta.en_plazo
-
-    def test_el_orden_elegido_manda_sobre_el_de_la_frase(self) -> None:
-        assert preparar("últimas de sap", orden="importe")[0].orden == "importe"
-        assert preparar("últimas de sap")[0].orden == "recientes"
-
-    def test_la_comunidad_de_la_barra_manda(self) -> None:
-        consulta, ambito = preparar("sap en Andalucía", ccaa=["Madrid", " "])
-
-        assert ambito.ccaa == ("Madrid",)
-        assert ambito.ccaa_del_texto == ()
-        # Lo entendido no declara lo que no se aplicó.
-        assert consulta.ccaa == ()
-
-    def test_las_fechas_de_la_barra_mandan_enteras(self) -> None:
-        """Con un «desde» en la barra, el «hasta» de la frase no se mezcla: el
-        rango es uno."""
-        consulta, ambito = preparar("sap hasta 2024", fecha_desde="2026-01-01")
-
-        assert (ambito.fecha_desde, ambito.fecha_hasta) == ("2026-01-01", None)
-        assert consulta.fecha_hasta is None
-
-    def test_la_tecnologia_solo_viene_de_la_barra(self) -> None:
-        _, ambito = preparar("sap", tecnologia=["SAP", ""])
-
-        assert ambito.tecnologia == ("SAP",)
-
-    def test_sin_interpretar_no_hay_ambito_de_la_frase(self) -> None:
-        consulta, ambito = preparar("sap en Madrid", interpretar_filtros=False)
-
-        assert ambito.vacio
-        assert consulta.terminos == ("sap", "madrid")
-
-
-class TestFiltrosDeFusion:
-    def test_solo_lo_que_acota(self) -> None:
-        assert filtros_de_fusion(Ambito()) == {}
-
-    def test_la_comunidad_de_la_barra_manda_sobre_la_de_la_frase(self) -> None:
-        ambito = Ambito(ccaa=("Madrid",), ccaa_del_texto=("Galicia",), solo_abiertas=True)
-
-        # Con la barra puesta, `preparar` ya vació las de la frase: manda ella.
-        assert filtros_de_fusion(ambito) == {"ccaa": ["Madrid"], "solo_abiertas": True}
-
-    def test_de_una_provincia_recibe_su_comunidad(self) -> None:
-        ambito = Ambito(ccaa_del_texto=("Galicia",), provincia_del_texto=("Sevilla", "Málaga"))
-
-        assert filtros_de_fusion(ambito) == {"ccaa": ["Galicia", "Andalucía"]}
-
-    def test_son_argumentos_validos_de_la_fusion(self) -> None:
-        """Lo que sale de aquí se pasa como ``**kwargs`` a ``hybrid_search_docs``."""
-        import inspect
-
-        from db.search_backend import hybrid_search_docs
-
-        completo = Ambito(
-            ccaa=("Madrid",),
-            tecnologia=("SAP",),
-            fecha_desde="2026-01-01",
-            fecha_hasta="2026-12-31",
-            importe_min=1.0,
-            importe_max=2.0,
-            solo_abiertas=True,
-        )
-
-        assert set(filtros_de_fusion(completo)) <= set(
-            inspect.signature(hybrid_search_docs).parameters
-        )
-
-
-# ── escalones ────────────────────────────────────────────────────────────────
-
-
-class TestEscalones:
-    def test_completo_luego_pliego_luego_parcial(self, fake: _Repo) -> None:
-        fake.anuncios = [
-            _anuncio("COMPLETO"),
-            _anuncio("PARCIAL", cobertura=1, ausentes=["temeraria"]),
-        ]
-        fake.pasajes = [("SOLO-PLIEGO", 3)]
-        fake.por_id = {"SOLO-PLIEGO": {"id_externo": "SOLO-PLIEGO", "titulo": "Limpieza"}}
-        fake.mejores = {"SOLO-PLIEGO": _fragmento("SOLO-PLIEGO")}
-
-        resultado = _buscar("baja temeraria")
-
-        assert resultado.fuente == FUENTE_TEXTO
-        assert [h["id_externo"] for h in resultado.hits] == ["COMPLETO", "SOLO-PLIEGO", "PARCIAL"]
-        completo, pliego, parcial = resultado.hits
-        assert completo["coincide_en"] == ["anuncio"]
-        assert pliego["coincide_en"] == ["pliego"]
-        assert parcial["coincide_en"] == ["anuncio"]
-        assert parcial["terminos_ausentes"] == ["temeraria"]
-        assert (completo["score"], pliego["score"], parcial["score"]) == (1.0, 1.0, 0.5)
-
-    def test_el_parcial_con_pasaje_sube_y_ya_no_le_falta_nada(self, fake: _Repo) -> None:
-        """Lo que el anuncio no dice lo dice su pliego."""
-        fake.anuncios = [
-            _anuncio("A", cobertura=1, ausentes=["temeraria"]),
-            _anuncio("B", cobertura=1, ausentes=["baja"]),
-        ]
-        fake.pasajes = [("B", 2)]
-        fake.mejores = {"B": _fragmento("B")}
-
-        resultado = _buscar("baja temeraria")
-
-        assert [h["id_externo"] for h in resultado.hits] == ["B", "A"]
-        b = resultado.hits[0]
-        assert b["coincide_en"] == ["anuncio", "pliego"]
-        assert b["terminos_ausentes"] == []
-        assert b["score"] == 1.0
-        assert "por_id" not in fake.nombres(), "ya tenía su fila de anuncio"
-
-    def test_el_pasaje_viaja_troceado_y_el_fragmento_entero_aparte(self, fake: _Repo) -> None:
-        fake.pasajes = [("P", 1)]
-        fake.por_id = {"P": {"id_externo": "P", "titulo": "Limpieza"}}
-        fake.mejores = {"P": _fragmento("P")}
-
-        (hit,) = _buscar("baja temeraria").hits
-
-        assert hit["pasaje"] == {
-            "documento_id": 7,
-            "tipo": "legal",
-            "filename": "PCAP.pdf",
-            "page_number": 14,
-            "tramos": [
-                {"texto": "se considerará ", "resaltado": False},
-                {"texto": "baja", "resaltado": True},
-                {"texto": " ", "resaltado": False},
-                {"texto": "temeraria", "resaltado": True},
-            ],
-        }
-        assert hit["chunks"] == [
-            {
-                "documento_id": 7,
-                "chunk_index": 3,
-                "page_number": 14,
-                "tipo": "legal",
-                "filename": "PCAP.pdf",
-                "texto": "texto entero del fragmento",
-            }
-        ]
-
-    def test_top_k_recorta_despues_de_ordenar(self, fake: _Repo) -> None:
-        fake.anuncios = [_anuncio("A"), _anuncio("B", cobertura=1)]
-        fake.pasajes = [("P", 1)]
-        fake.por_id = {"P": {"id_externo": "P"}}
-
-        assert [h["id_externo"] for h in _buscar("baja temeraria", top_k=2).hits] == ["A", "P"]
-
-    def test_un_extracto_sin_coincidencia_no_se_ensena(self, fake: _Repo) -> None:
-        """``ts_headline`` devuelve el arranque del texto si nada casa: en este
-        corpus es «Id licitación: …; Órgano de Contratación: …», que no explica
-        por qué salió el resultado."""
-        fake.anuncios = [_anuncio("A", extracto="Id licitación: 5781; Órgano de Contratación")]
-
-        (hit,) = _buscar("licencias sap").hits
-
-        assert hit["extracto"] == []
-        assert hit["titulo_tramos"], "el título sí se enseña marcado"
-
-    def test_un_expediente_del_indice_que_ya_no_existe_no_se_inventa(self, fake: _Repo) -> None:
-        fake.pasajes = [("FANTASMA", 1)]
-
-        assert _buscar("baja temeraria").hits == []
-
-
-class TestLosPliegosSumanNoSostienen:
-    def test_si_la_consulta_de_pasajes_falla_responden_los_anuncios(self, fake: _Repo) -> None:
-        fake.anuncios = [_anuncio("A")]
-        fake.pasajes_revienta = True
-
-        resultado = _buscar("licencias sap")
-
-        assert resultado.fuente == FUENTE_TEXTO
-        assert [h["id_externo"] for h in resultado.hits] == ["A"]
-
-    def test_si_falla_el_extracto_del_pasaje_el_resultado_sigue(self, fake: _Repo) -> None:
-        fake.pasajes = [("P", 1)]
-        fake.por_id = {"P": {"id_externo": "P", "titulo": "Limpieza"}}
-        fake.mejores_revienta = True
-
-        (hit,) = _buscar("baja temeraria").hits
-
-        assert hit["coincide_en"] == ["pliego"]
-        assert hit["pasaje"] is None
-
-    def test_un_fallo_en_los_anuncios_si_se_propaga(
-        self, fake: _Repo, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """La ruta lo convierte en 503: una búsqueda rota no puede leerse como
-        «sin resultados»."""
-
-        def _revienta(*_a: object, **_k: object) -> list[dict[str, Any]]:
-            raise RuntimeError("bd caída")
-
-        monkeypatch.setattr(fake, "anuncios_por_terminos", _revienta)
-
-        with pytest.raises(RuntimeError):
-            _buscar("licencias sap")
-
-
-class TestCaminos:
-    def test_con_operadores_va_la_expresion_entera(self, fake: _Repo) -> None:
-        fake.anuncios = [_anuncio("A", cobertura=0, n=0, rank=0.3)]
-        del fake.anuncios[0]["cobertura"]
-        del fake.anuncios[0]["n_terminos"]
-
-        resultado = _buscar('"gestión documental" -obra')
-
-        assert fake.nombres()[:2] == ["expresion", "pasajes"]
-        assert fake.llamadas[0][1]["expresion"] == '"gestión documental" -obra'
-        assert fake.llamadas[1][1] == {"texto": '"gestión documental" -obra', "expresion": True}
-        (hit,) = resultado.hits
-        assert hit["coincide_en"] == ["anuncio"]
-        assert hit["score"] == 1.0
-
-    def test_una_expresion_sin_resultados_no_degrada_a_subcadena(self, fake: _Repo) -> None:
-        """Quien escribe comillas pide exactamente eso."""
-        resultado = _buscar('"frase exacta"')
-
-        assert resultado.hits == []
-        assert resultado.fuente == FUENTE_TEXTO
-        assert "literales" not in fake.nombres()
-
-    def test_sin_resultados_de_texto_cae_a_subcadena(self, fake: _Repo) -> None:
-        fake.literales = [{**_anuncio("L", cobertura=1, n=2), "ausentes": ["ofici"]}]
-
-        resultado = _buscar("scensore ofici")
-
-        assert resultado.hits[0]["terminos_ausentes"] == ["ofici"]
-
-        assert resultado.fuente == FUENTE_LITERAL
-        (hit,) = resultado.hits
-        assert hit["score"] == 0.5
-        assert hit["titulo_tramos"] == []
-        assert fake.llamadas[-1] == ("literales", {"terminos": ("scensore", "ofici")})
-
-    def test_solo_filtros_devuelve_lo_reciente_del_ambito(self, fake: _Repo) -> None:
-        fake.del_ambito = [_anuncio("R")]
-
-        resultado = _buscar("licitaciones abiertas en Madrid")
-
-        assert resultado.fuente == FUENTE_FILTROS
-        assert fake.nombres() == ["ambito"]
-        (hit,) = resultado.hits
-        assert (hit["score"], hit["coincide_en"]) == (0.0, [])
-
-    def test_las_mas_recientes_sin_ambito_tambien(self, fake: _Repo) -> None:
-        fake.del_ambito = [_anuncio("R")]
-
-        assert _buscar("las más recientes").fuente == FUENTE_FILTROS
-
-    def test_sin_texto_ni_ambito_no_se_consulta_nada(self, fake: _Repo) -> None:
-        resultado = _buscar("de la")
-
-        assert resultado.hits == []
-        assert fake.llamadas == []
-
-    def test_recientes_llega_al_repositorio(self, fake: _Repo) -> None:
-        _buscar("últimas de oracle")
-
-        assert fake.llamadas[0] == (
-            "terminos",
-            {"terminos": ("oracle",), "ambito": Ambito(), "orden": "recientes"},
-        )
-
-    def test_el_total_es_el_de_los_que_lo_tienen_todo(self, fake: _Repo) -> None:
-        fake.anuncios = [_anuncio("A", total=522), _anuncio("P", cobertura=1, total=522)]
-
-        assert _buscar("mantenimiento sap").total == 522
-
-    def test_solo_con_filtros_el_total_es_el_del_ambito(self, fake: _Repo) -> None:
-        assert _buscar("abiertas en Madrid").total == 41
-        assert _buscar("las más recientes").total is None, "sería contar el corpus entero"
-
-    @pytest.mark.parametrize(
-        ("orden", "esperado"),
-        [
-            ("importe", ["P-CARO", "P-BARATO", "P-SIN"]),
-            ("recientes", ["P-SIN", "P-BARATO", "P-CARO"]),
-            # Lo vencido, detrás de lo que aún se puede presentar.
-            ("plazo", ["P-BARATO", "P-CARO", "P-SIN"]),
-        ],
-    )
-    def test_otro_orden_ordena_tambien_lo_que_llega_por_el_pliego(
-        self, fake: _Repo, orden: Any, esperado: list[str]
-    ) -> None:
-        fake.anuncios = [_anuncio("A")]
-        fake.pasajes = [("P-SIN", 9), ("P-BARATO", 5), ("P-CARO", 1)]
-        filas = {
-            "P-CARO": (900.0, "2024-01-01", "2098-01-01"),
-            "P-BARATO": (100.0, "2025-01-01", "2097-01-01"),
-            "P-SIN": (None, "2026-01-01", "2020-01-01"),
-        }
-        fake.por_id = {
-            i: {"id_externo": i, "importe": imp, "fecha_publicacion": pub, "fecha_limite": lim}
-            for i, (imp, pub, lim) in filas.items()
-        }
-
-        hits = _buscar("baja temeraria", orden=orden).hits
-
-        assert [h["id_externo"] for h in hits] == ["A", *esperado]
-
-    def test_sin_pliegos_no_se_miran(self, fake: _Repo) -> None:
-        fake.anuncios = [_anuncio("A")]
-        consulta, ambito = preparar("licencias sap")
-
-        buscar_por_texto(consulta, ambito, 5, con_pliegos=False)
-
-        assert fake.nombres() == ["terminos"]
-
-
-def _contexto(q: str, **kw: Any) -> list[dict[str, Any]]:
-    resultado = _buscar(q, **kw)
-    consulta, _ = preparar(q)
-    return documentos_de_contexto(resultado.hits, consulta)
-
-
-def _trozo(licitacion_id: str, largo: int = 50) -> dict[str, Any]:
-    """Una fila de ``pasajes_de_contexto``."""
-    return {**_fragmento(licitacion_id), "texto": "x" * largo, "extracto": None}
-
-
-class TestDocumentosDeContexto:
-    def test_solo_viaja_el_expediente_y_su_fragmento(self, fake: _Repo) -> None:
-        fake.anuncios = [_anuncio("A")]
-        fake.pasajes = [("A", 1)]
-        fake.mejores = {"A": _fragmento("A")}
-
-        (doc,) = _contexto("baja temeraria")
-
-        assert doc["id_externo"] == "A"
-        assert doc["chunks"][0]["texto"] == "texto entero del fragmento"
-        for presentacion in ("score", "coincide_en", "titulo_tramos", "extracto", "pasaje"):
-            assert presentacion not in doc
-        # Ya tenía su pasaje: no se pide otro.
-        assert "contexto" not in fake.nombres()
-
-    def test_lo_que_caso_por_el_anuncio_lleva_tambien_su_pliego(self, fake: _Repo) -> None:
-        """Antes llegaba al modelo con título y descripción, sin nada que citar."""
-        fake.anuncios = [_anuncio("A")]
-        fake.contexto = {"A": _trozo("A")}
-
-        (doc,) = _contexto("licencias sap")
-
-        assert doc["chunks"] == [
-            {
-                "documento_id": 7,
-                "chunk_index": 3,
-                "page_number": 14,
-                "tipo": "legal",
-                "filename": "PCAP.pdf",
-                "texto": "x" * 50,
-            }
-        ]
-        assert ("contexto", {"ids": ["A"], "terminos": ("licencias", "sap")}) in fake.llamadas
-
-    def test_sin_pliego_no_hay_clave_chunks(self, fake: _Repo) -> None:
-        """``_fuentes_documentos`` de ``/ask`` emite el evento si la clave tiene algo."""
-        fake.anuncios = [_anuncio("A")]
-
-        (doc,) = _contexto("licencias sap")
-
-        assert "chunks" not in doc
-
-    def test_el_pliego_entra_mientras_cabe_y_en_el_orden_de_la_lista(self, fake: _Repo) -> None:
-        """Un fragmento de más en el primero dejaba fuera del bloque al último
-        (``build_context_block`` corta en el techo y descarta el resto)."""
-        libre = busqueda._presupuesto_de_pliego(3)
-        cabe = libre // 2 - busqueda._CABECERA_FRAGMENTO
-        fake.anuncios = [_anuncio("A"), _anuncio("B"), _anuncio("C")]
-        fake.contexto = {"A": _trozo("A", cabe), "B": _trozo("B", libre), "C": _trozo("C", 10)}
-
-        docs = _contexto("licencias sap")
-
-        con_pliego = [d["id_externo"] for d in docs if d.get("chunks")]
-        assert con_pliego == ["A", "C"]
-
-    def test_si_la_consulta_de_fragmentos_falla_se_responde_sin_ellos(self, fake: _Repo) -> None:
-        fake.anuncios = [_anuncio("A")]
-        fake.contexto_revienta = True
-
-        (doc,) = _contexto("licencias sap")
-
-        assert doc["id_externo"] == "A"
-        assert "chunks" not in doc
-
-
-# ── forma del SQL ────────────────────────────────────────────────────────────
-
-
-class _Cursor:
-    description: tuple[tuple[str], ...] = ()
-
-    def fetchall(self) -> list[tuple[Any, ...]]:
-        return []
-
-
-class _Conexion:
-    def __init__(self) -> None:
-        self.sql = ""
-        self.params: list[Any] = []
-
-    def execute(self, sql: str, params: list[Any]) -> _Cursor:
-        self.sql = sql
-        self.params = list(params)
-        return _Cursor()
-
-
-@pytest.fixture
-def conexion(monkeypatch: pytest.MonkeyPatch) -> _Conexion:
-    conn = _Conexion()
-
-    @contextmanager
-    def _connect_read() -> Any:
-        yield conn
-
-    monkeypatch.setattr(repo, "connect_read", _connect_read)
-    return conn
-
-
-_AMBITO = Ambito(
+def _ids(resultado: busqueda.Resultado) -> list[str]:
+    return [h["id_externo"] for h in resultado.hits]
+
+
+@pytest.mark.parametrize(
+    ("marcado", "esperado"),
+    [
+        (_m("antes [[casa]] después"), _tramos("antes ", "*casa*", " después")),
+        (_m("[[Mantenimiento]] de [[SAP]]"), _tramos("*Mantenimiento*", " de ", "*SAP*")),
+        # Los saltos de línea de un PDF se colapsan.
+        (_m("criterios \n  \nde [[baja]]\n"), _tramos("criterios de ", "*baja*")),
+        ("texto llano", _tramos("texto llano")),
+        # Una marca sin cerrar no revienta.
+        (f"antes {MARCA_INICIO}resto", _tramos("antes ", "*resto*")),
+        (None, []),
+        ("", []),
+        ("   ", []),
+    ],
+)
+def test_tramos(marcado: str | None, esperado: list[dict[str, Any]]) -> None:
+    assert tramos(marcado) == esperado
+
+
+@pytest.mark.parametrize(
+    ("q", "barra", "ambito", "consulta"),
+    [
+        pytest.param(
+            "sap abiertas en Madrid de más de 500K desde 2025",
+            {},
+            Ambito(
+                ccaa_del_texto=("Madrid",),
+                fecha_desde="2025-01-01",
+                importe_min=500_000.0,
+                solo_abiertas=True,
+                cierre_desde="2026-10-09",
+            ),
+            {"terminos": ("sap",)},
+            id="la-frase-rellena-lo-que-la-barra-no-trae",
+        ),
+        pytest.param(
+            "sap abiertas que vencen en 2027",
+            {},
+            Ambito(solo_abiertas=True, cierre_desde="2027-01-01", cierre_hasta="2027-12-31"),
+            {},
+            id="abiertas-no-adelanta-un-cierre-mas-lejano",
+        ),
+        pytest.param(
+            "sap sin adjudicar",
+            {},
+            Ambito(solo_abiertas=True),
+            {},
+            id="sin-adjudicar-no-mira-el-plazo",
+        ),
+        pytest.param(
+            "sap en Sevilla",
+            {"ccaa": ["Andalucía"]},
+            Ambito(ccaa=("Andalucía",), provincia_del_texto=("Sevilla",)),
+            {"ignorado_por_ambito": ()},
+            id="una-provincia-de-la-comunidad-marcada-la-acota",
+        ),
+        pytest.param(
+            "sap en Sevilla o Madrid",
+            {"ccaa": ["Andalucía", "Madrid"]},
+            Ambito(
+                ccaa=("Andalucía", "Madrid"),
+                ccaa_del_texto=("Madrid",),
+                provincia_del_texto=("Sevilla",),
+            ),
+            {"ignorado_por_ambito": ()},
+            id="una-comunidad-de-la-barra-tambien-la-acota",
+        ),
+        pytest.param(
+            "sap en Madrid",
+            {"ccaa": ["Andalucía", "Madrid"]},
+            Ambito(ccaa=("Andalucía", "Madrid"), ccaa_del_texto=("Madrid",)),
+            {},
+            id="de-las-dos-comunidades-de-la-barra-la-de-la-frase",
+        ),
+        # Escribir «en Sevilla» con Madrid marcado y no ver por qué no sale nada.
+        pytest.param(
+            "sap en Sevilla desde 2025",
+            {"ccaa": ["Madrid"], "fecha_desde": "2026-01-01"},
+            Ambito(ccaa=("Madrid",), fecha_desde="2026-01-01"),
+            {"ignorado_por_ambito": ("lugar", "publicacion")},
+            id="lo-que-pisa-la-barra-se-declara",
+        ),
+        pytest.param(
+            "sap abiertas en Madrid",
+            {"omitir": ["en_plazo"]},
+            Ambito(ccaa_del_texto=("Madrid",)),
+            {"en_plazo": False},
+            id="un-filtro-quitado-no-acota",
+        ),
+        pytest.param(
+            "sap en Andalucía",
+            {"ccaa": ["Madrid", " "]},
+            Ambito(ccaa=("Madrid",)),
+            {"ccaa": ()},  # lo entendido no declara lo que no se aplicó
+            id="la-comunidad-de-la-barra-manda",
+        ),
+        # Con un «desde» en la barra el «hasta» de la frase no se mezcla: el rango es uno.
+        pytest.param(
+            "sap hasta 2024",
+            {"fecha_desde": "2026-01-01"},
+            Ambito(fecha_desde="2026-01-01"),
+            {"fecha_hasta": None},
+            id="las-fechas-de-la-barra-mandan-enteras",
+        ),
+        pytest.param(
+            "sap",
+            {"tecnologia": ["SAP", ""]},
+            Ambito(tecnologia=("SAP",)),
+            {},
+            id="la-tecnologia-solo-viene-de-la-barra",
+        ),
+        pytest.param(
+            "sap en Madrid",
+            {"interpretar_filtros": False},
+            Ambito(),
+            {"terminos": ("sap", "madrid")},
+            id="sin-interpretar-no-hay-ambito-de-la-frase",
+        ),
+        pytest.param(
+            "últimas de sap", {"orden": "importe"}, Ambito(), {"orden": "importe"}, id="orden-barra"
+        ),
+        pytest.param("últimas de sap", {}, Ambito(), {"orden": "recientes"}, id="orden-frase"),
+    ],
+)
+def test_preparar(q: str, barra: dict[str, Any], ambito: Ambito, consulta: dict[str, Any]) -> None:
+    entendida, obtenido = preparar(q, hoy=_HOY, **barra)
+    assert obtenido == ambito
+    assert {campo: getattr(entendida, campo) for campo in consulta} == consulta
+
+
+@pytest.mark.parametrize(
+    ("ambito", "esperado"),
+    [
+        (Ambito(), {}),
+        (
+            Ambito(ccaa=("Madrid",), ccaa_del_texto=("Galicia",), solo_abiertas=True),
+            {"ccaa": ["Madrid"], "solo_abiertas": True},
+        ),
+        # De una provincia, la fusión recibe su comunidad.
+        (
+            Ambito(ccaa_del_texto=("Galicia",), provincia_del_texto=("Sevilla", "Málaga")),
+            {"ccaa": ["Galicia", "Andalucía"]},
+        ),
+    ],
+    ids=["solo-lo-que-acota", "la-barra-manda-sobre-la-frase", "provincia"],
+)
+def test_filtros_de_fusion(ambito: Ambito, esperado: dict[str, Any]) -> None:
+    assert filtros_de_fusion(ambito) == esperado
+
+
+_COMPLETO = Ambito(
     ccaa=("Madrid", "Galicia"),
     ccaa_del_texto=("Andalucía",),
     tecnologia=("SAP",),
@@ -714,206 +282,403 @@ _AMBITO = Ambito(
 )
 
 
-class TestAmbitoSql:
-    def test_vacio(self) -> None:
-        assert Ambito().sql() == ([], [])
-        assert Ambito().vacio
-
-    def test_cada_marcador_tiene_su_parametro(self) -> None:
-        clausulas, valores = _AMBITO.sql("l")
-
-        assert sum(c.count("%s") for c in clausulas) == len(valores)
-        assert not _AMBITO.vacio
-
-    def test_la_comunidad_de_la_frase_admite_la_fila_sin_comunidad_que_la_nombra(self) -> None:
-        clausulas, valores = Ambito(ccaa_del_texto=("Galicia", "Madrid")).sql("l")
-
-        (clausula,) = clausulas
-        assert clausula.count("l.ccaa = %s") == 2
-        assert clausula.count("COALESCE(l.ccaa, '') = ''") == 2
-        assert clausula.count("plainto_tsquery('spanish', %s)") == 2
-        assert valores == ["Galicia", "Galicia", "Madrid", "Madrid"]
-
-    def test_la_comunidad_de_la_barra_es_estricta(self) -> None:
-        clausulas, valores = Ambito(ccaa=("Galicia",)).sql("l")
-
-        assert clausulas == ["l.ccaa = %s"]
-        assert valores == ["Galicia"]
-
-    def test_importe_y_abiertas(self) -> None:
-        from shared.estados import abierta_sql
-
-        clausulas, valores = Ambito(importe_min=5.0, importe_max=9.0, solo_abiertas=True).sql("l")
-
-        assert valores == [5.0, 9.0]
-        assert clausulas[-1] == abierta_sql("l.estado")
-        assert all("importe" in c for c in clausulas[:2])
+def test_los_filtros_de_fusion_son_argumentos_de_hybrid_search_docs() -> None:
+    assert set(filtros_de_fusion(_COMPLETO)) <= set(
+        inspect.signature(hybrid_search_docs).parameters
+    )
 
 
-class TestFormaDeLasConsultas:
-    """Cada consulta lleva el ámbito en el WHERE y tantos parámetros como marcadores."""
+def test_completo_luego_pliego_luego_parcial(fake: MagicMock) -> None:
+    _solo_en_el_pliego(fake)
+    fake.anuncios_por_terminos.return_value = [
+        _anuncio("COMPLETO"),
+        _anuncio("PARCIAL", cobertura=1, ausentes=["temeraria"]),
+    ]
 
-    @staticmethod
-    def _comprueba(conexion: _Conexion) -> None:
-        assert conexion.sql.count("%s") == len(conexion.params), conexion.sql
-        for clausula in _AMBITO.sql("l")[0]:
-            assert clausula in conexion.sql
+    resultado = _buscar("baja temeraria")
 
-    def test_anuncios_por_terminos(self, conexion: _Conexion) -> None:
-        repo.anuncios_por_terminos(["baja", "temeraria"], _AMBITO, limit=7)
+    assert resultado.fuente == FUENTE_TEXTO
+    assert [
+        (h["id_externo"], h["coincide_en"], h["terminos_ausentes"], h["score"])
+        for h in resultado.hits
+    ] == [
+        ("COMPLETO", ["anuncio"], [], 1.0),
+        ("P", ["pliego"], [], 1.0),
+        ("PARCIAL", ["anuncio"], ["temeraria"], 0.5),
+    ]
+    # `top_k` recorta después de ordenar.
+    assert _ids(_buscar("baja temeraria", top_k=2)) == ["COMPLETO", "P"]
 
-        self._comprueba(conexion)
-        assert conexion.params[0] == ["baja", "temeraria"]
-        # Los pesos se calculan UNA vez. Sin `MATERIALIZED`, Postgres incrusta
-        # una CTE que solo se usa en un sitio, y ese sitio es una subconsulta
-        # por candidato: con 8.000 candidatos la consulta caducaba a los 30 s
-        # (medido contra producción); materializada, 89 ms.
-        for cte in ("terminos", "consulta", "cand", "frecuencia", "pesos"):
-            assert f"{cte} AS MATERIALIZED (" in conexion.sql
-        # Dentro de un ámbito ya acotado: nada de filtrar después.
-        assert conexion.sql.index("l.ccaa IN") < conexion.sql.index("LIMIT")
-        assert 7 in conexion.params
 
-    def test_anuncios_por_terminos_recientes_ordena_por_fecha(self, conexion: _Conexion) -> None:
-        repo.anuncios_por_terminos(["oracle"], Ambito(), limit=5, orden="recientes")
+def test_el_parcial_con_pasaje_sube_y_ya_no_le_falta_nada(fake: MagicMock) -> None:
+    """Lo que el anuncio no dice lo dice su pliego."""
+    fake.anuncios_por_terminos.return_value = [
+        _anuncio("A", cobertura=1, ausentes=["temeraria"]),
+        _anuncio("B", cobertura=1, ausentes=["baja"]),
+    ]
+    fake.licitaciones_con_pasaje.return_value = [("B", 2)]
+    fake.mejores_pasajes.return_value = {"B": _fragmento("B")}
 
-        assert "clave DESC NULLS LAST" in conexion.sql
-        assert conexion.sql.count("%s") == len(conexion.params)
+    b, a = _buscar("baja temeraria").hits
 
-    def test_anuncios_por_terminos_con_tilde_probable(self, conexion: _Conexion) -> None:
-        """La forma acentuada va alineada con su término; sin ella, ``""``."""
-        repo.anuncios_por_terminos(
-            ["instalacion", "solar"], _AMBITO, limit=7, acentuadas=["instalación"]
-        )
+    assert (b["id_externo"], a["id_externo"]) == ("B", "A")
+    assert b["coincide_en"] == ["anuncio", "pliego"]
+    assert (b["terminos_ausentes"], b["score"]) == ([], 1.0)
+    # Ya tenía su fila de anuncio.
+    fake.anuncios_por_id.assert_not_called()
 
-        self._comprueba(conexion)
-        assert conexion.params[:2] == [["instalacion", "solar"], ["instalación", ""]]
-        assert "plainto_tsquery('spanish', u.t) || plainto_tsquery('spanish', u.a)" in conexion.sql
 
-    def test_sin_terminos_no_se_consulta(self, conexion: _Conexion) -> None:
-        assert repo.anuncios_por_terminos([], _AMBITO, limit=5) == []
-        assert conexion.sql == ""
+def test_el_pasaje_viaja_troceado_y_el_fragmento_entero_aparte(fake: MagicMock) -> None:
+    _solo_en_el_pliego(fake)
 
-    def test_anuncios_por_expresion(self, conexion: _Conexion) -> None:
-        repo.anuncios_por_expresion('"gestión documental"', _AMBITO, limit=7)
+    (hit,) = _buscar("baja temeraria").hits
 
-        self._comprueba(conexion)
-        assert "websearch_to_tsquery" in conexion.sql
-        assert conexion.params.count('"gestión documental"') == 4
+    assert hit["pasaje"] == {
+        "documento_id": 7,
+        "tipo": "legal",
+        "filename": "PCAP.pdf",
+        "page_number": 14,
+        "tramos": _tramos("se considerará ", "*baja*", " ", "*temeraria*"),
+    }
+    assert hit["chunks"] == [_CHUNK]
 
-    def test_licitaciones_con_pasaje(self, conexion: _Conexion) -> None:
-        repo.licitaciones_con_pasaje("baja temeraria", _AMBITO, limit=9)
 
-        self._comprueba(conexion)
-        assert "JOIN licitaciones l" in conexion.sql
-        assert "plainto_tsquery('spanish', %s)" in conexion.sql
-        assert conexion.params[0] == "baja temeraria"
-        assert conexion.params[-2:] == [2000, 9]
+def test_un_extracto_sin_coincidencia_no_se_ensena(fake: MagicMock) -> None:
+    """``ts_headline`` devuelve el arranque del texto si nada casa."""
+    fake.anuncios_por_terminos.return_value = [_anuncio("A", extracto="Id licitación: 5781")]
 
-    def test_el_pasaje_vale_con_tilde_o_sin_ella(self, conexion: _Conexion) -> None:
-        repo.licitaciones_con_pasaje(
-            "instalacion solar", _AMBITO, acentuado="instalación solar", limit=9
-        )
+    (hit,) = _buscar("licencias sap").hits
 
-        self._comprueba(conexion)
-        assert "plainto_tsquery('spanish', %s) || plainto_tsquery('spanish', %s)" in conexion.sql
-        assert conexion.params[:2] == ["instalacion solar", "instalación solar"]
+    assert hit["extracto"] == []
+    assert hit["titulo_tramos"] == _tramos("Título ", "*A*")
 
-    def test_licitaciones_con_pasaje_sin_ambito_no_une_licitaciones(
-        self, conexion: _Conexion
-    ) -> None:
-        """La muestra de fragmentos no se une a ``licitaciones`` sin ámbito; el
-        estado para desempatar se lee después, sobre los expedientes ya
-        agrupados."""
-        repo.licitaciones_con_pasaje("baja temeraria", Ambito(), expresion=True)
 
-        assert "JOIN licitaciones l " not in conexion.sql
-        assert conexion.sql.index("GROUP BY") < conexion.sql.index("JOIN licitaciones v")
-        assert "websearch_to_tsquery" in conexion.sql
-        assert conexion.sql.count("%s") == len(conexion.params)
+def test_un_expediente_del_indice_que_ya_no_existe_no_se_inventa(fake: MagicMock) -> None:
+    fake.licitaciones_con_pasaje.return_value = [("FANTASMA", 1)]
+    assert _buscar("baja temeraria").hits == []
 
-    def test_a_igual_coincidencia_lo_abierto_va_delante(self, conexion: _Conexion) -> None:
-        repo.anuncios_por_terminos(["licencias"], Ambito(), limit=5)
 
-        assert "puntos DESC, o.abierta DESC, o.rank DESC" in conexion.sql
-        assert "AS abierta" in conexion.sql
+def test_si_la_consulta_de_pasajes_falla_responden_los_anuncios(fake: MagicMock) -> None:
+    fake.anuncios_por_terminos.return_value = [_anuncio("A")]
+    fake.licitaciones_con_pasaje.side_effect = RuntimeError("documento_chunks no existe")
 
-    def test_con_recientes_manda_la_fecha(self, conexion: _Conexion) -> None:
-        repo.anuncios_por_terminos(["licencias"], Ambito(), limit=5, orden="recientes")
+    resultado = _buscar("licencias sap")
 
-        assert "abierta DESC" not in conexion.sql
+    assert (resultado.fuente, _ids(resultado)) == (FUENTE_TEXTO, ["A"])
 
-    def test_pasajes_de_contexto(self, conexion: _Conexion) -> None:
-        repo.pasajes_de_contexto(["A", "B"], ["instalacion", "solar"], ["instalación", ""])
 
-        assert conexion.sql.count("%s") == len(conexion.params)
-        assert conexion.params == [
-            ["instalacion", "solar"],
-            ["instalación", ""],
-            ["A", "B"],
-        ]
-        # Basta alguno de los términos, y el acta no es pliego.
-        assert "' | '" in conexion.sql
-        assert "d.tipo <> 'acta'" in conexion.sql
+def test_si_falla_el_extracto_del_pasaje_el_resultado_sigue(fake: MagicMock) -> None:
+    _solo_en_el_pliego(fake)
+    fake.mejores_pasajes.side_effect = RuntimeError("timeout")
 
-    def test_pasajes_de_contexto_sin_ids_no_consulta(self, conexion: _Conexion) -> None:
-        assert repo.pasajes_de_contexto([], ["x"]) == {}
-        assert conexion.sql == ""
+    (hit,) = _buscar("baja temeraria").hits
 
-    def test_mejores_pasajes(self, conexion: _Conexion) -> None:
-        repo.mejores_pasajes(["A", "B"], "baja temeraria")
+    assert (hit["coincide_en"], hit["pasaje"]) == (["pliego"], None)
 
-        assert conexion.sql.count("%s") == len(conexion.params)
-        assert conexion.params[0] == ["A", "B"]
-        # El extracto se calcula fuera del DISTINCT ON, una vez por expediente.
-        assert conexion.sql.index("DISTINCT ON") < conexion.sql.index("ts_headline")
 
-    def test_mejores_pasajes_con_tilde_probable(self, conexion: _Conexion) -> None:
-        repo.mejores_pasajes(["A"], "instalacion", acentuado="instalación")
+def test_un_fallo_en_los_anuncios_si_se_propaga(fake: MagicMock) -> None:
+    """La ruta lo convierte en 503: una búsqueda rota no es «sin resultados»."""
+    fake.anuncios_por_terminos.side_effect = RuntimeError("bd caída")
+    with pytest.raises(RuntimeError):
+        _buscar("licencias sap")
 
-        assert conexion.sql.count("%s") == len(conexion.params)
-        assert conexion.params.count("instalación") == 3
 
-    def test_mejores_pasajes_sin_ids_no_consulta(self, conexion: _Conexion) -> None:
-        assert repo.mejores_pasajes([], "baja") == {}
-        assert conexion.sql == ""
+def test_con_operadores_va_la_expresion_entera(fake: MagicMock) -> None:
+    anuncio = _anuncio("A", rank=0.3)
+    del anuncio["cobertura"], anuncio["n_terminos"]
+    fake.anuncios_por_expresion.return_value = [anuncio]
 
-    def test_anuncios_literales(self, conexion: _Conexion) -> None:
-        repo.anuncios_literales(["Renovación", "50%", "ab"], _AMBITO, limit=5)
+    (hit,) = _buscar('"gestión documental" -obra').hits
 
-        self._comprueba(conexion)
-        # Plegado y con los comodines escapados; el de dos letras no entra,
-        # porque un patrón tan corto no puede usar el índice trigram.
-        assert "%renovacion%" in conexion.params
-        assert "%50\\%%" in conexion.params
-        assert "%ab%" not in conexion.params
-        # La expresión del índice, carácter a carácter.
-        from db.sql_fragments import fold_expr
+    fake.anuncios_por_terminos.assert_not_called()
+    assert fake.anuncios_por_expresion.call_args.args[0] == '"gestión documental" -obra'
+    pasajes = fake.licitaciones_con_pasaje.call_args
+    assert pasajes.args[0] == '"gestión documental" -obra'
+    assert pasajes.kwargs["expresion"] is True
+    assert (hit["coincide_en"], hit["score"]) == (["anuncio"], 1.0)
 
-        assert fold_expr("l.descripcion") in conexion.sql
 
-    def test_anuncios_literales_sin_terminos_utiles_no_consulta(self, conexion: _Conexion) -> None:
-        assert repo.anuncios_literales(["ab", "x"], Ambito(), limit=5) == []
-        assert conexion.sql == ""
+def test_una_expresion_sin_resultados_no_degrada_a_subcadena(fake: MagicMock) -> None:
+    """Quien escribe comillas pide exactamente eso."""
+    resultado = _buscar('"frase exacta"')
 
-    def test_anuncios_del_ambito(self, conexion: _Conexion) -> None:
-        repo.anuncios_del_ambito(_AMBITO, limit=5)
+    assert (resultado.hits, resultado.fuente) == ([], FUENTE_TEXTO)
+    fake.anuncios_literales.assert_not_called()
 
-        self._comprueba(conexion)
 
-    def test_anuncios_del_ambito_ordena_como_recorre_el_indice(self, conexion: _Conexion) -> None:
-        """``DESC NULLS LAST`` no lo sirve ningún recorrido de ``idx_fecha_pub``:
-        Postgres ordenaba la tabla entera (5,1 s contra producción). Con el
-        ``IS NOT NULL`` y ``DESC`` a secas, el índice hacia atrás ya es el orden
-        y corta en el LIMIT (5 ms)."""
-        repo.anuncios_del_ambito(Ambito(), limit=5)
+def test_sin_resultados_de_texto_cae_a_subcadena(fake: MagicMock) -> None:
+    fake.anuncios_literales.return_value = [_anuncio("L", cobertura=1, ausentes=["ofici"])]
 
-        assert "WHERE l.fecha_publicacion IS NOT NULL" in conexion.sql
-        assert "ORDER BY l.fecha_publicacion DESC, l.id_externo" in conexion.sql
-        assert "NULLS LAST" not in conexion.sql
-        assert conexion.params == [5]
+    resultado = _buscar("scensore ofici")
 
-    def test_anuncios_por_id(self, conexion: _Conexion) -> None:
-        repo.anuncios_por_id(["A"])
+    assert resultado.fuente == FUENTE_LITERAL
+    (hit,) = resultado.hits
+    assert (hit["terminos_ausentes"], hit["score"], hit["titulo_tramos"]) == (["ofici"], 0.5, [])
+    assert fake.anuncios_literales.call_args.args[0] == ("scensore", "ofici")
 
-        assert conexion.params == [["A"]]
+
+@pytest.mark.parametrize(
+    ("q", "total"),
+    [
+        ("licitaciones abiertas en Madrid", 41),
+        # Sin ámbito sería contar el corpus entero.
+        ("las más recientes", None),
+    ],
+)
+def test_solo_filtros_devuelve_lo_reciente_del_ambito(
+    fake: MagicMock, q: str, total: int | None
+) -> None:
+    fake.anuncios_del_ambito.return_value = [_anuncio("R")]
+
+    resultado = _buscar(q)
+
+    assert (resultado.fuente, resultado.total) == (FUENTE_FILTROS, total)
+    assert set(_llamadas(fake)) <= {"anuncios_del_ambito", "contar_del_ambito"}
+    assert fake.anuncios_del_ambito.call_args.kwargs["orden"] == "recientes"
+    (hit,) = resultado.hits
+    assert (hit["score"], hit["coincide_en"]) == (0.0, [])
+
+
+def test_sin_texto_ni_ambito_no_se_consulta_nada(fake: MagicMock) -> None:
+    assert _buscar("de la").hits == []
+    assert _llamadas(fake) == []
+
+
+def test_recientes_llega_al_repositorio(fake: MagicMock) -> None:
+    _buscar("últimas de oracle")
+
+    llamada = fake.anuncios_por_terminos.call_args
+    assert llamada.args == (("oracle",), Ambito())
+    assert llamada.kwargs["orden"] == "recientes"
+
+
+def test_el_total_es_el_de_los_que_lo_tienen_todo(fake: MagicMock) -> None:
+    fake.anuncios_por_terminos.return_value = [
+        _anuncio("A", total=522),
+        _anuncio("P", cobertura=1, total=522),
+    ]
+    assert _buscar("mantenimiento sap").total == 522
+
+
+@pytest.mark.parametrize(
+    ("orden", "esperado"),
+    [
+        ("importe", ["P-CARO", "P-BARATO", "P-SIN"]),
+        ("recientes", ["P-SIN", "P-BARATO", "P-CARO"]),
+        # Lo vencido, detrás de lo que aún se puede presentar.
+        ("plazo", ["P-BARATO", "P-CARO", "P-SIN"]),
+    ],
+)
+def test_otro_orden_ordena_tambien_lo_que_llega_por_el_pliego(
+    fake: MagicMock, orden: str, esperado: list[str]
+) -> None:
+    fake.anuncios_por_terminos.return_value = [_anuncio("A")]
+    fake.licitaciones_con_pasaje.return_value = [("P-SIN", 9), ("P-BARATO", 5), ("P-CARO", 1)]
+    filas = {
+        "P-CARO": (900.0, "2024-01-01", "2098-01-01"),
+        "P-BARATO": (100.0, "2025-01-01", "2097-01-01"),
+        "P-SIN": (None, "2026-01-01", "2020-01-01"),
+    }
+    fake.anuncios_por_id.return_value = {
+        i: {"id_externo": i, "importe": imp, "fecha_publicacion": pub, "fecha_limite": lim}
+        for i, (imp, pub, lim) in filas.items()
+    }
+
+    assert _ids(_buscar("baja temeraria", orden=orden)) == ["A", *esperado]
+
+
+def test_sin_pliegos_no_se_miran(fake: MagicMock) -> None:
+    fake.anuncios_por_terminos.return_value = [_anuncio("A")]
+    consulta, ambito = preparar("licencias sap")
+
+    buscar_por_texto(consulta, ambito, 5, con_pliegos=False)
+
+    assert _llamadas(fake) == ["anuncios_por_terminos"]
+
+
+def _contexto(q: str) -> list[dict[str, Any]]:
+    return documentos_de_contexto(_buscar(q).hits, preparar(q)[0])
+
+
+def test_al_modelo_solo_viaja_el_expediente_y_su_fragmento(fake: MagicMock) -> None:
+    fake.anuncios_por_terminos.return_value = [_anuncio("A")]
+    fake.licitaciones_con_pasaje.return_value = [("A", 1)]
+    fake.mejores_pasajes.return_value = {"A": _fragmento("A")}
+
+    (doc,) = _contexto("baja temeraria")
+
+    assert doc["id_externo"] == "A"
+    assert doc["chunks"][0]["texto"] == "texto entero del fragmento"
+    assert not {"score", "coincide_en", "titulo_tramos", "extracto", "pasaje"} & set(doc)
+    # Ya tenía su pasaje: no se pide otro.
+    fake.pasajes_de_contexto.assert_not_called()
+
+
+def test_lo_que_caso_por_el_anuncio_lleva_tambien_su_pliego(fake: MagicMock) -> None:
+    fake.anuncios_por_terminos.return_value = [_anuncio("A")]
+    fake.pasajes_de_contexto.return_value = {"A": _fragmento("A", extracto=None)}
+
+    (doc,) = _contexto("licencias sap")
+
+    assert doc["chunks"] == [_CHUNK]
+    assert fake.pasajes_de_contexto.call_args.args[:2] == (["A"], ("licencias", "sap"))
+
+
+@pytest.mark.parametrize("fallo", [None, RuntimeError("timeout")], ids=["sin-pliego", "falla"])
+def test_sin_fragmentos_no_hay_clave_chunks(fake: MagicMock, fallo: Exception | None) -> None:
+    """``_fuentes_documentos`` de ``/ask`` emite el evento si la clave tiene algo."""
+    fake.anuncios_por_terminos.return_value = [_anuncio("A")]
+    fake.pasajes_de_contexto.side_effect = fallo
+
+    (doc,) = _contexto("licencias sap")
+
+    assert doc["id_externo"] == "A"
+    assert "chunks" not in doc
+
+
+def test_el_pliego_entra_mientras_cabe_y_en_el_orden_de_la_lista(fake: MagicMock) -> None:
+    """``build_context_block`` corta en el techo: un fragmento de más en el
+    primero dejaba fuera del bloque al último."""
+    libre = busqueda._presupuesto_de_pliego(3)
+    largos = {"A": libre // 2 - busqueda._CABECERA_FRAGMENTO, "B": libre, "C": 10}
+    fake.anuncios_por_terminos.return_value = [_anuncio(i) for i in largos]
+    fake.pasajes_de_contexto.return_value = {
+        i: _fragmento(i, texto="x" * largo) for i, largo in largos.items()
+    }
+
+    assert [d["id_externo"] for d in _contexto("licencias sap") if d.get("chunks")] == ["A", "C"]
+
+
+@pytest.fixture
+def conexion(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """Una conexión sin filas; ``execute.call_args`` es lo que se le pidió."""
+    conn = MagicMock()
+    conn.execute.return_value.description = ()
+    conn.execute.return_value.fetchall.return_value = []
+
+    @contextmanager
+    def _connect_read() -> Any:
+        yield conn
+
+    monkeypatch.setattr(repo, "connect_read", _connect_read)
+    return conn
+
+
+def _emitido(conexion: MagicMock) -> tuple[str, list[Any]]:
+    """``(sql, parámetros)``, con un marcador por parámetro."""
+    sql, params = conexion.execute.call_args.args
+    assert sql.count("%s") == len(params), sql
+    return sql, list(params)
+
+
+@pytest.mark.parametrize(
+    "consultar",
+    [
+        lambda: repo.anuncios_por_terminos(
+            ["instalacion", "solar"], _COMPLETO, limit=7, acentuadas=["instalación"]
+        ),
+        lambda: repo.anuncios_por_expresion('"gestión documental"', _COMPLETO, limit=7),
+        lambda: repo.licitaciones_con_pasaje("baja temeraria", _COMPLETO, limit=9),
+        lambda: repo.licitaciones_con_pasaje(
+            "instalacion", _COMPLETO, acentuado="instalación", limit=9
+        ),
+        lambda: repo.anuncios_literales(["Renovación", "50%", "ab"], _COMPLETO, limit=5),
+        lambda: repo.anuncios_del_ambito(_COMPLETO, limit=5),
+    ],
+    ids=["terminos", "expresion", "pasaje", "pasaje-con-tilde", "literales", "ambito"],
+)
+def test_cada_consulta_lleva_el_ambito_y_un_parametro_por_marcador(
+    conexion: MagicMock, consultar: Callable[[], Any]
+) -> None:
+    consultar()
+
+    sql, _ = _emitido(conexion)
+    clausulas, _ = _COMPLETO.sql("l")
+    assert [c for c in clausulas if c not in sql] == []
+
+
+def test_anuncios_por_terminos_materializa_y_acota_dentro(conexion: MagicMock) -> None:
+    """Sin ``MATERIALIZED``, Postgres incrusta los pesos en una subconsulta por
+    candidato: con 8.000, de 89 ms a caducar a los 30 s."""
+    repo.anuncios_por_terminos(["instalacion", "solar"], _COMPLETO, limit=7, acentuadas=["ó"])
+
+    sql, params = _emitido(conexion)
+    sin_materializar = [
+        cte
+        for cte in ("terminos", "consulta", "cand", "frecuencia", "pesos")
+        if f"{cte} AS MATERIALIZED (" not in sql
+    ]
+    assert sin_materializar == []
+    assert sql.index("l.ccaa IN") < sql.index("LIMIT")
+    assert 7 in params
+    # La forma acentuada va alineada con su término; sin ella, ``""``.
+    assert params[:2] == [["instalacion", "solar"], ["ó", ""]]
+
+
+def test_por_recientes_lo_que_no_tiene_fecha_va_al_final(conexion: MagicMock) -> None:
+    repo.anuncios_por_terminos(["oracle"], Ambito(), limit=5, orden="recientes")
+    assert "clave DESC NULLS LAST" in _emitido(conexion)[0]
+
+
+def test_los_pasajes_sin_ambito_no_unen_licitaciones_antes_de_agrupar(conexion: MagicMock) -> None:
+    """El estado para desempatar se lee después, sobre los expedientes agrupados."""
+    repo.licitaciones_con_pasaje("baja temeraria", Ambito(), expresion=True, limit=9)
+
+    sql, params = _emitido(conexion)
+    assert "JOIN licitaciones l " not in sql
+    assert sql.index("GROUP BY") < sql.index("JOIN licitaciones v")
+    assert "websearch_to_tsquery" in sql
+    assert params[-2:] == [2000, 9]
+
+
+def test_pasajes_de_contexto_pasa_las_dos_formas_de_cada_termino(conexion: MagicMock) -> None:
+    repo.pasajes_de_contexto(["A", "B"], ["instalacion", "solar"], ["instalación", ""])
+    assert _emitido(conexion)[1] == [["instalacion", "solar"], ["instalación", ""], ["A", "B"]]
+
+
+def test_mejores_pasajes_extracta_una_vez_por_expediente(conexion: MagicMock) -> None:
+    repo.mejores_pasajes(["A", "B"], "instalacion", acentuado="instalación")
+
+    sql, params = _emitido(conexion)
+    assert params[0] == ["A", "B"]
+    assert params.count("instalación") == 3
+    assert sql.index("DISTINCT ON") < sql.index("ts_headline")
+
+
+def test_anuncios_literales_usa_el_indice_trigram(conexion: MagicMock) -> None:
+    """Plegado, con los comodines escapados y sin el término de dos letras."""
+    repo.anuncios_literales(["Renovación", "50%", "ab"], Ambito(), limit=5)
+
+    sql, params = _emitido(conexion)
+    assert "%renovacion%" in params
+    assert "%50\\%%" in params
+    assert "%ab%" not in params
+    assert fold_expr("l.descripcion") in sql
+
+
+def test_anuncios_del_ambito_ordena_como_recorre_el_indice(conexion: MagicMock) -> None:
+    """``DESC NULLS LAST`` no lo sirve ``idx_fecha_pub``: ordenaba la tabla entera."""
+    repo.anuncios_del_ambito(Ambito(), limit=5)
+
+    sql, params = _emitido(conexion)
+    assert "WHERE l.fecha_publicacion IS NOT NULL" in sql
+    assert "ORDER BY l.fecha_publicacion DESC, l.id_externo" in sql
+    assert "NULLS LAST" not in sql
+    assert params == [5]
+
+
+@pytest.mark.parametrize(
+    ("consultar", "vacio"),
+    [
+        (lambda: repo.anuncios_por_terminos([], _COMPLETO, limit=5), []),
+        (lambda: repo.anuncios_literales(["ab", "x"], Ambito(), limit=5), []),
+        (lambda: repo.pasajes_de_contexto([], ["x"]), {}),
+        (lambda: repo.mejores_pasajes([], "baja"), {}),
+    ],
+    ids=["terminos", "literales", "contexto", "mejores"],
+)
+def test_sin_nada_que_buscar_no_se_consulta(
+    conexion: MagicMock, consultar: Callable[[], Any], vacio: Any
+) -> None:
+    assert consultar() == vacio
+    conexion.execute.assert_not_called()

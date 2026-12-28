@@ -1,25 +1,18 @@
-"""Los tres caminos de predicción tienen que dar la misma probabilidad.
+"""``predict``, ``predict_proba`` y ``explain`` tienen que dar la misma probabilidad.
 
-``SAPClassifier`` expone ``predict``, ``predict_proba`` y ``explain``.
-``predict`` aplica ``_augment_text`` —que inyecta los tokens estructurales
-(``CPV_TI``, ``CPV2_72``, ``IMPORTE_M``…) con los que el modelo se entrenó— y
-``predict_proba`` no lo hacía.
-
-Como ``predict_proba`` es el que puntúa la cola de active learning
-(``api/routes/feedback.py``), el conjunto de licitaciones que un humano llegaba
-a etiquetar —y por tanto todo el feedback que realimenta el modelo— se ordenaba
-con una probabilidad calculada sin las señales más discriminantes. Además
-contradecía el ``ml_proba`` guardado en BD para la misma licitación, así que la
-UI mostraba dos confianzas distintas del mismo modelo.
+El modelo se entrena con los tokens estructurales que inyecta ``_augment_text``.
+Si un camino los omite, la cola de etiquetado se ordena sin las señales más
+discriminantes y contradice el ``ml_proba`` guardado para la misma licitación.
 """
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+import itertools
 
 import pandas as pd
 import pytest
 
+from services.ml.classifier_pipeline import _augment_text
 from services.ml.sap_classifier import SAPClassifier
 
 _SAP = "Implantacion de SAP S/4HANA modulo financiero"
@@ -30,88 +23,67 @@ _VARIANTES = ["central", "autonomico", "provincial", "municipal", "consorcio", "
 @pytest.fixture(scope="module")
 def clasificador() -> SAPClassifier:
     """Un clasificador realmente entrenado sobre un histórico sintético."""
-    filas: list[dict[str, object]] = []
-    d0 = date(2024, 1, 1)
-    for i in range(240):
-        es_pos = i % 3 == 0
-        variante = " ".join(
-            _VARIANTES[(i // len(_VARIANTES) ** k) % len(_VARIANTES)] for k in range(3)
-        )
-        filas.append(
-            {
-                "titulo": f"{_SAP if es_pos else _NO_SAP} {variante}",
-                "descripcion": "",
-                "raw_keywords": "SAP" if es_pos else None,
-                "cpv": "72000000" if es_pos else "30000000",
-                "importe": 250_000.0,
-                "fecha_publicacion": (d0 + timedelta(days=i)).isoformat(),
-            }
-        )
+    # Son 216 combinaciones: las últimas 24 filas repiten texto a los dos lados del corte.
+    variantes = itertools.cycle(itertools.product(_VARIANTES, repeat=3))
+    df = pd.DataFrame(
+        {
+            "titulo": f"{_NO_SAP if i % 3 else _SAP} {' '.join(variante)}",
+            "descripcion": "",
+            "raw_keywords": None if i % 3 else "SAP",
+            "cpv": "30000000" if i % 3 else "72000000",
+            "importe": 250_000.0,
+        }
+        for i, variante in enumerate(itertools.islice(variantes, 240))
+    )
+    df["fecha_publicacion"] = pd.date_range("2024-01-01", periods=len(df)).strftime("%Y-%m-%d")
     clf = SAPClassifier()
-    metrics = clf.train(pd.DataFrame(filas))
+    metrics = clf.train(df)
     assert "error" not in metrics, metrics
     return clf
 
 
-def test_predict_proba_sin_textos_devuelve_la_matriz_vacia(clasificador: SAPClassifier) -> None:
+def test_predict_proba_sin_textos_devuelve_la_matriz_vacia(clasificador) -> None:
     """sklearn rechaza una lista vacía; la cola de etiquetado puede llegar así."""
     assert clasificador.predict_proba([]).shape == (0, 2)
 
 
-_CASOS = [
-    ("Servicio de soporte del ERP corporativo", "72000000", 500_000.0),
-    ("Suministro de sillas de oficina", "39000000", 12_000.0),
-    ("Migracion de entorno HANA de gestion economica", "48000000", 1_500_000.0),
-]
+_ERP = "Servicio de soporte del ERP corporativo"
 
 
-class TestParidadEntreCaminos:
-    @pytest.mark.parametrize(("texto", "cpv", "importe"), _CASOS)
-    def test_predict_proba_coincide_con_predict(
-        self, clasificador: SAPClassifier, texto: str, cpv: str, importe: float
-    ) -> None:
-        _, proba_predict = clasificador.predict(texto, cpv=cpv, importe=importe)
-        matriz = clasificador.predict_proba([texto], cpvs=[cpv], importes=[importe])
-        assert matriz[0][1] == pytest.approx(proba_predict, abs=1e-9)
+@pytest.mark.parametrize(
+    ("texto", "cpv", "importe"),
+    [
+        (_ERP, "72000000", 500_000.0),
+        ("Suministro de sillas de oficina", "39000000", 12_000.0),
+        ("Migracion de entorno HANA de gestion economica", "48000000", 1_500_000.0),
+    ],
+    ids=["erp", "sillas", "hana"],
+)
+def test_los_tres_caminos_dan_la_misma_probabilidad(clasificador, texto, cpv, importe) -> None:
+    es_sap, proba = clasificador.predict(texto, cpv=cpv, importe=importe)
+    matriz = clasificador.predict_proba([texto], cpvs=[cpv], importes=[importe])
+    explicacion = clasificador.explain(texto, cpv=cpv, importe=importe)
 
-    @pytest.mark.parametrize(("texto", "cpv", "importe"), _CASOS)
-    def test_explain_coincide_con_predict(
-        self, clasificador: SAPClassifier, texto: str, cpv: str, importe: float
-    ) -> None:
-        """``/explain`` enseñaba otra confianza que el ``ml_proba`` de la misma licitación."""
-        es_sap, proba_predict = clasificador.predict(texto, cpv=cpv, importe=importe)
-        explicacion = clasificador.explain(texto, cpv=cpv, importe=importe)
-        assert explicacion["confidence"] == pytest.approx(proba_predict, abs=1e-9)
-        assert explicacion["prediction"] is es_sap
+    assert matriz[0][1] == pytest.approx(proba, abs=1e-9)
+    assert explicacion["confidence"] == pytest.approx(proba, abs=1e-9)
+    assert explicacion["prediction"] is es_sap
 
-    def test_explain_contribuye_sobre_las_features_escaladas(
-        self, clasificador: SAPClassifier
-    ) -> None:
-        """La contribución es lo que entra al clasificador: tras el ``MaxAbsScaler``."""
-        from services.ml.classifier_pipeline import _augment_text
 
-        texto, cpv, importe = _CASOS[0]
-        explicacion = clasificador.explain(texto, cpv=cpv, importe=importe, top_k=20)
-        nombres = list(clasificador.pipeline.named_steps["features"].get_feature_names_out())
-        escaladas = clasificador.pipeline[:-1].transform(
-            [_augment_text(texto, cpv=cpv, importe=importe)]
-        )
-        assert explicacion["top_features"]
-        for f in explicacion["top_features"]:
-            valor = escaladas[0, nombres.index(f["term"])]
-            assert f["contribution"] == pytest.approx(valor * f["weight"], abs=1e-9)
-        assert any("cpv_ti" in f["term"] for f in explicacion["top_features"]), (
-            "los tokens estructurales no llegan a la explicación"
-        )
+def test_explain_contribuye_sobre_las_features_escaladas(clasificador) -> None:
+    """La contribución es lo que entra al clasificador: tras el ``MaxAbsScaler``."""
+    extras = {"cpv": "72000000", "importe": 500_000.0}
+    top = clasificador.explain(_ERP, **extras, top_k=20)["top_features"]
+    nombres = list(clasificador.pipeline.named_steps["features"].get_feature_names_out())
+    escaladas = clasificador.pipeline[:-1].transform([_augment_text(_ERP, **extras)])
+    for f in top:
+        valor = escaladas[0, nombres.index(f["term"])]
+        assert f["contribution"] == pytest.approx(valor * f["weight"], abs=1e-9)
+    # Los tokens estructurales llegan a la explicación.
+    assert any("cpv_ti" in f["term"] for f in top)
 
-    def test_los_tokens_estructurales_cambian_la_probabilidad(
-        self, clasificador: SAPClassifier
-    ) -> None:
-        """Si pasar el CPV no cambiara nada, el test de paridad sería vacío."""
-        texto = "Servicio de soporte del ERP corporativo"
-        sin_cpv = clasificador.predict_proba([texto])[0][1]
-        con_cpv = clasificador.predict_proba([texto], cpvs=["72000000"])[0][1]
-        assert sin_cpv != pytest.approx(con_cpv, abs=1e-6), (
-            "los tokens estructurales no influyen: el modelo no los aprendió "
-            "y la paridad entre caminos no demuestra nada"
-        )
+
+def test_los_tokens_estructurales_cambian_la_probabilidad(clasificador) -> None:
+    """Si pasar el CPV no cambiara nada, el test de paridad sería vacío."""
+    sin_cpv = clasificador.predict_proba([_ERP])[0][1]
+    con_cpv = clasificador.predict_proba([_ERP], cpvs=["72000000"])[0][1]
+    assert sin_cpv != pytest.approx(con_cpv, abs=1e-6)

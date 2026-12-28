@@ -1,36 +1,26 @@
 """Muestra para etiquetar «¿es TI?» a mano (`scripts/muestra_etiquetado_ti.py`).
 
-Lo que se fija: la muestra sale sin etiquetas, estratificada y reproducible; la
-vuelta solo manda lo etiquetado, valida todo antes de mandar nada y no
-convierte una fila sin etiqueta en un negativo. Las pruebas del SQL usan
-Postgres (`tmp_db`); las del formato, no.
+La muestra sale sin etiquetas, estratificada y reproducible; la vuelta solo manda
+lo etiquetado, valida todo antes de mandar nada y no convierte una fila sin
+etiqueta en un negativo.
 """
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import pytest
 
-_RUTA = Path(__file__).resolve().parents[1] / "scripts" / "muestra_etiquetado_ti.py"
+from db.repositories import muestra_etiquetado as repo
+from scripts import muestra_etiquetado_ti as script
+from services.ml.muestra_estratificada import repartir_cuotas
+
 _ETIQUETAS = ["SAP", "MICROSOFT", "CLOUD_INFRA"]
 
 
-def _script() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("muestra_etiquetado_ti", _RUTA)
-    assert spec is not None and spec.loader is not None
-    modulo = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = modulo
-    spec.loader.exec_module(modulo)
-    return modulo
-
-
-def _fila(id_externo: str = "EXP-1", **extra: Any) -> dict[str, Any]:
-    return {
+def _registro(id_externo: str = "EXP-1", **etiqueta: Any) -> dict[str, Any]:
+    fila = {
         "id_externo": id_externo,
         "estrato": "placsp|72|kw|2025",
         "fuente": "placsp",
@@ -40,54 +30,37 @@ def _fila(id_externo: str = "EXP-1", **extra: Any) -> dict[str, Any]:
         "cpv": "72267000",
         "organo_contratacion": "Ayuntamiento",
         "url": "https://contrataciondelestado.es/x",
-        **extra,
     }
+    return script.registro_sin_etiqueta(fila) | etiqueta
 
 
-# ── Formato (sin BD) ───────────────────────────────────────────────────────
-
-
-def test_registro_sale_sin_etiqueta() -> None:
-    mod = _script()
-    registro = mod.registro_sin_etiqueta(_fila())
+def test_el_registro_sale_sin_etiqueta_y_no_se_manda() -> None:
+    registro = _registro()
     assert registro["es_ti"] is None
     assert registro["tecnologia"] is None
     assert registro["tecnologias_secundarias"] == []
-    campos = {"es_ti", "tecnologia", "tecnologias_secundarias", "nota", "etiquetado_por"}
-    assert campos <= set(registro)
+    assert {"nota", "etiquetado_por"} <= set(registro)
     # Ni la etiqueta de las reglas ni la probabilidad del modelo: se etiqueta leyendo.
     assert "tecnologia_reglas" not in registro and "ml_proba" not in registro
+    assert script.cuerpo_feedback(registro, _ETIQUETAS) is None
 
 
 def test_escribir_y_leer_ida_y_vuelta(tmp_path: Path) -> None:
-    mod = _script()
     salida = tmp_path / "m.jsonl"
-    n = mod.escribir_muestra(
-        [mod.registro_sin_etiqueta(_fila("A")), mod.registro_sin_etiqueta(_fila("B"))],
-        salida,
-        meta="total=2",
-    )
-    assert n == 2
+    assert script.escribir_muestra([_registro("A"), _registro("B")], salida, meta="total=2") == 2
     assert salida.read_text(encoding="utf-8").startswith("# Muestra estratificada")
-    assert [r["id_externo"] for r in mod.leer_jsonl(salida)] == ["A", "B"]
-
-
-def test_fila_sin_etiqueta_no_se_manda() -> None:
-    mod = _script()
-    assert mod.cuerpo_feedback(mod.registro_sin_etiqueta(_fila()), _ETIQUETAS) is None
+    assert [r["id_externo"] for r in script.leer_jsonl(salida)] == ["A", "B"]
 
 
 def test_cuerpo_de_una_fila_etiquetada() -> None:
-    mod = _script()
-    registro = mod.registro_sin_etiqueta(_fila()) | {
-        "es_ti": True,
-        "tecnologia": "sap",
-        "tecnologias_secundarias": ["microsoft"],
-        "etiquetado_por": "ana",
-        "nota": "ERP",
-    }
-    cuerpo = mod.cuerpo_feedback(registro, _ETIQUETAS)
-    assert cuerpo == {
+    registro = _registro(
+        es_ti=True,
+        tecnologia="sap",
+        tecnologias_secundarias=["microsoft"],
+        etiquetado_por="ana",
+        nota="ERP",
+    )
+    assert script.cuerpo_feedback(registro, _ETIQUETAS) == {
         "expediente": "EXP-1",
         "relevante": True,
         "nota": "[muestra_etiquetado_ti · ana] ERP",
@@ -97,33 +70,22 @@ def test_cuerpo_de_una_fila_etiquetada() -> None:
 
 
 @pytest.mark.parametrize(
-    "cambios",
+    "etiqueta",
     [
         {"es_ti": "si"},
         {"es_ti": True, "tecnologia": "NO_EXISTE"},
         {"es_ti": False, "tecnologia": "SAP"},
     ],
 )
-def test_etiquetas_mal_formadas_se_rechazan(cambios: dict[str, Any]) -> None:
-    mod = _script()
-    with pytest.raises(mod.EtiquetaInvalida):
-        mod.cuerpo_feedback(mod.registro_sin_etiqueta(_fila()) | cambios, _ETIQUETAS)
-
-
-def test_importar_valida_todo_antes_de_mandar_nada() -> None:
-    mod = _script()
+def test_una_etiqueta_mal_formada_se_rechaza_antes_de_mandar_nada(etiqueta: dict) -> None:
     enviados: list[dict[str, Any]] = []
-    registros = [
-        mod.registro_sin_etiqueta(_fila("A")) | {"es_ti": True},
-        mod.registro_sin_etiqueta(_fila("B")) | {"es_ti": "quizá"},
-    ]
-    with pytest.raises(mod.EtiquetaInvalida):
-        mod.importar(registros, _ETIQUETAS, lambda c, k: enviados.append(c) or 201, semilla="s")
+    registros = [_registro("A", es_ti=True), _registro("B", **etiqueta)]
+    with pytest.raises(script.EtiquetaInvalida):
+        script.importar(registros, _ETIQUETAS, lambda c, _k: enviados.append(c) or 201, semilla="s")
     assert enviados == []
 
 
 def test_importar_cuenta_enviadas_sin_etiqueta_y_fallidas() -> None:
-    mod = _script()
     claves: list[str] = []
 
     def enviar(cuerpo: dict[str, Any], clave: str) -> int:
@@ -131,44 +93,31 @@ def test_importar_cuenta_enviadas_sin_etiqueta_y_fallidas() -> None:
         return 201 if cuerpo["expediente"] != "C" else 500
 
     registros = [
-        mod.registro_sin_etiqueta(_fila("A")) | {"es_ti": True, "tecnologia": "SAP"},
-        mod.registro_sin_etiqueta(_fila("B")),
-        mod.registro_sin_etiqueta(_fila("C")) | {"es_ti": False},
+        _registro("A", es_ti=True, tecnologia="SAP"),
+        _registro("B"),
+        _registro("C", es_ti=False),
     ]
-    resumen = mod.importar(registros, _ETIQUETAS, enviar, semilla="s")
+    resumen = script.importar(registros, _ETIQUETAS, enviar, semilla="s")
     assert resumen == {"enviadas": 1, "sin_etiqueta": 1, "fallidas": 1}
     assert len(set(claves)) == 2
 
 
-# ── SQL (Postgres) ─────────────────────────────────────────────────────────
-
-
-def _insertar(
-    id_externo: str, *, fuente: str, cpv: str | None, tecnologia: str | None, fecha: str | None
-) -> None:
-    from db.database import connect
-
-    with connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones "
-            "(id_externo, titulo, descripcion, fuente, cpv, tecnologia, fecha_publicacion, "
-            "fecha_extraccion) VALUES (%s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)",
-            (id_externo, f"Contrato {id_externo}", "texto", fuente, cpv, tecnologia, fecha),
-        )
-
-
-def test_estratos_y_seleccion_reproducible(tmp_db: Any) -> None:
-    from db.database import connect
-    from db.repositories import muestra_etiquetado as repo
-    from services.ml.muestra_estratificada import repartir_cuotas
-
-    for i in range(6):
-        _insertar(f"P72-{i}", fuente="placsp", cpv="72267000", tecnologia="SAP", fecha="2025-02-01")
-    _insertar("TED-48", fuente="ted", cpv="48000000", tecnologia=None, fecha="2024-05-01")
-    _insertar("BULK-OLD", fuente="bulk_202001", cpv=None, tecnologia=None, fecha="2019-05-01")
-    _insertar("PSCP-SF", fuente="pscp", cpv="72000000", tecnologia=None, fecha=None)
-    _insertar("DUP", fuente="placsp", cpv="72267000", tecnologia="SAP", fecha="2025-02-01")
-    with connect() as c:
+def test_estratos_y_seleccion_reproducible(db: Any) -> None:
+    p72 = ("placsp", "72267000", "SAP", "2025-02-01")
+    filas = [(f"P72-{i}", *p72) for i in range(6)] + [
+        ("TED-48", "ted", "48000000", None, "2024-05-01"),
+        ("BULK-OLD", "bulk_202001", None, None, "2019-05-01"),
+        ("PSCP-SF", "pscp", "72000000", None, None),
+        ("DUP", *p72),
+    ]
+    with db.connect() as c:
+        for fila in filas:
+            c.execute(
+                "INSERT INTO licitaciones (id_externo, fuente, cpv, tecnologia, "
+                "fecha_publicacion, titulo, descripcion, fecha_extraccion) "
+                "VALUES (%s, %s, %s, %s, %s, 'Contrato', 'texto', CURRENT_TIMESTAMP)",
+                fila,
+            )
         c.execute(
             "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, status) "
             "VALUES ('DUP', 'P72-0', 'confirmed')"

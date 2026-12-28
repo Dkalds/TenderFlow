@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -17,17 +18,23 @@ from db import informe_mensual as sql
 from db import registros_mantenimiento as registros
 from db import simulacro as sql_simulacro
 from db.database import connect
+from llm.budget import BudgetGuard
 from observability.ops_events import flush_events, record_event
 from scheduler import healthcheck
 from scheduler.jobs import informe_mensual as informe
 from scheduler.jobs.informe_mensual import Metrica
 from scripts import simulacro_restauracion as simulacro
+from tests.escenarios import sembrar_licitacion
 
 _AHORA = datetime(2026, 12, 2, 2, 41, tzinfo=UTC)
 _WORKFLOW = Path(__file__).parents[1] / ".github/workflows/mantenimiento-mensual.yml"
+_LOCAL = "postgresql://u:p@localhost:5432"
 
 
-# ── registros_mantenimiento ─────────────────────────────────────────────────
+def _respuesta_https(*trozos: bytes) -> MagicMock:
+    respuesta = MagicMock()
+    respuesta.__enter__.return_value.iter_content.return_value = list(trozos)
+    return respuesta
 
 
 def test_repetir_un_periodo_lo_reescribe_y_se_compara_con_el_anterior(tmp_db) -> None:
@@ -44,10 +51,11 @@ def test_repetir_un_periodo_lo_reescribe_y_se_compara_con_el_anterior(tmp_db) ->
     assert (anterior.periodo, anterior.datos) == ("2026-10", {"metricas": {"bd_mb": 10}})
 
 
-# ── Informe: consultas ──────────────────────────────────────────────────────
+# ── Informe ─────────────────────────────────────────────────────────────────
 
 
-def _ingesta(inicio: datetime, status: str = "ok") -> None:
+def _ingesta(hace: timedelta, status: str = "ok") -> None:
+    inicio = _AHORA - hace
     with connect() as c:
         c.execute(
             "INSERT INTO extraction_runs (run_id, started_at, ended_at, status) "
@@ -65,27 +73,21 @@ def test_la_frescura_es_la_del_peor_momento_y_cuenta_el_tramo_abierto(tmp_db) ->
     desde = _AHORA - timedelta(days=30)
     assert sql.mayor_hueco_de_ingesta_horas(desde, _AHORA) is None
 
-    _ingesta(_AHORA - timedelta(hours=60))
-    _ingesta(_AHORA - timedelta(hours=50), "error")  # no refresca nada
-    _ingesta(_AHORA - timedelta(hours=20))
-    _ingesta(_AHORA - timedelta(days=40), "error")  # fuera de la ventana
+    _ingesta(timedelta(hours=60))
+    _ingesta(timedelta(hours=50), "error")  # no refresca nada
+    _ingesta(timedelta(hours=20))
+    _ingesta(timedelta(days=40), "error")  # fuera de la ventana
 
     assert sql.pasadas_de_ingesta(desde) == (2, 3)
     assert sql.mayor_hueco_de_ingesta_horas(desde, _AHORA) == pytest.approx(40)
-    assert sql.mayor_hueco_de_ingesta_horas(desde, _AHORA + timedelta(hours=40)) == pytest.approx(
-        59
-    )
+    con_tramo_abierto = sql.mayor_hueco_de_ingesta_horas(desde, _AHORA + timedelta(hours=40))
+    assert con_tramo_abierto == pytest.approx(59)
 
 
 def test_la_cobertura_de_importe_es_la_de_lo_abierto(tmp_db) -> None:
     filas = [("a", "PUB", 100.0), ("b", "PUB", None), ("c", "RES", None), ("d", "ADJ", 5.0)]
-    with connect() as c:
-        for id_externo, estado, importe in filas:
-            c.execute(
-                "INSERT INTO licitaciones (id_externo, titulo, estado, importe, fecha_extraccion) "
-                "VALUES (%s, 'Sintética', %s, %s, '2026-12-01T00:00:00+00:00')",
-                (id_externo, estado, importe),
-            )
+    for id_externo, estado, importe in filas:
+        sembrar_licitacion(id_externo, "Sintética", estado=estado, importe=importe)
 
     assert sql.cobertura_de_importe() == (1, 2)
 
@@ -103,9 +105,6 @@ def test_cuenta_los_eventos_de_su_tipo_en_la_ventana(tmp_db) -> None:
     assert sql.tamano_bd_bytes() > 0
 
 
-# ── Informe: composición ────────────────────────────────────────────────────
-
-
 def test_lo_que_no_se_midio_sale_sin_medir_y_lo_que_esta_fuera_primero() -> None:
     anterior = registros.Registro("2026-10", _AHORA, True, None, {"metricas": {"bd_mb": 8584}})
     asunto, texto, html = informe.componer(
@@ -119,8 +118,7 @@ def test_lo_que_no_se_midio_sale_sin_medir_y_lo_que_esta_fuera_primero() -> None
     )
 
     assert asunto == "TenderFlow 2026-11: 1 fuera de objetivo"
-    lineas = [li for li in texto.splitlines() if li][1:]
-    assert lineas == [
+    assert [li for li in texto.splitlines() if li][1:] == [
         "Frescura | 40,5 h | ≤ 36 h | FUERA",
         "Tamaño de la base | 12.610 MB | +4.026",
         "Factura de Render | sin medir | panel <Billing>",
@@ -129,24 +127,22 @@ def test_lo_que_no_se_midio_sale_sin_medir_y_lo_que_esta_fuera_primero() -> None
     assert "panel &lt;Billing&gt;" in html
 
 
-def test_un_gasto_llm_a_cero_no_se_da_por_gratis(monkeypatch) -> None:
-    monkeypatch.setattr(settings, "REDIS_URL", "redis://localhost:1/0")
-    for gasto, esperado in ((0.0, (None, None)), (12.345, (12.35, True)), (80.0, (80.0, False))):
-        with patch("llm.budget.BudgetGuard.spent", return_value=gasto):
-            (metrica,) = informe._gasto_llm(informe._mes_cerrado(_AHORA))
-        assert (metrica.valor, metrica.cumple) == esperado
-
-
-def test_el_gasto_que_se_pide_es_el_del_mes_que_cierra(monkeypatch) -> None:
-    from llm.budget import BudgetGuard
-
+@pytest.mark.parametrize(
+    ("gasto", "valor", "cumple"),
+    [(0.0, None, None), (12.345, 12.35, True), (80.0, 80.0, False)],
+)
+def test_el_gasto_llm_es_el_del_mes_que_cierra_y_a_cero_no_se_da_por_gratis(
+    monkeypatch, gasto: float, valor: float | None, cumple: bool | None
+) -> None:
     claves: list[str] = []
     monkeypatch.setattr(settings, "REDIS_URL", "redis://localhost:1/0")
     monkeypatch.setattr(
-        BudgetGuard, "spent", lambda self, ventana: claves.append(self._key(ventana)) or 0.0
+        BudgetGuard, "spent", lambda self, ventana: claves.append(self._key(ventana)) or gasto
     )
-    informe._gasto_llm(informe._mes_cerrado(_AHORA))
 
+    (metrica,) = informe._gasto_llm(informe._mes_cerrado(_AHORA))
+
+    assert (metrica.valor, metrica.cumple) == (valor, cumple)
     assert claves[0].endswith(":monthly:2026-11")
 
 
@@ -156,11 +152,7 @@ def test_la_factura_de_vercel_suma_los_cargos_y_sin_token_no_se_mide(monkeypatch
 
     monkeypatch.setattr(settings, "VERCEL_TOKEN", SecretStr("t0k3n"))
     monkeypatch.setattr(settings, "VERCEL_TEAM_ID", "team_x")
-    respuesta = MagicMock()
-    respuesta.__enter__.return_value.iter_content.return_value = [
-        b'{"BilledCost": 12.5}\n{"Bill',
-        b'edCost": "7.25"}\n',
-    ]
+    respuesta = _respuesta_https(b'{"BilledCost": 12.5}\n{"Bill', b'edCost": "7.25"}\n')
     with patch.object(informe, "pinned_https_request", return_value=respuesta) as peticion:
         assert informe._vercel(cierre)[0].valor == 19.75
     assert "from=2026-11-01T00:00:00Z&to=2026-12-01T00:00:00Z" in peticion.call_args.args[1]
@@ -244,17 +236,14 @@ def _envejecer(tipo: str, edad: timedelta) -> None:
         )
 
 
-def test_avisa_si_nunca_hubo_simulacro_pero_no_en_una_base_vacia(tmp_db, monkeypatch) -> None:
-    hace_46_dias = datetime.now(UTC) - timedelta(days=46)
-    monkeypatch.setattr(registros, "SIMULACRO_DESDE", hace_46_dias)
+def test_avisa_si_nunca_hubo_simulacro_vencido_el_plazo_y_con_corpus(tmp_db, monkeypatch) -> None:
+    """El primer cron es el día 2: hasta que venza el plazo no falta ninguno."""
+    ahora = datetime.now(UTC)
+    monkeypatch.setattr(registros, "SIMULACRO_DESDE", ahora - timedelta(days=46))
     assert _avisos() == ["simulacro_restauracion_nunca"]
     assert _avisos(hay_corpus=False) == []
 
-
-def test_recien_entregado_no_avisa_de_que_nunca_hubo_simulacro(tmp_db, monkeypatch) -> None:
-    """El primer cron es el día 2: hasta que venza el plazo no falta ninguno."""
-    hace_44_dias = datetime.now(UTC) - timedelta(days=44)
-    monkeypatch.setattr(registros, "SIMULACRO_DESDE", hace_44_dias)
+    monkeypatch.setattr(registros, "SIMULACRO_DESDE", ahora - timedelta(days=44))
     assert _avisos() == []
 
     registros.registrar(registros.SIMULACRO, "2027-01-02T02:41:00+00:00", ok=False)
@@ -314,11 +303,21 @@ def test_sin_la_tabla_el_healthcheck_sigue(tmp_db) -> None:
 
 # ── Simulacro ───────────────────────────────────────────────────────────────
 
+#: Columnas de rastro que sí viajan: sin las marcas de duplicado no se reconstruye
+#: `licitaciones_canonicas`. En producción son 4 filas con un número, sin correos.
+_RASTRO_ADMITIDO = {("licitaciones_duplicados", "resolved_by")}
+
 
 def test_no_se_copian_filas_de_personas_ni_de_clientes(tmp_db) -> None:
     """Sobre el esquema real: solo mercado, y nada que cuelgue de algo excluido."""
     with connect() as c:
         estructura = sql_simulacro.leer_estructura(c)
+        # ``ml_feedback.user_id`` no tiene clave foránea: hay que mirar las columnas.
+        columnas = c.execute(
+            "SELECT table_name, column_name FROM information_schema.columns "
+            "WHERE table_schema = current_schema() "
+            r"AND column_name ~ '(^|_)(user_id|user_key|email|by)$'"
+        ).fetchall()
     con_datos = simulacro.tablas_con_datos(estructura)
 
     assert {"licitaciones", "adjudicaciones", "documentos", "alembic_version"} <= con_datos
@@ -328,35 +327,18 @@ def test_no_se_copian_filas_de_personas_ni_de_clientes(tmp_db) -> None:
     for origen, destino in estructura.claves_foraneas:
         assert origen not in con_datos or destino in con_datos, (origen, destino)
 
-
-#: Columnas de rastro que sí viajan: sin las marcas de duplicado no se reconstruye
-#: `licitaciones_canonicas`. En producción son 4 filas con un número, sin correos.
-_RASTRO_ADMITIDO = {("licitaciones_duplicados", "resolved_by")}
-
-
-def test_ninguna_tabla_copiada_apunta_quien_hizo_algo(tmp_db) -> None:
-    """``ml_feedback.user_id`` no tiene clave foránea: hay que mirar las columnas."""
-    with connect() as c:
-        con_datos = simulacro.tablas_con_datos(sql_simulacro.leer_estructura(c))
-        columnas = c.execute(
-            "SELECT table_name, column_name FROM information_schema.columns "
-            "WHERE table_schema = current_schema() "
-            r"AND column_name ~ '(^|_)(user_id|user_key|email|by)$'"
-        ).fetchall()
-
     rastro = {(str(t), str(col)) for t, col in columnas}
     assert ("ml_feedback", "user_id") in rastro
     assert {(t, col) for t, col in rastro if t in con_datos} == _RASTRO_ADMITIDO
 
 
 def test_la_foto_y_las_vistas_se_leen_de_una_base_real(tmp_db) -> None:
-    with connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones "
-            "(id_externo, titulo, importe, inclusion_reason, fecha_extraccion) "
-            "VALUES ('a', 'Servicio sintético de mantenimiento de aplicaciones', 1000, "
-            "'cpv_ti_universe', '2026-12-01T00:00:00+00:00')"
-        )
+    sembrar_licitacion(
+        "a",
+        "Servicio sintético de mantenimiento de aplicaciones",
+        inclusion_reason="cpv_ti_universe",
+        fecha_extraccion="2026-12-01T00:00:00+00:00",
+    )
 
     foto = sql_simulacro.en_origen(lambda c: sql_simulacro.fotografiar(c, ["licitaciones"]))
     assert foto.filas == {"licitaciones": 1}
@@ -371,29 +353,26 @@ def test_la_foto_y_las_vistas_se_leen_de_una_base_real(tmp_db) -> None:
     assert "empresas_agregados" not in llenas
 
 
+def _estructura(**campos: tuple[str, ...]) -> sql_simulacro.Estructura:
+    vacia: dict[str, Any] = dict.fromkeys(("tablas", "claves_foraneas", "extensiones", "roles"), ())
+    return sql_simulacro.Estructura(**(vacia | campos))
+
+
 def test_el_destino_recibe_solo_los_roles_que_le_faltan(tmp_db) -> None:
     ejecutadas: list[str] = []
-
-    class Destino:
-        def __init__(self, conn: Any) -> None:
-            self._conn = conn
-
-        def execute(self, consulta: str) -> Any:
-            if not consulta.startswith("SELECT"):
-                ejecutadas.append(consulta)
-                return None
-            return self._conn.execute(consulta)
-
     with connect() as c:
         actual = c.execute("SELECT current_user").fetchone()[0]
+
+        def execute(consulta: str) -> Any:
+            return (
+                c.execute(consulta)
+                if consulta.startswith("SELECT")
+                else ejecutadas.append(consulta)
+            )
+
         sql_simulacro.preparar_destino(
-            Destino(c),  # type: ignore[arg-type]
-            sql_simulacro.Estructura(
-                tablas=(),
-                claves_foraneas=(),
-                extensiones=("vector",),
-                roles=("public", actual, "rol_que_no_existe"),
-            ),
+            SimpleNamespace(execute=execute),  # type: ignore[arg-type]
+            _estructura(extensiones=("vector",), roles=("public", actual, "rol_que_no_existe")),
         )
 
     assert ejecutadas == [
@@ -403,12 +382,7 @@ def test_el_destino_recibe_solo_los_roles_que_le_faltan(tmp_db) -> None:
 
 
 def test_una_tabla_sin_clasificar_no_viaja() -> None:
-    estructura = sql_simulacro.Estructura(
-        tablas=("licitaciones", "recien_creada", "users"),
-        claves_foraneas=(),
-        extensiones=(),
-        roles=(),
-    )
+    estructura = _estructura(tablas=("licitaciones", "recien_creada", "users"))
     assert simulacro.tablas_con_datos(estructura) == {"licitaciones"}
 
 
@@ -430,23 +404,17 @@ def test_comparar_tolera_la_ingesta_y_ve_lo_que_falta() -> None:
 
 
 @pytest.mark.parametrize(
-    "destino",
+    ("origen", "destino", "motivo"),
     [
-        "postgresql://u:p@db.example.com:5432/simulacro",
-        "postgresql://u:p@localhost:5432/produccion",
+        (f"{_LOCAL}/produccion", "postgresql://u:p@db.example.com:5432/simulacro", "local"),
+        (f"{_LOCAL}/produccion", f"{_LOCAL}/produccion", "la misma base"),
+        ("postgresql://u:p@pooler.example.com:6543/postgres", f"{_LOCAL}/simulacro", "6543"),
     ],
+    ids=["destino-remoto", "la-misma-base", "pooler-de-transaccion"],
 )
-def test_el_destino_solo_puede_ser_local_y_otra_base(destino: str) -> None:
-    with pytest.raises(SystemExit):
-        simulacro.comprobar_destino("postgresql://u:p@localhost:5432/produccion", destino)
-
-
-def test_el_pooler_de_transaccion_no_sirve_para_copiar() -> None:
-    with pytest.raises(SystemExit, match="6543"):
-        simulacro.comprobar_destino(
-            "postgresql://u:p@pooler.example.com:6543/postgres",
-            "postgresql://u:p@localhost:5432/simulacro",
-        )
+def test_no_se_copia_entre_bases_que_no_valen(origen: str, destino: str, motivo: str) -> None:
+    with pytest.raises(SystemExit, match=motivo):
+        simulacro.comprobar_destino(origen, destino)
 
 
 def test_los_errores_que_se_publican_no_llevan_valores() -> None:
@@ -463,25 +431,31 @@ def test_los_errores_que_se_publican_no_llevan_valores() -> None:
     assert "Persona" not in publicado
 
 
-def _copias(cuerpo: object) -> dict[str, object]:
-    respuesta = MagicMock()
-    respuesta.__enter__.return_value.iter_content.return_value = [json.dumps(cuerpo).encode()]
+def _copia(fecha: str, estado: str = "COMPLETED") -> dict[str, str]:
+    return {"inserted_at": fecha, "status": estado}
+
+
+@pytest.mark.parametrize(
+    ("cuerpo", "estado"),
+    [
+        ({"backups": [_copia("2026-12-01T03:00:00Z")]}, "recientes"),
+        ({"backups": [_copia("2026-11-20T03:00:00Z")]}, "viejas"),
+        ({"backups": [_copia("2026-12-01T03:00:00Z", "FAILED")], "pitr_enabled": False}, "ninguna"),
+        (
+            {"physical_backup_data": {"latest_physical_backup_date_unix": _AHORA.timestamp()}},
+            "recientes",
+        ),
+        (["otra forma"], "sin_medir"),
+    ],
+)
+def test_las_copias_de_supabase_se_leen_o_se_declaran_sin_medir(cuerpo: Any, estado: str) -> None:
     origen = f"postgresql://postgres.{'a' * 20}:p@pooler.example.com:5432/postgres"
+    respuesta = _respuesta_https(json.dumps(cuerpo).encode())
     with patch.object(simulacro, "pinned_https_request", return_value=respuesta):
-        return simulacro.copias_del_proveedor(origen, "t0k3n", _AHORA)
+        assert simulacro.copias_del_proveedor(origen, "t0k3n", _AHORA)["estado"] == estado
 
 
-def test_las_copias_de_supabase_se_leen_o_se_declaran_sin_medir() -> None:
-    def copia(fecha: str, estado: str = "COMPLETED") -> dict[str, str]:
-        return {"inserted_at": fecha, "status": estado}
-
-    assert _copias({"backups": [copia("2026-12-01T03:00:00Z")]})["estado"] == "recientes"
-    assert _copias({"backups": [copia("2026-11-20T03:00:00Z")]})["estado"] == "viejas"
-    fallida = copia("2026-12-01T03:00:00Z", "FAILED")
-    assert _copias({"backups": [fallida], "pitr_enabled": False})["estado"] == "ninguna"
-    fisica = {"physical_backup_data": {"latest_physical_backup_date_unix": _AHORA.timestamp()}}
-    assert _copias(fisica)["estado"] == "recientes"
-    assert _copias(["otra forma"])["estado"] == "sin_medir"
+def test_sin_token_las_copias_de_supabase_no_se_miden() -> None:
     assert simulacro.copias_del_proveedor("postgresql://u@localhost/x", "", _AHORA) == {
         "estado": "sin_medir",
         "motivo": "falta SUPABASE_ACCESS_TOKEN",
@@ -505,7 +479,7 @@ def test_el_postgres_del_simulacro_no_escribe_filas_en_el_log_del_job() -> None:
 
 def test_sin_donde_anotarlo_no_copia_nada(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "DATABASE_URL", SecretStr("postgresql://u:p@db.example/prod"))
-    monkeypatch.setenv("SIMULACRO_DATABASE_URL", "postgresql://u:p@localhost:5432/simulacro")
+    monkeypatch.setenv("SIMULACRO_DATABASE_URL", f"{_LOCAL}/simulacro")
     with (
         patch.object(registros, "ultimo", side_effect=RuntimeError("falta la tabla")),
         patch.object(simulacro, "simular") as simular,
