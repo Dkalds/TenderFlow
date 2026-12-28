@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
  * Por qué no un `TooltipTrigger` a secas
  * ---------------------------------------
  * `title=` no se ve con teclado ni en táctil y el lector lo anuncia a medias,
- * así que se retira (regla ESLint `deudaTitleNativo`, a cero). Pero el paso
+ * así que se retira (regla de lint `deudaTitleNativo`, a cero). Pero el paso
  * obvio —envolver cada celda en un disparador focusable— mete **una parada de
  * tabulación por celda**: una tabla de 25 filas con dos textos truncados son 50
  * paradas más antes de llegar a la paginación, y un heatmap de un año, 365.

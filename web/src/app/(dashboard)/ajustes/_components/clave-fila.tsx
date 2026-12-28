@@ -67,6 +67,7 @@ export function ClaveFila({
   children?: React.ReactNode;
 }) {
   const [dialogo, setDialogo] = React.useState<"rotar" | "revocar" | null>(null);
+  // eslint-disable-next-line react-hooks/purity -- la caducidad se mide contra ahora
   const estado = estadoDe(clave, new Date());
   const cerrar = (abierto: boolean) => {
     if (!abierto) setDialogo(null);

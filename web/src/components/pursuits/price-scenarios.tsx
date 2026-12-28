@@ -21,7 +21,7 @@ const names = {
   competitivo: "Competitivo",
 } as const;
 
-// Formato compartido: ver `no-restricted-syntax` en eslint.config.mjs.
+// Formato compartido: ver `no-restricted-syntax` en oxlint.config.ts.
 const eur = (value: number): string => formatCurrency(value);
 
 const percent = (value: number): string => formatPercent(value * 100);

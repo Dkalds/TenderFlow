@@ -7,7 +7,7 @@
  * Los controles no llevan texto visible y sí `aria-label` + `Tooltip`: sin
  * etiqueta accesible un lector de pantalla anuncia «botón» varias veces seguidas
  * y no hay forma de saber cuál elimina. La regla `jsx-a11y/
- * control-has-associated-label` de `eslint.config.mjs` lo bloquea en CI
+ * control-has-associated-label` de `oxlint.config.ts` lo bloquea en CI
  * precisamente por esto.
  *
  * Eliminar pide confirmación en la propia tarjeta: borrar no se deshace, y la

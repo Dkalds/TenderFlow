@@ -57,7 +57,8 @@ function redirectToLogin(): void {
   if (typeof window === "undefined") return;
   if (window.location.pathname === "/login") return;
   const destino = window.location.pathname + window.location.search;
-  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- el 401 cierra la sesión: recarga completa para tirar la caché de React Query de la sesión caducada
+  // El 401 cierra la sesión: recarga completa para tirar la caché de React Query
+  // de la sesión caducada.
   window.location.href = `/login?redirect=${encodeURIComponent(destino)}`;
 }
 
@@ -302,7 +303,7 @@ export async function errorDeRespuesta(res: Response, metodo: string, url: strin
  * `fetchWithAuth` cierra con `res.json()`, así que un endpoint binario
  * —`GET /me/data` devuelve el ZIP del export RGPD— no puede pasar por él. Sin
  * este helper el único camino era un `fetch` crudo dentro de la página, que es
- * justo lo que prohíbe la regla `no-restricted-syntax` de `eslint.config.mjs`:
+ * justo lo que prohíbe la regla `no-restricted-syntax` de `oxlint.config.ts`:
  * sin redirección a login en 401 y sin `ApiError` normalizado.
  *
  * No emite telemetría a propósito: las descargas de datos personales son un

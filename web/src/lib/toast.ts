@@ -12,7 +12,7 @@
  *
  * Lo único que cambia es que no devuelve el id del aviso: nadie lo usaba.
  * Fuera de este módulo y del `Toaster`, importar `sonner` lo prohíbe la regla
- * `no-restricted-imports` de `web/eslint.config.mjs`.
+ * `no-restricted-imports` de `web/oxlint.config.ts`.
  */
 import type { toast as ToastSonner } from "sonner";
 

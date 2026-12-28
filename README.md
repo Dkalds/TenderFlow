@@ -347,7 +347,7 @@ pisos por módulo (`scripts/check_coverage_per_module.py`).
 Para cambios en `web/`:
 
 ```bash
-make web-lint           # bun lint, con las reglas de web/eslint.config.mjs
+make web-lint           # bun lint, con las reglas de web/oxlint.config.ts
 make web-typecheck      # bun check
 make web-test           # bun test --parallel
 make web-test-coverage  # Vitest con los umbrales de cobertura que aplica CI

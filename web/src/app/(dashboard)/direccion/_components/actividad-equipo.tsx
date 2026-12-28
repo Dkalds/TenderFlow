@@ -120,6 +120,7 @@ export function ActividadEquipo({ organizationId }: { organizationId: Organizaci
     () => feed.data?.pages.flatMap((pagina) => pagina.items ?? []) ?? [],
     [feed.data],
   );
+  // eslint-disable-next-line react-hooks/purity -- «Hoy» y «Ayer» se cuentan desde el día en curso
   const dias = React.useMemo(() => agruparPorDia(items, new Date(), (item) => item.cuando), [items]);
 
   return (

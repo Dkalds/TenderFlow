@@ -72,7 +72,8 @@ function DeleteAccountCard({ email }: { email: string }) {
   const matches = confirmation.trim().toLowerCase() === email.toLowerCase();
 
   const salir = () => {
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa a propósito: la cuenta ya no existe y la caché de React Query y el SessionProvider tienen que arrancar sin sesión
+    // Recarga completa a propósito: la cuenta ya no existe y la caché de React
+    // Query y el `SessionProvider` tienen que arrancar sin sesión.
     window.location.href = "/login";
   };
 

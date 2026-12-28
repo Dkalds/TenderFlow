@@ -4,7 +4,7 @@
  * Piezas de presentación de la ficha de empresa.
  *
  * Salieron de `empresa-perfil.tsx` cuando ese fichero llegó a 333 líneas y el
- * límite `max-lines` de `eslint.config.mjs` (S7.1 del plan 2026-09 v2) lo dejó
+ * límite `max-lines` de `oxlint.config.ts` (S7.1 del plan 2026-09 v2) lo dejó
  * en rojo. La frontera no es arbitraria: aquí queda lo que solo sabe pintar
  * —no consulta nada, no tiene estado y recibe todo por props— y allí se queda
  * la ficha, que es quien compone y decide.

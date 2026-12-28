@@ -20,6 +20,7 @@ function amountDelta(current: number, previous: number): number | null {
 export function CompanyYearTrend({ rows, compact = false }: CompanyYearTrendProps) {
   const sorted = [...rows].sort((a, b) => a.anio - b.anio);
   const maxAmount = Math.max(...sorted.map((row) => row.importe), 1);
+  // eslint-disable-next-line react-hooks/purity -- el año en curso
   const currentYear = new Date().getFullYear();
 
   if (sorted.length === 0) {

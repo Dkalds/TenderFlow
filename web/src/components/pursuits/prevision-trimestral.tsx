@@ -38,6 +38,7 @@ export function SupuestosEtapas({
 
 export function PrevisionTrimestral({
   prevision,
+  // eslint-disable-next-line react-hooks/purity -- el trimestre en curso
   ahora = new Date(),
 }: {
   prevision: TrimestrePrevision[];

@@ -77,19 +77,21 @@ Equivalentes desde la raíz: `make web-test-e2e`, `make web-test-e2e-ui`.
 ## Calidad de código
 
 ```bash
-npm run lint        # bun lint, con las reglas de eslint.config.mjs
+npm run lint        # bun lint, con las reglas de oxlint.config.ts
 npm run typecheck   # bun check
 npm run format      # bun fmt, con las opciones de .prettierrc.json
 ```
 
 Equivalentes desde la raíz: `make web-lint`, `make web-typecheck`.
 
-Hay dos TypeScript instalados. `npx tsc` es la 7 (`@typescript/native`, alias de
-`typescript`); ningún script la usa, porque los tipos los comprueba `bun check`.
-El paquete `typescript` es un alias de `@typescript/typescript6`: lo importan
-`typescript-eslint`, `openapi-typescript`, Stryker y `voz-de-la-interfaz.test.ts`,
-que necesitan la API que la 7 no trae, y lo usa el chequeo de tipos de
-`next build`. El alias se quita cuando ninguno de ellos necesite esa API.
+`typescript` es la 7: la usan `npx tsc` y el chequeo de tipos de `next build`
+(`npm run typecheck` va con `bun check`). La 7 no trae la API de JavaScript del
+compilador, y `openapi-typescript` la necesita: los scripts `codegen*` corren con
+el alias `typescript-5` ([`scripts/typescript-5.mjs`](scripts/typescript-5.mjs)).
+
+ESLint no está instalado: sus reglas van dentro de Bun. `oxlint.config.ts` se
+llama así porque es el formato que Bun lee; oxlint tampoco se instala. Los
+comentarios `eslint-disable` siguen valiendo.
 
 ## Invariantes del frontend
 
