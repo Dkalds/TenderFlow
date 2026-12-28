@@ -647,25 +647,3 @@ def tune_threshold_on_golden(
     out["tune_reliable"] = len(examples) >= MIN_TUNE_EXAMPLES
     log.info("ml_eval.golden_threshold_tuned", **out)
     return out
-
-
-__all__ = [
-    "MIN_HOLDOUT_EXAMPLES",
-    "MIN_TUNE_EXAMPLES",
-    "SPLIT_HOLDOUT",
-    "SPLIT_TUNE",
-    "UMBRAL_CLAMP",
-    "UMBRAL_PASO",
-    "GoldenEvalResult",
-    "GoldenExample",
-    "UmbralBootstrap",
-    "asignar_splits",
-    "elegir_umbral",
-    "evaluate_classifier",
-    "evaluate_probas",
-    "filtrar_split",
-    "load_golden_set",
-    "metricas_operativas",
-    "tune_threshold_on_golden",
-    "umbral_bootstrap",
-]

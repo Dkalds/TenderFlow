@@ -548,7 +548,7 @@ def test_pursuit_tasks_acota_por_pursuit_id_y_enmascara_export_rgpd() -> None:
     with (
         patch.object(svc_mod, "alcance_resuelto", _alcance),
         patch.object(svc_mod, "_require_pursuit"),
-        patch.object(svc_mod, "_sincronizar_next_action"),
+        patch.object(svc_mod, "sincronizar_next_action"),
         patch.object(svc_mod._repo, "delete", return_value=True) as borrar,
     ):
         svc_mod.delete_task(7, 99, 12, organization_id=5)

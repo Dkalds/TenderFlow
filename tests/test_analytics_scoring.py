@@ -23,7 +23,8 @@ import pandas as pd
 import pytest
 
 import services.analytics.scoring as sc_mod
-from services.analytics.scoring import _effective_weights, score_dataframe
+from services.analytics._scoring_core import _effective_weights
+from services.analytics.scoring import score_dataframe
 from services.analytics.scoring_signals import (
     CompetenciaStats,
     ImportePercentiles,
@@ -330,7 +331,6 @@ def test_competencia_neutral_sin_datos():
     assert opp.desglose["competencia"] < opp.desglose["competencia"] * 2  # sanity
     # Lo importante: siempre menor que el maximo posible (peso efectivo)
     from config import settings
-    from services.analytics.scoring import _effective_weights
 
     eff = _effective_weights(
         dict(settings.SCORING_WEIGHTS), list(settings.SCORING_AFINIDAD_KEYWORDS)
@@ -394,7 +394,6 @@ def test_margen_sin_prediccion_flag():
     opp = res.opportunities[0]
     # Neutro = 50% del peso efectivo de margen (puede ser redistribuido si no hay afinidad)
     from config import settings
-    from services.analytics.scoring import _effective_weights
 
     eff = _effective_weights(
         dict(settings.SCORING_WEIGHTS), list(settings.SCORING_AFINIDAD_KEYWORDS)

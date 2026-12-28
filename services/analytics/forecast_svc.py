@@ -17,8 +17,9 @@ from datetime import UTC, date, datetime, timedelta
 import pandas as pd
 from pydantic import BaseModel, Field, TypeAdapter
 
-from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
+from db.repositories.aggregates import AggregateRepository
 from observability.logging import get_logger
+from services.analytics._comun import filas_sin_nulos, to_repo_filters
 from services.analytics.forecast import (
     BANDA_SIGMAS,
     build_forecast_df,
@@ -180,19 +181,6 @@ class EstacionalidadOrganoResult(BaseModel):
     meses: list[EstacionalidadMes] = Field(default_factory=list)
 
 
-def _to_repo_filters(filters: object) -> LicitacionesFilters:
-    fecha_desde = getattr(filters, "fecha_desde", None)
-    fecha_hasta = getattr(filters, "fecha_hasta", None)
-    return LicitacionesFilters(
-        fecha_desde=fecha_desde.isoformat() if fecha_desde else None,
-        fecha_hasta=fecha_hasta.isoformat() if fecha_hasta else None,
-        ccaa=getattr(filters, "ccaa", None),
-        tecnologia=getattr(filters, "tecnologia", None),
-        organo=getattr(filters, "organo", None),
-        cpv=getattr(filters, "cpv", None),
-    )
-
-
 def _ordinal_mes(mes_iso: str) -> int | None:
     """``YYYY-MM`` → índice absoluto de mes; ``None`` si el bucket no lo es.
 
@@ -232,7 +220,7 @@ def get_forecast_volume(filters: ForecastFilters) -> ForecastVolumeResult:
 
 def _calcular_prevision(filters: ForecastFilters) -> ForecastVolumeResult:
     log.info("analytics_forecast_volume_start", filters=filters.model_dump(exclude_none=True))
-    monthly = _repo.forecast_monthly(_to_repo_filters(filters), metric=filters.metric)
+    monthly = _repo.forecast_monthly(to_repo_filters(filters), metric=filters.metric)
     if not monthly:
         return ForecastVolumeResult(cpv=filters.cpv)
 
@@ -317,11 +305,8 @@ def get_estacionalidad_organo(filters: EstacionalidadFilters) -> EstacionalidadO
     fin_ventana = ancla.year * 12 + (ancla.month - 1)
     inicio_ventana = fin_ventana - (ventana - 1)
 
-    # ``_to_repo_filters`` es el mismo traductor del forecast de volumen; aquí
-    # no hay fecha_desde/fecha_hasta que pasar porque la ventana la acota el
-    # propio repositorio por meses.
     rows = _repo.publicaciones_mensuales(
-        _to_repo_filters(filters),
+        to_repo_filters(filters),
         mes_desde=_mes_iso(inicio_ventana),
         mes_hasta=_mes_iso(fin_ventana),
     )
@@ -404,7 +389,7 @@ def get_retendering_forecast(filters: RetenderingFilters) -> RetenderingResult:
        y docs/IMPROVEMENT_BACKLOG.md (Cerrados, 2026-07-20).
     """
     log.info("analytics_retendering_start", filters=filters.model_dump(exclude_none=True))
-    rows = _repo.retendering_universe(_to_repo_filters(filters))
+    rows = _repo.retendering_universe(to_repo_filters(filters))
     if not rows:
         return RetenderingResult()
 
@@ -419,34 +404,21 @@ def get_retendering_forecast(filters: RetenderingFilters) -> RetenderingResult:
         "Mantenimiento"
     )
 
-    adj_rows = _repo.adjudicaciones_para_forecast(
-        [str(i) for i in df["id_externo"].astype(str).tolist()]
-    )
-    adj_df = pd.DataFrame(adj_rows)
+    adj_df = pd.DataFrame(_repo.adjudicaciones_para_forecast(df["id_externo"].astype(str).tolist()))
     if not adj_df.empty:
         adj_df = adj_df.assign(
             fecha_adjudicacion=pd.to_datetime(adj_df["fecha_adjudicacion"], errors="coerce"),
             importe_adjudicado=pd.to_numeric(adj_df["importe_adjudicado"], errors="coerce"),
-            n_ofertas_recibidas=pd.to_numeric(adj_df["n_ofertas_recibidas"], errors="coerce"),
         )
 
-    forecast_df = build_forecast_df(
-        df,
-        adj_df,
-        meses_anticipacion=filters.meses_anticipacion,
-        solo_mantenimiento=filters.solo_mantenimiento,
-    )
+    forecast_df = build_forecast_df(df, adj_df, solo_mantenimiento=filters.solo_mantenimiento)
 
     if forecast_df.empty:
         return RetenderingResult()
 
-    # Filter by horizonte_dias
-    horizonte = filters.horizonte_dias
-    forecast_df = forecast_df[
-        forecast_df["dias_hasta_fin"].notna() & (forecast_df["dias_hasta_fin"] <= horizonte)
-    ]
+    # `<=` descarta también los NaN.
+    forecast_df = forecast_df[forecast_df["dias_hasta_fin"] <= filters.horizonte_dias]
 
-    # Build resumen
     estado_counts = forecast_df["estado_forecast"].value_counts()
     resumen = RetenderingResumen(
         ya_vencido=int(estado_counts.get("Ya vencido", 0)),
@@ -456,35 +428,20 @@ def get_retendering_forecast(filters: RetenderingFilters) -> RetenderingResult:
         mas_doce_m=int(estado_counts.get(">12 meses", 0)),
     )
 
-    entries = []
-    for _, row in forecast_df.iterrows():
-        entries.append(
-            ForecastEntry(
-                id_externo=str(row.get("id_externo", "")),
-                titulo=row.get("titulo") if pd.notna(row.get("titulo")) else None,
-                organo_contratacion=(
-                    row.get("organo_contratacion")
-                    if pd.notna(row.get("organo_contratacion"))
-                    else None
-                ),
-                importe=float(row["importe"]) if pd.notna(row.get("importe")) else None,
-                fecha_fin_estimada=(
-                    row["fecha_fin_estimada"].isoformat()
-                    if pd.notna(row.get("fecha_fin_estimada"))
-                    else None
-                ),
-                dias_hasta_fin=(
-                    int(row["dias_hasta_fin"]) if pd.notna(row.get("dias_hasta_fin")) else None
-                ),
-                estado_forecast=(
-                    str(row["estado_forecast"]) if pd.notna(row.get("estado_forecast")) else None
-                ),
-                adjudicatarios=(
-                    str(row["adjudicatarios"]) if pd.notna(row.get("adjudicatarios")) else None
-                ),
-                baja_pct=(float(row["baja_pct"]) if pd.notna(row.get("baja_pct")) else None),
-            )
+    entries = [
+        ForecastEntry(
+            id_externo=str(row["id_externo"]),
+            titulo=row.get("titulo"),
+            organo_contratacion=row.get("organo_contratacion"),
+            importe=row["importe"],
+            fecha_fin_estimada=fin.isoformat() if (fin := row["fecha_fin_estimada"]) else None,
+            dias_hasta_fin=int(row["dias_hasta_fin"]),  # el filtro de arriba exige notna
+            estado_forecast=row["estado_forecast"],
+            adjudicatarios=row.get("adjudicatarios"),
+            baja_pct=row.get("baja_pct"),
         )
+        for row in filas_sin_nulos(forecast_df)
+    ]
 
     log.info("analytics_retendering_done", entries=len(entries))
     return RetenderingResult(forecast_entries=entries, resumen=resumen)

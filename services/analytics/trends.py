@@ -29,6 +29,7 @@ from db.repositories.aggregates import (
     LicitacionesFilters,
 )
 from observability.logging import get_logger
+from services.analytics._comun import to_repo_filters
 from services.precalculo import PrecalculoPorDimension
 
 log = get_logger(__name__)
@@ -193,22 +194,6 @@ class TrendsResult(BaseModel):
     )
 
 
-def _to_repo_filters(filters: TrendsFilters) -> LicitacionesFilters:
-    return LicitacionesFilters(
-        fecha_desde=filters.fecha_desde.isoformat() if filters.fecha_desde else None,
-        fecha_hasta=filters.fecha_hasta.isoformat() if filters.fecha_hasta else None,
-        ccaa=filters.ccaa,
-        tecnologia=filters.tecnologia,
-        estado=filters.estado,
-        q=filters.q,
-        importe_min=filters.importe_min,
-        importe_max=filters.importe_max,
-        provincia=filters.provincia,
-        procedimiento=filters.procedimiento,
-        solo_abiertas=filters.solo_abiertas,
-    )
-
-
 # ---------------------------------------------------------------------------
 # Internal helpers (roll-up en Python sobre el GROUP BY diario)
 # ---------------------------------------------------------------------------
@@ -286,32 +271,18 @@ def _yoy_from_repo(filters: LicitacionesFilters) -> tuple[float | None, float | 
 
 
 def _build_waterfall(series: list[TrendPoint]) -> list[WaterfallPoint]:
-    """Build waterfall (month-to-month delta) from series."""
-    if not series:
-        return []
-    result: list[WaterfallPoint] = []
-    cumulative = 0
-    prev_count = 0
-    for i, pt in enumerate(series):
-        delta = pt.count - prev_count if i > 0 else pt.count
-        cumulative += delta
-        result.append(WaterfallPoint(period=pt.period, delta=delta, cumulative=cumulative))
-        prev_count = pt.count
-    return result
+    """Diferencia con el periodo anterior; acumular esas diferencias da el propio conteo."""
+    previos = [0, *(pt.count for pt in series)]
+    return [
+        WaterfallPoint(period=pt.period, delta=pt.count - previo, cumulative=pt.count)
+        for pt, previo in zip(series, previos, strict=False)
+    ]
 
 
 def _find_mes_pico(daily: list[DiaImporteFila]) -> MesPico | None:
     """Mes con mayor importe total (primer máximo en caso de empate)."""
-    monthly: dict[str, list[float]] = {}
-    for row in daily:
-        mes = str(row["dia"])[:7]
-        agg = monthly.setdefault(mes, [0, 0.0])
-        agg[0] += int(row["count"])
-        agg[1] += float(row["importe"] or 0)
-    if not monthly:
-        return None
-    best_mes, best = max(monthly.items(), key=lambda kv: kv[1][1])
-    return MesPico(mes=best_mes, importe=best[1], count=int(best[0]))
+    pico = max(_build_series(daily, "month"), key=lambda pt: pt.importe, default=None)
+    return MesPico(mes=pico.period, importe=pico.importe, count=pico.count) if pico else None
 
 
 # ---------------------------------------------------------------------------
@@ -333,7 +304,7 @@ def get_trends(filters: TrendsFilters) -> TrendsResult:
 
 def _calcular_tendencias(filters: TrendsFilters) -> TrendsResult:
     log.info("analytics_trends_start", filters=filters.model_dump(exclude_none=True))
-    repo_filters = _to_repo_filters(filters)
+    repo_filters = to_repo_filters(filters)
 
     daily = _repo.trends_daily(repo_filters)
     series, serie_truncada = _clip_series(_build_series(daily, filters.group_by))

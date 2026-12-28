@@ -11,7 +11,7 @@ def test_log_event_string_detail_writes_to_db(tmp_db):
 
     from db.audit import log_event
 
-    log_event(event_type="test.event", user_key="user1", session_hash="sess1")
+    log_event(event_type="test.event", actor="user1")
 
     with db_mod.connect_read() as c:
         rows = c.execute("SELECT action, detail FROM audit_log ORDER BY id DESC LIMIT 1").fetchall()
@@ -31,7 +31,7 @@ def test_log_event_dict_detail_serialized(tmp_db):
 
     log_event(
         event_type="api_key.created",
-        user_key="user2",
+        actor="user2",
         detail={"key_id": 42, "name": "my_key"},
     )
 
@@ -42,20 +42,6 @@ def test_log_event_dict_detail_serialized(tmp_db):
     detail = rows[0][0]
     assert "key_id" in detail
     assert "42" in detail
-
-
-def test_log_event_with_ip_in_detail(tmp_db):
-    """log_event with ip parameter includes it in structured detail."""
-    db_mod, _ = tmp_db
-
-    from db.audit import log_event
-
-    log_event(event_type="login", user_key="u1", ip="192.168.1.1")
-
-    with db_mod.connect_read() as c:
-        rows = c.execute("SELECT detail FROM audit_log ORDER BY id DESC LIMIT 1").fetchall()
-
-    assert "ip=192.168.1.1" in rows[0][0]
 
 
 def test_log_event_with_resource_in_detail(tmp_db):
@@ -78,7 +64,7 @@ def test_log_event_failure_outcome(tmp_db):
 
     from db.audit import log_event
 
-    log_event(event_type="login_failed", user_key="bad_user", outcome="failure")
+    log_event(event_type="login_failed", actor="bad_user", outcome="failure")
 
     with db_mod.connect_read() as c:
         rows = c.execute("SELECT detail FROM audit_log ORDER BY id DESC LIMIT 1").fetchall()
@@ -94,10 +80,8 @@ def test_log_event_all_params(tmp_db):
 
     log_event(
         event_type="model.activated",
-        user_key="admin",
-        session_hash="s123",
+        actor="admin",
         outcome="success",
-        ip="10.0.0.1",
         resource="model:99",
         detail="activated new model",
     )
@@ -107,13 +91,12 @@ def test_log_event_all_params(tmp_db):
 
     action, detail = rows[0]
     assert action == "model.activated"
-    assert "ip=10.0.0.1" in detail
     assert "resource=model:99" in detail
     assert "activated new model" in detail
 
 
 def test_log_event_system_user_key_defaults(tmp_db):
-    """log_event without user_key defaults to 'system'."""
+    """log_event without actor defaults to 'system'."""
     db_mod, _ = tmp_db
 
     from db.audit import log_event

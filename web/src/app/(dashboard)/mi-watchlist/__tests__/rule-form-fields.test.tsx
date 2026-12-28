@@ -40,7 +40,7 @@ function pinta(valores: Partial<RuleFormState>) {
     <RuleFormFields
       value={{ ...FORM, ...valores }}
       onChange={onChange}
-      ccaaList={["__all__", "Andalucia", "Aragon"]}
+      ccaaList={["Andalucia", "Aragon"]}
       catalogos={CATALOGOS}
       idPrefix="t"
     />,

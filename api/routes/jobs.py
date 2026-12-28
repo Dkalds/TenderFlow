@@ -71,6 +71,3 @@ async def get_job(
             detail=f"Trabajo {job_id} no encontrado.",
         )
     return a_dto(job)
-
-
-__all__ = ["a_dto", "router"]

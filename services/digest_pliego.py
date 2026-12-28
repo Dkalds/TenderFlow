@@ -45,7 +45,8 @@ from services.email_digest import (
     RequisitoDigest,
     visibles_por_bloque,
 )
-from services.go_no_go import ChecklistVeredicto, GoNoGoChecklist, evaluate, fecha_de_plazo
+from services.go_no_go import ChecklistVeredicto, GoNoGoChecklist, evaluate
+from shared.dates import a_fecha
 from shared.dto import CondicionesOficiales, OrganizationCapabilities
 from shared.tender_facts import TenderFactSheetRecord
 
@@ -195,7 +196,7 @@ def con_pliegos(bloques: list[BloqueDigest], *, hoy: date | None = None) -> list
                 capabilities=capacidad,
                 hoy=dia,
                 oficiales=oficiales,
-                fecha_presentacion=fecha_de_plazo(lic.get("fecha_limite")),
+                fecha_presentacion=a_fecha(lic.get("fecha_limite")),
             )
             pliego = resumen_de_checklist(checklist, con_capacidad=con_capacidad)
             if pliego:

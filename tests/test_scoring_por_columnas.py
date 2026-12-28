@@ -34,21 +34,24 @@ import pytest
 
 import services.analytics.scoring as sc_mod
 import services.analytics.scoring_signals as ss_mod
+from services.analytics import _scoring_core as core_mod
 from services.analytics import affinity as af_mod
-from services.analytics.affinity import AffinityBatch, AffinityPortfolio, build_portfolio
-from services.analytics.scoring import (
+from services.analytics._scoring_core import (
     ANULACION_UMBRAL,
     FLAG_ANULACION,
     FilaPuntuada,
-    ScoredOpportunity,
-    ScoringFilters,
     ScoringProfile,
-    ScoringResult,
-    ScoringSignalsHealth,
     _band,
     _ScoringContext,
     tasa_anulacion,
 )
+from services.analytics._scoring_models import (
+    ScoredOpportunity,
+    ScoringFilters,
+    ScoringResult,
+    ScoringSignalsHealth,
+)
+from services.analytics.affinity import AffinityBatch, AffinityPortfolio, build_portfolio
 from services.analytics.scoring_explicacion import HechosDeFila, explicar
 from services.analytics.scoring_signals import (
     ORIGEN_DESCONOCIDO,
@@ -69,12 +72,7 @@ pytestmark = pytest.mark.filterwarnings("ignore:Could not infer format:UserWarni
 # ---------------------------------------------------------------------------
 
 
-def _score_row_por_filas(
-    row: pd.Series,
-    ctx: _ScoringContext,
-    *,
-    con_explicacion: bool = True,
-) -> FilaPuntuada:
+def _score_row_por_filas(row: pd.Series, ctx: _ScoringContext) -> FilaPuntuada:
     flags: list[str] = []
     desglose: dict[str, float] = {}
     fraccion: dict[str, float | None] = {}
@@ -205,20 +203,16 @@ def _score_row_por_filas(
     total = dim_sum + d_riesgo
     final = max(0, min(round(total), 100))
 
-    explicacion = (
-        explicar(
-            HechosDeFila(
-                score=final,
-                fraccion=fraccion,
-                media_ofertas=media_ofertas,
-                baja_esperada=baja,
-                margen_origen=ctx.margen_stats.origen,
-                afinidad_metodo=ctx.affinity_method,
-                risk_flags=tuple(flags),
-            )
+    explicacion = explicar(
+        HechosDeFila(
+            score=final,
+            fraccion=fraccion,
+            media_ofertas=media_ofertas,
+            baja_esperada=baja,
+            margen_origen=ctx.margen_stats.origen,
+            afinidad_metodo=ctx.affinity_method,
+            risk_flags=tuple(flags),
         )
-        if con_explicacion
-        else []
     )
     return FilaPuntuada(final, _band(final), flags, desglose, explicacion)
 
@@ -228,22 +222,17 @@ def _score_dataframe_por_filas(
     target_df: pd.DataFrame,
     *,
     importe_percentiles: ImportePercentiles | None = None,
-    tecnologia: str | None = None,
 ) -> pd.DataFrame:
     if target_df.empty:
         return pd.DataFrame(columns=["id_externo", "score", "band"])
 
-    ctx = sc_mod._build_context(
-        base_df, importe_percentiles=importe_percentiles, tecnologia=tecnologia
-    )
+    ctx = sc_mod._build_context(base_df, importe_percentiles=importe_percentiles)
 
     ids: list[str] = []
     scores: list[int] = []
     bands: list[str] = []
     for _, row in target_df.iterrows():
-        s, band, _flags, _desglose, _explicacion = _score_row_por_filas(
-            row, ctx, con_explicacion=False
-        )
+        s, band, _flags, _desglose, _explicacion = _score_row_por_filas(row, ctx)
         ids.append(str(row.get("id_externo", "")))
         scores.append(s)
         bands.append(band)
@@ -707,7 +696,7 @@ def _contextos(df: pd.DataFrame, semilla: int) -> dict[str, _ScoringContext]:
     sin_senales = _ScoringContext(
         imp_p10=50_000.0,
         imp_p90=50_000.0,
-        weights=sc_mod._effective_weights(
+        weights=core_mod._effective_weights(
             {"importe": 25, "plazo": 15, "competencia": 25, "margen": 20, "afinidad": 15}, []
         ),
         keywords=[],
@@ -796,16 +785,6 @@ def test_cada_fila_del_lote_es_identica_a_la_del_bucle_por_filas(contexto: str, 
     for posicion, (_, row) in enumerate(df.iterrows()):
         esperado = _score_row_por_filas(row, ctx)
         assert _bits(puntuaciones.fila(posicion)) == _bits(esperado), (contexto, posicion)
-        assert puntuaciones.fila(posicion, con_explicacion=False).explicacion == []
-
-
-@pytest.mark.parametrize("contexto", ["completo", "legado"])
-def test_score_row_sigue_siendo_el_de_antes(contexto: str):
-    """`_score_row` (la API que usan los tests de la fórmula) delega en el motor."""
-    df = _df_objetos(_df(_LOTE[:120]))
-    ctx = _contextos(df, semilla=3)[contexto]
-    for _, row in df.iterrows():
-        assert _bits(sc_mod._score_row(row, ctx)) == _bits(_score_row_por_filas(row, ctx))
 
 
 def test_una_fila_sin_ninguna_columna_opcional():
@@ -1184,7 +1163,7 @@ def test_redondear_2_es_round_de_python_bit_a_bit():
         *_valores_frontera(),
         *especiales,
     ]
-    obtenido = sc_mod._redondear_2(np.array(valores, dtype=np.float64))
+    obtenido = core_mod._redondear_2(np.array(valores, dtype=np.float64))
     _mismos_bits(obtenido, [round(v, 2) for v in valores])
 
 
@@ -1208,7 +1187,7 @@ def test_sumar_como_python_es_sum_bit_a_bit():
         filas.append([-0.0] * sumandos)
         filas.append([12.35, 10.15, 7.5, 12.5, 0.0, 0.0][:sumandos])
         columnas = [np.array(col, dtype=np.float64) for col in zip(*filas, strict=True)]
-        obtenido = sc_mod._sumar_como_python(columnas)
+        obtenido = core_mod._sumar_como_python(columnas)
         _mismos_bits(obtenido, [sum(fila) for fila in filas])
 
 
@@ -1235,7 +1214,7 @@ def test_score_entero_es_max_min_round_de_python():
         1e9,
         *np.random.default_rng(1).uniform(-20, 130, 5_000).tolist(),
     ]
-    obtenido = sc_mod._score_entero(np.array(totales, dtype=np.float64))
+    obtenido = core_mod._score_entero(np.array(totales, dtype=np.float64))
     assert obtenido.tolist() == [max(0, min(round(t), 100)) for t in totales]
 
 
@@ -1244,13 +1223,13 @@ def test_score_entero_no_finito_lanza_lo_mismo_que_round(valor: float):
     with pytest.raises(Exception) as esperado:
         round(valor)
     with pytest.raises(type(esperado.value), match=str(esperado.value)):
-        sc_mod._score_entero(np.array([10.0, valor], dtype=np.float64))
+        core_mod._score_entero(np.array([10.0, valor], dtype=np.float64))
 
 
 def test_acotar_01_es_max_min_de_python():
     valores = [math.nan, -0.0, 0.0, 1.0, 1.0000000000000002, 0.9999999999999999, -1e-300]
     valores += [math.inf, -math.inf, 0.5, 2.0, -2.0]
-    obtenido = sc_mod._acotar_01(np.array(valores, dtype=np.float64))
+    obtenido = core_mod._acotar_01(np.array(valores, dtype=np.float64))
     _mismos_bits(obtenido, [max(0.0, min(1.0, v)) for v in valores])
 
 

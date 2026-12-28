@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import Any
 
 from db.database import connect, connect_read, now_utc_iso
+from db.repositories.base import rows_to_dicts
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -52,9 +53,7 @@ def is_enabled(name: str, user_email: str | None = None) -> bool:
     6. En otro caso → False.
     """
     row = _get_flag_row(name)
-    if row is None:
-        return False
-    if not row["enabled"]:
+    if row is None or not row["enabled"]:
         return False
 
     # Explicit user allowlist
@@ -72,8 +71,7 @@ def is_enabled(name: str, user_email: str | None = None) -> bool:
 
         digest = int(hashlib.sha256(f"{name}:{user_email}".encode()).hexdigest(), 16)
         return (digest % 100) < pct
-
-    return pct >= 100
+    return False
 
 
 def set_flag(
@@ -110,8 +108,7 @@ def list_flags() -> list[dict[str, Any]]:
             "SELECT id, name, enabled, rollout_pct, user_emails, description, updated_at "
             "FROM feature_flags ORDER BY name"
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return rows_to_dicts(cur)
 
 
 # ── Internal ──────────────────────────────────────────────────────────────────
@@ -126,8 +123,4 @@ def _get_flag_row(name: str) -> dict[str, Any] | None:
             "FROM feature_flags WHERE name=%s",
             (name,),
         )
-        row = cur.fetchone()
-    if row is None:
-        return None
-    cols = [d[0] for d in cur.description]
-    return dict(zip(cols, row, strict=False))
+        return next(iter(rows_to_dicts(cur)), None)

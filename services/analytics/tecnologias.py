@@ -15,12 +15,9 @@ from datetime import date
 
 from pydantic import BaseModel, Field, TypeAdapter
 
-from db.repositories.aggregates import (
-    AggregateRepository,
-    LicitacionesFilters,
-    TecnologiaEntradaFila,
-)
+from db.repositories.aggregates import AggregateRepository, TecnologiaEntradaFila
 from observability.logging import get_logger
+from services.analytics._comun import to_repo_filters
 from services.classification import TECHNOLOGY_LABELS, estado_label, tecnologia_label
 from services.precalculo import Precalculo
 
@@ -142,14 +139,6 @@ class TecnologiaDetalleResult(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-def _to_repo_filters(filters: TecnologiasFilters | TecnologiaDetalleFilters) -> LicitacionesFilters:
-    return LicitacionesFilters(
-        ccaa=filters.ccaa,
-        fecha_desde=filters.fecha_desde.isoformat() if filters.fecha_desde else None,
-        fecha_hasta=filters.fecha_hasta.isoformat() if filters.fecha_hasta else None,
-    )
-
-
 #: Etiquetas legibles que ya no existen y a qué código apuntaban. Los enlaces a
 #: la analítica llevan la etiqueta, no el código: renombrar una (D2, 2026-09-27)
 #: no puede dejar vacíos los guardados.
@@ -192,12 +181,10 @@ def _merge_entries_by_label(
         TecnologiaEntry(
             tecnologia=label,
             count=int(data["count"]),
-            importe=float(data["importe"]),
-            importe_medio=(float(data["importe"]) / data["count"]) if data["count"] else 0.0,
-            pct=round(data["count"] / total * 100, 2) if total else 0.0,
-            pct_adjudicado=(
-                round(data["adjudicadas"] / data["count"] * 100, 1) if data["count"] else 0.0
-            ),
+            importe=data["importe"],
+            importe_medio=data["importe"] / data["count"],
+            pct=round(data["count"] / total * 100, 2),
+            pct_adjudicado=round(data["adjudicadas"] / data["count"] * 100, 1),
         )
         for label, data in merged.items()
     ]
@@ -219,7 +206,7 @@ def get_tecnologias(filters: TecnologiasFilters) -> TecnologiasResult:
 
 def _calcular_tecnologias(filters: TecnologiasFilters) -> TecnologiasResult:
     log.info("analytics_tecnologias_start", filters=filters.model_dump(exclude_none=True))
-    repo_filters = _to_repo_filters(filters)
+    repo_filters = to_repo_filters(filters)
 
     total, sin_clasificar = _repo.tecnologias_total_y_sin_clasificar(repo_filters)
     if total == 0:
@@ -233,47 +220,36 @@ def _calcular_tecnologias(filters: TecnologiasFilters) -> TecnologiasResult:
     entries = _merge_entries_by_label(raw_entries, total)
 
     n_tecnologias = len(entries)
-    lider = max(entries, key=lambda e: e.count) if entries else None
-    importe_medio_global = (
-        float(sum(e.importe for e in entries) / n_tecnologias) if n_tecnologias else 0.0
-    )
-    tasa_adjudicacion_media = (
-        float(sum(e.pct_adjudicado for e in entries) / n_tecnologias) if n_tecnologias else 0.0
-    )
+    lider = entries[0]  # vienen de más a menos
+    importe_medio_global = sum(e.importe for e in entries) / n_tecnologias
+    tasa_adjudicacion_media = sum(e.pct_adjudicado for e in entries) / n_tecnologias
 
-    raw_cross_organo = _repo.tecnologias_cross_organo(
-        repo_filters, top_organos=_TOP_ORGANOS, top_techs=_TOP_TECHS_CROSS
-    )
     cross_organo = [
         CrossOrganoEntry(
-            organo=str(row["organo"]),
-            tecnologia=tecnologia_label(row["code"]),
-            count=int(row["count"]),
+            organo=row["organo"], tecnologia=tecnologia_label(row["code"]), count=row["count"]
         )
-        for row in raw_cross_organo
+        for row in _repo.tecnologias_cross_organo(
+            repo_filters, top_organos=_TOP_ORGANOS, top_techs=_TOP_TECHS_CROSS
+        )
     ]
-
-    raw_cross_geo = _repo.tecnologias_cross_geo(
-        repo_filters, top_ccaa=_TOP_CCAA, top_techs=_TOP_TECHS_EVOL
-    )
     cross_geo = [
         CrossGeoEntry(
-            ccaa=str(row["ccaa"]), tecnologia=tecnologia_label(row["code"]), count=int(row["count"])
+            ccaa=row["ccaa"], tecnologia=tecnologia_label(row["code"]), count=row["count"]
         )
-        for row in raw_cross_geo
+        for row in _repo.tecnologias_cross_geo(
+            repo_filters, top_ccaa=_TOP_CCAA, top_techs=_TOP_TECHS_EVOL
+        )
     ]
-
-    raw_evolucion = _repo.tecnologias_evolucion(repo_filters, top_techs=_TOP_TECHS_EVOL)
     evolucion_mensual = [
         EvolucionEntry(
             mes=row["mes"],
             tecnologia=(
                 _OTRAS if row["tech_grp"] == _OTRAS_SENTINEL else tecnologia_label(row["tech_grp"])
             ),
-            count=int(row["count"]),
-            importe=float(row["importe"]),
+            count=row["count"],
+            importe=row["importe"],
         )
-        for row in raw_evolucion
+        for row in _repo.tecnologias_evolucion(repo_filters, top_techs=_TOP_TECHS_EVOL)
     ]
 
     result = TecnologiasResult(
@@ -281,19 +257,15 @@ def _calcular_tecnologias(filters: TecnologiasFilters) -> TecnologiasResult:
         sin_clasificar=sin_clasificar,
         total=total,
         n_tecnologias=n_tecnologias,
-        tecnologia_lider=lider.tecnologia if lider else None,
-        lider_count=lider.count if lider else 0,
+        tecnologia_lider=lider.tecnologia,
+        lider_count=lider.count,
         importe_medio_global=round(importe_medio_global, 2),
         tasa_adjudicacion_media=round(tasa_adjudicacion_media, 1),
         cross_organo=cross_organo,
         cross_geo=cross_geo,
         evolucion_mensual=evolucion_mensual,
     )
-    log.info(
-        "analytics_tecnologias_done",
-        total=n_tecnologias,
-        sin_clasificar=sin_clasificar,
-    )
+    log.info("analytics_tecnologias_done", total=n_tecnologias, sin_clasificar=sin_clasificar)
     return result
 
 
@@ -309,7 +281,7 @@ def get_tecnologia_detalle(
 ) -> TecnologiaDetalleResult:
     """Top-N tenders for a single technology label, plus subset KPIs."""
     log.info("analytics_tecnologia_detalle_start", tecnologia=tecnologia)
-    repo_filters = _to_repo_filters(filters)
+    repo_filters = to_repo_filters(filters)
     tech_codes = _codes_for_label(tecnologia)
 
     n, importe_total, importe_medio = _repo.tecnologia_detalle_kpis(

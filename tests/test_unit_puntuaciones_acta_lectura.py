@@ -630,7 +630,7 @@ def test_la_ficha_lleva_las_puntuaciones_en_la_adjudicacion() -> None:
     with (
         patch.object(pursuits_mod, "_adj_repo") as adj_repo,
         patch.object(pursuits_mod, "_lic_repo") as lic_repo,
-        patch.object(pursuits_mod, "_identidad_propia", return_value=IdentidadFiscal()),
+        patch.object(pursuits_mod, "identidad_fiscal_o_vacia", return_value=IdentidadFiscal()),
         patch.object(
             pursuits_mod, "puntuaciones_de_pursuit", return_value=esperado
         ) as puntuaciones,

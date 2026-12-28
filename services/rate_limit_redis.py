@@ -215,12 +215,3 @@ def check_rate_limit_redis(
             _entrar_en_enfriamiento(client)
         log.info("ratelimit_redis_exceeded", key=key, count=int(count), limit=max_calls)
     return allowed
-
-
-__all__ = [
-    "ENFRIAMIENTO_S",
-    "PREFIJO_CLAVE",
-    "check_rate_limit_redis",
-    "has_redis",
-    "reset_client",
-]

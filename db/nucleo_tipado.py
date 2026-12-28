@@ -387,26 +387,3 @@ def verificar_lote(desde: str, tamano: int, *, statement_timeout_ms: int = 60000
         afectadas=divergentes,
         detalle=dict(zip(DETALLE_VERIFICACION, resto, strict=True)),
     )
-
-
-# `pg_attribute` y no `information_schema.columns`: la vista del estándar
-# evalúa privilegios columna a columna sobre todo el catálogo antes de filtrar,
-# y esta consulta corre en cada chunk del upsert. `to_regclass` resuelve la
-# tabla por el search_path, igual que el `INSERT` que viene después.
-_SQL_COLUMNAS_SOMBRA = (
-    "SELECT count(*) FROM pg_catalog.pg_attribute "
-    "WHERE attrelid = to_regclass('licitaciones') "
-    "AND attnum > 0 AND NOT attisdropped AND attname = ANY(%s)"
-)
-
-
-def sombras_disponibles(c: _PgConnAdapter) -> bool:
-    """``True`` si las cuatro columnas de ``v133`` existen en ``licitaciones``.
-
-    La escritura dual depende de esto y no de un flag: el código puede llegar a
-    producción antes que la migración —producción ha llegado a ir quince
-    revisiones por detrás— y un ``INSERT`` con columnas que no existen tumbaría
-    toda la ingesta.
-    """
-    fila = c.execute(_SQL_COLUMNAS_SOMBRA, ([s for s, _ in COLUMNAS_SOMBRA],)).fetchone()
-    return fila is not None and int(fila[0]) == len(COLUMNAS_SOMBRA)

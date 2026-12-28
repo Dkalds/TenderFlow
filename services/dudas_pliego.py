@@ -25,23 +25,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from db.repositories.documentos import DocumentosRepository, PaginaDocumento, VersionPliego
 from db.repositories.licitaciones import LicitacionRepository
-from services.plazos_pliego import Anclas, fecha_en_texto, plazo_de_consultas
+from services.plazos_pliego import Anclas, _plegar, fecha_en_texto, plazo_de_consultas
 from shared.dates import a_fecha, hoy_peninsular, instante_utc
 from shared.dto import CondicionesOficiales, CriterioOficial
 from shared.numeric import importes_en_texto
 from shared.tender_facts import EvidenceRef, FactItem, TenderFactSheet
-from shared.texto import sin_tildes
-
-__all__ = [
-    "CitaDuda",
-    "CodigoDuda",
-    "DudaPliego",
-    "MaterialDudas",
-    "PlazoPreguntas",
-    "detectar_dudas",
-    "leer_material",
-    "plazo_para_preguntar",
-]
 
 CodigoDuda = Literal[
     "fecha_limite",
@@ -144,10 +132,6 @@ class MaterialDudas:
 # ── Piezas comunes ──────────────────────────────────────────────────────────
 
 _CONFIANZA: Final = 0.7
-
-
-def _plegar(texto: str) -> str:
-    return " ".join(sin_tildes(texto).casefold().split())
 
 
 def _dia(fecha: date) -> str:

@@ -463,8 +463,7 @@ const importacionesRetiradas = [
 // El selector exige etiqueta en minúscula porque eso es lo que distingue un
 // elemento nativo de un componente en JSX: `<KpiCard title="…">` es una prop y
 // no genera atributo HTML. Confundir las dos cosas es lo que hacía que el
-// conteo por grep del plan diera 152 donde el problema real son 33
-// (`scripts/check_title_attrs.py` mide el número real y hace de techo).
+// conteo por grep del plan diera 152 donde el problema real eran 33.
 const restriccionTitleNativo = {
   selector:
     "JSXOpeningElement[name.type='JSXIdentifier'][name.name=/^[a-z]/]:not([name.name='abbr']):not([name.name='iframe']) > JSXAttribute[name.name='title']",
@@ -482,7 +481,7 @@ const restriccionTitleNativo = {
 //:
 //: Se deja la constante —vacía— en vez de borrarla para que un `title=` nuevo
 //: no pueda volver por la vía de «añadir una línea a la lista»: añadirla es un
-//: cambio que se ve en el diff. `scripts/check_title_attrs.py` tiene el techo a 0.
+//: cambio que se ve en el diff.
 const deudaTitleNativo: string[] = [];
 
 //: Componentes que pasaban de 300 líneas cuando el límite llegó a

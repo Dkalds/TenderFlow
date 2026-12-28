@@ -6,11 +6,10 @@ import json
 import logging
 
 import pytest
+from structlog.contextvars import clear_contextvars
 
 from observability.logging import (
     bind_run_context,
-    bind_session_context,
-    clear_run_context,
     configure_logging,
     get_logger,
     redact_dsn,
@@ -19,9 +18,10 @@ from observability.logging import (
 
 @pytest.fixture(autouse=True)
 def _clear_ctx():
-    clear_run_context()
+    """Ningún test hereda el contexto de structlog del anterior."""
+    clear_contextvars()
     yield
-    clear_run_context()
+    clear_contextvars()
 
 
 def test_configure_logging_is_idempotent():
@@ -224,15 +224,6 @@ def test_log_redacts_embedded_dsn_password(capsys):
     data = _find_event(out, "pg_connect_failed")
     assert "topsecretpw" not in data["error"]
     assert "u:***@" in data["error"]
-
-
-# ── bind_session_context ─────────────────────────────────────────────────
-
-
-def test_bind_session_context_returns_none():
-    """bind_session_context always returns None (Streamlit removed)."""
-    result = bind_session_context()
-    assert result is None
 
 
 # ── La copia de `logging` también pasa por el redactor ───────────────────

@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from shared.csrf import csrf_token_valido, generate_csrf_token, validate_csrf_token
+from shared.csrf import csrf_token_valido, generate_csrf_token
 
 
 @pytest.fixture(autouse=True)
@@ -46,11 +46,11 @@ class TestValidateCsrfToken:
     def test_valid_token(self) -> None:
         session = "my-session-id"
         token = generate_csrf_token(session)
-        assert validate_csrf_token(token, session) is True
+        assert csrf_token_valido(token, session) is True
 
     def test_wrong_session_rejected(self) -> None:
         token = generate_csrf_token("session-a")
-        assert validate_csrf_token(token, "session-b") is False
+        assert csrf_token_valido(token, "session-b") is False
 
     def test_expired_token_rejected(self) -> None:
         session = "sess"
@@ -58,7 +58,7 @@ class TestValidateCsrfToken:
         # Simulate time passing beyond max_age
         with patch("shared.csrf.time") as mock_time:
             mock_time.time.return_value = time.time() + 7200
-            assert validate_csrf_token(token, session, max_age=3600) is False
+            assert csrf_token_valido(token, session, max_age=3600) is False
 
     def test_tampered_signature_rejected(self) -> None:
         session = "sess"
@@ -71,7 +71,7 @@ class TestValidateCsrfToken:
         flipped = chr(ord(sig[mid]) ^ 0x01)
         parts[2] = sig[:mid] + flipped + sig[mid + 1 :]
         tampered = ":".join(parts)
-        assert validate_csrf_token(tampered, session) is False
+        assert csrf_token_valido(tampered, session) is False
 
     def test_tampered_timestamp_rejected(self) -> None:
         session = "sess"
@@ -80,23 +80,23 @@ class TestValidateCsrfToken:
         # Change timestamp
         parts[1] = str(int(parts[1]) + 1)
         tampered = ":".join(parts)
-        assert validate_csrf_token(tampered, session) is False
+        assert csrf_token_valido(tampered, session) is False
 
     def test_empty_token_rejected(self) -> None:
-        assert validate_csrf_token("", "sess") is False
+        assert csrf_token_valido("", "sess") is False
 
     def test_empty_session_rejected(self) -> None:
-        assert validate_csrf_token("some:token:here", "") is False
+        assert csrf_token_valido("some:token:here", "") is False
 
     def test_malformed_token_rejected(self) -> None:
-        assert validate_csrf_token("no-colons-here", "sess") is False
-        assert validate_csrf_token("only:one", "sess") is False
+        assert csrf_token_valido("no-colons-here", "sess") is False
+        assert csrf_token_valido("only:one", "sess") is False
 
     def test_custom_max_age(self) -> None:
         session = "sess"
         token = generate_csrf_token(session)
         # With very short max_age and slight time shift, should still pass
-        assert validate_csrf_token(token, session, max_age=10) is True
+        assert csrf_token_valido(token, session, max_age=10) is True
 
     def test_legacy_token_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """El periodo de gracia del formato anterior (HMAC plano, sin kid) se cerró."""
@@ -133,4 +133,4 @@ class TestValidateCsrfToken:
         parts = token.split(":", 2)
         parts[1] = "not-a-number"
         tampered = ":".join(parts)
-        assert validate_csrf_token(tampered, session) is False
+        assert csrf_token_valido(tampered, session) is False

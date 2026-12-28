@@ -54,7 +54,7 @@ class TestPurgaDeBinarios:
 
         roto = MagicMock(side_effect=RuntimeError("almacén caído"))
         with patch("shared.object_store.get_object_store", roto):
-            resultado = _purgar_binarios_expedientes_cerrados(apply=True)
+            resultado = _purgar_binarios_expedientes_cerrados()
 
         assert resultado["error"] == -1
 

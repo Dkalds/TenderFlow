@@ -13,7 +13,7 @@ import ipaddress
 import warnings
 from typing import Self
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, model_validator
 
 from config.settings_auth import LONGITUD_MINIMA_CLAVE
 from config.settings_bd import _LOCAL_DB_HOSTS
@@ -81,7 +81,7 @@ class ApiSettings(EntornoSettings):
     # red — con 4 hilos y un pool de 5 conexiones, el techo de la API era de 4
     # peticiones concurrentes. Ahora el trabajo CPU-bound tiene su propio carril
     # (API_CPU_BOUND_TOKENS) y este límite puede respirar.
-    API_THREADPOOL_TOKENS: int = 24
+    API_THREADPOOL_TOKENS: int = Field(default=24, ge=1)
     # Bulkheads dedicados (subconjuntos del threadpool anterior).
     API_CPU_BOUND_TOKENS: int = 2
     API_ML_TOKENS: int = 2
@@ -102,8 +102,9 @@ class ApiSettings(EntornoSettings):
     # consultas que hoy terminan en 15-25 s pasarían a fallar. Se enciende por
     # entorno (p. ej. 15000) cuando `pg_stat_statements` diga dónde cortar. La
     # cancelación ya no se reintenta desde el navegador (503 `query-timeout`,
-    # ver `api/errors.py`), así que encenderlo no multiplica la carga.
-    API_ANALYTICS_STATEMENT_TIMEOUT_MS: int = 0
+    # ver `api/errors.py`), así que encenderlo no multiplica la carga. Un negativo
+    # lo rechazaría Postgres en el `SET LOCAL` de cada lectura analítica.
+    API_ANALYTICS_STATEMENT_TIMEOUT_MS: int = Field(default=0, ge=0)
     # TTL de la caché de proceso del clasificador ML. Cubre el caso
     # multi-worker: `/models/{name}/activate` invalida el proceso que atiende
     # la petición, y los demás recargan al vencer este plazo. 0 = sin recarga
@@ -157,24 +158,6 @@ class ApiSettings(EntornoSettings):
     # Necesario cuando el puerto TCP 6380 está bloqueado (redes domésticas/corporativas).
     # Cópialo desde Upstash Console → tu base de datos → "Connect" → REST API Token.
     REDIS_REST_TOKEN: str = ""
-
-    @field_validator("API_THREADPOOL_TOKENS", mode="before")
-    @classmethod
-    def _validate_threadpool_tokens(cls, v: object) -> int:
-        val = int(str(v))
-        if val < 1:
-            raise ValueError("API_THREADPOOL_TOKENS debe ser >= 1")
-        return val
-
-    @field_validator("API_ANALYTICS_STATEMENT_TIMEOUT_MS", mode="before")
-    @classmethod
-    def _validate_analytics_statement_timeout(cls, v: object) -> int:
-        # 0 es válido (desactivado); lo que no puede ser es un negativo, que
-        # Postgres rechazaría en el `SET LOCAL` de cada lectura analítica.
-        val = int(str(v))
-        if val < 0:
-            raise ValueError("API_ANALYTICS_STATEMENT_TIMEOUT_MS debe ser >= 0 (0 = desactivado)")
-        return val
 
     @model_validator(mode="after")
     def _validate_prod_forwarded_allow_ips(self) -> Self:

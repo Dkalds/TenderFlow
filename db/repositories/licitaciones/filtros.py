@@ -31,22 +31,18 @@ from db.repositories.base import csv_values
 from db.sql_fragments import (
     FOLD_DST_SQL,
     FOLD_SRC_SQL,
-    FOLD_TABLE,
-    ISO_MAX,
-    ISO_MIN,
     columna_nucleo,
     escape_like,
     exclude_duplicados_presentacion_sql,
     fecha_valida_sql,
     fold_expr,
-    importe_select_sql,
     importe_sql,
     lectura_tipada_activa,
     normaliza_codigo,
     tecnologia_tokens_sql,
     universo_producto_sql,
 )
-from db.terminos_busqueda import a_core, texto_libre_sql
+from db.terminos_busqueda import a_core, patron_literal, texto_libre_sql
 from shared.dto import FiltrosLicitacion
 from shared.estados import abierta_core
 from shared.procedimientos import codigo_tipo_contrato, textos_de_tipo_contrato
@@ -62,20 +58,6 @@ Clausula: TypeAlias = ColumnElement[bool] | TextClause
 Columna: TypeAlias = ColumnElement[object]
 
 
-# Cotas del guard ISO de las columnas de fecha. Vienen de
-# ``db/sql_fragments.iso_guard``, que las documenta: rango lexicográfico y no
-# regex, porque ``~`` no puede usar el btree de la columna y obliga a evaluar el
-# patrón fila a fila. Este módulo necesita los extremos sueltos y no el texto ya
-# compuesto, porque compila SA Core con ``compile_query`` en vez de interpolar
-# SQL; eran dos constantes locales y ahora son las mismas de allí, así que
-# ampliar el rango ya no puede cambiar sólo la mitad del repositorio.
-
-
-def _iso_guard(column: ColumnElement[str]) -> ColumnElement[bool]:
-    """Cláusula SA Core que excluye fechas claramente malformadas."""
-    return and_(column >= ISO_MIN, column < ISO_MAX)
-
-
 # ── Núcleo tipado (T2): listado y cursor ──────────────────────────────────
 # Las dos consultas calientes de este módulo filtran y ordenan por fecha e
 # importe. Leen la columna que decide `db.sql_fragments.columna_nucleo` —la
@@ -83,25 +65,12 @@ def _iso_guard(column: ColumnElement[str]) -> ColumnElement[bool]:
 # todo se evalúa **en cada llamada**, no al importar: el flag se cambia por
 # configuración y la vuelta atrás no puede exigir reiniciar el proceso.
 #
-# Con el flag apagado el SQL compilado es byte a byte el de antes; lo fija
-# `tests/test_nucleo_tipado_consultas.py`.
+# Lo fija `tests/test_nucleo_tipado_consultas.py`.
 
 
 def _nucleo(nombre: str) -> Columna:
     """Columna SA Core de ``nombre`` para filtrar u ordenar: vieja o sombra."""
     return licitaciones.c[columna_nucleo(nombre)]
-
-
-def _fecha_valida(nombre: str) -> Clausula:
-    """Guarda de fecha bien formada en SA Core, gemela de ``fecha_valida_sql``.
-
-    Apagado es :func:`_iso_guard` sobre el texto (parámetros ligados, como
-    siempre). Encendido, el rango de ``timestamptz`` de ``fecha_valida_sql``
-    sobre la sombra, que es un literal constante y no necesita parámetros.
-    """
-    if not lectura_tipada_activa():
-        return _iso_guard(licitaciones.c[nombre])
-    return text(fecha_valida_sql(nombre, "licitaciones"))
 
 
 def _importe_proyectado() -> Columna:
@@ -131,28 +100,6 @@ def _dia_siguiente(iso_date: str) -> str | None:
         return (date.fromisoformat(iso_date) + timedelta(days=1)).isoformat()
     except ValueError:
         return None
-
-
-#: `objeto_tipo` con el que se etiqueta un expediente: el «favorito» de F1.6,
-#: cuyo `objeto_id` es el `id_externo` de la licitación.
-OBJETO_ETIQUETA_EXPEDIENTE: Final = "favorito"
-
-
-def _etiqueta_requerida(
-    etiqueta_id: int | None, organization_id: int | None
-) -> tuple[int, int] | None:
-    """``(organización, etiqueta)`` del filtro, o ``None`` si no se pidió.
-
-    Una etiqueta sin organización **falla** en vez de filtrar por id a secas:
-    los ids de `etiquetas` son globales, y un filtro que olvidara la
-    organización casaría con lo etiquetado por otro cliente. La resuelve quien
-    llama (la ruta, con la sesión delante), nunca este repositorio.
-    """
-    if etiqueta_id is None:
-        return None
-    if organization_id is None:
-        raise ValueError("El filtro por etiqueta necesita la organización resuelta.")
-    return int(organization_id), int(etiqueta_id)
 
 
 def _plegado(column: ColumnElement[str]) -> ColumnElement[str]:
@@ -191,60 +138,9 @@ _SIN_REPUBLICACIONES = text(exclude_duplicados_presentacion_sql("licitaciones.id
 _UNIVERSO_PRODUCTO = text(universo_producto_sql("licitaciones"))
 
 
-def _normaliza_codigo(code: str) -> str:
-    """Código de lista controlada listo para comparar: sin ceros a la izquierda.
-
-    La fuente publica ``01`` y ``1`` para el mismo procedimiento según el
-    emisor. Es la misma normalización que hace ``shared/procedimientos.py`` al
-    traducirlos a etiqueta; si el filtro no la aplicara, «Abierto» dejaría
-    fuera a la mitad de los expedientes de algunos órganos y el desplegable
-    parecería roto. Delega en ``db.sql_fragments.normaliza_codigo``: eran dos
-    copias idénticas de la misma regla.
-    """
-    return normaliza_codigo(code)
-
-
-def _codigos_normalizados(values: list[str]) -> list[str]:
-    """Códigos normalizados únicos y ordenados, compartidos por SA Core y FTS."""
-    return sorted({_normaliza_codigo(v) for v in values if v and v.strip()})
-
-
 def _fecha_iso_valida(valor: str | None) -> str | None:
     """Devuelve ``valor`` si tiene formato ``YYYY-MM-DD``, o ``None``."""
     return valor if valor and _DATE_RE.match(valor) else None
-
-
-def _ventana_cierre(filtros: FiltrosLicitacion) -> tuple[str | None, str | None]:
-    """``(cierre_desde, cierre_hasta_exclusivo)`` validados para SA Core y FTS."""
-    desde = _fecha_iso_valida(filtros.cierre_desde)
-    hasta_raw = _fecha_iso_valida(filtros.cierre_hasta)
-    return desde, _dia_siguiente(hasta_raw) if hasta_raw else None
-
-
-def _ventana_dias_restantes(dias_max: int | None) -> tuple[str, str | None] | None:
-    """``(hoy_iso, hasta_exclusivo)`` para ``dias_restantes_max``, o ``None``."""
-    if dias_max is None:
-        return None
-    ahora = datetime.now(UTC)
-    hoy_iso = ahora.date().isoformat()
-    tope = (ahora + timedelta(days=int(dias_max))).date().isoformat()
-    return hoy_iso, _dia_siguiente(tope)
-
-
-def _patrones_tech_predicha(tecnologia: str) -> tuple[str, str, str]:
-    """Patrones LIKE (inicio, medio, fin) del CSV de tecnologías predichas."""
-    t = escape_like(tecnologia)
-    return f"{t},%", f"%,{t},%", f"%,{t}"
-
-
-def _patrones_cpv(raw: str | None) -> list[str]:
-    """Patrones LIKE por prefijo para uno o varios CPVs separados por coma."""
-    return [f"{escape_like(c)}%" for c in csv_values(raw)]
-
-
-def _patrones_organo(raw: str | None) -> list[str]:
-    """Patrones LIKE plegados y escapados para uno o varios órganos."""
-    return [f"%{escape_like(o.translate(FOLD_TABLE).lower())}%" for o in csv_values(raw)]
 
 
 def _codigo_en(column: ColumnElement[str], values: list[str]) -> Clausula:
@@ -254,7 +150,7 @@ def _codigo_en(column: ColumnElement[str], values: list[str]) -> Clausula:
     usuario en Python, y a la columna en SQL con el mismo ``ltrim``. Hacerlo
     sólo en Python dejaría fuera las filas guardadas como ``01``.
     """
-    codigos = _codigos_normalizados(values)
+    codigos = sorted({normaliza_codigo(v) for v in values if v and v.strip()})
     if not codigos:
         return text("1=1")
     # `NULLIF`+`COALESCE`: `ltrim('0','0')` deja '', que no es ningún código.
@@ -262,8 +158,8 @@ def _codigo_en(column: ColumnElement[str], values: list[str]) -> Clausula:
     return normalizada.in_(codigos)
 
 
-def _tipos_de_contrato(values: list[str]) -> tuple[list[str], list[str]]:
-    """``(códigos, textos plegados)`` que significan los tipos de ``values``.
+def _tipo_contrato_en(values: list[str]) -> Clausula:
+    """:func:`_codigo_en` para ``tipo_contrato``: el código o el texto de la fuente.
 
     ``tipo_contrato`` guarda el código CODICE o el texto de cada fuente en su
     lengua, y el texto es la mayoría: «Serveis» 41.523 filas y «services» 2.149
@@ -273,15 +169,9 @@ def _tipos_de_contrato(values: list[str]) -> tuple[list[str], list[str]]:
     traducir se busca como código, como antes.
     """
     codigos = sorted(
-        {codigo_tipo_contrato(v) or _normaliza_codigo(v) for v in values if v and v.strip()}
+        {codigo_tipo_contrato(v) or normaliza_codigo(v) for v in values if v and v.strip()}
     )
     textos = sorted({t for c in codigos for t in textos_de_tipo_contrato(c)})
-    return codigos, textos
-
-
-def _tipo_contrato_en(values: list[str]) -> Clausula:
-    """:func:`_codigo_en` para ``tipo_contrato``: el código o el texto de la fuente."""
-    codigos, textos = _tipos_de_contrato(values)
     por_codigo = _codigo_en(licitaciones.c.tipo_contrato, codigos)
     if not textos:
         return por_codigo
@@ -361,48 +251,18 @@ _PROXIMAS_COLS = [
 ]
 
 
-_SORT_MAP: dict[str, UnaryExpression[object]] = {
-    "fecha_publicacion": licitaciones.c.fecha_publicacion.desc(),
-    "-fecha_publicacion": licitaciones.c.fecha_publicacion.asc(),
-    "importe": licitaciones.c.importe.asc(),
-    "-importe": licitaciones.c.importe.desc(),
-    "titulo": licitaciones.c.titulo.asc(),
-    "-titulo": licitaciones.c.titulo.desc(),
-}
-
-
-_DEFAULT_ORDER = licitaciones.c.fecha_publicacion.desc()
-
-
-def _orden(sort: str | None) -> UnaryExpression[object]:
-    """``ORDER BY`` del listado, resuelto contra el núcleo tipado vigente (T2).
-
-    Mismo contrato que ``_SORT_MAP``/``_DEFAULT_ORDER`` —que se conservan para
-    la búsqueda avanzada, fuera de las consultas calientes—, pero construido en
-    cada llamada: con ``NUCLEO_TIPADO_LECTURA`` encendido ordena por la sombra,
-    y un orden precompilado al importar se quedaría con la columna vieja.
-    """
-    fecha, importe = _nucleo("fecha_publicacion"), _nucleo("importe")
-    ordenes: dict[str, UnaryExpression[object]] = {
-        "fecha_publicacion": fecha.desc(),
-        "-fecha_publicacion": fecha.asc(),
-        "importe": importe.asc(),
-        "-importe": importe.desc(),
-        "titulo": licitaciones.c.titulo.asc(),
-        "-titulo": licitaciones.c.titulo.desc(),
-    }
-    return ordenes.get(sort or "", fecha.desc())
-
-
-#: Órdenes que admite el listado por cursor: los mismos seis que el de offset.
-SORTS_CURSOR: Final = frozenset(_SORT_MAP)
+#: Valores de ``sort`` del listado, por offset y por cursor.
+SORTS_CURSOR: Final = frozenset(
+    signo + nombre for signo in ("", "-") for nombre in ("fecha_publicacion", "importe", "titulo")
+)
 
 
 def _orden_cursor(sort: str) -> tuple[Columna, bool]:
-    """``(columna, descendente)`` de un valor de ``sort``, con la semántica de ``_SORT_MAP``.
+    """``(columna, descendente)`` de un valor de ``sort``.
 
-    Se resuelve en cada llamada, como :func:`_orden`: fecha e importe salen del
-    núcleo tipado vigente (T2).
+    Se resuelve en cada llamada: fecha e importe salen del núcleo tipado
+    vigente (T2), y un orden precompilado al importar se quedaría con la
+    columna vieja.
     """
     if sort not in SORTS_CURSOR:
         raise ValueError(f"orden de cursor desconocido: {sort!r}")
@@ -413,17 +273,15 @@ def _orden_cursor(sort: str) -> tuple[Columna, bool]:
     return columna, descendente
 
 
+def _orden(sort: str | None) -> UnaryExpression[object]:
+    """``ORDER BY`` del listado por offset; un ``sort`` desconocido ordena por fecha."""
+    columna, descendente = _orden_cursor(sort if sort in SORTS_CURSOR else "fecha_publicacion")
+    return columna.desc() if descendente else columna.asc()
+
+
 def _columnas_resumen() -> list[Columna]:
     """``_SUMMARY_COLS`` con el importe que toca proyectar (T2)."""
     return [_importe_proyectado() if c is licitaciones.c.importe else c for c in _SUMMARY_COLS]
-
-
-def _columnas_resumen_sql(alias: str) -> str:
-    """Las mismas columnas que :func:`_columnas_resumen`, como texto (rama FTS)."""
-    return ", ".join(
-        importe_select_sql(alias) if c is licitaciones.c.importe else f"{alias}.{c.key}"
-        for c in _SUMMARY_COLS
-    )
 
 
 class FiltrosMixin:
@@ -499,23 +357,24 @@ class FiltrosMixin:
                 clauses.append(sub.exists())
             else:
                 # El valor va escapado dentro del patrón: llega de la query y
-                # un `%` lo convertía en comodín. La rama FTS escapa igual, de
-                # modo que las dos casan el mismo conjunto.
-                prefijo, medio, sufijo = _patrones_tech_predicha(filtros.tecnologia_predicha)
+                # un `%` lo convertía en comodín.
+                t = escape_like(filtros.tecnologia_predicha)
                 clauses.append(
                     or_(
                         licitaciones.c.ml_tech_principal == filtros.tecnologia_predicha,
                         licitaciones.c.ml_tecnologias == filtros.tecnologia_predicha,
-                        licitaciones.c.ml_tecnologias.like(prefijo),
-                        licitaciones.c.ml_tecnologias.like(medio),
-                        licitaciones.c.ml_tecnologias.like(sufijo),
+                        *(
+                            licitaciones.c.ml_tecnologias.like(p)
+                            for p in (f"{t},%", f"%,{t},%", f"%,{t}")
+                        ),
                     )
                 )
 
-        # Fechas e importe van por `_nucleo`/`_fecha_valida` (T2): la columna la
+        # Fechas e importe van por `_nucleo`/`fecha_valida_sql` (T2): la columna la
         # decide `NUCLEO_TIPADO_LECTURA`. Apagado, es la de siempre.
         fecha_pub = _nucleo("fecha_publicacion")
         fecha_lim = _nucleo("fecha_limite")
+        con_plazo = text(fecha_valida_sql("fecha_limite", "licitaciones"))
         if fecha_desde := _fecha_iso_valida(filtros.fecha_desde):
             clauses.append(fecha_pub >= fecha_desde)
         if fecha_hasta := _fecha_iso_valida(filtros.fecha_hasta):
@@ -527,9 +386,11 @@ class FiltrosMixin:
         # el techo ``< '3000'`` no lo implica. Mismo par de predicados que
         # cuenta ``aggregates.overview_para_hoy`` para ``vencen_48h``, de modo
         # que la tarjeta y el listado que abre midan lo mismo.
-        cierre_desde, hasta_exclusivo = _ventana_cierre(filtros)
+        cierre_desde = _fecha_iso_valida(filtros.cierre_desde)
+        cierre_hasta = _fecha_iso_valida(filtros.cierre_hasta)
+        hasta_exclusivo = _dia_siguiente(cierre_hasta) if cierre_hasta else None
         if cierre_desde or hasta_exclusivo:
-            clauses.append(_fecha_valida("fecha_limite"))
+            clauses.append(con_plazo)
         if cierre_desde:
             clauses.append(fecha_lim >= cierre_desde)
         if hasta_exclusivo:
@@ -556,20 +417,17 @@ class FiltrosMixin:
         # CPV **por prefijo**: es como se usa de verdad. `72` es «servicios de
         # TI» entero y `7222` una familia dentro. Igualdad exacta obligaría a
         # conocer los ocho dígitos, que nadie recuerda.
-        if patrones_cpv := _patrones_cpv(filtros.cpv):
-            clauses.append(or_(*[licitaciones.c.cpv.like(p) for p in patrones_cpv]))
+        if cpvs := csv_values(filtros.cpv):
+            clauses.append(or_(*[licitaciones.c.cpv.like(f"{escape_like(c)}%") for c in cpvs]))
 
         # Órgano: coincidencia por subcadena y plegada, igual que la búsqueda
         # libre. El autocompletado manda el nombre normalizado, pero un usuario
         # que escribe «ayuntamiento de madrid» a mano tiene que encontrarlo
         # igual — y hasta que exista el maestro de órganos (C1.2) el nombre es
         # todo lo que hay.
-        if patrones_organo := _patrones_organo(filtros.organo):
-            clauses.append(
-                or_(
-                    *[_plegado(licitaciones.c.organo_contratacion).like(p) for p in patrones_organo]
-                )
-            )
+        if organos := csv_values(filtros.organo):
+            plegado = _plegado(licitaciones.c.organo_contratacion)
+            clauses.append(or_(*[plegado.like(patron_literal(o)) for o in organos]))
 
         provincias = csv_values(filtros.provincia)
         if provincias:
@@ -592,17 +450,16 @@ class FiltrosMixin:
         # Plazo restante en días, calculado en SQL sobre `fecha_limite` y sin
         # los estados terminales: un expediente adjudicado con fecha límite
         # futura no «vence en 5 días», ya no se puede licitar.
-        if ventana_dias := _ventana_dias_restantes(filtros.dias_restantes_max):
-            hoy_iso, hasta_exclusivo = ventana_dias
-            clauses.append(_fecha_valida("fecha_limite"))
-            # `<` y no `<=`: `_dia_siguiente` produce una cota **exclusiva**
-            # (lo dice su docstring, y así la usan `cierre_hasta` y la rama
-            # FTS). Con `<=` esta rama devolvía un día de más, así que el
-            # mismo filtro daba un universo distinto según si el usuario había
-            # escrito o no en la caja de búsqueda.
-            clauses.append(fecha_lim < hasta_exclusivo)
-            clauses.append(fecha_lim >= hoy_iso)
-            clauses.append(abierta_core(licitaciones.c.estado))
+        if filtros.dias_restantes_max is not None:
+            hoy = datetime.now(UTC).date()
+            # Cota **exclusiva**: el día siguiente al último que entra.
+            tope = hoy + timedelta(days=int(filtros.dias_restantes_max) + 1)
+            clauses += [
+                con_plazo,
+                fecha_lim < tope.isoformat(),
+                fecha_lim >= hoy.isoformat(),
+                abierta_core(licitaciones.c.estado),
+            ]
 
         # Etiqueta de organización (F1.6) puesta al expediente como favorito.
         # Va en el `WHERE` y no filtrando la página en el cliente, que era lo que
@@ -610,18 +467,21 @@ class FiltrosMixin:
         # etiquetado entero. La organización viaja con la etiqueta y entra en el
         # `EXISTS` —además del respaldo RLS de `v128`—: una etiqueta es dato de
         # un cliente, y sin ella en el predicado el filtro casaría con lo que
-        # otra organización ha etiquetado con el mismo id.
-        if etiqueta := _etiqueta_requerida(filtros.etiqueta_id, filtros.etiqueta_organization_id):
-            org, eid = etiqueta
+        # otra organización ha etiquetado con el mismo id. Por eso falla si
+        # falta, en vez de filtrar por id a secas: la resuelve quien llama (la
+        # ruta, con la sesión delante), nunca este repositorio.
+        if filtros.etiqueta_id is not None:
+            if filtros.etiqueta_organization_id is None:
+                raise ValueError("El filtro por etiqueta necesita la organización resuelta.")
             ea = etiquetas_aplicadas
             clauses.append(
                 select(literal_column("1"))
                 .select_from(ea)
                 .where(
                     and_(
-                        ea.c.organization_id == org,
-                        ea.c.etiqueta_id == eid,
-                        ea.c.objeto_tipo == OBJETO_ETIQUETA_EXPEDIENTE,
+                        ea.c.organization_id == int(filtros.etiqueta_organization_id),
+                        ea.c.etiqueta_id == int(filtros.etiqueta_id),
+                        ea.c.objeto_tipo == "favorito",
                         ea.c.objeto_id == licitaciones.c.id_externo,
                     )
                 )

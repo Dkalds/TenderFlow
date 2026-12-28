@@ -20,14 +20,15 @@ from unittest.mock import patch
 import pytest
 
 from db.repositories.aggregates import LicitacionesFilters, build_licitaciones_where
-from services.analytics.overview import OverviewFilters, _to_repo_filters
+from services.analytics._comun import to_repo_filters
+from services.analytics.overview import OverviewFilters
 from shared.dto import FiltrosLicitacion
 
 # ── Overview ────────────────────────────────────────────────────────────────
 
 
 def test_overview_traduce_los_tres_filtros_al_repositorio() -> None:
-    repo = _to_repo_filters(
+    repo = to_repo_filters(
         OverviewFilters(importe_max=500_000, provincia="Madrid,Toledo", procedimiento="1")
     )
     assert repo.importe_max == 500_000

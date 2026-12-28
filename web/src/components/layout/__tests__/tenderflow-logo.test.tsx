@@ -35,11 +35,6 @@ describe("TenderFlowLogo", () => {
     expect(container.querySelector("[style]")).toBeNull();
   });
 
-  it("applies a custom className to the wrapper", () => {
-    const { container } = render(<TenderFlowLogo className="my-logo" />);
-    expect(container.firstChild).toHaveClass("my-logo");
-  });
-
   it("marks the svg as aria-hidden (decorative)", () => {
     const { container } = render(<TenderFlowLogo />);
     expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");

@@ -15,7 +15,7 @@ herede esa deuda.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime
+from datetime import date
 from typing import Any, get_args
 
 from db.repositories.base import csv_values
@@ -70,20 +70,6 @@ def _urgencia(dias: int | None) -> AgendaUrgencia:
     if dias <= 30:
         return "mes"
     return "despues"
-
-
-def _parse_iso_date(value: object) -> date | None:
-    """Fecha de un TEXT ISO (``YYYY-MM-DD`` o timestamp completo), o ``None``."""
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    if not isinstance(value, str):
-        return None
-    try:
-        return date.fromisoformat(value.strip()[:10])
-    except ValueError:
-        return None
 
 
 def _agenda_orden(item: PipelineAgendaItem) -> tuple[bool, int, int, str]:
@@ -200,7 +186,7 @@ def _campos_pursuit(row: Mapping[str, Any]) -> dict[str, Any]:
         "responsible_user_id": row.get("responsible_user_id"),
         "responsible_name": row.get("responsible_name"),
         "next_action": row.get("next_action"),
-        "next_action_due": _parse_iso_date(row.get("next_action_due")),
+        "next_action_due": a_fecha(row.get("next_action_due")),
         "version": int(row["version"]),
         "rule_id": None,
         "rule_nombre": None,
@@ -222,7 +208,7 @@ def _pursuit_item(row: AgendaPursuitRow, hoy: date) -> PipelineAgendaItem:
     y cambia de tramo. Sin eso la agenda ofrecía planificar el siguiente paso
     de una licitación que llevaba años adjudicada.
     """
-    deadline = _parse_iso_date(row.get("tender_deadline"))
+    deadline = a_fecha(row.get("tender_deadline"))
     dias = (deadline - hoy).days if deadline is not None else None
     adjudicatarios = str(row.get("adjudicatarios") or "").strip() or None
     cerrado = _expediente_cerrado(row.get("tender_estado"), adjudicatarios)
@@ -261,7 +247,7 @@ def _tarea_item(
     Sin ``vence`` cae en ``sin_fecha``, no en «hoy»: una tarea sin fecha no es
     más urgente que una que vence mañana.
     """
-    due = _parse_iso_date(vence)
+    due = a_fecha(vence)
     dias = (due - hoy).days if due is not None else None
     return PipelineAgendaItem.model_validate(
         {
@@ -449,7 +435,7 @@ def _agenda_renovaciones(
             )
         )
     if len(regiones) > 1:
-        rows.sort(key=lambda row: _parse_iso_date(row.get("fecha_fin_efectiva")) or date.max)
+        rows.sort(key=lambda row: a_fecha(row.get("fecha_fin_efectiva")) or date.max)
     items: list[PipelineAgendaItem] = []
     vistos: set[str] = set()
     for row in rows:
@@ -457,7 +443,7 @@ def _agenda_renovaciones(
         if licitacion_id in con_pursuit or licitacion_id in vistos:
             continue
         vistos.add(licitacion_id)
-        due = _parse_iso_date(row.get("fecha_fin_efectiva"))
+        due = a_fecha(row.get("fecha_fin_efectiva"))
         dias = (due - hoy).days if due is not None else None
         items.append(
             PipelineAgendaItem.model_validate(

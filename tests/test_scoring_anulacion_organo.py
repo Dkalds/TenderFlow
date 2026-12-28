@@ -27,11 +27,12 @@ from config.scoring_weights import (
     validate_scoring_weights,
 )
 from services.analytics import scoring as sc_mod
-from services.analytics.scoring import (
+from services.analytics._scoring_core import (
     ANULACION_MINIMO_EXPEDIENTES,
     FLAG_ANULACION,
+    FilaPuntuada,
     _effective_weights,
-    _score_row,
+    _puntuar,
     _ScoringContext,
     tasa_anulacion,
 )
@@ -75,6 +76,10 @@ def _row(**extra: Any) -> pd.Series:
     }
     base.update(extra)
     return pd.Series(base)
+
+
+def _score_row(row: pd.Series, ctx: _ScoringContext) -> FilaPuntuada:
+    return _puntuar(row.to_frame().T, ctx).fila(0)
 
 
 class TestTasa:

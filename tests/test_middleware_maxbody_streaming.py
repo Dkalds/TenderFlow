@@ -1,9 +1,7 @@
-"""`_MaxBodyMiddleware` real ante cuerpos que llegan troceados y sin `Content-Length`.
+"""`_MaxBodyMiddleware` ante cuerpos que llegan troceados y sin `Content-Length`.
 
-`test_unit_maxbody_middleware.py` prueba una copia del middleware escrita dentro
-del propio test, no la clase de `api.middleware`. Aquí se prueba la clase real
-por su camino lento (`limiting_receive`, que suma los bytes mensaje a mensaje).
-Es el único que limita un cuerpo sin `Content-Length`, porque el camino rápido
+Se prueba sobre todo su camino lento (`limiting_receive`, que suma los bytes
+mensaje a mensaje). Es el único que limita un cuerpo sin `Content-Length`, porque el camino rápido
 solo mira esa cabecera: el caso de un cliente que manda el cuerpo con
 `Transfer-Encoding: chunked`.
 

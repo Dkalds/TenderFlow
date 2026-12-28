@@ -20,8 +20,9 @@ from typing import Any
 import pandas as pd
 from pydantic import BaseModel, Field
 
-from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
+from db.repositories.aggregates import AggregateRepository
 from observability.logging import get_logger
+from services.analytics._comun import filas_sin_nulos, to_repo_filters
 from services.analytics.scoring import score_dataframe
 from services.analytics.scoring_signals import load_importe_percentiles
 
@@ -142,18 +143,6 @@ class PipelineResult(BaseModel):
     )
 
 
-def _to_repo_filters(filters: PipelineFilters) -> LicitacionesFilters:
-    return LicitacionesFilters(
-        fecha_desde=filters.fecha_desde.isoformat() if filters.fecha_desde else None,
-        fecha_hasta=filters.fecha_hasta.isoformat() if filters.fecha_hasta else None,
-        ccaa=filters.ccaa,
-        tecnologia=filters.tecnologia,
-        estado=filters.estado,
-        importe_min=filters.importe_min,
-        q=filters.q,
-    )
-
-
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -178,7 +167,7 @@ def get_pipeline(filters: PipelineFilters) -> PipelineResult:
     log.info("analytics_pipeline_start", dias=filters.dias, limit=filters.limit)
     hoy = datetime.now(UTC)
     rows = _repo.pipeline_window(
-        _to_repo_filters(filters),
+        to_repo_filters(filters),
         hoy_iso=hoy.isoformat(),
         # (fecha_limite - hoy).days <= dias  ⟺  fecha_limite < hoy + (dias+1)d
         hasta_iso=(hoy + timedelta(days=filters.dias + 1)).isoformat(),
@@ -237,25 +226,20 @@ def get_pipeline(filters: PipelineFilters) -> PipelineResult:
 
     df = all_df.sort_values("dias_restantes").head(filters.limit)
 
-    upcoming = []
-    for _, row in df.iterrows():
-        upcoming.append(
-            PipelineEntry(
-                id_externo=str(row.get("id_externo", "")),
-                titulo=row.get("titulo") if pd.notna(row.get("titulo")) else None,
-                organo_contratacion=(
-                    row.get("organo_contratacion")
-                    if pd.notna(row.get("organo_contratacion"))
-                    else None
-                ),
-                importe=float(row["importe"]) if pd.notna(row.get("importe")) else None,
-                fecha_limite=str(row.get("fecha_limite", "")) or None,
-                dias_restantes=int(row["dias_restantes"]),
-                estado=row.get("estado") if pd.notna(row.get("estado")) else None,
-                score=int(row["score"]) if pd.notna(row.get("score")) else None,
-                band=row.get("band") if pd.notna(row.get("band")) else None,
-            )
+    upcoming = [
+        PipelineEntry(
+            id_externo=str(row.get("id_externo", "")),
+            titulo=row.get("titulo"),
+            organo_contratacion=row.get("organo_contratacion"),
+            importe=row["importe"],
+            fecha_limite=str(row["fecha_limite"]) or None,
+            dias_restantes=int(row["dias_restantes"]),
+            estado=row.get("estado"),
+            score=int(row["score"]) if row["score"] is not None else None,
+            band=row["band"],
         )
+        for row in filas_sin_nulos(df)
+    ]
 
     # por_horizonte: [0,7), [7,30), [30,90), [90,∞)
     por_horizonte: list[HorizonteCount] = []
@@ -272,38 +256,25 @@ def get_pipeline(filters: PipelineFilters) -> PipelineResult:
             )
         )
 
-    # por_trimestre: group by quarter of fecha_limite
-    por_trimestre: list[TrimestreCount] = []
-    all_df["_quarter"] = all_df["fecha_limite_dt"].dt.to_period("Q")
-    q_grp = (
-        all_df.dropna(subset=["_quarter"])
-        .groupby("_quarter")
-        .agg(_count=("id_externo", "count"), _importe=("importe", "sum"))
-        .reset_index()
-        .sort_values("_quarter")
-    )
-    for _, row in q_grp.iterrows():
-        por_trimestre.append(
-            TrimestreCount(
-                trimestre=str(row["_quarter"]),
-                count=int(row["_count"]),
-                importe=float(row["_importe"] or 0),
-            )
+    # `fecha_limite_dt` no tiene nulos aquí (dropna arriba) y groupby ya ordena.
+    por_trimestre = [
+        TrimestreCount(
+            trimestre=str(trimestre), count=len(grupo), importe=float(grupo["importe"].sum())
         )
+        for trimestre, grupo in all_df.groupby(all_df["fecha_limite_dt"].dt.to_period("Q"))
+    ]
 
     # urgencia_valor: scatter (dias_restantes vs importe), max 200
-    urgencia_valor: list[UrgenciaValorPoint] = []
-    uv_df = all_df.dropna(subset=["importe"]).head(200)
-    for _, row in uv_df.iterrows():
-        urgencia_valor.append(
-            UrgenciaValorPoint(
-                id_externo=str(row.get("id_externo", "")),
-                titulo=row.get("titulo") if pd.notna(row.get("titulo")) else None,
-                dias_restantes=int(row["dias_restantes"]),
-                importe=float(row["importe"]),
-                es_urgente=int(row["dias_restantes"]) <= 7,
-            )
+    urgencia_valor = [
+        UrgenciaValorPoint(
+            id_externo=str(row.get("id_externo", "")),
+            titulo=row.get("titulo"),
+            dias_restantes=int(row["dias_restantes"]),
+            importe=row["importe"],
+            es_urgente=int(row["dias_restantes"]) <= 7,
         )
+        for row in filas_sin_nulos(all_df.dropna(subset=["importe"]).head(200))
+    ]
 
     result = PipelineResult(
         upcoming=upcoming,

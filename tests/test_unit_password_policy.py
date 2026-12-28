@@ -70,19 +70,6 @@ def test_weak_pattern_admin():
     assert any("patrón débil" in i for i in result.issues)
 
 
-def test_disable_complexity_checks():
-    """Con todas las checks deshabilitadas, solo valida longitud."""
-    result = check_password_strength(
-        "a" * 32,
-        min_length=32,
-        require_mixed_case=False,
-        require_digit=False,
-        require_special=False,
-        check_weak_patterns=False,
-    )
-    assert result.is_strong
-
-
 def test_custom_label_in_messages():
     result = check_password_strength("short", min_length=16, label="MY_SECRET")
     assert not result.is_strong

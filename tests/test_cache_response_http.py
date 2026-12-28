@@ -139,7 +139,7 @@ def test_la_entrada_guarda_el_json_ya_serializado(cache_mod: Any) -> None:
     respuesta = TestClient(con_cache).get("/r?ccaa=Galicia")
 
     backend = kv_mod.get_cache("http-entrada")
-    (clave,) = backend.keys("handler|*")
+    (clave,) = backend._store
     entrada = backend.get_respuesta(clave)
     assert isinstance(entrada, kv_mod._RespuestaCacheada)
     assert entrada.cuerpo == respuesta.content

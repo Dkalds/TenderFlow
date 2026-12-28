@@ -3,11 +3,11 @@
  * la de un reparto, el ala de un gráfico mariposa y la muestra de una leyenda.
  *
  * Son SVG con el ancho en el propio `rect`, sin `style` en línea, y sin
- * transición: es una medida, no algo que se mueva. Todos son decorativos para
- * el lector de pantalla (`aria-hidden`); la cifra va escrita al lado.
+ * transición: es una medida, no algo que se mueva. Salvo `BarraReparto`, son
+ * decorativos para el lector de pantalla (`aria-hidden`): la cifra va al lado.
  */
 
-import { cn } from "@/lib/utils";
+import { cn, formatPercent } from "@/lib/utils";
 
 const acotar = (pct: number) => Math.max(0, Math.min(100, pct));
 
@@ -43,23 +43,16 @@ export function BarraIntervalo({
   hasta,
   mediana,
   tope,
-  className,
 }: {
   desde: number;
   hasta: number;
   mediana: number;
   tope: number;
-  className?: string;
 }) {
   const escala = (valor: number) => acotar((valor / tope) * 100);
   const inicio = escala(desde);
   return (
-    <svg
-      aria-hidden="true"
-      className={cn("block h-3 w-full", className)}
-      viewBox="0 0 100 12"
-      preserveAspectRatio="none"
-    >
+    <svg aria-hidden="true" className="block h-3 w-full" viewBox="0 0 100 12" preserveAspectRatio="none">
       <rect y="2" width="100" height="8" className="fill-muted" />
       <rect x={inicio} y="2" width={Math.max(escala(hasta) - inicio, 1.5)} height="8" className="fill-primary-ramp-2" />
       <rect x={Math.min(escala(mediana), 99)} width="1" height="12" className="fill-primary" />
@@ -92,6 +85,26 @@ export function BarraTramos({ tramos, className }: { tramos: readonly Tramo[]; c
           fill={tramo.color}
         />
       ))}
+    </svg>
+  );
+}
+
+/** El reparto de un perfil: barra alta que se anuncia entera; la leyenda va debajo. */
+export function BarraReparto({ tramos }: { tramos: { nombre: string; pct: number; color: string }[] }) {
+  let x = 0;
+  return (
+    <svg
+      role="img"
+      aria-label={tramos.map((t) => `${t.nombre}: ${formatPercent(t.pct, 0)}`).join(", ")}
+      className="h-5 w-full rounded-md"
+      viewBox="0 0 100 8"
+      preserveAspectRatio="none"
+    >
+      {tramos.map((t) => {
+        const inicio = x;
+        x += t.pct;
+        return <rect key={t.nombre} x={inicio} y="0" width={Math.max(0, t.pct - 0.4)} height="8" fill={t.color} />;
+      })}
     </svg>
   );
 }

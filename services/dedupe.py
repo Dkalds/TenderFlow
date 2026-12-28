@@ -7,7 +7,8 @@ contarían el contrato duplicado.
 
 Estrategia: **marcado reversible, nunca merge físico**. Las filas duplicadas
 se registran en ``licitaciones_duplicados`` apuntando a su canónica y las
-consultas analíticas las excluyen vía :func:`exclude_duplicados_sql`.
+consultas analíticas las excluyen vía
+:func:`db.sql_fragments.exclude_duplicados_sql`.
 
 Clave débil de matching: órgano normalizado (lower, sin acentos, sin formas
 societarias) + expediente nacional (el id natural sin namespace de fuente) +
@@ -57,19 +58,14 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Protocol, Self
+from typing import TYPE_CHECKING
 from urllib.parse import unquote, urlparse
+
+from prometheus_client import Counter
 
 from db.database import get_cursor, set_cursor
 from db.repositories import dedupe as dedupe_repo
 from db.repositories.dedupe import FilaDedupe
-
-# Reexport: el fragmento SQL bajó a ``db/sql_fragments.py`` (ADR-022) para que
-# ``db/`` pueda interpolarlo sin importar hacia arriba (ADR-024). La lógica de
-# dominio del dedupe —matching, marcado, cursor— se queda aquí. Los call-sites
-# de ``services/`` siguen importándolo de este módulo, así que el guardrail
-# textual de ``tests/test_dedup_guardrail.py`` sigue viendo lo que vigila.
-from db.sql_fragments import exclude_duplicados_sql as exclude_duplicados_sql
 from db.sql_fragments import periodo_canonico, plegar_organo
 from observability.logging import get_logger
 from observability.runtime_metrics import dedupe_marked_total, dedupe_match_rate
@@ -88,32 +84,12 @@ from shared.identidad_placsp import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
 
 log = get_logger(__name__)
 
 CONFIANZA_EXACTA = 1.0
 CONFIANZA_REVISION = 0.8
-
-
-class ContadorPorFuente(Protocol):
-    """Lo que el runner usa de ``dedupe_run_failed_total``: ``labels(fuente=…).inc()``.
-
-    La variable se anota con esto y no con ``Counter`` porque sin
-    ``prometheus_client`` lo que se publica es la no-op de abajo, que no es un
-    ``Counter`` ni puede serlo. Las dos cumplen el protocolo, así que mypy no
-    necesita que se le silencie la asignación del fallback.
-
-    El tipo estático de ``dedupe_run_failed_total`` se estrecha a propósito: un
-    llamador tipado que use algo fuera de ``labels``/``inc`` (``collect()``…)
-    falla en mypy, en vez de pasar y reventar en runtime cuando lo publicado es
-    la no-op. Es público para que ese llamador pueda anotar con él sin importar
-    un nombre privado.
-    """
-
-    def labels(self, **labelkwargs: str) -> Self: ...
-
-    def inc(self, amount: float = 1, /) -> None: ...
 
 
 # ── Señal de fallo del job ────────────────────────────────────────────────
@@ -129,25 +105,12 @@ class ContadorPorFuente(Protocol):
 # ``observability/runtime_metrics.py`` —donde viven sus hermanas
 # ``dedupe_marked_total`` y ``dedupe_match_rate``— para que el ``except`` del
 # runner pueda importarlo del mismo módulo que acaba de fallar y no dependa de
-# un tercero. El fallback no-op replica el trato defensivo de aquel módulo: sin
-# ``prometheus_client`` la métrica no existe, pero el proceso sigue.
-try:
-    from prometheus_client import Counter
-
-    dedupe_run_failed_total: ContadorPorFuente = Counter(
-        "dedupe_run_failed_total",
-        "Pasadas de detect_duplicates que terminaron en excepción, por fuente",
-        ["fuente"],
-    )
-except ImportError:  # pragma: no cover — mismo fallback que observability.runtime_metrics
-
-    class _ContadorNoop:
-        def labels(self, **_kwargs: str) -> _ContadorNoop:
-            return self
-
-        def inc(self, _value: float = 1) -> None: ...
-
-    dedupe_run_failed_total = _ContadorNoop()
+# un tercero.
+dedupe_run_failed_total = Counter(
+    "dedupe_run_failed_total",
+    "Pasadas de detect_duplicates que terminaron en excepción, por fuente",
+    ["fuente"],
+)
 
 
 def normalize_organo(name: str | None) -> str | None:
@@ -156,23 +119,8 @@ def normalize_organo(name: str | None) -> str | None:
     return normalized.lower() if normalized else None
 
 
-#: El UUID de ficha con que PSCP acota su ``codi_expedient`` al órgano
-#: (``pscp:{uuid}:{codi_expedient}``, ver ``scraper.connectors.pscp._natural_id``).
-#: Gemelo de ``db.repositories.dedupe._EXPEDIENTE_NATURAL_SQL``.
-
-
-def natural_expediente(id_externo: str) -> str:
-    """Expediente nacional: el id natural sin el namespace de fuente (ADR-009).
-
-    Sin el UUID de ficha de PSCP tampoco, ni el órgano que acota la clave nueva
-    de PLACSP (``placsp:<órgano>:<expediente>``): lo que casa con el expediente
-    de otra fuente es el ``codi_expedient`` o el ``ContractFolderID``, no la
-    ficha ni el órgano que lo publicó. Que órgano y CPV coincidan lo sigue
-    exigiendo el matching. La definición vive en
-    :func:`shared.identidad_placsp.expediente_natural`, de donde sale también su
-    gemelo SQL (``db/repositories/dedupe.py``).
-    """
-    return expediente_natural(id_externo)
+#: Expediente nacional: el id natural sin el namespace de fuente (ADR-009).
+natural_expediente = expediente_natural
 
 
 def match_key(organo: str | None, expediente: str, cpv: str | None) -> str | None:
@@ -239,7 +187,25 @@ class DedupeResult:
     evaluadas: int = 0
     confirmados: int = 0
     pendientes: int = 0
-    detalles: list[dict[str, Any]] = field(default_factory=list)
+
+    def anotar(
+        self,
+        duplicada: Mapping[str, object],
+        canonica: Mapping[str, object],
+        clave: str,
+        confianza: float = CONFIANZA_EXACTA,
+    ) -> tuple[str, str, str, float, str]:
+        """Cuenta un par y devuelve su marca; solo la confianza exacta sale ``confirmed``."""
+        status = "confirmed" if confianza == CONFIANZA_EXACTA else "pending"
+        # El par real, que puede ser cross-fuente: con otra etiqueta la métrica mentiría.
+        source_pair = "|".join(sorted((str(duplicada["fuente"]), str(canonica["fuente"]))))
+        dedupe_marked_total.labels(source_pair=source_pair, status=status).inc()
+        if status == "confirmed":
+            self.confirmados += 1
+        else:
+            self.pendientes += 1
+        ids = str(duplicada["id_externo"]), str(canonica["id_externo"])
+        return (*ids, clave, confianza, status)
 
     def as_dict(self) -> dict[str, int | str]:
         return {
@@ -253,7 +219,7 @@ class DedupeResult:
 def _rango_de_fuente(fuente: object) -> int:
     """Gemelo de ``db.sql_fragments.rango_de_fuente_sql``: PLACSP 0, resto 1, TED 2."""
     valor = None if fuente is None else str(fuente)
-    if _es_placsp(valor):
+    if es_fuente_placsp(valor):
         return 0
     return 2 if valor == FUENTE_TED else 1
 
@@ -392,7 +358,7 @@ def _relanza_una_cerrada(
     ):
         return False
     abierta = duplicada.get("estado") not in (*ESTADOS_CERRADOS, *ESTADOS_PRE_LICITACION)
-    if _es_placsp(str(canonica.get("fuente") or "")):
+    if es_fuente_placsp(str(canonica.get("fuente") or "")):
         return abierta
     fecha_dup = str(duplicada.get("fecha_publicacion") or "")[:10]
     fecha_can = str(canonica.get("fecha_publicacion") or "")[:10]
@@ -417,9 +383,9 @@ def _codigo_pscp(fila: Mapping[str, object]) -> str | None:
 
 
 def _familia_de_fuente(fuente: object) -> str:
-    """``placsp`` para PLACSP con sus dos etiquetas (:func:`_es_placsp`); si no, la fuente."""
+    """``placsp`` para PLACSP con sus dos etiquetas (:func:`es_fuente_placsp`); si no, la fuente."""
     valor = str(fuente or "")
-    return "placsp" if _es_placsp(valor) else valor
+    return "placsp" if es_fuente_placsp(valor) else valor
 
 
 def retirar_marcas_que_tapan() -> int:
@@ -495,31 +461,12 @@ def detect_duplicates(*, fuente: str) -> DedupeResult:
             if normalize_organo(candidata.get("organo_contratacion")) != organo_norm:
                 continue
             cpv_row, cpv_cand = _cpv4(row.get("cpv")), _cpv4(candidata.get("cpv"))
-            if cpv_row and cpv_cand and cpv_row == cpv_cand:
-                confianza, status = CONFIANZA_EXACTA, "confirmed"
-            else:
-                confianza, status = CONFIANZA_REVISION, "pending"
+            confianza = CONFIANZA_EXACTA if cpv_row and cpv_row == cpv_cand else CONFIANZA_REVISION
             canonica, duplicada = _pick_canonical(row, candidata)
             if _tapa_a_una_licitacion(canonica, duplicada):
                 continue
             clave = match_key(row.get("organo_contratacion"), expediente, row.get("cpv")) or ""
-            marcas.append(
-                (duplicada["id_externo"], canonica["id_externo"], clave, confianza, status)
-            )
-            source_pair = "|".join(sorted((str(row["fuente"]), str(candidata["fuente"]))))
-            dedupe_marked_total.labels(source_pair=source_pair, status=status).inc()
-            if status == "confirmed":
-                result.confirmados += 1
-            else:
-                result.pendientes += 1
-            result.detalles.append(
-                {
-                    "duplicada": duplicada["id_externo"],
-                    "canonica": canonica["id_externo"],
-                    "confianza": confianza,
-                    "status": status,
-                }
-            )
+            marcas.append(result.anotar(duplicada, canonica, clave, confianza))
 
     dedupe_repo.marcar_duplicados(marcas)
     if max_extraccion and max_extraccion != watermark:
@@ -658,28 +605,7 @@ def detect_republicaciones(*, fuente: str, sin_cursor_desde: str = "") -> Dedupe
         canonica = min(grupo, key=_rango_canonico)
         if canonica["id_externo"] == row["id_externo"]:
             continue
-        marcas.append(
-            (
-                str(row["id_externo"]),
-                str(canonica["id_externo"]),
-                clave,
-                CONFIANZA_REVISION,
-                "pending",
-            )
-        )
-        # El par puede ser cross-fuente desde que el índice no filtra por fuente:
-        # la etiqueta tiene que decir el par real o la métrica mentiría.
-        source_pair = "|".join(sorted((str(row["fuente"]), str(canonica["fuente"]))))
-        dedupe_marked_total.labels(source_pair=source_pair, status="pending").inc()
-        result.pendientes += 1
-        result.detalles.append(
-            {
-                "duplicada": row["id_externo"],
-                "canonica": canonica["id_externo"],
-                "confianza": CONFIANZA_REVISION,
-                "status": "pending",
-            }
-        )
+        marcas.append(result.anotar(row, canonica, clave, CONFIANZA_REVISION))
 
     dedupe_repo.marcar_duplicados(marcas)
     if max_extraccion and max_extraccion != watermark:
@@ -781,17 +707,6 @@ def id_evl_de_url(url: str | None) -> str | None:
     return None
 
 
-def _es_placsp(fuente: str | None) -> bool:
-    """PLACSP entra con dos etiquetas: ``placsp`` (ATOM) y ``bulk_YYYYMM`` (ZIP mensual).
-
-    Hasta ``v157`` ``_rango_canonico`` solo reconocía la primera, así que una
-    fila que refrescó el carril bulk competía con TED como si fuera una fuente
-    cualquiera.
-    """
-    valor = fuente or ""
-    return valor == "placsp" or valor.startswith("bulk_")
-
-
 def _organo_emparejable(nombre: str | None) -> str | None:
     """Órgano plegado para comparar con TED; colapsa el «X - X» que TED repite.
 
@@ -850,13 +765,37 @@ def _claves_de_candidata(candidata: Mapping[str, object]) -> set[str]:
     return claves
 
 
+def _indexar_candidatas(
+    fuente: str, referencias: Collection[ReferenciaCruzada]
+) -> tuple[_IndiceCandidatas, _IndiceCandidatas, _IndiceCandidatas]:
+    """Candidatas ajenas a ``fuente`` por ``idEvl``, por ficha catalana y por expediente."""
+    por_id_evl: _IndiceCandidatas = {}
+    por_procedimiento: _IndiceCandidatas = {}
+    por_expediente: _IndiceCandidatas = {}
+    for candidata in dedupe_repo.iter_candidatas_por_referencia(
+        fuente,
+        sorted({expediente_comparable(r.expediente) for r in referencias if r.expediente}),
+        sorted({r.id_evl for r in referencias if r.id_evl}),
+        sorted({r.procedimiento for r in referencias if r.procedimiento}),
+    ):
+        if candidata.get("fuente") == fuente:
+            continue
+        if (evl := id_evl_de_url(candidata.get("url"))) is not None:
+            por_id_evl.setdefault(evl, []).append(candidata)
+        if (ficha := uuid_ficha_de_url(candidata.get("url"))) is not None:
+            por_procedimiento.setdefault(ficha, []).append(candidata)
+        for clave in _claves_de_candidata(candidata):
+            por_expediente.setdefault(clave, []).append(candidata)
+    return por_id_evl, por_procedimiento, por_expediente
+
+
 def _orden_de_candidata(fila: FilaDedupe) -> tuple[bool, tuple[int, str, str, str]]:
     """Qué fila representa al contrato cuando TED tiene varias gemelas: PLACSP primero.
 
     Detrás, el mismo criterio total de :func:`_rango_canonico`, para que el
     resultado no dependa del orden en que la consulta devolvió las filas.
     """
-    return (not _es_placsp(fila.get("fuente")), _rango_canonico(fila))
+    return (not es_fuente_placsp(fila.get("fuente")), _rango_canonico(fila))
 
 
 def _elegir_canonica_por_referencia(
@@ -963,27 +902,10 @@ def detect_duplicados_por_referencia(
         return result
 
     filas = dedupe_repo.filas_por_id(sorted(utiles))
-    expedientes = sorted(
-        {expediente_comparable(ref.expediente) for ref in utiles.values() if ref.expediente}
-    )
-    id_evls = sorted({ref.id_evl for ref in utiles.values() if ref.id_evl})
-    procedimientos = sorted({ref.procedimiento for ref in utiles.values() if ref.procedimiento})
-
-    por_id_evl: _IndiceCandidatas = {}
-    por_procedimiento: _IndiceCandidatas = {}
-    por_expediente: _IndiceCandidatas = {}
-    for candidata in dedupe_repo.iter_candidatas_por_referencia(
-        fuente, expedientes, id_evls, procedimientos
-    ):
-        if (evl := id_evl_de_url(candidata.get("url"))) is not None:
-            por_id_evl.setdefault(evl, []).append(candidata)
-        if (ficha := uuid_ficha_de_url(candidata.get("url"))) is not None:
-            por_procedimiento.setdefault(ficha, []).append(candidata)
-        for clave in _claves_de_candidata(candidata):
-            por_expediente.setdefault(clave, []).append(candidata)
+    por_id_evl, por_procedimiento, por_expediente = _indexar_candidatas(fuente, utiles.values())
     # Un idEvl sin fila visible puede ser el de un expediente anulado y republicado:
     # su pareja es la republicación. Nunca desplaza a una fila que lo lleve ella misma.
-    sueltos = [evl for evl in id_evls if evl not in por_id_evl]
+    sueltos = sorted({ref.id_evl for ref in utiles.values() if ref.id_evl} - por_id_evl.keys())
     for evl, republicacion in dedupe_repo.republicaciones_de_anuladas(fuente, sueltos).items():
         por_id_evl[evl] = [republicacion]
 
@@ -1002,36 +924,12 @@ def detect_duplicados_por_referencia(
         canonica, clave = elegida
         if _tapa_a_una_licitacion(canonica, fila):
             continue
-        marcas.append(
-            (
-                str(fila["id_externo"]),
-                str(canonica["id_externo"]),
-                clave,
-                CONFIANZA_EXACTA,
-                "confirmed",
-            )
-        )
-        source_pair = "|".join(sorted((str(fila["fuente"]), str(canonica["fuente"]))))
-        dedupe_marked_total.labels(source_pair=source_pair, status="confirmed").inc()
-        result.confirmados += 1
-        result.detalles.append(
-            {
-                "duplicada": fila["id_externo"],
-                "canonica": canonica["id_externo"],
-                "confianza": CONFIANZA_EXACTA,
-                "status": "confirmed",
-            }
-        )
+        marcas.append(result.anotar(fila, canonica, clave))
 
     dedupe_repo.marcar_duplicados_por_referencia(marcas)
     if result.confirmados:
         log.info("dedupe_referencias_detected", **result.as_dict())
     return result
-
-
-#: Las dos fuentes por las que llega un anuncio de la plataforma vasca: tras la
-#: pasada de cualquiera de ellas corre :func:`detect_duplicados_euskadi`.
-FUENTES_EUSKADI = frozenset({FUENTE_EUSKADI, FUENTE_AGREGADAS})
 
 
 def detect_duplicados_euskadi() -> DedupeResult:
@@ -1049,32 +947,23 @@ def detect_duplicados_euskadi() -> DedupeResult:
 
     **No depende del orden de llegada.** La agregada suele llegar después (el
     2026-12-01 la mediana de su retraso eran 2 días), así que corre tras la
-    pasada de las dos fuentes (:data:`FUENTES_EUSKADI`) y lee todas las filas
+    pasada de cualquiera de las dos fuentes y lee todas las filas
     del RSS que siguen sin marca, no solo las de la pasada.
     """
     result = DedupeResult(fuente=FUENTE_EUSKADI)
     marcas: list[tuple[str, str, str, float, str]] = []
     for par in dedupe_repo.gemelas_euskadi_en_agregadas():
         result.evaluadas += 1
-        duplicada, canonica = par["duplicada"], par["canonica"]
         # `par` trae estado y fuente de la canónica; la fila del RSS no tiene estado.
         if _tapa_a_una_licitacion(par, {"fuente": FUENTE_EUSKADI}):
             continue
-        carpeta = duplicada.removeprefix(f"{FUENTE_EUSKADI}:")
+        carpeta = par["duplicada"].removeprefix(f"{FUENTE_EUSKADI}:")
         marcas.append(
-            (duplicada, canonica, f"carpeta_euskadi:{carpeta}", CONFIANZA_EXACTA, "confirmed")
-        )
-        dedupe_marked_total.labels(
-            source_pair=f"{FUENTE_EUSKADI}|{FUENTE_AGREGADAS}", status="confirmed"
-        ).inc()
-        result.confirmados += 1
-        result.detalles.append(
-            {
-                "duplicada": duplicada,
-                "canonica": canonica,
-                "confianza": CONFIANZA_EXACTA,
-                "status": "confirmed",
-            }
+            result.anotar(
+                {"id_externo": par["duplicada"], "fuente": FUENTE_EUSKADI},
+                {"id_externo": par["canonica"], "fuente": FUENTE_AGREGADAS},
+                f"carpeta_euskadi:{carpeta}",
+            )
         )
     dedupe_repo.marcar_duplicados_por_referencia(marcas)
     if result.confirmados:
@@ -1102,25 +991,9 @@ def expedientes_por_referencia(
     utiles = {k: v for k, v in avisos.items() if not v[1].vacia}
     if not utiles:
         return {}
-    expedientes = sorted(
-        {expediente_comparable(ref.expediente) for _, ref in utiles.values() if ref.expediente}
+    por_id_evl, por_procedimiento, por_expediente = _indexar_candidatas(
+        FUENTE_TED, [ref for _, ref in utiles.values()]
     )
-    id_evls = sorted({ref.id_evl for _, ref in utiles.values() if ref.id_evl})
-    procedimientos = sorted({ref.procedimiento for _, ref in utiles.values() if ref.procedimiento})
-    por_id_evl: _IndiceCandidatas = {}
-    por_procedimiento: _IndiceCandidatas = {}
-    por_expediente: _IndiceCandidatas = {}
-    for candidata in dedupe_repo.iter_candidatas_por_referencia(
-        FUENTE_TED, expedientes, id_evls, procedimientos
-    ):
-        if candidata.get("fuente") == FUENTE_TED:
-            continue
-        if (evl := id_evl_de_url(candidata.get("url"))) is not None:
-            por_id_evl.setdefault(evl, []).append(candidata)
-        if (ficha := uuid_ficha_de_url(candidata.get("url"))) is not None:
-            por_procedimiento.setdefault(ficha, []).append(candidata)
-        for clave in _claves_de_candidata(candidata):
-            por_expediente.setdefault(clave, []).append(candidata)
 
     out: dict[str, str] = {}
     for aviso, (organo, ref) in utiles.items():

@@ -33,19 +33,6 @@ from types import MappingProxyType
 
 from db import mcp_rol
 
-__all__ = [
-    "CATALOGO",
-    "COLUMNAS_REVISADAS",
-    "DOMINIOS",
-    "ROL_MCP",
-    "EntradaCatalogo",
-    "Visibilidad",
-    "entrada_visible",
-    "sentencias_grants",
-    "sentencias_rol",
-    "tablas_visibles",
-]
-
 ROL_MCP = "tenderflow_mcp"
 POLITICA_LECTURA = "tenderflow_mcp_read"
 

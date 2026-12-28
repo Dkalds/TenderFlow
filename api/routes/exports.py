@@ -972,6 +972,3 @@ async def calendario_ics(
             "Cache-Control": "private, no-store",
         },
     )
-
-
-__all__ = ["router"]

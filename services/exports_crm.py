@@ -34,16 +34,6 @@ from pydantic import BaseModel, ConfigDict
 from db.repositories.pursuits import ExportPursuitRow
 from shared.export_safety import sanitize_spreadsheet_value
 
-__all__ = [
-    "CABECERAS_CSV",
-    "ETAPAS_CRM",
-    "PayloadCRM",
-    "a_csv_fila",
-    "csv_crm",
-    "payload_de_pursuit",
-    "render_crm_export",
-]
-
 #: Traducción de las etapas del producto a las de un CRM genérico. Los nombres
 #: de destino son los del embudo estándar (el vocabulario de Salesforce y
 #: Dynamics coincide en estos cinco), para que el payload entre sin mapear.

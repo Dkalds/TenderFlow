@@ -18,6 +18,7 @@ la decisión (a quién, cuándo, cuántas veces), no el SQL.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import date
 from typing import Any
 
 import pytest
@@ -153,7 +154,7 @@ def test_una_tarea_sin_responsable_sale_sin_destinatario_personal(
 
 def test_sin_fecha_usa_hoy_en_espana(monkeypatch: pytest.MonkeyPatch, cola: dict[str, Any]) -> None:
     mod = _con_tareas(monkeypatch, [_tarea(1)])
-    monkeypatch.setattr(mod, "_hoy_madrid", lambda: "2026-09-18")
+    monkeypatch.setattr(mod, "hoy_peninsular", lambda: date(2026, 9, 18))
 
     assert mod.emitir_tareas_que_vencen() == 1
 

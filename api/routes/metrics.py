@@ -122,6 +122,3 @@ async def prometheus_metrics(
     # carril de `run_cpu` a propósito: si la analítica lo satura, que es
     # justamente cuando más interesa, el scrape no debe quedarse esperando.
     return Response(await to_thread.run_sync(_exponer), media_type=CONTENT_TYPE_LATEST)
-
-
-__all__ = ["SCOPE_METRICAS", "require_metrics_reader", "router"]

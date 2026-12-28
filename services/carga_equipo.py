@@ -27,17 +27,7 @@ from db.connection import lecturas_agrupadas
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuits import PursuitRepository
 from services.direccion import direccion_resuelta
-from services.pursuits_agenda import _parse_iso_date
 from shared.dates import a_fecha, hoy_peninsular
-
-__all__ = [
-    "CARGA_MAX_OPORTUNIDADES",
-    "HORIZONTE_CARGA_DIAS",
-    "CargaEquipo",
-    "CargaResponsable",
-    "carga_del_equipo",
-    "construir_carga",
-]
 
 #: Horizonte de «plazo próximo». Catorce días, el mismo que el informe semanal
 #: (``services.informes.DIAS_VENCIMIENTO``): preparar una oferta lleva más de
@@ -133,7 +123,7 @@ def construir_carga(
             carga.sin_importe += 1
         else:
             carga.importe_en_preparacion_eur += float(importe)
-        plazo = _parse_iso_date(fila.get("tender_deadline"))
+        plazo = a_fecha(fila.get("tender_deadline"))
         if plazo is not None and plazo < hoy:
             carga.plazos_vencidos += 1
         elif plazo is not None and plazo <= limite:

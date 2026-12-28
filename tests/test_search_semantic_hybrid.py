@@ -202,14 +202,12 @@ class TestDefaultDelRag:
     puede cambiar de resultado por servir ahora también al Investigador."""
 
     def test_sin_alpha_los_pesos_son_los_de_siempre(self, api_db):
-        from db.database import connect_read
-        from db.search_backend import RRF_K, PgTsBackend
+        from db.search_backend import RRF_K, hybrid_search_docs
 
         _seed_licitaciones()
         _seed_chunk("L-VEC", _vec(0))
 
-        with connect_read() as conn:
-            docs = PgTsBackend().hybrid_search_docs(conn, "sap", _vec(0), limit=10)
+        docs = hybrid_search_docs("sap", _vec(0), limit=10)
 
         por_id = {d["id_externo"]: float(d["rrf_score"]) for d in docs}
         # Cada uno es primero en su única lista: 1/(k+1) sin ponderar.
@@ -218,16 +216,13 @@ class TestDefaultDelRag:
         assert por_id["L-VEC"] == pytest.approx(esperado)
 
     def test_alpha_medio_coincide_con_el_default(self, api_db):
-        from db.database import connect_read
-        from db.search_backend import PgTsBackend
+        from db.search_backend import hybrid_search_docs
 
         _seed_licitaciones()
         _seed_chunk("L-VEC", _vec(0))
 
-        backend = PgTsBackend()
-        with connect_read() as conn:
-            default = backend.hybrid_search_docs(conn, "sap", _vec(0), limit=10)
-            medio = backend.hybrid_search_docs(conn, "sap", _vec(0), limit=10, alpha=0.5)
+        default = hybrid_search_docs("sap", _vec(0), limit=10)
+        medio = hybrid_search_docs("sap", _vec(0), limit=10, alpha=0.5)
 
         # El orden se compara exacto; los scores con tolerancia porque las dos
         # consultas no tienen el mismo TIPO en Postgres: sin ponderar la suma
@@ -243,7 +238,7 @@ class TestDefaultDelRag:
     def test_un_empate_no_se_ordena_segun_el_plan(self, api_db, alpha):
         """Los dos documentos empatan; con otro plan de Postgres salían al revés."""
         from db.database import connect
-        from db.search_backend import PgTsBackend
+        from db.search_backend import hybrid_search_docs
 
         _seed_licitaciones()
         _seed_chunk("L-VEC", _vec(0))
@@ -254,7 +249,7 @@ class TestDefaultDelRag:
                 for opcion in ("enable_seqscan", "enable_sort"):
                     conn.execute("SELECT set_config(%s, %s, true)", (opcion, ajuste))
                 assert conn.execute("SHOW enable_sort").fetchone()[0] == ajuste
-                docs = PgTsBackend().hybrid_search_docs(conn, "sap", _vec(0), limit=10, alpha=alpha)
+                docs = hybrid_search_docs("sap", _vec(0), conn=conn, limit=10, alpha=alpha)
             ordenes.append([d["id_externo"] for d in docs])
 
         assert ordenes == [["L-FTS", "L-VEC"], ["L-FTS", "L-VEC"]]
@@ -262,14 +257,12 @@ class TestDefaultDelRag:
     def test_los_chunks_siguen_viajando_para_las_citas(self, api_db):
         """``chunks`` es lo que /ask cita; la ruta de búsqueda no lo usa, pero
         el contrato del backend no cambia."""
-        from db.database import connect_read
-        from db.search_backend import PgTsBackend
+        from db.search_backend import hybrid_search_docs
 
         _seed_licitaciones()
         _seed_chunk("L-VEC", _vec(0))
 
-        with connect_read() as conn:
-            docs = PgTsBackend().hybrid_search_docs(conn, "sap", _vec(0), limit=10)
+        docs = hybrid_search_docs("sap", _vec(0), limit=10)
 
         por_id = {d["id_externo"]: d for d in docs}
         assert por_id["L-VEC"]["chunks"], "la licitación con pliego trae sus fragmentos"
@@ -314,14 +307,9 @@ class TestFiltrosDelLadoVectorial:
 
     @staticmethod
     def _fusion(**filtros: Any) -> list[dict[str, Any]]:
-        from db.database import connect_read
-        from db.search_backend import PgTsBackend
+        from db.search_backend import hybrid_search_docs
 
-        with connect_read() as conn:
-            docs: list[dict[str, Any]] = PgTsBackend().hybrid_search_docs(
-                conn, "sap", _vec(0), limit=10, **filtros
-            )
-        return docs
+        return hybrid_search_docs("sap", _vec(0), limit=10, **filtros)
 
     def test_la_tecnologia_deja_fuera_el_pliego_de_otra(self, api_db):
         self._sembrar()
@@ -414,8 +402,7 @@ class TestFiltrosSobreLaFusion:
         filtrado por SAP perdía los expedientes multi-tecnología. Sin chunks
         la fusión es solo el FTS, así que nada más puede traer la fila.
         """
-        from db.database import connect_read
-        from db.search_backend import PgTsBackend
+        from db.search_backend import hybrid_search_docs
         from db.upsert import Licitacion, upsert_licitaciones
 
         upsert_licitaciones(
@@ -434,9 +421,6 @@ class TestFiltrosSobreLaFusion:
             ]
         )
 
-        with connect_read() as conn:
-            docs = PgTsBackend().hybrid_search_docs(
-                conn, "sap", _vec(0), tecnologia="SAP", limit=10
-            )
+        docs = hybrid_search_docs("sap", _vec(0), tecnologia="SAP", limit=10)
 
         assert [d["id_externo"] for d in docs] == ["L-ERP-SAP"]

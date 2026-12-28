@@ -25,8 +25,6 @@ from config.settings import mcp_google_redirect_uri
 from observability.logging import get_logger
 from shared.auth_core import oauth_email_parts, oauth_state_nonce, verify_google_id_token
 
-__all__ = ["ClienteGoogle", "ClienteGoogleReal", "IdentidadGoogle"]
-
 log = get_logger(__name__)
 
 _URL_AUTORIZACION = "https://accounts.google.com/o/oauth2/v2/auth"

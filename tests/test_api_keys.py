@@ -65,30 +65,7 @@ def test_get_by_hash_returns_none_for_unknown_hash(db, repo):
 def test_get_by_hash_returns_none_after_revoke(db, repo):
     raw = clave_de_prueba("revoked-key")
     key_hash = hash_api_key(raw)
-    repo.revoke(key_hash)
-    result = repo.get_by_hash(key_hash)
-    assert result is None
-
-
-# ── revoke ────────────────────────────────────────────────────────────────────
-
-
-def test_revoke_returns_true_for_existing_key(db, repo):
-    raw = clave_de_prueba("to-revoke")
-    key_hash = hash_api_key(raw)
-    assert repo.revoke(key_hash) is True
-
-
-def test_revoke_returns_false_for_nonexistent_key(db, repo):
-    assert repo.revoke("no_such_hash_xyz") is False
-
-
-def test_revoke_is_idempotent(db, repo):
-    raw = clave_de_prueba("revoke-twice")
-    key_hash = hash_api_key(raw)
-    repo.revoke(key_hash)
-    # Second revoke: key still inactive; get_by_hash must return None both times
-    repo.revoke(key_hash)  # should not raise
+    repo.revoke_by_id(repo.get_by_hash(key_hash)["id"])
     assert repo.get_by_hash(key_hash) is None
 
 

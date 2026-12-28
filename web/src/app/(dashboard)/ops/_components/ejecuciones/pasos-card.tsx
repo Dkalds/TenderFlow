@@ -13,9 +13,9 @@
  */
 
 import { Aviso, Panel, PanelTitle } from "@/components/console/panel";
+import { TablaDensa } from "@/components/console/tabla-densa";
 import { Badge } from "@/components/ui/badge";
 import { Pista } from "@/components/ui/pista";
-import { CABECERA_COLUMNA } from "@/components/ui/table";
 import { cn, formatDateTime, formatNumber } from "@/lib/utils";
 import type { EjecucionesResumen, PasoEjecucion } from "../../_hooks/use-ejecuciones";
 
@@ -124,38 +124,16 @@ export function PasosCard({ resumen }: { resumen: EjecucionesResumen }) {
           ? `${formatNumber(rotos)} ${rotos === 1 ? "paso falló" : "pasos fallaron"} en su última ejecución`
           : "Ningún paso falló en su última ejecución"}
       </Aviso>
-      <div className="overflow-x-auto">
-        <table className="text-tf-body w-full min-w-[760px] text-left">
-          <caption className="sr-only">Pasos del cierre post-ingesta y su última ejecución</caption>
-          <thead className="border-divider border-y">
-            <tr>
-              <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                Paso
-              </th>
-              <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                Tipo
-              </th>
-              <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                Último resultado
-              </th>
-              <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                Última ejecución
-              </th>
-              <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                Última vez bien
-              </th>
-              <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2 text-right")}>
-                Fallos
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {pasos.map((paso) => (
-              <FilaPaso key={paso.paso} paso={paso} />
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <TablaDensa
+        rotulo="Pasos del cierre post-ingesta y su última ejecución"
+        columnas={["Paso", "Tipo", "Último resultado", "Última ejecución", "Última vez bien", "Fallos"]}
+        derecha={["Fallos"]}
+        className="min-w-[760px]"
+      >
+        {pasos.map((paso) => (
+          <FilaPaso key={paso.paso} paso={paso} />
+        ))}
+      </TablaDensa>
       <p className="text-tf-meta text-muted-foreground mt-3">
         «Sin ejecuciones» significa que el paso no ha dejado ninguna fila en {resumen.horizonte_dias} días. Un paso
         bloqueante que falla pone la pasada en rojo; uno informativo avisa y no la detiene.

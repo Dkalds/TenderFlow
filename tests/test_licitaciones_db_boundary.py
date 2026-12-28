@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import ast
 import pathlib
-from unittest.mock import MagicMock, patch
 
 import services.licitaciones as svc
 
@@ -30,29 +29,3 @@ class TestNoAbreConexion:
 
         assert "connect" not in importados
         assert "connect_read" not in importados
-
-
-class TestDbSearchBackendAbreLaConexion:
-    """La conexión se abre ahora dentro de ``db/`` — ahí sí está permitido."""
-
-    def test_abre_connect_read_y_pasa_la_conexion_al_backend(self):
-        from db.search_backend import hybrid_search_docs
-
-        conn = MagicMock(name="conn")
-        cm = MagicMock()
-        cm.__enter__.return_value = conn
-
-        with (
-            patch("db.database.connect_read", return_value=cm) as mock_connect,
-            patch("db.search_backend.PgTsBackend") as mock_backend_cls,
-        ):
-            mock_backend_cls.return_value.hybrid_search_docs.return_value = [{"id_externo": "Y"}]
-            docs = hybrid_search_docs("q", [0.1, 0.2], ccaa="Madrid", limit=7)
-
-        mock_connect.assert_called_once_with()
-        assert docs == [{"id_externo": "Y"}]
-        args, kwargs = mock_backend_cls.return_value.hybrid_search_docs.call_args
-        assert args[0] is conn
-        assert kwargs["ccaa"] == "Madrid"
-        assert kwargs["tecnologia"] is None
-        assert kwargs["limit"] == 7

@@ -41,14 +41,6 @@ from shared.numeric import FLOAT_REL_TOL_HISTORIAL, values_equal
 from shared.tender_facts import EvidenceRef
 from shared.texto import sin_tildes
 
-__all__ = [
-    "CambiosPliego",
-    "MaterialPliego",
-    "comparar_material",
-    "comparar_textos",
-    "leer_material",
-]
-
 _docs = DocumentosRepository()
 _licitaciones = LicitacionRepository()
 

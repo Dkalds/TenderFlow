@@ -363,7 +363,7 @@ documento de estado sin números es una opinión.
 
 | Métrica | Objetivo | Hoy | Comando |
 |---|---|---|---|
-| `title=` nativo en `.tsx` | 0, por olas | **36** (eran 39 al corregir el escaneo). *2026-09-19: **0** en 0 ficheros, techo 0* | `python scripts/check_title_attrs.py` |
+| `title=` nativo en `.tsx` | 0, por olas | **36** (eran 39 al corregir el escaneo). *2026-09-19: **0** en 0 ficheros, techo 0* | `restriccionTitleNativo` en `web/oxlint.config.ts` |
 | Estilos inline en JSX | ratchet que solo baja | **94** (97 tras la fusión). *2026-09-25: **92** en 43 ficheros, techo 92. 2026-09-27: **76** en 38 ficheros, techo 76. 2026-12-01: **49** en 30 ficheros, con otra definición (sin las imágenes `next/og`, con `style={expr}`); ese día, **43** en 28 ficheros, con /detalle y `StatStrip` en clases, y **41** en 26 con el rail y el logo. 2026-12-02: **36** en 22, con los esqueletos y `--hitos`* | `python scripts/check_inline_styles.py` |
 | Ortografía de la UI | 0 | **0** | `python scripts/check_ortografia_ui.py` |
 | Operaciones de API opacas | 0 | **0** | `python scripts/check_openapi_contract.py` |

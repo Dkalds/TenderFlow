@@ -70,14 +70,12 @@ EXPORT_TOPES: dict[str, int] = {
 }
 
 
-def export_watchlist(user_id: int) -> list[dict[str, object]]:
-    """Exporta las entradas de watchlist del usuario."""
-    return _watchlist_repo.export_cpv(user_id)
-
-
-def export_watchlist_items(user_id: int) -> list[dict[str, object]]:
-    """Exporta los favoritos de licitaciones (watchlist_items) del usuario."""
-    return _watchlist_repo.export_items(user_id)
+export_watchlist = _watchlist_repo.export_cpv
+export_watchlist_items = _watchlist_repo.export_items
+export_audit_log = _audit_repo.export_by_user_key
+organizaciones_con_unico_owner = _organization_repo.organizaciones_con_unico_owner
+revoke_all_api_keys_for_user = _api_key_repo.deactivate_all_for_user
+set_key_expiry = _api_key_repo.set_expiry
 
 
 def export_follows(user_id: int) -> list[FollowRow]:
@@ -119,13 +117,6 @@ def export_user_notifications(user_id: int) -> list[dict[str, Any]]:
 def export_feedback(user_id: int) -> list[dict[str, object]]:
     """Exporta todo el ML feedback (anónimo, sin FK a usuario)."""
     return _feedback_repo.export_for_user(user_id, limit=EXPORT_TOPES["feedback"])
-
-
-def export_audit_log(
-    key_hash: str, *, user_id: int | None = None, strict: bool = False
-) -> list[dict[str, Any]]:
-    """Exporta el audit log filtrado por ``user_key`` (y ``user_id`` si se conoce)."""
-    return _audit_repo.export_by_user_key(key_hash, user_id, strict=strict)
 
 
 def export_collaboration_data(user_id: int) -> dict[str, list[dict[str, object]]]:
@@ -189,11 +180,6 @@ def export_account_data(user_id: int) -> dict[str, list[dict[str, object]]]:
             {"consulta": consulta} for consulta in consultas_recientes.listar(user_id)
         ],
     }
-
-
-def organizaciones_con_unico_owner(user_id: int) -> list[str]:
-    """Nombres de las organizaciones compartidas que quedarían sin owner si esta cuenta se borra."""
-    return _organization_repo.organizaciones_con_unico_owner(user_id)
 
 
 def anonymize_account(user_id: int, email: str | None) -> None:
@@ -267,13 +253,3 @@ def anonymize_user_data(
         _organization_repo.remove_memberships_for_user(user_id)
     if key_id is not None:
         _api_key_repo.deactivate_by_id(key_id)
-
-
-def revoke_all_api_keys_for_user(user_id: int) -> int:
-    """Desactiva todas las API keys del usuario (borrado de cuenta por sesión)."""
-    return _api_key_repo.deactivate_all_for_user(user_id)
-
-
-def set_key_expiry(key_id: int, expires_at: str) -> None:
-    """Establece ``expires_at`` en una API key (para rotación con grace period)."""
-    _api_key_repo.set_expiry(key_id, expires_at)

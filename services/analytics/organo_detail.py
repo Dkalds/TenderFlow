@@ -22,8 +22,8 @@ loader raw tampoco traía esa columna derivada).
 
 from __future__ import annotations
 
-import math
 import re
+from collections import Counter
 from datetime import date
 from typing import Any
 
@@ -31,19 +31,16 @@ import pandas as pd
 from pydantic import BaseModel, Field
 
 from db.repositories.adjudicaciones import AdjudicacionRepository, MejorAdjudicacionRow
-from db.repositories.aggregates import (
-    AggregateRepository,
-    LicitacionesFilters,
-    OrganoLicitacionFila,
-)
+from db.repositories.aggregates import AggregateRepository, OrganoLicitacionFila
 from observability.logging import get_logger
+from services.analytics._comun import filas_sin_nulos, to_repo_filters
 from services.analytics.corte import recortar_por_dia
 from services.analytics.scoring import score_dataframe
 from services.analytics.scoring_signals import load_importe_percentiles
 from services.classification import (
-    ESTADO_LABELS,
     cpv_label,
     detect_project_type,
+    estado_label,
     tipo_contrato_label,
 )
 
@@ -149,29 +146,6 @@ class OrganoDetailResult(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-def _to_repo_filters(filters: OrganoDetailFilters) -> LicitacionesFilters:
-    return LicitacionesFilters(
-        fecha_desde=filters.fecha_desde.isoformat() if filters.fecha_desde else None,
-        fecha_hasta=filters.fecha_hasta.isoformat() if filters.fecha_hasta else None,
-        ccaa=filters.ccaa,
-        tecnologia=filters.tecnologia,
-        estado=filters.estado,
-        importe_min=filters.importe_min,
-        solo_abiertas=filters.solo_abiertas,
-    )
-
-
-def _numero(valor: object) -> float | None:
-    """``float`` de un importe, o ``None`` si falta o no es numérico (``to_numeric`` coerce)."""
-    if valor is None:
-        return None
-    try:
-        numero = float(str(valor))
-    except ValueError:
-        return None
-    return None if math.isnan(numero) else numero
-
-
 def _adj_lookup_for(filas: list[MejorAdjudicacionRow]) -> dict[str, dict[str, Any]]:
     """Empresa, baja y fecha de la mejor adjudicación de cada licitación.
 
@@ -181,20 +155,18 @@ def _adj_lookup_for(filas: list[MejorAdjudicacionRow]) -> dict[str, dict[str, An
     """
     lookup: dict[str, dict[str, Any]] = {}
     for row in filas:
-        importe_lic = _numero(row.get("importe_licitacion"))
-        importe_adj = _numero(row.get("importe_adjudicado"))
+        importe_lic, importe_adj = row["importe_licitacion"], row["importe_adjudicado"]
         baja = None
         if importe_adj is not None and importe_lic is not None and importe_lic > 0:
             baja = float((1 - importe_adj / importe_lic) * 100)
         fecha_adj = None
-        fecha_cruda = row.get("fecha_adjudicacion")
-        if fecha_cruda is not None and pd.notna(fecha_cruda):
+        if row["fecha_adjudicacion"]:
             try:
-                fecha_adj = str(pd.Timestamp(fecha_cruda).strftime("%d/%m/%Y"))
+                fecha_adj = pd.Timestamp(row["fecha_adjudicacion"]).strftime("%d/%m/%Y")
             except (ValueError, TypeError):
                 pass
         lookup[str(row["licitacion_id"])] = {
-            "empresa": str(row["nombre"]) if pd.notna(row.get("nombre")) else None,
+            "empresa": row["nombre"],
             "baja_pct": baja,
             "fecha_adjudicacion": fecha_adj,
         }
@@ -226,30 +198,18 @@ def _estacionalidad(fechas: list[tuple[int, int]]) -> list[Estacionalidad]:
     if not fechas:
         return []
     ordinales = [anio * 12 + (mes - 1) for anio, mes in fechas]
-    primero, ultimo = min(ordinales), max(ordinales)
-    denominadores: dict[int, int] = {}
-    for ordinal in range(primero, ultimo + 1):
-        mes = ordinal % 12 + 1
-        denominadores[mes] = denominadores.get(mes, 0) + 1
-    numeradores: dict[int, int] = {}
-    for ordinal in ordinales:
-        mes = ordinal % 12 + 1
-        numeradores[mes] = numeradores.get(mes, 0) + 1
+    denominadores = Counter(o % 12 + 1 for o in range(min(ordinales), max(ordinales) + 1))
+    numeradores = Counter(o % 12 + 1 for o in ordinales)
     return [
         Estacionalidad(mes_numero=mes, count=round(numeradores[mes] / denominadores[mes]))
         for mes in sorted(numeradores)
     ]
 
 
-def _recortar(leidas: list[OrganoLicitacionFila]) -> tuple[list[OrganoLicitacionFila], str | None]:
-    """El ranking cubre las publicadas después del día de corte (``services.analytics.corte``)."""
-    return recortar_por_dia(leidas, "fecha_publicacion", TOPE_RANKING)
-
-
 def get_organo_detail(organo: str, filters: OrganoDetailFilters) -> OrganoDetailResult:
     """Drill-down for a single contracting body."""
     log.info("analytics_organo_detail_start", organo=organo)
-    repo_filters = _to_repo_filters(filters)
+    repo_filters = to_repo_filters(filters)
 
     # KPIs y estacionalidad agregados en SQL sobre todas las licitaciones del
     # órgano; solo el ranking lee filas, con tope (ADR-026, camino 2).
@@ -264,7 +224,7 @@ def get_organo_detail(organo: str, filters: OrganoDetailFilters) -> OrganoDetail
         importe_total=importe_total,
         importe_medio=importe_total / con_importe if con_importe else 0.0,
         pct_adjudicado=resumen["adjudicadas"] / total * 100,
-        lead_time_medio=None,
+        lead_time_medio=_adj_repo.lead_time_mediano_por_organo(organo, repo_filters),
     )
 
     # Adjudicatarios del órgano, con el mismo ámbito que las licitaciones de
@@ -273,16 +233,9 @@ def get_organo_detail(organo: str, filters: OrganoDetailFilters) -> OrganoDetail
     # antes se traían todas las adjudicaciones del órgano a un DataFrame para
     # quedarse con veinte filas y una mediana.
     top_adj = [
-        TopAdjudicatario(
-            nombre=str(fila["nombre"]),
-            count=int(fila["count"]),
-            importe=float(fila["importe"] or 0),
-        )
+        TopAdjudicatario(**fila)
         for fila in _adj_repo.top_adjudicatarios_por_organo(organo, repo_filters)
     ]
-    kpis.lead_time_medio = _adj_repo.lead_time_mediano_por_organo(organo, repo_filters)
-
-    # Top adjudicatario en kpis
     if top_adj:
         kpis.top_adjudicatario = top_adj[0].nombre
         kpis.top_adj_importe = top_adj[0].importe
@@ -304,7 +257,7 @@ def get_organo_detail(organo: str, filters: OrganoDetailFilters) -> OrganoDetail
     # Ranking: las más recientes, con tope. Si corta, lo dice la respuesta.
     leidas = _repo.licitaciones_por_organo(organo, repo_filters, limite=TOPE_RANKING + 1)
     ranking_truncado = len(leidas) > TOPE_RANKING
-    rows, ranking_corte = _recortar(leidas) if ranking_truncado else (leidas, None)
+    rows, ranking_corte = recortar_por_dia(leidas, "fecha_publicacion", TOPE_RANKING)
     # Con columnas aunque el corte no deje ninguna fila: el resto opera sobre ellas.
     df = pd.DataFrame(rows, columns=list(OrganoLicitacionFila.__annotations__))
     df = df.assign(
@@ -327,50 +280,34 @@ def get_organo_detail(organo: str, filters: OrganoDetailFilters) -> OrganoDetail
     # `to_numeric`: si el corte no dejó filas, la columna llega vacía y `object`,
     # y `nlargest` no la acepta.
     df["_score"] = pd.to_numeric(df["_score"], errors="coerce").fillna(0)
-    top_scored_df = df.nlargest(30, "_score").copy()
+    top_scored_df = df.nlargest(30, "_score")
     adj_lookup = _adj_lookup_for(
         _adj_repo.mejor_adjudicacion_por_licitacion(
-            organo, [str(i) for i in top_scored_df["id_externo"]], repo_filters
+            organo, top_scored_df["id_externo"].tolist(), repo_filters
         )
     )
 
-    top_scored = []
-    for _, row in top_scored_df.iterrows():
-        eid = str(row.get("id_externo", ""))
-        adj_info = adj_lookup.get(eid, {})
-        score = float(row["_score"])
-        estado_raw = str(row["estado"]) if pd.notna(row.get("estado")) else None
-        titulo_raw = str(row["titulo"]) if pd.notna(row.get("titulo")) else None
-        tipo_contrato_raw = (
-            str(row["tipo_contrato"]) if pd.notna(row.get("tipo_contrato")) else None
+    # `modulos_str` se queda en None: la proyección de stats nunca lo trajo.
+    top_scored = [
+        TopScored(
+            id_externo=row["id_externo"],
+            titulo=row["titulo"],
+            importe=row["importe"],
+            score=row["_score"],
+            banda=row["band"],
+            ccaa=row["ccaa"],
+            estado=row["estado"],
+            estado_desc=estado_label(row["estado"]) if row["estado"] else None,
+            url=row["url"],
+            tipo_proyecto=detect_project_type(row["titulo"]) if row["titulo"] else None,
+            tipo_contrato_desc=(
+                tipo_contrato_label(row["tipo_contrato"]) if row["tipo_contrato"] else None
+            ),
+            cpv_desc=cpv_label(row["cpv"]) if row["cpv"] else None,
+            **adj_lookup.get(row["id_externo"], {}),
         )
-        cpv_raw = str(row["cpv"]) if pd.notna(row.get("cpv")) else None
-        top_scored.append(
-            TopScored(
-                id_externo=eid,
-                titulo=titulo_raw,
-                importe=float(row["importe"]) if pd.notna(row.get("importe")) else None,
-                score=score,
-                banda=str(row["band"]) if pd.notna(row.get("band")) else None,
-                ccaa=str(row["ccaa"]) if pd.notna(row.get("ccaa")) else None,
-                estado=estado_raw,
-                estado_desc=ESTADO_LABELS.get(estado_raw.strip(), estado_raw)
-                if estado_raw
-                else None,
-                # La proyección de stats nunca trajo modulos_str (derivado del
-                # loader enriquecido, sin uso aquí) — se preserva el None.
-                modulos_str=None,
-                url=str(row["url"]) if pd.notna(row.get("url")) else None,
-                tipo_proyecto=detect_project_type(titulo_raw) if titulo_raw else None,
-                tipo_contrato_desc=tipo_contrato_label(tipo_contrato_raw)
-                if tipo_contrato_raw
-                else None,
-                cpv_desc=cpv_label(cpv_raw) if cpv_raw else None,
-                empresa=adj_info.get("empresa"),
-                baja_pct=adj_info.get("baja_pct"),
-                fecha_adjudicacion=adj_info.get("fecha_adjudicacion"),
-            )
-        )
+        for row in filas_sin_nulos(top_scored_df)
+    ]
 
     log.info("analytics_organo_detail_done", total=total)
     return OrganoDetailResult(

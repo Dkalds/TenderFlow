@@ -116,27 +116,21 @@ class TestCheckSpikePublicaciones:
     def test_detecta_spike(self):
         from scheduler.anomaly_alerts import check_spike_publicaciones
 
-        with (
-            patch("scheduler.anomaly_alerts._query_volumen_diario_30d", return_value=10.0),
-            patch("scheduler.anomaly_alerts._query_volumen_hoy", return_value=50),
-        ):
+        with patch("db.monitorizacion.publicadas_en_los_ultimos_dias", {30: 300, 1: 50}.get):
             alerts = check_spike_publicaciones(factor=3.0)
         assert len(alerts) == 1
 
     def test_no_spike_normal(self):
         from scheduler.anomaly_alerts import check_spike_publicaciones
 
-        with (
-            patch("scheduler.anomaly_alerts._query_volumen_diario_30d", return_value=10.0),
-            patch("scheduler.anomaly_alerts._query_volumen_hoy", return_value=15),
-        ):
+        with patch("db.monitorizacion.publicadas_en_los_ultimos_dias", {30: 300, 1: 15}.get):
             alerts = check_spike_publicaciones(factor=3.0)
         assert len(alerts) == 0
 
     def test_sin_historial_no_alerta(self):
         from scheduler.anomaly_alerts import check_spike_publicaciones
 
-        with patch("scheduler.anomaly_alerts._query_volumen_diario_30d", return_value=0.0):
+        with patch("db.monitorizacion.publicadas_en_los_ultimos_dias", return_value=0):
             alerts = check_spike_publicaciones(factor=3.0)
         assert len(alerts) == 0
 
@@ -163,8 +157,8 @@ class TestRunAnomalyChecks:
         monkeypatch.setattr(settings, "ANOMALY_SPIKE_FACTOR", 3.0)
 
         with (
-            patch("scheduler.anomaly_alerts._query_licitaciones_nuevas_hoy", return_value=[]),
-            patch("scheduler.anomaly_alerts._query_adjudicaciones_recientes", return_value=[]),
+            patch("db.monitorizacion.licitaciones_ultimas_24h", return_value=[]),
+            patch("db.monitorizacion.adjudicaciones_ultimas_24h", return_value=[]),
             patch("scheduler.anomaly_alerts.check_spike_publicaciones", return_value=[]),
         ):
             from scheduler.anomaly_alerts import run_anomaly_checks
@@ -182,8 +176,8 @@ class TestRunAnomalyChecks:
 
         notify_mock = MagicMock()
         with (
-            patch("scheduler.anomaly_alerts._query_licitaciones_nuevas_hoy", return_value=[]),
-            patch("scheduler.anomaly_alerts._query_adjudicaciones_recientes", return_value=[]),
+            patch("db.monitorizacion.licitaciones_ultimas_24h", return_value=[]),
+            patch("db.monitorizacion.adjudicaciones_ultimas_24h", return_value=[]),
             patch("scheduler.anomaly_alerts.check_spike_publicaciones", return_value=["spike!"]),
             patch("scheduler.anomaly_alerts.notify", notify_mock),
         ):

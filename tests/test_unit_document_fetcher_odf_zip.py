@@ -24,17 +24,17 @@ import zipfile
 import pytest
 
 import scraper.document_fetcher as df
-from scraper.document_fetcher import (
+from scraper._document_extractors import (
     CONTENT_TYPE_ODP,
     CONTENT_TYPE_ODS,
     CONTENT_TYPE_ODT,
     CONTENT_TYPE_ZIP,
     DocumentFetchError,
     UnsupportedDocumentError,
-    _extract_paginas,
     _resolver_content_type,
     supported_content_types,
 )
+from scraper.document_fetcher import _extract_paginas
 
 _NS = (
     'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '

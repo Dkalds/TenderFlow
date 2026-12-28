@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TypedDict
 
-from db.database import connect_read, get_table_columns
+from db.database import connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
 from shared.audit_events import API_KEY_REVOKED, FAMILIAS
@@ -205,13 +205,8 @@ class AuditRepository:
             params.extend(cursor)
         params.append(limit)
         with connect_read() as c:
-            # v129 añade ``user_id``; una base a medio migrar sigue sirviendo el
-            # export con el actor derivado de la clave en texto.
-            columna_actor = (
-                "user_id" if "user_id" in get_table_columns(c, "audit_log") else ("NULL AS user_id")
-            )
             cur = c.execute(
-                f"SELECT id, user_key, {columna_actor}, action, detail, created_at "
+                "SELECT id, user_key, user_id, action, detail, created_at "
                 "FROM audit_log WHERE " + " AND ".join(clausulas) + " "
                 "ORDER BY created_at DESC, id DESC LIMIT %s",
                 params,

@@ -22,8 +22,9 @@ from datetime import UTC, date, datetime, timedelta
 
 from pydantic import BaseModel, Field
 
-from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
+from db.repositories.aggregates import AggregateRepository
 from observability.logging import get_logger
+from services.analytics._comun import to_repo_filters
 
 log = get_logger(__name__)
 
@@ -88,19 +89,6 @@ class VencimientosResult(BaseModel):
     kpis: VencimientosKpis
 
 
-def _to_repo_filters(f: VencimientosFilters) -> LicitacionesFilters:
-    return LicitacionesFilters(
-        fecha_desde=f.fecha_desde.isoformat() if f.fecha_desde else None,
-        fecha_hasta=f.fecha_hasta.isoformat() if f.fecha_hasta else None,
-        ccaa=f.ccaa,
-        tecnologia=f.tecnologia,
-        estado=f.estado,
-        q=f.q,
-        importe_min=f.importe_min,
-        solo_abiertas=f.solo_abiertas,
-    )
-
-
 def validar_ventana(desde: date, hasta: date) -> None:
     """Lanza :class:`VentanaInvalida` si la ventana está invertida o es demasiado ancha."""
     if hasta < desde:
@@ -142,7 +130,7 @@ def get_vencimientos(
     """Serie diaria de cierres de plazo y KPIs de cierre."""
     validar_ventana(filters.desde, filters.hasta)
     referencia = hoy or datetime.now(UTC).date()
-    repo_filters = _to_repo_filters(filters)
+    repo_filters = to_repo_filters(filters)
     log.info(
         "analytics_vencimientos_start",
         desde=filters.desde.isoformat(),

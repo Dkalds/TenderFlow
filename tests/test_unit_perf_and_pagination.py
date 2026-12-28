@@ -630,7 +630,7 @@ def test_get_competitors_sin_graficos_omite_visualizaciones_y_conserva_tabla(
     filas = [
         {
             "licitacion_id": "L1",
-            "adjudicatario": "ACME SL",
+            "nombre": "ACME SL",
             "nif": "B11111111",
             "empresa_id": 10,
             "importe_adjudicado": 80_000.0,
@@ -643,7 +643,7 @@ def test_get_competitors_sin_graficos_omite_visualizaciones_y_conserva_tabla(
         },
         {
             "licitacion_id": "L2",
-            "adjudicatario": "BETA SA",
+            "nombre": "BETA SA",
             "nif": "A22222222",
             "empresa_id": 20,
             "importe_adjudicado": 120_000.0,

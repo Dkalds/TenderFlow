@@ -74,7 +74,6 @@ def sentencias(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     capturadas: list[str] = []
     for modulo in (lic, *modulos_con_connect_read(), pub):
         monkeypatch.setattr(modulo, "connect_read", lambda: _Conexion(capturadas))
-    monkeypatch.setattr(lic, "fts_available", lambda: True)
     return capturadas
 
 

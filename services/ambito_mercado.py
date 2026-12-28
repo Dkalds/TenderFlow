@@ -32,8 +32,6 @@ from typing import Any
 
 from shared.dto import OrganizationSettings
 
-__all__ = ["AmbitoMercado", "resolver_ambito"]
-
 
 @dataclass(frozen=True, slots=True)
 class AmbitoMercado:
@@ -53,26 +51,18 @@ class AmbitoMercado:
 
 
 def _primera_lista(
-    campo: str,
-    personal: Any,
-    organizacion: Any,
-    procedencia: dict[str, str],
+    campo: str, perfil: dict[str, Any], org: OrganizationSettings, procedencia: dict[str, str]
 ) -> list[str]:
     """La lista del perfil si tiene algo; si no, la de la organización."""
-    if isinstance(personal, list) and personal:
-        procedencia[campo] = "personal"
-        return [str(v) for v in personal]
-    if isinstance(organizacion, list) and organizacion:
-        procedencia[campo] = "organizacion"
-        return [str(v) for v in organizacion]
+    for capa, valor in (("personal", perfil.get(campo)), ("organizacion", getattr(org, campo))):
+        if isinstance(valor, list) and valor:
+            procedencia[campo] = capa
+            return [str(v) for v in valor]
     return []
 
 
 def _primer_numero(
-    campo: str,
-    personal: Any,
-    organizacion: Any,
-    procedencia: dict[str, str],
+    campo: str, perfil: dict[str, Any], org: OrganizationSettings, procedencia: dict[str, str]
 ) -> float | None:
     """El número del perfil si está fijado; si no, el de la organización.
 
@@ -80,12 +70,10 @@ def _primer_numero(
     («me valen todos») y tiene que ganar sobre el de la organización, así que
     la comprobación es contra ``None`` y no contra la falsedad del valor.
     """
-    if personal is not None:
-        procedencia[campo] = "personal"
-        return float(personal)
-    if organizacion is not None:
-        procedencia[campo] = "organizacion"
-        return float(organizacion)
+    for capa, valor in (("personal", perfil.get(campo)), ("organizacion", getattr(org, campo))):
+        if valor is not None:
+            procedencia[campo] = capa
+            return float(valor)
     return None
 
 
@@ -109,25 +97,12 @@ def resolver_ambito(
     procedencia: dict[str, str] = {}
 
     return AmbitoMercado(
-        tecnologias=_primera_lista(
-            "tecnologias", p.get("tecnologias"), org.tecnologias, procedencia
-        ),
-        cpvs=_primera_lista("cpvs", p.get("cpvs"), org.cpvs, procedencia),
-        ccaas=_primera_lista("ccaas", p.get("ccaas"), org.ccaas, procedencia),
-        importe_min=_primer_numero(
-            "importe_min", p.get("importe_min"), org.importe_min, procedencia
-        ),
-        importe_max=_primer_numero(
-            "importe_max", p.get("importe_max"), org.importe_max, procedencia
-        ),
-        tipos_organo=_primera_lista(
-            "tipos_organo", p.get("tipos_organo"), org.tipos_organo, procedencia
-        ),
-        procedimientos_excluidos=_primera_lista(
-            "procedimientos_excluidos",
-            p.get("procedimientos_excluidos"),
-            org.procedimientos_excluidos,
-            procedencia,
-        ),
+        tecnologias=_primera_lista("tecnologias", p, org, procedencia),
+        cpvs=_primera_lista("cpvs", p, org, procedencia),
+        ccaas=_primera_lista("ccaas", p, org, procedencia),
+        importe_min=_primer_numero("importe_min", p, org, procedencia),
+        importe_max=_primer_numero("importe_max", p, org, procedencia),
+        tipos_organo=_primera_lista("tipos_organo", p, org, procedencia),
+        procedimientos_excluidos=_primera_lista("procedimientos_excluidos", p, org, procedencia),
         procedencia=procedencia,
     )

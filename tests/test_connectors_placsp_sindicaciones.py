@@ -244,29 +244,6 @@ def test_la_clave_de_un_menor_es_estable_entre_pasadas():
     assert a.licitacion.id_externo == b.licitacion.id_externo == _ID_PROMETEO
 
 
-def test_el_organo_de_la_clave_es_el_id_de_la_plataforma():
-    entry, _ = _entrada_menor(0)
-
-    assert menores.identificador_organo(entry) == _ORGANO_PROMETEO
-    assert menores.id_externo_menor("123", "1/2026") == "placsp_menores:123:1/2026"
-
-
-def test_sin_id_de_plataforma_el_organo_cae_al_nif_y_luego_al_dir3():
-    entry, _ = _entrada_menor(0)
-    ids = {
-        n.find("cbc:ID", _NS).get("schemeName"): n for n in entry.xpath(_IDS_ORGANO, namespaces=_NS)
-    }
-    nif = ids["NIF"].find("cbc:ID", _NS).text
-    dir3 = ids["DIR3"].find("cbc:ID", _NS).text
-
-    ids["ID_PLATAFORMA"].getparent().remove(ids["ID_PLATAFORMA"])
-    assert menores.identificador_organo(entry) == nif
-    ids["NIF"].getparent().remove(ids["NIF"])
-    assert menores.identificador_organo(entry) == dir3
-    ids["DIR3"].getparent().remove(ids["DIR3"])
-    assert menores.identificador_organo(entry) is None
-
-
 def test_una_entrada_sin_identificador_de_organo_se_descarta_y_se_cuenta():
     conector = menores.PlacspContratosMenoresConnector(menores.URL_SINDICACION_1143)
     entry, updated = _entrada_menor(0)
@@ -727,8 +704,9 @@ def zip_1044(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, 
     return llamadas
 
 
-def test_el_historico_lee_el_zip_de_la_1044_y_no_toca_el_cursor(zip_1044):
-    conector = agregadas.PlacspAgregadasHistorico(2026, 10, ya_existe=lambda _id: False)
+def test_el_historico_lee_el_zip_de_la_1044_y_no_toca_el_cursor(zip_1044, monkeypatch):
+    monkeypatch.setattr("db.repositories.dedupe.filas_por_id", lambda ids: [])
+    conector = agregadas.PlacspAgregadasHistorico(2026, 10)
 
     parseadas = [conector.parse(raw) for raw in conector.fetch(None)]
 
@@ -746,9 +724,12 @@ def test_el_historico_lee_el_zip_de_la_1044_y_no_toca_el_cursor(zip_1044):
     assert conector.new_cursor() is None
 
 
-def test_el_historico_no_pisa_lo_que_ya_existe(zip_1044):
+def test_el_historico_no_pisa_lo_que_ya_existe(zip_1044, monkeypatch):
     """El ZIP no trae ``<updated>``: su versión puede ser más vieja que la del feed."""
-    conector = agregadas.PlacspAgregadasHistorico(2026, 10, ya_existe=lambda _id: True)
+    monkeypatch.setattr(
+        "db.repositories.dedupe.filas_por_id", lambda ids: [{"id_externo": i} for i in ids]
+    )
+    conector = agregadas.PlacspAgregadasHistorico(2026, 10)
 
     assert [conector.parse(raw) for raw in conector.fetch(None)] == [None] * 5
     assert conector.contadores_de_descarte()["placsp_agregadas_ya_existian"] == 4

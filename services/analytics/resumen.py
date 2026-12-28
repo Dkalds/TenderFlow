@@ -14,9 +14,10 @@ from datetime import UTC, date, datetime, timedelta
 
 from pydantic import BaseModel, Field
 
-from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
+from db.repositories.aggregates import AggregateRepository
 from db.repositories.kpi_snapshots import read_overview_snapshot_for
 from observability.logging import get_logger
+from services.analytics._comun import to_repo_filters
 from shared.dto import DESCRIPCION_GRANDES_EN_PLAZO
 
 log = get_logger(__name__)
@@ -187,36 +188,6 @@ class TopLicitacionesResult(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
-
-
-def _to_repo_filters(filters: object) -> LicitacionesFilters:
-    """Traduce los filtros del endpoint a :class:`LicitacionesFilters`.
-
-    Todos los DTOs de filtros de este módulo traen fecha, CCAA y tecnología;
-    los de ``/resumen/hoy`` y ``/resumen/timeline`` traen además el resto del
-    ámbito (:class:`AmbitoResumen`). Los deprecados (sankey, top) no, y por eso
-    se lee con ``getattr``: un campo ausente es un filtro que no se aplica.
-    """
-    fecha_desde = getattr(filters, "fecha_desde", None)
-    fecha_hasta = getattr(filters, "fecha_hasta", None)
-    return LicitacionesFilters(
-        ccaa=getattr(filters, "ccaa", None),
-        tecnologia=getattr(filters, "tecnologia", None),
-        fecha_desde=fecha_desde.isoformat() if fecha_desde else None,
-        fecha_hasta=fecha_hasta.isoformat() if fecha_hasta else None,
-        estado=getattr(filters, "estado", None),
-        q=getattr(filters, "q", None),
-        importe_min=getattr(filters, "importe_min", None),
-        importe_max=getattr(filters, "importe_max", None),
-        provincia=getattr(filters, "provincia", None),
-        procedimiento=getattr(filters, "procedimiento", None),
-        solo_abiertas=bool(getattr(filters, "solo_abiertas", False)),
-    )
-
-
-# ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
 
@@ -239,19 +210,11 @@ def get_resumen_novedades_desde(
     """
     log.info("analytics_resumen_novedades_desde_start")
     count, rows = _repo.resumen_novedades(
-        _to_repo_filters(filters) if filters is not None else None,
+        to_repo_filters(filters) if filters is not None else None,
         desde_iso=desde_iso,
         sample_limit=_NOVEDADES_SAMPLE,
     )
-    sample = [
-        ResumenNovedadesSample(
-            id_externo=str(row["id_externo"]),
-            titulo=row.get("titulo"),
-            importe=float(imp) if (imp := row.get("importe")) is not None else None,
-            organo_contratacion=row.get("organo_contratacion"),
-        )
-        for row in rows
-    ]
+    sample = [ResumenNovedadesSample(**row) for row in rows]
 
     log.info("analytics_resumen_novedades_done", count=count)
     return ResumenNovedadesResult(count=count, sample=sample, desde=desde_iso)
@@ -262,7 +225,7 @@ def get_resumen_hoy(filters: ResumenHoyFilters) -> ResumenHoyResult:
     log.info("analytics_resumen_hoy_start", filters=filters.model_dump(exclude_none=True))
 
     hoy = datetime.now(UTC)
-    repo_filters = _to_repo_filters(filters)
+    repo_filters = to_repo_filters(filters)
     # Mismo camino rápido que `/analytics/overview`: el P75 de importe y el
     # recuento de activas son globales y los deja precalculados el pipeline de
     # ingesta, así que sin filtros esta consulta deja de recorrer la tabla
@@ -303,22 +266,9 @@ def get_timeline_scatter(filters: TimelineScatterFilters) -> TimelineScatterResu
     log.info("analytics_timeline_scatter_start", muestrear=filters.muestrear)
 
     rows, total = _repo.resumen_timeline_items(
-        _to_repo_filters(filters), limit=_TIMELINE_LIMIT, muestrear=filters.muestrear
+        to_repo_filters(filters), limit=_TIMELINE_LIMIT, muestrear=filters.muestrear
     )
-    items = [
-        TimelineScatterItem(
-            id_externo=str(row["id_externo"]),
-            titulo=row.get("titulo"),
-            importe=float(imp) if (imp := row.get("importe")) is not None else None,
-            fecha_publicacion=row.get("fecha_publicacion"),
-            estado=row.get("estado"),
-            organo_contratacion=row.get("organo_contratacion"),
-            tipo_contrato=row.get("tipo_contrato"),
-            ccaa=row.get("ccaa"),
-            fuente=row.get("fuente"),
-        )
-        for row in rows
-    ]
+    items = [TimelineScatterItem(**row) for row in rows]
 
     log.info("analytics_timeline_scatter_done", count=len(items), total=total)
     return TimelineScatterResult(
@@ -333,7 +283,7 @@ def get_timeline_scatter(filters: TimelineScatterFilters) -> TimelineScatterResu
 def get_sankey_flow(filters: SankeyFilters) -> SankeyResult:
     """Sankey: tipo_contrato → estado transitions (GROUP BY en Postgres)."""
     log.info("analytics_sankey_start")
-    counts = _repo.resumen_sankey(_to_repo_filters(filters))
+    counts = _repo.resumen_sankey(to_repo_filters(filters))
     if not counts:
         return SankeyResult()
 
@@ -363,35 +313,20 @@ def get_top_licitaciones(filters: TopLicitacionesFilters) -> TopLicitacionesResu
     ``importe_licitacion`` del join (``n_adj * importe`` de la licitación).
     """
     log.info("analytics_top_licitaciones_start", n=filters.n)
-    rows = _repo.resumen_top_licitaciones(_to_repo_filters(filters), n=filters.n)
+    rows = _repo.resumen_top_licitaciones(to_repo_filters(filters), n=filters.n)
 
     items = []
     for r in rows:
         baja: float | None = None
-        n_adj = int(r.get("n_adj") or 0)
-        importe = r.get("importe")
-        if n_adj > 0 and importe:
+        if r["n_adj"] and (r["importe"] or 0) > 0:
             # Baja agregada del expediente: todo lo adjudicado (suma de sus lotes)
             # contra el presupuesto ÚNICO del expediente. El denominador era
             # ``n_adj * importe`` — replicaba el bug del pandas original que sumaba
             # ``importe_licitacion`` del join (una copia de ``l.importe`` por fila),
             # inflando el divisor n veces: con 4 lotes adjudicados al completo daba
             # ~75% de baja en vez de ~0%. Para n_adj=1 el valor no cambia.
-            imp_lic = float(importe)
-            sum_adj = float(r.get("sum_adj") or 0.0)
-            if imp_lic > 0:
-                baja = float((1 - sum_adj / imp_lic) * 100)
-        items.append(
-            TopLicitacionItem(
-                id_externo=str(r["id_externo"]),
-                titulo=r.get("titulo"),
-                organo_contratacion=r.get("organo_contratacion"),
-                importe=float(importe) if importe is not None else None,
-                estado=r.get("estado"),
-                adjudicatario=r.get("adjudicatario"),
-                baja_pct=baja,
-            )
-        )
+            baja = (1 - (r["sum_adj"] or 0.0) / r["importe"]) * 100
+        items.append(TopLicitacionItem.model_validate({**r, "baja_pct": baja}))
 
     log.info("analytics_top_licitaciones_done", count=len(items))
     return TopLicitacionesResult(items=items)

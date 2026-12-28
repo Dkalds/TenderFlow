@@ -33,7 +33,6 @@ from db.fechas_ts import (
     a_timestamptz,
     cursor_de_texto,
     detalle_verificacion,
-    sombras_presentes,
     sql_rellenar,
     sql_verificar,
     tabla,
@@ -280,28 +279,17 @@ def test_v160_construye_el_indice_concurrently() -> None:
 # ── Escritura dual en db/upsert.py ────────────────────────────────────────
 
 
-def test_sin_sombras_de_v159_el_upsert_no_cambia() -> None:
-    from db.upsert import _sql_upsert_licitaciones
-
-    for con_sombras in (False, True):
-        assert _sql_upsert_licitaciones(con_sombras=con_sombras) == _sql_upsert_licitaciones(
-            con_sombras=con_sombras, con_fechas_ts=False
-        )
-    assert "fecha_extraccion_ts" not in _sql_upsert_licitaciones(con_sombras=True)
-
-
-@pytest.mark.parametrize("con_sombras", [False, True])
-def test_con_sombras_de_v159_el_upsert_las_escribe_al_final(con_sombras: bool) -> None:
+def test_el_upsert_escribe_las_sombras_al_final() -> None:
     from db.nucleo_tipado import COLUMNAS_SOMBRA
-    from db.upsert import _LIC_KEYS, _sql_upsert_licitaciones
+    from db.upsert import _LIC_KEYS
+    from db.upsert import _SQL_UPSERT_LICITACIONES as sql
 
-    sql = _sql_upsert_licitaciones(con_sombras=con_sombras, con_fechas_ts=True)
     columnas = sql.split("(", 1)[1].split(")", 1)[0].split(", ")
-    esperadas = [*_LIC_KEYS]
-    if con_sombras:
-        esperadas += [s for s, _ in COLUMNAS_SOMBRA]
-    esperadas += [f"{c}_ts" for c in LIC_COLUMNAS_UPSERT]
-    assert columnas == esperadas
+    assert columnas == [
+        *_LIC_KEYS,
+        *(s for s, _ in COLUMNAS_SOMBRA),
+        *(f"{c}_ts" for c in LIC_COLUMNAS_UPSERT),
+    ]
     assert sql.count("%s") == len(columnas)
     for col in LIC_COLUMNAS_UPSERT:
         if col == "primera_extraccion":
@@ -312,6 +300,7 @@ def test_con_sombras_de_v159_el_upsert_las_escribe_al_final(con_sombras: bool) -
 
 
 def test_fila_licitacion_anade_las_fechas_traducidas() -> None:
+    from db.nucleo_tipado import valores_sombra
     from db.upsert import _LIC_KEYS, Licitacion, _fila_licitacion
 
     data = asdict(
@@ -323,9 +312,8 @@ def test_fila_licitacion_anade_las_fechas_traducidas() -> None:
             fecha_actualizacion_fuente="2026-07-13T13:26:08.273Z",
         )
     )
-    base = [data[k] for k in _LIC_KEYS]
-    assert _fila_licitacion(data, con_sombras=False) == base
-    fila = _fila_licitacion(data, con_sombras=False, con_fechas_ts=True)
+    base = [*(data[k] for k in _LIC_KEYS), *valores_sombra(data)]
+    fila = _fila_licitacion(data)
     assert fila[: len(base)] == base
     assert fila[len(base) :] == valores_lic(data)
     extraccion, inicio, fin, actualizacion, primera = fila[len(base) :]
@@ -335,37 +323,6 @@ def test_fila_licitacion_anade_las_fechas_traducidas() -> None:
     assert inicio == datetime(2026, 1, 1, tzinfo=_UTC)
     assert fin == datetime(2026, 12, 31, tzinfo=_UTC)
     assert actualizacion == datetime(2026, 7, 13, 13, 26, 8, 273000, tzinfo=_UTC)
-
-
-class _ConexionCatalogo:
-    def __init__(self, n: int) -> None:
-        self.n = n
-        self.consultas: list[Any] = []
-
-    def execute(self, _sql: str, params: Any = None) -> _ConexionCatalogo:
-        self.consultas.append(params)
-        return self
-
-    def fetchone(self) -> tuple[int]:
-        return (self.n,)
-
-
-def test_sombras_presentes_exige_todas() -> None:
-    n = len(LIC_COLUMNAS_UPSERT)
-    assert sombras_presentes(_ConexionCatalogo(n), "licitaciones", LIC_COLUMNAS_UPSERT)
-    assert not sombras_presentes(_ConexionCatalogo(n - 1), "licitaciones", LIC_COLUMNAS_UPSERT)
-    conexion = _ConexionCatalogo(n)
-    sombras_presentes(conexion, "licitaciones", LIC_COLUMNAS_UPSERT)
-    assert conexion.consultas == [("licitaciones", [f"{c}_ts" for c in LIC_COLUMNAS_UPSERT])]
-
-
-def test_cada_chunk_pregunta_al_catalogo_por_v159() -> None:
-    import db.upsert as upsert
-
-    conexion = _ConexionCatalogo(len(LIC_COLUMNAS_UPSERT))
-    assert upsert._con_fechas_ts(conexion) is True
-    conexion.n = 0  # downgrade en caliente
-    assert upsert._con_fechas_ts(conexion) is False
 
 
 # ── Backfill: forma del SQL ───────────────────────────────────────────────

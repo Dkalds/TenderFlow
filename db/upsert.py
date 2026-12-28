@@ -11,11 +11,13 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, fields
 from typing import TYPE_CHECKING, Any, Literal, TypeAlias
 
+from psycopg.errors import IntegrityError
+
 from config import HISTORY_TRACKED_FIELDS
 from db.connection import connect, connect_read, now_utc_iso
 from db.dlq import record_failure
-from db.fechas_ts import LIC_COLUMNAS_UPSERT, sombra, sombras_presentes, valores_lic
-from db.nucleo_tipado import COLUMNAS_SOMBRA, sombras_disponibles, valores_sombra
+from db.fechas_ts import LIC_COLUMNAS_UPSERT, sombra, valores_lic
+from db.nucleo_tipado import COLUMNAS_SOMBRA, valores_sombra
 from observability.logging import get_logger
 from observability.runtime_metrics import (
     placsp_colision_expediente_total,
@@ -31,29 +33,6 @@ if TYPE_CHECKING:
 _log = get_logger(__name__)
 
 
-def _constraint_exc_types() -> tuple[type[BaseException], ...]:
-    """Excepciones que representan una violación de constraint.
-
-    psycopg3 señala las violaciones con ``psycopg.errors.IntegrityError``, que
-    **no** deriva de ``ValueError``. Sin incluirla, el ``except`` de
-    ``replace_adjudicaciones`` no la capturaba y una sola fila inválida
-    abortaba el lote entero de la licitación en vez de irse a la DLQ — con la
-    transacción ya envenenada por Postgres. La suite no lo veía porque corría
-    sobre SQLite (ADR-018).
-    """
-    types: list[type[BaseException]] = []
-    try:
-        import psycopg
-
-        types.append(psycopg.errors.IntegrityError)
-    except ImportError:  # pragma: no cover - psycopg es dependencia dura
-        pass
-    return tuple(types)
-
-
-_CONSTRAINT_EXC: tuple[type[BaseException], ...] = _constraint_exc_types()
-
-
 def _classify_integrity_error(exc: BaseException) -> str:
     """Clasifica una constraint violation por el mensaje del motor.
 
@@ -61,12 +40,6 @@ def _classify_integrity_error(exc: BaseException) -> str:
 
     Se usa para distinguir un dedup intra-XML legítimo (UNIQUE) de una pérdida
     real de datos (CHECK/FK/NOT NULL) que debe ir a la DLQ.
-
-    Los mensajes de SQLite y de Postgres son estables y parte de su contrato
-    público, pero **no coinciden**: donde SQLite dice ``NOT NULL constraint
-    failed``, Postgres dice ``violates not-null constraint`` (con guion). Sin
-    contemplar ambas grafías, una violación de NOT NULL en Postgres se
-    clasificaba como ``other``.
     """
     msg = str(exc).lower()
     if "unique" in msg:
@@ -416,8 +389,6 @@ class DocumentoReferencia:
 # Mismo patrón que `lote_numero_raw` en `Adjudicacion`.
 _LIC_PARSE_ONLY_FIELDS = frozenset({"organo_dir3", "condiciones"})
 _LIC_KEYS = tuple(f.name for f in fields(Licitacion) if f.name not in _LIC_PARSE_ONLY_FIELDS)
-_LIC_COLS = ", ".join(_LIC_KEYS)
-_LIC_PLACEHOLDERS = ", ".join("%s" for _ in _LIC_KEYS)
 
 # Campos donde una re-ingesta que no trae el dato NO debe borrar un valor ya
 # conocido. El caso original es fecha_limite: el nodo CODICE que la publica
@@ -530,82 +501,26 @@ _LIC_UPDATES = ", ".join(
 # COALESCE en la sombra conservaría la fecha anterior — la sombra dejaría de
 # describir a su columna. Se decide por la vieja: si la vieja se conserva, la
 # sombra también.
-_LIC_SOMBRA_KEYS = tuple(sombra for sombra, _ in COLUMNAS_SOMBRA)
+# Las fechas de `db/fechas_ts.py` (v159) siguen el mismo contrato.
+_LIC_SOMBRAS = (*COLUMNAS_SOMBRA, *((sombra(col), col) for col in LIC_COLUMNAS_UPSERT))
+_LIC_COLS = (*_LIC_KEYS, *(s for s, _ in _LIC_SOMBRAS))
 _LIC_SOMBRA_UPDATES = ", ".join(
-    f"{sombra}=CASE WHEN excluded.{vieja} IS NULL THEN licitaciones.{sombra} "
-    f"ELSE excluded.{sombra} END"
-    if vieja in _LIC_COALESCE_UPDATE_FIELDS
-    else f"{sombra}=excluded.{sombra}"
-    for sombra, vieja in COLUMNAS_SOMBRA
-)
-
-
-# ── Escritura dual de las fechas de v163 (fase 1 de «fechas a timestamptz») ──
-# Mismo contrato que las sombras de v133: valor traducido en Python con la
-# gemela de `nucleo_iso_a_timestamptz`, y la regla del UPDATE de su columna
-# vieja. Se pregunta al catálogo por separado de v133: son dos migraciones y
-# producción puede tener una sin la otra.
-_LIC_FECHAS_TS_PARES = tuple((sombra(col), col) for col in LIC_COLUMNAS_UPSERT)
-_LIC_FECHAS_TS_KEYS = tuple(s for s, _ in _LIC_FECHAS_TS_PARES)
-_LIC_FECHAS_TS_UPDATES = ", ".join(
     f"{s}=CASE WHEN excluded.{vieja} IS NULL THEN licitaciones.{s} ELSE excluded.{s} END"
     if vieja in _LIC_COALESCE_UPDATE_FIELDS
     else f"{s}=excluded.{s}"
-    for s, vieja in _LIC_FECHAS_TS_PARES
+    for s, vieja in _LIC_SOMBRAS
     if vieja not in _LIC_INSERT_ONLY_FIELDS
+)
+_SQL_UPSERT_LICITACIONES = (
+    f"INSERT INTO licitaciones ({', '.join(_LIC_COLS)}) "
+    f"VALUES ({', '.join('%s' for _ in _LIC_COLS)}) "
+    f"ON CONFLICT(id_externo) DO UPDATE SET {_LIC_UPDATES}, {_LIC_SOMBRA_UPDATES}"
 )
 
 
-def _sql_upsert_licitaciones(*, con_sombras: bool, con_fechas_ts: bool = False) -> str:
-    """El ``INSERT ... ON CONFLICT`` de licitaciones, con o sin las sombras."""
-    if not con_sombras and not con_fechas_ts:
-        return (
-            f"INSERT INTO licitaciones ({_LIC_COLS}) VALUES ({_LIC_PLACEHOLDERS}) "
-            f"ON CONFLICT(id_externo) DO UPDATE SET {_LIC_UPDATES}"
-        )
-    claves: tuple[str, ...] = _LIC_KEYS
-    updates = [_LIC_UPDATES]
-    if con_sombras:
-        claves = (*claves, *_LIC_SOMBRA_KEYS)
-        updates.append(_LIC_SOMBRA_UPDATES)
-    if con_fechas_ts:
-        claves = (*claves, *_LIC_FECHAS_TS_KEYS)
-        updates.append(_LIC_FECHAS_TS_UPDATES)
-    cols = ", ".join(claves)
-    placeholders = ", ".join("%s" for _ in claves)
-    return (
-        f"INSERT INTO licitaciones ({cols}) VALUES ({placeholders}) "
-        f"ON CONFLICT(id_externo) DO UPDATE SET {', '.join(updates)}"
-    )
-
-
-def _con_sombras(c: _PgConnAdapter) -> bool:
-    """¿Escribe este chunk las sombras? Se pregunta al catálogo cada vez.
-
-    Sin caché a propósito: es una consulta por cada 500 filas, despreciable
-    frente al ``executemany`` que la sigue, y a cambio el proceso empieza a
-    escribir las sombras en cuanto ``v133`` se aplica y **deja** de escribirlas
-    si se revierte, sin reinicio en ninguno de los dos sentidos. Con una caché
-    del «sí», un ``downgrade`` dejaría la ingesta fallando hasta reiniciar cada
-    escritor.
-    """
-    return sombras_disponibles(c)
-
-
-def _con_fechas_ts(c: _PgConnAdapter) -> bool:
-    """¿Escribe este chunk las sombras de ``v159``? Sin caché, como ``_con_sombras``."""
-    return sombras_presentes(c, "licitaciones", LIC_COLUMNAS_UPSERT)
-
-
-def _fila_licitacion(
-    data: dict[str, Any], *, con_sombras: bool, con_fechas_ts: bool = False
-) -> list[object]:
-    fila = [data[k] for k in _LIC_KEYS]
-    if con_sombras:
-        fila.extend(valores_sombra(data))
-    if con_fechas_ts:
-        fila.extend(valores_lic(data))
-    return fila
+def _fila_licitacion(data: dict[str, Any]) -> list[object]:
+    """Los valores de una licitación en el orden de :data:`_LIC_COLS`."""
+    return [*(data[k] for k in _LIC_KEYS), *valores_sombra(data), *valores_lic(data)]
 
 
 # lote_numero_raw es parse-only (ver docstring de Adjudicacion): nunca es
@@ -661,22 +576,6 @@ _FAMILIAS_CONDICIONES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("licitacion_solvencia", "solvencia", tuple(f.name for f in fields(RequisitoSolvencia))),
 )
 
-_SQL_CONDICIONES_DISPONIBLES = (
-    "SELECT count(*) FROM unnest(%s::text[]) AS t(nombre) WHERE to_regclass(t.nombre) IS NOT NULL"
-)
-
-
-def _condiciones_disponibles(c: _PgConnAdapter) -> bool:
-    """¿Existen las tres tablas de v148? Se pregunta al catálogo en cada chunk.
-
-    Mismo motivo y misma falta de caché que `_con_sombras`: el código puede
-    llegar a producción antes que la migración, y un `INSERT` contra una tabla
-    que no existe tumbaría la transacción entera —licitaciones incluidas—.
-    """
-    tablas = [tabla for tabla, _, _ in _FAMILIAS_CONDICIONES]
-    fila = c.execute(_SQL_CONDICIONES_DISPONIBLES, (tablas,)).fetchone()
-    return fila is not None and int(fila[0]) == len(tablas)
-
 
 def _replace_condiciones(
     c: _PgConnAdapter, lics: Iterable[Licitacion | CondicionesDeAviso]
@@ -708,20 +607,12 @@ def _replace_condiciones(
             filas = getattr(lic.condiciones, atributo)
             if filas:
                 por_familia[tabla][lic.id_externo] = filas
-    if not any(por_familia.values()):
-        return
-    if not _condiciones_disponibles(c):
-        _log.warning("condiciones_codice_sin_tablas", detalle="v148 sin aplicar")
-        return
-
     ahora = now_utc_iso()
     for tabla, _, columnas in _FAMILIAS_CONDICIONES:
         por_lic = por_familia[tabla]
         if not por_lic:
             continue
-        ids = list(por_lic)
-        for i in range(0, len(ids), 500):
-            c.execute(f"DELETE FROM {tabla} WHERE licitacion_id = ANY(%s)", (ids[i : i + 500],))
+        c.execute(f"DELETE FROM {tabla} WHERE licitacion_id = ANY(%s)", (list(por_lic),))
         filas_sql: list[list[Any]] = []
         for licitacion_id, filas in por_lic.items():
             vistas: set[tuple[str | None, int]] = set()
@@ -911,7 +802,7 @@ def _insert_adj_rowwise(
             )
             c.execute("RELEASE SAVEPOINT adj_sp")
             persisted += 1
-        except _CONSTRAINT_EXC as exc:
+        except IntegrityError as exc:
             c.execute("ROLLBACK TO SAVEPOINT adj_sp")
             c.execute("RELEASE SAVEPOINT adj_sp")
             # Solo constraint violations; cualquier otra IntegrityError se
@@ -953,7 +844,7 @@ def _try_insert_adj_batch(c: _PgConnAdapter, rows: list[list[Any]]) -> bool:
             "ON CONFLICT DO NOTHING",
             rows,
         )
-    except _CONSTRAINT_EXC:
+    except IntegrityError:
         c.execute("ROLLBACK TO SAVEPOINT adj_batch")
         c.execute("RELEASE SAVEPOINT adj_batch")
         return False
@@ -968,38 +859,10 @@ def replace_adjudicaciones(
     run_id: str | None = None,
     fuente: str = "unknown",
 ) -> tuple[int, int]:
-    """Reemplaza todas las adjudicaciones de una licitación (idempotente).
-
-    El lote entra con un único ``executemany``. Si alguna fila viola una
-    constraint real (CHECK/FK/NOT NULL) el intento se deshace y se reintenta
-    fila a fila para aislar la culpable: esa fila NO aborta el resto, se enruta
-    a la DLQ vía record_failure con scope="adjudicacion" y
-    payload_ref="{licitacion_id}:{nif}:{importe_adjudicado}" para replay
-    dirigido por dlq_retry.py. Un duplicado intra-lote sobre
-    UNIQUE(licitacion_id, nif, importe_adjudicado) se deduplica antes de
-    escribir, sin DLQ ni métrica.
-
-    Returns:
-        Tuple of (persisted, dropped) — persistidas realmente y violaciones
-        enrutadas a la DLQ. Los dedups UNIQUE NO se cuentan en dropped
-        (son intencionales del patrón DELETE-then-insert).
-    """
-    failures: list[tuple[BaseException, str]] = []
-    with connect() as c:
-        borradas = c.execute(
-            f"DELETE FROM adjudicaciones WHERE licitacion_id = %s {_ADJ_BORRADAS_RETURNING}",
-            [licitacion_id],
-        ).fetchall()
-        rows = _dedup_adj_rows(licitacion_id, items, _primeras_extracciones(borradas))
-        if _try_insert_adj_batch(c, [vals for _, vals in rows]):
-            persisted, dropped = len(rows), 0
-        else:
-            persisted, dropped = _insert_adj_rowwise(c, licitacion_id, rows, failures)
-    upsert_rows_dropped_total.labels(table="adjudicaciones").inc(dropped)
-    # Persistir failures fuera de la transacción del upsert para no
-    # interferir con su lock; record_failure es best-effort.
-    for caught_exc, payload_ref in failures:
-        record_failure(run_id, fuente, caught_exc, scope="adjudicacion", payload_ref=payload_ref)
+    """:func:`replace_adjudicaciones_batch` para una licitación: ``(persisted, dropped)``."""
+    persisted, dropped, _ = replace_adjudicaciones_batch(
+        {licitacion_id: list(items)}, run_id=run_id, fuente=fuente
+    )
     return persisted, dropped
 
 
@@ -1011,7 +874,7 @@ def replace_adjudicaciones_batch(
 ) -> tuple[int, int, int]:
     """Reemplaza adjudicaciones para múltiples licitaciones en una sola transacción.
 
-    Camino rápido: un ``DELETE`` por chunk de licitaciones y **un solo
+    Camino rápido: un ``DELETE`` y **un solo
     ``executemany``** para todas las filas del lote, sin importar cuántas
     licitaciones traiga. Contra una BD remota lo que domina es el round trip,
     así que el coste pasa de O(filas) viajes a O(1).
@@ -1020,7 +883,9 @@ def replace_adjudicaciones_batch(
     licitación a licitación (y dentro de cada una, fila a fila) para aislar la
     culpable: sólo se paga el coste del camino lento cuando hay algo que
     aislar. Los duplicados intra-lote se deduplican antes de escribir; las
-    violaciones reales se enrutan a la DLQ con scope="adjudicacion".
+    violaciones reales se enrutan a la DLQ con scope="adjudicacion" y
+    payload_ref="{licitacion_id}:{nif}:{importe_adjudicado}", para el replay
+    dirigido de dlq_retry.py.
 
     Returns:
         Tuple of (persisted, dropped, failed) — inserciones reales,
@@ -1035,20 +900,12 @@ def replace_adjudicaciones_batch(
     with connect() as c:
         lic_ids = list(adj_por_lic)
         # El camino lento vuelve aquí para que una licitación que falle conserve
-        # sus adjudicaciones anteriores, como en `replace_adjudicaciones`.
+        # sus adjudicaciones anteriores.
         c.execute("SAVEPOINT adj_delete")
-        # DELETE agrupado, particionado para respetar el límite de parámetros
-        # por sentencia (SQLITE_MAX_VARIABLE_NUMBER).
-        _CHUNK = 500
-        borradas: list[_AdjBorrada] = []
-        for i in range(0, len(lic_ids), _CHUNK):
-            id_chunk = lic_ids[i : i + _CHUNK]
-            placeholders = ", ".join("%s" for _ in id_chunk)
-            borradas += c.execute(
-                f"DELETE FROM adjudicaciones WHERE licitacion_id IN ({placeholders}) "
-                f"{_ADJ_BORRADAS_RETURNING}",
-                id_chunk,
-            ).fetchall()
+        borradas: list[_AdjBorrada] = c.execute(
+            f"DELETE FROM adjudicaciones WHERE licitacion_id = ANY(%s) {_ADJ_BORRADAS_RETURNING}",
+            (lic_ids,),
+        ).fetchall()
 
         # El camino lento reutiliza estas filas: su DELETE por licitación vuelve
         # a borrar exactamente lo que deshizo el ROLLBACK de `adj_delete`.
@@ -1354,8 +1211,6 @@ def _upsert_chunk(
         existing_pub: dict[str, str | None] = {row[0]: row[-2] for row in existing_rows}
         existing_organo: dict[str, str | None] = {row[0]: row[-1] for row in existing_rows}
 
-        con_sombras = _con_sombras(c)
-        con_fechas_ts = _con_fechas_ts(c)
         lic_rows: list[list[Any]] = []
         history_rows: list[tuple[str, str, str, str, str]] = []
         ahora = now_utc_iso()
@@ -1370,9 +1225,7 @@ def _upsert_chunk(
                     existing_pub[lic.id_externo], data["fecha_publicacion"]
                 )
                 _detectar_colision_de_organo(lic, existing_organo[lic.id_externo])
-            lic_rows.append(
-                _fila_licitacion(data, con_sombras=con_sombras, con_fechas_ts=con_fechas_ts)
-            )
+            lic_rows.append(_fila_licitacion(data))
             old_record = existing.get(lic.id_externo)
 
             if old_record is not None:
@@ -1421,10 +1274,7 @@ def _upsert_chunk(
                 history_rows,
             )
         if lic_rows:
-            c.executemany(
-                _sql_upsert_licitaciones(con_sombras=con_sombras, con_fechas_ts=con_fechas_ts),
-                lic_rows,
-            )
+            c.executemany(_SQL_UPSERT_LICITACIONES, lic_rows)
         # v148: en la misma transacción, después de las licitaciones (FK).
         _replace_condiciones(c, chunk)
 
@@ -1496,32 +1346,3 @@ def upsert_licitaciones_with_history(
         result.merge(chunk_result)
 
     return result
-
-
-# ---------------------------------------------------------------------------
-# Full-text search
-# ---------------------------------------------------------------------------
-
-
-_fts_confirmado = False
-
-
-def fts_available() -> bool:
-    """True si la columna ``search_vector`` existe (búsqueda de texto completo).
-
-    Una vez vista se recuerda en el proceso: la columna existe desde hace
-    decenas de migraciones y ninguna la quita, y esta comprobación corría en
-    cada búsqueda con ``q`` —una transacción de escritura contra
-    ``information_schema``—. Un ``False`` no se recuerda: sigue preguntando
-    hasta que la migración la cree.
-    """
-    global _fts_confirmado
-    if _fts_confirmado:
-        return True
-    with connect_read() as c:
-        row = c.execute(
-            "SELECT 1 FROM information_schema.columns "
-            "WHERE table_name='licitaciones' AND column_name='search_vector' LIMIT 1"
-        ).fetchone()
-    _fts_confirmado = row is not None
-    return _fts_confirmado

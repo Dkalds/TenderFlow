@@ -60,23 +60,6 @@ def test_store_acumula_varias_violaciones(tmp_db):
     assert len(_stored(db_mod)) == 3
 
 
-def test_store_no_propaga_si_la_tabla_no_existe(tmp_db):
-    """Sin la tabla, guarda nada y no rompe: el endpoint sigue devolviendo 204.
-
-    ``get_table_columns`` devuelve un conjunto vacío cuando la tabla no está,
-    y el repositorio se salta el INSERT en vez de fallar.
-    """
-    from db.repositories.csp_violations import CspViolationRepository
-
-    with patch("db.repositories.csp_violations.get_table_columns", return_value=set()):
-        CspViolationRepository().store(
-            blocked_uri="https://evil.example/x.js",
-            violated_directive="script-src",
-            document_uri="https://app.example/",
-            source_file="https://app.example/main.js",
-        )
-
-
 def test_store_no_propaga_si_la_bd_falla(tmp_db):
     """Un fallo de BD no puede convertirse en un 500 para el navegador."""
     from db.repositories.csp_violations import CspViolationRepository

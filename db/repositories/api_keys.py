@@ -18,7 +18,7 @@ class ClaveActiva(TypedDict):
     """Lo que devuelve :meth:`ApiKeyRepository.get_by_hash` (nunca el hash)."""
 
     id: int
-    #: Texto ISO; ``None`` si no caduca o si el esquema aún no tiene la columna.
+    #: Texto ISO; ``None`` si no caduca.
     expires_at: str | None
     user_id: int | None
     scopes: str
@@ -42,13 +42,6 @@ class ClaveRevocada(TypedDict):
     id: int
     name: str
     user_id: int | None
-
-
-# Columnas de ``api_keys``, leídas una vez por proceso: ``get_by_hash`` corre en
-# cada petición con API key y la consulta a ``information_schema`` costaba un
-# viaje más a la BD cada vez. Las columnas solo cambian con una migración, que
-# reinicia el proceso al desplegar.
-_COLUMNAS_API_KEYS: frozenset[str] | None = None
 
 
 class FilaAuthApiKey(TypedDict):
@@ -115,39 +108,16 @@ class ApiKeyRepository:
         ``concedido`` repite la condición de ``db.access_grants.is_access_granted``
         para no pagar otro viaje a la base en cada petición.
         """
-        global _COLUMNAS_API_KEYS
         with connect_read() as c:
-            cols_info = _COLUMNAS_API_KEYS
-            if cols_info is None:
-                cols_info = frozenset(get_table_columns(c, "api_keys"))
-                if cols_info:  # una tabla aún sin crear no se recuerda
-                    _COLUMNAS_API_KEYS = cols_info
-            tiene_user_id = "user_id" in cols_info
-            select_parts = [
-                "k.id",
-                "k.key_hash",
-                "k.expires_at" if "expires_at" in cols_info else "NULL AS expires_at",
-                "k.user_id" if tiene_user_id else "NULL AS user_id",
-                "k.scopes" if "scopes" in cols_info else "'*' AS scopes",
-                "k.organization_id" if "organization_id" in cols_info else "NULL",
-            ]
-            if tiene_user_id:
-                select_parts.extend(["u.id", "u.email", "u.display_name", "u.is_admin"])
-                select_parts.append(
-                    "EXISTS (SELECT 1 FROM access_grants g WHERE g.active AND ("
-                    "(g.kind = 'email' AND g.value = lower(btrim(u.email))) OR "
-                    "(g.kind = 'domain' AND g.value = split_part(lower(btrim(u.email)), '@', 2))))"
-                )
-                join_sql = " LEFT JOIN users u ON u.id = k.user_id AND u.deactivated_at IS NULL"
-            else:
-                select_parts.extend(["NULL", "NULL", "NULL", "NULL", "FALSE"])
-                join_sql = ""
             row = c.execute(
-                "SELECT "
-                + ", ".join(select_parts)
-                + " FROM api_keys k"
-                + join_sql
-                + " WHERE k.key_hash = %s AND k.is_active = 1",
+                "SELECT k.id, k.key_hash, k.expires_at, k.user_id, k.scopes, k.organization_id, "
+                "u.id, u.email, u.display_name, u.is_admin, "
+                "EXISTS (SELECT 1 FROM access_grants g WHERE g.active AND ("
+                "(g.kind = 'email' AND g.value = lower(btrim(u.email))) OR "
+                "(g.kind = 'domain' AND g.value = split_part(lower(btrim(u.email)), '@', 2)))) "
+                "FROM api_keys k "
+                "LEFT JOIN users u ON u.id = k.user_id AND u.deactivated_at IS NULL "
+                "WHERE k.key_hash = %s AND k.is_active = 1",
                 (key_hash,),
             ).fetchone()
         if row is None:
@@ -172,35 +142,15 @@ class ApiKeyRepository:
         }
 
     def get_by_hash(self, key_hash: str) -> ClaveActiva | None:
-        global _COLUMNAS_API_KEYS
         with connect_read() as c:
-            cols_info = _COLUMNAS_API_KEYS
-            if cols_info is None:
-                cols_info = frozenset(get_table_columns(c, "api_keys"))
-                if cols_info:  # una tabla aún sin crear no se recuerda
-                    _COLUMNAS_API_KEYS = cols_info
-            select_parts = [
-                "id",
-                "expires_at" if "expires_at" in cols_info else "NULL AS expires_at",
-                "user_id" if "user_id" in cols_info else "NULL AS user_id",
-            ]
-            if "scopes" in cols_info:
-                select_parts.append("scopes")
-            else:
-                select_parts.append("'*' AS scopes")
             row = c.execute(
-                "SELECT " + ", ".join(select_parts) + " FROM api_keys "
+                "SELECT id, expires_at, user_id, scopes FROM api_keys "
                 "WHERE key_hash = %s AND is_active = 1",
                 (key_hash,),
             ).fetchone()
         if row is None:
             return None
-        return {
-            "id": row[0],
-            "expires_at": row[1],
-            "user_id": row[2],
-            "scopes": row[3] if len(row) > 3 else "*",
-        }
+        return {"id": row[0], "expires_at": row[1], "user_id": row[2], "scopes": row[3]}
 
     def get_stored_hash(self, key_id: int) -> str | None:
         """Devuelve el ``key_hash`` almacenado para validación en tiempo constante."""
@@ -285,8 +235,7 @@ class ApiKeyRepository:
                     "ORDER BY created_at DESC, id DESC",
                     (user_id,),
                 )
-                cols = [d[0] for d in cur.description]
-                return [dict(zip(cols, r, strict=False)) for r in cur.fetchall()]
+                return rows_to_dicts(cur)
             except Exception:
                 # No devolver [] en silencio: una lista vacía por fallo de BD es
                 # indistinguible de "este usuario no tiene keys" y provocaría un
@@ -379,7 +328,7 @@ class ApiKeyRepository:
         tier: str | None = None,
         organization_id: int | None = None,
     ) -> None:
-        """Inserta una API key pre-hasheada respetando columnas presentes.
+        """Inserta una API key pre-hasheada.
 
         Es el único ``INSERT INTO api_keys`` del código de producción, y exige
         dueño y caducidad. Hasta 2026-10 los dos eran opcionales —y había un
@@ -393,35 +342,26 @@ class ApiKeyRepository:
             raise ValueError("Una clave de API necesita dueño (user_id).")
         if not expires_at:
             raise ValueError("Una clave de API necesita caducidad (expires_at).")
-        now = now_utc_iso()
+        campos: dict[str, object] = {
+            "key_hash": key_hash,
+            "name": name,
+            "created_at": now_utc_iso(),
+            "is_active": 1,
+            "scopes": scopes,
+            "user_id": user_id,
+            "prefix": prefix,
+            "expires_at": expires_at,
+        }
+        # Sin tier no se nombra la columna: manda el default de la tabla.
+        if tier is not None:
+            campos["tier"] = tier
+        if organization_id is not None:
+            campos |= {"organization_id": organization_id, "created_by": user_id}
         with connect() as c:
-            cols = get_table_columns(c, "api_keys")
-            fields = ["key_hash", "name", "created_at", "is_active"]
-            values: list[object] = [key_hash, name, now, 1]
-
-            if "scopes" in cols:
-                fields.append("scopes")
-                values.append(scopes)
-            if "user_id" in cols:
-                fields.append("user_id")
-                values.append(user_id)
-            if "prefix" in cols:
-                fields.append("prefix")
-                values.append(prefix)
-            if "expires_at" in cols:
-                fields.append("expires_at")
-                values.append(expires_at)
-            if tier is not None:
-                fields.append("tier")
-                values.append(tier)
-            if organization_id is not None:
-                fields.extend(["organization_id", "created_by"])
-                values.extend([organization_id, user_id])
-
-            placeholders = ",".join(["%s"] * len(fields))
             c.execute(
-                "INSERT INTO api_keys (" + ", ".join(fields) + ") VALUES (" + placeholders + ")",
-                values,
+                f"INSERT INTO api_keys ({', '.join(campos)}) "
+                f"VALUES ({', '.join(['%s'] * len(campos))})",
+                list(campos.values()),
             )
 
     def revoke(self, key_hash: str) -> bool:
@@ -506,12 +446,7 @@ class ApiKeyRepository:
     def set_expiry(self, key_id: int, expires_at: str) -> None:
         """Establece ``expires_at`` en una API key (rotación con grace period)."""
         with connect() as c:
-            cols_info = get_table_columns(c, "api_keys")
-            if "expires_at" in cols_info:
-                c.execute(
-                    "UPDATE api_keys SET expires_at = %s WHERE id = %s",
-                    (expires_at, key_id),
-                )
+            c.execute("UPDATE api_keys SET expires_at = %s WHERE id = %s", (expires_at, key_id))
 
     def vivas_por_prefijo(self, prefix: str) -> list[int]:
         """Ids de las claves vivas con ese prefijo (los ocho primeros caracteres).

@@ -62,7 +62,7 @@ def test_ml_confidence_threshold_one_valid():
 def test_ml_confidence_threshold_out_of_range_raises():
     from config.settings import Settings
 
-    with pytest.raises(Exception, match=r"0\.0 y 1\.0"):
+    with pytest.raises(Exception, match="ML_CONFIDENCE_THRESHOLD"):
         Settings(ML_CONFIDENCE_THRESHOLD=1.5)
 
 

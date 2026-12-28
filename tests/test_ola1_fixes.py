@@ -318,18 +318,9 @@ def test_retention_cleanup_purges_idempotency_keys(tmp_db, monkeypatch):
             (old_ts,),
         )
 
-    from scripts.retention_cleanup import run_retention
+    from scheduler.retention import run_retention
 
-    result = run_retention(
-        runs_days=90,
-        audit_days=180,
-        dlq_days=30,
-        history_days=365,
-        access_days=180,
-        idempotency_days=1,
-        webhook_deliveries_days=90,
-        apply=True,
-    )
+    result = run_retention(apply=True, plazos={"idempotency_keys": 1})
 
     assert result.get("idempotency_keys", 0) >= 1
 

@@ -22,7 +22,6 @@ from dataclasses import asdict, dataclass
 
 from db.resoluciones import (
     LicitacionOrgano,
-    ResolucionListada,
     ResolucionPendiente,
     listar_resoluciones,
     upsert_resoluciones_lote,
@@ -32,6 +31,8 @@ from observability.logging import get_logger
 from services.dedupe import natural_expediente, normalize_organo
 
 log = get_logger(__name__)
+
+resoluciones = listar_resoluciones
 
 SENTIDOS_VALIDOS = ("estimado", "desestimado", "inadmitido", "desistimiento")
 
@@ -101,17 +102,3 @@ def link_unlinked() -> dict[str, int]:
     if stats["vinculadas"]:
         log.info("resoluciones_linked", **stats)
     return stats
-
-
-def resoluciones(
-    *,
-    organo: str | None = None,
-    sentido: str | None = None,
-    desde: str | None = None,
-    licitacion_id: str | None = None,
-    limit: int = 100,
-) -> list[ResolucionListada]:
-    """Listado filtrable de resoluciones (feed de jurisprudencia + detail panel)."""
-    return listar_resoluciones(
-        organo=organo, sentido=sentido, desde=desde, licitacion_id=licitacion_id, limit=limit
-    )

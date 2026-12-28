@@ -35,15 +35,15 @@ así que cualquier E/S síncrona dentro de un middleware o de un handler
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from functools import partial
 from typing import TYPE_CHECKING
 
+from brotli_asgi import BrotliMiddleware
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator as _PFI
-from starlette.types import ASGIApp
 
 import db.connection  # registra ops_events y métricas de pool en observability
 import db.email_supresion  # registra la lista de supresión en observability.mailer
@@ -435,26 +435,12 @@ def register_middlewares(target: FastAPI, *, cors_origins: list[str]) -> None:
 
     # Request body size limit — protege contra payloads abusivos (1 MB máx.)
     # Raw ASGI (evita el anti-patrón BaseHTTPMiddleware y el atributo privado _body).
-    try:
-        target.add_middleware(_MaxBodyMiddleware)
-    except Exception:
-        # Fail-loud (P4, 2026-05-24): la API arranca sin el límite, pero queda
-        # constancia en el log en vez de degradarse en silencio.
-        log.warning("max_body_middleware_unavailable", exc_info=True)
+    target.add_middleware(_MaxBodyMiddleware)
 
-    # Compresión Brotli / GZip
-    compresor: Callable[[ASGIApp], ASGIApp]
-    try:
-        from brotli_asgi import BrotliMiddleware
-
-        compresor = partial(BrotliMiddleware, quality=4, minimum_size=1024)
-        log.info("brotli_compression_enabled")
-    except ImportError:
-        from fastapi.middleware.gzip import GZipMiddleware
-
-        compresor = partial(GZipMiddleware, minimum_size=1024)
-        log.info("gzip_compression_enabled_brotli_unavailable")
-    target.add_middleware(CompresionMiddleware, compresor=compresor)
+    # Compresión Brotli; a un cliente que solo acepta gzip le responde gzip.
+    target.add_middleware(
+        CompresionMiddleware, compresor=partial(BrotliMiddleware, quality=4, minimum_size=1024)
+    )
 
     # Rate limiting por IP (o por API key). La comprobación va a un hilo.
     target.add_middleware(

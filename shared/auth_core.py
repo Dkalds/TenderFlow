@@ -25,10 +25,15 @@ import hmac
 import os
 import secrets
 import time
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Mapping
 from typing import Protocol
 
+import argon2
+import bcrypt
+from cachetools import TTLCache
+
 from observability.logging import get_logger
+from shared.redis_client import contrasena_redis
 
 log = get_logger(__name__)
 
@@ -63,35 +68,17 @@ class _TTLCacheNonceStore:
     """Almacén en memoria usando cachetools.TTLCache (single-process).
 
     Máximo 10 000 nonces concurrentes — cubre cualquier carga razonable.
-    Si cachetools no está instalado, cae a dict con limpieza lazy.
     """
 
     def __init__(self, ttl: int = _OAUTH_STATE_MAX_AGE_SECONDS) -> None:
-        self._ttl = ttl
-        try:
-            from cachetools import TTLCache
-
-            self._cache: MutableMapping[str, float] = TTLCache(maxsize=10_000, ttl=ttl)
-            self._use_ttlcache = True
-        except ImportError:
-            # Fallback: dict con limpieza lazy (comportamiento previo)
-            self._cache = {}
-            self._use_ttlcache = False
+        self._cache: TTLCache[str, bool] = TTLCache(maxsize=10_000, ttl=ttl)
 
     def contains(self, nonce: str) -> bool:
-        if self._use_ttlcache:
-            return nonce in self._cache
-        # Limpieza lazy
-        now = time.time()
-        self._cache = {k: v for k, v in self._cache.items() if v > now}
         return nonce in self._cache
 
     def add(self, nonce: str, ttl_seconds: int) -> bool:
         nuevo = not self.contains(nonce)
-        if self._use_ttlcache:
-            self._cache[nonce] = True
-        else:
-            self._cache[nonce] = time.time() + ttl_seconds
+        self._cache[nonce] = True
         return nuevo
 
 
@@ -157,31 +144,16 @@ def _get_nonce_store() -> _NonceStore:
         return _nonce_store
 
     try:
-        from config import settings as _settings
+        from config import settings
 
-        redis_url = getattr(_settings, "REDIS_URL", "")
-        if redis_url:
-            try:
-                from pydantic import SecretStr
-
-                secreto = getattr(_settings, "REDIS_PASSWORD", None)
-                clave = secreto.get_secret_value() if isinstance(secreto, SecretStr) else secreto
-                store: _NonceStore = _RedisNonceStore(
-                    redis_url, password=clave if isinstance(clave, str) and clave else None
-                )
-                log.info("oauth_nonce_store", backend="redis")
-                _nonce_store = store
-                return _nonce_store
-            except Exception:
-                log.warning(
-                    "oauth_nonce_store_redis_fallback",
-                    hint="Redis no disponible; usando TTLCache en memoria.",
-                    exc_info=True,
-                )
+        if settings.REDIS_URL:
+            _nonce_store = _RedisNonceStore(settings.REDIS_URL, password=contrasena_redis(settings))
+            log.info("oauth_nonce_store", backend="redis")
+            return _nonce_store
     except Exception:
         log.warning(
-            "oauth_nonce_store_config_fallback",
-            hint="No se pudo leer config.settings; usando TTLCache en memoria.",
+            "oauth_nonce_store_redis_fallback",
+            hint="Redis no disponible; usando TTLCache en memoria.",
             exc_info=True,
         )
 
@@ -208,8 +180,7 @@ def verify_password(candidate: str, pw_hash: str) -> bool:
     * **argon2** (``$argon2id$``, ``$argon2i$``, ``$argon2d$``).
     * **bcrypt** (``$2b$``, ``$2y$``, ``$2a$``).
 
-    Returns False y emite warning si el formato no es reconocido o la
-    librería correspondiente no está instalada.
+    Returns False y emite warning si el formato no es reconocido.
     """
     if not pw_hash:
         log.warning(
@@ -220,16 +191,8 @@ def verify_password(candidate: str, pw_hash: str) -> bool:
 
     if pw_hash.startswith("$argon2"):
         try:
-            from argon2 import PasswordHasher
-            from argon2.exceptions import VerifyMismatchError
-
-            ph = PasswordHasher()
-            try:
-                return ph.verify(pw_hash, candidate)
-            except VerifyMismatchError:
-                return False
-        except ImportError:
-            log.warning("argon2_not_installed", hint="pip install argon2-cffi")
+            return argon2.PasswordHasher().verify(pw_hash, candidate)
+        except argon2.exceptions.VerifyMismatchError:
             return False
         except Exception:
             log.warning("argon2_verify_failed", exc_info=True)
@@ -237,8 +200,6 @@ def verify_password(candidate: str, pw_hash: str) -> bool:
 
     # bcrypt (prefijo: $2b$, $2y$, $2a$)
     try:
-        import bcrypt
-
         return bool(bcrypt.checkpw(candidate.encode("utf-8"), pw_hash.encode("utf-8")))
     except Exception:
         log.warning("bcrypt_verify_failed", exc_info=True)
@@ -248,18 +209,10 @@ def verify_password(candidate: str, pw_hash: str) -> bool:
 def hash_password(password: str) -> str:
     """Hashea *password* para almacenarlo en ``users.password_hash``.
 
-    Usa **Argon2id** (recomendado) y cae a **bcrypt** si argon2-cffi no está
-    instalado. El hash resultante lleva un prefijo (``$argon2id$`` o ``$2b$``)
-    que :func:`verify_password` reconoce automáticamente.
+    Usa **Argon2id**; el hash lleva el prefijo ``$argon2id$`` que
+    :func:`verify_password` reconoce.
     """
-    try:
-        from argon2 import PasswordHasher
-
-        return PasswordHasher().hash(password)
-    except ImportError:
-        import bcrypt
-
-        return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+    return argon2.PasswordHasher().hash(password)
 
 
 @functools.cache
@@ -268,7 +221,7 @@ def _dummy_password_hash() -> str:
 
     Sale de :func:`hash_password` y no de un literal: así lleva el mismo KDF y
     el mismo coste que el hash de una cuenta recién creada, también si cambian
-    los parámetros por defecto de argon2-cffi o si se cae a bcrypt.
+    los parámetros por defecto de argon2-cffi.
     """
     return hash_password(secrets.token_urlsafe(32))
 
@@ -426,10 +379,8 @@ def oauth_email_allowed(email: str) -> bool:
     Es solo la mitad **estática** de la decisión: el callback la combina con
     las concesiones de ``access_grants`` (``_oauth_access_allowed``, en
     ``api/routes/auth.py``). Con las dos listas vacías la aplicación arranca
-    igual en producción —``config/settings.py::_validate_prod_oauth_domains``
-    dejó de rechazarlo cuando llegó la tabla (RFC 242)— y esta función devuelve
-    ``False`` fuera de desarrollo, de modo que solo entra quien tenga una
-    concesión activa.
+    igual en producción (RFC 242) y esta función devuelve ``False`` fuera de
+    desarrollo, de modo que solo entra quien tenga una concesión activa.
 
     ``OAUTH_ALLOWED_DOMAINS=*`` permite cualquier cuenta de forma explícita y
     auditable: es la única vía deliberada de login abierto.

@@ -1,8 +1,7 @@
 """Tests para OLA 2 — performance y caching.
 
 Cubre:
-- Response cache de la API (``shared/cache.py``, namespace ``"api"``): hit/miss,
-  TTL, invalidación y estabilidad del formato de clave
+- Estabilidad del formato de clave de la caché (``shared/cache.py``)
 - Bulk endpoint POST /licitaciones/bulk-get
 - Migración 24 (índice compuesto fecha/id)
 - run_ml bulkhead (CapacityLimiter dedicado)
@@ -57,38 +56,6 @@ def _api_cache():
     from shared.cache import API_NAMESPACE, get_cache
 
     return get_cache(API_NAMESPACE)
-
-
-def test_cache_get_miss_returns_none():
-    cache = _api_cache()
-    cache.clear()
-    assert cache.get("nonexistent-key-xyz") is None
-
-
-def test_cache_set_and_get():
-    cache = _api_cache()
-    cache.clear()
-    cache.set("mykey", {"data": [1, 2, 3]}, ttl=60)
-    result = cache.get("mykey")
-    assert result == {"data": [1, 2, 3]}
-
-
-def test_cache_ttl_expiry():
-    import time
-
-    cache = _api_cache()
-    cache.clear()
-    cache.set("expiring-key", "hello", ttl=0.01)  # 10ms TTL
-    time.sleep(0.05)
-    assert cache.get("expiring-key") is None
-
-
-def test_cache_delete():
-    cache = _api_cache()
-    cache.clear()
-    cache.set("del-key", "value", ttl=60)
-    cache.delete("del-key")
-    assert cache.get("del-key") is None
 
 
 def test_cache_key_deterministic():

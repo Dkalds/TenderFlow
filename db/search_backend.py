@@ -1,15 +1,13 @@
-"""Abstracción de búsqueda full-text (ADR-016, ADR-021).
+"""Búsqueda híbrida de Postgres (ADR-016, ADR-021): RRF sobre ``tsvector`` + pgvector.
 
-Implementación única, ``PgTsBackend``: búsqueda híbrida de Postgres (RRF sobre
-``tsvector`` + pgvector).
-
-``Fts5Backend`` (SQLite) se retiró en ADR-021 junto con el motor, y con él (el
-2026-09-28) el protocolo ``SearchBackend``, su factoría y los métodos que solo
-usaban los tests. La producción entra por :func:`hybrid_search_docs`.
+Se entra por :func:`hybrid_search_docs`. La búsqueda solo por texto del
+Investigador vive en ``db/repositories/investigador.py``.
 """
 
 from __future__ import annotations
 
+import json
+from contextlib import nullcontext
 from typing import TYPE_CHECKING, Any
 
 from observability.logging import get_logger
@@ -76,11 +74,6 @@ def fusion_weights(alpha: float | None) -> tuple[float, float]:
     return (2.0 * (1.0 - alpha), 2.0 * alpha)
 
 
-# ---------------------------------------------------------------------------
-# Backend PgTs (Postgres — único desde ADR-021)
-# ---------------------------------------------------------------------------
-
-
 def _to_pg_vector_literal(vec: list[float]) -> str:
     """Formato de texto que pgvector castea con ``::vector`` (``[0.1,0.2,...]``).
 
@@ -89,223 +82,6 @@ def _to_pg_vector_literal(vec: list[float]) -> str:
     abstracción de búsqueda) dependa de un repository concreto.
     """
     return "[" + ",".join(repr(float(x)) for x in vec) + "]"
-
-
-class PgTsBackend:
-    """Búsqueda híbrida sobre Postgres (ADR-016): tsvector + pgvector, fusión RRF.
-
-    La búsqueda solo por texto (``search_ids``, con su relajación AND→OR y su
-    fallback ILIKE para BD anteriores a v50) se retiró en 2026-11: producción
-    no la llamaba y el texto del Investigador vive en
-    ``db/repositories/investigador.py``.
-    """
-
-    # ── Retrieval híbrido (plan Pliegos+RAG, F9 — cierra la deuda F3b) ──────
-
-    def hybrid_search_docs(
-        self,
-        conn: _PgConnAdapter,
-        query: str,
-        query_embedding: list[float],
-        *,
-        ccaa: str | Sequence[str] | None = None,
-        tecnologia: str | Sequence[str] | None = None,
-        fecha_desde: str | None = None,
-        fecha_hasta: str | None = None,
-        importe_min: float | None = None,
-        importe_max: float | None = None,
-        solo_abiertas: bool = False,
-        cierre_desde: str | None = None,
-        cierre_hasta: str | None = None,
-        procedimiento: Sequence[str] | None = None,
-        organo: Sequence[str] | None = None,
-        limit: int = 20,
-        candidate_k: int = 50,
-        alpha: float | None = None,
-    ) -> list[dict[str, Any]]:
-        """Retrieval híbrido: FTS (tsvector) + similitud vectorial (``documento_chunks``),
-        fusionados con Reciprocal Rank Fusion en una sola query (un round-trip).
-
-        Devuelve licitaciones ordenadas por ``rrf_score`` desc, cada una con
-        una clave ``chunks`` (lista de ``{chunk_id, chunk_index, texto}``,
-        posiblemente vacía) con los fragmentos de pliego que la citan —
-        fuentes citables para la síntesis del LLM en ``/ask``.
-
-        ``candidate_k`` es el top-k de CADA lista (FTS y vectorial) *antes*
-        de fusionar; ``limit`` es el número final de licitaciones devueltas
-        tras la fusión. ``alpha`` pondera las dos listas (ver
-        ``fusion_weights``): ``None`` es la fusión sin ponderar que consume el
-        RAG y que este parámetro no altera. Solo Postgres — requiere
-        ``search_vector`` (v50) y ``documento_chunks``/pgvector (v56).
-        Fail-open: cualquier error (extensión ausente, tabla vacía) devuelve
-        lista vacía.
-
-        Los filtros (``ccaa``, ``tecnologia``, ``fecha_desde``/``fecha_hasta`` y,
-        desde el Investigador, ``importe_min``/``importe_max``/``solo_abiertas``,
-        la ventana ``cierre_desde``/``cierre_hasta``, ``procedimiento`` y ``organo``;
-        ver ``db.repositories.base.ambito_busqueda_sql``) acotan las **dos**
-        listas antes de fusionar, así que el ranking de cada una se cuenta ya
-        dentro del ámbito y ningún fragmento de fuera llega a ``chunks``.
-        """
-        w_fts, w_vec = fusion_weights(alpha)
-        # Con ``alpha=None`` la consulta es, carácter a carácter, la de siempre:
-        # ni una columna ni un parámetro de más. La igualdad numérica de
-        # multiplicar por 1.0 ya bastaría, pero mantener el SQL idéntico es lo
-        # que hace comprobable que servir el deslizador del Investigador no
-        # cambia el plan de ejecución ni el ranking del RAG.
-        ponderada = alpha is not None
-        w_col = "%s::float8 AS w, " if ponderada else ""
-        union_cols = "w, rnk" if ponderada else "rnk"
-        sum_expr = "SUM(w / (%s + rnk))" if ponderada else "SUM(1.0 / (%s + rnk))"
-        # Solo actúa en los extremos del deslizador: con ``alpha=0`` (o ``1``)
-        # una de las dos listas pesa cero y sus documentos exclusivos entrarían
-        # con score 0, ocupando plazas del ``LIMIT`` por detrás de todo. Sin
-        # ponderar, todos los sumandos son positivos y el filtro sobra.
-        filtro_positivos = "WHERE f.rrf_score > 0\n            " if ponderada else ""
-
-        # Import local, como `connect_read`: importar este módulo no carga el
-        # paquete de repositories.
-        from db.repositories.base import ambito_busqueda_sql
-
-        # Las mismas cláusulas que el ámbito del Investigador
-        # (`db.repositories.investigador.Ambito`): la tecnología se busca en el
-        # CSV de la fila («ERP,SAP» también es SAP) y un CSV de varios códigos
-        # se trocea.
-        ambito, ambito_params = ambito_busqueda_sql(
-            "l",
-            ccaa=ccaa,
-            tecnologia=tecnologia,
-            fecha_desde=fecha_desde,
-            fecha_hasta=fecha_hasta,
-            importe_min=importe_min,
-            importe_max=importe_max,
-            solo_abiertas=solo_abiertas,
-            cierre_desde=cierre_desde,
-            cierre_hasta=cierre_hasta,
-            procedimiento=procedimiento,
-            organo=organo,
-        )
-        fts_where = " AND ".join(
-            ["l.search_vector @@ websearch_to_tsquery('spanish', %s)", *ambito]
-        )
-        # El mismo ámbito en la lista vectorial. Sin él, `vec_ranked` traía los
-        # fragmentos más cercanos de cualquier licitación, y la fusión los
-        # devolvía con sus `chunks`: una respuesta filtrada por SAP citaba el
-        # pliego de otra tecnología. Sin filtros no hay JOIN y la consulta es la
-        # de siempre. Con ellos, si el plan usa el índice HNSW, el filtro se
-        # aplica sobre los `hnsw.ef_search` vecinos que devuelve: un ámbito muy
-        # estrecho puede dejar menos de `candidate_k` fragmentos, nunca uno de
-        # fuera.
-        # Los fragmentos sin vector todavía van fuera: ordenan los últimos, pero
-        # con un ámbito estrecho entrarían en el LIMIT sin parecerse a nada.
-        vec_ambito = (
-            "\n                JOIN licitaciones l ON l.id_externo = d.licitacion_id"
-            if ambito
-            else ""
-        ) + f"\n                WHERE {' AND '.join(['dc.embedding IS NOT NULL', *ambito])}"
-        qvec = _to_pg_vector_literal(query_embedding)
-
-        sql = f"""
-            WITH fts_ranked AS (
-                SELECT l.id_externo,
-                       {w_col}ROW_NUMBER() OVER (
-                           ORDER BY ts_rank_cd(l.search_vector, websearch_to_tsquery('spanish', %s)) DESC
-                       ) AS rnk
-                FROM licitaciones l
-                WHERE {fts_where}
-                LIMIT %s
-            ),
-            vec_ranked AS (
-                SELECT d.licitacion_id, dc.id AS chunk_id, dc.chunk_index,
-                       dc.texto AS chunk_texto,
-                       {w_col}ROW_NUMBER() OVER (ORDER BY dc.embedding <=> %s::vector) AS rnk
-                FROM documento_chunks dc
-                JOIN documentos d ON d.id = dc.documento_id AND d.retirado_at IS NULL{vec_ambito}
-                ORDER BY dc.embedding <=> %s::vector
-                LIMIT %s
-            ),
-            fused AS (
-                SELECT id_externo, {sum_expr} AS rrf_score
-                FROM (
-                    SELECT id_externo, {union_cols} FROM fts_ranked
-                    UNION ALL
-                    SELECT licitacion_id AS id_externo, {union_cols} FROM vec_ranked
-                ) u
-                GROUP BY id_externo
-            ),
-            chunks_per_lic AS (
-                SELECT licitacion_id,
-                       json_agg(
-                           json_build_object(
-                               'chunk_id', chunk_id, 'chunk_index', chunk_index, 'texto', chunk_texto
-                           ) ORDER BY rnk
-                       ) AS chunks
-                FROM vec_ranked
-                GROUP BY licitacion_id
-            )
-            SELECT l.id_externo, l.titulo, l.organo_contratacion, l.importe,
-                   l.descripcion, l.url, l.fecha_publicacion, l.ccaa, l.estado,
-                   l.tecnologia, f.rrf_score, c.chunks
-            FROM fused f
-            JOIN licitaciones l ON l.id_externo = f.id_externo
-            LEFT JOIN chunks_per_lic c ON c.licitacion_id = f.id_externo
-            {filtro_positivos}ORDER BY f.rrf_score DESC, l.id_externo
-            LIMIT %s
-        """
-        exec_params = [
-            *([w_fts] if ponderada else []),
-            query,
-            query,
-            *ambito_params,
-            candidate_k,
-            *([w_vec] if ponderada else []),
-            qvec,
-            *ambito_params,
-            qvec,
-            candidate_k,
-            RRF_K,
-            limit,
-        ]
-
-        try:
-            rows = conn.execute(sql, exec_params).fetchall()
-        except Exception:
-            log.warning("hybrid_search_docs_failed", exc_info=True)
-            return []
-
-        cols = (
-            "id_externo",
-            "titulo",
-            "organo_contratacion",
-            "importe",
-            "descripcion",
-            "url",
-            "fecha_publicacion",
-            "ccaa",
-            "estado",
-            "tecnologia",
-            "rrf_score",
-            "chunks",
-        )
-        results: list[dict[str, Any]] = []
-        for row in rows:
-            d = dict(zip(cols, row, strict=False))
-            chunks = d.get("chunks")
-            if isinstance(chunks, str):
-                import json
-
-                try:
-                    chunks = json.loads(chunks)
-                except (TypeError, ValueError):
-                    chunks = None
-            d["chunks"] = chunks or []
-            results.append(d)
-        return results
-
-
-# ---------------------------------------------------------------------------
-# Entradas con conexión propia
-# ---------------------------------------------------------------------------
 
 
 def document_embeddings_available() -> bool:
@@ -352,38 +128,165 @@ def hybrid_search_docs(
     limit: int = 20,
     candidate_k: int = 50,
     alpha: float | None = None,
+    conn: _PgConnAdapter | None = None,
 ) -> list[dict[str, Any]]:
-    """``PgTsBackend.hybrid_search_docs`` abriendo su propia conexión de lectura.
+    """Retrieval híbrido: FTS (tsvector) + similitud vectorial (``documento_chunks``),
+    fusionados con Reciprocal Rank Fusion en una sola query (un round-trip).
 
-    El método del backend recibe la conexión porque hay call-sites que ya
-    están dentro de una; ``services.investigador.search_engine.hybrid_search``
-    no lo está, y abrirla allí era una de las entradas del ratchet TID251. ADR-022:
-    la conexión se abre en ``db/``.
+    Devuelve licitaciones ordenadas por ``rrf_score`` desc, cada una con
+    una clave ``chunks`` (lista de ``{chunk_id, chunk_index, texto}``,
+    posiblemente vacía) con los fragmentos de pliego que la citan —
+    fuentes citables para la síntesis del LLM en ``/ask``.
 
-    Fail-open igual que el método: los errores de consulta ya los captura y
-    loguea ``hybrid_search_docs``, que devuelve lista vacía. Lo que sí puede
-    escapar de aquí es un fallo al **abrir** la conexión (Postgres caído); el
-    llamador decide si eso degrada a FTS o propaga.
+    ``candidate_k`` es el top-k de CADA lista (FTS y vectorial) *antes*
+    de fusionar; ``limit`` es el número final de licitaciones devueltas
+    tras la fusión. ``alpha`` pondera las dos listas (ver
+    ``fusion_weights``): ``None`` es la fusión sin ponderar que consume el
+    RAG y que este parámetro no altera. Solo Postgres — requiere
+    ``search_vector`` (v50) y ``documento_chunks``/pgvector (v56).
+
+    Fail-open: cualquier error de la consulta (extensión ausente, tabla vacía)
+    devuelve lista vacía. Lo que sí puede escapar es un fallo al **abrir** la
+    conexión (Postgres caído); el llamador decide si degrada a FTS o propaga.
+
+    Los filtros (``ccaa``, ``tecnologia``, ``fecha_desde``/``fecha_hasta`` y,
+    desde el Investigador, ``importe_min``/``importe_max``/``solo_abiertas``,
+    la ventana ``cierre_desde``/``cierre_hasta``, ``procedimiento`` y ``organo``;
+    ver ``db.repositories.base.ambito_busqueda_sql``) acotan las **dos**
+    listas antes de fusionar, así que el ranking de cada una se cuenta ya
+    dentro del ámbito y ningún fragmento de fuera llega a ``chunks``.
+
+    ``conn`` ejecuta la consulta en una conexión ya abierta; sin ella se abre
+    una de lectura.
     """
+    # Imports locales: importar este módulo no carga el paquete de repositories.
     from db.database import connect_read
+    from db.repositories.base import ambito_busqueda_sql, rows_to_dicts
 
-    with connect_read() as conn:
-        return PgTsBackend().hybrid_search_docs(
-            conn,
-            query,
-            query_embedding,
-            ccaa=ccaa,
-            tecnologia=tecnologia,
-            fecha_desde=fecha_desde,
-            fecha_hasta=fecha_hasta,
-            importe_min=importe_min,
-            importe_max=importe_max,
-            solo_abiertas=solo_abiertas,
-            cierre_desde=cierre_desde,
-            cierre_hasta=cierre_hasta,
-            procedimiento=procedimiento,
-            organo=organo,
-            limit=limit,
-            candidate_k=candidate_k,
-            alpha=alpha,
+    w_fts, w_vec = fusion_weights(alpha)
+    # Con ``alpha=None`` la consulta es, carácter a carácter, la de siempre:
+    # ni una columna ni un parámetro de más. La igualdad numérica de
+    # multiplicar por 1.0 ya bastaría, pero mantener el SQL idéntico es lo
+    # que hace comprobable que servir el deslizador del Investigador no
+    # cambia el plan de ejecución ni el ranking del RAG.
+    ponderada = alpha is not None
+    w_col = "%s::float8 AS w, " if ponderada else ""
+    union_cols = "w, rnk" if ponderada else "rnk"
+    sum_expr = "SUM(w / (%s + rnk))" if ponderada else "SUM(1.0 / (%s + rnk))"
+    # Solo actúa en los extremos del deslizador: con ``alpha=0`` (o ``1``)
+    # una de las dos listas pesa cero y sus documentos exclusivos entrarían
+    # con score 0, ocupando plazas del ``LIMIT`` por detrás de todo. Sin
+    # ponderar, todos los sumandos son positivos y el filtro sobra.
+    filtro_positivos = "WHERE f.rrf_score > 0\n        " if ponderada else ""
+
+    # Las mismas cláusulas que el ámbito del Investigador
+    # (`db.repositories.investigador.Ambito`): la tecnología se busca en el
+    # CSV de la fila («ERP,SAP» también es SAP) y un CSV de varios códigos
+    # se trocea.
+    ambito, ambito_params = ambito_busqueda_sql(
+        "l",
+        ccaa=ccaa,
+        tecnologia=tecnologia,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+        importe_min=importe_min,
+        importe_max=importe_max,
+        solo_abiertas=solo_abiertas,
+        cierre_desde=cierre_desde,
+        cierre_hasta=cierre_hasta,
+        procedimiento=procedimiento,
+        organo=organo,
+    )
+    fts_where = " AND ".join(["l.search_vector @@ websearch_to_tsquery('spanish', %s)", *ambito])
+    # El mismo ámbito en la lista vectorial. Sin él, `vec_ranked` traía los
+    # fragmentos más cercanos de cualquier licitación, y la fusión los
+    # devolvía con sus `chunks`: una respuesta filtrada por SAP citaba el
+    # pliego de otra tecnología. Sin filtros no hay JOIN y la consulta es la
+    # de siempre. Con ellos, si el plan usa el índice HNSW, el filtro se
+    # aplica sobre los `hnsw.ef_search` vecinos que devuelve: un ámbito muy
+    # estrecho puede dejar menos de `candidate_k` fragmentos, nunca uno de
+    # fuera.
+    # Los fragmentos sin vector todavía van fuera: ordenan los últimos, pero
+    # con un ámbito estrecho entrarían en el LIMIT sin parecerse a nada.
+    vec_ambito = (
+        "\n            JOIN licitaciones l ON l.id_externo = d.licitacion_id" if ambito else ""
+    ) + f"\n            WHERE {' AND '.join(['dc.embedding IS NOT NULL', *ambito])}"
+    qvec = _to_pg_vector_literal(query_embedding)
+
+    sql = f"""
+        WITH fts_ranked AS (
+            SELECT l.id_externo,
+                   {w_col}ROW_NUMBER() OVER (
+                       ORDER BY ts_rank_cd(l.search_vector, websearch_to_tsquery('spanish', %s)) DESC
+                   ) AS rnk
+            FROM licitaciones l
+            WHERE {fts_where}
+            LIMIT %s
+        ),
+        vec_ranked AS (
+            SELECT d.licitacion_id, dc.id AS chunk_id, dc.chunk_index,
+                   dc.texto AS chunk_texto,
+                   {w_col}ROW_NUMBER() OVER (ORDER BY dc.embedding <=> %s::vector) AS rnk
+            FROM documento_chunks dc
+            JOIN documentos d ON d.id = dc.documento_id AND d.retirado_at IS NULL{vec_ambito}
+            ORDER BY dc.embedding <=> %s::vector
+            LIMIT %s
+        ),
+        fused AS (
+            SELECT id_externo, {sum_expr} AS rrf_score
+            FROM (
+                SELECT id_externo, {union_cols} FROM fts_ranked
+                UNION ALL
+                SELECT licitacion_id AS id_externo, {union_cols} FROM vec_ranked
+            ) u
+            GROUP BY id_externo
+        ),
+        chunks_per_lic AS (
+            SELECT licitacion_id,
+                   json_agg(
+                       json_build_object(
+                           'chunk_id', chunk_id, 'chunk_index', chunk_index, 'texto', chunk_texto
+                       ) ORDER BY rnk
+                   ) AS chunks
+            FROM vec_ranked
+            GROUP BY licitacion_id
         )
+        SELECT l.id_externo, l.titulo, l.organo_contratacion, l.importe,
+               l.descripcion, l.url, l.fecha_publicacion, l.ccaa, l.estado,
+               l.tecnologia, f.rrf_score, c.chunks
+        FROM fused f
+        JOIN licitaciones l ON l.id_externo = f.id_externo
+        LEFT JOIN chunks_per_lic c ON c.licitacion_id = f.id_externo
+        {filtro_positivos}ORDER BY f.rrf_score DESC, l.id_externo
+        LIMIT %s
+    """
+    exec_params = [
+        *([w_fts] if ponderada else []),
+        query,
+        query,
+        *ambito_params,
+        candidate_k,
+        *([w_vec] if ponderada else []),
+        qvec,
+        *ambito_params,
+        qvec,
+        candidate_k,
+        RRF_K,
+        limit,
+    ]
+
+    with nullcontext(conn) if conn is not None else connect_read() as c:
+        try:
+            docs = rows_to_dicts(c.execute(sql, exec_params))
+        except Exception:
+            log.warning("hybrid_search_docs_failed", exc_info=True)
+            return []
+    for doc in docs:
+        chunks = doc["chunks"]
+        if isinstance(chunks, str):
+            try:
+                chunks = json.loads(chunks)
+            except ValueError:
+                chunks = None
+        doc["chunks"] = chunks or []
+    return docs

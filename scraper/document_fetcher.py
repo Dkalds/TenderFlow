@@ -103,94 +103,31 @@ import urllib3
 from config import USER_AGENT, settings
 from observability.logging import get_logger
 from scraper._document_extractors import (
-    _ODF_TIPOS as _ODF_TIPOS,
-)
-from scraper._document_extractors import (
-    _PARRAFOS_POR_PAGINA_LOGICA as _PARRAFOS_POR_PAGINA_LOGICA,
-)
-from scraper._document_extractors import (
-    _TIPOS_DENTRO_DE_ZIP as _TIPOS_DENTRO_DE_ZIP,
-)
-from scraper._document_extractors import (
-    _ZIP_ALIASES as _ZIP_ALIASES,
-)
-from scraper._document_extractors import (
-    _ZIP_EXTENSIONES as _ZIP_EXTENSIONES,
-)
-from scraper._document_extractors import (
-    _ZIP_MAX_BYTES_POR_ENTRADA as _ZIP_MAX_BYTES_POR_ENTRADA,
-)
-from scraper._document_extractors import (
-    _ZIP_MAX_ENTRADAS as _ZIP_MAX_ENTRADAS,
-)
-from scraper._document_extractors import (
-    _ZIP_RATIO_UMBRAL_BYTES as _ZIP_RATIO_UMBRAL_BYTES,
-)
-from scraper._document_extractors import (
-    CONTENT_TYPE_DOCX as CONTENT_TYPE_DOCX,
-)
-from scraper._document_extractors import (
-    CONTENT_TYPE_ODP as CONTENT_TYPE_ODP,
-)
-from scraper._document_extractors import (
-    CONTENT_TYPE_ODS as CONTENT_TYPE_ODS,
-)
-from scraper._document_extractors import (
-    CONTENT_TYPE_ODT as CONTENT_TYPE_ODT,
-)
-from scraper._document_extractors import (
-    CONTENT_TYPE_PDF as CONTENT_TYPE_PDF,
-)
-from scraper._document_extractors import (
-    CONTENT_TYPE_TEXT as CONTENT_TYPE_TEXT,
-)
-from scraper._document_extractors import (
-    CONTENT_TYPE_XLSX as CONTENT_TYPE_XLSX,
-)
-from scraper._document_extractors import (
-    CONTENT_TYPE_ZIP as CONTENT_TYPE_ZIP,
-)
-from scraper._document_extractors import (
-    DocumentFetchError as DocumentFetchError,
-)
-from scraper._document_extractors import (
-    ExtractorAusenteError as ExtractorAusenteError,
-)
-from scraper._document_extractors import (
-    PaginaExtraida as PaginaExtraida,
-)
-from scraper._document_extractors import (
-    PdfSinTextoError as PdfSinTextoError,
-)
-from scraper._document_extractors import (
-    UnsupportedDocumentError as UnsupportedDocumentError,
-)
-from scraper._document_extractors import (
-    _extract_docx_paginas as _extract_docx_paginas,
-)
-from scraper._document_extractors import (
-    _extract_odf_paginas as _extract_odf_paginas,
-)
-from scraper._document_extractors import (
-    _extract_xlsx_paginas as _extract_xlsx_paginas,
-)
-from scraper._document_extractors import (
-    _leer_entrada_acotada as _leer_entrada_acotada,
-)
-from scraper._document_extractors import (
-    _nombre_de_entrada as _nombre_de_entrada,
-)
-from scraper._document_extractors import (
-    _resolver_content_type as _resolver_content_type,
-)
-from scraper._document_extractors import (
-    _ruta_segura as _ruta_segura,
-)
-from scraper._document_extractors import (
-    _separador_de_entrada as _separador_de_entrada,
-)
-from scraper._document_extractors import (
-    supported_content_types as supported_content_types,
+    _ODF_TIPOS,
+    _TIPOS_DENTRO_DE_ZIP,
+    _ZIP_ALIASES,
+    _ZIP_EXTENSIONES,
+    _ZIP_MAX_BYTES_POR_ENTRADA,
+    _ZIP_MAX_ENTRADAS,
+    _ZIP_RATIO_UMBRAL_BYTES,
+    CONTENT_TYPE_DOCX,
+    CONTENT_TYPE_PDF,
+    CONTENT_TYPE_TEXT,
+    CONTENT_TYPE_XLSX,
+    CONTENT_TYPE_ZIP,
+    DocumentFetchError,
+    ExtractorAusenteError,
+    PaginaExtraida,
+    PdfSinTextoError,
+    UnsupportedDocumentError,
+    _extract_docx_paginas,
+    _extract_odf_paginas,
+    _extract_xlsx_paginas,
+    _leer_entrada_acotada,
+    _nombre_de_entrada,
+    _resolver_content_type,
+    _ruta_segura,
+    _separador_de_entrada,
 )
 from scraper._pdf import (
     _MSG_PDF_SIN_TEXTO,
@@ -211,9 +148,9 @@ from shared.outbound_http import PinnedHttpsResponse, pinned_https_request
 if TYPE_CHECKING:
     from multiprocessing.context import SpawnContext
 
-log = get_logger(__name__)
+    from db.repositories.documentos import DocumentosRepository
 
-_MAX_ERROR_DETAIL_LEN = 2000
+log = get_logger(__name__)
 
 _OCR_LOCK = threading.Lock()
 _OCR_ESPERA_SEGUNDOS = 30.0
@@ -515,13 +452,6 @@ def _extract_pdf_pages(content: bytes) -> list[str]:
 # ── OCR de PDF escaneados (S8.3) ───────────────────────────────────────────
 
 
-def _entorno_bool(nombre: str, *, por_defecto: bool) -> bool:
-    crudo = os.environ.get(nombre, "").strip().lower()
-    if not crudo:
-        return por_defecto
-    return crudo not in {"0", "false", "no", "off"}
-
-
 def ocr_binario() -> str | None:
     """Ruta absoluta de ``ocrmypdf``, o ``None`` si no está en el runner.
 
@@ -529,7 +459,8 @@ def ocr_binario() -> str | None:
     ``"ocrmypdf"`` a secas dejaría que el ``PATH`` del proceso decidiera qué
     binario se ejecuta.
     """
-    if not _entorno_bool("DOCUMENT_OCR_ENABLED", por_defecto=True):
+    activo = os.environ.get("DOCUMENT_OCR_ENABLED", "").strip().lower()
+    if activo in {"0", "false", "no", "off"}:
         return None
     return shutil.which("ocrmypdf")
 
@@ -911,6 +842,25 @@ def _contenido_desde_blob(
     return datos, (str(fila["content_type"]) if fila.get("content_type") else None)
 
 
+def _marcar_fallo_de_extraccion(
+    repo: DocumentosRepository, documento_id: int, content_type: str | None, e: DocumentFetchError
+) -> str:
+    """Deja la fila en el estado que corresponde a *e* y lo devuelve."""
+    detalle = str(e)
+    if isinstance(e, UnsupportedDocumentError):
+        content_type = e.content_type or content_type
+        log.info("document_fetch_unsupported", documento_id=documento_id, content_type=content_type)
+        repo.mark_unsupported(documento_id, content_type=content_type, error_detail=detalle)
+        return "unsupported"
+    if isinstance(e, PdfSinTextoError):
+        log.info("document_fetch_sin_texto", documento_id=documento_id, error=detalle)
+        repo.mark_sin_texto(documento_id, content_type=content_type, error_detail=detalle)
+        return "sin_texto"
+    log.warning("document_fetch_extract_failed", documento_id=documento_id, error=detalle)
+    repo.mark_error(documento_id, error_detail=detalle)
+    return "error"
+
+
 def fetch_and_extract(documento: Mapping[str, Any]) -> str:
     """Descarga ``documento['uri']``, extrae su texto y persiste el resultado
     vía ``DocumentosRepository``.
@@ -947,63 +897,35 @@ def fetch_and_extract(documento: Mapping[str, Any]) -> str:
     desde_blob = False
     try:
         content, content_type = _download_bytes(uri)
-    except pybreaker.CircuitBreakerError as e:
-        # El breaker abierto no dice nada de ESTE documento: dice que su
-        # plataforma (PLACSP, TED o la catalana) está rechazando ahora mismo. Marcarlo 'error' lo sacaría de
-        # ``list_pendientes`` para siempre por una condición transitoria — así
-        # se perdieron 1.702 documentos (el 66% de los errores acumulados en
-        # producción a 2026-08-18) antes de que existiera esta rama. La fila se
-        # queda ``pending`` y el lote siguiente la reintenta.
-        recuperado = _contenido_desde_blob(documento_id, documento)
-        if recuperado is None:
-            log.info("document_fetch_skipped_breaker_open", documento_id=documento_id, error=str(e))
-            return "skipped"
-        content, content_type = recuperado
-        desde_blob = True
-    except RecursoNoServidoError as e:
-        # Va antes que ``HTTPError``, de la que hereda: la plataforma ha dicho
-        # que no sirve ESTE documento, y el mensaje ya trae la causa. Etiquetarlo
-        # «token caducado» mandaría a esperar un enlace nuevo que puede no llegar.
-        #
-        # Es también lo que contesta por un pliego anunciado y aún sin publicar.
-        # Esos no deberían llegar aquí: ``list_pendientes`` y la extracción bajo
-        # demanda los apartan antes (``sin_publicar``), y su URI no cambia al
-        # publicarse.
-        recuperado = _contenido_desde_blob(documento_id, documento)
-        if recuperado is None:
-            log.warning("document_fetch_download_failed", documento_id=documento_id, error=str(e))
-            repo.mark_error(
-                documento_id, error_detail=f"descarga fallida: {e}"[:_MAX_ERROR_DETAIL_LEN]
-            )
-            return "error"
-        content, content_type = recuperado
-        desde_blob = True
-    except requests.HTTPError as e:
-        recuperado = _contenido_desde_blob(documento_id, documento)
-        if recuperado is None:
-            # Un 500 sin la firma con la que el servlet de PLACSP dice «este
-            # documento no lo sirvo» (ese va en la rama de arriba). Se marca error
-            # como cualquier otro fallo de descarga —conservando el prefijo, que es
-            # lo que distingue "falló la red" de "falló la extracción"— y con la
-            # etiqueta con la que se venían contando los 500, aunque de estos ya
-            # no consta que sean por el token.
-            detalle = (
-                f"descarga fallida: token caducado (500): {e}"
-                if status_de(e) == 500
-                else f"descarga fallida: {e}"
-            )
-            log.warning("document_fetch_download_failed", documento_id=documento_id, error=str(e))
-            repo.mark_error(documento_id, error_detail=detalle[:_MAX_ERROR_DETAIL_LEN])
-            return "error"
-        content, content_type = recuperado
-        desde_blob = True
     except Exception as e:
         recuperado = _contenido_desde_blob(documento_id, documento)
         if recuperado is None:
-            log.warning("document_fetch_download_failed", documento_id=documento_id, error=str(e))
-            repo.mark_error(
-                documento_id, error_detail=f"descarga fallida: {e}"[:_MAX_ERROR_DETAIL_LEN]
+            if isinstance(e, pybreaker.CircuitBreakerError):
+                # El breaker abierto no dice nada de ESTE documento: dice que su
+                # plataforma (PLACSP, TED o la catalana) está rechazando ahora
+                # mismo. Marcarlo 'error' lo sacaría de ``list_pendientes`` para
+                # siempre por una condición transitoria — así se perdieron 1.702
+                # documentos (el 66% de los errores acumulados en producción a
+                # 2026-08-18) antes de que existiera esta rama. La fila se queda
+                # ``pending`` y el lote siguiente la reintenta.
+                log.info(
+                    "document_fetch_skipped_breaker_open", documento_id=documento_id, error=str(e)
+                )
+                return "skipped"
+            # El prefijo distingue "falló la red" de "falló la extracción". Un 500
+            # sin la firma con la que el servlet de PLACSP dice «este documento no
+            # lo sirvo» lleva la etiqueta con la que se venían contando, aunque no
+            # consta que sean por el token. ``RecursoNoServidoError`` (también un
+            # ``HTTPError``) no: su mensaje ya trae la causa, y «token caducado»
+            # mandaría a esperar un enlace nuevo que puede no llegar.
+            sin_firma = (
+                isinstance(e, requests.HTTPError)
+                and not isinstance(e, RecursoNoServidoError)
+                and status_de(e) == 500
             )
+            causa = "token caducado (500): " if sin_firma else ""
+            log.warning("document_fetch_download_failed", documento_id=documento_id, error=str(e))
+            repo.mark_error(documento_id, error_detail=f"descarga fallida: {causa}{e}")
             return "error"
         content, content_type = recuperado
         desde_blob = True
@@ -1033,43 +955,8 @@ def fetch_and_extract(documento: Mapping[str, Any]) -> str:
             error=str(e),
         )
         return "skipped_no_extra"
-    except UnsupportedDocumentError as e:
-        log.info(
-            "document_fetch_unsupported",
-            documento_id=documento_id,
-            content_type=e.content_type or content_type,
-        )
-        repo.mark_downloaded(
-            documento_id,
-            filename=documento.get("filename"),
-            content_type=content_type,
-            size_bytes=size_bytes,
-            sha256=sha256,
-        )
-        repo.mark_unsupported(
-            documento_id,
-            content_type=e.content_type or content_type,
-            error_detail=str(e)[:_MAX_ERROR_DETAIL_LEN],
-        )
-        return "unsupported"
-    except PdfSinTextoError as e:
-        log.info("document_fetch_sin_texto", documento_id=documento_id, error=str(e))
-        repo.mark_downloaded(
-            documento_id,
-            filename=documento.get("filename"),
-            content_type=content_type,
-            size_bytes=size_bytes,
-            sha256=sha256,
-        )
-        repo.mark_sin_texto(
-            documento_id,
-            content_type=content_type,
-            error_detail=str(e)[:_MAX_ERROR_DETAIL_LEN],
-        )
-        return "sin_texto"
     except DocumentFetchError as e:
-        log.warning("document_fetch_extract_failed", documento_id=documento_id, error=str(e))
-        # Persistimos lo que sí se supo (descarga OK) antes de marcar error —
+        # Persistimos lo que sí se supo (descarga OK) antes de marcar el fallo —
         # útil para diagnóstico (¿fue la red o el contenido lo que falló?).
         repo.mark_downloaded(
             documento_id,
@@ -1078,8 +965,7 @@ def fetch_and_extract(documento: Mapping[str, Any]) -> str:
             size_bytes=size_bytes,
             sha256=sha256,
         )
-        repo.mark_error(documento_id, error_detail=str(e)[:_MAX_ERROR_DETAIL_LEN])
-        return "error"
+        return _marcar_fallo_de_extraccion(repo, documento_id, content_type, e)
 
     from db.repositories.documentos import DocumentoPagina
 
@@ -1128,23 +1014,8 @@ def reextract_from_blob(documento_id: int) -> str:
     try:
         paginas = _extract_paginas(content, content_type)
         texto = "\n".join(p.texto for p in paginas).strip()
-    except UnsupportedDocumentError as e:
-        repo.mark_unsupported(
-            documento_id,
-            content_type=e.content_type or content_type,
-            error_detail=str(e)[:_MAX_ERROR_DETAIL_LEN],
-        )
-        return "unsupported"
-    except PdfSinTextoError as e:
-        repo.mark_sin_texto(
-            documento_id,
-            content_type=content_type,
-            error_detail=str(e)[:_MAX_ERROR_DETAIL_LEN],
-        )
-        return "sin_texto"
     except DocumentFetchError as e:
-        repo.mark_error(documento_id, error_detail=str(e)[:_MAX_ERROR_DETAIL_LEN])
-        return "error"
+        return _marcar_fallo_de_extraccion(repo, documento_id, content_type, e)
 
     repo.mark_extracted(
         documento_id,

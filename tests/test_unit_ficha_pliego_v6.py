@@ -431,7 +431,7 @@ class TestFormatoPorContenido:
         )
 
     def test_odt_y_zip_real(self):
-        from scraper.document_fetcher import (
+        from scraper._document_extractors import (
             CONTENT_TYPE_ODT,
             CONTENT_TYPE_ZIP,
             _resolver_content_type,
@@ -445,7 +445,7 @@ class TestFormatoPorContenido:
         )
 
     def test_una_presentacion_conserva_su_tipo_y_sigue_sin_soporte(self):
-        from scraper.document_fetcher import _resolver_content_type, supported_content_types
+        from scraper._document_extractors import _resolver_content_type, supported_content_types
 
         pptx_tipo = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
         pptx = _zip({"ppt/presentation.xml": b"<x/>"})

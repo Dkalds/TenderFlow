@@ -223,15 +223,6 @@ def test_ambito_viaja_al_repositorio() -> None:
     assert filtros.tecnologia == "SAP"
 
 
-def test_to_repo_filters_pasa_el_organo() -> None:
-    """El forecast de volumen comparte el traductor de filtros."""
-    repo_filters = forecast_svc._to_repo_filters(
-        EstacionalidadFilters(organo=ORGANO, ccaa="Madrid")
-    )
-    assert repo_filters.organo == ORGANO
-    assert repo_filters.ccaa == "Madrid"
-
-
 # ── El WHERE del filtro por órgano ────────────────────────────────────────────
 
 

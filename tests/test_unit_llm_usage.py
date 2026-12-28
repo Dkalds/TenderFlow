@@ -12,11 +12,7 @@ def test_record_usage_increments_counters():
     mock_tokens = MagicMock()
     mock_cost = MagicMock()
 
-    with (
-        patch("llm.client._llm_counters_init", True),
-        patch("llm.client._llm_tokens_counter", mock_tokens),
-        patch("llm.client._llm_cost_counter", mock_cost),
-    ):
+    with patch("llm.client._metricas", MagicMock(tokens=mock_tokens, coste=mock_cost)):
         usage = {"input_tokens": 100, "output_tokens": 50, "source": 0}
         _record_usage("gpt-6-luna", "openai", usage)
 
@@ -50,11 +46,7 @@ def test_record_usage_estimated_source_label():
 
     mock_tokens = MagicMock()
 
-    with (
-        patch("llm.client._llm_counters_init", True),
-        patch("llm.client._llm_tokens_counter", mock_tokens),
-        patch("llm.client._llm_cost_counter", MagicMock()),
-    ):
+    with patch("llm.client._metricas", MagicMock(tokens=mock_tokens)):
         usage = {"input_tokens": 200, "output_tokens": 0, "source": 1}
         _record_usage("claude-haiku-5-5", "anthropic", usage)
 
@@ -69,11 +61,7 @@ def test_record_usage_unknown_model_no_cost():
     mock_tokens = MagicMock()
     mock_cost = MagicMock()
 
-    with (
-        patch("llm.client._llm_counters_init", True),
-        patch("llm.client._llm_tokens_counter", mock_tokens),
-        patch("llm.client._llm_cost_counter", mock_cost),
-    ):
+    with patch("llm.client._metricas", MagicMock(tokens=mock_tokens, coste=mock_cost)):
         usage = {"input_tokens": 50, "output_tokens": 30, "source": 0}
         _record_usage("unknown-model-xyz", "openai", usage)
 
@@ -89,11 +77,7 @@ def test_record_usage_empty_dict_noop():
 
     mock_tokens = MagicMock()
 
-    with (
-        patch("llm.client._llm_counters_init", True),
-        patch("llm.client._llm_tokens_counter", mock_tokens),
-        patch("llm.client._llm_cost_counter", MagicMock()),
-    ):
+    with patch("llm.client._metricas", MagicMock(tokens=mock_tokens)):
         _record_usage("gpt-4o", "openai", {})
 
     mock_tokens.labels.assert_not_called()
@@ -103,11 +87,7 @@ def test_record_usage_no_prometheus():
     """Sin prometheus_client, _record_usage no falla."""
     from llm.client import _record_usage
 
-    with (
-        patch("llm.client._llm_counters_init", True),
-        patch("llm.client._llm_tokens_counter", None),
-        patch("llm.client._llm_cost_counter", None),
-    ):
+    with patch("llm.client._metricas", None):
         # No debe lanzar excepción
         _record_usage("gpt-4o", "openai", {"input_tokens": 100, "output_tokens": 50, "source": 0})
 

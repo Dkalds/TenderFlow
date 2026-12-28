@@ -2,8 +2,7 @@ import { describe, it, expect } from "vitest";
 import { render } from "@testing-library/react";
 import {
   TecnologiasEvolutionChart,
-  TecnologiasVolumeBarChart,
-  TecnologiasImporteBarChart,
+  TecnologiasBarChart,
   TecnologiasDonutChart,
   TecnologiasGeoBarChart,
 } from "@/components/charts/tecnologias-charts";
@@ -44,8 +43,8 @@ describe("tecnologias charts", () => {
   });
 
   it("renders the volume and importe bar charts", () => {
-    expect(() => render(<TecnologiasVolumeBarChart data={VOLUME} />)).not.toThrow();
-    expect(() => render(<TecnologiasImporteBarChart data={VOLUME} />)).not.toThrow();
+    expect(() => render(<TecnologiasBarChart data={VOLUME} metrica="count" />)).not.toThrow();
+    expect(() => render(<TecnologiasBarChart data={VOLUME} metrica="importe" />)).not.toThrow();
   });
 
   it("renders the donut chart", () => {

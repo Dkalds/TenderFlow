@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ERROR_CAMPO, ETIQUETA_CAMPO } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CABECERA_COLUMNA } from "@/components/ui/table";
+import { Th } from "@/components/ui/table";
 import { useCompetenciaEsperada } from "@/hooks/use-competencia-esperada";
 import { usePrediccionBaja } from "@/hooks/use-prediccion-baja";
 import { type SimulacionPrecio, useSimuladorPrecio } from "@/hooks/use-simulador-precio";
@@ -225,12 +225,8 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
             <caption className="sr-only">Puntos de precio por baja de referencia</caption>
             <thead>
               <tr className="border-divider border-b text-left">
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5")}>
-                  Baja
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5")}>
-                  Puntos de precio
-                </th>
+                <Th className="py-1.5">Baja</Th>
+                <Th className="py-1.5">Puntos de precio</Th>
                 <th scope="col" className="py-1.5">
                   <span className="sr-only">Temeridad</span>
                 </th>

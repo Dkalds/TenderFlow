@@ -64,7 +64,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from config import settings
 from observability import get_logger
 from scraper.connectors.base import ParsedTender, RawNotice
 from scraper.connectors.sindicacion_placsp import (
@@ -95,6 +94,8 @@ class PlacspConsultasConnector(FeedSindicacionPlacsp):
     """Consultas preliminares de mercado TI de la sindicación 1403."""
 
     source_id = SOURCE_ID
+    variable = VARIABLE
+    url_documentada = URL_SINDICACION_1403
 
     def __init__(self, url: str) -> None:
         super().__init__(url)
@@ -193,29 +194,13 @@ class PlacspConsultasConnector(FeedSindicacionPlacsp):
         }
 
 
-def ejecutar(*, url: str | None = None) -> ConnectorRunResult | None:
-    """Una pasada incremental; ``None`` si la fuente está apagada (sin URL).
-
-    La usan ``main`` y el carril diario del worker
-    (``scheduler/jobs/daily_atom.py``). No abre ni cierra la BD.
-    """
-    return ejecutar_sindicacion(
-        source_id=SOURCE_ID,
-        url=url if url is not None else settings.PLACSP_CONSULTAS_ATOM_URL,
-        variable=VARIABLE,
-        crear=PlacspConsultasConnector,
-    )
+def ejecutar() -> ConnectorRunResult | None:
+    """La pasada del carril diario del worker (``scheduler/jobs/daily_atom.py``)."""
+    return ejecutar_sindicacion(PlacspConsultasConnector)
 
 
 def main(argv: list[str] | None = None) -> int:
-    return main_sindicacion(
-        argv,
-        descripcion="Ingesta de consultas preliminares de mercado de PLACSP (sindicación 1403)",
-        source_id=SOURCE_ID,
-        variable=VARIABLE,
-        url_documentada=URL_SINDICACION_1403,
-        crear=PlacspConsultasConnector,
-    )
+    return main_sindicacion(PlacspConsultasConnector, argv)
 
 
 if __name__ == "__main__":

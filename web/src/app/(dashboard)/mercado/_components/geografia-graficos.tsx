@@ -8,9 +8,10 @@
 
 import dynamic from "next/dynamic";
 
-import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
+import { Panel, PanelLoading, PanelTitle } from "@/components/console/panel";
 
 import type { GeoItem } from "../_hooks/use-geografia-view";
+import { CuerpoGrafico } from "./cuerpo-grafico";
 
 const GeografiaBarChart = dynamic(
   () => import("@/components/charts/geografia-charts").then((m) => ({ default: m.GeografiaBarChart })),
@@ -37,28 +38,28 @@ export function GeografiaGraficos({
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel>
         <PanelTitle title="CCAA por número de licitaciones" hint="Pulsa una para filtrar" />
-        {isLoading ? (
-          <PanelLoading height={400} />
-        ) : barData.length > 0 ? (
+        <CuerpoGrafico
+          alto={400}
+          isLoading={isLoading}
+          vacio={!barData.length}
+          titulo="Ninguna CCAA"
+          hint="No hay licitaciones con comunidad autónoma en el ámbito actual."
+        >
           <GeografiaBarChart data={barData} onSelect={onSelect} />
-        ) : (
-          <PanelEmpty
-            title="Ninguna CCAA"
-            hint="No hay licitaciones con comunidad autónoma en el ámbito actual."
-            height={400}
-          />
-        )}
+        </CuerpoGrafico>
       </Panel>
 
       <Panel>
         <PanelTitle title="Reparto del importe por CCAA" hint="Pulsa una para filtrar" />
-        {isLoading ? (
-          <PanelLoading height={400} />
-        ) : pieData.length > 0 ? (
+        <CuerpoGrafico
+          alto={400}
+          isLoading={isLoading}
+          vacio={!pieData.length}
+          titulo="Sin importes"
+          hint="Ninguna licitación del ámbito actual trae importe."
+        >
           <GeografiaPieChart data={pieData} onSelect={onSelect} />
-        ) : (
-          <PanelEmpty title="Sin importes" hint="Ninguna licitación del ámbito actual trae importe." height={400} />
-        )}
+        </CuerpoGrafico>
       </Panel>
     </div>
   );

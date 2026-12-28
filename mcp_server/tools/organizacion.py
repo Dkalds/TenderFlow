@@ -39,8 +39,6 @@ from services.cartera import cartera_de_usuario
 from services.pursuits import PursuitNotFoundError, get_agenda, get_pursuit, list_pursuits
 from shared.dto import PursuitStatus, PursuitSummary
 
-__all__ = ["TOOLS_CLIENTE"]
-
 P = ParamSpec("P")
 _Fila = dict[str, JsonValue]
 

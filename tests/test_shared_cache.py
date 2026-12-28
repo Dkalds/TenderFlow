@@ -6,7 +6,6 @@ import asyncio
 import json
 import threading
 import time
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 #: Contraseña de Redis de mentira para los tests. Una sola aparición del literal:
@@ -19,6 +18,7 @@ _CLAVE_REDIS_FALSA = "s3creta"  # pragma: allowlist secret
 
 
 from api.cache_http import _clave_de_peticion, cache_response
+from tests.redis_falso import RedisFalso, backend_con
 
 
 def _fresh_import():
@@ -110,18 +110,6 @@ class TestMemoryBackend:
         assert c.get("b") == 2  # "b" no se evictó
         assert c.get("d") == 4
 
-    # -- delete -------------------------------------------------------------
-
-    def test_delete_existing_key(self):
-        c = self._make()
-        c.set("k", "v", ttl=60)
-        c.delete("k")
-        assert c.get("k") is None
-
-    def test_delete_nonexistent_key_no_error(self):
-        c = self._make()
-        c.delete("nonexistent")  # no debe lanzar
-
     # -- clear --------------------------------------------------------------
 
     def test_clear_removes_all(self):
@@ -129,39 +117,8 @@ class TestMemoryBackend:
         c.set("a", 1, ttl=60)
         c.set("b", 2, ttl=60)
         c.clear()
-        assert len(c) == 0
         assert c.get("a") is None
-
-    # -- keys ---------------------------------------------------------------
-
-    def test_keys_returns_all_non_expired(self):
-        c = self._make()
-        c.set("a", 1, ttl=60)
-        c.set("b", 2, ttl=60)
-        c.set("expired", 0, ttl=0.001)
-        time.sleep(0.05)
-        assert sorted(c.keys()) == ["a", "b"]
-
-    def test_keys_with_prefix_pattern(self):
-        c = self._make()
-        c.set("api:x", 1, ttl=60)
-        c.set("api:y", 2, ttl=60)
-        c.set("dash:z", 3, ttl=60)
-        assert sorted(c.keys("api:*")) == ["api:x", "api:y"]
-
-    def test_keys_with_exact_pattern(self):
-        c = self._make()
-        c.set("a", 1, ttl=60)
-        c.set("b", 2, ttl=60)
-        assert c.keys("a") == ["a"]
-
-    # -- __len__ ------------------------------------------------------------
-
-    def test_len_counts_entries(self):
-        c = self._make()
-        assert len(c) == 0
-        c.set("k", 1, ttl=60)
-        assert len(c) == 1
+        assert c.get("b") is None
 
     # -- thread safety ------------------------------------------------------
 
@@ -172,9 +129,9 @@ class TestMemoryBackend:
         def worker(start: int) -> None:
             try:
                 for i in range(100):
-                    c.set(f"k{start + i}", i, ttl=60)
+                    c.set(f"k{start + i}", i, ttl=60, indices=(f"i{start}",))
                     c.get(f"k{start + i}")
-                    c.delete(f"k{start}")
+                    c.invalidar_por_indice(f"i{start}")
             except Exception as exc:
                 errors.append(exc)
 
@@ -195,23 +152,8 @@ class TestRedisBackend:
     """Tests para _RedisBackend con Redis mockeado."""
 
     def _make_mocked(self):
-        """Crea un _RedisBackend con redis.from_url mockeado."""
         mock_redis = MagicMock()
-        mock_redis.ping.return_value = True
-
-        with patch.dict("sys.modules", {"redis": MagicMock()}):
-            import sys
-
-            redis_mod = sys.modules["redis"]
-            redis_mod.from_url.return_value = mock_redis
-
-            from shared.cache import _RedisBackend
-
-            backend = _RedisBackend.__new__(_RedisBackend)
-            backend._ns = "test:"
-            backend._r = mock_redis
-
-        return backend, mock_redis
+        return backend_con(mock_redis, "test"), mock_redis
 
     def test_get_miss(self):
         b, mock_r = self._make_mocked()
@@ -242,43 +184,10 @@ class TestRedisBackend:
         b.set("k", "v", ttl=-1)
         mock_r.set.assert_called_once()
 
-    def test_delete(self):
+    def test_invalidar_error_no_raise(self):
         b, mock_r = self._make_mocked()
-        b.delete("k")
-        mock_r.delete.assert_called_once_with("test:k")
-
-    def test_delete_error_no_raise(self):
-        b, mock_r = self._make_mocked()
-        mock_r.delete.side_effect = ConnectionError("down")
-        b.delete("k")  # no debe lanzar
-
-    def test_clear_scans_and_deletes(self):
-        b, mock_r = self._make_mocked()
-        # scan retorna (cursor, keys) — una iteración
-        mock_r.scan.return_value = (0, ["test:a", "test:b"])
-        b.clear()
-        mock_r.delete.assert_called_once_with("test:a", "test:b")
-
-    def test_clear_empty_no_delete(self):
-        b, mock_r = self._make_mocked()
-        mock_r.scan.return_value = (0, [])
-        b.clear()
-        mock_r.delete.assert_not_called()
-
-    def test_clear_error_no_raise(self):
-        b, mock_r = self._make_mocked()
-        mock_r.scan.side_effect = ConnectionError("down")
-        b.clear()  # no debe lanzar
-
-    def test_keys_returns_stripped_namespace(self):
-        b, mock_r = self._make_mocked()
-        mock_r.scan.return_value = (0, ["test:x", "test:y"])
-        assert sorted(b.keys()) == ["x", "y"]
-
-    def test_keys_error_returns_empty(self):
-        b, mock_r = self._make_mocked()
-        mock_r.scan.side_effect = ConnectionError("down")
-        assert b.keys() == []
+        mock_r.smembers.side_effect = ConnectionError("down")
+        assert b.invalidar_por_indice("f:x") == 0
 
 
 # ---------------------------------------------------------------------------
@@ -446,12 +355,12 @@ class TestInvalidateUserScoped:
 
         asyncio.run(invoke())
         cache = mod.get_cache("invalidate-ns")
-        assert len(cache.keys("*")) == 4
+        assert len(cache._store) == 4
 
         borradas = mod.invalidate_user_scoped("invalidate-ns", "scoring", 1)
 
         assert borradas == 2
-        restantes = cache.keys("*")
+        restantes = list(cache._store)
         assert len(restantes) == 2
         assert all('"principal":"1"' not in k or not k.startswith("scoring|") for k in restantes)
 
@@ -470,7 +379,7 @@ class TestInvalidateUserScoped:
         asyncio.run(invoke())
 
         assert mod.invalidate_user_scoped("invalidate-prefijo", "scoring", 1) == 1
-        (restante,) = mod.get_cache("invalidate-prefijo").keys("*")
+        (restante,) = mod.get_cache("invalidate-prefijo")._store
         assert '"principal":"10"' in restante
 
     def test_un_parametro_no_puede_hacerse_pasar_por_un_usuario(self):
@@ -507,7 +416,7 @@ class TestInvalidateUserScoped:
 
         asyncio.run(invoke())
         assert mod.invalidate_organization_scoped("invalidate-org", "scoring", 7) == 2
-        restantes = mod.get_cache("invalidate-org").keys("*")
+        restantes = list(mod.get_cache("invalidate-org")._store)
         assert len(restantes) == 1
         assert '"organization":"8"' in restantes[0]
 
@@ -564,7 +473,7 @@ class TestCacheResponseIdentity:
         sesion, api_key = asyncio.run(invoke())
         assert sesion == api_key
         assert calls == 1
-        (clave,) = mod.get_cache("identity-user-id").keys("*")
+        (clave,) = mod.get_cache("identity-user-id")._store
         assert '"principal":"7"' in clave
 
     def test_un_principal_sin_user_id_no_aporta_identidad_a_la_clave(self):
@@ -576,7 +485,7 @@ class TestCacheResponseIdentity:
             return {"ok": True}
 
         asyncio.run(personalized(_user={"email": None}))
-        (clave,) = mod.get_cache("identity-sin-id").keys("*")
+        (clave,) = mod.get_cache("identity-sin-id")._store
         assert '"principal"' not in clave
 
     def test_same_user_does_not_share_cache_between_organizations(self):
@@ -672,7 +581,7 @@ class TestCacheResponseIdentity:
         assert legitima == {"ccaa": "Madrid", "cpv": "72"}, "servida la respuesta sembrada"
         assert sembrada == {"ccaa": "Madrid|cpv:72", "cpv": None}
         assert calls == 2
-        assert len(mod.get_cache("global-colision").keys("*")) == 2
+        assert len(mod.get_cache("global-colision")._store) == 2
 
     def test_la_clave_distingue_ninguno_de_los_separadores_clasicos(self):
         """Pares que con la clave antigua colisionaban: aquí dan claves distintas."""
@@ -727,8 +636,7 @@ class TestCacheResponseIdentity:
         asyncio.run(invoke())
 
         assert llamadas == ["antes", "despues"], "el despliegue nuevo calcula una vez y reutiliza"
-        claves = mod.get_cache("huella-dto").keys("resumen|*")
-        assert len(claves) == 2
+        assert len(mod.get_cache("huella-dto")._store) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -819,52 +727,6 @@ class TestSingleFlight:
 # ---------------------------------------------------------------------------
 
 
-class _RedisFalso:
-    """Doble del cliente redis-py: un dict, y la opción de fallar o contar."""
-
-    def __init__(self) -> None:
-        self.datos: dict[str, str] = {}
-        self.llamadas = 0
-        self.error: Exception | None = None
-
-    def _uso(self) -> None:
-        self.llamadas += 1
-        if self.error is not None:
-            raise self.error
-
-    def get(self, key: str) -> str | None:
-        self._uso()
-        return self.datos.get(key)
-
-    def setex(self, key: str, ttl: int, value: str) -> None:
-        self._uso()
-        assert ttl >= 1, "Redis rechaza un SETEX con plazo 0"
-        self.datos[key] = value
-
-    def set(self, key: str, value: str) -> None:
-        self._uso()
-        self.datos[key] = value
-
-    def delete(self, *keys: str) -> None:
-        self._uso()
-        for key in keys:
-            self.datos.pop(key, None)
-
-    def scan(self, cursor: int = 0, match: str = "*", count: int = 100) -> tuple[int, list[str]]:
-        self._uso()
-        prefijo = match.rstrip("*")
-        return 0, [k for k in self.datos if k.startswith(prefijo)]
-
-
-def _backend_con(cliente: _RedisFalso):
-    from shared.cache import _RedisBackend
-
-    backend = _RedisBackend.__new__(_RedisBackend)
-    backend._ns = "ns:"
-    backend._r = cliente
-    return backend
-
-
 class TestRedisTimeoutsYCortacircuitos:
     """Un Redis colgado no puede costar un timeout por petición, ni parar el proceso."""
 
@@ -874,6 +736,7 @@ class TestRedisTimeoutsYCortacircuitos:
         from redis.retry import Retry
 
         import shared.cache as mod
+        from shared.redis_client import DEFAULT_CONNECT_TIMEOUT_S, DEFAULT_SOCKET_TIMEOUT_S
 
         capturado: dict = {}
 
@@ -897,8 +760,8 @@ class TestRedisTimeoutsYCortacircuitos:
             mod.reset_cache()
 
         assert capturado["password"] == _CLAVE_REDIS_FALSA
-        assert capturado["socket_timeout"] == mod._REDIS_SOCKET_TIMEOUT_S <= 1.0
-        assert capturado["socket_connect_timeout"] == mod._REDIS_CONNECT_TIMEOUT_S
+        assert capturado["socket_timeout"] == DEFAULT_SOCKET_TIMEOUT_S <= 1.0
+        assert capturado["socket_connect_timeout"] == DEFAULT_CONNECT_TIMEOUT_S
         retry = capturado["retry"]
         assert isinstance(retry, Retry)
         # Un reintento como mucho: el tiempo máximo de una operación queda acotado.
@@ -928,67 +791,57 @@ class TestRedisTimeoutsYCortacircuitos:
             "redis://redis:6379/0", namespace="ns", password=_CLAVE_REDIS_FALSA
         )
 
-    def test_sin_redis_password_no_se_manda_ninguna(self):
-        from pydantic import SecretStr
-
-        import shared.cache as mod
-
-        assert mod._contrasena_redis(SimpleNamespace(REDIS_PASSWORD=SecretStr(""))) is None
-        assert mod._contrasena_redis(SimpleNamespace()) is None
-        assert mod._contrasena_redis(MagicMock()) is None
-
     def test_tras_un_fallo_se_salta_redis_y_se_usa_la_memoria(self):
-        cliente = _RedisFalso()
-        backend = _backend_con(cliente)
+        cliente = RedisFalso()
+        backend = backend_con(cliente)
         cliente.error = TimeoutError("redis colgado")
 
         backend.set("k", {"v": 1}, ttl=60)  # falla: abre el circuito y guarda en memoria
-        llamadas_tras_el_fallo = cliente.llamadas
+        llamadas_tras_el_fallo = len(cliente.llamadas)
 
         assert backend.get("k") == {"v": 1}, "el respaldo en memoria sirve lo guardado"
         backend.set("otra", 2, ttl=60)
         assert backend.get("otra") == 2
-        assert sorted(backend.keys("*")) == ["k", "otra"]
-        assert cliente.llamadas == llamadas_tras_el_fallo, (
+        assert len(cliente.llamadas) == llamadas_tras_el_fallo, (
             "con el circuito abierto no se toca Redis"
         )
 
     def test_pasado_el_plazo_vuelve_a_probar_redis_y_vacia_el_respaldo(self):
-        cliente = _RedisFalso()
-        backend = _backend_con(cliente)
+        cliente = RedisFalso()
+        backend = backend_con(cliente)
         cliente.error = ConnectionError("caído")
         backend.set("k", "durante la caída", ttl=60)
 
         cliente.error = None
         backend._saltar_hasta = 0.0  # plazo cumplido
         assert backend.get("k") is None, "Redis responde: lo del respaldo no se sirve"
-        assert cliente.llamadas >= 2
+        assert cliente.llamadas[-1] == "get"
         # Recuperado Redis, el respaldo se vacía: sus entradas eran de la caída.
-        assert backend._memoria().keys("*") == []
+        assert not backend._respaldo._store
 
     def test_el_plazo_del_cortacircuitos_es_corto(self):
-        import shared.cache as mod
+        from shared.redis_client import DEFAULT_BREAKER_S
 
-        cliente = _RedisFalso()
-        backend = _backend_con(cliente)
+        cliente = RedisFalso()
+        backend = backend_con(cliente)
         cliente.error = ConnectionError("caído")
         antes = time.monotonic()
         backend.get("k")
 
-        assert 0 < backend._saltar_hasta - antes <= mod._REDIS_BREAKER_S + 1
-        assert mod._REDIS_BREAKER_S <= 60
+        assert 0 < backend._saltar_hasta - antes <= DEFAULT_BREAKER_S + 1
+        assert DEFAULT_BREAKER_S <= 60
 
     def test_un_valor_ilegible_no_abre_el_circuito(self):
-        cliente = _RedisFalso()
-        backend = _backend_con(cliente)
+        cliente = RedisFalso()
+        backend = backend_con(cliente)
         cliente.datos["ns:k"] = "{no es json"
 
         assert backend.get("k") is None
         assert backend._redis_activo()
 
     def test_ttl_menor_de_un_segundo_no_manda_setex_0(self):
-        cliente = _RedisFalso()
-        backend = _backend_con(cliente)
+        cliente = RedisFalso()
+        backend = backend_con(cliente)
 
         backend.set("k", 1, ttl=0.5)
 
@@ -1002,19 +855,19 @@ class TestRespuestaCacheadaEnRedis:
     def test_ida_y_vuelta(self):
         from shared.cache import _RespuestaCacheada
 
-        cliente = _RedisFalso()
-        backend = _backend_con(cliente)
+        cliente = RedisFalso()
+        backend = backend_con(cliente)
         entrada = _RespuestaCacheada(cuerpo='{"a":"ñ"}'.encode(), etag='W/"abc"')
 
-        backend.set_respuesta("k", entrada, ttl=60)
+        backend.set_respuesta("k", entrada, 60, ())
 
         assert cliente.datos["ns:k"].startswith("tf-respuesta-v1\n")
         assert backend.get_respuesta("k") == entrada
 
     def test_una_entrada_del_formato_anterior_es_un_fallo(self):
         """Lo que escribió la versión anterior (un dict en JSON) se recalcula."""
-        cliente = _RedisFalso()
-        backend = _backend_con(cliente)
+        cliente = RedisFalso()
+        backend = backend_con(cliente)
         cliente.datos["ns:k"] = json.dumps({"total": 3})
 
         assert backend.get_respuesta("k") is None
@@ -1022,12 +875,12 @@ class TestRespuestaCacheadaEnRedis:
     def test_con_el_circuito_abierto_la_respuesta_va_a_memoria(self):
         from shared.cache import _RespuestaCacheada
 
-        cliente = _RedisFalso()
-        backend = _backend_con(cliente)
+        cliente = RedisFalso()
+        backend = backend_con(cliente)
         cliente.error = TimeoutError("colgado")
         entrada = _RespuestaCacheada(cuerpo=b"{}", etag='W/"x"')
 
-        backend.set_respuesta("k", entrada, ttl=60)
+        backend.set_respuesta("k", entrada, 60, ())
 
         assert backend.get_respuesta("k") == entrada
 
@@ -1035,7 +888,7 @@ class TestRespuestaCacheadaEnRedis:
         from shared.cache import _RespuestaCacheada
 
         hilos: list[int] = []
-        cliente = _RedisFalso()
+        cliente = RedisFalso()
         get_original = cliente.get
 
         def _get_espia(key):
@@ -1043,8 +896,8 @@ class TestRespuestaCacheadaEnRedis:
             return get_original(key)
 
         cliente.get = _get_espia
-        backend = _backend_con(cliente)
-        backend.set_respuesta("k", _RespuestaCacheada(cuerpo=b"{}", etag='W/"x"'), ttl=60)
+        backend = backend_con(cliente)
+        backend.set_respuesta("k", _RespuestaCacheada(cuerpo=b"{}", etag='W/"x"'), 60, ())
 
         async def _leer():
             entrada = await backend.aget_respuesta("k")
@@ -1065,7 +918,7 @@ class TestRespuestaCacheadaEnRedis:
 
         mod.reset_cache()
         hilos: list[int] = []
-        cliente = _RedisFalso()
+        cliente = RedisFalso()
         for nombre in ("get", "setex"):
             original = getattr(cliente, nombre)
 
@@ -1074,7 +927,7 @@ class TestRespuestaCacheadaEnRedis:
                 return _original(*args, **kwargs)
 
             setattr(cliente, nombre, _espia)
-        mod._instances["redis-e2e"] = _backend_con(cliente)
+        mod._instances["redis-e2e"] = backend_con(cliente)
 
         @cache_response(ttl=60, namespace="redis-e2e")
         def handler(*, _user):
@@ -1096,92 +949,29 @@ class TestRespuestaCacheadaEnRedis:
         assert all(h != hilo_del_loop for h in hilos)
 
 
-class _RedisConIndices(_RedisFalso):
-    """Doble de redis-py con ``pipeline``/``sadd``/``smembers`` para probar O(K) sin SCAN."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.sets: dict[str, set[str]] = {}
-        self.scans = 0
-
-    def sadd(self, key: str, *values: str) -> int:
-        self._uso()
-        grupo = self.sets.setdefault(key, set())
-        antes = len(grupo)
-        grupo.update(values)
-        return len(grupo) - antes
-
-    def smembers(self, key: str) -> set[str]:
-        self._uso()
-        return set(self.sets.get(key, set()))
-
-    def expire(self, key: str, ttl: int) -> bool:
-        self._uso()
-        return True
-
-    def delete(self, *keys: str) -> int:
-        self._uso()
-        borradas = 0
-        for key in keys:
-            if key in self.datos:
-                del self.datos[key]
-                borradas += 1
-            self.sets.pop(key, None)
-        return borradas
-
-    def scan(self, cursor: int = 0, match: str = "*", count: int = 100) -> tuple[int, list[str]]:
-        self.scans += 1
-        return super().scan(cursor=cursor, match=match, count=count)
-
-    def pipeline(self):
-        redis_self = self
-
-        class _Pipe:
-            def __init__(self) -> None:
-                self._ops: list[tuple[str, tuple]] = []
-
-            def setex(self, k: str, ttl: int, v: str) -> None:
-                self._ops.append(("setex", (k, ttl, v)))
-
-            def set(self, k: str, v: str) -> None:
-                self._ops.append(("set", (k, v)))
-
-            def sadd(self, k: str, *vals: str) -> None:
-                self._ops.append(("sadd", (k, *vals)))
-
-            def expire(self, k: str, ttl: int) -> None:
-                self._ops.append(("expire", (k, ttl)))
-
-            def execute(self) -> list[object]:
-                out = []
-                for nombre, args in self._ops:
-                    out.append(getattr(redis_self, nombre)(*args))
-                return out
-
-        return _Pipe()
-
-
 class TestConcurrenciaYIndicesOK:
     """Purga atómica tras recuperación del breaker e invalidación O(K) sin SCAN."""
 
     def test_un_hilo_concurrente_no_lee_clave_obsoleta_mientras_otro_purga(self):
         """Mientras hilo A purga pendientes al recuperar Redis, hilo B espera."""
-        cliente = _RedisFalso()
-        backend = _backend_con(cliente)
-        backend.set("k", "obsoleto", ttl=60)
+        from shared.cache import _RespuestaCacheada
 
-        # Abrir breaker y encolar borrado de "k".
+        cliente = RedisFalso()
+        backend = backend_con(cliente)
+        backend.set_respuesta("k", _RespuestaCacheada(b"obsoleto", 'W/"x"'), 60, ("f:x",))
+
+        # Abrir breaker y encolar la invalidación de "k".
         backend._saltar_hasta = time.monotonic() + 60.0
-        backend.delete("k")
+        backend.invalidar_por_indice("f:x")
 
         purga_iniciada = threading.Event()
         permitir_fin_purga = threading.Event()
         delete_orig = cliente.delete
 
-        def _delete_lento(*keys: str) -> None:
+        def _delete_lento(*keys: str) -> int:
             purga_iniciada.set()
             assert permitir_fin_purga.wait(timeout=5.0)
-            delete_orig(*keys)
+            return delete_orig(*keys)
 
         cliente.delete = _delete_lento  # type: ignore[method-assign]
         backend._saltar_hasta = 0.0
@@ -1189,11 +979,11 @@ class TestConcurrenciaYIndicesOK:
         lecturas: list[object] = []
 
         def _hilo_a() -> None:
-            lecturas.append(("A", backend.get("k")))
+            lecturas.append(("A", backend.get_respuesta("k")))
 
         def _hilo_b() -> None:
             assert purga_iniciada.wait(timeout=5.0)
-            lecturas.append(("B", backend.get("k")))
+            lecturas.append(("B", backend.get_respuesta("k")))
 
         t_a = threading.Thread(target=_hilo_a)
         t_b = threading.Thread(target=_hilo_b)
@@ -1210,8 +1000,8 @@ class TestConcurrenciaYIndicesOK:
 
     def test_invalidacion_en_redis_usa_indices_sin_scan(self):
         mod = _fresh_import()
-        cliente = _RedisConIndices()
-        mod._instances["redis-idx"] = _backend_con(cliente)
+        cliente = RedisFalso()
+        mod._instances["redis-idx"] = backend_con(cliente)
 
         @cache_response(ttl=60, namespace="redis-idx")
         def scoring(*, limit: int, _user: dict):
@@ -1228,18 +1018,9 @@ class TestConcurrenciaYIndicesOK:
             assert mod.invalidate_user_scoped("redis-idx", "scoring", 1) == 2
             assert mod.invalidate_organization_scoped("redis-idx", "scoring", 7) == 1
             assert mod.invalidate_function("redis-idx", "scoring") == 1
-            assert cliente.scans == 0, "la invalidación indexada nunca debe usar SCAN"
+            assert "scan" not in cliente.llamadas, "la invalidación indexada nunca debe usar SCAN"
         finally:
             mod.reset_cache()
-
-    def test_redis_keys_oculta_claves_internas_de_indice(self):
-        """``keys('*')`` no debe exponer conjuntos internos ``__idx__:*``."""
-        cliente = _RedisFalso()
-        cliente.datos["ns:k1"] = "1"
-        cliente.datos["ns:__idx__:f:scoring"] = "set-placeholder"
-        backend = _backend_con(cliente)
-
-        assert backend.keys("*") == ["k1"]
 
     def test_modulo_y_principal_sin_guion_bajo_en_clave_de_peticion(self):
         k_a = _clave_de_peticion("overview", {}, user_scoped=False, huella="h", modulo="api.a")

@@ -36,15 +36,6 @@ from services.pursuit_awards import IdentidadFiscal, identidad_fiscal
 
 log = get_logger(__name__)
 
-__all__ = [
-    "LiderSegmento",
-    "SocioSugerido",
-    "SugerenciaSocios",
-    "claves_de_la_organizacion",
-    "socios_del_segmento",
-    "sugerir_socios",
-]
-
 #: Contratos mínimos para proponer a una empresa como socio. Con menos, la
 #: «especialización» que se le atribuye es una casualidad de dos contratos.
 MIN_CONTRATOS = 3

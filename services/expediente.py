@@ -19,8 +19,6 @@ from db.repositories.identidad import resolver_id_licitacion
 from db.repositories.licitaciones import LicitacionRepository, lotes_de
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
 
-__all__ = ["expediente_completo"]
-
 #: Columnas que no son datos del expediente: índices de búsqueda, trazas del
 #: pipeline, `ml_proba` (no es señal sin modelo activo, D55) y la fecha duplicada.
 _COLUMNAS_INTERNAS = frozenset(

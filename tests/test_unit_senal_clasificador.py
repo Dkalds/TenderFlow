@@ -193,7 +193,7 @@ def test_la_proyeccion_del_scoring_no_trae_ml_proba() -> None:
 
 
 def test_cambiar_ml_proba_no_mueve_el_score_ni_el_orden() -> None:
-    from services.analytics.scoring import _puntuar, _ScoringContext
+    from services.analytics._scoring_core import _puntuar, _ScoringContext
     from services.analytics.scoring_signals import CompetenciaStats, MargenStats
 
     ahora = pd.Timestamp("2026-10-26T10:00:00Z")

@@ -9,7 +9,7 @@ Sin ``model_config`` propio, por lo mismo que ``config/settings_resumen.py``.
 
 from __future__ import annotations
 
-from pydantic import field_validator
+from pydantic import Field
 from pydantic_settings import BaseSettings
 
 
@@ -18,14 +18,14 @@ class MLSettings(BaseSettings):
 
     # ── ML ───────────────────────────────────────────────────────────────
     # Umbral de confianza para clasificar como SAP sin keywords (0.0-1.0)
-    ML_CONFIDENCE_THRESHOLD: float = 0.70
+    ML_CONFIDENCE_THRESHOLD: float = Field(default=0.70, ge=0, le=1)
     # β para F-beta en el threshold sweep. β>1 favorece recall (FN costoso),
     # β<1 favorece precision. 1.5 prioriza ligeramente recall (perder una
     # licitación SAP cuesta más que una falsa alerta).
     ML_FBETA: float = 1.5
     # Por debajo de este P(SAP) el pipeline conserva la entry como universo TI
     # sin familia; desde aquí, ``ml_cpv_rescue`` (``scraper/pipeline.py``).
-    ML_UNCERTAINTY_LO: float = 0.30
+    ML_UNCERTAINTY_LO: float = Field(default=0.30, ge=0, le=1)
 
     # ── ML Multi-Tecnología (OneVsRest sobre la columna `tecnologia`) ─────
     # Master switch: si False, el pipeline y el scheduler no usan el clasificador
@@ -38,7 +38,7 @@ class MLSettings(BaseSettings):
     # otras tecnologías hasta que la práctica correspondiente se active).
     ML_TECH_GATING_PRACTICES: list[str] = ["SAP"]
     # Threshold por defecto cuando una tecnología no tiene threshold optimizado.
-    ML_TECH_DEFAULT_THRESHOLD: float = 0.50
+    ML_TECH_DEFAULT_THRESHOLD: float = Field(default=0.50, ge=0, le=1)
     # Overrides por tecnología (en JSON via ENV). Si está vacío, se usan los
     # thresholds aprendidos en train() y persistidos en el pickle del modelo.
     ML_TECH_THRESHOLDS: dict[str, float] = {}
@@ -166,27 +166,3 @@ class MLSettings(BaseSettings):
     # antes una muestra a mano: `scripts/audit_retencion.py --resueltos`.
     # Ver services.ml.scoring._separar_resueltos.
     ML_RETENCION_EXCLUIR_RESUELTOS: bool = False
-
-    @field_validator("ML_CONFIDENCE_THRESHOLD", mode="before")
-    @classmethod
-    def _validate_ml_threshold(cls, v: object) -> float:
-        val = float(v)  # type: ignore[arg-type]  # mode="before": v llega crudo y float() es la comprobación
-        if not (0.0 <= val <= 1.0):
-            raise ValueError("ML_CONFIDENCE_THRESHOLD debe estar entre 0.0 y 1.0")
-        return val
-
-    @field_validator("ML_TECH_DEFAULT_THRESHOLD", mode="before")
-    @classmethod
-    def _validate_ml_tech_default_threshold(cls, v: object) -> float:
-        val = float(v)  # type: ignore[arg-type]  # mode="before": v llega crudo y float() es la comprobación
-        if not (0.0 <= val <= 1.0):
-            raise ValueError("ML_TECH_DEFAULT_THRESHOLD debe estar entre 0.0 y 1.0")
-        return val
-
-    @field_validator("ML_UNCERTAINTY_LO", mode="before")
-    @classmethod
-    def _validate_ml_uncertainty_lo(cls, v: object) -> float:
-        val = float(v)  # type: ignore[arg-type]  # mode="before": v llega crudo y float() es la comprobación
-        if not (0.0 <= val <= 1.0):
-            raise ValueError("ML_UNCERTAINTY_LO debe estar entre 0.0 y 1.0")
-        return val

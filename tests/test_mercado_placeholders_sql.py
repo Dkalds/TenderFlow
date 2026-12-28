@@ -7,10 +7,9 @@ funciones que lo consumen le añaden sus propios ``%s`` (ids del grupo, búsqued
 posición desplaza los valores siguientes, y contra una BD real la query devuelve
 otra cosa sin dar error.
 
-``tests/test_mercado_filtros_sql.py`` ya cuenta placeholders de cada filtro por
-separado y de todos a la vez sobre ``_scope_sql``. Aquí se recorren las 256
-combinaciones de filtros de ``alcance_sql`` comprobando además *dónde* cae cada
-valor, y se captura lo que ejecutan las funciones del repositorio.
+Se recorren las 256 combinaciones de filtros de ``alcance_sql`` comprobando
+también *dónde* cae cada valor, y se captura lo que ejecutan las funciones del
+repositorio.
 
 No necesitan Postgres: sustituyen ``connect_read`` por una conexión que anota el
 ``(sql, params)`` de cada ``execute`` sin ejecutarlo.

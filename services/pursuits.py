@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Any, Literal, NamedTuple, SupportsInt, get_args
 
@@ -52,8 +52,7 @@ from services.organizations import ajustes_guardados, alcance_resuelto, require_
 from services.plazos_pursuits import agenda_hitos, hitos_pendientes
 from services.puntuaciones_acta import puntuaciones_de_pursuit, validar_fila_acta
 from services.pursuit_awards import (
-    IdentidadFiscal,
-    identidad_fiscal,
+    identidad_fiscal_o_vacia,
     sugerir_importe,
     sugerir_resultado,
     total_adjudicado,
@@ -73,7 +72,6 @@ from services.pursuits_agenda import (
     _agenda_tareas,
     _marcar,
     _ordenar_agenda,
-    _parse_iso_date,
     _pursuit_item,
     _urgencia,
 )
@@ -84,8 +82,7 @@ from services.watchlist_rules import (
     predicado_de_regla,
 )
 from shared.audit_events import PURSUIT_WEIGHTS_PROPOSAL_APPLIED
-from shared.dates import a_fecha, hora_local_de_plazo, hoy_peninsular
-from shared.dates import instante_utc as _parse_iso_datetime
+from shared.dates import a_fecha, hora_local_de_plazo, hoy_peninsular, instante_utc
 from shared.dto import (
     PROBABILIDADES_ETAPA_DEFAULT,
     EstadoDelPipeline,
@@ -272,32 +269,10 @@ def _adelantar_aviso_de_asignacion(row: PursuitRow, *, actor_user_id: int) -> No
     solicitar_despacho_de_eventos("pursuit.assigned")
 
 
-def _identidad_propia(organization_id: int | None) -> IdentidadFiscal:
-    """La identidad fiscal con la que se propone el cierre (S2.1), vacía si no se sabe.
-
-    ``organization_id`` llega opcional porque el ámbito lo resuelve quien llama
-    (:func:`_detalle`, con la organización ya validada) y no la fila: sin
-    organización resuelta no hay identidad contra la que cruzar, y con la vacía
-    no se propone resultado.
-
-    Nunca lanza: la propuesta es información añadida sobre una adjudicación que
-    la ficha ya muestra, y quedarse sin ficha porque falló la lectura de
-    ``organization_nifs`` sería un mal negocio —el mismo criterio que
-    :func:`_lead_time_por_organo`—.
-    """
-    if organization_id is None:
-        return IdentidadFiscal()
-    try:
-        return identidad_fiscal(organization_id)
-    except Exception as exc:
-        log.warning("pursuit_resultado_sugerido_error", error=str(exc)[:200])
-        return IdentidadFiscal()
-
-
 def _puntuaciones(row: PursuitRow, organization_id: int | None) -> PuntuacionesActa | None:
     """Las puntuaciones del acta de la mesa para la ficha, o ``None`` si no se pueden dar.
 
-    Nunca lanza, por lo mismo que :func:`_identidad_propia`: es información
+    Nunca lanza, por lo mismo que ``identidad_fiscal_o_vacia``: es información
     añadida sobre una adjudicación que la ficha ya muestra, y quedarse sin ficha
     porque falló la lectura del acta sería un mal negocio. Sin organización
     resuelta no hay fila propia que proponer ni confirmación que leer.
@@ -366,7 +341,7 @@ def _adjudicacion_detectada(
         for f in filas
         if (fecha := a_fecha(f.get("fecha_adjudicacion"))) is not None and fecha <= hoy
     ]
-    identidad = _identidad_propia(organization_id)
+    identidad = identidad_fiscal_o_vacia(organization_id, evento="pursuit_resultado_sugerido_error")
     return PursuitAdjudicacionDetectada(
         estado_licitacion=licitacion.get("estado"),
         fecha_adjudicacion=max(fechas, default=None),
@@ -1013,7 +988,7 @@ def calcular_radar_quality(
     observadas = [
         momento
         for row in con_banda
-        if (momento := _parse_iso_datetime(row.get("identified_at"))) is not None
+        if (momento := instante_utc(row.get("identified_at"))) is not None
     ]
     pedido = period_from is not None or period_to is not None
     return RadarQuality(
@@ -1276,7 +1251,7 @@ _FECHAS_REALES = {"fecha_presentacion": "submitted_at", "fecha_cierre": "closed_
 
 def _dia(instante: object) -> date | None:
     """Día peninsular de un instante guardado, que es el que se ve en la ficha."""
-    momento = _parse_iso_datetime(instante)
+    momento = instante_utc(instante)
     return hoy_peninsular(momento) if momento is not None else None
 
 
@@ -1347,17 +1322,15 @@ def _normalize_and_validate_update(
 
 
 def _as_utc_iso(value: datetime | None) -> str | None:
-    if value is None:
-        return None
-    aware = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
-    return aware.isoformat()
+    instante = instante_utc(value)
+    return instante.isoformat() if instante is not None else None
 
 
 def _elapsed_hours(start: object, end: object) -> float | None:
     if not isinstance(start, str) or not isinstance(end, str):
         return None
-    start_dt = _parse_iso_datetime(start)
-    end_dt = _parse_iso_datetime(end)
+    start_dt = instante_utc(start)
+    end_dt = instante_utc(end)
     if start_dt is None or end_dt is None:
         return None
     seconds = (end_dt - start_dt).total_seconds()
@@ -1420,7 +1393,7 @@ def _agenda_senales(
                 licitacion_id = str(row["id_externo"])
                 if licitacion_id in recogidas:
                     continue
-                deadline = _parse_iso_date(row.get("fecha_limite"))
+                deadline = a_fecha(row.get("fecha_limite"))
                 dias = (deadline - hoy).days if deadline is not None else None
                 recogidas[licitacion_id] = PipelineAgendaItem.model_validate(
                     {

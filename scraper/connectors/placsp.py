@@ -23,6 +23,7 @@ Ver docs/rfc/2026-06-30-rfc-retrofit-pipeline-placsp-connector.md.
 from __future__ import annotations
 
 from collections import Counter
+from itertools import batched
 from typing import TYPE_CHECKING, Any
 
 from db.upsert import Adjudicacion, DocumentoReferencia, Licitacion, Lote
@@ -31,7 +32,7 @@ from scraper.connectors.base import ParsedTender, RawNotice
 from scraper.resilience import PlazoAgotadoError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator, Sequence
+    from collections.abc import Callable, Iterable, Iterator
 
     from scraper.atom_live import PasadaAtom
 
@@ -275,23 +276,16 @@ class PlacspAtomConnector:
         """
         from scraper.atom_live import PasadaAtom, iter_live_entries
 
-        last_seen_updated: str | None = None
-        etag: str | None = None
-        last_modified: str | None = None
-        if cursor:
-            last_seen_updated = cursor.get("last_seen_updated")
-            etag = cursor.get("etag")
-            last_modified = cursor.get("last_modified")
-
-        self._last_seen_updated = last_seen_updated
+        cursor = cursor or {}
+        last_seen_updated = self._last_seen_updated = cursor.get("last_seen_updated")
 
         # El etag y el last_modified del cursor van con la primera página: un 304
         # termina la pasada sin leer nada y los devuelve en ``meta``.
         try:
             entries, self._meta = iter_live_entries(
                 last_seen_updated=last_seen_updated,
-                etag=etag,
-                last_modified=last_modified,
+                etag=cursor.get("etag"),
+                last_modified=cursor.get("last_modified"),
                 presupuesto_s=self._presupuesto_s,
             )
         except PlazoAgotadoError:
@@ -472,18 +466,23 @@ def _natural_id_en_xml(filename: str, entry_elem: object, indice: int) -> str:
     return f"{filename}#{entry_id or f'entry-{indice}'}"
 
 
-def ids_existentes_en_bd(ids: Sequence[str], *, tamano_lote: int = 500) -> set[str]:
-    """Subconjunto de *ids* que ya existen en ``licitaciones``, consultado por lotes."""
-    unicos = list(dict.fromkeys(ids))
-    if not unicos:
-        return set()
+def anotar_existentes(
+    avisos: Iterable[RawNotice],
+    clave: Callable[[RawNotice], str | None],
+    existentes: dict[str, bool],
+) -> Iterator[RawNotice]:
+    """Reemite *avisos* tras anotar en *existentes*, por lotes, si su clave ya está en BD.
+
+    Una clave se mira una vez: lo que escribe la propia pasada no cuenta como existente.
+    """
     from db.repositories import dedupe as dedupe_repo
 
-    presentes: set[str] = set()
-    for inicio in range(0, len(unicos), tamano_lote):
-        for fila in dedupe_repo.filas_por_id(unicos[inicio : inicio + tamano_lote]):
-            presentes.add(str(fila["id_externo"]))
-    return presentes
+    for lote in batched(avisos, 500, strict=False):
+        claves = {c: False for a in lote if (c := clave(a)) is not None and c not in existentes}
+        if claves:
+            existentes |= claves
+            existentes |= {str(f["id_externo"]): True for f in dedupe_repo.filas_por_id([*claves])}
+        yield from lote
 
 
 def _iter_atom_entries(content: bytes) -> Iterator[tuple[Any, None]]:

@@ -29,10 +29,10 @@ from db.sql_fragments import exclude_duplicados_presentacion_sql
 from services.dedupe import (
     ReferenciaCruzada,
     _elegir_canonica_por_referencia,
-    _es_placsp,
     _organo_emparejable,
     id_evl_de_url,
 )
+from shared.identidad_placsp import es_fuente_placsp
 
 _DEEPLINK = "https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl="
 
@@ -402,8 +402,8 @@ def test_placsp_gana_a_pscp_y_el_bulk_cuenta_como_placsp() -> None:
 
     assert _elegir(_ted(), ref, [pscp, bulk]) == ("EXP-7", "expediente:EXP-7")
     assert _elegir(_ted(), ref, [bulk, pscp]) == ("EXP-7", "expediente:EXP-7")
-    assert _es_placsp("placsp") and _es_placsp("bulk_202609")
-    assert not _es_placsp("pscp") and not _es_placsp("ted") and not _es_placsp(None)
+    assert es_fuente_placsp("placsp") and es_fuente_placsp("bulk_202609")
+    assert not any(map(es_fuente_placsp, ("pscp", "ted", None)))
 
 
 def test_la_eleccion_no_depende_del_orden_de_las_candidatas() -> None:
@@ -689,7 +689,8 @@ def _marca(c: Any, licitacion_id: str) -> tuple[Any, ...] | None:
 
 def test_integration_ted_queda_fuera_de_la_metrica_y_la_canonica_es_placsp(db) -> None:
     from db.database import connect, connect_read
-    from services.dedupe import detect_duplicados_por_referencia, exclude_duplicados_sql
+    from db.sql_fragments import exclude_duplicados_sql
+    from services.dedupe import detect_duplicados_por_referencia
 
     placsp = _placsp("2025/ETSAE0906/00006072E")
     ted = _ted(url=placsp["url"])

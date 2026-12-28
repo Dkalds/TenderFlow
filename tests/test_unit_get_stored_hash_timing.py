@@ -47,56 +47,24 @@ class TestGetStoredHashPropagatesErrors:
 
 
 class TestApiAuthHandlesDbError:
-    """api/auth.py require_api_key must return 503 on DB error from get_stored_hash."""
+    """api/auth.py require_api_key must return 503 on DB error, not 401.
+
+    Una caída de la base no puede leerse como «tu clave es inválida»: el
+    integrador rotaría una clave que está bien.
+
+    El 401 de una clave que no existe, y el de una que existe pero no cuadra
+    con su hash guardado, están en ``test_unit_validar_api_key.py``.
+    """
 
     def test_db_error_returns_503(self) -> None:
         from fastapi import HTTPException
 
         from api.auth import require_api_key
-        from services.auth import ApiKeyRecord
-
-        mock_record = ApiKeyRecord(key_id=1, user_id=None, expires_at=None, scopes="*")
 
         with (
             patch("api.auth.hash_api_key", return_value="fakehash"),
-            patch("api.auth.auth_service.lookup_active_key", return_value=mock_record),
-            patch(
-                "api.auth.auth_service.get_stored_hash",
-                side_effect=RuntimeError("DB down"),
-            ),
+            patch("api.auth._api_key_repo.lookup_for_auth", side_effect=RuntimeError("DB down")),
         ):
             with pytest.raises(HTTPException) as exc_info:
                 asyncio.run(require_api_key(api_key_raw="test-key"))
             assert exc_info.value.status_code == 503
-
-    def test_none_hash_still_returns_401(self) -> None:
-        from fastapi import HTTPException
-
-        from api.auth import require_api_key
-        from services.auth import ApiKeyRecord
-
-        mock_record = ApiKeyRecord(key_id=1, user_id=None, expires_at=None, scopes="*")
-
-        with (
-            patch("api.auth.hash_api_key", return_value="fakehash"),
-            patch("api.auth.auth_service.lookup_active_key", return_value=mock_record),
-            patch("api.auth.auth_service.get_stored_hash", return_value=None),
-        ):
-            with pytest.raises(HTTPException) as exc_info:
-                asyncio.run(require_api_key(api_key_raw="test-key"))
-            assert exc_info.value.status_code == 401
-
-
-def test_un_error_de_bd_al_buscar_la_clave_es_503_y_no_401() -> None:
-    """Una caída de la base no puede leerse como «tu clave es inválida»."""
-    from fastapi import HTTPException
-
-    from api.auth import require_api_key
-
-    with (
-        patch("api.auth.hash_api_key", return_value="fakehash"),
-        patch("api.auth.auth_service.lookup_active_key", side_effect=RuntimeError("DB down")),
-    ):
-        with pytest.raises(HTTPException) as exc_info:
-            asyncio.run(require_api_key(api_key_raw="test-key"))
-    assert exc_info.value.status_code == 503

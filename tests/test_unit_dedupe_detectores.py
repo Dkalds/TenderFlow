@@ -183,12 +183,6 @@ def test_detect_duplicates_cuenta_cada_par_y_no_se_para_en_las_que_salta(repo: _
         ("pscp:EXP-3", "EXP-3", "departament de salut|EXP-3|4800", 0.8, "pending"),
         ("pscp:EXP-4", "EXP-4", "departament de salut|EXP-4|4800", 0.8, "pending"),
     ]
-    assert resultado.detalles[0] == {
-        "duplicada": "pscp:EXP-1",
-        "canonica": "EXP-1",
-        "confianza": 1.0,
-        "status": "confirmed",
-    }
     assert _marcadas("placsp|pscp", "confirmed") - confirmadas_antes == 2
     # La fracción marcada de la pasada: 4 de 5.
     assert REGISTRY.get_sample_value("dedupe_match_rate", {"fuente": "pscp"}) == 0.8
@@ -236,12 +230,6 @@ def test_las_reemisiones_van_a_revision_contadas_y_con_su_canonica(repo: _Repo) 
         ("pscp:2", "pscp:1", 0.8, "pending"),
         ("pscp:3", "pscp:1", 0.8, "pending"),
     ]
-    assert resultado.detalles[-1] == {
-        "duplicada": "pscp:3",
-        "canonica": "pscp:1",
-        "confianza": 0.8,
-        "status": "pending",
-    }
     assert _marcadas("pscp|pscp", "pending") - pendientes_antes == 2
     assert repo.cursores == {"republicacion_pscp": "2026-05-06T00:00:00"}
 
@@ -358,12 +346,6 @@ def test_detect_duplicados_por_referencia_confirma_y_cuenta_cada_par(repo: _Repo
         ("ted:2", "EXP-1", "idEvl:EVL1", 1.0, "confirmed"),
         ("ted:3", f"pscp:{_UUID}:2026/1", f"procedimiento:{_UUID}", 1.0, "confirmed"),
     ]
-    assert resultado.detalles[0] == {
-        "duplicada": "ted:2",
-        "canonica": "EXP-1",
-        "confianza": 1.0,
-        "status": "confirmed",
-    }
     assert _marcadas("placsp|ted", "confirmed") - antes == 1
 
 
@@ -414,12 +396,6 @@ def test_cada_gemela_del_rss_vasco_se_confirma_salvo_la_que_taparia_una_licitaci
         ("euskadi_rss:111", "agregadas:A", "carpeta_euskadi:111", 1.0, "confirmed"),
         ("euskadi_rss:333", "agregadas:C", "carpeta_euskadi:333", 1.0, "confirmed"),
     ]
-    assert resultado.detalles[0] == {
-        "duplicada": "euskadi_rss:111",
-        "canonica": "agregadas:A",
-        "confianza": 1.0,
-        "status": "confirmed",
-    }
     assert _marcadas(f"{sd.FUENTE_EUSKADI}|{sd.FUENTE_AGREGADAS}", "confirmed") - antes == 2
 
 

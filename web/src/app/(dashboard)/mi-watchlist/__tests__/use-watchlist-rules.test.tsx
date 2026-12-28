@@ -30,7 +30,7 @@ import {
   porPlazo,
   porPublicacion,
 } from "../_hooks/watchlist-matches";
-import { CCAA_FALLBACK, FREQ_LABEL, FREQ_OPTIONS, ccaaOptions, ccaaLabel } from "../_hooks/watchlist-rule-options";
+import { CCAA_FALLBACK, ccaaOptions, ccaaLabel } from "../_hooks/watchlist-rule-options";
 import type { ApiRule, MatchItem, RuleFormState } from "../_hooks/watchlist-rule-types";
 
 /* ── Fixtures ───────────────────────────────────────────────────────── */
@@ -303,31 +303,17 @@ describe("ccaaOptions", () => {
     expect(ccaaOptions([])).toBe(CCAA_FALLBACK);
   });
 
-  it("usa las del servidor con «Todas» delante", () => {
-    expect(ccaaOptions(["Madrid", "Galicia"])).toEqual(["__all__", "Madrid", "Galicia"]);
+  it("usa las del servidor si llegaron", () => {
+    expect(ccaaOptions(["Madrid", "Galicia"])).toEqual(["Madrid", "Galicia"]);
   });
 
   it("el fallback se enseña con tilde sin cambiar el valor que viaja al filtro", () => {
-    expect(ccaaLabel("__all__")).toBe("Todas");
     expect(ccaaLabel("Andalucia")).toBe("Andalucía");
     expect(ccaaLabel("Cataluna")).toBe("Cataluña");
     expect(ccaaLabel("Castilla y Leon")).toBe("Castilla y León");
     expect(ccaaLabel("Pais Vasco")).toBe("País Vasco");
     expect(ccaaLabel("Madrid")).toBe("Madrid");
     expect(CCAA_FALLBACK).toContain("Andalucia");
-  });
-
-  it("el fallback ya trae la opción «todas»", () => {
-    expect(CCAA_FALLBACK[0]).toBe("__all__");
-  });
-});
-
-describe("opciones de frecuencia", () => {
-  it("las tres del contrato, con etiqueta para cada una", () => {
-    expect(FREQ_OPTIONS.map((f) => f.value)).toEqual(["immediate", "daily", "weekly"]);
-    for (const { value, label } of FREQ_OPTIONS) {
-      expect(FREQ_LABEL[value]).toBe(label);
-    }
   });
 });
 

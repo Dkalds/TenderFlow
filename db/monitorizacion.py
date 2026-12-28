@@ -12,6 +12,7 @@ la deriva de ``ml_proba``, que ya leía por ``connect_read``.
 from __future__ import annotations
 
 from db.database import connect, connect_read
+from db.repositories.base import rows_to_dicts
 
 
 def importes_del_organo(organo: str, meses: int) -> list[float]:
@@ -24,7 +25,7 @@ def importes_del_organo(organo: str, meses: int) -> list[float]:
             "  AND importe IS NOT NULL",
             (organo, meses),
         ).fetchall()
-    return [row[0] for row in filas if row[0] is not None]
+    return [row[0] for row in filas]
 
 
 def licitaciones_ultimas_24h() -> list[dict[str, object]]:
@@ -36,8 +37,7 @@ def licitaciones_ultimas_24h() -> list[dict[str, object]]:
             "WHERE fecha_publicacion >= to_char(NOW() - INTERVAL '1 day', 'YYYY-MM-DD HH24:MI:SS') "
             "ORDER BY fecha_publicacion DESC",
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return rows_to_dicts(cur)
 
 
 def adjudicaciones_ultimas_24h() -> list[dict[str, object]]:
@@ -52,8 +52,7 @@ def adjudicaciones_ultimas_24h() -> list[dict[str, object]]:
             "  AND a.importe_adjudicado IS NOT NULL "
             "  AND l.importe IS NOT NULL AND l.importe > 0",
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return rows_to_dicts(cur)
 
 
 def publicadas_en_los_ultimos_dias(dias: int) -> int:
@@ -80,7 +79,4 @@ def ml_proba_por_ventana(reciente_desde: str, previa_desde: str) -> tuple[list[f
             "WHERE fecha_publicacion >= %s AND fecha_publicacion < %s AND ml_proba IS NOT NULL",
             (previa_desde, reciente_desde),
         ).fetchall()
-    return (
-        [float(r[0]) for r in recientes if r[0] is not None],
-        [float(r[0]) for r in previas if r[0] is not None],
-    )
+    return [float(r[0]) for r in recientes], [float(r[0]) for r in previas]

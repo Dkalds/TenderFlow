@@ -32,7 +32,6 @@ from db.repositories.licitaciones.filtros import Clausula
 # repositorio): un clamp propio aquí dejaría el resumen y el listado midiendo
 # ventanas distintas el día que alguien cambie uno.
 from db.repositories.renovaciones import (
-    CarteraEmpresaFila,
     OrderBy,
     TotalesVentanaFila,
     resumen_por_empresa,
@@ -176,26 +175,7 @@ class RenovacionesResumenResult(BaseModel):
     totales: RenovacionesTotales
 
 
-def resumen_renovaciones(
-    *,
-    months_ahead: int = 12,
-    tecnologias: list[str] | None = None,
-    min_importe: float | None = None,
-    max_importe: float | None = None,
-    segmento: Sequence[Clausula] = (),
-) -> list[CarteraEmpresaFila]:
-    """Vencimientos agregados por empresa para la ventana dada.
-
-    Responde "¿qué cartera de cada competidor está en juego?": número de
-    contratos e importe que vencen, con el vencimiento más próximo.
-    """
-    return resumen_por_empresa(
-        months_ahead=months_ahead,
-        tecnologias=tecnologias,
-        min_importe=min_importe,
-        max_importe=max_importe,
-        segmento=segmento,
-    )
+resumen_renovaciones = resumen_por_empresa
 
 
 def totales_renovaciones(

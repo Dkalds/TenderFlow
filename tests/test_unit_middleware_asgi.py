@@ -760,7 +760,7 @@ class TestStack:
         clases = [m.cls for m in target.user_middleware]
 
         compresor = target.user_middleware[4].kwargs["compresor"]
-        assert compresor.func.__name__ in {"BrotliMiddleware", "GZipMiddleware"}
+        assert compresor.func.__name__ == "BrotliMiddleware"
         assert clases == [
             CORSMiddleware,
             SecurityHeadersMiddleware,

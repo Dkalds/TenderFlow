@@ -15,10 +15,11 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from services.analytics.scoring import (
+from services.analytics._scoring_core import (
+    FilaPuntuada,
     _band,
     _effective_weights,
-    _score_row,
+    _puntuar,
     _ScoringContext,
 )
 from services.analytics.scoring_signals import CompetenciaStats, MargenStats
@@ -68,6 +69,11 @@ def _row(**kwargs) -> pd.Series:
     }
     base.update(kwargs)
     return pd.Series(base)
+
+
+def _score_row(row: pd.Series, ctx: _ScoringContext) -> FilaPuntuada:
+    """El motor del lote, sobre un lote de una fila."""
+    return _puntuar(row.to_frame().T, ctx).fila(0)
 
 
 # ---------------------------------------------------------------------------

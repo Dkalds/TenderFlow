@@ -326,29 +326,17 @@ def run(
                 scores=filas,
                 sin_evidencia=status == "sin_evidencia",
             )
-        except LLMAuthError as exc:
-            # La key rechazada lo será igual para todo lo que queda del lote:
-            # seguir solo repetiría la misma llamada fallida (el run
+        except (LLMAuthError, LLMModelUnavailableError) as exc:
+            # La key rechazada o el modelo retirado fallarán igual en todo lo
+            # que queda del lote: seguir solo repetiría la misma llamada (el run
             # 34517205501 hizo 200). Se corta aquí y la causa viaja en el
             # recuento, que es lo que acaba en el mensaje del paso y su email.
             counts["error"] += 1
-            counts["credencial_rechazada"] = str(exc)
+            auth = isinstance(exc, LLMAuthError)
+            counts["credencial_rechazada" if auth else "modelo_no_disponible"] = str(exc)
             pliego_tech_signal_total.labels(method=METHOD, status="error").inc()
             log.error(
-                "llm_tech_labeling_auth_rejected",
-                licitacion_id=licitacion_id,
-                pendientes_sin_procesar=len(pendientes) - len(procesadas),
-                error=str(exc),
-            )
-            break
-        except LLMModelUnavailableError as exc:
-            # Mismo corte que la key: el modelo retirado falla igual en todo lo
-            # que queda, y la causa tiene que llegar al email con su nombre.
-            counts["error"] += 1
-            counts["modelo_no_disponible"] = str(exc)
-            pliego_tech_signal_total.labels(method=METHOD, status="error").inc()
-            log.error(
-                "llm_tech_labeling_model_unavailable",
+                "llm_tech_labeling_llm_corte",
                 licitacion_id=licitacion_id,
                 pendientes_sin_procesar=len(pendientes) - len(procesadas),
                 error=str(exc),

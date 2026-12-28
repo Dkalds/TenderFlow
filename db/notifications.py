@@ -28,10 +28,10 @@ correo.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import UTC, datetime
 from typing import Any, Literal, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
+from db.repositories.base import rows_to_dicts
 from db.sql_fragments import instante_sql
 
 #: Predicado de identidad dual. Parámetros: ``(user_id, user_key, user_id)``;
@@ -53,22 +53,6 @@ _CONFLICTO_LECTURA = "ON CONFLICT (user_id, notification_id) WHERE user_id IS NO
 # sus lecturas en una sola conexión con `db.connection.lecturas_agrupadas`, que
 # solo agrupa lo que pasa por `connect_read`. Leer lo que otra petición acaba de
 # confirmar por el pool de escritura no cambia: es la misma base de datos.
-
-
-def _identidad_de_escritura(
-    user_key: str | None, user_id: int | None, resto: str
-) -> tuple[str | None, str]:
-    """Clave a escribir y objetivo del ``ON CONFLICT`` (ADR-030 fase 3).
-
-    Con ``user_id`` la fila nace **sin** ``user_key`` y su identidad la vigila
-    el índice único parcial ``(user_id, resto) WHERE user_id IS NOT NULL``
-    (v162/v165). Sin él —una API key sin usuario— se escribe la clave y arbitra
-    el ``UNIQUE`` por ``(user_key, resto)`` de siempre. ``resto`` es una lista
-    de columnas constante del módulo, nunca entrada externa.
-    """
-    if user_id is not None:
-        return None, f"ON CONFLICT (user_id, {resto}) WHERE user_id IS NOT NULL"
-    return user_key, f"ON CONFLICT (user_key, {resto})"
 
 
 def mark_read(notification_id: str, *, user_id: int) -> None:
@@ -146,16 +130,20 @@ def ultima_visita_ficha(user_id: int, licitacion_id: str) -> str | None:
     return row[0] if row else None
 
 
-def marcar_visita_ficha(user_id: int, licitacion_id: str) -> str:
-    """La visita a la ficha de ``licitacion_id`` pasa a ser ahora. Devuelve la marca."""
+def _mover_marca(user_id: int, notification_id: str) -> str:
     ahora = now_utc_iso()
     with connect() as c:
         c.execute(
             "INSERT INTO notification_reads (user_id, notification_id, read_at) "
             f"VALUES (%s, %s, %s) {_CONFLICTO_LECTURA} DO UPDATE SET read_at = excluded.read_at",
-            (user_id, PREFIJO_VISTA_FICHA + licitacion_id, ahora),
+            (user_id, notification_id, ahora),
         )
     return ahora
+
+
+def marcar_visita_ficha(user_id: int, licitacion_id: str) -> str:
+    """La visita a la ficha de ``licitacion_id`` pasa a ser ahora. Devuelve la marca."""
+    return _mover_marca(user_id, PREFIJO_VISTA_FICHA + licitacion_id)
 
 
 def marcar_visita(*, user_id: int) -> str:
@@ -170,14 +158,7 @@ def marcar_visita(*, user_id: int) -> str:
 
     Devuelve la marca escrita.
     """
-    ahora = now_utc_iso()
-    with connect() as c:
-        c.execute(
-            "INSERT INTO notification_reads (user_id, notification_id, read_at) "
-            f"VALUES (%s, %s, %s) {_CONFLICTO_LECTURA} DO UPDATE SET read_at = excluded.read_at",
-            (user_id, MARCA_VISITA, ahora),
-        )
-    return ahora
+    return _mover_marca(user_id, MARCA_VISITA)
 
 
 def insert_user_notification(
@@ -217,35 +198,25 @@ def insert_user_notification(
     Entonces la fila se escribe como siempre y la lectura dual la sirve. Hace
     falta al menos una de las dos.
     """
-    if user_id is None and not user_key:
-        raise ValueError("insert_user_notification: hace falta user_id o user_key")
-    clave, conflicto = _identidad_de_escritura(user_key, user_id, "licitacion_id, type")
-    with connect() as c:
-        cur = c.execute(
-            "INSERT INTO user_notifications "
-            "(user_key, user_id, created_at, type, title, body, licitacion_id, rule_id, "
-            " organization_id) "
-            f"VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) {conflicto} DO NOTHING",
-            (
-                clave,
-                user_id,
-                created_at or now_utc_iso(),
-                type_,
-                title,
-                body,
-                licitacion_id,
-                rule_id,
-                organization_id,
-            ),
+    return bool(
+        insert_user_notifications(
+            type_=type_,
+            title=title,
+            filas=[(licitacion_id, body)],
+            organization_id=organization_id,
+            user_id=user_id,
+            user_key=user_key,
+            rule_id=rule_id,
+            created_at=created_at,
         )
-        return bool(cur.rowcount > 0)
+    )
 
 
 def insert_user_notifications(
     *,
     type_: str,
     title: str,
-    filas: Sequence[tuple[str, str | None]],
+    filas: Sequence[tuple[str | None, str | None]],
     organization_id: int,
     user_id: int | None = None,
     user_key: str | None = None,
@@ -264,7 +235,13 @@ def insert_user_notifications(
         raise ValueError("insert_user_notifications: hace falta user_id o user_key")
     if not filas:
         return 0
-    clave, conflicto = _identidad_de_escritura(user_key, user_id, "licitacion_id, type")
+    # Con ``user_id`` la fila nace sin ``user_key`` y su identidad la vigila el
+    # índice único parcial de v162; sin él se escribe la clave y arbitra el
+    # ``UNIQUE`` de siempre (ADR-030 fase 3).
+    if user_id is not None:
+        clave, conflicto = None, "(user_id, licitacion_id, type) WHERE user_id IS NOT NULL"
+    else:
+        clave, conflicto = user_key, "(user_key, licitacion_id, type)"
     with connect() as c:
         cur = c.execute(
             "INSERT INTO user_notifications "
@@ -273,7 +250,7 @@ def insert_user_notifications(
             "SELECT %s::text, %s::integer, %s::text, %s::text, %s::text, f.body, "
             "       f.licitacion_id, %s::integer, %s::integer "
             "FROM unnest(%s::text[], %s::text[]) AS f(licitacion_id, body) "
-            f"{conflicto} DO NOTHING",
+            f"ON CONFLICT {conflicto} DO NOTHING",
             (
                 clave,
                 user_id,
@@ -322,6 +299,20 @@ _DESTINO_DE_LA_ALERTA = (
 )
 
 
+_SELECT_ALERTA = (
+    "SELECT n.id, n.created_at, n.type, n.title, n.body, n.licitacion_id, "
+    f"n.rule_id, n.read_at, {_PURSUIT_DE_LA_ALERTA}, {_DESTINO_DE_LA_ALERTA} "
+    "FROM user_notifications n "
+)
+
+
+def _ambito(user_id: int, organization_id: int | None) -> tuple[str, tuple[int, ...]]:
+    """La cláusula de organización que sigue a ``_IDENT_N``, si la hay, y los parámetros de ambas."""
+    if organization_id is None:
+        return "", (user_id, user_id)
+    return " AND n.organization_id = %s", (user_id, user_id, organization_id)
+
+
 class PaginaAlertas(TypedDict):
     """Una página de la bandeja de alertas de una persona en una organización."""
 
@@ -362,26 +353,22 @@ def listar_alertas(
     oportunidad de la organización, la campana enlaza a su ficha.
     """
     filtro = _PREDICADO_LECTURA[estado]
-    ident = (user_id, user_id)
+    en_org, params = _ambito(user_id, organization_id)
     with connect_read() as c:
         cur = c.execute(
-            "SELECT n.id, n.created_at, n.type, n.title, n.body, n.licitacion_id, "
-            f"n.rule_id, n.read_at, {_PURSUIT_DE_LA_ALERTA}, {_DESTINO_DE_LA_ALERTA} "
-            "FROM user_notifications n "
-            f"WHERE {_IDENT_N} AND n.organization_id = %s{filtro} "
+            f"{_SELECT_ALERTA}WHERE {_IDENT_N}{en_org}{filtro} "
             f"ORDER BY {instante_sql('user_notifications', 'created_at', 'n')} DESC, "
             "n.id DESC LIMIT %s OFFSET %s",
-            (*ident, organization_id, limit, offset),
+            (*params, limit, offset),
         )
-        cols = [d[0] for d in cur.description]
-        items = [dict(zip(cols, row, strict=True)) for row in cur.fetchall()]
+        items = rows_to_dicts(cur)
         # Los dos recuentos en una sola consulta: ``FILTER`` ahorra el segundo
         # viaje que pediría el número del distintivo.
         fila = c.execute(
             f"SELECT COUNT(*) FILTER (WHERE TRUE{filtro}), "
             "COUNT(*) FILTER (WHERE n.read_at IS NULL) "
-            f"FROM user_notifications n WHERE {_IDENT_N} AND n.organization_id = %s",
-            (*ident, organization_id),
+            f"FROM user_notifications n WHERE {_IDENT_N}{en_org}",
+            params,
         ).fetchone()
     total, sin_leer = (int(fila[0]), int(fila[1])) if fila else (0, 0)
     return PaginaAlertas(items=items, total=total, sin_leer=sin_leer)
@@ -409,43 +396,24 @@ def alertas_de_usuario(
     ``pursuit_id`` sale de ``_PURSUIT_DE_LA_ALERTA`` por ``(organization_id,
     licitacion_id)``: ver ``services.notifications.get_user_alerts``.
     """
-    select = (
-        "SELECT n.id, n.created_at, n.type, n.title, n.body, n.licitacion_id, "
-        f"n.rule_id, n.read_at, {_PURSUIT_DE_LA_ALERTA}, {_DESTINO_DE_LA_ALERTA} "
-        "FROM user_notifications n "
-    )
+    en_org, params = _ambito(user_id, organization_id)
     creado = instante_sql("user_notifications", "created_at", "n")
     with connect_read() as c:
-        if organization_id is None:
-            cur = c.execute(
-                select + f"WHERE {_IDENT_N} ORDER BY n.read_at IS NOT NULL, {creado} DESC LIMIT %s",
-                (user_id, user_id, limit),
-            )
-        else:
-            cur = c.execute(
-                select + f"WHERE {_IDENT_N} AND n.organization_id = %s "
-                f"ORDER BY n.read_at IS NOT NULL, {creado} DESC "
-                "LIMIT %s",
-                (user_id, user_id, organization_id, limit),
-            )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        cur = c.execute(
+            f"{_SELECT_ALERTA}WHERE {_IDENT_N}{en_org} ORDER BY n.read_at IS NOT NULL, {creado} DESC LIMIT %s",
+            (*params, limit),
+        )
+        return rows_to_dicts(cur)
 
 
 def contar_alertas_sin_leer(organization_id: int | None = None, *, user_id: int) -> int:
     """Número de alertas no leídas del usuario (en la organización, si se da)."""
+    en_org, params = _ambito(user_id, organization_id)
     with connect_read() as c:
-        if organization_id is None:
-            row = c.execute(
-                f"SELECT COUNT(*) FROM user_notifications WHERE {_IDENT_ID} AND read_at IS NULL",
-                (user_id, user_id),
-            ).fetchone()
-        else:
-            row = c.execute(
-                f"SELECT COUNT(*) FROM user_notifications WHERE {_IDENT_ID} "
-                "AND organization_id = %s AND read_at IS NULL",
-                (user_id, user_id, organization_id),
-            ).fetchone()
+        row = c.execute(
+            f"SELECT COUNT(*) FROM user_notifications n WHERE {_IDENT_N}{en_org} AND n.read_at IS NULL",
+            params,
+        ).fetchone()
     return int(row[0]) if row else 0
 
 
@@ -458,39 +426,23 @@ def marcar_alertas_leidas(
     """Marca como leídas las alertas indicadas que sigan sin leer."""
     if not alert_ids:
         return
-    now_ts = datetime.now(UTC).isoformat()
-    # Un ``%s`` por id: lo único que se interpola es el número de marcadores.
-    placeholders = ",".join(["%s"] * len(alert_ids))
+    en_org, params = _ambito(user_id, organization_id)
     with connect() as c:
-        if organization_id is None:
-            c.execute(
-                f"UPDATE user_notifications SET read_at = %s WHERE {_IDENT_ID} "
-                f"AND id IN ({placeholders}) AND read_at IS NULL",
-                [now_ts, user_id, user_id, *alert_ids],
-            )
-        else:
-            c.execute(
-                f"UPDATE user_notifications SET read_at = %s WHERE {_IDENT_ID} "
-                f"AND organization_id = %s AND id IN ({placeholders}) AND read_at IS NULL",
-                [now_ts, user_id, user_id, organization_id, *alert_ids],
-            )
+        c.execute(
+            f"UPDATE user_notifications n SET read_at = %s WHERE {_IDENT_N}{en_org} "
+            "AND n.id = ANY(%s) AND n.read_at IS NULL",
+            (now_utc_iso(), *params, alert_ids),
+        )
 
 
 def marcar_todas_alertas_leidas(organization_id: int | None = None, *, user_id: int) -> None:
     """Marca como leídas todas las alertas pendientes del usuario."""
-    now_ts = datetime.now(UTC).isoformat()
+    en_org, params = _ambito(user_id, organization_id)
     with connect() as c:
-        if organization_id is None:
-            c.execute(
-                f"UPDATE user_notifications SET read_at = %s WHERE {_IDENT_ID} AND read_at IS NULL",
-                (now_ts, user_id, user_id),
-            )
-        else:
-            c.execute(
-                f"UPDATE user_notifications SET read_at = %s WHERE {_IDENT_ID} "
-                "AND organization_id = %s AND read_at IS NULL",
-                (now_ts, user_id, user_id, organization_id),
-            )
+        c.execute(
+            f"UPDATE user_notifications n SET read_at = %s WHERE {_IDENT_N}{en_org} AND n.read_at IS NULL",
+            (now_utc_iso(), *params),
+        )
 
 
 def borrar_alertas_de_usuario(user_key: str, *, user_id: int | None = None) -> int:

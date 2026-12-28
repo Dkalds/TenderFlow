@@ -54,6 +54,7 @@ from typing import Any
 
 from config.settings import settings
 from db.database import connect, connect_read, now_utc_iso
+from db.repositories.base import rows_to_dicts
 from observability.logging import get_logger
 from shared.dates import instante_utc
 
@@ -420,5 +421,4 @@ def list_active_sessions(user_id: int) -> list[dict[str, Any]]:
             "ORDER BY created_at DESC",
             (user_id, now),
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return rows_to_dicts(cur)

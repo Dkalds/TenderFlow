@@ -48,19 +48,6 @@ from shared.dates import a_fecha
 
 log = get_logger(__name__)
 
-__all__ = [
-    "ETAPA",
-    "EVENTO_PLANTILLA",
-    "MAX_TAREAS",
-    "PlantillaTareas",
-    "PlantillaTareasOut",
-    "TareaPlantilla",
-    "guardar_plantilla",
-    "instanciar_en_pursuit",
-    "leer_plantilla",
-    "vence_relativo",
-]
-
 #: Tope del plan: «hasta veinte tareas». Por encima, la plantilla deja de ser
 #: un método y se convierte en una lista que nadie termina.
 MAX_TAREAS = 20

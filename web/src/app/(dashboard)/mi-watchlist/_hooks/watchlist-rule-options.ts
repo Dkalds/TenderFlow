@@ -12,7 +12,6 @@ import { diaISO, foldText, formatVentana } from "@/lib/utils";
 import type { Frequency, ProvinciaDeFiltro } from "./watchlist-rule-types";
 
 export const CCAA_FALLBACK = [
-  "__all__",
   "Andalucia",
   "Aragon",
   "Asturias",
@@ -41,7 +40,6 @@ export const CCAA_FALLBACK = [
  * llegan de `meta/filters` y no están en el mapa se enseñan como vienen.
  */
 const CCAA_ETIQUETA: Record<string, string> = {
-  __all__: "Todas",
   Andalucia: "Andalucía",
   Aragon: "Aragón",
   "Castilla y Leon": "Castilla y León",
@@ -81,19 +79,12 @@ export const FREQ_LABEL: Record<Frequency, string> = {
   weekly: "Semanal",
 };
 
-export const FREQ_OPTIONS: { value: Frequency; label: string }[] = [
-  { value: "immediate", label: FREQ_LABEL.immediate },
-  { value: "daily", label: FREQ_LABEL.daily },
-  { value: "weekly", label: FREQ_LABEL.weekly },
-];
-
 /**
  * Bandas del Radar como umbral mínimo. El texto explica lo que el nombre de la
  * banda no dice: elegir una acota además al universo puntuable —abiertas y en
  * plazo—, que es el conjunto sobre el que el Radar calcula esa banda.
  */
 export const BANDA_OPTIONS: { value: string; label: string }[] = [
-  { value: "__any__", label: "Cualquiera" },
   { value: "Tibia", label: "Tibia o mejor" },
   { value: "Atractiva", label: "Atractiva o mejor" },
   { value: "Caliente", label: "Solo Caliente" },
@@ -106,10 +97,7 @@ export const BANDA_OPTIONS: { value: string; label: string }[] = [
 export const FREQ_NOTE =
   "TenderFlow revisa las fuentes cada 4 horas: ninguna frecuencia entrega antes. Para un plazo que vence hoy, la fuente oficial sigue siendo el perfil del contratante.";
 
-/**
- * Lista de CCAA del selector: las de `meta/filters` si llegaron, y si no el
- * fallback local. La opción «Todas» (`__all__`) va siempre delante.
- */
+/** Lista de CCAA del selector: las de `meta/filters` si llegaron, y si no el fallback local. */
 export function ccaaOptions(metaCcaas: string[] | undefined): string[] {
-  return metaCcaas && metaCcaas.length > 0 ? ["__all__", ...metaCcaas] : CCAA_FALLBACK;
+  return metaCcaas?.length ? metaCcaas : CCAA_FALLBACK;
 }

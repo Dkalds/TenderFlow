@@ -14,6 +14,7 @@ import anyio
 import pytest
 
 from api import concurrency
+from shared import concurrency as limitadores
 
 
 class _Boom(Exception):
@@ -92,26 +93,14 @@ def test_run_cpu_executes_once_when_fn_raises() -> None:
 
 def test_bulkheads_are_independent() -> None:
     """ML y CPU tienen presupuestos separados, no comparten limiter."""
-    concurrency.reset_limiters()
-    assert concurrency.ml_limiter() is not concurrency.cpu_limiter()
-
-
-def test_cache_response_shares_the_cpu_bulkhead() -> None:
-    """``shared.cache`` y ``api.concurrency`` deben usar el MISMO limiter.
-
-    Si cada uno creara el suyo, dos presupuestos de 2 slots permitirían 4
-    agregaciones pandas concurrentes en vez de 2.
-    """
-    from shared.concurrency import cpu_limiter as shared_cpu_limiter
-
-    concurrency.reset_limiters()
-    assert concurrency.cpu_limiter() is shared_cpu_limiter()
+    limitadores.reset_limiters()
+    assert limitadores.ml_limiter() is not limitadores.cpu_limiter()
 
 
 def test_run_cpu_passes_its_own_limiter() -> None:
     """``run_cpu`` no debe consumir slots del bulkhead de ML."""
-    concurrency.reset_limiters()
-    cpu_limiter = concurrency.cpu_limiter()
+    limitadores.reset_limiters()
+    cpu_limiter = limitadores.cpu_limiter()
     seen: list[object] = []
 
     async def _fake_run_sync(fn: object, **kwargs: object) -> str:

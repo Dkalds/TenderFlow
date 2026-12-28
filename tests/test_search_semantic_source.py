@@ -170,6 +170,8 @@ class _FakeConn:
     """Conexión que captura SQL y parámetros sin BD (mismo patrón que
     ``tests/test_search_backend_hybrid.py``)."""
 
+    description = ()
+
     def __init__(self) -> None:
         self.sql: str = ""
         self.params: list[object] = []
@@ -189,10 +191,10 @@ class TestElRagNoCambia:
 
     @staticmethod
     def _sql(alpha: float | None = None) -> _FakeConn:
-        from db.search_backend import PgTsBackend
+        from db.search_backend import hybrid_search_docs
 
         conn = _FakeConn()
-        PgTsBackend().hybrid_search_docs(conn, "sap", [0.1, 0.2], alpha=alpha)
+        hybrid_search_docs("sap", [0.1, 0.2], conn=conn, alpha=alpha)
         return conn
 
     def test_sin_alpha_no_hay_columna_de_peso(self) -> None:

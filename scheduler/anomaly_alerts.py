@@ -25,9 +25,9 @@ log = get_logger(__name__)
 # ── helpers ──────────────────────────────────────────────────────────────
 
 
-def _query_historico_organo(organo: str, months: int = 12) -> tuple[float, float]:
-    """Devuelve (media, desv_std) del importe para el órgano en los últimos N meses."""
-    importes = monitorizacion.importes_del_organo(organo, months)
+def _query_historico_organo(organo: str) -> tuple[float, float]:
+    """Devuelve (media, desv_std) del importe para el órgano en los últimos 12 meses."""
+    importes = monitorizacion.importes_del_organo(organo, 12)
     if len(importes) < 5:  # sin suficientes muestras, no alertar
         return 0.0, 0.0
     n = len(importes)
@@ -35,25 +35,6 @@ def _query_historico_organo(organo: str, months: int = 12) -> tuple[float, float
     variance = sum((x - mean) ** 2 for x in importes) / n
     std = math.sqrt(variance) if variance > 0 else 0.0
     return mean, std
-
-
-def _query_licitaciones_nuevas_hoy() -> list[dict[str, Any]]:
-    """Licitaciones publicadas en las últimas 24 horas."""
-    return monitorizacion.licitaciones_ultimas_24h()
-
-
-def _query_adjudicaciones_recientes() -> list[dict[str, Any]]:
-    """Adjudicaciones registradas en las últimas 24 horas con datos de baja."""
-    return monitorizacion.adjudicaciones_ultimas_24h()
-
-
-def _query_volumen_diario_30d() -> float:
-    """Media diaria de nuevas licitaciones en los últimos 30 días."""
-    return monitorizacion.publicadas_en_los_ultimos_dias(30) / 30.0
-
-
-def _query_volumen_hoy() -> int:
-    return monitorizacion.publicadas_en_los_ultimos_dias(1)
 
 
 # ── reglas ────────────────────────────────────────────────────────────────
@@ -115,10 +96,10 @@ def check_baja_temeraria(adjudicaciones: list[dict[str, Any]], threshold_pct: fl
 
 def check_spike_publicaciones(factor: float) -> list[str]:
     """Detecta spike de publicaciones respecto a la media diaria de los últimos 30d."""
-    media_diaria = _query_volumen_diario_30d()
+    media_diaria = monitorizacion.publicadas_en_los_ultimos_dias(30) / 30.0
     if media_diaria < 1:
         return []
-    hoy = _query_volumen_hoy()
+    hoy = monitorizacion.publicadas_en_los_ultimos_dias(1)
     if hoy > media_diaria * factor:
         msg = (
             f"Spike de publicaciones: {hoy} licitaciones hoy vs. "
@@ -146,13 +127,13 @@ def run_anomaly_checks() -> int:
     all_alerts: list[str] = []
 
     try:
-        lics = _query_licitaciones_nuevas_hoy()
+        lics = monitorizacion.licitaciones_ultimas_24h()
         all_alerts.extend(check_importe_anomalo(lics, settings.ANOMALY_IMPORTE_SIGMA))
     except Exception as exc:
         log.warning("anomaly_importe_check_failed", error=str(exc))
 
     try:
-        adjs = _query_adjudicaciones_recientes()
+        adjs = monitorizacion.adjudicaciones_ultimas_24h()
         all_alerts.extend(check_baja_temeraria(adjs, settings.ANOMALY_BAJA_THRESHOLD))
     except Exception as exc:
         log.warning("anomaly_baja_check_failed", error=str(exc))

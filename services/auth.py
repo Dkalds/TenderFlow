@@ -133,33 +133,5 @@ def update_last_used(key_id: int) -> None:
         log.debug("api_key_last_used_update_failed", key_id=key_id, error=str(exc))
 
 
-def insert_api_key(
-    *,
-    key_hash: str,
-    name: str,
-    scopes: str,
-    prefix: str,
-    user_id: int,
-    expires_at: str,
-    tier: str | None = None,
-    organization_id: int | None = None,
-) -> None:
-    """Inserta una nueva API key respetando las columnas presentes.
-
-    Dueño y caducidad son obligatorios: ver ``ApiKeyRepository.insert``.
-    """
-    _repo.insert(
-        key_hash=key_hash,
-        name=name,
-        scopes=scopes,
-        prefix=prefix,
-        user_id=user_id,
-        expires_at=expires_at,
-        tier=tier,
-        organization_id=organization_id,
-    )
-
-
-def deactivate_key(key_hash: str) -> bool:
-    """Desactiva una key por su hash. Devuelve ``True`` si afectó alguna fila."""
-    return _repo.revoke(key_hash)
+insert_api_key = _repo.insert
+deactivate_key = _repo.revoke

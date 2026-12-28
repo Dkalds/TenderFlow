@@ -287,7 +287,6 @@ CONGELADOS: frozenset[str] = frozenset(
         "services/email_digest.py",
         "services/gdpr.py",
         "services/watchlist.py",
-        "services/watchlist_rules.py",
         "shared/dto/watchlist.py",
         "shared/events.py",
         "shared/identity.py",

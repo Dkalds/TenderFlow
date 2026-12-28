@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
@@ -159,6 +157,13 @@ class ScoringPreview(BaseModel):
     )
 
 
+#: Columnas de la fila que pasan tal cual al ``ScoredOpportunity``.
+_COLUMNAS_TEXTO = (
+    *("titulo", "organo_contratacion", "fecha_limite", "tecnologia", "fecha_publicacion", "cpv"),
+    *("ccaa", "ml_tech_principal", "url", "fuente", "estado", "procedimiento", "tramitacion"),
+)
+
+
 def _oportunidades(
     df: pd.DataFrame, puntuaciones: _Puntuaciones, seleccion: npt.NDArray[np.intp]
 ) -> list[ScoredOpportunity]:
@@ -170,63 +175,31 @@ def _oportunidades(
     """
     posiciones: list[int] = seleccion.tolist()
     filas = df.iloc[posiciones]
-
-    # Any: celdas crudas de pandas; el tipo lo valida Pydantic al construir el modelo.
-    def columna(nombre: str) -> tuple[list[Any], list[bool]]:
-        if nombre not in filas.columns:
-            return [None] * len(posiciones), [False] * len(posiciones)
-        serie = filas[nombre]
-        return serie.tolist(), serie.notna().tolist()
-
-    def texto(nombre: str) -> list[str | None]:
-        valores, presentes = columna(nombre)
-        return [
+    textos = {
+        nombre: [
             str(valor) if presente else None
-            for valor, presente in zip(valores, presentes, strict=True)
+            for valor, presente in zip(filas[nombre], filas[nombre].notna(), strict=True)
         ]
-
-    titulos, hay_titulo = columna("titulo")
-    organos, hay_organo = columna("organo_contratacion")
-    importes, hay_importe = columna("importe")
-    fecha_limite = texto("fecha_limite")
-    tecnologia = texto("tecnologia")
-    fecha_publicacion = texto("fecha_publicacion")
-    cpv = texto("cpv")
-    ccaa = texto("ccaa")
-    ml_tech_principal = texto("ml_tech_principal")
-    url = texto("url")
-    fuente = texto("fuente")
-    estado = texto("estado")
-    procedimiento = texto("procedimiento")
-    tramitacion = texto("tramitacion")
-
+        for nombre in _COLUMNAS_TEXTO
+        if nombre in filas.columns
+    }
     oportunidades: list[ScoredOpportunity] = []
-    for k, i in enumerate(posiciones):
+    for k, (i, importe) in enumerate(zip(posiciones, filas["importe"], strict=True)):
         fila = puntuaciones.fila(i)
         oportunidades.append(
-            ScoredOpportunity(
-                id_externo=puntuaciones.ids[i],
-                titulo=titulos[k] if hay_titulo[k] else None,
-                organo_contratacion=organos[k] if hay_organo[k] else None,
-                # Un 0 lleva `sin_importe`: enseñarlo como «0 €» lo contradiría.
-                importe=float(importes[k]) if hay_importe[k] and float(importes[k]) > 0 else None,
-                fecha_limite=fecha_limite[k],
-                tecnologia=tecnologia[k],
-                fecha_publicacion=fecha_publicacion[k],
-                cpv=cpv[k],
-                ccaa=ccaa[k],
-                ml_tech_principal=ml_tech_principal[k],
-                url=url[k],
-                fuente=fuente[k],
-                estado=estado[k],
-                procedimiento=procedimiento[k],
-                tramitacion=tramitacion[k],
-                score=fila.score,
-                band=fila.band,
-                risk_flags=fila.flags,
-                desglose=fila.desglose,
-                pesos=puntuaciones.pesos,
-                explicacion=fila.explicacion,
+            ScoredOpportunity.model_validate(
+                {
+                    **{nombre: valores[k] for nombre, valores in textos.items()},
+                    "id_externo": puntuaciones.ids[i],
+                    # Un 0 lleva `sin_importe`: enseñarlo como «0 €» lo contradiría.
+                    "importe": importe if importe > 0 else None,
+                    "score": fila.score,
+                    "band": fila.band,
+                    "risk_flags": fila.flags,
+                    "desglose": fila.desglose,
+                    "pesos": puntuaciones.pesos,
+                    "explicacion": fila.explicacion,
+                }
             )
         )
     return oportunidades

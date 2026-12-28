@@ -4,9 +4,8 @@ import * as React from "react";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type CheckboxProps = Omit<React.ComponentProps<"button">, "value" | "defaultChecked" | "type"> & {
-  checked?: boolean;
-  defaultChecked?: boolean;
+type CheckboxProps = Omit<React.ComponentProps<"button">, "value" | "type"> & {
+  checked: boolean;
   onCheckedChange?: (checked: boolean) => void;
 };
 
@@ -19,25 +18,13 @@ type CheckboxProps = Omit<React.ComponentProps<"button">, "value" | "defaultChec
  * el `::after` de /detalle) y los selectores `[role=checkbox]` de la tabla
  * necesitan un elemento que pinte pseudo-elementos.
  */
-function Checkbox({
-  className,
-  checked,
-  defaultChecked = false,
-  onCheckedChange,
-  onClick,
-  onKeyDown,
-  disabled,
-  ...props
-}: CheckboxProps) {
-  const [interno, setInterno] = React.useState(defaultChecked);
-  const marcado = checked ?? interno;
-
+function Checkbox({ className, checked, onCheckedChange, onClick, onKeyDown, disabled, ...props }: CheckboxProps) {
   return (
     <button
       type="button"
       role="checkbox"
-      aria-checked={marcado}
-      data-state={marcado ? "checked" : "unchecked"}
+      aria-checked={checked}
+      data-state={checked ? "checked" : "unchecked"}
       data-disabled={disabled ? "" : undefined}
       disabled={disabled}
       className={cn(
@@ -51,13 +38,11 @@ function Checkbox({
       }}
       onClick={(event) => {
         onClick?.(event);
-        if (event.defaultPrevented) return;
-        if (checked === undefined) setInterno(!marcado);
-        onCheckedChange?.(!marcado);
+        if (!event.defaultPrevented) onCheckedChange?.(!checked);
       }}
       {...props}
     >
-      {marcado ? (
+      {checked ? (
         <span className="flex items-center justify-center text-current">
           <Check className="h-4 w-4" aria-hidden="true" />
         </span>

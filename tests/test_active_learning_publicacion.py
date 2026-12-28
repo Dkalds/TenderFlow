@@ -42,9 +42,7 @@ def _en_actions(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GITHUB_REF_NAME", "master")
 
 
-def _correr(
-    n_feedbacks: int, *, dispatch: bool = False, **kwargs: Any
-) -> tuple[dict[str, Any], dict[str, MagicMock]]:
+def _correr(n_feedbacks: int, *, dispatch: bool) -> tuple[dict[str, Any], dict[str, MagicMock]]:
     from scheduler.concept_drift import maybe_retrain_classifier
 
     with (
@@ -58,7 +56,7 @@ def _correr(
         patch("shared.github_actions.dispatch_workflow", return_value=dispatch) as lanzar,
         patch("scheduler.concept_drift.notify") as notificar,
     ):
-        result = maybe_retrain_classifier(**kwargs)
+        result = maybe_retrain_classifier()
     return result, {
         "feedbacks": feedbacks,
         "clf": clf,
@@ -168,17 +166,6 @@ def test_por_debajo_del_umbral_no_hace_nada(monkeypatch: pytest.MonkeyPatch) -> 
     assert result["triggered"] is False
     assert "retrain_pendiente" not in result
     assert "retrain_lanzado" not in result
-    mocks["dispatch"].assert_not_called()
-    mocks["notify"].assert_not_called()
-
-
-def test_el_dry_run_no_lanza_nada(monkeypatch: pytest.MonkeyPatch) -> None:
-    _en_actions(monkeypatch)
-
-    result, mocks = _correr(59, dispatch=True, dry_run=True)
-
-    assert result["triggered"] is True
-    assert result["dry_run"] is True
     mocks["dispatch"].assert_not_called()
     mocks["notify"].assert_not_called()
 

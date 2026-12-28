@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
+from db.sql_fragments import exclude_duplicados_sql
 from services.dedupe import (
     detect_duplicates,
-    exclude_duplicados_sql,
     match_key,
     natural_expediente,
     normalize_organo,

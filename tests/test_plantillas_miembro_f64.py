@@ -80,12 +80,9 @@ def test_canjear_el_enlace_tambien_aplica_las_plantillas() -> None:
         patch("services.organizations._invitation_signature_valid", return_value=True),
         patch(
             f"{_REPO_ORG}.get_pending_invitation_by_token",
-            return_value={"organization_id": 7, "email": "nuevo@example.com"},
+            return_value={"id": 3, "organization_id": 7, "email": "nuevo@example.com"},
         ),
-        patch(
-            f"{_REPO_ORG}.accept_invitations_for_email",
-            return_value=[{"organization_id": 7}],
-        ),
+        patch(f"{_REPO_ORG}.accept_invitation_by_id", return_value=[{"organization_id": 7}]),
         patch(
             f"{_REPO_ORG}.get_for_user",
             return_value={"id": 7, "name": "Equipo", "slug": "equipo", "role": "member"},

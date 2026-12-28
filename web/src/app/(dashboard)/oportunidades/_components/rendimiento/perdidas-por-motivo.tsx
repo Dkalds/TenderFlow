@@ -9,8 +9,8 @@ import { BarraPct } from "@/components/console/dibujos";
 import { Panel, PanelTitle } from "@/components/console/panel";
 import type { PursuitMetrics } from "@/hooks/use-pursuits";
 import { etiquetaMotivo, repartoPerdidas, repartoRetiradas, type RepartoPerdidas } from "@/lib/motivos-perdida";
-import { CABECERA_COLUMNA } from "@/components/ui/table";
-import { cn, formatNumber } from "@/lib/utils";
+import { Th } from "@/components/ui/table";
+import { formatNumber } from "@/lib/utils";
 
 /* «En la ventana» y no «histórico»: desde que la vista tiene selector de
    periodo, el backend cuenta los cierres del periodo pedido. */
@@ -61,17 +61,11 @@ function PorMotivo({
           <caption className="sr-only">{titulo}</caption>
           <thead>
             <tr className="text-left">
-              <th scope="col" className={cn(CABECERA_COLUMNA, "w-[9rem] pb-1.5")}>
-                Motivo
-              </th>
+              <Th className="w-[9rem] pb-1.5">Motivo</Th>
               {/* La barra repite el porcentaje: la columna no se anuncia. */}
               <td aria-hidden="true" />
-              <th scope="col" className={cn(CABECERA_COLUMNA, "w-[4.5rem] pb-1.5 text-right")}>
-                {unidad}
-              </th>
-              <th scope="col" className={cn(CABECERA_COLUMNA, "w-[3.5rem] pb-1.5 text-right")}>
-                %
-              </th>
+              <Th className="w-[4.5rem] pb-1.5 text-right">{unidad}</Th>
+              <Th className="w-[3.5rem] pb-1.5 text-right">%</Th>
             </tr>
           </thead>
           <tbody>

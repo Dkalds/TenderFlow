@@ -11,9 +11,10 @@
 
 import dynamic from "next/dynamic";
 
-import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
+import { Panel, PanelLoading, PanelTitle } from "@/components/console/panel";
 
 import type { DowPoint, MonthlyPoint } from "../_hooks/use-calendario-view";
+import { CuerpoGrafico } from "./cuerpo-grafico";
 
 const CalendarioMonthlyChart = dynamic(
   () => import("@/components/charts/calendario-charts").then((m) => ({ default: m.CalendarioMonthlyChart })),
@@ -39,17 +40,15 @@ export function CalendarioMensual({
   return (
     <Panel>
       <PanelTitle title={`${etiqueta} por mes — ${selectedYear}`} />
-      {isLoading ? (
-        <PanelLoading height={300} />
-      ) : data.length > 0 ? (
+      <CuerpoGrafico
+        alto={300}
+        isLoading={isLoading}
+        vacio={!data.length}
+        titulo={`Sin ${etiqueta.toLowerCase()} en ${selectedYear}`}
+        hint="Prueba con otro año o amplía el ámbito."
+      >
         <CalendarioMonthlyChart data={data} etiqueta={etiqueta} />
-      ) : (
-        <PanelEmpty
-          title={`Sin ${etiqueta.toLowerCase()} en ${selectedYear}`}
-          hint="Prueba con otro año o amplía el ámbito."
-          height={300}
-        />
-      )}
+      </CuerpoGrafico>
     </Panel>
   );
 }
@@ -66,17 +65,15 @@ export function CalendarioDiaSemana({
   return (
     <Panel>
       <PanelTitle title={`Distribución por día de la semana — ${selectedYear}`} />
-      {isLoading ? (
-        <PanelLoading height={200} />
-      ) : data.some((d) => d.promedio > 0) ? (
+      <CuerpoGrafico
+        alto={200}
+        isLoading={isLoading}
+        vacio={!data.some((d) => d.promedio > 0)}
+        titulo={`Sin actividad en ${selectedYear}`}
+        hint="No hay días con licitaciones en este año y ámbito."
+      >
         <CalendarioDowChart data={data} />
-      ) : (
-        <PanelEmpty
-          title={`Sin actividad en ${selectedYear}`}
-          hint="No hay días con licitaciones en este año y ámbito."
-          height={200}
-        />
-      )}
+      </CuerpoGrafico>
     </Panel>
   );
 }

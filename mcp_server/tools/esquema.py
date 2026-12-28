@@ -36,16 +36,6 @@ from mcp_server.catalogo import (
 from mcp_server.tools import ErrorHerramienta
 from mcp_server.tools.consulta import SalidaConsulta
 
-__all__ = [
-    "TTL_CACHE_ESQUEMA_S",
-    "SalidaDescribirEsquema",
-    "SalidaDescribirTabla",
-    "describir_esquema",
-    "describir_tabla",
-    "glosario",
-    "limpiar_cache_esquema",
-]
-
 #: TTL (segundos) de la caché en memoria para metadatos del esquema y ``reltuples``.
 TTL_CACHE_ESQUEMA_S = 300.0
 _cache_lock = threading.Lock()

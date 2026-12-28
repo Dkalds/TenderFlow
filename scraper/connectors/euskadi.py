@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from scraper.connectors.regional_rss import RegionalRssConnector, _plain
+from scraper.connectors.regional_rss import RegionalRssConnector, _plain, main_rss
 from scraper.resilience import pedir_con_reintentos
 from shared.identidad_placsp import FUENTE_EUSKADI
 
@@ -69,35 +69,14 @@ class EuskadiRssConnector(RegionalRssConnector):
 
 
 def ejecutar(*, feed_url: str | None = None) -> ConnectorRunResult:
-    """Una pasada incremental del RSS de Euskadi.
-
-    La usan ``main`` y el carril diario del worker
-    (``scheduler/jobs/daily_atom.py``). No abre ni cierra la BD: el worker
-    comparte el pool con la cola, y ``close_pool()`` se la llevaría por delante.
-    """
+    """Una pasada incremental del RSS de Euskadi (``scheduler/jobs/daily_atom.py``)."""
     from scraper.connectors.base import run_connector
 
     return run_connector(EuskadiRssConnector(feed_url=feed_url))
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Ejecuta la ingesta incremental del RSS oficial de Euskadi."""
-    import argparse
-
-    parser = argparse.ArgumentParser(description="Ingesta RSS de contratacion de Euskadi")
-    parser.add_argument("--url", help="URL RSS alternativa para diagnostico o backfill")
-    args = parser.parse_args(argv)
-
-    from db.database import close_pool, init_db
-
-    init_db()
-    try:
-        result = ejecutar(feed_url=args.url)
-    finally:
-        close_pool()
-    # El resumen de la pasada ya lo deja `run_connector` en el log
-    # (`connector_run_done`, con las mismas cifras).
-    return 0 if result.errores == 0 else 1
+    return main_rss(ejecutar, argv)
 
 
 if __name__ == "__main__":

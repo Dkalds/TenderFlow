@@ -272,7 +272,7 @@ class TestTareas:
     def test_next_action_no_se_retira(self) -> None:
         import services.pursuit_tasks as mod
 
-        assert "set_next_action_derivada" in inspect.getsource(mod._sincronizar_next_action)
+        assert "set_next_action_derivada" in inspect.getsource(mod.sincronizar_next_action)
 
     def test_la_derivada_no_toca_la_version_ni_el_ledger(self) -> None:
         """Si lo hiciera, cerrar una tarea daría conflicto de concurrencia.
@@ -322,7 +322,7 @@ class TestTareas:
     def test_un_fallo_al_derivar_no_pierde_la_tarea(self) -> None:
         import services.pursuit_tasks as mod
 
-        assert "except Exception:" in inspect.getsource(mod._sincronizar_next_action)
+        assert "except Exception:" in inspect.getsource(mod.sincronizar_next_action)
 
 
 class TestNotaDelFavorito:

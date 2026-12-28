@@ -3,34 +3,18 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from functools import partial
 from typing import Any
 
-from sqlalchemy import (
-    ColumnElement,
-    Select,
-    Text,
-    TextClause,
-    and_,
-    cast,
-    func,
-    literal_column,
-    or_,
-    select,
-    text,
-)
+from sqlalchemy import Text, and_, cast, func, literal_column, or_, text
 from sqlalchemy.dialects.postgresql import ARRAY, array
 
 from db.database import connect_read
-from db.models import compile_query, licitaciones
-from db.repositories.base import ambito_busqueda_sql, rows_to_dicts, typed_rows
+from db.models import licitaciones
+from db.repositories.base import ambito_busqueda_sql, rows_to_dicts
 from db.repositories.licitaciones.filas import LicitacionResumenRow
-from db.repositories.licitaciones.filtros import (
-    _DATE_RE,
-    _DEFAULT_ORDER,
-    _SORT_MAP,
-    _SUMMARY_COLS,
-    tecnologia_en_csv,
-)
+from db.repositories.licitaciones.filtros import _DATE_RE, Clausula, _orden, tecnologia_en_csv
+from db.repositories.licitaciones.listado import pagina_resumen
 from db.sql_fragments import exclude_duplicados_sql, tecnologia_tokens_sql
 from db.terminos_busqueda import a_core, texto_libre_sql
 
@@ -70,8 +54,8 @@ class BusquedaMixin:
         ``incluir_ml_tecnologia``, ``excluir_duplicados``, ``excluir_agregadas``
         y ``usar_fts``).
         """
-        order = _SORT_MAP.get(sort or "", _DEFAULT_ORDER)
-        base_clauses: list[ColumnElement[bool] | TextClause] = []
+        order = _orden(sort)
+        base_clauses: list[Clausula] = []
         if solo_con_tecnologia:
             base_clauses.append(
                 and_(
@@ -110,26 +94,7 @@ class BusquedaMixin:
         if fecha_hasta and _DATE_RE.match(fecha_hasta):
             base_clauses.append(licitaciones.c.fecha_publicacion <= fecha_hasta)
 
-        def _ejecutar(
-            clauses: list[ColumnElement[bool] | TextClause], orden: ColumnElement[object]
-        ) -> tuple[list[LicitacionResumenRow], int]:
-            base: Select[tuple[object, ...]] = select(*_SUMMARY_COLS).select_from(licitaciones)
-            if clauses:
-                base = base.where(and_(*clauses))
-            count_stmt = select(func.count()).select_from(base.subquery())
-            data_stmt = base.order_by(orden).limit(limit).offset(offset)
-            count_sql, count_params = compile_query(count_stmt)
-            data_sql, data_params = compile_query(data_stmt)
-            with connect_read() as c:
-                total = -1
-                if with_total:
-                    row = c.execute(count_sql, count_params).fetchone()
-                    total = int(row[0]) if row else 0
-                items = typed_rows(
-                    LicitacionResumenRow, rows_to_dicts(c.execute(data_sql, data_params))
-                )
-            return items, total
-
+        ejecutar = partial(pagina_resumen, limit=limit, offset=offset, with_total=with_total)
         texto_q = q.strip() if q else ""
         if texto_q and usar_fts:
             tsq = func.websearch_to_tsquery("spanish", texto_q)
@@ -139,14 +104,13 @@ class BusquedaMixin:
                 if sort
                 else func.ts_rank_cd(literal_column("licitaciones.search_vector"), tsq).desc()
             )
-            items, total = _ejecutar([*base_clauses, fts_clause], fts_order)
+            items, total = ejecutar([*base_clauses, fts_clause], fts_order)
             if total > 0 or (not with_total and items):
                 return items, total
 
-        clauses = list(base_clauses)
         if texto_q:
-            clauses.append(a_core(*texto_libre_sql("licitaciones", texto_q)))
-        return _ejecutar(clauses, order)
+            base_clauses.append(a_core(*texto_libre_sql("licitaciones", texto_q)))
+        return ejecutar(base_clauses, order)
 
     def search_fts_docs(
         self,

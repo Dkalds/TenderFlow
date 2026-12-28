@@ -28,7 +28,7 @@ Por qué un ratchet y no un umbral fijo
 Un umbral fijo se elige una vez, se queda grande y deja de morder. El techo de
 `web/bundle-budget.json` es el tamaño **medido**, y `--update` solo lo baja: una
 ruta que adelgaza fija el techo nuevo, una que engorda falla. Es el mismo patrón
-que `check_inline_styles.py` y `check_title_attrs.py`.
+que `check_inline_styles.py`.
 
 Un destino, no solo un freno
 ----------------------------

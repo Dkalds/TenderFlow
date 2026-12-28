@@ -96,11 +96,18 @@ class AuthSettings(EntornoSettings):
 
     @model_validator(mode="after")
     def _validate_prod_signing_key(self) -> Self:
-        if self._is_prod_data and self._firma_y_audita and not self.SIGNING_KEY.get_secret_value():
-            raise ValueError(
-                "SIGNING_KEY es obligatorio en ENV=prod con APP_PROFILE=api o mcp para firmar tokens CSRF/OAuth. "
-                'Genera uno con: python -c "import secrets; print(secrets.token_hex(32))"'
-            )
+        if self._is_prod_data and self._firma_y_audita:
+            key = self.SIGNING_KEY.get_secret_value()
+            if not key:
+                raise ValueError(
+                    "SIGNING_KEY es obligatorio en ENV=prod con APP_PROFILE=api o mcp para firmar tokens CSRF/OAuth. "
+                    'Genera uno con: python -c "import secrets; print(secrets.token_hex(32))"'
+                )
+            if len(key) < LONGITUD_MINIMA_CLAVE:
+                raise ValueError(
+                    f"SIGNING_KEY demasiado corto. Usa al menos {LONGITUD_MINIMA_CLAVE} caracteres "
+                    '(recomendado: python -c "import secrets; print(secrets.token_hex(32))").'
+                )
         return self
 
     @model_validator(mode="after")
@@ -149,29 +156,6 @@ class AuthSettings(EntornoSettings):
             raise ValueError(
                 f"AUDIT_HMAC_KEY ({LONGITUD_MINIMA_CLAVE}+ caracteres) es obligatorio en producción"
             )
-        return self
-
-    @model_validator(mode="after")
-    def _validate_prod_signing_key_strength(self) -> Self:
-        """En producción, exigir SIGNING_KEY con longitud mínima de 32 chars."""
-        if self._is_prod_data and self._firma_y_audita:
-            key = self.SIGNING_KEY.get_secret_value()
-            if key and len(key) < LONGITUD_MINIMA_CLAVE:
-                raise ValueError(
-                    f"SIGNING_KEY demasiado corto. Usa al menos {LONGITUD_MINIMA_CLAVE} caracteres "
-                    '(recomendado: python -c "import secrets; print(secrets.token_hex(32))").'
-                )
-        return self
-
-    @model_validator(mode="after")
-    def _validate_prod_oauth_domains(self) -> Self:
-        """La allowlist estática puede quedar vacía cuando gobierna Postgres.
-
-        ``oauth_email_allowed`` sólo permite el vacío en desarrollo. En
-        producción/staging, el callback consulta ``access_grants`` y cualquier
-        fallo de BD deniega el acceso. El comodín explícito sigue siendo la
-        única forma de abrir OAuth a cualquier dominio.
-        """
         return self
 
     @model_validator(mode="after")

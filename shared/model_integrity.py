@@ -184,6 +184,3 @@ def write_checksum(target: Path, sha256: str | None = None) -> str:
     sha256_hash = sha256 or hashlib.sha256(target.read_bytes()).hexdigest()
     target.with_suffix(".sha256").write_text(sha256_hash, encoding="utf-8")
     return sha256_hash
-
-
-__all__ = ["verify_model_integrity", "write_checksum"]

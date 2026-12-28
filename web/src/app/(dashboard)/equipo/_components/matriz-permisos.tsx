@@ -15,8 +15,7 @@
 
 import { Check } from "lucide-react";
 import { Panel, PanelTitle } from "@/components/console/panel";
-import { CABECERA_COLUMNA } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+import { Th } from "@/components/ui/table";
 import { ROLE_LABELS } from "../_lib/etiquetas";
 
 const ROLES = ["owner", "admin", "member", "viewer"] as const;
@@ -52,13 +51,11 @@ export function MatrizPermisos() {
         <table className="text-tf-meta w-full border-collapse">
           <thead>
             <tr className="border-divider border-b">
-              <th scope="col" className={cn("px-2 py-2 text-left", CABECERA_COLUMNA)}>
-                Capacidad
-              </th>
+              <Th className="px-2 py-2 text-left">Capacidad</Th>
               {ROLES.map((role) => (
-                <th key={role} scope="col" className={cn("w-24 px-2 py-2 text-center", CABECERA_COLUMNA)}>
+                <Th key={role} className="w-24 px-2 py-2 text-center">
                   {ROLE_LABELS[role]}
-                </th>
+                </Th>
               ))}
             </tr>
           </thead>

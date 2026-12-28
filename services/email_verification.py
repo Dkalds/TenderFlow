@@ -47,12 +47,6 @@ from shared.auth_core import hash_password
 
 log = get_logger(__name__)
 
-__all__ = [
-    "VERIFICACION_TTL_HORAS",
-    "issue_verification_token",
-    "process_registration",
-]
-
 #: Vida del enlace de verificación. Más que los 30 minutos del reset: quien se
 #: da de alta puede no abrir el correo hasta el día siguiente, y el enlace solo
 #: abre una cuenta que nadie ha usado todavía: sobre una ya verificada no vale.

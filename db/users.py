@@ -452,8 +452,7 @@ def export_account(user_id: int) -> list[dict[str, object]]:
             "email_verified_at::text, deactivated_at::text FROM users WHERE id = %s",
             (user_id,),
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return rows_to_dicts(cur)
 
 
 def export_access_log(user_id: int) -> list[dict[str, object]]:
@@ -464,5 +463,4 @@ def export_access_log(user_id: int) -> list[dict[str, object]]:
             "FROM access_log WHERE user_id = %s ORDER BY id DESC LIMIT 5000",
             (user_id,),
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return rows_to_dicts(cur)

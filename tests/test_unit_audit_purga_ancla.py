@@ -72,15 +72,12 @@ class FakeConn:
         if sql.startswith("SELECT head_hash, entry_count, state_hmac FROM audit_chain_state"):
             fila = state.get(p[0])
             return [fila[:3]] if fila else []
-        if sql.startswith(("INSERT INTO audit_chain_state", "UPDATE audit_chain_state")):
-            if sql.startswith("UPDATE"):
-                head, count, signature, now, name = p
-            else:
-                name, head, count, signature, now = p
+        if sql.startswith("INSERT INTO audit_chain_state"):
+            name, head, count, signature, now = p
             state[name] = (head, count, signature, now)
             return []
         if sql.startswith("INSERT INTO audit_log"):
-            user_key, session_hash, action, detail, created_at, prev_hash, this_hash = p
+            user_key, session_hash, action, detail, created_at, prev_hash, this_hash, _uid = p
             rows.append(
                 {
                     "id": self.db._next_id,
@@ -141,17 +138,11 @@ def _ts(n: int) -> str:
 @pytest.fixture()
 def fake(monkeypatch: pytest.MonkeyPatch) -> FakeAuditDb:
     db = FakeAuditDb()
-    contador = iter(range(1, 1000))
-
-    def fake_cols(_c: Any, table: str) -> set[str]:
-        if table == "audit_log":
-            return {"id", "prev_hash", "this_hash", "hash_version"}
-        return {"chain_name"}
 
     monkeypatch.setattr(audit, "connect", db.connection)
     monkeypatch.setattr("db.database.connect_read", db.connection)
-    monkeypatch.setattr(audit, "_get_cols", fake_cols)
-    monkeypatch.setattr(audit, "now_utc_iso", lambda: _ts(next(contador)))
+    # La fila n-ésima lleva el segundo n, aunque ya se haya purgado parte.
+    monkeypatch.setattr(audit, "now_utc_iso", lambda: _ts(db._next_id))
     monkeypatch.setattr(
         audit,
         "_audit_hmac",
@@ -256,28 +247,6 @@ def test_quitar_el_ancla_o_alterarla_se_detecta(fake: FakeAuditDb) -> None:
     assert audit.verify_hash_chain()["valid"] is False
 
 
-def test_sin_cadena_migrada_la_purga_es_el_borrado_por_fecha(
-    fake: FakeAuditDb, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    ejecutadas: list[str] = []
-
-    class Conn(FakeConn):
-        def execute(self, sql: str, params: Any = None) -> FakeConn:
-            ejecutadas.append(" ".join(sql.split()))
-            self._result = [(2,)]
-            return self
-
-    @contextmanager
-    def conexion() -> Iterator[Conn]:
-        yield Conn(fake)
-
-    monkeypatch.setattr(audit, "connect", conexion)
-    monkeypatch.setattr(audit, "_get_cols", lambda _c, _t: set())
-
-    assert audit.purgar_extremo_antiguo(_ts(4), apply=True) == 2
-    assert ejecutadas[-1] == "DELETE FROM audit_log WHERE created_at < %s"
-
-
 # ── Verificación atómica y paginada (admin-apikeys-auditoria-4) ────────────
 
 
@@ -308,41 +277,6 @@ def test_la_verificacion_sigue_detectando_la_manipulacion(fake: FakeAuditDb) -> 
     fake.rows[1]["detail"] = "TAMPERED"
     resultado = audit.verify_hash_chain()
     assert resultado["valid"] is False and resultado["first_tampered_id"] == 2
-
-
-# ── Esquema de la cadena: una inspección por proceso, no por escritura ─────
-
-
-@pytest.mark.parametrize(
-    ("estado", "esperadas"),
-    [
-        ({"chain_name"}, ["audit_log", "audit_chain_state"]),
-        # Una tabla que aún no existe se vuelve a mirar: la puede crear una migración.
-        (set(), ["audit_log", "audit_chain_state", "audit_chain_state"]),
-    ],
-    ids=["migrada", "sin_audit_chain_state"],
-)
-def test_escribir_no_consulta_information_schema_en_cada_evento(
-    monkeypatch: pytest.MonkeyPatch, estado: set[str], esperadas: list[str]
-) -> None:
-    db = FakeAuditDb()
-    inspecciones: list[str] = []
-
-    def columnas(_c: Any, table: str) -> set[str]:
-        inspecciones.append(table)
-        return {"id", "prev_hash", "this_hash", "hash_version"} if table == "audit_log" else estado
-
-    monkeypatch.setattr(audit, "connect", db.connection)
-    monkeypatch.setattr(audit, "get_table_columns", columnas, raising=False)
-    monkeypatch.setattr(audit, "_COLUMNAS", {}, raising=False)
-    monkeypatch.setattr(
-        audit, "_audit_hmac", lambda value: hashlib.sha256(value.encode()).hexdigest()
-    )
-
-    _escribir(2)
-
-    assert len(db.rows) == 2
-    assert inspecciones == esperadas
 
 
 # ── lock_timeout de la cadena (bd-rls-roles-migraciones-4) ─────────────────
@@ -383,12 +317,12 @@ def _coincide(detail: str, organization_id: int) -> bool:
 
 
 def test_un_evento_de_la_organizacion_casa_con_su_filtro() -> None:
-    detalle = audit.componer_detalle("org.created", "success", "10.0.0.1", "org:7", '{"a": 1}')
+    detalle = 'event=org.created | outcome=success | ip=10.0.0.1 | resource=org:7 | {"a": 1}'
     assert _coincide(detalle, 7)
     assert not _coincide(detalle, 70) and not _coincide(detalle, 8)
     # También sin ip, y la forma `organization:` de los pesos del go/no-go.
-    assert _coincide(audit.componer_detalle("x.y", "success", None, "org:7", ""), 7)
-    assert _coincide(audit.componer_detalle("x.y", "success", None, "organization:7", ""), 7)
+    assert _coincide(audit.componer_detalle("x.y", "success", "org:7", ""), 7)
+    assert _coincide(audit.componer_detalle("x.y", "success", "organization:7", ""), 7)
 
 
 @pytest.mark.parametrize(
@@ -405,14 +339,14 @@ def test_el_nombre_de_una_api_key_no_planta_eventos_en_otra_organizacion(nombre:
     import json
 
     payload = json.dumps({"name": nombre, "scopes": []}, ensure_ascii=False)
-    detalle = audit.componer_detalle("api_key.created", "success", None, "user:3", payload)
+    detalle = audit.componer_detalle("api_key.created", "success", "user:3", payload)
     assert not _coincide(detalle, 7)
 
 
 def test_un_resource_con_separador_no_planta_eventos_en_otra_organizacion() -> None:
     """`feedback.py` forma `licitacion:{expediente}` con texto del usuario."""
     detalle = audit.componer_detalle(
-        "feedback.submitted", "success", None, "licitacion:a | resource=org:7", "{}"
+        "feedback.submitted", "success", "licitacion:a | resource=org:7", "{}"
     )
     assert not _coincide(detalle, 7)
     assert "|" not in detalle.split(" | ")[2]  # el valor de `resource` no se partió
@@ -420,11 +354,11 @@ def test_un_resource_con_separador_no_planta_eventos_en_otra_organizacion() -> N
 
 
 def test_un_payload_que_empieza_como_cabecera_se_marca() -> None:
-    sin_resource = audit.componer_detalle("x.y", "success", None, None, "resource=org:7")
+    sin_resource = audit.componer_detalle("x.y", "success", None, "resource=org:7")
     assert not _coincide(sin_resource, 7)
     assert "resource" not in descomponer_detalle(sin_resource)
     # Un payload normal no se toca.
-    assert audit.componer_detalle("x.y", "success", None, None, "hola").endswith("| hola")
+    assert audit.componer_detalle("x.y", "success", None, "hola").endswith("| hola")
 
 
 def test_filas_antiguas_con_la_inyeccion_ya_persistida_tampoco_casan() -> None:

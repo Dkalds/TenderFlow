@@ -19,14 +19,12 @@ from __future__ import annotations
 import asyncio
 import inspect
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-import api.auth as api_auth
 import api.routes.admin_users as admin_users
 import api.routes.auth as auth_routes
 import api.routes.me as me_routes
@@ -215,57 +213,6 @@ def test_totp_verify_sigue_exigiendo_csrf(monkeypatch: pytest.MonkeyPatch) -> No
 # ---------------------------------------------------------------------------
 # A2 — desactivar un usuario revoca sus credenciales
 # ---------------------------------------------------------------------------
-
-
-def _stub_api_key(
-    monkeypatch: pytest.MonkeyPatch,
-    *,
-    owner: dict[str, Any] | None,
-    user_id: int | None = 9,
-) -> None:
-    """Deja una key válida en la capa de servicio y fija a su propietario."""
-    record = SimpleNamespace(key_id=3, user_id=user_id, expires_at=None, scopes="*")
-    monkeypatch.setattr(api_auth.auth_service, "lookup_active_key", lambda key_hash: record)
-    monkeypatch.setattr(
-        api_auth.auth_service, "get_stored_hash", lambda key_id: api_auth.hash_api_key("raw-key")
-    )
-    monkeypatch.setattr(api_auth.auth_service, "update_last_used", lambda key_id: None)
-    monkeypatch.setattr(api_auth, "get_user_by_id", lambda uid, **kwargs: owner)
-
-
-def test_api_key_de_usuario_desactivado_da_401(monkeypatch: pytest.MonkeyPatch) -> None:
-    """``get_user_by_id`` filtra desactivados: sin propietario activo, 401."""
-    _stub_api_key(monkeypatch, owner=None)
-
-    with pytest.raises(HTTPException) as exc:
-        asyncio.run(api_auth.require_api_key("raw-key"))
-
-    assert exc.value.status_code == 401
-
-
-def test_api_key_de_usuario_activo_sigue_valida(monkeypatch: pytest.MonkeyPatch) -> None:
-    """La comprobación nueva no rompe el camino feliz."""
-    _stub_api_key(monkeypatch, owner={"id": 9, "email": "activo@example.com"})
-
-    ctx = asyncio.run(api_auth.require_api_key("raw-key"))
-
-    assert ctx.user_id == 9
-    assert ctx.key_id == 3
-
-
-def test_api_key_sin_propietario_no_consulta_usuarios(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Las keys sin ``user_id`` (dev/tests) no pasan por la comprobación."""
-
-    def _explota(uid: int, **kwargs: object) -> dict[str, Any] | None:
-        raise AssertionError("no debe consultarse el usuario de una key sin user_id")
-
-    _stub_api_key(monkeypatch, owner=None, user_id=None)
-    monkeypatch.setattr(api_auth, "get_user_by_id", _explota)
-    monkeypatch.setattr(settings, "ENV", "dev")
-
-    ctx = asyncio.run(api_auth.require_api_key("raw-key"))
-
-    assert ctx.user_id is None
 
 
 def _stub_admin_deactivate(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:

@@ -912,19 +912,6 @@ def test_no_queda_ningun_escritor_de_extracciones():
     assert escritores == [], f"vuelven a escribir en `extracciones`: {escritores}"
 
 
-# ---------------------------------------------------------------------------
-# FTS
-# ---------------------------------------------------------------------------
-
-
-def test_fts_available(db):
-    from db.upsert import fts_available
-
-    # FTS puede o no estar disponible según las migraciones del tmp_db
-    result = fts_available()
-    assert isinstance(result, bool)
-
-
 def test_get_history_empty(db):
     from db.repositories.licitaciones import LicitacionRepository
     from db.upsert import upsert_licitaciones

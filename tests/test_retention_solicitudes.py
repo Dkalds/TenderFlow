@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from scheduler.retention import SOLICITUDES_ACCESO_RETENTION_MESES
+from config.settings import settings
 
 _LEGAL_TS = Path(__file__).resolve().parent.parent / "web" / "src" / "lib" / "legal.ts"
 
@@ -31,7 +31,7 @@ def _meses_publicados() -> int:
 
 
 def test_el_plazo_publicado_es_el_que_aplica_el_job():
-    assert _meses_publicados() == SOLICITUDES_ACCESO_RETENTION_MESES
+    assert _meses_publicados() == settings.RETENTION_SOLICITUDES_ACCESO_MESES
 
 
 def test_solicitudes_acceso_esta_en_la_politica_de_retencion():

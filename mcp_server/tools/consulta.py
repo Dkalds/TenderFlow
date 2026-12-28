@@ -22,8 +22,6 @@ from db.consulta_libre import (
 )
 from mcp_server.tools import ErrorHerramienta
 
-__all__ = ["SalidaConsulta", "consultar_sql", "error_de_consulta"]
-
 
 class SalidaConsulta(TypedDict):
     """Lo que devuelve ``consultar_sql`` (y el ``ejemplo`` de ``describir_tabla``)."""

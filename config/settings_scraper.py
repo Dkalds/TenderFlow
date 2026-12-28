@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Self
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, model_validator
 
 from config.settings_entorno import EntornoSettings
 
@@ -25,7 +25,7 @@ class ScraperSettings(EntornoSettings):
     BREAKER_MAX_TIMEOUT: int = 1800  # segundos — techo del backoff (30 min)
 
     # ── Scraper ──────────────────────────────────────────────────────────
-    REQUEST_TIMEOUT: int = 30
+    REQUEST_TIMEOUT: int = Field(default=30, ge=1)
     REQUEST_DELAY_SECONDS: float = 1.5
     MAX_DOWNLOAD_SIZE_BYTES: int = 400 * 1024 * 1024
     MAX_XML_SIZE_BYTES: int = 150 * 1024 * 1024
@@ -152,14 +152,6 @@ class ScraperSettings(EntornoSettings):
     # Días que una entrada agotada espera a que el dato entre por otra vía antes
     # de descartarse sola. 0 apaga todo el cierre automático de agotadas.
     DLQ_DESCARTE_DIAS: int = Field(default=30, ge=0)
-
-    @field_validator("REQUEST_TIMEOUT", mode="before")
-    @classmethod
-    def _validate_request_timeout(cls, v: object) -> int:
-        val = int(str(v))
-        if val <= 0:
-            raise ValueError("REQUEST_TIMEOUT debe ser > 0")
-        return val
 
     @model_validator(mode="after")
     def _validate_prod_egress_allowlists(self) -> Self:

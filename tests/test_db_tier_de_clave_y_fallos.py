@@ -43,7 +43,8 @@ def test_una_clave_revocada_o_caducada_no_cuenta_como_viva(tmp_db):
     uid = create_user(email="baja@example.test", password_hash="x")  # pragma: allowlist secret
     _, revocada = _clave(uid)
     _, caducada = _clave(uid)
-    ApiKeyRepository().revoke(revocada)
+    repo = ApiKeyRepository()
+    repo.revoke_by_id(repo.get_by_hash(revocada)["id"])
     with connect() as c:
         c.execute(
             "UPDATE api_keys SET expires_at = %s WHERE key_hash = %s",

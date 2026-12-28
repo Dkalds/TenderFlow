@@ -40,7 +40,7 @@ from typing import Any, Literal, TypedDict
 from psycopg import Connection
 
 from db.connection import _PgConnAdapter, connect, connect_read
-from db.repositories.base import RowT, typed_rows
+from db.repositories.base import RowT, rows_to_dicts, typed_rows
 
 TipoToken = Literal["pendiente", "code", "access", "refresh"]
 
@@ -91,11 +91,7 @@ def hash_token(token: str) -> str:
 
 
 def _fila(tipo: type[RowT], cursor: _PgConnAdapter) -> RowT | None:
-    row = cursor.fetchone()
-    if row is None:
-        return None
-    columnas = [d[0] for d in cursor.description or ()]
-    return typed_rows(tipo, [dict(zip(columnas, row, strict=True))])[0]
+    return next(iter(typed_rows(tipo, rows_to_dicts(cursor))), None)
 
 
 def _exigir_aware(expires_at: datetime) -> None:
@@ -446,8 +442,7 @@ def listar_sesiones_usuario(user_id: int) -> list[dict[str, object]]:
             "ORDER BY MAX(t.expires_at) DESC, t.client_id",
             (user_id,),
         )
-        columnas = [d[0] for d in cur.description]
-        return [dict(zip(columnas, fila, strict=True)) for fila in cur.fetchall()]
+        return rows_to_dicts(cur)
 
 
 #: Pasadas de :func:`revocar_de_usuario`: cada una solo existe si un canje

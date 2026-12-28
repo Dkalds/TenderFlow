@@ -34,7 +34,7 @@ def test_el_relleno_y_el_enmascarado_no_llegan_como_clave(nifs_al_sql: list[str 
             "nombre": ["Norte SL", "Sur SL", "Este SL", "Oeste SL"],
             "nif": ["0", "*****0413**", "N/A", "B12345674"],  # pragma: allowlist secret
         }
-    )
+    ).reindex(columns=competitors._COLUMNAS)
 
     preparado = competitors._prepare_company_identity(filas)
 

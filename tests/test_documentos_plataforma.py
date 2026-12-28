@@ -648,7 +648,7 @@ def test_cada_peticion_al_origen_va_al_host_de_su_portal(monkeypatch):
         return b""
 
     monkeypatch.setattr(dp, "_obtener", obtener)
-    pedir = dp._obtener_origen_con_tope(lambda: 30.0)
+    pedir = dp._obtener_con_tope(lambda: 30.0)
 
     pedir(_FICHA_NAVARRA, None)
     pedir(dp._API_ANDALUCIA, b"{}")
@@ -1773,7 +1773,7 @@ def test_el_historico_de_agregadas_no_relee_las_fichas_en_cada_mes(monkeypatch):
 
     monkeypatch.setattr("scraper.documentos_plataforma.completar_documentos_andalucia", completar)
 
-    PlacspAgregadasHistorico(2026, 9, ya_existe=lambda _id: False).completar_documentos()
+    PlacspAgregadasHistorico(2026, 9).completar_documentos()
 
 
 def test_el_conector_pscp_acota_el_paso_con_su_presupuesto(monkeypatch):

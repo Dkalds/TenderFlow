@@ -421,19 +421,3 @@ def test_un_perfil_no_tapa_al_que_si_cubre_el_requisito(exige: dict[str, int], g
     item = _item(facts, capacidad, "team_requirements")
     assert item.veredicto == "cumple"
     assert item.dato_organizacion.startswith(f"{gana}:")
-
-
-@pytest.mark.parametrize(
-    ("valor", "esperada"),
-    [
-        ("2026-11-15", date(2026, 11, 15)),
-        ("2026-11-15T14:00:00", date(2026, 11, 15)),
-        (None, None),
-        ("", None),
-        ("sin fecha", None),
-    ],
-)
-def test_fecha_de_plazo_lee_el_dia_o_nada(valor: object, esperada: date | None) -> None:
-    from services.go_no_go import fecha_de_plazo
-
-    assert fecha_de_plazo(valor) == esperada

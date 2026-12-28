@@ -1,6 +1,6 @@
 """Tests del retrieval híbrido (plan Pliegos+RAG, F9 — cierra la deuda F3b).
 
-``PgTsBackend.hybrid_search_docs`` requiere Postgres+pgvector real para un
+``hybrid_search_docs`` requiere Postgres+pgvector real para un
 test de integración genuino (no disponible en este entorno); aquí se
 verifica la construcción de la query con una conexión falsa que captura
 SQL/params — mismo patrón que los tests de migraciones dialect-guarded
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 
-from db.search_backend import RRF_K, PgTsBackend, _to_pg_vector_literal
+from db.search_backend import RRF_K, _to_pg_vector_literal, hybrid_search_docs
 from db.sql_fragments import tecnologia_en_csv_sql
 
 # ── _to_pg_vector_literal ────────────────────────────────────────────────
@@ -32,6 +32,9 @@ class TestToPgVectorLiteral:
 
 
 class _FakeCursor:
+    # Las columnas del SELECT que las pruebas leen por nombre: id_externo y chunks.
+    description = (("id_externo",), *((f"c{i}",) for i in range(1, 11)), ("chunks",))
+
     def __init__(self, rows: list[tuple]) -> None:
         self._rows = rows
 
@@ -76,7 +79,7 @@ def _row(id_externo: str, rrf: float, chunks) -> tuple:
 class TestHybridSearchDocsQueryConstruction:
     def test_sql_contains_rrf_formula_and_ctes(self):
         conn = _FakeConn(rows=[])
-        PgTsBackend().hybrid_search_docs(conn, "sap basis", [0.1, 0.2], limit=5)
+        hybrid_search_docs("sap basis", [0.1, 0.2], conn=conn, limit=5)
 
         assert "1.0 / (%s + rnk)" in conn.last_sql
         assert "fts_ranked" in conn.last_sql
@@ -88,7 +91,7 @@ class TestHybridSearchDocsQueryConstruction:
         conn = _FakeConn(rows=[])
         query = "sap basis"
         embedding = [0.1, 0.2, 0.3]
-        PgTsBackend().hybrid_search_docs(conn, query, embedding, limit=7, candidate_k=30)
+        hybrid_search_docs(query, embedding, conn=conn, limit=7, candidate_k=30)
 
         qvec = _to_pg_vector_literal(embedding)
         assert conn.last_params == [
@@ -104,8 +107,8 @@ class TestHybridSearchDocsQueryConstruction:
 
     def test_param_order_with_ccaa_and_tecnologia_filters(self):
         conn = _FakeConn(rows=[])
-        PgTsBackend().hybrid_search_docs(
-            conn, "q", [0.1], ccaa="Madrid", tecnologia="SAP", limit=5, candidate_k=20
+        hybrid_search_docs(
+            "q", [0.1], conn=conn, ccaa="Madrid", tecnologia="SAP", limit=5, candidate_k=20
         )
 
         assert conn.last_params[:4] == ["q", "q", "Madrid", "SAP"]
@@ -123,7 +126,7 @@ class TestHybridSearchDocsQueryConstruction:
         filtro.
         """
         conn = _FakeConn(rows=[])
-        PgTsBackend().hybrid_search_docs(conn, "q", [0.1], tecnologia="SAP, ORACLE")
+        hybrid_search_docs("q", [0.1], conn=conn, tecnologia="SAP, ORACLE")
 
         assert conn.last_params[:4] == ["q", "q", "SAP", "ORACLE"]
         assert tecnologia_en_csv_sql("l.tecnologia", n=2) in conn.last_sql
@@ -133,7 +136,7 @@ class TestHybridSearchDocsQueryConstruction:
         chunks = [{"chunk_id": 1, "chunk_index": 0, "texto": "fragmento"}]
         conn = _FakeConn(rows=[_row("EXP-1", 0.032, chunks)])
 
-        docs = PgTsBackend().hybrid_search_docs(conn, "q", [0.1])
+        docs = hybrid_search_docs("q", [0.1], conn=conn)
 
         assert len(docs) == 1
         assert docs[0]["id_externo"] == "EXP-1"
@@ -144,7 +147,7 @@ class TestHybridSearchDocsQueryConstruction:
         chunks_json = json.dumps([{"chunk_id": 2, "chunk_index": 1, "texto": "otro"}])
         conn = _FakeConn(rows=[_row("EXP-2", 0.02, chunks_json)])
 
-        docs = PgTsBackend().hybrid_search_docs(conn, "q", [0.1])
+        docs = hybrid_search_docs("q", [0.1], conn=conn)
 
         assert docs[0]["chunks"] == [{"chunk_id": 2, "chunk_index": 1, "texto": "otro"}]
 
@@ -152,7 +155,7 @@ class TestHybridSearchDocsQueryConstruction:
         """LEFT JOIN sin match vectorial (solo FTS) -> chunks NULL en SQL."""
         conn = _FakeConn(rows=[_row("EXP-3", 0.016, None)])
 
-        docs = PgTsBackend().hybrid_search_docs(conn, "q", [0.1])
+        docs = hybrid_search_docs("q", [0.1], conn=conn)
 
         assert docs[0]["chunks"] == []
 
@@ -160,7 +163,7 @@ class TestHybridSearchDocsQueryConstruction:
         """Fail-open: extensión/tabla ausente no debe propagar la excepción."""
         conn = _FakeConn(raises=RuntimeError("relation documento_chunks does not exist"))
 
-        docs = PgTsBackend().hybrid_search_docs(conn, "q", [0.1])
+        docs = hybrid_search_docs("q", [0.1], conn=conn)
 
         assert docs == []
 
@@ -168,7 +171,7 @@ class TestHybridSearchDocsQueryConstruction:
         """El orden lo da la SQL (ORDER BY rrf_score DESC); el wrapper Python
         no reordena -- solo verificamos que preserva el orden de las filas."""
         conn = _FakeConn(rows=[_row("EXP-A", 0.05, None), _row("EXP-B", 0.03, None)])
-        docs = PgTsBackend().hybrid_search_docs(conn, "q", [0.1])
+        docs = hybrid_search_docs("q", [0.1], conn=conn)
         assert [d["id_externo"] for d in docs] == ["EXP-A", "EXP-B"]
 
 
@@ -211,7 +214,7 @@ class TestFiltrosEnLasDosListas:
         from db.repositories.base import ambito_busqueda_sql
 
         conn = _FakeConn(rows=[])
-        PgTsBackend().hybrid_search_docs(conn, "q", [0.1], **_FILTROS)
+        hybrid_search_docs("q", [0.1], conn=conn, **_FILTROS)
 
         clausulas, _ = ambito_busqueda_sql("l", **_FILTROS)
         fts = _cte(conn.last_sql, "fts_ranked")
@@ -224,15 +227,15 @@ class TestFiltrosEnLasDosListas:
     def test_sin_filtros_el_lado_vectorial_no_toca_licitaciones(self):
         """Sin filtros la consulta es la de siempre: ni un JOIN de más."""
         conn = _FakeConn(rows=[])
-        PgTsBackend().hybrid_search_docs(conn, "q", [0.1])
+        hybrid_search_docs("q", [0.1], conn=conn)
 
         assert "licitaciones" not in _cte(conn.last_sql, "vec_ranked")
 
     def test_orden_de_parametros_con_filtros(self):
         conn = _FakeConn(rows=[])
         embedding = [0.1, 0.2]
-        PgTsBackend().hybrid_search_docs(
-            conn, "q", embedding, ccaa=["Madrid"], tecnologia=["SAP"], limit=5, candidate_k=20
+        hybrid_search_docs(
+            "q", embedding, conn=conn, ccaa=["Madrid"], tecnologia=["SAP"], limit=5, candidate_k=20
         )
 
         qvec = _to_pg_vector_literal(embedding)
@@ -257,8 +260,8 @@ class TestFiltrosEnLasDosListas:
 
         conn = _FakeConn(rows=[])
         embedding = [0.1, 0.2]
-        PgTsBackend().hybrid_search_docs(
-            conn, "q", embedding, tecnologia=["SAP"], limit=5, candidate_k=20, alpha=0.7
+        hybrid_search_docs(
+            "q", embedding, conn=conn, tecnologia=["SAP"], limit=5, candidate_k=20, alpha=0.7
         )
 
         w_fts, w_vec = fusion_weights(0.7)
@@ -282,10 +285,8 @@ class TestFiltrosEnLasDosListas:
     def test_el_csv_y_la_lista_dan_la_misma_consulta(self):
         """``/ask`` manda listas; otros llamantes, el CSV de la barra de ámbito."""
         csv, lista = _FakeConn(rows=[]), _FakeConn(rows=[])
-        PgTsBackend().hybrid_search_docs(csv, "q", [0.1], ccaa="Madrid", tecnologia="SAP, ORACLE")
-        PgTsBackend().hybrid_search_docs(
-            lista, "q", [0.1], ccaa=["Madrid"], tecnologia=["SAP", "ORACLE"]
-        )
+        hybrid_search_docs("q", [0.1], conn=csv, ccaa="Madrid", tecnologia="SAP, ORACLE")
+        hybrid_search_docs("q", [0.1], conn=lista, ccaa=["Madrid"], tecnologia=["SAP", "ORACLE"])
 
         assert csv.last_sql == lista.last_sql
         assert csv.last_params == lista.last_params

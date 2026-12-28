@@ -25,6 +25,8 @@ import pandas as pd
 import pytest
 
 from services.analytics import organo_detail as od
+from services.analytics._comun import to_repo_filters
+from services.analytics.corte import recortar_por_dia
 from services.analytics.organo_detail import OrganoDetailFilters, get_organo_detail
 
 ORGANO = "ORG RANKING"
@@ -58,8 +60,7 @@ def test_el_corte_saca_entera_la_fecha_que_parte_el_tope() -> None:
         _fila("C", "2026-05-01"),
         _fila("D", "2026-05-01"),
     ]
-    with patch.object(od, "TOPE_RANKING", 3):
-        filas, corte = od._recortar(leidas)
+    filas, corte = recortar_por_dia(leidas, "fecha_publicacion", 3)
     assert [f["id_externo"] for f in filas] == ["A", "B"]
     assert corte == "2026-05-01"
 
@@ -74,23 +75,20 @@ def test_el_corte_es_por_dia_aunque_el_dia_llegue_en_dos_formatos() -> None:
         _fila("C", "2026-05-01"),
         _fila("D", "2026-05-01"),
     ]
-    with patch.object(od, "TOPE_RANKING", 3):
-        filas, corte = od._recortar(leidas)
+    filas, corte = recortar_por_dia(leidas, "fecha_publicacion", 3)
     assert [f["id_externo"] for f in filas] == ["A"]
     assert corte == "2026-05-01"
 
 
 def test_con_el_corte_en_una_fila_con_hora_el_corte_es_su_dia() -> None:
     leidas = [_fila("A", "2026-05-03"), _fila("B", "2026-05-01T18:00:00+00:00")]
-    with patch.object(od, "TOPE_RANKING", 1):
-        filas, corte = od._recortar(leidas)
+    filas, corte = recortar_por_dia(leidas, "fecha_publicacion", 1)
     assert ([f["id_externo"] for f in filas], corte) == (["A"], "2026-05-01")
 
 
 def test_con_el_corte_en_las_sin_fecha_quedan_todas_las_fechadas() -> None:
     leidas = [_fila("A", "2026-05-03"), _fila("B", None), _fila("C", None)]
-    with patch.object(od, "TOPE_RANKING", 2):
-        filas, corte = od._recortar(leidas)
+    filas, corte = recortar_por_dia(leidas, "fecha_publicacion", 2)
     assert [f["id_externo"] for f in filas] == ["A"]
     assert corte is None
 
@@ -224,9 +222,7 @@ def test_paridad_con_el_calculo_en_pandas(
     nuevo = get_organo_detail(organo, filtros)
     with patch.object(od._repo, "licitaciones_por_organo", side_effect=_proyeccion_antigua):
         con_la_proyeccion_antigua = get_organo_detail(organo, filtros)
-    referencia = _referencia_pandas(
-        _proyeccion_antigua(organo, od._to_repo_filters(filtros), limite=0)
-    )
+    referencia = _referencia_pandas(_proyeccion_antigua(organo, to_repo_filters(filtros), limite=0))
 
     assert nuevo.ranking_truncado is False
     assert nuevo.kpis.total_licitaciones == referencia["total"] > 0

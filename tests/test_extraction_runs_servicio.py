@@ -11,7 +11,10 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from services.extraction_runs import load_runs, persist_run
+from db.repositories.extraction_runs import ExtractionRunRepository
+from services.extraction_runs import load_runs
+
+persist_run = ExtractionRunRepository().persist_run
 
 
 def _run(run_id: str, started_at: str, **cambios: Any) -> dict[str, Any]:

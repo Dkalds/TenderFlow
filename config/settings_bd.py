@@ -14,7 +14,7 @@ import os
 import warnings
 from typing import Self
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 
 from config.settings_entorno import EntornoSettings
 
@@ -84,7 +84,7 @@ class BaseDatosSettings(EntornoSettings):
     DB_CONNECT_TIMEOUT: int = 10
 
     # ── Base de datos ─────────────────────────────────────────────────────
-    DB_POOL_SIZE: int = 5
+    DB_POOL_SIZE: int = Field(default=5, ge=1)
     # Segundos de espera por una conexión libre antes de fallar. Sin este
     # límite del lado cliente, una petición espera indefinidamente cuando el
     # pool está agotado y la saturación se manifiesta como cuelgue, no como
@@ -108,8 +108,8 @@ class BaseDatosSettings(EntornoSettings):
     # `DB_POOL_SIZE`/`DB_READ_POOL_SIZE`, que siguen siendo el techo. Que una
     # conexión ociosa de estas no se entregue muerta lo garantiza la
     # verificación por checkout de `db/connection.py::_make_pg_check`.
-    DB_POOL_MIN_SIZE: int = 2
-    DB_READ_POOL_MIN_SIZE: int = 4
+    DB_POOL_MIN_SIZE: int = Field(default=2, ge=1)
+    DB_READ_POOL_MIN_SIZE: int = Field(default=4, ge=1)
 
     # ── Núcleo tipado (T2, v133) ────────────────────────────────────────────
     # Lectura de las columnas sombra (`fecha_publicacion_ts`, `fecha_limite_ts`,
@@ -136,22 +136,6 @@ class BaseDatosSettings(EntornoSettings):
     # `scripts/check_follows_paridad.py` dé cero diferencias en producción.
     # Las escrituras no dependen de esto: la doble escritura ya está activa.
     FOLLOWS_LECTURA: bool = False
-
-    @field_validator("DB_POOL_SIZE", mode="before")
-    @classmethod
-    def _validate_pool_size(cls, v: object) -> int:
-        val = int(str(v))
-        if val < 1:
-            raise ValueError("DB_POOL_SIZE debe ser >= 1")
-        return val
-
-    @field_validator("DB_POOL_MIN_SIZE", "DB_READ_POOL_MIN_SIZE", mode="before")
-    @classmethod
-    def _validate_pool_min_size(cls, v: object) -> int:
-        val = int(str(v))
-        if val < 1:
-            raise ValueError("DB_POOL_MIN_SIZE y DB_READ_POOL_MIN_SIZE deben ser >= 1")
-        return val
 
     @model_validator(mode="after")
     def _relax_batch_statement_timeout(self) -> Self:
@@ -259,14 +243,14 @@ class BaseDatosSettings(EntornoSettings):
         is_remote = host not in _LOCAL_DB_HOSTS
         enforce = is_prod or is_remote
         sslmode = _extract_sslmode(url)
+        reason = (
+            "en ENV=prod/staging"
+            if is_prod
+            else f"apuntando a un host remoto ({host}), sea cual sea ENV"
+        )
 
         if sslmode is None:
             if enforce:
-                reason = (
-                    "en ENV=prod/staging"
-                    if is_prod
-                    else f"apuntando a un host remoto ({host}), sea cual sea ENV"
-                )
                 raise ValueError(
                     f"DATABASE_URL no especifica sslmode {reason}. Añade "
                     "'?sslmode=verify-full' (con DATABASE_SSL_ROOT_CERT) para exigir "
@@ -282,11 +266,6 @@ class BaseDatosSettings(EntornoSettings):
         insecure = {"disable", "allow", "prefer"}
         if sslmode in insecure:
             if enforce:
-                reason = (
-                    "en ENV=prod/staging"
-                    if is_prod
-                    else f"apuntando a un host remoto ({host}), sea cual sea ENV"
-                )
                 raise ValueError(
                     f"DATABASE_URL usa sslmode={sslmode!r}, que no garantiza TLS, {reason}. "
                     "Usa 'verify-full' (recomendado) o al menos 'require'."

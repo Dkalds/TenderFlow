@@ -98,15 +98,15 @@ class _Repo:
         self.sin_texto.append((estado, error))
         return True
 
-    def buscar_por_palabras(self, organization_id: int, terminos: Any, **_: object) -> list[Any]:
+    def buscar_por_palabras_lote(self, organization_id: int, terminos: list[Any]) -> list[Any]:
         self.busquedas.append("palabras")
-        return []
+        return [[] for _ in terminos]
 
-    def buscar_por_significado(
-        self, organization_id: int, embedding: Any, **_: object
+    def buscar_por_significado_lote(
+        self, organization_id: int, embeddings: list[Any], **_: object
     ) -> list[Any]:
         self.busquedas.append("significado")
-        return []
+        return [[] for _ in embeddings]
 
 
 class _Almacen:
@@ -182,7 +182,7 @@ def _indexar(repo: _Repo, extraer: Any, *, almacen: _Almacen | None = None, **kw
 
 
 def test_solo_es_indexable_lo_que_se_adjunta_y_se_sabe_leer() -> None:
-    from scraper.document_fetcher import supported_content_types
+    from scraper._document_extractors import supported_content_types
 
     assert set(adjuntos.TIPOS_PERMITIDOS) >= memoria.TIPOS_INDEXABLES
     assert supported_content_types() >= memoria.TIPOS_INDEXABLES

@@ -91,6 +91,7 @@ def test_el_scoring_marca_el_organo(tmp_db: tuple[ModuleType, Path]) -> None:
 
     from db.repositories.tasas_anulacion import recalcular
     from services.analytics import scoring as sc_mod
+    from services.analytics._scoring_core import tasa_anulacion
 
     _sembrar()
     recalcular(desde_iso=_DESDE)
@@ -102,5 +103,5 @@ def test_el_scoring_marca_el_organo(tmp_db: tuple[ModuleType, Path]) -> None:
     )
     tasas = sc_mod._load_tasas_anulacion(df)
     assert tasas is not None
-    assert sc_mod.tasa_anulacion(_ORGANO, "72260000", tasas) == (0.4, 10)
-    assert sc_mod.tasa_anulacion("Diputación Cumplidora", "72", tasas) == (0.0, 10)
+    assert tasa_anulacion(_ORGANO, "72260000", tasas) == (0.4, 10)
+    assert tasa_anulacion("Diputación Cumplidora", "72", tasas) == (0.0, 10)

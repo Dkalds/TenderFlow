@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
  * Cabecera de columna de tabla: el único rótulo de la consola que va en
  * versal. Sans, 11 px, seminegrita, con un tracking corto (0,04em) que abre la
  * versal lo justo. Es `TableHead`, y lo usan también las tablas hechas a mano
- * (`<th className={CABECERA_COLUMNA}>`) y las cabeceras de lista que imitan una
+ * (`Th`) y las cabeceras de lista que imitan una
  * tabla. Si la cabecera es un `<button>` (ordenable), la clase va en el botón:
  * el navegador pone `text-transform: none` a los botones y no la heredan.
  *
@@ -50,6 +50,11 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   );
 }
 
+/** `<th>` de columna de las tablas hechas a mano: el rótulo, sin el alto ni el relleno de `TableHead`. */
+function Th({ className, ...props }: React.ComponentProps<"th">) {
+  return <th scope="col" className={cn(CABECERA_COLUMNA, className)} {...props} />;
+}
+
 function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   return (
     <th
@@ -92,4 +97,4 @@ function TableCaption({ className, ...props }: React.ComponentProps<"caption">) 
   return <caption className={cn("text-tf-meta text-muted-foreground mt-4", className)} {...props} />;
 }
 
-export { Table, TableHeader, TableBody, TableHead, TableRow, TableCell, TableCaption };
+export { Table, TableHeader, TableBody, TableHead, TableRow, TableCell, TableCaption, Th };

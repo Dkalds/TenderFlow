@@ -420,15 +420,6 @@ _LEGITIMATE_SWEEPS: frozenset[str] = frozenset(
         # que se investigó, la cola y el recuento para volver a firmar la
         # cabecera. Solo la llama `scripts/verify_audit_chain.py`; sin ruta HTTP.
         "db/audit.py::reconocer_rotura",
-        # log_action() repite inline la misma lectura de la cola de la cadena
-        # que _assert_or_bootstrap_chain_state() (rama de fallback cuando
-        # `audit_chain_state` todavía no existe, p. ej. BD pre-migración de
-        # ese estado): `SELECT this_hash FROM audit_log ORDER BY id DESC
-        # LIMIT 1`. Mismo razonamiento -- integridad de la cadena global, no
-        # dato de un usuario. Detectado por este mismo test al ejecutarlo
-        # (no estaba en el análisis manual previo): confirma que el escaneo
-        # tiene dientes incluso para el propio autor del test.
-        "db/audit.py::_escribir",
         # Rastro de auditoría **de una organización** (GET /organizations/{id}/
         # audit). Es un barrido por organización y no por usuario, y tiene que
         # serlo: el propietario de un espacio compartido pide ver quién invitó,

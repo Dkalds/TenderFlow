@@ -2,9 +2,8 @@
 
 import { Aviso, PanelError } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CABECERA_COLUMNA } from "@/components/ui/table";
+import { Th } from "@/components/ui/table";
 import { type CeldaComparacion, type FilaComparacion, useCompararFichas } from "@/hooks/use-comparar-fichas";
-import { cn } from "@/lib/utils";
 
 /**
  * F2.8 — tabla de las familias de la ficha de dos o tres expedientes.
@@ -106,12 +105,10 @@ export function ComparacionFichasTabla({
           <caption className="sr-only">Comparación de las fichas del pliego, familia a familia</caption>
           <thead>
             <tr className="border-border border-b">
-              <th scope="col" className={cn(CABECERA_COLUMNA, "py-2 pr-3 text-left")}>
-                Familia
-              </th>
+              <Th className="py-2 pr-3 text-left">Familia</Th>
               {columnas.map((id) => (
                 // El nombre del expediente no es un rótulo de columna sino un
-                // dato: va en frase, sin la versal de `CABECERA_COLUMNA`.
+                // dato: va en frase, sin la versal de `Th`.
                 <th key={id} scope="col" className="text-tf-meta py-2 pr-3 text-left font-semibold">
                   <span className="line-clamp-2">{nombre(id)}</span>
                 </th>

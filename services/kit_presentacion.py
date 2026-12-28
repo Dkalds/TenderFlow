@@ -52,19 +52,6 @@ log = get_logger(__name__)
 
 _repo = PursuitRepository()
 
-__all__ = [
-    "EstadoFicha",
-    "ItemKit",
-    "KitPresentacion",
-    "TipoPlantilla",
-    "anotar_tarea",
-    "construir_kit",
-    "marcar_item",
-    "nombra_plantilla",
-    "plantilla_de",
-    "reducir_eventos",
-]
-
 #: Orden de los sobres tal como se preparan. El A se hace una vez y se
 #: reutiliza; el C se escribe para cada licitación. Presentarlos en otro orden
 #: —o alfabético— rompe el orden de ataque real.

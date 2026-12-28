@@ -162,15 +162,13 @@ def test_claim_y_complete_channel_emiten_lease_y_cierre(monkeypatch: pytest.Monk
     mod.complete_channel(99, "webhook")
     sql_complete, params_complete = consultas[1]
     assert "SET completed_at = %s, lease_until = NULL, lease_token = NULL" in sql_complete
-    assert "AND completed_at IS NULL AND lease_token = %s" in sql_complete
-    assert params_complete == (t0.isoformat(), 99, "webhook", token_webhook)
+    reclamo_propio = "AND completed_at IS NULL AND (%s::text IS NULL OR lease_token = %s)"
+    assert reclamo_propio in sql_complete
+    assert params_complete == (t0.isoformat(), 99, "webhook", token_webhook, token_webhook)
 
-    # Sin token en contexto (llamada manual) solo exige completed_at IS NULL.
+    # Sin token en contexto (llamada manual) el NULL desactiva esa condición.
     mod.complete_channel(100, "webhook")
-    sql_complete_manual, params_complete_manual = consultas[2]
-    assert "AND completed_at IS NULL" in sql_complete_manual
-    assert "lease_token = %s" not in sql_complete_manual
-    assert params_complete_manual == (t0.isoformat(), 100, "webhook")
+    assert consultas[2][1] == (t0.isoformat(), 100, "webhook", None, None)
 
     # 3. release_channel con token exige AND lease_token = %s y AND completed_at IS NULL.
     assert mod.claim_channel(101, "digest", lease_seconds=60) is True
@@ -179,8 +177,8 @@ def test_claim_y_complete_channel_emiten_lease_y_cierre(monkeypatch: pytest.Monk
     sql_rel_del, params_rel_del = consultas[4]
     sql_rel_reopen, params_rel_reopen = consultas[5]
     assert "DELETE FROM domain_event_dispatches" in sql_rel_del
-    assert "AND completed_at IS NULL AND lease_token = %s" in sql_rel_del
-    assert params_rel_del == (101, "digest", token_digest)
+    assert reclamo_propio in sql_rel_del
+    assert params_rel_del == (101, "digest", token_digest, token_digest)
     assert "UPDATE domain_events SET dispatched_at = NULL" in sql_rel_reopen
     assert params_rel_reopen == (101,)
 

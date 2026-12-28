@@ -556,28 +556,16 @@ def _run_facts_phase(
                 licitacion_id,
                 model=settings.PLIEGO_FACTS_MODEL,
             )
-        except LLMAuthError as exc:
+        except (LLMAuthError, LLMModelUnavailableError) as exc:
             # Del run #50 (2026-08-31) al #60 (2026-09-10) cada licitación del
             # lote repitió el mismo 401 y quedó con su ficha en `failed`, que la
-            # manda al final de la cola de pendientes. Cortando aquí solo paga una.
+            # manda al final de la cola de pendientes; el run #72 (2026-09-22)
+            # hizo lo mismo con un modelo retirado. Cortando aquí solo paga una.
             counts["error"] += 1
-            counts["credencial_rechazada"] = str(exc)
+            auth = isinstance(exc, LLMAuthError)
+            counts["credencial_rechazada" if auth else "modelo_no_disponible"] = str(exc)
             log.error(
-                "documentos_facts_auth_rejected",
-                licitacion_id=licitacion_id,
-                pendientes_sin_procesar=len(pendientes) - posicion,
-                error=str(exc),
-            )
-            break
-        except LLMModelUnavailableError as exc:
-            # El run #72 (2026-09-22) pidió las 25 fichas del lote a un modelo
-            # que NVIDIA había retirado el día antes, y las 25 acabaron en
-            # `failed` con «El extractor no devolvió un objeto JSON». Mismo
-            # corte que con la key: el modelo no va a volver a mitad de lote.
-            counts["error"] += 1
-            counts["modelo_no_disponible"] = str(exc)
-            log.error(
-                "documentos_facts_model_unavailable",
+                "documentos_facts_llm_corte",
                 licitacion_id=licitacion_id,
                 pendientes_sin_procesar=len(pendientes) - posicion,
                 error=str(exc),
@@ -810,15 +798,11 @@ def _run_resumen_pregen_phase(limit: int = _RESUMEN_PREGEN_BATCH_SIZE) -> dict[s
             break
         try:
             resultado = pregenerar_resumen(id_externo, model=settings.RESUMEN_PREGEN_MODEL)
-        except LLMAuthError as exc:
+        except (LLMAuthError, LLMModelUnavailableError) as exc:
             counts["error"] += 1
-            counts["credencial_rechazada"] = str(exc)
-            log.error("resumen_pregen_auth_rejected", id_externo=id_externo, error=str(exc))
-            break
-        except LLMModelUnavailableError as exc:
-            counts["error"] += 1
-            counts["modelo_no_disponible"] = str(exc)
-            log.error("resumen_pregen_model_unavailable", id_externo=id_externo, error=str(exc))
+            auth = isinstance(exc, LLMAuthError)
+            counts["credencial_rechazada" if auth else "modelo_no_disponible"] = str(exc)
+            log.error("resumen_pregen_llm_corte", id_externo=id_externo, error=str(exc))
             break
         except Exception as exc:
             counts["error"] += 1

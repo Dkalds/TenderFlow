@@ -18,7 +18,7 @@ def test_ventana_de_doce_meses_incluye_el_actual():
     assert MESES_TENDENCIA == 12
     assert inicio_ventana_tendencia(datetime(2026, 9, 19, tzinfo=UTC)) == "2025-10-01"
     assert inicio_ventana_tendencia(datetime(2026, 1, 5, tzinfo=UTC)) == "2025-02-01"
-    assert inicio_ventana_tendencia(datetime(2026, 12, 31, tzinfo=UTC), meses=1) == "2026-12-01"
+    assert inicio_ventana_tendencia(datetime(2026, 12, 31, tzinfo=UTC)) == "2026-01-01"
 
 
 class _RepoFalso:

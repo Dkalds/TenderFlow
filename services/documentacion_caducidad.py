@@ -22,11 +22,11 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterable
-from datetime import date, datetime
+from datetime import date, timedelta
 from typing import Final
 
 from observability.logging import get_logger
-from shared.dates import hoy_peninsular
+from shared.dates import a_fecha, hoy_peninsular
 from shared.dto import (
     EstadoVigencia,
     OrganizationCertification,
@@ -166,16 +166,6 @@ def _documento_id(organization_id: int, clave: str, vigente_hasta: date) -> str:
     return hashlib.sha256(crudo.encode("utf-8")).hexdigest()[:16]
 
 
-def _a_fecha(valor: object) -> date | None:
-    if isinstance(valor, datetime):
-        return valor.date()
-    if isinstance(valor, date):
-        return valor
-    if isinstance(valor, str) and valor:
-        return date.fromisoformat(valor[:10])
-    return None
-
-
 def _quienes_renuevan(organization_id: int, cache: dict[int, list[int]]) -> list[int]:
     """Owner y admin activos: quienes pueden cambiar el perfil y renovar."""
     if organization_id not in cache:
@@ -201,8 +191,6 @@ def emitir_avisos_de_caducidad(hoy: date | None = None) -> int:
     activos) no escribe evento: no habría destinatario y la fila solo
     engordaría la cola.
     """
-    from datetime import timedelta
-
     from db.events import append_domain_event, get_events
     from db.repositories.organization_capabilities import OrganizationCapabilitiesRepository
 
@@ -212,7 +200,7 @@ def emitir_avisos_de_caducidad(hoy: date | None = None) -> int:
     for fila in OrganizationCapabilitiesRepository().documentos_que_caducan_hasta(
         dia + timedelta(days=HORIZONTE_DIAS)
     ):
-        vigente_hasta = _a_fecha(fila.get("vigente_hasta"))
+        vigente_hasta = a_fecha(fila.get("vigente_hasta"))
         umbral = umbral_cruzado(vigente_hasta, dia)
         if vigente_hasta is None or umbral is None:
             continue

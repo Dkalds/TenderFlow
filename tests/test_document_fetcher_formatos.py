@@ -29,18 +29,21 @@ import pybreaker
 import pytest
 
 import scraper.document_fetcher as df
-from scraper.document_fetcher import (
+from scraper._document_extractors import (
+    _PARRAFOS_POR_PAGINA_LOGICA,
     CONTENT_TYPE_DOCX,
     CONTENT_TYPE_ODT,
     CONTENT_TYPE_PDF,
     CONTENT_TYPE_ZIP,
     DocumentFetchError,
     UnsupportedDocumentError,
+    supported_content_types,
+)
+from scraper.document_fetcher import (
     _extract_paginas,
     fetch_and_extract,
     ocr_binario,
     reextract_from_blob,
-    supported_content_types,
 )
 from shared.object_store import (
     document_blob_key,
@@ -119,7 +122,7 @@ class TestFormatosSoportados:
     def test_la_pagina_logica_agrupa_el_numero_declarado_de_parrafos(self):
         """La convención del módulo es lo que ancla los offsets: se fija aquí."""
         paginas = _extract_paginas(_fixture("pliego.docx"), CONTENT_TYPE_DOCX)
-        assert paginas[0].texto.count("\n") + 1 == df._PARRAFOS_POR_PAGINA_LOGICA
+        assert paginas[0].texto.count("\n") + 1 == _PARRAFOS_POR_PAGINA_LOGICA
 
     def test_zip_expande_los_pdf_y_docx_de_dentro(self):
         paginas = _extract_paginas(_fixture("adjuntos.zip"), CONTENT_TYPE_ZIP)
@@ -630,7 +633,7 @@ class TestRetencionDeBinarios:
             actualizacion="2020-01-01T00:00:00+00:00",
         )
 
-        resultado = _purgar_binarios_expedientes_cerrados(apply=True)
+        resultado = _purgar_binarios_expedientes_cerrados()
 
         assert resultado == {"candidatos": 1, "borrados": 1, "claves_olvidadas": 1}
         assert almacen_ficheros.get(clave) is None
@@ -653,7 +656,7 @@ class TestRetencionDeBinarios:
             actualizacion="2026-09-01T00:00:00+00:00",
         )
 
-        assert _purgar_binarios_expedientes_cerrados(apply=True)["candidatos"] == 0
+        assert _purgar_binarios_expedientes_cerrados()["candidatos"] == 0
 
     def test_la_clave_se_olvida_despues_de_borrar_el_objeto(self, repo, almacen_ficheros):
         from scheduler.jobs.retention_cleanup import _purgar_binarios_expedientes_cerrados
@@ -665,7 +668,7 @@ class TestRetencionDeBinarios:
             estado="RES",
             actualizacion="2019-05-05T00:00:00+00:00",
         )
-        _purgar_binarios_expedientes_cerrados(apply=True)
+        _purgar_binarios_expedientes_cerrados()
 
         fila = repo.get(doc["id"])
         assert fila is not None and fila["blob_key"] is None
@@ -684,7 +687,7 @@ class TestRetencionDeBinarios:
         # Mil meses: un cierre de 2020 queda dentro de plazo.
         monkeypatch.setattr(settings, "RETENTION_DOCUMENTO_BLOBS_MESES", 1000)
 
-        assert _purgar_binarios_expedientes_cerrados(apply=True)["candidatos"] == 0
+        assert _purgar_binarios_expedientes_cerrados()["candidatos"] == 0
         assert almacen_ficheros.get(clave) is not None
 
     def test_plazo_cero_desactiva_la_purga_en_vez_de_borrarlo_todo(
@@ -702,7 +705,7 @@ class TestRetencionDeBinarios:
         )
         monkeypatch.setattr(settings, "RETENTION_DOCUMENTO_BLOBS_MESES", 0)
 
-        assert _purgar_binarios_expedientes_cerrados(apply=True) == {
+        assert _purgar_binarios_expedientes_cerrados() == {
             "candidatos": 0,
             "borrados": 0,
             "claves_olvidadas": 0,
@@ -712,7 +715,7 @@ class TestRetencionDeBinarios:
     def test_sin_almacen_la_purga_no_hace_nada(self, repo):
         from scheduler.jobs.retention_cleanup import _purgar_binarios_expedientes_cerrados
 
-        assert _purgar_binarios_expedientes_cerrados(apply=True) == {
+        assert _purgar_binarios_expedientes_cerrados() == {
             "candidatos": 0,
             "borrados": 0,
             "claves_olvidadas": 0,

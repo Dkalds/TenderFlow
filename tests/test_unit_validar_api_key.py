@@ -14,7 +14,6 @@ import pytest
 from fastapi import BackgroundTasks, HTTPException
 
 import api.auth as auth
-from services.auth import ApiKeyRecord
 
 _CLAVE = "clave-de-prueba"
 _PASADO = "2000-01-01T00:00:00+00:00"
@@ -37,11 +36,17 @@ def clave(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
         hash_guardado: str | None = None,
         dueno: dict[str, Any] | None = _DUENO,
     ) -> None:
-        registro = ApiKeyRecord(key_id=3, user_id=user_id, expires_at=expires_at, scopes=scopes)
-        guardado = auth.hash_api_key(_CLAVE) if hash_guardado is None else hash_guardado
-        monkeypatch.setattr(auth.auth_service, "lookup_active_key", lambda _h: registro)
-        monkeypatch.setattr(auth.auth_service, "get_stored_hash", lambda _id: guardado)
-        monkeypatch.setattr(auth, "get_user_by_id", lambda _id: dueno)
+        fila = {
+            "id": 3,
+            "key_hash": auth.hash_api_key(_CLAVE) if hash_guardado is None else hash_guardado,
+            "expires_at": expires_at,
+            "user_id": user_id,
+            "scopes": scopes,
+            "organization_id": None,
+            "owner": dueno,
+            "concedido": True,
+        }
+        monkeypatch.setattr(auth._api_key_repo, "lookup_for_auth", lambda _h: fila)
         # Sin esto, la petición HTTP de abajo programa el UPDATE de `last_used`
         # contra la base que haya en el entorno.
         monkeypatch.setattr(auth.auth_service, "update_last_used", lambda _id: None)
@@ -69,7 +74,7 @@ def test_una_clave_valida_entra_con_su_dueno_y_sus_scopes(clave: Callable[..., N
 
 
 def test_una_clave_desconocida_es_401(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(auth.auth_service, "lookup_active_key", lambda _h: None)
+    monkeypatch.setattr(auth._api_key_repo, "lookup_for_auth", lambda _h: None)
 
     assert _estado() == 401
 
@@ -94,15 +99,6 @@ def test_un_hash_guardado_que_no_cuadra_es_401(clave: Callable[..., None], guard
     assert _estado() == 401
 
 
-def test_sin_hash_guardado_es_401(
-    clave: Callable[..., None], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    clave()
-    monkeypatch.setattr(auth.auth_service, "get_stored_hash", lambda _id: None)
-
-    assert _estado() == 401
-
-
 @pytest.mark.parametrize(("expires_at", "esperado"), [(_PASADO, 401), (_FUTURO, 200), (None, 200)])
 def test_una_clave_caducada_es_401(
     clave: Callable[..., None], expires_at: str | None, esperado: int
@@ -113,7 +109,7 @@ def test_una_clave_caducada_es_401(
 
 
 def test_la_clave_de_un_usuario_dado_de_baja_es_401(clave: Callable[..., None]) -> None:
-    """``get_user_by_id`` no devuelve a los desactivados: su clave muere con él."""
+    """La consulta no trae a los desactivados: su clave muere con él."""
     clave(dueno=None)
 
     assert _estado() == 401
@@ -246,5 +242,3 @@ def test_una_clave_caduca_entre_uno_y_trescientos_sesenta_y_cinco_dias(
         assert len(token) == 43
         assert insertadas[0]["prefix"] == token[:8]
         assert insertadas[0]["key_hash"] == auth.hash_api_key(token)
-        # `scripts/rotate_api_keys.py` imprime el hash con el alias `_hash_key`.
-        assert auth._hash_key(token) == insertadas[0]["key_hash"]

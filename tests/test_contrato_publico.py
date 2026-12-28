@@ -128,11 +128,11 @@ def test_no_hay_duplicados() -> None:
 
 def test_el_spec_publico_no_deja_referencias_colgando(schema: dict[str, Any]) -> None:
     """El fallo que sólo se ve al generar el cliente, o sea, en casa del cliente."""
-    from api.contrato_publico import _refs
+    from api.errors import referencias
 
     publico = filtrar_publico(schema)
     disponibles = set(publico["components"]["schemas"])
-    referidos = _refs(publico["paths"]) | _refs(publico["components"]["schemas"])
+    referidos = referencias(publico["paths"]) | referencias(publico["components"]["schemas"])
     colgando = sorted(referidos - disponibles)
     assert not colgando, (
         "El spec público referencia esquemas que no incluye: la poda de "

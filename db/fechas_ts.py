@@ -13,9 +13,9 @@ Este módulo es el punto único de:
 * **cómo** se traduce el texto (:func:`a_timestamptz`, reexportada de
   ``db.nucleo_tipado``: una sola regla para todas las sombras de fecha, con su
   gemela SQL ``nucleo_iso_a_timestamptz``);
-* la **escritura dual** de ``licitaciones`` (:func:`valores_lic`,
-  :func:`sombras_presentes`), que usa ``db/upsert.py``. Las demás tablas no la
-  necesitan: sus sombras las mantiene un trigger de ``v159``;
+* la **escritura dual** de ``licitaciones`` (:func:`valores_lic`), que usa
+  ``db/upsert.py``. Las demás tablas no la necesitan: sus sombras las mantiene
+  un trigger de ``v159``;
 * el **backfill** y su **verificación**, por lotes de clave primaria
   (:func:`rellenar_lote`, :func:`verificar_lote`), que orquesta
   ``scripts/backfill_fechas_ts.py``.
@@ -45,7 +45,6 @@ __all__ = [
     "detalle_verificacion",
     "rellenar_lote",
     "sombra",
-    "sombras_presentes",
     "sql_rellenar",
     "sql_verificar",
     "tabla",
@@ -126,27 +125,6 @@ LIC_COLUMNAS_UPSERT: tuple[str, ...] = (
 def valores_lic(data: Mapping[str, str | None]) -> list[datetime | None]:
     """Sombras de :data:`LIC_COLUMNAS_UPSERT` para una fila del upsert, en orden."""
     return [a_timestamptz(data.get(col)) for col in LIC_COLUMNAS_UPSERT]
-
-
-# `pg_attribute` y no `information_schema.columns`, por lo mismo que
-# `db.nucleo_tipado.sombras_disponibles`: corre en cada chunk del upsert.
-_SQL_COLUMNAS_PRESENTES = (
-    "SELECT count(*) FROM pg_catalog.pg_attribute "
-    "WHERE attrelid = to_regclass(%s) "
-    "AND attnum > 0 AND NOT attisdropped AND attname = ANY(%s)"
-)
-
-
-def sombras_presentes(c: _PgConnAdapter, nombre_tabla: str, columnas: tuple[str, ...]) -> bool:
-    """``True`` si existen las sombras de todas ``columnas`` en ``nombre_tabla``.
-
-    La escritura dual depende de esto y no de un flag: el código puede llegar a
-    producción antes que ``v159``, y un ``INSERT`` con columnas inexistentes
-    tumbaría la ingesta entera.
-    """
-    nombres = [sombra(col) for col in columnas]
-    fila = c.execute(_SQL_COLUMNAS_PRESENTES, (nombre_tabla, nombres)).fetchone()
-    return fila is not None and int(fila[0]) == len(nombres)
 
 
 # ── Backfill y verificación por lotes ────────────────────────────────────

@@ -6,9 +6,6 @@ import {
   CartesianGrid,
   Cell,
   LabelList,
-  ReferenceArea,
-  ReferenceLine,
-  ResponsiveContainer,
   Scatter,
   ScatterChart,
   Tooltip,
@@ -17,10 +14,11 @@ import {
   ZAxis,
 } from "recharts";
 import { ALTO_MAPA } from "@/components/charts/alturas";
-import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { CAJA_TOOLTIP } from "@/components/charts/chart-tooltip";
-import { HOLGURA_LOG, ladosDe, sinChoques } from "@/components/charts/cuadrantes";
+import { HOLGURA_LOG, sinChoques, type Cuadrante } from "@/components/charts/cuadrantes";
 import { etiquetaBurbuja } from "@/components/charts/etiqueta-burbuja";
+import { LienzoGrafico } from "@/components/charts/lienzo-grafico";
+import { marcasDeCuadrantes } from "@/components/charts/marcas-cuadrantes";
 import { formatCompactCurrency, formatCurrency, formatNumber } from "@/lib/utils";
 import { CHART_SERIES } from "@/lib/chart-colors";
 
@@ -50,7 +48,12 @@ const MONTH_LABELS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "S
 
 /* ── Mapa de compradores ───────────────────────────────────────── */
 
-const ETIQUETA_CUADRANTE = { fontSize: 11, className: "fill-muted-foreground" } as const;
+const CUADRANTES: Record<Cuadrante, string> = {
+  arribaDerecha: "Grandes compradores",
+  arribaIzquierda: "Pocos contratos, de importe alto",
+  abajoDerecha: "Muchos contratos, de importe bajo",
+  abajoIzquierda: "Compradores ocasionales",
+};
 
 /**
  * Cada órgano es un punto: licitaciones en horizontal, importe en vertical y el
@@ -78,115 +81,74 @@ export function OrganosMapaChart({
   const conMedianas = medianaCount != null && medianaImporte != null && medianaCount > 0 && medianaImporte > 0;
   const colocados = sinChoques(puntos, ({ count, importe }) => ({ x: Math.log10(count), y: Math.log10(importe) }));
   return (
-    <ChartErrorBoundary>
-      <ResponsiveContainer width="100%" height={ALTO_MAPA}>
-        <ScatterChart accessibilityLayer margin={{ top: 12, right: 28, bottom: 8, left: 8 }}>
-          <CartesianGrid />
-          {/* `allowDataOverflow` y dominio explícito, no `auto`: con `auto`,
+    <LienzoGrafico alto={ALTO_MAPA}>
+      <ScatterChart accessibilityLayer margin={{ top: 12, right: 28, bottom: 8, left: 8 }}>
+        <CartesianGrid />
+        {/* `allowDataOverflow` y dominio explícito, no `auto`: con `auto`,
               recharts añade un tick de 0 a un eje logarítmico. */}
-          <XAxis
-            type="number"
-            dataKey="count"
-            name="Licitaciones"
-            scale="log"
-            domain={HOLGURA_LOG}
-            allowDataOverflow
-            tick={{ fontSize: 11 }}
-            tickFormatter={(v: number) => formatNumber(v)}
-          />
-          <YAxis
-            type="number"
-            dataKey="importe"
-            name="Importe"
-            scale="log"
-            domain={HOLGURA_LOG}
-            allowDataOverflow
-            tick={{ fontSize: 11 }}
-            tickFormatter={(v: number) => formatCompactCurrency(v)}
-            width={72}
-          />
-          <ZAxis type="number" dataKey="medio" name="Importe medio" range={[60, 480]} />
-          {conMedianas && (
-            <>
-              <ReferenceArea
-                {...ladosDe("arribaDerecha", medianaCount, medianaImporte)}
-                fill={CHART_SERIES[0]}
-                fillOpacity={0.06}
-                stroke="none"
-                label={{
-                  value: "Grandes compradores",
-                  position: "insideTopRight",
-                  fontSize: 11,
-                  className: "fill-primary",
-                }}
-              />
-              <ReferenceArea
-                {...ladosDe("arribaIzquierda", medianaCount, medianaImporte)}
-                fillOpacity={0}
-                stroke="none"
-                label={{ value: "Pocos contratos, de importe alto", position: "insideTopLeft", ...ETIQUETA_CUADRANTE }}
-              />
-              <ReferenceArea
-                {...ladosDe("abajoDerecha", medianaCount, medianaImporte)}
-                fillOpacity={0}
-                stroke="none"
-                label={{
-                  value: "Muchos contratos, de importe bajo",
-                  position: "insideBottomRight",
-                  ...ETIQUETA_CUADRANTE,
-                }}
-              />
-              <ReferenceArea
-                {...ladosDe("abajoIzquierda", medianaCount, medianaImporte)}
-                fillOpacity={0}
-                stroke="none"
-                label={{ value: "Compradores ocasionales", position: "insideBottomLeft", ...ETIQUETA_CUADRANTE }}
-              />
-              <ReferenceLine x={medianaCount} strokeDasharray="4 4" className="stroke-muted-foreground" />
-              <ReferenceLine y={medianaImporte} strokeDasharray="4 4" className="stroke-muted-foreground" />
-            </>
-          )}
-          <Tooltip
-            cursor={{ strokeDasharray: "3 3" }}
-            content={({ payload }) => {
-              if (!payload?.[0]) return null;
-              const punto = payload[0].payload as PuntoMapaOrgano;
-              return (
-                <div className={CAJA_TOOLTIP}>
-                  <p className="max-w-[22rem] font-medium text-pretty">{punto.organo}</p>
-                  <p className="tf-tnum text-muted-foreground">
-                    {formatNumber(punto.count)} licitaciones · {formatCurrency(punto.importe)}
-                  </p>
-                  <p className="tf-tnum text-muted-foreground">Importe medio {formatCurrency(punto.medio)}</p>
-                </div>
-              );
-            }}
-          />
-          <Scatter
-            data={colocados}
-            shape="circle"
-            legendType="none"
-            className="cursor-pointer"
-            onClick={(punto: unknown) => {
-              const nodo = punto as { organo?: string; payload?: { organo?: string } } | undefined;
-              const organo = nodo?.organo ?? nodo?.payload?.organo;
-              if (organo) onOrganoClick(organo);
-            }}
-          >
-            <LabelList dataKey="etiqueta" content={etiquetaBurbuja(colocados)} />
-            {puntos.map((punto) => (
-              <Cell
-                key={punto.organo}
-                fill={punto.seleccionado ? "hsl(var(--primary))" : CHART_SERIES[0]}
-                fillOpacity={punto.seleccionado ? 1 : 0.75}
-                stroke={punto.seleccionado ? "hsl(var(--primary))" : "none"}
-                strokeWidth={punto.seleccionado ? 3 : 0}
-              />
-            ))}
-          </Scatter>
-        </ScatterChart>
-      </ResponsiveContainer>
-    </ChartErrorBoundary>
+        <XAxis
+          type="number"
+          dataKey="count"
+          name="Licitaciones"
+          scale="log"
+          domain={HOLGURA_LOG}
+          allowDataOverflow
+          tick={{ fontSize: 11 }}
+          tickFormatter={(v: number) => formatNumber(v)}
+        />
+        <YAxis
+          type="number"
+          dataKey="importe"
+          name="Importe"
+          scale="log"
+          domain={HOLGURA_LOG}
+          allowDataOverflow
+          tick={{ fontSize: 11 }}
+          tickFormatter={(v: number) => formatCompactCurrency(v)}
+          width={72}
+        />
+        <ZAxis type="number" dataKey="medio" name="Importe medio" range={[60, 480]} />
+        {conMedianas && marcasDeCuadrantes(medianaCount, medianaImporte, CUADRANTES, "arribaDerecha")}
+        <Tooltip
+          cursor={{ strokeDasharray: "3 3" }}
+          content={({ payload }) => {
+            if (!payload?.[0]) return null;
+            const punto = payload[0].payload as PuntoMapaOrgano;
+            return (
+              <div className={CAJA_TOOLTIP}>
+                <p className="max-w-[22rem] font-medium text-pretty">{punto.organo}</p>
+                <p className="tf-tnum text-muted-foreground">
+                  {formatNumber(punto.count)} licitaciones · {formatCurrency(punto.importe)}
+                </p>
+                <p className="tf-tnum text-muted-foreground">Importe medio {formatCurrency(punto.medio)}</p>
+              </div>
+            );
+          }}
+        />
+        <Scatter
+          data={colocados}
+          shape="circle"
+          legendType="none"
+          className="cursor-pointer"
+          onClick={(punto: unknown) => {
+            const nodo = punto as { organo?: string; payload?: { organo?: string } } | undefined;
+            const organo = nodo?.organo ?? nodo?.payload?.organo;
+            if (organo) onOrganoClick(organo);
+          }}
+        >
+          <LabelList dataKey="etiqueta" content={etiquetaBurbuja(colocados)} />
+          {puntos.map((punto) => (
+            <Cell
+              key={punto.organo}
+              fill={punto.seleccionado ? "hsl(var(--primary))" : CHART_SERIES[0]}
+              fillOpacity={punto.seleccionado ? 1 : 0.75}
+              stroke={punto.seleccionado ? "hsl(var(--primary))" : "none"}
+              strokeWidth={punto.seleccionado ? 3 : 0}
+            />
+          ))}
+        </Scatter>
+      </ScatterChart>
+    </LienzoGrafico>
   );
 }
 
@@ -194,26 +156,24 @@ export function OrganosMapaChart({
 
 export function OrganosAdjudicatariosChart({ data }: { data: AdjudicatarioEntry[] }) {
   return (
-    <ChartErrorBoundary>
-      <ResponsiveContainer width="100%" height={280}>
-        <BarChart accessibilityLayer data={data.slice(0, 10).reverse()} layout="vertical" margin={{ left: 120 }}>
-          <CartesianGrid />
-          <XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={(v: number) => formatCompactCurrency(v)} />
-          <YAxis
-            dataKey="nombre"
-            type="category"
-            width={120}
-            tick={{ fontSize: 11 }}
-            tickFormatter={(v: string) => (v.length > 18 ? v.slice(0, 18) + "…" : v)}
-          />
-          <Tooltip
-            formatter={(value) => [formatCurrency(value as number), "Importe"]}
-            labelFormatter={(label) => label}
-          />
-          <Bar dataKey="importe" fill={CHART_SERIES[0]} radius={[0, 4, 4, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
-    </ChartErrorBoundary>
+    <LienzoGrafico alto={280}>
+      <BarChart accessibilityLayer data={data.slice(0, 10).reverse()} layout="vertical" margin={{ left: 120 }}>
+        <CartesianGrid />
+        <XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={(v: number) => formatCompactCurrency(v)} />
+        <YAxis
+          dataKey="nombre"
+          type="category"
+          width={120}
+          tick={{ fontSize: 11 }}
+          tickFormatter={(v: string) => (v.length > 18 ? v.slice(0, 18) + "…" : v)}
+        />
+        <Tooltip
+          formatter={(value) => [formatCurrency(value as number), "Importe"]}
+          labelFormatter={(label) => label}
+        />
+        <Bar dataKey="importe" fill={CHART_SERIES[0]} radius={[0, 4, 4, 0]} />
+      </BarChart>
+    </LienzoGrafico>
   );
 }
 
@@ -221,23 +181,21 @@ export function OrganosAdjudicatariosChart({ data }: { data: AdjudicatarioEntry[
 
 export function OrganosEstacionalidadChart({ data, height = 200 }: { data: EstacionalidadEntry[]; height?: number }) {
   return (
-    <ChartErrorBoundary>
-      <ResponsiveContainer width="100%" height={height}>
-        <BarChart accessibilityLayer data={data}>
-          <CartesianGrid />
-          <XAxis
-            dataKey="mes_numero"
-            tick={{ fontSize: 12 }}
-            tickFormatter={(m: number) => MONTH_LABELS[m - 1] ?? String(m)}
-          />
-          <YAxis tick={{ fontSize: 12 }} />
-          <Tooltip
-            labelFormatter={(m) => MONTH_LABELS[(m as number) - 1] ?? String(m)}
-            formatter={(v) => [formatNumber(v as number), "Licitaciones"]}
-          />
-          <Bar dataKey="count" fill={CHART_SERIES[0]} radius={[4, 4, 0, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
-    </ChartErrorBoundary>
+    <LienzoGrafico alto={height}>
+      <BarChart accessibilityLayer data={data}>
+        <CartesianGrid />
+        <XAxis
+          dataKey="mes_numero"
+          tick={{ fontSize: 12 }}
+          tickFormatter={(m: number) => MONTH_LABELS[m - 1] ?? String(m)}
+        />
+        <YAxis tick={{ fontSize: 12 }} />
+        <Tooltip
+          labelFormatter={(m) => MONTH_LABELS[(m as number) - 1] ?? String(m)}
+          formatter={(v) => [formatNumber(v as number), "Licitaciones"]}
+        />
+        <Bar dataKey="count" fill={CHART_SERIES[0]} radius={[4, 4, 0, 0]} />
+      </BarChart>
+    </LienzoGrafico>
   );
 }

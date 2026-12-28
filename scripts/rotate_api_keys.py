@@ -21,7 +21,7 @@ import argparse
 import sys
 from datetime import UTC, datetime, timedelta
 
-from api.auth import _hash_key, create_api_key
+from api.auth import create_api_key, hash_api_key
 from db.repositories.api_keys import ApiKeyRepository
 
 
@@ -53,7 +53,7 @@ def rotate(name: str, user_id: int, grace_days: int, scopes: str = "*") -> int:
     new_token = create_api_key(name, scopes=effective_scopes, user_id=user_id)
 
     print(f"NEW_API_KEY={new_token}")
-    print(f"NEW_API_KEY_HASH={_hash_key(new_token)}")
+    print(f"NEW_API_KEY_HASH={hash_api_key(new_token)}")
     if rotated:
         print(f"OLD_KEYS_EXPIRES_AT={expires_at}  (afectadas: {rotated})")
     else:

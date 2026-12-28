@@ -133,10 +133,6 @@ _PATRONES_TIPO: tuple[tuple[TipoHitoPliego, re.Pattern[str]], ...] = (
     ),
 )
 
-#: Lo que solo importa mientras se prepara la oferta.
-_ANTES_DE_OFERTAR: frozenset[TipoHitoPliego] = frozenset(
-    {"consultas", "visita", "muestras", "presentacion"}
-)
 #: Lo que se pide a quien va a ser, o ya es, el adjudicatario.
 _DEL_ADJUDICATARIO: frozenset[TipoHitoPliego] = frozenset(
     {"documentacion", "garantia", "formalizacion"}

@@ -103,22 +103,6 @@ from shared.procedimientos import etiqueta_procedimiento
 
 log = get_logger(__name__)
 
-__all__ = [
-    "MINIMO_CICLO",
-    "MINIMO_POR_CORTE",
-    "ROLES_DIRECCION",
-    "CorteDireccion",
-    "CuadroDireccion",
-    "TarjetaMetrica",
-    "Ventana",
-    "construir_cuadro",
-    "corte_con_minimo",
-    "cuadro_de_direccion",
-    "intervalo_wilson",
-    "tarjetas_de_direccion",
-    "ventana_anterior",
-]
-
 #: Roles que pueden abrir Dirección.
 ROLES_DIRECCION: frozenset[str] = frozenset({"owner", "admin"})
 

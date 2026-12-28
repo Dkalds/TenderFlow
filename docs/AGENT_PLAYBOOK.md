@@ -113,7 +113,6 @@ copia coincida:
 | `make gates` | `check_public_surface.py --strict` | superficie anónima sin NIF ni analítica |
 | `make gates` | `check_frontend_invariants.py --strict` | integridad analítica (ADR-014) |
 | `make gates` | `check_inline_styles.py` | estilos inline del frontend (ratchet) |
-| `make gates` | `check_title_attrs.py` | title nativo en el frontend (ratchet) |
 | `make gates` | `check_ortografia_ui.py` | tildes del copy de la UI |
 | `make gates` | `check_casos_uso.py` | cada caso de uso tiene recorrido |
 | `make gates` | `check_env_parity.py` | settings ↔ render.yaml ↔ .env.example |

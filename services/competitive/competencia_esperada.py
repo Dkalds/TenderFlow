@@ -48,7 +48,6 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from db.repositories import competencia_esperada as repo
 from db.repositories.competencia_esperada import NivelSegmento, Segmento
 from db.sql_fragments import BASE_MIXTA, plegar_organo
-from observability.logging import get_logger
 from services.analytics.scoring_signals import (
     VENTANA_COMPETENCIA_MESES,
     corte_ventana_competencia_iso,
@@ -57,28 +56,11 @@ from services.analytics.scoring_signals import (
 from services.ficha_pdf import BloqueFicha
 from services.normalization import normalize_nif
 from services.precalculo import PrecalculoPorDimension
-from services.pursuit_awards import IdentidadFiscal, identidad_fiscal
+from services.pursuit_awards import IdentidadFiscal, identidad_fiscal_o_vacia
 from services.renovaciones_prorroga import sumar_meses
 from services.similares import Candidato, Metodo, predecesor_de
 from shared.cpv import cpv4 as _cpv4
 from shared.numeric import formatear_euros
-
-log = get_logger(__name__)
-
-__all__ = [
-    "BandaOfertas",
-    "CompetenciaEsperada",
-    "CuotaPropia",
-    "Incumbente",
-    "OfertasEsperadas",
-    "OfertasSegmento",
-    "PujaSegmento",
-    "Rival",
-    "RivalesEsperados",
-    "bloque_ficha",
-    "competencia_esperada",
-    "describir_nivel",
-]
 
 #: Ventana de rivales y puja. Más larga que la de ofertas a propósito: un
 #: contrato de servicios dura dos o cuatro años, y con 24 meses el incumbente
@@ -514,29 +496,6 @@ def construir_incumbente(
 # ── Punto de entrada ────────────────────────────────────────────────────────
 
 
-def _identidad(organization_id: int | None) -> IdentidadFiscal:
-    """La identidad fiscal de la organización que mira, o una vacía.
-
-    Un fallo de lectura no tumba el bloque: sin identidad la lista de rivales
-    sigue siendo útil, solo que no puede quitar a la propia organización, y
-    ``identidad_conocida=False`` lo dice. Deja traza: una exclusión que se salta
-    en silencio es la que nadie ve hasta encontrarse entre sus rivales.
-    """
-    if organization_id is None:
-        return IdentidadFiscal()
-    try:
-        return identidad_fiscal(organization_id)
-    except Exception as exc:
-        log.warning("competencia_esperada_identidad_error", error=str(exc)[:200])
-        return IdentidadFiscal()
-
-
-def _media_global() -> float | None:
-    """La media de ofertas de todo el universo, la de la señal del score (cacheada)."""
-    stats = load_competencia_stats()
-    return stats.media_global
-
-
 def _desde_rivales(ahora: datetime) -> str:
     hoy = ahora.date().isoformat()
     return sumar_meses(hoy, -VENTANA_RIVALES_MESES) or hoy
@@ -601,7 +560,9 @@ def competencia_esperada(
     objetivo = repo.objetivo(id_externo)
     if objetivo is None:
         return None
-    identidad = _identidad(organization_id)
+    identidad = identidad_fiscal_o_vacia(
+        organization_id, evento="competencia_esperada_identidad_error"
+    )
     ahora = ahora or datetime.now(UTC)
 
     cpv4 = _cpv4(objetivo.get("cpv"))
@@ -639,7 +600,7 @@ def competencia_esperada(
         fila_ofertas,
         # El global solo se pide cuando hace falta: es la carga cara de la
         # señal del score, aunque normalmente ya esté en su caché.
-        media_global=None if cpv_con_muestra else _media_global(),
+        media_global=None if cpv_con_muestra else load_competencia_stats().media_global,
         tiene_cpv=segmento is not None,
     )
 

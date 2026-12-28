@@ -1,7 +1,7 @@
 "use client";
 
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
+import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
+import { LienzoGrafico } from "@/components/charts/lienzo-grafico";
 import { Panel, PanelEmpty, PanelError, PanelLoading, PanelTitle } from "@/components/console/panel";
 import { CHART_SERIES } from "@/lib/chart-colors";
 import { formatCurrency, formatCompactCurrency } from "@/lib/utils";
@@ -52,17 +52,15 @@ export function RenovacionesCartera({
           height={ALTO}
         />
       ) : (
-        <ChartErrorBoundary>
-          <ResponsiveContainer width="100%" height={ALTO}>
-            <BarChart accessibilityLayer data={topCartera} layout="vertical" margin={{ left: 120 }}>
-              <CartesianGrid horizontal={false} />
-              <XAxis type="number" tickFormatter={(v: number) => formatCompactCurrency(v)} fontSize={11} />
-              <YAxis type="category" dataKey="empresa" width={120} fontSize={11} />
-              <Tooltip formatter={(value) => [formatCurrency(Number(value ?? 0)), "Importe en juego"]} />
-              <Bar dataKey="importe" fill={CHART_SERIES[0]} radius={[0, 4, 4, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </ChartErrorBoundary>
+        <LienzoGrafico alto={ALTO}>
+          <BarChart accessibilityLayer data={topCartera} layout="vertical" margin={{ left: 120 }}>
+            <CartesianGrid horizontal={false} />
+            <XAxis type="number" tickFormatter={(v: number) => formatCompactCurrency(v)} fontSize={11} />
+            <YAxis type="category" dataKey="empresa" width={120} fontSize={11} />
+            <Tooltip formatter={(value) => [formatCurrency(Number(value ?? 0)), "Importe en juego"]} />
+            <Bar dataKey="importe" fill={CHART_SERIES[0]} radius={[0, 4, 4, 0]} />
+          </BarChart>
+        </LienzoGrafico>
       )}
     </Panel>
   );

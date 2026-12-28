@@ -144,7 +144,7 @@ def _reetiquetar_sap(cursor: str) -> Avance:
 
 def _reencolar_documentos(cursor: str) -> Avance:
     from db.repositories.documentos import DocumentosRepository
-    from scraper.document_fetcher import supported_content_types
+    from scraper._document_extractors import supported_content_types
 
     repo = DocumentosRepository()
     filas = repo.reencolar_formatos_soportados(sorted(supported_content_types()), aplicar=True)
@@ -307,7 +307,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
             "scraper.reproceso_ted:BulkEsperadasPorTed",
             "scraper.reproceso_ted:id_evls_esperados",
         ),
-        huella="8bb0ddaca0a199cc",  # pragma: allowlist secret
+        huella="30989fae94ec2481",  # pragma: allowlist secret
         repetir_si=_hay_ted_sin_expediente,
     ),
 )

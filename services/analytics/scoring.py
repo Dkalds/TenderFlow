@@ -54,69 +54,17 @@ from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
 from observability.logging import get_logger
 from services.ambito_mercado import AmbitoMercado, resolver_ambito
 from services.analytics._scoring_core import (
-    ANULACION_MINIMO_EXPEDIENTES as ANULACION_MINIMO_EXPEDIENTES,
-)
-from services.analytics._scoring_core import (
-    ANULACION_UMBRAL as ANULACION_UMBRAL,
-)
-from services.analytics._scoring_core import (
-    FLAG_ANULACION as FLAG_ANULACION,
-)
-from services.analytics._scoring_core import (
-    FilaPuntuada as FilaPuntuada,
-)
-from services.analytics._scoring_core import (
-    ScoringProfile as ScoringProfile,
-)
-from services.analytics._scoring_core import (
-    _acotar_01 as _acotar_01,
-)
-from services.analytics._scoring_core import (
-    _band as _band,
-)
-from services.analytics._scoring_core import (
-    _effective_weights as _effective_weights,
-)
-from services.analytics._scoring_core import (
-    _puntuar as _puntuar,
-)
-from services.analytics._scoring_core import (
-    _redondear_2 as _redondear_2,
-)
-from services.analytics._scoring_core import (
-    _score_entero as _score_entero,
-)
-from services.analytics._scoring_core import (
-    _score_row as _score_row,
-)
-from services.analytics._scoring_core import (
-    _ScoringContext as _ScoringContext,
-)
-from services.analytics._scoring_core import (
-    _sumar_como_python as _sumar_como_python,
-)
-from services.analytics._scoring_core import (
-    tasa_anulacion as tasa_anulacion,
+    FLAG_ANULACION,
+    ScoringProfile,
+    _effective_weights,
+    _puntuar,
+    _ScoringContext,
 )
 from services.analytics._scoring_models import (
-    ScoredOpportunity as ScoredOpportunity,
-)
-from services.analytics._scoring_models import (
-    ScoringFilters as ScoringFilters,
-)
-from services.analytics._scoring_models import (
-    ScoringPreview as ScoringPreview,
-)
-from services.analytics._scoring_models import (
-    ScoringPreviewItem as ScoringPreviewItem,
-)
-from services.analytics._scoring_models import (
-    ScoringResult as ScoringResult,
-)
-from services.analytics._scoring_models import (
-    ScoringSignalsHealth as ScoringSignalsHealth,
-)
-from services.analytics._scoring_models import (
+    ScoringFilters,
+    ScoringPreview,
+    ScoringPreviewItem,
+    ScoringResult,
     _build_signals_health,
     _oportunidades,
 )
@@ -130,6 +78,9 @@ from services.analytics.scoring_signals import (
     load_margen_stats,
 )
 from shared.dto import OrganizationSettings
+
+# Los tipos que `api/` y `scheduler/` importan de aquí junto a las funciones.
+__all__ = ["ScoringFilters", "ScoringPreview", "ScoringProfile", "ScoringResult"]
 
 log = get_logger(__name__)
 
@@ -314,7 +265,6 @@ def score_dataframe(
     target_df: pd.DataFrame,
     *,
     importe_percentiles: ImportePercentiles | None = None,
-    tecnologia: str | None = None,
 ) -> pd.DataFrame:
     """Puntúa ``target_df`` con contexto (percentiles, señales) calculado sobre
     ``base_df``. Con ``importe_percentiles`` (los del universo puntuable,
@@ -334,8 +284,9 @@ def score_dataframe(
     if target_df.empty:
         return pd.DataFrame(columns=["id_externo", "score", "band"])
 
-    ctx = _build_context(base_df, importe_percentiles=importe_percentiles, tecnologia=tecnologia)
-    puntuaciones = _puntuar(target_df, ctx)
+    puntuaciones = _puntuar(
+        target_df, _build_context(base_df, importe_percentiles=importe_percentiles)
+    )
     return pd.DataFrame(
         {
             "id_externo": puntuaciones.ids,
@@ -350,14 +301,10 @@ def score_dataframe(
 # ---------------------------------------------------------------------------
 
 
-def ambito_del_radar(
-    organization_id: int | None,
-    perfil: dict[str, Any] | None = None,
-) -> AmbitoMercado:
+def ambito_del_radar(organization_id: int | None) -> AmbitoMercado:
     """Ámbito de mercado efectivo del Radar (F6.1), con su procedencia.
 
-    Aplica la precedencia declarada de :mod:`services.ambito_mercado`: perfil
-    personal, luego organización, luego nada. Una lectura que falle degrada al
+    El de la organización, o ninguno. Una lectura que falle degrada al
     ámbito global —el universo entero— y **nunca** a una bandeja vacía: quedarse
     sin Radar porque una consulta de configuración falló es peor que puntuar de
     más.
@@ -379,7 +326,7 @@ def ambito_del_radar(
             )
         except Exception as exc:
             log.warning("scoring_org_settings_load_error", error=str(exc))
-    return resolver_ambito(perfil, ajustes)
+    return resolver_ambito(None, ajustes)
 
 
 def _ambito_como_filtros(
@@ -640,11 +587,9 @@ def previsualizar_scoring(
     # Mismo desempate que `get_scoring`: orden estable por score descendente.
     orden_actual = np.argsort(-actual.score, kind="stable")
     orden_prueba = np.argsort(-prueba.score, kind="stable")
-    puestos = np.arange(1, len(df) + 1)
-    puesto_actual = np.empty(len(df), dtype=np.intp)
-    puesto_actual[orden_actual] = puestos
-    puesto_prueba = np.empty(len(df), dtype=np.intp)
-    puesto_prueba[orden_prueba] = puestos
+    # El argsort de una permutación es su inversa: el puesto de cada fila.
+    puesto_actual = np.argsort(orden_actual) + 1
+    puesto_prueba = np.argsort(orden_prueba) + 1
 
     primeras = orden_prueba[:limit]
     dentro = set(primeras.tolist())
@@ -654,17 +599,13 @@ def previsualizar_scoring(
 
     def filas(seleccion: npt.NDArray[np.intp]) -> list[ScoringPreviewItem]:
         return [
-            ScoringPreviewItem(
-                id_externo=oportunidad.id_externo,
-                titulo=oportunidad.titulo,
-                organo_contratacion=oportunidad.organo_contratacion,
-                importe=oportunidad.importe,
-                fecha_limite=oportunidad.fecha_limite,
-                score=oportunidad.score,
-                band=oportunidad.band,
-                posicion=int(puesto_prueba[i]),
-                score_actual=int(actual.score[i]),
-                posicion_actual=int(puesto_actual[i]),
+            ScoringPreviewItem.model_validate(
+                {
+                    **oportunidad.model_dump(include=set(ScoringPreviewItem.model_fields)),
+                    "posicion": int(puesto_prueba[i]),
+                    "score_actual": int(actual.score[i]),
+                    "posicion_actual": int(puesto_actual[i]),
+                }
             )
             for oportunidad, i in zip(
                 _oportunidades(df, prueba, seleccion), seleccion.tolist(), strict=True

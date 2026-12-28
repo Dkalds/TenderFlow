@@ -29,21 +29,6 @@ def test_ttlcache_nonce_store_no_false_positive():
     assert not store.contains("nonce_B")
 
 
-def test_ttlcache_nonce_store_expiry_lazy():
-    """El dict de fallback limpia las entradas expiradas en contains()."""
-    from shared.auth_core import _TTLCacheNonceStore
-
-    store = _TTLCacheNonceStore(ttl=1)
-    # Forzar uso del fallback dict en lugar de TTLCache
-    store._use_ttlcache = False
-    store._cache = {}
-
-    store.add("old_nonce", 1)
-    # Expirar manualmente
-    store._cache["old_nonce"] = time.time() - 10
-    assert not store.contains("old_nonce")
-
-
 # ---------------------------------------------------------------------------
 # _RedisNonceStore
 # ---------------------------------------------------------------------------
@@ -420,40 +405,8 @@ def test_verify_google_id_token_sin_email_verified_se_rechaza(google_firmante):
 
 
 # ---------------------------------------------------------------------------
-# _TTLCacheNonceStore fallback, _RedisNonceStore init
+# _RedisNonceStore init
 # ---------------------------------------------------------------------------
-
-
-class TestTTLCacheNonceStoreFallback:
-    """Lines 67-70: cachetools ImportError fallback."""
-
-    def test_fallback_to_dict_when_cachetools_missing(self):
-        import builtins
-
-        original_import = builtins.__import__
-
-        def mock_import(name, *args, **kwargs):
-            if name == "cachetools":
-                raise ImportError("no cachetools")
-            return original_import(name, *args, **kwargs)
-
-        with patch("builtins.__import__", side_effect=mock_import):
-            from shared.auth_core import _TTLCacheNonceStore
-
-            store = _TTLCacheNonceStore.__new__(_TTLCacheNonceStore)
-            store._ttl = 600
-            store._cache = {}
-            store._use_ttlcache = False
-
-        # Test dict-based contains (lazy cleanup path)
-        store._cache["old_nonce"] = time.time() - 1  # expired
-        store._cache["fresh_nonce"] = time.time() + 600
-        assert not store.contains("old_nonce")
-        assert store.contains("fresh_nonce")
-
-        # Test dict-based add
-        store.add("new_nonce", 60)
-        assert "new_nonce" in store._cache
 
 
 class TestRedisNonceStore:
@@ -585,12 +538,6 @@ class TestVerifyPassword:
         with patch("bcrypt.checkpw", side_effect=Exception("bad")):
             assert verify_password("x", "$2b$12$somehash") is False
 
-    # Los dos siguientes sustituyen a `test_argon2_verify_success` y
-    # `test_argon2_import_error` de `tests/test_TODO_review_tautologico.py`
-    # (2026-09-18): parcheaban `shared.auth_core.PasswordHasher`, un nombre que
-    # `verify_password` no usa —lo importa de `argon2` dentro de la función—, y
-    # afirmaban `isinstance(resultado, bool)`, cierto para cualquier resultado.
-
     def test_argon2_verifica_de_verdad_un_hash_de_hash_password(self):
         """Ida y vuelta con la librería real, sin mocks: lo que se guarda en
         `users.password_hash` es lo que `verify_password` sabe comprobar."""
@@ -600,38 +547,6 @@ class TestVerifyPassword:
 
         assert almacenado.startswith("$argon2id$")
         assert verify_password("correcta horse battery", almacenado) is True
-        assert verify_password("otra", almacenado) is False
-
-    def test_sin_argon2_un_hash_argon2_no_verifica_ni_cae_a_bcrypt(self):
-        """Sin la librería, un hash argon2 no puede darse por bueno: devuelve
-        False en su propia rama, sin intentar leerlo como bcrypt."""
-        from shared.auth_core import hash_password, verify_password
-
-        almacenado = hash_password("secreta")
-        with (
-            patch.dict("sys.modules", {"argon2": None, "argon2.exceptions": None}),
-            patch("bcrypt.checkpw") as checkpw,
-        ):
-            assert verify_password("secreta", almacenado) is False
-        checkpw.assert_not_called()
-
-    def test_sin_argon2_hash_password_cae_a_bcrypt_verificable(self):
-        """La otra mitad de la misma rama: el fallback produce un hash que la
-        verificación reconoce, así que un entorno sin argon2 sigue pudiendo
-        registrar y autenticar cuentas locales."""
-        import bcrypt
-
-        from shared.auth_core import hash_password, verify_password
-
-        # rounds=4: el coste del KDF no es lo que se comprueba aquí (el hash lleva sus rondas dentro).
-        with (
-            patch.dict("sys.modules", {"argon2": None}),
-            patch("bcrypt.gensalt", return_value=bcrypt.gensalt(rounds=4)),
-        ):
-            almacenado = hash_password("secreta")
-
-        assert almacenado.startswith("$2b$")
-        assert verify_password("secreta", almacenado) is True
         assert verify_password("otra", almacenado) is False
 
 

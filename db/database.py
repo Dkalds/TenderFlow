@@ -56,7 +56,6 @@ nivel:
 - ``estimar_filas()``                 — estimación O(1) de filas de una tabla.
 - ``get_cursor()`` / ``set_cursor()`` — lectura/escritura del cursor de
                                         ingesta por fuente.
-- ``fts_available()``                 — True si la tabla FTS5 existe.
 
 Uso típico
 ----------
@@ -103,7 +102,6 @@ from db.upsert import (
     UpsertResult,
     count_licitaciones,
     estimar_filas,
-    fts_available,
     get_cursor,
     replace_adjudicaciones,
     replace_adjudicaciones_batch,
@@ -141,7 +139,6 @@ __all__ = [
     "UpsertResult",
     "count_licitaciones",
     "estimar_filas",
-    "fts_available",
     "get_cursor",
     "replace_adjudicaciones",
     "replace_adjudicaciones_batch",

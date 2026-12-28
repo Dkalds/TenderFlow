@@ -46,21 +46,6 @@ from typing import Final, Literal
 
 from shared.texto import sin_tildes
 
-__all__ = [
-    "PROCEDIMIENTOS",
-    "TIPOS_CONTRATO",
-    "TRAMITACIONES",
-    "CodigoCatalogado",
-    "Familia",
-    "catalogo",
-    "codigo_tipo_contrato",
-    "etiqueta_procedimiento",
-    "etiqueta_tipo_contrato",
-    "no_catalogados",
-    "opciones",
-    "textos_de_tipo_contrato",
-]
-
 # Familias que este módulo cataloga. Es un `Literal` y no un `str` libre para
 # que un typo en un llamante lo pare mypy y no la respuesta vacía de un dict.
 Familia = Literal["procedimiento", "tramitacion", "tipo_contrato"]

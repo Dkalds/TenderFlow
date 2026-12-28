@@ -20,15 +20,6 @@ log = get_logger(__name__)
 _RETRAIN_FEEDBACK_THRESHOLD = 50
 
 
-def _plano_declarado() -> str:
-    """Valor de ``SCHEDULER_PLANE``, o cadena vacía si nadie lo puso.
-
-    Solo se usa para decir en el aviso desde dónde se intentó: ningún plano
-    entrena en proceso (ver :func:`maybe_retrain_classifier`).
-    """
-    return os.environ.get("SCHEDULER_PLANE", "").strip()
-
-
 #: Workflow que entrena, publica el artefacto en la Release y activa la versión.
 _WORKFLOW_ENTRENAMIENTO = "ml-entrenar.yml"  # sin entradas: el default es `modelo: sap`
 
@@ -54,9 +45,7 @@ def _lanzar_entrenamiento() -> bool:
     return dispatch_workflow(repo, _WORKFLOW_ENTRENAMIENTO, ref=ref, token=token)
 
 
-def maybe_retrain_classifier(
-    *, threshold: int = _RETRAIN_FEEDBACK_THRESHOLD, dry_run: bool = False
-) -> dict[str, Any]:
+def maybe_retrain_classifier(*, threshold: int = _RETRAIN_FEEDBACK_THRESHOLD) -> dict[str, Any]:
     """Lanza el reentrenamiento del clasificador si hay feedback nuevo (C1).
 
     Cuenta cuántas filas de feedback humano en ``ml_feedback`` son posteriores
@@ -82,11 +71,9 @@ def maybe_retrain_classifier(
 
     Args:
         threshold: Mínimo de feedbacks nuevos para disparar el retrain.
-        dry_run: Si True, solo reporta sin lanzar nada.
 
     Returns:
-        Dict con ``triggered`` (siempre ``False`` salvo en ``dry_run``: aquí no
-        se entrena), ``feedbacks_new``, ``retrain_lanzado`` cuando se encoló
+        Dict con ``triggered`` (siempre ``False``: aquí no se entrena), ``feedbacks_new``, ``retrain_lanzado`` cuando se encoló
         ``ml-entrenar.yml`` (modelo ``sap``) y ``retrain_pendiente`` cuando tocaba reentrenar y
         solo se pudo avisar.
     """
@@ -106,12 +93,6 @@ def maybe_retrain_classifier(
         log.info("active_learning.below_threshold", n_new=n_new, threshold=threshold)
         return result
 
-    if dry_run:
-        log.info("active_learning.dry_run", n_new=n_new)
-        result["triggered"] = True
-        result["dry_run"] = True
-        return result
-
     if _lanzar_entrenamiento():
         log.info("active_learning.retrain_lanzado", n_new=n_new, threshold=threshold)
         result["retrain_lanzado"] = True
@@ -125,7 +106,8 @@ def maybe_retrain_classifier(
         )
         return result
 
-    plano = _plano_declarado() or "sin SCHEDULER_PLANE"
+    # Solo para decir en el aviso desde dónde se intentó: ningún plano entrena.
+    plano = os.environ.get("SCHEDULER_PLANE", "").strip() or "sin SCHEDULER_PLANE"
     log.warning(
         "active_learning.retrain_pendiente",
         n_new=n_new,

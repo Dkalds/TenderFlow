@@ -61,9 +61,6 @@ class TestBuildForecastDf:
             "duracion_meses",
             "fecha_fin_estimada",
             "dias_hasta_fin",
-            "meses_hasta_fin",
-            "relicit_inicio",
-            "relicit_fin",
         ):
             assert col in result.columns, f"Falta columna: {col}"
 

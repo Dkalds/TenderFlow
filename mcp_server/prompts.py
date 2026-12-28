@@ -10,15 +10,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-__all__ = [
-    "PROMPTS",
-    "baja_media_organo",
-    "cartera_cliente",
-    "cuota_mercado_empresa",
-    "resumen_expediente",
-]
-
-
 _REGLAS_CUOTA = (
     "Reglas obligatorias del glosario de TenderFlow:\n"
     "1. Localiza primero el `empresa_id` canónico en `empresas` / `empresa_aliases` "

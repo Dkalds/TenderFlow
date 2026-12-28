@@ -36,8 +36,6 @@ from __future__ import annotations
 import base64
 import binascii
 
-__all__ = ["codificar_ref", "decodificar_ref"]
-
 # Un `id_externo` legítimo no llega a esto ni de lejos; el tope corta entradas
 # inventadas antes de decodificarlas. Es defensa contra basura, no validación.
 _MAX_LONGITUD_REF = 512

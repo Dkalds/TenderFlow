@@ -162,7 +162,16 @@ class TestCompletitudPorFuente:
         monkeypatch.setattr(
             repo,
             "completitud_por_fuente",
-            lambda: [{"fuente": None, "filas": 10, "con_n_ofertas": 5}],
+            lambda: [
+                {
+                    "fuente": None,
+                    "filas": 10,
+                    "con_n_ofertas": 5,
+                    "con_oferta_minima": 0,
+                    "con_oferta_maxima": 0,
+                    "con_es_pyme": 0,
+                }
+            ],
         )
 
         assert quality._adjudicaciones_por_fuente()[0].fuente == "(sin fuente)"

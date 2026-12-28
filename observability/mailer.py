@@ -483,23 +483,15 @@ def credenciales_que_faltan(settings: CorreoSettings) -> list[str]:
     el primer correo se pierda.
     """
     backend = str(settings.EMAIL_BACKEND)
+    necesarias: dict[str, str] = {}
     if backend == "smtp":
-        return [
-            nombre
-            for nombre, valor in (
-                ("ALERT_SMTP_USER", (settings.ALERT_SMTP_USER or "").strip()),
-                ("ALERT_SMTP_PASSWORD", settings.ALERT_SMTP_PASSWORD.get_secret_value().strip()),
-            )
-            if not valor
-        ]
-    if backend in ("resend", "postmark"):
-        faltan: list[str] = []
-        if not _clave_api(settings):
-            faltan.append("EMAIL_API_KEY")
-        if not _remitente(settings)[0]:
-            faltan.append("EMAIL_FROM")
-        return faltan
-    return []
+        necesarias = {
+            "ALERT_SMTP_USER": (settings.ALERT_SMTP_USER or "").strip(),
+            "ALERT_SMTP_PASSWORD": settings.ALERT_SMTP_PASSWORD.get_secret_value().strip(),
+        }
+    elif backend in ("resend", "postmark"):
+        necesarias = {"EMAIL_API_KEY": _clave_api(settings), "EMAIL_FROM": _remitente(settings)[0]}
+    return [nombre for nombre, valor in necesarias.items() if not valor]
 
 
 def _no_configurado(backend: str, faltan: list[str]) -> ResultadoEnvio:
@@ -600,10 +592,6 @@ def _enviar_smtp(prep: _Preparado, settings: CorreoSettings) -> ResultadoEnvio:
     host = (settings.ALERT_SMTP_HOST or "").strip()
     port = int(settings.ALERT_SMTP_PORT)
 
-    faltan = [k for k, v in (("ALERT_SMTP_USER", user), ("ALERT_SMTP_PASSWORD", password)) if not v]
-    if faltan:
-        return _no_configurado("smtp", faltan)
-
     # Sin EMAIL_FROM el remitente es la cuenta SMTP, como siempre fue. Gmail
     # reescribe el From a la cuenta autenticada salvo que sea un alias
     # verificado: por eso EMAIL_FROM solo tiene sentido pleno con un ESP.
@@ -689,21 +677,8 @@ def _clave_api(settings: CorreoSettings) -> str:
     return str(settings.EMAIL_API_KEY.get_secret_value()).strip()
 
 
-def _faltan_para_esp(prep: _Preparado, settings: CorreoSettings) -> list[str]:
-    faltan: list[str] = []
-    if not _clave_api(settings):
-        faltan.append("EMAIL_API_KEY")
-    if not prep.from_addr:
-        faltan.append("EMAIL_FROM")
-    return faltan
-
-
 def _enviar_resend(prep: _Preparado, settings: CorreoSettings) -> ResultadoEnvio:
     """https://resend.com/docs/api-reference/emails/send-email"""
-    faltan = _faltan_para_esp(prep, settings)
-    if faltan:
-        return _no_configurado("resend", faltan)
-
     payload: dict[str, object] = {
         "from": prep.from_header,
         "to": [prep.to],
@@ -758,10 +733,6 @@ def _enviar_resend(prep: _Preparado, settings: CorreoSettings) -> ResultadoEnvio
 
 def _enviar_postmark(prep: _Preparado, settings: CorreoSettings) -> ResultadoEnvio:
     """https://postmarkapp.com/developer/api/email-api"""
-    faltan = _faltan_para_esp(prep, settings)
-    if faltan:
-        return _no_configurado("postmark", faltan)
-
     payload: dict[str, object] = {
         "From": prep.from_header,
         "To": prep.to,
@@ -869,7 +840,9 @@ def enviar(mensaje: Mensaje) -> ResultadoEnvio:
             motivo="suppressed",
         )
 
-    if backend == "smtp":
+    if faltan := credenciales_que_faltan(settings):
+        resultado = _no_configurado(backend, faltan)
+    elif backend == "smtp":
         resultado = _enviar_smtp(preparado, settings)
     elif backend == "resend":
         resultado = _enviar_resend(preparado, settings)

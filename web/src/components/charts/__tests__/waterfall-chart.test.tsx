@@ -10,23 +10,12 @@ const DATA = [
 
 describe("WaterfallChart", () => {
   it("shows an empty-state message when data is empty", () => {
-    render(<WaterfallChart data={[]} />);
+    render(<WaterfallChart data={[]} aria-label="Variación" />);
     expect(screen.getByRole("status")).toHaveTextContent("No hay meses que comparar");
   });
 
   it("renders an accessible chart container when data is provided", () => {
-    render(<WaterfallChart data={DATA} />);
-    const img = screen.getByRole("img", { name: "Gráfico de cascada" });
-    expect(img).toBeInTheDocument();
-  });
-
-  it("forwards a custom className to the container", () => {
-    render(<WaterfallChart data={DATA} className="custom-wf" />);
-    const img = screen.getByRole("img", { name: "Gráfico de cascada" });
-    expect(img.className).toContain("custom-wf");
-  });
-
-  it("accepts a custom height without throwing", () => {
-    expect(() => render(<WaterfallChart data={DATA} height={200} />)).not.toThrow();
+    render(<WaterfallChart data={DATA} aria-label="Variación" />);
+    expect(screen.getByRole("img", { name: "Variación" })).toBeInTheDocument();
   });
 });

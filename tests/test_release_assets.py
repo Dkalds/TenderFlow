@@ -408,10 +408,9 @@ def test_un_tag_invalido_no_sale_a_la_red(tag: str) -> None:
 
 
 def test_las_recientes_son_una_pagina_y_se_descarta_lo_que_no_es_release() -> None:
-    github = _GitHubFalso({f"{_API}?per_page=100": [{"id": 1}, "basura", 3]})
+    github = _GitHubFalso({f"{_API}?per_page=30": [{"id": 1}, "basura", 3]})
     with patch.object(release_assets, "pinned_https_request", side_effect=github):
-        # GitHub no sirve más de 100 por página: pedir más no puede romper la URL.
-        recientes = release_assets.fetch_recent_releases("Dkalds/TenderFlow", limit=500)
+        recientes = release_assets.fetch_recent_releases("Dkalds/TenderFlow")
 
     assert recientes == [{"id": 1}]
-    assert github.urls == [f"{_API}?per_page=100"]
+    assert github.urls == [f"{_API}?per_page=30"]

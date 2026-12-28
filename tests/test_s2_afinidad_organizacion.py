@@ -11,6 +11,7 @@ import pytest
 
 import services.analytics.scoring as sc_mod
 from services.analytics import affinity
+from services.analytics._scoring_models import ScoringSignalsHealth
 from services.analytics.affinity import (
     AffinityPortfolio,
     build_portfolio_from_capabilities,
@@ -263,7 +264,7 @@ def test_afinidad_origen_no_marca_el_score_como_degradado(
     `ninguno` no es una avería: una instalación sin perfiles ni capacidad no
     tiene nada roto, y las señales que sí denuncian un fallo siguen en ``ok``.
     """
-    salud = sc_mod.ScoringSignalsHealth(
+    salud = ScoringSignalsHealth(
         competencia="ok",
         margen="ok",
         percentiles_fuente="universo_vivo",
@@ -272,7 +273,7 @@ def test_afinidad_origen_no_marca_el_score_como_degradado(
     )
     assert (salud.perfil, salud.senal_tecnica, salud.anulacion_organo) == ("ok", "ok", "ok")
     # Y el campo tiene default, así que un cliente que no lo conoce no rompe.
-    sin_campo = sc_mod.ScoringSignalsHealth(
+    sin_campo = ScoringSignalsHealth(
         competencia="ok",
         margen="ok",
         percentiles_fuente="universo_vivo",

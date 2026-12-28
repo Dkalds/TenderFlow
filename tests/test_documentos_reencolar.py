@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from scraper.document_fetcher import supported_content_types
+from scraper._document_extractors import supported_content_types
 
 _DOCX_MAL_ESCRITO = "application/vnd.openxmlformatsofficedocument.wordprocessingml.document"
 _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

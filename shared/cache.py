@@ -10,7 +10,6 @@ Uso::
     cache = get_cache("api")          # namespace "api", backend auto-detectado
     cache.set("key", value, ttl=60)
     value = cache.get("key")
-    cache.delete("key")
 
 Backends:
   - **Memory** (default): ``OrderedDict`` con LRU eviction y TTL por entrada.
@@ -101,18 +100,16 @@ import os
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncIterator, Collection
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any
 
 import anyio.to_thread
 
 from observability.logging import get_logger
 from shared.redis_client import (
     DEFAULT_BREAKER_S,
-    DEFAULT_CONNECT_TIMEOUT_S,
-    DEFAULT_SOCKET_TIMEOUT_S,
     contrasena_redis,
     get_shared_redis_client,
     reset_shared_redis_clients,
@@ -122,17 +119,6 @@ log = get_logger(__name__)
 
 _MEMORY_MAX_SIZE = 256  # entradas máximas por namespace en modo memory
 
-#: Tiempo máximo de una operación contra Redis (segundos).
-_REDIS_SOCKET_TIMEOUT_S = DEFAULT_SOCKET_TIMEOUT_S
-#: Tiempo máximo para abrir una conexión nueva con Redis (segundos).
-_REDIS_CONNECT_TIMEOUT_S = DEFAULT_CONNECT_TIMEOUT_S
-#: Tras un fallo, cuánto tiempo se salta Redis y se sirve del respaldo en
-#: memoria (segundos).
-_REDIS_BREAKER_S = DEFAULT_BREAKER_S
-
-#: Lock de módulo para inicializar perezosamente locks/respaldos de instancias
-#: construidas con ``__new__`` (tests).
-_BACKEND_INIT_LOCK = threading.Lock()
 #: Prefijo interno en Redis para conjuntos de índices secundarios ``O(K)``.
 _PREFIJO_INDICE = "__idx__:"
 
@@ -263,24 +249,14 @@ class _MemoryBackend:
         self._lock = threading.Lock()
         self._max_size = max_size
 
-    def _desregistrar_clave(self, key: str) -> None:
-        anteriores = self._key_indices.pop(key, None)
-        if not anteriores:
-            return
-        for idx in anteriores:
+    def _quitar(self, key: str) -> tuple[object, float] | None:
+        for idx in self._key_indices.pop(key, ()):
             grupo = self._indices.get(idx)
             if grupo is not None:
                 grupo.discard(key)
                 if not grupo:
                     del self._indices[idx]
-
-    def _registrar_indices(self, key: str, indices: tuple[str, ...]) -> None:
-        self._desregistrar_clave(key)
-        if not indices:
-            return
-        self._key_indices[key] = indices
-        for idx in indices:
-            self._indices.setdefault(idx, set()).add(key)
+        return self._store.pop(key, None)
 
     def get(self, key: str) -> Any | None:
         with self._lock:
@@ -289,46 +265,28 @@ class _MemoryBackend:
                 return None
             value, expires_at = entry
             if expires_at != -1 and time.monotonic() > expires_at:
-                self._store.pop(key, None)
-                self._desregistrar_clave(key)
+                self._quitar(key)
                 return None
             # LRU: mover al final (most recently used)
             self._store.move_to_end(key)
             return value
 
     def set(
-        self,
-        key: str,
-        value: object,
-        ttl: float = 60.0,
-        *,
-        indices: tuple[str, ...] = (),
+        self, key: str, value: object, ttl: float = 60.0, indices: tuple[str, ...] = ()
     ) -> None:
         with self._lock:
-            expires_at = -1 if ttl <= 0 else time.monotonic() + ttl
-            if key in self._store:
-                self._store[key] = (value, expires_at)
-                self._store.move_to_end(key)
-                self._registrar_indices(key, indices)
-                return
-            # Evicción: primero los expirados
+            now = time.monotonic()
+            self._quitar(key)
+            # Evicción: primero los expirados, luego LRU si aún hace falta
             if len(self._store) >= self._max_size:
-                now = time.monotonic()
-                expired = [k for k, (_, exp) in self._store.items() if exp != -1 and exp < now]
-                for k in expired:
-                    self._store.pop(k, None)
-                    self._desregistrar_clave(k)
-            # Luego LRU si aún hace falta
+                for k in [k for k, (_, exp) in self._store.items() if exp != -1 and exp < now]:
+                    self._quitar(k)
             while len(self._store) >= self._max_size:
-                evicted, _ = self._store.popitem(last=False)
-                self._desregistrar_clave(evicted)
-            self._store[key] = (value, expires_at)
-            self._registrar_indices(key, indices)
-
-    def delete(self, key: str) -> None:
-        with self._lock:
-            self._store.pop(key, None)
-            self._desregistrar_clave(key)
+                self._quitar(next(iter(self._store)))
+            self._store[key] = (value, -1 if ttl <= 0 else now + ttl)
+            self._key_indices[key] = indices
+            for idx in indices:
+                self._indices.setdefault(idx, set()).add(key)
 
     def clear(self) -> None:
         with self._lock:
@@ -336,66 +294,17 @@ class _MemoryBackend:
             self._indices.clear()
             self._key_indices.clear()
 
-    def invalidar_por_indice(
-        self,
-        indice: str,
-        *,
-        fallback_patron: str | None = None,
-        fallback_marca: str | None = None,
-    ) -> int:
+    def invalidar_por_indice(self, indice: str) -> int:
         """Elimina en ``O(K)`` las claves registradas bajo ``indice``."""
         with self._lock:
             now = time.monotonic()
-            claves_idx = self._indices.pop(indice, None)
-            a_borrar: set[str] = set(claves_idx) if claves_idx else set()
-            if fallback_patron is not None:
-                prefijo = fallback_patron[:-1] if fallback_patron.endswith("*") else fallback_patron
-                for k in list(self._store):
-                    if k in a_borrar or k in self._key_indices:
-                        continue
-                    coincide_patron = (
-                        k.startswith(prefijo) if fallback_patron.endswith("*") else k == prefijo
-                    )
-                    if coincide_patron and (fallback_marca is None or fallback_marca in k):
-                        a_borrar.add(k)
-            borradas = 0
-            for k in a_borrar:
-                entry = self._store.pop(k, None)
-                self._desregistrar_clave(k)
-                if entry is not None and (entry[1] == -1 or entry[1] > now):
-                    borradas += 1
-            return borradas
-
-    def keys(self, pattern: str = "*") -> list[str]:
-        with self._lock:
-            now = time.monotonic()
-            all_keys = [k for k, (_, exp) in self._store.items() if exp == -1 or exp > now]
-        if pattern == "*":
-            return all_keys
-        # Simple glob: solo soportamos "prefix*"
-        if pattern.endswith("*"):
-            prefix = pattern[:-1]
-            return [k for k in all_keys if k.startswith(prefix)]
-        return [k for k in all_keys if k == pattern]
-
-    def __len__(self) -> int:
-        with self._lock:
-            return len(self._store)
+            quitadas = [self._quitar(k) for k in self._indices.pop(indice, ())]
+            return sum(1 for e in quitadas if e is not None and (e[1] == -1 or e[1] > now))
 
     # -- respuestas de ``cache_response`` -----------------------------------
 
     def get_respuesta(self, key: str) -> _RespuestaCacheada | None:
         return _como_respuesta(self.get(key))
-
-    def set_respuesta(
-        self,
-        key: str,
-        entrada: _RespuestaCacheada,
-        ttl: float = 60.0,
-        *,
-        indices: tuple[str, ...] = (),
-    ) -> None:
-        self.set(key, entrada, ttl, indices=indices)
 
     # -- variantes para ``async def`` ---------------------------------------
     #
@@ -414,19 +323,12 @@ class _MemoryBackend:
         return self.get_respuesta(key)
 
     async def aset_respuesta(
-        self,
-        key: str,
-        entrada: _RespuestaCacheada,
-        ttl: float = 60.0,
-        *,
-        indices: tuple[str, ...] = (),
+        self, key: str, entrada: _RespuestaCacheada, ttl: float, indices: tuple[str, ...]
     ) -> None:
-        self.set_respuesta(key, entrada, ttl, indices=indices)
+        self.set(key, entrada, ttl, indices)
 
 
 # Claves por viaje a Redis al barrer (``SCAN ... COUNT``) y al borrar en tanda.
-# Con 100, invalidar la caché de un usuario recorría el keyspace entero —cuota
-# de rate limit incluida— de cien en cien, y luego borraba clave a clave.
 _TANDA_SCAN = 1000
 
 #: Clave del sobre JSON para valores ``bytes`` en Redis (p. ej. PDFs binarios).
@@ -434,9 +336,9 @@ _TANDA_SCAN = 1000
 #: tipo y contenido al leerlo con ``get``/``aget``.
 _CLAVE_SOBRE_BYTES = "__tf_b64_bytes__"
 
-#: Tope de invalidaciones diferidas (claves + patrones) mientras el circuito
-#: está abierto; superado, se escala a un borrado completo del namespace al
-#: recuperarse Redis para acotar la memoria sin perder invalidaciones.
+#: Tope de invalidaciones diferidas mientras el circuito está abierto; superado,
+#: se escala a un borrado completo del namespace al recuperarse Redis para
+#: acotar la memoria sin perder invalidaciones.
 _MAX_INVALIDACIONES_PENDIENTES = 1024
 
 
@@ -444,8 +346,8 @@ class _RedisBackend:
     """Cache Redis con serialización JSON. Falla en silencio a Memory.
 
     **Cortacircuitos.** Toda llamada al cliente lleva ``socket_timeout``
-    (:data:`_REDIS_SOCKET_TIMEOUT_S`), y el primer fallo —timeout, conexión
-    rechazada, lo que sea— abre el circuito durante :data:`_REDIS_BREAKER_S`:
+    (``DEFAULT_SOCKET_TIMEOUT_S``), y el primer fallo —timeout, conexión
+    rechazada, lo que sea— abre el circuito durante ``DEFAULT_BREAKER_S``:
     en ese plazo ni se intenta Redis y las operaciones van a un
     :class:`_MemoryBackend` de respaldo, el mismo fallback a memoria que ya se
     aplicaba al arrancar. Sin esto, con Redis colgado cada operación pagaba su
@@ -457,45 +359,25 @@ class _RedisBackend:
     Un error al **decodificar** un valor no abre el circuito: es un dato raro,
     no un Redis caído, y se trata como fallo de caché.
 
-    Los atributos del cortacircuitos tienen valor de clase para que un backend
-    construido sin ``__init__`` (``tests/test_shared_cache.py`` lo hace así para
-    inyectar un cliente simulado) funcione igual. Las carreras entre hilos sobre
-    ellos solo pueden costar una prueba de más contra Redis o una entrada de
-    respaldo perdida: es una caché.
+    Las carreras entre hilos sobre los atributos del cortacircuitos solo pueden
+    costar una prueba de más contra Redis o una entrada de respaldo perdida: es
+    una caché.
     """
 
-    #: Instante (``time.monotonic``) hasta el que se salta Redis.
-    _saltar_hasta: float = 0.0
-    #: ``True`` si el respaldo recibió escrituras durante la caída.
-    _respaldo_usado: bool = False
-    _respaldo: _MemoryBackend | None = None
-    _clear_pendiente: bool = False
-    _purga_en_curso: bool = False
-    _pendientes_borrar: set[str] | None = None
-    _pendientes_patrones: set[tuple[str, str]] | None = None
-    _pendientes_indices: set[tuple[str, str | None, str | None]] | None = None
-    _pendientes_lock: threading.Lock | None = None
-    _recuperacion_lock: threading.Lock | None = None
-    _estado_lock: threading.Lock | None = None
-
-    def __init__(self, url: str, namespace: str = "", *, password: str | None = None) -> None:
-        self._ns = f"{namespace}:" if namespace else ""
+    def __init__(self, url: str, namespace: str, *, password: str | None = None) -> None:
+        self._ns = f"{namespace}:"
+        #: Instante (``time.monotonic``) hasta el que se salta Redis.
+        self._saltar_hasta = 0.0
         self._respaldo = _MemoryBackend()
+        #: ``True`` si el respaldo recibió escrituras durante la caída.
+        self._respaldo_usado = False
         self._clear_pendiente = False
         self._purga_en_curso = False
-        self._pendientes_borrar = set()
-        self._pendientes_patrones = set()
-        self._pendientes_indices = set()
+        self._indices_pendientes: set[str] = set()
         self._pendientes_lock = threading.Lock()
         self._recuperacion_lock = threading.Lock()
         self._estado_lock = threading.Lock()
-        self._r = get_shared_redis_client(
-            url,
-            password=password,
-            decode_responses=True,
-            socket_connect_timeout=_REDIS_CONNECT_TIMEOUT_S,
-            socket_timeout=_REDIS_SOCKET_TIMEOUT_S,
-        )
+        self._r = get_shared_redis_client(url, password=password)
         try:
             self._r.ping()
         except Exception as exc:
@@ -509,216 +391,69 @@ class _RedisBackend:
 
     # -- cortacircuitos -----------------------------------------------------
 
-    def _memoria(self) -> _MemoryBackend:
-        respaldo = self._respaldo
-        if respaldo is None:
-            with _BACKEND_INIT_LOCK:
-                respaldo = self._respaldo
-                if respaldo is None:
-                    respaldo = self._respaldo = _MemoryBackend()
-        return respaldo
-
-    def _lock_pendientes(self) -> threading.Lock:
-        lock = self._pendientes_lock
-        if lock is None:
-            with _BACKEND_INIT_LOCK:
-                lock = self._pendientes_lock
-                if lock is None:
-                    lock = self._pendientes_lock = threading.Lock()
-        return lock
-
-    def _lock_recuperacion(self) -> threading.Lock:
-        lock = self._recuperacion_lock
-        if lock is None:
-            with _BACKEND_INIT_LOCK:
-                lock = self._recuperacion_lock
-                if lock is None:
-                    lock = self._recuperacion_lock = threading.Lock()
-        return lock
-
-    def _lock_estado(self) -> threading.Lock:
-        lock = self._estado_lock
-        if lock is None:
-            with _BACKEND_INIT_LOCK:
-                lock = self._estado_lock
-                if lock is None:
-                    lock = self._estado_lock = threading.Lock()
-        return lock
-
     def _redis_activo(self) -> bool:
         return time.monotonic() >= self._saltar_hasta
 
-    def _total_pendientes_sin_lock(self) -> int:
-        return (
-            (len(self._pendientes_borrar) if self._pendientes_borrar else 0)
-            + (len(self._pendientes_patrones) if self._pendientes_patrones else 0)
-            + (len(self._pendientes_indices) if self._pendientes_indices else 0)
-        )
-
-    def _escalar_a_clear_sin_lock(self) -> None:
-        self._clear_pendiente = True
-        if self._pendientes_borrar is not None:
-            self._pendientes_borrar.clear()
-        if self._pendientes_patrones is not None:
-            self._pendientes_patrones.clear()
-        if self._pendientes_indices is not None:
-            self._pendientes_indices.clear()
-
-    def _encolar_borrado(self, keys: Iterable[str]) -> None:
-        with self._lock_pendientes():
+    def _encolar_indices(self, indices: Collection[str]) -> None:
+        with self._pendientes_lock:
             if self._clear_pendiente:
                 return
-            pendientes = self._pendientes_borrar
-            if pendientes is None:
-                pendientes = self._pendientes_borrar = set()
-            for key in keys:
-                pendientes.add(key)
-                if self._total_pendientes_sin_lock() > _MAX_INVALIDACIONES_PENDIENTES:
-                    self._escalar_a_clear_sin_lock()
-                    return
-
-    def _encolar_patron(self, pattern: str, marca: str) -> None:
-        with self._lock_pendientes():
-            if self._clear_pendiente:
-                return
-            patrones = self._pendientes_patrones
-            if patrones is None:
-                patrones = self._pendientes_patrones = set()
-            patrones.add((pattern, marca))
-            if self._total_pendientes_sin_lock() > _MAX_INVALIDACIONES_PENDIENTES:
-                self._escalar_a_clear_sin_lock()
-
-    def _encolar_indice(
-        self,
-        indice: str,
-        fallback_patron: str | None = None,
-        fallback_marca: str | None = None,
-    ) -> None:
-        with self._lock_pendientes():
-            if self._clear_pendiente:
-                return
-            pendientes = self._pendientes_indices
-            if pendientes is None:
-                pendientes = self._pendientes_indices = set()
-            pendientes.add((indice, fallback_patron, fallback_marca))
-            if self._total_pendientes_sin_lock() > _MAX_INVALIDACIONES_PENDIENTES:
-                self._escalar_a_clear_sin_lock()
-
-    def _encolar_clear(self) -> None:
-        with self._lock_pendientes():
-            self._escalar_a_clear_sin_lock()
+            self._indices_pendientes.update(indices)
+            if len(self._indices_pendientes) > _MAX_INVALIDACIONES_PENDIENTES:
+                self._clear_pendiente = True
+                self._indices_pendientes.clear()
 
     def _limpiar_namespace_en_redis(self) -> None:
-        pattern = f"{self._ns}*" if self._ns else "*"
         cursor = 0
         while True:
-            cursor, keys = self._r.scan(cursor=cursor, match=pattern, count=_TANDA_SCAN)
+            cursor, keys = self._r.scan(cursor=cursor, match=f"{self._ns}*", count=_TANDA_SCAN)
             if keys:
                 self._r.delete(*keys)
             if cursor == 0:
                 break
 
-    def _limpiar_patron_en_redis(self, pattern: str, marca: str | None) -> int:
-        full_pattern = f"{self._ns}{pattern}"
-        ns_len = len(self._ns)
-        borradas = 0
-        cursor = 0
-        while True:
-            cursor, keys = self._r.scan(cursor=cursor, match=full_pattern, count=_TANDA_SCAN)
-            coincidentes = [k for k in keys if (marca is None or marca in k[ns_len:])]
-            if coincidentes:
-                self._r.delete(*coincidentes)
-                borradas += len(coincidentes)
-            if cursor == 0:
-                break
-        return borradas
-
-    def _limpiar_indice_en_redis(
-        self,
-        indice: str,
-        *,
-        fallback_patron: str | None = None,
-        fallback_marca: str | None = None,
-    ) -> int:
+    def _limpiar_indice_en_redis(self, indice: str) -> int:
         """Elimina en ``O(K)`` las claves del conjunto ``__idx__:<indice>`` sin ``SCAN``."""
-        if not hasattr(self._r, "smembers"):
-            if fallback_patron is not None:
-                return self._limpiar_patron_en_redis(fallback_patron, fallback_marca)
-            return 0
         idx_key = self._k_idx(indice)
         miembros = list(self._r.smembers(idx_key))
         borradas = 0
         for inicio in range(0, len(miembros), _TANDA_SCAN):
             tanda = [self._k(str(k)) for k in miembros[inicio : inicio + _TANDA_SCAN]]
-            res = self._r.delete(*tanda)
-            borradas += int(res) if isinstance(res, int) else len(tanda)
+            borradas += self._r.delete(*tanda)
         if miembros:
             self._r.delete(idx_key)
         return borradas
 
-    def _hay_pendientes(self) -> bool:
-        return bool(
-            self._purga_en_curso
-            or self._clear_pendiente
-            or self._pendientes_borrar
-            or self._pendientes_patrones
-            or self._pendientes_indices
-        )
-
     def _purgar_pendientes(self) -> bool:
         """Aplica en Redis las invalidaciones acumuladas con el circuito abierto.
 
-        Mantiene ``_lock_recuperacion`` durante toda la purga para impedir que
+        Mantiene ``_recuperacion_lock`` durante toda la purga para impedir que
         otro hilo lea datos obsoletos mientras el primero todavía borra en Redis.
         """
-        if not self._hay_pendientes():
+        if not (self._purga_en_curso or self._clear_pendiente or self._indices_pendientes):
             return True
-        with self._lock_recuperacion():
+        with self._recuperacion_lock:
             if not self._redis_activo():
                 return False
-            with self._lock_pendientes():
+            with self._pendientes_lock:
                 hacer_clear = self._clear_pendiente
-                claves = list(self._pendientes_borrar) if self._pendientes_borrar else []
-                patrones = list(self._pendientes_patrones) if self._pendientes_patrones else []
-                indices = list(self._pendientes_indices) if self._pendientes_indices else []
-                if not hacer_clear and not claves and not patrones and not indices:
+                indices = list(self._indices_pendientes)
+                if not hacer_clear and not indices:
                     return True
-                # Activar la bandera ANTES de vaciar los conjuntos para cerrar
-                # la ventana frente a lectores sin lock en ``_hay_pendientes``.
+                # Activar la bandera ANTES de vaciar el conjunto para cerrar la
+                # ventana frente a la lectura sin lock del principio.
                 self._purga_en_curso = True
                 self._clear_pendiente = False
-                if self._pendientes_borrar is not None:
-                    self._pendientes_borrar.clear()
-                if self._pendientes_patrones is not None:
-                    self._pendientes_patrones.clear()
-                if self._pendientes_indices is not None:
-                    self._pendientes_indices.clear()
-                if hacer_clear:
-                    claves = []
-                    patrones = []
-                    indices = []
+                self._indices_pendientes.clear()
             try:
                 if hacer_clear:
                     self._limpiar_namespace_en_redis()
-                else:
-                    for inicio in range(0, len(claves), _TANDA_SCAN):
-                        self._r.delete(*(self._k(k) for k in claves[inicio : inicio + _TANDA_SCAN]))
-                    for patron, marca in patrones:
-                        self._limpiar_patron_en_redis(patron, marca)
-                    for idx, f_patron, f_marca in indices:
-                        self._limpiar_indice_en_redis(
-                            idx, fallback_patron=f_patron, fallback_marca=f_marca
-                        )
+                for indice in indices:
+                    self._limpiar_indice_en_redis(indice)
             except Exception as exc:
                 if hacer_clear:
-                    self._encolar_clear()
-                else:
-                    if claves:
-                        self._encolar_borrado(claves)
-                    for patron, marca in patrones:
-                        self._encolar_patron(patron, marca)
-                    for idx, f_patron, f_marca in indices:
-                        self._encolar_indice(idx, f_patron, f_marca)
+                    self._clear_pendiente = True
+                self._encolar_indices(indices)
                 self._registrar_fallo("purge_pendientes", exc)
                 return False
             finally:
@@ -729,44 +464,44 @@ class _RedisBackend:
         return self._redis_activo() and self._purgar_pendientes()
 
     def _registrar_fallo(self, operacion: str, exc: BaseException) -> None:
-        with self._lock_estado():
-            self._saltar_hasta = time.monotonic() + _REDIS_BREAKER_S
+        with self._estado_lock:
+            self._saltar_hasta = time.monotonic() + DEFAULT_BREAKER_S
         log.warning(
             "shared_cache_redis_breaker_abierto",
             namespace=self._ns.rstrip(":"),
             operacion=operacion,
             error=str(exc),
-            segundos=_REDIS_BREAKER_S,
+            segundos=DEFAULT_BREAKER_S,
         )
 
     def _registrar_exito(self) -> None:
-        with self._lock_estado():
+        with self._estado_lock:
             limpiar_respaldo = self._respaldo_usado
             recuperado = limpiar_respaldo or self._saltar_hasta > 0.0
             self._respaldo_usado = False
             self._saltar_hasta = 0.0
         if limpiar_respaldo:
-            self._memoria().clear()
+            self._respaldo.clear()
         if recuperado:
             log.info("shared_cache_redis_recuperado", namespace=self._ns.rstrip(":"))
 
     def _guardar_en_respaldo(
-        self, key: str, valor: object, ttl: float, *, indices: tuple[str, ...] = ()
+        self, key: str, valor: object, ttl: float, indices: tuple[str, ...] = ()
     ) -> None:
-        with self._lock_estado():
+        with self._estado_lock:
             self._respaldo_usado = True
-        self._memoria().set(key, valor, ttl, indices=indices)
+        self._respaldo.set(key, valor, ttl, indices)
 
     # -- operaciones --------------------------------------------------------
 
     def get(self, key: str) -> Any | None:
         if not self._preparar_redis():
-            return self._memoria().get(key)
+            return self._respaldo.get(key)
         try:
             raw = self._r.get(self._k(key))
         except Exception as exc:
             self._registrar_fallo("get", exc)
-            return self._memoria().get(key)
+            return self._respaldo.get(key)
         self._registrar_exito()
         if raw is None:
             return None
@@ -813,134 +548,50 @@ class _RedisBackend:
     def get_respuesta(self, key: str) -> _RespuestaCacheada | None:
         """La respuesta de ``cache_response`` guardada en ``key``, o ``None``."""
         if not self._preparar_redis():
-            return _como_respuesta(self._memoria().get(key))
+            return _como_respuesta(self._respaldo.get(key))
         try:
             raw = self._r.get(self._k(key))
         except Exception as exc:
             self._registrar_fallo("get_respuesta", exc)
-            return _como_respuesta(self._memoria().get(key))
+            return _como_respuesta(self._respaldo.get(key))
         self._registrar_exito()
         return _decodificar_respuesta(raw)
 
     def set_respuesta(
-        self,
-        key: str,
-        entrada: _RespuestaCacheada,
-        ttl: float = 60.0,
-        *,
-        indices: tuple[str, ...] = (),
+        self, key: str, entrada: _RespuestaCacheada, ttl: float, indices: tuple[str, ...]
     ) -> None:
         if not self._preparar_redis():
-            self._guardar_en_respaldo(key, entrada, ttl, indices=indices)
+            self._guardar_en_respaldo(key, entrada, ttl, indices)
             return
-        raw = _codificar_respuesta(entrada)
+        ttl_s = _segundos_redis(ttl)
         try:
-            if indices and hasattr(self._r, "pipeline"):
-                pipe = self._r.pipeline()
-                if ttl > 0:
-                    ttl_s = _segundos_redis(ttl)
-                    pipe.setex(self._k(key), ttl_s, raw)
-                else:
-                    ttl_s = 0
-                    pipe.set(self._k(key), raw)
-                for idx in indices:
-                    idx_key = self._k_idx(idx)
-                    pipe.sadd(idx_key, key)
-                    if ttl_s > 0:
-                        pipe.expire(idx_key, ttl_s)
-                pipe.execute()
-            elif ttl > 0:
-                self._r.setex(self._k(key), _segundos_redis(ttl), raw)
-            else:
-                self._r.set(self._k(key), raw)
+            pipe = self._r.pipeline()
+            pipe.setex(self._k(key), ttl_s, _codificar_respuesta(entrada))
+            for idx in indices:
+                pipe.sadd(self._k_idx(idx), key)
+                pipe.expire(self._k_idx(idx), ttl_s)
+            pipe.execute()
         except Exception as exc:
             self._registrar_fallo("set_respuesta", exc)
-            self._guardar_en_respaldo(key, entrada, ttl, indices=indices)
+            self._guardar_en_respaldo(key, entrada, ttl, indices)
             return
         self._registrar_exito()
 
-    def invalidar_por_indice(
-        self,
-        indice: str,
-        *,
-        fallback_patron: str | None = None,
-        fallback_marca: str | None = None,
-    ) -> int:
+    def invalidar_por_indice(self, indice: str) -> int:
         """Elimina en ``O(K)`` las claves de ``indice`` en respaldo y en Redis."""
-        borradas_mem = self._memoria().invalidar_por_indice(
-            indice, fallback_patron=fallback_patron, fallback_marca=fallback_marca
-        )
+        # El respaldo se limpia siempre: puede guardar la entrada de una caída.
+        borradas_mem = self._respaldo.invalidar_por_indice(indice)
         if not self._preparar_redis():
-            self._encolar_indice(indice, fallback_patron, fallback_marca)
+            self._encolar_indices((indice,))
             return borradas_mem
         try:
-            borradas = self._limpiar_indice_en_redis(
-                indice, fallback_patron=fallback_patron, fallback_marca=fallback_marca
-            )
+            borradas = self._limpiar_indice_en_redis(indice)
         except Exception as exc:
-            self._encolar_indice(indice, fallback_patron, fallback_marca)
+            self._encolar_indices((indice,))
             self._registrar_fallo("invalidar_por_indice", exc)
             return borradas_mem
         self._registrar_exito()
         return borradas
-
-    def delete(self, key: str) -> None:
-        # El respaldo se limpia siempre: puede guardar la entrada de una caída.
-        self._memoria().delete(key)
-        if not self._preparar_redis():
-            self._encolar_borrado((key,))
-            return
-        try:
-            self._r.delete(self._k(key))
-        except Exception as exc:
-            self._encolar_borrado((key,))
-            self._registrar_fallo("delete", exc)
-            return
-        self._registrar_exito()
-
-    def clear(self) -> None:
-        """Elimina solo las keys con el namespace actual (no flushdb)."""
-        self._memoria().clear()
-        if not self._redis_activo():
-            self._encolar_clear()
-            return
-        with self._lock_pendientes():
-            self._clear_pendiente = False
-            if self._pendientes_borrar is not None:
-                self._pendientes_borrar.clear()
-            if self._pendientes_patrones is not None:
-                self._pendientes_patrones.clear()
-            if self._pendientes_indices is not None:
-                self._pendientes_indices.clear()
-        try:
-            self._limpiar_namespace_en_redis()
-        except Exception as exc:
-            self._encolar_clear()
-            self._registrar_fallo("clear", exc)
-            return
-        self._registrar_exito()
-
-    def keys(self, pattern: str = "*") -> list[str]:
-        if not self._preparar_redis():
-            return self._memoria().keys(pattern)
-        try:
-            full_pattern = f"{self._ns}{pattern}"
-            result: list[str] = []
-            cursor = 0
-            ns_len = len(self._ns)
-            while True:
-                cursor, keys = self._r.scan(cursor=cursor, match=full_pattern, count=_TANDA_SCAN)
-                claves = cast(list[str], keys)  # cliente con decode_responses=True
-                result.extend(
-                    sufijo for k in claves if not (sufijo := k[ns_len:]).startswith(_PREFIJO_INDICE)
-                )
-                if cursor == 0:
-                    break
-        except Exception as exc:
-            self._registrar_fallo("keys", exc)
-            return self._memoria().keys(pattern)
-        self._registrar_exito()
-        return result
 
     # -- variantes para ``async def``: la E/S va a un hilo -------------------
 
@@ -954,16 +605,9 @@ class _RedisBackend:
         return await anyio.to_thread.run_sync(self.get_respuesta, key)
 
     async def aset_respuesta(
-        self,
-        key: str,
-        entrada: _RespuestaCacheada,
-        ttl: float = 60.0,
-        *,
-        indices: tuple[str, ...] = (),
+        self, key: str, entrada: _RespuestaCacheada, ttl: float, indices: tuple[str, ...]
     ) -> None:
-        await anyio.to_thread.run_sync(
-            lambda: self.set_respuesta(key, entrada, ttl, indices=indices)
-        )
+        await anyio.to_thread.run_sync(self.set_respuesta, key, entrada, ttl, indices)
 
 
 # ---------------------------------------------------------------------------
@@ -1025,9 +669,8 @@ def _try_redis(namespace: str) -> _MemoryBackend | _RedisBackend:
 
     Si el ``PING`` inicial falla, :class:`_RedisBackend` arranca con el
     cortacircuitos ya abierto (sirve del respaldo en memoria durante el
-    cooldown y reintenta Redis después). Si ``REDIS_URL`` está vacío, falta el
-    paquete ``redis`` o el cliente no puede construirse, devuelve
-    :class:`_MemoryBackend`.
+    cooldown y reintenta Redis después). Si ``REDIS_URL`` está vacío o el
+    cliente no puede construirse, devuelve :class:`_MemoryBackend`.
     """
     try:
         from config import settings
@@ -1036,7 +679,7 @@ def _try_redis(namespace: str) -> _MemoryBackend | _RedisBackend:
             return _MemoryBackend()
 
         backend = _RedisBackend(
-            settings.REDIS_URL, namespace=namespace, password=_contrasena_redis(settings)
+            settings.REDIS_URL, namespace=namespace, password=contrasena_redis(settings)
         )
         if backend._redis_activo():
             log.info("shared_cache_redis_connected", namespace=namespace)
@@ -1048,13 +691,6 @@ def _try_redis(namespace: str) -> _MemoryBackend | _RedisBackend:
                 fallback="memory_breaker",
             )
         return backend
-    except ImportError as exc:
-        log.warning(
-            "shared_cache_redis_module_missing",
-            error=str(exc),
-            fallback="memory",
-        )
-        return _MemoryBackend()
     except Exception as exc:
         log.error(
             "shared_cache_redis_unavailable",
@@ -1063,11 +699,6 @@ def _try_redis(namespace: str) -> _MemoryBackend | _RedisBackend:
             fallback="memory",
         )
         return _MemoryBackend()
-
-
-def _contrasena_redis(settings_obj: object) -> str | None:
-    """``REDIS_PASSWORD`` en claro, o ``None`` si no hay (``SecretStr`` o ``str``)."""
-    return contrasena_redis(settings_obj)
 
 
 def reset_cache(namespace: str | None = None) -> None:
@@ -1115,15 +746,6 @@ async def single_flight(key: str) -> AsyncIterator[None]:
         yield
 
 
-def _json_canonico_marca(valor: object) -> str:
-    return json.dumps(valor, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-
-
-def _marca_de_identidad(campo: str, valor: object) -> str:
-    """Fragmento exacto con el que ``campo`` aparece en una clave JSON de caché."""
-    return f"{_json_canonico_marca(campo)}:{_json_canonico_marca(str(valor))}"
-
-
 def indice_funcion(func_name: str) -> str:
     """Etiqueta de índice secundario para todas las entradas de ``func_name``."""
     return f"f:{func_name}"
@@ -1139,48 +761,26 @@ def indice_organizacion(func_name: str, organization_id: int | str) -> str:
     return f"o:{func_name}:{organization_id}"
 
 
+def _invalidar(namespace: str, indice: str) -> int:
+    borradas = get_cache(namespace).invalidar_por_indice(indice)
+    if borradas:
+        log.debug("cache_invalidated", indice=indice, borradas=borradas)
+    return borradas
+
+
 def invalidate_function(namespace: str, func_name: str) -> int:
     """Borra en ``O(K)`` las entradas cacheadas de ``func_name`` en ``namespace``."""
-    cache = get_cache(namespace)
-    borradas = cache.invalidar_por_indice(
-        indice_funcion(func_name),
-        fallback_patron=f"{func_name}|*",
-        fallback_marca=None,
-    )
-    if borradas:
-        log.debug("cache_invalidated_function", func=func_name, borradas=borradas)
-    return borradas
+    return _invalidar(namespace, indice_funcion(func_name))
 
 
 def invalidate_user_scoped(namespace: str, func_name: str, user_id: int) -> int:
     """Borra en ``O(K)`` las entradas cacheadas de ``func_name`` para ``user_id``."""
-    cache = get_cache(namespace)
-    borradas = cache.invalidar_por_indice(
-        indice_usuario(func_name, user_id),
-        fallback_patron=f"{func_name}|*",
-        fallback_marca=_marca_de_identidad("principal", user_id),
-    )
-    if borradas:
-        log.debug("cache_invalidated_user_scoped", func=func_name, borradas=borradas)
-    return borradas
+    return _invalidar(namespace, indice_usuario(func_name, user_id))
 
 
 def invalidate_organization_scoped(namespace: str, func_name: str, organization_id: int) -> int:
     """Borra en ``O(K)`` las entradas de ``func_name`` para ``organization_id``."""
-    cache = get_cache(namespace)
-    borradas = cache.invalidar_por_indice(
-        indice_organizacion(func_name, organization_id),
-        fallback_patron=f"{func_name}|*",
-        fallback_marca=_marca_de_identidad("organization", organization_id),
-    )
-    if borradas:
-        log.debug(
-            "cache_invalidated_organization_scoped",
-            func=func_name,
-            organization_id=organization_id,
-            borradas=borradas,
-        )
-    return borradas
+    return _invalidar(namespace, indice_organizacion(func_name, organization_id))
 
 
 async def ainvalidate_user_scoped(namespace: str, func_name: str, user_id: int) -> int:

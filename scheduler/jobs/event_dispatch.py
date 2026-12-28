@@ -123,16 +123,12 @@ _CACHE_PASADA: ContextVar[_CachePasada | None] = ContextVar("_CACHE_PASADA", def
 
 
 def _a_int(valor: object) -> int | None:
-    if isinstance(valor, bool) or valor is None:
+    if isinstance(valor, bool) or not isinstance(valor, int | str):
         return None
-    if isinstance(valor, int):
-        return valor
-    if isinstance(valor, str):
-        try:
-            return int(valor)
-        except ValueError:
-            return None
-    return None
+    try:
+        return int(valor)
+    except ValueError:
+        return None
 
 
 def _obtener_usuario(user_id: int) -> Mapping[str, object] | None:
@@ -172,17 +168,11 @@ def _usuario_a_destinatario(user_id: int, organization_id: int) -> Destinatario 
 
 
 def _ids_de_pursuit(payload: Mapping[str, object]) -> list[int]:
-    ids: list[int] = []
-    responsable = _a_int(payload.get("responsible_user_id"))
-    if responsable is not None:
-        ids.append(responsable)
     candidatos = payload.get("destinatarios")
-    if isinstance(candidatos, Iterable) and not isinstance(candidatos, str | bytes):
-        for candidato in candidatos:
-            uid = _a_int(candidato)
-            if uid is not None:
-                ids.append(uid)
-    return ids
+    if not isinstance(candidatos, Iterable) or isinstance(candidatos, str | bytes):
+        candidatos = ()
+    ids = (_a_int(v) for v in (payload.get("responsible_user_id"), *candidatos))
+    return [uid for uid in ids if uid is not None]
 
 
 def _destinatarios_pursuit(
@@ -198,16 +188,12 @@ def _destinatarios_pursuit(
             tipo=str(evento.get("event_type") or ""),
         )
         return []
-    vistos: set[int] = set()
-    destinatarios: list[Destinatario] = []
-    for user_id in _ids_de_pursuit(payload):
-        if user_id in vistos or user_id == actor_id:
-            continue
-        vistos.add(user_id)
-        resuelto = _usuario_a_destinatario(user_id, organization_id)
-        if resuelto is not None:
-            destinatarios.append(resuelto)
-    return destinatarios
+    return [
+        resuelto
+        for user_id in dict.fromkeys(_ids_de_pursuit(payload))
+        if user_id != actor_id
+        and (resuelto := _usuario_a_destinatario(user_id, organization_id)) is not None
+    ]
 
 
 def _destinatario_desde_seguidor(
@@ -245,15 +231,10 @@ def _deduplicar_destinatarios(candidatos: Iterable[Destinatario]) -> list[Destin
     # La misma persona puede llegar dos veces —favorito y responsable de la
     # oportunidad sobre el mismo expediente—; un solo aviso y una sola línea
     # de digest por persona y organización.
-    unicos: list[Destinatario] = []
-    vistas: set[tuple[str, int]] = set()
+    unicos: dict[tuple[str, int], Destinatario] = {}
     for destinatario in candidatos:
-        clave = (destinatario.user_key, destinatario.organization_id)
-        if clave in vistas:
-            continue
-        vistas.add(clave)
-        unicos.append(destinatario)
-    return unicos
+        unicos.setdefault((destinatario.user_key, destinatario.organization_id), destinatario)
+    return list(unicos.values())
 
 
 def _destinatarios_seguidores(
@@ -344,6 +325,25 @@ def _titulo_y_cuerpo(evento: EventoPendiente, spec: EspecificacionEvento) -> tup
     return titulo, cuerpo[:1000]
 
 
+#: Claves del payload que distinguen dos avisos del mismo tipo sobre el mismo
+#: expediente. Es el hecho y no el evento: el mismo hecho reemitido no debe
+#: duplicar la bandeja, y otro hecho (otra fecha, otro umbral) sí es otro aviso.
+_DISCRIMINANTES: dict[str, tuple[str, ...]] = {
+    "pursuit.task_due": ("task_id", "vence"),
+    "pursuit.mentioned": ("comment_id",),
+    "pursuit.cartera_vence": ("cartera_id", "meses", "fecha_fin"),
+    "licitacion.documento_nuevo": ("documento_id",),
+    "licitacion.recurso": ("resolucion_id",),
+    # Con el estado: si una persona corrige lo que cerró la regla, es otro aviso.
+    "licitacion.reporte_resuelto": ("reporte_id", "estado"),
+    "competidor.adjudicacion_en_mi_segmento": ("empresa_id",),
+    "cuenta.vencimiento_proximo": ("fecha_fin",),
+    # Sin expediente, el único de la tabla no deduplica (`licitacion_id` es
+    # NULL): lo hace el productor.
+    "organizacion.documento_caduca": ("documento_id", "umbral"),
+}
+
+
 def _tipo_notificacion(evento: EventoPendiente, spec: EspecificacionEvento) -> str:
     """Valor de ``user_notifications.type`` para este evento concreto.
 
@@ -355,63 +355,24 @@ def _tipo_notificacion(evento: EventoPendiente, spec: EspecificacionEvento) -> s
     quiere.
     """
     base = spec.tipo_notificacion or spec.tipo
+    payload = evento.get("payload") or {}
     if spec.tipo == "licitacion.cambiada":
         # El discriminante es la fila de historial y no el id del evento: un
         # backfill que vuelva a derivar el historial escribe eventos nuevos
         # para cambios viejos, y con el id del evento cada backfill repetiría
         # todas las alertas de la bandeja.
-        payload = evento.get("payload") or {}
         return f"{base}:{payload.get('history_id') or evento.get('id')}"
-    if spec.tipo == "pursuit.task_due":
-        # Una tarea que se re-fecha vuelve a vencer otro día y eso es otro
-        # aviso; con el tipo fijo, el segundo vencimiento chocaría con el único
-        # de la oportunidad y no llegaría.
-        payload = evento.get("payload") or {}
-        return f"{base}:{payload.get('task_id')}:{payload.get('vence')}"
-    if spec.tipo == "pursuit.mentioned":
-        # Una mención por comentario: dos comentarios que te mencionan en la
-        # misma oportunidad son dos avisos.
-        payload = evento.get("payload") or {}
-        return f"{base}:{payload.get('comment_id')}"
-    # F1.5, F3.4, F5.1, F5.2: el discriminante es el hecho, no el evento, por
-    # la misma razón que en `licitacion.cambiada` — un segundo documento o un
-    # segundo competidor sobre el mismo expediente es otro aviso, y el mismo
-    # hecho reemitido no debe duplicar la bandeja.
-    payload = evento.get("payload") or {}
-    if spec.tipo == "licitacion.documento_nuevo":
-        return f"{base}:{payload.get('documento_id')}"
-    if spec.tipo == "licitacion.recurso":
-        return f"{base}:{payload.get('resolucion_id')}"
-    if spec.tipo == "licitacion.reporte_resuelto":
-        # Con el estado: si una persona corrige lo que cerró la regla, es otro aviso.
-        return f"{base}:{payload.get('reporte_id')}:{payload.get('estado')}"
-    if spec.tipo == "competidor.adjudicacion_en_mi_segmento":
-        return f"{base}:{payload.get('empresa_id')}"
-    if spec.tipo == "cuenta.vencimiento_proximo":
-        return f"{base}:{payload.get('fecha_fin')}"
-    if spec.tipo == "pursuit.cartera_vence":
-        # F4.3: el mismo contrato avisa a seis, tres y un mes. Con el tipo
-        # fijo, el segundo aviso chocaría con el único del expediente.
-        return (
-            f"{base}:{payload.get('cartera_id')}:{payload.get('meses')}:{payload.get('fecha_fin')}"
-        )
     if spec.tipo in ("plazo.recordatorio", "renovacion.en_ventana"):
         # El productor ya calcula el `type` con la ventana o la fecha
         # (`deadline_7`, `accion_0`…): son los mismos valores que escribía
         # antes de pasar al outbox, así que lo ya avisado no se repite.
         return str(payload.get("aviso") or base)
-    if spec.tipo == "organizacion.documento_caduca":
-        # El mismo documento avisa a 60, 30 y 7 días y al caducar, y otra vez
-        # cuando se renueva con otra fecha: `documento_id` ya identifica el
-        # documento y su vigencia. Sin expediente, el único de la tabla no
-        # deduplica (`licitacion_id` es NULL): lo hace el productor.
-        return f"{base}:{payload.get('documento_id')}:{payload.get('umbral')}"
     if spec.tipo == "renovacion.en_segmento":
         # Una regla avisa varias veces, cada una de contratos distintos. El id
         # del evento es además de donde la campana saca el enlace
         # (`db.notifications._DESTINO_DE_LA_ALERTA`).
         return f"{base}:{evento.get('id')}"
-    return base
+    return ":".join([base, *(str(payload.get(c)) for c in _DISCRIMINANTES.get(spec.tipo, ()))])
 
 
 def _frecuencia_en_ajustes(

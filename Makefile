@@ -1,6 +1,6 @@
 .PHONY: status schema-doc product-status job-parity skills-inventory install dev lint format typecheck audit audit-truth-check fuzz-api mutation-sample capture-placsp-fixtures test test-all test-parallel test-unit test-afectados test-integration test-e2e test-property test-load lock lock-hashes scrape scrape-daily scrape-bulk api doctor seed seed-full seed-reset clean kpi runbook-dlq-replay runbook-rate-limit-reset runbook-model-rollback runbook-disaster-recovery check check-frontend-invariants check-api-contract check-agent-docs audit-truth help migrate-alembic migrate-status migrate-history web-dev web-build web-codegen web-lint web-typecheck web-test-e2e web-test-e2e-ui web-docker
 .PHONY: web-test web-test-coverage check-env-parity check-public-surface check-layers check-prints check-any-count check-api-surface check-api-convencion
-.PHONY: check-casos-uso casos-uso web-mutation reencolar-documentos reparar-letras-cambiadas inventario-uso gates gates-deps backlog-estado
+.PHONY: check-casos-uso casos-uso web-mutation reencolar-documentos inventario-uso gates gates-deps backlog-estado
 
 # ── Ayuda ────────────────────────────────────────────────────────────────
 help:  ## Muestra esta ayuda
@@ -58,7 +58,6 @@ check-analytics-unbounded:  ## Ningún método analítico materializa sin cota (
 check-frontend-invariants:  ## Integridad analítica del frontend (ADR-014, bloqueante)
 	python scripts/check_frontend_invariants.py --strict
 	python scripts/check_inline_styles.py
-	python scripts/check_title_attrs.py
 	python scripts/check_ortografia_ui.py
 
 check-layers:  ## Ningún paquete importa de una capa superior (ratchet, solo encoge)
@@ -328,9 +327,6 @@ medir-solape:  ## Cuánto de la contratación TI autonómica llega ya por PLACSP
 # Sin APLICAR=1 solo cuenta.
 reencolar-documentos:  ## Devuelve a pending los documentos `unsupported` cuyo formato ya se lee (S8)
 	python scripts/reencolar_documentos_no_soportados.py $(if $(APLICAR),--aplicar,) $(if $(SIN_TEXTO),--sin-texto,) $(if $(RECHAZADOS),--rechazados,) $(if $(FALLOS_PYPDF),--fallos-pypdf,)
-
-reparar-letras-cambiadas:  ## Repara el texto guardado de los PDF con las tildes cambiadas («ClÆusula»)
-	python scripts/reparar_letras_cambiadas.py $(if $(APLICAR),--aplicar,)
 
 job-parity:  ## Verifica que todo job del registry tiene plano de ejecución (ADR-012)
 	python scripts/check_job_parity.py

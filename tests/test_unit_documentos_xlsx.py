@@ -12,16 +12,16 @@ import pytest
 
 from config import settings
 from scraper import _document_extractors
-from scraper.document_fetcher import (
+from scraper._document_extractors import (
     CONTENT_TYPE_PDF,
     CONTENT_TYPE_XLSX,
     CONTENT_TYPE_ZIP,
     DocumentFetchError,
     UnsupportedDocumentError,
-    _extract_paginas,
     _resolver_content_type,
     supported_content_types,
 )
+from scraper.document_fetcher import _extract_paginas
 
 
 def _libro() -> bytes:

@@ -42,6 +42,7 @@ from db.repositories.competitor_identity import (
     unaccent_function,
 )
 from services.analytics.competitors import (
+    _COLUMNAS,
     _CURATED_GROUPS_BY_NIF,
     _GROUP_KEY,
     _prepare_company_identity,
@@ -324,7 +325,7 @@ _FILAS_E2E = (
 
 
 def test_prepare_company_identity_une_por_nif_y_no_por_placeholder(tmp_db):
-    filas = [{"nombre": nombre, "nif": nif} for nombre, nif in _FILAS_E2E]
-    obtenido = _particion(_prepare_company_identity(pd.DataFrame(filas))[_GROUP_KEY].tolist())
+    filas = pd.DataFrame(_FILAS_E2E, columns=["nombre", "nif"]).reindex(columns=_COLUMNAS)
+    obtenido = _particion(_prepare_company_identity(filas)[_GROUP_KEY].tolist())
 
     assert obtenido == _grupos({0, 1}, {2}, {3})
