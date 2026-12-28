@@ -76,10 +76,10 @@ export function FechaFinContrato({
             aria-label="Fecha de fin del contrato"
             value={fecha}
             onChange={(event) => setFecha(event.target.value)}
-            className="h-8 text-tf-meta"
+            className="text-tf-meta h-8"
           />
           <div className="flex items-center gap-2">
-            <p className="flex-1 text-tf-micro text-muted-foreground">
+            <p className="text-tf-micro text-muted-foreground flex-1">
               De ella sale la ventana de relicitación. Queda como fecha puesta a mano.
             </p>
             <Button type="submit" size="sm" disabled={!fecha || fecha === previa || guardando}>

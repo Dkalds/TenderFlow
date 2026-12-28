@@ -66,7 +66,7 @@ export function DetallePie({
   return (
     // Mismo criterio que la barra de arriba: con cinco páginas en la ventana
     // la paginación no cabe a 375 px y se desplaza el pie, no el documento.
-    <div className="flex h-11 flex-none items-center gap-3 overflow-x-auto border-t border-divider bg-card px-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div className="border-divider bg-card flex h-11 flex-none [scrollbar-width:none] items-center gap-3 overflow-x-auto border-t px-3.5 [&::-webkit-scrollbar]:hidden">
       <span className="tf-tnum text-tf-micro text-muted-foreground">{showingLine}</span>
       {/* La explicación va también en `sr-only`: con el `title` de antes solo
           la veía quien pasaba el ratón, y es justo la advertencia que dice que
@@ -83,13 +83,13 @@ export function DetallePie({
       {SHORTCUTS.map((shortcut) => (
         <span
           key={shortcut.key}
-          className="hidden items-center gap-1.5 text-tf-micro text-muted-foreground xl:inline-flex"
+          className="text-tf-micro text-muted-foreground hidden items-center gap-1.5 xl:inline-flex"
         >
           <Kbd>{shortcut.key}</Kbd>
           {shortcut.label}
         </span>
       ))}
-      <span className="mx-0.5 hidden h-4.5 w-px bg-divider xl:block" aria-hidden="true" />
+      <span className="bg-divider mx-0.5 hidden h-4.5 w-px xl:block" aria-hidden="true" />
       <nav aria-label="Paginación" className="flex items-center gap-0.5">
         <Tooltip>
           <TooltipTrigger asChild>
@@ -126,7 +126,7 @@ export function DetallePie({
             aria-current={page === pageIndex ? "page" : undefined}
             onClick={() => onPageChange(page)}
             className={cn(
-              "tf-tnum tf-pressable h-6.5 min-w-6.5 rounded-md border px-1 text-tf-micro",
+              "tf-tnum tf-pressable text-tf-micro h-6.5 min-w-6.5 rounded-md border px-1",
               page === pageIndex
                 ? "border-primary-line bg-primary-selected text-primary"
                 : "border-divider text-muted-foreground hover:text-foreground",

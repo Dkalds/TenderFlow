@@ -28,28 +28,23 @@ export function CabeceraObligacion({
   const cita = obligacion.citas?.[0];
   return (
     <div className="space-y-1">
-      <p className="text-tf-micro font-medium text-muted-foreground">
+      <p className="text-tf-micro text-muted-foreground font-medium">
         {TIPO_OBLIGACION[obligacion.tipo]}
         {obligacion.origen === "manual" ? " · Añadida a mano" : null}
       </p>
       <h4 className="text-tf-body font-medium break-words">
         {obligacion.titulo}
         {obligacion.importe_eur != null && (
-          <span className="tf-tnum font-normal text-muted-foreground">
-            {" "}
-            · {euros(obligacion.importe_eur)}
-          </span>
+          <span className="tf-tnum text-muted-foreground font-normal"> · {euros(obligacion.importe_eur)}</span>
         )}
       </h4>
-      {obligacion.detalle && (
-        <p className="text-tf-meta break-words text-muted-foreground">{obligacion.detalle}</p>
-      )}
+      {obligacion.detalle && <p className="text-tf-meta text-muted-foreground break-words">{obligacion.detalle}</p>}
       {cita ? (
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="-ml-2.5 text-primary"
+          className="text-primary -ml-2.5"
           aria-label={`Ver en el pliego, página ${cita.page_number}: ${obligacion.titulo}`}
           onClick={() => onVerCita(cita)}
         >
@@ -63,17 +58,8 @@ export function CabeceraObligacion({
   );
 }
 
-function FilaRevision({
-  revision,
-  onCorregir,
-}: {
-  revision: Revision;
-  onCorregir: (() => void) | null;
-}) {
-  const quien = [
-    revision.registrada_por,
-    revision.corregida ? "corregida" : null,
-  ].filter(Boolean);
+function FilaRevision({ revision, onCorregir }: { revision: Revision; onCorregir: (() => void) | null }) {
+  const quien = [revision.registrada_por, revision.corregida ? "corregida" : null].filter(Boolean);
   return (
     <li className="space-y-0.5 py-2">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -82,16 +68,14 @@ function FilaRevision({
           {revision.cumple ? "Cumple" : "No cumple"}
         </Badge>
         {revision.penalizacion_eur != null && (
-          <span className="tf-tnum text-tf-meta font-medium">
-            Penalización: {euros(revision.penalizacion_eur)}
-          </span>
+          <span className="tf-tnum text-tf-meta font-medium">Penalización: {euros(revision.penalizacion_eur)}</span>
         )}
         {onCorregir && (
           <Button
             type="button"
             size="xs"
             variant="ghost"
-            className="ml-auto text-muted-foreground"
+            className="text-muted-foreground ml-auto"
             aria-label={`Corregir la revisión del ${formatDate(revision.fecha)}`}
             onClick={onCorregir}
           >
@@ -100,9 +84,7 @@ function FilaRevision({
         )}
       </div>
       {revision.nota && <p className="text-tf-meta break-words">{revision.nota}</p>}
-      {quien.length > 0 && (
-        <p className="text-tf-micro text-muted-foreground">{quien.join(" · ")}</p>
-      )}
+      {quien.length > 0 && <p className="text-tf-micro text-muted-foreground">{quien.join(" · ")}</p>}
     </li>
   );
 }
@@ -137,10 +119,10 @@ export function ObligacionTarjeta({
   const toca = sinRegistrar || (proxima != null && proxima <= diaISO());
 
   return (
-    <li className="space-y-3 rounded-xl border border-divider p-3">
+    <li className="border-divider space-y-3 rounded-xl border p-3">
       <CabeceraObligacion obligacion={obligacion} onVerCita={onVerCita} />
 
-      <p className={cn("text-tf-meta", toca ? "font-medium text-warning" : "text-muted-foreground")}>
+      <p className={cn("text-tf-meta", toca ? "text-warning font-medium" : "text-muted-foreground")}>
         {sinRegistrar
           ? "Revisión pendiente de registrar: la tarea está hecha y falta decir si se cumple"
           : proxima
@@ -150,14 +132,15 @@ export function ObligacionTarjeta({
       </p>
 
       {revisiones.length > 0 && (
-        <ul aria-label={`Revisiones de ${obligacion.titulo}`} className="divide-y divide-divider border-y border-divider">
+        <ul
+          aria-label={`Revisiones de ${obligacion.titulo}`}
+          className="divide-divider border-divider divide-y border-y"
+        >
           {revisiones.map((revision) => (
             <FilaRevision
               key={revision.id}
               revision={revision}
-              onCorregir={
-                puedeEscribir ? () => setAbierto({ que: "corregir", revision }) : null
-              }
+              onCorregir={puedeEscribir ? () => setAbierto({ que: "corregir", revision }) : null}
             />
           ))}
         </ul>

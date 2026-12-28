@@ -79,12 +79,16 @@ export function NotificationBell(montaje: MontajeDiferido = {}) {
     <>
       <DropdownMenu defaultOpen={abiertoAlMontar}>
         {/* El botón y su recuento viven en `campana/disparador.tsx`. */}
-        <DropdownMenuTrigger ref={disparador} className={CLASE_DISPARADOR_CAMPANA} aria-label={etiquetaCampana(sinLeer)}>
+        <DropdownMenuTrigger
+          ref={disparador}
+          className={CLASE_DISPARADOR_CAMPANA}
+          aria-label={etiquetaCampana(sinLeer)}
+        >
           <ContenidoDisparadorCampana sinLeer={sinLeer} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-80 p-2">
           <div className="mb-1 flex items-center justify-between gap-2 px-2">
-            <h4 className="text-tf-meta font-semibold text-muted-foreground">Notificaciones</h4>
+            <h4 className="text-tf-meta text-muted-foreground font-semibold">Notificaciones</h4>
             {sinLeer > 0 && (
               <DropdownMenuItem
                 className={CLASE_SECUNDARIA}
@@ -100,7 +104,7 @@ export function NotificationBell(montaje: MontajeDiferido = {}) {
           </div>
 
           {avisos.length === 0 ? (
-            <p className="px-2 py-4 text-center text-tf-body text-muted-foreground">
+            <p className="text-tf-body text-muted-foreground px-2 py-4 text-center">
               {vistaPrevia.isError
                 ? "No se pudieron cargar tus avisos."
                 : "Nada por ahora. Aquí llegan las alertas de tus reglas, las menciones y los plazos de tus oportunidades."}
@@ -116,7 +120,7 @@ export function NotificationBell(montaje: MontajeDiferido = {}) {
           {total > 0 && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem className="justify-center text-tf-body" onSelect={() => setVerTodas(true)}>
+              <DropdownMenuItem className="text-tf-body justify-center" onSelect={() => setVerTodas(true)}>
                 {total > AVISOS_EN_VISTA_PREVIA ? `Ver todas (${total})` : "Ver todas"}
               </DropdownMenuItem>
             </>
@@ -214,7 +218,7 @@ function FilaAviso({
 
   const contenido = (
     <span className="flex min-w-0 items-center gap-2">
-      {!aviso.read && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />}
+      {!aviso.read && <span className="bg-primary h-1.5 w-1.5 shrink-0 rounded-full" aria-hidden="true" />}
       <span className="truncate">{titulo}</span>
       {!aviso.read && <span className="sr-only">{" (sin leer)"}</span>}
     </span>

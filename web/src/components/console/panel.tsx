@@ -137,11 +137,11 @@ export function PanelTitle({
     // desbordaba Equipo a 375 px). La pista no fuerza el salto (`basis-0`):
     // se queda junto al título y se recorta, como en escritorio.
     <div className={cn("mb-3 flex items-baseline gap-2 max-md:flex-wrap max-md:gap-y-2", className)}>
-      <Nivel id={id} className="flex-none text-tf-body font-semibold">
+      <Nivel id={id} className="text-tf-body flex-none font-semibold">
         {title}
       </Nivel>
       {hint && (
-        <span className="min-w-0 truncate text-tf-meta text-muted-foreground max-md:flex-1 max-md:basis-0">{hint}</span>
+        <span className="text-tf-meta text-muted-foreground min-w-0 truncate max-md:flex-1 max-md:basis-0">{hint}</span>
       )}
       {actions && <div className="ml-auto flex flex-none items-center gap-1.5">{actions}</div>}
     </div>
@@ -168,8 +168,10 @@ export function SectionTitle({
   return (
     // El rótulo no se parte («Kit de / presentación»): la que cede es la pista,
     // que en móvil baja a su línea si no cabe al lado.
-    <div className={cn("mb-2.5 flex items-baseline justify-between gap-2 max-md:flex-wrap max-md:gap-y-0.5", className)}>
-      <Nivel id={id} className="text-tf-meta font-semibold text-muted-foreground max-md:flex-none">
+    <div
+      className={cn("mb-2.5 flex items-baseline justify-between gap-2 max-md:flex-wrap max-md:gap-y-0.5", className)}
+    >
+      <Nivel id={id} className="text-tf-meta text-muted-foreground font-semibold max-md:flex-none">
         {children}
       </Nivel>
       {hint != null && hint !== false && <span className="text-tf-meta text-muted-foreground">{hint}</span>}
@@ -211,7 +213,7 @@ export function Fact({
   className?: string;
 }) {
   return (
-    <div className={cn("min-w-0 bg-card px-3 py-2.5", className)}>
+    <div className={cn("bg-card min-w-0 px-3 py-2.5", className)}>
       <div className={cn("mb-1", ROTULO_DATO)}>{label}</div>
       <div className={cn(VALOR_FACT[variant], "leading-snug", tono && TEXTO_TONO[tono])}>
         {value ?? <span className="text-muted-foreground">{EMPTY}</span>}
@@ -289,15 +291,10 @@ export function StatCell({
         <Skeleton className="h-6 w-24 rounded-sm" />
       ) : (
         <div className="flex min-w-0 items-baseline gap-2">
-          <span className={cn("tf-tnum truncate text-tf-title font-semibold", tono && TEXTO_TONO[tono])}>
-            {value}
-          </span>
+          <span className={cn("tf-tnum text-tf-title truncate font-semibold", tono && TEXTO_TONO[tono])}>{value}</span>
           {trend != null && (
             <span
-              className={cn(
-                "tf-tnum flex-none text-tf-meta font-medium",
-                up ? "text-success" : "text-destructive",
-              )}
+              className={cn("tf-tnum text-tf-meta flex-none font-medium", up ? "text-success" : "text-destructive")}
             >
               {/* `formatPercent` y no `toFixed`: éste emite siempre el punto
                   decimal, y la tira sacaba «+768.9%» pegado a un «93,1%» del
@@ -309,7 +306,7 @@ export function StatCell({
         </div>
       )}
       {grafico != null && !loading && <div className="mt-2">{grafico}</div>}
-      {hint && <div className="mt-1 truncate text-tf-meta text-muted-foreground max-md:whitespace-normal">{hint}</div>}
+      {hint && <div className="text-tf-meta text-muted-foreground mt-1 truncate max-md:whitespace-normal">{hint}</div>}
     </>
   );
 
@@ -451,7 +448,7 @@ export function PanelEmpty({
   height?: number;
   className?: string;
 }) {
-  const icono = Icono ? <Icono className="h-4 w-4 flex-none text-muted-foreground" aria-hidden="true" /> : null;
+  const icono = Icono ? <Icono className="text-muted-foreground h-4 w-4 flex-none" aria-hidden="true" /> : null;
   return (
     <div
       // `status` y no un div mudo: pasar de «cargando» a «no hay nada» es un
@@ -462,7 +459,7 @@ export function PanelEmpty({
     >
       <div className="max-w-[420px]">
         {title && (
-          <p className="inline-flex items-center gap-1.5 text-tf-body font-medium text-foreground">
+          <p className="text-tf-body text-foreground inline-flex items-center gap-1.5 font-medium">
             {icono}
             {title}
           </p>
@@ -524,31 +521,33 @@ export function PanelError({
     <div
       role="alert"
       className={cn(
-        variant === "inline" ? "py-3" : "grid place-items-center rounded-xl border border-destructive/40 bg-card px-6 py-5",
+        variant === "inline"
+          ? "py-3"
+          : "border-destructive/40 bg-card grid place-items-center rounded-xl border px-6 py-5",
         className,
       )}
       style={height ? { minHeight: height } : undefined}
     >
-      <div className="min-w-0 max-w-[520px]">
+      <div className="max-w-[520px] min-w-0">
         <div className="flex items-start gap-2">
-          <CircleAlert className="mt-px h-4 w-4 flex-none text-destructive" aria-hidden="true" />
+          <CircleAlert className="text-destructive mt-px h-4 w-4 flex-none" aria-hidden="true" />
           <div className="min-w-0">
-            <p className="text-tf-body font-semibold text-foreground">{title}</p>
-            {texto && <p className="mt-0.5 text-tf-meta text-muted-foreground">{texto}</p>}
+            <p className="text-tf-body text-foreground font-semibold">{title}</p>
+            {texto && <p className="text-tf-meta text-muted-foreground mt-0.5">{texto}</p>}
           </div>
         </div>
         {onRetry && (
-          <Button type="button" variant="outline" size="sm" onClick={onRetry} className="ml-6 mt-3">
+          <Button type="button" variant="outline" size="sm" onClick={onRetry} className="mt-3 ml-6">
             <RotateCcw aria-hidden="true" />
             Reintentar
           </Button>
         )}
         {tecnico && (
-          <details className="ml-6 mt-2.5 text-tf-meta text-muted-foreground">
-            <summary className="w-fit cursor-pointer select-none rounded-sm hover:text-foreground">
+          <details className="text-tf-meta text-muted-foreground mt-2.5 ml-6">
+            <summary className="hover:text-foreground w-fit cursor-pointer rounded-sm select-none">
               Detalle técnico
             </summary>
-            <p className="mt-1.5 break-all font-mono text-tf-micro">{tecnico}</p>
+            <p className="text-tf-micro mt-1.5 font-mono break-all">{tecnico}</p>
           </details>
         )}
       </div>
@@ -577,7 +576,7 @@ export function EnlaceIr({ children, className, ...props }: EnlaceIrProps) {
     <Link
       {...props}
       className={cn(
-        "diana-tactil inline-flex items-center gap-1 text-tf-meta font-medium text-primary transition-colors hover:text-foreground",
+        "diana-tactil text-tf-meta text-primary hover:text-foreground inline-flex items-center gap-1 font-medium transition-colors",
         className,
       )}
     >
@@ -639,7 +638,7 @@ export function PanelTabs<T extends string>({
       ref={ref}
       role="tablist"
       aria-label={label}
-      className={cn("flex flex-wrap items-center gap-0.5 border-b border-divider pb-2", className)}
+      className={cn("border-divider flex flex-wrap items-center gap-0.5 border-b pb-2", className)}
     >
       {tabs.map((tab) => {
         const on = tab.key === value;
@@ -715,7 +714,7 @@ export function Segmented<T extends string>({
             type="button"
             aria-pressed={on}
             onClick={() => onChange(opcion.value)}
-            className={cn(clasePestana(on), size === "xs" && "h-6 px-2 text-tf-micro md:h-6")}
+            className={cn(clasePestana(on), size === "xs" && "text-tf-micro h-6 px-2 md:h-6")}
           >
             {opcion.label}
             {opcion.count != null && (

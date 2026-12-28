@@ -47,16 +47,12 @@ test.describe("Sesión sin privilegios de administración", () => {
   // sin privilegios (la guarda cortaba antes) y sí se colaba, al revés, ante
   // un admin real — se quitó por muerta. Este test comprueba el único aviso
   // que de verdad se ve, con el texto que `AdminGuard` pinta hoy.
-  test("la vista de administración avisa de que hace falta ser administrador", async ({
-    page,
-  }) => {
+  test("la vista de administración avisa de que hace falta ser administrador", async ({ page }) => {
     await page.goto("/ops?vista=administracion");
 
-    await expect(page.getByText(/solo está disponible para administradores/i).first()).toBeVisible(
-      {
-        timeout: 20000,
-      },
-    );
+    await expect(page.getByText(/solo está disponible para administradores/i).first()).toBeVisible({
+      timeout: 20000,
+    });
   });
 });
 
@@ -79,11 +75,9 @@ test.describe("Sesión de administración", () => {
     await page.goto("/ops?vista=flags");
 
     await expect(page.getByText(/solo está disponible para administradores/i)).toHaveCount(0);
-    await expect(page.getByRole("tab", { name: /Administración/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-      { timeout: 20000 },
-    );
+    await expect(page.getByRole("tab", { name: /Administración/ })).toHaveAttribute("aria-selected", "true", {
+      timeout: 20000,
+    });
     await expect(page.getByRole("heading", { name: "Feature flags" })).toBeVisible({ timeout: 20000 });
   });
 

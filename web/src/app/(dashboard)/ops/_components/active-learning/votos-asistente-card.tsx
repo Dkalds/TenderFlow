@@ -9,7 +9,15 @@
  * quien votó dio permiso para guardarlo.
  */
 
-import { Panel, PanelEmpty, PanelError, PanelTitle, ROTULO_DATO, StatCell, StatStrip } from "@/components/console/panel";
+import {
+  Panel,
+  PanelEmpty,
+  PanelError,
+  PanelTitle,
+  ROTULO_DATO,
+  StatCell,
+  StatStrip,
+} from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatNumber } from "@/lib/utils";
 import { useVotosAsistente } from "../../_hooks/use-votos-asistente";
@@ -63,16 +71,14 @@ export function VotosAsistenteCard() {
           {data.peores.length > 0 && (
             <div>
               <h3 className={ROTULO_DATO}>Con más votos en contra</h3>
-              <ul className="mt-2 divide-y divide-divider rounded-md border border-divider">
+              <ul className="divide-divider border-divider mt-2 divide-y rounded-md border">
                 {data.peores.map((p) => (
                   <li
                     key={`${p.modo}-${p.pregunta_hash}`}
                     className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 p-3"
                   >
-                    <p className="min-w-0 flex-1 basis-64 text-tf-body">
-                      {p.ejemplo ?? (
-                        <span className="text-muted-foreground">Quien votó no dejó guardar el texto</span>
-                      )}
+                    <p className="text-tf-body min-w-0 flex-1 basis-64">
+                      {p.ejemplo ?? <span className="text-muted-foreground">Quien votó no dejó guardar el texto</span>}
                     </p>
                     <p className="tf-tnum text-tf-meta text-muted-foreground">
                       {MODO[p.modo] ?? p.modo} · {formatNumber(p.negativos)} en contra de {formatNumber(p.total)}

@@ -30,11 +30,7 @@ function diaUtc(fecha: string): number | null {
  * Una fecha fuera de la ventana se queda en el borde: la señal existe y la
  * mandó la API, así que no se esconde; el carril solo no puede situarla mejor.
  */
-export function posicionEnVentana(
-  fecha: string | null | undefined,
-  desde: string,
-  dias: number,
-): number | null {
+export function posicionEnVentana(fecha: string | null | undefined, desde: string, dias: number): number | null {
   if (!fecha || dias <= 0) return null;
   const dia = diaUtc(fecha);
   const inicio = diaUtc(desde);

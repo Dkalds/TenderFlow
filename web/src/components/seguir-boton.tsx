@@ -108,9 +108,7 @@ function Icono({
     return <Loader2 className={cn("h-3.5 w-3.5 animate-spin", className)} aria-hidden="true" />;
   }
   if (icono === "estrella") {
-    return (
-      <Star className={cn("h-3.5 w-3.5", sigue && "fill-current", className)} aria-hidden="true" />
-    );
+    return <Star className={cn("h-3.5 w-3.5", sigue && "fill-current", className)} aria-hidden="true" />;
   }
   const Componente = icono === "ojo" ? (sigue ? EyeOff : Eye) : sigue ? BellRing : Bell;
   return <Componente className={cn("h-3.5 w-3.5", className)} aria-hidden="true" />;
@@ -196,12 +194,7 @@ export function SeguirBoton({
       data-slot="seguir-boton"
       className={cn(piel, className)}
     >
-      <Icono
-        icono={icono ?? iconoPorDefecto(targetType)}
-        sigue={sigue}
-        enVuelo={enVuelo}
-        className={clases?.icono}
-      />
+      <Icono icono={icono ?? iconoPorDefecto(targetType)} sigue={sigue} enVuelo={enVuelo} className={clases?.icono} />
       {variante === "texto" ? texto : null}
     </button>
   );

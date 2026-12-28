@@ -24,7 +24,7 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2.5 text-tf-meta font-medium text-muted-foreground transition-colors md:h-7",
+        "text-tf-meta text-muted-foreground inline-flex h-8 items-center gap-1.5 rounded-md border border-transparent px-2.5 font-medium whitespace-nowrap transition-colors md:h-7",
         "hover:text-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:flex-none",
         "data-[state=active]:border-divider data-[state=active]:bg-secondary data-[state=active]:text-foreground",
         className,
@@ -39,7 +39,7 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
     <TabsPrimitive.Content
       // Sin fundido de entrada: cambiar de pestaña es un gesto de consulta
       // diaria, y el contenido tiene que estar ahí en el mismo frame del clic.
-      className={cn("mt-3 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring", className)}
+      className={cn("focus-visible:ring-ring mt-3 focus-visible:ring-1 focus-visible:outline-none", className)}
       {...props}
     />
   );

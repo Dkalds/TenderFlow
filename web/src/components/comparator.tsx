@@ -54,7 +54,8 @@ function formatValue(key: string, value: unknown, catalogo: ComparatorProps["cat
   if (key === "estado") return estadoLabel(String(value));
   if (key === "tecnologia") return nombreTecnologia(String(value));
   if (key === "fuente") return fuenteOrigen(String(value))?.corta ?? String(value);
-  if (key === "tipo_contrato") return resolverCodigo(catalogo, "tipo_contrato", String(value))?.etiqueta ?? String(value);
+  if (key === "tipo_contrato")
+    return resolverCodigo(catalogo, "tipo_contrato", String(value))?.etiqueta ?? String(value);
   return String(value);
 }
 
@@ -115,7 +116,7 @@ export function Comparator({ items, onClose, className, catalogo, aviso }: Compa
                             key === "cpv" && "font-mono",
                             // La descripción entera haría la tabla ilegible: cuatro
                             // líneas bastan para ver si dos objetos se parecen.
-                            key === "descripcion" && "text-muted-foreground align-top text-tf-meta",
+                            key === "descripcion" && "text-muted-foreground text-tf-meta align-top",
                           )}
                         >
                           {key === "estado" ? (

@@ -15,26 +15,14 @@ describe("SearchAutocomplete", () => {
   });
 
   it("shows listbox after focus when recentSearches are present", () => {
-    render(
-      <SearchAutocomplete
-        value=""
-        onChange={vi.fn()}
-        recentSearches={["anterior búsqueda"]}
-      />,
-    );
+    render(<SearchAutocomplete value="" onChange={vi.fn()} recentSearches={["anterior búsqueda"]} />);
     fireEvent.focus(screen.getByRole("combobox"));
     expect(screen.getByRole("listbox")).toBeInTheDocument();
     expect(screen.getByText("anterior búsqueda")).toBeInTheDocument();
   });
 
   it("filters suggestions that include the current value", () => {
-    render(
-      <SearchAutocomplete
-        value="con"
-        onChange={vi.fn()}
-        suggestions={["contrato", "consulta", "obra"]}
-      />,
-    );
+    render(<SearchAutocomplete value="con" onChange={vi.fn()} suggestions={["contrato", "consulta", "obra"]} />);
     fireEvent.focus(screen.getByRole("combobox"));
     const options = screen.getAllByRole("option");
     expect(options).toHaveLength(2);
@@ -43,13 +31,7 @@ describe("SearchAutocomplete", () => {
   });
 
   it("excludes exact matches from suggestions list", () => {
-    render(
-      <SearchAutocomplete
-        value="contrato"
-        onChange={vi.fn()}
-        suggestions={["contrato", "contratos públicos"]}
-      />,
-    );
+    render(<SearchAutocomplete value="contrato" onChange={vi.fn()} suggestions={["contrato", "contratos públicos"]} />);
     fireEvent.focus(screen.getByRole("combobox"));
     // "contrato" matches but is excluded as exact match; "contratos públicos" remains
     expect(screen.getAllByRole("option")).toHaveLength(1);
@@ -57,13 +39,7 @@ describe("SearchAutocomplete", () => {
   });
 
   it("navigates options with ArrowDown and wraps at boundary", () => {
-    render(
-      <SearchAutocomplete
-        value="con"
-        onChange={vi.fn()}
-        suggestions={["contrato", "consulta"]}
-      />,
-    );
+    render(<SearchAutocomplete value="con" onChange={vi.fn()} suggestions={["contrato", "consulta"]} />);
     const input = screen.getByRole("combobox");
     fireEvent.focus(input);
 
@@ -85,13 +61,7 @@ describe("SearchAutocomplete", () => {
   });
 
   it("navigates back with ArrowUp to deactivate first item", () => {
-    render(
-      <SearchAutocomplete
-        value="con"
-        onChange={vi.fn()}
-        suggestions={["contrato"]}
-      />,
-    );
+    render(<SearchAutocomplete value="con" onChange={vi.fn()} suggestions={["contrato"]} />);
     const input = screen.getByRole("combobox");
     fireEvent.focus(input);
     fireEvent.keyDown(input, { key: "ArrowDown" });
@@ -105,12 +75,7 @@ describe("SearchAutocomplete", () => {
     const onChange = vi.fn();
     const onSubmit = vi.fn();
     render(
-      <SearchAutocomplete
-        value="con"
-        onChange={onChange}
-        onSubmit={onSubmit}
-        suggestions={["contrato", "consulta"]}
-      />,
+      <SearchAutocomplete value="con" onChange={onChange} onSubmit={onSubmit} suggestions={["contrato", "consulta"]} />,
     );
     const input = screen.getByRole("combobox");
     fireEvent.focus(input);
@@ -122,21 +87,13 @@ describe("SearchAutocomplete", () => {
 
   it("Enter with no active item calls onSubmit with current value", () => {
     const onSubmit = vi.fn();
-    render(
-      <SearchAutocomplete value="query" onChange={vi.fn()} onSubmit={onSubmit} />,
-    );
+    render(<SearchAutocomplete value="query" onChange={vi.fn()} onSubmit={onSubmit} />);
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
     expect(onSubmit).toHaveBeenCalledWith("query");
   });
 
   it("Escape closes the listbox", () => {
-    render(
-      <SearchAutocomplete
-        value="con"
-        onChange={vi.fn()}
-        suggestions={["contrato"]}
-      />,
-    );
+    render(<SearchAutocomplete value="con" onChange={vi.fn()} suggestions={["contrato"]} />);
     const input = screen.getByRole("combobox");
     fireEvent.focus(input);
     expect(screen.getByRole("listbox")).toBeInTheDocument();
@@ -148,13 +105,7 @@ describe("SearchAutocomplete", () => {
     // Sin esto la lista quedaba abierta tapando lo de debajo mientras el foco
     // ya estaba en el siguiente control (solo la cerraba un clic fuera).
     const onChange = vi.fn();
-    render(
-      <SearchAutocomplete
-        value="con"
-        onChange={onChange}
-        suggestions={["contrato"]}
-      />,
-    );
+    render(<SearchAutocomplete value="con" onChange={onChange} suggestions={["contrato"]} />);
     const input = screen.getByRole("combobox");
     fireEvent.focus(input);
     fireEvent.keyDown(input, { key: "ArrowDown" });
@@ -166,13 +117,7 @@ describe("SearchAutocomplete", () => {
   });
 
   it("aria-expanded reflects open state", () => {
-    render(
-      <SearchAutocomplete
-        value=""
-        onChange={vi.fn()}
-        recentSearches={["anterior"]}
-      />,
-    );
+    render(<SearchAutocomplete value="" onChange={vi.fn()} recentSearches={["anterior"]} />);
     const input = screen.getByRole("combobox");
     expect(input.getAttribute("aria-expanded")).toBe("false");
     fireEvent.focus(input);
@@ -182,14 +127,7 @@ describe("SearchAutocomplete", () => {
   it("option clicked via mouseDown calls onChange and onSubmit", () => {
     const onChange = vi.fn();
     const onSubmit = vi.fn();
-    render(
-      <SearchAutocomplete
-        value="con"
-        onChange={onChange}
-        onSubmit={onSubmit}
-        suggestions={["contrato"]}
-      />,
-    );
+    render(<SearchAutocomplete value="con" onChange={onChange} onSubmit={onSubmit} suggestions={["contrato"]} />);
     fireEvent.focus(screen.getByRole("combobox"));
     const option = screen.getByRole("option");
     fireEvent.mouseDown(option);

@@ -33,8 +33,7 @@ export function useIniciarAlta() {
 export function useConfirmarAlta() {
   const { refresh } = useSession();
   return useMutation({
-    mutationFn: (code: string) =>
-      apiMutate<ConfirmacionSegundoFactor>("POST", "/api/v1/auth/totp/confirm", { code }),
+    mutationFn: (code: string) => apiMutate<ConfirmacionSegundoFactor>("POST", "/api/v1/auth/totp/confirm", { code }),
     onSuccess: () => void refresh(),
     meta: META_ERROR_EN_LINEA,
   });

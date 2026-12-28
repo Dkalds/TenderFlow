@@ -28,11 +28,7 @@ export interface SolicitudItemProps {
 
 export function SolicitudItem({ solicitud, ocupado, onCambiarEstado }: SolicitudItemProps) {
   const pendiente = solicitud.estado === "pendiente";
-  const contexto = [
-    solicitud.empresa,
-    solicitud.origen,
-    formatDate(solicitud.created_at ?? undefined),
-  ]
+  const contexto = [solicitud.empresa, solicitud.origen, formatDate(solicitud.created_at ?? undefined)]
     .filter(Boolean)
     .join(" · ");
 
@@ -40,11 +36,9 @@ export function SolicitudItem({ solicitud, ocupado, onCambiarEstado }: Solicitud
     <li className="flex flex-wrap items-start justify-between gap-3 py-3">
       <div className="min-w-0">
         <p className="text-tf-body font-medium">{solicitud.email}</p>
-        <p className="text-muted-foreground mt-0.5 text-tf-meta">{contexto}</p>
+        <p className="text-muted-foreground text-tf-meta mt-0.5">{contexto}</p>
         {solicitud.mensaje && (
-          <p className="text-muted-foreground mt-1 max-w-[70ch] text-tf-meta">
-            {solicitud.mensaje}
-          </p>
+          <p className="text-muted-foreground text-tf-meta mt-1 max-w-[70ch]">{solicitud.mensaje}</p>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">

@@ -34,7 +34,7 @@ export function AsistenteCard() {
     <>
       <Panel>
         <PanelTitle title="Conecta tu asistente" as="h2" />
-        <p className="mb-3 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mb-3">
           Pregunta desde Claude u otro asistente de IA por lo que lleva tu organización: qué vence esta semana, en qué
           fase está una oportunidad o qué pide un pliego. Solo consulta; no puede cambiar nada.
         </p>
@@ -63,18 +63,18 @@ export function AsistenteCard() {
                 Copiar
               </Button>
             </div>
-            <ol className="mt-3 list-decimal space-y-1 pl-5 text-tf-meta">
+            <ol className="text-tf-meta mt-3 list-decimal space-y-1 pl-5">
               <li>En los ajustes de tu asistente, añade un conector personalizado (MCP) y pega la URL.</li>
               <li>Entra con Google, con el mismo correo que usas en TenderFlow.</li>
               <li>Elige la organización que podrá consultar y autoriza.</li>
             </ol>
-            <p className="mt-3 text-tf-meta text-muted-foreground">
-              ChatGPT necesita un paso previo: usa una dirección de vuelta distinta en cada conexión y tenemos que
-              darla de alta antes.
+            <p className="text-tf-meta text-muted-foreground mt-3">
+              ChatGPT necesita un paso previo: usa una dirección de vuelta distinta en cada conexión y tenemos que darla
+              de alta antes.
             </p>
           </>
         )}
-        <p className="mt-3 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mt-3">
           Lo que consultes sale de TenderFlow hacia el proveedor de tu asistente: licitaciones, oportunidades, agenda y
           contratos de la cartera. No salen los precios de tus ofertas, los motivos de las decisiones, los comentarios
           ni los documentos.

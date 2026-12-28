@@ -97,7 +97,7 @@ export function FichaComoSeAdjudica({ licitacionId, className }: { licitacionId:
       </div>
       <ul className="flex flex-col gap-1">
         {criterios.map((criterio, i) => (
-          <li key={criterio.orden} className="flex items-baseline gap-2 text-tf-body">
+          <li key={criterio.orden} className="text-tf-body flex items-baseline gap-2">
             <span
               aria-hidden="true"
               className={cn("h-2 w-2 flex-none translate-y-[-1px] rounded-sm bg-current", getSeriesTextClass(i))}

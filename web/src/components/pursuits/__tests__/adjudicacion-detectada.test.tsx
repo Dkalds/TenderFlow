@@ -133,9 +133,7 @@ const conPuntuaciones = (puntuaciones: Puntuaciones | null, extra: Partial<Pursu
 
 describe("AdjudicacionDetectada", () => {
   it("no renderiza nada sin adjudicación publicada", () => {
-    const { container } = render(
-      <AdjudicacionDetectada pursuit={{ ...base, adjudicacion: null } as Pursuit} />,
-    );
+    const { container } = render(<AdjudicacionDetectada pursuit={{ ...base, adjudicacion: null } as Pursuit} />);
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -296,18 +294,12 @@ describe("AdjudicacionDetectada", () => {
       const { rerender } = render(<AdjudicacionDetectada pursuit={conPropuesta("won")} />);
       fireEvent.click(screen.getByRole("radio", { name: "La perdimos" }));
 
-      rerender(
-        <AdjudicacionDetectada pursuit={{ ...conPropuesta("won"), id: 2 } as Pursuit} />,
-      );
+      rerender(<AdjudicacionDetectada pursuit={{ ...conPropuesta("won"), id: 2 } as Pursuit} />);
       expect(screen.getByRole("radio", { name: "La ganamos" })).toBeChecked();
     });
 
     it("sin la oferta presentada la propuesta no se puede confirmar", () => {
-      render(
-        <AdjudicacionDetectada
-          pursuit={{ ...conPropuesta("won"), status: "qualifying" } as Pursuit}
-        />,
-      );
+      render(<AdjudicacionDetectada pursuit={{ ...conPropuesta("won"), status: "qualifying" } as Pursuit} />);
       expect(screen.queryByRole("radio")).toBeNull();
       expect(screen.getByText(/Oferta presentada/)).toBeInTheDocument();
     });
@@ -338,9 +330,7 @@ describe("AdjudicacionDetectada", () => {
       );
 
       const tabla = screen.getByRole("table", { name: "Puntuaciones del acta de la mesa · Lote 1" });
-      expect(
-        screen.getByRole("table", { name: "Puntuaciones del acta de la mesa · Lote 2" }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole("table", { name: "Puntuaciones del acta de la mesa · Lote 2" })).toBeInTheDocument();
       expect(within(tabla).getByRole("columnheader", { name: "Precio sobre 65" })).toBeInTheDocument();
       expect(within(tabla).getByRole("columnheader", { name: "Técnica sobre 30" })).toBeInTheDocument();
       expect(within(tabla).getByRole("columnheader", { name: "Total" })).toBeInTheDocument();
@@ -376,9 +366,7 @@ describe("AdjudicacionDetectada", () => {
       render(<AdjudicacionDetectada pursuit={conPuntuaciones({ estado: "ok", lotes: [lote()] })} />);
 
       const precio = screen.getByRole("button", { name: /^Precio −18,5 de 65/ });
-      expect(precio.closest("p")?.textContent).toContain(
-        "Precio −18,5 de 65 · Técnica −2 de 30 · Total −20,5",
-      );
+      expect(precio.closest("p")?.textContent).toContain("Precio −18,5 de 65 · Técnica −2 de 30 · Total −20,5");
     });
 
     it("cada cifra de la diferencia enlaza a su página del acta", () => {
@@ -421,9 +409,7 @@ describe("AdjudicacionDetectada", () => {
         <AdjudicacionDetectada
           pursuit={conPuntuaciones({
             estado: "ok",
-            lotes: [
-              lote({ fila_propia: null, fila_propia_confirmada: false, diferencia: [], motivo_sugerido: null }),
-            ],
+            lotes: [lote({ fila_propia: null, fila_propia_confirmada: false, diferencia: [], motivo_sugerido: null })],
           })}
         />,
       );

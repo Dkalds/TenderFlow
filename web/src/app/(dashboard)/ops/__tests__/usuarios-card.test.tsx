@@ -82,9 +82,7 @@ describe("UsuariosCard", () => {
     fireEvent.click(within(ana).getByRole("button", { name: "Hacer administrador a ana@tf.es" }));
     expect(escrituras(fetchMock)).toHaveLength(0);
 
-    fireEvent.click(
-      within(ana).getByRole("button", { name: "Confirmar: hacer administrador a ana@tf.es" }),
-    );
+    fireEvent.click(within(ana).getByRole("button", { name: "Confirmar: hacer administrador a ana@tf.es" }));
     await waitFor(() => expect(escrituras(fetchMock)).toHaveLength(1));
     const [put] = escrituras(fetchMock);
     expect(callMethod(put)).toBe("PUT");
@@ -156,9 +154,7 @@ describe("UsuariosCard", () => {
   });
 
   it("una cuenta anonimizada se nombra por su número y no ofrece acciones", async () => {
-    montar([
-      { ...(USUARIOS as object[])[2], id: 8, email: null, display_name: null },
-    ]);
+    montar([{ ...(USUARIOS as object[])[2], id: 8, email: null, display_name: null }]);
 
     const anonima = await fila("Cuenta anonimizada #8");
     expect(within(anonima).queryByRole("button")).not.toBeInTheDocument();

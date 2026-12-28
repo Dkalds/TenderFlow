@@ -46,8 +46,8 @@ function QuienEres({ cuenta }: { cuenta: MyAccount }) {
         </Field>
         <div>
           <p className="text-tf-meta font-medium">Correo</p>
-          <p className="mt-1 text-tf-body break-all">{cuenta.email ?? "Sin correo"}</p>
-          <p className="mt-1 text-tf-meta text-muted-foreground">
+          <p className="text-tf-body mt-1 break-all">{cuenta.email ?? "Sin correo"}</p>
+          <p className="text-tf-meta text-muted-foreground mt-1">
             Identifica tu cuenta y es adonde llegan los avisos. No se puede cambiar.
           </p>
         </div>
@@ -77,7 +77,7 @@ function ComoEntras({ cuenta }: { cuenta: MyAccount }) {
   return (
     <Panel>
       <PanelTitle title="Cómo entras" as="h2" />
-      <ul className="divide-y divide-divider">
+      <ul className="divide-divider divide-y">
         <Metodo
           nombre="Correo y contraseña"
           estado={cuenta.has_password ? "Activo" : "Sin contraseña"}

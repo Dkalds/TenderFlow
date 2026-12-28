@@ -23,13 +23,7 @@ import { useAddPursuitComment } from "@/hooks/use-pursuit-comments";
 import { useActualizarTarea, useCrearTarea } from "@/hooks/use-pursuit-tasks";
 import { useUpdatePursuit } from "@/hooks/use-pursuits";
 import { consumeStream, MAX_SSE_LINE_LENGTH } from "@/lib/ask-stream";
-import {
-  competitiveKeys,
-  licitacionKeys,
-  organizationKeys,
-  pursuitCommentKeys,
-  pursuitKeys,
-} from "@/lib/query-keys";
+import { competitiveKeys, licitacionKeys, organizationKeys, pursuitCommentKeys, pursuitKeys } from "@/lib/query-keys";
 import { callUrl, jsonResponse } from "./fetch-call";
 
 vi.mock("@/lib/analytics", () => ({
@@ -59,9 +53,7 @@ function crearClienteYWrapper(staleTime = 0) {
 function stubApi(responder: (url: string) => unknown) {
   const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
     const url = callUrl(call);
-    return Promise.resolve(
-      jsonResponse(url.startsWith("/api/v1/organizations") ? [ORG] : responder(url)),
-    );
+    return Promise.resolve(jsonResponse(url.startsWith("/api/v1/organizations") ? [ORG] : responder(url)));
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
@@ -344,9 +336,7 @@ describe("consumeStream (ask-stream.ts)", () => {
       headers: { "content-type": "text/event-stream" },
     });
 
-    await expect(consumeStream(res, { onToken: vi.fn() })).rejects.toThrow(
-      /tamaño máximo/i,
-    );
+    await expect(consumeStream(res, { onToken: vi.fn() })).rejects.toThrow(/tamaño máximo/i);
     await waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1));
   });
 
@@ -364,9 +354,7 @@ describe("consumeStream (ask-stream.ts)", () => {
       headers: { "content-type": "text/event-stream" },
     });
 
-    await expect(consumeStream(res, { onToken: vi.fn() })).rejects.toThrow(
-      /tamaño máximo/i,
-    );
+    await expect(consumeStream(res, { onToken: vi.fn() })).rejects.toThrow(/tamaño máximo/i);
     await waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1));
   });
 });

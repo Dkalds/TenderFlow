@@ -43,15 +43,15 @@ export function FeedAlertas({ token, organizationId }: { token: string; organiza
   return (
     <Aviso tone="info" title="Tus alertas en un lector de feeds">
       <p className="text-muted-foreground">
-        Pega esta URL en Feedly, Inoreader, Thunderbird o el lector que uses: verás lo que casan tus alertas
-        activas, igual que en Mi watchlist.
+        Pega esta URL en Feedly, Inoreader, Thunderbird o el lector que uses: verás lo que casan tus alertas activas,
+        igual que en Mi watchlist.
       </p>
       <div className="mt-2 flex items-center gap-1.5">
         <input
           readOnly
           aria-label="URL del feed de tus alertas"
           value={url}
-          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 font-mono text-tf-micro"
+          className="border-input bg-background text-tf-micro h-8 min-w-0 flex-1 rounded-md border px-2 font-mono"
           onFocus={(event) => event.currentTarget.select()}
         />
         <Button
@@ -64,7 +64,7 @@ export function FeedAlertas({ token, organizationId }: { token: string; organiza
           Copiar
         </Button>
       </div>
-      <p className="mt-1 text-tf-micro text-muted-foreground">
+      <p className="text-tf-micro text-muted-foreground mt-1">
         La URL lleva la clave: quien la tenga lee tus alertas. Si se filtra, revoca la clave.
       </p>
     </Aviso>

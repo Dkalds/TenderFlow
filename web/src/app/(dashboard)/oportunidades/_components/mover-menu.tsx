@@ -28,13 +28,7 @@ import { bloqueoDeFase, resultadosPermitidos } from "../_lib/flujo";
  * hay varios de estos botones y «Mover de fase» repetido ocho veces no dice
  * cuál es cuál.
  */
-export function MoverMenu({
-  pursuit,
-  onMover,
-}: {
-  pursuit: Pursuit;
-  onMover: (destino: FaseKey) => void;
-}) {
+export function MoverMenu({ pursuit, onMover }: { pursuit: Pursuit; onMover: (destino: FaseKey) => void }) {
   const actual = faseDe(pursuit.status);
   const titulo = pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`;
   const soloRetirar = resultadosPermitidos(pursuit).every((resultado) => resultado === "withdrawn");

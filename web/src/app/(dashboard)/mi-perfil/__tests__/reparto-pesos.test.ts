@@ -60,7 +60,14 @@ describe("repartirPesos", () => {
 
     const siguientes = repartirPesos(todoEnImporte, "importe", 50);
 
-    expect(siguientes).toEqual({ importe: 50, plazo: 10, competencia: 10, margen: 10, afinidad: 10, senal_tecnica: 10 });
+    expect(siguientes).toEqual({
+      importe: 50,
+      plazo: 10,
+      competencia: 10,
+      margen: 10,
+      afinidad: 10,
+      senal_tecnica: 10,
+    });
   });
 
   it("partir de los pesos de antes del gesto conserva las proporciones al ir y volver", () => {

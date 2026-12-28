@@ -24,9 +24,7 @@ function origenes(item: TecnologiaDetalle): string[] {
 }
 
 function hasEvidence(item: TecnologiaDetalle): boolean {
-  return (
-    (item.pliego_keywords_terms?.length ?? 0) > 0 || (item.pliego_llm_evidence?.length ?? 0) > 0
-  );
+  return (item.pliego_keywords_terms?.length ?? 0) > 0 || (item.pliego_llm_evidence?.length ?? 0) > 0;
 }
 
 function TecnologiaRow({ item }: { item: TecnologiaDetalle }) {
@@ -34,7 +32,7 @@ function TecnologiaRow({ item }: { item: TecnologiaDetalle }) {
   const expandable = hasEvidence(item);
 
   return (
-    <li className="rounded-md border border-divider px-3 py-2">
+    <li className="border-divider rounded-md border px-3 py-2">
       <button
         type="button"
         onClick={() => expandable && setExpanded((v) => !v)}
@@ -43,8 +41,8 @@ function TecnologiaRow({ item }: { item: TecnologiaDetalle }) {
         aria-expanded={expandable ? expanded : undefined}
       >
         <div className="flex min-w-0 items-center gap-2">
-          <Cpu className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="truncate text-tf-body font-medium">{nombreTecnologia(item.tecnologia)}</span>
+          <Cpu className="text-muted-foreground h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="text-tf-body truncate font-medium">{nombreTecnologia(item.tecnologia)}</span>
           <div className="flex shrink-0 gap-1">
             {origenes(item).map((o) => (
               <Badge key={o} size="sm">
@@ -57,12 +55,12 @@ function TecnologiaRow({ item }: { item: TecnologiaDetalle }) {
           // `rotate-90` escribe `rotate`, no `transform`: la transición nombra esa.
           <ChevronRight
             aria-hidden="true"
-            className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-[rotate]", expanded && "rotate-90")}
+            className={cn("text-muted-foreground h-3.5 w-3.5 shrink-0 transition-[rotate]", expanded && "rotate-90")}
           />
         )}
       </button>
       {expanded && (
-        <div className="mt-2 space-y-1.5 pl-6 text-tf-meta text-muted-foreground">
+        <div className="text-tf-meta text-muted-foreground mt-2 space-y-1.5 pl-6">
           {item.pliego_keywords_terms && item.pliego_keywords_terms.length > 0 && (
             <p>Detectada en pliego por palabras clave: {item.pliego_keywords_terms.join(", ")}</p>
           )}

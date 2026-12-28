@@ -16,8 +16,7 @@ const LIMITE = 20;
 export function useCspViolaciones() {
   return useQuery({
     queryKey: adminKeys.cspViolations,
-    queryFn: () =>
-      apiGet("/api/v1/security/csp-violations", { params: { query: { limit: LIMITE } } }),
+    queryFn: () => apiGet("/api/v1/security/csp-violations", { params: { query: { limit: LIMITE } } }),
     staleTime: 60_000,
     // El fallo lo dice el panel: sin toast encima.
     meta: META_ERROR_EN_LINEA,

@@ -90,7 +90,7 @@ export function CompetidoresCabecera({
             "Quién gana en el ámbito actual"
           )}
         </h2>
-        <p className="mt-1 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mt-1">
           {piezas.length > 0 ? `${piezas.join(" · ")}. ` : ""}
           Pulsa una empresa en el reparto, en el mapa o en el ranking para abrir su perfil.
         </p>

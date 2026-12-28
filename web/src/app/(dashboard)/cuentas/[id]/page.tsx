@@ -79,16 +79,13 @@ export default function FichaCuentaPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex-none border-b border-divider bg-card px-4 py-3.5">
+      <header className="border-divider bg-card flex-none border-b px-4 py-3.5">
         {/* `flex-wrap`: en una pantalla estrecha las acciones bajan de línea
             en vez de salirse por la derecha. */}
         <div className="flex flex-wrap items-start gap-3">
           <div className="min-w-[12rem] flex-1">
             <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-              <Link
-                href="/cuentas"
-                className={cn(ROTULO_DATO, "transition-colors hover:text-foreground")}
-              >
+              <Link href="/cuentas" className={cn(ROTULO_DATO, "hover:text-foreground transition-colors")}>
                 Cuentas
               </Link>
               <EtiquetaChips etiquetas={aplicadas} />
@@ -101,12 +98,8 @@ export default function FichaCuentaPage() {
                 />
               )}
             </div>
-            <h1 className="font-display max-w-[74ch] text-tf-title font-semibold text-pretty">
-              {cuenta.nombre}
-            </h1>
-            {cuenta.nota && (
-              <p className="mt-1 max-w-[74ch] text-tf-body text-muted-foreground">{cuenta.nota}</p>
-            )}
+            <h1 className="font-display text-tf-title max-w-[74ch] font-semibold text-pretty">{cuenta.nombre}</h1>
+            {cuenta.nota && <p className="text-tf-body text-muted-foreground mt-1 max-w-[74ch]">{cuenta.nota}</p>}
           </div>
 
           <div className="flex flex-none flex-wrap items-center gap-1">
@@ -139,7 +132,7 @@ export default function FichaCuentaPage() {
               className={buttonVariants({
                 variant: "ghost",
                 size: "icon-sm",
-                className: "ml-2 flex-none text-muted-foreground",
+                className: "text-muted-foreground ml-2 flex-none",
               })}
             >
               <X aria-hidden="true" />
@@ -168,9 +161,7 @@ export default function FichaCuentaPage() {
         </div>
       </div>
 
-      {puedeEscribir && (
-        <EditarCuentaDialog cuenta={cuenta} open={editando} onOpenChange={setEditando} />
-      )}
+      {puedeEscribir && <EditarCuentaDialog cuenta={cuenta} open={editando} onOpenChange={setEditando} />}
     </div>
   );
 }

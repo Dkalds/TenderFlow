@@ -36,10 +36,9 @@ export function VistaPreviaRuido({ preview }: { preview: PreviewRegla }) {
   const yUmbral = umbral != null ? ALTO - (umbral / tope) * ALTO : null;
 
   return (
-    <figure className="space-y-2 rounded-md border border-divider p-3">
+    <figure className="border-divider space-y-2 rounded-md border p-3">
       <figcaption className="text-tf-meta font-medium">
-        {formatNumber(preview.total)} licitación(es) coincidirían hoy · coincidencias por semana,
-        últimas {serie.length}
+        {formatNumber(preview.total)} licitación(es) coincidirían hoy · coincidencias por semana, últimas {serie.length}
       </figcaption>
       <svg
         viewBox={`0 0 ${ANCHO} ${ALTO}`}
@@ -73,7 +72,7 @@ export function VistaPreviaRuido({ preview }: { preview: PreviewRegla }) {
           />
         )}
       </svg>
-      <div className="flex max-w-[20rem] justify-between text-tf-micro text-muted-foreground">
+      <div className="text-tf-micro text-muted-foreground flex max-w-[20rem] justify-between">
         <span>{formatDate(serie[0].semana)}</span>
         {umbral != null && <span>- - umbral {formatNumber(umbral)}/semana</span>}
         <span>{formatDate(serie[serie.length - 1].semana)}</span>
@@ -104,9 +103,8 @@ export function VistaPreviaRuido({ preview }: { preview: PreviewRegla }) {
       </table>
       {preview.ruido_alto && (
         <Aviso tone="warning">
-          De media pasa de {umbral != null ? formatNumber(umbral) : "el umbral de"} coincidencias por
-          semana: esta regla va a hacer ruido. Acótala con un CPV, un importe mínimo o una comunidad
-          autónoma.
+          De media pasa de {umbral != null ? formatNumber(umbral) : "el umbral de"} coincidencias por semana: esta regla
+          va a hacer ruido. Acótala con un CPV, un importe mínimo o una comunidad autónoma.
         </Aviso>
       )}
     </figure>

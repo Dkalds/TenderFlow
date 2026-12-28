@@ -45,7 +45,9 @@ function FilaMetrica({ metrica }: { metrica: Metrica }) {
         {metrica.etiqueta}
         {metrica.detalle ? <span className="text-tf-meta text-muted-foreground block">{metrica.detalle}</span> : null}
       </th>
-      <td className={`tf-tnum w-28 py-1.5 pr-3 text-right align-top font-medium ${metrica.supera ? "text-destructive" : ""}`}>
+      <td
+        className={`tf-tnum w-28 py-1.5 pr-3 text-right align-top font-medium ${metrica.supera ? "text-destructive" : ""}`}
+      >
         {cifra(metrica.valor, metrica.unidad)}
         {/* Que supera el límite no se dice solo con el rojo (WCAG 1.4.1). */}
         {metrica.supera ? <span className="text-tf-micro block font-normal">supera el límite</span> : null}

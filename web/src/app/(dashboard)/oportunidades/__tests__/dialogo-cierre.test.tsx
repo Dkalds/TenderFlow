@@ -16,14 +16,7 @@ const pursuit = {
 
 describe("DialogoCierre", () => {
   it("ofrece solo los resultados que el flujo permite", () => {
-    render(
-      <DialogoCierre
-        pursuit={pursuit}
-        resultados={["withdrawn"]}
-        onCancelar={vi.fn()}
-        onConfirmar={vi.fn()}
-      />,
-    );
+    render(<DialogoCierre pursuit={pursuit} resultados={["withdrawn"]} onCancelar={vi.fn()} onConfirmar={vi.fn()} />);
     expect(screen.getByText("Retirar la oportunidad")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ganada" })).not.toBeInTheDocument();
     // Retirar sigue pidiendo el motivo: sin él, el botón no se habilita.

@@ -198,10 +198,7 @@ describe("notifyMutationError", () => {
 
   it("falls back to default title", () => {
     notifyMutationError(new Error("x"));
-    expect(toast.error).toHaveBeenCalledWith(
-      "La acción no se pudo completar",
-      expect.any(Object),
-    );
+    expect(toast.error).toHaveBeenCalledWith("La acción no se pudo completar", expect.any(Object));
   });
 
   it("meta.errorDescription manda sobre el detail cuando devuelve texto, y si no, el detail", () => {

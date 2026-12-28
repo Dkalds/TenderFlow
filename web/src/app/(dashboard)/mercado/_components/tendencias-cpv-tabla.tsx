@@ -51,7 +51,9 @@ export function TendenciasCpvTabla({
                     tabIndex={0}
                     role="row"
                     onClick={() => onToggle(row.cpv)}
-                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") onToggle(row.cpv); }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") onToggle(row.cpv);
+                    }}
                   >
                     <TableCell className="text-muted-foreground">{row.rank}</TableCell>
                     <TableCell className="font-mono">
@@ -72,7 +74,10 @@ export function TendenciasCpvTabla({
             </Table>
           </div>
         ) : (
-          <PanelEmpty title="Ningún CPV" hint="Ningún CPV con licitaciones en el ámbito actual. Amplía las fechas o quita filtros." />
+          <PanelEmpty
+            title="Ningún CPV"
+            hint="Ningún CPV con licitaciones en el ámbito actual. Amplía las fechas o quita filtros."
+          />
         )}
       </div>
     </Panel>

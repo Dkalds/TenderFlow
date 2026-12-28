@@ -134,10 +134,10 @@ const perfil = esquemaDeDto("UserProfileBody")(
  * rango». El backend lo guardaría igual, así que se para aquí.
  */
 export const perfilFormulario = perfil.esquema.check(
-  z.refine(
-    (valores) => rangoDelDerecho(importeDeTexto(valores.importe_min), importeDeTexto(valores.importe_max)),
-    { path: ["importe_max"], message: "El máximo no puede ser menor que el mínimo." },
-  ),
+  z.refine((valores) => rangoDelDerecho(importeDeTexto(valores.importe_min), importeDeTexto(valores.importe_max)), {
+    path: ["importe_max"],
+    message: "El máximo no puede ser menor que el mínimo.",
+  }),
 );
 
 /* ------------------------------------------------------------------ Equipo */
@@ -333,14 +333,12 @@ export const cambioContrasena = esquemaDeDto("PasswordChangeRequest")(
 );
 
 /** El formulario añade la confirmación, que no viaja. */
-export const cambioContrasenaFormulario = z
-  .extend(cambioContrasena.esquema, { confirmacion: z.string() })
-  .check(
-    z.refine((valores) => valores.new_password === valores.confirmacion, {
-      path: ["confirmacion"],
-      message: "Las contraseñas no coinciden.",
-    }),
-  );
+export const cambioContrasenaFormulario = z.extend(cambioContrasena.esquema, { confirmacion: z.string() }).check(
+  z.refine((valores) => valores.new_password === valores.confirmacion, {
+    path: ["confirmacion"],
+    message: "Las contraseñas no coinciden.",
+  }),
+);
 
 /** Todos los contratos, para el test de deriva contra el OpenAPI generado. */
 export const CONTRATOS_DE_FORMULARIO: Readonly<Record<string, ContratoDto>> = {

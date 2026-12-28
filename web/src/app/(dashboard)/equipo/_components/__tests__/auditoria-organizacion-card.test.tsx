@@ -121,9 +121,7 @@ describe("AuditoriaOrganizacionCard", () => {
     await screen.findByRole("table");
 
     fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2026-10-01" } });
-    await waitFor(() =>
-      expect(urls(fetch)).toContain("/api/v1/organizations/7/audit?desde=2026-10-01&limit=50"),
-    );
+    await waitFor(() => expect(urls(fetch)).toContain("/api/v1/organizations/7/audit?desde=2026-10-01&limit=50"));
 
     const antes = urls(fetch).length;
     fireEvent.change(screen.getByLabelText("Hasta"), { target: { value: "2026-09-01" } });

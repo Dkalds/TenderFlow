@@ -28,8 +28,8 @@ export function BarraBaja({ p10, p50, p90 }: { p10: number; p50: number; p90: nu
 function DesgloseLotes({ lotes }: { lotes: PrediccionBajaLote[] }) {
   return (
     <div className="space-y-1 pt-2">
-      <h4 className="text-tf-meta font-semibold text-muted-foreground">Por lote</h4>
-      <ul className="space-y-0.5 text-tf-meta">
+      <h4 className="text-tf-meta text-muted-foreground font-semibold">Por lote</h4>
+      <ul className="text-tf-meta space-y-0.5">
         {lotes.map((l) => (
           <li key={l.lote_id} className="flex flex-wrap items-baseline gap-x-2">
             <span className="font-medium">Lote {l.lote_numero}</span>
@@ -66,12 +66,12 @@ export function PrediccionBajaBlock({ licitacionId }: { licitacionId: string }) 
     return (
       <div className="mt-6 space-y-2">
         <div className="flex items-center gap-1.5">
-          <h3 className="text-tf-meta font-semibold text-muted-foreground">
+          <h3 className="text-tf-meta text-muted-foreground font-semibold">
             Baja {tieneEstimacion ? "estimada vs. real" : "real"}
           </h3>
           <GlosarioHint termino="baja" />
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-tf-body">
+        <div className="text-tf-body flex flex-wrap items-center gap-x-4 gap-y-1">
           {tieneEstimacion && (
             <span>
               Estimada <span className="font-semibold">{pct(data.p50!)}</span>
@@ -93,9 +93,7 @@ export function PrediccionBajaBlock({ licitacionId }: { licitacionId: string }) 
           </p>
         )}
         {!tieneEstimacion && (
-          <p className="text-tf-meta text-muted-foreground">
-            Sin estimación del modelo previa a la adjudicación.
-          </p>
+          <p className="text-tf-meta text-muted-foreground">Sin estimación del modelo previa a la adjudicación.</p>
         )}
         {data.lotes && data.lotes.length > 0 && <DesgloseLotes lotes={data.lotes} />}
       </div>
@@ -110,7 +108,7 @@ export function PrediccionBajaBlock({ licitacionId }: { licitacionId: string }) 
   return (
     <div className="mt-6 space-y-2">
       <div className="flex items-center gap-2">
-        <h3 className="text-tf-meta font-semibold text-muted-foreground">Baja esperada</h3>
+        <h3 className="text-tf-meta text-muted-foreground font-semibold">Baja esperada</h3>
         <GlosarioHint termino="baja" />
         <Badge variant={data.serving === "modelo" ? "neutral" : "outline"} size="sm">
           {/* En frase, como todo chip: «Modelo v3», no «modelo v3». */}
@@ -120,11 +118,12 @@ export function PrediccionBajaBlock({ licitacionId }: { licitacionId: string }) 
       <p className="text-tf-body">
         Mediana <span className="font-semibold">{pct(p50)}</span>
         <span className="text-muted-foreground">
-          {" "}· intervalo 80%: {pct(p10)} – {pct(p90)}
+          {" "}
+          · intervalo 80%: {pct(p10)} – {pct(p90)}
         </span>
       </p>
       <BarraBaja p10={p10} p50={p50} p90={p90} />
-      <p aria-hidden="true" className="tf-tnum flex justify-between text-tf-micro text-muted-foreground">
+      <p aria-hidden="true" className="tf-tnum text-tf-micro text-muted-foreground flex justify-between">
         <span>0%</span>
         <span>{pct(TOPE_BAJA)}</span>
       </p>
@@ -135,8 +134,8 @@ export function PrediccionBajaBlock({ licitacionId }: { licitacionId: string }) 
         </p>
       )}
       <p className="text-tf-meta text-muted-foreground">
-        {data.computed_at ? `Calculado el ${formatDate(data.computed_at)} · ` : ""}estimación que describe el
-        mercado, no una recomendación de puja.
+        {data.computed_at ? `Calculado el ${formatDate(data.computed_at)} · ` : ""}estimación que describe el mercado,
+        no una recomendación de puja.
       </p>
       {data.lotes && data.lotes.length > 0 && <DesgloseLotes lotes={data.lotes} />}
     </div>

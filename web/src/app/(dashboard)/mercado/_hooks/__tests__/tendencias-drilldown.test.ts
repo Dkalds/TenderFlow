@@ -43,9 +43,7 @@ describe("mesHref", () => {
   });
 
   it("añade el estado de la celda", () => {
-    expect(mesHref("2026-01", "ADJ")).toBe(
-      "/detalle?fecha_desde=2026-01-01&fecha_hasta=2026-01-31&estado=ADJ",
-    );
+    expect(mesHref("2026-01", "ADJ")).toBe("/detalle?fecha_desde=2026-01-01&fecha_hasta=2026-01-31&estado=ADJ");
   });
 });
 

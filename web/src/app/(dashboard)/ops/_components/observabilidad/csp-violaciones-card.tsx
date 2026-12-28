@@ -46,9 +46,9 @@ export function CspViolacionesCard() {
         />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-left text-tf-body">
+          <table className="text-tf-body w-full min-w-[560px] text-left">
             <caption className="sr-only">Violaciones de la política CSP, agrupadas</caption>
-            <thead className="border-y border-divider">
+            <thead className="border-divider border-y">
               <tr>
                 <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
                   Directiva
@@ -66,32 +66,17 @@ export function CspViolacionesCard() {
             </thead>
             <tbody>
               {filas.map((fila) => (
-                <tr
-                  key={`${fila.directiva}|${fila.origen}`}
-                  className="border-b border-divider last:border-0"
-                >
-                  <td className="whitespace-nowrap px-3 py-2 font-mono text-tf-meta">
-                    {fila.directiva}
-                  </td>
+                <tr key={`${fila.directiva}|${fila.origen}`} className="border-divider border-b last:border-0">
+                  <td className="text-tf-meta px-3 py-2 font-mono whitespace-nowrap">{fila.directiva}</td>
                   <td className="max-w-0 px-3 py-2">
-                    <Pista
-                      contenido={
-                        fila.documento_ejemplo ? `Visto en ${fila.documento_ejemplo}` : undefined
-                      }
-                    >
-                      <span className="block truncate font-mono text-tf-meta text-muted-foreground">
-                        {fila.origen}
-                      </span>
+                    <Pista contenido={fila.documento_ejemplo ? `Visto en ${fila.documento_ejemplo}` : undefined}>
+                      <span className="text-tf-meta text-muted-foreground block truncate font-mono">{fila.origen}</span>
                     </Pista>
                     {/* La pista no es focusable: el documento también va en el texto. */}
-                    {fila.documento_ejemplo && (
-                      <span className="sr-only">Visto en {fila.documento_ejemplo}</span>
-                    )}
+                    {fila.documento_ejemplo && <span className="sr-only">Visto en {fila.documento_ejemplo}</span>}
                   </td>
-                  <td className="tf-tnum px-3 py-2 text-right font-medium">
-                    {formatNumber(fila.veces)}
-                  </td>
-                  <td className="tf-tnum whitespace-nowrap px-3 py-2 text-tf-meta text-muted-foreground">
+                  <td className="tf-tnum px-3 py-2 text-right font-medium">{formatNumber(fila.veces)}</td>
+                  <td className="tf-tnum text-tf-meta text-muted-foreground px-3 py-2 whitespace-nowrap">
                     {formatDateTime(fila.ultima_vez)}
                   </td>
                 </tr>

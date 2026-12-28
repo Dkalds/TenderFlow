@@ -81,7 +81,7 @@ export function AvisoRecorte({
 }) {
   if (total == null || total <= mostrados) return null;
   return (
-    <p className="tf-tnum mt-3 text-tf-meta text-muted-foreground">
+    <p className="tf-tnum text-tf-meta text-muted-foreground mt-3">
       Se enseñan {formatNumber(mostrados)} de {formatNumber(total)}. {nota}
     </p>
   );

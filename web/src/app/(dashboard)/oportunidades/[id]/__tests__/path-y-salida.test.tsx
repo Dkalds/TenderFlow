@@ -62,23 +62,16 @@ describe("SalidaDeFase", () => {
   it("no deja empezar la oferta sin GO, y dice qué falta", () => {
     render(<SalidaDeFase pursuit={en({ status: "go_no_go" })} />);
     expect(screen.getByRole("button", { name: /Empezar la oferta/ })).toBeDisabled();
-    expect(
-      screen.getByText("Preparar o presentar una oferta exige la decisión GO."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Preparar o presentar una oferta exige la decisión GO.")).toBeInTheDocument();
   });
 
   it("con el GO y su motivo, avanza con la versión que tenía", () => {
     mutate.mockClear();
     render(
-      <SalidaDeFase
-        pursuit={en({ status: "go_no_go", decision: "go", decision_reason: "Encaja con la práctica" })}
-      />,
+      <SalidaDeFase pursuit={en({ status: "go_no_go", decision: "go", decision_reason: "Encaja con la práctica" })} />,
     );
     fireEvent.click(screen.getByRole("button", { name: /Empezar la oferta/ }));
-    expect(mutate).toHaveBeenCalledWith(
-      { status: "preparing", expected_version: 4 },
-      expect.anything(),
-    );
+    expect(mutate).toHaveBeenCalledWith({ status: "preparing", expected_version: 4 }, expect.anything());
   });
 
   it("cada paso pendiente lleva a donde se completa; los hechos y los de fuera, no", () => {
@@ -109,8 +102,6 @@ describe("SalidaDeFase", () => {
   it("desde Presentada, la salida es registrar el resultado y abre el diálogo", async () => {
     render(<SalidaDeFase pursuit={en({ status: "submitted", decision: "go" })} />);
     fireEvent.click(screen.getByRole("button", { name: "Registrar resultado" }));
-    expect(
-      await screen.findByText("Cerrar la oportunidad", {}, { timeout: 5000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Cerrar la oportunidad", {}, { timeout: 5000 })).toBeInTheDocument();
   });
 });

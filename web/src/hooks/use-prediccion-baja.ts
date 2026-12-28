@@ -18,9 +18,7 @@ export function usePrediccionBaja(licitacionId: string) {
   return useQuery<PrediccionBajaResult>({
     queryKey: prediccionKeys.baja(licitacionId),
     queryFn: () =>
-      fetchWithAuth<PrediccionBajaResult>(
-        `/api/v1/licitaciones/${encodeURIComponent(licitacionId)}/prediccion-baja`,
-      ),
+      fetchWithAuth<PrediccionBajaResult>(`/api/v1/licitaciones/${encodeURIComponent(licitacionId)}/prediccion-baja`),
     staleTime: 5 * 60 * 1000,
     retry: false,
     // El 404 es lo normal en una de cada cuatro abiertas, y cada bloque dice

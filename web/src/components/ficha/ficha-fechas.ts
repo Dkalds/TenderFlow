@@ -25,10 +25,7 @@ function fechaValida(valor: string | null | undefined): Date | null {
  * compara un contrato («24 meses»). Sin las dos fechas, o con el fin antes del
  * inicio, no hay duración que decir.
  */
-export function mesesDeEjecucion(
-  inicio: string | null | undefined,
-  fin: string | null | undefined,
-): number | null {
+export function mesesDeEjecucion(inicio: string | null | undefined, fin: string | null | undefined): number | null {
   const desde = fechaValida(inicio);
   const hasta = fechaValida(fin);
   if (!desde || !hasta) return null;
@@ -47,10 +44,7 @@ const UNIDADES_DURACION: Record<string, [singular: string, plural: string]> = {
  * La duración publicada, en palabras: «3 años», «18 meses». Una unidad que no
  * está en la tabla se enseña tal cual, con su código, en vez de adivinarla.
  */
-export function duracionLegible(
-  valor: number | null | undefined,
-  unidad: string | null | undefined,
-): string | null {
+export function duracionLegible(valor: number | null | undefined, unidad: string | null | undefined): string | null {
   if (valor == null || !(valor > 0)) return null;
   const numero = formatNumber(valor, "es-ES", Number.isInteger(valor) ? {} : { decimales: 1 });
   const nombres = unidad ? UNIDADES_DURACION[unidad] : undefined;

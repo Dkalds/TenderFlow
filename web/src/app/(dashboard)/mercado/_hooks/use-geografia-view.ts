@@ -66,15 +66,9 @@ export function useGeografiaView() {
     return mejor?.ccaa ?? "-";
   }, [items]);
 
-  const mapData = useMemo(
-    () => items.map((i) => ({ ccaa: i.ccaa, value: i[mapMetric] })),
-    [items, mapMetric],
-  );
+  const mapData = useMemo(() => items.map((i) => ({ ccaa: i.ccaa, value: i[mapMetric] })), [items, mapMetric]);
 
-  const barData = useMemo(
-    () => [...items].sort((a, b) => b.count - a.count),
-    [items],
-  );
+  const barData = useMemo(() => [...items].sort((a, b) => b.count - a.count), [items]);
 
   const pieData = useMemo(() => {
     const sorted = [...items].sort((a, b) => b.importe - a.importe);
@@ -82,10 +76,7 @@ export function useGeografiaView() {
     const top = sorted.slice(0, 9);
     const rest = sorted.slice(9);
     const otherImporte = rest.reduce((s, i) => s + i.importe, 0);
-    return [
-      ...top,
-      { ccaa: "Otros", count: 0, importe: otherImporte, pct: 0 },
-    ];
+    return [...top, { ccaa: "Otros", count: 0, importe: otherImporte, pct: 0 }];
   }, [items]);
 
   const sortedItems = useMemo(() => {
@@ -94,13 +85,9 @@ export function useGeografiaView() {
       const aVal = a[sortKey];
       const bVal = b[sortKey];
       if (typeof aVal === "string" && typeof bVal === "string") {
-        return sortDir === "asc"
-          ? aVal.localeCompare(bVal)
-          : bVal.localeCompare(aVal);
+        return sortDir === "asc" ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
       }
-      return sortDir === "asc"
-        ? (aVal as number) - (bVal as number)
-        : (bVal as number) - (aVal as number);
+      return sortDir === "asc" ? (aVal as number) - (bVal as number) : (bVal as number) - (aVal as number);
     });
     return sorted;
   }, [items, sortKey, sortDir]);
@@ -113,9 +100,7 @@ export function useGeografiaView() {
     const sorted = [...provinciaData];
     sorted.sort((a, b) => {
       if (provSortKey === "provincia") {
-        return provSortDir === "asc"
-          ? a.provincia.localeCompare(b.provincia)
-          : b.provincia.localeCompare(a.provincia);
+        return provSortDir === "asc" ? a.provincia.localeCompare(b.provincia) : b.provincia.localeCompare(a.provincia);
       }
       const aVal = a[provSortKey] as number;
       const bVal = b[provSortKey] as number;

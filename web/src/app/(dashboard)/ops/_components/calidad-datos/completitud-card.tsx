@@ -43,7 +43,7 @@ export function CompletitudCard({ data, totalRecords, isLoading }: CompletitudCa
         <>
           <CalidadCompletenessChart data={data} />
           {totalRecords != null && (
-            <p className="mt-2 text-tf-meta text-muted-foreground">
+            <p className="text-tf-meta text-muted-foreground mt-2">
               Porcentajes sobre {formatNumber(totalRecords)} registros.
             </p>
           )}

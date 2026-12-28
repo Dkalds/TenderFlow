@@ -84,12 +84,12 @@ export function EventosTimeline({ licitacionId }: { licitacionId: string }) {
   }
 
   return (
-    <ol className="relative space-y-4 border-l border-border pl-4">
+    <ol className="border-border relative space-y-4 border-l pl-4">
       {items.map((ev, i) => (
         <li key={`${ev.fecha}-${ev.tipo}-${i}`} className="relative">
           <span
             className={cn(
-              "absolute -left-[1.32rem] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-card",
+              "ring-card absolute top-1.5 -left-[1.32rem] h-2.5 w-2.5 rounded-full ring-4",
               TIPO_DOT[ev.tipo] ?? "bg-muted-foreground",
             )}
             aria-hidden="true"
@@ -114,11 +114,9 @@ export function EventosTimeline({ licitacionId }: { licitacionId: string }) {
               <span className="tf-tnum text-tf-meta font-medium">{formatCurrency(ev.importe_delta)}</span>
             )}
           </div>
-          {ev.detalle && (
-            <p className="mt-1 text-tf-body leading-snug text-foreground/90">{ev.detalle}</p>
-          )}
+          {ev.detalle && <p className="text-tf-body text-foreground/90 mt-1 leading-snug">{ev.detalle}</p>}
           {ev.campo && ev.valor_antes != null && ev.valor_despues != null && (
-            <p className="mt-0.5 text-tf-meta text-muted-foreground">
+            <p className="text-tf-meta text-muted-foreground mt-0.5">
               {ev.campo}: {ev.valor_antes} → {ev.valor_despues}
             </p>
           )}

@@ -42,12 +42,7 @@ export interface VistaExperimentalProps {
   children: React.ReactNode;
 }
 
-export function VistaExperimental({
-  flag,
-  vista,
-  descripcion,
-  children,
-}: VistaExperimentalProps) {
+export function VistaExperimental({ flag, vista, descripcion, children }: VistaExperimentalProps) {
   const { enabled, estado } = useFeatureFlag(flag);
 
   React.useEffect(() => {
@@ -67,8 +62,8 @@ export function VistaExperimental({
           title="Vista desactivada"
           hint={
             <>
-              Esta vista experimental está apagada para tu organización. Se enciende
-              en Ops › Administración (<code className="font-mono">{flag}</code>).
+              Esta vista experimental está apagada para tu organización. Se enciende en Ops › Administración (
+              <code className="font-mono">{flag}</code>).
             </>
           }
         />

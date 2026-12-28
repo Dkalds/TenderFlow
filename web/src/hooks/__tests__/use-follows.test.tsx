@@ -107,10 +107,9 @@ describe("useFollows", () => {
     vi.stubGlobal("fetch", respuestas([{ items: [], total: 0 }, 200]));
     const qc = crearCliente();
 
-    const { result } = renderHook(
-      () => ({ cpvs: useFollows("cpv"), empresas: useFollows("empresa") }),
-      { wrapper: envoltorio(qc) },
-    );
+    const { result } = renderHook(() => ({ cpvs: useFollows("cpv"), empresas: useFollows("empresa") }), {
+      wrapper: envoltorio(qc),
+    });
     await waitFor(() => expect(result.current.cpvs.isSuccess).toBe(true));
     await waitFor(() => expect(result.current.empresas.isSuccess).toBe(true));
 
@@ -165,9 +164,7 @@ describe("useDejarDeSeguir", () => {
     expect(callMethod(fetchMock.mock.calls[0])).toBe("DELETE");
     // Los espacios y las barras de PLACSP tienen que viajar escapados o el
     // router no casa la ruta.
-    expect(callUrl(fetchMock.mock.calls[0])).toContain(
-      "/api/v1/follows/lote/PA-S%202026%2F000058%232",
-    );
+    expect(callUrl(fetchMock.mock.calls[0])).toContain("/api/v1/follows/lote/PA-S%202026%2F000058%232");
   });
 });
 
@@ -198,11 +195,7 @@ describe("SeguirBoton", () => {
     // y la relectura que dispara `onSettled`. Con sólo dos, la invalidación
     // recibiría el cuerpo del POST como si fuera una lista y el control
     // acabaría leyendo basura — que es peor que un test en rojo.
-    const fetchMock = respuestas(
-      [{ items: [], total: 0 }, 200],
-      [CPV, 201],
-      [{ items: [CPV], total: 1 }, 200],
-    );
+    const fetchMock = respuestas([{ items: [], total: 0 }, 200], [CPV, 201], [{ items: [CPV], total: 1 }, 200]);
     vi.stubGlobal("fetch", fetchMock);
     const qc = crearCliente();
 

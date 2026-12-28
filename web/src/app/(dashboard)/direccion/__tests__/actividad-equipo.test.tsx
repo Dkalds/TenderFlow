@@ -74,9 +74,7 @@ describe("ActividadEquipo", () => {
     expect(apiGet).toHaveBeenCalledWith("/api/v1/pursuits/actividad", {
       params: { query: { organization_id: 21, usuario: undefined, antes_de_id: undefined, limit: 50 } },
     });
-    expect(screen.getByRole("link", { name: "Servicio SAP 2" }).getAttribute("href")).toBe(
-      "/oportunidades/102",
-    );
+    expect(screen.getByRole("link", { name: "Servicio SAP 2" }).getAttribute("href")).toBe("/oportunidades/102");
     // Una cuenta dada de baja deja el evento sin actor: se dice, no se inventa.
     expect(screen.getByText("Alguien del equipo")).toBeTruthy();
     expect(screen.getByText("No hay actividad anterior.")).toBeTruthy();
@@ -85,7 +83,12 @@ describe("ActividadEquipo", () => {
   it("«Cargar más» pide la página siguiente con el cursor del backend y la acumula", async () => {
     apiGet
       .mockResolvedValueOnce({ organization_id: 21, items: [item(60)], siguiente_cursor: 60, filtrado_por_rol: false })
-      .mockResolvedValueOnce({ organization_id: 21, items: [item(12)], siguiente_cursor: null, filtrado_por_rol: false });
+      .mockResolvedValueOnce({
+        organization_id: 21,
+        items: [item(12)],
+        siguiente_cursor: null,
+        filtrado_por_rol: false,
+      });
 
     renderActividad();
 
@@ -108,7 +111,12 @@ describe("ActividadEquipo", () => {
   });
 
   it("el filtro por persona solo aparece cuando hay a quién filtrar", async () => {
-    apiGet.mockResolvedValue({ organization_id: 21, items: [item(1)], siguiente_cursor: null, filtrado_por_rol: false });
+    apiGet.mockResolvedValue({
+      organization_id: 21,
+      items: [item(1)],
+      siguiente_cursor: null,
+      filtrado_por_rol: false,
+    });
     miembros.data = [{ user_id: 1, display_name: "Ana López", status: "active" }];
 
     renderActividad();
@@ -131,9 +139,7 @@ describe("lo que cambió", () => {
       organization_id: 21,
       items: [
         item(3, {
-          cambios: [
-            { campo: "status", desde: "preparing", hasta: "submitted" },
-          ],
+          cambios: [{ campo: "status", desde: "preparing", hasta: "submitted" }],
         }),
         item(2, {
           cuando: "2026-09-01T10:00:00+00:00",

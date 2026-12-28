@@ -16,6 +16,7 @@ import { useAnnounceOnChange } from "@/components/live-region";
 import { useValorDiferido } from "@/hooks/use-valor-diferido";
 import { useDataFreshness } from "@/hooks/use-data-freshness";
 import { useRecuentoAmbito } from "@/hooks/use-recuento-ambito";
+import { FILTER_KEY_PARAMS } from "@/lib/filter-params";
 import { useFilters, useFilterParams } from "@/lib/filters";
 import { useScopeHistory } from "@/lib/scope-history";
 import { useUiStore } from "@/lib/ui-store";
@@ -57,29 +58,8 @@ import { useMetaFilters } from "@/hooks/use-meta-filters";
 const cargarEditor = () => import("@/components/layout/scope-editor");
 const ScopeEditor = dynamic(() => cargarEditor().then((modulo) => modulo.ScopeEditor), {
   ssr: false,
-  loading: () => <p className="text-muted-foreground px-2 py-3 text-center text-tf-meta">Cargando…</p>,
+  loading: () => <p className="text-muted-foreground text-tf-meta px-2 py-3 text-center">Cargando…</p>,
 });
-
-/**
- * Params de URL que emite cada clave del ámbito (ver `filtersToParams` en
- * `lib/filters`).
- *
- * El contrato por página se expresa en CLAVES (`ccaa`, `estado`…) pero la query
- * viaja en PARAMS (`ccaa`, `solo_abiertas`…), y la correspondencia no es 1-a-1:
- * `fecha` produce dos params y `estado` otros dos. Sin este mapa no hay forma de
- * recortar los params al subconjunto que la pantalla aplica de verdad.
- */
-const FILTER_KEY_PARAMS: Record<GlobalFilterKey, readonly string[]> = {
-  q: ["q"],
-  fecha: ["fecha_desde", "fecha_hasta"],
-  ccaa: ["ccaa"],
-  tecnologia: ["tecnologia"],
-  estado: ["estado", "solo_abiertas"],
-  importe: ["importe_min"],
-  procedimiento: ["procedimiento"],
-  provincia: ["provincia"],
-  importe_max: ["importe_max"],
-};
 
 const TODAS_LAS_CLAVES = Object.keys(FILTER_KEY_PARAMS) as GlobalFilterKey[];
 
@@ -123,7 +103,10 @@ export function ScopeBar() {
   // La ventana de cierre de /detalle no es un chip, pero acota la tabla: el
   // export la lleva para bajar lo que se ve.
   const cierreExport = React.useMemo(
-    () => Object.fromEntries(["cierre_desde", "cierre_hasta"].flatMap((k) => (searchParams?.get(k) ? [[k, searchParams.get(k)!]] : []))),
+    () =>
+      Object.fromEntries(
+        ["cierre_desde", "cierre_hasta"].flatMap((k) => (searchParams?.get(k) ? [[k, searchParams.get(k)!]] : [])),
+      ),
     [searchParams],
   );
   const subsetKeys = pageGlobalFilterKeys(pathname, vista);
@@ -210,7 +193,12 @@ export function ScopeBar() {
   // El mismo editor en el popover de escritorio y en la hoja de móvil (cada uno solo existe abierto).
   const editor = (
     <>
-      <ScopeEditor meta={meta} shows={shows} singleTecnologia={singleValueKeys.includes("tecnologia")} busqueda={busqueda} />
+      <ScopeEditor
+        meta={meta}
+        shows={shows}
+        singleTecnologia={singleValueKeys.includes("tecnologia")}
+        busqueda={busqueda}
+      />
       {activeCount > 0 && (
         <div className="border-divider mt-1 border-t pt-2">
           <Button variant="ghost" size="sm" className="w-full justify-start" onClick={filters.resetFilters}>

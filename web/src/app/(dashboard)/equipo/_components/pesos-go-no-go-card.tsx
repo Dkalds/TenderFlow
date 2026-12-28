@@ -97,10 +97,10 @@ export function PesosGoNoGoCard({ organizationId, canManage }: { organizationId:
   return (
     <Panel>
       <PanelTitle title="Pesos de la matriz go/no-go" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
-        Cada oportunidad se puntúa de 1 a 5 en estos criterios, y la recomendación es ir cuando la media ponderada
-        llega al umbral. Con ella se marcan también las decisiones que la contradicen. Los pesos son relativos: un 2
-        cuenta el doble que un 1.
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        Cada oportunidad se puntúa de 1 a 5 en estos criterios, y la recomendación es ir cuando la media ponderada llega
+        al umbral. Con ella se marcan también las decisiones que la contradicen. Los pesos son relativos: un 2 cuenta el
+        doble que un 1.
       </p>
       {isLoading ? (
         <Skeleton className="h-40 w-full" />

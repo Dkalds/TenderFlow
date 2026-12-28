@@ -8,14 +8,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
-import {
-  MARCA_HEX,
-  MARCA_NOMBRE,
-  TF_MARK_ESCALA,
-  TF_MARK_PATHS,
-  TF_MARK_STROKE,
-  TF_MARK_VIEWBOX,
-} from "@/lib/marca";
+import { MARCA_HEX, MARCA_NOMBRE, TF_MARK_ESCALA, TF_MARK_PATHS, TF_MARK_STROKE, TF_MARK_VIEWBOX } from "@/lib/marca";
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const CSS = readFileSync(path.resolve(AQUI, "../../app/globals.css"), "utf8");

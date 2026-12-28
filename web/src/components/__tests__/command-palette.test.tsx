@@ -58,9 +58,7 @@ const fetchSpy = vi.fn();
 beforeEach(() => {
   useUiStore.setState({ commandOpen: false, savedViewsOpen: false });
   fetchSpy.mockReset();
-  fetchSpy.mockResolvedValue(
-    new Response("id;titulo", { status: 200, headers: { "Content-Type": "text/csv" } }),
-  );
+  fetchSpy.mockResolvedValue(new Response("id;titulo", { status: 200, headers: { "Content-Type": "text/csv" } }));
   vi.stubGlobal("fetch", fetchSpy);
   URL.createObjectURL = vi.fn(() => "blob:stub");
   URL.revokeObjectURL = vi.fn();
@@ -173,9 +171,7 @@ describe("CommandPalette — Acciones con filtros", () => {
     renderPalette();
     expect(screen.getByText("Acciones con filtros")).toBeInTheDocument();
     expect(screen.getByText("Guardar vista actual")).toBeInTheDocument();
-    expect(
-      screen.getByText("Crear regla de watchlist con estos filtros"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Crear regla de watchlist con estos filtros")).toBeInTheDocument();
     expect(screen.getByText("Exportar CSV (vista actual)")).toBeInTheDocument();
     expect(screen.getByText("Exportar Excel (vista actual)")).toBeInTheDocument();
     expect(screen.getByText("Copiar enlace con filtros")).toBeInTheDocument();
@@ -195,9 +191,7 @@ describe("CommandPalette — Acciones con filtros", () => {
     useUiStore.setState({ commandOpen: true });
     renderPalette();
     fireEvent.click(screen.getByText("Crear regla de watchlist con estos filtros"));
-    expect(push).toHaveBeenCalledWith(
-      `/mi-watchlist?prefill=${encodeURIComponent(JSON.stringify(filterParamsStub))}`,
-    );
+    expect(push).toHaveBeenCalledWith(`/mi-watchlist?prefill=${encodeURIComponent(JSON.stringify(filterParamsStub))}`);
   });
 
   // La descarga dejó de ser un `<a download>` a ciegas: ahora pasa por `fetch`,
@@ -206,9 +200,7 @@ describe("CommandPalette — Acciones con filtros", () => {
   // el bug que motivó el cambio era mandar `format=xlsx`, un valor que la API
   // rechaza con 422, y espiar el click no lo habría detectado nunca.
   it("'Exportar CSV (vista actual)' pide el CSV con los filtros activos", async () => {
-    const clickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(() => {});
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     filterParamsStub = { q: "obras" };
     useUiStore.setState({ commandOpen: true });
     renderPalette();
@@ -223,9 +215,7 @@ describe("CommandPalette — Acciones con filtros", () => {
   });
 
   it("'Exportar Excel (vista actual)' lo pide como `excel`, no como `xlsx`", async () => {
-    const clickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(() => {});
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     filterParamsStub = { q: "obras" };
     useUiStore.setState({ commandOpen: true });
     renderPalette();

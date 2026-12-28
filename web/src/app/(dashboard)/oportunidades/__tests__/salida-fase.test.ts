@@ -158,9 +158,7 @@ describe("salidaDeFase", () => {
   });
 
   it("de una cerrada enseña lo que quedó registrado, sin acción que ofrecer", () => {
-    const ganada = salidaDeFase(
-      en({ status: "won", decision: "go", outcome: "won", awarded_amount_eur: 2_000_000 }),
-    );
+    const ganada = salidaDeFase(en({ status: "won", decision: "go", outcome: "won", awarded_amount_eur: 2_000_000 }));
     expect(ganada.titulo).toBe("Lo que quedó registrado al cerrar");
     expect(ganada.accion).toBeNull();
     expect(paso(ganada, "resultado")?.texto).toBe("Resultado registrado: Ganada");

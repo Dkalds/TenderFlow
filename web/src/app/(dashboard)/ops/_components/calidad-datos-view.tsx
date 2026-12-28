@@ -67,11 +67,7 @@ export default function CalidadDatosView() {
       {/* Con la consulta caída, los paneles de calidad no se pintan: sus ceros
           por defecto afirmarían algo que nadie midió. */}
       {error ? (
-        <PanelError
-          title="No se pudieron cargar las métricas de calidad"
-          error={error}
-          onRetry={refetch}
-        />
+        <PanelError title="No se pudieron cargar las métricas de calidad" error={error} onRetry={refetch} />
       ) : (
         <>
           <CompletitudCard data={chartData} totalRecords={data?.total_records} isLoading={isLoading} />

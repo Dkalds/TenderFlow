@@ -42,10 +42,7 @@ export interface PasosDeFicha {
  * de la tabla. Una ficha abierta por permalink que no está en la página no
  * tiene vecinas: no se inventa un orden que la tabla no enseña.
  */
-export function pasosDeFicha(
-  filas: ReadonlyArray<{ id_externo: string }>,
-  detailId: string | null,
-): PasosDeFicha {
+export function pasosDeFicha(filas: ReadonlyArray<{ id_externo: string }>, detailId: string | null): PasosDeFicha {
   const indice = detailId ? filas.findIndex((fila) => fila.id_externo === detailId) : -1;
   if (indice < 0) return { posicion: null, anterior: null, siguiente: null };
   const paso = (i: number): PasoDeFicha | null =>

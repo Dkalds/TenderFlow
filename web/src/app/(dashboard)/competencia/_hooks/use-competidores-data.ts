@@ -46,10 +46,7 @@ export function useCompetidoresData() {
   const [lente, setLente] = useState<Lente>("precio");
   const { ccaas, setCcaas } = useFilters();
   const activeCcaa = useMemo(() => new Set(ccaas), [ccaas]);
-  const toggleCcaa = useCallback(
-    (ccaa: string) => setCcaas(toggleValue(ccaa, ccaas)),
-    [ccaas, setCcaas],
-  );
+  const toggleCcaa = useCallback((ccaa: string) => setCcaas(toggleValue(ccaa, ccaas)), [ccaas, setCcaas]);
   const { sortKey, sortDir, toggleSort } = useSortToggle<SortKey>("count");
 
   const [seleccion, setSeleccion] = useState<string | null>(null);

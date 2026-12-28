@@ -1,10 +1,19 @@
-"use client"
+"use client";
 
-import * as React from "react"
-import { Slot } from "@radix-ui/react-slot"
+import * as React from "react";
+import { Slot } from "@radix-ui/react-slot";
 
-import { colocar, conCapaSuperior, GRACIA_MS, Grupo, haciaElContenido, type Lado, useDescartar } from "@/components/ui/tooltip-mecanica"
-import { cn } from "@/lib/utils"
+import {
+  colocar,
+  conCapaSuperior,
+  type Estado,
+  GRACIA_MS,
+  Grupo,
+  haciaElContenido,
+  type Lado,
+  useDescartar,
+} from "@/components/ui/tooltip-mecanica";
+import { cn } from "@/lib/utils";
 
 /**
  * Tooltip propio, sin Radix ni floating-ui (~49 KB del First Load del dashboard),
@@ -13,11 +22,11 @@ import { cn } from "@/lib/utils"
  */
 
 // Sin valor por defecto, como Radix: un `<Tooltip>` fuera del dashboard lanza en vez de colarse en su First Load.
-const GrupoContexto = React.createContext<Grupo | null>(null)
+const GrupoContexto = React.createContext<Grupo | null>(null);
 function useGrupo(): Grupo {
-  const grupo = React.useContext(GrupoContexto)
-  if (!grupo) throw new Error("<Tooltip> necesita un <TooltipProvider> encima")
-  return grupo
+  const grupo = React.useContext(GrupoContexto);
+  if (!grupo) throw new Error("<Tooltip> necesita un <TooltipProvider> encima");
+  return grupo;
 }
 
 /** Una vez, en el layout del dashboard. El primero espera; los vecinos abren al instante (emil-design-eng). */
@@ -26,37 +35,25 @@ function TooltipProvider({
   skipDelayDuration = 300,
   children,
 }: {
-  delayDuration?: number
-  skipDelayDuration?: number
-  children?: React.ReactNode
+  delayDuration?: number;
+  skipDelayDuration?: number;
+  children?: React.ReactNode;
 }) {
-  const [grupo] = React.useState(() => new Grupo(delayDuration, skipDelayDuration))
-  React.useLayoutEffect(() => grupo.configura(delayDuration, skipDelayDuration), [grupo, delayDuration, skipDelayDuration])
-  React.useEffect(() => () => grupo.desmonta(), [grupo])
-  return <GrupoContexto.Provider value={grupo}>{children}</GrupoContexto.Provider>
+  const [grupo] = React.useState(() => new Grupo(delayDuration, skipDelayDuration));
+  React.useLayoutEffect(
+    () => grupo.configura(delayDuration, skipDelayDuration),
+    [grupo, delayDuration, skipDelayDuration],
+  );
+  React.useEffect(() => () => grupo.desmonta(), [grupo]);
+  return <GrupoContexto.Provider value={grupo}>{children}</GrupoContexto.Provider>;
 }
 
-interface Estado {
-  abierto: boolean
-  estado: "closed" | "delayed-open" | "instant-open"
-  id: string
-  registrarDisparador: (nodo: HTMLElement | null) => void
-  registrarContenido: (nodo: HTMLElement | null) => void
-  nodos: () => { disparador: HTMLElement | null; contenido: HTMLElement | null }
-  cambiar: (abierto: boolean) => void
-  cerrar: () => void
-  alEntrar: () => void
-  alSalir: (x: number, y: number) => void
-  cancelarCierre: () => void
-  cerrarConGracia: () => void
-}
-
-const TooltipContexto = React.createContext<Estado | null>(null)
+const TooltipContexto = React.createContext<Estado | null>(null);
 
 function useTooltip(): Estado {
-  const estado = React.useContext(TooltipContexto)
-  if (!estado) throw new Error("TooltipTrigger y TooltipContent van dentro de <Tooltip>")
-  return estado
+  const estado = React.useContext(TooltipContexto);
+  if (!estado) throw new Error("TooltipTrigger y TooltipContent van dentro de <Tooltip>");
+  return estado;
 }
 
 function Tooltip({
@@ -65,60 +62,60 @@ function Tooltip({
   onOpenChange,
   children,
 }: {
-  open?: boolean
-  defaultOpen?: boolean
-  onOpenChange?: (abierto: boolean) => void
-  children?: React.ReactNode
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (abierto: boolean) => void;
+  children?: React.ReactNode;
 }) {
-  const grupo = useGrupo()
-  const [interno, setInterno] = React.useState(defaultOpen)
-  const abierto = open ?? interno
-  const [conAnimacion, setConAnimacion] = React.useState(false)
-  const id = React.useId()
-  const disparador = React.useRef<HTMLElement | null>(null)
-  const contenido = React.useRef<HTMLElement | null>(null)
-  const apertura = React.useRef(0)
-  const cierre = React.useRef(0)
+  const grupo = useGrupo();
+  const [interno, setInterno] = React.useState(defaultOpen);
+  const abierto = open ?? interno;
+  const [conAnimacion, setConAnimacion] = React.useState(false);
+  const id = React.useId();
+  const disparador = React.useRef<HTMLElement | null>(null);
+  const contenido = React.useRef<HTMLElement | null>(null);
+  const apertura = React.useRef(0);
+  const cierre = React.useRef(0);
   // Los temporizadores y el grupo llaman a la versión del último render.
-  const ultimo = React.useRef<(abierto: boolean) => void>(() => {})
-  const [cerrar] = React.useState(() => () => ultimo.current(false))
+  const ultimo = React.useRef<(abierto: boolean) => void>(() => {});
+  const [cerrar] = React.useState(() => () => ultimo.current(false));
   // Los nodos van detrás de funciones: en el contexto, un ref se leería en el render.
-  const registrarDisparador = React.useCallback((n: HTMLElement | null) => void (disparador.current = n), [])
-  const registrarContenido = React.useCallback((n: HTMLElement | null) => void (contenido.current = n), [])
-  const nodos = React.useCallback(() => ({ disparador: disparador.current, contenido: contenido.current }), [])
+  const registrarDisparador = React.useCallback((n: HTMLElement | null) => void (disparador.current = n), []);
+  const registrarContenido = React.useCallback((n: HTMLElement | null) => void (contenido.current = n), []);
+  const nodos = React.useCallback(() => ({ disparador: disparador.current, contenido: contenido.current }), []);
 
   // Compara con el valor de este render, como `useControllableState` de Radix:
   // el «?» del glosario alterna en su `onClick` y el cierre por clic que va
   // detrás no lo deshace.
   const cambiar = (siguiente: boolean) => {
-    window.clearTimeout(apertura.current)
-    window.clearTimeout(cierre.current)
-    if (siguiente === abierto) return
+    window.clearTimeout(apertura.current);
+    window.clearTimeout(cierre.current);
+    if (siguiente === abierto) return;
     if (siguiente) {
-      setConAnimacion(false)
-      grupo.abre(cerrar)
+      setConAnimacion(false);
+      grupo.abre(cerrar);
     } else {
-      grupo.cierra(cerrar)
+      grupo.cierra(cerrar);
     }
-    if (open === undefined) setInterno(siguiente)
-    onOpenChange?.(siguiente)
-  }
+    if (open === undefined) setInterno(siguiente);
+    onOpenChange?.(siguiente);
+  };
   React.useLayoutEffect(() => {
-    ultimo.current = cambiar
-  })
+    ultimo.current = cambiar;
+  });
 
   React.useEffect(() => {
-    const temporizadores = [apertura, cierre]
+    const temporizadores = [apertura, cierre];
     return () => {
-      for (const t of temporizadores) window.clearTimeout(t.current)
-      grupo.olvida(cerrar)
-    }
-  }, [grupo, cerrar])
+      for (const t of temporizadores) window.clearTimeout(t.current);
+      grupo.olvida(cerrar);
+    };
+  }, [grupo, cerrar]);
 
   const cerrarConGracia = () => {
-    window.clearTimeout(cierre.current)
-    cierre.current = window.setTimeout(() => ultimo.current(false), GRACIA_MS)
-  }
+    window.clearTimeout(cierre.current);
+    cierre.current = window.setTimeout(() => ultimo.current(false), GRACIA_MS);
+  };
 
   const estado: Estado = {
     abierto,
@@ -130,25 +127,25 @@ function Tooltip({
     cambiar,
     cerrar,
     alEntrar: () => {
-      window.clearTimeout(cierre.current)
-      if (!grupo.conRetardo) return cambiar(true)
-      window.clearTimeout(apertura.current)
+      window.clearTimeout(cierre.current);
+      if (!grupo.conRetardo) return cambiar(true);
+      window.clearTimeout(apertura.current);
       apertura.current = window.setTimeout(() => {
-        ultimo.current(true)
-        setConAnimacion(true)
-      }, grupo.delayDuration)
+        ultimo.current(true);
+        setConAnimacion(true);
+      }, grupo.delayDuration);
     },
     alSalir: (x, y) => {
-      window.clearTimeout(apertura.current)
-      if (!abierto) return
-      if (haciaElContenido(x, y, contenido.current)) cerrarConGracia()
-      else cambiar(false)
+      window.clearTimeout(apertura.current);
+      if (!abierto) return;
+      if (haciaElContenido(x, y, contenido.current)) cerrarConGracia();
+      else cambiar(false);
     },
     cancelarCierre: () => window.clearTimeout(cierre.current),
     cerrarConGracia,
-  }
+  };
 
-  return <TooltipContexto.Provider value={estado}>{children}</TooltipContexto.Provider>
+  return <TooltipContexto.Provider value={estado}>{children}</TooltipContexto.Provider>;
 }
 
 /** Cada manejador corre después del del usuario, salvo que este haga `preventDefault()`. */
@@ -164,10 +161,10 @@ function TooltipTrigger({
   onClick,
   ...props
 }: Omit<React.ComponentProps<"button">, "ref"> & { asChild?: boolean }) {
-  const { abierto, id, estado, registrarDisparador, alEntrar, alSalir, cambiar } = useTooltip()
-  const pulsado = React.useRef(false)
-  const movido = React.useRef(false)
-  const Comp = asChild ? Slot : "button"
+  const { abierto, id, estado, registrarDisparador, alEntrar, alSalir, cambiar } = useTooltip();
+  const pulsado = React.useRef(false);
+  const movido = React.useRef(false);
+  const Comp = asChild ? Slot : "button";
 
   return (
     <Comp
@@ -176,45 +173,45 @@ function TooltipTrigger({
       {...props}
       ref={registrarDisparador}
       onPointerMove={(evento) => {
-        onPointerMove?.(evento)
+        onPointerMove?.(evento);
         // El toque no abre por hover.
-        if (evento.defaultPrevented || evento.pointerType === "touch" || movido.current) return
-        movido.current = true
-        alEntrar()
+        if (evento.defaultPrevented || evento.pointerType === "touch" || movido.current) return;
+        movido.current = true;
+        alEntrar();
       }}
       onPointerLeave={(evento) => {
-        onPointerLeave?.(evento)
-        if (evento.defaultPrevented) return
-        movido.current = false
-        pulsado.current = false
-        alSalir(evento.clientX, evento.clientY)
+        onPointerLeave?.(evento);
+        if (evento.defaultPrevented) return;
+        movido.current = false;
+        pulsado.current = false;
+        alSalir(evento.clientX, evento.clientY);
       }}
       onPointerDown={(evento) => {
-        onPointerDown?.(evento)
-        if (evento.defaultPrevented) return
-        pulsado.current = true
-        cambiar(false)
+        onPointerDown?.(evento);
+        if (evento.defaultPrevented) return;
+        pulsado.current = true;
+        cambiar(false);
       }}
       onPointerUp={(evento) => {
-        onPointerUp?.(evento)
-        pulsado.current = false
+        onPointerUp?.(evento);
+        pulsado.current = false;
       }}
       onFocus={(evento) => {
-        onFocus?.(evento)
+        onFocus?.(evento);
         // El foco que trae un clic no abre: el clic ya es la acción.
-        if (!evento.defaultPrevented && !pulsado.current) cambiar(true)
+        if (!evento.defaultPrevented && !pulsado.current) cambiar(true);
       }}
       onBlur={(evento) => {
-        onBlur?.(evento)
-        pulsado.current = false
-        if (!evento.defaultPrevented) cambiar(false)
+        onBlur?.(evento);
+        pulsado.current = false;
+        if (!evento.defaultPrevented) cambiar(false);
       }}
       onClick={(evento) => {
-        onClick?.(evento)
-        if (!evento.defaultPrevented) cambiar(false)
+        onClick?.(evento);
+        if (!evento.defaultPrevented) cambiar(false);
       }}
     />
-  )
+  );
 }
 
 function TooltipContent({
@@ -223,51 +220,51 @@ function TooltipContent({
   sideOffset = 4,
   children,
 }: {
-  className?: string
-  side?: Lado
-  sideOffset?: number
-  children?: React.ReactNode
+  className?: string;
+  side?: Lado;
+  sideOffset?: number;
+  children?: React.ReactNode;
 }) {
-  const t = useTooltip()
-  const { abierto, cerrar, nodos, registrarContenido } = t
-  const nodo = React.useRef<HTMLDivElement | null>(null)
+  const t = useTooltip();
+  const { abierto, cerrar, nodos, registrarContenido } = t;
+  const nodo = React.useRef<HTMLDivElement | null>(null);
   const ref = React.useCallback(
     (elemento: HTMLDivElement | null) => {
-      nodo.current = elemento
-      registrarContenido(elemento)
+      nodo.current = elemento;
+      registrarContenido(elemento);
     },
     [registrarContenido],
-  )
+  );
   // Sigue montado mientras dura la animación de salida.
-  const [montado, setMontado] = React.useState(abierto)
-  if (abierto && !montado) setMontado(true)
+  const [montado, setMontado] = React.useState(abierto);
+  if (abierto && !montado) setMontado(true);
 
   React.useLayoutEffect(() => {
-    const elemento = nodo.current
-    const ancla = nodos().disparador
-    if (!montado || !elemento) return
+    const elemento = nodo.current;
+    const ancla = nodos().disparador;
+    if (!montado || !elemento) return;
     if (!abierto) {
-      const animacion = getComputedStyle(elemento).animationName
-      if (!animacion || animacion === "none") setMontado(false)
-      return
+      const animacion = getComputedStyle(elemento).animationName;
+      if (!animacion || animacion === "none") setMontado(false);
+      return;
     }
-    if (conCapaSuperior() && !elemento.matches(":popover-open")) elemento.showPopover()
-    if (!ancla) return
+    if (conCapaSuperior() && !elemento.matches(":popover-open")) elemento.showPopover();
+    if (!ancla) return;
     const { lado, x, y, origen } = colocar(
       ancla.getBoundingClientRect(),
       { ancho: elemento.offsetWidth, alto: elemento.offsetHeight },
       { ancho: document.documentElement.clientWidth, alto: document.documentElement.clientHeight },
       side,
       sideOffset,
-    )
-    elemento.style.left = `${x}px`
-    elemento.style.top = `${y}px`
-    elemento.style.setProperty("--tooltip-origen", origen)
-    elemento.dataset.side = lado
-  }, [montado, abierto, side, sideOffset, nodos])
+    );
+    elemento.style.left = `${x}px`;
+    elemento.style.top = `${y}px`;
+    elemento.style.setProperty("--tooltip-origen", origen);
+    elemento.dataset.side = lado;
+  }, [montado, abierto, side, sideOffset, nodos]);
 
-  useDescartar(abierto, cerrar, nodos)
-  if (!montado) return null
+  useDescartar(abierto, cerrar, nodos);
+  if (!montado) return null;
   return (
     <div
       ref={ref}
@@ -281,20 +278,20 @@ function TooltipContent({
       onPointerEnter={t.cancelarCierre}
       onPointerLeave={t.cerrarConGracia}
       onAnimationEnd={() => {
-        if (!abierto) setMontado(false)
+        if (!abierto) setMontado(false);
       }}
       className={cn(
         // `popover` trae de serie `inset: 0` y `margin: auto`; la posición la pone `colocar`.
-        "fixed inset-auto m-0 z-50 overflow-hidden rounded-md border border-border bg-popover px-2.5 py-1.5 text-tf-meta text-popover-foreground shadow-md",
+        "border-border bg-popover text-tf-meta text-popover-foreground fixed inset-auto z-50 m-0 overflow-hidden rounded-md border px-2.5 py-1.5 shadow-md",
         // Scale from the trigger, not center (apple-design §7 / emil-design-eng).
         "origin-[var(--tooltip-origen)]",
         "data-[state=delayed-open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=delayed-open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=delayed-open]:zoom-in-95",
-        className
+        className,
       )}
     >
       {children}
     </div>
-  )
+  );
 }
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider }
+export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider };

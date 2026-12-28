@@ -34,7 +34,7 @@ const CELDA = "px-3 py-2.5";
 function SourceRow({ source }: { source: SourceFreshness }) {
   const state = sourceStatus(source);
   return (
-    <tr className={cn("border-b border-divider last:border-0", source.is_degraded && "bg-destructive/5")}>
+    <tr className={cn("border-divider border-b last:border-0", source.is_degraded && "bg-destructive/5")}>
       <td className={cn(CELDA, "font-medium")}>{source.source}</td>
       <td className={CELDA}>
         <Badge size="sm" variant={state.variant}>
@@ -44,7 +44,7 @@ function SourceRow({ source }: { source: SourceFreshness }) {
       <td className={cn(CELDA, "tf-tnum font-semibold")}>{lagLabel(source.lag_hours ?? null)}</td>
       <td className={cn(CELDA, "tf-tnum")}>
         {source.detected_within_24h_pct == null ? EMPTY : formatPercent(source.detected_within_24h_pct)}
-        <span className="ml-1 text-tf-meta text-muted-foreground">({source.sample_size})</span>
+        <span className="text-tf-meta text-muted-foreground ml-1">({source.sample_size})</span>
       </td>
       <td className={cn(CELDA, "tf-tnum text-tf-meta text-muted-foreground")}>
         {formatDate(source.last_success_at ?? null)}
@@ -66,8 +66,8 @@ function estadoLote(source: SourceFreshness) {
 function LoteRow({ source }: { source: SourceFreshness }) {
   const state = estadoLote(source);
   return (
-    <tr className="border-b border-divider last:border-0">
-      <td className={cn(CELDA, "font-mono text-tf-meta")}>{source.source}</td>
+    <tr className="border-divider border-b last:border-0">
+      <td className={cn(CELDA, "text-tf-meta font-mono")}>{source.source}</td>
       <td className={CELDA}>
         <Badge size="sm" variant={state.variant}>
           {state.label}
@@ -158,9 +158,9 @@ export function SourceFreshnessPanel() {
             saludables.
           </Aviso>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-tf-body">
+            <table className="text-tf-body w-full min-w-[760px] text-left">
               <caption className="sr-only">Frescura, latencia y cobertura por fuente</caption>
-              <thead className="border-y border-divider">
+              <thead className="border-divider border-y">
                 <tr>
                   <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
                     Fuente
@@ -193,16 +193,16 @@ export function SourceFreshnessPanel() {
       )}
       {!freshness.isLoading && !freshness.error && lotes.length > 0 && (
         <section aria-labelledby="fuentes-cargas-historicas" className="mt-5">
-          <h4 id="fuentes-cargas-historicas" className="text-tf-meta font-semibold text-muted-foreground">
+          <h4 id="fuentes-cargas-historicas" className="text-tf-meta text-muted-foreground font-semibold">
             Cargas históricas
           </h4>
-          <p className="mb-2 mt-0.5 text-tf-meta text-muted-foreground">
+          <p className="text-tf-meta text-muted-foreground mt-0.5 mb-2">
             Lotes de un mes que se cargan una vez. No tienen frescura que vigilar y no cuentan arriba.
           </p>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-tf-body">
+            <table className="text-tf-body w-full min-w-[560px] text-left">
               <caption className="sr-only">Cargas históricas por mes</caption>
-              <thead className="border-y border-divider">
+              <thead className="border-divider border-y">
                 <tr>
                   <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
                     Lote

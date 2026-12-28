@@ -22,17 +22,17 @@ import type { Schemas } from "@/lib/api-types";
 import { formatCompactCurrency, formatCurrency, formatNumber } from "@/lib/utils";
 
 // El formulario sólo hace falta al editar: no pesa en la primera pantalla.
-const FormularioObjetivo = dynamic(
-  () => import("./formulario-objetivo").then((modulo) => modulo.FormularioObjetivo),
-  { ssr: false, loading: () => <Skeleton className="h-16 w-full max-w-sm" /> },
-);
+const FormularioObjetivo = dynamic(() => import("./formulario-objetivo").then((modulo) => modulo.FormularioObjetivo), {
+  ssr: false,
+  loading: () => <Skeleton className="h-16 w-full max-w-sm" />,
+});
 
 type Objetivo = Schemas["ObjetivoAnual"];
 
 function Frase({ objetivo }: { objetivo: Objetivo }) {
   const sinImporte = objetivo.ganadas_sin_importe;
   return (
-    <p className="mt-2 text-tf-meta text-muted-foreground">
+    <p className="text-tf-meta text-muted-foreground mt-2">
       {objetivo.objetivo_eur == null
         ? null
         : objetivo.falta_eur === 0

@@ -91,7 +91,7 @@ export function ReportesCard() {
           hint="Lo que alguien marque como erróneo desde la ficha de una licitación aparecerá aquí, con su comentario."
         />
       ) : (
-        <ul className="divide-y divide-divider rounded-md border border-divider" aria-label="Reportes recibidos">
+        <ul className="divide-divider border-divider divide-y rounded-md border" aria-label="Reportes recibidos">
           {items.map((reporte) => (
             <li key={reporte.id} className="space-y-1 p-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -104,7 +104,7 @@ export function ReportesCard() {
                 {reporte.titulo ? (
                   <Link
                     href={`/detalle?lic=${encodeURIComponent(reporte.licitacion_id)}`}
-                    className="underline decoration-divider underline-offset-4 hover:text-foreground"
+                    className="decoration-divider hover:text-foreground underline underline-offset-4"
                   >
                     {reporte.titulo}
                   </Link>
@@ -113,12 +113,12 @@ export function ReportesCard() {
                 )}{" "}
                 · <span className="font-mono break-all">{reporte.licitacion_id}</span>
               </p>
-              <p className="max-w-prose text-tf-body">
+              <p className="text-tf-body max-w-prose">
                 {reporte.comentario ?? <span className="text-muted-foreground">Sin comentario</span>}
               </p>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <p className="text-tf-meta text-muted-foreground">
-                  <span className="font-medium text-foreground">
+                  <span className="text-foreground font-medium">
                     {reporte.estado ? ESTADO[reporte.estado] : "Por contrastar con la fuente"}
                   </span>
                   {reporte.regla ? `: ${motivoReporte(reporte.regla)}` : null}

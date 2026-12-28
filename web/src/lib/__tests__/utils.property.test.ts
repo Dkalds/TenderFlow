@@ -81,7 +81,12 @@ describe("formateadores numéricos · con cualquier número finito", () => {
         expect(formatCompactCurrency(negativo ? -valor : valor)).toMatch(/ mil M €$/);
       }),
       // Con `>` en vez de `>=`, 1e9 justo salía «1000 M €».
-      { examples: [[1e9, false], [1e9, true]] },
+      {
+        examples: [
+          [1e9, false],
+          [1e9, true],
+        ],
+      },
     );
   });
 

@@ -91,10 +91,10 @@ export function CompetidoresReparto({
           </svg>
           <ul aria-label="Reparto del mercado" className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5">
             {tramos.map((tramo, i) => (
-              <li key={tramo.nombre} className="flex min-w-0 max-w-full items-center gap-1.5 text-tf-meta">
+              <li key={tramo.nombre} className="text-tf-meta flex max-w-full min-w-0 items-center gap-1.5">
                 <Muestra color={colorDe(tramo, i)} />
                 {tramo.esOtros ? (
-                  <span className="truncate text-muted-foreground">{tramo.nombre}</span>
+                  <span className="text-muted-foreground truncate">{tramo.nombre}</span>
                 ) : (
                   <Pista contenido={tramo.nombre}>
                     <button
@@ -102,8 +102,8 @@ export function CompetidoresReparto({
                       aria-pressed={tramo.seleccionado}
                       onClick={() => onEmpresaClick(tramo.nombre)}
                       className={cn(
-                        "max-w-[11rem] cursor-pointer truncate text-left transition-colors hover:text-primary",
-                        tramo.seleccionado ? "font-semibold text-primary" : "font-medium",
+                        "hover:text-primary max-w-[11rem] cursor-pointer truncate text-left transition-colors",
+                        tramo.seleccionado ? "text-primary font-semibold" : "font-medium",
                       )}
                     >
                       {tramo.nombre}

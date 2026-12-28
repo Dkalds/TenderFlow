@@ -30,7 +30,7 @@ export function OrganizacionVigencias({ vigencias }: { vigencias: Vigencia[] }) 
           caducar.
         </p>
       </div>
-      <ul className="divide-y divide-divider">
+      <ul className="divide-divider divide-y">
         {vigencias.map((vigencia) => {
           const { texto, tono } = estadoDeVigencia(vigencia);
           return (
@@ -39,8 +39,8 @@ export function OrganizacionVigencias({ vigencias }: { vigencias: Vigencia[] }) 
               className="flex flex-wrap items-center justify-between gap-2 py-1.5"
             >
               <span className="min-w-0">
-                <span className="block truncate text-tf-body text-foreground">{vigencia.nombre}</span>
-                <span className="block text-tf-micro text-muted-foreground">
+                <span className="text-tf-body text-foreground block truncate">{vigencia.nombre}</span>
+                <span className="text-tf-micro text-muted-foreground block">
                   {TIPO_DOCUMENTO_LABELS[vigencia.tipo]}
                 </span>
               </span>

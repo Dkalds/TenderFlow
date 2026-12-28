@@ -103,7 +103,7 @@ export function UltimasPublicaciones() {
         hint={
           hayNuevas ? (
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 flex-none rounded-full bg-primary" aria-hidden="true" />
+              <span className="bg-primary h-1.5 w-1.5 flex-none rounded-full" aria-hidden="true" />
               nuevas desde tu última visita
             </span>
           ) : undefined
@@ -125,9 +125,9 @@ export function UltimasPublicaciones() {
       )}
 
       {topeAlcanzado && !soloNuevas && (
-        <p className="mb-2 text-tf-micro text-muted-foreground">
-          El orden se aplica a las {formatNumber(TIMELINE_MAX)} publicaciones más recientes del ámbito,
-          no a todas: para verlas todas,{" "}
+        <p className="text-tf-micro text-muted-foreground mb-2">
+          El orden se aplica a las {formatNumber(TIMELINE_MAX)} publicaciones más recientes del ámbito, no a todas: para
+          verlas todas,{" "}
           <Link href="/detalle" className="text-primary hover:underline">
             abre el listado completo
           </Link>
@@ -179,7 +179,7 @@ export function UltimasPublicaciones() {
       {ordenadas.length > ITEMS_PER_PAGE && (
         <nav
           aria-label="Paginación de publicaciones"
-          className="mt-2.5 hidden items-center gap-2 border-t border-divider-subtle pt-2.5 md:flex"
+          className="border-divider-subtle mt-2.5 hidden items-center gap-2 border-t pt-2.5 md:flex"
         >
           <span className="text-tf-micro text-muted-foreground">
             La barra del importe va en escala logarítmica, de 100 € a 10 M€.

@@ -9,22 +9,98 @@ vi.mock("@/hooks/use-condiciones-oficiales", () => ({
   useCondicionesOficiales: () => ({ isLoading: false, error: null, data: h.oficiales }),
 }));
 vi.mock("@/hooks/use-tender-fact-sheet", () => ({
-  useTenderFactSheet: () => h.sinFicha ? { isLoading: false, error: null, refetch: vi.fn(), data: undefined } : ({
-    isLoading: false,
-    error: null,
-    refetch: vi.fn(),
-    data: {
-      licitacion_id: "LIC-1", status: "extracted", extraction_version: "facts-v1", model: "test",
-      field_count: 1, evidence_count: 1, error_detail: null, extracted_at: null, updated_at: "2026-07-30T00:00:00Z",
-      facts: {
-        award_criteria: [{ name: "Precio", description: "Oferta económica", confidence: 0.86, weight_pct: 55, evidence: [{ documento_id: 7, page_number: 3, quote: "El precio tiene un peso del 55%.", start_offset: 0, end_offset: 30 }] }],
-        lots: [{ lot_number: "1", name: "Implantación SAP", description: "Lote 1: implantación del ERP", amount_eur: 1200000, confidence: 0.9, evidence: [{ documento_id: 7, page_number: 2, quote: "Lote 1: implantación", start_offset: 0, end_offset: 20 }] }],
-        service_levels: [{ name: "Disponibilidad del servicio", target: "99,9% mensual", description: "ANS de disponibilidad", confidence: 0.8, evidence: [{ documento_id: 7, page_number: 9, quote: "disponibilidad del 99,9%", start_offset: 0, end_offset: 24 }] }],
-        certifications: [{ name: "ISO 27001", scope: "company", description: "Certificación de seguridad exigida", confidence: 0.85, evidence: [{ documento_id: 7, page_number: 5, quote: "certificado ISO 27001", start_offset: 0, end_offset: 21 }] }],
-        technical_solvency: [], economic_solvency: [], guarantees: [], penalties: [], subcontracting: [], team_requirements: [], extensions: [], critical_deadlines: [],
-      },
-    },
-  }),
+  useTenderFactSheet: () =>
+    h.sinFicha
+      ? { isLoading: false, error: null, refetch: vi.fn(), data: undefined }
+      : {
+          isLoading: false,
+          error: null,
+          refetch: vi.fn(),
+          data: {
+            licitacion_id: "LIC-1",
+            status: "extracted",
+            extraction_version: "facts-v1",
+            model: "test",
+            field_count: 1,
+            evidence_count: 1,
+            error_detail: null,
+            extracted_at: null,
+            updated_at: "2026-07-30T00:00:00Z",
+            facts: {
+              award_criteria: [
+                {
+                  name: "Precio",
+                  description: "Oferta económica",
+                  confidence: 0.86,
+                  weight_pct: 55,
+                  evidence: [
+                    {
+                      documento_id: 7,
+                      page_number: 3,
+                      quote: "El precio tiene un peso del 55%.",
+                      start_offset: 0,
+                      end_offset: 30,
+                    },
+                  ],
+                },
+              ],
+              lots: [
+                {
+                  lot_number: "1",
+                  name: "Implantación SAP",
+                  description: "Lote 1: implantación del ERP",
+                  amount_eur: 1200000,
+                  confidence: 0.9,
+                  evidence: [
+                    { documento_id: 7, page_number: 2, quote: "Lote 1: implantación", start_offset: 0, end_offset: 20 },
+                  ],
+                },
+              ],
+              service_levels: [
+                {
+                  name: "Disponibilidad del servicio",
+                  target: "99,9% mensual",
+                  description: "ANS de disponibilidad",
+                  confidence: 0.8,
+                  evidence: [
+                    {
+                      documento_id: 7,
+                      page_number: 9,
+                      quote: "disponibilidad del 99,9%",
+                      start_offset: 0,
+                      end_offset: 24,
+                    },
+                  ],
+                },
+              ],
+              certifications: [
+                {
+                  name: "ISO 27001",
+                  scope: "company",
+                  description: "Certificación de seguridad exigida",
+                  confidence: 0.85,
+                  evidence: [
+                    {
+                      documento_id: 7,
+                      page_number: 5,
+                      quote: "certificado ISO 27001",
+                      start_offset: 0,
+                      end_offset: 21,
+                    },
+                  ],
+                },
+              ],
+              technical_solvency: [],
+              economic_solvency: [],
+              guarantees: [],
+              penalties: [],
+              subcontracting: [],
+              team_requirements: [],
+              extensions: [],
+              critical_deadlines: [],
+            },
+          },
+        },
   useTenderFactSheetExtraction: () => ({ start: extract, isStarting: false, running: false }),
   useFactSheetDocumentos: () => ({
     data: {
@@ -138,7 +214,17 @@ describe("TenderFactSheetPanel — publicación oficial como fuente primaria (v1
         lote_numero: null,
         lote_titulo: null,
         criterios: [
-          { orden: 1, padre_orden: null, descripcion: "Oferta económica oficial", peso: 60, peso_pct: 60, es_precio: true, tipo_codigo: null, subtipo_codigo: null, nota: null },
+          {
+            orden: 1,
+            padre_orden: null,
+            descripcion: "Oferta económica oficial",
+            peso: 60,
+            peso_pct: 60,
+            es_precio: true,
+            tipo_codigo: null,
+            subtipo_codigo: null,
+            nota: null,
+          },
         ],
         garantias: [],
         solvencia: [],

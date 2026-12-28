@@ -221,13 +221,7 @@ function pasosDeFase(fase: PursuitStatus, pursuit: Pursuit, contexto: ContextoSa
 }
 
 /** Las fases abiertas en orden: por ahí se mira atrás buscando huecos. */
-const FASES_ABIERTAS: readonly PursuitStatus[] = [
-  "identified",
-  "qualifying",
-  "go_no_go",
-  "preparing",
-  "submitted",
-];
+const FASES_ABIERTAS: readonly PursuitStatus[] = ["identified", "qualifying", "go_no_go", "preparing", "submitted"];
 
 /**
  * Lo que quedó pendiente en las fases anteriores, con su procedencia.
@@ -236,11 +230,7 @@ const FASES_ABIERTAS: readonly PursuitStatus[] = [
  * deuda, y lo que ya está en la lista de la fase actual no se repite. De una
  * cerrada no se arrastra nada: ahí ya no hay nada que preparar.
  */
-function pasosArrastrados(
-  pursuit: Pursuit,
-  contexto: ContextoSalida,
-  propios: PasoSalida[],
-): PasoSalida[] {
+function pasosArrastrados(pursuit: Pursuit, contexto: ContextoSalida, propios: PasoSalida[]): PasoSalida[] {
   const hasta = FASES_ABIERTAS.indexOf(pursuit.status);
   if (hasta <= 0) return [];
   const vistos = new Set(propios.map((paso) => paso.clave));

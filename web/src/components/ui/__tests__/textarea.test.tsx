@@ -20,9 +20,7 @@ describe("Textarea", () => {
 
   it("fires onChange when typing", () => {
     let val = "";
-    render(
-      <Textarea aria-label="t" onChange={(e) => (val = e.target.value)} />,
-    );
+    render(<Textarea aria-label="t" onChange={(e) => (val = e.target.value)} />);
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "hola" } });
     expect(val).toBe("hola");
   });

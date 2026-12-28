@@ -22,25 +22,14 @@ import { toast } from "@/lib/toast";
 import { Panel, PanelError, PanelTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { type OrganizacionActiva } from "@/hooks/use-organization";
 import { DIAS, useGuardarReportSchedule, useReportSchedule } from "@/hooks/use-report-schedule";
 import { formatDateTime, formatDiaYHora } from "@/lib/utils";
-import {
-  aHorarioLocal,
-  aHorarioUtc,
-  horarioLocalDisponible,
-  proximaEntrega,
-} from "../_lib/horario-informe";
+import { aHorarioLocal, aHorarioUtc, horarioLocalDisponible, proximaEntrega } from "../_lib/horario-informe";
 
 export { proximaEntrega };
 
@@ -141,9 +130,7 @@ export function InformeSemanalCard({
       .then(() => {
         setDirty(false);
         toast.success(
-          activo
-            ? `Informe programado. Próximo envío: ${formatDiaYHora(proxima)}.`
-            : "Informe semanal desactivado.",
+          activo ? `Informe programado. Próximo envío: ${formatDiaYHora(proxima)}.` : "Informe semanal desactivado.",
         );
       })
       // El aviso de error es el global de mutaciones (meta.errorTitle del hook, D6).
@@ -153,9 +140,9 @@ export function InformeSemanalCard({
   return (
     <Panel>
       <PanelTitle title="Informe semanal por correo" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
-        El resumen semanal de Dirección (embudo abierto, plazos a catorce días, ganadas y perdidas) por correo, con
-        el mismo contenido en PDF. Está desactivado hasta que lo actives.
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        El resumen semanal de Dirección (embudo abierto, plazos a catorce días, ganadas y perdidas) por correo, con el
+        mismo contenido en PDF. Está desactivado hasta que lo actives.
       </p>
       <div className="space-y-4">
         {isLoading ? (
@@ -171,7 +158,7 @@ export function InformeSemanalCard({
           />
         ) : (
           <>
-            <label className="flex items-center gap-3 text-tf-body">
+            <label className="text-tf-body flex items-center gap-3">
               <Switch
                 checked={activo}
                 onCheckedChange={(valor) => {
@@ -185,10 +172,7 @@ export function InformeSemanalCard({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Día" htmlFor="informe-dia">
-                <Select
-                  value={String(elegido.dia)}
-                  onValueChange={(valor) => programar(Number(valor), elegido.hora)}
-                >
+                <Select value={String(elegido.dia)} onValueChange={(valor) => programar(Number(valor), elegido.hora)}>
                   <SelectTrigger id="informe-dia" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -203,10 +187,7 @@ export function InformeSemanalCard({
               </Field>
 
               <Field label={enLocal ? "Hora" : "Hora (UTC)"} htmlFor="informe-hora">
-                <Select
-                  value={String(elegido.hora)}
-                  onValueChange={(valor) => programar(elegido.dia, Number(valor))}
-                >
+                <Select value={String(elegido.hora)} onValueChange={(valor) => programar(elegido.dia, Number(valor))}>
                   <SelectTrigger id="informe-hora" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -226,8 +207,8 @@ export function InformeSemanalCard({
                 aquí evita el parte de incidencias de las 07:05. */}
             <p className="text-tf-meta text-muted-foreground">
               {enLocal ? "Próximo envío" : "En tu horario"}:{" "}
-              <strong className="font-medium text-foreground">{formatDiaYHora(proxima)}</strong>. Se envía a partir
-              de esa hora y puede tardar hasta cuatro horas.
+              <strong className="text-foreground font-medium">{formatDiaYHora(proxima)}</strong>. Se envía a partir de
+              esa hora y puede tardar hasta cuatro horas.
               {enLocal && " Con el cambio de hora de marzo y octubre se desplaza una hora."}
             </p>
 

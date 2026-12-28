@@ -79,7 +79,7 @@ export function EtiquetasEditor({
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 p-3">
         <fieldset>
-          <legend className="mb-2 text-tf-meta font-semibold">Etiquetas del equipo</legend>
+          <legend className="text-tf-meta mb-2 font-semibold">Etiquetas del equipo</legend>
           {etiquetas.isPending ? (
             // Filas con la forma de las de verdad (casilla + chip) para que el
             // popover no cambie de alto al llegar la lista.
@@ -117,7 +117,7 @@ export function EtiquetasEditor({
           )}
         </fieldset>
 
-        <form onSubmit={crearYAplicar} className="mt-3 space-y-2 border-t border-divider pt-3">
+        <form onSubmit={crearYAplicar} className="border-divider mt-3 space-y-2 border-t pt-3">
           <label htmlFor={`${baseId}-nueva`} className={ETIQUETA_CAMPO}>
             Nueva etiqueta
           </label>
@@ -129,14 +129,9 @@ export function EtiquetasEditor({
               disabled={llena}
               onChange={(event) => setNombre(event.target.value)}
               placeholder="p. ej. Q4, prioridad…"
-              className="h-8 text-tf-meta"
+              className="text-tf-meta h-8"
             />
-            <Button
-              type="submit"
-              size="sm"
-              className="h-8"
-              disabled={llena || !nombre.trim() || crear.isPending}
-            >
+            <Button type="submit" size="sm" className="h-8" disabled={llena || !nombre.trim() || crear.isPending}>
               <Plus aria-hidden="true" />
               <span className="sr-only">Crear y aplicar</span>
             </Button>
@@ -163,8 +158,7 @@ export function EtiquetasEditor({
           </div>
           {llena ? (
             <p className="text-tf-micro text-muted-foreground">
-              Tu organización tiene {MAX_ETIQUETAS} etiquetas, el máximo. Borra alguna para crear
-              otra.
+              Tu organización tiene {MAX_ETIQUETAS} etiquetas, el máximo. Borra alguna para crear otra.
             </p>
           ) : null}
         </form>

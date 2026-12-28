@@ -181,10 +181,7 @@ describe("FichaCuentaPage", () => {
   it("enlaza el expediente, el adjudicatario y la oportunidad a sus fichas", () => {
     render(<FichaCuentaPage />);
 
-    expect(screen.getByRole("link", { name: "Mantenimiento ERP" })).toHaveAttribute(
-      "href",
-      "/detalle?lic=MAD-VENCE",
-    );
+    expect(screen.getByRole("link", { name: "Mantenimiento ERP" })).toHaveAttribute("href", "/detalle?lic=MAD-VENCE");
     expect(screen.getByRole("link", { name: "Lo tiene Incumbente SA" })).toHaveAttribute(
       "href",
       "/competencia/empresa/44",
@@ -198,9 +195,7 @@ describe("FichaCuentaPage", () => {
 
   it("los órganos se pueden quitar mientras quede más de uno", () => {
     const { unmount } = render(<FichaCuentaPage />);
-    expect(
-      screen.getAllByRole("button", { name: /Quitar .* de la cuenta/ }),
-    ).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: /Quitar .* de la cuenta/ })).toHaveLength(2);
     unmount();
 
     estado.ficha = ficha(1);

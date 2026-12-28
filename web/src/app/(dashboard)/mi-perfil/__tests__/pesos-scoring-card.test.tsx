@@ -84,9 +84,7 @@ describe("PesosScoringCard · reparto", () => {
       const [pesos, setPesos] = useState<Record<string, number>>(PESOS);
       // eslint-disable-next-line react-hooks/globals -- el test lee el estado desde fuera
       vigentes = pesos;
-      return (
-        <PesosScoringCard weights={pesos} onWeightsChange={setPesos} onWeightChange={vi.fn()} onReset={vi.fn()} />
-      );
+      return <PesosScoringCard weights={pesos} onWeightsChange={setPesos} onWeightChange={vi.fn()} onReset={vi.fn()} />;
     }
     render(<ConEstado />);
 

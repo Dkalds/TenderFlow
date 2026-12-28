@@ -36,14 +36,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useCompetenciaEsperada } from "@/hooks/use-competencia-esperada";
 import { useEmpresasWatchlist } from "@/hooks/use-empresas-watchlist";
 import type { CompetenciaEsperada, OfertasSegmento, RivalEsperado } from "@/lib/api-types";
-import {
-  cn,
-  formatCompactCurrency,
-  formatCurrency,
-  formatDate,
-  formatNumber,
-  formatPercent,
-} from "@/lib/utils";
+import { cn, formatCompactCurrency, formatCurrency, formatDate, formatNumber, formatPercent } from "@/lib/utils";
 
 type NivelSegmento = NonNullable<CompetenciaEsperada["rivales"]["nivel"]>;
 
@@ -85,7 +78,7 @@ const decimal = (valor: number): string => formatNumber(Math.round(valor * 10) /
 function NombreEmpresa({ nombre, empresaId }: { nombre: string; empresaId: number | null | undefined }) {
   if (empresaId == null) return <span className="font-medium">{nombre}</span>;
   return (
-    <Link href={`/competencia/empresa/${empresaId}`} className="font-medium transition-colors hover:text-primary">
+    <Link href={`/competencia/empresa/${empresaId}`} className="hover:text-primary font-medium transition-colors">
       {nombre}
     </Link>
   );
@@ -98,27 +91,27 @@ function Ofertas({ data }: { data: CompetenciaEsperada }) {
     <div>
       <h4 className={ROTULO_DATO}>Cuántos se presentarán</h4>
       {ofertas.estimacion == null ? (
-        <p className="mt-1 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mt-1">
           {ofertas.sin_datos ?? "Ningún expediente comparable publica cuántas ofertas recibió."}
         </p>
       ) : (
         <>
           <p className="mt-1 flex items-baseline gap-1.5">
-            <span className="tf-tnum text-tf-title font-semibold leading-none">~{ofertas.estimacion}</span>
+            <span className="tf-tnum text-tf-title leading-none font-semibold">~{ofertas.estimacion}</span>
             <span className="text-tf-meta text-muted-foreground">
               {ofertas.estimacion === 1 ? "oferta esperada" : "ofertas esperadas"}
             </span>
           </p>
           {segmento ? (
             <>
-              <p className="mt-1.5 text-tf-meta">
+              <p className="text-tf-meta mt-1.5">
                 Media de {decimal(segmento.media)} en {describirSegmento(segmento.nivel, cpv4, data.ccaa)};{" "}
                 {formatPercent(segmento.pct_oferta_unica, 0)} con oferta única.
               </p>
               <RepartoOfertas segmento={segmento} className="mt-2.5" />
               <ul
                 aria-label="Reparto por número de ofertas"
-                className="tf-tnum mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-tf-meta"
+                className="tf-tnum text-tf-meta mt-1.5 flex flex-wrap gap-x-3 gap-y-1"
               >
                 {(segmento.bandas ?? []).map((banda) => (
                   <li key={banda.banda} className="flex items-center gap-1.5">
@@ -129,7 +122,7 @@ function Ofertas({ data }: { data: CompetenciaEsperada }) {
                   </li>
                 ))}
               </ul>
-              <p className="tf-tnum mt-1.5 text-tf-micro text-muted-foreground">
+              <p className="tf-tnum text-tf-micro text-muted-foreground mt-1.5">
                 {formatNumber(segmento.expedientes)} expedientes con el dato de {formatNumber(segmento.adjudicados)}{" "}
                 adjudicados · últimos {ofertas.ventana_meses} meses.
                 {ofertas.estimacion_nivel === "organo_cpv4" && ofertas.cpv4
@@ -138,7 +131,7 @@ function Ofertas({ data }: { data: CompetenciaEsperada }) {
               </p>
             </>
           ) : (
-            <p className="mt-1.5 text-tf-meta">
+            <p className="text-tf-meta mt-1.5">
               {ofertas.media_global != null ? `Media de todo el mercado: ${decimal(ofertas.media_global)}. ` : ""}
               El CPV {cpv4 ?? "del expediente"} no tiene muestra propia en los últimos {ofertas.ventana_meses} meses.
             </p>
@@ -155,8 +148,8 @@ function Incumbente({ data }: { data: CompetenciaEsperada }) {
     <div>
       <h4 className={ROTULO_DATO}>Quién lo tiene hoy</h4>
       {incumbente ? (
-        <div className="mt-1 rounded-md border border-divider bg-card px-2.5 py-2">
-          <div className="flex flex-wrap items-center gap-1.5 text-tf-meta">
+        <div className="border-divider bg-card mt-1 rounded-md border px-2.5 py-2">
+          <div className="text-tf-meta flex flex-wrap items-center gap-1.5">
             <NombreEmpresa
               nombre={incumbente.adjudicatario ?? "Adjudicatario sin nombre publicado"}
               empresaId={incumbente.empresa_id}
@@ -167,7 +160,7 @@ function Incumbente({ data }: { data: CompetenciaEsperada }) {
               </Badge>
             )}
           </div>
-          <p className="mt-1 text-tf-micro text-muted-foreground">
+          <p className="text-tf-micro text-muted-foreground mt-1">
             Ganó el contrato anterior de este órgano con el mismo objeto
             {incumbente.fecha_adjudicacion ? ` el ${formatDate(incumbente.fecha_adjudicacion)}` : ""}
             {incumbente.importe_adjudicado != null ? `, por ${formatCurrency(incumbente.importe_adjudicado)}` : ""}
@@ -176,13 +169,13 @@ function Incumbente({ data }: { data: CompetenciaEsperada }) {
           <EnlaceIr
             href={rutaFicha(incumbente.licitacion_id)}
             onClick={(evento) => alPulsarFicha(evento, incumbente.licitacion_id)}
-            className="mt-1.5 text-tf-micro"
+            className="text-tf-micro mt-1.5"
           >
             Ver el contrato anterior
           </EnlaceIr>
         </div>
       ) : (
-        <p className="mt-1 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mt-1">
           No consta un contrato anterior de este órgano con el mismo objeto.
         </p>
       )}
@@ -194,13 +187,13 @@ function FilaRival({ rival, vigilada }: { rival: RivalEsperado; vigilada: boolea
   const conDetalle =
     rival.es_incumbente || vigilada || rival.baja_mediana_pct != null || Boolean(rival.ultima_adjudicacion);
   return (
-    <li className="rounded-md border border-divider bg-card px-2.5 py-2">
+    <li className="border-divider bg-card rounded-md border px-2.5 py-2">
       <div className="flex items-baseline gap-2">
-        <span className="min-w-0 flex-1 break-words text-tf-meta">
+        <span className="text-tf-meta min-w-0 flex-1 break-words">
           <NombreEmpresa nombre={rival.nombre} empresaId={rival.empresa_id} />
         </span>
         {/* La abreviatura es para el ojo; el lector de pantalla oye la frase. */}
-        <span aria-hidden="true" className="tf-tnum shrink-0 text-tf-micro text-muted-foreground">
+        <span aria-hidden="true" className="tf-tnum text-tf-micro text-muted-foreground shrink-0">
           {formatNumber(rival.expedientes)} exp. · {formatPercent(rival.cuota_pct, 0)}
         </span>
         <span className="sr-only">
@@ -210,7 +203,7 @@ function FilaRival({ rival, vigilada }: { rival: RivalEsperado; vigilada: boolea
       </div>
       <BarraPct pct={rival.cuota_pct} className="mt-1.5 h-1" />
       {conDetalle && (
-        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-tf-micro text-muted-foreground">
+        <div className="text-tf-micro text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5">
           {rival.es_incumbente && (
             <Badge size="sm" variant="warning">
               Incumbente
@@ -233,20 +226,14 @@ function FilaRival({ rival, vigilada }: { rival: RivalEsperado; vigilada: boolea
   );
 }
 
-function Rivales({
-  data,
-  vigiladas,
-}: {
-  data: CompetenciaEsperada;
-  vigiladas: ReadonlySet<number>;
-}) {
+function Rivales({ data, vigiladas }: { data: CompetenciaEsperada; vigiladas: ReadonlySet<number> }) {
   const { rivales } = data;
   const items = rivales.items ?? [];
   return (
     <div>
       <h4 className={ROTULO_DATO}>Contra quién</h4>
       {items.length === 0 ? (
-        <p className="mt-1 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mt-1">
           {rivales.sin_datos ?? "Ninguna empresa gana en este segmento."}
         </p>
       ) : (
@@ -261,13 +248,13 @@ function Rivales({
         </ul>
       )}
       {rivales.propia && (
-        <p className="tf-tnum mt-1.5 text-tf-meta">
+        <p className="tf-tnum text-tf-meta mt-1.5">
           Tu organización: {formatPercent(rivales.propia.cuota_pct)} del importe adjudicado (
           {formatNumber(rivales.propia.expedientes)} exp.).
         </p>
       )}
       {rivales.nivel && (
-        <p className="tf-tnum mt-1.5 text-tf-micro text-muted-foreground">
+        <p className="tf-tnum text-tf-micro text-muted-foreground mt-1.5">
           Cuota sobre lo adjudicado en {describirSegmento(rivales.nivel, data.cpv4, data.ccaa)}: últimos{" "}
           {rivales.ventana_meses} meses, {formatNumber(rivales.expedientes)} expedientes,{" "}
           {formatCompactCurrency(rivales.importe_total)}.
@@ -275,7 +262,7 @@ function Rivales({
         </p>
       )}
       {!rivales.identidad_conocida && items.length > 0 && (
-        <p className="mt-1 text-tf-micro text-muted-foreground">
+        <p className="text-tf-micro text-muted-foreground mt-1">
           Tu organización no ha declarado su NIF, así que podría aparecer en esta lista.{" "}
           <EnlaceIr href="/equipo" className="text-tf-micro">
             Declararlo en Equipo › Organización
@@ -294,7 +281,7 @@ function Puja({ data }: { data: CompetenciaEsperada }) {
   return (
     <div>
       <h4 className={ROTULO_DATO}>Cómo se puja</h4>
-      <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-tf-meta">
+      <dl className="text-tf-meta mt-1 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
         {puja.baja_ganadora_mediana_pct != null && (
           <>
             <dt className="text-muted-foreground">Baja típica del ganador</dt>
@@ -308,7 +295,7 @@ function Puja({ data }: { data: CompetenciaEsperada }) {
           </>
         )}
       </dl>
-      <p className="tf-tnum mt-1 text-tf-micro text-muted-foreground">
+      <p className="tf-tnum text-tf-micro text-muted-foreground mt-1">
         Medianas del mismo segmento, sobre {formatNumber(puja.bajas_n ?? 0)} adjudicaciones
         {(puja.ofertas_minimas_n ?? 0) > 0
           ? ` (${formatNumber(puja.ofertas_minimas_n ?? 0)} publican la oferta mínima)`
@@ -323,13 +310,7 @@ function Puja({ data }: { data: CompetenciaEsperada }) {
  * El bloque, con su título. Trae su margen inferior (`pb-5`) para ir suelto
  * entre secciones; dentro de un `Panel` se quita con `className="pb-0"`.
  */
-export function CompetenciaEsperadaBlock({
-  licitacionId,
-  className,
-}: {
-  licitacionId: string;
-  className?: string;
-}) {
+export function CompetenciaEsperadaBlock({ licitacionId, className }: { licitacionId: string; className?: string }) {
   const { data, isPending, error, refetch } = useCompetenciaEsperada(licitacionId);
   // Solo con datos: el listado de vigiladas no hace falta para esperar.
   const { watchedIds } = useEmpresasWatchlist({ enabled: Boolean(data?.rivales.items?.length) });

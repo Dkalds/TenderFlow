@@ -18,22 +18,14 @@
 
 import * as React from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  type EtiquetaAplicada,
-  type ObjetoEtiquetable,
-  useEtiquetas,
-  useEtiquetasDe,
-} from "@/hooks/use-etiquetas";
+import { type EtiquetaAplicada, type ObjetoEtiquetable, useEtiquetas, useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { cn } from "@/lib/utils";
 
 /** Valor del selector que no filtra. */
 export const TODAS_LAS_ETIQUETAS = "todas";
 
 /** ¿El objeto pasa el filtro? `TODAS_LAS_ETIQUETAS` no filtra. */
-export function pasaFiltroEtiqueta(
-  etiquetas: readonly EtiquetaAplicada[] | undefined,
-  filtro: string,
-): boolean {
+export function pasaFiltroEtiqueta(etiquetas: readonly EtiquetaAplicada[] | undefined, filtro: string): boolean {
   return filtro === TODAS_LAS_ETIQUETAS || (etiquetas ?? []).some((e) => String(e.id) === filtro);
 }
 
@@ -53,10 +45,7 @@ export interface FiltroEtiqueta {
  * Las etiquetas por objeto sólo se piden con el filtro puesto: sin él no hay
  * nada que decidir y la petición sería ruido en cada carga del Radar.
  */
-export function useFiltroEtiqueta(
-  objetoTipo: ObjetoEtiquetable,
-  ids: readonly string[],
-): FiltroEtiqueta {
+export function useFiltroEtiqueta(objetoTipo: ObjetoEtiquetable, ids: readonly string[]): FiltroEtiqueta {
   const [filtro, setFiltro] = React.useState<string>(TODAS_LAS_ETIQUETAS);
   const activo = filtro !== TODAS_LAS_ETIQUETAS;
   const porObjeto = useEtiquetasDe(objetoTipo, activo ? ids : []);
@@ -98,7 +87,13 @@ export function FiltroEtiquetaSelect({
   if (etiquetas.length === 0) return null;
   return (
     <React.Suspense fallback={<Skeleton className={cn("h-7 w-44", className)} />}>
-      <SelectorEtiqueta etiquetas={etiquetas} value={value} onChange={onChange} alcance={alcance} className={className} />
+      <SelectorEtiqueta
+        etiquetas={etiquetas}
+        value={value}
+        onChange={onChange}
+        alcance={alcance}
+        className={className}
+      />
     </React.Suspense>
   );
 }

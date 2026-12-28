@@ -54,8 +54,8 @@ describe("OrganizacionVigencias", () => {
     const seccion = screen.getByRole("region", { name: "Vigencia de la documentación" });
     const filas = within(seccion).getAllByRole("listitem");
     expect(filas).toHaveLength(4);
-    ["Certificado Seguridad Social", "Certificado AEAT", "ISO/IEC 27001", "Inscripción ROLECE"].forEach(
-      (nombre, i) => expect(within(filas[i]).getByText(nombre)).toBeInTheDocument(),
+    ["Certificado Seguridad Social", "Certificado AEAT", "ISO/IEC 27001", "Inscripción ROLECE"].forEach((nombre, i) =>
+      expect(within(filas[i]).getByText(nombre)).toBeInTheDocument(),
     );
     expect(within(filas[0]).getByText("Al corriente con la Seguridad Social")).toBeInTheDocument();
     expect(within(filas[0]).getByText(/^Caducado el /)).toBeInTheDocument();

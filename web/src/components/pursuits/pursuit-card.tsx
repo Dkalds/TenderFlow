@@ -66,8 +66,7 @@ export function PursuitCard({
   // Cerrada, el plazo de presentación ya no pide nada.
   const plazo = cerrada ? null : plazoVisual(pursuit.tender_deadline);
   const lote = loteEtiqueta(pursuit);
-  const titulo =
-    enExpediente && lote ? lote : (pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`);
+  const titulo = enExpediente && lote ? lote : (pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`);
   const sinImporte = pursuit.offer_price_eur == null;
   const importe = cerrada ? pursuit.awarded_amount_eur : pursuit.offer_price_eur;
   // En una perdida o retirada lo que se busca es la causa, no «— adjudicado».
@@ -104,7 +103,7 @@ export function PursuitCard({
       <div className="flex items-start gap-1.5">
         <Link
           href={`/oportunidades/${pursuit.id}`}
-          className="hover:text-primary min-w-0 flex-1 text-tf-body leading-snug font-semibold hover:underline"
+          className="hover:text-primary text-tf-body min-w-0 flex-1 leading-snug font-semibold hover:underline"
         >
           {titulo}
         </Link>
@@ -114,7 +113,7 @@ export function PursuitCard({
 
       <div className="text-muted-foreground flex min-w-0 items-center gap-1.5">
         <Landmark className="h-3 w-3 flex-none" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate text-tf-micro">
+        <span className="text-tf-micro min-w-0 flex-1 truncate">
           {pursuit.tender_organo ?? `Referencia ${pursuit.licitacion_id}`}
         </span>
         {!enExpediente && lote ? <PursuitLoteBadge pursuit={pursuit} /> : null}
@@ -152,7 +151,7 @@ export function PursuitCard({
       <div className="border-divider-subtle flex items-center gap-1.5 border-t pt-1.5">
         <span
           className={cn(
-            "grid h-5 w-5 flex-none place-items-center rounded-full text-tf-micro font-semibold",
+            "text-tf-micro grid h-5 w-5 flex-none place-items-center rounded-full font-semibold",
             pursuit.responsible_name
               ? "bg-primary-selected text-primary"
               : "border-divider text-muted-foreground border border-dashed",
@@ -161,7 +160,7 @@ export function PursuitCard({
         >
           {iniciales(pursuit.responsible_name)}
         </span>
-        <span className="text-muted-foreground min-w-0 flex-1 truncate text-tf-micro">
+        <span className="text-muted-foreground text-tf-micro min-w-0 flex-1 truncate">
           {pursuit.responsible_name ?? "Sin responsable"}
         </span>
         <PursuitCommentsButton pursuit={pursuit} />
@@ -170,9 +169,7 @@ export function PursuitCard({
       {plazo ? (
         <div>
           <div className="mb-1 flex items-baseline justify-between gap-1.5">
-            <span className={cn("text-tf-micro font-semibold", plazo.clases.texto)}>
-              {plazo.texto}
-            </span>
+            <span className={cn("text-tf-micro font-semibold", plazo.clases.texto)}>{plazo.texto}</span>
           </div>
           {/* Decorativa: los días ya van en el texto de arriba, así que la barra
               no añade nada que leer y sí ruido si se anuncia. Va en SVG, como la
@@ -205,11 +202,11 @@ function PursuitProximaAccion({ accion, vence }: { accion: string; vence?: strin
         )}
         aria-hidden="true"
       />
-      <span className="min-w-0 flex-1 truncate text-tf-micro font-medium">{accion}</span>
+      <span className="text-tf-micro min-w-0 flex-1 truncate font-medium">{accion}</span>
       {plazo ? (
         <span
           className={cn(
-            "tf-tnum flex-none text-tf-micro font-semibold",
+            "tf-tnum text-tf-micro flex-none font-semibold",
             urgente ? "text-[hsl(var(--urgency-critical))]" : "text-muted-foreground",
           )}
         >

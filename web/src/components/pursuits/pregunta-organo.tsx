@@ -53,14 +53,14 @@ export function CitasDuda({
                 {" · "}
                 <button
                   type="button"
-                  className="rounded-sm text-primary underline-offset-4 hover:underline"
+                  className="text-primary rounded-sm underline-offset-4 hover:underline"
                   onClick={() => onVerPagina(evidencia, cita.fuente)}
                 >
                   página {evidencia.page_number}
                 </button>
               </>
             ) : null}
-            <span className="block max-w-[75ch] text-muted-foreground">
+            <span className="text-muted-foreground block max-w-[75ch]">
               {evidencia ? `«${cita.texto}»` : cita.texto}
             </span>
           </li>
@@ -76,19 +76,19 @@ function Respuesta({ pregunta, documentos }: { pregunta: PreguntaOrgano; documen
   const enlace = urlHttp(documento?.uri);
   const nombre = documento?.filename ?? "Documento del expediente";
   return (
-    <div className="mt-2 max-w-[75ch] rounded-md bg-muted/50 px-3 py-2">
-      <p className="text-tf-micro font-medium text-muted-foreground">Respuesta del órgano</p>
+    <div className="bg-muted/50 mt-2 max-w-[75ch] rounded-md px-3 py-2">
+      <p className="text-tf-micro text-muted-foreground font-medium">Respuesta del órgano</p>
       {pregunta.respuesta ? (
-        <p className="mt-0.5 text-tf-body break-words whitespace-pre-line">{pregunta.respuesta}</p>
+        <p className="text-tf-body mt-0.5 break-words whitespace-pre-line">{pregunta.respuesta}</p>
       ) : null}
       {pregunta.documento_id != null ? (
-        <p className="mt-0.5 text-tf-meta break-words">
+        <p className="text-tf-meta mt-0.5 break-words">
           {enlace ? (
             <a
               href={enlace}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+              className="text-primary inline-flex items-center gap-1 underline-offset-4 hover:underline"
             >
               {nombre}
               <ExternalLink className="size-3 flex-none" aria-hidden="true" />
@@ -143,18 +143,16 @@ export function PreguntaFila({
         <Badge size="sm" variant={ESTADO[estado].tono}>
           {ESTADO[estado].rotulo}
         </Badge>
-        <span className="text-tf-micro text-muted-foreground">
-          {fechasDe(pregunta)}
-        </span>
+        <span className="text-tf-micro text-muted-foreground">{fechasDe(pregunta)}</span>
       </div>
       {modo === "texto" ? (
         <FormularioTexto pregunta={pregunta} {...formulario} />
       ) : (
-        <p className="mt-1 max-w-[75ch] text-tf-body break-words whitespace-pre-line">{pregunta.texto}</p>
+        <p className="text-tf-body mt-1 max-w-[75ch] break-words whitespace-pre-line">{pregunta.texto}</p>
       )}
       {citas.length > 0 ? (
-        <details className="mt-1 text-tf-meta">
-          <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground select-none hover:text-foreground">
+        <details className="text-tf-meta mt-1">
+          <summary className="text-muted-foreground hover:text-foreground w-fit cursor-pointer rounded-sm select-none">
             En qué se basa
           </summary>
           <div className="mt-1.5">
@@ -170,7 +168,9 @@ export function PreguntaFila({
 
       {modo === "ver" ? (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {puedeEscribir && estado === "borrador" ? accion("Ya la he enviado", () => setModo("envio"), "outline") : null}
+          {puedeEscribir && estado === "borrador"
+            ? accion("Ya la he enviado", () => setModo("envio"), "outline")
+            : null}
           {puedeEscribir && estado === "enviada"
             ? accion("Registrar respuesta", () => setModo("respuesta"), "outline")
             : null}
@@ -192,9 +192,7 @@ export function PreguntaFila({
             </>
           ) : null}
           {puedeEscribir && estado === "enviada" ? accion("Corregir envío", () => setModo("envio")) : null}
-          {puedeEscribir && estado === "respondida"
-            ? accion("Corregir respuesta", () => setModo("respuesta"))
-            : null}
+          {puedeEscribir && estado === "respondida" ? accion("Corregir respuesta", () => setModo("respuesta")) : null}
           {puedeEscribir && (estado === "enviada" || estado === "descartada")
             ? accion("Volver a borrador", () => onCambiar({ estado: "borrador" }))
             : null}

@@ -37,14 +37,12 @@ import { CompanyUteParticipations } from "./company-ute-participations";
 // justa de presupuesto de First Load (`web/bundle-budget.json`). Se cargan al
 // abrirlas, como el inspector de /detalle.
 const pestanaCargando = () => <Skeleton className="h-48 w-full rounded-xl" />;
-const CompanyIdentidad = dynamic(
-  () => import("./company-identidad").then((modulo) => modulo.CompanyIdentidad),
-  { loading: pestanaCargando },
-);
-const CompanyContraMi = dynamic(
-  () => import("./company-contra-mi").then((modulo) => modulo.CompanyContraMi),
-  { loading: pestanaCargando },
-);
+const CompanyIdentidad = dynamic(() => import("./company-identidad").then((modulo) => modulo.CompanyIdentidad), {
+  loading: pestanaCargando,
+});
+const CompanyContraMi = dynamic(() => import("./company-contra-mi").then((modulo) => modulo.CompanyContraMi), {
+  loading: pestanaCargando,
+});
 
 type Period = "12m" | "3y" | "all" | "global";
 
@@ -134,13 +132,7 @@ export function CompanyProfile({ empresaId, groupIds }: CompanyProfileProps) {
     period,
   ]);
 
-  const {
-    data: profile,
-    isLoading,
-    isPlaceholderData,
-    error,
-    refetch,
-  } = usePerfilCompetidor(empresaId, scopeQuery);
+  const { data: profile, isLoading, isPlaceholderData, error, refetch } = usePerfilCompetidor(empresaId, scopeQuery);
 
   if (isLoading) return <ProfileSkeleton />;
 
@@ -178,7 +170,7 @@ export function CompanyProfile({ empresaId, groupIds }: CompanyProfileProps) {
         <div className="p-5 md:p-6">
           <Link
             href="/competencia?vista=competidores"
-            className="inline-flex min-h-9 items-center gap-1.5 text-tf-meta font-medium text-muted-foreground transition-colors hover:text-foreground"
+            className="text-tf-meta text-muted-foreground hover:text-foreground inline-flex min-h-9 items-center gap-1.5 font-medium transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             Volver al mercado
@@ -194,8 +186,8 @@ export function CompanyProfile({ empresaId, groupIds }: CompanyProfileProps) {
                 {profile.empresa.es_ute ? <Badge variant="info">UTE</Badge> : null}
                 {profile.empresa.grupo ? <Badge variant="secondary">Grupo {profile.empresa.grupo}</Badge> : null}
               </div>
-              <h1 className="mt-3 max-w-4xl font-display text-tf-title">{profile.empresa.nombre}</h1>
-              <p className="mt-2 flex flex-wrap gap-x-1.5 gap-y-1 text-tf-meta text-muted-foreground">
+              <h1 className="font-display text-tf-title mt-3 max-w-4xl">{profile.empresa.nombre}</h1>
+              <p className="text-tf-meta text-muted-foreground mt-2 flex flex-wrap gap-x-1.5 gap-y-1">
                 <span>
                   Trayectoria: {formatDate(profile.actividad_historica.primera_adjudicacion)} –{" "}
                   {formatDate(profile.actividad_historica.ultima_adjudicacion)}
@@ -222,7 +214,7 @@ export function CompanyProfile({ empresaId, groupIds }: CompanyProfileProps) {
             />
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-divider pt-4">
+          <div className="border-divider mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 border-t pt-4">
             <div className="flex flex-wrap items-center gap-2">
               <span className={ROTULO_DATO} aria-hidden="true">
                 Alcance
@@ -247,7 +239,7 @@ export function CompanyProfile({ empresaId, groupIds }: CompanyProfileProps) {
           {historico && (
             // La barra de ámbito sigue mostrando sus filtros; esta ficha los
             // ignora, y tiene que decirlo donde se miran las cifras.
-            <p className="mt-3 text-tf-meta text-muted-foreground">
+            <p className="text-tf-meta text-muted-foreground mt-3">
               Toda la actividad de la empresa, sin los filtros del ámbito ni fechas.
             </p>
           )}

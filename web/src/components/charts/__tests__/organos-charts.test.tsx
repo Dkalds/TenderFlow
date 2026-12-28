@@ -8,7 +8,14 @@ import {
 } from "@/components/charts/organos-charts";
 
 const PUNTOS: PuntoMapaOrgano[] = [
-  { organo: "Servicio Andaluz de Salud", count: 148, importe: 61_400_000, medio: 414_865, etiqueta: "Servicio Andaluz de Salud", seleccionado: true },
+  {
+    organo: "Servicio Andaluz de Salud",
+    count: 148,
+    importe: 61_400_000,
+    medio: 414_865,
+    etiqueta: "Servicio Andaluz de Salud",
+    seleccionado: true,
+  },
   { organo: "Correos", count: 96, importe: 72_100_000, medio: 751_042, etiqueta: "Correos", seleccionado: false },
   { organo: "Consorci Sanitari", count: 2, importe: 0, medio: 0, etiqueta: "", seleccionado: false },
 ];

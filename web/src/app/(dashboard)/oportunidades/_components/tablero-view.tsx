@@ -17,10 +17,9 @@ import { formatNumber } from "@/lib/utils";
  * (`scripts/check_bundle_budget.py`) lo cobra. Va montado bajo condición, no
  * sólo importado así: un `dynamic` que se renderiza siempre carga igual.
  */
-const DialogoCierre = dynamic(
-  () => import("./dialogo-cierre").then((modulo) => modulo.DialogoCierreTablero),
-  { ssr: false },
-);
+const DialogoCierre = dynamic(() => import("./dialogo-cierre").then((modulo) => modulo.DialogoCierreTablero), {
+  ssr: false,
+});
 import { TableroColumna } from "./tablero-columna";
 import { TableroMetricas } from "./tablero-metricas";
 import { TableroVacio } from "./tablero-vacio";
@@ -62,13 +61,7 @@ import { bloqueoDeFase, resultadosPermitidos } from "../_lib/flujo";
  * dividido en lotes puede tener una por lote, así que las columnas agrupan por
  * expediente y la tira declara su unidad de conteo.
  */
-export default function TableroView({
-  filtros,
-  onLimpiar,
-}: {
-  filtros: FiltrosTablero;
-  onLimpiar: () => void;
-}) {
+export default function TableroView({ filtros, onLimpiar }: { filtros: FiltrosTablero; onLimpiar: () => void }) {
   // El texto espera a que se deje de escribir: cada tecla sería una consulta.
   const q = useDebounce(filtros.q, 300);
   const conFiltros = hayFiltros(filtros);
@@ -129,12 +122,7 @@ export default function TableroView({
           <TableroVacio />
         ) : (
           <>
-            <AvisoDelTablero
-              filtros={filtros}
-              total={total}
-              cargadas={items.length}
-              cargando={pursuits.isPending}
-            />
+            <AvisoDelTablero filtros={filtros} total={total} cargadas={items.length} cargando={pursuits.isPending} />
             <div className="bg-divider grid grid-cols-1 gap-px max-md:flex-none md:min-h-0 md:flex-1 md:grid-cols-3 xl:grid-cols-6">
               {FASES.map((fase) => (
                 <TableroColumna
@@ -208,7 +196,8 @@ function AvisoDelTablero({
           : filtros.accion !== "todas"
             ? " La próxima acción solo cuenta las abiertas sin presentar."
             : null}
-      {parcial && ` Se ven las ${formatNumber(cargadas)} con actividad más reciente: acota con los filtros para ver el resto.`}
+      {parcial &&
+        ` Se ven las ${formatNumber(cargadas)} con actividad más reciente: acota con los filtros para ver el resto.`}
     </Aviso>
   );
 }

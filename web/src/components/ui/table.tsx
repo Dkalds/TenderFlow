@@ -1,5 +1,5 @@
-import * as React from "react"
-import { cn } from "@/lib/utils"
+import * as React from "react";
+import { cn } from "@/lib/utils";
 
 /**
  * Cabecera de columna de tabla: el único rótulo de la consola que va en
@@ -11,8 +11,7 @@ import { cn } from "@/lib/utils"
  *
  * Antes era mono a 9 px con 0,1em, por debajo del suelo de 11 px de la escala.
  */
-export const CABECERA_COLUMNA =
-  "text-tf-micro font-semibold uppercase tracking-[0.04em] text-muted-foreground"
+export const CABECERA_COLUMNA = "text-tf-micro font-semibold uppercase tracking-[0.04em] text-muted-foreground";
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
@@ -21,19 +20,19 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
         // 13 px (tf-body), no 14: la tabla de la consola es densa y tabular, y un
         // punto menos es lo que mete cuatro filas más en pantalla sin tocar la
         // legibilidad.
-        className={cn("w-full caption-bottom text-tf-body", className)}
+        className={cn("text-tf-body w-full caption-bottom", className)}
         {...props}
       />
     </div>
-  )
+  );
 }
 
 function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
-  return <thead className={cn("[&_tr]:border-b", className)} {...props} />
+  return <thead className={cn("[&_tr]:border-b", className)} {...props} />;
 }
 
 function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
-  return <tbody className={cn("[&_tr:last-child]:border-0", className)} {...props} />
+  return <tbody className={cn("[&_tr:last-child]:border-0", className)} {...props} />;
 }
 
 function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
@@ -43,12 +42,12 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
         // Tintes de la escala: /5 al pasar, /10 la fila seleccionada. 110 ms,
         // solo color: una fila se cruza con el ratón decenas de veces por minuto
         // (docs/frontend-motion.md).
-        "border-b border-divider-subtle transition-colors duration-110 hover:bg-primary-hover data-[state=selected]:bg-primary-selected",
-        className
+        "border-divider-subtle hover:bg-primary-hover data-[state=selected]:bg-primary-selected border-b transition-colors duration-110",
+        className,
       )}
       {...props}
     />
-  )
+  );
 }
 
 function TableHead({ className, ...props }: React.ComponentProps<"th">) {
@@ -58,11 +57,11 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
       className={cn(
         "h-8 px-2 text-left align-middle [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
         CABECERA_COLUMNA,
-        className
+        className,
       )}
       {...props}
     />
-  )
+  );
 }
 
 function TableCell({
@@ -71,7 +70,7 @@ function TableCell({
   ...props
 }: React.ComponentProps<"td"> & {
   /** Columna de cifras: alineada a la derecha (las cifras ya son tabulares). */
-  numeric?: boolean
+  numeric?: boolean;
 }) {
   return (
     <td
@@ -82,23 +81,15 @@ function TableCell({
         // que existe una tabla.
         "px-2 py-1.5 align-middle tabular-nums [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
         numeric && "text-right",
-        className
+        className,
       )}
       {...props}
     />
-  )
+  );
 }
 
 function TableCaption({ className, ...props }: React.ComponentProps<"caption">) {
-  return <caption className={cn("mt-4 text-tf-meta text-muted-foreground", className)} {...props} />
+  return <caption className={cn("text-tf-meta text-muted-foreground mt-4", className)} {...props} />;
 }
 
-export {
-  Table,
-  TableHeader,
-  TableBody,
-  TableHead,
-  TableRow,
-  TableCell,
-  TableCaption,
-}
+export { Table, TableHeader, TableBody, TableHead, TableRow, TableCell, TableCaption };

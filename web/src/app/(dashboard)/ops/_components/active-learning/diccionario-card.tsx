@@ -51,9 +51,7 @@ export function DiccionarioCard() {
         as="h2"
         title="Diccionario de tecnologías"
         hint={
-          data
-            ? `${formatNumber(data.keywords)} palabras en ${formatNumber(data.tecnologias)} tecnologías`
-            : undefined
+          data ? `${formatNumber(data.keywords)} palabras en ${formatNumber(data.tecnologias)} tecnologías` : undefined
         }
         actions={
           data && !deSerie ? (
@@ -63,7 +61,7 @@ export function DiccionarioCard() {
           ) : null
         }
       />
-      <p className="mb-3 max-w-prose text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mb-3 max-w-prose">
         Las palabras que hacen que un expediente entre y la tecnología que se le asigna. Los cambios valen para lo que
         llegue a partir de ahora.
       </p>
@@ -87,7 +85,7 @@ export function DiccionarioCard() {
           {/* Sin copia, lo único guardado son las palabras que se añaden solas. */}
           {data.items.length > 0 && (
             <div>
-              <p className="mb-2 max-w-prose text-tf-meta text-muted-foreground">
+              <p className="text-tf-meta text-muted-foreground mb-2 max-w-prose">
                 Palabras que se han añadido solas a la lista de serie. La que retires no se vuelve a añadir sola.
               </p>
               <ListaPalabras
@@ -129,10 +127,7 @@ function Editor({
 
   const nombre = etiquetas.find((e) => e.codigo === elegida)?.etiqueta ?? elegida;
   const propias = useMemo(
-    () =>
-      items
-        .filter((i) => i.tecnologia === elegida)
-        .sort((a, b) => a.keyword.localeCompare(b.keyword, "es")),
+    () => items.filter((i) => i.tecnologia === elegida).sort((a, b) => a.keyword.localeCompare(b.keyword, "es")),
     [items, elegida],
   );
   const medido = impacto.data;
@@ -203,8 +198,8 @@ function Editor({
           } sin tecnología, de los últimos ${formatNumber(medido.dias)} días`}
         >
           <p className="mb-2">
-            Cuenta también cuando forma parte de otra palabra. Faltan los que hoy se descartan al
-            entrar: con una palabra común pueden ser muchos más.
+            Cuenta también cuando forma parte de otra palabra. Faltan los que hoy se descartan al entrar: con una
+            palabra común pueden ser muchos más.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -284,11 +279,11 @@ function ListaPalabras({
               type="button"
               aria-label={`Retirar ${keyword}${detalle}`}
               onClick={() => setRetirando(clave)}
-              className="inline-flex min-h-6 items-center gap-1 rounded-md border border-border px-2 py-0.5 text-left text-tf-meta transition-colors duration-140 ease-out hover:border-destructive/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="border-border text-tf-meta hover:border-destructive/50 focus-visible:ring-ring inline-flex min-h-6 items-center gap-1 rounded-md border px-2 py-0.5 text-left transition-colors duration-140 ease-out focus-visible:ring-2 focus-visible:outline-none"
             >
               {keyword}
               {nombre && <span className="text-muted-foreground">{nombre}</span>}
-              <X aria-hidden="true" className="size-3 text-muted-foreground" />
+              <X aria-hidden="true" className="text-muted-foreground size-3" />
             </button>
           </li>
         );

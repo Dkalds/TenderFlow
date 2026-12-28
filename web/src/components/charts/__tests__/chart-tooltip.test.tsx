@@ -42,24 +42,12 @@ describe("ChartTooltip", () => {
   });
 
   it("applies a string formatter to the value", () => {
-    render(
-      <ChartTooltip
-        active
-        payload={[{ name: "Importe", value: 1000 }]}
-        formatter={(v) => `€${v}`}
-      />,
-    );
+    render(<ChartTooltip active payload={[{ name: "Importe", value: 1000 }]} formatter={(v) => `€${v}`} />);
     expect(screen.getByText("€1000")).toBeInTheDocument();
   });
 
   it("applies a tuple formatter ([value, name])", () => {
-    render(
-      <ChartTooltip
-        active
-        payload={[{ name: "raw", value: 7 }]}
-        formatter={() => ["7 uds", "Unidades"]}
-      />,
-    );
+    render(<ChartTooltip active payload={[{ name: "raw", value: 7 }]} formatter={() => ["7 uds", "Unidades"]} />);
     expect(screen.getByText("Unidades:")).toBeInTheDocument();
     expect(screen.getByText("7 uds")).toBeInTheDocument();
   });
@@ -77,21 +65,12 @@ describe("ChartTooltip", () => {
   });
 
   it("supports a labelFormatter", () => {
-    render(
-      <ChartTooltip
-        active
-        label="2024"
-        payload={[{ name: "x", value: 1 }]}
-        labelFormatter={(l) => `Año ${l}`}
-      />,
-    );
+    render(<ChartTooltip active label="2024" payload={[{ name: "x", value: 1 }]} labelFormatter={(l) => `Año ${l}`} />);
     expect(screen.getByText("Año 2024")).toBeInTheDocument();
   });
 
   it("hides swatches when hideSwatch is set", () => {
-    const { container } = render(
-      <ChartTooltip active hideSwatch payload={[{ name: "x", value: 1, color: "#f00" }]} />,
-    );
+    const { container } = render(<ChartTooltip active hideSwatch payload={[{ name: "x", value: 1, color: "#f00" }]} />);
     expect(container.querySelector("span[aria-hidden]")).toBeNull();
   });
 });

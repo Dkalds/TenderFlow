@@ -26,7 +26,9 @@ const MOTIVO = "Encaja con la práctica de ERP y el plazo da para preparar la of
 const MOTIVO_ENCAJE = "Es la línea de negocio principal del equipo.";
 const TAREA = "Pedir el certificado de solvencia técnica";
 
-test("una oportunidad va del Radar a la oferta en preparación, abriendo en su checklist, con su decisión y su tarea", async ({ page }) => {
+test("una oportunidad va del Radar a la oferta en preparación, abriendo en su checklist, con su decisión y su tarea", async ({
+  page,
+}) => {
   // CU-05 CU-06 CU-07
   //
   // El presupuesto por defecto (30 s) se queda corto para un runner lento:

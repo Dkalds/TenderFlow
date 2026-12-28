@@ -21,17 +21,8 @@
  */
 import * as React from "react";
 import { obligacionDe } from "@/components/pursuits/evento-obligacion";
-import {
-  decisionLabel,
-  outcomeLabel,
-  statusLabel,
-} from "@/components/pursuits/pursuit-presenters";
-import {
-  PURSUIT_STATUSES,
-  type PursuitDecision,
-  type PursuitOutcome,
-  type PursuitStatus,
-} from "@/hooks/use-pursuits";
+import { decisionLabel, outcomeLabel, statusLabel } from "@/components/pursuits/pursuit-presenters";
+import { PURSUIT_STATUSES, type PursuitDecision, type PursuitOutcome, type PursuitStatus } from "@/hooks/use-pursuits";
 import type { PursuitDetail } from "@/lib/api-types";
 import { preguntaDeEvento } from "@/lib/pregunta-evento";
 import { EMPTY, cn, formatCompactCurrency, formatDate } from "@/lib/utils";
@@ -128,10 +119,7 @@ function valorLegible(campo: string, valor: unknown, miembros: readonly ActorCon
   if (campo === "outcome" && typeof valor === "string" && RESULTADOS.includes(valor)) {
     return outcomeLabel(valor as PursuitOutcome);
   }
-  if (
-    (campo === "offer_price_eur" || campo === "awarded_amount_eur") &&
-    typeof valor === "number"
-  ) {
+  if ((campo === "offer_price_eur" || campo === "awarded_amount_eur") && typeof valor === "number") {
     return formatCompactCurrency(valor);
   }
   if (campo === "responsible_user_id" && typeof valor === "number") {
@@ -218,16 +206,13 @@ export function PursuitActivity({
 }) {
   // Más reciente arriba. Se copia antes de ordenar: el array llega del caché
   // de react-query y mutarlo en sitio reordenaría el dato compartido.
-  const ordenados = React.useMemo(
-    () => [...(events ?? [])].sort((a, b) => b.id - a.id),
-    [events],
-  );
+  const ordenados = React.useMemo(() => [...(events ?? [])].sort((a, b) => b.id - a.id), [events]);
 
   if (ordenados.length === 0) {
     return (
       <p className="text-muted-foreground text-tf-meta">
-        Sin actividad registrada todavía. Cada cambio de estado, decisión o precio deja aquí su
-        rastro con autor y fecha.
+        Sin actividad registrada todavía. Cada cambio de estado, decisión o precio deja aquí su rastro con autor y
+        fecha.
       </p>
     );
   }
@@ -241,33 +226,24 @@ export function PursuitActivity({
         const titulo = kit?.titulo ?? pregunta?.titulo ?? tituloDe(evento, cambios);
         // El estado ya va en el titular: repetirlo debajo sería decir dos veces
         // lo mismo en la entrada más frecuente del historial.
-        const resto = titulo.startsWith("Pasa a")
-          ? cambios.filter((cambio) => cambio.campo !== "status")
-          : cambios;
+        const resto = titulo.startsWith("Pasa a") ? cambios.filter((cambio) => cambio.campo !== "status") : cambios;
         return (
           <li key={evento.id} className="flex gap-2">
             <span
               aria-hidden="true"
-              className={cn(
-                "mt-1.5 h-1.5 w-1.5 flex-none rounded-full",
-                indice === 0 ? "bg-primary" : "bg-border",
-              )}
+              className={cn("mt-1.5 h-1.5 w-1.5 flex-none rounded-full", indice === 0 ? "bg-primary" : "bg-border")}
             />
             <div className="min-w-0 flex-1">
               <p className="text-tf-meta font-medium">{titulo}</p>
-              <p className="tf-tnum text-muted-foreground mt-0.5 text-tf-micro">
+              <p className="tf-tnum text-muted-foreground text-tf-micro mt-0.5">
                 {formatDate(evento.created_at)} · {actorLegible(evento, miembros)}
               </p>
               {resumenContraste(evento) ? (
-                <p className="text-muted-foreground mt-0.5 text-tf-micro">
-                  {resumenContraste(evento)}
-                </p>
+                <p className="text-muted-foreground text-tf-micro mt-0.5">{resumenContraste(evento)}</p>
               ) : null}
-              {kit?.documento ? (
-                <p className="text-muted-foreground mt-0.5 text-tf-micro">«{kit.documento}»</p>
-              ) : null}
+              {kit?.documento ? <p className="text-muted-foreground text-tf-micro mt-0.5">«{kit.documento}»</p> : null}
               {pregunta?.texto ? (
-                <p className="text-muted-foreground mt-0.5 line-clamp-2 text-tf-micro break-words">
+                <p className="text-muted-foreground text-tf-micro mt-0.5 line-clamp-2 break-words">
                   «{pregunta.texto}»
                 </p>
               ) : null}
@@ -275,18 +251,14 @@ export function PursuitActivity({
                 <ul className="mt-1 flex flex-col gap-0.5">
                   {resto.map((cambio) => (
                     <li key={cambio.campo} className="text-tf-micro">
-                      <span className="text-muted-foreground">
-                        {CAMPO_LEGIBLE[cambio.campo] ?? cambio.campo}:
-                      </span>{" "}
+                      <span className="text-muted-foreground">{CAMPO_LEGIBLE[cambio.campo] ?? cambio.campo}:</span>{" "}
                       <span className="text-muted-foreground/80">
                         {valorLegible(cambio.campo, cambio.desde, miembros)}
                       </span>
                       <span aria-hidden="true" className="text-muted-foreground/60">
                         {" → "}
                       </span>
-                      <span className="font-medium">
-                        {valorLegible(cambio.campo, cambio.hasta, miembros)}
-                      </span>
+                      <span className="font-medium">{valorLegible(cambio.campo, cambio.hasta, miembros)}</span>
                     </li>
                   ))}
                 </ul>

@@ -28,7 +28,7 @@ export function SecretoNuevo({
     <Aviso tone="warning" role="alert" title="Guarda esta clave ahora">
       <p className="text-muted-foreground">No se puede volver a ver. Si la pierdes, tendrás que crear otra.</p>
       {children && <p className="mt-1">{children}</p>}
-      <code className="mt-2 block overflow-x-auto rounded-md bg-muted p-2 font-mono text-tf-meta">{secreto}</code>
+      <code className="bg-muted text-tf-meta mt-2 block overflow-x-auto rounded-md p-2 font-mono">{secreto}</code>
       <div className="mt-2 flex gap-2">
         <Button size="sm" variant="outline" onClick={() => void copiarAlPortapapeles(secreto, "Clave copiada")}>
           <Copy aria-hidden="true" />

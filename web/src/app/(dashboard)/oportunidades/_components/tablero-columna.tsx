@@ -69,9 +69,7 @@ export function TableroColumna({
         onArrastrar={cerrada ? undefined : onArrastrar}
         onSoltar={onFinArrastre}
         acciones={
-          cerrada ? undefined : (
-            <MoverMenu pursuit={pursuit} onMover={(destino) => onMover(pursuit, destino)} />
-          )
+          cerrada ? undefined : <MoverMenu pursuit={pursuit} onMover={(destino) => onMover(pursuit, destino)} />
         }
       />
     );
@@ -94,15 +92,13 @@ export function TableroColumna({
           <div className="flex-1" />
           <span className={cn(claseContador(items.length > 0), "py-0.5")}>{items.length}</span>
         </div>
-        <p className="text-muted-foreground mt-1 text-tf-micro md:min-h-[28px]">
-          {fase.descripcion}
-        </p>
+        <p className="text-muted-foreground text-tf-micro mt-1 md:min-h-[28px]">{fase.descripcion}</p>
         {/* La fila existe aunque la fase no tenga cifra: si no, las tarjetas de
             esa columna empezarían más arriba que las de al lado. */}
         <div className={cn("mt-1.5 mb-2 md:min-h-[24px]", !importe && "max-md:hidden")}>
           {importe ? (
             <>
-              <p className="tf-tnum mb-1 flex items-baseline gap-1 text-tf-micro">
+              <p className="tf-tnum text-tf-micro mb-1 flex items-baseline gap-1">
                 <span className="font-semibold">{formatCompactCurrency(importe.valor)}</span>
                 <span className="text-muted-foreground truncate">
                   en licitación{importe.sinImporte > 0 && `, ${formatNumber(importe.sinImporte)} sin importe`}
@@ -158,14 +154,12 @@ export function TableroColumna({
                 className="border-divider bg-muted/20 rounded-xl border p-1.5"
               >
                 <div className="px-1.5 pt-1 pb-1.5">
-                  <p className="truncate text-tf-micro leading-snug font-semibold">{grupo.titulo}</p>
-                  <p className="text-muted-foreground mt-0.5 text-tf-micro">
+                  <p className="text-tf-micro truncate leading-snug font-semibold">{grupo.titulo}</p>
+                  <p className="text-muted-foreground text-tf-micro mt-0.5">
                     {grupo.items.length} oportunidades de este expediente
                   </p>
                 </div>
-                <div className="flex flex-col gap-2">
-                  {grupo.items.map((pursuit) => tarjeta(pursuit, true))}
-                </div>
+                <div className="flex flex-col gap-2">{grupo.items.map((pursuit) => tarjeta(pursuit, true))}</div>
               </section>
             ),
           )

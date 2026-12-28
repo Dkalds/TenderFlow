@@ -65,10 +65,9 @@ const CosteMargenPanel = dynamic(
   () => import("@/components/pursuits/coste-margen").then((modulo) => modulo.CosteMargenPanel),
   { loading: cargando },
 );
-const MiBajaPanel = dynamic(
-  () => import("@/components/pursuits/mi-baja").then((modulo) => modulo.MiBajaPanel),
-  { loading: cargando },
-);
+const MiBajaPanel = dynamic(() => import("@/components/pursuits/mi-baja").then((modulo) => modulo.MiBajaPanel), {
+  loading: cargando,
+});
 const CompetenciaEsperadaBlock = dynamic(
   () => import("@/components/competencia-esperada").then((modulo) => modulo.CompetenciaEsperadaBlock),
   { loading: cargando },

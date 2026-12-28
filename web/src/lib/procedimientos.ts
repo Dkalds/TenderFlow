@@ -80,10 +80,7 @@ const NOMBRE_FAMILIA: Record<FamiliaCodigo, string> = {
  * también tiene ayuda: explicar por qué se ve un número suelto es justo lo que
  * alguien necesita en ese momento.
  */
-export function glosarioDeCodigo(
-  familia: FamiliaCodigo,
-  resuelto: CodigoResuelto,
-): EntradaGlosario | undefined {
+export function glosarioDeCodigo(familia: FamiliaCodigo, resuelto: CodigoResuelto): EntradaGlosario | undefined {
   if (!resuelto.catalogado) {
     return {
       termino: `Código ${resuelto.codigo}`,

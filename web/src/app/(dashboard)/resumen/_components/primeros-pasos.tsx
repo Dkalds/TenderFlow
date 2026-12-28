@@ -94,32 +94,32 @@ function ContenidoFila({ paso }: { paso: PasoDerivado }) {
     <>
       <span
         className={cn(
-          "w-[84px] flex-none rounded-sm px-1.5 py-0.5 text-center text-tf-micro font-semibold",
+          "text-tf-micro w-[84px] flex-none rounded-sm px-1.5 py-0.5 text-center font-semibold",
           CHIP[paso.estado],
         )}
       >
         {ETIQUETA[paso.estado]}
       </span>
       {paso.estado === "hecho" ? (
-        <Check className="h-3.5 w-3.5 flex-none text-success" aria-hidden="true" />
+        <Check className="text-success h-3.5 w-3.5 flex-none" aria-hidden="true" />
       ) : (
-        <Icon className="h-3.5 w-3.5 flex-none text-muted-foreground" aria-hidden="true" />
+        <Icon className="text-muted-foreground h-3.5 w-3.5 flex-none" aria-hidden="true" />
       )}
       <span
         className={cn(
-          "flex-none text-tf-meta font-medium max-md:min-w-0 max-md:flex-1",
+          "text-tf-meta flex-none font-medium max-md:min-w-0 max-md:flex-1",
           paso.estado === "hecho" && "text-muted-foreground",
         )}
       >
         {paso.titulo}
       </span>
-      <span className="min-w-0 flex-1 truncate text-tf-micro text-muted-foreground max-md:basis-full max-md:pl-29.5 max-md:whitespace-normal">
+      <span className="text-tf-micro text-muted-foreground min-w-0 flex-1 truncate max-md:basis-full max-md:pl-29.5 max-md:whitespace-normal">
         {paso.gana}
       </span>
       {/* La fila entera es el enlace: la llamada a la acción va en texto, sin
           flecha detrás. */}
       {paso.estado === "pendiente" && (
-        <span className="hidden flex-none whitespace-nowrap text-tf-micro font-medium text-primary md:inline">
+        <span className="text-tf-micro text-primary hidden flex-none font-medium whitespace-nowrap md:inline">
           {paso.cta}
         </span>
       )}
@@ -144,11 +144,7 @@ export function PrimerosPasos({
   // llegan a lanzarse en quien no las necesita. En servidor no hay preferencia
   // que leer, pero da igual: allí las señales están todas «cargando» y la banda
   // no se pinta de todos modos, así que no hay desajuste de hidratación.
-  const descartado = useSyncExternalStore(
-    suscribirDescarte,
-    estaDescartado,
-    estaDescartadoEnServidor,
-  );
+  const descartado = useSyncExternalStore(suscribirDescarte, estaDescartado, estaDescartadoEnServidor);
 
   const senales = useSenalesOnboarding(!descartado);
   const pasos = derivarPasos(senales);
@@ -195,13 +191,13 @@ export function PrimerosPasos({
 
       <ol className={cn(SUPERFICIE_PANEL, "overflow-hidden")}>
         {pasos.map((paso) => (
-          <li key={paso.id} className="border-b border-divider-subtle last:border-b-0">
+          <li key={paso.id} className="border-divider-subtle border-b last:border-b-0">
             {paso.estado === "pendiente" ? (
               <Link
                 href={paso.href}
                 className={cn(
                   FILA,
-                  "transition-colors hover:bg-primary-hover active:bg-primary-selected active:duration-0",
+                  "hover:bg-primary-hover active:bg-primary-selected transition-colors active:duration-0",
                 )}
               >
                 <ContenidoFila paso={paso} />
@@ -217,11 +213,11 @@ export function PrimerosPasos({
 
       {/* El equipo no es un paso: quien trabaja solo no lo hará nunca y la banda
           no podría apagarse. Va como nota, y no cuenta en el progreso. */}
-      <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-tf-micro text-muted-foreground">
+      <p className="text-tf-micro text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
         <span className="min-w-0 flex-1">
           Las reglas, las oportunidades y las decisiones son de la organización, no de tu usuario.
         </span>
-        <EnlaceIr href="/equipo" className="flex-none text-tf-micro">
+        <EnlaceIr href="/equipo" className="text-tf-micro flex-none">
           Gestionar el equipo
         </EnlaceIr>
       </p>

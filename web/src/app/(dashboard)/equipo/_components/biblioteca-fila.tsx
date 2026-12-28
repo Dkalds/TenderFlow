@@ -59,14 +59,14 @@ export function FilaDocumento({
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5">
       <div className="min-w-0 flex-1 basis-56">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="min-w-0 break-words text-tf-body font-medium">{documento.titulo}</span>
+          <span className="text-tf-body min-w-0 font-medium break-words">{documento.titulo}</span>
           <Badge variant={tono} size="sm">
             {texto}
           </Badge>
         </p>
-        <p className="break-words text-tf-meta text-muted-foreground">
-          {TIPO_BIBLIOTECA_LABELS[documento.tipo]} · {documento.filename} · {formatTamano(documento.size_bytes)} · subido
-          por {autor} el {formatDate(documento.created_at)}
+        <p className="text-tf-meta text-muted-foreground break-words">
+          {TIPO_BIBLIOTECA_LABELS[documento.tipo]} · {documento.filename} · {formatTamano(documento.size_bytes)} ·
+          subido por {autor} el {formatDate(documento.created_at)}
         </p>
         <Acredita documento={documento} />
       </div>
@@ -74,7 +74,7 @@ export function FilaDocumento({
         <div
           role="group"
           aria-label={`Confirmar borrado de ${documento.titulo}`}
-          className="flex w-full flex-wrap items-center gap-1.5 text-tf-meta"
+          className="text-tf-meta flex w-full flex-wrap items-center gap-1.5"
         >
           <span className="text-muted-foreground">
             Se borra el fichero y no se puede deshacer. Las copias que ya estén en una oportunidad se quedan.

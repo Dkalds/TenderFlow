@@ -14,13 +14,7 @@ import {
   repartoRetiradas,
 } from "@/lib/motivos-perdida";
 import { fechaCorta, textoAdjudicacion } from "@/lib/adjudicacion-prevista";
-import {
-  filtrarCartera,
-  opcionesCartera,
-  origenFin,
-  plazoRestante,
-  urgenciaCartera,
-} from "@/lib/cartera";
+import { filtrarCartera, opcionesCartera, origenFin, plazoRestante, urgenciaCartera } from "@/lib/cartera";
 import { etiquetaTrimestre, previsionOrdenada, supuestosEtapas } from "@/lib/pipeline-ponderado";
 
 const METRICS: PursuitMetrics = {
@@ -75,7 +69,10 @@ describe("F3.1 — motivos de pérdida", () => {
     expect(repartoPerdidas(METRICS)).toEqual({ estado: "insuficiente", perdidas: 3, minimo: 5 });
     // Las que no ganó nadie van dentro de `pursuits_lost`, pero no son pérdidas.
     expect(repartoPerdidas({ ...METRICS, pursuits_desiertas: 2 })).toMatchObject({ perdidas: 1 });
-    const filas = [{ motivo: "precio", n: 4, pct: 0.8 }, { motivo: "sin_codificar", n: 1, pct: 0.2 }];
+    const filas = [
+      { motivo: "precio", n: 4, pct: 0.8 },
+      { motivo: "sin_codificar", n: 1, pct: 0.2 },
+    ];
     expect(repartoPerdidas({ ...METRICS, perdidas_por_motivo: filas })).toEqual({
       estado: "publicable",
       filas,

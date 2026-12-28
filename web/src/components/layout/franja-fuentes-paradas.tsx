@@ -18,10 +18,10 @@ export function FranjaFuentesParadas({ fuentes }: { fuentes: Schemas["FuentePara
     <div
       role="status"
       data-slot="fuentes-paradas"
-      className="flex flex-none items-start gap-2 border-b border-warning/30 bg-warning/5 px-3.5 py-2 text-tf-meta"
+      className="border-warning/30 bg-warning/5 text-tf-meta flex flex-none items-start gap-2 border-b px-3.5 py-2"
     >
-      <TriangleAlert className="mt-0.5 h-3.5 w-3.5 flex-none text-warning" aria-hidden="true" />
-      <p className="min-w-0 text-foreground">
+      <TriangleAlert className="text-warning mt-0.5 h-3.5 w-3.5 flex-none" aria-hidden="true" />
+      <p className="text-foreground min-w-0">
         {fuentes.map((fuente) => (
           <span key={fuente.nombre} className="font-medium">
             Los datos de {fuente.nombre} llegan hasta el {formatDiaCorto(new Date(fuente.ultimo_dato))}.{" "}

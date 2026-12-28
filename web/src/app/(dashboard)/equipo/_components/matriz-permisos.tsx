@@ -23,9 +23,21 @@ const ROLES = ["owner", "admin", "member", "viewer"] as const;
 type Role = (typeof ROLES)[number];
 
 const PERMISSIONS: { capability: string; detail: string; roles: Role[] }[] = [
-  { capability: "Ver los espacios de análisis", detail: "Radar, Mercado, Competencia", roles: ["owner", "admin", "member", "viewer"] },
-  { capability: "Guardar vistas y reglas propias", detail: "Mi Watchlist, Mi perfil", roles: ["owner", "admin", "member"] },
-  { capability: "Abrir y editar oportunidades", detail: "decisión, responsable, precio", roles: ["owner", "admin", "member"] },
+  {
+    capability: "Ver los espacios de análisis",
+    detail: "Radar, Mercado, Competencia",
+    roles: ["owner", "admin", "member", "viewer"],
+  },
+  {
+    capability: "Guardar vistas y reglas propias",
+    detail: "Mi Watchlist, Mi perfil",
+    roles: ["owner", "admin", "member"],
+  },
+  {
+    capability: "Abrir y editar oportunidades",
+    detail: "decisión, responsable, precio",
+    roles: ["owner", "admin", "member"],
+  },
   { capability: "Declarar NIF y capacidad", detail: "pestaña Organización", roles: ["owner", "admin"] },
   { capability: "Invitar y quitar miembros", detail: "Equipo", roles: ["owner", "admin"] },
   { capability: "Cambiar el rol de otros", detail: "Equipo", roles: ["owner"] },
@@ -37,9 +49,9 @@ export function MatrizPermisos() {
     <Panel>
       <PanelTitle title="Qué puede hacer cada rol" hint="resumen orientativo: cada acción comprueba su permiso" />
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-tf-meta">
+        <table className="text-tf-meta w-full border-collapse">
           <thead>
-            <tr className="border-b border-divider">
+            <tr className="border-divider border-b">
               <th scope="col" className={cn("px-2 py-2 text-left", CABECERA_COLUMNA)}>
                 Capacidad
               </th>
@@ -52,7 +64,7 @@ export function MatrizPermisos() {
           </thead>
           <tbody>
             {PERMISSIONS.map((permission) => (
-              <tr key={permission.capability} className="border-b border-divider-subtle last:border-b-0">
+              <tr key={permission.capability} className="border-divider-subtle border-b last:border-b-0">
                 <td className="px-2 py-2">
                   <div className="text-tf-body font-medium">{permission.capability}</div>
                   <div className="text-tf-micro text-muted-foreground">{permission.detail}</div>
@@ -63,7 +75,7 @@ export function MatrizPermisos() {
                     <td key={role} className="px-2 py-2 text-center">
                       <span className="sr-only">{allowed ? "Permitido" : "No permitido"}</span>
                       {allowed ? (
-                        <Check className="mx-auto h-3.5 w-3.5 text-success" aria-hidden="true" />
+                        <Check className="text-success mx-auto h-3.5 w-3.5" aria-hidden="true" />
                       ) : (
                         <span className="text-muted-foreground" aria-hidden="true">
                           ·

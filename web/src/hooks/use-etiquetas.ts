@@ -115,10 +115,7 @@ export function useCambiarEtiqueta() {
     mutationFn: ({ etiquetaId, objetoTipo, objetoId, aplicar }: CambioEtiqueta) =>
       apiMutate<Schemas["ResultadoEtiquetado"]>(
         "POST",
-        conOrganizacion(
-          aplicar ? "/api/v1/etiquetas/aplicar" : "/api/v1/etiquetas/quitar",
-          organizationId,
-        ),
+        conOrganizacion(aplicar ? "/api/v1/etiquetas/aplicar" : "/api/v1/etiquetas/quitar", organizationId),
         { etiqueta_id: etiquetaId, objeto_tipo: objetoTipo, objeto_id: objetoId },
       ),
     onSuccess: (resultado, cambio) => {

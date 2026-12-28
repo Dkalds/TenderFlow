@@ -36,8 +36,7 @@ const ANCHA = "(min-width: 640px)";
 
 export function CapturaProducto() {
   const comun = { alt: CONTENIDO.capturaAlt };
-  const srcSet = (src: typeof capturaHero, sizes: string) =>
-    getImageProps({ ...comun, src, sizes }).props.srcSet;
+  const srcSet = (src: typeof capturaHero, sizes: string) => getImageProps({ ...comun, src, sizes }).props.srcSet;
   const {
     props: { srcSet: estrechaClara, ...resto },
   } = getImageProps({ ...comun, src: capturaHeroMovilClaro, sizes: SIZES_ESTRECHA });

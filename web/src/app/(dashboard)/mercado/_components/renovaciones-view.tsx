@@ -70,7 +70,7 @@ export default function RenovacionesView() {
         detalle="O los defiende el adjudicatario actual o se los disputa quien llegue primero. Los tuyos se preparan desde Oportunidades › Cartera."
       >
         <Select value={renovaciones.meses} onValueChange={renovaciones.setMeses}>
-          <SelectTrigger className="h-8 w-[132px] flex-none text-tf-meta md:h-7" aria-label="Horizonte de vencimiento">
+          <SelectTrigger className="text-tf-meta h-8 w-[132px] flex-none md:h-7" aria-label="Horizonte de vencimiento">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

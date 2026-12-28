@@ -44,7 +44,7 @@ export function CompanyIdentidad({ empresaIds }: { empresaIds: number[] }) {
         Identidad en el maestro
       </h2>
       {empresaIds.length > 1 && (
-        <p className="max-w-3xl text-tf-body text-muted-foreground">
+        <p className="text-tf-body text-muted-foreground max-w-3xl">
           Esta ficha suma {formatNumber(empresaIds.length)} identidades del maestro. Competencia las cuenta como un solo
           competidor porque comparten NIF o nombre normalizado; el maestro las conserva por separado.
         </p>
@@ -95,7 +95,7 @@ function IdentidadTarjeta({ consulta }: { consulta: UseQueryResult<EmpresaDetall
           {empresa.es_ute ? <Badge variant="info">UTE</Badge> : null}
           {empresa.es_pyme ? <Badge variant="secondary">PYME</Badge> : null}
         </div>
-        <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-tf-body">
+        <dl className="text-tf-body mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
           <dt className="text-muted-foreground">NIF</dt>
           <dd className={cn(empresa.nif_canonico && "font-mono")}>{empresa.nif_canonico ?? "Sin NIF canónico"}</dd>
           {otrosNif.length > 0 && (
@@ -124,13 +124,13 @@ function IdentidadTarjeta({ consulta }: { consulta: UseQueryResult<EmpresaDetall
             {empresa.aliases.slice(0, ALIAS_VISIBLES).map((alias, indice) => (
               <li
                 key={`${alias.alias_normalizado}-${indice}`}
-                className="rounded-md bg-muted px-2 py-0.5 text-tf-meta text-muted-foreground"
+                className="bg-muted text-tf-meta text-muted-foreground rounded-md px-2 py-0.5"
               >
                 {alias.alias_normalizado}
               </li>
             ))}
             {aliasOcultos > 0 && (
-              <li className="self-center text-tf-meta text-muted-foreground">+{formatNumber(aliasOcultos)} más</li>
+              <li className="text-tf-meta text-muted-foreground self-center">+{formatNumber(aliasOcultos)} más</li>
             )}
           </ul>
         </div>
@@ -154,12 +154,12 @@ function Relacionadas({ titulo, empresas }: { titulo: string; empresas: Schemas[
   return (
     <div>
       <SectionTitle className="mb-2">{titulo}</SectionTitle>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-tf-body">
+      <ul className="text-tf-body flex flex-wrap gap-x-4 gap-y-1.5">
         {empresas.map((relacionada) => (
           <li key={relacionada.empresa_id}>
             <Link
               href={`/competencia/empresa/${relacionada.empresa_id}`}
-              className="text-primary transition-colors hover:text-foreground"
+              className="text-primary hover:text-foreground transition-colors"
             >
               {relacionada.nombre_canonico}
             </Link>

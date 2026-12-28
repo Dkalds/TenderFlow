@@ -76,7 +76,9 @@ function servir({
     }
     if (url.startsWith("/api/v1/pursuits/3/adjuntos")) return Promise.resolve(jsonResponse(adjuntos));
     if (url.startsWith("/api/v1/pursuits/adjuntos/11/enlace")) {
-      return Promise.resolve(jsonResponse({ path: "/api/v1/pursuits/adjuntos/11/descargar?exp=9&t=abc", expira_en: 9 }));
+      return Promise.resolve(
+        jsonResponse({ path: "/api/v1/pursuits/adjuntos/11/descargar?exp=9&t=abc", expira_en: 9 }),
+      );
     }
     if (url.startsWith("/api/v1/pursuits/adjuntos/11/descargar")) {
       // Cuerpo de texto y no `Blob`: el `Blob` de jsdom no es el que espera el
@@ -261,7 +263,9 @@ describe("AdjuntosPanel", () => {
     const fetchMock = servir();
     montar();
 
-    expect(await screen.findByText(/hasta 5 a la vez en tu organización, de 5 MB como mucho cada uno \(\.pdf\)/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/hasta 5 a la vez en tu organización, de 5 MB como mucho cada uno \(\.pdf\)/),
+    ).toBeInTheDocument();
     const interruptor = await screen.findByRole("switch", { name: "Permitir que se cite Propuesta técnica.pdf" });
     expect(interruptor).not.toBeChecked();
 
@@ -284,7 +288,11 @@ describe("AdjuntosPanel", () => {
     montar();
 
     fireEvent.click(await screen.findByRole("switch", { name: /Permitir que se cite/ }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Confirmar el permiso de cita" })).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Confirmar el permiso de cita" })).getByRole("button", {
+        name: "Cancelar",
+      }),
+    );
 
     expect(screen.queryByRole("group", { name: "Confirmar el permiso de cita" })).not.toBeInTheDocument();
     expect(llamadas(fetchMock, "PUT", "/api/v1/pursuits/adjuntos/11/indexable")).toHaveLength(0);

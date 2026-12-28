@@ -12,15 +12,7 @@ import { Panel, PanelTitle } from "@/components/console/panel";
 import { IndicadorOrden } from "@/components/ui/indicador-orden";
 import { Pista } from "@/components/ui/pista";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  CABECERA_COLUMNA,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { CABECERA_COLUMNA, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useSortToggle } from "@/hooks/use-sort-toggle";
 import { cn, formatCurrency, formatNumber } from "@/lib/utils";
 
@@ -41,7 +33,7 @@ function FilasCargando() {
 function FilaVacia({ columnas, children }: { columnas: number; children: React.ReactNode }) {
   return (
     <TableRow>
-      <TableCell colSpan={columnas} className="py-8 text-center text-muted-foreground">
+      <TableCell colSpan={columnas} className="text-muted-foreground py-8 text-center">
         {children}
       </TableCell>
     </TableRow>
@@ -114,7 +106,7 @@ export function TablaCategorias({
                       onClick={() => toggleSort(clave)}
                       className={cn(
                         CABECERA_COLUMNA,
-                        "group inline-flex items-center gap-1 transition-colors hover:text-foreground",
+                        "group hover:text-foreground inline-flex items-center gap-1 transition-colors",
                         activa && "text-foreground",
                       )}
                     >
@@ -143,13 +135,7 @@ export function TablaCategorias({
   );
 }
 
-export function ProyectosTiposTabla({
-  tipos,
-  isLoading,
-}: {
-  tipos: TipoProyectoRow[];
-  isLoading: boolean;
-}) {
+export function ProyectosTiposTabla({ tipos, isLoading }: { tipos: TipoProyectoRow[]; isLoading: boolean }) {
   return (
     <Panel>
       <PanelTitle title="Tipos de proyecto" />
@@ -186,13 +172,7 @@ export function ProyectosTiposTabla({
   );
 }
 
-export function ProyectosCpvTabla({
-  filas,
-  isLoading,
-}: {
-  filas: Schemas["CpvEntry"][];
-  isLoading: boolean;
-}) {
+export function ProyectosCpvTabla({ filas, isLoading }: { filas: Schemas["CpvEntry"][]; isLoading: boolean }) {
   return (
     <Panel>
       <PanelTitle title="Códigos CPV con más licitaciones" />
@@ -219,9 +199,7 @@ export function ProyectosCpvTabla({
                 <TableCell numeric>{formatCurrency(item.importe)}</TableCell>
               </TableRow>
             ))}
-            {filas.length === 0 && (
-              <FilaVacia columnas={3}>Ningún CPV con licitaciones en el ámbito actual.</FilaVacia>
-            )}
+            {filas.length === 0 && <FilaVacia columnas={3}>Ningún CPV con licitaciones en el ámbito actual.</FilaVacia>}
           </TableBody>
         </Table>
       )}

@@ -94,9 +94,7 @@ function montar({ admin = true, resumen = RESUMEN as unknown, status = 200 } = {
   const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
     const url = callUrl(call);
     if (url.startsWith("/api/v1/auth/me")) {
-      return Promise.resolve(
-        jsonResponse({ ...respuestaDeContrato("/api/v1/auth/me"), is_admin: admin }),
-      );
+      return Promise.resolve(jsonResponse({ ...respuestaDeContrato("/api/v1/auth/me"), is_admin: admin }));
     }
     if (url.startsWith("/api/v1/admin/ejecuciones")) {
       return Promise.resolve(jsonResponse(resumen, status));
@@ -171,9 +169,7 @@ describe("Ops › Ejecuciones", () => {
     const sano = fila("ml_scoring");
     expect(within(sano).getByText("Bien")).toBeInTheDocument();
     expect(within(sano).getByText(/ModelArtifactMismatch: el artefacto no coincide/)).toBeInTheDocument();
-    expect(
-      within(sano).getByText(`Último fallo: ${formatDateTime(recuperado.ultimo_fallo)}`),
-    ).toBeInTheDocument();
+    expect(within(sano).getByText(`Último fallo: ${formatDateTime(recuperado.ultimo_fallo)}`)).toBeInTheDocument();
   });
 
   it("un paso que no tocaba correr no es un fallo", async () => {
@@ -215,9 +211,7 @@ describe("Ops › Ejecuciones", () => {
     const trabajo = (await screen.findByText("Ficha del pliego")).closest("tr");
     expect(trabajo).not.toBeNull();
     expect(within(trabajo as HTMLElement).getByText("11")).toBeInTheDocument();
-    expect(
-      within(trabajo as HTMLElement).getByText(/no referencia ningún pliego descargable/),
-    ).toBeInTheDocument();
+    expect(within(trabajo as HTMLElement).getByText(/no referencia ningún pliego descargable/)).toBeInTheDocument();
   });
 
   it("con la consulta caída dice que falló, no que no hay pasos", async () => {

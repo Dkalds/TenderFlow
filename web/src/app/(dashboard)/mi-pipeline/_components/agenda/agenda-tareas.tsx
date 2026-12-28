@@ -51,18 +51,13 @@ function FilaTarea({ tarea, pursuitId }: { tarea: PursuitTask; pursuitId: number
       <div className="min-w-0 flex-1">
         <span
           id={etiquetaId}
-          className={cn(
-            "block text-tf-meta",
-            abierta ? "text-foreground" : "text-muted-foreground line-through",
-          )}
+          className={cn("text-tf-meta block", abierta ? "text-foreground" : "text-muted-foreground line-through")}
         >
           {tarea.titulo}
         </span>
         {(tarea.vence || tarea.responsable_name) && (
-          <span className="block text-tf-micro text-muted-foreground">
-            {[tarea.vence ? formatDate(tarea.vence) : null, tarea.responsable_name]
-              .filter(Boolean)
-              .join(" · ")}
+          <span className="text-tf-micro text-muted-foreground block">
+            {[tarea.vence ? formatDate(tarea.vence) : null, tarea.responsable_name].filter(Boolean).join(" · ")}
           </span>
         )}
       </div>
@@ -118,7 +113,7 @@ export function AgendaTareas({ pursuitId }: { pursuitId: number }) {
           Sin tareas. La primera que añadas pasa a ser la próxima acción.
         </p>
       ) : (
-        <ul className="mb-2 divide-y divide-divider-subtle">
+        <ul className="divide-divider-subtle mb-2 divide-y">
           {tareas.map((tarea) => (
             <FilaTarea key={tarea.id} tarea={tarea} pursuitId={pursuitId} />
           ))}
@@ -135,7 +130,7 @@ export function AgendaTareas({ pursuitId }: { pursuitId: number }) {
           onChange={(event) => setTitulo(event.target.value)}
           placeholder="Añadir una tarea"
           maxLength={300}
-          className="h-8 text-tf-meta"
+          className="text-tf-meta h-8"
         />
         <div className="flex gap-1.5">
           <label htmlFor={venceId} className="sr-only">
@@ -146,14 +141,14 @@ export function AgendaTareas({ pursuitId }: { pursuitId: number }) {
             type="date"
             value={vence}
             onChange={(event) => setVence(event.target.value)}
-            className="h-8 flex-1 text-tf-meta"
+            className="text-tf-meta h-8 flex-1"
           />
           <Button
             type="submit"
             variant="outline"
             size="sm"
             disabled={!titulo.trim() || crear.isPending}
-            className="flex-none border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary md:h-8"
+            className="border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary flex-none md:h-8"
           >
             {crear.isPending ? "Añadiendo…" : "Añadir"}
           </Button>

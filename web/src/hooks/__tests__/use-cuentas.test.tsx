@@ -55,9 +55,7 @@ const ALCALA: Cuenta = {
   nombre: "Ayuntamiento de Alcalá",
   organo_nombre: "Ayuntamiento de Alcalá",
   organo_norm: "ayuntamiento de alcala",
-  organos: [
-    { id: 70, organo_nombre: "Ayuntamiento de Alcalá", organo_norm: "ayuntamiento de alcala" },
-  ],
+  organos: [{ id: 70, organo_nombre: "Ayuntamiento de Alcalá", organo_norm: "ayuntamiento de alcala" }],
   created_at: "2026-09-20T00:00:00Z",
 };
 
@@ -73,13 +71,10 @@ function servidor(rutas: Record<string, Respuesta | (() => Respuesta) | "pendien
     const clave = `${callMethod(args)} ${callUrl(args).split("?")[0]}`;
     const ruta = rutas[clave];
     if (ruta === "pendiente") return new Promise(() => undefined);
-    const [cuerpo, estado] =
-      typeof ruta === "function" ? ruta() : (ruta ?? [{ detail: `sin ruta: ${clave}` }, 404]);
+    const [cuerpo, estado] = typeof ruta === "function" ? ruta() : (ruta ?? [{ detail: `sin ruta: ${clave}` }, 404]);
     const codigo = estado ?? (clave.startsWith("POST") ? 201 : 200);
     // Un 204 no puede llevar cuerpo: `new Response("null", { status: 204 })` lanza.
-    return Promise.resolve(
-      codigo === 204 ? new Response(null, { status: 204 }) : jsonResponse(cuerpo, codigo),
-    );
+    return Promise.resolve(codigo === 204 ? new Response(null, { status: 204 }) : jsonResponse(cuerpo, codigo));
   });
 }
 
@@ -170,10 +165,10 @@ describe("useCuentaDeOrgano", () => {
     vi.stubGlobal("fetch", fetchMock);
     const qc = crearCliente();
 
-    const { result, rerender } = renderHook(
-      ({ organo }: { organo: string | null }) => useCuentaDeOrgano(organo),
-      { wrapper: envoltorio(qc), initialProps: { organo: null as string | null } },
-    );
+    const { result, rerender } = renderHook(({ organo }: { organo: string | null }) => useCuentaDeOrgano(organo), {
+      wrapper: envoltorio(qc),
+      initialProps: { organo: null as string | null },
+    });
     await organizacionResuelta(qc);
     expect(pedidas(fetchMock).some((p) => p.includes("/cuentas"))).toBe(false);
 
@@ -216,10 +211,7 @@ describe("useSeguirCuenta", () => {
   });
 
   it("marca en el acto, antes de que conteste el servidor", async () => {
-    vi.stubGlobal(
-      "fetch",
-      servidor({ "GET /api/v1/organizations": [[EQUIPO]], "POST /api/v1/cuentas": "pendiente" }),
-    );
+    vi.stubGlobal("fetch", servidor({ "GET /api/v1/organizations": [[EQUIPO]], "POST /api/v1/cuentas": "pendiente" }));
     const qc = crearCliente();
     const clave = cuentaKeys.deOrgano(21, "Ayuntamiento de Soria");
     qc.setQueryData(clave, null);
@@ -241,10 +233,7 @@ describe("useSeguirCuenta", () => {
       "fetch",
       servidor({
         "GET /api/v1/organizations": [[EQUIPO]],
-        "POST /api/v1/cuentas": [
-          { title: "Forbidden", status: 403, detail: "El rol viewer es de solo lectura." },
-          403,
-        ],
+        "POST /api/v1/cuentas": [{ title: "Forbidden", status: 403, detail: "El rol viewer es de solo lectura." }, 403],
         "GET /api/v1/cuentas": [[]],
       }),
     );
@@ -310,7 +299,9 @@ describe("useDejarDeSeguirCuenta", () => {
     });
 
     expect(qc.getQueryData(cuentaKeys.lista(21))).toEqual([ALCALA]);
-    expect(toast.error).toHaveBeenCalledWith(expect.any(String), { description: "Esa cuenta no existe en tu organización." });
+    expect(toast.error).toHaveBeenCalledWith(expect.any(String), {
+      description: "Esa cuenta no existe en tu organización.",
+    });
     expect(registrarEvento).not.toHaveBeenCalled();
   });
 });
@@ -416,10 +407,10 @@ describe("resumen, ficha y buscador", () => {
     vi.stubGlobal("fetch", fetchMock);
     const qc = crearCliente();
 
-    const { result, rerender } = renderHook(
-      ({ termino }: { termino: string }) => useBuscarOrganos(termino),
-      { wrapper: envoltorio(qc), initialProps: { termino: "so" } },
-    );
+    const { result, rerender } = renderHook(({ termino }: { termino: string }) => useBuscarOrganos(termino), {
+      wrapper: envoltorio(qc),
+      initialProps: { termino: "so" },
+    });
     await organizacionResuelta(qc);
     expect(result.current.activa).toBe(false);
     expect(result.current.candidatos).toEqual([]);

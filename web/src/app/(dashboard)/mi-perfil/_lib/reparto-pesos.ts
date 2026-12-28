@@ -25,9 +25,7 @@ function repartoProporcional(
   total: number,
 ): Record<string, number> {
   const suma = claves.reduce((acumulado, clave) => acumulado + (base[clave] ?? 0), 0);
-  const cuotas = claves.map((clave) =>
-    suma > 0 ? ((base[clave] ?? 0) * total) / suma : total / claves.length,
-  );
+  const cuotas = claves.map((clave) => (suma > 0 ? ((base[clave] ?? 0) * total) / suma : total / claves.length));
   const enteros = cuotas.map(Math.floor);
   let faltan = total - enteros.reduce((a, b) => a + b, 0);
   const porResto = cuotas
@@ -42,11 +40,7 @@ function repartoProporcional(
 }
 
 /** Lo máximo que puede valer `clave` sin tocar las fijadas. */
-export function topeDePeso(
-  pesos: Record<string, number>,
-  clave: string,
-  fijadas: ReadonlySet<string>,
-): number {
+export function topeDePeso(pesos: Record<string, number>, clave: string, fijadas: ReadonlySet<string>): number {
   const reservado = Object.entries(pesos)
     .filter(([otra]) => otra !== clave && !esPenalizacion(otra) && fijadas.has(otra))
     .reduce((acumulado, [, valor]) => acumulado + valor, 0);
@@ -59,9 +53,7 @@ export function dimensionesLibres(
   clave: string,
   fijadas: ReadonlySet<string>,
 ): string[] {
-  return Object.keys(pesos).filter(
-    (otra) => otra !== clave && !esPenalizacion(otra) && !fijadas.has(otra),
-  );
+  return Object.keys(pesos).filter((otra) => otra !== clave && !esPenalizacion(otra) && !fijadas.has(otra));
 }
 
 /**

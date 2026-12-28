@@ -116,7 +116,7 @@ function NodoEmpresa({ nodo, onElegir }: { nodo: Nodo; onElegir: (empresa: strin
 
 function Leyenda() {
   return (
-    <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-tf-micro text-muted-foreground">
+    <ul className="text-tf-micro text-muted-foreground mb-2 flex flex-wrap gap-x-4 gap-y-1">
       <li className="flex items-center gap-1.5">
         <svg aria-hidden="true" className="h-2.5 w-11 flex-none" viewBox="0 0 44 10">
           <line x1="1" y1="5" x2="18" y2="5" stroke={COLOR_LINEA} strokeWidth="2" strokeLinecap="round" />
@@ -180,7 +180,7 @@ export function UtesRed({
             <svg
               aria-hidden="true"
               viewBox={`0 0 ${RED_ANCHO} ${RED_ALTO}`}
-              className="mx-auto block h-auto w-full min-w-[36rem] max-w-[52rem]"
+              className="mx-auto block h-auto w-full max-w-[52rem] min-w-[36rem]"
             >
               {deFondo.map((arista) => (
                 <Linea key={arista.clave} arista={arista} />
@@ -196,7 +196,7 @@ export function UtesRed({
               ))}
             </svg>
           </div>
-          <p className="mt-auto border-t border-divider pt-2.5 text-tf-meta text-muted-foreground">
+          <p className="border-divider text-tf-meta text-muted-foreground mt-auto border-t pt-2.5">
             {/* Con corte, «del ámbito» contradiría la frase del alcance que cierra el pie. */}
             {pares === 1
               ? `El par con más UTE${alcance ? "" : " del ámbito"}. `

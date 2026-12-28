@@ -98,9 +98,9 @@ export function GuionOfertaPanel({ licitacionId }: { licitacionId: string }) {
           <h3 id={tituloId} className="text-tf-body font-semibold">
             Guion de la oferta técnica
           </h3>
-          <p className="mt-1 max-w-prose text-tf-meta text-muted-foreground">
-            Esquema de puntos a cubrir por cada criterio de adjudicación, con citas al pliego. No
-            redacta la oferta: la prosa la escribe el equipo.
+          <p className="text-tf-meta text-muted-foreground mt-1 max-w-prose">
+            Esquema de puntos a cubrir por cada criterio de adjudicación, con citas al pliego. No redacta la oferta: la
+            prosa la escribe el equipo.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -146,7 +146,7 @@ export function GuionOfertaPanel({ licitacionId }: { licitacionId: string }) {
       {guion?.sin_guion && <PanelEmpty size="sm" title="Sin guion para este pliego" hint={guion.sin_guion} />}
 
       {guion?.citas_organizacion_fallidas && (
-        <p className="mt-3 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mt-3">
           No se pudieron consultar los documentos de tu organización. Regenera el guion para volver a intentarlo.
         </p>
       )}
@@ -158,10 +158,10 @@ export function GuionOfertaPanel({ licitacionId }: { licitacionId: string }) {
               <h4 className="text-tf-body font-semibold">
                 {criterio.criterio}
                 {criterio.peso_pct != null && (
-                  <span className="font-normal text-muted-foreground"> · {criterio.peso_pct} puntos</span>
+                  <span className="text-muted-foreground font-normal"> · {criterio.peso_pct} puntos</span>
                 )}
               </h4>
-              <ul className="mt-1.5 space-y-2 border-l border-divider pl-3">
+              <ul className="border-divider mt-1.5 space-y-2 border-l pl-3">
                 {(criterio.puntos ?? []).map((punto, j) => (
                   <li key={j} className="text-tf-body">
                     <p>
@@ -173,13 +173,13 @@ export function GuionOfertaPanel({ licitacionId }: { licitacionId: string }) {
                       )}
                     </p>
                     {(punto.evidencia ?? []).length > 0 && (
-                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-tf-meta">
+                      <div className="text-tf-meta mt-1 flex flex-wrap gap-x-3 gap-y-1">
                         {(punto.evidencia ?? []).map((evidencia, k) => (
                           <button
                             key={k}
                             type="button"
                             onClick={() => setCita(evidencia)}
-                            className="font-medium text-primary hover:underline"
+                            className="text-primary font-medium hover:underline"
                           >
                             {nombreDoc(evidencia.documento_id)} · p. {evidencia.page_number}
                           </button>

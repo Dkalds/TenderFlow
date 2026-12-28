@@ -34,10 +34,7 @@ export function useEmpresasWatchlist({ enabled = true }: { enabled?: boolean } =
     enabled,
   });
 
-  const watchedIds = useMemo(
-    () => new Set((query.data?.items ?? []).map((item) => item.empresa_id)),
-    [query.data],
-  );
+  const watchedIds = useMemo(() => new Set((query.data?.items ?? []).map((item) => item.empresa_id)), [query.data]);
 
   return { ...query, watchedIds };
 }

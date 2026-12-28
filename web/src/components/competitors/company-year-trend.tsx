@@ -25,7 +25,7 @@ export function CompanyYearTrend({ rows, compact = false }: CompanyYearTrendProp
 
   if (sorted.length === 0) {
     return (
-      <p role="status" className="py-6 text-center text-tf-meta text-muted-foreground">
+      <p role="status" className="text-tf-meta text-muted-foreground py-6 text-center">
         No hay años con actividad dentro del periodo seleccionado.
       </p>
     );
@@ -42,12 +42,12 @@ export function CompanyYearTrend({ rows, compact = false }: CompanyYearTrendProp
   return (
     <div className="space-y-5">
       {!compact ? (
-        <div className="grid gap-3 rounded-md bg-muted/40 px-4 py-3 sm:grid-cols-[1fr_auto] sm:items-center">
+        <div className="bg-muted/40 grid gap-3 rounded-md px-4 py-3 sm:grid-cols-[1fr_auto] sm:items-center">
           <div className="flex flex-wrap items-end gap-x-7 gap-y-3">
             {latestCompleted ? (
               <div>
                 <p className={ROTULO_DATO}>Último ejercicio completo · {latestCompleted.anio}</p>
-                <p className="mt-1 text-tf-title font-semibold">{formatCurrency(latestCompleted.importe)}</p>
+                <p className="text-tf-title mt-1 font-semibold">{formatCurrency(latestCompleted.importe)}</p>
                 <p className="text-tf-meta text-muted-foreground">
                   {formatNumber(latestCompleted.contratos)} adjudicaciones
                 </p>
@@ -56,7 +56,7 @@ export function CompanyYearTrend({ rows, compact = false }: CompanyYearTrendProp
             {currentPartial ? (
               <div>
                 <Badge variant="secondary">Año en curso · dato parcial</Badge>
-                <p className="mt-1.5 text-tf-body font-semibold">
+                <p className="text-tf-body mt-1.5 font-semibold">
                   {formatCurrency(currentPartial.importe)} · {formatNumber(currentPartial.contratos)} adjudicaciones
                 </p>
               </div>
@@ -66,9 +66,7 @@ export function CompanyYearTrend({ rows, compact = false }: CompanyYearTrendProp
             // Neutro: que un competidor crezca no es ni bueno ni malo para
             // quien lo mira.
             <Badge variant="outline" className="w-fit">
-              {delta == null
-                ? "Sin base comparable"
-                : `${delta >= 0 ? "+" : ""}${formatPercent(delta)} interanual`}
+              {delta == null ? "Sin base comparable" : `${delta >= 0 ? "+" : ""}${formatPercent(delta)} interanual`}
             </Badge>
           ) : null}
         </div>
@@ -100,18 +98,18 @@ export function CompanyYearTrend({ rows, compact = false }: CompanyYearTrendProp
               >
                 <li className="group flex h-full min-w-0 flex-col justify-end gap-2 rounded-sm">
                   {!compact ? (
-                    <div className="text-center text-tf-micro font-medium opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+                    <div className="text-tf-micro text-center font-medium opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
                       {formatCurrency(row.importe)}
                     </div>
                   ) : null}
-                  <div className="relative flex min-h-0 flex-1 items-end rounded-sm bg-muted">
+                  <div className="bg-muted relative flex min-h-0 flex-1 items-end rounded-sm">
                     {/* Sin transición de altura: es una medida, no algo que
                         se mueva al cambiar de periodo. */}
                     <div
                       className={cn(
                         "w-full rounded-sm transition-colors",
                         isCurrentPartial
-                          ? "bg-primary-ramp-2 ring-1 ring-inset ring-primary-line-strong"
+                          ? "bg-primary-ramp-2 ring-primary-line-strong ring-1 ring-inset"
                           : "bg-primary-ramp-4 group-hover:bg-primary",
                       )}
                       style={{ height: `${height}%` }}
@@ -120,7 +118,7 @@ export function CompanyYearTrend({ rows, compact = false }: CompanyYearTrendProp
                   </div>
                   <div className="text-center">
                     <p className="text-tf-meta font-semibold">{row.anio}</p>
-                    <p className="mt-0.5 text-tf-micro text-muted-foreground">{formatNumber(row.contratos)} adj.</p>
+                    <p className="text-tf-micro text-muted-foreground mt-0.5">{formatNumber(row.contratos)} adj.</p>
                   </div>
                 </li>
               </Pista>

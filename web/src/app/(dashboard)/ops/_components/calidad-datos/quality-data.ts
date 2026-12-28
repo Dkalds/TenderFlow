@@ -93,7 +93,5 @@ export function completitudSeries(data: QualityData | undefined): ColumnComplete
     { columna: "Importe", pct: data?.pct_importe },
     { columna: "Fecha", pct: data?.pct_fecha },
   ];
-  return sueltos
-    .filter((c): c is ColumnCompleteness => c.pct != null)
-    .map((c) => ({ columna: c.columna, pct: c.pct }));
+  return sueltos.filter((c): c is ColumnCompleteness => c.pct != null).map((c) => ({ columna: c.columna, pct: c.pct }));
 }

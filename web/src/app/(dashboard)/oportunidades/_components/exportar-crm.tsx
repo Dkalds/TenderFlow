@@ -12,11 +12,7 @@
 
 import * as React from "react";
 import { Download } from "lucide-react";
-import {
-  organizacionResuelta,
-  useActiveOrganizationId,
-  type OrganizacionActiva,
-} from "@/hooks/use-organization";
+import { organizacionResuelta, useActiveOrganizationId, type OrganizacionActiva } from "@/hooks/use-organization";
 import { Button } from "@/components/ui/button";
 import { triggerDownload } from "@/lib/export";
 

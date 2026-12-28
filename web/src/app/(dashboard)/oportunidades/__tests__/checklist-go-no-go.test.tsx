@@ -204,12 +204,7 @@ describe("checklist go/no-go en la pestaña Decisión", () => {
   it("enseña las cuatro familias con el veredicto que dio el backend", async () => {
     renderChecklist();
 
-    for (const etiqueta of [
-      "Certificaciones",
-      "Solvencia económica",
-      "Solvencia técnica",
-      "Equipo requerido",
-    ]) {
+    for (const etiqueta of ["Certificaciones", "Solvencia económica", "Solvencia técnica", "Equipo requerido"]) {
       expect(await screen.findByText(etiqueta)).toBeInTheDocument();
     }
     expect(screen.getAllByText("No cumple").length).toBeGreaterThan(0);
@@ -238,9 +233,7 @@ describe("checklist go/no-go en la pestaña Decisión", () => {
 
     // Visible sin un clic de por medio: el motivo es lo que convierte un
     // «desconocido» en algo sobre lo que se puede actuar.
-    expect(
-      await screen.findByText("La organización no ha declarado su facturación anual."),
-    ).toBeVisible();
+    expect(await screen.findByText("La organización no ha declarado su facturación anual.")).toBeVisible();
     // Sólo el requisito sin dato propio ofrece el enlace: los otros tres sí
     // tienen contra qué contrastarse.
     const enlaces = screen.getAllByRole("link", { name: /Completar la capacidad de tu organización/ });
@@ -255,9 +248,7 @@ describe("checklist go/no-go en la pestaña Decisión", () => {
     const cabecera = (await screen.findByText("Equipo requerido")).closest("summary");
     expect(cabecera).toHaveTextContent("Desconocido");
     expect(cabecera).not.toHaveTextContent("Cumple");
-    expect(
-      screen.getByText(/sin ninguna cita del pliego que lo respalde/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/sin ninguna cita del pliego que lo respalde/)).toBeInTheDocument();
   });
 
   it("declara sobre qué ficha evaluó", async () => {
@@ -283,9 +274,7 @@ describe("checklist go/no-go en la pestaña Decisión", () => {
       }),
     );
 
-    expect(
-      await screen.findByText(/Todavía no hay ficha del pliego extraída/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Todavía no hay ficha del pliego extraída/)).toBeInTheDocument();
     expect(screen.queryByText("Certificaciones")).not.toBeInTheDocument();
     expect(screen.getByText(/sin versión de ficha declarada/)).toBeInTheDocument();
   });
@@ -330,15 +319,15 @@ describe("checklist go/no-go — familias de las que la ficha no sacó nada", ()
     );
 
     expect(
-      await screen.findByText(/no extrajo ningún requisito de «Certificaciones», «Solvencia económica», «Solvencia técnica» ni «Equipo requerido»/),
+      await screen.findByText(
+        /no extrajo ningún requisito de «Certificaciones», «Solvencia económica», «Solvencia técnica» ni «Equipo requerido»/,
+      ),
     ).toBeInTheDocument();
     // Los cuatro avisos del backend no son requisitos: ni recuento ni tarjetas.
     expect(screen.queryByText(/requisitos extraídos del pliego:/)).not.toBeInTheDocument();
     expect(screen.queryAllByRole("group")).toHaveLength(0);
     // Completar el perfil no arregla un pliego vacío: el enlace no se ofrece.
-    expect(
-      screen.queryByRole("link", { name: /Completar la capacidad de tu organización/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Completar la capacidad de tu organización/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Esto no decide el Go\/No-Go/)).not.toBeInTheDocument();
   });
 
@@ -441,15 +430,20 @@ describe("checklist go/no-go — solvencia de la publicación oficial (v148)", (
   it.each([
     ["placsp", "PLACSP"],
     ["pscp", "PSCP"],
-  ] as const)("un «cumple» de la publicación oficial (%s) no se degrada por no tener cita del pliego", async (fuente, nombre) => {
-    renderChecklist(soloOficial(fuente));
+  ] as const)(
+    "un «cumple» de la publicación oficial (%s) no se degrada por no tener cita del pliego",
+    async (fuente, nombre) => {
+      renderChecklist(soloOficial(fuente));
 
-    const cabecera = (await screen.findByText("Solvencia económica")).closest("summary");
-    expect(cabecera).toHaveTextContent("Cumple");
-    expect(cabecera).toHaveTextContent(`Publicación oficial (${nombre})`);
-    expect(screen.queryByText(/sin ninguna cita del pliego que lo respalde/)).not.toBeInTheDocument();
-    expect(screen.getByText(`Requisito de la publicación oficial en ${nombre}`, { exact: false })).toBeInTheDocument();
-  });
+      const cabecera = (await screen.findByText("Solvencia económica")).closest("summary");
+      expect(cabecera).toHaveTextContent("Cumple");
+      expect(cabecera).toHaveTextContent(`Publicación oficial (${nombre})`);
+      expect(screen.queryByText(/sin ninguna cita del pliego que lo respalde/)).not.toBeInTheDocument();
+      expect(
+        screen.getByText(`Requisito de la publicación oficial en ${nombre}`, { exact: false }),
+      ).toBeInTheDocument();
+    },
+  );
 
   it("declara la fecha de la publicación oficial evaluada", async () => {
     renderChecklist(soloOficial());

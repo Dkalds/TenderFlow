@@ -1,14 +1,14 @@
-"use client"
+"use client";
 
-import * as React from "react"
-import { Check } from "lucide-react"
-import { cn } from "@/lib/utils"
+import * as React from "react";
+import { Check } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 type CheckboxProps = Omit<React.ComponentProps<"button">, "value" | "defaultChecked" | "type"> & {
-  checked?: boolean
-  defaultChecked?: boolean
-  onCheckedChange?: (checked: boolean) => void
-}
+  checked?: boolean;
+  defaultChecked?: boolean;
+  onCheckedChange?: (checked: boolean) => void;
+};
 
 /**
  * Casilla de dos estados con el marcado y el teclado de la de Radix
@@ -29,8 +29,8 @@ function Checkbox({
   disabled,
   ...props
 }: CheckboxProps) {
-  const [interno, setInterno] = React.useState(defaultChecked)
-  const marcado = checked ?? interno
+  const [interno, setInterno] = React.useState(defaultChecked);
+  const marcado = checked ?? interno;
 
   return (
     <button
@@ -41,19 +41,19 @@ function Checkbox({
       data-disabled={disabled ? "" : undefined}
       disabled={disabled}
       className={cn(
-        "peer h-4 w-4 shrink-0 rounded-sm border border-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
-        className
+        "peer border-primary focus-visible:ring-ring data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground h-4 w-4 shrink-0 rounded-sm border focus-visible:ring-1 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+        className,
       )}
       onKeyDown={(event) => {
-        onKeyDown?.(event)
+        onKeyDown?.(event);
         // WAI-ARIA: una casilla se marca con Espacio; Intro envía el formulario.
-        if (event.key === "Enter") event.preventDefault()
+        if (event.key === "Enter") event.preventDefault();
       }}
       onClick={(event) => {
-        onClick?.(event)
-        if (event.defaultPrevented) return
-        if (checked === undefined) setInterno(!marcado)
-        onCheckedChange?.(!marcado)
+        onClick?.(event);
+        if (event.defaultPrevented) return;
+        if (checked === undefined) setInterno(!marcado);
+        onCheckedChange?.(!marcado);
       }}
       {...props}
     >
@@ -63,7 +63,7 @@ function Checkbox({
         </span>
       ) : null}
     </button>
-  )
+  );
 }
 
-export { Checkbox }
+export { Checkbox };

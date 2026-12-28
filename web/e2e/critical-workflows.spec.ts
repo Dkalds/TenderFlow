@@ -98,9 +98,7 @@ test.describe("Flujos de trabajo críticos", () => {
 
     const [response, download] = await Promise.all([
       page.waitForResponse(
-        (candidate) =>
-          candidate.url().includes("/api/v1/exports/download") &&
-          candidate.url().includes("format=csv"),
+        (candidate) => candidate.url().includes("/api/v1/exports/download") && candidate.url().includes("format=csv"),
       ),
       page.waitForEvent("download"),
       page.getByRole("menuitem", { name: "Exportar CSV" }).click(),
@@ -160,10 +158,9 @@ test.describe("Flujos de trabajo críticos", () => {
       // 400 de política de contraseña y un 403 de bandera apagada se leían
       // idénticos y mandaban a mirar el sitio equivocado. Un assert que siempre
       // acusa a la misma causa es peor que uno sin mensaje.
-      expect(
-        alta.status(),
-        `POST /auth/register devolvió ${alta.status()}: ${(await alta.text()).slice(0, 300)}`,
-      ).toBe(201);
+      expect(alta.status(), `POST /auth/register devolvió ${alta.status()}: ${(await alta.text()).slice(0, 300)}`).toBe(
+        201,
+      );
 
       const page = await context.newPage();
       await page.goto("/mi-cuenta");
@@ -171,8 +168,7 @@ test.describe("Flujos de trabajo críticos", () => {
 
       const [respuesta] = await Promise.all([
         page.waitForResponse(
-          (candidate) =>
-            candidate.url().endsWith("/api/v1/me") && candidate.request().method() === "DELETE",
+          (candidate) => candidate.url().endsWith("/api/v1/me") && candidate.request().method() === "DELETE",
         ),
         page.getByRole("button", { name: "Eliminar mi cuenta definitivamente" }).click(),
       ]);
@@ -183,9 +179,7 @@ test.describe("Flujos de trabajo críticos", () => {
       // (Network.getResponseBody): No resource with given identifier found».
       // El estado sigue disponible siempre; el cuerpo solo hace falta para
       // explicar un fallo, así que su ausencia no puede ser el fallo.
-      const cuerpo = await respuesta
-        .text()
-        .catch(() => "<cuerpo no disponible: la página ya había navegado>");
+      const cuerpo = await respuesta.text().catch(() => "<cuerpo no disponible: la página ya había navegado>");
 
       expect(respuesta.status(), `DELETE /me devolvió ${respuesta.status()}: ${cuerpo}`).toBe(200);
       expect(respuesta.request().headers()["x-csrf-token"]).toBeTruthy();
@@ -263,11 +257,7 @@ async function watchlistContains(page: Page, idExterno: string): Promise<boolean
   return body.items.some((item) => item.id_externo === idExterno);
 }
 
-async function removeWatchlistItem(
-  page: Page,
-  context: BrowserContext,
-  idExterno: string,
-): Promise<void> {
+async function removeWatchlistItem(page: Page, context: BrowserContext, idExterno: string): Promise<void> {
   if (!(await watchlistContains(page, idExterno))) return;
   await page.request.delete(`/api/v1/watchlist/items/${encodeURIComponent(idExterno)}`, {
     headers: await csrfHeaders(context),

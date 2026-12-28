@@ -14,9 +14,9 @@ export function DireccionEsqueleto() {
         <Skeleton className="h-4 w-72 rounded-sm" />
         <Skeleton className="h-7 w-64 rounded-md" />
       </div>
-      <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-divider bg-divider sm:grid-cols-2 xl:grid-cols-4">
+      <div className="border-divider bg-divider grid grid-cols-1 gap-px overflow-hidden rounded-xl border sm:grid-cols-2 xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="flex flex-col gap-2 bg-card px-3.5 py-3">
+          <div key={i} className="bg-card flex flex-col gap-2 px-3.5 py-3">
             <Skeleton className="h-3 w-32 rounded-sm" />
             <Skeleton className="h-6 w-24 rounded-sm" />
             <Skeleton className="h-3 w-40 rounded-sm" />

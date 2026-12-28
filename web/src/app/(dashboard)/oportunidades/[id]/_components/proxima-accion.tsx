@@ -140,8 +140,8 @@ export function ProximaAccion({
           <div className="min-w-0 flex-1">
             {pursuit.next_action ? (
               <>
-                <p className="truncate text-tf-body font-semibold">{pursuit.next_action}</p>
-                <p className="text-muted-foreground mt-0.5 text-tf-micro">
+                <p className="text-tf-body truncate font-semibold">{pursuit.next_action}</p>
+                <p className="text-muted-foreground text-tf-micro mt-0.5">
                   {vencimiento} · {pursuit.responsible_name ?? "Sin responsable"}
                 </p>
               </>

@@ -13,19 +13,10 @@ import { SectionTitle } from "@/components/console/panel";
 import type { SupuestoEtapa, TrimestrePrevision } from "@/lib/pipeline-ponderado";
 import { cn, formatCompactCurrency, trimestreDe } from "@/lib/utils";
 
-export function SupuestosEtapas({
-  supuestos,
-  className,
-}: {
-  supuestos: SupuestoEtapa[];
-  className?: string;
-}) {
+export function SupuestosEtapas({ supuestos, className }: { supuestos: SupuestoEtapa[]; className?: string }) {
   if (supuestos.length === 0) return null;
   return (
-    <dl
-      className={cn("flex flex-wrap gap-x-4 gap-y-1 text-tf-micro", className)}
-      aria-label="Probabilidad por etapa"
-    >
+    <dl className={cn("text-tf-micro flex flex-wrap gap-x-4 gap-y-1", className)} aria-label="Probabilidad por etapa">
       {supuestos.map((s) => (
         <div key={s.etapa} className="flex gap-1">
           <dt className="text-muted-foreground">{s.etiqueta}</dt>
@@ -63,9 +54,9 @@ export function PrevisionTrimestral({
             <li key={t.clave} className="grid grid-cols-[64px_1fr_72px] items-center gap-3">
               <span className="text-tf-meta text-muted-foreground">
                 {t.etiqueta}
-                {t.clave < actual ? <span className="block text-tf-micro text-warning">con retraso</span> : null}
+                {t.clave < actual ? <span className="text-tf-micro text-warning block">con retraso</span> : null}
               </span>
-              <div className="h-4 overflow-hidden rounded-sm bg-secondary/60" aria-hidden="true">
+              <div className="bg-secondary/60 h-4 overflow-hidden rounded-sm" aria-hidden="true">
                 {/* Barra en SVG: el ancho es un atributo, no un estilo inline (C2.8). */}
                 <svg className="h-full w-full" preserveAspectRatio="none" viewBox="0 0 100 1">
                   <rect
@@ -75,14 +66,12 @@ export function PrevisionTrimestral({
                   />
                 </svg>
               </div>
-              <span className="tf-tnum text-right text-tf-meta font-semibold">
-                {formatCompactCurrency(t.valor)}
-              </span>
+              <span className="tf-tnum text-tf-meta text-right font-semibold">{formatCompactCurrency(t.valor)}</span>
             </li>
           ))}
         </ul>
       )}
-      <p className="mt-2 text-tf-micro text-muted-foreground">
+      <p className="text-tf-micro text-muted-foreground mt-2">
         El trimestre sale de la fecha prevista de adjudicación y, sin ella, de la fecha límite.
         {prevision.some((t) => t.clave < actual)
           ? " «Con retraso»: la fecha prevista ya pasó y la oportunidad sigue abierta."

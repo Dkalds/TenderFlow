@@ -43,9 +43,7 @@ export function CompararBoton({
       onClick={(event) => {
         event.stopPropagation();
         if (!alternar({ id, titulo: titulo ?? null })) {
-          toast.error(
-            `Ya hay ${MAX_COMPARAR} expedientes para comparar. Quita uno para añadir otro.`,
-          );
+          toast.error(`Ya hay ${MAX_COMPARAR} expedientes para comparar. Quita uno para añadir otro.`);
         }
       }}
       className={className ?? CLASE_COMPARAR}

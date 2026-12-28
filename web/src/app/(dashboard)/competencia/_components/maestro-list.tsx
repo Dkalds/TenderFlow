@@ -126,7 +126,7 @@ export function MaestroList({
                     aria-label={on ? `Ordenar por ${columna.label} (orden ${sentido})` : `Ordenar por ${columna.label}`}
                     className={cn(
                       CABECERA_COLUMNA,
-                      "group inline-flex h-5 items-center gap-1 whitespace-nowrap transition-colors hover:text-foreground",
+                      "group hover:text-foreground inline-flex h-5 items-center gap-1 whitespace-nowrap transition-colors",
                       columna.right && "w-full justify-end",
                       on && "text-foreground",
                     )}
@@ -180,9 +180,7 @@ export function MaestroList({
                       >
                         {row.nombre_canonico}
                       </span>
-                      {marcas && (
-                        <span className="text-tf-micro text-muted-foreground flex-none">{marcas}</span>
-                      )}
+                      {marcas && <span className="text-tf-micro text-muted-foreground flex-none">{marcas}</span>}
                     </button>
                     <span className="text-tf-meta text-muted-foreground truncate font-mono">
                       {row.nif_canonico ?? "—"}

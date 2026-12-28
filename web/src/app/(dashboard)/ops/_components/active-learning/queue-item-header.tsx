@@ -26,18 +26,18 @@ export function QueueItemHeader({
   return (
     <>
       <div>
-        <p className="text-tf-body font-medium leading-snug">
+        <p className="text-tf-body leading-snug font-medium">
           {origen ? (
             <a href={origen} target="_blank" rel="noopener noreferrer" className="hover:underline">
               {item.titulo ?? "Sin título"}
-              <ExternalLink className="ml-1 inline h-3 w-3 text-muted-foreground" aria-hidden="true" />
+              <ExternalLink className="text-muted-foreground ml-1 inline h-3 w-3" aria-hidden="true" />
               <AvisoPestanaNueva />
             </a>
           ) : (
             (item.titulo ?? "Sin título")
           )}
         </p>
-        <p className="mt-0.5 font-mono text-tf-meta text-muted-foreground">{item.id_externo}</p>
+        <p className="text-tf-meta text-muted-foreground mt-0.5 font-mono">{item.id_externo}</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {item.organo && (
             <Badge variant="outline" size="sm">
@@ -76,7 +76,7 @@ export function QueueItemHeader({
         <div>
           <button
             type="button"
-            className="flex items-center gap-1 rounded-sm text-tf-meta text-muted-foreground hover:text-foreground"
+            className="text-tf-meta text-muted-foreground hover:text-foreground flex items-center gap-1 rounded-sm"
             onClick={onToggleDesc}
             aria-expanded={descExpanded}
             aria-controls={descExpanded ? idDescripcion : undefined}
@@ -89,7 +89,7 @@ export function QueueItemHeader({
             )}
           </button>
           {descExpanded && (
-            <p id={idDescripcion} className="mt-1 whitespace-pre-line text-tf-body text-muted-foreground">
+            <p id={idDescripcion} className="text-tf-body text-muted-foreground mt-1 whitespace-pre-line">
               {item.descripcion}
             </p>
           )}

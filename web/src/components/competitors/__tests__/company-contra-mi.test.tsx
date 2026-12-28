@@ -85,9 +85,7 @@ describe("CompanyContraMi", () => {
     renderPestana();
 
     expect(await screen.findByText("Soporte SAP S/4HANA")).toBeInTheDocument();
-    expect(fetchWithAuth).toHaveBeenCalledWith(
-      "/api/v1/competitive/empresas/42/contra-mi?meses=24&organization_id=21",
-    );
+    expect(fetchWithAuth).toHaveBeenCalledWith("/api/v1/competitive/empresas/42/contra-mi?meses=24&organization_id=21");
     expect(screen.getByText("Ganaron ellos")).toBeInTheDocument();
     expect(screen.getByText("Perdimos")).toBeInTheDocument();
     expect(screen.getByText("Ganamos")).toBeInTheDocument();
@@ -160,9 +158,7 @@ describe("CompanyContraMi", () => {
     renderPestana([42]);
 
     expect(await screen.findByText("Soporte SAP S/4HANA")).toBeInTheDocument();
-    expect(fetchWithAuth).toHaveBeenCalledWith(
-      "/api/v1/competitive/empresas/42/contra-mi?meses=24&organization_id=21",
-    );
+    expect(fetchWithAuth).toHaveBeenCalledWith("/api/v1/competitive/empresas/42/contra-mi?meses=24&organization_id=21");
     expect(screen.queryByText(/identidades del maestro/)).not.toBeInTheDocument();
   });
 

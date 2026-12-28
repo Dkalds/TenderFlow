@@ -44,11 +44,7 @@ export function useGuardarCostes(pursuitId: number) {
           : undefined,
     },
     mutationFn: (input: Schemas["CosteOfertaIn"]) =>
-      apiMutate<CosteOferta>(
-        "PUT",
-        conOrganizacion(`/api/v1/pursuits/${pursuitId}/costes`, organizationId),
-        input,
-      ),
+      apiMutate<CosteOferta>("PUT", conOrganizacion(`/api/v1/pursuits/${pursuitId}/costes`, organizationId), input),
     onSuccess: (coste) => {
       queryClient.setQueryData([...pursuitKeys.costes(pursuitId), organizationId], coste);
       // Guardar sube la versión de la oportunidad: quien la edite después

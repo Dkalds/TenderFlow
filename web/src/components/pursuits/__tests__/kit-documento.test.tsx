@@ -105,9 +105,7 @@ describe("KitDocumento", () => {
     expect(descarga).toContain("organization_id=1");
     expect(urls.some((url) => url.includes("iva_pct=210"))).toBe(false);
     // La lista se vuelve a pedir con el mismo tipo que el fichero.
-    await waitFor(() =>
-      expect(urls.some((url) => !url.includes(".docx") && url.includes("iva_pct=5.5"))).toBe(true),
-    );
+    await waitFor(() => expect(urls.some((url) => !url.includes(".docx") && url.includes("iva_pct=5.5"))).toBe(true));
   });
 
   it("si falla lo dice y no ofrece descargar", async () => {

@@ -73,11 +73,11 @@ export function CompetidoresHeatmap({
       ) : (
         <>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[34rem] table-fixed border-separate border-spacing-0.5 text-tf-micro">
+            <table className="text-tf-micro w-full min-w-[34rem] table-fixed border-separate border-spacing-0.5">
               <caption className="sr-only">Adjudicaciones de cada empresa por comunidad autónoma</caption>
               <thead>
                 <tr>
-                  <th scope="col" className="w-40 p-1 text-left font-medium text-muted-foreground">
+                  <th scope="col" className="text-muted-foreground w-40 p-1 text-left font-medium">
                     <span className="sr-only">Empresa</span>
                   </th>
                   {heatmap.ccaas.map((ccaa) => {
@@ -92,14 +92,16 @@ export function CompetidoresHeatmap({
                               aria-pressed={activa}
                               aria-label={`Filtrar por ${ccaa}`}
                               className={cn(
-                                "block w-full cursor-pointer truncate rounded-sm px-0.5 py-1 text-center transition-colors hover:bg-primary-hover",
+                                "hover:bg-primary-hover block w-full cursor-pointer truncate rounded-sm px-0.5 py-1 text-center transition-colors",
                                 activa ? "bg-primary-selected text-primary" : "text-muted-foreground",
                               )}
                             >
                               {ccaa}
                             </button>
                           </TooltipTrigger>
-                          <TooltipContent>{activa ? `Quitar ${ccaa} del ámbito` : `Filtrar por ${ccaa}`}</TooltipContent>
+                          <TooltipContent>
+                            {activa ? `Quitar ${ccaa} del ámbito` : `Filtrar por ${ccaa}`}
+                          </TooltipContent>
                         </Tooltip>
                       </th>
                     );
@@ -145,7 +147,7 @@ export function CompetidoresHeatmap({
               </tbody>
             </table>
           </div>
-          <p className="mt-2.5 text-tf-meta text-muted-foreground">
+          <p className="text-tf-meta text-muted-foreground mt-2.5">
             Las {formatNumber(heatmap.empresas.length)} empresas con más adjudicaciones. Un hueco es una comunidad donde
             esa empresa no ha ganado nada en el ámbito.
           </p>

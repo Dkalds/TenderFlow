@@ -18,15 +18,7 @@ import { Fragment, useState } from "react";
 import { PaginaPliegoDialog } from "@/components/pliego/pagina-pliego-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import type { EvidenceRef, Schemas } from "@/lib/api-types";
 import type { MotivoPerdida } from "@/lib/motivos-perdida";
@@ -116,7 +108,7 @@ function TablaLote({
       {/* `Table` ya va dentro de un contenedor con scroll propio: la tabla se
           desplaza en su caja y la página no gana scroll lateral en móvil. */}
       <Table>
-        <TableCaption className="caption-top mt-0 mb-1.5 text-left font-medium text-foreground">
+        <TableCaption className="text-foreground mt-0 mb-1.5 caption-top text-left font-medium">
           Puntuaciones del acta de la mesa{lote.lote_numero ? ` · Lote ${lote.lote_numero}` : ""}
         </TableCaption>
         <TableHeader>
@@ -128,7 +120,7 @@ function TablaLote({
                 {columna.maximo != null && (
                   <>
                     {" "}
-                    <span className="block font-normal normal-case tracking-normal">
+                    <span className="block font-normal tracking-normal normal-case">
                       sobre {formatNumber(columna.maximo)}
                     </span>
                   </>
@@ -186,11 +178,11 @@ function TablaLote({
                     {formatNumber(puntos.get(columna.nombre))}
                   </TableCell>
                 ))}
-                <TableCell numeric className="whitespace-nowrap font-semibold">
+                <TableCell numeric className="font-semibold whitespace-nowrap">
                   {formatNumber(fila.total)}
                 </TableCell>
                 {preguntar && (
-                  <TableCell className="whitespace-nowrap text-right">
+                  <TableCell className="text-right whitespace-nowrap">
                     {esPropia ? (
                       <span className="inline-flex items-center gap-2">
                         <span className="text-tf-meta text-muted-foreground">¿Es esta tu empresa?</span>
@@ -226,7 +218,7 @@ function TablaLote({
       </Table>
 
       {lote.diferencia.length > 0 ? (
-        <p className="mt-1.5 text-tf-meta">
+        <p className="text-tf-meta mt-1.5">
           <span className="text-muted-foreground">Frente a {ganadora}: </span>
           {lote.diferencia.map((diferencia, indice) => {
             const texto = textoDiferencia(diferencia);
@@ -241,11 +233,9 @@ function TablaLote({
                     // `inline` y `whitespace-normal`: el párrafo va fuera del
                     // contenedor con scroll de la tabla, y un criterio largo en
                     // una caja `inline-flex nowrap` empujaría la página en móvil.
-                    className="inline h-auto whitespace-normal px-0 text-left align-baseline font-semibold md:h-auto"
+                    className="inline h-auto px-0 text-left align-baseline font-semibold whitespace-normal md:h-auto"
                     aria-label={`${texto}, página ${pagina} del acta`}
-                    onClick={() =>
-                      onVerPagina({ documento_id, page_number: pagina, quote: "", ocr: false })
-                    }
+                    onClick={() => onVerPagina({ documento_id, page_number: pagina, quote: "", ocr: false })}
                   >
                     {texto}
                   </Button>
@@ -257,7 +247,7 @@ function TablaLote({
           })}
         </p>
       ) : lote.fila_propia == null && lote.fila_ganadora != null ? (
-        <p className="mt-1.5 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mt-1.5">
           Marca tu empresa para ver qué puntos te separan de {ganadora}.
         </p>
       ) : null}

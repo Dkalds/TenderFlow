@@ -14,11 +14,7 @@ import { DetalleView } from "./_components/detalle-view";
  * prefetch, la pantalla se comporta exactamente como antes (S7.1,
  * `web/AGENTS.md`).
  */
-export default async function DetallePage({
-  searchParams,
-}: {
-  searchParams: Promise<SearchParamsServidor>;
-}) {
+export default async function DetallePage({ searchParams }: { searchParams: Promise<SearchParamsServidor> }) {
   return (
     <PrefetchServidor consultas={consultasDetalle(await searchParams)}>
       <DetalleView />

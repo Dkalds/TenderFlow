@@ -57,9 +57,7 @@ vi.mock("@/hooks/use-radar", () => ({
     };
   },
   useRadarFollowedTenders: (ids: string[], enabled: boolean) => ({
-    items: enabled
-      ? [...estado.items, ...estado.fueraDelRanking].filter((t) => ids.includes(t.id_externo))
-      : [],
+    items: enabled ? [...estado.items, ...estado.fueraDelRanking].filter((t) => ids.includes(t.id_externo)) : [],
     isLoading: false,
   }),
   useDismissRadarTender: () => ({ mutate: dismissMutate }),

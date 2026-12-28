@@ -18,8 +18,7 @@ import { Button } from "@/components/ui/button";
  * un despliegue sin configurar sería exactamente la superficie que promete lo
  * que el backend no hace, así que se gobierna con una bandera de entorno.
  */
-const MICROSOFT_HABILITADO =
-  process.env.NEXT_PUBLIC_OAUTH_MICROSOFT === "1" || process.env.NODE_ENV === "development";
+const MICROSOFT_HABILITADO = process.env.NEXT_PUBLIC_OAUTH_MICROSOFT === "1" || process.env.NODE_ENV === "development";
 
 export function OAuthButtons({
   disabled,
@@ -31,12 +30,7 @@ export function OAuthButtons({
   return (
     <>
       <p className="text-muted-foreground text-tf-meta mb-2 font-medium">Acceso recomendado</p>
-      <Button
-        variant="outline"
-        className="w-full"
-        onClick={() => void onLogin("google", "Google")}
-        disabled={disabled}
-      >
+      <Button variant="outline" className="w-full" onClick={() => void onLogin("google", "Google")} disabled={disabled}>
         <svg aria-hidden="true" viewBox="0 0 24 24">
           <path
             d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"

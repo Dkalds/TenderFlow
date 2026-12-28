@@ -16,13 +16,7 @@ import { formatCompactCurrency, formatCurrency, formatNumber } from "@/lib/utils
 
 import { importeMedioConDato } from "../_hooks/utes-series";
 
-export function UtesCabecera({
-  kpis,
-  isLoading,
-}: {
-  kpis: Schemas["UTEKpis"] | undefined;
-  isLoading: boolean;
-}) {
+export function UtesCabecera({ kpis, isLoading }: { kpis: Schemas["UTEKpis"] | undefined; isLoading: boolean }) {
   const enUte = isLoading ? null : importeMedioConDato(kpis?.ticket_medio_ute);
   const enSolitario = isLoading ? null : importeMedioConDato(kpis?.ticket_medio_individual);
   const resumen =
@@ -38,14 +32,14 @@ export function UtesCabecera({
           {enUte != null && enSolitario != null ? (
             <>
               En UTE, el contrato medio es de{" "}
-              <span className="tf-tnum text-primary">{formatCompactCurrency(enUte)}</span>; en
-              solitario, de <span className="tf-tnum">{formatCompactCurrency(enSolitario)}</span>
+              <span className="tf-tnum text-primary">{formatCompactCurrency(enUte)}</span>; en solitario, de{" "}
+              <span className="tf-tnum">{formatCompactCurrency(enSolitario)}</span>
             </>
           ) : (
             "Con quién se alía cada competidor para ganar"
           )}
         </h2>
-        <p className="mt-1 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mt-1">
           {resumen}
           Pulsa una empresa en la red para quedarte con sus alianzas.
         </p>

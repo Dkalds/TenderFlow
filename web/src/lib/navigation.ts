@@ -184,7 +184,8 @@ export const SECTIONS: NavSection[] = [
       {
         label: "Proyectos y módulos",
         slug: "proyectos-modulos",
-        description: "Qué se licita por familia tecnológica (ERP, CRM, cloud, ciberseguridad…), con los módulos de SAP dentro de ERP.",
+        description:
+          "Qué se licita por familia tecnológica (ERP, CRM, cloud, ciberseguridad…), con los módulos de SAP dentro de ERP.",
         // `GET /analytics/proyectos-modulos` solo filtra por fechas y tecnología.
         globalFilterKeys: ["fecha", "tecnologia"],
       },
@@ -325,9 +326,7 @@ export const SECTIONS: NavSection[] = [
 /**
  * Flat list of all pages for quick lookup.
  */
-export const ALL_PAGES = SECTIONS.flatMap((s) =>
-  s.pages.map((p) => ({ ...p, section: s.label })),
-);
+export const ALL_PAGES = SECTIONS.flatMap((s) => s.pages.map((p) => ({ ...p, section: s.label })));
 
 /**
  * Find a page by its slug.

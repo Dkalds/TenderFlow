@@ -31,9 +31,10 @@ afterEach(cleanup);
 
 describe("CeldaPresupuesto", () => {
   it("enseña el presupuesto del lote y, debajo, el del expediente", () => {
-    expect(lineas({ licitacion_id: "L-1", presupuesto_licitacion: 100_000, presupuesto_comparable: 20_000 })).toEqual(
-      [formatCurrency(20_000), `Expediente: ${formatCurrency(100_000)}`],
-    );
+    expect(lineas({ licitacion_id: "L-1", presupuesto_licitacion: 100_000, presupuesto_comparable: 20_000 })).toEqual([
+      formatCurrency(20_000),
+      `Expediente: ${formatCurrency(100_000)}`,
+    ]);
   });
 
   it("no repite el expediente si es el mismo número", () => {

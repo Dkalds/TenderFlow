@@ -42,9 +42,7 @@ vi.mock("@/components/pliego/pagina-pliego-dialog", () => ({
 }));
 vi.mock("@/hooks/use-cartera", () => ({
   useCartera: () => ({
-    data: [
-      { id: 11, pursuit_id: 7, licitacion_id: "LIC-7", titulo: "Mantenimiento SAP", prorrogas_aplicadas: 0 },
-    ],
+    data: [{ id: 11, pursuit_id: 7, licitacion_id: "LIC-7", titulo: "Mantenimiento SAP", prorrogas_aplicadas: 0 }],
     isPending: false,
     error: null,
     refetch: vi.fn(),
@@ -171,9 +169,7 @@ describe("Obligaciones del contrato", () => {
     await waitFor(() =>
       expect(apiMutate).toHaveBeenCalledWith("PATCH", `${RUTA}/sla1?organization_id=1`, { estado: "vigente" }),
     );
-    await waitFor(() =>
-      expect(hoja.getByRole("button", { name: "Descartar: Garantía definitiva" })).toBeEnabled(),
-    );
+    await waitFor(() => expect(hoja.getByRole("button", { name: "Descartar: Garantía definitiva" })).toBeEnabled());
     fireEvent.click(hoja.getByRole("button", { name: "Descartar: Garantía definitiva" }));
     await waitFor(() =>
       expect(apiMutate).toHaveBeenCalledWith("PATCH", `${RUTA}/gar1?organization_id=1`, { estado: "descartada" }),
@@ -211,9 +207,7 @@ describe("Obligaciones del contrato", () => {
         responsable_user_id: null,
       }),
     );
-    await waitFor(() =>
-      expect(hoja.queryByRole("button", { name: "Guardar revisión" })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(hoja.queryByRole("button", { name: "Guardar revisión" })).not.toBeInTheDocument());
   });
 
   it("la siguiente revisión sigue siendo de quien la llevaba", async () => {
@@ -241,9 +235,7 @@ describe("Obligaciones del contrato", () => {
     );
     fireEvent.click(await hoja.findByRole("button", { name: "Registrar revisión" }));
     fireEvent.change(hoja.getByLabelText("Próxima revisión"), { target: { value: diaISOEnDias(30) } });
-    expect(
-      hoja.getByText("Quien la llevaba ya no está en el equipo. Elige a otra persona."),
-    ).toBeInTheDocument();
+    expect(hoja.getByText("Quien la llevaba ya no está en el equipo. Elige a otra persona.")).toBeInTheDocument();
   });
 
   it("sin siguiente fecha no manda a nadie, aunque la llevara alguien", async () => {
@@ -265,14 +257,10 @@ describe("Obligaciones del contrato", () => {
   it("dice que falta registrar la revisión si solo se completó la tarea", async () => {
     const hoja = await abrir(
       contrato({
-        vigentes: [
-          obligacion({ revision_sin_registrar: true, responsable_user_id: 4, responsable_name: "Ana López" }),
-        ],
+        vigentes: [obligacion({ revision_sin_registrar: true, responsable_user_id: 4, responsable_name: "Ana López" })],
       }),
     );
-    expect(
-      await hoja.findByText(/^Revisión pendiente de registrar: .* · Ana López$/),
-    ).toBeInTheDocument();
+    expect(await hoja.findByText(/^Revisión pendiente de registrar: .* · Ana López$/)).toBeInTheDocument();
     expect(hoja.queryByText("Sin próxima revisión")).not.toBeInTheDocument();
     expect(hoja.getByRole("button", { name: "Registrar revisión" })).toBeInTheDocument();
   });
@@ -302,7 +290,9 @@ describe("Obligaciones del contrato", () => {
   it("fecha la próxima revisión, y la que ya toca lo dice", async () => {
     const hoja = await abrir(
       contrato({
-        vigentes: [obligacion({ proxima_revision: diaISOEnDias(-1), responsable_user_id: 4, responsable_name: "Ana López" })],
+        vigentes: [
+          obligacion({ proxima_revision: diaISOEnDias(-1), responsable_user_id: 4, responsable_name: "Ana López" }),
+        ],
       }),
     );
     expect(await hoja.findByText(/Toca revisarla: .* · Ana López/)).toBeInTheDocument();

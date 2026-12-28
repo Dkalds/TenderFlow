@@ -14,14 +14,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { IndicadorOrden } from "@/components/ui/indicador-orden";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn, formatNumber } from "@/lib/utils";
 import { useAnnounceOnChange } from "@/components/live-region";
 
@@ -49,8 +42,7 @@ const dataTableFeatures = tableFeatures({
 export type DataTableFeatures = typeof dataTableFeatures;
 
 /** `ColumnDef` ya ligado a las features de esta tabla. */
-export type DataTableColumnDef<TData extends RowData, TValue = unknown> =
-  ColumnDef<DataTableFeatures, TData, TValue>;
+export type DataTableColumnDef<TData extends RowData, TValue = unknown> = ColumnDef<DataTableFeatures, TData, TValue>;
 
 interface DataTableProps<TData extends RowData, TValue> {
   columns: DataTableColumnDef<TData, TValue>[];
@@ -77,11 +69,7 @@ export function DataTable<TData extends RowData, TValue>({
   // El salto de 4.000 filas a 12 tras filtrar era invisible sin lector: la tabla
   // se redibujaba en silencio. Sólo se anuncia el cambio, no el montaje.
   useAnnounceOnChange(
-    rowNoun === null
-      ? null
-      : data.length === 0
-        ? emptyMessage
-        : `${formatNumber(data.length)} ${rowNoun}`,
+    rowNoun === null ? null : data.length === 0 ? emptyMessage : `${formatNumber(data.length)} ${rowNoun}`,
   );
 
   const table = useTable({
@@ -110,17 +98,10 @@ export function DataTable<TData extends RowData, TValue>({
                   <TableHead
                     key={header.id}
                     aria-sort={
-                      sorted === "asc"
-                        ? "ascending"
-                        : sorted === "desc"
-                          ? "descending"
-                          : canSort
-                            ? "none"
-                            : undefined
+                      sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : canSort ? "none" : undefined
                     }
                     className={cn(
-                      canSort &&
-                        "group cursor-pointer select-none transition-colors hover:text-foreground",
+                      canSort && "group hover:text-foreground cursor-pointer transition-colors select-none",
                     )}
                     onClick={header.column.getToggleSortingHandler()}
                     onKeyDown={(e) => {
@@ -133,10 +114,7 @@ export function DataTable<TData extends RowData, TValue>({
                   >
                     {header.isPlaceholder ? null : (
                       <span className="inline-flex items-center gap-1">
-                        {flexRender(
-                          header.column.columnDef.header,
-                          header.getContext(),
-                        )}
+                        {flexRender(header.column.columnDef.header, header.getContext())}
                         {canSort && <IndicadorOrden direccion={sorted} />}
                       </span>
                     )}
@@ -151,18 +129,13 @@ export function DataTable<TData extends RowData, TValue>({
             table.getRowModel().rows.map((row) => (
               <TableRow key={row.id}>
                 {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
+                  <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
                 ))}
               </TableRow>
             ))
           ) : (
             <TableRow>
-              <TableCell
-                colSpan={columns.length}
-                className="py-8 text-center text-tf-meta text-muted-foreground"
-              >
+              <TableCell colSpan={columns.length} className="text-tf-meta text-muted-foreground py-8 text-center">
                 {emptyMessage}
               </TableCell>
             </TableRow>

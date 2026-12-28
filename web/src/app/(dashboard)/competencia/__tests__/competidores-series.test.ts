@@ -129,7 +129,10 @@ describe("buildReparto", () => {
   });
 
   it("sin resto no hay tramo «Otras»", () => {
-    const dos = [competitor({ nombre: "A", cuota: 60, importe: 6 }), competitor({ nombre: "B", cuota: 40, importe: 4 })];
+    const dos = [
+      competitor({ nombre: "A", cuota: 60, importe: 6 }),
+      competitor({ nombre: "B", cuota: 40, importe: 4 }),
+    ];
     const tramos = buildReparto(dos, "importe", { totalAdjudicaciones: 2, totalEmpresas: 2 }, null);
     expect(tramos.map((t) => t.nombre)).toEqual(["A", "B"]);
   });

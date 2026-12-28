@@ -49,9 +49,8 @@ export function TendenciasHeatmap({
   return (
     <Panel>
       <PanelTitle title="Licitaciones por mes y estado" className="mb-1" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
-        Licitaciones publicadas cada mes, por estado actual. Pulsa un mes o una
-        celda para ver esas licitaciones.
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        Licitaciones publicadas cada mes, por estado actual. Pulsa un mes o una celda para ver esas licitaciones.
       </p>
       <div>
         {isLoading ? (
@@ -66,7 +65,7 @@ export function TendenciasHeatmap({
                     key={mes}
                     href={scopedHref(mesHref(mes))}
                     aria-label={`Ver licitaciones publicadas en ${mes}`}
-                    className="w-14 shrink-0 truncate rounded-sm px-0.5 text-center text-tf-micro text-muted-foreground transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="text-tf-micro text-muted-foreground hover:text-foreground focus-visible:ring-ring w-14 shrink-0 truncate rounded-sm px-0.5 text-center transition-colors hover:underline focus-visible:ring-2 focus-visible:outline-none"
                   >
                     {mes.length > 7 ? mes.slice(5) : mes}
                   </Link>
@@ -77,7 +76,9 @@ export function TendenciasHeatmap({
                   {/* `col` viaja con el código de la columna, no con la
                       etiqueta: sin traducir, la fila del heatmap se rotula "AGR". */}
                   <Pista contenido={estadoLabel(estado)}>
-                    <div className="w-32 shrink-0 truncate pr-2 text-tf-micro text-muted-foreground">{estadoLabel(estado)}</div>
+                    <div className="text-tf-micro text-muted-foreground w-32 shrink-0 truncate pr-2">
+                      {estadoLabel(estado)}
+                    </div>
                   </Pista>
                   {heatmapData.meses.map((mes) => {
                     const value = heatmapData.valores.get(`${mes}|${estado}`) ?? 0;
@@ -87,7 +88,7 @@ export function TendenciasHeatmap({
                       <Pista key={`${estado}-${mes}`} contenido={etiqueta}>
                         <div
                           className={cn(
-                            "w-14 h-8 shrink-0 m-0.5 rounded-sm text-tf-micro font-medium",
+                            "text-tf-micro m-0.5 h-8 w-14 shrink-0 rounded-sm font-medium",
                             intensity > 0.55 ? "text-primary-foreground" : "text-foreground/80",
                           )}
                           style={heatmapCellStyle(value, heatmapData.maxVal)}
@@ -97,7 +98,7 @@ export function TendenciasHeatmap({
                               href={scopedHref(mesHref(mes, estado))}
                               tabIndex={-1}
                               aria-label={`${etiqueta}. Ver licitaciones`}
-                              className="flex h-full w-full items-center justify-center rounded-sm hover:ring-2 hover:ring-ring"
+                              className="hover:ring-ring flex h-full w-full items-center justify-center rounded-sm hover:ring-2"
                             >
                               {value}
                             </Link>
@@ -108,17 +109,14 @@ export function TendenciasHeatmap({
                   })}
                 </div>
               ))}
-              <div className="flex items-center gap-2 mt-4">
+              <div className="mt-4 flex items-center gap-2">
                 <span className="text-tf-micro text-muted-foreground">Menos</span>
                 {HEATMAP_LEGEND_STEPS.map((alpha, i) => (
                   <div
                     key={i}
-                    className="w-6 h-4 rounded-sm border border-divider-subtle"
+                    className="border-divider-subtle h-4 w-6 rounded-sm border"
                     style={{
-                      backgroundColor:
-                        alpha === 0
-                          ? "hsl(var(--muted) / 0.4)"
-                          : `hsl(var(--primary) / ${alpha})`,
+                      backgroundColor: alpha === 0 ? "hsl(var(--muted) / 0.4)" : `hsl(var(--primary) / ${alpha})`,
                     }}
                   />
                 ))}

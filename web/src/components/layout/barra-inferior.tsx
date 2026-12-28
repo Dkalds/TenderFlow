@@ -84,7 +84,7 @@ export function BarraInferior() {
       <nav
         aria-label="Navegación principal"
         data-slot="barra-inferior"
-        className="flex flex-none items-stretch border-t border-border bg-card px-1 pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="border-border bg-card flex flex-none items-stretch border-t px-1 pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {fijos.map((space) => {
           const Icon = space.icon;

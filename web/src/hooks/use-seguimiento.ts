@@ -48,24 +48,10 @@
 
 import { useCallback, useMemo } from "react";
 
-import {
-  useAddWatchlistItem,
-  useRemoveWatchlistItem,
-  useWatchlistItems,
-} from "@/hooks/use-watchlist-items";
+import { useAddWatchlistItem, useRemoveWatchlistItem, useWatchlistItems } from "@/hooks/use-watchlist-items";
 import { useEmpresasWatchlist, useToggleEmpresaWatch } from "@/hooks/use-empresas-watchlist";
-import {
-  useCuentaDeOrgano,
-  useDejarDeSeguirOrgano,
-  useSeguirCuenta,
-} from "@/hooks/use-seguir-cuenta";
-import {
-  useDejarDeSeguir,
-  useFollows,
-  useSeguir,
-  type FollowKind,
-  type TargetType,
-} from "@/hooks/use-follows";
+import { useCuentaDeOrgano, useDejarDeSeguirOrgano, useSeguirCuenta } from "@/hooks/use-seguir-cuenta";
+import { useDejarDeSeguir, useFollows, useSeguir, type FollowKind, type TargetType } from "@/hooks/use-follows";
 
 export type FuenteSeguimiento = "favoritos" | "empresas" | "cuentas" | "follows";
 
@@ -137,10 +123,7 @@ export function useSeguimiento(
     return new Set((datosFollows ?? []).map((f) => f.target_id));
   }, [fuente, datosFavoritos, idsEmpresas, organo, datosCuenta, datosFollows]);
 
-  const sigue = useCallback(
-    (objetivo: string | readonly string[]) => lista(objetivo).some((id) => ids.has(id)),
-    [ids],
-  );
+  const sigue = useCallback((objetivo: string | readonly string[]) => lista(objetivo).some((id) => ids.has(id)), [ids]);
 
   const alternar = useCallback(
     (objetivo: string | readonly string[]): boolean => {
@@ -158,35 +141,18 @@ export function useSeguimiento(
         else bajaCuenta.mutate(nombre);
       } else {
         const mutacion =
-          fuente === "favoritos"
-            ? seguia
-              ? bajaFavorito
-              : altaFavorito
-            : seguia
-              ? bajaFollow
-              : altaFollow;
+          fuente === "favoritos" ? (seguia ? bajaFavorito : altaFavorito) : seguia ? bajaFollow : altaFollow;
         todos.forEach((id) => mutacion.mutate(id));
       }
       return !seguia;
     },
-    [
-      fuente,
-      ids,
-      alternarEmpresa,
-      altaCuenta,
-      bajaCuenta,
-      altaFavorito,
-      bajaFavorito,
-      altaFollow,
-      bajaFollow,
-    ],
+    [fuente, ids, alternarEmpresa, altaCuenta, bajaCuenta, altaFavorito, bajaFavorito, altaFollow, bajaFollow],
   );
 
   const seguir = useCallback(
     (id: string) => {
       if (fuente === "favoritos") altaFavorito.mutate(id);
-      else if (fuente === "empresas")
-        alternarEmpresa.mutate({ empresaIds: [Number(id)], watched: false });
+      else if (fuente === "empresas") alternarEmpresa.mutate({ empresaIds: [Number(id)], watched: false });
       else if (fuente === "cuentas") altaCuenta.mutate(id);
       else altaFollow.mutate(id);
     },
@@ -196,8 +162,7 @@ export function useSeguimiento(
   const dejar = useCallback(
     (id: string) => {
       if (fuente === "favoritos") bajaFavorito.mutate(id);
-      else if (fuente === "empresas")
-        alternarEmpresa.mutate({ empresaIds: [Number(id)], watched: true });
+      else if (fuente === "empresas") alternarEmpresa.mutate({ empresaIds: [Number(id)], watched: true });
       else if (fuente === "cuentas") bajaCuenta.mutate(id);
       else bajaFollow.mutate(id);
     },

@@ -94,9 +94,7 @@ describe("useCalendarioView", () => {
   it("el conmutador cambia a publicaciones y pide la serie diaria", async () => {
     const { result, urls } = montar();
     act(() => result.current.setModo("publicaciones"));
-    await waitFor(() =>
-      expect(urls().some((u) => u.pathname === "/api/v1/analytics/trends")).toBe(true),
-    );
+    await waitFor(() => expect(urls().some((u) => u.pathname === "/api/v1/analytics/trends")).toBe(true));
     const trends = urls().find((u) => u.pathname === "/api/v1/analytics/trends")!;
     expect(trends.searchParams.get("group_by")).toBe("day");
   });

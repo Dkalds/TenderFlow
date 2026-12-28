@@ -82,12 +82,12 @@ export function FunnelPanel({
                     // La tasa va pegada a su etapa y no en una tarjeta aparte:
                     // sin el nombre del denominador al lado, un «58 %» suelto
                     // no dice sobre qué se mide.
-                    <span className="block truncate text-tf-micro text-muted-foreground">
+                    <span className="text-tf-micro text-muted-foreground block truncate">
                       {tasa} de las {etapa.sobre.nombre}
                     </span>
                   ) : null}
                 </div>
-                <div className="h-6 overflow-hidden rounded-md bg-secondary/60">
+                <div className="bg-secondary/60 h-6 overflow-hidden rounded-md">
                   {/* Sin transición: al cambiar de periodo la barra se pinta ya
                       en su valor (docs/frontend-motion.md, «Qué NO animar»). */}
                   <div
@@ -100,9 +100,7 @@ export function FunnelPanel({
                     style={{ width: `${Math.max(valor > 0 ? 2 : 0, (valor / max) * 100)}%` }}
                   />
                 </div>
-                <span className="tf-tnum text-right text-tf-meta font-semibold">
-                  {formatNumber(valor)}
-                </span>
+                <span className="tf-tnum text-tf-meta text-right font-semibold">{formatNumber(valor)}</span>
               </div>
             );
           })}

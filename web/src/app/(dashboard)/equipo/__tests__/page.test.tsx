@@ -85,21 +85,18 @@ describe("EquipoPage — enlace a una pestaña", () => {
 });
 
 describe("EquipoPage — pestaña Integraciones", () => {
-  it.each(["owner", "admin"])(
-    "un %s ve la pestaña y monta los webhooks del equipo",
-    async (role) => {
-      fijarRol(role);
-      render(<EquipoPage />);
+  it.each(["owner", "admin"])("un %s ve la pestaña y monta los webhooks del equipo", async (role) => {
+    fijarRol(role);
+    render(<EquipoPage />);
 
-      const pestana = screen.getByRole("tab", { name: "Integraciones" });
-      // Radix activa la pestaña en `mousedown`, no en `click`.
-      fireEvent.mouseDown(pestana);
-      // `findBy`: la vista entra por `next/dynamic`, así que no está montada en
-      // el mismo tick que el cambio de pestaña.
-      expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
-      expect(await screen.findByText("claves de la organización 21")).toBeInTheDocument();
-    },
-  );
+    const pestana = screen.getByRole("tab", { name: "Integraciones" });
+    // Radix activa la pestaña en `mousedown`, no en `click`.
+    fireEvent.mouseDown(pestana);
+    // `findBy`: la vista entra por `next/dynamic`, así que no está montada en
+    // el mismo tick que el cambio de pestaña.
+    expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
+    expect(await screen.findByText("claves de la organización 21")).toBeInTheDocument();
+  });
 
   it("una organización personal no ofrece claves de equipo: la API las rechaza", async () => {
     organizaciones.data = [{ id: 21, name: "Personal", role: "owner", is_personal: true }];
@@ -122,16 +119,13 @@ describe("EquipoPage — pestaña Integraciones", () => {
 describe("EquipoPage — pestaña Actividad (F4.5)", () => {
   // Un `member` también: el feed vivía sólo en Dirección (owner/admin) y el
   // backend ya lo acota por rol, así que la pantalla no tiene nada que ocultar.
-  it.each(["owner", "admin", "member"])(
-    "un %s ve el feed de la organización activa",
-    async (role) => {
-      fijarRol(role);
-      render(<EquipoPage />);
+  it.each(["owner", "admin", "member"])("un %s ve el feed de la organización activa", async (role) => {
+    fijarRol(role);
+    render(<EquipoPage />);
 
-      fireEvent.mouseDown(screen.getByRole("tab", { name: "Actividad" }));
-      expect(await screen.findByText("feed de la organización 21")).toBeInTheDocument();
-    },
-  );
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Actividad" }));
+    expect(await screen.findByText("feed de la organización 21")).toBeInTheDocument();
+  });
 });
 
 describe("EquipoPage — hidratación", () => {

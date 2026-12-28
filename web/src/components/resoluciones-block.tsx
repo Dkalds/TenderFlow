@@ -107,7 +107,7 @@ function FilaResolucion({ r }: { r: Schemas["ResolucionOut"] }) {
           href={pdf}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-tf-meta text-primary hover:underline"
+          className="text-tf-meta text-primary inline-flex items-center gap-1 hover:underline"
         >
           Ver resolución <ExternalLink className="h-3 w-3" aria-hidden="true" />
           <AvisoPestanaNueva />

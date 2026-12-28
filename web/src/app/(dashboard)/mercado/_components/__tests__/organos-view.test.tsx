@@ -112,9 +112,7 @@ const TIMEOUT_CASO = 30_000;
 
 /** URLs pedidas hasta ahora, en orden. */
 function urls(): string[] {
-  return (global.fetch as ReturnType<typeof vi.fn>).mock.calls.map(
-    (call) => String(call[0]),
-  );
+  return (global.fetch as ReturnType<typeof vi.fn>).mock.calls.map((call) => String(call[0]));
 }
 
 function urlDetalle(): string | undefined {
@@ -143,9 +141,11 @@ beforeEach(() => {
   mockFilterParams.mockReturnValue({});
   vi.stubGlobal(
     "fetch",
-    vi.fn<typeof fetch>().mockImplementation((input: RequestInfo | URL) =>
-      Promise.resolve(makeResponse(ES_DETALLE.test(String(input)) ? DETALLE : LISTA)),
-    ),
+    vi
+      .fn<typeof fetch>()
+      .mockImplementation((input: RequestInfo | URL) =>
+        Promise.resolve(makeResponse(ES_DETALLE.test(String(input)) ? DETALLE : LISTA)),
+      ),
   );
 });
 
@@ -168,68 +168,77 @@ afterEach(() => {
 });
 
 describe("Órganos — el ámbito llega a las dos peticiones", () => {
-  it("pide el ranking con el ámbito activo", async () => {
-    mockFilterParams.mockReturnValue({ tecnologia: "SAP" });
+  it(
+    "pide el ranking con el ámbito activo",
+    async () => {
+      mockFilterParams.mockReturnValue({ tecnologia: "SAP" });
 
-    renderPage();
+      renderPage();
 
-    await waitFor(() => expect(urls().length).toBeGreaterThan(0), { timeout: ESPERA_MS });
-    const url = new URL(urls()[0], "http://localhost");
-    expect(url.pathname).toBe("/api/v1/analytics/organos");
-    expect(url.searchParams.get("tecnologia")).toBe("SAP");
-  }, TIMEOUT_CASO);
+      await waitFor(() => expect(urls().length).toBeGreaterThan(0), { timeout: ESPERA_MS });
+      const url = new URL(urls()[0], "http://localhost");
+      expect(url.pathname).toBe("/api/v1/analytics/organos");
+      expect(url.searchParams.get("tecnologia")).toBe("SAP");
+    },
+    TIMEOUT_CASO,
+  );
 
-  it("pide el drill-down con el mismo ámbito que el ranking", async () => {
-    mockFilterParams.mockReturnValue({ tecnologia: "SAP", ccaa: "Madrid" });
+  it(
+    "pide el drill-down con el mismo ámbito que el ranking",
+    async () => {
+      mockFilterParams.mockReturnValue({ tecnologia: "SAP", ccaa: "Madrid" });
 
-    renderPage();
+      renderPage();
 
-    // La fila del listado completo lleva el nombre del órgano en su `title`.
-    fireEvent.click(await screen.findByRole("button", { name: "ORG A" }, { timeout: ESPERA_MS }));
+      // La fila del listado completo lleva el nombre del órgano en su `title`.
+      fireEvent.click(await screen.findByRole("button", { name: "ORG A" }, { timeout: ESPERA_MS }));
 
-    await waitFor(() => expect(urlDetalle()).toBeDefined(), { timeout: ESPERA_MS });
+      await waitFor(() => expect(urlDetalle()).toBeDefined(), { timeout: ESPERA_MS });
 
-    const detalle = new URL(urlDetalle()!, "http://localhost");
-    // El nombre viaja percent-encoded en el path, el ámbito en la query.
-    expect(detalle.pathname).toBe("/api/v1/analytics/organos/ORG%20A");
-    expect(detalle.searchParams.get("tecnologia")).toBe("SAP");
-    expect(detalle.searchParams.get("ccaa")).toBe("Madrid");
-  }, TIMEOUT_CASO);
+      const detalle = new URL(urlDetalle()!, "http://localhost");
+      // El nombre viaja percent-encoded en el path, el ámbito en la query.
+      expect(detalle.pathname).toBe("/api/v1/analytics/organos/ORG%20A");
+      expect(detalle.searchParams.get("tecnologia")).toBe("SAP");
+      expect(detalle.searchParams.get("ccaa")).toBe("Madrid");
+    },
+    TIMEOUT_CASO,
+  );
 
-  it("vuelve a pedir el drill-down cuando cambia el ámbito", async () => {
-    mockFilterParams.mockReturnValue({ tecnologia: "SAP" });
+  it(
+    "vuelve a pedir el drill-down cuando cambia el ámbito",
+    async () => {
+      mockFilterParams.mockReturnValue({ tecnologia: "SAP" });
 
-    const { rerenderPage } = renderPage();
+      const { rerenderPage } = renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: "ORG A" }, { timeout: ESPERA_MS }));
-    await waitFor(() => expect(urlDetalle()).toBeDefined(), { timeout: ESPERA_MS });
+      fireEvent.click(await screen.findByRole("button", { name: "ORG A" }, { timeout: ESPERA_MS }));
+      await waitFor(() => expect(urlDetalle()).toBeDefined(), { timeout: ESPERA_MS });
 
-    // Cambiar de tecnología no puede dejar el panel anterior en pantalla: los
-    // filtros forman parte de la key, así que la query se vuelve a pedir.
-    mockFilterParams.mockReturnValue({ tecnologia: "SALESFORCE" });
+      // Cambiar de tecnología no puede dejar el panel anterior en pantalla: los
+      // filtros forman parte de la key, así que la query se vuelve a pedir.
+      mockFilterParams.mockReturnValue({ tecnologia: "SALESFORCE" });
 
-    // El `act` asíncrono no es adorno. `rerender()` a secas sólo agota el
-    // trabajo **síncrono** de React: deja encolado el efecto con el que React
-    // Query monta el observador de la key nueva y lanza su fetch. Ese hueco se
-    // le da luego al `waitFor`… que en este montaje no llega a cerrarlo: envuelve
-    // su sondeo en su propio `act` y se queda esperando indefinidamente —el caso
-    // moría por timeout del test (30 s) sin llegar a evaluar su propia espera de
-    // 15 s, con duraciones medidas de 80 s y 167 s—. Con `await act` las
-    // microtareas del efecto corren aquí, y para cuando se mira `urls()` la
-    // petición del ámbito nuevo ya salió (medido: el caso pasa en ~0,5 s).
-    //
-    // No se relaja la aserción: la petición sigue teniendo que existir, con su
-    // path y su query. Lo que cambia es que se la espera donde se produce.
-    await act(async () => {
-      rerenderPage();
-    });
+      // El `act` asíncrono no es adorno. `rerender()` a secas sólo agota el
+      // trabajo **síncrono** de React: deja encolado el efecto con el que React
+      // Query monta el observador de la key nueva y lanza su fetch. Ese hueco se
+      // le da luego al `waitFor`… que en este montaje no llega a cerrarlo: envuelve
+      // su sondeo en su propio `act` y se queda esperando indefinidamente —el caso
+      // moría por timeout del test (30 s) sin llegar a evaluar su propia espera de
+      // 15 s, con duraciones medidas de 80 s y 167 s—. Con `await act` las
+      // microtareas del efecto corren aquí, y para cuando se mira `urls()` la
+      // petición del ámbito nuevo ya salió (medido: el caso pasa en ~0,5 s).
+      //
+      // No se relaja la aserción: la petición sigue teniendo que existir, con su
+      // path y su query. Lo que cambia es que se la espera donde se produce.
+      await act(async () => {
+        rerenderPage();
+      });
 
-    await waitFor(
-      () =>
-        expect(
-          urls().some((u) => ES_DETALLE.test(u) && u.includes("tecnologia=SALESFORCE")),
-        ).toBe(true),
-      { timeout: ESPERA_MS },
-    );
-  }, TIMEOUT_CASO);
+      await waitFor(
+        () => expect(urls().some((u) => ES_DETALLE.test(u) && u.includes("tecnologia=SALESFORCE"))).toBe(true),
+        { timeout: ESPERA_MS },
+      );
+    },
+    TIMEOUT_CASO,
+  );
 });

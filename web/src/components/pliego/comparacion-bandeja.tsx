@@ -50,25 +50,23 @@ export function BandejaComparacion() {
       <div
         role="region"
         aria-label="Expedientes para comparar"
-        className="fixed bottom-[calc(1rem+var(--alto-barra-inferior))] left-1/2 z-40 flex max-w-[calc(100vw-2rem-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] -translate-x-1/2 flex-wrap items-center gap-2 rounded-xl border border-border bg-popover px-3 py-2 shadow-md"
+        className="border-border bg-popover fixed bottom-[calc(1rem+var(--alto-barra-inferior))] left-1/2 z-40 flex max-w-[calc(100vw-2rem-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] -translate-x-1/2 flex-wrap items-center gap-2 rounded-xl border px-3 py-2 shadow-md"
       >
-        <span className="text-tf-meta font-medium text-muted-foreground">
+        <span className="text-tf-meta text-muted-foreground font-medium">
           Comparar {items.length}/{MAX_COMPARAR}
         </span>
         <ul className="flex flex-wrap gap-1.5">
           {items.map((item) => (
             <li
               key={item.id}
-              className="inline-flex max-w-52 items-center gap-1 rounded-md border border-divider bg-background px-2 py-0.5 text-tf-meta"
+              className="border-divider bg-background text-tf-meta inline-flex max-w-52 items-center gap-1 rounded-md border px-2 py-0.5"
             >
-              <span className="truncate">
-                {item.titulo ? truncate(item.titulo, 40) : item.id}
-              </span>
+              <span className="truncate">{item.titulo ? truncate(item.titulo, 40) : item.id}</span>
               <button
                 type="button"
                 onClick={() => quitar(item.id)}
                 aria-label={`Quitar ${item.titulo ?? item.id} de la comparación`}
-                className="tf-pressable grid h-5 w-5 place-items-center rounded-sm text-muted-foreground hover:text-foreground"
+                className="tf-pressable text-muted-foreground hover:text-foreground grid h-5 w-5 place-items-center rounded-sm"
               >
                 <X className="h-3 w-3" aria-hidden="true" />
               </button>
@@ -87,11 +85,11 @@ export function BandejaComparacion() {
         <DialogContent className="mx-4 max-h-[90vh] w-full max-w-6xl overflow-auto">
           <DialogTitle>Comparar fichas del pliego</DialogTitle>
           <DialogDescription>
-            Lo que cada pliego dice de cada familia, tal como se extrajo, sin resumir: la comparación
-            la haces tú. Para preguntar sobre los expedientes a la vez, el asistente.
+            Lo que cada pliego dice de cada familia, tal como se extrajo, sin resumir: la comparación la haces tú. Para
+            preguntar sobre los expedientes a la vez, el asistente.
           </DialogDescription>
           {abierta && <ComparacionFichasTabla ids={ids} etiquetas={etiquetas} />}
-          <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-divider pt-4">
+          <div className="border-divider mt-6 flex flex-wrap items-center gap-3 border-t pt-4">
             <Button size="sm" variant="outline" onClick={preguntar}>
               Preguntar al asistente sobre estos {ids.length} expedientes
             </Button>

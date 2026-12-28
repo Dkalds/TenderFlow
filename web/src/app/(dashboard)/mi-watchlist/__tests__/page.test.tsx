@@ -42,7 +42,7 @@ function jsonResponse(body: unknown, ok = true, status = 200) {
 function mockFetchRouter(handlers: {
   onPut?: (id: number, body: unknown) => void;
   onPost?: (body: Record<string, unknown>) => void;
-  rules?: typeof RULE[];
+  rules?: (typeof RULE)[];
   meta?: Record<string, unknown>;
 }) {
   const rules = handlers.rules ?? [RULE, RULE_NO_EMAIL];
@@ -203,10 +203,7 @@ describe("MiWatchlistPage — alta con vista previa de ruido (F5.5)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Añadir regla/ }));
     await waitFor(() =>
-      expect(registrarEvento).toHaveBeenCalledWith(
-        "regla_creada",
-        expect.objectContaining({ ruido_avisado: "si" }),
-      ),
+      expect(registrarEvento).toHaveBeenCalledWith("regla_creada", expect.objectContaining({ ruido_avisado: "si" })),
     );
 
     registrarEvento.mockClear();

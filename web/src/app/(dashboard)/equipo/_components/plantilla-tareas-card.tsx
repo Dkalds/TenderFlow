@@ -31,9 +31,9 @@ export function PlantillaTareasCard({ organizationId }: { organizationId: number
   return (
     <Panel>
       <PanelTitle title="Tareas al preparar una oferta" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
-        Cuando una oportunidad pasa a «Preparando oferta» se crean estas tareas, una sola vez. El plazo se cuenta
-        en días antes de la fecha límite del expediente.
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        Cuando una oportunidad pasa a «Preparando oferta» se crean estas tareas, una sola vez. El plazo se cuenta en
+        días antes de la fecha límite del expediente.
       </p>
       {isLoading ? (
         <Skeleton className="h-32 w-full" />
@@ -63,7 +63,7 @@ function LecturaPlantilla({ plantilla }: { plantilla: PlantillaTareas }) {
     );
   }
   return (
-    <ol className="list-decimal space-y-1 pl-5 text-tf-body">
+    <ol className="text-tf-body list-decimal space-y-1 pl-5">
       {tareas.map((tarea, i) => (
         <li key={`${i}-${tarea.titulo}`}>
           {tarea.titulo}
@@ -78,13 +78,7 @@ function LecturaPlantilla({ plantilla }: { plantilla: PlantillaTareas }) {
   );
 }
 
-function EditorPlantilla({
-  organizationId,
-  plantilla,
-}: {
-  organizationId: number;
-  plantilla: PlantillaTareas;
-}) {
+function EditorPlantilla({ organizationId, plantilla }: { organizationId: number; plantilla: PlantillaTareas }) {
   const max = plantilla.max_tareas ?? 20;
   const [filas, setFilas] = React.useState<FilaPlantilla[]>(() => tareasAFilas(plantilla.tareas ?? []));
   const [error, setError] = React.useState<string | null>(null);
@@ -119,7 +113,11 @@ function EditorPlantilla({
         <ol className="space-y-2">
           {filas.map((fila, i) => (
             <li key={i} className="flex flex-wrap items-end gap-2">
-              <Field label={`Tarea ${i + 1}`} htmlFor={`plantilla-${organizationId}-${i}-titulo`} className="min-w-56 flex-1">
+              <Field
+                label={`Tarea ${i + 1}`}
+                htmlFor={`plantilla-${organizationId}-${i}-titulo`}
+                className="min-w-56 flex-1"
+              >
                 <Input
                   id={`plantilla-${organizationId}-${i}-titulo`}
                   value={fila.titulo}

@@ -44,10 +44,10 @@ describe("CreateForm (webhooks)", () => {
     expect(mutate).not.toHaveBeenCalled();
   });
 
-  it("sin eventos elegidos pide todos (\"*\") y entrega el secreto al crear", async () => {
+  it('sin eventos elegidos pide todos ("*") y entrega el secreto al crear', async () => {
     const onCreated = vi.fn();
-    mutate.mockImplementation((_body, opciones: { onSuccess: (r: { secret: string }) => void }) =>
-      opciones.onSuccess({ secret: "s3cr3t" }), // pragma: allowlist secret
+    mutate.mockImplementation(
+      (_body, opciones: { onSuccess: (r: { secret: string }) => void }) => opciones.onSuccess({ secret: "s3cr3t" }), // pragma: allowlist secret
     );
     render(<CreateForm organizationId={7} onCreated={onCreated} />);
 

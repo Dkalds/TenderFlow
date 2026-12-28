@@ -72,7 +72,7 @@ export function OrganosMapa({
             medianaImporte={medianas.importe}
             onOrganoClick={onOrganoClick}
           />
-          <ul className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-tf-micro text-muted-foreground">
+          <ul className="text-tf-micro text-muted-foreground mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
             <li className="flex items-center gap-1.5">
               <svg aria-hidden="true" className="h-2.5 w-2.5 flex-none" viewBox="0 0 10 10">
                 <circle cx="5" cy="5" r="5" fill={CHART_SERIES[0]} />

@@ -60,9 +60,7 @@ export async function CoberturaDeclarada() {
           <h2 id="fuentes-declaradas" className={TITULO_SECCION}>
             {FUENTES.titulo}
           </h2>
-          <p className="text-muted-foreground mt-3 max-w-[68ch] text-sm leading-relaxed">
-            {FUENTES.introduccion}
-          </p>
+          <p className="text-muted-foreground mt-3 max-w-[68ch] text-sm leading-relaxed">{FUENTES.introduccion}</p>
 
           <ul className="mt-8">
             {cobertura.fuentes.map((fuente) => (
@@ -100,9 +98,7 @@ export async function CoberturaDeclarada() {
           <h2 id="fuera-de-alcance" className={TITULO_SECCION}>
             {EXCLUSIONES.titulo}
           </h2>
-          <p className="text-muted-foreground mt-3 max-w-[68ch] text-sm leading-relaxed">
-            {EXCLUSIONES.introduccion}
-          </p>
+          <p className="text-muted-foreground mt-3 max-w-[68ch] text-sm leading-relaxed">{EXCLUSIONES.introduccion}</p>
           {/* La vía de entrada la declara el backend junto a las exclusiones:
               es parte de la decisión, no del envoltorio de esta página. */}
           <p className="mt-3 max-w-[68ch] text-sm leading-relaxed font-medium">{cobertura.via_de_entrada}</p>

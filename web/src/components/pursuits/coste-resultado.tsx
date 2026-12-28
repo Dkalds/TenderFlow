@@ -96,10 +96,10 @@ export function CosteResultado({ coste, desfasado }: { coste: CosteOferta; desfa
 
         {margenes.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="w-full text-tf-body">
+            <table className="text-tf-body w-full">
               <caption className="sr-only">Margen a cada precio, sin IVA</caption>
               <thead>
-                <tr className="border-b border-divider">
+                <tr className="border-divider border-b">
                   <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3 text-left")}>
                     Precio
                   </th>
@@ -124,7 +124,7 @@ export function CosteResultado({ coste, desfasado }: { coste: CosteOferta; desfa
                     <tr
                       key={`${m.origen}-${m.baja}`}
                       className={cn(
-                        "border-b border-divider-subtle last:border-b-0",
+                        "border-divider-subtle border-b last:border-b-0",
                         m.origen === "oferta_prevista" && "bg-muted/40 font-medium",
                       )}
                     >
@@ -137,14 +137,14 @@ export function CosteResultado({ coste, desfasado }: { coste: CosteOferta; desfa
                       >
                         {PRECIO[m.origen]}
                         {m.baja != null && (
-                          <span className="block text-tf-meta font-normal text-muted-foreground md:hidden">
+                          <span className="text-tf-meta text-muted-foreground block font-normal md:hidden">
                             {pct(m.baja)} de baja
                           </span>
                         )}
                       </th>
                       <td className="tf-tnum px-3 py-1.5 text-right max-md:hidden">{pct(m.baja)}</td>
                       <td className="tf-tnum px-1.5 py-1.5 text-right md:px-3">{formatCurrency(m.precio_eur)}</td>
-                      <td className={cn("tf-tnum px-1.5 md:px-3 py-1.5 text-right", pierde && "text-destructive")}>
+                      <td className={cn("tf-tnum px-1.5 py-1.5 text-right md:px-3", pierde && "text-destructive")}>
                         {formatCurrency(m.margen_eur)}
                       </td>
                       <td className={cn("tf-tnum py-1.5 pl-1.5 text-right md:pl-3", pierde && "text-destructive")}>

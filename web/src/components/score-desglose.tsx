@@ -72,13 +72,7 @@ export interface ScoreDesgloseProps {
   afinidadOrigen?: string | null;
 }
 
-export function ScoreDesglose({
-  desglose,
-  pesos,
-  riesgos,
-  explicacion,
-  afinidadOrigen,
-}: ScoreDesgloseProps) {
+export function ScoreDesglose({ desglose, pesos, riesgos, explicacion, afinidadOrigen }: ScoreDesgloseProps) {
   const filas = filasDesglose(desglose, pesos);
   const frases = explicacion ?? [];
   const origenTexto = afinidadOrigen ? AFINIDAD_ORIGEN_TEXTO[afinidadOrigen] : undefined;
@@ -86,11 +80,7 @@ export function ScoreDesglose({
   if (filas.length === 0 && frases.length === 0) {
     // "Sin desglose" y no una lista vacía: el hueco silencioso se lee como que
     // la pieza está rota, no como que este expediente no tiene detalle.
-    return (
-      <p className="text-tf-meta text-muted-foreground">
-        Este expediente no trae desglose de puntuación.
-      </p>
-    );
+    return <p className="text-tf-meta text-muted-foreground">Este expediente no trae desglose de puntuación.</p>;
   }
 
   return (
@@ -98,8 +88,8 @@ export function ScoreDesglose({
       {frases.length > 0 && (
         <ul
           className={cn(
-            "flex flex-col gap-1 text-tf-meta leading-snug text-foreground/85",
-            filas.length > 0 && "mb-1 border-b border-divider pb-2",
+            "text-tf-meta text-foreground/85 flex flex-col gap-1 leading-snug",
+            filas.length > 0 && "border-divider mb-1 border-b pb-2",
           )}
         >
           {frases.map((frase) => (
@@ -123,14 +113,14 @@ export function ScoreDesglose({
               aria-valuemin={0}
               aria-valuemax={maximo ?? 100}
               aria-label={`Puntuación ${nombre}`}
-              className="block h-1.5 w-full rounded-full bg-muted-foreground/15"
+              className="bg-muted-foreground/15 block h-1.5 w-full rounded-full"
             >
               <rect width={`${parte * 100}%`} height="100%" className="fill-primary" />
             </svg>
           )}
-          <span className="tf-tnum min-w-[52px] text-right text-tf-micro font-medium">
+          <span className="tf-tnum text-tf-micro min-w-[52px] text-right font-medium">
             {cifra(puntos)}
-            {maximo != null && <span className="font-normal text-muted-foreground"> de {maximo}</span>}
+            {maximo != null && <span className="text-muted-foreground font-normal"> de {maximo}</span>}
           </span>
         </div>
       ))}
@@ -138,7 +128,7 @@ export function ScoreDesglose({
       {origenTexto && (
         // Bajo las barras y antes de los avisos: es una nota sobre una de las
         // dimensiones, no una dimensión más ni una alerta.
-        <p data-slot="afinidad-origen" className="text-tf-micro leading-snug text-muted-foreground">
+        <p data-slot="afinidad-origen" className="text-tf-micro text-muted-foreground leading-snug">
           {origenTexto}
         </p>
       )}

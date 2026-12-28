@@ -56,7 +56,7 @@ export function FichaDescripcion({
       </SectionTitle>
       <p
         className={cn(
-          "whitespace-pre-wrap text-tf-body leading-relaxed text-muted-foreground text-pretty",
+          "text-tf-body text-muted-foreground leading-relaxed text-pretty whitespace-pre-wrap",
           larga && !abierta && "line-clamp-4",
         )}
       >
@@ -67,7 +67,7 @@ export function FichaDescripcion({
           type="button"
           aria-expanded={abierta}
           onClick={() => setAbierta((valor) => !valor)}
-          className="mt-1 rounded-sm text-tf-meta font-medium text-primary transition-colors hover:text-foreground"
+          className="text-tf-meta text-primary hover:text-foreground mt-1 rounded-sm font-medium transition-colors"
         >
           {abierta ? "Mostrar menos" : "Leer completa"}
         </button>
@@ -90,7 +90,7 @@ export function FichaFuente({ licitacion: l, className }: { licitacion: Licitaci
         href={enlace}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex items-center gap-1.5 text-tf-body font-medium"
+        className="text-tf-body inline-flex items-center gap-1.5 font-medium"
       >
         {fuenteLinkLabel(l.fuente, enlace)} <ExternalLink className="h-3 w-3" aria-hidden="true" />
         <AvisoPestanaNueva />

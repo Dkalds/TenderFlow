@@ -29,7 +29,7 @@ export function SelectorEtiqueta({
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger
-        className={cn("h-7 w-44 text-tf-meta", className)}
+        className={cn("text-tf-meta h-7 w-44", className)}
         aria-label={alcance ? `Filtrar por etiqueta ${alcance}` : "Filtrar por etiqueta"}
       >
         <SelectValue />

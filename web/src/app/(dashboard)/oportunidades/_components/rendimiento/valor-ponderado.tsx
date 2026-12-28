@@ -21,16 +21,13 @@ import { formatCompactCurrency, formatNumber } from "@/lib/utils";
 export function ValorPonderado({ metrics }: { metrics: PursuitMetrics }) {
   return (
     <Panel>
-      <PanelTitle
-        title="Valor ponderado del pipeline"
-        hint="Oportunidades abiertas en la ventana"
-      />
+      <PanelTitle title="Valor ponderado del pipeline" hint="Oportunidades abiertas en la ventana" />
       <p className="tf-tnum text-tf-title leading-none font-semibold">
         {formatCompactCurrency(metrics.pipeline_value_eur)}
       </p>
-      <p className="mt-1.5 text-tf-micro leading-normal text-muted-foreground">
-        Importe de cada oportunidad abierta por la probabilidad de su etapa: el precio ofertado si
-        lo hay y, si no, el de licitación. Es un supuesto, no una previsión de cobro.
+      <p className="text-tf-micro text-muted-foreground mt-1.5 leading-normal">
+        Importe de cada oportunidad abierta por la probabilidad de su etapa: el precio ofertado si lo hay y, si no, el
+        de licitación. Es un supuesto, no una previsión de cobro.
         {metrics.pipeline_sin_importe > 0
           ? ` ${formatNumber(metrics.pipeline_sin_importe)} sin importe publicado no cuentan.`
           : null}

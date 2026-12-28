@@ -9,12 +9,7 @@ import { CONSOLE_SPACES } from "@/lib/console-spaces";
 import { TableroFiltros } from "./_components/tablero-filtros";
 import TableroView from "./_components/tablero-view";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
-import {
-  escribirFiltros,
-  FILTROS_VACIOS,
-  filtrosDeUrl,
-  type FiltrosTablero,
-} from "./_lib/filtros-tablero";
+import { escribirFiltros, FILTROS_VACIOS, filtrosDeUrl, type FiltrosTablero } from "./_lib/filtros-tablero";
 
 /**
  * Oportunidades — el espacio de ejecución, con las tres preguntas sobre las
@@ -75,11 +70,7 @@ export default function OportunidadesPage() {
       spaceKey="oportunidades"
       view={view}
       onViewChange={setView}
-      actions={
-        esTablero ? (
-          <TableroFiltros filtros={filtros} onCambiar={cambiarFiltros} />
-        ) : undefined
-      }
+      actions={esTablero ? <TableroFiltros filtros={filtros} onCambiar={cambiarFiltros} /> : undefined}
       // Sin relleno ni scroll propio sólo en el tablero: sus columnas hacen
       // su propio scroll. Cartera y Rendimiento son paneles normales.
       bleed={esTablero}

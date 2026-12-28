@@ -39,9 +39,9 @@ import { RadarEsqueleto } from "./radar-esqueleto";
 /** La fecha prevista, o el hueco declarado. Nunca una estimación. */
 function FechaPrevista({ iso }: { iso: string | null | undefined }) {
   if (!iso) {
-    return <span className="text-tf-micro font-medium text-muted-foreground">Sin fecha</span>;
+    return <span className="text-tf-micro text-muted-foreground font-medium">Sin fecha</span>;
   }
-  return <span className="tf-tnum text-tf-meta font-semibold text-foreground">{formatFechaExpediente(iso)}</span>;
+  return <span className="tf-tnum text-tf-meta text-foreground font-semibold">{formatFechaExpediente(iso)}</span>;
 }
 
 function ProximaFila({ item }: { item: RadarProxima }) {
@@ -52,7 +52,7 @@ function ProximaFila({ item }: { item: RadarProxima }) {
   return (
     <div
       className={cn(
-        "relative flex flex-col gap-2 border-b border-divider-subtle px-3 py-3 transition-colors md:px-3.5",
+        "border-divider-subtle relative flex flex-col gap-2 border-b px-3 py-3 transition-colors md:px-3.5",
         "hover:bg-primary-hover has-[a:focus-visible]:bg-primary-hover has-[a:active]:bg-primary-selected has-[a:active]:duration-0",
         "lg:grid lg:grid-cols-[132px_1fr_176px_108px_120px] lg:items-center lg:gap-3 lg:px-3.5 lg:py-2.5",
       )}
@@ -63,7 +63,7 @@ function ProximaFila({ item }: { item: RadarProxima }) {
       <EnlaceFicha
         idExterno={item.id_externo}
         aria-label={item.titulo ?? item.id_externo}
-        className="focus-visible:ring-ring absolute inset-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:outline-none"
+        className="focus-visible:ring-ring absolute inset-0 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
       />
       <span className="relative z-10 flex flex-none items-center gap-1.5">
         <Badge variant="info" size="sm">
@@ -76,18 +76,14 @@ function ProximaFila({ item }: { item: RadarProxima }) {
       </span>
 
       <span className="min-w-0">
-        <span className="block line-clamp-2 text-tf-body font-medium lg:line-clamp-1">
-          {item.titulo ?? "—"}
-        </span>
-        <span className="mt-0.5 block truncate text-tf-micro text-muted-foreground">
+        <span className="text-tf-body line-clamp-2 block font-medium lg:line-clamp-1">{item.titulo ?? "—"}</span>
+        <span className="text-tf-micro text-muted-foreground mt-0.5 block truncate">
           <span className="font-mono">{codigos}</span>
           {item.ccaa ? <> · {item.ccaa}</> : null}
         </span>
       </span>
 
-      <span className="min-w-0 truncate text-tf-meta text-muted-foreground">
-        {item.organo_contratacion ?? "—"}
-      </span>
+      <span className="text-tf-meta text-muted-foreground min-w-0 truncate">{item.organo_contratacion ?? "—"}</span>
 
       <span className="tf-tnum text-tf-body font-semibold lg:text-right">{formatCompactCurrency(item.importe)}</span>
 
@@ -111,11 +107,11 @@ function ProximasCabecera({ consola }: { consola: RadarProximasConsola }) {
   const { total, conFechaPrevista, truncadas, estados } = consola;
 
   return (
-    <div className="flex-none border-b border-divider bg-card px-3 py-2 md:px-3.5">
+    <div className="border-divider bg-card flex-none border-b px-3 py-2 md:px-3.5">
       <p className="text-tf-meta text-muted-foreground">
-        Compras que el órgano ya ha anunciado y que <strong className="font-semibold">todavía
-        no han salido a licitación</strong>: aún no hay plazo al que presentarse, pero sirve para
-        llegar antes al pliego.
+        Compras que el órgano ya ha anunciado y que{" "}
+        <strong className="font-semibold">todavía no han salido a licitación</strong>: aún no hay plazo al que
+        presentarse, pero sirve para llegar antes al pliego.
         {/* Los estados que definen la bandeja llegan con la respuesta y se
             enseñan tal cual: la pantalla no da por hecho cuáles son, y si
             cambian, esta línea cambia con ellos. */}
@@ -123,7 +119,7 @@ function ProximasCabecera({ consola }: { consola: RadarProximasConsola }) {
           <>
             {" "}
             Estados:{" "}
-            <span className="font-medium text-foreground">
+            <span className="text-foreground font-medium">
               {estados.map((codigo) => estadoLabel(codigo)).join(" · ")}
             </span>
             , solo abiertos.
@@ -131,13 +127,12 @@ function ProximasCabecera({ consola }: { consola: RadarProximasConsola }) {
         )}
       </p>
       {total != null && total > 0 && conFechaPrevista != null && (
-        <p className="mt-1 text-tf-micro text-muted-foreground">
+        <p className="text-tf-micro text-muted-foreground mt-1">
           <span className="tf-tnum">
             {conFechaPrevista} de {total}
           </span>{" "}
-          traen fecha prevista publicada; el resto salen «sin fecha». Es la fecha de inicio
-          previsto del contrato, la única que se publica antes del pliego, y no se estima cuando
-          falta.
+          traen fecha prevista publicada; el resto salen «sin fecha». Es la fecha de inicio previsto del contrato, la
+          única que se publica antes del pliego, y no se estima cuando falta.
           {truncadas > 0 && <> Se muestran las {total - truncadas} primeras.</>}
         </p>
       )}

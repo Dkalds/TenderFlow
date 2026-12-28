@@ -121,20 +121,14 @@ export default function PublicoLayout({ children }: { children: React.ReactNode 
             {/* Estos dos enlaces son la vía por la que la superficie de datos
               recibe autoridad interna. Sin ellos los hubs solo existen en el
               sitemap: rastreables, pero sin nada que los respalde. */}
-            <nav
-              aria-label="Secciones"
-              className="flex w-full items-center gap-5 text-sm sm:mr-auto sm:w-auto"
-            >
+            <nav aria-label="Secciones" className="flex w-full items-center gap-5 text-sm sm:mr-auto sm:w-auto">
               <Link
                 href="/licitaciones"
                 className="text-muted-foreground hover:text-foreground transition-colors duration-150"
               >
                 Licitaciones
               </Link>
-              <Link
-                href="/cpv"
-                className="text-muted-foreground hover:text-foreground transition-colors duration-150"
-              >
+              <Link href="/cpv" className="text-muted-foreground hover:text-foreground transition-colors duration-150">
                 Por CPV
               </Link>
             </nav>

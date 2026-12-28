@@ -213,7 +213,11 @@ test.describe("Móvil (375×812)", () => {
     await expect(fila).toBeVisible({ timeout: 20_000 });
     const desborde = await page
       .locator("#main-content table")
-      .evaluate((tabla) => (tabla.parentElement?.parentElement?.scrollWidth ?? 0) - (tabla.parentElement?.parentElement?.clientWidth ?? 0));
+      .evaluate(
+        (tabla) =>
+          (tabla.parentElement?.parentElement?.scrollWidth ?? 0) -
+          (tabla.parentElement?.parentElement?.clientWidth ?? 0),
+      );
     expect(desborde).toBeLessThanOrEqual(1);
     const caja = await fila.boundingBox();
     expect(caja!.x + caja!.width).toBeLessThanOrEqual(MOVIL.width + 1);
@@ -258,9 +262,7 @@ test.describe("Móvil (375×812)", () => {
     // El contenedor con scroll de la aplicación (`<main id="main-content">`) y,
     // por último, el documento: aquí caía la cabecera de columnas, que vivía
     // fuera de la lista.
-    const desbordeMain = await page
-      .locator("#main-content")
-      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    const desbordeMain = await page.locator("#main-content").evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(desbordeMain).toBeLessThanOrEqual(1);
 
     const desbordeDocumento = await page.evaluate(
@@ -432,13 +434,9 @@ test.describe("Tableta vertical (768×1024)", () => {
 
     // La lista primero, como en móvil: es `overflow-y-auto`, así que lo que
     // desborde dentro se queda ahí y `#main-content` no lo vería.
-    const lista = await page
-      .locator('[data-slot="radar-lista"]')
-      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    const lista = await page.locator('[data-slot="radar-lista"]').evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(lista).toBeLessThanOrEqual(1);
-    const main = await page
-      .locator("#main-content")
-      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    const main = await page.locator("#main-content").evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(main).toBeLessThanOrEqual(1);
     await expectDocumentFits(page);
 
@@ -538,14 +536,12 @@ test.describe("Portátil (1366×768)", () => {
 
     // Que quepa no puede ser a costa de partir la acción principal: con 95 px
     // su texto iba en dos líneas dentro de un botón de 34 de alto.
-    const lineasAbrir = await acciones
-      .getByRole("button", { name: "Abrir oportunidad" })
-      .evaluate((el) => {
-        const texto = [...el.childNodes].find((nodo) => nodo.nodeType === Node.TEXT_NODE && nodo.textContent?.trim());
-        const rango = document.createRange();
-        rango.selectNodeContents(texto!);
-        return rango.getClientRects().length;
-      });
+    const lineasAbrir = await acciones.getByRole("button", { name: "Abrir oportunidad" }).evaluate((el) => {
+      const texto = [...el.childNodes].find((nodo) => nodo.nodeType === Node.TEXT_NODE && nodo.textContent?.trim());
+      const rango = document.createRange();
+      rango.selectNodeContents(texto!);
+      return rango.getClientRects().length;
+    });
     expect(lineasAbrir).toBe(1);
 
     // La fila «Más tarde», en una línea: «Posponer» caía solo a la siguiente,
@@ -560,11 +556,11 @@ test.describe("Portátil (1366×768)", () => {
         .map((hijo) => hijo.getBoundingClientRect().width.toFixed(1))
         .join(" + "),
     );
-    expect(Math.abs(posponer!.y - silenciar!.y), `«Más tarde» mide ${anchos} px, más los huecos`).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(posponer!.y - silenciar!.y), `«Más tarde» mide ${anchos} px, más los huecos`).toBeLessThanOrEqual(
+      0.5,
+    );
 
-    const desbordeMain = await page
-      .locator("#main-content")
-      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    const desbordeMain = await page.locator("#main-content").evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(desbordeMain).toBeLessThanOrEqual(1);
 
     const documento = await page.evaluate(() => ({
@@ -609,8 +605,7 @@ test.describe("Escritorio (1440×900)", () => {
   // la cabecera o el rail bajaba la página entera en la primera visita. Por eso
   // las medidas de alto de escritorio se hacían en Mi Watchlist, que no aplica
   // el ámbito. Cada test comprueba que la franja está: sin ella pasaría en vacío.
-  const franjaDePrimerUso = (page: import("@playwright/test").Page) =>
-    page.locator('[data-slot="ambito-intro"]');
+  const franjaDePrimerUso = (page: import("@playwright/test").Page) => page.locator('[data-slot="ambito-intro"]');
   // Que existan las filas del seed, no que se vean: la columna del título de
   // la tabla de publicaciones puede medir 0 px (ver el Resumen móvil).
   const filasDelResumen = (page: import("@playwright/test").Page) =>

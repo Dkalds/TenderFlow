@@ -144,8 +144,6 @@ describe("PrediccionBajaBlock", () => {
     renderWithData("L4", { licitacion_id: "L4", baja_real: 0.2, importe_adjudicado: 40000 });
     expect(screen.getByText("Baja real")).toBeInTheDocument();
     expect(screen.getByText("20,0%")).toBeInTheDocument();
-    expect(
-      screen.getByText("Sin estimación del modelo previa a la adjudicación."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Sin estimación del modelo previa a la adjudicación.")).toBeInTheDocument();
   });
 });

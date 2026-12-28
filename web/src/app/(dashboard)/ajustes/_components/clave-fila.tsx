@@ -76,7 +76,7 @@ export function ClaveFila({
   return (
     <li className="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
       <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-2 text-tf-body font-medium">
+        <p className="text-tf-body flex flex-wrap items-center gap-2 font-medium">
           {clave.name || `Clave ${clave.id}`}
           <Badge variant="secondary" size="sm">
             {LIMITES[clave.tier] ?? clave.tier}
@@ -87,7 +87,7 @@ export function ClaveFila({
             </Badge>
           )}
         </p>
-        <p className="mt-1 text-tf-meta text-muted-foreground">{detalle(clave, estado)}</p>
+        <p className="text-tf-meta text-muted-foreground mt-1">{detalle(clave, estado)}</p>
         {children}
       </div>
       {estado === "viva" && (

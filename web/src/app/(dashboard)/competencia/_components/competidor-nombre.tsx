@@ -23,7 +23,13 @@ function agrupacion(c: Competitor): { etiqueta: string; detalle: string } {
   const variantes = c.nombres_variantes?.length ?? 0;
   const identidades = c.empresa_ids?.length ?? 0;
   const etiqueta =
-    cifs > 1 ? `${cifs} CIF` : variantes > 1 ? `${variantes} nombres` : identidades > 1 ? `${identidades} identidades` : "Agrupada";
+    cifs > 1
+      ? `${cifs} CIF`
+      : variantes > 1
+        ? `${variantes} nombres`
+        : identidades > 1
+          ? `${identidades} identidades`
+          : "Agrupada";
   const detalle = [
     variantes > 0 ? `${variantes} variantes de nombre` : null,
     cifs > 0 ? `${cifs} CIF` : null,
@@ -53,7 +59,7 @@ export function CompetidorNombre({
         type="button"
         aria-pressed={abierta}
         className={cn(
-          "min-w-0 cursor-pointer truncate text-left font-medium transition-colors hover:text-primary",
+          "hover:text-primary min-w-0 cursor-pointer truncate text-left font-medium transition-colors",
           abierta && "text-primary",
         )}
         onClick={() => onAbrir(c.nombre)}
@@ -63,7 +69,7 @@ export function CompetidorNombre({
       {vigilada && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <span className="inline-flex shrink-0 text-primary">
+            <span className="text-primary inline-flex shrink-0">
               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="sr-only">La vigilas</span>
             </span>

@@ -63,14 +63,11 @@ describe("títulos de documento del dashboard", () => {
     expect(rutas.length).toBeGreaterThanOrEqual(CONSOLE_SPACES.length);
   });
 
-  it.each(CONSOLE_SPACES.map((espacio) => espacio.slug))(
-    "el espacio /%s existe como ruta",
-    (slug) => {
-      // La otra dirección del recorrido: el rail enlaza a estos catorce slugs,
-      // así que ninguno puede quedarse sin `page.tsx` propio.
-      expect(rutas).toContain(slug);
-    },
-  );
+  it.each(CONSOLE_SPACES.map((espacio) => espacio.slug))("el espacio /%s existe como ruta", (slug) => {
+    // La otra dirección del recorrido: el rail enlaza a estos catorce slugs,
+    // así que ninguno puede quedarse sin `page.tsx` propio.
+    expect(rutas).toContain(slug);
+  });
 
   it.each(rutas)("/%s declara metadata.title", (ruta) => {
     expect(declaraTitulo(ruta)).toBe(true);

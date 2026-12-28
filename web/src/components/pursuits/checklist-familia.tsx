@@ -21,18 +21,11 @@ import { ExternalLink } from "lucide-react";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { EnlaceIr } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
-import type {
-  ChecklistFamiliaResultado,
-  ChecklistItem,
-  ChecklistVeredicto,
-} from "@/hooks/use-pursuit-checklist";
+import type { ChecklistFamiliaResultado, ChecklistItem, ChecklistVeredicto } from "@/hooks/use-pursuit-checklist";
 import type { DocumentoSummary } from "@/lib/api-types";
 import { urlHttp } from "@/lib/url-http";
 
-const VEREDICTO_BADGE: Record<
-  ChecklistVeredicto,
-  { label: string; variant: "success" | "destructive" | "neutral" }
-> = {
+const VEREDICTO_BADGE: Record<ChecklistVeredicto, { label: string; variant: "success" | "destructive" | "neutral" }> = {
   cumple: { label: "Cumple", variant: "success" },
   no_cumple: { label: "No cumple", variant: "destructive" },
   desconocido: { label: "Desconocido", variant: "neutral" },
@@ -108,29 +101,21 @@ function citaPresentation(
   };
 }
 
-function ChecklistItemRow({
-  item,
-  docsById,
-}: {
-  item: ChecklistItem;
-  docsById: Map<number, DocumentoSummary>;
-}) {
+function ChecklistItemRow({ item, docsById }: { item: ChecklistItem; docsById: Map<number, DocumentoSummary> }) {
   const veredicto = veredictoDeItem(item);
   const evidencia = item.evidencia ?? [];
   const degradado = veredicto !== item.veredicto;
 
   return (
-    <li className="rounded-md border border-divider bg-background p-3">
+    <li className="border-divider bg-background rounded-md border p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="min-w-0 text-tf-body font-medium leading-snug">{item.requisito}</p>
+        <p className="text-tf-body min-w-0 leading-snug font-medium">{item.requisito}</p>
         <VeredictoBadge veredicto={veredicto} />
       </div>
 
-      <p className="mt-1.5 text-tf-meta leading-relaxed text-muted-foreground">
-        {degradado ? SIN_CITA : item.motivo}
-      </p>
+      <p className="text-tf-meta text-muted-foreground mt-1.5 leading-relaxed">{degradado ? SIN_CITA : item.motivo}</p>
 
-      <p className="mt-1.5 text-tf-meta leading-relaxed">
+      <p className="text-tf-meta mt-1.5 leading-relaxed">
         <span className="text-muted-foreground">Dato de la organización: </span>
         {item.dato_organizacion ? (
           <span className="font-medium">{item.dato_organizacion}</span>
@@ -140,11 +125,11 @@ function ChecklistItemRow({
       </p>
 
       {evidencia.length > 0 ? (
-        <details className="mt-2 text-tf-meta">
-          <summary className="cursor-pointer font-medium text-primary hover:underline">
+        <details className="text-tf-meta mt-2">
+          <summary className="text-primary cursor-pointer font-medium hover:underline">
             {evidencia.length} cita{evidencia.length === 1 ? "" : "s"} del pliego
           </summary>
-          <ul className="mt-2 space-y-2 border-l border-divider pl-3">
+          <ul className="border-divider mt-2 space-y-2 border-l pl-3">
             {evidencia.map((cita, index) => {
               const fuente = citaPresentation(cita.documento_id, cita.page_number, docsById);
               return (
@@ -154,30 +139,28 @@ function ChecklistItemRow({
                       href={fuente.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                      className="text-primary inline-flex items-center gap-1 font-medium hover:underline"
                     >
                       {fuente.label}
                       <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                       <AvisoPestanaNueva />
                     </a>
                   ) : (
-                    <p className="font-medium text-muted-foreground">{fuente.label}</p>
+                    <p className="text-muted-foreground font-medium">{fuente.label}</p>
                   )}
-                  <blockquote className="mt-1 leading-relaxed text-foreground/85">
-                    «{cita.quote}»
-                  </blockquote>
+                  <blockquote className="text-foreground/85 mt-1 leading-relaxed">«{cita.quote}»</blockquote>
                 </li>
               );
             })}
           </ul>
         </details>
       ) : plataforma(item.fuente) ? (
-        <p className="mt-2 text-tf-meta leading-relaxed text-muted-foreground">
-          Requisito de la publicación oficial en {plataforma(item.fuente)}: no sale del pliego, así que no lleva
-          cita de página.
+        <p className="text-tf-meta text-muted-foreground mt-2 leading-relaxed">
+          Requisito de la publicación oficial en {plataforma(item.fuente)}: no sale del pliego, así que no lleva cita de
+          página.
         </p>
       ) : (
-        <p className="mt-2 text-tf-meta leading-relaxed text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mt-2 leading-relaxed">
           Sin cita del pliego para este requisito.
         </p>
       )}
@@ -204,15 +187,15 @@ export function ChecklistFamilia({
     // etiquetas de colores. `abierta` no cambia entre renders, así que React
     // no vuelve a tocar el atributo y plegarla a mano se respeta. Las citas
     // del pliego sí van plegadas, como en la pestaña Pliego.
-    <details open={abierta} className="rounded-xl border border-divider bg-card px-3 py-2.5">
+    <details open={abierta} className="border-divider bg-card rounded-xl border px-3 py-2.5">
       <summary className="flex cursor-pointer flex-wrap items-center gap-2">
-        <span className="min-w-0 flex-1 text-tf-body font-semibold">{familia.etiqueta}</span>
+        <span className="text-tf-body min-w-0 flex-1 font-semibold">{familia.etiqueta}</span>
         {plataforma(familia.fuente) && (
           <Badge variant="info" size="sm" className="flex-none">
             Publicación oficial ({plataforma(familia.fuente)})
           </Badge>
         )}
-        <span className="tf-tnum flex-none text-tf-micro text-muted-foreground">
+        <span className="tf-tnum text-tf-micro text-muted-foreground flex-none">
           {items.length} requisito{items.length === 1 ? "" : "s"}
         </span>
         <VeredictoBadge veredicto={veredicto} />

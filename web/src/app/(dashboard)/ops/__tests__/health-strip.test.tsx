@@ -59,9 +59,7 @@ function montar({
     const url = callUrl(call);
     if (url.startsWith("/api/v1/auth/me")) {
       if (sesionColgada) return colgada();
-      return Promise.resolve(
-        jsonResponse({ ...respuestaDeContrato("/api/v1/auth/me"), is_admin: admin }),
-      );
+      return Promise.resolve(jsonResponse({ ...respuestaDeContrato("/api/v1/auth/me"), is_admin: admin }));
     }
     if (url.startsWith("/api/v1/analytics/source-freshness")) return Promise.resolve(jsonResponse(fuentes));
     if (url.startsWith("/api/v1/analytics/quality")) {

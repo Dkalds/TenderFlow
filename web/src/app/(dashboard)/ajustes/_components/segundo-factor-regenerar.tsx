@@ -26,7 +26,7 @@ export function SegundoFactorRegenerar({ onRegenerados }: { onRegenerados: (codi
   return (
     <Panel>
       <PanelTitle title="Códigos de recuperación" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mb-3">
         Si los perdiste o ya gastaste alguno, genera diez nuevos. Los que tienes dejarán de valer. Para confirmarlo,
         escribe el código que te da la app.
       </p>

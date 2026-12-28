@@ -55,20 +55,16 @@ export function CarteraEventos({ carteraId }: { carteraId: number }) {
   }
 
   return (
-    <ol className="space-y-2 border-l border-divider pl-3">
+    <ol className="border-divider space-y-2 border-l pl-3">
       {eventos.map((evento, indice) => (
         <li key={`${evento.fecha}-${evento.tipo}-${indice}`} className="relative">
           <span
             aria-hidden="true"
-            className="absolute -left-[1.03rem] top-1.5 h-1.5 w-1.5 rounded-full bg-muted-foreground/70 ring-2 ring-card"
+            className="bg-muted-foreground/70 ring-card absolute top-1.5 -left-[1.03rem] h-1.5 w-1.5 rounded-full ring-2"
           />
           <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-            <span className="tf-tnum text-tf-micro text-muted-foreground">
-              {fechaCorta(evento.fecha)}
-            </span>
-            <span className="text-tf-micro font-medium">
-              {TIPO_EVENTO_LABELS[evento.tipo] ?? evento.tipo}
-            </span>
+            <span className="tf-tnum text-tf-micro text-muted-foreground">{fechaCorta(evento.fecha)}</span>
+            <span className="text-tf-micro font-medium">{TIPO_EVENTO_LABELS[evento.tipo] ?? evento.tipo}</span>
             {evento.importe_delta_eur != null && evento.importe_delta_eur !== 0 && (
               <span
                 className={cn(

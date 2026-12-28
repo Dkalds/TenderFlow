@@ -74,8 +74,7 @@ vi.mock("@/hooks/use-meta-filters", () => ({
 }));
 
 vi.mock("@/hooks/use-organization", () => ({
-  useOrganizationStore: (selector: (estado: unknown) => unknown) =>
-    selector({ setActiveOrganizationId: vi.fn() }),
+  useOrganizationStore: (selector: (estado: unknown) => unknown) => selector({ setActiveOrganizationId: vi.fn() }),
 }));
 
 const propias = vi.hoisted(() => ({
@@ -110,21 +109,13 @@ interface VirtuosoFalso {
     Table: React.ComponentType<React.PropsWithChildren>;
     TableHead: React.ComponentType<React.PropsWithChildren>;
     TableBody: React.ComponentType<React.PropsWithChildren>;
-    TableRow: React.ComponentType<
-      React.PropsWithChildren<{ item: RenovacionRow; context: RenovacionesRowContext }>
-    >;
+    TableRow: React.ComponentType<React.PropsWithChildren<{ item: RenovacionRow; context: RenovacionesRowContext }>>;
   };
   fixedHeaderContent: () => React.ReactNode;
   itemContent: (index: number, item: RenovacionRow) => React.ReactNode;
 }
 vi.mock("react-virtuoso", () => ({
-  TableVirtuoso: ({
-    data,
-    context,
-    components,
-    fixedHeaderContent,
-    itemContent,
-  }: VirtuosoFalso) => (
+  TableVirtuoso: ({ data, context, components, fixedHeaderContent, itemContent }: VirtuosoFalso) => (
     <components.Table>
       <components.TableHead>{fixedHeaderContent()}</components.TableHead>
       <components.TableBody>
@@ -333,9 +324,7 @@ describe("Renovaciones — lo que ya es tuyo", () => {
     pintar();
 
     await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: /^Anticipar la renovación de / })).toHaveLength(
-        FILAS.length,
-      ),
+      expect(screen.getAllByRole("button", { name: /^Anticipar la renovación de / })).toHaveLength(FILAS.length),
     );
     expect(screen.queryByText("En tu cartera")).not.toBeInTheDocument();
   });
@@ -431,9 +420,7 @@ describe("Renovaciones — el segmento de una regla (CU-43)", () => {
     pintar();
 
     expect(screen.queryByRole("link", { name: "Avisarme de este segmento" })).toBeNull();
-    expect(
-      screen.getByText(/«SAP o Infraestructura, cloud y redes»: deja un solo valor/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/«SAP o Infraestructura, cloud y redes»: deja un solo valor/)).toBeInTheDocument();
   });
 
   it("sin filtros no hay segmento: explica cómo acotar en vez de ofrecer una regla vacía", () => {
@@ -472,9 +459,7 @@ describe("Renovaciones — el corte es enlazable", () => {
     irA("/mercado?vista=renovaciones&meses=24");
     pintar();
 
-    await waitFor(() =>
-      expect(fetchWithAuth.mock.calls.some(([url]) => String(url).includes("months=24"))).toBe(true),
-    );
+    await waitFor(() => expect(fetchWithAuth.mock.calls.some(([url]) => String(url).includes("months=24"))).toBe(true));
     // Lo que ya está en la URL no se reescribe: ni por el router ni a mano.
     expect(router.replace).not.toHaveBeenCalled();
     expect(window.location.search).toBe("?vista=renovaciones&meses=24");

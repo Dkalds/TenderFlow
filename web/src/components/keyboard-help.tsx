@@ -24,7 +24,7 @@ function Keys({ keys }: { keys: string[] }) {
       {keys.map((key, index) => (
         <React.Fragment key={key}>
           {index > 0 && <span className="text-tf-micro text-muted-foreground">+</span>}
-          <Kbd className="px-1.5 text-foreground">{key}</Kbd>
+          <Kbd className="text-foreground px-1.5">{key}</Kbd>
         </React.Fragment>
       ))}
     </span>
@@ -34,11 +34,11 @@ function Keys({ keys }: { keys: string[] }) {
 function Group({ title, rows }: { title: string; rows: ShortcutRow[] }) {
   return (
     <section className="space-y-2">
-      <h3 className="text-tf-meta font-semibold text-muted-foreground">{title}</h3>
+      <h3 className="text-tf-meta text-muted-foreground font-semibold">{title}</h3>
       <ul className="space-y-1">
         {rows.map((row) => (
-          <li key={row.description} className="flex items-center justify-between gap-4 text-tf-body">
-            <span className="min-w-0 truncate text-muted-foreground">{row.description}</span>
+          <li key={row.description} className="text-tf-body flex items-center justify-between gap-4">
+            <span className="text-muted-foreground min-w-0 truncate">{row.description}</span>
             <Keys keys={row.keys} />
           </li>
         ))}
@@ -69,8 +69,7 @@ export function KeyboardHelp() {
       <DialogContent className="w-full max-w-md p-6">
         <DialogTitle>Atajos de teclado</DialogTitle>
         <DialogDescription className="mt-1">
-          Los atajos de una sola tecla no actúan mientras escribes en un campo o navegas dentro de un
-          menú.
+          Los atajos de una sola tecla no actúan mientras escribes en un campo o navegas dentro de un menú.
         </DialogDescription>
         <div className="mt-5 space-y-5">
           <Group title="General" rows={GENERAL_SHORTCUTS} />

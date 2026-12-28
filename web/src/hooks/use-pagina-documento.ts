@@ -27,13 +27,7 @@ export function usePaginaDocumento(licitacionId: string, solicitud: PaginaSolici
   const inicio = solicitud?.inicio ?? null;
   const fin = solicitud?.fin ?? null;
   return useQuery({
-    queryKey: paginaKeys.detail(
-      licitacionId,
-      solicitud?.documentoId ?? 0,
-      solicitud?.pagina ?? 0,
-      inicio,
-      fin,
-    ),
+    queryKey: paginaKeys.detail(licitacionId, solicitud?.documentoId ?? 0, solicitud?.pagina ?? 0, inicio, fin),
     queryFn: () => {
       const query = new URLSearchParams();
       if (inicio != null) query.set("inicio", String(inicio));

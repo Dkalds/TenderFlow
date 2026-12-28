@@ -49,7 +49,7 @@ export function AnadirMiembroForm({ organizationId }: { organizationId: number }
     <form
       onSubmit={submit}
       noValidate
-      className="flex flex-wrap items-end gap-2 rounded-md border border-dashed border-divider p-3"
+      className="border-divider flex flex-wrap items-end gap-2 rounded-md border border-dashed p-3"
     >
       <Field label="Correo de la persona" htmlFor={CAMPO_CORREO} className="min-w-56 flex-1">
         <Input
@@ -89,8 +89,8 @@ export function AnadirMiembroForm({ organizationId }: { organizationId: number }
         </div>
       )}
       <p className={cn("w-full", AYUDA_CAMPO)}>
-        Si la persona ya tiene cuenta, entra al equipo en el acto. Si no, recibe una invitación por correo que
-        caduca a los 7 días.
+        Si la persona ya tiene cuenta, entra al equipo en el acto. Si no, recibe una invitación por correo que caduca a
+        los 7 días.
       </p>
     </form>
   );

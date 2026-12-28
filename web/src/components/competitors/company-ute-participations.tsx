@@ -31,7 +31,7 @@ export function CompanyUteParticipations({
     <Panel className="p-0">
       <div className="px-4 pt-3.5">
         <PanelTitle title="Participación en UTEs" className="mb-1" />
-        <p className="mb-3 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mb-3">
           {formatNumber(participations.length)} {participations.length === 1 ? "unión temporal" : "uniones temporales"}{" "}
           en las que {companyName} figura como miembro. Cada UTE es una empresa propia del registro y lo adjudicado va a
           su nombre.
@@ -49,48 +49,48 @@ export function CompanyUteParticipations({
         dinero dos veces.
       </Aviso>
 
-      <ul className="divide-y divide-divider">
-          {participations.map((participation) => (
-            <li key={participation.ute_empresa_id} className="px-4 py-3.5">
-              <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-                <div className="min-w-0 flex-1">
-                  {/* El `title` repetía palabra por palabra el texto del
+      <ul className="divide-divider divide-y">
+        {participations.map((participation) => (
+          <li key={participation.ute_empresa_id} className="px-4 py-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+              <div className="min-w-0 flex-1">
+                {/* El `title` repetía palabra por palabra el texto del
                       enlace, que no está truncado: no aportaba nada y encima
                       era inalcanzable con teclado. */}
-                  <Link
-                    href={`/competencia/empresa/${participation.ute_empresa_id}`}
-                    className="text-tf-body font-medium transition-colors hover:text-primary"
-                  >
-                    {participation.ute_nombre}
-                  </Link>
-                  {participation.otros_miembros?.length ? (
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className="text-tf-meta text-muted-foreground">Otros miembros:</span>
-                      {participation.otros_miembros.map((miembro) => (
-                        <Badge key={miembro} variant="secondary" size="sm">
-                          {miembro}
-                        </Badge>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="mt-2 text-tf-meta text-muted-foreground">Sin otros miembros identificados</p>
-                  )}
-                </div>
-                <div className="shrink-0 text-right">
-                  <p className="font-semibold">{formatCurrency(participation.importe_total)}</p>
-                  <p className="mt-0.5 text-tf-meta text-muted-foreground">
-                    {formatNumber(participation.contratos)}{" "}
-                    {participation.contratos === 1 ? "adjudicación" : "adjudicaciones"} de la UTE
-                  </p>
-                </div>
+                <Link
+                  href={`/competencia/empresa/${participation.ute_empresa_id}`}
+                  className="text-tf-body hover:text-primary font-medium transition-colors"
+                >
+                  {participation.ute_nombre}
+                </Link>
+                {participation.otros_miembros?.length ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="text-tf-meta text-muted-foreground">Otros miembros:</span>
+                    {participation.otros_miembros.map((miembro) => (
+                      <Badge key={miembro} variant="secondary" size="sm">
+                        {miembro}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-tf-meta text-muted-foreground mt-2">Sin otros miembros identificados</p>
+                )}
               </div>
-            </li>
-          ))}
-        </ul>
+              <div className="shrink-0 text-right">
+                <p className="font-semibold">{formatCurrency(participation.importe_total)}</p>
+                <p className="text-tf-meta text-muted-foreground mt-0.5">
+                  {formatNumber(participation.contratos)}{" "}
+                  {participation.contratos === 1 ? "adjudicación" : "adjudicaciones"} de la UTE
+                </p>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
 
-      <p className="border-t border-divider px-4 py-3 text-tf-meta text-muted-foreground">
-        Los totales del dossier miden solo lo adjudicado directamente a {companyName}. Para el alcance completo,
-        léelos junto a esta sección, no sumados con ella.
+      <p className="border-divider text-tf-meta text-muted-foreground border-t px-4 py-3">
+        Los totales del dossier miden solo lo adjudicado directamente a {companyName}. Para el alcance completo, léelos
+        junto a esta sección, no sumados con ella.
       </p>
     </Panel>
   );

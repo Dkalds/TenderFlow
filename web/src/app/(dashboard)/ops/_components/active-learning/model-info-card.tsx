@@ -55,12 +55,7 @@ export function ModelInfoCard({
                 <>
                   {tresDecimales(metric.value)}
                   {metricTrend != null && metricTrend !== 0 && (
-                    <span
-                      className={cn(
-                        "ml-1 text-tf-meta",
-                        metricTrend > 0 ? "text-success" : "text-destructive",
-                      )}
-                    >
+                    <span className={cn("text-tf-meta ml-1", metricTrend > 0 ? "text-success" : "text-destructive")}>
                       {metricTrend > 0 ? "▲" : "▼"} {tresDecimales(Math.abs(metricTrend))}
                     </span>
                   )}
@@ -74,8 +69,8 @@ export function ModelInfoCard({
         <Aviso tone="warning">
           Ninguna versión está activa. La última registrada es la{" "}
           <span className="font-mono">v{ultimaRegistrada.version}</span>
-          {ultimaRegistrada.trained_at ? `, del ${formatDate(ultimaRegistrada.trained_at)}` : ""}: mientras
-          no se active una, el clasificador no puntúa licitaciones nuevas.
+          {ultimaRegistrada.trained_at ? `, del ${formatDate(ultimaRegistrada.trained_at)}` : ""}: mientras no se active
+          una, el clasificador no puntúa licitaciones nuevas.
         </Aviso>
       ) : (
         <p className="text-tf-meta text-muted-foreground">

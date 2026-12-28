@@ -213,14 +213,15 @@ export function ClavesInstanciaCard() {
             <StatCell label="Total, con revocadas" value={formatNumber(resumen.total)} />
           </StatStrip>
           {datos?.truncado ? (
-            <p className="mb-2 text-tf-meta text-muted-foreground">
-              Parcial: se enseñan {formatNumber(claves.length)} de {formatNumber(resumen.total)} claves, las vivas primero.
+            <p className="text-tf-meta text-muted-foreground mb-2">
+              Parcial: se enseñan {formatNumber(claves.length)} de {formatNumber(resumen.total)} claves, las vivas
+              primero.
             </p>
           ) : null}
           <DataTable columns={columnas} data={claves} rowNoun="claves" emptyMessage="No hay claves que enseñar." />
-          <p className="mt-3 max-w-prose text-tf-meta text-muted-foreground">
-            Una clave sin dueño no deja de valer al desactivar a nadie y en producción ya no autentica. Las nuevas
-            nacen siempre con dueño y caducan como mucho al año.
+          <p className="text-tf-meta text-muted-foreground mt-3 max-w-prose">
+            Una clave sin dueño no deja de valer al desactivar a nadie y en producción ya no autentica. Las nuevas nacen
+            siempre con dueño y caducan como mucho al año.
           </p>
           <EnlaceIr href="/ajustes?vista=claves" className="mt-2">
             Tus claves, en Ajustes

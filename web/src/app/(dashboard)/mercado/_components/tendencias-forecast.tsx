@@ -8,16 +8,7 @@
  * propia tarjeta.
  */
 
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  Line,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Area, AreaChart, CartesianGrid, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { Panel, PanelEmpty, PanelLoading, PanelTitle, Segmented } from "@/components/console/panel";
@@ -64,7 +55,7 @@ export function TendenciasForecast({
         publica el backend — rotularlos aquí evita que el gráfico se lea
         como una incertidumbre estimada que nadie estimó.
       */}
-      <p className="mb-3 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mb-3">
         Estimación.{" "}
         {forecast?.banda_sigmas != null
           ? `La banda sombreada es aproximada (±${formatNumber(forecast.banda_sigmas)}σ de la serie histórica) y no se ensancha con el horizonte: no es un intervalo de confianza.`
@@ -79,14 +70,51 @@ export function TendenciasForecast({
             <AreaChart accessibilityLayer data={data}>
               <CartesianGrid />
               <XAxis dataKey="mes" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
-              <YAxis tick={{ fontSize: 12 }} tickFormatter={(v: number) => metric === "sum" ? formatCurrency(v) : formatNumber(v)} />
-              <Tooltip formatter={(value) => [metric === "sum" ? formatCurrency(value as number) : formatNumber(value as number), ""]} />
+              <YAxis
+                tick={{ fontSize: 12 }}
+                tickFormatter={(v: number) => (metric === "sum" ? formatCurrency(v) : formatNumber(v))}
+              />
+              <Tooltip
+                formatter={(value) => [
+                  metric === "sum" ? formatCurrency(value as number) : formatNumber(value as number),
+                  "",
+                ]}
+              />
               {/* Banda aproximada */}
-              <Area type="monotone" dataKey="upper" stroke="none" fill={color} fillOpacity={0.1} name="Banda (máximo)" />
+              <Area
+                type="monotone"
+                dataKey="upper"
+                stroke="none"
+                fill={color}
+                fillOpacity={0.1}
+                name="Banda (máximo)"
+              />
               {/* "Goma" de la banda: el token de fondo de la card (no blanco) para que sea theme-safe en dark mode. */}
-              <Area type="monotone" dataKey="lower" stroke="none" fill="hsl(var(--card))" fillOpacity={1} name="Banda (mínimo)" />
-              <Line type="monotone" dataKey="historico" stroke={color} strokeWidth={2} dot={{ r: 2 }} name="Histórico" />
-              <Line type="monotone" dataKey="forecast_val" stroke={color} strokeWidth={2} strokeDasharray="6 3" dot={{ r: 2 }} name="Previsión" />
+              <Area
+                type="monotone"
+                dataKey="lower"
+                stroke="none"
+                fill="hsl(var(--card))"
+                fillOpacity={1}
+                name="Banda (mínimo)"
+              />
+              <Line
+                type="monotone"
+                dataKey="historico"
+                stroke={color}
+                strokeWidth={2}
+                dot={{ r: 2 }}
+                name="Histórico"
+              />
+              <Line
+                type="monotone"
+                dataKey="forecast_val"
+                stroke={color}
+                strokeWidth={2}
+                strokeDasharray="6 3"
+                dot={{ r: 2 }}
+                name="Previsión"
+              />
             </AreaChart>
           </ResponsiveContainer>
         </ChartErrorBoundary>

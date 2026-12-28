@@ -68,10 +68,7 @@ function renderCards(
     qc.setQueryData(key(["analytics", "overview"], "/api/v1/analytics/overview"), overview);
   }
   if (novedades) {
-    qc.setQueryData(
-      key(["analytics", "resumen", "novedades"], "/api/v1/analytics/resumen/novedades"),
-      novedades,
-    );
+    qc.setQueryData(key(["analytics", "resumen", "novedades"], "/api/v1/analytics/resumen/novedades"), novedades);
   }
   return render(
     <QueryClientProvider client={qc}>
@@ -222,9 +219,7 @@ describe("AtencionCards", () => {
     // saldría más ancha que su propio encabezado.
     scope.params = { estado: "PUB", q: "sanidad", ccaa: "Madrid" };
     renderCards();
-    const cola = fetchWithAuth.mock.calls
-      .map(([url]) => url)
-      .find((url) => url.includes("/api/v1/licitaciones"));
+    const cola = fetchWithAuth.mock.calls.map(([url]) => url).find((url) => url.includes("/api/v1/licitaciones"));
     expect(cola).toContain("ccaa=Madrid");
     expect(cola).toContain("estado=PUB");
     expect(cola).toContain("q=sanidad");
@@ -269,7 +264,11 @@ describe("AtencionCards", () => {
     expect(await screen.findByText("Cierra esta tarde")).toBeInTheDocument();
     // Dentro de la lista: el reloj de encima rotula su eje con «24 h» y «48 h».
     const lista = screen.getByText("Cierra esta tarde").closest("ul") as HTMLElement;
-    expect(within(lista).getAllByText(/^\d+ h$/).map((n) => n.textContent)).toEqual(["9 h", "38 h"]);
+    expect(
+      within(lista)
+        .getAllByText(/^\d+ h$/)
+        .map((n) => n.textContent),
+    ).toEqual(["9 h", "38 h"]);
     // Cada fila abre su ficha: es lo que ahorra el viaje al listado.
     expect(hrefDe("Cierra esta tarde")).toContain("lic=PRONTO");
     expect(screen.getByText("AEAT")).toBeInTheDocument();

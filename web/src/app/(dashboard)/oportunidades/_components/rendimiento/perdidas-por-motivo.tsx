@@ -8,12 +8,7 @@
 import { BarraPct } from "@/components/console/dibujos";
 import { Panel, PanelTitle } from "@/components/console/panel";
 import type { PursuitMetrics } from "@/hooks/use-pursuits";
-import {
-  etiquetaMotivo,
-  repartoPerdidas,
-  repartoRetiradas,
-  type RepartoPerdidas,
-} from "@/lib/motivos-perdida";
+import { etiquetaMotivo, repartoPerdidas, repartoRetiradas, type RepartoPerdidas } from "@/lib/motivos-perdida";
 import { CABECERA_COLUMNA } from "@/components/ui/table";
 import { cn, formatNumber } from "@/lib/utils";
 
@@ -57,13 +52,12 @@ function PorMotivo({
     <Panel>
       <PanelTitle title={titulo} hint="Cerradas en la ventana" />
       {reparto.estado === "insuficiente" ? (
-        <p role="status" className="text-tf-meta leading-normal text-muted-foreground">
+        <p role="status" className="text-tf-meta text-muted-foreground leading-normal">
           El reparto se publica a partir de {reparto.minimo} {unidad.toLowerCase()} cerradas; hay{" "}
-          {formatNumber(reparto.perdidas)}. Por debajo, el porcentaje diría más de la casualidad
-          que del equipo.
+          {formatNumber(reparto.perdidas)}. Por debajo, el porcentaje diría más de la casualidad que del equipo.
         </p>
       ) : (
-        <table className="w-full text-tf-meta">
+        <table className="text-tf-meta w-full">
           <caption className="sr-only">{titulo}</caption>
           <thead>
             <tr className="text-left">
@@ -82,15 +76,13 @@ function PorMotivo({
           </thead>
           <tbody>
             {reparto.filas.map((fila) => (
-              <tr key={fila.motivo} className="border-t border-divider">
+              <tr key={fila.motivo} className="border-divider border-t">
                 <td className="py-1.5 pr-3">{etiquetaMotivo(fila.motivo)}</td>
                 <td aria-hidden="true" className="align-middle">
                   <BarraPct pct={fila.pct * 100} color={color} />
                 </td>
                 <td className="tf-tnum py-1.5 text-right">{formatNumber(fila.n)}</td>
-                <td className="tf-tnum py-1.5 text-right">
-                  {Math.round(fila.pct * 100)} %
-                </td>
+                <td className="tf-tnum py-1.5 text-right">{Math.round(fila.pct * 100)} %</td>
               </tr>
             ))}
           </tbody>

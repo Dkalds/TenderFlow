@@ -41,23 +41,23 @@ export function AplicacionesCard() {
         />
       ) : (
         <>
-          <p className="mb-3 text-tf-meta text-muted-foreground">
+          <p className="text-tf-meta text-muted-foreground mb-3">
             Consultan TenderFlow en tu nombre. Al desconectar una, deja de entrar hasta que la vuelvas a autorizar.
           </p>
-          <ul className="divide-y divide-divider">
+          <ul className="divide-divider divide-y">
             {clientes.map((cliente) => {
               const nombre = cliente.client_name || "Aplicación sin nombre";
               return (
                 <li key={cliente.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
                   <div className="min-w-0">
-                    <p className="truncate text-tf-body font-medium">{nombre}</p>
+                    <p className="text-tf-body truncate font-medium">{nombre}</p>
                     {cliente.organization_id != null && cliente.connected_at ? (
-                      <p className="mt-0.5 text-tf-meta">
+                      <p className="text-tf-meta mt-0.5">
                         Consulta {cliente.organization_name || "una organización que ya no existe"} · Conectada el{" "}
                         {formatDateTime(new Date(cliente.connected_at))}
                       </p>
                     ) : null}
-                    <p className="mt-0.5 text-tf-meta text-muted-foreground">
+                    <p className="text-tf-meta text-muted-foreground mt-0.5">
                       Acceso renovado {formatRelativeTime(cliente.renewed_at)} · Caduca{" "}
                       {formatDateTime(new Date(cliente.expires_at))} si no se renueva
                     </p>

@@ -94,7 +94,7 @@ export function FormularioDocumento({
       onSubmit={enviar}
       noValidate
       aria-label={esAlta ? "Subir un documento" : `Corregir ${documento.titulo}`}
-      className="space-y-3 rounded-md border border-divider p-3"
+      className="border-divider space-y-3 rounded-md border p-3"
     >
       {esAlta && politica && (
         <Field
@@ -122,7 +122,7 @@ export function FormularioDocumento({
             >
               {fichero ? "Elegir otro" : "Elegir fichero"}
             </Button>
-            {fichero && <span className="min-w-0 break-words text-tf-meta">{fichero.name}</span>}
+            {fichero && <span className="text-tf-meta min-w-0 break-words">{fichero.name}</span>}
           </div>
         </Field>
       )}
@@ -156,10 +156,7 @@ export function FormularioDocumento({
                 if (elegida.vigente_hasta) setVigencia(elegida.vigente_hasta);
               }}
             >
-              <SelectTrigger
-                id={`${id}-certificacion`}
-                {...ariaDeField(`${id}-certificacion`, { hint: true })}
-              >
+              <SelectTrigger id={`${id}-certificacion`} {...ariaDeField(`${id}-certificacion`, { hint: true })}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

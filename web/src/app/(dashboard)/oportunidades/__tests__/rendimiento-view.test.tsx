@@ -112,10 +112,7 @@ describe("RendimientoView · periodo", () => {
     render(<Vista />);
 
     expect(backend.rangos.at(-1)).toEqual({ desde: null, hasta: null });
-    expect(screen.getByRole("button", { name: "Histórico" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(screen.getByRole("button", { name: "Histórico" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Histórico completo de la organización activa")).toBeInTheDocument();
   });
 
@@ -153,10 +150,7 @@ describe("RendimientoView · periodo", () => {
     const rango = backend.rangos.at(-1)!;
     expect(rango.desde).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/);
     expect(rango.hasta).toBeNull();
-    expect(screen.getByRole("button", { name: "12 meses" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(screen.getByRole("button", { name: "12 meses" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("la ventana que se enseña es la que devolvió el backend", () => {

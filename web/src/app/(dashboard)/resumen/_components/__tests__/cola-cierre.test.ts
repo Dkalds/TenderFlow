@@ -36,11 +36,7 @@ describe("proximasACerrar", () => {
     // El endpoint ordena por fecha_publicacion y no acepta `fecha_limite` en
     // `sort`: si esto no ordenase, la tarjeta enseñaría cuatro cualesquiera.
     const filas = proximasACerrar(
-      [
-        lic("C", "2026-09-08T12:00:00Z"),
-        lic("A", "2026-09-06T21:00:00Z"),
-        lic("B", "2026-09-07T12:00:00Z"),
-      ],
+      [lic("C", "2026-09-08T12:00:00Z"), lic("A", "2026-09-06T21:00:00Z"), lic("B", "2026-09-07T12:00:00Z")],
       AHORA,
     );
     expect(filas.map((f) => f.id)).toEqual(["A", "B", "C"]);

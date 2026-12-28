@@ -47,8 +47,7 @@ export function usePriceScenarios(
     queryKey: competencia == null ? base : [...base, competencia],
     queryFn: () =>
       fetchWithAuth<PriceScenariosResult>(
-        `/api/v1/licitaciones/${encodeURIComponent(licitacionId!)}/escenarios-precio` +
-          (query ? `?${query}` : ""),
+        `/api/v1/licitaciones/${encodeURIComponent(licitacionId!)}/escenarios-precio` + (query ? `?${query}` : ""),
       ),
     enabled: Boolean(licitacionId) && (options?.enabled ?? true),
     staleTime: 5 * 60_000,
@@ -56,9 +55,7 @@ export function usePriceScenarios(
     // vista mientras llegan los nuevos, pero solo si son del mismo expediente y
     // del mismo lote: un precio de otro objeto no se enseña ni un instante.
     placeholderData: (anterior, consultaAnterior) =>
-      consultaAnterior?.queryKey[1] === licitacionId && consultaAnterior?.queryKey[2] === lote
-        ? anterior
-        : undefined,
+      consultaAnterior?.queryKey[1] === licitacionId && consultaAnterior?.queryKey[2] === lote ? anterior : undefined,
     meta: META_ERROR_EN_LINEA,
   });
 }

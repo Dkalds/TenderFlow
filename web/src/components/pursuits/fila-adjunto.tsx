@@ -35,13 +35,13 @@ export function FilaAdjunto({
       <div className="min-w-0 flex-1">
         {/* El nombre entero y partido donde haga falta, sin recortar: dos
             versiones de la misma propuesta suelen diferir solo en el final. */}
-        <p className="break-words text-tf-body font-medium">{adjunto.filename}</p>
+        <p className="text-tf-body font-medium break-words">{adjunto.filename}</p>
         <p className="text-muted-foreground text-tf-meta">
           {formatTamano(adjunto.size_bytes)} · subido por {autor} el {formatDate(adjunto.created_at)}
         </p>
       </div>
       {confirmando ? (
-        <div role="group" aria-label="Confirmar retirada" className="flex items-center gap-1.5 text-tf-meta">
+        <div role="group" aria-label="Confirmar retirada" className="text-tf-meta flex items-center gap-1.5">
           <span className="text-muted-foreground">¿Retirar este adjunto?</span>
           <Button
             type="button"
@@ -70,9 +70,7 @@ export function FilaAdjunto({
               variant="outline"
               disabled={descargar.isPending}
               aria-label={`Descargar ${adjunto.filename}`}
-              onClick={() =>
-                descargar.mutate(adjunto)
-              }
+              onClick={() => descargar.mutate(adjunto)}
             >
               <Download aria-hidden="true" />
               Descargar

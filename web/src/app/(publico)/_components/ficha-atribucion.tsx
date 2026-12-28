@@ -28,8 +28,8 @@ export function AtribucionFuente({ lic }: { lic: LicitacionPublica }) {
   return (
     <aside className="border-divider bg-card mt-12 rounded-xl border p-5 text-sm">
       <p className="text-muted-foreground">
-        Fuente: <span className="text-foreground font-medium">{fuente}</span>. Datos reutilizados al amparo
-        de la Ley 37/2007. {actualizado && <>Última actualización: {actualizado}.</>}
+        Fuente: <span className="text-foreground font-medium">{fuente}</span>. Datos reutilizados al amparo de la Ley
+        37/2007. {actualizado && <>Última actualización: {actualizado}.</>}
       </p>
       <p className="text-muted-foreground mt-3">
         Para presentar oferta, el documento válido es el del perfil del contratante.{" "}

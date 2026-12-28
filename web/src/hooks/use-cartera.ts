@@ -76,9 +76,7 @@ export function useCarteraEventos(carteraId: number | null) {
     queryKey: pursuitKeys.carteraEventos(carteraId ?? "", organizationId),
     queryFn: () => {
       const query = organizationId != null ? `?organization_id=${organizationId}` : "";
-      return fetchWithAuth<ContratoEvento[]>(
-        `/api/v1/pursuits/cartera/${carteraId}/eventos${query}`,
-      );
+      return fetchWithAuth<ContratoEvento[]>(`/api/v1/pursuits/cartera/${carteraId}/eventos${query}`);
     },
     enabled: carteraId != null && organizacionResuelta(organizationId),
     staleTime: 60_000,

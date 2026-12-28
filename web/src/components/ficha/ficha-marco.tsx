@@ -116,9 +116,7 @@ function Marco({ marco, sistema }: { marco: MarcoDeLicitacion; sistema: SistemaR
           value={
             marco.basados_total != null ? (
               <>
-                <span className="tf-tnum">
-                  {contar(marco.basados_total, "contrato lo cita", "contratos lo citan")}
-                </span>
+                <span className="tf-tnum">{contar(marco.basados_total, "contrato lo cita", "contratos lo citan")}</span>
                 <span className={NOTA}>Solo los que su fuente enlaza con el {nombreCorto(sistema)}.</span>
               </>
             ) : (
@@ -171,7 +169,9 @@ function Marco({ marco, sistema }: { marco: MarcoDeLicitacion; sistema: SistemaR
 function Basado({ marco, sistema }: { marco: MarcoDeLicitacion; sistema: SistemaRotulado }) {
   const elMarco = `el ${nombreCorto(sistema)}`;
   const intro = (
-    <p className="text-tf-body mb-3 text-pretty">Solo pueden presentar oferta las empresas ya admitidas en {elMarco}.</p>
+    <p className="text-tf-body mb-3 text-pretty">
+      Solo pueden presentar oferta las empresas ya admitidas en {elMarco}.
+    </p>
   );
   // La fuente enlaza el basado con su marco, no con uno de sus lotes: la cifra es la del marco entero.
   const admitidosEn = `Admitidos en su ${nombreCorto(sistema)}`;
@@ -186,13 +186,13 @@ function Basado({ marco, sistema }: { marco: MarcoDeLicitacion; sistema: Sistema
             value={
               marco.marco_referencia ? (
                 <SinDato>
-                  Su marco es el aviso {marco.marco_referencia}, que no está aquí: no es de tecnología o es anterior
-                  a lo recogido.
+                  Su marco es el aviso {marco.marco_referencia}, que no está aquí: no es de tecnología o es anterior a
+                  lo recogido.
                 </SinDato>
               ) : (
                 <SinDato>
-                  La fuente no publica de qué {nombreCorto(sistema)} cuelga este contrato. El título o el pliego
-                  suelen nombrarlo.
+                  La fuente no publica de qué {nombreCorto(sistema)} cuelga este contrato. El título o el pliego suelen
+                  nombrarlo.
                 </SinDato>
               )
             }
@@ -217,9 +217,7 @@ function Basado({ marco, sistema }: { marco: MarcoDeLicitacion; sistema: Sistema
               <EnlaceFicha idExterno={marco.marco.licitacion_id} className="hover:text-primary text-pretty underline">
                 {marco.marco.titulo}
               </EnlaceFicha>
-              {marco.marco.organo_contratacion ? (
-                <span className={NOTA}>{marco.marco.organo_contratacion}</span>
-              ) : null}
+              {marco.marco.organo_contratacion ? <span className={NOTA}>{marco.marco.organo_contratacion}</span> : null}
             </>
           }
         />
@@ -238,8 +236,8 @@ function Basado({ marco, sistema }: { marco: MarcoDeLicitacion; sistema: Sistema
       </div>
       {marco.admitidos_total ? (
         <p className="text-muted-foreground text-tf-meta mt-2 text-pretty">
-          Son los de todos sus lotes: la fuente no dice de cuál cuelga este contrato, y a él solo concurren los de
-          ese lote.
+          Son los de todos sus lotes: la fuente no dice de cuál cuelga este contrato, y a él solo concurren los de ese
+          lote.
         </p>
       ) : null}
       <ListaDeAdmitidos marco={marco} />

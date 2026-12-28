@@ -52,7 +52,7 @@ export function MenuCuenta(montaje: MontajeDiferido) {
         <DisparadorCuenta ref={disparador} />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="right" align="end" className="w-60">
-        <p className="px-2 pt-1 pb-1.5 text-tf-micro font-medium text-muted-foreground">Organización activa</p>
+        <p className="text-tf-micro text-muted-foreground px-2 pt-1 pb-1.5 font-medium">Organización activa</p>
         <div className="px-2 pb-2">
           <SelectorOrganizacion />
         </div>

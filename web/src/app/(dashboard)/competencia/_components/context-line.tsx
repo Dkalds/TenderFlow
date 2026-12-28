@@ -38,12 +38,7 @@ export function ContextLine({ items }: { items: ContextItem[] }) {
         const contenido = (
           <>
             <span className="text-tf-meta text-muted-foreground whitespace-nowrap">{item.label}</span>
-            <span
-              className={cn(
-                "tf-tnum text-tf-lede font-semibold",
-                item.warn ? "text-warning" : "text-foreground",
-              )}
-            >
+            <span className={cn("tf-tnum text-tf-lede font-semibold", item.warn ? "text-warning" : "text-foreground")}>
               {item.value}
             </span>
             {item.warn && (

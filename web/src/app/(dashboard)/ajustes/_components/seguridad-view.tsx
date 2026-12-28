@@ -45,7 +45,7 @@ function SinSegundoFactor({ onAlta }: { onAlta: (uri: string) => void }) {
   return (
     <Panel>
       <PanelTitle title={TITULO} />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mb-3">
         Tu cuenta no tiene la verificación en dos pasos. Con ella, entrar pide además un código de seis cifras de una
         app de autenticación del móvil, y una contraseña filtrada ya no basta para abrir tu cuenta.
       </p>
@@ -128,8 +128,8 @@ export default function SeguridadView({ ancla }: { ancla?: string }) {
               }
             />
             <p className="text-tf-meta text-muted-foreground">
-              La verificación en dos pasos está activa: al entrar, además de la contraseña, se pide el código de tu
-              app de autenticación.
+              La verificación en dos pasos está activa: al entrar, además de la contraseña, se pide el código de tu app
+              de autenticación.
             </p>
           </Panel>
           {!codigos && (

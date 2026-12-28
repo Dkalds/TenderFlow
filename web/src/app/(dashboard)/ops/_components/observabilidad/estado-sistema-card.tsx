@@ -35,11 +35,11 @@ export function EstadoSistemaCard({ health, isLoading, isError }: EstadoSistemaC
           message="La API no responde. Comprueba que el servicio esté levantado."
         />
       ) : (
-        <dl className="divide-y divide-divider">
+        <dl className="divide-divider divide-y">
           {Object.entries(health ?? {}).map(([key, value]) => (
             <div key={key} className="flex items-start justify-between gap-4 py-1.5">
-              <dt className="font-mono text-tf-meta text-muted-foreground">{key}</dt>
-              <dd className="min-w-0 break-all text-right font-mono text-tf-meta">
+              <dt className="text-tf-meta text-muted-foreground font-mono">{key}</dt>
+              <dd className="text-tf-meta min-w-0 text-right font-mono break-all">
                 {typeof value === "object" ? JSON.stringify(value) : String(value)}
               </dd>
             </div>

@@ -1,14 +1,6 @@
 {
-  "ccaa": [
-    "texto"
-  ],
-  "cpv": [
-    "texto"
-  ],
-  "estado": [
-    "texto"
-  ],
-  "tecnologia": [
-    "texto"
-  ]
+  "ccaa": ["texto"],
+  "cpv": ["texto"],
+  "estado": ["texto"],
+  "tecnologia": ["texto"]
 }

@@ -37,9 +37,7 @@ export function usePursuitChecklist(pursuitId: number | string | null) {
       if (organizationId != null) params.set("organization_id", String(organizationId));
       const query = params.toString();
       return fetchWithAuth<GoNoGoChecklist>(
-        `/api/v1/pursuits/${encodeURIComponent(String(pursuitId))}/checklist${
-          query ? `?${query}` : ""
-        }`,
+        `/api/v1/pursuits/${encodeURIComponent(String(pursuitId))}/checklist${query ? `?${query}` : ""}`,
       );
     },
     enabled: pursuitId != null && pursuitId !== "" && organizacionResuelta(organizationId),

@@ -83,12 +83,7 @@ export default function GeografiaView() {
         isLoading={isLoading}
       />
 
-      <GeografiaGraficos
-        barData={barData}
-        pieData={pieData}
-        onSelect={toggleCcaa}
-        isLoading={isLoading}
-      />
+      <GeografiaGraficos barData={barData} pieData={pieData} onSelect={toggleCcaa} isLoading={isLoading} />
 
       <GeografiaTablaCcaa
         filas={sortedItems}

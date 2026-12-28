@@ -49,11 +49,11 @@ describe("FichaSimilares", () => {
     const enlace = await screen.findByRole("link", { name: /Mantenimiento SAP S\/4HANA/ });
     expect(enlace).toHaveAttribute("href", "/detalle?lic=EXP-OTRO");
     expect(screen.getByText(/Diputación de Cádiz/)).toBeInTheDocument();
-    expect(screen.getByText(/14 expedientes del mismo CPV evaluados, ordenados por palabras en común/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/14 expedientes del mismo CPV evaluados, ordenados por palabras en común/),
+    ).toBeInTheDocument();
     // El id lleva barra y espacio: viaja codificado.
-    expect(callUrl(fetchMock.mock.calls[0])).toBe(
-      "/api/v1/licitaciones/PA-S%202026%2F000058/similares?limit=5",
-    );
+    expect(callUrl(fetchMock.mock.calls[0])).toBe("/api/v1/licitaciones/PA-S%202026%2F000058/similares?limit=5");
   });
 
   it("sin candidatos dice que no había con qué comparar", async () => {

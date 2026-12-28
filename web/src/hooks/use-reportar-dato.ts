@@ -43,11 +43,7 @@ export const DESTINO_COLA: Record<string, string> = {
 export function useReportarDato(licitacionId: string) {
   return useMutation({
     mutationFn: (body: ReporteDatoBody) =>
-      apiMutate<ReporteDatoResult>(
-        "POST",
-        `/api/v1/licitaciones/${encodeURIComponent(licitacionId)}/reportes`,
-        body,
-      ),
+      apiMutate<ReporteDatoResult>("POST", `/api/v1/licitaciones/${encodeURIComponent(licitacionId)}/reportes`, body),
     onSuccess: (_resultado, body) => {
       registrarEvento("dato_reportado", { tipo: body.tipo });
     },

@@ -58,7 +58,12 @@ const desglose = (label: string, cuota_empresa_pct: number, contratos = 1) => ({
 const PERFIL: CompanyProfileData = {
   empresa: { empresa_id: 1, nombre: "Acme Sistemas", nif: null, es_ute: false, grupo: null },
   scope: { fecha_desde: null, fecha_hasta: null, cpv: null, ccaas: [], tecnologias: [], importe_min: null },
-  actividad_historica: { contratos: 20, importe_total: 2_000_000, primera_adjudicacion: null, ultima_adjudicacion: null },
+  actividad_historica: {
+    contratos: 20,
+    importe_total: 2_000_000,
+    primera_adjudicacion: null,
+    ultima_adjudicacion: null,
+  },
   totales: {
     contratos: 10,
     importe_total: 1_000_000,
@@ -86,7 +91,12 @@ const PERFIL: CompanyProfileData = {
     importe_anterior: 800_000,
     variacion_importe_pct: 25,
   },
-  concentracion_clientes: { organo_principal: "Ministerio A", top1_contratos_pct: 40, top1_importe_pct: 40, top3_importe_pct: 70 },
+  concentracion_clientes: {
+    organo_principal: "Ministerio A",
+    top1_contratos_pct: 40,
+    top1_importe_pct: 40,
+    top3_importe_pct: 70,
+  },
   por_cpv: [],
   por_ccaa: [desglose("Madrid", 60, 6), desglose("Cataluña", 25, 3), desglose("Extranjero", 15, 1)],
   organos_principales: [desglose("Ministerio A", 40), desglose("Agencia B", 20), desglose("Ayuntamiento C", 10)],

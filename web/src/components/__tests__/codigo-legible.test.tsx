@@ -23,9 +23,7 @@ const META = {
   ccaa: [],
   tecnologia: [],
   cpv: [],
-  procedimiento: [
-    { codigo: "1", etiqueta: "Abierto", descripcion: "Cualquier empresa puede presentar oferta." },
-  ],
+  procedimiento: [{ codigo: "1", etiqueta: "Abierto", descripcion: "Cualquier empresa puede presentar oferta." }],
   tramitacion: [],
   tipo_contrato: [],
 };

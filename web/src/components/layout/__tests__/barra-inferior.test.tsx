@@ -45,9 +45,11 @@ describe("BarraInferior", () => {
     renderBarra("/radar");
     const nav = barra();
     expect(nav).toHaveClass("md:hidden");
-    expect(within(nav).getAllByRole("link").map((enlace) => enlace.textContent)).toEqual(
-      Object.values(ESPACIOS_BARRA_INFERIOR),
-    );
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((enlace) => enlace.textContent),
+    ).toEqual(Object.values(ESPACIOS_BARRA_INFERIOR));
     expect(within(nav).getByRole("button", { name: "Más" })).toHaveAttribute("aria-haspopup", "dialog");
   });
 
@@ -83,7 +85,9 @@ describe("BarraInferior", () => {
     renderBarra("/mercado");
     fireEvent.click(within(barra()).getByRole("button", { name: /^Más/ }));
     const hoja = await screen.findByRole("navigation", { name: "Navegación móvil" }, DESCARGA);
-    const visibles = CONSOLE_SPACES.filter((space) => isSpaceVisible(space, { isAdmin: false, gestionaOrganizacion: false }));
+    const visibles = CONSOLE_SPACES.filter((space) =>
+      isSpaceVisible(space, { isAdmin: false, gestionaOrganizacion: false }),
+    );
     expect(within(hoja).getAllByRole("link")).toHaveLength(visibles.length);
     expect(within(hoja).getByRole("link", { name: "Mercado" })).toHaveAttribute("aria-current", "page");
   });

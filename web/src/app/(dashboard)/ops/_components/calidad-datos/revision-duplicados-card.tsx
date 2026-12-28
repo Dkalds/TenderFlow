@@ -72,17 +72,16 @@ function Lado({
     <div className="min-w-0 space-y-0.5">
       <p className={ROTULO_DATO}>{rotulo}</p>
       <p className="text-tf-body font-medium">{titulo ?? "Sin título"}</p>
-      <p className="truncate text-tf-meta text-muted-foreground">{organo ?? "Órgano sin informar"}</p>
+      <p className="text-tf-meta text-muted-foreground truncate">{organo ?? "Órgano sin informar"}</p>
       <p className="text-tf-meta text-muted-foreground">
         {/* Las dos fichas, a un clic: es donde se ve si son el mismo contrato. */}
         <Link
           href={`/detalle?lic=${encodeURIComponent(id)}`}
-          className="font-mono break-all underline decoration-divider underline-offset-4 hover:text-foreground"
+          className="decoration-divider hover:text-foreground font-mono break-all underline underline-offset-4"
         >
           {id}
         </Link>{" "}
-        · {fuente ?? "fuente desconocida"} · {formatDate(fecha)} ·{" "}
-        {formatCurrency(importe)}
+        · {fuente ?? "fuente desconocida"} · {formatDate(fecha)} · {formatCurrency(importe)}
       </p>
     </div>
   );
@@ -106,14 +105,10 @@ export function RevisionDuplicadosCard({ pendientes }: { pendientes?: number | n
 
   return (
     <Panel>
-      <PanelTitle
-        as="h2"
-        title="Duplicados dudosos"
-        actions={<InsigniaPendientes n={pendientes} />}
-      />
-      <p className="mb-3 max-w-prose text-tf-meta text-muted-foreground">
-        Pares que parecen el mismo contrato publicado dos veces. Se deciden solos con cada actualización de datos; si uno
-        está mal, cámbialo aquí y se queda como tú digas.
+      <PanelTitle as="h2" title="Duplicados dudosos" actions={<InsigniaPendientes n={pendientes} />} />
+      <p className="text-tf-meta text-muted-foreground mb-3 max-w-prose">
+        Pares que parecen el mismo contrato publicado dos veces. Se deciden solos con cada actualización de datos; si
+        uno está mal, cámbialo aquí y se queda como tú digas.
       </p>
       {!sinPermiso && (items.length > 0 || filtrado || offset > 0) && (
         <div className="mb-3 flex flex-wrap gap-2">
@@ -160,7 +155,7 @@ export function RevisionDuplicadosCard({ pendientes }: { pendientes?: number | n
       ) : items.length === 0 ? (
         <PanelEmpty size="sm" title="No hay nada pendiente" hint="Ningún par espera una decisión." />
       ) : (
-        <ul className="divide-y divide-divider rounded-md border border-divider" aria-label="Pares dudosos">
+        <ul className="divide-divider border-divider divide-y rounded-md border" aria-label="Pares dudosos">
           {items.map((par) => {
             const id = par.licitacion_id;
             const decidido = par.estado === "confirmed" ? true : par.estado === "rejected" ? false : null;
@@ -192,7 +187,7 @@ export function RevisionDuplicadosCard({ pendientes }: { pendientes?: number | n
                       <>Confianza {formatPercent(par.confianza * 100, 0)}</>
                     ) : (
                       <>
-                        <span className="font-medium text-foreground">{ESTADOS[par.estado ?? "pending"]}</span>:{" "}
+                        <span className="text-foreground font-medium">{ESTADOS[par.estado ?? "pending"]}</span>:{" "}
                         {motivoDuplicado(par.regla)}
                       </>
                     )}

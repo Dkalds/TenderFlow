@@ -22,7 +22,7 @@ export function PrimeraContrasena({ cuenta }: { cuenta: MyAccount }) {
   return (
     <Panel>
       <PanelTitle title="Contraseña" as="h2" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mb-3">
         Tu cuenta no tiene contraseña{proveedor ? `: entras con ${proveedor}` : ""}. Con una podrás entrar también con
         tu correo. Te mandaremos un enlace para crearla; al usarlo se cierran todas tus sesiones y tus claves de API
         personales dejan de valer.

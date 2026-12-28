@@ -151,10 +151,7 @@ describe("DocumentosBlock", () => {
     expect(screen.getByText("Datos.pdf")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Malo\.pdf/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Datos\.pdf/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Bueno\.pdf/ })).toHaveAttribute(
-      "href",
-      "https://example.org/pcap.pdf",
-    );
+    expect(screen.getByRole("link", { name: /Bueno\.pdf/ })).toHaveAttribute("href", "https://example.org/pcap.pdf");
   });
 
   it("does not mention the unpublished pliego when every document is available", () => {

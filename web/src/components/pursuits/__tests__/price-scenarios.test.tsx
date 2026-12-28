@@ -138,9 +138,7 @@ describe("PriceScenariosPanel — competencia esperada", () => {
     competencia.data = { ofertas: { estimacion: 3 } };
     fetchWithAuth.mockImplementation((u: string) =>
       Promise.resolve(
-        u.includes("competencia_esperada")
-          ? { ...escenarios, cohort: ["cpv4", "importe", "competencia"] }
-          : escenarios,
+        u.includes("competencia_esperada") ? { ...escenarios, cohort: ["cpv4", "importe", "competencia"] } : escenarios,
       ),
     );
     renderPanel({ licitacionId: "LIC-1", loteId: null });

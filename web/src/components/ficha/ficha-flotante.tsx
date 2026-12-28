@@ -86,7 +86,9 @@ export function FichaFlotante() {
   if (anclada) {
     // Sin animación de salida, como el inspector de /detalle: desaparece con `?ver=`.
     return abierta ? (
-      <div className="flex w-[clamp(30rem,40vw,46rem)] flex-none flex-col border-l border-divider bg-card">{cuerpo}</div>
+      <div className="border-divider bg-card flex w-[clamp(30rem,40vw,46rem)] flex-none flex-col border-l">
+        {cuerpo}
+      </div>
     ) : null;
   }
 
@@ -94,7 +96,11 @@ export function FichaFlotante() {
     // Modal por debajo de `md`: a 94vw tapa la lista, y sin trampa de foco el
     // Tab seguía por filas ocultas detrás del panel (WCAG 2.4.3 y 2.4.11). En
     // tableta no: la lista de al lado se sigue usando con la ficha abierta.
-    <Sheet open={Boolean(abierta)} modal={modo === "tarjeta" && hidratado} onOpenChange={(abierto) => !abierto && cerrar()}>
+    <Sheet
+      open={Boolean(abierta)}
+      modal={modo === "tarjeta" && hidratado}
+      onOpenChange={(abierto) => !abierto && cerrar()}
+    >
       <SheetContent
         side="right"
         // Mismo marco que el `Sheet` de /detalle: el inspector trae su ritmo

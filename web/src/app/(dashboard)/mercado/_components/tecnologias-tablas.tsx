@@ -36,7 +36,7 @@ export function TecnologiasTabla({
       <PanelTitle title="Todas las tecnologías" />
       <div className="relative mb-3 max-w-sm">
         <Search
-          className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+          className="text-muted-foreground absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2"
           aria-hidden="true"
         />
         <Input
@@ -77,7 +77,7 @@ export function TecnologiasTabla({
             ))}
             {filas.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                <TableCell colSpan={5} className="text-muted-foreground py-8 text-center">
                   {filter
                     ? "Ninguna tecnología coincide con la búsqueda."
                     : "Ninguna licitación del ámbito actual tiene tecnología identificada."}
@@ -101,9 +101,9 @@ export function TecnologiasTopScore({ items }: { items: ScoredItem[] }) {
       <PanelTitle title="Las 20 licitaciones mejor puntuadas" />
       <ul className="grid gap-3 sm:grid-cols-2">
         {items.slice(0, 20).map((item) => (
-          <li key={item.id_externo} className="space-y-1 rounded-md border border-divider p-3">
+          <li key={item.id_externo} className="border-divider space-y-1 rounded-md border p-3">
             <div className="flex items-start justify-between gap-2">
-              <span className="font-mono text-tf-micro text-muted-foreground">{item.id_externo}</span>
+              <span className="text-tf-micro text-muted-foreground font-mono">{item.id_externo}</span>
               <span className="flex items-center gap-1.5">
                 <span className="text-tf-meta font-semibold tabular-nums">
                   <span className="sr-only">Score </span>
@@ -115,16 +115,14 @@ export function TecnologiasTopScore({ items }: { items: ScoredItem[] }) {
             <Pista contenido={item.titulo ?? item.id_externo}>
               <EnlaceFicha
                 idExterno={item.id_externo}
-                className="line-clamp-2 text-tf-body font-medium hover:text-primary"
+                className="text-tf-body hover:text-primary line-clamp-2 font-medium"
               >
                 {item.titulo || item.id_externo}
               </EnlaceFicha>
             </Pista>
-            <div className="flex items-center justify-between gap-2 text-tf-meta text-muted-foreground">
+            <div className="text-tf-meta text-muted-foreground flex items-center justify-between gap-2">
               <span>{formatCurrency(item.importe)}</span>
-              {item.organo_contratacion && (
-                <span className="max-w-[50%] truncate">{item.organo_contratacion}</span>
-              )}
+              {item.organo_contratacion && <span className="max-w-[50%] truncate">{item.organo_contratacion}</span>}
             </div>
           </li>
         ))}

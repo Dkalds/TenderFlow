@@ -57,9 +57,7 @@ export default function CalendarioView() {
         nombre="Calendario"
         titular={esVencimientos && !isLoading ? titularVencimientos(vencimientos?.kpis.vencen_7d) : null}
         pregunta={
-          esVencimientos
-            ? "Qué licitaciones cierran su plazo, y cuándo"
-            : "Cuántas licitaciones se publican cada día"
+          esVencimientos ? "Qué licitaciones cierran su plazo, y cuándo" : "Cuántas licitaciones se publican cada día"
         }
       >
         <div className="flex flex-wrap items-center gap-3">
@@ -82,7 +80,7 @@ export default function CalendarioView() {
             >
               <ChevronLeft aria-hidden="true" />
             </Button>
-            <span className="px-2 text-tf-body font-medium">{selectedYear}</span>
+            <span className="text-tf-body px-2 font-medium">{selectedYear}</span>
             <Button
               variant="outline"
               size="icon-sm"
@@ -100,13 +98,7 @@ export default function CalendarioView() {
 
       {esVencimientos && !isLoading && <ProximosSieteDias weeks={weeks} />}
 
-      <CalendarioHeatmap
-        weeks={weeks}
-        months={months}
-        selectedYear={selectedYear}
-        modo={modo}
-        isLoading={isLoading}
-      />
+      <CalendarioHeatmap weeks={weeks} months={months} selectedYear={selectedYear} modo={modo} isLoading={isLoading} />
 
       <CalendarioMensual
         data={monthlyData}
@@ -115,11 +107,7 @@ export default function CalendarioView() {
         isLoading={isLoading}
       />
 
-      <CalendarioDiaSemana
-        data={dowData}
-        selectedYear={selectedYear}
-        isLoading={isLoading}
-      />
+      <CalendarioDiaSemana data={dowData} selectedYear={selectedYear} isLoading={isLoading} />
     </div>
   );
 }

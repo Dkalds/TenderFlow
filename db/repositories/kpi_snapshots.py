@@ -76,6 +76,7 @@ from db.repositories.aggregates.overview import (
     MesImporteFila,
     OrganoTopFila,
     PlazosVivos,
+    PublicadasPorFecha,
 )
 from db.repositories.aggregates.scoring import CompetenciaCpv4Fila
 from db.repositories.bajas import bajas_medias_del_scoring
@@ -99,6 +100,7 @@ OV_IMPORTE_P75: Final = "ov_importe_p75"
 OV_TOTAL_ACTIVAS: Final = "ov_total_activas"
 OV_DESGLOSE: Final = "ov_desglose"
 OV_VIVOS: Final = "ov_plazos_vivos"
+OV_PUBLICADAS: Final = "ov_publicadas_60d"
 META_CPV_VALUES: Final = "meta_cpv_values"
 SC_COMPETENCIA: Final = "sc_competencia"
 SC_BAJAS: Final = "sc_bajas"
@@ -153,7 +155,8 @@ class DesgloseOverview(TypedDict):
     """Los repartos del overview sin filtros: lo que devuelve cada agregación, tal cual.
 
     Quedan fuera los que cuentan contra el reloj de la petición (últimos 30
-    días, «para hoy»): precalculados dejarían de ser los de ese momento.
+    días, «para hoy»): precalculados dejarían de ser los de ese momento. De esos
+    se guardan los datos por fecha (``ov_publicadas_60d``, ``ov_plazos_vivos``).
     """
 
     por_estado: list[EstadoConteoFila]
@@ -171,6 +174,7 @@ MediasBaja = tuple[dict[str, float], float | None]
 
 _DESGLOSE: Final = TypeAdapter(DesgloseOverview)
 _VIVOS: Final[TypeAdapter[PlazosVivos]] = TypeAdapter(PlazosVivos)
+_PUBLICADAS: Final[TypeAdapter[PublicadasPorFecha]] = TypeAdapter(PublicadasPorFecha)
 _COMPETENCIA: Final[TypeAdapter[MediasCompetencia]] = TypeAdapter(MediasCompetencia)
 _BAJAS: Final[TypeAdapter[MediasBaja]] = TypeAdapter(MediasBaja)
 _LEAD_TIME: Final = TypeAdapter(dict[str, LeadTimeOrgano])
@@ -185,9 +189,9 @@ class OverviewSnapshot:
 
     ``dimension`` dice a qué pregunta responde: ``global`` (la tabla entera) o
     una variante ``tecnologia:<código>``. En una variante ``importe_p75``,
-    ``total_activas``, ``desglose`` y ``vivos`` van siempre a ``None`` —solo describen la
-    tabla entera y el camino filtrado calcula los suyos—, y ``adj_indicadores`` es el
-    global, porque esa pieza nunca dependió del filtro.
+    ``total_activas``, ``desglose``, ``vivos`` y ``publicadas`` van siempre a ``None``
+    —solo describen la tabla entera y el camino filtrado calcula los suyos—, y
+    ``adj_indicadores`` es el global, porque esa pieza nunca dependió del filtro.
     """
 
     computed_at: str
@@ -201,6 +205,7 @@ class OverviewSnapshot:
     dimension: str = _DIMENSION
     desglose: DesgloseOverview | None = None
     vivos: PlazosVivos | None = None
+    publicadas: PublicadasPorFecha | None = None
 
 
 def dimension_tecnologia(codigo: str) -> str:
@@ -399,6 +404,14 @@ def compute_overview_snapshot_rows(conn: _PgConnAdapter) -> list[FilaOverview]:
             OV_VIVOS,
             lambda: repo.plazos_vivos(desde_iso=datetime.now(UTC).date().isoformat(), conn=conn),
         ),
+        # Desde el día entero: el corte de 60 días de cada petición es posterior.
+        *_fila_opcional(
+            conn,
+            OV_PUBLICADAS,
+            lambda: repo.publicadas_por_fecha(
+                desde_iso=(datetime.now(UTC) - timedelta(days=60)).date().isoformat(), conn=conn
+            ),
+        ),
         # Las dos señales del scoring que no dependen de quién pide el Radar:
         # ~5 s cada una en frío, y las pagaba el primero en abrirlo.
         *_fila_opcional(
@@ -560,7 +573,9 @@ def read_overview_snapshot(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> Over
     que sabe calcular lo mismo por sí solo.
     """
     leido = _read_metricas(
-        _OVERVIEW_METRICAS, max_age_seconds=max_age_seconds, opcionales=(OV_DESGLOSE, OV_VIVOS)
+        _OVERVIEW_METRICAS,
+        max_age_seconds=max_age_seconds,
+        opcionales=(OV_DESGLOSE, OV_VIVOS, OV_PUBLICADAS),
     )
     if leido is None:
         return None
@@ -580,6 +595,9 @@ def read_overview_snapshot(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> Over
             valores.get(OV_DESGLOSE, (None, None))[1], _DESGLOSE, metrica=OV_DESGLOSE
         ),
         vivos=_json_con_forma(valores.get(OV_VIVOS, (None, None))[1], _VIVOS, metrica=OV_VIVOS),
+        publicadas=_json_con_forma(
+            valores.get(OV_PUBLICADAS, (None, None))[1], _PUBLICADAS, metrica=OV_PUBLICADAS
+        ),
     )
 
 

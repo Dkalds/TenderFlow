@@ -16,7 +16,9 @@ export function clasePestana(on: boolean): string {
   return cn(
     "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-tf-meta font-medium transition-colors md:h-7",
     "disabled:pointer-events-none disabled:opacity-50 [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:flex-none",
-    on ? "border-divider bg-secondary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+    on
+      ? "border-divider bg-secondary text-foreground"
+      : "border-transparent text-muted-foreground hover:text-foreground",
   );
 }
 
@@ -38,11 +40,7 @@ export function claseContador(on: boolean): string {
  * con `role="tablist"` y `onKeyDown` en cada pestaña; la activa lleva
  * `tabIndex={0}` y las demás `-1`.
  */
-export function useTeclasPestanas<T extends string>(
-  claves: readonly T[],
-  valor: T,
-  onChange: (siguiente: T) => void,
-) {
+export function useTeclasPestanas<T extends string>(claves: readonly T[], valor: T, onChange: (siguiente: T) => void) {
   const ref = React.useRef<HTMLDivElement>(null);
   const onKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLElement>) => {

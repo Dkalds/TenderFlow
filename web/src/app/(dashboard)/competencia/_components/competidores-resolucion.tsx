@@ -20,7 +20,7 @@ import { formatPercent } from "@/lib/utils";
 
 export function CompetidoresResolucion() {
   const { data } = useEmpresasStats();
-  if (!data ||!importeResueltoBajoUmbral(data)) return null;
+  if (!data || !importeResueltoBajoUmbral(data)) return null;
 
   return (
     <Aviso

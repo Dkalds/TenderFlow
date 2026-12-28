@@ -10,12 +10,7 @@ import { cn, diaISO, diaISOEnDias, formatCompactCurrency, formatNumber } from "@
 import { useColaCierre } from "../_hooks/use-cola-cierre";
 import { RelojCierre } from "./cifras-graficos";
 import { BarraImporte } from "./ultimas-publicaciones-tabla";
-import {
-  filasQueCaben,
-  horasEnVentana,
-  proximasACerrar,
-  VISIBLES,
-} from "./cola-cierre-data";
+import { filasQueCaben, horasEnVentana, proximasACerrar, VISIBLES } from "./cola-cierre-data";
 
 /**
  * «Cierran en 48 h» — la cola de cierre, no su recuento.
@@ -159,7 +154,7 @@ export function ColaCierre({
         <h2 id="resumen-cola-cierre" className="text-tf-body font-semibold">
           Cierran en 48 h
         </h2>
-        <p className="flex min-w-0 items-center gap-1.5 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground flex min-w-0 items-center gap-1.5">
           <Check className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
           <span>Nada vence en las próximas 48 horas</span>
           {activas != null && <span className="tf-tnum">· {formatNumber(activas)} activas</span>}
@@ -194,7 +189,7 @@ export function ColaCierre({
             <p className="flex items-baseline gap-2">
               <span
                 className={cn(
-                  "tf-tnum text-tf-hero font-semibold leading-none",
+                  "tf-tnum text-tf-hero leading-none font-semibold",
                   hayCola ? "text-destructive" : "text-foreground",
                 )}
               >
@@ -213,38 +208,33 @@ export function ColaCierre({
 
       {cargandoFilas &&
         Array.from({ length: VISIBLES }, (_, index) => (
-          <Skeleton key={index} className="mt-0 h-10 w-full rounded-none border-t border-divider-subtle" />
+          <Skeleton key={index} className="border-divider-subtle mt-0 h-10 w-full rounded-none border-t" />
         ))}
 
-      {conLista && horas.length > 0 && (
-        <RelojCierre horas={horas} className="mb-3" />
-      )}
+      {conLista && horas.length > 0 && <RelojCierre horas={horas} className="mb-3" />}
 
       {conLista && (
         // El hueco crece con la tarjeta y la lista va encima en absoluto: así
         // su alto no empuja la tarjeta, y el pie no queda bajo un vacío.
-        <div
-          ref={hueco}
-          className={cn("relative flex-1", ALTO_MINIMO[Math.min(filas.length, VISIBLES)])}
-        >
+        <div ref={hueco} className={cn("relative flex-1", ALTO_MINIMO[Math.min(filas.length, VISIBLES)])}>
           <ul className="absolute inset-x-0 top-0 flex flex-col">
             {filas.map((fila) => (
               <li key={fila.id}>
                 <EnlaceFicha
                   idExterno={fila.id}
-                  className="-mx-1.5 grid h-10 grid-cols-[minmax(0,1fr)_88px_60px] items-center gap-3 rounded-md border-t border-divider-subtle px-1.5 transition-colors hover:bg-primary-hover active:bg-primary-selected active:duration-0 sm:grid-cols-[minmax(0,1fr)_88px_minmax(80px,160px)_60px]"
+                  className="border-divider-subtle hover:bg-primary-hover active:bg-primary-selected -mx-1.5 grid h-10 grid-cols-[minmax(0,1fr)_88px_60px] items-center gap-3 rounded-md border-t px-1.5 transition-colors active:duration-0 sm:grid-cols-[minmax(0,1fr)_88px_minmax(80px,160px)_60px]"
                 >
                   <span className="min-w-0">
-                    <span className="block truncate text-tf-meta font-medium">{fila.titulo}</span>
-                    <span className="block truncate text-tf-micro text-muted-foreground">{fila.organo}</span>
+                    <span className="text-tf-meta block truncate font-medium">{fila.titulo}</span>
+                    <span className="text-tf-micro text-muted-foreground block truncate">{fila.organo}</span>
                   </span>
-                  <span className="tf-tnum truncate text-right text-tf-meta font-medium">
+                  <span className="tf-tnum text-tf-meta truncate text-right font-medium">
                     {formatCompactCurrency(fila.importe)}
                   </span>
                   <BarraImporte importe={fila.importe} className="hidden h-1.5 w-full sm:block" />
                   <span
                     className={cn(
-                      "tf-tnum text-right text-tf-meta font-semibold",
+                      "tf-tnum text-tf-meta text-right font-semibold",
                       fila.horas <= 24 ? "text-destructive" : "text-foreground",
                     )}
                   >
@@ -263,9 +253,9 @@ export function ColaCierre({
           `with_total`, así que el total del cursor llega vacío y el recuento
           autoritativo ya está en la cabecera. */}
       {conLista && recortada && (
-        <p className="mt-2 text-tf-micro text-muted-foreground">
-          Ordenadas sobre las {formatNumber(cola.data?.items.length)} primeras: puede quedar fuera
-          alguna que cierre antes.
+        <p className="text-tf-micro text-muted-foreground mt-2">
+          Ordenadas sobre las {formatNumber(cola.data?.items.length)} primeras: puede quedar fuera alguna que cierre
+          antes.
         </p>
       )}
 
@@ -280,7 +270,7 @@ export function ColaCierre({
       )}
 
       {conLista && (
-        <p className="mt-auto border-t border-divider-subtle pt-2 text-tf-micro text-muted-foreground">
+        <p className="border-divider-subtle text-tf-micro text-muted-foreground mt-auto border-t pt-2">
           La barra del importe va en escala logarítmica, de 100 € a 10 M€.
         </p>
       )}

@@ -151,8 +151,7 @@ export type CrearClaveInput = import("@/lib/api-types").Schemas["CreateKeyBody"]
 export function useCrearClave() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: CrearClaveInput) =>
-      apiMutate("POST", "/api/v1/me/keys", input) as Promise<CreatedKey>,
+    mutationFn: (input: CrearClaveInput) => apiMutate("POST", "/api/v1/me/keys", input) as Promise<CreatedKey>,
     onSuccess: () => {
       // Sin toast de éxito: el secreto se enseña en un aviso que **no**
       // desaparece solo, porque no hay endpoint que lo vuelva a exponer. Un
@@ -219,8 +218,7 @@ export function useRevocarClave(organizationId?: number) {
 export function useClavesDeOrganizacion(organizationId: number) {
   return useQuery({
     queryKey: ajustesKeys.clavesDeOrganizacion(organizationId),
-    queryFn: () =>
-      fetchWithAuth<OrganizationApiKeysResult>(`/api/v1/organizations/${organizationId}/api-keys`),
+    queryFn: () => fetchWithAuth<OrganizationApiKeysResult>(`/api/v1/organizations/${organizationId}/api-keys`),
     meta: META_ERROR_EN_LINEA,
   });
 }
@@ -240,8 +238,7 @@ export function useCrearClaveDeOrganizacion(organizationId: number) {
 export function usePreferencias() {
   return useQuery({
     queryKey: ajustesKeys.notificaciones,
-    queryFn: () =>
-      apiGet("/api/v1/me/notification-preferences") as Promise<NotificationPreferencesResult>,
+    queryFn: () => apiGet("/api/v1/me/notification-preferences") as Promise<NotificationPreferencesResult>,
     meta: META_ERROR_EN_LINEA,
   });
 }
@@ -259,8 +256,7 @@ export function useGuardarPreferencias() {
   const queryKey = ajustesKeys.notificaciones;
   return useMutation({
     mutationKey: queryKey,
-    mutationFn: (items: NotificationPreference[]) =>
-      apiMutate("PUT", "/api/v1/me/notification-preferences", items),
+    mutationFn: (items: NotificationPreference[]) => apiMutate("PUT", "/api/v1/me/notification-preferences", items),
     onMutate: async (items) => {
       await queryClient.cancelQueries({ queryKey });
       const antes = queryClient.getQueryData<NotificationPreferencesResult>(queryKey);

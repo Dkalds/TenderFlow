@@ -67,11 +67,7 @@ export default function MiPerfilPage() {
   if (perfil.errorDeCarga && data === undefined) {
     return (
       <SpaceShell spaceKey="mi-perfil">
-        <PanelError
-          title="No se pudo cargar tu perfil"
-          error={perfil.errorDeCarga}
-          onRetry={perfil.reintentarCarga}
-        />
+        <PanelError title="No se pudo cargar tu perfil" error={perfil.errorDeCarga} onRetry={perfil.reintentarCarga} />
       </SpaceShell>
     );
   }
@@ -94,11 +90,11 @@ export default function MiPerfilPage() {
           <div>
             <p className="text-tf-meta text-muted-foreground">
               Personaliza cómo se puntúan las oportunidades en Resumen, Radar, Licitaciones y Mercado. Las alertas por
-              banda de Mi Watchlist y las fichas de órgano usan la puntuación general, igual para todos. Tienes un perfil
-              distinto en cada organización.
+              banda de Mi Watchlist y las fichas de órgano usan la puntuación general, igual para todos. Tienes un
+              perfil distinto en cada organización.
             </p>
             {perfil.hasProfile && (
-              <p className="mt-1 text-tf-meta text-muted-foreground">
+              <p className="text-tf-meta text-muted-foreground mt-1">
                 Última actualización: {data?.updated_at ? formatDateTime(data.updated_at) : "—"}
               </p>
             )}
@@ -177,7 +173,9 @@ export default function MiPerfilPage() {
             />
             <AmbitoOrganizacion />
             <p className="text-tf-meta text-muted-foreground">
-              <EnlaceIr href="/ajustes?vista=privacidad">Exportar o eliminar tus datos, en Ajustes › Privacidad</EnlaceIr>
+              <EnlaceIr href="/ajustes?vista=privacidad">
+                Exportar o eliminar tus datos, en Ajustes › Privacidad
+              </EnlaceIr>
             </p>
           </section>
 

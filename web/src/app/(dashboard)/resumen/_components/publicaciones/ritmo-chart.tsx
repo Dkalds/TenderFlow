@@ -9,16 +9,7 @@
  * que el pie puede declarar el universo sin estimarlo aquí.
  */
 
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ReferenceArea,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Bar, BarChart, CartesianGrid, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PanelEmpty } from "@/components/console/panel";
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { CHART_SERIES } from "@/lib/chart-colors";
@@ -81,18 +72,14 @@ export function RitmoChart({ serie, serieTruncada, ventana, onDia }: RitmoChartP
                   interval="preserveStartEnd"
                   minTickGap={24}
                 />
-                <YAxis
-                  tickFormatter={(value: number) => formatNumber(value)}
-                  tick={{ fontSize: 11 }}
-                  width={52}
-                />
+                <YAxis tickFormatter={(value: number) => formatNumber(value)} tick={{ fontSize: 11 }} width={52} />
                 <Tooltip
                   cursor={{ fill: "hsl(var(--muted-foreground) / 0.08)" }}
                   content={({ payload }) => {
                     const punto = payload?.[0]?.payload as TrendPoint | undefined;
                     if (!punto) return null;
                     return (
-                      <div className="rounded-md border border-border bg-popover p-2 text-tf-meta shadow-md">
+                      <div className="border-border bg-popover text-tf-meta rounded-md border p-2 shadow-md">
                         <p className="font-medium">{formatDate(punto.period)}</p>
                         <p className="tf-tnum">{formatNumber(punto.count)} publicaciones</p>
                         <p className="tf-tnum text-muted-foreground">{formatCompactCurrency(punto.importe)}</p>
@@ -118,7 +105,7 @@ export function RitmoChart({ serie, serieTruncada, ventana, onDia }: RitmoChartP
           </ChartErrorBoundary>
         </div>
       </div>
-      <p className="mt-2 text-tf-micro text-muted-foreground">
+      <p className="text-tf-micro text-muted-foreground mt-2">
         {/* «Anuncios», no «publicaciones»: la serie es métrica (ADR-026 D23) y
             cuenta cada fuente aparte; «Publicadas 30 d», encima, cuenta
             expedientes. Con el mismo nombre parecían dos totales distintos. */}

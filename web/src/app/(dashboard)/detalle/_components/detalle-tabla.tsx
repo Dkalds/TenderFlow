@@ -37,8 +37,8 @@ function DetalleCabecera({
     // la vista: sus botones de orden y su casilla serían paradas de foco
     // invisibles, y con la tabla en `display: block` cada navegador decide si
     // conserva la semántica de tabla (WebKit la ha perdido en otras versiones).
-    <thead className="sticky top-0 z-10 bg-card max-md:hidden">
-      <tr className="h-[30px] border-b border-divider">
+    <thead className="bg-card sticky top-0 z-10 max-md:hidden">
+      <tr className="border-divider h-[30px] border-b">
         <th scope="col" className="px-1 pl-3.5">
           <Checkbox
             className="relative h-3.5 w-3.5 pointer-fine:after:absolute pointer-fine:after:-inset-1.5 pointer-fine:after:content-['']"
@@ -67,7 +67,7 @@ function DetalleCabecera({
                 onClick={() => onToggleSort(column.key)}
                 className={cn(
                   CABECERA_COLUMNA,
-                  "group inline-flex items-center gap-1 rounded-sm px-1 py-0.5 transition-colors hover:text-foreground",
+                  "group hover:text-foreground inline-flex items-center gap-1 rounded-sm px-1 py-0.5 transition-colors",
                   active && "text-foreground",
                 )}
               >
@@ -174,7 +174,7 @@ export function DetalleTabla(props: DetalleTablaProps) {
           <tbody className="max-md:block">
             {estado.tipo === "cargando" &&
               Array.from({ length: 12 }, (_, index) => (
-                <tr key={index} className="border-b border-divider-subtle max-md:block">
+                <tr key={index} className="border-divider-subtle border-b max-md:block">
                   <td colSpan={COLUMNS.length} className="px-3.5 py-1.5 max-md:block">
                     <Skeleton className="h-6 w-full rounded-sm" />
                   </td>

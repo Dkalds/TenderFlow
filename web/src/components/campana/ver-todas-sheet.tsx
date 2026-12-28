@@ -111,7 +111,7 @@ export function VerTodasSheet({
           />
         ) : datos && datos.items.length > 0 ? (
           <>
-            <ul className="divide-y divide-divider">
+            <ul className="divide-divider divide-y">
               {datos.items.map((aviso) => (
                 <FilaAviso
                   key={aviso.id}
@@ -182,7 +182,7 @@ function FilaAviso({
           {destino ? (
             <Link
               href={destino}
-              className="text-tf-body font-medium text-foreground hover:text-primary"
+              className="text-tf-body text-foreground hover:text-primary font-medium"
               onClick={() => {
                 onAbrir();
                 onNavegar();
@@ -191,10 +191,10 @@ function FilaAviso({
               {titulo}
             </Link>
           ) : (
-            <p className="text-tf-body font-medium text-foreground">{titulo}</p>
+            <p className="text-tf-body text-foreground font-medium">{titulo}</p>
           )}
           {!aviso.read && <span className="sr-only">{" (sin leer)"}</span>}
-          {aviso.body && <p className="line-clamp-2 text-tf-meta text-muted-foreground">{aviso.body}</p>}
+          {aviso.body && <p className="text-tf-meta text-muted-foreground line-clamp-2">{aviso.body}</p>}
           <p className="text-tf-micro text-muted-foreground">{formatRelativeTime(aviso.created_at)}</p>
         </div>
       </div>

@@ -59,9 +59,7 @@ describe("progresoDe / etiquetaProgreso", () => {
   });
 
   it("declara lo que falta por comprobar en vez de dar un total limpio", () => {
-    expect(etiquetaProgreso({ hechos: 1, total: 3, sinResolver: 1 })).toBe(
-      "1 de 3 hechos · 1 sin comprobar",
-    );
+    expect(etiquetaProgreso({ hechos: 1, total: 3, sinResolver: 1 })).toBe("1 de 3 hechos · 1 sin comprobar");
     expect(etiquetaProgreso({ hechos: 2, total: 3, sinResolver: 0 })).toBe("2 de 3 hechos");
   });
 });
@@ -97,9 +95,7 @@ describe("faltaCapacidad", () => {
   ): Schemas["OrganizationCapabilitiesOut"] => ({ organization_id: 1, campos_incompletos });
 
   it("lo decide `campos_incompletos` del backend, no una cuenta del cliente", () => {
-    expect(faltaCapacidad(capacidad(["certificaciones", "facturacion", "referencias", "perfiles_equipo"]))).toBe(
-      true,
-    );
+    expect(faltaCapacidad(capacidad(["certificaciones", "facturacion", "referencias", "perfiles_equipo"]))).toBe(true);
     expect(faltaCapacidad(capacidad(["facturacion"]))).toBe(true);
     expect(faltaCapacidad(capacidad(["certificaciones"]))).toBe(true);
   });
@@ -114,7 +110,10 @@ describe("hayNif", () => {
   it("hace falta al menos uno", () => {
     expect(hayNif({ organization_id: 1, nifs: [] })).toBe(false);
     expect(
-      hayNif({ organization_id: 1, nifs: [{ id: 1, nif: "B12345678", razon_social: "Acme", principal: true, created_at: "2026-10-01T00:00:00Z" }] }),
+      hayNif({
+        organization_id: 1,
+        nifs: [{ id: 1, nif: "B12345678", razon_social: "Acme", principal: true, created_at: "2026-10-01T00:00:00Z" }], // pragma: allowlist secret
+      }),
     ).toBe(true);
   });
 });

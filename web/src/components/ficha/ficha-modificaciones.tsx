@@ -124,7 +124,9 @@ function Modificacion({ m }: { m: ModificacionPublicada }) {
     m.importe_modificacion != null
       ? `${m.importe_modificacion > 0 ? "+" : ""}${formatCurrency(m.importe_modificacion)}${base(m.importe_modificacion_base)}`
       : null,
-    m.importe_final != null ? `importe tras ella ${formatCurrency(m.importe_final)}${base(m.importe_final_base)}` : null,
+    m.importe_final != null
+      ? `importe tras ella ${formatCurrency(m.importe_final)}${base(m.importe_final_base)}`
+      : null,
     // BT-720 de TED: el aviso no dice si es el valor de antes o el de después, ni su base.
     m.importe_aviso != null ? `valor publicado en el aviso ${formatCurrency(m.importe_aviso)}` : null,
     plazo ? `+${plazo}${plazoFinal ? ` (en total ${plazoFinal})` : ""}` : null,

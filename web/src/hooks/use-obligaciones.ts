@@ -48,10 +48,7 @@ function useEscritura<T>(
     meta: { errorTitle },
     mutationFn: (datos: T) => pedir(organizationId, datos),
     onSuccess: (respuesta) => {
-      queryClient.setQueryData(
-        pursuitKeys.carteraObligaciones(carteraId, organizationId),
-        respuesta,
-      );
+      queryClient.setQueryData(pursuitKeys.carteraObligaciones(carteraId, organizationId), respuesta);
       return queryClient.invalidateQueries({ queryKey: pursuitKeys.all });
     },
   });
@@ -59,11 +56,8 @@ function useEscritura<T>(
 
 /** Añadir a mano una obligación que la ficha del pliego no leyó. */
 export function useAnadirObligacion(carteraId: number) {
-  return useEscritura(
-    carteraId,
-    "No se pudo añadir la obligación",
-    (organizationId, datos: ObligacionNueva) =>
-      apiMutate<ObligacionesContrato>("POST", ruta(carteraId, organizationId), datos),
+  return useEscritura(carteraId, "No se pudo añadir la obligación", (organizationId, datos: ObligacionNueva) =>
+    apiMutate<ObligacionesContrato>("POST", ruta(carteraId, organizationId), datos),
   );
 }
 

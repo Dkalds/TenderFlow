@@ -91,12 +91,7 @@ export default function MercadoPage() {
   const viewBadges = useBadgesDeFlags();
 
   return (
-    <SpaceShell
-      spaceKey="mercado"
-      view={view}
-      onViewChange={setView}
-      viewBadges={viewBadges}
-    >
+    <SpaceShell spaceKey="mercado" view={view} onViewChange={setView} viewBadges={viewBadges}>
       <View />
     </SpaceShell>
   );

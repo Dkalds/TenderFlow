@@ -41,13 +41,13 @@ const CALIDAD = {
 function montar(calidad: unknown = CALIDAD, status = 200) {
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockImplementation((...call: unknown[]) =>
-      Promise.resolve(
-        callUrl(call).startsWith("/api/v1/analytics/quality")
-          ? jsonResponse(calidad, status)
-          : jsonResponse({}),
+    vi
+      .fn()
+      .mockImplementation((...call: unknown[]) =>
+        Promise.resolve(
+          callUrl(call).startsWith("/api/v1/analytics/quality") ? jsonResponse(calidad, status) : jsonResponse({}),
+        ),
       ),
-    ),
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
