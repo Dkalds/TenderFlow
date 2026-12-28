@@ -536,7 +536,7 @@ def test_score_dataframe_devuelve_id_score_band_por_fila():
 
 def test_score_dataframe_coincide_con_get_scoring_para_la_misma_fila():
     """score_dataframe (sin perfil) debe dar el mismo score que get_scoring top-N
-    para la misma fila y el mismo dataset base — ambos usan _build_context/_score_row
+    para la misma fila y el mismo dataset base — ambos usan _build_context/_puntuar
     sin perfil de usuario.
 
     Sin "fecha_limite" en las filas: get_scoring solo parsea fecha_limite_dt si

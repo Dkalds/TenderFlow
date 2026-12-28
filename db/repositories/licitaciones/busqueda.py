@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from functools import partial
 from typing import Any
 
@@ -11,7 +10,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, array
 
 from db.database import connect_read
 from db.models import licitaciones
-from db.repositories.base import ambito_busqueda_sql, rows_to_dicts
+from db.repositories.base import rows_to_dicts
 from db.repositories.licitaciones.filas import LicitacionResumenRow
 from db.repositories.licitaciones.filtros import _DATE_RE, Clausula, _orden, tecnologia_en_csv
 from db.repositories.licitaciones.listado import pagina_resumen
@@ -112,25 +111,8 @@ class BusquedaMixin:
             base_clauses.append(a_core(*texto_libre_sql("licitaciones", texto_q)))
         return ejecutar(base_clauses, order)
 
-    def search_fts_docs(
-        self,
-        query: str,
-        *,
-        ccaa: str | Sequence[str] | None = None,
-        tecnologia: str | Sequence[str] | None = None,
-        fecha_desde: str | None = None,
-        fecha_hasta: str | None = None,
-        limit: int = 20,
-    ) -> list[dict[str, Any]]:
-        """Búsqueda por ``search_vector`` con metadatos completos (para RAG endpoint).
-
-        Los filtros son los de :func:`ambito_busqueda_sql`, los mismos que
-        aplica la fusión híbrida.
-        """
-        ambito, valores = ambito_busqueda_sql(
-            "l", ccaa=ccaa, tecnologia=tecnologia, fecha_desde=fecha_desde, fecha_hasta=fecha_hasta
-        )
-        where = " AND ".join(["l.search_vector @@ websearch_to_tsquery('spanish', %s)", *ambito])
+    def search_fts_docs(self, query: str, *, limit: int = 20) -> list[dict[str, Any]]:
+        """Búsqueda por ``search_vector`` con metadatos completos (para el MCP y el RAG)."""
         cols = (
             "l.id_externo, l.titulo, l.organo_contratacion, l.importe, "
             "l.descripcion, l.url, l.fecha_publicacion, l.ccaa, l.estado, l.tecnologia"
@@ -138,9 +120,9 @@ class BusquedaMixin:
         with connect_read() as c:
             cur = c.execute(
                 f"SELECT {cols} FROM licitaciones l "
-                f"WHERE {where} "
+                "WHERE l.search_vector @@ websearch_to_tsquery('spanish', %s) "
                 "ORDER BY ts_rank_cd(l.search_vector, websearch_to_tsquery('spanish', %s)) DESC "
                 "LIMIT %s",
-                [query, *valores, query, limit],
+                (query, query, limit),
             )
             return rows_to_dicts(cur)

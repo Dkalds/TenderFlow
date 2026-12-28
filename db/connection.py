@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import atexit
 import os
-import re
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
@@ -650,52 +649,6 @@ atexit.register(_close_pg_pool)
 _db_initialized = False
 
 
-# Whitelist de identificadores SQL válidos: solo alfanuméricos y guiones bajos.
-_SAFE_IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-
-
-def _validate_identifier(name: str) -> str:
-    """Valida que ``name`` sea un identificador SQL seguro (previene inyección)."""
-    if not _SAFE_IDENTIFIER_RE.match(name):
-        raise ValueError(f"Identificador SQL no válido: {name!r}")
-    return name
-
-
-def get_table_columns(conn: _PgConnAdapter, table: str) -> set[str]:
-    """Devuelve el conjunto de nombres de columna de ``table``.
-
-    Consulta ``information_schema``, con fallback a ``SELECT * … LIMIT 0`` +
-    ``cursor.description``. Devuelve conjunto vacío si la tabla no existe o no
-    se puede inspeccionar.
-
-    Raises:
-        ValueError: si ``table`` contiene caracteres no válidos.
-    """
-    _validate_identifier(table)
-
-    try:
-        cur = conn.execute(
-            "SELECT column_name FROM information_schema.columns WHERE table_name = %s",
-            (table,),
-        )
-        rows = cur.fetchall()
-        if rows:
-            return {r[0] for r in rows}
-    except psycopg.Error:
-        # El contrato de la función: si no se puede inspeccionar, se prueba el
-        # fallback y, si tampoco, conjunto vacío. Un error de programación (no
-        # de la base) sí se propaga.
-        log.debug("table_columns_information_schema_failed", table=table, exc_info=True)
-    # Fallback: SELECT * LIMIT 0
-    try:
-        cur = conn.execute(f"SELECT * FROM {table} LIMIT 0")
-        if cur.description:
-            return {d[0] for d in cur.description}
-    except psycopg.Error:
-        log.debug("table_columns_select_failed", table=table, exc_info=True)
-    return set()
-
-
 # ---------------------------------------------------------------------------
 # Creación y ciclo de vida de conexiones
 # ---------------------------------------------------------------------------
@@ -1189,6 +1142,18 @@ def lecturas_agrupadas() -> Iterator[None]:
         if en_transaccion:
             _end_tenant_scope_read(conn)
         _return_conn(conn)
+
+
+def en_transaccion[T](fn: Callable[[_PgConnAdapter], T]) -> T:
+    """Corre ``fn(conn)`` en una única transacción de escritura y devuelve su resultado.
+
+    Commit al salir; si ``fn`` lanza, rollback y la excepción sigue su curso.
+    Es como ``services/`` y ``scheduler/`` agrupan un lote sin abrir conexiones
+    fuera de ``db/`` (ADR-022): ``fn`` no consulta con la conexión, solo la
+    reenvía a las funciones de ``db/`` que la aceptan.
+    """
+    with connect() as conn:
+        return fn(conn)
 
 
 def ping() -> bool:

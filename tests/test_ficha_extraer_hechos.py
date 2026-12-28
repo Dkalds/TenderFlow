@@ -18,6 +18,7 @@ from unittest.mock import patch
 import pytest
 
 import services.rag.fact_sheet as fs
+from services.rag._fact_sheet_parsing import _DOC_MAX_CONTEXT_CHARS
 from services.rag.fact_sheet import extraer_hechos
 
 _TEXTO = "El criterio precio tendrá una ponderación del 60 por ciento."
@@ -258,7 +259,7 @@ def test_la_pasada_de_documentos_ordena_por_terminos_y_respeta_su_presupuesto() 
     def pagina(n: int, texto: str) -> dict[str, Any]:
         return {"documento_id": 7, "page_number": n, "tipo": "legal", "texto": texto}
 
-    larga = "DEUC " + "x" * fs._DOC_MAX_CONTEXT_CHARS
+    larga = "DEUC " + "x" * _DOC_MAX_CONTEXT_CHARS
     paginas = [
         pagina(1, _TEXTO),
         pagina(2, "declaración responsable"),

@@ -33,13 +33,15 @@ from __future__ import annotations
 
 import argparse
 import ast
-import shutil
-import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
+from scripts._repo import ficheros_py  # noqa: E402
 
 #: Paquetes de producción (las capas de AGENTS.md §2).
 PAQUETES: tuple[str, ...] = (
@@ -59,26 +61,6 @@ PAQUETES: tuple[str, ...] = (
 LIMITE = 759
 
 
-def _ficheros() -> list[str]:
-    """Ficheros ``.py`` versionados (o nuevos sin ignorar) de ``PAQUETES``."""
-    git = shutil.which("git")
-    if git is None:  # pragma: no cover - CI y pre-commit siempre lo tienen
-        raise RuntimeError("Este gate necesita git en el PATH para enumerar el repo.")
-    # argv fijo, sin shell: mismo criterio que scripts/check_layers.py.
-    salida = subprocess.run(
-        [git, "ls-files", "--cached", "--others", "--exclude-standard", "--", *PAQUETES],
-        cwd=_ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    return sorted(
-        linea.strip()
-        for linea in salida.splitlines()
-        if linea.strip().endswith(".py") and (_ROOT / linea.strip()).is_file()
-    )
-
-
 def usos_de_any(fuente: str, ruta: str = "<fuente>") -> int:
     """Usos de ``Any`` (nombre o atributo) en el AST de ``fuente``."""
     arbol = ast.parse(fuente, filename=ruta)
@@ -92,7 +74,7 @@ def usos_de_any(fuente: str, ruta: str = "<fuente>") -> int:
 
 def conteo_por_fichero() -> Counter[str]:
     conteo: Counter[str] = Counter()
-    for ruta in _ficheros():
+    for ruta in ficheros_py(*PAQUETES):
         n = usos_de_any((_ROOT / ruta).read_text(encoding="utf-8"), ruta)
         if n:
             conteo[ruta] = n

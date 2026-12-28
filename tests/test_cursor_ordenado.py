@@ -74,14 +74,14 @@ def _repo() -> Any:
 def test_los_seis_ordenes_significan_lo_mismo_que_en_offset(
     sort: str, columna: str, descendente: bool
 ) -> None:
-    """Mismo sentido que ``_SORT_MAP``: el front manda el mismo valor a los dos."""
-    from db.repositories.licitaciones.filtros import _SORT_MAP, _orden_cursor
+    """Mismo sentido que ``_orden``: el front manda el mismo valor a los dos."""
+    from db.repositories.licitaciones.filtros import _orden, _orden_cursor
 
     col, desc = _orden_cursor(sort)
     assert col.key == columna
     assert desc is descendente
-    compilado = str(_SORT_MAP[sort].compile())
-    assert compilado.endswith("DESC" if descendente else "ASC")
+    compilado = str(_orden(sort).compile())
+    assert compilado == f"licitaciones.{columna} {'DESC' if descendente else 'ASC'}"
 
 
 def test_un_orden_desconocido_no_llega_al_sql() -> None:

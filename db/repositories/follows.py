@@ -42,8 +42,9 @@ paridad con las tablas de origen la compara; retirarla va por RFC.
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from datetime import datetime
-from typing import TypedDict
+from typing import Any, TypedDict
 
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
@@ -498,7 +499,11 @@ def descartes_desde_follows(*, user_id: int) -> list[DescarteVigente]:
             "ORDER BY f.target_id, f.created_at DESC",
             (user_id, user_id),
         )
-        filas = sorted(cur.fetchall(), key=lambda row: row[5], reverse=True)
+        return a_descartes(sorted(cur.fetchall(), key=lambda row: row[5], reverse=True))
+
+
+def a_descartes(filas: Sequence[Sequence[Any]]) -> list[DescarteVigente]:
+    """Filas ``(id_externo, hasta, accion, score, banda, …)`` con su forma pública."""
     return [
         {
             "id_externo": str(row[0]),

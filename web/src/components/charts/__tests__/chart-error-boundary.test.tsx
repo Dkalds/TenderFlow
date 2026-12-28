@@ -53,13 +53,4 @@ describe("ChartErrorBoundary", () => {
     fireEvent.click(screen.getByRole("button", { name: /Reintentar/ }));
     expect(screen.getByText("recovered")).toBeInTheDocument();
   });
-
-  it("applies a custom className to the fallback container", () => {
-    render(
-      <ChartErrorBoundary className="custom-eb">
-        <Boom />
-      </ChartErrorBoundary>,
-    );
-    expect(screen.getByRole("alert").className).toContain("custom-eb");
-  });
 });

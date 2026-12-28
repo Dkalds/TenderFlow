@@ -572,7 +572,7 @@ class TestPaginasOcrPersistidas:
         ):
             assert fetch_and_extract(doc) == "extracted"
 
-        paginas = repo.list_pages(doc["id"])
+        paginas = repo.paginas_de([doc["id"]])[doc["id"]]
         assert paginas and all(p["ocr"] is True for p in paginas)
 
     def test_un_pdf_con_texto_persiste_ocr_false(self, repo):
@@ -582,7 +582,7 @@ class TestPaginasOcrPersistidas:
             return_value=(_fixture("pliego_con_texto.pdf"), CONTENT_TYPE_PDF),
         ):
             fetch_and_extract(doc)
-        assert all(p["ocr"] is False for p in repo.list_pages(doc["id"]))
+        assert all(p["ocr"] is False for p in repo.paginas_de([doc["id"]])[doc["id"]])
 
     def test_la_ficha_cita_con_ocr_true(self, repo, monkeypatch):
         """La procedencia viaja hasta ``EvidenceRef`` (S8.3)."""

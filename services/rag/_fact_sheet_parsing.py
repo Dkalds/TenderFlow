@@ -7,7 +7,7 @@ import unicodedata
 from bisect import bisect_left
 from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
-from typing import Any, Protocol, get_args
+from typing import Any, get_args
 
 from annotated_types import MaxLen
 from pydantic import ValidationError
@@ -18,13 +18,6 @@ from observability.logging import get_logger
 from shared.tender_facts import EvidenceRef, RequiredDocumentFact, TenderFactSheet
 
 log = get_logger(__name__)
-
-
-class _LogEventos(Protocol):
-    """Subconjunto mínimo del logger que usa la normalización y validación."""
-
-    def info(self, event: str, **kw: object) -> object: ...
-    def warning(self, event: str, **kw: object) -> object: ...
 
 
 # Alias local para las filas de ``documento_pages`` y ``documentos`` devueltas
@@ -90,6 +83,12 @@ _TOPIC_TERMS = (
 # del presupuesto de contexto si solo se puntúa por términos administrativos.
 _TECH_TERMS = ("sap", "oracle", "salesforce", "microsoft", "hana", "erp", "crm", "software")
 
+# Por debajo de ``MAX_CONTEXT_CHARS_EXTRACTION`` (llm/prompts.py): cada página
+# añade su cabecera ``--- Fragmento de pliego (…) ---``, y el bloque de CONTEXTO
+# que se pasa del presupuesto se corta por el final — justo las últimas páginas.
+_MAX_CONTEXT_CHARS = 56_000
+_MAX_PAGES = 40
+
 #: Tipos de documento cuya portada entra siempre. La del PCAP suele ser el
 #: cuadro resumen (importe, plazo, lotes); la de un ``additional`` es la del
 #: DEUC o de un modelo de declaración, y hasta v6 se reservaba igual: en un
@@ -133,24 +132,14 @@ def _select_pages(
     terminos: tuple[str, ...] = _TOPIC_TERMS + _TECH_TERMS,
     puntuacion: Mapping[tuple[int, int], float] | None = None,
     con_portadas: bool = True,
-    presupuesto: int | None = None,
-    max_paginas: int | None = None,
+    presupuesto: int = _MAX_CONTEXT_CHARS,
+    max_paginas: int = _MAX_PAGES,
 ) -> list[_Pagina]:
     """Selecciona portadas del pliego + páginas densas en ``terminos``.
 
     Con ``puntuacion`` (``(documento_id, page_number)`` → cercanía), ordena por
     ella en vez de por ``terminos``; una página sin entrada puntúa 0.
-
-    Sin ``presupuesto`` ni ``max_paginas``, los de la pasada general, leídos
-    en cada llamada desde :mod:`services.rag.fact_sheet` y no al definir la
-    función.
     """
-    if not pages:
-        return []
-    from services.rag import fact_sheet as _fs
-
-    presupuesto = _fs._MAX_CONTEXT_CHARS if presupuesto is None else presupuesto
-    max_paginas = _fs._MAX_PAGES if max_paginas is None else max_paginas
     portadas: set[tuple[int, int]] = set()
     vistos: set[int] = set()
     for page in pages if con_portadas else ():
@@ -270,14 +259,9 @@ _ELIPSIS_RE = re.compile(r"\s*(?:\.{3,}|…)\s*")
 _MIN_FRAGMENTO_CHARS = 20
 
 
-def _fragmentos_de_cita(quote: str) -> list[str]:
-    """Trozos literales de una cita, normalizados, separados por la elipsis."""
-    return [f for f in (_normalize_quote(t) for t in _ELIPSIS_RE.split(quote)) if f]
-
-
 def _fragmentos_validos(quote: str) -> list[str] | None:
-    """Fragmentos normalizados de ``quote``, o ``None`` si no prueban literalidad."""
-    fragmentos = _fragmentos_de_cita(quote)
+    """Trozos de ``quote`` entre elipsis, normalizados; ``None`` si no prueban literalidad."""
+    fragmentos = [f for f in (_normalize_quote(t) for t in _ELIPSIS_RE.split(quote)) if f]
     if not fragmentos or max(len(f) for f in fragmentos) < min(
         _MIN_FRAGMENTO_CHARS, len(_normalize_quote(quote))
     ):
@@ -300,11 +284,6 @@ def cita_literal_en_texto(quote: str, texto_normalizado: str) -> bool:
     """True si ``quote`` aparece literalmente (con elipsis válidas) en ``texto_normalizado``."""
     fragmentos = _fragmentos_validos(quote)
     return fragmentos is not None and _cita_en_texto(fragmentos, texto_normalizado)
-
-
-#: Alias público de :func:`_normalize_quote` para reutilizar la misma normalización
-#: al verificar citas fuera de este módulo (p. ej. ``services/rag/guion_oferta.py``).
-normalizar_texto_cita = _normalize_quote
 
 
 def _candidatas_por_cercania(
@@ -490,9 +469,7 @@ def _normalizar_item(item: object) -> object:
     return item
 
 
-def _parse_facts(
-    payload: Mapping[str, object], *, logger: _LogEventos | None = None
-) -> tuple[TenderFactSheet, int]:
+def _parse_facts(payload: Mapping[str, object]) -> tuple[TenderFactSheet, int]:
     """Valida la respuesta del LLM hecho a hecho, no todo o nada.
 
     El descarte NO es silencioso: cuenta como ``rejected`` igual que una cita
@@ -500,12 +477,11 @@ def _parse_facts(
     El tope por familia se respeta aquí porque el modelo lo valida de vuelta al
     releer la fila persistida, y un exceso rompería la lectura, no la escritura.
     """
-    log_activo = logger if logger is not None else log
     facts = TenderFactSheet()
     dropped = 0
     motivos: Counter[str] = Counter()
     if desconocidas := payload.keys() - TenderFactSheet.model_fields.keys():
-        log_activo.warning("fact_sheet_unknown_keys", keys=sorted(desconocidas))
+        log.warning("fact_sheet_unknown_keys", keys=sorted(desconocidas))
     for name, field in TenderFactSheet.model_fields.items():
         items = payload.get(name)
         if items is None:
@@ -529,7 +505,7 @@ def _parse_facts(
                     motivos[f"{name}.{campo}:{error['type']}"] += 1
         setattr(facts, name, kept)
     if motivos:
-        log_activo.info("fact_sheet_items_invalid", motivos=dict(motivos.most_common(10)))
+        log.info("fact_sheet_items_invalid", motivos=dict(motivos.most_common(10)))
     return facts, dropped
 
 
@@ -538,10 +514,8 @@ def _validate_fact_evidence(
     pages: list[_Pagina],
     *,
     indice: _IndicePaginas | None = None,
-    logger: _LogEventos | None = None,
 ) -> tuple[TenderFactSheet, int]:
     """Descarta hechos sin una cita que exista literalmente en la página."""
-    log_activo = logger if logger is not None else log
     idx = indice if indice is not None else _indexar_paginas(pages)
     rechazados: Counter[str] = Counter()
     ejemplos: list[str] = []
@@ -564,9 +538,7 @@ def _validate_fact_evidence(
             kept.append(fact)
         setattr(facts, field_name, kept)
     if rechazados:
-        log_activo.info(
-            "fact_sheet_items_unverifiable", familias=dict(rechazados), ejemplos=ejemplos
-        )
+        log.info("fact_sheet_items_unverifiable", familias=dict(rechazados), ejemplos=ejemplos)
     return facts, sum(rechazados.values())
 
 

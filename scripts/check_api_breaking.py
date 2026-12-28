@@ -267,30 +267,15 @@ def comparar(base: dict[str, Any], head: dict[str, Any]) -> list[Hallazgo]:
                         Hallazgo(donde, f"el parámetro `{nombre}` pasa a ser requerido")
                     )
                 cotas_base, cotas_head = _cotas(p_base), _cotas(p_head)
-                for clave in _COTAS_SUPERIORES:
-                    if (
-                        clave in cotas_base
-                        and clave in cotas_head
-                        and _menor(cotas_head[clave], cotas_base[clave])
-                    ):
+                for clave in (*_COTAS_SUPERIORES, *_COTAS_INFERIORES):
+                    # Una cota ausente en un lado llega como `None`: `_menor` da False.
+                    antes, ahora = cotas_base.get(clave), cotas_head.get(clave)
+                    superior = clave in _COTAS_SUPERIORES
+                    if _menor(ahora, antes) if superior else _menor(antes, ahora):
                         hallazgos.append(
                             Hallazgo(
                                 donde,
-                                f"el parámetro `{nombre}` estrecha `{clave}`: "
-                                f"{cotas_base[clave]} → {cotas_head[clave]}",
-                            )
-                        )
-                for clave in _COTAS_INFERIORES:
-                    if (
-                        clave in cotas_base
-                        and clave in cotas_head
-                        and _menor(cotas_base[clave], cotas_head[clave])
-                    ):
-                        hallazgos.append(
-                            Hallazgo(
-                                donde,
-                                f"el parámetro `{nombre}` estrecha `{clave}`: "
-                                f"{cotas_base[clave]} → {cotas_head[clave]}",
+                                f"el parámetro `{nombre}` estrecha `{clave}`: {antes} → {ahora}",
                             )
                         )
                 enum_base = cotas_base.get("enum")

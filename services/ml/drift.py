@@ -19,7 +19,7 @@ bajar. La referencia se acota al mismo tramo temporal que el scoring
 Además del PSI se vigila el **delta de nulos** por feature. El PSI compara
 solo los valores presentes en ambos lados, así que era ciego al caso más grave
 posible: una feature disponible al entrenar y ausente al servir. Ver
-:data:`_MISSING_DELTA_WARN`.
+``services.ml.thresholds.MISSING_DELTA_WARN``.
 
 Dos familias de features no gobiernan la severidad porque su distribución no es
 estacionaria por diseño (:data:`_FEATURES_CALENDARIO`,
@@ -60,6 +60,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from statistics import median
 from typing import TYPE_CHECKING, Any
 
 from observability.logging import get_logger
@@ -70,16 +71,8 @@ if TYPE_CHECKING:
 
 log = get_logger(__name__)
 
-# Los dos umbrales PSI salen de `services/ml/thresholds.py`, que es de donde los
-# lee también `scheduler/drift_monitor.py`. Estaban declarados por duplicado en
-# los dos módulos con los mismos valores, que es la forma en que dos vigilantes
-# del mismo fenómeno acaban discrepando: el día que alguien afine uno, el otro
-# sigue avisando con el criterio viejo y nadie sabe cuál manda.
-_PSI_WARN = PSI_WARN
-_PSI_CRIT = PSI_CRIT
-
-# Diferencia admisible entre la tasa de nulos de una feature en entrenamiento y
-# en scoring. El PSI solo compara los valores **presentes**, así que una feature
+# ``MISSING_DELTA_*``: diferencia admisible entre la tasa de nulos de una feature
+# en entrenamiento y en scoring. El PSI solo compara los valores **presentes**, así que una feature
 # que existe al entrenar y no al servir le resultaba invisible: ``n_ofertas``
 # venía de ``adjudicaciones`` (dato post-adjudicación), era NaN en el 100% de
 # las filas de scoring, y el monitor reportaba PSI 0.00 "estable" mientras el
@@ -88,8 +81,6 @@ _PSI_CRIT = PSI_CRIT
 # absoluto: el sentido contrario --presente al servir, NaN en media serie de
 # entrenamiento-- manda producción por una rama del GBM que se ajustó sobre
 # otra subpoblación.
-_MISSING_DELTA_WARN = MISSING_DELTA_WARN
-_MISSING_DELTA_CRIT = MISSING_DELTA_CRIT
 
 # Cuantil de las anclas de scoring que fija el inicio de la ventana de
 # referencia. No se usa el mínimo: basta una licitación abierta publicada hace
@@ -200,16 +191,6 @@ def _psi_detalle(ref: list[float], cur: list[float], n_bins: int = 10) -> _Psi:
     )
 
 
-def _mediana(valores: list[float]) -> float | None:
-    if not valores:
-        return None
-    ordenada = sorted(valores)
-    medio = len(ordenada) // 2
-    if len(ordenada) % 2:
-        return ordenada[medio]
-    return (ordenada[medio - 1] + ordenada[medio]) / 2.0
-
-
 def _caida_contador(ref: list[float], cur: list[float]) -> dict[str, float | None]:
     """Mediana del contador en los dos lados y su cociente.
 
@@ -217,7 +198,8 @@ def _caida_contador(ref: list[float], cur: list[float]) -> dict[str, float | Non
     histórico del que vio el modelo. Es la única dirección en la que un contador
     puede ir mal, y la mitad del PSI que en estas features sí importa.
     """
-    med_ref, med_cur = _mediana(ref), _mediana(cur)
+    med_ref = median(ref) if ref else None
+    med_cur = median(cur) if cur else None
     ratio = med_cur / med_ref if med_ref and med_ref > 0 and med_cur is not None else None
     return {
         "mediana_ref": med_ref,
@@ -304,7 +286,7 @@ def comprobar_drift_baja(
         # caro del monitor y no habría nada con qué compararlo.
         if not scoring:
             return sin_datos
-        entrenamiento, _ = construir_dataset_baja()
+        entrenamiento = construir_dataset_baja()
         if not entrenamiento:
             return sin_datos
 
@@ -343,14 +325,14 @@ def comprobar_drift_baja(
         peor_ratio = min(ratios) if ratios else None
 
         if (
-            peor >= _PSI_CRIT
-            or peor_missing_abs >= _MISSING_DELTA_CRIT
+            peor >= PSI_CRIT
+            or peor_missing_abs >= MISSING_DELTA_CRIT
             or (peor_ratio is not None and peor_ratio < _CONTADOR_CAIDA_CRIT)
         ):
             severity = "crit"
         elif (
-            peor >= _PSI_WARN
-            or peor_missing_abs >= _MISSING_DELTA_WARN
+            peor >= PSI_WARN
+            or peor_missing_abs >= MISSING_DELTA_WARN
             or (peor_ratio is not None and peor_ratio < _CONTADOR_CAIDA_WARN)
         ):
             severity = "warn"
@@ -359,20 +341,19 @@ def comprobar_drift_baja(
 
         ventana = corte or "histórico completo"
         alerta = "no_aplica"
+        medido: dict[str, Any] = {
+            "psi": psi_por_feature,
+            "psi_informativo": psi_informativo,
+            "bins_vacios": bins_vacios,
+            "sin_resolucion": sin_resolucion,
+            "missing_delta": missing_por_feature,
+            "contadores": contadores,
+            "n_ref": len(referencia),
+            "n_scoring": len(scoring),
+            "regimen_servido": regimen_servido,
+        }
         if severity != "ok":
-            contexto: dict[str, Any] = {
-                "severity": severity,
-                "regimen_servido": regimen_servido,
-                "ventana_ref": ventana,
-                "n_ref": len(referencia),
-                "n_scoring": len(scoring),
-                "psi": psi_por_feature,
-                "psi_informativo": psi_informativo,
-                "bins_vacios": bins_vacios,
-                "missing_delta": missing_por_feature,
-                "contadores": contadores,
-                "sin_resolucion": sin_resolucion,
-            }
+            contexto = {**medido, "severity": severity, "ventana_ref": ventana}
             if regimen_servido == "baseline":
                 # Se mide y se deja dicho, pero no despierta a nadie: no hay
                 # modelo al que esta deriva pueda estar descolocando.
@@ -404,20 +385,12 @@ def comprobar_drift_baja(
                     log.debug("ml_drift_alert_channel_unavailable")
                     alerta = "fallida"
         return {
+            **medido,
             "status": severity,
-            "psi": psi_por_feature,
             "psi_max": peor,
             "psi_peor_feature": peor_col,
-            "psi_informativo": psi_informativo,
-            "bins_vacios": bins_vacios,
-            "sin_resolucion": sin_resolucion,
-            "missing_delta": missing_por_feature,
             "missing_delta_max": peor_missing_abs,
-            "contadores": contadores,
             "ventana_ref": corte,
-            "n_ref": len(referencia),
-            "n_scoring": len(scoring),
-            "regimen_servido": regimen_servido,
             "alerta": alerta,
         }
     except Exception as e:

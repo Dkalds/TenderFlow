@@ -33,6 +33,7 @@ from services.watchlist import (
 )
 from shared.numeric import formatear_euros
 from shared.types import JsonDict
+from shared.user_key import user_key
 
 if TYPE_CHECKING:
     from services.email_digest import BloqueDigest
@@ -41,27 +42,6 @@ log = get_logger(__name__)
 
 # Ventana de búsqueda inicial cuando no hay last_notified_at previo
 _LOOKBACK_DAYS = 30
-
-
-def _user_key() -> str:
-    """Deriva una clave opaca y estable a partir de la configuración local."""
-    from shared.user_key import user_key
-
-    return user_key()
-
-
-def _query_licitaciones_batch(
-    entries: list[dict[str, Any]], default_since: str
-) -> dict[int, list[dict[str, Any]]]:
-    """Consulta licitaciones para múltiples entradas en una sola query por fecha.
-
-    Agrupa todos los CPV prefixes con el mismo ``since_date``, ejecuta una única
-    query con OR de LIKE y devuelve un dict ``{id de la entrada: [licitaciones]}``.
-
-    Para entradas con ``since_date`` distintos se agrupan por fecha y se hace una
-    query por grupo — normalmente 1-2 queries en vez de N.
-    """
-    return query_licitaciones_batch(entries, default_since)
 
 
 def _build_body(matches_by_entry: list[tuple[dict[str, Any], list[dict[str, Any]]]]) -> str:
@@ -125,11 +105,11 @@ def check_and_notify() -> int:
     Returns:
         Número total de coincidencias emitidas.
     """
-    user_key = _user_key()
-    entries = list_entries_por_clave(user_key)
+    clave = user_key()
+    entries = list_entries_por_clave(clave)
 
     if not entries:
-        log.debug("watchlist_empty", user_key=user_key)
+        log.debug("watchlist_empty", user_key=clave)
         return 0
 
     now_ts = datetime.now(UTC).isoformat()
@@ -165,7 +145,7 @@ def check_and_notify() -> int:
 
 def _emitir_grupo(recipient_entries: list[JsonDict], default_since: str, now_ts: str) -> int:
     """Coincidencias de un destinatario y modo al outbox; mueve después su ventana."""
-    candidates_by_entry = _query_licitaciones_batch(recipient_entries, default_since)
+    candidates_by_entry = query_licitaciones_batch(recipient_entries, default_since)
     matches_by_entry: list[tuple[JsonDict, list[JsonDict]]] = []
     for entry in recipient_entries:
         candidates = candidates_by_entry.get(int(entry["id"]), [])

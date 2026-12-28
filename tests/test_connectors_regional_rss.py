@@ -18,8 +18,15 @@ _FIXTURES = Path(__file__).parent / "fixtures"
 class _Response:
     def __init__(self, content: bytes) -> None:
         self.content = content
+        self.headers: dict[str, str] = {}
 
     def raise_for_status(self) -> None:
+        return None
+
+    def iter_content(self, chunk_size: int) -> list[bytes]:
+        return [self.content]
+
+    def close(self) -> None:
         return None
 
 

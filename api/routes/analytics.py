@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
@@ -114,6 +114,23 @@ router = APIRouter(
     dependencies=[Depends(techo_sentencia_analitica)],
 )
 
+_Texto = Annotated[
+    str | None, Query(max_length=200, description="Free-text search (titulo, organo, id)")
+]
+_ImporteMax = Annotated[
+    float | None, Query(ge=0, description="Importe de licitación máximo, en euros (inclusive)")
+]
+_Provincia = Annotated[
+    str | None, Query(max_length=200, description="Provincia (multi-valor, separadas por comas)")
+]
+_Procedimiento = Annotated[
+    str | None,
+    Query(
+        max_length=100,
+        description="Código CODICE de procedimiento (multi-valor); se compara normalizado",
+    ),
+]
+
 
 # ── Rutas deprecadas: fecha de apagado y cabeceras (C8.1) ────────────────────
 
@@ -160,21 +177,11 @@ def overview(
     ccaa: str | None = Query(default=None, description="Filter by CCAA"),
     tecnologia: str | None = Query(default=None, description="Filter by tecnologia"),
     estado: str | None = Query(default=None, description="Filter by estado"),
-    q: str | None = Query(
-        default=None, max_length=200, description="Free-text search (titulo, organo, id)"
-    ),
+    q: _Texto = None,
     importe_min: float | None = Query(default=None, ge=0, description="Min tender budget (EUR)"),
-    importe_max: float | None = Query(
-        default=None, ge=0, description="Importe de licitación máximo, en euros (inclusive)"
-    ),
-    provincia: str | None = Query(
-        default=None, max_length=200, description="Provincia (multi-valor, separadas por comas)"
-    ),
-    procedimiento: str | None = Query(
-        default=None,
-        max_length=100,
-        description="Código CODICE de procedimiento (multi-valor); se compara normalizado",
-    ),
+    importe_max: _ImporteMax = None,
+    provincia: _Provincia = None,
+    procedimiento: _Procedimiento = None,
     solo_abiertas: bool = Query(default=False, description="Sólo las que siguen abiertas"),
     _user: Principal = Depends(require_analytics_auth),
 ) -> OverviewResult:
@@ -208,21 +215,11 @@ def trends(
     ccaa: str | None = Query(default=None, description="Filter by CCAA"),
     tecnologia: str | None = Query(default=None, description="Filter by tecnologia"),
     estado: str | None = Query(default=None, description="Filter by estado"),
-    q: str | None = Query(
-        default=None, max_length=200, description="Free-text search (titulo, organo, id)"
-    ),
+    q: _Texto = None,
     importe_min: float | None = Query(default=None, ge=0, description="Min tender budget (EUR)"),
-    importe_max: float | None = Query(
-        default=None, ge=0, description="Importe de licitación máximo, en euros (inclusive)"
-    ),
-    provincia: str | None = Query(
-        default=None, max_length=200, description="Provincia (multi-valor, separadas por comas)"
-    ),
-    procedimiento: str | None = Query(
-        default=None,
-        max_length=100,
-        description="Código CODICE de procedimiento (multi-valor); se compara normalizado",
-    ),
+    importe_max: _ImporteMax = None,
+    provincia: _Provincia = None,
+    procedimiento: _Procedimiento = None,
     solo_abiertas: bool = Query(default=False, description="Sólo las que siguen abiertas"),
     group_by: Literal["month", "week", "day"] = Query(
         default="month",
@@ -606,9 +603,7 @@ def pipeline(
     ccaa: str | None = Query(default=None, description="Filter by CCAA"),
     tecnologia: str | None = Query(default=None, description="Filter by tecnologia"),
     estado: str | None = Query(default=None, description="Filter by estado"),
-    q: str | None = Query(
-        default=None, max_length=200, description="Free-text search (titulo, organo, id)"
-    ),
+    q: _Texto = None,
     importe_min: float | None = Query(default=None, ge=0, description="Min tender budget (EUR)"),
     _user: Principal = Depends(require_analytics_auth),
 ) -> PipelineResult:
@@ -634,21 +629,11 @@ async def resumen_novedades(
     ccaa: str | None = Query(default=None, description="Filter by CCAA"),
     tecnologia: str | None = Query(default=None, description="Filter by tecnologia"),
     estado: str | None = Query(default=None, description="Filter by estado"),
-    q: str | None = Query(
-        default=None, max_length=200, description="Free-text search (titulo, organo, id)"
-    ),
+    q: _Texto = None,
     importe_min: float | None = Query(default=None, ge=0, description="Min tender budget (EUR)"),
-    importe_max: float | None = Query(
-        default=None, ge=0, description="Importe de licitación máximo, en euros (inclusive)"
-    ),
-    provincia: str | None = Query(
-        default=None, max_length=200, description="Provincia (multi-valor, separadas por comas)"
-    ),
-    procedimiento: str | None = Query(
-        default=None,
-        max_length=100,
-        description="Código CODICE de procedimiento (multi-valor); se compara normalizado",
-    ),
+    importe_max: _ImporteMax = None,
+    provincia: _Provincia = None,
+    procedimiento: _Procedimiento = None,
     solo_abiertas: bool = Query(default=False, description="Sólo las que siguen abiertas"),
     ctx: Principal = Depends(require_analytics_auth),
 ) -> ResumenNovedadesResult:
@@ -763,21 +748,11 @@ def resumen_hoy(
     ccaa: str | None = Query(default=None, description="Filter by CCAA"),
     tecnologia: str | None = Query(default=None, description="Filter by tecnologia"),
     estado: str | None = Query(default=None, description="Filter by estado"),
-    q: str | None = Query(
-        default=None, max_length=200, description="Free-text search (titulo, organo, id)"
-    ),
+    q: _Texto = None,
     importe_min: float | None = Query(default=None, ge=0, description="Min tender budget (EUR)"),
-    importe_max: float | None = Query(
-        default=None, ge=0, description="Importe de licitación máximo, en euros (inclusive)"
-    ),
-    provincia: str | None = Query(
-        default=None, max_length=200, description="Provincia (multi-valor, separadas por comas)"
-    ),
-    procedimiento: str | None = Query(
-        default=None,
-        max_length=100,
-        description="Código CODICE de procedimiento (multi-valor); se compara normalizado",
-    ),
+    importe_max: _ImporteMax = None,
+    provincia: _Provincia = None,
+    procedimiento: _Procedimiento = None,
     solo_abiertas: bool = Query(default=False, description="Sólo las que siguen abiertas"),
     _user: Principal = Depends(require_analytics_auth),
 ) -> ResumenHoyResult:
@@ -812,21 +787,11 @@ def resumen_timeline(
     ccaa: str | None = Query(default=None, description="Filter by CCAA"),
     tecnologia: str | None = Query(default=None, description="Filter by tecnologia"),
     estado: str | None = Query(default=None, description="Filter by estado"),
-    q: str | None = Query(
-        default=None, max_length=200, description="Free-text search (titulo, organo, id)"
-    ),
+    q: _Texto = None,
     importe_min: float | None = Query(default=None, ge=0, description="Min tender budget (EUR)"),
-    importe_max: float | None = Query(
-        default=None, ge=0, description="Importe de licitación máximo, en euros (inclusive)"
-    ),
-    provincia: str | None = Query(
-        default=None, max_length=200, description="Provincia (multi-valor, separadas por comas)"
-    ),
-    procedimiento: str | None = Query(
-        default=None,
-        max_length=100,
-        description="Código CODICE de procedimiento (multi-valor); se compara normalizado",
-    ),
+    importe_max: _ImporteMax = None,
+    provincia: _Provincia = None,
+    procedimiento: _Procedimiento = None,
     solo_abiertas: bool = Query(default=False, description="Sólo las que siguen abiertas"),
     muestra: bool = Query(
         default=False,

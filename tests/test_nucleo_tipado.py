@@ -25,7 +25,6 @@ from db.nucleo_tipado import (
     a_duracion_num,
     a_importe_num,
     a_timestamptz,
-    sombras_disponibles,
     valores_sombra,
 )
 
@@ -171,34 +170,6 @@ def test_valores_sombra_sigue_el_orden_de_columnas_sombra() -> None:
 # ── Escritura dual en db/upsert.py ────────────────────────────────────────
 
 
-def test_sin_sombras_el_upsert_es_el_de_siempre() -> None:
-    """Antes de ``v133`` el SQL no cambia ni un carácter."""
-    from db.upsert import (
-        _LIC_COLS,
-        _LIC_PLACEHOLDERS,
-        _LIC_UPDATES,
-        _sql_upsert_licitaciones,
-    )
-
-    # S608: se compone con las constantes del propio módulo, no con input.
-    esperado = (
-        f"INSERT INTO licitaciones ({_LIC_COLS}) VALUES ({_LIC_PLACEHOLDERS}) "  # noqa: S608
-        f"ON CONFLICT(id_externo) DO UPDATE SET {_LIC_UPDATES}"
-    )
-    assert _sql_upsert_licitaciones(con_sombras=False) == esperado
-    assert "_ts" not in _LIC_UPDATES
-    assert "_num" not in _LIC_UPDATES
-
-
-def test_con_sombras_el_upsert_escribe_las_cuatro() -> None:
-    from db.upsert import _LIC_KEYS, _sql_upsert_licitaciones
-
-    sql = _sql_upsert_licitaciones(con_sombras=True)
-    columnas = sql.split("(", 1)[1].split(")", 1)[0].split(", ")
-    assert columnas == [*_LIC_KEYS, *(s for s, _ in COLUMNAS_SOMBRA)]
-    assert sql.count("%s") == len(columnas)
-
-
 def test_cada_sombra_sigue_la_regla_de_update_de_su_columna_vieja() -> None:
     """``fecha_limite`` se conserva si la reingesta no la trae; su sombra también.
 
@@ -217,49 +188,13 @@ def test_cada_sombra_sigue_la_regla_de_update_de_su_columna_vieja() -> None:
         assert asignaciones[sombra] == f"excluded.{sombra}"
 
 
-def test_fila_licitacion_solo_anade_sombras_si_existen() -> None:
+def test_fila_licitacion_lleva_el_importe_exacto_en_su_sombra() -> None:
     from dataclasses import asdict
 
     from db.upsert import _LIC_KEYS, Licitacion, _fila_licitacion
 
     data = asdict(Licitacion(id_externo="X", titulo="t", importe=12_345_678.91))
-    assert _fila_licitacion(data, con_sombras=False) == [data[k] for k in _LIC_KEYS]
-    con = _fila_licitacion(data, con_sombras=True)
-    assert con[: len(_LIC_KEYS)] == [data[k] for k in _LIC_KEYS]
-    assert con[len(_LIC_KEYS) :] == valores_sombra(data)
-    assert con[len(_LIC_KEYS) + 2] == Decimal("12345678.91")
-
-
-class _ConexionCatalogo:
-    """Doble mínimo de conexión: responde al conteo de columnas del catálogo."""
-
-    def __init__(self, n: int) -> None:
-        self.n = n
-        self.consultas = 0
-
-    def execute(self, _sql: str, _params: Any = None) -> _ConexionCatalogo:
-        self.consultas += 1
-        return self
-
-    def fetchone(self) -> tuple[int]:
-        return (self.n,)
-
-
-def test_sombras_disponibles_exige_las_cuatro_columnas() -> None:
-    assert sombras_disponibles(_ConexionCatalogo(4)) is True
-    assert sombras_disponibles(_ConexionCatalogo(3)) is False
-    assert sombras_disponibles(_ConexionCatalogo(0)) is False
-
-
-def test_cada_chunk_pregunta_al_catalogo() -> None:
-    """Sin caché: aplicar o revertir ``v133`` surte efecto sin reiniciar nada."""
-    import db.upsert as upsert
-
-    conexion = _ConexionCatalogo(4)
-    assert upsert._con_sombras(conexion) is True
-    conexion.n = 0  # downgrade en caliente
-    assert upsert._con_sombras(conexion) is False
-    assert conexion.consultas == 2
+    assert _fila_licitacion(data)[len(_LIC_KEYS) + 2] == Decimal("12345678.91")
 
 
 # ── Lectura dual en db/sql_fragments.py ───────────────────────────────────

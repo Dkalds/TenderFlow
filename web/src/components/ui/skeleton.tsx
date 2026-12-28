@@ -13,11 +13,11 @@ function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>)
   return <div data-slot="skeleton" className={cn("tf-shimmer rounded-md", className)} {...props} />;
 }
 
-function SkeletonTable({ rows = 6, className }: { rows?: number; className?: string }) {
+function SkeletonTable() {
   return (
-    <div className={cn("space-y-2", className)}>
+    <div className="space-y-2">
       <Skeleton className="h-9 w-full" />
-      {Array.from({ length: rows }).map((_, i) => (
+      {Array.from({ length: 6 }).map((_, i) => (
         <Skeleton key={i} className="h-12 w-full" />
       ))}
     </div>

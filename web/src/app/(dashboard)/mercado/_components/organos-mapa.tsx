@@ -19,7 +19,7 @@ import { ALTO_MAPA } from "@/components/charts/alturas";
 import { CHART_SERIES } from "@/lib/chart-colors";
 import { formatCurrency, formatNumber } from "@/lib/utils";
 
-import type { PuntoOrgano } from "../_hooks/use-organos-view";
+import type { PuntoMapaOrgano } from "@/components/charts/organos-charts";
 
 const OrganosMapaChart = dynamic(
   () => import("@/components/charts/organos-charts").then((m) => ({ default: m.OrganosMapaChart })),
@@ -35,7 +35,7 @@ export function OrganosMapa({
   isLoading,
   onOrganoClick,
 }: {
-  puntos: PuntoOrgano[];
+  puntos: PuntoMapaOrgano[];
   medianas: { count: number | null; importe: number | null };
   /** Hay búsqueda local activa: el panel se marca como filtrado. */
   filtrado: boolean;

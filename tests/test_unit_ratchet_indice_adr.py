@@ -12,13 +12,16 @@ from pathlib import Path
 import pytest
 
 from scripts import gen_adr_index
+from scripts._repo import reemplaza_bloque
 
 
 def test_el_indice_del_repo_esta_al_dia() -> None:
     adrs, errores = gen_adr_index.leer_adrs()
     assert not errores, "\n".join(errores)
-    actual = gen_adr_index._INDEX.read_text(encoding="utf-8")
-    esperado = gen_adr_index._reemplaza(actual, gen_adr_index.render_block(adrs))
+    marcas = (gen_adr_index._BEGIN, gen_adr_index._END)
+    actual, esperado = reemplaza_bloque(
+        gen_adr_index._INDEX, marcas, gen_adr_index.render_block(adrs)
+    )
     assert actual == esperado, "docs/adr/README.md desfasado: python scripts/gen_adr_index.py"
 
 

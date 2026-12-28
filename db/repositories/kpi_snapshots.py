@@ -430,7 +430,7 @@ def compute_overview_snapshot_rows(conn: _PgConnAdapter) -> list[FilaOverview]:
 def _read_metricas(
     metricas: tuple[str, ...],
     *,
-    max_age_seconds: int,
+    max_age_seconds: int = _DEFAULT_MAX_AGE_S,
     dimension: str = _DIMENSION,
     opcionales: tuple[str, ...] = (),
 ) -> tuple[str, dict[str, tuple[float | None, str | None]]] | None:
@@ -626,7 +626,7 @@ def read_adj_indicadores_snapshot(
         return None
 
 
-def _read_overview_variante(codigo: str, *, max_age_seconds: int) -> OverviewSnapshot | None:
+def _read_overview_variante(codigo: str) -> OverviewSnapshot | None:
     """La variante precalculada de una tecnología, o ``None`` si no la hay.
 
     Las dos métricas filtradas salen de la fila de su ``dimension``; los
@@ -635,14 +635,14 @@ def _read_overview_variante(codigo: str, *, max_age_seconds: int) -> OverviewSna
     entera, y con un filtro ``overview_para_hoy`` calcula su propio P75.
     """
     dimension = dimension_tecnologia(codigo)
-    leido = _read_metricas(_METRICAS_VARIANTE, max_age_seconds=max_age_seconds, dimension=dimension)
+    leido = _read_metricas(_METRICAS_VARIANTE, dimension=dimension)
     if leido is None:
         return None
     computed_at, valores = leido
     return OverviewSnapshot(
         computed_at=computed_at,
         kpis=_kpis_tipado(valores[OV_KPIS][1]),
-        adj_indicadores=read_adj_indicadores_snapshot(max_age_seconds=max_age_seconds),
+        adj_indicadores=read_adj_indicadores_snapshot(),
         tasa_anulacion=_tasa_par(valores[OV_TASA_ANULACION][1]),
         importe_p75=None,
         total_activas=None,
@@ -650,9 +650,7 @@ def _read_overview_variante(codigo: str, *, max_age_seconds: int) -> OverviewSna
     )
 
 
-def read_overview_snapshot_for(
-    filters: LicitacionesFilters, *, max_age_seconds: int = _DEFAULT_MAX_AGE_S
-) -> OverviewSnapshot | None:
+def read_overview_snapshot_for(filters: LicitacionesFilters) -> OverviewSnapshot | None:
     """El snapshot, si hay uno aplicable a ``filters``.
 
     Dos preguntas tienen snapshot: la tabla entera (``dimension = 'global'``) y
@@ -672,11 +670,9 @@ def read_overview_snapshot_for(
     """
     try:
         if filters.is_empty():
-            return read_overview_snapshot(max_age_seconds=max_age_seconds)
+            return read_overview_snapshot()
         codigo = tecnologia_de_variante(filters)
-        if codigo is None:
-            return None
-        return _read_overview_variante(codigo, max_age_seconds=max_age_seconds)
+        return None if codigo is None else _read_overview_variante(codigo)
     except Exception:
         log.warning("kpi_snapshot_overview_no_disponible", exc_info=True)
         return None
@@ -687,10 +683,9 @@ def leer_con_fecha[T](
     forma: TypeAdapter[T],
     *,
     dimension: str = _DIMENSION,
-    max_age_seconds: int = _DEFAULT_MAX_AGE_S,
 ) -> tuple[str, T] | None:
     """``(computed_at, valor)`` de una métrica JSON, o ``None`` para calcularla en vivo."""
-    leido = _read_metricas((metrica,), max_age_seconds=max_age_seconds, dimension=dimension)
+    leido = _read_metricas((metrica,), dimension=dimension)
     if leido is None:
         return None
     computed_at, valores = leido
@@ -706,31 +701,27 @@ def olvidar(metrica: str) -> None:
         c.execute("DELETE FROM kpi_snapshots WHERE metrica = %s", (metrica,))
 
 
-def _leer_con_forma[T](metrica: str, forma: TypeAdapter[T], *, max_age_seconds: int) -> T | None:
-    leido: tuple[str, T] | None = leer_con_fecha(metrica, forma, max_age_seconds=max_age_seconds)
+def _leer_con_forma[T](metrica: str, forma: TypeAdapter[T]) -> T | None:
+    leido: tuple[str, T] | None = leer_con_fecha(metrica, forma)
     return None if leido is None else leido[1]
 
 
-def read_plazos_vivos_snapshot(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> PlazosVivos | None:
+def read_plazos_vivos_snapshot() -> PlazosVivos | None:
     """Plazos e importes de lo abierto, precalculados, o ``None`` para leerlos en vivo."""
-    return _leer_con_forma(OV_VIVOS, _VIVOS, max_age_seconds=max_age_seconds)
+    return _leer_con_forma(OV_VIVOS, _VIVOS)
 
 
-def read_competencia_snapshot(
-    *, max_age_seconds: int = _DEFAULT_MAX_AGE_S
-) -> MediasCompetencia | None:
+def read_competencia_snapshot() -> MediasCompetencia | None:
     """Media de ofertas por CPV-4 precalculada, o ``None`` para calcularla en vivo."""
-    return _leer_con_forma(SC_COMPETENCIA, _COMPETENCIA, max_age_seconds=max_age_seconds)
+    return _leer_con_forma(SC_COMPETENCIA, _COMPETENCIA)
 
 
-def read_bajas_snapshot(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> MediasBaja | None:
+def read_bajas_snapshot() -> MediasBaja | None:
     """Baja media por CPV-4 precalculada, o ``None`` para calcularla en vivo."""
-    return _leer_con_forma(SC_BAJAS, _BAJAS, max_age_seconds=max_age_seconds)
+    return _leer_con_forma(SC_BAJAS, _BAJAS)
 
 
-def read_lead_time_snapshot(
-    organos: list[str], *, max_age_seconds: int = _DEFAULT_MAX_AGE_S
-) -> dict[str, LeadTimeOrgano] | None:
+def read_lead_time_snapshot(organos: list[str]) -> dict[str, LeadTimeOrgano] | None:
     """Percentiles de plazo precalculados de ``organos``, o ``None`` para calcularlos en vivo.
 
     Un órgano que no sale en el diccionario no tenía muestra suficiente en la
@@ -758,12 +749,12 @@ def read_lead_time_snapshot(
     except Exception:
         log.warning("kpi_snapshot_read_failed", exc_info=True)
         return None
-    if fila is None or not _vigente(str(fila[0]), max_age_seconds):
+    if fila is None or not _vigente(str(fila[0]), _DEFAULT_MAX_AGE_S):
         return None
     return _json_con_forma(fila[1], _LEAD_TIME, metrica=LT_ORGANOS)
 
 
-def read_meta_cpv(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> list[str] | None:
+def read_meta_cpv() -> list[str] | None:
     """Lista de CPV distintos precalculada, o ``None`` para recalcular en vivo.
 
     Es la única de las cuatro listas de ``/meta/filters`` que sigue siendo cara
@@ -771,17 +762,4 @@ def read_meta_cpv(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> list[str] | N
     por el btree, unos 9,5 s. Las otras tres bajaron a decenas de milisegundos
     y se siguen resolviendo en vivo.
     """
-    leido = _read_metricas((META_CPV_VALUES,), max_age_seconds=max_age_seconds)
-    if leido is None:
-        return None
-    raw = leido[1][META_CPV_VALUES][1]
-    if raw is None:
-        return None
-    try:
-        parsed = json.loads(raw)
-    except ValueError:
-        log.warning("kpi_snapshot_cpv_json_invalido")
-        return None
-    if not isinstance(parsed, list):
-        return None
-    return [str(v) for v in parsed]
+    return _leer_con_forma(META_CPV_VALUES, TypeAdapter(list[str]))

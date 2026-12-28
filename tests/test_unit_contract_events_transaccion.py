@@ -53,7 +53,7 @@ class _Lote:
 @pytest.fixture()
 def lote(monkeypatch: pytest.MonkeyPatch) -> _Lote:
     falso = _Lote()
-    monkeypatch.setattr("db.contrato_eventos.connect", falso.connect)
+    monkeypatch.setattr("db.connection.connect", falso.connect)
     monkeypatch.setattr(contract_events, "get_cursor", lambda _source: {"last_entry_id": "10"})
     monkeypatch.setattr(
         contract_events,

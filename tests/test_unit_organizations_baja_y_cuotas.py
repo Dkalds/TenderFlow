@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
 import services.organizations as svc
 from shared.dto import OrganizationMembershipUpsert
@@ -286,15 +287,17 @@ def test_la_ruta_de_alta_responde_429_si_se_alcanza_la_cuota(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import api.routes.organizations as rutas
+    from api.app import app
+    from api.routes.dual_auth import require_any_auth
 
     def _revienta(*_a: object, **_k: object) -> None:
         raise svc.OrganizationQuotaError("tope")
 
     monkeypatch.setattr(rutas, "create_organization", _revienta)
+    monkeypatch.setitem(app.dependency_overrides, require_any_auth, lambda: {"user_id": 1})
 
-    with pytest.raises(HTTPException) as exc:
-        asyncio.run(rutas.post_organization(rutas.OrganizationCreate(name="X"), {"user_id": 1}))
-    assert exc.value.status_code == 429
+    respuesta = TestClient(app).post("/api/v1/organizations", json={"name": "Equipo"})
+    assert (respuesta.status_code, respuesta.json()["detail"]) == (429, "tope")
 
 
 # ── G2-5-1, G1-7-1, G1-5-2: lo que deja quien se va ──────────────────────────

@@ -14,15 +14,13 @@ from pathlib import Path
 
 import pytest
 
-from api.routes.search import (
-    SEARCH_SOURCES,
-    SOURCE_FILTROS,
-    SOURCE_FTS,
-    SOURCE_LIKE,
-    SOURCE_RRF,
-    SemanticSearchResponse,
-)
+from api.routes.search import SemanticSearchResponse
 from db.search_backend import fusion_weights
+from services.investigador.busqueda import FUENTE_FILTROS as SOURCE_FILTROS
+from services.investigador.busqueda import FUENTE_FUSION as SOURCE_RRF
+from services.investigador.busqueda import FUENTE_LITERAL as SOURCE_LIKE
+from services.investigador.busqueda import FUENTE_TEXTO as SOURCE_FTS
+from services.investigador.busqueda import FUENTES as SEARCH_SOURCES
 from services.investigador.busqueda import Resultado, combinar
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]

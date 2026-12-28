@@ -382,7 +382,7 @@ def _resolver_fila(name: str, activa: Mapping[str, object]) -> Path | None:
     # se acaba de cotejar contra `model_versions`. Cualquier `.sha256` que
     # hubiera en la caché describe a un artefacto que ya no está ahí (en un
     # checkout `artifact_cache_dir()` ES `data/models/`, donde
-    # `services/ml/promotion.py::_escribir_checksum` deja el suyo al publicar).
+    # `services/ml/promotion.py::promote_if_better` deja el suyo al publicar).
     _ensure_sidecar_checksum(local, actual, sobrescribir=True)
     return local
 

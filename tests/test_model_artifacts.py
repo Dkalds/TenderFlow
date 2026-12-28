@@ -195,7 +195,7 @@ def test_un_sidecar_huerfano_en_la_cache_no_bloquea_la_descarga(tmp_db, tmp_path
     """El ``.sha256`` que sobrevive a su artefacto no manda sobre el nuevo.
 
     En un checkout ``artifact_cache_dir()`` ES ``data/models/``, donde
-    ``services/ml/promotion.py::_escribir_checksum`` deja el checksum del
+    ``services/ml/promotion.py::promote_if_better`` deja el checksum del
     artefacto publicado. Si el ``.pkl`` desaparece (``data/models/`` está en
     .gitignore, y en un contenedor el disco es efímero) y el ``.sha256`` no,
     lo que acaba de bajarse —y de cotejarse contra ``model_versions``— es lo

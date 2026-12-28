@@ -64,11 +64,11 @@ class TestConnectAutoReconnect:
 
 
 class TestLoggingIdempotency:
-    def test_configure_only_runs_once(self):
-        import observability.logging as log_mod
+    def test_configurar_dos_veces_no_duplica_la_salida(self):
+        import logging
 
-        log_mod._configured = False
-        log_mod.configure_logging(level="INFO", json_logs=True)
-        assert log_mod._configured is True
-        log_mod.configure_logging(level="DEBUG", json_logs=False)
-        assert log_mod._configured is True
+        from observability.logging import configure_logging
+
+        configure_logging(level="INFO", json_logs=True)
+        configure_logging(level="DEBUG", json_logs=False)
+        assert len(logging.getLogger().handlers) == 1

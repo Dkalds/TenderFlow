@@ -48,7 +48,7 @@ class _Transacciones:
 @pytest.fixture()
 def transacciones(monkeypatch: pytest.MonkeyPatch) -> _Transacciones:
     falso = _Transacciones()
-    monkeypatch.setattr("db.empresas.connect", falso.connect)
+    monkeypatch.setattr("db.connection.connect", falso.connect)
     return falso
 
 

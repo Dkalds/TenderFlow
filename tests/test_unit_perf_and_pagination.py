@@ -475,14 +475,6 @@ def test_memoria_citas_usa_busqueda_en_lote_en_vez_de_n_consultas(
                 for i in range(len(terminos_por_consulta))
             ]
 
-        def buscar_por_significado(
-            self, *args: object, **kwargs: object
-        ) -> list[FragmentoEncontrado]:
-            raise AssertionError("No debe caer a búsqueda unitaria cuando existe el lote")
-
-        def buscar_por_palabras(self, *args: object, **kwargs: object) -> list[FragmentoEncontrado]:
-            raise AssertionError("No debe caer a búsqueda unitaria cuando existe el lote")
-
     repo = _RepoLote()
     with patch.object(memoria, "_repo", return_value=repo):
         consultas = ["experiencia SAP", "certificación ISO", "plan transición", "equipo técnico"]

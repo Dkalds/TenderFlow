@@ -279,7 +279,6 @@ export interface ChatThreadProps {
   streaming: boolean;
   loading: boolean;
   error: Error | null;
-  className?: string;
   /**
    * «Regenerar» de un turno de resumen: rehace el de ese índice ignorando el
    * caché del servidor. Sin él, el resumen no ofrece regenerarse. Tiene que
@@ -423,7 +422,7 @@ function estaCercaDelFinal(contenedor: HTMLElement): boolean {
  * El hilo de la conversación, sin caja de texto: lo pinta el asistente único
  * (`components/asistente/asistente-panel.tsx`), que es quien escribe.
  */
-export function ChatThread({ messages, streaming, loading, error, className, onRegenerarResumen }: ChatThreadProps) {
+export function ChatThread({ messages, streaming, loading, error, onRegenerarResumen }: ChatThreadProps) {
   const bottomRef = React.useRef<HTMLDivElement>(null);
   const userTurnCount = messages.reduce((n, m) => n + (m.role === "user" ? 1 : 0), 0);
   const prevUserTurnCountRef = React.useRef(userTurnCount);
@@ -459,7 +458,7 @@ export function ChatThread({ messages, streaming, loading, error, className, onR
   const faseUltimo = faseDelUltimoTurno(messages[messages.length - 1], streaming, loading);
 
   return (
-    <div className={cn("space-y-3", className)}>
+    <div className="space-y-3">
       {messages.map((m, i) => {
         if (m.role === "user") {
           return (

@@ -21,6 +21,7 @@ import { LienzoGrafico } from "@/components/charts/lienzo-grafico";
 import { marcasDeCuadrantes } from "@/components/charts/marcas-cuadrantes";
 import { formatCompactCurrency, formatCurrency, formatNumber } from "@/lib/utils";
 import { CHART_SERIES } from "@/lib/chart-colors";
+import { chartClickField } from "@/lib/chart-interaction";
 
 /* ── Types ─────────────────────────────────────────────────────── */
 
@@ -28,7 +29,9 @@ export interface PuntoMapaOrgano {
   organo: string;
   count: number;
   importe: number;
+  /** Importe medio por licitación: el tamaño del punto. */
   medio: number;
+  /** Nombre corto junto al punto; vacío en los que no destacan. */
   etiqueta: string;
   seleccionado: boolean;
 }
@@ -85,7 +88,7 @@ export function OrganosMapaChart({
       <ScatterChart accessibilityLayer margin={{ top: 12, right: 28, bottom: 8, left: 8 }}>
         <CartesianGrid />
         {/* `allowDataOverflow` y dominio explícito, no `auto`: con `auto`,
-              recharts añade un tick de 0 a un eje logarítmico. */}
+            recharts añade un tick de 0 a un eje logarítmico. */}
         <XAxis
           type="number"
           dataKey="count"
@@ -131,8 +134,7 @@ export function OrganosMapaChart({
           legendType="none"
           className="cursor-pointer"
           onClick={(punto: unknown) => {
-            const nodo = punto as { organo?: string; payload?: { organo?: string } } | undefined;
-            const organo = nodo?.organo ?? nodo?.payload?.organo;
+            const organo = chartClickField(punto, "organo");
             if (organo) onOrganoClick(organo);
           }}
         >

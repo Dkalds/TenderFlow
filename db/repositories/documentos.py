@@ -25,7 +25,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final, Literal, NotRequired, TypedDict
 
 from db.database import DocumentoReferencia, connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.base import pg_vector_literal, rows_to_dicts, typed_rows
 from db.sql_fragments import (
     columna_nucleo,
     columna_nucleo_sql,
@@ -332,11 +332,6 @@ def _texto_para_postgres(texto: str) -> str:
     return _SURROGATES.sub("�", texto.replace("\x00", ""))
 
 
-def _to_pg_vector_literal(vec: Sequence[float]) -> str:
-    """Formato de texto que pgvector castea con ``::vector`` (``[0.1,0.2,...]``)."""
-    return "[" + ",".join(repr(float(x)) for x in vec) + "]"
-
-
 class _DocumentoExistente(TypedDict):
     """Fila de ``documentos`` que lee :meth:`DocumentosRepository.upsert_meta`."""
 
@@ -367,7 +362,7 @@ class DocumentoPendiente(TypedDict):
 
 
 class PaginaDocumento(TypedDict):
-    """Una fila de :meth:`DocumentosRepository.list_pages`."""
+    """Una página de :meth:`DocumentosRepository.paginas_de`."""
 
     documento_id: int
     page_number: int
@@ -1530,16 +1525,6 @@ class DocumentosRepository:
                         page_rows,
                     )
 
-    def list_pages(self, documento_id: int) -> list[PaginaDocumento]:
-        """Páginas extraídas y offsets, en orden documental."""
-        with connect_read() as c:
-            cur = c.execute(
-                "SELECT documento_id, page_number, texto, start_offset, end_offset, ocr "
-                "FROM documento_pages WHERE documento_id = %s ORDER BY page_number",
-                (documento_id,),
-            )
-            return typed_rows(PaginaDocumento, rows_to_dicts(cur))
-
     def versiones_del_pliego(self, licitacion_id: str) -> list[VersionPliego]:
         """Los documentos del pliego, **también los retirados**, del más antiguo al más nuevo.
 
@@ -1561,7 +1546,7 @@ class DocumentosRepository:
             return typed_rows(VersionPliego, rows_to_dicts(cur))
 
     def paginas_de(self, documento_ids: Sequence[int]) -> dict[int, list[PaginaDocumento]]:
-        """:meth:`list_pages` de varios documentos en una lectura; sin páginas, sin clave."""
+        """Páginas y offsets de varios documentos, en orden; sin páginas, sin clave."""
         with connect_read() as c:
             cur = c.execute(
                 "SELECT documento_id, page_number, texto, start_offset, end_offset, ocr "
@@ -1578,7 +1563,7 @@ class DocumentosRepository:
     def inicios_de_pagina(self, documento_id: int) -> list[tuple[int, int]]:
         """``[(start_offset, page_number)]`` del documento, sin el texto.
 
-        Trocear ya lee ``documentos.texto``; con :meth:`list_pages` bajaba el
+        Trocear ya lee ``documentos.texto``: con :meth:`paginas_de` bajaría el
         pliego entero por segunda vez para quedarse con dos enteros por página.
         """
         with connect_read() as c:
@@ -1662,17 +1647,7 @@ class DocumentosRepository:
         es que se conserva el ``content_type``, así que el día que se añada el
         formato se sabe exactamente cuántas filas resucitar y de qué tipo.
         """
-        with connect() as c:
-            c.execute(
-                "UPDATE documentos SET status = 'unsupported', content_type = %s, "
-                "error_detail = %s, updated_at = %s WHERE id = %s",
-                (
-                    content_type,
-                    error_detail[:_MAX_ERROR_DETAIL_LEN],
-                    now_utc_iso(),
-                    documento_id,
-                ),
-            )
+        self._marcar_ilegible(documento_id, "unsupported", content_type, error_detail)
 
     def mark_sin_texto(
         self,
@@ -1690,13 +1665,19 @@ class DocumentosRepository:
         sepa qué filas re-extraer (las que además tienen ``blob_key`` no
         necesitan volver a la fuente).
         """
+        self._marcar_ilegible(documento_id, "sin_texto", content_type, error_detail)
+
+    def _marcar_ilegible(
+        self, documento_id: int, status: str, content_type: str | None, detalle: str
+    ) -> None:
         with connect() as c:
             c.execute(
-                "UPDATE documentos SET status = 'sin_texto', content_type = %s, "
+                "UPDATE documentos SET status = %s, content_type = %s, "
                 "error_detail = %s, updated_at = %s WHERE id = %s",
                 (
+                    status,
                     content_type,
-                    error_detail[:_MAX_ERROR_DETAIL_LEN],
+                    detalle[:_MAX_ERROR_DETAIL_LEN],
                     now_utc_iso(),
                     documento_id,
                 ),
@@ -1944,14 +1925,6 @@ class DocumentosRepository:
             rows = rows_to_dicts(cur)
             return rows[0] if rows else None
 
-    # ── Reparación del texto ya extraído (letras cambiadas) ─────────────
-
-    def max_documento_id(self) -> int:
-        """El id más alto de ``documentos`` (0 si no hay ninguno)."""
-        with connect_read() as c:
-            fila = c.execute("SELECT coalesce(max(id), 0) FROM documentos").fetchone()
-        return int(fila[0]) if fila else 0
-
     def rellenar_origen_lote(self, *, desde_id: int, lote: int) -> tuple[int, int | None]:
         """Rellena ``origen`` en el siguiente lote de filas (el backfill de v194).
 
@@ -1981,42 +1954,6 @@ class DocumentosRepository:
         if fila is None or fila[1] is None:
             return 0, None
         return int(fila[0]), int(fila[1])
-
-    def ids_con_huella(self, huella_sql: str, *, desde_id: int, hasta_id: int) -> list[int]:
-        """Documentos de ``[desde_id, hasta_id)`` con alguna página que casa ``huella_sql``.
-
-        Por tramos de id a propósito: la regex no tiene índice y sobre la tabla
-        entera pasa del ``statement_timeout``; el tramo acota por
-        ``documento_id``, que sí lo tiene. Es una preselección: si el documento
-        se repara lo decide quien llama, con todas sus páginas delante.
-        """
-        with connect_read() as c:
-            filas = c.execute(
-                "SELECT DISTINCT documento_id FROM documento_pages "
-                "WHERE documento_id >= %s AND documento_id < %s AND texto ~ %s "
-                "ORDER BY documento_id",
-                (desde_id, hasta_id, huella_sql),
-            ).fetchall()
-        return [int(fila[0]) for fila in filas]
-
-    def reescribir_texto(self, documento_id: int, *, texto: str, paginas: dict[int, str]) -> None:
-        """Sustituye el texto extraído de un documento y borra sus trozos, en una transacción.
-
-        Para correcciones que no cambian el largo de ninguna página (los
-        offsets se quedan como están). Los trozos se borran porque se hicieron
-        con el texto viejo: ``list_extracted_without_chunks`` vuelve a elegir
-        el documento y el job de embeddings los rehace con el nuevo.
-        """
-        with connect() as c:
-            c.execute(
-                "UPDATE documentos SET texto = %s, updated_at = %s WHERE id = %s",
-                (texto, now_utc_iso(), documento_id),
-            )
-            c.executemany(
-                "UPDATE documento_pages SET texto = %s WHERE documento_id = %s AND page_number = %s",
-                [(pagina, documento_id, numero) for numero, pagina in paginas.items()],
-            )
-            c.execute("DELETE FROM documento_chunks WHERE documento_id = %s", (documento_id,))
 
     # ── documento_chunks (F8: chunking + embeddings) ────────────────────
 
@@ -2137,7 +2074,7 @@ class DocumentosRepository:
                     documento_id,
                     i,
                     texto,
-                    _to_pg_vector_literal(embeddings[i]) if embeddings is not None else None,
+                    pg_vector_literal(embeddings[i]) if embeddings is not None else None,
                     embedding_model,
                     embedding_version,
                     (paginas[i] if paginas is not None else None),
@@ -2325,7 +2262,7 @@ class DocumentosRepository:
         son consistentes entre sí—. Lo que no se hace nunca es mezclarlas en la
         misma consulta: el orden resultante no significaría nada.
         """
-        vec = _to_pg_vector_literal(embedding)
+        vec = pg_vector_literal(embedding)
         tope = max(1, min(int(limit), 200))
         base = (
             "SELECT dc.documento_id, d.tipo, d.filename, dc.chunk_index, dc.texto, "

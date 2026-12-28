@@ -2,15 +2,9 @@
 
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, Legend, Line, LineChart } from "recharts";
 import { LienzoGrafico } from "@/components/charts/lienzo-grafico";
+import type { Schemas } from "@/lib/api-types";
 import { CHART_SERIES, URGENCY_COLORS } from "@/lib/chart-colors";
 import { formatPercent, formatMonth } from "@/lib/utils";
-
-/* ── Types ─────────────────────────────────────────────────────── */
-
-interface ColumnCompleteness {
-  columna: string;
-  pct: number;
-}
 
 function barColor(pct: number): string {
   if (pct >= 90) return URGENCY_COLORS.low;
@@ -20,7 +14,7 @@ function barColor(pct: number): string {
 
 /* ── Exported chart components ─────────────────────────────────── */
 
-export function CalidadCompletenessChart({ data }: { data: ColumnCompleteness[] }) {
+export function CalidadCompletenessChart({ data }: { data: Schemas["ColumnCompleteness"][] }) {
   return (
     <LienzoGrafico alto={Math.max(data.length * 40, 200)}>
       <BarChart accessibilityLayer data={data} layout="vertical" margin={{ top: 5, right: 30, left: 80, bottom: 5 }}>
@@ -40,13 +34,7 @@ export function CalidadCompletenessChart({ data }: { data: ColumnCompleteness[] 
 
 /* ── Tendencia de completitud (RFC calidad #3) ─────────────────── */
 
-interface CompletitudMesEntry {
-  mes: string;
-  pct_cpv: number;
-  pct_importe: number;
-  pct_organo: number;
-  pct_fecha_limite: number;
-}
+type CompletitudMesEntry = Omit<Schemas["CompletitudMes"], "total">;
 
 const TENDENCIA_SERIES: { key: keyof Omit<CompletitudMesEntry, "mes">; name: string }[] = [
   { key: "pct_cpv", name: "CPV" },

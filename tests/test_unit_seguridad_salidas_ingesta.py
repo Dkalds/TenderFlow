@@ -236,27 +236,31 @@ async def _run_db_directo(fn: Any, *args: Any, **kwargs: Any) -> Any:
     return fn(*args, **kwargs)
 
 
-@pytest.mark.parametrize(
-    "ruta", ["extract_tender_fact_sheet_async", "enqueue_expediente_embeddings"]
-)
+@pytest.mark.parametrize("ruta", ["ficha-pliego/extract-async", "embeddings-async"])
 def test_las_rutas_async_responden_429_cuando_la_cola_de_la_organizacion_esta_llena(
-    ruta: str,
+    ruta: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from fastapi.testclient import TestClient
+
+    from api.app import app
+    from api.identidad import resolver_id_externo
+    from api.routes.dual_auth import require_any_auth
     from api.routes.licitaciones import pliegos
     from services.jobs import CuotaDeJobsExcedida
 
+    monkeypatch.setitem(app.dependency_overrides, require_any_auth, lambda: {"user_id": 1})
+    monkeypatch.setitem(app.dependency_overrides, resolver_id_externo, lambda: "E")
     with (
-        patch.object(pliegos, "run_db", _run_db_directo),
+        patch(
+            "api.tenancy.resolve_organization_ctx",
+            AsyncMock(return_value={"organization_id": 7, "user_id": 1}),
+        ),
         patch.object(pliegos._lic_repo, "exists", return_value=True),
         patch("services.jobs.enqueue", side_effect=CuotaDeJobsExcedida("cola llena")),
     ):
-        with pytest.raises(HTTPException) as info:
-            asyncio.run(
-                getattr(pliegos, ruta)(ctx={"organization_id": 7, "user_id": 1}, id_externo="E")
-            )
+        respuesta = TestClient(app).post(f"/api/v1/licitaciones/E/{ruta}")
 
-    assert info.value.status_code == 429
-    assert "cola llena" in str(info.value.detail)
+    assert (respuesta.status_code, respuesta.json()["detail"]) == (429, "cola llena")
 
 
 # ── DOCX: bomba de descompresión ───────────────────────────────────────────────
@@ -393,8 +397,6 @@ def test_el_enlace_del_calendario_se_entrega_con_no_store() -> None:
 
 def test_el_enlace_del_calendario_con_api_key_exige_pursuits_read() -> None:
     """TF-SEC-10: una API key con solo `exports:read` no puede emitir el enlace."""
-    from fastapi import HTTPException
-
     from api.routes import exports
 
     salida = Response()
@@ -411,7 +413,6 @@ def test_el_enlace_del_calendario_con_api_key_exige_pursuits_read() -> None:
 
 def test_metrics_rechaza_api_key_de_administrador_degradado() -> None:
     """TF-SEC-09: si el dueño perdió `is_admin`, su clave `metrics:read` da 403."""
-    from fastapi import HTTPException
     from starlette.requests import Request
 
     from api.auth import AuthContext
@@ -439,8 +440,6 @@ def test_metrics_rechaza_api_key_de_administrador_degradado() -> None:
 
 def test_rotate_my_key_rechaza_scopes_reservados_tras_degradar_admin() -> None:
     """TF-SEC-09: rotar una clave `*` exige seguir siendo administrador."""
-    from fastapi import HTTPException
-
     from api.routes import me
 
     rotatable = {"id": 9, "user_id": 7, "name": "ops", "scopes": "*"}

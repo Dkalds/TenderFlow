@@ -31,8 +31,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from db.connection import _PgConnAdapter, connect, connect_read
-from db.nucleo_tipado import a_timestamptz, ts_sql
+from db.nucleo_tipado import (
+    Lote,
+    a_timestamptz,
+    ejecutar_relleno,
+    ejecutar_verificacion,
+    ts_sql,
+)
 
 __all__ = [
     "LIC_COLUMNAS_UPSERT",
@@ -128,19 +133,6 @@ def valores_lic(data: Mapping[str, str | None]) -> list[datetime | None]:
 
 
 # ── Backfill y verificación por lotes ────────────────────────────────────
-@dataclass(frozen=True)
-class Lote:
-    """Resultado de un lote del backfill o de la verificación."""
-
-    #: Última clave del lote: el cursor del siguiente. ``None`` si el lote salió
-    #: vacío, o sea, si ya no quedan filas.
-    hasta: str | int | None
-    filas: int
-    #: Filas reescritas (backfill) o con alguna sombra divergente (verificación).
-    afectadas: int
-    detalle: dict[str, int]
-
-
 def cursor_inicial(t: TablaFechas) -> str | int:
     """Cota exclusiva por debajo de cualquier clave de ``t``."""
     return -(2**63) if t.pk_entera else ""
@@ -157,23 +149,6 @@ def _divergente(sombra_col: str, columna: str) -> str:
     return f"({sombra_col} IS DISTINCT FROM {ts_sql(columna)})"
 
 
-def _sql_fin_de_lote(t: TablaFechas) -> str:
-    # Identificadores de `TABLAS` (código), nunca de entrada externa.
-    return (
-        f"SELECT max({t.pk}), count(*) FROM ("
-        f"SELECT {t.pk} FROM {t.nombre} WHERE {t.pk} > %s ORDER BY {t.pk} LIMIT %s) s"
-    )
-
-
-def _fin_de_lote(
-    c: _PgConnAdapter, t: TablaFechas, desde: str | int, tamano: int
-) -> tuple[str | int | None, int]:
-    fila = c.execute(_sql_fin_de_lote(t), (desde, tamano)).fetchone()
-    if fila is None or fila[0] is None:
-        return None, 0
-    return fila[0], int(fila[1])
-
-
 def sql_rellenar(t: TablaFechas) -> str:
     """``UPDATE`` de un rango de claves que solo toca las filas divergentes.
 
@@ -188,33 +163,16 @@ def sql_rellenar(t: TablaFechas) -> str:
     return f"UPDATE {t.nombre} SET {asignaciones} WHERE {t.pk} > %s AND {t.pk} <= %s AND ({alguna})"
 
 
-def rellenar_lote(
-    nombre_tabla: str,
-    desde: str | int,
-    tamano: int,
-    *,
-    lock_timeout_ms: int = 2000,
-    statement_timeout_ms: int = 60000,
-) -> Lote:
+def rellenar_lote(nombre_tabla: str, desde: str | int, tamano: int) -> Lote:
     """Rellena las sombras de las ``tamano`` filas siguientes a ``desde``.
 
-    Una transacción por lote. Idempotente y reanudable: solo reescribe filas
-    cuya sombra **diverge** de su texto, así que repetir un rango ya rellenado
-    no escribe nada, y una fila que otro escritor tocó entre medias (un
-    ``UPDATE`` de ``licitaciones`` fuera del upsert) se corrige en el siguiente
-    pase. ``lock_timeout`` corto: si choca con una ingesta, falla en dos
-    segundos y el script reintenta, en vez de hacer esperar a la ingesta.
+    Idempotente y reanudable: solo reescribe filas cuya sombra **diverge** de su
+    texto, así que repetir un rango ya rellenado no escribe nada, y una fila que
+    otro escritor tocó entre medias (un ``UPDATE`` de ``licitaciones`` fuera del
+    upsert) se corrige en el siguiente pase.
     """
     t = tabla(nombre_tabla)
-    with connect() as c:
-        c.execute(f"SET LOCAL lock_timeout = {int(lock_timeout_ms)}")
-        c.execute(f"SET LOCAL statement_timeout = {int(statement_timeout_ms)}")
-        hasta, filas = _fin_de_lote(c, t, desde, tamano)
-        if hasta is None:
-            return Lote(hasta=None, filas=0, afectadas=0, detalle={})
-        c.execute(sql_rellenar(t), (desde, hasta))
-        afectadas = max(c.rowcount, 0)
-    return Lote(hasta=hasta, filas=filas, afectadas=afectadas, detalle={})
+    return ejecutar_relleno(t.nombre, t.pk, sql_rellenar(t), desde, tamano)
 
 
 def detalle_verificacion(t: TablaFechas) -> tuple[str, ...]:
@@ -243,21 +201,9 @@ def sql_verificar(t: TablaFechas) -> str:
     )
 
 
-def verificar_lote(
-    nombre_tabla: str, desde: str | int, tamano: int, *, statement_timeout_ms: int = 60000
-) -> Lote:
+def verificar_lote(nombre_tabla: str, desde: str | int, tamano: int) -> Lote:
     """Cuenta, sin escribir, cuánto se aparta cada sombra en el lote siguiente."""
     t = tabla(nombre_tabla)
-    with connect_read() as c:
-        c.execute(f"SET LOCAL statement_timeout = {int(statement_timeout_ms)}")
-        hasta, _ = _fin_de_lote(c, t, desde, tamano)
-        if hasta is None:
-            return Lote(hasta=None, filas=0, afectadas=0, detalle={})
-        fila = c.execute(sql_verificar(t), (desde, hasta)).fetchone()
-    filas, divergentes, *resto = (int(v or 0) for v in fila)
-    return Lote(
-        hasta=hasta,
-        filas=filas,
-        afectadas=divergentes,
-        detalle=dict(zip(detalle_verificacion(t), resto, strict=True)),
+    return ejecutar_verificacion(
+        t.nombre, t.pk, sql_verificar(t), detalle_verificacion(t), desde, tamano
     )

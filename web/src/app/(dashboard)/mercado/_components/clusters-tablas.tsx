@@ -27,7 +27,7 @@ export function ClustersResumenTabla({
     <Panel>
       <PanelTitle title="Resumen de clusters" hint="Elige uno para ver sus licitaciones" />
       {isLoading ? (
-        <SkeletonTable rows={6} />
+        <SkeletonTable />
       ) : (
         <Table>
           <TableHeader>

@@ -219,8 +219,10 @@ class PlacspAgregadasHistorico(PlacspAgregadasConnector):
         yield from anotar_existentes(avisos, self.clave_de_aviso, self._existentes)
 
     def parse(self, raw: RawNotice) -> ParsedTender | None:
+        from scraper.connectors.placsp import ya_existe
+
         parsed = super().parse(raw)
-        if parsed is not None and self._existentes.get(parsed.licitacion.id_externo):
+        if parsed is not None and ya_existe(parsed.licitacion.id_externo, self._existentes):
             self.ya_existian += 1
             return None
         return parsed

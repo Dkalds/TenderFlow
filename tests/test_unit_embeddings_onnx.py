@@ -230,8 +230,8 @@ def test_onnx_configurado_codifica_la_consulta(
     monkeypatch.setattr(embeddings.settings, "EMBEDDINGS_ONNX_DIR", str(directorio))
     sesion = _SesionFalsa()
     monkeypatch.setattr(
-        embeddings,
-        "_cargar_codificador_onnx",
+        CodificadorOnnx,
+        "desde_directorio",
         lambda d: CodificadorOnnx(sesion, Tokenizer.from_file(str(d / "tokenizer.json")), 128),
     )
 
@@ -318,7 +318,7 @@ def test_un_fallo_al_cargar_apaga_onnx_hasta_reiniciar(
         intentos.append(d)
         raise RuntimeError("model.onnx corrupto")
 
-    monkeypatch.setattr(embeddings, "_cargar_codificador_onnx", _rompe)
+    monkeypatch.setattr(CodificadorOnnx, "desde_directorio", _rompe)
 
     with pytest.raises(RuntimeError):
         embeddings.encode_texts(["sap"])

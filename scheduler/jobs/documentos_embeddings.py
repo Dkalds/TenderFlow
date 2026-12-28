@@ -565,7 +565,7 @@ def _run_facts_phase(
             auth = isinstance(exc, LLMAuthError)
             counts["credencial_rechazada" if auth else "modelo_no_disponible"] = str(exc)
             log.error(
-                "documentos_facts_llm_corte",
+                f"documentos_facts_{'auth_rejected' if auth else 'model_unavailable'}",
                 licitacion_id=licitacion_id,
                 pendientes_sin_procesar=len(pendientes) - posicion,
                 error=str(exc),
@@ -802,7 +802,8 @@ def _run_resumen_pregen_phase(limit: int = _RESUMEN_PREGEN_BATCH_SIZE) -> dict[s
             counts["error"] += 1
             auth = isinstance(exc, LLMAuthError)
             counts["credencial_rechazada" if auth else "modelo_no_disponible"] = str(exc)
-            log.error("resumen_pregen_llm_corte", id_externo=id_externo, error=str(exc))
+            evento = f"resumen_pregen_{'auth_rejected' if auth else 'model_unavailable'}"
+            log.error(evento, id_externo=id_externo, error=str(exc))
             break
         except Exception as exc:
             counts["error"] += 1

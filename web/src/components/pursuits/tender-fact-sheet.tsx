@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { ExternalLink, Loader2 } from "lucide-react";
-import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
+import { Loader2 } from "lucide-react";
+import { CitasPliego } from "./citas-pliego";
 import { toast } from "@/lib/toast";
 import { CondicionesOficialesBloque } from "@/components/pliego/condiciones-oficiales";
 import { PaginaPliegoDialog } from "@/components/pliego/pagina-pliego-dialog";
@@ -25,7 +25,6 @@ import {
 } from "@/hooks/use-tender-fact-sheet";
 import type { DocumentoSummary } from "@/lib/api-types";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import { urlHttp } from "@/lib/url-http";
 
 const categories: Array<{ key: keyof TenderFactSheet; label: string }> = [
   { key: "lots", label: "Lotes" },
@@ -73,25 +72,6 @@ function confidencePresentation(confidence: number): { label: string; pct: numbe
  */
 function optionalField<T>(item: AnyFact, key: string): T | null {
   return key in item ? ((item as unknown as Record<string, T | null>)[key] ?? null) : null;
-}
-
-/** Etiqueta y enlace de una cita, resueltos contra los metadatos del documento.
- *
- *  Sin el índice (aún cargando, o fila purgada) se degrada al id interno, que
- *  al menos es estable. El enlace añade `#page=N`: los visores de PDF del
- *  navegador lo respetan y abren el documento por la página citada. */
-function citaPresentation(
-  documentoId: number,
-  pageNumber: number,
-  docsById: Map<number, DocumentoSummary>,
-): { label: string; href: string | null } {
-  const doc = docsById.get(documentoId);
-  if (!doc) return { label: `Documento ${documentoId} · página ${pageNumber}`, href: null };
-  const nombre = doc.filename ?? doc.tipo;
-  return {
-    label: `${nombre} · página ${pageNumber}`,
-    href: urlHttp(doc.uri) ? `${doc.uri}#page=${pageNumber}` : null,
-  };
 }
 
 function FactRow({
@@ -154,46 +134,13 @@ function FactRow({
         <div className="bg-primary h-full rounded-full" style={{ width: `${confidence.pct}%` }} />
       </div>
       {evidence.length > 0 && (
-        <details className="text-tf-meta mt-3">
-          <summary className="text-primary cursor-pointer font-medium hover:underline">
-            {evidence.length} cita{evidence.length === 1 ? "" : "s"} verificable
-            {evidence.length === 1 ? "" : "s"}
-          </summary>
-          <ul className="border-divider mt-2 space-y-2 border-l pl-3">
-            {evidence.map((cita, index) => {
-              const fuente = citaPresentation(cita.documento_id, cita.page_number, docsById);
-              return (
-                <li key={`${cita.documento_id}-${cita.page_number}-${index}`}>
-                  {fuente.href ? (
-                    <a
-                      href={fuente.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-primary inline-flex items-center gap-1 font-medium hover:underline"
-                    >
-                      {fuente.label}
-                      <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      <AvisoPestanaNueva />
-                    </a>
-                  ) : (
-                    <p className="text-muted-foreground font-medium">{fuente.label}</p>
-                  )}
-                  <blockquote className="text-foreground/85 mt-1 leading-relaxed">«{cita.quote}»</blockquote>
-                  {/* F2.5 — la página del pliego con la cita resaltada, sin
-                      salir de la ficha: el enlace de arriba lleva al portal,
-                      que no siempre responde y nunca marca el fragmento. */}
-                  <button
-                    type="button"
-                    onClick={() => onVerPagina(cita)}
-                    className="text-primary mt-1 inline-flex items-center gap-1 font-medium hover:underline"
-                  >
-                    Ver la cita en su página
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </details>
+        <CitasPliego
+          citas={evidence}
+          docsById={docsById}
+          rotulo={evidence.length === 1 ? "1 cita verificable" : `${evidence.length} citas verificables`}
+          className="text-tf-meta mt-3"
+          onVerPagina={onVerPagina}
+        />
       )}
     </li>
   );

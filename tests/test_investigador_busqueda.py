@@ -584,14 +584,6 @@ class TestCaminos:
 
         assert [h["id_externo"] for h in hits] == ["A", *esperado]
 
-    def test_sin_pliegos_no_se_miran(self, fake: _Repo) -> None:
-        fake.anuncios = [_anuncio("A")]
-        consulta, ambito = preparar("licencias sap")
-
-        buscar_por_texto(consulta, ambito, 5, con_pliegos=False)
-
-        assert fake.nombres() == ["terminos"]
-
 
 def _contexto(q: str, **kw: Any) -> list[dict[str, Any]]:
     resultado = _buscar(q, **kw)

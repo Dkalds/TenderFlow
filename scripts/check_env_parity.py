@@ -55,21 +55,6 @@ _NO_APLICA_AL_SERVICIO_WEB = frozenset(
     }
 )
 
-# Huecos de documentación reales, pendientes de añadir a `.env.example`.
-# Tocar `.env*` requiere OK explícito del responsable (AGENTS.md §6), así que
-# quedan anotados aquí y en docs/IMPROVEMENT_BACKLOG.md en vez de arreglados de
-# tapadillo. La lista solo puede encoger: al documentarlas, borrá la entrada.
-#
-# ALERTMANAGER_WEBHOOK_URL salió de la lista el 2026-09-06: O0.3 del plan de
-# arquitectura v2 documenta la variable en `.env.example` con el gate `.env*`
-# pre-autorizado por D20.
-#
-# FRONTEND_URL y SENTRY_DSN salieron el 2026-09-18 (backlog P3 «Documentar
-# `FRONTEND_URL` y `SENTRY_DSN`»), junto con las DOCUMENT_BLOB_* de S8.1, que no
-# están en render.yaml y por eso no llegaron a estar aquí. La lista queda vacía:
-# no se le añaden entradas.
-_DOCUMENTACION_PENDIENTE: frozenset[str] = frozenset()
-
 # ── Variables PROHIBIDAS en render.yaml (O0.4) ───────────────────────────────
 # El sentido inverso del chequeo de arriba: no que falte, sino que no puede
 # estar. `DATABASE_ADMIN_URL` es el DSN del rol dueño del schema —con DDL y sin
@@ -263,8 +248,7 @@ def main() -> int:
             "docs/runbooks/persistence-tripwires.md.\n"
         )
 
-    sin_documentar = sorted(declaradas - documentadas - _DOCUMENTACION_PENDIENTE)
-    sin_documentar = [n for n in sin_documentar if not n.startswith("GF_")]
+    sin_documentar = sorted(n for n in declaradas - documentadas if not n.startswith("GF_"))
     if sin_documentar:
         fallos = True
         print("[check-env-parity] Variables en render.yaml que .env.example no documenta:\n")

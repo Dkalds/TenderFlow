@@ -12,17 +12,14 @@
 import { GlosarioHint } from "@/components/ui/glosario-hint";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { type FamiliaCodigo, glosarioDeCodigo, resolverCodigo } from "@/lib/procedimientos";
-import { cn } from "@/lib/utils";
 
 export function CodigoLegible({
   familia,
   codigo,
-  className,
   conAyuda = true,
 }: {
   familia: FamiliaCodigo;
   codigo: string | null | undefined;
-  className?: string;
   /** Sin `?`: para celdas donde el botón de ayuda no cabe o ya está en la cabecera. */
   conAyuda?: boolean;
 }) {
@@ -31,7 +28,7 @@ export function CodigoLegible({
   if (!resuelto) return null;
   const entrada = conAyuda ? glosarioDeCodigo(familia, resuelto) : undefined;
   return (
-    <span className={cn("inline-flex items-center gap-1", className)}>
+    <span className="inline-flex items-center gap-1">
       <span>{resuelto.etiqueta}</span>
       {!resuelto.catalogado && (
         <span className="text-tf-micro text-muted-foreground font-normal">(código no catalogado)</span>

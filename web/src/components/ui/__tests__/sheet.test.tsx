@@ -56,7 +56,7 @@ describe("Sheet", () => {
   it("supports controlled open state with onOpenChange", () => {
     const { rerender } = render(
       <Sheet open={true} onOpenChange={() => {}}>
-        <SheetContent side="left">
+        <SheetContent>
           <SheetTitle>Controlado</SheetTitle>
         </SheetContent>
       </Sheet>,
@@ -64,7 +64,7 @@ describe("Sheet", () => {
     expect(screen.getByText("Controlado")).toBeInTheDocument();
     rerender(
       <Sheet open={false} onOpenChange={() => {}}>
-        <SheetContent side="left">
+        <SheetContent>
           <SheetTitle>Controlado</SheetTitle>
         </SheetContent>
       </Sheet>,
@@ -73,7 +73,7 @@ describe("Sheet", () => {
   });
 
   it("renders the different sides without throwing", () => {
-    for (const side of ["top", "bottom", "left", "right"] as const) {
+    for (const side of ["bottom", "right"] as const) {
       const { unmount } = render(
         <Sheet open>
           <SheetContent side={side}>

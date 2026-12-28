@@ -177,5 +177,8 @@ def test_las_formas_son_las_de_las_gemelas() -> None:
 
     det_vieja = inspect.getsource(radar_dismissals.list_detalle)
     det_nueva = inspect.getsource(follows.descartes_desde_follows)
-    for clave in ('"id_externo"', '"hasta"', '"accion"', '"score"', '"banda"'):
-        assert clave in det_vieja and clave in det_nueva, clave
+    # `a_descartes` pone las claves por posición: los dos SELECT, en su orden.
+    assert "a_descartes(" in det_vieja and "a_descartes(" in det_nueva
+    assert "SELECT id_externo, hasta, accion, score, banda FROM" in det_vieja
+    assert "f.target_id, f.hasta, rd.accion, rd.score, " in det_nueva
+    assert "rd.banda, f.created_at" in det_nueva

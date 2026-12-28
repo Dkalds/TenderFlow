@@ -12,6 +12,7 @@ cálculo y la respuesta son exactamente los de siempre.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Literal, NamedTuple, Protocol
@@ -228,46 +229,33 @@ def _select_cohort(
     expected_competition: int | None,
 ) -> tuple[list[_HistoryRow], list[str]]:
     target_band = _competition_band(expected_competition)
+    # No fingir una dimensión ausente: la que no se conoce no entra en ``matches``.
+    matches: dict[str, Callable[[_HistoryRow], bool]] = {
+        "importe": lambda row: amount * 0.5 <= row.tender_amount <= amount * 2.0,
+        "global": lambda _row: True,
+    }
+    if organ:
+        matches["organo"] = lambda row: row.organ == organ
+    if cpv4:
+        matches["cpv4"] = lambda row: row.cpv4 == cpv4
+    if target_band is not None:
+        matches["competencia"] = lambda row: row.competition_band == target_band
 
-    def amount_match(row: _HistoryRow) -> bool:
-        return amount * 0.5 <= row.tender_amount <= amount * 2.0
-
-    predicates: list[tuple[list[str], Any]] = [
-        (
-            ["organo", "cpv4", "importe", "competencia"],
-            lambda row: (
-                row.organ == organ
-                and row.cpv4 == cpv4
-                and amount_match(row)
-                and row.competition_band == target_band
-            ),
-        ),
-        (
-            ["organo", "cpv4", "importe"],
-            lambda row: row.organ == organ and row.cpv4 == cpv4 and amount_match(row),
-        ),
-        (
-            ["cpv4", "importe", "competencia"],
-            lambda row: (
-                row.cpv4 == cpv4 and amount_match(row) and row.competition_band == target_band
-            ),
-        ),
-        (["cpv4", "importe"], lambda row: row.cpv4 == cpv4 and amount_match(row)),
-        (["cpv4"], lambda row: row.cpv4 == cpv4),
-        (["importe"], amount_match),
-        (["global"], lambda _row: True),
-    ]
-    # No fingir una dimensión ausente.
-    predicates = [
-        (dimensions, predicate)
-        for dimensions, predicate in predicates
-        if ("organo" not in dimensions or organ)
-        and ("cpv4" not in dimensions or cpv4)
-        and ("competencia" not in dimensions or target_band is not None)
-    ]
     first_non_empty: tuple[list[_HistoryRow], list[str]] | None = None
-    for dimensions, predicate in predicates:
-        cohort = [row for row in rows if predicate(row)]
+    for dimensions in (
+        ["organo", "cpv4", "importe", "competencia"],
+        ["organo", "cpv4", "importe"],
+        ["cpv4", "importe", "competencia"],
+        ["cpv4", "importe"],
+        ["cpv4"],
+        ["importe"],
+        ["global"],
+    ):
+        if not matches.keys() >= set(dimensions):
+            continue
+        cohort = rows
+        for dimension in dimensions:
+            cohort = [row for row in cohort if matches[dimension](row)]
         if cohort and first_non_empty is None:
             first_non_empty = (cohort, dimensions)
         if len(cohort) >= _MIN_INDICATIVE_N:

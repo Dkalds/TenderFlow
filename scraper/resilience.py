@@ -20,7 +20,7 @@ import contextlib
 import logging
 import re
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from urllib.parse import urlparse
 
 import pybreaker
@@ -139,20 +139,6 @@ def pedir_con_reintentos(enviar: Callable[[], requests.Response]) -> requests.Re
     return resp
 
 
-def _tiene_streaming(resp: object) -> bool:
-    """True si *resp* ofrece ``iter_content`` real (o mock configurado)."""
-    if isinstance(resp, requests.Response):
-        return True
-    # MagicMock genera atributos al vuelo: si un test solo fijó `.content`
-    # sin configurar `.iter_content`, caer al fallback evita devolver b"".
-    if hasattr(resp, "_mock_children"):
-        children = getattr(resp, "_mock_children", {})
-        return "iter_content" in vars(resp) or (
-            isinstance(children, Mapping) and "iter_content" in children
-        )
-    return callable(getattr(resp, "iter_content", None))
-
-
 def leer_cuerpo_acotado(
     resp: requests.Response,
     *,
@@ -165,56 +151,37 @@ def leer_cuerpo_acotado(
 
     Comprueba ``Content-Length`` antes de leer y corta el stream en cuanto el
     acumulado excede el límite, evitando cargar respuestas enormes en RAM.
-    Mantiene fallback a ``resp.content`` para dobles simples de tests sin
-    ``iter_content``.
 
     *limite* es un instante de ``time.monotonic()``: pasado, lanza
     :class:`PlazoAgotadoError`. El ``timeout`` de ``requests`` no lo cubre,
     porque es por lectura de socket y un cuerpo que gotea no lo agota nunca.
     """
     try:
-        headers: object = getattr(resp, "headers", None)
-        if isinstance(headers, Mapping):
-            raw_cl = headers.get("Content-Length") or headers.get("content-length")
-            if raw_cl is not None:
-                try:
-                    declared = int(str(raw_cl).strip())
-                except ValueError:
-                    declared = None
-                if declared is not None and declared > max_bytes:
-                    raise ValueError(
-                        f"{descripcion} supera el límite seguro de {max_bytes:,} bytes "
-                        f"(Content-Length: {declared:,})."
-                    )
-
-        if _tiene_streaming(resp):
-            buf = bytearray()
-            for chunk in resp.iter_content(chunk_size=chunk_size):
-                if limite is not None and time.monotonic() >= limite:
-                    raise PlazoAgotadoError(
-                        f"{descripcion}: plazo agotado con {len(buf):,} bytes leídos."
-                    )
-                if not chunk:
-                    continue
-                buf.extend(chunk)
-                if len(buf) > max_bytes:
-                    raise ValueError(
-                        f"{descripcion} supera el límite seguro de {max_bytes:,} bytes "
-                        f"(abortado tras {len(buf):,} bytes)."
-                    )
-            return bytes(buf)
-
-        content = resp.content
-        if len(content) > max_bytes:
+        try:
+            declared = int(resp.headers.get("Content-Length") or 0)
+        except ValueError:
+            declared = 0
+        if declared > max_bytes:
             raise ValueError(
                 f"{descripcion} supera el límite seguro de {max_bytes:,} bytes "
-                f"({len(content):,} bytes)."
+                f"(Content-Length: {declared:,})."
             )
-        return content
+
+        buf = bytearray()
+        for chunk in resp.iter_content(chunk_size=chunk_size):
+            if limite is not None and time.monotonic() >= limite:
+                raise PlazoAgotadoError(
+                    f"{descripcion}: plazo agotado con {len(buf):,} bytes leídos."
+                )
+            buf.extend(chunk)
+            if len(buf) > max_bytes:
+                raise ValueError(
+                    f"{descripcion} supera el límite seguro de {max_bytes:,} bytes "
+                    f"(abortado tras {len(buf):,} bytes)."
+                )
+        return bytes(buf)
     finally:
-        cerrar = getattr(resp, "close", None)
-        if callable(cerrar):
-            cerrar()
+        resp.close()
 
 
 class _AdaptiveBackoffListener(pybreaker.CircuitBreakerListener):
@@ -252,6 +219,7 @@ class _AdaptiveBackoffListener(pybreaker.CircuitBreakerListener):
         except Exception:
             log.debug("breaker_metrics_export_failed", breaker=cb.name, exc_info=True)
 
+        detalle: dict[str, int] = {}
         if new_name == "open":
             self._consecutive_opens += 1
             new_timeout = min(
@@ -259,34 +227,22 @@ class _AdaptiveBackoffListener(pybreaker.CircuitBreakerListener):
                 self._max_timeout,
             )
             cb.reset_timeout = new_timeout
-            log.warning(
-                "placsp_breaker_state_change",
-                breaker=cb.name,
-                old_state=old_name,
-                new_state=new_name,
-                fail_counter=cb.fail_counter,
-                consecutive_opens=self._consecutive_opens,
-                next_reset_timeout_s=new_timeout,
-            )
+            detalle = {
+                "consecutive_opens": self._consecutive_opens,
+                "next_reset_timeout_s": new_timeout,
+            }
         elif new_name == "closed":
             self._consecutive_opens = 0
             cb.reset_timeout = self._base_timeout
-            log.info(
-                "placsp_breaker_state_change",
-                breaker=cb.name,
-                old_state=old_name,
-                new_state=new_name,
-                fail_counter=cb.fail_counter,
-                reset_timeout_s=self._base_timeout,
-            )
-        else:
-            log.info(
-                "placsp_breaker_state_change",
-                breaker=cb.name,
-                old_state=old_name,
-                new_state=new_name,
-                fail_counter=cb.fail_counter,
-            )
+            detalle = {"reset_timeout_s": self._base_timeout}
+        (log.warning if new_name == "open" else log.info)(
+            "placsp_breaker_state_change",
+            breaker=cb.name,
+            old_state=old_name,
+            new_state=new_name,
+            fail_counter=cb.fail_counter,
+            **detalle,
+        )
 
 
 def _nuevo_breaker(nombre: str) -> pybreaker.CircuitBreaker:

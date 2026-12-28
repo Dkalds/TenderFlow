@@ -183,55 +183,38 @@ def marcar_sin_base(
     Cuando se pasa ``textos_pagina`` (``(documento_id, page_number) -> texto``),
     se exige además que ``quote`` exista literalmente en el texto de esa página
     con la misma normalización que la ficha del pliego
-    (:func:`services.rag.fact_sheet.cita_literal_en_texto`): una cita inventada
+    (:func:`services.rag._fact_sheet_parsing.cita_literal_en_texto`): una cita inventada
     atribuida a una página real tampoco tiene base.
 
     Devuelve un guion nuevo en vez de mutar el recibido: el original es lo que
     devolvió el modelo, y conservarlo intacto es lo que permite comparar
     después qué se marcó y por qué.
     """
-    normalizados: dict[tuple[int, int], str] | None = None
-    comprobar_cita: Callable[[str, str], bool] | None = None
-    if textos_pagina is not None:
-        from services.rag.fact_sheet import cita_literal_en_texto, normalizar_texto_cita
+    from services.rag._fact_sheet_parsing import _normalize_quote, cita_literal_en_texto
 
-        normalizados = {
-            clave: normalizar_texto_cita(textos_pagina[clave])
-            for clave in paginas_validas
-            if clave in textos_pagina
-        }
-        comprobar_cita = cita_literal_en_texto
+    normalizados = {
+        clave: _normalize_quote(texto) for clave, texto in (textos_pagina or {}).items()
+    }
 
     def _cita_valida(cita: EvidenceRef) -> bool:
         clave = (cita.documento_id, cita.page_number)
-        if clave not in paginas_validas:
-            return False
-        if normalizados is None or comprobar_cita is None:
-            return True
-        texto_norm = normalizados.get(clave)
-        return texto_norm is not None and comprobar_cita(cita.quote, texto_norm)
-
-    criterios: list[GuionCriterio] = []
-    for criterio in guion.criterios:
-        puntos: list[PuntoGuion] = []
-        for punto in criterio.puntos:
-            validas = [cita for cita in punto.evidencia if _cita_valida(cita)]
-            puntos.append(
-                PuntoGuion(
-                    texto=punto.texto,
-                    evidencia=validas,
-                    sin_base=not validas,
-                )
-            )
-        criterios.append(
-            GuionCriterio(criterio=criterio.criterio, peso_pct=criterio.peso_pct, puntos=puntos)
+        return clave in paginas_validas and (
+            textos_pagina is None or cita_literal_en_texto(cita.quote, normalizados.get(clave, ""))
         )
-    return GuionOferta(
-        licitacion_id=guion.licitacion_id,
-        criterios=criterios,
-        firma=guion.firma,
-        sin_guion=guion.sin_guion,
-    )
+
+    def _marcado(punto: PuntoGuion) -> PuntoGuion:
+        validas = [cita for cita in punto.evidencia if _cita_valida(cita)]
+        return punto.model_copy(update={"evidencia": validas, "sin_base": not validas})
+
+    return _con_puntos(guion, _marcado)
+
+
+def _con_puntos(guion: GuionOferta, cambiar: Callable[[PuntoGuion], PuntoGuion]) -> GuionOferta:
+    """Copia del guion con cada punto pasado por ``cambiar``."""
+    criterios = [
+        c.model_copy(update={"puntos": [cambiar(p) for p in c.puntos]}) for c in guion.criterios
+    ]
+    return guion.model_copy(update={"criterios": criterios})
 
 
 def con_citas_de_organizacion(guion: GuionOferta, organization_id: int) -> GuionOferta:
@@ -300,22 +283,22 @@ def firma_de(
 #: proveedor acota cada lectura individual, no la duración total de un stream
 #: lento; sin esta cota una petición podría retener el hilo indefinidamente.
 _TOPE_STREAM_SEGUNDOS = 180.0
-_DEFAULT_MAX_CRITERIOS = 12
+_MAX_CRITERIOS = 12
 
 
 def _primeros_elementos(valor: object, maximo: int) -> list[object]:
     return valor[:maximo] if isinstance(valor, list) else []
 
 
-def _consumir_stream(respuesta: Iterator[str], *, tope_segundos: float) -> str:
+def _consumir_stream(respuesta: Iterator[str]) -> str:
     """Consume el stream acotando su duración total con ``time.monotonic()``."""
-    limite = time.monotonic() + tope_segundos
+    limite = time.monotonic() + _TOPE_STREAM_SEGUNDOS
     partes: list[str] = []
     try:
         for parte in respuesta:
             if time.monotonic() >= limite:
                 raise TimeoutError(
-                    f"La generación del guion superó el tope de {tope_segundos:.0f} s"
+                    f"La generación del guion superó el tope de {_TOPE_STREAM_SEGUNDOS:.0f} s"
                 )
             partes.append(parte)
     finally:
@@ -342,12 +325,7 @@ _PREGUNTA = (
 )
 
 
-def generar_guion(
-    licitacion_id: str,
-    *,
-    model: str | None = None,
-    max_criterios: int = _DEFAULT_MAX_CRITERIOS,
-) -> GuionOferta:
+def generar_guion(licitacion_id: str) -> GuionOferta:
     """Genera el guion y lo devuelve **ya validado**.
 
     Tres capas, y ninguna sobra:
@@ -371,11 +349,11 @@ def generar_guion(
     from llm.disponibilidad import modelo_servido
     from llm.json_utils import extract_json_object
     from services.dedupe import expediente_del_pliego
-    from services.rag.fact_sheet import get_fact_sheet
+    from services.rag.fact_sheet import _construir_docs_extraccion, get_fact_sheet
 
     record = get_fact_sheet(licitacion_id)
-    criterios_ficha = list(record.facts.award_criteria) if record and record.facts else []
-    if not criterios_ficha:
+    facts = record.facts if record else None
+    if facts is None or not facts.award_criteria:
         # Sin criterios extraídos no hay guion que estructurar. Se dice, en vez
         # de pedirle al modelo que se los invente — que es exactamente el tipo
         # de contenido que D33 descarta.
@@ -400,37 +378,17 @@ def generar_guion(
             sin_guion="Todavía no hay texto extraído de los pliegos de este expediente.",
         )
 
-    facts = record.facts if record else None
-    cacheado = _guion_en_cache(licitacion_id, facts, paginas, model, max_criterios)
+    cacheado = _guion_en_cache(licitacion_id, facts, paginas)
     if cacheado is not None:
         # Mismo pliego, mismo guion: pedirlo otra vez no gasta presupuesto.
         return cacheado
-    modelo_efectivo = modelo_servido(model or DEFAULT_MODEL)
-    firma = firma_de(facts, paginas, model=modelo_efectivo, max_criterios=max_criterios)
+    modelo_efectivo = modelo_servido(DEFAULT_MODEL)
+    firma = firma_de(facts, paginas, model=modelo_efectivo, max_criterios=_MAX_CRITERIOS)
 
-    docs = [
-        {
-            "id_externo": licitacion_id,
-            "titulo": "Guion de la oferta técnica",
-            "descripcion": "",
-            "chunks": [
-                {
-                    "documento_id": int(p["documento_id"]),
-                    "page_number": int(p["page_number"]),
-                    "tipo": p.get("tipo"),
-                    "filename": p.get("filename"),
-                    "texto": p.get("texto") or "",
-                }
-                for p in paginas
-            ],
-        }
-    ]
-
-    tope_stream = _TOPE_STREAM_SEGUNDOS
     try:
         respuesta = stream_llm_response(
             question=_PREGUNTA,
-            docs=docs,
+            docs=_construir_docs_extraccion(licitacion_id, paginas, "Guion de la oferta técnica"),
             model=modelo_efectivo,
             # Sin keywords: el guion se estructura sobre los criterios que
             # la ficha ya extrajo, no sobre términos que haya que buscar.
@@ -442,8 +400,7 @@ def generar_guion(
             # este guion.
             fallback=False,
         )
-        crudo = _consumir_stream(respuesta, tope_segundos=tope_stream)
-        datos = extract_json_object(crudo)
+        datos = extract_json_object(_consumir_stream(respuesta))
     except LLMBudgetExceeded:
         raise
     except Exception as exc:
@@ -454,7 +411,7 @@ def generar_guion(
         )
 
     criterios: list[GuionCriterio] = []
-    for bruto in _primeros_elementos(datos.get("criterios"), max_criterios):
+    for bruto in _primeros_elementos(datos.get("criterios"), _MAX_CRITERIOS):
         if not isinstance(bruto, dict):
             continue
         puntos: list[PuntoGuion] = []
@@ -503,7 +460,7 @@ def generar_guion(
         # entero: el resto de los puntos son útiles, y un guion que falla
         # porque uno de doce salió largo no lo usaría nadie.
         log.info("guion_puntos_recortados", licitacion_id=licitacion_id, n=len(infractores))
-        guion = _recortar(guion)
+        guion = _con_puntos(guion, lambda p: p.model_copy(update={"texto": _dos_frases(p.texto)}))
     if guion.criterios:
         # Solo se cachea un guion con contenido: uno vacío por un JSON roto
         # del modelo sería la respuesta oficial hasta que cambiara el pliego.
@@ -547,21 +504,17 @@ def _leer_cache(licitacion_id: str, firma: str) -> GuionOferta | None:
 
 
 def _guion_en_cache(
-    licitacion_id: str,
-    facts: object,
-    paginas: Sequence[object],
-    model: str | None,
-    max_criterios: int,
+    licitacion_id: str, facts: object, paginas: Sequence[object]
 ) -> GuionOferta | None:
-    """El guion vigente del pliego, lo generara el modelo pedido o un relevo.
+    """El guion vigente del pliego, lo generara el modelo por defecto o un relevo.
 
     La firma lleva el modelo, así que se prueba con cada uno de la cadena
     (``modelo_servido`` pudo elegir cualquiera). No llama al LLM.
     """
     from llm.client import DEFAULT_MODEL, FALLBACK_MODELS
 
-    for candidato in dict.fromkeys([model or DEFAULT_MODEL, *FALLBACK_MODELS]):
-        firma = firma_de(facts, paginas, model=candidato, max_criterios=max_criterios)
+    for candidato in dict.fromkeys([DEFAULT_MODEL, *FALLBACK_MODELS]):
+        firma = firma_de(facts, paginas, model=candidato, max_criterios=_MAX_CRITERIOS)
         cacheado = _leer_cache(licitacion_id, firma)
         if cacheado is not None:
             return cacheado
@@ -583,12 +536,7 @@ def _guardar_cache(guion: GuionOferta) -> None:
         log.debug("guion_cache_set_failed", exc_info=True)
 
 
-def guion_generado(
-    licitacion_id: str,
-    *,
-    model: str | None = None,
-    max_criterios: int = _DEFAULT_MAX_CRITERIOS,
-) -> GuionOferta | None:
+def guion_generado(licitacion_id: str) -> GuionOferta | None:
     """El guion ya generado para el estado vigente del pliego, o ``None``.
 
     **Nunca llama al LLM**: recalcula la firma (ficha + páginas, dos lecturas)
@@ -606,7 +554,7 @@ def guion_generado(
     paginas = DocumentosRepository().list_pages_by_licitacion(expediente_del_pliego(licitacion_id))
     if not paginas:
         return None
-    return _guion_en_cache(licitacion_id, record.facts, paginas, model, max_criterios)
+    return _guion_en_cache(licitacion_id, record.facts, paginas)
 
 
 def guion_para_descargar(
@@ -700,27 +648,6 @@ def a_pdf(guion: GuionOferta, nombres: dict[int, str] | None = None) -> bytes:
                 for criterio in guion.criterios
             ],
         },
-    )
-
-
-def _recortar(guion: GuionOferta) -> GuionOferta:
-    """Deja cada punto en sus dos primeras frases."""
-    criterios = [
-        GuionCriterio(
-            criterio=c.criterio,
-            peso_pct=c.peso_pct,
-            puntos=[
-                PuntoGuion(texto=_dos_frases(p.texto), evidencia=p.evidencia, sin_base=p.sin_base)
-                for p in c.puntos
-            ],
-        )
-        for c in guion.criterios
-    ]
-    return GuionOferta(
-        licitacion_id=guion.licitacion_id,
-        criterios=criterios,
-        firma=guion.firma,
-        sin_guion=guion.sin_guion,
     )
 
 

@@ -222,12 +222,11 @@ def test_ventana_de_cierre_ignora_una_fecha_inexistente(tmp_db):
 
 
 def test_base_filters_ventana_de_cierre_lleva_guard_iso_una_sola_vez():
-    _, params = _compiled_where_params(cierre_desde="2026-08-26", cierre_hasta="2026-08-27")
-    assert params.count("1900") == 1
-    assert params.count("3000") == 1
+    sql, params = _compiled_where_params(cierre_desde="2026-08-26", cierre_hasta="2026-08-27")
+    assert sql.count("licitaciones.fecha_limite >= '1900'") == 1
+    assert sql.count("licitaciones.fecha_limite < '3000'") == 1
     # La cota superior viaja como el día siguiente, no como el día pedido.
-    assert "2026-08-28" in params
-    assert "2026-08-27" not in params
+    assert params == ["2026-08-26", "2026-08-28"]
 
 
 # ---------------------------------------------------------------------------

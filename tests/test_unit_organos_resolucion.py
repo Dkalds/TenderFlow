@@ -13,6 +13,7 @@ gane al nombre y que la sospecha no cree nada por su cuenta.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +35,9 @@ class _RepoDoble:
         por_dir3: OrganoClave | None = None,
         por_nombre: OrganoClave | None = None,
         nuevo_id: int = 99,
+        candidatos: Sequence[OrganoClave] = (),
     ) -> None:
+        self.candidatos_por_palabras = lambda _palabras: candidatos
         self._por_dir3 = por_dir3
         self._por_nombre = por_nombre
         self._nuevo_id = nuevo_id
@@ -64,12 +67,6 @@ def mod():
     import services.organos as modulo
 
     return modulo
-
-
-def _sin_candidatos(monkeypatch: pytest.MonkeyPatch) -> None:
-    import db.repositories.organos as repo_mod
-
-    monkeypatch.setattr(repo_mod, "candidatos_por_palabras", lambda palabras: [])
 
 
 class TestNombreVacio:
@@ -137,15 +134,8 @@ class TestSospecha:
         self, mod: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Fusionar exige evidencia; separar, no. Por eso la asimetría."""
-        import db.repositories.organos as repo_mod
-
-        repo = _RepoDoble()
+        repo = _RepoDoble(candidatos=[_organo(12, "ayuntamiento de leon")])
         monkeypatch.setattr(mod, "repo", repo)
-        monkeypatch.setattr(
-            repo_mod,
-            "candidatos_por_palabras",
-            lambda palabras: [{"organo_id": 12, "nombre_normalizado": "ayuntamiento de leon"}],
-        )
 
         r = mod.resolver("Ayuntamiento de Leon")
         assert (r.organo_id, r.via, r.candidato_id) == (None, "revision", 12)
@@ -157,17 +147,8 @@ class TestSospecha:
         self, mod: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Dos ayuntamientos distintos no se fusionan por compartir la mitad."""
-        import db.repositories.organos as repo_mod
-
-        repo = _RepoDoble()
+        repo = _RepoDoble(candidatos=[_organo(12, "ayuntamiento de alcala de guadaira")])
         monkeypatch.setattr(mod, "repo", repo)
-        monkeypatch.setattr(
-            repo_mod,
-            "candidatos_por_palabras",
-            lambda palabras: [
-                {"organo_id": 12, "nombre_normalizado": "ayuntamiento de alcala de guadaira"}
-            ],
-        )
 
         r = mod.resolver("Ayuntamiento de Alcalá de Henares")
         assert r.via == "nuevo"
@@ -180,7 +161,6 @@ class TestAlta:
     ) -> None:
         repo = _RepoDoble(nuevo_id=77)
         monkeypatch.setattr(mod, "repo", repo)
-        _sin_candidatos(monkeypatch)
 
         r = mod.resolver("  Consorcio de Aguas de Bilbao  ", ccaa="pais-vasco")
         assert (r.organo_id, r.via) == (77, "nuevo")
@@ -193,7 +173,6 @@ class TestAlta:
         """El backfill necesita poder preguntar sin crear filas."""
         repo = _RepoDoble()
         monkeypatch.setattr(mod, "repo", repo)
-        _sin_candidatos(monkeypatch)
 
         r = mod.resolver("Consorcio de Aguas de Bilbao", crear_si_falta=False)
         assert (r.organo_id, r.via) == (None, "nuevo")

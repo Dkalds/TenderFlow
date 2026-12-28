@@ -306,7 +306,7 @@ def _edad_horas(valor: object) -> float | None:
     return (datetime.now(UTC) - instante).total_seconds() / 3600.0
 
 
-def _escribir_github_output(valores: dict[str, str]) -> None:
+def escribir_salidas(valores: dict[str, str]) -> None:
     """Añade ``clave=valor`` a ``$GITHUB_OUTPUT``; fuera de Actions no hace nada.
 
     Una línea por clave: un salto dentro del valor rompería el parseo del
@@ -321,11 +321,12 @@ def _escribir_github_output(valores: dict[str, str]) -> None:
         fh.write("".join(lineas))
 
 
-def _escribir_step_summary(markdown: str) -> None:
-    """Añade ``markdown`` al resumen del job; fuera de Actions no hace nada."""
+def escribir_resumen(lineas: list[str]) -> None:
+    """Añade ``lineas`` al resumen del job; fuera de Actions no hace nada."""
     destino = os.environ.get("GITHUB_STEP_SUMMARY")
     if not destino:
         return
+    markdown = "\n".join(lineas)
     with open(destino, "a", encoding="utf-8") as fh:
         fh.write(markdown if markdown.endswith("\n") else markdown + "\n")
 
@@ -414,7 +415,7 @@ def debe_correr_cli() -> int:
         ultimo_computed_at=ultimo,
     )
     try:
-        _escribir_github_output({"correr": "true" if correr else "false", "motivo": motivo})
+        escribir_salidas({"correr": "true" if correr else "false", "motivo": motivo})
     except OSError as exc:
         log.error("ml_scoring_guard_output_failed", error=str(exc), correr=correr)
         return 1
@@ -687,11 +688,11 @@ def _publicar_scoring(resumen: dict[str, Any]) -> None:
     frescura.
     """
     try:
-        _escribir_github_output(_salidas_scoring(_como_dict(resumen.get("baja"))))
+        escribir_salidas(_salidas_scoring(_como_dict(resumen.get("baja"))))
     except Exception as exc:
         log.error("ml_scoring_github_output_failed", error=str(exc))
     try:
-        _escribir_step_summary(resumen_markdown(resumen))
+        escribir_resumen([resumen_markdown(resumen)])
     except Exception as exc:
         log.warning("ml_scoring_step_summary_failed", error=str(exc))
 
@@ -925,7 +926,7 @@ def run_retrain_cli() -> int:
         resultados={k: v.get("status") for k, v in resultados.items()},
         artefactos=artefactos,
     )
-    _escribir_github_output({"artefactos": " ".join(artefactos)})
+    escribir_salidas({"artefactos": " ".join(artefactos)})
 
     if fallidos:
         log.error("ml_retrain_cli_failed", fallidos=fallidos)
@@ -1114,10 +1115,7 @@ def activar_cli(args: list[str]) -> int:
         log.error("ml_activacion_rechazada", objetivo=parsed.objetivo, motivo=str(exc))
         lineas = ["## Versión NO activada ni retirada", "", str(exc)]
         codigo = 1
-    destino = os.environ.get("GITHUB_STEP_SUMMARY")
-    if destino:
-        with open(destino, "a", encoding="utf-8") as fh:
-            fh.write("\n".join(lineas) + "\n")
+    escribir_resumen(lineas)
     return codigo
 
 
@@ -1133,8 +1131,8 @@ def revisar_cli() -> int:
 
     init_db()
     resultado = revisar_modelos()
-    _escribir_step_summary(
-        "\n".join(["## Versiones servidas", "", *(f"- `{k}`: {v}" for k, v in resultado.items())])
+    escribir_resumen(
+        ["## Versiones servidas", "", *(f"- `{k}`: {v}" for k, v in resultado.items())]
     )
     return 1 if resultado["status"] == "error" else 0
 

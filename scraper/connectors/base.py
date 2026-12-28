@@ -122,6 +122,7 @@ def record_source_health(
     parsed: int = 0,
     discarded: int = 0,
     errors: int = 0,
+    cursor_de: str | None = None,
 ) -> None:
     """Escribe una fila de ``source_ingestion_health`` para una fuente.
 
@@ -136,7 +137,7 @@ def record_source_health(
     try:
         from db.repositories.source_health import SourceHealthRepository
 
-        cursor = get_cursor(source_id) or {}
+        cursor = get_cursor(cursor_de or source_id) or {}
         SourceHealthRepository().mark_completed(
             source=source_id,
             status=status,
@@ -192,6 +193,7 @@ def _record_source_completed(result: ConnectorRunResult) -> None:
         parsed=result.parsed,
         discarded=result.descartadas,
         errors=result.errores,
+        cursor_de=result.source_id,
     )
 
 
@@ -520,7 +522,9 @@ def _cronometro(source_id: str, paso: str) -> Iterator[None]:
 
 
 @contextmanager
-def _paso_fail_open(source_id: str, paso: str, error: str | None = None) -> Iterator[None]:
+def _paso_fail_open(
+    source_id: str, paso: str, evento: str | None = None, *, error: str | None = None
+) -> Iterator[None]:
     """Un paso del cierre, cronometrado, cuyo fallo no propaga pero se cuenta como *error*.
 
     Fail-open a propósito —un dedupe roto no puede tumbar una ingesta cuyas
@@ -529,21 +533,21 @@ def _paso_fail_open(source_id: str, paso: str, error: str | None = None) -> Iter
     exitoso y sin ninguna serie temporal donde se viera. El contador es lo
     alertable.
     """
-    error = error or paso
     try:
         with _cronometro(source_id, paso):
             yield
     except Exception as e:
         if paso.startswith("dedupe"):
             _contar_dedupe_fallido(source_id)
-        _contar_error(error)
-        log.warning(f"connector_{error}_failed", source=source_id, error=str(e), exc_info=True)
+        _contar_error(error or paso)
+        evento = f"connector_{evento or error or paso}_failed"
+        log.warning(evento, source=source_id, error=str(e), exc_info=True)
 
 
 def _completar_documentos(source_id: str, paso: Callable[[], object] | None) -> None:
     """Ejecuta el paso de documentos del conector. Fail-open: nunca tumba la pasada."""
     if paso is not None:
-        with _paso_fail_open(source_id, "documentos", "completar_documentos"):
+        with _paso_fail_open(source_id, "documentos", error="completar_documentos"):
             paso()
 
 
@@ -570,7 +574,7 @@ def _post_ingestion(
     Cada paso que toca la BD va cronometrado (:func:`_cronometro`): el log dice
     cuánto tarda cada uno y, si el step se corta, en cuál estaba.
     """
-    with _paso_fail_open(source_id, "empresas"):
+    with _paso_fail_open(source_id, "empresas", "entity_resolution"):
         from services.entity_resolution import HOOK_TIME_BUDGET_S, resolve_all_unlinked
 
         # Acotado a la propia fuente (`scope_fuente`), reanudable (`resume`) y
@@ -623,7 +627,7 @@ def _post_ingestion(
         # Dos marcas inversas esconden las dos filas: queda la que sigue el orden de canónica.
         retirar_marcas_reciprocas()
     _completar_documentos(source_id, completar_documentos)
-    with _paso_fail_open(source_id, "eventos_contrato"):
+    with _paso_fail_open(source_id, "eventos_contrato", "contract_events"):
         from services.contract_events import derive_new_events
 
         derive_new_events()

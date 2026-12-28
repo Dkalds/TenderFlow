@@ -382,11 +382,13 @@ class TestExportDelPipeline:
 
     def test_la_sanitizacion_de_formulas_es_la_de_siempre(self) -> None:
         """El texto lo escribe el equipo: es cuando nadie sospecha del fichero."""
-        import inspect as _inspect
-
         from services.exports import generate_csv
+        from shared.export_safety import sanitize_spreadsheet_record
 
-        assert "sanitize_spreadsheet_record" in _inspect.getsource(generate_csv)
+        fila = {"decision_reason": "=1+1"}
+        limpio = str(sanitize_spreadsheet_record(fila)["decision_reason"])
+        assert limpio != "=1+1"
+        assert limpio in generate_csv([fila], ["decision_reason"]).decode("utf-8-sig")
 
     @pytest.mark.parametrize(
         "peligroso", ["=1+1", "+1+1", "-1+1", "@SUM(A1)", "\t=cmd|' /C calc'!A0"]
@@ -586,7 +588,7 @@ class TestAdjuntosPropios:
 
     def test_la_descarga_responde_403_y_no_410_al_caducar(self) -> None:
         """410 diría que el fichero ya no está, y sigue ahí: caducó el permiso."""
-        import api.routes.pursuits as mod
+        import api.routes._pursuits_adjuntos as mod
 
         fuente = inspect.getsource(mod.get_adjunto_descarga)
         assert "status_code=403" in fuente
@@ -599,7 +601,7 @@ class TestAdjuntosPropios:
 
     def test_la_descarga_sigue_exigiendo_sesion(self) -> None:
         """La firma acota qué y hasta cuándo; no sustituye a autenticarse."""
-        import api.routes.pursuits as mod
+        import api.routes._pursuits_adjuntos as mod
 
         firma = inspect.signature(mod.get_adjunto_descarga).parameters
         assert "ctx" in firma, "un enlace reenviado no puede abrir nada por sí solo"
@@ -642,12 +644,11 @@ class TestAdjuntosPropios:
 
     def test_sin_bucket_no_se_acepta_la_subida(self) -> None:
         """`NullObjectStore.put` no lanza: aceptar sería prometer una descarga."""
-        import api.routes.pursuits as mod
+        import api.routes._pursuits_adjuntos as mod
         from api.routes._ficheros import errores_de_fichero
-        from api.routes._pursuits_adjuntos import _errores_de_adjunto
 
         assert "with _errores_de_adjunto():" in inspect.getsource(mod.post_pursuit_adjunto)
-        assert "with errores_de_fichero():" in inspect.getsource(_errores_de_adjunto)
+        assert "with errores_de_fichero():" in inspect.getsource(mod._errores_de_adjunto)
         fuente = inspect.getsource(errores_de_fichero)
         assert "AttachmentStoreUnavailable" in fuente
         assert "status_code=503" in fuente
@@ -710,13 +711,13 @@ class TestAdjuntosPropios:
 
     def test_el_dto_no_publica_la_clave_del_objeto(self) -> None:
         """La `blob_key` es una coordenada del bucket, no del contrato."""
-        from api.routes.pursuits import PursuitAttachmentOut
+        from api.routes._pursuits_schemas import PursuitAttachmentOut
 
         assert "blob_key" not in PursuitAttachmentOut.model_fields
 
     def test_subir_no_necesita_python_multipart(self) -> None:
         """D31 no pre-autoriza esa dependencia; el cuerpo crudo evita añadirla."""
-        import api.routes.pursuits as mod
+        import api.routes._pursuits_adjuntos as mod
         from api.routes._ficheros import leer_fichero
 
         fuente = inspect.getsource(mod.post_pursuit_adjunto)

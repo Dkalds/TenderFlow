@@ -247,7 +247,8 @@ def test_el_export_y_la_agenda_emiten_el_mismo_fragmento(monkeypatch: pytest.Mon
     monkeypatch.setattr(repo_mod, "connect_read", _connect_read)
     monkeypatch.setattr(repo_mod, "rows_to_dicts", lambda _cur: [])
     LicitacionRepository().fetch_for_pdf(tecnologia="SAP,ORACLE", limit=5)
-    assert f"{tecnologia_tokens_sql('tecnologia')} && ARRAY[%s,%s]::text[]" in capturado["sql"]
+    tokens = tecnologia_tokens_sql("licitaciones.tecnologia")
+    assert f"{tokens} && CAST(ARRAY[%s, %s] AS TEXT[])" in capturado["sql"]
     assert capturado["params"] == ["SAP", "ORACLE", 5]
 
     clausulas, params = ambito_agenda_sql("l", tecnologias=["SAP"], ccaas=None)

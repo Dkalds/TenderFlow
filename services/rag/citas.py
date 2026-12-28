@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 
 #: `[doc:12 p.3]`, `[doc:12, p.3]`, `[doc:12]`. Tolerante con el espaciado
@@ -69,15 +69,9 @@ class Cita:
     id_externo: str | None = None
 
     def as_dict(self) -> dict[str, object]:
-        datos: dict[str, object] = {
-            "documento_id": self.documento_id,
-            "page_number": self.page_number,
-            "cita": self.cita,
-            "tipo": self.tipo,
-            "filename": self.filename,
-        }
-        if self.id_externo is not None:
-            datos["id_externo"] = self.id_externo
+        datos: dict[str, object] = asdict(self)
+        if self.id_externo is None:
+            del datos["id_externo"]
         return datos
 
 

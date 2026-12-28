@@ -381,22 +381,19 @@ async def _download_seccion(
 async def _encolar_export_pdf(payload: dict[str, Any], ctx: Principal) -> JSONResponse:
     """Encola el maquetado y responde 202 con el estado del trabajo."""
     from api.routes.jobs import a_dto
-    from services.jobs import TIPO_EXPORT_PDF, CuotaDeJobsExcedida, enqueue, obtener
+    from services.jobs import TIPO_EXPORT_PDF, enqueue, obtener
 
-    try:
-        job_id = await run_db(
-            enqueue,
-            TIPO_EXPORT_PDF,
-            payload,
-            organization_id=int(ctx["organization_id"]),
-            # Sin deduplicar: dos peticiones con los mismos filtros son dos
-            # descargas que alguien espera por separado, y el binario se guarda
-            # bajo la clave del job. Compartir uno haría que la segunda descarga
-            # dependiera de que la primera no hubiera caducado todavía.
-            deduplicar=False,
-        )
-    except CuotaDeJobsExcedida as exc:
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+    job_id = await run_db(
+        enqueue,
+        TIPO_EXPORT_PDF,
+        payload,
+        organization_id=int(ctx["organization_id"]),
+        # Sin deduplicar: dos peticiones con los mismos filtros son dos
+        # descargas que alguien espera por separado, y el binario se guarda
+        # bajo la clave del job. Compartir uno haría que la segunda descarga
+        # dependiera de que la primera no hubiera caducado todavía.
+        deduplicar=False,
+    )
     job = await run_db(obtener, job_id)
     if job is None:  # defensa: acabamos de insertarlo
         raise HTTPException(
@@ -508,7 +505,6 @@ async def _download_pursuits(
     es exactamente el caso en que nadie sospecha del fichero.
     """
     from services.exports import get_export_filename, render_pursuits_export
-    from services.organizations import OrganizationAccessError
 
     _exigir_lectura_del_tablero(user)
     if format == "pdf":
@@ -517,18 +513,15 @@ async def _download_pursuits(
             detail="El tablero de oportunidades se exporta en CSV o Excel, no en PDF.",
         )
 
-    try:
-        content, media_type, n_rows = await run_db(
-            render_pursuits_export,
-            int(user["user_id"]),
-            formato=format,
-            status=status_filtro,
-            responsible_user_id=responsible_user_id,
-            limit=limit,
-            organization_id=organization_id,
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    content, media_type, n_rows = await run_db(
+        render_pursuits_export,
+        int(user["user_id"]),
+        formato=format,
+        status=status_filtro,
+        responsible_user_id=responsible_user_id,
+        limit=limit,
+        organization_id=organization_id,
+    )
 
     filename = get_export_filename(format, prefix="oportunidades")
     await run_db(
@@ -582,20 +575,16 @@ async def download_crm(
     """
     from services.exports import get_export_filename
     from services.exports_crm import render_crm_export
-    from services.organizations import OrganizationAccessError
 
     _exigir_lectura_del_tablero(user)
-    try:
-        content, n_rows = await run_db(
-            render_crm_export,
-            int(user["user_id"]),
-            organization_id=organization_id,
-            status=pursuit_status,
-            responsible_user_id=responsible_user_id,
-            limit=limit,
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    content, n_rows = await run_db(
+        render_crm_export,
+        int(user["user_id"]),
+        organization_id=organization_id,
+        status=pursuit_status,
+        responsible_user_id=responsible_user_id,
+        limit=limit,
+    )
 
     await run_db(
         log_event,

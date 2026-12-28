@@ -200,7 +200,7 @@ _Segmentos = dict[tuple[object, object], list[tuple[int, MotivoSegmento]]]
 def _anotar_segmento(
     adjudicaciones: list[_AdjAnotada],
     organization_id: int | None,
-    segmentos: _Segmentos | None = None,
+    segmentos: _Segmentos,
 ) -> None:
     """Marca con ``_motivo_segmento`` las adjudicaciones que tocan a esta
     organización (F3.4).
@@ -209,22 +209,14 @@ def _anotar_segmento(
     ver a esa empresa, y esconderle adjudicaciones porque el cruce no casó
     sería decidir por él. Lo que cambia es que las suyas vienen explicadas.
     """
-    if organization_id is None or not adjudicaciones:
-        return
-    try:
-        objetivo = int(organization_id)
-    except (TypeError, ValueError):
+    if organization_id is None:
         return
     for adj in adjudicaciones:
         clave = (adj.get("organo_contratacion"), adj.get("cpv"))
-        if segmentos is None:
-            cruces = _en_mi_segmento(adj)
-        elif clave in segmentos:
-            cruces = segmentos[clave]
-        else:
-            cruces = segmentos[clave] = _en_mi_segmento(adj)
-        for org_id, motivo in cruces:
-            if org_id == objetivo:
+        if clave not in segmentos:
+            segmentos[clave] = _en_mi_segmento(adj)
+        for org_id, motivo in segmentos[clave]:
+            if org_id == organization_id:
                 adj["_motivo_segmento"] = motivo
                 break
 

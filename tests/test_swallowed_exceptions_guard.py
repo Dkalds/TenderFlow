@@ -189,9 +189,8 @@ def _scan_files(paths: list[Path]) -> set[str]:
 
 _LEGITIMATE_SILENT: frozenset[str] = frozenset(
     {
-        # Las cuatro de `db/connection.py` (`_close_pg_pool`,
-        # `_PgConnAdapter.close`, `_return_pg_connection`, `get_table_columns`)
-        # salieron el 2026-10-25: se estrecharon a `psycopg.Error` o cuentan en
+        # Las de `db/connection.py` (`_close_pg_pool`, `_PgConnAdapter.close`,
+        # `_return_pg_connection`) salieron el 2026-10-25: se estrecharon a `psycopg.Error` o cuentan en
         # `db_connection_errores_total`.
     }
 )

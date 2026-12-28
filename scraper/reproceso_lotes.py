@@ -150,12 +150,7 @@ def main(argv: list[str] | None = None) -> int:
     log.info(
         "reproceso_lotes_fin",
         aplicar=args.aplicar,
-        objetivo=resumen.objetivo,
-        meses=resumen.meses,
-        expedientes_vistos=len(resumen.expedientes_vistos),
-        entries_objetivo=resumen.entries_objetivo,
-        asignaciones=resumen.asignaciones,
-        filas_actualizadas=resumen.filas_actualizadas,
+        **{**vars(resumen), "expedientes_vistos": len(resumen.expedientes_vistos)},
     )
     return 0
 

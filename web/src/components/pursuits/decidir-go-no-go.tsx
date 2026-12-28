@@ -75,13 +75,11 @@ export function DecidirGoNoGo({
   etiqueta = "Decidir",
   guardando,
   onGuardar,
-  className,
 }: {
   etiqueta?: string;
   guardando: boolean;
   /** `alGuardar` se llama cuando la API confirma: es lo que cierra la capa. */
   onGuardar: (decision: Decision, alGuardar: () => void) => void;
-  className?: string;
 }) {
   const [abierto, setAbierto] = React.useState(false);
   const [decision, setDecision] = React.useState<DecisionTomada | null>(null);
@@ -113,7 +111,6 @@ export function DecidirGoNoGo({
           className={cn(
             buttonVariants({ variant: "outline", size: "sm" }),
             "border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary truncate",
-            className,
           )}
         >
           {etiqueta}

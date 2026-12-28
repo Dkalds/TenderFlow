@@ -336,7 +336,7 @@ def run(
             counts["credencial_rechazada" if auth else "modelo_no_disponible"] = str(exc)
             pliego_tech_signal_total.labels(method=METHOD, status="error").inc()
             log.error(
-                "llm_tech_labeling_llm_corte",
+                f"llm_tech_labeling_{'auth_rejected' if auth else 'model_unavailable'}",
                 licitacion_id=licitacion_id,
                 pendientes_sin_procesar=len(pendientes) - len(procesadas),
                 error=str(exc),

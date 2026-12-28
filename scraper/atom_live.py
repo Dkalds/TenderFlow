@@ -109,9 +109,7 @@ def fetch_atom_page(
             last_modified=resp.headers.get("Last-Modified"),
         )
     finally:
-        cerrar = getattr(resp, "close", None)
-        if callable(cerrar):
-            cerrar()
+        resp.close()
 
 
 def _parse_feed_links(root: etree._Element) -> str | None:

@@ -25,7 +25,8 @@ from sqlalchemy import and_, select
 
 from db.models import compile_query, licitaciones
 from db.repositories.licitaciones import LicitacionRepository
-from db.repositories.licitaciones.filtros import _codigo_en, _normaliza_codigo
+from db.repositories.licitaciones.filtros import _codigo_en
+from db.sql_fragments import normaliza_codigo
 from shared.dto import FiltrosLicitacion
 
 _repo = LicitacionRepository()
@@ -41,16 +42,16 @@ def _sql(**filtros: Any) -> str:
 
 class TestNormalizacionDeCodigos:
     def test_quita_ceros_a_la_izquierda(self) -> None:
-        assert _normaliza_codigo("01") == "1"
-        assert _normaliza_codigo(" 009 ") == "9"
+        assert normaliza_codigo("01") == "1"
+        assert normaliza_codigo(" 009 ") == "9"
 
     def test_deja_los_no_numericos_como_estan(self) -> None:
-        assert _normaliza_codigo("ABC") == "ABC"
+        assert normaliza_codigo("ABC") == "ABC"
 
     def test_el_cero_sobrevive(self) -> None:
         """`ltrim('0','0')` deja cadena vacía, que no es ningún código."""
-        assert _normaliza_codigo("0") == "0"
-        assert _normaliza_codigo("000") == "0"
+        assert normaliza_codigo("0") == "0"
+        assert normaliza_codigo("000") == "0"
 
     def test_lista_vacia_no_filtra_nada(self) -> None:
         """Un multi-valor con sólo espacios no puede vaciar el listado."""

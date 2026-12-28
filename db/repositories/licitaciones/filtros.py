@@ -8,7 +8,7 @@ orden los comparten el listado, la búsqueda y la bandeja «Próximas».
 from __future__ import annotations
 
 import re
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Final, TypeAlias
 
 from sqlalchemy import (
@@ -27,7 +27,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, array
 
 from db.models import etiquetas_aplicadas, licitacion_tecnologia_score, licitaciones
-from db.repositories.base import csv_values
+from db.repositories.base import csv_values, dia_siguiente
 from db.sql_fragments import (
     FOLD_DST_SQL,
     FOLD_SRC_SQL,
@@ -80,28 +80,6 @@ def _importe_proyectado() -> Columna:
     return literal_column(importe_sql("licitaciones")).label("importe")
 
 
-def _dia_siguiente(iso_date: str) -> str | None:
-    """``YYYY-MM-DD`` + 1 día, o ``None`` si esa fecha no existe en el calendario.
-
-    ``fecha_limite`` no guarda un día, guarda el instante de cierre completo
-    (``2026-08-28T14:00:00``: lo escribe ``to_iso_datetime`` desde
-    ``scraper/codice_parser.py::_tender_deadline``). Por eso una cota superior
-    dada por día no puede ser ``<= '2026-08-28'``: lexicográficamente eso deja
-    fuera **todos** los expedientes que cierran ese mismo día a cualquier hora,
-    que son justo los que la cota pretende incluir. La cota exacta es "menor que
-    el día siguiente", y sigue siendo un rango sargable sobre
-    ``idx_lic_fecha_limite``.
-
-    El regex de la ruta acepta un ``2026-13-45`` bien formateado pero inexistente;
-    aquí se descarta en silencio, igual que el resto de fechas malformadas del
-    módulo, en vez de propagar un ``ValueError`` como 500.
-    """
-    try:
-        return (date.fromisoformat(iso_date) + timedelta(days=1)).isoformat()
-    except ValueError:
-        return None
-
-
 def _plegado(column: ColumnElement[str]) -> ColumnElement[str]:
     """Versión SA Core de ``db.sql_fragments.fold_expr``: sin tildes y en minúsculas.
 
@@ -128,7 +106,7 @@ def _plegado(column: ColumnElement[str]) -> ColumnElement[str]:
 #: Universo de presentación del listado (ADR-026 D23): fuera las
 #: republicaciones ``pending`` y ``confirmed``, como en el Radar. Es ``text()``
 #: y no una subconsulta SA Core para que el SQL emitido sea la misma cadena que
-#: en los agregados (``build_licitaciones_where``) y en la rama FTS.
+#: en los agregados (``build_licitaciones_where``).
 _SIN_REPUBLICACIONES = text(exclude_duplicados_presentacion_sql("licitaciones.id_externo"))
 
 
@@ -319,8 +297,8 @@ class FiltrosMixin:
             clauses.append(_UNIVERSO_PRODUCTO)
 
         if filtros.q and filtros.q.strip():
-            # El mismo filtro que los KPIs de la pantalla, el export y la rama
-            # FTS: el mismo texto en la misma caja da un solo recuento.
+            # El mismo filtro que los KPIs de la pantalla y el export: el mismo
+            # texto en la misma caja da un solo recuento.
             clauses.append(a_core(*texto_libre_sql("licitaciones", filtros.q)))
         estados = csv_values(filtros.estado)
         if estados:
@@ -388,7 +366,7 @@ class FiltrosMixin:
         # que la tarjeta y el listado que abre midan lo mismo.
         cierre_desde = _fecha_iso_valida(filtros.cierre_desde)
         cierre_hasta = _fecha_iso_valida(filtros.cierre_hasta)
-        hasta_exclusivo = _dia_siguiente(cierre_hasta) if cierre_hasta else None
+        hasta_exclusivo = dia_siguiente(cierre_hasta) if cierre_hasta else None
         if cierre_desde or hasta_exclusivo:
             clauses.append(con_plazo)
         if cierre_desde:

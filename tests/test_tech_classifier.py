@@ -830,19 +830,6 @@ class TestTrainRompeLaCircularidad:
         avisos = [c[0][0] for c in mock_log.warning.call_args_list]
         assert "tech_classifier.circular_labels" in avisos
 
-    def test_label_column_explicita(self) -> None:
-        df = _rules_only_df("SAP")
-        df["mi_columna"] = ["WORKDAY"] * len(df)
-        clf = TechnologyClassifier()
-        metrics = clf.train(df, label_column="mi_columna")
-        assert metrics["per_tech"]["WORKDAY"]["n_positive"] == len(df)
-        assert metrics["per_tech"]["SAP"]["n_positive"] == 0
-
-    def test_label_column_inexistente(self) -> None:
-        clf = TechnologyClassifier()
-        result = clf.train(_rules_only_df(), label_column="no_existe")
-        assert result == {"error": "missing_tecnologia_column"}
-
 
 # ── Tier rules alcanzable (arreglo E) ───────────────────────────────────────
 
@@ -998,6 +985,7 @@ class TestTrainMetricasHonestas:
                 "ML_TECH_FRAGILE_C",
                 "ML_TECH_FRAGILE_MIN_PRECISION",
                 "ML_TECH_DEFAULT_THRESHOLD",
+                "ML_TECH_RULES_MIN_KEYWORDS",
             ):
                 setattr(mock_settings, attr, getattr(real_settings, attr))
             metrics = clf.train(_make_synthetic_df())

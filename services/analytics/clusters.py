@@ -31,8 +31,9 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field
 
-from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
+from db.repositories.aggregates import AggregateRepository
 from observability.logging import get_logger
+from services.analytics._comun import filas_sin_nulos, to_repo_filters
 from services.classification import cpv_label, estado_label
 
 if TYPE_CHECKING:
@@ -254,14 +255,6 @@ def _ctfidf_labels(texts: Iterable[str], labels: np.ndarray, top_n: int = 3) -> 
 # ---------------------------------------------------------------------------
 
 
-def _to_repo_filters(filters: ClustersFilters) -> LicitacionesFilters:
-    return LicitacionesFilters(
-        fecha_desde=filters.fecha_desde.isoformat() if filters.fecha_desde else None,
-        fecha_hasta=filters.fecha_hasta.isoformat() if filters.fecha_hasta else None,
-        ccaa=filters.ccaa,
-    )
-
-
 def _resolve_k(
     embeddings: np.ndarray, filters: ClustersFilters, n: int
 ) -> tuple[int, np.ndarray | None]:
@@ -292,10 +285,7 @@ def _dominant(grp: pd.DataFrame, col: str) -> str | None:
         return None
     vals = grp[col].dropna().astype(str)
     vals = vals[vals.str.strip() != ""]
-    if vals.empty:
-        return None
-    mode = vals.mode()
-    return str(mode.iloc[0]) if not mode.empty else None
+    return None if vals.empty else str(vals.mode().iloc[0])
 
 
 def _cluster_items(grp: pd.DataFrame) -> list[ClusterItem]:
@@ -303,15 +293,13 @@ def _cluster_items(grp: pd.DataFrame) -> list[ClusterItem]:
     return [
         ClusterItem(
             id_externo=str(row.get("id_externo", "")),
-            titulo=row.get("titulo") if pd.notna(row.get("titulo")) else None,
-            organo_contratacion=(
-                row.get("organo_contratacion") if pd.notna(row.get("organo_contratacion")) else None
-            ),
-            importe=float(row["importe"]) if pd.notna(row.get("importe")) else None,
-            ccaa=row.get("ccaa") if pd.notna(row.get("ccaa")) else None,
-            estado=estado_label(row.get("estado")) if pd.notna(row.get("estado")) else None,
+            titulo=row.get("titulo"),
+            organo_contratacion=row.get("organo_contratacion"),
+            importe=row.get("importe"),
+            ccaa=row.get("ccaa"),
+            estado=None if row.get("estado") is None else estado_label(row["estado"]),
         )
-        for _, row in top.iterrows()
+        for row in filas_sin_nulos(top)
     ]
 
 
@@ -325,7 +313,7 @@ def get_clusters(filters: ClustersFilters) -> ClustersResult:
     log.info("analytics_clusters_start", filters=filters.model_dump(exclude_none=True))
     # Proyección acotada (7 columnas, LIMIT _MAX_ROWS filas recientes); el
     # recorte determinista sustituye al sample aleatorio del camino full-table.
-    rows, total = _repo.clustering_universe(_to_repo_filters(filters), max_rows=_MAX_ROWS)
+    rows, total = _repo.clustering_universe(to_repo_filters(filters), max_rows=_MAX_ROWS)
     if total < _MIN_ROWS:
         log.info("analytics_clusters_too_few", total=total)
         return ClustersResult(total=total)

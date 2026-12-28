@@ -20,7 +20,6 @@ nivel:
 - ``close_pool()``          — cierra conexiones del hilo actual y el pool Postgres.
 - ``ping()``                — ``SELECT 1`` de conectividad (health checks).
 - ``pool_stats()``          — estado de los pools para métricas/diagnóstico.
-- ``get_table_columns()``   — inspección de columnas (information_schema).
 - ``now_utc()``             — datetime UTC aware (reemplaza datetime.utcnow()).
 - ``now_utc_iso()``         — ISO 8601 del instante actual en UTC.
 - ``set_pg_test_url()``     — apunta la suite al Postgres de tests (ADR-018).
@@ -77,7 +76,6 @@ from db.connection import (
     close_pool,
     connect,
     connect_read,
-    get_table_columns,
     now_utc,
     now_utc_iso,
     ping,
@@ -120,7 +118,6 @@ __all__ = [
     "close_pool",
     "ping",
     "pool_stats",
-    "get_table_columns",
     "now_utc",
     "now_utc_iso",
     "set_pg_test_url",

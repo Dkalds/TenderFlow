@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from scraper.connectors.base import RawNotice
-from scraper.connectors.placsp import EsperadasPorTed, PlacspBulkConnector
+from scraper.connectors.placsp import EsperadasPorTed, PlacspBulkConnector, ya_existe
 from scraper.reproceso_ted import BulkEsperadasPorTed
 from tests.test_placsp_esperadas_por_ted import _DEEPLINK, _entry_fuera_de_la_puerta
 
@@ -83,6 +83,16 @@ def test_no_pisa_una_fila_que_ya_existe(
 
     assert _parsear(conector) == [None]
     assert (conector.candidatas, conector.ya_existian, conector.escribibles) == (1, 1, 0)
+
+
+def test_una_entry_sin_clave_previa_se_mira_al_parsearla(monkeypatch: pytest.MonkeyPatch):
+    """Sin ``ContractFolderID`` la clave no sale hasta el parser: tampoco se pisa."""
+    monkeypatch.setattr(
+        "db.repositories.dedupe.filas_por_id", lambda ids: [{"id_externo": i} for i in ids]
+    )
+
+    assert ya_existe("placsp:1:X", {})
+    assert not ya_existe("placsp:1:X", {"placsp:1:X": False})
 
 
 def test_recorre_los_meses_del_mas_nuevo_al_mas_viejo(

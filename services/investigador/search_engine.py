@@ -1,13 +1,10 @@
-"""Piezas compartidas de la búsqueda: la fusión RRF y la noción de palabra relevante.
+"""La fusión RRF de la búsqueda.
 
-- ``hybrid_search``: fusión Reciprocal Rank Fusion de la lista de texto completo
-  y la de similitud vectorial sobre ``documento_chunks`` (pgvector), con el peso
-  relativo de ambas gobernado por ``alpha``. La consume
-  :func:`services.investigador.busqueda.buscar`, que con ella completa la
-  lista del motor de texto.
-- ``FTS5_STOPWORDS``: qué no cuenta como palabra relevante. Se define en
-  :mod:`shared.palabras_clave` (la usa también la persistencia) y se reexporta
-  aquí.
+``hybrid_search``: fusión Reciprocal Rank Fusion de la lista de texto completo
+y la de similitud vectorial sobre ``documento_chunks`` (pgvector), con el peso
+relativo de ambas gobernado por ``alpha``. La consume
+:func:`services.investigador.busqueda.buscar`, que con ella completa la
+lista del motor de texto.
 
 FAISS se eliminó en la Fase 3 del plan de reducción de superficie
 (2026-07-04). El camino FTS → LIKE de ``rag_query`` (con ``escape_fts5``,
@@ -24,7 +21,6 @@ from functools import lru_cache
 from typing import Any
 
 from observability.logging import get_logger
-from shared.palabras_clave import FTS5_STOPWORDS as FTS5_STOPWORDS
 
 log = get_logger(__name__)
 

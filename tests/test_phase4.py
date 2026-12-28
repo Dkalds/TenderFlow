@@ -1,7 +1,7 @@
 """Tests para Phase 4: búsqueda semántica SSE y endpoint POST /search/semantic.
 
 El campo ``source`` de la respuesta usa el vocabulario de la API
-(``rrf``/``fts``/``like``/``filtros``, :data:`api.routes.search.SEARCH_SOURCES`),
+(``rrf``/``fts``/``like``/``filtros``, :data:`services.investigador.busqueda.FUENTES`),
 que es el que comparte con la UI del Investigador y con el cliente generado: por
 eso aquí se importan las constantes en vez de repetir el literal.
 
@@ -17,7 +17,8 @@ import json
 import time
 from unittest.mock import patch
 
-from api.routes.search import SOURCE_FTS, SOURCE_LIKE
+from services.investigador.busqueda import FUENTE_LITERAL as SOURCE_LIKE
+from services.investigador.busqueda import FUENTE_TEXTO as SOURCE_FTS
 
 # ─── helpers ─────────────────────────────────────────────────────────────────
 

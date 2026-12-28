@@ -1,12 +1,11 @@
 "use client";
 
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, PieChart, Pie, Cell, Legend } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import { LienzoGrafico } from "@/components/charts/lienzo-grafico";
-import { formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
-import { CHART_SERIES, getSeriesColor } from "@/lib/chart-colors";
+import { Tarta } from "@/components/charts/tarta";
+import { formatCurrency, formatNumber } from "@/lib/utils";
+import { CHART_SERIES } from "@/lib/chart-colors";
 import { chartClickField } from "@/lib/chart-interaction";
-
-/* ── Types ─────────────────────────────────────────────────────── */
 
 interface GeoBarEntry {
   ccaa: string;
@@ -19,8 +18,6 @@ interface GeoPieEntry {
   ccaa: string;
   importe: number;
 }
-
-/* ── Exported chart components ─────────────────────────────────── */
 
 export function GeografiaBarChart({ data, onSelect }: { data: GeoBarEntry[]; onSelect?: (ccaa: string) => void }) {
   return (
@@ -41,9 +38,8 @@ export function GeografiaBarChart({ data, onSelect }: { data: GeoBarEntry[]; onS
           fill={CHART_SERIES[0]}
           radius={[0, 4, 4, 0]}
           onClick={(entry) => {
-            if (!onSelect) return;
             const ccaa = chartClickField(entry, "ccaa");
-            if (ccaa) onSelect(ccaa);
+            if (ccaa) onSelect?.(ccaa);
           }}
         />
       </BarChart>
@@ -52,33 +48,5 @@ export function GeografiaBarChart({ data, onSelect }: { data: GeoBarEntry[]; onS
 }
 
 export function GeografiaPieChart({ data, onSelect }: { data: GeoPieEntry[]; onSelect?: (ccaa: string) => void }) {
-  return (
-    <LienzoGrafico alto={400}>
-      <PieChart className={onSelect ? "cursor-pointer" : undefined}>
-        <Pie
-          data={data}
-          dataKey="importe"
-          nameKey="ccaa"
-          cx="50%"
-          cy="50%"
-          outerRadius={140}
-          onClick={(entry) => {
-            if (!onSelect) return;
-            const ccaa = chartClickField(entry, "ccaa");
-            if (ccaa) onSelect(ccaa);
-          }}
-          label={({ name, percent }: { name?: string; percent?: number }) =>
-            `${name ?? ""} (${formatPercent((percent ?? 0) * 100)})`
-          }
-          labelLine={{ strokeWidth: 1 }}
-        >
-          {data.map((_, idx) => (
-            <Cell key={idx} fill={getSeriesColor(idx)} />
-          ))}
-        </Pie>
-        <Tooltip formatter={(value) => formatCurrency(value as number)} />
-        <Legend />
-      </PieChart>
-    </LienzoGrafico>
-  );
+  return <Tarta data={data} medida="importe" nombre="ccaa" formato={formatCurrency} onSelect={onSelect} />;
 }

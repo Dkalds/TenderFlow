@@ -9,16 +9,16 @@ from unittest.mock import patch
 import pytest
 
 # ---------------------------------------------------------------------------
-# _user_key
+# user_key
 # ---------------------------------------------------------------------------
 
 
 def test_user_key_uses_password(monkeypatch):
     monkeypatch.setenv("DASHBOARD_PASSWORD", "test_secret")
 
-    from scheduler.watchlist_alerts import _user_key
+    from shared.user_key import user_key
 
-    key = _user_key()
+    key = user_key()
     expected = hashlib.sha256(b"test_secret").hexdigest()[:16]
     assert key == expected
 
@@ -27,9 +27,9 @@ def test_user_key_fallback_to_computername(monkeypatch):
     monkeypatch.setenv("DASHBOARD_PASSWORD", "")
     monkeypatch.setenv("COMPUTERNAME", "MYHOST")
 
-    from scheduler.watchlist_alerts import _user_key
+    from shared.user_key import user_key
 
-    key = _user_key()
+    key = user_key()
     expected = hashlib.sha256(b"MYHOST").hexdigest()[:16]
     assert key == expected
 
@@ -177,7 +177,7 @@ def test_check_and_notify_with_matches_emite_el_evento(tmp_db):
 
     with (
         patch("scheduler.watchlist_alerts.list_entries_por_clave", return_value=[entry]),
-        patch("scheduler.watchlist_alerts._query_licitaciones_batch", return_value={2: [lic]}),
+        patch("scheduler.watchlist_alerts.query_licitaciones_batch", return_value={2: [lic]}),
         patch("scheduler.watchlist_alerts.matches_licitacion", return_value=True),
         patch("scheduler.watchlist_alerts.update_last_notified") as mock_update,
         patch("scheduler.watchlist_alerts.append_domain_event") as mock_evento,
@@ -259,7 +259,7 @@ def test_inmediatas_y_digest_van_en_eventos_separados_y_un_fallo_no_frena_al_otr
             return_value=[entrada(1, "immediate"), entrada(2, "daily")],
         ),
         patch(
-            "scheduler.watchlist_alerts._query_licitaciones_batch",
+            "scheduler.watchlist_alerts.query_licitaciones_batch",
             return_value={1: [lic], 2: [lic]},
         ),
         patch("scheduler.watchlist_alerts.matches_licitacion", return_value=True),

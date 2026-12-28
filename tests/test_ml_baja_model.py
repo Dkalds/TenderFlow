@@ -659,7 +659,7 @@ def _insertar_adjudicacion(
 def _target(lic_id):
     from services.ml.features import construir_dataset_baja
 
-    filas, _ = construir_dataset_baja()
+    filas = construir_dataset_baja()
     por_id = {f.licitacion_id: f for f in filas}
     assert lic_id in por_id, f"{lic_id} no entró en el dataset"
     return por_id[lic_id].baja
@@ -725,7 +725,7 @@ def test_una_fila_por_expediente_no_una_por_lote(db):
         _insertar_adjudicacion(c, "UNICA", 30_000, lote_id=lote1)
         _insertar_adjudicacion(c, "UNICA", 50_000, lote_id=lote2)
 
-    filas, _ = construir_dataset_baja()
+    filas = construir_dataset_baja()
     assert [f.licitacion_id for f in filas].count("UNICA") == 1
 
 
@@ -756,7 +756,7 @@ def test_no_ve_adjudicaciones_posteriores_a_su_publicacion(db):
 
     from services.ml.features import construir_dataset_baja
 
-    filas, _ = construir_dataset_baja()
+    filas = construir_dataset_baja()
     x = next(f for f in filas if f.licitacion_id == "X")
 
     # Solo Z está incorporada, así que la media del órgano (y el prior global,
@@ -784,7 +784,7 @@ def test_scoring_y_entrenamiento_comparten_las_columnas(db):
         _sembrar_historico(c, n_meses=6, por_mes=6)
         _insertar_abierta(c)
 
-    entrenamiento, _ = construir_dataset_baja()
+    entrenamiento = construir_dataset_baja()
     scoring = features_licitaciones_abiertas()
     assert entrenamiento and scoring
     numericas = FEATURE_COLUMNS[len(CATEGORICAL_COLUMNS) :]
@@ -1001,7 +1001,7 @@ def _drift_de(monkeypatch, entrenamiento, scoring):
     # El canal de alertas es real y en severidad != ok intenta mandar email:
     # sin esto cada test que alerta se come el timeout de SMTP.
     monkeypatch.setattr(alerts_mod, "notify", lambda *a, **k: None)
-    monkeypatch.setattr(features_mod, "construir_dataset_baja", lambda: (entrenamiento, None))
+    monkeypatch.setattr(features_mod, "construir_dataset_baja", lambda: entrenamiento)
     monkeypatch.setattr(features_mod, "features_licitaciones_abiertas", lambda: scoring)
     return comprobar_drift_baja()
 

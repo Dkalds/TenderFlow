@@ -32,6 +32,9 @@ class _DocumentosFalso:
         self.limites.append(limit)
         return self._chunks.get(licitacion_id, [])
 
+    def search_chunks_fts(self, *_a: object, **_kw: object) -> list[dict[str, Any]]:
+        return []
+
 
 class _LicitacionesFalso:
     def __init__(self, ids: list[str], *, solo_con: str | None = None) -> None:

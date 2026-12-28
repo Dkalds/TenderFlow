@@ -37,12 +37,14 @@ Uso::
 from __future__ import annotations
 
 import argparse
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
+from scripts._repo import ficheros_py  # noqa: E402
 
 #: Símbolo que se persigue. Se busca como subcadena a propósito: ``user_key``,
 #: ``_user_key``, ``user_key_from_email`` y ``export_by_user_key`` son la misma
@@ -296,31 +298,11 @@ CONGELADOS: frozenset[str] = frozenset(
 
 
 def _ficheros_con_user_key() -> list[str]:
-    """Ficheros ``.py`` del repo que nombran ``user_key``, sin los excluidos.
-
-    Se pregunta a git (y no a un ``Path.rglob``) por la misma razón que el resto
-    de gates del repo: lo ignorado - ``.venv``, artefactos, caches - no es código
-    del proyecto y no debe contar, mientras que ``--others --exclude-standard``
-    sí incluye ficheros nuevos aún sin ``git add``.
-    """
-    git = shutil.which("git")
-    if git is None:  # pragma: no cover - CI y pre-commit siempre lo tienen
-        raise RuntimeError("Este gate necesita git en el PATH para enumerar el repo.")
-    # argv fijo, sin shell y sin ninguna entrada del usuario. `--others
-    # --exclude-standard` suma los ficheros nuevos aún sin `git add`: un módulo
-    # recién creado tiene que pasar el gate antes de su primer commit, no después.
-    salida = subprocess.run(
-        [git, "ls-files", "--cached", "--others", "--exclude-standard", "--", "*.py"],
-        cwd=_ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
+    """Ficheros ``.py`` del repo que nombran ``user_key``, sin los excluidos."""
     encontrados: list[str] = []
     propio = Path(__file__).resolve().relative_to(_ROOT).as_posix()
-    for linea in salida.splitlines():
-        ruta = linea.strip()
-        if not ruta or ruta.startswith(_EXCLUIDOS) or ruta == propio or ruta in _REPORTEROS:
+    for ruta in ficheros_py("*.py"):
+        if ruta.startswith(_EXCLUIDOS) or ruta == propio or ruta in _REPORTEROS:
             continue
         try:
             texto = (_ROOT / ruta).read_text(encoding="utf-8")
@@ -328,7 +310,7 @@ def _ficheros_con_user_key() -> list[str]:
             continue
         if _SIMBOLO in texto:
             encontrados.append(ruta)
-    return sorted(set(encontrados))
+    return encontrados
 
 
 def main(argv: list[str]) -> int:

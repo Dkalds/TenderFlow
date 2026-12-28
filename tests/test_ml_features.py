@@ -62,7 +62,7 @@ def test_agregados_no_incluyen_filas_posteriores_ni_la_propia(db):
         _insert_par(c, "L2", fecha="2026-02-10", adjudicado=90_000.0)  # baja 10%
         _insert_par(c, "L3", fecha="2026-03-10", adjudicado=70_000.0)  # baja 30%
 
-    filas, _ = construir_dataset_baja()
+    filas = construir_dataset_baja()
     por_id = {f.licitacion_id: f for f in filas}
 
     # L1: primera observación → sin histórico
@@ -81,7 +81,7 @@ def test_hasta_excluye_filas_posteriores_al_corte(db):
         _insert_par(c, "L1", fecha="2026-01-10")
         _insert_par(c, "L2", fecha="2026-06-10")
 
-    filas, _ = construir_dataset_baja(hasta="2026-03-01")
+    filas = construir_dataset_baja(hasta="2026-03-01")
 
     assert [f.licitacion_id for f in filas] == ["L1"]
 
@@ -94,7 +94,7 @@ def test_ventana_movil_expira_a_24_meses(db):
         _insert_par(c, "RECIENTE", fecha="2025-06-10", adjudicado=80_000.0)  # baja 20%
         _insert_par(c, "OBJETIVO", fecha="2026-01-10")
 
-    filas, _ = construir_dataset_baja()
+    filas = construir_dataset_baja()
     objetivo = next(f for f in filas if f.licitacion_id == "OBJETIVO")
 
     # La baja del 50% de hace 3 años expiró; solo cuenta la del 20%
@@ -109,7 +109,7 @@ def test_hhi_segmento_es_estrictamente_anterior(db):
         _insert_par(c, "L2", fecha="2026-02-10", empresa="Beta SL", adjudicado=80_000.0)
         _insert_par(c, "L3", fecha="2026-03-10", empresa="Alfa SL")
 
-    filas, _ = construir_dataset_baja()
+    filas = construir_dataset_baja()
     por_id = {f.licitacion_id: f for f in filas}
 
     assert por_id["L1"].features["hhi_segmento"] is None  # sin histórico
@@ -130,7 +130,7 @@ def test_target_y_columnas(db):
             c, "L1", fecha="2026-02-10", importe=200_000.0, adjudicado=170_000.0, n_ofertas=5
         )
 
-    filas, _ = construir_dataset_baja()
+    filas = construir_dataset_baja()
 
     assert len(filas) == 1
     fila = filas[0]
@@ -158,7 +158,7 @@ def test_pares_invalidos_quedan_fuera(db):
         _insert_par(c, "SIN_IMPORTE", fecha="2026-01-11", importe=0.0)
         _insert_par(c, "OUTLIER", fecha="2026-01-12", adjudicado=200_000.0)  # 2x presupuesto
 
-    filas, _ = construir_dataset_baja()
+    filas = construir_dataset_baja()
 
     assert [f.licitacion_id for f in filas] == ["OK"]
 
@@ -254,7 +254,7 @@ def test_una_adjudicacion_con_anio_corto_no_rompe_el_dataset(db):
             ("0019-12-10", "ANIO-CORTO"),
         )
 
-    filas, _ = construir_dataset_baja()
+    filas = construir_dataset_baja()
 
     # Desde 2026-09-18 el SQL del dataset trata cualquier `fecha_adjudicacion`
     # anterior al umbral de plausibilidad (`shared.dates`) como adjudicación
@@ -305,7 +305,7 @@ def test_procedimiento_tramitacion_y_peso_precio_llegan_en_agregado_y_por_lote(d
         )
 
     for por_lote in (False, True):
-        train, _ = construir_dataset_baja(por_lote=por_lote)
+        train = construir_dataset_baja(por_lote=por_lote)
         assert len(train) == 1
         assert train[0].features["procedimiento"] == "1"
         assert train[0].features["tramitacion"] == "2"

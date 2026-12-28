@@ -21,23 +21,9 @@ describe("Skeleton", () => {
 });
 
 describe("SkeletonTable", () => {
-  it("renders the header row and default 6 data rows", () => {
+  it("renders the header row and 6 data rows", () => {
     const { container } = render(<SkeletonTable />);
-    // 1 header + 6 rows = 7 skeleton divs inside the wrapper
-    const skeletons = container.querySelectorAll("div > div");
-    expect(skeletons.length).toBeGreaterThanOrEqual(7);
-  });
-
-  it("renders with custom rows count", () => {
-    const { container } = render(<SkeletonTable rows={3} />);
-    // 1 header + 3 rows = 4 skeleton divs inside the wrapper
-    const skeletons = container.querySelectorAll("div > div");
-    expect(skeletons.length).toBeGreaterThanOrEqual(4);
-  });
-
-  it("applies custom className to wrapper", () => {
-    const { container } = render(<SkeletonTable className="my-4" />);
-    expect(container.firstChild).toHaveClass("my-4");
+    expect(container.querySelectorAll("[data-slot=skeleton]")).toHaveLength(7);
   });
 });
 

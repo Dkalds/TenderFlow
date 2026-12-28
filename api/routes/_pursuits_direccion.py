@@ -4,13 +4,17 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 
+from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth
-from services.carga_equipo import CargaEquipo
-from services.direccion import CuadroDireccion, FeedActividad
-from services.organizations import OrganizationAccessError, OrganizationPermissionError
-from services.pursuits import PursuitValidationError
+from services.carga_equipo import CargaEquipo, carga_del_equipo
+from services.direccion import (
+    CuadroDireccion,
+    FeedActividad,
+    actividad_de_organizacion,
+    cuadro_de_direccion,
+)
 from shared.identity import Principal
 
 router = APIRouter()
@@ -41,22 +45,13 @@ async def get_direccion(
     Con ventana, cada tarjeta trae además la del mismo periodo de hace un año
     y la diferencia (`anterior`, `delta`).
     """
-    from api.routes import pursuits as _facade
-
-    try:
-        return await _facade.run_db(
-            _facade.cuadro_de_direccion,
-            int(ctx["user_id"]),
-            organization_id,
-            period_from=period_from,
-            period_to=period_to,
-        )
-    except OrganizationPermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except PursuitValidationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await run_db(
+        cuadro_de_direccion,
+        int(ctx["user_id"]),
+        organization_id,
+        period_from=period_from,
+        period_to=period_to,
+    )
 
 
 @router.get(
@@ -73,16 +68,11 @@ async def get_direccion_carga(
     Mismo permiso que el cuadro, comprobado en el servicio. Una fila por
     miembro activo, también los que no tienen nada abierto.
     """
-    from api.routes import pursuits as _facade
-
-    try:
-        return await _facade.run_db(
-            _facade.carga_del_equipo,
-            int(ctx["user_id"]),
-            organization_id,
-        )
-    except (OrganizationPermissionError, OrganizationAccessError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(
+        carga_del_equipo,
+        int(ctx["user_id"]),
+        organization_id,
+    )
 
 
 @router.get(
@@ -109,16 +99,11 @@ async def get_actividad(
     respuesta lo declara (`filtrado_por_rol`) en vez de dejarle creer que no
     ha pasado nada.
     """
-    from api.routes import pursuits as _facade
-
-    try:
-        return await _facade.run_db(
-            _facade.actividad_de_organizacion,
-            int(ctx["user_id"]),
-            organization_id=organization_id,
-            antes_de_id=antes_de_id,
-            solo_usuario=usuario,
-            limit=limit,
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(
+        actividad_de_organizacion,
+        int(ctx["user_id"]),
+        organization_id=organization_id,
+        antes_de_id=antes_de_id,
+        solo_usuario=usuario,
+        limit=limit,
+    )

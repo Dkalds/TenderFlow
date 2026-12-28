@@ -358,13 +358,13 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                 Calculando…
               </p>
             ) : propio.data ? (
-              propio.data.sin_calculo ? (
-                <div className="space-y-1">
-                  {propio.isPlaceholderData && (
-                    <p role="status" className="text-tf-meta text-muted-foreground">
-                      Calculando… (resultado de la simulación anterior)
-                    </p>
-                  )}
+              <div className="space-y-1">
+                {propio.isPlaceholderData && (
+                  <p role="status" className="text-tf-meta text-muted-foreground">
+                    Calculando… (resultado de la simulación anterior)
+                  </p>
+                )}
+                {propio.data.sin_calculo ? (
                   <div
                     aria-busy={propio.isPlaceholderData || undefined}
                     className={cn(propio.isPlaceholderData && "opacity-50")}
@@ -375,14 +375,7 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                       hint={MOTIVOS_SIN_CALCULO[propio.data.sin_calculo]}
                     />
                   </div>
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  {propio.isPlaceholderData && (
-                    <p role="status" className="text-tf-meta text-muted-foreground">
-                      Calculando… (resultado de la simulación anterior)
-                    </p>
-                  )}
+                ) : (
                   <p
                     aria-live="polite"
                     aria-busy={propio.isPlaceholderData || undefined}
@@ -405,8 +398,8 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                       )}
                     {propio.data.hueco_vs_referencia != null && <Hueco hueco={propio.data.hueco_vs_referencia} />}
                   </p>
-                </div>
-              )
+                )}
+              </div>
             ) : null)}
         </>
       )}

@@ -163,7 +163,7 @@ def _referencia(
 
 def _poblacion_de_antes(
     adjudicaciones: list[dict[str, Any]], *, desde: str, hasta: str
-) -> list[tuple[str, int, str, str | None, str, Any]]:
+) -> list[tuple[str, int, str, str | None, str]]:
     """El bucle de ``features_para_vencimientos`` anterior a 2026-09, tal cual.
 
     Solo cambia de dónde salen los bordes: los recibe en vez de calcularlos,
@@ -192,16 +192,7 @@ def _poblacion_de_antes(
         ):
             continue
         vistos.add((lic_id, int(empresa_id)))
-        filas.append(
-            (
-                lic_id,
-                int(empresa_id),
-                str(fin)[:10],
-                cpv4,
-                str(adj.get("organo")),
-                adj.get("titulo"),
-            )
-        )
+        filas.append((lic_id, int(empresa_id), str(fin)[:10], cpv4, str(adj.get("organo"))))
     return filas
 
 
@@ -354,8 +345,7 @@ def test_la_poblacion_es_la_de_antes_y_no_trae_features():
         filas = rl.vencimientos_proximos(adjudicaciones, months_ahead=60, hoy=_HOY)
 
         assert [
-            (f.licitacion_id, f.empresa_id, f.fecha_fin, f.cpv4, f.organo, f.titulo_original)
-            for f in filas
+            (f.licitacion_id, f.empresa_id, f.fecha_fin, f.cpv4, f.organo) for f in filas
         ] == _poblacion_de_antes(adjudicaciones, desde=desde, hasta=hasta)
         assert filas, "el sintético tiene que poblar la ventana"
         assert all(f.features == {} for f in filas)

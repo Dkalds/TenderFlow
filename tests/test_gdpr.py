@@ -18,25 +18,11 @@ def _seed_user_and_key(db_mod, *, user_id: int = 1, key_id: int = 1, key_hash: s
             "INSERT INTO users (id, email, created_at) VALUES (%s, %s, %s)",
             (user_id, f"u{user_id}@test.com", now_utc_iso()),
         )
-        # api_keys: check if user_id/scopes/prefix cols exist
-        cols = db_mod.get_table_columns(c, "api_keys")
-        base = "INSERT INTO api_keys (id, key_hash, name, created_at, is_active"
-        vals = [key_id, key_hash, "test-key", now_utc_iso(), 1]
-        if "scopes" in cols:
-            base += ", scopes"
-            vals.append("read,write")
-        if "user_id" in cols:
-            base += ", user_id"
-            vals.append(user_id)
-        if "prefix" in cols:
-            base += ", prefix"
-            vals.append("lsp_")
-        if "expires_at" in cols:
-            # v183: una clave activa necesita caducidad.
-            base += ", expires_at"
-            vals.append(_CADUCA)
-        base += ") VALUES (" + ",".join("%s" for _ in vals) + ")"
-        c.execute(base, vals)
+        c.execute(
+            "INSERT INTO api_keys (id, key_hash, name, created_at, is_active, scopes, user_id, "
+            "prefix, expires_at) VALUES (%s, %s, 'test-key', %s, 1, 'read,write', %s, 'lsp_', %s)",
+            (key_id, key_hash, now_utc_iso(), user_id, _CADUCA),
+        )
 
 
 def _organizacion_y_owner(nombre: str) -> tuple[int, int]:
@@ -277,17 +263,11 @@ def test_revoke_all_api_keys_for_user(tmp_db):
     db_mod, _ = tmp_db
     _seed_user_and_key(db_mod, user_id=20, key_id=20, key_hash="k20")
     with connect() as c:
-        cols = db_mod.get_table_columns(c, "api_keys")
-        base = "INSERT INTO api_keys (id, key_hash, name, created_at, is_active"
-        vals: list[object] = [21, "k21", "second-key", now_utc_iso(), 1]
-        if "user_id" in cols:
-            base += ", user_id"
-            vals.append(20)
-        if "expires_at" in cols:
-            base += ", expires_at"
-            vals.append(_CADUCA)
-        base += ") VALUES (" + ",".join("%s" for _ in vals) + ")"
-        c.execute(base, vals)
+        c.execute(
+            "INSERT INTO api_keys (id, key_hash, name, created_at, is_active, user_id, expires_at) "
+            "VALUES (21, 'k21', 'second-key', %s, 1, 20, %s)",
+            (now_utc_iso(), _CADUCA),
+        )
 
     from services.gdpr import revoke_all_api_keys_for_user
 

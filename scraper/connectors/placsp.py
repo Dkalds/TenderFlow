@@ -485,6 +485,18 @@ def anotar_existentes(
         yield from lote
 
 
+def ya_existe(id_externo: str, existentes: dict[str, bool]) -> bool:
+    """Lo que anotó :func:`anotar_existentes`.
+
+    Una entry sin ``ContractFolderID`` no da clave hasta parsearla: se mira aquí.
+    """
+    if id_externo not in existentes:
+        from db.repositories import dedupe as dedupe_repo
+
+        existentes[id_externo] = bool(dedupe_repo.filas_por_id([id_externo]))
+    return existentes[id_externo]
+
+
 def _iter_atom_entries(content: bytes) -> Iterator[tuple[Any, None]]:
     """Parsea un XML ATOM y emite sus ``<entry>`` como elementos lxml.
 

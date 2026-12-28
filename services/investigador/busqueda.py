@@ -267,34 +267,26 @@ def filtros_de_fusion(ambito: Ambito) -> dict[str, Any]:
     recibe juntas, como igualdad. De una provincia recibe su comunidad;
     :func:`combinar` acota después con el ámbito exacto.
     """
-    filtros: dict[str, Any] = {}
     # shortcut: la fusión trae candidatos de toda la comunidad y se quedan los
     # de la provincia, pasarle la provincia si una búsqueda por significado en
     # una provincia pequeña vuelve corta.
     de_provincias = (PROVINCIAS[p].ccaa for p in ambito.provincia_del_texto)
-    if regiones := list(dict.fromkeys(ambito.ccaa or (*ambito.ccaa_del_texto, *de_provincias))):
-        filtros["ccaa"] = regiones
-    if ambito.tecnologia:
-        filtros["tecnologia"] = list(ambito.tecnologia)
-    if ambito.fecha_desde:
-        filtros["fecha_desde"] = ambito.fecha_desde
-    if ambito.fecha_hasta:
-        filtros["fecha_hasta"] = ambito.fecha_hasta
-    if ambito.importe_min is not None:
-        filtros["importe_min"] = ambito.importe_min
-    if ambito.importe_max is not None:
-        filtros["importe_max"] = ambito.importe_max
-    if ambito.solo_abiertas:
-        filtros["solo_abiertas"] = True
-    if ambito.cierre_desde:
-        filtros["cierre_desde"] = ambito.cierre_desde
-    if ambito.cierre_hasta:
-        filtros["cierre_hasta"] = ambito.cierre_hasta
-    if ambito.procedimiento:
-        filtros["procedimiento"] = list(ambito.procedimiento)
-    if ambito.organo:
-        filtros["organo"] = list(ambito.organo)
-    return filtros
+    filtros = {
+        "ccaa": list(dict.fromkeys(ambito.ccaa or (*ambito.ccaa_del_texto, *de_provincias))),
+        "tecnologia": list(ambito.tecnologia),
+        "fecha_desde": ambito.fecha_desde,
+        "fecha_hasta": ambito.fecha_hasta,
+        "solo_abiertas": ambito.solo_abiertas,
+        "cierre_desde": ambito.cierre_desde,
+        "cierre_hasta": ambito.cierre_hasta,
+        "procedimiento": list(ambito.procedimiento),
+        "organo": list(ambito.organo),
+    }
+    # Un importe de 0 sí acota: solo se descarta el ausente.
+    importes = {"importe_min": ambito.importe_min, "importe_max": ambito.importe_max}
+    return {k: v for k, v in filtros.items() if v} | {
+        k: v for k, v in importes.items() if v is not None
+    }
 
 
 def tramos(marcado: str | None) -> list[Tramo]:
@@ -443,9 +435,7 @@ def _clave_de_orden(fila: AnuncioEncontrado, orden: Orden) -> tuple[bool, str | 
     return False, float(-dia.toordinal())
 
 
-def _por_texto(
-    consulta: ConsultaInterpretada, ambito: Ambito, top_k: int, *, con_pliegos: bool
-) -> tuple[list[Hit], int]:
+def _por_texto(consulta: ConsultaInterpretada, ambito: Ambito, top_k: int) -> tuple[list[Hit], int]:
     """``(resultados, total)``; ``total`` son los anuncios con todos los términos."""
     if consulta.con_operadores:
         anuncios = repo.anuncios_por_expresion(
@@ -459,7 +449,7 @@ def _por_texto(
             orden=consulta.orden,
             acentuadas=consulta.acentuadas,
         )
-    pasajes = _pasajes_seguro(consulta, ambito, top_k) if con_pliegos else []
+    pasajes = _pasajes_seguro(consulta, ambito, top_k)
 
     por_id = {str(a["id_externo"]): a for a in anuncios}
     con_pasaje = {id_ for id_, _ in pasajes}
@@ -524,13 +514,7 @@ def _simples(filas: list[AnuncioEncontrado], *, con_proporcion: bool) -> list[Hi
     ]
 
 
-def buscar_por_texto(
-    consulta: ConsultaInterpretada,
-    ambito: Ambito,
-    top_k: int,
-    *,
-    con_pliegos: bool = True,
-) -> Resultado:
+def buscar_por_texto(consulta: ConsultaInterpretada, ambito: Ambito, top_k: int) -> Resultado:
     """Busca ``consulta`` dentro de ``ambito`` y dice por qué camino respondió.
 
     Sin texto que buscar —la frase eran solo filtros, o «las más recientes»—
@@ -550,7 +534,7 @@ def buscar_por_texto(
             total=None if ambito.vacio else repo.contar_del_ambito(ambito),
         )
 
-    hits, total = _por_texto(consulta, ambito, top_k, con_pliegos=con_pliegos)
+    hits, total = _por_texto(consulta, ambito, top_k)
     if hits or consulta.con_operadores:
         return Resultado(hits, FUENTE_TEXTO, total=total)
 

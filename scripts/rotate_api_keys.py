@@ -40,14 +40,7 @@ def rotate(name: str, user_id: int, grace_days: int, scopes: str = "*") -> int:
     expires_at = (datetime.now(UTC) + timedelta(days=grace_days)).isoformat()
 
     # Marcar las claves activas existentes con ese nombre como expirando
-    marcadas = ApiKeyRepository().expirar_por_nombre(name, user_id, expires_at)
-    if marcadas is None:
-        print(
-            "ERROR: faltan columnas de seguridad. Ejecuta: alembic upgrade head",
-            file=sys.stderr,
-        )
-        return 2
-    scopes_previos, rotated = marcadas
+    scopes_previos, rotated = ApiKeyRepository().expirar_por_nombre(name, user_id, expires_at)
     effective_scopes = scopes_previos if scopes_previos is not None else scopes
 
     new_token = create_api_key(name, scopes=effective_scopes, user_id=user_id)

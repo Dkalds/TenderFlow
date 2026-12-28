@@ -510,7 +510,7 @@ class TestRutasDeCartera:
     def test_el_resumen_devuelve_los_agregados_tipados(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import api.routes.pursuits as rutas
+        import api.routes._pursuits_cartera as rutas
         from services.cartera import CarteraResumen
 
         monkeypatch.setattr(
@@ -530,7 +530,7 @@ class TestRutasDeCartera:
         Si el orden de registro cambiara y `{cartera_id}` se declarara antes,
         esto saldría 422 («resumen no es un entero») en vez de los totales.
         """
-        import api.routes.pursuits as rutas
+        import api.routes._pursuits_cartera as rutas
         from services.cartera import CarteraResumen
 
         monkeypatch.setattr(
@@ -543,7 +543,7 @@ class TestRutasDeCartera:
     def test_el_resumen_de_una_organizacion_ajena_es_403(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import api.routes.pursuits as rutas
+        import api.routes._pursuits_cartera as rutas
         from services.organizations import OrganizationAccessError
 
         _falla_con(
@@ -556,7 +556,7 @@ class TestRutasDeCartera:
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Del más antiguo al más nuevo: la ruta no reordena lo que le dan."""
-        import api.routes.pursuits as rutas
+        import api.routes._pursuits_cartera as rutas
         from services.cartera import ContratoEvento
 
         monkeypatch.setattr(
@@ -583,7 +583,7 @@ class TestRutasDeCartera:
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Ajeno o inexistente dan lo mismo: la entrada de otro no se confirma."""
-        import api.routes.pursuits as rutas
+        import api.routes._pursuits_cartera as rutas
         from services.cartera import CarteraNoEncontradaError
 
         _falla_con(
@@ -597,7 +597,7 @@ class TestRutasDeCartera:
     ) -> None:
         """403 y 404 no son intercambiables: uno dice «no sos de esa
         organización» y el otro, «ese contrato no está en la tuya»."""
-        import api.routes.pursuits as rutas
+        import api.routes._pursuits_cartera as rutas
         from services.organizations import OrganizationAccessError
 
         _falla_con(

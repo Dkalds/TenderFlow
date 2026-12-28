@@ -10,6 +10,7 @@ import json
 from contextlib import nullcontext
 from typing import TYPE_CHECKING, Any
 
+from db.repositories.base import pg_vector_literal
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -72,16 +73,6 @@ def fusion_weights(alpha: float | None) -> tuple[float, float]:
     if not 0.0 <= alpha <= 1.0:
         raise ValueError(f"alpha debe estar en [0, 1], recibido {alpha}")
     return (2.0 * (1.0 - alpha), 2.0 * alpha)
-
-
-def _to_pg_vector_literal(vec: list[float]) -> str:
-    """Formato de texto que pgvector castea con ``::vector`` (``[0.1,0.2,...]``).
-
-    Duplicado deliberadamente de ``db/repositories/documentos.py`` (misma
-    función, dos líneas): evita que ``db/search_backend.py`` (capa de
-    abstracción de búsqueda) dependa de un repository concreto.
-    """
-    return "[" + ",".join(repr(float(x)) for x in vec) + "]"
 
 
 def document_embeddings_available() -> bool:
@@ -211,7 +202,7 @@ def hybrid_search_docs(
     vec_ambito = (
         "\n            JOIN licitaciones l ON l.id_externo = d.licitacion_id" if ambito else ""
     ) + f"\n            WHERE {' AND '.join(['dc.embedding IS NOT NULL', *ambito])}"
-    qvec = _to_pg_vector_literal(query_embedding)
+    qvec = pg_vector_literal(query_embedding)
 
     sql = f"""
         WITH fts_ranked AS (

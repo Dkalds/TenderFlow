@@ -44,12 +44,12 @@ clasificador SAP es un job de release con artefacto versionado, distinto del
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from observability.logging import get_logger
+from scheduler.jobs.ml_predicciones import escribir_resumen, escribir_salidas
 
 if TYPE_CHECKING:
     from db.model_registry import VersionModelo
@@ -260,36 +260,21 @@ def _emitir_salida_github(metrics: dict[str, Any]) -> None:
     ``.pkl``, y el paso de verificación moría con un ``ls: cannot access``
     que no explica nada.
     """
-    destino = os.environ.get("GITHUB_OUTPUT")
-    if not destino:
-        return
     promocion = metrics.get("promotion") or {}
-    motivos = "; ".join(str(m) for m in (promocion.get("motivos_rechazo") or []))
     golden = promocion.get("golden") or {}
-    lineas = [
-        f"promoted={'true' if promocionado(metrics) else 'false'}",
-        f"version={promocion.get('version') or ''}",
-        # Lo que el workflow sube, ya con el sha256 en el nombre, separado por
-        # espacios: mismo contrato que `artefactos` de `ml-entrenar.yml` (modelo `predictivos`).
-        f"artefactos={' '.join(artefactos_publicados(metrics))}",
-        # Una sola línea: los outputs multilinea necesitan heredoc y estos
-        # motivos son frases cortas.
-        f"rejection_reasons={motivos.replace(chr(10), ' ')}",
-        f"recall_no_keyword={golden.get('recall_no_keyword', '')}",
-        f"n_train={metrics.get('n_train', '')}",
-        f"n_test={metrics.get('n_test', '')}",
-    ]
-    with open(destino, "a", encoding="utf-8") as fh:
-        fh.write("\n".join(lineas) + "\n")
-
-
-def _resumir(lineas: list[str]) -> None:
-    """Añade ``lineas`` al resumen del run. No-op fuera de GitHub Actions."""
-    destino = os.environ.get("GITHUB_STEP_SUMMARY")
-    if not destino:
-        return
-    with open(destino, "a", encoding="utf-8") as fh:
-        fh.write("\n".join(lineas) + "\n")
+    escribir_salidas(
+        {
+            "promoted": "true" if promocionado(metrics) else "false",
+            "version": str(promocion.get("version") or ""),
+            # Lo que el workflow sube, ya con el sha256 en el nombre, separado por
+            # espacios: mismo contrato que `artefactos` de `ml-entrenar.yml` (modelo `predictivos`).
+            "artefactos": " ".join(artefactos_publicados(metrics)),
+            "rejection_reasons": "; ".join(str(m) for m in promocion.get("motivos_rechazo") or []),
+            "recall_no_keyword": str(golden.get("recall_no_keyword", "")),
+            "n_train": str(metrics.get("n_train", "")),
+            "n_test": str(metrics.get("n_test", "")),
+        }
+    )
 
 
 def _entrenar_cli() -> int:
@@ -317,9 +302,9 @@ def _activar_cli(version: int) -> int:
         resultado = activar_publicada(version)
     except RuntimeError as exc:
         log.error("ml_training_activacion_fallida", error=str(exc), modelo="sap")
-        _resumir(["## Versión NO activada", "", str(exc)])
+        escribir_resumen(["## Versión NO activada", "", str(exc)])
         return 1
-    _resumir(
+    escribir_resumen(
         [
             "## Versión activada",
             "",
@@ -337,9 +322,9 @@ def _rescore_cli() -> int:
         resultado = rescore()
     except RuntimeError as exc:
         log.error("ml_rescore_fallido", error=str(exc), modelo="sap")
-        _resumir(["## Rescore fallido", "", str(exc)])
+        escribir_resumen(["## Rescore fallido", "", str(exc)])
         return 1
-    _resumir(
+    escribir_resumen(
         [
             "## `ml_proba` recalculado",
             "",

@@ -151,22 +151,6 @@ def test_devolver_una_conexion_que_el_pool_rechaza_cuenta_y_la_cierra() -> None:
     raw.close.assert_called_once()
 
 
-def test_get_table_columns_solo_absorbe_errores_de_la_base() -> None:
-    """Un ``psycopg.Error`` cae al fallback; un bug propio ya no se disfraza de «sin columnas»."""
-    import psycopg
-
-    import db.connection as conn_mod
-
-    rota = MagicMock()
-    rota.execute.side_effect = psycopg.OperationalError("relation does not exist")
-    assert conn_mod.get_table_columns(rota, "tabla") == set()
-
-    con_bug = MagicMock()
-    con_bug.execute.side_effect = TypeError("bug")
-    with pytest.raises(TypeError):
-        conn_mod.get_table_columns(con_bug, "tabla")
-
-
 # ── llm/client.py ────────────────────────────────────────────────────────────
 
 

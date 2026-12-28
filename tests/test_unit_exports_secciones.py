@@ -18,7 +18,7 @@ from services.analytics.geography import GeoEntry, GeoFilters, GeoResult
 def test_competidores_sale_de_su_servicio_con_sus_filtros(monkeypatch: pytest.MonkeyPatch) -> None:
     vistos: list[CompetitorFilters] = []
 
-    def falso(filtros: CompetitorFilters) -> CompetitorResult:
+    def falso(filtros: CompetitorFilters, *, incluir_graficos: bool) -> CompetitorResult:
         vistos.append(filtros)
         entrada = CompetitorEntry(
             nombre="ACME", count=3, importe=1000.0, cuota=12.5, nifs=["A1", "A2"]

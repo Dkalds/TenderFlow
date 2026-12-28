@@ -15,19 +15,11 @@ import { cn, formatNumber } from "@/lib/utils";
  * `junto` a una lista con los mismos enlaces: el mapa sale del recorrido del
  * teclado y del lector de pantalla, que ya tienen la lista.
  */
-export function MapaComunidades({
-  ccaa,
-  junto = false,
-  className,
-}: {
-  ccaa: Hubs["ccaa"];
-  junto?: boolean;
-  className?: string;
-}) {
+export function MapaComunidades({ ccaa, junto = false }: { ccaa: Hubs["ccaa"]; junto?: boolean }) {
   const hubs = new Map(ccaa.map((hub) => [nombreEnMapa(hub.nombre), hub]));
   const valores = new Map([...hubs].map(([nombre, hub]) => [nombre, hub.total]));
   return (
-    <div className={className} aria-hidden={junto || undefined}>
+    <div aria-hidden={junto || undefined}>
       <MapaEspana
         valores={valores}
         region={(nombre, _valor, dibujo) => {

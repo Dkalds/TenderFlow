@@ -559,9 +559,6 @@ def corte_con_minimo(
     filas: Sequence[MetricRow],
     *,
     clave: str | Clasificador,
-    ganadas: str = "won",
-    perdidas: str = "lost",
-    minimo: int = MINIMO_POR_CORTE,
     orden: Sequence[str] | None = None,
 ) -> list[CorteMetrica]:
     """Win rate por ``clave``, con el mínimo aplicado **dentro**.
@@ -581,18 +578,18 @@ def corte_con_minimo(
     agregados: dict[str, dict[str, int]] = {}
     for fila in filas:
         resultado = str(fila.get("outcome") or "")
-        if resultado not in (ganadas, perdidas):
+        if resultado not in ("won", "lost"):
             continue
         for una in _claves_de(clave, fila):
             celda = agregados.setdefault(una, {"won": 0, "total": 0})
             celda["total"] += 1
-            if resultado == ganadas:
+            if resultado == "won":
                 celda["won"] += 1
 
     cortes: list[CorteMetrica] = []
     for etiqueta, datos in agregados.items():
         total, won = datos["total"], datos["won"]
-        if total >= minimo:
+        if total >= MINIMO_POR_CORTE:
             bajo, alto = intervalo_wilson(won, total)
             cortes.append(
                 CorteMetrica(

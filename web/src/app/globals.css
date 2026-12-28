@@ -737,26 +737,14 @@
 
 /* Full-range slide, for edge-anchored panels (Sheet) — symmetric enter/exit
  * paths per apple-design §7: a panel must dismiss the same way it arrived. */
-@utility slide-in-from-top {
-  --tf-enter-translate-y: -100%;
-}
 @utility slide-in-from-bottom {
   --tf-enter-translate-y: 100%;
-}
-@utility slide-in-from-left {
-  --tf-enter-translate-x: -100%;
 }
 @utility slide-in-from-right {
   --tf-enter-translate-x: 100%;
 }
-@utility slide-out-to-top {
-  --tf-exit-translate-y: -100%;
-}
 @utility slide-out-to-bottom {
   --tf-exit-translate-y: 100%;
-}
-@utility slide-out-to-left {
-  --tf-exit-translate-x: -100%;
 }
 @utility slide-out-to-right {
   --tf-exit-translate-x: 100%;

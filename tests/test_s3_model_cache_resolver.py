@@ -114,18 +114,14 @@ class TestDegradacion:
             cache_mod, "_resolve_artifact", _resolver_fijo({"path": tmp_path / "v1.pkl"})
         )
 
-        cache_mod.get_classifier()
-
-        assert cache_mod.classifier_degradation() is None
+        assert cache_mod._cargar()[1] is None
 
     def test_sin_version_activa_se_publica_el_motivo(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """El resolvedor devuelve None → se sirve el local y se dice por qué."""
         monkeypatch.setattr(cache_mod, "_resolve_artifact", _resolver_fijo({"path": None}))
 
-        cache_mod.get_classifier()
-
         # `load()` sin ruta deja su propio motivo, más preciso que el genérico.
-        assert cache_mod.classifier_degradation() == DEGRADACION_VERSION_MISMATCH
+        assert cache_mod._cargar()[1] == DEGRADACION_VERSION_MISMATCH
 
     def test_resolver_roto_no_tumba_la_api(self, monkeypatch: pytest.MonkeyPatch) -> None:
         def _revienta(_name: str) -> Path | None:
@@ -134,7 +130,7 @@ class TestDegradacion:
         monkeypatch.setattr(cache_mod, "_resolve_artifact", _revienta)
 
         assert cache_mod.get_classifier() is not None
-        assert cache_mod.classifier_degradation() is not None
+        assert cache_mod._cargar()[1] is not None
 
     def test_mismatch_de_sha256_propaga(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Servir explicaciones de otro modelo es peor que un 500."""

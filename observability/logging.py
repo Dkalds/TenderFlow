@@ -131,7 +131,7 @@ def _redact_secrets(
     evitar llamadas repetidas a os.environ en cada evento de log.
     """
     for key, value in list(event_dict.items()):
-        if key.lower() in _SENSITIVE_KEYS | _PERSONAL_KEYS:
+        if key.lower() in _SENSITIVE_KEYS or key.lower() in _PERSONAL_KEYS:
             event_dict[key] = _REDACTED
         elif isinstance(value, str):
             exacto = value in _cached_sensitive_values

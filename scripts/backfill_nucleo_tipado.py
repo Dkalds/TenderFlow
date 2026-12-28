@@ -30,49 +30,14 @@ from __future__ import annotations
 import argparse
 import sys
 import time
-from collections.abc import Callable
 
 from db.nucleo_tipado import DETALLE_VERIFICACION, Lote, rellenar_lote, verificar_lote
-from observability.logging import get_logger
-
-log = get_logger(__name__)
-
-_REINTENTOS = 5
-
-
-def _con_reintentos(paso: Callable[[], Lote], desde: str) -> Lote | None:
-    """Ejecuta un lote reintentando si choca con locks o con el timeout.
-
-    Un ``lock_timeout`` es el comportamiento esperado cuando el lote coincide
-    con una ingesta que tiene esas filas bloqueadas: se espera y se reintenta,
-    no se aborta la ventana. Cualquier otro error se propaga.
-    """
-    import psycopg
-
-    for intento in range(1, _REINTENTOS + 1):
-        try:
-            return paso()
-        except (psycopg.errors.LockNotAvailable, psycopg.errors.QueryCanceled) as exc:
-            espera = min(30.0, 2.0**intento)
-            log.warning(
-                "nucleo_tipado_lote_reintento",
-                desde=desde,
-                intento=intento,
-                espera_s=espera,
-                error=type(exc).__name__,
-            )
-            time.sleep(espera)
-    return None
+from scripts._lotes import LoteBloqueadoError, anadir_argumentos, recorrer
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--lote", type=int, default=5000, help="filas por lote (default 5000)")
-    parser.add_argument(
-        "--pausa", type=float, default=0.1, help="segundos entre lotes (default 0.1)"
-    )
-    parser.add_argument("--desde", default="", help="id_externo exclusivo desde el que empezar")
-    parser.add_argument("--max-lotes", type=int, default=0, help="0 = hasta el final")
+    anadir_argumentos(parser, lote=5000, clave="id_externo")
     parser.add_argument(
         "--verificar", action="store_true", help="no escribe: cuenta divergencias por sombra"
     )
@@ -80,47 +45,30 @@ def main(argv: list[str] | None = None) -> int:
     if args.lote <= 0:
         parser.error("--lote tiene que ser positivo")
 
-    desde: str = args.desde
     lotes = filas = afectadas = 0
     detalle = dict.fromkeys(DETALLE_VERIFICACION, 0)
     inicio = time.monotonic()
+    verbo = "divergentes" if args.verificar else "reescritas"
 
-    while True:
-        cursor = desde
+    def paso(cursor: str) -> Lote:
+        if args.verificar:
+            return verificar_lote(cursor, args.lote)
+        return rellenar_lote(cursor, args.lote)
 
-        def paso(cursor: str = cursor) -> Lote:
-            if args.verificar:
-                return verificar_lote(cursor, args.lote)
-            return rellenar_lote(cursor, args.lote)
+    def describir(lote: Lote) -> str:
+        return f"{lote.filas} filas · {lote.afectadas} {verbo}"
 
-        lote = _con_reintentos(paso, desde)
-        if lote is None:
-            print(f"ABORTADO: el lote tras {desde!r} agotó {_REINTENTOS} reintentos.")
-            print(f"Reanudar con: --desde {desde!r}")
-            return 2
-        if lote.hasta is None:
-            break
-        lotes += 1
-        filas += lote.filas
-        afectadas += lote.afectadas
-        for clave, valor in lote.detalle.items():
-            detalle[clave] += valor
-        desde = lote.hasta
-        # La última clave va siempre a la salida: es lo que permite reanudar
-        # con `--desde` si la ventana se corta.
-        print(
-            f"lote {lotes}: hasta {desde!r} · {lote.filas} filas · "
-            f"{lote.afectadas} {'divergentes' if args.verificar else 'reescritas'}",
-            flush=True,
-        )
-        if args.max_lotes and lotes >= args.max_lotes:
-            print(f"Parado por --max-lotes. Reanudar con: --desde {desde!r}")
-            break
-        if args.pausa > 0:
-            time.sleep(args.pausa)
+    try:
+        for lote in recorrer(paso, args, describir, nombre="nucleo_tipado", desde=args.desde):
+            lotes += 1
+            filas += lote.filas
+            afectadas += lote.afectadas
+            for clave, valor in lote.detalle.items():
+                detalle[clave] += valor
+    except LoteBloqueadoError:
+        return 2
 
     duracion = time.monotonic() - inicio
-    verbo = "divergentes" if args.verificar else "reescritas"
     print()
     print(f"{lotes} lotes · {filas} filas · {afectadas} {verbo} · {duracion:.0f} s")
     if args.verificar:

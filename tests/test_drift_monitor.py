@@ -89,36 +89,6 @@ class TestRunOnce:
             assert status.severity == "crit"
 
     @patch("scheduler.drift_monitor.log")
-    def test_import_error_psi(self, mock_log):
-        """When concept_drift import fails, psi defaults to 0."""
-        import sys
-
-        # Remove module so import fails inside run_once
-        saved_cd = sys.modules.pop("scheduler.concept_drift", None)
-        saved_dr = sys.modules.pop("scheduler.drift_report", None)
-        try:
-            with patch.dict(
-                "sys.modules",
-                {
-                    "scheduler.concept_drift": None,  # force ImportError
-                    "scheduler.drift_report": None,
-                },
-            ):
-                # Need to reimport to trigger the lazy imports inside run_once
-                from scheduler.drift_monitor import run_once
-
-                # The function catches ImportError internally
-                status = run_once()
-                assert status.psi == 0.0
-                assert status.f1_drop == 0.0
-                assert status.severity == "ok"
-        finally:
-            if saved_cd:
-                sys.modules["scheduler.concept_drift"] = saved_cd
-            if saved_dr:
-                sys.modules["scheduler.drift_report"] = saved_dr
-
-    @patch("scheduler.drift_monitor.log")
     def test_notify_import_error_handled(self, mock_log):
         """When observability.alerts import fails, it logs warning."""
         with patch.dict(

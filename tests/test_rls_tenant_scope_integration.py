@@ -714,11 +714,11 @@ def test_el_texto_indexado_no_se_ve_sin_ambito_ni_desde_otra_organizacion(
     # Sin ámbito no hay paso franco: ni un script ni una ruta que olvide
     # resolver la organización leen una propuesta.
     assert _fragmentos_visibles(db_mod) == []
-    assert repo.buscar_por_palabras(s["org_a"], ["migramos", "erp"]) == []
+    assert repo.buscar_por_palabras_lote(s["org_a"], [["migramos", "erp"]]) == [[]]
 
     with tenant_scope(s["org_a"]):
         assert _fragmentos_visibles(db_mod) == [s["org_a"]]
-        (propio,) = repo.buscar_por_palabras(s["org_a"], ["migramos", "erp"])
+        ((propio,),) = repo.buscar_por_palabras_lote(s["org_a"], [["migramos", "erp"]])
         assert propio["attachment_id"] == de_a
         assert propio["licitacion_id"] == "LIC-RLS-A"
         assert "SAP" in propio["extracto"]
@@ -727,7 +727,7 @@ def test_el_texto_indexado_no_se_ve_sin_ambito_ni_desde_otra_organizacion(
         assert _fragmentos_visibles(db_mod) == [s["org_b"]]
         # El fallo que la RLS respalda: una consulta que filtrara por la
         # organización equivocada. Con el ámbito de B, las filas de A no existen.
-        assert repo.buscar_por_palabras(s["org_a"], ["migramos", "erp"]) == []
+        assert repo.buscar_por_palabras_lote(s["org_a"], [["migramos", "erp"]]) == [[]]
         assert repo.textos_de_fragmentos(de_a, organization_id=s["org_a"]) == []
 
 
@@ -798,10 +798,10 @@ def test_retirar_el_permiso_borra_el_texto_y_la_busqueda_por_significado_no_cruz
     assert repo.pendientes_de_embedding("v1", limit=10) == []
 
     # Los dos fragmentos tienen el mismo vector; cada organización ve el suyo.
-    (cerca,) = repo.buscar_por_significado(s["org_a"], vector, embedding_version="v1")
+    ((cerca,),) = repo.buscar_por_significado_lote(s["org_a"], [vector], embedding_version="v1")
     assert cerca["attachment_id"] == de_a
     assert float(cerca["score"]) == pytest.approx(1.0)
-    assert repo.buscar_por_significado(s["org_a"], vector, embedding_version="v2") == []
+    assert repo.buscar_por_significado_lote(s["org_a"], [vector], embedding_version="v2") == [[]]
 
     # El permiso de otra organización no se toca desde la propia...
     assert repo.set_indexable(de_b, organization_id=s["org_a"], indexable=False) is None
@@ -818,7 +818,7 @@ def test_retirar_el_permiso_borra_el_texto_y_la_busqueda_por_significado_no_cruz
     assert retirado is not None
     assert retirado["index_status"] is None
     assert _fragmentos_visibles(db_mod) == [s["org_b"]]
-    assert repo.buscar_por_significado(s["org_a"], vector, embedding_version="v1") == []
+    assert repo.buscar_por_significado_lote(s["org_a"], [vector], embedding_version="v1") == [[]]
     # Sin permiso, un indexado que llegara tarde no escribe nada.
     assert (
         repo.reemplazar_fragmentos(

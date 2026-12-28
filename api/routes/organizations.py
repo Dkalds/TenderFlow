@@ -28,12 +28,6 @@ from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth, require_recent_session
 from db.audit import log_event
 from services.organizations import (
-    OrganizationAccessError,
-    OrganizationInvitationNotFoundError,
-    OrganizationLifecycleError,
-    OrganizationMemberNotFoundError,
-    OrganizationPermissionError,
-    OrganizationQuotaError,
     accept_invitation_token,
     borrar_organizacion,
     create_organization,
@@ -113,10 +107,7 @@ async def post_organization(
     body: OrganizationCreate,
     ctx: Principal = Depends(require_any_auth),
 ) -> OrganizationSummary:
-    try:
-        creada = await run_db(create_organization, int(ctx["user_id"]), body.name)
-    except OrganizationQuotaError as exc:
-        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    creada = await run_db(create_organization, int(ctx["user_id"]), body.name)
     await _auditar_organizacion(ctx, ORG_CREATED, creada.id)
     return creada
 
@@ -126,14 +117,11 @@ async def get_active_organization_route(
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_any_auth),
 ) -> OrganizationSummary:
-    try:
-        return await run_db(
-            get_active_organization,
-            int(ctx["user_id"]),
-            organization_id,
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(
+        get_active_organization,
+        int(ctx["user_id"]),
+        organization_id,
+    )
 
 
 class TransferOwnershipBody(BaseModel):
@@ -201,19 +189,12 @@ async def post_transfer_ownership(
     organización: entregarla es igual de irreversible, y una API key o una
     cookie vieja no deberían bastar.
     """
-    try:
-        await run_db(
-            transferir_propiedad,
-            organization_id=organization_id,
-            actor_user_id=int(ctx["user_id"]),
-            nuevo_owner_user_id=body.nuevo_owner_user_id,
-        )
-    except OrganizationPermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except OrganizationMemberNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except OrganizationLifecycleError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    await run_db(
+        transferir_propiedad,
+        organization_id=organization_id,
+        actor_user_id=int(ctx["user_id"]),
+        nuevo_owner_user_id=body.nuevo_owner_user_id,
+    )
     await _auditar_organizacion(
         ctx,
         ORG_OWNERSHIP_TRANSFERRED,
@@ -241,16 +222,11 @@ async def post_leave_organization(
     La membresía queda `revoked`, no borrada: un comentario firmado por alguien
     que ya no está sigue siendo suyo (ADR-030 §D).
     """
-    try:
-        await run_db(
-            salir_de_organizacion,
-            organization_id=organization_id,
-            user_id=int(ctx["user_id"]),
-        )
-    except OrganizationMemberNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except OrganizationLifecycleError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    await run_db(
+        salir_de_organizacion,
+        organization_id=organization_id,
+        user_id=int(ctx["user_id"]),
+    )
     await _auditar_organizacion(ctx, ORG_LEFT, organization_id, user_id=int(ctx["user_id"]))
     return StatusOk(status="ok")
 
@@ -265,14 +241,11 @@ async def get_deletion_preview(
     ctx: Principal = Depends(require_any_auth),
 ) -> OrganizationDeletionSummary:
     """El recuento que la confirmación tiene que enseñar antes de pedirla."""
-    try:
-        conteos = await run_db(
-            resumen_de_borrado,
-            organization_id=organization_id,
-            actor_user_id=int(ctx["user_id"]),
-        )
-    except OrganizationPermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    conteos = await run_db(
+        resumen_de_borrado,
+        organization_id=organization_id,
+        actor_user_id=int(ctx["user_id"]),
+    )
     return OrganizationDeletionSummary(**conteos)
 
 
@@ -303,19 +276,12 @@ async def post_delete_organization(
     perfil de puntuación, favoritos, reglas. Lo de sus otras organizaciones no se
     toca.
     """
-    try:
-        conteos = await run_db(
-            borrar_organizacion,
-            organization_id=organization_id,
-            actor_user_id=int(ctx["user_id"]),
-            confirmacion=body.confirmacion,
-        )
-    except OrganizationPermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except OrganizationMemberNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except OrganizationLifecycleError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    conteos = await run_db(
+        borrar_organizacion,
+        organization_id=organization_id,
+        actor_user_id=int(ctx["user_id"]),
+        confirmacion=body.confirmacion,
+    )
     # El rastro sobrevive a la organización: es el único sitio donde queda
     # cuánto se llevó el borrado, ahora que las filas ya no están.
     await _auditar_organizacion(ctx, ORG_DELETED, organization_id, **conteos)
@@ -330,10 +296,7 @@ async def get_organization_members(
     organization_id: int,
     ctx: Principal = Depends(require_any_auth),
 ) -> list[OrganizationMembershipOut]:
-    try:
-        return await run_db(list_members, int(ctx["user_id"]), organization_id)
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(list_members, int(ctx["user_id"]), organization_id)
 
 
 @router.post(
@@ -350,17 +313,12 @@ async def post_accept_organization_invitation(
     solo uso, caduca a los siete días y solo vale para la dirección a la que se
     envió.
     """
-    try:
-        organizacion = await run_db(
-            accept_invitation_token,
-            int(ctx["user_id"]),
-            ctx.get("email"),
-            body.token,
-        )
-    except OrganizationInvitationNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except OrganizationPermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    organizacion = await run_db(
+        accept_invitation_token,
+        int(ctx["user_id"]),
+        ctx.get("email"),
+        body.token,
+    )
     await _auditar_organizacion(
         ctx, ORG_INVITATION_ACCEPTED, organizacion.id, user_id=int(ctx["user_id"])
     )
@@ -385,18 +343,13 @@ async def post_organization_member(
     respondía 404 y no había forma de incorporar a nadie que no se hubiera
     registrado antes por su cuenta.
     """
-    try:
-        resultado = await run_db(
-            invite_member_by_email,
-            int(ctx["user_id"]),
-            organization_id,
-            str(body.email),
-            body.role,
-        )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except OrganizationQuotaError as exc:
-        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    resultado = await run_db(
+        invite_member_by_email,
+        int(ctx["user_id"]),
+        organization_id,
+        str(body.email),
+        body.role,
+    )
     # Dos eventos distintos porque son dos hechos distintos: una persona que
     # ya está dentro, o un enlace que todavía tiene que canjearse. En ninguno
     # va el correo: el id de la invitación es lo que enlaza con ella.
@@ -428,10 +381,7 @@ async def get_organization_invitations(
     Restringido a owner y admin: son direcciones de correo de personas que
     todavía no pertenecen a la organización.
     """
-    try:
-        return await run_db(list_invitations, int(ctx["user_id"]), organization_id)
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(list_invitations, int(ctx["user_id"]), organization_id)
 
 
 @router.post(
@@ -444,16 +394,7 @@ async def post_resend_organization_invitation(
     ctx: Principal = Depends(require_any_auth),
 ) -> OrganizationInvitationOut:
     """Vuelve a enviar el correo con un enlace nuevo; el anterior deja de valer."""
-    try:
-        reenviada = await run_db(
-            resend_invitation, int(ctx["user_id"]), organization_id, invitation_id
-        )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except OrganizationInvitationNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except OrganizationQuotaError as exc:
-        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    reenviada = await run_db(resend_invitation, int(ctx["user_id"]), organization_id, invitation_id)
     await _auditar_organizacion(
         ctx,
         ORG_INVITATION_RESENT,
@@ -474,12 +415,7 @@ async def delete_organization_invitation(
     ctx: Principal = Depends(require_any_auth),
 ) -> StatusOk:
     """Anula una invitación pendiente sin borrar su rastro."""
-    try:
-        await run_db(revoke_invitation, int(ctx["user_id"]), organization_id, invitation_id)
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except OrganizationInvitationNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await run_db(revoke_invitation, int(ctx["user_id"]), organization_id, invitation_id)
     await _auditar_organizacion(
         ctx, ORG_INVITATION_REVOKED, organization_id, invitation_id=invitation_id
     )
@@ -506,17 +442,12 @@ async def put_organization_member(
         # que asignarlo pide lo mismo que traspasar la propiedad: sesión
         # reciente, nunca una API key.
         await _sesion_reciente(ctx)
-    try:
-        membresia = await run_db(
-            upsert_membership,
-            int(ctx["user_id"]),
-            organization_id,
-            body,
-        )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except OrganizationMemberNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    membresia = await run_db(
+        upsert_membership,
+        int(ctx["user_id"]),
+        organization_id,
+        body,
+    )
     # Un upsert que deja la membresía fuera de `active` es una baja, aunque la
     # ruta sea la misma: el rastro lo nombra como tal.
     evento = ORG_MEMBER_ROLE_CHANGED if body.status == "active" else ORG_MEMBER_REMOVED

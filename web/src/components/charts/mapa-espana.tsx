@@ -84,20 +84,18 @@ export function MapaEspana({
   valores,
   region,
   resaltada,
-  className,
 }: {
   /** Valor por comunidad, con el nombre del mapa (`nombreEnMapa`). */
   valores: ReadonlyMap<string, number>;
   /** Envuelve cada comunidad: un botón que filtra, un enlace o solo un `<g>`. */
   region: (nombre: string, valor: number | undefined, dibujo: ReactNode) => ReactNode;
   resaltada?: string | null;
-  className?: string;
 }) {
   const clase = clasesPorCuantil(valores.values());
   const contornoResaltado = CONTORNOS_CCAA.find((c) => c.nombre === resaltada);
 
   return (
-    <svg viewBox={VIEWBOX_ESPANA} className={cn("block h-auto w-full", className)}>
+    <svg viewBox={VIEWBOX_ESPANA} className="block h-auto w-full">
       {/* El recuadro dice que Canarias no está ahí; la escala sí es la misma. */}
       <path d="M560 840V640H1000" className="stroke-border fill-none" strokeWidth={1.5} />
       {CONTORNOS_CCAA.map(({ nombre, d, x, y }) => {

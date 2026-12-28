@@ -1,21 +1,9 @@
 "use client";
 
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-  AreaChart,
-  Area,
-} from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, Legend, AreaChart, Area } from "recharts";
 import { LienzoGrafico } from "@/components/charts/lienzo-grafico";
-import { formatCurrency, formatNumber, formatPercent, formatCompactCurrency, formatMonth } from "@/lib/utils";
+import { Tarta } from "@/components/charts/tarta";
+import { formatCurrency, formatNumber, formatCompactCurrency, formatMonth } from "@/lib/utils";
 import { getSeriesColor } from "@/lib/chart-colors";
 
 interface TecnologiaVolumen {
@@ -96,31 +84,7 @@ export function TecnologiasBarChart({
 }
 
 export function TecnologiasDonutChart({ data }: { data: TecnologiaVolumen[] }) {
-  return (
-    <LienzoGrafico alto={400}>
-      <PieChart>
-        <Pie
-          data={data}
-          dataKey="count"
-          nameKey="tecnologia"
-          cx="50%"
-          cy="50%"
-          innerRadius={70}
-          outerRadius={140}
-          label={({ name, percent }: { name?: string; percent?: number }) =>
-            `${name ?? ""} (${formatPercent((percent ?? 0) * 100)})`
-          }
-          labelLine={{ strokeWidth: 1 }}
-        >
-          {data.map((_, idx) => (
-            <Cell key={idx} fill={getSeriesColor(idx)} />
-          ))}
-        </Pie>
-        <Tooltip formatter={(value) => formatNumber(value as number)} />
-        <Legend />
-      </PieChart>
-    </LienzoGrafico>
-  );
+  return <Tarta data={data} medida="count" nombre="tecnologia" formato={formatNumber} radioInterior={70} />;
 }
 
 export function TecnologiasGeoBarChart({ data, techs }: { data: Record<string, number | string>[]; techs: string[] }) {

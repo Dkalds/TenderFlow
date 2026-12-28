@@ -177,7 +177,7 @@ def test_entrenar_baja_registra_el_nombre_por_contenido(tmp_path, monkeypatch, r
         return DummyRegressor(strategy="quantile", quantile=q).fit(X, y)
 
     monkeypatch.setattr(baja_model, "MIN_TRAIN_SAMPLES", 40)
-    monkeypatch.setattr(baja_model, "construir_dataset_baja", lambda **_kw: (_filas_baja(), None))
+    monkeypatch.setattr(baja_model, "construir_dataset_baja", lambda **_kw: _filas_baja())
     monkeypatch.setattr(baja_model, "_fechas_adjudicacion", lambda *_a, **_kw: {})
     monkeypatch.setattr(baja_model, "_fit_quantil", _ajuste_rapido)
     monkeypatch.setattr(settings, "ML_BAJA_SEARCH_COMBOS", 0, raising=False)

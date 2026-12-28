@@ -335,7 +335,7 @@ def test_las_lecturas_duales_corren_con_y_sin_la_sombra(
 
     lectura(tipada)
     hoy = datetime.now(UTC).isoformat()
-    assert SourceHealthRepository().latency_samples(limit=5) == []
+    assert SourceHealthRepository().latency_summary(limit=5) == {}
     assert AdjudicacionRepository().load_para_retencion() == []
     assert CuentasRepository().publicaciones_nuevas(desde_iso="2026-01-01", hasta_iso=hoy) == []
     assert ted_esperando_placsp(hoy) == []

@@ -9,52 +9,15 @@
  * que rige el resto de la pantalla, sólo que aquí escrita una vez.
  */
 
-export interface ColumnCompleteness {
-  columna: string;
-  pct: number;
-}
+import type { Schemas } from "@/lib/api-types";
 
-export interface QualityData {
-  total_records?: number;
-  pct_cpv?: number;
-  pct_importe?: number;
-  pct_fecha?: number;
-  pct_titulo?: number;
-  completitud_columnas?: ColumnCompleteness[];
-  // `null` = NO MEDIDO (ni `nif` ni `modulo_sap` son columnas de
-  // `licitaciones`), y la tarjeta se abstiene. El backend devolvía el literal
-  // 0.0, que la guarda `!= null` daba por bueno: la pantalla que existe para
-  // acreditar la calidad del dato afirmaba una cobertura del 0,0 % que nadie
-  // había medido.
-  cobertura_nif?: number | null;
-  cobertura_modulo_sap?: number | null;
-  dlq_count?: number;
-  pct_fecha_iso?: number;
-  fechas_no_iso?: number;
-  last_scrape_hours_ago?: number;
-  last_scrape_at?: string;
-  /** F6.2 — reportes de dato abiertos, por tipo (`QualityResult.reportes_por_tipo`). */
-  reportes_por_tipo?: Record<string, number>;
-  /** RFC calidad #3 — completitud por mes de publicación (`QualityResult.tendencia_completitud`). */
-  tendencia_completitud?: CompletitudMes[];
-  /**
-   * Tamaño de las colas de revisión del dato (`QualityResult`). `null` = no
-   * medido. La lista y las decisiones están en `revision-*-card.tsx`.
-   */
-  duplicados_pendientes?: number | null;
-  organos_revision_pendiente?: number | null;
-  [key: string]: unknown;
-}
+export type ColumnCompleteness = Schemas["ColumnCompleteness"];
+
+/** Parcial: lo que un backend anterior no manda no se pinta. Un `null` es «no medido», nunca 0. */
+export type QualityData = Partial<Schemas["QualityResult"]>;
 
 /** Completitud de la cohorte de expedientes publicados en un mes. */
-export interface CompletitudMes {
-  mes: string;
-  total: number;
-  pct_cpv: number;
-  pct_importe: number;
-  pct_organo: number;
-  pct_fecha_limite: number;
-}
+export type CompletitudMes = Schemas["CompletitudMes"];
 
 export interface Frescura {
   label: string;

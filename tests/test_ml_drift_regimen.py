@@ -72,9 +72,9 @@ def construidas(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Qué construye el monitor por su cuenta, en orden."""
     llamadas: list[str] = []
 
-    def construir_dataset_baja() -> tuple[list[FilaDataset], None]:
+    def construir_dataset_baja() -> list[FilaDataset]:
         llamadas.append("entrenamiento")
-        return _sin_deriva(), None
+        return _sin_deriva()
 
     def features_licitaciones_abiertas() -> list[FilaDataset]:
         llamadas.append("abiertas")

@@ -16,7 +16,6 @@ acote de verdad —también el lado vectorial de la fusión— lo prueban
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 from typing import Any
 from unittest.mock import patch
 
@@ -244,51 +243,6 @@ class TestAmbitoBusquedaSql:
 
         assert params == ["Madrid", "SAP", "2026-01-01", "2026-10-09", "6"]
         assert sum(c.count("%s") for c in clausulas) == len(params)
-
-
-class _Cursor:
-    description: tuple[tuple[str], ...] = ()
-
-    def fetchall(self) -> list[tuple[Any, ...]]:
-        return []
-
-
-class _Conexion:
-    """Captura la SQL y los parámetros de la única consulta que se ejecuta."""
-
-    def __init__(self) -> None:
-        self.sql = ""
-        self.params: list[Any] = []
-
-    def execute(self, sql: str, params: list[Any]) -> _Cursor:
-        self.sql = sql
-        self.params = list(params)
-        return _Cursor()
-
-
-@pytest.fixture()
-def conexion():
-    conn = _Conexion()
-
-    @contextmanager
-    def _connect_read():
-        yield conn
-
-    with patch("db.repositories.licitaciones.busqueda.connect_read", _connect_read):
-        yield conn
-
-
-class TestConsultasDelRepositorio:
-    def test_el_fts_aplica_los_cuatro_filtros(self, conexion):
-        from db.repositories.licitaciones import LicitacionRepository
-
-        LicitacionRepository().search_fts_docs("soporte sap", limit=5, **_FILTROS)
-
-        clausulas, valores = ambito_busqueda_sql("l", **_FILTROS)
-        for clausula in clausulas:
-            assert clausula in conexion.sql
-        assert conexion.params == ["soporte sap", *valores, "soporte sap", 5]
-        assert conexion.sql.count("%s") == len(conexion.params)
 
 
 class TestRecuperacionFallida:

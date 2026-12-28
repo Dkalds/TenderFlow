@@ -415,8 +415,8 @@ export type AltoEsqueleto = keyof typeof ALTO_ESQUELETO;
  * Los tres estados de un panel de datos, con el alto del contenido real para
  * que la página no salte cuando llega el dato.
  */
-export function PanelLoading({ height = 260, className }: { height?: AltoEsqueleto; className?: string }) {
-  return <Skeleton className={cn("w-full rounded-md", ALTO_ESQUELETO[height], className)} />;
+export function PanelLoading({ height = 260 }: { height?: AltoEsqueleto }) {
+  return <Skeleton className={cn("w-full rounded-md", ALTO_ESQUELETO[height])} />;
 }
 
 /**

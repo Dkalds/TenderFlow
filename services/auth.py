@@ -1,23 +1,17 @@
 """Servicio de autenticación — acceso a la tabla ``api_keys``.
 
 Encapsula las operaciones de lectura/escritura sobre las API keys para
-mantener `api/auth.py` libre de acceso directo a la BD. Mantiene la
-compatibilidad con esquemas legacy (columnas ``expires_at`` / ``scopes`` /
-``user_id`` / ``prefix`` opcionales) inspeccionando las columnas de la tabla
-(``get_table_columns``).
+mantener `api/auth.py` libre de acceso directo a la BD.
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
-from collections.abc import Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from config import settings
 from db.repositories.api_keys import ApiKeyRepository
-from db.users import get_user_by_id
 from observability.logging import get_logger
 from shared.dates import instante_utc
 
@@ -44,85 +38,33 @@ def validar_api_key_metricas(raw_key: str) -> tuple[bool, int]:
     """
     key_hash = hash_api_key(raw_key)
     try:
-        record = lookup_active_key(key_hash)
+        fila = _repo.lookup_for_auth(key_hash)
     except Exception as exc:
         log.warning("mcp_metrics_api_key_db_error", error=str(exc))
         return False, 503
 
-    if record is None:
+    if fila is None:
         hmac.compare_digest(key_hash, "0" * len(key_hash))
         return False, 401
-
-    try:
-        stored_hash = get_stored_hash(record.key_id)
-    except Exception as exc:
-        log.warning("mcp_metrics_api_key_db_error", error=str(exc))
-        return False, 503
-    if not stored_hash or not hmac.compare_digest(key_hash, stored_hash):
+    if not hmac.compare_digest(key_hash, fila["key_hash"]):
         return False, 401
 
-    if record.expires_at is not None:
-        exp_dt = instante_utc(record.expires_at)
+    if fila["expires_at"] is not None:
+        exp_dt = instante_utc(fila["expires_at"])
         if exp_dt is None or exp_dt <= datetime.now(UTC):
             return False, 401
 
-    owner: Mapping[str, object] | None = None
-    if record.user_id is None:
-        if settings.ENV in ("prod", "staging"):
-            return False, 401
-    else:
-        try:
-            owner = get_user_by_id(record.user_id)
-        except Exception as exc:
-            log.warning("mcp_metrics_api_key_db_error", error=str(exc))
-            return False, 503
-        if owner is None:
-            return False, 401
+    owner = fila["owner"]
+    if owner is None and (fila["user_id"] is not None or settings.ENV in ("prod", "staging")):
+        return False, 401
 
-    scopes = frozenset(s.strip() for s in record.scopes.split(",") if s.strip())
+    scopes = frozenset(s.strip() for s in fila["scopes"].split(",") if s.strip())
     if "*" not in scopes and "metrics:read" not in scopes:
         return False, 403
-    if record.user_id is not None and not (owner and owner.get("is_admin")):
+    if owner is not None and not owner["is_admin"]:
         return False, 403
 
     return True, 200
-
-
-@dataclass(frozen=True)
-class ApiKeyRecord:
-    """Datos públicos de una API key autenticada."""
-
-    key_id: int
-    user_id: int | None
-    expires_at: str | None
-    scopes: str
-
-
-def lookup_active_key(key_hash: str) -> ApiKeyRecord | None:
-    """Devuelve el registro activo cuya ``key_hash`` coincide, o ``None``."""
-    row = _repo.get_by_hash(key_hash)
-    if row is None:
-        return None
-    return ApiKeyRecord(
-        key_id=int(row["id"]),
-        user_id=row["user_id"],
-        expires_at=row.get("expires_at"),
-        scopes=str(row.get("scopes") or "*"),
-    )
-
-
-def get_stored_hash(key_id: int) -> str | None:
-    """Devuelve el ``key_hash`` almacenado para validación en tiempo constante.
-
-    Raises:
-        Exception: Re-raises any DB error after logging so callers can
-        distinguish "key not found" (``None``) from "DB unavailable".
-    """
-    try:
-        return _repo.get_stored_hash(key_id)
-    except Exception as exc:
-        log.error("get_stored_hash_db_error", key_id=key_id, error=str(exc))
-        raise
 
 
 def update_last_used(key_id: int) -> None:

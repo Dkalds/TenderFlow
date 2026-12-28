@@ -709,8 +709,7 @@ def normaliza_codigo(code: str) -> str:
     """Código de lista controlada CODICE listo para comparar: sin ceros a la izquierda.
 
     La fuente publica ``01`` y ``1`` para el mismo procedimiento según el
-    emisor. Mismo criterio que ``db/repositories/licitaciones._normaliza_codigo``
-    (el listado, en SA Core) y que ``shared/procedimientos.py`` al traducir.
+    emisor. Mismo criterio que ``shared/procedimientos.py`` al traducir.
     """
     limpio = code.strip()
     # `isascii`: `"²".isdigit()` es True y `int("²")` lanza; y un dígito no

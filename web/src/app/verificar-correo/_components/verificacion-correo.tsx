@@ -22,8 +22,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { Puerta } from "@/app/(publico)/_components/puerta";
+import { VolverALogin } from "@/app/(publico)/_components/volver-a-login";
 import { CamposContrasenaNueva, NO_COINCIDEN } from "@/app/login/_components/campos-contrasena-nueva";
 import { Aviso } from "@/components/console/aviso";
 import { Button } from "@/components/ui/button";
@@ -219,15 +219,7 @@ export function VerificacionCorreo({ irA = navegarDuro }: { irA?: (ruta: string)
       }
       panel={panel}
     >
-      {conSalida && (
-        <Link
-          href="/login"
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex items-center gap-2 rounded-sm text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Volver a iniciar sesión
-        </Link>
-      )}
+      {conSalida && <VolverALogin />}
     </Puerta>
   );
 }

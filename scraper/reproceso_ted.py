@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from observability import configure_logging, get_logger
-from scraper.connectors.placsp import PlacspBulkConnector, anotar_existentes
+from scraper.connectors.placsp import PlacspBulkConnector, anotar_existentes, ya_existe
 from scraper.reproceso_lotes import meses_entre
 
 if TYPE_CHECKING:
@@ -100,7 +100,7 @@ class BulkEsperadasPorTed(PlacspBulkConnector):
         parsed = super().parse(raw)
         if parsed is None:
             return None
-        if self._existentes.get(parsed.licitacion.id_externo):
+        if ya_existe(parsed.licitacion.id_externo, self._existentes):
             self.ya_existian += 1
             return None
         self.escribibles += 1

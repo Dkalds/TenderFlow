@@ -17,13 +17,11 @@
  * dice con su etiqueta de procedencia.
  */
 
-import { ExternalLink } from "lucide-react";
-import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
+import { CitasPliego } from "./citas-pliego";
 import { EnlaceIr } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import type { ChecklistFamiliaResultado, ChecklistItem, ChecklistVeredicto } from "@/hooks/use-pursuit-checklist";
 import type { DocumentoSummary } from "@/lib/api-types";
-import { urlHttp } from "@/lib/url-http";
 
 const VEREDICTO_BADGE: Record<ChecklistVeredicto, { label: string; variant: "success" | "destructive" | "neutral" }> = {
   cumple: { label: "Cumple", variant: "success" },
@@ -87,20 +85,6 @@ function VeredictoBadge({ veredicto }: { veredicto: ChecklistVeredicto }) {
   );
 }
 
-/** Etiqueta y enlace de una cita, resueltos contra los metadatos del documento. */
-function citaPresentation(
-  documentoId: number,
-  pageNumber: number,
-  docsById: Map<number, DocumentoSummary>,
-): { label: string; href: string | null } {
-  const doc = docsById.get(documentoId);
-  if (!doc) return { label: `Documento ${documentoId} · página ${pageNumber}`, href: null };
-  return {
-    label: `${doc.filename ?? doc.tipo} · página ${pageNumber}`,
-    href: urlHttp(doc.uri) ? `${doc.uri}#page=${pageNumber}` : null,
-  };
-}
-
 function ChecklistItemRow({ item, docsById }: { item: ChecklistItem; docsById: Map<number, DocumentoSummary> }) {
   const veredicto = veredictoDeItem(item);
   const evidencia = item.evidencia ?? [];
@@ -125,35 +109,12 @@ function ChecklistItemRow({ item, docsById }: { item: ChecklistItem; docsById: M
       </p>
 
       {evidencia.length > 0 ? (
-        <details className="text-tf-meta mt-2">
-          <summary className="text-primary cursor-pointer font-medium hover:underline">
-            {evidencia.length} cita{evidencia.length === 1 ? "" : "s"} del pliego
-          </summary>
-          <ul className="border-divider mt-2 space-y-2 border-l pl-3">
-            {evidencia.map((cita, index) => {
-              const fuente = citaPresentation(cita.documento_id, cita.page_number, docsById);
-              return (
-                <li key={`${cita.documento_id}-${cita.page_number}-${index}`}>
-                  {fuente.href ? (
-                    <a
-                      href={fuente.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-primary inline-flex items-center gap-1 font-medium hover:underline"
-                    >
-                      {fuente.label}
-                      <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      <AvisoPestanaNueva />
-                    </a>
-                  ) : (
-                    <p className="text-muted-foreground font-medium">{fuente.label}</p>
-                  )}
-                  <blockquote className="text-foreground/85 mt-1 leading-relaxed">«{cita.quote}»</blockquote>
-                </li>
-              );
-            })}
-          </ul>
-        </details>
+        <CitasPliego
+          citas={evidencia}
+          docsById={docsById}
+          rotulo={`${evidencia.length} cita${evidencia.length === 1 ? "" : "s"} del pliego`}
+          className="text-tf-meta mt-2"
+        />
       ) : plataforma(item.fuente) ? (
         <p className="text-tf-meta text-muted-foreground mt-2 leading-relaxed">
           Requisito de la publicación oficial en {plataforma(item.fuente)}: no sale del pliego, así que no lleva cita de

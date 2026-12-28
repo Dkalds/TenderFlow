@@ -136,7 +136,7 @@ class TestFetchAtomPage:
     def test_normal_200(self, mock_get):
         resp = MagicMock()
         resp.status_code = 200
-        resp.content = _ATOM_PAGE_1
+        resp.iter_content.return_value = [_ATOM_PAGE_1]
         resp.headers = {"ETag": '"abc"', "Last-Modified": "Thu, 01 May 2026 10:00:00 GMT"}
         resp.raise_for_status = MagicMock()
         mock_get.return_value = resp
@@ -163,7 +163,7 @@ class TestFetchAtomPage:
     def test_sends_conditional_headers(self, mock_get):
         resp = MagicMock()
         resp.status_code = 200
-        resp.content = _ATOM_PAGE_1
+        resp.iter_content.return_value = [_ATOM_PAGE_1]
         resp.headers = {}
         resp.raise_for_status = MagicMock()
         mock_get.return_value = resp

@@ -85,7 +85,7 @@ def test_derive_new_events_cadena_pub_adj_res_en_dos_lotes_no_pierde_adj(
         llamadas_actuales.append(list(ids))
         return {i: estado_actual_bd[i] for i in ids if i in estado_actual_bd}
 
-    monkeypatch.setattr("db.contrato_eventos.connect", _fake_connect)
+    monkeypatch.setattr("db.connection.connect", _fake_connect)
     monkeypatch.setattr(contract_events, "get_cursor", lambda _source: dict(cursor_actual))
     monkeypatch.setattr(
         contract_events,

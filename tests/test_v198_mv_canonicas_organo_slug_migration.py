@@ -9,6 +9,7 @@ columnas y que la página de un órgano recorre el índice nuevo.
 from __future__ import annotations
 
 import importlib.util
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -78,7 +79,9 @@ def test_fuera_de_postgres_no_emite_nada() -> None:
 
 
 @pytest.mark.usefixtures("tmp_db")
-def test_la_pagina_de_un_organo_recorre_su_indice_ya_ordenada() -> None:
+def test_la_pagina_de_un_organo_recorre_su_indice_ya_ordenada(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Sin ``Sort``: el índice da el orden, y ``LIMIT`` corta en la primera página.
 
     Se explica la consulta que emite ``listar``, no una copia. Con la base vacía
@@ -87,7 +90,8 @@ def test_la_pagina_de_un_organo_recorre_su_indice_ya_ordenada() -> None:
     """
     with connect() as c:
         espia = MagicMock(wraps=c)
-        PublicoRepository().listar(organo_slug="ayuntamiento-de-x", limite=25, conn=espia)
+        monkeypatch.setattr("db.repositories.publico.connect_read", lambda: nullcontext(espia))
+        PublicoRepository().listar(organo_slug="ayuntamiento-de-x", limite=25)
         sql, params = espia.execute.call_args.args
         for camino in ("seqscan", "bitmapscan", "hashjoin", "mergejoin"):
             c.execute(f"SET LOCAL enable_{camino} = off")

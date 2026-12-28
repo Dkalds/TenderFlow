@@ -68,6 +68,9 @@ def _imports_de_fuera(path: Path) -> set[str]:
     for nodo in ast.walk(arbol):
         if isinstance(nodo, ast.Import):
             modulos |= {alias.name.split(".")[0] for alias in nodo.names}
+        elif isinstance(nodo, ast.ImportFrom) and nodo.module == "scripts._repo":
+            # Lo que comparten los gates también tiene que ser solo stdlib.
+            modulos |= _imports_de_fuera(_ROOT / "scripts" / "_repo.py")
         elif isinstance(nodo, ast.ImportFrom) and nodo.level == 0 and nodo.module:
             modulos.add(nodo.module.split(".")[0])
     return {m for m in modulos if m not in sys.stdlib_module_names and m != "__future__"}

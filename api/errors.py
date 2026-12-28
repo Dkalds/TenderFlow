@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 from email.utils import format_datetime
+from functools import partial
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -17,9 +18,46 @@ from psycopg.errors import QueryCanceled
 from pydantic import TypeAdapter
 
 from observability.logging import get_logger
+from services import cartera, cuentas, obligaciones_contrato, organizations, pursuits
+from services.go_no_go import ChecklistNotFoundError
+from services.jobs import CuotaDeJobsExcedida
+from services.plantillas_miembro import PlantillaNoEncontradaError, PlantillasLimiteError
+from services.pursuit_comments import PursuitCommentNotFoundError
+from services.pursuit_tasks import PursuitTaskNotFoundError
 from shared.dto import ErrorDeValidacion, ProblemDetail
 
 log = get_logger(__name__)
+
+#: Rechazos de dominio que ninguna ruta tiene que capturar: el estado sale de
+#: aquí y el ``detail`` es el mensaje de la excepción, escrito para quien la lee.
+#: Una subclase con estado propio (``PursuitTransitionError``) gana a su base.
+_ESTADO_DEL_RECHAZO: dict[type[Exception], int] = {
+    organizations.OrganizationAccessError: 403,
+    organizations.OrganizationPermissionError: 403,
+    organizations.OrganizationMemberNotFoundError: 404,
+    organizations.OrganizationInvitationNotFoundError: 404,
+    organizations.OrganizationLifecycleError: 409,
+    organizations.OrganizationQuotaError: 429,
+    pursuits.PursuitNotFoundError: 404,
+    pursuits.PursuitConflictError: 409,
+    pursuits.PursuitTransitionError: 409,
+    pursuits.PursuitValidationError: 422,
+    PursuitCommentNotFoundError: 404,
+    PursuitTaskNotFoundError: 404,
+    ChecklistNotFoundError: 404,
+    cartera.CarteraNoEncontradaError: 404,
+    cartera.FechaFinInvalidaError: 422,
+    cartera.RenovacionInvalidaError: 422,
+    obligaciones_contrato.ObligacionNoEncontradaError: 404,
+    obligaciones_contrato.ObligacionInvalidaError: 422,
+    cuentas.OrganoEnOtraCuentaError: 409,
+    cuentas.CuentaNombreOcupadoError: 409,
+    cuentas.UltimoOrganoError: 409,
+    cuentas.EtiquetaLimiteError: 409,
+    PlantillasLimiteError: 409,
+    PlantillaNoEncontradaError: 404,
+    CuotaDeJobsExcedida: 429,
+}
 
 #: Media type de todo error de la API (RFC 9457).
 MEDIA_TYPE_PROBLEMA = "application/problem+json"
@@ -389,6 +427,12 @@ def register_exception_handlers(app: FastAPI) -> None:
         if exc.headers:
             extra.update(exc.headers)
         return respuesta_problema(problem, **extra)
+
+    async def rechazo_handler(status_code: int, request: Request, exc: Exception) -> JSONResponse:
+        return await http_exception_handler(request, HTTPException(status_code, str(exc)))
+
+    for tipo, status_code in _ESTADO_DEL_RECHAZO.items():
+        app.add_exception_handler(tipo, partial(rechazo_handler, status_code))
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(

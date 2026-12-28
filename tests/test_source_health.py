@@ -36,25 +36,7 @@ def test_source_freshness_exposes_latency_and_stale_cursor():
             "errors": 1,
         },
     ]
-    latency = [
-        {
-            "fuente": "placsp",
-            "fecha_actualizacion_fuente": now.isoformat(),
-            "fecha_extraccion": (now + timedelta(hours=3)).isoformat(),
-        }
-    ]
-
-    with (
-        patch(
-            "services.source_health.SourceHealthRepository.list_health",
-            return_value=health_rows,
-        ),
-        patch(
-            "services.source_health.SourceHealthRepository.latency_samples",
-            return_value=latency,
-        ),
-    ):
-        result = get_source_freshness()
+    result = _frescura(health_rows, {"placsp": (1, 1)})
 
     placsp = next(source for source in result.sources if source.source == "placsp")
     pscp = next(source for source in result.sources if source.source == "pscp_cat")
@@ -82,11 +64,12 @@ def _fila(source: str, status: str, exito_hace_h: float | None) -> dict[str, obj
     }
 
 
-def _frescura(filas: list[dict[str, object]]):
+def _frescura(filas: list[dict[str, object]], latencia: dict[str, tuple[int, int]] | None = None):
     with (
         patch("services.source_health.SourceHealthRepository.list_health", return_value=filas),
-        patch("services.source_health.SourceHealthRepository.latency_samples", return_value=[]),
+        patch("services.source_health.LATENCIA") as precalculo,
     ):
+        precalculo.obtener.return_value = latencia or {}
         return get_source_freshness()
 
 

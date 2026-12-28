@@ -366,7 +366,7 @@ def _sexta_pasada(
     monkeypatch.setattr("observability.bind_run_context", lambda **kw: "run")
     monkeypatch.setattr("observability.alerts.notify", lambda *a, **kw: None)
 
-    return pipeline_carriles._run_daily_pipeline_connector(con_cierre=False), meses
+    return pipeline_carriles.run_daily_pipeline(con_cierre=False), meses
 
 
 def test_el_carril_diario_pasa_al_conector_el_tope_recortado(cursores, eventos, monkeypatch):
@@ -434,7 +434,7 @@ def test_el_carril_diario_pasa_el_cursor_de_antes_y_el_de_despues(cursores, monk
     monkeypatch.setattr("services.extraction_runs.record_run", lambda run_id: _Run())
     monkeypatch.setattr("observability.bind_run_context", lambda **kw: "run")
 
-    resultado = pipeline_carriles._run_daily_pipeline_connector(con_cierre=False)
+    resultado = pipeline_carriles.run_daily_pipeline(con_cierre=False)
 
     assert recibido == {
         "cursor_antes": _CONGELADO,

@@ -14,7 +14,6 @@ interface CcaaData {
 interface SpainMapProps {
   data: CcaaData[];
   metric?: string;
-  className?: string;
   /** Comunidades del ámbito, con el nombre que llevan en `data`. */
   activas?: ReadonlySet<string>;
   onCcaaClick?: (ccaa: string) => void;
@@ -22,13 +21,7 @@ interface SpainMapProps {
 
 const CENTROS = new Map([...CONTORNOS_CCAA, ...CIUDADES_AUTONOMAS].map((c) => [c.nombre, c]));
 
-export const SpainMap = React.memo(function SpainMap({
-  data,
-  metric = "Valor",
-  className,
-  activas,
-  onCcaaClick,
-}: SpainMapProps) {
+export const SpainMap = React.memo(function SpainMap({ data, metric = "Valor", activas, onCcaaClick }: SpainMapProps) {
   const [senalada, setSenalada] = React.useState<string | null>(null);
   const ayudaId = React.useId();
 
@@ -53,7 +46,7 @@ export const SpainMap = React.memo(function SpainMap({
       role="region"
       aria-label={`Mapa de España por comunidad autónoma: ${metric}`}
       aria-describedby={onCcaaClick ? ayudaId : undefined}
-      className={cn("w-full", className)}
+      className="w-full"
     >
       {onCcaaClick && (
         <p id={ayudaId} className="sr-only">

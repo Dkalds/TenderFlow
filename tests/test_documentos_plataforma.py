@@ -1810,8 +1810,8 @@ def test_completar_pscp_no_deja_que_una_peticion_pase_del_presupuesto(repo_falso
     instantes = iter([100.0, 100.0, 100.0, 108.0, 108.0])
     topes: list[float] = []
 
-    def obtener(url: str, *, host: str, timeout_s: float | None = None) -> bytes:
-        assert host == "contractaciopublica.cat"
+    def obtener(url: str, *, host: str, timeout_s: float, cuerpo: bytes | None) -> bytes:
+        assert (host, cuerpo) == ("contractaciopublica.cat", None)
         topes.append(float(timeout_s or 0))
         return _FIXTURE_PSCP.read_bytes()
 
@@ -1832,8 +1832,8 @@ def test_la_ficha_del_anuncio_solo_tiene_lo_que_dejo_la_primera(repo_falso, monk
     topes: list[float] = []
     por_publicacion = {"300751065": _FIXTURE_FORMALITZACIO, "300719618": _FIXTURE_ANUNCI}
 
-    def obtener(url: str, *, host: str, timeout_s: float | None = None) -> bytes:
-        topes.append(float(timeout_s or 0))
+    def obtener(url: str, *, host: str, timeout_s: float, cuerpo: bytes | None) -> bytes:
+        topes.append(timeout_s)
         return por_publicacion[url.rsplit("/", 1)[-1]].read_bytes()
 
     monkeypatch.setattr(dp, "_obtener", obtener)

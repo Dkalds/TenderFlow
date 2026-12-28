@@ -282,7 +282,8 @@ def test_run_ml_capacity_limiter_is_2():
     """
     import asyncio
 
-    from api.concurrency import ml_limiter, reset_limiters
+    from api.concurrency import ml_limiter
+    from shared.concurrency import reset_limiters
 
     async def _check():
         reset_limiters()

@@ -462,8 +462,6 @@ def elegir_umbral(
     y_proba: Sequence[float],
     *,
     beta: float,
-    clamp: tuple[float, float] = UMBRAL_CLAMP,
-    grid_step: float = UMBRAL_PASO,
 ) -> tuple[float, float]:
     """Umbral de la rejilla que maximiza F-beta, y ese F-beta.
 
@@ -475,8 +473,8 @@ def elegir_umbral(
 
     yt = np.asarray(y_true, dtype=bool)
     yp = np.asarray(y_proba, dtype=float)
-    lo, hi = clamp
-    grid = np.arange(lo, hi + 1e-9, grid_step)
+    lo, hi = UMBRAL_CLAMP
+    grid = np.arange(lo, hi + 1e-9, UMBRAL_PASO)
     # Vectorizado sobre la rejilla: el bootstrap lo llama cientos de veces.
     # Misma definición que ``sklearn.metrics.fbeta_score(zero_division=0)``:
     # (1+β²)·tp / ((1+β²)·tp + β²·fn + fp), y 0 cuando no hay ningún acierto.
@@ -531,8 +529,6 @@ def umbral_bootstrap(
     beta: float,
     n_bootstrap: int = 500,
     semilla: int = 20260824,
-    clamp: tuple[float, float] = UMBRAL_CLAMP,
-    grid_step: float = UMBRAL_PASO,
 ) -> UmbralBootstrap | None:
     """Remuestrea (y, proba) y repite :func:`elegir_umbral` en cada réplica.
 
@@ -547,7 +543,7 @@ def umbral_bootstrap(
     yp = np.asarray(y_proba, dtype=float)
     if len(set(yt.tolist())) < 2:
         return None
-    umbral, _ = elegir_umbral(y_true, y_proba, beta=beta, clamp=clamp, grid_step=grid_step)
+    umbral, _ = elegir_umbral(y_true, y_proba, beta=beta)
     rng = np.random.default_rng(semilla)
     elegidos: list[float] = []
     for _ in range(n_bootstrap):
@@ -556,7 +552,7 @@ def umbral_bootstrap(
         if len(set(y_rep)) < 2:
             continue
         p_rep: list[float] = yp[idx].tolist()
-        t, _f = elegir_umbral(y_rep, p_rep, beta=beta, clamp=clamp, grid_step=grid_step)
+        t, _f = elegir_umbral(y_rep, p_rep, beta=beta)
         elegidos.append(t)
     if not elegidos:
         return None
@@ -579,8 +575,6 @@ def tune_threshold_on_golden(
     cost_fp: float = 1.0,
     cost_fn: float = 1.0,
     min_examples: int = 10,
-    clamp: tuple[float, float] = UMBRAL_CLAMP,
-    grid_step: float = UMBRAL_PASO,
 ) -> dict[str, Any] | None:
     """Busca el threshold que maximiza F-beta sobre el golden set (labels humanas).
 
@@ -595,8 +589,6 @@ def tune_threshold_on_golden(
         cost_fp: Coste de un falso positivo (revisar una falsa alerta).
         cost_fn: Coste de un falso negativo (perder una licitación SAP real).
         min_examples: Mínimo de ejemplos para fiarse del tuning (si no, ``None``).
-        clamp: Rango ``[lo, hi]`` al que se acota el threshold resultante.
-        grid_step: Resolución del barrido de umbral.
 
     Returns:
         Dict con ``threshold`` y métricas del golden set, o ``None`` si no hay
@@ -634,7 +626,7 @@ def tune_threshold_on_golden(
     beta = float(np.sqrt(cost_fn / cost_fp))
     probas = [float(clf.predict(ex.text, cpv=ex.cpv, importe=ex.importe)[1]) for ex in examples]
     kw = [ex.keyword_match for ex in examples]
-    best_t, best_f = elegir_umbral(y_true, probas, beta=beta, clamp=clamp, grid_step=grid_step)
+    best_t, best_f = elegir_umbral(y_true, probas, beta=beta)
 
     result = evaluate_probas(y_true, probas, keyword_match=kw, threshold=best_t, beta=beta)
     out = result.as_dict()

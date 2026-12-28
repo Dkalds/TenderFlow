@@ -135,7 +135,7 @@ def test_document_pages_are_replaced_idempotently(tmp_db):
         sha256="def",
         pages=["Primera", "Segunda"],
     )
-    pages = repo.list_pages(doc_id)
+    pages = repo.paginas_de([doc_id])[doc_id]
 
     assert [(page["page_number"], page["start_offset"], page["end_offset"]) for page in pages] == [
         (1, 0, 7),
@@ -1033,7 +1033,7 @@ class TestIngestLlmTechnologies:
 
 
 def test_facts_summary_text_renders_families_and_attributes():
-    from services.rag.fact_sheet import facts_summary_text
+    from services.rag._fact_sheet_parsing import facts_summary_text
     from shared.tender_facts import (
         EvidenceRef,
         LotFact,
@@ -1077,7 +1077,7 @@ def test_facts_summary_text_renders_families_and_attributes():
 
 
 def test_facts_summary_text_respects_max_chars():
-    from services.rag.fact_sheet import facts_summary_text
+    from services.rag._fact_sheet_parsing import facts_summary_text
     from shared.tender_facts import EvidenceRef, FactItem, TenderFactSheet
 
     ev = EvidenceRef(documento_id=1, page_number=1, quote="q")
@@ -1091,7 +1091,7 @@ def test_facts_summary_text_respects_max_chars():
 
 
 def test_facts_summary_text_empty_sheet_is_empty():
-    from services.rag.fact_sheet import facts_summary_text
+    from services.rag._fact_sheet_parsing import facts_summary_text
     from shared.tender_facts import TenderFactSheet
 
     assert facts_summary_text(TenderFactSheet()) == ""

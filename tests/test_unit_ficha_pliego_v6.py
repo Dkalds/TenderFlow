@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
+from services.rag import _fact_sheet_parsing as parsing
 from services.rag import fact_sheet as fs
 from shared.tender_facts import EvidenceRef
 
@@ -262,7 +263,7 @@ def test_las_citas_descartadas_dejan_ejemplos_en_el_log():
         }
     )
     pagina = {"documento_id": 1, "page_number": 1, "texto": "otra cosa", "start_offset": 0}
-    with patch.object(fs, "log") as log:
+    with patch.object(parsing, "log") as log:
         _, rechazados = fs._validate_fact_evidence(facts, [pagina])
     assert rechazados == 7
     ejemplos = log.info.call_args.kwargs["ejemplos"]
@@ -282,7 +283,7 @@ class TestNormalizacionDeHechos:
         }
         facts, invalidos = fs._parse_facts(payload)
         assert invalidos == 0
-        assert len(facts.guarantees[0].evidence[0].quote) == fs._MAX_QUOTE_CHARS
+        assert len(facts.guarantees[0].evidence[0].quote) == parsing._MAX_QUOTE_CHARS
 
     def test_evidence_como_objeto_suelto_se_envuelve(self):
         payload = {
@@ -313,7 +314,7 @@ class TestNormalizacionDeHechos:
         """No se inventa una confianza que el modelo no dio; se registra el
         motivo, que hasta v6 era invisible (`invalid=14` a secas)."""
         payload = {"guarantees": [{"description": "Garantía", "evidence": []}]}
-        with patch.object(fs.log, "info") as info:
+        with patch.object(parsing.log, "info") as info:
             facts, invalidos = fs._parse_facts(payload)
         assert invalidos == 1
         assert facts.guarantees == []
@@ -332,13 +333,12 @@ class TestSeleccionDePaginas:
             {"documento_id": 1, "page_number": 2, "tipo": "legal", "texto": "fórmula " * 5},
             {"documento_id": 2, "page_number": 1, "tipo": "additional", "texto": relleno},
         ]
-        with patch.object(fs, "_MAX_CONTEXT_CHARS", 60):
-            elegidas = fs._select_pages(paginas)
+        elegidas = fs._select_pages(paginas, presupuesto=60)
         claves = [(p["documento_id"], p["page_number"]) for p in elegidas]
         assert claves == [(1, 1), (1, 2)]
 
     def test_la_formula_de_precio_puntua(self):
-        assert fs._page_score({"texto": "La fórmula de la oferta económica"}) >= 2
+        assert parsing._page_score({"texto": "La fórmula de la oferta económica"}) >= 2
 
 
 class TestRespuestaVacia:

@@ -23,10 +23,6 @@ from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth
 from observability.logging import get_logger
 from services.cuentas import (
-    CuentaNombreOcupadoError,
-    EtiquetaLimiteError,
-    OrganoEnOtraCuentaError,
-    UltimoOrganoError,
     anadir_organos,
     aplicar_etiqueta,
     borrar_etiqueta,
@@ -44,7 +40,6 @@ from services.cuentas import (
     quitar_organo,
     resumen_cuentas,
 )
-from services.organizations import OrganizationAccessError, OrganizationPermissionError
 from shared.dto import (
     CuentaObjetivo,
     CuentaObjetivoCreate,
@@ -65,19 +60,6 @@ from shared.identity import Principal
 log = get_logger(__name__)
 
 router = APIRouter(tags=["cuentas"])
-
-#: Los dos rechazos de ``resolve_organization``, que son hermanos y no padre e
-#: hijo: no ser miembro (``OrganizationAccessError``) y serlo con un rol que no
-#: escribe (``OrganizationPermissionError``, el viewer). Estas rutas sólo
-#: capturaban el primero, y el viewer que pulsaba «Seguir» recibía un 500 en
-#: vez del 403 que la ruta documenta. Un solo nombre para los nueve ``except``
-#: es lo que impide que vuelva a faltar uno.
-_RECHAZO_DE_ORGANIZACION = (OrganizationAccessError, OrganizationPermissionError)
-
-#: Conflictos de una cuenta con el resto de la cartera: el órgano ya es de otra
-#: cuenta, el nombre ya lo usa otra, o se quiere dejar una cuenta sin órganos.
-#: Los tres son 409 con un mensaje que nombra el conflicto.
-_CONFLICTO_DE_CUENTA = (OrganoEnOtraCuentaError, CuentaNombreOcupadoError, UltimoOrganoError)
 
 _NO_EXISTE = "Esa cuenta no existe en tu organización."
 
@@ -130,12 +112,9 @@ async def get_cuentas(
     ),
     ctx: Principal = Depends(require_any_auth),
 ) -> list[CuentaObjetivo]:
-    try:
-        return await run_db(
-            listar_cuentas, _user_id(ctx), organization_id=organization_id, organo=organo
-        )
-    except _RECHAZO_DE_ORGANIZACION as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(
+        listar_cuentas, _user_id(ctx), organization_id=organization_id, organo=organo
+    )
 
 
 @router.post(
@@ -159,20 +138,15 @@ async def post_cuenta(
     obligaría al cliente a tratar dos casos que para el usuario son el mismo
     —«ya lo sigo»— y el estado final es idéntico.
     """
-    try:
-        return await run_db(
-            crear_cuenta,
-            _user_id(ctx),
-            organo=body.organo,
-            organos=body.organos,
-            nombre=body.nombre,
-            nota=body.nota,
-            organization_id=organization_id,
-        )
-    except _RECHAZO_DE_ORGANIZACION as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except _CONFLICTO_DE_CUENTA as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return await run_db(
+        crear_cuenta,
+        _user_id(ctx),
+        organo=body.organo,
+        organos=body.organos,
+        nombre=body.nombre,
+        nota=body.nota,
+        organization_id=organization_id,
+    )
 
 
 @router.get("/cuentas/resumen", summary="Qué pasa hoy en cada cuenta, en cuatro números")
@@ -182,10 +156,7 @@ async def get_cuentas_resumen(
 ) -> CuentasResumen:
     """Abiertas hoy, última publicación, contratos que vencen y oportunidades
     activas de cada cuenta, con el universo y la ventana de cada cifra."""
-    try:
-        return await run_db(resumen_cuentas, _user_id(ctx), organization_id=organization_id)
-    except _RECHAZO_DE_ORGANIZACION as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(resumen_cuentas, _user_id(ctx), organization_id=organization_id)
 
 
 @router.get(
@@ -199,10 +170,7 @@ async def get_buscar_organos(
 ) -> list[OrganoCandidato]:
     """Un término de menos de tres caracteres devuelve lista vacía, no un 422:
     el campo pregunta en cada tecla, como la paleta de búsqueda."""
-    try:
-        return await run_db(buscar_organos, _user_id(ctx), q, organization_id=organization_id)
-    except _RECHAZO_DE_ORGANIZACION as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(buscar_organos, _user_id(ctx), q, organization_id=organization_id)
 
 
 @router.delete(
@@ -222,12 +190,9 @@ async def delete_organo_seguido(
     expediente, y casarla con el órgano de la cuenta exige plegar, que es cosa
     del servidor.
     """
-    try:
-        ok = await run_db(
-            dejar_de_seguir_organo, _user_id(ctx), organo, organization_id=organization_id
-        )
-    except _RECHAZO_DE_ORGANIZACION as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    ok = await run_db(
+        dejar_de_seguir_organo, _user_id(ctx), organo, organization_id=organization_id
+    )
     if not ok:
         raise HTTPException(status_code=404, detail="Ninguna cuenta sigue ese órgano.")
 
@@ -242,12 +207,7 @@ async def get_ficha_cuenta(
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_any_auth),
 ) -> FichaCuenta:
-    try:
-        ficha = await run_db(
-            ficha_cuenta, _user_id(ctx), cuenta_id, organization_id=organization_id
-        )
-    except _RECHAZO_DE_ORGANIZACION as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    ficha = await run_db(ficha_cuenta, _user_id(ctx), cuenta_id, organization_id=organization_id)
     if ficha is None:
         raise HTTPException(status_code=404, detail=_NO_EXISTE)
     return ficha
@@ -267,20 +227,15 @@ async def patch_cuenta(
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_any_auth),
 ) -> CuentaObjetivo:
-    try:
-        cuenta = await run_db(
-            editar_cuenta,
-            _user_id(ctx),
-            cuenta_id,
-            nombre=body.nombre,
-            nota=body.nota,
-            cambiar_nota="nota" in body.model_fields_set,
-            organization_id=organization_id,
-        )
-    except _RECHAZO_DE_ORGANIZACION as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except _CONFLICTO_DE_CUENTA as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    cuenta = await run_db(
+        editar_cuenta,
+        _user_id(ctx),
+        cuenta_id,
+        nombre=body.nombre,
+        nota=body.nota,
+        cambiar_nota="nota" in body.model_fields_set,
+        organization_id=organization_id,
+    )
     if cuenta is None:
         raise HTTPException(status_code=404, detail=_NO_EXISTE)
     return cuenta
@@ -301,18 +256,13 @@ async def post_organos_de_cuenta(
     ctx: Principal = Depends(require_any_auth),
 ) -> CuentaObjetivo:
     """Todo o nada, e idempotente para los órganos que ya eran de esta cuenta."""
-    try:
-        cuenta = await run_db(
-            anadir_organos,
-            _user_id(ctx),
-            cuenta_id,
-            organos=body.organos,
-            organization_id=organization_id,
-        )
-    except _RECHAZO_DE_ORGANIZACION as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except _CONFLICTO_DE_CUENTA as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    cuenta = await run_db(
+        anadir_organos,
+        _user_id(ctx),
+        cuenta_id,
+        organos=body.organos,
+        organization_id=organization_id,
+    )
     if cuenta is None:
         raise HTTPException(status_code=404, detail=_NO_EXISTE)
     return cuenta
@@ -334,18 +284,13 @@ async def delete_organo_de_cuenta(
 ) -> CuentaObjetivo:
     """Devuelve la cuenta como queda. Quitar el último órgano es un 409: una
     cuenta sin órganos no avisaría de nada, y para eso se deja de seguir."""
-    try:
-        cuenta = await run_db(
-            quitar_organo,
-            _user_id(ctx),
-            cuenta_id,
-            cuenta_organo_id,
-            organization_id=organization_id,
-        )
-    except _RECHAZO_DE_ORGANIZACION as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except _CONFLICTO_DE_CUENTA as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    cuenta = await run_db(
+        quitar_organo,
+        _user_id(ctx),
+        cuenta_id,
+        cuenta_organo_id,
+        organization_id=organization_id,
+    )
     if cuenta is None:
         raise HTTPException(status_code=404, detail="Ese órgano no está en esa cuenta.")
     return cuenta
@@ -362,12 +307,7 @@ async def delete_cuenta(
     ctx: Principal = Depends(require_any_auth),
 ) -> None:
     """Se lleva sus órganos y las etiquetas aplicadas a la cuenta."""
-    try:
-        ok = await run_db(
-            dejar_de_seguir, _user_id(ctx), cuenta_id, organization_id=organization_id
-        )
-    except _RECHAZO_DE_ORGANIZACION as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    ok = await run_db(dejar_de_seguir, _user_id(ctx), cuenta_id, organization_id=organization_id)
     if not ok:
         raise HTTPException(status_code=404, detail=_NO_EXISTE)
 
@@ -380,10 +320,7 @@ async def get_etiquetas(
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_any_auth),
 ) -> list[Etiqueta]:
-    try:
-        return await run_db(listar_etiquetas, _user_id(ctx), organization_id=organization_id)
-    except _RECHAZO_DE_ORGANIZACION as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(listar_etiquetas, _user_id(ctx), organization_id=organization_id)
 
 
 @router.post(
@@ -402,18 +339,13 @@ async def post_etiqueta(
     Dos personas etiquetando a la vez «Q4» quieren la misma etiqueta; un
     conflicto obligaría a una de las dos a resolver algo que no es un problema.
     """
-    try:
-        etiqueta, _creada = await run_db(
-            crear_etiqueta,
-            _user_id(ctx),
-            nombre=body.nombre,
-            color=body.color,
-            organization_id=organization_id,
-        )
-    except EtiquetaLimiteError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except _RECHAZO_DE_ORGANIZACION as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    etiqueta, _creada = await run_db(
+        crear_etiqueta,
+        _user_id(ctx),
+        nombre=body.nombre,
+        color=body.color,
+        organization_id=organization_id,
+    )
     return etiqueta
 
 
@@ -427,12 +359,7 @@ async def delete_etiqueta(
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_any_auth),
 ) -> None:
-    try:
-        ok = await run_db(
-            borrar_etiqueta, _user_id(ctx), etiqueta_id, organization_id=organization_id
-        )
-    except _RECHAZO_DE_ORGANIZACION as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    ok = await run_db(borrar_etiqueta, _user_id(ctx), etiqueta_id, organization_id=organization_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Esa etiqueta no existe en tu organización.")
 
@@ -447,17 +374,14 @@ async def post_aplicar_etiqueta(
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_any_auth),
 ) -> ResultadoEtiquetado:
-    try:
-        aplicada = await run_db(
-            aplicar_etiqueta,
-            _user_id(ctx),
-            etiqueta_id=body.etiqueta_id,
-            objeto_tipo=body.objeto_tipo,
-            objeto_id=body.objeto_id,
-            organization_id=organization_id,
-        )
-    except _RECHAZO_DE_ORGANIZACION as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    aplicada = await run_db(
+        aplicar_etiqueta,
+        _user_id(ctx),
+        etiqueta_id=body.etiqueta_id,
+        objeto_tipo=body.objeto_tipo,
+        objeto_id=body.objeto_id,
+        organization_id=organization_id,
+    )
     return ResultadoEtiquetado(cambiado=aplicada)
 
 
@@ -470,17 +394,14 @@ async def post_quitar_etiqueta(
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_any_auth),
 ) -> ResultadoEtiquetado:
-    try:
-        quitada = await run_db(
-            quitar_etiqueta,
-            _user_id(ctx),
-            etiqueta_id=body.etiqueta_id,
-            objeto_tipo=body.objeto_tipo,
-            objeto_id=body.objeto_id,
-            organization_id=organization_id,
-        )
-    except _RECHAZO_DE_ORGANIZACION as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    quitada = await run_db(
+        quitar_etiqueta,
+        _user_id(ctx),
+        etiqueta_id=body.etiqueta_id,
+        objeto_tipo=body.objeto_tipo,
+        objeto_id=body.objeto_id,
+        organization_id=organization_id,
+    )
     return ResultadoEtiquetado(cambiado=quitada)
 
 
@@ -501,14 +422,11 @@ async def post_etiquetas_por_objeto(
     Doscientos `id_externo` de PLACSP no caben cómodamente en una query
     string, y meterlos ahí además los dejaría en los logs de acceso.
     """
-    try:
-        agrupado = await run_db(
-            etiquetas_de,
-            _user_id(ctx),
-            objeto_tipo=objeto_tipo,
-            objeto_ids=list(objeto_ids),
-            organization_id=organization_id,
-        )
-    except _RECHAZO_DE_ORGANIZACION as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    agrupado = await run_db(
+        etiquetas_de,
+        _user_id(ctx),
+        objeto_tipo=objeto_tipo,
+        objeto_ids=list(objeto_ids),
+        organization_id=organization_id,
+    )
     return EtiquetasPorObjeto(por_objeto=agrupado)

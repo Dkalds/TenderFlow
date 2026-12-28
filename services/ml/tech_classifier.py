@@ -97,7 +97,6 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
@@ -152,9 +151,6 @@ _LABEL_SOURCES: tuple[tuple[str, str], ...] = (
 
 #: Separador opcional ``TECNOLOGIA:score`` dentro de ``tecnologia_llm``.
 _LLM_SCORE_SEP = ":"
-
-#: Nº mínimo de keywords presentes para que el tier ``rules`` clasifique.
-_RULES_MIN_KEYWORDS = 1
 
 #: Por debajo de esto no hay val/test fiables y se entrena con todo.
 _MIN_ROWS_FOR_SPLIT = 50
@@ -256,25 +252,6 @@ def _tiene_etiqueta(value: Any) -> bool:  # Any: celda cruda de pandas (str/None
     return not (isinstance(value, float) and math.isnan(value))
 
 
-def _llm_min_score() -> float:
-    """Umbral de score bajo el cual una etiqueta LLM no se considera fiable.
-
-    ``ML_TECH_LLM_MIN_SCORE`` no existe todavía en ``config/settings.py``; hasta
-    que exista se reutiliza ``PLIEGO_TECH_MIN_SCORE``, que es el corte con el
-    que la señal LLM ya se fusiona en ``services/tech_signal.py``.
-    """
-    crudo: object = getattr(settings, "ML_TECH_LLM_MIN_SCORE", None)
-    if crudo is None:
-        crudo = getattr(settings, "PLIEGO_TECH_MIN_SCORE", 0.5)
-    if isinstance(crudo, int | float | str):
-        try:
-            return float(crudo)
-        except ValueError:
-            pass
-    log.warning("tech_classifier.llm_min_score_invalido", valor=repr(crudo))
-    return 0.5
-
-
 def _clean_llm_csv(value: Any, min_score: float) -> str:  # Any: celda cruda de pandas
     """Normaliza ``tecnologia_llm`` a un CSV simple filtrando por score.
 
@@ -302,16 +279,6 @@ def _clean_llm_csv(value: Any, min_score: float) -> str:  # Any: celda cruda de 
         else:
             out.append(item)
     return ",".join(out)
-
-
-def _keywords_con_etiqueta(value: Any) -> bool:  # Any: celda cruda de pandas
-    """¿Daría la columna de keywords algún positivo en la matriz de etiquetas?
-
-    Mismo parser que ``_build_multilabel_dataset``: una etiqueta que el modelo
-    no conoce no produciría ningún positivo, así que no hay nada que el LLM
-    contradiga.
-    """
-    return bool(_parse_tecnologia_csv(value))
 
 
 def _resolver_label_column(df: pd.DataFrame) -> LabelResolution:
@@ -352,10 +319,11 @@ def _resolver_label_column(df: pd.DataFrame) -> LabelResolution:
     if not presentes:
         return LabelResolution(df=df, column="", circular=False, counts={})
 
-    independientes = [col for col, _ in presentes if col != _LABEL_COL_KEYWORDS]
-    if not independientes:
+    counts = dict.fromkeys(("human", "llm", "keywords", "sin_etiqueta", "conflicto"), 0)
+    if presentes == [(_LABEL_COL_KEYWORDS, "keywords")]:
         # Sólo keywords: el modelo aprenderá el regex que ve el mismo texto.
-        n = int(sum(1 for v in df[_LABEL_COL_KEYWORDS] if _tiene_etiqueta(v)))
+        n = sum(_tiene_etiqueta(v) for v in df[_LABEL_COL_KEYWORDS])
+        counts |= {"keywords": n, "sin_etiqueta": len(df) - n}
         log.warning(
             "tech_classifier.circular_labels",
             label_column=_LABEL_COL_KEYWORDS,
@@ -368,27 +336,8 @@ def _resolver_label_column(df: pd.DataFrame) -> LabelResolution:
                 "'tecnologia_llm' para romper la circularidad."
             ),
         )
-        return LabelResolution(
-            df=df,
-            column=_LABEL_COL_KEYWORDS,
-            circular=True,
-            counts={
-                "human": 0,
-                "llm": 0,
-                "keywords": n,
-                "sin_etiqueta": len(df) - n,
-                "conflicto": 0,
-            },
-        )
+        return LabelResolution(df=df, column=_LABEL_COL_KEYWORDS, circular=True, counts=counts)
 
-    min_score = _llm_min_score()
-    counts: dict[str, int] = {
-        "human": 0,
-        "llm": 0,
-        "keywords": 0,
-        "sin_etiqueta": 0,
-        "conflicto": 0,
-    }
     # ``None`` = fila excluida: conflicto LLM/keywords o sin etiqueta (docstring).
     resueltas: list[str | None] = []
     juzgadas: list[bool] = []
@@ -397,11 +346,15 @@ def _resolver_label_column(df: pd.DataFrame) -> LabelResolution:
             raw = row.get(col)
             if not _tiene_etiqueta(raw):
                 continue
-            etiqueta = _clean_llm_csv(raw, min_score) if origen == "llm" else str(raw)
+            etiqueta = (
+                _clean_llm_csv(raw, settings.ML_TECH_LLM_MIN_SCORE) if origen == "llm" else str(raw)
+            )
+            # Mismo parser que ``_build_multilabel_dataset``: una keyword que el
+            # modelo no conoce no daría ningún positivo que el LLM contradiga.
             if (
                 origen == "llm"
                 and not etiqueta
-                and _keywords_con_etiqueta(row.get(_LABEL_COL_KEYWORDS))
+                and _parse_tecnologia_csv(row.get(_LABEL_COL_KEYWORDS))
             ):
                 resueltas.append(None)
                 counts["conflicto"] += 1
@@ -533,60 +486,15 @@ def _split_indices(
         return _Split(train, val, test, False, f"stratify_failed: {exc.__class__.__name__}")
 
 
-@dataclass(frozen=True)
-class _TrainConfig:
-    """Umbrales y regularización leídos de ``settings`` una sola vez al entrenar."""
-
-    min_ready: int
-    min_fragile: int
-    fragile_c: float
-    fragile_min_precision: float
-    default_threshold: float
-
-    @classmethod
-    def desde_settings(cls) -> _TrainConfig:
-        return cls(
-            min_ready=int(getattr(settings, "ML_TECH_MIN_POS_READY", 50)),
-            min_fragile=int(getattr(settings, "ML_TECH_MIN_POS_FRAGILE", 20)),
-            fragile_c=float(getattr(settings, "ML_TECH_FRAGILE_C", 0.3)),
-            fragile_min_precision=float(getattr(settings, "ML_TECH_FRAGILE_MIN_PRECISION", 0.70)),
-            default_threshold=float(getattr(settings, "ML_TECH_DEFAULT_THRESHOLD", 0.50)),
-        )
-
-
-def _resolver_entrenamiento_etiquetas(
-    df: pd.DataFrame, label_column: str | None
-) -> LabelResolution | None:
-    """Resuelve la columna de etiquetas (explícita o automática); ``None`` si falta."""
-    if label_column is not None:
-        if label_column not in df.columns:
-            return None
-        circular = label_column == _LABEL_COL_KEYWORDS
-        if circular:
-            log.warning(
-                "tech_classifier.circular_labels",
-                label_column=label_column,
-                motivo="label_column='tecnologia' es la salida de matches_technology()",
-            )
-        return LabelResolution(df=df, column=label_column, circular=circular, counts={})
-    resolution = _resolver_label_column(df)
-    return resolution if resolution.column else None
-
-
 def _elegir_umbral_val(
-    proba_val: _NDArray | None,
-    y_val: _NDArray,
-    *,
-    tier: str,
-    cfg: _TrainConfig,
-    label: str,
+    proba_val: _NDArray | None, y_val: _NDArray, *, tier: str, label: str
 ) -> tuple[float, float | None]:
     """Elige el umbral óptimo sobre validación (nunca sobre test) y devuelve ``(thr, f1_val)``."""
     import numpy as np
     from sklearn.metrics import f1_score, precision_recall_curve
 
-    chosen_threshold = cfg.default_threshold
-    if proba_val is None or len(y_val) == 0 or len(set(y_val)) < 2:
+    chosen_threshold = settings.ML_TECH_DEFAULT_THRESHOLD
+    if proba_val is None:
         log.warning(
             "tech_classifier.threshold_sin_validacion",
             label=label,
@@ -602,7 +510,7 @@ def _elegir_umbral_val(
         f1_vals = 2 * p_arr * r_arr / (p_arr + r_arr + 1e-9)
         if tier == _TIER_FRAGILE:
             # Priorizar precisión sobre recall en tier frágil
-            valid = p_arr >= cfg.fragile_min_precision
+            valid = p_arr >= settings.ML_TECH_FRAGILE_MIN_PRECISION
             if valid.any():
                 f1_vals[~valid] = -1.0
                 best = int(np.argmax(f1_vals))
@@ -641,7 +549,7 @@ class TechnologyClassifier:
 
     # ── Entrenamiento ─────────────────────────────────────────────────────
 
-    def train(self, df: pd.DataFrame, *, label_column: str | None = None) -> dict[str, Any]:
+    def train(self, df: pd.DataFrame) -> dict[str, Any]:
         """Entrena un binario calibrado por tecnología.
 
         Args:
@@ -652,9 +560,6 @@ class TechnologyClassifier:
                 ``tecnologia`` (keywords) es el último recurso y dispara un
                 WARNING porque la escribe el mismo regex que ve el texto.
                 Opcionalmente: ``cpv`` e ``importe``.
-            label_column: Fuerza la columna de etiquetas y salta la resolución
-                automática. Pasar ``"tecnologia"`` es explícitamente circular y
-                también avisa.
 
         Returns:
             Métricas globales y desglose ``per_tech``. Las de ``per_tech`` son
@@ -664,8 +569,8 @@ class TechnologyClassifier:
         """
         import numpy as np
 
-        resolution = _resolver_entrenamiento_etiquetas(df, label_column)
-        if resolution is None:
+        resolution = _resolver_label_column(df)
+        if not resolution.column:
             return {"error": "missing_tecnologia_column"}
 
         texts, Y, positives = _build_multilabel_dataset(
@@ -675,7 +580,6 @@ class TechnologyClassifier:
         if n_rows < 20:
             return {"error": "insufficient_data", "n_samples": n_rows}
 
-        cfg = _TrainConfig.desde_settings()
         split = _split_indices(Y, juzgadas=resolution.juzgadas, random_state=42)
         X_train = [texts[i] for i in split.train]
         X_val = [texts[i] for i in split.val]
@@ -699,7 +603,6 @@ class TechnologyClassifier:
                 X_train=X_train,
                 X_val=X_val,
                 X_test=X_test,
-                cfg=cfg,
             )
             if y_pred_col is not None:
                 Y_pred_test[:, j] = y_pred_col
@@ -763,7 +666,6 @@ class TechnologyClassifier:
         X_train: list[str],
         X_val: list[str],
         X_test: list[str],
-        cfg: _TrainConfig,
     ) -> tuple[_NDArray | None, dict[str, object]]:
         """Entrena, calibra umbral y evalúa una etiqueta (o la degrada a ``rules``)."""
         import numpy as np
@@ -773,19 +675,18 @@ class TechnologyClassifier:
         y_val = y[split.val] if len(split.val) else np.array([], dtype=np.int8)
         y_test = y[split.test] if len(split.test) else np.array([], dtype=np.int8)
 
-        fragile = n_pos < cfg.min_ready
+        fragile = n_pos < settings.ML_TECH_MIN_POS_READY
         tier = _TIER_FRAGILE if fragile else _TIER_ML_READY
-        if n_pos < cfg.min_fragile:
+        pocos = n_pos < settings.ML_TECH_MIN_POS_FRAGILE
+        if pocos or len(set(y_train)) < 2:
+            motivo = "fallback_keywords" if pocos else "train_single_class"
             return self._evaluar_tier_rules(
-                label, n_pos=n_pos, motivo="fallback_keywords", X_test=X_test, y_test=y_test
-            )
-        if len(set(y_train)) < 2:
-            return self._evaluar_tier_rules(
-                label, n_pos=n_pos, motivo="train_single_class", X_test=X_test, y_test=y_test
+                label, n_pos=n_pos, motivo=motivo, X_test=X_test, y_test=y_test
             )
 
+        fragile_c = settings.ML_TECH_FRAGILE_C
         try:
-            pipe = _make_tech_pipeline(fragile=fragile, fragile_c=cfg.fragile_c)
+            pipe = _make_tech_pipeline(fragile=fragile, fragile_c=fragile_c)
             pipe.fit(X_train, y_train)
         except Exception as exc:
             log.warning("tech_classifier.fit_failed", label=label, tier=tier, error=str(exc))
@@ -798,17 +699,10 @@ class TechnologyClassifier:
             )
 
         cv_f1_mean, cv_f1_std = self._cv_f1(
-            X_train,
-            y_train,
-            n_pos=n_pos,
-            fragile=fragile,
-            fragile_c=cfg.fragile_c,
-            label=label,
+            X_train, y_train, n_pos=n_pos, fragile=fragile, fragile_c=fragile_c, label=label
         )
-        proba_val = pipe.predict_proba(X_val)[:, 1] if len(y_val) and len(set(y_val)) >= 2 else None
-        chosen_threshold, f1_val = _elegir_umbral_val(
-            proba_val, y_val, tier=tier, cfg=cfg, label=label
-        )
+        proba_val = pipe.predict_proba(X_val)[:, 1] if len(set(y_val)) >= 2 else None
+        chosen_threshold, f1_val = _elegir_umbral_val(proba_val, y_val, tier=tier, label=label)
 
         self._models[label] = pipe
         self._thresholds[label] = chosen_threshold
@@ -831,7 +725,7 @@ class TechnologyClassifier:
             # Lo servido aprende también de validación y test, que con
             # ``juzgadas`` son el 40 % de las etiquetas del LLM. Umbral y
             # métricas son los del ajuste de arriba, que no vio esas filas.
-            self._models[label] = _make_tech_pipeline(fragile=fragile, fragile_c=cfg.fragile_c)
+            self._models[label] = _make_tech_pipeline(fragile=fragile, fragile_c=fragile_c)
             self._models[label].fit(X, y)
 
         entry: dict[str, object] = {
@@ -950,8 +844,6 @@ class TechnologyClassifier:
             cross_val_score,
         )
 
-        if len(set(y_train)) < 2:
-            return None, None
         splitter: Any
         if n_pos >= 30:
             splitter = StratifiedKFold(n_splits=3, shuffle=True, random_state=42)
@@ -1046,29 +938,6 @@ class TechnologyClassifier:
 
     # ── Predicción ────────────────────────────────────────────────────────
 
-    def _score_one(self, augmented_text: str) -> dict[str, float]:
-        """Calcula score por tecnología (modelo o fallback rules)."""
-        scores: dict[str, float] = {}
-        for label in self.labels:
-            tier = self._tier.get(label, _TIER_RULES)
-            if tier == _TIER_RULES:
-                scores[label] = _keyword_fallback_score(
-                    augmented_text, self._fallback_keywords.get(label, [])
-                )
-            else:
-                pipe = self._models.get(label)
-                if pipe is None:
-                    scores[label] = 0.0
-                    continue
-                try:
-                    scores[label] = float(pipe.predict_proba([augmented_text])[0][1])
-                except Exception:
-                    # Sin esto, un pipeline roto puntúa 0.0 y es indistinguible
-                    # de «esta tecnología no aparece en el texto».
-                    log.warning("tech_classifier_predict_failed", label=label, exc_info=True)
-                    scores[label] = 0.0
-        return scores
-
     def _corroborar(
         self, scores: dict[str, float], thresholds: dict[str, float], augmented_text: str
     ) -> dict[str, float]:
@@ -1123,12 +992,8 @@ class TechnologyClassifier:
         """
         kws = self._fallback_keywords.get(label, [])
         if not kws:
-            return float(getattr(settings, "ML_TECH_DEFAULT_THRESHOLD", 0.50))
-        try:
-            k = int(getattr(settings, "ML_TECH_RULES_MIN_KEYWORDS", _RULES_MIN_KEYWORDS))
-        except (TypeError, ValueError):
-            k = _RULES_MIN_KEYWORDS
-        k = max(1, min(k, len(kws)))
+            return settings.ML_TECH_DEFAULT_THRESHOLD
+        k = max(1, min(settings.ML_TECH_RULES_MIN_KEYWORDS, len(kws)))
         return (k - 0.5) / len(kws)
 
     def _threshold_for(self, label: str) -> float:
@@ -1166,35 +1031,13 @@ class TechnologyClassifier:
                "principal": label_or_none, "max_proba": float,
                "thresholds": {label: thr}, "low_confidence_techs": [label, ...]}``
         """
-        if not self._trained:
-            raise RuntimeError("TechnologyClassifier no entrenado.")
-        augmented = _augment_text(preparar_texto_tecnologia(text), cpv=cpv, importe=importe)
-        thresholds = {lbl: self._threshold_for(lbl) for lbl in self.labels}
-        scores = self._corroborar(self._score_one(augmented), thresholds, augmented)
-        predicted = [lbl for lbl in self.labels if scores.get(lbl, 0.0) >= thresholds[lbl]]
-        predicted.sort(key=lambda lbl: scores.get(lbl, 0.0), reverse=True)
-        if predicted:
-            principal: str | None = predicted[0]
-            max_proba = scores.get(predicted[0], 0.0)
-        else:
-            principal = None
-            # max sobre todos los labels (informativo aunque no pase threshold)
-            max_proba = max(scores.values()) if scores else 0.0
-        low_conf = [lbl for lbl in predicted if self._tier.get(lbl) == _TIER_FRAGILE]
-        return {
-            "scores": scores,
-            "predicted": predicted,
-            "principal": principal,
-            "max_proba": float(max_proba),
-            "thresholds": thresholds,
-            "low_confidence_techs": low_conf,
-        }
+        return self.predict_batch([{"text": text, "cpv": cpv, "importe": importe}])[0]
 
     def predict_batch(
         self,
         items: list[dict[str, Any]],
     ) -> list[dict[str, Any]]:
-        """Versión vectorizada de ``predict_one``.
+        """:meth:`predict_one` para una lista: cada modelo puntúa el lote de una vez.
 
         Args:
             items: Lista de dicts con ``text`` (obligatorio), ``cpv`` y
@@ -1231,6 +1074,8 @@ class TechnologyClassifier:
                     proba = pipe.predict_proba(augmented)
                     per_label_scores[label] = [float(p[1]) for p in proba]
                 except Exception:
+                    # Sin esto, un pipeline roto puntúa 0.0 y es indistinguible
+                    # de «esta tecnología no aparece en el texto».
                     log.warning(
                         "tech_classifier_predict_batch_failed", label=label, n=n, exc_info=True
                     )
@@ -1247,21 +1092,20 @@ class TechnologyClassifier:
                 key=lambda lbl: scores[lbl],
                 reverse=True,
             )
-            if predicted:
-                principal: str | None = predicted[0]
-                max_proba = scores[predicted[0]]
-            else:
-                principal = None
-                max_proba = max(scores.values()) if scores else 0.0
-            low_conf = [lbl for lbl in predicted if self._tier.get(lbl) == _TIER_FRAGILE]
+            principal = predicted[0] if predicted else None
             results.append(
                 {
                     "scores": scores,
                     "predicted": predicted,
                     "principal": principal,
-                    "max_proba": float(max_proba),
+                    # Sin ninguna sobre su umbral, el máximo de todas (informativo).
+                    "max_proba": scores[principal]
+                    if principal
+                    else max(scores.values(), default=0.0),
                     "thresholds": thresholds,
-                    "low_confidence_techs": low_conf,
+                    "low_confidence_techs": [
+                        lbl for lbl in predicted if self._tier.get(lbl) == _TIER_FRAGILE
+                    ],
                 }
             )
         return results

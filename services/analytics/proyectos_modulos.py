@@ -33,6 +33,7 @@ from config.keywords import (
 )
 from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
 from observability.logging import get_logger
+from services.analytics._comun import to_repo_filters
 from services.classification import cpv_label, estado_label
 from services.precalculo import Precalculo
 
@@ -243,14 +244,6 @@ class ProyectosModulosResult(BaseModel):
     cpv: list[CpvEntry] = Field(default_factory=list)
 
 
-def _to_repo_filters(filters: ProyectosModulosFilters) -> LicitacionesFilters:
-    return LicitacionesFilters(
-        fecha_desde=filters.fecha_desde.isoformat() if filters.fecha_desde else None,
-        fecha_hasta=filters.fecha_hasta.isoformat() if filters.fecha_hasta else None,
-        tecnologia=filters.tecnologia,
-    )
-
-
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
@@ -269,22 +262,16 @@ def _el_que_mas_crece(windows: dict[str, tuple[int, int]]) -> tuple[str, float, 
     las que tienen al menos dos este año: una sola mención que sale de cero
     ganaría siempre.
     """
-    act = {clave: n_act for clave, (n_act, _n_prev) in windows.items() if n_act > 0}
-    if not act:
+    crecimientos = [
+        (clave, _YOY_NUEVO if n_prev == 0 else (n_act - n_prev) / n_prev * 100, n_act)
+        for clave, (n_act, n_prev) in windows.items()
+        if n_act > 0
+    ]
+    if not crecimientos:
         return None
-    candidates = {clave: n for clave, n in act.items() if n >= 2} or act
-
-    best: str | None = None
-    best_growth = -1e18
-    best_n = 0
-    for clave, n_act in candidates.items():
-        n_prev = windows[clave][1]
-        growth = _YOY_NUEVO if n_prev == 0 else (n_act - n_prev) / n_prev * 100
-        if growth > best_growth or (growth == best_growth and n_act > best_n):
-            best_growth, best, best_n = growth, clave, n_act
-    if best is None:
-        return None
-    return best, round(float(best_growth), 1), int(best_n)
+    candidates = [c for c in crecimientos if c[2] >= 2] or crecimientos
+    clave, crecimiento, n_act = max(candidates, key=lambda c: c[1:])
+    return clave, round(float(crecimiento), 1), int(n_act)
 
 
 def _top_modulo_yoy(repo_filters: LicitacionesFilters) -> TopModuloYoY | None:
@@ -364,7 +351,7 @@ def get_proyectos_modulos(filters: ProyectosModulosFilters) -> ProyectosModulosR
 
 def _calcular_proyectos_modulos(filters: ProyectosModulosFilters) -> ProyectosModulosResult:
     log.info("analytics_proyectos_modulos_start", filters=filters.model_dump(exclude_none=True))
-    repo_filters = _to_repo_filters(filters)
+    repo_filters = to_repo_filters(filters)
 
     familias, total_con_familia, importe_con_familia = _familias(repo_filters)
     menciones_familia = sum(e.count for e in familias)

@@ -34,9 +34,8 @@ Degradación visible
 -------------------
 Cuando el artefacto de la versión activa no se puede resolver, la API sigue
 sirviendo lo que tenga a mano en vez de caerse — pero eso deja de ser un
-detalle enterrado en un log: :func:`classifier_degradation` publica el motivo y
-``SAPClassifier.explain`` lo adjunta al ``warning`` de su respuesta, que es
-donde lo ve quien consume ``/explain``.
+detalle enterrado en un log: ``SAPClassifier.explain`` adjunta el motivo al
+``warning`` de su respuesta, que es donde lo ve quien consume ``/explain``.
 """
 
 from __future__ import annotations
@@ -55,15 +54,9 @@ log = get_logger(__name__)
 
 MODEL_NAME = "sap_classifier"
 
-# Motivos de degradación publicados por :func:`classifier_degradation`.
-# ``None`` = se está sirviendo el artefacto de la versión activa del registry.
-DEGRADACION_SIN_VERSION_ACTIVA = "sin_version_activa"
-DEGRADACION_REGISTRY_ILEGIBLE = "registry_ilegible"
-
 _lock = threading.Lock()
 _cached: SAPClassifier | None = None
 _loaded_at: float = 0.0
-_degradado: str | None = None
 
 
 def _ttl_seconds() -> float:
@@ -100,12 +93,12 @@ def _cargar() -> tuple[SAPClassifier, str | None]:
     try:
         artefacto = _resolve_artifact(MODEL_NAME)
         if artefacto is None:
-            degradado = DEGRADACION_SIN_VERSION_ACTIVA
+            degradado = "sin_version_activa"
     except ModelArtifactMismatch:
         raise
     except Exception as exc:
         log.warning("classifier_cache_resolver_failed", error=str(exc))
-        degradado = DEGRADACION_REGISTRY_ILEGIBLE
+        degradado = "registry_ilegible"
 
     clf = SAPClassifier.load(artefacto)
     if artefacto is not None:
@@ -123,38 +116,27 @@ def get_classifier() -> SAPClassifier:
     que llega, y es exactamente lo que se quiere frente a dos cargas paralelas
     del mismo artefacto en un contenedor con memoria contada.
     """
-    global _cached, _loaded_at, _degradado
+    global _cached, _loaded_at
     with _lock:
         ttl = _ttl_seconds()
         expired = ttl > 0 and (time.monotonic() - _loaded_at) >= ttl
         if _cached is None or expired:
-            _cached, _degradado = _cargar()
+            _cached, degradado = _cargar()
             _loaded_at = time.monotonic()
             log.info(
                 "classifier_cache_loaded",
                 reason="expired" if expired else "cold",
-                degradado=_degradado,
+                degradado=degradado,
             )
         return _cached
 
 
-def classifier_degradation() -> str | None:
-    """Por qué lo servido NO es el artefacto de la versión activa (o ``None``).
-
-    Se lee **sin** forzar una carga: quien no haya pedido todavía el
-    clasificador no debe pagar un ``joblib.load`` por preguntar.
-    """
-    with _lock:
-        return _degradado
-
-
 def invalidate_classifier_cache() -> None:
     """Fuerza la recarga en la siguiente petición (tras activar otra versión)."""
-    global _cached, _loaded_at, _degradado
+    global _cached, _loaded_at
     with _lock:
         was_loaded = _cached is not None
         _cached = None
         _loaded_at = 0.0
-        _degradado = None
     if was_loaded:
         log.info("classifier_cache_invalidated")

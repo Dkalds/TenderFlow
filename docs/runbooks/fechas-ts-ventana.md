@@ -49,11 +49,10 @@ dejar de permitir. Todas las formas vistas las traduce
    después del backfill). Segundos. Si falla por `lock_timeout`, hay una
    consulta larga sobre alguna de las seis tablas: esperar y reintentar, no
    subir el timeout.
-3. **Despliegue** del código de la rama. La escritura dual se enciende sola:
-   `db/upsert.py` pregunta al catálogo en cada chunk si existen las sombras de
-   `licitaciones` y, si existen, las escribe. Desplegar antes que la migración
-   también es seguro (sin columnas, el upsert es el de siempre). Los triggers de
-   las demás tablas funcionan desde el paso 2 sin desplegar nada.
+3. **Despliegue** del código de la rama, siempre **después** de la migración:
+   `db/upsert.py` escribe las sombras de `licitaciones` en cada chunk y sin las
+   columnas falla. Los triggers de las demás tablas funcionan desde el paso 2
+   sin desplegar nada.
 4. **Backfill:**
 
    ```bash
@@ -110,8 +109,8 @@ dejar de permitir. Todas las formas vistas las traduce
   la columna de texto byte a byte.
 - Índice: `alembic downgrade v159_fechas_ts_sombra`.
 - Columnas y triggers: `alembic downgrade v158_domain_events_pscp_rekey`
-  (`DROP TRIGGER`, `DROP FUNCTION`, `DROP COLUMN`: solo catálogo). El upsert deja
-  de escribir las sombras en su siguiente chunk sin reinicio.
+  (`DROP TRIGGER`, `DROP FUNCTION`, `DROP COLUMN`: solo catálogo). Antes hay que
+  desplegar un código que no escriba las sombras: el upsert las escribe siempre.
 
 ## Fase 2 (no es de esta ventana)
 

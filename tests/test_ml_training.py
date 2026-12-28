@@ -209,8 +209,9 @@ class TestTrainFromDb:
         from services.ml.classifier_training import etiquetar_dataset_sap
 
         df = etiquetar_dataset_sap(pd.DataFrame(self._filas(224, 776)), [])
+        assert len(df) == 1000
         # No lanza: es el criterio de aceptación de S6.1.
-        assert len(validate_training_data(df)) == 1000
+        validate_training_data(df)
 
     def test_feedback_humano_sobrescribe_la_etiqueta_base(self) -> None:
         import pandas as pd

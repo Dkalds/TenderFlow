@@ -62,7 +62,7 @@ def test_devuelve_el_contrato_como_queda_tras_guardar(
             relicitacion_hasta="2027-03-30",
         )
 
-    monkeypatch.setattr("api.routes.pursuits.fijar_fecha_fin", _fijar)
+    monkeypatch.setattr("api.routes._pursuits_cartera.fijar_fecha_fin", _fijar)
 
     respuesta = client.patch(_RUTA, params={"organization_id": 7}, json={"fecha_fin": "2027-06-30"})
 
@@ -90,7 +90,7 @@ def test_cada_fallo_tiene_su_codigo(
     def _falla(*_a: object, **_k: object) -> ContratoCartera:
         raise fallo
 
-    monkeypatch.setattr("api.routes.pursuits.fijar_fecha_fin", _falla)
+    monkeypatch.setattr("api.routes._pursuits_cartera.fijar_fecha_fin", _falla)
 
     respuesta = client.patch(_RUTA, json={"fecha_fin": "2027-06-30"})
 
@@ -112,7 +112,9 @@ def test_un_cuerpo_que_no_es_una_fecha_no_llega_al_servicio(
 ) -> None:
     """El origen no se elige: una fecha puesta por esta ruta es ``manual``."""
     llamado: list[bool] = []
-    monkeypatch.setattr("api.routes.pursuits.fijar_fecha_fin", lambda *a, **k: llamado.append(True))
+    monkeypatch.setattr(
+        "api.routes._pursuits_cartera.fijar_fecha_fin", lambda *a, **k: llamado.append(True)
+    )
 
     assert client.patch(_RUTA, json=cuerpo).status_code == 422
     assert llamado == []

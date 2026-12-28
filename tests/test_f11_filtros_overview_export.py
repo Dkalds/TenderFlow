@@ -118,11 +118,11 @@ def test_la_consulta_del_export_aplica_los_tres(monkeypatch: pytest.MonkeyPatch)
     LicitacionRepository().fetch_for_pdf(
         importe_min=10.0, importe_max=20.0, provincia="Madrid", procedimiento="06", limit=5
     )
-    assert "importe >= %s" in conexion.sql
-    assert "importe <= %s" in conexion.sql
-    assert "provincia IN (%s)" in conexion.sql
-    assert "COALESCE(NULLIF(ltrim(trim(procedimiento), '0'), ''), '0') IN (%s)" in conexion.sql
-    assert conexion.params == [10.0, 20.0, "Madrid", "6", 5]
+    assert "licitaciones.importe >= %s" in conexion.sql
+    assert "licitaciones.importe <= %s" in conexion.sql
+    assert "licitaciones.provincia = %s" in conexion.sql
+    assert "ltrim(trim(licitaciones.procedimiento)" in conexion.sql
+    assert [p for p in conexion.params if p not in ("", "0", 0)] == [10.0, 20.0, "Madrid", "6", 5]
 
 
 def test_el_export_aplica_solo_abiertas_y_la_ventana_de_cierre(
@@ -146,7 +146,7 @@ def test_el_export_aplica_solo_abiertas_y_la_ventana_de_cierre(
     assert "licitaciones.estado" in conexion.sql
     assert "fecha_limite" in conexion.sql
     # La cota superior es exclusiva del día siguiente, como en el listado.
-    assert conexion.params == ["2026-11-09", "2026-11-11", 5]
+    assert conexion.params[-3:] == ["2026-11-09", "2026-11-11", 5]
 
 
 def test_el_csv_tambien_los_respeta() -> None:

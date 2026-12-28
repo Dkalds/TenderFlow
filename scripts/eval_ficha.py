@@ -45,7 +45,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
@@ -58,6 +57,7 @@ if str(_RAIZ_REPO) not in sys.path:
     sys.path.insert(0, str(_RAIZ_REPO))
 
 from llm.client import DEFAULT_MODEL  # noqa: E402
+from scripts.eval_rag_generation import _sin_bd  # noqa: E402
 from services.rag.fact_sheet import (  # noqa: E402
     EXTRACTION_VERSION,
     ExtraccionHechos,
@@ -92,22 +92,6 @@ NOMBRE_MINIMOS = "minimos.json"
 EJECUCIONES_DE_BASE = 3
 
 Extractor = Callable[..., ExtraccionHechos]
-
-
-def _sin_bd() -> None:
-    """Deja el proceso sin base de datos: cualquier conexión falla al abrirse.
-
-    Mismo motivo que en ``scripts/eval_rag_generation.py``: lanzado desde el
-    checkout principal, ``DATABASE_URL`` apunta a producción. El eval no la
-    necesita, así que no la tiene.
-    """
-    os.environ["DATABASE_URL"] = ""
-
-    from pydantic import SecretStr
-
-    from config import settings
-
-    settings.DATABASE_URL = SecretStr("")
 
 
 def evaluar(

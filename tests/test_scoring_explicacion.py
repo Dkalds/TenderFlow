@@ -19,7 +19,7 @@ from services.analytics.scoring_explicacion import (
     explicar,
 )
 
-# Todas las banderas que `_score_row` puede emitir hoy, más la que añade F1.4.
+# Todas las banderas que `_puntuar` puede emitir hoy, más la que añade F1.4.
 # Se enumeran a mano —y no se importan— justamente para que añadir una bandera
 # al scoring sin darle texto rompa este fichero.
 FLAGS_DEL_SCORING = (

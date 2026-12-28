@@ -410,7 +410,7 @@ def test_el_registry_puntua_con_el_guard():
 def test_escribir_github_output_una_linea_por_clave(tmp_path, monkeypatch):
     salida = tmp_path / "gh_output"
     monkeypatch.setenv("GITHUB_OUTPUT", str(salida))
-    ml_job._escribir_github_output({"motivo": "a\r\nb", "vacio": ""})
+    ml_job.escribir_salidas({"motivo": "a\r\nb", "vacio": ""})
     assert salida.read_text(encoding="utf-8") == "motivo=a b\nvacio=\n"
 
 

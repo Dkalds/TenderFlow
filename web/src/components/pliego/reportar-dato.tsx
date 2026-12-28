@@ -27,14 +27,14 @@ import { cn, formatDateTime } from "@/lib/utils";
  */
 const MAX_COMENTARIO = 2000;
 
-export function ReportarDatoBoton({ licitacionId, className }: { licitacionId: string; className?: string }) {
+export function ReportarDatoBoton({ licitacionId }: { licitacionId: string }) {
   const [abierto, setAbierto] = React.useState(false);
   return (
     <>
       <button
         type="button"
         onClick={() => setAbierto(true)}
-        className={className ?? buttonVariants({ variant: "outline", size: "sm" })}
+        className={buttonVariants({ variant: "outline", size: "sm" })}
         aria-haspopup="dialog"
       >
         <Flag className="h-3 w-3" aria-hidden="true" />

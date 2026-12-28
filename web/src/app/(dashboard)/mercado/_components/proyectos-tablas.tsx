@@ -9,12 +9,12 @@
  */
 
 import { Panel, PanelTitle } from "@/components/console/panel";
-import { IndicadorOrden } from "@/components/ui/indicador-orden";
+import { CabeceraOrdenable } from "@/components/ui/cabecera-ordenable";
 import { Pista } from "@/components/ui/pista";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CABECERA_COLUMNA, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useSortToggle } from "@/hooks/use-sort-toggle";
-import { cn, formatCurrency, formatNumber } from "@/lib/utils";
+import { formatCurrency, formatNumber } from "@/lib/utils";
 
 import type { Schemas } from "@/lib/api-types";
 import type { FilaCategoria, TipoProyectoRow } from "../_hooks/use-proyectos-modulos-view";
@@ -92,30 +92,17 @@ export function TablaCategorias({
         <Table aria-label={etiqueta}>
           <TableHeader>
             <TableRow>
-              {columnas.map(([clave, label]) => {
-                const activa = sortKey === clave;
-                return (
-                  <TableHead
-                    key={clave}
-                    aria-sort={activa ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
-                    className={cn(clave !== "nombre" && "text-right")}
-                  >
-                    {/* La versal va en el botón: el navegador no se la hereda. */}
-                    <button
-                      type="button"
-                      onClick={() => toggleSort(clave)}
-                      className={cn(
-                        CABECERA_COLUMNA,
-                        "group hover:text-foreground inline-flex items-center gap-1 transition-colors",
-                        activa && "text-foreground",
-                      )}
-                    >
-                      {label}
-                      <IndicadorOrden direccion={activa ? sortDir : null} />
-                    </button>
-                  </TableHead>
-                );
-              })}
+              {columnas.map(([clave, label]) => (
+                <CabeceraOrdenable
+                  key={clave}
+                  columnKey={clave}
+                  label={label}
+                  numeric={clave !== "nombre"}
+                  activeKey={sortKey}
+                  dir={sortDir}
+                  onSort={toggleSort}
+                />
+              ))}
             </TableRow>
           </TableHeader>
           <TableBody>

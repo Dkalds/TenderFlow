@@ -21,12 +21,13 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field, model_validator
 
 from api.concurrency import run_db
 from api.identidad import id_vigente, resolver_id_externo
 from api.pagination import PageParams, pagina
+from api.routes._cabeceras import IdempotencyKeyConRespuesta
 from api.routes.dual_auth import require_any_auth
 from api.tenancy import resolve_organization_ctx
 from db import radar_dismissals
@@ -207,15 +208,7 @@ async def get_dismissals(
 async def post_dismissal(
     body: RadarDismissalBody,
     response: Response,
-    idempotency_key: str | None = Header(
-        default=None,
-        alias="X-Idempotency-Key",
-        max_length=200,
-        description=(
-            "Reintentar con la misma clave devuelve la misma respuesta sin repetir el "
-            "efecto. Caduca según `IDEMPOTENCY_TTL_SECONDS`."
-        ),
-    ),
+    idempotency_key: IdempotencyKeyConRespuesta = None,
     ctx: Principal = Depends(require_any_auth),
 ) -> RadarDismissalsResult:
     # Obligatorio desde v135: la PK del descarte es `(user_id, id_externo)`.

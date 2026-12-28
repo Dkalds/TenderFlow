@@ -6,19 +6,19 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
-import type { PuntoOrgano } from "../../_hooks/use-organos-view";
+import type { PuntoMapaOrgano } from "@/components/charts/organos-charts";
 import { OrganosMapa } from "../organos-mapa";
 
 const dibujados: string[][] = [];
 vi.mock("next/dynamic", () => ({
   default: () =>
-    function GraficoFalso({ puntos }: { puntos: PuntoOrgano[] }) {
+    function GraficoFalso({ puntos }: { puntos: PuntoMapaOrgano[] }) {
       dibujados.push(puntos.map((p) => p.organo));
       return null;
     },
 }));
 
-function punto(organo: string, count: number, importe: number): PuntoOrgano {
+function punto(organo: string, count: number, importe: number): PuntoMapaOrgano {
   return { organo, count, importe, medio: count > 0 ? importe / count : 0, etiqueta: "", seleccionado: false };
 }
 

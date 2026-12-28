@@ -97,10 +97,10 @@ _FILTROS: dict[str, Any] = {
 # ── 1. Listado (rama SA Core) ─────────────────────────────────────────────
 
 
-def _listado(*, q: str | None = None, sort: str | None = None) -> None:
+def _listado(*, sort: str | None = None) -> None:
     from db.repositories.licitaciones import LicitacionRepository
 
-    LicitacionRepository().list_paginated(FiltrosLicitacion(**_FILTROS, q=q), sort=sort)
+    LicitacionRepository().list_paginated(FiltrosLicitacion(**_FILTROS), sort=sort)
 
 
 def test_listado_apagado_no_toca_las_sombras(lectura: Any, sentencias: list[str]) -> None:
@@ -146,34 +146,6 @@ def test_el_orden_se_resuelve_en_cada_llamada(lectura: Any, sentencias: list[str
     _listado(sort="importe")
     assert "ORDER BY licitaciones.importe_num ASC" in sentencias[1]
     assert "ORDER BY licitaciones.importe ASC" in sentencias[3]
-
-
-# ── 1b. Listado (rama FTS) ────────────────────────────────────────────────
-
-
-def test_listado_fts_sigue_el_flag(lectura: Any, sentencias: list[str]) -> None:
-    lectura(False)
-    _listado(q="sap")
-    apagado = list(sentencias)
-    sentencias.clear()
-    lectura(True)
-    _listado(q="sap")
-    encendido = list(sentencias)
-
-    for sql in apagado:
-        assert _sin_sombras(sql), sql
-    assert "l.fecha_publicacion >= %s" in apagado[1]
-    assert "(l.fecha_limite >= '1900' AND l.fecha_limite < '3000')" in apagado[1]
-    assert "SELECT l.id_externo, l.titulo, l.organo_contratacion, l.importe," in apagado[1]
-    assert "ORDER BY l.fecha_publicacion DESC" in apagado[1]
-
-    datos = encendido[1]
-    assert "l.fecha_publicacion_ts >= %s" in datos
-    assert "l.fecha_limite_ts >= %s" in datos
-    assert "l.importe_num >= %s" in datos
-    assert "l.fecha_limite_ts >= TIMESTAMPTZ '1900-01-01 00:00:00+00'" in datos
-    assert "CAST(l.importe_num AS double precision) AS importe" in datos
-    assert "ORDER BY l.fecha_publicacion_ts DESC" in datos
 
 
 # ── 2. Cursor ─────────────────────────────────────────────────────────────

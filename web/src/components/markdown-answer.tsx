@@ -3,7 +3,6 @@
 import * as React from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { cn } from "@/lib/utils";
 
 /** El enlace Markdown a la ficha de un expediente, con el id tal cual a la vista. */
 function enlaceAFicha(id: string): string {
@@ -110,13 +109,6 @@ const COMPONENTES: Components = {
   td: ({ children }) => <td className="border-border border px-2 py-1">{children}</td>,
 };
 
-interface MarkdownAnswerProps {
-  text: string;
-  /** Los `id_externo` de las licitaciones del turno: los únicos que se enlazan. Estable, por el `memo`. */
-  expedientes?: readonly string[];
-  className?: string;
-}
-
 const SIN_EXPEDIENTES: readonly string[] = [];
 
 /**
@@ -131,10 +123,13 @@ const SIN_EXPEDIENTES: readonly string[] = [];
 export const MarkdownAnswer = React.memo(function MarkdownAnswer({
   text,
   expedientes = SIN_EXPEDIENTES,
-  className,
-}: MarkdownAnswerProps) {
+}: {
+  text: string;
+  /** Los `id_externo` de las licitaciones del turno: los únicos que se enlazan. Estable, por el `memo`. */
+  expedientes?: readonly string[];
+}) {
   return (
-    <div className={cn("text-tf-body leading-relaxed", className)}>
+    <div className="text-tf-body leading-relaxed">
       <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={COMPONENTES}>
         {linkifyExpedientes(text, expedientes)}
       </ReactMarkdown>

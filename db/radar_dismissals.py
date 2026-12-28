@@ -226,17 +226,7 @@ def list_detalle(*, user_id: int) -> list[DescarteVigente]:
             f"WHERE user_id = %s AND {VIGENTE_SQL} ORDER BY created_at DESC",
             (user_id,),
         )
-        filas = cur.fetchall()
-        return [
-            {
-                "id_externo": str(row[0]),
-                "hasta": row[1].isoformat() if row[1] is not None else None,
-                "accion": row[2],
-                "score": row[3],
-                "banda": row[4],
-            }
-            for row in filas
-        ]
+        return _follows.a_descartes(cur.fetchall())
 
 
 class PospuestoVencido(TypedDict):

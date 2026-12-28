@@ -149,8 +149,7 @@ def test_agenda_una_keyword_acabada_en_barra_casa_con_la_barra(tmp_db):
 # ── db/repositories/licitaciones.py ─────────────────────────────────────────
 
 # Cada entrada es un camino distinto hasta un LIKE: SA Core (`_base_filters`,
-# `search_advanced`), la rama FTS del listado (`_list_fts`, que arma su propio
-# SQL) y las consultas a mano con `ESCAPE '\'`.
+# `search_advanced`), el listado con texto libre y las consultas a mano con `ESCAPE '\'`.
 _BUSQUEDAS: dict[str, Callable[[Any], set[str]]] = {
     "cursor_q": lambda r: _ids(r.list_cursor(FiltrosLicitacion(q=LITERAL))),
     "cursor_cpv": lambda r: _ids(r.list_cursor(FiltrosLicitacion(cpv=LITERAL))),

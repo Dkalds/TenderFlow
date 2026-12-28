@@ -76,14 +76,9 @@ def test_log_action_writes_hash_chain(tmp_db, monkeypatch):
     log_action("user1", "sess1", "test_action", "detail A")
     log_action("user1", "sess1", "test_action2", "detail B")
 
-    from db.database import get_table_columns
-
     with db_mod.connect_read() as c:
-        cols = set(get_table_columns(c, "audit_log"))
-        has_chain = "prev_hash" in cols and "this_hash" in cols
         rows = c.execute("SELECT prev_hash, this_hash FROM audit_log ORDER BY id ASC").fetchall()
 
-    assert has_chain, "Columnas prev_hash/this_hash no existen en audit_log"
     assert len(rows) == 2
     first_prev, first_hash = rows[0]
     second_prev, _second_hash = rows[1]

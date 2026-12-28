@@ -496,7 +496,6 @@ def promote_if_better(
     metrics: dict[str, Any],
     *,
     name: str = "sap_classifier",
-    n_feedbacks: int | None = None,
     notes: str | None = None,
     models_dir: Path | None = None,
     publicar_como: Path | None = None,
@@ -542,7 +541,6 @@ def promote_if_better(
         clf: ``SAPClassifier`` ya entrenado (se le pide ``save`` y ``predict``).
         metrics: Métricas devueltas por ``clf.train()``.
         name: Nombre en el registry.
-        n_feedbacks: Feedbacks humanos que dispararon el reentrenamiento.
         notes: Nota libre para el registry.
         models_dir: Directorio de los artefactos versionados.
         publicar_como: Ruta base del artefacto que sirve producción. Si el
@@ -604,11 +602,12 @@ def promote_if_better(
     publicado: Path | None = None
     if pasa_el_gate and publicar_como is not None:
         from services.ml.model_artifacts import content_addressed_path
+        from shared.model_integrity import write_checksum
 
         publicado = content_addressed_path(publicar_como, sha)
         publicado.parent.mkdir(parents=True, exist_ok=True)
         publicado.write_bytes(guardado.read_bytes())
-        _escribir_checksum(publicado)
+        write_checksum(publicado)
         log.info("promotion.artefacto_publicado", path=str(publicado), sha256=sha)
         ruta_registrada = publicado
 
@@ -634,7 +633,6 @@ def promote_if_better(
             **{f"golden_consenso_{k}": v for k, v in consenso_dict.items()},
         },
         n_samples=n_samples,
-        n_feedbacks=n_feedbacks,
         notes=notes,
         # Nunca activa: ver el docstring. La activación vive en
         # ``scheduler.jobs.ml_training_run.activar_publicada``.
@@ -678,13 +676,6 @@ def promote_if_better(
         pendiente_de_activar=pasa_el_gate,
         artefacto=str(publicado) if publicado is not None else None,
     )
-
-
-def _escribir_checksum(path: Path) -> None:
-    """Regenera el ``.sha256`` co-ubicado del artefacto publicado."""
-    from shared.model_integrity import write_checksum
-
-    write_checksum(path)
 
 
 __all__ = [

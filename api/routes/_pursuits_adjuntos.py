@@ -24,8 +24,6 @@ from api.routes._pursuits_schemas import (
     TipoAdjuntoOut,
 )
 from api.routes.dual_auth import require_any_auth
-from services.organizations import OrganizationAccessError, OrganizationPermissionError
-from services.pursuits import PursuitNotFoundError
 from shared.identity import Principal
 
 #: Rutas bajo ``/pursuits/adjuntos/*`` (deben declararse antes de ``/pursuits/{pursuit_id}``).
@@ -76,15 +74,12 @@ async def get_adjunto_enlace(
     """
     from services.pursuit_attachments import firmar_descarga, obtener
 
-    try:
-        fila = await run_db(
-            obtener,
-            int(ctx["user_id"]),
-            attachment_id,
-            organization_id=organization_id,
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    fila = await run_db(
+        obtener,
+        int(ctx["user_id"]),
+        attachment_id,
+        organization_id=organization_id,
+    )
     if fila is None:
         raise HTTPException(status_code=404, detail="Adjunto no encontrado.")
 
@@ -125,15 +120,12 @@ async def get_adjunto_descarga(
             detail="El enlace de descarga ha caducado o su firma no es válida.",
         )
 
-    try:
-        resultado = await run_db(
-            descargar,
-            int(ctx["user_id"]),
-            attachment_id,
-            organization_id=organization_id,
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    resultado = await run_db(
+        descargar,
+        int(ctx["user_id"]),
+        attachment_id,
+        organization_id=organization_id,
+    )
     if resultado is None:
         raise HTTPException(status_code=404, detail="Adjunto no encontrado.")
 
@@ -181,8 +173,6 @@ async def put_adjunto_indexable(
             indexable=body.indexable,
             organization_id=organization_id,
         )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except IndexadoRechazado as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except IndexadoNoDisponible as exc:
@@ -207,12 +197,9 @@ async def delete_adjunto(
     """
     from services.pursuit_attachments import borrar
 
-    try:
-        borrado = await run_db(
-            borrar, int(ctx["user_id"]), attachment_id, organization_id=organization_id
-        )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    borrado = await run_db(
+        borrar, int(ctx["user_id"]), attachment_id, organization_id=organization_id
+    )
     if not borrado:
         raise HTTPException(status_code=404, detail="Adjunto no encontrado.")
 
@@ -229,14 +216,7 @@ async def get_pursuit_adjuntos(
     """Adjuntos propios de la oportunidad, recientes primero."""
     from services.pursuit_attachments import listar
 
-    try:
-        filas = await run_db(
-            listar, int(ctx["user_id"]), pursuit_id, organization_id=organization_id
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except PursuitNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    filas = await run_db(listar, int(ctx["user_id"]), pursuit_id, organization_id=organization_id)
     return [PursuitAttachmentOut.model_validate(f) for f in filas]
 
 
@@ -341,8 +321,6 @@ def _errores_de_adjunto() -> Iterator[None]:
     try:
         with errores_de_fichero():
             yield
-    except PursuitNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except PursuitAttachmentExists as exc:
         raise HTTPException(
             status_code=409,

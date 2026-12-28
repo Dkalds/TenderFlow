@@ -18,14 +18,12 @@ from typing import Any
 
 import pytest
 
-from api.routes.search import (
-    SEARCH_SOURCES,
-    SOURCE_FILTROS,
-    SOURCE_FTS,
-    SOURCE_LIKE,
-    SOURCE_RRF,
-    SemanticSearchResponse,
-)
+from api.routes.search import SemanticSearchResponse
+from services.investigador.busqueda import FUENTE_FILTROS as SOURCE_FILTROS
+from services.investigador.busqueda import FUENTE_FUSION as SOURCE_RRF
+from services.investigador.busqueda import FUENTE_LITERAL as SOURCE_LIKE
+from services.investigador.busqueda import FUENTE_TEXTO as SOURCE_FTS
+from services.investigador.busqueda import FUENTES as SEARCH_SOURCES
 
 
 def _doc(id_externo: str, rrf: float) -> dict[str, Any]:

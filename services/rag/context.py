@@ -18,6 +18,7 @@ Ranking frente a la pregunta, en orden de preferencia:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, TypedDict
 
 from db.repositories.documentos import ChunkPliego, DocumentoMeta, DocumentosRepository
@@ -106,16 +107,7 @@ def _select_chunks_pgvector(
     # del umbral el chunk solo entra si sobra presupuesto (relleno documental).
     relevant = [r for r in rows if float(r.get("score") or 0.0) >= _RANK_THRESHOLD]
     ordered = relevant + [r for r in rows if r not in relevant]
-    selected: list[ChunkPliego] = []
-    used = 0
-    for row in ordered:
-        texto = str(row.get("texto") or "").strip()
-        if not texto:
-            continue
-        if len(selected) >= max_chunks or used + len(texto) > max_chars:
-            break
-        selected.append(row)
-        used += len(texto)
+    selected, _ = _select_chunks(ordered, None, max_chars=max_chars, max_chunks=max_chunks)
     # El ranking decide QUÉ entra; el orden documental hace el contexto legible.
     selected.sort(key=lambda c: (c.get("documento_id") or 0, c.get("chunk_index") or 0))
     return selected, len(selected) < len(rows)
@@ -137,7 +129,7 @@ def rank_by_question(question: str, candidates: list[ChunkPliego]) -> list[int]:
 
 
 def _select_chunks(
-    candidates: list[ChunkPliego],
+    candidates: Sequence[ChunkPliego],
     question: str | None,
     *,
     max_chars: int,

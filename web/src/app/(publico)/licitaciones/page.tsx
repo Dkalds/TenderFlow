@@ -3,9 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { hubsOrganoAnunciables, obtenerHubs } from "@/lib/publico-api";
 import { OG_IMAGE_COMPARTIDA, TWITTER_COMPARTIDO } from "@/lib/site";
-import { listaJsonLd, migasJsonLd, serializarJsonLd } from "@/lib/jsonld";
+import { listaJsonLd, migasJsonLd } from "@/lib/jsonld";
 import { rutaHubCcaa } from "@/lib/slug";
 import { cn, formatNumber } from "@/lib/utils";
+import { JsonLd } from "../_components/json-ld";
 import { MapaComunidades } from "../_components/mapa-comunidades";
 import { KICKER, TARJETA_INDICE, TITULO_PAGINA } from "../_components/piel-publica";
 
@@ -70,12 +71,7 @@ export default async function IndiceLicitaciones() {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: serializarJsonLd([migasJsonLd(migas), listaJsonLd("Licitaciones por comunidad autónoma", entradas)]),
-        }}
-      />
+      <JsonLd datos={[migasJsonLd(migas), listaJsonLd("Licitaciones por comunidad autónoma", entradas)]} />
 
       <div className="mx-auto w-full max-w-6xl px-6 py-12">
         <div className="grid items-center gap-x-14 gap-y-8 lg:grid-cols-2">

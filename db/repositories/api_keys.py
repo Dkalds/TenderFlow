@@ -7,7 +7,7 @@ from typing import Any, TypedDict
 from psycopg import Connection
 
 from db.connection import _PgConnAdapter
-from db.database import connect, connect_read, get_table_columns, now_utc_iso
+from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts
 from observability.logging import get_logger
 
@@ -99,9 +99,8 @@ class ApiKeyRepository:
     def lookup_for_auth(self, key_hash: str) -> FilaAuthApiKey | None:
         """Lee la clave activa, su hash almacenado y su titular activo en una consulta.
 
-        Sustituye las tres lecturas por petición de ``api/auth.py``
-        (``get_by_hash`` + ``get_stored_hash`` + ``get_user_by_id``) por un
-        único ``LEFT JOIN`` sobre el pool de lectura, manteniendo todas las
+        Es la única lectura por petición de ``api/auth.py``: un ``LEFT JOIN``
+        sobre el pool de lectura que sostiene todas las
         comprobaciones de revocación, hash en tiempo constante, caducidad y
         titular activo.
 
@@ -151,12 +150,6 @@ class ApiKeyRepository:
         if row is None:
             return None
         return {"id": row[0], "expires_at": row[1], "user_id": row[2], "scopes": row[3]}
-
-    def get_stored_hash(self, key_id: int) -> str | None:
-        """Devuelve el ``key_hash`` almacenado para validación en tiempo constante."""
-        with connect_read() as c:
-            row = c.execute("SELECT key_hash FROM api_keys WHERE id = %s", (key_id,)).fetchone()
-        return str(row[0]) if row else None
 
     def get_rotatable(self, key_id: int) -> ClaveRotable | None:
         """Devuelve ``{user_id, name, scopes, expires_at}`` de una key rotable, o ``None``.
@@ -488,19 +481,15 @@ class ApiKeyRepository:
 
     def expirar_por_nombre(
         self, name: str, user_id: int, expires_at: str
-    ) -> tuple[str | None, int] | None:
+    ) -> tuple[str | None, int]:
         """Pone ``expires_at`` a las claves vivas ``name`` de ``user_id``.
 
         Es la mitad de BD de ``scripts/rotate_api_keys.py`` (bajó aquí el
         2026-10-25, ADR-022): devuelve ``(scopes de la clave viva más reciente
-        o None, claves marcadas)``, o ``None`` si a la tabla le faltan las
-        columnas de seguridad (BD sin migrar). Solo las personales: la sustituta
-        que crea el script lo es, y no reemplaza a una de organización.
+        o None, claves marcadas)``. Solo las personales: la sustituta que crea
+        el script lo es, y no reemplaza a una de organización.
         """
         with connect() as c:
-            cols = get_table_columns(c, "api_keys")
-            if not {"expires_at", "user_id", "scopes", "organization_id"}.issubset(cols):
-                return None
             existing = c.execute(
                 "SELECT scopes FROM api_keys WHERE name = %s AND user_id = %s AND is_active = 1 "
                 "AND organization_id IS NULL "

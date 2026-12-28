@@ -1,6 +1,6 @@
 """Tests del glue de activación del PlacspConnector (F2 flip).
 
-Cubren la paridad operacional entre ``_run_daily_pipeline_connector`` y el
+Cubren la paridad operacional entre ``run_daily_pipeline`` y el
 camino legacy que los 16 tests de contrato/paridad de datos no tocan:
 
 - ``ingestion_result`` con ``inserted``/``modified`` como **listas** (contrato
@@ -39,13 +39,13 @@ class TestDailyConnectorWrapper:
     def test_ingestion_result_shape_matches_legacy(self, tmp_db):
         """inserted/modified son listas — _log_daily_summary no debe crashear."""
         from scheduler import run_update
-        from scheduler.pipeline_carriles import _run_daily_pipeline_connector
+        from scheduler.pipeline_carriles import run_daily_pipeline
 
         with (
             _patch_steps(),
             patch("scraper.atom_live.iter_live_entries", return_value=([], _EMPTY_META)),
         ):
-            result = _run_daily_pipeline_connector()
+            result = run_daily_pipeline()
 
         ingestion = result["ingestion_result"]
         assert result["status"] == "ok"
@@ -69,13 +69,13 @@ class TestDailyConnectorWrapper:
         no queda ningún escritor olvidado.
         """
         db_mod, _ = tmp_db
-        from scheduler.pipeline_carriles import _run_daily_pipeline_connector
+        from scheduler.pipeline_carriles import run_daily_pipeline
 
         with (
             _patch_steps(),
             patch("scraper.atom_live.iter_live_entries", return_value=([], _EMPTY_META)),
         ):
-            _run_daily_pipeline_connector()
+            run_daily_pipeline()
 
         with db_mod.connect_read() as conn:
             runs = conn.execute("SELECT status, notas FROM extraction_runs").fetchall()
@@ -88,7 +88,7 @@ class TestDailyConnectorWrapper:
 
     def test_fetch_failure_maps_to_error_fetch_without_raising(self, tmp_db):
         """Fetch fatal → status error_fetch (nombre legacy), notify, sin raise."""
-        from scheduler.pipeline_carriles import _run_daily_pipeline_connector
+        from scheduler.pipeline_carriles import run_daily_pipeline
 
         with (
             _patch_steps(),
@@ -98,7 +98,7 @@ class TestDailyConnectorWrapper:
             ),
             patch("observability.alerts.notify") as notify_mock,
         ):
-            result = _run_daily_pipeline_connector()
+            result = run_daily_pipeline()
 
         assert result["status"] == "error_fetch"
         assert result["ingestion_result"]["status"] == "error_fetch"
@@ -106,7 +106,7 @@ class TestDailyConnectorWrapper:
 
     def test_parse_errors_do_not_fail_the_run(self, tmp_db):
         """Errores por-entry (DLQ) mantienen status ok — paridad con legacy."""
-        from scheduler.pipeline_carriles import _run_daily_pipeline_connector
+        from scheduler.pipeline_carriles import run_daily_pipeline
         from scraper.connectors.base import ConnectorRunResult
 
         fake = ConnectorRunResult(source_id="placsp", fetched=10, parsed=9, errores=1)
@@ -118,7 +118,7 @@ class TestDailyConnectorWrapper:
                 return_value=fake,
             ),
         ):
-            result = _run_daily_pipeline_connector()
+            result = run_daily_pipeline()
 
         assert result["status"] == "ok"
         assert result["ingestion_result"]["entries_error"] == 1
@@ -129,7 +129,7 @@ class TestEmpresasVigiladas:
 
     def test_recibe_la_pasada_entera_antes_del_zip_de_respaldo(self, tmp_db):
         """El ZIP puede agotar el step: lo ya descargado se comparte primero."""
-        from scheduler.pipeline_carriles import _run_daily_pipeline_connector
+        from scheduler.pipeline_carriles import run_daily_pipeline
 
         orden = MagicMock()
         with (
@@ -138,7 +138,7 @@ class TestEmpresasVigiladas:
             patch("scraper.connectors.watched_company_awards.compartir_pasada", orden.compartir),
             patch("scheduler.respaldo_zip_placsp.tras_pasada_atom", orden.respaldo),
         ):
-            _run_daily_pipeline_connector()
+            run_daily_pipeline()
 
         assert [c[0] for c in orden.mock_calls][:2] == ["compartir", "respaldo"]
         (pasada,) = orden.compartir.call_args.args
@@ -146,7 +146,7 @@ class TestEmpresasVigiladas:
 
     def test_una_pasada_fallida_no_se_comparte(self, tmp_db):
         """PLACSP no mueve su cursor y la relee: este carril, tampoco."""
-        from scheduler.pipeline_carriles import _run_daily_pipeline_connector
+        from scheduler.pipeline_carriles import run_daily_pipeline
 
         with (
             _patch_steps(),
@@ -154,7 +154,7 @@ class TestEmpresasVigiladas:
             patch("observability.alerts.notify"),
             patch("scraper.connectors.watched_company_awards.compartir_pasada") as compartir,
         ):
-            _run_daily_pipeline_connector()
+            run_daily_pipeline()
 
         compartir.assert_not_called()
 

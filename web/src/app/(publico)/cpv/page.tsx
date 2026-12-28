@@ -3,9 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { obtenerHubs } from "@/lib/publico-api";
 import { OG_IMAGE_COMPARTIDA, TWITTER_COMPARTIDO } from "@/lib/site";
-import { listaJsonLd, migasJsonLd, serializarJsonLd } from "@/lib/jsonld";
+import { listaJsonLd, migasJsonLd } from "@/lib/jsonld";
 import { rutaHubCpv } from "@/lib/slug";
 import { descripcionDivision } from "../_components/hub-cpv";
+import { JsonLd } from "../_components/json-ld";
 import { cn, formatNumber } from "@/lib/utils";
 import { KICKER, TARJETA_INDICE, TITULO_PAGINA } from "../_components/piel-publica";
 
@@ -58,12 +59,7 @@ export default async function IndiceCpv() {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: serializarJsonLd([migasJsonLd(migas), listaJsonLd("Licitaciones por código CPV", entradas)]),
-        }}
-      />
+      <JsonLd datos={[migasJsonLd(migas), listaJsonLd("Licitaciones por código CPV", entradas)]} />
 
       <div className="mx-auto w-full max-w-6xl px-6 py-12">
         <p className={KICKER}>Por código CPV</p>

@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from services import plazos_pliego as pp
-from services.condiciones_oficiales import restar_dias_habiles, sumar_dias_habiles
+from services.condiciones_oficiales import sumar_dias_habiles
 from shared.tender_facts import DeadlineFact, EvidenceRef
 
 ANCLAS = pp.Anclas(
@@ -186,7 +186,7 @@ def test_sin_ancla_no_se_calcula() -> None:
 
 def test_contar_dias_habiles_hacia_atras_es_el_inverso() -> None:
     # Del martes 8 de diciembre (festivo) hacia atrás: lunes 7, viernes 4.
-    assert restar_dias_habiles(date(2026, 12, 9), 2) == date(2026, 12, 4)
+    assert sumar_dias_habiles(date(2026, 12, 9), -2) == date(2026, 12, 4)
     assert sumar_dias_habiles(date(2026, 12, 4), 2) == date(2026, 12, 9)
 
 

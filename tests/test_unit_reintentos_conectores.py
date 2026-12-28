@@ -22,7 +22,14 @@ class _Respuesta:
         self._payload = payload
         self.content = content
         self.text = content.decode()
+        self.headers: dict[str, str] = {}
         self.url = "https://ejemplo.invalid/"
+
+    def iter_content(self, chunk_size: int) -> list[bytes]:
+        return [self.content]
+
+    def close(self) -> None:
+        return None
 
     def raise_for_status(self) -> None:
         if self.status_code >= 400:

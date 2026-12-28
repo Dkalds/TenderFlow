@@ -18,7 +18,7 @@ import api.auth as auth
 _CLAVE = "clave-de-prueba"
 _PASADO = "2000-01-01T00:00:00+00:00"
 _FUTURO = "2999-01-01T00:00:00+00:00"
-_DUENO = {"id": 7, "role": "member"}
+_DUENO = {"id": 7, "email": "ana@empresa.es", "display_name": "Ana", "is_admin": False}
 
 
 @pytest.fixture

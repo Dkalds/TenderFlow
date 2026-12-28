@@ -47,10 +47,10 @@ def test_pipeline_not_internally_calibrated_when_external(monkeypatch) -> None:
 def test_make_pipeline_embeddings_respects_calibrate_flag() -> None:
     from sklearn.calibration import CalibratedClassifierCV
 
-    from services.ml.classifier_pipeline import _make_pipeline_with_embeddings
+    from services.ml.classifier_pipeline import _make_pipeline
 
-    calibrated = _make_pipeline_with_embeddings(calibrate=True)
+    calibrated = _make_pipeline(calibrate=True, embeddings=True)
     assert isinstance(calibrated.named_steps["clf"], CalibratedClassifierCV)
 
-    uncalibrated = _make_pipeline_with_embeddings(calibrate=False)
+    uncalibrated = _make_pipeline(calibrate=False, embeddings=True)
     assert not isinstance(uncalibrated.named_steps["clf"], CalibratedClassifierCV)

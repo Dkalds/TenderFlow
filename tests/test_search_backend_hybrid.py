@@ -11,21 +11,22 @@ from __future__ import annotations
 
 import json
 
-from db.search_backend import RRF_K, _to_pg_vector_literal, hybrid_search_docs
+from db.repositories.base import pg_vector_literal
+from db.search_backend import RRF_K, hybrid_search_docs
 from db.sql_fragments import tecnologia_en_csv_sql
 
-# ── _to_pg_vector_literal ────────────────────────────────────────────────
+# ── pg_vector_literal ────────────────────────────────────────────────
 
 
 class TestToPgVectorLiteral:
     def test_formats_as_bracketed_csv(self):
-        assert _to_pg_vector_literal([0.1, 0.2, 0.3]) == "[0.1,0.2,0.3]"
+        assert pg_vector_literal([0.1, 0.2, 0.3]) == "[0.1,0.2,0.3]"
 
     def test_empty_vector(self):
-        assert _to_pg_vector_literal([]) == "[]"
+        assert pg_vector_literal([]) == "[]"
 
     def test_coerces_to_float(self):
-        assert _to_pg_vector_literal([1, 2]) == "[1.0,2.0]"
+        assert pg_vector_literal([1, 2]) == "[1.0,2.0]"
 
 
 # ── hybrid_search_docs: construcción de query (conexión falsa) ──────────
@@ -93,7 +94,7 @@ class TestHybridSearchDocsQueryConstruction:
         embedding = [0.1, 0.2, 0.3]
         hybrid_search_docs(query, embedding, conn=conn, limit=7, candidate_k=30)
 
-        qvec = _to_pg_vector_literal(embedding)
+        qvec = pg_vector_literal(embedding)
         assert conn.last_params == [
             query,  # ts_rank_cd ORDER BY
             query,  # WHERE @@ match
@@ -117,13 +118,11 @@ class TestHybridSearchDocsQueryConstruction:
         assert tecnologia_en_csv_sql("l.tecnologia", n=1) in conn.last_sql
         assert "l.tecnologia = " not in conn.last_sql
 
-    def test_tecnologia_csv_is_split_like_the_fts_fallback(self):
-        """``/ask`` pasa el mismo ``tecnologia`` al híbrido y a ``search_fts_docs``.
+    def test_tecnologia_csv_is_split(self):
+        """Un parámetro por código, en el sitio del filtro.
 
-        El FTS al que cae ``search_for_ask`` trocea el CSV con ``csv_values``;
-        si el híbrido no lo hiciera, ``"SAP, ORACLE"`` sería un único código que
-        no casa con ninguna fila. Un parámetro por código, en el sitio del
-        filtro.
+        Sin trocear, ``"SAP, ORACLE"`` sería un único código que no casa con
+        ninguna fila.
         """
         conn = _FakeConn(rows=[])
         hybrid_search_docs("q", [0.1], conn=conn, tecnologia="SAP, ORACLE")
@@ -238,7 +237,7 @@ class TestFiltrosEnLasDosListas:
             "q", embedding, conn=conn, ccaa=["Madrid"], tecnologia=["SAP"], limit=5, candidate_k=20
         )
 
-        qvec = _to_pg_vector_literal(embedding)
+        qvec = pg_vector_literal(embedding)
         assert conn.last_params == [
             "q",  # ts_rank_cd ORDER BY
             "q",  # WHERE @@ match
@@ -265,7 +264,7 @@ class TestFiltrosEnLasDosListas:
         )
 
         w_fts, w_vec = fusion_weights(0.7)
-        qvec = _to_pg_vector_literal(embedding)
+        qvec = pg_vector_literal(embedding)
         assert conn.last_params == [
             w_fts,
             "q",

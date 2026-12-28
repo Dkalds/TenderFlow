@@ -677,40 +677,37 @@ def test_validar_api_key_metricas_valida_scope_admin_y_error_bd(
     monkeypatch.setattr(settings, "ENV", "prod")
     clave = "tf-metrics-prueba"  # pragma: allowlist secret
     clave_hash = svc_auth.hash_api_key(clave)
+    valida: dict[str, Any] = {
+        "key_hash": clave_hash,
+        "expires_at": None,
+        "user_id": 7,
+        "scopes": "metrics:read",
+        "owner": {"id": 7, "is_admin": 1},
+    }
 
-    # Clave válida con scope `metrics:read` y titular admin → 200.
-    monkeypatch.setattr(
-        svc_auth,
-        "lookup_active_key",
-        lambda h: (
-            svc_auth.ApiKeyRecord(key_id=1, user_id=7, expires_at=None, scopes="metrics:read")
-            if h == clave_hash
-            else None
-        ),
-    )
-    monkeypatch.setattr(svc_auth, "get_stored_hash", lambda _id: clave_hash)
-    monkeypatch.setattr(svc_auth, "get_user_by_id", lambda _uid: {"id": 7, "is_admin": 1})
-    assert svc_auth.validar_api_key_metricas(clave) == (True, 200)
+    def _con(**cambios: Any) -> tuple[bool, int]:
+        fila = {**valida, **cambios}
+        monkeypatch.setattr(
+            svc_auth._repo, "lookup_for_auth", lambda h: fila if h == clave_hash else None
+        )
+        return svc_auth.validar_api_key_metricas(clave)
+
+    assert _con() == (True, 200)
     assert svc_auth.validar_api_key_metricas("otra") == (False, 401)
-
-    # Titular no admin → 403.
-    monkeypatch.setattr(svc_auth, "get_user_by_id", lambda _uid: {"id": 7, "is_admin": 0})
-    assert svc_auth.validar_api_key_metricas(clave) == (False, 403)
-
-    # Scope insuficiente → 403.
-    monkeypatch.setattr(svc_auth, "get_user_by_id", lambda _uid: {"id": 7, "is_admin": 1})
-    monkeypatch.setattr(
-        svc_auth,
-        "lookup_active_key",
-        lambda _h: svc_auth.ApiKeyRecord(key_id=1, user_id=7, expires_at=None, scopes="data:read"),
-    )
-    assert svc_auth.validar_api_key_metricas(clave) == (False, 403)
+    assert _con(key_hash="0" * 64) == (False, 401)
+    assert _con(expires_at="2000-01-01T00:00:00+00:00") == (False, 401)
+    # Titular dado de baja, y clave sin titular en producción.
+    assert _con(owner=None) == (False, 401)
+    assert _con(owner=None, user_id=None) == (False, 401)
+    # Titular no admin → 403; scope insuficiente → 403.
+    assert _con(owner={"id": 7, "is_admin": 0}) == (False, 403)
+    assert _con(scopes="data:read") == (False, 403)
 
     # Fallo de BD → 503 (no 401).
     def _boom(_h: str) -> Any:
         raise RuntimeError("pg down")
 
-    monkeypatch.setattr(svc_auth, "lookup_active_key", _boom)
+    monkeypatch.setattr(svc_auth._repo, "lookup_for_auth", _boom)
     assert svc_auth.validar_api_key_metricas(clave) == (False, 503)
 
 

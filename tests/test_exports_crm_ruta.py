@@ -130,26 +130,17 @@ def test_la_ruta_devuelve_el_csv_y_audita_formato_crm() -> None:
     assert auditado["detail"]["format"] == "crm"
 
 
-def test_sin_membresia_es_un_403() -> None:
-    from fastapi import HTTPException
+def test_sin_membresia_es_un_403(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi.testclient import TestClient
 
-    import api.routes.exports as exports_mod
+    from api.app import app
+    from api.routes.dual_auth import require_any_auth
     from services.organizations import OrganizationAccessError
 
-    with (
-        patch(
-            "services.exports_crm.render_crm_export",
-            side_effect=OrganizationAccessError("No perteneces a esa organización."),
-        ),
-        pytest.raises(HTTPException) as error,
+    monkeypatch.setitem(app.dependency_overrides, require_any_auth, lambda: {"user_id": 3})
+    with patch(
+        "services.exports_crm.render_crm_export",
+        side_effect=OrganizationAccessError("No perteneces a esa organización."),
     ):
-        asyncio.run(
-            exports_mod.download_crm(
-                organization_id=99,
-                pursuit_status=None,
-                responsible_user_id=None,
-                limit=100,
-                user={"user_id": 3},
-            )
-        )
-    assert error.value.status_code == 403
+        respuesta = TestClient(app).get("/api/v1/exports/crm", params={"organization_id": 99})
+    assert respuesta.status_code == 403

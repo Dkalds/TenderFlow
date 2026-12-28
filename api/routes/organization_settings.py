@@ -28,12 +28,7 @@ from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth
 from db.audit import log_event
 from services.informes import guardar_programacion, leer_programacion
-from services.organizations import (
-    OrganizationAccessError,
-    OrganizationPermissionError,
-    get_settings,
-    update_settings,
-)
+from services.organizations import get_settings, update_settings
 from services.plantilla_tareas import (
     PlantillaTareas,
     PlantillaTareasOut,
@@ -42,8 +37,6 @@ from services.plantilla_tareas import (
 )
 from services.plantillas_miembro import (
     PlantillaMiembroIn,
-    PlantillaNoEncontradaError,
-    PlantillasLimiteError,
     PlantillasMiembroOut,
     borrar_plantilla_miembro,
     crear_plantilla_miembro,
@@ -80,10 +73,7 @@ async def get_organization_settings(
     organization_id: int,
     ctx: Principal = Depends(require_any_auth),
 ) -> OrganizationSettingsOut:
-    try:
-        return _para(ctx, await run_db(get_settings, int(ctx["user_id"]), organization_id))
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return _para(ctx, await run_db(get_settings, int(ctx["user_id"]), organization_id))
 
 
 @router.put(
@@ -107,8 +97,6 @@ async def put_organization_settings(
         )
     try:
         guardados = await run_db(update_settings, int(ctx["user_id"]), organization_id, body)
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     # Qué claves se tocaron, no su contenido: el rastro dice «cambió la
@@ -140,12 +128,7 @@ async def get_report_schedule(
     No crea la fila: quien sólo abre la pantalla a mirar no debería dejar nada
     escrito.
     """
-    try:
-        fila = await run_db(leer_programacion, int(ctx["user_id"]), organization_id)
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except OrganizationPermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    fila = await run_db(leer_programacion, int(ctx["user_id"]), organization_id)
     return ReportScheduleOut.model_validate(fila)
 
 
@@ -166,20 +149,15 @@ async def put_report_schedule(
     repositorio no toca ``ultimo_envio_at``. Mover el informe del lunes al
     martes es cambiar de día, no pedir dos.
     """
-    try:
-        fila = await run_db(
-            guardar_programacion,
-            int(ctx["user_id"]),
-            organization_id,
-            activo=body.activo,
-            dia_semana=body.dia_semana,
-            hora_utc=body.hora_utc,
-            destinatarios=[str(c) for c in (body.destinatarios or [])],
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except OrganizationPermissionError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    fila = await run_db(
+        guardar_programacion,
+        int(ctx["user_id"]),
+        organization_id,
+        activo=body.activo,
+        dia_semana=body.dia_semana,
+        hora_utc=body.hora_utc,
+        destinatarios=[str(c) for c in (body.destinatarios or [])],
+    )
     # Qué se cambió, no a quién se le manda: la lista de destinatarios son
     # correos de personas y el rastro de auditoría no es sitio para copiarlos.
     await run_db(
@@ -212,10 +190,7 @@ async def get_plantilla_tareas(
     ctx: Principal = Depends(require_any_auth),
 ) -> PlantillaTareasOut:
     """Cualquier miembro la lee; `puede_editar` dice si además la cambia."""
-    try:
-        return await run_db(leer_plantilla, int(ctx["user_id"]), organization_id)
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(leer_plantilla, int(ctx["user_id"]), organization_id)
 
 
 @router.put(
@@ -230,10 +205,7 @@ async def put_plantilla_tareas(
     ctx: Principal = Depends(require_any_auth),
 ) -> PlantillaTareasOut:
     """Sustituye la plantilla entera. No toca las tareas ya creadas."""
-    try:
-        guardada = await run_db(guardar_plantilla, int(ctx["user_id"]), organization_id, body)
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    guardada = await run_db(guardar_plantilla, int(ctx["user_id"]), organization_id, body)
     # Cuántas tareas, no cuáles: los títulos son el método del equipo y el
     # rastro de auditoría sólo necesita saber que cambió.
     await run_db(
@@ -263,10 +235,7 @@ async def get_plantillas_miembro(
     ctx: Principal = Depends(require_any_auth),
 ) -> PlantillasMiembroOut:
     """Cualquier miembro las lee; `puede_editar` dice si además las cambia."""
-    try:
-        return await run_db(leer_plantillas_miembro, int(ctx["user_id"]), organization_id)
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    return await run_db(leer_plantillas_miembro, int(ctx["user_id"]), organization_id)
 
 
 @router.post(
@@ -289,14 +258,7 @@ async def post_plantilla_miembro(
     No se reparte a los miembros que ya estaban: la copia ocurre al activar la
     membresía (`services.cuentas.aplicar_plantillas`).
     """
-    try:
-        guardadas = await run_db(
-            crear_plantilla_miembro, int(ctx["user_id"]), organization_id, body
-        )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except PlantillasLimiteError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    guardadas = await run_db(crear_plantilla_miembro, int(ctx["user_id"]), organization_id, body)
     await run_db(
         log_event,
         event_type=ORG_SETTINGS_UPDATED,
@@ -327,14 +289,9 @@ async def delete_plantilla_miembro(
     ctx: Principal = Depends(require_any_auth),
 ) -> PlantillasMiembroOut:
     """No toca las copias ya repartidas: son de cada miembro."""
-    try:
-        guardadas = await run_db(
-            borrar_plantilla_miembro, int(ctx["user_id"]), organization_id, plantilla_id
-        )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except PlantillaNoEncontradaError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    guardadas = await run_db(
+        borrar_plantilla_miembro, int(ctx["user_id"]), organization_id, plantilla_id
+    )
     await run_db(
         log_event,
         event_type=ORG_SETTINGS_UPDATED,

@@ -346,7 +346,7 @@ async def extract_tender_fact_sheet_async(
     responde 202 con el mismo ``job_id``.
     """
     from config import settings
-    from services.jobs import TIPO_FICHA_PLIEGO, CuotaDeJobsExcedida, enqueue
+    from services.jobs import TIPO_FICHA_PLIEGO, enqueue
 
     # 404 ANTES de encolar: con un id inexistente el trabajo acabaría
     # intentando persistir el estado `failed` y violando la FK de
@@ -361,19 +361,16 @@ async def extract_tender_fact_sheet_async(
     # 30 s de drenado al apagar: un despliegue en mitad de la extracción la
     # mataba y el polling se quedaba esperando para siempre. Ahora la petición
     # es una fila que sobrevive al proceso.
-    try:
-        job_id = await run_db(
-            enqueue,
-            TIPO_FICHA_PLIEGO,
-            {
-                "licitacion_id": id_externo,
-                "model": settings.PLIEGO_FACTS_MODEL,
-                "budget_subject": sujeto_del_principal(ctx),
-            },
-            organization_id=int(ctx["organization_id"]),
-        )
-    except CuotaDeJobsExcedida as exc:
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+    job_id = await run_db(
+        enqueue,
+        TIPO_FICHA_PLIEGO,
+        {
+            "licitacion_id": id_externo,
+            "model": settings.PLIEGO_FACTS_MODEL,
+            "budget_subject": sujeto_del_principal(ctx),
+        },
+        organization_id=int(ctx["organization_id"]),
+    )
     log.info("tender_fact_sheet_extract_async_encolada", id_externo=id_externo, job_id=job_id)
     return FactSheetExtractionState(licitacion_id=id_externo, running=True, job_id=job_id)
 
@@ -401,7 +398,7 @@ async def enqueue_expediente_embeddings(
     tienen de dónde leer. Esta ruta adelanta el del expediente que alguien está
     mirando. Idempotente: si ya hay uno en cola devuelve el mismo ``job_id``.
     """
-    from services.jobs import TIPO_EMBEDDINGS_EXPEDIENTE, CuotaDeJobsExcedida, enqueue
+    from services.jobs import TIPO_EMBEDDINGS_EXPEDIENTE, enqueue
 
     if not await run_db(_lic_repo.exists, id_externo):
         raise HTTPException(
@@ -409,15 +406,12 @@ async def enqueue_expediente_embeddings(
             detail=f"Licitación '{id_externo}' no encontrada.",
         )
 
-    try:
-        job_id = await run_db(
-            enqueue,
-            TIPO_EMBEDDINGS_EXPEDIENTE,
-            {"licitacion_id": id_externo},
-            organization_id=int(ctx["organization_id"]),
-        )
-    except CuotaDeJobsExcedida as exc:
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+    job_id = await run_db(
+        enqueue,
+        TIPO_EMBEDDINGS_EXPEDIENTE,
+        {"licitacion_id": id_externo},
+        organization_id=int(ctx["organization_id"]),
+    )
     return ExpedienteJobEncolado(licitacion_id=id_externo, job_id=job_id)
 
 

@@ -101,11 +101,8 @@ alembic upgrade v133_nucleo_tipado_sombra
 reintentar, no subir el timeout.
 
 Desplegar a continuación el código de esta rama (API, worker y el plano que
-ingiera). La escritura dual se activa sola: `db/upsert.py` comprueba en el
-catálogo, en cada chunk de 500 filas, que las cuatro columnas existen y, si
-existen, las escribe. Un proceso que arrancó antes de la migración empieza a
-escribirlas en su siguiente chunk, sin reinicio. (Desplegar el código **antes**
-de la migración también es seguro: sin columnas, el upsert es el de siempre.)
+ingiera). `db/upsert.py` escribe siempre las cuatro columnas: el código exige la
+migración aplicada.
 
 Comprobación rápida tras la primera ingesta:
 
@@ -173,7 +170,7 @@ mueve a las cinco a la vez**:
 
 | Consulta | Dónde | Qué pasa a la sombra |
 |---|---|---|
-| Listado | `LicitacionRepository.list_paginated` (+ rama FTS `_list_fts`) | filtros de publicación, cierre, plazo e importe; `ORDER BY`; importe proyectado |
+| Listado | `LicitacionRepository.list_paginated` | filtros de publicación, cierre, plazo e importe; `ORDER BY`; importe proyectado |
 | Cursor | `LicitacionRepository.list_cursor` | los mismos filtros; clave del cursor y su orden; importe proyectado |
 | Scoring | `AggregateRepository.scoring_candidates`, `licitaciones_by_ids`, `importe_percentiles_universo` | plazo vivo y su guarda; filtros; importe proyectado y percentiles |
 | Overview | `AggregateRepository.overview_kpis` | filtros; `SUM`/`AVG` de importe |
@@ -217,9 +214,8 @@ sigue leyendo el texto (índice `v92`, vistas `v101`/`v102`, sitemap). Lo fija
 
 - Antes del paso 6: `alembic downgrade v133_nucleo_tipado_sombra` (quita los
   índices) y, si hace falta, `alembic downgrade v132_informes_programados`
-  (quita columnas y función; `DROP COLUMN` es sólo catálogo). El upsert
-  pregunta al catálogo en cada chunk, así que deja de escribir las sombras en
-  el siguiente chunk sin reiniciar nada. Un chunk que estuviera en vuelo justo
-  durante el `DROP` falla y lo reintenta `run_connector`.
+  (quita columnas y función; `DROP COLUMN` es sólo catálogo). El upsert escribe
+  siempre las sombras: antes de quitar las columnas hay que desplegar un código
+  que no las escriba, o la ingesta falla.
 - Después del paso 6: `NUCLEO_TIPADO_LECTURA=false` devuelve cada fragmento a
   la columna vieja byte a byte, sin despliegue.

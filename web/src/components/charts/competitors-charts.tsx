@@ -9,6 +9,7 @@ import { LienzoGrafico } from "@/components/charts/lienzo-grafico";
 import { marcasDeCuadrantes } from "@/components/charts/marcas-cuadrantes";
 import type { Schemas } from "@/lib/api-types";
 import { CHART_SERIES } from "@/lib/chart-colors";
+import { chartClickField } from "@/lib/chart-interaction";
 import { formatCompactCurrency, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
 /* ── Mapa de competidores ──────────────────────────────────────── */
@@ -25,6 +26,7 @@ export interface PuntoMapaCompetidor {
   etiqueta: string;
   seleccionado: boolean;
   vigilada: boolean;
+  /** Lo que el tooltip cuenta de la empresa, tal cual llegó. */
   empresa: Schemas["CompetitorEntry"];
 }
 
@@ -112,8 +114,8 @@ export function CompetidoresMapaChart({
   return (
     <LienzoGrafico alto={ALTO_MAPA_COMPETIDORES}>
       {/* `key`: al cambiar de lente cambian las dos escalas (una es
-            logarítmica); el gráfico se monta de nuevo en vez de interpolar
-            entre dos planos que no tienen nada que ver. */}
+          logarítmica); el gráfico se monta de nuevo en vez de interpolar
+          entre dos planos que no tienen nada que ver. */}
       <ScatterChart key={lente} accessibilityLayer margin={{ top: 12, right: 28, bottom: 26, left: 8 }}>
         <CartesianGrid />
         {lente === "precio" ? (
@@ -183,8 +185,7 @@ export function CompetidoresMapaChart({
           // Sin animación de entrada: es una medida, no algo que se mueva.
           isAnimationActive={false}
           onClick={(punto: unknown) => {
-            const nodo = punto as { nombre?: string; payload?: { nombre?: string } } | undefined;
-            const nombre = nodo?.nombre ?? nodo?.payload?.nombre;
+            const nombre = chartClickField(punto, "nombre");
             if (nombre) onEmpresaClick(nombre);
           }}
         >

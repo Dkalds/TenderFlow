@@ -255,7 +255,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
             "scraper.reglas_guardadas:reetiquetada",
             "db.etiquetas_sap:candidatas_sap",
         ),
-        huella="8aeaab72169f828a",  # pragma: allowlist secret
+        huella="532e40516ecc4071",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="reencolar-documentos",
@@ -288,7 +288,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
         hecha_al_estrenar=2,
         trozo=_empresas,
         regla=("services.entity_resolution:resolve_unlinked_adjudicaciones",),
-        huella="6fea28ba30ecd370",  # pragma: allowlist secret
+        huella="996e4a556bf3f8cb",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="reproceso-lotes",
@@ -307,7 +307,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
             "scraper.reproceso_ted:BulkEsperadasPorTed",
             "scraper.reproceso_ted:id_evls_esperados",
         ),
-        huella="30989fae94ec2481",  # pragma: allowlist secret
+        huella="41ce7d0a2eb40555",  # pragma: allowlist secret
         repetir_si=_hay_ted_sin_expediente,
     ),
 )
