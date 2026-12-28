@@ -168,6 +168,58 @@ def _test_engine_status() -> str:
     return "✅ la suite corre contra Postgres y el job es bloqueante"
 
 
+#: Disparador de GitHub Actions → columna del mapa. Lo que no esté aquí
+#: (``workflow_run``, ``workflow_call``, ``release``…) sale en «Encadenado».
+_COLUMNAS_DISPARO = ("pull_request", "push", "schedule", "workflow_dispatch")
+
+
+def _mapa_workflows(carpeta: Path) -> list[str]:
+    """Filas de la tabla «qué corre cuándo», leídas del ``on:`` de cada workflow."""
+    # Aquí y no arriba: los tests de la tendencia importan el módulo sin necesitarlo.
+    import yaml
+
+    docs = {
+        ruta.name: yaml.safe_load(ruta.read_text(encoding="utf-8"))
+        for ruta in sorted(carpeta.glob("*.yml"))
+    }
+    llamado_por: dict[str, set[str]] = {}
+    for nombre, doc in docs.items():
+        for job in doc["jobs"].values():
+            if str(job.get("uses", "")).startswith("./"):
+                llamado_por.setdefault(Path(job["uses"]).name, set()).add(nombre)
+
+    filas = []
+    for nombre, doc in docs.items():
+        # PyYAML lee la clave `on` como el booleano True.
+        disparos = doc.get("on", doc.get(True))
+        if not isinstance(disparos, dict):
+            disparos = dict.fromkeys([disparos] if isinstance(disparos, str) else disparos)
+        push = disparos.get("push") or {}
+        encadenado = []
+        for clave, valor in disparos.items():
+            if clave == "workflow_run":
+                # El filtro es un patrón: el `+` de un nombre va escapado.
+                previos = ", ".join(w.replace("\\", "") for w in valor["workflows"])
+                encadenado.append(f"al terminar «{previos}»")
+            elif clave == "workflow_call":
+                llamadores = ", ".join(f"`{w}`" for w in sorted(llamado_por.get(nombre, ())))
+                encadenado.append(f"lo llama {llamadores or 'nadie'}")
+            elif clave not in _COLUMNAS_DISPARO:
+                encadenado.append(f"`{clave}`")
+        celdas = (
+            f"[`{nombre}`](../.github/workflows/{nombre})",
+            doc["name"],
+            "sí" if "pull_request" in disparos else "",
+            ", ".join([*push.get("branches", []), *(f"tag `{t}`" for t in push.get("tags", []))])
+            or ("sí" if "push" in disparos else ""),
+            ", ".join(f"`{s['cron']}`" for s in disparos.get("schedule") or []),
+            "sí" if "workflow_dispatch" in disparos else "",
+            "; ".join(encadenado),
+        )
+        filas.append(f"| {' | '.join(celdas)} |")
+    return filas
+
+
 def render() -> str:
     jobs, problems = _jobs_table()
     whitelist = _tid251_whitelist()
@@ -188,6 +240,14 @@ def render() -> str:
         _MARKER,
         "",
         f"Generado: {hoy}",
+        "",
+        "## Workflows de GitHub Actions: qué corre cuándo",
+        "",
+        "Los horarios son UTC. El porqué de cada workflow está en su cabecera.",
+        "",
+        "| Workflow | Nombre en Actions | PR | Push | Programado | A mano | Encadenado |",
+        "|---|---|---|---|---|---|---|",
+        *_mapa_workflows(_ROOT / ".github" / "workflows"),
         "",
         "## Paridad de planos de orquestación (ADR-012)",
         "",

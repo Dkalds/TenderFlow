@@ -8,6 +8,36 @@ tags: [status, generado]
 
 Generado: 2026-12-28
 
+## Workflows de GitHub Actions: qué corre cuándo
+
+Los horarios son UTC. El porqué de cada workflow está en su cabecera.
+
+| Workflow | Nombre en Actions | PR | Push | Programado | A mano | Encadenado |
+|---|---|---|---|---|---|---|
+| [`ci.yml`](../.github/workflows/ci.yml) | CI | sí | master, main, develop |  |  |  |
+| [`deploy.yml`](../.github/workflows/deploy.yml) | Deploy a producción (Render) |  |  |  | sí | lo llama `entrega.yml` |
+| [`domain-truth.yml`](../.github/workflows/domain-truth.yml) | Domain truth audit |  |  | `30 7 * * *` | sí |  |
+| [`entrega.yml`](../.github/workflows/entrega.yml) | Entrega continua (migrar y desplegar) |  |  |  |  | al terminar «CI» |
+| [`etiquetas-tecnologia.yml`](../.github/workflows/etiquetas-tecnologia.yml) | Etiquetas de tecnología (medir / recalcular) |  |  |  | sí |  |
+| [`healthcheck.yml`](../.github/workflows/healthcheck.yml) | Healthcheck |  |  | `47 */6 * * *` | sí |  |
+| [`mantenimiento-mensual.yml`](../.github/workflows/mantenimiento-mensual.yml) | Mantenimiento mensual (simulacro e informe) |  |  | `41 2 2 * *` | sí |  |
+| [`migrate.yml`](../.github/workflows/migrate.yml) | Apply DB migrations (alembic) |  | master, main |  | sí | lo llama `entrega.yml` |
+| [`ml-entrenar.yml`](../.github/workflows/ml-entrenar.yml) | Entrenar y publicar modelos ML |  |  | `10 3 1 * *`, `10 11 1 * *` | sí |  |
+| [`ml-scoring.yml`](../.github/workflows/ml-scoring.yml) | ML scoring predicciones |  |  | `13 7 * * *` | sí | al terminar «Scrape PLACSP diario (ATOM live feed + conectores)» |
+| [`mutation-sample.yml`](../.github/workflows/mutation-sample.yml) | Mutation sample |  |  | `0 4 * * 0` | sí |  |
+| [`operaciones-datos.yml`](../.github/workflows/operaciones-datos.yml) | Operaciones manuales de datos |  |  |  | sí |  |
+| [`pliegos.yml`](../.github/workflows/pliegos.yml) | Pliegos (fetch + chunking + embeddings + fichas) |  |  | `37 9 * * *` | sí |  |
+| [`pr-title.yml`](../.github/workflows/pr-title.yml) | PR title | sí |  |  |  |  |
+| [`release-sdk.yml`](../.github/workflows/release-sdk.yml) | Release SDK |  |  |  | sí | `release` |
+| [`release.yml`](../.github/workflows/release.yml) | Release |  | tag `v*` |  | sí |  |
+| [`reprocesos.yml`](../.github/workflows/reprocesos.yml) | Reprocesos nocturnos (reglas nuevas sobre datos guardados) |  |  | `52 1 * * *` | sí |  |
+| [`rescate-turnos.yml`](../.github/workflows/rescate-turnos.yml) | Rescate de turnos programados |  |  | `41 * * * *` | sí |  |
+| [`scrape-bulk.yml`](../.github/workflows/scrape-bulk.yml) | Scrape PLACSP bulk (refresh de N meses — manual) |  |  |  | sí |  |
+| [`scrape-daily.yml`](../.github/workflows/scrape-daily.yml) | Scrape PLACSP diario (ATOM live feed + conectores) |  |  | `23 */4 * * *` | sí |  |
+| [`secretos.yml`](../.github/workflows/secretos.yml) | Custodia de secretos |  |  | `17 6 * * *`, `37 6 * * 1` | sí |  |
+| [`security.yml`](../.github/workflows/security.yml) | Security scans |  |  | `0 5 * * 1` | sí |  |
+| [`smoke.yml`](../.github/workflows/smoke.yml) | Smoke sintético post-deploy |  |  | `*/15 * * * *` | sí |  |
+
 ## Paridad de planos de orquestación (ADR-012)
 
 | Job | Plano | Cubierto por |
