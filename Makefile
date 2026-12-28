@@ -266,8 +266,8 @@ openapi:  ## Exporta api/openapi.json offline + regenera web/src/generated/api.d
 	python scripts/export_openapi.py
 	cd web && npm run codegen:file
 
-web-lint:  ## Lint del frontend Next.js
-	cd web && npm run lint
+web-lint:  ## Lint y formato del frontend Next.js (el formato se arregla con `npm run format`)
+	cd web && npm run lint && npm run format:check
 
 web-typecheck:  ## Type checking del frontend Next.js
 	cd web && npm run typecheck
