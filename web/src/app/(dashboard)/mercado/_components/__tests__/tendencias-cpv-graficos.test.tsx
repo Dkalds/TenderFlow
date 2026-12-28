@@ -92,10 +92,12 @@ describe("TendenciasCpvForecast", () => {
     expect(screen.getByText("Servicios TI")).toBeInTheDocument();
   });
 
-  it("dibuja la banda, el histórico y la previsión discontinua", () => {
+  it("dibuja la banda, el histórico y la previsión, cada uno con su trazado", () => {
     const { container } = render(<TendenciasCpvForecast {...base} cpv={null} cpvRespuesta={null} />);
-    expect(container.querySelectorAll(".recharts-area")).toHaveLength(2);
-    expect(container.querySelectorAll(".recharts-line")).toHaveLength(2);
+    // Recharts pinta el grupo aunque la serie no tenga datos: lo que falta entonces es la `d`.
+    const trazados = [...container.querySelectorAll(".recharts-area-area, .recharts-line-curve")];
+    expect(trazados).toHaveLength(4);
+    for (const trazado of trazados) expect(trazado.getAttribute("d")).toBeTruthy();
   });
 
   it("elegir «Mercado entero» manda null y un CPV, su código", () => {

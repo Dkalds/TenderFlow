@@ -1,6 +1,6 @@
 /**
  * La serie mensual de Tendencias: la barra de un mes abre lo publicado ese mes
- * sin perder el ámbito, y la escala logarítmica se anuncia cuando se usa.
+ * sin perder el ámbito, y la escala logarítmica se rotula cuando se pide.
  */
 import * as React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -78,7 +78,7 @@ describe("TendenciasHistograma", () => {
     { bin_label: "> 1 M€", count: 900 },
   ] as Parameters<typeof TendenciasHistograma>[0]["bins"];
 
-  it("avisa de la escala logarítmica solo cuando la usa", () => {
+  it("rotula la escala logarítmica solo cuando se le pide", () => {
     const { container, rerender } = render(<TendenciasHistograma bins={BINS} useLogScale />);
     expect(screen.getByText(/Escala logarítmica/)).toBeInTheDocument();
     expect(container.querySelectorAll(".recharts-bar-rectangle")).toHaveLength(2);

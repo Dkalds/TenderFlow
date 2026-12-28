@@ -97,12 +97,6 @@ export default defineConfig({
       // 69.31 / 61.2 en ese mismo run. Se reproduce su número antes de fiarse
       // del que no se puede contrastar.
       //
-      // `statements` **no** se fija para `src/app/**`, a propósito. El `lcov` no
-      // lo lleva, y derivarlo de `lines` sería inventarlo: en este mismo run
-      // `src/hooks/**` tiene statements POR ENCIMA de lines (70.51 vs 69.31) y
-      // el global POR DEBAJO (52.82 vs 53.48), o sea que no hay relación fija
-      // que aplicar. Lo publica vitest la primera vez que este umbral corra en
-      // CI, y entonces añadirlo es una línea.
       // 2026-12-28: los pisos llevaban desde el 2026-09-18 sin subir y se podían
       // perder 30 puntos sin que CI lo notara. `npm run test:coverage` completo
       // (468 ficheros, 5.206 tests) mide, y de ahí salen con el margen de siempre:

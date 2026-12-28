@@ -64,6 +64,8 @@ function pintar({ canManage = true, organizacion = EQUIPO } = {}) {
 }
 
 const fila = async (texto: string) => within((await screen.findByText(texto)).closest("tr")!);
+/** Lo diferido y lo que espera a la API no está al primer render: hay que darle tiempo a salir. */
+const noAparece = (buscar: () => Promise<unknown>) => expect(buscar()).rejects.toThrow();
 const puts = (fn: ReturnType<typeof stubApi>) =>
   fn.mock.calls
     .filter((llamada) => callMethod(llamada) === "PUT")
@@ -96,7 +98,7 @@ describe("MiembrosCard — permisos", () => {
     expect(otro.getByText("Miembro")).toBeInTheDocument();
     expect(otro.queryByRole("combobox")).toBeNull();
     expect(otro.queryByRole("button")).toBeNull();
-    expect(screen.queryByText("alta de miembros")).toBeNull();
+    await noAparece(() => screen.findByText("alta de miembros", {}, { timeout: 200 }));
   });
 });
 
@@ -159,11 +161,11 @@ describe("MiembrosCard — estados", () => {
     expect(await screen.findByText(pista)).toBeInTheDocument();
   });
 
-  it("la organización personal explica que no admite miembros", () => {
+  it("la organización personal explica que no admite miembros", async () => {
     stubApi();
     pintar({ organizacion: { ...EQUIPO, is_personal: true } });
     expect(screen.getByRole("note")).toHaveTextContent("no admite más miembros");
-    expect(screen.queryByRole("table")).toBeNull();
+    await noAparece(() => screen.findByRole("table", {}, { timeout: 200 }));
   });
 
   it("el selector cambia de organización por su id", async () => {

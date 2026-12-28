@@ -101,7 +101,10 @@ describe("EtiquetasEditor", () => {
       url: "/api/v1/etiquetas?organization_id=3",
       cuerpo: { nombre: "Nueva", color: "#dc2626" },
     });
-    expect(escrituras(fetch)[1].cuerpo).toMatchObject({ etiqueta_id: 9, objeto_id: "LIC-1" });
+    expect(escrituras(fetch)[1]).toEqual({
+      url: "/api/v1/etiquetas/aplicar?organization_id=3",
+      cuerpo: { etiqueta_id: 9, objeto_tipo: "favorito", objeto_id: "LIC-1" },
+    });
     expect(campo).toHaveValue("");
   });
 

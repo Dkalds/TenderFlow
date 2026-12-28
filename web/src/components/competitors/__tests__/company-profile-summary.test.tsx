@@ -97,7 +97,8 @@ describe("CompanyProfileSummary", () => {
     expect(screen.getByText("Sin posición calculable")).toBeInTheDocument();
     expect(screen.queryByText(/#/)).toBeNull();
     expect(screen.queryByText(/ ofertas$/)).toBeNull();
-    expect(screen.getAllByText(EMPTY).length).toBeGreaterThan(0);
+    // Dos rayas: la de la cuota y la de las ofertas.
+    expect(screen.getAllByText(EMPTY)).toHaveLength(2);
   });
 
   it("los repartos enseñan cinco filas, y el CPV con el nombre de su familia", () => {

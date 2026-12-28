@@ -54,7 +54,7 @@ El [Makefile](../Makefile) es la fuente canónica. Targets habituales:
 | Lint / typecheck frontend | `make web-lint` / `make web-typecheck` |
 | Tests unitarios frontend | `make web-test` (con umbrales: `make web-test-coverage`) |
 | Un fichero de test del frontend | `cd web && npm run test -- <ruta>` |
-| Solo los tests del frontend a los que llega tu rama | `cd web && npm run test:changed` |
+| Solo los tests del frontend a los que llega lo que difiere de `origin/master` | `cd web && npm run test:changed` |
 | Tests E2E frontend | `make web-test-e2e` |
 | Paridad de variables de entorno | `make check-env-parity` |
 | Arrancar API / frontend | `make api` / `make web-dev` |

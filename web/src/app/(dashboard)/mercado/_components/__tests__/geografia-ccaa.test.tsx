@@ -47,7 +47,7 @@ describe("GeografiaTablaCcaa", () => {
     expect(onSort).toHaveBeenCalledWith("importe");
   });
 
-  it("sin filas lo dice; cargando, todavía no hay tabla", () => {
+  it("sin filas lo dice", () => {
     pintar({ filas: [] });
     expect(screen.getByText("Ninguna CCAA con licitaciones en el ámbito actual.")).toBeInTheDocument();
   });
