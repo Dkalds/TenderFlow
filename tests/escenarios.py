@@ -138,7 +138,7 @@ def sembrar_licitacion(id_externo: str, titulo: str, **campos: Any) -> None:
         "importe": 250_000.0,
         "organo_contratacion": "Ayuntamiento de Pruebas",
         "fecha_publicacion": "2026-09-01",
-        "fecha_limite": "2027-01-15T10:00:00+00:00",
+        "fecha_limite": "2099-01-15T10:00:00+00:00",  # lejos: el plazo sigue abierto siempre
         "fecha_extraccion": "2026-09-01T08:00:00+00:00",
     }
     fila.update(campos)
