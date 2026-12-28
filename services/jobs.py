@@ -60,8 +60,6 @@ JobEstado = Literal["pending", "running", "done", "failed"]
 
 #: Extracción de la ficha del pliego (``POST …/ficha-pliego/extract-async``).
 TIPO_FICHA_PLIEGO = "ficha_pliego"
-#: Chunking + embeddings de los documentos de UN expediente que alguien abrió.
-TIPO_EMBEDDINGS_EXPEDIENTE = "embeddings_expediente"
 #: Maquetado del PDF de exportación por encima del umbral de filas.
 TIPO_EXPORT_PDF = "export_pdf"
 #: Un paso del cierre post-ingesta (S5.4). No es trabajo a demanda: lo encola y
@@ -126,12 +124,6 @@ TIPOS_A_DEMANDA: dict[str, TipoJob] = {
         handler="scheduler.worker:ejecutar_ficha_pliego",
         clave_dedupe="licitacion_id",
         descripcion="Extrae la ficha estructurada del pliego (descarga PDFs + LLM).",
-    ),
-    TIPO_EMBEDDINGS_EXPEDIENTE: TipoJob(
-        nombre=TIPO_EMBEDDINGS_EXPEDIENTE,
-        handler="scheduler.worker:ejecutar_embeddings_expediente",
-        clave_dedupe="licitacion_id",
-        descripcion="Chunkea y embebe los documentos de un expediente abierto.",
     ),
     TIPO_EXPORT_PDF: TipoJob(
         nombre=TIPO_EXPORT_PDF,
@@ -303,7 +295,7 @@ class CuotaDeJobsExcedida(RuntimeError):
 #: cola es un FIFO global: sin tope por organización, una sola puede dejar sin
 #: turno a las demás (auditoría de seguridad 2026-11, G1-2-4 / G1-3-3).
 TIPOS_CON_CUOTA: frozenset[str] = frozenset(
-    {TIPO_FICHA_PLIEGO, TIPO_EMBEDDINGS_EXPEDIENTE, TIPO_EXPORT_PDF, TIPO_INDEXADO_ADJUNTO}
+    {TIPO_FICHA_PLIEGO, TIPO_EXPORT_PDF, TIPO_INDEXADO_ADJUNTO}
 )
 
 #: Jobs ``pending``/``running`` por organización y tipo. shortcut: constante fija
@@ -717,7 +709,6 @@ __all__ = [
     "TIPOS_A_DEMANDA",
     "TIPOS_CON_CUOTA",
     "TIPOS_PROGRAMADOS",
-    "TIPO_EMBEDDINGS_EXPEDIENTE",
     "TIPO_EXPORT_PDF",
     "TIPO_FICHA_PLIEGO",
     "TIPO_INDEXADO_ADJUNTO",

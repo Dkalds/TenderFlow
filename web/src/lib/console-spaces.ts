@@ -33,7 +33,7 @@ import { BUILT_SPACE_ROUTES, SPACE_VIEWS, VISTAS_FUSIONADAS, type SpaceView } fr
 export type ConsoleGroup = "trabajo" | "analisis" | "personal" | "organizacion";
 
 /** Quién ve un espacio; el detalle de cada nivel, en `ConsoleSpace.visibility`. */
-export type VisibilidadEspacio = "core" | "admin" | "gestion" | "experimental";
+export type VisibilidadEspacio = "core" | "admin" | "gestion";
 
 export interface ConsoleSpace {
   /** Identificador estable, usado en tests y telemetría. */
@@ -63,8 +63,7 @@ export interface ConsoleSpace {
   icon: LucideIcon;
   group: ConsoleGroup;
   /**
-   * Quién ve el espacio. Mismo vocabulario que `SpaceView.visibility`, un nivel
-   * más arriba:
+   * Quién ve el espacio:
    *
    * - `core` (ausente ≡ core): visible para cualquier usuario autenticado.
    * - `admin`: solo para administradores **de la plataforma**. Es un filtro de
@@ -76,14 +75,9 @@ export interface ConsoleSpace {
    *   dos administradores: Dirección colgaba de él y su dueña natural, la
    *   propietaria del equipo, no tenía enlace ninguno a la pantalla que la API
    *   sí le sirve.
-   * - `experimental`: funciona, pero no está a la altura del resto; se marca en
-   *   la UI en vez de esconderse.
    *
-   * Hasta 2026-08 esto se expresaba de tres formas distintas a la vez: un
-   * `Set` de slugs (`ADMIN_ONLY_SPACES`) que consultaban el rail y la paleta de
-   * comandos, un `visibility` solo para vistas en `space-views.ts`, y un
-   * `adminOnly` en `navigation.ts` que ya no leía nadie. Un solo campo por
-   * nivel evita que las tres respuestas puedan discrepar.
+   * Es el único sitio que lo dice: hasta 2026-08 había además un `Set` de slugs
+   * y un `adminOnly` en `navigation.ts`, y podían discrepar.
    */
   visibility?: VisibilidadEspacio;
   /**

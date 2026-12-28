@@ -1,10 +1,11 @@
 """Las dos rutas LLM de /licitaciones tienen los mismos frenos que /ask.
 
-Hasta esta corrección, ``POST /licitaciones/{id}/ficha-pliego/extract`` y
-``POST /licitaciones/{id}/resumen`` eran ``/ask`` por otro nombre —una llamada
+Hasta esta corrección, la extracción de la ficha (hoy ``POST
+/licitaciones/{id}/ficha-pliego/extract-async``) y ``POST
+/licitaciones/{id}/resumen`` eran ``/ask`` por otro nombre —una llamada
 al proveedor por petición— pero sin ninguno de sus frenos:
 
-- ``extract`` pedía ``licitaciones:read``, que es exactamente lo que concede
+- La extracción pedía ``licitaciones:read``, que es exactamente lo que concede
   ``data:read``, el scope por defecto de toda API key nueva
   (``config/settings.py``). Una credencial de solo lectura descargaba pliegos
   contra PLACSP, extraía PDF, gastaba 3.500 tokens de LLM y **sobrescribía** la
@@ -31,12 +32,12 @@ _ASK_LIMIT = 10
 @pytest.mark.parametrize(
     "path",
     [
-        "/api/v1/licitaciones/ABC-123/ficha-pliego/extract",
+        "/api/v1/licitaciones/ABC-123/ficha-pliego/extract-async",
         "/api/v1/licitaciones/ABC-123/resumen",
         # El id externo puede llevar barras y espacios (p. ej. "PA-S 2026/000058"):
         # ``BaseHTTPMiddleware`` corre antes del routing y solo ve el path crudo,
         # así que el patrón tiene que seguir matcheando ahí.
-        "/api/v1/licitaciones/PA-S 2026/000058/ficha-pliego/extract",
+        "/api/v1/licitaciones/PA-S 2026/000058/ficha-pliego/extract-async",
         "/api/v1/licitaciones/PA-S 2026/000058/resumen",
     ],
 )
@@ -72,7 +73,7 @@ class TestExtractRechazaClavesDeSoloLectura:
 
         raw = clave_de_prueba("solo-lectura", scopes="data:read")
         resp = client.post(
-            "/api/v1/licitaciones/ABC-123/ficha-pliego/extract",
+            "/api/v1/licitaciones/ABC-123/ficha-pliego/extract-async",
             headers={"X-API-Key": raw},
         )
         assert resp.status_code == 403
@@ -88,7 +89,7 @@ class TestExtractRechazaClavesDeSoloLectura:
 
         raw = clave_de_prueba("escritura", scopes="licitaciones:write")
         resp = client.post(
-            "/api/v1/licitaciones/ABC-123/ficha-pliego/extract",
+            "/api/v1/licitaciones/ABC-123/ficha-pliego/extract-async",
             headers={"X-API-Key": raw},
         )
         assert resp.status_code != 403

@@ -6,6 +6,7 @@
  * no vive en el `page.tsx` de la ruta.
  */
 
+import { useEffect } from "react";
 import { PanelError } from "@/components/console/panel";
 import { ExportPopover } from "@/components/export-popover";
 
@@ -14,11 +15,12 @@ import { TecnologiasBarras, TecnologiasDistribucion, TecnologiasEvolucion } from
 import { TecnologiasCobertura, TecnologiasKpis } from "./tecnologias-kpis";
 import { TecnologiasDetalle } from "./tecnologias-detalle";
 import { TecnologiasHeatmap } from "./tecnologias-heatmap";
+import { TecnologiasModulosSap } from "./tecnologias-modulos-sap";
 import { TecnologiasTabla, TecnologiasTopScore } from "./tecnologias-tablas";
 import { TitularVista } from "./titular-vista";
 import { titularTecnologias } from "./titulares";
 
-export default function TecnologiasView() {
+export default function TecnologiasView({ ancla }: { ancla?: string }) {
   const {
     data,
     items,
@@ -46,6 +48,11 @@ export default function TecnologiasView() {
     error,
     refetch,
   } = useTecnologiasView();
+
+  // Con los datos puestos: antes, lo de arriba aún crece y mueve la sección.
+  useEffect(() => {
+    if (ancla && !isLoading) document.getElementById(ancla)?.scrollIntoView?.({ block: "start" });
+  }, [ancla, isLoading]);
 
   if (error) {
     return <PanelError title="No se pudieron cargar las tecnologías" error={error} onRetry={refetch} />;
@@ -91,6 +98,8 @@ export default function TecnologiasView() {
       />
 
       <TecnologiasTabla filas={filteredItems} filter={filter} onFilterChange={setFilter} isLoading={isLoading} />
+
+      <TecnologiasModulosSap filas={data?.modulos_sap ?? []} isLoading={isLoading} />
 
       {scoredItems.length > 0 && <TecnologiasTopScore items={scoredItems} />}
     </div>

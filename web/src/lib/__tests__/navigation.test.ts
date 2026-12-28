@@ -166,6 +166,13 @@ describe("contrato de filtros de una vista", () => {
     expect(pageGlobalFilterKeys("/mercado", "tiempo")).toBeNull();
   });
 
+  it("el `?vista=` de una vista retirada ofrece los filtros de la que se abre en su lugar", () => {
+    for (const retirada of ["clusters", "proyectos"]) {
+      expect(pageGlobalFilterKeys("/mercado", retirada)).toEqual(pageGlobalFilterKeys("/mercado", "tecnologias"));
+    }
+    expect(pageGlobalFilterKeys("/mercado", "tecnologias")).toEqual(["fecha", "ccaa"]);
+  });
+
   it("sin vista, o con una que no absorbe nada, sigue mandando la unión del espacio", () => {
     expect(pathUsesGlobalFilters("/competencia", null)).toBe(true);
     expect(pageGlobalFilterKeys("/mercado", "no-existe")).toBeNull();

@@ -22,8 +22,8 @@ que sí están en el esquema, en vez de perder la comprobación:
 
 - ``api.routes.licitaciones.{LicitacionSummary,LicitacionDetail,AdjudicacionSummary}``
 - ``shared.dto.{PaginatedResponse,CursorPaginatedResponse}`` (envelopes comunes)
-- ``services.analytics.clusters.ClusterEntry`` — sustituto de ``ClusterSummary``
 - ``services.analytics.organo_detail.OrganoKpis`` — sustituto de ``KpiSnapshotDTO``
+- ``ClusterSummary`` ya no tiene sustituto: Clusters se retiró el 2026-12-28
 
 Y se añade el guard que faltaba, el que habría cazado el problema entero: **el
 esquema no puede contener dos modelos con el mismo nombre**. Cuando los hay,
@@ -394,39 +394,6 @@ def test_kpis_serialization() -> None:
     data = json.loads(kpis.model_dump_json())
     assert data["total_licitaciones"] == 500
     assert data["importe_total"] == 15_000_000.0
-
-
-# ---------------------------------------------------------------------------
-# Clusters — sustituto vivo de ClusterSummary
-# ---------------------------------------------------------------------------
-
-
-def test_cluster_entry_contract() -> None:
-    """El agregado por cluster conserva id, etiqueta y tamaño.
-
-    Traslado de ``test_cluster_summary``: el DTO muerto llamaba ``size`` a lo
-    que el vivo llama ``n``, pero la propiedad protegida es la misma —cada
-    cluster viaja identificado y con su tamaño— y este sí llega al esquema.
-    """
-    from services.analytics.clusters import ClusterEntry
-
-    entry = ClusterEntry(
-        cluster_id=0,
-        label="SAP · ERP · implantación",
-        n=10,
-        importe_medio=100_000.0,
-        importe_total=1_000_000.0,
-    )
-    assert entry.cluster_id == 0
-    assert entry.n == 10
-    assert entry.items == []  # el drill-down es opcional, no obligatorio
-
-
-def test_cluster_entry_in_schema(schema_components: dict[str, Any]) -> None:
-    from services.analytics.clusters import ClusterEntry
-
-    componente = set(schema_components["ClusterEntry"]["properties"])
-    assert componente == set(ClusterEntry.model_fields)
 
 
 def _modelos_reexportados(paquete: Any) -> set[str]:

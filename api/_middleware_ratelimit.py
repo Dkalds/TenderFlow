@@ -37,23 +37,13 @@ _HEAVY_ENDPOINT_LIMITS: dict[str, int] = {
 # corrieran al límite por defecto. Los patrones van anclados a ambos extremos
 # para no capturar rutas vecinas.
 _HEAVY_ENDPOINT_PATTERNS: tuple[tuple[re.Pattern[str], int], ...] = (
-    # /licitaciones/{id_externo:path}/explain — el id puede contener '/'
-    # (p.ej. "PA-S 2026/000058"), por eso el comodín admite barras.
-    (re.compile(r"^/api/v1/licitaciones/.+/explain$"), 30),
-    # /licitaciones/{id}/ficha-pliego/extract — la única ruta mutante de
-    # /licitaciones y la más cara de la API: descarga contra PLACSP los pliegos
-    # pendientes, extrae el PDF en un proceso aislado y pide al LLM una ficha de
-    # hasta 3.500 tokens. Mismo tope que /ask porque el coste es de la misma
-    # naturaleza —una llamada a proveedor por petición—, y corría al default de
-    # 120/min por no estar en esta tabla. El comodín admite barras: el id
-    # externo puede llevarlas (ver la nota de /explain).
-    (re.compile(r"^/api/v1/licitaciones/.+/ficha-pliego/extract$"), 10),
-    # Las rutas asíncronas de la misma ficha y el guion de la oferta: encolan un
-    # job (extract-async, embeddings-async) o llaman al LLM reteniendo un hilo
-    # (guion), igual de caros que el extract síncrono y hasta ahora al default
-    # de 120/min, pese a lo que decía el docstring de `pliegos.py`.
+    # /licitaciones/{id}/ficha-pliego/extract-async encola lo más caro de la
+    # API: descarga contra PLACSP los pliegos pendientes, extrae el PDF y pide
+    # al LLM una ficha de hasta 3.500 tokens. El guion de la oferta llama al LLM
+    # reteniendo un hilo. Mismo tope que /ask porque el coste es de la misma
+    # naturaleza: una llamada a proveedor por petición. El comodín admite barras
+    # porque el id externo puede llevarlas (p.ej. "PA-S 2026/000058").
     (re.compile(r"^/api/v1/licitaciones/.+/ficha-pliego/extract-async$"), 10),
-    (re.compile(r"^/api/v1/licitaciones/.+/embeddings-async$"), 10),
     (re.compile(r"^/api/v1/licitaciones/.+/guion$"), 10),
     # /licitaciones/{id}/resumen — abre un SSE, arma contexto RAG con lecturas
     # de BD y streamea tokens del LLM. Es /ask con otro nombre y otra pregunta,
@@ -213,7 +203,7 @@ def _regla_pesada(path: str) -> tuple[str, int] | None:
     La **etiqueta** identifica la regla, no la petición: es el path exacto de la
     tabla o el patrón que casó. Sirve para que cada regla tenga su propio cubo
     (ver `RateLimitMiddleware._consultar_cuota`) sin reintroducir el bypass por
-    path params que el cubo por cliente evita — dos ids distintos de `/explain`
+    path params que el cubo por cliente evita — dos ids distintos de `/resumen`
     casan el mismo patrón y por tanto comparten cubo.
     """
     reglas: list[tuple[str, int]] = [
@@ -303,7 +293,7 @@ class RateLimitMiddleware:
 
         # `scope["path"]` y no `request.url.path`: es lo que enruta Starlette.
         # La URL reconstruida corta en un `?` que llegue codificado en el path
-        # (`/licitaciones/X%3F/explain`), y con ella el patrón de `/explain` no
+        # (`/licitaciones/X%3F/resumen`), y con ella el patrón de `/resumen` no
         # casaba y la petición corría con el tope por defecto.
         path: str = scope["path"]
         if path in self._exclude or path.startswith(("/api/docs", "/api/redoc")):

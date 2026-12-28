@@ -12,10 +12,9 @@ import { act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SourceFreshnessPanel } from "@/components/source-freshness-panel";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useFeatureFlag } from "@/hooks/use-feature-flag";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { usePuedeEscribir } from "@/hooks/use-organization";
-import { analyticsKeys, featureFlagKeys, metaKeys, organizationKeys } from "@/lib/query-keys";
+import { analyticsKeys, metaKeys, organizationKeys } from "@/lib/query-keys";
 import { setJSON } from "@/lib/storage";
 import { useCalidadDatos } from "@/app/(dashboard)/ops/_hooks/use-calidad-datos";
 import { useDetalleFavoritos } from "@/app/(dashboard)/detalle/_hooks/use-detalle-favoritos";
@@ -88,18 +87,6 @@ describe("hidratar con el dato ya en el navegador", () => {
     );
     expect(delServidor).toBe("1");
     expect(despues).toBe("Abierto");
-    expect(alDescartar).not.toHaveBeenCalled();
-  });
-
-  it("una flag apagada, que Mercado pide para sus pestañas antes que la vista", async () => {
-    function Pantalla() {
-      return <p>{useFeatureFlag("mercado_clusters").enabled ? "contenido" : "Vista desactivada"}</p>;
-    }
-    const { delServidor, despues, alDescartar } = await hidratar(<Pantalla />, (cliente) =>
-      cliente.setQueryData(featureFlagKeys.list, [{ flag: "mercado_clusters", enabled: false }]),
-    );
-    expect(delServidor).toBe("contenido");
-    expect(despues).toBe("Vista desactivada");
     expect(alDescartar).not.toHaveBeenCalled();
   });
 

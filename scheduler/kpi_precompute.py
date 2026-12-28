@@ -43,7 +43,6 @@ def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
     from services.analytics.forecast_svc import PREVISION
     from services.analytics.geography import GEOGRAFIA
     from services.analytics.organos import ORGANOS
-    from services.analytics.proyectos_modulos import PROYECTOS
     from services.analytics.quality import PRECALCULOS_CALIDAD
     from services.analytics.tecnologias import TECNOLOGIAS
     from services.analytics.trends import TENDENCIAS
@@ -75,7 +74,6 @@ def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
             HISTORICO,
             GEOGRAFIA,
             ORGANOS,
-            PROYECTOS,
             TECNOLOGIAS,
             TENDENCIAS,
             TENDENCIAS_CPV,

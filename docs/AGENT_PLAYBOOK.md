@@ -13,7 +13,7 @@ paquetes exentos — no reproduzcas aquí un estado por paquete, envejece mal.
 |---|---|---|---|
 | `config/` | Settings (pydantic-settings), keywords SAP, constantes PLACSP | `config/settings.py` (compone un mixin por dominio, `config/settings_<dominio>.py`) | [ADR-004](adr/ADR-004-sqlite-turso-vs-postgres.md) (histórico; superado por [ADR-016](adr/ADR-016-destino-persistencia-supabase.md)/[ADR-021](adr/ADR-021-retirada-sqlite.md)) |
 | `shared/` | auth_core, dto, geo (NUTS3→CCAA), signing (JWKS), ssrf, csrf, types | `shared/dto/__init__.py` | [SECURITY.md](SECURITY.md) |
-| `services/` | Biblioteca de dominio: licitaciones, normalization, classification, clusters, rate_limiting, subpaquetes `analytics/`, `competitive/`, `investigador/` (FTS Postgres `tsvector`), `ml/` (todo el ML: clasificadores SAP y de tecnología —`sap_classifier.py`, `tech_classifier.py`, `classifier_pipeline.py`, `classifier_training.py`— y los modelos de baja y retención), `rag/` | `services/licitaciones.py` | [ADR-007](adr/ADR-007-services-domain-layer.md), [ADR-024](adr/ADR-024-services-biblioteca-no-frontera.md), [ADR-005](adr/ADR-005-clustering-ctfidf-minibatch.md) |
+| `services/` | Biblioteca de dominio: licitaciones, normalization, classification, rate_limiting, subpaquetes `analytics/`, `competitive/`, `investigador/` (FTS Postgres `tsvector`), `ml/` (todo el ML: clasificadores SAP y de tecnología —`sap_classifier.py`, `tech_classifier.py`, `classifier_pipeline.py`, `classifier_training.py`— y los modelos de baja y retención), `rag/` | `services/licitaciones.py` | [ADR-007](adr/ADR-007-services-domain-layer.md), [ADR-024](adr/ADR-024-services-biblioteca-no-frontera.md) |
 | `db/` | Postgres (motor único), upsert batcheado e idempotente, migraciones solo Alembic, repositorios | `db/database.py` (fachada) → `db/connection.py`, `db/schema.py`, `db/upsert.py`; repos en `db/repositories/` | [database-schema.md](database-schema.md), [ADR-001](adr/ADR-001-sql-crudo-vs-orm.md), [ADR-022](adr/ADR-022-frontera-de-persistencia.md), [ADR-016](adr/ADR-016-destino-persistencia-supabase.md), [ADR-021](adr/ADR-021-retirada-sqlite.md) |
 | `api/` | FastAPI REST `/api/v1/*` con X-API-Key, ETag, rate limit, CORS, exception handlers | `api/app.py`; routers en `api/routes/` | [ADR-006](adr/ADR-006-etag-pdf-export-ratelimit-redis.md), [api-design.md](api-design.md) |
 | `mcp_server/` | Servidor MCP interno de **solo lectura** (`python -m mcp_server`, servicio Render `tenderflow-mcp`): OAuth 2.1 propio con login de Google solo para admins (`auth/`), seis tools en español (`tools/`: esquema, `consultar_sql`, búsqueda, ficha) y el **catálogo de visibilidad** (`catalogo.py`) que decide qué tablas y columnas ve el rol `tenderflow_mcp`. Capa más alta: no importa de `api/` ni `scraper/`. Todo el SQL sigue en `db/` (`db/consulta_libre.py`, `db/mcp_oauth.py`, y `db/mcp_rol.py` para el SQL del rol que el catálogo genera); la auditoría pasa por un único helper (`auth/proveedor.py::auditar_oauth`) | `mcp_server/servidor.py` (`crear_app`); arranque en `mcp_server/__main__.py` | [ADR-036](adr/ADR-036-acceso-interno-por-mcp.md), [runbook](runbooks/mcp-interno.md), [diseño](superpowers/specs/2026-10-15-mcp-interno-design.md) |
@@ -54,6 +54,7 @@ El [Makefile](../Makefile) es la fuente canónica. Targets habituales:
 | Lint / typecheck frontend | `make web-lint` / `make web-typecheck` |
 | Tests unitarios frontend | `make web-test` (con umbrales: `make web-test-coverage`) |
 | Un fichero de test del frontend | `cd web && npm run test -- <ruta>` |
+| Solo los tests del frontend a los que llega lo que difiere de `origin/master` | `cd web && npm run test:changed` |
 | Tests E2E frontend | `make web-test-e2e` |
 | Paridad de variables de entorno | `make check-env-parity` |
 | Arrancar API / frontend | `make api` / `make web-dev` |
@@ -139,9 +140,11 @@ copia coincida:
 `web/oxlint.config.ts`) y `bun fmt --check`, `bun check` y `bun test` (configurado en
 `web/bunfig.toml`). Los tests se lanzan con `npm run test`, no con `bun test` a
 secas: sin `--parallel` los ficheros no se aíslan entre sí, eso no se puede fijar
-en `bunfig.toml`, y salen cientos de fallos falsos. CI ejecuta la suite con `make web-test-coverage`, en vitest,
-porque Bun no mide ramas ni admite umbrales por carpeta: un test nuevo tiene que
-pasar en los dos.
+en `bunfig.toml`, y salen cientos de fallos falsos. Con `--isolate=modules` cada
+fichero estrena módulos, pero comparte los globales con los demás de su proceso:
+lo que un test cambie en `window` o en un prototipo lo deshace él. CI ejecuta la
+suite con `make web-test-coverage`, en vitest, porque Bun no mide ramas ni admite
+umbrales por carpeta: un test nuevo tiene que pasar en los dos.
 
 **`make web-test-coverage` no es `vitest run` a pelo.** Pasa por
 `web/scripts/run-vitest.mjs`, que además del exit code comprueba cuántos

@@ -13,8 +13,8 @@ se mira una:
 1. Todo endpoint que recibe el id por la ruta **tiene que aceptar barras**.
 2. El conversor ``:path`` es **voraz**. El detalle lo lleva —tiene que
    aceptar barras como cualquier otra—, y por eso su ruta se traga todas las
-   sub-rutas si se declara antes que ellas: ``/documentos``, ``/explain``,
-   ``/tech-scores``… resolverían a ``get_licitacion`` con un ``id_externo``
+   sub-rutas si se declara antes que ellas: ``/documentos``,
+   ``/ficha-pliego``, ``/tecnologias``… resolverían a ``get_licitacion`` con un ``id_externo``
    del tipo ``"PA-S 2026/000058/documentos"``. Lo que lo impide es **el orden
    de registro**: el detalle vive en ``router_detalle``
    (``api/routes/licitaciones``) y ``api/app.py`` lo incluye el último de
@@ -54,10 +54,8 @@ SUBRECURSOS: list[tuple[str, str, str]] = [
     # sub-ruta declarada con el conversor por defecto, así que daba 404 con un
     # id con barras mientras sus hermanas funcionaban.
     ("GET", "/similares", "get_similares"),
-    ("GET", "/explain", "explain_licitacion"),
     ("GET", "/ficha-pliego", "get_tender_fact_sheet"),
-    ("POST", "/ficha-pliego/extract", "extract_tender_fact_sheet"),
-    ("GET", "/tech-scores", "get_tech_scores"),
+    ("POST", "/ficha-pliego/extract-async", "extract_tender_fact_sheet_async"),
     ("GET", "/tecnologias", "get_tecnologias"),
     ("GET", "/eventos", "get_timeline"),
     ("GET", "/prediccion-baja", "get_prediccion_baja"),

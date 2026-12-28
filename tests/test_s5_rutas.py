@@ -213,19 +213,6 @@ def test_el_estado_de_la_ficha_lee_la_cola(client, cabeceras):
     assert despues.json()["running"] is False
 
 
-def test_embeddings_async_encola_el_expediente_abierto(client, cabeceras):
-    _seed_licitacion("EXP-EMB-1")
-    resp = client.post("/api/v1/licitaciones/EXP-EMB-1/embeddings-async", headers=cabeceras)
-
-    assert resp.status_code == 202, resp.text
-    assert resp.json()["licitacion_id"] == "EXP-EMB-1"
-
-    from services.jobs import TIPO_EMBEDDINGS_EXPEDIENTE, obtener
-
-    job = obtener(int(resp.json()["job_id"]))
-    assert job is not None and job.tipo == TIPO_EMBEDDINGS_EXPEDIENTE
-
-
 # ---------------------------------------------------------------------------
 # GET /jobs/{id} y su ámbito de organización
 # ---------------------------------------------------------------------------

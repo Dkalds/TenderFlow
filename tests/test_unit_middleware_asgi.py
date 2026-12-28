@@ -295,13 +295,13 @@ class TestRateLimit:
         self, limitador: _Limitador
     ) -> None:
         """Se decide con el path que enruta Starlette, no con la URL reconstruida,
-        que cortaba en el ``?`` y dejaba ``/explain`` con el tope por defecto."""
+        que cortaba en el ``?`` y dejaba ``/resumen`` con el tope por defecto."""
         app = Starlette(routes=[])
         app.add_middleware(RateLimitMiddleware)
 
-        asyncio.run(_llamar(app, "/api/v1/licitaciones/X?/explain"))
+        asyncio.run(_llamar(app, "/api/v1/licitaciones/X?/resumen"))
 
-        assert limitador.llamadas[0]["max_calls"] == 30
+        assert limitador.llamadas[0]["max_calls"] == 10
 
 
 # ── ETag ─────────────────────────────────────────────────────────────────────

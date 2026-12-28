@@ -378,9 +378,8 @@ en GitHub (que además corta el aviso) y como variable de la API en Render.
   verificada, con la IPv6 agrupada por su /64. Una `X-API-Key` solo abre cubo
   propio y tier si la clave existe y está activa; una inventada cuenta como una
   petición sin cabecera, y el resultado se recuerda con TTL y tope de entradas
-  (`_tier_de_clave`). Las rutas asíncronas de la ficha de pliego
-  (`extract-async`, `embeddings-async`) y `guion` comparten el tope de los
-  endpoints pesados. El login y la confirmación del reset hashean tras un
+  (`_tier_de_clave`). La ruta de la ficha de pliego (`extract-async`) y `guion`
+  comparten el tope de los endpoints pesados. El login y la confirmación del reset hashean tras un
   bulkhead de tres hilos (`api/concurrency.py::run_kdf`; 503 con `Retry-After`
   si no hay hueco en 5 s), y las contraseñas de login y alta tienen tope de 512
   caracteres. `GET /licitaciones/stream` admite 2 conexiones por cuenta y 50 en

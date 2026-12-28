@@ -14,7 +14,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from api.cache_http import cache_response
 from api.concurrency import run_db
-from api.dependencias_pipeline import paquete_del_pipeline_ausente
 from api.errors import deprecate_route, sunset_anunciado
 from api.routes.dual_auth import require_any_auth
 from api.routes.dual_auth import require_any_auth as require_analytics_auth
@@ -22,8 +21,6 @@ from api.techo_analitica import techo_sentencia_analitica
 from api.tenancy import require_organization, resolve_organization_ctx
 from db.connection import lecturas_agrupadas
 from db.notifications import get_last_seen_ts, marcar_visita
-from observability.logging import get_logger
-from services.analytics.clusters import ClustersFilters, ClustersResult, get_clusters
 from services.analytics.compare import CompareFilters, CompareResult, get_compare_periods
 from services.analytics.competitors import CompetitorFilters, CompetitorResult, get_competitors
 from services.analytics.forecast_svc import (
@@ -46,12 +43,6 @@ from services.analytics.organo_detail import (
 )
 from services.analytics.organos import OrganosFilters, OrganosResult, get_organos
 from services.analytics.overview import OverviewFilters, OverviewResult, get_overview
-from services.analytics.pipeline import PipelineFilters, PipelineResult, get_pipeline
-from services.analytics.proyectos_modulos import (
-    ProyectosModulosFilters,
-    ProyectosModulosResult,
-    get_proyectos_modulos,
-)
 from services.analytics.quality import QualityResult, get_quality
 from services.analytics.resumen import (
     AmbitoResumen,
@@ -103,8 +94,6 @@ from services.novedades import (
 )
 from services.source_health import SourceFreshnessResult, get_source_freshness
 from shared.identity import Principal
-
-log = get_logger(__name__)
 
 # El techo de sentencia de la analítica vale para toda la petición: ver
 # `api/techo_analitica.py` (apagado mientras el setting valga 0).
@@ -543,88 +532,6 @@ def tecnologias_detail(
         limit=limit,
     )
     return get_tecnologia_detalle(tecnologia, filters)
-
-
-@router.get("/proyectos-modulos", response_model=ProyectosModulosResult)
-@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
-def proyectos_modulos(
-    fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
-    fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
-    tecnologia: str | None = Query(default=None, description="Filter by tecnologia"),
-    _user: Principal = Depends(require_analytics_auth),
-) -> ProyectosModulosResult:
-    """Familias tecnológicas, módulos SAP como desglose de ERP, tipos de contrato y CPV."""
-    filters = ProyectosModulosFilters(
-        fecha_desde=fecha_desde,
-        fecha_hasta=fecha_hasta,
-        tecnologia=tecnologia,
-    )
-    return get_proyectos_modulos(filters)
-
-
-@router.get("/clusters", response_model=ClustersResult)
-@cache_response(ttl=1800, cpu_bound=True, user_scoped=False)
-def clusters(
-    n_clusters: int | None = Query(default=None, ge=2, le=20, description="Desired cluster count"),
-    auto_k: bool = Query(default=False, description="Auto-select k via silhouette score"),
-    fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
-    fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
-    ccaa: str | None = Query(default=None, description="Filter by CCAA"),
-    _user: Principal = Depends(require_analytics_auth),
-) -> ClustersResult:
-    """Semantic clustering of tenders (KMeans over TF-IDF) with keyword labels."""
-    filters = ClustersFilters(
-        n_clusters=n_clusters,
-        auto_k=auto_k,
-        fecha_desde=fecha_desde,
-        fecha_hasta=fecha_hasta,
-        ccaa=ccaa,
-    )
-    try:
-        return get_clusters(filters)
-    except ModuleNotFoundError as exc:
-        # C3.1: KMeans/TF-IDF son scikit-learn, que la imagen de la API ya no
-        # instala. 503 declara un estado del despliegue; un 500 lo haría pasar
-        # por bug, y un resultado vacío por «no hay clusters», que es mentira.
-        paquete = paquete_del_pipeline_ausente(exc)
-        if paquete is None:
-            raise
-        log.info("analytics_clusters_sin_ml_en_imagen", paquete=paquete)
-        raise HTTPException(
-            status_code=503,
-            detail="El agrupamiento semántico no está disponible en este despliegue.",
-        ) from None
-
-
-@router.get("/pipeline", response_model=PipelineResult)
-@cache_response(ttl=120, cpu_bound=True, user_scoped=False)
-def pipeline(
-    dias: int = Query(default=30, ge=1, le=365, description="Deadline window in days"),
-    limit: int = Query(default=50, ge=1, le=500, description="Max entries to return"),
-    fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
-    fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
-    ccaa: str | None = Query(default=None, description="Filter by CCAA"),
-    tecnologia: str | None = Query(default=None, description="Filter by tecnologia"),
-    estado: str | None = Query(default=None, description="Filter by estado"),
-    q: str | None = Query(
-        default=None, max_length=200, description="Free-text search (titulo, organo, id)"
-    ),
-    importe_min: float | None = Query(default=None, ge=0, description="Min tender budget (EUR)"),
-    _user: Principal = Depends(require_analytics_auth),
-) -> PipelineResult:
-    """Upcoming deadlines and urgency alerts."""
-    filters = PipelineFilters(
-        dias=dias,
-        limit=limit,
-        fecha_desde=fecha_desde,
-        fecha_hasta=fecha_hasta,
-        ccaa=ccaa,
-        tecnologia=tecnologia,
-        estado=estado,
-        q=q,
-        importe_min=importe_min,
-    )
-    return get_pipeline(filters)
 
 
 @router.get("/resumen/novedades", response_model=ResumenNovedadesResult)

@@ -512,7 +512,7 @@ def test_riesgo_max_tres_flags():
 
 # ---------------------------------------------------------------------------
 # score_dataframe — helper público sin perfil de usuario (usado por
-# services/analytics/pipeline.py para poblar score/band en /analytics/pipeline)
+# services/analytics/organo_detail.py para puntuar los abiertos de un órgano)
 # ---------------------------------------------------------------------------
 
 
@@ -543,8 +543,7 @@ def test_score_dataframe_coincide_con_get_scoring_para_la_misma_fila():
     Sin "fecha_limite" en las filas: get_scoring solo parsea fecha_limite_dt si
     la columna existe, y score_dataframe (a diferencia de get_scoring) no hace
     ningún parseo de fechas por su cuenta — lo evitamos aquí para comparar
-    manzanas con manzanas (ver test_pipeline_score_y_band_poblados_en_upcoming
-    en test_analytics_pipeline_svc.py para la integración real con fechas).
+    manzanas con manzanas.
     """
     comp, marg = _patch_signals()
     rows = [{k: v for k, v in r.items() if k != "fecha_limite"} for r in _rows(10)]
@@ -795,7 +794,7 @@ def test_ningun_modulo_que_puntue_usa_keywords_de_vendor():
     producto ya clasifica tecnología con datos y no con `in titulo`.
 
     Los módulos meramente descriptivos (p. ej. el desglose por módulo SAP de
-    `proyectos_modulos.py`) sí pueden nombrar vendors: ahí la marca es el eje
+    `tecnologias.py`) sí pueden nombrar vendors: ahí la marca es el eje
     del análisis, no un premio en un ranking. La distinción la hace el propio
     módulo: se audita el que asigne `score`/`banda`.
     """

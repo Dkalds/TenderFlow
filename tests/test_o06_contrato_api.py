@@ -212,12 +212,10 @@ def test_licitaciones_no_exige_api_key_en_ninguna_ruta() -> None:
     ("ruta", "metodo"),
     [
         ("/api/v1/licitaciones/cursor", "get"),
-        ("/api/v1/licitaciones/{id_externo}/explain", "get"),
-        ("/api/v1/licitaciones/{id_externo}/tech-scores", "get"),
         ("/api/v1/licitaciones/bulk-get", "post"),
     ],
 )
-def test_las_cuatro_rutas_siguen_publicadas(spec: dict[str, Any], ruta: str, metodo: str) -> None:
+def test_las_dos_rutas_siguen_publicadas(spec: dict[str, Any], ruta: str, metodo: str) -> None:
     """Cambiar la dependencia no puede haberlas sacado del contrato."""
     assert metodo in spec["paths"][ruta]
 

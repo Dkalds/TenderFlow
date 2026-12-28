@@ -142,14 +142,14 @@ describe("CONSOLE_SPACES", () => {
 });
 
 describe("isSpaceVisible", () => {
-  const espacio = (visibility?: "core" | "admin" | "gestion" | "experimental") =>
+  const espacio = (visibility?: "core" | "admin" | "gestion") =>
     ({ ...CONSOLE_SPACES[0], visibility }) satisfies ConsoleSpace;
   const nadie = { isAdmin: false, gestionaOrganizacion: false };
   const plataforma = { isAdmin: true, gestionaOrganizacion: false };
   const gestora = { isAdmin: false, gestionaOrganizacion: true };
 
-  it("core, experimental o sin nivel: para cualquiera", () => {
-    for (const nivel of [undefined, "core", "experimental"] as const) {
+  it("core o sin nivel: para cualquiera", () => {
+    for (const nivel of [undefined, "core"] as const) {
       expect(isSpaceVisible(espacio(nivel), nadie)).toBe(true);
     }
   });

@@ -1084,8 +1084,8 @@ async def ask_question(
 @router.post(
     # ``:path`` y no el conversor por defecto: hay ``id_externo`` de PLACSP con
     # barras (p.ej. ``PA-S 2026/000058``). Con ``[^/]+`` esos expedientes
-    # devolvían 404 en silencio, mientras sus rutas hermanas (/explain,
-    # /documentos, /ficha-pliego, /tech-scores…) sí los aceptaban.
+    # devolvían 404 en silencio, mientras sus rutas hermanas
+    # (/documentos, /ficha-pliego…) sí los aceptaban.
     "/licitaciones/{id_externo:path}/resumen",
     summary="Resumen IA de una licitación (oportunidad + pliegos)",
     response_class=StreamingResponse,

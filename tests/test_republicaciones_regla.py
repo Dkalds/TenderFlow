@@ -103,7 +103,6 @@ class TestSuperficies:
         "vencimientos_diarios",
         "vencimientos_kpis",
         "scoring_candidates",
-        "pipeline_window",
     )
 
     #: Mercado y sus drill-downs: métricas que cuentan sobre el ámbito entero.
@@ -111,9 +110,7 @@ class TestSuperficies:
         "trends_daily",
         "geography_by_ccaa",
         "tecnologias_entries",
-        "cpv_top_por_count",
         "forecast_monthly",
-        "tipos_contrato_breakdown",
         "_organos_where",
         "licitaciones_por_organo",
         "tecnologia_detalle_kpis",
