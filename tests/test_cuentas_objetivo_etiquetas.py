@@ -368,6 +368,7 @@ _NUL = "EXP" + chr(0) + "1"
     [
         pytest.param(_CUENTAS, {"organo": _NUL}, id="organo"),
         pytest.param(_CUENTAS, {"organo": "Ayuntamiento de Soria", "nota": _NUL}, id="nota"),
+        pytest.param(_CUENTAS, {"organos": ["Ayuntamiento de Soria", _NUL]}, id="organos"),
         pytest.param(_ETIQUETAS, {"nombre": _NUL}, id="nombre"),
         pytest.param(f"{_ETIQUETAS}/aplicar", _aplicacion(1, _NUL), id="aplicar"),
         pytest.param(f"{_ETIQUETAS}/quitar", _aplicacion(1, _NUL), id="quitar"),

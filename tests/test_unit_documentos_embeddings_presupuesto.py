@@ -81,7 +81,15 @@ class TestFetch:
         counts = _run_fetch_phase(limit=5, max_seconds=1200)
 
         assert fetch.call_count == 2
-        assert {k: n for k, n in counts.items() if n} == {"extracted": 2, "aplazados": 3}
+        assert counts == {
+            "extracted": 2,
+            "error": 0,
+            "skipped": 0,
+            "unsupported": 0,
+            "sin_texto": 0,
+            "aplazados": 3,
+            "revividos": 0,
+        }
         # Aplazar no es fallar: la fila sigue `pending` para el lote siguiente.
         repo_fetch.mark_error.assert_not_called()
 

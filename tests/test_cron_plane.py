@@ -153,8 +153,9 @@ def test_libera_el_lock_al_terminar_aunque_el_job_falle(release, fallo):
 def test_no_suelta_el_lock_si_el_job_sigue_vivo_tras_el_timeout(release):
     """Un hilo no se puede matar: soltar el lock dejaría correr otro en paralelo."""
     liberar = threading.Event()
-    # El test espera de verdad este tiempo; join() admite fracciones.
-    plano = _planificado(lambda: liberar.wait(10), timeout_seconds=0.1)
+    # El test espera de verdad este tiempo; join() admite fracciones. Nombre propio:
+    # con el hilo aún vivo, el siguiente test vería «tarea» en curso y la saltaría.
+    plano = _planificado(lambda: liberar.wait(10), name="colgado", timeout_seconds=0.1)
 
     try:
         with patch("db.job_locks.renew", return_value=True) as renew:
@@ -163,7 +164,7 @@ def test_no_suelta_el_lock_si_el_job_sigue_vivo_tras_el_timeout(release):
         liberar.set()  # que el hilo daemon no sobreviva al test
 
     release.assert_not_called()
-    assert renew.call_args.args[0] == "cron:tarea"
+    assert renew.call_args.args[0] == "cron:colgado"
     assert renew.call_args.kwargs["ttl_seconds"] == 0.1
 
 

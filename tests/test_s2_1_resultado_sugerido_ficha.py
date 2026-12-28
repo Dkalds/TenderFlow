@@ -104,6 +104,17 @@ def test_un_fallo_leyendo_los_nifs_no_tumba_la_ficha() -> None:
     assert detectada.importe_total == 100_000.0
 
 
+def test_un_fallo_leyendo_el_acta_no_tumba_la_ficha() -> None:
+    fila = {"id": 5, "licitacion_id": "LIC-1"}
+    with patch.object(
+        mod, "puntuaciones_de_pursuit", side_effect=RuntimeError("BD caída")
+    ) as lectura:
+        assert mod._puntuaciones(fila, None) is None
+        lectura.assert_not_called()  # sin organización resuelta no se lee
+        assert mod._puntuaciones(fila, _ORGANIZACION) is None
+        lectura.assert_called_once()
+
+
 # ── Con varios lotes, solo cuenta el que se persigue ────────────────────────
 
 _DOS_LOTES = [_adjudicada(_NIF_AJENO, 90_000.0, "1"), _adjudicada(_NIF_PROPIO, 490_000.0, "2")]

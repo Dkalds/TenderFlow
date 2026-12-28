@@ -142,8 +142,12 @@ def _plazo(fuente: str, total: int, pct: float) -> dict[str, Any]:
     return {"fecha_limite": {"por_fuente": [fila]}}
 
 
-def _fechas(**no_iso: int) -> dict[str, Any]:
-    columnas = [{"tabla": "licitaciones", "columna": c, "no_iso": n} for c, n in no_iso.items()]
+def _fechas(no_iso: dict[str, int]) -> dict[str, Any]:
+    """*no_iso* va por ``tabla.columna``."""
+    columnas = []
+    for nombre, n in no_iso.items():
+        tabla, columna = nombre.split(".")
+        columnas.append({"tabla": tabla, "columna": columna, "no_iso": n})
     return {"fechas_iso": {"por_columna": columnas, "total_no_iso": sum(no_iso.values())}}
 
 
@@ -162,7 +166,7 @@ def _follows(huerfanos: int) -> dict[str, Any]:
         {},
         # Con pocas licitaciones, el 100 % no es señal.
         _plazo("regional_rss", MIN_LICITACIONES_PARA_EVALUAR - 1, 100.0),
-        _fechas(fecha_publicacion=0),
+        _fechas({"licitaciones.fecha_publicacion": 0}),
         _follows(0),
     ],
     ids=["en_rango", "poco_volumen", "fechas_iso", "sin_huerfanos"],
@@ -192,7 +196,7 @@ def test_evaluar_no_dispara(secciones: dict[str, Any]) -> None:
         # justo cuando la auditoría dejó de funcionar.
         ({"ute": {"error": "relation does not exist"}}, [["no pudo medirse"]]),
         (
-            _fechas(fecha_limite=1),
+            _fechas({"licitaciones.fecha_limite": 1}),
             [["fechas_iso", "licitaciones.fecha_limite=1", f"umbral {MAX_FECHAS_NO_ISO}"]],
         ),
     ],
@@ -206,14 +210,18 @@ def test_evaluar_dispara(secciones: dict[str, Any], esperadas: list[list[str]]) 
 
 
 def test_evaluar_nombra_las_tres_peores_columnas() -> None:
-    [mensaje] = evaluar(
-        _datos(**_fechas(fecha_publicacion=5, fecha_limite=90, fecha_inicio=40, fecha_fin=70))
-    )
+    no_iso = {
+        "licitaciones.fecha_publicacion": 5,
+        "licitaciones.fecha_limite": 90,
+        "licitaciones.fecha_inicio": 40,
+        "adjudicaciones.fecha_adjudicacion": 70,
+    }
+    [mensaje] = evaluar(_datos(**_fechas(no_iso)))
     assert "205 fechas" in mensaje
     assert (
-        "(licitaciones.fecha_limite=90, licitaciones.fecha_fin=70, licitaciones.fecha_inicio=40)"
-        in mensaje
-    )
+        "(licitaciones.fecha_limite=90, adjudicaciones.fecha_adjudicacion=70, "
+        "licitaciones.fecha_inicio=40)"
+    ) in mensaje
     assert "fecha_publicacion" not in mensaje
 
 

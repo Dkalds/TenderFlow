@@ -1401,10 +1401,16 @@ class _Conector:
         return None
 
 
-def test_post_ingestion_completa_documentos_tras_el_dedupe_y_es_fail_open(cierre):
+def test_post_ingestion_completa_documentos_tras_el_dedupe_y_es_fail_open(cierre, monkeypatch):
+    def republicaciones(**_kw: object) -> None:
+        cierre.append("republicaciones")
+        raise RuntimeError("BD caída")
+
     def completar() -> None:
         cierre.append("documentos")
         raise RuntimeError("plataforma caída")
+
+    monkeypatch.setattr("services.dedupe.detect_republicaciones", republicaciones)
 
     base._post_ingestion(
         "ted",

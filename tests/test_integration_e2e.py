@@ -118,6 +118,7 @@ class TestE2EFilters:
     def test_matches_sap(self, texto, es_sap):
         ok, keywords = matches_sap(texto)
         assert ok is es_sap
+        assert bool(keywords) is es_sap
         assert any("sap" in k for k in keywords) is es_sap
 
 

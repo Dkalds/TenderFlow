@@ -11,7 +11,7 @@ from contextlib import nullcontext
 from datetime import date
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 
@@ -162,13 +162,13 @@ def test_un_mes_que_revienta_no_aborta_los_siguientes() -> None:
         pytest.param(
             lambda: run_backfill_pipeline(2024, 3),
             (),
-            {"desde": (2024, 3), "hasta": None},
+            {"desde": (2024, 3), "hasta": None, "solo_cpv": (), "label": ANY},
             id="backfill",
         ),
         pytest.param(
             lambda: run_backfill_pipeline(2025, 1, hasta=(2025, 2)),
             (),
-            {"desde": (2025, 1), "hasta": (2025, 2)},
+            {"desde": (2025, 1), "hasta": (2025, 2), "solo_cpv": (), "label": ANY},
             id="tramo",
         ),
     ],
@@ -179,9 +179,7 @@ def test_los_dos_carriles_delegan_en_el_bucle_por_conectores(
     with patch("scheduler.pipeline_carriles._run_bulk_pipeline_connector") as bucle:
         lanzar()
 
-    bucle.assert_called_once()
-    assert bucle.call_args.args == args
-    assert kwargs.items() <= bucle.call_args.kwargs.items()
+    bucle.assert_called_once_with(*args, **kwargs)
 
 
 @pytest.mark.parametrize("fetch_failed", [False, True])

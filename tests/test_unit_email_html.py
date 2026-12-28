@@ -56,17 +56,15 @@ def test_abrir_documento_declara_idioma_y_esquema_claro() -> None:
     assert '<meta name="supported-color-schemes" content="light">' in cabeza
 
 
-_COLORES_FUERA_DE_MARCA = (
-    *("#1d4ed8", "#1a5276", "#0e7490", "#1f2733", "#55606e", "#8a93a0"),
-    *("#e5e8ec", "#777", "#555", _NARANJA_CLARO.lower()),
-)
+_COLORES_FUERA_DE_MARCA = ("#1d4ed8", "#1a5276", "#0e7490", "#1f2733", "#55606e", "#8a93a0")
 
 
 def _comprobar_html(html: str) -> None:
     assert '<html lang="es">' in html
     assert '<meta name="color-scheme" content="light">' in html
     assert html.endswith("</body></html>")
-    assert [c for c in _COLORES_FUERA_DE_MARCA if c in html.lower()] == []
+    prohibidos = (*_COLORES_FUERA_DE_MARCA, "#e5e8ec", "#777", "#555", _NARANJA_CLARO.lower())
+    assert [c for c in prohibidos if c in html.lower()] == []
     # Cuerpo y tablas a 14 px como mínimo; 12 px queda para el pie legal.
     tamanos = {int(t) for t in re.findall(r"font-size:(\d+)px", html)}
     assert tamanos <= {12, 14, 15}
@@ -77,7 +75,16 @@ def _comprobar_html(html: str) -> None:
     [(1, "1 licitación nueva de hoy"), (2, "2 licitaciones nuevas de hoy")],
 )
 def test_digest_con_marca_y_plural_concordado(n: int, cabecera: str) -> None:
-    lics = [{"id_externo": f"L-{i}", "titulo": f"Licitación <{i}>"} for i in range(1, n + 1)]
+    lics = [
+        {
+            "id_externo": f"L-{i}",
+            "titulo": f"Licitación <{i}>",
+            "organo_contratacion": "Ayuntamiento",
+            "importe": 1000.0,
+            "fecha_limite": "2026-10-15",
+        }
+        for i in range(1, n + 1)
+    ]
     texto, html = render_digest(
         bloques=[BloqueDigest(etiqueta="SAP", licitaciones=lics)],
         frecuencia="daily",

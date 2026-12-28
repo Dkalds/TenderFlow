@@ -314,6 +314,12 @@ def test_un_error_conocido_repetido_dos_veces_es_error_las_dos() -> None:
     assert [(par.resultado, par.golden) for par in pares] == [("error_confirmado", malo)] * 2
 
 
+def test_sin_hechos_extraidos_todos_los_positivos_quedan_omitidos() -> None:
+    emparejamiento = emparejar("award_criteria", [], [_peso(60)], [], completo=True)
+
+    assert (emparejamiento.pares, emparejamiento.omitidos) == ([], [_peso(60)])
+
+
 # ── Métricas, mínimos y cobertura del selector ──────────────────────────────
 
 Etiquetados = list[tuple[str, FactItem]]

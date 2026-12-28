@@ -284,7 +284,10 @@ def test_un_recurso_ya_avisado_por_id_no_repite_al_vincularse(seguidora):
 
 
 def test_el_cursor_de_vinculadas_se_fija_sin_mirar_atras(seguidora):
-    _vincular(_resolucion("202/2026", None), hace_minutos=60 * 24)
+    resolucion_id = _resolucion("202/2026", None)
+    # Ya leída por id: con ese cursor a cero no saldría aunque se mirase atrás.
+    set_cursor(avisos_outbox.CURSOR_RECURSOS, last_entry_id=str(resolucion_id))
+    _vincular(resolucion_id, hace_minutos=60 * 24)
 
     assert avisos_outbox.emitir_recursos_vinculados_tarde() == 0
     assert avisos_outbox.emitir_recursos_vinculados_tarde() == 0

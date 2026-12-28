@@ -110,15 +110,9 @@ class TestUpsertMetaBatch:
 class TestUpsertMeta:
     def test_inserts_new_documentos_as_pending(self, repo):
         _licitacion("EXP-1")
+        refs = [_ref(filename="PCAP.pdf"), _ref("https://x/ptt.pdf", "technical")]
 
-        assert (
-            repo.upsert_meta(
-                "EXP-1",
-                [_ref(filename="PCAP.pdf"), _ref("https://x/ptt.pdf", "technical")],
-            )
-            == 2
-        )
-
+        assert repo.upsert_meta("EXP-1", refs) == 2
         assert {(p["uri"], p["tipo"], p["filename"]) for p in repo.list_pendientes()} == {
             ("https://x/pcap.pdf", "legal", "PCAP.pdf"),
             ("https://x/ptt.pdf", "technical", None),

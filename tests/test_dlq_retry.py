@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -59,22 +59,21 @@ def test_la_espera_se_dobla_hasta_un_tope(reintentos: int, espera: int) -> None:
     assert dlq_retry._backoff_seconds(reintentos) == float(espera)
 
 
-_HACE_DOS_HORAS = datetime.now(UTC) - timedelta(hours=2)
+@pytest.mark.parametrize("creada", [None, "not-a-date"], ids=["sin-fecha", "ilegible"])
+def test_sin_fecha_legible_ya_ha_vencido(creada: str | None) -> None:
+    fallo: Any = {"created_at": creada, "retry_count": 0}
+    assert dlq_retry._is_due(fallo) is True
 
 
 @pytest.mark.parametrize(
-    ("creada", "vence"),
-    [
-        (None, True),
-        ("not-a-date", True),
-        (datetime.now(UTC).isoformat(), False),
-        (_HACE_DOS_HORAS.isoformat(), True),
-        (_HACE_DOS_HORAS.strftime("%Y-%m-%dT%H:%M:%S"), True),
-    ],
-    ids=["sin-fecha", "ilegible", "reciente", "antigua", "antigua-sin-zona"],
+    ("horas", "zona", "vence"),
+    [(0, UTC, False), (2, UTC, True), (2, None, True)],
+    ids=["reciente", "antigua", "antigua-sin-zona"],
 )
-def test_is_due(creada: str | None, vence: bool) -> None:
-    fallo: Any = {"created_at": creada, "retry_count": 0}
+def test_is_due(horas: int, zona: tzinfo | None, vence: bool) -> None:
+    # La hora se toma aquí: al recolectar, «reciente» caducaría en una suite larga.
+    creada = (datetime.now(UTC) - timedelta(hours=horas)).replace(tzinfo=zona)
+    fallo: Any = {"created_at": creada.isoformat(), "retry_count": 0}
     assert dlq_retry._is_due(fallo) is vence
 
 
