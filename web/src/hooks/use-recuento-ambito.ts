@@ -24,10 +24,9 @@ export function useRecuentoAmbito(params: Record<string, string>, enabled: boole
     queryKey: analyticsKeys.overview(params),
     queryFn: ({ signal }) => {
       const search = new URLSearchParams(params).toString();
-      return fetchWithAuth<Overview>(
-        search ? `/api/v1/analytics/overview?${search}` : "/api/v1/analytics/overview",
-        { signal },
-      );
+      return fetchWithAuth<Overview>(search ? `/api/v1/analytics/overview?${search}` : "/api/v1/analytics/overview", {
+        signal,
+      });
     },
     enabled,
     // Mismo comportamiento que `useFilteredQuery`: al cambiar el ámbito se

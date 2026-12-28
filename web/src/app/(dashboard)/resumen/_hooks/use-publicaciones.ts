@@ -96,10 +96,7 @@ export function usePublicaciones(corte: Corte): Publicaciones {
 
   const histograma = trends.data?.histogram_bins ?? [];
 
-  const items = useMemo(
-    () => (timeline.data?.items ?? []) as TimelineItem[],
-    [timeline.data?.items],
-  );
+  const items = useMemo(() => (timeline.data?.items ?? []) as TimelineItem[], [timeline.data?.items]);
   const scatterData = useMemo(() => puntosScatter(items), [items]);
   const leyenda = useMemo(() => leyendaEstados(scatterData), [scatterData]);
 

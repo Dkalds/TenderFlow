@@ -46,10 +46,9 @@ describe("prefetch del Resumen", () => {
       </Nuqs>
     );
 
-    renderHook(
-      () => CONSULTAS_CON_AMBITO_RESUMEN.map(({ baseKey, url }) => useFilteredQuery([...baseKey], url)),
-      { wrapper },
-    );
+    renderHook(() => CONSULTAS_CON_AMBITO_RESUMEN.map(({ baseKey, url }) => useFilteredQuery([...baseKey], url)), {
+      wrapper,
+    });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(CONSULTAS_CON_AMBITO_RESUMEN.length));
 
     const consultas = consultasResumen(filterParamsFromSearch(new URLSearchParams(search)));

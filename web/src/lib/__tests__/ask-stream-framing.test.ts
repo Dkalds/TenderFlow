@@ -68,14 +68,7 @@ describe("framing SSE", () => {
   });
 
   it("ignora líneas vacías y las que no llevan el prefijo `data: `", async () => {
-    stubFetch(
-      sseChunks([
-        "\n",
-        ": heartbeat\n",
-        "event: message\n",
-        'data: {"text": "ok"}\n\n',
-      ]),
-    );
+    stubFetch(sseChunks(["\n", ": heartbeat\n", "event: message\n", 'data: {"text": "ok"}\n\n']));
 
     const result = await streamAsk({ question: "q", onToken: () => {} });
     expect(result.answer).toBe("ok");
@@ -226,8 +219,9 @@ describe("parámetros de la petición", () => {
 
   it("streamResumen lanza si el endpoint responde error", async () => {
     stubFetch(new Response("", { status: 503 }));
-    await expect(
-      streamResumen({ idExterno: "X1", onToken: () => {} }),
-    ).rejects.toMatchObject({ name: "ApiError", status: 503 });
+    await expect(streamResumen({ idExterno: "X1", onToken: () => {} })).rejects.toMatchObject({
+      name: "ApiError",
+      status: 503,
+    });
   });
 });

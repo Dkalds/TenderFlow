@@ -7,14 +7,7 @@
  * Sin selección no se pide nada ni se pinta una tabla vacía: se dice qué hacer.
  */
 
-import {
-  Panel,
-  PanelEmpty,
-  PanelError,
-  PanelTitle,
-  StatCell,
-  StatStrip,
-} from "@/components/console/panel";
+import { Panel, PanelEmpty, PanelError, PanelTitle, StatCell, StatStrip } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Pista } from "@/components/ui/pista";
@@ -48,10 +41,7 @@ export function TecnologiasDetalle({
     <Panel>
       <PanelTitle title="Detalle por tecnología" />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Select
-          value={selectedTech || "__all__"}
-          onValueChange={(v) => onSelectTech(v === "__all__" ? "" : v)}
-        >
+        <Select value={selectedTech || "__all__"} onValueChange={(v) => onSelectTech(v === "__all__" ? "" : v)}>
           <SelectTrigger className="w-56" aria-label="Tecnología">
             <SelectValue placeholder="Elige una tecnología" />
           </SelectTrigger>
@@ -124,7 +114,7 @@ export function TecnologiasDetalle({
               ))}
               {filas.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={6} className="text-muted-foreground py-8 text-center">
                     {selectedTech} no tiene licitaciones en el ámbito actual.
                   </TableCell>
                 </TableRow>

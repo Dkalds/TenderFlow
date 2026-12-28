@@ -41,7 +41,7 @@ export function AnadirDeBiblioteca({
   const presentes = new Set(adjuntos.map((adjunto) => adjunto.sha256));
 
   return (
-    <section id={id} aria-labelledby={`${id}-titulo`} className="mb-3 rounded-md border border-divider p-3">
+    <section id={id} aria-labelledby={`${id}-titulo`} className="border-divider mb-3 rounded-md border p-3">
       <SectionTitle id={`${id}-titulo`} hint="Se añade una copia">
         Biblioteca de documentos
       </SectionTitle>
@@ -76,18 +76,14 @@ export function AnadirDeBiblioteca({
           {visibles.length === 0 ? (
             <PanelEmpty size="sm" title="Ningún documento con ese nombre" />
           ) : (
-            <ul className="max-h-80 divide-y divide-divider overflow-y-auto" aria-label="Documentos de la biblioteca">
+            <ul className="divide-divider max-h-80 divide-y overflow-y-auto" aria-label="Documentos de la biblioteca">
               {visibles.map((documento) => (
                 <li key={documento.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2">
                   <div className="min-w-0 flex-1 basis-48">
-                    <p className="break-words text-tf-body font-medium">{documento.titulo}</p>
+                    <p className="text-tf-body font-medium break-words">{documento.titulo}</p>
                     <p className="text-tf-meta text-muted-foreground">{TIPO_BIBLIOTECA_LABELS[documento.tipo]}</p>
                   </div>
-                  <UsarDocumento
-                    pursuitId={pursuitId}
-                    documento={documento}
-                    yaEsta={presentes.has(documento.sha256)}
-                  />
+                  <UsarDocumento pursuitId={pursuitId} documento={documento} yaEsta={presentes.has(documento.sha256)} />
                 </li>
               ))}
             </ul>

@@ -66,9 +66,7 @@ describe("trocearResaltado", () => {
 describe("PaginaPliegoDialog", () => {
   it("resalta la cita, pide los offsets absolutos y enlaza al original por la página", async () => {
     const fetch = fetchPorRuta([/paginas\/3/, pagina()]);
-    renderConQuery(
-      <PaginaPliegoDialog licitacionId="LIC/1" cita={CITA} onClose={() => {}} />,
-    );
+    renderConQuery(<PaginaPliegoDialog licitacionId="LIC/1" cita={CITA} onClose={() => {}} />);
 
     const marca = await screen.findByText("peso del 55 %");
     expect(marca.tagName).toBe("MARK");
@@ -142,7 +140,10 @@ describe("PaginaPliegoDialog", () => {
 
   it("al pasar de página ya no pide resaltado y ofrece volver a la cita", async () => {
     const fetch = fetchPorRuta(
-      [/paginas\/4/, pagina({ page_number: 4, texto: "Página siguiente.", resaltado_inicio: null, resaltado_fin: null })],
+      [
+        /paginas\/4/,
+        pagina({ page_number: 4, texto: "Página siguiente.", resaltado_inicio: null, resaltado_fin: null }),
+      ],
       [/paginas\/3/, pagina()],
     );
     renderConQuery(<PaginaPliegoDialog licitacionId="LIC-1" cita={CITA} onClose={() => {}} />);

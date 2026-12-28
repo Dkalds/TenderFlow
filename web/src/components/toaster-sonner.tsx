@@ -49,5 +49,12 @@ const ABAJO = {
  */
 export function Toaster() {
   const { resolvedTheme } = useTheme();
-  return <SonnerToaster theme={resolvedTheme === "light" ? "light" : "dark"} position="bottom-right" icons={ICONOS} {...ABAJO} />;
+  return (
+    <SonnerToaster
+      theme={resolvedTheme === "light" ? "light" : "dark"}
+      position="bottom-right"
+      icons={ICONOS}
+      {...ABAJO}
+    />
+  );
 }

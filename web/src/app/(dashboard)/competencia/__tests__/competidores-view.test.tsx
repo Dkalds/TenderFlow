@@ -229,7 +229,10 @@ describe("Competidores — la vista contra el contrato", () => {
 
     expect(await screen.findByRole("region", { name: "Perfil de Acme Sistemas" })).toBeInTheDocument();
     await waitFor(() => expect(urls().some((u) => u.includes("/competitive/empresas/7/perfil"))).toBe(true));
-    const perfil = new URL(urls().find((u) => u.includes("/perfil"))!, "http://localhost");
+    const perfil = new URL(
+      urls().find((u) => u.includes("/perfil"))!,
+      "http://localhost",
+    );
     // Una agrupación se pide con el grupo entero: el perfil las suma.
     expect(perfil.searchParams.get("empresa_ids")).toBe("7,8");
   });
@@ -294,9 +297,7 @@ describe("Competidores — la vista contra el contrato", () => {
     expect(buscador.closest("[data-search-input]")).not.toBeNull(); // el que enfoca «/»
     fireEvent.change(buscador, { target: { value: "beta" } });
 
-    await waitFor(() =>
-      expect(within(tabla).queryByRole("button", { name: "Acme Sistemas" })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(within(tabla).queryByRole("button", { name: "Acme Sistemas" })).not.toBeInTheDocument());
     expect(within(tabla).getByRole("button", { name: "Beta Consulting" })).toBeInTheDocument();
     // El titular y el reparto hablan del mercado: Acme sigue en los dos.
     expect(screen.getByRole("heading", { level: 2, name: /se reparten/ })).toHaveTextContent("el 56%");

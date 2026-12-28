@@ -27,8 +27,7 @@ function claveDia(d: Date): string {
 export function agruparPorDia<T>(
   eventos: readonly T[],
   ahora: Date,
-  fechaDe: (evento: T) => string | null | undefined = (evento) =>
-    (evento as { fecha?: string | null }).fecha,
+  fechaDe: (evento: T) => string | null | undefined = (evento) => (evento as { fecha?: string | null }).fecha,
 ): DiaEventos<T>[] {
   const hoy = claveDia(ahora);
   const ayer = claveDia(new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - 1));

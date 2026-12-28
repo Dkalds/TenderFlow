@@ -52,10 +52,7 @@ const CAUSAS = MOTIVOS_RETIRADA.filter(
  * solo cambio. Un NO-GO sin causa elegida se cierra como «No presentada»: es lo
  * que afirma, y la razón concreta viaja en el motivo de la decisión.
  */
-export function cambioDeDecision(
-  { decision, motivo, codigo }: Decision,
-  expectedVersion: number,
-): UpdatePursuitInput {
+export function cambioDeDecision({ decision, motivo, codigo }: Decision, expectedVersion: number): UpdatePursuitInput {
   if (decision === "go") {
     return {
       status: "preparing",
@@ -115,7 +112,7 @@ export function DecidirGoNoGo({
           onClick={(event) => event.stopPropagation()}
           className={cn(
             buttonVariants({ variant: "outline", size: "sm" }),
-            "truncate border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary",
+            "border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary truncate",
             className,
           )}
         >
@@ -140,7 +137,7 @@ export function DecidirGoNoGo({
                 aria-pressed={decision === opcion}
                 onClick={() => setDecision(opcion)}
                 className={cn(
-                  "tf-pressable h-8 flex-1 rounded-md border px-4 text-tf-body font-semibold",
+                  "tf-pressable text-tf-body h-8 flex-1 rounded-md border px-4 font-semibold",
                   decision === opcion
                     ? opcion === "go"
                       ? "border-success/50 bg-success/10 text-success"
@@ -161,9 +158,9 @@ export function DecidirGoNoGo({
                   aria-pressed={codigo === opcion.codigo}
                   onClick={() => setCodigo(codigo === opcion.codigo ? null : opcion.codigo)}
                   className={cn(
-                    "tf-pressable h-7 rounded-md border px-2 text-tf-meta",
+                    "tf-pressable text-tf-meta h-7 rounded-md border px-2",
                     codigo === opcion.codigo
-                      ? "border-primary-line bg-primary-selected font-semibold text-primary"
+                      ? "border-primary-line bg-primary-selected text-primary font-semibold"
                       : "border-input text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -181,7 +178,7 @@ export function DecidirGoNoGo({
             maxLength={2000}
           />
           <div className="flex items-center gap-2">
-            <p className="flex-1 text-tf-micro text-muted-foreground">
+            <p className="text-tf-micro text-muted-foreground flex-1">
               {decision === "no_go"
                 ? "La oportunidad se retira y sale de la agenda. No se puede reabrir."
                 : decision === "go"

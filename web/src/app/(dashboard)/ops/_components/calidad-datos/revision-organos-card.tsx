@@ -44,12 +44,8 @@ export function RevisionOrganosCard() {
 
   return (
     <Panel>
-      <PanelTitle
-        as="h2"
-        title="Órganos dudosos"
-        actions={<InsigniaPendientes n={data?.total} />}
-      />
-      <p className="mb-3 max-w-prose text-tf-meta text-muted-foreground">
+      <PanelTitle as="h2" title="Órganos dudosos" actions={<InsigniaPendientes n={data?.total} />} />
+      <p className="text-tf-meta text-muted-foreground mb-3 max-w-prose">
         Nombres de órgano que se parecen a uno conocido. Se deciden solos con cada actualización de datos; si uno está
         mal, cámbialo aquí y se queda como tú digas.
       </p>
@@ -62,7 +58,7 @@ export function RevisionOrganosCard() {
       ) : items.length === 0 ? (
         <PanelEmpty size="sm" title="No hay nada pendiente" hint="Ningún nombre de órgano espera una decisión." />
       ) : (
-        <ul className="divide-y divide-divider rounded-md border border-divider" aria-label="Órganos dudosos">
+        <ul className="divide-divider border-divider divide-y rounded-md border" aria-label="Órganos dudosos">
           {items.map((item) => {
             const { id } = item;
             const decidido = item.estado === "accepted" ? true : item.estado === "rejected" ? false : null;
@@ -76,7 +72,7 @@ export function RevisionOrganosCard() {
                   <div className="min-w-0">
                     <p className={ROTULO_DATO}>Nombre recibido</p>
                     <p className="text-tf-body font-medium">{item.nombre_original}</p>
-                    {item.dir3 ? <p className="font-mono text-tf-meta text-muted-foreground">{item.dir3}</p> : null}
+                    {item.dir3 ? <p className="text-tf-meta text-muted-foreground font-mono">{item.dir3}</p> : null}
                   </div>
                   <div className="min-w-0">
                     <p className={ROTULO_DATO}>Se parece a</p>
@@ -86,7 +82,9 @@ export function RevisionOrganosCard() {
                         <>Parecido {formatPercent((item.score ?? 0) * 100, 0)}</>
                       ) : (
                         <>
-                          <span className="font-medium text-foreground">{decidido ? "Es el mismo" : "Es otro órgano"}</span>
+                          <span className="text-foreground font-medium">
+                            {decidido ? "Es el mismo" : "Es otro órgano"}
+                          </span>
                           : {motivoOrgano(item.regla)}
                         </>
                       )}

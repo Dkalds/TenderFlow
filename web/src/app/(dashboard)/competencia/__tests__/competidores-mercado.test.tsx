@@ -64,7 +64,15 @@ const CUOTA: Schemas["CuotaResult"] = {
       ofertas_medias: 4,
       cuota_pct: 94.34,
     },
-    { empresa_id: 8, empresa: "Menor SA", es_ute: 1, contratos: 1, importe: 36_000, ofertas_medias: null, cuota_pct: 5.66 },
+    {
+      empresa_id: 8,
+      empresa: "Menor SA",
+      es_ute: 1,
+      contratos: 1,
+      importe: 36_000,
+      ofertas_medias: null,
+      cuota_pct: 5.66,
+    },
   ],
   scope: SCOPE,
 };
@@ -183,7 +191,9 @@ describe("Concentración por segmento", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Tecnología" }));
     fireEvent.click(await screen.findByRole("button", { name: /^SAP/ }));
 
-    expect(await screen.findByText(/Por tecnología no hay desglose de cuota ni de baja de referencia/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Por tecnología no hay desglose de cuota ni de baja de referencia/),
+    ).toBeInTheDocument();
     expect(llamadasA("/api/v1/competitive/cuota")).toEqual([]);
     expect(llamadasA("/api/v1/competitive/bajas/referencia")).toEqual([]);
   });

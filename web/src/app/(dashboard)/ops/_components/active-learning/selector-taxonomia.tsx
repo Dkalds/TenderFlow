@@ -53,9 +53,9 @@ export function SelectorTaxonomia({
                   aria-pressed={marcada}
                   onClick={() => onToggle(etiqueta.codigo)}
                   className={cn(
-                    "rounded-md border px-2 py-0.5 text-tf-meta transition-colors duration-140 ease-out",
+                    "text-tf-meta rounded-md border px-2 py-0.5 transition-colors duration-140 ease-out",
                     marcada
-                      ? "border-primary-line bg-primary-selected font-medium text-primary"
+                      ? "border-primary-line bg-primary-selected text-primary font-medium"
                       : "border-border text-muted-foreground hover:text-foreground",
                   )}
                 >

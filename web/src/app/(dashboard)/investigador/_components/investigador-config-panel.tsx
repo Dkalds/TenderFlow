@@ -62,7 +62,7 @@ export function InvestigadorConfigPanel({ children, ...props }: Props) {
         </Button>
       </div>
       {/* El contenedor existe siempre para que `aria-controls` apunte a algo. */}
-      <div id={idPanel} hidden={!abierto} className="mt-2 border-t border-divider pt-3 pb-1.5">
+      <div id={idPanel} hidden={!abierto} className="border-divider mt-2 border-t pt-3 pb-1.5">
         {abierto && (
           <Suspense fallback={<Skeleton className="h-14 w-full" />}>
             <InvestigadorConfigCuerpo {...props} />

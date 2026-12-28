@@ -65,9 +65,7 @@ export function TreemapContent({
           oscuro sobre las del tema oscuro, que son claras: el blanco fijo daba
           ~1,6:1 sobre `--chart-3` en oscuro. */}
       <text x={x + 6} y={y + 16} className="fill-card dark:fill-background" fontSize={fontSize} fontWeight={600}>
-        {name.length > width / (fontSize * 0.6)
-          ? `${name.slice(0, Math.floor(width / (fontSize * 0.6)))}…`
-          : name}
+        {name.length > width / (fontSize * 0.6) ? `${name.slice(0, Math.floor(width / (fontSize * 0.6)))}…` : name}
       </text>
       {height > minHeight + 14 && (
         <text

@@ -20,7 +20,11 @@ export function RadarCabecera() {
   return (
     <div
       data-slot="radar-cabecera"
-      className={cn("hidden h-[30px] flex-none items-center border-b border-divider bg-card lg:grid", CABECERA_COLUMNA, RADAR_GRID)}
+      className={cn(
+        "border-divider bg-card hidden h-[30px] flex-none items-center border-b lg:grid",
+        CABECERA_COLUMNA,
+        RADAR_GRID,
+      )}
     >
       <span>Score</span>
       <span>Licitación</span>
@@ -98,10 +102,9 @@ export function RadarLista({
           title="Bandeja al día"
           hint={
             <>
-              No quedan señales con el ámbito actual. Si has acotado la tecnología en la barra de
-              ámbito, quítala para ver el resto. Para enterarte de lo que se publique sin volver
-              aquí, crea una regla en{" "}
-              <Link href="/mi-watchlist" className="font-medium text-primary hover:underline">
+              No quedan señales con el ámbito actual. Si has acotado la tecnología en la barra de ámbito, quítala para
+              ver el resto. Para enterarte de lo que se publique sin volver aquí, crea una regla en{" "}
+              <Link href="/mi-watchlist" className="text-primary font-medium hover:underline">
                 Mi Watchlist
               </Link>
               .
@@ -110,9 +113,7 @@ export function RadarLista({
         />
       ) : (
         rows.map((tender, index) => {
-          const publicado = tender.fecha_publicacion
-            ? new Date(tender.fecha_publicacion).getTime()
-            : 0;
+          const publicado = tender.fecha_publicacion ? new Date(tender.fecha_publicacion).getTime() : 0;
           return (
             <RadarFila
               key={tender.id_externo}

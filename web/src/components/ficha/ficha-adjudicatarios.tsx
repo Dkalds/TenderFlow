@@ -38,10 +38,15 @@ export function FichaAdjudicatarios({ licitacion: l }: { licitacion: LicitacionD
       ) : (
         <ul className="divide-divider divide-y">
           {adjudicatarios.map((adjudicatario, indice) => (
-            <li key={`${adjudicatario.lote_numero ?? "exp"}-${adjudicatario.nif ?? adjudicatario.nombre}-${indice}`} className="py-2 first:pt-0 last:pb-0">
-              <p className="flex flex-wrap items-baseline gap-x-2 text-tf-body font-medium">
+            <li
+              key={`${adjudicatario.lote_numero ?? "exp"}-${adjudicatario.nif ?? adjudicatario.nombre}-${indice}`}
+              className="py-2 first:pt-0 last:pb-0"
+            >
+              <p className="text-tf-body flex flex-wrap items-baseline gap-x-2 font-medium">
                 <span>{adjudicatario.nombre}</span>
-                {adjudicatario.nif && <span className="text-muted-foreground font-mono text-tf-meta">{adjudicatario.nif}</span>}
+                {adjudicatario.nif && (
+                  <span className="text-muted-foreground text-tf-meta font-mono">{adjudicatario.nif}</span>
+                )}
               </p>
               <p className="text-muted-foreground text-tf-meta">{detalle(adjudicatario)}</p>
             </li>

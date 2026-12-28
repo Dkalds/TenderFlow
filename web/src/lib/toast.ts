@@ -51,13 +51,10 @@ function llamar(llamada: Llamada): void {
 
 type Mensaje = Parameters<Sonner["success"]>;
 
-export const toast = Object.assign(
-  (...args: Parameters<Sonner>): void => llamar((s) => void s(...args)),
-  {
-    success: (...args: Mensaje): void => llamar((s) => void s.success(...args)),
-    error: (...args: Mensaje): void => llamar((s) => void s.error(...args)),
-    info: (...args: Mensaje): void => llamar((s) => void s.info(...args)),
-    warning: (...args: Mensaje): void => llamar((s) => void s.warning(...args)),
-    dismiss: (id?: number | string): void => llamar((s) => void s.dismiss(id)),
-  },
-);
+export const toast = Object.assign((...args: Parameters<Sonner>): void => llamar((s) => void s(...args)), {
+  success: (...args: Mensaje): void => llamar((s) => void s.success(...args)),
+  error: (...args: Mensaje): void => llamar((s) => void s.error(...args)),
+  info: (...args: Mensaje): void => llamar((s) => void s.info(...args)),
+  warning: (...args: Mensaje): void => llamar((s) => void s.warning(...args)),
+  dismiss: (id?: number | string): void => llamar((s) => void s.dismiss(id)),
+});

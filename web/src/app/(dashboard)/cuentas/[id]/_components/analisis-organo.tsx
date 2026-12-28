@@ -45,9 +45,7 @@ export function AnalisisOrgano({ organos }: { organos: readonly CuentaOrgano[] }
   const [elegido, setElegido] = React.useState(organos[0]?.organo_nombre ?? "");
   const id = React.useId();
   // Si el órgano elegido deja de ser de la cuenta, se vuelve al primero.
-  const organo = organos.some((o) => o.organo_nombre === elegido)
-    ? elegido
-    : (organos[0]?.organo_nombre ?? "");
+  const organo = organos.some((o) => o.organo_nombre === elegido) ? elegido : (organos[0]?.organo_nombre ?? "");
 
   const { data, isLoading, error, refetch } = useFilteredQuery(
     ["analytics", "organo-detail", organo],
@@ -65,15 +63,13 @@ export function AnalisisOrgano({ organos }: { organos: readonly CuentaOrgano[] }
         title="Análisis por órgano"
         actions={
           organo ? (
-            <EnlaceIr href={`/mercado?vista=organos&organo_q=${encodeURIComponent(organo)}`}>
-              Abrir en Mercado
-            </EnlaceIr>
+            <EnlaceIr href={`/mercado?vista=organos&organo_q=${encodeURIComponent(organo)}`}>Abrir en Mercado</EnlaceIr>
           ) : undefined
         }
       />
-      <p className="-mt-1.5 mb-3 text-tf-meta text-muted-foreground">
-        Las cifras de Mercado › Órganos para un órgano, sin filtros de ámbito. No se suman entre
-        órganos: cada uno se mide sobre su propio histórico.
+      <p className="text-tf-meta text-muted-foreground -mt-1.5 mb-3">
+        Las cifras de Mercado › Órganos para un órgano, sin filtros de ámbito. No se suman entre órganos: cada uno se
+        mide sobre su propio histórico.
       </p>
 
       {organos.length > 1 && (
@@ -82,7 +78,7 @@ export function AnalisisOrgano({ organos }: { organos: readonly CuentaOrgano[] }
             id={`${id}-organo`}
             value={organo}
             onChange={(event) => setElegido(event.target.value)}
-            className="h-9 w-full rounded-md border border-input bg-background px-2 text-tf-body"
+            className="border-input bg-background text-tf-body h-9 w-full rounded-md border px-2"
           >
             {organos.map((o) => (
               <option key={o.id} value={o.organo_nombre}>

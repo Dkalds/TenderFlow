@@ -35,10 +35,7 @@ export function useCierreRecorte(): CierreRecorte {
     [params.cierre_desde, params.cierre_hasta],
   );
 
-  const clear = useCallback(
-    () => setParams({ cierre_desde: null, cierre_hasta: null }),
-    [setParams],
-  );
+  const clear = useCallback(() => setParams({ cierre_desde: null, cierre_hasta: null }), [setParams]);
 
   return { params: apiParams, label: cierreLabel(apiParams), clear };
 }

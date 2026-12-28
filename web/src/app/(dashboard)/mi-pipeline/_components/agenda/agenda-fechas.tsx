@@ -32,13 +32,13 @@ function Fecha({
 }) {
   return (
     <div className="flex items-baseline justify-between gap-2 py-0.5">
-      <dt className="flex flex-none items-center gap-1.5 text-muted-foreground">
+      <dt className="text-muted-foreground flex flex-none items-center gap-1.5">
         {label}
         <Badge size="sm">{duenno}</Badge>
       </dt>
       <dd className="min-w-0 text-right">
         <span className="tf-tnum">{valor ? formatDate(valor) : EMPTY}</span>
-        {detalle && <span className="block truncate text-tf-micro text-muted-foreground">{detalle}</span>}
+        {detalle && <span className="text-tf-micro text-muted-foreground block truncate">{detalle}</span>}
       </dd>
     </div>
   );
@@ -64,14 +64,12 @@ export function AgendaFechas({
   return (
     <div>
       <SectionTitle>Fechas</SectionTitle>
-      <dl className="mb-2 space-y-0.5 text-tf-meta">
+      <dl className="text-tf-meta mb-2 space-y-0.5">
         <Fecha label="Presentación" duenno="Externo" valor={presentacion} />
-        {!soloPlazo && (
-          <Fecha label="Próxima acción" duenno="Interna" valor={accion} detalle={textoAccion} />
-        )}
+        {!soloPlazo && <Fecha label="Próxima acción" duenno="Interna" valor={accion} detalle={textoAccion} />}
       </dl>
       {esTarea && (
-        <p className="mb-2 text-tf-micro text-muted-foreground">
+        <p className="text-tf-micro text-muted-foreground mb-2">
           El plazo de presentación va en la fila de la oportunidad, no en la de la tarea.
         </p>
       )}

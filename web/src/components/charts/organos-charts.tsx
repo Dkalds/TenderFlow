@@ -46,10 +46,7 @@ interface EstacionalidadEntry {
   count: number;
 }
 
-const MONTH_LABELS = [
-  "Ene", "Feb", "Mar", "Abr", "May", "Jun",
-  "Jul", "Ago", "Sep", "Oct", "Nov", "Dic",
-];
+const MONTH_LABELS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
 /* ── Mapa de compradores ───────────────────────────────────────── */
 
@@ -116,7 +113,12 @@ export function OrganosMapaChart({
                 fill={CHART_SERIES[0]}
                 fillOpacity={0.06}
                 stroke="none"
-                label={{ value: "Grandes compradores", position: "insideTopRight", fontSize: 11, className: "fill-primary" }}
+                label={{
+                  value: "Grandes compradores",
+                  position: "insideTopRight",
+                  fontSize: 11,
+                  className: "fill-primary",
+                }}
               />
               <ReferenceArea
                 {...ladosDe("arribaIzquierda", medianaCount, medianaImporte)}
@@ -128,7 +130,11 @@ export function OrganosMapaChart({
                 {...ladosDe("abajoDerecha", medianaCount, medianaImporte)}
                 fillOpacity={0}
                 stroke="none"
-                label={{ value: "Muchos contratos, de importe bajo", position: "insideBottomRight", ...ETIQUETA_CUADRANTE }}
+                label={{
+                  value: "Muchos contratos, de importe bajo",
+                  position: "insideBottomRight",
+                  ...ETIQUETA_CUADRANTE,
+                }}
               />
               <ReferenceArea
                 {...ladosDe("abajoIzquierda", medianaCount, medianaImporte)}

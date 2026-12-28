@@ -54,10 +54,7 @@ export type Follow = Omit<Schemas["FollowItem"], "target_type" | "kind" | "user_
   user_key?: string;
 };
 
-async function cancelarYFotografiar(
-  qc: QueryClient,
-  clave: readonly unknown[],
-): Promise<Follow[] | undefined> {
+async function cancelarYFotografiar(qc: QueryClient, clave: readonly unknown[]): Promise<Follow[] | undefined> {
   await qc.cancelQueries({ queryKey: clave });
   return qc.getQueryData<Follow[]>(clave);
 }
@@ -70,15 +67,12 @@ export function useFollows(
   return useQuery({
     queryKey: followKeys.lista(tipo, kind),
     queryFn: ({ signal }) =>
-      apiGet("/api/v1/follows", { params: { query: { target_type: tipo, kind } }, signal }).then(
-        (r) =>
-          r.items.map(
-            (item): Follow => ({
-              ...item,
-              target_type: item.target_type as TargetType,
-              kind: item.kind as FollowKind,
-            }),
-          ),
+      apiGet("/api/v1/follows", { params: { query: { target_type: tipo, kind } }, signal }).then((r) =>
+        r.items.map((item): Follow => ({
+          ...item,
+          target_type: item.target_type as TargetType,
+          kind: item.kind as FollowKind,
+        })),
       ),
     // `silent`: que no se siga un órgano no es un error que merezca un toast
     // rojo tapando la pantalla; el control se queda sin marcar y ya.
@@ -138,15 +132,10 @@ export function useDejarDeSeguir(tipo: TargetType, kind: FollowKind = "seguir") 
 
   return useMutation<void, unknown, string, Contexto>({
     mutationFn: (targetId: string) =>
-      apiMutate<void>(
-        "DELETE",
-        `/api/v1/follows/${tipo}/${encodeURIComponent(targetId)}?kind=${kind}`,
-      ),
+      apiMutate<void>("DELETE", `/api/v1/follows/${tipo}/${encodeURIComponent(targetId)}?kind=${kind}`),
     onMutate: async (targetId: string) => {
       const previo = await cancelarYFotografiar(qc, clave);
-      qc.setQueryData<Follow[]>(clave, (viejo) =>
-        (viejo ?? []).filter((f) => f.target_id !== targetId),
-      );
+      qc.setQueryData<Follow[]>(clave, (viejo) => (viejo ?? []).filter((f) => f.target_id !== targetId));
       return { previo };
     },
     meta: { errorTitle: "No se pudo dejar de seguir" },

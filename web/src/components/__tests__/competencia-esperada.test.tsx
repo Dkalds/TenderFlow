@@ -204,9 +204,7 @@ describe("CompetenciaEsperadaBlock", () => {
     responder(COMPLETA);
     renderBloque();
     await screen.findByText("~3");
-    expect(urlsPedidas()[0]).toBe(
-      "/api/v1/licitaciones/PA-S%202026%2F000058/competencia-esperada?organization_id=21",
-    );
+    expect(urlsPedidas()[0]).toBe("/api/v1/licitaciones/PA-S%202026%2F000058/competencia-esperada?organization_id=21");
   });
 
   it("no pregunta antes de saber la organización", () => {

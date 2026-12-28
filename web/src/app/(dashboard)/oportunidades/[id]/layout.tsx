@@ -12,11 +12,7 @@ import type { Metadata } from "next";
  * autenticada desde el servidor para una cadena decorativa, y el identificador
  * ya está en la URL — no expone nada nuevo.
  */
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}): Promise<Metadata> {
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   return { title: `Oportunidad ${decodeURIComponent(id)}` };
 }

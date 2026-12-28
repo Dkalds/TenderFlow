@@ -11,7 +11,7 @@ function Kbd({ className, ...props }: React.ComponentProps<"kbd">) {
   return (
     <kbd
       className={cn(
-        "inline-flex items-center rounded-sm border border-divider bg-muted px-1 py-0.5 font-mono text-tf-micro leading-none font-normal",
+        "border-divider bg-muted text-tf-micro inline-flex items-center rounded-sm border px-1 py-0.5 font-mono leading-none font-normal",
         className,
       )}
       {...props}

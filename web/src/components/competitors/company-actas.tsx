@@ -38,9 +38,9 @@ export function CompanyActas({ acta }: { acta: CompanyActaScores }) {
           hint={acta.excluida ? `Excluida en ${formatNumber(acta.excluida)}` : "Nunca excluida"}
         />
       </StatStrip>
-      {lectura ? <p className="mt-3 text-tf-body">{lectura}</p> : null}
+      {lectura ? <p className="text-tf-body mt-3">{lectura}</p> : null}
       {/* Nota y no `hint` del título: `PanelTitle` trunca la pista, que es para un recuento. */}
-      <p className="mt-2 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mt-2">
         Parte de los puntos posibles que saca, de media por acta, en las actas de la mesa ya leídas. No sigue los
         filtros del periodo, y con menos de {acta.min_actas} actas no hay media.
       </p>

@@ -13,21 +13,28 @@ import dynamic from "next/dynamic";
 
 import { type AltoEsqueleto, Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
 
-import type {
-  FilaCategoria,
-  NodoImporte,
-  TipoEstadoRow,
-  TipoProyectoRow,
-} from "../_hooks/use-proyectos-modulos-view";
+import type { FilaCategoria, NodoImporte, TipoEstadoRow, TipoProyectoRow } from "../_hooks/use-proyectos-modulos-view";
 
 const cargando = (height: AltoEsqueleto) =>
   function Cargando() {
     return <PanelLoading height={height} />;
   };
-const CategoriasBarChart = dynamic(() => import("@/components/charts/proyectos-modulos-charts").then((m) => ({ default: m.CategoriasBarChart })), { ssr: false, loading: cargando(360) });
-const TiposPieChart = dynamic(() => import("@/components/charts/proyectos-modulos-charts").then((m) => ({ default: m.TiposPieChart })), { ssr: false, loading: cargando(400) });
-const ImporteTreemap = dynamic(() => import("@/components/charts/proyectos-modulos-charts").then((m) => ({ default: m.ImporteTreemap })), { ssr: false, loading: cargando(350) });
-const TipoEstadoStackedChart = dynamic(() => import("@/components/charts/proyectos-modulos-charts").then((m) => ({ default: m.TipoEstadoStackedChart })), { ssr: false, loading: cargando(360) });
+const CategoriasBarChart = dynamic(
+  () => import("@/components/charts/proyectos-modulos-charts").then((m) => ({ default: m.CategoriasBarChart })),
+  { ssr: false, loading: cargando(360) },
+);
+const TiposPieChart = dynamic(
+  () => import("@/components/charts/proyectos-modulos-charts").then((m) => ({ default: m.TiposPieChart })),
+  { ssr: false, loading: cargando(400) },
+);
+const ImporteTreemap = dynamic(
+  () => import("@/components/charts/proyectos-modulos-charts").then((m) => ({ default: m.ImporteTreemap })),
+  { ssr: false, loading: cargando(350) },
+);
+const TipoEstadoStackedChart = dynamic(
+  () => import("@/components/charts/proyectos-modulos-charts").then((m) => ({ default: m.TipoEstadoStackedChart })),
+  { ssr: false, loading: cargando(360) },
+);
 
 export const SIN_FAMILIAS = "Ninguna licitación del ámbito actual es de una familia de la taxonomía.";
 export const SIN_MODULOS = "Ninguna licitación SAP del ámbito actual menciona un módulo.";

@@ -1,10 +1,5 @@
 ﻿import { describe, it, expect } from "vitest";
-import {
-  CHART_SERIES,
-  getSeriesColor,
-  getEstadoChartColor,
-  ESTADO_CHART_COLOR,
-} from "@/lib/chart-colors";
+import { CHART_SERIES, getSeriesColor, getEstadoChartColor, ESTADO_CHART_COLOR } from "@/lib/chart-colors";
 
 describe("CHART_SERIES", () => {
   it("is a non-empty array", () => {

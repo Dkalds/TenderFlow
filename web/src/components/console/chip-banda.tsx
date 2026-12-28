@@ -20,8 +20,7 @@ import { cn } from "@/lib/utils";
 
 /* Cadenas completas y estáticas: el JIT de Tailwind solo ve lo que está escrito. */
 const CLASE_BANDA = {
-  Caliente:
-    "border-[hsl(var(--score-hot)/0.3)] bg-[hsl(var(--score-hot)/0.1)] text-[hsl(var(--score-hot))]",
+  Caliente: "border-[hsl(var(--score-hot)/0.3)] bg-[hsl(var(--score-hot)/0.1)] text-[hsl(var(--score-hot))]",
   Atractiva: "border-[hsl(var(--score-warm)/0.3)] bg-[hsl(var(--score-warm)/0.1)] text-[hsl(var(--score-warm))]",
   Tibia: "border-[hsl(var(--score-cold)/0.3)] bg-[hsl(var(--score-cold)/0.1)] text-[hsl(var(--score-cold))]",
   Descarte: "border-[hsl(var(--score-skip)/0.3)] bg-[hsl(var(--score-skip)/0.1)] text-[hsl(var(--score-skip))]",

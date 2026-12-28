@@ -36,22 +36,11 @@ export function CalidadCompletenessChart({ data }: { data: ColumnCompleteness[] 
   return (
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={Math.max(data.length * 40, 200)}>
-        <BarChart accessibilityLayer
-          data={data}
-          layout="vertical"
-          margin={{ top: 5, right: 30, left: 80, bottom: 5 }}
-        >
+        <BarChart accessibilityLayer data={data} layout="vertical" margin={{ top: 5, right: 30, left: 80, bottom: 5 }}>
           <CartesianGrid horizontal={false} />
           <XAxis type="number" domain={[0, 100]} unit="%" />
-          <YAxis
-            type="category"
-            dataKey="columna"
-            width={75}
-            tick={{ fontSize: 12 }}
-          />
-          <Tooltip
-            formatter={(value) => [formatPercent(Number(value)), "Completitud"]}
-          />
+          <YAxis type="category" dataKey="columna" width={75} tick={{ fontSize: 12 }} />
+          <Tooltip formatter={(value) => [formatPercent(Number(value)), "Completitud"]} />
           <Bar dataKey="pct" radius={[0, 4, 4, 0]} barSize={20}>
             {data.map((entry, idx) => (
               <Cell key={idx} fill={barColor(entry.pct)} />

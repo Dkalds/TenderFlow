@@ -8,10 +8,7 @@ import "@testing-library/jest-dom/vitest";
 // Storage so any code touching bare `localStorage` (not just
 // `window.localStorage`) gets a working implementation regardless of the
 // Node version running the suite.
-if (
-  typeof globalThis.localStorage === "undefined" ||
-  typeof globalThis.localStorage.clear !== "function"
-) {
+if (typeof globalThis.localStorage === "undefined" || typeof globalThis.localStorage.clear !== "function") {
   class MemoryStorage implements Storage {
     private store = new Map<string, string>();
     get length(): number {

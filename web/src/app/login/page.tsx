@@ -93,10 +93,6 @@ function LoginPageContent() {
   // FAQ de la portada lo dice; el copy público no promete lo que el producto no
   // hace.
   return (
-    <Puerta
-      titulo="Entra en TenderFlow"
-      lede="El radar de licitaciones TI del sector público español."
-      panel={panel}
-    />
+    <Puerta titulo="Entra en TenderFlow" lede="El radar de licitaciones TI del sector público español." panel={panel} />
   );
 }

@@ -18,8 +18,7 @@ export type TareaPlantilla = Schemas["TareaPlantilla"];
 export function usePlantillaTareas(organizationId: number | null) {
   return useQuery({
     queryKey: organizationKeys.plantillaTareas(organizationId),
-    queryFn: () =>
-      fetchWithAuth<PlantillaTareas>(`/api/v1/organizations/${organizationId}/plantilla-tareas`),
+    queryFn: () => fetchWithAuth<PlantillaTareas>(`/api/v1/organizations/${organizationId}/plantilla-tareas`),
     enabled: organizationId != null,
     meta: META_ERROR_EN_LINEA,
   });
@@ -30,11 +29,7 @@ export function useGuardarPlantillaTareas(organizationId: number | null) {
   return useMutation({
     meta: { errorTitle: "No se pudo guardar la plantilla de tareas" },
     mutationFn: (tareas: TareaPlantilla[]) =>
-      apiMutate<PlantillaTareas>(
-        "PUT",
-        `/api/v1/organizations/${organizationId}/plantilla-tareas`,
-        { tareas },
-      ),
+      apiMutate<PlantillaTareas>("PUT", `/api/v1/organizations/${organizationId}/plantilla-tareas`, { tareas }),
     onSuccess: (plantilla) => {
       queryClient.setQueryData(organizationKeys.plantillaTareas(organizationId), plantilla);
     },

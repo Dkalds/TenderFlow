@@ -96,7 +96,7 @@ export function AccesosDinamicos({
       ) : (
         <>
           {activas.length === 0 ? (
-            <p className="text-muted-foreground mt-2 text-tf-meta">
+            <p className="text-muted-foreground text-tf-meta mt-2">
               No hay concesiones dinámicas; pueden seguir aplicando las variables de entorno.
             </p>
           ) : (
@@ -105,7 +105,7 @@ export function AccesosDinamicos({
                 <li key={grant.id} className="flex items-center justify-between gap-3 py-2">
                   <div className="min-w-0">
                     <Valor grant={grant} />
-                    <p className="text-muted-foreground mt-0.5 text-tf-meta">{procedencia(grant)}</p>
+                    <p className="text-muted-foreground text-tf-meta mt-0.5">{procedencia(grant)}</p>
                   </div>
                   <Button
                     size="sm"
@@ -132,11 +132,11 @@ export function AccesosDinamicos({
                     <li key={grant.id} className="flex items-center justify-between gap-3 py-2">
                       <div className="min-w-0">
                         <Valor grant={grant} />
-                        <p className="text-muted-foreground mt-0.5 text-tf-meta">{procedencia(grant)}</p>
+                        <p className="text-muted-foreground text-tf-meta mt-0.5">{procedencia(grant)}</p>
                         {!solicitud && (
-                          <p className="text-muted-foreground mt-0.5 text-tf-meta">
-                            No hay ninguna solicitud con {grant.kind === "email" ? "ese correo" : "ese dominio"}:
-                            para volver a conceder hace falta una nueva.
+                          <p className="text-muted-foreground text-tf-meta mt-0.5">
+                            No hay ninguna solicitud con {grant.kind === "email" ? "ese correo" : "ese dominio"}: para
+                            volver a conceder hace falta una nueva.
                           </p>
                         )}
                       </div>

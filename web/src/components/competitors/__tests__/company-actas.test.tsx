@@ -13,7 +13,11 @@ import { lecturaActas, type CompanyActaScores } from "../company-profile-types";
 
 afterEach(cleanup);
 
-function acta(precio: number | null, tecnica: number | null, extra: Partial<CompanyActaScores> = {}): CompanyActaScores {
+function acta(
+  precio: number | null,
+  tecnica: number | null,
+  extra: Partial<CompanyActaScores> = {},
+): CompanyActaScores {
   return {
     actas: 4,
     excluida: 0,

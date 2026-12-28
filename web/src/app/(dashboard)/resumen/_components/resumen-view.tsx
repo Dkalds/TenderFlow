@@ -1,11 +1,7 @@
 "use client";
 
 import { useCallback, useRef } from "react";
-import {
-  ScrollEdgeDelProveedor,
-  ScrollEdgeProvider,
-  ScrollEdgeSentinel,
-} from "@/components/layout/scroll-edge";
+import { ScrollEdgeDelProveedor, ScrollEdgeProvider, ScrollEdgeSentinel } from "@/components/layout/scroll-edge";
 import { BarraAsistente } from "@/components/asistente/barra-asistente";
 import { Panel } from "@/components/console/panel";
 import { CONSOLE_SPACES } from "@/lib/console-spaces";
@@ -118,9 +114,9 @@ export function ResumenView() {
         {/* El asistente sube a la cabecera: era una banda propia de 60 px
             antes de cualquier dato. */}
         <header className="flex min-h-11 flex-none flex-wrap items-center gap-x-2 gap-y-2 px-4 py-1.5">
-          <h1 className="flex-none font-display text-tf-lede font-semibold">Resumen</h1>
+          <h1 className="font-display text-tf-lede flex-none font-semibold">Resumen</h1>
           {DESCRIPCION && (
-            <span className="hidden min-w-0 truncate text-tf-meta text-muted-foreground lg:inline">{DESCRIPCION}</span>
+            <span className="text-tf-meta text-muted-foreground hidden min-w-0 truncate lg:inline">{DESCRIPCION}</span>
           )}
           <BarraAsistente className="h-9 w-full sm:ml-auto sm:w-[380px]" />
         </header>
@@ -154,10 +150,10 @@ export function ResumenView() {
                       «Órganos» por la derecha y la página hacía scroll
                       horizontal. */}
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                    <h2 id="resumen-mercado" className="flex-none text-tf-body font-semibold">
+                    <h2 id="resumen-mercado" className="text-tf-body flex-none font-semibold">
                       Mercado hoy
                     </h2>
-                    <span className="min-w-0 text-tf-meta text-muted-foreground">con el ámbito de la barra</span>
+                    <span className="text-tf-meta text-muted-foreground min-w-0">con el ámbito de la barra</span>
                     <AtajosAnalisis className="sm:ml-auto" />
                   </div>
                   <AtencionCards />

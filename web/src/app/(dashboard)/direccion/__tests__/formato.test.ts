@@ -60,9 +60,7 @@ describe("lineaComparacion", () => {
     expect(lineaComparacion(tarjeta({ valor: 0.4, n_anterior: 2, anterior: null }))).toBe(
       "Hace un año, sin base (n = 2).",
     );
-    expect(lineaComparacion(tarjeta({ depende_del_periodo: false }))).toBe(
-      "Foto de hoy: no depende del periodo.",
-    );
+    expect(lineaComparacion(tarjeta({ depende_del_periodo: false }))).toBe("Foto de hoy: no depende del periodo.");
   });
 });
 

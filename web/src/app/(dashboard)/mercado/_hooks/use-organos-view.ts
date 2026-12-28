@@ -67,9 +67,7 @@ function mediana(valores: number[]): number | null {
   if (valores.length < 2) return null;
   const ordenados = [...valores].sort((a, b) => a - b);
   const mitad = Math.floor(ordenados.length / 2);
-  return ordenados.length % 2 === 0
-    ? (ordenados[mitad - 1] + ordenados[mitad]) / 2
-    : ordenados[mitad];
+  return ordenados.length % 2 === 0 ? (ordenados[mitad - 1] + ordenados[mitad]) / 2 : ordenados[mitad];
 }
 
 export function useOrganosView() {
@@ -121,11 +119,7 @@ export function useOrganosView() {
   const filteredItems = useMemo(() => {
     if (!filter) return items;
     const q = foldText(filter);
-    return items.filter(
-      (i) =>
-        foldText(i.organo_contratacion).includes(q) ||
-        (i.ccaa && foldText(i.ccaa).includes(q)),
-    );
+    return items.filter((i) => foldText(i.organo_contratacion).includes(q) || (i.ccaa && foldText(i.ccaa).includes(q)));
   }, [items, filter]);
 
   const ordenados = useMemo(() => {

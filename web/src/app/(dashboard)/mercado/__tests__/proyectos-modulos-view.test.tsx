@@ -98,9 +98,7 @@ describe("Proyectos y módulos", () => {
     render(<ProyectosModulosView />);
 
     expect(
-      screen.getByText(
-        /IBM, Microsoft Dynamics \/ Azure, Oracle, ServiceNow y Sopra no cuentan en ninguna familia/,
-      ),
+      screen.getByText(/IBM, Microsoft Dynamics \/ Azure, Oracle, ServiceNow y Sopra no cuentan en ninguna familia/),
     ).toBeInTheDocument();
   });
 

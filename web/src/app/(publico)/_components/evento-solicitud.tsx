@@ -44,9 +44,7 @@ import { track } from "@vercel/analytics";
  */
 export function EventoSolicitud({ estado }: { estado: string }) {
   useEffect(() => {
-    const [navegacion] = performance.getEntriesByType(
-      "navigation",
-    ) as PerformanceNavigationTiming[];
+    const [navegacion] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
     if (navegacion && navegacion.type !== "navigate") return;
 
     const candado = `tf:solicitud:${estado}`;

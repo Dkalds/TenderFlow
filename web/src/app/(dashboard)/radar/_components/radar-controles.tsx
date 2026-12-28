@@ -5,12 +5,7 @@ import { FiltroEtiquetaSelect } from "@/components/etiquetas/filtro-etiqueta";
 import { ROTULO_DATO, Segmented } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import {
-  SEGMENTS,
-  SORTS,
-  type SegmentKey,
-  type SortKey,
-} from "../_hooks/use-radar-consola";
+import { SEGMENTS, SORTS, type SegmentKey, type SortKey } from "../_hooks/use-radar-consola";
 
 /**
  * Bandejas y orden. Una línea cuando cabe y dos cuando no: el grupo derecho
@@ -71,7 +66,7 @@ export function RadarControles({
   return (
     <div
       data-slot="radar-controles"
-      className="flex min-h-11 flex-none flex-wrap items-center gap-x-1 gap-y-1.5 border-b border-divider px-3 py-2 md:px-3.5"
+      className="border-divider flex min-h-11 flex-none flex-wrap items-center gap-x-1 gap-y-1.5 border-b px-3 py-2 md:px-3.5"
     >
       {/* 32 px de alto en móvil (la talla `sm` de Segmented): es un control
           que se pulsa con el pulgar, y 28 px queda justo por encima del mínimo
@@ -82,7 +77,7 @@ export function RadarControles({
           las pestañas de un espacio (`space-shell.tsx`). */}
       <div
         ref={filaBandejas}
-        className="max-md:-mx-3 max-md:w-[calc(100%+1.5rem)] max-md:overflow-x-auto max-md:pr-8 max-md:pl-3 max-md:[scrollbar-width:none] max-md:desvanecer-derecha max-md:[&::-webkit-scrollbar]:hidden"
+        className="max-md:desvanecer-derecha max-md:-mx-3 max-md:w-[calc(100%+1.5rem)] max-md:[scrollbar-width:none] max-md:overflow-x-auto max-md:pr-8 max-md:pl-3 max-md:[&::-webkit-scrollbar]:hidden"
       >
         <Segmented
           aria-label="Bandejas"

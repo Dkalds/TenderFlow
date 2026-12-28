@@ -52,17 +52,17 @@ export function RadarQualityNota({
   if (!datos) return null;
 
   return (
-    <p className={className ?? "text-tf-micro leading-relaxed text-muted-foreground"}>
+    <p className={className ?? "text-tf-micro text-muted-foreground leading-relaxed"}>
       {datos.precision === null || datos.precision === undefined ? (
         <>
           Precisión de la banda {banda} en tu organización:{" "}
-          <span className="font-medium text-foreground/80">sin datos suficientes</span> (
-          {datos.resueltas} de {calidad.minimo_por_banda} oportunidades resueltas necesarias)
+          <span className="text-foreground/80 font-medium">sin datos suficientes</span> ({datos.resueltas} de{" "}
+          {calidad.minimo_por_banda} oportunidades resueltas necesarias)
         </>
       ) : (
         <>
           Precisión de la banda {banda} en tu organización:{" "}
-          <span className="tf-tnum font-medium text-foreground">
+          <span className="tf-tnum text-foreground font-medium">
             {datos.ganadas}/{datos.resueltas}
           </span>{" "}
           ({porcentaje(datos.precision)} de las resueltas)
@@ -75,9 +75,9 @@ export function RadarQualityNota({
 /** Lo que se dice cuando no hay ni una oportunidad con banda sellada. */
 export function SinBandaSellada() {
   return (
-    <p className="text-tf-meta leading-relaxed text-muted-foreground">
-      Todavía no se puede medir si el Radar prioriza bien: ninguna oportunidad guarda la banda con
-      la que se abrió. Se guarda al convertir una señal del Radar en oportunidad.
+    <p className="text-tf-meta text-muted-foreground leading-relaxed">
+      Todavía no se puede medir si el Radar prioriza bien: ninguna oportunidad guarda la banda con la que se abrió. Se
+      guarda al convertir una señal del Radar en oportunidad.
     </p>
   );
 }
@@ -87,10 +87,10 @@ export function CoberturaRadar({ calidad }: { calidad: RadarQuality }) {
   const desde = calidad.ventana_desde?.slice(0, 10);
   const hasta = calidad.ventana_hasta?.slice(0, 10);
   return (
-    <p className="mt-2 text-tf-micro leading-relaxed text-muted-foreground">
+    <p className="text-tf-micro text-muted-foreground mt-2 leading-relaxed">
       {desde && hasta ? `Ventana ${formatDate(desde)} → ${formatDate(hasta)}. ` : null}
-      {calidad.pursuits_con_banda} de {calidad.pursuits_total} oportunidades guardan la banda con
-      la que se abrieron; el resto es anterior a que se empezara a guardar.
+      {calidad.pursuits_con_banda} de {calidad.pursuits_total} oportunidades guardan la banda con la que se abrieron; el
+      resto es anterior a que se empezara a guardar.
     </p>
   );
 }
@@ -117,7 +117,7 @@ export function RadarQualityResumen({
     <div className={className}>
       <ul className="space-y-1.5">
         {bandas.map((banda) => (
-          <li key={banda.banda} className="flex items-baseline justify-between gap-3 text-tf-meta">
+          <li key={banda.banda} className="text-tf-meta flex items-baseline justify-between gap-3">
             <span className="font-medium">{banda.banda}</span>
             <span className="tf-tnum text-muted-foreground">
               {banda.precision === null || banda.precision === undefined
@@ -157,10 +157,9 @@ export function RadarQualityTabla({
 
   return (
     <div className={className}>
-      <table className="w-full text-tf-meta">
+      <table className="text-tf-meta w-full">
         <caption className="sr-only">
-          Calidad del Radar por banda de entrada: oportunidades seguidas, cerradas, ganadas y
-          acierto
+          Calidad del Radar por banda de entrada: oportunidades seguidas, cerradas, ganadas y acierto
         </caption>
         <thead>
           <tr className="text-left">
@@ -183,7 +182,7 @@ export function RadarQualityTabla({
         </thead>
         <tbody>
           {bandas.map((banda) => (
-            <tr key={banda.banda} className="border-t border-divider">
+            <tr key={banda.banda} className="border-divider border-t">
               <th scope="row" className="py-1.5 text-left font-medium">
                 {banda.banda}
               </th>
@@ -203,9 +202,9 @@ export function RadarQualityTabla({
           ))}
         </tbody>
       </table>
-      <p className="mt-2 text-tf-micro leading-relaxed text-muted-foreground">
-        «Seguidas» son las oportunidades abiertas desde esa banda; el acierto es ganadas sobre
-        resueltas (ganadas + perdidas), porque una retirada no dice si el Radar acertó.
+      <p className="text-tf-micro text-muted-foreground mt-2 leading-relaxed">
+        «Seguidas» son las oportunidades abiertas desde esa banda; el acierto es ganadas sobre resueltas (ganadas +
+        perdidas), porque una retirada no dice si el Radar acertó.
       </p>
       <CoberturaRadar calidad={calidad} />
     </div>

@@ -9,18 +9,12 @@ import { Button } from "@/components/ui/button";
 import { statusLabel } from "@/components/pursuits/pursuit-presenters";
 import { usePursuitChecklist } from "@/hooks/use-pursuit-checklist";
 import { resumenKit, usePursuitKit } from "@/hooks/use-pursuit-kit";
-import {
-  useUpdatePursuit,
-  type Pursuit,
-  type PursuitStatus,
-  type UpdatePursuitInput,
-} from "@/hooks/use-pursuits";
+import { useUpdatePursuit, type Pursuit, type PursuitStatus, type UpdatePursuitInput } from "@/hooks/use-pursuits";
 import { cn } from "@/lib/utils";
 /** Mismo motivo que en el tablero: sólo pesa cuando se va a cerrar de verdad. */
-const DialogoCierre = dynamic(
-  () => import("../../_components/dialogo-cierre").then((modulo) => modulo.DialogoCierre),
-  { ssr: false },
-);
+const DialogoCierre = dynamic(() => import("../../_components/dialogo-cierre").then((modulo) => modulo.DialogoCierre), {
+  ssr: false,
+});
 import { resultadosPermitidos } from "../../_lib/flujo";
 import { salidaDeFase, type LugarPaso } from "../../_lib/salida-fase";
 
@@ -50,13 +44,7 @@ const VERBO_DE_LUGAR: Record<LugarPaso, string> = {
  * en el tablero: si alguien del equipo la movió mientras la ficha estaba
  * abierta, el 409 lo dice en vez de pisar su cambio.
  */
-export function SalidaDeFase({
-  pursuit,
-  onCompletar,
-}: {
-  pursuit: Pursuit;
-  onCompletar?: (lugar: LugarPaso) => void;
-}) {
+export function SalidaDeFase({ pursuit, onCompletar }: { pursuit: Pursuit; onCompletar?: (lugar: LugarPaso) => void }) {
   const kit = usePursuitKit(pursuit.id);
   const contraste = usePursuitChecklist(pursuit.id);
   const actualizar = useUpdatePursuit(pursuit.id, { errorTitle: "No se pudo mover la oportunidad" });
@@ -116,22 +104,13 @@ export function SalidaDeFase({
               {paso.hecho === true ? <Check className="h-2.5 w-2.5" /> : null}
             </span>
             <span className="min-w-0 flex-1">
-              <span
-                className={cn(
-                  "text-tf-body",
-                  paso.hecho === true && "text-muted-foreground line-through",
-                )}
-              >
+              <span className={cn("text-tf-body", paso.hecho === true && "text-muted-foreground line-through")}>
                 {paso.texto}
               </span>
               {paso.requerido && paso.hecho !== true ? (
                 <span className="text-muted-foreground text-tf-micro"> · obligatorio</span>
               ) : null}
-              {paso.detalle ? (
-                <span className="text-muted-foreground block text-tf-micro">
-                  {paso.detalle}
-                </span>
-              ) : null}
+              {paso.detalle ? <span className="text-muted-foreground text-tf-micro block">{paso.detalle}</span> : null}
             </span>
             {paso.hecho === false && paso.lugar && onCompletar ? (
               <button
@@ -141,7 +120,7 @@ export function SalidaDeFase({
                 // distinguen nada para quien navega por controles.
                 aria-label={`${VERBO_DE_LUGAR[paso.lugar]}: ${paso.texto}`}
                 onClick={() => paso.lugar && onCompletar(paso.lugar)}
-                className="tf-pressable text-primary hover:bg-primary-selected -my-0.5 inline-flex min-h-6 flex-none items-center rounded-md px-1.5 text-tf-micro font-semibold"
+                className="tf-pressable text-primary hover:bg-primary-selected text-tf-micro -my-0.5 inline-flex min-h-6 flex-none items-center rounded-md px-1.5 font-semibold"
               >
                 {VERBO_DE_LUGAR[paso.lugar]}
               </button>
@@ -169,9 +148,7 @@ export function SalidaDeFase({
             Retirar…
           </Button>
         ) : null}
-        <p className="text-muted-foreground min-w-[14rem] flex-1 text-tf-micro">
-          {bloqueo ?? salida.nota}
-        </p>
+        <p className="text-muted-foreground text-tf-micro min-w-[14rem] flex-1">{bloqueo ?? salida.nota}</p>
       </div>
 
       {cerrando ? (

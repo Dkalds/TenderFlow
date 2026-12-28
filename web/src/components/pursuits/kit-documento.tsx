@@ -61,7 +61,10 @@ function ModeloDelPliego({ documento, licitacionId }: { documento: DocumentoKit;
       <p>Descarga este solo para copiar tus datos.</p>
       <ul className="mt-1 space-y-1">
         {modelos.map(({ titulo, evidencia }) => (
-          <li key={`${evidencia.documento_id}-${evidencia.start_offset}`} className="flex flex-wrap items-center gap-x-2">
+          <li
+            key={`${evidencia.documento_id}-${evidencia.start_offset}`}
+            className="flex flex-wrap items-center gap-x-2"
+          >
             <span>{titulo}</span>
             <BotonCita evidencia={[evidencia]} onVer={setCita} que={titulo} />
           </li>
@@ -81,7 +84,7 @@ function Faltan({ documento }: { documento: DocumentoKit }) {
         Qué falta ({faltan.length})
       </h6>
       <p className="text-tf-meta text-muted-foreground">Sale marcado en amarillo como «[Completar: …]».</p>
-      <dl className="space-y-1.5 text-tf-meta">
+      <dl className="text-tf-meta space-y-1.5">
         {LUGARES.map(({ donde, titulo }) => {
           const campos = faltan.filter((hueco) => hueco.donde === donde).map((hueco) => hueco.campo);
           if (campos.length === 0) return null;
@@ -157,7 +160,7 @@ function Detalle({
       )}
       <Faltan documento={data} />
       {plantilla === "oferta_economica" && (
-        <p className="max-w-prose text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground max-w-prose">
           El precio sale de tu oferta prevista, sin IVA. Si la anotaste con IVA, corrígela antes de descargar.
         </p>
       )}
@@ -194,7 +197,7 @@ export function KitDocumento({
         aria-controls={id}
         aria-label={`Preparar ${nombre} en Word`}
         onClick={() => setAbierto(!abierto)}
-        className="inline-flex min-h-6 items-center gap-1 text-tf-meta font-medium text-primary hover:underline"
+        className="text-tf-meta text-primary inline-flex min-h-6 items-center gap-1 font-medium hover:underline"
       >
         Preparar en Word
         <ChevronDown

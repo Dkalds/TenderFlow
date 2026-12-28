@@ -42,11 +42,7 @@ export function ProyectosKpisFamilias({
       <StatCell
         label="Licitaciones con familia"
         value={data ? formatNumber(data.total_con_familia) : EMPTY}
-        hint={
-          data
-            ? `${formatPercent(data.pct_con_familia, 0)} de ${formatNumber(data.total)} del ámbito`
-            : undefined
-        }
+        hint={data ? `${formatPercent(data.pct_con_familia, 0)} de ${formatNumber(data.total)} del ámbito` : undefined}
         loading={isLoading}
       />
       <StatCell
@@ -133,11 +129,7 @@ export function ProyectosKpisSap({
         value={valorOEmpty(data?.total_clasificados ? data.ticket_medio_sap : null, formatCurrency)}
         loading={isLoading}
       />
-      <StatCell
-        label="Importe medio S/4HANA"
-        value={valorOEmpty(ticketS4Hana, formatCurrency)}
-        loading={isLoading}
-      />
+      <StatCell label="Importe medio S/4HANA" value={valorOEmpty(ticketS4Hana, formatCurrency)} loading={isLoading} />
     </StatStrip>
   );
 }

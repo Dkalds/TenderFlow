@@ -10,11 +10,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import {
-  modeloLabel,
-  splitForecastSeries,
-  type ForecastPoint,
-} from "../forecast-series";
+import { modeloLabel, splitForecastSeries, type ForecastPoint } from "../forecast-series";
 
 const SERIE: ForecastPoint[] = [
   { mes: "2026-07", valor: 100, tipo: "historico" },
@@ -36,9 +32,7 @@ describe("splitForecastSeries", () => {
   it("no arrastra la banda a los puntos históricos", () => {
     // Un histórico con lower/upper (el backend los ha emitido alguna vez)
     // ensancharía la banda hacia atrás, donde no hay incertidumbre que pintar.
-    const filas = splitForecastSeries([
-      { mes: "2026-07", valor: 100, tipo: "historico", lower: 90, upper: 110 },
-    ]);
+    const filas = splitForecastSeries([{ mes: "2026-07", valor: 100, tipo: "historico", lower: 90, upper: 110 }]);
 
     expect(filas[0].lower).toBeUndefined();
     expect(filas[0].upper).toBeUndefined();

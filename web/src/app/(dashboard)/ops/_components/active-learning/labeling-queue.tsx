@@ -46,17 +46,17 @@ export function LabelingQueue({ estado }: { estado: ActiveLearning }) {
       <Separator />
 
       {/* Progreso de la sesión */}
-      <div className="flex items-center gap-3 text-tf-meta text-muted-foreground">
+      <div className="text-tf-meta text-muted-foreground flex items-center gap-3">
         <span>
           {dismissedCount} de {items.length} revisadas en esta sesión
         </span>
         {items.length > 0 && (
-          <div className="h-1.5 max-w-xs flex-1 overflow-hidden rounded-full bg-muted">
+          <div className="bg-muted h-1.5 max-w-xs flex-1 overflow-hidden rounded-full">
             {/* Sin transición, como las demás barras (docs/frontend-motion.md):
                 animar `width` fuerza layout en cada frame, y el avance se lee
                 mejor si salta al valor nuevo al descartar. */}
             <div
-              className="h-full rounded-full bg-primary"
+              className="bg-primary h-full rounded-full"
               style={{
                 width: `${Math.min((dismissedCount / items.length) * 100, 100)}%`,
               }}
@@ -83,8 +83,8 @@ export function LabelingQueue({ estado }: { estado: ActiveLearning }) {
           probabilidad del clasificador SAP; sin versión validada no se enseña. */}
       {strategy !== "random" && estado.senalClasificador?.validada === false && (
         <Aviso tone="info" role="note">
-          La confianza del clasificador SAP no se muestra: no tiene una versión activa que haya
-          pasado el gate de evaluación, así que su probabilidad no es una señal.
+          La confianza del clasificador SAP no se muestra: no tiene una versión activa que haya pasado el gate de
+          evaluación, así que su probabilidad no es una señal.
         </Aviso>
       )}
 
@@ -102,9 +102,7 @@ export function LabelingQueue({ estado }: { estado: ActiveLearning }) {
 
       {!queueLoading && queueError == null && pendingItems.length === 0 && (
         <PanelEmpty
-          title={
-            items.length === 0 ? "No hay licitaciones en la cola" : "Has revisado toda la cola de esta sesión"
-          }
+          title={items.length === 0 ? "No hay licitaciones en la cola" : "Has revisado toda la cola de esta sesión"}
           hint={
             items.length === 0
               ? "Cuando reglas, LLM y modelo no coincidan en alguna licitación, o el modelo dude de ella, aparecerá aquí para que la etiquetes."

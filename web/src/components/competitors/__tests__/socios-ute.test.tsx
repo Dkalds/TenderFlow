@@ -65,7 +65,13 @@ describe("SociosUte", () => {
         },
       ],
       lideres: [
-        { empresa: "Gran Integrador", empresa_key: "GRAN INTEGRADOR", n_contratos: 30, importe_total: 5_000_000, cuota_pct: 41.5 },
+        {
+          empresa: "Gran Integrador",
+          empresa_key: "GRAN INTEGRADOR",
+          n_contratos: 30,
+          importe_total: 5_000_000,
+          cuota_pct: 41.5,
+        },
       ],
       n_adjudicaciones: 120,
       cpv: "72212",
@@ -83,9 +89,7 @@ describe("SociosUte", () => {
     // Los líderes no se ofrecen como socios, y sin id del maestro no hay enlace.
     expect(screen.getByText(/son contra quién se compite/)).toBeInTheDocument();
     expect(screen.getByText("Gran Integrador").tagName).toBe("SPAN");
-    await waitFor(() =>
-      expect(registrarEvento).toHaveBeenCalledWith("partners_consultado", { con_resultados: "si" }),
-    );
+    await waitFor(() => expect(registrarEvento).toHaveBeenCalledWith("partners_consultado", { con_resultados: "si" }));
   });
 
   it("si la carga llegó a su tope lo dice: es una muestra, no el segmento entero", async () => {
@@ -117,9 +121,7 @@ describe("SociosUte", () => {
     renderSocios("72000000", null);
 
     expect(await screen.findByText("Menos de 3 contratos por empresa en este segmento.")).toBeInTheDocument();
-    await waitFor(() =>
-      expect(registrarEvento).toHaveBeenCalledWith("partners_consultado", { con_resultados: "no" }),
-    );
+    await waitFor(() => expect(registrarEvento).toHaveBeenCalledWith("partners_consultado", { con_resultados: "no" }));
   });
 
   it("sin CPV no pide nada y lo dice", () => {

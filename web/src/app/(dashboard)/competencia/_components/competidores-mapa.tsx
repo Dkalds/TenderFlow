@@ -79,7 +79,13 @@ export function CompetidoresMapa({
                 Filtrado
               </Badge>
             )}
-            <Segmented value={lente} onChange={onLenteChange} options={OPCIONES_LENTE} aria-label="Lente del mapa" size="xs" />
+            <Segmented
+              value={lente}
+              onChange={onLenteChange}
+              options={OPCIONES_LENTE}
+              aria-label="Lente del mapa"
+              size="xs"
+            />
           </>
         }
       />
@@ -104,7 +110,7 @@ export function CompetidoresMapa({
             medianaY={mapa.medianaY}
             onEmpresaClick={onEmpresaClick}
           />
-          <ul className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-tf-micro text-muted-foreground">
+          <ul className="text-tf-micro text-muted-foreground mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
             <li className="flex items-center gap-1.5">
               <svg aria-hidden="true" className="h-2.5 w-2.5 flex-none" viewBox="0 0 10 10">
                 <circle cx="5" cy="5" r="5" fill={CHART_SERIES[0]} />
@@ -114,7 +120,14 @@ export function CompetidoresMapa({
             {hayVigiladas && (
               <li className="flex items-center gap-1.5">
                 <svg aria-hidden="true" className="h-2.5 w-2.5 flex-none" viewBox="0 0 10 10">
-                  <circle cx="5" cy="5" r="3.5" fill={CHART_SERIES[0]} stroke="hsl(var(--foreground))" strokeWidth="1.5" />
+                  <circle
+                    cx="5"
+                    cy="5"
+                    r="3.5"
+                    fill={CHART_SERIES[0]}
+                    stroke="hsl(var(--foreground))"
+                    strokeWidth="1.5"
+                  />
                 </svg>
                 La vigilas
               </li>

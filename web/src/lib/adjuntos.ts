@@ -45,10 +45,7 @@ export type ValidacionFichero = { ok: true; contentType: string } | { ok: false;
  * .validar`: vacío, tamaño, tipo. El servidor lo vuelve a comprobar todo; esto
  * solo ahorra subir 25 MiB para oír que no.
  */
-export function validarFichero(
-  fichero: { name: string; size: number },
-  politica: PoliticaAdjuntos,
-): ValidacionFichero {
+export function validarFichero(fichero: { name: string; size: number }, politica: PoliticaAdjuntos): ValidacionFichero {
   if (fichero.size <= 0) return { ok: false, motivo: "El fichero está vacío." };
   if (fichero.size > politica.max_bytes) {
     return {
@@ -78,9 +75,7 @@ export function nombreParaCabecera(nombre: string): string {
 /** Extensiones de los tipos de los que se sabe leer el texto, para decirlas. */
 export function extensionesCitables(politica: PoliticaAdjuntos): string[] {
   const citables = new Set(politica.indexado_tipos ?? []);
-  return [
-    ...new Set(politica.tipos.filter((t) => citables.has(t.content_type)).flatMap((t) => t.extensiones)),
-  ].sort();
+  return [...new Set(politica.tipos.filter((t) => citables.has(t.content_type)).flatMap((t) => t.extensiones))].sort();
 }
 
 /**

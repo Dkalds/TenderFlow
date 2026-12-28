@@ -137,7 +137,7 @@ export function UsuariosCard() {
               {usuario.active ? "Activo" : "Desactivado"}
             </Badge>
             {usuario.correo_suspendido && (
-              <div className="mt-1 text-tf-meta text-warning">{MOTIVO_SUSPENSION[usuario.correo_suspendido]}</div>
+              <div className="text-tf-meta text-warning mt-1">{MOTIVO_SUSPENSION[usuario.correo_suspendido]}</div>
             )}
           </>
         ),
@@ -159,7 +159,7 @@ export function UsuariosCard() {
           const usuario = row.original;
           if (usuario.anonimizada) return null;
           if (usuario.id === miId) {
-            return <div className="text-right text-tf-meta text-muted-foreground">Tu cuenta</div>;
+            return <div className="text-tf-meta text-muted-foreground text-right">Tu cuenta</div>;
           }
           const armada = confirmando?.id === usuario.id ? confirmando.accion : null;
           if (armada) {
@@ -240,15 +240,15 @@ export function UsuariosCard() {
             }
           />
           {users.length >= LIMITE_USUARIOS && (
-            <p className="mt-3 text-tf-meta text-warning">
-              Se cargan {formatNumber(LIMITE_USUARIOS)} usuarios como mucho: puede haber más que no salgan aquí ni en
-              la búsqueda.
+            <p className="text-tf-meta text-warning mt-3">
+              Se cargan {formatNumber(LIMITE_USUARIOS)} usuarios como mucho: puede haber más que no salgan aquí ni en la
+              búsqueda.
             </p>
           )}
-          <p className="mt-3 max-w-prose text-tf-meta text-muted-foreground">
+          <p className="text-tf-meta text-muted-foreground mt-3 max-w-prose">
             Desactivar a alguien revoca además sus sesiones abiertas y sus claves de API, y se puede reactivar.
-            Anonimizar, solo sobre una cuenta desactivada, borra sus datos para siempre. A quien le rebota el correo
-            o lo marca como no deseado se le deja de escribir; «Volver a escribir» lo deshace.
+            Anonimizar, solo sobre una cuenta desactivada, borra sus datos para siempre. A quien le rebota el correo o
+            lo marca como no deseado se le deja de escribir; «Volver a escribir» lo deshace.
           </p>
         </>
       )}

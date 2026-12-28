@@ -26,12 +26,7 @@ import { OPCIONES_METRICA } from "./organos-cabecera";
 function Ala({ pct, lado, color }: { pct: number; lado: "izquierda" | "derecha"; color: string }) {
   const ancho = Math.max(0, Math.min(100, pct));
   return (
-    <svg
-      aria-hidden="true"
-      className="h-3.5 w-full"
-      viewBox="0 0 100 10"
-      preserveAspectRatio="none"
-    >
+    <svg aria-hidden="true" className="h-3.5 w-full" viewBox="0 0 100 10" preserveAspectRatio="none">
       <rect x={lado === "izquierda" ? 100 - ancho : 0} y="0" width={ancho} height="10" fill={color} />
     </svg>
   );
@@ -115,7 +110,7 @@ export function OrganosMariposa({
               >
                 <TableCell>
                   <div className="flex items-center gap-2">
-                    <span className="tf-tnum w-12 shrink-0 text-right text-tf-meta font-semibold">
+                    <span className="tf-tnum text-tf-meta w-12 shrink-0 text-right font-semibold">
                       {formatNumber(fila.count)}
                     </span>
                     <Ala pct={fila.pctCount} lado="izquierda" color={CHART_SERIES[0]} />
@@ -125,7 +120,7 @@ export function OrganosMariposa({
                   <div className="flex items-center justify-center gap-2">
                     <span
                       className={cn(
-                        "tf-tnum w-5 shrink-0 text-right text-tf-meta font-semibold",
+                        "tf-tnum text-tf-meta w-5 shrink-0 text-right font-semibold",
                         fila.seleccionado ? "text-primary" : "text-muted-foreground",
                       )}
                     >
@@ -134,7 +129,7 @@ export function OrganosMariposa({
                     <Pista contenido={fila.organo}>
                       <button
                         type="button"
-                        className="block min-w-0 max-w-full cursor-pointer truncate text-left transition-colors hover:text-primary"
+                        className="hover:text-primary block max-w-full min-w-0 cursor-pointer truncate text-left transition-colors"
                         onClick={(e) => {
                           // Sin esto el clic sube al `<tr>` y el handler corre
                           // dos veces por pulsación.
@@ -150,7 +145,7 @@ export function OrganosMariposa({
                 <TableCell>
                   <div className="flex items-center gap-2">
                     <Ala pct={fila.pctImporte} lado="derecha" color={SERIES_SOBRIAS[2]} />
-                    <span className="tf-tnum w-20 shrink-0 text-tf-meta font-semibold">
+                    <span className="tf-tnum text-tf-meta w-20 shrink-0 font-semibold">
                       {formatCurrency(fila.importe)}
                     </span>
                   </div>
@@ -159,7 +154,7 @@ export function OrganosMariposa({
             ))}
             {filas.length === 0 && (
               <TableRow>
-                <TableCell colSpan={3} className="py-8 text-center text-muted-foreground">
+                <TableCell colSpan={3} className="text-muted-foreground py-8 text-center">
                   Ningún órgano coincide con la búsqueda en el ámbito actual.
                 </TableCell>
               </TableRow>
@@ -168,7 +163,7 @@ export function OrganosMariposa({
         </Table>
       )}
       {!isLoading && filas.length > 0 && (
-        <p className="mt-3 border-t border-divider pt-2.5 text-tf-meta text-muted-foreground">
+        <p className="border-divider text-tf-meta text-muted-foreground mt-3 border-t pt-2.5">
           {totalOrganos != null && totalOrganos > filas.length
             ? `${formatNumber(filas.length)} de ${formatNumber(totalOrganos)} órganos. `
             : ""}

@@ -19,16 +19,10 @@ import { formatNumber } from "@/lib/utils";
 
 type Cuadro = Schemas["CuadroDireccion"];
 
-function Veredicto({
-  ordena,
-  bandasConBase,
-}: {
-  ordena: boolean | null | undefined;
-  bandasConBase: number;
-}) {
+function Veredicto({ ordena, bandasConBase }: { ordena: boolean | null | undefined; bandasConBase: number }) {
   if (ordena == null) {
     return (
-      <p className="mb-3 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mb-3">
         {bandasConBase < 2
           ? "Para ver la escalera hacen falta al menos dos bandas con base."
           : "Todavía no se sabe: con estos cierres, la diferencia entre bandas puede ser azar."}
@@ -36,11 +30,9 @@ function Veredicto({
     );
   }
   return ordena ? (
-    <p className="mb-3 text-tf-meta font-medium text-success">
-      Ordena bien: lo que pone más arriba se gana más.
-    </p>
+    <p className="text-tf-meta text-success mb-3 font-medium">Ordena bien: lo que pone más arriba se gana más.</p>
   ) : (
-    <p className="mb-3 text-tf-meta font-medium text-warning">
+    <p className="text-tf-meta text-warning mb-3 font-medium">
       La escalera no baja: alguna banda de abajo gana más que la de arriba.
     </p>
   );
@@ -74,7 +66,7 @@ export function RadarDireccion({ cuadro }: { cuadro: Cuadro }) {
                     Sin base ({formatNumber(banda.resueltas)}/{calidad.minimo_por_banda})
                   </span>
                 )}
-                <span className="tf-tnum text-right text-tf-meta">
+                <span className="tf-tnum text-tf-meta text-right">
                   {banda.precision != null ? (
                     <>
                       <span className="font-semibold">{Math.round(banda.precision * 100)} %</span>
@@ -94,7 +86,7 @@ export function RadarDireccion({ cuadro }: { cuadro: Cuadro }) {
       {/* Al pie y no en la cabecera: en un teléfono, junto al título y la pista, se cortaba. */}
       <Link
         href="/oportunidades?vista=rendimiento"
-        className="mt-3 inline-block text-tf-meta text-primary hover:underline"
+        className="text-tf-meta text-primary mt-3 inline-block hover:underline"
       >
         Tasa de cierre por banda en Rendimiento
       </Link>

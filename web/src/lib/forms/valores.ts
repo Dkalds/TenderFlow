@@ -58,12 +58,14 @@ export function textoOpcional(maximo: number) {
 }
 
 /** Importe opcional en euros: vacío o un número no negativo (`ge=0`). */
-export const importeOpcional = z.string().check(
-  z.refine(
-    (valor) => !valor.trim() || importeDeTexto(valor) != null,
-    "Escribe un importe en euros: solo cifras, sin signo negativo.",
-  ),
-);
+export const importeOpcional = z
+  .string()
+  .check(
+    z.refine(
+      (valor) => !valor.trim() || importeDeTexto(valor) != null,
+      "Escribe un importe en euros: solo cifras, sin signo negativo.",
+    ),
+  );
 
 /** Entero opcional dentro de `[minimo, maximo]`. */
 export function enteroOpcional(minimo: number, maximo: number) {

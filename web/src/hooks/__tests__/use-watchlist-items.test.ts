@@ -165,12 +165,7 @@ describe("useAddWatchlistItem", () => {
     const qc = createClient();
     qc.setQueryData(WATCHLIST_ITEMS_KEY, [ITEMS[0]]);
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>().mockResolvedValue(
-        makeResponse({ detail: "boom" }, 500),
-      ),
-    );
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(makeResponse({ detail: "boom" }, 500)));
 
     const { result } = renderHook(() => useAddWatchlistItem(), {
       wrapper: createWrapper(qc),
@@ -228,9 +223,7 @@ describe("useRemoveWatchlistItem", () => {
 
     vi.stubGlobal(
       "fetch",
-      vi.fn<typeof fetch>().mockResolvedValue(
-        makeResponse({ detail: "Favorito no encontrado." }, 404),
-      ),
+      vi.fn<typeof fetch>().mockResolvedValue(makeResponse({ detail: "Favorito no encontrado." }, 404)),
     );
 
     const { result } = renderHook(() => useRemoveWatchlistItem(), {
@@ -308,7 +301,10 @@ describe("useSetWatchlistNota (CU-03)", () => {
   it("si la API la rechaza vuelve la nota anterior, y un 404 dice por qué", async () => {
     const qc = createClient();
     qc.setQueryData(WATCHLIST_ITEMS_KEY, [{ ...ITEMS[0], nota: "anterior" }]);
-    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ detail: "Favorito no encontrado." }, 404)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ detail: "Favorito no encontrado." }, 404)),
+    );
 
     const { result } = renderHook(() => useSetWatchlistNota(), { wrapper: createWrapper(qc) });
     act(() => {

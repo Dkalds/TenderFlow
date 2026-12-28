@@ -2,9 +2,7 @@
   {
     "active": null,
     "created_at": null,
-    "event_types": [
-      "texto"
-    ],
+    "event_types": ["texto"],
     "failure_count": null,
     "id": 1,
     "last_status": null,

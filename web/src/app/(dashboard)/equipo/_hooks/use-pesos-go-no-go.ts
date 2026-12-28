@@ -40,11 +40,9 @@ export function useGuardarPesosGoNoGo(organizationId: number) {
   return useMutation({
     meta: { errorTitle: "No se pudieron guardar los pesos" },
     mutationFn: (pesos: Record<string, number>) =>
-      apiMutate<PesosGoNoGo>(
-        "PUT",
-        `/api/v1/organizations/go-no-go/weights?organization_id=${organizationId}`,
-        { pesos } satisfies Schemas["GoNoGoWeightsIn"],
-      ),
+      apiMutate<PesosGoNoGo>("PUT", `/api/v1/organizations/go-no-go/weights?organization_id=${organizationId}`, {
+        pesos,
+      } satisfies Schemas["GoNoGoWeightsIn"]),
     onSuccess: (guardados) => {
       queryClient.setQueryData(gobiernoOrgKeys.pesosGoNoGo(organizationId), guardados);
       // Cambiar los pesos recalcula el total y la recomendación de la matriz de

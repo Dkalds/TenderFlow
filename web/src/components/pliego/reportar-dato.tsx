@@ -3,12 +3,7 @@
 import * as React from "react";
 import { Flag, Loader2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { PanelError } from "@/components/console/panel";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -32,13 +27,7 @@ import { cn, formatDateTime } from "@/lib/utils";
  */
 const MAX_COMENTARIO = 2000;
 
-export function ReportarDatoBoton({
-  licitacionId,
-  className,
-}: {
-  licitacionId: string;
-  className?: string;
-}) {
+export function ReportarDatoBoton({ licitacionId, className }: { licitacionId: string; className?: string }) {
   const [abierto, setAbierto] = React.useState(false);
   return (
     <>
@@ -51,20 +40,12 @@ export function ReportarDatoBoton({
         <Flag className="h-3 w-3" aria-hidden="true" />
         Reportar dato
       </button>
-      {abierto && (
-        <ReportarDatoDialog licitacionId={licitacionId} onClose={() => setAbierto(false)} />
-      )}
+      {abierto && <ReportarDatoDialog licitacionId={licitacionId} onClose={() => setAbierto(false)} />}
     </>
   );
 }
 
-function ReportarDatoDialog({
-  licitacionId,
-  onClose,
-}: {
-  licitacionId: string;
-  onClose: () => void;
-}) {
+function ReportarDatoDialog({ licitacionId, onClose }: { licitacionId: string; onClose: () => void }) {
   const reportar = useReportarDato(licitacionId);
   const [tipo, setTipo] = React.useState<TipoReporte | null>(null);
   const [comentario, setComentario] = React.useState("");
@@ -74,10 +55,7 @@ function ReportarDatoDialog({
   const enviar = (event: React.FormEvent) => {
     event.preventDefault();
     if (!tipo) return;
-    reportar.mutate(
-      { tipo, comentario: comentario.trim() || null },
-      { onSuccess: (resultado) => setAcuse(resultado) },
-    );
+    reportar.mutate({ tipo, comentario: comentario.trim() || null }, { onSuccess: (resultado) => setAcuse(resultado) });
   };
 
   return (
@@ -85,17 +63,18 @@ function ReportarDatoDialog({
       <DialogContent className="mx-4 w-full max-w-md">
         <DialogTitle>Reportar un dato incorrecto</DialogTitle>
         {acuse ? (
-          <div role="status" className="space-y-3 text-tf-body">
+          <div role="status" className="text-tf-body space-y-3">
             <p>
               Reporte recibido: <strong>{TIPOS_REPORTE[acuse.tipo as TipoReporte] ?? acuse.tipo}</strong>.
             </p>
             <DialogDescription>
-              Ha llegado a {DESTINO_COLA[acuse.cola] ?? "la cola de revisión"} el{" "}
-              {formatDateTime(acuse.created_at)}. Lo contrastaremos con la fuente oficial y te avisaremos del
-              resultado en tus notificaciones.
+              Ha llegado a {DESTINO_COLA[acuse.cola] ?? "la cola de revisión"} el {formatDateTime(acuse.created_at)}. Lo
+              contrastaremos con la fuente oficial y te avisaremos del resultado en tus notificaciones.
             </DialogDescription>
             <div className="flex justify-end">
-              <Button size="sm" onClick={onClose}>Cerrar</Button>
+              <Button size="sm" onClick={onClose}>
+                Cerrar
+              </Button>
             </div>
           </div>
         ) : (
@@ -106,7 +85,7 @@ function ReportarDatoDialog({
             <fieldset className="space-y-1.5">
               <legend className={cn("mb-1.5", ETIQUETA_CAMPO)}>Qué dato está mal</legend>
               {(Object.entries(TIPOS_REPORTE) as [TipoReporte, string][]).map(([valor, etiqueta]) => (
-                <label key={valor} className="flex cursor-pointer items-center gap-2 text-tf-body">
+                <label key={valor} className="text-tf-body flex cursor-pointer items-center gap-2">
                   <input
                     type="radio"
                     name="tipo-reporte"
@@ -125,7 +104,7 @@ function ReportarDatoDialog({
             </fieldset>
             <div className="space-y-1.5">
               <label htmlFor={idComentario} className={ETIQUETA_CAMPO}>
-                Comentario <span className="font-normal text-muted-foreground">(opcional)</span>
+                Comentario <span className="text-muted-foreground font-normal">(opcional)</span>
               </label>
               <Textarea
                 id={idComentario}

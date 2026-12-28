@@ -11,17 +11,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
@@ -30,24 +20,16 @@ import { useScopedHref } from "@/lib/filters";
 import { formatCurrency, formatNumber, formatCompactCurrency, formatMonth } from "@/lib/utils";
 import type { TrendPoint } from "@/lib/api-types";
 
-import {
-  mesHref,
-  type CumulativePoint,
-  type HistogramBin,
-  type WaterfallPoint,
-} from "../_hooks/use-tendencias-view";
+import { mesHref, type CumulativePoint, type HistogramBin, type WaterfallPoint } from "../_hooks/use-tendencias-view";
 
-const WaterfallChart = dynamic(() => import("@/components/charts/waterfall-chart").then(m => ({ default: m.WaterfallChart })), { ssr: false, loading: () => <PanelLoading height={320} /> });
+const WaterfallChart = dynamic(
+  () => import("@/components/charts/waterfall-chart").then((m) => ({ default: m.WaterfallChart })),
+  { ssr: false, loading: () => <PanelLoading height={320} /> },
+);
 
 const VACIO_SERIE = "Ninguna licitación publicada en el ámbito actual. Amplía las fechas o quita filtros.";
 
-export function TendenciasVolumen({
-  series,
-  isLoading,
-}: {
-  series: TrendPoint[];
-  isLoading: boolean;
-}) {
+export function TendenciasVolumen({ series, isLoading }: { series: TrendPoint[]; isLoading: boolean }) {
   // Drill-down (RFC ux-tendencias #3): la barra de un mes abre el listado de
   // lo publicado ese mes, con el resto del ámbito activo. El camino de
   // teclado equivalente son las cabeceras de mes del heatmap Mes×Estado.
@@ -89,13 +71,7 @@ export function TendenciasVolumen({
   );
 }
 
-export function TendenciasAcumulado({
-  data,
-  isLoading,
-}: {
-  data: CumulativePoint[];
-  isLoading: boolean;
-}) {
+export function TendenciasAcumulado({ data, isLoading }: { data: CumulativePoint[]; isLoading: boolean }) {
   return (
     <Panel>
       <PanelTitle title="Importe acumulado" />
@@ -132,11 +108,7 @@ export function TendenciasWaterfall({ data }: { data: WaterfallPoint[] }) {
   return (
     <Panel>
       <PanelTitle title="Variación mensual del número de licitaciones" />
-      <WaterfallChart
-        data={data}
-        height={320}
-        aria-label="Variación mensual del número de licitaciones"
-      />
+      <WaterfallChart data={data} height={320} aria-label="Variación mensual del número de licitaciones" />
     </Panel>
   );
 }

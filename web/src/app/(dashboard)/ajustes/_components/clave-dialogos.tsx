@@ -47,8 +47,8 @@ export function RotarClaveDialog({
       <DialogContent className="w-[min(32rem,calc(100vw-2rem))] p-5">
         <DialogTitle>Rotar «{nombreDe(clave)}»</DialogTitle>
         <DialogDescription className="mt-1">
-          Se crea otra clave con los mismos permisos. Elige cuánto tiempo sigue valiendo la anterior, para cambiarla
-          en tu integración sin cortes.
+          Se crea otra clave con los mismos permisos. Elige cuánto tiempo sigue valiendo la anterior, para cambiarla en
+          tu integración sin cortes.
         </DialogDescription>
         <FormularioRotar
           clave={clave}
@@ -98,13 +98,8 @@ function FormularioRotar({
   return (
     <div className="mt-4 flex flex-col gap-4">
       <div>
-        <p className="mb-1.5 text-tf-meta font-medium">Margen para la clave anterior</p>
-        <Segmented
-          aria-label="Margen para la clave anterior"
-          value={gracia}
-          onChange={setGracia}
-          options={GRACIAS}
-        />
+        <p className="text-tf-meta mb-1.5 font-medium">Margen para la clave anterior</p>
+        <Segmented aria-label="Margen para la clave anterior" value={gracia} onChange={setGracia} options={GRACIAS} />
       </div>
       <ErrorDeAccion error={rotar.error} accion="rotar la clave" />
       <div className="flex justify-end gap-2">
@@ -137,8 +132,7 @@ export function RevocarClaveDialog({
       <DialogContent className="w-[min(32rem,calc(100vw-2rem))] p-5">
         <DialogTitle>Revocar «{nombreDe(clave)}»</DialogTitle>
         <DialogDescription className="mt-1">
-          Lo que use esta clave dejará de entrar al momento. No se puede deshacer: si vuelves a necesitarla, crea
-          otra.
+          Lo que use esta clave dejará de entrar al momento. No se puede deshacer: si vuelves a necesitarla, crea otra.
         </DialogDescription>
         <FormularioRevocar clave={clave} organizationId={organizationId} onHecho={() => onOpenChange(false)} />
       </DialogContent>

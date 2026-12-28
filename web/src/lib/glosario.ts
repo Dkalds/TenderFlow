@@ -33,13 +33,11 @@ export interface EntradaGlosario {
 const ESTADOS: Record<string, EntradaGlosario> = {
   PUB: {
     termino: "Publicada",
-    definicion:
-      "El anuncio está publicado y el plazo de presentación sigue abierto. Es donde se puede ofertar.",
+    definicion: "El anuncio está publicado y el plazo de presentación sigue abierto. Es donde se puede ofertar.",
   },
   EV: {
     termino: "Evaluación",
-    definicion:
-      "El plazo terminó y el órgano está valorando las ofertas recibidas. Ya no se puede presentar.",
+    definicion: "El plazo terminó y el órgano está valorando las ofertas recibidas. Ya no se puede presentar.",
   },
   RES: {
     termino: "Resuelta",
@@ -47,18 +45,15 @@ const ESTADOS: Record<string, EntradaGlosario> = {
   },
   ADJ: {
     termino: "Adjudicada",
-    definicion:
-      "El contrato ya tiene adjudicatario. De aquí salen los datos de competencia y de baja.",
+    definicion: "El contrato ya tiene adjudicatario. De aquí salen los datos de competencia y de baja.",
   },
   ANUL: {
     termino: "Anulada",
-    definicion:
-      "El órgano canceló el expediente antes de adjudicarlo, por desistimiento o por renuncia.",
+    definicion: "El órgano canceló el expediente antes de adjudicarlo, por desistimiento o por renuncia.",
   },
   PRE: {
     termino: "Anuncio previo",
-    definicion:
-      "Aviso de que el órgano piensa licitar algo. Todavía no hay pliego ni plazo al que presentarse.",
+    definicion: "Aviso de que el órgano piensa licitar algo. Todavía no hay pliego ni plazo al que presentarse.",
   },
   CREA: {
     termino: "Creada",
@@ -66,8 +61,7 @@ const ESTADOS: Record<string, EntradaGlosario> = {
   },
   AGR: {
     termino: "Publicación agregada",
-    definicion:
-      "Un aviso que agrupa varios contratos ya celebrados. Nunca fue una oportunidad a la que presentarse.",
+    definicion: "Un aviso que agrupa varios contratos ya celebrados. Nunca fue una oportunidad a la que presentarse.",
   },
   EJEC: {
     termino: "En ejecución",
@@ -75,13 +69,11 @@ const ESTADOS: Record<string, EntradaGlosario> = {
   },
   CPM: {
     termino: "Consulta preliminar",
-    definicion:
-      "El órgano sondea al mercado antes de redactar el pliego. Participar no compromete a ofertar.",
+    definicion: "El órgano sondea al mercado antes de redactar el pliego. Participar no compromete a ofertar.",
   },
   OTROS: {
     termino: "Otros / sin clasificar",
-    definicion:
-      "Expedientes sin estado publicado, o con un código que la fuente emitió y aún no está catalogado.",
+    definicion: "Expedientes sin estado publicado, o con un código que la fuente emitió y aún no está catalogado.",
   },
 };
 
@@ -109,8 +101,7 @@ const CONCEPTOS: Record<string, EntradaGlosario> = {
   },
   presupuesto_base: {
     termino: "Presupuesto base de licitación",
-    definicion:
-      "El importe máximo que se puede ofertar. Ofertar por encima excluye la propuesta.",
+    definicion: "El importe máximo que se puede ofertar. Ofertar por encima excluye la propuesta.",
   },
   lote: {
     termino: "Lote",

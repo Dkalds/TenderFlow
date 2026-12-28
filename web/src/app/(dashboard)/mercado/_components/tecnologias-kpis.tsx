@@ -19,13 +19,7 @@ import { useAdmin } from "@/hooks/use-admin";
 
 import type { TecnologiasResponse } from "../_hooks/use-tecnologias-view";
 
-export function TecnologiasKpis({
-  data,
-  isLoading,
-}: {
-  data: TecnologiasResponse | undefined;
-  isLoading: boolean;
-}) {
+export function TecnologiasKpis({ data, isLoading }: { data: TecnologiasResponse | undefined; isLoading: boolean }) {
   return (
     <StatStrip columns={4}>
       <StatCell
@@ -80,17 +74,14 @@ export function TecnologiasCobertura({
 
   return (
     <Panel
-      className={cn(
-        "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
-        low && "border-warning/50",
-      )}
+      className={cn("flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between", low && "border-warning/50")}
     >
       <div>
         <p className={ROTULO_DATO}>Licitaciones con tecnología identificada</p>
-        <p className={cn("mt-1 text-tf-title font-semibold", low && "text-warning")}>
+        <p className={cn("text-tf-title mt-1 font-semibold", low && "text-warning")}>
           {isLoading ? "…" : valorOEmpty(pctClasificado, formatPercent)}
         </p>
-        <p className="mt-0.5 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mt-0.5">
           {formatNumber(sin)} sin clasificar de {formatNumber(total)} licitaciones
           {low && ". Por debajo del 70 %, las cifras de esta vista se quedan cortas."}
         </p>

@@ -57,8 +57,8 @@ export const SpainMap = React.memo(function SpainMap({
     >
       {onCcaaClick && (
         <p id={ayudaId} className="sr-only">
-          Cada comunidad es un botón: recórrelas con Tabulador y pulsa Intro para filtrar por ella.
-          La misma información está en la tabla de comunidades.
+          Cada comunidad es un botón: recórrelas con Tabulador y pulsa Intro para filtrar por ella. La misma información
+          está en la tabla de comunidades.
         </p>
       )}
       <div className="relative mx-auto max-w-[640px]">
@@ -89,7 +89,7 @@ export const SpainMap = React.memo(function SpainMap({
                 aria-pressed={activa}
                 aria-label={`${nombre}: ${metric} ${valor != null ? formatNumber(valor) : "sin datos"}. Filtrar por esta comunidad`}
                 className={cn(
-                  "cursor-pointer outline-none transition-opacity duration-150",
+                  "cursor-pointer transition-opacity duration-150 outline-none",
                   // Con ámbito puesto, lo que queda fuera se apaga.
                   activas && activas.size > 0 && !activa && "opacity-35",
                 )}
@@ -110,7 +110,7 @@ export const SpainMap = React.memo(function SpainMap({
         {senalada && centro && (
           <div
             role="tooltip"
-            className="border-border bg-popover text-popover-foreground pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-md border px-2.5 py-1.5 text-tf-meta whitespace-nowrap shadow-md"
+            className="border-border bg-popover text-popover-foreground text-tf-meta pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-md border px-2.5 py-1.5 whitespace-nowrap shadow-md"
             style={{ left: `${centro.x / 10}%`, top: `calc(${(centro.y / 840) * 100}% - 14px)` }}
           >
             <p className="font-semibold">{senalada}</p>

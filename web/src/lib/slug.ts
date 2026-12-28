@@ -53,11 +53,7 @@ export function slugCcaa(ccaa: string | null | undefined): string {
  * acaba uno y empieza la otra, porque partir por el último guion cortaría en
  * medio de la referencia siempre que ésta contuviera uno.
  */
-export function rutaLicitacion(params: {
-  ccaa: string | null | undefined;
-  titulo: string;
-  ref: string;
-}): string {
+export function rutaLicitacion(params: { ccaa: string | null | undefined; titulo: string; ref: string }): string {
   const slug = slugificar(params.titulo) || "licitacion";
   return `/licitaciones/${slugCcaa(params.ccaa)}/${slug}/${params.ref}`;
 }

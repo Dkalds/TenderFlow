@@ -61,9 +61,7 @@ describe("Asistente — comparación", () => {
         `data: ${JSON.stringify(META)}\n\n`,
         'data: {"text": "[A] pide 3 años [doc:10 p.2]."}\n\n',
         `data: ${JSON.stringify({
-          sources: [
-            { documento_id: 10, page_number: 2, cita: "tres años", filename: "PCAP.pdf", id_externo: "A" },
-          ],
+          sources: [{ documento_id: 10, page_number: 2, cita: "tres años", filename: "PCAP.pdf", id_externo: "A" }],
           sin_fuentes: false,
           descartadas: 0,
         })}\n\n`,

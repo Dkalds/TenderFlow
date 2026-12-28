@@ -46,10 +46,7 @@ export default function AvisoLegal() {
   // La dirección de contacto entra en la lista de pendientes por el mismo
   // motivo que el resto: sin ella no hay canal publicado para ejercer los
   // derechos que el RGPD reconoce, y callarlo sería peor que decirlo.
-  const pendientes = [
-    ...(CONTACT_EMAIL ? [] : ["dirección de contacto"]),
-    ...lagunasLegales(),
-  ];
+  const pendientes = [...(CONTACT_EMAIL ? [] : ["dirección de contacto"]), ...lagunasLegales()];
 
   return (
     <article className="mx-auto w-full max-w-3xl px-6 py-14">
@@ -73,9 +70,7 @@ export default function AvisoLegal() {
         fuente: el dato se actualiza de forma periódica, no en tiempo real.
       </p>
 
-      <h2 className={cn(TITULO_BLOQUE, "mt-10")}>
-        No sustituye al perfil del contratante
-      </h2>
+      <h2 className={cn(TITULO_BLOQUE, "mt-10")}>No sustituye al perfil del contratante</h2>
       <p className="text-muted-foreground mt-3 text-base leading-relaxed">
         Este sitio es una herramienta de análisis. Para preparar o presentar una oferta, los documentos válidos son
         exclusivamente los publicados en el perfil del contratante del órgano correspondiente, con sus plazos y
@@ -100,9 +95,9 @@ export default function AvisoLegal() {
       </p>
       <p className="text-muted-foreground mt-3 text-base leading-relaxed">
         Puedes consultar las fichas, citarlas y enlazarlas. Sin autorización expresa y por escrito no está permitido
-        extraer ni reutilizar la totalidad o una parte sustancial de la base de datos, ni partes no sustanciales de forma
-        repetida y sistemática, mediante robots, scrapers u otros procedimientos automatizados, ni usar este contenido
-        para construir un servicio que compita con este.
+        extraer ni reutilizar la totalidad o una parte sustancial de la base de datos, ni partes no sustanciales de
+        forma repetida y sistemática, mediante robots, scrapers u otros procedimientos automatizados, ni usar este
+        contenido para construir un servicio que compita con este.
       </p>
 
       <h2 className={cn(TITULO_BLOQUE, "mt-10")}>Datos de adjudicatarios</h2>
@@ -125,9 +120,7 @@ export default function AvisoLegal() {
           tres estados de la cola son los de `ESTADOS`. La conservación se
           describe como lo que hoy hace el código —no hay borrado automático— en
           vez de prometer un plazo que ningún job cumple. */}
-      <h2 className={cn(TITULO_BLOQUE, "mt-10")}>
-        Datos que nos facilitas al solicitar acceso
-      </h2>
+      <h2 className={cn(TITULO_BLOQUE, "mt-10")}>Datos que nos facilitas al solicitar acceso</h2>
       <p className="text-muted-foreground mt-3 text-base leading-relaxed">
         El formulario de solicitud de acceso recoge tu dirección de correo electrónico y, si los rellenas, el nombre de
         tu empresa y un mensaje libre. Se registra también desde qué página se envió y la fecha y hora en que marcaste
@@ -136,8 +129,8 @@ export default function AvisoLegal() {
       <p className="text-muted-foreground mt-3 text-base leading-relaxed">
         La <strong className="text-foreground">finalidad</strong> es única: atender esa solicitud y responderte. No se
         usan para enviarte comunicaciones comerciales, no se ceden a terceros y no alimentan ningún perfil. La{" "}
-        <strong className="text-foreground">base jurídica</strong> es tu consentimiento explícito, que es lo que
-        expresa esa casilla; sin marcarla el envío se rechaza y no se guarda nada.
+        <strong className="text-foreground">base jurídica</strong> es tu consentimiento explícito, que es lo que expresa
+        esa casilla; sin marcarla el envío se rechaza y no se guarda nada.
       </p>
       <p className="text-muted-foreground mt-3 text-base leading-relaxed">
         La solicitud queda en una cola interna con tres estados —pendiente, atendida o descartada— que revisa una
@@ -151,16 +144,14 @@ export default function AvisoLegal() {
 
       <h2 className={cn(TITULO_BLOQUE, "mt-10")}>Medición de uso</h2>
       <p className="text-muted-foreground mt-3 text-base leading-relaxed">
-        Este sitio mide su propio uso con Vercel Analytics y Vercel Speed Insights: páginas vistas, rendimiento de
-        carga y qué botón de solicitar acceso se pulsa. La medición es{" "}
+        Este sitio mide su propio uso con Vercel Analytics y Vercel Speed Insights: páginas vistas, rendimiento de carga
+        y qué botón de solicitar acceso se pulsa. La medición es{" "}
         <strong className="text-foreground">sin cookies</strong> y no construye un identificador persistente de
         visitante, de modo que no requiere consentimiento previo ni banner. No se recoge ningún dato que te identifique
         y los eventos de solicitud registran únicamente desde qué punto de la página se pulsó, nunca lo que escribiste.
       </p>
 
-      <h2 className={cn(TITULO_BLOQUE, "mt-10")}>
-        Responsable del tratamiento
-      </h2>
+      <h2 className={cn(TITULO_BLOQUE, "mt-10")}>Responsable del tratamiento</h2>
       {/* Los tres datos llegan por entorno (`lib/legal`): son datos societarios
           reales y no le corresponde inventarlos a este fichero. En producción
           su ausencia deja un aviso en el log del build (`next.config.ts`); la
@@ -177,9 +168,7 @@ export default function AvisoLegal() {
         </p>
       )}
 
-      <h2 className={cn(TITULO_BLOQUE, "mt-10")}>
-        Registro de tratamientos y encargo
-      </h2>
+      <h2 className={cn(TITULO_BLOQUE, "mt-10")}>Registro de tratamientos y encargo</h2>
       {/* C9.4. El registro del art. 30 RGPD es un documento interno: hay que
           poder enseñarlo a la autoridad de control, no publicarlo. Lo que sí
           corresponde publicar es que existe y cómo pedirlo — callarlo deja al
@@ -187,17 +176,16 @@ export default function AvisoLegal() {
           28) solo aplica a organizaciones cliente, y por eso se ofrece bajo
           petición en vez de enlazarse desde una página pública. */}
       <p className="text-muted-foreground mt-3 text-base leading-relaxed">
-        Mantenemos un{" "}
-        <strong className="text-foreground">registro de actividades de tratamiento</strong> conforme al
-        artículo 30 del RGPD, con la finalidad, la base jurídica, las categorías de datos y el plazo de
-        conservación de cada tratamiento. Los plazos de conservación que aplicamos son los que se anuncian
-        en este aviso, y se aplican de forma automática.
+        Mantenemos un <strong className="text-foreground">registro de actividades de tratamiento</strong> conforme al
+        artículo 30 del RGPD, con la finalidad, la base jurídica, las categorías de datos y el plazo de conservación de
+        cada tratamiento. Los plazos de conservación que aplicamos son los que se anuncian en este aviso, y se aplican
+        de forma automática.
       </p>
       <p className="text-muted-foreground mt-3 text-base leading-relaxed">
-        Si eres una organización que usa la plataforma para trabajar con datos personales propios, nosotros
-        actuamos como <strong className="text-foreground">encargados del tratamiento</strong> sobre ese
-        contenido y tú, como responsable. El anexo de encargo del artículo 28, con las medidas técnicas y la
-        lista de subencargados, está disponible bajo petición en la dirección de contacto.
+        Si eres una organización que usa la plataforma para trabajar con datos personales propios, nosotros actuamos
+        como <strong className="text-foreground">encargados del tratamiento</strong> sobre ese contenido y tú, como
+        responsable. El anexo de encargo del artículo 28, con las medidas técnicas y la lista de subencargados, está
+        disponible bajo petición en la dirección de contacto.
       </p>
 
       <h2 className={cn(TITULO_BLOQUE, "mt-10")}>Contacto</h2>
@@ -242,9 +230,7 @@ export default function AvisoLegal() {
           </span>
         </p>
       ) : null}
-      <p className="text-muted-foreground mt-6 text-sm">
-        Última actualización de este aviso: octubre de 2026.
-      </p>
+      <p className="text-muted-foreground mt-6 text-sm">Última actualización de este aviso: octubre de 2026.</p>
     </article>
   );
 }

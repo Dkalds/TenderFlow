@@ -59,7 +59,7 @@ export function ApuntarAccion({
           onClick={(event) => event.stopPropagation()}
           className={cn(
             buttonVariants({ variant: "outline", size: "sm" }),
-            "truncate border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary",
+            "border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary truncate",
           )}
         >
           Apuntar acción
@@ -82,19 +82,17 @@ export function ApuntarAccion({
             onChange={(event) => setTitulo(event.target.value)}
             placeholder="p. ej. pedir el pliego técnico"
             maxLength={300}
-            className="h-8 text-tf-meta"
+            className="text-tf-meta h-8"
           />
           <Input
             type="date"
             aria-label="Para cuándo"
             value={vence}
             onChange={(event) => setVence(event.target.value)}
-            className="h-8 text-tf-meta"
+            className="text-tf-meta h-8"
           />
           <div className="flex items-center gap-2">
-            <p className="flex-1 text-tf-micro text-muted-foreground">
-              Se guarda como tarea de la oportunidad.
-            </p>
+            <p className="text-tf-micro text-muted-foreground flex-1">Se guarda como tarea de la oportunidad.</p>
             <Button type="submit" size="sm" disabled={!texto || guardando}>
               {guardando ? "Guardando…" : "Guardar"}
             </Button>

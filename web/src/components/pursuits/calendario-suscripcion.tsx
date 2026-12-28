@@ -58,12 +58,17 @@ export function CalendarioSuscripcion() {
         <h3 className="text-tf-body font-semibold">Suscríbete a tus plazos</h3>
 
         {error ? (
-          <PanelError variant="inline" className="py-0" title="No se pudo generar el enlace del calendario" error={error} />
+          <PanelError
+            variant="inline"
+            className="py-0"
+            title="No se pudo generar el enlace del calendario"
+            error={error}
+          />
         ) : (
           <>
             <p className="text-tf-meta text-muted-foreground">
-              Añade esta URL en Google Calendar, Apple Calendar u Outlook: los plazos de tus
-              oportunidades abiertas y de tus favoritos se actualizan solos.
+              Añade esta URL en Google Calendar, Apple Calendar u Outlook: los plazos de tus oportunidades abiertas y de
+              tus favoritos se actualizan solos.
               {data && ` Hoy contiene ${data.eventos} evento${data.eventos === 1 ? "" : "s"}.`}
             </p>
 
@@ -72,22 +77,17 @@ export function CalendarioSuscripcion() {
                 readOnly
                 aria-label="URL de suscripción al calendario"
                 value={isLoading ? "Generando enlace…" : urlAbsoluta}
-                className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 font-mono text-tf-micro"
+                className="border-input bg-background text-tf-micro h-8 min-w-0 flex-1 rounded-md border px-2 font-mono"
                 onFocus={(event) => event.currentTarget.select()}
               />
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={!urlAbsoluta}
-                onClick={() => void copiar()}
-              >
+              <Button size="sm" variant="secondary" disabled={!urlAbsoluta} onClick={() => void copiar()}>
                 {copiado ? "Copiado" : "Copiar"}
               </Button>
             </div>
 
             <p className="text-tf-micro text-muted-foreground">
-              El enlace lleva una firma personal: quien lo tenga ve tus plazos. Si se filtra, pide
-              una rotación de claves.
+              El enlace lleva una firma personal: quien lo tenga ve tus plazos. Si se filtra, pide una rotación de
+              claves.
             </p>
 
             {data && (

@@ -79,7 +79,7 @@ function FilaCorte({ corte, fila }: { corte: Corte; fila: Fila }) {
   const posicion = fila.posicion && fila.posicion !== "en_linea" ? POSICION[fila.posicion] : null;
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-1.5 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_auto]">
-      <span className="min-w-0 truncate text-tf-meta font-medium">
+      <span className="text-tf-meta min-w-0 truncate font-medium">
         {destino ? (
           <Link href={destino} className="hover:underline">
             {nombre}
@@ -91,11 +91,11 @@ function FilaCorte({ corte, fila }: { corte: Corte; fila: Fila }) {
       <span className="order-3 col-span-2 sm:order-none sm:col-span-1">
         <BarraCorte fila={fila} media={corte.media} />
       </span>
-      <span className="tf-tnum text-right text-tf-meta">
+      <span className="tf-tnum text-tf-meta text-right">
         <span className="font-semibold">{Math.round((fila.valor ?? 0) * 100)} %</span>
         <span className="text-muted-foreground"> · {formatNumber(fila.n)}</span>
       </span>
-      <span className="order-4 col-span-2 text-tf-micro text-muted-foreground sm:col-span-3">
+      <span className="text-tf-micro text-muted-foreground order-4 col-span-2 sm:col-span-3">
         {fila.intervalo_bajo != null && fila.intervalo_alto != null
           ? `Margen ${formatoIntervalo(fila.intervalo_bajo, fila.intervalo_alto)}`
           : null}
@@ -109,11 +109,11 @@ function SinBaseCorte({ corte, minimo }: { corte: Corte; minimo: number }) {
   const filas = corte.filas_sin_base ?? [];
   if (filas.length === 0) return null;
   return (
-    <details className="mt-2 text-tf-meta text-muted-foreground">
-      <summary className="cursor-pointer select-none hover:text-foreground">
+    <details className="text-tf-meta text-muted-foreground mt-2">
+      <summary className="hover:text-foreground cursor-pointer select-none">
         {corte.filas && corte.filas.length > 0 ? "Y " : ""}
-        {formatNumber(filas.length)} con menos de {minimo} cierres ({formatNumber(corte.cierres_sin_base ?? 0)}{" "}
-        cierres en total)
+        {formatNumber(filas.length)} con menos de {minimo} cierres ({formatNumber(corte.cierres_sin_base ?? 0)} cierres
+        en total)
       </summary>
       <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
         {filas.map((fila) => (
@@ -145,7 +145,7 @@ export function CortePanel({ corte, minimo }: { corte: Corte; minimo: number }) 
           hint={`Una fila se publica a partir de ${minimo} cierres.`}
         />
       ) : (
-        <ul className="divide-y divide-divider-subtle" aria-label={`Tasa de éxito ${titulo.toLowerCase()}`}>
+        <ul className="divide-divider-subtle divide-y" aria-label={`Tasa de éxito ${titulo.toLowerCase()}`}>
           {visibles.map((fila) => (
             <FilaCorte key={fila.clave} corte={corte} fila={fila} />
           ))}
@@ -158,7 +158,7 @@ export function CortePanel({ corte, minimo }: { corte: Corte; minimo: number }) 
       ) : null}
       <SinBaseCorte corte={corte} minimo={minimo} />
       {corte.filas_solapadas ? (
-        <p className="mt-2 text-tf-micro text-muted-foreground">
+        <p className="text-tf-micro text-muted-foreground mt-2">
           Un cierre puede contar en más de una fila: no suman el total.
         </p>
       ) : null}

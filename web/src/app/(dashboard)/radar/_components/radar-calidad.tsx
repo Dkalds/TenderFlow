@@ -39,18 +39,17 @@ export function RadarCalidad() {
   const hayCaliente = bandas.some((banda) => banda.banda === "Caliente");
 
   return (
-    <div className="flex-none border-b border-divider bg-card px-3 py-1.5 md:px-3.5">
+    <div className="border-divider bg-card flex-none border-b px-3 py-1.5 md:px-3.5">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         {hayCaliente ? (
           <RadarQualityNota
             calidad={calidad}
             banda="Caliente"
-            className="min-w-0 flex-1 text-tf-micro text-muted-foreground"
+            className="text-tf-micro text-muted-foreground min-w-0 flex-1"
           />
         ) : (
-          <p className="min-w-0 flex-1 text-tf-micro text-muted-foreground">
-            Ninguna oportunidad abierta desde la banda Caliente ha llegado todavía a un cierre con
-            veredicto.
+          <p className="text-tf-micro text-muted-foreground min-w-0 flex-1">
+            Ninguna oportunidad abierta desde la banda Caliente ha llegado todavía a un cierre con veredicto.
           </p>
         )}
         <Button
@@ -60,7 +59,7 @@ export function RadarCalidad() {
           onClick={() => setAbierto((previo) => !previo)}
           aria-expanded={abierto}
           aria-controls="radar-calidad-bandas"
-          className="flex-none text-muted-foreground"
+          className="text-muted-foreground flex-none"
         >
           {abierto ? "Ocultar bandas" : "Ver todas las bandas"}
           {/* `rotate-*` escribe `rotate:`, no `transform:`: la transición

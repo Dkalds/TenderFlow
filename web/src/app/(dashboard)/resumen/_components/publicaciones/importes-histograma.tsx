@@ -46,16 +46,12 @@ export function ImportesHistograma({ histograma, total, maximo }: ImportesHistog
           return (
             <div key={bin.bin_label} className="px-1 py-1.5">
               <span className="flex items-baseline gap-2">
-                <span className="tf-tnum w-[76px] flex-none text-tf-micro">{bin.bin_label}</span>
+                <span className="tf-tnum text-tf-micro w-[76px] flex-none">{bin.bin_label}</span>
                 <span className="flex-1" />
-                <span className="tf-tnum flex-none text-tf-micro text-muted-foreground">
-                  {formatPercent(pct)}
-                </span>
-                <span className="tf-tnum flex-none text-tf-micro font-semibold">
-                  {formatNumber(bin.count)}
-                </span>
+                <span className="tf-tnum text-tf-micro text-muted-foreground flex-none">{formatPercent(pct)}</span>
+                <span className="tf-tnum text-tf-micro flex-none font-semibold">{formatNumber(bin.count)}</span>
               </span>
-              <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-divider-subtle">
+              <span className="bg-divider-subtle mt-1 block h-1.5 overflow-hidden rounded-full">
                 <span
                   className="block h-full rounded-full"
                   style={{
@@ -68,9 +64,8 @@ export function ImportesHistograma({ histograma, total, maximo }: ImportesHistog
           );
         })}
       </div>
-      <p className="mt-2 text-tf-micro text-muted-foreground">
-        {formatNumber(total)} expedientes con importe declarado en todo el periodo, en tramos de
-        escala logarítmica.
+      <p className="text-tf-micro text-muted-foreground mt-2">
+        {formatNumber(total)} expedientes con importe declarado en todo el periodo, en tramos de escala logarítmica.
       </p>
     </>
   );

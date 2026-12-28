@@ -123,12 +123,10 @@ function useDismissedStub() {
   }, []);
   return dismissedIds;
 }
-const dismissMutate = vi.fn(
-  ({ idExterno }: { idExterno: string }, opciones?: { onSuccess?: () => void }) => {
-    setDismissed([...dismissedIds, idExterno]);
-    opciones?.onSuccess?.();
-  },
-);
+const dismissMutate = vi.fn(({ idExterno }: { idExterno: string }, opciones?: { onSuccess?: () => void }) => {
+  setDismissed([...dismissedIds, idExterno]);
+  opciones?.onSuccess?.();
+});
 const restoreMutate = vi.fn((id: string) => setDismissed(dismissedIds.filter((current) => current !== id)));
 // El segmento "Descartadas" ya no sale del top-24 (el backend lo excluye): se
 // hidrata por ids con el modo page-aligned. El stub las busca en el mismo
@@ -496,9 +494,7 @@ describe("RadarPage", () => {
 
     renderRadar();
 
-    expect(
-      screen.getByText(/Precisión de la banda Caliente en tu organización/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Precisión de la banda Caliente en tu organización/)).toBeInTheDocument();
     expect(screen.getByText("8/12")).toBeInTheDocument();
   });
 
@@ -506,9 +502,7 @@ describe("RadarPage", () => {
     renderRadar();
 
     expect(screen.queryByText(/Precisión de la banda/)).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /Ver todas las bandas/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Ver todas las bandas/ })).not.toBeInTheDocument();
   });
 
   it("ofrece la bandeja «Próximas» y no le inventa un contador mientras carga", () => {

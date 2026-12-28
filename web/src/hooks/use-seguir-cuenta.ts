@@ -73,8 +73,7 @@ export function useSeguirCuenta() {
   const organizationId = useActiveOrganizationId();
 
   return useMutation<Cuenta, unknown, string, ContextoAlta>({
-    mutationFn: (organo) =>
-      apiMutate<Cuenta>("POST", conOrganizacion("/api/v1/cuentas", organizationId), { organo }),
+    mutationFn: (organo) => apiMutate<Cuenta>("POST", conOrganizacion("/api/v1/cuentas", organizationId), { organo }),
     onMutate: async (organo) => {
       const clave = cuentaKeys.deOrgano(organizationId, organo);
       await qc.cancelQueries({ queryKey: clave });
@@ -120,10 +119,7 @@ export function useDejarDeSeguirOrgano() {
 
   return useMutation<void, unknown, string, ContextoAlta>({
     mutationFn: (organo) =>
-      apiMutate<void>(
-        "DELETE",
-        conOrganizacion("/api/v1/cuentas/por-organo", organizationId, { organo }),
-      ),
+      apiMutate<void>("DELETE", conOrganizacion("/api/v1/cuentas/por-organo", organizationId, { organo })),
     onMutate: async (organo) => {
       const clave = cuentaKeys.deOrgano(organizationId, organo);
       await qc.cancelQueries({ queryKey: clave });

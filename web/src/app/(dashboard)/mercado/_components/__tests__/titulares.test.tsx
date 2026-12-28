@@ -19,7 +19,9 @@ const comunidad = (ccaa: string) => ({ ccaa, count: 1, importe: 0, pct: 0, impor
 describe("titulares de Mercado", () => {
   it("dice el sentido de la variación, y no la afirma sin año anterior", () => {
     expect(texto(titularTiempo(7.7))).toBe("Las mismas fuentes publican un 8% más de licitaciones que hace un año");
-    expect(texto(titularTiempo(-12.2))).toBe("Las mismas fuentes publican un 12% menos de licitaciones que hace un año");
+    expect(texto(titularTiempo(-12.2))).toBe(
+      "Las mismas fuentes publican un 12% menos de licitaciones que hace un año",
+    );
     expect(texto(titularTiempo(-0.3))).toBe("Las mismas fuentes publican tantas licitaciones como hace un año");
     expect(titularTiempo(null)).toBeNull();
   });
@@ -49,7 +51,9 @@ describe("titulares de Mercado", () => {
   });
 
   it("el líder se dice con su cifra", () => {
-    const tecnologias = { tecnologia_lider: "SAP", lider_count: 120, total: 900 } as Parameters<typeof titularTecnologias>[0];
+    const tecnologias = { tecnologia_lider: "SAP", lider_count: 120, total: 900 } as Parameters<
+      typeof titularTecnologias
+    >[0];
     expect(texto(titularTecnologias(tecnologias))).toBe(
       "SAP es la tecnología que más se detecta: 120 de 900 licitaciones",
     );

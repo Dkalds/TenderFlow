@@ -1,11 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import type {
-  PaginationState,
-  RowSelectionState,
-  SortingState,
-} from "@tanstack/react-table";
+import type { PaginationState, RowSelectionState, SortingState } from "@tanstack/react-table";
 import type { LicitacionSummary } from "@/lib/api-types";
 import {
   PAGE_SIZE,
@@ -109,9 +105,7 @@ export function useDetalleTableState({
 
   const registrarSiguiente = useCallback(
     (pageIndex: number, siguiente: string | null | undefined) =>
-      setCursores((actuales) =>
-        siguiente && actuales.length === pageIndex + 1 ? [...actuales, siguiente] : actuales,
-      ),
+      setCursores((actuales) => (siguiente && actuales.length === pageIndex + 1 ? [...actuales, siguiente] : actuales)),
     [],
   );
 
@@ -124,15 +118,9 @@ export function useDetalleTableState({
     [alcanzables],
   );
 
-  const toggleSort = useCallback(
-    (columnId: string) => setSorting((current) => nextSorting(current, columnId)),
-    [],
-  );
+  const toggleSort = useCallback((columnId: string) => setSorting((current) => nextSorting(current, columnId)), []);
 
-  const toggleRow = useCallback(
-    (id: string) => setRowSelection((current) => toggleRowSelection(current, id)),
-    [],
-  );
+  const toggleRow = useCallback((id: string) => setRowSelection((current) => toggleRowSelection(current, id)), []);
 
   return {
     sorting,
@@ -217,10 +205,7 @@ export function useDetalleRows({
     [pagination.pageIndex, totalPages, alcanzables],
   );
 
-  const selectedIds = useMemo(
-    () => Object.keys(rowSelection).filter((key) => rowSelection[key]),
-    [rowSelection],
-  );
+  const selectedIds = useMemo(() => Object.keys(rowSelection).filter((key) => rowSelection[key]), [rowSelection]);
   // Caché acumulada de las filas seleccionadas entre páginas: al paginar,
   // `mergedRows` ya no incluye las de páginas anteriores, pero siguen marcadas
   // en `rowSelection` y hacen falta completas para comparar y exportar.
@@ -265,18 +250,13 @@ export function useDetalleRows({
   }
 
   const selectedItems = useMemo(
-    () =>
-      selectedIds
-        .map((id) => seleccionSiguiente[id])
-        .filter((row): row is MergedRow => row !== undefined),
+    () => selectedIds.map((id) => seleccionSiguiente[id]).filter((row): row is MergedRow => row !== undefined),
     [selectedIds, seleccionSiguiente],
   );
-  const allPageSelected =
-    mergedRows.length > 0 && mergedRows.every((row) => rowSelection[row.id_externo]);
+  const allPageSelected = mergedRows.length > 0 && mergedRows.every((row) => rowSelection[row.id_externo]);
 
   const toggleAllPage = useCallback(
-    () =>
-      setRowSelection((current) => toggleAllPageSelection(current, mergedRows, allPageSelected)),
+    () => setRowSelection((current) => toggleAllPageSelection(current, mergedRows, allPageSelected)),
     [mergedRows, allPageSelected, setRowSelection],
   );
 

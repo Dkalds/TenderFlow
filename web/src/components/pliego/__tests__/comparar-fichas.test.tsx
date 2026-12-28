@@ -146,6 +146,8 @@ describe("bandeja de comparación", () => {
     // margen. La pregunta cruzada es la del asistente único: un botón que lo
     // abre con estos expedientes (`comparacion-bandeja.test.tsx`).
     expect(await screen.findByText("Precio: 55 puntos", {}, { timeout: 15_000 })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Preguntar al asistente sobre estos 2 expedientes" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Preguntar al asistente sobre estos 2 expedientes" }),
+    ).toBeInTheDocument();
   }, 30_000);
 });

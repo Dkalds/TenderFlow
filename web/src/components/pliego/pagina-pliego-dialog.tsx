@@ -5,12 +5,7 @@ import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { Aviso, PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePaginaDocumento } from "@/hooks/use-pagina-documento";
 import type { EvidenceRef } from "@/lib/api-types";
@@ -97,9 +92,8 @@ export function PaginaPliegoDialog({
       : null,
   );
   const data = consulta.data;
-  const trozos = data && enPaginaDeLaCita
-    ? trocearResaltado(data.texto, data.resaltado_inicio, data.resaltado_fin)
-    : null;
+  const trozos =
+    data && enPaginaDeLaCita ? trocearResaltado(data.texto, data.resaltado_inicio, data.resaltado_fin) : null;
 
   // El fragmento marcado se trae a la vista: en una página de 4.000 caracteres
   // la cita puede estar al final, y abrir el visor arriba obligaría a buscarla.
@@ -113,8 +107,7 @@ export function PaginaPliegoDialog({
   const pideResaltado = Boolean(cita?.quote);
   const sinResaltado =
     pideResaltado && enPaginaDeLaCita && data && !trozos
-      ? (MOTIVOS_SIN_RESALTADO[data.resaltado_omitido ?? "sin_offsets"] ??
-        "No se pudo situar la cita en esta página.")
+      ? (MOTIVOS_SIN_RESALTADO[data.resaltado_omitido ?? "sin_offsets"] ?? "No se pudo situar la cita en esta página.")
       : null;
   const nombre = data?.filename ?? nombreDocumento ?? (cita ? `Documento ${cita.documento_id}` : "");
   const total = data?.total_paginas ?? null;
@@ -128,21 +121,19 @@ export function PaginaPliegoDialog({
             {nombre} · página {pagina}
             {total != null && ` de ${total}`}
           </DialogTitle>
-          <DialogDescription className="mt-1 text-tf-meta">
+          <DialogDescription className="text-tf-meta mt-1">
             Texto extraído de la página del documento
             {trozos ? ", con la cita resaltada." : "."}
           </DialogDescription>
         </div>
 
-        {sinResaltado && (
-          <Aviso tone="warning">{sinResaltado} Se muestra la página completa sin resaltar.</Aviso>
-        )}
+        {sinResaltado && <Aviso tone="warning">{sinResaltado} Se muestra la página completa sin resaltar.</Aviso>}
 
         <div
           // Sin `tabIndex`: jsx-a11y lo prohíbe en un elemento no interactivo,
           // y los navegadores actuales ya hacen enfocable con teclado una
           // región con scroll que no contiene nada enfocable.
-          className="min-h-40 flex-1 overflow-y-auto rounded-md border border-divider bg-background p-3 text-tf-body leading-relaxed whitespace-pre-wrap"
+          className="border-divider bg-background text-tf-body min-h-40 flex-1 overflow-y-auto rounded-md border p-3 leading-relaxed whitespace-pre-wrap"
         >
           {consulta.isLoading ? (
             <div className="space-y-2">
@@ -155,7 +146,7 @@ export function PaginaPliegoDialog({
           ) : consulta.error ? (
             <PanelError
               variant="inline"
-              className="whitespace-normal py-0"
+              className="py-0 whitespace-normal"
               title="No se pudo cargar la página"
               error={consulta.error}
               onRetry={() => void consulta.refetch()}
@@ -164,7 +155,7 @@ export function PaginaPliegoDialog({
             trozos ? (
               <>
                 {trozos.antes}
-                <mark ref={marca} className="rounded-sm bg-primary-soft px-0.5 text-foreground">
+                <mark ref={marca} className="bg-primary-soft text-foreground rounded-sm px-0.5">
                   {trozos.cita}
                 </mark>
                 {trozos.despues}
@@ -205,7 +196,7 @@ export function PaginaPliegoDialog({
               href={`${data.uri}#page=${pagina}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-tf-meta font-medium text-primary hover:underline"
+              className="text-tf-meta text-primary inline-flex items-center gap-1 font-medium hover:underline"
             >
               Abrir el documento original
               <ExternalLink className="h-3 w-3" aria-hidden="true" />

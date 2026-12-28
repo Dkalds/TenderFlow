@@ -50,17 +50,17 @@ export function PresentacionComite({
           evento.preventDefault();
           volverA.current?.focus();
         }}
-        className="top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none border-0 bg-background"
+        className="bg-background top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none border-0"
       >
         <header className="px-5 pt-8 sm:px-10 lg:px-14 lg:pt-12">
-          <DialogDescription className="pr-8 text-tf-lede font-normal">
+          <DialogDescription className="text-tf-lede pr-8 font-normal">
             {[pursuit.tender_organo, pursuit.licitacion_id, alcance].filter(Boolean).join(" · ")}
           </DialogDescription>
-          <DialogTitle className="mt-2 max-w-[40ch] font-display text-tf-title text-balance lg:text-tf-hero">
+          <DialogTitle className="font-display text-tf-title lg:text-tf-hero mt-2 max-w-[40ch] text-balance">
             {pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`}
           </DialogTitle>
 
-          <dl className="mt-6 grid grid-cols-2 gap-x-8 gap-y-5 border-y border-divider py-5 lg:grid-cols-4">
+          <dl className="border-divider mt-6 grid grid-cols-2 gap-x-8 gap-y-5 border-y py-5 lg:grid-cols-4">
             <Cifra etiqueta={etiqueta} vacio={sinDato}>
               {importe != null ? formatCompactCurrency(importe) : null}
             </Cifra>
@@ -112,11 +112,11 @@ function Cifra({
       <dt className={cn(ROTULO_DATO, "text-tf-body")}>{etiqueta}</dt>
       <dd className="mt-1.5">
         {children ? (
-          <span className={cn("tf-tnum text-tf-title font-semibold lg:text-tf-hero", className)}>{children}</span>
+          <span className={cn("tf-tnum text-tf-title lg:text-tf-hero font-semibold", className)}>{children}</span>
         ) : (
-          <span className="text-tf-title font-normal text-muted-foreground">{vacio}</span>
+          <span className="text-tf-title text-muted-foreground font-normal">{vacio}</span>
         )}
-        {pie ? <span className="mt-1 block text-tf-body text-muted-foreground">{pie}</span> : null}
+        {pie ? <span className="text-tf-body text-muted-foreground mt-1 block">{pie}</span> : null}
       </dd>
     </div>
   );
@@ -134,15 +134,11 @@ function PieDecision({ pursuit }: { pursuit: Pursuit }) {
     });
 
   return (
-    <footer className="sticky bottom-0 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-divider bg-card px-5 py-4 sm:px-10 lg:px-14">
-      <p className="min-w-0 flex-1 basis-64 text-tf-lede font-normal">
-        <strong className="font-semibold">
-          {sinDecidir ? "Sin decidir" : decisionLabel(pursuit.decision)}
-        </strong>
+    <footer className="border-divider bg-card sticky bottom-0 flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-5 py-4 sm:px-10 lg:px-14">
+      <p className="text-tf-lede min-w-0 flex-1 basis-64 font-normal">
+        <strong className="font-semibold">{sinDecidir ? "Sin decidir" : decisionLabel(pursuit.decision)}</strong>
         {pursuit.decision_at ? ` el ${formatDate(pursuit.decision_at)}` : ""}
-        {pursuit.decision_reason ? (
-          <span className="text-muted-foreground">. {pursuit.decision_reason}</span>
-        ) : null}
+        {pursuit.decision_reason ? <span className="text-muted-foreground">. {pursuit.decision_reason}</span> : null}
       </p>
       {sinDecidir && SE_PUEDE_DECIDIR.includes(pursuit.status) ? (
         <DecidirGoNoGo etiqueta="Decidir ahora" guardando={actualizar.isPending} onGuardar={decidir} />

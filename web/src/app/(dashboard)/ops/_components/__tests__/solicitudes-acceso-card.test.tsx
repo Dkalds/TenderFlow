@@ -282,7 +282,12 @@ describe("SolicitudesAccesoCard", () => {
     });
 
     it("distingue lo que concedió la regla automática de lo que concedió una persona", async () => {
-      concesiones.push({ ...viva, granted_by: null, granted_by_name: null, granted_by_rule: "auto:correo_corporativo" });
+      concesiones.push({
+        ...viva,
+        granted_by: null,
+        granted_by_name: null,
+        granted_by_rule: "auto:correo_corporativo",
+      });
       renderCard();
 
       expect(await screen.findByText(/Concedido por la regla automática el /)).toBeInTheDocument();

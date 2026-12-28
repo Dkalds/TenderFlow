@@ -12,9 +12,7 @@ import { cn } from "@/lib/utils";
  * y el panel entero con él no tiene por qué.
  */
 function precargar(): void {
-  import("@/components/asistente/asistente-panel")
-    .then((modulo) => modulo.precargarHilo())
-    .catch(() => undefined);
+  import("@/components/asistente/asistente-panel").then((modulo) => modulo.precargarHilo()).catch(() => undefined);
 }
 
 /**

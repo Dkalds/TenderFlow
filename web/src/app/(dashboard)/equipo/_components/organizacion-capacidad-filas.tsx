@@ -35,7 +35,7 @@ export function Campo({
   return (
     // La etiqueta envuelve el control (nombre implícito): son filas repetidas
     // sin id propio. Misma voz que `Field`: 12 px, por debajo del título.
-    <label className={`${ancho} space-y-1.5 text-tf-meta font-medium`}>
+    <label className={`${ancho} text-tf-meta space-y-1.5 font-medium`}>
       <span className="block">{etiqueta}</span>
       {children}
     </label>
@@ -94,12 +94,7 @@ export function Seccion<T>({
         </div>
       ))}
       {editable && (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => onChange([...filas, nueva()])}
-        >
+        <Button type="button" size="sm" variant="outline" onClick={() => onChange([...filas, nueva()])}>
           <Plus aria-hidden="true" />
           Añadir
         </Button>

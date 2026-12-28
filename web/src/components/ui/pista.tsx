@@ -1,8 +1,8 @@
-"use client"
+"use client";
 
-import * as React from "react"
+import * as React from "react";
 
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
  * El sustituto de `title=` para lo que **no es un control**: el texto truncado
@@ -29,17 +29,15 @@ export function Pista({
   contenido,
   children,
 }: {
-  contenido: React.ReactNode
+  contenido: React.ReactNode;
   /** Un único elemento; recibe los manejadores de puntero del disparador. */
-  children: React.ReactElement
+  children: React.ReactElement;
 }) {
-  if (contenido == null || contenido === "" || contenido === false) return children
+  if (contenido == null || contenido === "" || contenido === false) return children;
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent className="max-w-[22rem] text-pretty">
-        {contenido}
-      </TooltipContent>
+      <TooltipContent className="max-w-[22rem] text-pretty">{contenido}</TooltipContent>
     </Tooltip>
-  )
+  );
 }

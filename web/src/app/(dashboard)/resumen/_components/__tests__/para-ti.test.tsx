@@ -50,7 +50,15 @@ beforeEach(() => {
   radarState.error = null;
   radarState.isLoading = false;
   radarState.data = {
-    items: [senal("A", 77), senal("B", 76), senal("C", 75), senal("D", 69, "Atractiva"), senal("E", 64), senal("F", 60), senal("G", 55)],
+    items: [
+      senal("A", 77),
+      senal("B", 76),
+      senal("C", 75),
+      senal("D", 69, "Atractiva"),
+      senal("E", 64),
+      senal("F", 60),
+      senal("G", 55),
+    ],
     signals: null,
   };
 });

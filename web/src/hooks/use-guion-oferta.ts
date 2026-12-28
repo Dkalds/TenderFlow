@@ -90,10 +90,7 @@ export function guionAMarkdown(
   }
   if (guion.citas_organizacion_fallidas) {
     // Un fallo de la búsqueda no es «no había nada»: lo mismo que dice la pantalla.
-    lineas.push(
-      "_No se pudieron consultar los documentos de tu organización: este guion sale sin sus citas._",
-      "",
-    );
+    lineas.push("_No se pudieron consultar los documentos de tu organización: este guion sale sin sus citas._", "");
   }
   for (const criterio of guion.criterios ?? []) {
     const peso = criterio.peso_pct != null ? ` (${criterio.peso_pct} puntos)` : "";

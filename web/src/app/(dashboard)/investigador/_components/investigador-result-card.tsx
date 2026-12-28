@@ -75,7 +75,14 @@ function OportunidadAccion({ licitacionId }: { licitacionId: string }) {
     );
   }
   return (
-    <Button type="button" variant="ghost" size="sm" onClick={() => void abrir()} disabled={abriendo} aria-busy={abriendo}>
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      onClick={() => void abrir()}
+      disabled={abriendo}
+      aria-busy={abriendo}
+    >
       {abriendo ? "Abriendo…" : "Abrir oportunidad"}
     </Button>
   );
@@ -110,7 +117,7 @@ export function InvestigadorResultCard({ result, nivel: Titulo = "h3", marcado, 
       <div className="flex items-start justify-between gap-3">
         {/* Tres líneas como mucho: hay anuncios cuyo «título» es el objeto del
             contrato entero, con sus seis lotes, y uno solo ocupaba la pantalla. */}
-        <Titulo className="line-clamp-3 min-w-0 text-tf-body font-semibold">
+        <Titulo className="text-tf-body line-clamp-3 min-w-0 font-semibold">
           <EnlaceFicha idExterno={result.id_externo} className="hover:underline">
             <TextoResaltado tramos={result.titulo_tramos} alternativa={result.titulo ?? "Sin título"} />
           </EnlaceFicha>
@@ -118,26 +125,26 @@ export function InvestigadorResultCard({ result, nivel: Titulo = "h3", marcado, 
         {result.estado && <StatusBadge value={result.estado} className="flex-none" />}
       </div>
 
-      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
         {result.organo_contratacion && <span className="min-w-0 truncate">{result.organo_contratacion}</span>}
         {result.ccaa && <span>{result.ccaa}</span>}
         {result.importe != null && (
-          <span className="tf-tnum font-medium text-foreground">{formatCurrency(result.importe)}</span>
+          <span className="tf-tnum text-foreground font-medium">{formatCurrency(result.importe)}</span>
         )}
-        {plazo && <span className={cn(!plazo.vencido && "font-medium text-foreground")}>{plazo.texto}</span>}
+        {plazo && <span className={cn(!plazo.vencido && "text-foreground font-medium")}>{plazo.texto}</span>}
         {result.fecha_publicacion && <span>Publicada el {formatDate(result.fecha_publicacion)}</span>}
       </p>
 
       {result.extracto.length > 0 && (
-        <p className="mt-2 text-tf-body text-muted-foreground">
+        <p className="text-tf-body text-muted-foreground mt-2">
           <TextoResaltado tramos={result.extracto} />
         </p>
       )}
 
       {result.pasaje && result.pasaje.tramos.length > 0 && (
-        <div className="mt-2 border-l-2 border-border pl-2.5">
+        <div className="border-border mt-2 border-l-2 pl-2.5">
           <p className={ROTULO_DATO}>{origenDelPasaje(result.pasaje, soloPorSignificado)}</p>
-          <p className="mt-0.5 text-tf-body text-muted-foreground">
+          <p className="text-tf-body text-muted-foreground mt-0.5">
             <TextoResaltado tramos={result.pasaje.tramos} />
           </p>
         </div>

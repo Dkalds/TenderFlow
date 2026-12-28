@@ -66,8 +66,7 @@ export function useBajaReferencia(consulta: ConsultasDeSegmento["referencia"]) {
   const params: Record<string, string> = { ...consulta };
   return useQuery({
     queryKey: competitiveKeys.bajaReferencia(params),
-    queryFn: ({ signal }) =>
-      apiGet("/api/v1/competitive/bajas/referencia", { params: { query: params }, signal }),
+    queryFn: ({ signal }) => apiGet("/api/v1/competitive/bajas/referencia", { params: { query: params }, signal }),
     enabled: consulta != null,
     staleTime: FRESCO_MS,
     meta: META_ERROR_EN_LINEA,

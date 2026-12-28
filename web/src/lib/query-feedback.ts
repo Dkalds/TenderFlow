@@ -310,7 +310,8 @@ export function notifyMutationSuccess(meta?: QueryFeedbackMeta): void {
  */
 export function crearMutationCache(): MutationCache {
   return new MutationCache({
-    onError: (error, _vars, _ctx, mutation) => notifyMutationError(error, mutation.meta as QueryFeedbackMeta | undefined),
+    onError: (error, _vars, _ctx, mutation) =>
+      notifyMutationError(error, mutation.meta as QueryFeedbackMeta | undefined),
     onSuccess: (_data, _vars, _ctx, mutation) => notifyMutationSuccess(mutation.meta as QueryFeedbackMeta | undefined),
   });
 }

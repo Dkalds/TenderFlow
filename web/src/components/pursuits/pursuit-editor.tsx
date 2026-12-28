@@ -72,18 +72,15 @@ export function PursuitEditor({
   return <PursuitEditorForm key={`${pursuit.id}:${pursuit.version}`} pursuit={pursuit} decisiones={decisiones} />;
 }
 
-function PursuitEditorForm({
-  pursuit,
-  decisiones,
-}: {
-  pursuit: Pursuit;
-  decisiones: readonly PursuitDecision[];
-}) {
+function PursuitEditorForm({ pursuit, decisiones }: { pursuit: Pursuit; decisiones: readonly PursuitDecision[] }) {
   const update = useUpdatePursuit(pursuit.id, { errorTitle: "No se pudo guardar la oportunidad" });
   const members = useOrganizationMembers(pursuit.organization_id).data ?? [];
   // react-hook-form + esquema de `PursuitUpdate` (S7.2): un importe ilegible
   // o negativo se explica bajo su campo en vez de viajar como `null`.
-  const formulario = useForm<FormState>({ resolver: zodResolver(oportunidad.esquema), defaultValues: formFrom(pursuit) });
+  const formulario = useForm<FormState>({
+    resolver: zodResolver(oportunidad.esquema),
+    defaultValues: formFrom(pursuit),
+  });
   const form = useWatch({ control: formulario.control }) as FormState;
   const errores = formulario.formState.errors;
   const sucio = formulario.formState.isDirty;
@@ -95,8 +92,7 @@ function PursuitEditorForm({
   const fechas = { presentacion: form.fecha_presentacion, cierre: form.fecha_cierre };
   // Solo se comprueban si se han tocado: una fila antigua con las fechas
   // cruzadas no puede impedir que se corrija otro campo.
-  const fechasTocadas =
-    fechas.presentacion !== guardadas.presentacion || fechas.cierre !== guardadas.cierre;
+  const fechasTocadas = fechas.presentacion !== guardadas.presentacion || fechas.cierre !== guardadas.cierre;
   const errorFechas = !fechasTocadas
     ? null
     : errorDeFechas(cerrada ? fechas : { ...fechas, cierre: diaISO() }, guardadas);
@@ -129,10 +125,7 @@ function PursuitEditorForm({
         ...(form.outcome === "lost" && form.outcome_reason_code
           ? { outcome_reason_code: form.outcome_reason_code }
           : {}),
-        ...cambiosDeFechas(
-          { presentacion: form.fecha_presentacion, cierre: form.fecha_cierre },
-          guardadas,
-        ),
+        ...cambiosDeFechas({ presentacion: form.fecha_presentacion, cierre: form.fecha_cierre }, guardadas),
         expected_version: pursuit.version,
       });
       toast.success("Oportunidad actualizada");
@@ -158,8 +151,7 @@ function PursuitEditorForm({
       <fieldset>
         <legend className={cn(grupo, "mb-1")}>Decisión y responsable</legend>
         <p className={cn(ayuda, "mb-3")}>
-          La fase se cambia desde «Para salir de…», arriba. Aquí se corrigen los datos de la
-          oportunidad.
+          La fase se cambia desde «Para salir de…», arriba. Aquí se corrigen los datos de la oportunidad.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={etiqueta} htmlFor={inputId("owner")}>
@@ -299,8 +291,8 @@ function PursuitEditorForm({
             <div className={cn(etiqueta, "sm:col-span-2")}>
               {pideCodificar(pursuit) && !form.outcome_reason_code ? (
                 <Aviso tone="info" className="font-normal">
-                  Este cierre es anterior a los motivos codificados y cuenta como «sin codificar» en el
-                  reparto de pérdidas. Elige el motivo para completarlo.
+                  Este cierre es anterior a los motivos codificados y cuenta como «sin codificar» en el reparto de
+                  pérdidas. Elige el motivo para completarlo.
                 </Aviso>
               ) : null}
               <label htmlFor={inputId("outcome-reason-code")}>Motivo de la pérdida</label>
@@ -329,7 +321,7 @@ function PursuitEditorForm({
                   "Obligatorio al cerrar como perdida: es lo que permite saber por qué se pierde."}
               </span>
               {intentado && errorMotivo ? (
-                <span role="alert" className="text-destructive block text-tf-meta font-normal">
+                <span role="alert" className="text-destructive text-tf-meta block font-normal">
                   {errorMotivo}
                 </span>
               ) : null}

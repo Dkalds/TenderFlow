@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import {
-  type RadarQuality,
-  RadarQualityNota,
-  RadarQualityResumen,
-} from "@/components/pursuits/radar-quality";
+import { type RadarQuality, RadarQualityNota, RadarQualityResumen } from "@/components/pursuits/radar-quality";
 
 /**
  * S3.2 — el Radar dice si prioriza bien, y sólo cuando puede decirlo.

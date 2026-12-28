@@ -41,14 +41,11 @@ export function MatrizPlegada({ pursuit }: { pursuit: Pursuit }) {
       >
         <ChevronRight
           aria-hidden="true"
-          className={cn(
-            "text-muted-foreground h-3.5 w-3.5 flex-none transition-[rotate]",
-            abierta && "rotate-90",
-          )}
+          className={cn("text-muted-foreground h-3.5 w-3.5 flex-none transition-[rotate]", abierta && "rotate-90")}
         />
-        <span className="flex-none text-tf-body font-semibold">Matriz ponderada</span>
+        <span className="text-tf-body flex-none font-semibold">Matriz ponderada</span>
         {/* En móvil, la explicación entera debajo del título y no cortada. */}
-        <span className="text-muted-foreground min-w-0 truncate text-tf-micro max-md:basis-full max-md:pl-5.5 max-md:whitespace-normal">
+        <span className="text-muted-foreground text-tf-micro min-w-0 truncate max-md:basis-full max-md:pl-5.5 max-md:whitespace-normal">
           Opcional: puntúa cinco criterios de 1 a 5 con los pesos de tu organización
         </span>
       </button>

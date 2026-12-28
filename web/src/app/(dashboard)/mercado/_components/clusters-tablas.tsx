@@ -8,13 +8,7 @@
 import { Panel, PanelTitle } from "@/components/console/panel";
 import { Pista } from "@/components/ui/pista";
 import { SkeletonTable } from "@/components/ui/skeleton";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EMPTY, formatCurrency, formatNumber, truncate } from "@/lib/utils";
 
@@ -62,18 +56,18 @@ export function ClustersResumenTabla({
                         event.stopPropagation();
                         onSelect(c.cluster_id);
                       }}
-                      className="block max-w-full truncate text-left transition-colors hover:text-primary"
+                      className="hover:text-primary block max-w-full truncate text-left transition-colors"
                     >
                       {c.label}
                     </button>
                   </Pista>
                 </TableCell>
-                <TableCell className="max-w-[14rem] text-muted-foreground">
+                <TableCell className="text-muted-foreground max-w-[14rem]">
                   <Pista contenido={c.cpv_dominante}>
                     <span className="block truncate">{c.cpv_dominante ?? EMPTY}</span>
                   </Pista>
                 </TableCell>
-                <TableCell className="max-w-[12rem] text-muted-foreground">
+                <TableCell className="text-muted-foreground max-w-[12rem]">
                   <Pista contenido={c.organo_dominante}>
                     <span className="block truncate">{c.organo_dominante ?? EMPTY}</span>
                   </Pista>
@@ -85,7 +79,7 @@ export function ClustersResumenTabla({
             ))}
             {clusters.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                <TableCell colSpan={7} className="text-muted-foreground py-8 text-center">
                   Ningún cluster con el ámbito actual.
                 </TableCell>
               </TableRow>
@@ -151,7 +145,7 @@ export function ClusterDetalleTabla({
           ))}
           {!selected.items?.length && (
             <TableRow>
-              <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+              <TableCell colSpan={5} className="text-muted-foreground py-8 text-center">
                 Este cluster no tiene licitaciones con el ámbito actual.
               </TableCell>
             </TableRow>

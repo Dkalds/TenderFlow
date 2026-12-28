@@ -33,8 +33,8 @@ export function ConfirmarSinIva({
       >
         <DialogTitle className="pr-8">¿Este precio va sin IVA?</DialogTitle>
         <DialogDescription className="mt-1 mb-4">
-          La oferta prevista se guarda sin IVA y la fuente no dice si el presupuesto lo lleva. Compruébalo en el
-          pliego: si lo lleva, anota tú el importe sin IVA.
+          La oferta prevista se guarda sin IVA y la fuente no dice si el presupuesto lo lleva. Compruébalo en el pliego:
+          si lo lleva, anota tú el importe sin IVA.
         </DialogDescription>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button variant="outline" size="sm" onClick={onCancelar}>

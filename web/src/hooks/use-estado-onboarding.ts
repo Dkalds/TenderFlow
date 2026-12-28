@@ -49,10 +49,7 @@ const STALE = 5 * 60_000;
 const ROLES_GESTORES: ReadonlySet<string> = new Set(["owner", "admin"]);
 
 /** Envuelve una query en la señal de tres estados que consume `derivarPasos`. */
-function senalDe<T>(
-  query: { data: T | undefined; isError: boolean },
-  cumple: (data: T) => boolean,
-): SenalPaso {
+function senalDe<T>(query: { data: T | undefined; isError: boolean }, cumple: (data: T) => boolean): SenalPaso {
   if (query.isError) return "error";
   if (query.data === undefined) return "cargando";
   return cumple(query.data);
@@ -81,17 +78,14 @@ export function useSenalesOnboarding(activo: boolean): Partial<Record<PasoId, Se
   const capacidad = useQuery({
     queryKey: organizationKeys.capabilities(organizationId),
     queryFn: () =>
-      fetchWithAuth<Schemas["OrganizationCapabilitiesOut"]>(
-        `/api/v1/organizations/${organizationId}/capabilities`,
-      ),
+      fetchWithAuth<Schemas["OrganizationCapabilitiesOut"]>(`/api/v1/organizations/${organizationId}/capabilities`),
     enabled: activo && conOrganizacion,
     staleTime: STALE,
   });
 
   const nifs = useQuery({
     queryKey: organizationKeys.nifs(organizationId),
-    queryFn: () =>
-      fetchWithAuth<Schemas["OrganizationNifsOut"]>(`/api/v1/organizations/${organizationId}/nifs`),
+    queryFn: () => fetchWithAuth<Schemas["OrganizationNifsOut"]>(`/api/v1/organizations/${organizationId}/nifs`),
     enabled: activo && conOrganizacion && gestiona,
     staleTime: STALE,
   });

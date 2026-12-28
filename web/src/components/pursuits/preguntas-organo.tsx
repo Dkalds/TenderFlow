@@ -13,11 +13,7 @@ import { Copy, Download, ExternalLink } from "lucide-react";
 import { Panel, PanelError, PanelLoading, ROTULO_DATO, SectionTitle } from "@/components/console/panel";
 import { PaginaPliegoDialog } from "@/components/pliego/pagina-pliego-dialog";
 import { PreguntaFila } from "@/components/pursuits/pregunta-organo";
-import {
-  PlazoPreguntas,
-  PropuestasPreguntas,
-  type VerPagina,
-} from "@/components/pursuits/preguntas-organo-propuestas";
+import { PlazoPreguntas, PropuestasPreguntas, type VerPagina } from "@/components/pursuits/preguntas-organo-propuestas";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -79,9 +75,9 @@ function ParaEnviar({ datos }: { datos: PreguntasOrgano }) {
   if (!texto) return null;
   return (
     <div className="space-y-2">
-      <p className="max-w-[75ch] text-tf-meta text-muted-foreground">
-        Las preguntas las envías tú en la plataforma del órgano. Copia los borradores, preséntalos
-        allí y anota aquí el día.
+      <p className="text-tf-meta text-muted-foreground max-w-[75ch]">
+        Las preguntas las envías tú en la plataforma del órgano. Copia los borradores, preséntalos allí y anota aquí el
+        día.
       </p>
       <div className="flex flex-wrap items-center gap-1.5">
         <Button
@@ -157,7 +153,7 @@ export function PreguntasOrganoPanel({ pursuitId, licitacionId }: { pursuitId: n
   const vivas = preguntas.filter((pregunta) => pregunta.estado !== "descartada");
   const descartadas = preguntas.filter((pregunta) => pregunta.estado === "descartada");
   const filas = (lista: typeof preguntas) => (
-    <ul className="divide-y divide-divider">
+    <ul className="divide-divider divide-y">
       {lista.map((pregunta) => (
         <PreguntaFila
           key={pregunta.clave}
@@ -210,7 +206,7 @@ export function PreguntasOrganoPanel({ pursuitId, licitacionId }: { pursuitId: n
         ) : null}
         {descartadas.length > 0 ? (
           <details>
-            <summary className="w-fit cursor-pointer rounded-sm text-tf-meta text-muted-foreground select-none hover:text-foreground">
+            <summary className="text-tf-meta text-muted-foreground hover:text-foreground w-fit cursor-pointer rounded-sm select-none">
               Descartadas ({descartadas.length})
             </summary>
             <div className="mt-3">{filas(descartadas)}</div>

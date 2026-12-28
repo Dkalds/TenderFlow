@@ -40,8 +40,8 @@ export function AvisoReautenticacion({
         </Button>
       }
     >
-      Por seguridad, este cambio solo se acepta poco después de iniciar sesión. Al volver estarás en esta misma
-      pantalla para repetirlo.
+      Por seguridad, este cambio solo se acepta poco después de iniciar sesión. Al volver estarás en esta misma pantalla
+      para repetirlo.
     </Aviso>
   );
 }

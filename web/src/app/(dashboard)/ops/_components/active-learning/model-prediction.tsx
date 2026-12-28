@@ -15,18 +15,12 @@ import type { ModelVersionInfo, QueueItem, TechModel } from "../../_lib/active-l
 function ConfianzaBinaria({ prob }: { prob: number }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="text-tf-meta text-muted-foreground">
-        Confianza SAP (sí/no):
-      </span>
-      <div className="flex-1 h-1.5 max-w-[200px] rounded-full bg-muted overflow-hidden">
+      <span className="text-tf-meta text-muted-foreground">Confianza SAP (sí/no):</span>
+      <div className="bg-muted h-1.5 max-w-[200px] flex-1 overflow-hidden rounded-full">
         <div
           className={cn(
             "h-full rounded-full",
-            prob >= 0.7
-              ? "bg-success"
-              : prob >= 0.4
-                ? "bg-warning"
-                : "bg-destructive",
+            prob >= 0.7 ? "bg-success" : prob >= 0.4 ? "bg-warning" : "bg-destructive",
           )}
           style={{
             width: `${Math.min(prob * 100, 100)}%`,
@@ -62,10 +56,10 @@ function TechScoreRow({
       type="button"
       onClick={(e) => onSelect(e.shiftKey)}
       className={cn(
-        "w-full flex items-center gap-2 px-2 py-1 rounded-md text-tf-body transition-colors",
-        "hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        isSelected && "ring-2 ring-primary bg-primary-hover",
-        isSecondary && !isSelected && "ring-1 ring-info/50 bg-info/5",
+        "text-tf-body flex w-full items-center gap-2 rounded-md px-2 py-1 transition-colors",
+        "hover:bg-muted/70 focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
+        isSelected && "ring-primary bg-primary-hover ring-2",
+        isSecondary && !isSelected && "ring-info/50 bg-info/5 ring-1",
       )}
       /* Aquí no va `Tooltip`: son ~12 filas de score por
          cada uno de los 20 items de la cola, o sea ~240
@@ -77,15 +71,13 @@ function TechScoreRow({
          hasta ahora sólo estaba en el color. */
       aria-label={`${tech} — Score: ${formatPercent(score * 100)}, umbral ${formatPercent(threshold * 100, 0)}${
         isPrincipal ? " (principal)" : ""
-      }${isSelected ? " [seleccionada]" : ""}${
-        isSecondary ? " [secundaria]" : ""
-      }`}
+      }${isSelected ? " [seleccionada]" : ""}${isSecondary ? " [secundaria]" : ""}`}
     >
       <span
         className={cn(
           // Una familia de tecnología es una palabra («SAP», «Oracle»), no un
           // código: sans, y el ancho fijo ya alinea las barras.
-          "w-[72px] shrink-0 truncate text-left text-tf-meta font-medium",
+          "text-tf-meta w-[72px] shrink-0 truncate text-left font-medium",
           isPrincipal && "text-success",
           isSelected && "text-primary font-semibold",
           isSecondary && !isSelected && "text-info",
@@ -93,7 +85,7 @@ function TechScoreRow({
       >
         {tech}
       </span>
-      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-muted">
+      <div className="bg-muted relative h-2 flex-1 overflow-hidden rounded-full">
         <div
           className={cn(
             "h-full rounded-full",
@@ -112,14 +104,12 @@ function TechScoreRow({
         {threshold > 0 && threshold < 1 && (
           <div
             aria-hidden="true"
-            className="absolute inset-y-0 w-px bg-destructive/60"
+            className="bg-destructive/60 absolute inset-y-0 w-px"
             style={{ left: `${threshold * 100}%` }}
           />
         )}
       </div>
-      <span className="tf-tnum text-tf-meta w-[42px] text-right shrink-0">
-        {formatPercent(score * 100, 0)}
-      </span>
+      <span className="tf-tnum text-tf-meta w-[42px] shrink-0 text-right">{formatPercent(score * 100, 0)}</span>
       {isPredicted && !isSelected && !isSecondary && (
         <Check aria-hidden="true" className="text-success h-3 w-3 shrink-0" />
       )}
@@ -146,9 +136,7 @@ export function ModelPrediction({
   // trata como ausente para no pintar una confianza que nadie calculó.
   const prob = item.sin_confianza ? null : (item.confidence ?? null);
   const model = item.model;
-  const sortedScores = model
-    ? Object.entries(model.tech_scores).sort(([, a], [, b]) => b - a)
-    : [];
+  const sortedScores = model ? Object.entries(model.tech_scores).sort(([, a], [, b]) => b - a) : [];
 
   return (
     <>
@@ -156,22 +144,16 @@ export function ModelPrediction({
 
       {model && sortedScores.length > 0 && (
         <div>
-          <div className="flex items-center gap-2 mb-2">
-            <span className="text-tf-meta font-medium text-muted-foreground">
-              Predicción del modelo
-            </span>
+          <div className="mb-2 flex items-center gap-2">
+            <span className="text-tf-meta text-muted-foreground font-medium">Predicción del modelo</span>
             {activeModel && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="font-mono text-tf-meta text-muted-foreground">
-                    (v{activeModel.version})
-                  </span>
+                  <span className="text-tf-meta text-muted-foreground font-mono">(v{activeModel.version})</span>
                 </TooltipTrigger>
                 <TooltipContent>
                   {`Modelo v${activeModel.version}${
-                    activeModel.trained_at
-                      ? ` — reentrenado ${formatDate(activeModel.trained_at)}`
-                      : ""
+                    activeModel.trained_at ? ` — reentrenado ${formatDate(activeModel.trained_at)}` : ""
                   }`}
                 </TooltipContent>
               </Tooltip>
@@ -200,9 +182,7 @@ export function ModelPrediction({
           validada (lo dice el aviso de la cola): negarla aquí se contradiría con
           el motivo de la tarjeta. */}
       {!model && prob == null && item.motivo !== "modelo_dudoso" && (
-        <p className="text-tf-meta text-muted-foreground">
-          Sin predicción del modelo para esta licitación.
-        </p>
+        <p className="text-tf-meta text-muted-foreground">Sin predicción del modelo para esta licitación.</p>
       )}
     </>
   );

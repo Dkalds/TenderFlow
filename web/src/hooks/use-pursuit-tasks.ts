@@ -35,21 +35,11 @@ export function tareaAbierta(tarea: PursuitTask): boolean {
 }
 
 function rutaTareas(pursuitId: number | string, organizationId: number | null | undefined): string {
-  return conOrganizacion(
-    `/api/v1/pursuits/${encodeURIComponent(String(pursuitId))}/tasks`,
-    organizationId,
-  );
+  return conOrganizacion(`/api/v1/pursuits/${encodeURIComponent(String(pursuitId))}/tasks`, organizationId);
 }
 
-function rutaTarea(
-  pursuitId: number,
-  taskId: number,
-  organizationId: number | null | undefined,
-): string {
-  return conOrganizacion(
-    `/api/v1/pursuits/${encodeURIComponent(String(pursuitId))}/tasks/${taskId}`,
-    organizationId,
-  );
+function rutaTarea(pursuitId: number, taskId: number, organizationId: number | null | undefined): string {
+  return conOrganizacion(`/api/v1/pursuits/${encodeURIComponent(String(pursuitId))}/tasks/${taskId}`, organizationId);
 }
 
 export function usePursuitTasks(pursuitId: number | null) {

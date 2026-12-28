@@ -4,13 +4,7 @@ import * as React from "react";
 import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,13 +20,7 @@ import { SelectorOrganos } from "./selector-organos";
  * Ayuntamiento de Madrid y sus seis órganos— es donde el equipo le pone el
  * nombre con el que lo reconoce.
  */
-export function NuevaCuentaDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
+export function NuevaCuentaDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [organos, setOrganos] = React.useState<string[]>([]);
   const [nombre, setNombre] = React.useState("");
   const [nota, setNota] = React.useState("");
@@ -53,8 +41,8 @@ export function NuevaCuentaDialog({
       <DialogContent className="max-h-[calc(100dvh-2rem)] w-[min(40rem,calc(100vw-2rem))] overflow-y-auto p-5">
         <DialogTitle>Nueva cuenta</DialogTitle>
         <DialogDescription className="mt-1">
-          Un cliente y sus órganos de contratación. Todo el equipo recibirá en la campana sus
-          publicaciones nuevas y los contratos que entren en sus últimos seis meses.
+          Un cliente y sus órganos de contratación. Todo el equipo recibirá en la campana sus publicaciones nuevas y los
+          contratos que entren en sus últimos seis meses.
         </DialogDescription>
 
         <form
@@ -71,7 +59,7 @@ export function NuevaCuentaDialog({
             htmlFor={`${id}-nombre`}
             label={
               <>
-                Nombre de la cuenta <span className="font-normal text-muted-foreground">(opcional)</span>
+                Nombre de la cuenta <span className="text-muted-foreground font-normal">(opcional)</span>
               </>
             }
             hint="Si lo dejas vacío, la cuenta se llamará como su primer órgano."
@@ -89,7 +77,7 @@ export function NuevaCuentaDialog({
             htmlFor={`${id}-nota`}
             label={
               <>
-                Nota <span className="font-normal text-muted-foreground">(opcional)</span>
+                Nota <span className="text-muted-foreground font-normal">(opcional)</span>
               </>
             }
           >

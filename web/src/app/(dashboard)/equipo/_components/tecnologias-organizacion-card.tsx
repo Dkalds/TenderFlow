@@ -23,10 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type OrganizacionActiva } from "@/hooks/use-organization";
-import {
-  useOrganizationSettings,
-  useUpdateOrganizationSettings,
-} from "@/hooks/use-organization-settings";
+import { useOrganizationSettings, useUpdateOrganizationSettings } from "@/hooks/use-organization-settings";
 import { nombreTecnologia } from "@/lib/tecnologias";
 
 export function TecnologiasOrganizacionCard({
@@ -51,17 +48,16 @@ export function TecnologiasOrganizacionCard({
   const disponibles = data?.tecnologias_disponibles ?? [];
 
   const alternar = (familia: string) => {
-    setSeleccion((previa) =>
-      previa.includes(familia) ? previa.filter((f) => f !== familia) : [...previa, familia],
-    );
+    setSeleccion((previa) => (previa.includes(familia) ? previa.filter((f) => f !== familia) : [...previa, familia]));
     setDirty(true);
   };
 
   return (
     <Panel>
       <PanelTitle title="Tecnologías de tu organización" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
-        El Radar solo puntúa licitaciones de estas familias cuando no filtras por tecnología a mano. Vacío significa todas.
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        El Radar solo puntúa licitaciones de estas familias cuando no filtras por tecnología a mano. Vacío significa
+        todas.
       </p>
       <div className="space-y-3">
         {isLoading ? (
@@ -82,7 +78,7 @@ export function TecnologiasOrganizacionCard({
         ) : (
           <div className="flex flex-wrap gap-x-4 gap-y-2">
             {disponibles.map((familia) => (
-              <label key={familia} className="flex items-center gap-2 text-tf-body">
+              <label key={familia} className="text-tf-body flex items-center gap-2">
                 <Checkbox
                   checked={seleccion.includes(familia)}
                   disabled={!puedeEditar}
@@ -96,9 +92,7 @@ export function TecnologiasOrganizacionCard({
         )}
 
         {!puedeEditar && !isLoading && !error && (
-          <p className="text-tf-meta text-muted-foreground">
-            Solo un propietario o un administrador puede cambiarlas.
-          </p>
+          <p className="text-tf-meta text-muted-foreground">Solo un propietario o un administrador puede cambiarlas.</p>
         )}
 
         {puedeEditar && !error && disponibles.length > 0 && (

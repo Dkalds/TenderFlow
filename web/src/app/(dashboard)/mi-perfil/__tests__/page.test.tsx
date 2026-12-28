@@ -117,9 +117,7 @@ describe("MiPerfilPage — telemetría de activación", () => {
     ensuciarFormulario();
     await guardar();
 
-    await waitFor(() =>
-      expect(eventos).toHaveBeenCalledWith("perfil_configurado", { primera_vez: "si" }),
-    );
+    await waitFor(() => expect(eventos).toHaveBeenCalledWith("perfil_configurado", { primera_vez: "si" }));
     expect(mutar).toHaveBeenCalledWith(
       "PUT",
       "/api/v1/me/profile",
@@ -141,9 +139,7 @@ describe("MiPerfilPage — telemetría de activación", () => {
     ensuciarFormulario();
     await guardar();
 
-    await waitFor(() =>
-      expect(eventos).toHaveBeenCalledWith("perfil_configurado", { primera_vez: "no" }),
-    );
+    await waitFor(() => expect(eventos).toHaveBeenCalledWith("perfil_configurado", { primera_vez: "no" }));
   });
 
   it("no manda nada del contenido del perfil", async () => {

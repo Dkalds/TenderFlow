@@ -79,7 +79,9 @@ describe("CompetidoresVigilados", () => {
 
     // Quien no ve la marca en el carril lee lo mismo: qué pasó y cuándo.
     expect(await screen.findByRole("img", { name: /^Ejemplo Digital: Territorio nuevo el / })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Norte Sistemas: sin movimientos fechados en la ventana" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Norte Sistemas: sin movimientos fechados en la ventana" }),
+    ).toBeInTheDocument();
   });
 
   it("las señales van debajo de la lista, con su licitación", async () => {

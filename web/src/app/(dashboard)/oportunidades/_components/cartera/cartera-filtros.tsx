@@ -8,13 +8,7 @@
  * que el usuario no pueda volver a ver. Los totales de arriba siguen hablando
  * de la cartera completa y lo dicen (ADR-014).
  */
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { nombreTecnologia } from "@/lib/tecnologias";
 
 /** Valor centinela del «sin filtro»: `Select` de Radix no admite `value=""`. */
@@ -36,7 +30,7 @@ export function CarteraFiltros({
   return (
     <>
       <Select value={tecnologia} onValueChange={onTecnologia}>
-        <SelectTrigger className="h-7 w-40 text-tf-meta" aria-label="Filtrar por tecnología">
+        <SelectTrigger className="text-tf-meta h-7 w-40" aria-label="Filtrar por tecnología">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -49,7 +43,7 @@ export function CarteraFiltros({
         </SelectContent>
       </Select>
       <Select value={organo} onValueChange={onOrgano}>
-        <SelectTrigger className="h-7 w-48 text-tf-meta" aria-label="Filtrar por órgano">
+        <SelectTrigger className="text-tf-meta h-7 w-48" aria-label="Filtrar por órgano">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

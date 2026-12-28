@@ -51,10 +51,7 @@ export function esCpvPrevisible(cpv: string): boolean {
  * Si el CPV elegido deja de estar pintado, se vuelve a la primera opción en vez
  * de seguir prediciendo una serie que ya no está en pantalla.
  */
-export function resolverForecastCpv(
-  elegido: string | null | undefined,
-  opciones: string[],
-): string | null {
+export function resolverForecastCpv(elegido: string | null | undefined, opciones: string[]): string | null {
   if (elegido === null) return null;
   if (elegido !== undefined && opciones.includes(elegido)) return elegido;
   return opciones[0] ?? null;
@@ -64,7 +61,12 @@ export function useTendenciasCpvView() {
   const [selectedCpvs, setSelectedCpvs] = useState<Set<string>>(new Set());
   const [showForecast, setShowForecast] = useState(false);
 
-  const { data: cpvData, isLoading, error, refetch } = useFilteredQuery(
+  const {
+    data: cpvData,
+    isLoading,
+    error,
+    refetch,
+  } = useFilteredQuery(
     ["analytics", "trends-cpv"],
     "/api/v1/analytics/trends-cpv",
     // El error lo pinta la vista en línea (PanelError): sin toast además.
@@ -128,10 +130,7 @@ export function useTendenciasCpvView() {
       .map(([period, vals]): CpvChartRow => ({ period, ...vals }));
   }, [allCpvs, effectiveCpvs]);
 
-  const forecastData = useMemo<ForecastRow[]>(
-    () => splitForecastSeries(forecast?.series),
-    [forecast],
-  );
+  const forecastData = useMemo<ForecastRow[]>(() => splitForecastSeries(forecast?.series), [forecast]);
 
   // CPV table data from real endpoint
   const cpvTableData = useMemo<CpvTableRow[]>(() => {

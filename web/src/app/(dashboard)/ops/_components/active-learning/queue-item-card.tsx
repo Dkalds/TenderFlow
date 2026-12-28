@@ -47,11 +47,11 @@ function PropuestaLlm({
     : "no es TI";
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2">
+    <div className="bg-muted/40 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2">
       <p className="text-tf-body">
         <span className="font-medium">{`Propuesta del LLM: ${propuesta}`}</span>
         {llm.confianza_es_ti != null && (
-          <span className="ml-1 text-muted-foreground">
+          <span className="text-muted-foreground ml-1">
             {`(${formatPercent(llm.confianza_es_ti * 100, 0)} de confianza)`}
           </span>
         )}
@@ -60,7 +60,7 @@ function PropuestaLlm({
         // Afirmó familias sin cita que se sostenga: esa respuesta no entrena,
         // así que aceptarla de un clic guardaría una etiqueta que el LLM no
         // respaldó. Se decide con el formulario de abajo.
-        <p className="w-full text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground w-full">
           Sin «Aceptar»: el LLM nombró familias sin una cita del anuncio que las sostenga.
         </p>
       ) : (

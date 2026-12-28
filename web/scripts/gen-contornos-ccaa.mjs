@@ -88,9 +88,7 @@ function simplificar(p) {
   let indice = 0;
   for (let i = 1; i < p.length - 1; i++) {
     const [x, y] = p[i];
-    const d = largo
-      ? Math.abs((y2 - y1) * x - (x2 - x1) * y + x2 * y1 - y2 * x1) / largo
-      : Math.hypot(x - x1, y - y1);
+    const d = largo ? Math.abs((y2 - y1) * x - (x2 - x1) * y + x2 * y1 - y2 * x1) / largo : Math.hypot(x - x1, y - y1);
     if (d > peor) [peor, indice] = [d, i];
   }
   if (peor <= TOLERANCIA) return [p[0], p.at(-1)];
@@ -115,7 +113,12 @@ for (const { properties, geometry } of geo.features) {
     .sort((a, b) => Math.abs(area(b)) - Math.abs(area(a)));
   const visibles = anillos.filter((a, i) => i === 0 || Math.abs(area(a)) >= AREA_MINIMA);
   const [x, y] = sitioCifra(anillos[0]);
-  contornos.push({ nombre, d: visibles.map((a) => trazo(simplificar(a))).join(""), x: Math.round(x), y: Math.round(y) });
+  contornos.push({
+    nombre,
+    d: visibles.map((a) => trazo(simplificar(a))).join(""),
+    x: Math.round(x),
+    y: Math.round(y),
+  });
 }
 contornos.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 

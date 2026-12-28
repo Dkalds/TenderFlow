@@ -104,12 +104,7 @@ export function RadarView() {
   return (
     <div className="flex h-full min-h-0">
       {/* El borde derecho solo separa de algo cuando el inspector existe. */}
-      <section
-        className={cn(
-          "flex min-w-0 flex-1 flex-col",
-          !enProximas && "xl:border-r xl:border-divider",
-        )}
-      >
+      <section className={cn("flex min-w-0 flex-1 flex-col", !enProximas && "xl:border-divider xl:border-r")}>
         <RadarControles
           segment={consola.segment}
           onSegment={consola.setSegment}

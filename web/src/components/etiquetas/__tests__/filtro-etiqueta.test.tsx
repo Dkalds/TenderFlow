@@ -68,9 +68,7 @@ describe("useFiltroEtiqueta", () => {
     expect(result.current.pasa("LIC-1")).toBe(false);
     await waitFor(() => expect(result.current.pasa("LIC-1")).toBe(true));
     expect(result.current.pasa("LIC-2")).toBe(false);
-    expect(callUrl(fetch.mock.calls.find((c) => callUrl(c).includes("por-objeto"))!)).toContain(
-      "organization_id=3",
-    );
+    expect(callUrl(fetch.mock.calls.find((c) => callUrl(c).includes("por-objeto"))!)).toContain("organization_id=3");
   });
 });
 
@@ -89,8 +87,6 @@ describe("FiltroEtiquetaSelect", () => {
     render(<FiltroEtiquetaSelect value="todas" onChange={() => {}} alcance="en esta página" />, {
       wrapper,
     });
-    expect(
-      await screen.findByRole("combobox", { name: "Filtrar por etiqueta en esta página" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("combobox", { name: "Filtrar por etiqueta en esta página" })).toBeInTheDocument();
   });
 });

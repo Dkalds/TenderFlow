@@ -48,20 +48,16 @@ export function OrganosConcentracion({
 
   return (
     <Panel className="flex flex-col gap-4">
-      <PanelTitle
-        title="Concentración"
-        hint={`cada casilla es el 1 % ${deQue}`}
-        className="mb-0"
-      />
+      <PanelTitle title="Concentración" hint={`cada casilla es el 1 % ${deQue}`} className="mb-0" />
       {isLoading ? (
         <PanelLoading height={300} />
       ) : (
         <>
           <div className="flex items-baseline gap-3">
-            <span className="tf-tnum font-display text-tf-hero font-semibold text-primary">
+            <span className="tf-tnum font-display text-tf-hero text-primary font-semibold">
               {valorOEmpty(pct, (v) => formatPercent(v, 0))}
             </span>
-            <span className="max-w-[14rem] text-tf-body text-muted-foreground">
+            <span className="text-tf-body text-muted-foreground max-w-[14rem]">
               {pct == null
                 ? "sin cifra para el ámbito actual"
                 : `${deQue} lo concentran 10 órganos${concentracion.parcial ? `, entre los ${formatNumber(nItems)} más activos` : ""}`}
@@ -69,25 +65,18 @@ export function OrganosConcentracion({
           </div>
           {/* Una imagen con su texto alternativo: la rejilla no es navegable y
               no tiene por qué serlo. */}
-          <div
-            role="img"
-            aria-label={descripcion}
-            className="grid w-56 max-w-full grid-cols-10 gap-1"
-          >
+          <div role="img" aria-label={descripcion} className="grid w-56 max-w-full grid-cols-10 gap-1">
             {CASILLAS.map((i) => (
-              <span
-                key={i}
-                className={cn("aspect-square rounded-sm", i < llenas ? "bg-primary" : "bg-muted")}
-              />
+              <span key={i} className={cn("aspect-square rounded-sm", i < llenas ? "bg-primary" : "bg-muted")} />
             ))}
           </div>
-          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-tf-micro text-muted-foreground">
+          <ul className="text-tf-micro text-muted-foreground flex flex-wrap gap-x-4 gap-y-1">
             <li className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="h-2.5 w-2.5 flex-none rounded-sm bg-primary" />
+              <span aria-hidden="true" className="bg-primary h-2.5 w-2.5 flex-none rounded-sm" />
               Los 10 primeros órganos
             </li>
             <li className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="h-2.5 w-2.5 flex-none rounded-sm bg-muted" />
+              <span aria-hidden="true" className="bg-muted h-2.5 w-2.5 flex-none rounded-sm" />
               {restantes != null ? `Los otros ${formatNumber(restantes)}` : "El resto"}
             </li>
           </ul>

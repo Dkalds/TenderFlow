@@ -17,13 +17,7 @@ interface SimuladorQueryMock {
   refetch: ReturnType<typeof vi.fn>;
 }
 
-const {
-  toastMock,
-  simuladorRefetch,
-  propioState,
-  todasLasAdjudicacionesMock,
-  routerPush,
-} = vi.hoisted(() => ({
+const { toastMock, simuladorRefetch, propioState, todasLasAdjudicacionesMock, routerPush } = vi.hoisted(() => ({
   toastMock: {
     success: vi.fn(),
     error: vi.fn(),
@@ -85,10 +79,7 @@ vi.mock("@/hooks/use-competencia-esperada", () => ({
   useCompetenciaEsperada: () => ({ data: undefined }),
 }));
 vi.mock("@/hooks/use-simulador-precio", () => ({
-  useSimuladorPrecio: (
-    licitacionId: string | null,
-    bajas: readonly number[] = [],
-  ): SimuladorQueryMock => {
+  useSimuladorPrecio: (licitacionId: string | null, bajas: readonly number[] = []): SimuladorQueryMock => {
     if (!licitacionId) {
       return {
         data: undefined,

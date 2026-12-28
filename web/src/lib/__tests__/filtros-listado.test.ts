@@ -21,9 +21,9 @@ const VACIO = {
 
 describe("filtros del listado → parámetros de la API", () => {
   it("viajan con los nombres que acepta GET /licitaciones", () => {
-    expect(
-      filtersToParams({ ...VACIO, procedimientos: ["1", "9"], provincias: ["Sevilla"], importeMax: 5e5 }),
-    ).toEqual({ procedimiento: "1,9", provincia: "Sevilla", importe_max: "500000" });
+    expect(filtersToParams({ ...VACIO, procedimientos: ["1", "9"], provincias: ["Sevilla"], importeMax: 5e5 })).toEqual(
+      { procedimiento: "1,9", provincia: "Sevilla", importe_max: "500000" },
+    );
   });
 
   it("vacíos no viajan", () => {

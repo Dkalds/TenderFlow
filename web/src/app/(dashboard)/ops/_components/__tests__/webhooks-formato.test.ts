@@ -10,12 +10,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import {
-  FORMATO_LABEL,
-  FORMATO_VALUES,
-  esFormatoConocido,
-  formatDate,
-} from "../webhooks/formato";
+import { FORMATO_LABEL, FORMATO_VALUES, esFormatoConocido, formatDate } from "../webhooks/formato";
 
 describe("catálogo de formatos", () => {
   it("cada formato ofrecido tiene su etiqueta en castellano", () => {

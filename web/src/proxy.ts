@@ -111,9 +111,7 @@ function buildCsp(nonce: string | null): string {
     // En desarrollo se queda `'unsafe-inline'`: el HMR y el overlay de errores
     // de Next pueden inyectar estilos sin nonce (no medido; es precaución). Lo
     // que se publica es el build de producción, y ese lo cubre el E2E de CI.
-    isDevelopment
-      ? "style-src 'self' 'unsafe-inline'"
-      : `style-src 'self'${nonce ? ` 'nonce-${nonce}'` : ""}`,
+    isDevelopment ? "style-src 'self' 'unsafe-inline'" : `style-src 'self'${nonce ? ` 'nonce-${nonce}'` : ""}`,
     "img-src 'self' data: https://lh3.googleusercontent.com",
     "font-src 'self' data:",
     `connect-src 'self'${liveDev}`,

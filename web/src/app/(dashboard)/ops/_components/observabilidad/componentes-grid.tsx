@@ -47,7 +47,7 @@ export function ComponentesGrid({ componentes }: ComponentesGridProps) {
                 </Badge>
               </div>
               {/* El valor tal como lo manda la API: es lo que se busca en un log. */}
-              <p className="break-words font-mono text-tf-meta text-muted-foreground">
+              <p className="text-tf-meta text-muted-foreground font-mono break-words">
                 {componente.detalle || "sin valor"}
               </p>
             </Panel>

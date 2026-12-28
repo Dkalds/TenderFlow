@@ -7,11 +7,7 @@ import { registrarEvento } from "@/lib/analytics";
 import { CONSOLE_SPACES, type ConsoleSpace } from "@/lib/console-spaces";
 import { claseContador, clasePestana, useTeclasPestanas } from "@/components/console/panel";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
-import {
-  ScrollEdgeDelProveedor,
-  ScrollEdgeProvider,
-  ScrollEdgeSentinel,
-} from "@/components/layout/scroll-edge";
+import { ScrollEdgeDelProveedor, ScrollEdgeProvider, ScrollEdgeSentinel } from "@/components/layout/scroll-edge";
 
 /**
  * Cabecera de un espacio y su conmutador de vistas.
@@ -37,9 +33,7 @@ export function useSpaceView(space: ConsoleSpace): {
   const params = useSearchParams();
   const views = space.views ?? [];
   const requested = params.get("vista");
-  const view = views.some((candidate) => candidate.key === requested)
-    ? (requested as string)
-    : (views[0]?.key ?? "");
+  const view = views.some((candidate) => candidate.key === requested) ? (requested as string) : (views[0]?.key ?? "");
 
   const setView = React.useCallback(
     (next: string) => {
@@ -128,18 +122,18 @@ export function SpaceShell({
             borde de scroll y en el tope no hay ninguno (apple-design §12). */}
         <header
           className={cn(
-            "flex h-11 flex-none items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] max-md:desvanecer-derecha max-md:pr-8 [&::-webkit-scrollbar]:hidden",
-            bleed && "border-b border-divider",
+            "max-md:desvanecer-derecha flex h-11 flex-none [scrollbar-width:none] items-center gap-2 overflow-x-auto px-4 max-md:pr-8 [&::-webkit-scrollbar]:hidden",
+            bleed && "border-divider border-b",
           )}
         >
           {/* El único nivel que manda en la pantalla: la display a 15 px (por
               debajo de 15 la casa no usa Fraunces). Antes medía 13 px, lo mismo
               que el texto de una fila. La descripción dice qué trabajo resuelve
               el espacio, no cómo está montada la pantalla. */}
-          <h1 className="flex-none font-display text-tf-lede font-semibold">{space?.label}</h1>
+          <h1 className="font-display text-tf-lede flex-none font-semibold">{space?.label}</h1>
           {/* Es lo primero que cede sitio: los controles de la derecha no pueden
               quedar fuera de la cabecera por enseñar entera esta frase. */}
-          <span className="hidden min-w-0 truncate text-tf-meta text-muted-foreground xl:inline">
+          <span className="text-tf-meta text-muted-foreground hidden min-w-0 truncate xl:inline">
             {space?.description}
           </span>
 
@@ -151,7 +145,7 @@ export function SpaceShell({
               ref={refPestanas}
               role="tablist"
               aria-label={`Vistas de ${space?.label}`}
-              className="ml-2 flex items-center gap-0.5 border-l border-divider pl-2.5"
+              className="border-divider ml-2 flex items-center gap-0.5 border-l pl-2.5"
             >
               {views.map((item) => {
                 const on = item.key === activa;
@@ -186,7 +180,7 @@ export function SpaceShell({
                       <>
                         {" "}
                         <abbr
-                          className="rounded-sm border border-warning/30 bg-warning/10 px-1 text-tf-micro leading-4 font-medium text-warning no-underline"
+                          className="border-warning/30 bg-warning/10 text-tf-micro text-warning rounded-sm border px-1 leading-4 font-medium no-underline"
                           title="Vista experimental: en validación, puede cambiar o desaparecer"
                         >
                           Exp
@@ -223,10 +217,7 @@ export function SpaceShell({
                 "aria-labelledby": idsVista(spaceKey, activa).tab,
               }
             : {})}
-          className={cn(
-            "relative min-h-0 flex-1",
-            bleed ? "overflow-hidden" : "overflow-y-auto px-4 pb-6 pt-4",
-          )}
+          className={cn("relative min-h-0 flex-1", bleed ? "overflow-hidden" : "overflow-y-auto px-4 pt-4 pb-6")}
         >
           {!bleed && <ScrollEdgeSentinel />}
           {children}

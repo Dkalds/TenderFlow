@@ -99,11 +99,7 @@ export function ColaCierreHoy() {
 
   if (hoy.error) {
     return (
-      <PanelError
-        title="No se pudo cargar la cola de cierre"
-        error={hoy.error}
-        onRetry={() => void hoy.refetch()}
-      />
+      <PanelError title="No se pudo cargar la cola de cierre" error={hoy.error} onRetry={() => void hoy.refetch()} />
     );
   }
   return (
@@ -121,11 +117,10 @@ export function AtencionCards() {
   const scopedHref = useScopedHref();
   const hoy = useResumenHoy();
   // Misma clave y opciones que `cifras-periodo.tsx`: una sola petición.
-  const overview = useFilteredQuery(
-    ["analytics", "overview"],
-    "/api/v1/analytics/overview",
-    { staleTime: 5 * 60 * 1000, meta: META_ERROR_EN_LINEA },
-  );
+  const overview = useFilteredQuery(["analytics", "overview"], "/api/v1/analytics/overview", {
+    staleTime: 5 * 60 * 1000,
+    meta: META_ERROR_EN_LINEA,
+  });
   // «En plazo» del contador de grandes: plazo posterior a ahora. El listado
   // corta por día, así que abre también las que cerraron hoy antes de esta
   // hora — el mismo redondeo que la cola de cierre.
@@ -150,18 +145,12 @@ export function AtencionCards() {
   // quien usa lector (hallazgo 5 de la auditoría UX).
   const nuevas = novedades.data ? `${novedades.data.count} nuevas desde tu última visita, ` : "";
   useAnnounceOnChange(
-    data
-      ? `Mercado abierto: ${data.vencen_48h} vencen en 48 horas, ${nuevas}${data.total_activas} activas.`
-      : null,
+    data ? `Mercado abierto: ${data.vencen_48h} vencen en 48 horas, ${nuevas}${data.total_activas} activas.` : null,
   );
 
   if (hoy.error) {
     return (
-      <PanelError
-        title="No se pudo cargar el estado de hoy"
-        error={hoy.error}
-        onRetry={() => void hoy.refetch()}
-      />
+      <PanelError title="No se pudo cargar el estado de hoy" error={hoy.error} onRetry={() => void hoy.refetch()} />
     );
   }
 

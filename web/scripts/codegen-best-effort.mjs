@@ -26,7 +26,7 @@ function ordenarClaves(valor) {
     return Object.fromEntries(
       Object.keys(valor)
         .sort()
-        .map((clave) => [clave, ordenarClaves(valor[clave])])
+        .map((clave) => [clave, ordenarClaves(valor[clave])]),
     );
   }
   return valor;
@@ -54,9 +54,7 @@ async function main() {
     // job `frontend` construye sin API viva y esta función sale antes por el
     // camino de "API not available"; se manifiesta en local, y en cualquier
     // job que levante la API antes del build (como el E2E).
-    const { default: openapiTypescript, astToString, COMMENT_HEADER } = await import(
-      "openapi-typescript"
-    );
+    const { default: openapiTypescript, astToString, COMMENT_HEADER } = await import("openapi-typescript");
 
     // El artefacto canónico se genera desde `api/openapi.json`, que
     // `scripts/export_openapi.py` escribe con `sort_keys=True`. La API en vivo

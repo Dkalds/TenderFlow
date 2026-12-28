@@ -111,10 +111,7 @@ function Contenido({ cuadro, onVerHistorico }: { cuadro: Cuadro; onVerHistorico:
         {/* Las dos preguntas sobre nuestras propias estimaciones, juntas. */}
         <div className="flex min-w-0 flex-col gap-6">
           <RadarDireccion cuadro={cuadro} />
-          <ProbabilidadesDireccion
-            etapas={cuadro.probabilidades_etapa ?? []}
-            organizationId={cuadro.organization_id}
-          />
+          <ProbabilidadesDireccion etapas={cuadro.probabilidades_etapa ?? []} organizationId={cuadro.organization_id} />
         </div>
       </div>
       <PendientesResultado cuadro={cuadro} />
@@ -143,7 +140,7 @@ export function ResultadoView({ organizationId }: { organizationId: Organizacion
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-tf-meta text-muted-foreground">
           <span className="sr-only">{etiquetaPeriodo(periodo)}. </span>
-          <span className="font-medium text-foreground">
+          <span className="text-foreground font-medium">
             <Ventana cuadro={data} />
           </span>
           {" · "}

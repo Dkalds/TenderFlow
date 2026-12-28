@@ -65,8 +65,6 @@ describe("CspViolacionesCard", () => {
   it("si la API falla lo dice en el panel", async () => {
     montar({ detail: "boom" }, 500);
 
-    expect(
-      await screen.findByText("No se pudieron cargar los bloqueos de la política CSP"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("No se pudieron cargar los bloqueos de la política CSP")).toBeInTheDocument();
   });
 });

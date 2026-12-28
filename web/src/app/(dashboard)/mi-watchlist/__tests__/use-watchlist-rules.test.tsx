@@ -30,13 +30,7 @@ import {
   porPlazo,
   porPublicacion,
 } from "../_hooks/watchlist-matches";
-import {
-  CCAA_FALLBACK,
-  FREQ_LABEL,
-  FREQ_OPTIONS,
-  ccaaOptions,
-  ccaaLabel,
-} from "../_hooks/watchlist-rule-options";
+import { CCAA_FALLBACK, FREQ_LABEL, FREQ_OPTIONS, ccaaOptions, ccaaLabel } from "../_hooks/watchlist-rule-options";
 import type { ApiRule, MatchItem, RuleFormState } from "../_hooks/watchlist-rule-types";
 
 /* ── Fixtures ───────────────────────────────────────────────────────── */
@@ -94,9 +88,7 @@ const SIN_CRITERIOS_S4 = {
 
 describe("ruleToFormState", () => {
   it("convierte los nulos del contrato en cadenas vacías del formulario", () => {
-    const form = ruleToFormState(
-      rule({ id: 1, keyword: null, cpv: null, min_importe: null, ccaa: null }),
-    );
+    const form = ruleToFormState(rule({ id: 1, keyword: null, cpv: null, min_importe: null, ccaa: null }));
     expect(form).toEqual(EMPTY_FORM);
   });
 
@@ -128,10 +120,7 @@ describe("formStateToBody", () => {
   });
 
   it("recorta los espacios de keyword y cpv", () => {
-    const body = formStateToBody(
-      { ...EMPTY_FORM, keyword: "  SAP  ", cpv: " 72000000 " },
-      true,
-    );
+    const body = formStateToBody({ ...EMPTY_FORM, keyword: "  SAP  ", cpv: " 72000000 " }, true);
     expect(body.keyword).toBe("SAP");
     expect(body.cpv).toBe("72000000");
   });
@@ -238,12 +227,9 @@ describe("tieneCriterio", () => {
     ["provincia", "Sevilla"],
     ["cierre_desde", "2027-01-01"],
     ["cierre_hasta", "2027-12-31"],
-  ] as [keyof RuleFormState, string][])(
-    "basta con %s para que la regla filtre",
-    (campo, valor) => {
-      expect(tieneCriterio({ ...EMPTY_FORM, [campo]: valor })).toBe(true);
-    },
-  );
+  ] as [keyof RuleFormState, string][])("basta con %s para que la regla filtre", (campo, valor) => {
+    expect(tieneCriterio({ ...EMPTY_FORM, [campo]: valor })).toBe(true);
+  });
 });
 
 /* ── Prefill desde la command palette ───────────────────────────────── */
@@ -318,11 +304,7 @@ describe("ccaaOptions", () => {
   });
 
   it("usa las del servidor con «Todas» delante", () => {
-    expect(ccaaOptions(["Madrid", "Galicia"])).toEqual([
-      "__all__",
-      "Madrid",
-      "Galicia",
-    ]);
+    expect(ccaaOptions(["Madrid", "Galicia"])).toEqual(["__all__", "Madrid", "Galicia"]);
   });
 
   it("el fallback se enseña con tilde sin cambiar el valor que viaja al filtro", () => {
@@ -357,10 +339,7 @@ describe("activeRulesOf", () => {
   });
 
   it("descarta las desactivadas", () => {
-    const activas = activeRulesOf([
-      rule({ id: 1, active: true }),
-      rule({ id: 2, active: false }),
-    ]);
+    const activas = activeRulesOf([rule({ id: 1, active: true }), rule({ id: 2, active: false })]);
     expect(activas.map((r) => r.id)).toEqual([1]);
   });
 });

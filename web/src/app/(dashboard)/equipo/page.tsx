@@ -38,11 +38,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SpaceShell } from "@/components/layout/space-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useHidratado } from "@/hooks/use-hidratado";
-import {
-  useActiveOrganizationId,
-  useOrganizations,
-  useOrganizationStore,
-} from "@/hooks/use-organization";
+import { useActiveOrganizationId, useOrganizations, useOrganizationStore } from "@/hooks/use-organization";
 import { CrearOrganizacion } from "./_components/crear-organizacion";
 import { InvitacionesPendientes } from "./_components/invitaciones-pendientes";
 import { MatrizPermisos } from "./_components/matriz-permisos";

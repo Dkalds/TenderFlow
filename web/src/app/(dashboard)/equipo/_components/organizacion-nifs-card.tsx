@@ -34,13 +34,7 @@ function aBorrador(nifs: OrganizationNifIn[]): OrganizationNifIn[] {
   }));
 }
 
-export function OrganizacionNifsCard({
-  organizationId,
-  canManage,
-}: {
-  organizationId: number;
-  canManage: boolean;
-}) {
+export function OrganizacionNifsCard({ organizationId, canManage }: { organizationId: number; canManage: boolean }) {
   const nifs = useOrganizationNifs(organizationId, canManage);
   const guardar = useSaveOrganizationNifs(organizationId);
   const [borrador, setBorrador] = React.useState<OrganizationNifIn[] | null>(null);
@@ -91,9 +85,9 @@ export function OrganizacionNifsCard({
   return (
     <Panel>
       <PanelTitle title="Identidad fiscal" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
-        Los NIF con los que la organización se presenta. Con ellos, la ficha de una oportunidad propone si la ganó
-        tu organización y el análisis de competencia deja de contarla como competidora de sí misma.
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        Los NIF con los que la organización se presenta. Con ellos, la ficha de una oportunidad propone si la ganó tu
+        organización y el análisis de competencia deja de contarla como competidora de sí misma.
       </p>
       <div className="space-y-3">
         {nifs.isLoading ? (

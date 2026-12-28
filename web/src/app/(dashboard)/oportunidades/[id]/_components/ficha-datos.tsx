@@ -28,10 +28,9 @@ function EsqueletoEditor() {
 const EditorOferta = dynamic(() => import("./ficha-datos-editores").then((modulo) => modulo.EditorOferta), {
   loading: EsqueletoEditor,
 });
-const EditorResponsable = dynamic(
-  () => import("./ficha-datos-editores").then((modulo) => modulo.EditorResponsable),
-  { loading: EsqueletoEditor },
-);
+const EditorResponsable = dynamic(() => import("./ficha-datos-editores").then((modulo) => modulo.EditorResponsable), {
+  loading: EsqueletoEditor,
+});
 
 /** Los dos datos de la rejilla que se editan en su propia celda. */
 export type CampoDeDatos = "oferta" | "responsable";
@@ -66,10 +65,7 @@ export function FichaDatos({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <dl
-        aria-label="Datos de la oportunidad"
-        className={cn(REJILLA_DATOS, "grid-cols-2")}
-      >
+      <dl aria-label="Datos de la oportunidad" className={cn(REJILLA_DATOS, "grid-cols-2")}>
         <Celda
           // Espacio duro: en la celda estrecha la base no se parte.
           etiqueta={"Oferta prevista, sin\u00a0IVA"}
@@ -107,9 +103,7 @@ export function FichaDatos({
               >
                 {plazo.dias < 0 ? "Vencido" : `${plazo.dias} d`}
               </span>
-              <span className="text-muted-foreground text-tf-micro">
-                {formatDate(pursuit.tender_deadline)}
-              </span>
+              <span className="text-muted-foreground text-tf-micro">{formatDate(pursuit.tender_deadline)}</span>
             </span>
           ) : (
             <span className="text-tf-body font-medium">Sin fecha límite</span>
@@ -136,7 +130,7 @@ export function FichaDatos({
               <span
                 aria-hidden="true"
                 className={cn(
-                  "grid h-5 w-5 flex-none place-items-center rounded-full text-tf-micro font-semibold",
+                  "text-tf-micro grid h-5 w-5 flex-none place-items-center rounded-full font-semibold",
                   pursuit.responsible_name
                     ? "bg-primary-selected text-primary"
                     : "border-divider text-muted-foreground border border-dashed",
@@ -144,7 +138,7 @@ export function FichaDatos({
               >
                 {iniciales(pursuit.responsible_name)}
               </span>
-              <span className="min-w-0 truncate text-tf-body font-medium">
+              <span className="text-tf-body min-w-0 truncate font-medium">
                 {pursuit.responsible_name ?? "Sin asignar"}
               </span>
             </span>
@@ -172,9 +166,7 @@ export function FichaDatos({
           </Celda>
         )}
       </dl>
-      <p className="text-muted-foreground px-1 text-tf-micro">
-        Actualizada el {formatDate(pursuit.updated_at)}
-      </p>
+      <p className="text-muted-foreground text-tf-micro px-1">Actualizada el {formatDate(pursuit.updated_at)}</p>
     </div>
   );
 }
@@ -215,9 +207,7 @@ function ImporteLicitacion({ pursuit }: { pursuit: Pursuit }) {
         // Reintentar (la consulta es la misma y no lanza toast).
         <span className="text-muted-foreground text-tf-body">No se pudo cargar</span>
       ) : importe != null ? (
-        <span className="tf-tnum text-tf-lede leading-none font-semibold">
-          {formatCompactCurrency(importe)}
-        </span>
+        <span className="tf-tnum text-tf-lede leading-none font-semibold">{formatCompactCurrency(importe)}</span>
       ) : (
         <span className="text-muted-foreground text-tf-body">Sin importe publicado</span>
       )}
@@ -252,7 +242,7 @@ function Celda({
         {accion}
       </dt>
       <dd>{children}</dd>
-      {pie ? <dd className="text-muted-foreground mt-0.5 text-tf-micro">{pie}</dd> : null}
+      {pie ? <dd className="text-muted-foreground text-tf-micro mt-0.5">{pie}</dd> : null}
     </div>
   );
 }

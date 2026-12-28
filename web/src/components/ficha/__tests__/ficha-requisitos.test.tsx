@@ -37,7 +37,15 @@ const criterio = {
 const hecho = (extra: object) => ({ confidence: 0.9, evidence: [], ...extra });
 
 function ficha(status: string, facts: object | null) {
-  return { licitacion_id: "L", status, extraction_version: "1", facts, field_count: 1, evidence_count: 1, updated_at: "2026-12-01" };
+  return {
+    licitacion_id: "L",
+    status,
+    extraction_version: "1",
+    facts,
+    field_count: 1,
+    evidence_count: 1,
+    updated_at: "2026-12-01",
+  };
 }
 
 function pintar(ui: React.ReactElement, respuestas: { oficiales?: unknown; pliego?: unknown }) {
@@ -53,7 +61,13 @@ function pintar(ui: React.ReactElement, respuestas: { oficiales?: unknown; plieg
 const lic = (extra: Partial<LicitacionDetail> = {}) =>
   ({ id_externo: "L", titulo: "T", fuente: "placsp", lotes: [], descripcion: null, ...extra }) as LicitacionDetail;
 
-const oficiales = (ambitos: object[]) => ({ licitacion_id: "L", fuente: "placsp", url_publicacion: null, actualizado: null, ambitos });
+const oficiales = (ambitos: object[]) => ({
+  licitacion_id: "L",
+  fuente: "placsp",
+  url_publicacion: null,
+  actualizado: null,
+  ambitos,
+});
 const SIN_FICHA = new ApiError(404, "no hay ficha");
 
 const apartado = async (nombre: string) => (await screen.findByRole("heading", { name: nombre })).closest("section")!;
@@ -65,7 +79,10 @@ afterEach(() => {
 
 describe("FichaRequisitos", () => {
   it("sin anuncio ni pliego enseña los cuatro apartados y qué falta", async () => {
-    pintar(<FichaRequisitos licitacion={lic({ fuente: "placsp_agregadas" })} />, { oficiales: oficiales([]), pliego: SIN_FICHA });
+    pintar(<FichaRequisitos licitacion={lic({ fuente: "placsp_agregadas" })} />, {
+      oficiales: oficiales([]),
+      pliego: SIN_FICHA,
+    });
     expect(await screen.findAllByText(FALTA_PLIEGO)).toHaveLength(3);
     expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
       "Lotes",
@@ -93,12 +110,16 @@ describe("FichaRequisitos", () => {
     expect(within(solvencia).getByText("Tres servicios similares")).toBeInTheDocument();
     expect(within(solvencia).getByText(/67\.200\s€/)).toBeInTheDocument();
     const garantias = await apartado("Garantías");
-    expect(within(garantias).getByText("Sin datos del anuncio ni del pliego, cuya lectura quedó incompleta.")).toBeInTheDocument();
+    expect(
+      within(garantias).getByText("Sin datos del anuncio ni del pliego, cuya lectura quedó incompleta."),
+    ).toBeInTheDocument();
   });
 
   it("lo que trae el anuncio manda: del pliego solo sale lo que falta", async () => {
     pintar(<FichaRequisitos licitacion={lic()} />, {
-      oficiales: oficiales([{ lote_numero: null, lote_titulo: null, criterios: [criterio], garantias: [], solvencia: [] }]),
+      oficiales: oficiales([
+        { lote_numero: null, lote_titulo: null, criterios: [criterio], garantias: [], solvencia: [] },
+      ]),
       pliego: ficha("extracted", { award_criteria: [hecho({ name: "Precio según el pliego", description: "x" })] }),
     });
     expect(await screen.findAllByText("Sin datos del anuncio ni del pliego.")).toHaveLength(2);
@@ -109,7 +130,9 @@ describe("FichaRequisitos", () => {
   it("si falla la consulta del pliego no afirma que falte por extraer", async () => {
     pintar(<FichaRequisitos licitacion={lic()} />, { oficiales: oficiales([]), pliego: new ApiError(400, "caída") });
     expect(
-      await screen.findAllByText("Sin datos del anuncio. No se pudo consultar lo extraído del pliego.", undefined, { timeout: 4000 }),
+      await screen.findAllByText("Sin datos del anuncio. No se pudo consultar lo extraído del pliego.", undefined, {
+        timeout: 4000,
+      }),
     ).toHaveLength(3);
   });
 
@@ -122,7 +145,10 @@ describe("FichaRequisitos", () => {
     pintar(<FichaRequisitos licitacion={lic({ fuente: "bulk_202612" })} />, {
       oficiales: oficiales([]),
       pliego: ficha("extracted", {
-        lots: [hecho({ lot_number: "1", name: "Soporte", description: "x" }), hecho({ lot_number: null, name: "Licencias", description: "x" })],
+        lots: [
+          hecho({ lot_number: "1", name: "Soporte", description: "x" }),
+          hecho({ lot_number: null, name: "Licencias", description: "x" }),
+        ],
       }),
     });
     const lotes = await apartado("Lotes");
@@ -159,13 +185,21 @@ describe("FichaRequisitos", () => {
   });
 
   it("un anuncio de la PSCP con condiciones y sin lotes sí es un solo contrato", async () => {
-    const propias = oficiales([{ lote_numero: null, lote_titulo: null, criterios: [criterio], garantias: [], solvencia: [] }]);
-    pintar(<FichaRequisitos licitacion={lic({ fuente: "pscp" })} />, { oficiales: { ...propias, fuente: "pscp" }, pliego: SIN_FICHA });
+    const propias = oficiales([
+      { lote_numero: null, lote_titulo: null, criterios: [criterio], garantias: [], solvencia: [] },
+    ]);
+    pintar(<FichaRequisitos licitacion={lic({ fuente: "pscp" })} />, {
+      oficiales: { ...propias, fuente: "pscp" },
+      pliego: SIN_FICHA,
+    });
     expect(await screen.findByText(UN_CONTRATO)).toBeInTheDocument();
   });
 
   it("un aviso TED ya leído sin lotes sí es un solo contrato", async () => {
-    pintar(<FichaRequisitos licitacion={lic({ fuente: "ted", procedimiento: "1" })} />, { oficiales: oficiales([]), pliego: SIN_FICHA });
+    pintar(<FichaRequisitos licitacion={lic({ fuente: "ted", procedimiento: "1" })} />, {
+      oficiales: oficiales([]),
+      pliego: SIN_FICHA,
+    });
     expect(await screen.findByText(UN_CONTRATO)).toBeInTheDocument();
   });
 });
@@ -181,7 +215,9 @@ describe("FichaComoSeAdjudica", () => {
     ],
     [
       "con criterios sin escala",
-      oficiales([{ lote_numero: null, criterios: [{ ...criterio, peso: 7, peso_pct: null }], garantias: [], solvencia: [] }]),
+      oficiales([
+        { lote_numero: null, criterios: [{ ...criterio, peso: 7, peso_pct: null }], garantias: [], solvencia: [] },
+      ]),
       SIN_FICHA,
       "El anuncio trae los criterios sin un peso sobre 100. Están en Requisitos.",
     ],

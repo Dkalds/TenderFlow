@@ -24,7 +24,7 @@ import { formatCurrency, formatDate, formatNumber } from "@/lib/utils";
 
 function Ambito({ ambito }: { ambito: AmbitoCifra }) {
   return (
-    <p className="-mt-1.5 mb-3 text-tf-meta text-muted-foreground">
+    <p className="text-tf-meta text-muted-foreground -mt-1.5 mb-3">
       {ambito.ventana} {ambito.universo}
     </p>
   );
@@ -38,7 +38,7 @@ function Recuento({ children }: { children: ReactNode }) {
 function Resto({ total, mostradas, nombre }: { total: number; mostradas: number; nombre: string }) {
   if (total <= mostradas) return null;
   return (
-    <p className="mt-2 text-tf-meta text-muted-foreground">
+    <p className="text-tf-meta text-muted-foreground mt-2">
       Se muestran {mostradas} de {formatNumber(total)} {nombre}.
     </p>
   );
@@ -60,7 +60,7 @@ export function BloquePublicaciones({ bloque }: { bloque: FichaCuenta["publicaci
       {items.length === 0 ? (
         <PanelEmpty size="sm" hint="Sus órganos no han publicado nada en la ventana." />
       ) : (
-        <ul className="flex flex-col divide-y divide-divider">
+        <ul className="divide-divider flex flex-col divide-y">
           {items.map((publicacion) => (
             <li key={publicacion.id_externo} className="py-2 first:pt-0 last:pb-0">
               <div className="flex items-start justify-between gap-2">
@@ -76,16 +76,14 @@ export function BloquePublicaciones({ bloque }: { bloque: FichaCuenta["publicaci
                   </Badge>
                 )}
               </div>
-              <p className="mt-0.5 flex flex-wrap gap-x-3 text-tf-meta text-muted-foreground">
+              <p className="text-tf-meta text-muted-foreground mt-0.5 flex flex-wrap gap-x-3">
                 {publicacion.organo && <span>{publicacion.organo}</span>}
                 {importeConBase(publicacion.importe, publicacion.importe_tipo) && (
                   <span className="text-foreground">
                     {importeConBase(publicacion.importe, publicacion.importe_tipo)}
                   </span>
                 )}
-                <span>
-                  Publicada {formatDate(publicacion.fecha_publicacion ?? publicacion.primera_extraccion)}
-                </span>
+                <span>Publicada {formatDate(publicacion.fecha_publicacion ?? publicacion.primera_extraccion)}</span>
                 {publicacion.fecha_limite && <span>Plazo {formatDate(publicacion.fecha_limite)}</span>}
               </p>
             </li>
@@ -106,7 +104,7 @@ export function BloqueVencimientos({ bloque }: { bloque: FichaCuenta["vencimient
       {items.length === 0 ? (
         <PanelEmpty size="sm" hint="Ningún contrato de sus órganos vence en la ventana." />
       ) : (
-        <ul className="flex flex-col divide-y divide-divider">
+        <ul className="divide-divider flex flex-col divide-y">
           {items.map((contrato, indice) => (
             <li
               key={`${contrato.licitacion_id}-${contrato.empresa_id ?? contrato.empresa ?? indice}`}
@@ -118,17 +116,14 @@ export function BloqueVencimientos({ bloque }: { bloque: FichaCuenta["vencimient
               >
                 {contrato.titulo ?? contrato.licitacion_id}
               </EnlaceFicha>
-              <p className="mt-0.5 flex flex-wrap gap-x-3 text-tf-meta text-muted-foreground">
+              <p className="text-tf-meta text-muted-foreground mt-0.5 flex flex-wrap gap-x-3">
                 <span className="text-foreground">
                   Fin {formatDate(contrato.fecha_fin)}
                   {contrato.fecha_fin_origen !== "real" && " (estimado)"}
                 </span>
                 {contrato.empresa &&
                   (contrato.empresa_id != null ? (
-                    <Link
-                      href={`/competencia/empresa/${contrato.empresa_id}`}
-                      className="hover:underline"
-                    >
+                    <Link href={`/competencia/empresa/${contrato.empresa_id}`} className="hover:underline">
                       Lo tiene {contrato.empresa}
                     </Link>
                   ) : (
@@ -165,7 +160,7 @@ export function BloqueOportunidades({ bloque }: { bloque: FichaCuenta["oportunid
       {items.length === 0 ? (
         <PanelEmpty size="sm" hint="El equipo no tiene oportunidades en expedientes de esta cuenta." />
       ) : (
-        <ul className="flex flex-col divide-y divide-divider">
+        <ul className="divide-divider flex flex-col divide-y">
           {items.map((oportunidad) => (
             <li key={oportunidad.id} className="py-2 first:pt-0 last:pb-0">
               <div className="flex items-start justify-between gap-2">
@@ -180,7 +175,7 @@ export function BloqueOportunidades({ bloque }: { bloque: FichaCuenta["oportunid
                   {statusLabel(oportunidad.status as PursuitStatus) ?? oportunidad.status}
                 </Badge>
               </div>
-              <p className="mt-0.5 flex flex-wrap gap-x-3 text-tf-meta text-muted-foreground">
+              <p className="text-tf-meta text-muted-foreground mt-0.5 flex flex-wrap gap-x-3">
                 {oportunidad.activa &&
                   (oportunidad.next_action ? (
                     <span className="text-foreground">

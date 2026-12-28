@@ -162,14 +162,11 @@ export function InvestigadorResults({
         />
       ) : (
         <>
-          <div
-            aria-busy={cargandoMas}
-            className={cn("space-y-5 transition-opacity", cargandoMas && "opacity-60")}
-          >
+          <div aria-busy={cargandoMas} className={cn("space-y-5 transition-opacity", cargandoMas && "opacity-60")}>
             {grupos.map((grupo) => (
               <div key={grupo.titulo} className="space-y-3">
                 {/* El rótulo solo cuando separa algo. */}
-                {partida && <h3 className="text-tf-meta font-semibold text-muted-foreground">{grupo.titulo}</h3>}
+                {partida && <h3 className="text-tf-meta text-muted-foreground font-semibold">{grupo.titulo}</h3>}
                 {grupo.resultados.map((r) => (
                   <InvestigadorResultCard
                     key={r.id_externo}
@@ -187,12 +184,18 @@ export function InvestigadorResults({
           {hayMas &&
             (onMostrarMas ? (
               <div className="flex justify-center">
-                <Button variant="outline" size="sm" onClick={onMostrarMas} disabled={cargandoMas} aria-busy={cargandoMas}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onMostrarMas}
+                  disabled={cargandoMas}
+                  aria-busy={cargandoMas}
+                >
                   {cargandoMas ? "Cargando…" : "Mostrar más resultados"}
                 </Button>
               </div>
             ) : (
-              <p className="text-center text-tf-meta text-muted-foreground">
+              <p className="text-tf-meta text-muted-foreground text-center">
                 Hay más resultados de los que se pueden enseñar: afina la búsqueda para verlos.
               </p>
             ))}

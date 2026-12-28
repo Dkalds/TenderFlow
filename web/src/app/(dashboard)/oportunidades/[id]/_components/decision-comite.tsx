@@ -46,16 +46,13 @@ export function DecisionComite({ pursuit }: { pursuit: Pursuit }) {
   const [motivo, setMotivo] = React.useState(pursuit.decision_reason ?? "");
   const motivoId = React.useId();
 
-  const sucio =
-    decision !== pursuit.decision || motivo.trim() !== (pursuit.decision_reason ?? "").trim();
+  const sucio = decision !== pursuit.decision || motivo.trim() !== (pursuit.decision_reason ?? "").trim();
   const faltaMotivo = decision !== "pending" && motivo.trim() === "";
 
   const estado =
     pursuit.decision === "pending"
       ? "Sin decidir"
-      : `${decisionLabel(pursuit.decision)}${
-          pursuit.decision_at ? ` · ${formatDate(pursuit.decision_at)}` : ""
-        }`;
+      : `${decisionLabel(pursuit.decision)}${pursuit.decision_at ? ` · ${formatDate(pursuit.decision_at)}` : ""}`;
 
   const guardar = () => {
     actualizar.mutate(
@@ -90,14 +87,10 @@ export function DecisionComite({ pursuit }: { pursuit: Pursuit }) {
         <SectionTitle className="mb-0">Decisión del comité</SectionTitle>
         {/* `basis-48`: si no le quedan 12 rem junto al rótulo, baja a su línea
             en vez de partirse en una columna de dos palabras (móvil). */}
-        <p className="text-muted-foreground flex-1 basis-48 text-tf-meta">
+        <p className="text-muted-foreground text-tf-meta flex-1 basis-48">
           Se toma en la fase «Decisión», o antes si ya está claro.
         </p>
-        <DecidirGoNoGo
-          etiqueta="Decidir ya"
-          guardando={actualizar.isPending}
-          onGuardar={decidirYa}
-        />
+        <DecidirGoNoGo etiqueta="Decidir ya" guardando={actualizar.isPending} onGuardar={decidirYa} />
       </section>
     );
   }
@@ -121,7 +114,7 @@ export function DecisionComite({ pursuit }: { pursuit: Pursuit }) {
                 aria-pressed={decision === opcion}
                 onClick={() => setDecision(decision === opcion ? "pending" : opcion)}
                 className={cn(
-                  "tf-pressable h-8 rounded-md border px-5 text-tf-body font-semibold",
+                  "tf-pressable text-tf-body h-8 rounded-md border px-5 font-semibold",
                   decision === opcion
                     ? opcion === "go"
                       ? "border-success/50 bg-success/10 text-success"
@@ -145,16 +138,10 @@ export function DecisionComite({ pursuit }: { pursuit: Pursuit }) {
           </Field>
 
           <div className="mt-2.5 flex items-center gap-2">
-            <p className="text-muted-foreground flex-1 text-tf-micro">
-              {faltaMotivo
-                ? "El GO y el NO-GO exigen motivo."
-                : "Con el NO-GO, la oportunidad solo puede retirarse."}
+            <p className="text-muted-foreground text-tf-micro flex-1">
+              {faltaMotivo ? "El GO y el NO-GO exigen motivo." : "Con el NO-GO, la oportunidad solo puede retirarse."}
             </p>
-            <Button
-              size="sm"
-              disabled={!sucio || faltaMotivo || actualizar.isPending}
-              onClick={guardar}
-            >
+            <Button size="sm" disabled={!sucio || faltaMotivo || actualizar.isPending} onClick={guardar}>
               Guardar decisión
             </Button>
           </div>
@@ -162,11 +149,9 @@ export function DecisionComite({ pursuit }: { pursuit: Pursuit }) {
       ) : (
         <>
           <p className="text-tf-body">
-            {pursuit.decision === "pending"
-              ? "Sin decidir todavía."
-              : (pursuit.decision_reason ?? EMPTY)}
+            {pursuit.decision === "pending" ? "Sin decidir todavía." : (pursuit.decision_reason ?? EMPTY)}
           </p>
-          <p className="text-muted-foreground mt-1.5 text-tf-micro">
+          <p className="text-muted-foreground text-tf-micro mt-1.5">
             {pursuit.status === "identified" || pursuit.status === "qualifying"
               ? "Se registra al llegar a la fase «Decisión»."
               : "Corregirla ahora se hace en «Editar todos los campos»."}

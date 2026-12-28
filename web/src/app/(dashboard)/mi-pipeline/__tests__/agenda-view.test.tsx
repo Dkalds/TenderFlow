@@ -27,11 +27,7 @@ vi.mock("@/hooks/use-calendario", () => ({
 // El visor de la página pide el texto con react-query y tiene su propia suite;
 // aquí importa qué expediente y qué cita recibe.
 vi.mock("@/components/pliego/pagina-pliego-dialog", () => ({
-  PaginaPliegoDialog: (props: {
-    licitacionId: string;
-    cita: { page_number: number };
-    onClose: () => void;
-  }) => (
+  PaginaPliegoDialog: (props: { licitacionId: string; cita: { page_number: number }; onClose: () => void }) => (
     <div data-testid="pagina-pliego">
       {props.licitacionId} p. {props.cita.page_number}
       <button onClick={props.onClose}>Cerrar cita</button>
@@ -230,10 +226,7 @@ const SENAL = item({
 });
 
 /** Un plazo del pliego de la oportunidad 11, con su cita. */
-function hito(
-  datos: Partial<NonNullable<AgendaItem["hito"]>>,
-  overrides: Partial<AgendaItem> = {},
-): AgendaItem {
+function hito(datos: Partial<NonNullable<AgendaItem["hito"]>>, overrides: Partial<AgendaItem> = {}): AgendaItem {
   return item({
     kind: "hito",
     due_kind: "hito_pliego",
@@ -509,9 +502,7 @@ describe("AgendaView — una fila por clase de compromiso", () => {
     ).toBeInTheDocument();
     // Tarea: el título es lo que hay que hacer, y la meta dice de qué es.
     expect(screen.getByText("Pedir el certificado de solvencia")).toBeInTheDocument();
-    expect(
-      screen.getByText('Acción de «Mantenimiento S/4» · En cualificación'),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Acción de «Mantenimiento S/4» · En cualificación")).toBeInTheDocument();
     // Contrato con ventana abierta: cuándo se espera la relicitación y cuándo
     // vence de verdad el contrato — dos fechas distintas.
     expect(screen.getByText(/Ventana de relicitación · SESCAM · contrato vence el/)).toBeInTheDocument();
@@ -523,9 +514,7 @@ describe("AgendaView — una fila por clase de compromiso", () => {
     enCarril("triaje");
     render(<AgendaView />);
 
-    expect(
-      screen.getByText("Plazo de presentación · Regla «SAP RRHH» · Junta de Andalucía"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Plazo de presentación · Regla «SAP RRHH» · Junta de Andalucía")).toBeInTheDocument();
   });
 
   it("ofrece una sola acción primaria por clase", () => {
@@ -564,10 +553,7 @@ describe("AgendaView — una fila por clase de compromiso", () => {
 
     fireEvent.click(within(lista()).getByRole("button", { name: "Completar" }));
 
-    expect(actualizarTarea).toHaveBeenCalledWith(
-      { pursuitId: 11, taskId: 77, estado: "hecha" },
-      expect.anything(),
-    );
+    expect(actualizarTarea).toHaveBeenCalledWith({ pursuitId: 11, taskId: 77, estado: "hecha" }, expect.anything());
     // El deshacer no es decorativo: es lo que permite que la tecla `C` no sea
     // destructiva. Se ejercita el callback que la mutación recibe.
     const opciones = actualizarTarea.mock.calls[0][1] as { onSuccess: () => void };
@@ -725,7 +711,6 @@ describe("AgendaView — franja y ámbito", () => {
     expect(screen.getByText(/Próximos 7 días · 1/)).toBeInTheDocument();
     expect(screen.getByText(/Próximos 30 días · 1/)).toBeInTheDocument();
     expect(screen.getByText(/Más adelante · 1/)).toBeInTheDocument();
-
   });
 
   it("el recorte de tareas también se declara", () => {
@@ -849,10 +834,7 @@ describe("AgendaView — teclado", () => {
     fireEvent.keyDown(window, { key: "j" });
     fireEvent.keyDown(window, { key: "c" });
 
-    expect(actualizarTarea).toHaveBeenCalledWith(
-      { pursuitId: 11, taskId: 77, estado: "hecha" },
-      expect.anything(),
-    );
+    expect(actualizarTarea).toHaveBeenCalledWith({ pursuitId: 11, taskId: 77, estado: "hecha" }, expect.anything());
   });
 
   it("`C` sobre algo que no es una tarea no hace nada", () => {
@@ -1083,10 +1065,7 @@ describe("AgendaView — sin reglas no hay bandeja", () => {
     render(<AgendaView />);
 
     expect(screen.queryByRole("tablist", { name: "Carriles de la agenda" })).toBeNull();
-    expect(screen.getByRole("link", { name: /Crea tu primera regla/ })).toHaveAttribute(
-      "href",
-      "/mi-watchlist",
-    );
+    expect(screen.getByRole("link", { name: /Crea tu primera regla/ })).toHaveAttribute("href", "/mi-watchlist");
   });
 
   it("`?carril=triaje` sin reglas cae en los compromisos", () => {
@@ -1133,9 +1112,7 @@ describe("AgendaView — la fecha en la fila", () => {
     render(<AgendaView />);
 
     expect(
-      screen.getByText(
-        "Plazo de presentación a las 14:00 · Preparando oferta · Adri Speck · Junta de Andalucía",
-      ),
+      screen.getByText("Plazo de presentación a las 14:00 · Preparando oferta · Adri Speck · Junta de Andalucía"),
     ).toBeInTheDocument();
   });
 
@@ -1447,7 +1424,9 @@ describe("AgendaView — decidir desde la fila", () => {
 
   it("con el plazo lejos, lo dice en la línea y sin alarma", () => {
     agendaState.data = payload({
-      items: [{ ...SIN_DECIDIR, banda: "mes", urgencia: "mes", dias_restantes: 20, cuenta_en: ["go_no_go", "sin_paso"] }],
+      items: [
+        { ...SIN_DECIDIR, banda: "mes", urgencia: "mes", dias_restantes: 20, cuenta_en: ["go_no_go", "sin_paso"] },
+      ],
     });
     render(<AgendaView />);
 
@@ -1461,10 +1440,7 @@ describe("AgendaView — decidir desde la fila", () => {
     // El contador contaba por decisión y la fila redactaba por fase: el filtro
     // dejaba filas que solo decían «Identificada».
     agendaState.data = payload({
-      items: [
-        item({}),
-        { ...SIN_DECIDIR, banda: "mes", urgencia: "mes", dias_restantes: 20, cuenta_en: ["go_no_go"] },
-      ],
+      items: [item({}), { ...SIN_DECIDIR, banda: "mes", urgencia: "mes", dias_restantes: 20, cuenta_en: ["go_no_go"] }],
     });
     irA("/mi-pipeline?filtro=go_no_go");
     render(<AgendaView />);
@@ -1509,9 +1485,7 @@ describe("AgendaView — cerrar varias de una vez", () => {
         outcome_reason_code: "no_presentada",
       });
     }
-    await waitFor(() =>
-      expect(toastSuccess).toHaveBeenCalledWith("3 oportunidades retiradas como no presentadas"),
-    );
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("3 oportunidades retiradas como no presentadas"));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -1574,10 +1548,7 @@ describe("AgendaView — contrato sin fecha de fin", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
-    expect(fijarFechaFin).toHaveBeenCalledWith(
-      { carteraId: 8, fechaFin: "2027-06-30" },
-      expect.anything(),
-    );
+    expect(fijarFechaFin).toHaveBeenCalledWith({ carteraId: 8, fechaFin: "2027-06-30" }, expect.anything());
   });
 
   it("sin fecha no hay nada que guardar", () => {
@@ -1623,8 +1594,7 @@ describe("AgendaView — la próxima acción a medias", () => {
       next_action,
     });
   }
-  const campo = () =>
-    within(inspector()).getByLabelText("Editar la próxima acción a mano") as HTMLInputElement;
+  const campo = () => within(inspector()).getByLabelText("Editar la próxima acción a mano") as HTMLInputElement;
 
   it("cambiar de fila no tira lo escrito: al volver se recupera", () => {
     agendaState.data = payload({

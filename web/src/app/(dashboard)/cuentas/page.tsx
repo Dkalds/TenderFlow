@@ -71,14 +71,11 @@ export default function CuentasPage() {
         <div className="flex flex-col gap-4">
           {soloLectura && (
             <p className="text-tf-meta text-muted-foreground">
-              Tu rol en esta organización es de solo lectura: ves las cuentas del equipo, pero no
-              puedes crearlas ni cambiarlas.
+              Tu rol en esta organización es de solo lectura: ves las cuentas del equipo, pero no puedes crearlas ni
+              cambiarlas.
             </p>
           )}
-          <ListaCuentas
-            puedeEscribir={puedeEscribir}
-            onNueva={puedeEscribir ? () => setCreando(true) : undefined}
-          />
+          <ListaCuentas puedeEscribir={puedeEscribir} onNueva={puedeEscribir ? () => setCreando(true) : undefined} />
         </div>
       )}
       <NuevaCuentaDialog open={creando} onOpenChange={setCreando} />

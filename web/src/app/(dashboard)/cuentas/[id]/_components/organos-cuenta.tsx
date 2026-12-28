@@ -14,13 +14,7 @@ import Link from "next/link";
 import { Loader2, Plus, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Panel, PanelTitle } from "@/components/console/panel";
 import { useAnadirOrganos, useQuitarOrgano, type Cuenta } from "@/hooks/use-cuentas";
 
@@ -55,10 +49,7 @@ function AnadirOrganosDialog({
           onSubmit={(event) => {
             event.preventDefault();
             if (organos.length === 0) return;
-            anadir.mutate(
-              { cuentaId: cuenta.id, organos },
-              { onSuccess: () => cerrar(false) },
-            );
+            anadir.mutate({ cuentaId: cuenta.id, organos }, { onSuccess: () => cerrar(false) });
           }}
         >
           <SelectorOrganos seleccionados={organos} onChange={setOrganos} cuentaId={cuenta.id} />
@@ -101,7 +92,7 @@ export function OrganosCuenta({ cuenta, puedeEscribir }: { cuenta: Cuenta; puede
       />
       <ul className="flex flex-col gap-1.5">
         {organos.map((organo) => (
-          <li key={organo.id} className="flex items-start gap-2 text-tf-body">
+          <li key={organo.id} className="text-tf-body flex items-start gap-2">
             <Link
               href={`/mercado?vista=organos&organo_q=${encodeURIComponent(organo.organo_nombre)}`}
               className="min-w-0 flex-1 leading-tight hover:underline"
@@ -113,7 +104,7 @@ export function OrganosCuenta({ cuenta, puedeEscribir }: { cuenta: Cuenta; puede
                 type="button"
                 onClick={() => quitar.mutate({ cuentaId: cuenta.id, cuentaOrganoId: organo.id })}
                 disabled={quitar.isPending}
-                className="grid h-6 w-6 flex-none place-items-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+                className="text-muted-foreground hover:bg-accent hover:text-foreground grid h-6 w-6 flex-none place-items-center rounded-sm transition-colors disabled:opacity-50"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="sr-only">Quitar {organo.organo_nombre} de la cuenta</span>
@@ -122,9 +113,7 @@ export function OrganosCuenta({ cuenta, puedeEscribir }: { cuenta: Cuenta; puede
           </li>
         ))}
       </ul>
-      {puedeEscribir && (
-        <AnadirOrganosDialog cuenta={cuenta} open={anadiendo} onOpenChange={setAnadiendo} />
-      )}
+      {puedeEscribir && <AnadirOrganosDialog cuenta={cuenta} open={anadiendo} onOpenChange={setAnadiendo} />}
     </Panel>
   );
 }

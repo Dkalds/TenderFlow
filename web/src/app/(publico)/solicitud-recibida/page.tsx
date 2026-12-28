@@ -57,8 +57,7 @@ const FALLOS: Record<string, { titulo: string; texto: string }> = {
   },
   error: {
     titulo: "No hemos podido registrar la solicitud",
-    texto:
-      "Ha fallado por nuestro lado o el envío llegó incompleto. Vuelve al formulario e inténtalo otra vez.",
+    texto: "Ha fallado por nuestro lado o el envío llegó incompleto. Vuelve al formulario e inténtalo otra vez.",
   },
 };
 

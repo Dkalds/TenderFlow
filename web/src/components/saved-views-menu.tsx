@@ -79,7 +79,7 @@ export function SavedViewsMenu(montaje: MontajeDiferido = {}) {
             onChange={(e) => setName(e.target.value)}
             placeholder="Nombre de la vista…"
             aria-label="Nombre de la vista"
-            className="h-8 text-tf-meta"
+            className="text-tf-meta h-8"
           />
           <Button
             type="submit"
@@ -132,7 +132,7 @@ function ListaDeVistas({
   return (
     <div className="max-h-64 overflow-y-auto">
       {isLoading ? (
-        <p className="text-muted-foreground px-2 py-3 text-center text-tf-meta">Cargando…</p>
+        <p className="text-muted-foreground text-tf-meta px-2 py-3 text-center">Cargando…</p>
       ) : views.length === 0 ? (
         <PanelEmpty
           size="sm"
@@ -146,7 +146,7 @@ function ListaDeVistas({
             <li key={view.id} className="group flex items-center gap-1 rounded-md px-1">
               <button
                 type="button"
-                className="tf-pressable hover:bg-accent flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-tf-body"
+                className="tf-pressable hover:bg-accent text-tf-body flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left"
                 onClick={() => onAplicar(view)}
               >
                 <Check className="text-primary h-3.5 w-3.5 opacity-0 group-hover:opacity-60" aria-hidden="true" />

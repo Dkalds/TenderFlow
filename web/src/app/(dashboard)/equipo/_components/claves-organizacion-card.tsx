@@ -90,7 +90,7 @@ function NuevaClave({ organizationId, onCreada }: { organizationId: number; onCr
           render={({ field }) => (
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {PERMISOS_OFRECIDOS.map((permiso) => (
-                <label key={permiso} className="flex items-center gap-2 text-tf-body">
+                <label key={permiso} className="text-tf-body flex items-center gap-2">
                   <Checkbox
                     checked={field.value.includes(permiso)}
                     onCheckedChange={(marcado) =>
@@ -125,7 +125,7 @@ function DetalleDeClave({ clave }: { clave: ClaveDeOrganizacion }) {
   const permisos = (clave.scopes ?? []).map(etiquetaPermiso).join(", ");
   return (
     <>
-      <p className="mt-0.5 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mt-0.5">
         {permisos && `Permisos: ${permisos}`}
         {clave.created_by_name && `${permisos ? " · " : ""}Creada por ${clave.created_by_name}`}
       </p>
@@ -154,9 +154,9 @@ export function ClavesOrganizacionCard({ organizationId }: { organizationId: num
       )}
       <Panel>
         <PanelTitle title="Nueva clave de API" />
-        <p className="mb-3 text-tf-meta text-muted-foreground">
-          Para conectar los sistemas de tu empresa con TenderFlow. La clave es del equipo: sigue valiendo aunque quien la
-          creó cambie de contraseña o se vaya, y del trabajo privado solo ve el de esta organización.
+        <p className="text-tf-meta text-muted-foreground mb-3">
+          Para conectar los sistemas de tu empresa con TenderFlow. La clave es del equipo: sigue valiendo aunque quien
+          la creó cambie de contraseña o se vaya, y del trabajo privado solo ve el de esta organización.
         </p>
         <NuevaClave organizationId={organizationId} onCreada={(token) => setReciente({ token })} />
       </Panel>
@@ -178,7 +178,7 @@ export function ClavesOrganizacionCard({ organizationId }: { organizationId: num
             hint="Crea una para que un CRM, un ERP o una hoja de cálculo consulte TenderFlow en nombre del equipo."
           />
         ) : (
-          <ul className="divide-y divide-divider">
+          <ul className="divide-divider divide-y">
             {claves.map((clave) => (
               <ClaveFila
                 key={clave.id}

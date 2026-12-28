@@ -43,7 +43,7 @@ export const CompetitorRow = React.memo(function CompetitorRow({
         <CompetidorNombre competitor={c} abierta={abierta} vigilada={vigilada} onAbrir={onAbrir} />
       </TableCell>
       {/* «+N» esconde CIF: la lista entera va en la `Pista` y en `sr-only`. */}
-      <TableCell className="font-mono text-muted-foreground">
+      <TableCell className="text-muted-foreground font-mono">
         {cifs.length > 1 ? (
           <Pista contenido={cifs.join(", ")}>
             <span>
@@ -66,7 +66,9 @@ export const CompetitorRow = React.memo(function CompetitorRow({
       <TableCell numeric>{valorOEmpty(c.ofertas_medias, (v) => formatNumber(v, "es-ES", { decimales: 1 }))}</TableCell>
       <TableCell numeric>{valorOEmpty(c.pct_monopolio, formatPercent)}</TableCell>
       <TableCell numeric>{c.n_organos > 0 ? formatPercent(c.pct_top_organo) : EMPTY}</TableCell>
-      <TableCell className="whitespace-nowrap text-muted-foreground">{c.ultima ? formatDate(c.ultima) : EMPTY}</TableCell>
+      <TableCell className="text-muted-foreground whitespace-nowrap">
+        {c.ultima ? formatDate(c.ultima) : EMPTY}
+      </TableCell>
       <TableCell className="text-right">
         <BotonComparar nombre={c.nombre} comparando={comparando} deshabilitado={abierta} onComparar={onComparar} />
       </TableCell>

@@ -10,9 +10,7 @@ import { useAsistente } from "@/lib/asistente-store";
 import { triggerDownload } from "@/lib/export";
 
 // Trae Radix Dialog y solo se abre en el comité: llega al pulsar «Presentar».
-const PresentacionComite = dynamic(() =>
-  import("./presentacion-comite").then((modulo) => modulo.PresentacionComite),
-);
+const PresentacionComite = dynamic(() => import("./presentacion-comite").then((modulo) => modulo.PresentacionComite));
 
 /**
  * Las acciones de la cabecera de una oportunidad: presentarla a pantalla

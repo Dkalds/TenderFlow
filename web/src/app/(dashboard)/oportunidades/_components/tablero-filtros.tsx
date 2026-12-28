@@ -36,11 +36,8 @@ export function TableroFiltros({
       {/* F6.3 — el tablero entero como CSV para el CRM. */}
       <ExportarCrm />
       <FiltroResponsable value={filtros.responsable} onChange={(responsable) => onCambiar({ responsable })} />
-      <Select
-        value={filtros.plazo}
-        onValueChange={(plazo) => onCambiar({ plazo: plazo as FiltrosTablero["plazo"] })}
-      >
-        <SelectTrigger className="h-7 w-40 text-tf-meta" aria-label="Filtrar por plazo de presentación">
+      <Select value={filtros.plazo} onValueChange={(plazo) => onCambiar({ plazo: plazo as FiltrosTablero["plazo"] })}>
+        <SelectTrigger className="text-tf-meta h-7 w-40" aria-label="Filtrar por plazo de presentación">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -55,7 +52,7 @@ export function TableroFiltros({
         value={filtros.accion}
         onValueChange={(accion) => onCambiar({ accion: accion as FiltrosTablero["accion"] })}
       >
-        <SelectTrigger className="h-7 w-40 text-tf-meta" aria-label="Filtrar por próxima acción">
+        <SelectTrigger className="text-tf-meta h-7 w-40" aria-label="Filtrar por próxima acción">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -80,7 +77,7 @@ export function TableroFiltros({
         <Input
           id="pursuit-search"
           data-search-input
-          className="h-7 pl-8 text-tf-meta"
+          className="text-tf-meta h-7 pl-8"
           placeholder="Título, referencia o responsable"
           value={filtros.q}
           onChange={(event) => onCambiar({ q: event.target.value })}
@@ -107,7 +104,7 @@ function FiltroResponsable({ value, onChange }: { value: string; onChange: (valo
     miembros.some((miembro) => String(miembro.user_id) === value);
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="h-7 w-44 text-tf-meta" aria-label="Filtrar por responsable">
+      <SelectTrigger className="text-tf-meta h-7 w-44" aria-label="Filtrar por responsable">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

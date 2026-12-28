@@ -32,11 +32,7 @@ export function filterBySearch<T extends Searchable>(items: T[], search: string)
 }
 
 /** Ordena la tabla de competidores; texto por locale, el resto numérico. */
-export function sortCompetitors(
-  items: Competitor[],
-  sortKey: SortKey,
-  sortDir: "asc" | "desc",
-): Competitor[] {
+export function sortCompetitors(items: Competitor[], sortKey: SortKey, sortDir: "asc" | "desc"): Competitor[] {
   const mul = sortDir === "asc" ? 1 : -1;
   return [...items].sort((a, b) => {
     if (TEXT_SORT_KEYS.has(sortKey)) {

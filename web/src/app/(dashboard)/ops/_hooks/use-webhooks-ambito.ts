@@ -32,9 +32,7 @@ export function useWebhooksDeEquipo(organizationId: OrganizacionActiva) {
     queryKey: [...webhookKeys.all, "organizacion", organizationId] as const,
     queryFn: () =>
       fetchWithAuth<WebhookOut[]>(
-        organizationId == null
-          ? "/api/v1/webhooks"
-          : `/api/v1/webhooks?organization_id=${organizationId}`,
+        organizationId == null ? "/api/v1/webhooks" : `/api/v1/webhooks?organization_id=${organizationId}`,
       ),
     enabled: organizacionResuelta(organizationId),
     // Mismo motivo que la global: el error ya lo dice `Listado` en su sitio.

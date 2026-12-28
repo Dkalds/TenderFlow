@@ -116,8 +116,7 @@ function FactRow({
   const scope = optionalField<string>(item, "scope");
   const evidence = item.evidence ?? [];
 
-  const title =
-    name || role || (lotNumber ? `Lote ${lotNumber}` : null) || item.description || "Campo extraído";
+  const title = name || role || (lotNumber ? `Lote ${lotNumber}` : null) || item.description || "Campo extraído";
   const metadata = [
     lotNumber && title !== `Lote ${lotNumber}` ? `Lote ${lotNumber}` : null,
     weightPct != null ? `Peso ${weightPct}%` : null,
@@ -129,15 +128,15 @@ function FactRow({
     dateValue ? formatDate(dateValue) : null,
   ].filter(Boolean);
   return (
-    <li className="rounded-md border border-divider bg-background p-3">
+    <li className="border-divider bg-background rounded-md border p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="min-w-0 text-tf-body font-medium leading-snug">{title}</p>
-        <span className="tf-tnum shrink-0 text-tf-meta font-medium text-muted-foreground">
+        <p className="text-tf-body min-w-0 leading-snug font-medium">{title}</p>
+        <span className="tf-tnum text-tf-meta text-muted-foreground shrink-0 font-medium">
           {confidence.label} · {confidence.pct}%
         </span>
       </div>
       {item.description && item.description !== title && (
-        <p className="mt-1 text-tf-body text-muted-foreground">{item.description}</p>
+        <p className="text-tf-body text-muted-foreground mt-1">{item.description}</p>
       )}
       {metadata.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
@@ -149,18 +148,18 @@ function FactRow({
         </div>
       )}
       <div
-        className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
+        className="bg-muted mt-2 h-1.5 overflow-hidden rounded-full"
         aria-label={`${confidence.label} (${confidence.pct}%)`}
       >
-        <div className="h-full rounded-full bg-primary" style={{ width: `${confidence.pct}%` }} />
+        <div className="bg-primary h-full rounded-full" style={{ width: `${confidence.pct}%` }} />
       </div>
       {evidence.length > 0 && (
-        <details className="mt-3 text-tf-meta">
-          <summary className="cursor-pointer font-medium text-primary hover:underline">
+        <details className="text-tf-meta mt-3">
+          <summary className="text-primary cursor-pointer font-medium hover:underline">
             {evidence.length} cita{evidence.length === 1 ? "" : "s"} verificable
             {evidence.length === 1 ? "" : "s"}
           </summary>
-          <ul className="mt-2 space-y-2 border-l border-divider pl-3">
+          <ul className="border-divider mt-2 space-y-2 border-l pl-3">
             {evidence.map((cita, index) => {
               const fuente = citaPresentation(cita.documento_id, cita.page_number, docsById);
               return (
@@ -170,25 +169,23 @@ function FactRow({
                       href={fuente.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                      className="text-primary inline-flex items-center gap-1 font-medium hover:underline"
                     >
                       {fuente.label}
                       <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                       <AvisoPestanaNueva />
                     </a>
                   ) : (
-                    <p className="font-medium text-muted-foreground">{fuente.label}</p>
+                    <p className="text-muted-foreground font-medium">{fuente.label}</p>
                   )}
-                  <blockquote className="mt-1 leading-relaxed text-foreground/85">
-                    «{cita.quote}»
-                  </blockquote>
+                  <blockquote className="text-foreground/85 mt-1 leading-relaxed">«{cita.quote}»</blockquote>
                   {/* F2.5 — la página del pliego con la cita resaltada, sin
                       salir de la ficha: el enlace de arriba lleva al portal,
                       que no siempre responde y nunca marca el fragmento. */}
                   <button
                     type="button"
                     onClick={() => onVerPagina(cita)}
-                    className="mt-1 inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                    className="text-primary mt-1 inline-flex items-center gap-1 font-medium hover:underline"
                   >
                     Ver la cita en su página
                   </button>
@@ -233,9 +230,7 @@ export function TenderFactSheetPanel({
     factSheet.error instanceof Error &&
     "status" in factSheet.error &&
     (factSheet.error as { status?: number }).status === 404;
-  const docsById = new Map<number, DocumentoSummary>(
-    (documentos.data?.items ?? []).map((doc) => [doc.id, doc]),
-  );
+  const docsById = new Map<number, DocumentoSummary>((documentos.data?.items ?? []).map((doc) => [doc.id, doc]));
   const extracting = extraction.isStarting || extraction.running;
   const [citaAbierta, setCitaAbierta] = React.useState<EvidenceRef | null>(null);
   const docCita = citaAbierta ? docsById.get(citaAbierta.documento_id) : undefined;
@@ -274,14 +269,13 @@ export function TenderFactSheetPanel({
         actions={presentation ? <Badge variant={presentation.variant}>{presentation.label}</Badge> : undefined}
       />
       {hayOficiales && datosOficiales && (
-        <div className="mb-5 border-b border-divider pb-5">
+        <div className="border-divider mb-5 border-b pb-5">
           <CondicionesOficialesBloque datos={datosOficiales} licitacionId={licitacionId} />
         </div>
       )}
       {oficiales.error != null && (
         <Aviso tone="warning" role="status" className="mb-4">
-          No se pudo leer la publicación oficial: lo que sigue es solo lo extraído del
-          pliego.
+          No se pudo leer la publicación oficial: lo que sigue es solo lo extraído del pliego.
         </Aviso>
       )}
       {hayOficiales && (
@@ -316,9 +310,9 @@ export function TenderFactSheetPanel({
             />
             {!extracting && record?.error_detail && (
               // El motivo del último fallo es técnico: plegado, para soporte.
-              <details className="mx-auto max-w-[420px] text-center text-tf-meta text-muted-foreground">
-                <summary className="cursor-pointer text-destructive">El último intento falló</summary>
-                <p className="mt-1 break-all font-mono text-tf-micro">{record.error_detail}</p>
+              <details className="text-tf-meta text-muted-foreground mx-auto max-w-[420px] text-center">
+                <summary className="text-destructive cursor-pointer">El último intento falló</summary>
+                <p className="text-tf-micro mt-1 font-mono break-all">{record.error_detail}</p>
               </details>
             )}
           </div>
@@ -334,11 +328,11 @@ export function TenderFactSheetPanel({
             )}
             {record.status === "needs_review" && (
               <Aviso tone="warning" role="note">
-                Pueden faltar datos: la lectura del pliego quedó incompleta, o se descartaron muchos campos sin
-                una cita verificable. Cada cita visible sigue vinculada a su documento y página.
+                Pueden faltar datos: la lectura del pliego quedó incompleta, o se descartaron muchos campos sin una cita
+                verificable. Cada cita visible sigue vinculada a su documento y página.
               </Aviso>
             )}
-            <div className="tf-tnum flex flex-wrap gap-x-5 gap-y-1 text-tf-meta text-muted-foreground">
+            <div className="tf-tnum text-tf-meta text-muted-foreground flex flex-wrap gap-x-5 gap-y-1">
               <span>{record.field_count} campos con evidencia</span>
               <span>{record.evidence_count} citas verificables</span>
               <span>Versión {record.extraction_version}</span>
@@ -363,15 +357,10 @@ export function TenderFactSheetPanel({
                 </section>
               ) : null;
             })}
-            <div className="flex items-center justify-between border-t border-divider pt-4">
+            <div className="border-divider flex items-center justify-between border-t pt-4">
               {/* El de la ficha servida: en una republicación, el expediente original. */}
               <FeedbackButtons modo="ficha" licitacionId={record.licitacion_id} />
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void requestExtraction()}
-                disabled={extracting}
-              >
+              <Button variant="outline" size="sm" onClick={() => void requestExtraction()} disabled={extracting}>
                 {extracting && <Loader2 className="animate-spin" aria-hidden="true" />}
                 {extracting ? "Extrayendo…" : "Reprocesar"}
               </Button>

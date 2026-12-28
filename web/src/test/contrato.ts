@@ -27,6 +27,9 @@ export function respuestaDeContrato<P extends ApiGetPath>(ruta: P): ApiGetResult
     (f) => f.method === "GET" && f.path === ruta && f.kind === "response" && f.status === "200",
   );
   if (!entrada) throw new Error(`No hay fixture de contrato para GET ${ruta} (test/fixtures/manifest.json)`);
-  const texto = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "fixtures", entrada.fixture), "utf8");
+  const texto = readFileSync(
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "fixtures", entrada.fixture),
+    "utf8",
+  );
   return JSON.parse(texto) as ApiGetResult<P>;
 }

@@ -16,11 +16,9 @@ import type { ScoringSignals } from "@/hooks/use-radar";
 const SIGNAL_WARNINGS: Record<string, string> = {
   competencia: "sin histórico de competencia: esa dimensión puntúa neutra",
   margen: "sin predicción de baja: esa dimensión puntúa neutra",
-  percentiles:
-    "el importe se compara contra el histórico completo, no contra el mercado abierto",
+  percentiles: "el importe se compara contra el histórico completo, no contra el mercado abierto",
   perfil: "no se pudo cargar tu perfil: el orden usa temporalmente los pesos globales",
-  anulacion:
-    "no se pudo leer la tasa de anulación por órgano: ningún expediente lleva esa penalización",
+  anulacion: "no se pudo leer la tasa de anulación por órgano: ningún expediente lleva esa penalización",
 };
 
 function signalWarnings(signals: ScoringSignals | null | undefined): string[] {
@@ -57,7 +55,7 @@ export function RadarAvisoSenales({ signals }: { signals: ScoringSignals | null 
         type="button"
         aria-expanded={entero}
         onClick={() => setEntero((valor) => !valor)}
-        className="mt-0.5 block cursor-pointer font-medium text-primary md:hidden"
+        className="text-primary mt-0.5 block cursor-pointer font-medium md:hidden"
       >
         {entero ? "Ver menos" : "Ver entero"}
       </button>

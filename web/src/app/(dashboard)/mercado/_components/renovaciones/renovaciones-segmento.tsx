@@ -19,7 +19,7 @@ export function RenovacionesSegmento({ segmento }: { segmento: SegmentoRenovacio
   const { propios, alerta, hayFiltros, filtraImporte } = segmento;
   if (!hayFiltros) {
     return (
-      <p className="max-w-[78ch] text-pretty text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground max-w-[78ch] text-pretty">
         Filtra por tecnología, comunidad o importe y podrás pedir que te avisemos, con meses de margen, cuando venza un
         contrato de ese segmento.
       </p>
@@ -53,7 +53,7 @@ export function RenovacionesSegmento({ segmento }: { segmento: SegmentoRenovacio
           </Button>
         )}
       </div>
-      <p className="max-w-[78ch] text-pretty text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground max-w-[78ch] text-pretty">
         {alerta.href && "Crea una regla que avisa de los contratos que vencen y de las licitaciones nuevas. "}
         {alerta.sinGuardar.length > 0 &&
           `Una regla no guarda ${alerta.sinGuardar.map((f) => `«${f}»`).join(", ")}: ${

@@ -1,11 +1,6 @@
 {
   "q": "mantenimiento sap",
-  "tipos_buscados": [
-    "expediente",
-    "empresa",
-    "organo",
-    "oportunidad"
-  ],
+  "tipos_buscados": ["expediente", "empresa", "organo", "oportunidad"],
   "sin_busqueda": null,
   "por_tipo": {
     "expediente": 1,

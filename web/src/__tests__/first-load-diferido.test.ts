@@ -149,14 +149,7 @@ describe("First Load del dashboard: lo que se carga al usarse", LENTO, () => {
   it("/oportunidades/[id] no carga zod, los editores de celda, el Select del kit ni el cierre asistido con su diálogo", async () => {
     const cargados = await cargadosAlImportar(
       () => import("@/app/(dashboard)/oportunidades/[id]/_components/ficha-view"),
-      [
-        "zod",
-        "react-hook-form",
-        "recharts",
-        "ui/select (Radix Select)",
-        "adjudicacion-detectada",
-        "Radix Dialog",
-      ],
+      ["zod", "react-hook-form", "recharts", "ui/select (Radix Select)", "adjudicacion-detectada", "Radix Dialog"],
     );
     expect(cargados).toEqual([]);
   });

@@ -53,7 +53,13 @@ describe("semanaEnCarriles", () => {
 describe("diasDeLaSemana", () => {
   it("da hoy y los siete días siguientes, cada uno con lo que vence ese día", () => {
     const dias = diasDeLaSemana(
-      [item("V", "vencida", -1), item("H", "hoy", 0), item("D1", "semana", 1), item("D1b", "semana", 1), item("D7", "semana", 7)],
+      [
+        item("V", "vencida", -1),
+        item("H", "hoy", 0),
+        item("D1", "semana", 1),
+        item("D1b", "semana", 1),
+        item("D7", "semana", 7),
+      ],
       hoy,
     );
     expect(dias.map((d) => `${d.etiqueta} ${d.numero}:${d.n}`)).toEqual([

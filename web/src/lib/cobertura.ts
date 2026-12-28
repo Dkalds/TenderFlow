@@ -110,9 +110,6 @@ export function celdaSaludPorPct(
  * como el más disputado de todos—. Esta función existe para que el sitio
  * correcto sea también el más corto de escribir.
  */
-export function valorOEmpty(
-  valor: number | null | undefined,
-  formatear: (n: number) => string,
-): string {
+export function valorOEmpty(valor: number | null | undefined, formatear: (n: number) => string): string {
   return valor == null ? EMPTY : formatear(valor);
 }

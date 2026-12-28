@@ -34,42 +34,21 @@ interface GeoPieEntry {
 
 /* ── Exported chart components ─────────────────────────────────── */
 
-export function GeografiaBarChart({
-  data,
-  onSelect,
-}: {
-  data: GeoBarEntry[];
-  onSelect?: (ccaa: string) => void;
-}) {
+export function GeografiaBarChart({ data, onSelect }: { data: GeoBarEntry[]; onSelect?: (ccaa: string) => void }) {
   return (
     <ChartErrorBoundary>
-      <ResponsiveContainer
-        width="100%"
-        height={Math.max(300, data.length * 30)}
-      >
-        <BarChart accessibilityLayer
+      <ResponsiveContainer width="100%" height={Math.max(300, data.length * 30)}>
+        <BarChart
+          accessibilityLayer
           data={data}
           layout="vertical"
           margin={{ left: 120 }}
           className={onSelect ? "cursor-pointer" : undefined}
         >
-          <CartesianGrid
-            strokeDasharray="3 3"
-            className="stroke-border"
-          />
+          <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
           <XAxis type="number" tick={{ fontSize: 12 }} />
-          <YAxis
-            dataKey="ccaa"
-            type="category"
-            width={120}
-            tick={{ fontSize: 12 }}
-          />
-          <Tooltip
-            formatter={(value) => [
-              formatNumber(value as number),
-              "Licitaciones",
-            ]}
-          />
+          <YAxis dataKey="ccaa" type="category" width={120} tick={{ fontSize: 12 }} />
+          <Tooltip formatter={(value) => [formatNumber(value as number), "Licitaciones"]} />
           <Bar
             dataKey="count"
             fill={CHART_SERIES[0]}
@@ -86,13 +65,7 @@ export function GeografiaBarChart({
   );
 }
 
-export function GeografiaPieChart({
-  data,
-  onSelect,
-}: {
-  data: GeoPieEntry[];
-  onSelect?: (ccaa: string) => void;
-}) {
+export function GeografiaPieChart({ data, onSelect }: { data: GeoPieEntry[]; onSelect?: (ccaa: string) => void }) {
   return (
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={400}>
@@ -109,27 +82,16 @@ export function GeografiaPieChart({
               const ccaa = chartClickField(entry, "ccaa");
               if (ccaa) onSelect(ccaa);
             }}
-            label={({
-              name,
-              percent,
-            }: {
-              name?: string;
-              percent?: number;
-            }) =>
+            label={({ name, percent }: { name?: string; percent?: number }) =>
               `${name ?? ""} (${formatPercent((percent ?? 0) * 100)})`
             }
             labelLine={{ strokeWidth: 1 }}
           >
             {data.map((_, idx) => (
-              <Cell
-                key={idx}
-                fill={getSeriesColor(idx)}
-              />
+              <Cell key={idx} fill={getSeriesColor(idx)} />
             ))}
           </Pie>
-          <Tooltip
-            formatter={(value) => formatCurrency(value as number)}
-          />
+          <Tooltip formatter={(value) => formatCurrency(value as number)} />
           <Legend />
         </PieChart>
       </ResponsiveContainer>

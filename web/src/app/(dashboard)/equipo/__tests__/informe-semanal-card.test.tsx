@@ -33,10 +33,7 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
   apiGet: vi.fn(),
 }));
 
-import {
-  InformeSemanalCard,
-  proximaEntrega,
-} from "@/app/(dashboard)/equipo/_components/informe-semanal-card";
+import { InformeSemanalCard, proximaEntrega } from "@/app/(dashboard)/equipo/_components/informe-semanal-card";
 import { DIAS } from "@/hooks/use-report-schedule";
 import { aHorarioLocal, aHorarioUtc } from "@/app/(dashboard)/equipo/_lib/horario-informe";
 
@@ -145,11 +142,12 @@ describe("InformeSemanalCard", () => {
     fireEvent.click(guardar);
 
     await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(1));
-    expect(apiMutate).toHaveBeenCalledWith(
-      "PUT",
-      "/api/v1/organizations/7/report-schedule",
-      { activo: true, dia_semana: 0, hora_utc: 7, destinatarios: null },
-    );
+    expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/organizations/7/report-schedule", {
+      activo: true,
+      dia_semana: 0,
+      hora_utc: 7,
+      destinatarios: null,
+    });
     await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
   });
 

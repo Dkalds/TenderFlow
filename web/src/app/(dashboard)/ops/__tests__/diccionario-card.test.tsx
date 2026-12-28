@@ -44,7 +44,7 @@ function montar(diccionario: unknown = TABLA) {
       );
     }
     if (url.includes("/impacto")) {
-      return Promise.resolve(jsonResponse({ keyword: "fiori", dias: 90, expedientes_nuevos: 42000}));
+      return Promise.resolve(jsonResponse({ keyword: "fiori", dias: 90, expedientes_nuevos: 42000 }));
     }
     if (url.includes("/sembrar")) return Promise.resolve(jsonResponse({ status: "ok" }));
     if (callMethod(call) === "PUT") {
@@ -61,8 +61,7 @@ function montar(diccionario: unknown = TABLA) {
   return fetchMock;
 }
 
-const escrituras = (fetchMock: ReturnType<typeof vi.fn>) =>
-  fetchMock.mock.calls.filter((c) => callMethod(c) !== "GET");
+const escrituras = (fetchMock: ReturnType<typeof vi.fn>) => fetchMock.mock.calls.filter((c) => callMethod(c) !== "GET");
 
 afterEach(() => {
   cleanup();
@@ -84,7 +83,9 @@ describe("DiccionarioCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ver impacto" }));
 
     expect(
-      await screen.findByText(/«fiori» aparece en 42\.000 expedientes guardados sin tecnología, de los últimos 90 días/),
+      await screen.findByText(
+        /«fiori» aparece en 42\.000 expedientes guardados sin tecnología, de los últimos 90 días/,
+      ),
     ).toBeInTheDocument();
     // La cifra no es el total de lo que entraría, y el aviso no lo calla.
     expect(screen.getByText(/Faltan los que hoy se descartan al entrar/)).toBeInTheDocument();

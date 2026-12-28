@@ -74,13 +74,11 @@ function FichaLotes({
           <p className="text-tf-body text-muted-foreground text-pretty">{vacio}</p>
         )
       ) : (
-        <ul className="divide-y divide-divider overflow-hidden rounded-xl border border-divider">
+        <ul className="divide-divider border-divider divide-y overflow-hidden rounded-xl border">
           {lotes.map((lote, i) => (
             <li key={`${lote.numero}-${i}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 py-2">
-              {lote.numero && (
-                <span className="font-mono text-tf-micro text-muted-foreground">Lote {lote.numero}</span>
-              )}
-              <span className="min-w-0 flex-[1_1_240px] text-tf-body">{lote.titulo ?? "Sin título publicado"}</span>
+              {lote.numero && <span className="text-tf-micro text-muted-foreground font-mono">Lote {lote.numero}</span>}
+              <span className="text-tf-body min-w-0 flex-[1_1_240px]">{lote.titulo ?? "Sin título publicado"}</span>
               {lote.importe != null && (
                 <span className="tf-tnum text-tf-meta font-semibold">{formatCurrency(lote.importe)}</span>
               )}
@@ -157,7 +155,7 @@ function ApartadoDelPliego({
       ) : lineas.length === 0 ? (
         <p className="text-tf-body text-muted-foreground text-pretty">{pliego.falta}</p>
       ) : (
-        <ul className="divide-y divide-divider overflow-hidden rounded-xl border border-divider">
+        <ul className="divide-divider border-divider divide-y overflow-hidden rounded-xl border">
           {lineas.map((linea, i) => (
             <li key={i} className="flex items-start justify-between gap-3 px-3 py-2">
               <div className="min-w-0">
@@ -207,11 +205,7 @@ export function FichaRequisitos({ licitacion: l, as = "h3" }: { licitacion: Lici
         <FichaLotes
           lotes={lotes}
           vacio={
-            isPending || pliego.isPending
-              ? null
-              : leidos
-                ? "Un solo contrato, sin división en lotes."
-                : pliego.falta
+            isPending || pliego.isPending ? null : leidos ? "Un solo contrato, sin división en lotes." : pliego.falta
           }
           hint={lotes === delPliego ? pliego.origen : undefined}
           as={as}

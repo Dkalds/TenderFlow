@@ -38,6 +38,14 @@ describe("documentosNuevos", () => {
   });
 
   it("ignora fechas ausentes o ilegibles", () => {
-    expect(documentosNuevos([{ id: 1, created_at: null }, { id: 2, created_at: "x" }], AHORA).size).toBe(0);
+    expect(
+      documentosNuevos(
+        [
+          { id: 1, created_at: null },
+          { id: 2, created_at: "x" },
+        ],
+        AHORA,
+      ).size,
+    ).toBe(0);
   });
 });

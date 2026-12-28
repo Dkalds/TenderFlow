@@ -101,9 +101,7 @@ export function useDetalleTeclado({
 
   // La fila del cursor se mantiene a la vista al recorrer con teclado.
   useEffect(() => {
-    document
-      .querySelector<HTMLElement>('[data-detalle-row="cursor"]')
-      ?.scrollIntoView({ block: "nearest" });
+    document.querySelector<HTMLElement>('[data-detalle-row="cursor"]')?.scrollIntoView({ block: "nearest" });
   }, [cursor]);
 
   return { cursor, setCursor };

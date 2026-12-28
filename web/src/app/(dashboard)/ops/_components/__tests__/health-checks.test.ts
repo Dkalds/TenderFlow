@@ -66,13 +66,10 @@ describe("estadoComponente", () => {
     expect(estadoComponente(valor)).toBe(esperado);
   });
 
-  it.each(["unconfigured", "unknown", "", undefined, null])(
-    "%s no es un fallo: es que no se mide",
-    (valor) => {
-      // Redis sin configurar salía con insignia roja de «Error».
-      expect(estadoComponente(valor)).toBe("sin_dato");
-    },
-  );
+  it.each(["unconfigured", "unknown", "", undefined, null])("%s no es un fallo: es que no se mide", (valor) => {
+    // Redis sin configurar salía con insignia roja de «Error».
+    expect(estadoComponente(valor)).toBe("sin_dato");
+  });
 });
 
 describe("componentesDeSalud", () => {

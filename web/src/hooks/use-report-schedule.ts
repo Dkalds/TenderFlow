@@ -30,23 +30,12 @@ export type ReportSchedule = Schemas["ReportScheduleOut"];
  * la del `CHECK` de v132 — **no** la de `Date.getDay()`, donde 0 es domingo.
  * Se escribe una vez aquí para que ninguna pantalla la reinvente al revés.
  */
-export const DIAS = [
-  "lunes",
-  "martes",
-  "miércoles",
-  "jueves",
-  "viernes",
-  "sábado",
-  "domingo",
-] as const;
+export const DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"] as const;
 
 export function useReportSchedule(organizationId: OrganizacionActiva) {
   return useQuery({
     queryKey: reportScheduleKeys.detail(organizationId),
-    queryFn: () =>
-      fetchWithAuth<ReportSchedule>(
-        `/api/v1/organizations/${organizationId}/report-schedule`,
-      ),
+    queryFn: () => fetchWithAuth<ReportSchedule>(`/api/v1/organizations/${organizationId}/report-schedule`),
     enabled: organizationId != null,
     staleTime: 60_000,
     // Un 403 aquí es lo normal para quien no es owner ni admin: la tarjeta se
@@ -63,11 +52,7 @@ export function useGuardarReportSchedule(organizationId: OrganizacionActiva) {
   return useMutation({
     meta: { errorTitle: "No se pudo guardar el informe semanal" },
     mutationFn: (cambios: GuardarProgramacion) =>
-      apiMutate<ReportSchedule>(
-        "PUT",
-        `/api/v1/organizations/${organizationId}/report-schedule`,
-        cambios,
-      ),
+      apiMutate<ReportSchedule>("PUT", `/api/v1/organizations/${organizationId}/report-schedule`, cambios),
     onSuccess: (programacion) => {
       // La respuesta ES la fila guardada, con `ultimo_envio_at` incluido: se
       // escribe en caché en vez de invalidar para que el panel de diagnóstico

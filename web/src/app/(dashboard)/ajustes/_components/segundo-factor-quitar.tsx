@@ -32,7 +32,7 @@ export function SegundoFactorQuitar() {
   return (
     <Panel tono="danger">
       <PanelTitle title="Desactivar la verificación en dos pasos" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mb-3">
         Tu cuenta volverá a abrirse solo con la contraseña. Para confirmarlo, escribe el código que te da la app o uno
         de tus códigos de recuperación, que quedará gastado.
       </p>

@@ -125,7 +125,5 @@ export function cuerpoDe(filas: readonly FilaCoste[]): LineaIn[] {
 
 /** Para saber si hay cambios sin guardar, y si lo guardado cambió por debajo. */
 export function huella(filas: readonly FilaCoste[]): string {
-  return JSON.stringify(
-    filas.map((f) => [f.forma, f.categoria, f.concepto, f.cantidad, f.coste, f.porcentaje]),
-  );
+  return JSON.stringify(filas.map((f) => [f.forma, f.categoria, f.concepto, f.cantidad, f.coste, f.porcentaje]));
 }

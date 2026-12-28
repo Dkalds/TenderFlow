@@ -15,13 +15,7 @@ import type { Pursuit } from "@/hooks/use-pursuits";
  * guardan la clave del documento, no su nombre: el nombre sale del kit, que la
  * ficha ya tiene en caché (`PrecargaFicha`), así que no añade petición.
  */
-export function HistorialFicha({
-  pursuit,
-  miembros,
-}: {
-  pursuit: Pursuit;
-  miembros: readonly ActorConocido[];
-}) {
+export function HistorialFicha({ pursuit, miembros }: { pursuit: Pursuit; miembros: readonly ActorConocido[] }) {
   const kit = usePursuitKit(pursuit.id);
   const kitNombres = React.useMemo(
     () => new Map((kit.data?.items ?? []).map((item) => [item.clave, item.nombre])),

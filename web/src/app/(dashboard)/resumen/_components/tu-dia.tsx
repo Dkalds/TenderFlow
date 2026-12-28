@@ -82,19 +82,19 @@ function DiaDeLaSemana({ dia }: { dia: DiaSemana }) {
         !dia.hoy && dia.findeSemana && "bg-muted/40",
       )}
     >
-      <span className={cn(ROTULO_DATO, dia.hoy && "font-semibold text-primary")}>{dia.etiqueta}</span>
+      <span className={cn(ROTULO_DATO, dia.hoy && "text-primary font-semibold")}>{dia.etiqueta}</span>
       <span className="tf-tnum text-tf-body font-semibold">{dia.numero}</span>
       <span className="sr-only">: {dia.n === 1 ? "1 compromiso" : `${formatNumber(dia.n)} compromisos`}</span>
       <span aria-hidden="true" className="mt-1 flex h-2 items-center gap-0.5">
         {visibles === 0 ? (
-          <span className="h-px w-3 rounded-full bg-divider" />
+          <span className="bg-divider h-px w-3 rounded-full" />
         ) : (
           Array.from({ length: visibles }, (_, indice) => (
-            <span key={indice} className="h-1.5 w-1.5 rounded-full bg-primary" />
+            <span key={indice} className="bg-primary h-1.5 w-1.5 rounded-full" />
           ))
         )}
         {dia.n > visibles && (
-          <span className="tf-tnum text-tf-micro font-medium text-muted-foreground">+{dia.n - visibles}</span>
+          <span className="tf-tnum text-tf-micro text-muted-foreground font-medium">+{dia.n - visibles}</span>
         )}
       </span>
     </li>
@@ -139,8 +139,7 @@ export function TuDia() {
     sinAccion: franja?.sin_paso ?? kpis.sin_proxima_accion,
   };
   const pasados = franja?.plazo_pasado ?? 0;
-  const recortada =
-    data?.pursuits_truncados || data?.tareas_truncadas || data?.senales_truncadas;
+  const recortada = data?.pursuits_truncados || data?.tareas_truncadas || data?.senales_truncadas;
   const semanaVacia = !isPending && urgentes.length === 0;
   // Sin nada que hacer, «Tu día» es una frase: dos ceros en caja y ocho días
   // con una raya decían lo mismo que esa frase, en seis veces el alto.
@@ -191,15 +190,11 @@ export function TuDia() {
         {error ? (
           // Un solo aviso por fallo (D6): el toast lo calla el `meta` de la
           // consulta, que vive en `usePipelineAgenda` (`hooks/use-pursuits.ts`).
-          <PanelError
-            title="No se pudo cargar tu agenda"
-            error={error}
-            onRetry={() => void refetch()}
-          />
+          <PanelError title="No se pudo cargar tu agenda" error={error} onRetry={() => void refetch()} />
         ) : nadaPendiente ? (
           <p className="text-tf-body text-muted-foreground">
-            <span className="font-medium text-foreground">Nada pendiente esta semana.</span> Sin Go/No-Go por
-            decidir, sin oportunidades sin próximo paso y sin plazos en los próximos 7 días.{" "}
+            <span className="text-foreground font-medium">Nada pendiente esta semana.</span> Sin Go/No-Go por decidir,
+            sin oportunidades sin próximo paso y sin plazos en los próximos 7 días.{" "}
             <EnlaceIr href="/radar">Buscar oportunidades en el Radar</EnlaceIr>
           </p>
         ) : (
@@ -236,14 +231,14 @@ export function TuDia() {
               {/* El recuento de la semana va escrito: los puntos sitúan, la
                   línea dice cuánto y cuánto dinero hay en juego. */}
               <p className="text-tf-meta text-muted-foreground">
-                {semanaVacia && <span className="font-medium text-foreground">Nada vence esta semana. </span>}
+                {semanaVacia && <span className="text-foreground font-medium">Nada vence esta semana. </span>}
                 {cifras ? (
                   <span className="tf-tnum">
-                    {cifras.plazos === 1 ? "1 oferta" : `${formatNumber(cifras.plazos)} ofertas`} por presentar en 7 días
+                    {cifras.plazos === 1 ? "1 oferta" : `${formatNumber(cifras.plazos)} ofertas`} por presentar en 7
+                    días
                     {cifras.plazos > 0 && ` (${formatCompactCurrency(cifras.plazosImporte)} en juego)`}
                     {" · "}
-                    {cifras.acciones === 1 ? "1 acción" : `${formatNumber(cifras.acciones)} acciones`} hoy o
-                    vencidas
+                    {cifras.acciones === 1 ? "1 acción" : `${formatNumber(cifras.acciones)} acciones`} hoy o vencidas
                   </span>
                 ) : (
                   semanaVacia && "Aquí salen los plazos, las tareas y las renovaciones de los próximos siete días."
@@ -281,8 +276,7 @@ export function TuDia() {
                 silenciosamente bajos se leen como «no tengo trabajo». */}
             {recortada && (
               <Aviso tone="warning">
-                Hay más compromisos de los que caben en la lista: los contadores solo cuentan los que
-                aparecen.
+                Hay más compromisos de los que caben en la lista: los contadores solo cuentan los que aparecen.
               </Aviso>
             )}
 

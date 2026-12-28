@@ -58,13 +58,13 @@ function IndiceDeSecciones() {
   return (
     <nav
       aria-label="Secciones de la ficha"
-      className="tf-glass-strong sticky top-0 z-10 -mx-1 flex gap-1 overflow-x-auto rounded-md border border-divider p-1 [scrollbar-width:none]"
+      className="tf-glass-strong border-divider sticky top-0 z-10 -mx-1 flex [scrollbar-width:none] gap-1 overflow-x-auto rounded-md border p-1"
     >
       {SECCIONES.map((seccion) => (
         <a
           key={seccion.id}
           href={`#${seccion.id}`}
-          className="flex-none rounded-md px-2.5 py-1 text-tf-meta font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          className="text-tf-meta text-muted-foreground hover:bg-secondary hover:text-foreground flex-none rounded-md px-2.5 py-1 font-medium transition-colors"
         >
           {seccion.label}
         </a>
@@ -95,10 +95,7 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
   const idFicha = React.useId();
 
   return (
-    <article
-      aria-labelledby={idTitulo}
-      className="mx-auto flex w-full max-w-[1360px] flex-col gap-5 px-4 py-5 md:px-6"
-    >
+    <article aria-labelledby={idTitulo} className="mx-auto flex w-full max-w-[1360px] flex-col gap-5 px-4 py-5 md:px-6">
       <header className="flex flex-col gap-2">
         <FichaEstado licitacion={l} />
         <h2 id={idTitulo} className="font-display text-tf-title font-semibold text-pretty">

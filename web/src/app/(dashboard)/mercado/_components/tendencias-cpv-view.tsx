@@ -9,11 +9,7 @@
 import { PanelError } from "@/components/console/panel";
 
 import { useTendenciasCpvView } from "../_hooks/use-tendencias-cpv-view";
-import {
-  TendenciasCpvForecast,
-  TendenciasCpvSeries,
-  TendenciasCpvTop,
-} from "./tendencias-cpv-graficos";
+import { TendenciasCpvForecast, TendenciasCpvSeries, TendenciasCpvTop } from "./tendencias-cpv-graficos";
 import { TendenciasCpvSelector } from "./tendencias-cpv-selector";
 import { TendenciasCpvTabla } from "./tendencias-cpv-tabla";
 import { TitularVista } from "./titular-vista";

@@ -35,8 +35,8 @@ export function AgendaSenal({
       <p className="text-tf-meta">
         {item.rule_nombre ? (
           <>
-            La trajo tu regla <strong className="font-semibold">«{truncate(item.rule_nombre, 48)}»</strong>{" "}
-            de Mi Watchlist, y todavía no la has triado.
+            La trajo tu regla <strong className="font-semibold">«{truncate(item.rule_nombre, 48)}»</strong> de Mi
+            Watchlist, y todavía no la has triado.
           </>
         ) : (
           <>Coincide con una de tus reglas de Mi Watchlist y todavía no la has triado. {EMPTY}</>
@@ -49,7 +49,7 @@ export function AgendaSenal({
           variant="outline"
           size="sm"
           onClick={onSeguir}
-          className="flex-1 border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary"
+          className="border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary flex-1"
         >
           Seguir
         </Button>

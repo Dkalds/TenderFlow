@@ -97,11 +97,7 @@ export function useRenovaciones() {
     else actuales.delete(PARAM_BUSQUEDA);
     reemplazarQuery(actuales);
   }, []);
-  const { valor: empresaSearch, cambiar: setEmpresaSearch } = useValorDiferido(
-    urlBusqueda,
-    escribirBusquedaUrl,
-    300,
-  );
+  const { valor: empresaSearch, cambiar: setEmpresaSearch } = useValorDiferido(urlBusqueda, escribirBusquedaUrl, 300);
 
   // Anticipar: abre un pursuit sobre el contrato que vence, antes de que la
   // relicitación se publique. Mismo flujo de creación que el Radar; la Agenda

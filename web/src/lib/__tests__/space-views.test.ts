@@ -11,9 +11,7 @@ import {
 } from "@/lib/space-views";
 
 const allViews = (): [string, SpaceView][] =>
-  Object.entries(SPACE_VIEWS).flatMap(([slug, views]) =>
-    views.map((view) => [slug, view] as [string, SpaceView]),
-  );
+  Object.entries(SPACE_VIEWS).flatMap(([slug, views]) => views.map((view) => [slug, view] as [string, SpaceView]));
 
 describe("SPACE_VIEWS", () => {
   it("cubre los espacios multivista con su recuento", () => {
@@ -41,17 +39,8 @@ describe("SPACE_VIEWS", () => {
     expect(SPACE_VIEWS.mercado).toHaveLength(9);
     // 2026-10: Empresas deja de ser espacio y sus dos vistas pasan a
     // Competencia, detrás de las dos de siempre.
-    expect(SPACE_VIEWS.competencia.map((view) => view.key)).toEqual([
-      "competidores",
-      "utes",
-      "empresas",
-      "revision",
-    ]);
-    expect(SPACE_VIEWS.oportunidades.map((view) => view.key)).toEqual([
-      "tablero",
-      "cartera",
-      "rendimiento",
-    ]);
+    expect(SPACE_VIEWS.competencia.map((view) => view.key)).toEqual(["competidores", "utes", "empresas", "revision"]);
+    expect(SPACE_VIEWS.oportunidades.map((view) => view.key)).toEqual(["tablero", "cartera", "rendimiento"]);
     expect(SPACE_VIEWS["mi-pipeline"].map((view) => view.key)).toEqual(["agenda"]);
     // Reagrupación 2026-10: Ops pasa de seis vistas a cinco. Entra
     // `ejecuciones` y `flags` y `webhooks` se funden en `administracion`
@@ -215,8 +204,7 @@ describe("legacyRedirects", () => {
       BUILT_SPACE_ROUTES.includes(slug) ? vistas.filter((vista) => vista.from) : [],
     ).length;
     const esperados =
-      allViews().filter(([slug, view]) => view.from && BUILT_SPACE_ROUTES.includes(slug)).length +
-      fusionadas;
+      allViews().filter(([slug, view]) => view.from && BUILT_SPACE_ROUTES.includes(slug)).length + fusionadas;
     expect(redirects).toHaveLength(esperados);
     expect(redirects).toContainEqual({
       source: "/tendencias",

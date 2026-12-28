@@ -56,9 +56,7 @@ export function useTenderFactSheet(licitacionId: string | null) {
   return useQuery({
     queryKey: fichaKeys.detail(licitacionId ?? ""),
     queryFn: () =>
-      fetchWithAuth<TenderFactSheetRecord>(
-        `/api/v1/licitaciones/${encodeURIComponent(licitacionId!)}/ficha-pliego`,
-      ),
+      fetchWithAuth<TenderFactSheetRecord>(`/api/v1/licitaciones/${encodeURIComponent(licitacionId!)}/ficha-pliego`),
     enabled: Boolean(licitacionId),
     // A missing sheet is expected before the first explicit extraction, not an
     // application error.  The component renders that state as an actionable CTA.
@@ -76,9 +74,7 @@ export function useFactSheetDocumentos(licitacionId: string) {
   return useQuery({
     queryKey: documentosKeys.byLicitacion(licitacionId),
     queryFn: () =>
-      fetchWithAuth<DocumentosResult>(
-        `/api/v1/licitaciones/${encodeURIComponent(licitacionId)}/documentos`,
-      ),
+      fetchWithAuth<DocumentosResult>(`/api/v1/licitaciones/${encodeURIComponent(licitacionId)}/documentos`),
     enabled: Boolean(licitacionId),
     staleTime: 5 * 60 * 1000,
   });

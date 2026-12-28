@@ -31,11 +31,11 @@ function movimiento(item: ScoringPreviewItem, tope: number): string | null {
 function Fila({ item, tope }: { item: ScoringPreviewItem; tope: number }) {
   const salto = movimiento(item, tope);
   return (
-    <li className="flex items-baseline gap-3 border-b border-divider py-2 last:border-0">
-      <span className="tf-tnum w-5 flex-none text-right text-tf-meta text-muted-foreground">{item.posicion}</span>
+    <li className="border-divider flex items-baseline gap-3 border-b py-2 last:border-0">
+      <span className="tf-tnum text-tf-meta text-muted-foreground w-5 flex-none text-right">{item.posicion}</span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-tf-body font-medium">{item.titulo ?? "Sin título"}</p>
-        <p className="truncate text-tf-meta text-muted-foreground">
+        <p className="text-tf-body truncate font-medium">{item.titulo ?? "Sin título"}</p>
+        <p className="text-tf-meta text-muted-foreground truncate">
           {[item.organo_contratacion, item.importe != null ? formatCurrency(item.importe) : null]
             .filter(Boolean)
             .join(" · ") || "Sin órgano ni importe"}
@@ -131,7 +131,7 @@ export function VistaPreviaCard({
               </p>
               <ul className="mt-1 space-y-1">
                 {salen.map((item) => (
-                  <li key={item.id_externo} className="flex items-baseline gap-2 text-tf-meta text-muted-foreground">
+                  <li key={item.id_externo} className="text-tf-meta text-muted-foreground flex items-baseline gap-2">
                     <span className="min-w-0 flex-1 truncate">{item.titulo ?? "Sin título"}</span>
                     <span className="tf-tnum flex-none">
                       de la {item.posicion_actual}.ª a la {item.posicion}.ª

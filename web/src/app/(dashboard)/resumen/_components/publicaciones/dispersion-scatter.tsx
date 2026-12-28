@@ -11,16 +11,7 @@
  */
 
 import { abrirFicha } from "@/components/ficha/enlace-ficha";
-import {
-  CartesianGrid,
-  Cell,
-  ResponsiveContainer,
-  Scatter,
-  ScatterChart,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { CartesianGrid, Cell, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 import { PanelEmpty } from "@/components/console/panel";
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { estadoLabel } from "@/lib/estados";
@@ -47,7 +38,6 @@ export function DispersionScatter({
   sinImporte,
   ventana,
 }: DispersionScatterProps) {
-
   if (puntos.length === 0) {
     return (
       <PanelEmpty
@@ -98,7 +88,7 @@ export function DispersionScatter({
                     if (!payload?.[0]) return null;
                     const punto = payload[0].payload as PuntoScatter;
                     return (
-                      <div className="rounded-md border border-border bg-popover p-2 text-tf-meta shadow-md">
+                      <div className="border-border bg-popover text-tf-meta rounded-md border p-2 shadow-md">
                         <p className="font-medium">{truncate(punto.titulo, 50)}</p>
                         <p className="tf-tnum">{formatCurrency(punto.y)}</p>
                         <p className="text-muted-foreground">{estadoLabel(punto.estado)}</p>
@@ -130,27 +120,22 @@ export function DispersionScatter({
       <ul className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
         {leyenda.map(([codigo, color]) => (
           <li key={codigo} className="flex items-center gap-1.5">
-            <span
-              className="h-2 w-2 flex-none rounded-full"
-              style={{ background: color }}
-              aria-hidden="true"
-            />
+            <span className="h-2 w-2 flex-none rounded-full" style={{ background: color }} aria-hidden="true" />
             <span className="text-tf-micro text-muted-foreground">{estadoLabel(codigo)}</span>
           </li>
         ))}
       </ul>
 
-      <p className="mt-2 text-tf-micro text-muted-foreground">
+      <p className="text-tf-micro text-muted-foreground mt-2">
         {muestreado ? (
           <>
             Muestra de <strong className="font-semibold">{formatNumber(puntos.length)}</strong> de{" "}
-            {formatNumber(totalVentana)} publicaciones, repartida por toda la ventana {ventana}: se
-            dibujan como mucho {formatNumber(TIMELINE_MAX)} puntos.
+            {formatNumber(totalVentana)} publicaciones, repartida por toda la ventana {ventana}: se dibujan como mucho{" "}
+            {formatNumber(TIMELINE_MAX)} puntos.
           </>
         ) : (
           <>
-            Las {formatNumber(totalVentana || puntos.length)} publicaciones {ventana}, sin
-            recortar.
+            Las {formatNumber(totalVentana || puntos.length)} publicaciones {ventana}, sin recortar.
           </>
         )}
         {sinImporte > 0

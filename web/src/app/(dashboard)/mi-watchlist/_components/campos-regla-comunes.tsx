@@ -15,13 +15,7 @@
 import type * as React from "react";
 import { Field, ariaDeField } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { FREQ_NOTE, FREQ_OPTIONS, ccaaLabel, esDeLaComunidad } from "../_hooks/watchlist-rule-options";
 import type { Frequency, ProvinciaDeFiltro } from "../_hooks/watchlist-rule-types";
@@ -153,10 +147,7 @@ export function CampoCcaa({
 }) {
   return (
     <Field label="Comunidad autónoma" htmlFor={id}>
-      <Select
-        value={value || TODAS_CCAA}
-        onValueChange={(v) => onValueChange(v === TODAS_CCAA ? "" : v)}
-      >
+      <Select value={value || TODAS_CCAA} onValueChange={(v) => onValueChange(v === TODAS_CCAA ? "" : v)}>
         <SelectTrigger id={id}>
           <SelectValue placeholder="Todas" />
         </SelectTrigger>

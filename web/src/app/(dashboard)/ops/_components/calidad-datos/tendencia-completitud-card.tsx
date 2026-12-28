@@ -36,9 +36,9 @@ export function TendenciaCompletitudCard({
   return (
     <Panel>
       <PanelTitle title="Tendencia de completitud" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
-        Porcentaje de expedientes con cada campo, por mes de publicación (últimos 12 meses), medido hoy. Una
-        caída desde un mes concreto apunta a un cambio en la fuente.
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        Porcentaje de expedientes con cada campo, por mes de publicación (últimos 12 meses), medido hoy. Una caída desde
+        un mes concreto apunta a un cambio en la fuente.
       </p>
       {isLoading ? (
         <Skeleton className="h-[260px] w-full" />

@@ -3,12 +3,7 @@
 import * as React from "react";
 import { toast } from "@/lib/toast";
 
-import {
-  useDejarDeSeguirCuenta,
-  useRecuperarCuenta,
-  type Cuenta,
-  type CopiaDeCuenta,
-} from "@/hooks/use-cuentas";
+import { useDejarDeSeguirCuenta, useRecuperarCuenta, type Cuenta, type CopiaDeCuenta } from "@/hooks/use-cuentas";
 
 /**
  * Dejar de seguir una cuenta, con «Deshacer» en el aviso.

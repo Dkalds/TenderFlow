@@ -40,9 +40,7 @@ function pistaEstado(estado: EstadoGlobalSalud, componentes: ComponenteSalud[]):
   if (estado === "error") return "La API no responde";
   if (estado === "degradado") {
     const tocados = componentes.filter((c) => c.estado === "aviso" || c.estado === "error");
-    return tocados.length
-      ? `Revisa: ${tocados.map((c) => c.nombre).join(", ")}`
-      : "La API se declara degradada";
+    return tocados.length ? `Revisa: ${tocados.map((c) => c.nombre).join(", ")}` : "La API se declara degradada";
   }
   return undefined;
 }
@@ -83,18 +81,8 @@ export function SaludKpis({ estado, componentes, lastCheck, commit }: SaludKpisP
       />
       <StatCell
         label="Esquema de la base de datos"
-        value={
-          !esquema || esquema.estado === "sin_dato"
-            ? "—"
-            : esquema.estado === "ok"
-              ? "Al día"
-              : "Desalineado"
-        }
-        hint={
-          !esquema || esquema.estado === "sin_dato"
-            ? "sin dato"
-            : (revision(esquema.detalle) ?? esquema.detalle)
-        }
+        value={!esquema || esquema.estado === "sin_dato" ? "—" : esquema.estado === "ok" ? "Al día" : "Desalineado"}
+        hint={!esquema || esquema.estado === "sin_dato" ? "sin dato" : (revision(esquema.detalle) ?? esquema.detalle)}
         tono={esquema && esquema.estado !== "ok" && esquema.estado !== "sin_dato" ? "warning" : undefined}
         loading={cargando}
       />

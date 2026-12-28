@@ -71,7 +71,8 @@ export function ExtraerPliegoBoton({ licitacionId }: { licitacionId: string }) {
   const extraccion = useTenderFactSheetExtraction(licitacionId);
   const extrayendo = extraccion.isStarting || extraccion.running;
   const record = ficha.data;
-  const yaExtraida = record != null && record.facts != null && (record.status === "extracted" || record.status === "needs_review");
+  const yaExtraida =
+    record != null && record.facts != null && (record.status === "extracted" || record.status === "needs_review");
 
   if (!extrayendo && (ficha.isLoading || yaExtraida)) return null;
 

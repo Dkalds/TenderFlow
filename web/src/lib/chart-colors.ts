@@ -83,7 +83,7 @@ export const ESTADO_CHART_COLOR: Record<string, string> = {
   Publicada: "hsl(var(--chart-1))",
   Adjudicada: "hsl(var(--chart-2))",
   Desierta: "hsl(var(--chart-3))",
-  "Evaluación": "hsl(var(--chart-4))",
+  Evaluación: "hsl(var(--chart-4))",
   Anulada: "hsl(var(--chart-5))",
   "En plazo": "hsl(var(--chart-6))",
   Resuelta: "hsl(var(--chart-7))",

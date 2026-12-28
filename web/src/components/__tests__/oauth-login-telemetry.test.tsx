@@ -17,9 +17,7 @@ describe("OAuthLoginTelemetry", () => {
 
     render(<OAuthLoginTelemetry />);
 
-    await waitFor(() =>
-      expect(registrarEvento).toHaveBeenCalledWith("sesion_iniciada", { metodo: "google" }),
-    );
+    await waitFor(() => expect(registrarEvento).toHaveBeenCalledWith("sesion_iniciada", { metodo: "google" }));
     expect(document.cookie).not.toContain("oauth_login=1");
   });
 

@@ -22,10 +22,7 @@ export function ladosDe(cuadrante: Cuadrante, medianaX: number, medianaY: number
  * punto mayor y el menor no queden cortados por el borde ni encima del rótulo
  * de su cuadrante.
  */
-export const HOLGURA_LOG: [(min: number) => number, (max: number) => number] = [
-  (min) => min / 2,
-  (max) => max * 2,
-];
+export const HOLGURA_LOG: [(min: number) => number, (max: number) => number] = [(min) => min / 2, (max) => max * 2];
 
 interface PuntoConEtiqueta {
   etiqueta: string;
@@ -56,8 +53,14 @@ export function sinChoques<T extends PuntoConEtiqueta>(
     const rango = Math.max(...valores) - min || 1;
     return (v: number) => ((v - min) / rango) * largo;
   };
-  const px = escala(sitios.map((s) => s.x), ANCHO);
-  const py = escala(sitios.map((s) => s.y), ALTO);
+  const px = escala(
+    sitios.map((s) => s.x),
+    ANCHO,
+  );
+  const py = escala(
+    sitios.map((s) => s.y),
+    ALTO,
+  );
   const puestas: { desde: number; hasta: number; y: number }[] = [];
   const lado = new Map<number, "derecha" | "izquierda">();
   const turno = puntos.map((_, i) => i).sort((a, b) => Number(puntos[b].seleccionado) - Number(puntos[a].seleccionado));

@@ -44,10 +44,9 @@ const FECHA = fc.option(
 // 5e-324 y 1e21 también tienen que sobrevivir a String() → Number(). Los que
 // no acepta (negativos, infinitos, NaN) no son un ámbito: la lectura los
 // ignora, y lo fija el `describe` del final.
-const IMPORTE = fc.option(
-  fc.oneof(fc.nat(), fc.double({ min: 0, noNaN: true, noDefaultInfinity: true })),
-  { nil: null },
-);
+const IMPORTE = fc.option(fc.oneof(fc.nat(), fc.double({ min: 0, noNaN: true, noDefaultInfinity: true })), {
+  nil: null,
+});
 
 const AMBITO: fc.Arbitrary<FilterValues> = fc.record({
   q: textoUnicode({ maxLength: 30 }),

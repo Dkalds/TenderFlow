@@ -16,7 +16,7 @@ import { EJEMPLOS } from "../_lib/config-storage";
 export function ConsultasDeEjemplo({ onPick }: { onPick: (consulta: string) => void }) {
   return (
     <section aria-labelledby="investigador-ejemplos" className="min-w-0 grow basis-64 py-1.5">
-      <h2 id="investigador-ejemplos" className="mb-2 text-tf-meta font-semibold text-muted-foreground">
+      <h2 id="investigador-ejemplos" className="text-tf-meta text-muted-foreground mb-2 font-semibold">
         Prueba con
       </h2>
       <div className="flex flex-wrap gap-2">
@@ -25,7 +25,7 @@ export function ConsultasDeEjemplo({ onPick }: { onPick: (consulta: string) => v
             key={ejemplo}
             type="button"
             onClick={() => onPick(ejemplo)}
-            className="tf-pressable rounded-md border border-divider bg-card px-3 py-1.5 text-left text-tf-meta hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="tf-pressable border-divider bg-card text-tf-meta hover:bg-primary-hover focus-visible:ring-ring rounded-md border px-3 py-1.5 text-left focus-visible:ring-2 focus-visible:outline-none"
           >
             {ejemplo}
           </button>

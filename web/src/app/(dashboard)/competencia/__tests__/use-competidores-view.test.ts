@@ -38,11 +38,7 @@ const input: CompetidoresViewInput = {
 describe("useCompetidoresView", () => {
   it("expone todas las series de la pantalla", () => {
     const { result } = renderHook(() => useCompetidoresView(input));
-    expect(result.current.ordenados.map((c) => c.nombre)).toEqual([
-      "Acme Sistemas",
-      "Beta Consulting",
-      "Gamma Redes",
-    ]);
+    expect(result.current.ordenados.map((c) => c.nombre)).toEqual(["Acme Sistemas", "Beta Consulting", "Gamma Redes"]);
     expect(result.current.tabla.map((c) => c.count)).toEqual([10, 7, 4]);
     expect(result.current.concentracion.pct).toBe(64);
     expect(result.current.reparto.map((t) => t.nombre)).toEqual([
@@ -66,11 +62,7 @@ describe("useCompetidoresView", () => {
 
   it("la medida activa reordena el ranking y recalcula el titular", () => {
     const { result } = renderHook(() => useCompetidoresView({ ...input, metrica: "count" }));
-    expect(result.current.ordenados.map((c) => c.nombre)).toEqual([
-      "Acme Sistemas",
-      "Gamma Redes",
-      "Beta Consulting",
-    ]);
+    expect(result.current.ordenados.map((c) => c.nombre)).toEqual(["Acme Sistemas", "Gamma Redes", "Beta Consulting"]);
     expect(result.current.concentracion.pct).toBe(42);
   });
 
@@ -103,9 +95,7 @@ describe("useCompetidoresView", () => {
   });
 
   it("con el perfil cerrado no hay ni perfil ni cara a cara", () => {
-    const { result } = renderHook(() =>
-      useCompetidoresView({ ...input, perfilCerrado: true, rival: "Gamma Redes" }),
-    );
+    const { result } = renderHook(() => useCompetidoresView({ ...input, perfilCerrado: true, rival: "Gamma Redes" }));
     expect(result.current.abierta).toBeNull();
     expect(result.current.duelo).toBeNull();
   });
