@@ -7,7 +7,6 @@
  * las cuatro llamadas de la API, y los dos fallos que tienen arreglo: el código
  * equivocado y la sesión antigua.
  */
-import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

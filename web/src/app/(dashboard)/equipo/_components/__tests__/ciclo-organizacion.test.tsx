@@ -6,7 +6,6 @@
  * solo lo que puede hacer, borrar enseña antes lo que se lleva y exige teclear
  * el nombre, y cuando la API se niega se dice su motivo.
  */
-import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

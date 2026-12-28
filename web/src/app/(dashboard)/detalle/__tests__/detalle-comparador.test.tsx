@@ -3,7 +3,6 @@
  * que el listado no trae (fuente, tipo de contrato, provincia, fechas de
  * ejecución y descripción), en vez de enseñarlos vacíos.
  */
-import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";

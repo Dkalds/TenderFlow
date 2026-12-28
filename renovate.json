@@ -177,11 +177,11 @@
       "allowedVersions": "<2.1"
     },
     {
-      "description": "eslint 10 rompe `npm ci` (ERESOLVE): eslint-plugin-jsx-a11y, que trae eslint-config-next, solo declara peer hasta ^9 (PR #284). Se quita cuando esa cadena lo soporte.",
+      "description": "`typescript-5` es el alias con el que `openapi-typescript` genera el cliente: necesita la API de JavaScript que TypeScript 7 no trae. Se quita con `web/scripts/typescript-5.mjs`.",
       "matchManagers": ["npm"],
-      "matchPackageNames": ["eslint"],
+      "matchDepNames": ["typescript-5"],
       "minimumReleaseAge": "7 days",
-      "allowedVersions": "<10"
+      "allowedVersions": "<6"
     },
     {
       "description": "js-yaml 5 rompe `npm run codegen:file`: @redocly/openapi-core, que trae openapi-typescript 7, llama a `types.merge`, que v5 quitó (PR #700). El override de web/package.json sigue en 4.x hasta que esa cadena lo soporte.",

@@ -2,7 +2,7 @@
  * Formas de la cola de active learning y la métrica destacada del modelo.
  *
  * Viven fuera de `_hooks/use-active-learning.ts` para que el hook quepa en las
- * 300 líneas de `src/app/**` (ver `eslint.config.mjs`): el hook guarda el
+ * 300 líneas de `src/app/**` (ver `oxlint.config.ts`): el hook guarda el
  * estado y las llamadas; aquí solo hay tipos y una función pura.
  */
 

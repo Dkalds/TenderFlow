@@ -41,7 +41,7 @@ escala `tf-*` sin `text-[Npx]`, rótulos con `ROTULO_DATO`, primitivos de
 `@/components/console/panel` (no `Card`, `EmptyState` ni `KpiCard`), sin
 Sparkles ni emojis, tuteo y una interfaz que no narra su implementación. Lo
 vigilan `npm run lint` (`importacionesRetiradas` y `restriccionesDeAspecto` en
-`web/eslint.config.mjs`) y `web/src/__tests__/voz-de-la-interfaz.test.ts`.
+`web/oxlint.config.ts`) y `web/src/__tests__/voz-de-la-interfaz.test.ts`.
 
 # Peticiones a la API desde hooks
 
@@ -50,7 +50,7 @@ Un componente no importa `fetchWithAuth`, `apiGet`, `apiMutate` ni
 (`web/src/hooks/` o el `_hooks/` de la ruta) con su clave en `@/lib/query-keys`, y
 el componente consume el hook. `ApiError`, `urlApi` y los tipos sí se importan
 en cualquier sitio. Lo vigila `npm run lint` (`importacionApiCliente` en
-`web/eslint.config.mjs`), sin excepciones por fichero.
+`web/oxlint.config.ts`), sin excepciones por fichero.
 
 # Motion (Emil Kowalski design engineering)
 

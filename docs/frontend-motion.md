@@ -51,7 +51,7 @@ propiedades CSS `scale` y `translate`, así que una lista
 En `transition-[…]` se nombran (`transition-[scale,background-color]`,
 `transition-[translate,color]`) o se usa `transition-transform`, que ya las
 incluye. Había 23; hoy una lista con `transform` no pasa `npm run lint`
-(`restriccionesDeAspecto` en `web/eslint.config.mjs`).
+(`restriccionesDeAspecto` en `web/oxlint.config.ts`).
 
 ## Duración por tipo de elemento
 

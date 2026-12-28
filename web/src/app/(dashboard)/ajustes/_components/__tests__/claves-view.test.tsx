@@ -7,7 +7,6 @@
  * suite es que la clave nueva se enseña una sola vez (también al rotar), que
  * revocar pide confirmación, y que la sesión antigua ofrece volver a entrar.
  */
-import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ANCLA_SOLICITUD } from "@/lib/contacto";
@@ -123,9 +124,9 @@ export function FormularioSolicitud() {
         />
         <span id="solicitud-consentimiento-texto">
           {CONTENIDO.formConsentimiento}{" "}
-          <a href="/aviso-legal" className="text-foreground underline underline-offset-4">
+          <Link href="/aviso-legal" className="text-foreground underline underline-offset-4">
             {CONTENIDO.formAvisoLegal}
-          </a>
+          </Link>
           .
         </span>
       </label>
