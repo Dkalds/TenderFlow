@@ -28,6 +28,7 @@ Todo el correo del proyecto —de operación y de producto— entra por
 | Alertas de operación (`[TenderFlow] [WARN] …`) | `scheduler/*`, `services/ml/*`, healthcheck en GitHub Actions | `observability.alerts.notify` → `_send_smtp` |
 | Digest de watchlist (diario / semanal / inmediato) | `scheduler/watchlist_alerts.py::send_pending_digests` | `enviar_email_transaccional(…, unsubscribe_url=…)` |
 | Evento suelto (asignación, comentario) | `scheduler/jobs/event_dispatch.py` | `enviar_email_transaccional` |
+| Novedades de las empresas vigiladas | `scheduler/competitor_alerts.py` | `enviar_email_transaccional(…, unsubscribe_url=…)` |
 | Invitación a una organización | `services/organizations.py` | `enviar_email_transaccional` |
 | Recuperación de contraseña | `services/password_reset.py` | `enviar_email_transaccional` |
 | Aviso de acceso concedido | `services/solicitudes_acceso.py` | `enviar_email_transaccional` |
@@ -42,10 +43,12 @@ Lo que el mailer garantiza a todos, sea cual sea el backend:
 - **`Message-ID` y `Date`** por SMTP (un relay no siempre los añade). Por HTTP
   los pone el proveedor: son su identificador para rebotes y quejas.
 - **`List-Unsubscribe` + `List-Unsubscribe-Post`** (RFC 8058) cuando el
-  llamante pasa una URL de baja. Hoy la pasa el digest, con la misma URL
-  firmada del pie del correo (`services/email_digest.py::url_de_baja_alertas`).
-  `GET /api/v1/watchlist/rules/baja` atiende a la persona que pulsa el enlace;
-  `POST` en la misma ruta atiende al cliente de correo que ejecuta la baja en
+  llamante pasa una URL de baja, la misma URL firmada del pie del correo. El
+  digest usa `/api/v1/watchlist/rules/baja`, que pausa las reglas
+  (`services/email_digest.py::url_de_baja_alertas`); los avisos de eventos, el
+  informe semanal y el de empresas vigiladas, `/api/v1/notifications/baja`, que
+  apaga solo ese correo (`url_de_baja_de_tipo`). `GET` atiende a la persona que
+  pulsa el enlace; `POST` en la misma ruta atiende al cliente de correo que ejecuta la baja en
   un clic (Gmail, Yahoo y Outlook mandan ese POST sin cookies y no siguen
   redirecciones, de ahí que el POST responda 200 y no 303).
 - **Adjuntos** (`Mensaje.adjuntos`, desde 2026-09-15). Por SMTP el
@@ -164,12 +167,11 @@ atrás sea un cambio de una variable.
   esos jobs también salgan por el ESP hay que añadir ahí `EMAIL_BACKEND`,
   `EMAIL_FROM` y `EMAIL_API_KEY` (como secret). Mientras no se haga, esos jobs
   siguen por SMTP: no es un fallo, es el default.
-- **Enlaces de los correos que salen de Actions** (digests, avisos de eventos e
-  informe semanal, en el cierre de `scrape-daily.yml` y `scrape-bulk.yml`; el
-  correo de empresas vigiladas no tiene baja propia): `SIGNING_KEY`, como
-  secret y con **el mismo valor que en Render**, firma el enlace de baja; sin él
-  el correo sale sin enlace y el log deja `email_digest_token_baja_failed` o
-  `baja_tipo_token_failed`. Si Render usa `SIGNING_KEYS_JSON`, van ese secret y
+- **Enlaces de los correos que salen de Actions** (digests, avisos de eventos,
+  empresas vigiladas e informe semanal, en el cierre de `scrape-daily.yml` y
+  `scrape-bulk.yml`): `SIGNING_KEY`, como secret y con **el mismo valor que en
+  Render**, firma el enlace de baja; sin él el correo sale sin enlace y el log
+  deja `email_digest_token_baja_failed` o `baja_tipo_token_failed`. Si Render usa `SIGNING_KEYS_JSON`, van ese secret y
   la variable `SIGNING_KEY_ACTIVE`. `CORS_ALLOWED_ORIGINS` está escrito en los
   dos workflows: al cambiar de dominio, se cambia también ahí.
 - **Rotación de `EMAIL_API_KEY`**: 90 días (tabla de `docs/SECURITY.md`).
