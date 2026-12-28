@@ -170,10 +170,12 @@ def _sembrar() -> None:
             (101, "A10000001", "ALFA CONSULTORÍA SA", ahora, ahora),
         )
         c.execute("UPDATE adjudicaciones SET empresa_id = 101 WHERE nif = 'A10000001'")
+        # H5 está `pending`: es métrica, así que sigue contando (ADR-026 D23).
         c.execute(
             "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, confianza, "
-            "status, detectado_en) VALUES ('DUP', 'H2', 1.0, 'confirmed', %s)",
-            (ahora,),
+            "status, detectado_en) VALUES ('DUP', 'H2', 1.0, 'confirmed', %s), "
+            "('H5', 'H1', 0.5, 'pending', %s)",
+            (ahora, ahora),
         )
 
 
@@ -199,15 +201,15 @@ def test_ofertas_por_nivel_ex_ante_y_con_lectura_dual(tmp_db: tuple[ModuleType, 
 
     _sembrar()
     fila = ofertas_del_segmento(_segmento(), excluir="OBJ", desde_iso=_corte_ofertas())
-    # CPV-4 en 24 meses: H1-H5, DUP, O1 y O2. Ni OBJ (ex ante), ni X1-X4.
-    assert fila["cpv4_adjudicados"] == 8
-    assert fila["cpv4_expedientes"] == 8
-    assert fila["cpv4_media"] == pytest.approx(31 / 8)
-    assert (fila["cpv4_banda_1"], fila["cpv4_banda_2_4"], fila["cpv4_banda_5"]) == (1, 4, 3)
-    # El órgano: H1-H4 por `organo_id`, H5 por el nombre plegado, y DUP.
-    assert fila["organo_expedientes"] == 6
-    assert fila["organo_media"] == pytest.approx(17 / 6)
-    assert (fila["organo_banda_1"], fila["organo_banda_2_4"], fila["organo_banda_5"]) == (1, 4, 1)
+    # CPV-4 en 24 meses: H1-H5, O1 y O2. Ni OBJ (ex ante), ni DUP, ni X1-X4.
+    assert fila["cpv4_adjudicados"] == 7
+    assert fila["cpv4_expedientes"] == 7
+    assert fila["cpv4_media"] == pytest.approx(26 / 7)
+    assert (fila["cpv4_banda_1"], fila["cpv4_banda_2_4"], fila["cpv4_banda_5"]) == (1, 4, 2)
+    # El órgano: H1-H4 por `organo_id` y H5 por el nombre plegado.
+    assert fila["organo_expedientes"] == 5
+    assert fila["organo_media"] == pytest.approx(12 / 5)
+    assert (fila["organo_banda_1"], fila["organo_banda_2_4"], fila["organo_banda_5"]) == (1, 4, 0)
 
 
 def test_la_media_del_cpv_es_la_de_la_senal_del_score(tmp_db: tuple[ModuleType, Path]) -> None:
@@ -219,9 +221,12 @@ def test_la_media_del_cpv_es_la_de_la_senal_del_score(tmp_db: tuple[ModuleType, 
     corte = _corte_ofertas()
     # OBJ2 no tiene adjudicaciones: excluirlo no cambia el universo del score.
     fila = ofertas_del_segmento(_segmento(), excluir="OBJ2", desde_iso=corte)
-    por_cpv4, _global = AggregateRepository().competencia_ofertas_por_cpv4(cutoff_iso=corte)
+    por_cpv4, media_global = AggregateRepository().competencia_ofertas_por_cpv4(cutoff_iso=corte)
     media_score = {str(f["cpv4"]): float(f["media_ofertas"]) for f in por_cpv4}["7226"]
     assert fila["cpv4_media"] == pytest.approx(media_score)
+    # Los 7 de arriba, OBJ (12 ofertas) y X2 (otro CPV, 7); DUP no cuenta en ninguna.
+    assert media_score == pytest.approx(38 / 8)
+    assert media_global == pytest.approx(45 / 9)
 
 
 def test_sin_organo_conocido_el_nivel_del_organo_queda_vacio(
@@ -232,7 +237,7 @@ def test_sin_organo_conocido_el_nivel_del_organo_queda_vacio(
     _sembrar()
     fila = ofertas_del_segmento(Segmento(cpv4="7226"), excluir="OBJ", desde_iso=_corte_ofertas())
     assert fila["organo_expedientes"] == 0
-    assert fila["cpv4_expedientes"] == 8
+    assert fila["cpv4_expedientes"] == 7
 
 
 # ── ¿Contra quién? ──────────────────────────────────────────────────────────
@@ -327,8 +332,9 @@ def test_servicio_responde_las_tres_preguntas(tmp_db: tuple[ModuleType, Path]) -
 
     ofertas = resultado.ofertas
     assert ofertas.estimacion_nivel == "organo_cpv4"
-    assert ofertas.estimacion == 3
-    assert ofertas.cpv4 is not None and ofertas.cpv4.media == pytest.approx(3.88, abs=0.01)
+    # Media del órgano, 12/5; la copia DUP la subía a 17/6 y la estimación, a 3.
+    assert ofertas.estimacion == 2
+    assert ofertas.cpv4 is not None and ofertas.cpv4.media == pytest.approx(3.71, abs=0.01)
 
     incumbente = resultado.incumbente
     assert incumbente is not None
@@ -466,7 +472,7 @@ def test_un_expediente_adjudicado_no_lee_el_precalculo(
     precalcular()
 
     guardado = ce.SEGMENTOS.leer("7226")
-    assert guardado is not None and guardado["ofertas"]["cpv4_expedientes"] == 9
+    assert guardado is not None and guardado["ofertas"]["cpv4_expedientes"] == 8
     assert ce.competencia_esperada("OBJ", ahora=AHORA) == en_vivo
 
 

@@ -4,7 +4,7 @@ Todo el SQL vive aquí (ADR-022). Qué se responde con estas lecturas —qué ni
 de segmento manda, cuándo una muestra basta, quién es la propia organización—
 está en ``services/competitive/competencia_esperada.py``.
 
-Cuatro reglas comunes a las consultas
+Cinco reglas comunes a las consultas
 -------------------------------------
 1. **Acotadas por segmento.** Todas exigen el CPV-4 del expediente; el órgano y
    la comunidad autónoma solo estrechan. El bloque que sustituyen pedía el
@@ -21,6 +21,8 @@ Cuatro reglas comunes a las consultas
    El plegado es :func:`organo_normalizado_sql`, que tiene índice propio
    (``idx_lic_organo_norm``, v146): la comparación por ``lower(btrim(...))`` no
    lo tiene y recorría la tabla entera.
+5. **Sin duplicados** ``confirmed`` (:func:`exclude_duplicados_sql`); los
+   ``pending`` cuentan, como en toda métrica (ADR-026 D23).
 """
 
 from __future__ import annotations
@@ -167,7 +169,7 @@ def _predicado_nivel(segmento: Segmento, nivel: NivelSegmento) -> tuple[str, lis
 def _base_adjudicaciones(
     segmento: Segmento, *, excluir: str, desde_iso: str
 ) -> tuple[list[str], list[object]]:
-    """``WHERE`` común: universo, CPV-4, ex ante y ventana sobre la adjudicación.
+    """``WHERE`` común: universo, CPV-4, ex ante, ventana y sin duplicados ``confirmed``.
 
     El segmento tiene que ser el que agrupa la señal de competencia del score
     (``AggregateRepository.competencia_ofertas_por_cpv4``, por
@@ -181,6 +183,7 @@ def _base_adjudicaciones(
         "l.id_externo <> %s",
         "a.fecha_adjudicacion >= %s",
         iso_guard("a.fecha_adjudicacion"),
+        exclude_duplicados_sql("a.licitacion_id"),
     ]
     return condiciones, [*params_cpv, excluir, desde_iso]
 
@@ -210,11 +213,10 @@ def ofertas_del_segmento(
     Por expediente cuenta el **máximo** de ``n_ofertas_recibidas`` de sus
     adjudicaciones (una por lote) y la media es entre expedientes: es la
     definición de la dimensión ``competencia`` del score, con la misma ventana
-    sobre ``fecha_adjudicacion``. Por eso **no** excluye duplicados entre
-    fuentes, igual que aquella: el número del CPV tiene que poder compararse con
-    el que explica la barra del Radar. ``adjudicados`` cuenta también los
-    expedientes que no publican el dato (TED nunca lo publica): es el
-    denominador de la cobertura.
+    sobre ``fecha_adjudicacion`` y la misma exclusión de duplicados: el número
+    del CPV tiene que poder compararse con el que explica la barra del Radar.
+    ``adjudicados`` cuenta también los expedientes que no publican el dato (TED
+    nunca lo publica): es el denominador de la cobertura.
 
     Las bandas son las de ``services.ml.pricing_scenarios._competition_band``
     (1, 2-4, 5+): son las que acepta ``escenarios-precio?competencia_esperada``.
@@ -253,15 +255,12 @@ def expedientes_por_nivel(
     """Expedientes adjudicados en cada nivel, para elegir sobre cuál se rankea.
 
     Una sola pasada por el CPV-4 con un ``FILTER`` por nivel: los tres niveles
-    están anidados, así que el ancho contiene a los estrechos. Excluye los
-    duplicados entre fuentes, como el ranking que viene después: es una métrica
-    de mercado (cuota), no la señal del score. ``solo_organo``, como en
-    :func:`ofertas_del_segmento`: solo vale entonces ``organo_cpv4``.
+    están anidados, así que el ancho contiene a los estrechos. ``solo_organo``,
+    como en :func:`ofertas_del_segmento`: solo vale entonces ``organo_cpv4``.
     """
     del_organo, params_organo = _predicado_organo(segmento)
     de_la_ccaa, params_ccaa = _predicado_ccaa(segmento)
     condiciones, params_base = _base_adjudicaciones(segmento, excluir=excluir, desde_iso=desde_iso)
-    condiciones.append(exclude_duplicados_sql("a.licitacion_id"))
     if solo_organo:
         condiciones.append(del_organo)
         params_base += params_organo
@@ -444,7 +443,7 @@ def rivales_del_segmento(
     """
     estrecha, params_nivel = _predicado_nivel(segmento, nivel)
     condiciones, params_base = _base_adjudicaciones(segmento, excluir=excluir, desde_iso=desde_iso)
-    condiciones.extend([estrecha, exclude_duplicados_sql("a.licitacion_id")])
+    condiciones.append(estrecha)
     propia = f"(a.empresa_id = ANY(%s) OR {_NIF_NORMALIZADO} = ANY(%s))"
     # Solo fragmentos constantes de `db.sql_fragments` y predicados de este
     # módulo; todo valor viaja como parámetro.
@@ -510,7 +509,6 @@ def propia_del_segmento(
     condiciones, params = _base_adjudicaciones(segmento, excluir=excluir, desde_iso=desde_iso)
     condiciones += [
         estrecha,
-        exclude_duplicados_sql("a.licitacion_id"),
         "(a.empresa_id = ANY(%s) OR a.nif = ANY(%s))",
     ]
     # Fragmentos constantes y predicados de este módulo; valores como parámetros.
@@ -559,14 +557,14 @@ def segmentos_grandes(
             "l.cpv ~ '^[0-9]{4}'",
             "a.fecha_adjudicacion >= %s",
             iso_guard("a.fecha_adjudicacion"),
+            exclude_duplicados_sql("a.licitacion_id"),
         ]
     )
-    sin_duplicados = exclude_duplicados_sql("a.licitacion_id")
     # Solo fragmentos constantes; todo valor viaja como parámetro.
     rivales_sql = (
         "WITH filas AS MATERIALIZED ("
         f"  SELECT {cpv4} AS cpv4, l.ccaa, {_COLUMNAS_FILA} "
-        f"  FROM {_TABLAS_FILA} WHERE {base} AND {sin_duplicados}"
+        f"  FROM {_TABLAS_FILA} WHERE {base}"
         "), grandes AS ("
         "  SELECT cpv4 FROM filas GROUP BY cpv4 HAVING COUNT(*) >= %s"
         "), filas_grandes AS ("
