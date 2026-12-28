@@ -1,7 +1,8 @@
 """v190: vista materializada ``empresas_agregados``.
 
-Lo que se fija: encadena con ``v189``; el cuerpo congelado cuenta lo mismo que
-el agregado vivo de ``db/repositories/empresas.py``; la vista tiene el índice
+Lo que se fija: encadena con ``v189``; el cuerpo congelado da las mismas columnas
+que el agregado vivo de ``db/repositories/empresas.py`` (qué filas no suman lo
+cambia ``v221``); la vista tiene el índice
 único que exige ``REFRESH ... CONCURRENTLY``; y el refresco del repositorio
 deja una fila por empresa del maestro, con ceros para la que no tiene
 adjudicaciones.
