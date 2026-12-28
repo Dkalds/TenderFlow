@@ -10,7 +10,7 @@ import io
 import json
 import zipfile
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -19,6 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from db.database import connect_read
+from shared.dates import hoy_peninsular
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
@@ -27,7 +28,7 @@ _PDF = b"%PDF-1.4\n% certificado de prueba\n%%EOF\n"
 
 
 def _dia(dias: int) -> str:
-    return (datetime.now(UTC).date() + timedelta(days=dias)).isoformat()
+    return (hoy_peninsular() + timedelta(days=dias)).isoformat()
 
 
 def _subir(
