@@ -157,9 +157,10 @@ def _como_en_v153(c: Any) -> None:
 
 
 def _aplicar(c: Any) -> None:
-    # v153 repunta `feature_store`, que v202 retiró: aquí, vacía y solo para esta
-    # transacción.
+    # v153 repunta `feature_store` y `mat_clusters`, que v202 y v220 retiraron: aquí,
+    # vacías y solo para esta transacción.
     c.execute("CREATE TEMP TABLE feature_store (entity_type text, entity_id text) ON COMMIT DROP")
+    c.execute("CREATE TEMP TABLE mat_clusters (id_externo text) ON COMMIT DROP")
     for sentencia in _cargar().sentencias_upgrade():
         c.execute(sentencia)
 
