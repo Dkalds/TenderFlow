@@ -7,7 +7,6 @@
  * descarta por no tener nombre legible ni actor; cada línea dice qué cambió;
  * y la persona filtrada vive en la URL.
  */
-import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

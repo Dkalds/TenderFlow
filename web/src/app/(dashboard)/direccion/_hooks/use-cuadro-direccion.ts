@@ -29,6 +29,7 @@ export function useCuadroDireccion(organizationId: OrganizacionActiva) {
   const periodo = periodoDeUrl(params.get("periodo"), PERIODO_DIRECCION);
   // `rangoDePeriodo` trunca al día: la clave es la misma toda la sesión aunque
   // `new Date()` cambie en cada render (el porqué, en `lib/periodo.ts`).
+  // eslint-disable-next-line react-hooks/purity -- ver arriba
   const rango = rangoDePeriodo(periodo, new Date());
 
   const cambiarPeriodo = React.useCallback((siguiente: PeriodoClave) => {

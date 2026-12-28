@@ -23,7 +23,7 @@ bajarlas «por olas de ≥ 50». Ese grep cuenta tres cosas distintas:
 3. `title=` sobre un **elemento nativo**, que es el único caso del problema.
 
 Medido el 2026-09-07 sobre `web/src`, excluyendo tests: **33 en 18 ficheros**.
-La regla ESLint hermana (`eslint.config.mjs`, `no-restricted-syntax`) prohíbe
+La regla de lint hermana (`oxlint.config.ts`, `no-restricted-syntax`) prohíbe
 exactamente ese tercer caso salvo en `<abbr>` e `<iframe>`, donde el atributo es
 semántico y no un tooltip.
 
@@ -78,7 +78,7 @@ _EXENTOS = frozenset({"abbr", "iframe"})
 #: 2026-09-18: **0**. Los 36 se migraron —controles a `<Tooltip>`, texto
 #: truncado y casillas de heatmap a `<Pista>` (disparador no focusable, para no
 #: sumar una parada de tabulación por celda)— y `deudaTitleNativo` de
-#: `web/eslint.config.mjs` quedó vacía. El techo se queda en 0: cualquier
+#: `web/oxlint.config.ts` quedó vacía. El techo se queda en 0: cualquier
 #: `title=` nativo nuevo es un error, no una deuda más.
 MAX_TITLE_NATIVO = 0
 

@@ -125,7 +125,7 @@
      * alfa multiplicada (0,28 × 0,6 y × 0,4): entraron con el cambio de todos
      * los bordes a la vez, porque una opacidad encima del divisor aclararía otra vez lo
      * que el token ya aclara. Lo vigila `restriccionesDeAspecto`
-     * (web/eslint.config.mjs): nada de `-border/N` ni `-divider/N`. */
+     * (web/oxlint.config.ts): nada de `-border/N` ni `-divider/N`. */
     --divider: 30 12% 40% / 0.17;
     --divider-subtle: 30 12% 40% / 0.11;
     --input: 30 12% 40% / 0.3;
@@ -436,7 +436,7 @@
  * cabecera de una tabla deja de leerse en un monitor normal, y era el tamaño de
  * las cabeceras de media consola. Con el tamaño viejo se fueron los
  * `leading-[…]` y `tracking-[…]` que lo acompañaban. Un `text-[Npx]` nuevo lo
- * para `npm run lint` (`restriccionesDeAspecto` en `eslint.config.mjs`), igual
+ * para `npm run lint` (`restriccionesDeAspecto` en `oxlint.config.ts`), igual
  * que la receta de rótulo en mono versal.
  *
  * Tres familias, cada una con un papel (se declaran en `lib/tipografia.ts`):

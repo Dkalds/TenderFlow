@@ -5,7 +5,6 @@
  * qué parámetros salen hacia `GET /pursuits` y qué dice la pantalla con lo que
  * vuelve, no cómo filtraría el navegador (ya no filtra).
  */
-import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";

@@ -190,6 +190,7 @@ export function dowFromDays(days: Map<string, DayValue>, year: number): DowPoint
 }
 
 export function useCalendarioView() {
+  // eslint-disable-next-line react-hooks/purity -- el año en curso
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [modo, setModo] = useState<CalendarioModo>("vencimientos");
@@ -235,6 +236,7 @@ export function useCalendarioView() {
   // Sin ningún día con dato no se pinta una rejilla de ceros: la tarjeta cae
   // en su estado vacío, que dice lo mismo sin parecer una medición.
   const { weeks, months } = useMemo(
+    // eslint-disable-next-line react-hooks/purity -- la rejilla marca el día de hoy
     () => (dayMap.size === 0 ? { weeks: [], months: [] } : buildCalendarGrid(dayMap, selectedYear, new Date())),
     [dayMap, selectedYear],
   );

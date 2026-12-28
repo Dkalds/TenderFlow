@@ -138,7 +138,7 @@ mismo commit. La verdad de producto (usuarios, voz, posicionamiento) está en
 | Reglas de la casa y decisiones del dueño (D1-D8) | [docs/UX_AUDIT.md](docs/UX_AUDIT.md) |
 | Movimiento | [docs/frontend-motion.md](docs/frontend-motion.md) |
 | Invariantes de datos en el frontend | [docs/frontend-data-invariants.md](docs/frontend-data-invariants.md) |
-| Trinquetes de aspecto (`restriccionesDeAspecto`) | [web/eslint.config.mjs](web/eslint.config.mjs) |
+| Trinquetes de aspecto (`restriccionesDeAspecto`) | [web/oxlint.config.ts](web/oxlint.config.ts) |
 
 ## Overview
 

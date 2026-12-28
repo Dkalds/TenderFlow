@@ -60,6 +60,10 @@ const config = {
   testRunner: "vitest-5",
   plugins: ["./scripts/stryker-vitest-5.mjs"],
   mutate: MUESTRA,
+  // Un nombre que no existe, a propósito: Stryker lee el tsconfig con la API de
+  // JavaScript del compilador, que TypeScript 7 no trae, y aborta. Sin fichero se
+  // salta ese paso, que solo reescribe rutas que salen de `web/`, y aquí no hay.
+  tsconfigFile: "sin-tsconfig.json",
   // Cada proceso es un vitest entero con su jsdom. El valor por defecto (uno
   // por núcleo menos uno) arrancó 23 en la máquina de desarrollo y tardó más
   // en levantarlos que en probar los mutantes; con `--concurrency N` se cambia.

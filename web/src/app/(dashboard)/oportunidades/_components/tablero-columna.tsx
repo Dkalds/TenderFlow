@@ -1,6 +1,5 @@
 "use client";
 
-import * as React from "react";
 import { BarraPct } from "@/components/console/dibujos";
 import { PanelEmpty, claseContador } from "@/components/console/panel";
 import { PursuitCard } from "@/components/pursuits/pursuit-card";

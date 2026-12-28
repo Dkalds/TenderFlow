@@ -5,7 +5,6 @@
  * de señales no esconde la lista y que el carril dice a quien no lo ve lo mismo
  * que dibuja.
  */
-import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

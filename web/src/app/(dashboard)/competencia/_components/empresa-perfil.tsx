@@ -11,7 +11,6 @@
  * «Todo el histórico» para enseñar las mismas cifras que esta línea.
  */
 
-import * as React from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { cn, formatCurrency, formatMonth, formatNumber } from "@/lib/utils";
