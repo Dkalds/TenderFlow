@@ -1,3 +1,6 @@
+# Moverla o quitarle pasos puede poner en rojo `scrape-daily`, `ml-scoring` y
+# `reprocesos` mientras haya una migración pendiente: cambian a un commit anterior
+# (ADR-041) y el runner relee este fichero, el de ese commit, al cerrar el job.
 name: Preparar Python
 description: >-
   Python de .python-version con caché de pip y las dependencias de un fichero

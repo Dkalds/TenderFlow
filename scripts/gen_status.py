@@ -243,7 +243,7 @@ def render() -> str:
         "",
         "## Workflows de GitHub Actions: qué corre cuándo",
         "",
-        "Los horarios son UTC. El porqué de cada workflow está en su cabecera.",
+        "Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del fichero.",
         "",
         "| Workflow | Nombre en Actions | PR | Push | Programado | A mano | Encadenado |",
         "|---|---|---|---|---|---|---|",
