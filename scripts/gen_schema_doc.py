@@ -134,7 +134,7 @@ _FAMILIAS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ),
     (
         "Empresas y mercado",
-        ("grupos_empresariales", "ute_miembros", "mat_clusters"),
+        ("grupos_empresariales", "ute_miembros"),
         ("empresa",),
     ),
     (

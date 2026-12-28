@@ -441,3 +441,13 @@ disco del runner y terminaba en verde. Tampoco había quien leyera ese fichero.
   [RFC-086](../rfc/086-linaje-analitico-parquet-manifest.md) pasa a obsoleto. Lo
   que se aplica es la regla 2 de ADR-017: sin consumidor no se materializa.
 - Son cuatro caminos vivos: 1, 2, 3 y 5.
+
+## Addendum 2026-12-28 — se borra `mat_clusters`
+
+Es la migración que dejaba pendiente el addendum del 2026-11-08. En producción
+nadie la lee desde el 2026-11-09 (`pg_stat_user_tables`) y ningún otro objeto de
+la base depende de ella.
+
+- `v220` la borra con sus filas (unas 22.500, derivadas y congeladas). El
+  `downgrade` la recrea vacía: no hay código que la vuelva a llenar.
+- Sale del catálogo MCP. Los caminos vivos no cambian.
