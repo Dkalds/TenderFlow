@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_WEIGHTS, PENALIZACIONES, esPenalizacion, hydrateWeights, sumWeights } from "../_lib/pesos";
 import { dimensionesLibres, repartirPesos, topeDePeso } from "../_lib/reparto-pesos";
@@ -42,8 +42,8 @@ const CLAVE = fc.constantFrom(...DIMENSIONES);
 const FIJADAS = fc.subarray(DIMENSIONES).map((fijadas) => new Set(fijadas));
 
 describe("repartirPesos · con cualquier reparto, valor y fijadas", () => {
-  it("las dimensiones siguen sumando 100, en enteros no negativos", () => {
-    comprobar(
+  it("las dimensiones siguen sumando 100, en enteros no negativos", async () => {
+    await comprobar(
       fc.property(REPARTO, CLAVE, VALOR, FIJADAS, (base, clave, valor, fijadas) => {
         const siguientes = repartirPesos(base, clave, valor, fijadas);
 
@@ -57,8 +57,8 @@ describe("repartirPesos · con cualquier reparto, valor y fijadas", () => {
     );
   });
 
-  it("no toca las fijadas ni la penalización", () => {
-    comprobar(
+  it("no toca las fijadas ni la penalización", async () => {
+    await comprobar(
       fc.property(REPARTO, CLAVE, VALOR, FIJADAS, (base, clave, valor, fijadas) => {
         const siguientes = repartirPesos(base, clave, valor, fijadas);
 
@@ -70,8 +70,8 @@ describe("repartirPesos · con cualquier reparto, valor y fijadas", () => {
     );
   });
 
-  it("la que se mueve queda en lo pedido, acotado a lo que dejan las fijadas", () => {
-    comprobar(
+  it("la que se mueve queda en lo pedido, acotado a lo que dejan las fijadas", async () => {
+    await comprobar(
       fc.property(REPARTO, CLAVE, VALOR, FIJADAS, (base, clave, valor, fijadas) => {
         const siguientes = repartirPesos(base, clave, valor, fijadas);
         const tope = topeDePeso(base, clave, fijadas);
@@ -86,10 +86,10 @@ describe("repartirPesos · con cualquier reparto, valor y fijadas", () => {
     );
   });
 
-  it("las libres se reparten en proporción: ninguna se aleja un punto de su cuota exacta", () => {
+  it("las libres se reparten en proporción: ninguna se aleja un punto de su cuota exacta", async () => {
     // La garantía del método del resto mayor. Sin ella, «en proporción» podría
     // ser cualquier reparto que sume lo mismo.
-    comprobar(
+    await comprobar(
       fc.property(REPARTO, CLAVE, VALOR, FIJADAS, (base, clave, valor, fijadas) => {
         const libres = dimensionesLibres(base, clave, fijadas);
         const siguientes = repartirPesos(base, clave, valor, fijadas);
@@ -104,8 +104,8 @@ describe("repartirPesos · con cualquier reparto, valor y fijadas", () => {
     );
   });
 
-  it("no invierte el orden de las libres: la que pesaba más no acaba pesando menos", () => {
-    comprobar(
+  it("no invierte el orden de las libres: la que pesaba más no acaba pesando menos", async () => {
+    await comprobar(
       fc.property(REPARTO, CLAVE, VALOR, FIJADAS, (base, clave, valor, fijadas) => {
         const libres = dimensionesLibres(base, clave, fijadas);
         const siguientes = repartirPesos(base, clave, valor, fijadas);
@@ -119,17 +119,17 @@ describe("repartirPesos · con cualquier reparto, valor y fijadas", () => {
     );
   });
 
-  it("dejar la dimensión donde estaba no mueve nada", () => {
+  it("dejar la dimensión donde estaba no mueve nada", async () => {
     // Tocar un deslizador sin arrastrarlo no puede cambiar el perfil.
-    comprobar(
+    await comprobar(
       fc.property(REPARTO, CLAVE, FIJADAS, (base, clave, fijadas) => {
         expect(repartirPesos(base, clave, base[clave], fijadas)).toEqual(base);
       }),
     );
   });
 
-  it("el resultado es otro reparto válido: se puede volver a mover desde él", () => {
-    comprobar(
+  it("el resultado es otro reparto válido: se puede volver a mover desde él", async () => {
+    await comprobar(
       fc.property(REPARTO, CLAVE, VALOR, CLAVE, VALOR, (base, clave, valor, otraClave, otroValor) => {
         const primero = repartirPesos(base, clave, valor);
         const segundo = repartirPesos(primero, otraClave, otroValor);
@@ -145,8 +145,8 @@ describe("hydrateWeights · con cualquier perfil guardado", () => {
   /** Un perfil de cualquier época: le pueden faltar dimensiones y la penalización. */
   const GUARDADO = fc.dictionary(fc.constantFrom(...DIMENSIONES, PENALIZACION), fc.integer({ min: 0, max: 100 }));
 
-  it("trae todas las dimensiones y no cambia la suma de lo guardado", () => {
-    comprobar(
+  it("trae todas las dimensiones y no cambia la suma de lo guardado", async () => {
+    await comprobar(
       fc.property(GUARDADO, (guardado) => {
         const formulario = hydrateWeights(guardado);
 
@@ -158,8 +158,8 @@ describe("hydrateWeights · con cualquier perfil guardado", () => {
     );
   });
 
-  it("una penalización ausente toma la global, no un 0 que la apagaría al guardar", () => {
-    comprobar(
+  it("una penalización ausente toma la global, no un 0 que la apagaría al guardar", async () => {
+    await comprobar(
       fc.property(GUARDADO, (guardado) => {
         const esperado = PENALIZACION in guardado ? guardado[PENALIZACION] : PENALIZACIONES[PENALIZACION];
         expect(hydrateWeights(guardado)[PENALIZACION]).toBe(esperado);
@@ -167,8 +167,8 @@ describe("hydrateWeights · con cualquier perfil guardado", () => {
     );
   });
 
-  it("hidratar lo ya hidratado no cambia nada", () => {
-    comprobar(
+  it("hidratar lo ya hidratado no cambia nada", async () => {
+    await comprobar(
       fc.property(fc.option(GUARDADO, { nil: null }), (guardado) => {
         const formulario = hydrateWeights(guardado);
         expect(hydrateWeights(formulario)).toEqual(formulario);
@@ -176,8 +176,8 @@ describe("hydrateWeights · con cualquier perfil guardado", () => {
     );
   });
 
-  it("sumWeights no cuenta las penalizaciones", () => {
-    comprobar(
+  it("sumWeights no cuenta las penalizaciones", async () => {
+    await comprobar(
       fc.property(REPARTO, (pesos) => {
         const soloDimensiones = Object.fromEntries(Object.entries(pesos).filter(([clave]) => !esPenalizacion(clave)));
         expect(sumWeights(pesos)).toBe(sumWeights(soloDimensiones));

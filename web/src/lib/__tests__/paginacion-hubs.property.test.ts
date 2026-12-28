@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   PREFIJO_PAGINACION_INTERNA,
@@ -34,8 +34,8 @@ function comoLaRecibeElProxy(url: string): [string, URLSearchParams] {
 }
 
 describe("paginación de hubs · el circuito entero", () => {
-  it("la página que se enlaza es la que acaba leyendo la página interna", () => {
-    comprobar(
+  it("la página que se enlaza es la que acaba leyendo la página interna", async () => {
+    await comprobar(
       fc.property(HUB, PAGINA, (hub, pagina) => {
         const publica = rutaPublicaDePagina(hub, pagina);
         const destino = destinoPaginaInterna(...comoLaRecibeElProxy(publica));
@@ -48,8 +48,8 @@ describe("paginación de hubs · el circuito entero", () => {
     );
   });
 
-  it("la página 1 (o menos) no lleva query ni se reescribe", () => {
-    comprobar(
+  it("la página 1 (o menos) no lleva query ni se reescribe", async () => {
+    await comprobar(
       fc.property(HUB, fc.integer({ min: -1000, max: 1 }), (hub, pagina) => {
         const publica = rutaPublicaDePagina(hub, pagina);
 
@@ -59,8 +59,8 @@ describe("paginación de hubs · el circuito entero", () => {
     );
   });
 
-  it("un hub nunca se confunde con el árbol interno, ni al revés", () => {
-    comprobar(
+  it("un hub nunca se confunde con el árbol interno, ni al revés", async () => {
+    await comprobar(
       fc.property(HUB, PAGINA, (hub, pagina) => {
         expect(esRutaPaginacionInterna(hub)).toBe(false);
         // Una ruta interna pedida con `?p=` no se vuelve a reescribir.
@@ -80,8 +80,8 @@ describe("paginaDeQuery · con cualquier valor de `p`", () => {
     fc.constantFrom("", "1", "2", "02", "+3", " 4 ", "5.0", "1e3", "1e21", "0x10", "9007199254740993", "Infinity"),
   );
 
-  it("siempre da un entero mayor o igual que 1", () => {
-    comprobar(
+  it("siempre da un entero mayor o igual que 1", async () => {
+    await comprobar(
       fc.property(VALOR_DE_P, (valor) => {
         const pagina = paginaDeQuery([valor]);
 
@@ -91,8 +91,8 @@ describe("paginaDeQuery · con cualquier valor de `p`", () => {
     );
   });
 
-  it("con la clave ausente o repetida es la página 1", () => {
-    comprobar(
+  it("con la clave ausente o repetida es la página 1", async () => {
+    await comprobar(
       fc.property(fc.array(VALOR_DE_P, { maxLength: 4 }), (valores) => {
         fc.pre(valores.length !== 1);
         expect(paginaDeQuery(valores)).toBe(1);
@@ -100,10 +100,10 @@ describe("paginaDeQuery · con cualquier valor de `p`", () => {
     );
   });
 
-  it("lo que el proxy escribe, la página interna lo lee igual o lo rechaza: nunca otra página", () => {
+  it("lo que el proxy escribe, la página interna lo lee igual o lo rechaza: nunca otra página", async () => {
     // El fallo que esto impide: pedir `?p=X`, que el rewrite escriba un
     // segmento y que la página interna sirva una página distinta de la pedida.
-    comprobar(
+    await comprobar(
       fc.property(VALOR_DE_P, (valor) => {
         const pedida = paginaDeQuery([valor]);
         const leida = paginaDeSegmento(String(pedida));
@@ -122,11 +122,11 @@ describe("paginaDeQuery · con cualquier valor de `p`", () => {
 });
 
 describe("paginaDeSegmento · con cualquier segmento", () => {
-  it("cada página tiene una sola grafía: la que acepta es la que escribiría", () => {
+  it("cada página tiene una sola grafía: la que acepta es la que escribiría", async () => {
     // `02`, `2.0` o `+2` servirían la página 2 bajo otra URL: contenido
     // duplicado dentro del árbol que el proxy promete que tiene una entrada
     // por página.
-    comprobar(
+    await comprobar(
       fc.property(
         fc.oneof(
           textoUnicode({ maxLength: 10 }),
@@ -175,10 +175,10 @@ describe("esRutaPaginacionInterna · todas las grafías que el router acepta", (
           .join(""),
       );
 
-  it("el prefijo se reconoce aunque venga en mayúsculas o codificado", () => {
+  it("el prefijo se reconoce aunque venga en mayúsculas o codificado", async () => {
     // Es una lista de denegación: sólo vale si cubre todas las formas de
     // escribir la misma ruta.
-    comprobar(
+    await comprobar(
       fc.property(
         fc.tuple(HUB, PAGINA).chain(([hub, pagina]) => disfrazada(`${PREFIJO_PAGINACION_INTERNA}${hub}/${pagina}`)),
         (ruta) => {
@@ -188,8 +188,8 @@ describe("esRutaPaginacionInterna · todas las grafías que el router acepta", (
     );
   });
 
-  it("una ruta con una secuencia `%` rota no lanza", () => {
-    comprobar(
+  it("una ruta con una secuencia `%` rota no lanza", async () => {
+    await comprobar(
       fc.property(textoUnicode({ maxLength: 20 }), (resto) => {
         const ruta = `/licitaciones/%E0%A4%A${resto}`;
 
@@ -205,8 +205,8 @@ describe("destinoPaginaInterna · sólo un hub exacto se reescribe", () => {
   // a las tres expresiones de `HUBS_PAGINADOS` se les podía quitar el `^` o el
   // `$` sin que fallara nada. Sin anclas, el proxy reescribiría a una página
   // interna inexistente cualquier ruta que *contuviera* un hub.
-  it("ni con algo delante ni con un segmento detrás", () => {
-    comprobar(
+  it("ni con algo delante ni con un segmento detrás", async () => {
+    await comprobar(
       fc.property(HUB, SLUG, PAGINA, (hub, extra, pagina) => {
         const query = new URLSearchParams({ p: String(pagina) });
 
@@ -216,10 +216,10 @@ describe("destinoPaginaInterna · sólo un hub exacto se reescribe", () => {
     );
   });
 
-  it("una comunidad cuyo slug empieza por «organo» sigue siendo un hub", () => {
+  it("una comunidad cuyo slug empieza por «organo» sigue siendo un hub", async () => {
     // La exclusión es del índice de órganos (`/licitaciones/organo`), no de
     // todo lo que empiece igual.
-    comprobar(
+    await comprobar(
       fc.property(SLUG, PAGINA, (resto, pagina) => {
         const hub = `/licitaciones/organo${resto}`;
         const query = new URLSearchParams({ p: String(pagina) });

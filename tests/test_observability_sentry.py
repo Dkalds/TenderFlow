@@ -73,12 +73,25 @@ class TestSentry:
         # producción se etiquetaba como «dev».
         assert opciones["environment"] == "prod"
         assert opciones["release"] == "abc123"
-        assert opciones["send_default_pii"] is False
-        assert opciones["include_local_variables"] is False
+        # Entero: desde la 3.0, la categoría que falte aquí se recoge.
+        assert opciones["data_collection"] == {
+            "user_info": False,
+            "cookies": {"mode": "off"},
+            "http_headers": {
+                "request": {"mode": "allowlist", "terms": ["host", "referer", "user-agent"]}
+            },
+            "http_bodies": [],
+            "url_query_params": {"mode": "off"},
+            "graphql": {"document": False, "variables": False},
+            "gen_ai": {"inputs": False, "outputs": False},
+            "mcp": {"inputs": False, "outputs": False},
+            "database_query_data": False,
+            "queues": False,
+            "stack_frame_variables": False,
+        }
         assert opciones["max_request_body_size"] == "never"
-        assert opciones["traces_sample_rate"] == 0.0
+        assert opciones["traces_sampler"]({"parent_sampled": True}) == 0.0
         assert opciones["before_send"] is self._mod._strip_pii
-        assert opciones["before_send_transaction"] is self._mod._strip_pii
         assert opciones["before_breadcrumb"] is self._mod._limpiar_miga
         set_tag.assert_any_call("service", "test-svc")
         set_tag.assert_any_call("app_profile", "worker")
@@ -168,6 +181,21 @@ class TestSentry:
             "category": "httplib",
             "data": {"url": "https://x.test/a", "method": "GET"},
         }
+        # Las claves que usa la integración de http.client desde sentry-sdk 3.
+        miga_requests = {
+            "type": "http",
+            "category": "httplib",
+            "data": {
+                "url.full": "https://x.test/a?token=1",
+                "url.query": "token=1",
+                "url.fragment": "",
+            },
+        }
+        assert self._mod._limpiar_miga(miga_requests, {}) == {
+            "type": "http",
+            "category": "httplib",
+            "data": {"url.full": "https://x.test/a"},
+        }
         # La clave de Redis del rate limiting es la IP del cliente.
         miga_redis = {"type": "redis", "category": "redis", "data": {"redis.key": "rl:1.2.3.4"}}
         assert self._mod._limpiar_miga(miga_redis, {}) is None
@@ -180,6 +208,7 @@ class TestSentry:
 # para lo que quede de proceso: dentro de la suite cambiarían la pila de
 # middlewares de los tests que vinieran detrás en el mismo worker.
 _ESCENARIO = """
+import asyncio
 import json
 import sentry_sdk
 from fastapi import FastAPI, HTTPException
@@ -190,12 +219,14 @@ from api.errors import register_exception_handlers
 from observability.sentry import configure_sentry
 
 eventos = []
+otros_envios = []
 
 class Captura(Transport):
     def capture_envelope(self, envelope):
         evento = envelope.get_event()
         if evento is not None:
             eventos.append(evento)
+        otros_envios.extend(item.type for item in envelope.items if item.type != "event")
 
 _init = sentry_sdk.init
 sentry_sdk.init = lambda **opciones: _init(**opciones, transport=Captura())
@@ -217,6 +248,35 @@ async def degradado():
 async def roto():
     raise HTTPException(status_code=500, detail="roto")
 
+@app.get("/bien")
+async def bien():
+    return {}
+
+# Un cliente que pide que su petición se trace. Por ASGI directo: con
+# `TestClient` la cabecera no llega tal cual y el caso no se reproduce.
+async def pedir_traza():
+    async def recibir():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def enviar(_mensaje):
+        pass
+
+    cabeceras = [
+        (b"host", b"api.test"),
+        (b"x-forwarded-for", b"203.0.113.7"),
+        (b"sentry-trace", b"a" * 32 + b"-" + b"b" * 16 + b"-1"),
+    ]
+    await app(
+        {
+            "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+            "method": "GET", "scheme": "http", "path": "/bien", "raw_path": b"/bien",
+            "query_string": b"", "root_path": "", "headers": cabeceras,
+            "client": ("203.0.113.7", 1234), "server": ("api.test", 80),
+        },
+        recibir,
+        enviar,
+    )
+
 cliente = TestClient(app, raise_server_exceptions=False)
 cliente.cookies.set("session", "COOKIE-SECRETA")
 estados = [
@@ -228,8 +288,9 @@ estados = [
     cliente.get("/degradado").status_code,
     cliente.get("/roto").status_code,
 ]
+asyncio.run(pedir_traza())
 sentry_sdk.flush()
-print(json.dumps({"estados": estados, "eventos": eventos}, default=str))
+print(json.dumps({"estados": estados, "eventos": eventos, "otros": otros_envios}, default=str))
 """
 
 
@@ -260,6 +321,10 @@ def test_el_sdk_real_captura_los_500_y_no_envia_dato_del_visitante():
     # excepción para Sentry; el 503 es una degradación declarada y no cuenta.
     tipos = [evento["exception"]["values"][-1]["type"] for evento in eventos]
     assert tipos == ["RuntimeError", "HTTPException"]
+    # Los spans no pasan por `before_send`: no puede salir ninguno, ni aunque lo
+    # pida el cliente con `sentry-trace`.
+    assert "span" not in salida["otros"]
+    assert "transaction" not in salida["otros"]
 
     volcado = json.dumps(eventos)
     for secreto in (

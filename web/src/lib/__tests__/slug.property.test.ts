@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { CCAA_SIN_ASIGNAR, esSlugOrgano, rutaHubCcaa, rutaHubCpv, rutaLicitacion, slugCcaa, slugificar } from "../slug";
 import { comprobar, textoUnicode } from "@/test/propiedades";
@@ -49,8 +49,8 @@ const CCAA = fc.option(fc.oneof(TITULO, fc.constantFrom("Madrid", "Castilla-La M
 const SLUG_O_VACIO = /^(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
 
 describe("slugificar · con cualquier texto", () => {
-  it("da un slug bien formado de 80 caracteres como mucho", () => {
-    comprobar(
+  it("da un slug bien formado de 80 caracteres como mucho", async () => {
+    await comprobar(
       fc.property(TITULO, (titulo) => {
         const slug = slugificar(titulo);
 
@@ -62,9 +62,9 @@ describe("slugificar · con cualquier texto", () => {
     );
   });
 
-  it("slugificar un slug no lo cambia", () => {
+  it("slugificar un slug no lo cambia", async () => {
     // Si no fuese un punto fijo, una URL canónica redirigiría a otra distinta.
-    comprobar(
+    await comprobar(
       fc.property(TITULO, (titulo) => {
         const slug = slugificar(titulo);
         expect(slugificar(slug)).toBe(slug);
@@ -72,8 +72,8 @@ describe("slugificar · con cualquier texto", () => {
     );
   });
 
-  it("no depende de mayúsculas ni de cómo venga codificado el acento", () => {
-    comprobar(
+  it("no depende de mayúsculas ni de cómo venga codificado el acento", async () => {
+    await comprobar(
       fc.property(fc.stringMatching(/^[a-zñáéíóúüA-ZÑÁÉÍÓÚÜ0-9 ./-]{0,60}$/), (titulo) => {
         const slug = slugificar(titulo);
 
@@ -85,8 +85,8 @@ describe("slugificar · con cualquier texto", () => {
 });
 
 describe("rutas públicas · con cualquier dato", () => {
-  it("slugCcaa nunca queda vacío", () => {
-    comprobar(
+  it("slugCcaa nunca queda vacío", async () => {
+    await comprobar(
       fc.property(CCAA, (ccaa) => {
         const slug = slugCcaa(ccaa);
 
@@ -97,8 +97,8 @@ describe("rutas públicas · con cualquier dato", () => {
     );
   });
 
-  it("la ficha tiene siempre cuatro segmentos, y el último es la referencia intacta", () => {
-    comprobar(
+  it("la ficha tiene siempre cuatro segmentos, y el último es la referencia intacta", async () => {
+    await comprobar(
       fc.property(CCAA, TITULO, REF, (ccaa, titulo, ref) => {
         const ruta = rutaLicitacion({ ccaa, titulo, ref });
         const segmentos = ruta.split("/");
@@ -116,8 +116,8 @@ describe("rutas públicas · con cualquier dato", () => {
     );
   });
 
-  it("el hub de un CPV sólo lleva dígitos, ocho como mucho", () => {
-    comprobar(
+  it("el hub de un CPV sólo lleva dígitos, ocho como mucho", async () => {
+    await comprobar(
       fc.property(fc.oneof(fc.stringMatching(/^\d{2,8}(-\d)?$/), textoUnicode({ maxLength: 20 })), (cpv) => {
         expect(rutaHubCpv(cpv)).toMatch(/^\/cpv\/\d{0,8}$/);
       }),

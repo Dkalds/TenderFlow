@@ -2,7 +2,7 @@
 
 # >=9.0.3: PYSEC-2026-1845 (escalada local vía /tmp/pytest-of-{user} en UNIX).
 pytest>=9.0.3,<10
-pytest-cov>=5.0.0,<6
+pytest-cov>=7.1.0,<8
 pytest-xdist>=3.5.0,<4
 # El gate de cobertura del diff (job `test` de ci.yml y `make diff-cover`):
 # fijado aquí para que CI y local midan con la misma versión.
@@ -10,7 +10,7 @@ diff-cover>=12,<13
 # Solo los tests afectados por el cambio en el bucle local (`make test-afectados`).
 pytest-testmon>=2.3.1,<3
 ruff>=0.16.9,<1
-mypy>=1.10.0,<2
+mypy>=2.4.1,<3
 pip-audit>=2.7.0,<3
 pandas-stubs>=3.0.5.260914,<4
 types-requests>=2.33.0.20260906
@@ -30,7 +30,7 @@ hypothesis>=6.168.1,<7
 codespell>=2.3.0,<3
 # Solo para fabricar PDFs de prueba en los tests del extractor de pliegos
 # (`reportlab.pdfgen.canvas`); el producto genera los suyos con Typst.
-reportlab>=4.0,<6
+reportlab>=5.0,<6
 # Solo para leer en los tests los PDF que genera el producto (estructura, idioma,
 # metadatos); los pliegos se leen con pypdfium2.
 pypdf>=7.2,<8

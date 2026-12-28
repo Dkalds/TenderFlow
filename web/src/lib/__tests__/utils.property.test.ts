@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   diaISO,
@@ -43,8 +43,8 @@ const FECHA_VALIDA = fc.date({ noInvalidDate: true });
 const FECHA_DEL_DOMINIO = fc.date({ min: new Date("2000-01-01"), max: new Date("2099-12-31"), noInvalidDate: true });
 
 describe("formateadores numéricos · con cualquier número finito", () => {
-  it("ninguno lanza ni deja basura en el texto", () => {
-    comprobar(
+  it("ninguno lanza ni deja basura en el texto", async () => {
+    await comprobar(
       fc.property(NUMERO_FINITO, fc.integer({ min: 0, max: 4 }), (valor, decimales) => {
         const textos = [
           formatCurrency(valor),
@@ -65,8 +65,8 @@ describe("formateadores numéricos · con cualquier número finito", () => {
     );
   });
 
-  it("formatCurrency lleva el símbolo del euro y ningún decimal", () => {
-    comprobar(
+  it("formatCurrency lleva el símbolo del euro y ningún decimal", async () => {
+    await comprobar(
       fc.property(fc.double({ min: -1e12, max: 1e12, noNaN: true }), (valor) => {
         const texto = formatCurrency(valor);
         expect(texto.endsWith("€")).toBe(true);
@@ -75,8 +75,8 @@ describe("formateadores numéricos · con cualquier número finito", () => {
     );
   });
 
-  it("formatCompactCurrency escribe «mil M €» desde mil millones, frontera incluida", () => {
-    comprobar(
+  it("formatCompactCurrency escribe «mil M €» desde mil millones, frontera incluida", async () => {
+    await comprobar(
       fc.property(fc.double({ min: 1e9, max: 1e15, noNaN: true }), fc.boolean(), (valor, negativo) => {
         expect(formatCompactCurrency(negativo ? -valor : valor)).toMatch(/ mil M €$/);
       }),
@@ -90,8 +90,8 @@ describe("formateadores numéricos · con cualquier número finito", () => {
     );
   });
 
-  it("formatCompactCurrency sólo reescribe a «mil M €» los euros en español", () => {
-    comprobar(
+  it("formatCompactCurrency sólo reescribe a «mil M €» los euros en español", async () => {
+    await comprobar(
       fc.property(
         fc.double({ min: 1e9, max: 1e15, noNaN: true }),
         fc.constantFrom(["en-US", "EUR"], ["de-DE", "EUR"], ["es-ES", "USD"], ["en-US", "USD"]),
@@ -105,8 +105,8 @@ describe("formateadores numéricos · con cualquier número finito", () => {
     );
   });
 
-  it("formatNumber sólo añade puntos de millar: quitándolos queda el mismo entero", () => {
-    comprobar(
+  it("formatNumber sólo añade puntos de millar: quitándolos queda el mismo entero", async () => {
+    await comprobar(
       fc.property(fc.maxSafeInteger(), fc.boolean(), (entero, agruparSiempre) => {
         const texto = formatNumber(entero, "es-ES", { agruparSiempre });
         expect(texto.replaceAll(".", "")).toBe(String(entero));
@@ -114,9 +114,9 @@ describe("formateadores numéricos · con cualquier número finito", () => {
     );
   });
 
-  it("agruparSiempre sólo cambia los números de cuatro cifras", () => {
+  it("agruparSiempre sólo cambia los números de cuatro cifras", async () => {
     // Es el motivo de la opción: `es-ES` no agrupa «1038» y sí «10.380».
-    comprobar(
+    await comprobar(
       fc.property(fc.oneof(fc.integer({ min: -200_000, max: 200_000 }), fc.maxSafeInteger()), (entero) => {
         const normal = formatNumber(entero);
         const agrupado = formatNumber(entero, "es-ES", { agruparSiempre: true });
@@ -127,8 +127,8 @@ describe("formateadores numéricos · con cualquier número finito", () => {
     );
   });
 
-  it("formatPercent redondea a los decimales pedidos y no se aleja del valor", () => {
-    comprobar(
+  it("formatPercent redondea a los decimales pedidos y no se aleja del valor", async () => {
+    await comprobar(
       fc.property(
         fc.double({ min: -1e6, max: 1e6, noNaN: true }),
         fc.integer({ min: 0, max: 4 }),
@@ -156,8 +156,8 @@ describe("formateadores numéricos · sin dato", () => {
     }
   });
 
-  it("formatRelativeHours trata como «sin dato» lo que no es un número finito", () => {
-    comprobar(
+  it("formatRelativeHours trata como «sin dato» lo que no es un número finito", async () => {
+    await comprobar(
       fc.property(fc.constantFrom(Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY), (valor) => {
         expect(formatRelativeHours(valor)).toBe(EMPTY);
       }),
@@ -182,12 +182,12 @@ describe("formateadores numéricos · sin dato", () => {
 });
 
 describe("diaISO · con cualquier instante", () => {
-  it("cuenta en la zona que se le pide, no en la del proceso", () => {
+  it("cuenta en la zona que se le pide, no en la del proceso", async () => {
     // En la zona de Madrid del entorno local, ignorar `timeZone` no rompía
     // ningún test. Las `Etc/GMT±N` tienen desfase fijo (y el signo al revés:
     // `Etc/GMT-14` es UTC+14), así que el día esperado es el UTC del instante
     // desplazado.
-    comprobar(
+    await comprobar(
       fc.property(
         fc.integer({ min: Date.UTC(2000, 0, 1), max: Date.UTC(2099, 11, 31) }),
         fc.integer({ min: -12, max: 14 }),
@@ -202,8 +202,8 @@ describe("diaISO · con cualquier instante", () => {
 });
 
 describe("formateadores de fecha", () => {
-  it("con una fecha válida, ninguno lanza ni deja basura en el texto", () => {
-    comprobar(
+  it("con una fecha válida, ninguno lanza ni deja basura en el texto", async () => {
+    await comprobar(
       fc.property(FECHA_VALIDA, (fecha) => {
         const textos = [
           formatDate(fecha),
@@ -231,10 +231,10 @@ describe("formateadores de fecha", () => {
     );
   });
 
-  it("con un texto cualquiera, ninguno lanza ni se inventa una fecha inválida", () => {
+  it("con un texto cualquiera, ninguno lanza ni se inventa una fecha inválida", async () => {
     // Lo que no se entiende como fecha vuelve tal cual o como raya; lo que no
     // puede salir es el «Invalid Date» del motor.
-    comprobar(
+    await comprobar(
       fc.property(textoUnicode({ maxLength: 20 }), (texto) => {
         fc.pre(!BASURA.test(texto));
         const textos = [
@@ -255,8 +255,8 @@ describe("formateadores de fecha", () => {
     );
   });
 
-  it("formatDate acepta el formato heredado DD/MM/AAAA y da lo mismo que con ISO", () => {
-    comprobar(
+  it("formatDate acepta el formato heredado DD/MM/AAAA y da lo mismo que con ISO", async () => {
+    await comprobar(
       fc.property(FECHA_DEL_DOMINIO, fc.constantFrom("/", "-"), (fecha, separador) => {
         const [año, mes, dia] = fecha.toISOString().slice(0, 10).split("-");
         const heredado = [dia, mes, año].join(separador);
@@ -294,8 +294,8 @@ describe("formatMonth", () => {
   const MES = fc.integer({ min: 1, max: 12 });
   const clave = (año: number, mes: number) => `${año}-${String(mes).padStart(2, "0")}`;
 
-  it("la etiqueta depende sólo del mes, y no lleva el punto de la abreviatura", () => {
-    comprobar(
+  it("la etiqueta depende sólo del mes, y no lleva el punto de la abreviatura", async () => {
+    await comprobar(
       fc.property(AÑO, AÑO, MES, (año, otroAño, mes) => {
         const etiqueta = formatMonth(clave(año, mes));
 
@@ -305,8 +305,8 @@ describe("formatMonth", () => {
     );
   });
 
-  it("con año, es la misma etiqueta seguida del año", () => {
-    comprobar(
+  it("con año, es la misma etiqueta seguida del año", async () => {
+    await comprobar(
       fc.property(AÑO, MES, (año, mes) => {
         expect(formatMonth(clave(año, mes), true)).toBe(`${formatMonth(clave(año, mes))} ${año}`);
       }),
@@ -320,8 +320,8 @@ describe("formatMonth", () => {
 });
 
 describe("truncate", () => {
-  it("nunca pasa del máximo (más la elipsis) y conserva el principio", () => {
-    comprobar(
+  it("nunca pasa del máximo (más la elipsis) y conserva el principio", async () => {
+    await comprobar(
       fc.property(textoUnicode({ maxLength: 60 }), fc.integer({ min: 0, max: 80 }), (texto, max) => {
         const corto = truncate(texto, max);
 
@@ -340,8 +340,8 @@ describe("truncate", () => {
     );
   });
 
-  it("truncar lo ya truncado no vuelve a recortar", () => {
-    comprobar(
+  it("truncar lo ya truncado no vuelve a recortar", async () => {
+    await comprobar(
       fc.property(textoUnicode({ maxLength: 60 }), fc.integer({ min: 0, max: 80 }), (texto, max) => {
         const corto = truncate(texto, max);
         expect(truncate(corto, max)).toBe(corto);
@@ -356,10 +356,10 @@ describe("truncate", () => {
    * llevan emoji, pero `truncate` también recorta nombres de vistas, de reglas
    * y comentarios, que escribe el usuario.
    */
-  it("no parte un carácter por la mitad", () => {
+  it("no parte un carácter por la mitad", async () => {
     expect(truncate("😀😀", 1)).toBe("…");
     expect(truncate("😀😀", 3)).toBe("😀…");
-    comprobar(
+    await comprobar(
       fc.property(textoUnicode({ maxLength: 12 }), fc.integer({ min: 0, max: 12 }), (texto, max) => {
         fc.pre(texto.isWellFormed());
         expect(truncate(texto, max).isWellFormed()).toBe(true);
@@ -372,8 +372,8 @@ describe("foldText", () => {
   /** El alfabeto con el que se escribe y se busca en la aplicación. */
   const TEXTO_CASTELLANO = fc.stringMatching(/^[a-zñçáéíóúüàèòïA-ZÑÇÁÉÍÓÚÜ0-9 .,/-]{0,30}$/);
 
-  it("plegar dos veces es lo mismo que plegar una", () => {
-    comprobar(
+  it("plegar dos veces es lo mismo que plegar una", async () => {
+    await comprobar(
       fc.property(textoUnicode({ maxLength: 30 }), (texto) => {
         const plegado = foldText(texto);
         expect(foldText(plegado)).toBe(plegado);
@@ -381,18 +381,18 @@ describe("foldText", () => {
     );
   });
 
-  it("no distingue cómo está codificado el acento (NFC o NFD)", () => {
+  it("no distingue cómo está codificado el acento (NFC o NFD)", async () => {
     // El mismo «á» puede llegar compuesto (teclado de Windows, la API) o
     // descompuesto (macOS, texto pegado de un PDF): la búsqueda no debe notarlo.
-    comprobar(
+    await comprobar(
       fc.property(textoUnicode({ maxLength: 30 }), (texto) => {
         expect(foldText(texto.normalize("NFC"))).toBe(foldText(texto.normalize("NFD")));
       }),
     );
   });
 
-  it("no distingue mayúsculas ni acentos en castellano", () => {
-    comprobar(
+  it("no distingue mayúsculas ni acentos en castellano", async () => {
+    await comprobar(
       fc.property(TEXTO_CASTELLANO, (texto) => {
         const plegado = foldText(texto);
 

@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   type FilterValues,
@@ -88,8 +88,8 @@ function comoLoEntregaNext(params: URLSearchParams): SearchParamsServidor {
 }
 
 describe("filtersToParams ⇄ filterParamsFromSearch · ida y vuelta", () => {
-  it("un ámbito escrito en la URL se vuelve a leer idéntico", () => {
-    comprobar(
+  it("un ámbito escrito en la URL se vuelve a leer idéntico", async () => {
+    await comprobar(
       fc.property(AMBITO, (ambito) => {
         const escrito = filtersToParams(ambito);
         // Por la barra de direcciones de verdad: serializado a texto y vuelto a parsear.
@@ -100,8 +100,8 @@ describe("filtersToParams ⇄ filterParamsFromSearch · ida y vuelta", () => {
     );
   });
 
-  it("sólo emite claves que la API conoce, y ninguna vacía", () => {
-    comprobar(
+  it("sólo emite claves que la API conoce, y ninguna vacía", async () => {
+    await comprobar(
       fc.property(AMBITO, (ambito) => {
         for (const [clave, valor] of Object.entries(filtersToParams(ambito))) {
           expect(CLAVES_API).toContain(clave);
@@ -113,10 +113,10 @@ describe("filtersToParams ⇄ filterParamsFromSearch · ida y vuelta", () => {
 });
 
 describe("filterParamsFromSearch · con cualquier query", () => {
-  it("el servidor y el navegador leen lo mismo de la misma URL", () => {
+  it("el servidor y el navegador leen lo mismo de la misma URL", async () => {
     // Es la condición del prefetch: si las dos lecturas divergen, la clave
     // hidratada no es la que pide el cliente y la consulta se paga dos veces.
-    comprobar(
+    await comprobar(
       fc.property(QUERY_CRUDA, (pares) => {
         const url = comoUrl(pares);
         expect(filterParamsFromSearch(comoLoEntregaNext(url))).toEqual(filterParamsFromSearch(url));
@@ -124,10 +124,10 @@ describe("filterParamsFromSearch · con cualquier query", () => {
     );
   });
 
-  it("releer lo ya leído no cambia nada", () => {
+  it("releer lo ya leído no cambia nada", async () => {
     // Si no fuese idempotente, navegar con el ámbito a cuestas lo iría
     // deformando un poco en cada salto.
-    comprobar(
+    await comprobar(
       fc.property(QUERY_CRUDA, (pares) => {
         const leido = filterParamsFromSearch(comoUrl(pares));
         expect(filterParamsFromSearch(leido)).toEqual(leido);
@@ -135,8 +135,8 @@ describe("filterParamsFromSearch · con cualquier query", () => {
     );
   });
 
-  it("nunca manda a la API una clave ajena ni un valor vacío", () => {
-    comprobar(
+  it("nunca manda a la API una clave ajena ni un valor vacío", async () => {
+    await comprobar(
       fc.property(QUERY_CRUDA, (pares) => {
         for (const [clave, valor] of Object.entries(filterParamsFromSearch(comoUrl(pares)))) {
           expect(CLAVES_API).toContain(clave);
@@ -146,8 +146,8 @@ describe("filterParamsFromSearch · con cualquier query", () => {
     );
   });
 
-  it("con la clave repetida gana el primer valor, como en nuqs", () => {
-    comprobar(
+  it("con la clave repetida gana el primer valor, como en nuqs", async () => {
+    await comprobar(
       fc.property(VALOR_DE_LISTA, VALOR_DE_LISTA, (primero, segundo) => {
         const url = comoUrl([["ccaa", [primero, segundo]]]);
         expect(filterParamsFromSearch(url)).toEqual({ ccaa: primero });
@@ -182,8 +182,8 @@ describe("filterParamsFromSearch · un importe que no es un importe", () => {
     });
   });
 
-  it("con cualquier texto, el importe que sale es un número que la API acepta", () => {
-    comprobar(
+  it("con cualquier texto, el importe que sale es un número que la API acepta", async () => {
+    await comprobar(
       fc.property(textoUnicode({ maxLength: 12 }), (texto) => {
         const leido = filterParamsFromSearch(new URLSearchParams({ importe_min: texto }));
         if ("importe_min" in leido) {
