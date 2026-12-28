@@ -9,14 +9,12 @@ las adjudicaciones de las licitaciones marcadas como copia confirmada, contra
 ADR-026 §D23. Medido en producción el 2026-12-28: 3.997 de 134.583
 adjudicaciones, en 1.314 empresas, 33 de ellas entre las 50 primeras por importe.
 
-El listado (``db/repositories/empresas.py``) suma en vivo sin esas copias, así que
-hasta aplicar esta revisión las cifras ya son las buenas y solo el orden es el de
-antes. El código anterior también funciona con la vista nueva: sirve en cualquier
-orden respecto al despliegue.
-
 Cómo: Postgres no deja cambiar el cuerpo de una vista materializada, así que se
 construye al lado y se permuta, como en ``v205``. Un ``DROP`` no es aditivo
-(ADR-042): espera a una persona.
+(ADR-042): lo lanza una persona, y el despliegue espera a que esté aplicada.
+
+Entre migrar y desplegar, el código anterior funciona con la vista nueva: enseña
+sus cifras, con copias, en el orden sin copias. Las cifras cambian al desplegar.
 
 Downgrade: el cuerpo de ``v190``.
 """
