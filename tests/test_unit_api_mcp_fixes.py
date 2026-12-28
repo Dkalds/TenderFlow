@@ -321,7 +321,7 @@ def test_calendario_ics_construye_ics_fuera_del_event_loop(
         ("POST", "/api/v1/licitaciones/search", "licitaciones:read"),
         ("POST", "/api/v1/licitaciones/bulk-get", "licitaciones:read"),
         ("POST", "/api/v1/licitaciones/PA-S 2026/001/resumen", "licitaciones:read"),
-        ("POST", "/api/v1/licitaciones/EXP-1/ficha-pliego/extract", "licitaciones:write"),
+        ("POST", "/api/v1/licitaciones/EXP-1/ficha-pliego/extract-async", "licitaciones:write"),
         ("GET", "/api/v1/search/global", "pursuits:read"),
         # Recursos de usuario y fallback
         ("GET", "/api/v1/watchlist/items", "watchlist:read"),

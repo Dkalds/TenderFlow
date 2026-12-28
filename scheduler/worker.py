@@ -24,8 +24,7 @@ Vida del lock
 (``services.jobs.latido``): la barrida solo libera los jobs cuyo proceso dejó
 de latir, no los que tardan. Si aun así dos workers llegaran a ejecutar el
 mismo job (la BD caída más de dos latidos), los handlers son idempotentes —el
-upsert de la ficha, el ``replace_chunks`` de los embeddings, el maquetado del
-PDF, el ``guardar`` de las puntuaciones del acta, que reemplaza el expediente
+upsert de la ficha, el maquetado del PDF, el ``guardar`` de las puntuaciones del acta, que reemplaza el expediente
 entero, y el indexado de un adjunto, que sustituye sus fragmentos, lo son—, así
 que el peor caso es trabajo repetido, no dato corrupto.
 """
@@ -117,55 +116,6 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
         "estado_ficha": ficha.status,
         "campos": ficha.field_count,
         "citas": ficha.evidence_count,
-    }
-
-
-def ejecutar_embeddings_expediente(job: Job) -> dict[str, Any]:
-    """Chunkea y embebe los documentos de UN expediente.
-
-    El cron nocturno (``scheduler/jobs/documentos_embeddings.py``) recorre la
-    cola global por lotes; esto es lo mismo acotado al expediente que alguien
-    tiene abierto ahora, que es el caso que el batch nocturno no cubre a tiempo.
-    Trocea y embebe con la misma función que el cron: así los chunks guardan su
-    página y la versión del vector.
-    """
-    from db.repositories.documentos import TIPO_ACTA, DocumentosRepository
-    from scheduler.jobs.documentos_embeddings import _embeber_documentos
-    from services.embeddings import embeddings_masivos_disponibles
-
-    # El worker corre en un hilo del proceso de la API: con solo el motor ONNX
-    # (el de la consulta), embeber un pliego entero le quitaría la CPU a las
-    # peticiones. Ver ``services.embeddings.embeddings_masivos_disponibles``.
-    if not embeddings_masivos_disponibles():
-        # Sin el extra [ml] no hay nada que hacer, y reintentarlo
-        # tres veces no lo instalará: se cierra el job como hecho declarando
-        # que no se procesó nada, en vez de dejar un `failed` que parece un bug.
-        return {"licitacion_id": str(job.payload["licitacion_id"]), "documentos": 0, "chunks": 0}
-
-    repo = DocumentosRepository()
-    licitacion_id = str(job.payload["licitacion_id"])
-    counts = {"documentos_procesados": 0, "chunks_creados": 0, "sin_texto": 0, "error": 0}
-    _embeber_documentos(
-        repo,
-        [
-            {"id": int(meta["id"]), "licitacion_id": licitacion_id}
-            for meta in repo.list_by_licitacion(licitacion_id)
-            # El acta de la mesa no es pliego: ni chunks ni embeddings (spec §3.3).
-            if meta.get("tipo") != TIPO_ACTA
-            and meta.get("status") == "extracted"
-            and not repo.count_chunks(int(meta["id"]), con_vector=True)
-        ],
-        counts,
-    )
-    if counts["error"]:
-        # El lote cuenta el fallo y sigue; aquí la cola tiene que reintentarlo.
-        raise RuntimeError(
-            f"No se pudieron embeber {counts['error']} documentos de {licitacion_id!r}"
-        )
-    return {
-        "licitacion_id": licitacion_id,
-        "documentos": counts["documentos_procesados"],
-        "chunks": counts["chunks_creados"],
     }
 
 

@@ -50,9 +50,9 @@ _LICITACIONES_READ_POSTS: frozenset[str] = frozenset(
 # la ruta ya se autoprotege además con `_check_ask_scope`, que exige `ask:read`.
 #
 # El patrón termina anclado en `/resumen$` **a propósito**: su vecina
-# `/{id}/ficha-pliego/extract` cuelga del mismo subárbol y sí muta —escribe en
-# `documentos`, `tender_fact_sheets` y las señales de tecnología, y sobrescribe
-# la ficha vigente incluso cuando la petición acaba en 502—, así que un patrón
+# `/{id}/ficha-pliego/extract-async` cuelga del mismo subárbol y sí muta —su job
+# escribe en `documentos`, `tender_fact_sheets` y las señales de tecnología, y
+# sobrescribe la ficha vigente—, así que un patrón
 # por prefijo la habría dejado al alcance de `data:read`, el scope por defecto
 # de toda API key nueva. Es justo el hueco que ramificar por verbo cerraba.
 _LICITACIONES_READ_POST_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -230,7 +230,7 @@ def _es_post_de_lectura_de_licitaciones(path: str) -> bool:
 def _scope_licitaciones(path: str, *, is_read: bool) -> str:
     """Política del subárbol ``/api/v1/licitaciones`` (ramificado por verbo y sub-ruta).
 
-    ``POST .../ficha-pliego/extract`` muta y exige ``licitaciones:write``; las
+    ``POST .../ficha-pliego/extract-async`` muta y exige ``licitaciones:write``; las
     sub-rutas corporativas (checklist, historial-propio, dossier.pdf,
     competencia-esperada) exigen ``pursuits:read``; los POST de lectura
     declarados mantienen ``licitaciones:read``.

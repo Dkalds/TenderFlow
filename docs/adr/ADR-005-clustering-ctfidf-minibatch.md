@@ -8,7 +8,8 @@ tags: [adr]
 
 # ADR-005 — Clustering: MiniBatchKMeans + c-TF-IDF + stopwords externas
 
-* **Estado:** Aceptado
+* **Estado:** Aceptado. Sin código desde el 2026-12-28, cuando se retiró
+  `GET /analytics/clusters`: rige solo si el clustering vuelve.
 * **Fase:** F1 + F3
 * **Contexto previo:** `dashboard/clustering.py` usaba KMeans clásico con
   un `Counter` simple y stopwords inline; los imports estaban tardíos

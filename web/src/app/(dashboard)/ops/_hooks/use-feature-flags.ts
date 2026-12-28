@@ -2,11 +2,7 @@
 
 /**
  * Feature flags desde Administración: la lista y el guardado de lo que cambió.
- *
- * Comparte la clave con `useFeatureFlag` (`hooks/use-feature-flag.ts`), que es
- * quien las lee en el resto de la consola: al guardar, una flag apagada se nota
- * al momento. Las opciones no se comparten: aquí el fallo se dice en el panel y
- * se reintenta; allí es fail-open y silencioso.
+ * Ninguna pantalla lee hoy una flag; las consulta el backend.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

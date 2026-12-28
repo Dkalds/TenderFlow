@@ -10,7 +10,7 @@
  * para un espacio, vía las rutas que absorbe (`SPACE_VIEWS`).
  */
 
-import { ESPACIOS_ABSORBIDOS, SPACE_VIEWS } from "@/lib/space-views";
+import { ESPACIOS_ABSORBIDOS, SPACE_VIEWS, VISTAS_FUSIONADAS } from "@/lib/space-views";
 
 export type GlobalFilterKey =
   | "q"
@@ -182,21 +182,6 @@ export const SECTIONS: NavSection[] = [
         globalFilterKeys: ["fecha", "ccaa"],
       },
       {
-        label: "Proyectos y módulos",
-        slug: "proyectos-modulos",
-        description:
-          "Qué se licita por familia tecnológica (ERP, CRM, cloud, ciberseguridad…), con los módulos de SAP dentro de ERP.",
-        // `GET /analytics/proyectos-modulos` solo filtra por fechas y tecnología.
-        globalFilterKeys: ["fecha", "tecnologia"],
-      },
-      {
-        label: "Clusters",
-        slug: "clusters",
-        description: "Licitaciones parecidas agrupadas, para ver patrones y nichos de mercado.",
-        // `GET /analytics/clusters` solo filtra por fechas y CCAA.
-        globalFilterKeys: ["fecha", "ccaa"],
-      },
-      {
         // Reestructura 2026-09-20: `/renovaciones` la absorbe Mercado
         // (`?vista=renovaciones`), no la Agenda.
         label: "Renovaciones",
@@ -338,10 +323,12 @@ export function findPage(slug: string) {
 /**
  * Página heredada de la que una vista toma su contrato: la ruta que absorbe, o
  * —si es la vista de un espacio retirado por entero que no absorbía ruta
- * propia, como la cola de revisión de Empresas— la de ese espacio.
+ * propia, como la cola de revisión de Empresas— la de ese espacio. El `?vista=`
+ * de una que se fundió en otra vale por el de la vista que se abre.
  */
 function paginaDeVista(slug: string, vista: string): NavPage | undefined {
-  const view = SPACE_VIEWS[slug]?.find((candidata) => candidata.key === vista);
+  const abierta = VISTAS_FUSIONADAS[slug]?.find((fusionada) => fusionada.key === vista)?.en ?? vista;
+  const view = SPACE_VIEWS[slug]?.find((candidata) => candidata.key === abierta);
   if (!view) return undefined;
   if (view.from) return findPage(view.from);
   const absorbido = ESPACIOS_ABSORBIDOS.find(

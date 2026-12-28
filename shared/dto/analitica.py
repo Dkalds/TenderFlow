@@ -20,9 +20,6 @@ DESCRIPCION_GRANDES_EN_PLAZO = (
 )
 
 
-# ── Clustering (F1) ─────────────────────────────────────────────────────────
-
-
 class CoberturaMetricaDTO(BaseModel):
     """Cuántas filas sostienen realmente un porcentaje agregado.
 

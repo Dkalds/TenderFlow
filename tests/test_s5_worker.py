@@ -22,7 +22,6 @@ from services.jobs import (
     TIPO_CERRAR_ROTACION_SMOKE,
     TIPO_CUSTODIA,
     TIPO_DESPACHO_EVENTOS,
-    TIPO_EMBEDDINGS_EXPEDIENTE,
     TIPO_EMITIR_CLAVE_SMOKE,
     TIPO_EXPORT_PDF,
     TIPO_FICHA_PLIEGO,
@@ -163,7 +162,6 @@ def test_los_tipos_a_demanda_son_los_declarados() -> None:
     # (scheduler/custodia.py).
     assert set(TIPOS_A_DEMANDA) == {
         TIPO_FICHA_PLIEGO,
-        TIPO_EMBEDDINGS_EXPEDIENTE,
         TIPO_EXPORT_PDF,
         TIPO_DESPACHO_EVENTOS,
         TIPO_PUNTUACIONES_ACTA,
@@ -252,22 +250,6 @@ def test_el_handler_de_la_ficha_publica_el_recuento_al_terminar() -> None:
         "campos": 12,
         "citas": 9,
     }
-
-
-def test_el_handler_de_embeddings_no_falla_sin_el_extra_de_ml() -> None:
-    """Reintentarlo tres veces no instalará sentence-transformers.
-
-    Cerrarlo como hecho con cero documentos es honesto y no deja un ``failed``
-    que parece un bug del expediente.
-    """
-    from scheduler.worker import ejecutar_embeddings_expediente
-
-    with patch("services.embeddings.embeddings_available", return_value=False):
-        resultado = ejecutar_embeddings_expediente(
-            _job(TIPO_EMBEDDINGS_EXPEDIENTE, {"licitacion_id": "EXP-1"})
-        )
-
-    assert resultado == {"licitacion_id": "EXP-1", "documentos": 0, "chunks": 0}
 
 
 def test_el_handler_del_export_guarda_el_pdf_bajo_la_clave_del_job() -> None:

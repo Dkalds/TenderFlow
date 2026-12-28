@@ -54,9 +54,8 @@ _CABECERAS_PERMITIDAS = frozenset({"host", "user-agent", "referer"})
 _QUERY_RE = re.compile(r"[?#].*$")
 
 #: Códigos de respuesta que cuentan como error del servidor. El 503 queda
-#: fuera: en esta API es una degradación declarada (`/explain` sin
-#: scikit-learn, el índice de búsqueda sin construir), se lanza a propósito y
-#: en cada petición. Lo inesperado llega como excepción, y esa se captura.
+#: fuera: en esta API es una degradación declarada (el índice de búsqueda sin
+#: construir), se lanza a propósito y en cada petición. Lo inesperado llega como excepción, y esa se captura.
 _CODIGOS_DE_ERROR = frozenset(range(500, 600)) - {503}
 
 

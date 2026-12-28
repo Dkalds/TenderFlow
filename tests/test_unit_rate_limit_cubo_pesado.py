@@ -38,7 +38,7 @@ class TestReglaPesada:
         endpoint caro sin la protección que se le quiso poner."""
         from api.middleware import _regla_pesada
 
-        regla = _regla_pesada("/api/v1/licitaciones/EXP-1/ficha-pliego/extract")
+        regla = _regla_pesada("/api/v1/licitaciones/EXP-1/ficha-pliego/extract-async")
         assert regla is not None
         assert regla[1] == 10
 
@@ -47,8 +47,8 @@ class TestReglaPesada:
         de la regla, no de la petición."""
         from api.middleware import _regla_pesada
 
-        una = _regla_pesada("/api/v1/licitaciones/EXP-1/explain")
-        otra = _regla_pesada("/api/v1/licitaciones/PA-S 2026/000058/explain")
+        una = _regla_pesada("/api/v1/licitaciones/EXP-1/resumen")
+        otra = _regla_pesada("/api/v1/licitaciones/PA-S 2026/000058/resumen")
         assert una is not None and otra is not None
         assert una[0] == otra[0]
 
@@ -122,11 +122,11 @@ class TestCuboSeparado:
         assert vistas[0] == vistas[1]
 
     def test_el_bypass_por_path_params_sigue_cerrado(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Dos expedientes distintos sobre `/explain` caen en el mismo cubo: la
+        """Dos expedientes distintos sobre `/resumen` caen en el mismo cubo: la
         etiqueta sale del patrón, no de la petición."""
         vistas = self._claves(
             monkeypatch,
-            ["/api/v1/licitaciones/EXP-1/explain", "/api/v1/licitaciones/EXP-2/explain"],
+            ["/api/v1/licitaciones/EXP-1/resumen", "/api/v1/licitaciones/EXP-2/resumen"],
         )
 
         assert vistas[0] == vistas[1]

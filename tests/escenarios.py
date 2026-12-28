@@ -88,13 +88,14 @@ def abrir_sesion(
 
     yo = client.get("/api/v1/auth/me")
     assert yo.status_code == 200, yo.text
-    organizacion = client.get("/api/v1/organizations/active")
-    assert organizacion.status_code == 200, organizacion.text
+    organizaciones = client.get("/api/v1/organizations")
+    assert organizaciones.status_code == 200, organizaciones.text
+    personal = next(o for o in organizaciones.json() if o["is_personal"])
     return Sesion(
         client=client,
         csrf=csrf,
         user_id=int(yo.json()["user_id"]),
-        organization_id=int(organizacion.json()["id"]),
+        organization_id=int(personal["id"]),
         email=email,
     )
 

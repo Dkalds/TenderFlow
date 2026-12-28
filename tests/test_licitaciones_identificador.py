@@ -197,7 +197,7 @@ def test_el_paquete_sigue_sirviendo_los_nombres_que_el_arbol_importa() -> None:
     """Partir el módulo no puede obligar a tocar a quien lo importaba.
 
     Hay tests y scripts que hacen ``from api.routes.licitaciones import
-    LicitacionSummary`` (y ``SimilaresResult``, ``_get_classifier``,
+    LicitacionSummary`` (y ``SimilaresResult``,
     ``SUNSET_LISTADO_POR_OFFSET``…). Una reorganización interna no es motivo
     para cambiarles el import.
     """
@@ -211,7 +211,6 @@ def test_el_paquete_sigue_sirviendo_los_nombres_que_el_arbol_importa() -> None:
         "SUNSET_LISTADO_POR_OFFSET",
         "SimilarOut",
         "SimilaresResult",
-        "_get_classifier",
         "get_licitacion",
         "router",
         "router_detalle",

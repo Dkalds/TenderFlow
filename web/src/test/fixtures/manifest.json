@@ -345,13 +345,6 @@
       "status": "200"
     },
     {
-      "fixture": "licitacion-ficha-pliego-extract.json",
-      "method": "POST",
-      "path": "/api/v1/licitaciones/{id_externo}/ficha-pliego/extract",
-      "kind": "response",
-      "status": "200"
-    },
-    {
       "fixture": "licitacion-ficha-pliego-extract-async.json",
       "method": "POST",
       "path": "/api/v1/licitaciones/{id_externo}/ficha-pliego/extract-async",

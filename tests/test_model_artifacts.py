@@ -97,8 +97,8 @@ def test_fichero_ausente_con_sha_intenta_descarga(tmp_db, tmp_path, cache_dir):
     ``model_versions`` es la ruta de la máquina que ENTRENÓ (un runner de
     Actions), y el contenedor de la API en Render no tiene disco propio, no
     lleva ``data/`` en la imagen y puede ni siquiera poder crear ese
-    directorio — descargar ahí era la razón de que ``/explain`` degradase a 503
-    de forma permanente.
+    directorio — descargar ahí era la razón de que la API no pudiera
+    cargar ningún modelo.
     """
     registrado = tmp_path / "runner-que-entreno" / "baja_model.pkl"
     contenido = b"modelo-desde-release"

@@ -59,7 +59,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from config import settings
 from observability.logging import get_logger
@@ -83,9 +83,8 @@ log = get_logger(__name__)
 
 #: Motivo de degradación cuando el artefacto de la versión activa del registry
 #: no está en esta máquina y se sirve el modelo local, que puede ser anterior.
-#: `api/model_cache.py` lo publica en la respuesta de /explain: servir
-#: explicaciones de un modelo distinto del que dice el registry, en silencio,
-#: es peor que no servirlas.
+#: `api/model_cache.py` lo publica: puntuar en silencio con un modelo distinto
+#: del que dice el registry es peor que decirlo.
 DEGRADACION_VERSION_MISMATCH = "serving_version_mismatch"
 
 # Ruta del modelo serializado (formato joblib, extensión .pkl por compatibilidad)
@@ -99,20 +98,6 @@ MIN_TRAIN_SAMPLES = 50
 # un f1 a cuatro decimales sobre 10 filas de test no es una medición.
 MIN_RELIABLE_TEST_ROWS = 100
 MIN_RELIABLE_POS = 20
-
-
-class RasgoExplicacion(TypedDict):
-    term: str
-    weight: float
-    contribution: float
-
-
-class ExplicacionSAP(TypedDict):
-    prediction: bool
-    confidence: float
-    top_features: list[RasgoExplicacion]
-    warning: NotRequired[str]
-    degradado: NotRequired[str]
 
 
 class SAPClassifier:
@@ -618,128 +603,6 @@ class SAPClassifier:
         ]
         return np.asarray(self.pipeline.predict_proba(aumentados))
 
-    # ── Explicabilidad ────────────────────────────────────────────────────
-
-    def explain(
-        self,
-        text: str,
-        top_k: int = 5,
-        *,
-        cpv: str | None = None,
-        importe: float | None = None,
-        organo: str | None = None,
-    ) -> ExplicacionSAP:
-        """Devuelve los términos que más contribuyen a la predicción.
-
-        Con CalibratedClassifierCV, extrae el coeficiente medio de los
-        clasificadores base de cada fold y lo multiplica por la feature del
-        texto **ya escalada** (lo que de verdad entra al clasificador).
-        Equivalente al SHAP value para modelos lineales.
-
-        ``cpv``/``importe``/``organo`` se aplican con :func:`_augment_text`
-        igual que en ``predict``: sin ellos la confianza no era la del
-        ``ml_proba`` de la misma licitación.
-
-        Returns:
-            Dict con ``prediction``, ``confidence``, ``top_features`` (lista
-            de ``{term, weight, contribution}``).
-        """
-        if not self._trained:
-            raise RuntimeError("Clasificador no entrenado.")
-
-        import numpy as np
-
-        text = _augment_text(text, cpv=cpv, importe=importe, organo=organo)
-        proba = self.pipeline.predict_proba([text])[0]
-        confidence = float(proba[1])
-
-        # Extraer el FeatureUnion (paso "features") y el clasificador calibrado
-        feature_step = self.pipeline.named_steps.get("features")
-        clf_step = self.pipeline.named_steps.get("clf")
-
-        if feature_step is None or clf_step is None:
-            return {
-                "prediction": confidence >= self._threshold,
-                "confidence": confidence,
-                "top_features": [],
-                "warning": "No se pudieron extraer pasos del pipeline.",
-            }
-
-        # Transformar el texto con todos los pasos previos al clasificador
-        # (FeatureUnion + MaxAbsScaler): el coef pondera la feature escalada.
-        tfidf_matrix = self.pipeline[:-1].transform([text])
-        feature_names = feature_step.get_feature_names_out()
-
-        # CalibratedClassifierCV: extraer coef promedio de los estimadores base
-        try:
-            calibrated_classifiers = clf_step.calibrated_classifiers_
-            coefs = [cc.estimator.coef_[0] for cc in calibrated_classifiers]
-            coef = np.mean(coefs, axis=0)
-        except AttributeError:
-            # Fallback: clasificador sin calibración o estructura distinta
-            if hasattr(clf_step, "coef_"):
-                coef = clf_step.coef_[0]
-            else:
-                return {
-                    "prediction": confidence >= self._threshold,
-                    "confidence": confidence,
-                    "top_features": [],
-                    "warning": f"Clasificador {type(clf_step).__name__} no soporta explicación lineal.",
-                }
-
-        contributions = tfidf_matrix.multiply(coef).toarray().ravel()
-
-        # Top-k por valor absoluto
-        idx_sorted = sorted(
-            range(len(contributions)),
-            key=lambda i: abs(contributions[i]),
-            reverse=True,
-        )[: top_k * 2]
-        top: list[RasgoExplicacion] = [
-            {
-                "term": str(feature_names[i]),
-                "weight": float(coef[i]),
-                "contribution": float(contributions[i]),
-            }
-            for i in idx_sorted
-            if abs(contributions[i]) > 1e-9
-        ]
-
-        return self._con_degradacion(
-            {
-                "prediction": confidence >= self._threshold,
-                "confidence": confidence,
-                "top_features": top[:top_k],
-            }
-        )
-
-    def _con_degradacion(self, payload: ExplicacionSAP) -> ExplicacionSAP:
-        """Añade el motivo de degradación al payload, si lo hay.
-
-        La explicación de /explain sale de un modelo concreto, y cuando el
-        artefacto de la versión activa del registry no está en esta máquina se
-        sirve el local — que puede ser **anterior**. Eso quedaba solo en un
-        ``log.warning`` dentro de un runner efímero, así que desde fuera una
-        explicación degradada era indistinguible de una sana: misma forma,
-        misma confianza, otro modelo.
-
-        El payload sale intacto cuando no hay degradación: un ``warning``
-        siempre presente se aprende a ignorar en dos días, y entonces el aviso
-        deja de avisar.
-        """
-        motivo = getattr(self, "serving_degradado", None)
-        if not motivo:
-            return payload
-        return {
-            **payload,
-            "degradado": motivo,
-            "warning": (
-                "Degradado: se está sirviendo el modelo local porque el artefacto de la "
-                "versión activa del registry no está disponible en esta instancia. La "
-                "explicación puede corresponder a un modelo anterior."
-            ),
-        }
-
     # ── Persistencia ──────────────────────────────────────────────────────
 
     def save(self, path: Path | None = None) -> Path:
@@ -913,8 +776,7 @@ class SAPClassifier:
             obj._threshold = settings.ML_CONFIDENCE_THRESHOLD
         if not hasattr(obj, "metadata"):
             obj.metadata = {}
-        # Lo lee `api/model_cache.py::_cargar` para publicarlo en el `warning`
-        # de /explain.
+        # Lo lee `api/model_cache.py::_cargar`.
         obj.serving_degradado = degradado_al_cargar
         log.info(
             "ml_classifier.loaded",

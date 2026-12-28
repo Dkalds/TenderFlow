@@ -472,30 +472,3 @@ class ScoringMixin:
             for r in rows
             if r["licitacion_id"] is not None and r["fuerza"] is not None
         }
-
-    def pipeline_window(
-        self,
-        filters: LicitacionesFilters,
-        *,
-        hoy_iso: str,
-        hasta_iso: str,
-        limite: int,
-    ) -> list[dict[str, Any]]:
-        """Licitaciones con fecha_limite en (hoy, hoy+dias] — la ventana del pipeline.
-
-        Como mucho ``limite`` filas, las de plazo más próximo (ADR-026, camino
-        2): el scoring de la ventana es Python, así que no hay agregado SQL que
-        la sustituya. Quien llama pide una fila de más para saber si cortó y lo
-        declara en la respuesta. El corte no depende del desempate —quien llama
-        saca entero el plazo que parte el tope—; ``id_externo`` solo fija el
-        orden de los empates en lo que se devuelve.
-        """
-        where, params = _build_where(filters, presentacion=True)
-        guard = iso_guard("fecha_limite")
-        sql = (
-            f"SELECT {self._SCORING_COLS} FROM licitaciones "
-            f"WHERE {where} AND {guard} AND fecha_limite > %s AND fecha_limite < %s "
-            "ORDER BY fecha_limite, id_externo LIMIT %s"
-        )
-        with connect_read() as c:
-            return rows_to_dicts(c.execute(sql, [*params, hoy_iso, hasta_iso, limite]))

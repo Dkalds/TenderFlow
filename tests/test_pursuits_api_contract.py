@@ -91,23 +91,6 @@ def test_creating_a_shared_organization_makes_the_creator_owner(client, as_user)
     assert created.json()["role"] == "owner"
 
 
-def test_the_active_organization_of_an_outsider_is_forbidden(client, as_user):
-    owner = _user("contract-owner@example.test")
-    outsider = _user("contract-outsider@example.test")
-    organization_id = int(OrganizationRepository().create_organization("Equipo", owner)["id"])
-
-    as_user.user_id = owner
-    assert (
-        client.get(f"/api/v1/organizations/active?organization_id={organization_id}").status_code
-        == 200
-    )
-
-    as_user.user_id = outsider
-    denied = client.get(f"/api/v1/organizations/active?organization_id={organization_id}")
-
-    assert denied.status_code == 403
-
-
 def test_members_are_listed_for_a_member_and_denied_for_an_outsider(client, as_user):
     owner = _user("contract-list-owner@example.test")
     member = _user("contract-list-member@example.test")

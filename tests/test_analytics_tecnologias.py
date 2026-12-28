@@ -237,6 +237,80 @@ def test_tecnologia_detalle(db):
     assert res.items[0].id_externo == "TE-07"
 
 
+# ── Módulos SAP: SAP por dentro, detectado en el título ─────────────────────
+
+# (id, título, tecnologia_csv, importe, pub_offset_days)
+_TITULOS: list[tuple[str, str, str, float | None, float]] = [
+    ("MO-01", "Implantación SAP Ariba", "SAP", 100_000.0, -30),
+    ("MO-02", "Renovación SAP ARIBA", "SAP", 80_000.0, -400),
+    ("MO-03", "Migración a SAP S/4hana y SAP Ariba", "SAP,ORACLE", 60_000.0, -10),
+    ("MO-04", "Mantenimiento de licencias", "SAP", 999_000.0, -10),  # sin módulo
+    # «financiero» es una keyword de SAP FI, pero esto no es SAP.
+    ("MO-05", "Asesoramiento financiero externo", "ORACLE", 40_000.0, -10),
+    # Contienen «sap co», «sap fi» y «fico», pero no nombran el módulo.
+    ("MO-06", "Plataforma SAP corporativa: entorno gráfico SAP Fiori", "SAP", 70_000.0, -10),
+    ("MO-07", "Soporte de SAP CO", "SAP", 30_000.0, -10),
+    ("MO-08", "Soporte SAP CO y SAP MM", "SAP", None, -10),  # sin importe publicado
+]
+
+
+@pytest.fixture()
+def titulos(tmp_db):
+    from db.upsert import Licitacion, upsert_licitaciones
+
+    upsert_licitaciones(
+        [
+            Licitacion(
+                id_externo=id_externo,
+                titulo=titulo,
+                tecnologia=tec,
+                importe=importe,
+                fecha_publicacion=_iso(pub_d),
+                fecha_extraccion=_iso(pub_d),
+            )
+            for id_externo, titulo, tec, importe, pub_d in _TITULOS
+        ]
+    )
+
+
+def test_modulos_sap_cuentan_solo_lo_etiquetado_sap(titulos):
+    modulos = get_tecnologias(TecnologiasFilters()).modulos_sap
+
+    assert modulos[0].modulo == "Ariba"  # por número de licitaciones
+    por_nombre = {m.modulo: m for m in modulos}
+    assert "FI" not in por_nombre
+    ariba = por_nombre["Ariba"]
+    assert (ariba.count, ariba.importe, ariba.importe_medio) == (3, 240_000.0, 80_000.0)
+    # Un título con dos módulos cuenta en los dos.
+    assert por_nombre["S/4HANA"].count == 1
+
+
+def test_modulos_sap_exigen_el_codigo_como_palabra(titulos):
+    contados = {m.modulo: m.count for m in get_tecnologias(TecnologiasFilters()).modulos_sap}
+
+    assert "FI" not in contados
+    assert "FICO" not in contados
+    assert contados["CO"] == 2
+
+
+def test_modulos_sap_el_importe_medio_no_cuenta_las_que_no_lo_publican(titulos):
+    por_nombre = {m.modulo: m for m in get_tecnologias(TecnologiasFilters()).modulos_sap}
+
+    assert por_nombre["CO"].importe_medio == 30_000.0
+    assert por_nombre["MM"].importe_medio is None
+
+
+def test_modulos_sap_respetan_el_filtro_de_fechas(titulos):
+    desde = (datetime.now(UTC) - timedelta(days=90)).date()
+    modulos = get_tecnologias(TecnologiasFilters(fecha_desde=desde)).modulos_sap
+
+    assert {m.modulo: m.count for m in modulos}["Ariba"] == 2
+
+
+def test_sin_licitaciones_sap_no_hay_modulos():
+    assert get_tecnologias(TecnologiasFilters()).modulos_sap == []
+
+
 def test_tecnologia_detalle_vacia(db):
     res = get_tecnologia_detalle("WORKDAY_INEXISTENTE", TecnologiaDetalleFilters())
     assert res.n == 0

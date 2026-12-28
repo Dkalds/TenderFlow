@@ -13,7 +13,6 @@ vi.mock("@/lib/filters", async () => {
 });
 
 import { AtajosAnalisis } from "@/app/(dashboard)/resumen/_components/atajos-analisis";
-import { SPACE_VIEWS } from "@/lib/space-views";
 
 function hrefs(): string[] {
   return screen.getAllByRole("link").map((link) => link.getAttribute("href") ?? "");
@@ -31,16 +30,6 @@ describe("AtajosAnalisis", () => {
   it("enlaza a las vistas de Mercado, no a las rutas heredadas que redirigen", () => {
     renderAtajos();
     expect(hrefs()).toEqual(["/mercado?vista=tiempo", "/mercado?vista=tecnologias", "/mercado?vista=organos"]);
-  });
-
-  it("no promociona ninguna vista experimental", () => {
-    const experimentales = (SPACE_VIEWS.mercado ?? [])
-      .filter((vista) => vista.visibility === "experimental")
-      .map((vista) => `vista=${vista.key}`);
-    renderAtajos();
-    for (const href of hrefs()) {
-      for (const marca of experimentales) expect(href).not.toContain(marca);
-    }
   });
 
   it("arrastra el ámbito activo junto a la vista", () => {

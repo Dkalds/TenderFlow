@@ -134,7 +134,6 @@ def test_lo_que_depende_de_la_hora_o_del_usuario_no_espera_a_la_ingesta():
         "overview",
         "resumen_hoy",
         "calendario_vencimientos",
-        "pipeline",
         "scoring",
         "source_freshness",
         "forecast_retendering",

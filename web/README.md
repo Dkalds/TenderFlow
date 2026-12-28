@@ -35,7 +35,7 @@ src/
 ├── app/                    # App Router
 │   ├── (dashboard)/        # Rutas autenticadas: resumen, pipeline-alertas,
 │   │                       #   competidores, tendencias, empresas, organos,
-│   │                       #   investigador, geografia, clusters, utes,
+│   │                       #   investigador, geografia, utes,
 │   │                       #   mi-watchlist, administracion, ...
 │   └── login/              # Login (password + Google OAuth)
 ├── components/             # Componentes reutilizables

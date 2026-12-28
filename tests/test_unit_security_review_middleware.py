@@ -3,7 +3,7 @@
 Cubre tres defectos que se arreglaron juntos:
 
 * Los límites de endpoints pesados se indexaban por path literal, así que las
-  rutas con path params (``/licitaciones/{id}/explain``,
+  rutas con path params (``/licitaciones/{id}/resumen``,
   ``/models/{name}/activate/{version}``) nunca matcheaban.
 * CORS y las cabeceras OWASP quedaban por dentro de los middlewares que
   cortocircuitan la request, de modo que un 429 o un 413 salían pelados.
@@ -74,14 +74,14 @@ def _observed_max_calls(monkeypatch: pytest.MonkeyPatch, path: str) -> int:
 
 
 class TestHeavyEndpointMatching:
-    def test_explain_con_id_externo_recibe_limite_bajo(
+    def test_resumen_con_id_externo_recibe_limite_bajo(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        assert _observed_max_calls(monkeypatch, "/api/v1/licitaciones/ABC-123/explain") == 30
+        assert _observed_max_calls(monkeypatch, "/api/v1/licitaciones/ABC-123/resumen") == 10
 
-    def test_explain_con_id_externo_que_lleva_barra(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_resumen_con_id_externo_que_lleva_barra(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # id_externo usa el conversor ``:path`` y admite '/' ("PA-S 2026/000058").
-        assert _observed_max_calls(monkeypatch, "/api/v1/licitaciones/PA-S%202026/58/explain") == 30
+        assert _observed_max_calls(monkeypatch, "/api/v1/licitaciones/PA-S%202026/58/resumen") == 10
 
     def test_activate_con_nombre_y_version_recibe_limite_bajo(
         self, monkeypatch: pytest.MonkeyPatch

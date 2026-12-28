@@ -29,19 +29,17 @@ import { SPACE_VIEWS } from "@/lib/space-views";
  * arrastran.
  *
  * **Destinos.** Apuntaban a las rutas heredadas (`/tendencias`, `/organos`…),
- * que llegan a su vista de Mercado por un 301, y uno era Proyectos y módulos,
- * una vista marcada `experimental`: la pantalla de entrada no promociona lo que
- * el producto declara a medio hacer. Ahora enlazan directo a
- * `/mercado?vista=…` y salen de `SPACE_VIEWS`, así que una vista que pase a
- * experimental se cae sola de aquí. Con una query propia en el destino,
- * `useWithFilters` descartaría el ámbito: se fusiona con `useScopedHref`.
+ * que llegan a su vista de Mercado por un 301. Ahora enlazan directo a
+ * `/mercado?vista=…` y salen de `SPACE_VIEWS`. Con una query propia en el
+ * destino, `useWithFilters` descartaría el ámbito: se fusiona con
+ * `useScopedHref`.
  */
 const ESPACIO = "mercado";
 const VISTAS = ["tiempo", "tecnologias", "organos"] as const;
 
 const ATAJOS = VISTAS.flatMap((clave) => {
   const vista = SPACE_VIEWS[ESPACIO]?.find((candidata) => candidata.key === clave);
-  if (!vista || vista.visibility === "experimental") return [];
+  if (!vista) return [];
   // Nombre y descripción salen de la ficha de la ruta que la vista absorbió
   // (`lib/navigation.ts`): «Tendencias» se entiende fuera de Mercado, «Tiempo»
   // —el nombre de la pestaña— no.
