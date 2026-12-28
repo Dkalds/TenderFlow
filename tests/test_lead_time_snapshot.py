@@ -1,20 +1,21 @@
-"""El plazo por órgano de las oportunidades sale del precálculo de cada ingesta.
-
-``/pursuits`` y ``/pursuits/metrics`` recalculaban los percentiles en cada
-petición: 1,8 s de media y 16,9 s de máximo en producción (2026-12-25), casi
-todo en leer de disco los expedientes de cada órgano. El dato solo cambia con la
-ingesta, así que ``kpi_precompute`` lo deja calculado para todos los órganos.
-"""
+"""El plazo por órgano de ``/pursuits`` sale del precálculo de cada ingesta."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 
 import services.pursuits as pursuits_mod
+from db.repositories.kpi_snapshots import read_lead_time_snapshot
+from db.upsert import (
+    Adjudicacion,
+    Licitacion,
+    replace_adjudicaciones_batch,
+    upsert_licitaciones,
+)
+from scheduler.kpi_precompute import run_kpi_precompute
 
 CON_MUESTRA = "Órgano con histórico"
 SIN_MUESTRA = "Órgano con dos expedientes"
@@ -23,15 +24,7 @@ _ESPERADO = {CON_MUESTRA: {"n": 5, "p25": 20.0, "p50": 30.0, "p75": 40.0}}
 
 
 @pytest.fixture
-def sembrado(tmp_db: Any) -> Iterator[Any]:
-    from db.upsert import (
-        Adjudicacion,
-        Licitacion,
-        replace_adjudicaciones_batch,
-        upsert_licitaciones,
-    )
-
-    db_mod, _ = tmp_db
+def sembrado(db: Any) -> Any:
     publicada = datetime.now(UTC).date() - timedelta(days=90)
     plazos = [(CON_MUESTRA, dias) for dias in (10, 20, 30, 40, 50)]
     plazos += [(SIN_MUESTRA, dias) for dias in (10, 20)]
@@ -59,25 +52,19 @@ def sembrado(tmp_db: Any) -> Iterator[Any]:
             for i, (_, dias) in enumerate(plazos)
         }
     )
-    yield db_mod
-
-
-def _sin_calculo_en_vivo(monkeypatch: pytest.MonkeyPatch) -> None:
-    def _revienta(*_a: object, **_k: object) -> None:
-        raise AssertionError("recalculado en vivo")
-
-    monkeypatch.setattr(pursuits_mod, "lead_time_por_organo", _revienta)
+    return db
 
 
 def test_tras_la_ingesta_no_se_recalcula_y_da_lo_mismo(
     sembrado: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from scheduler.kpi_precompute import run_kpi_precompute
+    def _revienta(*_a: object, **_k: object) -> None:
+        raise AssertionError("recalculado en vivo")
 
     organos = [CON_MUESTRA, SIN_MUESTRA, "Órgano desconocido"]
     en_vivo = pursuits_mod._lead_time_por_organo(organos)
     run_kpi_precompute()
-    _sin_calculo_en_vivo(monkeypatch)
+    monkeypatch.setattr(pursuits_mod, "lead_time_por_organo", _revienta)
 
     assert en_vivo == _ESPERADO
     # Un órgano sin muestra suficiente tampoco vuelve al cálculo en vivo: su
@@ -98,9 +85,6 @@ def test_tras_la_ingesta_no_se_recalcula_y_da_lo_mismo(
     ids=["ausente", "caducado", "sin-valor", "json-roto", "otra-forma"],
 )
 def test_sin_precalculo_utilizable_se_calcula_en_vivo(sembrado: Any, estropear: str) -> None:
-    from db.repositories.kpi_snapshots import read_lead_time_snapshot
-    from scheduler.kpi_precompute import run_kpi_precompute
-
     run_kpi_precompute()
     assert read_lead_time_snapshot([CON_MUESTRA]) == _ESPERADO
     with sembrado.connect() as c:

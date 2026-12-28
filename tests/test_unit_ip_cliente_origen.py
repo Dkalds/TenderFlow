@@ -1,11 +1,8 @@
 """IP del cliente tras Vercel y Render: opción B del RFC 2026-10-24.
 
-Detrás de Render el peer es siempre un nodo interno ``10.19x`` de su proxy, y
-recorrer ``X-Forwarded-For`` solo llega al egreso de Vercel, compartido por
-todos. Con el secreto que Vercel añade al reenviar ``/api/*`` (``web/vercel.json``)
-y que manda el prefetch SSR (``web/src/lib/server-prefetch.ts``), la API toma la
-IP del visitante de ``x-real-ip``. Sin él, o con uno que no casa, todo sigue
-como antes: el fallo de configuración degrada al estado previo, no bloquea.
+Con el secreto que Vercel añade al reenviar ``/api/*`` (``web/vercel.json``) y que
+manda el prefetch SSR, la API toma la IP del visitante de ``x-real-ip``. Sin él, o
+con uno que no casa, el fallo de configuración degrada al peer, no bloquea.
 """
 
 from __future__ import annotations
@@ -33,6 +30,7 @@ SECRETO_ANTERIOR = "b" * 64
 VISITANTE = "81.33.120.45"
 OTRO_VISITANTE = "88.12.7.200"
 NODO_RENDER = "10.192.214.29"
+FALSA = "6.6.6.6"
 
 
 def _settings_con_secretos(actual: str = SECRETO, anterior: str = "") -> SimpleNamespace:
@@ -43,159 +41,143 @@ def _settings_con_secretos(actual: str = SECRETO, anterior: str = "") -> SimpleN
     )
 
 
-def _peticion(cabeceras: dict[str, str], peer: str = NODO_RENDER) -> Request:
-    scope = {
-        "type": "http",
-        "method": "GET",
-        "path": "/api/v1/auth/me",
-        "headers": [(k.lower().encode(), v.encode()) for k, v in cabeceras.items()],
-        "client": (peer, 47742),
-    }
-    return Request(scope)
+def _con_settings(settings_doble: object) -> Any:
+    return patch.dict("sys.modules", {"config": MagicMock(settings=settings_doble)})
+
+
+def _peticion(cabeceras: dict[str, str]) -> Request:
+    return Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/api/v1/auth/me",
+            "headers": [(k.lower().encode(), v.encode()) for k, v in cabeceras.items()],
+            "client": (NODO_RENDER, 47742),
+        }
+    )
 
 
 def _ip(cabeceras: dict[str, str], settings_doble: object) -> str:
-    with patch.dict("sys.modules", {"config": MagicMock(settings=settings_doble)}):
+    with _con_settings(settings_doble):
         return _trusted_client_ip(_peticion(cabeceras))
 
 
-class TestSecretoDeOrigen:
-    def test_secreto_valido_toma_x_real_ip(self) -> None:
-        cabeceras = {
-            CABECERA_SECRETO_ORIGEN: SECRETO,
-            "X-Real-IP": VISITANTE,
-            "X-Forwarded-For": f"{VISITANTE}, 3.120.10.20, 172.71.150.7, {NODO_RENDER}",
-        }
-        assert _ip(cabeceras, _settings_con_secretos()) == VISITANTE
-
-    def test_dos_visitantes_dan_dos_ips(self) -> None:
-        settings_doble = _settings_con_secretos()
-        a = _ip({CABECERA_SECRETO_ORIGEN: SECRETO, "X-Real-IP": VISITANTE}, settings_doble)
-        b = _ip({CABECERA_SECRETO_ORIGEN: SECRETO, "X-Real-IP": OTRO_VISITANTE}, settings_doble)
-        assert (a, b) == (VISITANTE, OTRO_VISITANTE)
-
-    def test_secreto_valido_sin_x_real_ip_usa_el_primer_salto(self) -> None:
-        cabeceras = {
-            CABECERA_SECRETO_ORIGEN: SECRETO,
-            "X-Forwarded-For": f"{VISITANTE}, 172.71.150.7, {NODO_RENDER}",
-        }
-        assert _ip(cabeceras, _settings_con_secretos()) == VISITANTE
-
-    def test_secreto_valido_sin_ip_utilizable_cae_al_comportamiento_de_siempre(self) -> None:
-        cabeceras = {
-            CABECERA_SECRETO_ORIGEN: SECRETO,
-            "X-Real-IP": "no-es-una-ip",
-            "X-Forwarded-For": "tampoco",
-        }
-        assert _ip(cabeceras, _settings_con_secretos()) == NODO_RENDER
-
-    def test_secreto_invalido_ignora_la_ip_declarada(self) -> None:
-        cabeceras = {CABECERA_SECRETO_ORIGEN: "c" * 64, "X-Real-IP": "6.6.6.6"}
-        assert _ip(cabeceras, _settings_con_secretos()) == NODO_RENDER
-
-    def test_prefijo_del_secreto_no_basta(self) -> None:
-        cabeceras = {CABECERA_SECRETO_ORIGEN: SECRETO[:-1], "X-Real-IP": "6.6.6.6"}
-        assert _ip(cabeceras, _settings_con_secretos()) == NODO_RENDER
-
-    def test_secreto_ausente_ignora_la_ip_declarada(self) -> None:
-        cabeceras = {"X-Real-IP": "6.6.6.6", "X-Forwarded-For": "6.6.6.6"}
-        assert _ip(cabeceras, _settings_con_secretos()) == NODO_RENDER
-
-    def test_sin_secreto_configurado_no_hay_verificacion(self) -> None:
-        # Incluido el literal que manda el transform de Vercel cuando la
-        # variable no existe en ese entorno, y una cabecera vacía.
-        settings_doble = _settings_con_secretos(actual="")
-        for valor in ("$API_ORIGIN_SECRET", ""):
-            cabeceras = {CABECERA_SECRETO_ORIGEN: valor, "X-Real-IP": "6.6.6.6"}
-            assert _ip(cabeceras, settings_doble) == NODO_RENDER
-
-    def test_rotacion_acepta_el_vigente_y_el_anterior(self) -> None:
-        settings_doble = _settings_con_secretos(actual=SECRETO, anterior=SECRETO_ANTERIOR)
-        for secreto in (SECRETO, SECRETO_ANTERIOR):
-            cabeceras = {CABECERA_SECRETO_ORIGEN: secreto, "X-Real-IP": VISITANTE}
-            assert _ip(cabeceras, settings_doble) == VISITANTE
-
-    def test_rotacion_terminada_rechaza_el_anterior(self) -> None:
-        settings_doble = _settings_con_secretos(actual=SECRETO, anterior="")
-        cabeceras = {CABECERA_SECRETO_ORIGEN: SECRETO_ANTERIOR, "X-Real-IP": VISITANTE}
-        assert _ip(cabeceras, settings_doble) == NODO_RENDER
-
-    def test_compara_en_tiempo_constante_contra_todos_los_valores(self) -> None:
-        settings_doble = _settings_con_secretos(actual=SECRETO, anterior=SECRETO_ANTERIOR)
-        cabeceras = {CABECERA_SECRETO_ORIGEN: SECRETO, "X-Real-IP": VISITANTE}
-        with patch("api.middleware.hmac.compare_digest", wraps=hmac.compare_digest) as cmp:
-            assert _ip(cabeceras, settings_doble) == VISITANTE
-        # Sin cortar al primer acierto: cuánto tarda no dice cuál casó.
-        assert cmp.call_count == 2
-
-    def test_settings_sin_los_campos_no_rompe(self) -> None:
-        """Los dobles de settings de otros tests no declaran los secretos."""
-        settings_doble = SimpleNamespace(FORWARDED_ALLOW_IPS="127.0.0.1")
-        cabeceras = {CABECERA_SECRETO_ORIGEN: SECRETO, "X-Real-IP": "6.6.6.6"}
-        assert _ip(cabeceras, settings_doble) == NODO_RENDER
+@pytest.mark.parametrize(
+    ("secreto", "real_ip", "xff", "esperada"),
+    [
+        (SECRETO, VISITANTE, f"{OTRO_VISITANTE}, 3.120.10.20, {NODO_RENDER}", VISITANTE),
+        (SECRETO, OTRO_VISITANTE, None, OTRO_VISITANTE),
+        (SECRETO, None, f"{VISITANTE}, 172.71.150.7, {NODO_RENDER}", VISITANTE),
+        (SECRETO, "no-es-una-ip", "tampoco", NODO_RENDER),
+        ("c" * 64, FALSA, None, NODO_RENDER),
+        (SECRETO[:-1], FALSA, None, NODO_RENDER),
+        (None, FALSA, FALSA, NODO_RENDER),
+        (SECRETO_ANTERIOR, VISITANTE, None, NODO_RENDER),
+    ],
+    ids=[
+        "x-real-ip",
+        "otro-visitante",
+        "sin-x-real-ip-primer-salto",
+        "sin-ip-utilizable",
+        "secreto-invalido",
+        "prefijo-del-secreto",
+        "sin-secreto",
+        "rotacion-terminada",
+    ],
+)
+def test_la_ip_declarada_solo_vale_con_el_secreto(
+    secreto: str | None, real_ip: str | None, xff: str | None, esperada: str
+) -> None:
+    declaradas = {CABECERA_SECRETO_ORIGEN: secreto, "X-Real-IP": real_ip, "X-Forwarded-For": xff}
+    cabeceras = {k: v for k, v in declaradas.items() if v is not None}
+    assert _ip(cabeceras, _settings_con_secretos()) == esperada
 
 
-class TestSecretoNoSeFiltra:
-    def test_el_secreto_no_aparece_en_ningun_log(self) -> None:
-        """El secreto no sale en ``http_request``; la IP elegida sí."""
-
-        async def handler(request: Request) -> Response:
-            return JSONResponse({"ok": True})
-
-        app = Starlette(routes=[Route("/api/v1/auth/me", handler)])
-        app.add_middleware(ObservabilityMiddleware)
-        cabeceras = {CABECERA_SECRETO_ORIGEN: SECRETO, "X-Real-IP": VISITANTE}
-        settings_doble = _settings_con_secretos()
-        with (
-            patch.dict("sys.modules", {"config": MagicMock(settings=settings_doble)}),
-            patch("api.middleware.log") as log_middleware,
-        ):
-            respuesta = TestClient(app).get("/api/v1/auth/me", headers=cabeceras)
-        assert respuesta.status_code == 200
-
-        assert SECRETO not in repr(log_middleware.mock_calls)
-        (acceso,) = [
-            c.kwargs for c in log_middleware.info.call_args_list if c.args == ("http_request",)
-        ]
-        assert acceso["client_ip"] == VISITANTE
-
-    def test_sentry_no_envia_la_cabecera_del_secreto(self) -> None:
-        from observability.sentry import _strip_pii
-
-        evento: Any = {"request": {"headers": {CABECERA_SECRETO_ORIGEN: SECRETO, "Host": "x"}}}
-        resultado = _strip_pii(evento, {})
-        assert SECRETO not in repr(resultado)
-
-    def test_secreto_corto_no_arranca(self) -> None:
-        for campo in ("API_ORIGIN_SECRET", "API_ORIGIN_SECRET_PREVIOUS"):
-            with pytest.raises(ValueError, match=campo):
-                Settings(ENV="dev", DATABASE_URL="", **{campo: "corto"})
-
-    def test_settings_acepta_vacio_y_largo_y_no_lo_imprime(self) -> None:
-        s = Settings(ENV="dev", DATABASE_URL="", API_ORIGIN_SECRET=SECRETO)
-        assert s.API_ORIGIN_SECRET.get_secret_value() == SECRETO
-        assert s.API_ORIGIN_SECRET_PREVIOUS.get_secret_value() == ""
-        assert SECRETO not in repr(s)
-        assert SECRETO not in str(s.API_ORIGIN_SECRET)
+@pytest.mark.parametrize(
+    ("settings_doble", "valor"),
+    [
+        # El literal que manda el transform de Vercel si la variable no existe allí.
+        (_settings_con_secretos(actual=""), "$API_ORIGIN_SECRET"),
+        (_settings_con_secretos(actual=""), ""),
+        # Los dobles de settings de otros tests no declaran los secretos.
+        (SimpleNamespace(FORWARDED_ALLOW_IPS="127.0.0.1"), SECRETO),
+    ],
+    ids=["literal-de-vercel", "cabecera-vacia", "settings-sin-campos"],
+)
+def test_sin_secreto_configurado_no_hay_verificacion(settings_doble: object, valor: str) -> None:
+    cabeceras = {CABECERA_SECRETO_ORIGEN: valor, "X-Real-IP": FALSA}
+    assert _ip(cabeceras, settings_doble) == NODO_RENDER
 
 
-class TestSesionUsaLaIpVerificada:
-    def test_la_sesion_guarda_la_ip_del_visitante(self) -> None:
-        """``/me/sesiones`` enseñaba el nodo del proxy: ``request.client.host``."""
-        from api.routes.auth import comun as auth_routes
+@pytest.mark.parametrize("secreto", [SECRETO, SECRETO_ANTERIOR], ids=["vigente", "anterior"])
+def test_en_rotacion_valen_los_dos_y_se_comparan_siempre_ambos(secreto: str) -> None:
+    """Sin cortar al primer acierto: cuánto tarda no dice cuál casó."""
+    settings_doble = _settings_con_secretos(anterior=SECRETO_ANTERIOR)
+    cabeceras = {CABECERA_SECRETO_ORIGEN: secreto, "X-Real-IP": VISITANTE}
+    with patch("api.middleware.hmac.compare_digest", wraps=hmac.compare_digest) as cmp:
+        assert _ip(cabeceras, settings_doble) == VISITANTE
+    assert cmp.call_count == 2
 
-        settings_doble = _settings_con_secretos()
-        peticion = _peticion({CABECERA_SECRETO_ORIGEN: SECRETO, "X-Real-IP": VISITANTE})
-        with (
-            patch.dict("sys.modules", {"config": MagicMock(settings=settings_doble)}),
-            patch.object(auth_routes, "create_session", return_value="tok") as crear,
-            # El CSRF firma con `shared.signing`, que cachea sus claves: con la
-            # caché fría las leía de este doble de `config` y fallaba según qué
-            # test hubiera firmado antes. Aquí solo importa la IP.
-            patch.object(auth_routes, "_csrf_for_session", return_value="csrf"),
-        ):
-            auth_routes._set_session_cookie(Response(), 7, peticion)
-        assert crear.call_args.kwargs["ip"] == VISITANTE
+
+def test_el_access_log_lleva_la_ip_verificada_y_no_el_secreto() -> None:
+    async def handler(request: Request) -> Response:
+        return JSONResponse({"ok": True})
+
+    app = Starlette(routes=[Route("/api/v1/auth/me", handler)])
+    app.add_middleware(ObservabilityMiddleware)
+    cabeceras = {
+        CABECERA_SECRETO_ORIGEN: SECRETO,
+        "X-Real-IP": VISITANTE,
+        "X-Forwarded-For": f"{FALSA}, 7.7.7.7",
+    }
+    with (
+        _con_settings(_settings_con_secretos()),
+        patch("api.middleware.log") as log_middleware,
+    ):
+        respuesta = TestClient(app).get("/api/v1/auth/me", headers=cabeceras)
+    assert respuesta.status_code == 200
+
+    assert SECRETO not in repr(log_middleware.mock_calls)
+    (acceso,) = [
+        c.kwargs for c in log_middleware.info.call_args_list if c.args == ("http_request",)
+    ]
+    assert acceso["client_ip"] == VISITANTE
+
+
+def test_sentry_no_envia_la_cabecera_del_secreto() -> None:
+    from observability.sentry import _strip_pii
+
+    evento: Any = {"request": {"headers": {CABECERA_SECRETO_ORIGEN: SECRETO, "Host": "x"}}}
+    assert SECRETO not in repr(_strip_pii(evento, {}))
+
+
+@pytest.mark.parametrize("campo", ["API_ORIGIN_SECRET", "API_ORIGIN_SECRET_PREVIOUS"])
+def test_secreto_corto_no_arranca(campo: str) -> None:
+    with pytest.raises(ValueError, match=campo):
+        Settings(ENV="dev", DATABASE_URL="", **{campo: "corto"})
+
+
+def test_settings_acepta_vacio_y_largo_y_no_lo_imprime() -> None:
+    s = Settings(ENV="dev", DATABASE_URL="", API_ORIGIN_SECRET=SECRETO)
+    assert s.API_ORIGIN_SECRET.get_secret_value() == SECRETO
+    assert s.API_ORIGIN_SECRET_PREVIOUS.get_secret_value() == ""
+    assert SECRETO not in repr(s)
+    assert SECRETO not in str(s.API_ORIGIN_SECRET)
+
+
+def test_la_sesion_guarda_la_ip_del_visitante() -> None:
+    from api.routes.auth import comun as auth_routes
+
+    peticion = _peticion({CABECERA_SECRETO_ORIGEN: SECRETO, "X-Real-IP": VISITANTE})
+    with (
+        _con_settings(_settings_con_secretos()),
+        patch.object(auth_routes, "create_session", return_value="tok") as crear,
+        # `shared.signing` cachea sus claves: con la caché fría las leería de este
+        # doble de `config` y fallaría según qué test hubiera firmado antes.
+        patch.object(auth_routes, "_csrf_for_session", return_value="csrf"),
+    ):
+        auth_routes._set_session_cookie(Response(), 7, peticion)
+    assert crear.call_args.kwargs["ip"] == VISITANTE
 
 
 class TestFrontendMandaLaMismaCabecera:
@@ -212,17 +194,12 @@ class TestFrontendMandaLaMismaCabecera:
         # next.config.ts no llegaría a reenviarlo.
         assert ruta.get("continue") is True
         assert "dest" not in ruta
-        transforms = ruta["transforms"]
-        objetivo = {"key": CABECERA_SECRETO_ORIGEN}
         # Primero se borra lo que mande el visitante; luego se pone el secreto.
-        assert transforms[0] == {"type": "request.headers", "op": "delete", "target": objetivo}
-        assert transforms[1] == {
-            "type": "request.headers",
-            "op": "set",
-            "target": objetivo,
-            "args": "$API_ORIGIN_SECRET",
-            "env": ["API_ORIGIN_SECRET"],
-        }
+        cabecera = {"type": "request.headers", "target": {"key": CABECERA_SECRETO_ORIGEN}}
+        assert ruta["transforms"][:2] == [
+            {**cabecera, "op": "delete"},
+            {**cabecera, "op": "set", "args": "$API_ORIGIN_SECRET", "env": ["API_ORIGIN_SECRET"]},
+        ]
 
     def test_el_prefetch_ssr_manda_la_misma_cabecera(self) -> None:
         fuente = (self._WEB / "src" / "lib" / "server-prefetch.ts").read_text(encoding="utf-8")

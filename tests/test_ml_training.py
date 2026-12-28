@@ -5,373 +5,208 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, ClassVar
+from typing import Any
 from unittest.mock import MagicMock, patch
 
+import numpy as np
+import pandas as pd
 import pytest
 
+from services.ml.classifier_pipeline import validate_training_data
+from services.ml.classifier_training import (
+    _append_to_registry,
+    etiquetar_dataset_sap,
+    precompute_ml_proba,
+    precompute_ml_tecnologias,
+    train_from_db,
+)
 
-class TestAppendToRegistry:
-    def test_creates_file_when_missing(self, tmp_path: Path) -> None:
-        from services.ml.classifier_training import _append_to_registry
+_SAP = "services.ml.sap_classifier.SAPClassifier"
+_TECH = "services.ml.tech_classifier.TechnologyClassifier"
+_REPO = "db.repositories.ml_dataset"
 
-        target = tmp_path / "sub" / "registry.json"
-        _append_to_registry({"run": 1}, path=target)
-        assert target.exists()
-        data = json.loads(target.read_text(encoding="utf-8"))
-        assert data == [{"run": 1}]
 
-    def test_appends_to_existing(self, tmp_path: Path) -> None:
-        from services.ml.classifier_training import _append_to_registry
+@pytest.mark.parametrize(
+    ("previo", "esperado"),
+    [
+        (None, [{"run": 1}]),
+        ('[{"run": 0}]', [{"run": 0}, {"run": 1}]),
+        ("NOT JSON", [{"run": 1}]),
+        ('{"not": "a list"}', [{"run": 1}]),
+        ("", [{"run": 1}]),
+    ],
+    ids=["sin fichero", "añade al existente", "corrupto", "no es una lista", "vacío"],
+)
+def test_append_to_registry(tmp_path: Path, previo: str | None, esperado: list[Any]) -> None:
+    target = tmp_path / "sub" / "registry.json"
+    if previo is not None:
+        target.parent.mkdir()
+        target.write_text(previo, encoding="utf-8")
 
-        target = tmp_path / "registry.json"
-        target.write_text('[{"run": 1}]', encoding="utf-8")
-        _append_to_registry({"run": 2}, path=target)
-        data = json.loads(target.read_text(encoding="utf-8"))
-        assert len(data) == 2
-        assert data[1]["run"] == 2
+    _append_to_registry({"run": 1}, path=target)
 
-    def test_handles_corrupt_json(self, tmp_path: Path) -> None:
-        from services.ml.classifier_training import _append_to_registry
+    assert json.loads(target.read_text(encoding="utf-8")) == esperado
 
-        target = tmp_path / "registry.json"
-        target.write_text("NOT JSON", encoding="utf-8")
-        _append_to_registry({"run": 1}, path=target)
-        data = json.loads(target.read_text(encoding="utf-8"))
-        assert data == [{"run": 1}]
 
-    def test_handles_non_list_json(self, tmp_path: Path) -> None:
-        from services.ml.classifier_training import _append_to_registry
-
-        target = tmp_path / "registry.json"
-        target.write_text('{"not": "a list"}', encoding="utf-8")
-        _append_to_registry({"run": 1}, path=target)
-        data = json.loads(target.read_text(encoding="utf-8"))
-        assert data == [{"run": 1}]
-
-    def test_handles_empty_file(self, tmp_path: Path) -> None:
-        from services.ml.classifier_training import _append_to_registry
-
-        target = tmp_path / "registry.json"
-        target.write_text("", encoding="utf-8")
-        _append_to_registry({"run": 1}, path=target)
-        data = json.loads(target.read_text(encoding="utf-8"))
-        assert data == [{"run": 1}]
+def _filas(n_positivos: int, n_negativos: int) -> list[dict[str, Any]]:
+    """Dataset con la proporción de positivos que se quiera medir."""
+    positivo = {
+        "descripcion": "Servicios de soporte del ERP corporativo",
+        "raw_keywords": "SAP",
+        "cpv": "72000000",
+        "importe": 100000.0,
+        "fecha_publicacion": "2026-01-01",
+        "tecnologia": "SAP",
+    }
+    negativo = {
+        **positivo,
+        "descripcion": "Reactivos y consumibles",
+        "raw_keywords": None,
+        "cpv": "33000000",
+        "tecnologia": None,
+    }
+    return [
+        {"id_externo": f"POS-{i}", "titulo": f"Mantenimiento SAP S/4HANA {i}", **positivo}
+        for i in range(n_positivos)
+    ] + [
+        {"id_externo": f"NEG-{i}", "titulo": f"Suministro de material {i}", **negativo}
+        for i in range(n_negativos)
+    ]
 
 
 class TestTrainFromDb:
-    """El camino que produce el asset de la Release.
-
-    Estos tests ya no mockean ``db.database.connect``: desde S6.1 el SQL vive
-    en ``db/repositories/ml_dataset.py`` (ADR-022) y lo que se sustituye son
-    sus funciones. Es también lo que los mantiene ``unit``: ninguno abre
-    Postgres.
-    """
+    """El camino que produce el asset de la Release, con las dos lecturas en memoria."""
 
     @staticmethod
-    def _filas(n_positivos: int, n_negativos: int) -> list[dict[str, Any]]:
-        """Dataset con la proporción de positivos que se quiera medir."""
-        filas: list[dict[str, Any]] = []
-        for i in range(n_positivos):
-            filas.append(
-                {
-                    "id_externo": f"POS-{i}",
-                    "titulo": f"Mantenimiento SAP S/4HANA {i}",
-                    "descripcion": "Servicios de soporte del ERP corporativo",
-                    "raw_keywords": "SAP",
-                    "cpv": "72000000",
-                    "importe": 100000.0,
-                    "fecha_publicacion": "2026-01-01",
-                    "tecnologia": "SAP",
-                }
-            )
-        for i in range(n_negativos):
-            filas.append(
-                {
-                    "id_externo": f"NEG-{i}",
-                    "titulo": f"Suministro de material de laboratorio {i}",
-                    "descripcion": "Reactivos y consumibles",
-                    "raw_keywords": None,
-                    "cpv": "33000000",
-                    "importe": 50000.0,
-                    "fecha_publicacion": "2026-01-01",
-                    "tecnologia": None,
-                }
-            )
-        return filas
-
-    @staticmethod
-    def _dataset(filas: list[dict[str, Any]], feedback: list[dict[str, Any]] | None = None):
-        """Sustituye las dos lecturas del dataset por listas en memoria."""
-        return (
-            patch("db.database.init_db"),
-            patch("db.repositories.ml_dataset.filas_entrenamiento_sap", return_value=filas),
-            patch(
-                "db.repositories.ml_dataset.feedback_humano_es_ti",
-                return_value=list(feedback or []),
-            ),
+    def _entrenar(
+        filas: list[dict[str, Any]], *, pendiente: bool = True
+    ) -> tuple[dict[str, Any], MagicMock, MagicMock]:
+        clf = MagicMock()
+        clf.train.return_value = {"f1": 0.9}
+        promocion = SimpleNamespace(
+            pendiente_de_activar=pendiente,
+            version=3,
+            motivos_rechazo=[] if pendiente else ["recall_no_keyword 0.0000 < 0.05"],
+            as_dict=lambda: {"pendiente_de_activar": pendiente, "version": 3},
         )
-
-    def test_train_success_saves(self) -> None:
-        lecturas = self._dataset(self._filas(n_positivos=30, n_negativos=70))
-        mock_clf = MagicMock()
-        mock_clf.train.return_value = {"f1": 0.9}
-
-        # El artefacto de producción no se sobrescribe a ciegas: este camino
-        # —el que genera el asset de la Release que sirven API y runners— pasa
-        # por el mismo gate que el reentrenamiento semanal.
         with (
-            lecturas[0],
-            lecturas[1],
-            lecturas[2],
-            patch("services.ml.sap_classifier.SAPClassifier", return_value=mock_clf),
-            patch("services.ml.promotion.promote_if_better") as mock_promote,
+            patch("db.database.init_db"),
+            patch(f"{_REPO}.filas_entrenamiento_sap", return_value=filas),
+            patch(f"{_REPO}.feedback_humano_es_ti", return_value=[]),
+            patch(_SAP, return_value=clf),
+            patch("services.ml.promotion.promote_if_better", return_value=promocion) as promote,
         ):
-            mock_promote.return_value = SimpleNamespace(
-                pendiente_de_activar=True,
-                version=3,
-                motivos_rechazo=[],
-                as_dict=lambda: {"pendiente_de_activar": True, "version": 3},
-            )
-            from services.ml.classifier_training import train_from_db
+            return train_from_db(), clf, promote
 
-            metrics = train_from_db()
+    @pytest.mark.parametrize("pendiente", [True, False], ids=["pasa el gate", "rechazada"])
+    def test_pasa_por_el_gate_y_registra_la_poblacion(self, pendiente) -> None:
+        metrics, clf, promote = self._entrenar(_filas(30, 70), pendiente=pendiente)
 
-        mock_clf.train.assert_called_once()
-        mock_promote.assert_called_once()
+        clf.train.assert_called_once()
+        promote.assert_called_once()
         # Ni pide activar ni puede: el gate registra inactivo y activa
         # `ml_training_run.activar_publicada` cuando la Release lo publica.
-        assert "activar" not in mock_promote.call_args.kwargs
-        assert metrics["promotion"]["pendiente_de_activar"] is True
-
-    def test_registra_la_poblacion_de_entrenamiento(self) -> None:
-        """Sin ``train_population``, dos versiones entrenadas sobre poblaciones
-        distintas son indistinguibles en el registro."""
-        lecturas = self._dataset(self._filas(n_positivos=30, n_negativos=70))
-        mock_clf = MagicMock()
-        mock_clf.train.return_value = {"f1": 0.9}
-
-        with (
-            lecturas[0],
-            lecturas[1],
-            lecturas[2],
-            patch("services.ml.sap_classifier.SAPClassifier", return_value=mock_clf),
-            patch("services.ml.promotion.promote_if_better") as mock_promote,
-        ):
-            mock_promote.return_value = SimpleNamespace(
-                pendiente_de_activar=True,
-                version=1,
-                motivos_rechazo=[],
-                as_dict=lambda: {"pendiente_de_activar": True},
-            )
-            from services.ml.classifier_training import train_from_db
-
-            metrics = train_from_db()
-
+        assert "activar" not in promote.call_args.kwargs
+        assert metrics["promotion"]["pendiente_de_activar"] is pendiente
+        # Sin ella, dos versiones entrenadas sobre poblaciones distintas son
+        # indistinguibles en el registro, donde el gate vuelca `metrics`.
         poblacion = metrics["train_population"]
         assert poblacion["n_filas"] == 100
         assert poblacion["n_positivos"] == 30
         assert poblacion["pct_positivos"] == 30.0
         assert poblacion["nombre"] == "universos_filtrados_en_ingesta"
-        # Y llega al registro: `promote_if_better` vuelca `metrics` en la fila.
-        assert "train_population" in mock_promote.call_args[0][1]
+        assert "train_population" in promote.call_args[0][1]
 
     def test_dataset_ahogado_no_entrena(self) -> None:
-        """El caso del backlog P2: 1% de clase minoritaria.
-
-        ``validate_training_data`` es la puerta que abortó el run 33855421538 y
-        ahora se ejecuta también en este camino. Con el corpus de PSCP dentro,
-        el entrenamiento no debe llegar a ``train()``.
-        """
-        lecturas = self._dataset(self._filas(n_positivos=1, n_negativos=99))
-        mock_clf = MagicMock()
-
-        with (
-            lecturas[0],
-            lecturas[1],
-            lecturas[2],
-            patch("services.ml.sap_classifier.SAPClassifier", return_value=mock_clf),
-        ):
-            from services.ml.classifier_training import train_from_db
-
-            metrics = train_from_db()
+        """Con un 1 % de clase minoritaria (el corpus de PSCP dentro) no llega a ``train()``."""
+        metrics, clf, _ = self._entrenar(_filas(1, 99))
 
         assert metrics["error"] == "dataset_invalido"
         assert "Minority class" in metrics["detalle"]
         assert metrics["train_population"]["pct_positivos"] == 1.0
-        mock_clf.train.assert_not_called()
-
-    def test_poblacion_acotada_pasa_el_validador(self) -> None:
-        """22,4% de positivos (PLACSP + bulk + TED) supera el suelo del 5%."""
-        import pandas as pd
-
-        from services.ml.classifier_pipeline import validate_training_data
-        from services.ml.classifier_training import etiquetar_dataset_sap
-
-        df = etiquetar_dataset_sap(pd.DataFrame(self._filas(224, 776)), [])
-        assert len(df) == 1000
-        # No lanza: es el criterio de aceptación de S6.1.
-        validate_training_data(df)
-
-    def test_feedback_humano_sobrescribe_la_etiqueta_base(self) -> None:
-        import pandas as pd
-
-        from services.ml.classifier_training import etiquetar_dataset_sap
-
-        df = etiquetar_dataset_sap(
-            pd.DataFrame(self._filas(1, 1)),
-            [{"expediente": "NEG-0", "relevante": 1}, {"expediente": "POS-0", "relevante": 0}],
-        )
-        assert dict(zip(df["id_externo"], df["es_relevante"], strict=False)) == {
-            "POS-0": 0,
-            "NEG-0": 1,
-        }
-
-    def test_train_no_promociona_si_el_gate_rechaza(self) -> None:
-        lecturas = self._dataset(self._filas(n_positivos=30, n_negativos=70))
-        mock_clf = MagicMock()
-        mock_clf.train.return_value = {"f1": 0.1}
-
-        with (
-            lecturas[0],
-            lecturas[1],
-            lecturas[2],
-            patch("services.ml.sap_classifier.SAPClassifier", return_value=mock_clf),
-            patch("services.ml.promotion.promote_if_better") as mock_promote,
-        ):
-            mock_promote.return_value = SimpleNamespace(
-                pendiente_de_activar=False,
-                version=4,
-                motivos_rechazo=["recall_no_keyword 0.0000 < 0.05"],
-                as_dict=lambda: {"version": 4},
-            )
-            from services.ml.classifier_training import train_from_db
-
-            metrics = train_from_db()
-
-        assert "pendiente_de_activar" not in metrics["promotion"]
+        clf.train.assert_not_called()
 
     def test_sin_filas_no_entrena(self) -> None:
-        lecturas = self._dataset([])
-        mock_clf = MagicMock()
+        metrics, clf, promote = self._entrenar([])
 
-        with (
-            lecturas[0],
-            lecturas[1],
-            lecturas[2],
-            patch("services.ml.sap_classifier.SAPClassifier", return_value=mock_clf),
-        ):
-            from services.ml.classifier_training import train_from_db
+        assert metrics["error"] == "insufficient_data"
+        clf.train.assert_not_called()
+        clf.save.assert_not_called()
+        promote.assert_not_called()
 
-            result = train_from_db()
 
-        mock_clf.save.assert_not_called()
-        assert result["error"] == "insufficient_data"
+def test_poblacion_acotada_pasa_el_validador() -> None:
+    """22,4 % de positivos (PLACSP + bulk + TED) supera el suelo del 5 %."""
+    df = etiquetar_dataset_sap(pd.DataFrame(_filas(224, 776)), [])
+    assert len(df) == 1000
+    validate_training_data(df)  # no lanza
+
+
+def test_feedback_humano_sobrescribe_la_etiqueta_base() -> None:
+    df = etiquetar_dataset_sap(
+        pd.DataFrame(_filas(1, 1)),
+        [{"expediente": "NEG-0", "relevante": 1}, {"expediente": "POS-0", "relevante": 0}],
+    )
+    assert dict(zip(df["id_externo"], df["es_relevante"], strict=True)) == {"POS-0": 0, "NEG-0": 1}
+
+
+@pytest.mark.parametrize(
+    "carga",
+    [{"resolve_artifact.return_value": None}, {"load.side_effect": RuntimeError("corrupt")}],
+    ids=["sin artefacto", "artefacto ilegible"],
+)
+@pytest.mark.parametrize(
+    ("clase", "precomputar"), [(_SAP, precompute_ml_proba), (_TECH, precompute_ml_tecnologias)]
+)
+def test_sin_modelo_que_cargar_no_se_puntua(clase, precomputar, carga) -> None:
+    with patch(clase, **carga):
+        result = precomputar()
+
+    assert result["skipped_no_model"] is True
+    assert result["updated"] == 0
+
+
+_PENDIENTE = {
+    "id_externo": "ext1",
+    "titulo": "titulo",
+    "descripcion": "desc",
+    "cpv": "48000000",
+    "importe": 1000,
+    "organo_contratacion": "Organo",
+    "tecnologia": None,
+}
 
 
 class TestPrecomputeMlProba:
     @staticmethod
-    def _fila(ident: str = "ext1") -> dict[str, Any]:
-        return {
-            "id_externo": ident,
-            "titulo": "titulo",
-            "descripcion": "desc",
-            "cpv": "48000000",
-            "importe": 1000,
-            "organo_contratacion": "Organo",
-        }
-
-    @patch("services.ml.sap_classifier.SAPClassifier")
-    def test_no_model_available(self, mock_cls: MagicMock) -> None:
-        # `resolve_artifact` y no `is_available`: el paso ya no se rinde por lo
-        # que haya en disco (`data/models/` viene vacío en el runner), sino por
-        # lo que devuelve el canal de artefactos.
-        mock_cls.resolve_artifact.return_value = None
-        from services.ml.classifier_training import precompute_ml_proba
-
-        result = precompute_ml_proba()
-        assert result["skipped_no_model"] is True
-        assert result["updated"] == 0
-
-    @patch("services.ml.classifier_pipeline._augment_text", side_effect=lambda t, **kw: t)
-    @patch("services.ml.sap_classifier.SAPClassifier")
-    def test_updates_rows(self, mock_cls: MagicMock, mock_aug: MagicMock) -> None:
-        import numpy as np
-
-        mock_clf = MagicMock()
-        mock_cls.load.return_value = mock_clf
-        mock_clf.pipeline.predict_proba.return_value = np.array([[0.2, 0.8]])
-
+    def _precomputar(
+        filas: list[dict[str, Any]], *, limpiadas: int = 0, **predict: Any
+    ) -> tuple[dict[str, Any], MagicMock]:
         with (
-            patch(
-                "db.repositories.ml_dataset.filas_pendientes_ml_proba",
-                return_value=[self._fila()],
-            ),
-            patch("db.repositories.ml_dataset.limpiar_ml_proba_fuera_de_poblacion", return_value=0),
-            patch("db.repositories.ml_dataset.guardar_ml_proba", return_value=1) as mock_guardar,
+            patch(_SAP) as clase,
+            patch(f"{_REPO}.filas_pendientes_ml_proba", return_value=filas),
+            patch(f"{_REPO}.limpiar_ml_proba_fuera_de_poblacion", return_value=limpiadas),
+            patch(f"{_REPO}.guardar_ml_proba", return_value=1) as guardar,
         ):
-            from services.ml.classifier_training import precompute_ml_proba
+            clase.load.return_value.pipeline.predict_proba.configure_mock(**predict)
+            return precompute_ml_proba(batch_size=10, force=True), guardar
 
-            result = precompute_ml_proba(batch_size=10, force=True)
+    def test_updates_rows(self) -> None:
+        result, guardar = self._precomputar([_PENDIENTE], return_value=np.array([[0.2, 0.8]]))
 
         assert result["updated"] == 1
         assert result["skipped_no_model"] is False
-        assert mock_guardar.call_args[0][0] == [(0.8, "ext1")]
+        assert guardar.call_args[0][0] == [(0.8, "ext1")]
 
-    @patch("services.ml.classifier_pipeline._augment_text", side_effect=lambda t, **kw: t)
-    @patch("services.ml.sap_classifier.SAPClassifier")
-    def test_limpia_los_scores_fuera_de_la_poblacion(
-        self, mock_cls: MagicMock, mock_aug: MagicMock
-    ) -> None:
-        """Acotar la población sin borrar los scores heredados no cambiaría
-        nada de lo que se ve: las filas de PSCP seguirían marcadas por un
-        modelo que ya no las puntúa (S6.1)."""
-        mock_cls.load.return_value = MagicMock()
+    def test_limpia_los_scores_fuera_de_la_poblacion(self) -> None:
+        """Si no, las filas de PSCP seguirían marcadas por un modelo que ya no las puntúa."""
+        result, _ = self._precomputar([], limpiadas=683_076)
 
-        with (
-            patch("db.repositories.ml_dataset.filas_pendientes_ml_proba", return_value=[]),
-            patch(
-                "db.repositories.ml_dataset.limpiar_ml_proba_fuera_de_poblacion",
-                return_value=683_076,
-            ) as mock_limpiar,
-        ):
-            from services.ml.classifier_training import precompute_ml_proba
-
-            result = precompute_ml_proba()
-
-        mock_limpiar.assert_called_once()
         assert result["limpiadas_fuera_de_poblacion"] == 683_076
         assert result["updated"] == 0
 
-    @patch("services.ml.sap_classifier.SAPClassifier")
-    def test_load_fails(self, mock_cls: MagicMock) -> None:
-        mock_cls.load.side_effect = RuntimeError("corrupt")
-
-        from services.ml.classifier_training import precompute_ml_proba
-
-        result = precompute_ml_proba()
-        assert result["skipped_no_model"] is True
-        assert result["updated"] == 0
-
-    @patch("services.ml.classifier_pipeline._augment_text", side_effect=lambda t, **kw: t)
-    @patch("services.ml.sap_classifier.SAPClassifier")
-    def test_predict_failure_continues(self, mock_cls: MagicMock, mock_aug: MagicMock) -> None:
-        mock_clf = MagicMock()
-        mock_cls.load.return_value = mock_clf
-        mock_clf.pipeline.predict_proba.side_effect = RuntimeError("boom")
-
-        with (
-            patch(
-                "db.repositories.ml_dataset.filas_pendientes_ml_proba",
-                return_value=[self._fila()],
-            ),
-            patch("db.repositories.ml_dataset.limpiar_ml_proba_fuera_de_poblacion", return_value=0),
-            patch("db.repositories.ml_dataset.guardar_ml_proba", return_value=0),
-        ):
-            from services.ml.classifier_training import precompute_ml_proba
-
-            result = precompute_ml_proba()
-
+    def test_predict_failure_continues(self) -> None:
+        result, _ = self._precomputar([_PENDIENTE], side_effect=RuntimeError("boom"))
         assert result["updated"] == 0
 
 
@@ -384,124 +219,62 @@ class TestPrecomputeMlTecnologias:
             lambda _self, _ids: {},
         )
 
-    @patch("services.ml.tech_classifier.TechnologyClassifier")
-    def test_no_model(self, mock_cls: MagicMock) -> None:
-        mock_cls.resolve_artifact.return_value = None
-        from services.ml.classifier_training import precompute_ml_tecnologias
+    @staticmethod
+    def _precomputar(
+        filas: list[dict[str, Any]], *, force: bool = False, **predict: Any
+    ) -> tuple[dict[str, Any], MagicMock]:
+        with (
+            patch(_TECH) as clase,
+            patch(f"{_REPO}.iter_filas_pendientes_ml_tecnologias", return_value=filas) as leer,
+            patch(f"{_REPO}.guardar_scores_tecnologia") as guardar,
+        ):
+            clase.load.return_value.predict_batch.configure_mock(**predict)
+            result = precompute_ml_tecnologias(force=force, batch_size=10)
+        leer.assert_called_once_with(force=force, licitacion_ids=None, batch_size=10)
+        return result, guardar
 
-        result = precompute_ml_tecnologias()
-        assert result["skipped_no_model"] is True
+    @staticmethod
+    def _prediccion(sap: float, oracle: float) -> dict[str, Any]:
+        scores = {"SAP": sap, "ORACLE": oracle}
+        predicted = [t for t, p in scores.items() if p >= 0.5]
+        return {
+            "predicted": predicted,
+            "max_proba": max(scores.values()),
+            "principal": predicted[0] if predicted else None,
+            "scores": scores,
+            "thresholds": dict.fromkeys(scores, 0.5),
+        }
 
-    @patch("services.ml.tech_classifier.TechnologyClassifier")
-    def test_load_fails(self, mock_cls: MagicMock) -> None:
-        mock_cls.is_available.return_value = True
-        mock_cls.load.side_effect = RuntimeError("corrupt")
-        from services.ml.classifier_training import precompute_ml_tecnologias
+    def test_no_rows(self) -> None:
+        result, guardar = self._precomputar([])
 
-        result = precompute_ml_tecnologias()
-        assert result["skipped_no_model"] is True
-
-    _FILA: ClassVar[dict[str, Any]] = {
-        "id_externo": "ext1",
-        "titulo": "titulo",
-        "descripcion": "desc",
-        "cpv": "48000000",
-        "importe": 1000,
-        "tecnologia": None,
-    }
-
-    @patch("db.repositories.ml_dataset.guardar_scores_tecnologia")
-    @patch("db.repositories.ml_dataset.iter_filas_pendientes_ml_tecnologias", return_value=[])
-    @patch("services.ml.tech_classifier.TechnologyClassifier")
-    def test_no_rows(
-        self, mock_cls: MagicMock, _pendientes: MagicMock, mock_guardar: MagicMock
-    ) -> None:
-        mock_cls.is_available.return_value = True
-        mock_cls.load.return_value = MagicMock()
-
-        from services.ml.classifier_training import precompute_ml_tecnologias
-
-        result = precompute_ml_tecnologias()
         assert result == {"updated": 0, "scores_inserted": 0, "skipped_no_model": False}
-        mock_guardar.assert_not_called()
+        guardar.assert_not_called()
 
-    @patch("db.repositories.ml_dataset.guardar_scores_tecnologia")
-    @patch("db.repositories.ml_dataset.iter_filas_pendientes_ml_tecnologias")
-    @patch("services.ml.tech_classifier.TechnologyClassifier")
-    def test_updates_rows_force(
-        self, mock_cls: MagicMock, mock_pendientes: MagicMock, mock_guardar: MagicMock
-    ) -> None:
-        mock_cls.is_available.return_value = True
-        mock_clf = MagicMock()
-        mock_cls.load.return_value = mock_clf
+    def test_updates_rows_force(self) -> None:
+        result, guardar = self._precomputar(
+            [_PENDIENTE], force=True, return_value=[self._prediccion(0.9, 0.7)]
+        )
 
-        mock_clf.predict_batch.return_value = [
-            {
-                "predicted": ["SAP", "ORACLE"],
-                "max_proba": 0.9,
-                "principal": "SAP",
-                "scores": {"SAP": 0.9, "ORACLE": 0.7},
-                "thresholds": {"SAP": 0.5, "ORACLE": 0.5},
-            }
-        ]
-        mock_pendientes.return_value = [dict(self._FILA)]
-
-        from services.ml.classifier_training import precompute_ml_tecnologias
-
-        result = precompute_ml_tecnologias(force=True, batch_size=10)
         assert result["updated"] == 1
         assert result["scores_inserted"] == 2
-        mock_pendientes.assert_called_once_with(force=True, licitacion_ids=None, batch_size=10)
         # Una sola fuente (T3): solo filas de score, y con force se sustituyen.
-        mock_guardar.assert_called_once_with(
+        guardar.assert_called_once_with(
             scores=[("ext1", "SAP", 0.9, 0.5), ("ext1", "ORACLE", 0.7, 0.5)],
             sin_score=[],
             reemplazar=["ext1"],
         )
 
-    @patch("db.repositories.ml_dataset.guardar_scores_tecnologia")
-    @patch("db.repositories.ml_dataset.iter_filas_pendientes_ml_tecnologias")
-    @patch("services.ml.tech_classifier.TechnologyClassifier")
-    def test_all_zero_scores_mark_ml_proba_max_without_labels(
-        self, mock_cls: MagicMock, mock_pendientes: MagicMock, mock_guardar: MagicMock
-    ) -> None:
-        """Una licitación puntuada sin ninguna etiqueta > 0 no deja fila de
-        score, así que el trigger de v136 no puede derivar su ml_proba_max: se
-        marca aparte para que la pasada siguiente no la vuelva a seleccionar."""
-        mock_cls.is_available.return_value = True
-        mock_clf = MagicMock()
-        mock_cls.load.return_value = mock_clf
-        mock_clf.predict_batch.return_value = [
-            {
-                "predicted": [],
-                "max_proba": 0.0,
-                "principal": None,
-                "scores": {"SAP": 0.0, "ORACLE": 0.0},
-                "thresholds": {"SAP": 0.5, "ORACLE": 0.5},
-            }
-        ]
-        mock_pendientes.return_value = [dict(self._FILA)]
+    def test_all_zero_scores_mark_ml_proba_max_without_labels(self) -> None:
+        """Sin ninguna etiqueta > 0 no queda fila de score de la que el trigger de
+        v136 derive ml_proba_max: se marca aparte para no volver a seleccionarla."""
+        result, guardar = self._precomputar([_PENDIENTE], return_value=[self._prediccion(0.0, 0.0)])
 
-        from services.ml.classifier_training import precompute_ml_tecnologias
-
-        result = precompute_ml_tecnologias()
         assert result["scores_inserted"] == 0
-        mock_guardar.assert_called_once_with(scores=[], sin_score=[(0.0, "ext1")], reemplazar=None)
+        guardar.assert_called_once_with(scores=[], sin_score=[(0.0, "ext1")], reemplazar=None)
 
-    @patch("db.repositories.ml_dataset.guardar_scores_tecnologia")
-    @patch("db.repositories.ml_dataset.iter_filas_pendientes_ml_tecnologias")
-    @patch("services.ml.tech_classifier.TechnologyClassifier")
-    def test_predict_batch_failure(
-        self, mock_cls: MagicMock, mock_pendientes: MagicMock, mock_guardar: MagicMock
-    ) -> None:
-        mock_cls.is_available.return_value = True
-        mock_clf = MagicMock()
-        mock_cls.load.return_value = mock_clf
-        mock_clf.predict_batch.side_effect = RuntimeError("boom")
-        mock_pendientes.return_value = [dict(self._FILA)]
+    def test_predict_batch_failure(self) -> None:
+        result, guardar = self._precomputar([_PENDIENTE], side_effect=RuntimeError("boom"))
 
-        from services.ml.classifier_training import precompute_ml_tecnologias
-
-        result = precompute_ml_tecnologias()
         assert result["updated"] == 0
-        mock_guardar.assert_not_called()
+        guardar.assert_not_called()

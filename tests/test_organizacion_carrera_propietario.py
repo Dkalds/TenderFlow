@@ -18,7 +18,7 @@ import pytest
 from db.connection import _PgConnAdapter
 from db.database import connect
 from db.repositories.organizations import OrganizationRepository
-from db.users import create_user
+from tests.usuarios import crear_usuario
 
 
 class Equipo(NamedTuple):
@@ -28,18 +28,11 @@ class Equipo(NamedTuple):
     socio: int
 
 
-def _usuario(nombre: str) -> int:
-    return create_user(
-        email=f"{nombre}@example.test",
-        password_hash="test-hash",  # pragma: allowlist secret
-        display_name=nombre,
-    )
-
-
 @pytest.fixture()
 def equipo(tmp_db) -> Equipo:
     repo = OrganizationRepository()
-    propietaria, socio = _usuario("propietaria"), _usuario("socio")
+    propietaria = crear_usuario("propietaria@example.test")
+    socio = crear_usuario("socio@example.test")
     org = int(repo.create_organization("Equipo con carrera", propietaria)["id"])
     repo.add_membership(org, socio, "admin")
     return Equipo(repo, org, propietaria, socio)

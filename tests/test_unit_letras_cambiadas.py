@@ -18,13 +18,10 @@ _AFECTADA = "La ClÆusula 5 deberÆ cumplirse segœn los tØrminos; los aæos y 
 _SANA = "La Cláusula 5 deberá cumplirse según los términos; los años y el CAPÍTULO II."
 
 
-def test_la_tabla_real_se_repara_entera() -> None:
+def test_la_tabla_real_se_repara_entera_sin_cambiar_el_largo() -> None:
+    """Con el mismo largo, los offsets de ``documento_pages`` y las citas siguen valiendo."""
     assert reparar_texto(_AFECTADA) == _SANA
-
-
-def test_la_sustitucion_no_cambia_el_largo() -> None:
-    """Los offsets de ``documento_pages`` y de las citas siguen valiendo."""
-    assert len(reparar_texto(_AFECTADA)) == len(_AFECTADA)
+    assert len(_SANA) == len(_AFECTADA)
 
 
 def test_un_documento_sano_no_se_toca() -> None:

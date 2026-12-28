@@ -1,4 +1,7 @@
-"""Catálogo de visibilidad del MCP interno: reglas y SQL generado (unitarios)."""
+"""Catálogo de visibilidad del MCP interno: reglas y SQL generado (unitarios).
+
+Los permisos que ese SQL deja en Postgres los mira ``test_mcp_catalogo_integration.py``.
+"""
 
 from __future__ import annotations
 
@@ -22,9 +25,9 @@ from mcp_server.catalogo import (
 _RAIZ = Path(__file__).resolve().parent.parent
 
 
-def test_rol_lleva_los_limites_del_spec() -> None:
-    sql = "\n".join(sentencias_rol("tenderflow_mcp"))
-    for fragmento in (
+@pytest.mark.parametrize(
+    "fragmento",
+    [
         "default_transaction_read_only = on",
         "statement_timeout = '15s'",
         "idle_in_transaction_session_timeout = '30s'",
@@ -34,8 +37,10 @@ def test_rol_lleva_los_limites_del_spec() -> None:
         "NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS",
         "CONNECTION LIMIT 5",
         "no puede ser superusuario",
-    ):
-        assert fragmento in sql
+    ],
+)
+def test_rol_lleva_los_limites_del_spec(fragmento: str) -> None:
+    assert fragmento in "\n".join(sentencias_rol("tenderflow_mcp"))
 
 
 def test_rol_no_toca_el_atributo_superuser() -> None:
@@ -45,8 +50,9 @@ def test_rol_no_toca_el_atributo_superuser() -> None:
     assert re.search(r"\b(NO)?SUPERUSER\b", sql) is None
 
 
-def test_tablas_de_credenciales_ocultas() -> None:
-    for t in (
+@pytest.mark.parametrize(
+    "tabla",
+    [
         "api_keys",
         "sessions",
         "totp_secrets",
@@ -57,54 +63,36 @@ def test_tablas_de_credenciales_ocultas() -> None:
         "audit_chain_state",
         "mcp_oauth_clients",
         "mcp_oauth_tokens",
+    ],
+)
+def test_tablas_de_credenciales_ocultas(tabla: str) -> None:
+    assert CATALOGO[tabla].visibilidad is Visibilidad.OCULTA
+
+
+def test_los_grants_son_de_lectura_y_no_nombran_lo_oculto() -> None:
+    comprobacion, revoke, *_ = sentencias = sentencias_grants()
+    # Lo primero es ver que existen las tablas visibles: sin ellas no se revoca nada.
+    assert "faltan tablas visibles" in comprobacion and "to_regclass" in comprobacion
+    assert "REVOKE" not in comprobacion and revoke.startswith("REVOKE")
+
+    sql = "\n".join(sentencias).replace('"', "")
+    for ausente in ("api_keys", "password_hash", "INSERT", "UPDATE", "DELETE"):
+        assert ausente not in sql
+    for presente in (
+        "GRANT SELECT ON public.licitaciones",
+        "GRANT SELECT (",
+        "CREATE POLICY tenderflow_mcp_read",
+        "FOR SELECT",
+        "USING (true)",
+        "IF NOT EXISTS",
     ):
-        assert CATALOGO[t].visibilidad is Visibilidad.OCULTA
+        assert presente in sql
 
 
-def test_users_sin_password_hash() -> None:
-    e = CATALOGO["users"]
-    assert e.visibilidad is Visibilidad.COLUMNAS_EXCLUIDAS
-    assert "password_hash" in e.columnas_excluidas
-    assert "password_hash" not in e.columnas_permitidas
-
-
-def test_grants_no_mencionan_tablas_ocultas() -> None:
-    sql = "\n".join(sentencias_grants())
-    assert "api_keys" not in sql
-    assert "GRANT SELECT ON public.licitaciones" in sql.replace('"', "")
-    assert "INSERT" not in sql
-    assert "UPDATE" not in sql
-    assert "DELETE" not in sql
-
-
-def test_grants_por_columna_omiten_las_excluidas() -> None:
-    sql = "\n".join(sentencias_grants()).replace('"', "")
-    assert "password_hash" not in sql
-    assert "GRANT SELECT (" in sql
-
-
-def test_grants_incluyen_politica_idempotente() -> None:
-    sql = "\n".join(sentencias_grants())
-    assert "CREATE POLICY tenderflow_mcp_read" in sql
-    assert "FOR SELECT" in sql
-    assert "USING (true)" in sql
-    assert "IF NOT EXISTS" in sql
-
-
-def test_grants_empiezan_comprobando_que_existen_las_tablas_visibles() -> None:
-    sentencias = sentencias_grants()
-    assert "faltan tablas visibles" in sentencias[0]
-    assert "to_regclass" in sentencias[0]
-    assert sentencias[1].startswith("REVOKE")
-    assert not any("REVOKE" in x for x in sentencias[:1])
-
-
-def test_entrada_visible_es_exacta() -> None:
+@pytest.mark.parametrize("nombre", ["api_keys", "Licitaciones", 'users"; --', "pg_shadow"])
+def test_entrada_visible_es_exacta(nombre: str) -> None:
     assert entrada_visible("licitaciones") is not None
-    assert entrada_visible("api_keys") is None
-    assert entrada_visible("Licitaciones") is None
-    assert entrada_visible('users"; --') is None
-    assert entrada_visible("pg_shadow") is None
+    assert entrada_visible(nombre) is None
 
 
 def test_tablas_visibles_ordenadas_y_sin_ocultas() -> None:
@@ -115,15 +103,11 @@ def test_tablas_visibles_ordenadas_y_sin_ocultas() -> None:
     assert clave == sorted(clave)
 
 
-def test_dominios_y_descripciones_completos() -> None:
+def test_cada_entrada_del_catalogo_esta_completa() -> None:
     for e in CATALOGO.values():
         assert e.dominio in DOMINIOS, e.tabla
         assert e.descripcion.strip(), e.tabla
         assert CATALOGO[e.tabla] is e
-
-
-def test_columnas_solo_en_tablas_con_exclusiones() -> None:
-    for e in CATALOGO.values():
         if e.visibilidad is Visibilidad.COLUMNAS_EXCLUIDAS:
             assert e.columnas_permitidas and e.columnas_excluidas, e.tabla
             assert not set(e.columnas_permitidas) & set(e.columnas_excluidas), e.tabla
@@ -131,19 +115,13 @@ def test_columnas_solo_en_tablas_con_exclusiones() -> None:
             assert not e.columnas_permitidas and not e.columnas_excluidas, e.tabla
 
 
-def test_identificadores_peligrosos_se_rechazan() -> None:
+# `$` casa antes de un `\n` final: con `.match` ese nombre pasaba la lista blanca.
+@pytest.mark.parametrize("nombre", ['x"; DROP ROLE y; --', "nombre\n"])
+def test_identificadores_peligrosos_se_rechazan(nombre: str) -> None:
     with pytest.raises(ValueError):
-        sentencias_rol('x"; DROP ROLE y; --')
+        sentencias_rol(nombre)
     with pytest.raises(ValueError):
-        sentencias_grants("tenderflow_mcp", 'public"; --')
-
-
-def test_identificador_con_salto_de_linea_final_se_rechaza() -> None:
-    # `$` casa antes de un `\n` final: con `.match` el nombre pasaba la lista blanca.
-    with pytest.raises(ValueError):
-        sentencias_rol("tenderflow_mcp\n")
-    with pytest.raises(ValueError):
-        sentencias_grants("tenderflow_mcp", "public\n")
+        sentencias_grants("tenderflow_mcp", nombre)
 
 
 def test_sql_generado_al_dia() -> None:

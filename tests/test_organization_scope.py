@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 import pytest
 
 from db.repositories.organizations import OrganizationRepository
@@ -11,301 +9,147 @@ from db.repositories.watchlist import WatchlistRepository
 from db.saved_filters import list_saved_filters, save_filter
 from services.organizations import (
     OrganizationAccessError,
+    alcance_resuelto,
     claim_legacy_scope,
     list_members,
 )
 from shared.identity import user_key_from_email
+from shared.tenant_context import current_organization, tenant_scope
+from tests.escenarios import sembrar_licitacion
+from tests.recorridos import exigir, insertar
+from tests.usuarios import (
+    autenticado_como,
+    crear_organizacion,
+    crear_usuario,
+    crear_usuario_con_organizacion,
+    principal_de_sesion,
+)
+
+_ITEMS = "/api/v1/watchlist/items"
 
 
-def _user(email: str) -> int:
-    from db.users import create_user
-
-    return create_user(email=email, password_hash="test-hash")  # pragma: allowlist secret
+def _equipo(owner_id: int) -> int:
+    return int(OrganizationRepository().create_organization("Equipo", owner_id)["id"])
 
 
 def test_organization_visibility_shares_only_explicit_items(tmp_db):
-    db_mod, _ = tmp_db
-    owner = _user("scope-owner@example.test")
-    member = _user("scope-member@example.test")
-    outsider = _user("scope-outsider@example.test")
-    organizations = OrganizationRepository()
-    organization_id = int(organizations.create_organization("Scope team", owner)["id"])
-    organizations.add_membership(organization_id, member, "member")
-    with db_mod.connect() as conn:
-        for external_id in ("SCOPE-SHARED", "SCOPE-PRIVATE"):
-            conn.execute(
-                "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion) VALUES (%s, %s, %s)",
-                (external_id, external_id, "2026-07-30T10:00:00+00:00"),
-            )
-
+    owner, member, outsider = (
+        crear_usuario(f"{nombre}@example.test") for nombre in ("owner", "member", "outsider")
+    )
+    equipo = _equipo(owner)
+    OrganizationRepository().add_membership(equipo, member, "member")
     repo = WatchlistRepository()
-    repo.add_item(owner, "SCOPE-SHARED", organization_id, "organization")
-    repo.add_item(owner, "SCOPE-PRIVATE", organization_id, "private")
+    for id_externo, visibilidad in (("COMPARTIDA", "organization"), ("PRIVADA", "private")):
+        sembrar_licitacion(id_externo, id_externo)
+        repo.add_item(owner, id_externo, equipo, visibilidad)
 
-    member_items = repo.list_items(member, organization_id)
-    assert [item["id_externo"] for item in member_items] == ["SCOPE-SHARED"]
-    owner_items = repo.list_items(owner, organization_id)
-    assert {item["id_externo"] for item in owner_items} == {
-        "SCOPE-SHARED",
-        "SCOPE-PRIVATE",
-    }
+    def ve(user_id: int) -> set[str]:
+        return {item["id_externo"] for item in repo.list_items(user_id, equipo)}
+
+    assert ve(member) == {"COMPARTIDA"}
+    assert ve(owner) == {"COMPARTIDA", "PRIVADA"}
     with pytest.raises(OrganizationAccessError):
-        list_members(outsider, organization_id)
+        list_members(outsider, equipo)
 
 
 def test_legacy_rows_are_claimed_by_personal_organization(tmp_db):
-    """Una fila anterior a v64 se adjudica a la organización PERSONAL de su dueño.
+    """Una fila sin organización (anterior a v64) se adjudica a la personal de su dueño.
 
-    El producto ya no puede fabricar una fila huérfana: ``save_filter`` exige
-    ``organization_id`` desde S4.3. Pero las que se escribieron cuando era
-    opcional siguen en la base y son **invisibles** para la consulta con
-    ámbito — para su dueño, sus vistas guardadas simplemente no están. Ese
-    estado es el que cuenta ``OrganizationRepository.scope_coverage`` y el
-    que repara ``claim_legacy_scope``.
-
-    Por eso la fila legacy se siembra por SQL directo: es la única forma que
-    queda de reproducir el pasado. Lo que el test protege no ha cambiado —
-    que ese camino de recuperación siga existiendo y siga adjudicando a la
-    personal, nunca a una compartida.
+    El producto ya no puede escribirla, así que se siembra por SQL; hasta el
+    claim, la consulta con ámbito no la ve.
     """
-    db_mod, _ = tmp_db
-    user_id = _user("legacy-scope@example.test")
-    # La clave que daba su correo: la que la base deriva desde v181.
-    clave = user_key_from_email("legacy-scope@example.test", user_id)
-    with db_mod.connect() as conn:
-        conn.execute(
-            "INSERT INTO saved_filters (user_key, name, filters_json, created_at, "
-            " organization_id) VALUES (%s, %s, %s, %s, NULL)",
-            (clave, "Filtro", '{"q":"sap"}', "2026-01-01T00:00:00+00:00"),
-        )
-
+    user_id, personal = crear_usuario_con_organizacion("legacy@example.test")
+    insertar(
+        "saved_filters",
+        user_key=user_key_from_email("legacy@example.test", user_id),
+        name="Filtro",
+        filters_json='{"q":"sap"}',
+        created_at="2026-01-01T00:00:00+00:00",
+        organization_id=None,
+    )
     organizations = OrganizationRepository()
-    personal_id = int(organizations.ensure_personal_organization(user_id)["id"])
-
-    # Antes del claim la fila existe pero nadie la ve: es el síntoma exacto.
-    assert list_saved_filters(personal_id, user_id=user_id) == []
+    assert list_saved_filters(personal, user_id=user_id) == []
     assert organizations.scope_coverage()["sin_organizacion"] == 1
 
     claim_legacy_scope(user_id)
 
-    # La fila solo lleva la clave: la encuentra la mitad legacy del predicado.
-    rows = list_saved_filters(personal_id, user_id=user_id)
-    assert len(rows) == 1
-    assert rows[0]["organization_id"] == personal_id
-    assert rows[0]["visibility"] == "private"
+    (fila,) = list_saved_filters(personal, user_id=user_id)
+    assert (fila["organization_id"], fila["visibility"]) == (personal, "private")
     assert organizations.scope_coverage()["sin_organizacion"] == 0
 
 
 def test_claim_legacy_scope_no_toca_filas_ya_compartidas(tmp_db):
-    """El claim solo mira ``organization_id IS NULL``: no reclama lo compartido.
-
-    Complemento del test anterior. La adjudicación es a la organización
-    personal, así que si alcanzara filas que ya tienen ámbito se llevaría una
-    vista del equipo al espacio privado de quien pasara por una ruta
-    org-aware: los demás miembros la verían desaparecer sin que nadie la
-    borrara.
-    """
-    _db_mod, _ = tmp_db
-    user_id = _user("legacy-shared@example.test")
-    organizations = OrganizationRepository()
-    personal_id = int(organizations.ensure_personal_organization(user_id)["id"])
-    equipo_id = int(organizations.create_organization("Equipo legacy", user_id)["id"])
-    save_filter("Vista del equipo", '{"q":"erp"}', equipo_id, "organization", user_id=user_id)
+    """Si las alcanzara, se llevaría una vista del equipo al espacio privado de
+    quien pasara por ahí."""
+    user_id, personal = crear_usuario_con_organizacion("legacy@example.test")
+    equipo = _equipo(user_id)
+    save_filter("Vista del equipo", '{"q":"erp"}', equipo, "organization", user_id=user_id)
 
     claim_legacy_scope(user_id)
 
-    assert [row["name"] for row in list_saved_filters(equipo_id, user_id=user_id)] == [
-        "Vista del equipo"
-    ]
-    assert list_saved_filters(personal_id, user_id=user_id) == []
+    (fila,) = list_saved_filters(equipo, user_id=user_id)
+    assert fila["name"] == "Vista del equipo"
+    assert list_saved_filters(personal, user_id=user_id) == []
 
 
-# ---------------------------------------------------------------------------
-# Frontera server-side: organization_id omitido nunca cae a una query sin
-# filtro de organización (ver api/tenancy.py y docs/IMPROVEMENT_BACKLOG.md).
-# ---------------------------------------------------------------------------
+# ── La ruta: omitir ``organization_id`` nunca es una consulta sin filtro ─────
 
 
-def _session_ctx(user_id: int, email: str) -> dict:
-    """Ctx equivalente al que produce ``require_any_auth`` para una sesión."""
-    return {
-        "user_id": user_id,
-        "email": email,
-        "display_name": "Test User",
-        "is_admin": False,
-        "auth_method": "session",
-        "authenticated_at": datetime.now(UTC).isoformat(),
-        "user_key": user_key_from_email(email, user_id),
+def test_omitting_organization_id_scopes_to_personal_not_merged_across_orgs(client):
+    """Lo que uno mismo guardó en un equipo no aparece en su vista personal."""
+    owner = crear_usuario("owner@example.test")
+    compartido = {
+        "id_externo": "COMPARTIDA",
+        "organization_id": _equipo(owner),
+        "visibility": "organization",
     }
+    with autenticado_como(principal_de_sesion(owner)):
+        exigir(client.post(_ITEMS, json=compartido), 201)
+        exigir(client.post(_ITEMS, json={"id_externo": "PERSONAL"}), 201)
+        items = exigir(client.get(_ITEMS))["items"]
+    assert [item["id_externo"] for item in items] == ["PERSONAL"]
 
 
-@pytest.fixture(autouse=True)
-def _clear_dependency_overrides():
-    yield
-    from api.app import app
-
-    app.dependency_overrides.clear()
+def test_organization_id_without_membership_is_rejected(client):
+    ajena = crear_organizacion("Ajena")
+    with autenticado_como(principal_de_sesion(crear_usuario("intruso@example.test"))):
+        exigir(client.get(_ITEMS, params={"organization_id": ajena}), 403)
 
 
-def test_omitting_organization_id_scopes_to_personal_not_merged_across_orgs(client, api_db):
-    """Regresión del bug de tenencia: antes, omitir organization_id caía a
-    ``WHERE user_key = %s`` sin mirar organization_id en absoluto -- un favorito
-    guardado bajo el contexto de una organización compartida se filtraba igual
-    en la vista "sin organización". Tras el fix, omitirlo resuelve siempre a
-    la organización personal -- una vista distinta y separada, no una fusión.
-    """
-    from api.app import app
-    from api.routes.dual_auth import require_any_auth
-
-    owner_id = _user("scope-boundary-owner@example.test")
-    ctx = _session_ctx(owner_id, "scope-boundary-owner@example.test")
-    app.dependency_overrides[require_any_auth] = lambda: ctx
-
-    organizations = OrganizationRepository()
-    shared_org_id = int(organizations.create_organization("Shared team", owner_id)["id"])
-
-    with client:
-        resp = client.post(
-            "/api/v1/watchlist/items",
-            json={
-                "id_externo": "SCOPE-SHARED-ITEM",
-                "organization_id": shared_org_id,
-                "visibility": "organization",
-            },
-        )
-        assert resp.status_code == 201, resp.text
-
-        resp = client.post(
-            "/api/v1/watchlist/items",
-            json={"id_externo": "SCOPE-PERSONAL-ITEM"},
-        )
-        assert resp.status_code == 201, resp.text
-
-        resp = client.get("/api/v1/watchlist/items")
-        assert resp.status_code == 200, resp.text
-        ids = {item["id_externo"] for item in resp.json()["items"]}
-
-    # El ítem creado bajo el contexto de la organización compartida NO debe
-    # aparecer en la vista por defecto (personal) -- si apareciera, sería la
-    # señal exacta del bug: un GET sin organization_id viendo filas de OTRA
-    # organización solo porque las creó el mismo user_key.
-    assert "SCOPE-SHARED-ITEM" not in ids
+def test_viewer_role_cannot_write(client):
+    viewer = crear_usuario("viewer@example.test")
+    equipo = crear_organizacion("Con viewer")
+    OrganizationRepository().add_membership(equipo, viewer, "viewer")
+    with autenticado_como(principal_de_sesion(viewer)):
+        exigir(client.post(_ITEMS, json={"id_externo": "X", "organization_id": equipo}), 403)
 
 
-def test_organization_id_without_membership_is_rejected(client, api_db):
-    """Pedir explícitamente una organización ajena devuelve 403, no datos."""
-    from api.app import app
-    from api.routes.dual_auth import require_any_auth
-
-    owner_id = _user("scope-owner-2@example.test")
-    outsider_id = _user("scope-outsider-2@example.test")
-    organizations = OrganizationRepository()
-    org_id = int(organizations.create_organization("Owner-only org", owner_id)["id"])
-
-    outsider_ctx = _session_ctx(outsider_id, "scope-outsider-2@example.test")
-    app.dependency_overrides[require_any_auth] = lambda: outsider_ctx
-
-    with client:
-        resp = client.get(f"/api/v1/watchlist/items?organization_id={org_id}")
-    assert resp.status_code == 403, resp.text
+# ── El ámbito de tenencia se abre y se cierra (ADR-034) ─────────────────────
 
 
-def test_viewer_role_cannot_write(client, api_db):
-    """Un miembro con rol viewer recibe 403 al intentar escribir."""
-    from api.app import app
-    from api.routes.dual_auth import require_any_auth
-
-    owner_id = _user("scope-owner-3@example.test")
-    viewer_id = _user("scope-viewer-3@example.test")
-    organizations = OrganizationRepository()
-    org_id = int(organizations.create_organization("Viewer org", owner_id)["id"])
-    organizations.add_membership(org_id, viewer_id, "viewer")
-
-    viewer_ctx = _session_ctx(viewer_id, "scope-viewer-3@example.test")
-    app.dependency_overrides[require_any_auth] = lambda: viewer_ctx
-
-    with client:
-        resp = client.post(
-            "/api/v1/watchlist/items",
-            json={"id_externo": "VIEWER-CANNOT-ADD", "organization_id": org_id},
-        )
-    assert resp.status_code == 403, resp.text
-
-
-# ── El ámbito de tenencia se abre y se cierra (ADR-034) ────────────────────
-
-
-def test_alcance_resuelto_acota_el_bloque_y_lo_suelta_al_salir(tmp_db):
-    """Resolver y acotar en una sola pieza, con final.
-
-    La primera versión de esto fijaba el ámbito dentro de
-    ``resolve_organization``: cubría lo que había que cubrir, pero un
-    ``set_organization`` no tiene final. Dentro de ``run_db`` muere con la copia
-    del contexto del hilo; llamada desde código síncrono —un script, un job, la
-    propia suite— deja el ámbito clavado para todo lo que venga después en ese
-    hilo. Se vio en la suite: ``tests/test_tenant_context.py`` entero en rojo
-    porque otro test había resuelto una organización antes.
-
-    Por eso es un context manager: lo que acota, lo suelta.
-    """
-    from services.organizations import alcance_resuelto
-    from shared.tenant_context import current_organization, tenant_scope
-
-    user_id = _user("alcance-bloque@example.test")
-    organizations = OrganizationRepository()
-    equipo = int(organizations.create_organization("Equipo alcance", user_id)["id"])
+@pytest.mark.parametrize("de_equipo", [True, False])
+def test_alcance_resuelto_acota_el_bloque_y_lo_suelta_al_salir(tmp_db, de_equipo):
+    """Omitir ``organization_id`` no es «sin ámbito»: es el personal. Y el ámbito
+    tiene que soltarse: en código síncrono quedaría clavado en el hilo."""
+    user_id, personal = crear_usuario_con_organizacion("alcance@example.test")
+    equipo = _equipo(user_id) if de_equipo else None
 
     with tenant_scope(None):
         with alcance_resuelto(user_id, equipo) as (resuelta, _rol):
-            assert resuelta == equipo
-            assert current_organization() == equipo
+            assert current_organization() == resuelta == (equipo or personal)
         assert current_organization() is None
 
-
-def test_alcance_resuelto_sin_organizacion_acota_a_la_personal(tmp_db):
-    """Omitir ``organization_id`` no es «sin ámbito»: es el ámbito personal."""
-    from services.organizations import alcance_resuelto
-    from shared.tenant_context import current_organization, tenant_scope
-
-    user_id = _user("alcance-personal@example.test")
-
-    with tenant_scope(None):
-        with alcance_resuelto(user_id, None) as (resuelta, _rol):
-            assert current_organization() == resuelta
-
-
-def test_alcance_resuelto_lo_suelta_tambien_si_el_bloque_lanza(tmp_db):
-    """Una excepción dentro del bloque no puede dejar el hilo acotado."""
-    import pytest as _pytest
-
-    from services.organizations import alcance_resuelto
-    from shared.tenant_context import current_organization, tenant_scope
-
-    user_id = _user("alcance-lanza@example.test")
-    equipo = int(OrganizationRepository().create_organization("Equipo lanza", user_id)["id"])
-
-    with tenant_scope(None):
-        with _pytest.raises(RuntimeError), alcance_resuelto(user_id, equipo):
+        with pytest.raises(RuntimeError), alcance_resuelto(user_id, equipo):
             raise RuntimeError("algo falló a mitad")
         assert current_organization() is None
 
 
 def test_una_resolucion_rechazada_no_abre_ambito(tmp_db):
-    """Lo importante del orden: primero se valida, después se acota.
-
-    Si el ámbito se abriera antes de comprobar la membresía, un 403 dejaría la
-    petición acotada a una organización ajena mientras la excepción sube.
-    """
-    import pytest as _pytest
-
-    from services.organizations import OrganizationAccessError, alcance_resuelto
-    from shared.tenant_context import current_organization, tenant_scope
-
-    intruso = _user("alcance-intruso@example.test")
-    duena = _user("alcance-duena@example.test")
-    ajena = int(OrganizationRepository().create_organization("Ajena", duena)["id"])
+    """Primero se valida y después se acota: si no, la petición quedaría acotada a
+    una organización ajena mientras sube el 403."""
+    intruso, ajena = crear_usuario("intruso@example.test"), crear_organizacion("Ajena")
 
     with tenant_scope(None):
-        with _pytest.raises(OrganizationAccessError), alcance_resuelto(intruso, ajena):
+        with pytest.raises(OrganizationAccessError), alcance_resuelto(intruso, ajena):
             pass  # pragma: no cover — la resolución lanza antes de entrar
         assert current_organization() is None

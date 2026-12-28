@@ -1,310 +1,177 @@
-"""Criterio de promoción de los modelos predictivos (S6.4).
+"""Criterio de promoción de los modelos predictivos.
 
-``baja_model`` v2 y ``retencion_model`` v1 llevaban desde septiembre
-registrados y sin activar porque **las métricas no permitían decidir**
-(backlog P2):
-
-- baja v2 mejoraba el baseline un 3,3% (``mae_p50`` 0.12494 vs 0.12999, o sea
-  0.005) con ``mae_p50_std_folds`` = 0.01287: dos veces y media esa mejora.
-- retención v1 no registraba ninguna métrica de baseline: ``pr_auc`` 0.2453
-  sobre prevalencia 0.1099, sin nada contra lo que compararlo.
-
-El criterio escrito es uno: la mejora sobre el baseline tiene que superar la
-dispersión de esa misma métrica entre folds. Esta suite lo fija con los números
-reales del backlog, para que la próxima versión se juzgue con la misma vara.
+La mejora sobre el baseline tiene que superar la dispersión de esa misma métrica
+entre folds. Los casos llevan los números reales de las versiones que el
+criterio tuvo que juzgar.
 """
 
 from __future__ import annotations
 
+from typing import Any
+
+import numpy as np
 import pytest
 
-from services.ml.promotion import (
-    MIN_IMPROVEMENT_OVER_FOLD_DISPERSION,
-    evaluar_promocion_predictiva,
+from services.ml.promotion import evaluar_promocion_predictiva
+from services.ml.retencion_labels import ParRetencion
+from services.ml.retencion_model import (
+    ECE_MAX,
+    _ece,
+    _ece_por_azar,
+    _pr_auc_por_bloques,
+    _pr_auc_ranking_antiguedad,
 )
 
-
-class TestBajaModel:
-    """Métrica de error: mejor es menor."""
-
-    def test_v2_no_se_promociona_porque_la_mejora_cabe_en_el_ruido(self) -> None:
-        decision = evaluar_promocion_predictiva(
-            metrica=0.12494,
-            baseline=0.12999,
-            dispersion=0.01287,
-            nombre_metrica="mae_p50",
-        )
-        assert decision.promocionable is False
-        assert "indistinguible de ruido" in decision.promotion_reason
-        assert round(decision.mejora, 5) == 0.00505
-        assert decision.margen_exigido == 0.01287
-
-    def test_una_mejora_que_supera_la_dispersion_si_pasa(self) -> None:
-        decision = evaluar_promocion_predictiva(
-            metrica=0.10,
-            baseline=0.13,
-            dispersion=0.01,
-            nombre_metrica="mae_p50",
-        )
-        assert decision.promocionable is True
-        assert decision.promotion_reason.startswith("promocionable")
-
-    def test_no_batir_al_baseline_es_el_primer_motivo(self) -> None:
-        decision = evaluar_promocion_predictiva(
-            metrica=0.14,
-            baseline=0.13,
-            dispersion=0.001,
-            nombre_metrica="mae_p50",
-        )
-        assert decision.promocionable is False
-        assert "no bate al baseline" in decision.promotion_reason
-
-    def test_sin_dispersion_no_se_promociona(self) -> None:
-        """Es el caso de retención v1: una mejora sin error asociado no se
-        puede distinguir del ruido, así que el gate no da por buena la
-        comparación en vez de suponer que la dispersión es cero."""
-        decision = evaluar_promocion_predictiva(
-            metrica=0.10,
-            baseline=0.13,
-            dispersion=None,
-            nombre_metrica="mae_p50",
-        )
-        assert decision.promocionable is False
-        assert "sin dispersion medida" in decision.promotion_reason
-        assert decision.margen_exigido is None
-
-    def test_los_criterios_del_rfc_siguen_bloqueando(self) -> None:
-        """Cobertura fuera de rango: por mucho que gane al baseline."""
-        decision = evaluar_promocion_predictiva(
-            metrica=0.05,
-            baseline=0.13,
-            dispersion=0.001,
-            nombre_metrica="mae_p50",
-            motivos_extra=["cobertura del intervalo 80% 0.4200 fuera de (0.75, 0.85)"],
-        )
-        assert decision.promocionable is False
-        assert "cobertura" in decision.promotion_reason
-
-    def test_el_factor_por_defecto_no_promociona_dentro_del_ruido(self) -> None:
-        assert MIN_IMPROVEMENT_OVER_FOLD_DISPERSION >= 1.0
-
-    def test_el_factor_es_configurable_por_llamada(self) -> None:
-        comun = {
-            "metrica": 0.11,
-            "baseline": 0.13,
-            "dispersion": 0.015,
-            "nombre_metrica": "mae_p50",
-        }
-        assert evaluar_promocion_predictiva(**comun).promocionable is True
-        exigente = evaluar_promocion_predictiva(**comun, min_improvement_over_fold_dispersion=2.0)
-        assert exigente.promocionable is False
+_COBERTURA = ["cobertura del intervalo 80% 0.4200 fuera de (0.75, 0.85)"]
+_MAYOR = {"mejor_es_mayor": True}
 
 
-class TestRetencionModel:
-    """Métrica de ranking: mejor es mayor, con la prevalencia de baseline."""
-
-    def test_v1_con_su_prevalencia_como_baseline(self) -> None:
-        """PR-AUC 0.2453 sobre prevalencia 0.1099: mejora 0.1354. Con una
-        dispersión entre bloques mayor que eso, sigue sin ser decidible."""
-        decision = evaluar_promocion_predictiva(
-            metrica=0.2453,
-            baseline=0.1099,
-            dispersion=0.20,
-            nombre_metrica="pr_auc",
-            mejor_es_mayor=True,
-        )
-        assert decision.promocionable is False
-        assert round(decision.mejora, 4) == 0.1354
-
-    def test_ordenar_al_azar_no_es_promocionable(self) -> None:
-        """El PR-AUC esperado del ranking trivial ES la prevalencia."""
-        decision = evaluar_promocion_predictiva(
-            metrica=0.1099,
-            baseline=0.1099,
-            dispersion=0.01,
-            nombre_metrica="pr_auc",
-            mejor_es_mayor=True,
-        )
-        assert decision.promocionable is False
-        assert "no bate al baseline" in decision.promotion_reason
-
-    def test_una_mejora_estable_pasa(self) -> None:
-        decision = evaluar_promocion_predictiva(
-            metrica=0.45,
-            baseline=0.11,
-            dispersion=0.03,
-            nombre_metrica="pr_auc",
-            mejor_es_mayor=True,
-            motivos_extra=[],
-        )
-        assert decision.promocionable is True
-
-    def test_el_veredicto_es_serializable_para_el_registro(self) -> None:
-        """El backlog pedía «el número que lo justifica anotado»: la nota va a
-        ``model_versions`` y las cifras a ``metrics_json``."""
-        decision = evaluar_promocion_predictiva(
-            metrica=0.12494,
-            baseline=0.12999,
-            dispersion=0.01287,
-            nombre_metrica="mae_p50",
-        )
-        volcado = decision.as_dict()
-        assert volcado["promotion_reason"] == decision.promotion_reason
-        assert volcado["mejora_sobre_baseline"] == 0.00505
-        assert volcado["dispersion_entre_folds"] == 0.01287
-        assert volcado["margen_exigido"] == 0.01287
-        assert volcado["promocionable"] is False
-
-
-class TestDispersionPorBloques:
-    """Retención no hace folds: la dispersión sale de bloques de validación."""
-
-    def test_bloques_con_las_dos_clases_dan_desviacion(self) -> None:
-        import numpy as np
-
-        from services.ml.retencion_model import _pr_auc_por_bloques
-
-        n = 90
-        y = np.array([float(i % 2) for i in range(n)])
-        # El primer tercio se predice bien y el último al revés: la dispersión
-        # entre bloques tiene que ser distinta de cero.
-        proba = np.concatenate(
-            [
-                np.array([0.9 if v else 0.1 for v in y[: n // 3]]),
-                np.array([0.5] * (n // 3)),
-                np.array([0.1 if v else 0.9 for v in y[2 * (n // 3) :]]),
-            ]
-        )
-        desviacion, valores = _pr_auc_por_bloques(y, proba)
-        assert desviacion is not None
-        assert desviacion > 0
-        assert len(valores) == 3
-
-    def test_sin_filas_suficientes_no_hay_dispersion(self) -> None:
-        """Y entonces el gate rechaza, en vez de leer la ausencia como cero."""
-        import numpy as np
-
-        from services.ml.retencion_model import _pr_auc_por_bloques
-
-        y = np.array([0.0, 1.0] * 10)
-        desviacion, valores = _pr_auc_por_bloques(y, np.linspace(0, 1, 20))
-        assert desviacion is None
-        assert valores == []
-
-    def test_un_bloque_de_una_sola_clase_se_descarta(self) -> None:
-        import numpy as np
-
-        from services.ml.retencion_model import _pr_auc_por_bloques
-
-        n = 90
-        # Los dos primeros bloques alternan clases; el último es todo negativo.
-        y = np.array([float(i % 2) for i in range(2 * (n // 3))] + [0.0] * (n - 2 * (n // 3)))
-        proba = np.array([0.6] * n)
-        desviacion, valores = _pr_auc_por_bloques(y, proba)
-        assert len(valores) == 2
-        assert desviacion is not None
-
-
-def _par(label: int, antiguedad: float | None):
-    from services.ml.retencion_labels import ParRetencion
-
-    return ParRetencion(
-        licitacion_id="L",
-        sucesor_id="S",
-        empresa_id=1,
-        organo="O",
-        fecha_fin="2025-01-01",
-        fecha_sucesor="2025-06-01",
-        label=label,
-        features={"antiguedad_relacion_meses": antiguedad},
+def _decidir(metrica: float, baseline: float, dispersion: float | None, **kwargs: Any):
+    nombre = "pr_auc" if kwargs.get("mejor_es_mayor") else "mae_p50"
+    return evaluar_promocion_predictiva(
+        metrica=metrica, baseline=baseline, dispersion=dispersion, nombre_metrica=nombre, **kwargs
     )
 
 
-class TestCalibracionConPocasFilas:
-    """El límite del ECE sube solo lo que explica el azar."""
+@pytest.mark.parametrize(
+    ("args", "kwargs", "promocionable", "motivo"),
+    [
+        # Baja: mejor es menor.
+        pytest.param((0.10, 0.13, 0.01), {}, True, "promocionable", id="supera_la_dispersion"),
+        pytest.param((0.14, 0.13, 0.001), {}, False, "no bate al baseline", id="peor"),
+        # Una mejora sin error asociado no se distingue del ruido.
+        pytest.param((0.10, 0.13, None), {}, False, "sin dispersion medida", id="sin_dispersion"),
+        # Los criterios del RFC bloquean por mucho que gane al baseline.
+        pytest.param(
+            (0.05, 0.13, 0.001), {"motivos_extra": _COBERTURA}, False, "cobertura", id="cobertura"
+        ),
+        pytest.param((0.11, 0.13, 0.015), {}, True, "", id="factor_por_defecto"),
+        pytest.param(
+            (0.11, 0.13, 0.015),
+            {"min_improvement_over_fold_dispersion": 2.0},
+            False,
+            "",
+            id="factor_exigente",
+        ),
+        # Retención: mejor es mayor. El PR-AUC del ranking al azar ES la prevalencia.
+        pytest.param(
+            (0.1099, 0.1099, 0.01), _MAYOR, False, "no bate al baseline", id="retencion_al_azar"
+        ),
+        pytest.param(
+            (0.45, 0.11, 0.03), {**_MAYOR, "motivos_extra": []}, True, "", id="retencion_estable"
+        ),
+        # 0,808 bate al azar (0,642), pero ordenar por antigüedad ya daba 0,748.
+        pytest.param((0.8079, 0.6415, 0.07992), _MAYOR, True, "", id="v10_contra_el_azar"),
+        pytest.param((0.8079, 0.7477, 0.07992), _MAYOR, False, "", id="v10_contra_la_antiguedad"),
+    ],
+)
+def test_evaluar_promocion_predictiva(args, kwargs, promocionable, motivo) -> None:
+    decision = _decidir(*args, **kwargs)
+    assert decision.promocionable is promocionable
+    assert decision.promotion_reason.startswith("promocionable") is promocionable
+    assert motivo in decision.promotion_reason
+    if args[2] is None:
+        assert decision.margen_exigido is None
 
-    @staticmethod
-    def _probabilidades(n: int):
-        import numpy as np
 
-        return np.random.default_rng(0).beta(3.2, 1.8, n)
+def test_una_mejora_que_cabe_en_el_ruido_no_se_promociona_y_queda_anotada() -> None:
+    """La nota va a ``model_versions`` y las cifras a ``metrics_json``."""
+    decision = _decidir(0.12494, 0.12999, 0.01287)
+    assert "indistinguible de ruido" in decision.promotion_reason
 
-    def test_con_pocas_filas_un_modelo_perfecto_no_se_rechaza(self) -> None:
-        import numpy as np
-
-        from services.ml.retencion_model import ECE_MAX, _ece, _ece_por_azar
-
-        proba = self._probabilidades(106)
-        limite = _ece_por_azar(proba)
-        rng = np.random.default_rng(7)
-        eces = [_ece((rng.random(106) < proba).astype(np.float64), proba) for _ in range(300)]
-        # Con el límite fijo caía más de la mitad de las veces.
-        assert np.mean([e >= ECE_MAX for e in eces]) > 0.5
-        assert np.mean([e >= limite for e in eces]) < 0.12
-
-    def test_un_modelo_muy_mal_calibrado_se_rechaza_aunque_haya_pocas_filas(self) -> None:
-        """Predice la tasa de retención de las etiquetas viejas y se mide con la nueva."""
-        import numpy as np
-
-        from services.ml.retencion_model import _ece, _ece_por_azar
-
-        proba = np.full(106, 0.18)
-        y = np.array([1.0] * 80 + [0.0] * 26)
-        assert _ece(y, proba) > _ece_por_azar(proba)
-
-    def test_con_muchas_filas_manda_el_limite_del_rfc(self) -> None:
-        from services.ml.retencion_model import ECE_MAX, _ece_por_azar
-
-        assert _ece_por_azar(self._probabilidades(500)) < ECE_MAX
+    volcado = decision.as_dict()
+    assert volcado["promotion_reason"] == decision.promotion_reason
+    assert volcado["mejora_sobre_baseline"] == 0.00505
+    assert volcado["dispersion_entre_folds"] == 0.01287
+    assert volcado["margen_exigido"] == 0.01287
+    assert volcado["promocionable"] is False
 
 
-class TestBaselineAntiguedad:
-    """Rival del gate: ordenar por antigüedad de la relación, sin modelo."""
+def test_retencion_no_se_decide_con_una_dispersion_mayor_que_su_mejora() -> None:
+    decision = _decidir(0.2453, 0.1099, 0.20, mejor_es_mayor=True)
+    assert decision.promocionable is False
+    assert round(decision.mejora, 4) == 0.1354
 
-    def test_la_v10_no_se_distingue_de_ordenar_por_antiguedad(self) -> None:
-        """0,808 bate de sobra al azar (0,642), pero la antigüedad ya daba 0,748."""
 
-        def decidir(baseline: float) -> bool:
-            return evaluar_promocion_predictiva(
-                metrica=0.8079,
-                baseline=baseline,
-                dispersion=0.07992,
-                nombre_metrica="pr_auc",
-                mejor_es_mayor=True,
-            ).promocionable
+# Dispersión por bloques: retención no hace folds
 
-        assert decidir(0.6415) is True
-        assert decidir(0.7477) is False
 
-    def test_si_la_antiguedad_separa_las_clases_el_rival_es_perfecto(self) -> None:
-        import numpy as np
+def test_bloques_con_las_dos_clases_dan_desviacion() -> None:
+    y = np.array([0.0, 1.0] * 45)
+    # El primer tercio se predice bien, el segundo es indiferente y el último va al revés.
+    proba = np.concatenate([0.1 + 0.8 * y[:30], np.full(30, 0.5), 0.9 - 0.8 * y[60:]])
+    desviacion, valores = _pr_auc_por_bloques(y, proba)
+    assert desviacion is not None
+    assert desviacion > 0
+    assert len(valores) == 3
 
-        from services.ml.retencion_model import _pr_auc_ranking_antiguedad
 
-        pares = [_par(1, 60.0), _par(1, 48.0), _par(0, 6.0), _par(0, 3.0)]
-        y = np.array([1.0, 1.0, 0.0, 0.0])
-        assert _pr_auc_ranking_antiguedad(pares, y) == pytest.approx(1.0)
+def test_sin_filas_suficientes_no_hay_dispersion() -> None:
+    """Y entonces el gate rechaza, en vez de leer la ausencia como cero."""
+    y = np.array([0.0, 1.0] * 10)
+    assert _pr_auc_por_bloques(y, np.linspace(0, 1, 20)) == (None, [])
 
-    def test_las_filas_sin_antiguedad_van_al_fondo(self) -> None:
-        import numpy as np
 
-        from services.ml.retencion_model import _pr_auc_ranking_antiguedad
+def test_un_bloque_de_una_sola_clase_se_descarta() -> None:
+    y = np.array([0.0, 1.0] * 30 + [0.0] * 30)
+    desviacion, valores = _pr_auc_por_bloques(y, np.full(90, 0.6))
+    assert len(valores) == 2
+    assert desviacion is not None
 
-        # El positivo sin antigüedad queda el último: el rival no sabe nada de él.
-        pares = [_par(1, 24.0), _par(0, 12.0), _par(1, None)]
-        y = np.array([1.0, 0.0, 1.0])
-        valor = _pr_auc_ranking_antiguedad(pares, y)
-        assert valor is not None
-        assert valor < 1.0
 
-    def test_sin_antiguedad_o_sin_las_dos_clases_no_hay_numero(self) -> None:
-        import numpy as np
+# El límite del ECE sube con pocas filas solo lo que explica el azar
 
-        from services.ml.retencion_model import _pr_auc_ranking_antiguedad
 
-        assert (
-            _pr_auc_ranking_antiguedad([_par(1, None), _par(0, None)], np.array([1.0, 0.0])) is None
+def _probabilidades(n: int) -> np.ndarray:
+    return np.random.default_rng(0).beta(3.2, 1.8, n)
+
+
+def test_con_pocas_filas_un_modelo_perfecto_no_se_rechaza() -> None:
+    proba = _probabilidades(106)
+    limite = _ece_por_azar(proba)
+    rng = np.random.default_rng(7)
+    eces = [_ece((rng.random(106) < proba).astype(np.float64), proba) for _ in range(300)]
+    # Con el límite fijo caía más de la mitad de las veces.
+    assert np.mean([e >= ECE_MAX for e in eces]) > 0.5
+    assert np.mean([e >= limite for e in eces]) < 0.12
+
+
+def test_un_modelo_muy_mal_calibrado_se_rechaza_aunque_haya_pocas_filas() -> None:
+    proba = np.full(106, 0.18)
+    y = np.array([1.0] * 80 + [0.0] * 26)
+    assert _ece(y, proba) > _ece_por_azar(proba)
+
+
+def test_con_muchas_filas_manda_el_limite_del_rfc() -> None:
+    assert _ece_por_azar(_probabilidades(500)) < ECE_MAX
+
+
+# Rival del gate: ordenar por antigüedad de la relación, sin modelo
+
+
+@pytest.mark.parametrize(
+    ("pares", "esperado"),
+    [
+        pytest.param([(1, 60.0), (1, 48.0), (0, 6.0), (0, 3.0)], 1.0, id="separa_las_clases"),
+        # El positivo sin antigüedad queda el último: precisiones 1/1 y 2/3.
+        pytest.param([(1, 24.0), (0, 12.0), (1, None)], 5 / 6, id="sin_antiguedad_al_fondo"),
+        pytest.param([(1, None), (0, None)], None, id="ninguna_antiguedad"),
+        pytest.param([(1, 5.0), (1, 9.0)], None, id="una_sola_clase"),
+    ],
+)
+def test_pr_auc_del_ranking_por_antiguedad(pares, esperado) -> None:
+    filas = [
+        ParRetencion(
+            licitacion_id="L",
+            sucesor_id="S",
+            empresa_id=1,
+            organo="O",
+            fecha_fin="2025-01-01",
+            fecha_sucesor="2025-06-01",
+            label=label,
+            features={"antiguedad_relacion_meses": antiguedad},
         )
-        assert (
-            _pr_auc_ranking_antiguedad([_par(1, 5.0), _par(1, 9.0)], np.array([1.0, 1.0])) is None
-        )
+        for label, antiguedad in pares
+    ]
+    valor = _pr_auc_ranking_antiguedad(filas, np.array([float(label) for label, _ in pares]))
+    assert valor == (None if esperado is None else pytest.approx(esperado))

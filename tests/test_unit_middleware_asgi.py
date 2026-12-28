@@ -1,14 +1,7 @@
 """El stack de middlewares como ASGI puro, sin BD.
 
-Hasta 2026-09 cinco capas eran ``BaseHTTPMiddleware`` y el rate limit consultaba
-la BD **dentro del event loop** del único proceso uvicorn. Este módulo fija lo
-que cambió (la comprobación va a un hilo, nada retiene los streams, el ETag
-respeta la etiqueta que trae la caché) y lo que no podía cambiar (cabeceras,
-correlation id, códigos, cuerpos de los 429 y orden del stack).
-
-Casi todo se ejercita con ``TestClient`` sobre apps mínimas. Lo que depende de
-*cuándo* sale cada mensaje (streams, peticiones concurrentes) se habla en ASGI
-directamente: el ``TestClient`` de Starlette ejecuta la app entera antes de
+Lo que depende de *cuándo* sale cada mensaje (streams, peticiones concurrentes) se habla
+en ASGI directamente: el ``TestClient`` de Starlette ejecuta la app entera antes de
 devolver la respuesta, así que no ve si un middleware retiene el cuerpo.
 """
 
@@ -17,17 +10,20 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import re
+import sys
 import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from starlette.applications import Starlette
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request
+from starlette.requests import HTTPConnection, Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 from starlette.testclient import TestClient
@@ -48,28 +44,29 @@ _SEGURIDAD = (
     "referrer-policy",
     "content-security-policy",
 )
+_ORIGEN = "https://app.example.test"
 
 Message = dict[str, Any]
 
 
-# ── Utilidades ASGI ──────────────────────────────────────────────────────────
+# Utilidades ASGI
 
 
 def _scope(
-    path: str, *, method: str = "GET", headers: dict[str, str] | None = None
+    path: str, *, headers: dict[str, str] | None = None, cliente: str = "203.0.113.9"
 ) -> dict[str, Any]:
     return {
         "type": "http",
         "asgi": {"version": "3.0", "spec_version": "2.4"},
         "http_version": "1.1",
-        "method": method,
+        "method": "GET",
         "scheme": "http",
         "path": path,
         "raw_path": path.encode(),
         "root_path": "",
         "query_string": b"",
         "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
-        "client": ("203.0.113.9", 50000),
+        "client": (cliente, 50000),
         "server": ("testserver", 80),
     }
 
@@ -88,81 +85,145 @@ def _receive_vacio() -> Callable[[], Awaitable[Message]]:
     return receive
 
 
-async def _llamar(app: Any, path: str, headers: dict[str, str] | None = None) -> list[Message]:
-    enviados: list[Message] = []
-
+async def _llamar(app: Any, path: str) -> None:
     async def send(message: Message) -> None:
-        enviados.append(message)
+        pass
 
-    await app(_scope(path, headers=headers), _receive_vacio(), send)
-    return enviados
+    await app(_scope(path), _receive_vacio(), send)
 
 
-def _cabeceras(inicio: Message) -> dict[str, str]:
-    return {k.decode(): v.decode() for k, v in inicio["headers"]}
+def _app(middleware: Any, handler: Any, path: str = "/recurso", **kwargs: Any) -> Starlette:
+    """Una app mínima con un solo middleware y una sola ruta."""
+    app = Starlette(routes=[Route(path, handler, methods=["GET", "POST"])])
+    app.add_middleware(middleware, **kwargs)
+    return app
+
+
+def _app_completa(ruta: Callable[..., Any]) -> FastAPI:
+    """El stack real de ``api.app.register_middlewares`` sobre una ruta de prueba."""
+    from api.app import register_middlewares
+
+    target = FastAPI()
+    target.add_api_route("/api/v1/probe", ruta, methods=["GET"])
+    register_middlewares(target, cors_origins=[_ORIGEN])
+    return target
+
+
+async def _ok(request: Request) -> Response:
+    return JSONResponse({"ok": True})
+
+
+async def _probe() -> dict[str, bool]:
+    return {"ok": True}
+
+
+# De quién es la petición
+
+
+@pytest.mark.parametrize(
+    ("proxies", "directa", "reenviada", "esperada"),
+    [
+        pytest.param("10.0.0.1", "1.2.3.4", None, "1.2.3.4", id="directa"),
+        pytest.param(
+            "10.0.0.1", "10.0.0.1", "203.0.113.50, 10.0.0.1", "203.0.113.50", id="proxy_de_fiar"
+        ),
+        pytest.param("10.0.0.1", "9.9.9.9", "203.0.113.50", "9.9.9.9", id="proxy_ajeno"),
+        # El proxy de la plataforma añade la IP real al final; los hops de la
+        # izquierda los escribe el cliente (RFC-051).
+        pytest.param(
+            "*", "10.220.3.7", "6.6.6.6, 203.0.113.50", "203.0.113.50", id="comodin_ultimo_hop"
+        ),
+        pytest.param("*", "10.220.3.7", None, "10.220.3.7", id="comodin_sin_cabecera"),
+    ],
+)
+def test_la_ip_solo_sale_de_la_cabecera_que_escribe_un_proxy_de_confianza(
+    monkeypatch: pytest.MonkeyPatch,
+    proxies: str,
+    directa: str,
+    reenviada: str | None,
+    esperada: str,
+) -> None:
+    monkeypatch.setattr("config.settings.FORWARDED_ALLOW_IPS", proxies)
+    cabeceras = {"X-Forwarded-For": reenviada} if reenviada else {}
+    conexion = HTTPConnection(_scope("/", headers=cabeceras, cliente=directa))
+    assert mw._trusted_client_ip(conexion) == esperada
+
+
+def test_sin_configuracion_la_ip_es_desconocida(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "config", None)
+    assert mw._trusted_client_ip(HTTPConnection(_scope("/"))) == "unknown"
+
+
+def test_la_clave_de_cuota_es_la_ip_aunque_llegue_una_api_key() -> None:
+    conexion = HTTPConnection(_scope("/", headers={"X-API-Key": "k"}, cliente="1.2.3.4"))
+    assert mw._client_key(conexion) == "ip:1.2.3.4"
+
+
+# Rate limit
+
+
+def _hay_loop() -> bool:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
 
 
 class _Limitador:
     """Doble del rate limiter: registra dónde y con qué se le consulta."""
 
-    def __init__(self, *, permitir: bool = True) -> None:
-        self.permitir = permitir
+    def __init__(self) -> None:
+        self.permitir = True
+        self.al_comprobar: Callable[[], object] = lambda: None
         self.llamadas: list[dict[str, Any]] = []
 
     def check(self, key: str, *, max_calls: int = 120, window_seconds: float = 60.0) -> bool:
-        try:
-            asyncio.get_running_loop()
-            con_loop = True
-        except RuntimeError:
-            con_loop = False
         self.llamadas.append(
             {
                 "key": key,
                 "max_calls": max_calls,
                 "hilo": threading.get_ident(),
-                "con_loop": con_loop,
+                "con_loop": _hay_loop(),
             }
         )
+        self.al_comprobar()
         return self.permitir
 
 
 @pytest.fixture()
 def limitador(monkeypatch: pytest.MonkeyPatch) -> _Limitador:
     doble = _Limitador()
-    monkeypatch.setattr("api.middleware.get_rate_limiter", lambda: doble)
+    monkeypatch.setattr(mw, "get_rate_limiter", lambda: doble)
     # Un CapacityLimiter nuevo por test: el singleton del módulo es de proceso.
     monkeypatch.setattr(mw, "_hilos_cuota", None)
     return doble
 
 
-# ── Rate limit ───────────────────────────────────────────────────────────────
-
-
-def _app_con_rate_limit(**kwargs: Any) -> Starlette:
-    hilos: list[int] = []
-
-    async def ok(request: Request) -> Response:
-        hilos.append(threading.get_ident())
-        return JSONResponse({"ok": True})
-
-    app = Starlette(routes=[Route("/api/v1/algo", ok), Route("/api/v1/health", ok)])
-    app.add_middleware(RateLimitMiddleware, **kwargs)
-    app.state.hilos_handler = hilos
-    return app
-
-
 class TestRateLimit:
-    def test_permitida_llega_al_handler(self, limitador: _Limitador) -> None:
-        resp = TestClient(_app_con_rate_limit()).get("/api/v1/algo")
+    def test_permitida_llega_al_handler_y_se_comprueba_fuera_del_event_loop(
+        self, limitador: _Limitador
+    ) -> None:
+        hilos: list[int] = []
+
+        async def ok(request: Request) -> Response:
+            hilos.append(threading.get_ident())
+            return JSONResponse({"ok": True})
+
+        resp = TestClient(_app(RateLimitMiddleware, ok)).get("/recurso")
 
         assert resp.status_code == 200
         assert resp.json() == {"ok": True}
-        assert [c["key"] for c in limitador.llamadas] == ["api:ip:testclient"]
+        (llamada,) = limitador.llamadas
+        assert llamada["key"] == "api:ip:testclient"
+        assert llamada["con_loop"] is False, "check() corrió dentro de un event loop"
+        assert hilos != [llamada["hilo"]]
 
     def test_denegada_responde_429_problem_json(self, limitador: _Limitador) -> None:
         limitador.permitir = False
+        app = _app(RateLimitMiddleware, _ok, max_calls=7, window_seconds=30)
 
-        resp = TestClient(_app_con_rate_limit(max_calls=7, window_seconds=30)).get("/api/v1/algo")
+        resp = TestClient(app).get("/recurso")
 
         assert resp.status_code == 429
         assert resp.headers["content-type"] == "application/problem+json"
@@ -176,49 +237,37 @@ class TestRateLimit:
             "detail": "Límite de 7 requests por 30s excedido.",
         }
 
-    def test_la_comprobacion_no_corre_en_el_hilo_del_event_loop(
+    def test_el_formulario_de_la_landing_redirige_en_vez_de_ensenar_json(
         self, limitador: _Limitador
     ) -> None:
-        """Era el fallo: ``check()`` hacía ~5 viajes a la BD con el loop parado."""
-        app = _app_con_rate_limit()
+        """El corte por cuota ocurre antes del router, que es quien evita el JSON."""
+        limitador.permitir = False
+        app = _app(RateLimitMiddleware, _ok, path=mw.SOLICITUDES_PATH)
 
-        TestClient(app).get("/api/v1/algo")
+        resp = TestClient(app).post(mw.SOLICITUDES_PATH, follow_redirects=False)
 
-        (llamada,) = limitador.llamadas
-        (hilo_del_loop,) = app.state.hilos_handler
-        assert llamada["con_loop"] is False, "check() corrió dentro de un event loop"
-        assert llamada["hilo"] != hilo_del_loop
+        assert resp.status_code == 303
+        assert resp.headers["location"] == "/solicitud-recibida?estado=limite"
+        assert "Retry-After" in resp.headers
+        assert "json" not in resp.headers.get("content-type", "")
 
     def test_el_loop_sigue_atendiendo_mientras_una_comprobacion_espera(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, limitador: _Limitador
     ) -> None:
-        """Una comprobación lenta ya no para a las demás peticiones.
+        """La comprobación de ``/lenta`` espera a que se atienda ``/health``, que está excluido.
 
-        La comprobación de ``/lenta`` espera a que la atienda ``/health`` (que
-        está excluido del límite). Si ``check()`` corriera en el loop, ``/health``
-        no llegaría a ejecutarse y la espera caducaría.
+        Si ``check()`` corriera en el loop, ``/health`` no llegaría a ejecutarse y la espera
+        caducaría.
         """
         liberada = threading.Event()
         esperas: list[bool] = []
-
-        class _Lento:
-            def check(
-                self, key: str, *, max_calls: int = 120, window_seconds: float = 60.0
-            ) -> bool:
-                esperas.append(liberada.wait(timeout=5))
-                return True
-
-        monkeypatch.setattr("api.middleware.get_rate_limiter", lambda: _Lento())
-        monkeypatch.setattr(mw, "_hilos_cuota", None)
-
-        async def lenta(request: Request) -> Response:
-            return JSONResponse({"ok": True})
+        limitador.al_comprobar = lambda: esperas.append(liberada.wait(timeout=5))
 
         async def health(request: Request) -> Response:
             liberada.set()
             return JSONResponse({"ok": True})
 
-        app = Starlette(routes=[Route("/lenta", lenta), Route("/api/v1/health", health)])
+        app = Starlette(routes=[Route("/lenta", _ok), Route("/api/v1/health", health)])
         app.add_middleware(RateLimitMiddleware)
 
         async def main() -> None:
@@ -231,32 +280,27 @@ class TestRateLimit:
         assert esperas == [True]
 
     def test_las_comprobaciones_simultaneas_no_pasan_del_cupo_de_hilos(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, limitador: _Limitador
     ) -> None:
         """Con la BD de respaldo cada hilo retiene una conexión de escritura."""
         activos = 0
         maximo = 0
         cerrojo = threading.Lock()
 
-        class _Ocupado:
-            def check(
-                self, key: str, *, max_calls: int = 120, window_seconds: float = 60.0
-            ) -> bool:
-                nonlocal activos, maximo
-                with cerrojo:
-                    activos += 1
-                    maximo = max(maximo, activos)
-                time.sleep(0.05)
-                with cerrojo:
-                    activos -= 1
-                return True
+        def ocupar() -> None:
+            nonlocal activos, maximo
+            with cerrojo:
+                activos += 1
+                maximo = max(maximo, activos)
+            time.sleep(0.05)
+            with cerrojo:
+                activos -= 1
 
-        monkeypatch.setattr("api.middleware.get_rate_limiter", lambda: _Ocupado())
-        monkeypatch.setattr(mw, "_hilos_cuota", None)
-        app = _app_con_rate_limit()
+        limitador.al_comprobar = ocupar
+        app = _app(RateLimitMiddleware, _ok)
 
         async def main() -> None:
-            await asyncio.gather(*(_llamar(app, "/api/v1/algo") for _ in range(10)))
+            await asyncio.gather(*(_llamar(app, "/recurso") for _ in range(10)))
 
         asyncio.run(main())
         assert 2 <= maximo <= mw._HILOS_CUOTA, maximo
@@ -264,7 +308,9 @@ class TestRateLimit:
     def test_un_path_excluido_ni_consulta_el_limitador(self, limitador: _Limitador) -> None:
         limitador.permitir = False
 
-        resp = TestClient(_app_con_rate_limit()).get("/api/v1/health")
+        resp = TestClient(_app(RateLimitMiddleware, _ok, path="/api/v1/health")).get(
+            "/api/v1/health"
+        )
 
         assert resp.status_code == 200
         assert limitador.llamadas == []
@@ -276,89 +322,79 @@ class TestRateLimit:
         con_loop: list[bool] = []
 
         def _tier(key_hash: str) -> tuple[bool, int | None]:
-            try:
-                asyncio.get_running_loop()
-                con_loop.append(True)
-            except RuntimeError:
-                con_loop.append(False)
+            con_loop.append(_hay_loop())
             return True, 50
 
         monkeypatch.setattr(mw, "_tier_de_clave", _tier)
 
-        TestClient(_app_con_rate_limit()).get("/api/v1/algo", headers={"X-API-Key": "k"})
+        TestClient(_app(RateLimitMiddleware, _ok)).get("/recurso", headers={"X-API-Key": "k"})
 
         assert con_loop == [False]
         assert limitador.llamadas[0]["key"].startswith("apikey:")
         assert limitador.llamadas[0]["max_calls"] == 50
 
-    def test_un_interrogante_codificado_en_el_path_no_esquiva_el_tope_pesado(
-        self, limitador: _Limitador
+    @pytest.mark.parametrize(
+        ("path", "tope"),
+        [
+            ("/api/v1/ask", 10),
+            ("/api/v1/ask/models", 30),
+            # Se decide con el path que enruta Starlette: la URL reconstruida
+            # cortaba en el `?` y dejaba `/explain` con el tope por defecto.
+            ("/api/v1/licitaciones/X?/explain", 30),
+        ],
+    )
+    def test_los_endpoints_pesados_tienen_su_tope(
+        self, limitador: _Limitador, path: str, tope: int
     ) -> None:
-        """Se decide con el path que enruta Starlette, no con la URL reconstruida,
-        que cortaba en el ``?`` y dejaba ``/explain`` con el tope por defecto."""
-        app = Starlette(routes=[])
-        app.add_middleware(RateLimitMiddleware)
-
-        asyncio.run(_llamar(app, "/api/v1/licitaciones/X?/explain"))
-
-        assert limitador.llamadas[0]["max_calls"] == 30
+        asyncio.run(_llamar(_app(RateLimitMiddleware, _ok), path))
+        assert [c["max_calls"] for c in limitador.llamadas] == [tope]
 
 
-# ── ETag ─────────────────────────────────────────────────────────────────────
-
-
-def _app_etag(handler: Callable[[Request], Awaitable[Response]]) -> Starlette:
-    app = Starlette(routes=[Route("/recurso", handler)])
-    app.add_middleware(ETagMiddleware)
-    return app
+# ETag
 
 
 _CUERPO = b'{"items":[1,2,3]}'
 
 
-async def _json_sin_etag(request: Request) -> Response:
-    return Response(_CUERPO, media_type="application/json")
+def _responde(cuerpo: bytes = _CUERPO, tipo: str = "application/json", **kwargs: Any) -> TestClient:
+    """Un cliente contra ``ETagMiddleware`` con esa respuesta detrás."""
+
+    async def handler(request: Request) -> Response:
+        return Response(cuerpo, media_type=tipo, **kwargs)
+
+    return TestClient(_app(ETagMiddleware, handler))
+
+
+def _prohibir_hash(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _prohibido(cuerpo: bytes) -> str:
+        pytest.fail("no debe hashear una respuesta que ya trae ETag")
+
+    monkeypatch.setattr(mw, "etag_debil", _prohibido)
 
 
 class TestETag:
-    def test_sin_etag_previa_se_hashea_con_blake2b(self) -> None:
-        resp = TestClient(_app_etag(_json_sin_etag)).get("/recurso")
+    def test_sin_etag_previa_se_hashea_con_blake2b_y_queda_privada(self) -> None:
+        """Casi todo el tráfico va autenticado: sin ETag ahí no habría ninguna."""
+        resp = _responde().get("/recurso", headers={"X-API-Key": "k"})
 
         assert resp.status_code == 200
         assert resp.content == _CUERPO
         assert resp.headers["ETag"] == etag_debil(_CUERPO)
-        assert re.fullmatch(r'W/"[0-9a-f]{32}"', resp.headers["ETag"])
         assert (
             resp.headers["ETag"]
             == 'W/"' + hashlib.blake2b(_CUERPO, digest_size=16).hexdigest() + '"'
         )
-
-    def test_sin_etag_previa_304_si_coincide(self) -> None:
-        client = TestClient(_app_etag(_json_sin_etag))
-        etag = client.get("/recurso").headers["ETag"]
-
-        resp = client.get("/recurso", headers={"If-None-Match": etag})
-
-        assert resp.status_code == 304
-        assert resp.content == b""
-        assert resp.headers["ETag"] == etag
+        assert resp.headers["Cache-Control"] == "private, no-cache"
 
     def test_con_etag_previa_ni_se_hashea_ni_se_retiene(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Contrato con ``shared/cache.py``: la etiqueta que trae la respuesta manda."""
+        _prohibir_hash(monkeypatch)
 
-        def _prohibido(cuerpo: bytes) -> str:
-            raise AssertionError("no debe hashear una respuesta que ya trae ETag")
-
-        monkeypatch.setattr(mw, "etag_debil", _prohibido)
-
-        async def cacheada(request: Request) -> Response:
-            return Response(
-                _CUERPO, media_type="application/json", headers={"ETag": 'W/"de-la-cache"'}
-            )
-
-        resp = TestClient(_app_etag(cacheada)).get("/recurso", headers={"X-API-Key": "k"})
+        resp = _responde(headers={"ETag": 'W/"de-la-cache"'}).get(
+            "/recurso", headers={"X-API-Key": "k"}
+        )
 
         assert resp.status_code == 200
         assert resp.content == _CUERPO
@@ -366,133 +402,121 @@ class TestETag:
         assert resp.headers["Cache-Control"] == "private, no-cache"
         assert resp.headers["Vary"] == "Cookie, X-API-Key"
 
-    def test_con_etag_previa_304_con_las_mismas_cabeceras_que_siempre(
-        self, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize("de_la_cache", [False, True], ids=["hasheada", "de_la_cache"])
+    def test_el_304_es_el_mismo_venga_de_donde_venga_la_etiqueta(
+        self, monkeypatch: pytest.MonkeyPatch, de_la_cache: bool
     ) -> None:
-        """El 304 de la etiqueta de la caché es el mismo que el del hash."""
+        etag = etag_debil(_CUERPO)
+        previas = {"X-Request-Id": "r-1"}
+        if de_la_cache:
+            _prohibir_hash(monkeypatch)
+            previas["ETag"] = etag
 
-        async def cacheada(request: Request) -> Response:
-            return Response(
-                _CUERPO,
-                media_type="application/json",
-                headers={"ETag": etag_debil(_CUERPO), "X-Request-Id": "r-1"},
-            )
-
-        async def fresca(request: Request) -> Response:
-            return Response(_CUERPO, media_type="application/json", headers={"X-Request-Id": "r-1"})
-
-        def _prohibido(cuerpo: bytes) -> str:
-            raise AssertionError("no debe hashear")
-
-        cabeceras_304 = []
-        for handler in (fresca, cacheada):
-            client = TestClient(_app_etag(handler))
-            if handler is cacheada:
-                monkeypatch.setattr(mw, "etag_debil", _prohibido)
-            resp = client.get(
-                "/recurso", headers={"If-None-Match": etag_debil(_CUERPO), "Cookie": "s=1"}
-            )
-            assert resp.status_code == 304
-            assert resp.content == b""
-            cabeceras_304.append(list(resp.headers.multi_items()))
-
-        assert cabeceras_304[0] == cabeceras_304[1]
-        assert dict(cabeceras_304[1]) == {
-            "x-request-id": "r-1",
-            "etag": etag_debil(_CUERPO),
-            "cache-control": "private, no-cache",
-            "vary": "Cookie, X-API-Key",
-        }
-
-    def test_if_none_match_compara_en_debil(self) -> None:
-        """RFC 9110 §13.1.2: ``"x"`` y ``W/"x"`` son la misma etiqueta."""
-
-        async def cacheada(request: Request) -> Response:
-            return Response(_CUERPO, media_type="application/json", headers={"ETag": '"fuerte"'})
-
-        client = TestClient(_app_etag(cacheada))
-
-        assert client.get("/recurso", headers={"If-None-Match": 'W/"fuerte"'}).status_code == 304
-        assert (
-            client.get("/recurso", headers={"If-None-Match": '"otra", "fuerte"'}).status_code == 304
-        )
-        assert client.get("/recurso", headers={"If-None-Match": '"otra"'}).status_code == 200
-
-    def test_la_etiqueta_de_la_cache_y_la_del_hash_revalidan_igual(self) -> None:
-        """Un cliente que guardó la ETag de un fallo de caché revalida contra un acierto."""
-        etag_de_un_fallo = TestClient(_app_etag(_json_sin_etag)).get("/recurso").headers["ETag"]
-
-        async def acierto(request: Request) -> Response:
-            return Response(
-                _CUERPO, media_type="application/json", headers={"ETag": etag_debil(_CUERPO)}
-            )
-
-        resp = TestClient(_app_etag(acierto)).get(
-            "/recurso", headers={"If-None-Match": etag_de_un_fallo}
+        resp = _responde(headers=previas).get(
+            "/recurso", headers={"If-None-Match": etag, "Cookie": "s=1"}
         )
 
         assert resp.status_code == 304
+        assert resp.content == b""
+        assert sorted(resp.headers.multi_items()) == [
+            ("cache-control", "private, no-cache"),
+            ("etag", etag),
+            ("vary", "Cookie, X-API-Key"),
+            ("x-request-id", "r-1"),
+        ]
+
+    @pytest.mark.parametrize(
+        ("if_none_match", "codigo"),
+        [('W/"fuerte"', 304), ('"otra", "fuerte"', 304), ('"otra"', 200)],
+    )
+    def test_if_none_match_compara_en_debil(self, if_none_match: str, codigo: int) -> None:
+        """RFC 9110 §13.1.2: ``"x"`` y ``W/"x"`` son la misma etiqueta."""
+        cliente = _responde(headers={"ETag": '"fuerte"'})
+        resp = cliente.get("/recurso", headers={"If-None-Match": if_none_match})
+        assert resp.status_code == codigo
 
     def test_el_cache_control_del_handler_se_conserva_junto_al_del_middleware(self) -> None:
-        """Comportamiento heredado, conservado a propósito.
+        """En ``/publico/*`` salen los dos y manda el más restrictivo.
 
-        La versión con ``BaseHTTPMiddleware`` añadía su ``Cache-Control`` sin
-        quitar el del handler (su ``headers.get("Cache-Control", …)`` nunca
-        encontraba la clave en minúscula). En ``/publico/*`` salen los dos y
-        manda el más restrictivo. Cambiarlo decide la cacheabilidad de la
-        superficie pública en el CDN: es una decisión de producto, no parte de
-        la migración a ASGI puro.
+        Cambiarlo decide la cacheabilidad de la superficie pública en el CDN.
         """
-
-        async def publica(request: Request) -> Response:
-            return Response(
-                _CUERPO,
-                media_type="application/json",
-                headers={"Cache-Control": "public, max-age=300"},
-            )
-
-        resp = TestClient(_app_etag(publica)).get("/recurso")
+        resp = _responde(headers={"Cache-Control": "public, max-age=300"}).get("/recurso")
 
         valores = [v for k, v in resp.headers.multi_items() if k == "cache-control"]
         assert valores == ["public, max-age=300", "no-cache"]
 
-    def test_un_json_mayor_que_el_tope_pasa_sin_etag_y_sin_tocar(self) -> None:
-        grande = b'{"x":"' + b"a" * (512 * 1024) + b'"}'
+    @pytest.mark.parametrize(
+        ("cuerpo", "tipo", "codigo"),
+        [
+            pytest.param(
+                b'{"x":"' + b"a" * (512 * 1024) + b'"}', "application/json", 200, id="enorme"
+            ),
+            pytest.param(b'{"error":"not found"}', "application/json", 404, id="no_es_200"),
+            pytest.param(b"plain", "text/plain", 200, id="no_es_json"),
+            pytest.param(b"data: hola\n\n", "text/event-stream", 200, id="stream"),
+        ],
+    )
+    def test_lo_que_no_lleva_etag_pasa_sin_tocar_y_no_se_guarda(
+        self, cuerpo: bytes, tipo: str, codigo: int
+    ) -> None:
+        """Sin revalidación posible, relajarlo a ``no-cache`` lo dejaría en el disco del cliente."""
+        resp = _responde(cuerpo, tipo, status_code=codigo).get(
+            "/recurso", headers={"X-API-Key": "k"}
+        )
 
-        async def enorme(request: Request) -> Response:
-            return Response(grande, media_type="application/json")
-
-        resp = TestClient(_app_etag(enorme)).get("/recurso", headers={"X-API-Key": "k"})
-
-        assert resp.status_code == 200
-        assert resp.content == grande
+        assert resp.status_code == codigo
+        assert resp.content == cuerpo
         assert "ETag" not in resp.headers
         assert resp.headers["cache-control"] == "private, no-store"
         assert resp.headers["vary"] == "Cookie, X-API-Key"
 
     def test_lo_que_no_es_get_pasa_intacto(self) -> None:
-        async def crear(request: Request) -> Response:
-            return JSONResponse({"ok": True})
+        resp = _responde().post("/recurso")
 
-        app = Starlette(routes=[Route("/recurso", crear, methods=["POST"])])
-        app.add_middleware(ETagMiddleware)
-        resp = TestClient(app).post("/recurso")
-
+        assert resp.content == _CUERPO
         assert "ETag" not in resp.headers
         assert "Vary" not in resp.headers
 
 
-# ── Streams: nadie los retiene ───────────────────────────────────────────────
+# Streams: nadie los retiene
 
 
-def _app_completa(ruta: Callable[..., Any]) -> FastAPI:
-    """El stack real de ``api.app.register_middlewares`` sobre una ruta de prueba."""
-    from api.app import register_middlewares
+async def _servir_stream(
+    media_type: str,
+    *,
+    headers: dict[str, str] | None = None,
+    tras_el_primer_trozo: Callable[[], object] = lambda: None,
+) -> list[Message]:
+    """Pasa por el stack entero un stream que no acaba hasta que el cliente recibe algo.
 
-    target = FastAPI()
-    target.add_api_route("/api/v1/stream", ruta, methods=["GET"])
-    register_middlewares(target, cors_origins=["https://app.example.test"])
-    return target
+    Si cualquier capa retuviera el primer trozo, la espera caducaría.
+    """
+    recibido = asyncio.Event()
+    liberar = asyncio.Event()
+    enviados: list[Message] = []
+
+    async def generador() -> AsyncIterator[bytes]:
+        yield b"data: uno\n\n"
+        await liberar.wait()
+        yield b"data: dos\n\n"
+
+    async def ruta() -> StreamingResponse:
+        return StreamingResponse(generador(), media_type=media_type)
+
+    async def send(message: Message) -> None:
+        enviados.append(message)
+        if message["type"] == "http.response.body" and message.get("body"):
+            recibido.set()
+
+    app = _app_completa(ruta)
+    peticion = app(_scope("/api/v1/probe", headers=headers), _receive_vacio(), send)
+    tarea = asyncio.create_task(peticion)
+    await asyncio.wait_for(recibido.wait(), timeout=5)
+    assert not tarea.done()
+    tras_el_primer_trozo()
+    liberar.set()
+    await asyncio.wait_for(tarea, timeout=5)
+    return enviados
 
 
 @pytest.mark.parametrize(
@@ -509,102 +533,17 @@ def _app_completa(ruta: Callable[..., Any]) -> FastAPI:
 def test_el_primer_trozo_de_un_stream_sale_antes_de_que_el_stream_acabe(
     media_type: str, aceptada: str
 ) -> None:
-    """Ninguna capa del stack retiene un stream hasta el final.
+    enviados = asyncio.run(_servir_stream(media_type, headers={"Accept-Encoding": aceptada}))
 
-    La app manda un primer trozo y se queda esperando a que el cliente lo haya
-    recibido. Si cualquier middleware lo retuviera, la espera caducaría. Lo
-    ejercita el stack entero: ETag, compresión, access log y cabeceras.
-    """
-
-    async def main() -> list[Message]:
-        recibido = asyncio.Event()
-        liberar = asyncio.Event()
-
-        async def generador() -> AsyncIterator[bytes]:
-            yield b"data: uno\n\n"
-            await liberar.wait()
-            yield b"data: dos\n\n"
-
-        async def ruta() -> StreamingResponse:
-            return StreamingResponse(generador(), media_type=media_type)
-
-        app = _app_completa(ruta)
-        enviados: list[Message] = []
-
-        async def send(message: Message) -> None:
-            enviados.append(message)
-            if message["type"] == "http.response.body" and message.get("body"):
-                recibido.set()
-
-        tarea = asyncio.create_task(
-            app(
-                _scope("/api/v1/stream", headers={"Accept-Encoding": aceptada}),
-                _receive_vacio(),
-                send,
-            )
-        )
-        await asyncio.wait_for(recibido.wait(), timeout=5)
-        assert not tarea.done()
-        liberar.set()
-        await asyncio.wait_for(tarea, timeout=5)
-        return enviados
-
-    enviados = asyncio.run(main())
     inicio = next(m for m in enviados if m["type"] == "http.response.start")
-    cabeceras = _cabeceras(inicio)
+    cabeceras = {k.decode(): v.decode() for k, v in inicio["headers"]}
     assert inicio["status"] == 200
     assert "etag" not in cabeceras
-    for nombre in _SEGURIDAD:
-        assert nombre in cabeceras, nombre
+    assert set(_SEGURIDAD) <= set(cabeceras)
     assert cabeceras["x-correlation-id"]
 
 
-def test_el_access_log_de_un_stream_sale_al_empezar_no_al_acabar(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """``BaseHTTPMiddleware`` medía hasta las cabeceras; se conserva."""
-    lineas: list[str] = []
-
-    class _Log:
-        def info(self, evento: str, **campos: object) -> None:
-            lineas.append(evento)
-
-        def warning(self, evento: str, **campos: object) -> None:
-            lineas.append(evento)
-
-        def debug(self, *args: object, **kwargs: object) -> None:
-            pass
-
-    monkeypatch.setattr(mw, "log", _Log())
-
-    async def main() -> None:
-        liberar = asyncio.Event()
-        empezado = asyncio.Event()
-
-        async def generador() -> AsyncIterator[bytes]:
-            yield b"data: uno\n\n"
-            await liberar.wait()
-
-        async def ruta() -> StreamingResponse:
-            return StreamingResponse(generador(), media_type="text/event-stream")
-
-        app = _app_completa(ruta)
-
-        async def send(message: Message) -> None:
-            if message["type"] == "http.response.body" and message.get("body"):
-                empezado.set()
-
-        tarea = asyncio.create_task(app(_scope("/api/v1/stream"), _receive_vacio(), send))
-        await asyncio.wait_for(empezado.wait(), timeout=5)
-        assert "http_request" in lineas, "el access log esperó al final del stream"
-        liberar.set()
-        await asyncio.wait_for(tarea, timeout=5)
-
-    asyncio.run(main())
-    assert lineas.count("http_request") == 1
-
-
-# ── Correlation id, access log y coste ───────────────────────────────────────
+# Correlation id, access log y coste
 
 
 class _LogGrabador:
@@ -614,22 +553,40 @@ class _LogGrabador:
     def info(self, evento: str, **campos: Any) -> None:
         self.lineas.append((evento, campos, dict(get_contextvars())))
 
-    def warning(self, evento: str, **campos: Any) -> None:
-        self.lineas.append((evento, campos, dict(get_contextvars())))
+    warning = info
 
     def debug(self, *args: object, **kwargs: object) -> None:
         pass
 
-    def de(self, evento: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:
-        return [(campos, ctx) for ev, campos, ctx in self.lineas if ev == evento]
+    def accesos(self) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        return [(campos, ctx) for ev, campos, ctx in self.lineas if ev == "http_request"]
 
 
-def _app_observada() -> FastAPI:
+@pytest.fixture()
+def grabador(monkeypatch: pytest.MonkeyPatch) -> _LogGrabador:
+    doble = _LogGrabador()
+    monkeypatch.setattr(mw, "log", doble)
+    return doble
+
+
+def test_el_access_log_de_un_stream_sale_al_empezar_no_al_acabar(grabador: _LogGrabador) -> None:
+    al_empezar: list[int] = []
+    asyncio.run(
+        _servir_stream(
+            "text/event-stream",
+            tras_el_primer_trozo=lambda: al_empezar.append(len(grabador.accesos())),
+        )
+    )
+    assert al_empezar == [1], "el access log esperó al final del stream"
+    assert len(grabador.accesos()) == 1
+
+
+def _observada(**kwargs: Any) -> TestClient:
     app = FastAPI()
 
     @app.get("/api/v1/items/{item_id}")
     async def item(item_id: str) -> dict[str, Any]:
-        return {"item": item_id, "correlation_id": get_contextvars().get("correlation_id")}
+        return {"correlation_id": get_contextvars().get("correlation_id")}
 
     @app.get("/api/v1/sincrono")
     def sincrono() -> dict[str, Any]:
@@ -641,51 +598,37 @@ def _app_observada() -> FastAPI:
         raise RuntimeError("fallo del handler")
 
     app.add_middleware(ObservabilityMiddleware)
-    return app
+    return TestClient(app, **kwargs)
 
 
 class TestObservability:
-    def test_el_correlation_id_de_la_peticion_vuelve_y_llega_al_handler(self) -> None:
-        resp = TestClient(_app_observada()).get(
-            "/api/v1/items/7", headers={"X-Correlation-Id": "abc-123"}
-        )
+    @pytest.mark.parametrize("path", ["/api/v1/items/7", "/api/v1/sincrono"])
+    def test_el_correlation_id_de_la_peticion_vuelve_y_llega_al_handler(self, path: str) -> None:
+        resp = _observada().get(path, headers={"X-Correlation-Id": "abc-123"})
 
         assert resp.headers["X-Correlation-Id"] == "abc-123"
         assert resp.json()["correlation_id"] == "abc-123"
 
-    def test_sin_cabecera_se_genera_uno(self) -> None:
-        resp = TestClient(_app_observada()).get("/api/v1/items/7")
+    def test_sin_cabecera_se_genera_uno_y_no_se_arrastra_el_anterior(self) -> None:
+        client = _observada()
+        client.get("/api/v1/items/1", headers={"X-Correlation-Id": "primera"})
+
+        resp = client.get("/api/v1/items/7")
 
         generado = resp.headers["X-Correlation-Id"]
         assert re.fullmatch(r"[0-9a-f-]{36}", generado)
         assert resp.json()["correlation_id"] == generado
 
-    def test_llega_tambien_a_un_handler_del_threadpool(self) -> None:
-        resp = TestClient(_app_observada()).get(
-            "/api/v1/sincrono", headers={"X-Correlation-Id": "hilo-1"}
-        )
-
-        assert resp.json()["correlation_id"] == "hilo-1"
-
-    def test_no_se_arrastra_de_una_peticion_a_la_siguiente(self) -> None:
-        client = TestClient(_app_observada())
-        client.get("/api/v1/items/1", headers={"X-Correlation-Id": "primera"})
-
-        segunda = client.get("/api/v1/items/2")
-
-        assert segunda.json()["correlation_id"] != "primera"
-
-    def test_campos_del_access_log(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        grabador = _LogGrabador()
-        monkeypatch.setattr(mw, "log", grabador)
+    def test_campos_del_access_log(
+        self, grabador: _LogGrabador, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setattr(mw, "_trusted_client_ip", lambda conexion: "198.51.100.4")
 
-        TestClient(_app_observada()).get(
-            "/api/v1/items/7",
-            headers={"X-Correlation-Id": "log-1", "X-API-Key": "clave-secreta"},
+        _observada().get(
+            "/api/v1/items/7", headers={"X-Correlation-Id": "log-1", "X-API-Key": "clave-secreta"}
         )
 
-        ((campos, contexto),) = grabador.de("http_request")
+        ((campos, contexto),) = grabador.accesos()
         assert campos["method"] == "GET"
         assert campos["path"] == "/api/v1/items/{item_id}", "la plantilla, no el path crudo"
         assert campos["status"] == 200
@@ -694,81 +637,75 @@ class TestObservability:
         assert campos["client_ip"] == "198.51.100.4"
         assert contexto["correlation_id"] == "log-1"
 
-    def test_sin_api_key_el_prefijo_es_un_guion(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        grabador = _LogGrabador()
-        monkeypatch.setattr(mw, "log", grabador)
+    def test_sin_api_key_el_prefijo_es_un_guion(self, grabador: _LogGrabador) -> None:
+        _observada().get("/api/v1/items/7")
 
-        TestClient(_app_observada()).get("/api/v1/items/7")
-
-        ((campos, _),) = grabador.de("http_request")
+        ((campos, _),) = grabador.accesos()
         assert campos["key_prefix"] == "-"
 
     def test_una_excepcion_se_registra_como_500_y_sube_intacta(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, grabador: _LogGrabador
     ) -> None:
-        """Como con ``BaseHTTPMiddleware``: el access log dice 500 y el
-        ``ServerErrorMiddleware`` recibe la excepción original."""
-        grabador = _LogGrabador()
-        monkeypatch.setattr(mw, "log", grabador)
-
         with pytest.raises(RuntimeError, match="fallo del handler"):
-            TestClient(_app_observada()).get("/api/v1/revienta")
+            _observada().get("/api/v1/revienta")
 
-        ((campos, _),) = grabador.de("http_request")
+        ((campos, _),) = grabador.accesos()
         assert campos["status"] == 500
         assert campos["path"] == "/api/v1/revienta"
 
-        resp = TestClient(_app_observada(), raise_server_exceptions=False).get("/api/v1/revienta")
+        resp = _observada(raise_server_exceptions=False).get("/api/v1/revienta")
         assert resp.status_code == 500
 
     def test_coste_por_plantilla_de_ruta(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import observability.runtime_metrics as metricas
 
-        registrado: list[tuple[str, int]] = []
+        contador = Mock()
+        monkeypatch.setattr(metricas, "api_cost_estimate_total", contador)
 
-        class _Contador:
-            def labels(self, *, operation: str) -> Any:
-                class _Hijo:
-                    def inc(self, valor: int) -> None:
-                        registrado.append((operation, valor))
+        _observada().get("/api/v1/items/7")
 
-                return _Hijo()
-
-        monkeypatch.setattr(metricas, "api_cost_estimate_total", _Contador())
-
-        TestClient(_app_observada()).get("/api/v1/items/7")
-
-        ((operacion, micros),) = registrado
-        assert operacion == "/api/v1/items/{item_id}"
+        contador.labels.assert_called_once_with(operation="/api/v1/items/{item_id}")
+        ((micros,), _) = contador.labels.return_value.inc.call_args
         assert micros >= 100  # el coste base: 0.0001 USD
 
 
-# ── El stack completo ────────────────────────────────────────────────────────
+# Cabeceras de seguridad
+
+
+def test_cabeceras_de_seguridad_y_hsts_solo_por_https() -> None:
+    client = TestClient(_app(SecurityHeadersMiddleware, _ok))
+
+    cabeceras = client.get("/recurso").headers
+    assert cabeceras["X-Content-Type-Options"] == "nosniff"
+    assert cabeceras["X-Frame-Options"] == "DENY"
+    assert cabeceras["Referrer-Policy"] == "strict-origin-when-cross-origin"
+    assert "Permissions-Policy" in cabeceras
+    assert "Content-Security-Policy" in cabeceras
+    assert "Strict-Transport-Security" not in cabeceras
+
+    por_https = client.get("/recurso", headers={"X-Forwarded-Proto": "https"}).headers
+    assert "max-age=" in por_https["Strict-Transport-Security"]
+
+
+# El stack completo
 
 
 class TestStack:
     def test_orden_de_ejecucion(self) -> None:
         """El orden no es cosmético (docstring de ``register_middlewares``)."""
-        from fastapi.middleware.cors import CORSMiddleware
-
         from api._middleware_compresion import CompresionMiddleware
-        from api.app import register_middlewares
-        from api.middleware import _MaxBodyMiddleware, _RejectNulMiddleware
 
-        target = FastAPI()
-        register_middlewares(target, cors_origins=["https://app.example.test"])
-        clases = [m.cls for m in target.user_middleware]
+        capas = _app_completa(_probe).user_middleware
 
-        compresor = target.user_middleware[4].kwargs["compresor"]
-        assert compresor.func.__name__ == "BrotliMiddleware"
-        assert clases == [
+        assert capas[4].kwargs["compresor"].func.__name__ == "BrotliMiddleware"
+        assert [m.cls for m in capas] == [
             CORSMiddleware,
             SecurityHeadersMiddleware,
             ObservabilityMiddleware,
             RateLimitMiddleware,
             CompresionMiddleware,
-            _MaxBodyMiddleware,
-            _RejectNulMiddleware,
+            mw._MaxBodyMiddleware,
+            mw._RejectNulMiddleware,
             ETagMiddleware,
         ]
 
@@ -786,52 +723,26 @@ class TestStack:
         assert clases[-1] is PrometheusInstrumentatorMiddleware
 
     def test_cabeceras_de_seguridad_y_correlacion_en_200_304_y_429(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, limitador: _Limitador
     ) -> None:
-        doble = _Limitador()
-        monkeypatch.setattr("api.middleware.get_rate_limiter", lambda: doble)
-        monkeypatch.setattr(mw, "_hilos_cuota", None)
+        client = TestClient(_app_completa(_probe), headers={"Origin": _ORIGEN})
 
-        target = FastAPI()
-
-        @target.get("/api/v1/probe")
-        async def probe() -> dict[str, bool]:
-            return {"ok": True}
-
-        from api.app import register_middlewares
-
-        register_middlewares(target, cors_origins=["https://app.example.test"])
-        client = TestClient(target)
-        origen = {"Origin": "https://app.example.test"}
-
-        ok = client.get("/api/v1/probe", headers=origen)
-        no_modificado = client.get(
-            "/api/v1/probe", headers={**origen, "If-None-Match": ok.headers["ETag"]}
-        )
-        doble.permitir = False
-        limitado = client.get("/api/v1/probe", headers=origen)
+        ok = client.get("/api/v1/probe")
+        no_modificado = client.get("/api/v1/probe", headers={"If-None-Match": ok.headers["ETag"]})
+        limitador.permitir = False
+        limitado = client.get("/api/v1/probe")
 
         assert (ok.status_code, no_modificado.status_code, limitado.status_code) == (200, 304, 429)
         for resp in (ok, no_modificado, limitado):
-            for nombre in _SEGURIDAD:
-                assert nombre in resp.headers, (resp.status_code, nombre)
-            assert resp.headers["access-control-allow-origin"] == "https://app.example.test"
+            assert set(_SEGURIDAD) <= set(resp.headers), resp.status_code
+            assert resp.headers["access-control-allow-origin"] == _ORIGEN
             assert resp.headers["X-Correlation-Id"]
 
     def test_un_json_pequeno_llega_entero_a_la_compresion(self) -> None:
-        """Con los relés de ``BaseHTTPMiddleware`` toda respuesta llegaba troceada a
-        la compresión, que por eso comprimía hasta las de menos de 1 KB y quitaba
-        ``Content-Length``. Ahora rige su ``minimum_size``."""
-        target = FastAPI()
-
-        @target.get("/api/v1/probe")
-        async def probe() -> dict[str, bool]:
-            return {"ok": True}
-
-        from api.app import register_middlewares
-
-        register_middlewares(target, cors_origins=[])
-        resp = TestClient(target).get("/api/v1/probe", headers={"Accept-Encoding": "br, gzip"})
+        """Troceado por un relé, el compresor no vería el tamaño y comprimiría hasta lo mínimo."""
+        resp = TestClient(_app_completa(_probe)).get(
+            "/api/v1/probe", headers={"Accept-Encoding": "br, gzip"}
+        )
 
         assert resp.status_code == 200
         assert "content-encoding" not in resp.headers
@@ -854,7 +765,7 @@ class TestStack:
         codificacion = {}
         for tipo in [*TIPOS_PERMITIDOS, "application/octet-stream", "application/json"]:
             resp = client.get(
-                "/api/v1/stream", params={"tipo": tipo}, headers={"Accept-Encoding": aceptada}
+                "/api/v1/probe", params={"tipo": tipo}, headers={"Accept-Encoding": aceptada}
             )
             assert resp.content == cuerpo, tipo  # httpx ya lo entrega descomprimido
             codificacion[tipo] = resp.headers.get("content-encoding")

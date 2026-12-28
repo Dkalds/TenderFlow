@@ -1,10 +1,7 @@
 """Materializar el DDL no depende de lo que haya en otros schemas de la base.
 
-v171 decide si añadir `fk_access_grants_revoked_by` buscando su nombre en
-`pg_constraint`, sin filtrar por schema. Cuando `tests/conftest.py` migraba
-sobre la propia base de tests, el schema de un test de otra sesión viva (o
-huérfano de una pasada interrumpida) con esa FK hacía que la migración se la
-saltara y fallara en el `VALIDATE CONSTRAINT`: toda la sesión acababa en error.
+v171 busca `fk_access_grants_revoked_by` en `pg_constraint` sin filtrar por schema:
+con la FK en el schema de otra sesión, se la saltaba y fallaba al validarla.
 """
 
 from __future__ import annotations

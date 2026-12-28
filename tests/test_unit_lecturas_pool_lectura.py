@@ -65,10 +65,7 @@ _LECTURAS: list[tuple[str, str, Callable[[Any], Any]]] = [
     ids=[f"{m.removeprefix('db.')}.{f}" for m, f, _ in _LECTURAS],
 )
 def test_la_lectura_va_por_el_pool_de_lectura(
-    monkeypatch: pytest.MonkeyPatch,
-    modulo: str,
-    funcion: str,
-    llamar: Callable[[Any], Any],
+    monkeypatch: pytest.MonkeyPatch, modulo: str, funcion: str, llamar: Callable[[Any], Any]
 ) -> None:
     mod = importlib.import_module(modulo)
     lecturas: list[str] = []

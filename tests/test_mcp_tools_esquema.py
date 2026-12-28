@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-import re
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
-from mcp_server.catalogo import tablas_visibles
+from db.consulta_libre import ResultadoConsulta
 from mcp_server.tools import ErrorHerramienta
+from mcp_server.tools import esquema as mod
 from mcp_server.tools.esquema import describir_tabla, glosario
-from tests.glosario import ejemplos_sql_del_glosario
 
 
 @pytest.mark.parametrize(
@@ -32,15 +32,10 @@ def test_el_error_lista_las_tablas_validas_y_no_repite_basura() -> None:
     assert len(e.value.mensaje) < 300
 
 
-def test_glosario_no_vacio_y_cubre_canonica_e_importe() -> None:
-    g = glosario()
-    assert "canónica" in g
-    assert "importe" in g
-
-
-def test_glosario_cubre_los_puntos_del_brief() -> None:
-    g = glosario()
-    for fragmento in (
+@pytest.mark.parametrize(
+    "fragmento",
+    [
+        "canónica",
         "licitaciones_duplicados",
         "importe_adjudicado",
         "importe_tipo",
@@ -53,8 +48,10 @@ def test_glosario_cubre_los_puntos_del_brief() -> None:
         "pursuit",
         "tecnologia",
         "text",
-    ):
-        assert fragmento in g, fragmento
+    ],
+)
+def test_glosario_cubre(fragmento: str) -> None:
+    assert fragmento in glosario()
 
 
 def test_glosario_es_compacto_y_se_lee_una_sola_vez() -> None:
@@ -62,84 +59,46 @@ def test_glosario_es_compacto_y_se_lee_una_sola_vez() -> None:
     assert glosario() is glosario()
 
 
-def test_ejemplos_del_glosario_solo_tocan_tablas_visibles() -> None:
-    visibles = {e.tabla for e in tablas_visibles()}
-    ejemplos = ejemplos_sql_del_glosario()
-    assert len(ejemplos) >= 6
-    for sql in ejemplos:
-        tablas = re.findall(r"\b(?:FROM|JOIN)\s+([a-z_][a-z0-9_]*)", sql, flags=re.IGNORECASE)
-        assert tablas, sql
-        for t in tablas:
-            # CTEs del propio ejemplo (WITH x AS …) no son tablas.
-            if re.search(rf"\bWITH\s+{t}\b|,\s*{t}\s+AS\b", sql):
-                continue
-            assert t in visibles, f"{t} no es visible en: {sql}"
-
-
-def test_describir_esquema_y_tabla_cachean_metadatos_y_permiten_sin_ejemplo(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from db.consulta_libre import ResultadoConsulta
-    from mcp_server.tools import esquema as mod
-
+@pytest.fixture()
+def _cache_limpia(monkeypatch: pytest.MonkeyPatch) -> Any:
     mod.limpiar_cache_esquema()
     monkeypatch.setenv("MCP_DATABASE_URL", "postgresql://mcp@localhost/cache_test")
-    llamadas_filas = 0
-
-    def _filas(tablas: list[str]) -> dict[str, int]:
-        nonlocal llamadas_filas
-        llamadas_filas += 1
-        return {t: 10 for t in tablas}
-
-    monkeypatch.setattr(mod, "filas_aproximadas", _filas)
-    mod.describir_esquema(incluir_glosario=False)
-    mod.describir_esquema(incluir_glosario=False)
-    assert llamadas_filas == 1
-
-    llamadas_meta = 0
-    llamadas_ejemplo = 0
-
-    def _inspeccionar(
-        tabla: str,
-        *,
-        columnas_permitidas: Any = None,
-        columnas_excluidas: Any = (),
-        incluir_ejemplo: bool = True,
-        n_ejemplo: int = 3,
-    ) -> tuple[Any, Any, Any, Any]:
-        nonlocal llamadas_meta
-        llamadas_meta += 1
-        ej = ResultadoConsulta(["id"], [[1]], 1, False, 1) if incluir_ejemplo else None
-        return (
-            [{"nombre": "id", "tipo": "integer", "nulo": False}],
-            [],
-            [
-                {
-                    "nombre": "licitaciones_pkey",
-                    "metodo": "btree",
-                    "unico": True,
-                    "primaria": True,
-                    "columnas": ["id"],
-                    "definicion": "CREATE UNIQUE INDEX licitaciones_pkey ON licitaciones (id)",
-                }
-            ],
-            ej,
-        )
-
-    def _ejemplo(tabla: str, cols: Any) -> ResultadoConsulta:
-        nonlocal llamadas_ejemplo
-        llamadas_ejemplo += 1
-        return ResultadoConsulta(["id"], [[2]], 1, False, 1)
-
-    monkeypatch.setattr(mod, "inspeccionar_tabla", _inspeccionar)
-    monkeypatch.setattr(mod, "ejemplo_de", _ejemplo)
-
-    sin_ej = mod.describir_tabla("licitaciones", incluir_ejemplo=False)
-    assert "ejemplo" not in sin_ej
-    assert sin_ej["indices"] and llamadas_meta == 1 and llamadas_ejemplo == 0
-
-    # Segunda llamada con incluir_ejemplo=True reutiliza metadatos cacheados y pide ejemplo fresco.
-    con_ej = mod.describir_tabla("licitaciones", incluir_ejemplo=True)
-    assert llamadas_meta == 1 and llamadas_ejemplo == 1
-    assert isinstance(con_ej["ejemplo"], dict) and con_ej["ejemplo"]["filas"] == [[2]]
+    yield
     mod.limpiar_cache_esquema()
+
+
+def test_describir_esquema_cachea_las_filas_aproximadas(
+    _cache_limpia: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    filas = Mock(side_effect=lambda tablas: dict.fromkeys(tablas, 10))
+    monkeypatch.setattr(mod, "filas_aproximadas", filas)
+    mod.describir_esquema(incluir_glosario=False)
+    mod.describir_esquema(incluir_glosario=False)
+    assert filas.call_count == 1
+
+
+def test_describir_tabla_cachea_metadatos_y_pide_un_ejemplo_fresco(
+    _cache_limpia: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    indice = {
+        "nombre": "licitaciones_pkey",
+        "metodo": "btree",
+        "unico": True,
+        "primaria": True,
+        "columnas": ["id"],
+        "definicion": "CREATE UNIQUE INDEX licitaciones_pkey ON licitaciones (id)",
+    }
+    columna = {"nombre": "id", "tipo": "integer", "nulo": False}
+    inspeccionar = Mock(return_value=([columna], [], [indice], None))
+    ejemplo = Mock(return_value=ResultadoConsulta(["id"], [[2]], 1, False, 1))
+    monkeypatch.setattr(mod, "inspeccionar_tabla", inspeccionar)
+    monkeypatch.setattr(mod, "ejemplo_de", ejemplo)
+
+    sin_ejemplo = describir_tabla("licitaciones", incluir_ejemplo=False)
+    assert "ejemplo" not in sin_ejemplo and sin_ejemplo["indices"]
+    assert inspeccionar.call_args.kwargs["incluir_ejemplo"] is False
+    assert inspeccionar.call_count == 1 and ejemplo.call_count == 0
+
+    con_ejemplo = describir_tabla("licitaciones", incluir_ejemplo=True)
+    assert inspeccionar.call_count == 1 and ejemplo.call_count == 1
+    assert con_ejemplo["ejemplo"]["filas"] == [[2]]

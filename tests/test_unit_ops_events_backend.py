@@ -1,88 +1,102 @@
-"""Tests del enrutado por backend de ``observability/ops_events.py`` (ADR-019).
+"""``observability/ops_events.py``: el buffer y el flush a Postgres (ADR-019, ADR-021).
 
-``flush_events`` traga todos los errores por diseño (nunca debe romper el
-proceso que la llama). Ese diseño escondió durante meses que escribía siempre
-con ``libsql`` contra un fichero SQLite local aunque el backend fuera Postgres:
-en los runners de GitHub Actions los eventos se perdían con el runner y el
-healthcheck los buscaba en Supabase, siempre vacíos.
-
-Como el swallow impide detectar el fallo por su efecto, estos tests verifican
-el **contrato**: que ``record_event`` no toque la BD, que ``flush_events``
-escriba por el único camino que queda (Postgres, ADR-021) y que nunca propague.
+``flush_events`` traga todos los errores por diseño, así que un fallo suyo no se
+ve por su efecto: se fija el contrato de cada pieza. El check que lee la tabla
+está en ``test_ops_events.py``.
 """
 
 from __future__ import annotations
 
-from unittest.mock import patch
+import json
+import threading
+from unittest.mock import MagicMock
 
+import psycopg
 import pytest
 
+from config import settings
 from observability import ops_events
+from scheduler import pipeline_pasos_impl
 
 
-@pytest.fixture(autouse=True)
-def _clear_buffer():
-    with ops_events._lock:
-        ops_events._buffer.clear()
-    yield
-    with ops_events._lock:
-        ops_events._buffer.clear()
+@pytest.fixture()
+def escritor(monkeypatch) -> MagicMock:
+    """``_flush_postgres``: el único que toca la base."""
+    doble = MagicMock()
+    monkeypatch.setattr(ops_events, "_flush_postgres", doble)
+    return doble
 
 
-def test_record_event_never_touches_db():
-    """Contrato de diseño: record_event solo appendea al buffer en memoria."""
-    with patch.object(ops_events, "_flush_postgres") as pg:
-        ops_events.record_event("test_event", value=1.0)
-
-    pg.assert_not_called()
-    assert len(ops_events._buffer) == 1
+def _tipos() -> list[object]:
+    return [e["event_type"] for e in ops_events._buffer]
 
 
-def test_flush_writes_to_postgres():
-    """El fallo original: con Postgres activo se escribía igualmente en SQLite.
+# ── Buffer ──────────────────────────────────────────────────────────────────
 
-    Con un solo motor (ADR-021) el enrutado ya no puede equivocarse, pero se
-    mantiene la aserción de que el buffer llega al escritor con su contenido.
-    """
+
+def test_el_buffer_tiene_tope():
+    for i in range(250):
+        ops_events.record_event(f"evt_{i}")
+    assert _tipos() == [f"evt_{i}" for i in range(50, 250)]
+
+
+def test_record_event_admite_hilos():
+    hilos = [
+        threading.Thread(target=ops_events.record_event, args=(f"evt_{i}",)) for i in range(50)
+    ]
+    for hilo in hilos:
+        hilo.start()
+    for hilo in hilos:
+        hilo.join()
+    assert len(ops_events._buffer) == 50
+
+
+def test_writers_high_se_emite_por_encima_de_tres_y_una_vez_por_minuto(monkeypatch):
+    monkeypatch.setattr(ops_events, "_last_writers_high", float("-inf"))
+    ops_events.record_writers_high_if_needed(3)
+    assert _tipos() == []
+    ops_events.record_writers_high_if_needed(4)
+    ops_events.record_writers_high_if_needed(5)
+    assert _tipos() == ["writers_high"]
+
+
+# ── Flush ───────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("vaciar", [ops_events.flush_events, ops_events._piggyback_flush])
+def test_el_flush_entrega_el_buffer_y_solo_si_hay_algo(escritor, vaciar):
+    """``record_event`` no toca la base: solo escribe el flush, propio o a rebufo
+    del commit de otra conexión."""
+    vaciar()
     ops_events.record_event("test_event", value=1.0)
+    escritor.assert_not_called()
 
-    with patch.object(ops_events, "_flush_postgres") as pg:
+    vaciar()
+    escritor.assert_called_once()
+    (evento,) = escritor.call_args.args[0]
+    assert (evento["event_type"], evento["value"]) == ("test_event", 1.0)
+    assert _tipos() == []
+
+
+def test_un_flush_fallido_no_propaga_y_deja_rastro_una_vez(monkeypatch, escritor):
+    """Se llama desde ``atexit`` y en cada commit: ni puede lanzar, ni avisar cada
+    vez, ni callar del todo."""
+    escritor.side_effect = RuntimeError("sin CA")
+    log = MagicMock()
+    monkeypatch.setattr(ops_events, "_aviso_flush_emitido", False)
+    monkeypatch.setattr(ops_events, "log", log)
+
+    for _ in range(3):
+        ops_events.record_event("test_event")
         ops_events.flush_events()
 
-    pg.assert_called_once()
-    assert pg.call_args.args[0][0]["event_type"] == "test_event"
-
-
-def test_flush_swallows_backend_errors():
-    """Nunca debe propagar: es el contrato que permite llamarla desde atexit."""
-    ops_events.record_event("test_event")
-
-    with patch.object(ops_events, "_flush_postgres", side_effect=RuntimeError("db down")):
-        ops_events.flush_events()  # no debe lanzar
-
-
-def test_flush_empty_buffer_is_noop():
-    with patch.object(ops_events, "_flush_postgres") as pg:
-        ops_events.flush_events()
-
-    pg.assert_not_called()
+    log.warning.assert_called_once()
+    assert log.warning.call_args.args[0] == "ops_events_flush_failed"
 
 
 def test_la_conexion_propia_lleva_la_ca_de_la_conexion_del_pool(monkeypatch):
-    """Por qué ``ops_events`` estaba vacía en producción.
-
-    ``_flush_postgres`` abre su propia conexión y no pasaba los parámetros de
-    ``db.connection._pg_connect_kwargs``. Con ``sslmode=verify-full`` y la CA en
-    ``DATABASE_SSL_ROOT_CERT`` (una ruta, no parte de la URL), libpq buscaba
-    ``~/.postgresql/root.crt``, no lo encontraba y la conexión fallaba; el
-    ``except`` de ``flush_events`` se lo tragaba. Ningún evento llegaba a la base.
-    """
-    from unittest.mock import MagicMock
-
-    import psycopg
-
-    from config import settings
-
+    """Con ``sslmode=verify-full`` y sin ``sslrootcert``, libpq no encuentra la CA
+    y no llega ningún evento."""
     monkeypatch.setattr(settings, "DATABASE_SSL_ROOT_CERT", "db/certs/prod-ca-2021.crt")
     monkeypatch.setattr(settings, "DB_CONNECT_TIMEOUT", 10)
     conectar = MagicMock()
@@ -96,20 +110,38 @@ def test_la_conexion_propia_lleva_la_ca_de_la_conexion_del_pool(monkeypatch):
     assert kwargs["connect_timeout"] == 5
 
 
-def test_un_flush_fallido_deja_rastro_en_el_log_una_vez(monkeypatch):
-    """Tragar el error es el contrato; tragarlo en silencio es lo que dejó la
-    tabla vacía meses sin que nadie lo viera. Se avisa la primera vez por
-    proceso, no en cada commit."""
-    from unittest.mock import MagicMock
+# ── El paso tech_signal_merge deja su contador ──────────────────────────────
 
-    monkeypatch.setattr(ops_events, "_aviso_flush_emitido", False)
-    log = MagicMock()
-    monkeypatch.setattr(ops_events, "log", log)
 
-    with patch.object(ops_events, "_flush_postgres", side_effect=RuntimeError("sin CA")):
-        for _ in range(3):
-            ops_events.record_event("test_event")
-            ops_events.flush_events()
+@pytest.mark.parametrize("vetadas", [None, RuntimeError("statement timeout")])
+def test_tech_signal_merge_deja_las_reparaciones_en_ops_events(monkeypatch, vetadas):
+    """El paso se retira con «cero reparaciones en siete días, medido en
+    ``ops_events``». Deshacer las vetadas corre antes: su fallo no puede dejar la
+    pasada sin merge ni sin evento."""
+    merge = MagicMock(
+        return_value={
+            "licitaciones_merged": 3,
+            "events_emitted": 1,
+            "errors": 0,
+            "licitaciones_candidatas": 3,
+            "licitaciones_reparadas": 2,
+        }
+    )
+    record = MagicMock()
+    monkeypatch.setattr(
+        "services.tech_signal.deshacer_etiquetas_vetadas",
+        MagicMock(return_value=0, side_effect=vetadas),
+    )
+    monkeypatch.setattr("services.tech_signal.merge_doc_signals", merge)
+    monkeypatch.setattr(pipeline_pasos_impl, "record_event", record)
 
-    assert log.warning.call_count == 1
-    assert log.warning.call_args.args[0] == "ops_events_flush_failed"
+    pipeline_pasos_impl._run_tech_signal_merge()
+
+    # Sin ids barre los pendientes: la única pasada en la que «reparada» lo es.
+    merge.assert_called_once_with()
+    record.assert_called_once()
+    assert record.call_args.args == (pipeline_pasos_impl.EVENTO_TECH_SIGNAL_MERGE,)
+    assert record.call_args.kwargs["value"] == 2.0
+    detalle = json.loads(record.call_args.kwargs["detail"])
+    assert detalle["licitaciones_candidatas"] == 3
+    assert "elapsed_ms" in detalle

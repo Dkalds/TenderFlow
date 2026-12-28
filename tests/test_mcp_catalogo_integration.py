@@ -11,9 +11,7 @@ import os
 import re
 import secrets
 from collections.abc import Iterator
-from pathlib import Path
 from types import ModuleType
-from typing import Any
 
 import pytest
 
@@ -32,180 +30,129 @@ _PARECE_SECRETO = re.compile(
 )
 
 
-def _columnas_por_tabla(db_mod: Any) -> dict[str, list[str]]:
+@pytest.fixture()
+def reales(db: ModuleType) -> dict[str, set[str]]:
     """Columnas de las BASE TABLE del schema del test, sin ``alembic_version``."""
-    with db_mod.connect() as c:
+    with db.connect() as c:
         filas = c.execute(
             """
-            SELECT t.table_name, c.column_name
+            SELECT t.table_name, array_agg(c.column_name::text)
             FROM information_schema.tables t
-            JOIN information_schema.columns c
-              ON c.table_schema = t.table_schema AND c.table_name = t.table_name
-            WHERE t.table_schema = current_schema()
+            JOIN information_schema.columns c USING (table_schema, table_name)
+            WHERE table_schema = current_schema()
               AND t.table_type = 'BASE TABLE'
-              AND t.table_name <> 'alembic_version'
-            ORDER BY t.table_name, c.ordinal_position
+              AND table_name <> 'alembic_version'
+            GROUP BY 1
             """
         ).fetchall()
-    out: dict[str, list[str]] = {}
-    for tabla, columna in filas:
-        out.setdefault(str(tabla), []).append(str(columna))
-    return out
+    return {str(tabla): set(columnas) for tabla, columnas in filas}
 
 
-def test_toda_tabla_clasificada(tmp_db: tuple[ModuleType, Path]) -> None:
-    db_mod, _ = tmp_db
-    reales = set(_columnas_por_tabla(db_mod))
-    sin_clasificar = reales - set(CATALOGO)
+def test_toda_tabla_clasificada(reales: dict[str, set[str]]) -> None:
+    sin_clasificar = set(reales) - set(CATALOGO)
     assert sin_clasificar == set(), f"Clasifica en mcp_server/catalogo.py: {sorted(sin_clasificar)}"
     # Una entrada que apunta a una tabla inexistente es un renombrado olvidado.
-    huerfanas = set(CATALOGO) - reales
+    huerfanas = set(CATALOGO) - set(reales)
     assert huerfanas == set(), f"Entradas sin tabla real: {sorted(huerfanas)}"
 
 
-def test_columnas_de_tablas_con_exclusiones_cubiertas(tmp_db: tuple[ModuleType, Path]) -> None:
-    db_mod, _ = tmp_db
-    reales = _columnas_por_tabla(db_mod)
+def test_columnas_de_tablas_con_exclusiones_cubiertas(reales: dict[str, set[str]]) -> None:
     for entrada in CATALOGO.values():
-        if entrada.visibilidad is not Visibilidad.COLUMNAS_EXCLUIDAS:
-            continue
-        declaradas = set(entrada.columnas_permitidas) | set(entrada.columnas_excluidas)
-        assert set(reales[entrada.tabla]) == declaradas, (
-            f"{entrada.tabla}: columnas sin clasificar "
-            f"{sorted(set(reales[entrada.tabla]) - declaradas)}, "
-            f"columnas inexistentes {sorted(declaradas - set(reales[entrada.tabla]))}"
-        )
+        if entrada.visibilidad is Visibilidad.COLUMNAS_EXCLUIDAS:
+            declaradas = {*entrada.columnas_permitidas, *entrada.columnas_excluidas}
+            assert reales[entrada.tabla] == declaradas, entrada.tabla
 
 
-def test_ninguna_columna_visible_parece_secreta_sin_revisar(
-    tmp_db: tuple[ModuleType, Path],
-) -> None:
-    db_mod, _ = tmp_db
-    reales = _columnas_por_tabla(db_mod)
-    sospechosas: set[tuple[str, str]] = set()
-    for entrada in CATALOGO.values():
-        if entrada.visibilidad is Visibilidad.OCULTA:
-            continue
-        if entrada.visibilidad is Visibilidad.VISIBLE:
-            visibles = reales[entrada.tabla]
-        else:
-            visibles = list(entrada.columnas_permitidas)
-        for col in visibles:
-            if _PARECE_SECRETO.search(col) and (entrada.tabla, col) not in COLUMNAS_REVISADAS:
-                sospechosas.add((entrada.tabla, col))
-    assert sospechosas == set(), (
+def test_ninguna_columna_visible_parece_secreta_sin_revisar(reales: dict[str, set[str]]) -> None:
+    visibles = {
+        (e.tabla, col)
+        for e in CATALOGO.values()
+        if e.visibilidad is not Visibilidad.OCULTA
+        for col in e.columnas_permitidas or reales[e.tabla]
+    }
+    sospechosas = {(t, col) for t, col in visibles if _PARECE_SECRETO.search(col)}
+    assert sospechosas <= set(COLUMNAS_REVISADAS), (
         "Columnas con nombre de secreto: exclúyelas en mcp_server/catalogo.py o "
-        f"añádelas a COLUMNAS_REVISADAS con el motivo: {sorted(sospechosas)}"
+        "añádelas a COLUMNAS_REVISADAS con el motivo"
     )
 
 
-def test_columnas_revisadas_existen(tmp_db: tuple[ModuleType, Path]) -> None:
-    db_mod, _ = tmp_db
-    reales = _columnas_por_tabla(db_mod)
+def test_columnas_revisadas_existen(reales: dict[str, set[str]]) -> None:
     for tabla, col in COLUMNAS_REVISADAS:
-        assert col in reales.get(tabla, []), f"COLUMNAS_REVISADAS obsoleta: {tabla}.{col}"
+        assert col in reales.get(tabla, set()), f"COLUMNAS_REVISADAS obsoleta: {tabla}.{col}"
 
 
 @pytest.fixture()
-def rol_mcp_efimero(tmp_db: tuple[ModuleType, Path]) -> Iterator[str]:
+def rol(db: ModuleType) -> Iterator[str]:
     """Rol con nombre único (los roles son globales al clúster y hay paralelismo)."""
-    db_mod, _ = tmp_db
-    rol = f"tf_mcp_probe_{os.getpid()}_{secrets.token_hex(4)}"
-    with db_mod.connect() as c:
-        c.execute(f'CREATE ROLE "{rol}" NOLOGIN NOBYPASSRLS')
+    nombre = f"tf_mcp_probe_{os.getpid()}_{secrets.token_hex(4)}"
+    with db.connect() as c:
+        c.execute(f'CREATE ROLE "{nombre}" NOLOGIN NOBYPASSRLS')
     try:
-        yield rol
+        yield nombre
     finally:
-        with db_mod.connect() as c:
-            c.execute(f'DROP OWNED BY "{rol}"')
-            c.execute(f'DROP ROLE IF EXISTS "{rol}"')
+        with db.connect() as c:
+            c.execute(f'DROP OWNED BY "{nombre}"')
+            c.execute(f'DROP ROLE IF EXISTS "{nombre}"')
 
 
-def test_grants_aplican_en_postgres(tmp_db: tuple[ModuleType, Path], rol_mcp_efimero: str) -> None:
-    db_mod, _ = tmp_db
-    rol = rol_mcp_efimero
-    with db_mod.connect() as c:
+def test_grants_aplican_en_postgres(db: ModuleType, rol: str) -> None:
+    with db.connect() as c:
         schema = str(c.execute("SELECT current_schema()").fetchone()[0])
-        for sentencia in sentencias_rol(rol):
+        grants = sentencias_grants(rol, schema)
+        for sentencia in (*sentencias_rol(rol), *grants, *grants):  # dos veces: es idempotente
             c.execute(sentencia)
-        # Todas las tablas visibles existen; las OCULTAS futuras no se mencionan.
-        for sentencia in sentencias_grants(rol, schema):
-            c.execute(sentencia)
-        # Re-ejecutar es idempotente.
-        for sentencia in sentencias_grants(rol, schema):
-            c.execute(sentencia)
-        limites = c.execute(
+
+        config, *limites = c.execute(
             "SELECT rolconfig, rolconnlimit, rolinherit, rolbypassrls FROM pg_roles "
             "WHERE rolname = %s",
             (rol,),
         ).fetchone()
-        assert limites is not None
-        config = set(limites[0])
-        assert "default_transaction_read_only=on" in config
-        assert "statement_timeout=15s" in config
-        assert limites[1] == 5
-        assert limites[2] is False
-        assert limites[3] is False
-        # Sin INSERT/UPDATE/DELETE/TRUNCATE sobre ninguna tabla.
+        assert {"default_transaction_read_only=on", "statement_timeout=15s"} <= set(config)
+        assert limites == [5, False, False]
         escritura = c.execute(
             "SELECT count(*) FROM information_schema.role_table_grants "
             "WHERE grantee = %s AND privilege_type <> 'SELECT'",
             (rol,),
         ).fetchone()
-        assert escritura is not None and escritura[0] == 0
-        # La política existe en cada tabla visible y no en las ocultas.
-        con_politica = {
-            str(r[0])
-            for r in c.execute(
-                "SELECT tablename FROM pg_policies WHERE schemaname = %s "
-                "AND policyname = 'tenderflow_mcp_read'",
-                (schema,),
-            ).fetchall()
-        }
+        assert escritura[0] == 0
+        politicas = c.execute(
+            "SELECT tablename FROM pg_policies WHERE schemaname = %s "
+            "AND policyname = 'tenderflow_mcp_read'",
+            (schema,),
+        ).fetchall()
         visibles = {e.tabla for e in CATALOGO.values() if e.visibilidad is not Visibilidad.OCULTA}
-        assert con_politica == visibles
-        # password_hash no es legible, el resto de users sí.
+        assert {str(r[0]) for r in politicas} == visibles
         puede = c.execute(
             "SELECT has_column_privilege(%s, %s, 'password_hash', 'SELECT'), "
             "has_column_privilege(%s, %s, 'email', 'SELECT'), "
             "has_table_privilege(%s, %s, 'SELECT')",
             (rol, f"{schema}.users", rol, f"{schema}.users", rol, f"{schema}.api_keys"),
         ).fetchone()
-        assert puede is not None
-        assert puede[0] is False
-        assert puede[1] is True
-        assert puede[2] is False
+        assert tuple(puede) == (False, True, False)
 
 
 @pytest.mark.schema_propio  # tira `ute_miembros`
-def test_grants_abortan_sin_revocar_si_falta_una_tabla_visible(
-    tmp_db: tuple[ModuleType, Path], rol_mcp_efimero: str
-) -> None:
+def test_grants_abortan_sin_revocar_si_falta_una_tabla_visible(db: ModuleType, rol: str) -> None:
     """Ejecutar antes de las migraciones no puede dejar el rol a medias."""
-    db_mod, _ = tmp_db
-    rol = rol_mcp_efimero
-    with db_mod.connect() as c:
+    with db.connect() as c:
         schema = str(c.execute("SELECT current_schema()").fetchone()[0])
-        sentencias = sentencias_grants(rol, schema)
         # Estado previo: un permiso que un REVOKE a medias se llevaría por delante.
         c.execute(f'GRANT USAGE ON SCHEMA "{schema}" TO "{rol}"')
         c.execute(f'GRANT SELECT ON "{schema}"."lotes" TO "{rol}"')
         c.execute(f'DROP TABLE "{schema}"."ute_miembros" CASCADE')
 
-    with db_mod.connect() as c:
-        with pytest.raises(Exception, match="ute_miembros") as exc:
-            for sentencia in sentencias:
-                c.execute(sentencia)
-        assert "faltan tablas visibles" in str(exc.value)
+    with (
+        db.connect() as c,
+        pytest.raises(Exception, match=r"(?s)faltan tablas visibles.*ute_miembros"),
+    ):
+        for sentencia in sentencias_grants(rol, schema):
+            c.execute(sentencia)
 
-    with db_mod.connect() as c:
-        conserva = c.execute(
-            "SELECT has_table_privilege(%s, %s, 'SELECT')", (rol, f"{schema}.lotes")
+    with db.connect() as c:
+        estado = c.execute(
+            "SELECT has_table_privilege(%s, %s, 'SELECT'), (SELECT count(*) FROM pg_policies "
+            "WHERE policyname = 'tenderflow_mcp_read' AND schemaname = %s)",
+            (rol, f"{schema}.lotes", schema),
         ).fetchone()
-        assert conserva is not None and conserva[0] is True
-        politicas = c.execute(
-            "SELECT count(*) FROM pg_policies WHERE policyname = 'tenderflow_mcp_read' "
-            "AND schemaname = %s",
-            (schema,),
-        ).fetchone()
-        assert politicas is not None and politicas[0] == 0
+    assert tuple(estado) == (True, 0)

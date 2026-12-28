@@ -1,9 +1,7 @@
 """``scripts/inventario_uso.py``: el dato para decidir qué superficie sobra.
 
-Fija lo que promete su docstring sobre fixtures con la forma de las fuentes
-reales (CSV exportado de Vercel Analytics, respuesta de ``/api/v1/query`` de
-Prometheus y texto de ``GET /metrics``) y comprueba que el catálogo se sigue
-leyendo de los ficheros reales del frontend y de la superficie de la API.
+Los fixtures tienen la forma de las fuentes reales: CSV exportado de Vercel
+Analytics, respuesta de ``/api/v1/query`` de Prometheus y texto de ``GET /metrics``.
 """
 
 from __future__ import annotations
@@ -16,17 +14,22 @@ import pytest
 from scripts import inventario_uso as inv
 
 _FIX = Path(__file__).parent / "fixtures" / "inventario_uso"
+_OPS = [
+    "GET /api/v1/radar",
+    "GET /api/v1/licitaciones/{id_externo:path}",
+    "DELETE /api/v1/etiquetas/{etiqueta_id}",
+    "POST /api/v1/nunca",
+]
 
 
 def _fila(tabla: str, espacio: str, vista: str = "—") -> str:
     vista_md = vista if vista == "—" else f"`{vista}`"
-    for linea in tabla.splitlines():
-        if linea.startswith(f"| `{espacio}` | {vista_md} |"):
-            return linea
-    raise AssertionError(f"sin fila para {espacio}/{vista}:\n{tabla}")
+    (fila,) = [li for li in tabla.splitlines() if li.startswith(f"| `{espacio}` | {vista_md} |")]
+    return fila
 
 
-# ── Catálogo ────────────────────────────────────────────────────────────────
+def _prometheus() -> dict[str, float]:
+    return inv.contar_prom_json(json.loads((_FIX / "prom_query.json").read_text("utf-8")))
 
 
 def test_catalogo_real_del_frontend() -> None:
@@ -47,9 +50,6 @@ def test_catalogo_real_de_la_api() -> None:
     assert not any(op.startswith("#") for op in ops)
 
 
-# ── Espacios y vistas ───────────────────────────────────────────────────────
-
-
 def test_csv_prefiere_visitantes_y_separa_vistas() -> None:
     uso = inv.leer_csv_espacios(_FIX / "vercel_espacio_abierto.csv")
     assert uso.metrica == "visitors"
@@ -66,9 +66,8 @@ def test_csv_sin_columna_espacio_falla(tmp_path: Path) -> None:
 
 def test_tabla_espacios_marca_lo_que_queda_bajo_el_umbral() -> None:
     uso = inv.leer_csv_espacios(_FIX / "vercel_espacio_abierto.csv")
-    espacios = ["radar", "mercado", "ops", "resumen"]
     vistas = {"mercado": ["tiempo", "cpv", "calendario"]}
-    tabla = inv.tabla_espacios(espacios, vistas, uso)
+    tabla = inv.tabla_espacios(["radar", "mercado", "ops", "resumen"], vistas, uso)
 
     assert _fila(tabla, "radar").endswith("| 980 | 97.9 |  |")
     assert "**sí**" in _fila(tabla, "mercado")  # 15 de 1001 = 1,5 %
@@ -92,18 +91,8 @@ def test_tabla_espacios_sin_datos_no_inventa_cifras() -> None:
     assert not any(c.isdigit() for c in tabla.split("|---|")[-1])
 
 
-# ── API ─────────────────────────────────────────────────────────────────────
-
-_OPS = [
-    "GET /api/v1/radar",
-    "GET /api/v1/licitaciones/{id_externo:path}",
-    "DELETE /api/v1/etiquetas/{etiqueta_id}",
-    "POST /api/v1/nunca",
-]
-
-
 def test_prom_json_suma_por_operacion_y_normaliza_convertidores() -> None:
-    cuentas = inv.contar_prom_json(json.loads((_FIX / "prom_query.json").read_text("utf-8")))
+    cuentas = _prometheus()
     assert cuentas["GET /api/v1/licitaciones/{id_externo}"] == 33
     assert inv.sin_uso(_OPS, cuentas) == [
         "DELETE /api/v1/etiquetas/{etiqueta_id}",  # 0,2 por extrapolación de increase
@@ -117,16 +106,14 @@ def test_prom_json_con_error_falla() -> None:
 
 
 def test_metrics_texto_junta_codigos_de_estado() -> None:
-    cuentas = inv.contar_metrics_texto((_FIX / "metrics.txt").read_text("utf-8"))
-    assert cuentas == {
+    assert inv.contar_metrics_texto((_FIX / "metrics.txt").read_text("utf-8")) == {
         "GET /api/v1/radar": 12.0,
         "GET /api/v1/licitaciones/{id_externo}": 1.0,
     }
 
 
 def test_tabla_api_lista_candidatas_y_handlers_fuera() -> None:
-    cuentas = inv.contar_prom_json(json.loads((_FIX / "prom_query.json").read_text("utf-8")))
-    tabla = inv.tabla_api(_OPS, cuentas, "fixture")
+    tabla = inv.tabla_api(_OPS, _prometheus(), "fixture")
     assert "**sin ninguna: 2**" in tabla
     assert "- `POST /api/v1/nunca`" in tabla
     assert "- `GET /api/v1/radar`" not in tabla
@@ -148,9 +135,6 @@ def test_main_con_fixtures(capsys: pytest.CaptureFixture[str]) -> None:
     salida = capsys.readouterr().out
     assert "desde el último arranque" in salida
     assert "Candidatas a encoger" in salida
-
-
-# ── Consumidores en el repo ─────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
@@ -192,79 +176,86 @@ def test_referencias_deduce_metodo_y_normaliza_la_ruta(
     assert inv.referencias(texto)[-1] == esperada
 
 
-def test_referencias_sigue_constantes_por_nombre_y_en_plantilla() -> None:
-    texto = (
-        'const RUTA = "/api/v1/me/consultas";\n'
-        'apiMutate("POST", RUTA, {});\n'
-        "fetchWithAuth(`${RUTA}/ultima`);\n"
-    )
-    refs = set(inv.referencias(texto))
-    assert ("POST", "/api/v1/me/consultas") in refs
-    assert (inv.SIN_METODO, "/api/v1/me/consultas/ultima") in refs
+@pytest.mark.parametrize(
+    ("texto", "esperadas"),
+    [
+        pytest.param(
+            'const RUTA = "/api/v1/me/consultas";\n'
+            'apiMutate("POST", RUTA, {});\n'
+            "fetchWithAuth(`${RUTA}/ultima`);\n",
+            [
+                ("POST", "/api/v1/me/consultas"),
+                (inv.SIN_METODO, "/api/v1/me/consultas/ultima"),
+            ],
+            id="constante-por-nombre-y-en-plantilla",
+        ),
+        # La definición no es un GET: cuenta donde se usa, con su método.
+        pytest.param(
+            "const url = `/api/v1/organizations/${organizationId}/settings`;\n"
+            'return apiMutate<Out>("PUT", url, cuerpo);\n',
+            [("PUT", "/api/v1/organizations/{}/settings")],
+            id="plantilla-en-variable",
+        ),
+        pytest.param(
+            "function a() { const ruta = `/api/v1/cartera/${id}`;\n"
+            '  return apiMutate("PATCH", o ? `${ruta}?org=${o}` : ruta, {}); }\n'
+            "function b() { const ruta = `/api/v1/cartera/${id}/renovacion`;\n"
+            '  return apiMutate("POST", o ? `${ruta}?org=${o}` : ruta, {}); }\n',
+            [("PATCH", "/api/v1/cartera/{}"), ("POST", "/api/v1/cartera/{}/renovacion")] * 2,
+            id="variable-homonima-en-dos-funciones",
+        ),
+        pytest.param(
+            'function kitUrl(id: number, sufijo = ""): string {\n'
+            "  return `/api/v1/pursuits/${id}/kit${sufijo}${query}`;\n}\n"
+            "fetchWithAuth<Kit>(kitUrl(id));\n"
+            'apiMutate("POST", kitUrl(id, "/responsable"), body);\n'
+            'fetchWithAuth<void>(kitUrl(id, `/${itemId}?x=1`), { method: "DELETE" });\n',
+            [
+                (inv.SIN_METODO, "/api/v1/pursuits/{}/kit"),
+                ("POST", "/api/v1/pursuits/{}/kit/responsable"),
+                ("DELETE", "/api/v1/pursuits/{}/kit/{}"),
+            ],
+            id="helper-que-construye-la-url-con-sufijo",
+        ),
+        pytest.param(
+            "async function pedir<T>(ruta: string): Promise<T | null> {\n"
+            "  const url = `${origenApi()}/api/v1/publico${ruta}`;\n}\n"
+            'pedir<Hubs>("/hubs"); pedir(`/sitemap/entradas?offset=${o}`);\n',
+            [
+                (inv.SIN_METODO, "/api/v1/publico/hubs"),
+                (inv.SIN_METODO, "/api/v1/publico/sitemap/entradas"),
+            ],
+            id="helper-cliente-con-prefijo",
+        ),
+        pytest.param(
+            "fetchWithAuth(\n  `/api/v1/x/${a}/documentos/` +\n    `${b}/paginas/${c}`,\n);",
+            [(inv.SIN_METODO, "/api/v1/x/{}/documentos/{}/paginas/{}")],
+            id="dos-plantillas-concatenadas",
+        ),
+    ],
+)
+def test_referencias_sigue_variables_y_helpers(
+    texto: str, esperadas: list[tuple[str, str]]
+) -> None:
+    assert sorted(inv.referencias(texto)) == sorted(esperadas)
 
 
-def test_referencias_relativas_de_los_escenarios() -> None:
-    directa = 'sesion.delete(f"/pursuits/{pid}/tasks/{tid}")'
-    assert inv.referencias(directa, relativas=True) == [("DELETE", "/api/v1/pursuits/{}/tasks/{}")]
-    # test_escenario_seguimiento.py: la ruta va a una variable y la llamada la usa por nombre.
-    en_variable = 'ajustes = f"/organizations/{oid}/settings"\nsesion.put(ajustes, json={})\n'
-    assert inv.referencias(en_variable, relativas=True) == [
-        ("PUT", "/api/v1/organizations/{}/settings")
-    ]
-
-
-def test_plantilla_en_variable_cuenta_donde_se_usa_con_su_metodo() -> None:
-    # use-organization-settings.ts: la definición no es un GET.
-    texto = (
-        "const url = `/api/v1/organizations/${organizationId}/settings`;\n"
-        'return apiMutate<Out>("PUT", url, cuerpo);\n'
-    )
-    assert inv.referencias(texto) == [("PUT", "/api/v1/organizations/{}/settings")]
-
-
-def test_variable_homonima_en_dos_funciones_no_se_cruza() -> None:
-    # use-cartera.ts: dos `const ruta`, cada una con su método.
-    texto = (
-        "function a() { const ruta = `/api/v1/cartera/${id}`;\n"
-        '  return apiMutate("PATCH", o ? `${ruta}?org=${o}` : ruta, {}); }\n'
-        "function b() { const ruta = `/api/v1/cartera/${id}/renovacion`;\n"
-        '  return apiMutate("POST", o ? `${ruta}?org=${o}` : ruta, {}); }\n'
-    )
-    assert set(inv.referencias(texto)) == {
-        ("PATCH", "/api/v1/cartera/{}"),
-        ("POST", "/api/v1/cartera/{}/renovacion"),
-    }
-
-
-def test_helper_que_construye_la_url_cuenta_en_cada_llamada_con_su_sufijo() -> None:
-    # use-pursuit-kit.ts y use-pursuit-comments.ts.
-    texto = (
-        'function kitUrl(id: number, sufijo = ""): string {\n'
-        "  return `/api/v1/pursuits/${id}/kit${sufijo}${query}`;\n}\n"
-        "fetchWithAuth<Kit>(kitUrl(id));\n"
-        'apiMutate("POST", kitUrl(id, "/responsable"), body);\n'
-        'fetchWithAuth<void>(kitUrl(id, `/${itemId}?x=1`), { method: "DELETE" });\n'
-    )
-    assert inv.referencias(texto) == [
-        (inv.SIN_METODO, "/api/v1/pursuits/{}/kit"),
-        ("POST", "/api/v1/pursuits/{}/kit/responsable"),
-        ("DELETE", "/api/v1/pursuits/{}/kit/{}"),
-    ]
-
-
-def test_helper_cliente_con_prefijo_y_literales_concatenados() -> None:
-    # publico-api.ts antepone su prefijo; use-pagina-documento.ts une dos plantillas.
-    publico = (
-        "async function pedir<T>(ruta: string): Promise<T | null> {\n"
-        "  const url = `${origenApi()}/api/v1/publico${ruta}`;\n}\n"
-        'pedir<Hubs>("/hubs"); pedir(`/sitemap/entradas?offset=${o}`);\n'
-    )
-    assert inv.referencias(publico) == [
-        (inv.SIN_METODO, "/api/v1/publico/hubs"),
-        (inv.SIN_METODO, "/api/v1/publico/sitemap/entradas"),
-    ]
-    unidas = "fetchWithAuth(\n  `/api/v1/x/${a}/documentos/` +\n    `${b}/paginas/${c}`,\n);"
-    assert inv.referencias(unidas) == [(inv.SIN_METODO, "/api/v1/x/{}/documentos/{}/paginas/{}")]
+@pytest.mark.parametrize(
+    ("texto", "esperada"),
+    [
+        (
+            'sesion.delete(f"/pursuits/{pid}/tasks/{tid}")',
+            ("DELETE", "/api/v1/pursuits/{}/tasks/{}"),
+        ),
+        (
+            'ajustes = f"/organizations/{oid}/settings"\nsesion.put(ajustes, json={})\n',
+            ("PUT", "/api/v1/organizations/{}/settings"),
+        ),
+    ],
+    ids=["directa", "en-variable"],
+)
+def test_referencias_relativas_de_los_escenarios(texto: str, esperada: tuple[str, str]) -> None:
+    assert inv.referencias(texto, relativas=True) == [esperada]
 
 
 _CATALOGO = [
@@ -281,23 +272,15 @@ _CATALOGO = [
 @pytest.mark.parametrize(
     ("metodo", "ruta", "esperada"),
     [
-        ("GET", "/api/v1/licitaciones/cursor", "GET /api/v1/licitaciones/cursor"),
-        ("GET", "/api/v1/licitaciones/{}", "GET /api/v1/licitaciones/{id_externo:path}"),
-        (
-            "GET",
-            "/api/v1/licitaciones/{}/documentos",
-            "GET /api/v1/licitaciones/{id_externo:path}/documentos",
-        ),
+        ("GET", "/api/v1/licitaciones/cursor", _CATALOGO[0]),
+        ("GET", "/api/v1/licitaciones/{}", _CATALOGO[1]),
+        ("GET", "/api/v1/licitaciones/{}/documentos", _CATALOGO[2]),
         # `{id_externo:path}` también casa toda la cola: gana la más literal.
-        (
-            "GET",
-            "/api/v1/licitaciones/{}/documentos/{}/paginas/{}",
-            "GET /api/v1/licitaciones/{id_externo:path}/documentos/{documento_id}/paginas/{page_number}",
-        ),
-        (inv.SIN_METODO, "/api/v1/webhooks/{}/ping", "POST /api/v1/webhooks/{webhook_id}/ping"),
+        ("GET", "/api/v1/licitaciones/{}/documentos/{}/paginas/{}", _CATALOGO[3]),
+        (inv.SIN_METODO, "/api/v1/webhooks/{}/ping", _CATALOGO[4]),
         ("GET", "/api/v1/webhooks/{}/ping", None),
         (inv.SIN_METODO, "/api/v1/tareas/{}", None),
-        ("DELETE", "/api/v1/tareas/{}", "DELETE /api/v1/tareas/{tarea_id}"),
+        ("DELETE", "/api/v1/tareas/{}", _CATALOGO[6]),
     ],
 )
 def test_resolver_prefiere_lo_literal_y_no_adivina_entre_metodos(
@@ -307,24 +290,23 @@ def test_resolver_prefiere_lo_literal_y_no_adivina_entre_metodos(
 
 
 def test_leer_consumidores_separa_tests_docstrings_y_rutas_que_no_existen(tmp_path: Path) -> None:
-    hooks = tmp_path / "web" / "src" / "hooks"
-    hooks.mkdir(parents=True)
-    (hooks / "use-x.ts").write_text(
-        "// GET /api/v1/licitaciones/cursor en un comentario no cuenta\n"
-        'apiGet("/api/v1/licitaciones/cursor");\napiGet("/api/v1/borrada");\n',
-        encoding="utf-8",
-    )
-    (hooks / "use-x.test.ts").write_text(
-        'apiMutate("DELETE", "/api/v1/tareas/1");', encoding="utf-8"
-    )
-    servicios = tmp_path / "services"
-    servicios.mkdir()
-    (servicios / "correo.py").write_text(
-        '"""Docstring: POST /api/v1/webhooks/1/ping no es un enlace."""\n'
-        'def url(base):\n    return f"{base}/api/v1/tareas/{base}"\n',
-        encoding="utf-8",
-    )
+    ficheros = {
+        "web/src/hooks/use-x.ts": (
+            "// GET /api/v1/licitaciones/cursor en un comentario no cuenta\n"
+            'apiGet("/api/v1/licitaciones/cursor");\napiGet("/api/v1/borrada");\n'
+        ),
+        "web/src/hooks/use-x.test.ts": 'apiMutate("DELETE", "/api/v1/tareas/1");',
+        "services/correo.py": (
+            '"""Docstring: POST /api/v1/webhooks/1/ping no es un enlace."""\n'
+            'def url(base):\n    return f"{base}/api/v1/tareas/{base}"\n'
+        ),
+    }
+    for ruta, texto in ficheros.items():
+        (tmp_path / ruta).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / ruta).write_text(texto, encoding="utf-8")
+
     consumo, sueltas = inv.leer_consumidores(_CATALOGO, tmp_path)
+
     assert consumo["GET /api/v1/licitaciones/cursor"] == {"web"}
     assert consumo["DELETE /api/v1/tareas/{tarea_id}"] == set()
     assert consumo["POST /api/v1/webhooks/{webhook_id}/ping"] == set()
@@ -347,23 +329,17 @@ def test_candidatas_separan_lo_que_solo_llama_la_plataforma() -> None:
     assert all(linea.startswith("#") for linea in bloque.splitlines())
 
 
-def test_routers_y_contrato_publico_del_arbol_real() -> None:
+def test_routers_publicas_y_consumidores_externos_del_arbol_real() -> None:
     catalogo = inv.leer_operaciones()
+    claves = {inv._clave(*op.split(" ", 1)) for op in catalogo}
     routers = inv.leer_routers()
-    sin_router = [
-        op for op in catalogo if " /api/v1/" in op and inv._clave(*op.split(" ", 1)) not in routers
-    ]
-    assert sin_router == []
+    assert {clave for clave in claves if " /api/v1/" in clave} - set(routers) == set()
     assert routers["GET /api/v1/auth/me"] == "auth/sesion"
     assert routers["GET /metrics"] == "metrics"
     publicas = inv.leer_publicas()
     assert "GET /api/v1/health" in publicas
-    assert publicas <= {inv._clave(*op.split(" ", 1)) for op in catalogo}
-
-
-def test_consumidores_fuera_del_repo_existen_en_el_catalogo() -> None:
-    catalogo = {inv._clave(*op.split(" ", 1)) for op in inv.leer_operaciones()}
-    assert set(inv.CONSUMIDORES_FUERA_DEL_REPO) <= catalogo
+    assert publicas <= claves
+    assert set(inv.CONSUMIDORES_FUERA_DEL_REPO) <= claves
 
 
 def test_main_consumidores_sobre_el_repo(capsys: pytest.CaptureFixture[str]) -> None:
@@ -371,14 +347,14 @@ def test_main_consumidores_sobre_el_repo(capsys: pytest.CaptureFixture[str]) -> 
     salida = capsys.readouterr().out
     assert "### Contrato público" in salida
     assert "### Internas" in salida
-    # La web las llama (ficha; y las cinco por variable, helper o `+` que el
-    # extractor perdía): si alguna sale como candidata, el extractor se rompió.
-    for llamada in (
+    # La web las llama (por ficha, variable, helper o `+`): si alguna sale como
+    # candidata, el extractor se rompió.
+    llamadas = (
         "GET /api/v1/licitaciones/{id_externo:path}",
         "PUT /api/v1/organizations/{organization_id}/settings",
         "POST /api/v1/pursuits/{pursuit_id}/kit",
         "POST /api/v1/pursuits/{pursuit_id}/kit/responsable",
         "DELETE /api/v1/pursuits/{pursuit_id}/comments/{comment_id}",
         "GET /api/v1/licitaciones/{id_externo:path}/documentos/{documento_id}/paginas/{page_number}",
-    ):
-        assert f"`{llamada}` |" not in salida, llamada
+    )
+    assert [llamada for llamada in llamadas if f"`{llamada}` |" in salida] == []
