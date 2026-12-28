@@ -15,6 +15,7 @@ import pytest
 
 from db.repositories.documentos import PaginaConCita
 from scraper._document_extractors import _extract_docx_paginas
+from services import documentos_kit
 from services.documentos_kit import modelos_del_pliego
 from services.docx_minimo import componer_docx
 from services.kit_presentacion import TipoPlantilla, plantilla_de
@@ -248,6 +249,36 @@ def test_un_certificado_caducado_no_se_declara_y_se_dice() -> None:
     texto = _texto("deuc", _COMPLETO)
     assert "Caducados en tu perfil, no se han incluido: ISO 9001 (hasta el 30/09/2026)." in texto
     assert "ISO 9001 (vigente" not in texto
+
+
+def test_la_vigencia_se_juzga_con_el_hoy_peninsular(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pasada la medianoche peninsular, lo que venció ayer no se declara vigente.
+
+    Con la fecha del servidor, en UTC, el DEUC lo incluía durante una hora (dos en verano).
+    """
+
+    class _Repo:
+        def get(self, organization_id: int, pursuit_id: int = 0) -> dict[str, object]:
+            fila = {"licitacion_id": "EXP-1", "tender_title": "T", "tender_organo": "O"}
+            return {**_COMPLETO.capacidad, **fila, "lote_numero": None, "offer_price_eur": None}
+
+        def get_settings(self, organization_id: int) -> dict[str, object]:
+            return {}
+
+    for repo in (
+        "PursuitRepository",
+        "OrganizationRepository",
+        "OrganizationCapabilitiesRepository",
+    ):
+        monkeypatch.setattr(documentos_kit, repo, _Repo)
+    # El día siguiente al último de la ISO 9001.
+    monkeypatch.setattr(documentos_kit, "hoy_peninsular", lambda: date(2026, 10, 1))
+
+    datos = documentos_kit._reunir(
+        7, 1, ve_identidad=False, plantilla="oferta_economica", iva_pct=None
+    )
+
+    assert "no se han incluido: ISO 9001 (hasta el 30/09/2026)." in _texto("deuc", datos)
 
 
 def test_pyme_sin_declarar_no_es_que_no_lo_sea() -> None:
