@@ -1,6 +1,5 @@
 "use client";
 
-import * as React from "react";
 import { Search, X } from "lucide-react";
 import { cn, formatCurrency, formatNumber } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";

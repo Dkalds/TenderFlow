@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import ts from "typescript";
+import { parse } from "@babel/parser";
+import type { CallExpression, Node } from "@babel/types";
 import { beforeAll, describe, expect, it } from "vitest";
 
 /**
@@ -30,11 +31,11 @@ import { beforeAll, describe, expect, it } from "vitest";
  * voz no alcanza: el voseo vivía también en los toasts de los hooks (`.ts`) y en
  * texto JSX partido en varias líneas, y una regex sobre el fichero entero
  * cuenta los comentarios que citan el texto antiguo para explicar por qué se
- * fue. Aquí se parsea cada fichero con el compilador de TypeScript y se leen
- * solo los nodos que pueden llegar a pantalla: texto JSX, cadenas y trozos de
- * plantilla. Quedan fuera por construcción los comentarios, las rutas de
- * `import`, los tipos literales, las claves de objeto y lo que se pasa a
- * `console.*`, que lee quien desarrolla.
+ * fue. Aquí se parsea cada fichero con `@babel/parser` (TypeScript 7 no trae un
+ * `createSourceFile`) y se leen solo los nodos que pueden llegar a pantalla:
+ * texto JSX, cadenas y trozos de plantilla. Quedan fuera por construcción los
+ * comentarios, las rutas de `import`, los tipos literales, las claves de objeto
+ * y lo que se pasa a `console.*`, que lee quien desarrolla.
  *
  * Alcance
  * -------
@@ -149,64 +150,75 @@ interface Hallazgo {
 
 /** Nodos que pueden llegar a pantalla. */
 function textosVisibles(fuente: string, nombre = "fuente.tsx"): Texto[] {
-  const sf = ts.createSourceFile(
-    nombre,
-    fuente,
-    ts.ScriptTarget.Latest,
-    false,
-    nombre.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  );
+  const { program } = parse(fuente, {
+    sourceType: "module",
+    plugins: nombre.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
+  });
   const textos: Texto[] = [];
-  // `inicio`: dónde empieza `texto` en la fuente. El texto JSX empieza justo
-  // tras el `>` (su `pos`); una cadena o un trozo de plantilla, un carácter
-  // después de su comilla, acento grave o `}`. Un escape (`\n`) desplaza la
-  // cuenta dentro de su cadena, pero no la cambia de línea.
+  // `inicio`: dónde empieza `texto` en la fuente. El texto JSX y un trozo de
+  // plantilla empiezan donde su nodo; una cadena, un carácter después, tras la
+  // comilla. Un escape (`\n`) desplaza la cuenta dentro de su cadena, pero no la
+  // cambia de línea.
   const anotar = (texto: string, inicio: number) => {
-    textos.push({ texto, linea: (i) => sf.getLineAndCharacterOfPosition(inicio + i).line + 1 });
+    textos.push({ texto, linea: (i) => fuente.slice(0, inicio + i).split("\n").length });
   };
 
-  const esConsoleOImport = (nodo: ts.CallExpression) => {
-    const callee = nodo.expression;
-    if (callee.kind === ts.SyntaxKind.ImportKeyword) return true;
-    if (ts.isIdentifier(callee) && callee.text === "require") return true;
-    return (
-      ts.isPropertyAccessExpression(callee) &&
-      ts.isIdentifier(callee.expression) &&
-      callee.expression.text === "console"
-    );
-  };
-
-  const visitar = (nodo: ts.Node): void => {
-    // Rutas de módulo, tipos y lo que solo lee quien desarrolla.
-    if (ts.isImportDeclaration(nodo) || ts.isExportDeclaration(nodo) || ts.isTypeNode(nodo)) return;
-    if (ts.isCallExpression(nodo) && esConsoleOImport(nodo)) return;
-    // Las claves de un objeto o de un enum no se leen; su valor, sí.
-    if (ts.isPropertyAssignment(nodo) || ts.isEnumMember(nodo)) {
-      if (nodo.initializer) visitar(nodo.initializer);
+  const visitar = (valor: unknown): void => {
+    if (Array.isArray(valor)) {
+      valor.forEach(visitar);
       return;
     }
-
-    if (ts.isJsxText(nodo)) {
-      if (nodo.text.trim()) anotar(nodo.text, nodo.pos);
-    } else if (
-      ts.isStringLiteral(nodo) ||
-      ts.isNoSubstitutionTemplateLiteral(nodo) ||
-      ts.isTemplateHead(nodo) ||
-      ts.isTemplateMiddle(nodo) ||
-      ts.isTemplateTail(nodo)
-    ) {
-      anotar(nodo.text, nodo.getStart(sf) + 1);
+    if (!esNodo(valor)) return;
+    const nodo = valor;
+    switch (nodo.type) {
+      // Rutas de módulo y lo que solo lee quien desarrolla.
+      case "ImportDeclaration":
+      case "ExportAllDeclaration":
+      case "ImportExpression":
+        return;
+      case "ExportNamedDeclaration":
+        visitar(nodo.declaration);
+        return;
+      case "CallExpression":
+        if (esConsoleOImport(nodo.callee)) return;
+        break;
+      // Las claves de un objeto o de un enum no se leen; su valor, sí.
+      case "ObjectProperty":
+        visitar(nodo.value);
+        return;
+      case "TSEnumMember":
+        visitar(nodo.initializer);
+        return;
+      case "JSXText":
+        // En crudo: decodificada, una entidad (`&nbsp;`) mide menos y corre la línea.
+        if (nodo.value.trim()) anotar(fuente.slice(nodo.start ?? 0, nodo.end ?? 0), nodo.start ?? 0);
+        return;
+      case "StringLiteral":
+        anotar(nodo.value, (nodo.start ?? 0) + 1);
+        return;
+      case "TemplateElement":
+        anotar(nodo.value.cooked ?? nodo.value.raw, nodo.start ?? 0);
+        return;
+      default:
+        // Un tipo no se pinta; `x as T`, `x!` o un enum llevan dentro algo que sí.
+        if (nodo.type.startsWith("TS") && !TS_CON_VALOR.test(nodo.type)) return;
     }
-    // Sin `return` en el callback: `forEachChild` deja de recorrer en cuanto uno
-    // devuelve algo verdadero, y el recuento saldría corto sin avisar.
-    ts.forEachChild(nodo, (hijo) => {
-      visitar(hijo);
-    });
+    Object.values(nodo).forEach(visitar);
   };
 
-  visitar(sf);
+  visitar(program);
   return textos;
 }
+
+const TS_CON_VALOR = /^TS(?:As|Satisfies|NonNull|Instantiation|TypeAssertion|Enum|Module|Export|ParameterProperty)/;
+
+const esNodo = (valor: unknown): valor is Node =>
+  typeof valor === "object" && valor !== null && "type" in valor && typeof valor.type === "string";
+
+const esConsoleOImport = (callee: CallExpression["callee"]) =>
+  callee.type === "Import" ||
+  (callee.type === "Identifier" && callee.name === "require") ||
+  (callee.type === "MemberExpression" && callee.object.type === "Identifier" && callee.object.name === "console");
 
 function buscar(textos: Texto[], re: RegExp, fichero: string): Hallazgo[] {
   const hallazgos: Hallazgo[] = [];

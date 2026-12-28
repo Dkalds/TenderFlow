@@ -43,7 +43,6 @@ export function MenuCuenta(montaje: MontajeDiferido) {
     await cerrarSesion("ConsoleRail.logout");
     // Recarga completa a propósito: tira la caché de React Query de la sesión
     // que se cierra y el `SessionProvider` arranca sin cookie.
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- frontera de sesión, ver arriba
     window.location.href = "/login";
   };
 

@@ -37,7 +37,7 @@ Documentos hermanos, que esta auditoría no repite:
 La disciplina técnica del frontend está por encima de la media y está
 documentada: tokens de diseño en `web/src/app/globals.css`, un manual de
 movimiento con presupuestos de duración reales, invariantes de integridad
-analítica **bloqueantes en CI**, `eslint-plugin-jsx-a11y` en `error`, overlays
+analítica **bloqueantes en CI**, las reglas `jsx-a11y` en `error`, overlays
 sobre Radix con focus trap, y un registro único del árbol de navegación con un
 contrato por página de qué filtros aplica de verdad.
 
@@ -220,7 +220,7 @@ un fichero borrado hace que quien lo coja empiece por un callejón sin salida.
 |---|---|---|
 | ~~`e2e/responsive.spec.ts` es un test vacío~~ ✅ **resuelto** (`197df83`): tres casos reales de drawer móvil y rail de escritorio, sin `.or()` ni condicionales | `web/e2e/responsive.spec.ts` | — |
 | ~~`vitest.config.ts` excluye `src/app/**` de cobertura~~ ✅ **corregido el 2026-08-10**: solo se excluyen `layout/loading/error/not-found`, y `src/app/**/_hooks/*.ts` se mide. Lo que sigue abierto es la cobertura en sí, no el denominador | `web/vitest.config.ts` | ver backlog |
-| Páginas grandes sin descomponer. **Las tres que citaba esta fila ya bajaron** al extraer su lógica a `_hooks/`: `detalle` 929 (era 1.015), `mi-watchlist` 917 (1.044), `competidores` 867 (1.047). Siguientes por tamaño, aún sin `_hooks/`: `tecnologias` 734, `organos` 649, `radar` 635. *Estado (2026-09-19):* ✅ **resuelto** — ESLint aplica `max-lines: 300` a todo `src/app/**` sin allowlist (`web/eslint.config.mjs`, vacía desde el 2026-09-08, S7.1 del plan v2); hoy ningún fichero de `src/app` pasa de 300 | medido 2026-08-27 | — |
+| Páginas grandes sin descomponer. **Las tres que citaba esta fila ya bajaron** al extraer su lógica a `_hooks/`: `detalle` 929 (era 1.015), `mi-watchlist` 917 (1.044), `competidores` 867 (1.047). Siguientes por tamaño, aún sin `_hooks/`: `tecnologias` 734, `organos` 649, `radar` 635. *Estado (2026-09-19):* ✅ **resuelto** — el lint aplica `max-lines: 300` a todo `src/app/**` sin allowlist (`web/oxlint.config.ts`, vacía desde el 2026-09-08, S7.1 del plan v2); hoy ningún fichero de `src/app` pasa de 300 | medido 2026-08-27 | — |
 | ~~`radar/page.tsx` y `oportunidades/page.tsx` en estilo comprimido~~ — retirado: `oportunidades` son hoy 245 líneas y `radar` 635, ambas reescritas desde entonces. La afirmación sobre su legibilidad no se ha vuelto a comprobar, así que se retira en vez de repetirse | — | — |
 | ~~El selector de organización es un `<select>` nativo estilado, mientras el resto de controles son Radix~~ ✅ **resuelto** (*Estado 2026-09-19*): usa el `Select` de Radix con `aria-label="Organización activa"` | `layout/console-rail.tsx:138` | — |
 | ~~Los filtros de CCAA / tecnología / estado son `<select>` nativos~~ ✅ resuelto 2026-08-07 (`352db1b`): `ui/multi-select.tsx` con Popover, búsqueda que ignora tildes (`foldText`) y quitar desde el propio control | `layout/scope-bar.tsx` | — |
@@ -455,7 +455,7 @@ hizo la portada del día (F27) ni se eligió el naranja de marca (F19).
 ### Las reglas de la casa
 
 Lo que se aplicó a cada fichero, y lo que una pantalla nueva tiene que cumplir.
-Los trinquetes de abajo y los comentarios de `web/eslint.config.mjs` citan estos
+Los trinquetes de abajo y los comentarios de `web/oxlint.config.ts` citan estos
 números.
 
 1. **Tamaños**: la escala de `globals.css` y nada de `text-[Npx]`. De 8 a 11 px
@@ -609,21 +609,21 @@ controles, los cuatro en el job `frontend` de CI (`npm run lint` y
 
 | Trinquete | Dónde | Qué impide | Allowlist |
 |---|---|---|---|
-| Primitivos retirados | `web/eslint.config.mjs`, `no-restricted-imports` (`importacionesRetiradas`) | Importar `ui/card`, `ui/empty-state` o `charts/kpi-card` fuera de sus tests | `deudaCard`: vacía desde que se escribió; solo encoge |
+| Primitivos retirados | `web/oxlint.config.ts`, `no-restricted-imports` (`importacionesRetiradas`) | Importar `ui/card`, `ui/empty-state` o `charts/kpi-card` fuera de sus tests | `deudaCard`: vacía desde que se escribió; solo encoge |
 | Iconos retirados | La misma regla, con `importNames` de `lucide-react` | Sparkles y las varitas (D5); `DollarSign` y `CircleDollarSign` en un producto en euros; `AlertTriangle`, el nombre viejo de `TriangleAlert` | Ninguna |
-| Aspecto | `web/eslint.config.mjs`, `no-restricted-syntax` (`restriccionesDeAspecto`), en todo `src` menos los tests, `src/lib` incluido | Tamaños a mano; la receta «mono + versal»; las clases retiradas de `globals.css`; la paleta cruda; opacidades sueltas de `primary` y de borde (`bg-primary/10`, `border-border/60`, también sobre un token con nombre); radios fuera de escala; `bg-card/N`; `transition-[…transform…]`; `animate-ping` y `animate-bounce`; emojis y glifos (✓ ✕ ● ○) como iconos | Ninguna. Un caso legítimo se justifica en su línea (`eslint-disable-next-line no-restricted-syntax -- motivo`), como el aviso de reconexión |
-| Voz | `web/src/__tests__/voz-de-la-interfaz.test.ts` (vitest, con el AST de TypeScript) | Voseo y vosotros en todo `src`; en la consola —todo menos `lib/` y `app/(publico)/`— «backend», «frontend», «endpoint», «servidor», «corpus», «fixture», «payload», «se pinta», «denominador», «renderiza»… | `EXCEPCIONES`: vacía; el test falla si una entrada deja de hacer falta |
+| Aspecto | `web/oxlint.config.ts`, `no-restricted-syntax` (`restriccionesDeAspecto`), en todo `src` menos los tests, `src/lib` incluido | Tamaños a mano; la receta «mono + versal»; las clases retiradas de `globals.css`; la paleta cruda; opacidades sueltas de `primary` y de borde (`bg-primary/10`, `border-border/60`, también sobre un token con nombre); radios fuera de escala; `bg-card/N`; `transition-[…transform…]`; `animate-ping` y `animate-bounce`; emojis y glifos (✓ ✕ ● ○) como iconos | Ninguna. Un caso legítimo se justifica en su línea (`eslint-disable-next-line no-restricted-syntax -- motivo`), como el aviso de reconexión |
+| Voz | `web/src/__tests__/voz-de-la-interfaz.test.ts` (con el AST de `@babel/parser`) | Voseo y vosotros en todo `src`; en la consola —todo menos `lib/` y `app/(publico)/`— «backend», «frontend», «endpoint», «servidor», «corpus», «fixture», «payload», «se pinta», «denominador», «renderiza»… | `EXCEPCIONES`: vacía; el test falla si una entrada deja de hacer falta |
 
 Por qué así:
 
-- **Solo miran lo que se pinta.** Las reglas de ESLint leen cadenas,
+- **Solo miran lo que se pinta.** Las reglas de lint leen cadenas,
   plantillas y texto JSX; el test de voz, los nodos que pueden llegar a pantalla,
   sin comentarios, rutas de import, tipos, claves de objeto ni lo que va a
   `console.*`. Un comentario que cita la clase retirada para explicar por qué se
   fue no cuenta; el grep de la tabla de arriba sí, y por eso algunas cifras de
   «hoy» no son cero.
-- **ESLint para clases e imports, un test para el texto.** ESLint se ve en el
-  editor y en `npx eslint <fichero>`, que es como se verifica un cambio suelto.
+- **Lint para clases e imports, un test para el texto.** El lint se ve en el
+  editor y en `npx bun lint --no-script <fichero>`, que es como se verifica un cambio suelto.
   La voz necesita más: el voseo vivía también en toasts de hooks `.ts` y en
   texto JSX de varias líneas, que `scripts/check_ortografia_ui.py` —una regex por
   línea, sobre los `.tsx`— no ve; y la narración solo se prohíbe en la consola.
@@ -631,13 +631,13 @@ Por qué así:
   del servidor. Vuelve a intentarlo…», y `"corpus"` es el nombre de un ámbito
   que no se enseña) y `(publico)`, donde el aviso legal y la página de seguridad
   hablan del servidor porque es el dato exacto que tienen que dar.
-- **En flat config, el último bloque que declara una regla la gana entera.**
+- **En la configuración, el último bloque que declara una regla la gana entera.**
   `restriccionesDeAspecto` se repite por referencia en los dos bloques de
   `no-restricted-syntax` que ya había y en uno nuevo para `src/lib`: añadir una
   restricción es añadirla a la constante.
 - **Cada control se probó con un positivo conocido.** El test de voz empieza
   por una muestra con infracciones sabidas y comprueba que las encuentra, en la
-  línea exacta (un escáner que no ve nada pasa siempre). Las reglas de ESLint se
+  línea exacta (un escáner que no ve nada pasa siempre). Las reglas de lint se
   comprobaron igual, con un fichero de muestra por `--stdin` en
   `src/components`, `src/lib`, `app/(dashboard)` y un test (que queda fuera).
 - **Lo que no se hizo trinquete, y por qué.** `role="tablist"` escrito a mano

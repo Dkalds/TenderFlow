@@ -4,7 +4,6 @@
  * descarga firmada de siempre. El evento del stream se prueba aquí también,
  * porque es lo que las trae.
  */
-import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";

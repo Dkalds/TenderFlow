@@ -62,6 +62,7 @@ export default function RendimientoView() {
   // `new Date()` en cada render no desestabiliza la clave de la consulta:
   // `rangoDePeriodo` trunca al día, así que la ventana es la misma cadena
   // durante toda la sesión (el porqué, en `lib/periodo.ts`).
+  // eslint-disable-next-line react-hooks/purity -- ver arriba
   const rango = rangoDePeriodo(periodo, new Date());
   const { data, isPending, error, refetch } = useMetricasPeriodo(rango);
 

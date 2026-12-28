@@ -46,6 +46,7 @@ export async function UltimosPublicados() {
   // Un solo instante para toda la lista: si cada fila leyera su reloj, dos
   // anuncios que cierran el mismo día podrían caer a distinto lado de la
   // medianoche dentro del mismo HTML.
+  // eslint-disable-next-line react-hooks/purity -- componente de servidor: se pinta una vez
   const ahora = new Date();
   const masReciente = items[0].fecha_publicacion;
 

@@ -137,7 +137,7 @@ copia coincida:
 
 **El frontend usa Bun para lint, tipos, formato y tests; la cobertura, vitest.**
 `make web-lint`, `make web-typecheck` y `make web-test` corren `bun lint` (lee
-`web/eslint.config.mjs`) y `bun fmt --check`, `bun check` y `bun test` (configurado en
+`web/oxlint.config.ts`) y `bun fmt --check`, `bun check` y `bun test` (configurado en
 `web/bunfig.toml`). Los tests se lanzan con `npm run test`, no con `bun test` a
 secas: sin `--parallel` los ficheros no se aíslan entre sí, eso no se puede fijar
 en `bunfig.toml`, y salen cientos de fallos falsos. Con `--isolate=modules` cada

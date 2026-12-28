@@ -5,7 +5,6 @@
  * formulario), la política de la nueva antes de enviar, y que la respuesta de
  * la API —«la contraseña actual no es correcta»— se lee junto al formulario.
  */
-import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
