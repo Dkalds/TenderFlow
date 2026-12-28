@@ -104,7 +104,7 @@ export function CeldasRenovacion({
               href={anuncio}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-0.5 shrink-0 text-muted-foreground transition-colors hover:text-foreground"
+              className="text-muted-foreground hover:text-foreground mt-0.5 shrink-0 transition-colors"
               aria-label={`Abrir anuncio original${AVISO_PESTANA_NUEVA}`}
               onClick={(e) => e.stopPropagation()}
             >
@@ -123,9 +123,7 @@ export function CeldasRenovacion({
           ) : null}
         </div>
       </TableCell>
-      <TableCell className="max-w-[220px] truncate text-muted-foreground">
-        {fila.organo_contratacion ?? "—"}
-      </TableCell>
+      <TableCell className="text-muted-foreground max-w-[220px] truncate">{fila.organo_contratacion ?? "—"}</TableCell>
       <TableCell className="text-right font-medium whitespace-nowrap">
         {fila.importe_adjudicado != null ? formatCurrency(fila.importe_adjudicado) : "—"}
       </TableCell>
@@ -141,9 +139,7 @@ export function CeldasRenovacion({
                 : "Estimación histórica: cuánto cambian de proveedor los contratos parecidos"
             }
           >
-            <Badge
-              variant={riesgoAlto != null && fila.riesgo_cambio >= riesgoAlto ? "destructive" : "outline"}
-            >
+            <Badge variant={riesgoAlto != null && fila.riesgo_cambio >= riesgoAlto ? "destructive" : "outline"}>
               {formatPercent(fila.riesgo_cambio * 100, 0)}
             </Badge>
           </Pista>
@@ -154,9 +150,7 @@ export function CeldasRenovacion({
       <TableCell className="text-right whitespace-nowrap">
         {fila._score > 0 ? (
           <Pista contenido="Riesgo × importe × urgencia, sobre 100 respecto al primero de la lista">
-            <Badge variant={relativo >= 66 ? "default" : relativo >= 33 ? "secondary" : "outline"}>
-              {relativo}
-            </Badge>
+            <Badge variant={relativo >= 66 ? "default" : relativo >= 33 ? "secondary" : "outline"}>{relativo}</Badge>
           </Pista>
         ) : (
           <span className="text-tf-meta text-muted-foreground">—</span>
@@ -170,7 +164,7 @@ export function CeldasRenovacion({
           // ni al táctil— y su disparador no es focusable, así que la tabla no
           // gana doscientas paradas de tabulación.
           <Pista contenido={propio.explicacion}>
-            <span className="inline-flex h-6 items-center rounded-md border border-divider bg-muted px-2 text-tf-micro font-medium text-muted-foreground">
+            <span className="border-divider bg-muted text-tf-micro text-muted-foreground inline-flex h-6 items-center rounded-md border px-2 font-medium">
               {propio.texto}
             </span>
           </Pista>

@@ -112,11 +112,7 @@ export function PriceScenariosPanel({
   // precio): se dicen una vez bajo la rejilla.
   const margen = data.scenarios?.find((s) => s.margen_implicito)?.margen_implicito ?? null;
   const qualityVariant =
-    data.sample_quality === "robusta"
-      ? "success"
-      : data.sample_quality === "indicativa"
-        ? "warning"
-        : "neutral";
+    data.sample_quality === "robusta" ? "success" : data.sample_quality === "indicativa" ? "warning" : "neutral";
   const criterios = criteriosDeCohorte(data.cohort);
   // La API acota por competencia solo si con ella quedan comparables; si no,
   // cae a una cohorte sin esa dimensión y lo dice en `cohort`.
@@ -134,7 +130,7 @@ export function PriceScenariosPanel({
       >
         Escenarios de precio
       </SectionTitle>
-      <p className="text-muted-foreground mb-3 text-tf-meta">
+      <p className="text-muted-foreground text-tf-meta mb-3">
         {lote != null
           ? `Cuantiles de bajas observadas, sobre el presupuesto del lote ${numero ?? lote}.`
           : "Cuantiles de bajas observadas en adjudicaciones comparables."}
@@ -190,12 +186,12 @@ export function PriceScenariosPanel({
               return (
                 <div key={scenario.name} className="border-divider bg-background rounded-xl border p-3.5">
                   <p className={ROTULO_DATO}>{names[scenario.name]}</p>
-                  <p className="tf-tnum mt-1.5 text-tf-title font-semibold">{eur(scenario.price_eur)}</p>
-                  <p className="text-primary mt-1 text-tf-meta font-medium">Baja {percent(scenario.discount)}</p>
+                  <p className="tf-tnum text-tf-title mt-1.5 font-semibold">{eur(scenario.price_eur)}</p>
+                  <p className="text-primary text-tf-meta mt-1 font-medium">Baja {percent(scenario.discount)}</p>
                   {/* F2.4 — sólo cuando el pliego publica tarifas y horas; la
                       API lo calcula y declara la fuente. */}
                   {scenario.margen_implicito && (
-                    <p className="mt-2 text-tf-meta">
+                    <p className="text-tf-meta mt-2">
                       Margen techo{" "}
                       <span className="tf-tnum font-semibold">{eur(scenario.margen_implicito.margen_eur)}</span>
                       {scenario.margen_implicito.margen_pct != null && (
@@ -206,16 +202,16 @@ export function PriceScenariosPanel({
                       )}
                     </p>
                   )}
-                  <p className="text-muted-foreground mt-1.5 text-tf-micro">{scenario.basis}</p>
+                  <p className="text-muted-foreground text-tf-micro mt-1.5">{scenario.basis}</p>
                   {onUsarPrecio ? (
                     data.tender_amount_base === "con_iva" ? (
                       esLaPrevista && (
-                        <p className="text-warning mt-2.5 text-tf-meta font-medium">
+                        <p className="text-warning text-tf-meta mt-2.5 font-medium">
                           Tu oferta prevista es este precio, con IVA: corrígela.
                         </p>
                       )
                     ) : esLaPrevista ? (
-                      <p className="text-success mt-2.5 inline-flex items-center gap-1 text-tf-micro font-semibold">
+                      <p className="text-success text-tf-micro mt-2.5 inline-flex items-center gap-1 font-semibold">
                         <Check className="h-3 w-3" aria-hidden="true" />
                         Es la oferta prevista
                       </p>
@@ -258,18 +254,16 @@ export function PriceScenariosPanel({
           </p>
         )}
         {lote == null && <TarifasPresupuesto licitacionId={licitacionId} />}
-        <div className="text-muted-foreground flex flex-wrap gap-x-5 gap-y-1 text-tf-micro">
+        <div className="text-muted-foreground text-tf-micro flex flex-wrap gap-x-5 gap-y-1">
           <span>Muestra de {data.distribution?.n ?? 0} adjudicaciones</span>
-          <span>
-            {criterios.length ? `Comparables por: ${criterios.join(" · ")}` : "Sin cohorte comparable"}
-          </span>
+          <span>{criterios.length ? `Comparables por: ${criterios.join(" · ")}` : "Sin cohorte comparable"}</span>
         </div>
         <Aviso tone="warning" icon={ShieldAlert} role="note">
           <p>{data.disclaimer}</p>
           {!data.win_probability_gate?.available && (
             <p className="mt-1 font-medium">
-              Todavía no calculamos la probabilidad de ganar: hace falta un histórico de resultados
-              propios y comprobar que acierta antes de publicarla.
+              Todavía no calculamos la probabilidad de ganar: hace falta un histórico de resultados propios y comprobar
+              que acierta antes de publicarla.
             </p>
           )}
         </Aviso>

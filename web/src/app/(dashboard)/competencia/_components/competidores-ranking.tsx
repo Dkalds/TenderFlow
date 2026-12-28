@@ -114,7 +114,13 @@ export function CompetidoresRanking({
                 Filtrado
               </Badge>
             )}
-            <Segmented value={vista} onChange={setVista} options={OPCIONES_VISTA} aria-label="Forma de la lista" size="xs" />
+            <Segmented
+              value={vista}
+              onChange={setVista}
+              options={OPCIONES_VISTA}
+              aria-label="Forma de la lista"
+              size="xs"
+            />
           </>
         }
       />
@@ -165,7 +171,7 @@ export function CompetidoresRanking({
                   </TableHead>
                   <TableHead className="w-[10%] whitespace-nowrap">Ofertas / exped.</TableHead>
                   <TableHead className="w-[12%] whitespace-nowrap">Sin competencia</TableHead>
-                  <TableHead className="whitespace-nowrap text-right">Última adj.</TableHead>
+                  <TableHead className="text-right whitespace-nowrap">Última adj.</TableHead>
                   <TableHead>
                     <span className="sr-only">Comparar</span>
                   </TableHead>
@@ -197,7 +203,9 @@ export function CompetidoresRanking({
                             color={CHART_SERIES[0]}
                             className="min-w-12 flex-1"
                           />
-                          <span className="tf-tnum w-12 shrink-0 text-right font-semibold">{formatPercent(c.cuota)}</span>
+                          <span className="tf-tnum w-12 shrink-0 text-right font-semibold">
+                            {formatPercent(c.cuota)}
+                          </span>
                         </div>
                       </TableCell>
                       <TableCell numeric>{formatNumber(c.count)}</TableCell>
@@ -234,13 +242,15 @@ export function CompetidoresRanking({
                         {c.pct_monopolio != null ? (
                           <div className="flex items-center gap-2">
                             <BarraPct pct={c.pct_monopolio} color={CHART_SERIES[4]} className="h-1.5 min-w-8 flex-1" />
-                            <span className="tf-tnum w-11 shrink-0 text-right">{formatPercent(c.pct_monopolio, 0)}</span>
+                            <span className="tf-tnum w-11 shrink-0 text-right">
+                              {formatPercent(c.pct_monopolio, 0)}
+                            </span>
                           </div>
                         ) : (
                           <span className="text-muted-foreground">sin dato</span>
                         )}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap text-right text-muted-foreground">
+                      <TableCell className="text-muted-foreground text-right whitespace-nowrap">
                         {c.ultima ? formatDate(c.ultima) : EMPTY}
                       </TableCell>
                       <TableCell className="text-right">
@@ -257,7 +267,7 @@ export function CompetidoresRanking({
               </TableBody>
             </Table>
           )}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-divider pt-2.5">
+          <div className="border-divider mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
             <p className="text-tf-meta text-muted-foreground">
               Mostrando {formatNumber(enPantalla)} de{" "}
               {formatNumber(totalEmpresas != null && totalEmpresas > 0 ? totalEmpresas : ordenados.length)} competidores

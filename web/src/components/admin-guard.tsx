@@ -41,9 +41,7 @@ export function AdminGuard({ children }: AdminGuardProps) {
   }
 
   if (!isAuthenticated && error) {
-    return (
-      <PanelError title="No se pudo comprobar tu sesión" error={error} onRetry={() => void refresh()} />
-    );
+    return <PanelError title="No se pudo comprobar tu sesión" error={error} onRetry={() => void refresh()} />;
   }
 
   if (!isAdmin) {

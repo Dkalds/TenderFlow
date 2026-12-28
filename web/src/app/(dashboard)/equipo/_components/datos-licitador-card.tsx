@@ -47,7 +47,7 @@ export function DatosLicitadorCard({ organizationId, canManage }: { organization
   return (
     <Panel>
       <PanelTitle title="Datos para los documentos de la oferta" />
-      <p className="mb-3 max-w-prose text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mb-3 max-w-prose">
         Con ellos se rellenan el DEUC, la declaración responsable y la oferta económica desde el kit de cada
         oportunidad. Los ve todo el equipo. El DNI de quien firma no se guarda: se escribe en cada documento.
       </p>

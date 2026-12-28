@@ -53,17 +53,12 @@ export function MultiSelect({
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
 
-  const label = React.useCallback(
-    (option: string) => optionLabel?.(option) ?? option,
-    [optionLabel],
-  );
+  const label = React.useCallback((option: string) => optionLabel?.(option) ?? option, [optionLabel]);
 
   const filtered = React.useMemo(() => {
     const needle = foldText(query.trim());
     if (!needle) return options;
-    return options.filter(
-      (option) => foldText(option).includes(needle) || foldText(label(option)).includes(needle),
-    );
+    return options.filter((option) => foldText(option).includes(needle) || foldText(label(option)).includes(needle));
   }, [options, query, label]);
 
   // Al cerrar se limpia la búsqueda: reabrir con un filtro viejo aplicado
@@ -95,7 +90,7 @@ export function MultiSelect({
         aria-label={props["aria-label"]}
         className={cn(
           "border-input flex h-8 w-full items-center justify-between rounded-md border",
-          "bg-background text-foreground px-2 text-tf-meta outline-none",
+          "bg-background text-foreground text-tf-meta px-2 outline-none",
           "focus-visible:ring-ring focus-visible:ring-2",
           !selected.length && "text-muted-foreground",
         )}
@@ -119,7 +114,7 @@ export function MultiSelect({
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Buscar…"
             aria-label={`Buscar en ${props["aria-label"]}`}
-            className="h-7 border-0 bg-transparent px-0 text-tf-meta focus-visible:ring-0"
+            className="text-tf-meta h-7 border-0 bg-transparent px-0 focus-visible:ring-0"
           />
         </div>
         {/* Nunca más alta que el hueco libre en pantalla, menos el buscador. */}
@@ -129,7 +124,7 @@ export function MultiSelect({
           className="max-h-[min(14rem,calc(var(--radix-popover-content-available-height)-3.5rem))] overflow-y-auto p-1"
         >
           {filtered.length === 0 && (
-            <p className="text-muted-foreground px-2 py-3 text-center text-tf-meta">Sin coincidencias</p>
+            <p className="text-muted-foreground text-tf-meta px-2 py-3 text-center">Sin coincidencias</p>
           )}
           {filtered.map((option) => {
             const isSelected = selected.includes(option);
@@ -142,7 +137,7 @@ export function MultiSelect({
                 onClick={() => toggle(option)}
                 className={cn(
                   // 40 px de alto en móvil: una lista de opciones se recorre con el pulgar.
-                  "flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-tf-meta max-md:py-3",
+                  "text-tf-meta flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left max-md:py-3",
                   "hover:bg-accent hover:text-accent-foreground",
                   "focus-visible:bg-accent focus-visible:outline-none",
                 )}

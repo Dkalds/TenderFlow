@@ -88,8 +88,7 @@ export function useFichaCuenta(cuentaId: number | null) {
   const organizationId = useActiveOrganizationId();
   return useQuery({
     queryKey: cuentaKeys.ficha(organizationId, cuentaId ?? 0),
-    queryFn: () =>
-      fetchWithAuth<FichaCuenta>(conOrganizacion(`/api/v1/cuentas/${cuentaId}`, organizationId)),
+    queryFn: () => fetchWithAuth<FichaCuenta>(conOrganizacion(`/api/v1/cuentas/${cuentaId}`, organizationId)),
     enabled: cuentaId != null && cuentaId > 0 && organizacionResuelta(organizationId),
     staleTime: 60_000,
     meta: META_ERROR_EN_LINEA,
@@ -181,11 +180,7 @@ export function useEditarCuenta() {
 
   return useMutation<Cuenta, unknown, EdicionDeCuenta>({
     mutationFn: ({ cuentaId, ...cambios }) =>
-      apiMutate<Cuenta>(
-        "PATCH",
-        conOrganizacion(`/api/v1/cuentas/${cuentaId}`, organizationId),
-        cambios,
-      ),
+      apiMutate<Cuenta>("PATCH", conOrganizacion(`/api/v1/cuentas/${cuentaId}`, organizationId), cambios),
     meta: { errorTitle: "No se pudo guardar la cuenta" },
     onSettled: () => void qc.invalidateQueries({ queryKey: cuentaKeys.all }),
   });
@@ -198,11 +193,7 @@ export function useAnadirOrganos() {
 
   return useMutation<Cuenta, unknown, { cuentaId: number; organos: string[] }>({
     mutationFn: ({ cuentaId, organos }) =>
-      apiMutate<Cuenta>(
-        "POST",
-        conOrganizacion(`/api/v1/cuentas/${cuentaId}/organos`, organizationId),
-        { organos },
-      ),
+      apiMutate<Cuenta>("POST", conOrganizacion(`/api/v1/cuentas/${cuentaId}/organos`, organizationId), { organos }),
     meta: { errorTitle: "No se pudieron añadir los órganos" },
     onSettled: () => void qc.invalidateQueries({ queryKey: cuentaKeys.all }),
   });
@@ -237,8 +228,7 @@ export function useDejarDeSeguirCuenta() {
   const organizationId = useActiveOrganizationId();
 
   return useMutation<void, unknown, { id: number }, ContextoBaja>({
-    mutationFn: ({ id }) =>
-      apiMutate<void>("DELETE", conOrganizacion(`/api/v1/cuentas/${id}`, organizationId)),
+    mutationFn: ({ id }) => apiMutate<void>("DELETE", conOrganizacion(`/api/v1/cuentas/${id}`, organizationId)),
     onMutate: async ({ id }) => {
       await qc.cancelQueries({ queryKey: cuentaKeys.all });
       const claveLista = cuentaKeys.lista(organizationId);
@@ -279,17 +269,17 @@ export function useRecuperarCuenta() {
 
   return useMutation<Cuenta, unknown, CopiaDeCuenta>({
     mutationFn: async ({ nombre, organos, nota, etiquetaIds }) => {
-      const cuenta = await apiMutate<Cuenta>(
-        "POST",
-        conOrganizacion("/api/v1/cuentas", organizationId),
-        { nombre, organos, ...(nota ? { nota } : {}) },
-      );
+      const cuenta = await apiMutate<Cuenta>("POST", conOrganizacion("/api/v1/cuentas", organizationId), {
+        nombre,
+        organos,
+        ...(nota ? { nota } : {}),
+      });
       for (const etiquetaId of etiquetaIds) {
-        await apiMutate(
-          "POST",
-          conOrganizacion("/api/v1/etiquetas/aplicar", organizationId),
-          { etiqueta_id: etiquetaId, objeto_tipo: "cuenta", objeto_id: String(cuenta.id) },
-        );
+        await apiMutate("POST", conOrganizacion("/api/v1/etiquetas/aplicar", organizationId), {
+          etiqueta_id: etiquetaId,
+          objeto_tipo: "cuenta",
+          objeto_id: String(cuenta.id),
+        });
       }
       return cuenta;
     },

@@ -38,9 +38,7 @@ describe("chartClickField", () => {
   });
 
   it("prefers payload field over root field when both exist", () => {
-    expect(
-      chartClickField({ name: "root", payload: { name: "inner" } }, "name"),
-    ).toBe("inner");
+    expect(chartClickField({ name: "root", payload: { name: "inner" } }, "name")).toBe("inner");
   });
 
   it("falls back to root field when payload does not have the field", () => {

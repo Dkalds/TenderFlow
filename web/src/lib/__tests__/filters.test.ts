@@ -163,9 +163,7 @@ describe("appendFiltersToPath", () => {
 
 describe("mergeFiltersIntoPath", () => {
   it("fusiona el ámbito con la query propia del enlace", () => {
-    expect(mergeFiltersIntoPath("/detalle?solo_abiertas=true", "?ccaa=MD")).toBe(
-      "/detalle?ccaa=MD&solo_abiertas=true",
-    );
+    expect(mergeFiltersIntoPath("/detalle?solo_abiertas=true", "?ccaa=MD")).toBe("/detalle?ccaa=MD&solo_abiertas=true");
   });
 
   it("deja ganar al parámetro del enlace cuando la clave colisiona", () => {

@@ -30,8 +30,7 @@ import { SaludKpis } from "./observabilidad/salud-kpis";
 
 export default function ObservabilidadView() {
   const { isAdmin } = useSession();
-  const { health, isLoading, isError, isFetching, refetch, lastCheck, estado, componentes } =
-    useObservabilidad();
+  const { health, isLoading, isError, isFetching, refetch, lastCheck, estado, componentes } = useObservabilidad();
 
   return (
     <div className="space-y-6">

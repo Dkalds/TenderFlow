@@ -25,9 +25,7 @@ const PAGINAS_DE_CONTENIDO = ALL_PAGES.filter((p) => !SLUGS_REDIRIGIDOS.has(p.sl
  * en Vercel y dan 404 en cualquier otro entorno.
  */
 function esRuidoConocido(texto: string): boolean {
-  return /Content[- ]Security[- ]Policy|Report Only|favicon|_vercel\/(speed-)?insights/i.test(
-    texto
-  );
+  return /Content[- ]Security[- ]Policy|Report Only|favicon|_vercel\/(speed-)?insights/i.test(texto);
 }
 
 test.describe("Sin sesión", () => {
@@ -57,9 +55,7 @@ test.describe("Con sesión", () => {
     // CU-10
     await page.goto("/radar");
 
-    await expect(
-      page.getByText(SEED_LICITACION.tituloRadar).first()
-    ).toBeVisible({ timeout: 20000 });
+    await expect(page.getByText(SEED_LICITACION.tituloRadar).first()).toBeVisible({ timeout: 20000 });
   });
 
   // Derivado de `legacyRedirects()`, la misma fuente que consume

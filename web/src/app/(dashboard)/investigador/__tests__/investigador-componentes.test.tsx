@@ -328,7 +328,9 @@ describe("InvestigadorResults", () => {
   });
 
   it("con el total contado dice cuántos hay, no cuántos caben", () => {
-    render(<InvestigadorResults {...base} total={1396} hayMas results={[resultado(), resultado({ id_externo: "B" })]} />);
+    render(
+      <InvestigadorResults {...base} total={1396} hayMas results={[resultado(), resultado({ id_externo: "B" })]} />,
+    );
 
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("1396 anuncios con lo que buscas");
     expect(screen.getByText("Se muestran los 2 primeros")).toBeInTheDocument();

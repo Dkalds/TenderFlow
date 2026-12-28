@@ -268,8 +268,7 @@ export function buildCsv(rows: LicitacionSummary[]): string {
     ...rows.map((row) =>
       CSV_HEADERS.map((header) => {
         const value = row[header];
-        const text =
-          typeof value === "string" ? neutralizarFormula(value) : value == null ? "" : String(value);
+        const text = typeof value === "string" ? neutralizarFormula(value) : value == null ? "" : String(value);
         return /[";\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
       }).join(";"),
     ),

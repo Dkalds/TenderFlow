@@ -61,7 +61,10 @@ describe("sinChoques", () => {
     const [cambia] = sinChoques([p("Diputación", 50, 50), p("", 60, 50), p("", 0, 0), p("", 100, 100)], sitio);
     expect(cambia).toMatchObject({ etiqueta: "Diputación", aLaIzquierda: true });
     // Hay vecina a los dos lados: se calla.
-    const [calla] = sinChoques([p("Diputación", 50, 50), p("", 60, 50), p("", 40, 50), p("", 0, 0), p("", 100, 100)], sitio);
+    const [calla] = sinChoques(
+      [p("Diputación", 50, 50), p("", 60, 50), p("", 40, 50), p("", 0, 0), p("", 100, 100)],
+      sitio,
+    );
     expect(calla.etiqueta).toBe("");
   });
 
@@ -85,7 +88,13 @@ describe("CompetidoresMapaChart", () => {
   it("pinta la lente de precio, con su eje logarítmico", () => {
     expect(() =>
       render(
-        <CompetidoresMapaChart puntos={puntos} lente="precio" medianaX={8} medianaY={47_500} onEmpresaClick={vi.fn()} />,
+        <CompetidoresMapaChart
+          puntos={puntos}
+          lente="precio"
+          medianaX={8}
+          medianaY={47_500}
+          onEmpresaClick={vi.fn()}
+        />,
       ),
     ).not.toThrow();
   });

@@ -35,7 +35,7 @@ function Candidatos({ pursuitId, candidatos }: { pursuitId: number; candidatos: 
   return (
     <ul className="mt-1 space-y-1" aria-label="Podría servir de la biblioteca">
       {candidatos.map((documento) => (
-        <li key={documento.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-tf-meta">
+        <li key={documento.id} className="text-tf-meta flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="min-w-0 break-words">
             <span className="text-muted-foreground">En la biblioteca: </span>
             {documento.titulo}

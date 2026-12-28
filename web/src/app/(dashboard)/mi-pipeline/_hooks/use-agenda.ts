@@ -65,12 +65,10 @@ export function useAgenda() {
    * ahí no se sabe — el carril se queda como estaba.
    */
   const sinReglas = data?.reglas_activas === 0;
-  const carril: Carril =
-    params.get("carril") === "triaje" && !sinReglas ? "triaje" : "compromisos";
+  const carril: Carril = params.get("carril") === "triaje" && !sinReglas ? "triaje" : "compromisos";
   const pedido = params.get("filtro");
   // El filtro es de los compromisos: en el triaje no hay contador que valga.
-  const filtro: AgendaContador | null =
-    carril === "compromisos" && esContador(pedido) ? pedido : null;
+  const filtro: AgendaContador | null = carril === "compromisos" && esContador(pedido) ? pedido : null;
 
   const acciones = useAgendaAcciones();
   const { abrir, completarTarea, descartar, seguir } = acciones;
@@ -85,10 +83,7 @@ export function useAgenda() {
   );
   const items = React.useMemo(
     () =>
-      todos.filter(
-        (item) =>
-          carrilDe(item) === carril && (filtro == null || (item.cuenta_en ?? []).includes(filtro)),
-      ),
+      todos.filter((item) => carrilDe(item) === carril && (filtro == null || (item.cuenta_en ?? []).includes(filtro))),
     [todos, carril, filtro],
   );
 
@@ -117,9 +112,7 @@ export function useAgenda() {
       setSelected(0);
       // Al triaje se llega sin filtro: un contador pulsado sobre una lista que
       // no filtra sería un botón encendido que no hace nada.
-      escribirParams(
-        next === "compromisos" ? { carril: null } : { carril: next, filtro: null },
-      );
+      escribirParams(next === "compromisos" ? { carril: null } : { carril: next, filtro: null });
     },
     [escribirParams],
   );

@@ -102,7 +102,7 @@ export function UtesMariposa({
                 <TableRow key={fila.nombre}>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      <span className="tf-tnum w-9 shrink-0 text-right text-tf-meta font-semibold">
+                      <span className="tf-tnum text-tf-meta w-9 shrink-0 text-right font-semibold">
                         {formatNumber(fila.count)}
                       </span>
                       <Ala pct={fila.pctCount} lado="izquierda" color={CHART_SERIES[0]} />
@@ -110,7 +110,7 @@ export function UtesMariposa({
                   </TableCell>
                   <TableCell>
                     <div className="flex min-w-0 items-center justify-center gap-2">
-                      <span className="tf-tnum w-5 shrink-0 text-right text-tf-meta font-semibold text-muted-foreground">
+                      <span className="tf-tnum text-tf-meta text-muted-foreground w-5 shrink-0 text-right font-semibold">
                         {fila.puesto}
                       </span>
                       <Pista contenido={fila.nombre}>
@@ -121,7 +121,7 @@ export function UtesMariposa({
                   <TableCell>
                     <div className="flex items-center gap-2">
                       <Ala pct={fila.pctImporte} lado="derecha" color={CHART_SERIES[1]} />
-                      <span className="tf-tnum w-16 shrink-0 text-tf-meta font-semibold">
+                      <span className="tf-tnum text-tf-meta w-16 shrink-0 font-semibold">
                         {formatCompactCurrency(fila.importe)}
                       </span>
                     </div>
@@ -130,7 +130,7 @@ export function UtesMariposa({
               ))}
             </TableBody>
           </Table>
-          <p className="mt-3 border-t border-divider pt-2.5 text-tf-meta text-muted-foreground">
+          <p className="border-divider text-tf-meta text-muted-foreground mt-3 border-t pt-2.5">
             {formatNumber(filas.length)} de {formatNumber(total)} UTE. Una UTE con el ala derecha más larga que la
             izquierda gana pocos contratos, pero grandes.
           </p>

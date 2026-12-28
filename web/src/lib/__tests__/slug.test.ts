@@ -47,12 +47,9 @@ describe("slugCcaa", () => {
     expect(slugCcaa("Castilla y León")).toBe("castilla-y-leon");
   });
 
-  it.each([null, undefined, "", "   ", "—"])(
-    "cae en la reserva cuando no hay comunidad utilizable: %s",
-    (valor) => {
-      expect(slugCcaa(valor)).toBe(CCAA_SIN_ASIGNAR);
-    },
-  );
+  it.each([null, undefined, "", "   ", "—"])("cae en la reserva cuando no hay comunidad utilizable: %s", (valor) => {
+    expect(slugCcaa(valor)).toBe(CCAA_SIN_ASIGNAR);
+  });
 });
 
 describe("rutaLicitacion", () => {

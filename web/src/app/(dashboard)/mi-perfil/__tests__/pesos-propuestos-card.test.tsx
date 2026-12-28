@@ -133,21 +133,25 @@ describe("pesos propuestos en /mi-perfil", () => {
     expect(screen.getByText(/14 ganadas y 10 perdidas/)).toBeInTheDocument();
     expect(screen.getByText("Importe")).toBeInTheDocument();
     expect(screen.getByText("24")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Media en ganadas 71 · en perdidas 52 \(diferencia 19\)/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Media en ganadas 71 · en perdidas 52 \(diferencia 19\)/)).toBeInTheDocument();
   });
 
   it("con pocos cierres la propuesta del triaje rotula abiertas y descartadas", async () => {
     // CU-17
-    renderCard({ ...PROPUESTA, fuente: "triaje", n_cierres: 5, n_ganadas: 3, n_perdidas: 2, n_abiertas: 14, n_descartadas: 11 });
+    renderCard({
+      ...PROPUESTA,
+      fuente: "triaje",
+      n_cierres: 5,
+      n_ganadas: 3,
+      n_perdidas: 2,
+      n_abiertas: 14,
+      n_descartadas: 11,
+    });
 
     expect(
       await screen.findByText(/tu triaje: 14 oportunidades abiertas y 11 señales descartadas/),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Media en abiertas 71 · en descartadas 52 \(diferencia 19\)/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Media en abiertas 71 · en descartadas 52 \(diferencia 19\)/)).toBeInTheDocument();
     expect(screen.queryByText(/ganadas/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Aplicar la propuesta" })).toBeInTheDocument();
   });
@@ -162,10 +166,7 @@ describe("pesos propuestos en /mi-perfil", () => {
     fireEvent.click(screen.getByRole("button", { name: "¿Aplicar estos pesos a tu perfil?" }));
 
     await waitFor(() => expect(apiMutate).toHaveBeenCalled());
-    expect(apiMutate).toHaveBeenCalledWith(
-      "POST",
-      "/api/v1/pursuits/weights-proposal/apply?organization_id=7",
-    );
+    expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/pursuits/weights-proposal/apply?organization_id=7");
     // Dos argumentos: el cuerpo no existe. Los pesos los recalcula el backend.
     expect(apiMutate.mock.calls[0]).toHaveLength(2);
     await waitFor(() => expect(toastSuccess).toHaveBeenCalled());

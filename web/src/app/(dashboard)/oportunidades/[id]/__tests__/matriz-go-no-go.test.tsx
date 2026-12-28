@@ -29,9 +29,7 @@ import { MatrizGoNoGo } from "../_components/matriz-go-no-go";
 
 const PURSUIT = { id: 9 } as Pursuit;
 
-function criterios(
-  puntuaciones: Partial<Record<string, [number, string | null]>>,
-): PuntuacionGoNoGo["criterios"] {
+function criterios(puntuaciones: Partial<Record<string, [number, string | null]>>): PuntuacionGoNoGo["criterios"] {
   const todos: [string, string, boolean][] = [
     ["encaje", "Encaje estratégico", false],
     ["capacidad", "Capacidad de ejecución", false],

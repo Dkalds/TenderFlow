@@ -13,11 +13,7 @@ import { ResumenView } from "./_components/resumen-view";
  * `?tecnologia=SAP` llega ya con sus cifras. Si la API tarda más que el
  * presupuesto del prefetch, la pantalla se comporta exactamente como antes.
  */
-export default async function ResumenPage({
-  searchParams,
-}: {
-  searchParams: Promise<SearchParamsServidor>;
-}) {
+export default async function ResumenPage({ searchParams }: { searchParams: Promise<SearchParamsServidor> }) {
   const filtros = filterParamsFromSearch(await searchParams);
   return (
     <PrefetchServidor consultas={consultasResumen(filtros)}>

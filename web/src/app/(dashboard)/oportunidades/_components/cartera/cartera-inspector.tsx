@@ -42,18 +42,16 @@ export function CarteraInspector({ contrato }: { contrato: ContratoCartera | nul
       ) : (
         <div className="space-y-4">
           <div>
-            <h3 className="text-tf-body font-semibold">
-              {contrato.titulo ?? contrato.licitacion_id}
-            </h3>
-            <p className="mt-1 truncate text-tf-micro text-muted-foreground">
+            <h3 className="text-tf-body font-semibold">{contrato.titulo ?? contrato.licitacion_id}</h3>
+            <p className="text-tf-micro text-muted-foreground mt-1 truncate">
               {contrato.organo_contratacion ?? "Órgano sin publicar"}
               {contrato.tecnologia ? ` · ${nombreTecnologia(contrato.tecnologia)}` : null}
             </p>
           </div>
 
-          <dl className="space-y-1.5 text-tf-meta">
+          <dl className="text-tf-meta space-y-1.5">
             <div className="flex items-baseline justify-between gap-3">
-              <dt className="flex-none text-muted-foreground">Fin efectivo</dt>
+              <dt className="text-muted-foreground flex-none">Fin efectivo</dt>
               <dd className="flex items-center gap-0.5 text-right">
                 <span className="tf-tnum">
                   {contrato.fecha_fin_efectiva ? fechaCorta(contrato.fecha_fin_efectiva) : EMPTY}
@@ -67,7 +65,7 @@ export function CarteraInspector({ contrato }: { contrato: ContratoCartera | nul
                 className={cn(
                   "text-right",
                   urgenciaCartera(contrato) === "vencido" || urgenciaCartera(contrato) === "pronto"
-                    ? "font-medium text-warning"
+                    ? "text-warning font-medium"
                     : null,
                 )}
               >
@@ -83,30 +81,25 @@ export function CarteraInspector({ contrato }: { contrato: ContratoCartera | nul
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-muted-foreground">Adjudicado</dt>
               <dd className="tf-tnum text-right">
-                {contrato.importe_adjudicado != null
-                  ? formatCompactCurrency(contrato.importe_adjudicado)
-                  : EMPTY}
+                {contrato.importe_adjudicado != null ? formatCompactCurrency(contrato.importe_adjudicado) : EMPTY}
               </dd>
             </div>
             <div className="flex items-baseline justify-between gap-3">
               <dt className="text-muted-foreground">Prórrogas</dt>
-              <dd className="tf-tnum text-right">
-                {formatNumber(contrato.prorrogas_aplicadas)}
-              </dd>
+              <dd className="tf-tnum text-right">{formatNumber(contrato.prorrogas_aplicadas)}</dd>
             </div>
             <div className="flex items-baseline justify-between gap-3">
-              <dt className="flex-none text-muted-foreground">Relicitación</dt>
+              <dt className="text-muted-foreground flex-none">Relicitación</dt>
               <dd className="text-right">
                 {contrato.relicitacion_desde && contrato.relicitacion_hasta ? (
                   <>
                     <span className="tf-tnum">
-                      {fechaCorta(contrato.relicitacion_desde)} –{" "}
-                      {fechaCorta(contrato.relicitacion_hasta)}
+                      {fechaCorta(contrato.relicitacion_desde)} – {fechaCorta(contrato.relicitacion_hasta)}
                     </span>
                     {/* La ventana es una estimación de dominio (6 a 3 meses
                         antes del fin) y se dice cada vez que se enseña: sin el
                         matiz se lee como una fecha publicada. */}
-                    <span className="block text-tf-micro text-muted-foreground">
+                    <span className="text-tf-micro text-muted-foreground block">
                       Estimación: 6 a 3 meses antes del fin
                     </span>
                   </>
@@ -116,7 +109,7 @@ export function CarteraInspector({ contrato }: { contrato: ContratoCartera | nul
               </dd>
             </div>
             <div className="flex items-baseline justify-between gap-3">
-              <dt className="flex-none text-muted-foreground">Expediente</dt>
+              <dt className="text-muted-foreground flex-none">Expediente</dt>
               <dd className="min-w-0 text-right">
                 {expediente ? (
                   // Al expediente en PLACSP, nunca al documento: los enlaces
@@ -125,20 +118,20 @@ export function CarteraInspector({ contrato }: { contrato: ContratoCartera | nul
                     href={expediente}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 truncate font-mono text-tf-micro hover:underline"
+                    className="text-tf-micro inline-flex items-center gap-1 truncate font-mono hover:underline"
                   >
                     {contrato.licitacion_id}
                     <ExternalLink className="h-3 w-3 flex-none" aria-hidden="true" />
                     <AvisoPestanaNueva />
                   </a>
                 ) : (
-                  <span className="truncate font-mono text-tf-micro">{contrato.licitacion_id}</span>
+                  <span className="text-tf-micro truncate font-mono">{contrato.licitacion_id}</span>
                 )}
               </dd>
             </div>
           </dl>
 
-          <div className="border-t border-divider pt-3">
+          <div className="border-divider border-t pt-3">
             <SectionTitle>Cronología del contrato</SectionTitle>
             {/* `key` por contrato: al cambiar de fila el bloque se remonta con
                 su propio estado de carga en vez de enseñar los eventos del
@@ -146,7 +139,7 @@ export function CarteraInspector({ contrato }: { contrato: ContratoCartera | nul
             <CarteraEventos key={contrato.id} carteraId={contrato.id} />
           </div>
 
-          <div className="border-t border-divider pt-3">
+          <div className="border-divider border-t pt-3">
             <SectionTitle>Renovación</SectionTitle>
             {contrato.renovacion_pursuit_id ? (
               <EnlaceIr href={`/oportunidades/${contrato.renovacion_pursuit_id}`}>

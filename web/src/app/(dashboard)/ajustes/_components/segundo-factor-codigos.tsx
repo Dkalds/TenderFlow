@@ -31,14 +31,12 @@ export function SegundoFactorCodigos({
   return (
     <Aviso tone="warning" role="alert" title="Guarda ahora tus códigos de recuperación">
       <p className="text-muted-foreground">
-        {regenerados
-          ? "Los códigos que tenías ya no valen. "
-          : "La verificación en dos pasos ya está activa. "}
+        {regenerados ? "Los códigos que tenías ya no valen. " : "La verificación en dos pasos ya está activa. "}
         Si pierdes el móvil, cada uno de estos códigos te deja entrar una vez. No se pueden volver a ver.
       </p>
       <ul aria-label="Códigos de recuperación" className="mt-2 grid grid-cols-2 gap-1 sm:grid-cols-5">
         {codigos.map((codigo) => (
-          <li key={codigo} className="rounded-md bg-muted px-2 py-1 font-mono text-tf-meta">
+          <li key={codigo} className="bg-muted text-tf-meta rounded-md px-2 py-1 font-mono">
             {codigo}
           </li>
         ))}

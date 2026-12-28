@@ -50,10 +50,7 @@ export async function GET(): Promise<Response> {
   const tramos = Math.ceil(total / SITEMAP_POR_FICHERO);
 
   // +1 por el fichero 0, que lleva las páginas estáticas y existe siempre.
-  const ficheros = Array.from(
-    { length: tramos + 1 },
-    (_, indice) => `${SITE_URL}/sitemap/${indice}.xml`,
-  );
+  const ficheros = Array.from({ length: tramos + 1 }, (_, indice) => `${SITE_URL}/sitemap/${indice}.xml`);
 
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',

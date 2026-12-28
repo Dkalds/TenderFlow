@@ -46,8 +46,7 @@ const ajusteDe = (flag: FlagOut): Ajuste => ({ enabled: flag.enabled, rollout_pc
  * no llega a nadie, así que encenderla y volver a apagarla no deja nada que
  * guardar aunque por el camino su porcentaje haya pasado de 0 a 100.
  */
-const iguales = (a: Ajuste, b: Ajuste) =>
-  a.enabled === b.enabled && (!a.enabled || a.rollout_pct === b.rollout_pct);
+const iguales = (a: Ajuste, b: Ajuste) => a.enabled === b.enabled && (!a.enabled || a.rollout_pct === b.rollout_pct);
 
 export function FeatureFlagsCard() {
   const [borrador, setBorrador] = useState<Borrador>({});
@@ -98,12 +97,7 @@ export function FeatureFlagsCard() {
           flags.length > 0 && (
             <>
               {hayCambios && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setBorrador({})}
-                  disabled={guardar.isPending}
-                >
+                <Button size="sm" variant="ghost" onClick={() => setBorrador({})} disabled={guardar.isPending}>
                   Descartar
                 </Button>
               )}
@@ -125,7 +119,7 @@ export function FeatureFlagsCard() {
       />
 
       {hayCambios && (
-        <p role="status" className="mb-3 text-tf-meta text-warning">
+        <p role="status" className="text-tf-meta text-warning mb-3">
           {cambiadas.length} {cambiadas.length === 1 ? "cambio" : "cambios"} sin guardar
         </p>
       )}
@@ -152,21 +146,17 @@ export function FeatureFlagsCard() {
           hint="Cuando la instancia declare alguno, aparecerá aquí con su interruptor."
         />
       ) : (
-        <ul className="divide-y divide-divider">
+        <ul className="divide-divider divide-y">
           {flags.map((flag) => {
             const { enabled, rollout_pct } = efectivo(flag);
             return (
               <li key={flag.flag} className="py-3 first:pt-0 last:pb-0">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 space-y-0.5">
-                    <h3 className="font-mono text-tf-body font-semibold">{flag.flag}</h3>
-                    {flag.description && (
-                      <p className="text-tf-meta text-muted-foreground">{flag.description}</p>
-                    )}
+                    <h3 className="text-tf-body font-mono font-semibold">{flag.flag}</h3>
+                    {flag.description && <p className="text-tf-meta text-muted-foreground">{flag.description}</p>}
                     {flag.updated_at && (
-                      <p className="text-tf-meta text-muted-foreground">
-                        Último cambio: {formatDate(flag.updated_at)}
-                      </p>
+                      <p className="text-tf-meta text-muted-foreground">Último cambio: {formatDate(flag.updated_at)}</p>
                     )}
                   </div>
                   <div className="flex flex-none items-center gap-3">
@@ -182,7 +172,7 @@ export function FeatureFlagsCard() {
                 </div>
                 {enabled && (
                   <div className="mt-3 flex items-center gap-4">
-                    <span className="tf-tnum whitespace-nowrap text-tf-meta text-muted-foreground">
+                    <span className="tf-tnum text-tf-meta text-muted-foreground whitespace-nowrap">
                       Despliegue: {rollout_pct} %
                     </span>
                     <Slider

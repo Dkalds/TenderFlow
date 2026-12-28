@@ -58,7 +58,9 @@ test("desde la ficha del pliego se abre la página con la cita resaltada en dos 
     route.fulfill({
       json: {
         id_externo: ID,
-        items: [{ id: 7, tipo: "legal", uri: "https://placsp.example/pcap.pdf", filename: "PCAP.pdf", status: "extracted" }],
+        items: [
+          { id: 7, tipo: "legal", uri: "https://placsp.example/pcap.pdf", filename: "PCAP.pdf", status: "extracted" },
+        ],
       },
     }),
   );

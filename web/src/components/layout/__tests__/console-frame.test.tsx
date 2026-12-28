@@ -33,9 +33,7 @@ vi.mock("@/components/layout/scope-bar", () => ({
   ScopeBar: () => <div data-testid="scope-bar" />,
 }));
 vi.mock("@/components/layout/dashboard-shell", () => ({
-  DashboardShell: ({ children }: { children: React.ReactNode }) => (
-    <main data-testid="shell">{children}</main>
-  ),
+  DashboardShell: ({ children }: { children: React.ReactNode }) => <main data-testid="shell">{children}</main>,
 }));
 
 afterEach(() => {
@@ -126,7 +124,6 @@ describe("ConsoleFrame — móvil", () => {
     expect(barra.parentElement).toBe(columna.parentElement);
     expect(columna.compareDocumentPosition(barra) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
-
 });
 
 describe("ConsoleFrame — alto", () => {

@@ -24,7 +24,7 @@ export function SelectorOrganizacion() {
       onValueChange={(value) => setActiveOrganizationId(value === "personal" ? null : Number(value))}
       disabled={organizations.isLoading || !organizations.data?.length}
     >
-      <SelectTrigger className="h-8 text-tf-meta font-medium" aria-label="Organización activa">
+      <SelectTrigger className="text-tf-meta h-8 font-medium" aria-label="Organización activa">
         <SelectValue placeholder="Organización personal" />
       </SelectTrigger>
       <SelectContent>

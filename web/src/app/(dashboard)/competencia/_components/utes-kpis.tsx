@@ -31,12 +31,12 @@ function BarrasImporteMedio({ barras }: { barras: BarraImporteMedio[] }) {
     <dl className="space-y-1.5">
       {barras.map((barra) => (
         <div key={barra.clave} className="flex items-center gap-2">
-          <dt className="w-20 flex-none text-tf-meta font-medium">{barra.etiqueta}</dt>
+          <dt className="text-tf-meta w-20 flex-none font-medium">{barra.etiqueta}</dt>
           <dd className="flex min-w-0 flex-1 items-center gap-2">
             <BarraPct pct={barra.pct} color={COLOR_BARRA[barra.clave]} className="h-3.5 min-w-0 flex-1 rounded-sm" />
             <span
               className={cn(
-                "tf-tnum w-24 flex-none text-right text-tf-body",
+                "tf-tnum text-tf-body w-24 flex-none text-right",
                 barra.clave === "ute" ? "font-semibold" : "font-medium",
               )}
             >
@@ -73,9 +73,13 @@ export function UtesKpis({
         hint={solitario ? `frente a ${formatCurrency(solitario.importe_total)} en solitario` : undefined}
         loading={isLoading}
       />
-      <div data-slot="stat-cell" className="col-span-2 min-w-0 bg-card px-3.5 py-2.5">
+      <div data-slot="stat-cell" className="bg-card col-span-2 min-w-0 px-3.5 py-2.5">
         <div className={cn("mb-2", ROTULO_DATO)}>Importe medio por contrato</div>
-        {isLoading ? <Skeleton className="h-9 w-full rounded-sm" /> : <BarrasImporteMedio barras={barrasImporteMedio(kpis)} />}
+        {isLoading ? (
+          <Skeleton className="h-9 w-full rounded-sm" />
+        ) : (
+          <BarrasImporteMedio barras={barrasImporteMedio(kpis)} />
+        )}
       </div>
     </StatStrip>
   );

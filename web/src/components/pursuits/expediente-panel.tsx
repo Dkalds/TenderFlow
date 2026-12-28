@@ -28,7 +28,15 @@ import { CambiosPliego } from "@/components/pliego/cambios-pliego";
 import { ResolucionesBlock } from "@/components/resoluciones-block";
 import { TecnologiasBlock } from "@/components/tecnologias-block";
 import { SociosUte } from "@/components/competitors/socios-ute";
-import { EnlaceIr, Fact, Panel, PanelError, PanelLoading, REJILLA_DATOS, SectionTitle } from "@/components/console/panel";
+import {
+  EnlaceIr,
+  Fact,
+  Panel,
+  PanelError,
+  PanelLoading,
+  REJILLA_DATOS,
+  SectionTitle,
+} from "@/components/console/panel";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useLicitacion } from "@/hooks/use-licitacion";
@@ -107,7 +115,7 @@ export function ExpedientePanel({ licitacionId }: { licitacionId: string }) {
           {l.descripcion && !esResumenDeMetadatos(l.descripcion) && (
             <div className="mt-4">
               <SectionTitle>Descripción</SectionTitle>
-              <p className="text-muted-foreground whitespace-pre-wrap text-tf-body leading-relaxed text-pretty">
+              <p className="text-muted-foreground text-tf-body leading-relaxed text-pretty whitespace-pre-wrap">
                 {l.descripcion}
               </p>
             </div>
@@ -119,7 +127,7 @@ export function ExpedientePanel({ licitacionId }: { licitacionId: string }) {
                 href={anuncio}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-tf-body font-medium"
+                className="text-tf-body inline-flex items-center gap-1.5 font-medium"
               >
                 {fuenteLinkLabel(l.fuente, anuncio)}
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />

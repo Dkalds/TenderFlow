@@ -61,22 +61,20 @@ function FilaSegmento({
         aria-pressed={elegido}
         onClick={onElegir}
         className={cn(
-          "w-full rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted/60",
+          "hover:bg-muted/60 w-full rounded-md px-2 py-1.5 text-left transition-colors",
           elegido && "bg-primary-selected",
         )}
       >
         <span className="flex min-w-0 items-baseline justify-between gap-3">
-          <span className={cn("min-w-0 truncate text-tf-body font-medium", elegido && "text-primary")}>
-            {nombre}
-          </span>
-          <span className="tf-tnum shrink-0 text-tf-body font-semibold">
+          <span className={cn("text-tf-body min-w-0 truncate font-medium", elegido && "text-primary")}>{nombre}</span>
+          <span className="tf-tnum text-tf-body shrink-0 font-semibold">
             {/* Agrupado siempre: es una columna de cifras que se comparan, y
                 `es-ES` dejaría «8347» junto a «12.500». */}
             {item.hhi == null ? EMPTY : formatNumber(Math.round(item.hhi), "es-ES", { agruparSiempre: true })}
           </span>
         </span>
         {item.hhi != null && <ReglaHhi hhi={item.hhi} compacta />}
-        <span className="mt-0.5 flex flex-wrap justify-between gap-x-3 text-tf-meta text-muted-foreground">
+        <span className="text-tf-meta text-muted-foreground mt-0.5 flex flex-wrap justify-between gap-x-3">
           <span>{item.hhi == null ? "Sin índice" : etiquetaHhi(item.hhi)}</span>
           <span className="tf-tnum">
             {formatNumber(item.empresas)} empresas · {formatNumber(item.contratos)} contratos ·{" "}
@@ -112,7 +110,13 @@ export function CompetidoresSegmentos() {
         actions={
           <span className="flex items-center gap-1.5">
             <GlosarioHint termino="hhi" />
-            <Segmented aria-label="Segmentar por" size="xs" value={por} onChange={cambiarCorte} options={OPCIONES_SEGMENTO} />
+            <Segmented
+              aria-label="Segmentar por"
+              size="xs"
+              value={por}
+              onChange={cambiarCorte}
+              options={OPCIONES_SEGMENTO}
+            />
           </span>
         }
         className="flex-wrap"
@@ -139,7 +143,13 @@ export function CompetidoresSegmentos() {
               {formatNumber(items.length)} segmentos con {formatNumber(MIN_CONTRATOS_HHI)} contratos o más. Elige uno
               para ver quién se lo reparte y a qué baja.
             </p>
-            <Segmented aria-label="Ordenar segmentos" size="xs" value={orden} onChange={setOrden} options={OPCIONES_ORDEN} />
+            <Segmented
+              aria-label="Ordenar segmentos"
+              size="xs"
+              value={orden}
+              onChange={setOrden}
+              options={OPCIONES_ORDEN}
+            />
           </div>
           <ul aria-label="Segmentos por concentración" className="grid gap-x-4 gap-y-1 md:grid-cols-2">
             {visibles.map((item) => (
@@ -153,8 +163,8 @@ export function CompetidoresSegmentos() {
             ))}
           </ul>
           {abierto && (
-            <div className="border-t border-divider pt-3">
-              <p className="mb-2 text-tf-body font-semibold">{nombreSegmento(por, abierto.segmento)}</p>
+            <div className="border-divider border-t pt-3">
+              <p className="text-tf-body mb-2 font-semibold">{nombreSegmento(por, abierto.segmento)}</p>
               <DetalleSegmento por={por} item={abierto} />
             </div>
           )}

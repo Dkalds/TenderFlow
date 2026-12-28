@@ -29,9 +29,7 @@ export function fechaCorta(iso: string): string {
   return MES.format(new Date(Date.UTC(y, m - 1, d, 12)));
 }
 
-export function textoAdjudicacion(
-  prevista: AdjudicacionPrevista | null | undefined,
-): TextoAdjudicacion {
+export function textoAdjudicacion(prevista: AdjudicacionPrevista | null | undefined): TextoAdjudicacion {
   if (!prevista) {
     return {
       valor: "Sin estimación",

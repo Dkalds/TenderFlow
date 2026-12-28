@@ -38,7 +38,7 @@ function TarjetaCifra({ tarjeta, enlace }: { tarjeta: Tarjeta; enlace?: EnlaceTa
   const comparacion = lineaComparacion(tarjeta);
   const tono = tonoDelta(tarjeta);
   return (
-    <li className="flex min-w-0 flex-col gap-1 bg-card px-3.5 py-3">
+    <li className="bg-card flex min-w-0 flex-col gap-1 px-3.5 py-3">
       <h3 className={ROTULO_DATO}>{tarjeta.etiqueta}</h3>
       {cifra != null ? (
         <p className="tf-tnum text-tf-title font-semibold">{cifra}</p>
@@ -46,9 +46,7 @@ function TarjetaCifra({ tarjeta, enlace }: { tarjeta: Tarjeta; enlace?: EnlaceTa
         <p className="text-tf-body font-medium">Sin base</p>
       )}
       {comparacion ? (
-        <p className={cn("tf-tnum text-tf-meta", tono ? TONO_DELTA[tono] : "text-muted-foreground")}>
-          {comparacion}
-        </p>
+        <p className={cn("tf-tnum text-tf-meta", tono ? TONO_DELTA[tono] : "text-muted-foreground")}>{comparacion}</p>
       ) : null}
       {tarjeta.nota ? <p className="text-tf-meta text-muted-foreground">{tarjeta.nota}</p> : null}
       {enlace ? (
@@ -56,13 +54,13 @@ function TarjetaCifra({ tarjeta, enlace }: { tarjeta: Tarjeta; enlace?: EnlaceTa
           {enlace.texto}
         </EnlaceIr>
       ) : null}
-      <div className="mt-auto pt-1 text-tf-micro text-muted-foreground">
+      <div className="text-tf-micro text-muted-foreground mt-auto pt-1">
         <span className="tf-tnum">
           n = {formatNumber(tarjeta.n ?? 0)}
           {(tarjeta.n_minimo ?? 1) > 1 ? ` (mínimo ${tarjeta.n_minimo})` : ""}
         </span>
         <details className="mt-1">
-          <summary className="cursor-pointer select-none hover:text-foreground">Cómo se calcula</summary>
+          <summary className="hover:text-foreground cursor-pointer select-none">Cómo se calcula</summary>
           <p className="mt-1 leading-relaxed">{tarjeta.universo}</p>
         </details>
       </div>

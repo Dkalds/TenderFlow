@@ -38,8 +38,8 @@ const MEDIDAS: Record<MedidaDuelo, { rotulo: string; formato: (valor: number) =>
 };
 
 function Cifra({ valor, formato, mayor }: { valor: number | null; formato: (v: number) => string; mayor: boolean }) {
-  if (valor == null) return <span className="w-20 shrink-0 text-tf-meta text-muted-foreground">sin dato</span>;
-  return <span className={cn("tf-tnum w-20 shrink-0 text-tf-meta", mayor && "font-semibold")}>{formato(valor)}</span>;
+  if (valor == null) return <span className="text-tf-meta text-muted-foreground w-20 shrink-0">sin dato</span>;
+  return <span className={cn("tf-tnum text-tf-meta w-20 shrink-0", mayor && "font-semibold")}>{formato(valor)}</span>;
 }
 
 export function CompetidoresDuelo({
@@ -105,7 +105,7 @@ export function CompetidoresDuelo({
                     <Ala pct={fila.pctA} lado="izquierda" color={CHART_SERIES[0]} />
                   </div>
                 </TableCell>
-                <TableCell className="text-center text-tf-meta text-muted-foreground">{rotulo}</TableCell>
+                <TableCell className="text-tf-meta text-muted-foreground text-center">{rotulo}</TableCell>
                 <TableCell>
                   <div className="flex items-center gap-2">
                     <Ala pct={fila.pctB} lado="derecha" color={CHART_SERIES[1]} />

@@ -194,10 +194,7 @@ describe("SpaceShell", () => {
     // si alguien añade una vista y no actualiza esto, el fallo lo dice.
     expect(tabs).toHaveLength(SPACE_VIEWS.mercado.length);
     expect(screen.getByRole("tab", { name: "Órganos" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Calendario" })).toHaveAttribute(
-      "aria-selected",
-      "false",
-    );
+    expect(screen.getByRole("tab", { name: "Calendario" })).toHaveAttribute("aria-selected", "false");
   });
 
   it("emite la vista pulsada", () => {
@@ -268,7 +265,7 @@ describe("SpaceShell", () => {
         <p>contenido</p>
       </SpaceShell>,
     );
-    const cuerpo = () => container.querySelector("[data-slot=\"space-shell-cuerpo\"]")!;
+    const cuerpo = () => container.querySelector('[data-slot="space-shell-cuerpo"]')!;
     expect(cuerpo()).toHaveClass("overflow-hidden");
 
     rerender(
@@ -289,7 +286,7 @@ describe("SpaceShell", () => {
         <p>contenido</p>
       </SpaceShell>,
     );
-    const cuerpo = () => container.querySelector("[data-slot=\"space-shell-cuerpo\"]")!;
+    const cuerpo = () => container.querySelector('[data-slot="space-shell-cuerpo"]')!;
     expect(cuerpo()).toHaveClass("relative");
 
     rerender(
@@ -311,7 +308,7 @@ describe("SpaceShell", () => {
     expect(container.querySelector("header")).not.toHaveClass("border-b");
     expect(container.querySelector("[data-scroll-edge]")).toHaveAttribute("data-scroll-edge", "off");
     // El centinela mide el cuerpo, que es quien scrollea en estas pantallas.
-    const cuerpo = container.querySelector("[data-slot=\"space-shell-cuerpo\"]")!;
+    const cuerpo = container.querySelector('[data-slot="space-shell-cuerpo"]')!;
     expect(cuerpo.firstElementChild).toHaveAttribute("data-scroll-edge-sentinel");
   });
 

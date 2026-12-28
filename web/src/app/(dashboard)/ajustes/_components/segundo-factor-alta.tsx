@@ -55,10 +55,10 @@ export function SegundoFactorAlta({
   return (
     <Panel>
       <PanelTitle title="Activar la verificación en dos pasos" />
-      <ol className="space-y-4 text-tf-body">
+      <ol className="text-tf-body space-y-4">
         <li>
           <p className="font-medium">1. Añade TenderFlow a tu app de autenticación</p>
-          <p className="mt-1 text-tf-meta text-muted-foreground">
+          <p className="text-tf-meta text-muted-foreground mt-1">
             <span className="max-md:hidden">Escanea este código con la app. Si no puedes, elige</span>
             <span className="md:hidden">Abre la app con el botón de abajo, o elige en ella</span> añadir una cuenta con
             clave de configuración y escribe la clave. Es basada en tiempo y de seis cifras.
@@ -71,11 +71,11 @@ export function SegundoFactorAlta({
               size={176}
               marginSize={4}
               title="Código QR para tu app de autenticación"
-              className="mt-3 rounded-md border border-divider max-md:hidden"
+              className="border-divider mt-3 rounded-md border max-md:hidden"
             />
           )}
           {secreto ? (
-            <code className="mt-2 block rounded-md bg-muted p-2 font-mono text-tf-body break-all">
+            <code className="bg-muted text-tf-body mt-2 block rounded-md p-2 font-mono break-all">
               {agruparSecreto(secreto)}
             </code>
           ) : (

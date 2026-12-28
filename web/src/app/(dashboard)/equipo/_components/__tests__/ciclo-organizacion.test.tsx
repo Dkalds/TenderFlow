@@ -29,7 +29,14 @@ const ACME: Organization = {
 const MIEMBROS = [
   { organization_id: 7, user_id: 1, role: "owner", status: "active", display_name: "Dora", email: "dora@example.com" },
   { organization_id: 7, user_id: 2, role: "admin", status: "active", display_name: "Sara", email: "sara@example.com" },
-  { organization_id: 7, user_id: 3, role: "member", status: "revoked", display_name: "Rita", email: "rita@example.com" },
+  {
+    organization_id: 7,
+    user_id: 3,
+    role: "member",
+    status: "revoked",
+    display_name: "Rita",
+    email: "rita@example.com",
+  },
 ].map((m) => ({ ...m, created_at: "2026-01-01", updated_at: "2026-01-01" }));
 
 type Respuesta = { status: number; body: unknown };
@@ -120,7 +127,9 @@ describe("Salir", () => {
   it("si la API se niega, enseña su motivo en el diálogo", async () => {
     respuestas["POST /api/v1/organizations/7/leave"] = {
       status: 409,
-      body: { detail: "Eres el propietario: traspasa la propiedad a otro miembro antes de salir, o borra la organización." },
+      body: {
+        detail: "Eres el propietario: traspasa la propiedad a otro miembro antes de salir, o borra la organización.",
+      },
     };
     renderCiclo({ ...ACME, role: "admin" });
     fireEvent.click(screen.getByRole("button", { name: /Salir de Acme Consultores/ }));
@@ -136,7 +145,9 @@ describe("Traspasar", () => {
   it("solo ofrece miembros activos que no son quien mira, y confirma antes", async () => {
     renderCiclo();
     const selector = await screen.findByLabelText("Nuevo propietario");
-    const opciones = within(selector).getAllByRole("option").map((o) => o.textContent);
+    const opciones = within(selector)
+      .getAllByRole("option")
+      .map((o) => o.textContent);
     expect(opciones).toEqual(["Elige a alguien", "Sara · sara@example.com"]);
 
     fireEvent.change(selector, { target: { value: "2" } });

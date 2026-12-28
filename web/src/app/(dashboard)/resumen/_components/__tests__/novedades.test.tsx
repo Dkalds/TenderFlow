@@ -15,10 +15,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 const h = vi.hoisted(() => ({
   params: {} as Record<string, string>,
   timeline: [] as Record<string, unknown>[],
-  novedades: { count: 0, sample: [], desde: "2026-09-29T08:15:00+00:00" } as Record<
-    string,
-    unknown
-  >,
+  novedades: { count: 0, sample: [], desde: "2026-09-29T08:15:00+00:00" } as Record<string, unknown>,
 }));
 
 const fetchWithAuth = vi.hoisted(() =>

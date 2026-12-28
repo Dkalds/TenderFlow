@@ -78,10 +78,7 @@ export function useAddWatchlistItem() {
       }),
     onMutate: async (idExterno: string) => {
       const previous = await cancelAndSnapshot(qc);
-      qc.setQueryData<WatchlistItem[]>(WATCHLIST_ITEMS_KEY, (old) => [
-        buildOptimisticItem(idExterno),
-        ...(old ?? []),
-      ]);
+      qc.setQueryData<WatchlistItem[]>(WATCHLIST_ITEMS_KEY, (old) => [buildOptimisticItem(idExterno), ...(old ?? [])]);
       return { previous };
     },
     meta: { errorTitle: "No se pudo añadir a favoritos" },
@@ -95,9 +92,7 @@ export function useAddWatchlistItem() {
     // fila a medias. Por eso se fusiona en vez de reemplazar.
     onSuccess: (created: WatchlistFavoriteCreated, idExterno: string) => {
       qc.setQueryData<WatchlistItem[]>(WATCHLIST_ITEMS_KEY, (old) =>
-        (old ?? []).map((item) =>
-          item.id_externo === idExterno && item.id < 0 ? { ...item, ...created } : item,
-        ),
+        (old ?? []).map((item) => (item.id_externo === idExterno && item.id < 0 ? { ...item, ...created } : item)),
       );
       // El `id_externo` NO viaja al evento: identifica la licitación y, con
       // ella, el negocio del cliente. Lo que se mide es que alguien decidió
@@ -182,7 +177,9 @@ export function useSetWatchlistNota() {
     meta: {
       errorTitle: "No se pudo guardar la nota",
       errorDescription: (error: unknown) =>
-        error instanceof ApiError && error.status === 404 ? "Solo puedes anotar los favoritos que sigues tú" : undefined,
+        error instanceof ApiError && error.status === 404
+          ? "Solo puedes anotar los favoritos que sigues tú"
+          : undefined,
     },
     onError: (_error, _input, ctx) => {
       qc.setQueryData(WATCHLIST_ITEMS_KEY, ctx?.previous);

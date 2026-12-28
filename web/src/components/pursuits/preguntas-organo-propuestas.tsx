@@ -44,7 +44,7 @@ export function PlazoPreguntas({ datos, onVerPagina }: { datos: PreguntasOrgano;
           {" "}
           <button
             type="button"
-            className="rounded-sm text-primary underline-offset-4 hover:underline"
+            className="text-primary rounded-sm underline-offset-4 hover:underline"
             onClick={() => onVerPagina(cita, "Documento del pliego")}
           >
             Ver la página {cita.page_number}
@@ -81,12 +81,12 @@ export function PropuestasPreguntas({
   return (
     <section aria-label="Lo que no cuadra en el pliego">
       <h5 className={cn("mb-1.5", ROTULO_DATO)}>Lo que no cuadra en el pliego</h5>
-      <ul className="divide-y divide-divider">
+      <ul className="divide-divider divide-y">
         {propuestas.map((propuesta) => (
           <li key={propuesta.clave} className="space-y-2 py-3 first:pt-0 last:pb-0">
             <p className="text-tf-body font-medium">{propuesta.titulo}</p>
             <CitasDuda citas={propuesta.citas} onVerPagina={onVerPagina} />
-            <p className="max-w-[75ch] text-tf-body break-words">
+            <p className="text-tf-body max-w-[75ch] break-words">
               <span className="text-muted-foreground">Pregunta propuesta: </span>
               {propuesta.texto}
             </p>

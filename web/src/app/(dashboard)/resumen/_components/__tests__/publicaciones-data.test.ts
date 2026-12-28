@@ -10,9 +10,7 @@ describe("tramosFinDeSemana", () => {
   });
 
   it("keeps two weekends apart, and a weekend whose Sunday has no bar is just the Saturday", () => {
-    expect(
-      tramosFinDeSemana(["2026-10-09", "2026-10-10", "2026-10-12", "2026-10-17", "2026-10-18"]),
-    ).toEqual([
+    expect(tramosFinDeSemana(["2026-10-09", "2026-10-10", "2026-10-12", "2026-10-17", "2026-10-18"])).toEqual([
       { desde: "2026-10-10", hasta: "2026-10-10" },
       { desde: "2026-10-17", hasta: "2026-10-18" },
     ]);

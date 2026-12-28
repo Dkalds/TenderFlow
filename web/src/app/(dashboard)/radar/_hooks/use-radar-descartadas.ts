@@ -24,11 +24,7 @@ export interface ConfirmacionRestaurar {
   confirmar: () => void;
 }
 
-export function useRadarDescartadas(
-  dismissedIds: readonly string[],
-  visible: boolean,
-  restore: (id: string) => void,
-) {
+export function useRadarDescartadas(dismissedIds: readonly string[], visible: boolean, restore: (id: string) => void) {
   // Confirmadas, con los DELETE a la espera de que se cierre el aviso: ya no se
   // cuentan ni se pintan.
   const [porRestaurar, setPorRestaurar] = React.useState<ReadonlySet<string>>(new Set());
@@ -52,8 +48,7 @@ export function useRadarDescartadas(
     if (!ids.length) return;
     const lote = new Set(ids);
     setPorRestaurar((previo) => new Set([...previo, ...ids]));
-    const sacarDelLote = () =>
-      setPorRestaurar((previo) => new Set([...previo].filter((id) => !lote.has(id))));
+    const sacarDelLote = () => setPorRestaurar((previo) => new Set([...previo].filter((id) => !lote.has(id))));
     let resuelto = false;
     const escribir = () => {
       if (resuelto) return;

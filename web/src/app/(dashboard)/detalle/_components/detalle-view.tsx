@@ -59,27 +59,18 @@ const DetalleFichaCompleta = dynamic(() =>
 );
 // El comparador solo existe con dos filas seleccionadas y tras pulsar
 // «Comparar»: su diálogo (Radix Dialog) y sus tablas llegan entonces.
-const DetalleComparador = dynamic(() =>
-  import("./detalle-comparador").then((modulo) => modulo.DetalleComparador),
-);
+const DetalleComparador = dynamic(() => import("./detalle-comparador").then((modulo) => modulo.DetalleComparador));
 // La barra de selección solo existe con filas marcadas. Exportar desde ella
 // importa el mismo módulo, que para entonces ya está descargado.
-const DetalleSeleccion = dynamic(
-  () => import("./detalle-seleccion").then((modulo) => modulo.DetalleSeleccion),
-  { ssr: false },
-);
+const DetalleSeleccion = dynamic(() => import("./detalle-seleccion").then((modulo) => modulo.DetalleSeleccion), {
+  ssr: false,
+});
 // La franja de triaje solo existe al llegar desde un enlace del resumen diario.
-const TriajeResumen = dynamic(
-  () => import("./triaje-resumen").then((modulo) => modulo.TriajeResumen),
-  { ssr: false },
-);
+const TriajeResumen = dynamic(() => import("./triaje-resumen").then((modulo) => modulo.TriajeResumen), { ssr: false });
 
 export function DetalleView() {
   const { q, ccaas, setCcaas, tecnologias, setTecnologias, resetFilters } = useFilters();
-  const toggleCcaa = useCallback(
-    (ccaa: string) => setCcaas(toggleValue(ccaa, ccaas)),
-    [ccaas, setCcaas],
-  );
+  const toggleCcaa = useCallback((ccaa: string) => setCcaas(toggleValue(ccaa, ccaas)), [ccaas, setCcaas]);
   const toggleTecnologia = useCallback(
     (tec: string) => setTecnologias(toggleValue(tec, tecnologias)),
     [tecnologias, setTecnologias],
@@ -180,9 +171,7 @@ export function DetalleView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {intencion && detailId && (
-        <TriajeResumen idExterno={detailId} intencion={intencion} onCerrar={cerrarTriaje} />
-      )}
+      {intencion && detailId && <TriajeResumen idExterno={detailId} intencion={intencion} onCerrar={cerrarTriaje} />}
       <div className="flex min-h-0 flex-1">
         {ficha.activa && detailId ? (
           <DetalleFichaCompleta
@@ -199,7 +188,7 @@ export function DetalleView() {
           />
         ) : (
           <>
-            <section className="flex min-w-0 flex-1 flex-col border-r border-divider">
+            <section className="border-divider flex min-w-0 flex-1 flex-col border-r">
               <DetalleBarra
                 cierreLabel={cierre.label}
                 onClearCierre={() => {
@@ -275,7 +264,9 @@ export function DetalleView() {
           todasLaPagina={filas.allPageSelected}
           onAlternarPagina={filas.toggleAllPage}
           onComparar={() => setShowComparator(true)}
-          onExportar={() => void import("./detalle-seleccion").then((modulo) => modulo.descargarSeleccion(selectedItems))}
+          onExportar={() =>
+            void import("./detalle-seleccion").then((modulo) => modulo.descargarSeleccion(selectedItems))
+          }
           onSeguir={() => {
             selectedItems.forEach((row) => favoritos.seguir(row.id_externo));
             setRowSelection({});

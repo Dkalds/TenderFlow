@@ -8,12 +8,7 @@
  */
 import { describe, it, expect } from "vitest";
 
-import {
-  drillDownExtraParams,
-  drillDownIds,
-  filterBySearch,
-  sortCompetitors,
-} from "../_hooks/competidores-tabla";
+import { drillDownExtraParams, drillDownIds, filterBySearch, sortCompetitors } from "../_hooks/competidores-tabla";
 
 import { ACME, BETA, GAMMA, competitor } from "./competidores-fixtures";
 
@@ -58,17 +53,9 @@ describe("filterBySearch", () => {
 describe("sortCompetitors", () => {
   it("ordena texto por locale y respeta el sentido", () => {
     const asc = sortCompetitors([GAMMA, ACME, BETA], "nombre", "asc");
-    expect(asc.map((c) => c.nombre)).toEqual([
-      "Acme Sistemas",
-      "Beta Consulting",
-      "Gamma Redes",
-    ]);
+    expect(asc.map((c) => c.nombre)).toEqual(["Acme Sistemas", "Beta Consulting", "Gamma Redes"]);
     const desc = sortCompetitors([GAMMA, ACME, BETA], "nombre", "desc");
-    expect(desc.map((c) => c.nombre)).toEqual([
-      "Gamma Redes",
-      "Beta Consulting",
-      "Acme Sistemas",
-    ]);
+    expect(desc.map((c) => c.nombre)).toEqual(["Gamma Redes", "Beta Consulting", "Acme Sistemas"]);
   });
 
   it("ordena números como números", () => {

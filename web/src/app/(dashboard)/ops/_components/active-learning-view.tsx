@@ -56,12 +56,7 @@ function ActiveLearningContent() {
         <p className="text-tf-meta text-muted-foreground">
           Qué licitaciones son de TI, qué palabras las identifican y si el asistente acierta.
         </p>
-        <Segmented
-          aria-label="Apartado de Etiquetado"
-          value={apartado}
-          options={APARTADOS}
-          onChange={setApartado}
-        />
+        <Segmented aria-label="Apartado de Etiquetado" value={apartado} options={APARTADOS} onChange={setApartado} />
       </div>
 
       {apartado === "cola" && <Cola estado={estado} />}
@@ -75,12 +70,12 @@ function Cola({ estado }: { estado: ActiveLearning }) {
   return (
     <>
       <Aviso tone="info" role="note">
-        Por defecto la cola pone delante las licitaciones en las que reglas, LLM y modelo no coinciden
-        (desacuerdo) y después las etiquetas heredadas que decían «es SAP», cada una con su motivo y la propuesta
-        del LLM, que se acepta de un clic; también puedes muestrear por incertidumbre del modelo o al azar. Para
-        etiquetar a mano, marca familias y fabricantes en la lista de la tarjeta, que arranca con la propuesta del
-        LLM: la primera que marques es la principal. En la predicción del modelo, pulsar una tecnología la hace
-        principal; con Mayús pulsada, la añade o la quita.
+        Por defecto la cola pone delante las licitaciones en las que reglas, LLM y modelo no coinciden (desacuerdo) y
+        después las etiquetas heredadas que decían «es SAP», cada una con su motivo y la propuesta del LLM, que se
+        acepta de un clic; también puedes muestrear por incertidumbre del modelo o al azar. Para etiquetar a mano, marca
+        familias y fabricantes en la lista de la tarjeta, que arranca con la propuesta del LLM: la primera que marques
+        es la principal. En la predicción del modelo, pulsar una tecnología la hace principal; con Mayús pulsada, la
+        añade o la quita.
       </Aviso>
 
       <LabelingStats

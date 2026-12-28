@@ -36,7 +36,7 @@ export function FichaEstado({ licitacion: l, className }: { licitacion: Licitaci
       {/* F1.8 — «Evaluación» no dice que ya no se puede presentar. */}
       <GlosarioHint termino={l.estado ?? undefined} />
       <RecurridoBadge licitacionId={l.id_externo} />
-      <span className="truncate font-mono text-tf-micro text-muted-foreground">{l.expediente ?? l.id_externo}</span>
+      <span className="text-tf-micro text-muted-foreground truncate font-mono">{l.expediente ?? l.id_externo}</span>
     </div>
   );
 }
@@ -49,13 +49,13 @@ export function FichaOrgano({ licitacion: l, className }: { licitacion: Licitaci
   const lugar = [l.provincia, l.ccaa].filter(Boolean).join(", ");
   if (!l.organo_contratacion && !lugar) return null;
   return (
-    <p className={cn("flex flex-wrap items-baseline gap-x-1.5 text-tf-body text-muted-foreground", className)}>
+    <p className={cn("text-tf-body text-muted-foreground flex flex-wrap items-baseline gap-x-1.5", className)}>
       {/* Al perfil del órgano en Mercado: quién le gana, cuánto adjudica y
           cuándo. Es el enlace de siempre a ese perfil (`organo_q`). */}
       {l.organo_contratacion && (
         <Link
           href={`/mercado?vista=organos&organo_q=${encodeURIComponent(l.organo_contratacion)}`}
-          className="font-medium text-foreground underline decoration-divider underline-offset-2 hover:text-primary hover:decoration-primary"
+          className="text-foreground decoration-divider hover:text-primary hover:decoration-primary font-medium underline underline-offset-2"
         >
           {l.organo_contratacion}
         </Link>

@@ -50,7 +50,7 @@ const MESES_LARGOS = [
 function CeldaMeses({ meses, isLoading }: { meses: EstacionalidadPoint[]; isLoading: boolean }) {
   const pico = mesPico(meses);
   return (
-    <div data-slot="stat-cell" className="min-w-0 bg-card px-3.5 py-2.5">
+    <div data-slot="stat-cell" className="bg-card min-w-0 px-3.5 py-2.5">
       <div className="mb-1 flex items-baseline justify-between gap-2">
         <span className={ROTULO_DATO}>Cuándo se adjudica</span>
         {pico && <span className={ROTULO_DATO}>más en {MESES_LARGOS[pico.indice]}</span>}
@@ -58,7 +58,7 @@ function CeldaMeses({ meses, isLoading }: { meses: EstacionalidadPoint[]; isLoad
       {isLoading ? (
         <Skeleton className="h-12 w-full rounded-sm" />
       ) : pico == null ? (
-        <p className="py-3 text-tf-meta text-muted-foreground">Sin adjudicaciones fechadas en el ámbito.</p>
+        <p className="text-tf-meta text-muted-foreground py-3">Sin adjudicaciones fechadas en el ámbito.</p>
       ) : (
         <>
           <svg
@@ -83,7 +83,7 @@ function CeldaMeses({ meses, isLoading }: { meses: EstacionalidadPoint[]; isLoad
               );
             })}
           </svg>
-          <div aria-hidden="true" className="mt-0.5 grid grid-cols-12 text-center text-tf-micro text-muted-foreground">
+          <div aria-hidden="true" className="text-tf-micro text-muted-foreground mt-0.5 grid grid-cols-12 text-center">
             {meses.map((mes) => (
               <span key={mes.mes}>{mes.mes.charAt(0)}</span>
             ))}

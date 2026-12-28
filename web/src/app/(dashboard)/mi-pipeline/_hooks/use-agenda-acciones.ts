@@ -50,9 +50,7 @@ export function useAgendaAcciones() {
       try {
         const pursuit = await createPursuit.mutateAsync({ licitacion_id: item.licitacion_id });
         setActiveOrganizationId(pursuit.organization_id);
-        toast.success(
-          item.kind === "renovacion" ? "Renovación anticipada como oportunidad" : "Oportunidad abierta",
-        );
+        toast.success(item.kind === "renovacion" ? "Renovación anticipada como oportunidad" : "Oportunidad abierta");
         router.push(`/oportunidades/${pursuit.id}`);
       } catch {
         // El aviso lo da el global de mutaciones, con el título de arriba.
@@ -122,8 +120,7 @@ export function useAgendaAcciones() {
               description: tituloDe(item),
               action: {
                 label: "Deshacer",
-                onClick: () =>
-                  actualizarTarea.mutate({ pursuitId, taskId, estado: "pendiente" }),
+                onClick: () => actualizarTarea.mutate({ pursuitId, taskId, estado: "pendiente" }),
               },
             }),
         },
@@ -138,11 +135,7 @@ export function useAgendaAcciones() {
    * de contar en «Sin próxima acción» y la tarea gana su fila en la agenda.
    */
   const apuntarAccion = React.useCallback(
-    (
-      item: PipelineAgendaItem,
-      accion: { titulo: string; vence: string | null },
-      alGuardar?: () => void,
-    ) => {
+    (item: PipelineAgendaItem, accion: { titulo: string; vence: string | null }, alGuardar?: () => void) => {
       if (item.pursuit_id == null) return;
       crearTarea.mutate(
         { pursuitId: item.pursuit_id, titulo: accion.titulo, vence: accion.vence },
@@ -210,8 +203,7 @@ export function useAgendaAcciones() {
         router.push(destinoDe(item));
         return;
       }
-      const pursuitId =
-        item.kind === "contrato" ? (item.renovacion_pursuit_id ?? item.pursuit_id) : item.pursuit_id;
+      const pursuitId = item.kind === "contrato" ? (item.renovacion_pursuit_id ?? item.pursuit_id) : item.pursuit_id;
       if (pursuitId != null) {
         router.push(`/oportunidades/${pursuitId}`);
         return;

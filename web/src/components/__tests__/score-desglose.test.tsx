@@ -47,9 +47,7 @@ describe("ScoreDesglose · origen de la afinidad", () => {
   it("no inventa procedencia ante un valor que no conoce", () => {
     // Contrato aditivo: si el backend añade un origen nuevo, el desglose
     // calla en vez de rotularlo mal. No hace falta desplegar los dos a la vez.
-    const { container } = render(
-      <ScoreDesglose desglose={DESGLOSE} afinidadOrigen="federacion_de_gremios" />,
-    );
+    const { container } = render(<ScoreDesglose desglose={DESGLOSE} afinidadOrigen="federacion_de_gremios" />);
     expect(container.querySelector('[data-slot="afinidad-origen"]')).toBeNull();
   });
 });

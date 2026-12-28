@@ -61,15 +61,18 @@ export function TenderFlowLogo({ showText = true, boxSize = 32, className }: Ten
       <span
         // `rounded-md` (8 px) en todos los tamaños: era el radio a 30 y 32 px; a
         // 26 y 28 eran 7 px, fuera de la escala de radios de la casa.
-        className={cn("grid shrink-0 place-items-center rounded-md bg-primary text-primary-foreground", LADO_CAJA[boxSize])}
+        className={cn(
+          "bg-primary text-primary-foreground grid shrink-0 place-items-center rounded-md",
+          LADO_CAJA[boxSize],
+        )}
       >
         <TFMark size={iconSize} />
       </span>
 
       {showText && (
         <span className="min-w-0">
-          <span className="block truncate font-display text-tf-lede font-semibold">{MARCA_NOMBRE}</span>
-          <span className="block truncate text-tf-micro font-medium text-muted-foreground">Sector público</span>
+          <span className="font-display text-tf-lede block truncate font-semibold">{MARCA_NOMBRE}</span>
+          <span className="text-tf-micro text-muted-foreground block truncate font-medium">Sector público</span>
         </span>
       )}
     </span>

@@ -28,11 +28,7 @@ export function PathFases({ pursuit, className }: { pursuit: Pursuit; className?
           const hecha = indice < indiceActual;
           const actual = indice === indiceActual;
           const titulo =
-            fase.key !== "cerrada"
-              ? fase.titulo
-              : esTerminal(pursuit.status)
-                ? statusLabel(pursuit.status)
-                : "Cerrada";
+            fase.key !== "cerrada" ? fase.titulo : esTerminal(pursuit.status) ? statusLabel(pursuit.status) : "Cerrada";
           return (
             <li
               key={fase.key}
@@ -41,7 +37,7 @@ export function PathFases({ pursuit, className }: { pursuit: Pursuit; className?
                 // El chevron sale del recorte, no de un borde girado: así el
                 // texto sigue siendo texto y la casilla, una sola caja.
                 "[clip-path:polygon(0_0,calc(100%_-_10px)_0,100%_50%,calc(100%_-_10px)_100%,0_100%,10px_50%)]",
-                "flex h-8 min-w-[7.5rem] flex-1 items-center pr-2.5 text-tf-meta",
+                "text-tf-meta flex h-8 min-w-[7.5rem] flex-1 items-center pr-2.5",
                 indice === 0 ? "pl-3" : "pl-5",
                 actual
                   ? "bg-primary text-primary-foreground font-semibold"

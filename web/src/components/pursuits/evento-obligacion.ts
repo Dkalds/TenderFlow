@@ -16,9 +16,7 @@ const TITULO: Record<string, string> = {
   tarea: "Fecha puesta a la próxima revisión de una obligación",
 };
 
-export function obligacionDe(
-  evento: PursuitEvent,
-): { titulo: string; documento: string | null } | null {
+export function obligacionDe(evento: PursuitEvent): { titulo: string; documento: string | null } | null {
   if (evento.event_type !== "obligacion_contrato") return null;
   const payload = evento.payload as Record<string, unknown> | undefined;
   const contenido = payload?.contenido as Record<string, unknown> | null | undefined;

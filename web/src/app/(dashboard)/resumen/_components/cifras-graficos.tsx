@@ -31,28 +31,20 @@ const RELLENO_PUNTO: Record<TonoPuntos, string> = {
  * «diecisiete» antes de leer la cifra, y con cero deja el carril vacío en vez
  * de desaparecer, para que las celdas vecinas no salten.
  */
-export function PuntosUnidad({
-  n,
-  tono = "primary",
-  className,
-}: {
-  n: number;
-  tono?: TonoPuntos;
-  className?: string;
-}) {
+export function PuntosUnidad({ n, tono = "primary", className }: { n: number; tono?: TonoPuntos; className?: string }) {
   const visibles = Math.max(0, Math.min(n, TOPE_PUNTOS));
   const resto = n - visibles;
   return (
     <span aria-hidden="true" className={cn("flex h-2 items-center gap-0.5", className)}>
       {visibles === 0 ? (
-        <span className="h-px w-full bg-divider" />
+        <span className="bg-divider h-px w-full" />
       ) : (
         Array.from({ length: visibles }, (_, indice) => (
           <span key={indice} className={cn("h-2 w-2 flex-none rounded-sm", RELLENO_PUNTO[tono])} />
         ))
       )}
       {resto > 0 && (
-        <span className="tf-tnum ml-1 text-tf-micro font-medium text-muted-foreground">+{formatNumber(resto)}</span>
+        <span className="tf-tnum text-tf-micro text-muted-foreground ml-1 font-medium">+{formatNumber(resto)}</span>
       )}
     </span>
   );
@@ -93,7 +85,7 @@ export function RelojCierre({ horas, className }: { horas: readonly number[]; cl
           />
         ))}
       </svg>
-      <div className="mt-0.5 flex justify-between text-tf-micro text-muted-foreground">
+      <div className="text-tf-micro text-muted-foreground mt-0.5 flex justify-between">
         <span>Ahora</span>
         <span>24 h</span>
         <span>48 h</span>
@@ -124,7 +116,7 @@ export function Proporcion({
   return (
     <span className={cn("flex items-center gap-2", className)}>
       <BarraPct pct={pct} className="min-w-0 flex-1" />
-      <span className="tf-tnum flex-none text-tf-micro text-muted-foreground">
+      <span className="tf-tnum text-tf-micro text-muted-foreground flex-none">
         {parte > 0 && pct < 0.1 ? "<0,1%" : formatPercent(pct)} {de}
       </span>
     </span>

@@ -1,9 +1,9 @@
-"use client"
+"use client";
 
-import * as React from "react"
-import { Slot } from "@radix-ui/react-slot"
-import { cva, type VariantProps } from "class-variance-authority"
-import { cn } from "@/lib/utils"
+import * as React from "react";
+import { Slot } from "@radix-ui/react-slot";
+import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "@/lib/utils";
 
 /**
  * Botón de la app. Plano (sin la sombra de shadcn: la elevación es de las capas
@@ -58,10 +58,10 @@ const variantesBoton = cva(
       variant: "default",
       size: "default",
     },
-  }
-)
+  },
+);
 
-type ButtonVariantProps = VariantProps<typeof variantesBoton>
+type ButtonVariantProps = VariantProps<typeof variantesBoton>;
 
 /**
  * Clases de un botón, para lo que no puede ser un `Button` (el disparador de un
@@ -69,13 +69,11 @@ type ButtonVariantProps = VariantProps<typeof variantesBoton>
  * tamaño de letra base.
  */
 function buttonVariants(props?: Parameters<typeof variantesBoton>[0]): string {
-  return cn(variantesBoton(props))
+  return cn(variantesBoton(props));
 }
 
-export interface ButtonProps
-  extends React.ComponentProps<"button">,
-    ButtonVariantProps {
-  asChild?: boolean
+export interface ButtonProps extends React.ComponentProps<"button">, ButtonVariantProps {
+  asChild?: boolean;
 }
 
 function Button({ className, variant, size, asChild = false, ...props }: ButtonProps) {
@@ -83,9 +81,9 @@ function Button({ className, variant, size, asChild = false, ...props }: ButtonP
   // Next `<Link>`) instead of wrapping it in a real `<button>`, which
   // produces invalid `<button><a>...` nesting and breaks link semantics
   // (right-click "open in new tab", screen reader link role, etc.).
-  const Comp = asChild ? Slot : "button"
-  return <Comp className={buttonVariants({ variant, size, className })} {...props} />
+  const Comp = asChild ? Slot : "button";
+  return <Comp className={buttonVariants({ variant, size, className })} {...props} />;
 }
 
-export { Button, buttonVariants }
-export type { ButtonVariantProps }
+export { Button, buttonVariants };
+export type { ButtonVariantProps };

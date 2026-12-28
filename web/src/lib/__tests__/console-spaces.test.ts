@@ -35,9 +35,7 @@ describe("CONSOLE_SPACES", () => {
     // ruta heredada la reclaman dos, porque el redirect ganador sería el del
     // orden de declaración.
     expect(CONSOLE_SPACES.length).toBeGreaterThan(0);
-    const absorbed = CONSOLE_SPACES.flatMap((space) => space.views ?? []).filter(
-      (view) => view.from,
-    );
+    const absorbed = CONSOLE_SPACES.flatMap((space) => space.views ?? []).filter((view) => view.from);
     expect(new Set(absorbed.map((view) => view.from)).size).toBe(absorbed.length);
   });
 
@@ -85,7 +83,8 @@ describe("CONSOLE_SPACES", () => {
   it("describe cada espacio por el trabajo que resuelve, no por cómo está hecho", () => {
     // Las descripciones se ven junto al título, en el tooltip del rail y en la
     // paleta: sin jerga de implementación ni roles en inglés.
-    const jerga = /backend|endpoint|servidor|corpus|sem[aá]ntic|tabla de|inspector|cortes|owner|admin\b|keyword|scoring/i;
+    const jerga =
+      /backend|endpoint|servidor|corpus|sem[aá]ntic|tabla de|inspector|cortes|owner|admin\b|keyword|scoring/i;
     for (const space of CONSOLE_SPACES) {
       expect(space.description, space.key).not.toMatch(jerga);
     }
@@ -281,9 +280,7 @@ describe("legacyRedirects frente a los espacios", () => {
   it("manda cada ruta absorbida a la vista que la sustituye", () => {
     // Derivado de las tablas, no fijado a mano: un literal aquí obliga a tocar
     // el test cada vez que un espacio absorbe una ruta.
-    const absorbidas = CONSOLE_SPACES.flatMap((space) => space.views ?? []).filter(
-      (view) => view.from,
-    );
+    const absorbidas = CONSOLE_SPACES.flatMap((space) => space.views ?? []).filter((view) => view.from);
     // Más las de las vistas que se fundieron en otra: su ruta sigue redirigiendo.
     const fusionadas = Object.values(VISTAS_FUSIONADAS)
       .flat()
@@ -310,9 +307,7 @@ describe("legacyRedirects frente a los espacios", () => {
       from: "/renovaciones",
       to: "/mercado?vista=renovaciones",
     });
-    expect(LEGACY_REDIRECTS.some((redirect) => redirect.to.startsWith("/mi-pipeline?vista=horizonte"))).toBe(
-      false,
-    );
+    expect(LEGACY_REDIRECTS.some((redirect) => redirect.to.startsWith("/mi-pipeline?vista=horizonte"))).toBe(false);
   });
 
   it("no colisiona con un espacio existente", () => {

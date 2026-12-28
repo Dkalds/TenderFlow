@@ -28,20 +28,20 @@ export function PendientesResultado({ cuadro, titulo }: { cuadro: Cuadro; titulo
         title={titulo ?? "Presentadas sin resultado"}
         hint={`${formatNumber(total)} hoy, de la más antigua a la más reciente`}
       />
-      <ul className="divide-y divide-divider-subtle text-tf-meta">
+      <ul className="divide-divider-subtle text-tf-meta divide-y">
         {muestra.map((oportunidad) => (
           <li key={oportunidad.pursuit_id} className="flex items-baseline justify-between gap-3 py-1.5">
             <Link href={`/oportunidades/${oportunidad.pursuit_id}`} className="min-w-0 truncate hover:underline">
               {oportunidad.titulo ?? oportunidad.licitacion_id}
             </Link>
-            <span className="tf-tnum flex-none text-tf-micro text-muted-foreground">
+            <span className="tf-tnum text-tf-micro text-muted-foreground flex-none">
               {oportunidad.dias != null ? `presentada hace ${formatNumber(oportunidad.dias)} días` : "sin fecha"}
             </span>
           </li>
         ))}
       </ul>
       {total > muestra.length ? (
-        <p className="mt-2 text-tf-micro text-muted-foreground">
+        <p className="text-tf-micro text-muted-foreground mt-2">
           Y {formatNumber(total - muestra.length)} más en Oportunidades.
         </p>
       ) : null}
@@ -57,11 +57,11 @@ export function SinBaseDireccion({ cuadro }: { cuadro: Cuadro }) {
     <Panel tono="accent">
       <PanelTitle as="h2" title={`Dirección empieza a publicar con ${minimo} cierres`} />
       <p className="text-tf-body">
-        Llevas {formatNumber(cierres)} {cierres === 1 ? "oportunidad cerrada" : "oportunidades cerradas"} como
-        ganada o perdida. Con menos de {minimo}, una tasa de éxito diría más del azar que del equipo, y por
-        eso esta pantalla todavía no enseña ninguna.
+        Llevas {formatNumber(cierres)} {cierres === 1 ? "oportunidad cerrada" : "oportunidades cerradas"} como ganada o
+        perdida. Con menos de {minimo}, una tasa de éxito diría más del azar que del equipo, y por eso esta pantalla
+        todavía no enseña ninguna.
       </p>
-      <p className="mt-2 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mt-2">
         {(cuadro.pendientes_resultado ?? 0) > 0
           ? "Cada oferta presentada sin resultado es un cierre que falta: registra cómo acabó y la pantalla se llena sola."
           : "No hay ofertas presentadas esperando resultado: los cierres llegarán al registrar las que se resuelvan."}
@@ -71,13 +71,7 @@ export function SinBaseDireccion({ cuadro }: { cuadro: Cuadro }) {
 }
 
 /** Hay base en el histórico pero no en la ventana elegida. */
-export function PocosCierresEnVentana({
-  cuadro,
-  onVerHistorico,
-}: {
-  cuadro: Cuadro;
-  onVerHistorico: () => void;
-}) {
+export function PocosCierresEnVentana({ cuadro, onVerHistorico }: { cuadro: Cuadro; onVerHistorico: () => void }) {
   const minimo = cuadro.n_minimo ?? 5;
   return (
     <Panel>

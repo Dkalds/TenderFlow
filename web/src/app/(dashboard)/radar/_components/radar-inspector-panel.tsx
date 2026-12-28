@@ -65,7 +65,7 @@ export function RadarInspectorPanel({
 
   return (
     <>
-      <aside className="hidden w-[432px] flex-none flex-col bg-card xl:flex">
+      <aside className="bg-card hidden w-[432px] flex-none flex-col xl:flex">
         {contenido ?? (
           <PanelEmpty
             className="flex-1 px-8"

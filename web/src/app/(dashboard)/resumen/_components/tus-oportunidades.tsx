@@ -26,7 +26,11 @@ export interface FilaFase {
   detalle: string | null;
 }
 
-const PLURAL_CIERRE = { won: ["ganada", "ganadas"], lost: ["perdida", "perdidas"], withdrawn: ["retirada", "retiradas"] } as const;
+const PLURAL_CIERRE = {
+  won: ["ganada", "ganadas"],
+  lost: ["perdida", "perdidas"],
+  withdrawn: ["retirada", "retiradas"],
+} as const;
 
 /**
  * Las seis fases del tablero a partir de `oportunidades_por_estado`. No cuenta nada: las
@@ -49,7 +53,11 @@ export function filasDeFase(porEstado: readonly EstadoDelPipeline[], hoy: Date):
     const n = fila?.n ?? 0;
     const dias = fila?.proximo_cierre ? diasHasta(fila.proximo_cierre, hoy) : null;
     const detalle =
-      dias == null ? null : dias === 0 ? "cierra hoy" : `${n === 1 ? "cierra" : "próximo cierre"} en ${formatNumber(dias)} d`;
+      dias == null
+        ? null
+        : dias === 0
+          ? "cierra hoy"
+          : `${n === 1 ? "cierra" : "próximo cierre"} en ${formatNumber(dias)} d`;
     return { key: fase.key, titulo: fase.titulo, n, detalle };
   });
 }
@@ -110,7 +118,7 @@ export function TusOportunidades() {
         <h2 id="resumen-tus-oportunidades" className="text-tf-body font-semibold">
           Tus oportunidades
         </h2>
-        <p className="min-w-0 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground min-w-0">
           Tu organización aún no ha abierto ninguna. Aquí verás en qué fase va cada una y cuánto suman.
         </p>
         <EnlaceIr href="/oportunidades" className="ml-auto flex-none">
@@ -174,19 +182,21 @@ export function TusOportunidades() {
                   {fases.map((fase) => (
                     <li
                       key={fase.key}
-                      className="grid grid-cols-[minmax(0,1fr)_32px] items-center gap-x-3 gap-y-1 border-t border-divider-subtle py-2 sm:grid-cols-[minmax(0,1fr)_32px_minmax(0,1.2fr)]"
+                      className="border-divider-subtle grid grid-cols-[minmax(0,1fr)_32px] items-center gap-x-3 gap-y-1 border-t py-2 sm:grid-cols-[minmax(0,1fr)_32px_minmax(0,1.2fr)]"
                     >
                       <span className="min-w-0">
-                        <span className={cn("block text-tf-meta font-medium", fase.n === 0 && "text-muted-foreground")}>
+                        <span className={cn("text-tf-meta block font-medium", fase.n === 0 && "text-muted-foreground")}>
                           {fase.titulo}
                         </span>
                         {fase.detalle && (
-                          <span className="tf-tnum block truncate text-tf-micro text-muted-foreground">{fase.detalle}</span>
+                          <span className="tf-tnum text-tf-micro text-muted-foreground block truncate">
+                            {fase.detalle}
+                          </span>
                         )}
                       </span>
                       <span
                         className={cn(
-                          "tf-tnum text-right text-tf-lede font-semibold",
+                          "tf-tnum text-tf-lede text-right font-semibold",
                           fase.n === 0 && "text-muted-foreground",
                         )}
                       >
@@ -203,9 +213,7 @@ export function TusOportunidades() {
               )
             )}
 
-            {data && (
-              <p className="mt-auto text-tf-micro text-muted-foreground">Cada cuadro es una oportunidad.</p>
-            )}
+            {data && <p className="text-tf-micro text-muted-foreground mt-auto">Cada cuadro es una oportunidad.</p>}
           </>
         )}
       </section>

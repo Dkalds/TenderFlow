@@ -101,8 +101,7 @@ export function filtrosDeUrl(params: Pick<URLSearchParams, "get">): FiltrosEnUrl
   const responsable = params.get("responsable") ?? "";
   return {
     etiqueta: ES_ID.test(etiqueta) ? etiqueta : FILTROS_VACIOS.etiqueta,
-    responsable:
-      responsable === SIN_RESPONSABLE || ES_ID.test(responsable) ? responsable : FILTROS_VACIOS.responsable,
+    responsable: responsable === SIN_RESPONSABLE || ES_ID.test(responsable) ? responsable : FILTROS_VACIOS.responsable,
     plazo: PLAZOS.find((opcion) => opcion.value === params.get("plazo"))?.value ?? FILTROS_VACIOS.plazo,
     accion: ACCIONES.find((opcion) => opcion.value === params.get("accion"))?.value ?? FILTROS_VACIOS.accion,
   };

@@ -20,12 +20,7 @@ import { importeDeUrl } from "@/lib/filter-params";
 import { importeDeTexto, textoDeImporte } from "@/lib/forms/valores";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { ccaaLabel } from "./watchlist-rule-options";
-import type {
-  ApiRule,
-  RuleBody,
-  RuleCriteriosS4,
-  RuleFormState,
-} from "./watchlist-rule-types";
+import type { ApiRule, RuleBody, RuleCriteriosS4, RuleFormState } from "./watchlist-rule-types";
 
 export function ruleToFormState(rule: ApiRule): RuleFormState {
   return {
@@ -57,19 +52,19 @@ export function ruleToFormState(rule: ApiRule): RuleFormState {
 export function tieneCriterio(form: RuleFormState): boolean {
   return Boolean(
     form.keyword.trim() ||
-      form.cpv.trim() ||
-      form.min_importe.trim() ||
-      form.ccaa ||
-      form.tecnologia ||
-      form.organo.trim() ||
-      form.procedimiento ||
-      form.tipo_contrato ||
-      form.banda_min ||
-      form.plazo_min_dias.trim() ||
-      form.max_importe.trim() ||
-      form.provincia ||
-      form.cierre_desde ||
-      form.cierre_hasta,
+    form.cpv.trim() ||
+    form.min_importe.trim() ||
+    form.ccaa ||
+    form.tecnologia ||
+    form.organo.trim() ||
+    form.procedimiento ||
+    form.tipo_contrato ||
+    form.banda_min ||
+    form.plazo_min_dias.trim() ||
+    form.max_importe.trim() ||
+    form.provincia ||
+    form.cierre_desde ||
+    form.cierre_hasta,
   );
 }
 
@@ -185,9 +180,7 @@ export function parsePrefill(raw: string | null): Record<string, string> | null 
 }
 
 /** Estado inicial del formulario «Nueva regla» a partir del prefill. */
-export function prefillToFormState(
-  prefill: Record<string, string> | null,
-): RuleFormState {
+export function prefillToFormState(prefill: Record<string, string> | null): RuleFormState {
   return {
     keyword: prefill?.q ?? "",
     // De Renovaciones, que filtra por los criterios de una regla.

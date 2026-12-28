@@ -36,7 +36,10 @@ function montar(verificacion: object = { valid: true, checked: 12000, first_tamp
               limit: 10,
             }
           : {
-              items: [accion(3), accion(2, { actor: null, actor_user_id: 9, resource: "user:8", detail: '{"sesiones": 2}' })],
+              items: [
+                accion(3),
+                accion(2, { actor: null, actor_user_id: 9, resource: "user:8", detail: '{"sesiones": 2}' }),
+              ],
               total: 3,
               offset: 0,
               limit: 10,

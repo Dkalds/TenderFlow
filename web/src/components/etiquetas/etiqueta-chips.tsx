@@ -17,7 +17,7 @@ export function EtiquetaChip({ etiqueta }: { etiqueta: Pick<EtiquetaAplicada, "n
   return (
     // El `Badge` de contorno de la consola; el punto de color va a 6 px, no a
     // los 12 de un icono de chip.
-    <Badge variant="outline" size="sm" className="max-w-[14rem] bg-background [&_svg]:size-1.5">
+    <Badge variant="outline" size="sm" className="bg-background max-w-[14rem] [&_svg]:size-1.5">
       {/* `fill` es un atributo de presentación SVG, no un estilo inline: la CSP
           (`style-src`, C2.8) no lo gobierna y el color sigue viniendo del dato. */}
       <svg aria-hidden="true" viewBox="0 0 6 6">

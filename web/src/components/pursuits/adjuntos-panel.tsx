@@ -130,12 +130,12 @@ export function AdjuntosPanel({ pursuitId }: { pursuitId: number }) {
           />
         )}
         {ofreceSubida && politica.data && (
-          <p className="text-muted-foreground mb-3 text-tf-meta">
+          <p className="text-muted-foreground text-tf-meta mb-3">
             Hasta {formatTamano(politica.data.max_bytes)} por fichero. Se admiten {admitidas.join(", ")}.
           </p>
         )}
         {puedeEscribir && politica.data && politica.data.indexado_max_documentos > 0 && (
-          <p className="text-muted-foreground mb-3 text-tf-meta">
+          <p className="text-muted-foreground text-tf-meta mb-3">
             Puedes permitir que el Investigador y el guion de la oferta citen un adjunto: hasta{" "}
             {politica.data.indexado_max_documentos} a la vez en tu organización, de{" "}
             {formatTamano(politica.data.indexado_max_bytes)} como mucho cada uno (
@@ -143,17 +143,13 @@ export function AdjuntosPanel({ pursuitId }: { pursuitId: number }) {
           </p>
         )}
         {!puedeEscribir && (
-          <p className="text-muted-foreground mb-3 text-tf-meta">
+          <p className="text-muted-foreground text-tf-meta mb-3">
             Tienes acceso de lectura: puedes ver y descargar los adjuntos, pero no subir ni retirar.
           </p>
         )}
 
         {ofreceSubida && enBiblioteca && (
-          <AnadirDeBiblioteca
-            id={`${idTitulo}-biblioteca`}
-            pursuitId={pursuitId}
-            adjuntos={adjuntos.data ?? []}
-          />
+          <AnadirDeBiblioteca id={`${idTitulo}-biblioteca`} pursuitId={pursuitId} adjuntos={adjuntos.data ?? []} />
         )}
 
         <ListaAdjuntos
@@ -192,7 +188,9 @@ function ListaAdjuntos({
 }) {
   if (cargando) return <PanelLoading height={96} />;
   if (error) {
-    return <PanelError variant="inline" title="No se pudieron cargar los adjuntos" error={error} onRetry={onReintentar} />;
+    return (
+      <PanelError variant="inline" title="No se pudieron cargar los adjuntos" error={error} onRetry={onReintentar} />
+    );
   }
   if (!adjuntos || adjuntos.length === 0) {
     return (

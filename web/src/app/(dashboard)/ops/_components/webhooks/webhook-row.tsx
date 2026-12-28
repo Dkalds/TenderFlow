@@ -20,12 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import {
-  useDeleteWebhook,
-  usePingWebhook,
-  useRotateWebhookSecret,
-  useUpdateWebhook,
-} from "@/hooks/use-webhooks";
+import { useDeleteWebhook, usePingWebhook, useRotateWebhookSecret, useUpdateWebhook } from "@/hooks/use-webhooks";
 import type { WebhookAmpliado } from "../../_hooks/use-webhooks-ambito";
 import { DeliveriesPanel } from "./deliveries-panel";
 import { FORMATO_LABEL, formatDate } from "./formato";
@@ -67,7 +62,7 @@ export function WebhookRow({ webhook, editable }: { webhook: WebhookAmpliado; ed
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-tf-body font-semibold">{webhook.name}</h3>
-          <p className="text-muted-foreground mt-1 truncate font-mono text-tf-meta">{webhook.url}</p>
+          <p className="text-muted-foreground text-tf-meta mt-1 truncate font-mono">{webhook.url}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {/* En lectura no hay interruptor que diga si está encendido, y la
                 lista global mezcla organizaciones: las dos cosas van escritas. */}
@@ -105,7 +100,7 @@ export function WebhookRow({ webhook, editable }: { webhook: WebhookAmpliado; ed
               </Badge>
             )}
           </div>
-          <p className="text-muted-foreground mt-2 text-tf-meta">
+          <p className="text-muted-foreground text-tf-meta mt-2">
             Última entrega: {formatDate(webhook.last_triggered_at)}
             {webhook.last_status != null && ` · HTTP ${webhook.last_status}`}
           </p>
@@ -172,7 +167,7 @@ export function WebhookRow({ webhook, editable }: { webhook: WebhookAmpliado; ed
         <div
           role="group"
           aria-label={`Confirmar la eliminación de ${webhook.name}`}
-          className="mt-3 flex flex-wrap items-center gap-2 text-tf-meta"
+          className="text-tf-meta mt-3 flex flex-wrap items-center gap-2"
         >
           <span className="text-muted-foreground">
             ¿Eliminar el webhook «{webhook.name}»? Dejará de recibir entregas y no se puede deshacer.
@@ -194,11 +189,11 @@ export function WebhookRow({ webhook, editable }: { webhook: WebhookAmpliado; ed
         <div
           role="group"
           aria-label={`Confirmar la rotación del secreto de ${webhook.name}`}
-          className="mt-3 flex flex-wrap items-center gap-2 text-tf-meta"
+          className="text-tf-meta mt-3 flex flex-wrap items-center gap-2"
         >
           <span className="text-muted-foreground">
-            ¿Rotar el secreto de «{webhook.name}»? El actual deja de firmar en el acto: carga el nuevo en el
-            receptor antes de la próxima entrega, o desactiva el webhook mientras tanto.
+            ¿Rotar el secreto de «{webhook.name}»? El actual deja de firmar en el acto: carga el nuevo en el receptor
+            antes de la próxima entrega, o desactiva el webhook mientras tanto.
           </span>
           <Button
             size="sm"

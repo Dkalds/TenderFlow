@@ -26,14 +26,12 @@ const CIFRA = cn(CELDA, "tf-tnum text-right");
 
 function FilaTrabajo({ trabajo }: { trabajo: TrabajoResumen }) {
   return (
-    <tr className="border-b border-divider last:border-0">
+    <tr className="border-divider border-b last:border-0">
       <td className={CELDA}>
         <span className="font-medium">{TIPO[trabajo.tipo] ?? trabajo.tipo}</span>
         {trabajo.ultimo_error && (
           <Pista contenido={trabajo.ultimo_error}>
-            <p className="mt-0.5 line-clamp-2 max-w-prose text-tf-meta text-muted-foreground">
-              {trabajo.ultimo_error}
-            </p>
+            <p className="text-tf-meta text-muted-foreground mt-0.5 line-clamp-2 max-w-prose">{trabajo.ultimo_error}</p>
           </Pista>
         )}
       </td>
@@ -43,7 +41,7 @@ function FilaTrabajo({ trabajo }: { trabajo: TrabajoResumen }) {
       <td className={cn(CIFRA, "font-medium", trabajo.fallidos > 0 && "text-destructive")}>
         {formatNumber(trabajo.fallidos)}
       </td>
-      <td className={cn(CELDA, "tf-tnum whitespace-nowrap text-tf-meta text-muted-foreground")}>
+      <td className={cn(CELDA, "tf-tnum text-tf-meta text-muted-foreground whitespace-nowrap")}>
         {trabajo.ultimo_fallo ? formatDateTime(trabajo.ultimo_fallo) : "—"}
       </td>
     </tr>
@@ -68,9 +66,9 @@ export function TrabajosCard({ resumen }: { resumen: EjecucionesResumen }) {
         />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-tf-body">
+          <table className="text-tf-body w-full min-w-[640px] text-left">
             <caption className="sr-only">Cola de trabajo a demanda por tipo</caption>
-            <thead className="border-y border-divider">
+            <thead className="border-divider border-y">
               <tr>
                 <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
                   Trabajo

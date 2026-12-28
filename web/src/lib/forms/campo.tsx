@@ -62,7 +62,7 @@ export function CampoError({
     <span
       id={idError(campoId)}
       aria-hidden={enLabel || undefined}
-      className="text-destructive block text-tf-meta font-normal"
+      className="text-destructive text-tf-meta block font-normal"
     >
       {mensaje}
     </span>

@@ -53,7 +53,7 @@ function ResultadoVerificacion({ verificar }: { verificar: ReturnType<typeof use
       {data.first_tampered_id != null
         ? `El primer evento que no coincide con su firma es el ${data.first_tampered_id}. Hay que investigar si se modificó fuera de la aplicación.`
         : null}
-      {data.error ? <span className="block text-tf-meta">{data.error}</span> : null}
+      {data.error ? <span className="text-tf-meta block">{data.error}</span> : null}
     </Aviso>
   );
 }
@@ -74,12 +74,7 @@ export function AuditoriaCard() {
         title="Actividad de administración"
         hint="Lo que han hecho los administradores, lo último primero"
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={verificar.isPending}
-            onClick={() => verificar.mutate()}
-          >
+          <Button variant="outline" size="sm" disabled={verificar.isPending} onClick={() => verificar.mutate()}>
             {verificar.isPending ? "Comprobando…" : "Comprobar integridad"}
           </Button>
         }
@@ -116,7 +111,7 @@ export function AuditoriaCard() {
             <TableBody>
               {acciones.map((accion) => (
                 <TableRow key={accion.id}>
-                  <TableCell className="tf-tnum whitespace-nowrap text-tf-meta">
+                  <TableCell className="tf-tnum text-tf-meta whitespace-nowrap">
                     <time dateTime={accion.ts}>{formatDateTime(accion.ts)}</time>
                   </TableCell>
                   <TableCell>{quien(accion)}</TableCell>
@@ -129,11 +124,9 @@ export function AuditoriaCard() {
                     )}
                   </TableCell>
                   <TableCell className="text-tf-meta text-muted-foreground">
-                    {correoDe.get(accion.resource ?? "") ?? (
-                      <span className="font-mono">{accion.resource ?? "—"}</span>
-                    )}
+                    {correoDe.get(accion.resource ?? "") ?? <span className="font-mono">{accion.resource ?? "—"}</span>}
                   </TableCell>
-                  <TableCell className="max-w-72 font-mono text-tf-micro text-muted-foreground">
+                  <TableCell className="text-tf-micro text-muted-foreground max-w-72 font-mono">
                     <Pista contenido={detalleLegible(accion.detail)}>
                       <span className="block truncate">{detalleLegible(accion.detail) || "—"}</span>
                     </Pista>

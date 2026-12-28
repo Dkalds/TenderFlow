@@ -57,10 +57,10 @@ export function DetalleBarra({
     // `overflow-x-auto` y hijos `flex-none`: a 375 px, con los dos chips de
     // recorte puestos, la barra no cabe; antes empujaba el documento entero a
     // scroll horizontal y ahora se desplaza ella sola (móvil es consulta).
-    <div className="flex h-11 flex-none items-center gap-2 overflow-x-auto border-b border-divider px-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:flex-none">
+    <div className="border-divider flex h-11 flex-none [scrollbar-width:none] items-center gap-2 overflow-x-auto border-b px-3.5 [&::-webkit-scrollbar]:hidden [&>*]:flex-none">
       {/* El título de `SpaceShell`: era la única pantalla con el suyo en sans. */}
       <h1 className="font-display text-tf-lede font-semibold">Licitaciones</h1>
-      <span className="hidden text-tf-meta text-muted-foreground lg:inline">Todas las del ámbito.</span>
+      <span className="text-tf-meta text-muted-foreground hidden lg:inline">Todas las del ámbito.</span>
       <EnlaceIr href={withFilters("/radar")} className="hidden lg:inline-flex">
         Las que encajan contigo
       </EnlaceIr>
@@ -87,14 +87,14 @@ export function DetalleBarra({
           <span className="sr-only">(quitar)</span>
         </button>
       )}
-      <label className="flex items-center gap-1.5 text-tf-micro text-muted-foreground">
+      <label className="text-tf-micro text-muted-foreground flex items-center gap-1.5">
         Ordenar por
         <select
           value={orden?.id ?? ""}
           onChange={(event) =>
             onOrdenar(event.target.value ? { id: event.target.value, desc: orden?.desc ?? false } : null)
           }
-          className="h-7 rounded-md border border-border bg-card px-1.5 text-campo text-foreground md:text-tf-micro"
+          className="border-border bg-card text-campo text-foreground md:text-tf-micro h-7 rounded-md border px-1.5"
         >
           <option value="">Sin orden</option>
           {ORDENES.map((opcion) => (
@@ -111,7 +111,7 @@ export function DetalleBarra({
               type="button"
               onClick={() => onOrdenar({ ...orden, desc: !orden.desc })}
               aria-label={orden.desc ? "Ordenar de menor a mayor" : "Ordenar de mayor a menor"}
-              className="tf-pressable grid h-7 w-7 place-items-center rounded-md border border-border bg-card text-muted-foreground hover:text-foreground"
+              className="tf-pressable border-border bg-card text-muted-foreground hover:text-foreground grid h-7 w-7 place-items-center rounded-md border"
             >
               <ArrowDownUp className="h-3.5 w-3.5" aria-hidden="true" />
             </button>

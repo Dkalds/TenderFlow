@@ -21,13 +21,16 @@ export function AmbitoOrganizacion() {
   // no lo que se dice mientras se carga o cuando falla.
   const tecnologias = data?.tecnologias;
   return (
-    <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-tf-meta text-muted-foreground">
+    <p className="text-tf-meta text-muted-foreground flex flex-wrap items-baseline gap-x-2 gap-y-1">
       {tecnologias && (
         <span>
           {tecnologias.length > 0 ? (
             <>
               Tu organización puntúa solo{" "}
-              <span className="font-medium text-foreground">{tecnologias.map((t) => nombreTecnologia(t)).join(", ")}</span>.
+              <span className="text-foreground font-medium">
+                {tecnologias.map((t) => nombreTecnologia(t)).join(", ")}
+              </span>
+              .
             </>
           ) : (
             "Tu organización puntúa todas las tecnologías."

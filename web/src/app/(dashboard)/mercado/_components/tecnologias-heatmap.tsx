@@ -38,21 +38,21 @@ export function TecnologiasHeatmap({ heatmap }: { heatmap: HeatmapMatrix }) {
                   órgano va entero en el DOM y lo recorta el CSS. */}
               {heatmap.organos.map((org) => (
                 <Pista key={org} contenido={org}>
-                  <div className="truncate p-1 text-center text-tf-micro font-medium text-muted-foreground">{org}</div>
+                  <div className="text-tf-micro text-muted-foreground truncate p-1 text-center font-medium">{org}</div>
                 </Pista>
               ))}
             </div>
             {heatmap.techs.map((tech) => (
               <div key={tech} className="grid gap-px" style={columnas}>
                 <Pista contenido={tech}>
-                  <div className="truncate p-1 text-tf-micro font-medium">{tech}</div>
+                  <div className="text-tf-micro truncate p-1 font-medium">{tech}</div>
                 </Pista>
                 {heatmap.organos.map((org) => {
                   const val = heatmap.cell.get(`${tech}||${org}`) ?? 0;
                   return (
                     <Pista key={org} contenido={`${tech} · ${org}: ${val} licitaciones`}>
                       <div
-                        className="flex items-center justify-center rounded-sm p-1 text-tf-micro"
+                        className="text-tf-micro flex items-center justify-center rounded-sm p-1"
                         style={{
                           backgroundColor: heatColor(val, heatmap.maxVal),
                           color: val > heatmap.maxVal * 0.5 ? "hsl(var(--primary-foreground))" : "inherit",

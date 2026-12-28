@@ -25,9 +25,7 @@ afterEach(() => {
 describe("destinoDeAviso", () => {
   it("prefiere la ficha de la oportunidad al inspector del expediente", () => {
     expect(destinoDeAviso({ ...BASE, pursuit_id: 4, licitacion_id: "A/1" })).toBe("/oportunidades/4");
-    expect(destinoDeAviso({ ...BASE, licitacion_id: "PA-S 2026/000058" })).toBe(
-      "/detalle?lic=PA-S%202026%2F000058",
-    );
+    expect(destinoDeAviso({ ...BASE, licitacion_id: "PA-S 2026/000058" })).toBe("/detalle?lic=PA-S%202026%2F000058");
   });
 
   it("un documento nuevo lleva a lo que cambió en el pliego, también si ya es oportunidad (CU-47)", () => {

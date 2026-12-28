@@ -45,9 +45,11 @@ describe("Privacidad", () => {
   ])("el borrado rechazado %s", async (_caso, status, cuerpo, esperado) => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify(cuerpo), { status, headers: { "Content-Type": "application/json" } }),
-      ),
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify(cuerpo), { status, headers: { "Content-Type": "application/json" } }),
+        ),
     );
     renderVista();
     fireEvent.change(screen.getByLabelText(/para confirmar/), { target: { value: "ana@example.test" } });
@@ -173,9 +175,7 @@ describe("Privacidad", () => {
     // @ts-expect-error — se fuerza el caso de sesión sin email.
     session.user = null;
     renderVista();
-    expect(
-      screen.queryByRole("button", { name: /Eliminar mi cuenta definitivamente/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Eliminar mi cuenta definitivamente/ })).not.toBeInTheDocument();
     session.user = original;
   });
 });

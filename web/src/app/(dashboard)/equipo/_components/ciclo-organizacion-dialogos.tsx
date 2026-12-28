@@ -58,7 +58,8 @@ export function SalirDialog({ organizacion, open, onOpenChange }: DialogoProps) 
       <DialogContent className={ANCHO}>
         <DialogTitle>¿Salir de {organizacion.name}?</DialogTitle>
         <DialogDescription className="mt-1">
-          Dejarás de verla desde este momento. Para volver, su propietario o un administrador tendrá que invitarte de nuevo.
+          Dejarás de verla desde este momento. Para volver, su propietario o un administrador tendrá que invitarte de
+          nuevo.
         </DialogDescription>
         <ConfirmarSalida organizacion={organizacion} onHecho={() => onOpenChange(false)} />
       </DialogContent>
@@ -72,7 +73,12 @@ function ConfirmarSalida({ organizacion, onHecho }: { organizacion: Organization
     <div className="mt-4 flex flex-col gap-4">
       {salir.error ? <ErrorDelCiclo error={salir.error} accion="salir de la organización" /> : null}
       <Botonera>
-        <Button size="sm" variant="destructive" disabled={salir.isPending} onClick={() => salir.mutate(undefined, { onSuccess: onHecho })}>
+        <Button
+          size="sm"
+          variant="destructive"
+          disabled={salir.isPending}
+          onClick={() => salir.mutate(undefined, { onSuccess: onHecho })}
+        >
           Salir
         </Button>
       </Botonera>
@@ -141,7 +147,7 @@ function miembros(n: number): string {
 
 function LoQueSeBorra({ resumen }: { resumen: ResumenDeBorrado }) {
   return (
-    <ul aria-label="Lo que se borra" className="list-disc space-y-0.5 pl-5 text-tf-body">
+    <ul aria-label="Lo que se borra" className="text-tf-body list-disc space-y-0.5 pl-5">
       <li>{recuento(resumen.oportunidades ?? 0, "oportunidad", "oportunidades")}</li>
       <li>{recuento(resumen.comentarios ?? 0, "comentario", "comentarios")}</li>
       <li>{recuento(resumen.adjuntos ?? 0, "adjunto", "adjuntos")}</li>
@@ -157,8 +163,8 @@ export function BorrarDialog({ organizacion, open, onOpenChange }: DialogoProps)
       <DialogContent className={ANCHO}>
         <DialogTitle>¿Borrar {organizacion.name}?</DialogTitle>
         <DialogDescription className="mt-1">
-          Se borra para todo el equipo y no se puede deshacer. También se borra lo que cada miembro guardó en ella: perfil
-          de puntuación, favoritos y reglas.
+          Se borra para todo el equipo y no se puede deshacer. También se borra lo que cada miembro guardó en ella:
+          perfil de puntuación, favoritos y reglas.
         </DialogDescription>
         <ConfirmarBorrado organizacion={organizacion} onHecho={() => onOpenChange(false)} />
       </DialogContent>

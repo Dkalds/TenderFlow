@@ -74,28 +74,28 @@ export function UtesAlianzas({
         />
       ) : (
         <>
-        {/* El relleno deja sitio al contorno de foco, que la caja con scroll recortaría. */}
-        <ul className="relative -mx-1 max-h-72 space-y-0.5 overflow-y-auto p-1">
-          {filas.map((fila) => (
-            <li key={fila.clave}>
-              <button
-                type="button"
-                onClick={() => onElegir(fila.empresa)}
-                className="flex w-full flex-col gap-1 rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-primary-hover"
-              >
-                <span className="sr-only">Ver las alianzas de {fila.empresa}: </span>
-                <span className="flex items-baseline justify-between gap-2">
-                  <span className="min-w-0 truncate text-tf-meta font-medium">{fila.nombre}</span>
-                  <span className="tf-tnum flex-none text-tf-meta text-muted-foreground">
-                    {formatNumber(fila.contratos)} UTE · {formatCompactCurrency(fila.importe)}
+          {/* El relleno deja sitio al contorno de foco, que la caja con scroll recortaría. */}
+          <ul className="relative -mx-1 max-h-72 space-y-0.5 overflow-y-auto p-1">
+            {filas.map((fila) => (
+              <li key={fila.clave}>
+                <button
+                  type="button"
+                  onClick={() => onElegir(fila.empresa)}
+                  className="hover:bg-primary-hover flex w-full flex-col gap-1 rounded-md px-1.5 py-1.5 text-left transition-colors"
+                >
+                  <span className="sr-only">Ver las alianzas de {fila.empresa}: </span>
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="text-tf-meta min-w-0 truncate font-medium">{fila.nombre}</span>
+                    <span className="tf-tnum text-tf-meta text-muted-foreground flex-none">
+                      {formatNumber(fila.contratos)} UTE · {formatCompactCurrency(fila.importe)}
+                    </span>
                   </span>
-                </span>
-                <BarraPct pct={fila.pct} className="h-1.5" />
-              </button>
-            </li>
-          ))}
-        </ul>
-        {alcance ? <p className="mt-2 text-tf-micro text-muted-foreground">{alcance}</p> : null}
+                  <BarraPct pct={fila.pct} className="h-1.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {alcance ? <p className="text-tf-micro text-muted-foreground mt-2">{alcance}</p> : null}
         </>
       )}
     </Panel>

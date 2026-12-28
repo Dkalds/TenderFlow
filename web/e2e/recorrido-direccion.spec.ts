@@ -42,9 +42,7 @@ test("la propietaria ve el resultado, la carga por persona y la actividad del eq
   await expect(page.getByText(/ganados de 1\.500\.000\s€/)).toBeVisible();
 
   // ── Carga del equipo: una fila por persona activa ────────────────────────
-  const carga = await conRespuesta(page, "/api/v1/pursuits/direccion/carga", () =>
-    page.goto("/direccion?vista=carga"),
-  );
+  const carga = await conRespuesta(page, "/api/v1/pursuits/direccion/carga", () => page.goto("/direccion?vista=carga"));
   expect(carga.status(), "GET /pursuits/direccion/carga").toBe(200);
   await expect(page.getByRole("heading", { name: "Carga del equipo" })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: cuenta.nombre })).toBeVisible();

@@ -5,7 +5,7 @@ import { Search } from "lucide-react";
 import { TableVirtuoso, type TableComponents } from "react-virtuoso";
 import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
-import { TableBody,TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn, formatNumber } from "@/lib/utils";
 import { TOP_OPORTUNIDADES, type RenovacionRow } from "../../_hooks/use-renovaciones";
 import { CeldasRenovacion } from "./renovaciones-fila";
@@ -29,7 +29,7 @@ interface RenovacionesRowContext {
  * per-render data (the navigate callback) is passed via `context` instead.
  */
 function VirtuosoTable(props: React.ComponentProps<"table">) {
-  return <table {...props} className="w-full caption-bottom text-tf-body" />;
+  return <table {...props} className="text-tf-body w-full caption-bottom" />;
 }
 
 function VirtuosoTableRow({
@@ -117,8 +117,8 @@ export function RenovacionesLista({
           // El foco se ve en el contenedor, con el anillo de `Input`; el input
           // quita el contorno global (`!`: esa regla va sin capa y gana a
           // cualquier utilidad) para no pintar dos marcas.
-          <div className="flex h-8 w-56 items-center gap-1.5 rounded-md border border-divider bg-card px-2 transition-colors focus-within:border-ring focus-within:ring-1 focus-within:ring-ring md:h-7">
-            <Search className="h-3.5 w-3.5 flex-none text-muted-foreground" aria-hidden="true" />
+          <div className="border-divider bg-card focus-within:border-ring focus-within:ring-ring flex h-8 w-56 items-center gap-1.5 rounded-md border px-2 transition-colors focus-within:ring-1 md:h-7">
+            <Search className="text-muted-foreground h-3.5 w-3.5 flex-none" aria-hidden="true" />
             <input
               type="search"
               data-search-input
@@ -126,12 +126,12 @@ export function RenovacionesLista({
               onChange={(e) => onEmpresaSearchChange(e.target.value)}
               placeholder="Empresa, órgano o título…"
               aria-label="Filtrar los contratos servidos por empresa, órgano o título"
-              className="h-6 min-w-0 flex-1 border-0 bg-transparent text-tf-meta text-foreground placeholder:text-muted-foreground focus-visible:outline-none!"
+              className="text-tf-meta text-foreground placeholder:text-muted-foreground h-6 min-w-0 flex-1 border-0 bg-transparent focus-visible:outline-none!"
             />
           </div>
         }
       />
-      <p className="-mt-1.5 mb-3 max-w-[78ch] text-pretty text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground -mt-1.5 mb-3 max-w-[78ch] text-pretty">
         {completa
           ? "Todos los que vencen en la ventana, ordenados por riesgo × importe × urgencia."
           : `Los ${formatNumber(TOP_OPORTUNIDADES)} contratos más accionables de la ventana, ordenados por riesgo × importe × urgencia. No son todos los que vencen: el resto queda fuera de esta lista.`}

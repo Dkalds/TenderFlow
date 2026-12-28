@@ -59,15 +59,11 @@ export function TecnologiasEvolutionChart({
           <XAxis dataKey="mes" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
           <YAxis
             tick={{ fontSize: 11 }}
-            tickFormatter={(v: number) =>
-              trendMetric === "importe" ? formatCurrency(v) : formatNumber(v)
-            }
+            tickFormatter={(v: number) => (trendMetric === "importe" ? formatCurrency(v) : formatNumber(v))}
           />
           <Tooltip
             formatter={(v, name) => [
-              trendMetric === "importe"
-                ? formatCurrency(v as number)
-                : formatNumber(v as number),
+              trendMetric === "importe" ? formatCurrency(v as number) : formatNumber(v as number),
               name as string,
             ]}
           />
@@ -90,11 +86,7 @@ export function TecnologiasEvolutionChart({
   );
 }
 
-export function TecnologiasVolumeBarChart({
-  data,
-}: {
-  data: VolumeBarEntry[];
-}) {
+export function TecnologiasVolumeBarChart({ data }: { data: VolumeBarEntry[] }) {
   return (
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={Math.max(300, data.length * 28)}>
@@ -104,9 +96,7 @@ export function TecnologiasVolumeBarChart({
           <YAxis dataKey="tecnologia" type="category" width={100} tick={{ fontSize: 11 }} />
           <Tooltip
             formatter={(v, _n, p) => [
-              `${formatNumber(v as number)} lic · ${formatCurrency(
-                (p?.payload as TecnologiaItem)?.importe ?? 0,
-              )}`,
+              `${formatNumber(v as number)} lic · ${formatCurrency((p?.payload as TecnologiaItem)?.importe ?? 0)}`,
               "Volumen",
             ]}
           />
@@ -121,27 +111,17 @@ export function TecnologiasVolumeBarChart({
   );
 }
 
-export function TecnologiasImporteBarChart({
-  data,
-}: {
-  data: VolumeBarEntry[];
-}) {
+export function TecnologiasImporteBarChart({ data }: { data: VolumeBarEntry[] }) {
   return (
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={Math.max(300, data.length * 28)}>
         <BarChart accessibilityLayer data={data} layout="vertical" margin={{ left: 110 }}>
           <CartesianGrid />
-          <XAxis
-            type="number"
-            tick={{ fontSize: 11 }}
-            tickFormatter={(v: number) => formatCompactCurrency(v)}
-          />
+          <XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={(v: number) => formatCompactCurrency(v)} />
           <YAxis dataKey="tecnologia" type="category" width={100} tick={{ fontSize: 11 }} />
           <Tooltip
             formatter={(v, _n, p) => [
-              `${formatCurrency(v as number)} · ${formatNumber(
-                (p?.payload as TecnologiaItem)?.count ?? 0,
-              )} lic`,
+              `${formatCurrency(v as number)} · ${formatNumber((p?.payload as TecnologiaItem)?.count ?? 0)} lic`,
               "Importe",
             ]}
           />
@@ -186,13 +166,7 @@ export function TecnologiasDonutChart({ data }: { data: DonutEntry[] }) {
   );
 }
 
-export function TecnologiasGeoBarChart({
-  data,
-  techs,
-}: {
-  data: Record<string, number | string>[];
-  techs: string[];
-}) {
+export function TecnologiasGeoBarChart({ data, techs }: { data: Record<string, number | string>[]; techs: string[] }) {
   return (
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={Math.max(360, data.length * 34)}>

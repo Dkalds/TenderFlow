@@ -113,7 +113,7 @@ export function ProximosSieteDias({ weeks }: { weeks: CalendarWeek[] }) {
               <span className={cn("tf-tnum text-tf-lede font-semibold", d.count === 0 && "text-muted-foreground")}>
                 {formatNumber(d.count)}
               </span>
-              <span aria-hidden="true" className="block h-1 w-full overflow-hidden rounded-full bg-muted-foreground/15">
+              <span aria-hidden="true" className="bg-muted-foreground/15 block h-1 w-full overflow-hidden rounded-full">
                 <span
                   className="block h-full w-full origin-left bg-[hsl(var(--chart-6))]"
                   style={{ transform: `scaleX(${d.count / maximo})` }}
@@ -127,7 +127,10 @@ export function ProximosSieteDias({ weeks }: { weeks: CalendarWeek[] }) {
                 <Link
                   href={scopedHref(cierreHref(d.dateStr, d.dateStr))}
                   aria-label={`${d.esHoy ? "Hoy" : dia}: ${d.count} cierres. Ver licitaciones`}
-                  className={cn(CASILLA, "border-divider transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}
+                  className={cn(
+                    CASILLA,
+                    "border-divider hover:bg-primary-hover focus-visible:ring-ring transition-colors focus-visible:ring-2 focus-visible:outline-none",
+                  )}
                 >
                   {contenido}
                 </Link>

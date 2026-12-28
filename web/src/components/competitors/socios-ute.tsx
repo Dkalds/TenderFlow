@@ -52,7 +52,7 @@ export function prefijoCpv(cpv: string | null | undefined): string | null {
 function Empresa({ nombre, clave }: { nombre: string; clave: string }) {
   if (/^\d+$/.test(clave)) {
     return (
-      <Link href={`/competencia/empresa/${clave}`} className="font-medium transition-colors hover:text-primary">
+      <Link href={`/competencia/empresa/${clave}`} className="hover:text-primary font-medium transition-colors">
         {nombre}
       </Link>
     );
@@ -97,7 +97,7 @@ export function SociosUte({ cpv, ccaa }: { cpv: string | null | undefined; ccaa:
   const segmento = `CPV ${prefijo}${region ? ` · ${region}` : ""}`;
 
   return (
-    <div className="space-y-3 text-tf-meta">
+    <div className="text-tf-meta space-y-3">
       <p className="text-tf-micro text-muted-foreground">
         Segmento {segmento} ·{" "}
         {data.truncado
@@ -110,14 +110,14 @@ export function SociosUte({ cpv, ccaa }: { cpv: string | null | undefined; ccaa:
       ) : (
         <ul className="flex flex-col gap-2" aria-label="Socios sugeridos">
           {socios.map((socio) => (
-            <li key={socio.empresa_key} className="rounded-md border border-divider px-2.5 py-2">
+            <li key={socio.empresa_key} className="border-divider rounded-md border px-2.5 py-2">
               <div className="flex items-baseline justify-between gap-2">
                 <Empresa nombre={socio.empresa} clave={socio.empresa_key} />
-                <span className="flex-none text-tf-micro text-muted-foreground">
+                <span className="text-tf-micro text-muted-foreground flex-none">
                   {formatNumber(socio.n_contratos)} contratos
                 </span>
               </div>
-              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-tf-meta text-muted-foreground">
+              <ul className="text-tf-meta text-muted-foreground mt-1 list-disc space-y-0.5 pl-4">
                 {socio.motivos.map((motivo) => (
                   <li key={motivo}>{motivo}</li>
                 ))}
@@ -130,14 +130,14 @@ export function SociosUte({ cpv, ccaa }: { cpv: string | null | undefined; ccaa:
       {lideres.length > 0 && (
         <div>
           <SectionTitle className="mb-1">Quién manda en el segmento</SectionTitle>
-          <p className="mb-1.5 text-tf-micro text-muted-foreground">
+          <p className="text-tf-micro text-muted-foreground mb-1.5">
             No son socios sugeridos: son contra quién se compite.
           </p>
           <ul className="flex flex-col gap-1" aria-label="Líderes del segmento">
             {lideres.map((lider) => (
               <li key={lider.empresa_key} className="flex items-baseline justify-between gap-2">
                 <Empresa nombre={lider.empresa} clave={lider.empresa_key} />
-                <span className="flex-none text-tf-micro text-muted-foreground">
+                <span className="text-tf-micro text-muted-foreground flex-none">
                   {formatPercent(lider.cuota_pct)} · {formatCompactCurrency(lider.importe_total)}
                 </span>
               </li>

@@ -33,9 +33,7 @@ const ALIAS: Record<string, string> = {
   "islas canarias": "Canarias",
 };
 
-const CANONICOS = new Map(
-  [...CONTORNOS_CCAA, ...CIUDADES_AUTONOMAS].map((c) => [c.nombre.toLowerCase(), c.nombre]),
-);
+const CANONICOS = new Map([...CONTORNOS_CCAA, ...CIUDADES_AUTONOMAS].map((c) => [c.nombre.toLowerCase(), c.nombre]));
 
 export function nombreEnMapa(nombre: string): string {
   const clave = nombre.toLowerCase().trim();
@@ -163,7 +161,7 @@ export function LeyendaMapa({ valores, titulo }: { valores: ReadonlyMap<string, 
   });
   if (tramos.length === 0) return null;
   return (
-    <div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-tf-meta">
+    <div className="text-muted-foreground text-tf-meta flex flex-wrap items-center gap-x-4 gap-y-1">
       <span>{titulo}</span>
       {tramos.map(({ n, desde, hasta }) => (
         <span key={n} className="tf-tnum flex items-center gap-1.5">

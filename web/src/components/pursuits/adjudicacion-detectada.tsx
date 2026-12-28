@@ -45,11 +45,7 @@ import {
 } from "@/lib/fechas-cierre";
 import { cn, diaISO, EMPTY, formatCurrency } from "@/lib/utils";
 import { formatDate } from "@/components/pursuits/pursuit-presenters";
-import {
-  motivoSugeridoDe,
-  PuntuacionesActa,
-  type FilaActaRef,
-} from "@/components/pursuits/puntuaciones-acta";
+import { motivoSugeridoDe, PuntuacionesActa, type FilaActaRef } from "@/components/pursuits/puntuaciones-acta";
 
 type Resultado = "won" | "lost";
 
@@ -80,13 +76,9 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
   // anterior preseleccionaría un resultado que nadie ha propuesto aquí. Lo
   // mismo vale para el motivo y para el selector abierto.
   const [eleccion, setEleccion] = useState<{ id: number; valor: Resultado } | null>(null);
-  const [motivoElegido, setMotivoElegido] = useState<{ id: number; valor: MotivoPerdida | "" } | null>(
-    null,
-  );
+  const [motivoElegido, setMotivoElegido] = useState<{ id: number; valor: MotivoPerdida | "" } | null>(null);
   const [perdidaAbierta, setPerdidaAbierta] = useState<number | null>(null);
-  const [fechasEditadas, setFechasEditadas] = useState<{ id: number; valor: Partial<FechasCierre> } | null>(
-    null,
-  );
+  const [fechasEditadas, setFechasEditadas] = useState<{ id: number; valor: Partial<FechasCierre> } | null>(null);
 
   // Sin adjudicación publicada no hay nada que proponer. Es el caso normal de
   // una oportunidad viva, no un estado de error.
@@ -95,8 +87,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
   const adjudicatarios = adjudicacion.adjudicatarios ?? [];
   const puedeCerrar = adjudicacion.cierre_pendiente && pursuit.status === "submitted";
   const motivo = `Adjudicación publicada por la fuente: ${nombresDe(adjudicatarios) || "sin adjudicatario publicado"}`;
-  const seleccion: Resultado =
-    (eleccion?.id === pursuit.id ? eleccion.valor : null) ?? sugerido ?? "lost";
+  const seleccion: Resultado = (eleccion?.id === pursuit.id ? eleccion.valor : null) ?? sugerido ?? "lost";
   const motivoSugerido = motivoSugeridoDe(pursuit);
   const codigo: MotivoPerdida | "" =
     (motivoElegido?.id === pursuit.id ? motivoElegido.valor : null) ?? motivoSugerido ?? "";
@@ -162,12 +153,10 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
       <select
         id={motivoId}
         value={codigo}
-        onChange={(event) =>
-          setMotivoElegido({ id: pursuit.id, valor: event.target.value as MotivoPerdida | "" })
-        }
+        onChange={(event) => setMotivoElegido({ id: pursuit.id, valor: event.target.value as MotivoPerdida | "" })}
         disabled={update.isPending}
         aria-describedby={codigo && codigo === motivoSugerido ? `${motivoId}-ayuda` : undefined}
-        className="h-9 w-full max-w-xs rounded-md border border-input bg-card px-2 text-campo transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+        className="border-input bg-card text-campo focus-visible:ring-ring h-9 w-full max-w-xs rounded-md border px-2 transition-colors focus-visible:ring-1 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
       >
         <option value="">Elige un motivo</option>
         {MOTIVOS.map((opcion) => (
@@ -201,7 +190,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
       {adjudicacion.importe_sugerido != null ? (
         <>
           Importe adjudicado si la ganaste:{" "}
-          <span className="font-medium text-foreground">{formatCurrency(adjudicacion.importe_sugerido)}</span>
+          <span className="text-foreground font-medium">{formatCurrency(adjudicacion.importe_sugerido)}</span>
         </>
       ) : (
         "Si la ganaste, anota tú el importe adjudicado al editarla: aquí hay varias adjudicaciones."
@@ -216,7 +205,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
       className={cn(SUPERFICIE_PANEL, TONO_PANEL.accent, "mb-4 px-4 py-3.5")}
       aria-labelledby="adjudicacion-detectada-titulo"
     >
-      <h3 id="adjudicacion-detectada-titulo" className="mb-2.5 text-tf-body font-semibold">
+      <h3 id="adjudicacion-detectada-titulo" className="text-tf-body mb-2.5 font-semibold">
         {pursuit.lote_numero != null ? "Este lote ya se adjudicó" : "Este expediente ya se adjudicó"}
       </h3>
 
@@ -235,9 +224,8 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
       </ul>
 
       {adjudicacion.importe_total != null && adjudicatarios.length > 1 && (
-        <p className="mb-3 text-tf-meta">
-          Importe total adjudicado:{" "}
-          <span className="font-semibold">{formatCurrency(adjudicacion.importe_total)}</span>
+        <p className="text-tf-meta mb-3">
+          Importe total adjudicado: <span className="font-semibold">{formatCurrency(adjudicacion.importe_total)}</span>
         </p>
       )}
 
@@ -256,16 +244,14 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
       {puedeCerrar && sugerido ? (
         <div className="space-y-2">
           <fieldset className="border-0 p-0">
-            <legend className="mb-1.5 text-tf-meta text-muted-foreground">
+            <legend className="text-tf-meta text-muted-foreground mb-1.5">
               Por el NIF de tu organización, esto parece una oportunidad{" "}
-              <span className="font-medium text-foreground">
-                {sugerido === "won" ? "ganada" : "perdida"}
-              </span>
-              . Cámbialo si no es así: el cierre lo confirmas tú.
+              <span className="text-foreground font-medium">{sugerido === "won" ? "ganada" : "perdida"}</span>. Cámbialo
+              si no es así: el cierre lo confirmas tú.
             </legend>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
               {(["won", "lost"] as const).map((opcion) => (
-                <label key={opcion} className="flex items-center gap-1.5 text-tf-body">
+                <label key={opcion} className="text-tf-body flex items-center gap-1.5">
                   <input
                     type="radio"
                     name={`adjudicacion-resultado-${pursuit.id}`}
@@ -273,7 +259,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
                     checked={seleccion === opcion}
                     onChange={() => setEleccion({ id: pursuit.id, valor: opcion })}
                     disabled={update.isPending}
-                    className="h-3.5 w-3.5 accent-primary"
+                    className="accent-primary h-3.5 w-3.5"
                     // El `<label>` que envuelve al input ya le da nombre en el
                     // navegador, pero `jsx-a11y/control-has-associated-label` no
                     // puede verlo: el texto llega por `{ETIQUETA[opcion]}` y la
@@ -301,11 +287,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
           {importeSiGanada}
           {camposFechas}
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              disabled={update.isPending || errorFechas !== null}
-              onClick={() => void cerrar("won")}
-            >
+            <Button size="sm" disabled={update.isPending || errorFechas !== null} onClick={() => void cerrar("won")}>
               Cerrar como ganada
             </Button>
             {/* Abre el motivo debajo en vez de cerrar: una pérdida sin motivo
@@ -340,15 +322,10 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
       ) : adjudicacion.cierre_pendiente ? (
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-tf-meta text-muted-foreground">
-            Para cerrar con resultado hay que registrar antes la oferta presentada (estado «Oferta
-            presentada»), o retirar la oportunidad.
+            Para cerrar con resultado hay que registrar antes la oferta presentada (estado «Oferta presentada»), o
+            retirar la oportunidad.
           </p>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={update.isPending}
-            onClick={() => void retirar()}
-          >
+          <Button size="sm" variant="outline" disabled={update.isPending} onClick={() => void retirar()}>
             Marcar como retirada
           </Button>
         </div>

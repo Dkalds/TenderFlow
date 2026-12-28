@@ -27,12 +27,7 @@ describe("Comparator", () => {
   });
 
   it("renders a comparison row per field and a column per item", () => {
-    render(
-      <Comparator
-        items={[makeItem(), makeItem({ id_externo: "EXT-2", importe: 250000 })]}
-        onClose={() => {}}
-      />,
-    );
+    render(<Comparator items={[makeItem(), makeItem({ id_externo: "EXT-2", importe: 250000 })]} onClose={() => {}} />);
     expect(screen.getByText("Comparar licitaciones")).toBeInTheDocument();
     expect(screen.getByText("EXT-1")).toBeInTheDocument();
     expect(screen.getByText("EXT-2")).toBeInTheDocument();
@@ -44,21 +39,15 @@ describe("Comparator", () => {
   it("F2.8: las fichas del pliego se comparan a petición, no al abrir", () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
-    render(
-      <Comparator items={[makeItem(), makeItem({ id_externo: "EXT-2" })]} onClose={() => {}} />,
-    );
-    expect(
-      screen.getByRole("button", { name: "Comparar también las fichas del pliego" }),
-    ).toBeInTheDocument();
+    render(<Comparator items={[makeItem(), makeItem({ id_externo: "EXT-2" })]} onClose={() => {}} />);
+    expect(screen.getByRole("button", { name: "Comparar también las fichas del pliego" })).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 
   it("con un solo expediente no ofrece comparar fichas", () => {
     render(<Comparator items={[makeItem()]} onClose={() => {}} />);
-    expect(
-      screen.queryByRole("button", { name: "Comparar también las fichas del pliego" }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Comparar también las fichas del pliego" })).not.toBeInTheDocument();
   });
 
   it("calls onClose from the close button and on Escape", () => {

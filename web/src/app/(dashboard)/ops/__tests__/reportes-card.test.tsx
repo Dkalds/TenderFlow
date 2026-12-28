@@ -29,7 +29,14 @@ describe("ReportesCard", () => {
       total: 3,
       abiertos: 2,
       items: [
-        { ...BASE, id: 1, licitacion_id: "2026/LIC/1", tipo: "importe", titulo: "Soporte SAP", comentario: "Lleva IVA" },
+        {
+          ...BASE,
+          id: 1,
+          licitacion_id: "2026/LIC/1",
+          tipo: "importe",
+          titulo: "Soporte SAP",
+          comentario: "Lleva IVA",
+        },
         { ...BASE, id: 2, licitacion_id: "X-2", tipo: "ccaa", titulo: null, comentario: null },
       ],
     });

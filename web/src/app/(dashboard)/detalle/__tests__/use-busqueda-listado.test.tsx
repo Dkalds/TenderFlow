@@ -18,10 +18,9 @@ afterEach(() => registrarEvento.mockReset());
 describe("useBusquedaListado", () => {
   it("mide la búsqueda al llegar la respuesta, con el tramo de filtros y sin repetir", () => {
     const filtros = { provincia: "Sevilla", procedimiento: "1", importe_max: "5" };
-    const { rerender } = renderHook(
-      ({ cargando, total }) => useBusquedaListado(filtros, { total }, cargando),
-      { initialProps: { cargando: true, total: 0 } },
-    );
+    const { rerender } = renderHook(({ cargando, total }) => useBusquedaListado(filtros, { total }, cargando), {
+      initialProps: { cargando: true, total: 0 },
+    });
     expect(registrarEvento).not.toHaveBeenCalled();
 
     rerender({ cargando: false, total: 12 });

@@ -163,9 +163,10 @@ export async function escribirPorApi<T = unknown>(
   const { cookies } = await api.storageState();
   const csrf = cookies.find((cookie) => cookie.name === "csrf_token")?.value ?? "";
   const respuesta = await api.fetch(`/api/v1${ruta}`, { method: metodo, data, headers: { "X-CSRF-Token": csrf } });
-  expectBase(respuesta.ok(), `${metodo} ${ruta} devolvió ${respuesta.status()}: ${(await respuesta.text()).slice(0, 300)}`).toBe(
-    true,
-  );
+  expectBase(
+    respuesta.ok(),
+    `${metodo} ${ruta} devolvió ${respuesta.status()}: ${(await respuesta.text()).slice(0, 300)}`,
+  ).toBe(true);
   return (await respuesta.json()) as T;
 }
 

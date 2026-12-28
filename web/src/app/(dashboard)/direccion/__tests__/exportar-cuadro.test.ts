@@ -15,7 +15,16 @@ const CUADRO = {
   retiradas: 1,
   pendientes_resultado: 4,
   tarjetas: [
-    { clave: "tasa_exito", etiqueta: "Tasa de éxito", valor: 0.416, unidad: "pct", n: 12, n_anterior: 9, anterior: 0.3, nota: null },
+    {
+      clave: "tasa_exito",
+      etiqueta: "Tasa de éxito",
+      valor: 0.416,
+      unidad: "pct",
+      n: 12,
+      n_anterior: 9,
+      anterior: 0.3,
+      nota: null,
+    },
     { clave: "ciclo_dias", etiqueta: "Ciclo", valor: null, unidad: "dias", n: 2, nota: "Sin base: 2 cierre(s)." },
   ],
   cortes: [
@@ -33,7 +42,18 @@ describe("filasDelCuadro", () => {
   const fila = (concepto: string) => filas.find((candidata) => candidata[1] === concepto);
 
   it("cada cifra va con su n, su comparación y su margen", () => {
-    expect(fila("Tasa de éxito")).toEqual(["Cifras", "Tasa de éxito", 41.6, "%", 12, 30, 9, undefined, undefined, null]);
+    expect(fila("Tasa de éxito")).toEqual([
+      "Cifras",
+      "Tasa de éxito",
+      41.6,
+      "%",
+      12,
+      30,
+      9,
+      undefined,
+      undefined,
+      null,
+    ]);
     expect(fila("Soria")?.slice(2, 9)).toEqual([80, "%", 10, undefined, undefined, 49, 94]);
   });
 

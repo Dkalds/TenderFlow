@@ -3,25 +3,13 @@
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { EMPTY, formatCompactCurrency, formatNumber } from "@/lib/utils";
-import {
-  Panel,
-  PanelError,
-  PanelTitle,
-  StatCell,
-  StatStrip,
-} from "@/components/console/panel";
+import { Panel, PanelError, PanelTitle, StatCell, StatStrip } from "@/components/console/panel";
 import { RadarQualityTabla } from "@/components/pursuits/radar-quality";
 import type { PursuitMetrics } from "@/hooks/use-pursuits";
 import { perdidasAnteOtro } from "@/lib/motivos-perdida";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
 import { useMetricasPeriodo } from "../_hooks/use-metricas-periodo";
-import {
-  etiquetaPeriodo,
-  PERIODO_POR_DEFECTO,
-  periodoDeUrl,
-  rangoDePeriodo,
-  type PeriodoClave,
-} from "@/lib/periodo";
+import { etiquetaPeriodo, PERIODO_POR_DEFECTO, periodoDeUrl, rangoDePeriodo, type PeriodoClave } from "@/lib/periodo";
 import { FunnelPanel } from "./rendimiento/funnel-panel";
 import { PerdidasPorMotivo, RetiradasPorMotivo } from "./rendimiento/perdidas-por-motivo";
 import { PeriodoSelector } from "@/components/console/periodo-selector";
@@ -88,12 +76,7 @@ export default function RendimientoView() {
 
   if (error) {
     return (
-      <PanelError
-        title="No se pudo cargar el rendimiento"
-        error={error}
-        onRetry={() => void refetch()}
-        height={320}
-      />
+      <PanelError title="No se pudo cargar el rendimiento" error={error} onRetry={() => void refetch()} height={320} />
     );
   }
 
@@ -101,10 +84,7 @@ export default function RendimientoView() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-tf-meta text-muted-foreground">
-          Ventana:{" "}
-          <span className="font-medium text-foreground">
-            {ventanaDelPayload(data, periodo)}
-          </span>
+          Ventana: <span className="text-foreground font-medium">{ventanaDelPayload(data, periodo)}</span>
         </p>
         <PeriodoSelector periodo={periodo} onChange={cambiarPeriodo} />
       </div>
@@ -140,11 +120,7 @@ export default function RendimientoView() {
         />
       </StatStrip>
 
-      <FunnelPanel
-        metrics={data}
-        cargando={isPending}
-        onAbrirRadar={() => router.push("/radar")}
-      />
+      <FunnelPanel metrics={data} cargando={isPending} onAbrirRadar={() => router.push("/radar")} />
 
       {data && data.pursuits_identified > 0 ? (
         <>
@@ -168,10 +144,7 @@ export default function RendimientoView() {
            * tabla de ceros.
            */}
           <Panel>
-            <PanelTitle
-              title="Calidad del Radar"
-              hint="Qué pasó con lo que cada banda puso por delante"
-            />
+            <PanelTitle title="Calidad del Radar" hint="Qué pasó con lo que cada banda puso por delante" />
             <RadarQualityTabla calidad={data.radar_quality} />
           </Panel>
         </>

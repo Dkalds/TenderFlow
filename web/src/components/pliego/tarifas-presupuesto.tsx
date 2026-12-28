@@ -51,7 +51,7 @@ export function BotonCita({
       type="button"
       onClick={() => onVer(cita)}
       aria-label={`Ver la cita de ${que} en el pliego, página ${cita.page_number}`}
-      className="inline-flex min-h-6 items-center gap-1 font-medium text-primary hover:underline"
+      className="text-primary inline-flex min-h-6 items-center gap-1 font-medium hover:underline"
     >
       <FileSearch className="h-3 w-3 shrink-0" aria-hidden="true" />
       p. {cita.page_number}
@@ -76,21 +76,29 @@ export function TarifasPresupuesto({ licitacionId }: { licitacionId: string }) {
 
       {tarifas.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-tf-meta">
-            <caption className="mb-1.5 text-left text-tf-meta text-muted-foreground">
+          <table className="text-tf-meta w-full text-left">
+            <caption className="text-tf-meta text-muted-foreground mb-1.5 text-left">
               Tarifas máximas por perfil. Son techos del pliego, no los costes de tu empresa.
             </caption>
             <thead>
-              <tr className="border-b border-divider">
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3")}>Perfil</th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3 text-right")}>Tarifa máx.</th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3 text-right")}>Horas estimadas</th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5")}>Cita</th>
+              <tr className="border-divider border-b">
+                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3")}>
+                  Perfil
+                </th>
+                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3 text-right")}>
+                  Tarifa máx.
+                </th>
+                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3 text-right")}>
+                  Horas estimadas
+                </th>
+                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5")}>
+                  Cita
+                </th>
               </tr>
             </thead>
             <tbody>
               {tarifas.map((tarifa, i) => (
-                <tr key={`${tarifa.role}-${i}`} className="border-b border-divider-subtle">
+                <tr key={`${tarifa.role}-${i}`} className="border-divider-subtle border-b">
                   <td className="py-1.5 pr-3">{tarifa.role}</td>
                   <td className="tf-tnum py-1.5 pr-3 text-right">
                     {tarifa.max_rate_eur_hour != null ? `${formatCurrency(tarifa.max_rate_eur_hour)}/h` : "—"}
@@ -110,24 +118,34 @@ export function TarifasPresupuesto({ licitacionId }: { licitacionId: string }) {
 
       {partidas.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-tf-meta">
-            <caption className="mb-1.5 text-left text-tf-meta text-muted-foreground">
+          <table className="text-tf-meta w-full text-left">
+            <caption className="text-tf-meta text-muted-foreground mb-1.5 text-left">
               Desglose del presupuesto publicado (art. 100 LCSP).
             </caption>
             <thead>
-              <tr className="border-b border-divider">
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3")}>Concepto</th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3")}>Partida</th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3 text-right")}>Importe</th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3 text-right")}>%</th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5")}>Cita</th>
+              <tr className="border-divider border-b">
+                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3")}>
+                  Concepto
+                </th>
+                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3")}>
+                  Partida
+                </th>
+                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3 text-right")}>
+                  Importe
+                </th>
+                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3 text-right")}>
+                  %
+                </th>
+                <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5")}>
+                  Cita
+                </th>
               </tr>
             </thead>
             <tbody>
               {partidas.map((partida, i) => (
-                <tr key={`${partida.concept}-${i}`} className="border-b border-divider-subtle">
+                <tr key={`${partida.concept}-${i}`} className="border-divider-subtle border-b">
                   <td className="py-1.5 pr-3">{partida.concept}</td>
-                  <td className="py-1.5 pr-3 text-muted-foreground">{PARTIDA[partida.category]}</td>
+                  <td className="text-muted-foreground py-1.5 pr-3">{PARTIDA[partida.category]}</td>
                   <td className="tf-tnum py-1.5 pr-3 text-right">
                     {partida.amount_eur != null ? formatCurrency(partida.amount_eur) : "—"}
                   </td>

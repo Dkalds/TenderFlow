@@ -8,11 +8,7 @@ import { ChecklistGoNoGo } from "@/components/pursuits/checklist-go-no-go";
 import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
 import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
 import { Panel, PanelError, PanelLoading, PanelTabs, panelDePestana } from "@/components/console/panel";
-import {
-  ScrollEdgeDelProveedor,
-  ScrollEdgeProvider,
-  ScrollEdgeSentinel,
-} from "@/components/layout/scroll-edge";
+import { ScrollEdgeDelProveedor, ScrollEdgeProvider, ScrollEdgeSentinel } from "@/components/layout/scroll-edge";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useActiveOrganizationId, useOrganizationMembers } from "@/hooks/use-organization";
 import { usePursuit } from "@/hooks/use-pursuits";
@@ -182,7 +178,7 @@ export function FichaOportunidad() {
         <div className="flex flex-col gap-2 md:flex-row md:items-start md:gap-3">
           <div className="min-w-0 flex-1">
             <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-              <span className="text-muted-foreground font-mono text-tf-micro">{pursuit.licitacion_id}</span>
+              <span className="text-muted-foreground text-tf-micro font-mono">{pursuit.licitacion_id}</span>
               {/* El lote va aquí y no en el título: dos oportunidades del mismo
                   expediente comparten título y sólo el lote las separa. */}
               {alcance ? (
@@ -199,11 +195,11 @@ export function FichaOportunidad() {
               />
             </div>
 
-            <h1 className="font-display max-w-[74ch] text-tf-title font-semibold text-pretty">
+            <h1 className="font-display text-tf-title max-w-[74ch] font-semibold text-pretty">
               {pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`}
             </h1>
 
-            <p className="text-muted-foreground mt-1 text-tf-body">
+            <p className="text-muted-foreground text-tf-body mt-1">
               {pursuit.tender_organo ?? `Referencia ${pursuit.licitacion_id}`} ·{" "}
               {pursuit.responsible_name ?? "Sin responsable"}
             </p>

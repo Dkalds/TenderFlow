@@ -62,8 +62,8 @@ function TraspasarPanel({ organizacion }: { organizacion: Organization }) {
     <Panel>
       <PanelTitle title="Traspasar la propiedad" />
       <p className={TEXTO}>
-        Como propietario no puedes salir sin más: traspasa la propiedad antes de salir, o borra la organización.
-        Quien la reciba debe ser ya miembro activo.
+        Como propietario no puedes salir sin más: traspasa la propiedad antes de salir, o borra la organización. Quien
+        la reciba debe ser ya miembro activo.
       </p>
       {miembros.isLoading ? (
         <Skeleton className="h-9 w-72 rounded-md" />
@@ -87,7 +87,7 @@ function TraspasarPanel({ organizacion }: { organizacion: Organization }) {
               id={`${id}-destino`}
               value={elegido}
               onChange={(evento) => setElegido(evento.target.value)}
-              className="h-8 min-w-64 rounded-md border border-border bg-card px-2 text-tf-body"
+              className="border-border bg-card text-tf-body h-8 min-w-64 rounded-md border px-2"
             >
               <option value="">Elige a alguien</option>
               {candidatos.map((miembro) => (
@@ -116,8 +116,7 @@ function BorrarPanel({ organizacion }: { organizacion: Organization }) {
       <PanelTitle title="Borrar la organización" />
       <p className={TEXTO}>
         Se borran sus oportunidades con sus comentarios y adjuntos y su biblioteca de documentos, y todos sus miembros
-        pierden el acceso. Antes de
-        confirmar verás cuánto trabajo se lleva. No se puede deshacer.
+        pierden el acceso. Antes de confirmar verás cuánto trabajo se lleva. No se puede deshacer.
       </p>
       <Button size="sm" variant="destructive" onClick={() => setAbierto(true)}>
         Borrar la organización…

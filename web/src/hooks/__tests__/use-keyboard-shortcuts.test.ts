@@ -36,14 +36,11 @@ describe("useKeyboardShortcuts", () => {
     expect(useUiStore.getState().commandOpen).toBe(true);
   });
 
-  it.each(NUMBER_SHORTCUTS.map((s) => [s.key, s.href] as const))(
-    "pressing '%s' navigates to %s",
-    (key, href) => {
-      renderHook(() => useKeyboardShortcuts());
-      dispatchKey(key);
-      expect(push).toHaveBeenCalledWith(href);
-    },
-  );
+  it.each(NUMBER_SHORTCUTS.map((s) => [s.key, s.href] as const))("pressing '%s' navigates to %s", (key, href) => {
+    renderHook(() => useKeyboardShortcuts());
+    dispatchKey(key);
+    expect(push).toHaveBeenCalledWith(href);
+  });
 
   it("reaches the two primary product spaces, not only the legacy pages", () => {
     // Los atajos apuntaban a las cinco páginas analíticas legacy; Radar y
@@ -121,9 +118,7 @@ describe("useKeyboardShortcuts", () => {
     renderHook(() => useKeyboardShortcuts());
     const input = document.createElement("input");
     document.body.appendChild(input);
-    input.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
-    );
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
     expect(useUiStore.getState().commandOpen).toBe(true);
     document.body.removeChild(input);
   });

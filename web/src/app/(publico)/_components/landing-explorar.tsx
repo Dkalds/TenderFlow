@@ -27,9 +27,7 @@ export async function ExplorarLanding() {
           <h2 className="font-display text-2xl font-semibold tracking-[-0.02em] md:text-3xl">
             {CONTENIDO.explorarTitulo}
           </h2>
-          <p className="text-muted-foreground mt-3 max-w-[62ch] text-base leading-relaxed">
-            {CONTENIDO.explorarTexto}
-          </p>
+          <p className="text-muted-foreground mt-3 max-w-[62ch] text-base leading-relaxed">{CONTENIDO.explorarTexto}</p>
           <div className="border-divider mt-8 border-t">
             {CONTENIDO.explorar.map((destino) => (
               <Link key={destino.href} href={destino.href} className={FILA_EXPLORAR}>

@@ -45,17 +45,13 @@ export function SearchAutocomplete({
   const matchedSuggestions = React.useMemo(() => {
     if (!value) return [];
     const q = value.toLowerCase();
-    return suggestions
-      .filter((s) => s.toLowerCase().includes(q) && s.toLowerCase() !== q)
-      .slice(0, MAX_SUGERENCIAS);
+    return suggestions.filter((s) => s.toLowerCase().includes(q) && s.toLowerCase() !== q).slice(0, MAX_SUGERENCIAS);
   }, [value, suggestions]);
 
   const recentFiltered = React.useMemo(() => {
     if (value) {
       const q = value.toLowerCase();
-      return recentSearches
-        .filter((s) => s.toLowerCase().includes(q) && s !== value)
-        .slice(0, 4);
+      return recentSearches.filter((s) => s.toLowerCase().includes(q) && s !== value).slice(0, 4);
     }
     return recentSearches.slice(0, MAX_SUGERENCIAS);
   }, [value, recentSearches]);
@@ -130,7 +126,7 @@ export function SearchAutocomplete({
       {...(dataSearchInput != null ? { "data-search-input": "" } : {})}
     >
       {leftIcon && (
-        <span className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground">
+        <span className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 z-10 h-4 w-4 -translate-y-1/2">
           {leftIcon}
         </span>
       )}
@@ -163,7 +159,7 @@ export function SearchAutocomplete({
         <div
           id={listId}
           role="listbox"
-          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-auto rounded-md border border-border bg-popover py-1 shadow-md"
+          className="border-border bg-popover absolute top-full right-0 left-0 z-50 mt-1 max-h-60 overflow-auto rounded-md border py-1 shadow-md"
         >
           {items.map((item, i) => (
             <div
@@ -174,9 +170,7 @@ export function SearchAutocomplete({
               tabIndex={-1}
               className={cn(
                 "flex cursor-pointer items-center gap-2 px-3 py-2 text-sm",
-                i === activeIndex
-                  ? "bg-accent text-accent-foreground"
-                  : "hover:bg-accent hover:text-accent-foreground",
+                i === activeIndex ? "bg-accent text-accent-foreground" : "hover:bg-accent hover:text-accent-foreground",
               )}
               onMouseDown={(e) => {
                 e.preventDefault();
@@ -184,9 +178,9 @@ export function SearchAutocomplete({
               }}
             >
               {item.isRecent ? (
-                <Clock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <Clock className="text-muted-foreground h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               ) : (
-                <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <Search className="text-muted-foreground h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               )}
               <span className="truncate">{item.label}</span>
             </div>

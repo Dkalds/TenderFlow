@@ -78,12 +78,7 @@ describe("SeguirBoton sobre un expediente", () => {
 
     render(
       <QueryClientProvider client={crearCliente()}>
-        <SeguirBoton
-          targetType="licitacion"
-          targetId="LIC-1"
-          etiqueta="Mantenimiento SAP"
-          onAlternar={onAlternar}
-        />
+        <SeguirBoton targetType="licitacion" targetId="LIC-1" etiqueta="Mantenimiento SAP" onAlternar={onAlternar} />
       </QueryClientProvider>,
     );
 
@@ -101,10 +96,7 @@ describe("SeguirBoton sobre un expediente", () => {
   });
 
   it("respeta el nombre accesible de la pantalla", async () => {
-    vi.stubGlobal(
-      "fetch",
-      servidor({ "GET /api/v1/watchlist/items": { items: [{ id: 1, id_externo: "LIC-1" }] } }),
-    );
+    vi.stubGlobal("fetch", servidor({ "GET /api/v1/watchlist/items": { items: [{ id: 1, id_externo: "LIC-1" }] } }));
 
     render(
       <QueryClientProvider client={crearCliente()}>
@@ -117,9 +109,7 @@ describe("SeguirBoton sobre un expediente", () => {
       </QueryClientProvider>,
     );
 
-    await waitFor(() =>
-      expect(screen.getByRole("button")).toHaveAccessibleName("Quitar de favoritos"),
-    );
+    await waitFor(() => expect(screen.getByRole("button")).toHaveAccessibleName("Quitar de favoritos"));
     expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -167,9 +157,7 @@ describe("SeguirBoton sobre una empresa", () => {
     fireEvent.click(screen.getByRole("button", { name: "Vigilar empresa" }));
 
     await waitFor(() =>
-      expect(pedidas(fetchMock).filter((p) => p === "POST /api/v1/competitive/watchlist")).toHaveLength(
-        2,
-      ),
+      expect(pedidas(fetchMock).filter((p) => p === "POST /api/v1/competitive/watchlist")).toHaveLength(2),
     );
     expect(pedidas(fetchMock).some((p) => p.includes("/follows"))).toBe(false);
     expect(pedidas(fetchMock).some((p) => p.includes("/cuentas"))).toBe(false);
@@ -311,9 +299,7 @@ describe("SeguirBoton sobre un órgano", () => {
 
     // Un clic aquí seguiría el órgano en la organización personal, donde sólo
     // le avisaría a quien lo pulsó.
-    await waitFor(() =>
-      expect(conQuery(fetchMock).some((p) => p.includes("/organizations"))).toBe(true),
-    );
+    await waitFor(() => expect(conQuery(fetchMock).some((p) => p.includes("/organizations"))).toBe(true));
     expect(screen.getByRole("button")).toBeDisabled();
     expect(conQuery(fetchMock).some((p) => p.includes("/cuentas"))).toBe(false);
   });

@@ -129,7 +129,7 @@ describe("useCrearClave", () => {
     const { toast } = await import("@/lib/toast");
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockImplementation(() => Promise.reject(new Error("403")))
+      vi.fn().mockImplementation(() => Promise.reject(new Error("403"))),
     );
     const { wrapper } = crearEntorno();
 
@@ -189,9 +189,7 @@ describe("preferencias de notificación", () => {
     const invalidar = vi.spyOn(client, "invalidateQueries");
 
     const { result } = renderHook(() => useGuardarPreferencias(), { wrapper });
-    await result.current.mutateAsync([
-      { tipo: "digest", canal: "email", frecuencia: "semanal" },
-    ] as never);
+    await result.current.mutateAsync([{ tipo: "digest", canal: "email", frecuencia: "semanal" }] as never);
 
     expect(callUrl(fetchMock.mock.calls[0])).toContain("/api/v1/me/notification-preferences");
     expect(callMethod(fetchMock.mock.calls[0])).toBe("PUT");
@@ -204,7 +202,7 @@ describe("preferencias de notificación", () => {
     const { toast } = await import("@/lib/toast");
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockImplementation(() => Promise.reject(new Error("500")))
+      vi.fn().mockImplementation(() => Promise.reject(new Error("500"))),
     );
     const { wrapper } = crearEntorno();
 
@@ -218,14 +216,15 @@ describe("preferencias de notificación", () => {
     const antes = { items: [], defaults: {}, tipos: [] };
     client.setQueryData(ajustesKeys.notificaciones, antes);
     let rechazar: (motivo: Error) => void = () => {};
-    vi.stubGlobal("fetch", vi.fn(() => new Promise((_, reject) => (rechazar = reject))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise((_, reject) => (rechazar = reject))),
+    );
     const nueva = { tipo: "pursuit.mention", canal: "email", frecuencia: "off", organization_id: null } as const;
 
     const { result } = renderHook(() => useGuardarPreferencias(), { wrapper });
     result.current.mutate([nueva]);
-    await waitFor(() =>
-      expect(client.getQueryData(ajustesKeys.notificaciones)).toEqual({ ...antes, items: [nueva] }),
-    );
+    await waitFor(() => expect(client.getQueryData(ajustesKeys.notificaciones)).toEqual({ ...antes, items: [nueva] }));
 
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     rechazar(new Error("500"));

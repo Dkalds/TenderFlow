@@ -78,12 +78,7 @@ export default function CarteraView() {
 
   if (error) {
     return (
-      <PanelError
-        title="No se pudo cargar la cartera"
-        error={error}
-        onRetry={() => void refetch()}
-        height={320}
-      />
+      <PanelError title="No se pudo cargar la cartera" error={error} onRetry={() => void refetch()} height={320} />
     );
   }
   if (isPending) return <PanelLoading height={320} />;

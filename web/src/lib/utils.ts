@@ -53,11 +53,7 @@ function sinDato(value: number | null | undefined): value is null | undefined {
 
 const numberFormatCache = new Map<string, Intl.NumberFormat>();
 
-function getNumberFormat(
-  key: string,
-  locale: string,
-  options?: Intl.NumberFormatOptions,
-): Intl.NumberFormat {
+function getNumberFormat(key: string, locale: string, options?: Intl.NumberFormatOptions): Intl.NumberFormat {
   let formatter = numberFormatCache.get(key);
   if (!formatter) {
     formatter = new Intl.NumberFormat(locale, options);
@@ -69,11 +65,7 @@ function getNumberFormat(
 /**
  * Format a number as currency (EUR by default).
  */
-export function formatCurrency(
-  value: number | null | undefined,
-  locale = "es-ES",
-  currency = "EUR",
-): string {
+export function formatCurrency(value: number | null | undefined, locale = "es-ES", currency = "EUR"): string {
   if (sinDato(value)) return EMPTY;
   return getNumberFormat(`cur:${locale}:${currency}`, locale, {
     style: "currency",
@@ -93,11 +85,7 @@ export function formatCurrency(
  * It also mixed separators: `.toFixed(1)` emits a decimal point in the same
  * bar where `formatNumber` emits points as thousands separators.
  */
-export function formatCompactCurrency(
-  value: number | null | undefined,
-  locale = "es-ES",
-  currency = "EUR",
-): string {
+export function formatCompactCurrency(value: number | null | undefined, locale = "es-ES", currency = "EUR"): string {
   if (sinDato(value)) return EMPTY;
   // CLDR `es` escribe 10⁹–10¹⁰ como «2922,8 M €» y a partir de 10¹⁰ como
   // «11 mil M €»: en una misma lista salían las dos formas. Desde 10⁹, siempre
@@ -172,10 +160,7 @@ export function formatTamano(bytes: number | null | undefined): string {
 /**
  * Format a percentage.
  */
-export function formatPercent(
-  value: number | null | undefined,
-  decimals = 1,
-): string {
+export function formatPercent(value: number | null | undefined, decimals = 1): string {
   if (sinDato(value)) return EMPTY;
   // El valor entra ya como porcentaje (12.5 → "12,5%"), no como fracción.
   // `toFixed` siempre emite el punto como separador decimal; lo pasamos a coma
@@ -191,17 +176,11 @@ export function formatPercent(
  * castellano («jul.») se quita: en una etiqueta de 10 px se lee como final de
  * frase. Una cadena que no tenga la forma esperada se devuelve tal cual.
  */
-export function formatMonth(
-  mes: string,
-  withYear = false,
-  locale = "es-ES",
-): string {
+export function formatMonth(mes: string, withYear = false, locale = "es-ES"): string {
   const [year, month] = mes.split("-");
   const date = new Date(Number(year), Number(month) - 1, 1);
   if (!year || !month || isNaN(date.getTime())) return mes;
-  const label = new Intl.DateTimeFormat(locale, { month: "short" })
-    .format(date)
-    .replace(".", "");
+  const label = new Intl.DateTimeFormat(locale, { month: "short" }).format(date).replace(".", "");
   return withYear ? `${label} ${year}` : label;
 }
 
@@ -350,10 +329,7 @@ export function formatVentana(desde: string | null | undefined, hasta: string | 
  * marca temporal se veía diferente según la pantalla. Para fecha sin hora usa
  * `formatDate`; para "hace X", `formatRelativeTime`.
  */
-export function formatDateTime(
-  date: string | Date | null | undefined,
-  locale = "es-ES",
-): string {
+export function formatDateTime(date: string | Date | null | undefined, locale = "es-ES"): string {
   if (!date) return EMPTY;
   const d = typeof date === "string" ? new Date(date) : date;
   if (isNaN(d.getTime())) return typeof date === "string" ? date : EMPTY;
@@ -368,10 +344,7 @@ export function formatDateTime(
  * hay que enseñarla en el horario de quien la lee, pero «17 ago 2026, 09:00»
  * haría pensar que es un envío único.
  */
-export function formatDiaYHora(
-  date: string | Date | null | undefined,
-  locale = "es-ES",
-): string {
+export function formatDiaYHora(date: string | Date | null | undefined, locale = "es-ES"): string {
   if (!date) return EMPTY;
   const d = typeof date === "string" ? new Date(date) : date;
   if (isNaN(d.getTime())) return EMPTY;
@@ -379,10 +352,7 @@ export function formatDiaYHora(
 }
 
 /** Solo la hora ("14:30:05"), para marcas de tiempo del mismo día. */
-export function formatTime(
-  date: string | Date | null | undefined,
-  locale = "es-ES",
-): string {
+export function formatTime(date: string | Date | null | undefined, locale = "es-ES"): string {
   if (!date) return EMPTY;
   const d = typeof date === "string" ? new Date(date) : date;
   if (isNaN(d.getTime())) return EMPTY;
@@ -399,16 +369,11 @@ export function formatDiaSemana(date: Date, locale = "es-ES"): string {
 /** Día de la semana, número y mes abreviados ("jue 15 oct"): la fecha de una fila de agenda. */
 export function formatDiaCorto(date: Date, locale = "es-ES"): string {
   if (isNaN(date.getTime())) return EMPTY;
-  return date
-    .toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" })
-    .replace(/[.,]/g, "");
+  return date.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" }).replace(/[.,]/g, "");
 }
 
 /** Hora y minutos ("09:05"), sin segundos: la hora de una publicación de hoy o de ayer. */
-export function formatHoraMinuto(
-  date: string | Date | null | undefined,
-  locale = "es-ES",
-): string {
+export function formatHoraMinuto(date: string | Date | null | undefined, locale = "es-ES"): string {
   if (!date) return EMPTY;
   const d = typeof date === "string" ? new Date(date) : date;
   if (isNaN(d.getTime())) return EMPTY;
@@ -423,10 +388,7 @@ export function formatHoraMinuto(
  * used to live in `top-nav.tsx` and `sidebar.tsx` and could disagree on the
  * same instant.
  */
-export function formatRelativeTime(
-  date: string | Date | null | undefined,
-  locale = "es-ES",
-): string {
+export function formatRelativeTime(date: string | Date | null | undefined, locale = "es-ES"): string {
   if (!date) return EMPTY;
   const d = typeof date === "string" ? new Date(date) : date;
   if (isNaN(d.getTime())) return EMPTY;
@@ -437,10 +399,7 @@ export function formatRelativeTime(
  * Same output as `formatRelativeTime`, for endpoints that already report an
  * age in hours instead of a timestamp (`analytics/quality.last_scrape_hours_ago`).
  */
-export function formatRelativeHours(
-  hoursAgo: number | null | undefined,
-  locale = "es-ES",
-): string {
+export function formatRelativeHours(hoursAgo: number | null | undefined, locale = "es-ES"): string {
   if (hoursAgo == null || !Number.isFinite(hoursAgo)) return EMPTY;
   const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   const minutes = Math.round(hoursAgo * 60);

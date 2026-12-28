@@ -72,11 +72,7 @@ export function esMotivoPerdida(valor: string): valor is MotivoPerdida {
  * comprueba: «otro» va **con texto**, porque un «otro» sin explicación es un
  * cierre sin motivo con otra etiqueta.
  */
-export function errorDeCierre(
-  outcome: string,
-  codigo: string | null | undefined,
-  nota: string,
-): string | null {
+export function errorDeCierre(outcome: string, codigo: string | null | undefined, nota: string): string | null {
   if (outcome !== "lost") return null;
   if (!codigo) return "Elige el motivo de la pérdida: es obligatorio al cerrar como perdida.";
   if (codigo === "otro" && !nota.trim()) {
@@ -89,10 +85,7 @@ export function errorDeCierre(
  * Cierre anterior a F3.1 que se puede completar: perdida y sin código. La UI
  * lo ofrece en vez de dejarlo contado para siempre como `sin_codificar`.
  */
-export function pideCodificar(pursuit: {
-  outcome: string;
-  outcome_reason_code?: string | null;
-}): boolean {
+export function pideCodificar(pursuit: { outcome: string; outcome_reason_code?: string | null }): boolean {
   return pursuit.outcome === "lost" && !pursuit.outcome_reason_code;
 }
 
@@ -124,10 +117,6 @@ export function repartoRetiradas(metrics: PursuitMetrics): RepartoPerdidas {
   return reparto(metrics.retiradas_por_motivo, retiradas, metrics.perdidas_n_minimo);
 }
 
-function reparto(
-  filas: PursuitMetrics["perdidas_por_motivo"] = [],
-  perdidas: number,
-  minimo: number,
-): RepartoPerdidas {
+function reparto(filas: PursuitMetrics["perdidas_por_motivo"] = [], perdidas: number, minimo: number): RepartoPerdidas {
   return filas.length > 0 ? { estado: "publicable", filas } : { estado: "insuficiente", perdidas, minimo };
 }

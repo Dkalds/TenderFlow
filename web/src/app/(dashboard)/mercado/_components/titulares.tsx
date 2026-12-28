@@ -22,8 +22,8 @@ export function titularTiempo(variacion: number | null): ReactNode | null {
   if (redondeada === 0) return "Las mismas fuentes publican tantas licitaciones como hace un año";
   return (
     <>
-      Las mismas fuentes publican un <Dato>{formatPercent(redondeada, 0)}</Dato>{" "}
-      {variacion > 0 ? "más" : "menos"} de licitaciones que hace un año
+      Las mismas fuentes publican un <Dato>{formatPercent(redondeada, 0)}</Dato> {variacion > 0 ? "más" : "menos"} de
+      licitaciones que hace un año
     </>
   );
 }
@@ -35,10 +35,7 @@ export function detalleTiempo(fuentes: string[]): string {
 }
 
 /** Las tres primeras son las que suma `concentracion_top3`: el orden es el de la API. */
-export function titularGeografia(
-  comunidades: Schemas["GeoEntry"][],
-  concentracion: number | null,
-): ReactNode | null {
+export function titularGeografia(comunidades: Schemas["GeoEntry"][], concentracion: number | null): ReactNode | null {
   if (concentracion == null || comunidades.length < 4) return null;
   const [primera, segunda, tercera] = comunidades;
   return (
@@ -55,8 +52,8 @@ export function titularVencimientos(vencen7d: number | undefined): ReactNode | n
   if (vencen7d === 0) return "Ninguna licitación cierra en los próximos 7 días";
   return (
     <>
-      <Dato>{formatNumber(vencen7d)}</Dato>{" "}
-      {vencen7d === 1 ? "licitación cierra" : "licitaciones cierran"} en los próximos 7 días
+      <Dato>{formatNumber(vencen7d)}</Dato> {vencen7d === 1 ? "licitación cierra" : "licitaciones cierran"} en los
+      próximos 7 días
     </>
   );
 }
@@ -89,8 +86,7 @@ export function titularRenovaciones(
   if (n === 0) return `Ningún contrato vence en los próximos ${meses} meses`;
   return (
     <>
-      <Dato>{formatNumber(n)}</Dato> {n === 1 ? "contrato vence" : "contratos vencen"} en los próximos {meses}{" "}
-      meses
+      <Dato>{formatNumber(n)}</Dato> {n === 1 ? "contrato vence" : "contratos vencen"} en los próximos {meses} meses
       {totales.importe_en_juego > 0 ? `: ${formatCompactCurrency(totales.importe_en_juego)} en juego` : null}
     </>
   );

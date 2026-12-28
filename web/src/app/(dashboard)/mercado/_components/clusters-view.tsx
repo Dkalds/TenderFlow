@@ -19,8 +19,14 @@ import { ClustersControles, ClustersKpis } from "./clusters-controles";
 import { ClusterDetalleTabla, ClustersResumenTabla } from "./clusters-tablas";
 import { VistaExperimental } from "./vista-experimental";
 
-const ClustersBarChart = dynamic(() => import("@/components/charts/clusters-charts").then(m => ({ default: m.ClustersBarChart })), { ssr: false, loading: () => <PanelLoading height={400} /> });
-const ClustersBoxChart = dynamic(() => import("@/components/charts/clusters-charts").then(m => ({ default: m.ClustersBoxChart })), { ssr: false, loading: () => <PanelLoading height={400} /> });
+const ClustersBarChart = dynamic(
+  () => import("@/components/charts/clusters-charts").then((m) => ({ default: m.ClustersBarChart })),
+  { ssr: false, loading: () => <PanelLoading height={400} /> },
+);
+const ClustersBoxChart = dynamic(
+  () => import("@/components/charts/clusters-charts").then((m) => ({ default: m.ClustersBoxChart })),
+  { ssr: false, loading: () => <PanelLoading height={400} /> },
+);
 
 export default function ClustersView() {
   return (
@@ -96,7 +102,7 @@ function ClustersContenido() {
 
         <Panel>
           <PanelTitle title="Importe por cluster" className="mb-1" />
-          <p className="mb-3 text-tf-meta text-muted-foreground">
+          <p className="text-tf-meta text-muted-foreground mb-3">
             La banda va del mínimo al máximo; el núcleo, del primer al tercer cuartil.
           </p>
           {isLoading ? (
@@ -113,18 +119,10 @@ function ClustersContenido() {
         </Panel>
       </div>
 
-      <ClustersResumenTabla
-        clusters={clusters}
-        isLoading={isLoading}
-        onSelect={setSelectedCluster}
-      />
+      <ClustersResumenTabla clusters={clusters} isLoading={isLoading} onSelect={setSelectedCluster} />
 
       {clusters.length > 0 && selected && (
-        <ClusterDetalleTabla
-          clusters={clusters}
-          selected={selected}
-          onSelect={setSelectedCluster}
-        />
+        <ClusterDetalleTabla clusters={clusters} selected={selected} onSelect={setSelectedCluster} />
       )}
     </div>
   );

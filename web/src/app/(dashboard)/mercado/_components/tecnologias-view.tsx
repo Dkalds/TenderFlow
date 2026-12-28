@@ -10,11 +10,7 @@ import { PanelError } from "@/components/console/panel";
 import { ExportPopover } from "@/components/export-popover";
 
 import { useTecnologiasView } from "../_hooks/use-tecnologias-view";
-import {
-  TecnologiasBarras,
-  TecnologiasDistribucion,
-  TecnologiasEvolucion,
-} from "./tecnologias-graficos";
+import { TecnologiasBarras, TecnologiasDistribucion, TecnologiasEvolucion } from "./tecnologias-graficos";
 import { TecnologiasCobertura, TecnologiasKpis } from "./tecnologias-kpis";
 import { TecnologiasDetalle } from "./tecnologias-detalle";
 import { TecnologiasHeatmap } from "./tecnologias-heatmap";
@@ -80,12 +76,7 @@ export default function TecnologiasView() {
 
       <TecnologiasBarras volumeBar={volumeBar} importeBar={importeBar} isLoading={isLoading} />
 
-      <TecnologiasDistribucion
-        donutData={donutData}
-        geoData={geoData}
-        geoTechs={geoTechs}
-        isLoading={isLoading}
-      />
+      <TecnologiasDistribucion donutData={donutData} geoData={geoData} geoTechs={geoTechs} isLoading={isLoading} />
 
       {heatmap && <TecnologiasHeatmap heatmap={heatmap} />}
 
@@ -99,12 +90,7 @@ export default function TecnologiasView() {
         onRetry={refetchDetalle}
       />
 
-      <TecnologiasTabla
-        filas={filteredItems}
-        filter={filter}
-        onFilterChange={setFilter}
-        isLoading={isLoading}
-      />
+      <TecnologiasTabla filas={filteredItems} filter={filter} onFilterChange={setFilter} isLoading={isLoading} />
 
       {scoredItems.length > 0 && <TecnologiasTopScore items={scoredItems} />}
     </div>

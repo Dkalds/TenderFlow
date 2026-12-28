@@ -50,9 +50,7 @@ export type TonoDelta = "mejor" | "peor" | "igual";
  * tarjeta. Una que no se distingue del azar (`delta_concluyente: false`) no es
  * ni lo uno ni lo otro: no lleva color.
  */
-export function tonoDelta(
-  tarjeta: Pick<Tarjeta, "delta" | "mejor_si" | "delta_concluyente">,
-): TonoDelta | null {
+export function tonoDelta(tarjeta: Pick<Tarjeta, "delta" | "mejor_si" | "delta_concluyente">): TonoDelta | null {
   const delta = tarjeta.delta;
   if (delta == null) return null;
   if (delta === 0 || tarjeta.delta_concluyente === false) return "igual";

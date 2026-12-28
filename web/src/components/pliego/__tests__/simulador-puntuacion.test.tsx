@@ -17,11 +17,7 @@ vi.mock("@/hooks/use-competencia-esperada", () => ({ useCompetenciaEsperada: () 
 
 import { registrarEvento } from "@/lib/analytics";
 import { callUrl } from "@/hooks/__tests__/fetch-call";
-import {
-  conTarifas,
-  parsearBajaPct,
-  SimuladorPuntuacion,
-} from "@/components/pliego/simulador-puntuacion";
+import { conTarifas, parsearBajaPct, SimuladorPuntuacion } from "@/components/pliego/simulador-puntuacion";
 import type { TenderFactSheetRecord } from "@/hooks/use-tender-fact-sheet";
 import { fetchPorRuta, renderConQuery } from "./pliego-render";
 
@@ -53,8 +49,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("conTarifas (F2.4)", () => {
-  const ficha = (rate_cards: unknown[]) =>
-    ({ facts: { rate_cards } }) as unknown as TenderFactSheetRecord;
+  const ficha = (rate_cards: unknown[]) => ({ facts: { rate_cards } }) as unknown as TenderFactSheetRecord;
 
   it("sólo dice «si» con tarifa y horas, que es cuando el backend puede dar margen", () => {
     expect(conTarifas(ficha([{ role: "A", max_rate_eur_hour: 60, estimated_hours: 100 }]))).toBe("si");
@@ -85,7 +80,10 @@ describe("parsearBajaPct", () => {
 describe("SimuladorPuntuacion", () => {
   it("sin fórmula en el pliego dice por qué y no enseña cifras", async () => {
     fetchPorRuta(
-      [/simulador/, { licitacion_id: "LIC-1", escenarios: [], sin_calculo: "sin_formula", puntos_precio_origen: "desconocido" }],
+      [
+        /simulador/,
+        { licitacion_id: "LIC-1", escenarios: [], sin_calculo: "sin_formula", puntos_precio_origen: "desconocido" },
+      ],
       [/prediccion-baja/, {}, 404],
     );
     renderConQuery(<SimuladorPuntuacion licitacionId="LIC-1" />);
@@ -106,10 +104,7 @@ describe("SimuladorPuntuacion", () => {
   });
 
   it("nombra la inversa al precio aparte de la proporcional a la baja", async () => {
-    fetchPorRuta(
-      [/simulador/, { ...REFERENCIA, formula_tipo: "inversa_precio" }],
-      [/prediccion-baja/, {}, 404],
-    );
+    fetchPorRuta([/simulador/, { ...REFERENCIA, formula_tipo: "inversa_precio" }], [/prediccion-baja/, {}, 404]);
     renderConQuery(<SimuladorPuntuacion licitacionId="LIC-1" />);
 
     expect(await screen.findByText("Proporcionalidad inversa al precio")).toBeInTheDocument();
@@ -130,9 +125,7 @@ describe("SimuladorPuntuacion", () => {
     expect(screen.getByLabelText("Baja del rival (%)")).toHaveValue("18");
     fireEvent.click(screen.getByRole("button", { name: "Simular" }));
 
-    expect(await screen.findByText(/Te faltan/)).toHaveTextContent(
-      "Te faltan 7 puntos de precio frente al rival",
-    );
+    expect(await screen.findByText(/Te faltan/)).toHaveTextContent("Te faltan 7 puntos de precio frente al rival");
     expect(screen.getByText(/Con una baja del 12,0% obtienes/)).toBeInTheDocument();
     const pedida = fetch.mock.calls.map((c) => callUrl(c)).find((u) => u.includes("baja=0.12"));
     expect(pedida).toBe("/api/v1/licitaciones/LIC-1/simulador?baja=0.12&baja_referencia=0.18");
@@ -181,10 +174,7 @@ describe("SimuladorPuntuacion", () => {
   it("con temeridad sobre la media pide la media y dice desde dónde empieza (art. 85)", async () => {
     const sobreMedia = { ...REFERENCIA, temeridad_sobre_media: true, umbral_temeridad: null };
     const fetch = fetchPorRuta(
-      [
-        /simulador\?baja=0\.12/,
-        { ...PROPIA, temeridad_sobre_media: true, baja_media: 0.1, umbral_temeridad: 0.2 },
-      ],
+      [/simulador\?baja=0\.12/, { ...PROPIA, temeridad_sobre_media: true, baja_media: 0.1, umbral_temeridad: 0.2 }],
       [/simulador/, sobreMedia],
       [/prediccion-baja/, {}, 404],
     );

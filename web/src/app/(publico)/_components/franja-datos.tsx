@@ -56,10 +56,11 @@ export async function FranjaDatos() {
   // por consola existe porque desaparecer en silencio era el problema: la única
   // prueba dura de la página se esfumaba hasta una hora sin dejar rastro.
   if (resumen.total <= 0 || hubs.ccaa.length === 0 || hubs.cpv.length === 0) {
-    console.warn(
-      "[landing] franja de cifras omitida: la API pública no devolvió corpus",
-      { total: resumen.total, ccaa: hubs.ccaa.length, cpv: hubs.cpv.length },
-    );
+    console.warn("[landing] franja de cifras omitida: la API pública no devolvió corpus", {
+      total: resumen.total,
+      ccaa: hubs.ccaa.length,
+      cpv: hubs.cpv.length,
+    });
     return null;
   }
 

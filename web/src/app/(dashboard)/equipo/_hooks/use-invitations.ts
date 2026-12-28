@@ -18,17 +18,13 @@ export type OrganizationInvitation = Schemas["OrganizationInvitationOut"];
 
 /** Clave de caché propia: `organizationKeys` no la declara y no es su fichero. */
 const invitationKeys = {
-  list: (organizationId: number | null) =>
-    [...organizationKeys.members(organizationId), "invitations"] as const,
+  list: (organizationId: number | null) => [...organizationKeys.members(organizationId), "invitations"] as const,
 };
 
 export function useOrganizationInvitations(organizationId: number | null, enabled: boolean) {
   return useQuery({
     queryKey: invitationKeys.list(organizationId),
-    queryFn: () =>
-      fetchWithAuth<OrganizationInvitation[]>(
-        `/api/v1/organizations/${organizationId}/invitations`,
-      ),
+    queryFn: () => fetchWithAuth<OrganizationInvitation[]>(`/api/v1/organizations/${organizationId}/invitations`),
     select: (invitations) => (Array.isArray(invitations) ? invitations : []),
     // Solo owner/admin pueden leerlas: pedirlas como `member` daría un 403 en
     // cada carga de la pantalla, ruido sin ninguna información nueva.
@@ -74,10 +70,7 @@ export function useRevokeInvitation(organizationId: number | null) {
   return useMutation({
     meta: { errorTitle: "No se pudo revocar la invitación" },
     mutationFn: (invitationId: number) =>
-      apiMutate<{ status: string }>(
-        "DELETE",
-        `/api/v1/organizations/${organizationId}/invitations/${invitationId}`,
-      ),
+      apiMutate<{ status: string }>("DELETE", `/api/v1/organizations/${organizationId}/invitations/${invitationId}`),
     onSuccess: invalidate,
   });
 }

@@ -123,9 +123,7 @@ const FABRICAS: readonly Fabrica[] = [
   {
     nombre: "documentosKeys",
     raiz: documentosKeys.all,
-    miembros: [
-      { nombre: "documentosKeys.byLicitacion", clave: documentosKeys.byLicitacion("ES-1") },
-    ],
+    miembros: [{ nombre: "documentosKeys.byLicitacion", clave: documentosKeys.byLicitacion("ES-1") }],
   },
   {
     nombre: "eventosKeys",
@@ -135,16 +133,12 @@ const FABRICAS: readonly Fabrica[] = [
   {
     nombre: "resolucionesKeys",
     raiz: resolucionesKeys.all,
-    miembros: [
-      { nombre: "resolucionesKeys.byLicitacion", clave: resolucionesKeys.byLicitacion("ES-1") },
-    ],
+    miembros: [{ nombre: "resolucionesKeys.byLicitacion", clave: resolucionesKeys.byLicitacion("ES-1") }],
   },
   {
     nombre: "tecnologiasKeys",
     raiz: tecnologiasKeys.all,
-    miembros: [
-      { nombre: "tecnologiasKeys.byLicitacion", clave: tecnologiasKeys.byLicitacion("ES-1") },
-    ],
+    miembros: [{ nombre: "tecnologiasKeys.byLicitacion", clave: tecnologiasKeys.byLicitacion("ES-1") }],
   },
   {
     nombre: "prediccionKeys",
@@ -190,9 +184,7 @@ const FABRICAS: readonly Fabrica[] = [
   {
     nombre: "investigadorKeys",
     raiz: investigadorKeys.all,
-    miembros: [
-      { nombre: "investigadorKeys.busqueda", clave: investigadorKeys.busqueda({ q: "sap", top_k: 10 }) },
-    ],
+    miembros: [{ nombre: "investigadorKeys.busqueda", clave: investigadorKeys.busqueda({ q: "sap", top_k: 10 }) }],
   },
   {
     nombre: "watchlistKeys",
@@ -392,9 +384,7 @@ const FABRICAS: readonly Fabrica[] = [
   {
     nombre: "simuladorKeys",
     raiz: simuladorKeys.all,
-    miembros: [
-      { nombre: "simuladorKeys.detail", clave: simuladorKeys.detail("LIC-1", [0.12], 0.18) },
-    ],
+    miembros: [{ nombre: "simuladorKeys.detail", clave: simuladorKeys.detail("LIC-1", [0.12], 0.18) }],
   },
   {
     nombre: "paginaKeys",
@@ -445,9 +435,7 @@ const TODAS: readonly Miembro[] = FABRICAS.flatMap((fabrica) => [
 /** ¿Es `posiblePrefijo` un prefijo de `clave`? Es lo que hace React Query. */
 function esPrefijo(posiblePrefijo: Clave, clave: Clave): boolean {
   if (posiblePrefijo.length > clave.length) return false;
-  return posiblePrefijo.every(
-    (segmento, indice) => JSON.stringify(segmento) === JSON.stringify(clave[indice]),
-  );
+  return posiblePrefijo.every((segmento, indice) => JSON.stringify(segmento) === JSON.stringify(clave[indice]));
 }
 
 /** Una caché real con una entrada por clave, para preguntarle a React Query. */
@@ -501,10 +489,7 @@ describe("una clave, un recurso", () => {
         if (fabricaA.nombre === fabricaB.nombre) continue;
         // `adminKeys.solicitudes` vive *dentro* de `adminKeys`: no son dos
         // recursos, es el mismo con una sub-fábrica.
-        if (
-          fabricaA.nombre.startsWith(`${fabricaB.nombre}.`) ||
-          fabricaB.nombre.startsWith(`${fabricaA.nombre}.`)
-        ) {
+        if (fabricaA.nombre.startsWith(`${fabricaB.nombre}.`) || fabricaB.nombre.startsWith(`${fabricaA.nombre}.`)) {
           continue;
         }
         const clavesA = [...(fabricaA.raiz ? [fabricaA.raiz] : []), ...fabricaA.miembros.map((m) => m.clave)];
@@ -512,7 +497,9 @@ describe("una clave, un recurso", () => {
         for (const claveA of clavesA) {
           for (const claveB of clavesB) {
             if (esPrefijo(claveA, claveB)) {
-              cruces.push(`${fabricaA.nombre}:${JSON.stringify(claveA)} ⊑ ${fabricaB.nombre}:${JSON.stringify(claveB)}`);
+              cruces.push(
+                `${fabricaA.nombre}:${JSON.stringify(claveA)} ⊑ ${fabricaB.nombre}:${JSON.stringify(claveB)}`,
+              );
             }
           }
         }
@@ -559,64 +546,220 @@ describe("las fábricas parametrizadas", () => {
     readonly conA: () => Clave;
     readonly conB: () => Clave;
   }> = [
-    { nombre: "licitacionKeys.detail", conA: () => licitacionKeys.detail("ES-1"), conB: () => licitacionKeys.detail("ES-2") },
-    { nombre: "licitacionesKeys.list", conA: () => licitacionesKeys.list({ q: "obras" }), conB: () => licitacionesKeys.list({ q: "software" }) },
+    {
+      nombre: "licitacionKeys.detail",
+      conA: () => licitacionKeys.detail("ES-1"),
+      conB: () => licitacionKeys.detail("ES-2"),
+    },
+    {
+      nombre: "licitacionesKeys.list",
+      conA: () => licitacionesKeys.list({ q: "obras" }),
+      conB: () => licitacionesKeys.list({ q: "software" }),
+    },
     // La organización y la página discriminan: el distintivo de un equipo no es el de otro.
-    { nombre: "avisosKeys.pagina", conA: () => avisosKeys.pagina(7, "todas", 8, 0), conB: () => avisosKeys.pagina(8, "todas", 8, 0) },
-    { nombre: "licitacionesKeys.colaCierre", conA: () => licitacionesKeys.colaCierre({ ccaa: "Madrid" }), conB: () => licitacionesKeys.colaCierre({ ccaa: "Galicia" }) },
-    { nombre: "documentosKeys.byLicitacion", conA: () => documentosKeys.byLicitacion("ES-1"), conB: () => documentosKeys.byLicitacion("ES-2") },
-    { nombre: "eventosKeys.byLicitacion", conA: () => eventosKeys.byLicitacion("ES-1"), conB: () => eventosKeys.byLicitacion("ES-2") },
-    { nombre: "resolucionesKeys.byLicitacion", conA: () => resolucionesKeys.byLicitacion("ES-1"), conB: () => resolucionesKeys.byLicitacion("ES-2") },
-    { nombre: "tecnologiasKeys.byLicitacion", conA: () => tecnologiasKeys.byLicitacion("ES-1"), conB: () => tecnologiasKeys.byLicitacion("ES-2") },
+    {
+      nombre: "avisosKeys.pagina",
+      conA: () => avisosKeys.pagina(7, "todas", 8, 0),
+      conB: () => avisosKeys.pagina(8, "todas", 8, 0),
+    },
+    {
+      nombre: "licitacionesKeys.colaCierre",
+      conA: () => licitacionesKeys.colaCierre({ ccaa: "Madrid" }),
+      conB: () => licitacionesKeys.colaCierre({ ccaa: "Galicia" }),
+    },
+    {
+      nombre: "documentosKeys.byLicitacion",
+      conA: () => documentosKeys.byLicitacion("ES-1"),
+      conB: () => documentosKeys.byLicitacion("ES-2"),
+    },
+    {
+      nombre: "eventosKeys.byLicitacion",
+      conA: () => eventosKeys.byLicitacion("ES-1"),
+      conB: () => eventosKeys.byLicitacion("ES-2"),
+    },
+    {
+      nombre: "resolucionesKeys.byLicitacion",
+      conA: () => resolucionesKeys.byLicitacion("ES-1"),
+      conB: () => resolucionesKeys.byLicitacion("ES-2"),
+    },
+    {
+      nombre: "tecnologiasKeys.byLicitacion",
+      conA: () => tecnologiasKeys.byLicitacion("ES-1"),
+      conB: () => tecnologiasKeys.byLicitacion("ES-2"),
+    },
     { nombre: "prediccionKeys.baja", conA: () => prediccionKeys.baja("ES-1"), conB: () => prediccionKeys.baja("ES-2") },
-    { nombre: "prediccionKeys.escenarios", conA: () => prediccionKeys.escenarios("ES-1"), conB: () => prediccionKeys.escenarios(null) },
+    {
+      nombre: "prediccionKeys.escenarios",
+      conA: () => prediccionKeys.escenarios("ES-1"),
+      conB: () => prediccionKeys.escenarios(null),
+    },
     { nombre: "fichaKeys.detail", conA: () => fichaKeys.detail("ES-1"), conB: () => fichaKeys.detail("ES-2") },
     { nombre: "fichaKeys.estado", conA: () => fichaKeys.estado("ES-1"), conB: () => fichaKeys.estado("ES-2") },
-    { nombre: "analyticsKeys.overview", conA: () => analyticsKeys.overview({ desde: "2026-01-01" }), conB: () => analyticsKeys.overview({ desde: "2026-02-01" }) },
-    { nombre: "analyticsKeys.scoringBatch", conA: () => analyticsKeys.scoringBatch(1, ["ES-1"]), conB: () => analyticsKeys.scoringBatch(2, ["ES-1"]) },
-    { nombre: "radarKeys.scopedScoring", conA: () => radarKeys.scopedScoring(1, "SAP"), conB: () => radarKeys.scopedScoring(2, "SAP") },
-    { nombre: "radarKeys.porIds", conA: () => radarKeys.porIds("dismissed-tenders", 1, ["ES-1"]), conB: () => radarKeys.porIds("followed-tenders", 1, ["ES-1"]) },
-    { nombre: "watchlistKeys.combined", conA: () => watchlistKeys.combined(1, "1,2"), conB: () => watchlistKeys.combined(1, "1,3") },
+    {
+      nombre: "analyticsKeys.overview",
+      conA: () => analyticsKeys.overview({ desde: "2026-01-01" }),
+      conB: () => analyticsKeys.overview({ desde: "2026-02-01" }),
+    },
+    {
+      nombre: "analyticsKeys.scoringBatch",
+      conA: () => analyticsKeys.scoringBatch(1, ["ES-1"]),
+      conB: () => analyticsKeys.scoringBatch(2, ["ES-1"]),
+    },
+    {
+      nombre: "radarKeys.scopedScoring",
+      conA: () => radarKeys.scopedScoring(1, "SAP"),
+      conB: () => radarKeys.scopedScoring(2, "SAP"),
+    },
+    {
+      nombre: "radarKeys.porIds",
+      conA: () => radarKeys.porIds("dismissed-tenders", 1, ["ES-1"]),
+      conB: () => radarKeys.porIds("followed-tenders", 1, ["ES-1"]),
+    },
+    {
+      nombre: "watchlistKeys.combined",
+      conA: () => watchlistKeys.combined(1, "1,2"),
+      conB: () => watchlistKeys.combined(1, "1,3"),
+    },
     // La misma regla vista desde otra organización es otra consulta.
     { nombre: "watchlistKeys.reglasDe", conA: () => watchlistKeys.reglasDe(1), conB: () => watchlistKeys.reglasDe(2) },
-    { nombre: "followKeys.lista", conA: () => followKeys.lista("cpv", "seguir"), conB: () => followKeys.lista("empresa", "seguir") },
+    {
+      nombre: "followKeys.lista",
+      conA: () => followKeys.lista("cpv", "seguir"),
+      conB: () => followKeys.lista("empresa", "seguir"),
+    },
     { nombre: "empresasKeys.list", conA: () => empresasKeys.list("acme"), conB: () => empresasKeys.list("globex") },
     { nombre: "empresasKeys.detail", conA: () => empresasKeys.detail(7), conB: () => empresasKeys.detail(8) },
     { nombre: "empresasKeys.perfil", conA: () => empresasKeys.perfil(7), conB: () => empresasKeys.perfil(8) },
-    { nombre: "competitiveKeys.companyProfile", conA: () => competitiveKeys.companyProfile(7, "organization_id=1"), conB: () => competitiveKeys.companyProfile(7, "organization_id=2") },
-    { nombre: "analyticsKeys.desdeUltimaVisita", conA: () => analyticsKeys.desdeUltimaVisita(21), conB: () => analyticsKeys.desdeUltimaVisita(null) },
-    { nombre: "competitiveKeys.contraMi", conA: () => competitiveKeys.contraMi("42", 21, 24), conB: () => competitiveKeys.contraMi("42", 21, 12) },
-    { nombre: "competitiveKeys.partners", conA: () => competitiveKeys.partners("72", "Madrid", 5), conB: () => competitiveKeys.partners("72", null, 5) },
+    {
+      nombre: "competitiveKeys.companyProfile",
+      conA: () => competitiveKeys.companyProfile(7, "organization_id=1"),
+      conB: () => competitiveKeys.companyProfile(7, "organization_id=2"),
+    },
+    {
+      nombre: "analyticsKeys.desdeUltimaVisita",
+      conA: () => analyticsKeys.desdeUltimaVisita(21),
+      conB: () => analyticsKeys.desdeUltimaVisita(null),
+    },
+    {
+      nombre: "competitiveKeys.contraMi",
+      conA: () => competitiveKeys.contraMi("42", 21, 24),
+      conB: () => competitiveKeys.contraMi("42", 21, 12),
+    },
+    {
+      nombre: "competitiveKeys.partners",
+      conA: () => competitiveKeys.partners("72", "Madrid", 5),
+      conB: () => competitiveKeys.partners("72", null, 5),
+    },
     // La organización entra en la clave: la respuesta saca de los rivales a la que mira.
-    { nombre: "competitiveKeys.competenciaEsperada", conA: () => competitiveKeys.competenciaEsperada("ES-1", 21), conB: () => competitiveKeys.competenciaEsperada("ES-1", null) },
-    { nombre: "searchKeys.global", conA: () => searchKeys.global("indra", 21), conB: () => searchKeys.global("indra", null) },
-    { nombre: "competitiveKeys.watchlistMovimientos", conA: () => competitiveKeys.watchlistMovimientos(30), conB: () => competitiveKeys.watchlistMovimientos(7) },
-    { nombre: "competitiveKeys.companyAwards", conA: () => competitiveKeys.companyAwards(7, "limit=20"), conB: () => competitiveKeys.companyAwards(7, { limit: "20" }) },
-    { nombre: "pursuitKeys.list", conA: () => pursuitKeys.list({ estado: "abierto" }), conB: () => pursuitKeys.list({ estado: "ganado" }) },
+    {
+      nombre: "competitiveKeys.competenciaEsperada",
+      conA: () => competitiveKeys.competenciaEsperada("ES-1", 21),
+      conB: () => competitiveKeys.competenciaEsperada("ES-1", null),
+    },
+    {
+      nombre: "searchKeys.global",
+      conA: () => searchKeys.global("indra", 21),
+      conB: () => searchKeys.global("indra", null),
+    },
+    {
+      nombre: "competitiveKeys.watchlistMovimientos",
+      conA: () => competitiveKeys.watchlistMovimientos(30),
+      conB: () => competitiveKeys.watchlistMovimientos(7),
+    },
+    {
+      nombre: "competitiveKeys.companyAwards",
+      conA: () => competitiveKeys.companyAwards(7, "limit=20"),
+      conB: () => competitiveKeys.companyAwards(7, { limit: "20" }),
+    },
+    {
+      nombre: "pursuitKeys.list",
+      conA: () => pursuitKeys.list({ estado: "abierto" }),
+      conB: () => pursuitKeys.list({ estado: "ganado" }),
+    },
     { nombre: "pursuitKeys.detail", conA: () => pursuitKeys.detail("7"), conB: () => pursuitKeys.detail("8") },
     { nombre: "pursuitKeys.direccion", conA: () => pursuitKeys.direccion(21), conB: () => pursuitKeys.direccion(null) },
-    { nombre: "pursuitKeys.direccionCarga", conA: () => pursuitKeys.direccionCarga(21), conB: () => pursuitKeys.direccionCarga(null) },
-    { nombre: "pursuitKeys.licitaciones", conA: () => pursuitKeys.licitaciones(21), conB: () => pursuitKeys.licitaciones(null) },
-    { nombre: "pursuitKeys.actividad", conA: () => pursuitKeys.actividad(21, null), conB: () => pursuitKeys.actividad(21, 7) },
+    {
+      nombre: "pursuitKeys.direccionCarga",
+      conA: () => pursuitKeys.direccionCarga(21),
+      conB: () => pursuitKeys.direccionCarga(null),
+    },
+    {
+      nombre: "pursuitKeys.licitaciones",
+      conA: () => pursuitKeys.licitaciones(21),
+      conB: () => pursuitKeys.licitaciones(null),
+    },
+    {
+      nombre: "pursuitKeys.actividad",
+      conA: () => pursuitKeys.actividad(21, null),
+      conB: () => pursuitKeys.actividad(21, 7),
+    },
     { nombre: "pursuitKeys.kits", conA: () => pursuitKeys.kits(7), conB: () => pursuitKeys.kits(8) },
-    { nombre: "pursuitCommentKeys.thread", conA: () => pursuitCommentKeys.thread(7), conB: () => pursuitCommentKeys.thread(8) },
+    {
+      nombre: "pursuitCommentKeys.thread",
+      conA: () => pursuitCommentKeys.thread(7),
+      conB: () => pursuitCommentKeys.thread(8),
+    },
     { nombre: "cuentaKeys.lista", conA: () => cuentaKeys.lista(21), conB: () => cuentaKeys.lista(null) },
     { nombre: "cuentaKeys.resumen", conA: () => cuentaKeys.resumen(21), conB: () => cuentaKeys.resumen(22) },
     { nombre: "cuentaKeys.ficha", conA: () => cuentaKeys.ficha(21, 7), conB: () => cuentaKeys.ficha(21, 8) },
     // La organización discrimina tanto como el órgano: el mismo órgano puede
     // ser cuenta de un equipo y no de otro, y el botón no puede heredar el estado.
-    { nombre: "cuentaKeys.deOrgano", conA: () => cuentaKeys.deOrgano(21, "Ayuntamiento de Soria"), conB: () => cuentaKeys.deOrgano(22, "Ayuntamiento de Soria") },
-    { nombre: "cuentaKeys.buscarOrganos", conA: () => cuentaKeys.buscarOrganos(21, "soria"), conB: () => cuentaKeys.buscarOrganos(21, "segovia") },
-    { nombre: "organizationKeys.members", conA: () => organizationKeys.members(1), conB: () => organizationKeys.members(2) },
-    { nombre: "organizationKeys.settings", conA: () => organizationKeys.settings(1), conB: () => organizationKeys.settings(null) },
+    {
+      nombre: "cuentaKeys.deOrgano",
+      conA: () => cuentaKeys.deOrgano(21, "Ayuntamiento de Soria"),
+      conB: () => cuentaKeys.deOrgano(22, "Ayuntamiento de Soria"),
+    },
+    {
+      nombre: "cuentaKeys.buscarOrganos",
+      conA: () => cuentaKeys.buscarOrganos(21, "soria"),
+      conB: () => cuentaKeys.buscarOrganos(21, "segovia"),
+    },
+    {
+      nombre: "organizationKeys.members",
+      conA: () => organizationKeys.members(1),
+      conB: () => organizationKeys.members(2),
+    },
+    {
+      nombre: "organizationKeys.settings",
+      conA: () => organizationKeys.settings(1),
+      conB: () => organizationKeys.settings(null),
+    },
     { nombre: "organizationKeys.nifs", conA: () => organizationKeys.nifs(1), conB: () => organizationKeys.nifs(2) },
-    { nombre: "organizationKeys.capabilities", conA: () => organizationKeys.capabilities(1), conB: () => organizationKeys.capabilities(2) },
-    { nombre: "feedbackKeys.queue", conA: () => feedbackKeys.queue("uncertainty"), conB: () => feedbackKeys.queue("random") },
-    { nombre: "webhookKeys.deliveries", conA: () => webhookKeys.deliveries(3), conB: () => webhookKeys.deliveries(null) },
-    { nombre: "adminKeys.solicitudes.vista", conA: () => adminKeys.solicitudes.vista("pendiente"), conB: () => adminKeys.solicitudes.vista("historico") },
-    { nombre: "renovacionesKeys.lista", conA: () => renovacionesKeys.lista(6, { cpv: "72" }), conB: () => renovacionesKeys.lista(12, { cpv: "72" }) },
-    { nombre: "renovacionesKeys.resumen", conA: () => renovacionesKeys.resumen(6, { cpv: "72" }), conB: () => renovacionesKeys.resumen(6, {}) },
-    { nombre: "reportScheduleKeys.detail", conA: () => reportScheduleKeys.detail(21), conB: () => reportScheduleKeys.detail(22) },
+    {
+      nombre: "organizationKeys.capabilities",
+      conA: () => organizationKeys.capabilities(1),
+      conB: () => organizationKeys.capabilities(2),
+    },
+    {
+      nombre: "feedbackKeys.queue",
+      conA: () => feedbackKeys.queue("uncertainty"),
+      conB: () => feedbackKeys.queue("random"),
+    },
+    {
+      nombre: "webhookKeys.deliveries",
+      conA: () => webhookKeys.deliveries(3),
+      conB: () => webhookKeys.deliveries(null),
+    },
+    {
+      nombre: "adminKeys.solicitudes.vista",
+      conA: () => adminKeys.solicitudes.vista("pendiente"),
+      conB: () => adminKeys.solicitudes.vista("historico"),
+    },
+    {
+      nombre: "renovacionesKeys.lista",
+      conA: () => renovacionesKeys.lista(6, { cpv: "72" }),
+      conB: () => renovacionesKeys.lista(12, { cpv: "72" }),
+    },
+    {
+      nombre: "renovacionesKeys.resumen",
+      conA: () => renovacionesKeys.resumen(6, { cpv: "72" }),
+      conB: () => renovacionesKeys.resumen(6, {}),
+    },
+    {
+      nombre: "reportScheduleKeys.detail",
+      conA: () => reportScheduleKeys.detail(21),
+      conB: () => reportScheduleKeys.detail(22),
+    },
   ];
 
   it("cubre todas las fábricas que reciben argumentos", () => {
@@ -777,9 +920,7 @@ describe("`all` invalida de verdad a sus hijas", () => {
 
     void client.invalidateQueries({ queryKey: pursuitKeys.all });
 
-    const hilo = client
-      .getQueryCache()
-      .find({ queryKey: pursuitCommentKeys.thread(7), exact: true });
+    const hilo = client.getQueryCache().find({ queryKey: pursuitCommentKeys.thread(7), exact: true });
     expect(hilo?.state.isInvalidated).toBe(false);
   });
 

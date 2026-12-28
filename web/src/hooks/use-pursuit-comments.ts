@@ -23,16 +23,8 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchWithAuth } from "@/lib/api-client";
-import {
-  organizacionResuelta,
-  useActiveOrganizationId,
-  type OrganizacionActiva,
-} from "@/hooks/use-organization";
-import type {
-  PursuitCommentCreate,
-  PursuitCommentListResponse,
-  PursuitCommentOut,
-} from "@/lib/api-types";
+import { organizacionResuelta, useActiveOrganizationId, type OrganizacionActiva } from "@/hooks/use-organization";
+import type { PursuitCommentCreate, PursuitCommentListResponse, PursuitCommentOut } from "@/lib/api-types";
 import { pursuitCommentKeys, pursuitKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
@@ -83,10 +75,9 @@ export function usePursuitComments(pursuitId: number | string | null) {
   return useQuery({
     queryKey: [...pursuitCommentKeys.thread(pursuitId ?? ""), organizationId],
     queryFn: ({ signal }) =>
-      fetchWithAuth<PursuitCommentList>(
-        threadUrl(pursuitId!, organizationId, { limit: COMMENTS_PAGE_SIZE }),
-        { signal },
-      ),
+      fetchWithAuth<PursuitCommentList>(threadUrl(pursuitId!, organizationId, { limit: COMMENTS_PAGE_SIZE }), {
+        signal,
+      }),
     enabled: pursuitId != null && organizacionResuelta(organizationId),
     refetchInterval: COMMENTS_REFETCH_MS,
     staleTime: 5_000,

@@ -297,9 +297,7 @@ describe("listarLicitaciones", () => {
   });
 
   it("devuelve el total real, que es lo que necesita la paginación del hub", async () => {
-    vi.mocked(globalThis.fetch).mockResolvedValue(
-      respuestaOk({ items: [{ ref: "R1" }], total: 4321 }),
-    );
+    vi.mocked(globalThis.fetch).mockResolvedValue(respuestaOk({ items: [{ ref: "R1" }], total: 4321 }));
 
     await expect(listarLicitaciones({})).resolves.toEqual({
       items: [{ ref: "R1" }],
@@ -325,9 +323,7 @@ describe("sitemap", () => {
     vi.mocked(globalThis.fetch).mockResolvedValue(respuestaOk([{ ref: "R1" }]));
 
     await expect(entradasSitemap(20_000, 10_000)).resolves.toEqual([{ ref: "R1" }]);
-    expect(urlDeLaLlamada()).toBe(
-      "http://backend:8080/api/v1/publico/sitemap/entradas?offset=20000&limit=10000",
-    );
+    expect(urlDeLaLlamada()).toBe("http://backend:8080/api/v1/publico/sitemap/entradas?offset=20000&limit=10000");
   });
 });
 

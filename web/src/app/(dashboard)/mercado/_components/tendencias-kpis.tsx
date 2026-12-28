@@ -36,24 +36,20 @@ export function TendenciasKpis({
       <StatCell
         label="Variación interanual (licitaciones)"
         value={yoyCount != null ? `${yoyCount >= 0 ? "+" : ""}${formatPercent(yoyCount)}` : EMPTY}
-        hint={sinComparar(yoyCount) ?"Sin un año anterior comparable" : "Las mismas fuentes los dos años"}
+        hint={sinComparar(yoyCount) ? "Sin un año anterior comparable" : "Las mismas fuentes los dos años"}
         loading={isLoading}
       />
       <StatCell
         label="Variación interanual (importe)"
         value={yoyImporte != null ? `${yoyImporte >= 0 ? "+" : ""}${formatPercent(yoyImporte)}` : EMPTY}
         // Suma, no mediana: en 2026 veinte expedientes hacían un tercio del importe.
-        hint={sinComparar(yoyImporte) ?"Sin un año anterior comparable" : "Un solo contrato puede moverla"}
+        hint={sinComparar(yoyImporte) ? "Sin un año anterior comparable" : "Un solo contrato puede moverla"}
         loading={isLoading}
       />
       <StatCell
         label="Mes con más importe"
         value={mesPico ? formatMonth(mesPico.mes, true) : EMPTY}
-        hint={
-          mesPico
-            ? `${formatCurrency(mesPico.importe)} · ${formatNumber(mesPico.count)} licitaciones`
-            : undefined
-        }
+        hint={mesPico ? `${formatCurrency(mesPico.importe)} · ${formatNumber(mesPico.count)} licitaciones` : undefined}
         loading={isLoading}
       />
     </StatStrip>

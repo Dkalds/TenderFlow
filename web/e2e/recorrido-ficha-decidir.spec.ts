@@ -56,7 +56,9 @@ test("la ficha dice qué cambió, qué se cumple y qué revisar, y desde ella se
   const indicio = requisitos.getByRole("note");
   await expect(indicio.getByText("Volumen de negocios por encima del tope legal")).toBeVisible();
   await expect(
-    indicio.getByText("Pide 460.000 € de volumen anual de negocios, 2,0 veces el valor estimado del contrato (230.000 €)."),
+    indicio.getByText(
+      "Pide 460.000 € de volumen anual de negocios, 2,0 veces el valor estimado del contrato (230.000 €).",
+    ),
   ).toBeVisible();
   await expect(indicio.getByText(/^Art\. 87\.1\.a\) LCSP/)).toBeVisible();
   await expect(indicio.getByText(/^Son indicios/)).toBeVisible();
@@ -131,7 +133,8 @@ test("la ficha dice qué cambió, qué se cumple y qué revisar, y desde ella se
 async function abrirFicha(page: Page): Promise<Response> {
   const [visita] = await Promise.all([
     page.waitForResponse(
-      (respuesta) => respuesta.url().includes(`/api/v1/licitaciones/${ID}/visita`) && respuesta.request().method() === "POST",
+      (respuesta) =>
+        respuesta.url().includes(`/api/v1/licitaciones/${ID}/visita`) && respuesta.request().method() === "POST",
     ),
     page.goto(FICHA),
   ]);

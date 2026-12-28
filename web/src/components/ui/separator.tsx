@@ -1,9 +1,9 @@
-import * as React from "react"
-import { cn } from "@/lib/utils"
+import * as React from "react";
+import { cn } from "@/lib/utils";
 
 interface SeparatorProps extends React.ComponentProps<"div"> {
-  orientation?: "horizontal" | "vertical"
-  decorative?: boolean
+  orientation?: "horizontal" | "vertical";
+  decorative?: boolean;
 }
 
 function Separator({ className, orientation = "horizontal", decorative = true, ...props }: SeparatorProps) {
@@ -12,13 +12,13 @@ function Separator({ className, orientation = "horizontal", decorative = true, .
       role={decorative ? "none" : "separator"}
       aria-orientation={decorative ? undefined : orientation}
       className={cn(
-        "shrink-0 bg-border",
+        "bg-border shrink-0",
         orientation === "horizontal" ? "h-[1px] w-full" : "h-full w-[1px]",
-        className
+        className,
       )}
       {...props}
     />
-  )
+  );
 }
 
-export { Separator }
+export { Separator };

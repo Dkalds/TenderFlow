@@ -147,8 +147,7 @@ describe("useFilteredQuery", () => {
 
     const wrapper = createWrapper();
     const { result } = renderHook(
-      () =>
-        useFilteredQuery(["analytics", "trends"], urlApi("/api/v1/analytics/trends", {}, { group_by: "month" })),
+      () => useFilteredQuery(["analytics", "trends"], urlApi("/api/v1/analytics/trends", {}, { group_by: "month" })),
       { wrapper },
     );
 

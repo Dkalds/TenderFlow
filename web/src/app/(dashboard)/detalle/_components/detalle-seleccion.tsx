@@ -71,9 +71,9 @@ export function DetalleSeleccion({
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-[calc(68px+var(--alto-barra-inferior))] z-40 flex justify-center max-md:px-3">
-      <div className="tf-glass-strong pointer-events-auto flex items-center gap-2 rounded-xl border border-divider px-3.5 py-2.5 shadow-md animate-in fade-in-0 slide-in-from-bottom-2 max-md:w-full max-md:flex-wrap">
+      <div className="tf-glass-strong border-divider animate-in fade-in-0 slide-in-from-bottom-2 pointer-events-auto flex items-center gap-2 rounded-xl border px-3.5 py-2.5 shadow-md max-md:w-full max-md:flex-wrap">
         <Checkbox
-          className="diana-tactil relative h-3.5 w-3.5 pointer-fine:after:absolute pointer-fine:after:-inset-1.5 pointer-fine:after:content-[''] md:hidden" // la diana de la casilla de cada fila
+          className="diana-tactil relative h-3.5 w-3.5 md:hidden pointer-fine:after:absolute pointer-fine:after:-inset-1.5 pointer-fine:after:content-['']" // la diana de la casilla de cada fila
           aria-label="Seleccionar todas las filas de la página"
           checked={todasLaPagina}
           onCheckedChange={() => {
@@ -83,7 +83,7 @@ export function DetalleSeleccion({
         />
         <span className="tf-tnum text-tf-body font-semibold max-md:mr-auto">{seleccionadas} seleccionadas</span>
         {limpiar("md:hidden")}
-        <span className="h-4.5 w-px bg-divider max-md:hidden" aria-hidden="true" />
+        <span className="bg-divider h-4.5 w-px max-md:hidden" aria-hidden="true" />
         <div className="flex items-center gap-2 max-md:w-full max-md:flex-wrap max-md:[&>*]:flex-auto">
           <Tooltip>
             {/* El disparador es el `span`, no el `Button`: cuando el botón

@@ -71,7 +71,9 @@ describe("CitasOrganizacion", () => {
     const fetchMock = vi.fn((...call: unknown[]) => {
       const url = callUrl(call);
       if (url.startsWith("/api/v1/pursuits/adjuntos/11/enlace")) {
-        return Promise.resolve(jsonResponse({ path: "/api/v1/pursuits/adjuntos/11/descargar?exp=9&t=abc", expira_en: 9 }));
+        return Promise.resolve(
+          jsonResponse({ path: "/api/v1/pursuits/adjuntos/11/descargar?exp=9&t=abc", expira_en: 9 }),
+        );
       }
       return Promise.resolve(new Response("%PDF", { status: 200 }));
     });

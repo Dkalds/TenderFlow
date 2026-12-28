@@ -213,7 +213,11 @@ export function marcarSeleccion(red: Red, elegida: string | null): RedMarcada {
   const nodos = red.nodos.map((nodo) => ({
     ...nodo,
     estado:
-      nodo.nombre === vigente ? ("elegido" as const) : socios.has(nodo.nombre) ? ("socio" as const) : ("atenuado" as const),
+      nodo.nombre === vigente
+        ? ("elegido" as const)
+        : socios.has(nodo.nombre)
+          ? ("socio" as const)
+          : ("atenuado" as const),
   }));
   return { elegida: vigente, nodos, aristas };
 }

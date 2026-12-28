@@ -145,8 +145,7 @@ function CommandPaletteInner() {
   // Guarda el foco previo, enfoca el buscador al abrir y restaura el foco al cerrar.
   React.useEffect(() => {
     const active = document.activeElement;
-    const previousFocus =
-      active instanceof HTMLElement || active instanceof SVGElement ? active : null;
+    const previousFocus = active instanceof HTMLElement || active instanceof SVGElement ? active : null;
     inputRef.current?.focus();
     return () => {
       if (previousFocus && previousFocus.isConnected) {
@@ -249,10 +248,7 @@ function CommandPaletteInner() {
     [busqueda.pendiente, resultados],
   );
   const sinCoincidencias =
-    !busqueda.pendiente &&
-    busqueda.data != null &&
-    busqueda.data.sin_busqueda == null &&
-    resultados.length === 0;
+    !busqueda.pendiente && busqueda.data != null && busqueda.data.sin_busqueda == null && resultados.length === 0;
 
   const abrirResultado = React.useCallback(
     (resultado: ResultadoBusqueda) => {
@@ -295,14 +291,14 @@ function CommandPaletteInner() {
         // de alta frecuencia para power users. Raycast/Spotlight no animan su
         // apertura y esa es la referencia (find-animation-opportunities).
         // El mismo velo que el diálogo y el panel lateral, sin desenfoque.
-        className="absolute inset-0 bg-scrim"
+        className="bg-scrim absolute inset-0"
         onClick={() => setOpen(false)}
       />
       <Command
         label="Paleta de comandos"
         // Capa modal: superficie opaca (el velo ya la aísla) y la sombra de lo
         // modal, `shadow-lg`, igual que el diálogo.
-        className="relative z-10 w-full max-w-xl overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg"
+        className="border-border bg-popover text-popover-foreground relative z-10 w-full max-w-xl overflow-hidden rounded-xl border shadow-lg"
         loop
       >
         <div className="border-divider flex items-center gap-2 border-b px-3">
@@ -313,19 +309,16 @@ function CommandPaletteInner() {
             value={search}
             onValueChange={setSearch}
             placeholder="Buscar páginas, acciones o id de licitación…"
-            className="h-12 w-full bg-transparent text-campo outline-none placeholder:text-muted-foreground focus-visible:outline-none"
+            className="text-campo placeholder:text-muted-foreground h-12 w-full bg-transparent outline-none focus-visible:outline-none"
           />
-          <Kbd className="hidden px-1.5 text-muted-foreground sm:inline-flex">Esc</Kbd>
+          <Kbd className="text-muted-foreground hidden px-1.5 sm:inline-flex">Esc</Kbd>
         </div>
 
         <Command.List className="max-h-[min(60vh,420px)] overflow-y-auto p-2">
-          <Command.Empty className="py-6 text-center text-tf-body text-muted-foreground">Sin resultados.</Command.Empty>
+          <Command.Empty className="text-tf-body text-muted-foreground py-6 text-center">Sin resultados.</Command.Empty>
 
           {(showJump || showSearch) && (
-            <Command.Group
-              heading="Saltar a"
-              className={GRUPO}
-            >
+            <Command.Group heading="Saltar a" className={GRUPO}>
               {showJump && (
                 <Command.Item
                   value={`licitacion ${idQuery}`}
@@ -333,7 +326,7 @@ function CommandPaletteInner() {
                   className={FILA}
                 >
                   <IconoIr className={ICONO_FILA} aria-hidden="true" />
-                  Ir a licitación <span className="font-mono text-tf-meta">{idQuery}</span>
+                  Ir a licitación <span className="text-tf-meta font-mono">{idQuery}</span>
                 </Command.Item>
               )}
               {showSearch && (
@@ -360,25 +353,21 @@ function CommandPaletteInner() {
               el «Buscar en licitaciones» de arriba, que manda el texto a
               Detalle. */}
           {sinCoincidencias && busqueda.data && (
-            <p role="status" className="px-3 py-2 text-tf-meta text-muted-foreground">
+            <p role="status" className="text-tf-meta text-muted-foreground px-3 py-2">
               Sin coincidencias para «{busqueda.q}» en {listaTipos(busqueda.data.tipos_buscados ?? [])}.
               {!(busqueda.data.tipos_buscados ?? []).includes("oportunidad") &&
                 " Sin organización activa no se buscan oportunidades."}
             </p>
           )}
           {busqueda.isError && (
-            <p role="status" className="px-3 py-2 text-tf-meta text-muted-foreground">
+            <p role="status" className="text-tf-meta text-muted-foreground px-3 py-2">
               La búsqueda de expedientes, empresas y órganos no respondió. Puedes buscar el texto en licitaciones.
             </p>
           )}
           {gruposResultados.map((grupo) => {
             const Icon = ICONO_TIPO[grupo.tipo];
             return (
-              <Command.Group
-                key={grupo.tipo}
-                heading={GRUPO_TIPO[grupo.tipo]}
-                className={GRUPO}
-              >
+              <Command.Group key={grupo.tipo} heading={GRUPO_TIPO[grupo.tipo]} className={GRUPO}>
                 {grupo.items.map((resultado) => (
                   <Command.Item
                     key={`${resultado.tipo}:${resultado.id}`}
@@ -393,7 +382,7 @@ function CommandPaletteInner() {
                     <Icon className={ICONO_FILA} aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate">{resultado.titulo}</span>
                     {resultado.subtitulo && (
-                      <span className="ml-auto max-w-[40%] truncate text-tf-micro text-muted-foreground">
+                      <span className="text-tf-micro text-muted-foreground ml-auto max-w-[40%] truncate">
                         {subtituloResultado(resultado)}
                       </span>
                     )}
@@ -404,10 +393,7 @@ function CommandPaletteInner() {
             );
           })}
 
-          <Command.Group
-            heading="Acciones"
-            className={GRUPO}
-          >
+          <Command.Group heading="Acciones" className={GRUPO}>
             <Command.Item
               value="asistente copiloto preguntar ask ia"
               onSelect={() => run(() => abrirAsistente())}
@@ -443,10 +429,7 @@ function CommandPaletteInner() {
           </Command.Group>
 
           {hasActiveFilters && (
-            <Command.Group
-              heading="Acciones con filtros"
-              className={GRUPO}
-            >
+            <Command.Group heading="Acciones con filtros" className={GRUPO}>
               <Command.Item
                 value="guardar vista actual saved view"
                 onSelect={() => run(() => openSavedViews())}
@@ -510,11 +493,7 @@ function CommandPaletteInner() {
               vista es su propia entrada, así que ⌘K salta directo al corte
               (`/mercado?vista=geografia`) en vez de pasar por un redirect. */}
           {spaceGroups.map((group) => (
-            <Command.Group
-              key={group.label}
-              heading={group.label}
-              className={GRUPO}
-            >
+            <Command.Group key={group.label} heading={group.label} className={GRUPO}>
               {group.items.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -526,7 +505,7 @@ function CommandPaletteInner() {
                   >
                     <Icon className={ICONO_FILA} aria-hidden="true" />
                     {item.label}
-                    {item.hint && <span className="ml-auto text-tf-micro text-muted-foreground">{item.hint}</span>}
+                    {item.hint && <span className="text-tf-micro text-muted-foreground ml-auto">{item.hint}</span>}
                   </Command.Item>
                 );
               })}

@@ -120,10 +120,7 @@ describe("FichaDatos — oferta y responsable en su celda", { timeout: 30_000 },
 
     fireEvent.change(campo, { target: { value: "170.000" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
-    expect(h.mutate).toHaveBeenCalledWith(
-      { offer_price_eur: 170000, expected_version: 4 },
-      expect.anything(),
-    );
+    expect(h.mutate).toHaveBeenCalledWith({ offer_price_eur: 170000, expected_version: 4 }, expect.anything());
   });
 
   it("Escape cierra el editor sin guardar", async () => {
@@ -236,7 +233,9 @@ describe("DecisionComite", () => {
 
   it("después, se lee con su motivo", () => {
     render(
-      <DecisionComite pursuit={en({ status: "preparing", decision: "go", decision_reason: "Encaja con la práctica" })} />,
+      <DecisionComite
+        pursuit={en({ status: "preparing", decision: "go", decision_reason: "Encaja con la práctica" })}
+      />,
     );
     expect(screen.getByText("Encaja con la práctica")).toBeInTheDocument();
     expect(screen.getByText(/«Editar todos los campos»/)).toBeInTheDocument();

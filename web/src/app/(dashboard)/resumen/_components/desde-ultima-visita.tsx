@@ -83,12 +83,12 @@ function LeyendaReparto({ tramos }: { tramos: TramoReparto[] }) {
   return (
     <ul className="flex flex-wrap gap-x-3 gap-y-1">
       {tramos.map((tramo) => (
-        <li key={tramo.clave} className="inline-flex items-center gap-1.5 text-tf-meta text-muted-foreground">
+        <li key={tramo.clave} className="text-tf-meta text-muted-foreground inline-flex items-center gap-1.5">
           <svg aria-hidden="true" viewBox="0 0 8 8" className="h-2 w-2 flex-none">
             <circle cx="4" cy="4" r="4" fill={tramo.color} />
           </svg>
           {tramo.etiqueta}
-          <span className="tf-tnum font-semibold text-foreground">{tramo.n}</span>
+          <span className="tf-tnum text-foreground font-semibold">{tramo.n}</span>
         </li>
       ))}
     </ul>
@@ -102,13 +102,13 @@ function LineaNovedad({ novedad }: { novedad: Novedad }) {
     <>
       <Icono className="h-3.5 w-3.5 flex-none" color={color} aria-hidden="true" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-tf-meta font-medium">{truncate(novedad.titulo, 110)}</span>
+        <span className="text-tf-meta block truncate font-medium">{truncate(novedad.titulo, 110)}</span>
         {novedad.detalle && (
-          <span className="block truncate text-tf-micro text-muted-foreground">{novedad.detalle}</span>
+          <span className="text-tf-micro text-muted-foreground block truncate">{novedad.detalle}</span>
         )}
       </span>
       {novedad.cuando && (
-        <time dateTime={novedad.cuando} className="flex-none whitespace-nowrap text-tf-micro text-muted-foreground">
+        <time dateTime={novedad.cuando} className="text-tf-micro text-muted-foreground flex-none whitespace-nowrap">
           {formatRelativeTime(novedad.cuando)}
         </time>
       )}
@@ -119,7 +119,7 @@ function LineaNovedad({ novedad }: { novedad: Novedad }) {
       {novedad.licitacion_id ? (
         <EnlaceFicha
           idExterno={novedad.licitacion_id}
-          className="flex items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-primary-hover active:bg-primary-selected active:duration-0"
+          className="hover:bg-primary-hover active:bg-primary-selected flex items-center gap-2 rounded-md px-1.5 py-1 transition-colors active:duration-0"
         >
           {contenido}
         </EnlaceFicha>
@@ -178,7 +178,7 @@ export function DesdeUltimaVisita() {
               salía «6cambios en lo que siguesdesde el…». */}
           <h2
             id="desde-ultima-visita-titulo"
-            className="flex flex-wrap items-baseline gap-x-2 font-display text-tf-lede font-semibold"
+            className="font-display text-tf-lede flex flex-wrap items-baseline gap-x-2 font-semibold"
           >
             {hayCambios ? (
               <>
@@ -188,10 +188,10 @@ export function DesdeUltimaVisita() {
             ) : (
               <span>Sin cambios en lo que sigues</span>
             )}{" "}
-            <span className="w-full font-sans text-tf-meta font-normal text-muted-foreground">desde el {desde}</span>
+            <span className="text-tf-meta text-muted-foreground w-full font-sans font-normal">desde el {desde}</span>
           </h2>
           {data.ventana_recortada && (
-            <p className="-mt-1.5 text-tf-micro text-muted-foreground">
+            <p className="text-tf-micro text-muted-foreground -mt-1.5">
               Tu última visita es anterior a esa fecha: no se mira más atrás.
             </p>
           )}
@@ -208,7 +208,7 @@ export function DesdeUltimaVisita() {
               size="sm"
               onClick={() => marcarVisto.mutate()}
               disabled={marcarVisto.isPending}
-              className="-ml-2.5 self-start text-muted-foreground"
+              className="text-muted-foreground -ml-2.5 self-start"
             >
               {marcarVisto.isPending ? "Marcando…" : "Marcar todo como visto"}
             </Button>
@@ -225,7 +225,7 @@ export function DesdeUltimaVisita() {
 
             {items.length > VISIBLES && (
               <details className="group">
-                <summary className="inline-flex min-h-6 cursor-pointer list-none items-center gap-1 px-1.5 py-1 text-tf-micro text-muted-foreground transition-colors hover:text-foreground">
+                <summary className="text-tf-micro text-muted-foreground hover:text-foreground inline-flex min-h-6 cursor-pointer list-none items-center gap-1 px-1.5 py-1 transition-colors">
                   <ChevronRight className="h-3 w-3 transition-[rotate] group-open:rotate-90" aria-hidden="true" />
                   Ver {items.length - VISIBLES} más
                 </summary>

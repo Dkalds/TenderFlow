@@ -39,10 +39,9 @@ import { SinPermisoDireccion } from "./_components/sin-permiso";
 // (`web/bundle-budget.json`) y la tabla, el selector y el feed no hacen falta
 // para la primera pantalla.
 const loading = () => <Skeleton className="h-80 w-full rounded-xl" />;
-const CargaEquipoView = dynamic(
-  () => import("./_components/carga-equipo").then((modulo) => modulo.CargaEquipoView),
-  { loading },
-);
+const CargaEquipoView = dynamic(() => import("./_components/carga-equipo").then((modulo) => modulo.CargaEquipoView), {
+  loading,
+});
 const ActividadEquipo = dynamic(
   () => import("./_components/actividad-equipo").then((modulo) => modulo.ActividadEquipo),
   { loading },

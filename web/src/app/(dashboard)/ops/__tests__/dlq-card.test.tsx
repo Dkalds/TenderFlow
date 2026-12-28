@@ -128,8 +128,6 @@ describe("DlqCard", () => {
 
   it("sin permisos de admin lo dice en vez de enseñar un error crudo", async () => {
     montar({ detail: "Admin required." }, 403);
-    expect(
-      await screen.findByText("Sólo los administradores pueden ver y reencolar la DLQ."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Sólo los administradores pueden ver y reencolar la DLQ.")).toBeInTheDocument();
   });
 });

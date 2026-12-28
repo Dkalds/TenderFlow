@@ -129,9 +129,7 @@ test.describe("Superficie pública sin sesión", () => {
       expect(cuerpo, `falta la exclusión ${excluido.ambito}`).toContain(excluido.ambito);
       // Con fecha: sin ella, "fuera de alcance" se lee como "aún no hemos
       // llegado", que es una promesa distinta y caduca sola.
-      expect(cuerpo, `la exclusión ${excluido.ambito} no lleva decisión`).toContain(
-        excluido.decision,
-      );
+      expect(cuerpo, `la exclusión ${excluido.ambito} no lleva decisión`).toContain(excluido.decision);
       await expect(page.locator(`time[datetime="${excluido.desde}"]`).first()).toBeVisible();
     }
     // Cómo entra algo que hoy está fuera. Lo declara el backend junto a las
@@ -147,9 +145,7 @@ test.describe("Superficie pública sin sesión", () => {
     await page.goto("/cobertura");
     const cuerpo = await page.locator("body").innerText();
 
-    expect(cuerpo, "ningún porcentaje en la página de cobertura").not.toMatch(
-      /\d+([.,]\d+)?\s*%/,
-    );
+    expect(cuerpo, "ningún porcentaje en la página de cobertura").not.toMatch(/\d+([.,]\d+)?\s*%/);
     // La ausencia se explica en vez de dejarse notar.
     expect(cuerpo.toLowerCase()).toContain("cuota de mercado");
   });
@@ -311,9 +307,7 @@ test.describe("Superficie pública sin sesión", () => {
     }
   });
 
-  test("los hubs por órgano (F6.5) se sirven y el sitemap sólo anuncia los que existen", async ({
-    request,
-  }) => {
+  test("los hubs por órgano (F6.5) se sirven y el sitemap sólo anuncia los que existen", async ({ request }) => {
     // Como los otros índices: con una base sembrada sin volumen, el índice de
     // órganos da 404 a propósito. Lo que no puede dar nunca es un 5xx.
     const indice = await request.get("/licitaciones/organo", { maxRedirects: 0 });

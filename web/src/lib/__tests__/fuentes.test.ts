@@ -13,19 +13,15 @@ describe("fuenteLinkLabel", () => {
     // Desde `82c0683` el conector prefiere BT-15 (los pliegos del comprador) y
     // solo cae al PDF del anuncio cuando ese campo no lleva a ningún sitio.
     it("says TED only when the href really goes to TED", () => {
-      expect(fuenteLinkLabel("ted", "https://ted.europa.eu/es/notice/123/pdf")).toBe(
-        "Ver en TED",
-      );
-      expect(fuenteLinkLabel("ted", "https://www.ted.europa.eu/es/notice/123")).toBe(
-        "Ver en TED",
-      );
+      expect(fuenteLinkLabel("ted", "https://ted.europa.eu/es/notice/123/pdf")).toBe("Ver en TED");
+      expect(fuenteLinkLabel("ted", "https://www.ted.europa.eu/es/notice/123")).toBe("Ver en TED");
     });
 
     it("does not promise TED when BT-15 sent the link to the buyer's platform", () => {
       // Dos de cada tres convocatorias de la muestra acababan en PLACSP.
-      expect(
-        fuenteLinkLabel("ted", "https://contrataciondelestado.es/wps/poc?uri=deeplink"),
-      ).toBe("Ver en la plataforma del comprador");
+      expect(fuenteLinkLabel("ted", "https://contrataciondelestado.es/wps/poc?uri=deeplink")).toBe(
+        "Ver en la plataforma del comprador",
+      );
       expect(fuenteLinkLabel("ted", "https://contractaciopublica.cat/ca/detall/1")).toBe(
         "Ver en la plataforma del comprador",
       );
@@ -33,12 +29,8 @@ describe("fuenteLinkLabel", () => {
 
     it("degrades to the generic label instead of guessing", () => {
       // Un host que solo *contiene* el de TED no es TED.
-      expect(fuenteLinkLabel("ted", "https://ted.europa.eu.evil.example/x")).toBe(
-        "Ver en la plataforma del comprador",
-      );
-      expect(fuenteLinkLabel("ted", "no-es-una-url")).toBe(
-        "Ver en la plataforma del comprador",
-      );
+      expect(fuenteLinkLabel("ted", "https://ted.europa.eu.evil.example/x")).toBe("Ver en la plataforma del comprador");
+      expect(fuenteLinkLabel("ted", "no-es-una-url")).toBe("Ver en la plataforma del comprador");
       expect(fuenteLinkLabel("ted")).toBe("Ver en la plataforma del comprador");
       expect(fuenteLinkLabel("ted", null)).toBe("Ver en la plataforma del comprador");
     });
@@ -62,9 +54,7 @@ describe("fuenteLinkLabel", () => {
 
   it("does not care about the casing or padding the row happens to carry", () => {
     expect(fuenteLinkLabel(" PLACSP ")).toBe("Ver en PLACSP");
-    expect(fuenteLinkLabel(" TED ", "https://ted.europa.eu/es/notice/1/pdf")).toBe(
-      "Ver en TED",
-    );
+    expect(fuenteLinkLabel(" TED ", "https://ted.europa.eu/es/notice/1/pdf")).toBe("Ver en TED");
   });
 });
 

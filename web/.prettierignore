@@ -7,3 +7,5 @@ coverage
 playwright-report
 .stryker-tmp
 reports
+scripts/datos
+src/components/charts/contornos-ccaa.ts

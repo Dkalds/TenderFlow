@@ -132,7 +132,7 @@ export function EditorResponsable({ pursuit, onCerrar }: { pursuit: Pursuit; onC
         onValueChange={elegir}
         disabled={guardando}
       >
-        <SelectTrigger ref={disparador} aria-label="Responsable de la oportunidad" className="h-8 text-tf-meta">
+        <SelectTrigger ref={disparador} aria-label="Responsable de la oportunidad" className="text-tf-meta h-8">
           <SelectValue placeholder="Elige a alguien" />
         </SelectTrigger>
         <SelectContent>

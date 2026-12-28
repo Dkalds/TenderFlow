@@ -11,19 +11,14 @@ import { CHART_SERIES } from "@/lib/chart-colors";
 import { fuenteOrigen } from "@/lib/fuentes";
 import { EMPTY, cn, formatCompactCurrency, formatCurrency } from "@/lib/utils";
 import { esNueva, type TimelineItem } from "./types";
-import {
-  COLUMNAS,
-  anchoImporte,
-  fechaPublicacionCorta,
-  type DireccionOrden,
-} from "./ultimas-publicaciones-data";
+import { COLUMNAS, anchoImporte, fechaPublicacionCorta, type DireccionOrden } from "./ultimas-publicaciones-data";
 
 /** Punto de «nueva desde tu última visita», con su texto para el lector. */
 function PuntoNueva({ nueva }: { nueva: boolean }) {
   if (!nueva) return <span className="h-1.5 w-1.5 flex-none" aria-hidden="true" />;
   return (
     <>
-      <span className="h-1.5 w-1.5 flex-none rounded-full bg-primary" aria-hidden="true" />
+      <span className="bg-primary h-1.5 w-1.5 flex-none rounded-full" aria-hidden="true" />
       <span className="sr-only">Nueva desde tu última visita.</span>
     </>
   );
@@ -56,7 +51,7 @@ function CeldaOrigen({ fuente }: { fuente: string | null | undefined }) {
   if (!origen) return <span className="text-tf-micro text-muted-foreground">{EMPTY}</span>;
   return (
     <Pista contenido={origen.nombre}>
-      <Badge variant="outline" size="sm" className="font-medium text-muted-foreground">
+      <Badge variant="outline" size="sm" className="text-muted-foreground font-medium">
         {origen.corta}
       </Badge>
     </Pista>
@@ -89,7 +84,7 @@ export function TablaPublicaciones({
           ))}
         </colgroup>
         <thead>
-          <tr className="border-b border-divider">
+          <tr className="border-divider border-b">
             {COLUMNAS.map((columna) => {
               const activa = clave === columna.key;
               return (
@@ -104,7 +99,7 @@ export function TablaPublicaciones({
                     onClick={() => onOrdenar(columna.key)}
                     className={cn(
                       CABECERA_COLUMNA,
-                      "group inline-flex items-center gap-1 rounded-sm px-1 py-0.5 transition-colors hover:text-foreground",
+                      "group hover:text-foreground inline-flex items-center gap-1 rounded-sm px-1 py-0.5 transition-colors",
                       activa && "text-foreground",
                     )}
                   >
@@ -126,36 +121,37 @@ export function TablaPublicaciones({
                 </tr>
               ))
             : filas.map((item) => (
-                <tr key={item.id_externo} className="border-b border-divider-subtle transition-colors hover:bg-primary-hover">
+                <tr
+                  key={item.id_externo}
+                  className="border-divider-subtle hover:bg-primary-hover border-b transition-colors"
+                >
                   <td className="px-1 py-1.5">
                     <EnlaceFicha
                       idExterno={item.id_externo}
-                      className="flex min-w-0 items-center gap-2 text-tf-meta font-medium hover:underline"
+                      className="text-tf-meta flex min-w-0 items-center gap-2 font-medium hover:underline"
                     >
                       <PuntoNueva nueva={esNueva(item.fecha_publicacion, corteNovedades)} />
                       <span className="min-w-0 truncate">{item.titulo}</span>
                     </EnlaceFicha>
                   </td>
-                  <td className="truncate px-1 text-tf-micro text-muted-foreground">
+                  <td className="text-tf-micro text-muted-foreground truncate px-1">
                     {item.organo_contratacion ?? EMPTY}
                   </td>
-                  <td className="truncate px-1 text-tf-micro text-muted-foreground">{item.ccaa ?? EMPTY}</td>
-                  <td className="truncate px-1 text-tf-micro text-muted-foreground">
-                    {item.tipo_contrato ?? EMPTY}
-                  </td>
+                  <td className="text-tf-micro text-muted-foreground truncate px-1">{item.ccaa ?? EMPTY}</td>
+                  <td className="text-tf-micro text-muted-foreground truncate px-1">{item.tipo_contrato ?? EMPTY}</td>
                   <td className="px-1">
                     <span className="flex items-center justify-end gap-2">
                       <BarraImporte importe={item.importe} />
-                      <span className="tf-tnum whitespace-nowrap text-tf-micro font-semibold">
+                      <span className="tf-tnum text-tf-micro font-semibold whitespace-nowrap">
                         {formatCurrency(item.importe)}
                       </span>
                     </span>
                   </td>
-                  <td className="tf-tnum whitespace-nowrap px-1 text-tf-micro text-muted-foreground">
+                  <td className="tf-tnum text-tf-micro text-muted-foreground px-1 whitespace-nowrap">
                     {fechaPublicacionCorta(item.fecha_publicacion, ahora)}
                   </td>
                   <td className="px-1">
-                    <StatusBadge value={item.estado} kind="estado" className="h-5 px-1.5 text-tf-micro" />
+                    <StatusBadge value={item.estado} kind="estado" className="text-tf-micro h-5 px-1.5" />
                   </td>
                   <td className="px-1">
                     <CeldaOrigen fuente={item.fuente} />
@@ -186,29 +182,25 @@ export function ListaPublicacionesMovil({
       {filas.map((item) => {
         const origen = fuenteOrigen(item.fuente);
         return (
-          <li key={item.id_externo} className="border-b border-divider-subtle last:border-b-0">
+          <li key={item.id_externo} className="border-divider-subtle border-b last:border-b-0">
             <EnlaceFicha
               idExterno={item.id_externo}
-              className="flex min-h-11 flex-col justify-center gap-1 py-2 transition-colors active:bg-primary-selected active:duration-0"
+              className="active:bg-primary-selected flex min-h-11 flex-col justify-center gap-1 py-2 transition-colors active:duration-0"
             >
               <span className="flex items-center gap-2">
                 <PuntoNueva nueva={esNueva(item.fecha_publicacion, corteNovedades)} />
-                <span className="min-w-0 flex-1 truncate text-tf-meta font-medium">{item.titulo}</span>
-                <span className="tf-tnum flex-none text-tf-meta font-semibold">
+                <span className="text-tf-meta min-w-0 flex-1 truncate font-medium">{item.titulo}</span>
+                <span className="tf-tnum text-tf-meta flex-none font-semibold">
                   {formatCompactCurrency(item.importe)}
                 </span>
               </span>
               <span className="flex items-center gap-2 pl-3.5">
-                <span className="min-w-0 flex-1 truncate text-tf-micro text-muted-foreground">
-                  {[
-                    item.organo_contratacion,
-                    fechaPublicacionCorta(item.fecha_publicacion, ahora),
-                    origen?.corta,
-                  ]
+                <span className="text-tf-micro text-muted-foreground min-w-0 flex-1 truncate">
+                  {[item.organo_contratacion, fechaPublicacionCorta(item.fecha_publicacion, ahora), origen?.corta]
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
-                <StatusBadge value={item.estado} kind="estado" className="h-5 flex-none px-1.5 text-tf-micro" />
+                <StatusBadge value={item.estado} kind="estado" className="text-tf-micro h-5 flex-none px-1.5" />
               </span>
             </EnlaceFicha>
           </li>

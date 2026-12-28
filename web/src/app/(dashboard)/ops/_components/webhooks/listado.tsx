@@ -28,9 +28,7 @@ export function Listado({
 }) {
   return (
     <>
-      {error != null && (
-        <PanelError title="No se pudieron cargar los webhooks" error={error} onRetry={onRetry} />
-      )}
+      {error != null && <PanelError title="No se pudieron cargar los webhooks" error={error} onRetry={onRetry} />}
 
       {isPending && <Skeleton className="h-24 w-full rounded-xl" />}
 

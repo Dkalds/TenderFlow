@@ -86,12 +86,12 @@ function RailButton({ space, active, href }: { space: ConsoleSpace; active: bool
           >
             <Icon className="h-4 w-4" />
           </span>
-          <span className="w-full truncate text-center text-tf-micro font-medium">{space.label}</span>
+          <span className="text-tf-micro w-full truncate text-center font-medium">{space.label}</span>
         </Link>
       </TooltipTrigger>
       <TooltipContent side="right">
         <span className="font-medium">{space.label}</span>
-        <span className="block max-w-56 text-tf-meta text-muted-foreground">{space.description}</span>
+        <span className="text-tf-meta text-muted-foreground block max-w-56">{space.description}</span>
       </TooltipContent>
     </Tooltip>
   );
@@ -128,9 +128,13 @@ export function ConsoleRail() {
         // `w-[84px]` y no `style`: el rail se pinta en el HTML del servidor y una
         // CSP sin `'unsafe-inline'` bloquea ese atributo (C2.8). El test lo ata
         // a `RAIL_WIDTH`.
-        className="sticky top-0 hidden h-dvh w-[84px] shrink-0 flex-col items-center gap-1 border-r border-border bg-card py-3 md:flex"
+        className="border-border bg-card sticky top-0 hidden h-dvh w-[84px] shrink-0 flex-col items-center gap-1 border-r py-3 md:flex"
       >
-        <Link href={withFilters("/resumen")} aria-label="TenderFlow · ir al resumen" className="mb-3 shrink-0 rounded-md">
+        <Link
+          href={withFilters("/resumen")}
+          aria-label="TenderFlow · ir al resumen"
+          className="mb-3 shrink-0 rounded-md"
+        >
           <TenderFlowLogo showText={false} boxSize={32} />
         </Link>
 
@@ -145,7 +149,7 @@ export function ConsoleRail() {
               {GRUPOS_AL_PIE.has(entry.group) && !GRUPOS_AL_PIE.has(groups[index - 1]?.group) && (
                 <span className="mt-auto" aria-hidden="true" />
               )}
-              {index > 0 && <span className="my-1.5 h-px w-8 flex-none bg-divider" aria-hidden="true" />}
+              {index > 0 && <span className="bg-divider my-1.5 h-px w-8 flex-none" aria-hidden="true" />}
               {entry.items.map((space) => (
                 <RailButton
                   key={space.key}
@@ -176,7 +180,7 @@ export function ConsoleRail() {
           (`TenderFlowLogo`), con el wordmark en la display a 15 px. */}
       <div
         data-slot="barra-superior-movil"
-        className="sticky top-0 z-40 flex h-12 flex-none items-center gap-1 bg-background pr-2 pl-3 md:hidden"
+        className="bg-background sticky top-0 z-40 flex h-12 flex-none items-center gap-1 pr-2 pl-3 md:hidden"
       >
         <Link href={withFilters("/resumen")} aria-label="TenderFlow · ir al resumen" className="min-w-0 rounded-md">
           <TenderFlowLogo boxSize={28} />

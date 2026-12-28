@@ -104,7 +104,12 @@ describe("ChatThread mientras se emite una respuesta", () => {
     expect(screen.getAllByText("Generado automáticamente · revisa los pliegos citados")).toHaveLength(2);
 
     // Pedidos sobre un expediente hay un pliego concreto al que remitir.
-    rerender(hilo(turnos.map((t) => ({ ...t, expedientesPedidos: ["EXP-1"] })), false));
+    rerender(
+      hilo(
+        turnos.map((t) => ({ ...t, expedientesPedidos: ["EXP-1"] })),
+        false,
+      ),
+    );
     expect(screen.getAllByText("Generado automáticamente · revisa el pliego")).toHaveLength(2);
   });
 

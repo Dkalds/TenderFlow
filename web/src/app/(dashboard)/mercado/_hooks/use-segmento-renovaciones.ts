@@ -98,9 +98,7 @@ export function alertaDeSegmento(
   texto("organo", f.organo);
   texto("tipo_contrato", f.tipo_contrato);
   return {
-    href: Object.keys(prefill).length
-      ? `/mi-watchlist?prefill=${encodeURIComponent(JSON.stringify(prefill))}`
-      : null,
+    href: Object.keys(prefill).length ? `/mi-watchlist?prefill=${encodeURIComponent(JSON.stringify(prefill))}` : null,
     sinGuardar,
   };
 }
@@ -145,10 +143,7 @@ export function useSegmentoRenovaciones() {
       propios,
       hayFiltros: Object.keys(params).length > 0,
       filtraImporte: importeMin != null || importeMax != null,
-      alerta: alertaDeSegmento(
-        filtros,
-        (codigo) => resolverCodigo(meta, "procedimiento", codigo)?.etiqueta ?? codigo,
-      ),
+      alerta: alertaDeSegmento(filtros, (codigo) => resolverCodigo(meta, "procedimiento", codigo)?.etiqueta ?? codigo),
       quitarPropio: (clave: CriterioPropio["clave"]) => quitar([clave]),
       quitarTodo: () => {
         quitar(PROPIOS.map(({ clave }) => clave));

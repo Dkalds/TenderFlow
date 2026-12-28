@@ -78,7 +78,8 @@ const servidor = vi.hoisted(() => ({
     isPending: false,
   },
   eventos: {
-    data: undefined as { fecha: string; tipo: string; descripcion: string; importe_delta_eur: number | null }[] | undefined,
+    data: undefined as
+      { fecha: string; tipo: string; descripcion: string; importe_delta_eur: number | null }[] | undefined,
     isPending: false,
     error: null as Error | null,
   },
@@ -177,9 +178,7 @@ describe("CarteraView · inspector", () => {
     const inspector = screen.getByRole("complementary", {
       name: "Detalle del contrato seleccionado",
     });
-    expect(
-      within(inspector).getByText(/Selecciona un contrato para ver su detalle/),
-    ).toBeInTheDocument();
+    expect(within(inspector).getByText(/Selecciona un contrato para ver su detalle/)).toBeInTheDocument();
     // Sin contrato elegido, la cronología ni se monta: no hay petición.
     expect(servidor.eventosPedidos).toEqual([]);
 
@@ -202,9 +201,7 @@ describe("CarteraView · inspector", () => {
     servidor.eventos = { data: undefined, isPending: true, error: null };
     const { rerender } = render(<CarteraView />);
     fireEvent.click(screen.getByRole("button", { name: "Ver detalle de Mantenimiento SAP" }));
-    expect(
-      screen.getByRole("status", { name: "Cargando la cronología del contrato" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Cargando la cronología del contrato" })).toBeInTheDocument();
 
     servidor.eventos = { data: [], isPending: false, error: null };
     rerender(<CarteraView />);
@@ -218,9 +215,10 @@ describe("CarteraView · inspector", () => {
     const inspector = screen.getByRole("complementary", {
       name: "Detalle del contrato seleccionado",
     });
-    expect(
-      within(inspector).getByRole("link", { name: "Abrir la oportunidad de renovación" }),
-    ).toHaveAttribute("href", "/oportunidades/99");
+    expect(within(inspector).getByRole("link", { name: "Abrir la oportunidad de renovación" })).toHaveAttribute(
+      "href",
+      "/oportunidades/99",
+    );
     // La acción de la fila no la sustituye el inspector: sigue ahí.
     expect(screen.getByRole("link", { name: "Ver oportunidad de renovación" })).toBeInTheDocument();
   });

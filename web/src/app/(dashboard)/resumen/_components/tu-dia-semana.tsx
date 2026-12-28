@@ -57,29 +57,21 @@ function TarjetaCompromiso({ item }: { item: PipelineAgendaItem }) {
   return (
     <Link
       href={destinoDe(item)}
-      className="flex min-w-0 flex-col gap-1 rounded-md border border-divider bg-card px-2 py-1.5 transition-colors hover:border-primary-line-strong active:bg-primary-selected active:duration-0"
+      className="border-divider bg-card hover:border-primary-line-strong active:bg-primary-selected flex min-w-0 flex-col gap-1 rounded-md border px-2 py-1.5 transition-colors active:duration-0"
     >
       <span className="flex items-center gap-1.5">
-        <Icono className="h-3 w-3 flex-none text-muted-foreground" aria-hidden="true" />
+        <Icono className="text-muted-foreground h-3 w-3 flex-none" aria-hidden="true" />
         <span className="sr-only">
           {etiquetaKind(item)} · {item.hito ? origenDelHito(item.hito) : tipoDeFecha(item)}:
         </span>
-        <span aria-hidden="true" className="min-w-0 flex-1 truncate text-tf-micro text-muted-foreground">
+        <span aria-hidden="true" className="text-tf-micro text-muted-foreground min-w-0 flex-1 truncate">
           {fechaCorta(item)}
         </span>
-        <span
-          className={cn(
-            FORMA_CHIP_PLAZO,
-            "flex-none",
-            claseChip(item),
-          )}
-        >
-          {plazoChip(item)}
-        </span>
+        <span className={cn(FORMA_CHIP_PLAZO, "flex-none", claseChip(item))}>{plazoChip(item)}</span>
       </span>
-      <span className="line-clamp-2 text-tf-meta font-medium leading-snug">{tituloDe(item)}</span>
+      <span className="text-tf-meta line-clamp-2 leading-snug font-medium">{tituloDe(item)}</span>
       {(item.hito ? item.titulo : item.organo) && (
-        <span className="truncate text-tf-micro text-muted-foreground">
+        <span className="text-tf-micro text-muted-foreground truncate">
           {/* «Visita» no dice de qué licitación es; el órgano tampoco. */}
           {item.hito ? item.titulo : item.organo}
         </span>
@@ -105,7 +97,7 @@ export function SemanaEnCarriles({ tramos }: { tramos: TramoSemana[] }) {
             return (
               <li
                 key={tramo.clave}
-                className="flex items-center gap-2 rounded-md bg-muted/40 px-2.5 py-1.5 text-tf-micro text-muted-foreground md:w-[84px] md:flex-none md:flex-col md:justify-center md:text-center"
+                className="bg-muted/40 text-tf-micro text-muted-foreground flex items-center gap-2 rounded-md px-2.5 py-1.5 md:w-[84px] md:flex-none md:flex-col md:justify-center md:text-center"
               >
                 <span className="tf-tnum font-medium">{tramo.etiqueta}</span>
                 <span>sin compromisos</span>
@@ -119,21 +111,19 @@ export function SemanaEnCarriles({ tramos }: { tramos: TramoSemana[] }) {
               key={tramo.clave}
               className={cn("flex min-w-0 flex-col gap-1.5 rounded-md border p-2 md:flex-1 md:basis-0", estilo.caja)}
             >
-              <h3 className={cn("tf-tnum px-0.5 text-tf-meta font-semibold", estilo.titulo)}>{tramo.etiqueta}</h3>
+              <h3 className={cn("tf-tnum text-tf-meta px-0.5 font-semibold", estilo.titulo)}>{tramo.etiqueta}</h3>
               {tramo.items.slice(0, MAX_POR_CARRIL).map((item) => (
                 <TarjetaCompromiso key={claveDe(item)} item={item} />
               ))}
               {ocultos > 0 && (
                 <Link
                   href="/mi-pipeline?vista=agenda"
-                  className="px-0.5 text-tf-micro font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  className="text-tf-micro text-muted-foreground hover:text-foreground px-0.5 font-medium transition-colors"
                 >
                   {ocultos} más en la agenda
                 </Link>
               )}
-              {tramo.items.length === 0 && (
-                <p className="px-0.5 text-tf-micro text-muted-foreground">Nada vence hoy</p>
-              )}
+              {tramo.items.length === 0 && <p className="text-tf-micro text-muted-foreground px-0.5">Nada vence hoy</p>}
             </li>
           );
         })}

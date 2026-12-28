@@ -62,10 +62,9 @@ export function DlqCard() {
   return (
     <Panel>
       <PanelTitle as="h2" title="Cola de errores de la ingesta" />
-      <p className="mb-3 max-w-prose text-tf-meta text-muted-foreground">
-        Extracciones que fallaron. Reencolar devuelve la entrada al ciclo de reintentos: se reintenta en la
-        próxima pasada, no al instante. Descartar la cierra sin reintentarla, para lo que un reintento no va a
-        arreglar.
+      <p className="text-tf-meta text-muted-foreground mb-3 max-w-prose">
+        Extracciones que fallaron. Reencolar devuelve la entrada al ciclo de reintentos: se reintenta en la próxima
+        pasada, no al instante. Descartar la cierra sin reintentarla, para lo que un reintento no va a arreglar.
       </p>
       <div className="space-y-4">
         <Segmented
@@ -101,19 +100,14 @@ export function DlqCard() {
         {sinPermiso ? (
           <Aviso tone="info">Sólo los administradores pueden ver y reencolar la DLQ.</Aviso>
         ) : error ? (
-          <PanelError
-            variant="inline"
-            title="No se pudo cargar la cola"
-            error={error}
-            onRetry={() => void refetch()}
-          />
+          <PanelError variant="inline" title="No se pudo cargar la cola" error={error} onRetry={() => void refetch()} />
         ) : isLoading ? (
           <Skeleton className="h-24 w-full" />
         ) : !data?.items || data.items.length === 0 ? (
           <PanelEmpty size="sm" title={VACIO[estado].title} hint={VACIO[estado].hint} />
         ) : (
           <ul
-            className="divide-y divide-divider rounded-md border border-divider"
+            className="divide-divider border-divider divide-y rounded-md border"
             aria-label={`Entradas ${estado} de la cola de errores`}
           >
             {data.items.map((item) => {
@@ -152,12 +146,12 @@ export function DlqCard() {
               return (
                 <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
                   <div className="min-w-0 flex-1">
-                    <p className="font-mono text-tf-body font-medium">
+                    <p className="text-tf-body font-mono font-medium">
                       {item.fuente}
                       {item.scope ? <span className="text-muted-foreground"> · {item.scope}</span> : null}
                     </p>
                     <Pista contenido={item.error_message ?? undefined}>
-                      <p className="text-muted-foreground truncate text-tf-meta">
+                      <p className="text-muted-foreground text-tf-meta truncate">
                         {item.error_type ?? "Error"}: {item.error_message ?? "sin mensaje"}
                       </p>
                     </Pista>

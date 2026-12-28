@@ -213,10 +213,7 @@ describe("PursuitActivity", () => {
   it("ordena de más reciente a más antiguo", () => {
     render(
       <PursuitActivity
-        events={[
-          evento({ id: 1, event_type: "pursuit.created" }),
-          evento({ id: 2, event_type: "pursuit.updated" }),
-        ]}
+        events={[evento({ id: 1, event_type: "pursuit.created" }), evento({ id: 2, event_type: "pursuit.updated" })]}
       />,
     );
     const entradas = screen.getAllByRole("listitem");

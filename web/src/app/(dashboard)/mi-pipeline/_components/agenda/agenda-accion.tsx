@@ -196,11 +196,7 @@ export function AgendaAccion({
     if (item.renovacion_pursuit_id != null) {
       const destino = item.renovacion_pursuit_id;
       return (
-        <button
-          type="button"
-          onClick={detener(() => acciones.onVerRenovacion(destino))}
-          className={cn(BOTON, NEUTRO)}
-        >
+        <button type="button" onClick={detener(() => acciones.onVerRenovacion(destino))} className={cn(BOTON, NEUTRO)}>
           Ver renovación
         </button>
       );
@@ -258,7 +254,7 @@ export function AgendaAccion({
           size="icon-sm"
           aria-label="Descartar señal"
           onClick={detener(acciones.onDescartar)}
-          className="flex-none text-muted-foreground hover:text-destructive"
+          className="text-muted-foreground hover:text-destructive flex-none"
         >
           <X aria-hidden="true" />
         </Button>

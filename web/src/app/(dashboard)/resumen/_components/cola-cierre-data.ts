@@ -51,11 +51,7 @@ export function horasEnVentana(items: LicitacionSummary[], ahora: number): numbe
 }
 
 /** Ordena por plazo ascendente y recorta a las que caben. */
-export function proximasACerrar(
-  items: LicitacionSummary[],
-  ahora: number,
-  visibles = VISIBLES,
-): FilaCierre[] {
+export function proximasACerrar(items: LicitacionSummary[], ahora: number, visibles = VISIBLES): FilaCierre[] {
   return items
     .map((item) => ({
       id: item.id_externo,

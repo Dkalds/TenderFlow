@@ -104,13 +104,14 @@ export function DetalleFila({
       className={cn(
         // Alto en clase, no en `style`: la fila se pinta en servidor (C2.8).
         compact ? "h-[44px]" : "h-[64px]",
-        "relative cursor-pointer border-b border-divider-subtle align-top transition-colors duration-110 ease-out",
+        "border-divider-subtle relative cursor-pointer border-b align-top transition-colors duration-110 ease-out",
         atenuada && "opacity-60",
         open ? "bg-primary-selected" : picked ? "bg-primary-hover" : "hover:bg-primary-hover",
         // Pulsado de la fila, salvo cuando lo pulsado es la casilla, «Seguir» o un filtro: `:active`
         // sube a los ancestros. Llega sin transición y se va con la de la fila.
-        !open && "[&:active:not(:has(button:active))]:bg-primary-selected [&:active:not(:has(button:active))]:duration-0",
-        isCursor && !open && "ring-1 ring-inset ring-primary-line",
+        !open &&
+          "[&:active:not(:has(button:active))]:bg-primary-selected [&:active:not(:has(button:active))]:duration-0",
+        isCursor && !open && "ring-primary-line ring-1 ring-inset",
         "max-md:flex max-md:h-auto! max-md:flex-wrap max-md:items-start max-md:gap-x-2 max-md:gap-y-1.5 max-md:py-3 max-md:pr-3 max-md:pl-19 max-md:[&>td]:p-0",
       )}
     >
@@ -137,7 +138,7 @@ export function DetalleFila({
           <span className="grid w-1.5 flex-none place-items-center">
             {row.isNew && (
               <Pista contenido="Publicada desde tu última visita">
-                <span className="block h-1.5 w-1.5 rounded-full bg-foreground">
+                <span className="bg-foreground block h-1.5 w-1.5 rounded-full">
                   <span className="sr-only">Publicada desde tu última visita</span>
                 </span>
               </Pista>
@@ -165,15 +166,15 @@ export function DetalleFila({
         <Pista contenido={row.titulo}>
           <span
             className={cn(
-              "block text-tf-body leading-snug text-pretty",
+              "text-tf-body block leading-snug text-pretty",
               compact ? "truncate" : "line-clamp-2",
-              open ? "font-semibold text-foreground" : "font-medium",
+              open ? "text-foreground font-semibold" : "font-medium",
             )}
           >
             {row.titulo}
           </span>
         </Pista>
-        <div className="mt-0.5 flex min-w-0 items-baseline gap-1.5 text-tf-meta text-muted-foreground">
+        <div className="text-tf-meta text-muted-foreground mt-0.5 flex min-w-0 items-baseline gap-1.5">
           {row.organo_contratacion && (
             <Pista contenido={row.organo_contratacion}>
               <span className="min-w-0 truncate">{row.organo_contratacion}</span>
@@ -187,14 +188,14 @@ export function DetalleFila({
               onToggle={onToggleCcaa}
               className={cn(
                 "flex-none rounded-sm px-0.5 transition-colors",
-                ccaaOn ? "bg-primary-selected font-medium text-primary" : "hover:text-foreground",
+                ccaaOn ? "bg-primary-selected text-primary font-medium" : "hover:text-foreground",
               )}
             />
           )}
           {row.procedimiento && (row.organo_contratacion || row.ccaa) && SEPARADOR}
           <Procedimiento procedimiento={row.procedimiento} tramitacion={row.tramitacion} />
         </div>
-        <div className="tf-tnum mt-0.5 flex min-w-0 items-baseline gap-1.5 font-mono text-tf-micro text-muted-foreground max-md:flex-wrap">
+        <div className="tf-tnum text-tf-micro text-muted-foreground mt-0.5 flex min-w-0 items-baseline gap-1.5 font-mono max-md:flex-wrap">
           {/* El número de expediente, no la clave: `expediente` es el id sin
               prefijo de fuente ni órgano (fase A del RFC de identidad PLACSP). */}
           <span className="min-w-[10ch] truncate">{row.expediente ?? row.id_externo}</span>
@@ -221,7 +222,7 @@ export function DetalleFila({
             activo={tecOn}
             onToggle={onToggleTecnologia}
             className={cn(
-              "block max-w-full truncate rounded-md border px-1.5 py-0.5 text-left text-tf-micro font-medium transition-colors",
+              "text-tf-micro block max-w-full truncate rounded-md border px-1.5 py-0.5 text-left font-medium transition-colors",
               // Los tonos del chip pulsable de la casa: gris en reposo, tinte al filtrar.
               tecOn
                 ? "border-primary-line bg-primary-selected text-foreground"
@@ -233,7 +234,7 @@ export function DetalleFila({
           // filtro cruzado: el filtro de tecnología busca en el diccionario y
           // con ella devolvería cero filas. El borde discontinuo la distingue.
           <Pista contenido="Tecnología estimada">
-            <span className="block max-w-full truncate rounded-md border border-dashed border-input px-1.5 py-0.5 text-tf-micro font-medium text-muted-foreground">
+            <span className="border-input text-tf-micro text-muted-foreground block max-w-full truncate rounded-md border border-dashed px-1.5 py-0.5 font-medium">
               {nombreTecnologia(row.ml_tech_principal)}
               <span className="sr-only"> (estimada)</span>
             </span>
@@ -242,7 +243,7 @@ export function DetalleFila({
           <span className="text-muted-foreground">—</span>
         )}
       </td>
-      <td className={cn("tf-tnum px-1 text-right text-tf-meta font-semibold max-md:text-left", celda)}>
+      <td className={cn("tf-tnum text-tf-meta px-1 text-right font-semibold max-md:text-left", celda)}>
         <RotuloMovil columna="importe" />
         {compact ? formatCompactCurrency(row.importe) : formatCurrency(row.importe)}
       </td>
@@ -250,8 +251,8 @@ export function DetalleFila({
         <RotuloMovil columna="fecha_limite" />
         {row.fecha_limite ? (
           <>
-            <span className="tf-tnum block text-tf-meta">{formatFechaExpediente(row.fecha_limite)}</span>
-            {plazo && <span className={cn("block text-tf-micro font-medium", plazo.clases.texto)}>{plazo.texto}</span>}
+            <span className="tf-tnum text-tf-meta block">{formatFechaExpediente(row.fecha_limite)}</span>
+            {plazo && <span className={cn("text-tf-micro block font-medium", plazo.clases.texto)}>{plazo.texto}</span>}
           </>
         ) : (
           <span className="text-tf-meta text-muted-foreground">Sin fecha</span>
@@ -269,7 +270,7 @@ export function DetalleFila({
           className={cn("mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle", claseFondoBanda(row.band))}
           aria-hidden="true"
         />
-        <span className="tf-tnum mr-1.5 text-tf-meta font-semibold">
+        <span className="tf-tnum text-tf-meta mr-1.5 font-semibold">
           {row.score != null ? Math.round(row.score) : "—"}
         </span>
         <span className="text-tf-micro text-muted-foreground">{row.band ?? ""}</span>

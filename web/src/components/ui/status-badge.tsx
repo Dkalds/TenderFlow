@@ -4,15 +4,7 @@ import { cn } from "@/lib/utils";
 import { estadoLabel } from "@/lib/estados";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { ChipBanda } from "@/components/console/chip-banda";
-import {
-  CircleCheck,
-  CircleX,
-  Clock,
-  FileCheck,
-  Timer,
-  TriangleAlert,
-  type LucideIcon,
-} from "lucide-react";
+import { CircleCheck, CircleX, Clock, FileCheck, Timer, TriangleAlert, type LucideIcon } from "lucide-react";
 
 /* ── Tonos ─────────────────────────────────────────────────────────── */
 
@@ -37,7 +29,7 @@ const VARIANTE_BADGE: Record<Variant, NonNullable<BadgeProps["variant"]>> = {
  */
 const ESTADO_STYLES: Record<string, { variant: Variant; icon: LucideIcon }> = {
   Publicada: { variant: "info", icon: Clock },
-  "Evaluación": { variant: "info", icon: Timer },
+  Evaluación: { variant: "info", icon: Timer },
   Adjudicada: { variant: "success", icon: CircleCheck },
   Resuelta: { variant: "success", icon: FileCheck },
   Desierta: { variant: "neutral", icon: TriangleAlert },
@@ -75,12 +67,7 @@ export interface StatusBadgeProps {
  *   chip único de banda sobre los tokens `--score-*`. Sin iconos del tiempo ni
  *   la variante de error para «Caliente»: una banda alta no es un fallo.
  */
-export function StatusBadge({
-  value,
-  kind = "estado",
-  showIcon = false,
-  className,
-}: StatusBadgeProps) {
+export function StatusBadge({ value, kind = "estado", showIcon = false, className }: StatusBadgeProps) {
   if (!value) return <span className="text-muted-foreground">-</span>;
 
   if (kind === "band") {
@@ -93,11 +80,7 @@ export function StatusBadge({
   const Icon = entry?.icon;
 
   return (
-    <Badge
-      variant={VARIANTE_BADGE[variant]}
-      className={cn("gap-1.5", className)}
-      aria-label={`Estado: ${text}`}
-    >
+    <Badge variant={VARIANTE_BADGE[variant]} className={cn("gap-1.5", className)} aria-label={`Estado: ${text}`}>
       {showIcon && Icon ? (
         <Icon aria-hidden="true" />
       ) : (

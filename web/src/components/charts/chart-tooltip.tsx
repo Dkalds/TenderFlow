@@ -98,27 +98,18 @@ export function ChartTooltip({
   const renderedLabel = labelFormatter ? labelFormatter(label) : label;
 
   return (
-    <div
-      role="tooltip"
-      className={cn(CAJA_TOOLTIP, className)}
-    >
+    <div role="tooltip" className={cn(CAJA_TOOLTIP, className)}>
       {renderedLabel != null && renderedLabel !== "" && (
-        <p className="mb-1 font-semibold text-foreground">{renderedLabel}</p>
+        <p className="text-foreground mb-1 font-semibold">{renderedLabel}</p>
       )}
       <ul className="space-y-0.5">
         {rows.map((row, i) => (
           <li key={i} className="flex items-center gap-2">
             {!hideSwatch && row.color && (
-              <span
-                aria-hidden
-                className="h-2 w-2 shrink-0 rounded-full"
-                style={{ backgroundColor: row.color }}
-              />
+              <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: row.color }} />
             )}
-            {row.name != null && row.name !== "" && (
-              <span className="text-muted-foreground">{row.name}:</span>
-            )}
-            <span className="ml-auto font-medium text-foreground">{row.value}</span>
+            {row.name != null && row.name !== "" && <span className="text-muted-foreground">{row.name}:</span>}
+            <span className="text-foreground ml-auto font-medium">{row.value}</span>
           </li>
         ))}
       </ul>

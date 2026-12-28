@@ -42,7 +42,7 @@ function Columnas({
   onActivo: (indice: number) => void;
 }) {
   return (
-    <div className="flex h-12 items-end gap-px border-b border-border">
+    <div className="border-border flex h-12 items-end gap-px border-b">
       {serie.columnas.map((columna, i) => {
         const pct = medida === "contratos" ? columna.pctContratos : columna.pctImporte;
         const alto = columna[medida] > 0 ? Math.max(pct, ALTO_MINIMO) : 0;
@@ -110,10 +110,12 @@ function Grafico({ serie }: { serie: SerieEvolucion }) {
         />
       </div>
       <Columnas serie={serie} medida="importe" color={CHART_SERIES[1]} activo={activo} onActivo={setActivo} />
-      <div className="mt-1 flex gap-px text-tf-micro text-muted-foreground">
+      <div className="text-tf-micro text-muted-foreground mt-1 flex gap-px">
         {serie.columnas.map((columna) => (
           <span key={columna.period} className="relative h-3.5 min-w-0 flex-1">
-            {columna.enEje && <span className="tf-tnum absolute left-0 top-0 whitespace-nowrap">{columna.etiqueta}</span>}
+            {columna.enEje && (
+              <span className="tf-tnum absolute top-0 left-0 whitespace-nowrap">{columna.etiqueta}</span>
+            )}
           </span>
         ))}
         <Relleno huecos={serie.relleno} />

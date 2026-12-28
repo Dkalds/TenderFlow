@@ -23,9 +23,7 @@ import type { Interpretacion, SearchResult } from "../_lib/types";
 
 // Se tipa con la firma real de `@/lib/export` para que `mock.calls` llegue
 // tipado y el Blob no haya que reafirmarlo con un `as`.
-const descargarBlob = vi.hoisted(() =>
-  vi.fn<(nombre: string, blob: Blob, recurso: "investigador") => void>(),
-);
+const descargarBlob = vi.hoisted(() => vi.fn<(nombre: string, blob: Blob, recurso: "investigador") => void>());
 // El CSV se compone con el `csvBlob` de verdad; solo la descarga es un doble.
 vi.mock("@/lib/export", async (original) => ({ ...(await original<typeof import("@/lib/export")>()), descargarBlob }));
 
@@ -306,9 +304,9 @@ describe("chipsDeInterpretacion: plazo, procedimiento y órgano", () => {
   });
 
   it("el procedimiento va con su nombre, no con su código", () => {
-    expect(
-      textos(interpretacion({ procedimiento: ["6"], procedimiento_etiquetas: ["Contrato menor"] })),
-    ).toEqual(["Procedimiento: Contrato menor"]);
+    expect(textos(interpretacion({ procedimiento: ["6"], procedimiento_etiquetas: ["Contrato menor"] }))).toEqual([
+      "Procedimiento: Contrato menor",
+    ]);
   });
 
   it("el órgano va con la grafía con que se escribió", () => {
@@ -538,8 +536,6 @@ describe("plazoDe", () => {
 
   it("el día es el de Madrid, no el de la zona del navegador", () => {
     // Las 00:30 del 10 en Madrid son todavía las 22:30 del 9 en UTC.
-    expect(plazoDe("2026-10-09T22:30:00Z", new Date("2026-10-09T12:00:00Z"))?.texto).toBe(
-      "Plazo hasta el 10 oct 2026",
-    );
+    expect(plazoDe("2026-10-09T22:30:00Z", new Date("2026-10-09T12:00:00Z"))?.texto).toBe("Plazo hasta el 10 oct 2026");
   });
 });

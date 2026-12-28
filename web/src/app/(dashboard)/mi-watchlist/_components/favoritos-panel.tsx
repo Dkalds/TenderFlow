@@ -60,13 +60,7 @@ export function FavoritosPanel() {
   // el fallo se pinta aquí. Sin esto caía en «No tienes favoritos», un vacío
   // falso que invitaba a volver a marcarlos.
   if (error) {
-    return (
-      <PanelError
-        title="No se pudieron cargar tus favoritos"
-        error={error}
-        onRetry={() => void refetch()}
-      />
-    );
+    return <PanelError title="No se pudieron cargar tus favoritos" error={error} onRetry={() => void refetch()} />;
   }
 
   if (filas.length === 0) {
@@ -98,7 +92,7 @@ export function FavoritosPanel() {
         filas={filas}
         columna={{ titulo: "Nota", valor: (item) => item.nota }}
       />
-      <ul ref={lista} className={cn(SUPERFICIE_PANEL, "divide-y divide-divider")}>
+      <ul ref={lista} className={cn(SUPERFICIE_PANEL, "divide-divider divide-y")}>
         {filas.map((item, indice) => {
           const titulo = item.titulo ?? item.id_externo;
           return (

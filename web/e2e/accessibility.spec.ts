@@ -22,7 +22,12 @@ test.beforeEach(async ({ page }) => {
       }
       for (const [id, n] of cuenta) if (n > 1) vistos.add(id);
     };
-    new MutationObserver(mirar).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["id"] });
+    new MutationObserver(mirar).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["id"],
+    });
   });
 });
 

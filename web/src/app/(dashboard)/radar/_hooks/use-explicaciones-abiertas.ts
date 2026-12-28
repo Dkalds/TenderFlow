@@ -13,10 +13,7 @@ export function useExplicacionesAbiertas(): {
   abierta: (idExterno: string) => boolean;
 } {
   const vistas = React.useRef(new Set<string>());
-  const marcar = React.useCallback(
-    (tender: RadarTender) => void vistas.current.add(tender.id_externo),
-    [],
-  );
+  const marcar = React.useCallback((tender: RadarTender) => void vistas.current.add(tender.id_externo), []);
   const abierta = React.useCallback((idExterno: string) => vistas.current.has(idExterno), []);
   return { marcar, abierta };
 }

@@ -32,9 +32,7 @@ describe("linkifyExpedientes", () => {
 
   it("si un expediente es el principio de otro, manda el más largo", () => {
     const enlazado = linkifyExpedientes("EXP-1/2025, EXP-1 y EXP-12", ["EXP-1", "EXP-1/2025"]);
-    expect(enlazado).toBe(
-      "[EXP-1/2025](/detalle?lic=EXP-1%2F2025), [EXP-1](/detalle?lic=EXP-1) y EXP-12",
-    );
+    expect(enlazado).toBe("[EXP-1/2025](/detalle?lic=EXP-1%2F2025), [EXP-1](/detalle?lic=EXP-1) y EXP-12");
     // Sin el largo entre los del turno, no se enlaza un trozo suyo a otra ficha.
     expect(linkifyExpedientes("EXP-1/2025", ["EXP-1"])).toBe("EXP-1/2025");
   });
@@ -42,9 +40,7 @@ describe("linkifyExpedientes", () => {
 
 describe("MarkdownAnswer", () => {
   it("renders expediente ids as links to /detalle", () => {
-    render(
-      <MarkdownAnswer text="La licitación ABC-123-XYZ-001 fue adjudicada." expedientes={["ABC-123-XYZ-001"]} />,
-    );
+    render(<MarkdownAnswer text="La licitación ABC-123-XYZ-001 fue adjudicada." expedientes={["ABC-123-XYZ-001"]} />);
     const link = screen.getByRole("link", { name: "ABC-123-XYZ-001" });
     expect(link).toHaveAttribute("href", "/detalle?lic=ABC-123-XYZ-001");
   });
@@ -52,9 +48,7 @@ describe("MarkdownAnswer", () => {
   it.each(["placsp:L01280796:2025/031", "placsp:Q2818014I:SER 12/25 (lote_1*)", "bdns:A|B:[7]"])(
     "enlaza entero %s, aunque traiga signos de Markdown o de URL",
     (id) => {
-      const { container } = render(
-        <MarkdownAnswer text={`Según [${id}], cierra el 2026-05-14.`} expedientes={[id]} />,
-      );
+      const { container } = render(<MarkdownAnswer text={`Según [${id}], cierra el 2026-05-14.`} expedientes={[id]} />);
       const link = screen.getByRole("link", { name: id });
       expect(new URL(link.getAttribute("href")!, "https://x.example").searchParams.get("lic")).toBe(id);
       expect(screen.getAllByRole("link")).toHaveLength(1);

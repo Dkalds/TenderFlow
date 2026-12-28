@@ -80,11 +80,11 @@ function ChipQuitable({
       aria-label={`Quitar ${valor}${detalle ? `, ${detalle}` : ""}`}
       className={cn(
         badgeVariants({ variant: "secondary" }),
-        "h-auto max-w-full gap-1 pr-1.5 text-left transition-colors hover:bg-destructive/10 hover:text-destructive",
+        "hover:bg-destructive/10 hover:text-destructive h-auto max-w-full gap-1 pr-1.5 text-left transition-colors",
       )}
     >
       <span className={cn(codigo && "font-mono")}>{valor}</span>
-      {detalle && <span className="min-w-0 truncate text-muted-foreground">{detalle}</span>}
+      {detalle && <span className="text-muted-foreground min-w-0 truncate">{detalle}</span>}
       <X className="h-3 w-3 flex-none" aria-hidden="true" />
     </button>
   );
@@ -106,7 +106,7 @@ export function KeywordsAfinidadCard({
   return (
     <Panel>
       <PanelTitle title="Palabras clave de afinidad" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mb-3">
         Se buscan completas en el título y la descripción. Cada palabra distinta que aparece da un tercio de la
         «Afinidad»; con tres, el máximo. Sin palabras clave ni CPV cuentan las tecnologías y referencias de tu
         organización y, si tampoco las hay, el peso de la afinidad se reparte entre las demás dimensiones.
@@ -173,10 +173,10 @@ export function CpvsInteresCard({
   return (
     <Panel>
       <PanelTitle title="CPV de interés" />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground mb-3">
         Códigos CPV en los que trabaja tu equipo, de 4 a 8 dígitos. Una licitación con el mismo código puntúa la
-        afinidad máxima; si solo es de la misma rama, un 80 %. La rama de 72000000 es todo lo que empieza por 72; la
-        de 72267000, lo que empieza por 7226.
+        afinidad máxima; si solo es de la misma rama, un 80 %. La rama de 72000000 es todo lo que empieza por 72; la de
+        72267000, lo que empieza por 7226.
       </p>
       <div className="space-y-3">
         <div className="flex gap-2">
@@ -208,10 +208,10 @@ export function CpvsInteresCard({
                   type="button"
                   onClick={() => onAdd(sugerencia.codigo)}
                   aria-label={`Añadir ${sugerencia.codigo}, ${sugerencia.nombre}`}
-                  className="flex min-h-6 w-full items-baseline gap-2 rounded-md px-2 py-1 text-left text-tf-meta transition-colors hover:bg-primary-hover"
+                  className="text-tf-meta hover:bg-primary-hover flex min-h-6 w-full items-baseline gap-2 rounded-md px-2 py-1 text-left transition-colors"
                 >
                   <span className="font-mono">{sugerencia.codigo}</span>
-                  <span className="min-w-0 truncate text-muted-foreground">{sugerencia.nombre}</span>
+                  <span className="text-muted-foreground min-w-0 truncate">{sugerencia.nombre}</span>
                 </button>
               </li>
             ))}

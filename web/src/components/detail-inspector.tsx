@@ -119,8 +119,8 @@ export function DetailInspector({
   );
 
   return (
-    <aside aria-label="Ficha de la licitación" className={cn("flex min-h-0 flex-1 flex-col bg-card", className)}>
-      <div className="flex flex-none items-center gap-2 border-b border-divider px-4 py-2">
+    <aside aria-label="Ficha de la licitación" className={cn("bg-card flex min-h-0 flex-1 flex-col", className)}>
+      <div className="border-divider flex flex-none items-center gap-2 border-b px-4 py-2">
         <FichaEstado licitacion={l} className="flex-1" />
         {onExpandir && (
           <Tooltip>
@@ -160,11 +160,9 @@ export function DetailInspector({
           absolutos de dentro no tomen el viewport como bloque contenedor
           (docs/UX_AUDIT.md, «scroll fantasma»). Las pestañas van `sticky`. */}
       <div className="relative min-h-0 flex-1 overflow-y-auto">
-        <div className="flex flex-col gap-3 px-4 pb-3 pt-3.5">
+        <div className="flex flex-col gap-3 px-4 pt-3.5 pb-3">
           <div className="flex flex-col gap-1.5">
-            <h2 className="font-display text-tf-lede font-semibold text-pretty">
-              {l.titulo ?? l.id_externo}
-            </h2>
+            <h2 className="font-display text-tf-lede font-semibold text-pretty">{l.titulo ?? l.id_externo}</h2>
             <FichaOrgano licitacion={l} />
           </div>
           <FichaCifras licitacion={l} columnas={2} />
@@ -173,7 +171,7 @@ export function DetailInspector({
           <FichaAcciones licitacion={l} />
         </div>
 
-        <div className="sticky top-0 z-10 border-b border-divider bg-card px-4 pt-2">
+        <div className="border-divider bg-card sticky top-0 z-10 border-b px-4 pt-2">
           <PanelTabs
             tabs={pestanas}
             value={tab}
@@ -188,7 +186,7 @@ export function DetailInspector({
             tener ningún control dentro, y el lector tiene que poder llegar. */}
         <div
           {...panelDePestana(idPestanas, tab)}
-          className="px-4 pb-6 pt-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="focus-visible:ring-ring px-4 pt-4 pb-6 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
         >
           {tab === "resumen" && (
             <div className="flex flex-col gap-5">
@@ -208,7 +206,7 @@ export function DetailInspector({
               {/* Lo que el contrato acabó costando, antes de la cronología; sin
                   modificaciones publicadas ni dato del órgano no pinta nada. */}
               <FichaModificaciones licitacion={l} variante="inspector" />
-              <div className="border-t border-divider pt-4">
+              <div className="border-divider border-t pt-4">
                 <FichaEventos licitacionId={l.id_externo} />
               </div>
             </div>

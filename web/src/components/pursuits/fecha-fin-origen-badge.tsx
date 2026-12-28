@@ -19,8 +19,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 const ETIQUETA: Record<string, { texto: string; explicacion: string }> = {
   estimada_inicio: {
     texto: "estimada",
-    explicacion:
-      "Calculada con la fecha de inicio y la duración del contrato; la fuente no publicó fecha de fin.",
+    explicacion: "Calculada con la fecha de inicio y la duración del contrato; la fuente no publicó fecha de fin.",
   },
   estimada_adjudicacion: {
     texto: "estimada",

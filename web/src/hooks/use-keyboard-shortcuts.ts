@@ -22,8 +22,7 @@ export const NUMBER_SHORTCUTS: ReadonlyArray<{ key: string; href: string; label:
 ];
 
 /** Roles de widget que consumen las teclas por su cuenta (typeahead, edición…). */
-const TYPING_ROLES =
-  '[role="listbox"],[role="combobox"],[role="menu"],[role="dialog"],[role="grid"],[role="textbox"]';
+const TYPING_ROLES = '[role="listbox"],[role="combobox"],[role="menu"],[role="dialog"],[role="grid"],[role="textbox"]';
 
 /**
  * ¿El evento viene de un sitio donde el usuario está escribiendo o navegando
@@ -54,9 +53,7 @@ export function teclaDeOtroControl(event: KeyboardEvent): boolean {
   if (event.metaKey || event.ctrlKey || event.altKey) return true;
   const target = event.target;
   if (isTypingContext(target) || target instanceof HTMLSelectElement) return true;
-  return (
-    event.key.startsWith("Arrow") && target instanceof HTMLElement && target.getAttribute("role") === "region"
-  );
+  return event.key.startsWith("Arrow") && target instanceof HTMLElement && target.getAttribute("role") === "region";
 }
 
 export function useKeyboardShortcuts() {

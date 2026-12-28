@@ -21,24 +21,21 @@ export function CitasOrganizacion({ citas }: { citas: CitaOrganizacion[] }) {
   if (citas.length === 0) return null;
   return (
     <div className="mt-2 space-y-1">
-      <p className="text-tf-meta font-medium text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground font-medium">
         De documentos de tu organización ({citas.length})
       </p>
       {citas.map((cita) => (
         <blockquote
           key={`${cita.attachment_id}-${cita.page_number ?? "s"}`}
-          className="border-l-2 border-border pl-2 text-tf-meta text-muted-foreground"
+          className="border-border text-tf-meta text-muted-foreground border-l-2 pl-2"
         >
-          <span className="break-words font-medium text-foreground">
+          <span className="text-foreground font-medium break-words">
             {cita.filename}
             {cita.page_number != null ? `, p. ${cita.page_number}` : ""}
           </span>
           <span className="block">{cita.cita}</span>
           <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
-            <Link
-              href={`/oportunidades/${cita.pursuit_id}`}
-              className="font-medium text-primary hover:underline"
-            >
+            <Link href={`/oportunidades/${cita.pursuit_id}`} className="text-primary font-medium hover:underline">
               Oportunidad: {cita.licitacion_titulo ?? cita.licitacion_id}
             </Link>
             <button
@@ -46,7 +43,7 @@ export function CitasOrganizacion({ citas }: { citas: CitaOrganizacion[] }) {
               disabled={descargar.isPending}
               aria-label={`Descargar ${cita.filename}`}
               onClick={() => descargar.mutate({ id: cita.attachment_id, filename: cita.filename })}
-              className="font-medium text-primary hover:underline disabled:opacity-50"
+              className="text-primary font-medium hover:underline disabled:opacity-50"
             >
               Descargar el fichero
             </button>

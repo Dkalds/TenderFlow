@@ -54,7 +54,9 @@ const HECHO: Record<AccionAcceso, string> = {
 
 async function cargarUsuarios(): Promise<AdminUserOut[]> {
   try {
-    return await apiGet("/api/v1/admin/users", { params: { query: { include_deactivated: true, limit: LIMITE_USUARIOS } } });
+    return await apiGet("/api/v1/admin/users", {
+      params: { query: { include_deactivated: true, limit: LIMITE_USUARIOS } },
+    });
   } catch (error) {
     if (error instanceof ApiError && error.status === 403) {
       throw new ApiError(403, "Hace falta ser administrador");

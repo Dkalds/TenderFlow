@@ -39,7 +39,13 @@ export function AdjudicatariosCuota({ adjudicatarios }: { adjudicatarios: Adjudi
   const tramos = [
     ...conNombre.map((a, i) => ({ nombre: a.nombre, importe: a.importe, color: CHART_SERIES[i] })),
     ...(resto.length > 0
-      ? [{ nombre: `Otros ${formatNumber(resto.length)} adjudicatarios`, importe: restoImporte, color: CHART_SERIES[7] }]
+      ? [
+          {
+            nombre: `Otros ${formatNumber(resto.length)} adjudicatarios`,
+            importe: restoImporte,
+            color: CHART_SERIES[7],
+          },
+        ]
       : []),
   ].map((t) => ({ ...t, pct: total > 0 ? (t.importe / total) * 100 : 0 }));
 
@@ -61,17 +67,19 @@ export function AdjudicatariosCuota({ adjudicatarios }: { adjudicatarios: Adjudi
             {tramos.map((t) => {
               const inicio = x;
               x += t.pct;
-              return <rect key={t.nombre} x={inicio} y="0" width={Math.max(0, t.pct - 0.4)} height="8" fill={t.color} />;
+              return (
+                <rect key={t.nombre} x={inicio} y="0" width={Math.max(0, t.pct - 0.4)} height="8" fill={t.color} />
+              );
             })}
           </svg>
           <ol className="mt-2 space-y-1">
             {tramos.map((t) => (
-              <li key={t.nombre} className="flex items-center gap-2 text-tf-meta">
+              <li key={t.nombre} className="text-tf-meta flex items-center gap-2">
                 <svg aria-hidden="true" className="h-2.5 w-2.5 flex-none" viewBox="0 0 10 10">
                   <rect width="10" height="10" rx="2" fill={t.color} />
                 </svg>
                 <span className="min-w-0 flex-1 truncate font-medium">{t.nombre}</span>
-                <span className="tf-tnum flex-none text-muted-foreground">{formatCurrency(t.importe)}</span>
+                <span className="tf-tnum text-muted-foreground flex-none">{formatCurrency(t.importe)}</span>
                 <span className="tf-tnum w-9 flex-none text-right font-semibold">{formatPercent(t.pct, 0)}</span>
               </li>
             ))}
@@ -127,7 +135,7 @@ export function MejorPuntuadas({
           const titulo = s.titulo ?? s.id_externo;
           const enlace = urlHttp(s.url);
           return (
-            <li key={s.id_externo} className="flex items-center gap-2 text-tf-meta">
+            <li key={s.id_externo} className="text-tf-meta flex items-center gap-2">
               <ChipBanda banda={s.banda} className="w-[4.5rem] flex-none justify-center" />
               <Pista contenido={titulo}>
                 {enlace ? (
@@ -135,7 +143,7 @@ export function MejorPuntuadas({
                     href={enlace}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-w-0 flex-1 truncate font-medium text-primary hover:underline"
+                    className="text-primary min-w-0 flex-1 truncate font-medium hover:underline"
                   >
                     {titulo}
                     <AvisoPestanaNueva />
@@ -150,7 +158,7 @@ export function MejorPuntuadas({
         })}
       </ul>
       {truncado ? (
-        <p className="mt-2 text-tf-micro text-muted-foreground">
+        <p className="text-tf-micro text-muted-foreground mt-2">
           {corte
             ? `Puntuadas entre las publicadas después del ${formatDate(corte)}.`
             : "Puntuadas entre las que tienen fecha de publicación."}

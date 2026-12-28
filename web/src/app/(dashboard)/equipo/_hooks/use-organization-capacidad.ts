@@ -25,9 +25,7 @@ export type OrganizationNifs = Schemas["OrganizationNifsOut"];
 export type OrganizationNifIn = Schemas["OrganizationNif"];
 export type OrganizationCapabilities = Schemas["OrganizationCapabilitiesOut"];
 export type OrganizationCapabilitiesIn = Schemas["OrganizationCapabilities"];
-export type OrganizationCapabilityField = NonNullable<
-  OrganizationCapabilities["campos_incompletos"]
->[number];
+export type OrganizationCapabilityField = NonNullable<OrganizationCapabilities["campos_incompletos"]>[number];
 
 /**
  * Las claves viven en `organizationKeys`: los primeros pasos del Resumen leen
@@ -41,8 +39,7 @@ const capacidadKeys = {
 export function useOrganizationNifs(organizationId: number | null, enabled: boolean) {
   return useQuery({
     queryKey: capacidadKeys.nifs(organizationId),
-    queryFn: () =>
-      fetchWithAuth<OrganizationNifs>(`/api/v1/organizations/${organizationId}/nifs`),
+    queryFn: () => fetchWithAuth<OrganizationNifs>(`/api/v1/organizations/${organizationId}/nifs`),
     enabled: organizationId != null && enabled,
     staleTime: 30_000,
     // Las dos tarjetas pintan su fallo en línea: sin toast encima.
@@ -71,10 +68,7 @@ export function useSaveOrganizationNifs(organizationId: number | null) {
 export function useOrganizationCapabilities(organizationId: number | null) {
   return useQuery({
     queryKey: capacidadKeys.capabilities(organizationId),
-    queryFn: () =>
-      fetchWithAuth<OrganizationCapabilities>(
-        `/api/v1/organizations/${organizationId}/capabilities`,
-      ),
+    queryFn: () => fetchWithAuth<OrganizationCapabilities>(`/api/v1/organizations/${organizationId}/capabilities`),
     enabled: organizationId != null,
     staleTime: 30_000,
     meta: META_ERROR_EN_LINEA,
@@ -86,11 +80,7 @@ export function useSaveOrganizationCapabilities(organizationId: number | null) {
   return useMutation({
     meta: { errorTitle: "No se pudo guardar el perfil de capacidad" },
     mutationFn: (body: OrganizationCapabilitiesIn) =>
-      apiMutate<OrganizationCapabilities>(
-        "PUT",
-        `/api/v1/organizations/${organizationId}/capabilities`,
-        body,
-      ),
+      apiMutate<OrganizationCapabilities>("PUT", `/api/v1/organizations/${organizationId}/capabilities`, body),
     onSuccess: (data) => {
       queryClient.setQueryData(capacidadKeys.capabilities(organizationId), data);
       // La biblioteca enlaza sus certificados por el nombre que hay aquí.

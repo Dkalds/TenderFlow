@@ -23,7 +23,10 @@ afterEach(cleanup);
 describe("SemanaEnCarriles", () => {
   it("enseña tres compromisos por día y manda el resto a la agenda", () => {
     const hoy = new Date(2026, 9, 8, 12, 0);
-    const tramos = semanaEnCarriles(["A", "B", "C", "D"].map((id) => item(id, "hoy", 0)), hoy);
+    const tramos = semanaEnCarriles(
+      ["A", "B", "C", "D"].map((id) => item(id, "hoy", 0)),
+      hoy,
+    );
     render(<SemanaEnCarriles tramos={tramos} />);
 
     const carril = screen.getByRole("heading", { name: "Hoy" }).closest("li");

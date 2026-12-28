@@ -102,12 +102,9 @@ export class ErrorApiPublica extends Error {
   readonly estado: number | null;
 
   constructor(ruta: string, estado: number | null, causa?: unknown) {
-    super(
-      estado === null
-        ? `La API pública no respondió a ${ruta}`
-        : `La API pública respondió ${estado} a ${ruta}`,
-      { cause: causa },
-    );
+    super(estado === null ? `La API pública no respondió a ${ruta}` : `La API pública respondió ${estado} a ${ruta}`, {
+      cause: causa,
+    });
     this.name = "ErrorApiPublica";
     this.estado = estado;
   }
@@ -145,10 +142,7 @@ function esTransitorio(estado: number): boolean {
   return estado >= 500 || estado < 400 || estado === 408 || estado === 425 || estado === 429;
 }
 
-type Resultado<T> =
-  | { tipo: "dato"; dato: T }
-  | { tipo: "ausencia" }
-  | { tipo: "transitorio"; error: ErrorApiPublica };
+type Resultado<T> = { tipo: "dato"; dato: T } | { tipo: "ausencia" } | { tipo: "transitorio"; error: ErrorApiPublica };
 
 async function intentar<T>(url: string, ruta: string): Promise<Resultado<T>> {
   let respuesta: Response;
@@ -251,9 +245,7 @@ export async function listarLicitaciones(params: {
   query.set("limit", String(params.limit ?? 50));
   query.set("offset", String(params.offset ?? 0));
 
-  const pagina = await pedir<{ items: LicitacionPublica[]; total: number }>(
-    `/licitaciones?${query}`,
-  );
+  const pagina = await pedir<{ items: LicitacionPublica[]; total: number }>(`/licitaciones?${query}`);
   return { items: pagina?.items ?? [], total: pagina?.total ?? 0 };
 }
 
@@ -324,11 +316,6 @@ export async function contarPublicables(): Promise<number> {
  * fallo lanza y deja el fichero sin regenerar: mejor servir el tramo anterior
  * —o un 500 que Google reintenta— que uno truncado en silencio.
  */
-export async function entradasSitemap(
-  offset: number,
-  limit: number,
-): Promise<EntradaSitemap[]> {
-  return (
-    (await pedir<EntradaSitemap[]>(`/sitemap/entradas?offset=${offset}&limit=${limit}`)) ?? []
-  );
+export async function entradasSitemap(offset: number, limit: number): Promise<EntradaSitemap[]> {
+  return (await pedir<EntradaSitemap[]>(`/sitemap/entradas?offset=${offset}&limit=${limit}`)) ?? [];
 }

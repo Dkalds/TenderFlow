@@ -1,10 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  etiquetaPeriodo,
-  PERIODO_POR_DEFECTO,
-  periodoDeUrl,
-  rangoDePeriodo,
-} from "@/lib/periodo";
+import { etiquetaPeriodo, PERIODO_POR_DEFECTO, periodoDeUrl, rangoDePeriodo } from "@/lib/periodo";
 
 /**
  * El periodo de Rendimiento, probado sin montar la vista.

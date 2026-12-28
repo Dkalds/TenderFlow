@@ -14,7 +14,9 @@ import type { MergedRow } from "../_hooks/detalle-table-model";
 
 vi.mock("@/hooks/use-meta-filters", () => ({
   useMetaFilters: () => ({
-    data: { procedimiento: [{ codigo: "1", etiqueta: "Abierto", descripcion: "Cualquier empresa puede presentar oferta." }] },
+    data: {
+      procedimiento: [{ codigo: "1", etiqueta: "Abierto", descripcion: "Cualquier empresa puede presentar oferta." }],
+    },
   }),
 }));
 vi.mock("@/components/seguir-boton", () => ({

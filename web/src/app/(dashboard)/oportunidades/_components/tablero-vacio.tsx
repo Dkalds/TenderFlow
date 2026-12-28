@@ -49,13 +49,11 @@ export function TableroVacio() {
                 }
               />
               {/* La línea solo une fases que se ven en la misma fila. */}
-              {indice < FASES.length - 1 && (
-                <span className="bg-divider hidden h-px flex-1 xl:block" />
-              )}
+              {indice < FASES.length - 1 && <span className="bg-divider hidden h-px flex-1 xl:block" />}
             </span>
             <span className="min-w-0 pr-4">
-              <span className="block text-tf-meta font-semibold">{fase.titulo}</span>
-              <span className="text-muted-foreground mt-0.5 block text-tf-micro">{fase.descripcion}</span>
+              <span className="text-tf-meta block font-semibold">{fase.titulo}</span>
+              <span className="text-muted-foreground text-tf-micro mt-0.5 block">{fase.descripcion}</span>
             </span>
           </li>
         ))}

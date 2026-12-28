@@ -61,8 +61,8 @@ function Tramos({ tramos, como: Marca }: { tramos: TramoClausula[]; como: "del" 
             <Marca
               className={
                 Marca === "del"
-                  ? "rounded-sm bg-destructive/10 px-0.5 decoration-destructive/60"
-                  : "rounded-sm bg-success/10 px-0.5 font-medium no-underline"
+                  ? "bg-destructive/10 decoration-destructive/60 rounded-sm px-0.5"
+                  : "bg-success/10 rounded-sm px-0.5 font-medium no-underline"
               }
             >
               {tramo.texto}
@@ -92,12 +92,12 @@ function Lado({
   if (tramos.length === 0) return null;
   return (
     <div className="min-w-0">
-      <p className="flex items-baseline gap-2 text-tf-meta text-muted-foreground">
+      <p className="text-tf-meta text-muted-foreground flex items-baseline gap-2">
         {rotulo}
         {cita && (
           <button
             type="button"
-            className="rounded-sm text-primary hover:underline"
+            className="text-primary rounded-sm hover:underline"
             aria-label={`${rotulo}: abrir la página ${cita.page_number}`}
             onClick={() => onVerPagina(cita)}
           >
@@ -105,7 +105,7 @@ function Lado({
           </button>
         )}
       </p>
-      <p className="mt-0.5 max-w-[75ch] text-tf-body leading-relaxed break-words">
+      <p className="text-tf-body mt-0.5 max-w-[75ch] leading-relaxed break-words">
         <Tramos tramos={tramos} como={como} />
       </p>
     </div>
@@ -118,7 +118,7 @@ function Cambio({ cambio, onVerPagina }: { cambio: CambioClausula; onVerPagina: 
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Badge size="sm">{TIPO[cambio.tipo]}</Badge>
         {cambio.apartado && (
-          <span className="min-w-0 text-tf-meta text-muted-foreground break-words">{cambio.apartado}</span>
+          <span className="text-tf-meta text-muted-foreground min-w-0 break-words">{cambio.apartado}</span>
         )}
       </p>
       <Lado rotulo="Antes" tramos={cambio.antes ?? []} cita={cambio.cita_antes} como="del" onVerPagina={onVerPagina} />
@@ -176,21 +176,21 @@ export function ComparacionVersiones({
           ` · ${formatNumber(total)} ${total === 1 ? "cambio" : "cambios"} en el texto`}
       </p>
       {comparacion.estado === "sin_cambios" && (
-        <p className="mt-1 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mt-1">
           {comparacion.comparado_hasta
             ? "Sin cambios en la parte comparada."
             : "El texto es el mismo: se volvió a publicar sin cambios."}
         </p>
       )}
       {comparacion.estado === "no_comparable" && (
-        <p className="mt-1 max-w-[75ch] text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mt-1 max-w-[75ch]">
           {motivoNoComparable(comparacion)} Ábrelos para revisarlos a mano.
         </p>
       )}
       {porFamilia(visibles).map(([familia, lista]) => (
         <div key={familia} className="mt-3">
-          <h4 className="mb-2 text-tf-meta font-semibold">{FAMILIA[familia]}</h4>
-          <ul className="divide-y divide-divider">
+          <h4 className="text-tf-meta mb-2 font-semibold">{FAMILIA[familia]}</h4>
+          <ul className="divide-divider divide-y">
             {lista.map((cambio, i) => (
               <Cambio key={i} cambio={cambio} onVerPagina={ver} />
             ))}
@@ -203,12 +203,12 @@ export function ComparacionVersiones({
         </Button>
       )}
       {todos && total > cambios.length && (
-        <p className="mt-3 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mt-3">
           Se muestran los {formatNumber(cambios.length)} primeros de {formatNumber(total)}.
         </p>
       )}
       {comparacion.comparado_hasta != null && (
-        <p className="mt-3 text-tf-meta text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground mt-3">
           Documento muy largo: comparado solo hasta la página {formatNumber(comparacion.comparado_hasta)}.
         </p>
       )}

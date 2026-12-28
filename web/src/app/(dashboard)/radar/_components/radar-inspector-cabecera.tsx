@@ -36,12 +36,12 @@ export function InspectorCabecera({ tender, onClose }: { tender: RadarTender; on
   const sinPuntuar = tender.score == null;
 
   return (
-    <div className="flex-none border-b border-divider px-4.5 pb-3.5 pt-4">
+    <div className="border-divider flex-none border-b px-4.5 pt-4 pb-3.5">
       <div className="mb-2.5 flex items-center gap-2">
         {(sinPuntuar || esBandaConocida(band)) && <ChipBanda banda={sinPuntuar ? null : band} size="md" />}
-        <span className="font-mono text-tf-micro text-muted-foreground">{tender.expediente ?? tender.id_externo}</span>
+        <span className="text-tf-micro text-muted-foreground font-mono">{tender.expediente ?? tender.id_externo}</span>
         <div className="flex-1" />
-        <span className="tf-tnum text-tf-title font-semibold leading-none">
+        <span className="tf-tnum text-tf-title leading-none font-semibold">
           {sinPuntuar ? "—" : Math.round(tender.score!)}
         </span>
         {onClose && (
@@ -57,7 +57,7 @@ export function InspectorCabecera({ tender, onClose }: { tender: RadarTender; on
           </Button>
         )}
       </div>
-      <h2 className="mb-2 font-display text-tf-lede font-semibold text-pretty">
+      <h2 className="font-display text-tf-lede mb-2 font-semibold text-pretty">
         <Link href={`/detalle?lic=${encodeURIComponent(tender.id_externo)}`} className="hover:underline">
           {tender.titulo}
         </Link>

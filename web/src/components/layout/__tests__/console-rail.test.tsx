@@ -22,22 +22,22 @@ const {
   apiMutate,
   setActiveOrganizationId,
 } = vi.hoisted(() => ({
-    pathnameRef: { current: "/resumen" },
-    adminRef: { current: true },
-    organizacionRef: {
-      current: { id: 1, name: "Acme", role: "admin", is_personal: false } as {
-        id: number;
-        name: string;
-        role: string;
-        is_personal: boolean;
-      },
+  pathnameRef: { current: "/resumen" },
+  adminRef: { current: true },
+  organizacionRef: {
+    current: { id: 1, name: "Acme", role: "admin", is_personal: false } as {
+      id: number;
+      name: string;
+      role: string;
+      is_personal: boolean;
     },
-    setTheme: vi.fn(),
-    toggleCompact: vi.fn(),
-    initDensity: vi.fn(),
-    apiMutate: vi.fn().mockResolvedValue({}),
-    setActiveOrganizationId: vi.fn(),
-  }));
+  },
+  setTheme: vi.fn(),
+  toggleCompact: vi.fn(),
+  initDensity: vi.fn(),
+  apiMutate: vi.fn().mockResolvedValue({}),
+  setActiveOrganizationId: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({ usePathname: () => pathnameRef.current }));
 vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "light", setTheme }) }));
@@ -86,8 +86,7 @@ const railNav = () => screen.getByRole("navigation", { name: "Espacios" });
  * seguido de la etiqueta en un `sr-only` («RESResumen»).
  */
 const railName = (space: { label: string }) => space.label;
-const railLink = (space: { label: string }) =>
-  within(railNav()).getByRole("link", { name: railName(space) });
+const railLink = (space: { label: string }) => within(railNav()).getByRole("link", { name: railName(space) });
 const bySlug = (key: string) => CONSOLE_SPACES.find((space) => space.key === key)!;
 
 beforeEach(() => {
@@ -124,9 +123,7 @@ describe("ConsoleRail", () => {
       }
     }
     // Los visibles más el monograma que lleva al resumen.
-    expect(within(railNav()).getAllByRole("link")).toHaveLength(
-      CONSOLE_SPACES.length - soloAdmin.length + 1,
-    );
+    expect(within(railNav()).getAllByRole("link")).toHaveLength(CONSOLE_SPACES.length - soloAdmin.length + 1);
   });
 
   it("la propietaria de un equipo ve Dirección sin ser administradora de la plataforma", () => {
@@ -209,9 +206,10 @@ describe("ConsoleRail", () => {
 
   it("el monograma vuelve al resumen", () => {
     renderRail("/detalle");
-    expect(
-      within(railNav()).getByRole("link", { name: "TenderFlow · ir al resumen" }),
-    ).toHaveAttribute("href", "/resumen");
+    expect(within(railNav()).getByRole("link", { name: "TenderFlow · ir al resumen" })).toHaveAttribute(
+      "href",
+      "/resumen",
+    );
   });
 
   it("el rail es una superficie sólida, sin degradado, y su marca no lleva halo", () => {

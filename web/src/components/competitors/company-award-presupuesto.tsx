@@ -19,7 +19,7 @@ export function CeldaPresupuesto({ award }: { award: CompanyAward }) {
       <p>{presupuesto}</p>
       {/* nowrap: la tabla ya se desplaza en horizontal; partida, la línea dejaba filas de alto desigual. */}
       {otroExpediente ? (
-        <p className="whitespace-nowrap text-tf-meta text-muted-foreground">Expediente: {expediente}</p>
+        <p className="text-tf-meta text-muted-foreground whitespace-nowrap">Expediente: {expediente}</p>
       ) : null}
     </TableCell>
   );

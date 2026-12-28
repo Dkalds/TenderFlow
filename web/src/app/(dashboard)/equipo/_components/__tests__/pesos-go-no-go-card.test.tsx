@@ -128,7 +128,12 @@ describe("PesosGoNoGoCard", () => {
     const fetch = stubApi();
     pintar(true);
     await screen.findByLabelText("Encaje estratégico");
-    for (const etiqueta of ["Encaje estratégico", "Capacidad de ejecución", "Posición frente a la competencia", "Riesgo (5 = riesgo bajo)"]) {
+    for (const etiqueta of [
+      "Encaje estratégico",
+      "Capacidad de ejecución",
+      "Posición frente a la competencia",
+      "Riesgo (5 = riesgo bajo)",
+    ]) {
       fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: "0" } });
     }
     fireEvent.click(screen.getByRole("button", { name: "Guardar pesos" }));
@@ -159,7 +164,7 @@ describe("PesosGoNoGoCard", () => {
 
 describe("partesDelTotal", () => {
   it("reparte sobre lo que es un número válido y calla lo demás", () => {
-    expect(partesDelTotal({ a: "1", b: "3", c: "" , d: "x" })).toEqual({ a: 25, b: 75, c: null, d: null });
+    expect(partesDelTotal({ a: "1", b: "3", c: "", d: "x" })).toEqual({ a: 25, b: 75, c: null, d: null });
     expect(partesDelTotal({ a: "0", b: "0" })).toEqual({ a: null, b: null });
   });
 });

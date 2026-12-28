@@ -41,10 +41,28 @@
   padding: 1.5rem;
   background: var(--ge-fondo);
   color: var(--ge-texto);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    Helvetica,
+    Arial,
+    sans-serif;
 }
-.ge-main { width: 100%; max-width: 32rem; }
-.ge-marca { display: flex; align-items: center; gap: 0.625rem; margin: 0; font-size: 1rem; font-weight: 600; }
+.ge-main {
+  width: 100%;
+  max-width: 32rem;
+}
+.ge-marca {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
 .ge-monograma {
   display: grid;
   place-items: center;
@@ -54,8 +72,19 @@
   background: var(--ge-acento);
   color: var(--ge-sobre-acento);
 }
-.ge-titulo { margin: 1.5rem 0 0; font-size: 1.5rem; line-height: 1.25; font-weight: 650; letter-spacing: -0.015em; }
-.ge-texto { margin: 0.75rem 0 0; font-size: 0.875rem; line-height: 1.6; color: var(--ge-tenue); }
+.ge-titulo {
+  margin: 1.5rem 0 0;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.ge-texto {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--ge-tenue);
+}
 .ge-codigo {
   margin: 1rem 0 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -74,4 +103,7 @@
   font-weight: 600;
   cursor: pointer;
 }
-.ge-boton:focus-visible { outline: 2px solid var(--ge-acento); outline-offset: 2px; }
+.ge-boton:focus-visible {
+  outline: 2px solid var(--ge-acento);
+  outline-offset: 2px;
+}

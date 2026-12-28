@@ -76,9 +76,11 @@ describe("prefetchEnServidor", () => {
   it("una consulta que falla no se hidrata y no tumba a las demás", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockImplementation((url: string) =>
-        Promise.resolve(url.includes("/roto") ? respuesta({ detail: "boom" }, 503) : respuesta({ ok: 1 })),
-      ),
+      vi
+        .fn()
+        .mockImplementation((url: string) =>
+          Promise.resolve(url.includes("/roto") ? respuesta({ detail: "boom" }, 503) : respuesta({ ok: 1 })),
+        ),
     );
 
     const estado = await prefetchEnServidor([

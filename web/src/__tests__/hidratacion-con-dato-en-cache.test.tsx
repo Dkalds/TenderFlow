@@ -36,9 +36,7 @@ function clienteNuevo() {
 async function hidratar(pantalla: ReactElement, yaSabido: (cliente: QueryClient) => void) {
   const raiz = document.createElement("div");
   document.body.appendChild(raiz);
-  raiz.innerHTML = renderToString(
-    <QueryClientProvider client={clienteNuevo()}>{pantalla}</QueryClientProvider>,
-  );
+  raiz.innerHTML = renderToString(<QueryClientProvider client={clienteNuevo()}>{pantalla}</QueryClientProvider>);
   const delServidor = raiz.textContent;
 
   const cliente = clienteNuevo();
@@ -57,7 +55,10 @@ async function hidratar(pantalla: ReactElement, yaSabido: (cliente: QueryClient)
 
 beforeEach(() => {
   localStorage.clear();
-  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise(() => {})),
+  );
 });
 
 afterEach(() => {

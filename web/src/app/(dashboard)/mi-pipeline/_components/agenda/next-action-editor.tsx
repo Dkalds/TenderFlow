@@ -43,8 +43,7 @@ interface Borrador {
 
 const borradores = new Map<number, Borrador>();
 
-const baseDe = (item: PipelineAgendaItem) =>
-  JSON.stringify([item.next_action ?? "", item.next_action_due ?? ""]);
+const baseDe = (item: PipelineAgendaItem) => JSON.stringify([item.next_action ?? "", item.next_action_due ?? ""]);
 
 export function NextActionEditor({
   item,
@@ -82,8 +81,7 @@ export function NextActionEditor({
   const recordar = (siguienteAccion: string, siguienteVence: string) => {
     actualRef.current = { accion: siguienteAccion, vence: siguienteVence };
     if (pursuitId == null) return;
-    const limpio =
-      siguienteAccion === (item.next_action ?? "") && siguienteVence === (item.next_action_due ?? "");
+    const limpio = siguienteAccion === (item.next_action ?? "") && siguienteVence === (item.next_action_due ?? "");
     if (limpio) borradores.delete(pursuitId);
     else borradores.set(pursuitId, { accion: siguienteAccion, vence: siguienteVence, base: baseDe(item) });
   };
@@ -139,7 +137,7 @@ export function NextActionEditor({
           }}
           placeholder="p. ej. preparar el borrador de la oferta"
           maxLength={300}
-          className="h-8 text-tf-meta"
+          className="text-tf-meta h-8"
         />
       </Field>
       <label htmlFor={venceId} className="sr-only">
@@ -153,7 +151,7 @@ export function NextActionEditor({
           setVence(event.target.value);
           recordar(accion, event.target.value);
         }}
-        className="mb-2 h-8 text-tf-meta"
+        className="text-tf-meta mb-2 h-8"
       />
       <Button
         type="button"
@@ -161,12 +159,12 @@ export function NextActionEditor({
         size="sm"
         disabled={!dirty || updatePursuit.isPending}
         onClick={guardar}
-        className="w-full border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary"
+        className="border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary w-full"
       >
         {updatePursuit.isPending ? "Guardando…" : "Guardar"}
       </Button>
       {dirty && !updatePursuit.isPending && (
-        <p className="mt-1.5 text-tf-micro text-muted-foreground" role="status">
+        <p className="text-tf-micro text-muted-foreground mt-1.5" role="status">
           {borrador ? "Borrador sin guardar, recuperado" : "Cambios sin guardar"}
         </p>
       )}

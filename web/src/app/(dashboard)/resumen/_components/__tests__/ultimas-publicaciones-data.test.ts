@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  anchoImporte,
-  fechaPublicacionCorta,
-  ordenarPublicaciones,
-} from "../ultimas-publicaciones-data";
+import { anchoImporte, fechaPublicacionCorta, ordenarPublicaciones } from "../ultimas-publicaciones-data";
 import type { TimelineItem } from "../types";
 
 function fila(id: string, extra: Partial<TimelineItem> = {}): TimelineItem {

@@ -38,9 +38,7 @@ describe("pideReautenticacion", () => {
 
 describe("destinoTrasVolver", () => {
   it("vuelve a la misma pantalla y vista tras entrar", () => {
-    expect(destinoTrasVolver("/ajustes", "?vista=seguridad")).toBe(
-      "/login?redirect=%2Fajustes%3Fvista%3Dseguridad",
-    );
+    expect(destinoTrasVolver("/ajustes", "?vista=seguridad")).toBe("/login?redirect=%2Fajustes%3Fvista%3Dseguridad");
   });
 });
 

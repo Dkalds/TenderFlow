@@ -286,12 +286,11 @@ export function legacyRedirects(): LegacyRedirect[] {
  * primero que casa, y el genérico de la misma ruta casaría también.
  */
 export function redirectsDeEspaciosAbsorbidos(): LegacyRedirect[] {
-  return ESPACIOS_ABSORBIDOS.filter((absorbido) => BUILT_SPACE_ROUTES.includes(absorbido.en)).flatMap(
-    (absorbido) =>
-      Object.entries(absorbido.vistas).map(([vieja, nueva]) => ({
-        source: `/${absorbido.slug}`,
-        has: [{ type: "query" as const, key: "vista", value: vieja }],
-        destination: `/${absorbido.en}?vista=${nueva}`,
-      })),
+  return ESPACIOS_ABSORBIDOS.filter((absorbido) => BUILT_SPACE_ROUTES.includes(absorbido.en)).flatMap((absorbido) =>
+    Object.entries(absorbido.vistas).map(([vieja, nueva]) => ({
+      source: `/${absorbido.slug}`,
+      has: [{ type: "query" as const, key: "vista", value: vieja }],
+      destination: `/${absorbido.en}?vista=${nueva}`,
+    })),
   );
 }

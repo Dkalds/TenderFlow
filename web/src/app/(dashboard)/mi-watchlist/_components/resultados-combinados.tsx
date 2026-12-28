@@ -71,7 +71,11 @@ export function ResultadosCombinados({
     [combined, orden],
   );
   const nombres = new Map(reglas.map((r) => [r.id, nombreDeRegla(r) ?? "Regla sin nombre"]));
-  const origen = (fila: ResultadoCombinado) => fila.reglas.map((id) => nombres.get(id)).filter(Boolean).join(", ");
+  const origen = (fila: ResultadoCombinado) =>
+    fila.reglas
+      .map((id) => nombres.get(id))
+      .filter(Boolean)
+      .join(", ");
 
   return (
     <section aria-label="Resultados de tus reglas">
@@ -95,7 +99,8 @@ export function ResultadosCombinados({
       )}
       {recortada && !error && (
         <Aviso tone="info" className="mb-2">
-          Alguna regla trae más de {MAX_POR_REGLA} licitaciones y aquí están las más recientes. Acótala para verlas todas.
+          Alguna regla trae más de {MAX_POR_REGLA} licitaciones y aquí están las más recientes. Acótala para verlas
+          todas.
         </Aviso>
       )}
       {error ? (
@@ -141,7 +146,7 @@ function ListaResultados({
 
   return (
     <>
-      <ul ref={lista} className={cn(SUPERFICIE_PANEL, "divide-y divide-divider")}>
+      <ul ref={lista} className={cn(SUPERFICIE_PANEL, "divide-divider divide-y")}>
         {visibles.map((fila, i) => {
           const titulo = fila.titulo ?? fila.id_externo;
           return (
@@ -201,7 +206,7 @@ function ListaResultados({
                 </>
               }
             >
-              <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-tf-meta text-muted-foreground">
+              <p className="text-tf-meta text-muted-foreground mt-0.5 flex min-w-0 items-center gap-1.5">
                 {esNueva(fila.fecha_publicacion) && (
                   <Badge variant="success" size="sm" className="flex-none">
                     Nueva
@@ -217,7 +222,7 @@ function ListaResultados({
                 </span>
               </p>
               {origen && (
-                <p className="truncate text-tf-micro text-muted-foreground">
+                <p className="text-tf-micro text-muted-foreground truncate">
                   {fila.reglas.length > 1 ? "Reglas" : "Regla"}: {origen(fila)}
                 </p>
               )}

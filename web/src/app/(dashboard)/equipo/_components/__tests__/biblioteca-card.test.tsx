@@ -42,7 +42,8 @@ function servir({
     if (url.startsWith("/api/v1/organizations/7/capabilities")) {
       return Promise.resolve(jsonResponse({ organization_id: 7, certificaciones: [] }));
     }
-    if (url === `${BASE}/4/enlace`) return Promise.resolve(jsonResponse({ path: `${BASE}/4/descargar?t=x`, expira_en: 9 }));
+    if (url === `${BASE}/4/enlace`)
+      return Promise.resolve(jsonResponse({ path: `${BASE}/4/descargar?t=x`, expira_en: 9 }));
     if (url.startsWith(`${BASE}/4/descargar`)) return Promise.resolve(new Response("%PDF", { status: 200 }));
     if (metodo === "DELETE") return Promise.resolve(new Response(null, { status: 204 }));
     if (metodo === "PATCH") return Promise.resolve(jsonResponse(ISO));

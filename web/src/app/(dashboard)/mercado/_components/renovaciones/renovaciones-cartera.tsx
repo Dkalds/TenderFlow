@@ -34,10 +34,7 @@ export function RenovacionesCartera({
 }) {
   return (
     <Panel>
-      <PanelTitle
-        title="Cartera en juego por empresa"
-        hint={`Las 10 con más importe que vence en ${meses} meses`}
-      />
+      <PanelTitle title="Cartera en juego por empresa" hint={`Las 10 con más importe que vence en ${meses} meses`} />
       {isLoading ? (
         <PanelLoading height={ALTO} />
       ) : error ? (

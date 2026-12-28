@@ -233,7 +233,7 @@ export function ScopeEditor({
           <span className={label}>Importe mínimo</span>
           <InputImporte
             aria-label="Importe mínimo"
-            className="bg-background h-8 w-full text-tf-meta"
+            className="bg-background text-tf-meta h-8 w-full"
             placeholder="Sin mínimo"
             valor={importeInput}
             onCambiar={setImporteInput}

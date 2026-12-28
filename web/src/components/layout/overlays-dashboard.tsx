@@ -44,7 +44,7 @@ function PaletaCargando() {
       <button
         type="button"
         aria-label="Cerrar paleta de comandos"
-        className="absolute inset-0 bg-scrim"
+        className="bg-scrim absolute inset-0"
         onClick={() => cerrar(false)}
       />
       {/* Calca la paleta: superficie opaca de capa modal y `shadow-lg`. */}
@@ -68,9 +68,12 @@ const BandejaComparacion = dynamic(
   { ssr: false },
 );
 // Arrastra los bloques de la ficha (IA, documentos, eventos): llega con el primer clic.
-const FichaFlotante = dynamic(() => import("@/components/ficha/ficha-flotante").then((modulo) => modulo.FichaFlotante), {
-  ssr: false,
-});
+const FichaFlotante = dynamic(
+  () => import("@/components/ficha/ficha-flotante").then((modulo) => modulo.FichaFlotante),
+  {
+    ssr: false,
+  },
+);
 const KeyboardHelp = dynamic(() => import("@/components/keyboard-help").then((modulo) => modulo.KeyboardHelp), {
   ssr: false,
 });

@@ -31,10 +31,7 @@ export const TIMELINE_MAX = 1000;
  * resto de novedades con la misma pinta que lo viejo, y una marca ausente se
  * lee como «esta no es nueva», no como «no lo sé».
  */
-export function esNueva(
-  fechaPublicacion: string | null | undefined,
-  desde: string | null | undefined,
-): boolean {
+export function esNueva(fechaPublicacion: string | null | undefined, desde: string | null | undefined): boolean {
   if (!fechaPublicacion || !desde) return false;
   const publicada = Date.parse(fechaPublicacion);
   const corte = Date.parse(desde);

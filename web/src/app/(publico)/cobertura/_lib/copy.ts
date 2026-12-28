@@ -99,8 +99,7 @@ export const ESTADOS = {
   },
   opcional: {
     etiqueta: "Opcional",
-    glosa:
-      "Puede estar apagada de forma legítima: le falta su configuración o no tiene nada que vigilar.",
+    glosa: "Puede estar apagada de forma legítima: le falta su configuración o no tiene nada que vigilar.",
   },
   fuera_de_alcance: {
     etiqueta: "Fuera de alcance",

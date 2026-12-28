@@ -43,7 +43,7 @@ function Forma({ tipo }: { tipo: Senal["tipo"] }) {
 /** La forma suelta, para la leyenda y para la lista. */
 function Icono({ tipo }: { tipo: Senal["tipo"] }) {
   return (
-    <svg aria-hidden="true" className="h-3 w-3 flex-none fill-foreground" viewBox="-6 -6 12 12">
+    <svg aria-hidden="true" className="fill-foreground h-3 w-3 flex-none" viewBox="-6 -6 12 12">
       <Forma tipo={tipo} />
     </svg>
   );
@@ -90,7 +90,7 @@ export function CompetidoresVigilados() {
       ) : (
         <div className="space-y-4">
           <div>
-            <p className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-tf-micro text-muted-foreground">
+            <p className="text-tf-micro text-muted-foreground mb-2 flex flex-wrap gap-x-3 gap-y-1">
               {(Object.keys(TIPO_ETIQUETA) as Senal["tipo"][]).map((tipo) => (
                 <span key={tipo} className="inline-flex items-center gap-1.5">
                   <Icono tipo={tipo} />
@@ -105,11 +105,11 @@ export function CompetidoresVigilados() {
                   <div className="flex min-w-0 items-baseline justify-between gap-3">
                     <Link
                       href={`/competencia/empresa/${carril.empresa_id}`}
-                      className="min-w-0 truncate text-tf-body font-medium transition-colors hover:text-primary"
+                      className="text-tf-body hover:text-primary min-w-0 truncate font-medium transition-colors"
                     >
                       {carril.nombre}
                     </Link>
-                    <span className="tf-tnum shrink-0 text-tf-meta text-muted-foreground">{actividad(carril)}</span>
+                    <span className="tf-tnum text-tf-meta text-muted-foreground shrink-0">{actividad(carril)}</span>
                   </div>
                   {/* Aire a los lados: una marca del primer o del último día
                       se dibuja entera, no cortada por el borde. */}
@@ -121,7 +121,7 @@ export function CompetidoresVigilados() {
                           key={`${marca.tipo}-${marca.fecha}-${marca.titulo}`}
                           x={`${marca.x}%`}
                           y="7"
-                          className="overflow-visible fill-foreground stroke-card"
+                          className="fill-foreground stroke-card overflow-visible"
                           strokeWidth="1.5"
                         >
                           <Forma tipo={marca.tipo} />
@@ -133,7 +133,7 @@ export function CompetidoresVigilados() {
               ))}
             </ul>
             {data && (
-              <p aria-hidden="true" className="mt-1 flex justify-between px-1.5 text-tf-micro text-muted-foreground">
+              <p aria-hidden="true" className="text-tf-micro text-muted-foreground mt-1 flex justify-between px-1.5">
                 <span>{formatDate(data.desde)}</span>
                 <span>hoy</span>
               </p>
@@ -145,7 +145,7 @@ export function CompetidoresVigilados() {
             {senales.length === 0 ? (
               <p className="text-tf-meta text-muted-foreground">Sin movimientos destacables en este periodo.</p>
             ) : (
-              <ul aria-label="Movimientos" className="divide-y divide-divider-subtle">
+              <ul aria-label="Movimientos" className="divide-divider-subtle divide-y">
                 {senales.map((s, i) => (
                   <li
                     key={`${s.tipo}-${s.empresa_id}-${s.licitacion_id ?? i}`}
@@ -182,7 +182,7 @@ export function CompetidoresVigilados() {
               </ul>
             )}
             {data?.senales_truncadas && (
-              <p className="mt-2 text-tf-meta text-muted-foreground">Parcial: solo las primeras señales.</p>
+              <p className="text-tf-meta text-muted-foreground mt-2">Parcial: solo las primeras señales.</p>
             )}
           </div>
         </div>

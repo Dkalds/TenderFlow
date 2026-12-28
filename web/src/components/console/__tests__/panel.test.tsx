@@ -205,7 +205,9 @@ describe("StatCell", () => {
     const barra = screen.getByTestId("barra");
     const posicion = (nodo: Node) => screen.getByText("27%").compareDocumentPosition(nodo);
     expect(posicion(barra) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(barra.compareDocumentPosition(screen.getByText("cobertura 64%")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      barra.compareDocumentPosition(screen.getByText("cobertura 64%")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("mientras carga no pinta el dibujo: no hay cifra que situar", () => {
@@ -509,12 +511,7 @@ describe("PanelTabs", () => {
 
   it("un badge de 0 se pinta: es dato, no ausencia de dato", () => {
     render(
-      <PanelTabs
-        tabs={[{ key: "cola", label: "Cola", badge: 0 }]}
-        value="cola"
-        onChange={vi.fn()}
-        label="Cortes"
-      />,
+      <PanelTabs tabs={[{ key: "cola", label: "Cola", badge: 0 }]} value="cola" onChange={vi.fn()} label="Cortes" />,
     );
     expect(screen.getByText("0")).toBeInTheDocument();
   });

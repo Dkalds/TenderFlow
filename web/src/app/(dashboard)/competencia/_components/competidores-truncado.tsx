@@ -15,14 +15,20 @@
 import { Aviso } from "@/components/console/panel";
 import { formatNumber } from "@/lib/utils";
 
-export function CompetidoresTruncado({ truncado, limite }: { truncado: boolean | undefined; limite: number | undefined }) {
+export function CompetidoresTruncado({
+  truncado,
+  limite,
+}: {
+  truncado: boolean | undefined;
+  limite: number | undefined;
+}) {
   if (!truncado) return null;
   const tope = limite != null ? formatNumber(limite, "es-ES", { agruparSiempre: true }) : null;
   return (
     <Aviso tone="warning" role="note" title="Ámbito recortado">
       El ámbito tiene más adjudicaciones de las que se analizan de una vez
-      {tope ? `: las cuotas, la concentración y los totales salen de las ${tope} más recientes` : ""}. Acota las
-      fechas o añade un filtro para verlo entero.
+      {tope ? `: las cuotas, la concentración y los totales salen de las ${tope} más recientes` : ""}. Acota las fechas
+      o añade un filtro para verlo entero.
     </Aviso>
   );
 }

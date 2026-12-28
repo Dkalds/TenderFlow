@@ -84,7 +84,9 @@ describe("etiquetas (F1.6)", () => {
       if (callUrl(call).startsWith("/api/v1/organizations")) return Promise.resolve(jsonResponse([ORG]));
       const { objeto_ids } = JSON.parse(String((call[1] as RequestInit).body)) as { objeto_ids: string[] };
       lotes.push(objeto_ids);
-      const por_objeto = Object.fromEntries(objeto_ids.map((id) => [id, [{ id: 1, nombre: `E-${id}`, color: "#000" }]]));
+      const por_objeto = Object.fromEntries(
+        objeto_ids.map((id) => [id, [{ id: 1, nombre: `E-${id}`, color: "#000" }]]),
+      );
       return Promise.resolve(jsonResponse({ por_objeto }));
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -169,9 +171,7 @@ describe("kit de presentación (F2.3)", () => {
     client.setQueryData(pursuitKeys.checklist(3), {});
 
     renderHook(() => useTenderFactSheetExtraction("L1"), { wrapper });
-    await waitFor(() =>
-      expect(client.getQueryData(["tender-fact-sheet-estado", "L1"])).toEqual({ running: true }),
-    );
+    await waitFor(() => expect(client.getQueryData(["tender-fact-sheet-estado", "L1"])).toEqual({ running: true }));
     expect(client.getQueryState(pursuitKeys.kit(3, 7))?.isInvalidated).toBe(false);
 
     act(() => client.setQueryData(["tender-fact-sheet-estado", "L1"], { running: false }));
@@ -193,9 +193,7 @@ describe("kit de presentación (F2.3)", () => {
     client.setQueryData(otraLicitacion, {});
 
     renderHook(() => useTenderFactSheetExtraction("L1"), { wrapper });
-    await waitFor(() =>
-      expect(client.getQueryData(["tender-fact-sheet-estado", "L1"])).toEqual({ running: true }),
-    );
+    await waitFor(() => expect(client.getQueryData(["tender-fact-sheet-estado", "L1"])).toEqual({ running: true }));
 
     act(() => client.setQueryData(["tender-fact-sheet-estado", "L1"], { running: false }));
 
@@ -214,9 +212,7 @@ describe("cartera (F4.3)", () => {
     const { result } = renderHook(() => useCartera(), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-    expect(
-      fetchMock.mock.calls.some((c) => callUrl(c) === "/api/v1/pursuits/cartera?organization_id=7"),
-    ).toBe(true);
+    expect(fetchMock.mock.calls.some((c) => callUrl(c) === "/api/v1/pursuits/cartera?organization_id=7")).toBe(true);
   });
 });
 
@@ -251,7 +247,10 @@ describe("plantilla de tareas (F4.6)", () => {
   });
 
   it("ida y vuelta entre tareas y filas", () => {
-    const tareas = [{ titulo: "A", dias_antes_limite: 5 }, { titulo: "B", dias_antes_limite: null }];
+    const tareas = [
+      { titulo: "A", dias_antes_limite: 5 },
+      { titulo: "B", dias_antes_limite: null },
+    ];
     expect(filasATareas(tareasAFilas(tareas), 20).tareas).toEqual(tareas);
   });
 });

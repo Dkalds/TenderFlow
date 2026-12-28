@@ -93,9 +93,7 @@ export function ChecklistGoNoGo({
   // Los mismos documentos que ya carga la pestaña Pliego: comparten clave de
   // caché, así que abrir las dos no son dos peticiones.
   const documentos = useFactSheetDocumentos(licitacionId);
-  const docsById = new Map<number, DocumentoSummary>(
-    (documentos.data?.items ?? []).map((doc) => [doc.id, doc]),
-  );
+  const docsById = new Map<number, DocumentoSummary>((documentos.data?.items ?? []).map((doc) => [doc.id, doc]));
 
   if (isPending) {
     return (
@@ -134,11 +132,7 @@ export function ChecklistGoNoGo({
   const conHechos = familias.filter((familia) => !familia.sin_hechos);
   const sinHechos = familias.filter((familia) => familia.sin_hechos).map((familia) => familia.etiqueta);
   const irAPliego = onAbrirPliego ? (
-    <button
-      type="button"
-      onClick={onAbrirPliego}
-      className="text-primary font-medium hover:underline"
-    >
+    <button type="button" onClick={onAbrirPliego} className="text-primary font-medium hover:underline">
       Abrir la pestaña «Pliego»
     </button>
   ) : null;
@@ -171,19 +165,16 @@ export function ChecklistGoNoGo({
         />
       ) : data.requisitos_extraidos === 0 ? (
         <p role="status" className="text-muted-foreground text-tf-meta leading-relaxed">
-          La ficha del pliego no extrajo ningún requisito de {enumerar(sinHechos, "ni")}, así que no
-          hay nada que contrastar con tu capacidad: lo que falta es el pliego, no tu perfil.{" "}
+          La ficha del pliego no extrajo ningún requisito de {enumerar(sinHechos, "ni")}, así que no hay nada que
+          contrastar con tu capacidad: lo que falta es el pliego, no tu perfil.{" "}
           {irAPliego ?? "Revísalo en la pestaña «Pliego»."}
         </p>
       ) : (
         <>
-          <p className="text-muted-foreground mb-2.5 text-tf-meta leading-relaxed">
-            De {n} {recuento}:{" "}
-            <span className="tf-tnum text-foreground font-medium">{data.cumple}</span> «cumple» ·{" "}
-            <span className="tf-tnum text-foreground font-medium">{data.no_cumple}</span> «no
-            cumple» ·{" "}
-            <span className="tf-tnum text-foreground font-medium">{data.desconocido_extraidos}</span>{" "}
-            «desconocido».
+          <p className="text-muted-foreground text-tf-meta mb-2.5 leading-relaxed">
+            De {n} {recuento}: <span className="tf-tnum text-foreground font-medium">{data.cumple}</span> «cumple» ·{" "}
+            <span className="tf-tnum text-foreground font-medium">{data.no_cumple}</span> «no cumple» ·{" "}
+            <span className="tf-tnum text-foreground font-medium">{data.desconocido_extraidos}</span> «desconocido».
           </p>
 
           <div className="space-y-2">
@@ -193,7 +184,7 @@ export function ChecklistGoNoGo({
           </div>
 
           {sinHechos.length > 0 ? (
-            <p className="text-muted-foreground mt-2.5 text-tf-micro leading-relaxed">
+            <p className="text-muted-foreground text-tf-micro mt-2.5 leading-relaxed">
               Sin requisitos extraídos del pliego: {enumerar(sinHechos, "y")}.
             </p>
           ) : null}
@@ -203,9 +194,9 @@ export function ChecklistGoNoGo({
       {/* Solo cuando hay veredictos: sin nada contrastado, advertir de que un
           veredicto no decide es una frase más que leer sin nada debajo. */}
       {hayFuente && data.requisitos_extraidos > 0 ? (
-        <p className="text-muted-foreground mt-3 text-tf-micro leading-relaxed">
-          Esto no decide el Go/No-Go: lo propone. La decisión se marca a mano en «Decisión del
-          comité», más abajo, y un «desconocido» es una pregunta abierta, no un no.
+        <p className="text-muted-foreground text-tf-micro mt-3 leading-relaxed">
+          Esto no decide el Go/No-Go: lo propone. La decisión se marca a mano en «Decisión del comité», más abajo, y un
+          «desconocido» es una pregunta abierta, no un no.
         </p>
       ) : null}
     </Panel>

@@ -19,20 +19,10 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Mail } from "lucide-react";
 import { Aviso } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { reglaFormulario } from "@/lib/forms/esquemas";
 import { usePreviewRegla } from "../_hooks/use-preview-regla";
-import {
-  formStateToBody,
-  ruleToFormState,
-  tieneCriterio,
-} from "../_hooks/use-watchlist-rules";
+import { formStateToBody, ruleToFormState, tieneCriterio } from "../_hooks/use-watchlist-rules";
 import type { ApiRule, CatalogosCodificados, RuleBody, RuleFormState } from "../_hooks/watchlist-rule-types";
 import { RuleFormFields, type RuleFormErrors } from "./rule-form-fields";
 import { VistaPreviaRuido } from "./vista-previa-ruido";
@@ -80,10 +70,8 @@ export function EditRuleSheet({
       formulario.setValue(campo, valor, { shouldDirty: true, shouldValidate: isSubmitted });
     }
   };
-  const probar = () =>
-    formulario.handleSubmit((valores) => previewMut.mutate(formStateToBody(valores, rule.active)))();
-  const guardar = () =>
-    formulario.handleSubmit((valores) => onSave(rule.id, formStateToBody(valores, rule.active)))();
+  const probar = () => formulario.handleSubmit((valores) => previewMut.mutate(formStateToBody(valores, rule.active)))();
+  const guardar = () => formulario.handleSubmit((valores) => onSave(rule.id, formStateToBody(valores, rule.active)))();
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
@@ -98,8 +86,8 @@ export function EditRuleSheet({
         <SheetHeader>
           <SheetTitle>Editar regla</SheetTitle>
           <SheetDescription>
-            Los cambios se aplican al guardar. Usa «Probar regla» para ver cuántas licitaciones
-            coinciden antes de guardar.
+            Los cambios se aplican al guardar. Usa «Probar regla» para ver cuántas licitaciones coinciden antes de
+            guardar.
           </SheetDescription>
         </SheetHeader>
         <div className="mt-6 space-y-4">
@@ -134,9 +122,7 @@ export function EditRuleSheet({
               Probar regla
             </Button>
             {previewMut.isPending && <span className="text-tf-meta text-muted-foreground">Calculando…</span>}
-            {previewMut.isError && (
-              <span className="text-tf-meta text-destructive">No se pudo probar la regla.</span>
-            )}
+            {previewMut.isError && <span className="text-tf-meta text-destructive">No se pudo probar la regla.</span>}
           </div>
           {/* F5.5 — el conteo de hoy y la serie de las últimas semanas, con
               el aviso de ruido que decide la API. */}
@@ -146,11 +132,7 @@ export function EditRuleSheet({
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancelar
             </Button>
-            <Button
-              type="button"
-              disabled={!tieneCriterio(form) || saving}
-              onClick={guardar}
-            >
+            <Button type="button" disabled={!tieneCriterio(form) || saving} onClick={guardar}>
               Guardar cambios
             </Button>
           </div>

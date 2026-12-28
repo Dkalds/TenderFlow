@@ -48,14 +48,14 @@ export function FilaLicitacion({
       <div className="min-w-0 flex-1">
         <EnlaceFicha
           idExterno={licitacion.id_externo}
-          className="line-clamp-2 text-tf-body font-medium hover:underline sm:line-clamp-1"
+          className="text-tf-body line-clamp-2 font-medium hover:underline sm:line-clamp-1"
         >
           {licitacion.titulo ?? licitacion.id_externo}
         </EnlaceFicha>
         {children}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 sm:contents">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-tf-meta sm:flex-none sm:flex-nowrap sm:gap-4">
+        <div className="text-tf-meta flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:flex-none sm:flex-nowrap sm:gap-4">
           {estado}
           {licitacion.importe != null && (
             <span className="tf-tnum font-medium sm:w-28 sm:text-right">{formatCurrency(licitacion.importe)}</span>
@@ -65,7 +65,7 @@ export function FilaLicitacion({
               {plazo?.texto ?? (sinCuenta ? formatDate(licitacion.fecha_limite) : "Sin fecha límite")}
             </span>
             {plazo && (
-              <span className="hidden text-tf-micro text-muted-foreground sm:block">
+              <span className="text-tf-micro text-muted-foreground hidden sm:block">
                 {formatDate(licitacion.fecha_limite)}
               </span>
             )}

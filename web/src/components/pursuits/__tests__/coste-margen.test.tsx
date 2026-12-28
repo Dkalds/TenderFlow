@@ -58,9 +58,7 @@ describe("CosteMargenPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Guardar coste" }));
     expect(h.guardar.mock.calls[0][0]).toEqual({
       expected_version: 3,
-      lineas: [
-        { categoria: "personal", concepto: "Consultor SAP (horas)", cantidad: 1500, coste_unitario_eur: 37.13 },
-      ],
+      lineas: [{ categoria: "personal", concepto: "Consultor SAP (horas)", cantidad: 1500, coste_unitario_eur: 37.13 }],
     });
   });
 

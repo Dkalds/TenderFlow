@@ -12,14 +12,11 @@ import { PAGE_SIZE, type ScoringResponse } from "../_hooks/detalle-table-model";
 import { useDetalleRows, useDetalleTableState } from "../_hooks/use-detalle-table";
 import { PAGINATION, row } from "./detalle-fixtures";
 
-
 /* ── hooks ──────────────────────────────────────────────────────────── */
 
 describe("useDetalleTableState", () => {
   it("arranca sin orden, en la primera página y sin selección", () => {
-    const { result } = renderHook(() =>
-      useDetalleTableState({ filterParams: {}, q: "" }),
-    );
+    const { result } = renderHook(() => useDetalleTableState({ filterParams: {}, q: "" }));
     expect(result.current.sorting).toEqual([]);
     expect(result.current.pagination).toEqual({ pageIndex: 0, pageSize: PAGE_SIZE });
     expect(result.current.rowSelection).toEqual({});
@@ -27,9 +24,7 @@ describe("useDetalleTableState", () => {
   });
 
   it("toggleSort recorre el ciclo y actualiza queryParams", () => {
-    const { result } = renderHook(() =>
-      useDetalleTableState({ filterParams: { q: "sap" }, q: "sap" }),
-    );
+    const { result } = renderHook(() => useDetalleTableState({ filterParams: { q: "sap" }, q: "sap" }));
 
     act(() => result.current.toggleSort("importe"));
     expect(result.current.queryParams.sort).toBe("importe");
@@ -43,9 +38,7 @@ describe("useDetalleTableState", () => {
   });
 
   it("una columna de cliente marca clientSorted y no viaja al backend", () => {
-    const { result } = renderHook(() =>
-      useDetalleTableState({ filterParams: {}, q: "" }),
-    );
+    const { result } = renderHook(() => useDetalleTableState({ filterParams: {}, q: "" }));
     act(() => result.current.toggleSort("estado"));
     expect(result.current.clientSorted).toBe(true);
     expect(result.current.queryParams.sort).toBeUndefined();
@@ -77,8 +70,8 @@ describe("useDetalleTableState", () => {
     expect(result.current.pagination.pageIndex).toBe(0);
 
     act(() => result.current.registrarSiguiente(0, "c1"));
-    act(() => result.current.registrarSiguiente(0, "otro"));  // ya conocido: no pisa
-    act(() => result.current.registrarSiguiente(5, "c6"));  // fuera de secuencia: no entra
+    act(() => result.current.registrarSiguiente(0, "otro")); // ya conocido: no pisa
+    act(() => result.current.registrarSiguiente(5, "c6")); // fuera de secuencia: no entra
     expect(result.current.alcanzables).toBe(2);
 
     act(() => result.current.irAPagina(1));
@@ -103,19 +96,16 @@ describe("useDetalleTableState", () => {
   });
 
   it("no reinicia la página si la búsqueda no cambia", () => {
-    const { result, rerender } = renderHook(
-      ({ q }: { q: string }) => useDetalleTableState({ filterParams: {}, q }),
-      { initialProps: { q: "sap" } },
-    );
+    const { result, rerender } = renderHook(({ q }: { q: string }) => useDetalleTableState({ filterParams: {}, q }), {
+      initialProps: { q: "sap" },
+    });
     act(() => result.current.setPagination({ pageIndex: 2, pageSize: PAGE_SIZE }));
     rerender({ q: "sap" });
     expect(result.current.pagination.pageIndex).toBe(2);
   });
 
   it("toggleRow alterna la selección", () => {
-    const { result } = renderHook(() =>
-      useDetalleTableState({ filterParams: {}, q: "" }),
-    );
+    const { result } = renderHook(() => useDetalleTableState({ filterParams: {}, q: "" }));
     act(() => result.current.toggleRow("A"));
     expect(result.current.rowSelection).toEqual({ A: true });
     act(() => result.current.toggleRow("A"));
@@ -124,10 +114,7 @@ describe("useDetalleTableState", () => {
 });
 
 describe("useDetalleRows", () => {
-  const items = [
-    row({ id_externo: "A", ccaa: "Madrid" }),
-    row({ id_externo: "B", ccaa: "Galicia" }),
-  ];
+  const items = [row({ id_externo: "A", ccaa: "Madrid" }), row({ id_externo: "B", ccaa: "Galicia" })];
   const scoring: ScoringResponse = {
     opportunities: [{ id_externo: "A", score: 70, band: "media", desglose: {} }],
     total_scored: 1,
@@ -145,8 +132,7 @@ describe("useDetalleRows", () => {
         pagination: PAGINATION,
         rowSelection: state.current,
         setRowSelection: (updater) => {
-          state.current =
-            typeof updater === "function" ? updater(state.current) : updater;
+          state.current = typeof updater === "function" ? updater(state.current) : updater;
         },
       }),
     );

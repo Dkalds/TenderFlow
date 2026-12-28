@@ -34,11 +34,51 @@ describe("EventosTimeline", () => {
   it("renders events covering the label/variant maps and importe branches", () => {
     renderTimeline("L-data", {
       items: [
-        { fecha: "2024-01-01", tipo: "publicacion", campo: null, valor_antes: null, valor_despues: null, importe_delta: null, detalle: null },
-        { fecha: "2024-02-01", tipo: "adjudicacion", campo: null, valor_antes: null, valor_despues: null, importe_delta: 100000, detalle: "Adjudicado a ACME" },
-        { fecha: "2024-03-01", tipo: "modificacion", campo: "importe", valor_antes: "100", valor_despues: "120", importe_delta: 20000, detalle: null },
-        { fecha: "2024-04-01", tipo: "anulacion", campo: null, valor_antes: null, valor_despues: null, importe_delta: -5000, detalle: null },
-        { fecha: "2024-05-01", tipo: "desconocido", campo: null, valor_antes: null, valor_despues: null, importe_delta: null, detalle: null },
+        {
+          fecha: "2024-01-01",
+          tipo: "publicacion",
+          campo: null,
+          valor_antes: null,
+          valor_despues: null,
+          importe_delta: null,
+          detalle: null,
+        },
+        {
+          fecha: "2024-02-01",
+          tipo: "adjudicacion",
+          campo: null,
+          valor_antes: null,
+          valor_despues: null,
+          importe_delta: 100000,
+          detalle: "Adjudicado a ACME",
+        },
+        {
+          fecha: "2024-03-01",
+          tipo: "modificacion",
+          campo: "importe",
+          valor_antes: "100",
+          valor_despues: "120",
+          importe_delta: 20000,
+          detalle: null,
+        },
+        {
+          fecha: "2024-04-01",
+          tipo: "anulacion",
+          campo: null,
+          valor_antes: null,
+          valor_despues: null,
+          importe_delta: -5000,
+          detalle: null,
+        },
+        {
+          fecha: "2024-05-01",
+          tipo: "desconocido",
+          campo: null,
+          valor_antes: null,
+          valor_despues: null,
+          importe_delta: null,
+          detalle: null,
+        },
       ],
     });
     expect(screen.getByText("Publicación")).toBeInTheDocument();

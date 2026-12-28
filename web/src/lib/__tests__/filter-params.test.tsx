@@ -49,9 +49,9 @@ describe("filterParamsFromSearch", () => {
 
   it("acepta los searchParams de una página de servidor, con el primer valor si se repite", () => {
     // Next entrega `string[]` cuando la clave se repite; nuqs lee el primero.
-    expect(
-      filterParamsFromSearch({ tecnologia: ["SAP", "Oracle"], ccaa: "MD", vista: undefined }),
-    ).toEqual(viaHook("?tecnologia=SAP&tecnologia=Oracle&ccaa=MD"));
+    expect(filterParamsFromSearch({ tecnologia: ["SAP", "Oracle"], ccaa: "MD", vista: undefined })).toEqual(
+      viaHook("?tecnologia=SAP&tecnologia=Oracle&ccaa=MD"),
+    );
   });
 
   it("sin ámbito devuelve un objeto vacío, que es la clave del caso común", () => {

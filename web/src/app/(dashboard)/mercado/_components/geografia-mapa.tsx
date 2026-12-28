@@ -9,7 +9,7 @@ import { Panel, PanelLoading, PanelTitle, Segmented } from "@/components/console
 import type { MapMetric } from "../_hooks/use-geografia-view";
 
 // Diferido por peso, no por necesidad: los contornos son 7 KB que solo usa esta vista.
-const SpainMap = dynamic(() => import("@/components/charts/spain-map").then(m => ({ default: m.SpainMap })), {
+const SpainMap = dynamic(() => import("@/components/charts/spain-map").then((m) => ({ default: m.SpainMap })), {
   loading: () => <PanelLoading height={480} />,
 });
 

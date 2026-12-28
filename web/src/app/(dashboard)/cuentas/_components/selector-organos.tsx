@@ -53,17 +53,12 @@ export function SelectorOrganos({
   // nueva empieza por la primera, porque la activa anterior podía no existir
   // ya. Derivado en el render en vez de reiniciado en un efecto.
   const [cursor, setCursor] = React.useState({ q: "", indice: 0 });
-  const activo =
-    cursor.q === busqueda.q ? Math.min(cursor.indice, Math.max(candidatos.length - 1, 0)) : 0;
-  const setActivo = (siguiente: (actual: number) => number) =>
-    setCursor({ q: busqueda.q, indice: siguiente(activo) });
+  const activo = cursor.q === busqueda.q ? Math.min(cursor.indice, Math.max(candidatos.length - 1, 0)) : 0;
+  const setActivo = (siguiente: (actual: number) => number) => setCursor({ q: busqueda.q, indice: siguiente(activo) });
 
-  const elegido = (candidato: OrganoCandidato) =>
-    seleccionados.includes(candidato.organo_nombre);
-  const deEstaCuenta = (candidato: OrganoCandidato) =>
-    cuentaId != null && candidato.cuenta_id === cuentaId;
-  const deOtraCuenta = (candidato: OrganoCandidato) =>
-    candidato.cuenta_id != null && candidato.cuenta_id !== cuentaId;
+  const elegido = (candidato: OrganoCandidato) => seleccionados.includes(candidato.organo_nombre);
+  const deEstaCuenta = (candidato: OrganoCandidato) => cuentaId != null && candidato.cuenta_id === cuentaId;
+  const deOtraCuenta = (candidato: OrganoCandidato) => candidato.cuenta_id != null && candidato.cuenta_id !== cuentaId;
 
   function alternar(candidato: OrganoCandidato) {
     if (deOtraCuenta(candidato) || deEstaCuenta(candidato)) return;
@@ -113,7 +108,7 @@ export function SelectorOrganos({
           {seleccionados.map((nombre) => (
             <li
               key={nombre}
-              className="inline-flex max-w-full items-center gap-1 rounded-md border border-primary-line bg-primary-selected py-0.5 pr-0.5 pl-2 text-tf-meta"
+              className="border-primary-line bg-primary-selected text-tf-meta inline-flex max-w-full items-center gap-1 rounded-md border py-0.5 pr-0.5 pl-2"
             >
               <span className="truncate">{nombre}</span>
               <button
@@ -121,7 +116,7 @@ export function SelectorOrganos({
                 onClick={() => onChange(seleccionados.filter((n) => n !== nombre))}
                 // `after:-inset-1`: diana de 28 px sin agrandar el aspa (WCAG 2.5.8);
                 // con el dedo, la de 44 (`diana-tactil`).
-                className="diana-tactil relative grid h-5 w-5 flex-none place-items-center rounded-sm text-muted-foreground transition-colors pointer-fine:after:absolute pointer-fine:after:-inset-1 hover:bg-accent hover:text-foreground"
+                className="diana-tactil text-muted-foreground hover:bg-accent hover:text-foreground relative grid h-5 w-5 flex-none place-items-center rounded-sm transition-colors pointer-fine:after:absolute pointer-fine:after:-inset-1"
               >
                 <X className="h-3 w-3" aria-hidden="true" />
                 <span className="sr-only">Quitar {nombre}</span>
@@ -133,7 +128,7 @@ export function SelectorOrganos({
 
       <div className="relative">
         <Search
-          className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+          className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2"
           aria-hidden="true"
         />
         <Input
@@ -154,7 +149,7 @@ export function SelectorOrganos({
         />
         {busqueda.isFetching && (
           <Loader2
-            className="absolute top-1/2 right-2.5 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground"
+            className="text-muted-foreground absolute top-1/2 right-2.5 h-4 w-4 -translate-y-1/2 animate-spin"
             aria-hidden="true"
           />
         )}
@@ -170,7 +165,7 @@ export function SelectorOrganos({
           role="listbox"
           aria-multiselectable="true"
           aria-label="Órganos que coinciden"
-          className="max-h-64 overflow-y-auto rounded-md border border-divider"
+          className="border-divider max-h-64 overflow-y-auto rounded-md border"
         >
           {candidatos.map((candidato, indice) => {
             const marcado = elegido(candidato) || deEstaCuenta(candidato);
@@ -191,7 +186,7 @@ export function SelectorOrganos({
                 }}
                 onMouseEnter={() => setActivo(() => indice)}
                 className={cn(
-                  "flex cursor-pointer items-start gap-2 border-b border-divider-subtle px-2.5 py-2 text-tf-body last:border-b-0",
+                  "border-divider-subtle text-tf-body flex cursor-pointer items-start gap-2 border-b px-2.5 py-2 last:border-b-0",
                   indice === activo && "bg-accent",
                   bloqueado && "cursor-not-allowed opacity-60",
                 )}
@@ -207,11 +202,10 @@ export function SelectorOrganos({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block leading-tight">{candidato.organo_nombre}</span>
-                  <span className="mt-0.5 block text-tf-meta text-muted-foreground">
+                  <span className="text-tf-meta text-muted-foreground mt-0.5 block">
                     {formatNumber(candidato.expedientes)} expedientes
                     {deEstaCuenta(candidato) && " · ya está en esta cuenta"}
-                    {deOtraCuenta(candidato) &&
-                      ` · ya está en la cuenta «${candidato.cuenta_nombre ?? "otra"}»`}
+                    {deOtraCuenta(candidato) && ` · ya está en la cuenta «${candidato.cuenta_nombre ?? "otra"}»`}
                   </span>
                 </span>
               </div>

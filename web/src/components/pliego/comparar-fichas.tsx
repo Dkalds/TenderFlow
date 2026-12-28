@@ -3,11 +3,7 @@
 import { Aviso, PanelError } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CABECERA_COLUMNA } from "@/components/ui/table";
-import {
-  type CeldaComparacion,
-  type FilaComparacion,
-  useCompararFichas,
-} from "@/hooks/use-comparar-fichas";
+import { type CeldaComparacion, type FilaComparacion, useCompararFichas } from "@/hooks/use-comparar-fichas";
 import { cn } from "@/lib/utils";
 
 /**
@@ -41,8 +37,8 @@ function Filas({ filas, ids }: { filas: FilaComparacion[]; ids: string[] }) {
   return (
     <>
       {filas.map((fila) => (
-        <tr key={fila.familia} className="border-b border-divider align-top last:border-b-0">
-          <th scope="row" className="w-44 py-2 pr-3 text-left font-medium text-muted-foreground">
+        <tr key={fila.familia} className="border-divider border-b align-top last:border-b-0">
+          <th scope="row" className="text-muted-foreground w-44 py-2 pr-3 text-left font-medium">
             {fila.etiqueta}
           </th>
           {ids.map((id) => (
@@ -101,22 +97,22 @@ export function ComparacionFichasTabla({
     <div className="space-y-3">
       {sinFicha.length > 0 && (
         <Aviso tone="warning">
-          Sin ficha del pliego extraída todavía: {sinFicha.map(nombre).join(", ")}. Su columna en
-          blanco no significa que el pliego no exija nada.
+          Sin ficha del pliego extraída todavía: {sinFicha.map(nombre).join(", ")}. Su columna en blanco no significa
+          que el pliego no exija nada.
         </Aviso>
       )}
       <div className="overflow-x-auto">
-        <table className="w-full text-tf-body">
+        <table className="text-tf-body w-full">
           <caption className="sr-only">Comparación de las fichas del pliego, familia a familia</caption>
           <thead>
-            <tr className="border-b border-border">
+            <tr className="border-border border-b">
               <th scope="col" className={cn(CABECERA_COLUMNA, "py-2 pr-3 text-left")}>
                 Familia
               </th>
               {columnas.map((id) => (
                 // El nombre del expediente no es un rótulo de columna sino un
                 // dato: va en frase, sin la versal de `CABECERA_COLUMNA`.
-                <th key={id} scope="col" className="py-2 pr-3 text-left text-tf-meta font-semibold">
+                <th key={id} scope="col" className="text-tf-meta py-2 pr-3 text-left font-semibold">
                   <span className="line-clamp-2">{nombre(id)}</span>
                 </th>
               ))}
@@ -129,10 +125,10 @@ export function ComparacionFichasTabla({
       </div>
       {vacias.length > 0 && (
         <details className="text-tf-body">
-          <summary className="cursor-pointer text-tf-meta font-medium text-muted-foreground">
+          <summary className="text-tf-meta text-muted-foreground cursor-pointer font-medium">
             Ningún pliego publica {vacias.length === 1 ? "esta familia" : `estas ${vacias.length} familias`}
           </summary>
-          <ul className="mt-2 list-disc pl-5 text-muted-foreground">
+          <ul className="text-muted-foreground mt-2 list-disc pl-5">
             {vacias.map((f) => (
               <li key={f.familia}>{f.etiqueta}</li>
             ))}

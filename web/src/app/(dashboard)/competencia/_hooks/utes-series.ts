@@ -96,9 +96,7 @@ export function filasAlianzas(pares: readonly SocioPar[] | undefined, elegida: s
       importe: par.importe,
     };
   });
-  filas.sort(
-    (a, b) => b.contratos - a.contratos || b.importe - a.importe || a.nombre.localeCompare(b.nombre, "es"),
-  );
+  filas.sort((a, b) => b.contratos - a.contratos || b.importe - a.importe || a.nombre.localeCompare(b.nombre, "es"));
   const masRepetido = Math.max(0, ...filas.map((fila) => fila.contratos));
   return filas.map((fila) => ({ ...fila, pct: aEscala(fila.contratos, masRepetido) }));
 }

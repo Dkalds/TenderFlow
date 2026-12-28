@@ -65,19 +65,10 @@ function avisosDeCarga(horizonte: number): {
   ];
 }
 
-function FilaCarga({
-  persona,
-  maximo,
-  horizonte,
-}: {
-  persona: Responsable;
-  maximo: number;
-  horizonte: number;
-}) {
+function FilaCarga({ persona, maximo, horizonte }: { persona: Responsable; maximo: number; horizonte: number }) {
   const abiertas = persona.abiertas;
   const responsable = persona.user_id == null ? SIN_RESPONSABLE : String(persona.user_id);
-  const nombre =
-    persona.user_id == null ? "Sin responsable" : (persona.nombre ?? `Usuario #${persona.user_id}`);
+  const nombre = persona.user_id == null ? "Sin responsable" : (persona.nombre ?? `Usuario #${persona.user_id}`);
   return (
     <TableRow className="max-md:block max-md:py-3">
       <TableCell className="font-medium max-md:block max-md:px-0 max-md:py-1">
@@ -111,7 +102,7 @@ function FilaCarga({
             ? formatCompactCurrency(persona.importe_en_preparacion_eur)
             : EMPTY}
           {persona.sin_importe > 0 ? (
-            <span className="block text-tf-micro text-muted-foreground">
+            <span className="text-tf-micro text-muted-foreground block">
               {formatNumber(persona.sin_importe)} sin importe
             </span>
           ) : null}
@@ -167,12 +158,12 @@ export function CargaEquipoView({ organizationId }: { organizationId: Organizaci
         title="Carga del equipo"
         hint={`${formatNumber(data.total_abiertas ?? 0)} oportunidades abiertas hoy`}
       />
-      <p className="mb-3 text-tf-meta text-muted-foreground">
-        El importe y los avisos cuentan sólo lo que está sin presentar: una oferta presentada espera un
-        resultado, no trabajo de oferta. Cada aviso abre sus oportunidades en el tablero.
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        El importe y los avisos cuentan sólo lo que está sin presentar: una oferta presentada espera un resultado, no
+        trabajo de oferta. Cada aviso abre sus oportunidades en el tablero.
       </p>
       {data.truncado ? (
-        <p role="status" className="mb-3 text-tf-meta text-warning">
+        <p role="status" className="text-tf-meta text-warning mb-3">
           Hay más oportunidades abiertas de las que caben en esta vista: las cifras son un mínimo.
         </p>
       ) : null}

@@ -39,7 +39,7 @@ function CuentaSoloLectura({ organo }: { organo: string }) {
   return (
     <Link
       href={`/cuentas/${cuenta.id}`}
-      className="max-w-[10rem] flex-none truncate rounded-md border border-divider px-1.5 py-0.5 text-tf-micro text-muted-foreground transition-colors hover:text-foreground"
+      className="border-divider text-tf-micro text-muted-foreground hover:text-foreground max-w-[10rem] flex-none truncate rounded-md border px-1.5 py-0.5 transition-colors"
     >
       Cuenta: {cuenta.nombre}
     </Link>
@@ -81,16 +81,13 @@ export function OrganoPerfil({
     .join(" · ");
 
   return (
-    <section
-      aria-label={`Perfil de ${organo}`}
-      className={cn(SUPERFICIE_PANEL, TONO_PANEL.accent, "px-4 py-3.5")}
-    >
+    <section aria-label={`Perfil de ${organo}`} className={cn(SUPERFICIE_PANEL, TONO_PANEL.accent, "px-4 py-3.5")}>
       <div className="grid gap-x-7 gap-y-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-3">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
               <p className={ROTULO_DATO}>{eyebrow}</p>
-              <h2 className="mt-0.5 font-display text-tf-title font-semibold leading-tight">{organo}</h2>
+              <h2 className="font-display text-tf-title mt-0.5 leading-tight font-semibold">{organo}</h2>
             </div>
             {/* El control único «Seguir», que para un órgano crea o completa la
                 cuenta objetivo de la organización activa (`/cuentas`). Un
@@ -110,7 +107,7 @@ export function OrganoPerfil({
               type="button"
               aria-label="Cerrar perfil del órgano"
               onClick={() => startTransition(onClose)}
-              className="tf-pressable grid h-6 w-6 flex-none place-items-center rounded-md border border-divider text-muted-foreground hover:text-foreground"
+              className="tf-pressable border-divider text-muted-foreground hover:text-foreground grid h-6 w-6 flex-none place-items-center rounded-md border"
             >
               <X className="h-3 w-3" aria-hidden="true" />
             </button>
