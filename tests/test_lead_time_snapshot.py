@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-import services.pursuits as pursuits_mod
+import services.pursuits_metricas as metricas_mod
 
 CON_MUESTRA = "Órgano con histórico"
 SIN_MUESTRA = "Órgano con dos expedientes"
@@ -66,7 +66,7 @@ def _sin_calculo_en_vivo(monkeypatch: pytest.MonkeyPatch) -> None:
     def _revienta(*_a: object, **_k: object) -> None:
         raise AssertionError("recalculado en vivo")
 
-    monkeypatch.setattr(pursuits_mod, "lead_time_por_organo", _revienta)
+    monkeypatch.setattr(metricas_mod, "lead_time_por_organo", _revienta)
 
 
 def test_tras_la_ingesta_no_se_recalcula_y_da_lo_mismo(
@@ -75,14 +75,14 @@ def test_tras_la_ingesta_no_se_recalcula_y_da_lo_mismo(
     from scheduler.kpi_precompute import run_kpi_precompute
 
     organos = [CON_MUESTRA, SIN_MUESTRA, "Órgano desconocido"]
-    en_vivo = pursuits_mod._lead_time_por_organo(organos)
+    en_vivo = metricas_mod._lead_time_por_organo(organos)
     run_kpi_precompute()
     _sin_calculo_en_vivo(monkeypatch)
 
     assert en_vivo == _ESPERADO
     # Un órgano sin muestra suficiente tampoco vuelve al cálculo en vivo: su
     # ausencia en el precálculo ya es la respuesta.
-    assert pursuits_mod._lead_time_por_organo(organos) == en_vivo
+    assert metricas_mod._lead_time_por_organo(organos) == en_vivo
 
 
 @pytest.mark.parametrize(
@@ -107,4 +107,4 @@ def test_sin_precalculo_utilizable_se_calcula_en_vivo(sembrado: Any, estropear: 
         c.execute(estropear)
 
     assert read_lead_time_snapshot([CON_MUESTRA]) is None
-    assert pursuits_mod._lead_time_por_organo([CON_MUESTRA]) == _ESPERADO
+    assert metricas_mod._lead_time_por_organo([CON_MUESTRA]) == _ESPERADO

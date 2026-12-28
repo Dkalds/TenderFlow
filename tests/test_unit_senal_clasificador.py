@@ -157,7 +157,7 @@ def test_lee_la_version_activa_del_sap_classifier(monkeypatch: pytest.MonkeyPatc
 #: la proyección SQL y los predicados de universo.
 _MODULOS_DEL_RADAR = (
     "api/routes/radar.py",
-    "api/routes/analytics.py",
+    *sorted(p.relative_to(_RAIZ).as_posix() for p in (_RAIZ / "api/routes").glob("*analytics*.py")),
     *sorted(
         p.relative_to(_RAIZ).as_posix() for p in (_RAIZ / "db/repositories/aggregates").glob("*.py")
     ),

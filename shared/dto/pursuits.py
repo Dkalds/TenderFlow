@@ -92,7 +92,7 @@ PursuitOutcomeReasonCode = Literal[
 #: que perder. Con la lista de pérdidas, «no teníamos gente» solo podía ser
 #: ``otro``. Comparte columna (``outcome_reason_code``) y los códigos que
 #: significan lo mismo en las dos; un código que solo es de retirada no sirve
-#: para cerrar en ``lost`` (lo comprueba ``services/pursuits.py``).
+#: para cerrar en ``lost`` (lo comprueba ``services/pursuits_reglas.py``).
 PursuitWithdrawalReasonCode = Literal[
     "no_encaja",
     "sin_capacidad",
@@ -340,6 +340,11 @@ class PursuitSummary(BaseModel):
     #: `expected_award`: sin él la consola no puede explicar por qué la fecha
     #: prevista es esa ni enlazar a la cuenta.
     tender_organo: str | None = None
+    #: Campo ADITIVO. Importe de licitación del expediente o, si se persigue un
+    #: lote, el del lote (`None` si no se publicó). Es el mismo que suman las
+    #: métricas del pipeline cuando no hay oferta; la base la dice el expediente
+    #: en su `importe_tipo` (ADR-032).
+    tender_importe: float | None = None
     #: Campo ADITIVO (F4.4). `None` = sin estimación, y la UI lo dice; nunca se
     #: rellena con una fecha de menor calidad. Ver `services/analytics/
     #: lead_time.py` para por qué el mínimo de expedientes no es negociable.
@@ -630,7 +635,7 @@ class PursuitMetrics(BaseModel):
 # Lo que S3 NO aterriza aquí: los modelos de la propuesta de pesos
 # (``PesosPropuestos`` y compañía). Los publica una sola ruta
 # —``GET /pursuits/weights-proposal``— y viven junto a su función de dominio en
-# ``services/pursuits.py``, como los de ``services/analytics/*``.
+# ``services/pursuits_pesos.py``, como los de ``services/analytics/*``.
 
 # ``RadarBanda`` (el vocabulario de bandas) NO se declara aquí: vive junto a
 # los demás vocabularios de pursuits, arriba, porque ``PursuitCreate`` ya lo

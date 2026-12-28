@@ -1,6 +1,6 @@
 """El dossier de decisión de una licitación, en PDF, antes de abrir la oportunidad.
 
-Es el hermano de la ficha de la oportunidad (``services.pursuits.ficha_pdf``)
+Es el hermano de la ficha de la oportunidad (``services.pursuits_ficha.ficha_pdf``)
 para la pregunta anterior: ¿nos presentamos? Lleva el expediente, si la
 organización cumple lo que pide, contra quién competiría y qué ha hecho ya con
 ese órgano y en ese CPV. Usa el mismo renderizador y sus dos reglas: un bloque

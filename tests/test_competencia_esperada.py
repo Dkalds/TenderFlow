@@ -418,12 +418,12 @@ class TestBloquePdf:
         assert dict(bloque.filas)["Incumbente"].startswith("Sin contrato anterior")
 
     def test_un_fallo_del_calculo_no_tumba_el_pdf(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from services import pursuits
+        from services import pursuits_ficha
 
         def _revienta(*_args: object, **_kwargs: object) -> None:
             raise RuntimeError("timeout")
 
         monkeypatch.setattr(ce, "competencia_esperada", _revienta)
-        bloque = pursuits._bloque_competencia("EXP-1", 1)
+        bloque = pursuits_ficha._bloque_competencia("EXP-1", 1)
         assert not bloque.filas
         assert "No se pudo calcular" in bloque.nota_vacio

@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 import pytest
 
-import api.routes.analytics as rutas
+import api.routes._analytics_resumen as rutas
 from db.notifications import MARCA_VISITA
 
 # ── La ruta, sin base de datos ───────────────────────────────────────────────

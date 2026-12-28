@@ -377,6 +377,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   acción —sin ella o vencida— y plazo de presentación —vencido, 7, 14 o 30
   días— sobre todas las oportunidades. Salvo el texto, los filtros van en la
   URL y se comparten con ella.
+- En móvil los abre el botón «Filtros» y el tablero enseña una fase cada vez,
+  la que elige arriba.
 - El plazo y la próxima acción cuentan solo en las oportunidades abiertas y sin presentar, igual
   que en Dirección.
 

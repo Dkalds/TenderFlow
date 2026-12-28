@@ -49,6 +49,10 @@ valida el **título del PR** con estas mismas reglas: al mergear con squash, ese
 título es el subject del commit que llega a `master`. Si el check sale en rojo,
 corregí el título y se reevalúa solo — no hace falta subir un commit nuevo.
 
+Qué workflow corre en PR, programado o a mano está en el mapa de
+[docs/STATUS.md](docs/STATUS.md), generado por `make status`. Al cambiar el
+`name` o el `on:` de un workflow hay que regenerarlo: CI lo comprueba.
+
 ## Pre-commit hooks
 
 Los hooks se instalan con `make dev`. Se ejecutan automáticamente en cada commit.

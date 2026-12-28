@@ -358,7 +358,7 @@ def test_ask_en_monitor_no_corta(ask_client, monkeypatch):
     g.record(1.0)
     monkeypatch.setattr(budget_mod, "_guard", g)
 
-    with patch("api.routes.ask._retrieve_docs", return_value=[]):
+    with patch("api.routes._ask_contexto._retrieve_docs", return_value=[]):
         resp = ask_client.post("/api/v1/ask", json={"question": "¿Cuántas licitaciones hay?"})
 
     assert resp.status_code == 200  # monitor: instrumenta pero no corta

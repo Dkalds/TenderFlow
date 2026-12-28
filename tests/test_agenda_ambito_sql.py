@@ -449,7 +449,7 @@ def test_la_agenda_lee_lo_propio_con_una_sola_conexion(
 ) -> None:
     """Cada lectura suelta con ámbito cuesta tres viajes a la base: van agrupadas."""
     import db.connection as conn_mod
-    from services.pursuits import get_agenda
+    from services.pursuits_agenda_montaje import get_agenda
 
     pedidas: list[bool] = []
     get_conn = conn_mod._get_conn
@@ -474,7 +474,7 @@ def _senales_de(regla: WatchlistRule) -> set[str]:
     from datetime import timedelta
 
     from db.database import connect
-    from services.pursuits import _agenda_senales
+    from services.pursuits_agenda_montaje import _agenda_senales
     from shared.dates import hoy_peninsular
 
     hoy = hoy_peninsular()

@@ -7,7 +7,7 @@
  * meses más largo. Aquí se proponen las dos fechas con lo que ya se sabe, la
  * persona las corrige si hace falta y el backend las valida otra vez.
  *
- * Los días son los de Madrid (`diaISO`), igual que en `services/pursuits.py`.
+ * Los días son los de Madrid (`diaISO`), igual que en `services/pursuits_reglas.py`.
  */
 import type { Pursuit, UpdatePursuitInput } from "@/hooks/use-pursuits";
 import { diaISO } from "@/lib/utils";

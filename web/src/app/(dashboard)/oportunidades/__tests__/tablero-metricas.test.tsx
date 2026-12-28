@@ -22,7 +22,7 @@ const METRICAS = {
 } as unknown as PursuitMetrics;
 
 function prevision() {
-  return within(screen.getByText("Previsión del trimestre").closest<HTMLElement>("[data-slot=stat-cell]")!);
+  return within(screen.getByText("Previsión del trimestre").closest<HTMLElement>("[data-slot=cifra]")!);
 }
 
 afterEach(cleanup);
@@ -40,9 +40,19 @@ describe("TableroMetricas", () => {
     expect(prevision().getByText(/^Lo próximo, 90.* en T2 2027$/)).toBeInTheDocument();
   });
 
-  it("el hueco de importe se mide sobre las abiertas", () => {
-    render(<TableroMetricas metrics={METRICAS} cargando={false} />);
-    expect(screen.getByText("De 4 abiertas; quedan fuera de las dos cifras")).toBeInTheDocument();
+  it("si las métricas no cargaron lo dice, en vez de afirmar que no hay nada con fecha", () => {
+    render(<TableroMetricas metrics={undefined} cargando={false} />);
+    expect(prevision().getByText("No se pudo cargar")).toBeInTheDocument();
+  });
+
+  it("el hueco de importe se mide sobre las abiertas, y sin hueco no se menciona", () => {
+    const { rerender } = render(<TableroMetricas metrics={METRICAS} cargando={false} />);
+    expect(
+      screen.getByText("1 de 4 abiertas sin importe publicado, fuera del valor y la previsión"),
+    ).toBeInTheDocument();
+
+    rerender(<TableroMetricas metrics={{ ...METRICAS, pipeline_sin_importe: 0 }} cargando={false} />);
+    expect(screen.queryByText(/sin importe publicado/)).not.toBeInTheDocument();
   });
 
   it("una desierta no cuenta como perdida", () => {

@@ -78,6 +78,7 @@ def test_download_export_pursuits_propaga_organization_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """organization_id llega hasta render_pursuits_export y no se pierde al default."""
+    import api.routes._exports_tablero as tablero
     import api.routes.exports as rutas
     import services.exports as svc
 
@@ -91,8 +92,8 @@ def test_download_export_pursuits_propaga_organization_id(
         return fn(*args, **kwargs)
 
     monkeypatch.setattr(svc, "render_pursuits_export", _render)
-    monkeypatch.setattr(rutas, "run_db", _run_inline)
-    monkeypatch.setattr(rutas, "log_event", lambda **_: None)
+    monkeypatch.setattr(tablero, "run_db", _run_inline)
+    monkeypatch.setattr(tablero, "log_event", lambda **_: None)
 
     resp = asyncio.run(
         rutas.download_export(
@@ -176,7 +177,7 @@ def test_download_export_por_lote_incluye_columnas_de_lote(
 
 def test_eventos_calendario_aplica_techo_explicito(monkeypatch: pytest.MonkeyPatch) -> None:
     """_eventos_calendario acota la cantidad de eventos devueltos."""
-    import api.routes.exports as rutas
+    import api.routes._exports_calendario as rutas
 
     pursuits = [
         {
@@ -211,7 +212,7 @@ def test_calendario_ics_construye_ics_fuera_del_event_loop(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """calendario_ics despacha tanto la lectura como _generate_ics fuera del event loop."""
-    import api.routes.exports as rutas
+    import api.routes._exports_calendario as rutas
 
     hilo_loop = threading.get_ident()
     hilos_vistos: dict[str, int] = {}

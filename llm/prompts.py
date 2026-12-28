@@ -62,7 +62,7 @@ _CONTEXT_CHARS_BY_MODE: dict[PromptMode, int] = {
     # Clasificación: un solo anuncio (título + descripción), sin pliegos.
     "clasificacion": MAX_CONTEXT_CHARS_GENERAL,
     # F2.8: el mismo techo que un expediente, repartido entre dos o tres. La
-    # ruta reparte antes de llamar (`api/routes/ask._presupuesto_por_expediente`)
+    # ruta reparte antes de llamar (`api/routes/_ask_contexto._presupuesto_por_expediente`)
     # para que el corte no se coma al último expediente entero.
     "comparacion": MAX_CONTEXT_CHARS_LICITACION,
 }

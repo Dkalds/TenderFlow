@@ -7,7 +7,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import type { Pursuit } from "@/hooks/use-pursuits";
@@ -79,12 +79,12 @@ function peticionesDelListado(fetchMock: ReturnType<typeof servir>): URLSearchPa
     .map((call) => new URL(callUrl(call), "http://x").searchParams);
 }
 
-function montar(filtros: FiltrosTablero, onLimpiar = vi.fn()) {
+function montar(filtros: FiltrosTablero, onLimpiar = vi.fn(), onCambiar = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <TableroView filtros={filtros} onLimpiar={onLimpiar} />
+        <TableroView filtros={filtros} onCambiar={onCambiar} onLimpiar={onLimpiar} />
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -136,7 +136,7 @@ describe("TableroView", () => {
   it("el importe de la fase es el de toda la organización: con filtros no se pinta", async () => {
     servir({ items: [oportunidad(1, "Soporte SAP")], total: 1 });
     montar(FILTROS_VACIOS);
-    expect((await screen.findByText(/en licitación/)).parentElement).toHaveTextContent(/^4/);
+    expect((await screen.findByText(/en licitación/)).parentElement).toHaveTextContent(/^4.*en licitación$/);
     cleanup();
 
     montar({ ...FILTROS_VACIOS, q: "SAP" });
@@ -167,6 +167,130 @@ describe("TableroView", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Quitar filtros" }));
     expect(onLimpiar).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Todavía no hay oportunidades")).not.toBeInTheDocument();
+  });
+
+  it("cada fase va por plazo, lo que no tiene fecha al final, y no por el orden en que llega", async () => {
+    servir({
+      items: [
+        { ...oportunidad(1, "Sin fecha A"), tender_deadline: null },
+        { ...oportunidad(2, "Vence tarde"), tender_deadline: "2026-12-01T10:00:00Z" },
+        { ...oportunidad(3, "Sin fecha B"), tender_deadline: null },
+        oportunidad(4, "Vence antes"),
+      ],
+      total: 4,
+    });
+    montar(FILTROS_VACIOS);
+
+    await screen.findByText("Vence antes");
+    const titulos = within(screen.getByRole("region", { name: "Identificada" })).getAllByRole("link");
+    expect(titulos.map((enlace) => enlace.textContent)).toEqual([
+      "Vence antes",
+      "Vence tarde",
+      "Sin fecha A",
+      "Sin fecha B",
+    ]);
+  });
+
+  it("«Cerradas» empieza plegada con su recuento; al desplegarla y plegarla, el foco no se pierde", async () => {
+    servir({
+      items: [oportunidad(1, "Abierta"), { ...oportunidad(2, "Terminada"), status: "won", outcome: "won" }],
+      total: 2,
+    });
+    montar(FILTROS_VACIOS);
+
+    const carril = await screen.findByRole("button", { name: "Cerradas, 1" });
+    expect(carril).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("region", { name: "Cerradas" })).toHaveClass("md:hidden");
+
+    fireEvent.click(carril);
+    const plegar = screen.getByRole("button", { name: "Plegar Cerradas" });
+    expect(screen.getByRole("region", { name: "Cerradas" })).not.toHaveClass("md:hidden");
+    await waitFor(() => expect(plegar).toHaveFocus());
+
+    fireEvent.click(plegar);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cerradas, 1" })).toHaveFocus());
+  });
+
+  it("soltar una tarjeta en el carril plegado pregunta el resultado", async () => {
+    servir({ items: [oportunidad(1, "Abierta")], total: 1 });
+    montar(FILTROS_VACIOS);
+
+    const tarjeta = (await screen.findByText("Abierta")).closest("article")!;
+    const dataTransfer = { setData: vi.fn(), effectAllowed: "" };
+    fireEvent.dragStart(tarjeta, { dataTransfer });
+    const carril = screen.getByRole("button", { name: "Cerradas, 0" });
+    fireEvent.dragOver(carril, { dataTransfer });
+    fireEvent.drop(carril, { dataTransfer });
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("en móvil se ve una fase cada vez, y arranca en la primera que tiene algo", async () => {
+    servir({ items: [{ ...oportunidad(1, "En marcha"), status: "preparing" }], total: 1 });
+    montar(FILTROS_VACIOS);
+
+    const fases = within(await screen.findByRole("group", { name: "Fase" }));
+    const preparando = await fases.findByRole("button", { name: "Preparando oferta 1" });
+    expect(preparando).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("region", { name: "Preparando oferta" })).not.toHaveClass("max-md:hidden");
+    expect(screen.getByRole("region", { name: "Identificada" })).toHaveClass("max-md:hidden");
+
+    fireEvent.click(fases.getByRole("button", { name: "Identificada 0" }));
+    expect(preparando).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("region", { name: "Identificada" })).not.toHaveClass("max-md:hidden");
+  });
+
+  it("en móvil los filtros se abren con su botón y escriben en los mismos filtros", async () => {
+    servir({ items: [oportunidad(1, "Uno")], total: 1 });
+    const onCambiar = vi.fn();
+    montar(FILTROS_VACIOS, vi.fn(), onCambiar);
+
+    const boton = await screen.findByRole("button", { name: "Filtros" });
+    expect(screen.queryByRole("textbox", { name: "Buscar oportunidad" })).not.toBeInTheDocument();
+    fireEvent.click(boton);
+    expect(boton).toHaveAttribute("aria-expanded", "true");
+    fireEvent.change(screen.getByRole("textbox", { name: "Buscar oportunidad" }), { target: { value: "SAP" } });
+    expect(onCambiar).toHaveBeenCalledWith({ q: "SAP" });
+  });
+
+  it("borrar una búsqueda sin resultados no cierra los filtros ni anuncia un tablero vacío", async () => {
+    servir({ items: [], total: 0 });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const pantalla = (q: string) => (
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <TableroView filtros={{ ...FILTROS_VACIOS, q }} onCambiar={vi.fn()} onLimpiar={vi.fn()} />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(pantalla("zzz"));
+    await screen.findByText("Ninguna oportunidad con estos filtros");
+    fireEvent.click(screen.getByRole("button", { name: "Filtros activos" }));
+    const buscador = screen.getByRole("textbox", { name: "Buscar oportunidad" });
+
+    rerender(pantalla(""));
+    expect(buscador).toBeInTheDocument();
+    expect(screen.queryByText("Todavía no hay oportunidades")).not.toBeInTheDocument();
+  });
+
+  it("si el listado falla, en móvil los filtros siguen a mano", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.reject(new Error("sin red"))),
+    );
+    montar({ ...FILTROS_VACIOS, plazo: "7d" });
+
+    await screen.findByText("No se pudieron cargar las oportunidades");
+    expect(screen.getByRole("button", { name: "Filtros activos" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Identificada 0" })).not.toBeInTheDocument();
+  });
+
+  it("si lo único que hay está cerrado, «Cerradas» se abre sola", async () => {
+    servir({ items: [{ ...oportunidad(1, "Perdida hace tiempo"), status: "lost", outcome: "lost" }], total: 1 });
+    montar({ ...FILTROS_VACIOS, q: "tiempo" });
+
+    await screen.findByText("Perdida hace tiempo");
+    expect(screen.getByRole("region", { name: "Cerradas" })).not.toHaveClass("md:hidden");
   });
 });
 

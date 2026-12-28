@@ -19,6 +19,7 @@ vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => organizacion,
 }));
 
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { ExportarCrm, urlExportCrm } from "../_components/exportar-crm";
 
 afterEach(() => {
@@ -30,7 +31,7 @@ afterEach(() => {
 describe("ExportarCrm", () => {
   it("descarga el CSV del CRM con la organización activa", async () => {
     triggerDownload.mockResolvedValue(undefined);
-    render(<ExportarCrm />);
+    render(<ExportarCrm />, { wrapper: TooltipProvider });
 
     fireEvent.click(screen.getByRole("button", { name: "Exportar a CRM" }));
 

@@ -356,14 +356,12 @@ export function PursuitCommentsButton({ pursuit }: { pursuit: Pursuit }) {
         onClick={() => setCommentsOpen(true)}
         aria-label={`Abrir la conversación del equipo (${label})`}
         className={cn(
-          "tf-pressable text-tf-meta inline-flex h-6 items-center gap-1 rounded-md px-1.5 font-medium",
-          count > 0
-            ? "text-primary hover:bg-primary-selected"
-            : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          "tf-pressable diana-tactil text-tf-meta hover:bg-muted hover:text-foreground inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded-md px-1 font-medium",
+          count > 0 ? "text-foreground" : "text-muted-foreground",
         )}
       >
         <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-        <span className="tf-tnum">{count > 0 ? count : "Comentar"}</span>
+        {count > 0 && <span className="tf-tnum">{count}</span>}
       </button>
       {/* Sólo montado cuando el usuario lo abre: evita montar cientos de
           árboles Radix Dialog cerrados en el tablero Kanban. */}

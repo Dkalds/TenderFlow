@@ -123,7 +123,7 @@ class TestAskAuth:
 
     def test_ask_requires_ask_read_scope(self, ask_client_no_scope):
         """API key sin scope ask:read → 403."""
-        with patch("api.routes.ask._retrieve_docs", return_value=[]):
+        with patch("api.routes._ask_contexto._retrieve_docs", return_value=[]):
             resp = ask_client_no_scope.post(
                 "/api/v1/ask",
                 json={"question": "¿Cuántas licitaciones hay?"},
@@ -146,7 +146,7 @@ class TestAskValidation:
 
     def test_ask_invalid_model_returns_400(self, ask_client):
         """Modelo desconocido → 400 (ValueError de llm.client)."""
-        with patch("api.routes.ask._retrieve_docs", return_value=[{"id_externo": "X"}]):
+        with patch("api.routes._ask_contexto._retrieve_docs", return_value=[{"id_externo": "X"}]):
             with patch("llm.client.stream_llm_response", side_effect=ValueError("no disponible")):
                 resp = ask_client.post(
                     "/api/v1/ask",
@@ -177,7 +177,7 @@ class TestAskValidation:
 class TestAskStreaming:
     def test_ask_returns_event_stream_content_type(self, ask_client):
         """La respuesta tiene Content-Type text/event-stream."""
-        with patch("api.routes.ask._retrieve_docs", return_value=_one_doc_retrieve()):
+        with patch("api.routes._ask_contexto._retrieve_docs", return_value=_one_doc_retrieve()):
             with patch("llm.client.stream_llm_response", _fake_stream):
                 resp = ask_client.post(
                     "/api/v1/ask",
@@ -187,7 +187,7 @@ class TestAskStreaming:
 
     def test_ask_stream_includes_done_event(self, ask_client):
         """El stream termina con el evento [DONE]."""
-        with patch("api.routes.ask._retrieve_docs", return_value=_one_doc_retrieve()):
+        with patch("api.routes._ask_contexto._retrieve_docs", return_value=_one_doc_retrieve()):
             with patch("llm.client.stream_llm_response", _fake_stream):
                 resp = ask_client.post(
                     "/api/v1/ask",
@@ -197,7 +197,7 @@ class TestAskStreaming:
 
     def test_ask_stream_contains_text_chunks(self, ask_client):
         """El stream contiene fragmentos de texto del LLM."""
-        with patch("api.routes.ask._retrieve_docs", return_value=_one_doc_retrieve()):
+        with patch("api.routes._ask_contexto._retrieve_docs", return_value=_one_doc_retrieve()):
             with patch("llm.client.stream_llm_response", _fake_stream):
                 resp = ask_client.post(
                     "/api/v1/ask",
@@ -215,7 +215,7 @@ class TestAskStreaming:
             captured["mode"] = kwargs.get("mode")
             yield "Un PCAP es el pliego de cláusulas administrativas particulares."
 
-        with patch("api.routes.ask._retrieve_docs", return_value=[]):
+        with patch("api.routes._ask_contexto._retrieve_docs", return_value=[]):
             with patch("llm.client.stream_llm_response", _capture_llm):
                 resp = ask_client.post(
                     "/api/v1/ask",
@@ -235,7 +235,7 @@ class TestAskStreaming:
         def _empty_stream(*_args, **_kwargs) -> Iterator[str]:
             return iter([])
 
-        with patch("api.routes.ask._retrieve_docs", return_value=_one_doc_retrieve()):
+        with patch("api.routes._ask_contexto._retrieve_docs", return_value=_one_doc_retrieve()):
             with patch("llm.client.stream_llm_response", _empty_stream):
                 resp = ask_client.post(
                     "/api/v1/ask",
@@ -253,7 +253,7 @@ class TestAskStreaming:
             raise RuntimeError("LLM timeout")
             yield  # hacer generador
 
-        with patch("api.routes.ask._retrieve_docs", return_value=_one_doc_retrieve()):
+        with patch("api.routes._ask_contexto._retrieve_docs", return_value=_one_doc_retrieve()):
             with patch("llm.client.stream_llm_response", _failing_stream):
                 resp = ask_client.post(
                     "/api/v1/ask",
@@ -272,7 +272,7 @@ class TestAskStreaming:
             raise RuntimeError("proveedor caído")
             yield  # hacer generador
 
-        with patch("api.routes.ask._retrieve_docs", return_value=_one_doc_retrieve()):
+        with patch("api.routes._ask_contexto._retrieve_docs", return_value=_one_doc_retrieve()):
             with patch("llm.client.stream_llm_response", _failing_stream):
                 resp = ask_client.post(
                     "/api/v1/ask",
@@ -308,7 +308,7 @@ class TestAskStreaming:
             kwargs["stop"].wait(5)
             yield "tarde"
 
-        with patch("api.routes.ask._retrieve_docs", return_value=_one_doc_retrieve()):
+        with patch("api.routes._ask_contexto._retrieve_docs", return_value=_one_doc_retrieve()):
             with patch("llm.client.stream_llm_response", _slow_stream):
                 resp = ask_client.post(
                     "/api/v1/ask",
@@ -332,7 +332,7 @@ class TestAskStreaming:
             received.append(filtros)
             return []
 
-        with patch("api.routes.ask._retrieve_docs", _capture_retrieve):
+        with patch("api.routes._ask_contexto._retrieve_docs", _capture_retrieve):
             resp = ask_client.post(
                 "/api/v1/ask",
                 json={
@@ -367,7 +367,7 @@ class TestAskStreaming:
             yield "Hay las que dice la base."
 
         with (
-            patch("api.routes.ask._retrieve_docs", return_value=_one_doc_retrieve()),
+            patch("api.routes._ask_contexto._retrieve_docs", return_value=_one_doc_retrieve()),
             patch("llm.client.stream_llm_response", _stream),
             patch("services.investigador.cifras.cifras_para_ask") as cifras,
         ):
@@ -396,7 +396,7 @@ class TestAskStreaming:
         ]
         import json as _json
 
-        with patch("api.routes.ask._retrieve_docs", return_value=docs_with_chunks):
+        with patch("api.routes._ask_contexto._retrieve_docs", return_value=docs_with_chunks):
             with patch("llm.client.stream_llm_response", _fake_stream):
                 resp = ask_client.post(
                     "/api/v1/ask",
@@ -415,7 +415,7 @@ class TestAskStreaming:
     def test_ask_no_fuentes_documentos_event_without_chunks(self, ask_client):
         """Sin retrieval híbrido (docs sin `chunks`), no se emite el evento --
         comportamiento idéntico al anterior al cambio (flag off por defecto)."""
-        with patch("api.routes.ask._retrieve_docs", return_value=_one_doc_retrieve()):
+        with patch("api.routes._ask_contexto._retrieve_docs", return_value=_one_doc_retrieve()):
             with patch("llm.client.stream_llm_response", _fake_stream):
                 resp = ask_client.post(
                     "/api/v1/ask",
@@ -434,7 +434,7 @@ class TestAskStreaming:
             received.append(filtros)
             return []
 
-        with patch("api.routes.ask._retrieve_docs", _capture_retrieve):
+        with patch("api.routes._ask_contexto._retrieve_docs", _capture_retrieve):
             resp = ask_client.post(
                 "/api/v1/ask",
                 json={"question": "SAP S/4HANA Oracle", "tecnologia": "SAP"},
@@ -462,7 +462,7 @@ class TestAskMessages:
             {"role": "user", "content": "Resume los criterios de adjudicación"},
             {"role": "assistant", "content": "Los criterios son precio y plazo."},
         ]
-        with patch("api.routes.ask._retrieve_docs", return_value=_one_doc_retrieve()):
+        with patch("api.routes._ask_contexto._retrieve_docs", return_value=_one_doc_retrieve()):
             with patch("llm.client.stream_llm_response", _capture_llm):
                 resp = ask_client.post(
                     "/api/v1/ask",
@@ -551,7 +551,7 @@ class TestAskLicitacionContext:
             return []
 
         with patch("services.rag.context.build_licitacion_context", return_value=_fake_ctx()):
-            with patch("api.routes.ask._retrieve_docs", _spy_retrieve):
+            with patch("api.routes._ask_contexto._retrieve_docs", _spy_retrieve):
                 with patch("llm.client.stream_llm_response", _capture_llm):
                     resp = ask_client.post(
                         "/api/v1/ask",
@@ -593,7 +593,7 @@ class TestAskLicitacionContext:
             yield "ok"
 
         with patch("services.rag.context.build_licitacion_context", return_value=None):
-            with patch("api.routes.ask._retrieve_docs", return_value=_one_doc_retrieve()):
+            with patch("api.routes._ask_contexto._retrieve_docs", return_value=_one_doc_retrieve()):
                 with patch("llm.client.stream_llm_response", _capture_llm):
                     resp = ask_client.post(
                         "/api/v1/ask",
@@ -823,7 +823,7 @@ class TestAskMetaEvent:
     def test_ask_meta_reports_general_context(self, ask_client):
         import json as _json
 
-        with patch("api.routes.ask._retrieve_docs", _one_doc_retrieve):
+        with patch("api.routes._ask_contexto._retrieve_docs", _one_doc_retrieve):
             with patch("llm.client.stream_llm_response", _fake_stream):
                 resp = ask_client.post(
                     "/api/v1/ask", json={"question": "¿Qué licitaciones SAP hay?"}
@@ -845,9 +845,9 @@ class TestAskMetaEvent:
         pregunta», y esa respuesta sin contexto no entra en la caché."""
         import json as _json
 
-        from api.routes.ask import _RecuperacionFallida
+        from api.routes._ask_contexto import _RecuperacionFallida
 
-        with patch("api.routes.ask._retrieve_docs", side_effect=_RecuperacionFallida):
+        with patch("api.routes._ask_contexto._retrieve_docs", side_effect=_RecuperacionFallida):
             with patch("llm.client.stream_llm_response", _fake_stream):
                 with patch("shared.cache.aget_cache") as aget_cache:
                     resp = ask_client.post(
@@ -868,7 +868,7 @@ class TestAskMetaEvent:
         import json as _json
 
         with patch("services.rag.context.build_licitacion_context", return_value=None):
-            with patch("api.routes.ask._retrieve_docs", _one_doc_retrieve):
+            with patch("api.routes._ask_contexto._retrieve_docs", _one_doc_retrieve):
                 with patch("llm.client.stream_llm_response", _fake_stream):
                     resp = ask_client.post(
                         "/api/v1/ask",
@@ -923,7 +923,7 @@ class TestStreamSseParada:
         return _factory
 
     def test_timeout_no_arranca_mas_llamadas_al_proveedor(self, monkeypatch):
-        from api.routes.ask import _stream_sse
+        from api.routes._ask_sse import _stream_sse
         from config import settings
 
         monkeypatch.setattr(settings, "ASK_LLM_TIMEOUT_SECONDS", 0.2, raising=False)
@@ -962,7 +962,7 @@ class TestStreamSseParada:
         assert llamadas == ["gpt-6-luna"]
 
     def test_desconexion_a_mitad_cierra_el_stream_del_proveedor(self, monkeypatch):
-        from api.routes.ask import _stream_sse
+        from api.routes._ask_sse import _stream_sse
 
         monkeypatch.setenv("OPENAI_API_KEY", "sk-test")  # pragma: allowlist secret
         hilo_terminado = threading.Event()

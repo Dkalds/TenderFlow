@@ -15,11 +15,8 @@ from unittest.mock import patch
 import pytest
 from pydantic import ValidationError
 
-from api.routes.ask import (
-    AskRequest,
-    _prepare_ask_context,
-    _presupuesto_por_expediente,
-)
+from api.routes._ask_contexto import _prepare_ask_context, _presupuesto_por_expediente
+from api.routes._ask_schemas import AskRequest
 from llm.prompts import (
     build_context_block,
     build_system_prompt,
@@ -129,7 +126,7 @@ class TestContexto:
         req = AskRequest(question="¿plazo?", ids_externos=["A", "B"])
         with (
             patch("services.rag.context.build_licitacion_context", return_value=None),
-            patch("api.routes.ask._retrieve_docs", return_value=[]),
+            patch("api.routes._ask_contexto._retrieve_docs", return_value=[]),
         ):
             docs, mode, declarados, _fallida = _prepare_ask_context(req)
 

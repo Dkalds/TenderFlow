@@ -1,10 +1,12 @@
 "use client";
 
+import * as React from "react";
 import { BarraPct } from "@/components/console/dibujos";
-import { PanelEmpty, claseContador } from "@/components/console/panel";
+import { PanelEmpty } from "@/components/console/panel";
 import { PursuitCard } from "@/components/pursuits/pursuit-card";
+import { Pista } from "@/components/ui/pista";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn, formatCompactCurrency, formatNumber } from "@/lib/utils";
+import { cn, EMPTY, formatCompactCurrency, formatNumber } from "@/lib/utils";
 import { esTerminal, type Pursuit } from "@/hooks/use-pursuits";
 import type { EtiquetaAplicada } from "@/hooks/use-etiquetas";
 import { agruparPorExpediente, type Fase, type FaseKey, type ImporteFase } from "../_lib/fases";
@@ -18,6 +20,14 @@ import { MoverMenu } from "./mover-menu";
  * llega sumado de `/pursuits/metrics` (`oportunidades_por_estado`) y nunca se
  * suma de las tarjetas: el listado viene paginado. Con filtros no se pinta,
  * porque esa cifra es la de toda la organización y no la de lo que se ve.
+ *
+ * En escritorio la cabecera cabe en una línea y la descripción de la fase queda
+ * de pista. En móvil el nombre y el recuento ya van en el selector de fase, así
+ * que ahí lo que se lee es la descripción.
+ *
+ * `plegada` deja la columna en un carril estrecho, que sigue siendo zona de
+ * soltado. Solo existe desde `md`: en móvil se ve una fase cada vez y no hay
+ * nada que ahorrar.
  *
  * `aceptaSoltar` lo decide el flujo (`_lib/flujo.ts`) para la tarjeta que se
  * arrastra. Una columna que no la acepta no llama a `preventDefault`, y el
@@ -34,6 +44,9 @@ export function TableroColumna({
   activa,
   aceptaSoltar,
   arrastrandoId,
+  elegidaEnMovil,
+  plegada = false,
+  onPlegar,
   onSobrevolar,
   onSalir,
   onSoltarEnColumna,
@@ -50,6 +63,11 @@ export function TableroColumna({
   activa: boolean;
   aceptaSoltar: boolean;
   arrastrandoId: number | null;
+  /** En móvil solo se pinta la fase que marca el selector. */
+  elegidaEnMovil: boolean;
+  plegada?: boolean;
+  /** Sin él, la columna no se pliega. */
+  onPlegar?: (plegada: boolean) => void;
   onSobrevolar: () => void;
   onSalir: () => void;
   onSoltarEnColumna: () => void;
@@ -77,62 +95,95 @@ export function TableroColumna({
 
   const arrastrandoAjena = arrastrandoId != null && !aceptaSoltar;
 
-  return (
+  const refCarril = React.useRef<HTMLButtonElement>(null);
+  const refPlegar = React.useRef<HTMLButtonElement>(null);
+  // Al plegar o desplegar desaparece el botón pulsado: el foco pasa al que
+  // deshace lo mismo, no al principio de la página.
+  const plegar = (siguiente: boolean) => {
+    onPlegar?.(siguiente);
+    queueMicrotask(() => (siguiente ? refCarril : refPlegar).current?.focus());
+  };
+
+  const zona = {
+    onDragOver: (event: React.DragEvent) => {
+      // Sin `preventDefault` el navegador no considera la zona soltable y
+      // el `drop` no llega nunca: es justo lo que se quiere donde el flujo
+      // no deja llevar la tarjeta.
+      if (!aceptaSoltar) return;
+      event.preventDefault();
+      onSobrevolar();
+    },
+    onDragLeave: (event: React.DragEvent) => {
+      // `dragleave` también salta al pasar de la zona a una tarjeta suya:
+      // eso no es salir, y apagar la columna para volver a encenderla en el
+      // siguiente `dragover` hacía parpadear el resalte y re-renderizaba el
+      // tablero entero en cada cruce.
+      const destino = event.relatedTarget;
+      if (destino instanceof Node && event.currentTarget.contains(destino)) return;
+      onSalir();
+    },
+    onDrop: (event: React.DragEvent) => {
+      event.preventDefault();
+      if (aceptaSoltar) onSoltarEnColumna();
+    },
+  };
+
+  const superficie = cn(
+    "transition-[background-color,opacity] duration-150 ease-out",
+    activa ? "bg-primary-hover" : "bg-background",
+    arrastrandoAjena && "opacity-55",
+  );
+
+  const columna = (
     <section
       aria-label={fase.titulo}
       className={cn(
-        "flex min-h-0 min-w-0 flex-col transition-[background-color,opacity] duration-150 ease-out",
-        activa ? "bg-primary-hover" : "bg-background",
-        arrastrandoAjena && "opacity-55",
+        "flex min-h-0 min-w-0 flex-1 flex-col md:min-w-52",
+        superficie,
+        !elegidaEnMovil && "max-md:hidden",
+        plegada && "md:hidden",
       )}
     >
-      <div className="flex-none px-3 pt-2.5">
-        <div className="flex items-center gap-1.5">
-          <h2 className="text-tf-meta font-semibold">{fase.titulo}</h2>
+      <div className="flex-none px-3 pt-2.5 pb-2">
+        <div className="text-tf-meta flex items-baseline gap-1.5">
+          <Pista contenido={fase.descripcion}>
+            <h2 className="min-w-0 truncate font-semibold max-md:sr-only">{fase.titulo}</h2>
+          </Pista>
+          <span className="text-muted-foreground tf-tnum max-md:hidden">{cargando ? null : items.length}</span>
+          <p className="text-muted-foreground md:sr-only">{fase.descripcion}</p>
           <div className="flex-1" />
-          <span className={cn(claseContador(items.length > 0), "py-0.5")}>{items.length}</span>
-        </div>
-        <p className="text-muted-foreground text-tf-micro mt-1 md:min-h-[28px]">{fase.descripcion}</p>
-        {/* La fila existe aunque la fase no tenga cifra: si no, las tarjetas de
-            esa columna empezarían más arriba que las de al lado. */}
-        <div className={cn("mt-1.5 mb-2 md:min-h-[24px]", !importe && "max-md:hidden")}>
           {importe ? (
-            <>
-              <p className="tf-tnum text-tf-micro mb-1 flex items-baseline gap-1">
-                <span className="font-semibold">{formatCompactCurrency(importe.valor)}</span>
-                <span className="text-muted-foreground truncate">
-                  en licitación{importe.sinImporte > 0 && `, ${formatNumber(importe.sinImporte)} sin importe`}
-                </span>
+            <Pista contenido={detalleImporte(importe)}>
+              <p className="text-muted-foreground tf-tnum flex-none font-medium">
+                {importe.valor > 0 ? formatCompactCurrency(importe.valor) : EMPTY}
+                <span className="sr-only"> {detalleImporte(importe)}</span>
               </p>
-              <BarraPct pct={importe.pct} className="h-1" />
-            </>
+            </Pista>
           ) : null}
+          {onPlegar ? (
+            <button
+              ref={refPlegar}
+              type="button"
+              aria-expanded="true"
+              aria-label={`Plegar ${fase.titulo}`}
+              onClick={() => plegar(true)}
+              className="tf-pressable diana-tactil text-primary -my-1 min-h-6 flex-none font-semibold hover:underline max-md:hidden"
+            >
+              Plegar
+            </button>
+          ) : null}
+        </div>
+        {/* El hueco existe aunque la fase no tenga cifra: si no, las tarjetas de
+            esa columna empezarían más arriba que las de al lado. */}
+        <div className="mt-1.5 h-1 max-md:hidden">
+          {importe ? <BarraPct pct={importe.pct} className="block h-1" /> : null}
         </div>
       </div>
 
-      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- zona de soltado: arrastrar es un atajo de puntero sobre una acción que el teclado ya tiene entera en el menú «Mover a» de cada tarjeta, así que la zona no necesita rol ni foco propios */}
+      {/* Zona de soltado sin rol ni foco: arrastrar es un atajo de puntero sobre
+          lo que el teclado ya tiene entero en el menú «Mover a» de cada tarjeta. */}
       <div
-        onDragOver={(event) => {
-          // Sin `preventDefault` el navegador no considera la zona soltable y
-          // el `drop` no llega nunca: es justo lo que se quiere donde el flujo
-          // no deja llevar la tarjeta.
-          if (!aceptaSoltar) return;
-          event.preventDefault();
-          onSobrevolar();
-        }}
-        onDragLeave={(event) => {
-          // `dragleave` también salta al pasar de la zona a una tarjeta suya:
-          // eso no es salir, y apagar la columna para volver a encenderla en el
-          // siguiente `dragover` hacía parpadear el resalte y re-renderizaba el
-          // tablero entero en cada cruce.
-          const destino = event.relatedTarget;
-          if (destino instanceof Node && event.currentTarget.contains(destino)) return;
-          onSalir();
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          if (aceptaSoltar) onSoltarEnColumna();
-        }}
+        {...zona}
         className={cn(
           "relative flex min-h-0 flex-1 flex-col gap-2 border-t px-2.5 py-2.5 md:overflow-y-auto",
           activa ? "border-primary-line-strong" : "border-divider-subtle",
@@ -169,4 +220,30 @@ export function TableroColumna({
       </div>
     </section>
   );
+
+  if (!plegada) return columna;
+  return (
+    <>
+      <button
+        ref={refCarril}
+        type="button"
+        aria-expanded="false"
+        aria-label={cargando ? fase.titulo : `${fase.titulo}, ${formatNumber(items.length)}`}
+        onClick={() => plegar(false)}
+        {...zona}
+        className={cn(
+          superficie,
+          "text-tf-meta text-muted-foreground hover:text-foreground flex w-11 flex-none flex-col items-center gap-2 py-2.5 font-semibold max-md:hidden",
+        )}
+      >
+        <span className="tf-tnum">{cargando ? null : items.length}</span>
+        <span className="[writing-mode:vertical-rl]">{fase.titulo}</span>
+      </button>
+      {columna}
+    </>
+  );
+}
+
+function detalleImporte({ sinImporte }: ImporteFase): string {
+  return `en licitación${sinImporte > 0 ? `, ${formatNumber(sinImporte)} sin importe` : ""}`;
 }

@@ -101,7 +101,7 @@ def test_el_servicio_resuelve_la_organizacion_y_pasa_los_filtros(
 
 
 def test_la_ruta_devuelve_el_csv_y_audita_formato_crm() -> None:
-    import api.routes.exports as exports_mod
+    import api.routes._exports_tablero as exports_mod
 
     auditado: dict[str, Any] = {}
 
@@ -133,7 +133,7 @@ def test_la_ruta_devuelve_el_csv_y_audita_formato_crm() -> None:
 def test_sin_membresia_es_un_403() -> None:
     from fastapi import HTTPException
 
-    import api.routes.exports as exports_mod
+    import api.routes._exports_tablero as exports_mod
     from services.organizations import OrganizationAccessError
 
     with (

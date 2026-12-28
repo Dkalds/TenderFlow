@@ -63,7 +63,7 @@ DIAS_MAXIMOS = 14
 
 #: Los nombres de fase de `statusCopy` (`web/src/components/pursuits/pursuit-presenters.tsx`):
 #: la línea se compone aquí y la web la pinta tal cual. También los lee el PDF de
-#: la oportunidad (`services/pursuits.py`).
+#: la oportunidad (`services/pursuits_ficha.py`).
 NOMBRE_FASE: dict[str, str] = {
     "identified": "Identificada",
     "qualifying": "En cualificación",
