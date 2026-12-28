@@ -473,11 +473,12 @@ class OverviewMixin:
         3,5 MB eso se derrama a disco.
 
         ``None`` cuando no hay ningún importe. El llamante debe tratarlo como
-        "sin umbral" y nunca como cero, que contaría todas las filas.
+        "sin umbral" y nunca como cero, que contaría todas las filas. Un 0 es
+        «no informado» y no entra en el percentil.
         """
         sql = (
             "SELECT percentile_cont(0.75) WITHIN GROUP (ORDER BY importe) "
-            "FROM licitaciones WHERE importe IS NOT NULL"
+            "FROM licitaciones WHERE importe > 0"
         )
         with _lectura(conn) as c:
             row = c.execute(sql).fetchone()
@@ -586,7 +587,7 @@ class OverviewMixin:
             "WITH filtered AS (SELECT importe, fecha_limite, fecha_publicacion, estado "
             "                  FROM licitaciones WHERE " + where + "), "
             "p75 AS (SELECT percentile_cont(0.75) WITHIN GROUP (ORDER BY importe) AS v "
-            "        FROM filtered WHERE importe IS NOT NULL) "
+            "        FROM filtered WHERE importe > 0) "
             "SELECT "
             "  COUNT(*) FILTER ("
             f"    WHERE {abierta} "

@@ -22,6 +22,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from db.database import connect
+from db.repositories.aggregates import AggregateRepository
 
 _HOY = "/api/v1/analytics/resumen/hoy"
 _TIMELINE = "/api/v1/analytics/resumen/timeline"
@@ -121,6 +122,17 @@ def test_hoy_publica_el_p75_del_ambito(client, auth, corpus):
     assert cuerpo["importe_p75"] == pytest.approx(225_000)
     # El umbral que publica es el que contó: abiertas, en plazo y ≥ 225k → Oracle.
     assert cuerpo["calientes"] == 1
+
+
+def test_hoy_el_p75_no_cuenta_los_importes_a_cero(client, auth, corpus):
+    """Un 0 es «no informado»: no baja el umbral ni con filtro ni sin él."""
+    for i in range(3):
+        _licitacion(f"AMB-CERO-{i}", titulo="Sin importe", estado="PUB", importe=0)
+    con_filtro = client.get(f"{_HOY}?ccaa=Madrid", headers=auth).json()
+    assert con_filtro["importe_p75"] == pytest.approx(225_000)
+    assert con_filtro["calientes"] == 1
+    assert client.get(_HOY, headers=auth).json()["importe_p75"] == pytest.approx(300_000)
+    assert AggregateRepository().importe_p75() == pytest.approx(300_000)
 
 
 def test_timeline_aplica_el_resto_del_ambito(client, auth, corpus):
