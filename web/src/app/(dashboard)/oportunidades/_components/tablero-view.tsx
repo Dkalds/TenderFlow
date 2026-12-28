@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Aviso, PanelEmpty, PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { useDebounce } from "@/hooks/use-debounce";
@@ -22,9 +22,10 @@ const DialogoCierre = dynamic(() => import("./dialogo-cierre").then((modulo) => 
 });
 import { TableroColumna } from "./tablero-columna";
 import { TableroMetricas } from "./tablero-metricas";
+import { TableroMovil } from "./tablero-movil";
 import { TableroVacio } from "./tablero-vacio";
 import { useTablero } from "../_hooks/use-tablero";
-import { FASES, faseDe, importesPorFase, type FaseKey } from "../_lib/fases";
+import { FASES, faseDe, importesPorFase, ordenarPorPlazo, type FaseKey } from "../_lib/fases";
 import { consultaDelTablero, hayFiltros, type FiltrosTablero } from "../_lib/filtros-tablero";
 import { bloqueoDeFase, resultadosPermitidos } from "../_lib/flujo";
 
@@ -59,9 +60,20 @@ import { bloqueoDeFase, resultadosPermitidos } from "../_lib/flujo";
  *
  * La unidad sigue siendo la **oportunidad**, no el expediente: un expediente
  * dividido en lotes puede tener una por lote, así que las columnas agrupan por
- * expediente y la tira declara su unidad de conteo.
+ * expediente.
+ *
+ * «Cerradas» empieza plegada: es historia, y su ancho lo aprovechan las fases
+ * en las que queda trabajo. En móvil se ve una fase cada vez (`TableroMovil`).
  */
-export default function TableroView({ filtros, onLimpiar }: { filtros: FiltrosTablero; onLimpiar: () => void }) {
+export default function TableroView({
+  filtros,
+  onCambiar,
+  onLimpiar,
+}: {
+  filtros: FiltrosTablero;
+  onCambiar: (cambio: Partial<FiltrosTablero>) => void;
+  onLimpiar: () => void;
+}) {
   // El texto espera a que se deje de escribir: cada tecla sería una consulta.
   const q = useDebounce(filtros.q, 300);
   const conFiltros = hayFiltros(filtros);
@@ -80,8 +92,19 @@ export default function TableroView({ filtros, onLimpiar }: { filtros: FiltrosTa
   const porFase = useMemo(() => {
     const reparto = new Map<FaseKey, Pursuit[]>(FASES.map((fase) => [fase.key, []]));
     for (const item of items) reparto.get(faseDe(estadoDe(item)))?.push(item);
+    for (const [fase, suyas] of reparto) if (fase !== "cerrada") reparto.set(fase, ordenarPorPlazo(suyas));
     return reparto;
   }, [items, estadoDe]);
+  const recuento = useMemo(
+    () => (pursuits.isPending ? null : new Map([...porFase].map(([fase, suyas]) => [fase, suyas.length]))),
+    [porFase, pursuits.isPending],
+  );
+
+  const [cerradasPlegadas, setCerradasPlegadas] = useState(true);
+  // Mientras no se elija, la primera fase que tenga algo: abrir en una vacía
+  // parecería un tablero vacío.
+  const [faseElegida, setFaseElegida] = useState<FaseKey | null>(null);
+  const faseEnMovil = faseElegida ?? FASES.find((fase) => porFase.get(fase.key)?.length)?.key ?? FASES[0].key;
 
   // Con filtros, el importe de la fase no sería el de las tarjetas que se ven.
   const estados = metrics.data?.oportunidades_por_estado;
@@ -93,10 +116,19 @@ export default function TableroView({ filtros, onLimpiar }: { filtros: FiltrosTa
 
   return (
     <>
-      {/* En móvil las fases van una debajo de otra y se desplaza el tablero
-          entero; desde `md` cada columna tiene su propio desplazamiento. */}
+      {/* En móvil se desplaza el tablero entero, con el selector de fase fijo
+          arriba; desde `md` cada columna tiene su propio desplazamiento. */}
       <div className="flex h-full min-h-0 flex-col max-md:overflow-y-auto">
         <TableroMetricas metrics={metrics.data} cargando={metrics.isPending} />
+        {!pursuits.error && (!sinResultados || conFiltros) ? (
+          <TableroMovil
+            elegida={faseEnMovil}
+            onElegir={setFaseElegida}
+            recuento={recuento}
+            filtros={filtros}
+            onCambiar={onCambiar}
+          />
+        ) : null}
 
         {pursuits.error ? (
           <div className="grid flex-1 place-items-center p-10">
@@ -122,8 +154,16 @@ export default function TableroView({ filtros, onLimpiar }: { filtros: FiltrosTa
           <TableroVacio />
         ) : (
           <>
-            <AvisoDelTablero filtros={filtros} total={total} cargadas={items.length} cargando={pursuits.isPending} />
-            <div className="bg-divider grid grid-cols-1 gap-px max-md:flex-none md:min-h-0 md:flex-1 md:grid-cols-3 xl:grid-cols-6">
+            <AvisoDelTablero
+              filtros={filtros}
+              total={total}
+              cargadas={items.length}
+              cargando={pursuits.isPending}
+              onLimpiar={onLimpiar}
+            />
+            {/* Donde las columnas no caben a su ancho mínimo, el tablero se
+                desplaza en horizontal en vez de partirse en dos filas. */}
+            <div className="bg-divider flex gap-px max-md:flex-none md:min-h-0 md:flex-1 md:overflow-x-auto">
               {FASES.map((fase) => (
                 <TableroColumna
                   key={fase.key}
@@ -135,6 +175,9 @@ export default function TableroView({ filtros, onLimpiar }: { filtros: FiltrosTa
                   activa={tablero.columnaActiva === fase.key}
                   aceptaSoltar={arrastrada == null || bloqueoDeFase(arrastrada, fase.key) === null}
                   arrastrandoId={tablero.arrastrandoId}
+                  elegidaEnMovil={faseEnMovil === fase.key}
+                  plegada={fase.key === "cerrada" && cerradasPlegadas}
+                  onPlegar={fase.key === "cerrada" ? setCerradasPlegadas : undefined}
                   onSobrevolar={() => tablero.sobrevolar(fase.key)}
                   onSalir={() => tablero.salirDe(fase.key)}
                   onSoltarEnColumna={() => {
@@ -175,17 +218,34 @@ function AvisoDelTablero({
   total,
   cargadas,
   cargando,
+  onLimpiar,
 }: {
   filtros: FiltrosTablero;
   total: number;
   cargadas: number;
   cargando: boolean;
+  onLimpiar: () => void;
 }) {
   if (cargando) return null;
   const parcial = total > cargadas;
   if (!hayFiltros(filtros) && !parcial) return null;
   return (
-    <Aviso tone={parcial ? "warning" : "info"} variant="banda" className="flex-none">
+    <Aviso
+      tone={parcial ? "warning" : "info"}
+      variant="banda"
+      className="flex-none"
+      action={
+        hayFiltros(filtros) ? (
+          <button
+            type="button"
+            onClick={onLimpiar}
+            className="tf-pressable diana-tactil text-primary font-semibold hover:underline"
+          >
+            Quitar filtros
+          </button>
+        ) : undefined
+      }
+    >
       {hayFiltros(filtros)
         ? `${formatNumber(total)} ${total === 1 ? "oportunidad casa" : "oportunidades casan"} con los filtros; la tira de arriba es de toda la organización.`
         : `Hay ${formatNumber(total)} oportunidades.`}

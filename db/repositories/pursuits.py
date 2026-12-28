@@ -27,6 +27,14 @@ from shared.events import (
     payload_creacion_pursuit,
 )
 
+# Importe de una oportunidad: por lote, el de su lote. El del expediente se
+# sumaría una vez por cada uno. Si el pliego ya no publica el lote, no hay
+# importe. Va con ``_LOTE_DEL_PURSUIT_JOIN``.
+_IMPORTE_DEL_PURSUIT_SQL = "CASE WHEN p.lote_numero IS NULL THEN l.importe ELSE lo.importe END"
+_LOTE_DEL_PURSUIT_JOIN = (
+    "LEFT JOIN lotes lo ON lo.licitacion_id = p.licitacion_id AND lo.numero = p.lote_numero "
+)
+
 # El LEFT JOIN contra ``lotes`` va por la clave de negocio ``(licitacion_id,
 # numero)`` y no por un id guardado: hasta 2026-10 ``db/upsert.py::replace_lotes``
 # borraba y reinsertaba los lotes en cada re-ingesta, así que solo el número
@@ -40,7 +48,7 @@ _PURSUIT_SELECT = (
     # F4.4: el órgano es lo que da la fecha prevista de adjudicación
     # (su lead-time mediano). Viene en la misma consulta porque el
     # tablero necesita el de todas las filas de la página a la vez.
-    "l.organo_contratacion AS tender_organo, "
+    "l.organo_contratacion AS tender_organo, " + _IMPORTE_DEL_PURSUIT_SQL + " AS tender_importe, "
     "p.responsible_user_id, u.display_name AS responsible_name, "
     "p.status, p.decision, p.decision_reason, p.offer_price_eur, "
     "p.outcome, p.awarded_amount_eur, p.outcome_reason, p.outcome_reason_code, "
@@ -53,9 +61,8 @@ _PURSUIT_SELECT = (
     " WHERE c.pursuit_id = p.id AND c.deleted_at IS NULL) AS comments_count "
     "FROM pursuits p "
     "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
-    "LEFT JOIN lotes lo ON lo.licitacion_id = p.licitacion_id "
-    "AND lo.numero = p.lote_numero "
-    "LEFT JOIN users u ON u.id = p.responsible_user_id "
+    + _LOTE_DEL_PURSUIT_JOIN
+    + "LEFT JOIN users u ON u.id = p.responsible_user_id "
 )
 
 _UPDATABLE_COLUMNS = frozenset(
@@ -105,14 +112,6 @@ _ADJUDICACION_DEL_PURSUIT_SQL = (
     "AND (p.lote_numero IS NULL OR EXISTS (SELECT 1 FROM lotes la "
     "     WHERE la.id = a.lote_id AND la.licitacion_id = p.licitacion_id "
     "       AND la.numero = p.lote_numero))"
-)
-
-# Importe de una oportunidad: por lote, el de su lote. El del expediente se
-# sumaría una vez por cada uno. Si el pliego ya no publica el lote, no hay
-# importe. Va con ``_LOTE_DEL_PURSUIT_JOIN``.
-_IMPORTE_DEL_PURSUIT_SQL = "CASE WHEN p.lote_numero IS NULL THEN l.importe ELSE lo.importe END"
-_LOTE_DEL_PURSUIT_JOIN = (
-    "LEFT JOIN lotes lo ON lo.licitacion_id = p.licitacion_id AND lo.numero = p.lote_numero "
 )
 
 # Lo que se compara con el precio ofertado para sacar una baja: como el importe,
@@ -168,6 +167,7 @@ class PursuitRow(TypedDict):
     tender_title: str
     tender_deadline: str | None
     tender_organo: str | None
+    tender_importe: float | None
     responsible_user_id: int | None
     responsible_name: str | None
     status: str

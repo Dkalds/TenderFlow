@@ -340,6 +340,11 @@ class PursuitSummary(BaseModel):
     #: `expected_award`: sin él la consola no puede explicar por qué la fecha
     #: prevista es esa ni enlazar a la cuenta.
     tender_organo: str | None = None
+    #: Campo ADITIVO. Importe de licitación del expediente o, si se persigue un
+    #: lote, el del lote (`None` si no se publicó). Es el mismo que suman las
+    #: métricas del pipeline cuando no hay oferta; la base la dice el expediente
+    #: en su `importe_tipo` (ADR-032).
+    tender_importe: float | None = None
     #: Campo ADITIVO (F4.4). `None` = sin estimación, y la UI lo dice; nunca se
     #: rellena con una fecha de menor calidad. Ver `services/analytics/
     #: lead_time.py` para por qué el mínimo de expedientes no es negociable.

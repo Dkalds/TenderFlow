@@ -59,6 +59,27 @@ export function daysUntil(value: string | null | undefined, ahora: number = Date
   return `${difference} d para cierre`;
 }
 
+/**
+ * El plazo en la tarjeta del tablero, donde es lo primero que se lee: una frase
+ * entera, sin abreviar. `daysUntil` es la forma corta de tablas y fichas.
+ */
+export function plazoEnFrase(dias: number): string {
+  if (dias < -1) return `Venció hace ${-dias} días`;
+  if (dias === -1) return "Venció ayer";
+  if (dias === 0) return "Cierra hoy";
+  if (dias === 1) return "Cierra mañana";
+  return `Cierra en ${dias} días`;
+}
+
+/** Cuándo toca la próxima acción, para leerse detrás de ella: «Convocar comité · mañana». */
+export function cuandoToca(dias: number): string {
+  if (dias < -1) return `hace ${-dias} días`;
+  if (dias === -1) return "ayer";
+  if (dias === 0) return "hoy";
+  if (dias === 1) return "mañana";
+  return `en ${dias} días`;
+}
+
 export function PursuitStatusBadge({ status }: { status: PursuitStatus }) {
   const variant =
     status === "won"
@@ -112,19 +133,13 @@ export type BandaPlazo = "pasado" | "critico" | "alto" | "medio" | "holgado";
 /**
  * Clases estáticas por banda. El JIT de Tailwind no ve una clase compuesta en
  * tiempo de ejecución, así que la tabla se escribe entera aunque se repita.
- *
- * `barra` es un `fill-*` y no un `bg-*`: la barra de la tarjeta es un `<rect>`
- * de SVG, para que su ancho sea un atributo y no un estilo inline (C2.8).
  */
-const PLAZO_CLASES: Record<BandaPlazo, { texto: string; barra: string }> = {
-  pasado: { texto: "text-muted-foreground", barra: "fill-muted-foreground/40" },
-  critico: {
-    texto: "text-[hsl(var(--urgency-critical))]",
-    barra: "fill-[hsl(var(--urgency-critical))]",
-  },
-  alto: { texto: "text-[hsl(var(--urgency-high))]", barra: "fill-[hsl(var(--urgency-high))]" },
-  medio: { texto: "text-[hsl(var(--urgency-medium))]", barra: "fill-[hsl(var(--urgency-medium))]" },
-  holgado: { texto: "text-[hsl(var(--urgency-low))]", barra: "fill-[hsl(var(--urgency-low))]" },
+const PLAZO_CLASES: Record<BandaPlazo, { texto: string }> = {
+  pasado: { texto: "text-muted-foreground" },
+  critico: { texto: "text-[hsl(var(--urgency-critical))]" },
+  alto: { texto: "text-[hsl(var(--urgency-high))]" },
+  medio: { texto: "text-[hsl(var(--urgency-medium))]" },
+  holgado: { texto: "text-[hsl(var(--urgency-low))]" },
 };
 
 export interface PlazoVisual {
@@ -133,7 +148,7 @@ export interface PlazoVisual {
   /** Relleno de la barra, 0–100: cuanto más cerca el plazo, más llena. */
   pct: number;
   texto: string;
-  clases: { texto: string; barra: string };
+  clases: { texto: string };
 }
 
 /**

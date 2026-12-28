@@ -103,9 +103,20 @@ export interface GrupoExpediente {
 }
 
 /**
+ * Las tarjetas de una fase abierta por su plazo de presentación: lo que vence
+ * antes, arriba, y lo que no tiene fecha, al final. El listado llega por
+ * actividad reciente, que empuja abajo justo lo que nadie ha tocado. Las
+ * cerradas se quedan así: ahí lo último es lo que se busca.
+ */
+export function ordenarPorPlazo(items: Pursuit[]): Pursuit[] {
+  const plazo = (item: Pursuit) => (item.tender_deadline ? Date.parse(item.tender_deadline) : Infinity);
+  // Dos sin fecha restarían Infinity - Infinity = NaN: la comparación va aparte.
+  return [...items].sort((a, b) => (plazo(a) === plazo(b) ? 0 : plazo(a) - plazo(b)));
+}
+
+/**
  * Agrupa las tarjetas de una columna por expediente, conservando el orden en
- * que llegaron: el backend ya ordena por `updated_at`, y reordenar aquí sería
- * fabricar un criterio que el listado no dio.
+ * que llegaron: el grupo se queda en el sitio de su primera tarjeta.
  */
 export function agruparPorExpediente(items: Pursuit[]): GrupoExpediente[] {
   const grupos = new Map<string, GrupoExpediente>();

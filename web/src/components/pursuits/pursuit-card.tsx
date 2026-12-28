@@ -1,38 +1,41 @@
 "use client";
 
 import Link from "next/link";
-import { Landmark } from "lucide-react";
 import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
 import { PursuitCommentsButton } from "@/components/pursuits/pursuit-comments";
 import {
   PursuitLoteBadge,
   PursuitStatusBadge,
+  cuandoToca,
   iniciales,
   loteEtiqueta,
+  plazoEnFrase,
   plazoVisual,
 } from "@/components/pursuits/pursuit-presenters";
+import { Badge } from "@/components/ui/badge";
+import { Pista } from "@/components/ui/pista";
+import { adjudicacionEnLinea } from "@/lib/adjudicacion-prevista";
 import { etiquetaMotivo } from "@/lib/motivos-perdida";
-import { cn, formatCompactCurrency } from "@/lib/utils";
+import { cn, formatCompactCurrency, formatDate } from "@/lib/utils";
 import type { EtiquetaAplicada } from "@/hooks/use-etiquetas";
 import { esTerminal, type Pursuit } from "@/hooks/use-pursuits";
 
 /**
  * La tarjeta del tablero.
  *
- * Tres decisiones que conviene no deshacer sin motivo:
+ * Cuatro decisiones que conviene no deshacer sin motivo:
  *
- * 1. **No hay acento decorativo.** La versión anterior llevaba un filo naranja
- *    de 4px en el borde izquierdo de *todas* las tarjetas, así que no
- *    distinguía ninguna. El único color de la tarjeta es informativo: la banda
- *    del plazo, que sale de la rampa `--urgency-*`, y el ámbar del importe que
- *    falta. Una tarjeta roja es una tarjeta que vence.
- * 2. **El importe manda.** Es el dato que se compara entre tarjetas de una
- *    columna y el que suma la cabecera, así que va grande y con cifras
- *    tabulares (sans: la mono es para identificadores).
- *    Sin `offer_price_eur` la tarjeta lo dice en ámbar en vez de callarlo: esa
- *    oportunidad queda fuera del valor del pipeline y el usuario tiene que
- *    poder verlo desde el tablero.
- * 3. **El estado no se repite.** Lo dice la columna. El badge sólo aparece en
+ * 1. **El plazo abre la tarjeta.** Es lo que ordena la columna y lo que decide
+ *    qué se atiende hoy; al pie, detrás de una barra, había que buscarlo.
+ *    Entregada la oferta deja de contar: en su sitio va cuándo se espera la
+ *    adjudicación.
+ * 2. **El color es solo informativo.** Lo llevan la banda del plazo, que sale
+ *    de la rampa `--urgency-*`, y la próxima acción que vence. Una tarjeta con
+ *    rojo es una tarjeta que vence: ni el avatar ni el importe se tiñen.
+ * 3. **El importe dice qué es.** Con oferta, la oferta; sin ella, el de
+ *    licitación, que es el que suman las métricas del pipeline. Solo si tampoco
+ *    se publicó se dice que falta.
+ * 4. **El estado no se repite.** Lo dice la columna. El badge sólo aparece en
  *    «Cerradas», donde tres resultados distintos comparten columna.
  *
  * `enExpediente` lo pone el tablero cuando la tarjeta ya va debajo de la
@@ -62,22 +65,8 @@ export function PursuitCard({
   onArrastrar?: (pursuit: Pursuit) => void;
   onSoltar?: () => void;
 }) {
-  const cerrada = esTerminal(pursuit.status);
-  // Cerrada, el plazo de presentación ya no pide nada.
-  const plazo = cerrada ? null : plazoVisual(pursuit.tender_deadline);
   const lote = loteEtiqueta(pursuit);
   const titulo = enExpediente && lote ? lote : (pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`);
-  const sinImporte = pursuit.offer_price_eur == null;
-  const importe = cerrada ? pursuit.awarded_amount_eur : pursuit.offer_price_eur;
-  // En una perdida o retirada lo que se busca es la causa, no «— adjudicado».
-  const motivo =
-    cerrada && importe == null
-      ? pursuit.outcome_reason_code
-        ? etiquetaMotivo(pursuit.outcome_reason_code)
-        : pursuit.status === "won"
-          ? "Sin importe"
-          : "Sin motivo"
-      : null;
 
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- los manejadores son los del arrastre, un atajo de puntero: el teclado mueve la tarjeta por el menú que llega en `acciones`, y el enlace del título la abre
@@ -100,47 +89,28 @@ export function PursuitCard({
         arrastrando && "opacity-45",
       )}
     >
-      <div className="flex items-start gap-1.5">
+      <div className="flex min-h-5 items-start justify-between gap-1.5">
+        <PrimeraLinea pursuit={pursuit} />
+        {acciones ? <div className="-mt-0.5 -mr-1 flex-none">{acciones}</div> : null}
+      </div>
+
+      <Pista contenido={titulo}>
         <Link
           href={`/oportunidades/${pursuit.id}`}
-          className="hover:text-primary text-tf-body min-w-0 flex-1 leading-snug font-semibold hover:underline"
+          className="hover:text-primary text-tf-body line-clamp-3 leading-snug font-semibold hover:underline"
         >
           {titulo}
         </Link>
-        {cerrada ? <PursuitStatusBadge status={pursuit.status} /> : null}
-        {acciones}
-      </div>
+      </Pista>
 
       <div className="text-muted-foreground flex min-w-0 items-center gap-1.5">
-        <Landmark className="h-3 w-3 flex-none" aria-hidden="true" />
         <span className="text-tf-micro min-w-0 flex-1 truncate">
           {pursuit.tender_organo ?? `Referencia ${pursuit.licitacion_id}`}
         </span>
         {!enExpediente && lote ? <PursuitLoteBadge pursuit={pursuit} /> : null}
       </div>
 
-      {/* «Sin oferta» y no «Sin importe»: lo que falta es la oferta prevista,
-          y «Sin importe» es la cifra de la tira (licitación sin importe
-          publicado). A `tf-title` ocupa casi todo el ancho de una columna del
-          tablero en un portátil: el rótulo baja entero a la línea de abajo en
-          vez de partir las dos piezas por la mitad. */}
-      {motivo ? (
-        <p className="text-tf-body font-semibold">{motivo}</p>
-      ) : (
-        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
-          <span
-            className={cn(
-              "tf-tnum text-tf-title leading-none font-semibold whitespace-nowrap",
-              sinImporte && !cerrada && "text-warning",
-            )}
-          >
-            {sinImporte && !cerrada ? "Sin oferta" : formatCompactCurrency(importe)}
-          </span>
-          <span className="text-muted-foreground text-tf-micro font-medium whitespace-nowrap">
-            {sinImporte && !cerrada ? "a completar" : cerrada ? "adjudicado" : "oferta"}
-          </span>
-        </div>
-      )}
+      <Importe pursuit={pursuit} />
 
       {pursuit.next_action ? (
         <PursuitProximaAccion accion={pursuit.next_action} vence={pursuit.next_action_due} />
@@ -148,13 +118,11 @@ export function PursuitCard({
 
       <EtiquetaChips etiquetas={etiquetas} />
 
-      <div className="border-divider-subtle flex items-center gap-1.5 border-t pt-1.5">
+      <div className="flex items-center gap-1.5">
         <span
           className={cn(
-            "text-tf-micro grid h-5 w-5 flex-none place-items-center rounded-full font-semibold",
-            pursuit.responsible_name
-              ? "bg-primary-selected text-primary"
-              : "border-divider text-muted-foreground border border-dashed",
+            "text-tf-micro text-muted-foreground grid h-5 w-5 flex-none place-items-center rounded-full font-semibold",
+            pursuit.responsible_name ? "bg-muted" : "border-divider border border-dashed",
           )}
           aria-hidden="true"
         >
@@ -163,54 +131,92 @@ export function PursuitCard({
         <span className="text-muted-foreground text-tf-micro min-w-0 flex-1 truncate">
           {pursuit.responsible_name ?? "Sin responsable"}
         </span>
-        <PursuitCommentsButton pursuit={pursuit} />
-      </div>
-
-      {plazo ? (
-        <div>
-          <div className="mb-1 flex items-baseline justify-between gap-1.5">
-            <span className={cn("text-tf-micro font-semibold", plazo.clases.texto)}>{plazo.texto}</span>
-          </div>
-          {/* Decorativa: los días ya van en el texto de arriba, así que la barra
-              no añade nada que leer y sí ruido si se anuncia. Va en SVG, como la
-              del embudo: el ancho es un atributo, no un estilo inline (C2.8). */}
-          <div className="bg-divider-subtle h-[3px] overflow-hidden rounded-full" aria-hidden="true">
-            <svg className="h-full w-full" preserveAspectRatio="none" viewBox="0 0 100 1">
-              <rect className={plazo.clases.barra} height="1" width={plazo.pct} />
-            </svg>
-          </div>
+        <div className="-mr-1 flex-none">
+          <PursuitCommentsButton pursuit={pursuit} />
         </div>
-      ) : null}
+      </div>
     </article>
   );
 }
 
+/** Lo que apremia en cada fase: el plazo, la adjudicación que se espera o el resultado. */
+function PrimeraLinea({ pursuit }: { pursuit: Pursuit }) {
+  if (esTerminal(pursuit.status)) return <PursuitStatusBadge status={pursuit.status} />;
+
+  const neutra = "text-muted-foreground text-tf-micro pt-1 font-medium";
+  if (pursuit.status === "submitted") {
+    return (
+      <p className={neutra}>
+        {pursuit.expected_award
+          ? adjudicacionEnLinea(pursuit.expected_award)
+          : pursuit.submitted_at
+            ? `Entregada el ${formatDate(pursuit.submitted_at)}`
+            : "Entregada"}
+      </p>
+    );
+  }
+
+  const plazo = plazoVisual(pursuit.tender_deadline);
+  if (!plazo) return <p className={neutra}>Sin fecha límite</p>;
+  if (plazo.dias >= 0) {
+    return (
+      <p className={cn("tf-tnum text-tf-micro pt-1 font-semibold", plazo.clases.texto)}>{plazoEnFrase(plazo.dias)}</p>
+    );
+  }
+  return (
+    // En oscuro el rojo sobre su tinte baja de 4,5:1: borde y texto, como el
+    // `Badge` destructivo.
+    <Badge
+      size="sm"
+      className="tf-tnum border-transparent bg-[hsl(var(--urgency-critical)/0.1)] font-semibold text-[hsl(var(--urgency-critical))] dark:border-[hsl(var(--urgency-critical)/0.4)] dark:bg-transparent"
+    >
+      {plazoEnFrase(plazo.dias)}
+    </Badge>
+  );
+}
+
+function Importe({ pursuit }: { pursuit: Pursuit }) {
+  const cerrada = esTerminal(pursuit.status);
+  const importe = cerrada ? pursuit.awarded_amount_eur : (pursuit.offer_price_eur ?? pursuit.tender_importe);
+
+  if (importe == null) {
+    // En una perdida o retirada lo que se busca es la causa, no «— adjudicado».
+    if (!cerrada) return <p className="text-muted-foreground text-tf-meta">Sin importe publicado</p>;
+    const motivo = pursuit.outcome_reason_code
+      ? etiquetaMotivo(pursuit.outcome_reason_code)
+      : pursuit.status === "won"
+        ? "Sin importe"
+        : "Sin motivo";
+    return <p className="text-tf-body font-semibold">{motivo}</p>;
+  }
+
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-1.5">
+      <span className="tf-tnum text-tf-lede font-semibold whitespace-nowrap">{formatCompactCurrency(importe)}</span>
+      <span className="text-muted-foreground text-tf-micro whitespace-nowrap">
+        {cerrada ? "adjudicado" : pursuit.offer_price_eur != null ? "oferta" : "licitación"}
+      </span>
+    </div>
+  );
+}
+
 /**
- * `next_action` y `next_action_due` ya venían en el contrato y no se pintaban
- * en ninguna parte del tablero. Es el campo que convierte una columna en algo
- * que se puede trabajar por la mañana: qué toca hacer y cuándo vence.
+ * Qué toca hacer y cuándo. El texto va entero: cortado a media frase obligaba a
+ * abrir la ficha para saber lo único que la tarjeta pide hacer.
  */
 function PursuitProximaAccion({ accion, vence }: { accion: string; vence?: string | null }) {
   const plazo = plazoVisual(vence);
-  const urgente = plazo != null && plazo.dias <= 1;
   return (
-    <div className="bg-muted/55 flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1">
-      <span
-        className={cn(
-          "h-1.5 w-1.5 flex-none rounded-full",
-          urgente ? "bg-[hsl(var(--urgency-critical))]" : "bg-muted-foreground",
-        )}
-        aria-hidden="true"
-      />
-      <span className="text-tf-micro min-w-0 flex-1 truncate font-medium">{accion}</span>
+    <div className="border-divider-subtle text-tf-micro flex items-baseline gap-2 border-t pt-1.5">
+      <span className="min-w-0 flex-1 font-medium wrap-anywhere">{accion}</span>
       {plazo ? (
         <span
           className={cn(
-            "tf-tnum text-tf-micro flex-none font-semibold",
-            urgente ? "text-[hsl(var(--urgency-critical))]" : "text-muted-foreground",
+            "tf-tnum flex-none font-semibold",
+            plazo.dias <= 1 ? "text-[hsl(var(--urgency-critical))]" : "text-muted-foreground",
           )}
         >
-          {plazo.texto}
+          {cuandoToca(plazo.dias)}
         </span>
       ) : null}
     </div>

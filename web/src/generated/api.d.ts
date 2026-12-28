@@ -15553,6 +15553,8 @@ export interface components {
             submitted_at?: string | null;
             /** Tender Deadline */
             tender_deadline?: string | null;
+            /** Tender Importe */
+            tender_importe?: number | null;
             /** Tender Organo */
             tender_organo?: string | null;
             /** Tender Title */
@@ -15759,6 +15761,8 @@ export interface components {
             submitted_at?: string | null;
             /** Tender Deadline */
             tender_deadline?: string | null;
+            /** Tender Importe */
+            tender_importe?: number | null;
             /** Tender Organo */
             tender_organo?: string | null;
             /** Tender Title */

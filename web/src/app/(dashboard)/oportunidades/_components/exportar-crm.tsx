@@ -14,6 +14,7 @@ import * as React from "react";
 import { Download } from "lucide-react";
 import { organizacionResuelta, useActiveOrganizationId, type OrganizacionActiva } from "@/hooks/use-organization";
 import { Button } from "@/components/ui/button";
+import { Pista } from "@/components/ui/pista";
 import { triggerDownload } from "@/lib/export";
 
 export function urlExportCrm(organizationId: OrganizacionActiva): string {
@@ -37,19 +38,21 @@ export function ExportarCrm() {
   };
 
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      className="flex-none"
-      onClick={() => void exportar()}
-      // Hasta que no se sabe la organización, el botón no exporta: aquí el
-      // ámbito equivocado no es un parpadeo que se corrige solo, es un CSV que
-      // el usuario se lleva a su CRM. Son milisegundos al cargar la pantalla.
-      disabled={descargando || !organizacionResuelta(organizationId)}
-    >
-      <Download aria-hidden="true" />
-      {descargando ? "Exportando…" : "Exportar a CRM"}
-    </Button>
+    <Pista contenido="Exportar a CRM">
+      <Button
+        type="button"
+        variant="outline"
+        size="icon-sm"
+        className="diana-tactil flex-none"
+        aria-label={descargando ? "Exportando…" : "Exportar a CRM"}
+        onClick={() => void exportar()}
+        // Hasta que no se sabe la organización, el botón no exporta: aquí el
+        // ámbito equivocado no es un parpadeo que se corrige solo, es un CSV que
+        // el usuario se lleva a su CRM. Son milisegundos al cargar la pantalla.
+        disabled={descargando || !organizacionResuelta(organizationId)}
+      >
+        <Download aria-hidden="true" />
+      </Button>
+    </Pista>
   );
 }
