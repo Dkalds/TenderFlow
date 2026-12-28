@@ -17,6 +17,7 @@ from db.repositories.tecnologia_pliego import SENTINELS
 from db.sql_fragments import (
     TECHNOLOGY_OBSERVED_SQL,
     columna_nucleo_sql,
+    exclude_duplicados_presentacion_sql,
     fecha_valida_sql,
     importe_select_sql,
     importe_sql,
@@ -177,14 +178,15 @@ class ScoringMixin:
         calculada sobre un puñado de filas. No lo llames directamente desde el
         scoring; el llamante es ``services.analytics.scoring_signals``.
 
-        Sin más filtro que quitar los importes a 0, que son «no informado».
-        ``percentile_cont`` interpola linealmente, igual que ``Series.quantile``
-        por defecto.
+        Sin más filtro que quitar los importes a 0, que son «no informado», y
+        las republicaciones. ``percentile_cont`` interpola linealmente, igual
+        que ``Series.quantile`` por defecto.
         """
         sql = (
             "SELECT percentile_cont(0.10) WITHIN GROUP (ORDER BY importe), "
             "       percentile_cont(0.90) WITHIN GROUP (ORDER BY importe) "
-            "FROM licitaciones WHERE importe > 0"
+            "FROM licitaciones WHERE importe > 0 "
+            f"AND {exclude_duplicados_presentacion_sql('id_externo')}"
         )
         with connect_read() as c:
             row = c.execute(sql).fetchone()
@@ -200,10 +202,11 @@ class ScoringMixin:
     ) -> tuple[float, float, int]:
         """(P10, P90, nº de importes) sobre el universo puntuable.
 
-        El predicado es **el mismo** que el de ``scoring_candidates``: si uno
-        cambia, el otro también. Solo se añade ``importe > 0``: un 0 es «no
-        informado» y puntúa neutral, así que no describe el mercado. La dimensión ``importe`` del score normaliza
-        una oportunidad contra la distribución de este resultado, así que la
+        El predicado es **el mismo** que el de ``scoring_candidates``, también
+        sin las republicaciones (ADR-026 D23): si uno cambia, el otro también.
+        Solo se añade ``importe > 0``: un 0 es «no informado» y puntúa neutral,
+        así que no describe el mercado. La dimensión ``importe`` del score
+        normaliza una oportunidad contra la distribución de este resultado, así que la
         población de referencia tiene que ser aquella en la que esa oportunidad
         compite —el mercado abierto de hoy—, no la tabla entera: de sus
         1.640.915 filas (medido 2026-08-11) el 91% son avisos agregados de PSCP
@@ -228,7 +231,7 @@ class ScoringMixin:
             "FROM licitaciones "
             f"WHERE {abierta} "
             f"  AND {guard} AND {fecha_limite} >= %s "
-            f"  AND {importe} > 0"
+            f"  AND {importe} > 0 AND {exclude_duplicados_presentacion_sql('id_externo')}"
         )
         with connect_read() as c:
             row = c.execute(sql, [*cerrados, hoy_iso]).fetchone()
@@ -361,7 +364,7 @@ class ScoringMixin:
         ``overview_para_hoy``: el corte queda fijado por el llamante y los
         tests no dependen del reloj.
 
-        El predicado de estado + plazo está replicado en
+        El predicado de estado + plazo + republicaciones está replicado en
         ``importe_percentiles_universo``, que calcula la distribución de
         referencia de la dimensión ``importe``: si cambia aquí, cambia allí.
         """

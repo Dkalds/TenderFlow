@@ -221,6 +221,12 @@ así que esconder duplicados ya no obliga a leer la tabla. La razón física de
 arriba deja de valer; la regla no cambia, porque se apoya en la semántica
 («presentación esconde; métrica cuenta»).
 
+*Nota del 2026-12-28.* La nota del 2026-10-17 no era cierta del todo: el P75 y
+los plazos vivos del precálculo, la rama rápida de «para hoy» y los percentiles
+de importe del Radar seguían contando las republicaciones, así que el Resumen
+sin filtros daba una cifra que su listado no enseñaba. Desde esa fecha aplican
+la misma exclusión; lo fija `tests/test_overview_snapshot_paridad.py`.
+
 ### Por qué esta asimetría y no una regla única
 
 Porque los dos errores no cuestan lo mismo.
