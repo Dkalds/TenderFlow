@@ -34,7 +34,7 @@
     "@radix-ui/react-slot": "^1.5.4",
     "@radix-ui/react-switch": "^1.4.6",
     "@radix-ui/react-tabs": "^1.2.6",
-    "@sentry/nextjs": "^11.28.0",
+    "@sentry/nextjs": "^11.29.0",
     "@tanstack/react-query": "^5.108.9",
     "@tanstack/react-table": "^9.3.3",
     "@vercel/analytics": "^2.0.1",
@@ -62,8 +62,8 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@babel/parser": "^8.0.7",
-    "@babel/types": "^8.0.7",
+    "@babel/parser": "^8.1.9",
+    "@babel/types": "^8.1.8",
     "@next/bundle-analyzer": "^16.5.3",
     "@playwright/test": "^1.66.1",
     "@stryker-mutator/core": "^10.2.0",
@@ -89,14 +89,14 @@
     "bun@1.5.0": true
   },
   "overrides": {
-    "postcss": "^8.5.34",
-    "vite": "^8.4.1",
+    "postcss": "^8.5.35",
+    "vite": "^8.4.5",
     "js-yaml": "^4.3.3",
     "sharp": "^0.35.6",
     "brace-expansion@1": "^1.1.16",
     "brace-expansion@2": "^2.1.2",
     "brace-expansion@5": "^5.0.7",
-    "qs": "^6.17.1",
+    "qs": "^6.17.2",
     "minimatch@10": "^11.0.9",
     "openapi-typescript": {
       "typescript": "$typescript"
