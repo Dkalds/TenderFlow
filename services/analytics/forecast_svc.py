@@ -400,7 +400,7 @@ def get_retendering_forecast(filters: RetenderingFilters) -> RetenderingResult:
 
     .. deprecated:: 2026-07-20
        Sin consumidor en `web/` desde el rework de Pipeline & Alertas — ver
-       nota de deprecación en ``api/routes/analytics.py::forecast_retendering``
+       nota de deprecación en ``api/routes/_analytics_forecast.py::forecast_retendering``
        y docs/IMPROVEMENT_BACKLOG.md (Cerrados, 2026-07-20).
     """
     log.info("analytics_retendering_start", filters=filters.model_dump(exclude_none=True))

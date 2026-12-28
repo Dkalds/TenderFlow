@@ -216,7 +216,7 @@ def test_exports_read_no_basta_para_descargar_el_tablero() -> None:
 def test_la_exportacion_de_licitaciones_no_pide_pursuits_read() -> None:
     """El helper solo se aplica al tablero; la descarga del corpus público no
     cambia."""
-    from api.routes.exports import _exigir_lectura_del_tablero
+    from api.routes._exports_comun import _exigir_lectura_del_tablero
 
     _exigir_lectura_del_tablero(_api_key("exports:read", "pursuits:read"))
     _exigir_lectura_del_tablero(_api_key("*"))
@@ -226,7 +226,7 @@ def test_la_exportacion_de_licitaciones_no_pide_pursuits_read() -> None:
 def test_el_tablero_exportado_pide_pursuits_read_a_la_api_key() -> None:
     from fastapi import HTTPException
 
-    from api.routes.exports import _exigir_lectura_del_tablero
+    from api.routes._exports_comun import _exigir_lectura_del_tablero
 
     with pytest.raises(HTTPException) as exc:
         _exigir_lectura_del_tablero(_api_key("exports:read", "data:read"))

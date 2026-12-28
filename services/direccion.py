@@ -80,17 +80,17 @@ from services.organizations import (
     ajustes_guardados,
     alcance_resuelto,
 )
-from services.pursuits import (
+from services.pursuits_metricas import (
     MINIMO_PERDIDAS_POR_MOTIVO,
     SIN_CODIFICAR,
     PipelinePonderado,
-    PursuitValidationError,
     _perdidas_por_motivo,
     _valor_ponderado,
     calcular_radar_quality,
     es_perdida,
     sin_adjudicatario,
 )
+from services.pursuits_reglas import PursuitValidationError
 from shared.dates import a_fecha, hoy_peninsular
 from shared.dates import instante_utc as _utc
 from shared.dto import (

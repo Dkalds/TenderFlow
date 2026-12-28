@@ -72,6 +72,9 @@ _RUTAS_LIBERADAS = (
     "api/routes/empresas.py",
     "api/routes/eventos.py",
     "api/routes/exports.py",
+    "api/routes/_exports_calendario.py",
+    "api/routes/_exports_comun.py",
+    "api/routes/_exports_tablero.py",
     "api/routes/watchlist_rules.py",
 )
 

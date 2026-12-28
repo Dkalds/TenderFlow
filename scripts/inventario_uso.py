@@ -663,8 +663,9 @@ def leer_routers(rutas_api: Path = _RUTAS_API) -> dict[str, str]:
     """``MÉTODO /ruta`` (sin convertidores) → módulo de ``api/routes/`` que la declara.
 
     Lee los decoradores por AST para no arrancar la app: ``prefix`` del
-    ``APIRouter`` del módulo, el del ``__init__`` de su paquete (``auth/``) y el
-    ``/api/v1`` del ``include_router`` (``metrics`` va sin él: se prueban los dos).
+    ``APIRouter`` del módulo, el del ``__init__`` de su paquete (``auth/``), el del
+    módulo que lo monta (``analytics`` sobre ``_analytics_resumen``) y el ``/api/v1``
+    del ``include_router`` (``metrics`` va sin él: se prueban los dos).
     """
 
     def prefijos(arbol: ast.Module) -> dict[str, str]:
@@ -685,11 +686,31 @@ def leer_routers(rutas_api: Path = _RUTAS_API) -> dict[str, str]:
             salida.update({t.id: str(pref) for t in nodo.targets if isinstance(t, ast.Name)})
         return salida
 
+    def montados(arbol: ast.Module) -> dict[str, str]:
+        """Submódulo de ``router.include_router(_submodulo.router)`` → prefijo de ``router``."""
+        propios = prefijos(arbol)
+        return {
+            nodo.args[0].value.id: propios[nodo.func.value.id]
+            for nodo in ast.walk(arbol)
+            if isinstance(nodo, ast.Call)
+            and isinstance(nodo.func, ast.Attribute)
+            and nodo.func.attr == "include_router"
+            and isinstance(nodo.func.value, ast.Name)
+            and nodo.func.value.id in propios
+            and nodo.args
+            and isinstance(nodo.args[0], ast.Attribute)
+            and isinstance(nodo.args[0].value, ast.Name)
+        }
+
     arboles = {f: ast.parse(f.read_text(encoding="utf-8")) for f in sorted(rutas_api.rglob("*.py"))}
+    #: Solo los hermanos sueltos (``_analytics_*.py``): un paquete ya lleva el de su ``__init__``.
+    montaje = {
+        k: v for f, a in arboles.items() if f.parent == rutas_api for k, v in montados(a).items()
+    }
     routers: dict[str, str] = {}
     for fichero, arbol in arboles.items():
         propios = prefijos(arbol)
-        paquete = ""
+        paquete = montaje.get(fichero.stem, "") if fichero.parent == rutas_api else ""
         if fichero.parent != rutas_api and fichero.name != "__init__.py":
             init = arboles.get(fichero.parent / "__init__.py")
             paquete = prefijos(init).get("router", "") if init else ""

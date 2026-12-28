@@ -31,6 +31,6 @@ class ResumenPregenSettings(BaseSettings):
     RESUMEN_PREGEN_BATCH: int = 20
     # Tiene que ser el modelo que pide la UI: el modelo forma parte de la clave
     # de caché, así que pre-generar con otro no calienta nada. Mantener
-    # sincronizado con `ResumenRequest.model` (`api/routes/ask.py`) y con
+    # sincronizado con `ResumenRequest.model` (`api/routes/_ask_schemas.py`) y con
     # `llm.client.DEFAULT_MODEL` (lo comprueba `tests/test_llm_client.py`).
     RESUMEN_PREGEN_MODEL: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"

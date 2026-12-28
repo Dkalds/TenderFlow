@@ -92,7 +92,7 @@ PursuitOutcomeReasonCode = Literal[
 #: que perder. Con la lista de pérdidas, «no teníamos gente» solo podía ser
 #: ``otro``. Comparte columna (``outcome_reason_code``) y los códigos que
 #: significan lo mismo en las dos; un código que solo es de retirada no sirve
-#: para cerrar en ``lost`` (lo comprueba ``services/pursuits.py``).
+#: para cerrar en ``lost`` (lo comprueba ``services/pursuits_reglas.py``).
 PursuitWithdrawalReasonCode = Literal[
     "no_encaja",
     "sin_capacidad",
@@ -630,7 +630,7 @@ class PursuitMetrics(BaseModel):
 # Lo que S3 NO aterriza aquí: los modelos de la propuesta de pesos
 # (``PesosPropuestos`` y compañía). Los publica una sola ruta
 # —``GET /pursuits/weights-proposal``— y viven junto a su función de dominio en
-# ``services/pursuits.py``, como los de ``services/analytics/*``.
+# ``services/pursuits_pesos.py``, como los de ``services/analytics/*``.
 
 # ``RadarBanda`` (el vocabulario de bandas) NO se declara aquí: vive junto a
 # los demás vocabularios de pursuits, arriba, porque ``PursuitCreate`` ya lo

@@ -2,8 +2,8 @@
  * El flujo de una oportunidad tal y como lo impone el backend.
  *
  * Es el espejo de `_TRANSITIONS` y de `_normalize_and_validate_update` en
- * `services/pursuits.py`. Quien decide sigue siendo el backend —todo PATCH se
- * valida allí—; esto existe para que la pantalla no ofrezca un movimiento que
+ * `services/pursuits_reglas.py`. Quien decide sigue siendo el backend —todo PATCH
+ * se valida allí—; esto existe para que la pantalla no ofrezca un movimiento que
  * va a rechazar. Sin él, el tablero dejaba soltar en cualquier columna y el 409
  * de «Transición no permitida» se leía como «alguien del equipo la movió».
  *

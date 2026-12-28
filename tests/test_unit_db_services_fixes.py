@@ -6,7 +6,7 @@ Cubre:
 - ``services.memoria_organizacion.marcar_agotado`` cuando el adjunto ya pasó a
   ``ready``/``indexed``: no sobrescribe a ``error`` ni borra fragmentos.
 - ``services.contract_events._classify`` descompuesto (estado, importe, duración).
-- ``services.pursuits._normalize_and_validate_update`` (normalización,
+- ``services.pursuits_reglas._normalize_and_validate_update`` (normalización,
   transiciones de estado y validaciones de cierre).
 """
 
@@ -24,7 +24,7 @@ from db.contrato_eventos import EventoContratoPendiente
 from db.repositories.pursuit_attachments import PursuitAttachmentsRepository
 from services import contract_events, jobs
 from services import memoria_organizacion as memoria
-from services import pursuits as pursuits_svc
+from services import pursuits_reglas as pursuits_svc
 
 # ── 1. derive_new_events: cadena PUB -> ADJ -> RES en dos lotes ─────────────
 
@@ -358,7 +358,7 @@ class TestClassifyContractEvents:
         assert contract_events._classify("titulo", "Antes", "Después") is None
 
 
-# ── 4. _normalize_and_validate_update en services/pursuits.py ───────────────
+# ── 4. _normalize_and_validate_update en services/pursuits_reglas.py ────────
 
 
 def _pursuit(**overrides: Any) -> dict[str, Any]:

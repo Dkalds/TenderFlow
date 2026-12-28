@@ -349,7 +349,7 @@ def test_una_entrada_zip_con_crc_roto_es_document_fetch_error() -> None:
 
 def test_el_ics_con_enlace_firmado_no_es_cacheable() -> None:
     """authz-usuario-rutas-4: sin cookie ni cabecera el middleware no pone nada."""
-    from api.routes import exports
+    from api.routes import _exports_calendario as exports
 
     with (
         patch.object(exports, "run_db", _run_db_directo),
@@ -369,7 +369,7 @@ def test_el_ics_con_enlace_firmado_no_es_cacheable() -> None:
 
 
 def test_el_enlace_del_calendario_se_entrega_con_no_store() -> None:
-    from api.routes import exports
+    from api.routes import _exports_calendario as exports
 
     salida = Response()
     with (
@@ -389,7 +389,7 @@ def test_el_enlace_del_calendario_con_api_key_exige_pursuits_read() -> None:
     """TF-SEC-10: una API key con solo `exports:read` no puede emitir el enlace."""
     from fastapi import HTTPException
 
-    from api.routes import exports
+    from api.routes import _exports_calendario as exports
 
     salida = Response()
     ctx = {
@@ -558,7 +558,7 @@ def test_apply_weights_proposal_conserva_lo_propio_y_no_arrastra_lo_ajeno(
     from contextlib import contextmanager
     from types import SimpleNamespace
 
-    from services import pursuits as svc
+    from services import pursuits_pesos as svc
 
     @contextmanager
     def _alcance(_uid: int, _oid: int | None, write: bool = False):  # type: ignore[no-untyped-def]

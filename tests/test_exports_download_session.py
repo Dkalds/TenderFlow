@@ -182,7 +182,7 @@ def _organizacion_personal(user_id: int) -> int:
     """La organización con la que el endpoint lee los favoritos.
 
     Siempre la personal, y a propósito (ver ``_organizacion_del_calendario`` en
-    `api/routes/exports.py`): el enlace de suscripción es una URL firmada que
+    `api/routes/_exports_calendario.py`): el enlace de suscripción es una URL firmada que
     no puede llevar un ``organization_id`` sin invalidar los enlaces ya
     emitidos. El test resuelve la misma que resolverá la ruta en vez de
     inventarse una, porque sembrar el favorito en otra organización lo dejaría

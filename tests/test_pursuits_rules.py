@@ -22,10 +22,10 @@ from services.pursuits import (
     PursuitTransitionError,
     PursuitValidationError,
     create_pursuit,
-    get_metrics,
     get_pursuit,
     update_pursuit,
 )
+from services.pursuits_metricas import get_metrics
 from shared.dates import hoy_peninsular
 from shared.dto import PursuitCreate, PursuitUpdate
 

@@ -232,7 +232,7 @@ def test_un_lote_de_otro_expediente_no_se_puede_abrir(client, api_db):
 def test_el_ics_lleva_el_lote_en_el_titulo(client, api_db):
     """Dos lotes con el mismo plazo se verían como el mismo evento repetido."""
     from api.app import app
-    from api.routes.exports import _eventos_calendario
+    from api.routes._exports_calendario import _eventos_calendario
 
     user_id, organization_id, lotes = _seed(api_db)
     _autenticar(user_id)

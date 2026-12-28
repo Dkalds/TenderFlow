@@ -26,7 +26,7 @@ from hypothesis import settings
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 
-from services.pursuits import (
+from services.pursuits_reglas import (
     MOTIVOS_PERDIDA,
     PursuitValidationError,
     _normalize_and_validate_update,
