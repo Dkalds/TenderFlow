@@ -11,7 +11,7 @@
  */
 
 import * as React from "react";
-import { Download } from "lucide-react";
+import { Download, Loader2 } from "lucide-react";
 import { organizacionResuelta, useActiveOrganizationId, type OrganizacionActiva } from "@/hooks/use-organization";
 import { Button } from "@/components/ui/button";
 import { Pista } from "@/components/ui/pista";
@@ -51,7 +51,7 @@ export function ExportarCrm() {
         // el usuario se lleva a su CRM. Son milisegundos al cargar la pantalla.
         disabled={descargando || !organizacionResuelta(organizationId)}
       >
-        <Download aria-hidden="true" />
+        {descargando ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Download aria-hidden="true" />}
       </Button>
     </Pista>
   );

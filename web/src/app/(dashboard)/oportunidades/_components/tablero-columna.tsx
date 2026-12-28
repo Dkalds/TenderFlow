@@ -167,7 +167,7 @@ export function TableroColumna({
               aria-expanded="true"
               aria-label={`Plegar ${fase.titulo}`}
               onClick={() => plegar(true)}
-              className="tf-pressable diana-tactil text-primary flex-none font-semibold hover:underline max-md:hidden"
+              className="tf-pressable diana-tactil text-primary -my-1 min-h-6 flex-none font-semibold hover:underline max-md:hidden"
             >
               Plegar
             </button>

@@ -252,6 +252,46 @@ describe("TableroView", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Buscar oportunidad" }), { target: { value: "SAP" } });
     expect(onCambiar).toHaveBeenCalledWith({ q: "SAP" });
   });
+
+  it("borrar una búsqueda sin resultados no cierra los filtros ni anuncia un tablero vacío", async () => {
+    servir({ items: [], total: 0 });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const pantalla = (q: string) => (
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <TableroView filtros={{ ...FILTROS_VACIOS, q }} onCambiar={vi.fn()} onLimpiar={vi.fn()} />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(pantalla("zzz"));
+    await screen.findByText("Ninguna oportunidad con estos filtros");
+    fireEvent.click(screen.getByRole("button", { name: "Filtros activos" }));
+    const buscador = screen.getByRole("textbox", { name: "Buscar oportunidad" });
+
+    rerender(pantalla(""));
+    expect(buscador).toBeInTheDocument();
+    expect(screen.queryByText("Todavía no hay oportunidades")).not.toBeInTheDocument();
+  });
+
+  it("si el listado falla, en móvil los filtros siguen a mano", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.reject(new Error("sin red"))),
+    );
+    montar({ ...FILTROS_VACIOS, plazo: "7d" });
+
+    await screen.findByText("No se pudieron cargar las oportunidades");
+    expect(screen.getByRole("button", { name: "Filtros activos" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Identificada 0" })).not.toBeInTheDocument();
+  });
+
+  it("si lo único que hay está cerrado, «Cerradas» se abre sola", async () => {
+    servir({ items: [{ ...oportunidad(1, "Perdida hace tiempo"), status: "lost", outcome: "lost" }], total: 1 });
+    montar({ ...FILTROS_VACIOS, q: "tiempo" });
+
+    await screen.findByText("Perdida hace tiempo");
+    expect(screen.getByRole("region", { name: "Cerradas" })).not.toHaveClass("md:hidden");
+  });
 });
 
 describe("DialogoCierreTablero", () => {

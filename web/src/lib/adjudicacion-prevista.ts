@@ -55,8 +55,9 @@ export function textoAdjudicacion(prevista: AdjudicacionPrevista | null | undefi
 }
 
 /**
- * La misma regla en la línea de una tarjeta: el hito con su día y la estimación
- * como intervalo, por meses porque los días no caben ni son esa precisión.
+ * La misma fecha en la línea de una tarjeta: el hito con su día y la estimación
+ * como intervalo, por meses porque los días no caben ni son esa precisión. La
+ * base (`n`, la mediana) no cabe: la dice la ficha.
  */
 export function adjudicacionEnLinea(prevista: AdjudicacionPrevista): string {
   if (prevista.metodo === "hito") return `Adjudicación el ${fechaCorta(prevista.fecha)}`;

@@ -94,14 +94,16 @@ export function PursuitCard({
         {acciones ? <div className="-mt-0.5 -mr-1 flex-none">{acciones}</div> : null}
       </div>
 
-      <Pista contenido={titulo}>
-        <Link
-          href={`/oportunidades/${pursuit.id}`}
-          className="hover:text-primary text-tf-body line-clamp-3 leading-snug font-semibold hover:underline"
-        >
-          {titulo}
-        </Link>
-      </Pista>
+      {/* La pista va en el texto y no en el enlace: con el foco se abriría y el
+          lector diría el título dos veces. */}
+      <Link
+        href={`/oportunidades/${pursuit.id}`}
+        className="hover:text-primary text-tf-body leading-snug font-semibold hover:underline"
+      >
+        <Pista contenido={titulo}>
+          <span className="line-clamp-3">{titulo}</span>
+        </Pista>
+      </Link>
 
       <div className="text-muted-foreground flex min-w-0 items-center gap-1.5">
         <span className="text-tf-micro min-w-0 flex-1 truncate">

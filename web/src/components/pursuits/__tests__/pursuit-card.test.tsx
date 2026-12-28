@@ -4,13 +4,11 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { PursuitCard } from "@/components/pursuits/pursuit-card";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { Pursuit } from "@/hooks/use-pursuits";
+import { diaISOEnDias } from "@/lib/utils";
 
-/** Un plazo a `dias` de hoy, a mediodía: lejos de los cambios de día. */
+/** Un plazo a `dias` de hoy, a mediodía, contando el hoy de Madrid como la tarjeta. */
 function dentroDe(dias: number): string {
-  const fecha = new Date();
-  fecha.setHours(12, 0, 0, 0);
-  fecha.setDate(fecha.getDate() + dias);
-  return fecha.toISOString();
+  return `${diaISOEnDias(dias)}T12:00:00Z`;
 }
 
 function montar(cambios: Partial<Pursuit>) {
@@ -84,7 +82,7 @@ describe("PursuitCard: la primera línea", () => {
       submitted_at: "2026-10-03T10:00:00Z",
     });
     expect(tarjeta).toHaveTextContent("Entregada el");
-    expect(tarjeta).not.toHaveTextContent("vencido");
+    expect(tarjeta).not.toHaveTextContent(/Venció|Cierra/);
   });
 
   it("entregada y con estimación, la da como intervalo y no como fecha", () => {
@@ -96,9 +94,15 @@ describe("PursuitCard: la primera línea", () => {
   });
 });
 
-it("la próxima acción va entera y con su cuándo en palabras", () => {
+it.each([
+  [-2, "hace 2 días"],
+  [-1, "ayer"],
+  [0, "hoy"],
+  [1, "mañana"],
+  [5, "en 5 días"],
+])("la próxima acción va entera y, a %i días, dice «%s»", (dias, cuando) => {
   const accion = "Pedir al órgano el pliego técnico completo y sus anexos";
-  const tarjeta = montar({ next_action: accion, next_action_due: dentroDe(-2) });
+  montar({ next_action: accion, next_action_due: dentroDe(dias) });
   expect(screen.getByText(accion)).not.toHaveClass("truncate");
-  expect(tarjeta).toHaveTextContent("hace 2 días");
+  expect(screen.getByText(cuando)).toBeInTheDocument();
 });

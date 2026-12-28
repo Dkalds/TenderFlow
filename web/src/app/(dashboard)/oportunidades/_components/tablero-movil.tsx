@@ -79,7 +79,12 @@ export function TableroMovil({
         >
           <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
           Filtros
-          {filtrando ? <span className="sr-only"> activos</span> : null}
+          {filtrando ? (
+            <>
+              {" "}
+              <span className="sr-only">activos</span>
+            </>
+          ) : null}
         </button>
       </div>
       {abiertos ? (

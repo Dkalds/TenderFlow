@@ -234,8 +234,9 @@ def test_el_tablero_lleva_el_importe_de_licitacion_del_expediente_o_del_lote(
     sembrar_licitacion("EXP-IMP-ENTERO", "Expediente entero", importe=250_000.0)
     sembrar_licitacion("EXP-IMP-LOTE", "Expediente con lotes", importe=900_000.0)
     sembrar_licitacion("EXP-IMP-SIN", "Sin importe publicado", importe=None)
+    sembrar_licitacion("EXP-IMP-LOTE-SIN", "Con un lote sin importe", importe=700_000.0)
     ids: dict[str, int] = {}
-    for lic in ("EXP-IMP-ENTERO", "EXP-IMP-LOTE", "EXP-IMP-SIN"):
+    for lic in ("EXP-IMP-ENTERO", "EXP-IMP-LOTE", "EXP-IMP-SIN", "EXP-IMP-LOTE-SIN"):
         creada = ana.post(
             "/pursuits", json={"licitacion_id": lic, "organization_id": ana.organization_id}
         )
@@ -247,6 +248,10 @@ def test_el_tablero_lleva_el_importe_de_licitacion_del_expediente_o_del_lote(
             "VALUES ('EXP-IMP-LOTE', '2', 120000, '2026-09-01T08:00:00+00:00')"
         )
         conn.execute("UPDATE pursuits SET lote_numero = '2' WHERE id = %s", (ids["EXP-IMP-LOTE"],))
+        # Un lote del que no se sabe el importe no hereda el del expediente.
+        conn.execute(
+            "UPDATE pursuits SET lote_numero = '9' WHERE id = %s", (ids["EXP-IMP-LOTE-SIN"],)
+        )
 
     respuesta = ana.get("/pursuits", params={"organization_id": ana.organization_id})
     assert respuesta.status_code == 200, respuesta.text
@@ -254,6 +259,7 @@ def test_el_tablero_lleva_el_importe_de_licitacion_del_expediente_o_del_lote(
         "EXP-IMP-ENTERO": 250_000.0,
         "EXP-IMP-LOTE": 120_000.0,
         "EXP-IMP-SIN": None,
+        "EXP-IMP-LOTE-SIN": None,
     }
 
 

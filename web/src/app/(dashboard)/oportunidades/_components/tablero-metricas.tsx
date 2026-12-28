@@ -68,11 +68,13 @@ export function TableroMetricas({
         corto="Trimestre"
         value={enCurso ? formatCompactCurrency(enCurso.valor) : EMPTY}
         nota={
-          enCurso
-            ? `${enCurso.etiqueta}, ponderada por fase`
-            : proximo
-              ? `Lo próximo, ${formatCompactCurrency(proximo.valor)} en ${proximo.etiqueta}`
-              : `Nada con fecha en ${etiquetaTrimestre(actual)}`
+          !metrics
+            ? "No se pudo cargar"
+            : enCurso
+              ? `${enCurso.etiqueta}, ponderada por fase`
+              : proximo
+                ? `Lo próximo, ${formatCompactCurrency(proximo.valor)} en ${proximo.etiqueta}`
+                : `Nada con fecha en ${etiquetaTrimestre(actual)}`
         }
         // Una raya a solas no dice por qué falta la cifra.
         notaSiempre={!enCurso}
@@ -91,7 +93,8 @@ export function TableroMetricas({
       />
       {sinImporte > 0 ? (
         <p className="text-warning text-tf-meta font-medium max-md:basis-full md:ml-auto">
-          {formatNumber(sinImporte)} de {formatNumber(abiertas)} abiertas sin importe publicado, fuera de estas cifras
+          {formatNumber(sinImporte)} de {formatNumber(abiertas)} abiertas sin importe publicado, fuera del valor y la
+          previsión
         </p>
       ) : null}
     </section>

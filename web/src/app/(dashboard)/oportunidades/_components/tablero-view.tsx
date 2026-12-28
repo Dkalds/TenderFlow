@@ -96,11 +96,15 @@ export default function TableroView({
     return reparto;
   }, [items, estadoDe]);
   const recuento = useMemo(
-    () => (pursuits.isPending ? null : new Map([...porFase].map(([fase, suyas]) => [fase, suyas.length]))),
-    [porFase, pursuits.isPending],
+    // Sin respuesta, por carga o por error, no se sabe: un 0 lo afirmaría.
+    () => (pursuits.data ? new Map([...porFase].map(([fase, suyas]) => [fase, suyas.length])) : null),
+    [porFase, pursuits.data],
   );
 
-  const [cerradasPlegadas, setCerradasPlegadas] = useState(true);
+  // Mientras no se toque, plegada; salvo que lo único que haya esté en ella, que
+  // plegado parecería un tablero vacío.
+  const [plegadas, setPlegadas] = useState<boolean | null>(null);
+  const cerradasPlegadas = plegadas ?? !(items.length > 0 && porFase.get("cerrada")?.length === items.length);
   // Mientras no se elija, la primera fase que tenga algo: abrir en una vacía
   // parecería un tablero vacío.
   const [faseElegida, setFaseElegida] = useState<FaseKey | null>(null);
@@ -111,6 +115,11 @@ export default function TableroView({
   const importes = useMemo(() => (conFiltros || !estados ? null : importesPorFase(estados)), [conFiltros, estados]);
 
   const sinResultados = !pursuits.isPending && !pursuits.error && items.length === 0;
+  // Al borrar el texto, el resultado que se ve sigue siendo el de la consulta
+  // anterior: cero de una búsqueda no es «todavía no hay oportunidades», y darlo
+  // por vacío desmontaría el panel de filtros con el foco dentro.
+  const sigueFiltrado = conFiltros || q !== filtros.q || pursuits.isPlaceholderData;
+  const vacio = sinResultados && !sigueFiltrado;
   const total = pursuits.data?.total ?? 0;
   const arrastrada = items.find((item) => item.id === tablero.arrastrandoId) ?? null;
 
@@ -120,7 +129,7 @@ export default function TableroView({
           arriba; desde `md` cada columna tiene su propio desplazamiento. */}
       <div className="flex h-full min-h-0 flex-col max-md:overflow-y-auto">
         <TableroMetricas metrics={metrics.data} cargando={metrics.isPending} />
-        {!pursuits.error && (!sinResultados || conFiltros) ? (
+        {!vacio ? (
           <TableroMovil
             elegida={faseEnMovil}
             onElegir={setFaseElegida}
@@ -138,7 +147,9 @@ export default function TableroView({
               onRetry={() => void pursuits.refetch()}
             />
           </div>
-        ) : sinResultados && conFiltros ? (
+        ) : vacio ? (
+          <TableroVacio />
+        ) : sinResultados ? (
           <div className="grid flex-1 place-items-center p-10">
             <PanelEmpty
               title="Ninguna oportunidad con estos filtros"
@@ -150,8 +161,6 @@ export default function TableroView({
               }
             />
           </div>
-        ) : sinResultados ? (
-          <TableroVacio />
         ) : (
           <>
             <AvisoDelTablero
@@ -177,7 +186,7 @@ export default function TableroView({
                   arrastrandoId={tablero.arrastrandoId}
                   elegidaEnMovil={faseEnMovil === fase.key}
                   plegada={fase.key === "cerrada" && cerradasPlegadas}
-                  onPlegar={fase.key === "cerrada" ? setCerradasPlegadas : undefined}
+                  onPlegar={fase.key === "cerrada" ? setPlegadas : undefined}
                   onSobrevolar={() => tablero.sobrevolar(fase.key)}
                   onSalir={() => tablero.salirDe(fase.key)}
                   onSoltarEnColumna={() => {
@@ -257,7 +266,7 @@ function AvisoDelTablero({
             ? " La próxima acción solo cuenta las abiertas sin presentar."
             : null}
       {parcial &&
-        ` Se ven las ${formatNumber(cargadas)} con actividad más reciente: acota con los filtros para ver el resto.`}
+        ` Se ven las ${formatNumber(cargadas)} con actividad más reciente y puede faltar alguna que venza pronto: acota con los filtros para ver el resto.`}
     </Aviso>
   );
 }
