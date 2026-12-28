@@ -5,8 +5,7 @@ pero eso solo sirve si la recarga resuelve un artefacto **distinto**. Hasta
 2026-09 la recarga era ``SAPClassifier.load()`` sin ruta: en Render eso mira
 ``data/models/sap_classifier.pkl``, un fichero que no existe (sin disco, sin
 ``data/`` en la imagen y sin nadie que llamara a ``ensure_downloaded()`` fuera
-de ``scraper/pipeline.py``). El rollback del runbook no cambiaba lo servido y
-``/explain`` degradaba a 503 para siempre.
+de ``scraper/pipeline.py``). El rollback del runbook no cambiaba lo servido.
 
 Estos tests no tocan red ni BD: inyectan el resolvedor
 (``api.model_cache._resolve_artifact``), que es la única dependencia externa de
@@ -22,7 +21,6 @@ import pytest
 
 import api.model_cache as cache_mod
 from services.ml.sap_classifier import DEGRADACION_VERSION_MISMATCH
-from services.ml.sap_classifier import SAPClassifier as _SAPClassifierReal
 
 
 class _ClasificadorFalso:
@@ -147,29 +145,6 @@ class TestDegradacion:
 
         with pytest.raises(ModelArtifactMismatch):
             cache_mod.get_classifier()
-
-    def test_la_degradacion_llega_a_la_respuesta_de_explain(self) -> None:
-        """No solo al log: el DTO de /explain ya tiene `warning` y por ahí sale.
-
-        Usa la clase REAL (capturada al importar, antes de que la fixture
-        sustituya el atributo del módulo por el doble).
-        """
-        clf = _SAPClassifierReal.__new__(_SAPClassifierReal)
-        clf.serving_degradado = DEGRADACION_VERSION_MISMATCH
-
-        payload = clf._con_degradacion({"prediction": True, "confidence": 0.9})
-
-        assert payload["degradado"] == DEGRADACION_VERSION_MISMATCH
-        assert "Degradado" in str(payload["warning"])
-
-    def test_sin_degradacion_el_payload_no_se_toca(self) -> None:
-        clf = _SAPClassifierReal.__new__(_SAPClassifierReal)
-        clf.serving_degradado = None
-
-        payload = clf._con_degradacion({"prediction": True, "confidence": 0.9})
-
-        assert "warning" not in payload
-        assert "degradado" not in payload
 
 
 class TestDirectorioDeDescarga:

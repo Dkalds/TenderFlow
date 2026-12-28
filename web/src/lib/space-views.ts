@@ -16,16 +16,6 @@ export interface SpaceView {
   label: string;
   /** Ruta heredada del repo que esta vista absorbe. */
   from?: string;
-  /**
-   * `experimental`: la vista existe y funciona, pero no está a la altura del
-   * resto del producto — análisis en validación, o superficies que nadie ha
-   * usado todavía en serio. Se marca en la UI en vez de esconderse: ocultarla
-   * la convertiría en código muerto, y prometer paridad con las vistas core
-   * sería lo que este proyecto ya hace demasiado.
-   *
-   * Ausente ≡ `core`.
-   */
-  visibility?: "core" | "experimental";
 }
 
 /** slug del espacio → sus vistas, en orden de aparición. */
@@ -37,13 +27,6 @@ export const SPACE_VIEWS: Record<string, SpaceView[]> = {
     { key: "geografia", label: "Geografía", from: "geografia" },
     { key: "tecnologias", label: "Tecnologías", from: "tecnologias" },
     { key: "organos", label: "Órganos", from: "organos" },
-    { key: "clusters", label: "Clusters", from: "clusters", visibility: "experimental" },
-    {
-      key: "proyectos",
-      label: "Proyectos y módulos",
-      from: "proyectos-modulos",
-      visibility: "experimental",
-    },
     // Reestructura 2026-09-20 («un espacio, una pregunta»): las renovaciones
     // son una pregunta de mercado —qué contratos ajenos vencen y quién los
     // defiende—, no un compromiso personal, así que la pantalla de
@@ -170,6 +153,12 @@ export interface VistaFusionada {
  * y el destino nuevo no podría decir a qué sección ir.
  */
 export const VISTAS_FUSIONADAS: Record<string, VistaFusionada[]> = {
+  // Retiradas el 2026-12-28 (`docs/UX_AUDIT.md`). De Proyectos y módulos queda la
+  // tabla de módulos SAP; de Clusters, nada: su enlace entra por la vista más próxima.
+  mercado: [
+    { key: "clusters", from: "clusters", en: "tecnologias" },
+    { key: "proyectos", from: "proyectos-modulos", en: "tecnologias", ancla: "modulos-sap" },
+  ],
   ops: [
     { key: "flags", from: "feature-flags", en: "administracion", ancla: "feature-flags" },
     { key: "webhooks", from: "webhooks", en: "administracion", ancla: "webhooks" },

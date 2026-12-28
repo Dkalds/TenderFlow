@@ -13,8 +13,7 @@ primer despliegue:
   `REQUIREMENTS_FILE=requirements-pipeline.txt`; lo que importan su cola y su
   plano de cron está en ese lockfile.
 - **Caminos de request que usaban el pipeline**: con los paquetes vetados, cada
-  uno falla de la forma que su ruta sabe traducir a 503 (o degrada), y no con
-  un 500.
+  uno degrada, y no con un 500.
 
 Por qué un subproceso y no `sys.modules`: `tests/test_unit_dockerfile_api.py`
 documenta lo caro que sale descargar y recargar `api.app` dentro del proceso de
@@ -23,7 +22,6 @@ pytest. Aquí el proceso hijo nace limpio y muere con lo que haya importado.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import os
 import re
@@ -34,11 +32,27 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi import HTTPException
-
-from api.dependencias_pipeline import PAQUETES_DEL_PIPELINE, paquete_del_pipeline_ausente
 
 ROOT = Path(__file__).resolve().parent.parent
+
+#: Módulos de primer nivel que solo instala ``requirements-pipeline.txt``.
+#: ``scipy``, ``joblib`` y ``threadpoolctl`` no se declaran en ningún ``.in``:
+#: entran como dependencias de scikit-learn y se van con él.
+PAQUETES_DEL_PIPELINE = frozenset(
+    {
+        "sklearn",
+        "scipy",
+        "joblib",
+        "threadpoolctl",
+        "statsmodels",
+        "patsy",
+        "networkx",
+        "lxml",
+        "rapidfuzz",
+        "sentence_transformers",
+        "torch",
+    }
+)
 
 #: Paquetes de primer nivel del propio repositorio: no vienen de ningún lockfile.
 _PRIMERA_PARTE = frozenset(
@@ -95,28 +109,9 @@ if CAMINOS:
     import asyncio
     from starlette.responses import Response
 
-    from api.dependencias_pipeline import paquete_del_pipeline_ausente
-
     # /publico/cobertura: sin lxml, el inventario tiene que leerse igual.
     from api.routes.publico import cobertura
     caminos["cobertura_fuentes"] = len(asyncio.run(cobertura(Response())).fuentes)
-
-    # /explain: la carga del clasificador falla por una dependencia del pipeline.
-    import api.model_cache as mc
-    mc._resolve_artifact = lambda name: None
-    try:
-        mc._cargar()
-        caminos["explain"] = "cargo"
-    except Exception as exc:
-        caminos["explain"] = paquete_del_pipeline_ausente(exc) or repr(exc)
-
-    # /analytics/clusters: TF-IDF es scikit-learn.
-    from services.analytics.clusters import _tfidf_embeddings
-    try:
-        _tfidf_embeddings(["uno dos tres cuatro"])
-        caminos["clusters"] = "calculo"
-    except Exception as exc:
-        caminos["clusters"] = paquete_del_pipeline_ausente(exc) or repr(exc)
 
     # /analytics/forecast: Holt-Winters cae a regresión lineal y lo declara.
     import pandas as pd
@@ -291,14 +286,6 @@ def test_cobertura_se_sirve_sin_lxml(sonda_api: dict[str, Any]) -> None:
     assert sonda_api["caminos"]["cobertura_fuentes"] > 0
 
 
-def test_explain_y_clusters_fallan_por_una_dependencia_del_pipeline(
-    sonda_api: dict[str, Any],
-) -> None:
-    """Sin sklearn, el error es uno que sus rutas traducen a 503, no un 500."""
-    assert sonda_api["caminos"]["explain"] in PAQUETES_DEL_PIPELINE
-    assert sonda_api["caminos"]["clusters"] in PAQUETES_DEL_PIPELINE
-
-
 def test_forecast_y_partners_degradan_sin_statsmodels_ni_networkx(
     sonda_api: dict[str, Any],
 ) -> None:
@@ -312,8 +299,7 @@ def test_forecast_y_partners_degradan_sin_statsmodels_ni_networkx(
 def test_la_api_puede_extraer_la_ficha_con_su_lockfile(sonda_api: dict[str, Any]) -> None:
     """ADR-028 §G: la API consume la cola a demanda y descarga pliegos.
 
-    Es la cadena que corre el job ``ficha_pliego`` (y la ruta síncrona
-    ``…/ficha-pliego/extract``): el handler, el servicio de la ficha y el
+    Es la cadena que corre el job ``ficha_pliego``: el handler, el servicio de la ficha y el
     fetcher, que importa ``scraper.resilience`` al cargar. Hasta el 2026-10-01
     ``pybreaker`` y ``tenacity`` no estaban en ``requirements-api.txt`` y toda
     extracción en la API moría con ``No module named 'pybreaker'``; ningún test
@@ -353,80 +339,3 @@ def test_render_construye_la_api_con_la_variante_por_defecto() -> None:
     assert "tenderflow-worker" not in servicios
     api = {v["key"] for v in servicios["tenderflow-api"].get("envVars", [])}
     assert "REQUIREMENTS_FILE" not in api, "la API usa el valor por defecto del Dockerfile"
-
-
-# ── Traducción a 503 en las rutas ────────────────────────────────────────────
-
-
-def test_paquete_del_pipeline_ausente_recorre_la_cadena_de_causas() -> None:
-    try:
-        try:
-            raise ModuleNotFoundError("No module named 'sklearn.base'", name="sklearn.base")
-        except ModuleNotFoundError as interno:
-            raise RuntimeError("no se pudo cargar el artefacto") from interno
-    except RuntimeError as exc:
-        assert paquete_del_pipeline_ausente(exc) == "sklearn"
-
-
-def test_un_modulo_ausente_que_no_es_del_pipeline_sigue_siendo_un_bug() -> None:
-    exc = ModuleNotFoundError("No module named 'fastapi'", name="fastapi")
-    assert paquete_del_pipeline_ausente(exc) is None
-    assert paquete_del_pipeline_ausente(ValueError("otro")) is None
-
-
-def test_explain_responde_503_sin_sklearn(monkeypatch: pytest.MonkeyPatch) -> None:
-    from api.routes.licitaciones import analitica
-
-    async def fake_run_db(fn: Any, *args: object, **kwargs: object) -> Any:
-        return ("Implantación SAP S/4HANA", "Migración", "sap", None, None, None)
-
-    async def fake_run_ml(fn: Any, *args: Any, **kwargs: Any) -> Any:
-        return fn(*args, **kwargs)
-
-    def sin_sklearn() -> Any:
-        raise ModuleNotFoundError("No module named 'sklearn'", name="sklearn")
-
-    monkeypatch.setattr(analitica, "run_db", fake_run_db)
-    monkeypatch.setattr(analitica, "run_ml", fake_run_ml)
-    monkeypatch.setattr(analitica, "_get_classifier", sin_sklearn)
-
-    with pytest.raises(HTTPException) as info:
-        asyncio.run(analitica.explain_licitacion(id_externo="X-1", top_k=5, _ctx={}))
-    assert info.value.status_code == 503
-
-
-def test_explain_sigue_dando_500_ante_otro_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    from api.routes.licitaciones import analitica
-
-    async def fake_run_db(fn: Any, *args: object, **kwargs: object) -> Any:
-        return ("Implantación SAP S/4HANA", "Migración", "sap", None, None, None)
-
-    async def fake_run_ml(fn: Any, *args: Any, **kwargs: Any) -> Any:
-        return fn(*args, **kwargs)
-
-    def roto() -> Any:
-        raise ValueError("artefacto corrupto")
-
-    monkeypatch.setattr(analitica, "run_db", fake_run_db)
-    monkeypatch.setattr(analitica, "run_ml", fake_run_ml)
-    monkeypatch.setattr(analitica, "_get_classifier", roto)
-
-    with pytest.raises(HTTPException) as info:
-        asyncio.run(analitica.explain_licitacion(id_externo="X-1", top_k=5, _ctx={}))
-    assert info.value.status_code == 500
-
-
-def test_clusters_responde_503_sin_sklearn(monkeypatch: pytest.MonkeyPatch) -> None:
-    from api.routes import analytics
-
-    def sin_sklearn(_filters: Any) -> Any:
-        raise ModuleNotFoundError("No module named 'sklearn'", name="sklearn")
-
-    monkeypatch.setattr(analytics, "get_clusters", sin_sklearn)
-    handler = analytics.clusters.__wrapped__  # sin la caché de respuesta
-
-    with pytest.raises(HTTPException) as info:
-        handler(
-            n_clusters=None, auto_k=False, fecha_desde=None, fecha_hasta=None, ccaa=None, _user={}
-        )
-    assert info.value.status_code == 503

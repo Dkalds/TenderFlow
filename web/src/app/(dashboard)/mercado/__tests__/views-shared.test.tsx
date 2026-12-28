@@ -1,8 +1,10 @@
 /**
- * Las nueve vistas de Mercado viven en `_components/<x>-view.tsx` y las monta
- * una sola entrada: el espacio `/mercado`. Ocho son los cortes analíticos de
- * siempre; la novena, Renovaciones, llegó el 2026-09-20 desde Mi Pipeline y
- * absorbe `/renovaciones` con la misma regla que las demás.
+ * Las siete vistas de Mercado viven en `_components/<x>-view.tsx` y las monta
+ * una sola entrada: el espacio `/mercado`. Seis son los cortes analíticos de
+ * siempre; la séptima, Renovaciones, llegó el 2026-09-20 desde Mi Pipeline y
+ * absorbe `/renovaciones` con la misma regla que las demás. Clusters y
+ * Proyectos y módulos se retiraron el 2026-12-28 y sus enlaces abren
+ * Tecnologías.
  *
  * Hasta 2026-09 cada vista tenía además un `page.tsx` de ruta heredada que la
  * re-exportaba, y este test exigía que ese boundary siguiera existiendo «porque
@@ -37,7 +39,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, it, expect } from "vitest";
 
-import { SPACE_VIEWS, legacyRedirects } from "@/lib/space-views";
+import { SPACE_VIEWS, VISTAS_FUSIONADAS, legacyRedirects } from "@/lib/space-views";
 
 import { metadata as mercadoMeta } from "../layout";
 
@@ -54,8 +56,6 @@ const ROUTES: Record<string, string> = {
   geografia: "geografia-view",
   tecnologias: "tecnologias-view",
   organos: "organos-view",
-  clusters: "clusters-view",
-  "proyectos-modulos": "proyectos-modulos-view",
   renovaciones: "renovaciones-view",
 };
 
@@ -67,8 +67,6 @@ const VISTA_POR_RUTA: Record<string, string> = {
   geografia: "geografia",
   tecnologias: "tecnologias",
   organos: "organos",
-  clusters: "clusters",
-  "proyectos-modulos": "proyectos",
   renovaciones: "renovaciones",
 };
 
@@ -102,7 +100,7 @@ describe("vistas de Mercado — módulo compartido", () => {
     expect(importaUnPage(read(MERCADO_DIR, "page.tsx"))).toBe(false);
   });
 
-  it("mercado/page.tsx monta las nueve vistas desde _components", () => {
+  it("mercado/page.tsx monta las siete vistas desde _components", () => {
     const source = read(MERCADO_DIR, "page.tsx");
     for (const view of Object.values(ROUTES)) {
       expect(source).toContain(`./_components/${view}`);
@@ -114,7 +112,7 @@ describe("vistas de Mercado — módulo compartido", () => {
   });
 
   it("el espacio tiene título de documento propio", () => {
-    // Las ocho rutas absorbidas lo tenían en su layout; al retirarlas, el único
+    // Las rutas absorbidas lo tenían en su layout; al retirarlas, el único
     // título que se llega a emitir es el del espacio (WCAG 2.2 §2.4.2).
     expect(mercadoMeta.title).toBe("Mercado");
   });
@@ -134,6 +132,15 @@ describe("consolidar no elimina funcionalidad", () => {
     for (const route of Object.keys(ROUTES)) {
       expect(redirects.get(`/${route}`)).toBe(`/mercado?vista=${VISTA_POR_RUTA[route]}`);
     }
+  });
+
+  it("las rutas de las vistas retiradas siguen entrando, y su ancla existe", () => {
+    const redirects = new Map(legacyRedirects().map((r) => [r.source, r.destination]));
+
+    expect(redirects.get("/clusters")).toBe("/mercado?vista=clusters");
+    expect(redirects.get("/proyectos-modulos")).toBe("/mercado?vista=proyectos");
+    const { ancla } = VISTAS_FUSIONADAS.mercado.find((vista) => vista.key === "proyectos")!;
+    expect(read(MERCADO_DIR, "_components", "tecnologias-modulos-sap.tsx")).toContain(`id="${ancla}"`);
   });
 
   it.each(Object.keys(ROUTES))("/%s no vuelve a existir como ruta a la sombra de su redirect", (route) => {

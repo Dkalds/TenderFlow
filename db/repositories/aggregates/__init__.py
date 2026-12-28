@@ -49,16 +49,15 @@ Un submódulo por familia de métodos (2026-11-06; hasta entonces era un único
 :class:`AggregateRepository` hereda de todas:
 
 - ``filtros``: ``LicitacionesFilters``, ``build_licitaciones_where`` (alias
-  interno ``_build_where``), ``_lectura`` y la guarda de tecnología que
-  comparten Tecnologías y Proyectos.
+  interno ``_build_where``), ``_lectura`` y la guarda de tecnología.
 - ``overview``: KPIs, embudo, mapa y la tarjeta «Para hoy» (``ParaHoy``).
 - ``resumen``: timeline, novedades, sankey y top licitaciones.
 - ``tecnologias``: ranking, cruces, evolución y detalle de una tecnología.
 - ``geografia_tendencias``: geografía, tendencias (también por CPV) y
   calendario de vencimientos.
 - ``organos``: totales, ranking y treemap de órganos.
-- ``proyectos``: familias y módulos, tipos de contrato, CPV y listas CODICE.
-- ``calidad_forecast``: completitud, forecast, retendering y clustering.
+- ``proyectos``: módulos SAP y listas CODICE.
+- ``calidad_forecast``: completitud, forecast y retendering.
 - ``scoring``: proyecciones acotadas y contexto del Radar y del pipeline.
 
 Se importa siempre del paquete (``from db.repositories.aggregates import X``).

@@ -72,11 +72,6 @@ _REPOSITORIOS = _REPO_ROOT / "db" / "repositories"
 #: (`baja_p50_por_ids`), con test de paridad del score
 #: (`tests/test_margen_p50_por_ids_paridad.py`).
 #:
-#: `pipeline_window` salió el mismo día por el otro camino, el de la cota
-#: declarada (ADR-026, camino 2): lee como mucho `TOPE_VENTANA` filas, las de
-#: plazo más próximo, y `PipelineResult` declara `truncado` y `cubre_hasta`
-#: cuando corta. Medido entonces: 760 filas en la ventana de 365 días.
-#:
 #: `licitaciones_por_organo` salió también ese día, partida en dos: los KPIs
 #: (`organo_kpis`) y la estacionalidad (`organo_publicaciones_por_mes`) se agregan en SQL
 #: sobre el órgano entero, y la lectura de filas solo alimenta el ranking, con

@@ -23,9 +23,12 @@ describe("SPACE_VIEWS", () => {
     // Reestructura 2026-09-20 («un espacio, una pregunta»): `mi-pipeline` se
     // queda con la agenda; su embudo y su cartera son las vistas `rendimiento`
     // y `cartera` de `oportunidades` (que entra en la tabla con el tablero
-    // como entrada), y su horizonte es la novena vista de `mercado`,
+    // como entrada), y su horizonte es la última vista de `mercado`,
     // `renovaciones`, que absorbe `/renovaciones`. `direccion` pierde el
     // `embudo` vacío que sólo devolvía a Mi Pipeline.
+    //
+    // 2026-12-28: Mercado pasa de nueve vistas a siete (fuera Clusters y
+    // Proyectos y módulos; siguen entrando: ver `VISTAS_FUSIONADAS`).
     expect(Object.keys(SPACE_VIEWS).sort()).toEqual([
       "ajustes",
       "competencia",
@@ -36,7 +39,15 @@ describe("SPACE_VIEWS", () => {
       "oportunidades",
       "ops",
     ]);
-    expect(SPACE_VIEWS.mercado).toHaveLength(9);
+    expect(SPACE_VIEWS.mercado.map((view) => view.key)).toEqual([
+      "tiempo",
+      "cpv",
+      "calendario",
+      "geografia",
+      "tecnologias",
+      "organos",
+      "renovaciones",
+    ]);
     // 2026-10: Empresas deja de ser espacio y sus dos vistas pasan a
     // Competencia, detrás de las dos de siempre.
     expect(SPACE_VIEWS.competencia.map((view) => view.key)).toEqual(["competidores", "utes", "empresas", "revision"]);

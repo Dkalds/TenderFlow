@@ -55,8 +55,8 @@ def test_legacy_aliases_are_read_only() -> None:
 def test_licitaciones_branches_by_method() -> None:
     """El subárbol /licitaciones no es de solo lectura.
 
-    ``POST .../ficha-pliego/extract`` descarga pliegos contra PLACSP, extrae
-    PDF y llama al LLM antes de sobrescribir la ficha vigente; con la rama sin
+    ``POST .../ficha-pliego/extract-async`` encola una descarga de pliegos contra
+    PLACSP y una llamada al LLM que sobrescribe la ficha vigente; con la rama sin
     ramificar pedía ``licitaciones:read`` como cualquier GET.
     """
     assert required_scope_for_request("GET", "/api/v1/licitaciones") == "licitaciones:read"
@@ -65,7 +65,7 @@ def test_licitaciones_branches_by_method() -> None:
         == "licitaciones:read"
     )
     assert (
-        required_scope_for_request("POST", "/api/v1/licitaciones/ABC-1/ficha-pliego/extract")
+        required_scope_for_request("POST", "/api/v1/licitaciones/ABC-1/ficha-pliego/extract-async")
         == "licitaciones:write"
     )
 
@@ -126,16 +126,16 @@ def test_el_resumen_es_lectura_aunque_lleve_path_param() -> None:
 def test_la_extraccion_de_ficha_sigue_exigiendo_escritura() -> None:
     """La vecina de ``/resumen`` en el mismo subárbol sí muta, y no puede colarse.
 
-    ``ficha-pliego/extract`` descarga documentos contra PLACSP, marca las filas
-    de ``documentos`` y **sobrescribe la ficha vigente — incluso cuando la
-    petición acaba en 502**. Es el hueco que motivó ramificar por verbo: con la
+    ``ficha-pliego/extract-async`` encola un trabajo que descarga documentos de
+    PLACSP, marca las filas de ``documentos`` y **sobrescribe la ficha
+    vigente**. Es el hueco que motivó ramificar por verbo: con la
     regla anterior quedaba al alcance de ``data:read``, el scope por defecto de
     toda API key nueva.
 
     Por eso el patrón de ``/resumen`` va anclado en ``$`` y no es un prefijo.
     """
     assert (
-        required_scope_for_request("POST", "/api/v1/licitaciones/EXP-1/ficha-pliego/extract")
+        required_scope_for_request("POST", "/api/v1/licitaciones/EXP-1/ficha-pliego/extract-async")
         == "licitaciones:write"
     )
     # Una ruta mutante que colgara de un path con «resumen» dentro tampoco hereda.

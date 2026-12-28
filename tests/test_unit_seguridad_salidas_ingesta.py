@@ -189,10 +189,7 @@ def test_enqueue_por_debajo_del_tope_encola() -> None:
 
     repo = _cola(activos=jobs.MAX_JOBS_ACTIVOS_POR_ORG - 1)
     with patch.object(jobs, "_repo", repo):
-        assert (
-            jobs.enqueue(jobs.TIPO_EMBEDDINGS_EXPEDIENTE, {"licitacion_id": "E"}, organization_id=7)
-            == 99
-        )
+        assert jobs.enqueue(jobs.TIPO_FICHA_PLIEGO, {"licitacion_id": "E"}, organization_id=7) == 99
 
 
 def test_repetir_una_peticion_ya_en_cola_no_gasta_cupo() -> None:
@@ -236,12 +233,7 @@ async def _run_db_directo(fn: Any, *args: Any, **kwargs: Any) -> Any:
     return fn(*args, **kwargs)
 
 
-@pytest.mark.parametrize(
-    "ruta", ["extract_tender_fact_sheet_async", "enqueue_expediente_embeddings"]
-)
-def test_las_rutas_async_responden_429_cuando_la_cola_de_la_organizacion_esta_llena(
-    ruta: str,
-) -> None:
+def test_la_ruta_async_responde_429_cuando_la_cola_de_la_organizacion_esta_llena() -> None:
     from api.routes.licitaciones import pliegos
     from services.jobs import CuotaDeJobsExcedida
 
@@ -252,7 +244,9 @@ def test_las_rutas_async_responden_429_cuando_la_cola_de_la_organizacion_esta_ll
     ):
         with pytest.raises(HTTPException) as info:
             asyncio.run(
-                getattr(pliegos, ruta)(ctx={"organization_id": 7, "user_id": 1}, id_externo="E")
+                pliegos.extract_tender_fact_sheet_async(
+                    ctx={"organization_id": 7, "user_id": 1}, id_externo="E"
+                )
             )
 
     assert info.value.status_code == 429
@@ -473,7 +467,6 @@ def test_accept_invitation_token_acepta_solo_la_invitacion_del_token() -> None:
         patch.object(svc._repo, "get_pending_invitation_by_token", return_value=fila),
         patch.object(svc._repo, "accept_invitation_by_id", return_value=[fila]) as por_id,
         patch.object(svc._repo, "accept_invitations_for_email") as por_correo,
-        patch.object(svc, "_aplicar_plantillas_de"),
         patch.object(svc._repo, "get_for_user", return_value=org),
     ):
         res = svc.accept_invitation_token(7, "Ana@empresa.test", "tok.sig")

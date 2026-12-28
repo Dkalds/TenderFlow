@@ -20,7 +20,7 @@ vi.mock("@/lib/toast", () => ({ toast: toastMock }));
 import { FeatureFlagsCard } from "../_components/administracion/feature-flags-card";
 
 const FLAGS = [
-  { flag: "mercado_clusters", enabled: true, rollout_pct: 100, description: "Clusters", updated_at: null },
+  { flag: "busqueda_semantica", enabled: true, rollout_pct: 100, description: "Búsqueda", updated_at: null },
   { flag: "radar_nuevo", enabled: false, rollout_pct: 0, description: "Radar", updated_at: null },
 ];
 
@@ -53,7 +53,7 @@ describe("FeatureFlagsCard", () => {
   it("sin cambios no hay nada que guardar", async () => {
     montar();
 
-    await screen.findByText("mercado_clusters");
+    await screen.findByText("busqueda_semantica");
     expect(guardar()).toBeDisabled();
     expect(screen.queryByText(/sin guardar/)).not.toBeInTheDocument();
   });
@@ -88,10 +88,10 @@ describe("FeatureFlagsCard", () => {
   it("descartar devuelve las flags a lo que dice el servidor", async () => {
     const fetchMock = montar();
 
-    fireEvent.click(await screen.findByRole("switch", { name: "Activar mercado_clusters" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Activar busqueda_semantica" }));
     fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
 
-    expect(screen.getByRole("switch", { name: "Activar mercado_clusters" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Activar busqueda_semantica" })).toBeChecked();
     expect(guardar()).toBeDisabled();
     expect(fetchMock.mock.calls.some((c) => callMethod(c) === "PUT")).toBe(false);
   });

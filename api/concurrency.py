@@ -8,7 +8,7 @@ estructural sobre ``api/routes/``.
 
 Bulkhead pattern
 ----------------
-La inferencia ML (``/explain``, ``/feedback/queue``) puede tardar varios
+La inferencia ML (``/feedback/queue``) puede tardar varios
 segundos y bloquear hilos del pool general. ``run_ml`` usa un
 :class:`~anyio.CapacityLimiter` dedicado (``API_ML_TOKENS``) para aislar esa
 carga del resto de handlers. ``run_cpu`` hace lo propio con la analítica

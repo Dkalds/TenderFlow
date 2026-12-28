@@ -86,10 +86,9 @@ class ResumenHoyFilters(AmbitoResumen):
 
 class ResumenHoyResult(BaseModel):
     # OJO con el nombre: aquí "caliente" es **importe ≥ P75, abierta y en
-    # plazo**, no la banda `Caliente` del score (≥75 puntos) que cuenta
-    # `/analytics/pipeline`. Son dos preguntas distintas —"cuáles son gordas"
-    # frente a "cuáles merecen mi tiempo"— que compartían nombre en dos
-    # páginas contiguas. El campo se conserva porque es contrato público; la
+    # plazo**, no la banda `Caliente` del score (≥75 puntos) que enseña el
+    # Radar. Son dos preguntas distintas —"cuáles son gordas" frente a "cuáles
+    # merecen mi tiempo"— que compartían nombre. El campo se conserva porque es contrato público; la
     # UI ya no lo llama "Calientes".
     calientes: int = Field(default=0, description=DESCRIPCION_GRANDES_EN_PLAZO)
     vencen_48h: int = 0

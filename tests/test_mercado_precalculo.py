@@ -18,7 +18,6 @@ from services.analytics import (
     forecast_svc,
     geography,
     organos,
-    proyectos_modulos,
     tecnologias,
     trends,
     trends_cpv,
@@ -32,7 +31,6 @@ from shared.dto import FiltrosLicitacion
 PIEZAS = (
     geography.GEOGRAFIA,
     organos.ORGANOS,
-    proyectos_modulos.PROYECTOS,
     tecnologias.TECNOLOGIAS,
     trends_cpv.TENDENCIAS_CPV,
     forecast_svc.PREVISION,
@@ -47,9 +45,6 @@ PIEZAS = (
 VISTAS: dict[str, Callable[..., Any]] = {
     "geografia": lambda **f: geography.get_geography(geography.GeoFilters(**f)),
     "organos": lambda **f: organos.get_organos(organos.OrganosFilters(**f)),
-    "proyectos": lambda **f: proyectos_modulos.get_proyectos_modulos(
-        proyectos_modulos.ProyectosModulosFilters(**f)
-    ),
     "tecnologias": lambda **f: tecnologias.get_tecnologias(tecnologias.TecnologiasFilters(**f)),
     "por_mes": lambda **f: trends.get_trends(trends.TrendsFilters(**f)),
     "por_dia": lambda **f: trends.get_trends(trends.TrendsFilters(group_by="day", **f)),

@@ -189,9 +189,7 @@ describe("SpaceShell", () => {
       </SpaceShell>,
     );
     const tabs = screen.getAllByRole("tab");
-    // Nueve desde que Renovaciones (el antiguo Horizonte de Mi Pipeline) es un
-    // corte más de Mercado. El número sale de la tabla, no de una constante:
-    // si alguien añade una vista y no actualiza esto, el fallo lo dice.
+    // El número sale de la tabla, no de una constante.
     expect(tabs).toHaveLength(SPACE_VIEWS.mercado.length);
     expect(screen.getByRole("tab", { name: "Órganos" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "Calendario" })).toHaveAttribute("aria-selected", "false");
@@ -204,11 +202,8 @@ describe("SpaceShell", () => {
         <p>contenido</p>
       </SpaceShell>,
     );
-    // La pestaña lleva el distintivo "Exp": forma parte de su nombre accesible
-    // a propósito — un lector de pantalla también debe saber que la vista
-    // está en validación.
-    fireEvent.click(screen.getByRole("tab", { name: /Clusters/ }));
-    expect(onViewChange).toHaveBeenCalledWith("clusters");
+    fireEvent.click(screen.getByRole("tab", { name: "Tecnologías" }));
+    expect(onViewChange).toHaveBeenCalledWith("tecnologias");
   });
 
   it("pulsar una pestaña la activa sin navegar: URL → `useSearchParams` → conmutador", () => {

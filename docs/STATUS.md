@@ -6,7 +6,7 @@ tags: [status, generado]
 
 <!-- generado por scripts/gen_status.py — no editar a mano -->
 
-Generado: 2026-12-27
+Generado: 2026-12-28
 
 ## Paridad de planos de orquestación (ADR-012)
 
@@ -28,7 +28,6 @@ Generado: 2026-12-27
 | `anomaly_checks` | pipeline | CANONICAL_STEPS[anomaly_checks] |
 | `drift_report` | pipeline | CANONICAL_STEPS[drift_checks] |
 | `ficha_pliego` | cola | tenderflow-api (ADR-028 §G) |
-| `embeddings_expediente` | cola | tenderflow-api (ADR-028 §G) |
 | `export_pdf` | cola | tenderflow-api (ADR-028 §G) |
 | `despacho_eventos` | cola | tenderflow-api (ADR-028 §G) |
 | `puntuaciones_acta` | cola | tenderflow-api (ADR-028 §G) |
@@ -40,7 +39,7 @@ Generado: 2026-12-27
 | `auditar_automaticas` | cola | tenderflow-api (ADR-028 §G) |
 | `paso_pipeline` | pipeline | cierre de la pasada (Actions) |
 
-**27 jobs, todos con plano verificado.**
+**26 jobs, todos con plano verificado.**
 
 ## Ratchet TID251 — acceso directo a BD fuera de repositories
 
@@ -72,9 +71,9 @@ Generado: 2026-12-27
 
 ## Superficie de la API
 
-**350 endpoints** expuestos.
+**339 endpoints** expuestos.
 
-Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada uno con su motivo: **58** (`scripts/check_api_surface.py`).
+Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada uno con su motivo: **58** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -108,7 +107,6 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | PUT | `/api/v1/admin/users/{user_id}/admin` |
 | POST | `/api/v1/admin/users/{user_id}/deactivate` |
 | GET | `/api/v1/analytics/calendario/vencimientos` |
-| GET | `/api/v1/analytics/clusters` |
 | GET | `/api/v1/analytics/compare-periods` |
 | GET | `/api/v1/analytics/competitors` |
 | GET | `/api/v1/analytics/forecast/estacionalidad` |
@@ -118,8 +116,6 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/analytics/organos` |
 | GET | `/api/v1/analytics/organos/{organo}` |
 | GET | `/api/v1/analytics/overview` |
-| GET | `/api/v1/analytics/pipeline` |
-| GET | `/api/v1/analytics/proyectos-modulos` |
 | GET | `/api/v1/analytics/quality` |
 | GET | `/api/v1/analytics/resumen/desde-mi-ultima-visita` |
 | POST | `/api/v1/analytics/resumen/desde-mi-ultima-visita/visto` |
@@ -229,11 +225,8 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/licitaciones/{id_externo:path}/documentos` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/documentos/{documento_id}/paginas/{page_number}` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/dossier.pdf` |
-| POST | `/api/v1/licitaciones/{id_externo:path}/embeddings-async` |
-| GET | `/api/v1/licitaciones/{id_externo:path}/explain` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/ficha-pliego` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/ficha-pliego/estado` |
-| POST | `/api/v1/licitaciones/{id_externo:path}/ficha-pliego/extract` |
 | POST | `/api/v1/licitaciones/{id_externo:path}/ficha-pliego/extract-async` |
 | POST | `/api/v1/licitaciones/{id_externo:path}/guion` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/guion.pdf` |
@@ -244,7 +237,6 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | POST | `/api/v1/licitaciones/{id_externo:path}/resumen` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/similares` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/simulador` |
-| GET | `/api/v1/licitaciones/{id_externo:path}/tech-scores` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/tecnologias` |
 | POST | `/api/v1/licitaciones/{id_externo:path}/visita` |
 | GET | `/api/v1/licitaciones/{licitacion_id:path}/escenarios-precio` |
@@ -284,7 +276,6 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | POST | `/api/v1/notifications/read` |
 | GET | `/api/v1/organizations` |
 | POST | `/api/v1/organizations` |
-| GET | `/api/v1/organizations/active` |
 | GET | `/api/v1/organizations/go-no-go/weights` |
 | PUT | `/api/v1/organizations/go-no-go/weights` |
 | POST | `/api/v1/organizations/invitations/accept` |
@@ -314,9 +305,6 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | PUT | `/api/v1/organizations/{organization_id}/nifs` |
 | GET | `/api/v1/organizations/{organization_id}/plantilla-tareas` |
 | PUT | `/api/v1/organizations/{organization_id}/plantilla-tareas` |
-| GET | `/api/v1/organizations/{organization_id}/plantillas-miembro` |
-| POST | `/api/v1/organizations/{organization_id}/plantillas-miembro` |
-| DELETE | `/api/v1/organizations/{organization_id}/plantillas-miembro/{plantilla_id}` |
 | GET | `/api/v1/organizations/{organization_id}/report-schedule` |
 | PUT | `/api/v1/organizations/{organization_id}/report-schedule` |
 | GET | `/api/v1/organizations/{organization_id}/settings` |

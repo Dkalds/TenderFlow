@@ -24,7 +24,7 @@ Tres problemas que este módulo resuelve y que el singleton anterior
    sin ruta: en Render eso mira ``data/models/sap_classifier.pkl``, un fichero
    que no existe —no hay disco, ``data/`` está fuera de la imagen y nadie
    llamaba a ``ensure_downloaded()`` salvo ``scraper/pipeline.py``—, así que
-   ``/explain`` degradaba a 503 de forma permanente y el rollback no cambiaba
+   la API no servía ningún modelo y el rollback no cambiaba
    nada de lo servido. Además había DOS resolvedores de la misma tabla
    ``model_versions``: este y ``services.ml.model_artifacts.resolve_active_artifact``,
    que sí descarga. Ahora **solo queda el segundo**, y su descarga aterriza en
@@ -33,10 +33,9 @@ Tres problemas que este módulo resuelve y que el singleton anterior
 Degradación visible
 -------------------
 Cuando el artefacto de la versión activa no se puede resolver, la API sigue
-sirviendo lo que tenga a mano en vez de caerse — pero eso deja de ser un
-detalle enterrado en un log: :func:`classifier_degradation` publica el motivo y
-``SAPClassifier.explain`` lo adjunta al ``warning`` de su respuesta, que es
-donde lo ve quien consume ``/explain``.
+sirviendo lo que tenga a mano en vez de caerse: el motivo va en el log de carga
+y en :func:`classifier_degradation`. Hoy el único consumidor del clasificador en
+la API es la cola de etiquetado (``api/routes/feedback.py``).
 """
 
 from __future__ import annotations

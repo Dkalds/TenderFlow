@@ -136,6 +136,8 @@ reabre — en ese punto el canal worker→API deja de ser un coste sin motivo.
 
 `ficha-pliego/extract-async`, el export PDF grande y los embeddings a demanda
 **no** entran en esta excepción: no son streams que alguien esté leyendo.
+*(2026-12-28: los embeddings a demanda se retiraron, ruta y tipo de job; los
+calcula solo el cron.)*
 
 ### G. Revisión 2026-10-01: la API consume la cola mientras no haya worker
 

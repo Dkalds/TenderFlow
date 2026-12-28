@@ -16,9 +16,8 @@ Las familias
 ``listado``         Muchos expedientes: offset, cursor, search, bulk-get
 ``ficha``           El expediente: detalle, similares, comparar
 ``documentos``      Adjuntos, páginas de pliego y reporte de dato
-``pliegos``         Extracción de ficha técnica, guion, embeddings (caro)
-``analitica``       Lo que se **deduce**: explain, tech-scores, tecnologías,
-                    simulador
+``pliegos``         Extracción de ficha técnica y guion (caro)
+``analitica``       Lo que se **deduce**: tecnologías, simulador
 ``adjudicaciones``  ``/adjudicaciones``, recurso propio de primer nivel
 ==================  =====================================================
 
@@ -49,10 +48,7 @@ from api.routes.licitaciones import (
     listado,
     pliegos,
 )
-from api.routes.licitaciones._base import (
-    SUNSET_LISTADO_POR_OFFSET,
-    _get_classifier,
-)
+from api.routes.licitaciones._base import SUNSET_LISTADO_POR_OFFSET
 from api.routes.licitaciones.adjudicaciones import AdjudicacionSummary
 from api.routes.licitaciones.ficha import (
     SimilaresResult,
@@ -82,8 +78,7 @@ router.include_router(adjudicaciones.router)
 
 #: Lo que el resto del árbol importa de aquí. El paquete sustituye a un módulo
 #: y tiene que seguir sirviendo los mismos nombres: hay tests que importan
-#: `LicitacionSummary`, `SimilaresResult`, `_get_classifier` y
-#: `SUNSET_LISTADO_POR_OFFSET` desde `api.routes.licitaciones`, y no había
+#: `LicitacionSummary`, `SimilaresResult` y `SUNSET_LISTADO_POR_OFFSET` desde `api.routes.licitaciones`, y no había
 #: ninguna razón para hacerles cambiar el import por una reorganización
 #: interna.
 __all__ = [
@@ -94,7 +89,6 @@ __all__ = [
     "LoteOut",
     "SimilarOut",
     "SimilaresResult",
-    "_get_classifier",
     "get_licitacion",
     "router",
     "router_detalle",

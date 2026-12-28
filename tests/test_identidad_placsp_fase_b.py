@@ -236,9 +236,7 @@ def _sembrar_con_alias(c: Any, viejo: str, nuevo: str) -> None:
     )
 
 
-@pytest.mark.parametrize(
-    "sufijo", ["tecnologias", "tech-scores", "eventos", "condiciones-oficiales"]
-)
+@pytest.mark.parametrize("sufijo", ["tecnologias", "eventos", "condiciones-oficiales"])
 def test_integration_las_rutas_de_la_fase_b_resuelven_el_id_viejo(
     client: Any, auth: dict[str, str], sufijo: str
 ) -> None:
