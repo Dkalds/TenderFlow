@@ -794,7 +794,8 @@ class _LoteDeIngesta:
         # Companion data sincronizada con la versión conservada: se reemplaza
         # (no se acumula) y se limpia con pop si viene vacía, para no mezclar
         # adjudicaciones/lotes/docs de dos versiones ni borrar en BD las
-        # existentes con un replace vacío (los ids sin adj no entran al dict).
+        # existentes con un replace vacío (los ids sin adj no entran al dict,
+        # salvo que el conector pida borrarlas con `borrar_adjudicaciones`).
         if parsed.adjudicaciones or parsed.borrar_adjudicaciones:
             self.adj_por_lic[lic_id] = parsed.adjudicaciones
         else:

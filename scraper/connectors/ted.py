@@ -507,15 +507,17 @@ def _gana_el_comprador(notice: Mapping[str, object]) -> bool:
 
     Naturgy pone de ganador a uno de sus departamentos («Corporación») con su
     identificador y su correo; el proveedor no aparece en el aviso. Hacen falta
-    las dos coincidencias, y que el identificador no lleve cifras: EJIE y otros
+    un solo ganador (con varios no se sabe de cuál es cada identificador), las
+    dos coincidencias y que el identificador no lleve cifras: EJIE y otros
     compradores vascos copian su NIF a un proveedor real, y hay quien copia
     también el correo. Medido el 2026-12-28 sobre los 12.004 avisos ESP/TI con
-    ganador desde 2024: cumplen las tres cosas 77, todos de Naturgy.
+    ganador desde 2024: lo cumplen 77, todos de Naturgy.
     """
     ganador = set(_valores(notice.get("winner-identifier")))
     correos = set(_valores(notice.get("winner-email")))
     return (
-        bool(ganador and correos)
+        len(_adjudicatarios(notice)) == 1
+        and bool(ganador and correos)
         and ganador <= set(_valores(notice.get("buyer-identifier")))
         and correos <= set(_valores(notice.get("buyer-email")))
         and not any(c.isdigit() for identificador in ganador for c in identificador)
@@ -530,6 +532,7 @@ def _valor_del_resultado(notice: Mapping[str, object]) -> float | None:
     está entero en su título (2026-12-28).
     """
     valor = _to_float(notice.get("result-value-notice"))
+    # shortcut: un importe real escrito en el título también se descarta, subirlo si aparece uno.
     if valor is not None and f"{valor:.0f}" in re.findall(r"\d{7,}", _titulo(notice, "")):
         return None
     return valor

@@ -64,13 +64,22 @@ def test_el_comprador_no_es_su_propio_adjudicatario() -> None:
         {"buyer-identifier": ["b"], "winner-identifier": ["b"], "winner-email": None},
         # 208688-2024 (CTTI): solo se repite el correo.
         {"buyer-identifier": ["Q5856338H"], "winner-identifier": ["B88018098"]},
-        # Uno de los dos ganadores sí es otra empresa.
-        {
-            "winner-name": {"spa": ["Corporación", "Proveedor SL"]},
-            "winner-identifier": ["SOPORTE COMPRAS", "B88018098"],
-        },
+        # Un relleno sin cifras, pero el ganador tiene su propio correo.
+        {"winner-email": ["ofertas@proveedor.example"]},
+        # El correo del comprador, pero otro identificador.
+        {"winner-identifier": ["PROVEEDOR"]},
+        # Dos ganadores y un solo identificador: no se sabe de cuál es.
+        {"winner-name": {"spa": ["Corporación", "Proveedor SL"]}},
     ],
-    ids=["nif-copiado", "nif-y-correo-copiados", "relleno", "solo-correo", "varios"],
+    ids=[
+        "nif-copiado",
+        "nif-y-correo-copiados",
+        "relleno",
+        "solo-correo",
+        "correo-propio",
+        "identificador-propio",
+        "varios",
+    ],
 )
 def test_un_proveedor_real_se_conserva(cambios: dict[str, Any]) -> None:
     nombres = cambios.get("winner-name", NATURGY["winner-name"])["spa"]
