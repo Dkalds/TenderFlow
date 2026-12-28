@@ -9,6 +9,7 @@
  * un **hito** publicado se presenta como fecha.
  */
 import type { Schemas } from "@/lib/api-types";
+import { formatMonth } from "@/lib/utils";
 
 export type AdjudicacionPrevista = Schemas["ExpectedAward"];
 
@@ -51,4 +52,18 @@ export function textoAdjudicacion(prevista: AdjudicacionPrevista | null | undefi
     )}, sobre ${prevista.n} adjudicaciones).`,
     metodo: "estimacion",
   };
+}
+
+/**
+ * La misma fecha en la línea de una tarjeta: el hito con su día y la estimación
+ * como intervalo, por meses porque los días no caben ni son esa precisión. La
+ * base (`n`, la mediana) no cabe: la dice la ficha.
+ */
+export function adjudicacionEnLinea(prevista: AdjudicacionPrevista): string {
+  if (prevista.metodo === "hito") return `Adjudicación el ${fechaCorta(prevista.fecha)}`;
+  const desde = prevista.p25.slice(0, 7);
+  const hasta = prevista.p75.slice(0, 7);
+  if (desde === hasta) return `Adjudicación prevista en ${formatMonth(hasta, true)}`;
+  const mismoAno = desde.slice(0, 4) === hasta.slice(0, 4);
+  return `Adjudicación prevista entre ${formatMonth(desde, !mismoAno)} y ${formatMonth(hasta, true)}`;
 }
