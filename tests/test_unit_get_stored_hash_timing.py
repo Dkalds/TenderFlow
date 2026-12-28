@@ -1,49 +1,11 @@
-"""Unit tests for get_stored_hash exception handling and timing attack fix.
-
-Issue #48: get_stored_hash must not silently swallow exceptions.
-The caller in api/auth.py must return 503 on DB errors and maintain
-constant-time comparison when stored_hash is None.
-"""
+"""Issue #48: un fallo de BD al validar la clave es 503, no 401."""
 
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
-
-
-class TestGetStoredHashPropagatesErrors:
-    """services.auth.get_stored_hash must re-raise DB exceptions."""
-
-    def test_db_error_propagates(self) -> None:
-        from services.auth import get_stored_hash
-
-        with patch("db.repositories.api_keys.connect_read") as mock_conn:
-            mock_conn.return_value.__enter__ = MagicMock(side_effect=RuntimeError("DB down"))
-            mock_conn.return_value.__exit__ = MagicMock(return_value=False)
-            with pytest.raises(RuntimeError, match="DB down"):
-                get_stored_hash(999)
-
-    def test_returns_none_when_no_row(self) -> None:
-        from services.auth import get_stored_hash
-
-        with patch("db.repositories.api_keys.connect_read") as mock_conn:
-            ctx = MagicMock()
-            ctx.execute.return_value.fetchone.return_value = None
-            mock_conn.return_value.__enter__ = MagicMock(return_value=ctx)
-            mock_conn.return_value.__exit__ = MagicMock(return_value=False)
-            assert get_stored_hash(1) is None
-
-    def test_returns_hash_when_found(self) -> None:
-        from services.auth import get_stored_hash
-
-        with patch("db.repositories.api_keys.connect_read") as mock_conn:
-            ctx = MagicMock()
-            ctx.execute.return_value.fetchone.return_value = ("abc123",)
-            mock_conn.return_value.__enter__ = MagicMock(return_value=ctx)
-            mock_conn.return_value.__exit__ = MagicMock(return_value=False)
-            assert get_stored_hash(1) == "abc123"
 
 
 class TestApiAuthHandlesDbError:

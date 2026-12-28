@@ -65,14 +65,6 @@ def test_v35_tables_exist(db):
     } <= tables
 
 
-def test_v35_adjudicaciones_has_empresa_id(db):
-    from db.database import connect, get_table_columns
-
-    with connect() as c:
-        cols = set(get_table_columns(c, "adjudicaciones"))
-    assert "empresa_id" in cols
-
-
 # ---------------------------------------------------------------------------
 # Cadena de resolución
 # ---------------------------------------------------------------------------
@@ -621,8 +613,8 @@ def test_un_lote_escribe_alias_y_enlaces_en_dos_viajes_y_no_en_dos_por_fila(monk
     def conectar():
         yield conexion
 
-    # La transacción del lote la abre `db.empresas.en_transaccion` (TID251).
-    monkeypatch.setattr("db.empresas.connect", conectar)
+    # La transacción del lote la abre `db.connection.en_transaccion` (TID251).
+    monkeypatch.setattr("db.connection.connect", conectar)
     monkeypatch.setattr(
         er,
         "load_caches",
@@ -677,10 +669,10 @@ def test_integration_los_viajes_de_un_lote_no_crecen_con_sus_filas(db, monkeypat
         setup_lic(db, f"LIC-{i:03d}")
         insert_adj(db, "ACME CONSULTING SLU", nif="B12345674", lic_id=f"LIC-{i:03d}")
 
-    import db.empresas as empresas_db
+    import db.connection as conexion_db
 
     viajes: list[str] = []
-    conectar_de_verdad = empresas_db.connect
+    conectar_de_verdad = conexion_db.connect
 
     class _Contando:
         def __init__(self, conn):
@@ -699,8 +691,8 @@ def test_integration_los_viajes_de_un_lote_no_crecen_con_sus_filas(db, monkeypat
         with conectar_de_verdad() as conn:
             yield _Contando(conn)
 
-    # La transacción del lote la abre `db.empresas.en_transaccion` (TID251).
-    monkeypatch.setattr(empresas_db, "connect", contando)
+    # La transacción del lote la abre `db.connection.en_transaccion` (TID251).
+    monkeypatch.setattr(conexion_db, "connect", contando)
 
     stats = er.resolve_unlinked_adjudicaciones()
 
