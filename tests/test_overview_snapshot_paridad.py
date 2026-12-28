@@ -190,11 +190,15 @@ def test_para_hoy_con_filtros_ignora_los_valores_precalculados(snapshot_db):
     assert con_snapshot["total_activas"] == 3, "Madrid tiene tres abiertas, no las seis globales"
 
 
-def test_para_hoy_sin_p75_no_toma_el_atajo(snapshot_db):
-    """Un corpus sin importes deja el P75 en None y la rama rápida no aplica."""
+@pytest.mark.parametrize("importe", [None, 0.0])
+def test_para_hoy_sin_p75_no_toma_el_atajo(snapshot_db, importe):
+    """Un corpus sin importes deja el P75 en None y la rama rápida no aplica.
+
+    Un 0 es «no informado»: con él el umbral salía 0 y contaba todas las filas.
+    """
     repo = AggregateRepository()
     with snapshot_db.connect() as conn:
-        conn.execute("UPDATE licitaciones SET importe = NULL")
+        conn.execute("UPDATE licitaciones SET importe = %s", (importe,))
 
     assert repo.importe_p75() is None
     resultado = repo.overview_para_hoy(
