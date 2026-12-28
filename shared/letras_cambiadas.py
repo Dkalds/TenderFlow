@@ -32,9 +32,6 @@ _HUELLA: Final = re.compile(r"[a-z][ÆØœ][a-z]")
 #: Huellas mínimas en el documento para repararlo; los afectados tienen decenas.
 MIN_HUELLAS: Final = 3
 
-#: La misma huella en la sintaxis de Postgres, para preseleccionar en SQL.
-HUELLA_SQL: Final = "[a-z][ÆØœ][a-z]"
-
 
 def tiene_letras_cambiadas(paginas: Iterable[str]) -> bool:
     """¿Tiene el documento la huella de la tabla equivocada?"""

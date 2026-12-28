@@ -58,7 +58,7 @@ PAQUETES: tuple[str, ...] = (
 )
 
 #: Usos de ``Any`` congelados. Solo baja: al tipar, actualizalo en el mismo PR.
-LIMITE = 759
+LIMITE = 726
 
 
 def usos_de_any(fuente: str, ruta: str = "<fuente>") -> int:

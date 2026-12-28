@@ -155,13 +155,11 @@ class ApiKeyRepository:
         """Devuelve ``{user_id, name, scopes, expires_at}`` de una key rotable, o ``None``.
 
         Rotable = existe, sigue activa y no ha caducado. El filtro no es
-        cosmético: mientras la rotación se autenticaba con la propia key
-        (``require_api_key`` → ``lookup_active_key``) solo se podía rotar una
-        credencial viva. Al mover el endpoint a step-up por sesión, esa
-        garantía se perdía — bastaba con conocer el id de una key revocada
-        para acuñar otra activa con sus mismos scopes, anulando tanto la
-        revocación manual como la automática del webhook de secret scanning de
-        GitHub (``api/routes/security.py``) y la del alta de baja de un usuario.
+        cosmético: el endpoint se autentica por sesión, no con la propia key, y
+        sin él bastaría con conocer el id de una key revocada para acuñar otra
+        activa con sus mismos scopes, anulando la revocación manual, la
+        automática del webhook de secret scanning de GitHub
+        (``api/routes/security.py``) y la de la baja de un usuario.
         """
         with connect_read() as c:
             row = c.execute(
