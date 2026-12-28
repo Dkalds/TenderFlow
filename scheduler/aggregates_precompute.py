@@ -7,9 +7,8 @@ la superficie pública) y ``empresas_agregados`` (el orden de ``/empresas``,
 Aquí se calculaba también ``mat_clusters`` (TF-IDF + KMeans sobre hasta 50.000
 filas, y un DELETE + reinserción de la tabla entera en cada pasada). Se quitó el
 2026-11-08: desde que se retiró ``services/clustering_engine.py`` (2026-09-28)
-ninguna ruta la leía. La tabla queda congelada hasta que una migración la
-borre. Antes había caído por lo mismo ``mat_top_empresas_ccaa``
-(2026-07).
+ninguna ruta la leía. La tabla la borró ``v220``. Antes había caído por lo mismo
+``mat_top_empresas_ccaa`` (2026-07).
 
 Uso:
     python -m scheduler.aggregates_precompute

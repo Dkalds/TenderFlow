@@ -227,6 +227,12 @@ de importe del Radar seguían contando las republicaciones, así que el Resumen
 sin filtros daba una cifra que su listado no enseñaba. Desde esa fecha aplican
 la misma exclusión; lo fija `tests/test_overview_snapshot_paridad.py`.
 
+*Nota del 2026-12-28 (métricas).* Tampoco la fila «Cuota, HHI, bajas» se cumplía
+entera: los indicadores de adjudicación del Resumen (HHI, oferta única, plazo
+medio, pymes), la señal de competencia del Radar y las ofertas de la competencia
+esperada contaban también los `confirmed`. Desde esa fecha los excluyen, y los
+`pending` siguen contando.
+
 ### Por qué esta asimetría y no una regla única
 
 Porque los dos errores no cuestan lo mismo.
@@ -441,3 +447,15 @@ disco del runner y terminaba en verde. Tampoco había quien leyera ese fichero.
   [RFC-086](../rfc/086-linaje-analitico-parquet-manifest.md) pasa a obsoleto. Lo
   que se aplica es la regla 2 de ADR-017: sin consumidor no se materializa.
 - Son cuatro caminos vivos: 1, 2, 3 y 5.
+
+## Addendum 2026-12-28 — se borra `mat_clusters`
+
+Es la migración que dejaba pendiente el addendum del 2026-11-08. En producción
+nadie la lee desde el 2026-11-09 (`pg_stat_user_tables`) y ningún otro objeto de
+la base depende de ella.
+
+- `v220` la borra con sus filas (unas 22.500, derivadas y congeladas). El
+  `downgrade` la recrea vacía: no hay código que la vuelva a llenar.
+- No lleva RFC: las filas se calculaban a partir de `licitaciones`, así que con
+  ellas no se pierde ningún dato de origen ni de usuario.
+- Sale del catálogo MCP. Los caminos vivos no cambian.

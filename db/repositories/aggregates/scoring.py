@@ -18,6 +18,7 @@ from db.sql_fragments import (
     TECHNOLOGY_OBSERVED_SQL,
     columna_nucleo_sql,
     exclude_duplicados_presentacion_sql,
+    exclude_duplicados_sql,
     fecha_valida_sql,
     importe_select_sql,
     importe_sql,
@@ -243,11 +244,13 @@ class ScoringMixin:
     # sub-select y no como join directo contra ``adjudicaciones`` porque una
     # licitación multi-lote tiene una adjudicación por lote: sin colapsarlas
     # antes, sus ofertas pesarían una vez por lote en la media del segmento.
+    # Es métrica (ADR-026 D23): solo salen los duplicados ``confirmed``.
     _COMPETENCIA_SUB = (
         "SELECT a.licitacion_id, MAX(a.n_ofertas_recibidas) AS max_ofertas "
         "FROM adjudicaciones a "
         "WHERE a.n_ofertas_recibidas IS NOT NULL "
         "  AND a.fecha_adjudicacion >= %s "
+        f" AND {exclude_duplicados_sql('a.licitacion_id')} "
         "GROUP BY a.licitacion_id"
     )
 
