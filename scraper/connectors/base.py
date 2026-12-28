@@ -223,6 +223,9 @@ class RawNotice:
 class ParsedTender:
     licitacion: Licitacion
     adjudicaciones: list[Adjudicacion] = field(default_factory=list)
+    # Una lista vacía conserva las adjudicaciones guardadas: la fuente puede no
+    # traerlas. Con esto, el conector dice que las que hubiera eran falsas.
+    borrar_adjudicaciones: bool = False
     # Plan Pliegos+RAG (F6): referencias a adjuntos (pliegos) del CODICE.
     # Campo aditivo — connectores que no lo pueblan siguen funcionando igual
     # (default vacío, run_connector no persiste nada si la lista está vacía).
@@ -791,8 +794,9 @@ class _LoteDeIngesta:
         # Companion data sincronizada con la versión conservada: se reemplaza
         # (no se acumula) y se limpia con pop si viene vacía, para no mezclar
         # adjudicaciones/lotes/docs de dos versiones ni borrar en BD las
-        # existentes con un replace vacío (los ids sin adj no entran al dict).
-        if parsed.adjudicaciones:
+        # existentes con un replace vacío (los ids sin adj no entran al dict,
+        # salvo que el conector pida borrarlas con `borrar_adjudicaciones`).
+        if parsed.adjudicaciones or parsed.borrar_adjudicaciones:
             self.adj_por_lic[lic_id] = parsed.adjudicaciones
         else:
             self.adj_por_lic.pop(lic_id, None)

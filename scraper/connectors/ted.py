@@ -143,6 +143,10 @@ _FIELDS = [
     "winner-name",
     # BT-501: el identificador fiscal de cada adjudicatario. Ver _adjudicatarios.
     "winner-identifier",
+    # Delatan al comprador que se publica como ganador. Ver _gana_el_comprador.
+    "buyer-identifier",
+    "buyer-email",
+    "winner-email",
     "place-of-performance",
     "contract-nature",
     # BT-765 / BT-766: acuerdo marco y sistema dinámico; BT-768 y OPT-100: el
@@ -259,7 +263,7 @@ def _first_lang(value: object) -> str | None:
 _SEPARADOR_NOTICE_TITLE = " \u2013 "
 
 
-def _titulo(notice: dict[str, object], natural_id: str) -> str:
+def _titulo(notice: Mapping[str, object], natural_id: str) -> str:
     """Título del procedimiento (BT-21), sin el prefijo que TED le pone delante.
 
     ``notice-title`` no es un campo del comprador: lo compone TED como
@@ -498,6 +502,42 @@ def _adjudicatarios(notice: Mapping[str, object]) -> list[tuple[str, str | None]
     return list(vistos.items())
 
 
+def _gana_el_comprador(notice: Mapping[str, object]) -> bool:
+    """¿La organización ganadora que publica el aviso es el propio comprador?
+
+    Naturgy pone de ganador a uno de sus departamentos («Corporación») con su
+    identificador y su correo; el proveedor no aparece en el aviso. Hacen falta
+    un solo ganador (con varios no se sabe de cuál es cada identificador), las
+    dos coincidencias y que el identificador no lleve cifras: EJIE y otros
+    compradores vascos copian su NIF a un proveedor real, y hay quien copia
+    también el correo. Medido el 2026-12-28 sobre los 12.004 avisos ESP/TI con
+    ganador desde 2024: lo cumplen 77, todos de Naturgy.
+    """
+    ganador = set(_valores(notice.get("winner-identifier")))
+    correos = set(_valores(notice.get("winner-email")))
+    return (
+        len(_adjudicatarios(notice)) == 1
+        and bool(ganador and correos)
+        and ganador <= set(_valores(notice.get("buyer-identifier")))
+        and correos <= set(_valores(notice.get("buyer-email")))
+        and not any(c.isdigit() for identificador in ganador for c in identificador)
+    )
+
+
+def _valor_del_resultado(notice: Mapping[str, object]) -> float | None:
+    """BT-161, salvo que sea el número de expediente escrito en su casilla.
+
+    El 507259-2026 se titula «WS3083263506» y declara 3.083.263.506 €. Es el
+    único de los avisos ESP/TI desde 2024 cuyo valor, de siete cifras o más,
+    está entero en su título (2026-12-28).
+    """
+    valor = _to_float(notice.get("result-value-notice"))
+    # shortcut: un importe real escrito en el título también se descarta, subirlo si aparece uno.
+    if valor is not None and f"{valor:.0f}" in re.findall(r"\d{7,}", _titulo(notice, "")):
+        return None
+    return valor
+
+
 def _nuts_provincial(value: object) -> str | None:
     """Primer código NUTS por debajo de país (p. ej. ES703); ignora 'ESP'."""
     if not isinstance(value, list):
@@ -659,7 +699,7 @@ def _importes_de_aviso(
     valor_estimado = _to_float(notice.get("estimated-value-proc")) or _suma(
         notice.get("estimated-value-lot")
     )
-    importe = valor_estimado or _to_float(notice.get("result-value-notice"))
+    importe = valor_estimado or _valor_del_resultado(notice)
     importe_tipo = "sin_iva" if importe is not None else None
     return importe, valor_estimado or None, importe_tipo
 
@@ -688,9 +728,7 @@ def _adjudicaciones_de_aviso(
     hay un único adjudicatario.
     """
     ganadores = _adjudicatarios(notice)
-    importe_adjudicado = (
-        _to_float(notice.get("result-value-notice")) if len(ganadores) == 1 else None
-    )
+    importe_adjudicado = _valor_del_resultado(notice) if len(ganadores) == 1 else None
     return [
         Adjudicacion(
             licitacion_id=lic.id_externo,
@@ -936,8 +974,10 @@ class TedConnector:
             notice_type=notice_type,
             numeros_marco=self._numeros_marco,
         )
-        adjudicaciones = _adjudicaciones_de_aviso(notice, lic, nuts) if estado == "RES" else []
         self._registrar_referencia(lic.id_externo, notice)
+        if estado == "RES" and _gana_el_comprador(notice):
+            return ParsedTender(licitacion=lic, borrar_adjudicaciones=True)
+        adjudicaciones = _adjudicaciones_de_aviso(notice, lic, nuts) if estado == "RES" else []
         return ParsedTender(licitacion=lic, adjudicaciones=adjudicaciones)
 
     def parse(self, raw: RawNotice) -> ParsedTender | None:
