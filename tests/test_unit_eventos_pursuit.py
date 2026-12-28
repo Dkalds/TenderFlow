@@ -21,7 +21,7 @@ from shared.events import (
 
 
 def _fila(**extra: Any) -> dict[str, Any]:
-    base: dict[str, Any] = {
+    return {
         "id": 5,
         "organization_id": 7,
         "licitacion_id": "LIC-1",
@@ -31,9 +31,8 @@ def _fila(**extra: Any) -> dict[str, Any]:
         "decision": "pending",
         "decision_reason": None,
         "responsible_name": "ana@example.test",
+        **extra,
     }
-    base.update(extra)
-    return base
 
 
 def test_la_creacion_cumple_el_catalogo_y_no_lleva_correos() -> None:
@@ -58,14 +57,8 @@ def test_cambiar_de_estado_publica_state_changed_con_los_dos_estados() -> None:
 
 
 def test_decidir_publica_decided_sin_el_motivo_escrito() -> None:
-    eventos = eventos_de_cambio_pursuit(
-        _fila(),
-        {
-            "decision": "no_go",
-            "decision_reason": "El cliente nos debe dinero",
-            "status": "withdrawn",
-        },
-    )
+    cambios = {"decision": "no_go", "decision_reason": "El cliente nos debe dinero"}
+    eventos = eventos_de_cambio_pursuit(_fila(), {**cambios, "status": "withdrawn"})
 
     assert [tipo for tipo, _ in eventos] == ["pursuit.state_changed", "pursuit.decided"]
     for tipo, payload in eventos:

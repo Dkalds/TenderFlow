@@ -1,11 +1,9 @@
-"""El digest de watchlist es un correo de producto, no una alerta de operación.
-
-Funciones puras de ``services/email_digest.py``: sin SMTP ni base de datos.
-"""
+"""El digest de watchlist es un correo de producto, no una alerta de operación."""
 
 from __future__ import annotations
 
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 
@@ -23,6 +21,10 @@ from services.email_digest import (
 )
 from shared.dates import hoy_peninsular
 
+_SITIO = "https://app.example"
+_FICHA = f"{_SITIO}/detalle?lic=PA-S%202026%2F000058"
+_CLAVE = "clave-de-prueba-a"
+
 _LIC = {
     "id_externo": "PA-S 2026/000058",
     "titulo": "Implantación de SAP S/4HANA <corporativo>",
@@ -35,21 +37,17 @@ _LIC = {
 }
 
 
-def test_etiqueta_prefiere_el_nombre_de_la_regla() -> None:
+@pytest.mark.parametrize(
+    ("nombre", "etiqueta"),
+    [("SAP Madrid", "SAP Madrid"), (None, "«sap» · CPV 72 · ≥ 100.000 € · Madrid")],
+)
+def test_la_etiqueta_es_el_nombre_de_la_regla_o_sus_criterios(
+    nombre: str | None, etiqueta: str
+) -> None:
     assert (
-        etiqueta_de_regla(nombre="SAP Madrid", keyword="sap", cpv=None, min_importe=None, ccaa=None)
-        == "SAP Madrid"
+        etiqueta_de_regla(nombre=nombre, keyword="sap", cpv="72", min_importe=100000, ccaa="Madrid")
+        == etiqueta
     )
-
-
-def test_etiqueta_sin_nombre_describe_los_criterios() -> None:
-    etiqueta = etiqueta_de_regla(
-        nombre=None, keyword="sap", cpv="72", min_importe=100000, ccaa="Madrid"
-    )
-    assert "«sap»" in etiqueta
-    assert "CPV 72" in etiqueta
-    assert "100.000 €" in etiqueta
-    assert "Madrid" in etiqueta
 
 
 def test_asunto_sin_prefijo_de_severidad() -> None:
@@ -60,12 +58,12 @@ def test_asunto_sin_prefijo_de_severidad() -> None:
     assert "1 licitación nueva" in asunto_digest("immediate", 1)
 
 
-def _que_cierra_en(dias: int) -> dict[str, object]:
-    return {**_LIC, "id_externo": f"D{dias}", "fecha_limite": _en(dias)}
-
-
 def _en(dias: int) -> str:
     return (hoy_peninsular() + timedelta(days=dias)).isoformat()
+
+
+def _que_cierra_en(dias: int) -> dict[str, object]:
+    return {**_LIC, "id_externo": f"D{dias}", "fecha_limite": _en(dias)}
 
 
 @pytest.mark.parametrize(
@@ -97,10 +95,7 @@ def test_lo_que_cierra_pronto_va_delante_y_en_el_asunto() -> None:
 
 
 def test_enlace_ficha_apunta_a_la_consola_cuando_hay_sitio() -> None:
-    assert (
-        enlace_ficha(_LIC, "https://app.example")
-        == "https://app.example/detalle?lic=PA-S%202026%2F000058"
-    )
+    assert enlace_ficha(_LIC, _SITIO) == _FICHA
     assert enlace_ficha(_LIC, None) == "https://contrataciondelestado.es/x"
 
 
@@ -108,8 +103,8 @@ def test_render_incluye_datos_y_escapa_html() -> None:
     texto, html = render_digest(
         bloques=[BloqueDigest(etiqueta="SAP Madrid", licitaciones=[_LIC])],
         frecuencia="daily",
-        base_url="https://app.example",
-        baja_url="https://app.example/api/v1/watchlist/rules/baja?k=abc&t=kid.sig",
+        base_url=_SITIO,
+        baja_url=f"{_SITIO}/api/v1/watchlist/rules/baja?k=abc&t=kid.sig",
     )
     assert "Implantación de SAP S/4HANA <corporativo>" in texto
     assert "Ayuntamiento de Prueba" in texto
@@ -117,12 +112,11 @@ def test_render_incluye_datos_y_escapa_html() -> None:
     assert "base desconocida" in texto
     assert "250.000 €" not in texto
     assert "2026-10-15" in texto
-    assert "https://app.example/detalle?lic=PA-S%202026%2F000058" in texto
+    assert _FICHA in texto
     assert "Dejar de recibir estos correos" in texto
-    # El título con `<corporativo>` no puede llegar al HTML sin escapar.
     assert "&lt;corporativo&gt;" in html
     assert "<corporativo>" not in html
-    assert 'href="https://app.example/detalle?lic=PA-S%202026%2F000058"' in html
+    assert f'href="{_FICHA}"' in html
     assert "k=abc&amp;t=kid.sig" in html
 
 
@@ -141,43 +135,55 @@ def test_render_recorta_por_bloque_y_declara_el_resto() -> None:
 
 
 def test_token_de_baja_verifica_y_rechaza_manipulaciones() -> None:
-    token = token_de_baja("clave-de-prueba-a")
+    token = token_de_baja(_CLAVE)
     assert token is not None
-    assert verificar_token_de_baja("clave-de-prueba-a", token)
+    assert verificar_token_de_baja(_CLAVE, token)
     assert not verificar_token_de_baja("clave-de-prueba-b", token)
-    assert not verificar_token_de_baja("clave-de-prueba-a", token + "x")
+    assert not verificar_token_de_baja(_CLAVE, token + "x")
+
+
+def test_entradas_vacias_no_firman_ni_verifican() -> None:
     assert token_de_baja("") is None
+    assert verificar_token_de_baja("", "k1.firma") is False
+    assert verificar_token_de_baja(_CLAVE, "") is False
+
+
+def test_sin_claves_de_firma_no_hay_token_ni_enlace_pero_no_se_lanza() -> None:
+    with patch("shared.signing.sign", side_effect=RuntimeError("sin SIGNING_KEY")):
+        assert token_de_baja(_CLAVE) is None
+        assert url_de_baja_alertas(_CLAVE, _SITIO) is None
+
+
+def test_un_fallo_del_verificador_cuenta_como_firma_invalida() -> None:
+    with patch("shared.signing.verify", side_effect=RuntimeError("kid desconocido")):
+        assert verificar_token_de_baja(_CLAVE, "k1.firma") is False
 
 
 def test_url_de_baja_lleva_user_key_y_firma() -> None:
-    url = url_de_baja_alertas("clave-de-prueba-a", "https://app.example")
+    url = url_de_baja_alertas(_CLAVE, _SITIO)
     assert url is not None
-    assert url.startswith("https://app.example/api/v1/watchlist/rules/baja?")
-    assert "k=clave-de-prueba-a" in url
+    assert url.startswith(f"{_SITIO}/api/v1/watchlist/rules/baja?")
+    assert f"k={_CLAVE}" in url
     assert "t=" in url
-    assert url_de_baja_alertas("clave-de-prueba-a", None) is None
+    assert url_de_baja_alertas(_CLAVE, None) is None
 
 
 def test_triaje_abre_la_ficha_con_la_intencion_y_no_actua_solo() -> None:
-    """Los dos enlaces van a la ficha de la consola, que pide confirmar: un
-    escáner de correo que visite la URL no crea ni descarta nada."""
-    enlaces = enlaces_de_triaje(_LIC, "https://app.example")
-    assert enlaces == (
-        "https://app.example/detalle?lic=PA-S%202026%2F000058&desde=resumen&intencion=interesa",
-        "https://app.example/detalle?lic=PA-S%202026%2F000058&desde=resumen&intencion=descartar",
+    """La consola pide confirmar: un escáner de correo que visite la URL no cambia nada."""
+    assert enlaces_de_triaje(_LIC, _SITIO) == (
+        f"{_FICHA}&desde=resumen&intencion=interesa",
+        f"{_FICHA}&desde=resumen&intencion=descartar",
     )
     assert enlaces_de_triaje(_LIC, None) is None
-    assert enlaces_de_triaje({"titulo": "sin id"}, "https://app.example") is None
+    assert enlaces_de_triaje({"titulo": "sin id"}, _SITIO) is None
 
 
 def test_los_avisos_no_llevan_triaje() -> None:
     """Un aviso es sobre algo que la persona ya sigue: no hay nada que triar."""
     texto, html = render_digest(
-        bloques=[
-            BloqueDigest(etiqueta="Plazo ampliado", es_aviso=True, licitaciones=[_LIC]),
-        ],
+        bloques=[BloqueDigest(etiqueta="Plazo ampliado", es_aviso=True, licitaciones=[_LIC])],
         frecuencia="daily",
-        base_url="https://app.example",
+        base_url=_SITIO,
         baja_url=None,
     )
     assert "Me interesa" not in texto and "No encaja" not in texto

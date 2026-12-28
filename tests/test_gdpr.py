@@ -1,296 +1,176 @@
-"""Tests para services/gdpr.py — exportación, anonimización y gestión GDPR."""
+"""``services/gdpr.py`` contra Postgres: exportación, anonimización y claves."""
 
 from __future__ import annotations
 
 import json
 from datetime import date
 
+import pytest
+
 from db.database import connect, now_utc_iso
+from db.notifications import mark_all_read
+from db.repositories.user_profiles import upsert_user_profile
+from services import gdpr
+from services.watchlist_rules import WatchlistRule, create_rule
+from shared.identity import user_key_from_email
+from tests.claves import clave_de_prueba
+from tests.usuarios import crear_usuario, crear_usuario_con_organizacion
 
-#: Caducidad de las claves sembradas: una clave activa sin ella viola v183.
-_CADUCA = "2099-01-01T00:00:00+00:00"
+pytestmark = pytest.mark.usefixtures("tmp_db")
+
+_CORREO = "titular@example.test"
 
 
-def _seed_user_and_key(db_mod, *, user_id: int = 1, key_id: int = 1, key_hash: str = "hash1"):
-    """Inserta un usuario y una API key vinculada."""
+@pytest.fixture()
+def titular(tmp_db) -> tuple[int, int]:
+    """``(user_id, organization_id)``."""
+    return crear_usuario_con_organizacion(_CORREO)
+
+
+def _escribir(sql: str, *parametros: object) -> None:
     with connect() as c:
-        c.execute(
-            "INSERT INTO users (id, email, created_at) VALUES (%s, %s, %s)",
-            (user_id, f"u{user_id}@test.com", now_utc_iso()),
-        )
-        c.execute(
-            "INSERT INTO api_keys (id, key_hash, name, created_at, is_active, scopes, user_id, "
-            "prefix, expires_at) VALUES (%s, %s, 'test-key', %s, 1, 'read,write', %s, 'lsp_', %s)",
-            (key_id, key_hash, now_utc_iso(), user_id, _CADUCA),
-        )
+        c.execute(sql, parametros)
 
 
-def _organizacion_y_owner(nombre: str) -> tuple[int, int]:
-    """Crea una organización real y devuelve ``(organization_id, owner_id)``.
+def _filas(sql: str, *parametros: object) -> list[tuple]:
+    with connect() as c:
+        return [tuple(fila) for fila in c.execute(sql, parametros).fetchall()]
 
-    ``user_profiles.organization_id`` y ``user_notifications.organization_id``
-    son FK contra ``organizations`` (v64), así que un id inventado revienta el
-    INSERT con ``ForeignKeyViolation`` antes de llegar a ejercitar el borrado
-    o el export, que es lo que estos tests miran.
-    """
-    from db.repositories.organizations import OrganizationRepository
-    from db.users import create_user
 
-    owner = create_user(
-        email=f"{nombre}@example.test",
-        password_hash="test-hash",  # pragma: allowlist secret -- literal de test
-        display_name=nombre,
+def _clave(user_id: int) -> int:
+    """Emite una clave para el usuario y devuelve su ``api_keys.id``."""
+    clave_de_prueba("clave-gdpr", user_id=user_id)
+    return _filas("SELECT MAX(id) FROM api_keys")[0][0]
+
+
+def _vigilar_cpv(user_id: int) -> None:
+    _escribir(
+        "INSERT INTO watchlist_cpv (user_key, cpv_prefix, keyword, email, user_id, created_at) "
+        "VALUES (clave_legada_de_usuario(%s), '72', 'sap', 'ana@example.com', %s, %s)",
+        user_id,
+        user_id,
+        now_utc_iso(),
     )
-    return int(OrganizationRepository().create_organization(nombre, owner)["id"]), int(owner)
 
 
-# ---------------------------------------------------------------------------
-# export_api_keys
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# export_feedback
-# ---------------------------------------------------------------------------
-
-
-def test_export_feedback(tmp_db):
-    db_mod, _ = tmp_db
-    _seed_user_and_key(db_mod, user_id=7, key_id=70, key_hash="feedback-key")
-    with connect() as c:
-        c.execute(
-            "INSERT INTO ml_feedback (expediente, relevante, nota, user_id, created_at) VALUES (%s, %s, %s, %s, %s)",
-            ("EXP-001", 1, "good", 7, now_utc_iso()),
-        )
-    from services.gdpr import export_feedback
-
-    rows = export_feedback(7)
-    assert len(rows) == 1
-    assert rows[0]["expediente"] == "EXP-001"
-
-
-# ---------------------------------------------------------------------------
-# export_watchlist / export_audit_log
-# ---------------------------------------------------------------------------
-
-
-def test_export_watchlist_unknown_user_is_empty(tmp_db):
-    """Un usuario sin entradas exporta lista vacía (la tabla real es watchlist_cpv).
-
-    Histórico: este test se llamaba ``test_export_watchlist_returns_empty_gracefully``
-    y documentaba el bug de la tabla inexistente; el flujo real está cubierto en
-    ``tests/test_gdpr_watchlist_cpv.py``.
-    """
-    _db_mod, _ = tmp_db
-    from services.gdpr import export_watchlist
-
-    assert export_watchlist(999_999) == []
-
-
-def test_export_audit_log(tmp_db):
-    _db_mod, _ = tmp_db
-    with connect() as c:
-        c.execute(
-            "INSERT INTO audit_log (user_key, action, detail, created_at) VALUES (%s, %s, %s, %s)",
-            ("hash1", "login", "ok", now_utc_iso()),
-        )
-    from services.gdpr import export_audit_log
-
-    rows = export_audit_log("hash1")
-    assert len(rows) == 1
-    assert rows[0]["action"] == "login"
-
-
-def test_export_audit_log_empty(tmp_db):
-    _db_mod, _ = tmp_db
-    from services.gdpr import export_audit_log
-
-    assert export_audit_log("nope") == []
-
-
-# ---------------------------------------------------------------------------
-# anonymize_user_data
-# ---------------------------------------------------------------------------
-
-
-def test_anonymize_user_data_revokes_key(tmp_db):
-    db_mod, _ = tmp_db
-    _seed_user_and_key(db_mod, key_id=5, key_hash="target")
-    from services.gdpr import anonymize_user_data
-
-    anonymize_user_data("target", 5)
-    with connect() as c:
-        row = c.execute("SELECT is_active FROM api_keys WHERE id = 5").fetchone()
-    assert row[0] == 0
-
-
-def test_anonymize_user_data_without_key_id_does_not_touch_keys(tmp_db):
-    """Sesión OAuth (sin API key) -- key_id=None no debe tocar api_keys."""
-    db_mod, _ = tmp_db
-    _seed_user_and_key(db_mod, key_id=6, key_hash="untouched")
-    from services.gdpr import anonymize_user_data
-
-    anonymize_user_data("some-user-key")  # key_id omitido
-    with connect() as c:
-        row = c.execute("SELECT is_active FROM api_keys WHERE id = 6").fetchone()
-    assert row[0] == 1
-
-
-# ---------------------------------------------------------------------------
-# F13·C3.2: export/anonymize de watchlist_rules, user_profiles, user_notifications
-# ---------------------------------------------------------------------------
-
-
-def test_export_watchlist_rules(tmp_db):
-    _db_mod, _ = tmp_db
-    from services.gdpr import export_watchlist_rules
-    from services.watchlist_rules import WatchlistRule, create_rule
-
-    _, titular = _organizacion_y_owner("gdpr-export-reglas")
-    _, otro = _organizacion_y_owner("gdpr-export-reglas-otro")
-    create_rule(
-        titular, WatchlistRule(keyword="SAP", frequency="daily", cierre_hasta=date(2027, 3, 1))
+def _alerta(user_key: str, organization_id: int | None = None) -> None:
+    _escribir(
+        "INSERT INTO user_notifications (user_key, created_at, type, title, organization_id) "
+        "VALUES (%s, %s, 'rule_match', 'titulo', %s)",
+        user_key,
+        now_utc_iso(),
+        organization_id,
     )
-    rows = export_watchlist_rules(titular)
-    assert len(rows) == 1
-    assert rows[0]["keyword"] == "SAP"
+
+
+def test_export_feedback(titular):
+    _escribir(
+        "INSERT INTO ml_feedback (expediente, relevante, nota, user_id, created_at) "
+        "VALUES ('EXP-001', 1, 'good', %s, %s)",
+        titular[0],
+        now_utc_iso(),
+    )
+    assert [f["expediente"] for f in gdpr.export_feedback(titular[0])] == ["EXP-001"]
+
+
+def test_export_watchlist_cpv(titular):
+    _vigilar_cpv(titular[0])
+
+    (fila,) = gdpr.export_watchlist(titular[0])
+    assert (fila["cpv_prefix"], fila["email"]) == ("72", "ana@example.com")
+    # La columna la deriva la base del correo del usuario.
+    assert fila["user_key"] == user_key_from_email(_CORREO, titular[0])
+    assert gdpr.export_watchlist(999_999) == []
+
+
+def test_anonimizar_la_watchlist_cpv_conserva_la_fila_sin_datos_personales(titular):
+    _vigilar_cpv(titular[0])
+
+    gdpr._watchlist_repo.anonymize_cpv(titular[0])
+
+    assert gdpr.export_watchlist(titular[0]) == []
+    assert _filas("SELECT user_key, email, user_id FROM watchlist_cpv") == [("DELETED", None, None)]
+
+
+def test_export_audit_log():
+    _escribir(
+        "INSERT INTO audit_log (user_key, action, detail, created_at) "
+        "VALUES ('hash1', 'login', 'ok', %s)",
+        now_utc_iso(),
+    )
+    assert [f["action"] for f in gdpr.export_audit_log("hash1")] == ["login"]
+    assert gdpr.export_audit_log("nope") == []
+
+
+@pytest.mark.parametrize("con_clave", [True, False], ids=["clave_de_api", "sesion"])
+def test_anonimizar_solo_revoca_la_clave_que_se_le_pasa(titular, con_clave):
+    clave = _clave(titular[0])
+    gdpr.anonymize_user_data("some-user-key", clave if con_clave else None)
+    assert _filas("SELECT is_active FROM api_keys") == [(0 if con_clave else 1,)]
+
+
+def test_export_watchlist_rules(titular):
+    regla = WatchlistRule(keyword="SAP", frequency="daily", cierre_hasta=date(2027, 3, 1))
+    create_rule(titular[0], regla)
+
     # El ZIP lo serializa sin `default`: una fecha sin convertir tumbaría el export.
-    assert json.loads(json.dumps(rows))[0]["cierre_hasta"] == "2027-03-01"
-    assert export_watchlist_rules(otro) == []
+    (fila,) = json.loads(json.dumps(gdpr.export_watchlist_rules(titular[0])))
+    assert (fila["keyword"], fila["cierre_hasta"]) == ("SAP", "2027-03-01")
+    assert gdpr.export_watchlist_rules(crear_usuario("otro@example.test")) == []
 
 
-def test_export_user_profiles(tmp_db):
-    """El export encuentra el perfil aunque viva dentro de una organización.
+def test_export_user_profiles(titular):
+    """El perfil se escribe con organización y se exporta sin pedirla: el Art. 15
+    pregunta qué guarda el sistema sobre la persona, no qué ve su equipo."""
+    user_id, organizacion = titular
+    assert gdpr.export_user_profiles(user_id) == []
+    upsert_user_profile({"weights": {"importe": 100}}, organizacion, user_id=user_id)
 
-    ``upsert_user_profile`` dejó de aceptar ``organization_id=None`` (S4.3):
-    escribir sin ámbito dejaba la fila invisible para la lectura con ámbito.
-    El export, en cambio, sigue siendo ciego a la organización a propósito
-    (``list_own_user_profiles``): la pregunta del Art. 15 es «qué guarda el
-    sistema sobre esta persona», no «qué ve este equipo». Este test fija esa
-    asimetría: se escribe CON organización y se exporta SIN pedirla.
-    """
-    _db_mod, _ = tmp_db
-    from db.repositories.user_profiles import upsert_user_profile
-    from services.gdpr import export_user_profiles
-
-    organizacion, owner = _organizacion_y_owner("gdpr-export")
-
-    assert export_user_profiles(owner) == []
-    upsert_user_profile({"weights": {"importe": 100}}, organizacion, user_id=owner)
-    (profile,) = export_user_profiles(owner)
-    assert profile["weights"] == {"importe": 100}
-    assert profile["organization_id"] == organizacion
+    (perfil,) = gdpr.export_user_profiles(user_id)
+    assert perfil["weights"] == {"importe": 100}
+    assert perfil["organization_id"] == organizacion
 
 
-def test_export_user_notifications(tmp_db):
+def test_export_user_notifications(titular):
     """Una alerta antigua sin ``user_id`` se exporta a quien tiene hoy su correo."""
-    _db_mod, _ = tmp_db
-    from shared.identity import user_key_from_email
+    _alerta(user_key_from_email(_CORREO, titular[0]))
 
-    _, owner = _organizacion_y_owner("gdpr-export-alertas")
-    _, otro = _organizacion_y_owner("gdpr-export-alertas-otro")
-    clave = user_key_from_email("gdpr-export-alertas@example.test", owner)
-    with connect() as c:
-        c.execute(
-            "INSERT INTO user_notifications (user_key, created_at, type, title) "
-            "VALUES (%s, %s, 'rule_match', %s)",
-            (clave, now_utc_iso(), "titulo"),
-        )
-    from services.gdpr import export_user_notifications
-
-    rows = export_user_notifications(owner)
-    assert len(rows) == 1
-    assert rows[0]["title"] == "titulo"
-    assert export_user_notifications(otro) == []
+    assert [f["title"] for f in gdpr.export_user_notifications(titular[0])] == ["titulo"]
+    assert gdpr.export_user_notifications(crear_usuario("otro@example.test")) == []
 
 
-def test_anonymize_user_data_covers_rules_profile_and_notifications(tmp_db):
-    """El borrado GDPR (F13·C3.2) cubre watchlist_rules/user_profiles/user_notifications.
-
-    Las tres filas se siembran **con** organización, que es como las escribe el
-    producto desde S4.3. Importa para lo que este test protege: el borrado del
-    Art. 17 se hace por ``user_key`` y no por organización, así que una fila
-    con ámbito no puede sobrevivirlo. Si el borrado empezara a filtrar por
-    organización, aquí quedarían restos.
-    """
-    _db_mod, _ = tmp_db
-    from db.repositories.user_profiles import upsert_user_profile
-    from services.gdpr import anonymize_user_data
-    from services.watchlist_rules import WatchlistRule, create_rule
-    from shared.identity import user_key_from_email
-
-    organizacion, owner = _organizacion_y_owner("gdpr-anonimizacion")
-
+def test_anonimizar_borra_reglas_perfil_alertas_y_marcas_de_lectura(titular):
+    """Las filas van con organización, como las escribe el producto: si el borrado
+    del Art. 17 empezara a filtrar por ella, aquí quedarían restos."""
+    user_id, organizacion = titular
     create_rule(
-        owner, WatchlistRule(keyword="SAP", frequency="daily"), organization_id=organizacion
+        user_id, WatchlistRule(keyword="SAP", frequency="daily"), organization_id=organizacion
     )
-    upsert_user_profile({"weights": {"importe": 100}}, organizacion, user_id=owner)
-    with connect() as c:
-        c.execute(
-            "INSERT INTO user_notifications (user_key, created_at, type, title, organization_id) "
-            "VALUES (%s, %s, 'rule_match', %s, %s)",
-            ("uk1", now_utc_iso(), "titulo", organizacion),
-        )
-    from db.notifications import mark_all_read
+    upsert_user_profile({"weights": {"importe": 100}}, organizacion, user_id=user_id)
+    _alerta("uk1", organizacion)
+    # La marca de lectura también es dato personal: dice qué vio y cuándo.
+    mark_all_read(["n-1", "n-2"], user_id=user_id)
 
-    # La marca de lectura también es dato personal (dice qué vio y cuándo).
-    mark_all_read(["n-1", "n-2"], user_id=owner)
+    gdpr.anonymize_user_data("uk1", user_id=user_id)
 
-    anonymize_user_data("uk1", user_id=owner)
-
-    with connect() as c:
-        n_rules = c.execute(
-            "SELECT COUNT(*) FROM watchlist_rules WHERE user_id = %s OR user_key = %s",
-            (owner, user_key_from_email("gdpr-anonimizacion@example.test", owner)),
-        ).fetchone()[0]
-        n_profile = c.execute(
-            "SELECT COUNT(*) FROM user_profiles WHERE user_id = %s", (owner,)
-        ).fetchone()[0]
-        n_notif = c.execute(
-            "SELECT COUNT(*) FROM user_notifications WHERE user_key = %s", ("uk1",)
-        ).fetchone()[0]
-        n_reads = c.execute(
-            "SELECT COUNT(*) FROM notification_reads WHERE user_id = %s OR user_key = %s",
-            (owner, "uk1"),
-        ).fetchone()[0]
-    assert n_rules == 0
-    assert n_profile == 0
-    assert n_notif == 0
-    assert n_reads == 0
+    restos = _filas(
+        "SELECT 'regla' FROM watchlist_rules UNION ALL SELECT 'perfil' FROM user_profiles "
+        "UNION ALL SELECT 'alerta' FROM user_notifications "
+        "UNION ALL SELECT 'lectura' FROM notification_reads"
+    )
+    assert restos == []
 
 
-def test_revoke_all_api_keys_for_user(tmp_db):
-    db_mod, _ = tmp_db
-    _seed_user_and_key(db_mod, user_id=20, key_id=20, key_hash="k20")
-    with connect() as c:
-        c.execute(
-            "INSERT INTO api_keys (id, key_hash, name, created_at, is_active, user_id, expires_at) "
-            "VALUES (21, 'k21', 'second-key', %s, 1, 20, %s)",
-            (now_utc_iso(), _CADUCA),
-        )
+def test_revoke_all_api_keys_for_user(titular):
+    ajena = _clave(crear_usuario("otro@example.test"))
+    _clave(titular[0])
+    _clave(titular[0])
 
-    from services.gdpr import revoke_all_api_keys_for_user
-
-    n = revoke_all_api_keys_for_user(20)
-    assert n == 2
-    with connect() as c:
-        rows = c.execute("SELECT is_active FROM api_keys WHERE id IN (20, 21)").fetchall()
-    assert all(r[0] == 0 for r in rows)
+    assert gdpr.revoke_all_api_keys_for_user(titular[0]) == 2
+    assert _filas("SELECT id FROM api_keys WHERE is_active = 1") == [(ajena,)]
 
 
-# ---------------------------------------------------------------------------
-# list_user_keys / get_key_name_and_scopes / set_key_expiry
-# ---------------------------------------------------------------------------
-
-
-def test_set_key_expiry(tmp_db):
-    db_mod, _ = tmp_db
-    _seed_user_and_key(db_mod, key_id=11, key_hash="exp1")
-    from services.gdpr import set_key_expiry
-
-    set_key_expiry(11, "2030-01-01T00:00:00Z")
-    with connect() as c:
-        row = c.execute("SELECT expires_at FROM api_keys WHERE id = 11").fetchone()
-    # If expires_at column exists, should be set
-    if row:
-        assert row[0] == "2030-01-01T00:00:00Z" or row[0] is None
+def test_set_key_expiry(titular):
+    clave = _clave(titular[0])
+    gdpr.set_key_expiry(clave, "2030-01-01T00:00:00Z")
+    assert _filas("SELECT expires_at FROM api_keys") == [("2030-01-01T00:00:00Z",)]

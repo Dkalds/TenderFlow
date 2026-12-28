@@ -1,8 +1,4 @@
-"""El HTML de los correos: marca, contraste WCAG, idioma y plurales.
-
-Sin SMTP ni base de datos: se renderiza cada correo con datos en memoria y se
-mira el HTML resultante.
-"""
+"""El HTML de los correos: marca, contraste WCAG, idioma y plurales."""
 
 from __future__ import annotations
 
@@ -16,7 +12,7 @@ from services import email_html
 from services.email_digest import BloqueDigest, render_digest, render_evento
 from services.email_html import BLANCO, OXIDO, PAPEL, SECUNDARIO, TINTA, abrir_documento, contar
 from services.informes import InformeSemanal, Vencimiento, render_html
-from services.solicitudes_acceso import _cuerpo_acceso
+from services.solicitudes_acceso import _cuerpo_acceso, avisar_operador_de_solicitud
 
 _NARANJA_CLARO = "#F39349"
 
@@ -34,13 +30,7 @@ def _contraste(a: str, b: str) -> float:
 
 @pytest.mark.parametrize(
     ("texto", "fondo"),
-    [
-        (TINTA, BLANCO),
-        (OXIDO, BLANCO),
-        (SECUNDARIO, BLANCO),
-        (BLANCO, OXIDO),
-        (TINTA, PAPEL),
-    ],
+    [(TINTA, BLANCO), (OXIDO, BLANCO), (SECUNDARIO, BLANCO), (BLANCO, OXIDO), (TINTA, PAPEL)],
 )
 def test_todo_texto_cumple_aa(texto: str, fondo: str) -> None:
     assert _contraste(texto, fondo) >= 4.5
@@ -73,43 +63,39 @@ def _comprobar_html(html: str) -> None:
     assert '<html lang="es">' in html
     assert '<meta name="color-scheme" content="light">' in html
     assert html.endswith("</body></html>")
-    for color in (*_COLORES_FUERA_DE_MARCA, "#e5e8ec", "#777", "#555", _NARANJA_CLARO):
-        assert color.lower() not in html.lower()
+    prohibidos = (*_COLORES_FUERA_DE_MARCA, "#e5e8ec", "#777", "#555", _NARANJA_CLARO.lower())
+    assert [c for c in prohibidos if c in html.lower()] == []
     # Cuerpo y tablas a 14 px como mínimo; 12 px queda para el pie legal.
     tamanos = {int(t) for t in re.findall(r"font-size:(\d+)px", html)}
     assert tamanos <= {12, 14, 15}
 
 
-def _lic(i: int) -> dict[str, object]:
-    return {
-        "id_externo": f"L-{i}",
-        "titulo": f"Licitación <{i}>",
-        "organo_contratacion": "Ayuntamiento",
-        "importe": 1000.0,
-        "fecha_limite": "2026-10-15",
-    }
-
-
-def test_digest_con_marca_y_plural_concordado() -> None:
+@pytest.mark.parametrize(
+    ("n", "cabecera"),
+    [(1, "1 licitación nueva de hoy"), (2, "2 licitaciones nuevas de hoy")],
+)
+def test_digest_con_marca_y_plural_concordado(n: int, cabecera: str) -> None:
+    lics = [
+        {
+            "id_externo": f"L-{i}",
+            "titulo": f"Licitación <{i}>",
+            "organo_contratacion": "Ayuntamiento",
+            "importe": 1000.0,
+            "fecha_limite": "2026-10-15",
+        }
+        for i in range(1, n + 1)
+    ]
     texto, html = render_digest(
-        bloques=[BloqueDigest(etiqueta="SAP", licitaciones=[_lic(1)])],
+        bloques=[BloqueDigest(etiqueta="SAP", licitaciones=lics)],
         frecuencia="daily",
         base_url="https://app.example",
         baja_url="https://app.example/baja?k=a&t=b",
     )
     _comprobar_html(html)
-    assert texto.startswith("1 licitación nueva de hoy")
+    assert texto.startswith(cabecera)
     assert "(es)" not in texto and "(s)" not in texto
     assert f"color:{OXIDO}" in html
     assert "&lt;1&gt;" in html and "<1>" not in html
-
-    texto_varias, _ = render_digest(
-        bloques=[BloqueDigest(etiqueta="SAP", licitaciones=[_lic(1), _lic(2)])],
-        frecuencia="daily",
-        base_url=None,
-        baja_url=None,
-    )
-    assert texto_varias.startswith("2 licitaciones nuevas de hoy")
 
 
 def test_evento_con_marca() -> None:
@@ -151,8 +137,6 @@ def test_correo_de_acceso_con_boton_de_marca() -> None:
 
 @pytest.mark.parametrize(("pendientes", "esperado"), [(1, "1 solicitud "), (4, "4 solicitudes ")])
 def test_aviso_al_operador_concuerda(pendientes: int, esperado: str) -> None:
-    from services.solicitudes_acceso import avisar_operador_de_solicitud
-
     with (
         patch("services.solicitudes_acceso._dentro_de_la_ventana_de_aviso", return_value=True),
         patch("services.solicitudes_acceso.notify") as notify,

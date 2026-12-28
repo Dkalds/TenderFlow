@@ -1,158 +1,110 @@
-"""Con la escritura doble puesta, leer de `follows` devuelve lo mismo (T1).
+"""Con la escritura doble puesta, leer de `follows` devuelve lo mismo.
 
-Es la versión con datos de prueba de la condición de ADR-031 §B para encender
-`FOLLOWS_LECTURA`: para el mismo usuario, las tres pantallas antiguas devuelven
-lo mismo leyendo de su tabla que leyendo de `follows`. En producción la prueba
-la da `scripts/check_follows_paridad.py`; aquí se fija que las consultas de
-lectura nueva no pierdan ni inventen nada respecto a sus gemelas.
+Es la condición de ADR-031 §B para encender `FOLLOWS_LECTURA`, con datos de
+prueba: las tres pantallas antiguas devuelven las mismas filas, con las mismas
+claves (la ruta construye el DTO con ``Model(**fila)``), desde las dos tablas.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from collections.abc import Callable
 from types import ModuleType
 from typing import Any
 
 import pytest
 
+from config import settings
+from db import radar_dismissals
+from db.repositories.watchlist import WatchlistRepository
+from db.watchlist_empresas import WatchlistEmpresaEntry, add_entry, list_entries
+from tests.analitica_comun import iso
+from tests.escenarios import sembrar_licitacion
+from tests.follows_comun import Seguidor, crear_empresa, crear_seguidor
 
-def _usuario(correo: str) -> tuple[int, int, str]:
-    from db.repositories.organizations import OrganizationRepository
-    from db.users import create_user
-    from shared.identity import user_key_from_email
-
-    user_id = create_user(email=correo, password_hash="x")  # pragma: allowlist secret
-    org_id = int(OrganizationRepository().ensure_personal_organization(user_id)["id"])
-    return user_id, org_id, user_key_from_email(correo, user_id)
-
-
-def _licitacion(db_mod: Any, id_externo: str) -> None:
-    with db_mod.connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion) "
-            "VALUES (%s, %s, %s) ON CONFLICT (id_externo) DO NOTHING",
-            (id_externo, f"Expediente {id_externo}", "2026-09-01T00:00:00+00:00"),
-        )
+_Leer = Callable[..., list[Any]]
 
 
 @pytest.fixture()
-def lectura(monkeypatch: pytest.MonkeyPatch) -> Any:
-    from config import settings
-
-    def fijar(valor: bool) -> None:
-        monkeypatch.setattr(settings, "FOLLOWS_LECTURA", valor, raising=False)
-
-    return fijar
+def quien(db: ModuleType) -> Seguidor:
+    return crear_seguidor("lectura@example.test")
 
 
-def _sin_volatiles(filas: list[dict[str, Any]], *claves: str) -> list[dict[str, Any]]:
-    """Quita las claves que legítimamente difieren entre origen y `follows`.
+def _comparable(filas: list[Any]) -> list[Any]:
+    """Sin orden y sin el valor de ``created_at``: el mismo instante llega con dos
+    grafías, porque el origen guarda texto y `follows` ``timestamptz``."""
+    return sorted(
+        (
+            {k: None if k == "created_at" else v for k, v in f.items()}
+            if isinstance(f, dict)
+            else f
+            for f in filas
+        ),
+        key=lambda f: str(f.get("id_externo")) if isinstance(f, dict) else str(f),
+    )
 
-    ``created_at``: el origen guarda texto y `follows` ``timestamptz`` (v130
-    lo convierte en el backfill), así que el mismo instante llega con dos
-    grafías. ``id``: con la fila de origen presente es el suyo, pero se quita
-    igual para que el test compare pertenencia y contenido, no secuencias.
-    """
-    return [{k: v for k, v in f.items() if k not in claves} for f in filas]
+
+@pytest.fixture()
+def desde_las_dos(monkeypatch: pytest.MonkeyPatch) -> _Leer:
+    """Lee con el flag apagado y encendido, exige lo mismo y devuelve lo nuevo."""
+
+    def leer(lectura: _Leer, *args: Any, **kwargs: Any) -> list[Any]:
+        monkeypatch.setattr(settings, "FOLLOWS_LECTURA", False, raising=False)
+        vieja = lectura(*args, **kwargs)
+        monkeypatch.setattr(settings, "FOLLOWS_LECTURA", True, raising=False)
+        nueva = lectura(*args, **kwargs)
+        assert _comparable(vieja) == _comparable(nueva)
+        return nueva
+
+    return leer
 
 
-def test_favoritos_iguales_desde_las_dos_tablas(
-    tmp_db: tuple[ModuleType, Path], lectura: Any
-) -> None:
-    db_mod, _ = tmp_db
-    from db.repositories.watchlist import WatchlistRepository
-
-    user_id, org_id, _ = _usuario("fav-lectura@example.test")
+def test_favoritos_iguales_desde_las_dos_tablas(quien: Seguidor, desde_las_dos: _Leer) -> None:
     repo = WatchlistRepository()
     for id_externo in ("LIC-A", "LIC-B"):
-        _licitacion(db_mod, id_externo)
-        repo.add_item(user_id, id_externo, org_id, "private")
-    repo.set_nota(user_id, "LIC-A", "revisar solvencia")
+        sembrar_licitacion(id_externo, f"Expediente {id_externo}")
+        repo.add_item(quien.user_id, id_externo, quien.organization_id, "private")
+    repo.set_nota(quien.user_id, "LIC-A", "revisar solvencia")
 
-    lectura(False)
-    vieja = repo.list_items(user_id, org_id)
-    lectura(True)
-    nueva = repo.list_items(user_id, org_id)
+    filas = desde_las_dos(repo.list_items, quien.user_id, quien.organization_id)
 
-    assert sorted(_sin_volatiles(vieja, "created_at"), key=lambda f: f["id_externo"]) == sorted(
-        _sin_volatiles(nueva, "created_at"), key=lambda f: f["id_externo"]
-    )
     # La nota viaja: es la columna que `follows` no tiene.
-    assert {f["id_externo"]: f["nota"] for f in nueva}["LIC-A"] == "revisar solvencia"
+    assert {f["id_externo"]: f["nota"] for f in filas}["LIC-A"] == "revisar solvencia"
 
 
-def test_empresas_iguales_desde_las_dos_tablas(
-    tmp_db: tuple[ModuleType, Path], lectura: Any
-) -> None:
-    db_mod, _ = tmp_db
-    from db.watchlist_empresas import WatchlistEmpresaEntry, add_entry, list_entries
-
-    user_id, org_id, _ = _usuario("emp-lectura@example.test")
-    with db_mod.connect() as c:
-        fila = c.execute(
-            "INSERT INTO empresas (nombre_canonico, created_at, updated_at) "
-            "VALUES (%s, %s, %s) RETURNING empresa_id",
-            ("ACME LECTURA SL", "2026-09-01T00:00:00+00:00", "2026-09-01T00:00:00+00:00"),
-        ).fetchone()
-    empresa_id = int(fila[0])
+def test_empresas_iguales_desde_las_dos_tablas(quien: Seguidor, desde_las_dos: _Leer) -> None:
     add_entry(
         WatchlistEmpresaEntry(
-            user_id=user_id,
-            empresa_id=empresa_id,
-            organization_id=org_id,
+            user_id=quien.user_id,
+            empresa_id=crear_empresa("ACME LECTURA SL"),
+            organization_id=quien.organization_id,
             email="alertas@example.test",
         )
     )
 
-    lectura(False)
-    vieja = list_entries(user_id, org_id)
-    lectura(True)
-    nueva = list_entries(user_id, org_id)
+    (fila,) = desde_las_dos(list_entries, quien.user_id, quien.organization_id)
 
-    assert _sin_volatiles(vieja, "created_at") == _sin_volatiles(nueva, "created_at")
-    assert isinstance(nueva[0]["created_at"], str)  # el DTO lo declara `str`
+    assert isinstance(fila["created_at"], str)  # el DTO lo declara `str`
 
 
 def test_descartes_iguales_y_la_caducidad_sale_de_follows(
-    tmp_db: tuple[ModuleType, Path], lectura: Any
+    quien: Seguidor, desde_las_dos: _Leer
 ) -> None:
-    db_mod, _ = tmp_db
-    from db import radar_dismissals
+    descartes: dict[str, dict[str, Any]] = {
+        "LIC-X": {"score": 70, "banda": "alta"},
+        "LIC-Y": {"hasta": iso(1), "accion": "posponer"},
+        "LIC-CADUCADO": {"hasta": iso(-1), "accion": "silenciar"},
+    }
+    for id_externo, campos in descartes.items():
+        sembrar_licitacion(id_externo, f"Expediente {id_externo}")
+        radar_dismissals.add(
+            id_externo, organization_id=quien.organization_id, user_id=quien.user_id, **campos
+        )
 
-    user_id, org_id, _ = _usuario("desc-lectura@example.test")
-    for id_externo in ("LIC-X", "LIC-Y", "LIC-Z"):
-        _licitacion(db_mod, id_externo)
-    radar_dismissals.add("LIC-X", organization_id=org_id, user_id=user_id, score=70, banda="alta")
-    manana = (datetime.now(UTC) + timedelta(days=1)).isoformat()
-    radar_dismissals.add(
-        "LIC-Y",
-        organization_id=org_id,
-        user_id=user_id,
-        hasta=manana,
-        accion="posponer",
-    )
-    ayer = (datetime.now(UTC) - timedelta(days=1)).isoformat()
-    radar_dismissals.add(
-        "LIC-Z",
-        organization_id=org_id,
-        user_id=user_id,
-        hasta=ayer,
-        accion="silenciar",
-    )
+    ids = desde_las_dos(radar_dismissals.list_ids, user_id=quien.user_id)
+    detalle = desde_las_dos(radar_dismissals.list_detalle, user_id=quien.user_id)
 
-    lectura(False)
-    ids_viejos = radar_dismissals.list_ids(user_id=user_id)
-    detalle_viejo = radar_dismissals.list_detalle(user_id=user_id)
-    lectura(True)
-    ids_nuevos = radar_dismissals.list_ids(user_id=user_id)
-    detalle_nuevo = radar_dismissals.list_detalle(user_id=user_id)
-
-    # El caducado (LIC-Z) no cuenta en ninguna de las dos.
-    assert sorted(ids_viejos) == sorted(ids_nuevos) == ["LIC-X", "LIC-Y"]
-    por_id = {d["id_externo"]: d for d in detalle_nuevo}
-    assert por_id["LIC-X"]["score"] == 70 and por_id["LIC-X"]["banda"] == "alta"
-    assert por_id["LIC-Y"]["accion"] == "posponer" and por_id["LIC-Y"]["hasta"] is not None
-    assert sorted(detalle_viejo, key=lambda d: d["id_externo"]) == sorted(
-        detalle_nuevo, key=lambda d: d["id_externo"]
-    )
+    assert sorted(ids) == ["LIC-X", "LIC-Y"]
+    por_id = {d["id_externo"]: d for d in detalle}
+    assert (por_id["LIC-X"]["score"], por_id["LIC-X"]["banda"]) == (70, "alta")
+    assert por_id["LIC-Y"]["accion"] == "posponer"
+    assert por_id["LIC-Y"]["hasta"] is not None

@@ -1,42 +1,34 @@
 """Escenarios de administración: colas de revisión del dato, cuentas y diccionario.
 
-Recorrido completo por la API con sesión real. Ver ``tests/escenarios.py`` y
-``docs/casos-de-uso.md``. Las colas las llenan la ingesta y sus detectores, así
-que los pares y las grafías dudosas se siembran como los dejarían ellos.
+Las colas las llenan la ingesta y sus detectores: los pares y las grafías
+dudosas se siembran como los dejarían ellos.
 """
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 
-from tests.escenarios import abrir_sesion, sembrar_licitacion
+from db.database import connect
+from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 
 def _sembrar_colas() -> None:
     """Dos pares de duplicados pendientes y una grafía de órgano en la cola."""
-    from db.database import connect
     from db.repositories import organos as repo_organos
 
     for sufijo in ("A", "B"):
-        sembrar_licitacion(
-            f"EXP-REV-{sufijo}",
-            f"Soporte SAP del servicio de salud {sufijo}",
-            tecnologia="SAP",
-        )
-        sembrar_licitacion(
-            f"pscp:EXP-REV-{sufijo}",
-            f"Soporte SAP del servicio de salud {sufijo}",
-            tecnologia="SAP",
-            fuente="pscp",
-        )
-    with connect() as c:
-        for sufijo in ("A", "B"):
+        canonica, titulo = f"EXP-REV-{sufijo}", f"Soporte SAP del servicio de salud {sufijo}"
+        sembrar_licitacion(canonica, titulo, tecnologia="SAP")
+        sembrar_licitacion(f"pscp:{canonica}", titulo, tecnologia="SAP", fuente="pscp")
+        with connect() as c:
             c.execute(
                 "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, "
                 " clave_match, confianza, status) VALUES (%s, %s, 'clave', 0.8, 'pending')",
-                (f"pscp:EXP-REV-{sufijo}", f"EXP-REV-{sufijo}"),
+                (f"pscp:{canonica}", canonica),
             )
 
     candidato = repo_organos.crear(
@@ -57,8 +49,14 @@ def _sembrar_colas() -> None:
     )
 
 
+def _abrir_admin(email: str, nombre: str | None = None) -> Sesion:
+    sesion = abrir_sesion(email, nombre=nombre)
+    with connect() as c:
+        c.execute("UPDATE users SET is_admin = 1 WHERE id = %s", (sesion.user_id,))
+    return sesion
+
+
 def _ids_listados(sesion) -> set[str]:
-    """Lo que enseña el listado de `/licitaciones` de la consola."""
     r = sesion.get("/licitaciones", params={"q": "servicio de salud", "limit": 50})
     assert r.status_code == 200, r.text
     return {i["id_externo"] for i in r.json()["items"]}
@@ -73,24 +71,17 @@ def _total_del_listado(sesion) -> int:
 def test_cu20_el_administrador_decide_duplicados_y_organos(client, api_db):
     """CU-20 — de las colas de revisión del dato a un listado que cuenta cada contrato una vez."""
     _sembrar_colas()
-    from db.database import connect
     from db.kpi_precompute import compute_and_persist_snapshots
     from services.licitaciones import TOTAL_LISTADO
     from services.precalculo import filas_precalculadas
 
     curiosa = abrir_sesion("curiosa@example.com", client)
-    admin = abrir_sesion("admin-datos@example.com", client=None)
-    with connect() as c:
-        c.execute("UPDATE users SET is_admin = 1 WHERE id = %s", (admin.user_id,))
+    admin = _abrir_admin("admin-datos@example.com")
+    resolver_a = "/admin/revision/duplicados/pscp:EXP-REV-A/resolver"
 
     # Quien no es administrador no ve las colas ni puede decidir nada.
     assert curiosa.get("/admin/revision/duplicados").status_code == 403
-    assert (
-        curiosa.post(
-            "/admin/revision/duplicados/pscp:EXP-REV-A/resolver", json={"aceptar": True}
-        ).status_code
-        == 403
-    )
+    assert curiosa.post(resolver_a, json={"aceptar": True}).status_code == 403
     assert curiosa.get("/admin/revision/verdad").status_code == 403
 
     # Un par pendiente ya no sale en los listados, pero sigue en la cola y en
@@ -112,9 +103,7 @@ def test_cu20_el_administrador_decide_duplicados_y_organos(client, api_db):
     assert _total_del_listado(admin) == 3
 
     # Confirmar uno lo deja fuera para siempre; rechazar el otro lo devuelve.
-    confirmado = admin.post(
-        "/admin/revision/duplicados/pscp:EXP-REV-A/resolver", json={"aceptar": True}
-    )
+    confirmado = admin.post(resolver_a, json={"aceptar": True})
     assert confirmado.status_code == 200, confirmado.text
     assert confirmado.json()["estado"] == "confirmed"
     rechazado = admin.post(
@@ -124,8 +113,7 @@ def test_cu20_el_administrador_decide_duplicados_y_organos(client, api_db):
     assert _ids_listados(admin) == {"EXP-REV-A", "EXP-REV-B", "pscp:EXP-REV-B", "EXP-REV-ORG"}
     assert _total_del_listado(admin) == 4
     # Una decisión tomada no se reabre.
-    otra = admin.post("/admin/revision/duplicados/pscp:EXP-REV-A/resolver", json={"aceptar": False})
-    assert otra.status_code == 404
+    assert admin.post(resolver_a, json={"aceptar": False}).status_code == 404
 
     # La grafía dudosa llega con su candidato, y aceptarla rellena el órgano
     # de las licitaciones que la esperaban.
@@ -142,17 +130,14 @@ def test_cu20_el_administrador_decide_duplicados_y_organos(client, api_db):
         organo_id = c.execute(
             "SELECT organo_id FROM licitaciones WHERE id_externo = 'EXP-REV-ORG'"
         ).fetchone()[0]
-        auditado = {
-            r[0]
-            for r in c.execute(
-                "SELECT action, user_id FROM audit_log WHERE action = ANY(%s)",
-                (["dedupe.review_resolved", "organo.review_resolved"],),
-            ).fetchall()
-            # El actor es el id del administrador, nunca su correo (ADR-030 §D).
-            if r[1] == admin.user_id
-        }
+        # El actor es el id del administrador, nunca su correo (ADR-030 §D).
+        auditado = c.execute(
+            "SELECT DISTINCT action FROM audit_log WHERE user_id = %s "
+            "AND action LIKE '%%.review_resolved' ORDER BY action",
+            (admin.user_id,),
+        ).fetchall()
     assert organo_id == dudosa["candidato_organo_id"]
-    assert auditado == {"dedupe.review_resolved", "organo.review_resolved"}
+    assert auditado == [("dedupe.review_resolved",), ("organo.review_resolved",)]
 
     # Y quedan en el rastro que ve cualquier administrador, con su nombre.
     assert curiosa.get("/admin/auditoria").status_code == 403
@@ -199,31 +184,18 @@ def test_cu20_el_administrador_decide_duplicados_y_organos(client, api_db):
 
 def test_cu20_el_administrador_deshace_lo_que_decidio_una_regla(client, api_db):
     """CU-20 — una empresa dudosa no espera a nadie, y su decisión se puede cambiar."""
-    from datetime import date
-
-    from db.database import connect
-    from db.upsert import Adjudicacion, replace_adjudicaciones_batch
+    from db.upsert import Adjudicacion, replace_adjudicaciones
     from services.entity_resolution import resolve_unlinked_adjudicaciones
 
     curiosa = abrir_sesion("curiosa@example.com", client)
-    admin = abrir_sesion("admin-empresas@example.com", client=None, nombre="Alba Admin")
-    with connect() as c:
-        c.execute("UPDATE users SET is_admin = 1 WHERE id = %s", (admin.user_id,))
+    admin = _abrir_admin("admin-empresas@example.com")
     # Dos sociedades que se llaman igual, con NIF válidos y distintos.
     for expediente, nif in (("EXP-EMP-1", "B12345674"), ("EXP-EMP-2", "B11111119")):
         sembrar_licitacion(expediente, "Soporte SAP", fecha_publicacion=date.today().isoformat())
-        replace_adjudicaciones_batch(
-            {
-                expediente: [
-                    Adjudicacion(
-                        licitacion_id=expediente,
-                        nombre="Acme SL",
-                        nif=nif,
-                        importe_adjudicado=1000.0,
-                    )
-                ]
-            }
+        adjudicada = Adjudicacion(
+            licitacion_id=expediente, nombre="Acme SL", nif=nif, importe_adjudicado=1000.0
         )
+        replace_adjudicaciones(expediente, [adjudicada])
     resolve_unlinked_adjudicaciones()
 
     def cola(estado: str) -> list[dict]:
@@ -264,16 +236,12 @@ def diccionario_limpio():
 
 def test_cu20_el_administrador_gobierna_cuentas_y_diccionario(client, api_db, diccionario_limpio):
     """CU-20 — cambiar el diccionario y dar de baja a alguien, con todo en el rastro."""
-    from datetime import date
-
     from db.audit import log_event
-    from db.database import connect
     from db.empresas import create_empresa, enqueue_review
 
     persona = abrir_sesion("se-va@example.com", client)
-    admin = abrir_sesion("admin-cuentas@example.com", client=None, nombre="Alba Admin")
+    admin = _abrir_admin("admin-cuentas@example.com", nombre="Alba Admin")
     with connect() as c:
-        c.execute("UPDATE users SET is_admin = 1 WHERE id = %s", (admin.user_id,))
         acme = create_empresa(c, nombre_canonico="Acme SL")
         enqueue_review(
             c,

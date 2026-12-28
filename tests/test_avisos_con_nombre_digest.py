@@ -1,20 +1,15 @@
-"""F5.3 y F3.4 sin BD: avisos con nombre en el payload, en el digest y en el
-evento de competidor.
-
-- ``licitacion.cambiada`` sale con ``subtipo`` y titular (``clasificar_cambio``).
-- El digest agrupa las filas de eventos por subtipo, con el orden «terminal
-  primero», y cuenta los avisos aparte de las licitaciones nuevas.
-- La alerta de competidor escribe un evento por (organización, empresa,
-  expediente) sólo cuando la adjudicación cae en el terreno de la organización.
-"""
+"""Avisos con nombre, sin BD: en el payload del evento, en el digest y en el evento de competidor."""
 
 from __future__ import annotations
 
 import json
 from typing import Any
+from unittest.mock import MagicMock, patch
 
 import pytest
 
+from scheduler import competitor_alerts
+from services import contract_events
 from services.email_digest import (
     BloqueDigest,
     asunto_digest,
@@ -23,149 +18,80 @@ from services.email_digest import (
     contar_avisos,
     render_digest,
 )
-from shared.events import CATALOGO, FAMILIAS, especificacion, suscripciones_validas
-
-# ── Catálogo ─────────────────────────────────────────────────────────────────
+from shared.events import especificacion, suscripciones_validas, validar_payload
 
 
 @pytest.mark.parametrize(
-    "tipo",
+    ("tipo", "va_al_digest"),
     [
-        "licitacion.documento_nuevo",
-        "licitacion.recurso",
-        "competidor.adjudicacion_en_mi_segmento",
-        "cuenta.publicacion_nueva",
-        "cuenta.vencimiento_proximo",
+        ("licitacion.cambiada", True),
+        ("licitacion.documento_nuevo", True),
+        ("licitacion.recurso", True),
+        # El correo de competidores ya sale agrupado por su camino; las cuentas avisan
+        # a toda la organización, y un correo por publicación sería spam.
+        ("competidor.adjudicacion_en_mi_segmento", False),
+        ("cuenta.publicacion_nueva", False),
+        ("cuenta.vencimiento_proximo", False),
     ],
 )
-def test_los_eventos_nuevos_estan_en_el_catalogo_y_se_pueden_suscribir(tipo: str) -> None:
-    assert tipo in CATALOGO
-    assert tipo.split(".", 1)[0] in FAMILIAS
-    validas = set(suscripciones_validas())
-    assert tipo in validas
-    assert f"{tipo.split('.', 1)[0]}.*" in validas
+def test_canales_y_suscripcion_de_cada_evento(tipo: str, va_al_digest: bool) -> None:
+    assert {tipo, f"{tipo.split('.', 1)[0]}.*"} <= set(suscripciones_validas())
     spec = especificacion(tipo)
-    assert "in_app" in spec.canales and "webhook" in spec.canales
-
-
-def test_los_avisos_de_lo_seguido_van_al_digest_con_preferencia() -> None:
-    for tipo in ("licitacion.cambiada", "licitacion.documento_nuevo", "licitacion.recurso"):
-        spec = especificacion(tipo)
-        assert "digest" in spec.canales
+    assert {"in_app", "webhook"} <= set(spec.canales)
+    assert ("digest" in spec.canales) is va_al_digest
+    if va_al_digest:
         assert spec.preferencia_email
 
 
-def test_competidor_y_cuentas_no_mandan_correo_por_el_despachador() -> None:
-    """El correo de competidores ya sale agrupado por su camino; las cuentas
-    avisan a toda la organización, y un correo por publicación sería spam."""
-    for tipo in (
-        "competidor.adjudicacion_en_mi_segmento",
-        "cuenta.publicacion_nueva",
-        "cuenta.vencimiento_proximo",
-    ):
-        assert "digest" not in especificacion(tipo).canales
+def _emitir_cambio(
+    antes: dict[str, Any], despues: dict[str, Any], changed: list[str]
+) -> dict[str, Any] | None:
+    """El payload del ``licitacion.cambiada`` que emite el cambio; ``None`` si no avisa."""
+    with patch.object(contract_events, "append_domain_event") as append:
+        emitido = contract_events._emitir_cambio_seguido(
+            None,
+            id_externo="EXP-9",
+            history_id=77,
+            antes=antes,
+            despues=despues,
+            changed=changed,
+            seguidores=[{"organization_id": 1, "user_id": 5}],
+        )
+    assert emitido is append.called
+    return append.call_args.args[3] if emitido else None
 
 
-# ── F5.3: el productor de cambios pone nombre ────────────────────────────────
-
-
-def test_licitacion_cambiada_sale_con_subtipo_y_titular(monkeypatch: pytest.MonkeyPatch) -> None:
-    from services import contract_events
-
-    escritos: list[dict[str, Any]] = []
-    monkeypatch.setattr(
-        contract_events,
-        "append_domain_event",
-        lambda tipo, _agg, _t, payload, **_k: escritos.append(payload) or 1,
+def test_licitacion_cambiada_sale_con_subtipo_y_titular() -> None:
+    payload = _emitir_cambio(
+        {"fecha_limite": "2026-10-01", "estado": "PUB"},
+        {"fecha_limite": "2026-10-12", "estado": "PUB", "titulo": "SAP"},
+        ["fecha_limite"],
     )
 
-    emitido = contract_events._emitir_cambio_seguido(
-        None,
-        id_externo="EXP-9",
-        history_id=77,
-        antes={"fecha_limite": "2026-10-01", "estado": "PUB"},
-        despues={"fecha_limite": "2026-10-12", "estado": "PUB", "titulo": "SAP"},
-        changed=["fecha_limite"],
-        seguidores=[{"organization_id": 1, "user_id": 5}],
-    )
-
-    assert emitido is True
-    payload = escritos[0]
+    assert payload is not None
     assert payload["subtipo"] == "plazo_ampliado"
     assert payload["aviso_titulo"] == "Plazo ampliado al 12/10/2026"
     assert payload["aviso_detalle"] == "Antes cerraba el 01/10/2026."
-    # Lo que ya llevaba el evento sigue igual: el webhook no cambia de forma.
     assert payload["changed_fields"] == ["fecha_limite"]
     assert payload["history_id"] == 77
 
 
-def test_una_duracion_que_no_teniamos_no_avisa_a_quien_sigue(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # La PSCP empezó a dar la duración el 2026-12-26: rellenarla no es un cambio.
-    from services import contract_events
-
-    escritos: list[dict[str, Any]] = []
-    monkeypatch.setattr(
-        contract_events,
-        "append_domain_event",
-        lambda tipo, _agg, _t, payload, **_k: escritos.append(payload) or 1,
-    )
-
-    def emite(antes: dict[str, Any], despues: dict[str, Any]) -> bool:
-        return contract_events._emitir_cambio_seguido(
-            None,
-            id_externo="pscp:X",
-            history_id=78,
-            antes=antes,
-            despues=despues,
-            changed=["duracion_valor", "duracion_unidad", "descripcion"],
-            seguidores=[{"organization_id": 1, "user_id": 5}],
-        )
-
-    sin_dato = {"duracion_valor": None, "duracion_unidad": None, "descripcion": None}
+def test_una_duracion_que_no_teniamos_no_avisa_a_quien_sigue() -> None:
+    changed = ["duracion_valor", "duracion_unidad", "descripcion"]
     con_dato = {"duracion_valor": 12.0, "duracion_unidad": "MON", "descripcion": "Serveis"}
 
-    assert emite(sin_dato, con_dato) is False
-    assert emite(con_dato, {**con_dato, "duracion_valor": 24.0}) is True
-    assert [p["changed_fields"] for p in escritos] == [["duracion_valor"]]
+    assert _emitir_cambio(dict.fromkeys(changed), con_dato, changed) is None
+    payload = _emitir_cambio(con_dato, {**con_dato, "duracion_valor": 24.0}, changed)
+    assert payload is not None and payload["changed_fields"] == ["duracion_valor"]
 
 
-def test_una_anulacion_gana_el_titular_aunque_cambie_el_importe(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from services import contract_events
-
-    escritos: list[dict[str, Any]] = []
-    monkeypatch.setattr(
-        contract_events,
-        "append_domain_event",
-        lambda tipo, _agg, _t, payload, **_k: escritos.append(payload) or 1,
+def test_una_anulacion_gana_el_titular_aunque_cambie_el_importe() -> None:
+    payload = _emitir_cambio(
+        {"estado": "PUB", "importe": 1000.0},
+        {"estado": "ANUL", "importe": 1200.0},
+        ["estado", "importe"],
     )
-
-    contract_events._emitir_cambio_seguido(
-        None,
-        id_externo="EXP-9",
-        history_id=78,
-        antes={"estado": "PUB", "importe": 1000.0},
-        despues={"estado": "ANUL", "importe": 1200.0},
-        changed=["estado", "importe"],
-        seguidores=[{"organization_id": 1, "user_id": 5}],
-    )
-
-    assert escritos[0]["subtipo"] == "anulado"
-
-
-# ── F5.3: el digest agrupa por subtipo ───────────────────────────────────────
-
-
-def _fila(evento_tipo: str, payload: dict[str, Any], licitacion_id: str) -> dict[str, Any]:
-    return {
-        "licitacion_id": licitacion_id,
-        "titulo": f"Expediente {licitacion_id}",
-        "evento_tipo": evento_tipo,
-        "evento_payload": json.dumps(payload),
-    }
+    assert payload is not None and payload["subtipo"] == "anulado"
 
 
 def test_clave_de_aviso_usa_el_subtipo_y_si_no_el_catalogo() -> None:
@@ -183,24 +109,37 @@ def test_clave_de_aviso_usa_el_subtipo_y_si_no_el_catalogo() -> None:
     )
 
 
-def test_el_digest_agrupa_por_subtipo_con_lo_terminal_primero() -> None:
-    filas = [
-        _fila(
-            "licitacion.cambiada",
-            {"subtipo": "plazo_ampliado", "aviso_titulo": "Plazo ampliado al 12/10/2026"},
-            "A",
-        ),
-        _fila("licitacion.documento_nuevo", {"subtipo": "documento_nuevo"}, "B"),
-        _fila("licitacion.cambiada", {"subtipo": "anulado", "aviso_titulo": "Anulado"}, "C"),
-        _fila(
-            "licitacion.cambiada",
-            {"subtipo": "plazo_ampliado", "aviso_titulo": "Plazo ampliado al 20/10/2026"},
-            "D",
-        ),
-        _fila("pursuit.commented", {}, "E"),
-    ]
+def _fila(evento_tipo: str, licitacion_id: str = "A", **payload: Any) -> dict[str, Any]:
+    return {
+        "licitacion_id": licitacion_id,
+        "titulo": f"Expediente {licitacion_id}",
+        "evento_tipo": evento_tipo,
+        "evento_payload": json.dumps(payload),
+    }
 
-    bloques = bloques_de_avisos(filas)
+
+def _render(
+    bloques: list[BloqueDigest], base_url: str | None = None, baja_url: str | None = None
+) -> tuple[str, str]:
+    return render_digest(bloques=bloques, frecuencia="daily", base_url=base_url, baja_url=baja_url)
+
+
+_CAMBIADA = "licitacion.cambiada"
+_RECURSO = _fila("licitacion.recurso", subtipo="recurso")
+_CADUCA = _fila("organizacion.documento_caduca", "DOC-1", aviso_titulo="Caduca en 30 días")
+_REGLA = BloqueDigest(etiqueta="Regla SAP", licitaciones=[{"id_externo": "N1", "titulo": "X"}])
+
+
+def test_el_digest_agrupa_por_subtipo_con_lo_terminal_primero() -> None:
+    bloques = bloques_de_avisos(
+        [
+            _fila(_CAMBIADA, "A", subtipo="plazo_ampliado", aviso_titulo="Plazo al 12/10/2026"),
+            _fila("licitacion.documento_nuevo", "B", subtipo="documento_nuevo"),
+            _fila(_CAMBIADA, "C", subtipo="anulado", aviso_titulo="Anulado"),
+            _fila(_CAMBIADA, "D", subtipo="plazo_ampliado", aviso_titulo="Plazo al 20/10/2026"),
+            _fila("pursuit.commented", "E"),
+        ]
+    )
 
     assert [b.etiqueta for b in bloques] == [
         "Expediente anulado",
@@ -211,28 +150,18 @@ def test_el_digest_agrupa_por_subtipo_con_lo_terminal_primero() -> None:
     assert all(b.es_aviso for b in bloques)
     plazos = bloques[1].licitaciones
     assert [lic["id_externo"] for lic in plazos] == ["A", "D"]
-    assert plazos[0]["aviso"] == "Plazo ampliado al 12/10/2026"
+    assert plazos[0]["aviso"] == "Plazo al 12/10/2026"
 
 
 def test_el_digest_con_avisos_no_los_cuenta_como_licitaciones_nuevas() -> None:
-    bloques = [
-        BloqueDigest(etiqueta="Regla SAP", licitaciones=[{"id_externo": "N1", "titulo": "X"}]),
-        *bloques_de_avisos(
-            [
-                _fila(
-                    "licitacion.cambiada",
-                    {
-                        "subtipo": "plazo_ampliado",
-                        "aviso_titulo": "Plazo ampliado al 12/10/2026",
-                        "aviso_detalle": "Antes cerraba el 01/10/2026.",
-                    },
-                    "A",
-                )
-            ]
-        ),
-    ]
+    aviso = _fila(
+        _CAMBIADA,
+        subtipo="plazo_ampliado",
+        aviso_titulo="Plazo ampliado al 12/10/2026",
+        aviso_detalle="Antes cerraba el 01/10/2026.",
+    )
 
-    texto, html = render_digest(bloques=bloques, frecuencia="daily", base_url=None, baja_url=None)
+    texto, html = _render([_REGLA, *bloques_de_avisos([aviso])])
 
     primera = texto.splitlines()[0]
     assert primera.startswith("1 licitación nueva de hoy")
@@ -245,157 +174,124 @@ def test_el_digest_con_avisos_no_los_cuenta_como_licitaciones_nuevas() -> None:
 def test_cada_aviso_del_digest_trae_su_propia_baja() -> None:
     """El enlace del pie pausa las reglas y no apaga ningún aviso."""
     base = "https://app.example"
-    fila = {**_fila("licitacion.recurso", {"subtipo": "recurso"}, "A"), "user_id": 7}
-    avisos = bloques_de_avisos([fila], base)
+    avisos = bloques_de_avisos([{**_RECURSO, "user_id": 7}], base)
     pie = f"{base}/api/v1/watchlist/rules/baja?k=u&t=firma"
 
-    solo_avisos, html = render_digest(
-        bloques=avisos, frecuencia="daily", base_url=base, baja_url=pie
-    )
+    solo_avisos, html = _render(avisos, base, pie)
     assert f"{base}/api/v1/notifications/baja?u=7&tipo=licitacion.recurso&t=" in solo_avisos
     assert "Dejar de recibir este aviso por correo</a>" in html
     assert f"{base}/ajustes?vista=notificaciones" in solo_avisos
     assert pie not in solo_avisos
 
-    regla = BloqueDigest(etiqueta="SAP", licitaciones=[{"id_externo": "N1", "titulo": "X"}])
-    con_regla, _ = render_digest(
-        bloques=[regla, *avisos], frecuencia="daily", base_url=base, baja_url=pie
-    )
+    con_regla, _ = _render([_REGLA, *avisos], base, pie)
     assert pie in con_regla
 
 
-def test_un_digest_solo_de_avisos_no_habla_de_licitaciones_nuevas() -> None:
-    bloques = bloques_de_avisos([_fila("licitacion.recurso", {"subtipo": "recurso"}, "A")])
-    texto, _ = render_digest(bloques=bloques, frecuencia="daily", base_url=None, baja_url=None)
-    assert texto.splitlines()[0] == "1 novedad en los expedientes que sigues."
+@pytest.mark.parametrize(
+    ("filas", "contados", "primera"),
+    [
+        ([_RECURSO], (1, 0), "1 novedad en los expedientes que sigues."),
+        ([_CADUCA], (0, 1), "1 aviso sobre tu organización."),
+        (
+            [_RECURSO, _fila("pursuit.commented", "B"), _CADUCA],
+            (2, 1),
+            "2 novedades en los expedientes que sigues y 1 aviso sobre tu organización.",
+        ),
+    ],
+    ids=["seguido", "organizacion", "mixto"],
+)
+def test_sin_reglas_cuenta_aparte_lo_seguido_y_lo_de_la_organizacion(
+    filas: list[dict[str, Any]], contados: tuple[int, int], primera: str
+) -> None:
+    bloques = bloques_de_avisos(filas)
+    texto, _ = _render(bloques)
+
+    assert contar_avisos(bloques) == contados
+    assert texto.splitlines()[0] == primera
+    # Un digest solo de la organización no habla de «lo que sigues» en ninguna línea.
+    assert ("que sigues" in texto) is (contados[0] > 0)
+
+
+def test_la_cartera_que_vence_no_cuenta_como_expediente_seguido() -> None:
+    assert contar_avisos(bloques_de_avisos([_fila("pursuit.cartera_vence")])) == (0, 1)
 
 
 @pytest.mark.parametrize(
-    ("total", "avisos", "esperado"),
+    ("total", "avisos", "otros", "esperado"),
     [
-        (3, 0, "TenderFlow · 3 licitaciones nuevas de hoy"),
-        (0, 2, "TenderFlow · 2 novedades en lo que sigues"),
-        (1, 1, "TenderFlow · 1 licitación nueva de hoy y 1 novedad"),
+        (3, 0, 0, "3 licitaciones nuevas de hoy"),
+        (0, 2, 0, "2 novedades en lo que sigues"),
+        (1, 1, 0, "1 licitación nueva de hoy y 1 novedad"),
+        (0, 0, 1, "1 aviso sobre tu organización"),
+        (0, 2, 1, "2 novedades en lo que sigues y 1 aviso sobre tu organización"),
     ],
 )
-def test_asunto_del_digest_separa_novedades(total: int, avisos: int, esperado: str) -> None:
-    assert asunto_digest("daily", total, avisos=avisos) == esperado
-
-
-def _caduca(licitacion_id: str) -> dict[str, Any]:
-    return _fila(
-        "organizacion.documento_caduca", {"aviso_titulo": "Caduca en 30 días"}, licitacion_id
-    )
-
-
-def test_un_digest_solo_de_documentos_que_caducan_no_habla_de_lo_que_sigues() -> None:
-    bloques = bloques_de_avisos([_caduca("DOC-1")])
-
-    texto, _ = render_digest(bloques=bloques, frecuencia="daily", base_url=None, baja_url=None)
-
-    assert [b.sobre_lo_seguido for b in bloques] == [False]
-    assert texto.splitlines()[0] == "1 aviso sobre tu organización."
-    assert "que sigues" not in texto
-    assert asunto_digest("daily", 0, otros_avisos=1) == (
-        "TenderFlow · 1 aviso sobre tu organización"
-    )
+def test_asunto_del_digest_separa_novedades(
+    total: int, avisos: int, otros: int, esperado: str
+) -> None:
+    asunto = asunto_digest("daily", total, avisos=avisos, otros_avisos=otros)
+    assert asunto == f"TenderFlow · {esperado}"
 
 
 def test_un_documento_que_caduca_no_se_pinta_como_tarjeta_de_licitacion() -> None:
-    # Como llega de `load_pending_digests`: sin licitación (el despachador la
-    # encola con `licitacion_id` vacío) y el título en el payload.
-    fila = {
-        "licitacion_id": "",
-        "titulo": None,
-        "evento_tipo": "organizacion.documento_caduca",
-        "evento_payload": json.dumps(
-            {"titulo": "ISO 27001", "aviso_titulo": "Caduca en 30 días", "aviso_detalle": "x"}
-        ),
-    }
-
-    texto, html = render_digest(
-        bloques=bloques_de_avisos([fila]),
-        frecuencia="daily",
-        base_url="https://tenderflow.example",
-        baja_url=None,
+    # Como llega de `load_pending_digests`: sin licitación y con el título en el payload.
+    fila = _fila(
+        "organizacion.documento_caduca",
+        "",
+        titulo="ISO 27001",
+        aviso_titulo="Caduca en 30 días",
+        aviso_detalle="x",
     )
+    bloques = bloques_de_avisos([{**fila, "titulo": None}])
+
+    texto, html = _render(bloques, "https://tenderflow.example")
 
     assert "* ISO 27001" in texto
     assert "Caduca en 30 días — x" in texto
     for impostor in ("Órgano no publicado", "base desconocida", "fecha límite"):
-        assert impostor not in texto
-        assert impostor not in html
+        assert impostor not in texto + html
 
 
-def test_la_cartera_que_vence_no_cuenta_como_expediente_seguido() -> None:
-    (bloque,) = bloques_de_avisos([_fila("pursuit.cartera_vence", {}, "LIC-GANADA")])
-    assert not bloque.sobre_lo_seguido
-
-
-def test_un_digest_mixto_cuenta_por_separado_lo_seguido_y_lo_de_la_organizacion() -> None:
-    bloques = bloques_de_avisos(
-        [
-            _fila("licitacion.recurso", {"subtipo": "recurso"}, "A"),
-            _fila("pursuit.commented", {}, "B"),
-            _caduca("DOC-1"),
-        ]
-    )
-
-    texto, _ = render_digest(bloques=bloques, frecuencia="daily", base_url=None, baja_url=None)
-
-    assert contar_avisos(bloques) == (2, 1)
-    assert texto.splitlines()[0] == (
-        "2 novedades en los expedientes que sigues y 1 aviso sobre tu organización."
-    )
-    assert asunto_digest("daily", 0, avisos=2, otros_avisos=1) == (
-        "TenderFlow · 2 novedades en lo que sigues y 1 aviso sobre tu organización"
-    )
-
-
-# ── F3.4: evento de competidor en mi segmento ────────────────────────────────
-
-
-def test_competidor_en_mi_segmento_un_evento_por_organizacion_con_sus_vigilantes(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from scheduler import competitor_alerts
-
-    escritos: list[dict[str, Any]] = []
-
-    def _append(tipo: str, agg: str, _t: str, payload: dict[str, Any], **k: Any) -> int:
-        from shared.events import validar_payload
-
-        validar_payload(tipo, payload)
-        escritos.append({"tipo": tipo, "payload": payload, **k})
-        return 1
-
-    monkeypatch.setattr("db.events.append_domain_event", _append)
+@pytest.fixture()
+def append(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """La escritura en el outbox, con el payload validado contra el catálogo."""
+    doble = MagicMock(side_effect=lambda tipo, _agg, _t, datos, **_: validar_payload(tipo, datos))
+    monkeypatch.setattr("db.events.append_domain_event", doble)
     # El mismo expediente ya avisado a otra organización: no cuenta para esta.
     ajeno = {"payload": {"organization_id": 4, "empresa_id": 7}}
     monkeypatch.setattr("db.events.get_events", lambda *_a, **_k: [ajeno])
+    return doble
 
-    adj_en_segmento = {
-        "licitacion_id": "EXP-1",
+
+_VIGILADA = {"empresa_id": 7, "nombre_canonico": "Rival SA", "organization_id": 3}
+
+
+def _en_segmento(licitacion_id: str) -> dict[str, Any]:
+    return {
+        "licitacion_id": licitacion_id,
         "titulo": "SAP S/4",
         "organo_contratacion": "Ayuntamiento de Alcalá",
         "_motivo_segmento": {"motivo": "cuenta", "referencia": "Ayuntamiento de Alcalá"},
     }
+
+
+def test_competidor_en_mi_segmento_un_evento_por_organizacion_con_sus_vigilantes(
+    append: MagicMock,
+) -> None:
     adj_fuera = {"licitacion_id": "EXP-2", "titulo": "Otra cosa"}
     acumulado: dict[tuple[int, int, str], dict[str, Any]] = {}
-    base = {"empresa_id": 7, "nombre_canonico": "Rival SA", "organization_id": 3}
-    competitor_alerts._acumular_en_segmento(
-        acumulado, {**base, "user_id": 10}, [adj_en_segmento, adj_fuera]
-    )
-    competitor_alerts._acumular_en_segmento(acumulado, {**base, "user_id": 11}, [adj_en_segmento])
-    # Entrada legada sin user_id: no añade destinatario pero no rompe.
-    competitor_alerts._acumular_en_segmento(acumulado, {**base, "user_id": None}, [adj_en_segmento])
+    # La entrada legada sin user_id no añade destinatario pero no rompe.
+    for user_id in (10, 11, None):
+        competitor_alerts._acumular_en_segmento(
+            acumulado, {**_VIGILADA, "user_id": user_id}, [_en_segmento("EXP-1"), adj_fuera]
+        )
 
     assert competitor_alerts._emitir_en_segmento(acumulado) == 1
 
-    evento = escritos[0]
-    assert evento["tipo"] == "competidor.adjudicacion_en_mi_segmento"
-    assert evento["organization_id"] == 3
-    payload = evento["payload"]
+    append.assert_called_once()
+    tipo, _, _, payload = append.call_args.args
+    assert tipo == "competidor.adjudicacion_en_mi_segmento"
+    assert append.call_args.kwargs["organization_id"] == 3
     assert payload["empresa_id"] == 7
     assert payload["motivo"] == "cuenta"
     assert payload["aviso_titulo"] == "Rival SA gana en tu terreno"
@@ -403,46 +299,27 @@ def test_competidor_en_mi_segmento_un_evento_por_organizacion_con_sus_vigilantes
     assert [s["user_id"] for s in payload["seguidores"]] == [10, 11]
 
 
-def test_competidor_sin_organizacion_no_emite(monkeypatch: pytest.MonkeyPatch) -> None:
-    from scheduler import competitor_alerts
+def test_el_motivo_de_una_oportunidad_abierta_la_nombra() -> None:
+    motivo = competitor_alerts._motivo_legible(
+        {"motivo": "oportunidad_abierta", "referencia": "SAP"}
+    )
+    assert motivo == "mismo CPV que «SAP», que tienes abierta"
 
+
+def test_competidor_sin_organizacion_no_emite() -> None:
     acumulado: dict[tuple[int, int, str], dict[str, Any]] = {}
     competitor_alerts._acumular_en_segmento(
-        acumulado,
-        {"empresa_id": 7, "organization_id": None, "user_id": 10},
-        [{"licitacion_id": "X", "_motivo_segmento": {"motivo": "cuenta"}}],
+        acumulado, {**_VIGILADA, "organization_id": None, "user_id": 10}, [_en_segmento("X")]
     )
     assert acumulado == {}
 
 
-def test_un_fallo_al_escribir_un_evento_no_para_los_demas(monkeypatch: pytest.MonkeyPatch) -> None:
-    from scheduler import competitor_alerts
-
-    llamadas: list[str] = []
-
-    def _append(_tipo: str, agg: str, *_a: object, **_k: object) -> int:
-        llamadas.append(agg)
-        if agg == "EXP-1":
-            raise RuntimeError("bd caída")
-        return 1
-
-    monkeypatch.setattr("db.events.append_domain_event", _append)
-    monkeypatch.setattr("db.events.get_events", lambda *_a, **_k: [])
-    motivo = {"motivo": "oportunidad_abierta", "referencia": "SAP"}
-    acumulado = {
-        (1, 7, "EXP-1"): {
-            "empresa": "R",
-            "adjudicacion": {"licitacion_id": "EXP-1"},
-            "motivo": motivo,
-            "seguidores": [],
-        },
-        (1, 7, "EXP-2"): {
-            "empresa": "R",
-            "adjudicacion": {"licitacion_id": "EXP-2"},
-            "motivo": motivo,
-            "seguidores": [],
-        },
-    }
+def test_un_fallo_al_escribir_un_evento_no_para_los_demas(append: MagicMock) -> None:
+    append.side_effect = [RuntimeError("bd caída"), 1]
+    acumulado: dict[tuple[int, int, str], dict[str, Any]] = {}
+    competitor_alerts._acumular_en_segmento(
+        acumulado, {**_VIGILADA, "user_id": 10}, [_en_segmento("EXP-1"), _en_segmento("EXP-2")]
+    )
 
     assert competitor_alerts._emitir_en_segmento(acumulado) == 1
-    assert llamadas == ["EXP-1", "EXP-2"]
+    assert [c.args[1] for c in append.call_args_list] == ["EXP-1", "EXP-2"]

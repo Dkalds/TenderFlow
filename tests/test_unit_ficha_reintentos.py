@@ -19,26 +19,16 @@ from db.repositories.tender_fact_sheets import (
 )
 
 _RAIZ = Path(__file__).resolve().parent.parent
-_FUENTES_DOCUMENTOS = (_RAIZ / "services" / "rag" / "fact_sheet.py",)
-_FUENTES_PROVEEDOR = (
-    _RAIZ / "llm" / "providers" / "__init__.py",
-    _RAIZ / "llm" / "client.py",
-    _RAIZ / "services" / "rag" / "fact_sheet.py",
+_FICHA = ("services/rag/fact_sheet.py",)
+_PROVEEDOR = ("llm/providers/__init__.py", "llm/client.py", *_FICHA)
+
+
+@pytest.mark.parametrize(
+    ("subcadena", "fuentes"),
+    [(s, _FICHA) for s in FALLOS_DE_DOCUMENTOS] + [(s, _PROVEEDOR) for s in FALLOS_DEL_PROVEEDOR],
 )
-
-
-def _texto(fuentes: tuple[Path, ...]) -> str:
-    return "\n".join(f.read_text(encoding="utf-8") for f in fuentes)
-
-
-@pytest.mark.parametrize("subcadena", FALLOS_DE_DOCUMENTOS)
-def test_cada_fallo_de_documentos_sale_de_fact_sheet(subcadena: str) -> None:
-    assert subcadena in _texto(_FUENTES_DOCUMENTOS)
-
-
-@pytest.mark.parametrize("subcadena", FALLOS_DEL_PROVEEDOR)
-def test_cada_fallo_del_proveedor_sale_de_su_modulo(subcadena: str) -> None:
-    assert subcadena in _texto(_FUENTES_PROVEEDOR)
+def test_cada_fallo_sale_de_su_modulo(subcadena: str, fuentes: tuple[str, ...]) -> None:
+    assert subcadena in "\n".join((_RAIZ / f).read_text(encoding="utf-8") for f in fuentes)
 
 
 def test_las_dos_clases_no_se_solapan() -> None:
@@ -51,5 +41,5 @@ def test_las_dos_clases_no_se_solapan() -> None:
 def test_ninguna_subcadena_lleva_comodines_de_like() -> None:
     for patron in _patrones_like((*FALLOS_DE_DOCUMENTOS, *FALLOS_DEL_PROVEEDOR)):
         cuerpo = patron[1:-1]
-        assert patron.startswith("%") and patron.endswith("%")
+        assert patron == f"%{cuerpo}%"
         assert "%" not in cuerpo and "_" not in cuerpo

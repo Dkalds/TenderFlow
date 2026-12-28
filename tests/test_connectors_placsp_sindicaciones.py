@@ -1,38 +1,51 @@
 """Conectores de las sindicaciones 1143 (contratos menores) y 1044 (agregadas) de PLACSP.
 
-Menores está **apagado por defecto** (revisión de D16) y agregadas encendido
-desde el 2026-11-04: apagados, declaran ``disabled`` y no descargan nada. Lo que
-fija este fichero:
+- Contratos menores (apagado por defecto): pasan la misma puerta tecnológica que
+  PLACSP, pero **nunca entran como licitación abierta** —cerrados, sin plazo,
+  fuera de Radar, listado y superficie pública—; sí con sus adjudicaciones. La
+  clave lleva el órgano, porque el número de expediente se repite entre órganos.
+- Agregadas (encendido): entran como oportunidades del universo tecnológico, con
+  su namespace, y el dedupe las marca cuando el contrato ya entra por otra fuente.
 
-- Contratos menores: entran filtrados por la misma puerta tecnológica que
-  PLACSP, pero **nunca como licitación abierta** —cerrados, sin plazo, fuera
-  del universo que alimenta Radar, listado, superficie pública, KPIs y ML— y
-  sí con sus adjudicaciones, que es para lo que sirven.
-- Contratos menores: la clave lleva el órgano, porque el número de expediente de
-  un menor lo repiten órganos distintos (medido contra el feed real).
-- Agregadas: entran como oportunidades del universo tecnológico, con su
-  namespace, y el dedupe las marca cuando el contrato ya entra por otra fuente.
-
-Las fixtures son recortes reales de los feeds, bajados el 2026-10-24 (ver
-``tests/fixtures/placsp_sindicaciones/README.md``). Los ``test_integration_*``
-corren contra Postgres.
+El encendido, la URL y el ``--check`` comunes se prueban aquí también para la
+1403 (``tests/test_connectors_placsp_consultas.py``). Las fixtures son recortes
+reales de los feeds (``tests/fixtures/placsp_sindicaciones/README.md``).
 """
 
 from __future__ import annotations
 
+import zipfile
+from datetime import date
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from lxml import etree
 
-from scraper.connectors import FUERA_DE_ALCANCE, REGISTERED_SOURCES_BY_ID
+from config import settings
+from db.repositories.aggregates import AggregateRepository
+from db.repositories.licitaciones import LicitacionRepository
+from db.repositories.publico import PublicoRepository
+from db.sql_fragments import UNIVERSOS_TECNOLOGICOS
+from db.upsert import Licitacion
+from scraper import bulk_downloader
+from scraper.atom_live import _is_allowed_url, _parse_feed_links
+from scraper.connectors import (
+    FUERA_DE_ALCANCE,
+    REGISTERED_SOURCES_BY_ID,
+    sindicacion_placsp,
+)
 from scraper.connectors import placsp_agregadas as agregadas
+from scraper.connectors import placsp_consultas as consultas
 from scraper.connectors import placsp_menores as menores
-from scraper.connectors.base import RawNotice
-from scraper.connectors.sindicacion_placsp import PRESUPUESTO_ATOM_S
+from scraper.connectors.base import run_connector
+from scraper.puerta_tecnologica import MOTIVO_CPV_TI, SenalTecnologica
+from services.dedupe import natural_expediente
+from tests.conectores_comun import SINDICACIONES, entradas_atom, servir_feed
 
-_FIXTURES = Path(__file__).parent / "fixtures" / "placsp_sindicaciones"
+_FEED_MENORES = "contratos_menores_1143.atom"
+_FEED_AGREGADAS = "agregadas_1044.atom"
 _ATOM_NS = "{http://www.w3.org/2005/Atom}"
 _NS = {
     "cac": "urn:dgpe:names:draft:codice:schema:xsd:CommonAggregateComponents-2",
@@ -45,68 +58,35 @@ _IDS_ORGANO = (
 )
 
 
-def _entries(nombre: str) -> list[tuple[Any, str]]:
-    raiz = etree.fromstring((_FIXTURES / nombre).read_bytes())
-    return [
-        (entry, entry.findtext(f"{_ATOM_NS}updated") or "")
-        for entry in raiz.findall(f"{_ATOM_NS}entry")
-    ]
+def _menores() -> menores.PlacspContratosMenoresConnector:
+    return menores.PlacspContratosMenoresConnector(menores.URL_SINDICACION_1143)
 
 
-def _raw(entry: Any, updated: str) -> RawNotice:
-    return RawNotice(natural_id=updated, payload=(entry, updated))
+def _agregadas() -> agregadas.PlacspAgregadasConnector:
+    return agregadas.PlacspAgregadasConnector(agregadas.URL_SINDICACION_1044)
 
 
-@pytest.fixture()
-def feed(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    """``iter_live_entries`` servido desde la fixture que diga ``feed['fichero']``."""
-    estado: dict[str, Any] = {"fichero": None, "llamadas": []}
-
-    def iter_live_entries(**kw: Any) -> tuple[list[tuple[Any, str]], dict[str, Any]]:
-        estado["llamadas"].append(kw)
-        entries = _entries(estado["fichero"])
-        meta = {
-            "newest_updated": max(u for _, u in entries),
-            "etag": '"e1"',
-            "last_modified": None,
-        }
-        return entries, meta
-
-    monkeypatch.setattr("scraper.atom_live.iter_live_entries", iter_live_entries)
-    return estado
+def _parsear(conector: Any, fichero: str) -> tuple[Any, list[Any]]:
+    return conector, [conector.parse(raw) for raw in entradas_atom(fichero)]
 
 
-# ── Contratos menores: el modelado ───────────────────────────────────────────
+# ── Contratos menores ────────────────────────────────────────────────────────
 
 # Entradas de contratos_menores_1143.atom, por posición: 0 desarrollo evolutivo
 # (keyword), 1 suscripción Gartner (CPV 72), 2 mantenimiento de Madrid (CPV 72,
 # adjudicataria con NIF enmascarado), 3 ortoprótesis (sin señal) y 4-5 dos órganos
 # distintos con el mismo ContractFolderID «1/2026» (sin señal).
-_ORGANO_PROMETEO = "11778670221627"
-_ID_PROMETEO = f"placsp_menores:{_ORGANO_PROMETEO}:2026/SP03032007/00000540E"
-_CPV_TI = "72000000"
-
-
-def _menores_parseados() -> tuple[menores.PlacspContratosMenoresConnector, list[Any]]:
-    conector = menores.PlacspContratosMenoresConnector(menores.URL_SINDICACION_1143)
-    return conector, [
-        conector.parse(_raw(e, u)) for e, u in _entries("contratos_menores_1143.atom")
-    ]
-
-
-def _entrada_menor(posicion: int) -> tuple[Any, str]:
-    return _entries("contratos_menores_1143.atom")[posicion]
+_ID_PROMETEO = "placsp_menores:11778670221627:2026/SP03032007/00000540E"
 
 
 def test_un_contrato_menor_entra_cerrado_sin_plazo_y_fuera_del_universo_de_licitaciones():
-    _, parseados = _menores_parseados()
-    parsed = parseados[0]
-    assert parsed is not None
-    lic = parsed.licitacion
+    _, parseados = _parsear(_menores(), _FEED_MENORES)
+    lic = parseados[0].licitacion
 
     assert lic.id_externo == _ID_PROMETEO
     assert lic.fuente == "placsp_menores"
     assert lic.analysis_universe == menores.ANALYSIS_UNIVERSE
+    assert menores.ANALYSIS_UNIVERSE not in UNIVERSOS_TECNOLOGICOS
     assert lic.estado == "RES"
     assert lic.fecha_limite is None
     # La etiqueta normalizada es la columna que mete una fila en el listado, la
@@ -115,168 +95,97 @@ def test_un_contrato_menor_entra_cerrado_sin_plazo_y_fuera_del_universo_de_licit
     assert "desarrollo evolutivo" in (lic.raw_keywords or "")
     assert lic.inclusion_reason == "contrato_menor_keyword"
     assert lic.filter_version
-
-
-def test_un_contrato_menor_conserva_su_adjudicatario():
-    _, parseados = _menores_parseados()
-    parsed = parseados[0]
-    assert parsed is not None
-
-    assert [(a.licitacion_id, a.nif, a.nombre) for a in parsed.adjudicaciones] == [
+    assert [(a.licitacion_id, a.nif, a.nombre) for a in parseados[0].adjudicaciones] == [
         (_ID_PROMETEO, "B74197708", "PROMETEO INNOVATIONS S.L.")
     ]
 
 
 def test_contratos_menores_pasan_la_misma_puerta_tecnologica_que_placsp():
-    conector, parseados = _menores_parseados()
+    conector, parseados = _parsear(_menores(), _FEED_MENORES)
 
     assert parseados[3] is None  # suministro de ortoprótesis
-    cpv = parseados[1]
-    assert cpv is not None
-    assert cpv.licitacion.cpv == _CPV_TI
-    assert cpv.licitacion.inclusion_reason == "contrato_menor_cpv_ti"
-    assert cpv.licitacion.raw_keywords is None
+    lic = parseados[1].licitacion
+    assert lic.cpv == "72000000"
+    assert lic.inclusion_reason == "contrato_menor_cpv_ti"
+    assert lic.raw_keywords is None
     # La ortoprótesis y los dos «1/2026» (obras de un parque) no tienen señal.
     assert conector.contadores_de_descarte()["placsp_menores_sin_senal_tecnologica"] == 3
 
 
-def _con_estado_y_plazo(posicion: int, estado: str | None, plazo: str) -> tuple[Any, str]:
-    """La entrada real de *posicion*, con el estado cambiado y un plazo vivo.
+def test_un_adjudicatario_con_nif_enmascarado_no_se_guarda():
+    """``***3418**`` no identifica a nadie: el maestro fundiría empresas sin relación."""
+    conector, parseados = _parsear(_menores(), _FEED_MENORES)
 
-    El feed real trae todos los menores cerrados (RES) y sin plazo; el caso que
-    el conector debe resistir —un menor sin estado o con uno abierto, y con un
-    plazo— se fabrica sobre una entrada real en vez de inventar una entera.
+    assert parseados[2].licitacion.id_externo.endswith(":300/2026/03143")
+    assert parseados[2].adjudicaciones == []
+    assert conector.contadores_de_descarte()["placsp_menores_nif_enmascarado"] == 1
+
+
+@pytest.mark.parametrize(
+    ("estado", "guardado", "por_defecto"), [(None, "RES", 1), ("PUB", "RES", 1), ("ADJ", "ADJ", 0)]
+)
+def test_un_contrato_menor_con_plazo_vivo_se_guarda_cerrado_y_sin_plazo(
+    estado, guardado, por_defecto
+):
+    """Lo que lo mantiene fuera del Radar no puede depender de que el feed lo diga.
+
+    El feed real los trae todos cerrados y sin plazo; el caso que el conector debe
+    resistir se fabrica sobre una entrada real.
     """
-    entry, updated = _entrada_menor(posicion)
-    [codigo] = entry.xpath(
-        "./cacext:ContractFolderStatus/cbcext:ContractFolderStatusCode", namespaces=_NS
-    )
+    raw = entradas_atom(_FEED_MENORES)[0]
+    entry, _ = raw.payload
+    [carpeta] = entry.xpath("./cacext:ContractFolderStatus", namespaces=_NS)
+    codigo = carpeta.find("cbcext:ContractFolderStatusCode", _NS)
     if estado is None:
-        codigo.getparent().remove(codigo)
+        carpeta.remove(codigo)
         # El parser cae al «Estado: …» del resumen cuando falta el código.
         resumen = entry.find(f"{_ATOM_NS}summary")
         resumen.text = resumen.text.split("; Estado:")[0]
     else:
         codigo.text = estado
-    [proceso] = entry.xpath("./cacext:ContractFolderStatus/cac:TenderingProcess", namespaces=_NS)
-    periodo = etree.SubElement(proceso, etree.QName(_NS["cac"], "TenderSubmissionDeadlinePeriod"))
-    etree.SubElement(periodo, etree.QName(_NS["cbc"], "EndDate")).text = plazo
-    etree.SubElement(periodo, etree.QName(_NS["cbc"], "EndTime")).text = "12:00:00"
-    return entry, updated
-
-
-@pytest.mark.parametrize("estado", [None, "PUB"])
-def test_un_contrato_menor_sin_estado_o_con_plazo_se_guarda_cerrado_y_sin_plazo(estado):
-    """Lo que lo mantiene fuera del Radar no puede depender de que el feed lo diga.
-
-    El Radar exige estado abierto **y** plazo vivo (``scoring_candidates``) y el
-    filtro «solo abiertas» cuenta ``NULL`` como abierta. Un contrato menor no
-    tiene convocatoria: está adjudicado cuando se publica.
-    """
-    conector = menores.PlacspContratosMenoresConnector(menores.URL_SINDICACION_1143)
-    entry, updated = _con_estado_y_plazo(0, estado, "2099-11-15")
-
-    parsed = conector.parse(_raw(entry, updated))
-
-    assert parsed is not None
-    assert parsed.licitacion.estado == "RES"
-    assert parsed.licitacion.fecha_limite is None
-    assert conector.contadores_de_descarte()["placsp_menores_estado_cerrado_por_defecto"] == 1
-
-
-def test_el_estado_cerrado_del_feed_se_respeta():
-    conector = menores.PlacspContratosMenoresConnector(menores.URL_SINDICACION_1143)
-    entry, updated = _con_estado_y_plazo(0, "ADJ", "2099-11-15")
-
-    parsed = conector.parse(_raw(entry, updated))
-
-    assert parsed is not None
-    assert parsed.licitacion.estado == "ADJ"
-    assert conector.contadores_de_descarte()["placsp_menores_estado_cerrado_por_defecto"] == 0
-
-
-def test_el_universo_de_menores_no_es_ninguno_de_los_tecnologicos():
-    from db.sql_fragments import UNIVERSOS_TECNOLOGICOS
-
-    assert menores.ANALYSIS_UNIVERSE not in UNIVERSOS_TECNOLOGICOS
-
-
-# ── Contratos menores: la identidad ──────────────────────────────────────────
-
-
-def test_dos_organos_con_el_mismo_expediente_no_comparten_clave(monkeypatch):
-    """Medido contra el feed real: 327 de 9.563 ContractFolderID los usan varios órganos.
-
-    Las dos últimas entradas de la fixture son dos órganos reales distintos con
-    el expediente «1/2026». Con la clave ``placsp_menores:<expediente>`` el
-    segundo upsert pisaba al primero (``ON CONFLICT(id_externo)``). Ninguna de
-    las dos pasa la puerta tecnológica, así que se abre para este test: lo que
-    se comprueba es la clave, no el filtro.
-    """
-    from scraper.puerta_tecnologica import MOTIVO_CPV_TI, SenalTecnologica
-
-    monkeypatch.setattr(
-        "scraper.puerta_tecnologica.senal_tecnologica",
-        lambda *a, **k: SenalTecnologica(motivo=MOTIVO_CPV_TI),
+    periodo = etree.SubElement(
+        carpeta.find("cac:TenderingProcess", _NS),
+        etree.QName(_NS["cac"], "TenderSubmissionDeadlinePeriod"),
     )
-    conector = menores.PlacspContratosMenoresConnector(menores.URL_SINDICACION_1143)
-    primera, segunda = (conector.parse(_raw(*_entrada_menor(i))) for i in (4, 5))
+    etree.SubElement(periodo, etree.QName(_NS["cbc"], "EndDate")).text = "2099-11-15"
+    etree.SubElement(periodo, etree.QName(_NS["cbc"], "EndTime")).text = "12:00:00"
 
-    assert primera is not None and segunda is not None
-    assert primera.licitacion.id_externo != segunda.licitacion.id_externo
-    assert primera.licitacion.id_externo.endswith(":1/2026")
-    assert segunda.licitacion.id_externo.endswith(":1/2026")
-    # Cada adjudicación cuelga de la licitación de su propio órgano.
-    assert {a.licitacion_id for a in primera.adjudicaciones} == {primera.licitacion.id_externo}
-    assert {a.licitacion_id for a in segunda.adjudicaciones} == {segunda.licitacion.id_externo}
-    assert {a.nif for a in primera.adjudicaciones} != {a.nif for a in segunda.adjudicaciones}
+    conector = _menores()
+    lic = conector.parse(raw).licitacion
 
-
-def test_la_clave_de_un_menor_es_estable_entre_pasadas():
-    """Reingerir la misma entrada da la misma clave: el upsert sigue siendo idempotente."""
-    primera = menores.PlacspContratosMenoresConnector(menores.URL_SINDICACION_1143)
-    segunda = menores.PlacspContratosMenoresConnector(menores.URL_SINDICACION_1143)
-
-    a = primera.parse(_raw(*_entrada_menor(0)))
-    b = segunda.parse(_raw(*_entrada_menor(0)))
-
-    assert a is not None and b is not None
-    assert a.licitacion.id_externo == b.licitacion.id_externo == _ID_PROMETEO
+    assert (lic.estado, lic.fecha_limite) == (guardado, None)
+    contadores = conector.contadores_de_descarte()
+    assert contadores["placsp_menores_estado_cerrado_por_defecto"] == por_defecto
 
 
 def test_una_entrada_sin_identificador_de_organo_se_descarta_y_se_cuenta():
-    conector = menores.PlacspContratosMenoresConnector(menores.URL_SINDICACION_1143)
-    entry, updated = _entrada_menor(0)
+    raw = entradas_atom(_FEED_MENORES)[0]
+    entry, _ = raw.payload
     for nodo in entry.xpath(_IDS_ORGANO, namespaces=_NS):
         nodo.getparent().remove(nodo)
 
-    assert conector.parse(_raw(entry, updated)) is None
+    conector = _menores()
+    assert conector.parse(raw) is None
     assert conector.contadores_de_descarte()["placsp_menores_sin_identificador_de_organo"] == 1
 
 
-def test_el_expediente_natural_de_un_menor_incluye_su_organo():
-    """Así el dedupe no casa un menor con la licitación de otro órgano de igual número."""
-    from services.dedupe import natural_expediente
-
-    assert natural_expediente(_ID_PROMETEO) == f"{_ORGANO_PROMETEO}:2026/SP03032007/00000540E"
-
-
-def test_un_adjudicatario_con_nif_enmascarado_no_se_guarda():
-    """PLACSP enmascara el NIF de las personas físicas (``***3418**``) y, a veces, el de una SL.
-
-    Una clave así no identifica a nadie: el maestro de empresas fundiría a
-    adjudicatarios sin relación. La licitación entra; la adjudicación, no.
-    """
-    conector, parseados = _menores_parseados()
-    enmascarada = parseados[2]
-    assert enmascarada is not None
-
-    assert enmascarada.licitacion.id_externo.endswith(":300/2026/03143")
-    assert enmascarada.adjudicaciones == []
-    assert conector.contadores_de_descarte()["placsp_menores_nif_enmascarado"] == 1
+@pytest.mark.parametrize(
+    ("id_externo", "expediente"),
+    [
+        # Con el órgano, el dedupe no casa un menor o una consulta con la
+        # licitación de otro órgano de igual número.
+        (_ID_PROMETEO, "11778670221627:2026/SP03032007/00000540E"),
+        ("placsp_consultas:21261630169923:1/2026", "21261630169923:1/2026"),
+        # Sin él, casa la agregada con la misma fila de otra fuente.
+        ("placsp_agregadas:935078:EXP-2026-77", "EXP-2026-77"),
+        ("placsp_agregadas:EXP-2026-77", "EXP-2026-77"),
+    ],
+)
+def test_el_expediente_natural_de_cada_sindicacion(id_externo, expediente):
+    assert natural_expediente(id_externo) == expediente
 
 
-# ── Agregadas: el modelado ───────────────────────────────────────────────────
+# ── Agregadas ────────────────────────────────────────────────────────────────
 
 # Entradas de agregadas_1044.atom, por posición: 0 equipos informáticos de los
 # Mercados de Abastecimientos de Barcelona (adjudicada, pliegos en
@@ -284,28 +193,21 @@ def test_un_adjudicatario_con_nif_enmascarado_no_se_guarda():
 # pliegos en contractaciopublica.cat), 2 consultoría ENS de Bilbao (pliegos en
 # contratacion.euskadi.eus), 3 mantenimiento de aplicaciones (3 lotes) y 4
 # renovación de parques infantiles (sin señal).
-_URL_PLIEGOS_BLANES = (
+_ID_BLANES = "placsp_agregadas:935078:2026/15089Q"
+_URL_PLIEGOS_BLANES = [
     "https://contractaciopublica.cat/portal-api/descarrega-document/"
     "302714374/40DCD47D23683DB60DC13F15ABFA3B76",
     "https://contractaciopublica.cat/portal-api/descarrega-document/"
     "302716409/A83F34003DF26B0BF9387936F0C09BE3",
-)
-
-
-def _agregadas_parseadas() -> tuple[agregadas.PlacspAgregadasConnector, list[Any]]:
-    conector = agregadas.PlacspAgregadasConnector(agregadas.URL_SINDICACION_1044)
-    return conector, [conector.parse(_raw(e, u)) for e, u in _entries("agregadas_1044.atom")]
+]
 
 
 def test_una_licitacion_agregada_entra_como_oportunidad_con_su_namespace():
-    _, parseadas = _agregadas_parseadas()
-    parsed = parseadas[1]
-    assert parsed is not None
-    lic = parsed.licitacion
+    _, parseadas = _parsear(_agregadas(), _FEED_AGREGADAS)
+    lic = parseadas[1].licitacion
 
-    # Acotada por el órgano de agregadas (`ID_OC_PLAT`), como la del feed
-    # principal (RFC de identidad PLACSP, fase B).
-    assert lic.id_externo == "placsp_agregadas:935078:2026/15089Q"
+    # Acotada por el órgano de agregadas (`ID_OC_PLAT`), como la del feed principal.
+    assert lic.id_externo == _ID_BLANES
     assert lic.organo_ref_fuente == "935078"
     assert lic.fuente == "placsp_agregadas"
     assert lic.analysis_universe == "technology_observed"
@@ -315,34 +217,27 @@ def test_una_licitacion_agregada_entra_como_oportunidad_con_su_namespace():
 
 
 def test_de_una_agregada_se_guardan_los_pliegos_de_las_plataformas_autonomicas():
-    """En el feed real **ninguna** referencia apunta a PLACSP: son de
-    contractaciopublica.cat, contratacion.euskadi.eus y
-    contratos-publicos.comunidad.madrid, los tres en la allowlist desde el
-    2026-11-04."""
-    conector, parseadas = _agregadas_parseadas()
+    """En el feed real **ninguna** referencia apunta a PLACSP."""
+    conector, parseadas = _parsear(_agregadas(), _FEED_AGREGADAS)
     blanes, bilbao = parseadas[1], parseadas[2]
-    assert blanes is not None and bilbao is not None
 
-    assert tuple(d.uri for d in blanes.documentos) == _URL_PLIEGOS_BLANES
+    assert [d.uri for d in blanes.documentos] == _URL_PLIEGOS_BLANES
     assert len(bilbao.documentos) == 2
     assert all(d.uri.startswith("https://www.contratacion.euskadi.eus/") for d in bilbao.documentos)
     assert conector.contadores_de_descarte()["placsp_agregadas_documentos_de_otro_host"] == 0
 
 
 def test_de_una_agregada_no_se_guardan_los_pliegos_de_un_host_fuera_de_la_allowlist(monkeypatch):
-    """Guardarlos dejaría filas de ``documentos`` condenadas a fallar en cada
-    pasada del job de pliegos: el descargador los rechazaría."""
-    from config import settings
-
+    """El descargador los rechazaría en cada pasada."""
     monkeypatch.setattr(settings, "DOCUMENT_ALLOWED_HOSTS", "contractaciopublica.cat")
-    conector, parseadas = _agregadas_parseadas()
+    conector, parseadas = _parsear(_agregadas(), _FEED_AGREGADAS)
 
-    assert parseadas[2] is not None and parseadas[2].documentos == []
+    assert parseadas[2].documentos == []
     assert conector.contadores_de_descarte()["placsp_agregadas_documentos_de_otro_host"] == 2
 
 
 def test_las_agregadas_pasan_el_filtro_de_tecnologia_de_placsp():
-    conector, parseadas = _agregadas_parseadas()
+    conector, parseadas = _parsear(_agregadas(), _FEED_AGREGADAS)
 
     assert parseadas[4] is None  # parques infantiles
     assert all(p is not None for p in parseadas[:4])
@@ -353,152 +248,94 @@ def test_las_agregadas_pasan_el_filtro_de_tecnologia_de_placsp():
     assert contadores["placsp_agregadas_sin_identificador_de_organo"] == 0
     assert contadores["placsp_agregadas_organo_por_respaldo_dir3"] == 0
 
-
-def test_los_lotes_de_una_agregada_cuelgan_de_su_clave_con_namespace():
-    _, parseadas = _agregadas_parseadas()
-    parsed = parseadas[3]
-    assert parsed is not None
-
-    assert len(parsed.lotes) == 3
-    assert {lote.licitacion_id for lote in parsed.lotes} == {parsed.licitacion.id_externo}
+    con_lotes = parseadas[3]
+    assert [lote.licitacion_id for lote in con_lotes.lotes] == [con_lotes.licitacion.id_externo] * 3
 
 
-def test_el_expediente_natural_de_una_agregada_es_el_de_placsp():
-    """Es lo que permite al dedupe casarla con la misma fila de otra fuente."""
-    from services.dedupe import natural_expediente
-
-    assert natural_expediente("placsp_agregadas:935078:EXP-2026-77") == "EXP-2026-77"
-    assert natural_expediente("placsp_agregadas:EXP-2026-77") == "EXP-2026-77"
+# ── Encendido, URL y --check de las tres sindicaciones ───────────────────────
 
 
-# ── Apagadas ─────────────────────────────────────────────────────────────────
-
-
-def test_menores_sigue_apagada_por_defecto_y_agregadas_encendida():
-    """Agregadas se encendió el 2026-11-04 (D16); menores sigue esperando su revisión."""
-    from config import settings
-
-    campos = settings.__class__.model_fields
-    assert getattr(campos["PLACSP_MENORES_ATOM_URL"], "default", None) == ""
-    # `config/` no importa `scraper/`: el literal se copia y aquí se ata.
-    assert getattr(campos["PLACSP_AGREGADAS_ATOM_URL"], "default", None) == (
-        agregadas.URL_SINDICACION_1044
-    )
+@pytest.mark.parametrize(
+    ("variable", "por_defecto"),
+    [
+        ("PLACSP_MENORES_ATOM_URL", ""),
+        ("PLACSP_CONSULTAS_ATOM_URL", ""),
+        # `config/` no importa `scraper/`: el literal se copia y aquí se ata.
+        ("PLACSP_AGREGADAS_ATOM_URL", agregadas.URL_SINDICACION_1044),
+    ],
+)
+def test_solo_agregadas_esta_encendida_por_defecto(variable, por_defecto):
+    assert type(settings).model_fields[variable].default == por_defecto
 
 
 @pytest.mark.parametrize(
     ("modulo", "variable", "valor"),
     [
         (menores, "PLACSP_MENORES_ATOM_URL", ""),
+        (consultas, "PLACSP_CONSULTAS_ATOM_URL", ""),
         (agregadas, "PLACSP_AGREGADAS_ATOM_URL", ""),
         # El workflow rellena la variable vacía con la URL: `off` es como se apaga allí.
         (agregadas, "PLACSP_AGREGADAS_ATOM_URL", "off"),
     ],
 )
-def test_apagada_la_fuente_se_declara_disabled_y_no_descarga(
-    modulo, variable, valor, monkeypatch, feed
-):
-    from config import settings
-
+def test_apagada_la_fuente_se_declara_disabled_y_no_descarga(modulo, variable, valor, monkeypatch):
+    llamadas = servir_feed(monkeypatch, _FEED_AGREGADAS)
+    apagar = MagicMock()
+    monkeypatch.setattr("scraper.connectors.base.record_source_disabled", apagar)
     monkeypatch.setattr(settings, variable, valor)
-    apagadas: list[tuple[str, str]] = []
-    monkeypatch.setattr(
-        "scraper.connectors.base.record_source_disabled",
-        lambda source_id, *, motivo: apagadas.append((source_id, motivo)),
-    )
 
     assert modulo.ejecutar() is None
 
-    assert [s for s, _ in apagadas] == [modulo.SOURCE_ID]
-    assert variable in apagadas[0][1]
-    assert feed["llamadas"] == []
+    apagar.assert_called_once()
+    assert apagar.call_args.args == (modulo.SOURCE_ID,)
+    assert variable in apagar.call_args.kwargs["motivo"]
+    assert llamadas == []
 
 
-@pytest.mark.parametrize("modulo", [menores, agregadas])
+@pytest.mark.parametrize("modulo", [menores, consultas, agregadas])
 def test_estan_registradas_como_opcionales(modulo):
     fuente = REGISTERED_SOURCES_BY_ID[modulo.SOURCE_ID]
 
     assert fuente.estado == "opcional"
     assert fuente.modulo == modulo.__name__
-
-
-def test_menores_se_declara_apagada_en_su_alcance():
-    assert "apagad" in REGISTERED_SOURCES_BY_ID[menores.SOURCE_ID].alcance.lower()
+    assert ("apagad" in fuente.alcance.lower()) == (modulo is not agregadas)
 
 
 def test_los_contratos_menores_siguen_declarados_fuera_de_alcance():
     """D16 no se revoca escribiendo el conector: lo revisa el dueño al activarlo."""
-    menores_excluidos = [a for a in FUERA_DE_ALCANCE if "menores" in a.ambito.lower()]
-    assert len(menores_excluidos) == 1
-    assert "placsp_menores" in menores_excluidos[0].motivo
+    [excluidos] = [a for a in FUERA_DE_ALCANCE if "menores" in a.ambito.lower()]
+    assert "placsp_menores" in excluidos.motivo
 
 
 @pytest.mark.parametrize(
-    ("url", "sindicacion"),
+    ("url", "ruta", "fichero"),
     [
-        (menores.URL_SINDICACION_1143, "sindicacion_1143/contratosMenoresPerfilesContratantes"),
-        (agregadas.URL_SINDICACION_1044, "sindicacion_1044/PlataformasAgregadasSinMenores"),
+        (
+            menores.URL_SINDICACION_1143,
+            "sindicacion_1143/contratosMenoresPerfilesContratantes",
+            _FEED_MENORES,
+        ),
+        (
+            agregadas.URL_SINDICACION_1044,
+            "sindicacion_1044/PlataformasAgregadasSinMenores",
+            _FEED_AGREGADAS,
+        ),
+        (
+            consultas.URL_SINDICACION_1403,
+            "sindicacion_1403/CPM_SectorPublico",
+            "consultas_1403.atom",
+        ),
     ],
 )
-def test_la_url_documentada_es_la_de_la_sindicacion(url, sindicacion):
-    from scraper.atom_live import _is_allowed_url
-
-    assert sindicacion in url
-    assert url.startswith("https://contrataciondelsectorpublico.gob.es/sindicacion/")
+def test_la_url_documentada_y_la_siguiente_pagina_pasan_la_guarda_de_hosts(url, ruta, fichero):
+    assert url == f"https://contrataciondelsectorpublico.gob.es/sindicacion/{ruta}.atom"
     assert _is_allowed_url(url)
 
-
-def test_los_enlaces_next_de_los_feeds_reales_pasan_la_guarda_de_hosts():
-    """El feed pagina con ``rel="next"`` hacia ``contrataciondelestado.es`` (host histórico)."""
-    from scraper.atom_live import _parse_feed_links
-
-    for nombre in ("contratos_menores_1143.atom", "agregadas_1044.atom"):
-        raiz = etree.fromstring((_FIXTURES / nombre).read_bytes())
-        siguiente = _parse_feed_links(raiz)
-        assert siguiente is not None
-        assert siguiente.startswith("https://contrataciondelestado.es/sindicacion/")
-
-
-# ── Fetch y cursor ───────────────────────────────────────────────────────────
-
-
-def test_el_fetch_manda_el_etag_del_cursor(feed):
-    """Con el etag guardado, un 304 termina la pasada sin descargar la primera página."""
-    feed["fichero"] = "contratos_menores_1143.atom"
-    conector = menores.PlacspContratosMenoresConnector(menores.URL_SINDICACION_1143)
-    cursor = {
-        "last_seen_updated": "2026-10-10T00:00:00+02:00",
-        "etag": '"e0"',
-        "last_modified": "Mon, 10 Nov 2026 08:00:00 GMT",
-    }
-
-    list(conector.fetch(cursor))
-
-    assert feed["llamadas"][-1]["etag"] == '"e0"'
-    assert feed["llamadas"][-1]["last_modified"] == "Mon, 10 Nov 2026 08:00:00 GMT"
-
-
-def test_el_fetch_lee_la_url_configurada_desde_el_cursor(feed):
-    feed["fichero"] = "contratos_menores_1143.atom"
-    conector = menores.PlacspContratosMenoresConnector(menores.URL_SINDICACION_1143)
-
-    vistos = list(conector.fetch({"last_seen_updated": "2026-10-10T00:00:00+02:00"}))
-
-    assert len(vistos) == 6
-    assert feed["llamadas"] == [
-        {
-            "last_seen_updated": "2026-10-10T00:00:00+02:00",
-            "start_url": menores.URL_SINDICACION_1143,
-            "etag": None,
-            "last_modified": None,
-            "presupuesto_s": PRESUPUESTO_ATOM_S,
-        }
-    ]
-    assert conector.new_cursor() == {
-        "last_seen_updated": "2026-10-24T02:06:27.847+02:00",
-        "etag": '"e1"',
-        "last_modified": None,
-    }
+    # El feed pagina con ``rel="next"`` hacia el host histórico.
+    siguiente = _parse_feed_links(etree.fromstring((SINDICACIONES / fichero).read_bytes()))
+    assert siguiente is not None
+    assert siguiente.startswith(f"https://contrataciondelestado.es/sindicacion/{ruta}_")
+    assert _is_allowed_url(siguiente)
 
 
 @pytest.mark.parametrize(
@@ -510,64 +347,70 @@ def test_una_url_fuera_de_placsp_se_rechaza(url):
         agregadas.PlacspAgregadasConnector(url)
 
 
-def test_check_valida_la_primera_pagina_sin_escribir(monkeypatch, tmp_path):
-    from unittest.mock import MagicMock
+def test_el_fetch_lee_la_url_configurada_desde_el_cursor(monkeypatch):
+    """Con el etag guardado, un 304 termina la pasada sin descargar la primera página."""
+    llamadas = servir_feed(monkeypatch, _FEED_MENORES)
+    conector = _menores()
+    cursor = {
+        "last_seen_updated": "2026-10-10T00:00:00+02:00",
+        "etag": '"e0"',
+        "last_modified": "Mon, 10 Nov 2026 08:00:00 GMT",
+    }
 
-    from scraper.connectors import sindicacion_placsp
+    assert len(list(conector.fetch(cursor))) == 6
 
+    assert llamadas == [
+        {
+            **cursor,
+            "start_url": menores.URL_SINDICACION_1143,
+            "presupuesto_s": sindicacion_placsp.PRESUPUESTO_ATOM_S,
+        }
+    ]
+    assert conector.new_cursor() == {
+        "last_seen_updated": "2026-10-24T02:06:27.847+02:00",
+        "etag": '"e1"',
+        "last_modified": None,
+    }
+
+
+@pytest.mark.parametrize(
+    ("modulo", "url", "fichero", "admitidas"),
+    [
+        (agregadas, agregadas.URL_SINDICACION_1044, _FEED_AGREGADAS, 4),
+        (consultas, consultas.URL_SINDICACION_1403, "consultas_1403.atom", 3),
+    ],
+)
+def test_check_valida_la_primera_pagina_sin_escribir(
+    modulo, url, fichero, admitidas, monkeypatch, tmp_path
+):
+    contenido = (SINDICACIONES / fichero).read_bytes()
     registro = MagicMock()
+    descarga = MagicMock(return_value=MagicMock(content=contenido))
     monkeypatch.setattr(sindicacion_placsp, "log", registro)
-    contenido = (_FIXTURES / "agregadas_1044.atom").read_bytes()
-    pedidas: list[str] = []
-
-    class _Pagina:
-        content = contenido
-
-    def fetch_atom_page(url: str, **kw: object) -> _Pagina:
-        pedidas.append(url)
-        return _Pagina()
-
-    monkeypatch.setattr("scraper.atom_live.fetch_atom_page", fetch_atom_page)
+    monkeypatch.setattr("scraper.atom_live.fetch_atom_page", descarga)
     monkeypatch.setattr(
         "scraper.connectors.base.run_connector",
         lambda *a, **k: pytest.fail("--check no puede ingerir"),
     )
     volcado = tmp_path / "muestra.atom"
 
-    codigo = agregadas.main(["--check", "--dump", str(volcado)])
+    assert modulo.main(["--check", "--dump", str(volcado)]) == 0
 
-    assert codigo == 0
-    assert pedidas == [agregadas.URL_SINDICACION_1044]
-    # El informe del --check va al log estructurado (sin print() en scraper/).
-    informe = next(
-        c.kwargs for c in registro.info.call_args_list if c.args == ("sindicacion_check",)
-    )
-    assert informe["entradas"] == 5
-    assert informe["admitidas"] == 4
+    descarga.assert_called_once()
+    assert descarga.call_args.args == (url,)
+    [informe] = [c.kwargs for c in registro.info.call_args_list if c.args == ("sindicacion_check",)]
+    assert (informe["entradas"], informe["admitidas"]) == (5, admitidas)
     assert volcado.read_bytes() == contenido
 
 
-# ---------------------------------------------------------------------------
-# Recorrido real contra Postgres
-# ---------------------------------------------------------------------------
+# ── Recorrido real contra Postgres ───────────────────────────────────────────
 
 
-@pytest.fixture()
-def db(tmp_db):
-    db_mod, _ = tmp_db
-    return db_mod
-
-
-def test_integration_los_menores_no_aparecen_como_licitaciones_y_si_como_adjudicaciones(db, feed):
-    from datetime import date
-
-    from db.repositories.aggregates import AggregateRepository
-    from db.repositories.licitaciones import LicitacionRepository
-    from db.repositories.publico import PublicoRepository
-    from scraper.connectors.base import run_connector
-
-    feed["fichero"] = "contratos_menores_1143.atom"
-    resultado = run_connector(menores.PlacspContratosMenoresConnector(menores.URL_SINDICACION_1143))
+def test_integration_los_menores_no_aparecen_como_licitaciones_y_si_como_adjudicaciones(
+    db, monkeypatch
+):
+    servir_feed(monkeypatch, _FEED_MENORES)
+    resultado = run_connector(_menores())
 
     assert (resultado.parsed, resultado.descartadas, resultado.errores) == (3, 3, 0)
     with db.connect_read() as c:
@@ -576,9 +419,8 @@ def test_integration_los_menores_no_aparecen_como_licitaciones_y_si_como_adjudic
             "WHERE fuente = 'placsp_menores' ORDER BY id_externo"
         ).fetchall()
         adjudicaciones = c.execute(
-            "SELECT a.licitacion_id, a.nif, a.empresa_id FROM adjudicaciones a "
-            "JOIN licitaciones l ON l.id_externo = a.licitacion_id "
-            "WHERE l.fuente = 'placsp_menores' ORDER BY a.licitacion_id"
+            "SELECT licitacion_id, nif, empresa_id IS NOT NULL FROM adjudicaciones "
+            "ORDER BY licitacion_id"
         ).fetchall()
     assert [f[0] for f in filas] == [
         "placsp_menores:11232140166974:2026M0000149",
@@ -586,61 +428,55 @@ def test_integration_los_menores_no_aparecen_como_licitaciones_y_si_como_adjudic
         "placsp_menores:31606280204388:300/2026/03143",
     ]
     assert all(f[1] in ("RES", "ADJ") and f[2] is None and f[3] is None for f in filas)
-    # Las adjudicaciones entran y la resolución de empresas las enlaza; la de NIF
-    # enmascarado (la tercera) no se guarda.
-    assert [(a[0], a[1]) for a in adjudicaciones] == [
-        ("placsp_menores:11232140166974:2026M0000149", "B84184217"),
-        (_ID_PROMETEO, "B74197708"),
+    # Entran enlazadas a su empresa; la de NIF enmascarado (la tercera) no se guarda.
+    assert [tuple(a) for a in adjudicaciones] == [
+        ("placsp_menores:11232140166974:2026M0000149", "B84184217", True),
+        (_ID_PROMETEO, "B74197708", True),
     ]
-    assert all(a[2] is not None for a in adjudicaciones)
 
     ids = {f[0] for f in filas}
     radar = AggregateRepository().scoring_candidates(hoy_iso=date.today().isoformat())
     assert not ids & {str(r["id_externo"]) for r in radar}
     listado, _ = LicitacionRepository().list_paginated(limit=100)
     assert not ids & {str(r["id_externo"]) for r in listado}
-    for id_externo in ids:
-        assert PublicoRepository().ficha(id_externo) is None
+    assert [PublicoRepository().ficha(id_externo) for id_externo in ids] == [None] * 3
 
 
 def test_integration_dos_menores_con_el_mismo_expediente_de_distinto_organo_conviven(
-    db, feed, monkeypatch
+    db, monkeypatch
 ):
-    """La prueba de punta a punta de la identidad: ``ON CONFLICT(id_externo)`` no los funde."""
-    from scraper.connectors.base import run_connector
-    from scraper.puerta_tecnologica import MOTIVO_CPV_TI, SenalTecnologica
-
+    """327 de 9.563 ContractFolderID los usan varios órganos: ``ON CONFLICT(id_externo)`` no los funde."""
+    # Ninguno de los dos «1/2026» pasa la puerta: se abre, que lo probado es la clave.
     monkeypatch.setattr(
         "scraper.puerta_tecnologica.senal_tecnologica",
         lambda *a, **k: SenalTecnologica(motivo=MOTIVO_CPV_TI),
     )
-    feed["fichero"] = "contratos_menores_1143.atom"
-    run_connector(menores.PlacspContratosMenoresConnector(menores.URL_SINDICACION_1143))
-    run_connector(menores.PlacspContratosMenoresConnector(menores.URL_SINDICACION_1143))
+    servir_feed(monkeypatch, _FEED_MENORES)
+    for _ in range(2):
+        run_connector(_menores())
 
     with db.connect_read() as c:
         filas = c.execute(
-            "SELECT id_externo FROM licitaciones "
-            "WHERE fuente = 'placsp_menores' AND id_externo LIKE %s",
+            "SELECT l.id_externo, a.nif FROM licitaciones l "
+            "JOIN adjudicaciones a ON a.licitacion_id = l.id_externo "
+            "WHERE l.id_externo LIKE %s ORDER BY 1",
             ("%:1/2026",),
         ).fetchall()
-        total = c.execute(
-            "SELECT count(*) FROM licitaciones WHERE fuente = 'placsp_menores'"
-        ).fetchone()
-    # Dos órganos, dos filas; y la segunda pasada no duplica nada.
-    assert len(filas) == 2
+        total = c.execute("SELECT count(*) FROM licitaciones").fetchone()
+    # Cada adjudicación cuelga de su órgano, y la segunda pasada no duplica nada.
+    assert [tuple(f) for f in filas] == [
+        ("placsp_menores:31741470217907:1/2026", "F33462326"),
+        ("placsp_menores:31741750217935:1/2026", "B95970810"),
+    ]
     assert total[0] == 6
 
 
-def test_integration_una_agregada_que_ya_entra_por_pscp_queda_marcada_como_duplicada(db, feed):
-    from db.repositories.aggregates import AggregateRepository
-    from db.upsert import Licitacion
-    from scraper.connectors.base import run_connector
-
+def test_integration_una_agregada_que_ya_entra_por_pscp_queda_marcada_como_duplicada(
+    db, monkeypatch
+):
     # La de Blanes es la abierta con pareja; la del mantenimiento de aplicaciones
     # (3 lotes), abierta también, no la tiene.
-    _, parseadas = _agregadas_parseadas()
-    blanes = parseadas[1].licitacion
+    blanes = _parsear(_agregadas(), _FEED_AGREGADAS)[1][1].licitacion
     db.upsert_licitaciones_with_history(
         [
             Licitacion(
@@ -657,51 +493,43 @@ def test_integration_una_agregada_que_ya_entra_por_pscp_queda_marcada_como_dupli
         ],
         source="pscp",
     )
-    feed["fichero"] = "agregadas_1044.atom"
+    servir_feed(monkeypatch, _FEED_AGREGADAS)
 
-    resultado = run_connector(agregadas.PlacspAgregadasConnector(agregadas.URL_SINDICACION_1044))
+    resultado = run_connector(_agregadas())
 
     assert (resultado.parsed, resultado.descartadas) == (4, 1)
     with db.connect_read() as c:
         marca = c.execute(
             "SELECT canonical_id, status FROM licitaciones_duplicados WHERE licitacion_id = %s",
-            ("placsp_agregadas:935078:2026/15089Q",),
+            (_ID_BLANES,),
         ).fetchone()
         documentos = c.execute(
-            "SELECT uri FROM documentos WHERE licitacion_id = %s ORDER BY uri",
-            ("placsp_agregadas:935078:2026/15089Q",),
+            "SELECT uri FROM documentos WHERE licitacion_id = %s ORDER BY uri", (_ID_BLANES,)
         ).fetchall()
     assert marca is not None
     assert tuple(marca) == ("pscp:2026/15089Q", "confirmed")
-    assert [d[0] for d in documentos] == sorted(_URL_PLIEGOS_BLANES)
+    assert [d[0] for d in documentos] == _URL_PLIEGOS_BLANES
     # La que no tiene pareja es una oportunidad del Radar; la duplicada, no. El
     # plazo de las dos es de noviembre de 2026: se mira el día de la muestra.
     radar = {
         str(r["id_externo"]) for r in AggregateRepository().scoring_candidates(hoy_iso="2026-10-24")
     }
     assert "placsp_agregadas:207:09-7-9.02-0016/2026" in radar
-    assert "placsp_agregadas:935078:2026/15089Q" not in radar
+    assert _ID_BLANES not in radar
 
 
 # ── Histórico de agregadas desde los ZIP mensuales ───────────────────────────
 
 
 @pytest.fixture()
-def zip_1044(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
-    """``download_month`` sirve un ZIP con la fixture de la 1044; devuelve las llamadas."""
-    import zipfile
-
+def zip_1044(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """``download_month`` sirve un ZIP con la fixture de la 1044."""
     destino = tmp_path / "placsp_agregadas_202610.zip"
     with zipfile.ZipFile(destino, "w") as zf:
-        zf.writestr("agregadas.atom", (_FIXTURES / "agregadas_1044.atom").read_bytes())
-    llamadas: list[dict[str, Any]] = []
-
-    def download_month(year: int, month: int, force: bool = False, **kwargs: Any) -> Path:
-        llamadas.append({"year": year, "month": month, **kwargs})
-        return destino
-
-    monkeypatch.setattr("scraper.bulk_downloader.download_month", download_month)
-    return llamadas
+        zf.writestr("agregadas.atom", (SINDICACIONES / _FEED_AGREGADAS).read_bytes())
+    descarga = MagicMock(return_value=destino)
+    monkeypatch.setattr("scraper.bulk_downloader.download_month", descarga)
+    return descarga
 
 
 def test_el_historico_lee_el_zip_de_la_1044_y_no_toca_el_cursor(zip_1044, monkeypatch):
@@ -710,17 +538,11 @@ def test_el_historico_lee_el_zip_de_la_1044_y_no_toca_el_cursor(zip_1044, monkey
 
     parseadas = [conector.parse(raw) for raw in conector.fetch(None)]
 
-    assert zip_1044 == [
-        {
-            "year": 2026,
-            "month": 10,
-            "url_template": agregadas.URL_ZIP_1044,
-            "prefijo": "placsp_agregadas",
-        }
-    ]
+    zip_1044.assert_called_once_with(
+        2026, 10, url_template=agregadas.URL_ZIP_1044, prefijo="placsp_agregadas"
+    )
     # Lo mismo que el feed: cuatro admitidas y los parques infantiles fuera.
-    assert [p is not None for p in parseadas] == [True, True, True, True, False]
-    assert all(p.licitacion.fuente == "placsp_agregadas" for p in parseadas if p)
+    assert [p and p.licitacion.fuente for p in parseadas] == ["placsp_agregadas"] * 4 + [None]
     assert conector.new_cursor() is None
 
 
@@ -747,17 +569,7 @@ def test_el_historico_recorre_los_meses_del_mas_nuevo_al_mas_viejo(monkeypatch):
     assert vistos == [(2026, 10), (2026, 9), (2026, 8)]
 
 
-def test_la_url_del_zip_de_la_1044_sigue_el_patron_de_la_643():
-    assert agregadas.URL_ZIP_1044.format(year=2026, month=9) == (
-        "https://contrataciondelsectorpublico.gob.es/sindicacion/sindicacion_1044/"
-        "PlataformasAgregadasSinMenores_202609.zip"
-    )
-
-
 def test_download_month_descarga_la_plantilla_que_se_le_da(tmp_path, monkeypatch):
-    from config import settings
-    from scraper import bulk_downloader
-
     pedidas: list[tuple[str, str]] = []
     monkeypatch.setattr(settings, "DOWNLOADS_DIR", tmp_path)
     monkeypatch.setattr(bulk_downloader.time, "sleep", lambda _s: None)
@@ -769,25 +581,20 @@ def test_download_month_descarga_la_plantilla_que_se_le_da(tmp_path, monkeypatch
         2026, 9, url_template=agregadas.URL_ZIP_1044, prefijo="placsp_agregadas"
     )
 
+    # El mismo patrón de URL que la 643.
     assert pedidas == [
-        (agregadas.URL_ZIP_1044.format(year=2026, month=9), "placsp_agregadas_202609.zip")
+        (
+            "https://contrataciondelsectorpublico.gob.es/sindicacion/sindicacion_1044/"
+            "PlataformasAgregadasSinMenores_202609.zip",
+            "placsp_agregadas_202609.zip",
+        )
     ]
 
 
 def test_integration_el_historico_escribe_lo_que_falta_y_respeta_lo_que_hay(db, zip_1044):
-    from db.database import get_cursor
-    from db.upsert import Licitacion
-    from scraper.connectors.base import run_connector
-
     # La de Blanes ya la trajo el feed, con un título que el ZIP no tiene.
     db.upsert_licitaciones_with_history(
-        [
-            Licitacion(
-                id_externo="placsp_agregadas:935078:2026/15089Q",
-                titulo="Versión del feed",
-                fuente="placsp_agregadas",
-            )
-        ],
+        [Licitacion(id_externo=_ID_BLANES, titulo="Versión del feed", fuente="placsp_agregadas")],
         source="placsp_agregadas",
     )
 
@@ -795,13 +602,7 @@ def test_integration_el_historico_escribe_lo_que_falta_y_respeta_lo_que_hay(db, 
 
     assert resultado.parsed == 3
     with db.connect_read() as c:
-        titulo = c.execute(
-            "SELECT titulo FROM licitaciones WHERE id_externo = %s",
-            ("placsp_agregadas:935078:2026/15089Q",),
-        ).fetchone()
-        filas = c.execute(
-            "SELECT count(*) FROM licitaciones WHERE fuente = 'placsp_agregadas'"
-        ).fetchone()
-    assert titulo[0] == "Versión del feed"
-    assert filas[0] == 4
-    assert get_cursor("placsp_agregadas") is None
+        titulos = dict(c.execute("SELECT id_externo, titulo FROM licitaciones").fetchall())
+    assert titulos[_ID_BLANES] == "Versión del feed"
+    assert len(titulos) == 4
+    assert db.get_cursor("placsp_agregadas") is None

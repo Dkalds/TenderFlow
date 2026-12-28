@@ -6,8 +6,13 @@ import asyncio
 import json
 import time
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 
+import pytest
+import redis
+
+import config as config_mod
 from shared.cache import (
     _CLAVE_SOBRE_BYTES,
     _MAX_INVALIDACIONES_PENDIENTES,
@@ -23,99 +28,86 @@ from tests.redis_falso import RedisFalso, backend_con
 _PDF_BINARIO = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\x00\xff\xfe\x80\x7f\r\n1 0 obj\n<<>>\nendobj\n%%EOF"
 
 
+@pytest.fixture
+def cliente() -> RedisFalso:
+    return RedisFalso()
+
+
+@pytest.fixture
+def backend(cliente: RedisFalso) -> _RedisBackend:
+    return backend_con(cliente)
+
+
 def _guardar(backend: _RedisBackend, clave: str, cuerpo: bytes = b"viejo") -> None:
     """Guarda como ``cache_response``: con el índice ``i:<clave>`` por el que se invalida."""
     backend.set_respuesta(clave, _RespuestaCacheada(cuerpo, 'W/"x"'), 60, (f"i:{clave}",))
 
 
-# ---------------------------------------------------------------------------
-# Serialización de bytes y dicts en _RedisBackend / _MemoryBackend
-# ---------------------------------------------------------------------------
+def _abrir_circuito(backend: _RedisBackend) -> None:
+    backend._saltar_hasta = time.monotonic() + 60.0
 
 
-def test_redis_backend_roundtrip_bytes_pdf_sync_y_async() -> None:
-    cliente = RedisFalso()
-    backend = backend_con(cliente)
-
-    backend.set("export:pdf", _PDF_BINARIO, ttl=120)
-
-    assert "setex" in cliente.llamadas
-    assert isinstance(cliente.datos["ns:export:pdf"], str)
-    obtenido = backend.get("export:pdf")
-    assert isinstance(obtenido, bytes)
-    assert obtenido == _PDF_BINARIO
-
-    obtenido_async = asyncio.run(backend.aget("export:pdf"))
-    assert isinstance(obtenido_async, bytes)
-    assert obtenido_async == _PDF_BINARIO
+def _vencer_plazo(backend: _RedisBackend) -> None:
+    backend._saltar_hasta = 0.0
 
 
-def test_redis_backend_roundtrip_bytes_sin_ttl_y_vacio() -> None:
-    cliente = RedisFalso()
-    backend = backend_con(cliente)
-
-    asyncio.run(backend.aset("sin_ttl", _PDF_BINARIO, ttl=-1))
-    backend.set("vacio", b"", ttl=30)
-
-    assert "set" in cliente.llamadas
-    assert backend.get("sin_ttl") == _PDF_BINARIO
-    assert backend.get("vacio") == b""
-    assert isinstance(backend.get("vacio"), bytes)
+# ── Serialización de bytes y dicts ───────────────────────────────────────────
 
 
-def test_memory_backend_y_respaldo_roundtrip_bytes_identicos() -> None:
-    mem = _MemoryBackend()
-    mem.set("pdf", _PDF_BINARIO, ttl=60)
-    assert mem.get("pdf") == _PDF_BINARIO
-    assert isinstance(mem.get("pdf"), bytes)
+@pytest.mark.parametrize(
+    ("valor", "ttl", "orden"),
+    [
+        pytest.param(_PDF_BINARIO, 120, "setex", id="pdf"),
+        pytest.param(_PDF_BINARIO, -1, "set", id="pdf-sin-ttl"),
+        pytest.param(b"", 30, "setex", id="bytes-vacios"),
+        pytest.param({"a": 1, "b": "texto", "nested": [True, None]}, 60, "setex", id="dict"),
+        pytest.param({}, 60, "setex", id="dict-vacio"),
+        # Un dict que se parece al sobre de los bytes sigue siendo un dict.
+        pytest.param({_CLAVE_SOBRE_BYTES: 123}, 60, "setex", id="sobre-no-texto"),
+        pytest.param(
+            {_CLAVE_SOBRE_BYTES: "YQ==", "otra_clave": "valor"}, 60, "setex", id="sobre-con-mas"
+        ),
+    ],
+)
+def test_redis_devuelve_el_mismo_valor_y_tipo(
+    cliente: RedisFalso, backend: _RedisBackend, valor: Any, ttl: float, orden: str
+) -> None:
+    backend.set("sync", valor, ttl=ttl)
+    asyncio.run(backend.aset("async", valor, ttl=ttl))
 
-    cliente = RedisFalso()
-    backend = backend_con(cliente)
+    assert cliente.llamadas == ["ping", orden, orden]
+    assert isinstance(cliente.datos["ns:sync"], str)
+    for obtenido in (
+        backend.get("sync"),
+        backend.get("async"),
+        asyncio.run(backend.aget("sync")),
+    ):
+        assert type(obtenido) is type(valor)
+        assert obtenido == valor
+
+
+def test_la_memoria_y_el_respaldo_devuelven_los_mismos_bytes(
+    cliente: RedisFalso, backend: _RedisBackend
+) -> None:
     cliente.error = ConnectionError("down")
-    backend.set("pdf", _PDF_BINARIO, ttl=60)
-    assert backend.get("pdf") == _PDF_BINARIO
-    assert isinstance(backend.get("pdf"), bytes)
+    for cache in (_MemoryBackend(), backend):
+        cache.set("pdf", _PDF_BINARIO, ttl=60)
+        assert cache.get("pdf") == _PDF_BINARIO
 
 
-def test_redis_backend_dict_normal_sin_colision_con_sobre_bytes() -> None:
-    cliente = RedisFalso()
-    backend = backend_con(cliente)
-
-    casos: list[dict[str, object]] = [
-        {"a": 1, "b": "texto", "nested": [True, None]},
-        {},
-        {_CLAVE_SOBRE_BYTES: 123},
-        {_CLAVE_SOBRE_BYTES: "YQ==", "otra_clave": "valor"},
-    ]
-    for idx, original in enumerate(casos):
-        clave = f"dict:{idx}"
-        backend.set(clave, original, ttl=60)
-        recuperado = backend.get(clave)
-        assert type(recuperado) is dict
-        assert recuperado == original
-        assert asyncio.run(backend.aget(clave)) == original
-
-
-def test_redis_backend_base64_corrupto_no_abre_circuito() -> None:
-    cliente = RedisFalso()
-    backend = backend_con(cliente)
+def test_un_base64_corrupto_no_abre_el_circuito(
+    cliente: RedisFalso, backend: _RedisBackend
+) -> None:
     cliente.datos["ns:mal"] = json.dumps({_CLAVE_SOBRE_BYTES: "!!!no-es-base64!!!"})
 
     assert backend.get("mal") is None
     assert backend._redis_activo()
 
 
-# ---------------------------------------------------------------------------
-# Cortacircuitos: PING inicial fallido e invalidaciones diferidas
-# ---------------------------------------------------------------------------
+# ── Cortacircuitos: PING inicial fallido e invalidaciones diferidas ──────────
 
 
-def test_ping_inicial_fallido_devuelve_redis_backend_con_circuito_abierto_y_reconecta() -> None:
-    import redis
-
-    import config as config_mod
-
-    cliente = RedisFalso()
+def test_ping_inicial_fallido_abre_el_circuito_y_reconecta(cliente: RedisFalso) -> None:
     cliente.error = ConnectionError("redis arrancando")
     ajustes = SimpleNamespace(REDIS_URL="redis://localhost:6379/0", REDIS_PASSWORD=None)
 
@@ -139,45 +131,29 @@ def test_ping_inicial_fallido_devuelve_redis_backend_con_circuito_abierto_y_reco
 
         # Al vencer el cooldown y volver Redis, reconecta en el mismo singleton.
         cliente.error = None
-        backend._saltar_hasta = 0.0
+        _vencer_plazo(backend)
         assert es_compartida(backend)
         backend.set("k2", {"ok": True}, ttl=60)
         assert backend.get("k2") == {"ok": True}
-        assert "ns" not in cliente.datos
-        assert "arranque:k2" in cliente.datos
+        assert list(cliente.datos) == ["arranque:k2"]
         assert not backend._respaldo._store
     finally:
         reset_cache()
 
 
-def test_sin_redis_url_sigue_devolviendo_memory_backend() -> None:
-    import config as config_mod
-
-    ajustes = SimpleNamespace(REDIS_URL="", REDIS_PASSWORD=None)
-    reset_cache()
-    try:
-        with patch.object(config_mod, "settings", ajustes):
-            backend = get_cache("sin_url")
-        assert isinstance(backend, _MemoryBackend)
-    finally:
-        reset_cache()
-
-
-def test_invalidar_con_circuito_abierto_purga_redis_al_recuperarse() -> None:
-    cliente = RedisFalso()
-    backend = backend_con(cliente)
-
-    # Entradas previas a la caída presentes en Redis.
-    for k in ("k1", "k2", "conservar"):
-        _guardar(backend, k)
+def test_lo_invalidado_con_el_circuito_abierto_se_purga_al_recuperarse(
+    cliente: RedisFalso, backend: _RedisBackend
+) -> None:
+    for clave in ("k1", "k2", "conservar"):
+        _guardar(backend, clave)
 
     # Se abre el circuito y además hay una copia en respaldo local.
     cliente.error = ConnectionError("down")
     _guardar(backend, "k1", b"local")
     llamadas_con_circuito_abierto = len(cliente.llamadas)
 
-    for k in ("k1", "k2"):
-        backend.invalidar_por_indice(f"i:{k}")
+    for clave in ("k1", "k2"):
+        backend.invalidar_por_indice(f"i:{clave}")
 
     # Mientras el circuito está abierto no se toca Redis y el respaldo se limpia.
     assert len(cliente.llamadas) == llamadas_con_circuito_abierto
@@ -186,14 +162,16 @@ def test_invalidar_con_circuito_abierto_purga_redis_al_recuperarse() -> None:
 
     # Al recuperarse Redis, la primera lectura purga lo pendiente antes de leer.
     cliente.error = None
-    backend._saltar_hasta = 0.0
+    _vencer_plazo(backend)
     assert backend.get_respuesta("k1") is None
-    assert set(cliente.datos) == {"ns:conservar"}
+    assert list(cliente.datos) == ["ns:conservar"]
+    conservada = backend.get_respuesta("conservar")
+    assert conservada is not None and conservada.cuerpo == b"viejo"
 
 
-def test_escribir_al_recuperarse_purga_pendientes_antes() -> None:
-    cliente = RedisFalso()
-    backend = backend_con(cliente)
+def test_escribir_al_recuperarse_purga_pendientes_antes(
+    cliente: RedisFalso, backend: _RedisBackend
+) -> None:
     _guardar(backend, "k1")
 
     # Fallo al invalidar -> abre circuito y encola el índice.
@@ -203,47 +181,44 @@ def test_escribir_al_recuperarse_purga_pendientes_antes() -> None:
 
     # Al recuperarse, la escritura nueva no se borra a sí misma.
     cliente.error = None
-    backend._saltar_hasta = 0.0
+    _vencer_plazo(backend)
     _guardar(backend, "k1", b"nuevo")
 
     entrada = backend.get_respuesta("k1")
-    assert entrada is not None
-    assert entrada.cuerpo == b"nuevo"
+    assert entrada is not None and entrada.cuerpo == b"nuevo"
 
 
-def test_purga_pendientes_conserva_cola_si_redis_sigue_caido() -> None:
-    cliente = RedisFalso()
-    backend = backend_con(cliente)
+def test_la_purga_conserva_la_cola_si_redis_sigue_caido(
+    cliente: RedisFalso, backend: _RedisBackend
+) -> None:
     _guardar(backend, "k1")
-
-    backend._saltar_hasta = time.monotonic() + 60.0
+    _abrir_circuito(backend)
     backend.invalidar_por_indice("i:k1")
 
     # Primer intento tras cooldown vuelve a fallar: no pierde k1.
     cliente.error = ConnectionError("aun caido")
-    backend._saltar_hasta = 0.0
+    _vencer_plazo(backend)
     assert backend.get_respuesta("k1") is None
     assert not backend._redis_activo()
 
     # Segundo intento ya con Redis sano sí borra ns:k1.
     cliente.error = None
-    backend._saltar_hasta = 0.0
+    _vencer_plazo(backend)
     assert backend.get_respuesta("k1") is None
     assert "ns:k1" not in cliente.datos
 
 
-def test_pendientes_acotadas_escalan_a_clear_del_namespace() -> None:
-    cliente = RedisFalso()
-    backend = backend_con(cliente)
+def test_pendientes_acotadas_escalan_a_clear_del_namespace(
+    cliente: RedisFalso, backend: _RedisBackend
+) -> None:
     backend.set("antigua", "x", ttl=60)
-
-    backend._saltar_hasta = time.monotonic() + 60.0
+    _abrir_circuito(backend)
     for i in range(_MAX_INVALIDACIONES_PENDIENTES + 5):
         backend.invalidar_por_indice(f"i:{i}")
 
     assert backend._clear_pendiente is True
     assert not backend._indices_pendientes
 
-    backend._saltar_hasta = 0.0
+    _vencer_plazo(backend)
     assert backend.get("antigua") is None
     assert cliente.datos == {}

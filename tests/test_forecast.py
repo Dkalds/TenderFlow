@@ -1,34 +1,57 @@
-"""Tests para dashboard/forecast.py — cálculos de fecha y duración."""
+"""``build_forecast_df``: fecha de fin estimada y estado según lo que falta."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import pandas as pd
+import pytest
 
 from services.analytics.forecast import build_forecast_df
 
-# ─── build_forecast_df ───────────────────────────────────────────────────────
+_SIN_ADJUDICACIONES = pd.DataFrame()
 
 
-def _lic_df(n: int = 3, tipo: str = "Mantenimiento") -> pd.DataFrame:
-    """DataFrame mínimo de licitaciones para build_forecast_df."""
-    now = pd.Timestamp("2024-06-01")
+def _licitaciones(**columnas: Any) -> pd.DataFrame:
+    """Tres contratos de 24, 12 y 36 meses, publicados con 30 días de diferencia."""
     return pd.DataFrame(
         {
-            "id_externo": [f"lic-{i}" for i in range(n)],
-            "titulo": [f"Contrato {i}" for i in range(n)],
-            "tipo_proyecto": [tipo] * n,
-            "fecha_publicacion": [(now - pd.Timedelta(days=i * 30)).isoformat() for i in range(n)],
-            "importe": [50_000.0 * (i + 1) for i in range(n)],
-            "duracion_valor": [24.0, 12.0, 36.0][:n],
-            "duracion_unidad": ["MON", "MON", "MON"][:n],
-            "fecha_inicio": [None] * n,
-            "fecha_fin": [None] * n,
+            "id_externo": ["lic-0", "lic-1", "lic-2"],
+            "tipo_proyecto": "Mantenimiento",
+            "fecha_publicacion": ["2024-06-01", "2024-05-02", "2024-04-02"],
+            "importe": [50_000.0, 100_000.0, 150_000.0],
+            "duracion_valor": [24.0, 12.0, 36.0],
+            "duracion_unidad": "MON",
+            "fecha_inicio": None,
+            "fecha_fin": None,
+            **columnas,
         }
     )
 
 
-def _adj_df() -> pd.DataFrame:
-    return pd.DataFrame(
+def test_sin_licitaciones_no_hay_prevision():
+    assert build_forecast_df(pd.DataFrame(), _SIN_ADJUDICACIONES).empty
+
+
+def test_solo_mantenimiento_salvo_que_se_pida_todo():
+    desarrollo = _licitaciones(tipo_proyecto="Desarrollo")
+    assert build_forecast_df(desarrollo, _SIN_ADJUDICACIONES).empty
+    todos = build_forecast_df(desarrollo, _SIN_ADJUDICACIONES, solo_mantenimiento=False)
+    assert len(todos) == 3
+
+
+def test_el_fin_sale_de_la_duracion_y_ordena_el_resultado():
+    result = build_forecast_df(_licitaciones(), _SIN_ADJUDICACIONES)
+
+    assert list(result["id_externo"]) == ["lic-1", "lic-0", "lic-2"]
+    assert list(result["duracion_meses"]) == [12.0, 24.0, 36.0]
+    fines = [f"{f:%Y-%m-%d}" for f in result["fecha_fin_estimada"]]
+    assert fines == ["2025-05-02", "2026-06-01", "2027-04-02"]
+    assert result["fecha_adj_calc"].isna().all()
+
+
+def test_la_adjudicacion_aporta_ganador_y_baja():
+    adjudicacion = pd.DataFrame(
         {
             "licitacion_id": ["lic-0"],
             "fecha_adjudicacion": ["2024-03-01"],
@@ -37,60 +60,17 @@ def _adj_df() -> pd.DataFrame:
             "nombre": ["Empresa X"],
         }
     )
+    result = build_forecast_df(_licitaciones(), adjudicacion).set_index("id_externo")
+
+    assert result.loc["lic-0", "adjudicatarios"] == "Empresa X"
+    assert result.loc["lic-0", "baja_pct"] == pytest.approx(10.0)
+    assert pd.isna(result.loc["lic-1", "baja_pct"])
 
 
-class TestBuildForecastDf:
-    def test_empty_licitaciones_returns_empty(self):
-        result = build_forecast_df(pd.DataFrame(), pd.DataFrame())
-        assert result.empty
+def test_estado_segun_lo_que_falta_para_el_fin():
+    hoy = pd.Timestamp.now("UTC").tz_localize(None).normalize()
+    fines = [f"{hoy + pd.Timedelta(days=dias):%Y-%m-%d}" for dias in (-10, 30, 300)]
+    result = build_forecast_df(_licitaciones(fecha_fin=fines), _SIN_ADJUDICACIONES)
 
-    def test_filters_mantenimiento_by_default(self):
-        df = _lic_df(3, tipo="Desarrollo")
-        result = build_forecast_df(df, pd.DataFrame())
-        assert result.empty
-
-    def test_no_filter_when_solo_mantenimiento_false(self):
-        df = _lic_df(3, tipo="Desarrollo")
-        result = build_forecast_df(df, pd.DataFrame(), solo_mantenimiento=False)
-        assert not result.empty
-
-    def test_columns_present(self):
-        df = _lic_df(3)
-        result = build_forecast_df(df, pd.DataFrame())
-        for col in (
-            "duracion_meses",
-            "fecha_fin_estimada",
-            "dias_hasta_fin",
-        ):
-            assert col in result.columns, f"Falta columna: {col}"
-
-    def test_with_adjudicaciones_merges(self):
-        lic = _lic_df(2)
-        adj = _adj_df()
-        result = build_forecast_df(lic, adj)
-        assert "adjudicatarios" in result.columns
-
-    def test_empty_adjudicaciones_adds_nat_column(self):
-        lic = _lic_df(2)
-        result = build_forecast_df(lic, pd.DataFrame())
-        assert "fecha_adj_calc" in result.columns
-
-    def test_estado_forecast_categorizes_future(self):
-        lic = _lic_df(2)
-        result = build_forecast_df(lic, pd.DataFrame())
-        # Todos los contratos tienen duracion_meses > 0, por lo que deben
-        # tener algún estado asignado (puede ser NaN si fecha_fin_estimada es NaT)
-        assert "estado_forecast" in result.columns
-
-    def test_baja_pct_computed_when_adjudicacion_available(self):
-        lic = _lic_df(2)
-        adj = _adj_df()
-        result = build_forecast_df(lic, adj)
-        assert "baja_pct" in result.columns
-
-    def test_sorted_by_fecha_fin_estimada(self):
-        lic = _lic_df(3)
-        result = build_forecast_df(lic, pd.DataFrame())
-        fechas = result["fecha_fin_estimada"].dropna()
-        if len(fechas) >= 2:
-            assert list(fechas) == sorted(fechas)
+    assert list(result["estado_forecast"]) == ["Ya vencido", "<3 meses", "6-12 meses"]
+    assert list(result["dias_hasta_fin"]) == pytest.approx([-10, 30, 300], abs=1)

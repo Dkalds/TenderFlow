@@ -1,76 +1,36 @@
-"""Escenarios de los adjuntos propios de una oportunidad: lo que el equipo escribe.
-
-Cada test es un recorrido completo por la API con sesión real. Ver
-``tests/escenarios.py`` y ``docs/casos-de-uso.md``.
-
-El almacén es el de sistema de ficheros (ADR-029 §B): los tests no tocan la red,
-y `DOCUMENT_BLOB_DIR` apuntando a un directorio temporal es exactamente como se
-configura un entorno sin bucket S3.
-"""
+"""Escenarios de los adjuntos propios de una oportunidad: lo que el equipo escribe."""
 
 from __future__ import annotations
 
 import json
 from typing import Any
 from unittest.mock import patch
-from urllib.parse import quote
 
 import pytest
-from fastapi.testclient import TestClient
 
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
+from tests.recorridos import (
+    abrir_oportunidad,
+    almacen,  # noqa: F401 -- fixture
+    crear_equipo,
+    exigir,
+    subir_adjunto,
+)
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 _PDF = b"%PDF-1.4\n% propuesta tecnica de prueba\n%%EOF\n"
 
 
-def _subir(
-    sesion: Sesion, pursuit_id: int, oid: int, *, nombre: str, tipo: str, datos: bytes
-) -> Any:
-    """La subida tal como la hace la consola: cuerpo crudo y nombre en cabecera.
-
-    El nombre va codificado como URI (`encodeURIComponent` en el navegador): una
-    cabecera solo lleva Latin-1, y así el recorrido cubre también la tilde.
-    """
-    return sesion.client.post(
-        f"/api/v1/pursuits/{pursuit_id}/adjuntos",
-        params={"organization_id": oid},
-        content=datos,
-        headers={**sesion.cab, "Content-Type": tipo, "X-Filename": quote(nombre, safe="")},
-    )
-
-
-@pytest.fixture
-def almacen(tmp_path, monkeypatch):
-    """Un entorno con almacén de objetos configurado."""
-    from shared.object_store import reset_object_store_cache
-
-    monkeypatch.setenv("DOCUMENT_BLOB_DIR", str(tmp_path / "almacen"))
-    reset_object_store_cache()
-    yield tmp_path / "almacen"
-    reset_object_store_cache()
-
-
-def test_cu27_adjuntos_subir_descargar_y_retirar(client, api_db, almacen):
+@pytest.mark.usefixtures("almacen")
+def test_cu27_adjuntos_subir_descargar_y_retirar(client, api_db):
     """CU-27 — la propuesta del equipo vive en la oportunidad, y solo quien escribe la toca."""
-    from api.app import app
-
     sembrar_licitacion("EXP-ADJ-ESC", "Implantación de SAP S/4HANA")
     duena = abrir_sesion("duena.adjuntos@example.com", client, nombre="Marta Díaz")
-    lectora = abrir_sesion(
-        "lectora.adjuntos@example.com", TestClient(app, raise_server_exceptions=True)
-    )
-    equipo = duena.post("/organizations", json={"name": "Integradora Adjuntos"})
-    assert equipo.status_code == 201, equipo.text
-    oid = int(equipo.json()["id"])
-    invitada = duena.post(
-        f"/organizations/{oid}/members", json={"email": lectora.email, "role": "viewer"}
-    )
-    assert invitada.status_code == 201, invitada.text
-    creada = duena.post("/pursuits", json={"licitacion_id": "EXP-ADJ-ESC", "organization_id": oid})
-    assert creada.status_code == 201, creada.text
-    pid = int(creada.json()["id"])
+    lectora = abrir_sesion("lectora.adjuntos@example.com")
+    oid = crear_equipo(duena, "Integradora Adjuntos", viewer=lectora)
+    en = {"organization_id": oid}
+    pid = abrir_oportunidad(duena, "EXP-ADJ-ESC", oid)["id"]
 
     # Antes de elegir un fichero, la consola sabe si puede subirse y qué cabe.
     politica = duena.get("/pursuits/adjuntos/politica").json()
@@ -80,58 +40,40 @@ def test_cu27_adjuntos_subir_descargar_y_retirar(client, api_db, almacen):
     assert pdf["extensiones"] == [".pdf"]
 
     # Sube la propuesta; el nombre conserva la tilde y la fila dice quién la subió.
-    subida = _subir(
-        duena, pid, oid, nombre="Propuesta técnica.pdf", tipo="application/pdf", datos=_PDF
-    )
-    assert subida.status_code == 201, subida.text
-    adjunto = subida.json()
+    subida = subir_adjunto(duena, pid, "Propuesta técnica.pdf", _PDF, "application/pdf", oid=oid)
+    adjunto = exigir(subida, 201)
     assert adjunto["filename"] == "Propuesta técnica.pdf"
     assert adjunto["size_bytes"] == len(_PDF)
     assert adjunto["uploaded_by_name"] == "Marta Díaz"
     assert "blob_key" not in adjunto
+    uno = f"/pursuits/adjuntos/{adjunto['id']}"
 
     # El mismo fichero otra vez no se duplica; un tipo fuera de la lista no entra.
-    repetida = _subir(duena, pid, oid, nombre="copia.pdf", tipo="application/pdf", datos=_PDF)
-    assert repetida.status_code == 409, repetida.text
-    ejecutable = _subir(
-        duena, pid, oid, nombre="instalador.exe", tipo="application/x-msdownload", datos=b"MZ"
-    )
-    assert ejecutable.status_code == 415, ejecutable.text
+    exigir(subir_adjunto(duena, pid, "copia.pdf", _PDF, "application/pdf", oid=oid), 409)
+    exe = "application/x-msdownload"
+    exigir(subir_adjunto(duena, pid, "instalador.exe", b"MZ", exe, oid=oid), 415)
 
     # Quien solo lee ve la lista y descarga, pero no sube ni retira.
-    vista = lectora.get(f"/pursuits/{pid}/adjuntos", params={"organization_id": oid})
-    assert vista.status_code == 200, vista.text
-    assert [a["filename"] for a in vista.json()] == ["Propuesta técnica.pdf"]
-    intento = _subir(
-        lectora, pid, oid, nombre="otra.txt", tipo="text/plain", datos=b"nota de la lectora"
-    )
-    assert intento.status_code == 403, intento.text
-    borrado_ajeno = lectora.delete(
-        f"/pursuits/adjuntos/{adjunto['id']}", params={"organization_id": oid}
-    )
-    assert borrado_ajeno.status_code == 403, borrado_ajeno.text
+    vista = exigir(lectora.get(f"/pursuits/{pid}/adjuntos", params=en))
+    assert [a["filename"] for a in vista] == ["Propuesta técnica.pdf"]
+    exigir(subir_adjunto(lectora, pid, "otra.txt", b"nota de la lectora", oid=oid), 403)
+    exigir(lectora.delete(uno, params=en), 403)
 
     # La descarga va por un enlace firmado que caduca, con la sesión delante.
-    enlace = lectora.get(
-        f"/pursuits/adjuntos/{adjunto['id']}/enlace", params={"organization_id": oid}
-    )
-    assert enlace.status_code == 200, enlace.text
+    enlace = exigir(lectora.get(f"{uno}/enlace", params=en))
     # La organización se añade a la query firmada, no la sustituye: el enlace ya
     # lleva `exp` y `t`, y es lo que hace la consola.
-    descarga = lectora.client.get(f"{enlace.json()['path']}&organization_id={oid}")
-    assert descarga.status_code == 200, descarga.text
-    assert descarga.content == _PDF
+    descarga = lectora.client.get(f"{enlace['path']}&organization_id={oid}")
+    assert (descarga.status_code, descarga.content) == (200, _PDF)
     assert "attachment" in descarga.headers["content-disposition"]
 
     # Otra organización no lo alcanza ni por su id.
-    ajena = abrir_sesion("ajena.adjuntos@example.com", TestClient(app))
-    fuera = ajena.get(f"/pursuits/adjuntos/{adjunto['id']}/enlace")
-    assert fuera.status_code == 404, fuera.text
+    ajena = abrir_sesion("ajena.adjuntos@example.com")
+    exigir(ajena.get(f"{uno}/enlace"), 404)
 
     # La dueña lo retira y deja de aparecer en la oportunidad.
-    retirado = duena.delete(f"/pursuits/adjuntos/{adjunto['id']}", params={"organization_id": oid})
-    assert retirado.status_code == 204, retirado.text
-    assert duena.get(f"/pursuits/{pid}/adjuntos", params={"organization_id": oid}).json() == []
+    exigir(duena.delete(uno, params=en), 204)
+    assert duena.get(f"/pursuits/{pid}/adjuntos", params=en).json() == []
 
 
 def test_cu27_sin_almacen_la_politica_lo_dice_y_la_subida_no_promete(client, api_db, monkeypatch):
@@ -144,23 +86,14 @@ def test_cu27_sin_almacen_la_politica_lo_dice_y_la_subida_no_promete(client, api
 
     sembrar_licitacion("EXP-ADJ-SIN", "Soporte de nóminas")
     ana = abrir_sesion("ana.sinalmacen@example.com", client)
-    creada = ana.post(
-        "/pursuits", json={"licitacion_id": "EXP-ADJ-SIN", "organization_id": ana.organization_id}
-    )
-    assert creada.status_code == 201, creada.text
-    pid = int(creada.json()["id"])
+    pid = abrir_oportunidad(ana, "EXP-ADJ-SIN")["id"]
 
-    politica = ana.get("/pursuits/adjuntos/politica").json()
-    assert politica["almacen_disponible"] is False
-
-    subida = _subir(
-        ana, pid, ana.organization_id, nombre="propuesta.pdf", tipo="application/pdf", datos=_PDF
-    )
-    assert subida.status_code == 503, subida.text
+    assert ana.get("/pursuits/adjuntos/politica").json()["almacen_disponible"] is False
+    exigir(subir_adjunto(ana, pid, "propuesta.pdf", _PDF, "application/pdf"), 503)
     assert ana.get(f"/pursuits/{pid}/adjuntos").json() == []
 
 
-# ── Memoria de la organización (ADR-040) ────────────────────────────────────
+# Memoria de la organización (ADR-040).
 
 _PROPUESTA = (
     "Metodología de migración. En la Diputación migramos el ERP a SAP S/4HANA "
@@ -170,7 +103,7 @@ _NOTA_AJENA = (
     "Metodología de migración de la otra empresa: pasamos el ERP a Oracle Fusion "
     "en dos años y con parada de servicio."
 ).encode()
-_PREGUNTA = "¿Qué metodología de migración del ERP hemos seguido?"
+_PREGUNTA = {"question": "¿Qué metodología de migración del ERP hemos seguido?"}
 
 
 def _respuesta_de_prueba(*_args: object, **_kwargs: object) -> Any:
@@ -180,15 +113,14 @@ def _respuesta_de_prueba(*_args: object, **_kwargs: object) -> Any:
 def _preguntar(sesion: Sesion, oid: int) -> list[dict[str, Any]]:
     """Las citas de documentos propios que acompañan a una pregunta al Investigador."""
     with patch("llm.client.stream_llm_response", _respuesta_de_prueba):
-        respuesta = sesion.post(
-            "/ask", params={"organization_id": oid}, json={"question": _PREGUNTA}
-        )
+        respuesta = sesion.post("/ask", params={"organization_id": oid}, json=_PREGUNTA)
     assert respuesta.status_code == 200, respuesta.text
-    citas: list[dict[str, Any]] = []
-    for linea in respuesta.text.splitlines():
-        if linea.startswith("data: {"):
-            citas.extend(json.loads(linea[6:]).get("fuentes_organizacion", []))
-    return citas
+    return [
+        cita
+        for linea in respuesta.text.splitlines()
+        if linea.startswith("data: {")
+        for cita in json.loads(linea[6:]).get("fuentes_organizacion", [])
+    ]
 
 
 def _indexar_lo_encolado() -> None:
@@ -215,35 +147,29 @@ def _fragmentos_guardados(attachment_id: int) -> int:
     return int(fila[0])
 
 
-def _oportunidad(sesion: Sesion, licitacion_id: str, oid: int) -> int:
-    creada = sesion.post("/pursuits", json={"licitacion_id": licitacion_id, "organization_id": oid})
-    assert creada.status_code == 201, creada.text
-    return int(creada.json()["id"])
-
-
 def _adjuntar_texto(sesion: Sesion, pursuit_id: int, oid: int, nombre: str, datos: bytes) -> int:
-    subida = _subir(sesion, pursuit_id, oid, nombre=nombre, tipo="text/plain", datos=datos)
-    assert subida.status_code == 201, subida.text
-    assert subida.json()["indexable"] is False
-    return int(subida.json()["id"])
+    adjunto = exigir(subir_adjunto(sesion, pursuit_id, nombre, datos, oid=oid), 201)
+    assert adjunto["indexable"] is False
+    return int(adjunto["id"])
 
 
-def _marcar_indexable(sesion: Sesion, attachment_id: int, oid: int, valor: bool) -> Any:
-    return sesion.put(
+def _marcar(sesion: Sesion, attachment_id: int, oid: int, valor: bool, codigo: int = 200) -> Any:
+    marcado = sesion.put(
         f"/pursuits/adjuntos/{attachment_id}/indexable",
         params={"organization_id": oid},
         json={"indexable": valor},
     )
+    return exigir(marcado, codigo)
 
 
-def test_cu37_documentos_propios_indexados_citados_y_aislados(client, api_db, almacen, monkeypatch):
+@pytest.mark.usefixtures("almacen")
+def test_cu37_documentos_propios_indexados_citados_y_aislados(client, api_db, monkeypatch):
     """CU-37 — una organización indexa sus documentos, el Investigador los cita y otra no los alcanza.
 
     Es también la parte de CU-13 que toca al texto indexado: ni preguntando lo
     mismo ni pidiendo el adjunto por su identificador.
     """
     import services.embeddings as embeddings
-    from api.app import app
 
     # Como el proceso de la API en producción: sin motor para embeber documentos,
     # así que el recorrido usa la búsqueda por palabras, que es determinista.
@@ -254,23 +180,17 @@ def test_cu37_documentos_propios_indexados_citados_y_aislados(client, api_db, al
     sembrar_licitacion("EXP-MEM-A", "Migración del ERP provincial")
     sembrar_licitacion("EXP-MEM-B", "Renovación del ERP municipal")
     duena = abrir_sesion("duena.memoria@example.com", client, nombre="Marta Díaz")
-    lectora = abrir_sesion("lectora.memoria@example.com", TestClient(app))
-    ajena = abrir_sesion("ajena.memoria@example.com", TestClient(app))
-    equipo = duena.post("/organizations", json={"name": "Integradora Memoria"})
-    assert equipo.status_code == 201, equipo.text
-    oid = int(equipo.json()["id"])
+    lectora = abrir_sesion("lectora.memoria@example.com")
+    ajena = abrir_sesion("ajena.memoria@example.com")
+    oid = crear_equipo(duena, "Integradora Memoria", viewer=lectora)
+    en = {"organization_id": oid}
     oid_ajena = ajena.organization_id
-    invitada = duena.post(
-        f"/organizations/{oid}/members", json={"email": lectora.email, "role": "viewer"}
-    )
-    assert invitada.status_code == 201, invitada.text
 
-    pid = _oportunidad(duena, "EXP-MEM-A", oid)
+    pid = abrir_oportunidad(duena, "EXP-MEM-A", oid)["id"]
     propio = _adjuntar_texto(duena, pid, oid, "Propuesta técnica.txt", _PROPUESTA)
     anexo = _adjuntar_texto(duena, pid, oid, "Anexo.txt", b"Anexo de precios de la propuesta.")
-    de_la_otra = _adjuntar_texto(
-        ajena, _oportunidad(ajena, "EXP-MEM-B", oid_ajena), oid_ajena, "Nota.txt", _NOTA_AJENA
-    )
+    pid_ajeno = abrir_oportunidad(ajena, "EXP-MEM-B")["id"]
+    de_la_otra = _adjuntar_texto(ajena, pid_ajeno, oid_ajena, "Nota.txt", _NOTA_AJENA)
 
     # Antes de activar nada, la pantalla sabe cuántos documentos caben y de qué tipos.
     politica = duena.get("/pursuits/adjuntos/politica").json()
@@ -282,20 +202,16 @@ def test_cu37_documentos_propios_indexados_citados_y_aislados(client, api_db, al
     assert _preguntar(duena, oid) == []
 
     # Quien solo lee no concede el permiso; quien escribe sí, y queda pendiente.
-    assert _marcar_indexable(lectora, propio, oid, True).status_code == 403
-    activado = _marcar_indexable(duena, propio, oid, True)
-    assert activado.status_code == 200, activado.text
-    assert activado.json()["index_status"] == "pending"
+    _marcar(lectora, propio, oid, True, 403)
+    assert _marcar(duena, propio, oid, True)["index_status"] == "pending"
     # El tope es por organización: el segundo documento no entra.
-    sin_hueco = _marcar_indexable(duena, anexo, oid, True)
-    assert sin_hueco.status_code == 422, sin_hueco.text
-    assert "tope" in sin_hueco.json()["detail"]
+    assert "tope" in _marcar(duena, anexo, oid, True, 422)["detail"]
 
     # La otra organización indexa lo suyo, que habla de lo mismo.
-    assert _marcar_indexable(ajena, de_la_otra, oid_ajena, True).status_code == 200
+    _marcar(ajena, de_la_otra, oid_ajena, True)
     _indexar_lo_encolado()
 
-    listado = duena.get(f"/pursuits/{pid}/adjuntos", params={"organization_id": oid}).json()
+    listado = duena.get(f"/pursuits/{pid}/adjuntos", params=en).json()
     assert {a["id"]: a["index_status"] for a in listado} == {propio: "indexed", anexo: None}
     assert _fragmentos_guardados(propio) > 0
 
@@ -303,10 +219,8 @@ def test_cu37_documentos_propios_indexados_citados_y_aislados(client, api_db, al
     # página y oportunidad de origen. La lectora de la organización también lo ve.
     (cita,) = _preguntar(duena, oid)
     assert cita["attachment_id"] == propio
-    assert cita["filename"] == "Propuesta técnica.txt"
-    assert cita["page_number"] == 1
-    assert cita["pursuit_id"] == pid
-    assert cita["licitacion_id"] == "EXP-MEM-A"
+    assert (cita["filename"], cita["page_number"]) == ("Propuesta técnica.txt", 1)
+    assert (cita["pursuit_id"], cita["licitacion_id"]) == (pid, "EXP-MEM-A")
     assert cita["licitacion_titulo"] == "Migración del ERP provincial"
     assert cita["cita"].rstrip("…") in _PROPUESTA.decode()
     assert [c["attachment_id"] for c in _preguntar(lectora, oid)] == [propio]
@@ -314,26 +228,22 @@ def test_cu37_documentos_propios_indexados_citados_y_aislados(client, api_db, al
     # La otra organización, con la misma pregunta, solo recibe lo suyo...
     assert [c["attachment_id"] for c in _preguntar(ajena, oid_ajena)] == [de_la_otra]
     # ...no pregunta como si fuera de la primera, ni alcanza el adjunto por su id.
-    colada = ajena.post("/ask", params={"organization_id": oid}, json={"question": _PREGUNTA})
-    assert colada.status_code == 403, colada.text
-    assert _marcar_indexable(ajena, propio, oid_ajena, False).status_code == 404
-    assert ajena.get(f"/pursuits/adjuntos/{propio}/enlace").status_code == 404
+    exigir(ajena.post("/ask", params=en, json=_PREGUNTA), 403)
+    _marcar(ajena, propio, oid_ajena, False, 404)
+    exigir(ajena.get(f"/pursuits/adjuntos/{propio}/enlace"), 404)
     assert _fragmentos_guardados(propio) > 0
 
     # Desmarcar borra el texto indexado, no solo lo esconde.
-    desactivado = _marcar_indexable(duena, propio, oid, False)
-    assert desactivado.status_code == 200, desactivado.text
-    assert desactivado.json()["index_status"] is None
+    assert _marcar(duena, propio, oid, False)["index_status"] is None
     assert _fragmentos_guardados(propio) == 0
     assert _preguntar(duena, oid) == []
     assert [c["attachment_id"] for c in _preguntar(ajena, oid_ajena)] == [de_la_otra]
 
     # Retirar un adjunto indexado también lo borra.
-    assert _marcar_indexable(duena, propio, oid, True).status_code == 200
+    _marcar(duena, propio, oid, True)
     _indexar_lo_encolado()
     assert _fragmentos_guardados(propio) > 0
-    retirado = duena.delete(f"/pursuits/adjuntos/{propio}", params={"organization_id": oid})
-    assert retirado.status_code == 204, retirado.text
+    exigir(duena.delete(f"/pursuits/adjuntos/{propio}", params=en), 204)
     assert _fragmentos_guardados(propio) == 0
     assert _preguntar(duena, oid) == []
 

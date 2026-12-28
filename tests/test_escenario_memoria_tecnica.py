@@ -1,14 +1,12 @@
 """Escenario de la memoria técnica en Word (CU-39).
 
-Recorrido por la API con sesión real. El modelo y la lectura del pliego se
-sustituyen; la generación, la caché del guion y la descarga son las de verdad.
-Ver ``tests/escenarios.py`` y ``docs/casos-de-uso.md``.
+El modelo y la lectura del pliego se sustituyen; la generación, la caché del
+guion y la descarga son las de verdad.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -16,6 +14,7 @@ from scraper._document_extractors import _extract_docx_paginas
 from services.rag.guion_oferta import GUION_CACHE_NAMESPACE
 from services.rag.memoria_docx import CONTENT_TYPE_DOCX
 from tests.escenarios import abrir_sesion, sembrar_licitacion
+from tests.recorridos import exigir
 
 _PAGINA = {
     "documento_id": 7,
@@ -24,27 +23,9 @@ _PAGINA = {
     "filename": "ppt.pdf",
     "texto": "Memoria técnica: detallar el plan de trabajo del proyecto.",
 }
-
-
-def _llm(*_a: object, **_k: object) -> Iterator[str]:
-    yield json.dumps(
-        {
-            "criterios": [
-                {
-                    "criterio": "Plan de trabajo",
-                    "peso_pct": 40,
-                    "puntos": [
-                        {
-                            "texto": "Describir el plan.",
-                            "evidencia": [
-                                {"documento_id": 7, "page_number": 3, "quote": "plan de trabajo"}
-                            ],
-                        }
-                    ],
-                }
-            ]
-        }
-    )
+_CITA = {"documento_id": 7, "page_number": 3, "quote": "plan de trabajo"}
+_PUNTO = {"texto": "Describir el plan.", "evidencia": [_CITA]}
+_GUION = {"criterios": [{"criterio": "Plan de trabajo", "peso_pct": 40, "puntos": [_PUNTO]}]}
 
 
 def test_cu39_del_guion_a_la_plantilla_de_word(client, api_db):
@@ -59,18 +40,18 @@ def test_cu39_del_guion_a_la_plantilla_de_word(client, api_db):
         facts=SimpleNamespace(award_criteria=["x"], model_dump_json=lambda: '{"a":1}')
     )
     repo = "db.repositories.documentos.DocumentosRepository"
+    modelo = "llm.client.stream_llm_response"
     with (
         patch("services.rag.fact_sheet.get_fact_sheet", return_value=ficha),
         patch(f"{repo}.list_pages_by_licitacion", return_value=[_PAGINA]),
         patch(f"{repo}.list_by_licitacion", return_value=[{"id": 7, "filename": "ppt.pdf"}]),
     ):
-        sin_guion = sesion.get(f"{ruta}/memoria.docx")
-        assert sin_guion.status_code == 404, sin_guion.text
+        exigir(sesion.get(f"{ruta}/memoria.docx"), 404)
 
-        with patch("llm.client.stream_llm_response", side_effect=_llm):
-            assert sesion.post(f"{ruta}/guion").status_code == 200
+        with patch(modelo, side_effect=lambda *_a, **_k: (t for t in [json.dumps(_GUION)])):
+            exigir(sesion.post(f"{ruta}/guion"))
 
-        with patch("llm.client.stream_llm_response", side_effect=AssertionError("LLM")):
+        with patch(modelo, side_effect=AssertionError("LLM")):
             memoria = sesion.get(f"{ruta}/memoria.docx")
 
     assert memoria.status_code == 200, memoria.text

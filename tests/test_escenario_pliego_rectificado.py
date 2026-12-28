@@ -1,9 +1,4 @@
-"""Escenario del pliego que cambia mientras se prepara la oferta (CU-47).
-
-Recorrido por la API con sesión real y las versiones del pliego escritas por el
-mismo camino que la ingesta. Ver ``tests/escenarios.py`` y
-``docs/casos-de-uso.md``.
-"""
+"""Escenario del pliego que cambia mientras se prepara la oferta (CU-47)."""
 
 from __future__ import annotations
 
@@ -66,8 +61,9 @@ def test_cu47_que_cambio_cuando_rectifican_el_pliego(client, api_db):
     sembrar_licitacion(
         EXPEDIENTE, "Soporte de la sede", fecha_limite="2027-01-25T13:00:00+00:00", importe=90_000.0
     )
-    sesion = abrir_sesion("rectificado@example.com", client)
     ruta = f"/licitaciones/{EXPEDIENTE}/cambios-pliego"
+    assert client.get(f"/api/v1{ruta}").status_code == 401  # piden sesión, como la ficha
+    sesion = abrir_sesion("rectificado@example.com", client)
 
     # Recién publicado: no hay nada que comparar y se dice así.
     ids = _publicar([_ref("legal", "a1", "PCAP.pdf"), _ref("technical", "t1", "PPT.pdf")])
@@ -97,14 +93,12 @@ def test_cu47_que_cambio_cuando_rectifican_el_pliego(client, api_db):
     # La misma cláusula, ahora en la primera página.
     _leer(nuevo, f"{PORTADA}\n{PLAZO.format(20)}", PENALIDADES)
     with connect() as conn:
+        anterior = {"fecha_limite": "2027-01-20T13:00:00+00:00", "importe": 90_000.0}
         conn.execute(
             "INSERT INTO licitaciones_history "
             "(id_externo, captured_at, source, snapshot_json, changed_fields) "
             "VALUES (%s, '2026-12-10T08:00:00+00:00', 'placsp', %s, 'fecha_limite')",
-            (
-                EXPEDIENTE,
-                json.dumps({"fecha_limite": "2027-01-20T13:00:00+00:00", "importe": 90_000.0}),
-            ),
+            (EXPEDIENTE, json.dumps(anterior)),
         )
 
     r = sesion.get(ruta).json()
@@ -112,11 +106,8 @@ def test_cu47_que_cambio_cuando_rectifican_el_pliego(client, api_db):
     assert comparacion["estado"] == "con_cambios"
     assert (comparacion["anterior"]["id"], comparacion["nueva"]["id"]) == (pcap, nuevo)
     [cambio] = comparacion["cambios"]
-    assert (cambio["tipo"], cambio["familia"], cambio["cambia_cifra"]) == (
-        "modificada",
-        "plazo",
-        True,
-    )
+    assert (cambio["tipo"], cambio["familia"]) == ("modificada", "plazo")
+    assert cambio["cambia_cifra"] is True
     assert [t["texto"] for t in cambio["antes"] if t["cambia"]] == ["15"]
     assert [t["texto"] for t in cambio["despues"] if t["cambia"]] == ["20"]
     assert (cambio["cita_antes"]["page_number"], cambio["cita_despues"]["page_number"]) == (2, 1)
@@ -149,8 +140,3 @@ def test_cu47_una_version_escaneada_se_declara_no_comparable(client, api_db):
 
     [c] = sesion.get(f"/licitaciones/{EXPEDIENTE}/cambios-pliego").json()["comparaciones"]
     assert (c["estado"], c["motivo_nueva"], c["cambios"]) == ("no_comparable", "ocr", [])
-
-
-def test_cu47_sin_sesion_no_se_sirve(client, api_db):
-    """CU-47: los cambios del pliego piden sesión, como la ficha."""
-    assert client.get(f"/api/v1/licitaciones/{EXPEDIENTE}/cambios-pliego").status_code == 401

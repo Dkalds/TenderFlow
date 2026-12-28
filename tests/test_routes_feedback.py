@@ -1,158 +1,175 @@
-"""Tests para api/routes/feedback.py — submit, stats y queue (mocks de repositorio)."""
+"""``/api/v1/feedback``: escribir etiquetas, estadísticas, cola y modelo activo."""
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+import json
+from unittest.mock import patch
 
+import numpy as np
 import pytest
+
+from db.database import connect_read
+from tests.claves import clave_de_prueba, dueno_de_prueba
 
 
 @pytest.fixture()
-def auth_admin(api_db):
-    """Clave de scope estrecho cuyo dueño es admin: lo que exige `POST /feedback`."""
-    from tests.claves import clave_de_prueba, dueno_de_prueba
-
+def post(client, api_db):
+    """``POST /feedback`` con una clave de scope estrecho cuyo dueño es admin (el
+    scope solo no basta: cualquier usuario puede acuñarlo)."""
     dueno = dueno_de_prueba("feedback-admin", admin=True)
-    return {"X-API-Key": clave_de_prueba("feedback-admin", scopes="feedback:write", user_id=dueno)}
+    clave = clave_de_prueba("feedback-admin", scopes="feedback:write", user_id=dueno)
 
-
-class TestFeedbackEndpoints:
-    """Cover feedback.py uncovered lines."""
-
-    @patch("api.routes.feedback.log_event")
-    @patch("api.routes.feedback._repo")
-    def test_submit_feedback_db_error(self, mock_repo, mock_log, client, auth_admin):
-        mock_repo.exists_idempotency = MagicMock(return_value=None)
-        mock_repo.insert = MagicMock(side_effect=RuntimeError("db error"))
-        resp = client.post(
+    def _post(**cuerpo):
+        return client.post(
             "/api/v1/feedback",
-            json={"expediente": "EXP/001", "relevante": True, "nota": "test"},
-            headers=auth_admin,
+            json={"expediente": "EXP/001", "relevante": True, **cuerpo},
+            headers={"X-API-Key": clave},
         )
-        assert resp.status_code == 500
 
-    @patch("api.routes.feedback.log_event")
-    @patch("api.routes.feedback._repo")
-    def test_submit_feedback_success(self, mock_repo, mock_log, client, auth_admin):
-        mock_repo.exists_idempotency = MagicMock(return_value=None)
-        mock_repo.insert = MagicMock(return_value="2024-01-01T00:00:00Z")
-        mock_repo.store_idempotency = MagicMock()
-        resp = client.post(
-            "/api/v1/feedback",
-            json={"expediente": "EXP/001", "relevante": True, "nota": ""},
-            headers=auth_admin,
-        )
-        assert resp.status_code == 201
-        assert resp.json()["status"] == "ok"
+    return _post
 
-    @patch("api.routes.feedback._repo")
-    def test_feedback_stats(self, mock_repo, client, auth):
-        # Las claves son las que devuelve FeedbackRepository.stats y las que
-        # exige el DTO FeedbackStats; el mock antiguo (`relevant`) no coincidía
-        # con ninguno de los dos y solo pasaba porque la respuesta era un dict
-        # sin tipar.
-        mock_repo.stats = MagicMock(
-            return_value={
-                "total": 5,
-                "positivos": 3,
-                "negativos": 2,
-                "last_feedback_at": "2026-01-01T00:00:00Z",
-            }
-        )
+
+@pytest.mark.parametrize(
+    ("cuerpo", "guardado"),
+    [
+        (
+            {"tecnologia": "SAP", "tecnologias_secundarias": ["MICROSOFT", "INFOR"]},
+            (1, "SAP", ["MICROSOFT", "INFOR"]),
+        ),
+        (
+            {"tecnologia": "oracle", "tecnologias_secundarias": ["microsoft"]},
+            (1, "ORACLE", ["MICROSOFT"]),
+        ),
+        ({"nota": "sin tecnologia"}, (1, None, None)),
+        ({"relevante": False, "tecnologia": None}, (0, None, None)),
+    ],
+    ids=["con-secundarias", "normaliza-a-mayusculas", "sin-tecnologia", "no-relevante"],
+)
+def test_submit_guarda_la_etiqueta(post, cuerpo, guardado):
+    resp = post(**cuerpo)
+
+    assert resp.status_code == 201
+    assert (resp.json()["status"], resp.json()["expediente"]) == ("ok", "EXP/001")
+    with connect_read() as c:
+        ((relevante, tecnologia, secundarias),) = c.execute(
+            "SELECT relevante, tecnologia, tecnologias_secundarias FROM ml_feedback "
+            "WHERE expediente = 'EXP/001'"
+        ).fetchall()
+    assert (relevante, tecnologia, json.loads(secundarias or "null")) == guardado
+
+
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        {"tecnologia": "INVALID_TECH"},
+        {"tecnologia": "SAP", "tecnologias_secundarias": ["SAP", "BOGUS"]},
+    ],
+    ids=["principal", "secundaria"],
+)
+def test_submit_tecnologia_invalida_422(post, cuerpo):
+    assert post(**cuerpo).status_code == 422
+
+
+def test_submit_feedback_db_error(post):
+    with patch("api.routes.feedback._repo") as repo:
+        repo.exists_idempotency.return_value = None
+        repo.insert.side_effect = RuntimeError("db error")
+        assert post().status_code == 500
+
+
+def test_feedback_stats(client, auth):
+    stats = {
+        "total": 5,
+        "positivos": 3,
+        "negativos": 2,
+        "last_feedback_at": "2026-01-01T00:00:00Z",
+    }
+    with patch("api.routes.feedback._repo") as repo:
+        repo.stats.return_value = stats
         resp = client.get("/api/v1/feedback/stats", headers=auth)
+    assert resp.status_code == 200
+    assert resp.json() == stats
+
+
+@pytest.fixture()
+def cola(client, auth):
+    """``cola(estrategia, candidatos)``: el JSON de la cola con el repositorio doblado."""
+
+    def _cola(estrategia, *, candidatos=None, al_azar=()):
+        with patch("api.routes.feedback._lic_repo") as repo:
+            repo.get_unlabelled_candidates.side_effect = [candidatos]
+            repo.get_unlabelled_random.return_value = list(al_azar)
+            resp = client.get(f"/api/v1/feedback/queue?strategy={estrategia}&limit=5", headers=auth)
         assert resp.status_code == 200
-        assert resp.json() == {
-            "total": 5,
-            "positivos": 3,
-            "negativos": 2,
-            "last_feedback_at": "2026-01-01T00:00:00Z",
-        }
+        return resp.json()
 
-    @patch("api.routes.feedback._lic_repo")
-    def test_feedback_queue_random(self, mock_lic, client, auth):
-        mock_lic.get_unlabelled_random = MagicMock(return_value=[{"id_externo": "x"}])
-        resp = client.get("/api/v1/feedback/queue?strategy=random&limit=5", headers=auth)
-        assert resp.status_code == 200
-        assert resp.json()["strategy"] == "random"
-
-    @patch("api.routes.feedback._lic_repo")
-    def test_feedback_queue_uncertainty_no_candidates(self, mock_lic, client, auth):
-        mock_lic.get_unlabelled_candidates = MagicMock(return_value=[])
-        resp = client.get("/api/v1/feedback/queue?strategy=uncertainty", headers=auth)
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["items"] == []
-        assert data["strategy"] == "uncertainty"
-
-    @patch("api.routes.feedback._lic_repo")
-    def test_feedback_queue_uncertainty_with_candidates(self, mock_lic, client, auth):
-        candidates = [
-            {"id_externo": "A", "titulo": "SAP project", "descripcion": "desc"},
-            {"id_externo": "B", "titulo": "Other project", "descripcion": ""},
-        ]
-        mock_lic.get_unlabelled_candidates = MagicMock(return_value=candidates)
-
-        import numpy as np
-
-        fake_probs = np.array([[0.3, 0.7], [0.5, 0.5]])
-        mock_clf = MagicMock()
-        mock_clf.predict_proba.return_value = fake_probs
-
-        # La cola usa la caché de la API (versión activa por
-        # `resolve_active_artifact`), no un `SAPClassifier.load()` propio.
-        with patch("api.model_cache.get_classifier", return_value=mock_clf):
-            resp = client.get("/api/v1/feedback/queue?strategy=uncertainty&limit=10", headers=auth)
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["strategy"] == "uncertainty"
-        assert len(data["items"]) <= 10
-
-    @patch("api.routes.feedback._lic_repo")
-    def test_feedback_queue_uncertainty_exception_fallback(self, mock_lic, client, auth):
-        mock_lic.get_unlabelled_candidates = MagicMock(side_effect=RuntimeError("fail"))
-        mock_lic.get_unlabelled_random = MagicMock(return_value=[])
-        resp = client.get("/api/v1/feedback/queue?strategy=uncertainty", headers=auth)
-        assert resp.status_code == 200
-        assert resp.json()["strategy"] == "random"
+    return _cola
 
 
-class TestFeedbackModelInfo:
-    """``GET /feedback/model-info``: el registry real, sin mocks."""
+def test_feedback_queue_random(cola):
+    data = cola("random", al_azar=[{"id_externo": "x"}])
+    assert (data["strategy"], [i["id_externo"] for i in data["items"]]) == ("random", ["x"])
 
-    def test_sin_modelo_registrado_responde_vacio(self, client, auth):
-        resp = client.get("/api/v1/feedback/model-info", headers=auth)
 
-        assert resp.status_code == 200, resp.text
-        assert resp.json() == {
-            "name": "sap_classifier",
-            "active": None,
-            "feedbacks_since_train": 0,
-            "history": [],
-        }
+def test_feedback_queue_uncertainty_no_candidates(cola):
+    data = cola("uncertainty", candidatos=[])
+    assert (data["strategy"], data["items"]) == ("uncertainty", [])
 
-    def test_resume_la_version_activa_del_registry(self, client, auth):
-        """El registry guarda la versión como entero; sin convertirla a texto la ruta daba 400."""
-        from db.model_registry import register_version
 
-        version = register_version(
-            name="sap_classifier",
-            path="data/models/sap_classifier.pkl",
-            sha256="a" * 64,
-            metrics={"f1": 0.81},
-            activate=True,
-        )
+def test_feedback_queue_uncertainty_pone_delante_la_mas_dudosa(cola):
+    """Usa la caché de la API (la versión activa), no un `SAPClassifier.load()` propio."""
+    candidatos = [
+        {"id_externo": "A", "titulo": "SAP project", "descripcion": "desc"},
+        {"id_externo": "B", "titulo": "Other project", "descripcion": ""},
+    ]
+    with patch("api.model_cache.get_classifier") as get_classifier:
+        get_classifier.return_value.predict_proba.return_value = np.array([[0.3, 0.7], [0.5, 0.5]])
+        data = cola("uncertainty", candidatos=candidatos)
+    assert (data["strategy"], [i["id_externo"] for i in data["items"]]) == (
+        "uncertainty",
+        ["B", "A"],
+    )
 
-        resp = client.get("/api/v1/feedback/model-info", headers=auth)
 
-        assert resp.status_code == 200, resp.text
-        cuerpo = resp.json()
-        assert cuerpo["name"] == "sap_classifier"
-        assert cuerpo["active"]["version"] == version
-        assert [h["version"] for h in cuerpo["history"]] == [str(version)]
-        assert cuerpo["history"][0]["metrics"] == {"f1": 0.81}
-        assert cuerpo["feedbacks_since_train"] == 0
+def test_feedback_queue_uncertainty_exception_fallback(cola):
+    data = cola("uncertainty", candidatos=RuntimeError("fail"))
+    assert data["strategy"] == "random"
 
-    def test_sin_credenciales_es_401(self, client):
-        resp = client.get("/api/v1/feedback/model-info")
 
-        assert resp.status_code == 401, resp.text
+# ── ``GET /feedback/model-info``: el registry real, sin mocks ────────────────
+
+
+def test_model_info_exige_credencial_y_sin_modelo_responde_vacio(client, auth):
+    assert client.get("/api/v1/feedback/model-info").status_code == 401
+
+    resp = client.get("/api/v1/feedback/model-info", headers=auth)
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {
+        "name": "sap_classifier",
+        "active": None,
+        "feedbacks_since_train": 0,
+        "history": [],
+    }
+
+
+def test_model_info_resume_la_version_activa_del_registry(client, auth):
+    """El registry guarda la versión como entero; sin convertirla a texto la ruta daba 400."""
+    from db.model_registry import register_version
+
+    version = register_version(
+        name="sap_classifier",
+        path="data/models/sap_classifier.pkl",
+        sha256="a" * 64,
+        metrics={"f1": 0.81},
+        activate=True,
+    )
+
+    resp = client.get("/api/v1/feedback/model-info", headers=auth)
+
+    assert resp.status_code == 200, resp.text
+    cuerpo = resp.json()
+    assert cuerpo["name"] == "sap_classifier"
+    assert cuerpo["active"]["version"] == version
+    assert [h["version"] for h in cuerpo["history"]] == [str(version)]
+    assert cuerpo["history"][0]["metrics"] == {"f1": 0.81}
+    assert cuerpo["feedbacks_since_train"] == 0

@@ -1,9 +1,7 @@
 """Escenario: el equipo mantiene su integración por webhook.
 
-Recorrido completo por la API con sesión real (ver ``tests/escenarios.py``).
-La salida HTTP se dobla —el escenario no puede llamar a Slack—, y la entrega
-fallida se siembra en la tabla como ``sembrar_licitacion`` siembra expedientes:
-la produce el despachador de eventos, no el usuario.
+La salida HTTP se dobla, y la entrega fallida se siembra en la tabla: la produce
+el despachador de eventos, no el usuario.
 """
 
 from __future__ import annotations
@@ -112,11 +110,10 @@ def test_cu31_webhook_solo_lo_gestionan_owner_y_admin_y_la_baja_lo_deja_inactivo
     creado = admin.post("/webhooks", json=cuerpo)
     assert creado.status_code == 201, creado.text
     webhook_id = creado.json()["id"]
-    assert miembro.get("/webhooks", params={"organization_id": oid}).status_code == 403
-    assert (
-        miembro.get(f"/webhooks/{webhook_id}", params={"organization_id": oid}).status_code == 403
-    )
-    assert admin.get("/webhooks", params={"organization_id": oid}).status_code == 200
+    en_equipo = {"organization_id": oid}
+    assert miembro.get("/webhooks", params=en_equipo).status_code == 403
+    assert miembro.get(f"/webhooks/{webhook_id}", params=en_equipo).status_code == 403
+    assert admin.get("/webhooks", params=en_equipo).status_code == 200
 
     # Retirado el admin, su webhook sigue ahí pero deja de recibir eventos.
     retirada = duena.put(
@@ -124,7 +121,5 @@ def test_cu31_webhook_solo_lo_gestionan_owner_y_admin_y_la_baja_lo_deja_inactivo
         json={"user_id": admin.user_id, "role": "admin", "status": "revoked"},
     )
     assert retirada.status_code == 200, retirada.text
-    en_la_lista = {
-        w["id"]: w for w in duena.get("/webhooks", params={"organization_id": oid}).json()
-    }
-    assert en_la_lista[webhook_id]["active"] is False
+    [webhook] = duena.get("/webhooks", params=en_equipo).json()
+    assert (webhook["id"], webhook["active"]) == (webhook_id, False)

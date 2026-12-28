@@ -17,31 +17,35 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
+from config.settings import settings
+from db.database import connect, connect_read
 from db.email_supresion import (
     esta_suprimida,
     levantar,
     motivo_de_supresion,
     recuento_de_eventos,
+    registrar_envio,
     registrar_incidencia,
 )
+from db.email_verification import consume_verification_token, register_unverified
+from db.repositories.watchlist_rules import set_rule_email
+from db.users import set_admin
 from observability.mailer import Mensaje, enviar
+from scheduler.healthcheck import _incorporar_rebotes_de_correo
+from scheduler.retention import run_retention
+from services import email_verification
+from services.watchlist_rules import WatchlistRule, create_rule
+from tests.escenarios import abrir_sesion
+from tests.usuarios import crear_usuario
 
 _RESEND = "/api/v1/webhooks/email/resend"
 _CLAVE = b"clave-de-prueba-del-webhook"
 
 
-def _usuario(email: str) -> int:
-    from db.users import create_user
-
-    return create_user(email=email, password_hash="x")
-
-
 def _regla(user_id: int, email: str | None = None) -> int:
-    from db.repositories.watchlist_rules import set_rule_email
-    from services.watchlist_rules import WatchlistRule, create_rule
-
     regla_id = create_rule(user_id, WatchlistRule(nombre="SAP", tecnologia="SAP"))
     if email:
         set_rule_email(user_id, regla_id, email)
@@ -53,30 +57,19 @@ def _activa(regla_id: int) -> bool:
 
 
 def _uno(sql: str, *params: object) -> Any:
-    from db.database import connect_read
-
     with connect_read() as c:
-        fila = c.execute(sql, params).fetchone()
-    return None if fila is None else fila[0]
+        return c.execute(sql, params).fetchone()[0]
 
 
 def _auditoria(accion: str) -> list[tuple[str, str]]:
-    from db.database import connect_read
-
     with connect_read() as c:
-        return [
-            (str(f[0]), str(f[1]))
-            for f in c.execute(
-                "SELECT user_key, detail FROM audit_log WHERE action = %s ORDER BY id", (accion,)
-            ).fetchall()
-        ]
-
-
-# ── La lista ────────────────────────────────────────────────────────────────
+        return c.execute(
+            "SELECT user_key, detail FROM audit_log WHERE action = %s ORDER BY id", (accion,)
+        ).fetchall()
 
 
 def test_un_rebote_suprime_pausa_y_audita_sin_guardar_la_direccion(api_db):
-    ana, eva = _usuario("Ana@cliente.example"), _usuario("eva@cliente.example")
+    ana, eva = crear_usuario("Ana@cliente.example"), crear_usuario("eva@cliente.example")
     propia, ajena = _regla(ana, "ana@cliente.example"), _regla(eva, "eva@cliente.example")
     # Sin destino fijado, la regla escribe al correo de la cuenta.
     sin_destino = _regla(ana)
@@ -96,12 +89,10 @@ def test_un_rebote_suprime_pausa_y_audita_sin_guardar_la_direccion(api_db):
 
 
 def test_el_mismo_evento_dos_veces_se_aplica_una(api_db):
-    regla = _regla(_usuario("ana@cliente.example"), "ana@cliente.example")
+    regla = _regla(crear_usuario("ana@cliente.example"), "ana@cliente.example")
     evento = {"proveedor": "resend", "emails": ["ana@cliente.example"], "evento_id": "msg_1"}
     assert registrar_incidencia(tipo="queja", **evento)
     levantar("ana@cliente.example")
-    from db.database import connect
-
     with connect() as c:
         c.execute("UPDATE watchlist_rules SET active = 1")
 
@@ -113,7 +104,7 @@ def test_el_mismo_evento_dos_veces_se_aplica_una(api_db):
 
 
 def test_un_rebote_blando_solo_se_cuenta(api_db):
-    regla = _regla(_usuario("ana@cliente.example"), "ana@cliente.example")
+    regla = _regla(crear_usuario("ana@cliente.example"), "ana@cliente.example")
 
     registrar_incidencia(
         proveedor="resend", tipo="rebote_blando", emails=["ana@cliente.example"], evento_id="m"
@@ -127,9 +118,6 @@ def test_una_queja_no_rebaja_un_rebote_y_un_rebote_si_sube_una_queja(api_db):
     for tipo, esperado in (("queja", "queja"), ("rebote", "rebote"), ("queja", "rebote")):
         registrar_incidencia(proveedor="smtp", tipo=tipo, emails=["ana@cliente.example"])
         assert motivo_de_supresion("ana@cliente.example") == esperado
-
-
-# ── El mailer ───────────────────────────────────────────────────────────────
 
 
 @pytest.fixture()
@@ -182,7 +170,7 @@ def test_el_mailer_consulta_la_lista_antes_de_enviar(api_db, smtp, motivo, respe
 
 
 def test_el_rechazo_en_firme_del_smtp_suprime_la_direccion(api_db, smtp):
-    regla = _regla(_usuario("ana@cliente.example"), "ana@cliente.example")
+    regla = _regla(crear_usuario("ana@cliente.example"), "ana@cliente.example")
     smtp.sendmail.side_effect = smtplib.SMTPRecipientsRefused(
         {"ana@cliente.example": (550, b"5.1.1 The email account does not exist")}
     )
@@ -217,12 +205,7 @@ def test_un_envio_aceptado_cuenta_en_la_tasa(api_db, smtp):
     assert recuento_de_eventos(24) == {"enviado": 1}
 
 
-# ── La alerta de tasa ───────────────────────────────────────────────────────
-
-
 def _medir() -> tuple[list[str], dict[str, object], bool]:
-    from scheduler.healthcheck import _incorporar_rebotes_de_correo
-
     checks: list[dict[str, object]] = []
     warnings: list[str] = []
     info: dict[str, object] = {}
@@ -231,8 +214,6 @@ def _medir() -> tuple[list[str], dict[str, object], bool]:
 
 
 def test_la_tasa_de_rebote_avisa_a_partir_de_tres_y_del_dos_por_ciento(api_db):
-    from db.email_supresion import registrar_envio
-
     for n in range(2):
         registrar_incidencia(proveedor="resend", tipo="rebote", emails=[f"{n}@x.example"])
     registrar_envio("resend")
@@ -243,8 +224,6 @@ def test_la_tasa_de_rebote_avisa_a_partir_de_tres_y_del_dos_por_ciento(api_db):
     assert (warnings, ok) == (["correo_rebotes_altos"], False)
     assert info["correo_rebotes"] == "2 rebotes y 1 quejas sobre 1 envíos en 24 h"
 
-    from db.database import connect
-
     with connect() as c:
         c.execute(
             "INSERT INTO email_eventos (proveedor, tipo) "
@@ -253,13 +232,8 @@ def test_la_tasa_de_rebote_avisa_a_partir_de_tres_y_del_dos_por_ciento(api_db):
     assert _medir() == ([], {}, True)  # 3 de 201
 
 
-# ── La ruta ─────────────────────────────────────────────────────────────────
-
-
 @pytest.fixture()
 def secreto(monkeypatch):
-    from config.settings import settings
-
     valor = "whsec_" + base64.b64encode(_CLAVE).decode()
     monkeypatch.setattr(settings, "EMAIL_WEBHOOK_SECRET", SecretStr(valor))
 
@@ -322,8 +296,6 @@ def test_la_ruta_no_procesa_nada_sin_firma_buena(client, secreto):
 
 def test_sin_secreto_o_con_el_del_otro_proveedor_la_ruta_no_existe(client, secreto):
     assert client.post("/api/v1/webhooks/email/postmark", content=_QUEJA).status_code == 404
-    from config.settings import settings
-
     with patch.object(settings, "EMAIL_WEBHOOK_SECRET", SecretStr("")):
         assert _entrega(client, _QUEJA).status_code == 404
     assert recuento_de_eventos(24) == {}
@@ -331,23 +303,14 @@ def test_sin_secreto_o_con_el_del_otro_proveedor_la_ruta_no_existe(client, secre
 
 def test_si_la_base_falla_el_proveedor_puede_reintentar(client, secreto):
     """Un 2xx con la supresión sin escribir la perdería para siempre."""
-    from fastapi.testclient import TestClient
-
-    from api.app import app
-
     with (
         patch("api.routes.webhooks_correo.registrar_incidencia", side_effect=RuntimeError("bd")),
-        TestClient(app, raise_server_exceptions=False) as cliente,
+        TestClient(client.app, raise_server_exceptions=False) as cliente,
     ):
         assert _entrega(cliente, _QUEJA).status_code >= 500
 
 
-# ── Las salidas ─────────────────────────────────────────────────────────────
-
-
 def test_volver_a_activar_una_alerta_retira_la_queja_pero_no_el_rebote(client):
-    from tests.escenarios import abrir_sesion
-
     ana = abrir_sesion("ana@cliente.example", client)
     regla = {"nombre": "SAP", "tecnologia": "SAP", "frequency": "daily"}
     creada = ana.post("/watchlist/rules", json=regla)
@@ -366,12 +329,9 @@ def test_volver_a_activar_una_alerta_retira_la_queja_pero_no_el_rebote(client):
 
 
 def test_un_administrador_ve_el_correo_suspendido_y_lo_restablece(client):
-    from db.users import set_admin
-    from tests.escenarios import abrir_sesion
-
     admin = abrir_sesion("operadora@tenderflow.example", client)
     set_admin(admin.user_id, True)
-    ana = _usuario("Ana@cliente.example")
+    ana = crear_usuario("Ana@cliente.example")
     registrar_incidencia(proveedor="resend", tipo="rebote", emails=["ana@cliente.example"])
 
     def _suspendidos() -> dict[int, str | None]:
@@ -390,8 +350,6 @@ def test_un_administrador_ve_el_correo_suspendido_y_lo_restablece(client):
 
 
 def test_verificar_de_nuevo_el_correo_levanta_la_supresion(api_db):
-    from db.email_verification import consume_verification_token, register_unverified
-
     registrar_incidencia(proveedor="resend", tipo="rebote", emails=["ana@cliente.example"])
     register_unverified(
         email="ana@cliente.example",
@@ -406,15 +364,12 @@ def test_verificar_de_nuevo_el_correo_levanta_la_supresion(api_db):
     assert not esta_suprimida("ana@cliente.example")
 
 
-def test_el_correo_del_alta_sale_aunque_la_direccion_este_en_la_lista(api_db, request, monkeypatch):
+def test_el_correo_del_alta_sale_aunque_la_direccion_este_en_la_lista(api_db, smtp, monkeypatch):
     """Es la única salida de la lista para una cuenta nueva: cortado, no la hay."""
-    from services import email_verification
-
     monkeypatch.setattr(
         email_verification, "url_absoluta", lambda ruta: "https://app.example" + ruta
     )
     registrar_incidencia(proveedor="smtp", tipo="rebote", emails=["cris@cliente.example"])
-    smtp = request.getfixturevalue("smtp")
 
     email_verification.process_registration("cris@cliente.example", "La-de-Cris-2026", None)
 
@@ -423,9 +378,6 @@ def test_el_correo_del_alta_sale_aunque_la_direccion_este_en_la_lista(api_db, re
 
 
 def test_la_retencion_mira_el_ultimo_rebote_y_no_el_primero(api_db):
-    from db.database import connect
-    from scheduler.retention import run_retention
-
     registrar_incidencia(proveedor="smtp", tipo="rebote", emails=["vieja@x.example"])
     registrar_incidencia(proveedor="smtp", tipo="rebote", emails=["reciente@x.example"])
     with connect() as c:

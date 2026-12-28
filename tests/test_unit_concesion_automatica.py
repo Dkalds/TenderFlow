@@ -13,7 +13,7 @@ import dns.resolver
 import pytest
 
 from services.concesion_automatica import DominioSinComprobar, _motivo_para_no_conceder
-from shared.concesiones_acceso import dominio_abierto, servidor_abierto
+from shared.concesiones_acceso import dominio_abierto
 
 
 @pytest.fixture()
@@ -48,6 +48,8 @@ def _mx(*servidores: str) -> dict[str, object]:
         "aspmx.l.google.com",
         "smtp.google.com",
         "cliente-es.mail.protection.outlook.com",
+        "mx1.mail.ovh.net",
+        "mx00.ionos.es",
     ],
 )
 def test_un_dominio_con_correo_propio_o_contratado_se_concede(dns_falso, servidor):
@@ -99,10 +101,11 @@ def test_si_el_dns_no_contesta_no_se_decide(dns_falso, fallo):
     ],
 )
 def test_se_descarta_sin_preguntar_al_dns(monkeypatch, email, motivo):
-    def _nadie_pregunta() -> None:
-        raise AssertionError("no hacía falta consultar el DNS")
-
-    monkeypatch.setattr(dns.resolver, "get_default_resolver", _nadie_pregunta)
+    monkeypatch.setattr(
+        dns.resolver,
+        "get_default_resolver",
+        lambda: pytest.fail("no hacía falta consultar el DNS"),
+    )
     assert _motivo_para_no_conceder(email) == motivo
 
 
@@ -166,14 +169,6 @@ def test_los_buzones_que_puede_abrir_cualquiera_se_quedan_en_la_cola(dominio):
 def test_un_dominio_sin_listar_se_reconoce_por_su_servidor(dns_falso, servidor):
     dns_falso["cliente.es"] = _mx(servidor)
     assert _motivo_para_no_conceder("ana@cliente.es") == "correo_publico"
-
-
-@pytest.mark.parametrize(
-    "servidor",
-    ["mx1.mail.ovh.net", "mx00.ionos.es", "cliente-es.mail.protection.outlook.com"],
-)
-def test_el_correo_de_empresa_contratado_no_es_un_servidor_abierto(servidor):
-    assert not servidor_abierto(servidor)
 
 
 def test_parecerse_a_un_proveedor_publico_no_lo_es():

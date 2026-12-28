@@ -1,315 +1,168 @@
-"""Tests de caracterización para services/analytics/overview.get_overview.
+"""KPIs y desgloses de ``services.analytics.overview.get_overview`` sobre un dataset fijo.
 
-Estos tests fijan un dataset determinístico (vía Postgres real, `tmp_db`) y
-verifican los KPIs/breakdowns calculados por ``get_overview``. Sirven como red
-de seguridad para la migración de la agregación pandas -> SQL: deben pasar
-tanto contra la implementación basada en pandas (antes) como contra la
-implementación basada en SQL (después) con el MISMO dataset y el MISMO
-resultado.
-
-Los offsets de fecha son relativos a "ahora" (``datetime.now(UTC)``) para que
-el test no dependa de qué día se ejecute. Los KPIs sensibles a bucketing de
-mes (``por_mes``) se derivan del mismo dataset en vez de hardcodearse, para no
-ser frágiles a cruces de mes según cuándo corra la suite.
+Las fechas son relativas a ahora, así que ``por_mes`` se deriva del dataset: el
+reparto por meses cambia según el día en que corra la suite.
 """
 
 from __future__ import annotations
 
+from collections import Counter, defaultdict
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
-from services.analytics.overview import OverviewFilters, get_overview
+from services.analytics.overview import OverviewFilters, concentracion_top, get_overview
+from tests.analitica_comun import iso, sembrar
 
 pytestmark = pytest.mark.usefixtures("tmp_db")
 
-
-def _iso(offset_hours: float) -> str:
-    return (datetime.now(UTC) + timedelta(hours=offset_hours)).isoformat()
-
-
-# ---------------------------------------------------------------------------
-# Dataset fijo — única fuente de verdad para el dataset y los valores
-# esperados derivados de él (evita hardcodear números por duplicado).
-# ---------------------------------------------------------------------------
-# (id, estado, ccaa, organo, importe, pub_offset_h, limite_offset_h|None)
-_ROWS: list[tuple[str, str, str, str, float | None, float, float | None]] = [
+# (id, estado, ccaa, órgano, importe, horas hasta la publicación, horas hasta el límite)
+_ROWS: list[tuple[str, str, str | None, str, float | None, float, float | None]] = [
     ("OV-01", "PUB", "Madrid", "O1", 100000.0, -120, 4800),
-    ("OV-02", "EV", "Madrid", "O2", 200000.0, -240, 40),  # limite dentro de 48h
-    ("OV-03", "RES", "Madrid", "O3", 50000.0, -480, -120),  # limite ya pasado
+    ("OV-02", "EV", "Madrid", "O2", 200000.0, -240, 40),  # vence en 48h
+    ("OV-03", "RES", "Madrid", "O3", 50000.0, -480, -120),  # límite ya pasado
     ("OV-04", "ADJ", "Madrid", "O4", 300000.0, -960, -2400),
-    ("OV-05", "ANUL", "Cataluña", "O5", 400000.0, -9600, None),  # >365d, fuera tasa_anulacion
-    ("OV-06", "PUB", "Cataluña", "O6", 500000.0, -1080, 16),  # limite dentro de 48h
-    ("OV-07", "EV", "Cataluña", "O7", 10000.0, -12, 24000),  # pub dentro de 24h -> nuevas_24h
-    ("OV-08", "RES", "Valencia", "O8", None, -1440, None),  # importe nulo
+    ("OV-05", "ANUL", "Cataluña", "O5", 400000.0, -9600, None),  # publicada hace más de 365 días
+    ("OV-06", "PUB", "Cataluña", "O6", 500000.0, -1080, 16),  # vence en 48h
+    ("OV-07", "EV", "Cataluña", "O7", 10000.0, -12, 24000),  # nueva en 24h
+    ("OV-08", "RES", None, "O8", None, -1440, None),
     ("OV-09", "ADJ", "Valencia", "O9", 150000.0, -1680, -240),
     ("OV-10", "PUB", "Valencia", "O10", 600000.0, -1920, 48000),
     ("OV-11", "EV", "Andalucía", "O11", 700000.0, -2160, 120000),
-    ("OV-12", "ANUL", "Andalucía", "O12", 250000.0, -2400, -1200),  # dentro de 365d
+    ("OV-12", "ANUL", "Andalucía", "O12", 250000.0, -2400, -1200),
 ]
-
-
-def _insert_dataset(db) -> None:
-    from db.upsert import Licitacion, upsert_licitaciones
-
-    items = [
-        Licitacion(
-            id_externo=id_externo,
-            titulo=f"Licitacion {id_externo}",
-            organo_contratacion=organo,
-            importe=importe,
-            estado=estado,
-            fecha_publicacion=_iso(pub_h),
-            fecha_limite=_iso(limite_h) if limite_h is not None else None,
-            ccaa=ccaa,
-            fecha_extraccion=_iso(pub_h),
-        )
-        for id_externo, estado, ccaa, organo, importe, pub_h, limite_h in _ROWS
-    ]
-    upsert_licitaciones(items)
+_IMPORTE_TOTAL = 3_260_000.0
 
 
 @pytest.fixture()
-def db(tmp_db):
-    db_mod, _ = tmp_db
-    _insert_dataset(db_mod)
-    return db_mod
+def dataset(tmp_db) -> None:
+    sembrar(
+        *(
+            {
+                "id_externo": id_externo,
+                "titulo": "Servicio SAP cloud" if id_externo == "OV-01" else "Suministro",
+                "organo_contratacion": organo,
+                "importe": importe,
+                "estado": estado,
+                "fecha_publicacion": iso(pub_h / 24),
+                "fecha_limite": iso(limite_h / 24) if limite_h is not None else None,
+                "ccaa": ccaa,
+                "fecha_extraccion": iso(pub_h / 24),
+            }
+            for id_externo, estado, ccaa, organo, importe, pub_h, limite_h in _ROWS
+        )
+    )
 
 
-# ---------------------------------------------------------------------------
-# Valores esperados derivados del dataset (no hardcodeados por duplicado)
-# ---------------------------------------------------------------------------
+@pytest.mark.usefixtures("dataset")
+def test_kpis():
+    res = get_overview(OverviewFilters())
+
+    assert res.total_licitaciones == 12
+    assert res.importe_total == pytest.approx(_IMPORTE_TOTAL)
+    assert res.importe_medio == pytest.approx(_IMPORTE_TOTAL / 11)  # OV-08 no trae importe
+    assert res.organos_unicos == 12
+    # Fuera del top 10 queda O7 (10.000).
+    assert res.concentracion_top10 == pytest.approx(3_250_000 / _IMPORTE_TOTAL * 100)
+    # Andalucía 950.000, Cataluña 910.000 y Valencia 750.000; Madrid es la cuarta.
+    assert res.concentracion_geo_top3 == pytest.approx(2_610_000 / _IMPORTE_TOTAL * 100)
+    assert res.ccaa_cubiertas == 4  # la CCAA nula de OV-08 no cuenta
+    # OV-05 (anulada hace ~400 días) queda fuera de la ventana de 12 meses.
+    assert res.tasa_anulacion == pytest.approx(1 / 11 * 100)
+    assert res.nuevas_24h == 1
+    assert res.vencen_48h == 2
 
 
-def _expected_kpis() -> dict:
-    importes = [r[4] for r in _ROWS if r[4] is not None]
-    return {
-        "total": len(_ROWS),
-        "importe_total": sum(importes),
-        "importe_medio": sum(importes) / len(importes),
-        "organos_unicos": len({r[3] for r in _ROWS}),
+@pytest.mark.usefixtures("dataset")
+def test_desgloses_por_estado_mes_organo_y_ccaa():
+    res = get_overview(OverviewFilters())
+
+    assert {e.estado: e.n for e in res.por_estado} == Counter(r[1] for r in _ROWS)
+
+    por_mes: defaultdict[str, list[float]] = defaultdict(list)
+    for fila in _ROWS:
+        por_mes[iso(fila[5] / 24)[:7]].append(fila[4] or 0.0)
+    assert {m.mes: (m.n_licitaciones, m.importe) for m in res.por_mes} == {
+        mes: (len(importes), pytest.approx(sum(importes))) for mes, importes in por_mes.items()
+    }
+
+    # O8 no trae importe y aun así figura, con 0.
+    assert {o.organo_contratacion: (o.n, o.importe) for o in res.top_organos} == {
+        r[3]: (1, pytest.approx(r[4] or 0.0)) for r in _ROWS
+    }
+
+    # De más a menos expedientes, y sin la fila que no tiene CCAA.
+    assert [c.n for c in res.por_ccaa] == [4, 3, 2, 2]
+    assert {c.ccaa: (c.n, c.importe) for c in res.por_ccaa} == {
+        "Madrid": (4, pytest.approx(650_000)),
+        "Cataluña": (3, pytest.approx(910_000)),
+        "Valencia": (2, pytest.approx(750_000)),
+        "Andalucía": (2, pytest.approx(950_000)),
     }
 
 
-def _expected_por_estado() -> dict[str, int]:
-    out: dict[str, int] = {}
-    for r in _ROWS:
-        out[r[1]] = out.get(r[1], 0) + 1
-    return out
+@pytest.mark.usefixtures("dataset")
+def test_funnel_lleva_todos_los_codigos_en_orden_fijo_y_suma_el_total():
+    """Los cinco escalones se miden contra su propia suma; el resto, contra el ámbito."""
+    sembrar({"id_externo": "OV-AGR", "estado": "AGR", "fecha_publicacion": iso(-50)})
 
-
-def _expected_por_mes() -> dict[str, tuple[int, float]]:
-    out: dict[str, list] = {}
-    for _id, _estado, _ccaa, _organo, importe, pub_h, _lim in _ROWS:
-        mes = (datetime.now(UTC) + timedelta(hours=pub_h)).strftime("%Y-%m")
-        acc = out.setdefault(mes, [0, 0.0])
-        acc[0] += 1
-        acc[1] += importe or 0.0
-    return {k: (v[0], v[1]) for k, v in out.items()}
-
-
-def _expected_concentracion_top10() -> float:
-    by_organo: dict[str, float] = {}
-    for r in _ROWS:
-        if r[4] is not None:
-            by_organo[r[3]] = by_organo.get(r[3], 0.0) + r[4]
-    total = sum(by_organo.values())
-    top10 = sum(sorted(by_organo.values(), reverse=True)[:10])
-    return top10 / total * 100
-
-
-def _expected_concentracion_geo_top3() -> float:
-    by_ccaa: dict[str, float] = {}
-    for r in _ROWS:
-        by_ccaa[r[2]] = by_ccaa.get(r[2], 0.0) + (r[4] or 0.0)
-    total = sum(by_ccaa.values())
-    top3 = sum(sorted(by_ccaa.values(), reverse=True)[:3])
-    return top3 / total * 100
-
-
-def test_kpis(db):
     res = get_overview(OverviewFilters())
-    expected = _expected_kpis()
-    assert res.total_licitaciones == expected["total"]
-    assert res.importe_total == pytest.approx(expected["importe_total"])
-    assert res.importe_medio == pytest.approx(expected["importe_medio"])
-    assert res.organos_unicos == expected["organos_unicos"]
 
-
-def test_por_estado(db):
-    res = get_overview(OverviewFilters())
-    got = {e.estado: e.n for e in res.por_estado}
-    assert got == _expected_por_estado()
-
-
-def test_funnel_estados_orden_fijo(db):
-    """Orden fijo e independiente del conteo, y **con todos** los códigos.
-
-    Los cinco de siempre no bastaban desde que la PSCP catalana trajo `AGR`,
-    `EJEC` y `CPM` (v91): `AGR` sola es el grueso del corpus, así que el embudo
-    enseñaba cinco tramos que sumaban una fracción de `total` y la pantalla
-    presentaba esa diferencia como si no existiera.
-    """
-    res = get_overview(OverviewFilters())
-    assert [f.estado for f in res.funnel_estados] == [
-        "PUB",
-        "EV",
-        "RES",
-        "ADJ",
-        "ANUL",
-        "PRE",
-        "AGR",
-        "EJEC",
-        "CPM",
+    assert [(f.estado, f.n, f.en_embudo) for f in res.funnel_estados] == [
+        ("PUB", 3, True),
+        ("EV", 3, True),
+        ("RES", 2, True),
+        ("ADJ", 2, True),
+        ("ANUL", 2, True),
+        ("PRE", 0, False),
+        ("AGR", 1, False),
+        ("EJEC", 0, False),
+        ("CPM", 0, False),
     ]
-    expected_n = _expected_por_estado()
-    total = len(_ROWS)
-    # Desde 2026-09-18 los cinco escalones se miden contra su propia suma (el
-    # dataset solo tiene esos cinco, así que el denominador es el total) y el
-    # resto contra el ámbito entero.
-    escalones = ("PUB", "EV", "RES", "ADJ", "ANUL")
-    denominador = sum(expected_n.get(est, 0) for est in escalones)
-    assert res.funnel_denominador == denominador
-    assert res.fuera_del_embudo == total - denominador
-    for step in res.funnel_estados:
-        base = denominador if step.en_embudo else total
-        assert step.en_embudo is (step.estado in escalones)
-        assert step.n == expected_n.get(step.estado, 0)
-        assert step.pct == pytest.approx(expected_n.get(step.estado, 0) / base * 100)
-
-
-def test_funnel_estados_suman_el_total(db):
-    """La propiedad que hace legible el embudo: no se pierde ninguna fila.
-
-    Sin ella, quien mira los tramos no puede saber si lo que falta es cero o es
-    un millón de filas. El tramo `OTROS` recoge lo que no cae en ningún código
-    conocido y sólo aparece cuando hay algo dentro, así que sobre un corpus
-    limpio esta suma se cumple sin él.
-    """
-    res = get_overview(OverviewFilters())
-    assert sum(step.n for step in res.funnel_estados) == len(_ROWS)
-
-
-def test_por_mes(db):
-    res = get_overview(OverviewFilters())
-    expected = _expected_por_mes()
-    got = {m.mes: (m.n_licitaciones, m.importe) for m in res.por_mes}
-    assert set(got.keys()) == set(expected.keys())
-    for mes, (n, importe) in expected.items():
-        got_n, got_importe = got[mes]
-        assert got_n == n
-        assert got_importe == pytest.approx(importe)
-
-
-def test_top_organos(db):
-    res = get_overview(OverviewFilters())
-    got = {o.organo_contratacion: (o.n, o.importe) for o in res.top_organos}
-    expected = {r[3]: (1, r[4] or 0.0) for r in _ROWS if r[4] is not None}
-    # O8 (importe None) contribuye 0 al agregado en pandas (sum skipna) — no
-    # aparece con importe pero SÍ aparece como organo con n=1, importe=0.0 en
-    # el groupby actual (sum sobre serie vacía de NaN = 0.0, no excluido del
-    # todo). Se valida explícitamente su presencia con importe 0.
-    assert got["O8"] == (1, 0.0)
-    for organo, (n, importe) in expected.items():
-        assert got[organo] == (n, pytest.approx(importe))
-
-
-def test_concentracion_top10(db):
-    res = get_overview(OverviewFilters())
-    assert res.concentracion_top10 == pytest.approx(_expected_concentracion_top10())
-
-
-def test_concentracion_geo_top3_y_ccaa_cubiertas(db):
-    res = get_overview(OverviewFilters())
-    assert res.concentracion_geo_top3 == pytest.approx(_expected_concentracion_geo_top3())
-    assert res.ccaa_cubiertas == len({r[2] for r in _ROWS})
-
-
-def test_por_ccaa_reparte_el_ambito_por_comunidad(db):
-    res = get_overview(OverviewFilters())
-    esperado: dict[str, list[float]] = {}
-    for r in _ROWS:
-        n, importe = esperado.setdefault(r[2], [0, 0.0])
-        esperado[r[2]] = [n + 1, importe + (r[4] or 0.0)]
-    # approx por valor: desde pytest 9.2 no admite un dict con listas dentro.
-    assert {c.ccaa: [c.n, c.importe] for c in res.por_ccaa} == {
-        ccaa: pytest.approx(valores) for ccaa, valores in esperado.items()
-    }
-    # De más a menos expedientes, y los del ámbito sin CCAA fuera.
-    assert [c.n for c in res.por_ccaa] == sorted((c.n for c in res.por_ccaa), reverse=True)
-    assert sum(c.n for c in res.por_ccaa) <= res.total_licitaciones
+    assert res.funnel_denominador == 12
+    assert res.fuera_del_embudo == 1
+    assert [f.pct for f in res.funnel_estados] == pytest.approx(
+        [f.n / (12 if f.en_embudo else 13) * 100 for f in res.funnel_estados]
+    )
 
 
 def test_concentracion_top_ignora_los_grupos_sin_importe():
-    from services.analytics.overview import concentracion_top
-
     assert concentracion_top([100.0, None, 300.0, 200.0, 50.0], top_n=2) == (500.0, 650.0)
     assert concentracion_top([None, None], top_n=3) == (0.0, 0.0)
 
 
-def test_tasa_anulacion_respeta_ventana_12_meses(db):
-    res = get_overview(OverviewFilters())
-    # Solo OV-12 (ANUL, -2400h ~= 100d) cae dentro de los últimos 365 días;
-    # OV-05 (ANUL, -9600h ~= 400d) queda fuera de la ventana.
-    dentro_12m = [r for r in _ROWS if r[5] > -365 * 24]
-    anul_12m = [r for r in dentro_12m if r[1] == "ANUL"]
-    expected = len(anul_12m) / len(dentro_12m) * 100
-    assert res.tasa_anulacion == pytest.approx(expected)
+def _dia_de_hace_500_horas() -> date:
+    return (datetime.now(UTC) - timedelta(hours=500)).date()
 
 
-def test_para_hoy_counts(db):
-    res = get_overview(OverviewFilters())
-    # nuevas_24h: pub dentro de las últimas 24h -> solo OV-07 (-12h).
-    assert res.nuevas_24h == 1
-    # vencen_48h: fecha_limite en [ahora, ahora+48h) -> OV-02 (+40h) y OV-06 (+16h).
-    assert res.vencen_48h == 2
+@pytest.mark.usefixtures("dataset")
+@pytest.mark.parametrize(
+    ("filtros", "total", "importe"),
+    [
+        ({"ccaa": "Madrid"}, 4, 650_000.0),
+        ({"estado": "ANUL"}, 2, 650_000.0),
+        # OV-04 vale justo el mínimo y entra; OV-08, sin importe, no.
+        ({"importe_min": 300_000}, 5, 2_500_000.0),
+        ({"q": "OV-07"}, 1, 10_000.0),
+        ({"q": "o11"}, 1, 700_000.0),
+        ({"q": "sap"}, 1, 100_000.0),
+        ({"q": "nomatch-xyz"}, 0, 0.0),
+        ({"fecha_desde": _dia_de_hace_500_horas()}, 4, 360_000.0),
+    ],
+    ids=["ccaa", "estado", "importe_min", "q_id", "q_organo", "q_titulo", "q_nada", "fecha_desde"],
+)
+def test_filtros(filtros, total, importe):
+    res = get_overview(OverviewFilters(**filtros))
 
-
-def test_filtro_ccaa(db):
-    res = get_overview(OverviewFilters(ccaa="Madrid"))
-    assert res.total_licitaciones == 4
-    assert {e.estado for e in res.por_estado} == {"PUB", "EV", "RES", "ADJ"}
-
-
-def test_filtro_estado(db):
-    res = get_overview(OverviewFilters(estado="ANUL"))
-    assert res.total_licitaciones == 2
-    assert res.importe_total == pytest.approx(650000.0)
-
-
-def test_filtro_importe_min(db):
-    res = get_overview(OverviewFilters(importe_min=300000))
-    # >= 300000: OV-04(300000), OV-05(400000), OV-06(500000), OV-10(600000),
-    # OV-11(700000) -> 5 filas. OV-08 (None) excluida.
-    assert res.total_licitaciones == 5
-
-
-def test_filtro_q_busca_titulo_organo_id(db):
-    res = get_overview(OverviewFilters(q="OV-07"))
-    assert res.total_licitaciones == 1
-    res_organo = get_overview(OverviewFilters(q="O11"))
-    assert res_organo.total_licitaciones == 1
-
-
-def test_filtro_fecha(db):
-    hoy = datetime.now(UTC)
-    desde = (hoy + timedelta(hours=-500)).date()
-    res = get_overview(OverviewFilters(fecha_desde=desde))
-    # fecha_desde se compara como fecha (sin hora) >= desde: se cuentan filas
-    # cuya fecha de publicación (truncada a día) cae en o después de ese día.
-    corte = desde.isoformat()
-    expected = len([r for r in _ROWS if (hoy + timedelta(hours=r[5])).date().isoformat() >= corte])
-    assert res.total_licitaciones == expected
+    assert res.total_licitaciones == sum(e.n for e in res.por_estado) == total
+    assert res.importe_total == pytest.approx(importe)
 
 
 def _comparacion_30d(filtros: LicitacionesFilters) -> dict[str, float]:
-    hoy = datetime.now(UTC)
     return AggregateRepository().overview_yoy_and_recent(
-        filtros,
-        hace_30d_iso=(hoy - timedelta(days=30)).isoformat(),
-        hace_60d_iso=(hoy - timedelta(days=60)).isoformat(),
+        filtros, hace_30d_iso=iso(-30), hace_60d_iso=iso(-60)
     )
 
 
@@ -322,26 +175,27 @@ def _comparacion_30d(filtros: LicitacionesFilters) -> dict[str, float]:
             {"lics_30d": 1.0, "lics_prev30d": 1.0, "importe_30d": 10.0},
         ),
     ],
+    ids=["todo", "madrid"],
 )
 def test_yoy_cuenta_cada_ventana_con_sus_bordes(filtros, esperado):
     """Fuera quedan lo anterior a 60 días y lo que no trae una fecha legible."""
     from db.database import connect
 
     filas = [
-        ("YOY-FUTURA", _iso(24 * 5), 7.0, "Cataluña"),
-        ("YOY-SIN-IMPORTE", _iso(-24 * 2), None, "Cataluña"),
-        ("YOY-RECIENTE", _iso(-24 * 29), 10.0, "Madrid"),
-        ("YOY-PREVIA", _iso(-24 * 31), 100.0, "Madrid"),
-        ("YOY-ANTIGUA", _iso(-24 * 61), 1000.0, "Madrid"),
+        ("YOY-FUTURA", iso(5), 7.0, "Cataluña"),
+        ("YOY-SIN-IMPORTE", iso(-2), None, "Cataluña"),
+        ("YOY-RECIENTE", iso(-29), 10.0, "Madrid"),
+        ("YOY-PREVIA", iso(-31), 100.0, "Madrid"),
+        ("YOY-ANTIGUA", iso(-61), 1000.0, "Madrid"),
         ("YOY-ILEGIBLE", "9999-01-01", 1000.0, "Madrid"),
         ("YOY-SIN-FECHA", None, 1000.0, "Madrid"),
     ]
     with connect() as c:
-        for id_externo, publicada, importe, ccaa in filas:
+        for fila in filas:
             c.execute(
                 "INSERT INTO licitaciones (id_externo, titulo, estado, fecha_publicacion, "
                 "importe, ccaa, fecha_extraccion) VALUES (%s, 'x', 'PUB', %s, %s, %s, '2026-09-01')",
-                (id_externo, publicada, importe, ccaa),
+                fila,
             )
 
     assert _comparacion_30d(filtros) == esperado
@@ -377,9 +231,10 @@ def test_yoy_entra_por_la_fecha_y_no_recorre_la_tabla(monkeypatch):
     assert any(str(params[-1]) in linea for linea in condiciones), plan
 
 
-def test_empty_result():
+def test_sin_licitaciones():
     res = get_overview(OverviewFilters())
     assert res.total_licitaciones == 0
+    assert res.ccaa_cubiertas == 0
     assert res.por_estado == []
     assert res.por_mes == []
     assert res.top_organos == []

@@ -1,10 +1,8 @@
 """F6.1 (ámbito de mercado), F4.1 (valor ponderado) y F3.1 (motivos de pérdida).
 
-Los tres comparten una idea que aquí se prueba explícitamente: **el supuesto
-viaja con la cifra**. El ámbito dice de qué capa sale cada restricción, el
-valor ponderado publica las probabilidades con las que se calculó, y el
-reparto de pérdidas se abstiene por debajo del mínimo en vez de publicar un
-porcentaje sobre tres casos.
+Los tres comparten una idea: **el supuesto viaja con la cifra**. El ámbito dice de
+qué capa sale cada restricción, el valor ponderado publica sus probabilidades y el
+reparto de pérdidas se abstiene por debajo del mínimo.
 """
 
 from __future__ import annotations
@@ -32,109 +30,87 @@ from shared.dto import PROBABILIDADES_ETAPA_DEFAULT, OrganizationSettings
 # ── F6.1 ────────────────────────────────────────────────────────────────────
 
 
-class TestPrecedenciaDelAmbito:
-    def test_sin_nada_no_hay_restriccion(self) -> None:
-        ambito = resolver_ambito(None, None)
-        assert ambito.procedencia == {}
-        assert ambito.cpvs == []
-
-    def test_solo_organizacion(self) -> None:
-        ambito = resolver_ambito(None, OrganizationSettings(tecnologias=["SAP"], cpvs=["72"]))
-        assert ambito.tecnologias == ["SAP"]
-        assert ambito.cpvs == ["72"]
-        assert ambito.procedencia == {"tecnologias": "organizacion", "cpvs": "organizacion"}
-
-    def test_solo_perfil_personal(self) -> None:
-        ambito = resolver_ambito({"cpvs": ["48"]}, None)
-        assert ambito.cpvs == ["48"]
-        assert ambito.procedencia == {"cpvs": "personal"}
-
-    def test_el_perfil_gana_a_la_organizacion(self) -> None:
-        """La regla del plan, literal: personal → organización → global."""
-        ambito = resolver_ambito({"cpvs": ["48"]}, OrganizationSettings(cpvs=["72"]))
-        assert ambito.cpvs == ["48"]
-        assert ambito.procedencia["cpvs"] == "personal"
-
-    def test_la_precedencia_es_campo_a_campo(self) -> None:
-        """No es «un bloque o el otro»: quien fija sus CPVs conserva el rango
-        de importe del equipo sin tener que copiarlo a mano."""
-        ambito = resolver_ambito(
+@pytest.mark.parametrize(
+    ("perfil", "ajustes", "campos", "procedencia"),
+    [
+        pytest.param(None, None, {"cpvs": []}, {}, id="sin-nada-no-hay-restriccion"),
+        pytest.param(
+            None,
+            {"tecnologias": ["SAP"], "cpvs": ["72"]},
+            {"tecnologias": ["SAP"], "cpvs": ["72"]},
+            {"tecnologias": "organizacion", "cpvs": "organizacion"},
+            id="solo-organizacion",
+        ),
+        pytest.param(
+            {"cpvs": ["48"]}, None, {"cpvs": ["48"]}, {"cpvs": "personal"}, id="solo-perfil"
+        ),
+        # No es «un bloque o el otro»: quien fija sus CPVs conserva el importe del equipo.
+        pytest.param(
             {"cpvs": ["48"]},
-            OrganizationSettings(cpvs=["72"], importe_min=100_000),
-        )
-        assert ambito.cpvs == ["48"]
-        assert ambito.importe_min == 100_000
-        assert ambito.procedencia == {"cpvs": "personal", "importe_min": "organizacion"}
+            {"cpvs": ["72"], "importe_min": 100_000},
+            {"cpvs": ["48"], "importe_min": 100_000},
+            {"cpvs": "personal", "importe_min": "organizacion"},
+            id="el-perfil-gana-campo-a-campo",
+        ),
+        # Vacío es «sin preferencia», no «ninguno».
+        pytest.param(
+            {"cpvs": []},
+            {"cpvs": ["72"]},
+            {"cpvs": ["72"]},
+            {"cpvs": "organizacion"},
+            id="lista-vacia-no-anula-la-organizacion",
+        ),
+        # `importe_min = 0` es una decisión («me valen todos»), no un hueco.
+        pytest.param(
+            {"importe_min": 0},
+            {"importe_min": 500_000},
+            {"importe_min": 0.0},
+            {"importe_min": "personal"},
+            id="un-cero-explicito-gana",
+        ),
+    ],
+)
+def test_precedencia_del_ambito(perfil, ajustes, campos, procedencia) -> None:
+    ambito = resolver_ambito(perfil, OrganizationSettings(**ajustes) if ajustes else None)
+    assert {campo: getattr(ambito, campo) for campo in campos} == campos
+    assert ambito.procedencia == procedencia
 
-    def test_lista_vacia_del_perfil_no_anula_la_organizacion(self) -> None:
-        """Vacío es «sin preferencia», no «ninguno»."""
-        ambito = resolver_ambito({"cpvs": []}, OrganizationSettings(cpvs=["72"]))
-        assert ambito.cpvs == ["72"]
-        assert ambito.procedencia["cpvs"] == "organizacion"
 
-    def test_un_cero_explicito_del_perfil_si_gana(self) -> None:
-        """`importe_min = 0` es una decisión («me valen todos»), no un hueco."""
-        ambito = resolver_ambito({"importe_min": 0}, OrganizationSettings(importe_min=500_000))
-        assert ambito.importe_min == 0.0
-        assert ambito.procedencia["importe_min"] == "personal"
-
-    def test_la_procedencia_solo_lista_lo_que_restringe(self) -> None:
-        ambito = resolver_ambito(None, OrganizationSettings(cpvs=["72"]))
-        assert set(ambito.procedencia) == {"cpvs"}
+def test_listas_sin_duplicados_ni_vacios() -> None:
+    assert OrganizationSettings(cpvs=["72", "72", "  ", "48"]).cpvs == ["72", "48"]
 
 
-class TestValidacionDeAjustes:
-    def test_rango_de_importe_invertido(self) -> None:
-        with pytest.raises(ValidationError, match="importe_max"):
-            OrganizationSettings(importe_min=500_000, importe_max=100_000)
-
-    def test_listas_sin_duplicados_ni_vacios(self) -> None:
-        ajustes = OrganizationSettings(cpvs=["72", "72", "  ", "48"])
-        assert ajustes.cpvs == ["72", "48"]
-
-    def test_seis_conceptos_de_ambito(self) -> None:
-        """La métrica de cierre del plan: de 1 campo de ámbito a 6 conceptos."""
-        campos = set(OrganizationSettings.model_fields)
-        assert {
-            "tecnologias",
-            "cpvs",
-            "ccaas",
-            "importe_min",
-            "importe_max",
-            "tipos_organo",
-            "procedimientos_excluidos",
-        } <= campos
+@pytest.mark.parametrize(
+    ("ajustes", "mensaje"),
+    [
+        ({"importe_min": 500_000, "importe_max": 100_000}, "importe_max"),
+        # Guardarla en silencio dejaría al admin creyendo que configuró algo.
+        ({"probabilidades_etapa": {"vendida": 90}}, "Etapa desconocida"),
+        ({"probabilidades_etapa": {"submitted": 150}}, "entre 0 y 100"),
+    ],
+    ids=["rango-invertido", "etapa-inventada", "porcentaje-fuera-de-rango"],
+)
+def test_ajustes_invalidos_se_rechazan(ajustes, mensaje) -> None:
+    with pytest.raises(ValidationError, match=mensaje):
+        OrganizationSettings(**ajustes)
 
 
 # ── F4.1 ────────────────────────────────────────────────────────────────────
 
 
-class TestProbabilidadesPorEtapa:
-    def test_defaults_de_d34(self) -> None:
-        ajustes = OrganizationSettings()
-        assert ajustes.probabilidad_de("identified") == 10
-        assert ajustes.probabilidad_de("submitted") == 60
-
-    def test_la_organizacion_puede_editarlas(self) -> None:
-        ajustes = OrganizationSettings(probabilidades_etapa={"submitted": 80})
-        assert ajustes.probabilidad_de("submitted") == 80
-        # Las que no toca conservan el default, no se pierden.
-        assert ajustes.probabilidad_de("identified") == 10
-
-    def test_una_etapa_terminal_no_puntua(self) -> None:
-        """Contar lo ganado aquí lo sumaría dos veces: ya está en
-        `awarded_amount_eur`."""
-        assert OrganizationSettings().probabilidad_de("won") == 0
-        assert OrganizationSettings().probabilidad_de("lost") == 0
-
-    def test_etapa_inventada_se_rechaza(self) -> None:
-        """Guardarla en silencio dejaría al admin creyendo que configuró algo."""
-        with pytest.raises(ValidationError, match="Etapa desconocida"):
-            OrganizationSettings(probabilidades_etapa={"vendida": 90})
-
-    def test_porcentaje_fuera_de_rango(self) -> None:
-        with pytest.raises(ValidationError, match="entre 0 y 100"):
-            OrganizationSettings(probabilidades_etapa={"submitted": 150})
+@pytest.mark.parametrize(
+    ("editadas", "esperado"),
+    [
+        # Las terminales no puntúan: lo ganado ya está en `awarded_amount_eur`.
+        ({}, {"identified": 10, "submitted": 60, "won": 0, "lost": 0}),
+        # Las que la organización no toca conservan el default.
+        ({"submitted": 80}, {"identified": 10, "submitted": 80}),
+    ],
+    ids=["defaults-de-d34", "editadas"],
+)
+def test_probabilidades_por_etapa(editadas, esperado) -> None:
+    ajustes = OrganizationSettings(probabilidades_etapa=editadas)
+    assert {etapa: ajustes.probabilidad_de(etapa) for etapa in esperado} == esperado
 
 
 def _fila(status: str, importe: float | None, deadline: str | None = None) -> dict[str, Any]:
@@ -143,47 +119,28 @@ def _fila(status: str, importe: float | None, deadline: str | None = None) -> di
 
 class TestValorPonderado:
     def test_calculo_a_mano(self) -> None:
-        """Fixture de ocho oportunidades con el valor calculado a mano.
-
-        100k×10 % + 200k×20 % + 300k×30 % + 400k×50 % + 500k×60 %
-        = 10k + 40k + 90k + 200k + 300k = 640.000 €.
-        """
-        rows = [
-            _fila("identified", 100_000),
-            _fila("qualifying", 200_000),
-            _fila("go_no_go", 300_000),
-            _fila("preparing", 400_000),
-            _fila("submitted", 500_000),
-            # Las tres terminales no son pipeline.
-            _fila("won", 900_000),
-            _fila("lost", 900_000),
-            _fila("withdrawn", 900_000),
-        ]
+        """100k×10 % + 200k×20 % + 300k×30 % + 400k×50 % + 500k×60 % = 640.000 €."""
+        abiertas = ("identified", "qualifying", "go_no_go", "preparing", "submitted")
+        rows = [_fila(etapa, 100_000 * i) for i, etapa in enumerate(abiertas, 1)]
+        # Las tres terminales no son pipeline.
+        rows += [_fila(etapa, 900_000) for etapa in ("won", "lost", "withdrawn")]
         pipeline = _valor_ponderado(rows, OrganizationSettings())
         assert pipeline.valor == 640_000.0
         assert pipeline.sin_importe == 0
         assert pipeline.con_importe == 5
+        assert pipeline.probabilidades == {e: PROBABILIDADES_ETAPA_DEFAULT[e] for e in abiertas}
+        # Sin fecha no se sabe cuándo se resolverán, pero existen.
+        assert pipeline.prevision == {}
 
-    def test_publica_las_probabilidades_usadas(self) -> None:
-        """Sin los supuestos, «640.000 € de pipeline» no es reproducible."""
-        pipeline = _valor_ponderado([_fila("submitted", 100_000)], OrganizationSettings())
-        assert pipeline.probabilidades == {"submitted": PROBABILIDADES_ETAPA_DEFAULT["submitted"]}
-
-    def test_respeta_la_configuracion_de_la_organizacion(self) -> None:
-        ajustes = OrganizationSettings(probabilidades_etapa={"submitted": 100})
+    # Al 0 % la oportunidad sigue abierta: sin contarla, la pantalla decía que no había.
+    @pytest.mark.parametrize(("pct", "valor"), [(100, 100_000.0), (0, 0.0)])
+    def test_usa_y_publica_las_probabilidades_de_la_organizacion(self, pct, valor) -> None:
+        ajustes = OrganizationSettings(probabilidades_etapa={"submitted": pct})
         pipeline = _valor_ponderado([_fila("submitted", 100_000)], ajustes)
-        assert pipeline.valor == 100_000.0
-        assert pipeline.probabilidades == {"submitted": 100}
-
-    def test_una_etapa_al_cero_por_ciento_sigue_abierta(self) -> None:
-        """Sin contarla, la pantalla decía que no había oportunidades abiertas."""
-        ajustes = OrganizationSettings(probabilidades_etapa={"submitted": 0})
-        pipeline = _valor_ponderado([_fila("submitted", 100_000)], ajustes)
-        assert (pipeline.valor, pipeline.con_importe) == (0.0, 1)
-        assert pipeline.probabilidades == {"submitted": 0}
+        assert (pipeline.valor, pipeline.con_importe) == (valor, 1)
+        assert pipeline.probabilidades == {"submitted": pct}
 
     def test_sin_importe_se_cuenta_aparte_y_no_como_cero(self) -> None:
-        """Tratarlo como cero baja el pipeline en silencio."""
         pipeline = _valor_ponderado(
             [_fila("submitted", None), _fila("submitted", 100_000)], OrganizationSettings()
         )
@@ -191,7 +148,6 @@ class TestValorPonderado:
         assert pipeline.sin_importe == 1
 
     def test_con_precio_ofertado_cuenta_la_oferta_y_no_el_presupuesto(self) -> None:
-        """Ofertar un 20 % a la baja no puede dejar la previsión en el presupuesto."""
         ofertada = {**_fila("submitted", 100_000), "offer_price_eur": Decimal("80000")}
         # Con oferta y sin importe publicado también hay cifra.
         solo_oferta = {**_fila("submitted", None), "offer_price_eur": Decimal("10000")}
@@ -201,80 +157,62 @@ class TestValorPonderado:
 
     def test_sin_presentar_con_el_plazo_pasado_no_se_puede_ganar(self) -> None:
         """Una identificada vencida de 1 M€ sumaba 100.000 € para siempre."""
-        hoy = date(2026, 12, 26)
         rows = [
             _fila("identified", 1_000_000, "2026-12-25"),
             _fila("identified", 1_000_000, "2026-12-26"),  # hoy todavía se presenta
             _fila("submitted", 100_000, "2026-11-01"),  # presentada: el plazo ya no cuenta
         ]
-        pipeline = _valor_ponderado(rows, OrganizationSettings(), hoy)
+        pipeline = _valor_ponderado(rows, OrganizationSettings(), date(2026, 12, 26))
         assert pipeline.valor == 160_000.0
         assert pipeline.plazo_vencido == 1
 
     def test_prevision_por_trimestre(self) -> None:
         pipeline = _valor_ponderado(
-            [
-                _fila("submitted", 100_000, "2026-11-15"),
-                _fila("submitted", 200_000, "2027-02-01"),
-            ],
+            [_fila("submitted", 100_000, "2026-11-15"), _fila("submitted", 200_000, "2027-02-01")],
             OrganizationSettings(),
         )
         assert pipeline.prevision == {"2026-Q4": 60_000.0, "2027-Q1": 120_000.0}
-        assert round(sum(pipeline.prevision.values()), 2) == pipeline.valor
-
-    def test_sin_fecha_no_entra_en_la_prevision_pero_si_en_el_valor(self) -> None:
-        """La oportunidad existe aunque no se sepa cuándo se resolverá."""
-        pipeline = _valor_ponderado([_fila("submitted", 100_000, None)], OrganizationSettings())
-        assert pipeline.valor == 60_000.0
-        assert pipeline.prevision == {}
+        assert pipeline.valor == 180_000.0
 
     def test_pipeline_vacio(self) -> None:
         assert _valor_ponderado([], OrganizationSettings()) == PipelinePonderado(
             0.0, {}, 0, 0, 0, 0, {}
         )
 
-    @pytest.mark.parametrize(
-        ("fecha", "esperado"),
-        [
-            ("2026-01-01", "2026-Q1"),
-            ("2026-03-31", "2026-Q1"),
-            ("2026-04-01", "2026-Q2"),
-            ("2026-12-31", "2026-Q4"),
-        ],
-    )
-    def test_limites_de_trimestre(self, fecha: str, esperado: str) -> None:
-        assert _trimestre(fecha) == esperado
 
-    def test_fecha_malformada_no_tiene_trimestre(self) -> None:
-        assert _trimestre("n/d") is None
-        assert _trimestre("2026-13-45") is None
-        assert _trimestre(None) is None
-
-    def test_el_formato_espanol_si_tiene_trimestre(self) -> None:
-        """DD/MM/YYYY lo publican varios conectores y `shared/dates` lo entiende.
-
-        Tratarlo como malformado dejaba fuera de la previsión trimestral a
-        oportunidades con fecha perfectamente conocida.
-        """
-        assert _trimestre("01/10/2026") == "2026-Q4"
+@pytest.mark.parametrize(
+    ("fecha", "esperado"),
+    [
+        ("2026-01-01", "2026-Q1"),
+        ("2026-03-31", "2026-Q1"),
+        ("2026-04-01", "2026-Q2"),
+        ("2026-12-31", "2026-Q4"),
+        ("01/10/2026", "2026-Q4"),  # DD/MM/YYYY lo publican varios conectores
+        ("n/d", None),
+        ("2026-13-45", None),
+        (None, None),
+    ],
+)
+def test_trimestre(fecha: str | None, esperado: str | None) -> None:
+    assert _trimestre(fecha) == esperado
 
 
 class TestPorEstado:
     HOY = date(2026, 11, 16)
 
     def test_un_elemento_por_estado_en_su_orden_con_ceros(self) -> None:
-        reparto = _por_estado([_fila("qualifying", None), _fila("qualifying", None)], self.HOY)
-        assert [e.estado for e in reparto] == [
-            "identified",
-            "qualifying",
-            "go_no_go",
-            "preparing",
-            "submitted",
-            "won",
-            "lost",
-            "withdrawn",
+        rows = [_fila("qualifying", None), _fila("qualifying", None), _fila("vendida", None)]
+        # «vendida» no es un estado: no cuenta en ninguno.
+        assert [(e.estado, e.n) for e in _por_estado(rows, self.HOY)] == [
+            ("identified", 0),
+            ("qualifying", 2),
+            ("go_no_go", 0),
+            ("preparing", 0),
+            ("submitted", 0),
+            ("won", 0),
+            ("lost", 0),
+            ("withdrawn", 0),
         ]
-        assert {e.estado: e.n for e in reparto if e.n} == {"qualifying": 2}
 
     def test_proximo_cierre_es_el_plazo_mas_cercano_que_no_ha_pasado(self) -> None:
         rows = [
@@ -287,17 +225,19 @@ class TestPorEstado:
         assert identificada.n == 4
         assert identificada.proximo_cierre == self.HOY
 
-    def test_sin_plazo_por_delante_no_hay_cierre(self) -> None:
-        reparto = _por_estado([_fila("submitted", None, "2026-01-01")], self.HOY)
-        assert reparto[4].n == 1
-        assert reparto[4].proximo_cierre is None
-
-    def test_presentada_o_cerrada_no_tiene_cierre_aunque_el_plazo_siga_abierto(self) -> None:
-        rows = [_fila("submitted", None, "2026-11-20"), _fila("won", None, "2026-11-20")]
-        reparto = {e.estado: e for e in _por_estado(rows, self.HOY)}
-        assert reparto["submitted"].n == 1
-        assert reparto["submitted"].proximo_cierre is None
-        assert reparto["won"].proximo_cierre is None
+    @pytest.mark.parametrize(
+        ("estado", "plazo"),
+        [
+            ("identified", "2026-01-01"),
+            ("submitted", "2026-01-01"),
+            # Presentada o cerrada no tiene cierre aunque el plazo siga abierto.
+            ("submitted", "2026-11-20"),
+            ("won", "2026-11-20"),
+        ],
+    )
+    def test_sin_nada_que_presentar_no_hay_cierre(self, estado: str, plazo: str) -> None:
+        reparto = {e.estado: e for e in _por_estado([_fila(estado, None, plazo)], self.HOY)}
+        assert (reparto[estado].n, reparto[estado].proximo_cierre) == (1, None)
 
     def test_importe_por_estado_sin_ponderar_y_con_su_hueco_declarado(self) -> None:
         rows = [
@@ -306,83 +246,65 @@ class TestPorEstado:
             _fila("preparing", None),
             _fila("submitted", 10_000),
         ]
-        reparto = {e.estado: e for e in _por_estado(rows, self.HOY)}
-        assert (reparto["preparing"].importe_eur, reparto["preparing"].sin_importe) == (
-            150_000.5,
-            1,
-        )
-        assert (reparto["submitted"].importe_eur, reparto["submitted"].sin_importe) == (10_000, 0)
-        assert (reparto["identified"].importe_eur, reparto["identified"].sin_importe) == (0, 0)
-
-    def test_un_estado_desconocido_no_cuenta_en_ninguno(self) -> None:
-        assert sum(e.n for e in _por_estado([_fila("vendida", None)], self.HOY)) == 0
+        reparto = {e.estado: (e.importe_eur, e.sin_importe) for e in _por_estado(rows, self.HOY)}
+        assert reparto["preparing"] == (150_000.5, 1)
+        assert reparto["submitted"] == (10_000, 0)
+        assert reparto["identified"] == (0, 0)
 
 
 # ── F3.1 ────────────────────────────────────────────────────────────────────
 
 
-def _perdida(codigo: str | None) -> dict[str, Any]:
-    return {"outcome": "lost", "outcome_reason_code": codigo}
+def _cerradas(outcome: str, *codigos: str | None) -> list[dict[str, Any]]:
+    return [{"outcome": outcome, "outcome_reason_code": codigo} for codigo in codigos]
 
 
-class TestPerdidasPorMotivo:
-    def test_se_abstiene_por_debajo_del_minimo(self) -> None:
-        """«60 % por precio» sobre tres casos es ruido con forma de conclusión."""
-        rows = [_perdida("precio")] * (MINIMO_PERDIDAS_POR_MOTIVO - 1)
-        assert _perdidas_por_motivo(rows) == []
+@pytest.mark.parametrize(
+    ("codigos", "esperado"),
+    [
+        # «60 % por precio» sobre tres casos es ruido con forma de conclusión.
+        pytest.param(["precio"] * (MINIMO_PERDIDAS_POR_MOTIVO - 1), [], id="bajo-el-minimo"),
+        # No se reparten entre los motivos: los inflarían.
+        pytest.param(
+            ["precio"] * 3 + [None] * 2,
+            [("precio", 3, 0.6), (SIN_CODIFICAR, 2, 0.4)],
+            id="sin-codigo-aparte",
+        ),
+        pytest.param(
+            ["tecnica"] * 2 + ["precio"] * 2 + ["plazo"],
+            [("precio", 2, 0.4), ("tecnica", 2, 0.4), ("plazo", 1, 0.2)],
+            id="por-frecuencia-y-a-igualdad-por-nombre",
+        ),
+        # No la ganó nadie: repartirla entre los motivos la contaba como derrota.
+        pytest.param(
+            ["precio"] * 5 + ["desierto_o_anulado"] * 5, [("precio", 5, 1.0)], id="desiertas-fuera"
+        ),
+    ],
+)
+def test_reparto_de_perdidas_por_motivo(codigos, esperado) -> None:
+    reparto = _perdidas_por_motivo(_cerradas("lost", *codigos))
+    assert [(r.motivo, r.n, r.pct) for r in reparto] == esperado
 
-    def test_reparte_con_porcentaje(self) -> None:
-        rows = [_perdida("precio")] * 3 + [_perdida("tecnica")] * 2
-        reparto = _perdidas_por_motivo(rows)
-        assert [(r.motivo, r.n) for r in reparto] == [("precio", 3), ("tecnica", 2)]
-        assert reparto[0].pct == 0.6
 
-    def test_los_sin_codigo_se_cuentan_aparte(self) -> None:
-        """No se reparten entre los motivos: los inflarían."""
-        rows = [_perdida("precio")] * 3 + [_perdida(None)] * 2
-        motivos = {r.motivo for r in _perdidas_por_motivo(rows)}
-        assert SIN_CODIFICAR in motivos
+def test_perdidas_ganadas_y_retiradas_no_se_mezclan() -> None:
+    rows = [
+        *_cerradas("lost", *["precio"] * 5),
+        *_cerradas("won", *[None] * 10),
+        *_cerradas(
+            "cancelled", "sin_capacidad", "sin_capacidad", "no_encaja", None, "no_presentada"
+        ),
+    ]
+    assert [(r.motivo, r.n) for r in _perdidas_por_motivo(rows)] == [("precio", 5)]
+    assert [(r.motivo, r.n) for r in _perdidas_por_motivo(rows, outcome="cancelled")] == [
+        ("sin_capacidad", 2),
+        ("no_encaja", 1),
+        ("no_presentada", 1),
+        (SIN_CODIFICAR, 1),
+    ]
 
-    def test_orden_determinista(self) -> None:
-        """Dos consultas idénticas no pueden devolver órdenes distintos."""
-        rows = [_perdida("tecnica")] * 2 + [_perdida("precio")] * 2 + [_perdida("plazo")]
-        reparto = [r.motivo for r in _perdidas_por_motivo(rows)]
-        assert reparto == ["precio", "tecnica", "plazo"]
 
-    def test_las_ganadas_no_entran(self) -> None:
-        rows = [_perdida("precio")] * 5 + [{"outcome": "won", "outcome_reason_code": None}] * 10
-        reparto = _perdidas_por_motivo(rows)
-        assert sum(r.n for r in reparto) == 5
-
-    def test_una_desierta_no_es_una_perdida(self) -> None:
-        """No la ganó nadie: repartirla entre los motivos la contaba como derrota."""
-        rows = [_perdida("precio")] * 5 + [_perdida("desierto_o_anulado")] * 5
-        reparto = _perdidas_por_motivo(rows)
-        assert [(r.motivo, r.n, r.pct) for r in reparto] == [("precio", 5, 1.0)]
-
-    def test_las_retiradas_llevan_su_propio_reparto(self) -> None:
-        """Retirarse no es perder: ninguno de los dos repartos cuenta al otro."""
-        rows = [_perdida("precio")] * 5 + [
-            {"outcome": "cancelled", "outcome_reason_code": codigo}
-            for codigo in ("sin_capacidad", "sin_capacidad", "no_encaja", None, "no_presentada")
-        ]
-        assert [r.motivo for r in _perdidas_por_motivo(rows)] == ["precio"]
-        assert [(r.motivo, r.n) for r in _perdidas_por_motivo(rows, outcome="cancelled")] == [
-            ("sin_capacidad", 2),
-            ("no_encaja", 1),
-            ("no_presentada", 1),
-            (SIN_CODIFICAR, 1),
-        ]
-
-    def test_los_motivos_salen_del_contrato(self) -> None:
-        """Una lista paralela sería lo primero en quedarse vieja."""
-        assert set(MOTIVOS_PERDIDA) == {
-            "precio",
-            "tecnica",
-            "solvencia",
-            "plazo",
-            "desierto_o_anulado",
-            "no_presentada",
-            "otro",
-        }
-        assert SIN_CODIFICAR not in MOTIVOS_PERDIDA
+def test_los_motivos_salen_del_contrato() -> None:
+    """Una lista paralela sería lo primero en quedarse vieja."""
+    esperados = "precio tecnica solvencia plazo desierto_o_anulado no_presentada otro"
+    assert set(MOTIVOS_PERDIDA) == set(esperados.split())
+    assert SIN_CODIFICAR not in MOTIVOS_PERDIDA

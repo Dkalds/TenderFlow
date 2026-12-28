@@ -1,17 +1,12 @@
-"""La fase de fichas no puede fallar entera y salir en verde (pliegos.yml).
+"""La fase de fichas no puede fallar entera y salir en verde, y el informe no se cae (pliegos.yml).
 
-Del run #50 (2026-08-31) al #60 (2026-09-10) todas las llamadas al LLM de la
-fase de fichas recibieron HTTP 401 —unas 25 por noche— y los once runs
-concluyeron ``success``: ``extract_fact_sheet`` persiste la ficha como
-``failed`` y relanza, la fase lo contaba como error suelto y ``run_cli`` solo
-miraba el fetch.
-
-Sin BD ni red: repositorios, proveedor y alerta se sustituyen, porque lo que se
-prueba es cómo viaja el fallo desde el proveedor hasta el exit code.
+Sin BD ni red: se prueba cómo viaja un fallo desde el proveedor del LLM hasta el
+exit code, y las ramas degradadas del informe y del mapa de páginas.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -23,410 +18,295 @@ from llm import disponibilidad
 from llm.providers import LLMAuthError, LLMModelUnavailableError
 from scheduler.jobs import documentos_embeddings
 from scheduler.jobs.documentos_embeddings import (
+    _paginas_del_documento,
     _run_facts_phase,
     facts_failed_systemically,
+    report_cli,
     run_cli,
 )
 
-# Lo que dejaba cada noche del 401: el lote entero (25) en error, ninguna ficha.
-_FACTS_401_NOCTURNO: dict[str, Any] = {
-    "procesadas": 0,
-    "needs_review": 0,
-    "error": 25,
-    "disabled": 0,
-}
-_FETCH_SANO: dict[str, int] = {"extracted": 280, "error": 20, "skipped": 0, "unsupported": 0}
+_MODELO = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 _RECHAZO = "El proveedor rechazó la API key (HTTP 401) para m: hay que rotarla"
 _RETIRADO = "El proveedor no sirve el modelo m (HTTP 410): está retirado o no existe"
 
 
 def _facts(**over: Any) -> dict[str, Any]:
-    base: dict[str, Any] = {"procesadas": 0, "needs_review": 0, "error": 0, "disabled": 0}
-    base.update(over)
-    return base
+    return {"procesadas": 0, "needs_review": 0, "error": 0, "disabled": 0, **over}
 
 
-# ── Criterio de fallo sistémico ────────────────────────────────────────────
+@pytest.mark.parametrize(
+    ("counts", "sistemico"),
+    [
+        pytest.param(_facts(error=25), True, id="el-lote-entero"),
+        pytest.param(_facts(procesadas=22, error=3), False, id="errores-sueltos"),
+        # ``needs_review`` es un subconjunto de ``procesadas``, no un fallo.
+        pytest.param(_facts(procesadas=25, needs_review=25), False, id="por-revisar"),
+        # La corrida siguiente fallaría entera, aunque esta haya dejado fichas.
+        pytest.param(
+            _facts(procesadas=4, error=1, credencial_rechazada=_RECHAZO), True, id="credencial"
+        ),
+        pytest.param(
+            _facts(procesadas=4, error=1, modelo_no_disponible=_RETIRADO), True, id="modelo"
+        ),
+        pytest.param(_facts(procesadas=6, aplazados=19), False, id="sin-tiempo"),
+        pytest.param(_facts(), False, id="sin-pendientes"),
+        pytest.param(_facts(disabled=1), False, id="desactivada"),
+    ],
+)
+def test_que_es_un_fallo_de_infraestructura(counts: dict[str, Any], sistemico: bool) -> None:
+    assert facts_failed_systemically(counts) is sistemico
 
 
-class TestFactsFailedSystemically:
-    """Decide si la fase fue un fallo de infraestructura o trabajo normal."""
-
-    def test_el_lote_entero_en_error_es_sistemico(self) -> None:
-        assert facts_failed_systemically(_FACTS_401_NOCTURNO) is True
-
-    def test_errores_sueltos_con_fichas_no_es_sistemico(self) -> None:
-        """Un pliego que el modelo no sabe leer es normal."""
-        assert facts_failed_systemically(_facts(procesadas=22, error=3)) is False
-
-    def test_needs_review_cuenta_como_ficha_hecha(self) -> None:
-        """``needs_review`` es un subconjunto de ``procesadas``, no un fallo."""
-        assert facts_failed_systemically(_facts(procesadas=25, needs_review=25)) is False
-
-    def test_credencial_rechazada_es_sistemica_aunque_haya_fichas(self) -> None:
-        """Si la key cae a mitad de lote, la corrida siguiente fallará entera."""
-        counts = _facts(procesadas=4, error=1, credencial_rechazada=_RECHAZO)
-        assert facts_failed_systemically(counts) is True
-
-    def test_modelo_retirado_es_sistemico_aunque_haya_fichas(self) -> None:
-        """El modelo no vuelve solo: la corrida siguiente fallaría entera."""
-        counts = _facts(procesadas=4, error=1, modelo_no_disponible=_RETIRADO)
-        assert facts_failed_systemically(counts) is True
-
-    def test_lote_aplazado_por_reloj_no_es_sistemico(self) -> None:
-        """Quedarse sin tiempo no es un fallo: lo pendiente va en el lote siguiente."""
-        assert facts_failed_systemically(_facts(procesadas=6, aplazados=19)) is False
-
-    def test_sin_pendientes_no_es_sistemico(self) -> None:
-        assert facts_failed_systemically(_facts()) is False
-
-    def test_fase_desactivada_no_es_sistemica(self) -> None:
-        assert facts_failed_systemically(_facts(disabled=1)) is False
+# ── El bucle de la fase ─────────────────────────────────────────────────────
 
 
-# ── El bucle de la fase ────────────────────────────────────────────────────
-
-
-def _pagina() -> dict[str, Any]:
-    return {
-        "documento_id": 1,
-        "page_number": 1,
-        "start_offset": 0,
-        "tipo": "legal",
-        "filename": "pcap.pdf",
-        "texto": "Criterios de adjudicación: precio 60 puntos, calidad 40 puntos.",
-    }
-
-
-@pytest.fixture(autouse=True)
-def sin_reglas_de_vigilancia(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    """El casado con reglas (D52) va a la BD: aquí no hay BD, así que no casa nada."""
+@pytest.fixture
+def casan(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """El casado con reglas de vigilancia va a la BD: por defecto no casa nada."""
     casado = MagicMock(return_value=[])
     monkeypatch.setattr("services.watchlist_rules.ids_abiertas_que_casan", casado)
     return casado
 
 
-@pytest.fixture()
-def fase_activada(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "PLIEGO_FACTS_ENABLED", True, raising=False)
-    # Modelo NVIDIA explícito: el proveedor que se sustituye abajo es el suyo.
-    # Tiene que estar en AVAILABLE_MODELS: la cadena real lo valida.
-    monkeypatch.setattr(
-        settings, "PLIEGO_FACTS_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b", raising=False
-    )
+@pytest.fixture
+def ingest() -> Iterator[MagicMock]:
+    with patch("services.tech_signal.ingest_llm_technologies") as doble:
+        yield doble
 
 
-@pytest.mark.usefixtures("fase_activada")
-class TestLaCredencialRechazadaCortaElLote:
-    """El 401 viaja del proveedor a la fase sin convertirse en un error suelto.
-
-    Se ejercita la cadena real —``stream_llm_response`` sin fallback y el
-    ``except``/``raise`` de ``extract_fact_sheet``— con el proveedor lanzando lo
-    que lanza ante un 401 desde ``claude/placsp-scrape-failure-58a49b``.
-    """
-
-    def test_el_primer_rechazo_corta_el_lote_y_nombra_la_causa(self) -> None:
-        fichas = MagicMock()
-        fichas.list_pending_licitaciones.return_value = ["EXP-A1", "EXP-A2", "EXP-A3"]
-        documentos = MagicMock()
-        documentos.list_pages_by_licitacion.return_value = [_pagina()]
-        rechazo = LLMAuthError(model=settings.PLIEGO_FACTS_MODEL, status_code=401)
-
-        with (
-            patch(
-                "db.repositories.tender_fact_sheets.TenderFactSheetsRepository",
-                return_value=fichas,
-            ),
-            patch("services.rag.fact_sheet.TenderFactSheetsRepository", return_value=fichas),
-            patch("services.rag.fact_sheet.DocumentosRepository", return_value=documentos),
-            patch("llm.budget.get_budget_guard"),
-            patch("llm.providers.openai_provider.stream", side_effect=rechazo) as proveedor,
-            patch("services.tech_signal.ingest_llm_technologies") as ingest,
-        ):
-            counts = _run_facts_phase(limit=3)
-
-        # Antes: una llamada 401 —y una ficha `failed`— por licitación del lote.
-        assert proveedor.call_count == 1
-        assert counts["procesadas"] == 0
-        assert counts["error"] == 1
-        assert "HTTP 401" in counts["credencial_rechazada"]
-        fichas.upsert.assert_called_once()
-        assert fichas.upsert.call_args.kwargs["status"] == "failed"
-        ingest.assert_not_called()
-        assert facts_failed_systemically(counts) is True
-
-    def test_un_fallo_normal_no_corta_el_lote(self) -> None:
-        """Fail-open por licitación: lo que no es la credencial sigue adelante."""
-        fichas = MagicMock()
-        fichas.list_pending_licitaciones.return_value = ["EXP-B1", "EXP-B2", "EXP-B3"]
-
-        with (
-            patch(
-                "db.repositories.tender_fact_sheets.TenderFactSheetsRepository",
-                return_value=fichas,
-            ),
-            patch(
-                "services.rag.fact_sheet.extract_fact_sheet",
-                side_effect=ValueError("El LLM no devolvió un objeto JSON"),
-            ) as extraer,
-        ):
-            counts = _run_facts_phase(limit=3)
-
-        assert extraer.call_count == 3
-        assert counts["error"] == 3
-        assert "credencial_rechazada" not in counts
-        # ...y aun así perder el lote entero es sistémico.
-        assert facts_failed_systemically(counts) is True
-
-
-@pytest.mark.usefixtures("fase_activada")
-class TestElModeloRetiradoCortaElLote:
-    """El 410 de un modelo retirado recorre el mismo camino que el 401.
-
-    El run #72 (2026-09-22) pidió las 25 fichas del lote a
-    ``deepseek-v4-flash-0731``, retirado el día antes: el proveedor devolvía un
-    stream vacío, cada ficha quedó ``failed`` con «El extractor no devolvió un
-    objeto JSON» y nada nombraba el 410.
-    """
-
-    def test_el_primer_410_corta_el_lote_y_nombra_el_modelo(self) -> None:
-        fichas = MagicMock()
-        fichas.list_pending_licitaciones.return_value = ["EXP-C1", "EXP-C2", "EXP-C3"]
-        documentos = MagicMock()
-        documentos.list_pages_by_licitacion.return_value = [_pagina()]
-        retirado = LLMModelUnavailableError(model=settings.PLIEGO_FACTS_MODEL, status_code=410)
-
-        with (
-            patch(
-                "db.repositories.tender_fact_sheets.TenderFactSheetsRepository",
-                return_value=fichas,
-            ),
-            patch("services.rag.fact_sheet.TenderFactSheetsRepository", return_value=fichas),
-            patch("services.rag.fact_sheet.DocumentosRepository", return_value=documentos),
-            patch("llm.budget.get_budget_guard"),
-            patch("llm.providers.openai_provider.stream", side_effect=retirado) as proveedor,
-            patch("services.tech_signal.ingest_llm_technologies") as ingest,
-        ):
-            counts = _run_facts_phase(limit=3)
-
-        assert proveedor.call_count == 1
-        assert counts["procesadas"] == 0
-        assert counts["error"] == 1
-        assert "HTTP 410" in counts["modelo_no_disponible"]
-        assert settings.PLIEGO_FACTS_MODEL in counts["modelo_no_disponible"]
-        assert "credencial_rechazada" not in counts
-        fichas.upsert.assert_called_once()
-        assert "HTTP 410" in fichas.upsert.call_args.kwargs["error_detail"]
-        ingest.assert_not_called()
-        assert facts_failed_systemically(counts) is True
-
-
-@pytest.mark.usefixtures("fase_activada")
-class TestElModeloSaturadoSeReleva:
-    """Del 17 al 20-12-2026 el principal devolvió 77 vacías: cuatro noches sin fichas."""
-
-    def test_tras_tres_vacias_sigue_otro_modelo_y_repite_las_tres(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        principal = settings.PLIEGO_FACTS_MODEL
-        monkeypatch.setattr(disponibilidad, "_sondeos", {})
-        monkeypatch.setattr(disponibilidad, "_vacias_seguidas", {})
-        monkeypatch.setattr(disponibilidad, "sondear", lambda model: "ok")
-        monkeypatch.setattr("llm.client.provider_key_available", lambda provider: True)
-        pendientes = ["EXP-V1", "EXP-V2", "EXP-V3", "EXP-V4"]
-        fichas = MagicMock()
-        fichas.list_pending_licitaciones.return_value = list(pendientes)
-        fichas.get.side_effect = lambda licitacion_id: {
-            "licitacion_id": licitacion_id,
-            "status": "extracted",
-            "extraction_version": "v",
-            "model": "m",
-            "facts": {},
-            "field_count": 0,
-            "evidence_count": 0,
-            "extracted_at": "2026-12-25T00:00:00+00:00",
-            "updated_at": "2026-12-25T00:00:00+00:00",
+@pytest.fixture
+def fichas(monkeypatch: pytest.MonkeyPatch, casan: MagicMock, ingest: MagicMock) -> MagicMock:
+    """El repositorio de fichas, con la fase activada y un pliego legible por expediente."""
+    monkeypatch.setattr(settings, "PLIEGO_FACTS_ENABLED", True)
+    # Modelo NVIDIA de AVAILABLE_MODELS (la cadena real lo valida): el proveedor
+    # que se sustituye abajo es el suyo.
+    monkeypatch.setattr(settings, "PLIEGO_FACTS_MODEL", _MODELO)
+    fichas = MagicMock()
+    fichas.list_pending_licitaciones.return_value = ["EXP-1", "EXP-2", "EXP-3"]
+    documentos = MagicMock()
+    documentos.list_pages_by_licitacion.return_value = [
+        {
+            "documento_id": 1,
+            "page_number": 1,
+            "start_offset": 0,
+            "tipo": "legal",
+            "filename": "pcap.pdf",
+            "texto": "Criterios de adjudicación: precio 60 puntos, calidad 40 puntos.",
         }
-        documentos = MagicMock()
-        documentos.list_pages_by_licitacion.return_value = [_pagina()]
-
-        with (
-            patch(
-                "db.repositories.tender_fact_sheets.TenderFactSheetsRepository",
-                return_value=fichas,
-            ),
-            patch("services.rag.fact_sheet.TenderFactSheetsRepository", return_value=fichas),
-            patch("services.rag.fact_sheet.DocumentosRepository", return_value=documentos),
-            patch("llm.budget.get_budget_guard"),
-            patch(
-                "services.rag.fact_sheet.stream_llm_response",
-                side_effect=lambda *_, model, **__: iter([] if model == principal else ["{}"]),
-            ),
-            patch("services.tech_signal.ingest_llm_technologies"),
-        ):
-            counts = _run_facts_phase(limit=4)
-
-        guardadas = [
-            (c.kwargs["licitacion_id"], c.kwargs["status"], c.kwargs["model"] == principal)
-            for c in fichas.upsert.call_args_list
-        ]
-        assert guardadas[:3] == [(i, "failed", True) for i in pendientes[:3]]
-        assert guardadas[3:] == [
-            (i, "extracted", False) for i in ["EXP-V4", "EXP-V1", "EXP-V2", "EXP-V3"]
-        ]
-        assert counts["procesadas"] == 4
-        assert counts["error"] == 3
+    ]
+    for destino, doble in (
+        ("db.repositories.tender_fact_sheets.TenderFactSheetsRepository", fichas),
+        ("services.rag.fact_sheet.TenderFactSheetsRepository", fichas),
+        ("services.rag.fact_sheet.DocumentosRepository", documentos),
+    ):
+        monkeypatch.setattr(destino, lambda doble=doble: doble)
+    monkeypatch.setattr("llm.budget.get_budget_guard", MagicMock())
+    return fichas
 
 
-@pytest.mark.usefixtures("fase_activada")
-class TestTopeDeRelojDeLasFichas:
-    """Las fichas que no caben en el tope quedan pendientes, sin contarse como error."""
+@pytest.mark.parametrize(
+    ("clase", "codigo", "clave", "nombra"),
+    [
+        (LLMAuthError, 401, "credencial_rechazada", "HTTP 401"),
+        (LLMModelUnavailableError, 410, "modelo_no_disponible", _MODELO),
+    ],
+    ids=["credencial-rechazada", "modelo-retirado"],
+)
+def test_lo_que_se_repetiria_en_todo_el_lote_lo_corta_y_nombra_la_causa(
+    fichas: MagicMock, ingest: MagicMock, clase: type, codigo: int, clave: str, nombra: str
+) -> None:
+    """Con la cadena real: ``stream_llm_response`` sin fallback y ``extract_fact_sheet``."""
+    rechazo = clase(model=settings.PLIEGO_FACTS_MODEL, status_code=codigo)
 
-    def test_agotado_el_tope_no_se_empieza_otra_ficha(self) -> None:
-        fichas = MagicMock()
-        fichas.list_pending_licitaciones.return_value = ["EXP-D1", "EXP-D2", "EXP-D3"]
-        registro = MagicMock(status="extracted")
-        # Reloj simulado: la fase arranca en 0 y cada ficha tarda 400 s.
-        reloj = iter([0.0, 0.0, 400.0, 800.0])
+    with patch("llm.providers.openai_provider.stream", side_effect=rechazo) as proveedor:
+        counts = _run_facts_phase(limit=3)
 
-        with (
-            patch(
-                "db.repositories.tender_fact_sheets.TenderFactSheetsRepository",
-                return_value=fichas,
-            ),
-            patch("services.rag.fact_sheet.extract_fact_sheet", return_value=registro) as extraer,
-            patch("services.tech_signal.ingest_llm_technologies"),
-            # Solo el reloj del job: `time.monotonic` global lo usan más módulos.
-            patch.object(
-                documentos_embeddings, "time", SimpleNamespace(monotonic=lambda: next(reloj))
-            ),
-        ):
-            counts = _run_facts_phase(limit=3, max_seconds=600)
-
-        assert extraer.call_count == 2
-        assert counts["procesadas"] == 2
-        assert counts["aplazados"] == 1
-        assert counts["error"] == 0
-        assert facts_failed_systemically(counts) is False
+    assert proveedor.call_count == 1
+    assert (counts["procesadas"], counts["error"]) == (0, 1)
+    assert f"HTTP {codigo}" in counts[clave] and nombra in counts[clave]
+    assert len({"credencial_rechazada", "modelo_no_disponible"} & counts.keys()) == 1
+    fichas.upsert.assert_called_once()
+    guardada = fichas.upsert.call_args.kwargs
+    assert guardada["status"] == "failed"
+    assert f"HTTP {codigo}" in guardada["error_detail"]
+    ingest.assert_not_called()
+    assert facts_failed_systemically(counts) is True
 
 
-@pytest.mark.usefixtures("fase_activada")
-class TestLoQueCasaConReglasVaDetrasDeLaDemanda:
-    """D52: la fase pasa al selector lo abierto que casa con alguna regla."""
+def test_un_fallo_normal_no_corta_el_lote(fichas: MagicMock) -> None:
+    with patch(
+        "services.rag.fact_sheet.extract_fact_sheet",
+        side_effect=ValueError("El LLM no devolvió un objeto JSON"),
+    ) as extraer:
+        counts = _run_facts_phase(limit=3)
 
-    def test_los_ids_que_casan_llegan_al_selector(
-        self, sin_reglas_de_vigilancia: MagicMock
-    ) -> None:
-        sin_reglas_de_vigilancia.return_value = ["EXP-R1", "EXP-R2"]
-        fichas = MagicMock()
-        fichas.list_pending_licitaciones.return_value = []
-
-        with patch(
-            "db.repositories.tender_fact_sheets.TenderFactSheetsRepository",
-            return_value=fichas,
-        ):
-            counts = _run_facts_phase(limit=3)
-
-        kwargs = fichas.list_pending_licitaciones.call_args.kwargs
-        assert kwargs["casan_regla"] == ["EXP-R1", "EXP-R2"]
-        assert kwargs["limit"] == 3
-        assert counts["casan_regla"] == 2
-
-    def test_la_espera_entre_reintentos_sale_de_la_configuracion(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(settings, "PLIEGO_FACTS_REINTENTO_DIAS", 3, raising=False)
-        fichas = MagicMock()
-        fichas.list_pending_licitaciones.return_value = []
-
-        with patch(
-            "db.repositories.tender_fact_sheets.TenderFactSheetsRepository",
-            return_value=fichas,
-        ):
-            _run_facts_phase(limit=3)
-
-        assert fichas.list_pending_licitaciones.call_args.kwargs["reintento_dias"] == 3
-
-    def test_si_el_casado_falla_el_lote_sale_con_el_orden_de_antes(
-        self, sin_reglas_de_vigilancia: MagicMock
-    ) -> None:
-        sin_reglas_de_vigilancia.side_effect = RuntimeError("scorer caído")
-        fichas = MagicMock()
-        fichas.list_pending_licitaciones.return_value = []
-
-        with patch(
-            "db.repositories.tender_fact_sheets.TenderFactSheetsRepository",
-            return_value=fichas,
-        ):
-            counts = _run_facts_phase(limit=3)
-
-        assert fichas.list_pending_licitaciones.call_args.kwargs["casan_regla"] == []
-        assert counts["casan_regla"] == 0
-        assert facts_failed_systemically(counts) is False
+    assert extraer.call_count == counts["error"] == 3
+    assert "credencial_rechazada" not in counts
+    # Perder el lote entero es sistémico aunque nada lo cortara.
+    assert facts_failed_systemically(counts) is True
 
 
-# ── Exit code y alerta ─────────────────────────────────────────────────────
-
-
-def _correr_cli(
-    facts: dict[str, Any], *, fetch: dict[str, int] | None = None
-) -> tuple[int, MagicMock]:
-    resumen = {
-        "fetch": _FETCH_SANO if fetch is None else fetch,
-        "embed": {},
-        "facts": facts,
-        "tech_signal": {},
+def test_tras_tres_respuestas_vacias_sigue_otro_modelo_y_repite_las_tres(
+    fichas: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    principal = settings.PLIEGO_FACTS_MODEL
+    monkeypatch.setattr(disponibilidad, "_sondeos", {})
+    monkeypatch.setattr(disponibilidad, "_vacias_seguidas", {})
+    monkeypatch.setattr(disponibilidad, "sondear", lambda model: "ok")
+    monkeypatch.setattr("llm.client.provider_key_available", lambda provider: True)
+    pendientes = ["EXP-V1", "EXP-V2", "EXP-V3", "EXP-V4"]
+    fichas.list_pending_licitaciones.return_value = list(pendientes)
+    fichas.get.side_effect = lambda licitacion_id: {
+        "licitacion_id": licitacion_id,
+        "status": "extracted",
+        "extraction_version": "v",
+        "model": "m",
+        "facts": {},
+        "field_count": 0,
+        "evidence_count": 0,
+        "extracted_at": "2026-12-25T00:00:00+00:00",
+        "updated_at": "2026-12-25T00:00:00+00:00",
     }
+
+    with patch(
+        "services.rag.fact_sheet.stream_llm_response",
+        side_effect=lambda *_, model, **__: iter([] if model == principal else ["{}"]),
+    ):
+        counts = _run_facts_phase(limit=4)
+
+    guardadas = [
+        (c.kwargs["licitacion_id"], c.kwargs["status"], c.kwargs["model"] == principal)
+        for c in fichas.upsert.call_args_list
+    ]
+    assert guardadas == [
+        *((i, "failed", True) for i in pendientes[:3]),
+        *((i, "extracted", False) for i in ("EXP-V4", "EXP-V1", "EXP-V2", "EXP-V3")),
+    ]
+    assert (counts["procesadas"], counts["error"]) == (4, 3)
+
+
+def test_agotado_el_tope_de_reloj_no_se_empieza_otra_ficha(
+    fichas: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # La fase arranca en 0 y cada ficha tarda 400 s. Solo el reloj del job:
+    # ``time.monotonic`` global lo usan más módulos.
+    reloj = iter([0.0, 0.0, 400.0, 800.0])
+    monkeypatch.setattr(
+        documentos_embeddings, "time", SimpleNamespace(monotonic=lambda: next(reloj))
+    )
+    with patch(
+        "services.rag.fact_sheet.extract_fact_sheet", return_value=MagicMock(status="extracted")
+    ) as extraer:
+        counts = _run_facts_phase(limit=3, max_seconds=600)
+
+    assert extraer.call_count == counts["procesadas"] == 2
+    assert (counts["aplazados"], counts["error"]) == (1, 0)
+
+
+@pytest.mark.parametrize(
+    ("casado", "llegan"),
+    [
+        ({"return_value": ["EXP-R1", "EXP-R2"]}, ["EXP-R1", "EXP-R2"]),
+        # Si el casado falla, el lote sale con el orden de antes.
+        ({"side_effect": RuntimeError("scorer caído")}, []),
+    ],
+    ids=["casan", "falla"],
+)
+def test_el_selector_recibe_lo_que_casa_con_reglas_y_la_espera_entre_reintentos(
+    fichas: MagicMock,
+    casan: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    casado: dict[str, Any],
+    llegan: list[str],
+) -> None:
+    monkeypatch.setattr(settings, "PLIEGO_FACTS_REINTENTO_DIAS", 3)
+    casan.configure_mock(**casado)
+    fichas.list_pending_licitaciones.return_value = []
+
+    counts = _run_facts_phase(limit=3)
+
+    kwargs = fichas.list_pending_licitaciones.call_args.kwargs
+    assert (kwargs["casan_regla"], kwargs["limit"], kwargs["reintento_dias"]) == (llegan, 3, 3)
+    assert counts["casan_regla"] == len(llegan)
+    assert facts_failed_systemically(counts) is False
+
+
+# ── Exit code y alerta ──────────────────────────────────────────────────────
+
+_FETCH_SANO = {"extracted": 280, "error": 20, "skipped": 0, "unsupported": 0}
+_FETCH_ROTO = {"extracted": 0, "error": 300, "skipped": 0, "unsupported": 0}
+
+
+@pytest.mark.parametrize(
+    ("facts", "fetch", "dice"),
+    [
+        pytest.param(_facts(error=25), _FETCH_SANO, "25 extracciones", id="todas-en-error"),
+        pytest.param(
+            _facts(error=1, credencial_rechazada=_RECHAZO), _FETCH_SANO, "HTTP 401", id="401"
+        ),
+        pytest.param(
+            _facts(error=1, modelo_no_disponible=_RETIRADO), _FETCH_SANO, "HTTP 410", id="410"
+        ),
+        # El fetch ya devuelve 1 él solo; eso no puede tapar la alerta de fichas.
+        pytest.param(_facts(error=25), _FETCH_ROTO, "25 extracciones", id="fetch-roto"),
+        pytest.param(_facts(procesadas=22, needs_review=5, error=3), _FETCH_SANO, None, id="sana"),
+        pytest.param(_facts(disabled=1), _FETCH_SANO, None, id="desactivada"),
+    ],
+)
+def test_el_workflow_sale_en_rojo_y_la_alerta_dice_por_que(
+    facts: dict[str, Any], fetch: dict[str, int], dice: str | None
+) -> None:
+    resumen = {"fetch": fetch, "embed": {}, "facts": facts, "tech_signal": {}}
     with (
         patch("db.database.init_db"),
         patch.object(documentos_embeddings, "run", return_value=resumen),
         patch("observability.alerts.notify") as notify,
     ):
-        return run_cli(), notify
+        codigo = run_cli()
 
-
-class TestRunCli:
-    """El exit code pone el workflow en rojo; la alerta es la que dice por qué."""
-
-    def test_las_noches_del_401_salen_en_rojo(self) -> None:
-        codigo, notify = _correr_cli(_FACTS_401_NOCTURNO)
-
-        assert codigo == 1
-        notify.assert_called_once()
-        _nivel, _titulo, cuerpo = notify.call_args.args
-        assert "25 extracciones" in cuerpo
-
-    def test_la_alerta_nombra_la_credencial_rechazada(self) -> None:
-        codigo, notify = _correr_cli(_facts(error=1, credencial_rechazada=_RECHAZO))
-
-        assert codigo == 1
-        _nivel, _titulo, cuerpo = notify.call_args.args
-        assert "HTTP 401" in cuerpo
-
-    def test_la_alerta_nombra_el_modelo_retirado(self) -> None:
-        codigo, notify = _correr_cli(_facts(error=1, modelo_no_disponible=_RETIRADO))
-
-        assert codigo == 1
-        _nivel, _titulo, cuerpo = notify.call_args.args
-        assert "HTTP 410" in cuerpo
-
-    def test_una_fase_de_fichas_sana_no_rompe_el_workflow(self) -> None:
-        codigo, notify = _correr_cli(_facts(procesadas=22, needs_review=5, error=3))
-
+    if dice is None:
         assert codigo == 0
         notify.assert_not_called()
-
-    def test_fichas_desactivadas_no_rompen_el_workflow(self) -> None:
-        codigo, notify = _correr_cli(_facts(disabled=1))
-
-        assert codigo == 0
-        notify.assert_not_called()
-
-    def test_con_el_fetch_roto_tambien_avisa_de_las_fichas(self) -> None:
-        """El fetch ya devolvía 1 él solo; eso no puede tapar la alerta de fichas."""
-        fetch_roto = {"extracted": 0, "error": 300, "skipped": 0, "unsupported": 0}
-
-        codigo, notify = _correr_cli(_FACTS_401_NOCTURNO, fetch=fetch_roto)
-
+    else:
         assert codigo == 1
         notify.assert_called_once()
+        assert dice in notify.call_args.args[2]
+
+
+# ── Ramas degradadas del informe y del mapa de páginas ──────────────────────
+
+
+def test_un_fallo_leyendo_paginas_no_tumba_el_embedding() -> None:
+    """Sin páginas la cita apunta al documento; sin chunks no hay cita."""
+    repo = MagicMock()
+    repo.inicios_de_pagina.side_effect = RuntimeError("columna page_number no existe")
+    assert _paginas_del_documento(repo, 7) == []
+
+
+@pytest.mark.parametrize("sin_v120", [False, True])
+def test_el_informe_cuenta_lo_que_no_esta_en_la_version_vigente(
+    monkeypatch: pytest.MonkeyPatch, sin_v120: bool
+) -> None:
+    """Sin la columna de versión (``v120`` sin aplicar) el informe sale igual, sin el reparto."""
+    vigente = settings.EMBEDDING_VERSION
+    repo = MagicMock()
+    repo.status_counts.return_value = {"total": 0}
+    repo.formato_counts.return_value = []
+    repo.chunks_por_version.return_value = [
+        {"version": vigente, "n": 900},
+        {"version": "modelo-anterior", "n": 100},
+    ]
+    if sin_v120:
+        repo.chunks_por_version.side_effect = RuntimeError('column "version" does not exist')
+    monkeypatch.setattr("db.repositories.documentos.DocumentosRepository", lambda: repo)
+    monkeypatch.setattr("shared.object_store.store_stats", lambda: None)
+
+    with patch.object(documentos_embeddings, "log") as log:
+        assert report_cli() == 0
+
+    repartos = [
+        (c.kwargs["pendientes"], c.kwargs["vigente"])
+        for c in log.info.call_args_list
+        if c.args[0] == "documentos_chunks_por_version"
+    ]
+    assert repartos == ([] if sin_v120 else [(100, vigente)])

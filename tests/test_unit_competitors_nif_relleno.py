@@ -1,10 +1,4 @@
-"""La analítica de competidores no junta licitadores por un NIF de relleno o enmascarado.
-
-La identidad se calcula en SQL con una lista literal de placeholders, que no ve
-``*****0413**``: el relleno se quita antes, en pandas, igual que en
-``services/entity_resolution.py``. Sin Postgres: el resolvedor SQL se sustituye
-por uno que anota los NIF que recibe.
-"""
+"""La analítica de competidores no junta licitadores por un NIF de relleno o enmascarado."""
 
 from __future__ import annotations
 
@@ -16,19 +10,15 @@ import pytest
 from services.analytics import competitors
 
 
-@pytest.fixture()
-def nifs_al_sql(monkeypatch: pytest.MonkeyPatch) -> list[str | None]:
-    recibidos: list[str | None] = []
+def test_el_relleno_y_el_enmascarado_no_llegan_como_clave(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La lista de placeholders del SQL no ve ``*****0413**``: se quita antes, en pandas."""
+    nifs_al_sql: list[str | None] = []
 
     def resolver(**kwargs: Any) -> list[str]:
-        recibidos.extend(kwargs["nifs"])
+        nifs_al_sql.extend(kwargs["nifs"])
         return [f"k{i}" for i in range(len(kwargs["nifs"]))]
 
     monkeypatch.setattr("db.repositories.competitor_identity.resolve_identity_for_rows", resolver)
-    return recibidos
-
-
-def test_el_relleno_y_el_enmascarado_no_llegan_como_clave(nifs_al_sql: list[str | None]) -> None:
     filas = pd.DataFrame(
         {
             "nombre": ["Norte SL", "Sur SL", "Este SL", "Oeste SL"],

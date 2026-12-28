@@ -1,256 +1,140 @@
-"""Tests para api/routes/admin_users.py — gestión de usuarios admin."""
+"""Rutas de ``api/routes/admin_users.py`` y la auditoría de ``feature_flags``, sin BD."""
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from collections.abc import Iterator
+from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi.testclient import TestClient
 
 from api.app import app
-from api.routes.dual_auth import require_any_auth
+from tests.usuarios import autenticado_como, principal_de_sesion
+
+RUTA = "/api/v1/admin/users"
+
+_CREDENCIALES = ("revoke_all_sessions", "revoke_all_api_keys_for_user", "revocar_tokens_mcp")
 
 
 @pytest.fixture()
-def client():
-    from fastapi.testclient import TestClient
-
-    return TestClient(app)
-
-
-def _admin_user():
-    return {"user_id": 1, "email": "admin@test.com", "is_admin": True, "auth_method": "session"}
+def client() -> Iterator[TestClient]:
+    with autenticado_como(principal_de_sesion(1, is_admin=True)):
+        yield TestClient(app)
 
 
-def _non_admin_user():
-    return {"user_id": 2, "email": "user@test.com", "is_admin": False, "auth_method": "session"}
+@pytest.fixture()
+def cuenta() -> Iterator[MagicMock]:
+    """Los nombres de ``admin_users`` que escriben, como hijos de un solo doble."""
+    dobles = MagicMock(**{f"{nombre}.return_value": 0 for nombre in _CREDENCIALES})
+    dobles.get_user_by_id.side_effect = lambda user_id, **_: {
+        "id": user_id,
+        "email": f"u{user_id}@x.com",
+        "is_admin": 0,
+    }
+    nombres = (
+        "get_user_by_id",
+        "deactivate_user",
+        "reactivate_user",
+        "anonymize_account",
+        "set_admin",
+        "log_event",
+        *_CREDENCIALES,
+    )
+    with patch.multiple("api.routes.admin_users", **{n: getattr(dobles, n) for n in nombres}):
+        yield dobles
 
 
-class TestAdminListUsers:
-    def test_requires_admin(self, client):
-        app.dependency_overrides[require_any_auth] = lambda: _non_admin_user()
-        try:
-            resp = client.get("/api/v1/admin/users")
-        finally:
-            app.dependency_overrides.clear()
-        assert resp.status_code == 403
-
-    def test_lists_users(self, client):
-        users_data = [
-            {
-                "id": 1,
-                "email": "a@b.com",
-                "display_name": "A",
-                "is_admin": 1,
-                "created_at": "2026-01-01",
-                "deactivated_at": None,
-                "last_access": None,
-                "oauth_provider": "google",
-                "correo_suspendido": "queja",
-            },
-        ]
-        app.dependency_overrides[require_any_auth] = lambda: _admin_user()
-        try:
-            with patch("api.routes.admin_users.list_users", return_value=users_data):
-                resp = client.get("/api/v1/admin/users")
-        finally:
-            app.dependency_overrides.clear()
-        assert resp.status_code == 200
-        assert resp.json()[0]["email"] == "a@b.com"
-        assert resp.json()[0]["correo_suspendido"] == "queja"
+def test_listar_exige_admin(client):
+    with autenticado_como(principal_de_sesion(2)):
+        assert client.get(RUTA).status_code == 403
 
 
-class TestAdminDeactivateUser:
-    def test_deactivate(self, client):
-        target = {"id": 5, "email": "t@x.com", "is_admin": 0}
-        app.dependency_overrides[require_any_auth] = lambda: _admin_user()
-        try:
-            with (
-                patch("api.routes.admin_users.get_user_by_id", return_value=target),
-                patch("api.routes.admin_users.deactivate_user") as mock_deact,
-                patch(
-                    "api.routes.admin_users.revoke_all_sessions", return_value=2
-                ) as mock_sessions,
-                patch(
-                    "api.routes.admin_users.revoke_all_api_keys_for_user", return_value=1
-                ) as mock_keys,
-                patch("api.routes.admin_users.revocar_tokens_mcp", return_value=3) as mock_mcp,
-                patch("api.routes.admin_users.log_event"),
-            ):
-                resp = client.post(
-                    "/api/v1/admin/users/5/deactivate", json={"action": "deactivate"}
-                )
-        finally:
-            app.dependency_overrides.clear()
-        assert resp.status_code == 200
-        assert resp.json()["action"] == "deactivate"
-        mock_deact.assert_called_once_with(5)
-        # Dar de baja revoca sesiones, API keys y tokens MCP de inmediato.
-        mock_sessions.assert_called_once_with(5)
-        mock_keys.assert_called_once_with(5)
-        mock_mcp.assert_called_once_with(5)
-
-    def test_cannot_deactivate_self(self, client):
-        app.dependency_overrides[require_any_auth] = lambda: _admin_user()
-        try:
-            with patch("api.routes.admin_users.get_user_by_id", return_value={"id": 1}):
-                resp = client.post(
-                    "/api/v1/admin/users/1/deactivate", json={"action": "deactivate"}
-                )
-        finally:
-            app.dependency_overrides.clear()
-        assert resp.status_code == 400
-
-    def test_anonymize(self, client):
-        target = {"id": 7, "email": "anon@x.com", "is_admin": 0}
-        app.dependency_overrides[require_any_auth] = lambda: _admin_user()
-
-        def purgar(user_id: int) -> int:
-            # El almacén puede tardar: para entonces, cuenta y credenciales cerradas.
-            for cierre in (mock_anon, mock_sessions, mock_keys, mock_mcp):
-                cierre.assert_called_once()
-            return 2
-
-        try:
-            with (
-                patch("api.routes.admin_users.get_user_by_id", return_value=target),
-                patch("services.biblioteca.purgar_personal", side_effect=purgar),
-                patch("api.routes.admin_users.anonymize_account") as mock_anon,
-                patch(
-                    "api.routes.admin_users.revoke_all_sessions", return_value=0
-                ) as mock_sessions,
-                patch(
-                    "api.routes.admin_users.revoke_all_api_keys_for_user", return_value=0
-                ) as mock_keys,
-                patch("api.routes.admin_users.revocar_tokens_mcp", return_value=1) as mock_mcp,
-                patch("api.routes.admin_users.log_event") as mock_log,
-            ):
-                resp = client.post("/api/v1/admin/users/7/deactivate", json={"action": "anonymize"})
-        finally:
-            app.dependency_overrides.clear()
-        assert resp.status_code == 200
-        # Lo que el almacén no dejó borrar queda en la auditoría.
-        assert mock_log.call_args.kwargs["detail"]["documentos_sin_borrar"] == 2
-        # La cadena completa del derecho al olvido, con el correo aún presente.
-        mock_anon.assert_called_once_with(7, "anon@x.com")
-        mock_sessions.assert_called_once_with(7)
-        mock_keys.assert_called_once_with(7)
-        mock_mcp.assert_called_once_with(7)
-
-    def test_reactivate_no_revoca_credenciales(self, client):
-        """Reactivar es lo contrario de dar de baja: no debe revocar nada."""
-        target = {"id": 9, "email": "back@x.com", "is_admin": 0}
-        app.dependency_overrides[require_any_auth] = lambda: _admin_user()
-        try:
-            with (
-                patch("api.routes.admin_users.get_user_by_id", return_value=target),
-                patch("api.routes.admin_users.reactivate_user") as mock_react,
-                patch("api.routes.admin_users.revoke_all_sessions") as mock_sessions,
-                patch("api.routes.admin_users.revoke_all_api_keys_for_user") as mock_keys,
-                patch("api.routes.admin_users.revocar_tokens_mcp") as mock_mcp,
-                patch("api.routes.admin_users.log_event"),
-            ):
-                resp = client.post(
-                    "/api/v1/admin/users/9/deactivate", json={"action": "reactivate"}
-                )
-        finally:
-            app.dependency_overrides.clear()
-        assert resp.status_code == 200
-        mock_react.assert_called_once_with(9)
-        mock_sessions.assert_not_called()
-        mock_keys.assert_not_called()
-        mock_mcp.assert_not_called()
+def test_listar_devuelve_los_usuarios(client):
+    usuario = {
+        "id": 1,
+        "email": "a@b.com",
+        "display_name": "A",
+        "is_admin": 1,
+        "created_at": "2026-01-01",
+        "deactivated_at": None,
+        "last_access": None,
+        "oauth_provider": "google",
+        "correo_suspendido": "queja",
+    }
+    with patch("api.routes.admin_users.list_users", return_value=[usuario]):
+        resp = client.get(RUTA)
+    assert resp.status_code == 200
+    assert resp.json()[0]["email"] == "a@b.com"
+    assert resp.json()[0]["correo_suspendido"] == "queja"
 
 
-class TestAdminSetAdmin:
-    def test_promote_user(self, client):
-        target = {"id": 3, "email": "user@x.com", "is_admin": 0}
-        app.dependency_overrides[require_any_auth] = lambda: _admin_user()
-        try:
-            with (
-                patch("api.routes.admin_users.get_user_by_id", return_value=target),
-                patch("api.routes.admin_users.set_admin") as mock_set,
-                patch("api.routes.admin_users.revocar_tokens_mcp") as mock_mcp,
-                patch("api.routes.admin_users.log_event"),
-            ):
-                resp = client.put("/api/v1/admin/users/3/admin", json={"is_admin": True})
-        finally:
-            app.dependency_overrides.clear()
-        assert resp.status_code == 200
-        mock_set.assert_called_once_with(3, True, granted_by="panel")
-        mock_mcp.assert_not_called()
+def test_dar_de_baja_revoca_las_credenciales_y_se_audita(client, cuenta):
+    resp = client.post(f"{RUTA}/5/deactivate", json={"action": "deactivate"})
 
-    def test_demote_user_revokes_mcp_tokens(self, client):
-        target = {"id": 3, "email": "user@x.com", "is_admin": 1}
-        app.dependency_overrides[require_any_auth] = lambda: _admin_user()
-        try:
-            with (
-                patch("api.routes.admin_users.get_user_by_id", return_value=target),
-                patch("api.routes.admin_users.set_admin") as mock_set,
-                patch("api.routes.admin_users.revocar_tokens_mcp", return_value=2) as mock_mcp,
-                patch("api.routes.admin_users.log_event"),
-            ):
-                resp = client.put("/api/v1/admin/users/3/admin", json={"is_admin": False})
-        finally:
-            app.dependency_overrides.clear()
-        assert resp.status_code == 200
-        mock_set.assert_called_once_with(3, False, granted_by="panel")
-        mock_mcp.assert_called_once_with(3)
-
-    def test_cannot_change_own_admin(self, client):
-        app.dependency_overrides[require_any_auth] = lambda: _admin_user()
-        try:
-            resp = client.put("/api/v1/admin/users/1/admin", json={"is_admin": False})
-        finally:
-            app.dependency_overrides.clear()
-        assert resp.status_code == 400
+    assert resp.status_code == 200
+    assert resp.json()["action"] == "deactivate"
+    cuenta.deactivate_user.assert_called_once_with(5)
+    for revocar in _CREDENCIALES:
+        getattr(cuenta, revocar).assert_called_once_with(5)
+    # `audit_log.user_id` es la identidad del actor (ADR-030 §D): no puede ir NULL.
+    assert cuenta.log_event.call_args.kwargs["user_id"] == 1
 
 
-class TestAuditoriaConIdDelAdmin:
-    """``audit_log.user_id`` es la identidad del actor (ADR-030 §D): no puede ir NULL."""
+def test_anonimizar_cierra_la_cuenta_antes_de_purgar_los_documentos(client, cuenta):
+    def purgar(user_id: int) -> int:
+        # El almacén puede tardar: para entonces, cuenta y credenciales cerradas.
+        for cierre in ("anonymize_account", *_CREDENCIALES):
+            getattr(cuenta, cierre).assert_called_once()
+        return 2
 
-    def test_cambiar_admin_se_audita_con_el_id_del_admin(self, client):
-        target = {"id": 3, "email": "user@x.com", "is_admin": 0}
-        app.dependency_overrides[require_any_auth] = lambda: _admin_user()
-        try:
-            with (
-                patch("api.routes.admin_users.get_user_by_id", return_value=target),
-                patch("api.routes.admin_users.set_admin"),
-                patch("api.routes.admin_users.log_event") as auditar,
-            ):
-                client.put("/api/v1/admin/users/3/admin", json={"is_admin": True})
-        finally:
-            app.dependency_overrides.clear()
-        assert auditar.call_args.kwargs["user_id"] == 1
+    with patch("services.biblioteca.purgar_personal", side_effect=purgar):
+        resp = client.post(f"{RUTA}/7/deactivate", json={"action": "anonymize"})
 
-    def test_desactivar_se_audita_con_el_id_del_admin(self, client):
-        target = {"id": 5, "email": "t@x.com", "is_admin": 0}
-        app.dependency_overrides[require_any_auth] = lambda: _admin_user()
-        try:
-            with (
-                patch("api.routes.admin_users.get_user_by_id", return_value=target),
-                patch("api.routes.admin_users.deactivate_user"),
-                patch("api.routes.admin_users.revoke_all_sessions", return_value=0),
-                patch("api.routes.admin_users.revoke_all_api_keys_for_user", return_value=0),
-                patch("api.routes.admin_users.revocar_tokens_mcp", return_value=0),
-                patch("api.routes.admin_users.log_event") as auditar,
-            ):
-                client.post("/api/v1/admin/users/5/deactivate", json={"action": "deactivate"})
-        finally:
-            app.dependency_overrides.clear()
-        assert auditar.call_args.kwargs["user_id"] == 1
+    assert resp.status_code == 200
+    # Lo que el almacén no dejó borrar queda en la auditoría.
+    assert cuenta.log_event.call_args.kwargs["detail"]["documentos_sin_borrar"] == 2
+    # Con el correo aún presente: hace falta para el derecho al olvido.
+    cuenta.anonymize_account.assert_called_once_with(7, "u7@x.com")
+    for revocar in _CREDENCIALES:
+        getattr(cuenta, revocar).assert_called_once_with(7)
 
-    def test_cambiar_una_flag_se_audita_con_el_id_del_admin(self, client):
-        app.dependency_overrides[require_any_auth] = lambda: _admin_user()
-        try:
-            with (
-                patch("api.routes.feature_flags.list_flags", return_value=[]),
-                patch("api.routes.feature_flags.set_flag"),
-                patch("api.routes.feature_flags.log_event") as auditar,
-            ):
-                resp = client.put(
-                    "/api/v1/feature-flags", json={"flags": [{"flag": "x", "enabled": True}]}
-                )
-        finally:
-            app.dependency_overrides.clear()
-        assert resp.status_code == 200
-        assert auditar.call_args.kwargs["user_id"] == 1
+
+def test_reactivar_no_revoca_credenciales(client, cuenta):
+    resp = client.post(f"{RUTA}/9/deactivate", json={"action": "reactivate"})
+
+    assert resp.status_code == 200
+    cuenta.reactivate_user.assert_called_once_with(9)
+    for revocar in _CREDENCIALES:
+        getattr(cuenta, revocar).assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("is_admin", "revocaciones_mcp"), [(True, []), (False, [3])], ids=["ascender", "degradar"]
+)
+def test_cambiar_admin_se_audita_y_solo_degradar_revoca_los_tokens_mcp(
+    client, cuenta, is_admin, revocaciones_mcp
+):
+    resp = client.put(f"{RUTA}/3/admin", json={"is_admin": is_admin})
+
+    assert resp.status_code == 200
+    cuenta.set_admin.assert_called_once_with(3, is_admin, granted_by="panel")
+    assert [c.args[0] for c in cuenta.revocar_tokens_mcp.call_args_list] == revocaciones_mcp
+    assert cuenta.log_event.call_args.kwargs["user_id"] == 1
+
+
+def test_un_admin_no_se_da_de_baja_ni_se_degrada_a_si_mismo(client, cuenta):
+    baja = client.post(f"{RUTA}/1/deactivate", json={"action": "deactivate"})
+    degradacion = client.put(f"{RUTA}/1/admin", json={"is_admin": False})
+
+    assert (baja.status_code, degradacion.status_code) == (400, 400)
+
+
+def test_cambiar_una_flag_se_audita_con_el_id_del_admin(client):
+    with (
+        patch("api.routes.feature_flags.list_flags", return_value=[]),
+        patch("api.routes.feature_flags.set_flag"),
+        patch("api.routes.feature_flags.log_event") as auditar,
+    ):
+        resp = client.put("/api/v1/feature-flags", json={"flags": [{"flag": "x", "enabled": True}]})
+    assert resp.status_code == 200
+    assert auditar.call_args.kwargs["user_id"] == 1

@@ -1,63 +1,59 @@
-"""Alerta por defecto (D53, B1 del plan 2026-10): qué reglas salen del ámbito.
-
-Sin base de datos: ``reglas_por_defecto`` es pura, y la escritura se sustituye
-por un doble para fijar a nombre de quién y con qué queda la regla. La
-idempotencia contra Postgres la fija ``tests/test_alerta_por_defecto.py``.
-"""
+"""Alerta por defecto (D53): qué reglas salen del ámbito y a nombre de quién, sin BD."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+
+import pytest
 
 import services.watchlist_rules as mod
 from shared.dto import OrganizationSettings
 
 
+def _reglas(**ambito: Any) -> list[mod.WatchlistRule]:
+    return mod.reglas_por_defecto(OrganizationSettings(**ambito))
+
+
 def test_una_regla_diaria_por_tecnologia() -> None:
-    reglas = mod.reglas_por_defecto(OrganizationSettings(tecnologias=["sap", "Oracle"]))
-    assert [r.tecnologia for r in reglas] == ["SAP", "ORACLE"]
+    reglas = _reglas(tecnologias=["sap", "Oracle"])
+    assert [(r.tecnologia, r.nombre) for r in reglas] == [
+        ("SAP", "Alerta por defecto · SAP"),
+        ("ORACLE", "Alerta por defecto · ORACLE"),
+    ]
     assert {r.frequency for r in reglas} == {"daily"}
     assert all(r.active for r in reglas)
-    assert [r.nombre for r in reglas] == [
-        "Alerta por defecto · SAP",
-        "Alerta por defecto · ORACLE",
-    ]
-    # Sin CPV, CCAA ni importe declarados, la regla no filtra por ellos.
-    assert all(r.cpv is None and r.ccaa is None and r.min_importe is None for r in reglas)
 
 
-def test_cpv_y_ccaa_solo_si_hay_uno() -> None:
-    """La regla guarda un valor; con varios declarados no filtra por ese campo."""
-    uno = mod.reglas_por_defecto(
-        OrganizationSettings(tecnologias=["SAP"], cpvs=["72"], ccaas=["Madrid"])
-    )
-    assert (uno[0].cpv, uno[0].ccaa) == ("72", "Madrid")
-
-    varios = mod.reglas_por_defecto(
-        OrganizationSettings(tecnologias=["SAP"], cpvs=["72", "48"], ccaas=["Madrid", "Galicia"])
-    )
-    assert (varios[0].cpv, varios[0].ccaa) == (None, None)
-
-
-def test_el_importe_minimo_se_copia() -> None:
-    (regla,) = mod.reglas_por_defecto(
-        OrganizationSettings(tecnologias=["SAP"], importe_min=100_000)
-    )
-    assert regla.min_importe == 100_000
-    (sin_minimo,) = mod.reglas_por_defecto(OrganizationSettings(tecnologias=["SAP"], importe_min=0))
-    assert sin_minimo.min_importe is None
+@pytest.mark.parametrize(
+    ("ambito", "esperado"),
+    [
+        pytest.param({}, (None, None, None), id="sin_declarar"),
+        pytest.param({"cpvs": ["72"], "ccaas": ["Madrid"]}, ("72", "Madrid", None), id="uno"),
+        # La regla guarda un valor; con varios declarados no filtra por ese campo.
+        pytest.param(
+            {"cpvs": ["72", "48"], "ccaas": ["Madrid", "Galicia"]}, (None, None, None), id="varios"
+        ),
+        pytest.param({"importe_min": 100_000}, (None, None, 100_000), id="importe"),
+        pytest.param({"importe_min": 0}, (None, None, None), id="importe_cero"),
+    ],
+)
+def test_la_regla_solo_filtra_por_lo_que_tiene_un_valor(
+    ambito: dict[str, Any], esperado: tuple[Any, ...]
+) -> None:
+    (regla,) = _reglas(tecnologias=["SAP"], **ambito)
+    assert (regla.cpv, regla.ccaa, regla.min_importe) == esperado
 
 
 def test_como_mucho_cinco_reglas_en_el_orden_guardado() -> None:
     tecnologias = ["SAP", "ORACLE", "MICROSOFT", "SALESFORCE", "SERVICENOW", "WORKDAY", "IBM"]
-    reglas = mod.reglas_por_defecto(OrganizationSettings(tecnologias=tecnologias))
-    assert len(reglas) == mod.MAX_REGLAS_POR_DEFECTO == 5
-    assert [r.tecnologia for r in reglas] == tecnologias[:5]
+    assert mod.MAX_REGLAS_POR_DEFECTO == 5
+    assert [r.tecnologia for r in _reglas(tecnologias=tecnologias)] == tecnologias[:5]
 
 
 def test_sin_tecnologias_una_por_cpv() -> None:
-    reglas = mod.reglas_por_defecto(OrganizationSettings(cpvs=["72", "48"], ccaas=["Madrid"]))
+    reglas = _reglas(cpvs=["72", "48"], ccaas=["Madrid"])
     assert [(r.cpv, r.tecnologia, r.ccaa) for r in reglas] == [
         ("72", None, "Madrid"),
         ("48", None, "Madrid"),
@@ -67,46 +63,40 @@ def test_sin_tecnologias_una_por_cpv() -> None:
 
 def test_sin_tecnologias_ni_cpvs_ninguna() -> None:
     """Una regla sin criterio casaría con el corpus entero."""
-    assert mod.reglas_por_defecto(OrganizationSettings()) == []
-    assert mod.reglas_por_defecto(OrganizationSettings(ccaas=["Madrid"], importe_min=1)) == []
+    assert _reglas() == []
+    assert _reglas(ccaas=["Madrid"], importe_min=1) == []
 
 
-def test_queda_a_nombre_de_quien_guarda_privada_y_con_su_correo() -> None:
-    with (
-        patch("db.users.get_user_by_id", return_value={"email": "owner@example.test"}),
-        patch.object(mod, "crear_reglas_por_defecto", return_value=[41]) as crear,
-    ):
+# ── La escritura ────────────────────────────────────────────────────────────
+
+
+@pytest.fixture()
+def crear() -> Iterator[MagicMock]:
+    with patch.object(mod, "crear_reglas_por_defecto", return_value=[41]) as doble:
+        yield doble
+
+
+def test_queda_a_nombre_de_quien_guarda_y_con_su_correo(crear: MagicMock) -> None:
+    with patch("db.users.get_user_by_id", return_value={"email": "owner@example.test"}):
         ids = mod.asegurar_alerta_por_defecto(7, 3, OrganizationSettings(tecnologias=["SAP"]))
 
     assert ids == [41]
-    args: Any = crear.call_args
-    organization_id, user_id, valores = args.args
-    assert organization_id == 7
     # Solo el id: la clave heredada la deriva la base (v181, ADR-030 fase 3).
-    assert user_id == 3
-    assert args.kwargs["email"] == "owner@example.test"
-    (valor,) = valores
-    assert valor["tecnologia"] == "SAP"
-    assert valor["frequency"] == "daily"
-    assert valor["active"] == 1
+    organization_id, user_id, (valor,) = crear.call_args.args
+    assert (organization_id, user_id) == (7, 3)
+    assert crear.call_args.kwargs["email"] == "owner@example.test"
+    assert (valor["tecnologia"], valor["frequency"], valor["active"]) == ("SAP", "daily", 1)
 
 
-def test_sin_correo_no_crea_nada() -> None:
-    with (
-        patch("db.users.get_user_by_id", return_value={"email": None}),
-        patch.object(mod, "crear_reglas_por_defecto") as crear,
-    ):
-        assert (
-            mod.asegurar_alerta_por_defecto(7, 3, OrganizationSettings(tecnologias=["SAP"])) == []
-        )
+def test_sin_correo_no_crea_nada(crear: MagicMock) -> None:
+    ajustes = OrganizationSettings(tecnologias=["SAP"])
+    with patch("db.users.get_user_by_id", return_value={"email": None}):
+        assert mod.asegurar_alerta_por_defecto(7, 3, ajustes) == []
     crear.assert_not_called()
 
 
-def test_sin_ambito_ni_siquiera_lee_al_usuario() -> None:
-    with (
-        patch("db.users.get_user_by_id") as leer,
-        patch.object(mod, "crear_reglas_por_defecto") as crear,
-    ):
+def test_sin_ambito_ni_siquiera_lee_al_usuario(crear: MagicMock) -> None:
+    with patch("db.users.get_user_by_id") as leer:
         assert mod.asegurar_alerta_por_defecto(7, 3, OrganizationSettings()) == []
     leer.assert_not_called()
     crear.assert_not_called()

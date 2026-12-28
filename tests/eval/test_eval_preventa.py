@@ -1,18 +1,13 @@
 """Eval del Investigador con consultas de preventa sobre anuncios reales.
 
-``test_eval_investigador.py`` aísla cada dificultad con un corpus escrito para
-ella. Este mide lo contrario: 145 anuncios publicados de verdad (título, órgano,
-lugar, estado e importe leídos de producción el 2026-12-26, repartidos por
-familia CPV para no elegirlos por las palabras que luego se buscan) y 59
-consultas como las que haría un equipo de preventa. Conserva lo que hace difícil
-el corpus: títulos en catalán, el mismo expediente por dos fuentes, provincias
-vacías y comunidades mal puestas (la EMT de Madrid consta en Galicia).
+145 anuncios publicados de verdad (leídos de producción el 2026-12-26 y repartidos
+por familia CPV para no elegirlos por las palabras que luego se buscan) y 59
+consultas como las que haría un equipo de preventa. Conserva lo que hace difícil el
+corpus: títulos en catalán, el mismo expediente por dos fuentes, provincias vacías y
+comunidades mal puestas. Solo título: lo que dicen descripción y pliego no se mide.
 
-Límites: los juicios de relevancia los escribió quien preparó el set, leyendo
-los títulos; el título va recortado a 150-170 caracteres y sin descripción ni
-pliego, así que lo que solo dicen estos no se mide aquí. shortcut: juicios
-propios, sustituirlos por los del equipo de preventa cuando haya una sesión para
-recogerlos.
+shortcut: juicios propios, sustituirlos por los del equipo de preventa cuando haya
+una sesión para recogerlos.
 
 Las fechas del fixture son días respecto a hoy (``publicada``, ``cierra``): con
 fechas fijas, «en plazo» dejaría de casar nada al cabo de un mes.
@@ -32,30 +27,17 @@ from tests.eval.test_eval_rag import _publicar, _reciprocal_rank
 _FIXTURE = Path(__file__).parent / "fixtures" / "eval_preventa.json"
 TOP_K = 10
 
-# ``(MRR, recall@10)`` medidos el 2026-12-26 en Postgres 16 local. «Antes» es
-# master (``cc5d05b``) con el mismo set:
-#
-#   categoría     antes           ahora
-#   producto      0.939  0.955    0.939  0.955
-#   necesidad     1.000  0.865    1.000  0.865   ← «firewall» no casa «firewalls»
-#   organo        0.844  0.958    1.000  1.000   ← el órgano también se busca
-#   lugar         1.000  0.833    1.000  0.833   ← comunidad mal puesta en origen
-#   plazo         0.750  0.875    0.875  0.875   ← «en plazo» mira la fecha límite
-#   importe       0.750  0.875    0.875  1.000   ← «un millón de euros»
-#   catalan       0.833  0.722    0.833  0.722   ← «programari», «fiscalització»
-#   parafrasis    0.571  0.383    0.571  0.383   ← sinónimos y siglas
-#   global        0.866  0.821    0.904  0.835
-#
-# Un suelo es lo medido: si baja, se mira qué consulta cayó antes de tocarlo.
+# ``(MRR, recall@10)`` medidos el 2026-12-26 en Postgres 16 local, truncados a dos
+# decimales: si baja, se mira qué consulta cayó antes de tocarlo.
 SUELOS = {
     "producto": (0.93, 0.95),
-    "necesidad": (1.0, 0.86),
+    "necesidad": (1.0, 0.86),  # «firewall» no casa «firewalls»
     "organo": (1.0, 1.0),
-    "lugar": (1.0, 0.83),
+    "lugar": (1.0, 0.83),  # comunidad mal puesta en origen
     "plazo": (0.87, 0.87),
     "importe": (0.87, 1.0),
-    "catalan": (0.83, 0.72),
-    "parafrasis": (0.57, 0.38),
+    "catalan": (0.83, 0.72),  # «programari», «fiscalització»
+    "parafrasis": (0.57, 0.38),  # sinónimos y siglas
     "global": (0.90, 0.83),
 }
 
@@ -77,13 +59,7 @@ def _sembrar(licitaciones: list[dict[str, Any]]) -> None:
     upsert_licitaciones(
         [
             Licitacion(
-                id_externo=lic["id_externo"],
-                titulo=lic["titulo"],
-                organo_contratacion=lic["organo_contratacion"],
-                ccaa=lic["ccaa"],
-                provincia=lic["provincia"],
-                estado=lic["estado"],
-                importe=lic["importe"],
+                **{k: v for k, v in lic.items() if k not in ("publicada", "cierra")},
                 fecha_publicacion=_dia(lic["publicada"]),
                 fecha_limite=_dia(lic["cierra"]),
             )
@@ -142,8 +118,6 @@ def test_consultas_de_preventa(tmp_db: tuple[ModuleType, Path]) -> None:
         "\neval_preventa:\n"
         + "\n".join(f"  {cat:<11} MRR={m:.3f}  recall@10={r:.3f}" for cat, (m, r) in medias.items())
     )
-    for fallo in fallos:
-        print(f"    - {fallo}")
 
     assert set(medias) == set(SUELOS)
     for categoria, (mrr_min, recall_min) in SUELOS.items():

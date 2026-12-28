@@ -1,9 +1,8 @@
 """Servicio del alta cerrada con verificación de correo (``services/email_verification.py``).
 
-Los recorridos por la API viven en ``tests/test_auth_alta_cerrada.py``; aquí se
-fijan las piezas del servicio que ese recorrido no deja ver: qué se guarda del
-token (solo su hash), cuánto vive, dónde viaja en el enlace, qué correo sale en
-cada rama del alta y que la tarea en segundo plano nunca lanza.
+Los recorridos por la API viven en ``tests/test_auth_alta_cerrada.py``; aquí, lo
+que ese recorrido no deja ver: qué se guarda del token, cuánto vive, qué correo
+sale en cada rama del alta y que la tarea en segundo plano nunca lanza.
 """
 
 from __future__ import annotations
@@ -11,23 +10,23 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from types import ModuleType
-from typing import Any
 from unittest.mock import MagicMock, patch
 from urllib.parse import quote
 
 import pytest
 
 import services.email_verification as ev
+from db.email_verification import consume_verification_token
+from shared.auth_core import verify_password
 
 _ORIGEN = "https://app.example"
 _CORREO = "ana@empresa.example"
 _CLAVE = "AltaCerrada2026"  # pragma: allowlist secret # gitleaks:allow
 
 
-def _url(path: str) -> str:
-    return f"{_ORIGEN}{path}"
+def _sha256(raw: str) -> str:
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 @pytest.fixture()
@@ -35,7 +34,7 @@ def buzon() -> Iterator[MagicMock]:
     """Origen del frontend conocido y un envío falso que siempre sale."""
     envio = MagicMock(return_value=True)
     with (
-        patch.object(ev, "url_absoluta", side_effect=_url),
+        patch.object(ev, "url_absoluta", side_effect=lambda path: f"{_ORIGEN}{path}"),
         patch.object(ev, "enviar_email_transaccional", new=envio),
     ):
         yield envio
@@ -60,66 +59,35 @@ def alta() -> Iterator[dict[str, MagicMock]]:
         }
 
 
-# ── Token ───────────────────────────────────────────────────────────────────
-
-
-def test_el_token_emitido_se_guarda_solo_como_su_sha256() -> None:
-    raw, digest, _ = ev.issue_verification_token()
-
-    assert digest == hashlib.sha256(raw.encode("utf-8")).hexdigest()
-    assert raw not in digest
-
-
-def test_el_token_emitido_caduca_a_las_24_horas() -> None:
+def test_el_token_es_unico_caduca_a_las_24_horas_y_se_guarda_como_su_sha256() -> None:
     antes = datetime.now(UTC)
+    raw, digest, expires_at = ev.issue_verification_token()
 
-    _, _, expires_at = ev.issue_verification_token()
-
+    assert digest == _sha256(raw)
+    assert len(raw) >= 43  # 32 bytes en base64url
+    assert raw != ev.issue_verification_token()[0]
     caducidad = datetime.fromisoformat(expires_at)
     assert caducidad.tzinfo is not None
     esperado = antes + timedelta(hours=ev.VERIFICACION_TTL_HORAS)
     assert esperado <= caducidad <= esperado + timedelta(seconds=5)
 
 
-def test_dos_emisiones_no_repiten_token() -> None:
-    primero, _, _ = ev.issue_verification_token()
-    segundo, _, _ = ev.issue_verification_token()
-
-    assert primero != segundo
-    assert len(primero) >= 43  # 32 bytes en base64url
-
-
-# ── Correos ─────────────────────────────────────────────────────────────────
-
-
-def test_el_enlace_de_activacion_lleva_el_token_en_el_fragmento(buzon: MagicMock) -> None:
+def test_el_correo_de_activacion_lleva_el_token_en_el_fragmento(buzon: MagicMock) -> None:
     token = "a+b/c=d"  # caracteres que hay que escapar en una URL
 
     assert ev.send_verification_email(_CORREO, token) is True
 
-    texto = buzon.call_args.kwargs["texto"]
-    assert f"{_ORIGEN}/verificar-correo#token={quote(token)}" in texto
-    assert "?token=" not in texto
-
-
-def test_el_correo_de_activacion_avisa_de_que_se_elige_la_contrasena(buzon: MagicMock) -> None:
-    ev.send_verification_email(_CORREO, "tok")
-
     kwargs = buzon.call_args.kwargs
+    assert f"{_ORIGEN}/verificar-correo#token={quote(token)}" in kwargs["texto"]
+    assert "?token=" not in kwargs["texto"]
     assert "elige la contraseña" in kwargs["texto"]
     assert "elige la contraseña" in kwargs["html"]
 
 
-def test_sin_origen_del_frontend_no_se_envia_correo_de_activacion() -> None:
-    envio = MagicMock(return_value=True)
-    with (
-        patch.object(ev, "url_absoluta", return_value=None),
-        patch.object(ev, "enviar_email_transaccional", new=envio),
-    ):
-        enviado = ev.send_verification_email(_CORREO, "tok")
-
-    assert enviado is False
-    envio.assert_not_called()
+def test_sin_origen_del_frontend_no_se_envia_correo_de_activacion(buzon: MagicMock) -> None:
+    with patch.object(ev, "url_absoluta", return_value=None):
+        assert ev.send_verification_email(_CORREO, "tok") is False
+    buzon.assert_not_called()
 
 
 def test_el_correo_ya_tienes_cuenta_enlaza_al_restablecimiento(buzon: MagicMock) -> None:
@@ -144,51 +112,30 @@ def test_el_log_del_envio_no_lleva_ni_el_token_ni_el_correo(buzon: MagicMock) ->
 def test_un_envio_fallido_se_registra_como_aviso(buzon: MagicMock) -> None:
     buzon.return_value = False
     with patch.object(ev, "log") as log:
-        enviado = ev.send_verification_email(_CORREO, "tok")
+        assert ev.send_verification_email(_CORREO, "tok") is False
 
-    assert enviado is False
     log.warning.assert_called_once()
     log.info.assert_not_called()
 
 
-# ── process_registration ────────────────────────────────────────────────────
-
-
-def test_alta_nueva_manda_el_token_cuyo_hash_se_guardo(alta: dict[str, MagicMock]) -> None:
-    alta["registrar"].return_value = ("created", 7)
+@pytest.mark.parametrize("estado", ["created", "replaced"])
+def test_alta_sin_verificar_manda_el_token_cuyo_hash_se_guardo(
+    alta: dict[str, MagicMock], estado: str
+) -> None:
+    alta["registrar"].return_value = (estado, 7)
 
     ev.process_registration(_CORREO, _CLAVE, "Ana")
 
-    guardado = alta["registrar"].call_args.kwargs["token_hash"]
+    guardado = alta["registrar"].call_args.kwargs
+    alta["verificar"].assert_called_once()
     correo, raw = alta["verificar"].call_args.args
     assert correo == _CORREO
-    assert hashlib.sha256(raw.encode("utf-8")).hexdigest() == guardado
+    assert _sha256(raw) == guardado["token_hash"]
+    assert guardado["password_hash"] != _CLAVE
+    assert verify_password(_CLAVE, guardado["password_hash"])
     alta["ya_tienes"].assert_not_called()
-
-
-def test_alta_guarda_el_hash_de_la_contrasena_y_no_la_contrasena(
-    alta: dict[str, MagicMock],
-) -> None:
-    from shared.auth_core import verify_password
-
-    alta["registrar"].return_value = ("created", 7)
-
-    ev.process_registration(_CORREO, _CLAVE, None)
-
-    password_hash = alta["registrar"].call_args.kwargs["password_hash"]
-    assert password_hash != _CLAVE
-    assert verify_password(_CLAVE, password_hash)
-
-
-def test_alta_que_reemplaza_una_sin_verificar_manda_enlace_nuevo(
-    alta: dict[str, MagicMock],
-) -> None:
-    alta["registrar"].return_value = ("replaced", 7)
-
-    ev.process_registration(_CORREO, _CLAVE, None)
-
-    alta["verificar"].assert_called_once()
     alta["crear_reset"].assert_not_called()
+    assert _CORREO not in repr(alta["auditar"].call_args)
 
 
 def test_alta_sobre_cuenta_verificada_manda_reset_de_30_minutos(
@@ -202,7 +149,7 @@ def test_alta_sobre_cuenta_verificada_manda_reset_de_30_minutos(
     user_id, guardado, expires_at = alta["crear_reset"].call_args.args
     correo, raw = alta["ya_tienes"].call_args.args
     assert (user_id, correo) == (7, _CORREO)
-    assert hashlib.sha256(raw.encode("utf-8")).hexdigest() == guardado
+    assert _sha256(raw) == guardado
     assert datetime.fromisoformat(expires_at) <= antes + timedelta(minutes=30, seconds=5)
     alta["verificar"].assert_not_called()
 
@@ -227,17 +174,9 @@ def test_alta_sobre_cuenta_desactivada_no_manda_nada_y_audita_fallo(
 
     alta["verificar"].assert_not_called()
     alta["ya_tienes"].assert_not_called()
-    auditoria: dict[str, Any] = alta["auditar"].call_args.kwargs
+    auditoria = alta["auditar"].call_args.kwargs
     assert auditoria["outcome"] == "failure"
     assert auditoria["detail"] == {"estado": "deactivated"}
-
-
-def test_la_auditoria_del_alta_no_lleva_el_correo(alta: dict[str, MagicMock]) -> None:
-    alta["registrar"].return_value = ("created", 7)
-
-    ev.process_registration(_CORREO, _CLAVE, None)
-
-    assert _CORREO not in repr(alta["auditar"].call_args)
 
 
 def test_un_fallo_de_la_bd_no_escapa_de_la_tarea(alta: dict[str, MagicMock]) -> None:
@@ -248,57 +187,29 @@ def test_un_fallo_de_la_bd_no_escapa_de_la_tarea(alta: dict[str, MagicMock]) -> 
     alta["verificar"].assert_not_called()
 
 
-# ── Contra Postgres ─────────────────────────────────────────────────────────
-
-
-def _verificar_alta(buzon: MagicMock) -> str:
+def _token_del_alta(buzon: MagicMock) -> str:
     """Hace el alta y devuelve el token bruto que llegó por correo."""
     ev.process_registration(_CORREO, _CLAVE, None)
-    texto = buzon.call_args.kwargs["texto"]
+    texto: str = buzon.call_args.kwargs["texto"]
     return texto.split("#token=", 1)[1].split()[0]
 
 
-def test_la_bd_guarda_el_hash_y_no_el_token(
-    tmp_db: tuple[ModuleType, Path], buzon: MagicMock
-) -> None:
-    db_mod, _ = tmp_db
+def test_la_bd_guarda_el_hash_y_el_enlace_vale_una_vez(db: ModuleType, buzon: MagicMock) -> None:
+    digest = _sha256(_token_del_alta(buzon))
 
-    raw = _verificar_alta(buzon)
+    with db.connect_read() as c:
+        guardados = c.execute("SELECT token_hash FROM email_verification_tokens").fetchall()
+    assert [f[0] for f in guardados] == [digest]
 
-    with db_mod.connect_read() as c:
-        guardados = [
-            str(f[0])
-            for f in c.execute("SELECT token_hash FROM email_verification_tokens").fetchall()
-        ]
-    assert guardados == [hashlib.sha256(raw.encode("utf-8")).hexdigest()]
+    assert consume_verification_token(digest, "hash-elegido") is not None
+    assert consume_verification_token(digest, "hash-de-otro") is None
 
 
-def test_un_enlace_caducado_no_verifica_la_cuenta(
-    tmp_db: tuple[ModuleType, Path], buzon: MagicMock
-) -> None:
-    from db.email_verification import consume_verification_token
-
-    db_mod, _ = tmp_db
-    raw = _verificar_alta(buzon)
-    with db_mod.connect() as c:
+def test_un_enlace_caducado_no_verifica_la_cuenta(db: ModuleType, buzon: MagicMock) -> None:
+    raw = _token_del_alta(buzon)
+    with db.connect() as c:
         c.execute("UPDATE email_verification_tokens SET expires_at = NOW() - interval '1 minute'")
 
     assert consume_verification_token(ev.token_hash(raw), "hash-elegido") is None
-    with db_mod.connect_read() as c:
-        fila = c.execute("SELECT email_verified_at FROM users").fetchone()
-    assert fila is not None and fila[0] is None
-
-
-def test_un_enlace_ya_usado_no_vuelve_a_valer(
-    tmp_db: tuple[ModuleType, Path], buzon: MagicMock
-) -> None:
-    from db.email_verification import consume_verification_token
-
-    raw = _verificar_alta(buzon)
-    digest = ev.token_hash(raw)
-
-    primero = consume_verification_token(digest, "hash-elegido")
-    segundo = consume_verification_token(digest, "hash-de-otro")
-
-    assert primero is not None
-    assert segundo is None
+    with db.connect_read() as c:
+        assert c.execute("SELECT email_verified_at FROM users").fetchone()[0] is None

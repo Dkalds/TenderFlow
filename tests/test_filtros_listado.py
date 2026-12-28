@@ -1,275 +1,147 @@
-"""F1.1 — los ocho filtros que faltaban en el listado.
+"""Los filtros del listado de licitaciones, por offset, por cursor y con texto libre.
 
-Dos clases de test, y la segunda es la que importa:
-
-- :class:`TestClausulas` comprueba el SQL que se genera, sin BD. Barato y
-  suficiente para las reglas que se pueden leer (prefijo en el CPV, códigos
-  normalizados, NULL fuera del rango de importe).
-- :class:`TestParidad` compara **listado por offset, cursor y rama FTS** con
-  los mismos filtros. Es el criterio de aceptación del plan y el que protege
-  contra la avería real: `list_cursor` tenía sus propias cláusulas y comparaba
-  `tecnologia` por igualdad cuando la columna guarda un CSV, así que el
-  endpoint «recomendado para datasets grandes» enseñaba un universo distinto
-  del que decía sustituir. Necesita Postgres.
+Los tres caminos tienen que devolver el mismo universo con los mismos filtros:
+``list_cursor`` tuvo sus propias cláusulas y enseñaba otro que el listado al que
+decía sustituir, y la rama FTS reescribe el WHERE en SQL crudo.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 import pytest
-from sqlalchemy import and_, select
+from sqlalchemy import select
 
 from db.models import compile_query, licitaciones
 from db.repositories.licitaciones import LicitacionRepository
 from db.repositories.licitaciones.filtros import _codigo_en
 from db.sql_fragments import normaliza_codigo
 from shared.dto import FiltrosLicitacion
+from tests.analitica_comun import dia, sembrar
 
 _repo = LicitacionRepository()
 
 
-def _sql(**filtros: Any) -> str:
-    """El WHERE que produce `_base_filters`, como texto, para poder afirmar."""
-    clauses = _repo._base_filters(FiltrosLicitacion(**filtros))
-    stmt = select(licitaciones.c.id_externo).where(and_(*clauses))
-    sql, _params = compile_query(stmt)
-    return sql
+@pytest.mark.parametrize(
+    ("codigo", "normalizado"),
+    [
+        ("01", "1"),
+        (" 009 ", "9"),
+        ("ABC", "ABC"),
+        # `ltrim('0','0')` deja cadena vacía, que no es ningún código.
+        ("0", "0"),
+        ("000", "0"),
+    ],
+)
+def test_normaliza_codigo(codigo: str, normalizado: str) -> None:
+    assert normaliza_codigo(codigo) == normalizado
 
 
-class TestNormalizacionDeCodigos:
-    def test_quita_ceros_a_la_izquierda(self) -> None:
-        assert normaliza_codigo("01") == "1"
-        assert normaliza_codigo(" 009 ") == "9"
-
-    def test_deja_los_no_numericos_como_estan(self) -> None:
-        assert normaliza_codigo("ABC") == "ABC"
-
-    def test_el_cero_sobrevive(self) -> None:
-        """`ltrim('0','0')` deja cadena vacía, que no es ningún código."""
-        assert normaliza_codigo("0") == "0"
-        assert normaliza_codigo("000") == "0"
-
-    def test_lista_vacia_no_filtra_nada(self) -> None:
-        """Un multi-valor con sólo espacios no puede vaciar el listado."""
-        sql, _ = compile_query(
-            select(licitaciones.c.id_externo).where(
-                _codigo_en(licitaciones.c.procedimiento, ["", "  "])
-            )
+def test_una_lista_de_codigos_vacia_no_filtra_nada() -> None:
+    """Un multi-valor con solo espacios no puede vaciar el listado."""
+    sql, _ = compile_query(
+        select(licitaciones.c.id_externo).where(
+            _codigo_en(licitaciones.c.procedimiento, ["", "  "])
         )
-        assert "1=1" in sql
-
-
-class TestClausulas:
-    def test_sin_filtros_nuevos_el_where_no_cambia(self) -> None:
-        """Todos son aditivos: el listado de siempre sigue igual."""
-        antes = _sql()
-        despues = _sql(
-            importe_min=None,
-            importe_max=None,
-            cpv=None,
-            organo=None,
-            provincia=None,
-            procedimiento=None,
-            tramitacion=None,
-            tipo_contrato=None,
-            dias_restantes_max=None,
-        )
-        assert antes == despues
-
-    def test_importe_acota_por_los_dos_lados(self) -> None:
-        sql = _sql(importe_min=100_000, importe_max=500_000)
-        assert "importe >=" in sql
-        assert "importe <=" in sql
-
-    def test_cpv_es_prefijo_y_no_igualdad(self) -> None:
-        """`72` tiene que traer los servicios de TI enteros."""
-        sql = _sql(cpv="72")
-        assert "LIKE" in sql.upper()
-        assert "cpv =" not in sql
-
-    def test_cpv_multivalor(self) -> None:
-        sql = _sql(cpv="72,48")
-        assert sql.upper().count("LIKE") >= 2
-
-    def test_organo_pliega_acentos(self) -> None:
-        """«Cataluña» y «Cataluna» no pueden ser dos órganos distintos."""
-        sql = _sql(organo="Ayuntamiento de Alcalá")
-        assert "translate" in sql.lower()
-
-    def test_procedimiento_compara_normalizado_en_los_dos_lados(self) -> None:
-        """Sin el `ltrim` en SQL, las filas guardadas como `01` se pierden."""
-        sql = _sql(procedimiento="1")
-        assert "ltrim" in sql.lower()
-
-    def test_dias_restantes_excluye_terminales(self) -> None:
-        """Un adjudicado con fecha límite futura no «vence en 5 días»."""
-        sql = _sql(dias_restantes_max=5)
-        assert "estado" in sql
-        assert "fecha_limite" in sql
-
-    def test_dias_restantes_pone_suelo_en_hoy(self) -> None:
-        """«Vence en 30 días» no puede incluir lo que venció ayer."""
-        sql = _sql(dias_restantes_max=30)
-        assert sql.count("fecha_limite") >= 2
-
-
-@pytest.mark.usefixtures("tmp_db")
-class TestParidad:
-    """El mismo filtro devuelve el mismo universo en las tres rutas."""
-
-    @staticmethod
-    def _sembrar(conn: Any) -> None:
-        base = datetime.now(UTC)
-        filas = [
-            # (id, titulo, importe, cpv, organo, provincia, proc, tram, tipo, dias)
-            (
-                "E1",
-                "Mantenimiento SAP",
-                250_000.0,
-                "72220000",
-                "Ayuntamiento de Alcalá",
-                "Madrid",
-                "1",
-                "1",
-                "2",
-                10,
-            ),
-            (
-                "E2",
-                "Licencias SAP y soporte",
-                900_000.0,
-                "48000000",
-                "Diputación de Cádiz",
-                "Cádiz",
-                "9",
-                "2",
-                # Como lo escribe la PSCP: el texto, no el código «2».
-                "Serveis",
-                40,
-            ),
-            (
-                "E3",
-                "Obra menor",
-                50_000.0,
-                "45000000",
-                "Ayuntamiento de Alcalá",
-                "Madrid",
-                "01",
-                "1",
-                "3",
-                90,
-            ),
-        ]
-        for id_ext, titulo, importe, cpv, organo, prov, proc, tram, tipo, dias in filas:
-            conn.execute(
-                # `fecha_extraccion` es NOT NULL desde el baseline y no tiene
-                # DEFAULT: sin ella el INSERT revienta y los 18 casos de esta
-                # clase mueren en el setup, no en el assert.
-                "INSERT INTO licitaciones (id_externo, titulo, importe, cpv, "
-                "organo_contratacion, provincia, procedimiento, tramitacion, "
-                "tipo_contrato, tecnologia, estado, fecha_publicacion, fecha_limite, "
-                "fecha_extraccion) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                (
-                    id_ext,
-                    titulo,
-                    importe,
-                    cpv,
-                    organo,
-                    prov,
-                    proc,
-                    tram,
-                    tipo,
-                    "SAP",
-                    "PUB",
-                    (base - timedelta(days=5)).date().isoformat(),
-                    (base + timedelta(days=dias)).date().isoformat(),
-                    base.isoformat(),
-                ),
-            )
-
-    @pytest.fixture(autouse=True)
-    def _datos(self, tmp_db: tuple[ModuleType, Path]) -> None:
-        from db.database import connect
-
-        with connect() as c:
-            self._sembrar(c)
-
-    @staticmethod
-    def _ids_offset(**filtros: Any) -> set[str]:
-        items, _total = _repo.list_paginated(FiltrosLicitacion(**filtros), limit=200)
-        return {str(i["id_externo"]) for i in items}
-
-    @staticmethod
-    def _ids_cursor(**filtros: Any) -> set[str]:
-        return {
-            str(i["id_externo"]) for i in _repo.list_cursor(FiltrosLicitacion(**filtros), limit=200)
-        }
-
-    @pytest.mark.parametrize(
-        "filtros",
-        [
-            {},
-            {"importe_min": 100_000},
-            {"importe_max": 100_000},
-            {"importe_min": 100_000, "importe_max": 500_000},
-            {"cpv": "72"},
-            {"cpv": "72,48"},
-            {"organo": "alcala"},
-            {"provincia": "Madrid"},
-            {"procedimiento": "1"},
-            {"tramitacion": "2"},
-            {"tipo_contrato": "2"},
-            {"dias_restantes_max": 30},
-            {"cpv": "72", "importe_min": 100_000, "procedimiento": "1"},
-        ],
     )
-    def test_offset_y_cursor_devuelven_lo_mismo(self, filtros: dict[str, Any]) -> None:
-        assert self._ids_offset(**filtros) == self._ids_cursor(**filtros)
+    assert "1=1" in sql
 
-    def test_el_texto_libre_no_descarta_los_filtros(self) -> None:
-        """La rama FTS reescribe el WHERE en SQL crudo: si se queda atrás,
-        escribir en la caja de búsqueda anula los filtros en silencio."""
-        con_texto = self._ids_offset(q="SAP", importe_min=500_000)
-        assert con_texto == {"E2"}
 
-    def test_el_prefijo_de_cpv_no_es_igualdad(self) -> None:
-        assert self._ids_offset(cpv="722") == {"E1"}
+@pytest.fixture()
+def corpus(db: ModuleType) -> None:
+    alcala = {"organo_contratacion": "Ayuntamiento de Alcalá", "provincia": "Madrid"}
+    sembrar(
+        {
+            **alcala,
+            "id_externo": "E1",
+            "titulo": "Mantenimiento SAP",
+            "importe": 250_000.0,
+            "cpv": "72220000",
+            "procedimiento": "1",
+            "tramitacion": "1",
+            "tipo_contrato": "2",
+            "fecha_limite": dia(10),
+        },
+        {
+            "id_externo": "E2",
+            "titulo": "Licencias SAP y soporte",
+            "importe": 900_000.0,
+            "cpv": "48000000",
+            "organo_contratacion": "Diputación de Cádiz",
+            "provincia": "Cádiz",
+            "procedimiento": "9",
+            "tramitacion": "2",
+            # Como lo escribe la PSCP: el texto, no el código «2».
+            "tipo_contrato": "Serveis",
+            "fecha_limite": dia(40),
+        },
+        {
+            **alcala,
+            "id_externo": "E3",
+            "titulo": "Obra menor",
+            "importe": 50_000.0,
+            "cpv": "45000000",
+            "procedimiento": "01",
+            "tramitacion": "1",
+            "tipo_contrato": "3",
+            "fecha_limite": dia(90),
+        },
+        {"id_externo": "SIN-IMPORTE", "titulo": "Sin importe"},
+        {"id_externo": "VENCIDA", "titulo": "Cerró ayer", "fecha_limite": dia(-1)},
+        {"id_externo": "ADJ", "titulo": "Terminal", "fecha_limite": dia(10), "estado": "ADJ"},
+        tecnologia="SAP",
+        fecha_publicacion=dia(-5),
+        estado="PUB",
+    )
 
-    def test_el_codigo_con_cero_a_la_izquierda_casa(self) -> None:
-        """E3 está guardado como `01`; pedir `1` tiene que traerlo."""
-        assert "E3" in self._ids_offset(procedimiento="1")
 
-    def test_el_tipo_de_contrato_casa_con_el_texto_de_la_fuente(self) -> None:
-        """E2 dice «Serveis» y E1 «2»: los dos son servicios, en las tres rutas."""
-        assert self._ids_offset(tipo_contrato="2") == {"E1", "E2"}
-        assert self._ids_cursor(tipo_contrato="2") == {"E1", "E2"}
-        con_texto, _ = _repo.list_paginated(
-            FiltrosLicitacion(q="SAP", tipo_contrato="2"), limit=200
-        )
-        assert {str(i["id_externo"]) for i in con_texto} == {"E1", "E2"}
-        assert self._ids_offset(tipo_contrato="3") == {"E3"}
+def _ids(filas: list[Any]) -> set[str]:
+    return {str(f["id_externo"]) for f in filas}
 
-    def test_importe_nulo_queda_fuera_del_rango(self) -> None:
-        from db.database import connect
 
-        with connect() as c:
-            c.execute(
-                # Mismo motivo que en `_sembrar`: `fecha_extraccion` es NOT NULL.
-                "INSERT INTO licitaciones (id_externo, titulo, tecnologia, estado, "
-                "fecha_publicacion, fecha_extraccion) VALUES (%s, %s, %s, %s, %s, %s)",
-                ("E4", "Sin importe", "SAP", "PUB", "2026-09-01", "2026-09-01"),
-            )
-        assert "E4" not in self._ids_offset(importe_min=0)
-        assert "E4" in self._ids_offset()
+@pytest.mark.parametrize(
+    ("filtros", "esperados"),
+    [
+        ({}, {"E1", "E2", "E3", "SIN-IMPORTE", "VENCIDA", "ADJ"}),
+        # Un importe nulo queda fuera de cualquier rango.
+        ({"importe_min": 0}, {"E1", "E2", "E3"}),
+        ({"importe_min": 100_000}, {"E1", "E2"}),
+        ({"importe_max": 100_000}, {"E3"}),
+        ({"importe_min": 100_000, "importe_max": 500_000}, {"E1"}),
+        # El CPV es un prefijo, no una igualdad, y admite varios.
+        ({"cpv": "72"}, {"E1"}),
+        ({"cpv": "722"}, {"E1"}),
+        ({"cpv": "72,48"}, {"E1", "E2"}),
+        # El plegado de tildes va en los dos lados.
+        ({"organo": "alcala"}, {"E1", "E3"}),
+        ({"organo": "ALCALÁ"}, {"E1", "E3"}),
+        ({"provincia": "Madrid"}, {"E1", "E3"}),
+        # E3 está guardado como `01`.
+        ({"procedimiento": "1"}, {"E1", "E3"}),
+        ({"tramitacion": "2"}, {"E2"}),
+        # E2 dice «Serveis» y E1 «2»: los dos son servicios.
+        ({"tipo_contrato": "2"}, {"E1", "E2"}),
+        ({"tipo_contrato": "3"}, {"E3"}),
+        # Ni lo que ya venció ni lo adjudicado «vence en 30 días».
+        ({"dias_restantes_max": 30}, {"E1"}),
+        ({"cpv": "72", "importe_min": 100_000, "procedimiento": "1"}, {"E1"}),
+    ],
+)
+def test_offset_y_cursor_devuelven_lo_mismo(
+    corpus: None, filtros: dict[str, Any], esperados: set[str]
+) -> None:
+    dto = FiltrosLicitacion(**filtros)
+    assert _ids(_repo.list_paginated(dto, limit=200)[0]) == esperados
+    assert _ids(_repo.list_cursor(dto, limit=200)) == esperados
 
-    def test_dias_restantes_no_trae_los_terminales(self) -> None:
-        from db.database import connect
 
-        with connect() as c:
-            c.execute("UPDATE licitaciones SET estado = 'ADJ' WHERE id_externo = 'E1'")
-        assert "E1" not in self._ids_offset(dias_restantes_max=30)
+@pytest.mark.parametrize(
+    ("filtros", "esperados"),
+    [({"importe_min": 500_000}, {"E2"}), ({"tipo_contrato": "2"}, {"E1", "E2"})],
+)
+def test_el_texto_libre_no_descarta_los_filtros(
+    corpus: None, filtros: dict[str, Any], esperados: set[str]
+) -> None:
+    filas, _total = _repo.list_paginated(FiltrosLicitacion(q="SAP", **filtros), limit=200)
+    assert _ids(filas) == esperados

@@ -1,23 +1,14 @@
 """Filtros de corpus de ``/ask``: el mismo contrato que ``/search/semantic``, sin BD.
 
-El Investigador manda **un solo** objeto de filtros a sus dos modos
-(``web/src/app/(dashboard)/investigador/_hooks/use-investigador.ts``): ``ccaa``
-y ``tecnologia`` como listas, más ``fecha_desde``/``fecha_hasta``. La búsqueda
-lo aceptaba; ``AskRequest`` declaraba ``ccaa``/``tecnologia`` como ``str |
-None`` —con una CCAA o una tecnología marcadas, preguntar daba 422— y no tenía
-fechas, así que el rango del chip se ignoraba en silencio.
-
-Aquí se fija el contrato y que los cuatro filtros lleguen, iguales, a la búsqueda
-del Investigador, que es el único camino del retrieval. Que el SQL resultante sea válido y
-acote de verdad —también el lado vectorial de la fusión— lo prueban
-``tests/test_search_backend_hybrid.py`` (texto) y
-``tests/test_search_semantic_hybrid.py`` (Postgres).
+Que el SQL resultante sea válido y acote de verdad lo prueban
+``tests/test_search_backend_hybrid.py`` y ``tests/test_search_semantic_hybrid.py``.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from pydantic import ValidationError
@@ -25,7 +16,9 @@ from pydantic import ValidationError
 from api.routes.ask import AskRequest, _prepare_ask_context
 from api.routes.search import SemanticSearchRequest
 from db.repositories.base import ambito_busqueda_sql
-from db.sql_fragments import tecnologia_en_csv_sql
+from db.sql_fragments import columna_nucleo_sql, fecha_valida_sql, tecnologia_en_csv_sql
+from services.investigador.busqueda import Resultado
+from services.licitaciones import search_for_ask
 
 #: Lo que manda el Investigador con los filtros globales activos.
 _FILTROS: dict[str, Any] = {
@@ -37,38 +30,20 @@ _FILTROS: dict[str, Any] = {
 
 
 class TestContrato:
-    def test_acepta_los_filtros_que_manda_el_investigador(self):
-        req = AskRequest.model_validate({"question": "soporte sap", **_FILTROS})
-
-        assert req.ccaa == ["Galicia", "Madrid"]
-        assert req.tecnologia == ["SAP"]
-        assert req.fecha_desde == "2026-01-01"
-        assert req.fecha_hasta == "2026-06-30"
-
     def test_el_mismo_cuerpo_vale_para_buscar_y_para_preguntar(self):
         """Un solo objeto de filtros para los dos modos de la pantalla."""
         busqueda = SemanticSearchRequest.model_validate({"q": "soporte sap", **_FILTROS})
         pregunta = AskRequest.model_validate({"question": "soporte sap", **_FILTROS})
 
-        for campo in _FILTROS:
-            assert getattr(pregunta, campo) == getattr(busqueda, campo), campo
-
-    def test_sin_filtros_no_acota_nada(self):
-        req = AskRequest(question="soporte sap")
-
-        assert req.ccaa == []
-        assert req.tecnologia == []
-        assert req.fecha_desde is None
-        assert req.fecha_hasta is None
+        assert pregunta.model_dump(include=set(_FILTROS)) == _FILTROS
+        assert busqueda.model_dump(include=set(_FILTROS)) == _FILTROS
 
     @pytest.mark.parametrize(
         ("bruto", "esperado"),
         [("SAP", ["SAP"]), ("SAP, ORACLE", ["SAP", "ORACLE"]), (None, [])],
     )
     def test_la_forma_anterior_del_contrato_sigue_valiendo(self, bruto, esperado):
-        """El OpenAPI publicaba ``str | None``: un cliente con API key que manda
-        una cadena (o ``null``) no puede empezar a recibir 422. La cadena se lee
-        como CSV, la codificación multi-valor del resto de la API."""
+        """El OpenAPI publicó ``str | None``: esos clientes no pueden recibir ahora un 422."""
         req = AskRequest.model_validate(
             {"question": "soporte sap", "ccaa": bruto, "tecnologia": bruto}
         )
@@ -76,54 +51,59 @@ class TestContrato:
         assert req.ccaa == esperado
         assert req.tecnologia == esperado
 
-    def test_un_tipo_que_no_es_texto_sigue_siendo_invalido(self):
+    @pytest.mark.parametrize("filtro", [{"tecnologia": 5}, {"ccaa": [{"x": 1}]}])
+    def test_un_tipo_que_no_es_texto_sigue_siendo_invalido(self, filtro):
         with pytest.raises(ValidationError):
-            AskRequest.model_validate({"question": "soporte sap", "tecnologia": 5})
-        with pytest.raises(ValidationError):
-            AskRequest.model_validate({"question": "soporte sap", "ccaa": [{"x": 1}]})
+            AskRequest.model_validate({"question": "soporte sap", **filtro})
 
 
 class TestLosFiltrosLleganAlRetrieval:
-    def test_el_modo_general_pasa_los_cuatro_filtros(self):
-        req = AskRequest.model_validate({"question": "soporte sap", **_FILTROS})
-
-        with patch("services.licitaciones.search_for_ask", return_value=[]) as buscar:
-            _prepare_ask_context(req)
-
-        args, kwargs = buscar.call_args
-        assert args == ("soporte sap", req.top_k)
-        assert kwargs == {**_FILTROS, "interpretar": True, "omitir": [], "semantica": False}
-
-    def test_la_flag_de_significado_llega_al_retrieval(self):
-        """La misma flag que la lista: si la tiene quien pregunta, el asistente
-        también busca por significado."""
-        req = AskRequest(question="soporte sap")
-
-        with patch("services.licitaciones.search_for_ask", return_value=[]) as buscar:
-            _prepare_ask_context(req, True)
-
-        assert buscar.call_args.kwargs["semantica"] is True
-
-    def test_interpretar_false_llega_al_retrieval(self):
-        """«Buscar el texto tal cual» vale también para el contexto del asistente."""
-        req = AskRequest.model_validate({"question": "soporte sap en Madrid", "interpretar": False})
-
-        with patch("services.licitaciones.search_for_ask", return_value=[]) as buscar:
-            _prepare_ask_context(req)
-
-        assert buscar.call_args.kwargs["interpretar"] is False
-
-    def test_responde_la_busqueda_del_investigador_con_su_flag(self):
-        """Un solo camino: ``buscar``, con los filtros entendidos y la flag de
-        significado de quien pregunta. Antes, con ``RAG_HYBRID_ENABLED``, la
-        fusión sustituía al texto y la frase no se interpretaba."""
-        from services.investigador.busqueda import Resultado
-        from services.licitaciones import search_for_ask
-
+    @pytest.fixture()
+    def buscar(self) -> Iterator[MagicMock]:
         with patch(
             "services.investigador.busqueda.buscar", return_value=Resultado([], "fts")
-        ) as buscar:
-            assert search_for_ask("soporte sap", 5, **_FILTROS, semantica=True) == []
+        ) as doble:
+            yield doble
+
+    @pytest.mark.parametrize(
+        ("cuerpo", "semantica", "cambia"),
+        [
+            (_FILTROS, False, _FILTROS),
+            # La misma flag que la lista: el asistente también busca por significado.
+            ({}, True, {"semantica": True}),
+            # «Buscar el texto tal cual» vale también para el contexto del asistente.
+            ({"interpretar": False}, False, {"interpretar": False}),
+        ],
+        ids=["filtros", "semantica", "sin interpretar"],
+    )
+    def test_el_modo_general_pasa_lo_pedido(self, cuerpo, semantica, cambia):
+        req = AskRequest.model_validate({"question": "soporte sap", **cuerpo})
+
+        with patch("services.licitaciones.search_for_ask", return_value=[]) as buscar:
+            docs, mode, _declarados, fallida = _prepare_ask_context(req, semantica)
+
+        por_defecto = {
+            "ccaa": [],
+            "tecnologia": [],
+            "fecha_desde": None,
+            "fecha_hasta": None,
+            "interpretar": True,
+            "omitir": [],
+            "semantica": False,
+        }
+        buscar.assert_called_once_with("soporte sap", req.top_k, **(por_defecto | cambia))
+        assert (docs, mode, fallida) == ([], "general", False)
+
+    def test_un_fallo_de_la_busqueda_se_declara(self):
+        """Que la búsqueda falle no es lo mismo que no encontrar nada."""
+        req = AskRequest(question="soporte sap")
+        with patch("services.licitaciones.search_for_ask", side_effect=RuntimeError("bd caída")):
+            docs, mode, _declarados, fallida = _prepare_ask_context(req)
+
+        assert (docs, mode, fallida) == ([], "general", True)
+
+    def test_responde_la_busqueda_del_investigador_con_su_flag(self, buscar):
+        assert search_for_ask("soporte sap", 5, **_FILTROS, semantica=True) == []
 
         consulta, ambito, top_k = buscar.call_args.args
         assert top_k == 5
@@ -133,94 +113,64 @@ class TestLosFiltrosLleganAlRetrieval:
         assert (ambito.fecha_desde, ambito.fecha_hasta) == ("2026-01-01", "2026-06-30")
         assert buscar.call_args.kwargs == {"semantica": True}
 
-    def test_un_fallo_de_la_busqueda_se_propaga(self):
-        """Sin red de LIKE: ``/ask`` tiene que poder distinguir «falló» de «no
-        hay nada» (``_RecuperacionFallida``)."""
-        from services.licitaciones import search_for_ask
+    def test_el_motor_de_texto_recibe_la_pregunta_entendida(self, buscar):
+        """Los filtros que dice la pregunta acotan el contexto, y los explícitos mandan."""
+        search_for_ask("soporte SAP abiertas en Andalucía", 5, ccaa=None, tecnologia="SAP, ORACLE")
 
-        with (
-            patch("services.investigador.busqueda.buscar", side_effect=RuntimeError("bd")),
-            pytest.raises(RuntimeError),
-        ):
-            search_for_ask("soporte sap", 5)
-
-    def test_el_motor_de_texto_recibe_la_pregunta_entendida(self):
-        """Los filtros que dice la pregunta acotan el contexto del asistente
-        igual que la lista de resultados, y los explícitos mandan."""
-        from services.investigador.busqueda import Resultado
-        from services.licitaciones import search_for_ask
-
-        with patch(
-            "services.investigador.busqueda.buscar", return_value=Resultado([], "fts")
-        ) as buscar:
-            search_for_ask(
-                "soporte SAP abiertas en Andalucía", 5, ccaa=None, tecnologia="SAP, ORACLE"
-            )
-
-        consulta, ambito, top_k = buscar.call_args.args
-        assert top_k == 5
+        consulta, ambito, _top_k = buscar.call_args.args
         assert consulta.terminos == ("soporte", "sap")
         assert ambito.ccaa_del_texto == ("Andalucía",)
         assert ambito.tecnologia == ("SAP", "ORACLE")
         assert ambito.solo_abiertas is True
 
+    def test_un_fallo_de_la_busqueda_se_propaga(self, buscar):
+        """Sin red de LIKE: ``/ask`` tiene que poder distinguir «falló» de «no hay nada»."""
+        buscar.side_effect = RuntimeError("bd")
+        with pytest.raises(RuntimeError):
+            search_for_ask("soporte sap", 5)
+
+
+_LIMITE = columna_nucleo_sql("fecha_limite", "l")
+#: «ERP,SAP» también es SAP: el código se busca en el CSV, nunca por igualdad.
+_DOS_TECNOLOGIAS = ([tecnologia_en_csv_sql("l.tecnologia", n=2)], ["SAP", "ORACLE"])
+
 
 class TestAmbitoBusquedaSql:
     """Las cláusulas del ámbito, las mismas para el texto y para la fusión."""
 
-    def test_sin_filtros_no_anade_nada(self):
-        assert ambito_busqueda_sql("l") == ([], [])
-
-    def test_una_lista_y_un_csv_son_el_mismo_filtro(self):
-        assert ambito_busqueda_sql("l", tecnologia=["SAP", "ORACLE"]) == ambito_busqueda_sql(
-            "l", tecnologia="SAP, ORACLE"
-        )
-        assert ambito_busqueda_sql("l", ccaa=["Galicia"]) == ambito_busqueda_sql(
-            "l", ccaa="Galicia"
-        )
-
-    def test_una_ccaa_es_igualdad_y_varias_un_in(self):
-        assert ambito_busqueda_sql("l", ccaa=["Madrid"]) == (["l.ccaa = %s"], ["Madrid"])
-        assert ambito_busqueda_sql("l", ccaa=["Galicia", "Madrid"]) == (
-            ["l.ccaa IN (%s, %s)"],
-            ["Galicia", "Madrid"],
-        )
-
-    def test_la_tecnologia_se_busca_en_el_csv_de_la_fila(self):
-        """«ERP,SAP» también es SAP: nunca igualdad contra la columna."""
-        assert ambito_busqueda_sql("l", tecnologia=["SAP", "ORACLE"]) == (
-            [tecnologia_en_csv_sql("l.tecnologia", n=2)],
-            ["SAP", "ORACLE"],
-        )
-
-    def test_los_valores_en_blanco_no_filtran(self):
-        """Un ``""`` colado sería un filtro que no casa con nada: respuesta sin
-        contexto y sin error."""
-        assert ambito_busqueda_sql("l", ccaa=["", "  "], tecnologia=" , ") == ([], [])
-        assert ambito_busqueda_sql("l", ccaa=[" Madrid "]) == (["l.ccaa = %s"], ["Madrid"])
-
-    def test_las_fechas_acotan_la_publicacion(self):
-        assert ambito_busqueda_sql("l", fecha_desde="2026-01-01", fecha_hasta="2026-06-30") == (
-            ["l.fecha_publicacion >= %s", "l.fecha_publicacion <= %s"],
-            ["2026-01-01", "2026-06-30"],
-        )
-
-    def test_una_fecha_mal_formada_se_ignora_como_en_la_busqueda(self):
-        """Mismo criterio que el ámbito de ``/search/semantic``."""
-        assert ambito_busqueda_sql("l", fecha_desde="ayer", fecha_hasta="2026-13") == ([], [])
-
-    def test_el_plazo_acota_fecha_limite_con_techo_exclusivo(self):
-        """``fecha_limite`` lleva la hora: el día pedido entra entero."""
-        from db.sql_fragments import columna_nucleo_sql, fecha_valida_sql
-
-        limite = columna_nucleo_sql("fecha_limite", "l")
-        assert ambito_busqueda_sql("l", cierre_desde="2026-10-09", cierre_hasta="2026-10-11") == (
-            [fecha_valida_sql("fecha_limite", "l"), f"{limite} >= %s", f"{limite} < %s"],
-            ["2026-10-09", "2026-10-12"],
-        )
-
-    def test_un_plazo_imposible_o_mal_formado_no_filtra(self):
-        assert ambito_busqueda_sql("l", cierre_desde="hoy", cierre_hasta="2026-02-31") == ([], [])
+    @pytest.mark.parametrize(
+        ("filtros", "esperado"),
+        [
+            ({}, ([], [])),
+            ({"ccaa": ["Madrid"]}, (["l.ccaa = %s"], ["Madrid"])),
+            ({"ccaa": "Madrid"}, (["l.ccaa = %s"], ["Madrid"])),
+            ({"ccaa": [" Madrid "]}, (["l.ccaa = %s"], ["Madrid"])),
+            ({"ccaa": ["Galicia", "Madrid"]}, (["l.ccaa IN (%s, %s)"], ["Galicia", "Madrid"])),
+            ({"tecnologia": ["SAP", "ORACLE"]}, _DOS_TECNOLOGIAS),
+            ({"tecnologia": "SAP, ORACLE"}, _DOS_TECNOLOGIAS),
+            # Un "" colado sería un filtro que no casa con nada.
+            ({"ccaa": ["", "  "], "tecnologia": " , "}, ([], [])),
+            (
+                {"fecha_desde": "2026-01-01", "fecha_hasta": "2026-06-30"},
+                (
+                    ["l.fecha_publicacion >= %s", "l.fecha_publicacion <= %s"],
+                    ["2026-01-01", "2026-06-30"],
+                ),
+            ),
+            ({"fecha_desde": "ayer", "fecha_hasta": "2026-13"}, ([], [])),
+            # `fecha_limite` lleva la hora: con techo exclusivo, el día pedido entra entero.
+            (
+                {"cierre_desde": "2026-10-09", "cierre_hasta": "2026-10-11"},
+                (
+                    [fecha_valida_sql("fecha_limite", "l"), f"{_LIMITE} >= %s", f"{_LIMITE} < %s"],
+                    ["2026-10-09", "2026-10-12"],
+                ),
+            ),
+            ({"cierre_desde": "hoy", "cierre_hasta": "2026-02-31"}, ([], [])),
+        ],
+    )
+    def test_clausulas_y_parametros(self, filtros, esperado):
+        assert ambito_busqueda_sql("l", **filtros) == esperado
 
     def test_el_procedimiento_compara_codigos_sin_ceros(self):
         """La fuente publica ``01`` y ``1`` para lo mismo, como en el listado."""
@@ -243,23 +193,3 @@ class TestAmbitoBusquedaSql:
 
         assert params == ["Madrid", "SAP", "2026-01-01", "2026-10-09", "6"]
         assert sum(c.count("%s") for c in clausulas) == len(params)
-
-
-class TestRecuperacionFallida:
-    """Que la búsqueda falle no es lo mismo que no encontrar nada."""
-
-    def test_un_fallo_de_la_busqueda_se_declara(self):
-        req = AskRequest.model_validate({"question": "soporte sap"})
-        with patch("services.licitaciones.search_for_ask", side_effect=RuntimeError("bd caída")):
-            docs, mode, _declarados, fallida = _prepare_ask_context(req)
-
-        assert docs == [] and mode == "general"
-        assert fallida is True
-
-    def test_no_encontrar_nada_no_es_un_fallo(self):
-        req = AskRequest.model_validate({"question": "soporte sap"})
-        with patch("services.licitaciones.search_for_ask", return_value=[]):
-            docs, mode, _declarados, fallida = _prepare_ask_context(req)
-
-        assert docs == [] and mode == "general"
-        assert fallida is False

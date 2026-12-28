@@ -1,34 +1,21 @@
 """El despachador reparte las alertas de watchlist leyendo el destinatario del origen.
 
-``watchlist_rule.matched`` (reglas) y ``watchlist_match`` (watchlist de
-instancia) no traen correo ni frecuencia: los lee el despachador de la regla o
-de la entrada al despachar. Lo que se fija aquí es esa lectura y que el correo
-no acaba en el cuerpo del webhook de la organización.
-
-Sin BD: la persistencia y la salida HTTP son dobles.
+``watchlist_rule.matched`` (reglas) y ``watchlist_match`` (watchlist de instancia)
+no traen correo ni frecuencia: los lee el despachador al despachar. Se fija esa
+lectura y que el correo no acaba en el webhook de la organización.
 """
 
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from typing import Any
 
 import pytest
 
 from scheduler.jobs import event_dispatch
+from shared.dates import hoy_peninsular
 from shared.events import Canal, especificacion
-
-_REGLA = {
-    "id": 5,
-    "user_key": "clave-regla",
-    "user_id": 9,
-    "nombre": "SAP",
-    "keyword": "SAP",
-    "cpv": None,
-    "email": "privado@example.test",
-    "frequency": "weekly",
-    "organization_id": 7,
-}
 
 
 def _evento_regla() -> dict[str, Any]:
@@ -51,7 +38,17 @@ def _evento_regla() -> dict[str, Any]:
 
 @pytest.fixture()
 def regla(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    fila = dict(_REGLA)
+    fila = {
+        "id": 5,
+        "user_key": "clave-regla",
+        "user_id": 9,
+        "nombre": "SAP",
+        "keyword": "SAP",
+        "cpv": None,
+        "email": "privado@example.test",
+        "frequency": "weekly",
+        "organization_id": 7,
+    }
     monkeypatch.setattr("db.repositories.watchlist_rules.fila_de_regla", lambda _id: fila)
     monkeypatch.setattr(
         event_dispatch,
@@ -59,6 +56,18 @@ def regla(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         lambda ids: {i: {"titulo": f"T {i}", "organo_contratacion": "Órgano"} for i in ids},
     )
     return fila
+
+
+@pytest.fixture()
+def encolados(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
+    """Lo que llega a ``store_pending_digests``, sin la marca de tiempo:
+    ``(user_key, email, entry_id, licitaciones, frecuencia, kwargs)``."""
+    llamadas: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(
+        "services.watchlist.store_pending_digests",
+        lambda *a, **kw: llamadas.append((*a[:5], kw)) or True,
+    )
+    return llamadas
 
 
 def _despachar(canal: Canal, evento: dict[str, Any]) -> event_dispatch.ResultadoDespacho:
@@ -77,62 +86,42 @@ def test_la_campana_de_la_regla_lleva_una_fila_por_licitacion_y_su_rule_id(
         lambda **kw: llamadas.append(kw) or len(kw["filas"]),
     )
 
-    resultado = _despachar("in_app", _evento_regla())
+    assert _despachar("in_app", _evento_regla()).in_app == 2
 
-    assert resultado.in_app == 2
     (kw,) = llamadas
     assert kw["type_"] == "rule_match"
-    assert kw["rule_id"] == 5
-    assert kw["user_id"] == 9
-    assert kw["organization_id"] == 7
+    assert (kw["rule_id"], kw["user_id"], kw["organization_id"]) == (5, 9, 7)
     assert kw["title"] == "2 licitacion(es) nueva(s) para «SAP»"
     assert kw["filas"] == [("L1", "T L1 | Órgano"), ("L2", "T L2 | Órgano")]
 
 
 def test_el_digest_de_la_regla_usa_su_correo_y_su_frecuencia(
-    monkeypatch: pytest.MonkeyPatch, regla: dict[str, Any]
+    regla: dict[str, Any], encolados: list[tuple[Any, ...]]
 ) -> None:
-    llamadas: list[tuple[Any, ...]] = []
-    monkeypatch.setattr(
-        "services.watchlist.store_pending_digests",
-        lambda *a, **kw: llamadas.append((*a, kw)) or True,
-    )
-
-    resultado = _despachar("digest", _evento_regla())
-
-    assert resultado.digest == 2
-    ((user_key, email, entry_id, lics, frecuencia, _ts, kw),) = llamadas
-    assert (user_key, email, entry_id, lics, frecuencia) == (
-        "clave-regla",
-        "privado@example.test",
-        5,
-        ["L1", "L2"],
-        "weekly",
-    )
-    assert kw == {"user_id": 9}
+    assert _despachar("digest", _evento_regla()).digest == 2
+    assert encolados == [
+        ("clave-regla", "privado@example.test", 5, ["L1", "L2"], "weekly", {"user_id": 9})
+    ]
 
 
 def test_lo_que_cierra_pronto_no_espera_al_resumen_semanal(
-    monkeypatch: pytest.MonkeyPatch, regla: dict[str, Any]
+    monkeypatch: pytest.MonkeyPatch, regla: dict[str, Any], encolados: list[tuple[Any, ...]]
 ) -> None:
-    from datetime import timedelta
-
-    from shared.dates import hoy_peninsular
-
-    plazos = {"L1": hoy_peninsular() + timedelta(days=2), "L2": hoy_peninsular() + timedelta(60)}
+    dias = {"L1": 2, "L2": 60}
     monkeypatch.setattr(
         event_dispatch,
         "_licitaciones",
-        lambda ids: {i: {"fecha_limite": plazos[i].isoformat()} for i in ids},
-    )
-    encolado: dict[str, list[str]] = {}
-    monkeypatch.setattr(
-        "services.watchlist.store_pending_digests",
-        lambda _k, _e, _id, lics, frecuencia, _ts, **_: encolado.update({frecuencia: lics}) or True,
+        lambda ids: {
+            i: {"fecha_limite": (hoy_peninsular() + timedelta(days=dias[i])).isoformat()}
+            for i in ids
+        },
     )
 
     assert _despachar("digest", _evento_regla()).digest == 2
-    assert encolado == {"daily": ["L1"], "weekly": ["L2"]}
+    assert {frecuencia: lics for *_, lics, frecuencia, _kw in encolados} == {
+        "daily": ["L1"],
+        "weekly": ["L2"],
+    }
 
 
 def test_un_digest_que_no_se_encola_libera_el_canal(
@@ -146,15 +135,12 @@ def test_un_digest_que_no_se_encola_libera_el_canal(
 
 
 def test_una_regla_sin_correo_no_encola_digest(
-    monkeypatch: pytest.MonkeyPatch, regla: dict[str, Any]
+    regla: dict[str, Any], encolados: list[tuple[Any, ...]]
 ) -> None:
     regla["email"] = None
-    monkeypatch.setattr(
-        "services.watchlist.store_pending_digests",
-        lambda *_a, **_k: pytest.fail("no debía encolar"),
-    )
 
     assert _despachar("digest", _evento_regla()).digest == 0
+    assert encolados == []
 
 
 def test_una_regla_borrada_no_escribe_campana(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -168,27 +154,19 @@ def test_una_regla_borrada_no_escribe_campana(monkeypatch: pytest.MonkeyPatch) -
 
 
 def _cuerpos_de_webhook(
-    monkeypatch: pytest.MonkeyPatch,
-    evento: dict[str, Any],
-    *,
-    formato: str = "json",
-    entregas: int = 1,
+    monkeypatch: pytest.MonkeyPatch, evento: dict[str, Any], *, formato: str = "json"
 ) -> list[Any]:
-    from db.repositories.webhooks import WebhookRepository
-
     cuerpos: list[Any] = []
+    suscriptor = {
+        "id": 1,
+        "url": "https://hooks.example.test/x",
+        "secret": "s",  # pragma: allowlist secret -- literal de test
+        "event_types": ["*"],
+        "formato": formato,
+    }
     monkeypatch.setattr(
-        WebhookRepository,
-        "list_active_subscribers",
-        lambda self, **_: [
-            {
-                "id": 1,
-                "url": "https://hooks.example.test/x",
-                "secret": "s",  # pragma: allowlist secret -- literal de test
-                "event_types": ["*"],
-                "formato": formato,
-            }
-        ],
+        "db.repositories.webhooks.WebhookRepository.list_active_subscribers",
+        lambda self, **_: [suscriptor],
     )
     monkeypatch.setattr(event_dispatch, "entregas_registradas", lambda *_: set())
     monkeypatch.setattr(event_dispatch, "registrar_entrega", lambda *_: None)
@@ -196,7 +174,7 @@ def _cuerpos_de_webhook(
         "db.webhooks.entregar_firmado",
         lambda **kw: cuerpos.append(json.loads(kw["body"])) or True,
     )
-    assert _despachar("webhook", evento).webhooks == entregas
+    assert _despachar("webhook", evento).webhooks == len(cuerpos)
     return cuerpos
 
 
@@ -231,29 +209,16 @@ def _evento_watchlist() -> dict[str, Any]:
 
 @pytest.fixture()
 def entradas(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    comun = {
+        "user_key": "instancia",
+        "user_id": None,
+        "email": "operador@example.test",
+        "min_importe": None,
+        "ccaa": None,
+    }
     filas = [
-        {
-            "id": 1,
-            "user_key": "instancia",
-            "user_id": None,
-            "email": "operador@example.test",
-            "cpv_prefix": "48",
-            "keyword": "SAP",
-            "min_importe": None,
-            "ccaa": None,
-            "frequency": "immediate",
-        },
-        {
-            "id": 2,
-            "user_key": "instancia",
-            "user_id": None,
-            "email": "operador@example.test",
-            "cpv_prefix": "72",
-            "keyword": None,
-            "min_importe": None,
-            "ccaa": None,
-            "frequency": "daily",
-        },
+        {**comun, "id": 1, "cpv_prefix": "48", "keyword": "SAP", "frequency": "immediate"},
+        {**comun, "id": 2, "cpv_prefix": "72", "keyword": None, "frequency": "daily"},
     ]
     monkeypatch.setattr(
         "db.watchlist.entradas_por_id", lambda ids: [f for f in filas if f["id"] in ids]
@@ -267,14 +232,11 @@ def entradas(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
 
 
 def test_la_watchlist_encola_lo_diario_y_avisa_al_momento_lo_inmediato(
-    monkeypatch: pytest.MonkeyPatch, entradas: list[dict[str, Any]]
+    monkeypatch: pytest.MonkeyPatch,
+    entradas: list[dict[str, Any]],
+    encolados: list[tuple[Any, ...]],
 ) -> None:
-    encoladas: list[tuple[Any, ...]] = []
     avisos: list[tuple[str, list[Any]]] = []
-    monkeypatch.setattr(
-        "services.watchlist.store_pending_digests",
-        lambda *a, **_k: encoladas.append(a) or True,
-    )
     monkeypatch.setattr(
         "scheduler.watchlist_alerts.avisar_al_momento",
         lambda recipient, grupos: avisos.append((recipient, grupos)),
@@ -282,47 +244,39 @@ def test_la_watchlist_encola_lo_diario_y_avisa_al_momento_lo_inmediato(
 
     resultado = _despachar("digest", _evento_watchlist())
 
-    assert [(a[1], a[2], a[3], a[4]) for a in encoladas] == [
-        ("operador@example.test", 2, ["L2", "L3"], "daily")
-    ]
+    assert [a[1:5] for a in encolados] == [("operador@example.test", 2, ["L2", "L3"], "daily")]
     ((destinatario, grupos),) = avisos
     assert destinatario == "operador@example.test"
     assert [(e["id"], [lic["id_externo"] for lic in lics]) for e, lics in grupos] == [(1, ["L1"])]
     assert (resultado.digest, resultado.correos) == (2, 1)
 
 
-def test_el_webhook_de_la_watchlist_conserva_el_recipient_del_contrato(
-    monkeypatch: pytest.MonkeyPatch, entradas: list[dict[str, Any]]
+# Aunque el suscriptor pida Slack sale en JSON: la plantilla pintaría el correo
+# del operador en el canal.
+@pytest.mark.parametrize("formato", ["json", "slack_blocks"])
+def test_el_webhook_de_la_watchlist_conserva_el_contrato(
+    monkeypatch: pytest.MonkeyPatch, entradas: list[dict[str, Any]], formato: str
 ) -> None:
-    """El cuerpo publicado desde v15 trae ``recipient``; el evento guardado, no."""
+    """El cuerpo publicado trae ``recipient``; el evento guardado, no."""
     evento = _evento_watchlist()
 
-    (cuerpo,) = _cuerpos_de_webhook(monkeypatch, evento)
+    (cuerpo,) = _cuerpos_de_webhook(monkeypatch, evento, formato=formato)
 
+    assert set(cuerpo) == {"event", "data", "timestamp"}
     assert cuerpo["event"] == "watchlist_match"
     assert cuerpo["data"]["recipient"] == "operador@example.test"
     assert cuerpo["data"]["total_matches"] == 3
     assert "recipient" not in evento["payload"]
 
 
-def test_el_webhook_de_la_watchlist_sale_en_json_aunque_pidan_slack(
-    monkeypatch: pytest.MonkeyPatch, entradas: list[dict[str, Any]]
-) -> None:
-    """``trigger_event`` mandaba siempre ``{event, data, timestamp}``; la
-    plantilla de Slack pintaría el correo del operador en el canal."""
-    (cuerpo,) = _cuerpos_de_webhook(monkeypatch, _evento_watchlist(), formato="slack_blocks")
-
-    assert set(cuerpo) == {"event", "data", "timestamp"}
-
-
 def test_el_webhook_de_la_watchlist_no_sale_sin_entradas_inmediatas(
     monkeypatch: pytest.MonkeyPatch, entradas: list[dict[str, Any]]
 ) -> None:
-    """Como antes del outbox: el webhook acompaña al correo inmediato, no al digest."""
+    """El webhook acompaña al correo inmediato, no al digest."""
     for fila in entradas:
         fila["frequency"] = "daily"
 
-    assert _cuerpos_de_webhook(monkeypatch, _evento_watchlist(), entregas=0) == []
+    assert _cuerpos_de_webhook(monkeypatch, _evento_watchlist()) == []
 
 
 def test_las_alertas_de_watchlist_no_caducan(monkeypatch: pytest.MonkeyPatch) -> None:

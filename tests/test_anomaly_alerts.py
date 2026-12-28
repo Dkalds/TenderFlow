@@ -1,189 +1,68 @@
-"""Tests para scheduler.anomaly_alerts."""
-
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
-# ── helpers de datos de test ────────────────────────────────────────────
+import pytest
 
-
-def _make_lic(importe: float | None = 100_000.0, organo: str = "Org A") -> dict:
-    return {
-        "id_externo": "TEST-001",
-        "titulo": "Sistema SAP test",
-        "organo_contratacion": organo,
-        "importe": importe,
-    }
+from config import settings
+from scheduler import anomaly_alerts as mod
 
 
-def _make_adj(imp_lic: float, imp_adj: float) -> dict:
-    return {
-        "licitacion_id": "TEST-001",
-        "titulo": "Sistema SAP test",
-        "nombre": "Empresa Test SL",
-        "importe_licitacion": imp_lic,
-        "importe_adjudicado": imp_adj,
-    }
+@pytest.mark.parametrize(
+    ("importe", "historico", "avisos"),
+    [
+        pytest.param(10_000_000.0, (100_000.0, 10_000.0), 1, id="alto"),
+        pytest.param(110_000.0, (100_000.0, 10_000.0), 0, id="bajo-el-umbral-de-120k"),
+        pytest.param(999_999.0, (0.0, 0.0), 0, id="sin-muestras-suficientes"),
+        pytest.param(None, (100_000.0, 10_000.0), 0, id="sin-importe"),
+    ],
+)
+def test_importe_anomalo(monkeypatch, importe, historico, avisos):
+    monkeypatch.setattr(mod, "_query_historico_organo", lambda _organo: historico)
+    lic = {"titulo": "Sistema SAP test", "organo_contratacion": "Org A", "importe": importe}
+    alertas = mod.check_importe_anomalo([lic], sigma=2.0)
+    assert len(alertas) == avisos
+    assert all("Importe anómalo" in a for a in alertas)
 
 
-# ── check_importe_anomalo ────────────────────────────────────────────────
+@pytest.mark.parametrize(
+    ("licitado", "adjudicado", "bajas"),
+    [
+        pytest.param(1_000_000.0, 100_000.0, ["Baja: 90.0%"], id="alta"),
+        pytest.param(1_000_000.0, 200_000.0, ["Baja: 80.0%"], id="justo-en-el-umbral"),
+        pytest.param(1_000_000.0, 800_000.0, [], id="normal"),
+        pytest.param(0.0, 0.0, [], id="importe-cero"),
+    ],
+)
+def test_baja_temeraria(licitado, adjudicado, bajas):
+    adj = {"importe_licitacion": licitado, "importe_adjudicado": adjudicado}
+    alertas = mod.check_baja_temeraria([adj], threshold_pct=80.0)
+    assert len(alertas) == len(bajas)
+    assert all(baja in a for baja, a in zip(bajas, alertas, strict=True))
 
 
-class TestCheckImporteAnomalo:
-    def test_detecta_importe_alto(self):
-        from scheduler.anomaly_alerts import check_importe_anomalo
-
-        lics = [_make_lic(importe=10_000_000.0)]
-        # Simular historial con media=100k, std=10k → threshold ≈ 120k con sigma=2
-        with patch(
-            "scheduler.anomaly_alerts._query_historico_organo", return_value=(100_000.0, 10_000.0)
-        ):
-            alerts = check_importe_anomalo(lics, sigma=2.0)
-        assert len(alerts) == 1
-        assert "anómalo" in alerts[0].lower() or "anomal" in alerts[0].lower()
-
-    def test_no_alerta_importe_normal(self):
-        from scheduler.anomaly_alerts import check_importe_anomalo
-
-        lics = [_make_lic(importe=110_000.0)]
-        with patch(
-            "scheduler.anomaly_alerts._query_historico_organo", return_value=(100_000.0, 10_000.0)
-        ):
-            alerts = check_importe_anomalo(lics, sigma=2.0)
-        # 110k < 100k + 2*10k = 120k → no alerta
-        assert len(alerts) == 0
-
-    def test_sin_muestras_suficientes_no_alerta(self):
-        from scheduler.anomaly_alerts import check_importe_anomalo
-
-        lics = [_make_lic(importe=999_999.0)]
-        with patch("scheduler.anomaly_alerts._query_historico_organo", return_value=(0.0, 0.0)):
-            alerts = check_importe_anomalo(lics, sigma=2.0)
-        assert len(alerts) == 0
-
-    def test_importe_none_ignorado(self):
-        from scheduler.anomaly_alerts import check_importe_anomalo
-
-        lics = [_make_lic(importe=None)]
-        with patch(
-            "scheduler.anomaly_alerts._query_historico_organo", return_value=(100_000.0, 10_000.0)
-        ):
-            alerts = check_importe_anomalo(lics, sigma=2.0)
-        assert len(alerts) == 0
+@pytest.mark.parametrize(
+    ("ultimos_30d", "hoy", "avisos"),
+    [(300, 50, 1), (300, 15, 0), (0, 50, 0)],
+    ids=["spike", "normal", "sin-historial"],
+)
+def test_spike_de_publicaciones(monkeypatch, ultimos_30d, hoy, avisos):
+    volumen = {30: ultimos_30d, 1: hoy}
+    monkeypatch.setattr(mod.monitorizacion, "publicadas_en_los_ultimos_dias", volumen.get)
+    assert len(mod.check_spike_publicaciones(factor=3.0)) == avisos
 
 
-# ── check_baja_temeraria ─────────────────────────────────────────────────
-
-
-class TestCheckBajaTemeraria:
-    def test_detecta_baja_alta(self):
-        from scheduler.anomaly_alerts import check_baja_temeraria
-
-        # 90% de baja
-        adjs = [_make_adj(imp_lic=1_000_000.0, imp_adj=100_000.0)]
-        alerts = check_baja_temeraria(adjs, threshold_pct=80.0)
-        assert len(alerts) == 1
-        assert "80" in alerts[0] or "90" in alerts[0]
-
-    def test_no_alerta_baja_normal(self):
-        from scheduler.anomaly_alerts import check_baja_temeraria
-
-        # 20% de baja
-        adjs = [_make_adj(imp_lic=1_000_000.0, imp_adj=800_000.0)]
-        alerts = check_baja_temeraria(adjs, threshold_pct=80.0)
-        assert len(alerts) == 0
-
-    def test_exactamente_en_umbral(self):
-        from scheduler.anomaly_alerts import check_baja_temeraria
-
-        # exactamente 80%
-        adjs = [_make_adj(imp_lic=1_000_000.0, imp_adj=200_000.0)]
-        alerts = check_baja_temeraria(adjs, threshold_pct=80.0)
-        assert len(alerts) == 1
-
-    def test_importe_cero_ignorado(self):
-        from scheduler.anomaly_alerts import check_baja_temeraria
-
-        adjs = [_make_adj(imp_lic=0.0, imp_adj=0.0)]
-        alerts = check_baja_temeraria(adjs, threshold_pct=80.0)
-        assert len(alerts) == 0
-
-
-# ── check_spike_publicaciones ────────────────────────────────────────────
-
-
-class TestCheckSpikePublicaciones:
-    def test_detecta_spike(self):
-        from scheduler.anomaly_alerts import check_spike_publicaciones
-
-        with patch("db.monitorizacion.publicadas_en_los_ultimos_dias", {30: 300, 1: 50}.get):
-            alerts = check_spike_publicaciones(factor=3.0)
-        assert len(alerts) == 1
-
-    def test_no_spike_normal(self):
-        from scheduler.anomaly_alerts import check_spike_publicaciones
-
-        with patch("db.monitorizacion.publicadas_en_los_ultimos_dias", {30: 300, 1: 15}.get):
-            alerts = check_spike_publicaciones(factor=3.0)
-        assert len(alerts) == 0
-
-    def test_sin_historial_no_alerta(self):
-        from scheduler.anomaly_alerts import check_spike_publicaciones
-
-        with patch("db.monitorizacion.publicadas_en_los_ultimos_dias", return_value=0):
-            alerts = check_spike_publicaciones(factor=3.0)
-        assert len(alerts) == 0
-
-
-# ── run_anomaly_checks ───────────────────────────────────────────────────
-
-
-class TestRunAnomalyChecks:
-    def test_disabled_returns_zero(self, monkeypatch):
-        from config import settings
-
-        monkeypatch.setattr(settings, "ANOMALY_ALERT_ENABLED", False)
-        from scheduler.anomaly_alerts import run_anomaly_checks
-
-        result = run_anomaly_checks()
-        assert result == 0
-
-    def test_runs_all_checks(self, monkeypatch):
-        from config import settings
-
-        monkeypatch.setattr(settings, "ANOMALY_ALERT_ENABLED", True)
-        monkeypatch.setattr(settings, "ANOMALY_IMPORTE_SIGMA", 2.0)
-        monkeypatch.setattr(settings, "ANOMALY_BAJA_THRESHOLD", 80.0)
-        monkeypatch.setattr(settings, "ANOMALY_SPIKE_FACTOR", 3.0)
-
-        with (
-            patch("db.monitorizacion.licitaciones_ultimas_24h", return_value=[]),
-            patch("db.monitorizacion.adjudicaciones_ultimas_24h", return_value=[]),
-            patch("scheduler.anomaly_alerts.check_spike_publicaciones", return_value=[]),
-        ):
-            from scheduler.anomaly_alerts import run_anomaly_checks
-
-            result = run_anomaly_checks()
-        assert result == 0
-
-    def test_sends_alert_when_anomalies(self, monkeypatch):
-        from config import settings
-
-        monkeypatch.setattr(settings, "ANOMALY_ALERT_ENABLED", True)
-        monkeypatch.setattr(settings, "ANOMALY_IMPORTE_SIGMA", 2.0)
-        monkeypatch.setattr(settings, "ANOMALY_BAJA_THRESHOLD", 80.0)
-        monkeypatch.setattr(settings, "ANOMALY_SPIKE_FACTOR", 3.0)
-
-        notify_mock = MagicMock()
-        with (
-            patch("db.monitorizacion.licitaciones_ultimas_24h", return_value=[]),
-            patch("db.monitorizacion.adjudicaciones_ultimas_24h", return_value=[]),
-            patch("scheduler.anomaly_alerts.check_spike_publicaciones", return_value=["spike!"]),
-            patch("scheduler.anomaly_alerts.notify", notify_mock),
-        ):
-            from scheduler.anomaly_alerts import run_anomaly_checks
-
-            result = run_anomaly_checks()
-
-        assert result == 1
-        notify_mock.assert_called_once()
+@pytest.mark.parametrize(
+    ("activo", "spikes", "detectadas"),
+    [(False, ["spike!"], 0), (True, [], 0), (True, ["spike!"], 1)],
+    ids=["desactivado", "sin-anomalias", "avisa"],
+)
+def test_run_anomaly_checks(monkeypatch, activo, spikes, detectadas):
+    notify = MagicMock()
+    monkeypatch.setattr(settings, "ANOMALY_ALERT_ENABLED", activo)
+    monkeypatch.setattr(mod.monitorizacion, "licitaciones_ultimas_24h", list)
+    monkeypatch.setattr(mod.monitorizacion, "adjudicaciones_ultimas_24h", list)
+    monkeypatch.setattr(mod, "check_spike_publicaciones", lambda _factor: spikes)
+    monkeypatch.setattr(mod, "notify", notify)
+    assert mod.run_anomaly_checks() == detectadas
+    assert notify.call_count == detectadas

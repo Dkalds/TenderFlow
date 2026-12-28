@@ -13,6 +13,7 @@ import pytest
 from tests.asistente import URL_MCP, Asistente, servidor_mcp
 from tests.concesiones import conceder
 from tests.escenarios import abrir_sesion, sembrar_licitacion
+from tests.recorridos import abrir_oportunidad, crear_equipo, mover, presentar
 
 SEIS = {
     "mi_agenda",
@@ -40,25 +41,12 @@ def test_cu50_conectar_preguntar_y_desconectar(
     )
     persona = abrir_sesion("cu50-persona@example.com", client)
     conceder("email", persona.email)
-    equipo = persona.post("/organizations", json={"name": "Preventa SAP"})
-    assert equipo.status_code == 201, equipo.text
-    oid = int(equipo.json()["id"])
-    en_equipo = {"organization_id": oid}
-    abierta = persona.post("/pursuits", json={"licitacion_id": "EXP-CU50", **en_equipo}).json()
-    persona.patch(
-        f"/pursuits/{abierta['id']}",
-        params=en_equipo,
-        json={"offer_price_eur": 98_765, "responsible_user_id": persona.user_id},
-    )
-    ganada = persona.post("/pursuits", json={"licitacion_id": "EXP-CU50-GANADA", **en_equipo})
-    for cambio in (
-        {"decision": "go", "decision_reason": "margen del 31 por ciento"},
-        {"status": "preparing"},
-        {"status": "submitted"},
-        {"status": "won", "awarded_amount_eur": 150_000},
-    ):
-        movida = persona.patch(f"/pursuits/{ganada.json()['id']}", params=en_equipo, json=cambio)
-        assert movida.status_code == 200, movida.text
+    oid = crear_equipo(persona, "Preventa SAP")
+    abierta = abrir_oportunidad(persona, "EXP-CU50", oid)["id"]
+    mover(persona, abierta, oid=oid, offer_price_eur=98_765, responsible_user_id=persona.user_id)
+    ganada = abrir_oportunidad(persona, "EXP-CU50-GANADA", oid)["id"]
+    presentar(persona, ganada, oid=oid, motivo="margen del 31 por ciento")
+    mover(persona, ganada, oid=oid, status="won", awarded_amount_eur=150_000)
 
     # Sin el ajuste, Ajustes no promete nada.
     assert persona.get("/me/mcp-clients").json()["connect"] is None

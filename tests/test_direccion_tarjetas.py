@@ -1,9 +1,8 @@
 """F4.2 — las tarjetas del cuadro de mando de dirección.
 
-La regla que fijan estos tests es la de todo el cuadro: **por debajo del
-mínimo no hay número**, hay `valor=None` con una `nota` que dice «sin base» y
-por qué. Un ciclo de 3 días sobre un único cierre, o una precisión del Radar
-del 100 % sobre dos, se toman por ciertos; el hueco se pregunta.
+La regla de todo el cuadro: **por debajo del mínimo no hay número**, hay
+`valor=None` con una `nota` que dice «sin base» y por qué. Un ciclo de 3 días
+sobre un único cierre se toma por cierto; el hueco se pregunta.
 """
 
 from __future__ import annotations
@@ -34,17 +33,20 @@ from services.direccion_prevision import MINIMO_PROBABILIDAD, objetivo_anual
 from services.pursuits import MINIMO_PERDIDAS_POR_MOTIVO, RADAR_QUALITY_MINIMO
 from shared.dto import OrganizationSettings
 
+
+def _dia(anio: int, mes: int = 1, dia: int = 1) -> datetime:
+    return datetime(anio, mes, dia, tzinfo=UTC)
+
+
 #: «Ahora» fijo: la ventana anterior y los días de las listas dependen de él.
 AHORA = datetime(2026, 10, 9, 12, tzinfo=UTC)
+ESTE_ANIO = Ventana(_dia(2026))
+ULTIMOS_12_MESES = Ventana(_dia(2025, 10, 9))
 
 
 @pytest.fixture(autouse=True)
 def _sin_lead_time(monkeypatch: pytest.MonkeyPatch) -> None:
-    """El valor ponderado consulta el lead-time por órgano para la previsión.
-
-    Aquí sólo interesa el valor, que no depende de él: sin histórico la
-    previsión cae a la fecha límite, que es lo que haría un órgano nuevo.
-    """
+    """Sin histórico por órgano la previsión cae a la fecha límite; el valor no depende de él."""
     monkeypatch.setattr(pursuits_mod, "_lead_time_por_organo", lambda _organos: {})
 
 
@@ -63,6 +65,10 @@ def _tarjeta(cuadro: CuadroDireccion, clave: str) -> TarjetaMetrica:
     return next(t for t in cuadro.tarjetas if t.clave == clave)
 
 
+def _corte(filas: list[dict[str, Any]], clave: str) -> CorteDireccion:
+    return next(c for c in _cuadro(filas).cortes if c.clave == clave)
+
+
 _IDS = iter(range(1, 10_000))
 
 
@@ -72,12 +78,11 @@ def _cierre(
     dias: int = 30,
     motivo: str | None = None,
     banda: str | None = None,
-    inicio: datetime | None = None,
+    inicio: datetime = datetime(2026, 1, 1, 9, tzinfo=UTC),
     importe: float | None = None,
     adjudicado: float | None = None,
     **extra: Any,
 ) -> dict[str, Any]:
-    inicio = inicio or datetime(2026, 1, 1, 9, tzinfo=UTC)
     return {
         "pursuit_id": next(_IDS),
         "licitacion_id": "EXP",
@@ -94,6 +99,10 @@ def _cierre(
     }
 
 
+def _cierres(n: int, outcome: str, **campos: Any) -> list[dict[str, Any]]:
+    return [_cierre(outcome, **campos) for _ in range(n)]
+
+
 def _abierta(status: str, importe: float | None) -> dict[str, Any]:
     return {
         "status": status,
@@ -105,347 +114,282 @@ def _abierta(status: str, importe: float | None) -> dict[str, Any]:
     }
 
 
-class TestTarjetasSiempreDeclaradas:
-    def test_cuatro_tarjetas_en_orden_con_universo(self) -> None:
-        """Lo ganado, el éxito, lo que viene y el tiempo, en ese orden."""
-        cuadro = _cuadro([])
-        assert [t.clave for t in cuadro.tarjetas] == [
-            "importe_adjudicado",
-            "tasa_exito",
-            "valor_ponderado",
-            "ciclo_dias",
-        ]
-        for tarjeta in cuadro.tarjetas:
-            assert tarjeta.universo
-            assert tarjeta.unidad in ("eur", "dias", "pct")
-
-    def test_sin_datos_ninguna_publica_numero(self) -> None:
-        """Un cuadro vacío no enseña ceros: enseña «sin base»."""
-        for tarjeta in _cuadro([]).tarjetas:
-            assert tarjeta.valor is None
-            assert tarjeta.nota is not None
-            assert tarjeta.nota.startswith("Sin base")
+def test_sin_datos_las_cuatro_tarjetas_salen_en_orden_y_sin_base() -> None:
+    """Lo ganado, el éxito, lo que viene y el tiempo. Un cuadro vacío no enseña ceros."""
+    cuadro = _cuadro([])
+    assert [t.clave for t in cuadro.tarjetas] == [
+        "importe_adjudicado",
+        "tasa_exito",
+        "valor_ponderado",
+        "ciclo_dias",
+    ]
+    for tarjeta in cuadro.tarjetas:
+        assert tarjeta.universo
+        assert tarjeta.unidad in ("eur", "dias", "pct")
+        assert tarjeta.valor is None
+        assert tarjeta.nota is not None and tarjeta.nota.startswith("Sin base")
 
 
 class TestValorPonderado:
     def test_pondera_con_las_probabilidades_de_la_organizacion(self) -> None:
         ajustes = OrganizationSettings(probabilidades_etapa={"preparing": 50})
-        cuadro = _cuadro([_abierta("preparing", 100_000)], ajustes)
-        tarjeta = _tarjeta(cuadro, "valor_ponderado")
-        assert tarjeta.valor == 50_000
-        assert tarjeta.unidad == "eur"
-        assert tarjeta.n == 1
-        assert cuadro.probabilidades_etapa_usadas == {"preparing": 50}
-
-    def test_sin_importe_no_cuenta_como_cero_y_se_declara(self) -> None:
-        ajustes = OrganizationSettings(probabilidades_etapa={"preparing": 50})
         filas = [_abierta("preparing", 100_000), _abierta("preparing", None)]
-        tarjeta = _tarjeta(_cuadro(filas, ajustes), "valor_ponderado")
-        assert tarjeta.valor == 50_000
+        cuadro = _cuadro(filas, ajustes, ventana=ESTE_ANIO)
+        tarjeta = _tarjeta(cuadro, "valor_ponderado")
+        assert (tarjeta.valor, tarjeta.unidad) == (50_000, "eur")
+        # La que no tiene importe no cuenta como cero, y se declara.
         assert tarjeta.n == 1
         assert tarjeta.nota is not None and "sin importe" in tarjeta.nota
+        assert cuadro.probabilidades_etapa_usadas == {"preparing": 50}
+        assert cuadro.prevision_trimestral  # la previsión viaja con la cifra
+        # El pipeline es una foto: no se compara con el periodo anterior.
+        assert tarjeta.depende_del_periodo is False
+        assert tarjeta.n_anterior is None and tarjeta.delta is None
 
-    def test_abiertas_sin_ningun_importe_es_sin_base_no_cero(self) -> None:
-        tarjeta = _tarjeta(_cuadro([_abierta("preparing", None)]), "valor_ponderado")
-        assert tarjeta.valor is None
+    @pytest.mark.parametrize(
+        "filas",
+        [[_abierta("preparing", None)], _cierres(3, "won")],
+        ids=["abierta-sin-importe", "cerradas"],
+    )
+    def test_sin_pipeline_con_importe_es_sin_base_no_cero(self, filas: Any) -> None:
+        tarjeta = _tarjeta(_cuadro(filas), "valor_ponderado")
+        assert (tarjeta.valor, tarjeta.n) == (None, 0)
         assert tarjeta.nota is not None and tarjeta.nota.startswith("Sin base")
 
-    def test_las_cerradas_no_son_pipeline(self) -> None:
-        tarjeta = _tarjeta(_cuadro([_cierre("won")] * 3), "valor_ponderado")
-        assert tarjeta.valor is None
-        assert tarjeta.n == 0
 
-
-class TestCiclo:
-    def test_por_debajo_del_minimo_no_hay_mediana(self) -> None:
-        tarjeta = _tarjeta(_cuadro([_cierre("won", dias=10)] * (MINIMO_CICLO - 1)), "ciclo_dias")
-        assert tarjeta.valor is None
-        assert tarjeta.n == MINIMO_CICLO - 1
-        assert tarjeta.n_minimo == MINIMO_CICLO
-
-    def test_mediana_en_dias_de_ganadas_y_perdidas(self) -> None:
-        filas = [_cierre("won", dias=d) for d in (10, 20, 30)] + [
-            _cierre("lost", dias=d) for d in (40, 300)
-        ]
-        tarjeta = _tarjeta(_cuadro(filas), "ciclo_dias")
-        assert tarjeta.valor == 30
-        assert tarjeta.unidad == "dias"
-        assert tarjeta.n == 5
-
-    def test_las_retiradas_no_miden_el_ciclo(self) -> None:
-        filas = [_cierre("won", dias=10)] * MINIMO_CICLO + [_cierre("cancelled", dias=200)] * 10
-        assert _tarjeta(_cuadro(filas), "ciclo_dias").n == MINIMO_CICLO
-
-    def test_sin_fecha_de_cierre_no_cuenta(self) -> None:
-        fila = _cierre("won")
-        fila["closed_at"] = None
-        assert _tarjeta(_cuadro([fila] * 10), "ciclo_dias").n == 0
+@pytest.mark.parametrize(
+    ("filas", "valor", "n"),
+    [
+        pytest.param(
+            _cierres(MINIMO_CICLO - 1, "won", dias=10), None, MINIMO_CICLO - 1, id="bajo-el-minimo"
+        ),
+        pytest.param(
+            [_cierre("won", dias=d) for d in (10, 20, 30)]
+            + [_cierre("lost", dias=d) for d in (40, 300)],
+            30,
+            5,
+            id="mediana-de-ganadas-y-perdidas",
+        ),
+        pytest.param(
+            _cierres(MINIMO_CICLO, "won", dias=10) + _cierres(10, "cancelled", dias=200),
+            10,
+            MINIMO_CICLO,
+            id="las-retiradas-no-cuentan",
+        ),
+        pytest.param(_cierres(10, "won", closed_at=None), None, 0, id="sin-fecha-de-cierre"),
+    ],
+)
+def test_ciclo(filas: Any, valor: float | None, n: int) -> None:
+    tarjeta = _tarjeta(_cuadro(filas), "ciclo_dias")
+    assert (tarjeta.valor, tarjeta.n) == (valor, n)
+    assert (tarjeta.unidad, tarjeta.n_minimo) == ("dias", MINIMO_CICLO)
 
 
 class TestPerdidas:
     def test_por_debajo_del_minimo_no_hay_reparto(self) -> None:
-        filas = [_cierre("lost", motivo="precio")] * (MINIMO_PERDIDAS_POR_MOTIVO - 1)
-        cuadro = _cuadro(filas)
+        cuadro = _cuadro(_cierres(MINIMO_PERDIDAS_POR_MOTIVO - 1, "lost", motivo="precio"))
         assert cuadro.perdidas_por_motivo == []
         assert cuadro.perdidas_n_minimo == MINIMO_PERDIDAS_POR_MOTIVO
         assert cuadro.perdidas == MINIMO_PERDIDAS_POR_MOTIVO - 1
 
     def test_reparto_y_cuantas_no_tienen_motivo(self) -> None:
-        """Las pérdidas sin motivo dejan de ser una tarjeta: van con su reparto."""
-        filas = [_cierre("lost", motivo="precio") for _ in range(3)] + [
-            _cierre("lost", dias=40 + i) for i in range(2)
-        ]
-        cuadro = _cuadro(filas)
+        sin_motivo = [_cierre("lost", dias=40 + i) for i in range(2)]
+        cuadro = _cuadro(_cierres(3, "lost", motivo="precio") + sin_motivo)
         assert [(p.motivo, p.n) for p in cuadro.perdidas_por_motivo] == [
             ("precio", 3),
             ("sin_codificar", 2),
         ]
         assert (cuadro.perdidas, cuadro.perdidas_sin_motivo) == (5, 2)
         # Las sin motivo se listan para codificarlas, la más reciente primero.
-        muestra = cuadro.perdidas_sin_motivo_muestra
-        assert len(muestra) == 2
-        assert muestra[0].desde is not None and muestra[1].desde is not None
-        assert muestra[0].desde > muestra[1].desde
-        assert "perdidas_codificadas" not in {t.clave for t in cuadro.tarjetas}
+        assert [p.pursuit_id for p in cuadro.perdidas_sin_motivo_muestra] == [
+            f["pursuit_id"] for f in reversed(sin_motivo)
+        ]
 
 
-class TestActividadPorRol:
-    """F4.5 — el feed es para todos los roles; sólo cambia qué eventos ve cada uno."""
+@pytest.mark.parametrize(
+    ("rol", "entero"), [("viewer", False), ("member", False), ("owner", True), ("admin", True)]
+)
+def test_el_feed_es_para_todos_y_el_rol_decide_los_eventos_de_administracion(
+    monkeypatch: pytest.MonkeyPatch, rol: str, entero: bool
+) -> None:
+    import db.repositories.cuentas as cuentas_mod
+    import services.direccion as direccion_mod
 
-    @staticmethod
-    def _preparar(monkeypatch: pytest.MonkeyPatch, rol: str) -> dict[str, Any]:
-        import db.repositories.cuentas as cuentas_mod
-        import services.direccion as direccion_mod
+    llamada: dict[str, Any] = {}
 
-        llamada: dict[str, Any] = {}
+    @contextmanager
+    def _alcance(_user_id: int, _organization_id: int | None) -> Iterator[tuple[int, str]]:
+        yield 7, rol
 
-        @contextmanager
-        def _alcance(_user_id: int, _organization_id: int | None) -> Iterator[tuple[int, str]]:
-            yield 7, rol
+    def _feed(_self: Any, organization_id: int, **kwargs: Any) -> list[dict[str, Any]]:
+        llamada.update(kwargs, organization_id=organization_id)
+        return [
+            {
+                "id": 3,
+                "pursuit_id": 1,
+                "licitacion_id": "EXP-1",
+                "titulo": "Soporte SAP",
+                "event_type": "pursuit.created",
+                "actor": "Ana",
+                "created_at": "2026-09-01T10:00:00+00:00",
+            }
+        ]
 
-        def _feed(_self: Any, organization_id: int, **kwargs: Any) -> list[dict[str, Any]]:
-            llamada.update(kwargs, organization_id=organization_id)
-            return [
-                {
-                    "id": 3,
-                    "pursuit_id": 1,
-                    "licitacion_id": "EXP-1",
-                    "titulo": "Soporte SAP",
-                    "event_type": "pursuit.created",
-                    "actor": "Ana",
-                    "created_at": "2026-09-01T10:00:00+00:00",
-                }
-            ]
+    monkeypatch.setattr(direccion_mod, "alcance_resuelto", _alcance)
+    monkeypatch.setattr(cuentas_mod.ActividadRepository, "feed", _feed)
 
-        monkeypatch.setattr(direccion_mod, "alcance_resuelto", _alcance)
-        monkeypatch.setattr(cuentas_mod.ActividadRepository, "feed", _feed)
-        return llamada
-
-    def test_un_member_ve_el_feed_sin_eventos_de_administracion(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from services.direccion import actividad_de_organizacion
-
-        llamada = self._preparar(monkeypatch, "member")
-        feed = actividad_de_organizacion(5, organization_id=7)
-        assert [i.evento for i in feed.items] == ["pursuit.created"]
-        assert llamada["incluir_admin"] is False
-        assert llamada["organization_id"] == 7
-        assert feed.filtrado_por_rol is True
-
-    @pytest.mark.parametrize("rol", ["owner", "admin"])
-    def test_owner_y_admin_lo_ven_entero(self, monkeypatch: pytest.MonkeyPatch, rol: str) -> None:
-        from services.direccion import actividad_de_organizacion
-
-        llamada = self._preparar(monkeypatch, rol)
-        feed = actividad_de_organizacion(5, organization_id=7)
-        assert llamada["incluir_admin"] is True
-        assert feed.filtrado_por_rol is False
+    feed = direccion_mod.actividad_de_organizacion(5, organization_id=7)
+    assert [i.evento for i in feed.items] == ["pursuit.created"]
+    assert llamada["incluir_admin"] is entero
+    assert llamada["organization_id"] == 7
+    assert feed.filtrado_por_rol is not entero
 
 
 class TestRadar:
     def test_sin_banda_sellada_no_hay_medida(self) -> None:
-        cuadro = _cuadro([_cierre("won")] * 20)
+        cuadro = _cuadro(_cierres(20, "won"))
         assert cuadro.radar_quality is None
         assert cuadro.radar_ordena_bien is None
-        # La precisión del Radar ya no es tarjeta: repetía el panel por banda.
-        assert "precision_radar" not in {t.clave for t in cuadro.tarjetas}
 
-    def test_escalera_que_baja_ordena_bien(self) -> None:
-        filas = [_cierre("won", banda="Caliente")] * 12 + [_cierre("lost", banda="Caliente")] * 8
-        filas += [_cierre("won", banda="Tibia")] * 4 + [_cierre("lost", banda="Tibia")] * 16
-        assert _cuadro(filas).radar_ordena_bien is True
-
-    def test_escalera_invertida_no_ordena(self) -> None:
-        filas = [_cierre("won", banda="Caliente")] * 4 + [_cierre("lost", banda="Caliente")] * 16
-        filas += [_cierre("won", banda="Tibia")] * 12 + [_cierre("lost", banda="Tibia")] * 8
-        assert _cuadro(filas).radar_ordena_bien is False
-
-    @pytest.mark.parametrize("ganadas", [(6, 2), (5, 6)])
-    def test_una_diferencia_que_puede_ser_azar_no_da_veredicto(
-        self, ganadas: tuple[int, int]
+    @pytest.mark.parametrize(
+        ("caliente", "tibia", "ordena", "suficientes"),
+        [
+            pytest.param((12, 8), (4, 16), True, 2, id="baja"),
+            pytest.param((4, 16), (12, 8), False, 2, id="invertida"),
+            # Con diez cierres por banda, 6 frente a 2 todavía cabe en el azar. La
+            # pantalla lo distingue de «faltan bandas» por cuántas son suficientes.
+            pytest.param((6, 4), (2, 8), None, 2, id="puede-ser-azar"),
+            pytest.param((5, 5), (6, 4), None, 2, id="casi-igual"),
+            pytest.param(
+                (RADAR_QUALITY_MINIMO, 0), (0, RADAR_QUALITY_MINIMO - 1), None, 1, id="una-banda"
+            ),
+        ],
+    )
+    def test_solo_da_veredicto_si_la_escalera_se_sostiene(
+        self,
+        caliente: tuple[int, int],
+        tibia: tuple[int, int],
+        ordena: bool | None,
+        suficientes: int,
     ) -> None:
-        """Con diez cierres por banda, 6 frente a 2 todavía cabe en el azar."""
-        filas: list[dict[str, Any]] = []
-        for banda, n in zip(("Caliente", "Tibia"), ganadas, strict=True):
-            filas += [_cierre("won", banda=banda)] * n + [_cierre("lost", banda=banda)] * (10 - n)
-        cuadro = _cuadro(filas)
-        assert cuadro.radar_ordena_bien is None
-        # La pantalla distingue «no se distingue» de «faltan bandas» por aquí.
+        cuadro = _cuadro(
+            [
+                fila
+                for banda, (ganadas, perdidas) in (("Caliente", caliente), ("Tibia", tibia))
+                for fila in _cierres(ganadas, "won", banda=banda)
+                + _cierres(perdidas, "lost", banda=banda)
+            ]
+        )
+        assert cuadro.radar_ordena_bien is ordena
         assert cuadro.radar_quality is not None
-        assert sum(b.suficiente for b in cuadro.radar_quality.bandas) == 2
+        assert sum(b.suficiente for b in cuadro.radar_quality.bandas) == suficientes
 
     def test_una_desierta_no_es_un_fallo_del_radar(self) -> None:
-        filas = [_cierre("won", banda="Caliente")] * 10
-        filas += [_cierre("lost", banda="Caliente", motivo="desierto_o_anulado")] * 10
+        filas = _cierres(10, "won", banda="Caliente")
+        filas += _cierres(10, "lost", banda="Caliente", motivo="desierto_o_anulado")
         calidad = _cuadro(filas).radar_quality
         assert calidad is not None
         assert (calidad.bandas[0].precision, calidad.bandas[0].resueltas) == (1.0, 10)
         assert calidad.bandas[0].cerradas == 20
-
-    def test_una_sola_banda_con_base_no_es_escalera(self) -> None:
-        filas = [_cierre("won", banda="Caliente")] * RADAR_QUALITY_MINIMO
-        filas += [_cierre("lost", banda="Tibia")] * (RADAR_QUALITY_MINIMO - 1)
-        assert _cuadro(filas).radar_ordena_bien is None
 
 
 class TestVentana:
     """La ventana de Dirección es de **cierres**: un resultado es del periodo en que se cerró."""
 
     def test_cuenta_por_fecha_de_cierre_no_de_alta(self) -> None:
-        # Identificada hace dos años, cerrada dentro de la ventana: cuenta.
-        vieja = _cierre("won", inicio=datetime(2024, 9, 1, tzinfo=UTC), dias=760)
-        # Identificada dentro de la ventana pero cerrada antes de su inicio: no.
-        fuera = _cierre("won", inicio=datetime(2025, 1, 1, tzinfo=UTC), dias=10)
-        ventana = Ventana(datetime(2025, 10, 9, tzinfo=UTC), None)
-        cuadro = _cuadro([vieja, fuera], ventana=ventana)
-        assert cuadro.cierres == 1
-        assert cuadro.cierres_historico == 2
+        filas = [
+            _cierre("won", inicio=_dia(2024, 9), dias=760),  # se cerró dentro
+            _cierre("won", inicio=_dia(2025), dias=10),  # se cerró antes
+            _cierre("won", closed_at=None),  # solo cuenta en el histórico
+        ]
+        cuadro = _cuadro(filas, ventana=ULTIMOS_12_MESES)
+        assert (cuadro.cierres, cuadro.cierres_historico) == (1, 3)
+        assert _cuadro(filas[2:]).cierres == 1
 
-    def test_sin_fecha_de_cierre_solo_cuenta_en_el_historico(self) -> None:
-        fila = _cierre("won")
-        fila["closed_at"] = None
-        assert _cuadro([fila]).cierres == 1
-        assert _cuadro([fila], ventana=Ventana(datetime(2026, 1, 1, tzinfo=UTC))).cierres == 0
+    @pytest.mark.parametrize(
+        ("ventana", "anterior"),
+        [
+            # «Este año» se compara con enero-octubre del pasado, no con el año entero.
+            pytest.param(ESTE_ANIO, Ventana(_dia(2025), AHORA.replace(year=2025)), id="este-anio"),
+            pytest.param(
+                Ventana(_dia(2023, 10, 9), AHORA),
+                Ventana(_dia(2023, 10, 9) - (AHORA - _dia(2023, 10, 9)), _dia(2023, 10, 9)),
+                id="mas-de-un-anio-contra-la-contigua",
+            ),
+            pytest.param(
+                Ventana(_dia(2028, 2, 29), _dia(2028, 6)),
+                Ventana(_dia(2027, 2, 28), _dia(2027, 6)),
+                id="29-de-febrero",
+            ),
+            pytest.param(Ventana(), None, id="historico"),
+            pytest.param(Ventana(_dia(1)), None, id="anio-1"),
+        ],
+    )
+    def test_ventana_anterior(self, ventana: Ventana, anterior: Ventana | None) -> None:
+        assert ventana_anterior(ventana, AHORA) == anterior
 
-    def test_la_anterior_es_el_mismo_periodo_de_hace_un_anio(self) -> None:
-        """«Este año» se compara con enero-octubre del año pasado, no con el final del año."""
-        anterior = ventana_anterior(Ventana(datetime(2026, 1, 1, tzinfo=UTC)), AHORA)
-        assert anterior == Ventana(datetime(2025, 1, 1, tzinfo=UTC), AHORA.replace(year=2025))
-
-    def test_una_ventana_de_mas_de_un_anio_se_compara_con_la_contigua(self) -> None:
-        desde = datetime(2023, 10, 9, tzinfo=UTC)
-        anterior = ventana_anterior(Ventana(desde, AHORA), AHORA)
-        assert anterior is not None
-        assert anterior.hasta == desde
-        assert anterior.desde == desde - (AHORA - desde)
-
-    def test_el_historico_no_tiene_anterior(self) -> None:
-        assert ventana_anterior(Ventana(), AHORA) is None
-        cuadro = _cuadro([_cierre("won")] * 6)
+    def test_el_historico_no_se_compara(self) -> None:
+        cuadro = _cuadro(_cierres(6, "won"))
         assert cuadro.anterior_desde is None
         assert all(t.n_anterior is None and t.delta is None for t in cuadro.tarjetas)
 
-    def test_una_ventana_del_anio_1_no_tiene_anterior(self) -> None:
-        """Un ``period_from`` extremo no revienta: se publica sin comparación."""
-        assert ventana_anterior(Ventana(datetime(1, 1, 1, tzinfo=UTC)), AHORA) is None
-
-    def test_29_de_febrero_cae_en_el_28(self) -> None:
-        bisiesto = datetime(2028, 2, 29, tzinfo=UTC)
-        anterior = ventana_anterior(Ventana(bisiesto, datetime(2028, 6, 1, tzinfo=UTC)), AHORA)
-        assert anterior is not None and anterior.desde == datetime(2027, 2, 28, tzinfo=UTC)
-
 
 class TestComparacion:
-    @staticmethod
-    def _filas() -> list[dict[str, Any]]:
-        este = datetime(2026, 3, 1, tzinfo=UTC)
-        pasado = datetime(2025, 3, 1, tzinfo=UTC)
+    def test_cada_tarjeta_trae_el_anterior_la_diferencia_y_si_se_sostiene(self) -> None:
         # Este año: 4 de 5 ganadas. El mismo periodo del año pasado: 1 de 5.
-        return [
-            *(_cierre("won", inicio=este, dias=20, adjudicado=100_000) for _ in range(4)),
-            _cierre("lost", inicio=este, dias=40),
-            _cierre("won", inicio=pasado, dias=30, adjudicado=50_000),
-            *(_cierre("lost", inicio=pasado, dias=60) for _ in range(4)),
-        ]
+        este, pasado = _dia(2026, 3), _dia(2025, 3)
+        filas = _cierres(4, "won", inicio=este, dias=20, adjudicado=100_000)
+        filas += _cierres(1, "lost", inicio=este, dias=40)
+        filas += _cierres(1, "won", inicio=pasado, dias=30, adjudicado=50_000)
+        filas += _cierres(4, "lost", inicio=pasado, dias=60)
+        cuadro = _cuadro(filas, ventana=ESTE_ANIO)
+        assert cuadro.anterior_desde == _dia(2025)
 
-    def test_cada_tarjeta_trae_el_anterior_y_la_diferencia(self) -> None:
-        cuadro = _cuadro(self._filas(), ventana=Ventana(datetime(2026, 1, 1, tzinfo=UTC)))
         tasa = _tarjeta(cuadro, "tasa_exito")
-        assert tasa.valor == pytest.approx(0.8)
-        assert tasa.anterior == pytest.approx(0.2)
-        assert tasa.delta == pytest.approx(0.6)
+        assert (tasa.valor, tasa.anterior, tasa.delta) == pytest.approx((0.8, 0.2, 0.6))
         assert tasa.n_anterior == 5
+        # Sesenta puntos que con cinco cierres aún pueden ser azar.
+        assert tasa.delta_concluyente is False
+
         importe = _tarjeta(cuadro, "importe_adjudicado")
         assert (importe.valor, importe.anterior, importe.delta) == (400_000, 50_000, 350_000)
-        assert cuadro.anterior_desde == datetime(2025, 1, 1, tzinfo=UTC)
+        # Un importe es una suma, no una muestra.
+        assert importe.delta_concluyente is None
 
-    def test_el_ciclo_mejora_bajando(self) -> None:
-        cuadro = _cuadro(self._filas(), ventana=Ventana(datetime(2026, 1, 1, tzinfo=UTC)))
         ciclo = _tarjeta(cuadro, "ciclo_dias")
         assert ciclo.mejor_si == "baja"
         assert ciclo.delta is not None and ciclo.delta < 0
+        assert ciclo.delta_concluyente is True
 
     def test_sin_base_en_el_anterior_no_hay_diferencia(self) -> None:
-        este = datetime(2026, 3, 1, tzinfo=UTC)
-        filas = [_cierre("won", inicio=este) for _ in range(5)]
-        filas.append(_cierre("lost", inicio=datetime(2025, 3, 1, tzinfo=UTC)))
-        tasa = _tarjeta(
-            _cuadro(filas, ventana=Ventana(datetime(2026, 1, 1, tzinfo=UTC))), "tasa_exito"
-        )
-        assert tasa.valor == 1.0
-        assert tasa.anterior is None
-        assert tasa.n_anterior == 1
-        assert tasa.delta is None
-
-    def test_el_pipeline_es_una_foto_y_no_se_compara(self) -> None:
-        ajustes = OrganizationSettings(probabilidades_etapa={"preparing": 50})
-        cuadro = _cuadro(
-            [_abierta("preparing", 100_000)],
-            ajustes,
-            ventana=Ventana(datetime(2026, 1, 1, tzinfo=UTC)),
-        )
-        tarjeta = _tarjeta(cuadro, "valor_ponderado")
-        assert tarjeta.depende_del_periodo is False
-        assert tarjeta.n_anterior is None and tarjeta.delta is None
-        assert cuadro.prevision_trimestral  # la previsión viaja con la cifra
-        assert cuadro.probabilidades_etapa_usadas == {"preparing": 50}
+        filas = _cierres(5, "won", inicio=_dia(2026, 3))
+        filas += _cierres(1, "lost", inicio=_dia(2025, 3))
+        tasa = _tarjeta(_cuadro(filas, ventana=ESTE_ANIO), "tasa_exito")
+        assert (tasa.valor, tasa.anterior, tasa.n_anterior, tasa.delta) == (1.0, None, 1, None)
 
 
-class TestImporteYTasa:
-    def test_ganada_sin_importe_no_cuenta_como_cero(self) -> None:
-        filas = [_cierre("won", adjudicado=100_000), _cierre("won", adjudicado=None)]
-        importe = _tarjeta(_cuadro(filas), "importe_adjudicado")
-        assert importe.valor == 100_000
-        assert importe.n == 1
-        assert importe.nota is not None and "sin importe" in importe.nota
-
-    def test_la_tasa_no_se_publica_por_debajo_del_minimo(self) -> None:
-        filas = [_cierre("won")] * (MINIMO_POR_CORTE - 1)
-        tasa = _tarjeta(_cuadro(filas), "tasa_exito")
-        assert tasa.valor is None
-        assert tasa.nota is not None and tasa.nota.startswith("Sin base")
-
-    def test_las_retiradas_no_son_un_resultado(self) -> None:
-        filas = [_cierre("won")] * 5 + [_cierre("cancelled")] * 5
-        assert _tarjeta(_cuadro(filas), "tasa_exito").valor == 1.0
+def test_ganada_sin_importe_no_cuenta_como_cero() -> None:
+    filas = [_cierre("won", adjudicado=100_000), _cierre("won")]
+    importe = _tarjeta(_cuadro(filas), "importe_adjudicado")
+    assert (importe.valor, importe.n) == (100_000, 1)
+    assert importe.nota is not None and "sin importe" in importe.nota
 
 
-class TestIntervalo:
-    def test_wilson_con_cinco_cierres(self) -> None:
-        """Con cinco cierres, un 60 % cabe entre un 23 % y un 88 %."""
-        bajo, alto = intervalo_wilson(3, 5)
-        assert bajo == pytest.approx(0.231, abs=1e-3)
-        assert alto == pytest.approx(0.882, abs=1e-3)
+def test_la_tasa_no_se_publica_bajo_el_minimo_ni_cuenta_las_retiradas() -> None:
+    tasa = _tarjeta(_cuadro(_cierres(MINIMO_POR_CORTE - 1, "won")), "tasa_exito")
+    assert tasa.valor is None
+    assert tasa.nota is not None and tasa.nota.startswith("Sin base")
 
-    def test_wilson_no_colapsa_en_los_extremos(self) -> None:
-        bajo, alto = intervalo_wilson(5, 5)
-        assert alto == 1.0
-        assert 0 < bajo < 1
+    con_retiradas = _cierres(5, "won") + _cierres(5, "cancelled")
+    assert _tarjeta(_cuadro(con_retiradas), "tasa_exito").valor == 1.0
 
 
-def _corte(cuadro: CuadroDireccion, clave: str) -> CorteDireccion:
-    return next(c for c in cuadro.cortes if c.clave == clave)
+def test_intervalo_de_wilson() -> None:
+    """Con cinco cierres, un 60 % cabe entre un 23 % y un 88 %; en el extremo no colapsa."""
+    assert intervalo_wilson(3, 5) == pytest.approx((0.231, 0.882), abs=1e-3)
+    bajo, alto = intervalo_wilson(5, 5)
+    assert alto == 1.0
+    assert 0 < bajo < 1
 
 
 class TestCortes:
@@ -459,117 +403,106 @@ class TestCortes:
 
     def test_los_campos_anteriores_siguen_en_la_respuesta(self) -> None:
         """Quitar `win_rate_por_*` rompería el contrato: siguen, ya en la ventana."""
-        filas = [_cierre("won", tender_tecnologia="SAP", tender_organo="Madrid") for _ in range(5)]
-        filas.append(
-            _cierre(
-                "lost",
-                inicio=datetime(2020, 1, 1, tzinfo=UTC),
-                tender_tecnologia="SAP",
-                tender_organo="Madrid",
-            )
-        )
-        cuadro = _cuadro(filas, ventana=Ventana(datetime(2025, 10, 9, tzinfo=UTC)))
+        de = {"tender_tecnologia": "SAP", "tender_organo": "Madrid"}
+        filas = _cierres(5, "won", **de) + _cierres(1, "lost", inicio=_dia(2020), **de)
+        cuadro = _cuadro(filas, ventana=ULTIMOS_12_MESES)
         assert [(c.clave, c.n, c.valor) for c in cuadro.win_rate_por_tecnologia] == [
             ("SAP", 5, 1.0)
         ]
         assert [(c.clave, c.n) for c in cuadro.win_rate_por_organo] == [("Madrid", 5)]
 
     def test_las_filas_sin_base_van_aparte_con_sus_cierres(self) -> None:
-        filas = [_cierre("won", tender_organo="Madrid") for _ in range(5)]
+        filas = _cierres(5, "won", tender_organo="Madrid")
         filas += [_cierre("lost", tender_organo=f"Órgano {i}") for i in range(3)]
-        organo = _corte(_cuadro(filas), "organo")
+        organo = _corte(filas, "organo")
         assert [c.clave for c in organo.filas] == ["Madrid"]
         assert len(organo.filas_sin_base) == 3
         assert organo.cierres_sin_base == 3
         assert all(c.valor is None and c.intervalo_bajo is None for c in organo.filas_sin_base)
 
     def test_posicion_solo_cuando_el_intervalo_queda_a_un_lado(self) -> None:
-        # SAP: 10/10 ganadas; ORACLE: 0/10. Media de la organización: 50 %.
-        filas = [_cierre("won", tender_tecnologia="SAP") for _ in range(10)]
-        filas += [_cierre("lost", tender_tecnologia="ORACLE") for _ in range(10)]
-        # Y una con base pero indistinguible de la media.
-        filas += [_cierre("won", tender_tecnologia="CRM") for _ in range(3)]
-        filas += [_cierre("lost", tender_tecnologia="CRM") for _ in range(3)]
-        tecnologia = _corte(_cuadro(filas), "tecnologia")
-        posiciones = {c.clave: c.posicion for c in tecnologia.filas}
-        assert posiciones == {"SAP": "por_encima", "ORACLE": "por_debajo", "CRM": "en_linea"}
+        # Media de la organización: 50 %. CRM tiene base, pero no se distingue de ella.
+        filas = _cierres(10, "won", tender_tecnologia="SAP")
+        filas += _cierres(10, "lost", tender_tecnologia="ORACLE")
+        filas += _cierres(3, "won", tender_tecnologia="CRM")
+        filas += _cierres(3, "lost", tender_tecnologia="CRM")
+        tecnologia = _corte(filas, "tecnologia")
+        assert {c.clave: c.posicion for c in tecnologia.filas} == {
+            "SAP": "por_encima",
+            "ORACLE": "por_debajo",
+            "CRM": "en_linea",
+        }
         assert tecnologia.media == pytest.approx(0.5)
 
     def test_sin_media_publicada_no_hay_posicion(self) -> None:
-        filas = [_cierre("won", tender_tecnologia="SAP") for _ in range(5)]
-        tecnologia = _corte(_cuadro(filas), "tecnologia")
-        assert tecnologia.media == 1.0  # cinco cierres: la tasa global ya se publica
-        sin_media = _corte(_cuadro(filas[:4]), "tecnologia")
+        filas = _cierres(5, "won", tender_tecnologia="SAP")
+        assert _corte(filas, "tecnologia").media == 1.0  # cinco cierres: ya se publica
+        sin_media = _corte(filas[:4], "tecnologia")
         assert sin_media.media is None
         assert all(c.posicion is None for c in sin_media.filas + sin_media.filas_sin_base)
 
     def test_tramos_de_importe_en_su_orden_y_con_etiqueta(self) -> None:
-        filas = [_cierre("won", importe=2_000_000) for _ in range(5)]
-        filas += [_cierre("lost", importe=50_000) for _ in range(5)]
-        filas += [_cierre("lost", importe=None) for _ in range(5)]
-        tramo = _corte(_cuadro(filas), "tramo_importe")
+        filas = _cierres(5, "won", importe=2_000_000)
+        filas += _cierres(5, "lost", importe=50_000)
+        filas += _cierres(5, "lost", importe=None)
+        tramo = _corte(filas, "tramo_importe")
         assert [c.clave for c in tramo.filas] == ["hasta_100k", "desde_1m", "sin_importe"]
         assert tramo.filas[0].etiqueta == "Menos de 100.000 €"
 
     def test_el_procedimiento_se_agrupa_por_su_etiqueta(self) -> None:
         """La fuente publica ``01`` y ``1`` para el mismo procedimiento."""
-        filas = [_cierre("won", tender_procedimiento="1") for _ in range(3)]
-        filas += [_cierre("lost", tender_procedimiento="01") for _ in range(2)]
-        procedimiento = _corte(_cuadro(filas), "procedimiento")
-        assert len(procedimiento.filas) == 1
-        assert procedimiento.filas[0].n == 5
+        filas = _cierres(3, "won", tender_procedimiento="1")
+        filas += _cierres(2, "lost", tender_procedimiento="01")
+        assert [c.n for c in _corte(filas, "procedimiento").filas] == [5]
 
     def test_un_contrato_de_dos_tecnologias_cuenta_en_las_dos(self) -> None:
         """«SAP», «SAP,DESARROLLO» y «DESARROLLO,SAP» eran tres filas sin base."""
-        filas = [_cierre("won", tender_tecnologia="SAP") for _ in range(2)]
-        filas += [_cierre("lost", tender_tecnologia="SAP,DESARROLLO") for _ in range(2)]
-        filas += [_cierre("won", tender_tecnologia="DESARROLLO, SAP")]
-        tecnologia = _corte(_cuadro(filas), "tecnologia")
+        filas = _cierres(2, "won", tender_tecnologia="SAP")
+        filas += _cierres(2, "lost", tender_tecnologia="SAP,DESARROLLO")
+        filas += _cierres(1, "won", tender_tecnologia="DESARROLLO, SAP")
+        tecnologia = _corte(filas, "tecnologia")
         assert [(c.clave, c.n, c.valor) for c in tecnologia.filas] == [("SAP", 5, 0.6)]
         assert [(c.clave, c.n) for c in tecnologia.filas_sin_base] == [("DESARROLLO", 3)]
         assert tecnologia.filas_solapadas is True
 
     def test_los_cierres_sin_base_no_se_cuentan_dos_veces(self) -> None:
-        filas = [_cierre("won", tender_tecnologia="SAP,DESARROLLO") for _ in range(4)]
-        tecnologia = _corte(_cuadro(filas), "tecnologia")
+        tecnologia = _corte(_cierres(4, "won", tender_tecnologia="SAP,DESARROLLO"), "tecnologia")
         assert len(tecnologia.filas_sin_base) == 2
         assert tecnologia.cierres_sin_base == 4
 
     def test_el_mismo_organo_escrito_de_varias_formas_es_una_fila(self) -> None:
         maestro = {"tender_organo_id": 9, "tender_organo_canonico": "Ayuntamiento de Málaga"}
-        filas = [_cierre("won", tender_organo="AYUNTAMIENTO DE MALAGA", **maestro)]
-        filas += [_cierre("won", tender_organo="Ayto. de Málaga", **maestro) for _ in range(2)]
+        filas = _cierres(1, "won", tender_organo="AYUNTAMIENTO DE MALAGA", **maestro)
+        filas += _cierres(2, "won", tender_organo="Ayto. de Málaga", **maestro)
         # Sin resolver todavía, pero escrito como una que sí lo está.
-        filas += [_cierre("lost", tender_organo="Ayuntamiento de Málaga") for _ in range(2)]
-        organo = _corte(_cuadro(filas), "organo")
+        filas += _cierres(2, "lost", tender_organo="Ayuntamiento de Málaga")
+        organo = _corte(filas, "organo")
         assert [(c.clave, c.n) for c in organo.filas] == [("Ayuntamiento de Málaga", 5)]
         assert organo.filas_solapadas is False
 
     def test_sin_maestro_se_agrupa_por_el_nombre_plegado(self) -> None:
-        filas = [_cierre("won", tender_organo="Diputación de León") for _ in range(3)]
-        filas += [_cierre("won", tender_organo="DIPUTACION DE LEON") for _ in range(2)]
-        organo = _corte(_cuadro(filas), "organo")
-        assert [(c.clave, c.n) for c in organo.filas] == [("Diputación de León", 5)]
+        filas = _cierres(3, "won", tender_organo="Diputación de León")
+        filas += _cierres(2, "won", tender_organo="DIPUTACION DE LEON")
+        assert [(c.clave, c.n) for c in _corte(filas, "organo").filas] == [
+            ("Diputación de León", 5)
+        ]
 
 
 class TestDesiertasYRetiradas:
     def test_una_desierta_no_baja_la_tasa_ni_entra_en_los_cortes(self) -> None:
-        """Con cuatro desiertas, la tasa bajaba del 100 % al 56 % sin perder ninguna."""
-        filas = [_cierre("won", tender_tecnologia="SAP") for _ in range(5)]
-        filas += [
-            _cierre("lost", motivo="desierto_o_anulado", tender_tecnologia="SAP") for _ in range(4)
-        ]
+        filas = _cierres(5, "won", tender_tecnologia="SAP")
+        filas += _cierres(4, "lost", motivo="desierto_o_anulado", tender_tecnologia="SAP")
         cuadro = _cuadro(filas)
         assert _tarjeta(cuadro, "tasa_exito").valor == 1.0
         assert _tarjeta(cuadro, "ciclo_dias").n == 5
         assert (cuadro.cierres, cuadro.perdidas, cuadro.desiertas) == (5, 0, 4)
-        assert _corte(cuadro, "tecnologia").filas[0].n == 5
+        assert _corte(filas, "tecnologia").filas[0].n == 5
 
     def test_las_retiradas_de_la_ventana_con_su_motivo(self) -> None:
-        filas = [_cierre("cancelled", motivo="sin_capacidad") for _ in range(4)]
-        filas += [_cierre("cancelled", motivo="no_encaja")]
-        vieja = _cierre("cancelled", inicio=datetime(2020, 1, 1, tzinfo=UTC))
-        cuadro = _cuadro([*filas, vieja], ventana=Ventana(datetime(2025, 10, 9, tzinfo=UTC)))
+        filas = _cierres(4, "cancelled", motivo="sin_capacidad")
+        filas += _cierres(1, "cancelled", motivo="no_encaja")
+        vieja = _cierre("cancelled", inicio=_dia(2020))
+        cuadro = _cuadro([*filas, vieja], ventana=ULTIMOS_12_MESES)
         assert cuadro.retiradas == 5
         assert [(r.motivo, r.n) for r in cuadro.retiradas_por_motivo] == [
             ("sin_capacidad", 4),
@@ -578,28 +511,29 @@ class TestDesiertasYRetiradas:
         assert _cuadro(filas[:2]).retiradas_por_motivo == []
 
 
-class TestDiferenciaConcluyente:
-    def test_proporciones(self) -> None:
-        assert diferencia_concluyente(4, 5, 1, 5) is False
-        assert diferencia_concluyente(12, 20, 4, 20) is True
-        assert diferencia_concluyente(4, 20, 12, 20) is True  # el orden no importa
-        assert diferencia_concluyente(5, 5, 0, 0) is False
+@pytest.mark.parametrize(
+    ("proporciones", "concluyente"),
+    [
+        ((4, 5, 1, 5), False),
+        ((12, 20, 4, 20), True),
+        ((4, 20, 12, 20), True),
+        ((5, 5, 0, 0), False),
+    ],
+)
+def test_diferencia_concluyente(proporciones: tuple[int, int, int, int], concluyente: bool) -> None:
+    assert diferencia_concluyente(*proporciones) is concluyente
 
-    def test_duraciones(self) -> None:
-        assert desplazamiento_concluyente([20, 21, 22, 23, 40], [60, 61, 62, 63, 64]) is True
-        assert desplazamiento_concluyente([20, 30, 40, 50, 60], [25, 35, 45, 55, 65]) is False
-        # Todas iguales: no hay nada que distinguir, y la varianza es cero.
-        assert desplazamiento_concluyente([30] * 5, [30] * 5) is False
 
-    def test_las_tarjetas_dicen_si_su_diferencia_se_sostiene(self) -> None:
-        cuadro = _cuadro(
-            TestComparacion._filas(), ventana=Ventana(datetime(2026, 1, 1, tzinfo=UTC))
-        )
-        # 4 de 5 frente a 1 de 5: sesenta puntos que aún pueden ser azar.
-        assert _tarjeta(cuadro, "tasa_exito").delta_concluyente is False
-        assert _tarjeta(cuadro, "ciclo_dias").delta_concluyente is True
-        # Un importe es una suma, no una muestra.
-        assert _tarjeta(cuadro, "importe_adjudicado").delta_concluyente is None
+@pytest.mark.parametrize(
+    ("ahora", "antes", "concluyente"),
+    [
+        ([20, 21, 22, 23, 40], [60, 61, 62, 63, 64], True),
+        ([20, 30, 40, 50, 60], [25, 35, 45, 55, 65], False),
+        ([30] * 5, [30] * 5, False),  # todas iguales: la varianza es cero
+    ],
+)
+def test_desplazamiento_concluyente(ahora: list[int], antes: list[int], concluyente: bool) -> None:
+    assert desplazamiento_concluyente(ahora, antes) is concluyente
 
 
 class TestObjetivo:
@@ -607,13 +541,12 @@ class TestObjetivo:
         filas = [
             _cierre("won", adjudicado=100_000),
             _cierre("won"),  # sin importe: se declara, no cuenta como cero
-            _cierre("won", adjudicado=900_000, inicio=datetime(2025, 1, 1, tzinfo=UTC)),
+            _cierre("won", adjudicado=900_000, inicio=_dia(2025)),
             _abierta("submitted", 100_000),
         ]
         ajustes = OrganizationSettings(objetivo_anual_eur=400_000)
         # El periodo de la pantalla no lo recorta: el objetivo es del año.
-        ventana = Ventana(datetime(2026, 9, 1, tzinfo=UTC))
-        objetivo = _cuadro(filas, ajustes, ventana=ventana).objetivo
+        objetivo = _cuadro(filas, ajustes, ventana=Ventana(_dia(2026, 9))).objetivo
         assert objetivo is not None
         assert (objetivo.anio, objetivo.ganado_eur, objetivo.ganadas_sin_importe) == (
             2026,
@@ -632,33 +565,26 @@ class TestObjetivo:
         )
         assert objetivo.previsto_eur == 30_000
 
-    def test_el_anio_es_el_peninsular(self) -> None:
+    def test_el_anio_es_el_peninsular_y_sin_objetivo_no_hay_porcentaje(self) -> None:
         """El 31 de diciembre a las 23:30 UTC en la península ya es el año siguiente."""
-        fila = _cierre("won", adjudicado=1_000)
-        fila["closed_at"] = "2025-12-31T23:30:00+00:00"
+        fila = _cierre("won", adjudicado=1_000, closed_at="2025-12-31T23:30:00+00:00")
         objetivo = _cuadro([fila]).objetivo
         assert objetivo is not None and objetivo.ganado_eur == 1_000
-
-    def test_sin_objetivo_no_hay_porcentaje(self) -> None:
-        objetivo = _cuadro([]).objetivo
-        assert objetivo is not None
         assert (objetivo.objetivo_eur, objetivo.pct, objetivo.falta_eur) == (None, None, None)
 
 
 class TestProbabilidadesObservadas:
     def test_cuenta_lo_que_paso_por_cada_etapa(self) -> None:
-        ganadas = [_cierre("won") for _ in range(4)]
-        perdidas = [_cierre("lost") for _ in range(5)]
-        desierta = _cierre("lost", motivo="desierto_o_anulado")
-        retiradas = [_cierre("cancelled") for _ in range(10)]
-        # Cinco se retiraron preparando la oferta; de las otras no consta la etapa.
-        desde = {int(f["pursuit_id"]): "preparing" for f in retiradas[:5]}
+        cerradas = _cierres(4, "won") + _cierres(5, "lost")
+        cerradas += _cierres(1, "lost", motivo="desierto_o_anulado")
+        retiradas = _cierres(10, "cancelled")
         cuadro = construir_cuadro(
             7,
-            [*ganadas, *perdidas, desierta, *retiradas],  # type: ignore[list-item]  # filas de mentira
+            cerradas + retiradas,  # type: ignore[arg-type]  # filas de mentira
             OrganizationSettings(probabilidades_etapa={"submitted": 70}),
             ahora=AHORA,
-            etapas_de_retirada=desde,
+            # Cinco se retiraron preparando la oferta; de las otras no consta la etapa.
+            etapas_de_retirada={int(f["pursuit_id"]): "preparing" for f in retiradas[:5]},
         )
         etapas = {p.etapa: p for p in cuadro.probabilidades_etapa}
         assert (etapas["identified"].n, etapas["identified"].observada) == (20, 20)
@@ -668,7 +594,7 @@ class TestProbabilidadesObservadas:
         assert etapas["submitted"].usada == 70
 
     def test_por_debajo_del_minimo_no_se_publica(self) -> None:
-        cuadro = _cuadro([_cierre("won") for _ in range(MINIMO_PROBABILIDAD - 1)])
+        cuadro = _cuadro(_cierres(MINIMO_PROBABILIDAD - 1, "won"))
         assert all(p.observada is None for p in cuadro.probabilidades_etapa)
         assert cuadro.probabilidades_etapa[-1].n == MINIMO_PROBABILIDAD - 1
 
@@ -690,7 +616,7 @@ class TestPendientesDeResultado:
         assert cuadro.pendientes_resultado == 3
         primera = cuadro.pendientes_resultado_muestra[0]
         assert (primera.pursuit_id, primera.desde) == (10, "2026-01-15")
-        assert primera.dias == (AHORA.date() - datetime(2026, 1, 15).date()).days
+        assert primera.dias == (AHORA.date() - date(2026, 1, 15)).days
 
     def test_la_muestra_tiene_techo_y_el_recuento_no(self) -> None:
         filas = [
@@ -702,22 +628,21 @@ class TestPendientesDeResultado:
         assert len(cuadro.pendientes_resultado_muestra) < 20
 
 
-class TestCambiosDeEvento:
-    def test_publica_solo_los_campos_enumerados(self) -> None:
-        payload = (
+@pytest.mark.parametrize(
+    ("payload", "cambios"),
+    [
+        pytest.param(
             '{"changes": {"status": {"from": "preparing", "to": "submitted"},'
             ' "outcome_reason": {"from": null, "to": "texto libre"},'
-            ' "offer_price_eur": {"from": 1, "to": 2}}}'
-        )
-        cambios = cambios_de_evento(payload)
-        assert [(c.campo, c.desde, c.hasta) for c in cambios] == [
-            ("status", "preparing", "submitted")
-        ]
-
-    def test_un_payload_ilegible_no_rompe_el_feed(self) -> None:
-        assert cambios_de_evento("{no es json") == []
-        assert cambios_de_evento(None) == []
-        assert cambios_de_evento('{"changes": []}') == []
-
-    def test_un_cambio_que_no_cambia_nada_no_se_publica(self) -> None:
-        assert cambios_de_evento('{"changes": {"status": {"from": "won", "to": "won"}}}') == []
+            ' "offer_price_eur": {"from": 1, "to": 2}}}',
+            [("status", "preparing", "submitted")],
+            id="solo-los-campos-enumerados",
+        ),
+        pytest.param('{"changes": {"status": {"from": "won", "to": "won"}}}', [], id="sin-cambio"),
+        pytest.param("{no es json", [], id="ilegible"),
+        pytest.param(None, [], id="nulo"),
+        pytest.param('{"changes": []}', [], id="forma-inesperada"),
+    ],
+)
+def test_cambios_de_evento(payload: str | None, cambios: list[tuple[str, str, str]]) -> None:
+    assert [(c.campo, c.desde, c.hasta) for c in cambios_de_evento(payload)] == cambios

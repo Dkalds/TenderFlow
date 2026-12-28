@@ -1,10 +1,8 @@
 """Puerta de `npm audit` con excepciones fechadas (`scripts/check_npm_audit.py`).
 
-Lo que hace que una lista de excepciones sea una puerta y no un agujero son sus
-tres modos de fallo: un aviso que no está en la lista, una excepción caducada y
-una excepción que ya no tapa nada. Se comprueban contra el informe real del
-2026-10-03 —recortado, sin red— porque su forma es justo la que engaña: cinco
-paquetes «vulnerables» y un único aviso.
+Falla con un aviso que no está en la lista, con una excepción caducada y con una
+que ya no tapa nada. Se comprueba con la forma del informe real, que es la que
+engaña: cinco paquetes «vulnerables» y un único aviso.
 """
 
 from __future__ import annotations
@@ -16,15 +14,15 @@ import pytest
 
 from scripts import check_npm_audit as puerta
 
-_ROOT = Path(__file__).resolve().parent.parent
-_CI = _ROOT / ".github" / "workflows" / "ci.yml"
+_CI = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "ci.yml"
 _SCRIPT = "scripts/check_npm_audit.py"
 
 _BRACES = "GHSA-vfj7-8cjw-p6xm"
+_HOY = date(2026, 10, 3)
 _EXCEPCION = puerta.Excepcion(
     ghsa=_BRACES,
     paquete="braces",
-    alta=date(2026, 10, 3),
+    alta=_HOY,
     caduca=date(2026, 11, 3),
     motivo="sin versión corregida",
 )
@@ -35,26 +33,21 @@ def _hereda(paquete: str, de: str) -> dict:
 
 
 def _con_aviso(paquete: str, ghsa: str, severidad: str) -> dict:
-    return {
+    aviso = {
+        "source": 1240992,
         "name": paquete,
+        "title": f"aviso de {paquete}",
+        "url": f"https://github.com/advisories/{ghsa}",
         "severity": severidad,
-        "via": [
-            {
-                "source": 1240992,
-                "name": paquete,
-                "title": f"aviso de {paquete}",
-                "url": f"https://github.com/advisories/{ghsa}",
-                "severity": severidad,
-            }
-        ],
     }
+    return {"name": paquete, "severity": severidad, "via": [aviso]}
 
 
 def _informe(*vulnerables: dict) -> dict:
     return {"auditReportVersion": 2, "vulnerabilities": {v["name"]: v for v in vulnerables}}
 
 
-#: La cadena del 2026-10-03: solo `braces` trae aviso, el resto lo hereda.
+#: Solo `braces` trae aviso, el resto lo hereda.
 _INFORME_REAL = _informe(
     _hereda("eslint-config-next", "@next/eslint-plugin-next"),
     _hereda("@next/eslint-plugin-next", "fast-glob"),
@@ -64,64 +57,50 @@ _INFORME_REAL = _informe(
 )
 
 
-def test_los_paquetes_que_heredan_no_cuentan_como_avisos() -> None:
+def test_el_informe_real_pasa_con_la_excepcion_vigente() -> None:
     assert list(puerta.avisos(_INFORME_REAL)) == [_BRACES]
 
-
-def test_el_informe_real_pasa_con_la_excepcion_vigente() -> None:
-    fallos, exceptuados = puerta.evaluar(_INFORME_REAL, (_EXCEPCION,), date(2026, 10, 3))
+    fallos, (exceptuado,) = puerta.evaluar(_INFORME_REAL, (_EXCEPCION,), _HOY)
 
     assert fallos == []
-    assert len(exceptuados) == 1
-    assert "quedan 31 días" in exceptuados[0]
+    assert "quedan 31 días" in exceptuado
 
 
 def test_la_excepcion_vale_el_dia_de_caducidad_y_falla_al_siguiente() -> None:
-    ultimo_dia, _ = puerta.evaluar(_INFORME_REAL, (_EXCEPCION,), _EXCEPCION.caduca)
-    dia_siguiente, _ = puerta.evaluar(
-        _INFORME_REAL, (_EXCEPCION,), _EXCEPCION.caduca + timedelta(days=1)
-    )
+    caduca = _EXCEPCION.caduca
+    assert puerta.evaluar(_INFORME_REAL, (_EXCEPCION,), caduca)[0] == []
 
-    assert ultimo_dia == []
-    assert len(dia_siguiente) == 1
-    assert "caducó el 2026-11-03" in dia_siguiente[0]
+    (fallo,), _ = puerta.evaluar(_INFORME_REAL, (_EXCEPCION,), caduca + timedelta(days=1))
+    assert "caducó el 2026-11-03" in fallo
 
 
 def test_un_aviso_alto_sin_excepcion_falla_aunque_otro_este_exceptuado() -> None:
-    """El motivo de no quedarse con el rojo permanente: el segundo aviso se ve."""
     informe = _informe(
         _con_aviso("braces", _BRACES, "high"),
         _con_aviso("otro-paquete", "GHSA-aaaa-bbbb-cccc", "critical"),
     )
 
-    fallos, exceptuados = puerta.evaluar(informe, (_EXCEPCION,), date(2026, 10, 3))
+    (fallo,), exceptuados = puerta.evaluar(informe, (_EXCEPCION,), _HOY)
 
-    assert len(fallos) == 1
-    assert "GHSA-aaaa-bbbb-cccc [critical] otro-paquete" in fallos[0]
+    assert "GHSA-aaaa-bbbb-cccc [critical] otro-paquete" in fallo
     assert len(exceptuados) == 1
 
 
 def test_un_aviso_moderado_no_bloquea() -> None:
-    """Mismo umbral que el `--audit-level=high` al que sustituye."""
     informe = _informe(_con_aviso("otro-paquete", "GHSA-aaaa-bbbb-cccc", "moderate"))
 
-    assert puerta.evaluar(informe, (), date(2026, 10, 3)) == ([], [])
+    assert puerta.evaluar(informe, (), _HOY) == ([], [])
 
 
 @pytest.mark.parametrize(
     "informe",
-    [
-        _informe(),
-        # Rebajado a moderado: sigue en el informe, pero ya no hay nada que tapar.
-        _informe(_con_aviso("braces", _BRACES, "moderate")),
-    ],
+    [_informe(), _informe(_con_aviso("braces", _BRACES, "moderate"))],
     ids=["el-aviso-desaparecio", "el-aviso-ya-no-bloquea"],
 )
 def test_una_excepcion_que_no_tapa_nada_falla(informe: dict) -> None:
-    fallos, exceptuados = puerta.evaluar(informe, (_EXCEPCION,), date(2026, 10, 3))
+    (fallo,), exceptuados = puerta.evaluar(informe, (_EXCEPCION,), _HOY)
 
-    assert len(fallos) == 1
-    assert "la excepción sobra" in fallos[0]
+    assert "la excepción sobra" in fallo
     assert exceptuados == []
 
 
@@ -153,7 +132,7 @@ def test_main_aplica_las_excepciones_del_script(
 ) -> None:
     monkeypatch.setattr(puerta, "_informe", lambda: _INFORME_REAL)
     monkeypatch.setattr(puerta, "EXCEPCIONES", (_EXCEPCION,))
-    monkeypatch.setattr(puerta, "_hoy", lambda: date(2026, 10, 3))
+    monkeypatch.setattr(puerta, "_hoy", lambda: _HOY)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
 
     assert puerta.main() == 0
@@ -170,7 +149,7 @@ def test_las_excepciones_declaradas_tienen_motivo_y_plazo_corto() -> None:
 
 
 def test_ci_audita_npm_a_traves_de_la_puerta() -> None:
-    """Cableado: un `npm audit` a secas en el job no conoce las excepciones."""
+    """Un `npm audit` a secas en el job no conoce las excepciones."""
     yaml = pytest.importorskip("yaml")
     pasos = yaml.safe_load(_CI.read_text(encoding="utf-8"))["jobs"]["audit"]["steps"]
     comandos = [p["run"] for p in pasos if isinstance(p.get("run"), str)]

@@ -1139,7 +1139,7 @@ def rango_de_fuente_sql(alias: str = "l") -> str:
     PLACSP compitiendo como una fuente más en cuanto pasaba el bulk. Se
     compara el prefijo con ``left(..., 5)`` y no con ``LIKE 'bulk_%'`` por dos
     motivos: el ``_`` de un ``LIKE`` es comodín de un carácter, así que no diría
-    lo mismo que ``startswith("bulk_")`` en ``services.dedupe._es_placsp``; y un
+    lo mismo que ``shared.identidad_placsp.es_fuente_placsp``; y un
     ``%`` literal rompe psycopg en cuanto el fragmento viaja en una consulta con
     parámetros (``tests/test_dedupe_publico.py`` lo vigila).
 

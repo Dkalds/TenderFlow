@@ -193,11 +193,9 @@ def test_las_sugerencias_citan_y_no_convierten_la_tarifa_en_coste():
     assert (jefe.concepto, jefe.horas) == ("Jefe de proyecto", None)
 
 
-def test_sin_ficha_o_con_la_ficha_rota_no_hay_sugerencias():
-    ruta = "services.rag.fact_sheet.get_fact_sheet"
-    with patch(ruta, return_value=None):
-        assert coste_oferta._sugerencias("EXP-1") == []
-    with patch(ruta, side_effect=RuntimeError):
+@pytest.mark.parametrize("ficha", [{"return_value": None}, {"side_effect": RuntimeError}])
+def test_sin_ficha_o_con_la_ficha_rota_no_hay_sugerencias(ficha):
+    with patch("services.rag.fact_sheet.get_fact_sheet", **ficha):
         assert coste_oferta._sugerencias("EXP-1") == []
 
 

@@ -29,48 +29,37 @@ ID = "EXP-FICHA-1"
 def licitacion_con_lote_y_adjudicacion(tmp_db: tuple[ModuleType, Path]) -> str:
     """Expediente con un lote, una adjudicación, condiciones, ficha de pliego y una canónica."""
     db_mod, _ = tmp_db
+    criterio = CriterioAdjudicacion(
+        orden=1, descripcion="Oferta económica", peso=60.0, peso_pct=60.0
+    )
+    solvencia = RequisitoSolvencia(
+        orden=1, clase="economica", descripcion="Volumen anual de negocios"
+    )
+    garantia = GarantiaExigida(orden=1, tipo_codigo="2", porcentaje=5.0)
+    condiciones = CondicionesCodice(
+        criterios=[criterio], garantias=[garantia], solvencia=[solvencia]
+    )
     upsert_licitaciones(
         [
             Licitacion(
                 id_externo=ID,
                 titulo="Soporte SAP S/4HANA",
-                descripcion="Mantenimiento evolutivo",
-                organo_contratacion="Consejería de Hacienda",
                 importe=640_000.0,
-                estado="ADJ",
-                ccaa="Madrid",
                 fecha_publicacion="2026-03-01",
-                tecnologia="SAP",
-                condiciones=CondicionesCodice(
-                    criterios=[
-                        CriterioAdjudicacion(
-                            orden=1, descripcion="Oferta económica", peso=60.0, peso_pct=60.0
-                        )
-                    ],
-                    garantias=[GarantiaExigida(orden=1, tipo_codigo="2", porcentaje=5.0)],
-                    solvencia=[
-                        RequisitoSolvencia(
-                            orden=1, clase="economica", descripcion="Volumen anual de negocios"
-                        )
-                    ],
-                ),
+                condiciones=condiciones,
             ),
-            Licitacion(id_externo="EXP-ORIGINAL", titulo="Anuncio original", tecnologia="SAP"),
+            Licitacion(id_externo="EXP-ORIGINAL", titulo="Anuncio original"),
         ]
     )
     mapa = replace_lotes(ID, [Lote(licitacion_id=ID, numero="1", titulo="Lote uno", importe=1.0)])
-    replace_adjudicaciones(
-        ID,
-        [
-            Adjudicacion(
-                licitacion_id=ID,
-                nombre="ALFA CONSULTORÍA SA",
-                nif="A10000001",
-                importe_adjudicado=500_000.0,
-                lote_id=mapa["1"],
-            )
-        ],
+    adjudicada = Adjudicacion(
+        licitacion_id=ID,
+        nombre="ALFA CONSULTORÍA SA",
+        nif="A10000001",
+        importe_adjudicado=500_000.0,
+        lote_id=mapa["1"],
     )
+    replace_adjudicaciones(ID, [adjudicada])
     TenderFactSheetsRepository().upsert(
         licitacion_id=ID,
         status="extracted",
@@ -88,10 +77,6 @@ def licitacion_con_lote_y_adjudicacion(tmp_db: tuple[ModuleType, Path]) -> str:
             (ID,),
         )
     return ID
-
-
-def test_expediente_completo_inexistente_es_none(tmp_db: tuple[ModuleType, Path]) -> None:
-    assert expediente_completo("NO-EXISTE") is None
 
 
 def test_expediente_completo_trae_lotes_y_adjudicaciones(
@@ -132,6 +117,7 @@ def test_expediente_completo_trae_lotes_y_adjudicaciones(
 def test_expediente_sin_extras_devuelve_vacios_no_claves_ausentes(
     tmp_db: tuple[ModuleType, Path],
 ) -> None:
+    assert expediente_completo("SOLO") is None  # aún no existe
     upsert_licitaciones([Licitacion(id_externo="SOLO", titulo="Solo anuncio")])
     exp = expediente_completo("SOLO")
     assert exp is not None

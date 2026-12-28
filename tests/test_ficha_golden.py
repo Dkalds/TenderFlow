@@ -35,7 +35,7 @@ from shared.tender_facts import TenderFactSheet
 _HOY = date(2026, 10, 11)
 
 
-def _criterio(peso: float | None, nombre: str = "Precio") -> dict[str, Any]:
+def _criterio(peso: float, nombre: str | None = "Precio") -> dict[str, Any]:
     return {
         "name": nombre,
         "description": "Criterio de adjudicación",
@@ -68,17 +68,14 @@ def test_campos_clave_cubre_todas_las_familias_y_sus_campos_existen() -> None:
         assert set(campos) <= set(modelo_de(familia).model_fields), familia
 
 
-def test_un_hecho_que_no_encaja_en_su_familia_se_rechaza() -> None:
-    sin_nombre = _criterio(60)
-    del sin_nombre["name"]
-
+@pytest.mark.parametrize(
+    ("familia", "nombre"),
+    [("award_criteria", None), ("familia_inventada", "Precio")],
+    ids=["hecho_que_no_encaja_en_su_familia", "familia_desconocida"],
+)
+def test_un_caso_mal_formado_se_rechaza(familia: str, nombre: str | None) -> None:
     with pytest.raises(ValidationError):
-        _caso({"award_criteria": [{"veredicto": "correcto", "hecho": sin_nombre}]})
-
-
-def test_una_familia_desconocida_se_rechaza() -> None:
-    with pytest.raises(ValidationError):
-        _caso({"familia_inventada": [{"veredicto": "correcto", "hecho": _criterio(60)}]})
+        _caso({familia: [{"veredicto": "correcto", "hecho": _criterio(60, nombre)}]})
 
 
 def test_positivos_negativos_y_sin_revisar() -> None:
@@ -147,25 +144,10 @@ def test_un_texto_con_separadores_de_linea_unicode_se_relee_entero(tmp_path: Pat
     assert pagina["texto"] == texto
 
 
-def test_los_ficheros_del_caso_se_escriben_con_saltos_lf(tmp_path: Path) -> None:
-    # En Windows `write_text` traduce a CRLF, y el hook `mixed-line-ending`
-    # tumbaría el primer intento de cada commit de un caso.
-    golden = _caso({"award_criteria": [{"veredicto": "correcto", "hecho": _criterio(60)}]})
-
-    escribir_golden(tmp_path, golden)
-    escribir_paginas(tmp_path, [{"documento_id": 7, "page_number": 1, "texto": "a"}])
-    escribir_pendientes(tmp_path, [("award_criteria", _criterio(10, "Plazo"))])
-
-    for nombre in ("golden.json", "paginas.jsonl", "pendientes.json"):
-        assert b"\r" not in (tmp_path / nombre).read_bytes(), nombre
-
-
 def test_golden_se_relee_igual_y_no_deja_temporal(tmp_path: Path) -> None:
     carpeta = tmp_path / "caso-a"
     golden = _caso({"award_criteria": [{"veredicto": "correcto", "hecho": _criterio(60)}]})
-    escribir_paginas(
-        carpeta, [{"documento_id": 7, "page_number": 3, "texto": "ponderación del 60 por ciento"}]
-    )
+    escribir_paginas(carpeta, [{"documento_id": 7, "page_number": 3, "texto": "ponderación"}])
 
     escribir_golden(carpeta, golden)
     caso = leer_caso(carpeta)
@@ -174,6 +156,10 @@ def test_golden_se_relee_igual_y_no_deja_temporal(tmp_path: Path) -> None:
     assert caso.golden == golden
     assert [p["page_number"] for p in caso.paginas] == [3]
     assert sorted(p.name for p in carpeta.iterdir()) == ["golden.json", "paginas.jsonl"]
+    # En Windows `write_text` traduce a CRLF, y el hook `mixed-line-ending`
+    # tumbaría el primer intento de cada commit de un caso.
+    escribir_pendientes(carpeta, [("award_criteria", _criterio(10, "Plazo"))])
+    assert [p.name for p in carpeta.iterdir() if b"\r" in p.read_bytes()] == []
 
 
 def test_listar_casos_solo_devuelve_carpetas_con_golden_y_en_orden(tmp_path: Path) -> None:
@@ -210,12 +196,7 @@ def test_propuesta_desde_ficha_deja_todo_sin_veredicto() -> None:
 
 
 def test_propuesta_de_una_ficha_fallida_no_tiene_hechos() -> None:
-    fallida = {
-        "status": "failed",
-        "extraction_version": "tender-facts-v6",
-        "model": "m",
-        "facts": None,
-    }
+    fallida = {"status": "failed", "extraction_version": "v6", "model": "m", "facts": None}
 
     con_fila = propuesta_desde_ficha("EXP-1", fallida, completo=False, hoy=_HOY)
     sin_fila = propuesta_desde_ficha("EXP-2", None, completo=False, hoy=_HOY)
