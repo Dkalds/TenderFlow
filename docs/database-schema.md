@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-28
 
-Revisión Alembic aplicada: `v220_retirar_mat_clusters`.
+Revisión Alembic aplicada: `v221_mv_empresas_sin_duplicados`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas

@@ -22,7 +22,8 @@ from pytest import MonkeyPatch
 
 from db.repositories.empresas import _LISTA_WHERE_BUSQUEDA, _parametros_busqueda
 
-#: La consulta de antes, copiada tal cual: es la referencia de la equivalencia.
+#: La consulta de antes, que agrupa todo: es la referencia de la equivalencia. Desde
+#: ``v221`` tampoco cuenta los duplicados confirmados.
 _REFERENCIA = (
     "SELECT e.empresa_id, e.nombre_canonico, e.nif_canonico, e.es_ute, e.es_pyme, "
     "       g.nombre AS grupo, "
@@ -31,6 +32,8 @@ _REFERENCIA = (
     "FROM empresas e "
     "LEFT JOIN grupos_empresariales g ON g.grupo_id = e.grupo_id "
     "LEFT JOIN adjudicaciones a ON a.empresa_id = e.empresa_id "
+    "AND a.licitacion_id NOT IN "
+    "(SELECT licitacion_id FROM licitaciones_duplicados WHERE status = 'confirmed') "
     "{where}"
     "GROUP BY e.empresa_id, e.nombre_canonico, e.nif_canonico, e.es_ute, e.es_pyme, g.nombre "
     "ORDER BY {expr} {dir} NULLS LAST, e.empresa_id ASC "
@@ -132,6 +135,55 @@ def test_misma_pagina_que_la_consulta_que_agrupaba_todo(
     filas, _total = EmpresasReadRepository().list_empresas(q, limit, offset, sort, order)
 
     assert filas == _referencia(q, sort, order, limit, offset)
+
+
+@pytest.mark.parametrize("vista_poblada", [True, False])
+@pytest.mark.parametrize("sort", ["nombre", "nif", "importe", "contratos"])
+def test_una_copia_confirmada_no_suma_y_una_en_duda_si(
+    maestro: None, sort: Any, vista_poblada: bool
+) -> None:
+    """ADR-026 §D23: las métricas solo quitan los duplicados ``confirmed``."""
+    from db.database import connect
+    from db.repositories.empresas import EmpresasReadRepository, refrescar_agregados_empresas
+
+    with connect() as c:
+        for lic, status in (("LIC-COPIA", "confirmed"), ("LIC-DUDA", "pending")):
+            c.execute(
+                "INSERT INTO licitaciones (id_externo, titulo, fecha_publicacion, "
+                "fecha_extraccion) VALUES (%s, 'Prueba', '2026-01-15', CURRENT_TIMESTAMP)",
+                (lic,),
+            )
+            c.execute(
+                "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, status) "
+                "VALUES (%s, 'LIC-1', %s)",
+                (lic, status),
+            )
+        for lic, nif, importe in (
+            ("LIC-COPIA", "B0000003", 5000.0),
+            ("LIC-DUDA", "B0000003", 20.0),
+            ("LIC-COPIA", "U0000006", 5000.0),
+        ):
+            c.execute(
+                "INSERT INTO adjudicaciones "
+                "(licitacion_id, nombre, importe_adjudicado, empresa_id, fecha_extraccion) "
+                "SELECT %s, nombre_canonico, %s, empresa_id, CURRENT_TIMESTAMP "
+                "FROM empresas WHERE nif_canonico = %s",
+                (lic, importe, nif),
+            )
+    if vista_poblada:
+        refrescar_agregados_empresas()
+    else:
+        with connect() as c:
+            c.execute("REFRESH MATERIALIZED VIEW empresas_agregados WITH NO DATA")
+
+    filas, _total = EmpresasReadRepository().list_empresas(None, 50, 0, sort, "desc")
+
+    cifras = {f["nif_canonico"]: (f["n_adjudicaciones"], f["importe_total"]) for f in filas}
+    assert cifras["B0000003"] == (1, 20.0)
+    assert cifras["U0000006"] == (0, 0.0)
+    # Con la copia contada en la vista, estas dos encabezarían el orden por importe.
+    if sort == "importe":
+        assert filas[0]["nif_canonico"] == "B0000008"
 
 
 def test_por_nombre_no_agrupa_el_maestro_entero(maestro: None, monkeypatch: MonkeyPatch) -> None:

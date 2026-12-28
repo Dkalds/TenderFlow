@@ -231,7 +231,8 @@ la misma exclusión; lo fija `tests/test_overview_snapshot_paridad.py`.
 entera: los indicadores de adjudicación del Resumen (HHI, oferta única, plazo
 medio, pymes), la señal de competencia del Radar y las ofertas de la competencia
 esperada contaban también los `confirmed`. Desde esa fecha los excluyen, y los
-`pending` siguen contando.
+`pending` siguen contando. Lo mismo hacen los contratos y el importe por empresa
+de `/empresas`, y con `v221` la vista `empresas_agregados` que los ordena.
 
 ### Por qué esta asimetría y no una regla única
 

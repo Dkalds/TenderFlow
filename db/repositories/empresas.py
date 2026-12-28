@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 from db.database import connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
-from db.sql_fragments import FOLD_TABLE, escape_like, fold_expr
+from db.sql_fragments import FOLD_TABLE, escape_like, exclude_duplicados_sql, fold_expr
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
@@ -74,6 +74,10 @@ class EmpresaDetalle(_EmpresaFicha):
     participa_en_utes: list[EmpresaRelacionada]
 
 
+#: Contratos e importe por empresa son métricas (ADR-026 §D23): el duplicado
+#: confirmado no suma. La vista lleva la misma condición congelada en ``v221``.
+_ADJ_UNICA = exclude_duplicados_sql("a.licitacion_id")
+
 _LISTA_SELECT = (
     "SELECT e.empresa_id, e.nombre_canonico, e.nif_canonico, e.es_ute, e.es_pyme, "
     "       g.nombre AS grupo, "
@@ -81,7 +85,7 @@ _LISTA_SELECT = (
     "       COALESCE(SUM(a.importe_adjudicado), 0) AS importe_total "
     "FROM empresas e "
     "LEFT JOIN grupos_empresariales g ON g.grupo_id = e.grupo_id "
-    "LEFT JOIN adjudicaciones a ON a.empresa_id = e.empresa_id "
+    f"LEFT JOIN adjudicaciones a ON a.empresa_id = e.empresa_id AND {_ADJ_UNICA} "
 )
 
 # Una rama por índice trigram de ``v172``, unidas por ``UNION`` dentro del ``IN``:
@@ -143,12 +147,12 @@ _PAGINA_PRIMERO = (
     "CROSS JOIN LATERAL ("
     "  SELECT COUNT(a.id) AS n_adjudicaciones, "
     "         COALESCE(SUM(a.importe_adjudicado), 0) AS importe_total "
-    "  FROM adjudicaciones a WHERE a.empresa_id = p.empresa_id"
+    f"  FROM adjudicaciones a WHERE a.empresa_id = p.empresa_id AND {_ADJ_UNICA}"
     ") agg "
     "{orden_p}"
 )
 
-#: Agregado precalculado por empresa (``v190``), que refresca
+#: Agregado precalculado por empresa (``v190``, cuerpo de ``v221``), que refresca
 #: ``scheduler/aggregates_precompute.py`` tras cada pasada.
 VISTA_AGREGADOS = "empresas_agregados"
 
@@ -169,7 +173,7 @@ _PAGINA_POR_AGREGADO = (
     "CROSS JOIN LATERAL ("
     "  SELECT COUNT(a.id) AS n_adjudicaciones, "
     "         COALESCE(SUM(a.importe_adjudicado), 0) AS importe_total "
-    "  FROM adjudicaciones a WHERE a.empresa_id = p.empresa_id"
+    f"  FROM adjudicaciones a WHERE a.empresa_id = p.empresa_id AND {_ADJ_UNICA}"
     ") agg "
     "ORDER BY p.orden {direccion} NULLS LAST, p.empresa_id ASC"
 )
