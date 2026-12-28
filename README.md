@@ -349,7 +349,7 @@ Para cambios en `web/`:
 ```bash
 make web-lint           # bun lint, con las reglas de web/eslint.config.mjs
 make web-typecheck      # bun check
-make web-test           # bun test --parallel
+make web-test           # bun test --parallel --isolate=modules
 make web-test-coverage  # Vitest con los umbrales de cobertura que aplica CI
 make web-test-e2e       # Playwright
 ```

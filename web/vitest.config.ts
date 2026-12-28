@@ -103,39 +103,33 @@ export default defineConfig({
       // el global POR DEBAJO (52.82 vs 53.48), o sea que no hay relación fija
       // que aplicar. Lo publica vitest la primera vez que este umbral corra en
       // CI, y entonces añadirlo es una línea.
-      // 2026-09-18 (S7.1 / P1 de cobertura): **el octavo intento local sí
-      // terminó**. `npx vitest run --coverage` con el pool por defecto: 199
-      // ficheros, 2.198 tests, 161 s, exit 0. Es la primera medición local
-      // completa desde 2026-08-10, y de ella salen todos los pisos de abajo con
-      // el buffer de siempre (~2-3 puntos):
+      // 2026-12-28: los pisos llevaban desde el 2026-09-18 sin subir y se podían
+      // perder 30 puntos sin que CI lo notara. `npm run test:coverage` completo
+      // (468 ficheros, 5.206 tests) mide, y de ahí salen con el margen de siempre:
       //
-      //   global       56.45 stmts / 48.45 branches / 51.45 funcs / 57.15 lines
-      //   src/app/**   39.27 / 34.54 / 34.44 / 39.47
-      //   src/lib/**   93.05 / 87.00 / 94.82 / 94.65
-      //   src/hooks/** 77.50 / 66.79 / 72.49 / 77.15
-      //   src/components/** 71.66 / 64.02 / 68.66 / 73.94
+      //   global            86.40 stmts / 79.60 branches / 81.29 funcs / 87.51 lines
+      //   src/app/**        83.32 / 76.49 / 77.38 / 84.34
+      //   src/lib/**        96.29 / 92.48 / 96.73 / 97.40
+      //   src/hooks/**      90.40 / 79.34 / 88.73 / 90.93
+      //   src/components/** 87.86 / 82.55 / 82.08 / 89.55
       //
-      // `src/app/**` gana además su piso de `statements`, que el lcov de CI no
-      // traía y ahora sí está medido. Ningún piso por carpeta baja; el de
-      // branches de `src/hooks/**` se queda en 66 porque lo medido (66.79) no
-      // deja buffer para subirlo.
       // Con `--shard` corre un trozo de la suite, que no puede llegar a los pisos
       // de la suite entera: se exigen al juntar las partes (`--merge-reports`,
       // job `frontend-tests` de ci.yml).
       thresholds: process.argv.some((arg) => arg.startsWith("--shard"))
         ? undefined
         : {
-            statements: 54,
-            branches: 46,
-            functions: 49,
-            lines: 55,
-            "src/lib/**": { statements: 91, branches: 85, functions: 92, lines: 92 },
-            "src/hooks/**": { statements: 75, branches: 66, functions: 70, lines: 75 },
-            "src/components/**": { statements: 69, branches: 61, functions: 66, lines: 71 },
+            statements: 84,
+            branches: 77,
+            functions: 79,
+            lines: 85,
+            "src/lib/**": { statements: 94, branches: 90, functions: 94, lines: 95 },
+            "src/hooks/**": { statements: 88, branches: 77, functions: 86, lines: 88 },
+            "src/components/**": { statements: 85, branches: 80, functions: 80, lines: 87 },
             // Solo sube: `src/app/**` es donde viven las páginas cliente que durante
             // meses estuvieron fuera del denominador, y este piso es lo que impide
             // que vuelvan a salirse sin que nadie lo decida.
-            "src/app/**": { statements: 37, branches: 32, functions: 32, lines: 37 },
+            "src/app/**": { statements: 81, branches: 74, functions: 75, lines: 82 },
           },
       reporter: ["text", "text-summary", "lcov"],
     },

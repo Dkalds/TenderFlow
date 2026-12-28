@@ -19,6 +19,8 @@ function conNavegacion(tipo: NavigationTimingType) {
 
 describe("EventoSolicitud", () => {
   beforeEach(() => {
+    // `clearAllMocks` no devuelve el `getItem` real que un test bloquea.
+    vi.restoreAllMocks();
     vi.clearAllMocks();
     sessionStorage.clear();
     conNavegacion("navigate");
