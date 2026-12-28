@@ -659,6 +659,7 @@ def get_overview(filters: OverviewFilters) -> OverviewResult:
             repo_filters,
             hace_30d_iso=hace_30d_iso,
             hace_60d_iso=hace_60d_iso,
+            publicadas=snap.publicadas if snap is not None else None,
         )
     )
     if desglose is not None:

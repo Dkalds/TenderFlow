@@ -446,7 +446,15 @@ def test_overview_da_el_mismo_resultado_con_y_sin_snapshot(snapshot_db):
     """El endpoint completo no cambia de respuesta por leer el precálculo."""
     from services.analytics.overview import OverviewFilters, get_overview
 
+    # El corpus es de fechas fijas: sin esto, la comparación de 30 días sería 0 con 0.
+    with snapshot_db.connect() as conn:
+        for id_externo, dias in (("SNAP-CALIENTE", 5), ("SNAP-BARATA", 6), ("SNAP-VENCE", 40)):
+            conn.execute(
+                "UPDATE licitaciones SET fecha_publicacion = %s WHERE id_externo = %s",
+                ((datetime.now(UTC) - timedelta(days=dias)).date().isoformat(), id_externo),
+            )
     sin_snapshot = get_overview(OverviewFilters())
+    assert (sin_snapshot.licitaciones_30d, sin_snapshot.yoy_delta) == (2, 100.0)
 
     from scheduler.kpi_precompute import run_kpi_precompute
 
@@ -454,6 +462,87 @@ def test_overview_da_el_mismo_resultado_con_y_sin_snapshot(snapshot_db):
     con_snapshot = get_overview(OverviewFilters())
 
     assert con_snapshot.model_dump() == sin_snapshot.model_dump()
+
+    # Y sale de lo guardado: con la tabla vacía, la comparación sigue siendo la de la pasada.
+    with snapshot_db.connect() as conn:
+        conn.execute("DELETE FROM licitaciones")
+    guardado = get_overview(OverviewFilters())
+    assert (guardado.licitaciones_30d, guardado.importe_30d, guardado.yoy_delta) == (
+        sin_snapshot.licitaciones_30d,
+        sin_snapshot.importe_30d,
+        sin_snapshot.yoy_delta,
+    )
+
+
+@pytest.mark.parametrize("horas", [0, 12])
+def test_la_comparacion_de_30_dias_sale_del_snapshot_con_los_mismos_bordes(
+    snapshot_db, monkeypatch, horas
+):
+    """Los cortes son los de la petición, aunque la pasada sea de ``horas`` antes."""
+    from db.repositories.aggregates import overview as repo_overview
+    from db.repositories.kpi_snapshots import read_overview_snapshot
+    from scheduler.kpi_precompute import run_kpi_precompute
+
+    ahora = datetime.now(UTC) + timedelta(hours=horas)
+    cortes = {
+        "hace_30d_iso": (ahora - timedelta(days=30)).isoformat(),
+        "hace_60d_iso": (ahora - timedelta(days=60)).isoformat(),
+    }
+    corte_30, corte_60 = cortes.values()
+    filas = [
+        # Dos con la misma fecha: el snapshot las guarda sumadas.
+        ("YOY-FUTURA-A", (ahora + timedelta(days=5)).date().isoformat(), 7.0),
+        ("YOY-FUTURA-B", (ahora + timedelta(days=5)).date().isoformat(), 5.0),
+        ("YOY-SIN-IMPORTE", (ahora - timedelta(days=2)).isoformat(), None),
+        # Justo en cada corte, y el mismo día un instante antes. Un día sin hora
+        # queda por debajo del corte de ese día.
+        ("YOY-EN-30", corte_30, 10.0),
+        ("YOY-ANTES-30", (ahora - timedelta(days=30, seconds=1)).isoformat(), 100.0),
+        ("YOY-DIA-30", corte_30[:10], 100.0),
+        ("YOY-EN-60", corte_60, 100.0),
+        ("YOY-ANTES-60", (ahora - timedelta(days=60, seconds=1)).isoformat(), 1000.0),
+        ("YOY-DIA-60", corte_60[:10], 1000.0),
+        ("YOY-ILEGIBLE", "9999-01-01", 1000.0),
+    ]
+    with snapshot_db.connect() as conn:
+        conn.execute("DELETE FROM licitaciones")
+        for id_externo, publicada, importe in filas:
+            conn.execute(
+                "INSERT INTO licitaciones (id_externo, titulo, estado, fecha_publicacion, "
+                "importe, fecha_extraccion) VALUES (%s, 'x', 'PUB', %s, %s, '2026-09-01')",
+                (id_externo, publicada, importe),
+            )
+    repo = AggregateRepository()
+    en_vivo = repo.overview_yoy_and_recent(LicitacionesFilters(), **cortes)
+    assert en_vivo == {"lics_30d": 4.0, "lics_prev30d": 3.0, "importe_30d": 22.0}
+
+    run_kpi_precompute()
+    snap = read_overview_snapshot()
+    assert snap is not None
+    assert snap.publicadas is not None
+
+    def _abre_la_base():
+        raise AssertionError("recalculado en vivo")
+
+    monkeypatch.setattr(repo_overview, "connect_read", _abre_la_base)
+    precalculado = repo.overview_yoy_and_recent(
+        LicitacionesFilters(), **cortes, publicadas=snap.publicadas
+    )
+    assert precalculado == en_vivo
+
+
+def test_la_comparacion_de_30_dias_con_filtros_ignora_el_snapshot(snapshot_db):
+    """La lista es de la tabla entera: con un filtro daría la cifra de otra pregunta."""
+    cortes = {"hace_30d_iso": "2026-07-13", "hace_60d_iso": "2026-06-13"}
+    filtros = LicitacionesFilters(ccaa="Galicia")
+    repo = AggregateRepository()
+    publicadas = repo.publicadas_por_fecha(desde_iso="2026-06-13")
+
+    assert repo.overview_yoy_and_recent(filtros, **cortes, publicadas=publicadas) == {
+        "lics_30d": 1.0,
+        "lics_prev30d": 0.0,
+        "importe_30d": 400_000.0,
+    }
 
 
 # ---------------------------------------------------------------------------
