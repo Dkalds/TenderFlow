@@ -1,5 +1,4 @@
 /** Equipo › Integraciones: claves de API de la organización (CU-41). */
-import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";

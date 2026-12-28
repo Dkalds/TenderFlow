@@ -1,6 +1,5 @@
 "use client";
 
-import * as React from "react";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { PanelEmpty, PanelError, ROTULO_DATO } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";

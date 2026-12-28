@@ -67,6 +67,11 @@ class AvisoConfigurable:
 #: persona. Lo lee `scheduler.jobs.informes_programados`, y solo sale por correo.
 INFORME_SEMANAL = "informe_semanal"
 
+#: El opt-out del correo agrupado de empresas vigiladas. Tampoco es un evento:
+#: cada cuánto sale es de cada empresa vigilada, y aquí se apaga entero. Lo lee
+#: `scheduler.competitor_alerts`.
+EMPRESAS_VIGILADAS = "empresas_vigiladas"
+
 _ENCENDIDO_APAGADO = ("immediate", "off")
 
 
@@ -95,6 +100,12 @@ AVISOS: tuple[AvisoConfigurable, ...] = tuple(
                 )
                 for spec in CATALOGO.values()
                 if spec.clave_ajustes is not None
+            ),
+            AvisoConfigurable(
+                EMPRESAS_VIGILADAS,
+                "Novedades de las empresas que vigilas",
+                "Cuentas y competidores",
+                (CanalDeAviso("email", ("daily", "off"), DEFECTOS["email"]),),
             ),
             AvisoConfigurable(
                 INFORME_SEMANAL,

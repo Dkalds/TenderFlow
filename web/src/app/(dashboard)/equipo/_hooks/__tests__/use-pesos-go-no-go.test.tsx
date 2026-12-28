@@ -9,7 +9,6 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";

@@ -23,6 +23,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TypedDict, cast
 
 from db.email_supresion import esta_suprimida
+from db.repositories import notification_preferences as prefs
 from db.repositories.cuentas import MotivoSegmento
 from db.repositories.renovaciones import MAX_LIMIT, FilaRenovacion
 from db.watchlist_empresas import (
@@ -35,7 +36,8 @@ from db.watchlist_empresas import (
 from observability import get_logger
 from observability.alerts import enviar_email_transaccional
 from scheduler.frecuencia_avisos import toca_avisar
-from services.app_urls import url_absoluta
+from services.app_urls import frontend_base_url, url_absoluta
+from services.email_digest import url_de_baja_de_tipo
 from services.email_html import (
     CERRAR_DOCUMENTO,
     ESTILO_ENLACE,
@@ -158,7 +160,7 @@ def _build_body(secciones: list[_Seccion]) -> str:
     return "\n".join(lines)
 
 
-def _enviar(recipient: str, secciones: list[_Seccion]) -> bool:
+def _enviar(recipient: str, user_id: int | None, secciones: list[_Seccion]) -> bool:
     """Manda el correo con las novedades; ``False`` si no salió.
 
     Correo de producto y no ``notify()``: aquello es el canal de operación, con
@@ -167,12 +169,17 @@ def _enviar(recipient: str, secciones: list[_Seccion]) -> bool:
     texto = _build_body(secciones)
     cuerpo = html.escape(texto.strip()).replace("\n", "<br>")
     pie = pie_html = ""
-    if enlace := url_absoluta("/competencia"):
-        pie = f"\n\nElige qué empresas vigilas en {enlace}"
-        pie_html = (
-            f'<p style="{ESTILO_PIE}"><a href="{html.escape(enlace)}" style="{ESTILO_ENLACE}">'
-            "Elige qué empresas vigilas</a></p>"
-        )
+    url_baja = url_de_baja_de_tipo(user_id, prefs.EMPRESAS_VIGILADAS, frontend_base_url())
+    for rotulo, enlace in (
+        ("Elige qué empresas vigilas", url_absoluta("/competencia")),
+        ("Dejar de recibir este correo", url_baja),
+    ):
+        if enlace:
+            pie += f"\n\n{rotulo}: {enlace}"
+            pie_html += (
+                f'<p style="{ESTILO_PIE}"><a href="{html.escape(enlace)}" style="{ESTILO_ENLACE}">'
+                f"{rotulo}</a></p>"
+            )
     return enviar_email_transaccional(
         to_addr=recipient,
         subject=(
@@ -181,6 +188,7 @@ def _enviar(recipient: str, secciones: list[_Seccion]) -> bool:
         ),
         texto=texto.strip() + pie,
         html=f"{abrir_documento()}<p>{cuerpo}</p>{pie_html}{CERRAR_DOCUMENTO}",
+        unsubscribe_url=url_baja,
         tags=["competidores"],
     )
 
@@ -238,6 +246,9 @@ def check_and_notify() -> int:
     # Quién vigila cada empresa en cada organización, le toque hoy correo o no:
     # el evento de segmento sale una sola vez, con todos dentro.
     vigilantes: dict[tuple[int | None, int], list[EntradaVigilancia]] = {}
+    # La cuenta de cada correo, que es la que apaga el enlace de baja. De todas
+    # las entradas y no solo de las que tocan: una anterior a v129 no lleva `user_id`.
+    cuentas = {e["email"]: e["user_id"] for e in entries if e["user_id"] is not None}
     for entry in entries:
         vigilantes.setdefault((entry["organization_id"], entry["empresa_id"]), []).append(entry)
         if toca_avisar(entry.get("last_notified_at"), entry.get("frequency"), now):
@@ -254,10 +265,23 @@ def check_and_notify() -> int:
     for recipient, recipient_entries in by_recipient.items():
         secciones: list[_Seccion] = []
         por_marcar: list[int] = []
+        user_id = cuentas.get(recipient)
+        apagado: dict[int | None, bool] = {}
         for entry in recipient_entries:
             since = entry.get("last_notified_at") or default_since
             empresa_id = int(entry["empresa_id"])
+            organization_id = entry["organization_id"]
             try:
+                if organization_id not in apagado:
+                    apagado[organization_id] = user_id is not None and (
+                        prefs.resolver(
+                            user_id,
+                            tipo=prefs.EMPRESAS_VIGILADAS,
+                            canal="email",
+                            organization_id=organization_id,
+                        )
+                        == "off"
+                    )
                 if (empresa_id, since) not in nuevas_por:
                     nuevas_por[empresa_id, since] = nuevas_adjudicaciones_de_empresa(
                         empresa_id, since
@@ -284,7 +308,9 @@ def check_and_notify() -> int:
             _anotar_segmento(nuevas, entry.get("organization_id"), segmentos)
             for vigilante in vigilantes[entry["organization_id"], entry["empresa_id"]]:
                 _acumular_en_segmento(en_segmento, vigilante, nuevas)
-            if nuevas or vencimientos:
+            # Con el correo apagado la marca avanza igual: al volver a encenderlo
+            # no le llega de golpe todo lo que pasó mientras tanto.
+            if (nuevas or vencimientos) and not apagado[organization_id]:
                 secciones.append((entry["nombre_canonico"], nuevas, vencimientos))
                 por_marcar.append(int(entry["id"]))
             else:
@@ -296,7 +322,7 @@ def check_and_notify() -> int:
         if not secciones:
             continue
         if not esta_suprimida(recipient):
-            if not _enviar(recipient, secciones):
+            if not _enviar(recipient, user_id, secciones):
                 continue
             total_alertas += len(secciones)
         for entry_id in por_marcar:

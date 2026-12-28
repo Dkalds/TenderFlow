@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from fastapi.testclient import TestClient
+
 from tests.escenarios import abrir_sesion
 from tests.test_competitive import insert_contract, resolve
 
@@ -96,6 +98,50 @@ def test_cu18_del_ranking_al_perfil_del_rival_y_a_vigilarlo(client, api_db):
     assert sesion.delete(f"/competitive/watchlist/{rival['empresa_id']}").status_code == 200
     assert sesion.get("/competitive/watchlist").json()["items"] == []
     assert sesion.get("/competitive/watchlist/movimientos").json()["empresas"] == []
+
+
+def test_cu18_darse_de_baja_del_correo_de_empresas_vigiladas(client, api_db, monkeypatch):
+    """CU-18 — el enlace del correo lo apaga sin iniciar sesión, y solo ese."""
+    import db.database as db_mod
+    from observability.mailer import ResultadoEnvio
+    from scheduler.competitor_alerts import check_and_notify
+
+    monkeypatch.setattr("config.settings.CORS_ALLOWED_ORIGINS", "https://app.example.test")
+    mensajes = []
+    monkeypatch.setattr(
+        "observability.mailer.enviar",
+        lambda mensaje: mensajes.append(mensaje) or ResultadoEnvio(ok=True),
+    )
+    insert_contract(db_mod, "BAJA-1", "Rival SL", nif="B11111111")
+    resolve(db_mod)
+    sesion = abrir_sesion("baja-vigiladas@example.com", client)
+    empresa_id = sesion.get("/analytics/competitors").json()["competitors"][0]["empresa_id"]
+    alta = {"empresa_id": empresa_id, "frequency": "immediate"}
+    assert sesion.post("/competitive/watchlist", json=alta).status_code == 201
+
+    assert check_and_notify() == 1
+    (mensaje,) = mensajes
+    url = mensaje.unsubscribe_url
+    assert url.startswith("https://app.example.test/api/v1/notifications/baja?")
+    assert url in mensaje.text
+    assert url.replace("&", "&amp;") in mensaje.html
+
+    # Desde el correo, en un navegador donde nadie ha entrado.
+    navegador = TestClient(client.app)
+    pulsado = navegador.get(url.removeprefix("https://app.example.test"), follow_redirects=False)
+    assert pulsado.status_code == 303, pulsado.text
+
+    ajustes = sesion.get("/me/notification-preferences").json()
+    assert [(p["tipo"], p["canal"], p["frecuencia"]) for p in ajustes["items"]] == [
+        ("empresas_vigiladas", "email", "off")
+    ]
+    assert "empresas_vigiladas" in {t["tipo"] for t in ajustes["tipos"]}
+    assert len(sesion.get("/competitive/watchlist").json()["items"]) == 1
+
+    insert_contract(db_mod, "BAJA-2", "Rival SL", nif="B11111111")
+    resolve(db_mod)
+    assert check_and_notify() == 0
+    assert len(mensajes) == 1
 
 
 def test_cu18_de_la_concentracion_del_segmento_a_la_baja_de_referencia(client, api_db):

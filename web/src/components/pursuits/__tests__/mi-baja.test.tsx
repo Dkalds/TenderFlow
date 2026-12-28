@@ -6,7 +6,6 @@
  * ficha sube arriba, una muestra corta se marca, y sin ofertas el vacío lo
  * dice en vez de pintar una tabla de ceros.
  */
-import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

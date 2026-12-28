@@ -79,6 +79,7 @@ export function OrganizacionCapacidadCard({
   const valores = borrador ?? persistido;
   const sucio = JSON.stringify(valores) !== JSON.stringify(persistido);
   const faltan = capacidad.data?.campos_incompletos ?? [];
+  // eslint-disable-next-line react-hooks/purity -- el año en curso
   const anioActual = new Date().getFullYear();
 
   const submit = async () => {

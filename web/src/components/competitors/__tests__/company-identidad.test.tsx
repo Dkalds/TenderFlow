@@ -5,7 +5,6 @@
  * (NIF, alias, relaciones de UTE), que una ficha agrupada dice cuántas
  * identidades suma, y que el fallo de una no se lleva a las demás.
  */
-import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

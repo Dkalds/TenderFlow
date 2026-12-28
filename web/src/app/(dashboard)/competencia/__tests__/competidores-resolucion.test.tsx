@@ -4,7 +4,6 @@
  * Fija el umbral compartido con Empresas —el mismo número decide en las dos
  * pantallas— y que sin motivo no se pinta nada.
  */
-import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";

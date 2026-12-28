@@ -6,7 +6,6 @@
  * entera desde otra pantalla. Resumen, listado y «Contra mí» van con dobles:
  * aquí importa lo que se pide, no cómo se pintan las cifras.
  */
-import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

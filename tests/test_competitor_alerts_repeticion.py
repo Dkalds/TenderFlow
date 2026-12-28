@@ -217,6 +217,71 @@ def test_es_un_correo_de_producto_y_dice_como_dejar_de_vigilar(
     assert 'href="https://app.example.test/competencia"' in mensaje.html
 
 
+def test_apagar_el_correo_no_apaga_la_campana_ni_acumula_novedades(db, buzon: _Buzon) -> None:
+    from db.events import get_events
+    from db.repositories import notification_preferences as prefs
+    from db.repositories.cuentas import CuentasRepository
+
+    empresa = _contrato(db, "BAJA-1", vence_en=400, organo="Ayuntamiento de Prueba")
+    _, user_id, org = _vigilar(empresa, "baja", "immediate")
+    CuentasRepository().follow(
+        organization_id=org, organo_nombre="Ayuntamiento de Prueba", user_id=None
+    )
+    assert _pasada() == 1
+
+    prefs.apagar_canal(user_id, tipo=prefs.EMPRESAS_VIGILADAS, canal="email")
+    _contrato(db, "BAJA-2", vence_en=400, organo="Ayuntamiento de Prueba")
+    assert _pasada() == 0
+    assert len(buzon.mensajes) == 1
+    assert len(get_events("licitacion", "BAJA-2")) == 1
+
+    # Al volver a encenderlo no llega de golpe lo que pasó mientras tanto.
+    prefs.guardar_varias(user_id, [(prefs.EMPRESAS_VIGILADAS, "email", "daily", None)])
+    _contrato(db, "BAJA-3", vence_en=400)
+    assert _pasada() == 1
+    assert "BAJA-3" in buzon.mensajes[-1].text
+    assert "BAJA-2" not in buzon.mensajes[-1].text
+
+
+def test_la_baja_vale_para_una_fila_antigua_sin_usuario_del_mismo_correo(db, buzon: _Buzon) -> None:
+    """Aunque ese día solo toque la antigua, que por sí sola no dice de quién es."""
+    from db.database import connect
+    from db.repositories import notification_preferences as prefs
+
+    empresa = _contrato(db, "ANT-1", vence_en=400)
+    entry_id, user_id, org = _vigilar(empresa, "antigua", "weekly")
+    _avisada_hace(entry_id, days=1)
+    with connect() as c:
+        c.execute(
+            "INSERT INTO watchlist_empresas "
+            "(user_key, empresa_id, email, frequency, created_at, organization_id, visibility) "
+            "VALUES ('legada', %s, 'antigua@example.test', 'daily', '2025-01-01', %s, 'private')",
+            (empresa, org),
+        )
+    prefs.apagar_canal(user_id, tipo=prefs.EMPRESAS_VIGILADAS, canal="email")
+
+    assert _pasada() == 0
+    assert buzon.mensajes == []
+
+
+def test_si_no_se_puede_leer_la_preferencia_ni_envia_ni_lo_da_por_avisado(
+    db, buzon: _Buzon, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    empresa = _contrato(db, "PREF-1", vence_en=400)
+    entry_id, _, _ = _vigilar(empresa, "preferencia-ilegible")
+
+    def _roto(*_a, **_kw):
+        raise RuntimeError("sin base")
+
+    with monkeypatch.context() as m:
+        m.setattr("db.repositories.notification_preferences.resolver", _roto)
+        assert _pasada() == 0
+    assert buzon.mensajes == []
+    assert _marca(entry_id) is None
+
+    assert _pasada() == 1
+
+
 def test_a_una_direccion_suprimida_no_se_le_reintenta(tmp_db, buzon):
     from db.email_supresion import registrar_incidencia
     from db.watchlist_empresas import list_all
