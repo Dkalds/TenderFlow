@@ -37,6 +37,7 @@ const VIGILADOS: ReadonlyArray<readonly [string, string]> = [
   ["@/components/ui/data-table", "ui/data-table"],
   ["@/components/ui/select", "ui/select (Radix Select)"],
   ["@/components/ui/sheet", "ui/sheet (Radix Dialog)"],
+  ["@/components/pliego/comparacion-bandeja", "bandeja de comparación"],
   ["@/components/comparator", "comparator (Radix Dialog)"],
   ["zod/mini", "zod"],
   ["react-hook-form", "react-hook-form"],
@@ -158,6 +159,14 @@ describe("First Load del dashboard: lo que se carga al usarse", LENTO, () => {
     const cargados = await cargadosAlImportar(
       () => import("@/app/(dashboard)/oportunidades/_components/tablero-view"),
       ["editor de etiquetas"],
+    );
+    expect(cargados).toEqual([]);
+  });
+
+  it("/radar no carga la bandeja de comparación: el botón «Comparar» vive en su propio módulo", async () => {
+    const cargados = await cargadosAlImportar(
+      () => import("@/app/(dashboard)/radar/_components/radar-view"),
+      ["bandeja de comparación"],
     );
     expect(cargados).toEqual([]);
   });

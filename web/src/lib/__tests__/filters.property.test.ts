@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { EMPTY_SCOPE, type ScopeSnapshot, appendFiltersToPath, mergeFiltersIntoPath, scopeKey } from "@/lib/filters";
 import { comprobar, textoUnicode } from "@/test/propiedades";
@@ -21,7 +21,7 @@ function instantanea(valor: fc.Arbitrary<string>): fc.Arbitrary<ScopeSnapshot> {
 }
 
 describe("scopeKey", () => {
-  it("dos ámbitos tienen la misma clave si y sólo si son el mismo ámbito", () => {
+  it("dos ámbitos tienen la misma clave si y sólo si son el mismo ámbito", async () => {
     // El historial decide por esta cadena si el ámbito cambió. Dos ámbitos
     // distintos con la misma clave serían un paso de «deshacer» que se pierde.
     // Con `&` y `=` entre los valores: son los caracteres con los que la clave
@@ -36,7 +36,7 @@ describe("scopeKey", () => {
       // y la mitad «mismo ámbito ⇒ misma clave» no se probaría.
       instantanea(valor).map((ambito): [ScopeSnapshot, ScopeSnapshot] => [ambito, { ...ambito }]),
     );
-    comprobar(
+    await comprobar(
       fc.property(pareja, ([uno, otro]) => {
         const mismoAmbito = CLAVES_AMBITO.every((clave) => uno[clave] === otro[clave]);
         expect(scopeKey(uno) === scopeKey(otro)).toBe(mismoAmbito);
@@ -86,8 +86,8 @@ function enlace(ruta: string, pares: [string, string][]): string {
 }
 
 describe("mergeFiltersIntoPath", () => {
-  it("lleva todo el ámbito, y en lo que choca gana el enlace", () => {
-    comprobar(
+  it("lleva todo el ámbito, y en lo que choca gana el enlace", async () => {
+    await comprobar(
       fc.property(RUTA, QUERY_DEL_ENLACE, QUERY_DEL_AMBITO, (ruta, pares, ambito) => {
         const destino = mergeFiltersIntoPath(enlace(ruta, pares), ambito);
 
@@ -110,8 +110,8 @@ describe("mergeFiltersIntoPath", () => {
     );
   });
 
-  it("fusionar dos veces el mismo ámbito es lo mismo que fusionarlo una", () => {
-    comprobar(
+  it("fusionar dos veces el mismo ámbito es lo mismo que fusionarlo una", async () => {
+    await comprobar(
       fc.property(RUTA, QUERY_DEL_ENLACE, QUERY_DEL_AMBITO, (ruta, pares, ambito) => {
         const una = mergeFiltersIntoPath(enlace(ruta, pares), ambito);
         expect(mergeFiltersIntoPath(una, ambito)).toBe(una);
@@ -119,8 +119,8 @@ describe("mergeFiltersIntoPath", () => {
     );
   });
 
-  it("sin ámbito activo devuelve el enlace tal cual", () => {
-    comprobar(
+  it("sin ámbito activo devuelve el enlace tal cual", async () => {
+    await comprobar(
       fc.property(RUTA, QUERY_DEL_ENLACE, (ruta, pares) => {
         const href = enlace(ruta, pares);
         expect(mergeFiltersIntoPath(href, "")).toBe(href);
@@ -128,10 +128,10 @@ describe("mergeFiltersIntoPath", () => {
     );
   });
 
-  it("con el enlace limpio coincide con appendFiltersToPath", () => {
+  it("con el enlace limpio coincide con appendFiltersToPath", async () => {
     // Las dos funciones sólo se distinguen cuando el enlace trae query propia;
     // si divergieran antes, el mismo destino tendría dos URLs según quién enlace.
-    comprobar(
+    await comprobar(
       fc.property(RUTA, QUERY_DEL_AMBITO, (ruta, ambito) => {
         expect(mergeFiltersIntoPath(ruta, ambito)).toBe(appendFiltersToPath(ruta, ambito));
       }),
@@ -140,8 +140,8 @@ describe("mergeFiltersIntoPath", () => {
 });
 
 describe("appendFiltersToPath", () => {
-  it("un enlace con query propia nunca cambia, traiga lo que traiga el ámbito", () => {
-    comprobar(
+  it("un enlace con query propia nunca cambia, traiga lo que traiga el ámbito", async () => {
+    await comprobar(
       fc.property(RUTA, QUERY_DEL_ENLACE, QUERY_DEL_AMBITO, (ruta, pares, ambito) => {
         fc.pre(pares.length > 0);
         const href = enlace(ruta, pares);

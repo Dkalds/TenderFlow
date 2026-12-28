@@ -27,7 +27,7 @@
  * contraejemplo ya reducido al mínimo. Si lo que destapa es un fallo del
  * código, el contraejemplo se queda en el test como un caso con nombre.
  */
-import fc from "fast-check";
+import * as fc from "fast-check";
 
 /** La fecha en que entraron estos tests; no tiene más significado que ser fija. */
 const SEMILLA_FIJA = 20261011;
@@ -51,12 +51,15 @@ function ejecucionesDelEntorno(): number {
  *
  * `opciones` gana a los valores por defecto, para la propiedad que necesite
  * menos ejecuciones porque cada caso le sale caro.
+ *
+ * Desde fast-check 5 es asíncrona: sin `await`, el test acaba en verde antes de
+ * que se ejecute la propiedad.
  */
 export function comprobar<Ts extends [unknown, ...unknown[]]>(
-  propiedad: fc.IProperty<Ts>,
+  propiedad: fc.Property<Ts>,
   opciones: fc.Parameters<Ts> = {},
-): void {
-  fc.assert(propiedad, { seed: semillaDelEntorno(), numRuns: ejecucionesDelEntorno(), ...opciones });
+): Promise<void> {
+  return fc.assert(propiedad, { seed: semillaDelEntorno(), numRuns: ejecucionesDelEntorno(), ...opciones });
 }
 
 /** Texto con cualquier Unicode bien formado: acentos, emoji, marcas combinantes. */
