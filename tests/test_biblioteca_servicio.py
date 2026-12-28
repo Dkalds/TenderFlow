@@ -8,6 +8,7 @@ documento con el mismo id. Las consultas y las rutas, en
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
@@ -189,6 +190,37 @@ def test_la_firma_de_un_adjunto_no_abre_un_documento_ni_al_reves(
     # Ni para otro documento, ni con la caducidad estirada.
     assert not mod.verificar_descarga(4, exp=documento.expira_en, token=token_documento)
     assert not mod.verificar_descarga(3, exp=documento.expira_en + 60, token=token_documento)
+
+
+def test_la_vigencia_cuenta_los_dias_desde_el_hoy_peninsular(
+    pasos: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Pasada la medianoche peninsular, lo que venció ayer ya está caducado.
+
+    Contaba desde el día UTC: durante una hora (dos en verano) decía «caduca
+    pronto» de un certificado que la tarjeta de Capacidad daba por caducado.
+    """
+    import services.biblioteca as mod
+
+    fila = {
+        "id": 3,
+        "organization_id": 7,
+        "tipo": "otro",
+        "titulo": "Póliza",
+        "vigente_hasta": date(2026, 10, 14),
+        "filename": "poliza.pdf",
+        "content_type": "application/pdf",
+        "size_bytes": 4,
+        "sha256": "x",
+        "created_at": datetime(2026, 1, 1, tzinfo=UTC),
+    }
+    monkeypatch.setattr(mod, "_repo", _Repo(pasos))
+    monkeypatch.setattr(mod._repo, "list_for_organization", lambda *_, **__: [fila])
+    monkeypatch.setattr(mod, "hoy_peninsular", lambda: date(2026, 10, 15))
+
+    [documento] = mod.listar(1, 7)
+
+    assert (documento.estado, documento.dias_restantes) == ("caducado", -1)
 
 
 def test_el_titulo_por_defecto_es_el_nombre_sin_extension() -> None:
