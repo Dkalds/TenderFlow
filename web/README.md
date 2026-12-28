@@ -80,10 +80,10 @@ Equivalentes desde la raíz: `make web-test-e2e`, `make web-test-e2e-ui`.
 ```bash
 npm run lint        # bun lint, con las reglas de eslint.config.mjs
 npm run typecheck   # bun check
-npm run format      # bun fmt, con las opciones de .prettierrc.json
+npm run format      # bun fmt, con las opciones de .prettierrc.json; CI falla sin él
 ```
 
-Equivalentes desde la raíz: `make web-lint`, `make web-typecheck`.
+Equivalentes desde la raíz: `make web-lint` (lint y formato), `make web-typecheck`.
 
 ## Invariantes del frontend
 
