@@ -227,6 +227,12 @@ de importe del Radar seguían contando las republicaciones, así que el Resumen
 sin filtros daba una cifra que su listado no enseñaba. Desde esa fecha aplican
 la misma exclusión; lo fija `tests/test_overview_snapshot_paridad.py`.
 
+*Nota del 2026-12-28 (métricas).* Tampoco la fila «Cuota, HHI, bajas» se cumplía
+entera: los indicadores de adjudicación del Resumen (HHI, oferta única, plazo
+medio, pymes), la señal de competencia del Radar y las ofertas de la competencia
+esperada contaban también los `confirmed`. Desde esa fecha los excluyen, y los
+`pending` siguen contando.
+
 ### Por qué esta asimetría y no una regla única
 
 Porque los dos errores no cuestan lo mismo.

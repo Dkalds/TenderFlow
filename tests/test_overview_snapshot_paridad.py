@@ -177,6 +177,40 @@ def test_una_republicacion_no_mueve_ninguna_cifra(snapshot_db, status):
     assert _cifras() == antes
 
 
+@pytest.mark.parametrize(("status", "cuenta"), [("confirmed", False), ("pending", True)])
+def test_un_duplicado_confirmado_no_mueve_los_indicadores_de_competencia(
+    snapshot_db, status, cuenta
+):
+    """Métrica (ADR-026 D23): solo ``confirmed`` sale; ``pending`` sigue contando."""
+    repo = AggregateRepository()
+    adjudicacion = (
+        "INSERT INTO adjudicaciones (licitacion_id, nombre, importe_adjudicado, "
+        "fecha_adjudicacion, n_ofertas_recibidas, es_pyme, fecha_extraccion) "
+        "VALUES (%s, %s, %s, %s, %s, %s, '2026-02-01')"
+    )
+    with snapshot_db.connect() as conn:
+        conn.execute(
+            "INSERT INTO licitaciones (id_externo, titulo, estado, fecha_publicacion, "
+            "fecha_extraccion) VALUES ('COMP-A', 'A', 'ADJ', '2026-01-01', '2026-01-01'), "
+            "('COMP-B', 'B', 'ADJ', '2026-01-01', '2026-01-01'), "
+            "('COMP-COPIA', 'A', 'ADJ', '2025-01-01', '2026-01-01')"
+        )
+        conn.execute(adjudicacion, ("COMP-A", "ALFA SA", 100.0, "2026-02-01", 1, 1))
+        conn.execute(adjudicacion, ("COMP-B", "BETA SL", 100.0, "2026-02-01", 4, 0))
+    antes = repo.overview_adjudicaciones_indicadores()
+    with snapshot_db.connect() as conn:
+        conn.execute(adjudicacion, ("COMP-COPIA", "ALFA SA", 100.0, "2026-02-01", 1, 1))
+        conn.execute(
+            "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, status) "
+            "VALUES ('COMP-COPIA', 'COMP-A', %s)",
+            (status,),
+        )
+    despues = repo.overview_adjudicaciones_indicadores()
+
+    # Con la copia contada se mueven los seis: ninguna consulta puede olvidarla.
+    assert {k for k in antes if antes[k] != despues[k]} == (set(antes) if cuenta else set())
+
+
 def test_los_plazos_vivos_se_guardan_y_quitan_el_recorrido(snapshot_db, monkeypatch):
     """Lo leído es lo que da la consulta, y ni el Resumen ni el Radar la repiten."""
     from db.repositories.kpi_snapshots import read_overview_snapshot

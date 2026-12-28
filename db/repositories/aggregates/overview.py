@@ -15,6 +15,7 @@ from db.sql_fragments import (
     clave_organo_sql,
     empresa_key_sql,
     exclude_duplicados_presentacion_sql,
+    exclude_duplicados_sql,
     importe_sql,
     iso_guard,
     nombre_organo_agregado_sql,
@@ -217,8 +218,12 @@ class OverviewMixin:
         normalizado con fallback a nombre normalizado) usando además
         ``empresa_id`` — la resolución de entidad ya hecha en ingesta — como
         primera opción cuando existe.
+
+        Son métricas (ADR-026 D23): las seis cifras excluyen los duplicados
+        ``confirmed`` y solo esos.
         """
         empresa_key = empresa_key_sql("a")
+        unica = exclude_duplicados_sql("a.licitacion_id")
         adj_guard = iso_guard("a.fecha_adjudicacion")
         pub_guard = iso_guard("l.fecha_publicacion")
         sql = (
@@ -228,18 +233,18 @@ class OverviewMixin:
             "            / NULLIF(SUM(SUM(a.importe_adjudicado)) OVER (), 0) AS cuota "
             "     FROM adjudicaciones a "
             "     WHERE a.importe_adjudicado IS NOT NULL "
-            f"      AND {empresa_key} IS NOT NULL "
+            f"      AND {empresa_key} IS NOT NULL AND {unica} "
             f"    GROUP BY {empresa_key} "
             "  ) shares) AS hhi, "
             "  (SELECT 100.0 * COUNT(*) FILTER (WHERE n_ofertas_recibidas = 1) "
             "          / NULLIF(COUNT(*) FILTER (WHERE n_ofertas_recibidas IS NOT NULL), 0) "
-            "   FROM adjudicaciones) AS pct_oferta_unica, "
+            f"  FROM adjudicaciones a WHERE {unica}) AS pct_oferta_unica, "
             "  (SELECT ROUND(AVG(lead)::numeric, 1) FROM ( "
             "     SELECT substr(a.fecha_adjudicacion, 1, 10)::date "
             "            - substr(l.fecha_publicacion, 1, 10)::date AS lead "
             "     FROM adjudicaciones a "
             "     JOIN licitaciones l ON l.id_externo = a.licitacion_id "
-            f"    WHERE {adj_guard} AND {pub_guard} "
+            f"    WHERE {adj_guard} AND {pub_guard} AND {unica} "
             "  ) t WHERE lead > 0) AS lead_time_medio, "
             # Denominador `COUNT(*)` (no solo las filas con es_pyme no nulo)
             # para dar el mismo resultado que services/analytics/competitors.py,
@@ -247,7 +252,7 @@ class OverviewMixin:
             # distinta base serían peor que un solo número conservador.
             "  (SELECT 100.0 * COUNT(*) FILTER (WHERE es_pyme = 1) "
             "          / NULLIF(COUNT(*), 0) "
-            "   FROM adjudicaciones) AS pct_pyme, "
+            f"  FROM adjudicaciones a WHERE {unica}) AS pct_pyme, "
             # Denominadores de la cobertura de `pct_oferta_unica`. Sin ellos,
             # `services/analytics/overview.py` no podía medir sobre cuántas filas
             # está calculando el porcentaje y devolvía cobertura *desconocida*,
@@ -266,9 +271,9 @@ class OverviewMixin:
             # publicarlo sin corregir antes el denominador sería pasar de ocultar
             # un número dudoso a enseñarlo. La condición está escrita en
             # `services/analytics/overview.py`, junto a `cobertura_pyme`.
-            "  (SELECT COUNT(*) FROM adjudicaciones) AS adj_total, "
+            f" (SELECT COUNT(*) FROM adjudicaciones a WHERE {unica}) AS adj_total, "
             "  (SELECT COUNT(*) FILTER (WHERE n_ofertas_recibidas IS NOT NULL) "
-            "   FROM adjudicaciones) AS adj_con_n_ofertas"
+            f"  FROM adjudicaciones a WHERE {unica}) AS adj_con_n_ofertas"
         )
         with _lectura(conn) as c:
             row = c.execute(sql).fetchone()
