@@ -148,17 +148,22 @@ def peores_preguntas(limit: int = 20, dias: int = 30) -> list[dict[str, Any]]:
     Es el insumo de active learning que el voto existía para producir: sin
     agrupar, «una respuesta mala» y «la misma respuesta mala doscientas veces»
     se leen igual. ``ejemplo`` solo trae texto de las filas con opt-in.
+
+    Una ficha o un resumen no responden a una pregunta: todos comparten hash, y
+    lo que distingue al malo es su ``licitacion_id``. En las preguntas va a
+    ``None``, porque se agrupan entre expedientes.
     """
     with connect_read() as c:
         cur = c.execute(
             "SELECT pregunta_hash, modo, "
+            "       CASE WHEN modo <> 'pregunta' THEN licitacion_id END AS licitacion_id, "
             "       SUM(CASE WHEN voto = 'no' THEN 1 ELSE 0 END) AS negativos, "
             "       COUNT(*) AS total, "
             "       MAX(pregunta_texto) AS ejemplo, "
             "       MAX(created_at) AS ultima_vez "
             "FROM asistente_feedback "
             "WHERE created_at >= (CURRENT_DATE - CAST(%s AS INTEGER))::text "
-            "GROUP BY pregunta_hash, modo "
+            "GROUP BY 1, 2, 3 "
             "HAVING SUM(CASE WHEN voto = 'no' THEN 1 ELSE 0 END) > 0 "
             "ORDER BY negativos DESC, ultima_vez DESC LIMIT %s",
             (int(dias), max(1, min(int(limit), 200))),

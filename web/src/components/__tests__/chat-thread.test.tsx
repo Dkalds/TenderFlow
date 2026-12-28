@@ -323,10 +323,30 @@ describe("ChatThread — un turno de resumen", () => {
     expect(regenerar).toHaveBeenCalledWith(1);
   });
 
-  it("vota como resumen, no como pregunta", () => {
+  it("vota como resumen, no como pregunta, y dice de qué expediente", async () => {
     render(<ChatThread messages={[pedido, resumen()]} streaming={false} loading={false} error={null} />);
     fireEvent.click(screen.getByRole("button", { name: "Respuesta útil" }));
     expect(registrarEvento).toHaveBeenCalledWith("asistente_feedback", expect.objectContaining({ modo: "resumen" }));
+    await waitFor(() =>
+      expect(apiMutate).toHaveBeenCalledWith(
+        "POST",
+        "/api/v1/feedback/asistente",
+        expect.objectContaining({ modo: "resumen", licitacion_id: "EXP-1" }),
+      ),
+    );
+  });
+
+  it("una comparación no se atribuye a uno solo de sus expedientes", async () => {
+    const comparacion: ChatTurn = { ...respuesta1, expedientesPedidos: ["EXP-1", "EXP-2"] };
+    render(<ChatThread messages={[pregunta1, comparacion]} streaming={false} loading={false} error={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "Respuesta no útil" }));
+    await waitFor(() =>
+      expect(apiMutate).toHaveBeenCalledWith(
+        "POST",
+        "/api/v1/feedback/asistente",
+        expect.objectContaining({ modo: "pregunta", licitacion_id: undefined }),
+      ),
+    );
   });
 
   it("mientras se emite no hay ni Regenerar ni pulgares", () => {

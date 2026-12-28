@@ -701,6 +701,9 @@ class AsistentePeorPregunta(BaseModel):
     modo: str
     negativos: int
     total: int
+    licitacion_id: str | None = Field(
+        None, description="Expediente de la ficha o el resumen; vacío en las preguntas"
+    )
     ejemplo: str | None = Field(None, description="Solo de las filas con opt-in de texto")
     ultima_vez: str | None = None
 
@@ -772,7 +775,7 @@ async def asistente_feedback_peores(
     _ctx: Principal = Depends(require_admin),
 ) -> list[AsistentePeorPregunta]:
     """Agrupadas por hash: una respuesta mala y la misma doscientas veces no
-    pueden leerse igual."""
+    pueden leerse igual. Las fichas y los resúmenes, por expediente."""
     from db.repositories.asistente_feedback import peores_preguntas
 
     filas = await run_db(peores_preguntas, limit, dias)
@@ -782,6 +785,7 @@ async def asistente_feedback_peores(
             modo=str(f["modo"]),
             negativos=int(f["negativos"]),
             total=int(f["total"]),
+            licitacion_id=(str(f["licitacion_id"]) if f.get("licitacion_id") else None),
             ejemplo=(str(f["ejemplo"]) if f.get("ejemplo") else None),
             ultima_vez=(str(f["ultima_vez"]) if f.get("ultima_vez") else None),
         )

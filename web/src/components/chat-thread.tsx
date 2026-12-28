@@ -378,7 +378,11 @@ const TurnoAsistente = React.memo(function TurnoAsistente({
           </p>
           {/* El resumen no responde a una pregunta del usuario: su voto va
               con la etiqueta del modo, como iba en la pestaña de la ficha. */}
-          <FeedbackButtons modo={esResumen ? "resumen" : "pregunta"} pregunta={esResumen ? undefined : pregunta} />
+          <FeedbackButtons
+            modo={esResumen ? "resumen" : "pregunta"}
+            pregunta={esResumen ? undefined : pregunta}
+            licitacionId={esperaExpediente ? expedientesPedidos?.[0] : undefined}
+          />
         </>
       ) : null}
       {esResumen && fase === "terminado" && onRegenerarResumen ? (

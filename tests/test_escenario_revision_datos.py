@@ -353,3 +353,24 @@ def test_cu20_el_administrador_gobierna_cuentas_y_diccionario(client, api_db, di
     # Los votos del asistente se leen agregados, aunque aún no haya ninguno.
     votos = admin.get("/feedback/asistente/resumen")
     assert votos.status_code == 200, votos.text
+
+    # Las fichas mal valoradas salen por expediente; la misma pregunta sobre dos
+    # expedientes sigue siendo una sola.
+    for modo, pregunta, lic in (
+        ("ficha", "[ficha]", "EXP-REV-A"),
+        ("ficha", "[ficha]", "EXP-REV-A"),
+        ("ficha", "[ficha]", "EXP-REV-B"),
+        ("pregunta", "¿Qué plazo tiene?", "EXP-REV-A"),
+        ("pregunta", "¿Qué plazo tiene?", "EXP-REV-B"),
+    ):
+        voto = admin.post(
+            "/feedback/asistente",
+            json={"pregunta": pregunta, "modo": modo, "voto": "no", "licitacion_id": lic},
+        )
+        assert voto.json()["registrado"] is True, voto.text
+    peores = admin.get("/feedback/asistente/peores").json()
+    assert sorted((p["modo"], p["licitacion_id"], p["negativos"]) for p in peores[:2]) == [
+        ("ficha", "EXP-REV-A", 2),
+        ("pregunta", None, 2),
+    ]
+    assert [(p["licitacion_id"], p["negativos"]) for p in peores[2:]] == [("EXP-REV-B", 1)]
