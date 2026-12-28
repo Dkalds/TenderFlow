@@ -51,12 +51,15 @@ def test_ida_y_vuelta(tmp_db: object) -> None:
             ("updated_at", "text", "NO"),
         ]
         assert {
-            fila[0]
+            fila[0]: fila[1].split(" USING ")[1]
             for fila in c.execute(
-                "SELECT indexname FROM pg_indexes "
+                "SELECT indexname, indexdef FROM pg_indexes "
                 "WHERE schemaname = current_schema() AND tablename = 'mat_clusters'"
             ).fetchall()
-        } == {"mat_clusters_pkey", "idx_mat_clusters_cluster"}
+        } == {
+            "mat_clusters_pkey": "btree (id_externo)",
+            "idx_mat_clusters_cluster": "btree (cluster_id)",
+        }
         assert c.execute(
             "SELECT relrowsecurity FROM pg_class WHERE oid = 'mat_clusters'::regclass"
         ).fetchone()[0]

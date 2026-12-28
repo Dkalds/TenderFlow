@@ -450,4 +450,6 @@ la base depende de ella.
 
 - `v220` la borra con sus filas (unas 22.500, derivadas y congeladas). El
   `downgrade` la recrea vacía: no hay código que la vuelva a llenar.
+- No lleva RFC: las filas se calculaban a partir de `licitaciones`, así que con
+  ellas no se pierde ningún dato de origen ni de usuario.
 - Sale del catálogo MCP. Los caminos vivos no cambian.
