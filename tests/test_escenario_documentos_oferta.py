@@ -11,6 +11,9 @@ from typing import Any
 from scraper._document_extractors import _extract_docx_paginas
 from services.docx_minimo import CONTENT_TYPE_DOCX
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
+from tests.test_escenario_adjuntos import _PDF, _subir, almacen  # noqa: F401 -- fixture
+from tests.test_escenario_biblioteca import _dia
+from tests.test_escenario_biblioteca import _subir as _subir_a_biblioteca
 from tests.test_rls_tenant_scope_integration import rol_runtime  # noqa: F401 -- fixture
 
 _NIF = "B12345674"  # pragma: allowlist secret -- NIF de prueba
@@ -140,6 +143,58 @@ def test_cu46_control_de_entrega_y_esfuerzo(client, api_db, rol_runtime):  # noq
     assert preventa["coste_eur"] == 100 and preventa["horas"] == 2.5
     otra = abrir_sesion("otra-entrega@example.com", client)
     assert otra.get(url).status_code == 404
+
+
+def test_cu46_doble_revision_de_la_misma_matriz(client, api_db, almacen):  # noqa: F811
+    sembrar_licitacion("EXP-DOBLE", "Soporte")
+    documento = _sembrar_pliego("EXP-DOBLE")
+    primera = abrir_sesion("primera@example.com", client)
+    segunda = abrir_sesion("segunda@example.com")
+    oid = primera.post("/organizations", json={"name": "Comité"}).json()["id"]
+    assert (
+        primera.post(
+            f"/organizations/{oid}/members", json={"email": segunda.email, "role": "member"}
+        ).status_code
+        == 201
+    )
+    pid = _oportunidad(primera, "EXP-DOBLE", oid)["id"]
+    original = _subir_a_biblioteca(
+        primera, oid, nombre="DEUC.pdf", datos=_PDF, vigente_hasta=_dia(7)
+    )
+    assert original.status_code == 201, original.text
+    adjunto = _subir(primera, pid, oid, nombre="DEUC.pdf", tipo="application/pdf", datos=_PDF)
+    url = f"/pursuits/{pid}/kit/control?organization_id={oid}"
+    control = primera.get(url).json()
+    requisito = control["requisitos"][0]
+    assert requisito["origen"][0]["documento_id"] == documento
+    datos = {
+        "revision": 0,
+        "huella": control["huella"],
+        "doble": True,
+        "confirmar": True,
+        "evidencias": {requisito["clave"]: adjunto.json()["id"]},
+        "excepcion": "Resto en papel",
+    }
+    assert primera.put(url, json={**datos, "evidencias": {"inexistente": 1}}).status_code == 422
+    guardada = primera.put(url, json=datos).json()
+    assert guardada["pendiente_segunda"] and not guardada["vigente"]
+    validar = {**datos, "segunda": True, "revision": 1}
+    assert primera.put(url, json=validar).status_code == 422
+    assert segunda.put(url, json={**validar, "evidencias": {}}).status_code == 409
+    assert segunda.put(url, json={**validar, "doble": False}).status_code == 422
+    final = segunda.put(url, json=validar)
+    assert final.status_code == 200, final.text
+    assert final.json()["vigente"] and not final.json()["pendiente_segunda"]
+    assert final.json()["historial"][0]["evidencias"] == datos["evidencias"]
+
+    cambio = primera.patch(
+        f"/organizations/{oid}/documentos/{original.json()['id']}",
+        json={"titulo": "DEUC", "tipo": "certificado", "vigente_hasta": _dia(-1)},
+    )
+    assert cambio.status_code == 200, cambio.text
+    caducada = segunda.get(url).json()
+    assert caducada["revisar"] and not caducada["vigente"]
+    assert any("Evidencia caducada: DEUC.pdf" in aviso for aviso in caducada["avisos"])
 
 
 def test_cu46_de_los_datos_de_la_empresa_al_documento_relleno(client, api_db):

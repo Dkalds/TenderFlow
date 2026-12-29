@@ -25,6 +25,7 @@ import json
 from typing import TYPE_CHECKING, Any, Literal
 
 from observability.logging import get_logger
+from services.rag.citas import INSTRUCCIONES_CITAS, SIN_RESPALDO, con_respaldo
 
 if TYPE_CHECKING:
     from db.repositories.documentos import DocumentoMeta
@@ -32,7 +33,7 @@ if TYPE_CHECKING:
 
 log = get_logger(__name__)
 
-RESUMEN_QUESTION = "Genera el resumen estructurado de esta licitación."
+RESUMEN_QUESTION = f"Genera el resumen estructurado de esta licitación. {INSTRUCCIONES_CITAS}"
 RESUMEN_MAX_TOKENS = 1500
 
 #: Namespace de ``shared.cache`` donde vive el resumen.
@@ -45,7 +46,7 @@ RESUMEN_CACHE_NAMESPACE = "llm_resumen"
 # una ficha nueva invalidan solos; el TTL solo acota el caso residual.
 # ``RESUMEN_CACHE_VERSION`` se bumpea al cambiar el prompt o el contexto.
 RESUMEN_CACHE_TTL_SECONDS = 7 * 24 * 3600
-RESUMEN_CACHE_VERSION = "resumen-v2"
+RESUMEN_CACHE_VERSION = "resumen-v3"
 
 ResultadoPregeneracion = Literal["generado", "vigente", "no_encontrada", "vacio"]
 
@@ -162,6 +163,8 @@ def pregenerar_resumen(id_externo: str, *, model: str) -> ResultadoPregeneracion
     ).strip()
     if not texto:
         # Proveedor sin key o respuesta vacía: no se cachea, igual que en la ruta.
+        return "vacio"
+    if next(con_respaldo(iter([texto]), doc.get("chunks") or [], exigir=False)) == SIN_RESPALDO:
         return "vacio"
     cache.set(clave, texto, ttl=RESUMEN_CACHE_TTL_SECONDS)
     return "generado"

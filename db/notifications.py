@@ -32,7 +32,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
-from db.sql_fragments import instante_sql
+from db.sql_fragments import instante_plazo_sql, instante_sql
 
 #: Predicado de identidad dual. Parámetros: ``(user_id, user_key, user_id)``;
 #: con ``user_id=None`` se reduce a ``user_key = %s``. El razonamiento está en
@@ -314,7 +314,8 @@ def insertar_avisos_equipo(
         ).fetchone()
         if not regla:
             return 0
-        # El primer aviso que realmente recibió abre el plazo. Los siguientes no lo aplazan.
+        # Como máximo 24 h; si cierra antes de 48 h, dejar un día de margen.
+        # Sin hora publicada el margen se cuenta desde el inicio del día peninsular.
         fila = c.execute(
             "WITH nuevas AS (INSERT INTO user_notifications "
             "(user_id, created_at, type, title, body, licitacion_id, rule_id, organization_id) "
@@ -328,12 +329,22 @@ def insertar_avisos_equipo(
             "AND s.suscrita_desde <= %s::timestamptz AND m.status = 'active' "
             "AND (NOT s.solo_urgentes OR f.id = ANY(%s::text[])) "
             "ON CONFLICT (user_id, licitacion_id, type) WHERE user_id IS NOT NULL DO NOTHING "
-            "RETURNING id, user_id), plazos AS ("
+            "RETURNING id, user_id, licitacion_id), cierres AS ("
+            "SELECT n.id, n.user_id, COALESCE("
+            f"{instante_plazo_sql('l.fecha_limite')}, "
+            "(nucleo_iso_a_timestamptz(LEFT(l.fecha_limite, 10)) AT TIME ZONE 'UTC') "
+            "AT TIME ZONE 'Europe/Madrid') AS cierre "
+            "FROM nuevas n LEFT JOIN licitaciones l ON l.id_externo = n.licitacion_id "
+            "AND n.licitacion_id = ANY(%s::text[])), primera AS ("
+            "SELECT DISTINCT ON (user_id) id, user_id, "
+            "GREATEST(now(), LEAST(now() + interval '24 hours', cierre - interval '24 hours')) "
+            "AS escalar_el FROM cierres ORDER BY user_id, cierre, id), plazos AS ("
             "UPDATE watchlist_rule_members s SET aviso_pendiente = primera.id, "
-            "escalar_el = now() + interval '24 hours' "
-            "FROM (SELECT user_id, min(id) AS id FROM nuevas GROUP BY user_id) primera "
+            "escalar_el = primera.escalar_el FROM primera "
             "WHERE s.user_id = primera.user_id AND s.rule_id = %s AND s.organization_id = %s "
-            "AND s.aviso_pendiente IS NULL AND s.escalado_desde <= %s::timestamptz) "
+            # Una vez en el outbox sigue pendiente, con escalar_el NULL, hasta la revisión.
+            "AND (s.aviso_pendiente IS NULL OR primera.escalar_el < s.escalar_el) "
+            "AND s.escalado_desde <= %s::timestamptz) "
             "SELECT count(*) FROM nuevas",
             (
                 created_at,
@@ -345,6 +356,7 @@ def insertar_avisos_equipo(
                 organization_id,
                 titular,
                 created_at,
+                urgentes,
                 urgentes,
                 rule_id,
                 organization_id,
@@ -368,7 +380,7 @@ def insertar_escalado(rule_id: int, organization_id: int, titular: int, aviso: i
         cur = c.execute(
             "INSERT INTO user_notifications "
             "(user_id, created_at, type, title, body, licitacion_id, rule_id, organization_id) "
-            "SELECT n.user_id, %s, 'rule_sin_revision', '24 h sin confirmar la revisión', "
+            "SELECT n.user_id, %s, 'rule_sin_revision', 'Revisión de equipo pendiente', "
             "n.title, n.licitacion_id, n.rule_id, n.organization_id "
             "FROM watchlist_rule_members s JOIN user_notifications n "
             "ON n.id = s.aviso_pendiente AND n.user_id = s.user_id "
@@ -399,10 +411,12 @@ _IDENT_N = "(n.user_id = %s OR (n.user_id IS NULL AND n.user_key = clave_legada_
 #: La oportunidad a la que enlaza una alerta. Subconsulta escalar y no
 #: ``LEFT JOIN``: un expediente por lotes tiene una oportunidad por lote (v110)
 #: y el join repetía la alerta una vez por cada una. Gana la del expediente
-#: entero; si no la hay, la más antigua.
+#: entero; si no la hay, la más antigua. Un recordatorio de lote solo puede
+#: abrir su propia oportunidad, identificada por el sufijo ``_p<id>``.
 _PURSUIT_DE_LA_ALERTA = (
     "(SELECT p.id FROM pursuits p WHERE p.organization_id = n.organization_id "
     "AND p.licitacion_id = n.licitacion_id "
+    "AND p.id::text = COALESCE(substring(n.type, '_p([0-9]+)(:|$)'), p.id::text) "
     "ORDER BY p.lote_numero IS NOT NULL, p.id LIMIT 1) AS pursuit_id"
 )
 

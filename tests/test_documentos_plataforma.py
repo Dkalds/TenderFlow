@@ -800,6 +800,10 @@ class _RepoDeDescargas:
         self.pendientes = pendientes
         self.pedidas: list[tuple[list[str], int]] = []
         self.reencolados: list[int] = []
+        self.revalidar: list[dict[str, Any]] = []
+
+    def navarra_para_revalidar(self, *, limit: int, licitaciones: Any) -> list[dict[str, Any]]:
+        return self.revalidar[:limit]
 
     def list_pendientes_de(self, licitacion_ids: Any, limit: int = 60) -> list[dict[str, Any]]:
         self.pedidas.append((list(licitacion_ids), limit))
@@ -841,6 +845,19 @@ def test_sin_pliegos_nuevos_no_se_descarga_ni_se_consulta(descargas):
 
     assert dp.descargar_pliegos([], descargar=lambda documento: "extracted") == {}
     assert repo.pedidas == []
+
+
+def test_la_revalidacion_respeta_el_tope_y_no_desplaza_descargas(descargas):
+    repo = descargas(2)
+    repo.revalidar = [{"id": i, "uri": f"https://navarra.es/{i}"} for i in (3, 4, 5)]
+    bajados: list[int] = []
+
+    def bajar(doc: Any) -> str:
+        bajados.append(doc["id"])
+        return "extracted"
+
+    dp.descargar_pliegos(["ted:1-2026"], descargar=bajar, limite=3)
+    assert bajados == [1, 2, 3]
 
 
 def test_un_escaneado_sin_ocr_en_la_ingesta_vuelve_a_la_cola_de_la_noche(descargas):
@@ -991,13 +1008,18 @@ class _RepoFalso:
         return len(refs)
 
     def upsert_meta_batch(
-        self, docs_por_lic: dict[str, list[DocumentoReferencia]], *, origen: str | None = None
+        self,
+        docs_por_lic: dict[str, list[DocumentoReferencia]],
+        *,
+        origen: str | None = None,
+        lista_completa: bool = False,
     ) -> dict[str, Exception]:
         self.lotes += 1
         for lic, refs in docs_por_lic.items():
             if lic not in self.fallan:
                 self.escritos[lic] = refs
                 self.origenes[lic] = origen
+                self.completas[lic] = lista_completa
         return {lic: RuntimeError("roto") for lic in docs_por_lic if lic in self.fallan}
 
 
@@ -2043,6 +2065,35 @@ def test_integration_ted_vigentes_sin_pliegos(db) -> None:
         _FICHA_NAVARRA,
     )
     assert filas["ted:6-2026"]["destino"] == "ted:6-2026"
+
+
+def test_integration_ted_revisa_un_adjunto_y_conserva_la_version_sustituida(db) -> None:
+    from db.database import connect
+    from db.repositories.documentos import DocumentosRepository
+
+    lic = "ted:1-2026"
+    with connect() as c:
+        _insertar(c, lic, url=_FICHA_NAVARRA, fecha_limite=_dia(1))
+    repo = DocumentosRepository()
+    ref = DocumentoReferencia(
+        tipo="legal", uri="https://hacienda.navarra.es/doc?DOL=1", source_hash="navarra-a-1"
+    )
+    repo.upsert_meta_batch({lic: [ref]}, origen="navarra", lista_completa=True)
+    assert repo.list_by_licitacion(lic)[0]["listado_comprobado_at"]
+    assert not repo.ted_vigentes_sin_pliegos()
+    anterior = repo.list_by_licitacion(lic)[0]["id"]
+    repo.mark_extracted(anterior, texto="anterior", sha256="a", pages=["anterior"])
+    with connect() as c:
+        c.execute("UPDATE licitaciones SET documentos_comprobado_at = now() - interval '5 hours'")
+    assert [f["destino"] for f in repo.ted_vigentes_sin_pliegos()] == [lic]
+    assert repo.navarra_para_revalidar(limit=1)[0]["id"] == anterior
+    nuevo = repo.comprobar_navarra(anterior, "a", "b")
+    assert nuevo and nuevo != anterior
+    assert repo.comprobar_navarra(anterior, "a", "b") is None
+    repo.upsert_meta_batch({lic: [ref]}, origen="navarra", lista_completa=True)
+    assert [d["id"] for d in repo.list_by_licitacion(lic)] == [nuevo]
+    assert repo.list_pages(anterior)[0]["texto"] == "anterior"
+    assert [bool(d["retirado_at"]) for d in repo.versiones_del_pliego(lic)] == [True, False]
 
 
 def test_integration_los_pendientes_de_unas_licitaciones_con_el_pliego_por_delante(db) -> None:

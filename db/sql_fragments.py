@@ -294,6 +294,29 @@ def round_sql(expr: str, ndigits: int) -> str:
 PLAZO_EFECTIVO_SQL = "COALESCE(NULLIF(BTRIM(lo.fecha_limite), ''), l.fecha_limite)"
 
 
+def instante_plazo_sql(expr: str) -> str:
+    """Espejo de shared.dates.instante_de_plazo. Solo expresiones SQL constantes."""
+    return (
+        f"CASE WHEN {expr} ~ '[T ][0-9]{{2}}:[0-9]{{2}}.*(Z|[+-][0-9]{{2}}(:?[0-9]{{2}})?)$' "
+        f"THEN nucleo_iso_a_timestamptz({expr}) END"
+    )
+
+
+def dia_plazo_sql(expr: str) -> str:
+    """Día peninsular, también cuando el texto en UTC dice la víspera."""
+    return (
+        f"COALESCE(to_char(({instante_plazo_sql(expr)}) AT TIME ZONE 'Europe/Madrid', "
+        f"'YYYY-MM-DD'), LEFT({expr}, 10))"
+    )
+
+
+def plazo_vivo_sql(
+    expr: str, hoy_sql: str = "to_char(now() AT TIME ZONE 'Europe/Madrid', 'YYYY-MM-DD')"
+) -> str:
+    """Sin zona no se supone una hora. ``hoy_sql`` es SQL constante o un parámetro."""
+    return f"COALESCE(({instante_plazo_sql(expr)}) > now(), LEFT({expr}, 10) >= {hoy_sql})"
+
+
 # ── C1.1 / ADR-032: la base de comparación ──────────────────────────────────
 #
 # Bajó de ``services/sql_fragments.py`` (que lo reexporta) cuando la competencia

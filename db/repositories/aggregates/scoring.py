@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 
 from db.database import connect_read
 from db.repositories.aggregates.calidad_forecast import PublicacionesMesFila
@@ -31,6 +31,11 @@ if TYPE_CHECKING:
 
 
 class OrganoKpisFila(TypedDict):
+    con_peso: NotRequired[int]
+    peso_mediano: NotRequired[float | None]
+    con_solvencia: NotRequired[int]
+    modificadas: NotRequired[int]
+    fin_proximo: NotRequired[int]
     total: int
     importe_total: float
     #: Licitaciones con importe: el denominador del importe medio.
@@ -74,7 +79,17 @@ class ScoringMixin:
         where, params = _build_where(filters)
         sql = (
             "SELECT COUNT(*), COALESCE(SUM(importe), 0), COUNT(importe), "
-            "       COUNT(*) FILTER (WHERE estado = 'ADJ') "
+            "       COUNT(*) FILTER (WHERE estado = 'ADJ'), "
+            "       COUNT(*) FILTER (WHERE peso_precio_pct BETWEEN 0 AND 100), "
+            "       percentile_cont(0.5) WITHIN GROUP (ORDER BY peso_precio_pct) "
+            "          FILTER (WHERE peso_precio_pct BETWEEN 0 AND 100), "
+            "       COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM licitacion_solvencia s "
+            "          WHERE s.licitacion_id = licitaciones.id_externo)), "
+            "       COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM contrato_modificaciones m "
+            "          WHERE m.licitacion_id = licitaciones.id_externo)), "
+            "       COUNT(*) FILTER (WHERE fecha_fin_ts >= CURRENT_TIMESTAMP "
+            "          AND fecha_fin_ts < CURRENT_TIMESTAMP + INTERVAL '6 months' "
+            "          AND estado IN ('ADJ','RES')) "
             "FROM licitaciones "
             f"WHERE {where} AND organo_contratacion = %s"
         )
@@ -87,6 +102,11 @@ class ScoringMixin:
             importe_total=float(row[1]),
             con_importe=int(row[2]),
             adjudicadas=int(row[3]),
+            con_peso=int(row[4]),
+            peso_mediano=float(row[5]) if row[5] is not None else None,
+            con_solvencia=int(row[6]),
+            modificadas=int(row[7]),
+            fin_proximo=int(row[8]),
         )
 
     def organo_publicaciones_por_mes(

@@ -32,6 +32,10 @@ class LineaCosteRow(TypedDict):
     porcentaje: Decimal | None
 
 
+class LineaDeCartera(LineaCosteRow):
+    pursuit_id: int
+
+
 class OfertaRow(TypedDict):
     """Lo que hace falta de la oportunidad para leer un coste: precio y presupuesto."""
 
@@ -55,6 +59,22 @@ class PursuitCostsRepository:
     #: importe: el historial lo leen la exportación de datos personales, el feed
     #: de Dirección y el MCP.
     EVENT_TYPE = "pursuit.costs_updated"
+
+    def por_oportunidad(
+        self, organization_id: int, ids: list[int]
+    ) -> dict[int, list[LineaCosteRow]]:
+        agrupadas: dict[int, list[LineaCosteRow]] = {}
+        if not ids:
+            return agrupadas
+        with connect_read() as conn:
+            cur = conn.execute(
+                "SELECT pursuit_id, categoria, concepto, cantidad, coste_unitario_eur, porcentaje "
+                "FROM pursuit_cost_lines WHERE organization_id = %s AND pursuit_id = ANY(%s)",
+                (organization_id, ids),
+            )
+            for linea in typed_rows(LineaDeCartera, rows_to_dicts(cur)):
+                agrupadas.setdefault(linea["pursuit_id"], []).append(linea)
+        return agrupadas
 
     def get_oferta(self, organization_id: int, pursuit_id: int) -> OfertaRow | None:
         with connect_read() as conn:

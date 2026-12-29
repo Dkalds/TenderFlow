@@ -54,6 +54,9 @@ vi.mock("@/lib/toast", () => {
 
 const setActiveOrganizationId = vi.fn();
 vi.mock("@/hooks/use-organization", () => ({
+  usePuedeEscribir: () => true,
+  useActiveOrganizationId: () => 7,
+  useOrganizationMembers: () => ({ data: [{ user_id: 5, display_name: "Ana", status: "active" }] }),
   useOrganizationStore: (selector: (s: unknown) => unknown) => selector({ setActiveOrganizationId }),
 }));
 
@@ -775,6 +778,7 @@ describe("AgendaView — inspector", () => {
     fireEvent.change(within(panel).getByLabelText("Nueva tarea"), {
       target: { value: "  Llamar al órgano  " },
     });
+
     fireEvent.change(within(panel).getByLabelText("Fecha de la nueva tarea"), {
       target: { value: "2026-08-20" },
     });
@@ -782,6 +786,22 @@ describe("AgendaView — inspector", () => {
 
     expect(crearTarea).toHaveBeenCalledWith(
       { pursuitId: 11, titulo: "Llamar al órgano", vence: "2026-08-20" },
+      expect.anything(),
+    );
+  });
+
+  it("asigna esfuerzo y una tarea previa al crear la siguiente", () => {
+    tasksState.data = [{ id: 77, titulo: "Calcular margen", estado: "pendiente" }];
+    render(<AgendaView />);
+    const panel = within(inspector());
+    fireEvent.change(panel.getByLabelText("Nueva tarea"), { target: { value: "Revisar" } });
+    fireEvent.click(panel.getByText("Responsable, horas y dependencias"));
+    fireEvent.change(panel.getByLabelText("Horas estimadas"), { target: { value: "2.5" } });
+    fireEvent.change(panel.getByLabelText("Responsable de la tarea"), { target: { value: "5" } });
+    fireEvent.click(within(panel.getByRole("group", { name: "Depende de" })).getByRole("checkbox"));
+    fireEvent.click(panel.getByRole("button", { name: "Añadir" }));
+    expect(crearTarea).toHaveBeenCalledWith(
+      expect.objectContaining({ responsable_user_id: 5, horas_estimadas: 2.5, dependencias: [77] }),
       expect.anything(),
     );
   });

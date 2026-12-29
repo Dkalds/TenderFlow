@@ -155,9 +155,8 @@ def test_deadline_window_picks_the_tightest_type(seeded, alice, days_left, expec
     db_mod, seed = seeded
     seed("EXP-1", fecha_limite=_iso_in(days_left))
 
-    assert _notificar_favoritos([alice.id], {}) >= 1
-    tipos = {t for t, _ in _notifications(db_mod, alice)}
-    assert expected in tipos
+    assert _notificar_favoritos([alice.id], {}) == 1
+    assert [t.split(":")[0] for t, _ in _notifications(db_mod, alice)] == [expected]
 
 
 def test_fecha_fin_genera_renovacion_no_deadline(seeded, alice):
@@ -168,8 +167,8 @@ def test_fecha_fin_genera_renovacion_no_deadline(seeded, alice):
     seed("EXP-2", fecha_fin=_iso_in(5))
 
     _notificar_favoritos([alice.id], {})
-    tipos = {t for t, _ in _notifications(db_mod, alice)}
-    assert "renovacion_7" in tipos
+    tipos = {t.split(":")[0] for t, _ in _notifications(db_mod, alice)}
+    assert tipos == {"renovacion_7"}
     assert not any(t.startswith("deadline_") for t in tipos)
 
 
@@ -190,6 +189,56 @@ def test_es_idempotente_entre_ejecuciones(seeded, alice):
     assert primera >= 1
     assert segunda == 0
     assert _notifications(db_mod, alice) == tras_primera
+
+
+def test_cambiar_la_hora_renueva_outbox_y_campana_pero_no_repetir_el_instante(seeded, alice):
+    from services.deadline_reminders import _notificar_favoritos
+    from shared.dates import hoy_peninsular
+
+    db_mod, seed = seeded
+    dia = (hoy_peninsular() + timedelta(days=1)).isoformat()
+    seed("EXP-HORA", fecha_limite=f"{dia}T10:00:00Z")
+    assert _notificar_favoritos([alice.id], {}) == 1
+    assert len(_notifications(db_mod, alice)) == 1
+    for hora, nuevas in [("12:00:00+02:00", 0), ("11:00:00Z", 1), ("11:00:00Z", 0)]:
+        with db_mod.connect() as c:
+            c.execute(
+                "UPDATE licitaciones SET fecha_limite = %s WHERE id_externo = 'EXP-HORA'",
+                (f"{dia}T{hora}",),
+            )
+        assert _notificar_favoritos([alice.id], {}) == nuevas
+    assert len(_notifications(db_mod, alice)) == 2
+    with db_mod.connect_read() as c:
+        total = c.execute(
+            "SELECT count(*) FROM domain_events WHERE event_type = 'plazo.recordatorio'"
+        ).fetchone()[0]
+        assert total == 2
+
+
+def test_favorito_y_oportunidad_comparten_aviso_pero_cada_lote_abre_su_ficha(
+    seeded, alice, organizacion
+):
+    from db.notifications import listar_alertas
+    from services.deadline_reminders import check_all_users_deadlines
+
+    db_mod, seed = seeded
+    seed("EXP-LOTES", fecha_limite=_iso_in(3))
+    with db_mod.connect() as c:
+        ids = {
+            c.execute(
+                "INSERT INTO pursuits (organization_id, licitacion_id, lote_numero, status, "
+                "responsible_user_id, created_at, updated_at) VALUES "
+                "(%s, 'EXP-LOTES', %s, 'identified', %s, '2026-10-01', '2026-10-01') RETURNING id",
+                (organizacion, lote, alice.id),
+            ).fetchone()[0]
+            for lote in (None, "1", "2")
+        }
+    assert check_all_users_deadlines() == 3
+    assert check_all_users_deadlines() == 0
+    _repartir()
+    pagina = listar_alertas(organizacion, user_id=alice.id, estado="todas", limit=10, offset=0)
+    assert pagina["total"] == 3
+    assert {alerta["pursuit_id"] for alerta in pagina["items"]} == ids
 
 
 def test_licitacion_vencida_no_genera_aviso(seeded, alice):
@@ -271,7 +320,7 @@ def test_check_all_users_lee_por_lote_y_no_por_usuario(seeded, organizacion, ali
     Una pasada con un usuario y otra con seis más leen lo mismo. Uno de ellos
     tiene además un favorito legado (sin ``user_id``, con la clave de su
     correo): la rama legada de la lectura por lote también lo encuentra. Las
-    claves del outbox son las de antes del lote: aviso, expediente, persona y
+    claves del outbox incluyen aviso, vencimiento, expediente, persona y
     organización. Todas se publicaron hace tres días, dentro del horizonte del
     recurso: sus condiciones también se leen por lote y no por expediente.
     """
@@ -289,7 +338,7 @@ def test_check_all_users_lee_por_lote_y_no_por_usuario(seeded, organizacion, ali
     _publicadas_hace_poco()
     lecturas = _lecturas_del_job(monkeypatch)
 
-    assert check_all_users_deadlines() == 4
+    assert check_all_users_deadlines() == 2
     con_uno = len(lecturas)
 
     otros = [_persona(f"lote{i}") for i in range(6)]
@@ -310,28 +359,25 @@ def test_check_all_users_lee_por_lote_y_no_por_usuario(seeded, organizacion, ali
     _publicadas_hace_poco()
     lecturas.clear()
 
-    # Seis usuarios con un plazo a 5 días (ventanas de 30 y 7) y la renovación
+    # Seis usuarios con un plazo a 5 días (solo la ventana de 7) y la renovación
     # del favorito legado; alice ya tiene los suyos.
-    assert check_all_users_deadlines() == 6 * 2 + 2
+    assert check_all_users_deadlines() == 7
     assert len(lecturas) == con_uno
 
     with db_mod.connect_read() as c:
         claves = {
-            str(r[0])
+            (str(r[0]).split(":")[0], *str(r[0]).rsplit(":", 3)[-3:])
             for r in c.execute(
                 "SELECT aggregate_id FROM domain_events WHERE aggregate_type = 'recordatorio'"
             ).fetchall()
         }
-    renovaciones = ("renovacion_30", "renovacion_7")
-    esperadas = (
-        {
-            f"{aviso}:EXP-L{i}:{persona.id}:{organizacion}"
-            for i, persona in enumerate([alice, *otros])
-            for aviso in ("deadline_30", "deadline_7")
-        }
-        | {f"{aviso}:EXP-L0:{alice.id}:{organizacion}" for aviso in renovaciones}
-        | {f"{aviso}:EXP-LEG:{legado.id}:{organizacion}" for aviso in renovaciones}
-    )
+    esperadas = {
+        ("deadline_7", f"EXP-L{i}", str(persona.id), str(organizacion))
+        for i, persona in enumerate([alice, *otros])
+    } | {
+        ("renovacion_7", "EXP-L0", str(alice.id), str(organizacion)),
+        ("renovacion_7", "EXP-LEG", str(legado.id), str(organizacion)),
+    }
     assert claves == esperadas
     assert any("licitacion_solvencia" in s for s in lecturas), "no se leyeron las condiciones"
 
@@ -359,7 +405,7 @@ def test_quien_solo_tiene_favoritos_legados_tambien_recibe_el_recordatorio(seede
             (solo_legado.key, "EXP-SOLO-LEG", organizacion),
         )
 
-    assert check_all_users_deadlines() == 2
+    assert check_all_users_deadlines() == 1
     with db_mod.connect_read() as c:
         claves = {
             str(r[0])
@@ -367,10 +413,9 @@ def test_quien_solo_tiene_favoritos_legados_tambien_recibe_el_recordatorio(seede
                 "SELECT aggregate_id FROM domain_events WHERE aggregate_type = 'recordatorio'"
             ).fetchall()
         }
-    assert claves == {
-        f"{aviso}:EXP-SOLO-LEG:{solo_legado.id}:{organizacion}"
-        for aviso in ("deadline_30", "deadline_7")
-    }
+    (clave,) = claves
+    assert clave.startswith("deadline_7:")
+    assert clave.endswith(f":EXP-SOLO-LEG:{solo_legado.id}:{organizacion}")
 
 
 # ── Ámbito de organización del aviso (S4.3) ──────────────────────────────────
@@ -406,10 +451,10 @@ def test_el_aviso_hereda_la_organizacion_del_favorito(seeded, organizacion, alic
 
     assert _organizaciones_de_avisos(db_mod, alice) == {organizacion}
     # Y lo que importa de verdad: la lectura CON ámbito —la que hace la
-    # campana— los devuelve. Un plazo a 5 días cae en dos ventanas.
+    # campana— los devuelve. Un plazo a 5 días solo genera un aviso.
     avisos = get_user_alerts(organization_id=organizacion, user_id=alice.id)
     assert {a["licitacion_id"] for a in avisos} == {"EXP-ORG"}
-    assert {a["type"] for a in avisos} == {"deadline_30", "deadline_7"}
+    assert [a["type"].split(":")[0] for a in avisos] == ["deadline_7"]
 
 
 def test_un_favorito_legacy_sin_organizacion_no_genera_un_aviso_invisible(seeded, alice):
@@ -521,11 +566,11 @@ def test_unit_el_aviso_lleva_la_organizacion_del_favorito_y_salta_al_huerfano():
     ):
         total = mod._notificar_favoritos([3], {})
 
-    # Un plazo a 5 días cae en las ventanas de 30 y 7, y solo para EXP-A.
-    assert total == len(escritas) == 2
+    assert total == len(escritas) == 1
     assert {e["licitacion_id"] for e in escritas} == {"EXP-A"}
     assert {e["organization_id"] for e in escritas} == {42}
-    assert sorted(e["aviso"] for e in escritas) == ["deadline_30", "deadline_7"]
+    assert escritas[0]["aviso"].startswith("deadline_7:")
+    assert "hora peninsular" in escritas[0]["detalle"]
 
 
 @pytest.mark.parametrize(
@@ -538,6 +583,8 @@ def test_unit_el_aviso_lleva_la_organizacion_del_favorito_y_salta_al_huerfano():
         # A la 01:30 de la península ya es el 15.
         ("2026-07-14T23:30:00+00:00", "2026-07-17", 2),
         ("2026-07-14T23:30:00+00:00", "2026-07-14", None),
+        ("2026-07-14T23:30:00+00:00", "2026-07-14T23:45:00Z", 0),
+        ("2026-07-14T23:30:00+00:00", "2026-07-15T01:30:00+02:00", None),
     ],
 )
 def test_unit_el_favorito_cuenta_dias_del_calendario_peninsular(
@@ -566,7 +613,8 @@ def test_unit_el_favorito_cuenta_dias_del_calendario_peninsular(
         mod._notificar_favoritos([3], {})
 
     titulos = {e["aviso_titulo"] for e in escritas}
-    assert titulos == (set() if dias is None else {f"Plazo de presentacion en {dias} dia(s)"})
+    cuando = {0: "hoy", 1: "mañana", 2: "en 2 días"}
+    assert titulos == (set() if dias is None else {f"Plazo de presentación {cuando[dias]}"})
 
 
 def test_unit_un_favorito_con_indicios_avisa_del_plazo_de_recurso_con_la_presentacion_cerrada():
@@ -601,7 +649,7 @@ def test_unit_un_favorito_con_indicios_avisa_del_plazo_de_recurso_con_la_present
     ):
         mod._notificar_favoritos([3], {})
 
-    assert sorted(e["aviso"] for e in escritas) == ["recurso_1", "recurso_5"]
+    assert [e["aviso"] for e in escritas] == [f"recurso_1:{vence}:o42"]
     assert {e["organization_id"] for e in escritas} == {42}
 
 

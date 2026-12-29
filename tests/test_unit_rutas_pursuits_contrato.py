@@ -291,6 +291,16 @@ class TestRutasDeTareas:
     LISTA = "/api/v1/pursuits/3/tasks"
     UNA = "/api/v1/pursuits/3/tasks/1"
 
+    def test_rechaza_horas_y_simulacion_incompleta(self, client: TestClient) -> None:
+        invalida = {"titulo": "Firma", "horas_estimadas": -1}
+        assert client.post(self.LISTA, json=invalida).status_code == 422
+        assert client.patch(self.UNA, json={"dependencias": [0]}).status_code == 422
+        carga = "/api/v1/pursuits/direccion/carga"
+        assert client.get(carga, params={"simular_horas": 8}).status_code == 422
+        disponibilidad = {"user_id": 7, "horas_semanales": -1, "ausencias": []}
+        respuesta = client.put(carga, json=disponibilidad, params={"organization_id": 7})
+        assert respuesta.status_code == 422
+
     def test_listar_devuelve_las_tareas_tipadas(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:

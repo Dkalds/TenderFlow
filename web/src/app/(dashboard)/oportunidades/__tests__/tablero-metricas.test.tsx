@@ -48,11 +48,11 @@ describe("TableroMetricas", () => {
   it("el hueco de importe se mide sobre las abiertas, y sin hueco no se menciona", () => {
     const { rerender } = render(<TableroMetricas metrics={METRICAS} cargando={false} />);
     expect(
-      screen.getByText("1 de 4 abiertas sin importe publicado, fuera del valor y la previsión"),
+      screen.getByText("1 de 4 abiertas sin importe comparable, fuera del valor y la previsión"),
     ).toBeInTheDocument();
 
     rerender(<TableroMetricas metrics={{ ...METRICAS, pipeline_sin_importe: 0 }} cargando={false} />);
-    expect(screen.queryByText(/sin importe publicado/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/sin importe comparable/)).not.toBeInTheDocument();
   });
 
   it("una desierta no cuenta como perdida", () => {

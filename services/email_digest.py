@@ -35,6 +35,7 @@ from decimal import Decimal
 from typing import Any, TypedDict, cast
 
 from observability.logging import get_logger
+from services.avisos import texto_plazo
 from services.email_html import (
     CERRAR_DOCUMENTO,
     ESTILO_ENLACE,
@@ -44,7 +45,7 @@ from services.email_html import (
     abrir_documento,
     contar,
 )
-from shared.dates import a_fecha, hoy_peninsular
+from shared.dates import hoy_peninsular, plazo_presentacion
 from shared.numeric import formatear_euros
 
 log = get_logger(__name__)
@@ -283,11 +284,6 @@ def etiqueta_de_regla(
     return " · ".join(partes) or "tu regla"
 
 
-def _fecha(valor: object) -> str:
-    texto = str(valor or "")[:10]
-    return texto or "—"
-
-
 #: Con estos días o menos hasta la fecha límite el correo lo dice, lo pone el
 #: primero y no espera al resumen semanal. Cuando PLACSP se congela, lo que trae
 #: al volver entra ya casi vencido (62 de 451 altas el 2026-12-12).
@@ -296,8 +292,12 @@ DIAS_CIERRE_PROXIMO = 7
 
 def dias_para_cerrar(fecha_limite: object, hoy: date | None = None) -> int | None:
     """Días naturales hasta la fecha límite; negativo si ya venció."""
-    fecha = a_fecha(fecha_limite)
-    return None if fecha is None else (fecha - (hoy or hoy_peninsular())).days
+    hoy = hoy or hoy_peninsular()
+    plazo = plazo_presentacion(fecha_limite, hoy=hoy)
+    if plazo.fecha is None:
+        return None
+    dias = (plazo.fecha - hoy).days
+    return -1 if dias == 0 and plazo.vencido else dias
 
 
 def cierra_pronto(licitacion: Mapping[str, object], hoy: date | None = None) -> bool:
@@ -311,24 +311,30 @@ def primero_lo_que_cierra[L: Mapping[str, object]](licitaciones: list[L]) -> lis
     El correo recorta por bloque: sin esto lo urgente podía quedar en el «y 12 más».
     """
     hoy = hoy_peninsular()
-    return sorted(
-        licitaciones,
-        key=lambda lic: (
-            (dias_para_cerrar(lic.get("fecha_limite"), hoy) or 0)
-            if cierra_pronto(lic, hoy)
-            else DIAS_CIERRE_PROXIMO + 1
-        ),
-    )
+
+    def orden(lic: L) -> tuple[int, str]:
+        plazo = plazo_presentacion(lic.get("fecha_limite"), hoy=hoy)
+        if plazo.fecha and not plazo.vencido:
+            dias = (plazo.fecha - hoy).days
+            if dias <= DIAS_CIERRE_PROXIMO:
+                return dias, plazo.hora or "24:00"
+        return DIAS_CIERRE_PROXIMO + 1, ""
+
+    return sorted(licitaciones, key=orden)
 
 
 def _plazo(fecha_limite: object) -> str:
     """«2026-12-28 (cierra en 3 días)»; sin coletilla si aún queda tiempo."""
-    fecha = _fecha(fecha_limite)
-    dias = dias_para_cerrar(fecha_limite)
-    if dias is None or dias > DIAS_CIERRE_PROXIMO:
-        return fecha
-    if dias < 0:
+    hoy = hoy_peninsular()
+    plazo = plazo_presentacion(fecha_limite, hoy=hoy)
+    if plazo.fecha is None:
+        return "—"
+    fecha = texto_plazo(plazo.fecha, plazo.hora)
+    if plazo.vencido:
         return f"{fecha} (ya cerrada)"
+    dias = (plazo.fecha - hoy).days
+    if dias > DIAS_CIERRE_PROXIMO:
+        return fecha
     if dias == 0:
         return f"{fecha} (cierra hoy)"
     return f"{fecha} (cierra en {contar(dias, 'día', 'días')})"

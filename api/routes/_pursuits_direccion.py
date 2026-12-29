@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from api.routes.dual_auth import require_any_auth
-from services.carga_equipo import CargaEquipo
+from services.carga_equipo import CargaEquipo, guardar_disponibilidad
 from services.direccion import CuadroDireccion, FeedActividad
 from services.organizations import OrganizationAccessError, OrganizationPermissionError
+from services.plan_capacidad import Disponibilidad, TramoOferta
 from services.pursuits import PursuitValidationError
 from shared.identity import Principal
 
@@ -53,7 +54,15 @@ async def get_direccion(
             period_to=period_to,
         )
         if ctx.get("auth_method") == "api_key":
-            return cuadro.model_copy(update={"preventa": None})
+            return cuadro.model_copy(
+                update={
+                    "preventa": None,
+                    "margen_ponderado_eur": None,
+                    "con_margen_ponderado": 0,
+                    "ofertas_abiertas": 0,
+                    "retrospectiva": [],
+                }
+            )
         return cuadro
     except OrganizationPermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -70,20 +79,61 @@ async def get_direccion(
 )
 async def get_direccion_carga(
     organization_id: int | None = Query(default=None, ge=1),
+    simular_persona: int | None = Query(default=None, ge=1),
+    simular_horas: float | None = Query(default=None, gt=0, le=10000, multiple_of=0.01),
+    simular_cierre: date | None = Query(default=None),
     ctx: Principal = Depends(require_any_auth),
 ) -> CargaEquipo:
     """Quién tiene qué abierto hoy y qué de eso pide atención.
 
     Mismo permiso que el cuadro, comprobado en el servicio. Una fila por
-    miembro activo, también los que no tienen nada abierto.
+    miembro activo, también los que no tienen nada abierto. Con sesión personal
+    incluye planificación y admite simular una oferta sin guardar cambios.
     """
     from api.routes import pursuits as _facade
 
-    try:
-        return await _facade.run_db(
-            _facade.carga_del_equipo,
+    personal = ctx.get("auth_method") != "api_key"
+
+    def _carga() -> CargaEquipo:
+        simulacion = None
+        if any(v is not None for v in (simular_persona, simular_horas, simular_cierre)):
+            if not personal:
+                raise HTTPException(status_code=403, detail="Necesitas una sesión personal.")
+            if None in (simular_persona, simular_horas, simular_cierre):
+                raise HTTPException(status_code=422, detail="Indica persona, horas y cierre.")
+            simulacion = TramoOferta(
+                user_id=simular_persona, horas=simular_horas, limite=simular_cierre
+            )
+        return _facade.carga_del_equipo(
             int(ctx["user_id"]),
             organization_id,
+            incluir_plan=personal,
+            simulacion=simulacion,
+        )
+
+    try:
+        return await _facade.run_db(_carga)
+    except (OrganizationPermissionError, OrganizationAccessError) as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@router.put(
+    "/pursuits/direccion/carga",
+    summary="Disponibilidad semanal y días de ausencia de un miembro",
+    responses={403: {"description": "Solo dirección con sesión personal y miembro activo"}},
+)
+async def put_direccion_carga(
+    body: Disponibilidad,
+    organization_id: int = Query(ge=1),
+    ctx: Principal = Depends(require_any_auth),
+) -> Disponibilidad:
+    from api.routes import pursuits as _facade
+
+    if ctx.get("auth_method") == "api_key":
+        raise HTTPException(status_code=403, detail="Necesitas una sesión personal.")
+    try:
+        return await _facade.run_db(
+            guardar_disponibilidad, int(ctx["user_id"]), organization_id, body
         )
     except (OrganizationPermissionError, OrganizationAccessError) as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc

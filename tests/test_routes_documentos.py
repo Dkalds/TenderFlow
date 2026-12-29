@@ -53,6 +53,27 @@ def test_documentos_licitacion_con_documentos(client, auth):
     assert doc["status"] == "pending"
     assert doc["sin_publicar"] is False
     assert "texto" not in doc
+    assert data["comprobado_at"] is None and doc["comprobado_at"] is None
+
+
+def test_el_visor_distingue_consultar_la_lista_y_descargar_el_binario(client, auth):
+    _seed_licitacion("DOC006")
+    repo = DocumentosRepository()
+    repo.upsert_meta(
+        "DOC006",
+        [DocumentoReferencia(tipo="legal", uri="https://x/pcap.pdf")],
+        origen="pscp",
+        lista_completa=True,
+    )
+    ruta = "/api/v1/licitaciones/DOC006/documentos"
+    listado = client.get(ruta, headers=auth).json()
+    doc = listado["items"][0]
+    assert listado["comprobado_at"] and doc["comprobado_at"] is None
+    repo.mark_extracted(doc["id"], texto="pliego", sha256="a", desde_origen=True)
+    comprobado = client.get(ruta, headers=auth).json()["items"][0]["comprobado_at"]
+    assert comprobado
+    repo.mark_extracted(doc["id"], texto="otro extractor", sha256="a")
+    assert client.get(ruta, headers=auth).json()["items"][0]["comprobado_at"] == comprobado
 
 
 def test_documentos_de_un_pliego_sin_publicar_van_marcados(client, auth):

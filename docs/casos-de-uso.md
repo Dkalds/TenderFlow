@@ -67,6 +67,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-04 — Vigilar el mercado con una alerta
 
 - **Quién:** comercial. **Dónde:** `/mi-watchlist`, reglas.
+- «Probar regla» contrasta la propuesta con la guardada en una muestra de
+  adjudicaciones recientes. Las exclusiones y recuperaciones son una simulación
+  con señales actuales, no una reconstrucción de los envíos históricos.
 - Ve sus reglas y las que el equipo comparte en la organización activa.
   Compartir no suscribe a nadie: cada persona elige todas las coincidencias o
   solo cierres próximos y puede darse de baja. Puede asumir la revisión y
@@ -118,6 +121,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-05 — Llevar una oportunidad del expediente al cierre
 
 - **Quién:** responsable de la oportunidad. **Dónde:** `/oportunidades`.
+- En pantallas pequeñas, el resumen reúne el plazo y los accesos a la decisión,
+  al responsable y al control de entrega. Los accesos no cambian la fase.
 - El plazo del lote tiene preferencia sobre el general. Si se conoce la hora,
   no se trata una convocatoria vencida esta mañana como abierta hasta medianoche.
 - Convierte un expediente en oportunidad (dos veces no la duplica) y la mueve
@@ -154,6 +159,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-07 — Preparar la oferta con tareas
 
 - **Quién:** equipo de preventa. **Dónde:** ficha de la oportunidad, Agenda.
+- Estima horas y enlaza dependencias. En Dirección compara la carga con la
+  capacidad y ausencias del equipo y simula trabajo adicional sin asignarlo.
+  La planificación usa días laborables de lunes a viernes, no fichajes.
 - Crea tareas con fecha, las reparte y las cierra; el estado de cada una
   persiste.
 
@@ -175,6 +183,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-10 — Priorizar con el Radar
 
 - **Quién:** comercial. **Dónde:** `/radar`.
+- Al descartar, distingue la decisión personal en la organización activa de
+  la del equipo, que requiere justificación. Puede solicitar revisión ante
+  cambios; el Radar no restaura el expediente por su cuenta.
 - Ve los expedientes puntuados, descarta el que no interesa y deja de verlo.
 - La siguiente acción explica el plazo, la banda o el riesgo que la motiva.
   Puede contrastar los requisitos, los cierres que coinciden en la agenda y
@@ -183,6 +194,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-11 — Seguir una cuenta objetivo
 
+- El análisis del órgano muestra la cobertura de solvencia, las modificaciones
+  vinculadas, los finales publicados a seis meses y, con cinco pesos conocidos,
+  el peso mediano del precio. Una fecha de fin no anuncia una renovación.
 - **Quién:** responsable de cuenta. **Dónde:** `/cuentas`.
 - Busca un órgano, lo convierte en cuenta, la anota y lee su ficha y su
   resumen.
@@ -308,6 +322,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-22 — Leer el pliego con la cita delante
 
 - **Quién:** preventa. **Dónde:** ficha del pliego.
+- Las afirmaciones críticas requieren respaldo literal. Si la cifra o la
+  obligación contradice la evidencia se evita dar la respuesta por válida,
+  también al recuperar una respuesta guardada.
 - El asistente indica qué documentos pudo leer y qué parte usó. Si no puede
   respaldar una respuesta documental con citas válidas, lo dice en vez de
   presentar la respuesta como verificada.
@@ -336,6 +353,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-24 — Ver el trabajo del equipo desde Dirección
 
 - **Quién:** dirección. **Dónde:** `/direccion`.
+- El margen ponderado solo incluye ofertas abiertas con precio y costes de
+  ejecución; declara cuántas cubre. Los cierres llevan al detalle del acta
+  cuando existe y desglosan adjudicatarios, motivo y saldo conocido.
 - Para las altas del periodo ve la mediana hasta decidir cuando hay muestra,
   las horas y el coste de preventa con su cobertura y el margen de los contratos
   con importe y coste de ejecución conocidos. El saldo descuenta la preventa de
@@ -632,6 +652,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-42 — No perder los demás plazos que fija el pliego
 
+- Un cambio de hora puede renovar el recordatorio aunque se mantenga el día.
+  Rige el vencimiento efectivo y no se apilan umbrales ya pasados.
 - **Quién:** equipo de preventa. **Dónde:** Agenda, «Tu día», campana y
   calendario suscrito.
 - Consultas, visita, muestras, subsanación, documentación del adjudicatario,
@@ -673,6 +695,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-44 — Saber si a ese precio se gana dinero
 
+- En el control se pueden guardar bajas y puntos técnicos supuestos del rival
+  para comparar escenarios por revisión. La simulación no cambia la oferta.
+  Sin base comparable del lote o expediente no infiere IVA ni calcula precio
+  desde la baja. Sin fórmula única no atribuye puntos al escenario.
 - **Quién:** quien prepara la oferta. **Dónde:** la oportunidad, pestaña Precio ›
   Coste y margen.
 - Escribe lo que cuesta ejecutar el contrato: líneas de cantidad por coste
@@ -713,6 +739,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-46 — Preparar el DEUC y los anexos sin volver a teclear la empresa
 
+- El control permite vincular adjuntos a los requisitos, contrastar la cita y
+  descargar la matriz por sobres. La vigencia procede de la copia coincidente
+  en la biblioteca. Activada la doble revisión, una segunda persona debe
+  validar la misma versión; una excepción no sustituye esa validación.
 - **Quién:** quien administra la organización, una vez; después, quien prepara la
   oferta. **Dónde:** Equipo › Organización, y el kit de presentación en el Resumen
   de la oportunidad.
@@ -735,6 +765,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 ### CU-47 — Ver qué cambió cuando rectifican el pliego
 
+- Documentos distingue la última comprobación del listado en origen de la
+  de cada archivo. Una nueva extracción local no acredita una visita al portal.
 - **Quién:** cualquier usuario. **Dónde:** «Qué cambió», junto a los documentos
   de la ficha y del expediente de una oportunidad; el aviso de documento nuevo
   lleva ahí.
@@ -806,13 +838,13 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-01** Entrar y salir de la consola | — | [login.spec.ts](../web/e2e/login.spec.ts) | — |
 | **CU-02** Buscar un expediente y abrir su ficha | [test_escenario_ficha_y_filtros.py](../tests/test_escenario_ficha_y_filtros.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [detail-permalink.spec.ts](../web/e2e/detail-permalink.spec.ts) | [enlace-ficha.test.tsx](../web/src/components/ficha/__tests__/enlace-ficha.test.tsx)<br>[ficha-flotante.test.tsx](../web/src/components/ficha/__tests__/ficha-flotante.test.tsx) |
 | **CU-03** Seguir un expediente y anotarlo | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | [test_user_id_cambio_email_integration.py](../tests/test_user_id_cambio_email_integration.py)<br>[favoritos-nota.test.tsx](../web/src/app/(dashboard)/mi-watchlist/__tests__/favoritos-nota.test.tsx)<br>[use-watchlist-items.test.ts](../web/src/hooks/__tests__/use-watchlist-items.test.ts) |
-| **CU-04** Vigilar el mercado con una alerta | [test_escenario_campana.py](../tests/test_escenario_campana.py)<br>[test_escenario_feed_alertas.py](../tests/test_escenario_feed_alertas.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [recorrido-alerta.spec.ts](../web/e2e/recorrido-alerta.spec.ts) | [test_resumen_diario_integracion.py](../tests/test_resumen_diario_integracion.py)<br>[test_user_id_cambio_email_integration.py](../tests/test_user_id_cambio_email_integration.py)<br>[test_watchlist_rules_maquina_property.py](../tests/test_watchlist_rules_maquina_property.py)<br>[triaje-resumen.test.tsx](../web/src/app/(dashboard)/detalle/__tests__/triaje-resumen.test.tsx) |
+| **CU-04** Vigilar el mercado con una alerta | [test_escenario_campana.py](../tests/test_escenario_campana.py)<br>[test_escenario_feed_alertas.py](../tests/test_escenario_feed_alertas.py)<br>[test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x3) | [recorrido-alerta.spec.ts](../web/e2e/recorrido-alerta.spec.ts) | [test_resumen_diario_integracion.py](../tests/test_resumen_diario_integracion.py)<br>[test_user_id_cambio_email_integration.py](../tests/test_user_id_cambio_email_integration.py)<br>[test_watchlist_rules_maquina_property.py](../tests/test_watchlist_rules_maquina_property.py)<br>[triaje-resumen.test.tsx](../web/src/app/(dashboard)/detalle/__tests__/triaje-resumen.test.tsx) |
 | **CU-05** Llevar una oportunidad del expediente al cierre | [test_escenario_coste_oferta.py](../tests/test_escenario_coste_oferta.py)<br>[test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) (x4) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [test_pursuit_maquina_property.py](../tests/test_pursuit_maquina_property.py)<br>[test_pursuits_filtros_tablero.py](../tests/test_pursuits_filtros_tablero.py) |
 | **CU-06** Decidir GO o NO-GO frente a lo que pide el pliego | [test_escenario_gobierno_organizacion.py](../tests/test_escenario_gobierno_organizacion.py)<br>[test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) (x2) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [test_pursuit_maquina_property.py](../tests/test_pursuit_maquina_property.py)<br>[test_s2_go_no_go.py](../tests/test_s2_go_no_go.py)<br>[pesos-go-no-go-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/pesos-go-no-go-card.test.tsx)<br>[matriz-go-no-go.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/matriz-go-no-go.test.tsx)<br>[checklist-go-no-go.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/checklist-go-no-go.test.tsx) |
-| **CU-07** Preparar la oferta con tareas | [test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | — |
+| **CU-07** Preparar la oferta con tareas | [test_escenario_capacidad.py](../tests/test_escenario_capacidad.py)<br>[test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | — |
 | **CU-08** Vigilar la cartera y preparar la renovación | [test_escenario_oportunidad.py](../tests/test_escenario_oportunidad.py) | — | — |
 | **CU-09** Guardar una vista del ámbito | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
-| **CU-10** Priorizar con el Radar | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [navigation.spec.ts](../web/e2e/navigation.spec.ts)<br>[recorrido-radar.spec.ts](../web/e2e/recorrido-radar.spec.ts) | [page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx) |
+| **CU-10** Priorizar con el Radar | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) (x2) | [navigation.spec.ts](../web/e2e/navigation.spec.ts)<br>[recorrido-radar.spec.ts](../web/e2e/recorrido-radar.spec.ts) | [page.test.tsx](../web/src/app/(dashboard)/radar/__tests__/page.test.tsx) |
 | **CU-11** Seguir una cuenta objetivo | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-cuenta.spec.ts](../web/e2e/recorrido-cuenta.spec.ts) | — |
 | **CU-12** Trabajar en equipo con roles | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | — |
 | **CU-13** Mantener separados los datos de cada organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | — | — |
@@ -826,7 +858,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-21** Descubrir el producto en la web pública | — | [seo.spec.ts](../web/e2e/seo.spec.ts) | — |
 | **CU-22** Leer el pliego con la cita delante | [test_escenario_pliego_rectificado.py](../tests/test_escenario_pliego_rectificado.py) | [pagina-cita.spec.ts](../web/e2e/pagina-cita.spec.ts) | — |
 | **CU-23** Preguntar al Investigador en lenguaje natural | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-investigador.spec.ts](../web/e2e/recorrido-investigador.spec.ts) (x2) | — |
-| **CU-24** Ver el trabajo del equipo desde Dirección | [test_escenario_documentos_oferta.py](../tests/test_escenario_documentos_oferta.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-direccion.spec.ts](../web/e2e/recorrido-direccion.spec.ts) | [test_pursuits_filtros_tablero.py](../tests/test_pursuits_filtros_tablero.py)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[use-cuadro-direccion.test.tsx](../web/src/app/(dashboard)/direccion/_hooks/__tests__/use-cuadro-direccion.test.tsx) |
+| **CU-24** Ver el trabajo del equipo desde Dirección | [test_escenario_capacidad.py](../tests/test_escenario_capacidad.py)<br>[test_escenario_documentos_oferta.py](../tests/test_escenario_documentos_oferta.py)<br>[test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-direccion.spec.ts](../web/e2e/recorrido-direccion.spec.ts) | [test_pursuits_filtros_tablero.py](../tests/test_pursuits_filtros_tablero.py)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[use-cuadro-direccion.test.tsx](../web/src/app/(dashboard)/direccion/_hooks/__tests__/use-cuadro-direccion.test.tsx) |
 | **CU-25** Proteger mi cuenta con la verificación en dos pasos | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | — | [seguridad-view.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/seguridad-view.test.tsx) |
 | **CU-26** Salir, traspasar o borrar una organización | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | — | [ciclo-organizacion.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/ciclo-organizacion.test.tsx) |
 | **CU-27** Guardar la propuesta del equipo en la oportunidad | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py) (x2) | — | [adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx) |

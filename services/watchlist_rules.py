@@ -18,12 +18,12 @@ puedan divergir: los dos cuentan con ``count_matches``.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import nullcontext
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, TypedDict
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import ColumnElement, and_, bindparam, func, literal_column, or_, text
 
 from db.audit import log_event
@@ -40,16 +40,20 @@ from db.repositories.watchlist_rules import (
     contar_matches,
     crear_reglas_por_defecto,
     daily_match_counts,
+    evaluar_criterios,
     filas_de_reglas,
     filas_de_reglas_activas,
     ids_que_casan,
     insertar_regla,
     listar_matches,
+    margen_al_publicarse,
     matches_pendientes,
     pausar_reglas_de_usuario,
+    plazo_vigente,
 )
 from db.sql_fragments import (
     FOLD_TABLE,
+    dia_plazo_sql,
     escape_like,
     exclude_duplicados_presentacion_sql,
     fold_expr,
@@ -60,7 +64,7 @@ from db.terminos_busqueda import a_core, casa_con_todos_sql, es_literal, plegar,
 from observability.logging import get_logger
 from services.dedupe import normalize_organo
 from shared.audit_events import WATCHLIST_RULE_CREATED
-from shared.dates import hoy_peninsular
+from shared.dates import fecha_de_plazo, hoy_peninsular, instante_de_plazo, instante_utc
 from shared.dto import OrganizationSettings, RadarBanda
 from shared.estados import abierta_core
 from shared.geo import PROVINCIAS
@@ -82,9 +86,7 @@ Frequency = Literal["immediate", "daily", "weekly"]
 #: porque aquel no puede llevar significado: es un conjunto.
 ORDEN_BANDAS: tuple[RadarBanda, ...] = ("Descarte", "Tibia", "Atractiva", "Caliente")
 
-#: Techo de filas que se puntúan para resolver ``banda_min``. Es el mismo que
-#: el conteo acotado del listado: por encima, lo que el usuario necesita es
-#: afinar la regla, no un dígito más.
+#: Tamaño de lote del scorer. No se recortan candidatas antes de puntuar.
 MAX_CANDIDATAS_BANDA = 1000
 
 #: Días que una licitación abierta **sin** fecha límite sigue contando. Con un
@@ -106,6 +108,7 @@ class WatchlistRule(BaseModel):
     frequency: Frequency = "daily"
     active: bool = True
     organization_id: int | None = None
+    user_id: int | None = Field(default=None, exclude=True, repr=False)
     visibility: Literal["private", "organization"] = "private"
     # ── Criterios de S4.4. Todos ``None`` por defecto, que significa «este
     # criterio no filtra»: por eso las reglas que ya existían no cambian de
@@ -123,6 +126,11 @@ class WatchlistRule(BaseModel):
     #: Días entre los que acaba el plazo de presentación, los dos incluidos.
     cierre_desde: date | None = None
     cierre_hasta: date | None = None
+
+    @property
+    def usuario_radar(self) -> int | None:
+        """Toda la organización comparte la misma banda, sin perfil del autor ni del lector."""
+        return self.user_id if self.visibility == "private" else None
 
     @property
     def organo_norm(self) -> str | None:
@@ -316,16 +324,16 @@ def asegurar_alerta_por_defecto(
     return ids
 
 
-def _fila_a_regla(row: FilaRegla) -> WatchlistRule:
+def _fila_a_regla(row: FilaRegla, user_id: int | None = None) -> WatchlistRule:
     # `model_validate` y no el constructor: `frequency`, `visibility` y
     # `banda_min` llegan como texto y el vocabulario cerrado lo valida el modelo.
-    return WatchlistRule.model_validate({**row, "active": bool(row["active"])})
+    return WatchlistRule.model_validate({**row, "user_id": user_id or row.get("user_id")})
 
 
 def list_rules(user_id: int, organization_id: int | None = None) -> list[WatchlistRule]:
     """Reglas de un usuario, más recientes primero."""
     filas = filas_de_reglas(user_id, organization_id)
-    return [_fila_a_regla(fila) for fila in filas]
+    return [_fila_a_regla(fila, user_id) for fila in filas]
 
 
 def update_rule(
@@ -491,37 +499,27 @@ def _clausula_tipo_contrato(tipo_contrato: str) -> Clausula:
 
 
 def _clausula_ambito(rule: WatchlistRule) -> Clausula | None:
-    """Importe máximo, provincia y ventana de cierre, con el SQL del Investigador.
+    """Importe máximo y provincia, con el SQL del Investigador.
 
     Es ``Ambito`` y no una copia: de cada tres expedientes, dos no traen
     provincia, y con qué se decide entonces —el órgano, el texto— tiene que ser
     lo mismo en la lista desde la que se crea la alerta y en la alerta. ``None``
-    si la regla no usa ninguno de los tres.
+    si la regla no usa ninguno     de los dos.
     """
     ambito = Ambito(
         provincia_del_texto=(rule.provincia,) if rule.provincia else (),
         importe_max=rule.max_importe,
-        cierre_desde=rule.cierre_desde.isoformat() if rule.cierre_desde else None,
-        cierre_hasta=rule.cierre_hasta.isoformat() if rule.cierre_hasta else None,
     )
     clausulas, valores = ambito.sql("licitaciones")
     return a_core(" AND ".join(clausulas), valores) if clausulas else None
 
 
 def _clausulas_universo_puntuable(hoy_iso: str | None) -> list[Clausula]:
-    """El universo del Radar: estado no terminal **y** plazo vivo.
-
-    Es literalmente el predicado de ``AggregateRepository.scoring_candidates``
-    —``abierta_core`` sobre ``estado`` más la guarda ISO y el corte de hoy sobre
-    ``fecha_limite``— y no una reescritura parecida: una banda solo significa
-    algo dentro del conjunto sobre el que el Radar la calcula. Puntuar un
-    expediente cerrado, o uno cuyo plazo venció, daría una banda que en el Radar
-    no existe.
-    """
+    """Estado no terminal **y** plazo vivo, incluida la hora si se publicó."""
     return [
         abierta_core(licitaciones.c.estado),
         text(iso_guard("licitaciones.fecha_limite")),
-        licitaciones.c.fecha_limite >= _hoy(hoy_iso).isoformat(),
+        plazo_vigente(_hoy(hoy_iso)),
     ]
 
 
@@ -550,7 +548,7 @@ def _clausulas_a_tiempo(hoy_iso: str | None) -> list[Clausula]:
         or_(
             and_(
                 text(iso_guard("licitaciones.fecha_limite")),
-                licitaciones.c.fecha_limite >= hoy.isoformat(),
+                plazo_vigente(hoy),
             ),
             and_(
                 licitaciones.c.fecha_limite.is_(None),
@@ -635,16 +633,36 @@ def clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> l
         clauses.append(abierta_core(licitaciones.c.estado))
         corte = (_hoy(hoy_iso) + timedelta(days=int(rule.plazo_min_dias))).isoformat()
         clauses.append(text(iso_guard("licitaciones.fecha_limite")))
-        clauses.append(licitaciones.c.fecha_limite >= corte)
+        clauses.append(literal_column(dia_plazo_sql("licitaciones.fecha_limite")) >= corte)
     if (ambito := _clausula_ambito(rule)) is not None:
         clauses.append(ambito)
+    dia: ColumnElement[str] = literal_column(dia_plazo_sql("licitaciones.fecha_limite"))
+    if rule.cierre_desde:
+        clauses.append(dia >= rule.cierre_desde.isoformat())
+    if rule.cierre_hasta:
+        clauses.append(dia <= rule.cierre_hasta.isoformat())
     if rule.banda_min:
         clauses.extend(_clausulas_universo_puntuable(hoy_iso))
     return clauses
 
 
-def _ids_desde_banda(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list[str]:
-    """``id_externo`` de la regla cuya banda del Radar llega a ``banda_min``.
+def _lotes(clauses: list[Clausula]) -> Iterator[list[str]]:
+    pagina = clauses
+    while ids := ids_que_casan(pagina, limit=MAX_CANDIDATAS_BANDA):
+        yield ids
+        if len(ids) < MAX_CANDIDATAS_BANDA:
+            break
+        pagina = [*clauses, licitaciones.c.id_externo > ids[-1]]
+
+
+def _alcanza(banda: str, minimo: RadarBanda | None) -> bool:
+    return minimo is None or (
+        banda in ORDEN_BANDAS and ORDEN_BANDAS.index(banda) >= ORDEN_BANDAS.index(minimo)
+    )
+
+
+def _bandas_vivas(rule: WatchlistRule, *, hoy_iso: str | None = None) -> dict[str, str]:
+    """Banda y puntuación por expediente que llega a ``banda_min``.
 
     Dos pasos y los dos necesarios:
 
@@ -659,22 +677,24 @@ def _ids_desde_banda(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list
        primer cambio de pesos, y la banda dejaría de significar lo mismo en las
        dos pantallas.
 
-    El techo de :data:`MAX_CANDIDATAS_BANDA` es el mismo del conteo acotado del
-    listado: por encima, lo que hace falta es afinar la regla.
     """
     from services.analytics.scoring import ScoringFilters, get_scoring
 
-    candidatas = ids_que_casan(_rule_clauses(rule, hoy_iso=hoy_iso), limit=MAX_CANDIDATAS_BANDA)
-    if not candidatas:
-        return []
+    bandas: dict[str, str] = {}
+    for candidatas in _lotes(_rule_clauses(rule, hoy_iso=hoy_iso)):
+        resultado = get_scoring(
+            ScoringFilters(ids=candidatas, limit=len(candidatas)),
+            organization_id=rule.organization_id,
+            user_id=rule.usuario_radar,
+        )
+        for oportunidad in resultado.opportunities:
+            if _alcanza(oportunidad.band, rule.banda_min):
+                bandas[oportunidad.id_externo] = f"{oportunidad.band} ({oportunidad.score}/100)"
+    return bandas
 
-    minimo = ORDEN_BANDAS.index(rule.banda_min) if rule.banda_min else 0
-    resultado = get_scoring(ScoringFilters(ids=candidatas, limit=len(candidatas)))
-    return [
-        oportunidad.id_externo
-        for oportunidad in resultado.opportunities
-        if oportunidad.band in ORDEN_BANDAS and ORDEN_BANDAS.index(oportunidad.band) >= minimo
-    ]
+
+def _ids_desde_banda(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list[str]:
+    return list(_bandas_vivas(rule, hoy_iso=hoy_iso))
 
 
 def predicado_de_regla(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list[Clausula] | None:
@@ -725,6 +745,81 @@ class SemanaSerie(TypedDict):
     n: int
 
 
+def _criterios_con_nombre(rule: WatchlistRule) -> dict[str, str]:
+    nombres = {
+        "keyword": "Texto",
+        "cpv": "CPV",
+        "min_importe": "Importe mínimo",
+        "max_importe": "Importe máximo",
+        "ccaa": "Comunidad",
+        "provincia": "Provincia",
+        "tecnologia": "Tecnología",
+        "organo": "Órgano",
+        "procedimiento": "Procedimiento",
+        "tipo_contrato": "Tipo de contrato",
+        "cierre_desde": "Cierre desde",
+        "cierre_hasta": "Cierre hasta",
+        "plazo_min_dias": "Margen mínimo (días)",
+        "banda_min": "Banda mínima del Radar",
+    }
+    return {
+        campo: f"{nombre}: {valor}"
+        for campo, nombre in nombres.items()
+        if (valor := getattr(rule, campo)) not in (None, "")
+    }
+
+
+def _al_publicarse(rule: WatchlistRule) -> dict[str, Clausula]:
+    """Mismos criterios que en vivo, sin exigir que siga abierto hoy."""
+    condiciones: dict[str, Clausula] = {}
+    for campo in _criterios_con_nombre(rule):
+        if campo not in {"banda_min", "plazo_min_dias"}:
+            criterio = WatchlistRule.model_validate({campo: getattr(rule, campo)})
+            if clausulas := clausulas_criterios(criterio):
+                condiciones[campo] = and_(*clausulas)
+    margen = margen_al_publicarse(rule.plazo_min_dias or 0)
+    if rule.plazo_min_dias is None and not rule.banda_min:
+        margen = or_(
+            margen,
+            and_(
+                licitaciones.c.fecha_limite.is_(None),
+                abierta_core(licitaciones.c.estado),
+                func.coalesce(licitaciones.c.estado, "") != "EV",
+            ),
+        )
+    condiciones["plazo_min_dias"] = margen
+    return condiciones
+
+
+def _bandas_al_publicarse(rule: WatchlistRule, ids: list[str]) -> dict[str, str]:
+    """Simulación: perfil y señales actuales, con el margen que había al publicarse."""
+    import pandas as pd
+
+    from db.repositories.aggregates import AggregateRepository
+    from services.analytics import scoring
+    from services.analytics.scoring_signals import load_importe_percentiles
+
+    filas = AggregateRepository().licitaciones_by_ids(ids)
+    if not filas:
+        return {}
+    df = scoring._marco_puntuable(filas)
+    perfil = None
+    if rule.usuario_radar is not None:
+        perfil, _ = scoring._perfil_guardado(rule.organization_id, rule.usuario_radar)
+    ctx = scoring._build_context(
+        df,
+        profile=perfil,
+        organization_id=rule.organization_id,
+        importe_percentiles=load_importe_percentiles(),
+    )
+    # El scorer resta un único reloj a todo el lote: desplazar ambos extremos
+    # por fila conserva el intervalo sin una consulta de señales por fecha.
+    publicacion = pd.to_datetime(df["fecha_publicacion"], format="mixed", utc=True, errors="coerce")
+    cierre = pd.to_datetime(df["fecha_limite"], format="mixed", utc=True, errors="coerce")
+    puntuacion = scoring._puntuar(df.assign(fecha_limite_dt=ctx.now + (cierre - publicacion)), ctx)
+    return dict(zip(puntuacion.ids, puntuacion.bandas, strict=True))
+
+
 def serie_semanal(rule: WatchlistRule, *, semanas: int = SEMANAS_PREVIEW) -> list[SemanaSerie]:
     """Coincidencias por semana de las últimas ``semanas``, antiguas primero.
 
@@ -733,40 +828,29 @@ def serie_semanal(rule: WatchlistRule, *, semanas: int = SEMANAS_PREVIEW) -> lis
     regla: «¿cuánto correo me va a llegar por semana?». La serie sí, y por eso
     cuenta también los que ya cerraron pero admitían oferta al publicarse.
 
-    El recuento por semana lo hace Postgres (``db.repositories.watchlist_rules.
-    weekly_match_counts``): traer una fila por coincidencia para contarlas aquí
-    era un ``fetchall()`` sin techo justo en el caso para el que existe el
-    preview —una regla amplia—. El ``iso_guard`` de las cláusulas deja fuera las
-    filas legacy malformadas (v59), que es lo que permite castear la columna
-    TEXT sin que una fecha en DD/MM/YYYY reviente la consulta.
-
-    ADR-022: aquí se construyen las cláusulas; el SQL se ejecuta en ``db/``.
+    Postgres agrupa los días. Si hay banda se puntúa antes, por lotes.
     """
     hoy = hoy_peninsular()
-    desde = hoy - timedelta(weeks=semanas)
-    # «En plazo» (cero días, lo que manda el Investigador) también se mide al
-    # publicarse. shortcut: con más días de margen o con ventana de cierre el
-    # criterio se sigue mirando contra las fechas de hoy y la serie cuenta de
-    # menos; medirlo si esas reglas se usan.
-    en_plazo = rule.plazo_min_dias == 0
-    if en_plazo:
-        rule = rule.model_copy(update={"plazo_min_dias": None})
+    desde = hoy - timedelta(days=hoy.weekday() + 7 * (semanas - 1))
     clauses = [
-        *clausulas_criterios(rule),
-        *([licitaciones.c.fecha_limite >= licitaciones.c.fecha_publicacion] if en_plazo else []),
-        # Lo que habría avisado **entonces**, no lo que sigue abierto hoy: con
-        # el corte de `_rule_clauses`, las semanas viejas saldrían vacías.
+        *_al_publicarse(rule).values(),
         _sin_duplicadas(),
-        or_(
-            abierta_core(licitaciones.c.estado),
-            licitaciones.c.fecha_limite >= licitaciones.c.fecha_publicacion,
-        ),
         licitaciones.c.fecha_publicacion >= desde.isoformat(),
-        licitaciones.c.fecha_publicacion < "3000",
+        licitaciones.c.fecha_publicacion < (hoy + timedelta(days=1)).isoformat(),
     ]
-    # El SQL agrupa por día (acotado por construcción); el lunes se calcula
-    # aquí, que es aritmética y no necesita castear una columna TEXT.
-    por_dia = daily_match_counts(clauses, desde_iso=desde.isoformat())
+    por_dia: dict[str, int] = {}
+    if rule.banda_min:
+        for lote in _lotes(clauses):
+            bandas = _bandas_al_publicarse(rule, lote)
+            ids = [k for k, v in bandas.items() if _alcanza(v, rule.banda_min)]
+            if ids:
+                dias = daily_match_counts(
+                    [licitaciones.c.id_externo.in_(ids)], desde_iso=desde.isoformat()
+                )
+                for dia_iso, n in dias.items():
+                    por_dia[dia_iso] = por_dia.get(dia_iso, 0) + n
+    else:
+        por_dia = daily_match_counts(clauses, desde_iso=desde.isoformat())
     por_semana: dict[str, int] = {}
     for texto, n in por_dia.items():
         try:
@@ -779,12 +863,131 @@ def serie_semanal(rule: WatchlistRule, *, semanas: int = SEMANAS_PREVIEW) -> lis
     # Semanas completas y contiguas, incluidas las de cero. Una serie que sólo
     # trae las semanas con coincidencias se lee como constante: ocho puntos
     # seguidos de 40 cuando en realidad hubo 40 una semana y nada en siete.
-    primer_lunes = hoy - timedelta(days=hoy.weekday() + 7 * (semanas - 1))
     serie: list[SemanaSerie] = []
     for i in range(semanas):
-        lunes = (primer_lunes + timedelta(weeks=i)).isoformat()
+        lunes = (desde + timedelta(weeks=i)).isoformat()
         serie.append({"semana": lunes, "n": por_semana.get(lunes, 0)})
     return serie
+
+
+class OportunidadOmitida(BaseModel):
+    id_externo: str
+    titulo: str | None
+    empresa: str
+    adjudicacion: str | None
+    publicacion: str | None
+    primera_extraccion: str | None
+    cierre: str | None
+    llegada_tardia: bool | None
+    exclusiones: list[str]
+    exclusiones_simuladas: list[str]
+
+
+class RevisionOmitidas(BaseModel):
+    """Cruce de una regla con adjudicaciones de empresas vigiladas, no un registro de envíos."""
+
+    desde: date
+    limite_adjudicaciones: int
+    analizadas: int
+    omitidas: list[OportunidadOmitida]
+    recuperadas: int
+    perdidas: int
+    media_semanal_actual: float
+    media_semanal_simulada: float
+
+
+def _llegada_tardia(fila: JsonDict) -> bool | None:
+    llegada = instante_utc(fila["primera_extraccion"])
+    cierre = fecha_de_plazo(fila["fecha_limite"])
+    if llegada is None or cierre is None:
+        return None
+    instante = instante_de_plazo(fila["fecha_limite"])
+    if instante is not None:
+        if len(str(fila["primera_extraccion"])) == 10 and hoy_peninsular(llegada) == cierre:
+            return None
+        return llegada >= instante
+    return hoy_peninsular(llegada) > cierre
+
+
+def _exclusiones(regla: WatchlistRule, ids: list[str]) -> dict[str, tuple[JsonDict, list[str]]]:
+    condiciones = _al_publicarse(regla)
+    nombres = _criterios_con_nombre(regla)
+    nombres.setdefault("plazo_min_dias", "Sin plazo válido al publicarse")
+    bandas = _bandas_al_publicarse(regla, ids) if regla.banda_min else {}
+    resultado = {}
+    for fila in evaluar_criterios(ids, condiciones, _sin_duplicadas()):
+        lic = str(fila["id_externo"])
+        motivos = [nombres[k] for k in condiciones if not fila[k]]
+        if regla.banda_min and fila["plazo_min_dias"]:
+            banda = bandas.get(lic, "")
+            if not _alcanza(banda, regla.banda_min):
+                motivos.append(f"Banda {banda or 'no disponible'}; mínimo: {regla.banda_min}")
+        resultado[lic] = (fila, motivos)
+    return resultado
+
+
+def revisar_omitidas(
+    user_id: int,
+    organization_id: int,
+    guardada: WatchlistRule,
+    propuesta: WatchlistRule,
+    media_simulada: float,
+) -> RevisionOmitidas:
+    """Un expediente por adjudicación, aunque el rival se llevara varios lotes."""
+    from db.watchlist_empresas import (
+        MOVIMIENTOS_LIMITE,
+        AdjudicacionVigilada,
+        movimientos_vigiladas,
+    )
+
+    desde = hoy_peninsular() - timedelta(days=90)
+    movimientos = movimientos_vigiladas(user_id, organization_id, desde_iso=desde.isoformat())
+    adjudicaciones: dict[str, AdjudicacionVigilada] = {}
+    for adj in movimientos["adjudicaciones"]:
+        adjudicaciones.setdefault(adj["licitacion_id"], adj)
+    ids = list(adjudicaciones)
+    mismas = clave_predicado_regla(guardada) == clave_predicado_regla(propuesta)
+    actual = _exclusiones(guardada, ids) if ids else {}
+    simulada = actual if mismas or not ids else _exclusiones(propuesta, ids)
+    media_actual = media_simulada
+    if not mismas:
+        media_actual = sum(s["n"] for s in serie_semanal(guardada)) / SEMANAS_PREVIEW
+    omitidas: list[OportunidadOmitida] = []
+    perdidas = recuperadas = 0
+    for lic, adj in adjudicaciones.items():
+        if lic not in actual or lic not in simulada:
+            continue
+        fila, motivos = actual[lic]
+        _, nuevos = simulada[lic]
+        tarde = _llegada_tardia(fila)
+        if not motivos and tarde is not True:
+            perdidas += bool(nuevos)
+            continue
+        recuperadas += bool(motivos and not nuevos and tarde is False)
+        omitidas.append(
+            OportunidadOmitida(
+                id_externo=lic,
+                titulo=adj["titulo"],
+                empresa=adj["nombre"],
+                adjudicacion=adj["fecha_adjudicacion"],
+                publicacion=fila["fecha_publicacion"],
+                primera_extraccion=fila["primera_extraccion"],
+                cierre=fila["fecha_limite"],
+                llegada_tardia=tarde,
+                exclusiones=motivos,
+                exclusiones_simuladas=nuevos,
+            )
+        )
+    return RevisionOmitidas(
+        desde=desde,
+        limite_adjudicaciones=MOVIMIENTOS_LIMITE,
+        analizadas=len(actual.keys() & simulada.keys()),
+        omitidas=omitidas,
+        recuperadas=recuperadas,
+        perdidas=perdidas,
+        media_semanal_actual=media_actual,
+        media_semanal_simulada=media_simulada,
+    )
 
 
 def count_matches_bounded(rules: Sequence[WatchlistRule]) -> list[int]:
@@ -820,6 +1023,7 @@ def clave_predicado_regla(rule: WatchlistRule) -> tuple[object, ...]:
         rule.procedimiento.strip() if rule.procedimiento else None,
         rule.tipo_contrato,
         rule.banda_min,
+        (rule.organization_id, rule.usuario_radar) if rule.banda_min else None,
         rule.plazo_min_dias,
         rule.max_importe,
         rule.provincia,
@@ -832,16 +1036,41 @@ def list_matches(
     rule: WatchlistRule, *, limit: int = 50, hoy_iso: str | None = None
 ) -> list[dict[str, Any]]:
     """Matches de la regla (preview en vivo), más recientes primero."""
-    clauses = _rule_clauses(rule, hoy_iso=hoy_iso)
+    return _detalle(rule, limit, hoy_iso=hoy_iso)[0]
+
+
+def detalle_con_total(rule: WatchlistRule, limit: int) -> tuple[list[JsonDict], int]:
+    """Una sola puntuación: la banda que se explica es la que se ha contado."""
+    filas, total = _detalle(rule, limit)
+    return filas, total if total is not None else count_matches(rule)
+
+
+def _detalle(
+    rule: WatchlistRule, limit: int, *, hoy_iso: str | None = None
+) -> tuple[list[JsonDict], int | None]:
+    bandas: dict[str, str] = {}
     if rule.banda_min:
-        # El filtro de banda no cabe en el WHERE (ver `_ids_desde_banda`), así
-        # que se resuelve antes y entra como una pertenencia por id. Sigue
-        # siendo el mismo predicado que cuenta `count_matches`.
-        ids = _ids_desde_banda(rule, hoy_iso=hoy_iso)
-        if not ids:
-            return []
-        clauses = [licitaciones.c.id_externo.in_(ids)]
-    return listar_matches(clauses, _MATCH_COLS, limit=limit)
+        bandas = _bandas_vivas(rule, hoy_iso=hoy_iso)
+        if not bandas:
+            return [], 0
+        clauses: list[Clausula] = [licitaciones.c.id_externo.in_(list(bandas))]
+    else:
+        clauses = _rule_clauses(rule, hoy_iso=hoy_iso)
+    filas = listar_matches(clauses, _MATCH_COLS, limit=limit)
+    criterios = _criterios_con_nombre(rule)
+    if rule.banda_min:
+        perfil = (
+            "criterio corporativo"
+            if rule.visibility == "organization"
+            else "tu Radar en esta organización"
+        )
+        criterios["banda_min"] += f" ({perfil})"
+    for fila in filas:
+        motivo = " · ".join(criterios.values()) or "Abierta y vigente"
+        if bandas:
+            motivo = f"{bandas[fila['id_externo']]} · {motivo}"
+        fila["motivo"] = motivo
+    return filas, len(bandas) if rule.banda_min else None
 
 
 def list_matches_batch(
@@ -902,9 +1131,8 @@ def ids_abiertas_que_casan(
     corrupto, el scorer caído) se registra y se salta. Lo que está en juego es
     un orden, y perderlo para todas por una regla rota sería peor.
 
-    Un predicado repetido (la alerta por defecto, en cada usuario de la
-    organización) se evalúa una sola vez: el resultado no depende de quién sea
-    la regla.
+    Un predicado repetido se evalúa una sola vez. Con banda, el perfil
+    forma parte del predicado.
     """
     if reglas is None:
         reglas = reglas_activas()
@@ -961,12 +1189,11 @@ def matches_since(
     es lo que hace seguro el solape de ventanas. Sin él —los tests que no
     ejercen el job— la función es un listado con corte temporal y basta.
     """
-    clauses = _rule_clauses(rule)
-    if rule.banda_min:
-        ids = _ids_desde_banda(rule)
-        if not ids:
-            return []
-        clauses = [licitaciones.c.id_externo.in_(ids)]
+    if user_id is not None and rule.user_id is None:
+        rule = rule.model_copy(update={"user_id": user_id})
+    clauses = predicado_de_regla(rule)
+    if clauses is None:
+        return []
     return matches_pendientes(
         clauses,
         _MATCH_COLS,

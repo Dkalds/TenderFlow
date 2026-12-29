@@ -395,6 +395,7 @@ class TestContrato:
             "formula_tipo": None,
             "puntos_precio": None,
             "puntos_precio_origen": "desconocido",
+            "peso_de_ted": False,
             "escenarios": [],
             "hueco_vs_referencia": None,
             "baja_referencia": None,
@@ -499,3 +500,22 @@ def test_sin_puntos_en_el_pliego_usa_el_peso_del_precio_de_la_licitacion(
     sim = simular_precio_de("EXP-1", bajas=[0.10])
 
     assert (sim.puntos_precio, sim.puntos_precio_origen) == (puntos, origen)
+
+
+def test_comite_con_peso_ted_y_baja_rival(
+    ficha_y_licitacion: _Preparar, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from decimal import Decimal
+
+    from db.repositories.licitaciones import LicitacionRepository
+    from services.simulador_precio import SupuestoComite, escenario_comite
+
+    ficha_y_licitacion([_formula(formula_type="proporcional_inversa")], {"id_externo": "EXP"})
+    monkeypatch.setattr(LicitacionRepository, "peso_precio_ted", lambda self, lic: 40)
+    supuesto = SupuestoComite(baja_pct=10, rival_pct=20, tecnica_rival=31)
+    caso = escenario_comite("EXP", supuesto, 100_000, Decimal("93000"))
+    assert caso.puntos.peso_de_ted
+    assert caso.tecnica_para_empatar == 51
+    assert (caso.precio_eur, caso.margen_eur) == (90000, -3000)
+    sin_base = escenario_comite("EXP", supuesto, None, Decimal("93000"))
+    assert sin_base.precio_eur is sin_base.margen_eur is None

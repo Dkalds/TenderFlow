@@ -67,6 +67,17 @@ class TestPlazo:
         aviso = clasificar_cambio(_lic(), _lic(fecha_limite="2026-10-01T23:59:00"))
         assert aviso.subtipo == "cambio"
 
+    def test_cambio_de_hora_se_compara_por_instante_y_se_cuenta_en_madrid(self) -> None:
+        antes = _lic(fecha_limite="2026-09-30T22:30:00Z")
+        despues = _lic(fecha_limite="2026-10-01T00:15:00+02:00")
+        aviso = clasificar_cambio(antes, despues)
+        assert aviso.subtipo == "plazo_acortado"
+        assert "01/10/2026 a las 00:15 (hora peninsular)" in aviso.titulo
+        assert aviso.detalle and "01/10/2026 a las 00:30" in aviso.detalle
+        assert clasificar_cambio(despues, antes).subtipo == "plazo_ampliado"
+        equivalente = _lic(fecha_limite="2026-10-01T00:30:00+02:00")
+        assert clasificar_cambio(antes, equivalente).subtipo == "cambio"
+
 
 class TestImporte:
     def test_corregido_dice_los_dos_importes(self) -> None:

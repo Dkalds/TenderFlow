@@ -54,7 +54,9 @@ export function EquipoRegla({
                 aria-pressed={equipo.escalado}
                 onClick={() => actualizar.mutate({ accion: equipo.escalado ? "no_escalar" : "escalar" })}
               >
-                {equipo.escalado ? "Quitar aviso de las 24 h" : "Avisarme tras 24 h sin revisión"}
+                {equipo.escalado
+                  ? "Quitar aviso de revisión"
+                  : "Avisarme tras 24 h sin revisión o antes si cierra pronto"}
               </Button>
             </>
           ) : (

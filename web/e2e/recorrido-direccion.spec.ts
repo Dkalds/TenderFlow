@@ -45,7 +45,10 @@ test("la propietaria ve el resultado, la carga por persona y la actividad del eq
   const carga = await conRespuesta(page, "/api/v1/pursuits/direccion/carga", () => page.goto("/direccion?vista=carga"));
   expect(carga.status(), "GET /pursuits/direccion/carga").toBe(200);
   await expect(page.getByRole("heading", { name: "Carga del equipo" })).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: cuenta.nombre })).toBeVisible();
+  const oportunidades = page.getByRole("table").filter({
+    has: page.getByRole("columnheader", { name: "Abiertas", exact: true, includeHidden: true }),
+  });
+  await expect(oportunidades.getByRole("row").filter({ hasText: cuenta.nombre })).toBeVisible();
 
   // ── Actividad del equipo ─────────────────────────────────────────────────
   const actividad = await conRespuesta(page, "/api/v1/pursuits/actividad", () =>

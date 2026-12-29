@@ -59,13 +59,14 @@ export function EditRuleSheet({
   const errores: RuleFormErrors = Object.fromEntries(
     Object.entries(errors).map(([campo, error]) => [campo, error?.message]),
   );
-  const previewMut = usePreviewRegla();
+  const previewMut = usePreviewRegla(rule.organization_id, rule);
   // La abre un estado de la página y no un disparador: Radix no sabe a quién
   // devolver el foco al cerrar y lo dejaba en `body`. Vuelve al botón «Editar».
   const [abridor] = useState(() => document.activeElement);
 
   /** Aplica el parche; tras el primer intento, revalida al escribir. */
   const cambiar = (patch: Partial<RuleFormState>) => {
+    previewMut.reset();
     for (const [campo, valor] of Object.entries(patch) as [keyof RuleFormState, string][]) {
       formulario.setValue(campo, valor, { shouldDirty: true, shouldValidate: isSubmitted });
     }
@@ -86,8 +87,8 @@ export function EditRuleSheet({
         <SheetHeader>
           <SheetTitle>Editar regla</SheetTitle>
           <SheetDescription>
-            Los cambios se aplican al guardar. Usa «Probar regla» para ver cuántas licitaciones coinciden antes de
-            guardar.
+            Usa «Probar regla» para comparar el volumen y ver qué adjudicaciones de empresas vigiladas quedarían fuera.
+            Nada cambia hasta que guardes.
           </SheetDescription>
         </SheetHeader>
         <div className="mt-6 space-y-4">
@@ -110,6 +111,13 @@ export function EditRuleSheet({
             catalogos={catalogos}
             idPrefix="edit-wl"
           />
+          {form.banda_min && (
+            <p className="text-tf-meta text-muted-foreground">
+              {rule.visibility === "organization"
+                ? "Banda corporativa: usa los criterios de la organización, sin perfiles personales."
+                : "Banda de tu Radar: usa tu perfil de esta organización o, si no tienes uno, sus criterios."}
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center gap-3">
             <Button
@@ -122,7 +130,11 @@ export function EditRuleSheet({
               Probar regla
             </Button>
             {previewMut.isPending && <span className="text-tf-meta text-muted-foreground">Calculando…</span>}
-            {previewMut.isError && <span className="text-tf-meta text-destructive">No se pudo probar la regla.</span>}
+            {previewMut.isError && (
+              <span role="alert" className="text-tf-meta text-destructive">
+                No se pudo probar la regla. Vuelve a intentarlo.
+              </span>
+            )}
           </div>
           {/* F5.5 — el conteo de hoy y la serie de las últimas semanas, con
               el aviso de ruido que decide la API. */}

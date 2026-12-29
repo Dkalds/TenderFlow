@@ -77,6 +77,7 @@ def repo_fetch() -> Iterator[MagicMock]:
     # La fase revive descargas fallidas antes de elegir el lote; aquí no hay
     # ninguna. Sin fijarlo, el ``MagicMock`` que devuelve cuenta como 1.
     repo.revivir_descargas_fallidas.return_value = 0
+    repo.navarra_para_revalidar.return_value = []
     with (
         patch("db.repositories.documentos.DocumentosRepository", return_value=repo),
         # Un hilo por plataforma: el reloj de estos tests es una secuencia fija.
@@ -86,6 +87,15 @@ def repo_fetch() -> Iterator[MagicMock]:
 
 
 class TestFetchConTope:
+    def test_revalida_sin_ampliar_el_lote(self, repo_fetch: MagicMock) -> None:
+        repo_fetch.list_pendientes.return_value = _docs(10)
+        repo_fetch.navarra_para_revalidar.return_value = [
+            {"id": 100, "uri": "https://x/100", "sha256_previo": "a"}
+        ]
+        with patch("scraper.document_fetcher.fetch_and_extract", return_value="extracted") as fetch:
+            _run_fetch_phase(limit=10)
+        assert [c.args[0]["id"] for c in fetch.call_args_list] == [*range(1, 10), 100]
+
     def test_agotado_el_tope_lo_que_queda_se_aplaza(self, repo_fetch: MagicMock) -> None:
         repo_fetch.list_pendientes.return_value = _docs(5)
 

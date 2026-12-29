@@ -1,11 +1,19 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { PanelEmpty } from "@/components/console/panel";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import type { AccionAplazar, RadarTender } from "@/hooks/use-radar";
 import type { ModoInspector } from "../_hooks/use-media-query";
-import { RadarInspector } from "./radar-inspector";
+
+const RadarInspector = dynamic(() => import("./radar-inspector").then((m) => m.RadarInspector), {
+  loading: () => (
+    <p className="text-muted-foreground p-4" role="status">
+      Cargando ficha…
+    </p>
+  ),
+});
 
 /**
  * Dónde vive el inspector, según el ancho.
@@ -51,7 +59,9 @@ export function RadarInspectorPanel({
     if (modo !== "sheet" && abierta) onAbiertaChange(false);
   }, [modo, abierta, onAbiertaChange]);
 
-  const contenido = tender ? (
+  // `hidden` solo oculta: montar aquí en móvil también descargaría el inspector
+  // y consultaría la competencia esperada aunque no se abra ninguna ficha.
+  const contenido = tender && (
     <RadarInspector
       key={tender.id_externo}
       tender={tender}
@@ -60,19 +70,21 @@ export function RadarInspectorPanel({
       onAplazar={onAplazar}
       onOpenPursuit={onOpenPursuit}
       opening={opening}
+      onClose={modo === "sheet" ? () => onAbiertaChange(false) : undefined}
     />
-  ) : null;
+  );
 
   return (
     <>
       <aside className="bg-card hidden w-[432px] flex-none flex-col xl:flex">
-        {contenido ?? (
-          <PanelEmpty
-            className="flex-1 px-8"
-            title="Ninguna señal seleccionada"
-            hint="Selecciona una señal para ver su desglose de score, sus fechas y quién suele ganar en ese órgano."
-          />
-        )}
+        {modo === "anclado" &&
+          (contenido ?? (
+            <PanelEmpty
+              className="flex-1 px-8"
+              title="Ninguna señal seleccionada"
+              hint="Selecciona una señal para ver su desglose de score, sus fechas y quién suele ganar en ese órgano."
+            />
+          ))}
       </aside>
 
       <Sheet open={modo === "sheet" && abierta && tender != null} onOpenChange={onAbiertaChange}>
@@ -86,18 +98,7 @@ export function RadarInspectorPanel({
           aria-describedby={undefined}
         >
           <SheetTitle className="sr-only">Ficha de la señal</SheetTitle>
-          {tender && (
-            <RadarInspector
-              key={tender.id_externo}
-              tender={tender}
-              onFollowed={onFollowed}
-              onDismiss={onDismiss}
-              onAplazar={onAplazar}
-              onOpenPursuit={onOpenPursuit}
-              opening={opening}
-              onClose={() => onAbiertaChange(false)}
-            />
-          )}
+          {contenido}
         </SheetContent>
       </Sheet>
     </>

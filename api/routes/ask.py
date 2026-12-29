@@ -161,14 +161,6 @@ class _ContextoPreparadoAsk:
     #: Cifras contadas en la base (modo general); ``""`` si no las hay.
     datos_calculados: str = ""
 
-    def fuentes_exigidas(self, pregunta: str) -> list[_EventoAsk] | None:
-        """None si basta el anuncio; lista vacía si falta evidencia documental."""
-        from services.rag.citas import requiere_cita
-
-        if self.mode not in ("licitacion", "comparacion") or not requiere_cita(pregunta):
-            return None
-        return [c for doc in self.docs for c in doc.get("chunks") or []]
-
 
 @dataclass(frozen=True)
 class _EstadoCacheAsk:
@@ -329,7 +321,8 @@ def _abrir_stream_llm_ask(
 ) -> Iterator[str]:
     """Abre el stream del proveedor atribuyendo el presupuesto al principal y la organización."""
     from llm.budget import bind_budget_org, bind_budget_subject
-    from llm.client import stream_llm_response
+    from llm.client import MAX_QUESTION_LEN, stream_llm_response
+    from services.rag.citas import INSTRUCCIONES_CITAS
 
     keywords = [w for w in request.question.split() if len(w) > 3][:10]
     # El coste solo se conoce dentro de llm/client.py::_record_usage, que no
@@ -340,8 +333,13 @@ def _abrir_stream_llm_ask(
     # C2.9: sin esto el cubo de la organización se comprueba pero nunca
     # se alimenta, y un tope que no acumula no corta nunca.
     bind_budget_org(org_key)
+    pregunta = request.question
+    if contexto.mode in ("licitacion", "comparacion"):
+        con_instrucciones = f"{pregunta}\n\n{INSTRUCCIONES_CITAS}"
+        if len(con_instrucciones) <= MAX_QUESTION_LEN:
+            pregunta = con_instrucciones
     return stream_llm_response(
-        question=request.question,
+        question=pregunta,
         docs=contexto.docs,
         model=request.model,
         keywords=keywords,
@@ -373,7 +371,7 @@ async def _stream_ask(
     organizacion_citas: int | None = None,
 ) -> AsyncGenerator[str]:
     """Prepara contexto + historial, consulta caché y devuelve el stream SSE del LLM."""
-    from services.rag.citas import SIN_RESPALDO, con_respaldo
+    from services.rag.citas import SIN_RESPALDO, con_respaldo, requiere_cita
     from shared.cache import LLM_CACHE_TTL_SECONDS
 
     _validate_model(request.model)
@@ -382,8 +380,12 @@ async def _stream_ask(
         semantica=semantica,
         organizacion_citas=organizacion_citas,
     )
-    chunks = contexto.fuentes_exigidas(request.question)
-    if chunks == []:
+    documental = contexto.mode in ("licitacion", "comparacion")
+    validar = documental or bool(request.expedientes())
+    exigir = validar and await run_io(requiere_cita, request.question)
+    # El corpus general de una recuperación degradada no acredita el expediente pedido.
+    chunks = [c for doc in contexto.docs for c in doc.get("chunks") or []] if documental else []
+    if exigir and documental and not chunks:
         estado_cache = _EstadoCacheAsk(cache=None, clave=None, respuesta=SIN_RESPALDO)
     else:
         estado_cache = await _consultar_cache_ask(request, contexto, leer_cache=not request.force)
@@ -394,7 +396,7 @@ async def _stream_ask(
         def _factory(stop: threading.Event) -> Iterator[str]:
             del stop
             respuesta = iter([texto_cacheado])
-            return con_respaldo(respuesta, chunks) if chunks is not None else respuesta
+            return con_respaldo(respuesta, chunks, exigir=exigir) if validar else respuesta
     else:
         cache = estado_cache.cache
         clave = estado_cache.clave
@@ -407,8 +409,8 @@ async def _stream_ask(
                 org_key=org_key,
                 stop=stop,
             )
-            if chunks is not None:
-                stream = con_respaldo(stream, chunks)
+            if validar:
+                stream = con_respaldo(stream, chunks, exigir=exigir)
             if cache is None or clave is None:
                 return stream
 
@@ -605,8 +607,10 @@ async def resumen_licitacion(
     ctx, doc, ficha_at = loaded_tuple
     degraded_docs = [{k: doc.get(k) for k in _DEGRADED_DOC_FIELDS}]
 
+    from services.rag.citas import SIN_RESPALDO, con_respaldo
     from shared.cache import aget_cache
 
+    chunks = doc.get("chunks") or []
     # Lectura con `aget` (event loop); la escritura sigue en `_factory`, en un hilo.
     cache = await aget_cache(RESUMEN_CACHE_NAMESPACE)
     cache_key = resumen_cache_key(id_externo, body.model, doc, ctx["documentos"], ficha_at)
@@ -633,7 +637,7 @@ async def resumen_licitacion(
     if cached_text is not None:
         # Hit: se sirve el texto persistido como un único evento, sin proveedor.
         def _factory(stop: threading.Event) -> Iterator[str]:
-            return iter([cached_text])
+            return con_respaldo(iter([cached_text]), chunks, exigir=False)
 
     else:
 
@@ -645,7 +649,7 @@ async def resumen_licitacion(
 
             def _generate_and_cache() -> Iterator[str]:
                 parts: list[str] = []
-                for token in stream_llm_response(
+                stream = stream_llm_response(
                     question=RESUMEN_QUESTION,
                     docs=[doc],
                     model=body.model,
@@ -653,13 +657,14 @@ async def resumen_licitacion(
                     mode="resumen",
                     max_tokens=RESUMEN_MAX_TOKENS,
                     stop=stop,
-                ):
+                )
+                for token in con_respaldo(stream, chunks, exigir=False):
                     parts.append(token)
                     yield token
                 # Solo se cachea un stream completo con contenido: los caminos
                 # degradados (vacío, excepción, timeout) no dejan entrada.
                 texto = "".join(parts).strip()
-                if texto:
+                if texto and texto != SIN_RESPALDO:
                     try:
                         cache.set(cache_key, texto, ttl=RESUMEN_CACHE_TTL_SECONDS)
                     except Exception:
@@ -671,6 +676,7 @@ async def resumen_licitacion(
         _factory,
         degraded_docs,
         pre_events=[{"resumen_meta": resumen_meta}],
+        post_event=_construir_post_event_ask([doc]),
     )
 
     return StreamingResponse(

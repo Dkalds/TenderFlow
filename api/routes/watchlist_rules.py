@@ -12,7 +12,7 @@ crear/editar. Contextos API-key sin email quedan con email=NULL (solo in-app).
 from __future__ import annotations
 
 from datetime import date
-from typing import Any, Self
+from typing import Annotated, Self
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import RedirectResponse
@@ -37,14 +37,16 @@ from services.organizations import claim_legacy_scope
 from services.watchlist_rules import (
     UMBRAL_RUIDO_SEMANAL,
     Frequency,
+    RevisionOmitidas,
     WatchlistRule,
     comprobar_criterios,
     count_matches,
     count_matches_bounded,
     create_rule,
     delete_rule,
-    list_matches,
+    detalle_con_total,
     list_rules,
+    revisar_omitidas,
     serie_semanal,
     update_rule,
 )
@@ -207,6 +209,7 @@ def _rules_with_counts(user_id: int, organization_id: int) -> list[WatchlistRule
     rules = [
         WatchlistRule(
             id=r.get("id"),
+            user_id=user_id,
             nombre=r.get("nombre"),
             keyword=r.get("keyword"),
             cpv=r.get("cpv"),
@@ -256,10 +259,6 @@ def _rules_with_counts(user_id: int, organization_id: int) -> list[WatchlistRule
         )
         for rule, count, r in zip(rules, counts, rows_raw, strict=True)
     ]
-
-
-def _matches_for(rule: WatchlistRule, limit: int) -> list[dict[str, Any]]:
-    return list_matches(rule, limit=limit)
 
 
 @router.get("", summary="Listar reglas del usuario (con conteo real de matches)")
@@ -427,8 +426,8 @@ async def get_rule_matches(
     rule = by_id.get(rule_id)
     if rule is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Regla no encontrada.")
-    items = await run_db(_matches_for, rule, limit)
-    total = await run_db(count_matches, rule)
+    ejecutar = run_cpu if rule.banda_min else run_db
+    items, total = await ejecutar(detalle_con_total, rule, limit)
     return WatchlistRuleMatchesResult(
         items=[WatchlistRuleMatch(**item) for item in items], total=total
     )
@@ -458,6 +457,7 @@ class PreviewResult(TotalCount):
     #: servidor y no el cliente para que el aviso no dependa de qué pantalla
     #: lo pinte.
     ruido_alto: bool = False
+    revision: RevisionOmitidas | None = None
 
 
 @router.post(
@@ -468,6 +468,7 @@ class PreviewResult(TotalCount):
 async def preview_matches(
     body: WatchlistRuleBody,
     _ctx: Principal = Depends(require_any_auth),
+    comparar_regla_id: Annotated[int | None, Query(ge=1)] = None,
 ) -> PreviewResult:
     """Cuántos expedientes casan hoy y cuántos casaron cada una de las últimas
     ocho semanas.
@@ -476,19 +477,34 @@ async def preview_matches(
     responde a la otra pregunta de quien crea una regla —«¿cuánto correo me va
     a llegar?»—: esa es la serie, que cuenta por semana de publicación.
     """
-    regla = body.to_rule()
+    ctx = await resolve_organization_ctx(_ctx, body.organization_id)
+    user_id, org_id = _user_id(ctx), ctx["organization_id"]
+    regla = body.to_rule().model_copy(update={"organization_id": org_id, "user_id": user_id})
+    guardada = None
+    if comparar_regla_id is not None:
+        visibles = await run_db(list_rules, user_id, org_id)
+        guardada = next((r for r in visibles if r.id == comparar_regla_id), None)
+        if guardada is None:
+            raise HTTPException(status_code=404, detail="Regla no encontrada.")
+        if "visibility" not in body.model_fields_set:
+            regla.visibility = guardada.visibility
     # Con `banda_min` el conteo puntúa el universo con el scorer del Radar
     # (pandas): va al carril de CPU, como el ranking y el preview del perfil, y
     # no al pool general que comparten las lecturas baratas.
     contar = run_cpu if regla.banda_min else run_db
     total = await contar(count_matches, regla)
-    serie = await run_db(serie_semanal, regla)
+    serie = await contar(serie_semanal, regla)
     media = (sum(int(s["n"]) for s in serie) / len(serie)) if serie else 0.0
+    revision = None
+    if guardada is not None:
+        ejecutar = run_cpu if guardada.banda_min or regla.banda_min else run_db
+        revision = await ejecutar(revisar_omitidas, user_id, org_id, guardada, regla, media)
     return PreviewResult(
         total=total,
         serie_semanal=[SemanaMatches(**s) for s in serie],
         umbral_semanal=UMBRAL_RUIDO_SEMANAL,
         ruido_alto=media > UMBRAL_RUIDO_SEMANAL,
+        revision=revision,
     )
 
 

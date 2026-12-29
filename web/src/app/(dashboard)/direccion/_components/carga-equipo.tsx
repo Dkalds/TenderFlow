@@ -33,6 +33,7 @@ import type { Schemas } from "@/lib/api-types";
 import { cn, EMPTY, formatCompactCurrency, formatNumber } from "@/lib/utils";
 import { useCargaEquipo } from "../_hooks/use-carga-equipo";
 import { SinPermisoDireccion } from "./sin-permiso";
+import { PlanEquipo } from "./plan-equipo";
 
 type Responsable = Schemas["CargaResponsable"];
 
@@ -167,6 +168,9 @@ export function CargaEquipoView({ organizationId }: { organizationId: Organizaci
           Hay más oportunidades abiertas de las que caben en esta vista: las cifras son un mínimo.
         </p>
       ) : null}
+      {data.plan && (
+        <PlanEquipo key={data.organization_id} plan={data.plan} organizationId={data.organization_id} hoy={data.hoy} />
+      )}
       {responsables.length === 0 ? (
         <PanelEmpty size="sm" title="Nadie en el equipo todavía" hint="Invita a alguien desde Equipo." />
       ) : (

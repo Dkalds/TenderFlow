@@ -74,6 +74,8 @@ async def post_pursuit_task(
             int(ctx["user_id"]),
             pursuit_id,
             titulo=body.titulo,
+            horas_estimadas=body.horas_estimadas,
+            dependencias=body.dependencias,
             responsable_user_id=body.responsable_user_id,
             vence=body.vence,
             organization_id=organization_id,
@@ -82,6 +84,8 @@ async def post_pursuit_task(
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except PursuitNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return PursuitTaskOut.model_validate(fila)
 
 
@@ -103,6 +107,9 @@ async def patch_pursuit_task(
             task_id,
             organization_id=organization_id,
             titulo=body.titulo,
+            horas_estimadas=body.horas_estimadas,
+            dependencias=body.dependencias,
+            limpiar_horas=bool(body.limpiar_horas),
             responsable_user_id=body.responsable_user_id,
             vence=body.vence,
             estado=body.estado,

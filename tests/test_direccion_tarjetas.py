@@ -107,7 +107,9 @@ def test_preventa_sin_imputar_ceros_y_saldo_solo_al_cerrar_la_cohorte() -> None:
         }
         for f in filas
     }
-    datos = construir_cuadro(7, filas, OrganizationSettings(), esfuerzos=registros).preventa
+    cuadro = construir_cuadro(7, filas, OrganizationSettings(), esfuerzos=registros)
+    assert {c.saldo_eur for c in cuadro.retrospectiva} == {490, -10}
+    datos = cuadro.preventa
     assert datos.horas_hasta_decision == 4
     assert datos.horas is None and datos.con_horas == 0
     assert datos.saldo_eur == 500 - len(filas) * 10

@@ -92,6 +92,7 @@ def _row_to_rule(row: dict[str, Any]) -> WatchlistRule:
         ccaa=row.get("ccaa"),
         frequency=row.get("frequency") or "daily",
         active=True,
+        user_id=row.get("user_id"),
         organization_id=row.get("organization_id"),
         visibility=row.get("visibility") or "private",
         tecnologia=row.get("tecnologia"),

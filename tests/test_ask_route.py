@@ -535,6 +535,21 @@ def _fake_ctx(*, chunks: list | None = None, has_pliego_text: bool = True) -> di
 
 
 class TestAskLicitacionContext:
+    def test_no_se_sirve_desde_cache_una_cifra_distinta_con_cita_real(self, ask_client):
+        ctx = _fake_ctx(chunks=[{"documento_id": 1, "page_number": 2, "texto": "Garantía del 5%"}])
+        with (
+            patch("services.rag.context.build_licitacion_context", return_value=ctx),
+            patch("shared.cache.aget_cache") as cache,
+            patch("llm.client.stream_llm_response") as proveedor,
+        ):
+            cache.return_value.aget.return_value = "Garantía del 10% [doc:1 p.2]."
+            resp = ask_client.post(
+                "/api/v1/ask", json={"question": "¿Qué se pide?", "id_externo": "EXP-1"}
+            )
+        proveedor.assert_not_called()
+        assert "No puedo confirmar" in resp.text
+        assert "10%" not in resp.text
+
     def test_pregunta_de_pliego_sin_respaldo_se_abstiene_sin_proveedor(self, ask_client):
         ctx = _fake_ctx(chunks=[])
         with (
@@ -623,12 +638,14 @@ class TestAskLicitacionContext:
 
     def test_id_externo_unknown_falls_back_to_general_retrieval(self, ask_client):
         """Id inexistente: no romper — se degrada al retrieval de corpus."""
+        from services.rag.citas import SIN_RESPALDO
+
         captured: dict = {}
 
         def _capture_llm(question, docs, model, keywords, **kwargs) -> Iterator[str]:
             captured["docs"] = docs
             captured["mode"] = kwargs.get("mode")
-            yield "ok"
+            yield "Solvencia de 100.000 euros."
 
         with patch("services.rag.context.build_licitacion_context", return_value=None):
             with patch("api.routes._ask_contexto._retrieve_docs", return_value=_one_doc_retrieve()):
@@ -641,6 +658,8 @@ class TestAskLicitacionContext:
         assert resp.status_code == 200
         assert captured["mode"] == "general"
         assert captured["docs"][0]["id_externo"] == "LIC-001"
+        assert SIN_RESPALDO[:30] in resp.text
+        assert "100.000" not in resp.text
 
 
 # ── POST /api/v1/licitaciones/{id}/resumen ────────────────────────────────────
@@ -736,7 +755,8 @@ class TestResumenEndpoint:
         assert resp.status_code == 200
         assert captured["mode"] == "resumen"
         assert captured["max_tokens"] == 1500
-        assert captured["question"] == "Genera el resumen estructurado de esta licitación."
+        assert captured["question"].startswith("Genera el resumen estructurado de esta licitación.")
+        assert "[doc:N p.M]" in captured["question"]
         assert captured["docs"][0]["chunks"]
 
     def test_resumen_provider_error_degrades(self, ask_client):

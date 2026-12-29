@@ -231,10 +231,8 @@ export const radarKeys = {
     organizationId: OrganizacionDeClave,
     visibles: readonly string[],
   ) => ["radar", segmento, organizationId, visibles] as const,
-  // Estas dos las usa también el prefetch en servidor del Radar
-  // (`radar/page.tsx`): son las del Radar que no dependen de la organización
-  // activa, que vive en `localStorage` y el servidor no puede leer.
   dismissals: ["radar", "dismissals"] as const,
+  descartes: (organizationId: OrganizacionDeClave) => ["radar", "dismissals", organizationId] as const,
   proximas: (limite: number) => ["radar", "proximas", limite] as const,
 };
 

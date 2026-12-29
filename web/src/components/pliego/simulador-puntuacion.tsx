@@ -205,9 +205,9 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
                 {data.puntos_precio_origen === "pliego"
                   ? " (leídos del pliego)"
                   : data.puntos_precio_origen === "peso_precio"
-                    ? // `peso_precio_pct` es el peso que publica el anuncio, en PLACSP o
-                      // en TED, y la frase dice de dónde sale.
-                      " (inferidos del peso del precio que publica el anuncio oficial: el pliego no publica los puntos)"
+                    ? data.peso_de_ted
+                      ? " (inferidos del peso del precio del anuncio TED vinculado)"
+                      : " (inferidos del peso del precio que publica el anuncio oficial: el pliego no publica los puntos)"
                     : ""}
                 .
               </span>

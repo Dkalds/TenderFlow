@@ -469,6 +469,42 @@ describe("Dirección › otras vistas", () => {
     expect(llamadasA("/api/v1/pursuits/direccion")).toHaveLength(0);
   });
 
+  it("guarda disponibilidad y simula sin crear tareas ni alterar el plan", async () => {
+    vista.actual = "carga";
+    const persona = {
+      user_id: 1,
+      nombre: "Ana",
+      horas_semanales: 30,
+      ausencias: [],
+      semanas: [{ lunes: "2026-10-05", disponibles: 6, comprometidas: 4, adicionales: 0 }],
+    };
+    const plan = { hasta: "2026-12-27", personas: [persona], tareas: [], simulacion: null };
+    const carga = { organization_id: 21, hoy: "2026-10-09", horizonte_dias: 14, responsables: [], plan };
+    apiGet.mockResolvedValue(carga);
+    renderPage();
+    fireEvent.click(await screen.findByText("Editar disponibilidad y ausencias"));
+    fireEvent.change(screen.getByLabelText("Día de ausencia"), { target: { value: "2026-10-14" } });
+    const datos = { user_id: 1, horas_semanales: 30, ausencias: ["2026-10-14"] };
+    apiMutate.mockResolvedValue(datos);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar disponibilidad" }));
+    await waitFor(() =>
+      expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/pursuits/direccion/carga?organization_id=21", datos),
+    );
+    await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2));
+    apiGet.mockResolvedValue({
+      ...carga,
+      plan: { ...plan, simulacion: { horas: 5, sin_cabida: 3, conflicto: "Faltan horas antes del plazo" } },
+    });
+    fireEvent.change(screen.getByLabelText("Horas de la nueva oferta"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Último día de trabajo"), { target: { value: "2026-10-09" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simular oferta" }));
+    expect(await screen.findByText(/3 h sin encajar/)).toBeTruthy();
+    expect(apiGet).toHaveBeenLastCalledWith("/api/v1/pursuits/direccion/carga", {
+      params: { query: { organization_id: 21, simular_persona: 1, simular_horas: 5, simular_cierre: "2026-10-09" } },
+    });
+    expect(apiMutate).toHaveBeenCalledTimes(1);
+  });
+
   it("Carga del equipo pide la carga y enseña una fila por persona", async () => {
     vista.actual = "carga";
     apiGet.mockResolvedValue({

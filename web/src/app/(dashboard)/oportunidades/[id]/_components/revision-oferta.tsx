@@ -10,36 +10,9 @@ import type { Pursuit } from "@/hooks/use-pursuits";
 import type { Schemas } from "@/lib/api-types";
 import { formatDateTime } from "@/lib/utils";
 import { toast } from "@/lib/toast";
+import { Escenario, SupuestoComite, Matriz, Documento } from "./revision-documentos";
 
 type Control = Schemas["ControlOferta"];
-
-function Documento({
-  nombre,
-  titulo,
-  control,
-}: {
-  nombre: "oferta_id" | "justificante_id";
-  titulo: string;
-  control: Control;
-}) {
-  return (
-    <label className="min-w-0">
-      {titulo}
-      <select
-        className="border-input bg-background mt-1 h-9 w-full rounded-md border px-2"
-        name={nombre}
-        defaultValue={control.historial[0]?.[nombre] ?? ""}
-      >
-        <option value="">Sin vincular</option>
-        {control.adjuntos.map((a) => (
-          <option key={a.id} value={a.id}>
-            {a.nombre} · #{a.id}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
 
 function Detalle({ pursuit }: { pursuit: Pursuit }) {
   const puedeEscribir = usePuedeEscribir();
@@ -60,13 +33,16 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
     );
   }
   const ultima = control.historial[0];
+  const supuesto = ultima?.escenario?.supuesto;
   const estado = control.revisar
     ? "Ha cambiado la oferta. Revisa de nuevo la decisión, las tareas y el kit."
     : control.vigente
       ? ultima?.excepcion
         ? "Revisión confirmada con excepción"
         : "Revisión confirmada"
-      : "Sin confirmar";
+      : control.pendiente_segunda
+        ? "Pendiente de revisión por otra persona"
+        : "Sin confirmar";
   return (
     <div className="text-tf-meta mt-3 space-y-3">
       <p role="status" className="font-medium">
@@ -105,12 +81,29 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
           evento.preventDefault();
           const datos = new FormData(evento.currentTarget);
           const numero = (campo: string) => (datos.get(campo) ? Number(datos.get(campo)) : null);
-          const confirmar = (evento.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "confirmar";
+          const accion = (evento.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
+          const confirmar = accion === "confirmar" || accion === "segunda";
+          const evidencias: Record<string, number> = {};
+          for (const item of control.requisitos ?? []) {
+            const adjunto = numero(`evidencia:${item.clave}`);
+            if (adjunto) evidencias[item.clave] = adjunto;
+          }
           guardar.mutate(
             {
               huella: control.huella,
               revision: control.revision,
               confirmar,
+              doble: ultima?.doble || datos.has("doble"),
+              segunda: accion === "segunda",
+              evidencias,
+              supuesto: datos.has("baja_pct")
+                ? {
+                    baja_pct: Number(datos.get("baja_pct")),
+                    rival_pct: Number(datos.get("rival_pct")),
+                    tecnica_rival: Number(datos.get("tecnica_rival")),
+                    media_pct: numero("media_pct"),
+                  }
+                : null,
               horas: numero("horas"),
               coste_eur: numero("coste_eur"),
               coste_real_eur: numero("coste_real_eur"),
@@ -174,6 +167,19 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
           <p className="text-muted-foreground">
             Sube los archivos en Adjuntos. Deja en blanco las cifras que no conozcas.
           </p>
+          <Matriz control={control} />
+          <SupuestoComite key={control.revision} supuesto={supuesto} />
+          {ultima?.escenario && <Escenario dato={ultima.escenario} />}
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              aria-label="Exigir dos revisores distintos"
+              name="doble"
+              disabled={ultima?.doble}
+              defaultChecked={ultima?.doble}
+            />
+            Exigir dos revisores distintos desde esta revisión en adelante
+          </label>
           <label htmlFor="revision-firma" className="flex items-center gap-2">
             <input
               type="checkbox"
@@ -185,7 +191,12 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
           </label>
           <label htmlFor="revision-excepcion" className="block">
             Excepción si quedan bloqueos, falta la firma o algún archivo
-            <Input id="revision-excepcion" name="excepcion" maxLength={500} />
+            <Input
+              id="revision-excepcion"
+              name="excepcion"
+              maxLength={500}
+              defaultValue={control.pendiente_segunda ? (ultima?.excepcion ?? "") : ""}
+            />
           </label>
           {puedeEscribir && (
             <>
@@ -197,8 +208,13 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
                   Guardar borrador
                 </Button>
                 <Button size="sm" type="submit" value="confirmar">
-                  Confirmar revisión
+                  {control.pendiente_segunda ? "Reiniciar revisión" : "Confirmar revisión"}
                 </Button>
+                {control.pendiente_segunda && (
+                  <Button type="submit" size="sm" value="segunda">
+                    Validar como segunda persona
+                  </Button>
+                )}
               </div>
             </>
           )}
@@ -233,13 +249,26 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
           <ol className="divide-divider divide-y">
             {control.historial.map((r) => (
               <li key={r.revision} className="py-2 break-words">
-                #{r.revision} · {formatDateTime(r.created_at)} · {r.confirmada ? "Confirmada" : "Borrador"}
+                #{r.revision} · {formatDateTime(r.created_at)} ·{" "}
+                {r.confirmada
+                  ? r.segunda
+                    ? "Segunda validación"
+                    : r.doble
+                      ? "Primera validación"
+                      : "Confirmada"
+                  : "Borrador"}
                 {" · "}
                 {miembros.find((m) => m.user_id === r.actor_user_id)?.display_name ?? "Sin nombre"}
                 {r.firma ? " · firma comprobada" : " · firma sin verificar"}
                 {r.oferta_id && ` · oferta #${r.oferta_id}`}
                 {r.justificante_id && ` · justificante #${r.justificante_id}`}
                 {r.excepcion && <p>Excepción: {r.excepcion}</p>}
+                {Object.entries(r.evidencias ?? {}).map(([clave, adjunto]) => (
+                  <p key={clave}>
+                    {clave} · adjunto #{adjunto}
+                  </p>
+                ))}
+                {r.escenario && <Escenario dato={r.escenario} />}
               </li>
             ))}
           </ol>

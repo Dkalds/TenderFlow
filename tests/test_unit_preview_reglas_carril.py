@@ -44,7 +44,14 @@ def carriles(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setattr(ruta, "run_db", _falso("db"))
     monkeypatch.setattr(ruta, "run_cpu", _falso("cpu"))
 
+    async def resolver(ctx: Any, org: int | None) -> dict[str, int]:
+        return {"user_id": 2, "organization_id": 7}
+
+    monkeypatch.setattr(ruta, "resolve_organization_ctx", resolver)
+
     def count_matches(regla: Any) -> int:
+        assert regla.organization_id == 7
+        assert regla.usuario_radar == (None if regla.visibility == "organization" else 2)
         return 7
 
     def serie_semanal(regla: Any) -> list[dict[str, Any]]:
@@ -70,4 +77,21 @@ def test_sin_banda_el_conteo_va_al_pool_general(carriles: list[str]) -> None:
 def test_con_banda_el_conteo_va_al_carril_de_cpu(carriles: list[str]) -> None:
     _preview(keyword="sap", banda_min="Caliente")
 
-    assert carriles == ["cpu:count_matches", "db:serie_semanal"]
+    assert carriles == ["cpu:count_matches", "cpu:serie_semanal"]
+
+
+def test_la_simulacion_hereda_el_criterio_corporativo_de_la_regla(
+    carriles: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    compartida = ruta.WatchlistRule(id=14, organization_id=7, visibility="organization")
+    monkeypatch.setattr(ruta, "list_rules", lambda *_: [compartida])
+
+    def revisar(usuario: int, org: int, actual: Any, propuesta: Any, media: float) -> None:
+        assert (usuario, org) == (2, 7)
+        assert propuesta.visibility == actual.visibility == "organization"
+        assert propuesta.usuario_radar is None
+
+    monkeypatch.setattr(ruta, "revisar_omitidas", revisar)
+    cuerpo = ruta.WatchlistRuleBody(banda_min="Tibia")
+    asyncio.run(ruta.preview_matches(cuerpo, _ctx={}, comparar_regla_id=14))
+    assert carriles[-1] == "cpu:revisar"

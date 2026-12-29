@@ -47,7 +47,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from db.repositories.pursuit_tasks import TareaRow
 from db.repositories.pursuits import KitEventRow, PursuitRepository
 from observability.logging import get_logger
-from shared.tender_facts import RequiredDocumentFact
+from shared.tender_facts import EvidenceRef, RequiredDocumentFact
 
 log = get_logger(__name__)
 
@@ -127,6 +127,7 @@ class ItemKit(BaseModel):
     #: sintética se perdería en cada reproceso, dejando el checklist en blanco.
     clave: str
     huella: str
+    origen: list[EvidenceRef] = Field(default_factory=list)
     revisar: bool = False
     nombre: str
     #: Lo que el pliego dice del documento, incluida la condición si solo se
@@ -274,6 +275,7 @@ def construir_kit(
             ItemKit(
                 clave=clave,
                 huella=huella,
+                origen=documento.evidence,
                 revisar=revisar,
                 nombre=documento.name,
                 descripcion=documento.description,

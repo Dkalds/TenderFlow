@@ -122,6 +122,18 @@ _COLS_DETALLE = (
 class LicitacionRepository(ListadoMixin, BusquedaMixin, MlMixin, ExportMixin):
     """Acceso de lectura a la tabla ``licitaciones``."""
 
+    def peso_precio_ted(self, canonica: str) -> float | None:
+        with connect_read() as conn:
+            row = conn.execute(
+                "SELECT l.peso_precio_pct FROM licitaciones_duplicados d "
+                "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
+                "WHERE d.canonical_id = %s AND d.status = 'confirmed' AND l.fuente = 'ted' "
+                "AND l.peso_precio_pct BETWEEN 0 AND 100 "
+                "ORDER BY l.fecha_pub_d DESC NULLS LAST, l.id_externo LIMIT 1",
+                (canonica,),
+            ).fetchone()
+        return float(row[0]) if row else None
+
     def get_by_id(self, id_externo: str) -> dict[str, Any] | None:
         """Las columnas de ``_COLS_DETALLE`` del expediente, o None."""
         return self._fila(f"SELECT {', '.join(_COLS_DETALLE)} FROM licitaciones", id_externo)

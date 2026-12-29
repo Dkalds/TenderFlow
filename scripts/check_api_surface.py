@@ -315,6 +315,10 @@ NUEVAS: dict[str, str] = {
         "conectados por OAuth viven en mcp_oauth_tokens y ninguna pantalla los "
         "enseñaba: se podía autorizar un cliente y no volver a verlo."
     ),
+    "PUT /api/v1/pursuits/direccion/carga": (
+        "GET de carga solo calcula escenarios. El editor de tareas pertenece a una oportunidad; "
+        "la disponibilidad semanal y las ausencias se guardan por miembro y organización."
+    ),
     "GET /api/v1/pursuits/{pursuit_id}/kit/control": (
         "Se miró GET /pursuits/{id}/kit, que solo lee documentos. El control contrasta "
         "también decisión, margen y revisiones privadas sin exponer costes en la ficha general."

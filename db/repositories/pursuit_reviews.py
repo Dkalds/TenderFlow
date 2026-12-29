@@ -1,5 +1,6 @@
 """Historial privado de comprobaciones y esfuerzo acumulado de la oferta."""
 
+import json
 from datetime import datetime
 from decimal import Decimal
 from typing import TypedDict
@@ -16,6 +17,10 @@ class Esfuerzo(TypedDict):
 
 
 class Revision(Esfuerzo):
+    evidencias: dict[str, int]
+    doble: bool
+    segunda: bool
+    escenario: dict[str, object] | None
     revision: int
     created_at: datetime
     huella: str
@@ -42,7 +47,8 @@ def historial(organization_id: int, pursuit_id: int) -> list[Revision]:
     with connect_read() as conn:
         cur = conn.execute(
             "SELECT pursuit_id, revision, created_at, actor_user_id, huella, confirmada, firma, excepcion, "
-            "justificante_id, oferta_id, horas, coste_eur, coste_real_eur FROM pursuit_reviews "
+            "justificante_id, oferta_id, horas, coste_eur, coste_real_eur, "
+            "evidencias, doble, segunda, escenario FROM pursuit_reviews "
             "WHERE organization_id = %s AND pursuit_id = %s ORDER BY revision DESC LIMIT 20",
             (organization_id, pursuit_id),
         )
@@ -65,6 +71,10 @@ def guardar(
     horas: Decimal | None,
     coste_eur: Decimal | None,
     coste_real_eur: Decimal | None,
+    evidencias: dict[str, int],
+    doble: bool,
+    segunda: bool,
+    escenario: str | None,
 ) -> bool:
     with connect() as conn:
         if not conn.execute(
@@ -73,7 +83,7 @@ def guardar(
             (organization_id, pursuit_id, version),
         ).fetchone():
             return False
-        for adjunto in (justificante_id, oferta_id):
+        for adjunto in {justificante_id, oferta_id, *evidencias.values()}:
             if (
                 adjunto is not None
                 and not conn.execute(
@@ -86,8 +96,9 @@ def guardar(
         return (
             conn.execute(
                 "INSERT INTO pursuit_reviews (organization_id, pursuit_id, actor_user_id, revision, "
-                "huella, confirmada, firma, excepcion, justificante_id, oferta_id, horas, coste_eur, coste_real_eur) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                "huella, confirmada, firma, excepcion, justificante_id, oferta_id, horas, coste_eur, coste_real_eur, "
+                "evidencias, doble, segunda, escenario) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s,%s,%s::jsonb) "
                 "ON CONFLICT DO NOTHING RETURNING revision",
                 (
                     organization_id,
@@ -103,6 +114,10 @@ def guardar(
                     horas,
                     coste_eur,
                     coste_real_eur,
+                    json.dumps(evidencias),
+                    doble,
+                    segunda,
+                    escenario,
                 ),
             ).fetchone()
             is not None

@@ -82,12 +82,16 @@ def _parse_iso_date(value: object) -> date | None:
         return None
 
 
-def _agenda_orden(item: PipelineAgendaItem) -> tuple[bool, int, int, str]:
-    """Sin fecha al final; por días; a igual día por ``_KIND_ORDEN``; luego expediente."""
+type _OrdenAgenda = tuple[bool, int, int, str, str]
+
+
+def _agenda_orden(item: PipelineAgendaItem) -> _OrdenAgenda:
+    """A igual día y clase, primero los cierres con hora conocida, en orden de cierre."""
     return (
         item.dias_restantes is None,
         item.dias_restantes if item.dias_restantes is not None else 0,
         _KIND_ORDEN[item.kind],
+        item.due_hora or "24:00",
         item.licitacion_id,
     )
 
@@ -150,7 +154,7 @@ def _ordenar_agenda(items: Sequence[PipelineAgendaItem]) -> list[PipelineAgendaI
     de dentro de cinco días. Una tarea cuya oportunidad está en otra banda se
     queda en la suya: la de hoy no espera al plazo de dentro de tres semanas.
     """
-    ancla: dict[tuple[AgendaBanda, tuple[str, str]], tuple[bool, int, int, str]] = {}
+    ancla: dict[tuple[AgendaBanda, tuple[str, str]], _OrdenAgenda] = {}
     for item in items:
         clave = (_banda(item), _grupo(item))
         orden = _agenda_orden(item)
@@ -159,7 +163,7 @@ def _ordenar_agenda(items: Sequence[PipelineAgendaItem]) -> list[PipelineAgendaI
 
     def posicion(
         item: PipelineAgendaItem,
-    ) -> tuple[int, tuple[bool, int, int, str], tuple[str, str], int, bool, int, int]:
+    ) -> tuple[int, _OrdenAgenda, tuple[str, str], int, bool, int, int]:
         banda = _banda(item)
         grupo = _grupo(item)
         return (

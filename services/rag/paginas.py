@@ -69,6 +69,8 @@ class PaginaDocumento(BaseModel):
     filename: str | None = None
     #: Enlace al documento original en el portal de la fuente.
     uri: str | None = None
+    comprobado_at: str | None = None
+    retirado_at: str | None = None
 
 
 def _relativos(
@@ -158,5 +160,8 @@ def get_pagina(
         resaltado_omitido=motivo if (inicio is not None or fin is not None) else None,
         tipo=fila.get("tipo"),
         filename=fila.get("filename"),
-        uri=fila.get("uri"),
+        # Una URL estable de Navarra ya sirve la nueva versión, no esta página.
+        uri=None if fila.get("retirado_at") else fila.get("uri"),
+        comprobado_at=fila.get("comprobado_at"),
+        retirado_at=fila.get("retirado_at"),
     )

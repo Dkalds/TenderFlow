@@ -25,6 +25,7 @@ import {
   StatStrip,
 } from "@/components/console/panel";
 import { Field } from "@/components/ui/field";
+import { SenalesOrgano } from "@/components/senales-organo";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { urlApi } from "@/lib/api-client";
@@ -127,6 +128,7 @@ export function AnalisisOrgano({ organos }: { organos: readonly CuentaOrgano[] }
               loading={isLoading}
             />
           </StatStrip>
+          {kpis && <SenalesOrgano kpis={kpis} />}
           {!isLoading && (
             <div className="grid gap-4 lg:grid-cols-2">
               {(data?.top_adjudicatarios?.length ?? 0) > 0 && (

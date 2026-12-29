@@ -60,6 +60,7 @@ function montar() {
 async function abrirAlta() {
   await screen.findByRole("heading", { name: "Reglas (1)" });
   fireEvent.click(screen.getByRole("button", { name: "Nueva regla de seguimiento" }));
+  await screen.findByLabelText("Palabra clave");
 }
 
 /** «Añadir regla» espera a saber la organización activa: se pulsa cuando se puede. */

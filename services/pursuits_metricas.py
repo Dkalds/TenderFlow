@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from statistics import median
 from typing import Any, NamedTuple, get_args
 
@@ -197,12 +198,15 @@ class PipelinePonderado(NamedTuple):
     plazo_vencido: int
     #: Probabilidad aplicada a cada etapa presente.
     probabilidades: dict[str, int]
+    margen: float | None = None
+    con_margen: int = 0
 
 
 def _valor_ponderado(
     rows: Sequence[Mapping[str, Any]],
     ajustes: OrganizationSettings,
     hoy: date | None = None,
+    costes: Mapping[int, Decimal] | None = None,
 ) -> PipelinePonderado:
     """El valor ponderado del pipeline abierto y su previsión por trimestre.
 
@@ -233,6 +237,8 @@ def _valor_ponderado(
     """
     corte = hoy or hoy_peninsular()
     valor = 0.0
+    margen = Decimal(0)
+    con_margen = 0
     prevision: dict[str, float] = {}
     con_importe = con_oferta = sin_importe = plazo_vencido = 0
     usadas: dict[str, int] = {}
@@ -262,6 +268,10 @@ def _valor_ponderado(
             continue
         con_importe += 1
         con_oferta += ofertado is not None
+        coste = costes.get(row.get("pursuit_id", 0)) if costes else None
+        if ofertado is not None and coste is not None:
+            margen += (Decimal(str(ofertado)) - coste) * probabilidad / 100
+            con_margen += 1
         aporte = float(importe) * probabilidad / 100
         valor += aporte
         prevista = estimar_adjudicacion(
@@ -279,6 +289,8 @@ def _valor_ponderado(
         sin_importe=sin_importe,
         plazo_vencido=plazo_vencido,
         probabilidades=usadas,
+        margen=float(round(margen, 2)) if con_margen else None,
+        con_margen=con_margen,
     )
 
 

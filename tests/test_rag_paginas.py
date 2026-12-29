@@ -71,6 +71,13 @@ def repo_falso(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
 
 
 class TestLocalizacion:
+    def test_la_version_sustituida_no_enlaza_al_binario_actual(self, repo_falso):
+        repo_falso[0].update(comprobado_at="2026-12-01", retirado_at="2026-12-02")
+        pagina = mod.get_pagina("EXP-1", 7, 1)
+        assert pagina and pagina.uri is None
+        assert pagina.comprobado_at == "2026-12-01"
+        assert pagina.retirado_at == "2026-12-02"
+
     def test_devuelve_la_pagina_pedida(self, repo_falso: object) -> None:
         pagina = mod.get_pagina("EXP-1", 7, 2)
         assert pagina is not None

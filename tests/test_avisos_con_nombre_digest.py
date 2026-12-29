@@ -69,6 +69,16 @@ def test_competidor_y_cuentas_no_mandan_correo_por_el_despachador() -> None:
 # ── F5.3: el productor de cambios pone nombre ────────────────────────────────
 
 
+def test_cambiar_solo_el_offset_sin_mover_el_cierre_no_emite() -> None:
+    from services.contract_events import _cambios_seguidos_reales
+
+    assert not _cambios_seguidos_reales(
+        {"fecha_limite": "2026-09-30T22:30:00Z"},
+        {"fecha_limite": "2026-10-01T00:30:00+02:00"},
+        ["fecha_limite"],
+    )
+
+
 def test_licitacion_cambiada_sale_con_subtipo_y_titular(monkeypatch: pytest.MonkeyPatch) -> None:
     from services import contract_events
 

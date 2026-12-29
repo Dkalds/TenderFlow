@@ -219,9 +219,16 @@ export function refrescarReglas(queryClient: QueryClient) {
  * Agenda hasta que vence; `posponer` además lo devuelve como recordatorio ese
  * día.
  */
-export function aplazarExpediente(idExterno: string, accion: "silenciar" | "posponer", dias: number) {
+export function aplazarExpediente(
+  idExterno: string,
+  accion: "silenciar" | "posponer",
+  dias: number,
+  organizationId: OrganizacionActiva,
+) {
+  if (organizationId === undefined) throw new Error("Espera a que se cargue la organización.");
   return apiMutate("POST", "/api/v1/radar/dismissals", {
     id_externo: idExterno,
+    organization_id: organizationId,
     score: null,
     banda: null,
     accion,
@@ -230,6 +237,8 @@ export function aplazarExpediente(idExterno: string, accion: "silenciar" | "posp
 }
 
 /** «Deshacer» de `aplazarExpediente` (`DELETE /radar/dismissals/{id}`). */
-export function deshacerAplazamiento(idExterno: string) {
-  return apiMutate("DELETE", `/api/v1/radar/dismissals/${encodeURIComponent(idExterno)}`);
+export function deshacerAplazamiento(idExterno: string, organizationId: OrganizacionActiva) {
+  if (organizationId === undefined) throw new Error("Espera a que se cargue la organización.");
+  const query = organizationId === null ? "" : `?organization_id=${organizationId}`;
+  return apiMutate("DELETE", `/api/v1/radar/dismissals/${encodeURIComponent(idExterno)}${query}`);
 }

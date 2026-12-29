@@ -15,9 +15,11 @@ from db.repositories.base import ambito_agenda_sql, rows_to_dicts, typed_rows
 from db.sql_fragments import (
     FOLD_TABLE,
     PLAZO_EFECTIVO_SQL,
+    dia_plazo_sql,
     empresa_key_sql,
     escape_like,
     fold_expr,
+    instante_plazo_sql,
     instante_sql,
     iso_guard,
 )
@@ -31,18 +33,17 @@ from shared.events import (
 # sumaría una vez por cada uno. Si el pliego ya no publica el lote, no hay
 # importe. Va con ``_LOTE_DEL_PURSUIT_JOIN``.
 _IMPORTE_DEL_PURSUIT_SQL = "CASE WHEN p.lote_numero IS NULL THEN l.importe ELSE lo.importe END"
+# Para comparar o sumar solo cuenta la base acreditada de la unidad (ADR-032).
+_PRESUPUESTO_DEL_PURSUIT_SQL = (
+    "CASE WHEN p.lote_numero IS NULL AND l.importe_base_sin_iva > 0 "
+    "AND l.importe_tipo = 'sin_iva' THEN l.importe_base_sin_iva "
+    "WHEN lo.importe > 0 AND lo.importe_tipo = 'sin_iva' THEN lo.importe END"
+)
 _LOTE_DEL_PURSUIT_JOIN = (
     "LEFT JOIN lotes lo ON lo.licitacion_id = p.licitacion_id AND lo.numero = p.lote_numero "
 )
-# Espejo de shared.dates.plazo_presentacion para filtrar antes de paginar.
-_INSTANTE_PLAZO_SQL = (
-    f"CASE WHEN {PLAZO_EFECTIVO_SQL} ~ '[T ][0-9]{{2}}:[0-9]{{2}}.*(Z|[+-][0-9]{{2}}(:?[0-9]{{2}})?)$' "
-    f"THEN nucleo_iso_a_timestamptz({PLAZO_EFECTIVO_SQL}) END"
-)
-_DIA_PLAZO_SQL = (
-    f"COALESCE(to_char(({_INSTANTE_PLAZO_SQL}) AT TIME ZONE 'Europe/Madrid', 'YYYY-MM-DD'), "
-    f"LEFT({PLAZO_EFECTIVO_SQL}, 10))"
-)
+_INSTANTE_PLAZO_SQL = instante_plazo_sql(PLAZO_EFECTIVO_SQL)
+_DIA_PLAZO_SQL = dia_plazo_sql(PLAZO_EFECTIVO_SQL)
 
 # El LEFT JOIN contra ``lotes`` va por la clave de negocio ``(licitacion_id,
 # numero)`` y no por un id guardado: hasta 2026-10 ``db/upsert.py::replace_lotes``
@@ -58,6 +59,7 @@ _PURSUIT_SELECT = (
     # (su lead-time mediano). Viene en la misma consulta porque el
     # tablero necesita el de todas las filas de la página a la vez.
     "l.organo_contratacion AS tender_organo, " + _IMPORTE_DEL_PURSUIT_SQL + " AS tender_importe, "
+    f"{_PRESUPUESTO_DEL_PURSUIT_SQL} AS presupuesto_sin_iva, "
     "p.responsible_user_id, u.display_name AS responsible_name, "
     "p.status, p.decision, p.decision_reason, p.offer_price_eur, "
     "p.outcome, p.awarded_amount_eur, p.outcome_reason, p.outcome_reason_code, "
@@ -123,13 +125,6 @@ _ADJUDICACION_DEL_PURSUIT_SQL = (
     "       AND la.numero = p.lote_numero))"
 )
 
-# Lo que se compara con el precio ofertado para sacar una baja: como el importe,
-# pero sin IVA (ADR-032). Cada unidad acredita su propia base.
-_PRESUPUESTO_DEL_PURSUIT_SQL = (
-    "CASE WHEN p.lote_numero IS NULL AND l.importe_tipo = 'sin_iva' THEN l.importe_base_sin_iva "
-    "WHEN lo.importe_tipo = 'sin_iva' THEN lo.importe END"
-)
-
 _AGENDA_COLUMNAS = (
     "SELECT p.id AS pursuit_id, p.licitacion_id, "
     # Mismo criterio que ``calendar_rows``: dos lotes del mismo expediente son
@@ -137,7 +132,7 @@ _AGENDA_COLUMNAS = (
     "CASE WHEN p.lote_numero IS NULL THEN l.titulo "
     "     ELSE COALESCE(l.titulo, p.licitacion_id) || ' · Lote ' || p.lote_numero "
     "END AS titulo, "
-    f"{PLAZO_EFECTIVO_SQL} AS tender_deadline, {_IMPORTE_DEL_PURSUIT_SQL} AS importe_eur, "
+    f"{PLAZO_EFECTIVO_SQL} AS tender_deadline, {_PRESUPUESTO_DEL_PURSUIT_SQL} AS importe_eur, "
     "l.organo_contratacion AS organo, l.ccaa, l.tecnologia, l.url, "
     "p.responsible_user_id, u.display_name AS responsible_name, "
     "p.status, p.decision, p.next_action, p.next_action_due, p.version, "
@@ -175,6 +170,7 @@ class PursuitRow(TypedDict):
     tender_deadline: str | None
     tender_organo: str | None
     tender_importe: float | None
+    presupuesto_sin_iva: float | None
     responsible_user_id: int | None
     responsible_name: str | None
     status: str
@@ -232,6 +228,7 @@ class HitosPursuitRow(AgendaPursuitRow):
     """Una fila de :meth:`PursuitRepository.hito_rows`."""
 
     organization_id: int
+    lote_numero: str | None
     organization_name: str
     responsible_email: str | None
     #: Las otras dos fechas desde las que el pliego cuenta plazos, con
@@ -263,6 +260,7 @@ class PursuitEventRow(TypedDict):
 
 
 class MetricRow(TypedDict):
+    adjudicatarios: str | None
     """Una fila de :meth:`PursuitRepository.metric_rows`."""
 
     status: str
@@ -784,7 +782,8 @@ class PursuitRepository:
         params.extend(valores)
         with connect_read() as conn:
             cur = conn.execute(
-                _AGENDA_COLUMNAS + ", p.organization_id, o.name AS organization_name, "
+                _AGENDA_COLUMNAS
+                + ", p.lote_numero, p.organization_id, o.name AS organization_name, "
                 "u.email AS responsible_email, l.fecha_publicacion, l.tipos_anuncio, "
                 "(SELECT MIN(a.fecha_adjudicacion) FROM adjudicaciones a "
                 " WHERE "
@@ -980,7 +979,7 @@ class PursuitRepository:
                 # convierte el conteo del embudo en euros y en trimestres.
                 # Vienen en la misma consulta porque el valor ponderado se
                 # calcula sobre exactamente estas filas.
-                + _IMPORTE_DEL_PURSUIT_SQL
+                + _PRESUPUESTO_DEL_PURSUIT_SQL
                 + f" AS tender_importe, p.offer_price_eur, {PLAZO_EFECTIVO_SQL} AS tender_deadline, "
                 # F4.2: los cortes del cuadro de mando (tasa de éxito por
                 # tecnología, órgano, procedimiento y tramo de importe) salen
@@ -991,6 +990,9 @@ class PursuitRepository:
                 "o.nombre_canonico AS tender_organo_canonico, "
                 "l.tecnologia AS tender_tecnologia, "
                 "l.procedimiento AS tender_procedimiento, "
+                "CASE WHEN p.outcome IN ('lost','won') THEN "
+                "(SELECT string_agg(DISTINCT a.nombre, ', ' ORDER BY a.nombre) FROM adjudicaciones a "
+                "WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + ") END AS adjudicatarios, "
                 # Y lo que Dirección enlaza: las presentadas sin resultado y
                 # las pérdidas sin motivo se listan para registrarlas, así
                 # que viajan con su id y su título (el del lote, como en la

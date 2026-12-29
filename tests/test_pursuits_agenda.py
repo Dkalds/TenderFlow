@@ -528,6 +528,12 @@ def _item(kind: str, *, dias: int | None, licitacion_id: str) -> Any:
 
 
 class TestOrden:
+    def test_primero_la_senal_que_cierra_antes_en_el_dia(self) -> None:
+        items = [_item("senal", dias=0, licitacion_id=clave) for clave in "ABC"]
+        items[1].due_hora = "11:00"
+        items[2].due_hora = "09:00"
+        assert [i.licitacion_id for i in sorted(items, key=spa._agenda_orden)] == ["C", "B", "A"]
+
     def test_sin_fecha_al_final_aunque_todo_lo_demas_este_vencido(self) -> None:
         items = [
             _item("pursuit", dias=None, licitacion_id="A"),

@@ -59,6 +59,7 @@ from db.database import get_cursor, set_cursor
 from db.events import append_domain_event, seguidores_de_licitaciones
 from observability.logging import get_logger
 from services.avisos import clasificar_cambio, rellena_un_hueco
+from shared.dates import instante_de_plazo
 from shared.duracion import DIAS_POR_MES, meses_de
 from shared.numeric import FLOAT_REL_TOL_HISTORIAL, values_equal
 
@@ -160,6 +161,12 @@ def _cambios_seguidos_reales(
             continue
         valor_antes = antes.get(campo)
         valor_despues = despues.get(campo)
+        if (
+            campo == "fecha_limite"
+            and (instante := instante_de_plazo(valor_antes))
+            and instante == instante_de_plazo(valor_despues)
+        ):
+            continue
         if values_equal(valor_antes, valor_despues, rel_tol=FLOAT_REL_TOL_HISTORIAL):
             continue
         valores[campo] = {"antes": valor_antes, "despues": valor_despues}

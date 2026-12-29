@@ -23,23 +23,16 @@ from sqlalchemy import and_
 
 from db.database import connect_read
 from db.models import compile_query
-from db.radar_dismissals import VIGENTE_SQL
+from db.radar_dismissals import VIGENTE_SQL, VISIBLE_SQL
 from db.repositories.base import ambito_agenda_sql, rows_to_dicts
-from db.sql_fragments import ISO_MAX
+from db.sql_fragments import ISO_MAX, dia_plazo_sql, instante_plazo_sql, plazo_vivo_sql
 from shared.estados import abierta_sql
 
-# Techo de fecha bien formada. Sale de la misma constante que usa
-# ``db.sql_fragments.iso_guard`` —aquí era un ``'3000'`` re-tecleado— y no del
-# fragmento entero: el suelo de esta consulta no es ``'1900'`` sino la fecha de
-# hoy, que es un filtro de negocio ("todavía se puede presentar") y no una
-# guarda de formato. El CHECK de v59 valida el formato en escrituras nuevas;
-# esto solo excluye legado malformado sin recurrir a un regex, que no podría
-# usar el btree de la columna. El hoy es el peninsular (`hoy_peninsular`), que es
-# el del plazo: `CURRENT_DATE` va en UTC y entra en el día hasta dos horas tarde.
+# Prefiltro por índice desde ayer: un cierre vivo puede estar en la víspera UTC.
+_LIMITE = "licitaciones.fecha_limite"
 _FECHA_LIMITE_VIVA_SQL = (
-    "licitaciones.fecha_limite IS NOT NULL "
-    "AND licitaciones.fecha_limite >= to_char(now() AT TIME ZONE 'Europe/Madrid', 'YYYY-MM-DD') "
-    f"AND licitaciones.fecha_limite < '{ISO_MAX}'"
+    f"{_LIMITE} >= to_char((now() AT TIME ZONE 'Europe/Madrid') - interval '1 day', 'YYYY-MM-DD') "
+    f"AND {_LIMITE} < '{ISO_MAX}' AND {plazo_vivo_sql(_LIMITE)}"
 )
 
 _SIGNAL_COLS = (
@@ -87,9 +80,9 @@ def signal_rows(
         # enseñar. Es el tercer lector del mismo juicio, y por eso comparte
         # la grafía con los otros dos.
         "NOT EXISTS (SELECT 1 FROM radar_dismissals rd "
-        f"WHERE rd.user_id = %s AND rd.id_externo = licitaciones.id_externo AND {VIGENTE_SQL})",
+        f"WHERE {VISIBLE_SQL} AND rd.id_externo = licitaciones.id_externo AND {VIGENTE_SQL})",
     ]
-    params: list[object] = [organization_id, user_id]
+    params: list[object] = [organization_id, user_id, organization_id]
     if match_clauses:
         regla_sql, regla_params = compile_query(and_(*match_clauses))
         clauses.append(f"({regla_sql})")
@@ -103,7 +96,8 @@ def signal_rows(
         + _SIGNAL_COLS
         + " FROM licitaciones WHERE "
         + " AND ".join(clauses)
-        + " ORDER BY licitaciones.fecha_limite ASC, licitaciones.id_externo LIMIT %s"
+        + f" ORDER BY {dia_plazo_sql(_LIMITE)}, {instante_plazo_sql(_LIMITE)}, "
+        "licitaciones.id_externo LIMIT %s"
     )
     with connect_read() as conn:
         return rows_to_dicts(conn.execute(sql, tuple([*params, limit])))
