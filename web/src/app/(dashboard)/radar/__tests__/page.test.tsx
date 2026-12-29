@@ -579,7 +579,7 @@ describe("RadarPage", () => {
     expect(screen.getByRole("button", { name: /^Próximas\s*—$/ })).toBeInTheDocument();
   });
 
-  it("«Próximas» cambia de bandeja entera: ni score, ni orden, ni inspector", () => {
+  it("«Próximas» cambia de bandeja entera: ni score, ni orden, ni inspector", async () => {
     // No es un filtro sobre la misma lista. Son `PRE`/`CPM`, expedientes sin
     // pliego: no tienen score que ordenar ni ficha de señal que inspeccionar, y
     // ofrecer los controles de la otra bandeja prometería algo que no hacen.
@@ -589,7 +589,7 @@ describe("RadarPage", () => {
     expect(screen.queryByText("Mantenimiento SAP")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Plazo" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Selecciona una señal/)).not.toBeInTheDocument();
-    expect(screen.getByText(/todavía\s+no han salido a licitación/)).toBeInTheDocument();
+    expect(await screen.findByText(/todavía\s+no han salido a licitación/)).toBeInTheDocument();
   });
 
   it("avisa también cuando el importe se normaliza contra el histórico completo", () => {
