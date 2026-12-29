@@ -26,6 +26,10 @@ import { PrecargaFicha, idDeRuta } from "./precarga-ficha";
 import { SalidaDeFase } from "./salida-fase";
 import { PestanaDiferida, pestanasDeFicha, type TabKey } from "./secciones-diferidas";
 
+const RevisionOferta = dynamic(() => import("./revision-oferta").then((modulo) => modulo.RevisionOferta), {
+  loading: () => <PanelLoading height={140} />,
+});
+
 // El kit va bajo el pliego y el checklist, fuera de la vista al entrar, y trae
 // Radix Select (el responsable de cada documento): llega después de pintar. El
 // hueco es el de su propia carga y conserva el ancla del paso «kit».
@@ -248,6 +252,7 @@ export function FichaOportunidad() {
                   }}
                 />
                 <SalidaDeFase pursuit={pursuit} onCompletar={completar} />
+                <RevisionOferta key={pursuit.id} pursuit={pursuit} />
                 <DecisionComite key={version} pursuit={pursuit} />
               </div>
 

@@ -511,6 +511,8 @@ export const pursuitKeys = {
    */
   kit: (pursuitId: number | string, organizationId: OrganizacionDeClave) =>
     ["pursuits", "kit", String(pursuitId), organizationId] as const,
+  controlOferta: (pursuitId: number | string, organizationId: OrganizacionDeClave) =>
+    ["pursuits", "detail", String(pursuitId), "control", organizationId] as const,
   /** Prefijo de `preguntas`: las propuestas y el plazo salen de la ficha del pliego. */
   preguntasTodas: ["pursuits", "preguntas"] as const,
   /** Preguntas al órgano de una oportunidad (`GET /pursuits/{id}/preguntas`, CU-48). */

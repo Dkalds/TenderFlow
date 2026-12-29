@@ -49,8 +49,8 @@ def _seed_licitacion(c, lic_id: str, importe: float) -> None:
 
 def _seed_lote(c, lic_id: str, numero: str, importe: float, cpv: str | None = None) -> int:
     row = c.execute(
-        "INSERT INTO lotes (licitacion_id, numero, cpv, importe, fecha_extraccion) "
-        "VALUES (%s, %s, %s, %s, CURRENT_TIMESTAMP) RETURNING id",
+        "INSERT INTO lotes (licitacion_id, numero, cpv, importe, importe_tipo, fecha_extraccion) "
+        "VALUES (%s, %s, %s, %s, 'sin_iva', CURRENT_TIMESTAMP) RETURNING id",
         (lic_id, numero, cpv, importe),
     ).fetchone()
     assert row is not None
@@ -166,6 +166,19 @@ def test_lote_sin_presupuesto_publicado_queda_fuera(db):
     assert _repo().pares_baja_por_lote() == []
 
 
+def test_no_se_mezclan_bases_de_lote_ni_se_sustituye_la_suma_por_el_expediente(db):
+    with db.connect() as c:
+        _seed_licitacion(c, "IVA", 100_000.0)
+        neto = _seed_lote(c, "IVA", "1", 60_000.0)
+        bruto = _seed_lote(c, "IVA", "2", 48_400.0)
+        c.execute("UPDATE lotes SET importe_tipo = 'con_iva' WHERE id = %s", (bruto,))
+        _seed_adjudicacion(c, "IVA", 25_000.0, lote_id=neto)
+        _seed_adjudicacion(c, "IVA", 20_000.0, lote_id=bruto, empresa="E2")
+
+    assert [fila["lote_id"] for fila in _repo().pares_baja_por_lote()] == [neto]
+    assert _repo().pares_baja_agregada() == []
+
+
 def test_excluye_duplicados_confirmados_por_lote(db):
     with db.connect() as c:
         _seed_licitacion(c, "DUP1", 100_000.0)
@@ -273,6 +286,7 @@ def test_guardar_baja_es_idempotente_en_las_dos_granularidades(db):
 
     with db.connect() as c:
         _seed_licitacion(c, "UPS1", 100_000.0)
+        _seed_lote(c, "UPS1", "1", 60_000.0)
     repo = PrediccionesRepository()
     filas = [
         ("UPS1", None, 0.10, 0.20, 0.30, None, "2026-09-18T00:00:00+00:00", 0.4),
@@ -305,12 +319,15 @@ def test_la_prediccion_del_lote_sobrevive_a_la_reingesta(db):
         _seed_lote(c, "REI1", "1", 60_000.0)
         _seed_prediccion(c, "REI1", 0.05, 0.15, 0.25, lote_numero="1")
 
-    nuevo_id = replace_lotes("REI1", [Lote(licitacion_id="REI1", numero="1", importe=60_000.0)])[
-        "1"
-    ]
+    lote = Lote(licitacion_id="REI1", numero="1", importe=60_000.0, importe_tipo="sin_iva")
+    nuevo_id = replace_lotes("REI1", [lote])["1"]
 
     desglose = PrediccionesRepository().predicciones_por_lote("REI1")
     assert [(f["lote_id"], f["lote_numero"]) for f in desglose] == [(nuevo_id, "1")]
+    lote.importe_tipo = "desconocido"
+    replace_lotes("REI1", [lote])
+    assert PrediccionesRepository().predicciones_por_lote("REI1") == []
+    assert PrediccionesRepository().prediccion_materializada("REI1", "1") is None
 
 
 def test_la_granularidad_por_lote_no_altera_el_agregado(db):

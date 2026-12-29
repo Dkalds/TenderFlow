@@ -148,6 +148,59 @@ def test_context_falls_back_to_texto_when_no_chunks(repo):
     assert "sin chunkear" in ctx["chunks"][0]["texto"]
 
 
+def test_pregunta_combina_vectores_texto_indexado_y_paginas_sin_trocear(repo, monkeypatch):
+    _insert_licitacion("MIX")
+    repo.upsert_meta(
+        "MIX",
+        [
+            DocumentoReferencia(tipo=tipo, uri=f"https://x/{tipo}.pdf")
+            for tipo in ("legal", "technical", "additional", "acta")
+        ],
+    )
+    ids = {d["tipo"]: d["id"] for d in repo.list_by_licitacion("MIX")}
+    for tipo, texto in (
+        ("legal", "Prescripciones"),
+        ("technical", "Penalidades por demora"),
+        ("additional", "Penalidades por incumplimiento"),
+    ):
+        repo.mark_extracted(ids[tipo], texto=texto, sha256=tipo, pages=[texto])
+    repo.replace_chunks(ids["legal"], ["Prescripciones"], [[0.1] * 384], paginas=[1])
+    repo.replace_chunks(
+        ids["technical"],
+        ["Introducción"] * 123 + ["Penalidades por demora"],
+        None,
+        paginas=[1] * 123 + [9],
+    )
+    _patch_embeddings(monkeypatch)
+    monkeypatch.setattr("services.embeddings.encode_texts", lambda texts: [[0.1] * 384])
+
+    ctx = build_licitacion_context("MIX", "¿Qué penalidades hay?", max_chunks=3)
+
+    assert ctx is not None
+    assert {(c["documento_id"], c["page_number"]) for c in ctx["chunks"]} == {
+        (ids["legal"], 1),
+        (ids["technical"], 9),
+        (ids["additional"], 1),
+    }
+    cobertura = {c["tipo"]: c for c in ctx["cobertura"]}
+    assert set(cobertura) == {"legal", "technical", "additional"}
+    assert cobertura["legal"]["vectores"] == 1
+    assert cobertura["technical"]["vectores"] == 0
+    assert cobertura["technical"]["fragmentos"] == 124
+    assert cobertura["additional"]["fragmentos"] == 0
+    assert all(d["incluidos"] == 1 for d in cobertura.values())
+    assert ctx["truncated"]
+
+
+def test_una_pregunta_sin_coincidencias_no_recibe_relleno(repo):
+    _insert_licitacion("SIN")
+    _seed_chunked_doc(repo, "SIN", ["Objeto del contrato"])
+    ctx = build_licitacion_context("SIN", "¿Qué penalidades hay?")
+    assert ctx is not None
+    assert ctx["has_pliego_text"] and not ctx["chunks"]
+    assert ctx["cobertura"][0]["incluidos"] == 0
+
+
 # ---------------------------------------------------------------------------
 # primary_doc_from_context
 # ---------------------------------------------------------------------------
@@ -230,6 +283,54 @@ def test_pgvector_selection_returns_none_without_engine(monkeypatch):
 
     assert _select_chunks_pgvector(repo, "EXP-PGV", "¿?", max_chars=1000, max_chunks=2) is None
     assert repo.calls == []  # ni siquiera consulta la BD
+
+
+def test_la_fusion_no_repite_fragmentos_ni_rellena_con_vectores_debiles(monkeypatch):
+    from services.rag.context import _select_chunks_pgvector
+
+    _patch_embeddings(monkeypatch)
+    comun = {"documento_id": 1, "chunk_index": 0, "texto": "garantía"}
+    vector = {"documento_id": 2, "chunk_index": 0, "texto": "aval"}
+    debil = {"documento_id": 3, "chunk_index": 0, "texto": "introducción"}
+    anexo = {"documento_id": 4, "chunk_index": 0, "texto": "garantía adicional"}
+    repo = _FakeRepo([{**comun, "score": 0.9}, {**vector, "score": 0.7}, {**debil, "score": 0.1}])
+    seleccion, truncado = _select_chunks_pgvector(
+        repo, "EXP", "garantía", max_chars=100, max_chunks=4, por_texto=[comun, anexo]
+    )
+    assert [c["documento_id"] for c in seleccion] == [1, 2, 4]
+    assert truncado
+
+
+def test_el_anexo_sin_indice_conserva_su_pagina_si_hay_vectores(monkeypatch):
+    from unittest.mock import Mock
+
+    _patch_embeddings(monkeypatch)
+    repo = Mock(spec=DocumentosRepository)
+    meta = {"status": "extracted", "filename": None}
+    repo.list_by_licitacion.return_value = [
+        {**meta, "id": 1, "tipo": "legal", "fragmentos": 1, "vectores": 1},
+        {**meta, "id": 2, "tipo": "additional", "fragmentos": 0, "vectores": 0},
+    ]
+    chunk = {"documento_id": 1, "chunk_index": 0, "texto": "Penalidades"}
+    repo.search_chunks_fts.return_value = [chunk]
+    repo.search_chunks_by_embedding.return_value = [{**chunk, "score": 0.9}]
+    repo.list_textos_by_licitacion.return_value = [
+        {
+            "id": 2,
+            "tipo": "additional",
+            "filename": None,
+            "texto": "Portada\nPenalidades por demora",
+            "paginas": [[0, 7, 1], [8, 30, 2]],
+        }
+    ]
+    monkeypatch.setattr("services.rag.context.DocumentosRepository", lambda: repo)
+    monkeypatch.setattr("services.licitaciones.get_licitacion_detail", lambda _: {})
+    ctx = build_licitacion_context("EXP", "¿Qué penalidades hay?", max_chunks=2)
+    assert ctx is not None
+    assert [c["incluidos"] for c in ctx["cobertura"]] == [1, 1]
+    _, anexo = ctx["chunks"]
+    assert anexo["texto"] == "Penalidades por demora"
+    assert anexo["page_number"] == 2
 
 
 def test_pgvector_selection_returns_none_on_query_error(monkeypatch):

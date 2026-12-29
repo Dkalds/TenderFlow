@@ -81,6 +81,8 @@ _REVISIONES_CON_TABLAS: tuple[str, ...] = (
     "v145_cuenta_organos",
     "v179_memoria_organizacion",
     "v218_costes_y_biblioteca",
+    "v223_alertas_equipo",
+    "v224_control_oferta",
 )
 
 

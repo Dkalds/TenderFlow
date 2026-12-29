@@ -33,6 +33,7 @@ type LoteVisible = {
   numero?: string | null;
   titulo?: string | null;
   importe?: number | null;
+  importe_tipo?: string | null;
   fecha_limite?: string | null;
 };
 
@@ -80,7 +81,14 @@ function FichaLotes({
               {lote.numero && <span className="text-tf-micro text-muted-foreground font-mono">Lote {lote.numero}</span>}
               <span className="text-tf-body min-w-0 flex-[1_1_240px]">{lote.titulo ?? "Sin título publicado"}</span>
               {lote.importe != null && (
-                <span className="tf-tnum text-tf-meta font-semibold">{formatCurrency(lote.importe)}</span>
+                <span className="tf-tnum text-tf-meta font-semibold">
+                  {formatCurrency(lote.importe)}{" "}
+                  {lote.importe_tipo === "sin_iva"
+                    ? "sin IVA"
+                    : lote.importe_tipo === "con_iva"
+                      ? "con IVA"
+                      : "IVA sin confirmar"}
+                </span>
               )}
               {lote.fecha_limite && (
                 <span className="tf-tnum text-tf-meta text-muted-foreground">

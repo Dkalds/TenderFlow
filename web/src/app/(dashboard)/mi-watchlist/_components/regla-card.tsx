@@ -30,6 +30,7 @@ import { nombreDeRegla, ruleToBody } from "../_hooks/use-watchlist-rules";
 import { formatMatchCount } from "../_hooks/watchlist-matches";
 import { BANDA_OPTIONS, FREQ_LABEL, ccaaLabel, textoCierre } from "../_hooks/watchlist-rule-options";
 import type { ApiRule, CatalogosCodificados, OpcionCodificada, RuleBody } from "../_hooks/watchlist-rule-types";
+import { EquipoRegla } from "./equipo-regla";
 
 /** Un criterio de la regla: rótulo y valor, en la misma línea. */
 function Criterio({ label, children }: { label: string; children: React.ReactNode }) {
@@ -72,6 +73,7 @@ export function ReglaCard({
     papelera.current?.focus();
   };
   const nombre = nombreDeRegla(rule) ?? "Regla";
+  const propia = rule.visibility !== "organization" || rule.equipo?.propia;
   const cierre = textoCierre(rule.cierre_desde, rule.cierre_hasta);
   const alternar = () => onUpdate(rule.id, ruleToBody(rule, { active: !rule.active }));
   // Se apaga la regla pausada, no la tarjeta: la confirmación de borrado vive
@@ -90,42 +92,46 @@ export function ReglaCard({
             {!rule.active && " · en pausa"}
           </p>
         </div>
-        <div className="flex flex-none items-center gap-0.5">
-          {/* Etiqueta fija: el estado lo dice el interruptor. Sin `Tooltip`, que
-              pisa su `data-state` y lo deja sin color. */}
-          <Switch
-            className="mr-1"
-            aria-label={`Avisos de ${nombre}`}
-            checked={rule.active}
-            onCheckedChange={alternar}
-          />
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label="Editar regla" onClick={() => onEdit(rule)}>
-                <Pencil aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Editar regla</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="text-destructive"
-                ref={papelera}
-                aria-label="Eliminar regla"
-                aria-expanded={confirmando}
-                onClick={() => setConfirmando(true)}
-              >
-                <Trash2 aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Eliminar</TooltipContent>
-          </Tooltip>
-        </div>
+        {!propia ? (
+          <Badge variant="outline">Del equipo</Badge>
+        ) : (
+          <div className="flex flex-none items-center gap-0.5">
+            {/* Etiqueta fija: el estado lo dice el interruptor. Sin `Tooltip`, que
+                pisa su `data-state` y lo deja sin color. */}
+            <Switch
+              className="mr-1"
+              aria-label={`Avisos de ${nombre}`}
+              checked={rule.active}
+              onCheckedChange={alternar}
+            />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="Editar regla" onClick={() => onEdit(rule)}>
+                  <Pencil aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Editar regla</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-destructive"
+                  ref={papelera}
+                  aria-label="Eliminar regla"
+                  aria-expanded={confirmando}
+                  onClick={() => setConfirmando(true)}
+                >
+                  <Trash2 aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Eliminar</TooltipContent>
+            </Tooltip>
+          </div>
+        )}
       </div>
-      {confirmando && (
+      {propia && confirmando && (
         <Aviso
           tone={ultimaActiva ? "warning" : "danger"}
           role="alert"
@@ -216,10 +222,19 @@ export function ReglaCard({
         )}
         <Criterio label="Frecuencia">{FREQ_LABEL[rule.frequency]}</Criterio>
       </dl>
-      <p className={cn("text-tf-meta text-muted-foreground mt-2 flex items-center gap-1.5", apagada)}>
-        <Mail className="h-3 w-3 flex-none" aria-hidden="true" />
-        <span className="truncate">{rule.email ? rule.email : "Solo notificaciones en TenderFlow"}</span>
-      </p>
+      {propia && (
+        <p className={cn("text-tf-meta text-muted-foreground mt-2 flex items-center gap-1.5", apagada)}>
+          <Mail className="h-3 w-3 flex-none" aria-hidden="true" />
+          <span className="truncate">{rule.email ? rule.email : "Solo notificaciones en TenderFlow"}</span>
+        </p>
+      )}
+      {rule.organization_id != null && (
+        <EquipoRegla
+          rule={rule}
+          organizationId={rule.organization_id}
+          onVisibility={(visibility) => onUpdate(rule.id, ruleToBody(rule, { visibility }))}
+        />
+      )}
     </Panel>
   );
 }

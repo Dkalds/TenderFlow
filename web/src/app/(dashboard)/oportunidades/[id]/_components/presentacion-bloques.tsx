@@ -32,7 +32,7 @@ function Bloque({
   pregunta: string;
   conclusion: string;
   origen?: string;
-  consulta: { isPending: boolean; error: unknown; refetch: () => unknown };
+  consulta?: { isPending: boolean; error: unknown; refetch: () => unknown };
   children?: React.ReactNode;
 }) {
   const tituloId = React.useId();
@@ -40,11 +40,11 @@ function Bloque({
     <section aria-labelledby={tituloId} className="flex min-w-0 flex-col">
       <p className="text-tf-body text-muted-foreground">{pregunta}</p>
       <h3 id={tituloId} className="font-display text-tf-title mt-1 text-balance">
-        {consulta.isPending ? <Skeleton className="h-6 w-3/4" /> : consulta.error ? "No se pudo cargar" : conclusion}
+        {consulta?.isPending ? <Skeleton className="h-6 w-3/4" /> : consulta?.error ? "No se pudo cargar" : conclusion}
       </h3>
-      {consulta.isPending ? (
+      {consulta?.isPending ? (
         <Skeleton className="mt-4 h-32 w-full rounded-md" />
-      ) : consulta.error ? (
+      ) : consulta?.error ? (
         <PanelError
           variant="inline"
           title="Este bloque no está disponible"
@@ -222,8 +222,19 @@ const ESCENARIO: Record<PriceScenario["name"], string> = {
 };
 
 export function BloquePrecio({ pursuit }: { pursuit: Pursuit }) {
-  const consulta = usePriceScenarios(pursuit.licitacion_id, pursuit.lote_id);
+  const loteRetirado = pursuit.lote_numero != null && pursuit.lote_id == null;
+  const consulta = usePriceScenarios(pursuit.licitacion_id, pursuit.lote_id, { enabled: !loteRetirado });
   const datos = consulta.data;
+  if (loteRetirado) {
+    return <Bloque pregunta="¿A qué precio?" conclusion={`El lote ${pursuit.lote_numero} ya no figura publicado`} />;
+  }
+  if (datos && datos.tender_amount_eur > 0 && datos.tender_amount_base !== "sin_iva") {
+    return (
+      <Bloque pregunta="¿A qué precio?" conclusion="No consta el presupuesto sin IVA" consulta={consulta}>
+        <p className="text-tf-lede text-muted-foreground font-normal">Sin esa base no se calculan precios ni bajas.</p>
+      </Bloque>
+    );
+  }
   const escenarios = datos?.scenarios ?? [];
   const central = escenarios.find((e) => e.name === "central");
   const tope = Math.max(...escenarios.map((e) => e.discount), 0);
@@ -232,7 +243,6 @@ export function BloquePrecio({ pursuit }: { pursuit: Pursuit }) {
   // objeto, y ahí una muestra grande no hace comparables las adjudicaciones.
   const mismoObjeto = datos?.cohort?.includes("cpv4") ?? false;
   const orientativo = !mismoObjeto || datos?.sample_quality === "insuficiente";
-  const loteRetirado = pursuit.lote_numero != null && pursuit.lote_id == null;
 
   return (
     <Bloque
@@ -258,11 +268,6 @@ export function BloquePrecio({ pursuit }: { pursuit: Pursuit }) {
           {mismoObjeto
             ? "Son muy pocos casos: toma estos precios como orientación."
             : "Estos precios salen de contratos de cualquier objeto: tómalos como orientación."}
-        </p>
-      ) : null}
-      {central && loteRetirado ? (
-        <p className="text-tf-lede font-normal">
-          El lote {pursuit.lote_numero} ya no figura publicado: estos precios son del expediente completo.
         </p>
       ) : null}
       {central ? (

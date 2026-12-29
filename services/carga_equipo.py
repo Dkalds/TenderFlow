@@ -27,8 +27,7 @@ from db.connection import lecturas_agrupadas
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuits import PursuitRepository
 from services.direccion import direccion_resuelta
-from services.pursuits_agenda import _parse_iso_date
-from shared.dates import a_fecha, hoy_peninsular
+from shared.dates import a_fecha, hoy_peninsular, plazo_presentacion
 
 __all__ = [
     "CARGA_MAX_OPORTUNIDADES",
@@ -133,10 +132,10 @@ def construir_carga(
             carga.sin_importe += 1
         else:
             carga.importe_en_preparacion_eur += float(importe)
-        plazo = _parse_iso_date(fila.get("tender_deadline"))
-        if plazo is not None and plazo < hoy:
+        plazo = plazo_presentacion(fila.get("tender_deadline"), hoy=hoy)
+        if plazo.vencido:
             carga.plazos_vencidos += 1
-        elif plazo is not None and plazo <= limite:
+        elif plazo.fecha is not None and plazo.fecha <= limite:
             carga.plazos_proximos += 1
         if not str(fila.get("next_action") or "").strip():
             carga.sin_proxima_accion += 1

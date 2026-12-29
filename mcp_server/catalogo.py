@@ -280,6 +280,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "es el contenido de sus propuestas y solo lo lee esa organización (ADR-040).",
     ),
     (
+        "pursuit_reviews",
+        _O,
+        _ORG,
+        "Control de entrega y costes de preventa internos de la organización.",
+    ),
+    (
         "pursuit_cost_lines",
         _O,
         _ORG,
@@ -387,6 +393,7 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
     ("watchlist_items", _V, _SEG, "Licitaciones favoritas de cada usuario u organización."),
     ("watchlist_cpv", _V, _SEG, "Alertas por prefijo CPV."),
     ("watchlist_empresas", _V, _SEG, "Alertas por empresa seguida."),
+    ("watchlist_rule_members", _O, _SEG, "Suscripciones personales y revisión de alertas."),
     (
         "watchlist_rules",
         _V,

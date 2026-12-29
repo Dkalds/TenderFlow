@@ -302,9 +302,8 @@ ESTADOS_SIN_PLAZO_PENDIENTE: tuple[PursuitStatus, ...] = ("submitted", "won", "l
 def ventana_de_plazo(plazo: PursuitPlazo | None, *, hoy: date) -> tuple[str | None, str | None]:
     """``(desde, hasta)`` del filtro de plazo: desde inclusive, hasta exclusivo.
 
-    ``vencido`` es «el día ya pasó» (``fecha_limite < hoy``): el plazo que cierra
-    hoy a las 14:00 sigue siendo de hoy toda la jornada, igual que lo cuenta
-    Dirección. ``7d``, ``14d`` y ``30d`` van de hoy al día N inclusive, y por eso el techo
+    El repositorio ajusta el corte de hoy al instante de cierre si se conoce.
+    ``7d``, ``14d`` y ``30d`` van de hoy al día N inclusive, y por eso el techo
     exclusivo es N+1. El día es el peninsular, que es en el que se publica un
     plazo (`shared.dates.hoy_peninsular`).
     """

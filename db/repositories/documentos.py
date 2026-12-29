@@ -19,6 +19,7 @@ que es lo que ``formato_counts`` publica ahora en ``/analytics/quality``.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -31,6 +32,7 @@ from db.sql_fragments import (
     columna_nucleo_sql,
     exclude_duplicados_presentacion_sql,
     instante_sql,
+    iso_guard,
     param_instante_sql,
     universo_producto_sql,
 )
@@ -147,16 +149,32 @@ def _sin_publicar_sql(doc: str = "d", lic: str = "l") -> str:
 #: esperando detrás de 35k pendientes, muchos de un backfill reciente—.
 _PLAZO_ABIERTO_SQL: Final = "(l.fecha_limite_ts IS NOT NULL AND l.fecha_limite_ts > now())"
 
-#: Orden de las colas de documentos (alias ``d`` y ``l``). Demanda real por
-#: delante de la relevancia estimada: los pliegos de una oportunidad abierta o
-#: de un favorito son los que alguien va a leer hoy.
+#: Mismos niveles que en la ficha, salvo el encaje tecnológico del Radar.
 _DEMANDA_SQL: Final = (
-    "EXISTS (SELECT 1 FROM pursuits p WHERE p.licitacion_id = d.licitacion_id "
-    "        AND p.status NOT IN ('won', 'lost', 'withdrawn')) DESC, "
-    "EXISTS (SELECT 1 FROM watchlist_items w "
-    "        WHERE w.id_externo = d.licitacion_id) DESC, "
-    f"{_PLAZO_ABIERTO_SQL} DESC"
+    "CASE WHEN EXISTS (SELECT 1 FROM pursuits p WHERE p.licitacion_id = d.licitacion_id "
+    "                  AND p.status = 'preparing') THEN -1 "
+    "WHEN EXISTS (SELECT 1 FROM pursuits p WHERE p.licitacion_id = d.licitacion_id "
+    "             AND p.status NOT IN ('won', 'lost', 'withdrawn')) THEN 0 "
+    "WHEN EXISTS (SELECT 1 FROM watchlist_items w WHERE w.id_externo = d.licitacion_id) THEN 1 "
+    "WHEN d.licitacion_id = ANY(%s::text[]) THEN 2 "
+    f"WHEN {abierta_sql('l.estado')} AND ({_PLAZO_ABIERTO_SQL} "
+    f"OR (l.fecha_limite_ts IS NULL AND {iso_guard('l.fecha_limite')} "
+    "AND l.fecha_limite >= to_char(current_date, 'YYYY-MM-DD'))) THEN 4 ELSE 5 END"
 )
+
+
+def registrar_demanda(fase: str, niveles: Iterable[int]) -> None:
+    """Distribución efectiva tras LIMIT, sin identificadores ni datos de las reglas."""
+    nombres = {
+        -1: "preparacion",
+        0: "oportunidad",
+        1: "favorito",
+        2: "regla",
+        3: "radar",
+        4: "abierta",
+        5: "historico",
+    }
+    log.info("pliegos_lote", fase=fase, seleccionados=dict(Counter(nombres[n] for n in niveles)))
 
 
 def _vigente_sql() -> str:
@@ -399,7 +417,7 @@ class ChunkPliego(TypedDict):
     filename: str | None
     chunk_index: int
     texto: str
-    #: Ausente en los trozos que ``services.rag.context`` chunkea al vuelo.
+    #: Sin página cuando la fuente no publica el desglose.
     page_number: NotRequired[int | None]
 
 
@@ -418,6 +436,7 @@ class TextoDocumento(TypedDict):
     tipo: str
     filename: str | None
     texto: str
+    paginas: NotRequired[list[list[int]]]
 
 
 class DocumentoPorTrocear(TypedDict):
@@ -467,6 +486,8 @@ class DocumentoMeta(TypedDict):
     rechazado: bool
     #: Cuándo la fuente dejó de listarlo (ISO UTC), o ``None`` si sigue vigente.
     retirado_at: str | None
+    fragmentos: NotRequired[int]
+    vectores: NotRequired[int]
 
 
 class VersionPliego(TypedDict):
@@ -1009,14 +1030,16 @@ class DocumentosRepository:
         log.info("documentos_descargas_revividas", candidatas=len(candidatas), revividas=len(ids))
         return len(ids)
 
-    def list_pendientes(self, limit: int = 100) -> list[DocumentoPendiente]:
+    def list_pendientes(
+        self, limit: int = 100, *, casan_regla: Sequence[str] = ()
+    ) -> list[DocumentoPendiente]:
         """Documentos con ``status='pending'``, priorizados por relevancia.
 
         El backlog (155.000 documentos el 2026-11-09, 89.000 de ellos
         ``additional``) se drena por lotes diarios pequeños frente al feed
         PLACSP diario, así que el orden decide qué se procesa primero:
-        0. Demanda real (oportunidad abierta, favorito) y, tras ella, los
-           expedientes con el plazo de ofertas todavía abierto.
+        0. En preparación, otras oportunidades abiertas, favoritos, coincidencias
+           de alertas activas y demás expedientes abiertos con plazo.
         1. PCAP y PPT (``legal``, ``technical``) antes que los anexos
            (``additional``): son lo que se lee, se busca y alimenta la ficha.
            El anuncio TED y la resolución del TACRC son ``additional`` sin ser
@@ -1056,7 +1079,8 @@ class DocumentosRepository:
                 # una consulta extra por documento multiplicaría por dos los
                 # viajes del lote.
                 "SELECT d.id, d.licitacion_id, d.tipo, d.uri, d.filename, "
-                "d.content_type, d.size_bytes, d.source_hash, d.blob_key "
+                "d.content_type, d.size_bytes, d.source_hash, d.blob_key, "
+                f"{_DEMANDA_SQL} AS demanda "
                 "FROM documentos d "
                 "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
                 "WHERE d.status = 'pending' "
@@ -1064,7 +1088,7 @@ class DocumentosRepository:
                 # lo que la fuente ya retiró.
                 "AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
                 f"AND NOT {_sin_publicar_sql()} "
-                f"ORDER BY {_DEMANDA_SQL}, "
+                "ORDER BY demanda, "
                 # PCAP y PPT antes que anexos: con un lote por noche, el
                 # 2026-11-09 esperaban 66.000 detrás de una cola que los
                 # mezclaba con 89.000 `additional` por fecha de alta.
@@ -1073,15 +1097,18 @@ class DocumentosRepository:
                 " OR starts_with(coalesce(d.source_hash, ''), %s)) DESC, "
                 "(l.tecnologia IS NOT NULL AND l.tecnologia != '') DESC, "
                 "(l.ml_tecnologias IS NOT NULL AND l.ml_tecnologias != '') DESC, "
-                "d.created_at DESC "
+                "d.created_at DESC, d.id DESC "
                 "LIMIT %s",
                 (
+                    list(casan_regla),
                     PREFIJO_HASH_ANUNCIO_TED,
                     PREFIJO_HASH_RESOLUCION_TACRC,
                     max(1, min(int(limit), 10_000)),
                 ),
             )
-            return typed_rows(DocumentoPendiente, rows_to_dicts(cur))
+            rows = rows_to_dicts(cur)
+            registrar_demanda("descarga", [r.pop("demanda") for r in rows])
+            return typed_rows(DocumentoPendiente, rows)
 
     def list_pendientes_de(
         self, licitacion_ids: Sequence[str], limit: int = 60
@@ -1124,6 +1151,7 @@ class DocumentosRepository:
         offset: int = 0,
         *,
         incluir_retirados: bool = False,
+        con_cobertura: bool = False,
     ) -> list[DocumentoMeta]:
         """Metadatos de los documentos de una licitación, para mostrarlos en el
         detalle de la UI (bloque "Documentos") y para el contexto del asistente
@@ -1156,14 +1184,22 @@ class DocumentosRepository:
         ``limit=None`` conserva el listado completo para llamadores internos
         como ``fact_sheet``; la ruta HTTP pasa un techo explícito.
         """
+        columnas = join = ""
+        if con_cobertura:
+            columnas = ", cobertura.fragmentos, cobertura.vectores "
+            join = (
+                "LEFT JOIN LATERAL (SELECT count(*) AS fragmentos, count(dc.embedding) AS vectores "
+                "FROM documento_chunks dc WHERE dc.documento_id = d.id) cobertura ON true "
+            )
         sql = (
             "SELECT d.id, d.tipo, d.uri, d.filename, d.content_type, d.size_bytes, "
             f"d.status, d.created_at, {_sin_publicar_sql()} AS sin_publicar, "
             "(d.status = 'error' AND strpos(d.error_detail, %s) > 0) IS TRUE AS rechazado, "
             "to_char(d.retirado_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') "
-            "AS retirado_at "
+            f"AS retirado_at {columnas} "
             "FROM documentos d "
             "LEFT JOIN licitaciones l ON l.id_externo = d.licitacion_id "
+            f"{join}"
             "WHERE d.licitacion_id = %s AND (%s OR d.retirado_at IS NULL) "
             "ORDER BY d.retirado_at IS NOT NULL, "
             "CASE d.tipo WHEN 'legal' THEN 0 WHEN 'technical' THEN 1 ELSE 2 END, "
@@ -2020,7 +2056,9 @@ class DocumentosRepository:
 
     # ── documento_chunks (F8: chunking + embeddings) ────────────────────
 
-    def list_extracted_without_chunks(self, limit: int = 50) -> list[DocumentoPorTrocear]:
+    def list_extracted_without_chunks(
+        self, limit: int = 50, *, casan_regla: Sequence[str] = ()
+    ) -> list[DocumentoPorTrocear]:
         """Documentos con texto extraído que aún no tienen chunks generados.
 
         Selección deliberadamente simple ("sin chunks" = candidato): en el
@@ -2039,7 +2077,9 @@ class DocumentosRepository:
         se trocean ni se embeben (spec de las puntuaciones del acta, §3.3).
         """
         return self._por_trocear(
-            "NOT EXISTS (SELECT 1 FROM documento_chunks dc WHERE dc.documento_id = d.id)", limit
+            "NOT EXISTS (SELECT 1 FROM documento_chunks dc WHERE dc.documento_id = d.id)",
+            limit,
+            casan_regla,
         )
 
     def list_chunks_sin_vector(self, limit: int = 50) -> list[DocumentoPorTrocear]:
@@ -2055,18 +2095,23 @@ class DocumentosRepository:
             limit,
         )
 
-    def _por_trocear(self, condicion: str, limit: int) -> list[DocumentoPorTrocear]:
+    def _por_trocear(
+        self, condicion: str, limit: int, casan_regla: Sequence[str] | None = None
+    ) -> list[DocumentoPorTrocear]:
         """Pliegos extraídos que cumplen *condicion* (SQL constante de esta clase)."""
         with connect_read() as c:
             cur = c.execute(
-                "SELECT d.id, d.licitacion_id FROM documentos d "
+                f"SELECT d.id, d.licitacion_id, {_DEMANDA_SQL} AS demanda FROM documentos d "
                 "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
                 "WHERE d.status = 'extracted' AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
                 f"AND {condicion} "
-                f"ORDER BY {_DEMANDA_SQL}, d.updated_at DESC, d.id DESC LIMIT %s",
-                (max(1, min(int(limit), 10_000)),),
+                "ORDER BY demanda, d.updated_at DESC, d.id DESC LIMIT %s",
+                (list(casan_regla or ()), max(1, min(int(limit), 10_000))),
             )
-            return typed_rows(DocumentoPorTrocear, rows_to_dicts(cur))
+            rows = rows_to_dicts(cur)
+            fase = "troceado" if casan_regla is not None else "vector"
+            registrar_demanda(fase, [r.pop("demanda") for r in rows])
+            return typed_rows(DocumentoPorTrocear, rows)
 
     def abiertos_sin_trocear(self, antes_de: str) -> int:
         """Pliegos de expedientes con el plazo abierto, extraídos antes de
@@ -2197,14 +2242,16 @@ class DocumentosRepository:
     # ``list_by_licitacion`` (más arriba) sirve tanto al bloque Documentos de
     # la UI como al contexto del asistente IA.
 
-    def list_chunks_by_licitacion(self, licitacion_id: str, limit: int = 200) -> list[ChunkPliego]:
+    def list_chunks_by_licitacion(
+        self, licitacion_id: str, limit: int = 200, *, repartir: bool = False
+    ) -> list[ChunkPliego]:
         """Chunks de pliego de una licitación en orden documental.
 
         Orden: legal → technical → additional, y dentro de cada documento por
-        ``chunk_index``. El ranking semántico frente a una pregunta se hace en
-        Python (``services/rag/context.py``) — aquí no se consulta el embedding
-        persistido, así que el mismo SQL sirve en Postgres y SQLite.
+        ``chunk_index``. Con ``repartir`` el primer fragmento de cada pliego va
+        antes que el segundo de cualquiera, para no agotar el límite en un PCAP.
         """
+        primero = "dc.chunk_index, " if repartir else ""
         with connect_read() as c:
             cur = c.execute(
                 "SELECT dc.documento_id, d.tipo, d.filename, dc.chunk_index, dc.texto, "
@@ -2213,7 +2260,8 @@ class DocumentosRepository:
                 # El acta no es pliego: no alimenta el contexto del asistente
                 # (spec §3.3).
                 "WHERE d.licitacion_id = %s AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
-                "ORDER BY CASE d.tipo WHEN 'legal' THEN 0 WHEN 'technical' THEN 1 ELSE 2 END, "
+                f"ORDER BY {primero}"
+                "CASE d.tipo WHEN 'legal' THEN 0 WHEN 'technical' THEN 1 ELSE 2 END, "
                 "dc.documento_id, dc.chunk_index LIMIT %s",
                 (licitacion_id, max(1, min(int(limit), 1000))),
             )
@@ -2351,22 +2399,45 @@ class DocumentosRepository:
             return typed_rows(ChunkCercano, rows_to_dicts(cur))
 
     def list_textos_by_licitacion(
-        self, licitacion_id: str, limit: int = 10
+        self,
+        licitacion_id: str,
+        limit: int = 10,
+        *,
+        sin_chunks: bool = False,
+        palabras: Sequence[str] = (),
     ) -> list[TextoDocumento]:
         """Texto completo de los documentos ya extraídos de una licitación.
 
-        Fallback para licitaciones cuyo texto está extraído pero el job de
-        chunking aún no corrió (``documento_chunks`` vacío).
+        Con ``sin_chunks`` trae únicamente lo pendiente de trocear y los
+        offsets para poder citar páginas sin leer el texto otra vez.
         """
+        columnas = filtro = ""
+        params: list[object] = [licitacion_id]
+        if sin_chunks:
+            columnas = (
+                ", ARRAY(SELECT ARRAY[p.start_offset, p.end_offset, p.page_number] "
+                "FROM documento_pages p WHERE p.documento_id = documentos.id "
+                "ORDER BY p.page_number) AS paginas "
+            )
+            filtro = (
+                "AND NOT EXISTS (SELECT 1 FROM documento_chunks dc "
+                "WHERE dc.documento_id = documentos.id) "
+            )
+        if palabras:
+            # Que el límite no oculte el único anexo que contiene la cláusula.
+            filtro += "AND texto ILIKE ANY(%s::text[]) "
+            params.append([f"%{p}%" for p in palabras])
+        params.append(max(1, min(int(limit), 100)))
         with connect_read() as c:
             cur = c.execute(
-                "SELECT id, tipo, filename, texto FROM documentos "
+                f"SELECT id, tipo, filename, texto {columnas} FROM documentos "
                 # Fuera el acta: este texto es contexto de pliego (spec §3.3).
                 "WHERE licitacion_id = %s AND status = 'extracted' AND texto IS NOT NULL "
                 "AND tipo <> 'acta' AND retirado_at IS NULL "
+                f"{filtro}"
                 "ORDER BY CASE tipo WHEN 'legal' THEN 0 WHEN 'technical' THEN 1 ELSE 2 END, id "
                 "LIMIT %s",
-                (licitacion_id, max(1, min(int(limit), 100))),
+                params,
             )
             return typed_rows(TextoDocumento, rows_to_dicts(cur))
 

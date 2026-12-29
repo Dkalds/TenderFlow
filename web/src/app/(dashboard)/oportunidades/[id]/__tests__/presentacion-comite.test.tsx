@@ -72,6 +72,7 @@ const COMPETENCIA = {
 };
 const PRECIO = {
   tender_amount_eur: 188_131,
+  tender_amount_base: "sin_iva",
   sample_quality: "robusta",
   cohort: ["cpv4", "importe"],
   scenarios: [{ name: "central", discount: 0.12, price_eur: 165_555 }],
@@ -181,9 +182,17 @@ describe("PresentacionComite", () => {
     expect(screen.getByText(/El expediente no publica importe/)).toBeInTheDocument();
   });
 
-  it("si el pliego ya no publica el lote, dice que los precios son del expediente", () => {
+  it("si el pliego ya no publica el lote, no muestra precios del expediente", () => {
     render(<Montada pursuit={{ ...PURSUIT, lote_numero: "2" } as Pursuit} />);
     expect(screen.getByText(/El lote 2 ya no figura publicado/)).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Escenarios de precio" })).toBeNull();
+  });
+
+  it("no proyecta bajas cuando no consta el presupuesto sin IVA", () => {
+    h.precio = listo({ ...PRECIO, tender_amount_base: "con_iva" });
+    render(<Montada />);
+    expect(titulares()[2]).toBe("No consta el presupuesto sin IVA");
+    expect(screen.queryByRole("list", { name: "Escenarios de precio" })).toBeNull();
   });
 
   it("deja decidir sin salir, y no lo ofrece si ya está decidido", () => {

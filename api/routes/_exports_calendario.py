@@ -29,7 +29,7 @@ from db.repositories.watchlist import WatchlistRepository
 from observability.logging import get_logger
 from services.plazos_pursuits import hitos_pendientes
 from shared.audit_events import EXPORT_CALENDAR_LINK_CREATED
-from shared.dates import hoy_peninsular
+from shared.dates import a_fecha, hoy_peninsular, instante_de_plazo
 from shared.dto import CalendarioEnlace
 from shared.identity import Principal
 
@@ -96,7 +96,10 @@ def _generate_ics(items: list[dict[str, Any]], cal_name: str = "Tenderflow") -> 
     ]
     for item in items:
         uid = _ics_escape(str(item.get("uid", "")))
-        dtstart = str(item.get("dtstart", "")).replace("-", "").replace(":", "")[:8]
+        fecha = a_fecha(item.get("dtstart"))
+        if fecha is None:
+            continue
+        instante = instante_de_plazo(item["dtstart"])
         summary = _ics_escape(str(item.get("summary", "")))
         description = _ics_escape(str(item.get("description", "")))
         url = _safe_ics_url(item.get("url"))
@@ -105,7 +108,9 @@ def _generate_ics(items: list[dict[str, Any]], cal_name: str = "Tenderflow") -> 
             "BEGIN:VEVENT",
             f"UID:{uid}",
             f"DTSTAMP:{now}",
-            f"DTSTART;VALUE=DATE:{dtstart}" if dtstart else "DTSTART;VALUE=DATE:20000101",
+            f"DTSTART:{instante:%Y%m%dT%H%M%SZ}"
+            if instante
+            else f"DTSTART;VALUE=DATE:{fecha:%Y%m%d}",
             f"SUMMARY:{summary}",
         ]
         if description:
@@ -179,7 +184,7 @@ def _eventos_calendario(
             events.append(
                 {
                     "uid": f"pursuit-{pursuit_id}-plazo@tenderflow",
-                    "dtstart": str(row["fecha_limite"])[:10],
+                    "dtstart": row["fecha_limite"],
                     "summary": f"Plazo: {titulo}",
                     "description": f"{descripcion} · Licitacion: {id_ext}",
                     "url": url,
@@ -247,7 +252,7 @@ def _eventos_calendario(
                 events.append(
                     {
                         "uid": f"{id_ext}-{field}@tenderflow",
-                        "dtstart": str(raw)[:10],
+                        "dtstart": str(raw) if field == "fecha_limite" else str(raw)[:10],
                         "summary": f"{label}: {titulo}",
                         "description": f"Favorito · Licitacion: {id_ext}",
                         "url": url,

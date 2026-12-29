@@ -455,6 +455,8 @@ def test_cambios_del_anuncio_desde_el_historial() -> None:
         )
     )
     # El hueco que se rellena y la hora que se publica después no son cambios.
+    assert len(r.acciones) == 2
+    assert "vencimientos" in r.acciones[0] and "margen" in r.acciones[1]
     assert [(c.campo, c.antes, c.despues, c.detectado_at) for c in r.cambios_anuncio] == [
         ("importe", 100000.0, 90000.0, T2),
         ("fecha_limite", "2026-11-01T13:00:00+00:00", "2026-11-15T13:00:00+00:00", T2),

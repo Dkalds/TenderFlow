@@ -40,7 +40,8 @@ export function ReglasLista({
   onDelete: (id: number) => void;
 }) {
   const ruleCount = rules?.length ?? 0;
-  const activas = rules?.filter((rule) => rule.active).length ?? 0;
+  const propias = rules?.filter((rule) => rule.visibility !== "organization" || rule.equipo?.propia);
+  const activas = propias?.filter((rule) => rule.active).length ?? 0;
   const hayError = error != null && !rules;
 
   return (
@@ -62,7 +63,7 @@ export function ReglasLista({
         />
       ) : (
         <>
-          {activas === 0 && (
+          {activas === 0 && propias?.length === ruleCount && (
             <Aviso tone="warning" className="mb-4" title="Ninguna regla activa">
               No te llegan avisos ni el resumen diario. Activa alguna con el interruptor de su tarjeta.
             </Aviso>

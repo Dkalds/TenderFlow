@@ -115,7 +115,7 @@ class TestParidadDeBase:
     def test_el_fragmento_prefiere_la_base_sin_iva(self) -> None:
         from db.sql_fragments import BASE_COMPARABLE_SQL
 
-        # El lote manda primero (su importe ya es base sin IVA del lote), luego
+        # El lote manda primero (si acredita su propia base sin IVA), luego
         # la base declarada, y solo entonces el histórico.
         assert BASE_COMPARABLE_SQL.index("lo.importe") < BASE_COMPARABLE_SQL.index(
             "l.importe_base_sin_iva"

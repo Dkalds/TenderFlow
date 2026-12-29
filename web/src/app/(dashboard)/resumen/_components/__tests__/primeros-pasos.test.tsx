@@ -50,11 +50,26 @@ const apiGet = vi.hoisted(() =>
     if (path === "/api/v1/watchlist/rules") return Promise.resolve(backend.reglas);
     if (path === "/api/v1/pursuits") return Promise.resolve(backend.pursuits);
     if (path === "/api/v1/organizations") return Promise.resolve(backend.organizations);
+    if (path.startsWith("/api/v1/empresas?")) {
+      return Promise.resolve({ items: [{ empresa_id: 9, nombre_canonico: "Acme", nif_canonico: "B12345678" }] });
+    }
+    if (path.startsWith("/api/v1/competitive/empresas/9/adjudicaciones?")) {
+      return Promise.resolve({
+        items: [{ tecnologia: "SAP,ERP", ccaa: "Madrid", organo_contratacion: "Ayuntamiento", cpv: "72210000" }],
+      });
+    }
+    if (path === "/api/v1/meta/filters") return Promise.resolve({ tecnologia: ["SAP", "ERP"], ccaa: ["Madrid"] });
+    if (path.startsWith("/api/v1/licitaciones/cursor?")) {
+      return Promise.resolve({ items: [{ id_externo: "EXP/1", titulo: "Soporte de aplicaciones" }] });
+    }
+    if (path.startsWith("/api/v1/analytics/scoring?")) return Promise.resolve({ opportunities: [] });
+    if (path === "/api/v1/watchlist/items") return Promise.resolve({ items: [] });
     return Promise.reject(new Error(`ruta no doblada: ${path}`));
   }),
 );
 
-vi.mock("@/lib/api-client", () => ({
+vi.mock("@/lib/api-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api-client")>()),
   apiGet,
   apiMutate: vi.fn(),
   // La misma tabla de rutas: lo que distingue a los dos es solo si la ruta
@@ -70,6 +85,7 @@ vi.mock("@/lib/analytics", () => ({
 import { PrimerosPasos } from "@/app/(dashboard)/resumen/_components/primeros-pasos";
 import { estaDescartado } from "@/components/onboarding/descarte";
 import { registrarEvento } from "@/lib/analytics";
+import { apiMutate } from "@/lib/api-client";
 
 const eventos = vi.mocked(registrarEvento);
 
@@ -140,6 +156,7 @@ describe("PrimerosPasos", () => {
     cleanup();
     window.localStorage.clear();
     apiGet.mockClear();
+    vi.mocked(apiMutate).mockClear();
     eventos.mockClear();
     cuentaNueva();
   });
@@ -163,6 +180,56 @@ describe("PrimerosPasos", () => {
     await screen.findByRole("heading", { name: "Primeros pasos" });
     expect(screen.getByText(/el checklist de cada pliego contesta «desconocido»/)).toBeInTheDocument();
     expect(screen.queryByText(/bienvenid/i)).not.toBeInTheDocument();
+  });
+
+  it("CU-34: del NIF a una licitación y una alerta editable, sin guardar la identidad ni crear reglas", async () => {
+    renderBanda();
+    const campo = await screen.findByLabelText("Nombre o NIF de tu empresa", {}, { timeout: 5000 });
+    expect(campo.compareDocumentPosition(filaDe(CAPACIDAD)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.change(campo, { target: { value: " B12345678 " } });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar empresa" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Acme/ }));
+    expect(rutasPedidas().find((url) => url.startsWith("/api/v1/empresas?"))).toContain("q=B12345678");
+    fireEvent.click(await screen.findByRole("button", { name: "SAP" }));
+    fireEvent.click(screen.getByRole("button", { name: "Madrid" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ayuntamiento" }));
+    fireEvent.click(screen.getByRole("button", { name: "CPV 7221" }));
+    fireEvent.change(screen.getByLabelText("Tecnología"), { target: { value: "ERP" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ver licitaciones" }));
+    const seguir = await screen.findByRole("button", { name: "Seguir Soporte de aplicaciones" });
+    const consulta = rutasPedidas().find((url) => url.startsWith("/api/v1/licitaciones/cursor?"));
+    expect(consulta).toContain("tecnologia=ERP");
+    expect(consulta).not.toContain(UN_NIF.nifs[0].nif);
+    const enlace = screen.getByRole("link", { name: /Elegir frecuencia/ }) as HTMLAnchorElement;
+    expect(JSON.parse(new URL(enlace.href).searchParams.get("prefill")!)).toEqual({
+      tecnologia: "ERP",
+      ccaa: "Madrid",
+      organo: "Ayuntamiento",
+      cpv: "7221",
+      plazo_min_dias: "0",
+    });
+    expect(apiMutate).not.toHaveBeenCalled();
+    await waitFor(() => expect(seguir).toBeEnabled());
+    vi.mocked(apiMutate).mockResolvedValueOnce({ id: 12, id_externo: "EXP/1" });
+    fireEvent.click(seguir);
+    await waitFor(() =>
+      expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/watchlist/items", { id_externo: "EXP/1" }),
+    );
+    expect(apiMutate).toHaveBeenCalledTimes(1);
+  });
+
+  it("permite elegir criterios a mano y rechazar la alerta aunque el histórico no responda", async () => {
+    backend.fallan.add("/api/v1/competitive/empresas/9/adjudicaciones?limit=12&sort=fecha_desc");
+    renderBanda();
+    fireEvent.change(await screen.findByLabelText("Nombre o NIF de tu empresa"), { target: { value: "Acme" } });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar empresa" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Acme/ }));
+    await screen.findByText(/No se pudo consultar el histórico/);
+    fireEvent.change(screen.getByLabelText("Palabra clave"), { target: { value: "Soporte" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ver licitaciones" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ahora no" }));
+    expect(screen.getByText(/No se ha creado ninguna alerta/)).toBeInTheDocument();
+    expect(apiMutate).not.toHaveBeenCalled();
   });
 
   it("la capacidad está hecha con certificaciones, facturación y un NIF", async () => {

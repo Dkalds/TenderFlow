@@ -37,8 +37,7 @@ from api.routes.licitaciones.modelos import (
 from api.tenancy import require_organization
 from db.repositories import dedupe as _dedupe_repo
 from db.repositories.adjudicaciones import AdjudicacionFichaRow
-from db.repositories.licitaciones import lotes_de
-from db.repositories.publico import FilaLotePublico
+from db.repositories.licitaciones import FilaLoteFicha, lotes_de
 from observability.logging import get_logger
 from services.comparador_fichas import (
     MAX_EXPEDIENTES as MAX_EXPEDIENTES_COMPARAR,
@@ -134,7 +133,7 @@ async def get_licitacion(
 
     def _relacionados() -> tuple[
         str | None,
-        list[FilaLotePublico],
+        list[FilaLoteFicha],
         list[AdjudicacionFichaRow],
         ModificacionesDeLicitacion,
     ]:

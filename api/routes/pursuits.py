@@ -77,12 +77,14 @@ from services.cartera import (
 from services.cartera import (
     resumen_de_usuario as resumen_de_usuario,
 )
+from services.control_oferta import ControlOferta, GuardarRevision, control_de_oferta
 from services.direccion import (
     actividad_de_organizacion as actividad_de_organizacion,
 )
 from services.direccion import (
     cuadro_de_direccion as cuadro_de_direccion,
 )
+from services.go_no_go import ChecklistNotFoundError
 from services.kit_presentacion import KitPresentacion
 from services.obligaciones_contrato import (
     anadir_obligacion as anadir_obligacion,
@@ -557,6 +559,49 @@ async def get_pursuit_kit(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@router.get("/pursuits/{pursuit_id}/kit/control", summary="Revisar la oferta y su entrega")
+async def get_pursuit_control(
+    pursuit_id: int,
+    organization_id: int | None = Query(default=None, ge=1),
+    ctx: Principal = Depends(require_any_auth),
+) -> ControlOferta:
+    try:
+        return await run_db(
+            control_de_oferta, int(ctx["user_id"]), pursuit_id, organization_id=organization_id
+        )
+    except OrganizationAccessError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except (PursuitNotFoundError, ChecklistNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.put(
+    "/pursuits/{pursuit_id}/kit/control", summary="Registrar revisión y esfuerzo de la oferta"
+)
+async def put_pursuit_control(
+    pursuit_id: int,
+    body: GuardarRevision,
+    organization_id: int | None = Query(default=None, ge=1),
+    ctx: Principal = Depends(require_any_auth),
+) -> ControlOferta:
+    try:
+        return await run_db(
+            control_de_oferta,
+            int(ctx["user_id"]),
+            pursuit_id,
+            organization_id=organization_id,
+            datos=body,
+        )
+    except (OrganizationAccessError, OrganizationPermissionError) as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except (PursuitNotFoundError, ChecklistNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PursuitConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except PursuitValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @router.post(
     "/pursuits/{pursuit_id}/kit",
     status_code=status.HTTP_200_OK,
@@ -582,9 +627,12 @@ async def post_pursuit_kit_item(
             pursuit_id,
             clave=body.clave,
             listo=body.listo,
+            huella=body.huella,
             organization_id=organization_id,
         )
-    except OrganizationAccessError as exc:
+    except PursuitConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (OrganizationAccessError, OrganizationPermissionError) as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except PursuitNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

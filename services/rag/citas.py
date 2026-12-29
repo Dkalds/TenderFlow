@@ -28,17 +28,16 @@ El prompt de ``licitacion`` pide marcar cada afirmación con ``[doc:N p.M]``
    indistinguible «el pliego no lo dice» de «el evento no llegó», y la UI
    pintaría igual una respuesta fundada y una que no lo está.
 
-Qué NO hace
------------
-No reescribe la respuesta ni borra marcadores inválidos del texto: el usuario ve
-lo que el modelo escribió, y el evento dice qué parte de eso se sostiene. Borrar
-en silencio una cita inventada dejaría una afirmación con aspecto de fundada.
+En preguntas sobre condiciones del pliego, ``con_respaldo`` comprueba antes
+de emitir el texto que haya referencias y coincidan los documentos y páginas.
+Si falla, se abstiene en vez de publicar la afirmación sin su cita. Esta
+comprobación no verifica que lo afirmado se deduzca de la página.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -46,6 +45,41 @@ from typing import Any
 #: porque el modelo lo varía; estricta con la forma, porque un marcador laxo
 #: capturaría cualquier corchete de la respuesta.
 _MARCADOR = re.compile(r"\[doc:\s*(\d+)(?:\s*[,;]?\s*p\.?\s*(\d+))?\s*\]", re.IGNORECASE)
+
+SIN_RESPALDO = (
+    "No puedo confirmar ese dato con los pliegos disponibles. "
+    "Comprueba el documento original antes de tomar una decisión."
+)
+_PREGUNTA_DE_PLIEGO = re.compile(
+    r"\b(?:pliegos?|pcap|ppt|solvencia|garantías?|garantias?|penalidad(?:es)?|penalizaci[oó]n(?:es)?|"
+    r"criterios?|puntuaci[oó]n|requisitos?|cl[aá]usulas?|subcontrataci[oó]n|certificaci[oó]n(?:es)?)\b",
+    re.IGNORECASE,
+)
+
+
+def requiere_cita(pregunta: str) -> bool:
+    """Los datos del anuncio (importe, órgano, fecha…) no necesitan cita de pliego."""
+    return bool(_PREGUNTA_DE_PLIEGO.search(pregunta))
+
+
+def con_respaldo(stream: Iterator[str], chunks: Sequence[Mapping[str, object]]) -> Iterator[str]:
+    """Retiene solo las respuestas documentales hasta comprobar sus referencias.
+
+    Una página inventada tampoco sirve: tras publicarla no se puede retirar del SSE.
+    El stream vacío sigue vacío para que opere la degradación habitual.
+    """
+    texto = "".join(stream)
+    if not texto.strip():
+        return
+    permitidas = {
+        (chunk["documento_id"], pagina)
+        for chunk in chunks
+        if chunk.get("documento_id") is not None and chunk.get("texto")
+        for pagina in (None, chunk.get("page_number"))
+    }
+    citas = extraer_marcadores(texto)
+    yield texto if citas and all(c in permitidas for c in citas) else SIN_RESPALDO
+
 
 #: Longitud de la cita que viaja en el evento.
 #:

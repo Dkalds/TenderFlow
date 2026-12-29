@@ -205,7 +205,7 @@ class TestPayloadCRM:
             organo=None,
             importe=None,
             status="submitted",
-            fecha_limite="2026-10-01T13:00:00",
+            fecha_limite="2026-09-30T23:00:00Z",
             responsable=None,
             url=None,
         )

@@ -140,7 +140,7 @@ def _calcular_bajas() -> dict[str, list[FilaBajas]]:
 
 
 #: Las bajas del mercado entero, sin filtros: así abre la pantalla.
-BAJAS = PrecalculoPorDimension("cm_bajas", TypeAdapter(list[FilaBajas]), _calcular_bajas)
+BAJAS = PrecalculoPorDimension("cm_bajas_v2", TypeAdapter(list[FilaBajas]), _calcular_bajas)
 
 
 def baja_de_referencia(
@@ -168,7 +168,7 @@ def baja_de_referencia(
 
 #: La baja del mercado de cada CPV-4 con base declarada, para «Mi baja».
 REFERENCIA_CPV4 = Precalculo(
-    "mb_referencia_cpv4",
+    "mb_referencia_cpv4_v2",
     TypeAdapter(dict[str, ReferenciaBaja]),
     lambda: referencias_de_baja("cpv4", filtro_base=BASE_DECLARADA_SQL),
 )

@@ -32,6 +32,7 @@ from typing import Any, Final
 from pydantic import BaseModel, ConfigDict
 
 from db.repositories.pursuits import ExportPursuitRow
+from shared.dates import fecha_de_plazo
 from shared.export_safety import sanitize_spreadsheet_value
 
 __all__ = [
@@ -115,13 +116,14 @@ def payload_de_pursuit(
     entero, y perder la exportación por una etapa nueva sería peor que
     colocarla en la primera del embudo, donde alguien la verá y la moverá.
     """
+    cierre = fecha_de_plazo(fecha_limite)
     return PayloadCRM(
         external_id=licitacion_id,
         account_name=(organo or "").strip() or None,
         opportunity_name=(titulo or licitacion_id)[:255],
         amount=importe,
         stage=ETAPAS_CRM.get(status, "Prospecting"),
-        close_date=str(fecha_limite)[:10] if fecha_limite else None,
+        close_date=cierre.isoformat() if cierre else None,
         owner=responsable,
         source_url=url,
     )

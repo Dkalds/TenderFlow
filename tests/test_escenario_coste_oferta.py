@@ -9,9 +9,12 @@ from __future__ import annotations
 import io
 import json
 import zipfile
+from datetime import UTC, datetime, timedelta
 
 from pypdf import PdfReader
 
+from db.upsert import Lote, replace_lotes
+from shared.dates import hoy_peninsular
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.test_rls_tenant_scope_integration import rol_runtime  # noqa: F401 -- fixture
 
@@ -129,6 +132,74 @@ def test_cu44_un_presupuesto_con_iva_no_se_compara(client, api_db):
     # El escenario dice la misma base: su precio no se guarda como sin IVA.
     escenarios = sesion.get("/licitaciones/EXP-IVA/escenarios-precio").json()
     assert escenarios["tender_amount_base"] == "con_iva"
+    assert escenarios["scenarios"] == []
+
+
+def test_cu05_cu28_cu44_dos_lotes_con_plazos_y_bases_distintos(client, api_db):
+    """CU-05, CU-28, CU-44 — la ficha, el tablero, el ICS y el precio siguen al lote."""
+    lic = "EXP-LOTES-IVA"
+    hoy = hoy_peninsular()
+    comun = hoy + timedelta(days=4)
+    vencido = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=1)
+    sembrar_licitacion(
+        lic,
+        "Dos lotes",
+        fecha_limite=comun.isoformat(),
+        importe_base_sin_iva=200_000,
+        importe_tipo="sin_iva",
+    )
+    lotes = replace_lotes(
+        lic,
+        [
+            Lote(
+                lic, "1", importe=121_000, importe_tipo="con_iva", fecha_limite=vencido.isoformat()
+            ),
+            Lote(lic, "2", importe=100_000, importe_tipo="sin_iva"),
+        ],
+    )
+    sesion = abrir_sesion("lotes-iva@example.com", client)
+    parametros = {"organization_id": sesion.organization_id}
+    ficha = sesion.get(f"/licitaciones/{lic}").json()
+    assert [(fila["numero"], fila["importe_tipo"]) for fila in ficha["lotes"]] == [
+        ("1", "con_iva"),
+        ("2", "sin_iva"),
+    ]
+    assert ficha["lotes"][1]["fecha_limite"] == comun.isoformat()
+    ids = {}
+    for numero, lote_id in lotes.items():
+        creada = sesion.post(
+            "/pursuits",
+            json={**parametros, "licitacion_id": lic, "lote_id": lote_id},
+        )
+        assert creada.status_code == 201, creada.text
+        pid = ids[numero] = creada.json()["id"]
+        detalle = sesion.get(f"/pursuits/{pid}").json()
+        coste = _guardar(sesion, pid, detalle["version"]).json()
+        if numero == "1":
+            assert datetime.fromisoformat(detalle["tender_deadline"]) == vencido
+            assert coste["presupuesto"]["base"] == "con_iva"
+            assert coste["margenes"] == [] and coste["resumen"]["baja_equilibrio"] is None
+            precios = sesion.get(
+                f"/licitaciones/{lic}/escenarios-precio", params={"lote_id": lote_id}
+            ).json()
+            assert precios["tender_amount_base"] == "con_iva" and precios["scenarios"] == []
+        else:
+            assert detalle["tender_deadline"][:10] == comun.isoformat()
+            assert coste["resumen"]["baja_equilibrio"] == 0.12
+    for plazo, numero in (("vencido", "1"), ("7d", "2")):
+        lista = sesion.get("/pursuits", params={**parametros, "plazo": plazo}).json()
+        assert lista["total"] == 1 and lista["items"][0]["id"] == ids[numero]
+    agenda = sesion.get("/pursuits/agenda", params=parametros).json()
+    filas = {i["pursuit_id"]: i for i in agenda["items"] if i["kind"] == "pursuit"}
+    assert filas[ids["1"]]["banda"] == "plazo_pasado"
+    assert filas[ids["2"]]["due_date"] == comun.isoformat()
+    assert filas[ids["2"]]["due_hora"] is None
+    metricas = sesion.get("/pursuits/metrics", params=parametros).json()
+    assert metricas["pipeline_plazo_vencido"] == 1
+    enlace = sesion.get("/exports/calendario/enlace").json()
+    ics = sesion.client.get(enlace["path"]).text
+    assert f"DTSTART:{vencido:%Y%m%dT%H%M%SZ}" in ics
+    assert f"DTSTART;VALUE=DATE:{comun:%Y%m%d}" in ics
 
 
 def test_cu44_el_coste_es_de_la_organizacion_y_no_sale_por_ningun_otro_sitio(

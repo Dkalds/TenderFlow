@@ -39,18 +39,22 @@ async def get_direccion(
     Cada tarjeta lleva universo, `n` y mínimo; por debajo del mínimo sale sin
     `valor` y con la `nota` que dice por qué, nunca con un número inventado.
     Con ventana, cada tarjeta trae además la del mismo periodo de hace un año
-    y la diferencia (`anterior`, `delta`).
+    y la diferencia (`anterior`, `delta`). Los datos de preventa, como los
+    costes de la oferta, solo se muestran con sesión personal.
     """
     from api.routes import pursuits as _facade
 
     try:
-        return await _facade.run_db(
+        cuadro = await _facade.run_db(
             _facade.cuadro_de_direccion,
             int(ctx["user_id"]),
             organization_id,
             period_from=period_from,
             period_to=period_to,
         )
+        if ctx.get("auth_method") == "api_key":
+            return cuadro.model_copy(update={"preventa": None})
+        return cuadro
     except OrganizationPermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except OrganizationAccessError as exc:

@@ -138,6 +138,7 @@ def _lote(
         "cpv_lote": cpv_lote,
         "cpv_expediente": "72000000",
         "importe": importe,
+        "importe_tipo": "sin_iva",
     }
 
 
@@ -156,6 +157,8 @@ class _FakePricing:
             "organo_contratacion": "Órgano A",
             "cpv": "72000000",
             "importe": 100_000.0,
+            "importe_tipo": "sin_iva",
+            "importe_base_sin_iva": 100_000.0,
         }
 
     def get_lote_target(self, licitacion_id: str, lote_id: int) -> dict[str, Any] | None:
@@ -229,8 +232,8 @@ def test_sin_lote_la_respuesta_es_exactamente_la_de_antes_de_s3_1() -> None:
     assert {clave: servido[clave] for clave in _ADITIVOS} == {
         "lote_id": None,
         "lote_numero": None,
-        "base": "mixta",
-        "tender_amount_base": "desconocido",
+        "base": "sin_iva",
+        "tender_amount_base": "sin_iva",
     }
 
 
@@ -249,7 +252,7 @@ def test_el_escenario_del_lote_se_calcula_sobre_el_presupuesto_del_lote() -> Non
     assert result.tender_amount_eur == 40_000.0
     assert result.lote_id == 7
     assert result.lote_numero == "2"
-    # El importe de un lote es siempre sin IVA; el del expediente, según la fuente.
+    # Este lote publica base sin IVA.
     assert result.tender_amount_base == "sin_iva"
     # Las bajas son las del histórico comparable, que no depende del importe
     # del objeto; los precios sí, y por eso son 40 000 € y no 100 000 €.
@@ -259,6 +262,16 @@ def test_el_escenario_del_lote_se_calcula_sobre_el_presupuesto_del_lote() -> Non
     # F2.4 no se sirve por lote: las tarifas del pliego son del expediente.
     assert leer_tarifas.call_count == 0
     assert all(s.margen_implicito is None for s in result.scenarios)
+
+
+def test_no_se_generan_precios_sin_base_acreditada_del_lote() -> None:
+    for tipo in ("con_iva", "desconocido", None):
+        repo = _FakePricing({**_lote(), "importe_tipo": tipo})
+        result = get_price_scenarios(_LICITACION, lote_id=7, repository=repo)
+        assert result is not None
+        assert result.tender_amount_base == (tipo or "desconocido")
+        assert result.tender_amount_eur == 40_000
+        assert not result.scenarios and result.distribution is None
 
 
 def test_un_lote_sin_importe_no_hereda_el_del_expediente() -> None:

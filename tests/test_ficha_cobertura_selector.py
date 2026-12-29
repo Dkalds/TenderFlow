@@ -93,6 +93,34 @@ def _pendientes(**kwargs: object) -> list[str]:
     )
 
 
+def test_las_tres_colas_priorizan_antes_de_limitar(tmp_db):
+    org = _organizacion("pliegos@example.test")
+    orden = ["Z-PREPARANDO", "Y-OPORTUNIDAD", "X-REGLA", "B-ABIERTA", "A-ADJUDICADA"]
+    docs = DocumentosRepository()
+    for lic in orden:
+        _sembrar(lic, estado="ADJ" if lic == "A-ADJUDICADA" else "PUB")
+        docs.upsert_meta(
+            lic, [DocumentoReferencia(tipo="technical", uri=f"https://example.test/{lic}-ppt.pdf")]
+        )
+    with connect() as c:
+        for lic, estado in zip(orden[:2], ["preparing", "qualifying"], strict=True):
+            c.execute(
+                "INSERT INTO pursuits (organization_id, licitacion_id, status) VALUES (%s, %s, %s)",
+                (org, lic, estado),
+            )
+
+    reglas = ["X-REGLA"]
+    for n in (1, 3, 4, 5):
+        pendientes = docs.list_pendientes(n, casan_regla=reglas)
+        assert [d["licitacion_id"] for d in pendientes] == orden[:n]
+        extraidos = docs.list_extracted_without_chunks(n, casan_regla=reglas)
+        assert [d["licitacion_id"] for d in extraidos] == orden[:n]
+        fichas = TenderFactSheetsRepository().list_pending_licitaciones(
+            extraction_version=_VIGENTE, limit=n, casan_regla=reglas
+        )
+        assert fichas == orden[:n]
+
+
 @pytest.fixture()
 def corpus(tmp_db):
     _sembrar("ENC-SAP", tecnologia="SAP, ERP")

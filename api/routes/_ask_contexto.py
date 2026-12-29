@@ -109,11 +109,9 @@ def _huella_contexto(
 ) -> str:
     """Huella del contexto exacto que se le va a mandar al modelo (C5.5).
 
-    Cubre la pregunta, el historial y **la identidad de cada fragmento**, no su
-    texto: los chunks ya están identificados por `(documento_id, chunk_index)` y
-    hashear su contenido entero costaría megabytes de CPU por request para
-    distinguir lo mismo. Un pliego re-indexado cambia los índices de sus chunks,
-    así que la entrada se invalida sola.
+    El texto y la página de los fragmentos seleccionados también cuentan: al
+    pasar de trocear al vuelo a leer el índice puede conservarse el identificador
+    pero no la página que validará la cita. El presupuesto limita el texto.
 
     El historial entra completo: la misma última pregunta sobre dos
     conversaciones distintas es otra pregunta, y servirle a la segunda la
@@ -131,7 +129,13 @@ def _huella_contexto(
             (
                 d.get("id_externo"),
                 [
-                    (c.get("documento_id"), c.get("chunk_index"), c.get("tipo"))
+                    (
+                        c.get("documento_id"),
+                        c.get("chunk_index"),
+                        c.get("tipo"),
+                        c.get("page_number"),
+                        c.get("texto"),
+                    )
                     for c in (d.get("chunks") or [])
                 ],
             )

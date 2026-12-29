@@ -538,7 +538,8 @@ def _insert_lote_contract(
         fecha_publicacion="2025-05-01",
     )
     _upsert_licitaciones([lic])
-    lote_ids = replace_lotes(lic_id, [Lote(licitacion_id=lic_id, numero="1", importe=importe_lote)])
+    lote = Lote(licitacion_id=lic_id, numero="1", importe=importe_lote, importe_tipo="sin_iva")
+    lote_ids = replace_lotes(lic_id, [lote])
     adj = Adjudicacion(
         licitacion_id=lic_id,
         nombre=empresa,

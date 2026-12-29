@@ -61,6 +61,37 @@ def _envejecer(dias: int) -> None:
         )
 
 
+def test_cu22_preguntar_con_un_pliego_sin_trocear_y_otro_retirado(client, api_db, monkeypatch):
+    """CU-22: el asistente cita la página vigente y declara también lo pendiente."""
+    sembrar_licitacion(EXPEDIENTE, "Soporte de la sede")
+    sesion = abrir_sesion("consulta@example.com", client)
+    anterior = _publicar([_ref("legal", "a1", "PCAP.pdf")])["PCAP.pdf"]
+    _leer(anterior, "Penalidades de 300 euros")
+    repo = DocumentosRepository()
+    repo.replace_chunks(anterior, ["Penalidades de 300 euros"], None, paginas=[1])
+    ids = _publicar([_ref("legal", "a2", "Nuevo.pdf"), _ref("technical", "t1", "PPT.pdf")])
+    nuevo = ids["Nuevo.pdf"]
+    _leer(nuevo, PORTADA, PENALIDADES)
+    monkeypatch.setattr("services.embeddings.embeddings_available", lambda: False)
+    monkeypatch.setattr(
+        "llm.client.stream_llm_response",
+        lambda **kwargs: iter(["200 euros ", f"[doc:{nuevo} p.2]."]),
+    )
+    resp = sesion.post(
+        "/ask", json={"id_externo": EXPEDIENTE, "question": "¿Qué penalidades hay?", "force": True}
+    )
+    assert resp.status_code == 200, resp.text
+    eventos = [
+        json.loads(linea[6:]) for linea in resp.text.splitlines() if linea.startswith("data: {")
+    ]
+    cobertura = eventos[0]["ask_meta"]["cobertura"]
+    assert {d["filename"]: d["incluidos"] for d in cobertura} == {"Nuevo.pdf": 1, "PPT.pdf": 0}
+    [cita] = eventos[-1]["sources"]
+    assert (cita["documento_id"], cita["page_number"]) == (nuevo, 2)
+    assert "200 euros" in cita["cita"]
+    assert "300 euros" not in resp.text
+
+
 def test_cu47_que_cambio_cuando_rectifican_el_pliego(client, api_db):
     """CU-47: la rectificación llega y se ve qué cambió, dónde y qué hay de nuevo."""
     sembrar_licitacion(
@@ -83,6 +114,7 @@ def test_cu47_que_cambio_cuando_rectifican_el_pliego(client, api_db):
         "sin_sustituto": [],
         "documentos_nuevos": [],
         "cambios_anuncio": [],
+        "acciones": [],
     }
 
     # El órgano amplía el plazo: sustituye el PCAP y publica una nota aparte.
@@ -108,6 +140,8 @@ def test_cu47_que_cambio_cuando_rectifican_el_pliego(client, api_db):
         )
 
     r = sesion.get(ruta).json()
+    assert "vencimientos" in r["acciones"][0]
+    assert any("kit" in accion for accion in r["acciones"])
     [comparacion] = r["comparaciones"]
     assert comparacion["estado"] == "con_cambios"
     assert (comparacion["anterior"]["id"], comparacion["nueva"]["id"]) == (pcap, nuevo)

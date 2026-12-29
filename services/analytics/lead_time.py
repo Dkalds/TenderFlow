@@ -28,7 +28,7 @@ from datetime import timedelta
 from typing import Any
 
 from db.repositories.adjudicaciones import LeadTimeOrgano
-from shared.dates import a_fecha
+from shared.dates import fecha_de_plazo
 from shared.dto import ExpectedAward
 
 # `ExpectedAward` vive en `shared/dto/` porque es contrato API↔web
@@ -54,7 +54,7 @@ def estimar_adjudicacion(
     lead-time incluye el plazo de presentación— y ese sesgo es conocido,
     conservador y va en la dirección segura: dice «más tarde», nunca «antes».
     """
-    limite = a_fecha(fecha_limite)
+    limite = fecha_de_plazo(fecha_limite)
     if limite is None or not stats:
         return None
     try:

@@ -166,7 +166,7 @@ test("el comité ve la oportunidad a pantalla completa y decide sin salir de ell
   await page.waitForURL(/\/oportunidades\/\d+$/);
   const rutaFicha = new URL(page.url()).pathname;
 
-  const presentar = page.getByRole("button", { name: "Presentar" });
+  const presentar = page.getByRole("button", { name: "Presentar al comité" });
   await presentar.click();
   const sala = page.getByRole("dialog", { name: TITULO });
   await expect(sala.getByText("¿Se cumple lo que pide?")).toBeVisible();

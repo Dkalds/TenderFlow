@@ -1125,6 +1125,15 @@ describe("AgendaView — la fecha en la fila", () => {
     expect(within(lista()).getByText("hoy 09:00")).toBeInTheDocument();
   });
 
+  it("si venció hoy, no lo anuncia como un plazo todavía abierto", () => {
+    agendaState.data = payload({
+      items: [item({ urgencia: "vencida", banda: "plazo_pasado", dias_restantes: 0, due_hora: "09:00" })],
+    });
+    render(<AgendaView />);
+
+    expect(within(lista()).getByText("venció hoy")).toBeInTheDocument();
+  });
+
   it("una ventana de relicitación ya abierta no se cuenta como retraso", () => {
     agendaState.data = payload({
       items: [{ ...CONTRATO_VENTANA, urgencia: "vencida", banda: "vencida", dias_restantes: -12 }],

@@ -8,7 +8,7 @@ import type { Schemas } from "@/lib/api-types";
  * montar React ni doblar el cliente HTTP.
  */
 
-/** Las familias de capacidad que pide el primer paso, además del NIF. */
+/** Las familias de capacidad que pide el último paso, además del NIF. */
 const FAMILIAS_DEL_PASO = ["certificaciones", "facturacion"] as const;
 
 /**

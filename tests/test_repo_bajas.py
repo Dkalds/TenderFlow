@@ -110,8 +110,8 @@ def test_el_presupuesto_del_lote_manda_sobre_el_del_expediente(
     with db_mod.connect() as c:
         _licitacion(c, "L1", importe=1000.0)
         lote = c.execute(
-            "INSERT INTO lotes (licitacion_id, numero, importe, fecha_extraccion) "
-            "VALUES ('L1', '1', 100.0, %s) RETURNING id",
+            "INSERT INTO lotes (licitacion_id, numero, importe, importe_tipo, fecha_extraccion) "
+            "VALUES ('L1', '1', 100.0, 'sin_iva', %s) RETURNING id",
             (_AHORA,),
         ).fetchone()
         _adjudicacion(c, "L1", 80.0, lote_id=int(lote[0]))

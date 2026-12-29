@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from calendar import monthrange
 from datetime import UTC, date, datetime
+from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 from observability.logging import get_logger
@@ -124,6 +125,44 @@ def instante_utc(valor: object) -> datetime | None:
     else:
         return None
     return momento.replace(tzinfo=UTC) if momento.tzinfo is None else momento.astimezone(UTC)
+
+
+def instante_de_plazo(valor: object) -> datetime | None:
+    """Solo horas con zona explícita. Una fecha que pasó por un DTO puede traer 00:00 sin zona."""
+    if isinstance(valor, datetime):
+        return valor.astimezone(UTC) if valor.tzinfo is not None else None
+    if not isinstance(valor, str) or len(valor.strip()) <= 10:
+        return None
+    try:
+        momento = datetime.fromisoformat(valor.strip())
+    except ValueError:
+        return None
+    return momento.astimezone(UTC) if momento.tzinfo is not None else None
+
+
+class PlazoPresentacion(NamedTuple):
+    fecha: date | None
+    hora: str | None
+    vencido: bool
+
+
+def fecha_de_plazo(valor: object) -> date | None:
+    """Día peninsular del cierre, incluso si en UTC todavía era el día anterior."""
+    instante = instante_de_plazo(valor)
+    return instante.astimezone(_MADRID_TZ).date() if instante else a_fecha(valor)
+
+
+def plazo_presentacion(
+    valor: object, *, hoy: date, ahora: datetime | None = None
+) -> PlazoPresentacion:
+    """Día y hora peninsulares; si solo consta el día, vence cuando este pasa."""
+    instante = instante_de_plazo(valor)
+    local = instante.astimezone(_MADRID_TZ) if instante else None
+    fecha = local.date() if local else a_fecha(valor)
+    vencido = fecha is not None and fecha < hoy
+    if fecha == hoy and instante is not None:
+        vencido = instante <= (ahora or datetime.now(UTC))
+    return PlazoPresentacion(fecha, local.strftime("%H:%M") if local else None, vencido)
 
 
 def hora_local_de_plazo(valor: object) -> str | None:

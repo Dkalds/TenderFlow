@@ -27,7 +27,7 @@ from db.repositories.watchlist import PlazoLicitacion, WatchlistRepository
 from observability.logging import get_logger
 from services.condiciones_oficiales import condiciones_oficiales_de
 from services.plazos_pursuits import hitos_pendientes
-from shared.dates import hoy_peninsular, instante_utc
+from shared.dates import hoy_peninsular, instante_utc, plazo_presentacion
 
 log = get_logger(__name__)
 
@@ -306,7 +306,13 @@ def _candidatos_favoritos(
 
             # Días de calendario, como en las oportunidades: restar instantes
             # daba «0 dias» la víspera y callaba el propio día del plazo.
-            days_left = (dt.date() - hoy).days
+            dia = dt.date()
+            if field == "fecha_limite":
+                plazo = plazo_presentacion(raw_date, hoy=hoy)
+                if plazo.vencido or plazo.fecha is None:
+                    continue
+                dia = plazo.fecha
+            days_left = (dia - hoy).days
             if days_left < 0:
                 continue  # ya vencida
 
@@ -322,7 +328,7 @@ def _candidatos_favoritos(
                         titulo=titulo[:80],
                         aviso_titulo=f"Plazo de {label} en {days_left} dia(s)",
                         detalle=f"La licitacion '{titulo}' vence el "
-                        f"{dt.date().isoformat()} ({days_left} dias).",
+                        f"{dia.isoformat()} ({days_left} dias).",
                         user_id=user_id,
                         fecha_fin=dt.date().isoformat() if field == "fecha_fin" else None,
                     )
@@ -390,20 +396,24 @@ def check_pursuit_deadlines(plazos: _PlazosRecurso | None = None) -> int:
 
         # Las ventanas filtran el resto: lo publicado hace poco entra en la
         # consulta aunque su presentación quede más allá de 30 días.
-        dias = _dias_hasta(row.get("fecha_limite"), hoy)
-        if dias is not None and dias >= 0:
+        plazo = plazo_presentacion(row.get("fecha_limite"), hoy=hoy)
+        # La identidad de la campana incluye «aviso», pero no el lote.
+        sufijo = f"_p{row['pursuit_id']}" if row.get("lote_numero") is not None else ""
+        if plazo.fecha is not None and not plazo.vencido:
+            dias = (plazo.fecha - hoy).days
+            hora = f" a las {plazo.hora} (hora peninsular)" if plazo.hora else ""
             for window in _DEADLINE_WINDOWS:
                 if dias > window:
                     continue
                 candidatos.append(
                     _candidato(
-                        aviso=_deadline_type(window, "fecha_limite"),
+                        aviso=_deadline_type(window, "fecha_limite") + sufijo,
                         lic_id=lic_id,
                         organization_id=organization_id,
                         titulo=titulo[:80],
                         aviso_titulo=f"Plazo de presentacion en {dias} dia(s)",
                         detalle=f"La oportunidad '{titulo}' vence el "
-                        f"{str(row.get('fecha_limite'))[:10]} ({dias} dias).",
+                        f"{plazo.fecha.isoformat()}{hora} ({dias} dias).",
                         user_id=int(responsable),
                     )
                 )
@@ -417,7 +427,7 @@ def check_pursuit_deadlines(plazos: _PlazosRecurso | None = None) -> int:
                     continue
                 candidatos.append(
                     _candidato(
-                        aviso=f"accion_{window}",
+                        aviso=f"accion_{window}{sufijo}",
                         lic_id=lic_id,
                         organization_id=organization_id,
                         titulo=accion,

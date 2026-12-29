@@ -20,7 +20,7 @@ from db.repositories.pursuits import AgendaPursuitRow
 from db.repositories.renovaciones import FilaRenovacion
 from services.cartera import ContratoCartera
 from services.competitive.renovaciones import proximas_renovaciones
-from shared.dates import a_fecha, hora_local_de_plazo
+from shared.dates import a_fecha, plazo_presentacion
 from shared.dto import (
     AgendaBanda,
     AgendaContador,
@@ -218,17 +218,18 @@ def _pursuit_item(row: AgendaPursuitRow, hoy: date) -> PipelineAgendaItem:
     y cambia de tramo. Sin eso la agenda ofrecía planificar el siguiente paso
     de una licitación que llevaba años adjudicada.
     """
-    deadline = _parse_iso_date(row.get("tender_deadline"))
+    plazo = plazo_presentacion(row.get("tender_deadline"), hoy=hoy)
+    deadline = plazo.fecha
     dias = (deadline - hoy).days if deadline is not None else None
     adjudicatarios = str(row.get("adjudicatarios") or "").strip() or None
     cerrado = _expediente_cerrado(row.get("tender_estado"), adjudicatarios)
     return PipelineAgendaItem.model_validate(
         {
             "kind": "pursuit",
-            "urgencia": _urgencia(dias),
-            "banda": _banda_de_pursuit(row.get("status"), dias, cerrado=cerrado),
+            "urgencia": "vencida" if plazo.vencido else _urgencia(dias),
+            "banda": _banda_de_pursuit(row.get("status"), dias, cerrado=cerrado or plazo.vencido),
             "due_date": deadline,
-            "due_hora": hora_local_de_plazo(row.get("tender_deadline")),
+            "due_hora": plazo.hora,
             "due_kind": "plazo",
             "dias_restantes": dias,
             **_campos_pursuit(row),

@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -92,6 +93,37 @@ def _cierre(
         "awarded_amount_eur": adjudicado,
         **extra,
     }
+
+
+def test_preventa_sin_imputar_ceros_y_saldo_solo_al_cerrar_la_cohorte() -> None:
+    filas = [_cierre("won", adjudicado=1500, decision_at="2026-01-01T11:30:00Z")]
+    filas.extend(_cierre("lost", decision_at="2026-01-01T13:00:00Z") for _ in range(MINIMO_CICLO))
+    registros = {
+        f["pursuit_id"]: {
+            "pursuit_id": f["pursuit_id"],
+            "horas": None,
+            "coste_eur": Decimal("10"),
+            "coste_real_eur": Decimal("1000") if f["outcome"] == "won" else None,
+        }
+        for f in filas
+    }
+    datos = construir_cuadro(7, filas, OrganizationSettings(), esfuerzos=registros).preventa
+    assert datos.horas_hasta_decision == 4
+    assert datos.horas is None and datos.con_horas == 0
+    assert datos.saldo_eur == 500 - len(filas) * 10
+    registros.pop(filas[-1]["pursuit_id"])
+    parcial = construir_cuadro(7, filas, OrganizationSettings(), esfuerzos=registros).preventa
+    assert parcial.coste_eur == (len(filas) - 1) * 10 and parcial.saldo_eur is None
+
+
+def test_recomendaciones_por_retiradas_y_descartes_exigen_base() -> None:
+    filas = [_cierre("cancelled", motivo="plazo") for _ in range(MINIMO_PERDIDAS_POR_MOTIVO)]
+    assert not _cuadro(filas[:-1]).recomendaciones
+    cuadro = construir_cuadro(
+        7, filas, OrganizationSettings(), descartes={"Caliente": 7, "Tibia": 3}
+    )
+    assert "antelación" in cuadro.recomendaciones[0]
+    assert "7" in cuadro.recomendaciones[1]
 
 
 def _abierta(status: str, importe: float | None) -> dict[str, Any]:

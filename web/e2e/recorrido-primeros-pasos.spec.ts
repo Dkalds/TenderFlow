@@ -34,6 +34,16 @@ test("los primeros pasos llevan a la capacidad, la alerta y la primera oportunid
   // La alerta, pendiente o ya revisada: la fila está, diga lo que diga.
   await expect(page.locator("li").filter({ hasText: ALERTA })).toBeVisible();
 
+  // El seed no tiene maestro de empresas. La vía manual permite comprobar
+  // una licitación antes de completar la organización, sin dar de alta reglas.
+  const pasos = page.getByRole("region", { name: "Primeros pasos" });
+  await pasos.getByRole("button", { name: "Elegir criterios a mano" }).click();
+  await pasos.getByLabel("Palabra clave").fill("ERP");
+  await pasos.getByRole("button", { name: "Ver licitaciones" }).click();
+  await expect(pasos.getByRole("button", { name: `Seguir ${SEED_LICITACION.tituloRadar}` })).toBeEnabled();
+  await pasos.getByRole("button", { name: "Ahora no" }).click();
+  await expect(pasos.getByText(/No se ha creado ninguna alerta/)).toBeVisible();
+
   // ── La capacidad se completa en Equipo › Organización ────────────────────
   await page.getByRole("link", { name: new RegExp(CAPACIDAD) }).click();
   await page.waitForURL((url) => url.pathname === "/equipo" && url.searchParams.get("tab") === "organizacion");

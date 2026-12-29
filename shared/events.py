@@ -98,7 +98,7 @@ class EspecificacionEvento:
             correo. Solo lo tienen los eventos personales (S4.6).
         clave_ajustes: Tipo de ``notification_preferences`` (C2.7) que
             gobierna este evento. La lleva todo evento que sale por ``in_app``
-            salvo ``watchlist_rule.matched``, cuya frecuencia es de cada regla:
+            salvo ``watchlist_rule.*``, que se configura en cada regla:
             Ajustes pinta exactamente los que la llevan. Con clave, el
             despachador lee ahí la frecuencia de ``in_app`` y ``email``: un aviso
             que el usuario apagó en Ajustes no puede seguir llegando porque el
@@ -377,6 +377,13 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             ("in_app", "digest", "webhook"),
             tipo_notificacion="rule_match",
         ),
+        _spec(
+            "watchlist_rule.sin_revision",
+            "Alerta de equipo sin revisar tras 24 horas",
+            ("rule_id", "aviso"),
+            ("in_app",),
+            tipo_notificacion="rule_sin_revision",
+        ),
         # La watchlist de instancia por prefijo CPV (`watchlist_cpv`), que emite
         # `scheduler/watchlist_alerts`. El nombre, sin familia, es el del
         # webhook publicado desde v15: renombrarlo rompería a sus receptores.
@@ -487,8 +494,8 @@ TIPOS_SIN_CADUCIDAD: frozenset[str] = frozenset(
 )
 
 #: Claves del payload que son del despachador o del productor y no salen por
-#: webhook: a quién va el aviso, y la contabilidad de lo ya avisado.
-CLAVES_INTERNAS: frozenset[str] = frozenset({"seguidores", "avisados"})
+#: webhook: a quién va el aviso, si se compartió y la contabilidad de lo ya avisado.
+CLAVES_INTERNAS: frozenset[str] = frozenset({"seguidores", "avisados", "regla_compartida"})
 
 
 def validar_tipo(tipo: str) -> str:

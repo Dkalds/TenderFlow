@@ -24,7 +24,7 @@ import { Panel, PanelEmpty, PanelError, PanelLoading, ROTULO_DATO, SectionTitle 
 import { KitDocumento } from "@/components/pursuits/kit-documento";
 import { formatDate } from "@/components/pursuits/pursuit-presenters";
 import { SugerenciaBiblioteca } from "@/components/pursuits/sugerencia-biblioteca";
-import { useOrganizationMembers } from "@/hooks/use-organization";
+import { useOrganizationMembers, usePuedeEscribir } from "@/hooks/use-organization";
 import { useTenderFactSheetExtraction } from "@/hooks/use-tender-fact-sheet";
 import { cn } from "@/lib/utils";
 import {
@@ -58,6 +58,7 @@ export function KitPresentacionPanel({ pursuitId, organizationId }: { pursuitId:
   const marcar = useMarcarKitItem(pursuitId);
   const asignar = useAsignarKitItem(pursuitId);
   const members = useOrganizationMembers(organizationId).data ?? [];
+  const puedeEscribir = usePuedeEscribir();
 
   const registrado = React.useRef(false);
   React.useEffect(() => {
@@ -119,8 +120,10 @@ export function KitPresentacionPanel({ pursuitId, organizationId }: { pursuitId:
                             id={checkId}
                             className="mt-0.5"
                             checked={item.listo}
-                            disabled={marcar.isPending}
-                            onCheckedChange={(value) => marcar.mutate({ clave: item.clave, listo: value === true })}
+                            disabled={!puedeEscribir || marcar.isPending}
+                            onCheckedChange={(value) =>
+                              marcar.mutate({ clave: item.clave, listo: value === true, huella: item.huella })
+                            }
                           />
                           <div className="min-w-0">
                             <label htmlFor={checkId} className="text-tf-body leading-snug font-medium">
@@ -131,9 +134,11 @@ export function KitPresentacionPanel({ pursuitId, organizationId }: { pursuitId:
                             ) : null}
                             <p className="text-tf-micro text-muted-foreground">
                               {item.subsanable === true ? "Subsanable · " : null}
-                              {item.listo && item.marcado_en
-                                ? `Listo desde ${formatDate(item.marcado_en)}`
-                                : "Pendiente"}
+                              {item.revisar
+                                ? "Revisar: confirma el requisito actual"
+                                : item.listo && item.marcado_en
+                                  ? `Listo desde ${formatDate(item.marcado_en)}`
+                                  : "Pendiente"}
                               {item.tarea_estado ? ` · ${ESTADO_TAREA[item.tarea_estado] ?? item.tarea_estado}` : null}
                               {item.tarea_vence ? ` · vence ${formatDate(item.tarea_vence)}` : null}
                             </p>
@@ -160,7 +165,7 @@ export function KitPresentacionPanel({ pursuitId, organizationId }: { pursuitId:
                           </label>
                           <Select
                             value={item.responsable_user_id ? String(item.responsable_user_id) : SIN_RESPONSABLE}
-                            disabled={asignar.isPending}
+                            disabled={!puedeEscribir || asignar.isPending}
                             onValueChange={(value) => {
                               if (value === SIN_RESPONSABLE) return;
                               asignar.mutate(

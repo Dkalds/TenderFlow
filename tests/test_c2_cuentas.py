@@ -173,7 +173,7 @@ class TestPreferenciasDeNotificacion:
         from shared.events import CATALOGO
 
         # Sus frecuencias son de cada regla o entrada, en Mi Watchlist.
-        por_regla = {"watchlist_rule.matched", "watchlist_match"}
+        por_regla = {"watchlist_rule.matched", "watchlist_rule.sin_revision", "watchlist_match"}
         personales = {
             spec.tipo: spec
             for spec in CATALOGO.values()

@@ -68,6 +68,24 @@ def test_parse_iso_date(valor: object, esperado: date | None) -> None:
     assert spa._parse_iso_date(valor) == esperado
 
 
+def test_la_agenda_no_confunde_hoy_con_todavia_presentable(monkeypatch):
+    import shared.dates
+
+    class Reloj(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 8, 13, 12, tzinfo=tz)
+
+    monkeypatch.setattr(shared.dates, "datetime", Reloj)
+    hoy = date(2026, 8, 13)
+    fila = _pursuit_row(tender_deadline="2026-08-13T10:00:00Z")
+    item = spa._pursuit_item(fila, hoy)
+    assert (item.dias_restantes, item.urgencia, item.banda) == (0, "vencida", "plazo_pasado")
+    assert item.due_hora == "12:00"
+    fila["status"] = "submitted"
+    assert spa._pursuit_item(fila, hoy).banda == "en_resolucion"
+
+
 # ── Construcción de items ───────────────────────────────────────────────────
 
 

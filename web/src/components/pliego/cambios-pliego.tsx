@@ -84,6 +84,16 @@ function Contenido({ datos, licitacionId }: { datos: Cambios; licitacionId: stri
   }
   return (
     <div className="space-y-4">
+      {datos.acciones?.length ? (
+        <div>
+          <h4 className="text-tf-body font-medium">Antes de mantener la decisión</h4>
+          <ul className="text-tf-meta mt-1 list-disc space-y-1 pl-5">
+            {datos.acciones.map((accion) => (
+              <li key={accion}>{accion}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <CambiosDelAnuncio cambios={anuncio} />
       {comparaciones.map((comparacion) => (
         <ComparacionVersiones

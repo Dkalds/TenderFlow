@@ -93,8 +93,8 @@ def _insert_adjudicacion(
 
 def _insert_lote(c: Any, licitacion_id: str, *, numero: str, importe: float) -> int:
     row = c.execute(
-        "INSERT INTO lotes (licitacion_id, numero, importe, fecha_extraccion) "
-        "VALUES (%s, %s, %s, %s) RETURNING id",
+        "INSERT INTO lotes (licitacion_id, numero, importe, importe_tipo, fecha_extraccion) "
+        "VALUES (%s, %s, %s, 'sin_iva', %s) RETURNING id",
         (licitacion_id, numero, importe, _EXTRACCION),
     ).fetchone()
     return int(row[0])

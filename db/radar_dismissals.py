@@ -284,6 +284,17 @@ def pospuestos_vencidos(*, desde_iso: str) -> list[PospuestoVencido]:
         ]
 
 
+def descartes_por_banda(organization_id: int) -> dict[str, int]:
+    """Decisiones permanentes con banda conocida, sin silencios ni aplazamientos."""
+    with connect_read() as c:
+        rows = c.execute(
+            "SELECT banda, count(*) FROM radar_dismissals WHERE organization_id = %s "
+            "AND accion IS NULL AND hasta IS NULL AND banda IS NOT NULL GROUP BY banda",
+            (organization_id,),
+        )
+        return {str(banda): int(n) for banda, n in rows.fetchall()}
+
+
 def descartes_con_desglose(organization_id: int, *, limit: int = 2000) -> list[str]:
     """Desgloses (JSON) de los descartes permanentes hechos desde la organización.
 

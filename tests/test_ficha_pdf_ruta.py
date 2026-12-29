@@ -116,6 +116,7 @@ def test_el_owner_baja_la_ficha_en_pdf(
     # Va a dirección: las fases con su nombre, no con el código de la base.
     texto = PdfReader(io.BytesIO(respuesta.content)).pages[0].extract_text()
     assert "Identificada" in texto and "Pendiente" in texto
+    assert "2026-12-01 a las 13:00" in texto
     assert "identified" not in texto and "pending" not in texto
 
 

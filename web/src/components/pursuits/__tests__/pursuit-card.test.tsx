@@ -68,7 +68,7 @@ describe("PursuitCard: la primera línea", () => {
     [-1, "Venció ayer"],
     [-5, "Venció hace 5 días"],
   ])("a %i días dice «%s»", (dias, texto) => {
-    expect(montar({ tender_deadline: dentroDe(dias) }).firstElementChild).toHaveTextContent(texto);
+    expect(montar({ tender_deadline: diaISOEnDias(dias) }).firstElementChild).toHaveTextContent(texto);
   });
 
   it("sin fecha límite lo dice", () => {

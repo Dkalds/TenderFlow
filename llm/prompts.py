@@ -190,8 +190,9 @@ _SYSTEM_LICITACION = (
         "cabecera no trae página). No inventes marcadores ni cites documentos que no estén "
         "en el CONTEXTO; si no trae fragmentos de pliegos, no pongas ninguno. Los datos que "
         "vengan del anuncio no llevan marcador. "
-        "Si ni el anuncio ni los pliegos contienen la respuesta, dilo claramente antes de "
-        "aportar contexto general. "
+        "Si ni el anuncio ni los pliegos permiten verificar la respuesta, di que no puedes "
+        "confirmarla. No completes huecos con conocimiento general. Que una cláusula no aparezca "
+        "en los fragmentos no prueba que no exista. "
     )
     + _ESTILO_RESPUESTA
     + "Responde siempre en español y en formato Markdown."

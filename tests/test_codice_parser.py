@@ -655,7 +655,16 @@ class TestParseLotes:
         assert lotes[0].titulo == "Lote informático"
         assert lotes[0].cpv == "72000000-5"
         assert lotes[0].importe == pytest.approx(10_000.0)
+        assert lotes[0].importe_tipo == "sin_iva"
         assert all(lote.licitacion_id == "LOTE-001" for lote in lotes)
+
+    def test_lote_con_solo_total_no_simula_base_sin_iva(self):
+        entry = self._get_entry(
+            _make_entry_with_lotes().replace("TaxExclusiveAmount", "TotalAmount")
+        )
+        lote = parse_lotes(entry, "LOTE-001")[0]
+        assert lote.importe is not None
+        assert lote.importe_tipo == "con_iva"
 
     def test_no_lotes_returns_empty_list(self):
         entry = self._get_entry(_make_sap_entry())

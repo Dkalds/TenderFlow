@@ -13,6 +13,19 @@ describe("pursuit presenters", () => {
     expect(daysUntil(new Date(Date.now() + 86_400_000).toISOString())).toBe("1 d para cierre");
   });
 
+  it("distingue un cierre de hoy de una fecha sin hora incluso al cambiar de día en Madrid", () => {
+    const ahora = Date.parse("2026-07-14T22:30:00Z");
+    expect(plazoVisual("2026-07-14T22:30:00Z", ahora)).toMatchObject({
+      dias: 0,
+      banda: "pasado",
+      texto: "Venció hoy",
+      hora: "00:30",
+    });
+    for (const valor of ["2026-07-15", "2026-07-15T00:00:00"]) {
+      expect(plazoVisual(valor, ahora)).toMatchObject({ dias: 0, texto: "Vence hoy", hora: null });
+    }
+  });
+
   it("cuenta días de calendario, como el Radar: un plazo de hoy por la tarde vence hoy", () => {
     // Redondeando las horas hacia arriba, a las 10:00 un cierre a las 14:00
     // salía «1 d» aquí y «0 d» en el Radar para la misma licitación.

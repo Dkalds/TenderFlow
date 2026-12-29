@@ -4,7 +4,9 @@
  * que con ella se va el resumen diario y ofrece desactivarla en su lugar.
  */
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { organizationKeys } from "@/lib/claves-raiz";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ReglaCard } from "@/app/(dashboard)/mi-watchlist/_components/regla-card";
 import { ReglasLista } from "@/app/(dashboard)/mi-watchlist/_components/reglas-lista";
@@ -119,6 +121,50 @@ describe("ReglaCard · qué filtra", () => {
     ]) {
       expect(screen.getByText(valor)).toBeInTheDocument();
     }
+  });
+
+  describe("ReglaCard · equipo", () => {
+    it("permite suscribirse al cierre próximo sin editar ni pausar la regla de otra persona", async () => {
+      const qc = new QueryClient();
+      qc.setQueryData(organizationKeys.all, [{ id: 7, role: "member", is_personal: false }]);
+      const rule: ApiRule = {
+        ...RULE,
+        visibility: "organization",
+        organization_id: 7,
+        equipo: {
+          propia: false,
+          suscrita: false,
+          solo_urgentes: false,
+          escalado: false,
+          responsable_id: 18,
+          responsable_nombre: "Ana",
+          soy_responsable: false,
+          ultimo_aviso: 12,
+          revisada: true,
+        },
+      };
+      const enviar = vi.fn().mockResolvedValue(new Response("{}"));
+      vi.stubGlobal("fetch", enviar);
+      try {
+        render(
+          <QueryClientProvider client={qc}>
+            <TooltipProvider>
+              <ReglaCard rule={rule} onUpdate={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />
+            </TooltipProvider>
+          </QueryClientProvider>,
+        );
+        expect(screen.getByText(/Responsable: Ana · Revisión confirmada/)).toBeInTheDocument();
+        expect(screen.queryByRole("switch")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Editar regla" })).toBeNull();
+        expect(enviar).not.toHaveBeenCalled();
+        fireEvent.click(await screen.findByRole("button", { name: "Solo urgentes" }));
+        await waitFor(() => expect(enviar).toHaveBeenCalledTimes(1));
+        expect(enviar.mock.calls[0][0]).toBe("/api/v1/watchlist/rules/42/equipo");
+        expect(JSON.parse(enviar.mock.calls[0][1].body)).toEqual({ accion: "urgentes", organization_id: 7 });
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
   });
 
   it("los avisos se pausan con un interruptor que dice su estado", () => {

@@ -24,7 +24,7 @@ from observability.logging import get_logger
 from services.analytics.lead_time import estimar_adjudicacion
 from services.organizations import ajustes_guardados, alcance_resuelto
 from services.pursuits_reglas import PursuitValidationError
-from shared.dates import a_fecha, hoy_peninsular
+from shared.dates import a_fecha, hoy_peninsular, plazo_presentacion
 from shared.dates import instante_utc as _parse_iso_datetime
 from shared.dto import (
     PROBABILIDADES_ETAPA_DEFAULT,
@@ -159,11 +159,11 @@ def _por_estado(rows: Sequence[Mapping[str, Any]], hoy: date) -> list[EstadoDelP
             sin_importe[estado] = sin_importe.get(estado, 0) + 1
         else:
             importe[estado] = importe.get(estado, 0.0) + float(valor)
-        plazo = a_fecha(row.get("tender_deadline"))
-        if estado not in _ESTADOS_CON_PLAZO or plazo is None or plazo < hoy:
+        plazo = plazo_presentacion(row.get("tender_deadline"), hoy=hoy)
+        if estado not in _ESTADOS_CON_PLAZO or plazo.fecha is None or plazo.vencido:
             continue
-        if estado not in cierre or plazo < cierre[estado]:
-            cierre[estado] = plazo
+        if estado not in cierre or plazo.fecha < cierre[estado]:
+            cierre[estado] = plazo.fecha
     return [
         EstadoDelPipeline(
             estado=estado,
@@ -250,8 +250,8 @@ def _valor_ponderado(
         if etapa not in PROBABILIDADES_ETAPA_DEFAULT:
             continue  # etapa terminal o desconocida: fuera del pipeline
         probabilidad = ajustes.probabilidad_de(etapa)
-        plazo = a_fecha(row.get("tender_deadline"))
-        if etapa in _ESTADOS_CON_PLAZO and plazo is not None and plazo < corte:
+        plazo = plazo_presentacion(row.get("tender_deadline"), hoy=corte)
+        if etapa in _ESTADOS_CON_PLAZO and plazo.vencido:
             plazo_vencido += 1
             continue
         usadas[etapa] = probabilidad
@@ -267,7 +267,7 @@ def _valor_ponderado(
         prevista = estimar_adjudicacion(
             row.get("tender_deadline"), stats.get(str(row.get("tender_organo") or ""))
         )
-        trimestre = _trimestre(prevista.fecha if prevista else row.get("tender_deadline"))
+        trimestre = _trimestre(prevista.fecha if prevista else plazo.fecha)
         if trimestre is not None:
             prevision[trimestre] = round(prevision.get(trimestre, 0.0) + aporte, 2)
 

@@ -120,6 +120,15 @@ class TestValidacionDeCitas:
         assert evento["sin_fuentes"] is True
         assert evento["sources"] == []
 
+    def test_no_se_emite_una_respuesta_de_pliego_sin_cita_exacta(self) -> None:
+        from services.rag.citas import SIN_RESPALDO, con_respaldo
+
+        for texto in ("Sin cita.", "Mal [doc:5 p.404]", "Mixta [doc:5 p.2] y [doc:99]"):
+            assert list(con_respaldo(iter([texto]), self.CHUNKS)) == [SIN_RESPALDO]
+        valida = "24 meses [doc:5 p.2]."
+        assert list(con_respaldo(iter([valida]), self.CHUNKS)) == [valida]
+        assert list(con_respaldo(iter([]), self.CHUNKS)) == []
+
     def test_el_evento_cuenta_las_inventadas(self) -> None:
         """Es la métrica que dice si el prompt funciona; después no se reconstruye."""
         from services.rag.citas import evento_sources

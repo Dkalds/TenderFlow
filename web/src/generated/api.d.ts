@@ -5398,7 +5398,8 @@ export interface paths {
          *     Cada tarjeta lleva universo, `n` y mínimo; por debajo del mínimo sale sin
          *     `valor` y con la `nota` que dice por qué, nunca con un número inventado.
          *     Con ventana, cada tarjeta trae además la del mismo periodo de hace un año
-         *     y la diferencia (`anterior`, `delta`).
+         *     y la diferencia (`anterior`, `delta`). Los datos de preventa, como los
+         *     costes de la oferta, solo se muestran con sesión personal.
          */
         get: operations["get_direccion_api_v1_pursuits_direccion_get"];
         put?: never;
@@ -5797,6 +5798,24 @@ export interface paths {
          *     que el cliente lo cargó.
          */
         post: operations["post_pursuit_kit_item_api_v1_pursuits__pursuit_id__kit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pursuits/{pursuit_id}/kit/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Revisar la oferta y su entrega */
+        get: operations["get_pursuit_control_api_v1_pursuits__pursuit_id__kit_control_get"];
+        /** Registrar revisión y esfuerzo de la oferta */
+        put: operations["put_pursuit_control_api_v1_pursuits__pursuit_id__kit_control_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6490,6 +6509,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/watchlist/rules/{rule_id}/equipo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Suscribirme o revisar los avisos de una regla compartida */
+        put: operations["put_equipo_api_v1_watchlist_rules__rule_id__equipo_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/watchlist/rules/{rule_id}/matches": {
         parameters: {
             query?: never;
@@ -6889,6 +6925,13 @@ export interface components {
             n_ofertas_recibidas?: number | null;
             /** Nif */
             nif?: string | null;
+            /** Nombre */
+            nombre: string;
+        };
+        /** AdjuntoRevision */
+        AdjuntoRevision: {
+            /** Id */
+            id: number;
             /** Nombre */
             nombre: string;
         };
@@ -7829,6 +7872,8 @@ export interface components {
          * @description Todo lo que cambió en el pliego y en el anuncio de un expediente.
          */
         CambiosPliego: {
+            /** Acciones */
+            acciones?: string[];
             /** Cambios Anuncio */
             cambios_anuncio?: components["schemas"]["CambioAnuncio"][];
             /** Comparaciones */
@@ -9047,6 +9092,31 @@ export interface components {
             /** Organo */
             organo: string;
         };
+        /** ControlOferta */
+        ControlOferta: {
+            /** Adjuntos */
+            adjuntos: components["schemas"]["AdjuntoRevision"][];
+            /** Avisos */
+            avisos: string[];
+            /** Bloqueos */
+            bloqueos: string[];
+            /** Coste Eur */
+            coste_eur: number | null;
+            /** Coste Real Eur */
+            coste_real_eur: number | null;
+            /** Historial */
+            historial: components["schemas"]["RevisionAnterior"][];
+            /** Horas */
+            horas: number | null;
+            /** Huella */
+            huella: string;
+            /** Revisar */
+            revisar: boolean;
+            /** Revision */
+            revision: number;
+            /** Vigente */
+            vigente: boolean;
+        };
         /**
          * CorteDireccion
          * @description Un corte entero: las filas con base y, aparte, las que no la tienen.
@@ -9402,6 +9472,7 @@ export interface components {
              * @default 0
              */
             pipeline_sin_importe: number;
+            preventa?: components["schemas"]["Preventa"] | null;
             /** Prevision Trimestral */
             prevision_trimestral?: {
                 [key: string]: number;
@@ -9415,6 +9486,8 @@ export interface components {
             /** Radar Ordena Bien */
             radar_ordena_bien?: boolean | null;
             radar_quality?: components["schemas"]["RadarQuality"] | null;
+            /** Recomendaciones */
+            recomendaciones?: string[];
             /**
              * Retiradas
              * @default 0
@@ -10338,6 +10411,30 @@ export interface components {
             ref: string;
             /** Titulo */
             titulo: string;
+        };
+        /**
+         * EquipoRegla
+         * @description La suscripción propia es privada; la responsabilidad y la revisión son del equipo.
+         */
+        EquipoRegla: {
+            /** Escalado */
+            escalado: boolean;
+            /** Propia */
+            propia: boolean;
+            /** Responsable Id */
+            responsable_id: number | null;
+            /** Responsable Nombre */
+            responsable_nombre: string | null;
+            /** Revisada */
+            revisada: boolean;
+            /** Solo Urgentes */
+            solo_urgentes: boolean;
+            /** Soy Responsable */
+            soy_responsable: boolean;
+            /** Suscrita */
+            suscrita: boolean;
+            /** Ultimo Aviso */
+            ultimo_aviso: number | null;
         };
         /**
          * ErrorDeValidacion
@@ -11339,6 +11436,35 @@ export interface components {
             /** Umbral */
             umbral: number;
         };
+        /** GuardarRevision */
+        GuardarRevision: {
+            /**
+             * Confirmar
+             * @default false
+             */
+            confirmar: boolean;
+            /** Coste Eur */
+            coste_eur?: number | string | null;
+            /** Coste Real Eur */
+            coste_real_eur?: number | string | null;
+            /** Excepcion */
+            excepcion?: string | null;
+            /**
+             * Firma
+             * @default false
+             */
+            firma: boolean;
+            /** Horas */
+            horas?: number | string | null;
+            /** Huella */
+            huella: string;
+            /** Justificante Id */
+            justificante_id?: number | null;
+            /** Oferta Id */
+            oferta_id?: number | null;
+            /** Revision */
+            revision: number;
+        };
         /**
          * GuionCriterio
          * @description Los puntos de un criterio de adjudicación.
@@ -11771,6 +11897,8 @@ export interface components {
             clave: string;
             /** Descripcion */
             descripcion?: string | null;
+            /** Huella */
+            huella: string;
             /**
              * Listo
              * @default false
@@ -11788,6 +11916,11 @@ export interface components {
             responsable_name?: string | null;
             /** Responsable User Id */
             responsable_user_id?: number | null;
+            /**
+             * Revisar
+             * @default false
+             */
+            revisar: boolean;
             /**
              * Sobre
              * @enum {string}
@@ -11895,6 +12028,8 @@ export interface components {
         KitItemBody: {
             /** Clave */
             clave: string;
+            /** Huella */
+            huella?: string | null;
             /** Listo */
             listo: boolean;
         };
@@ -12238,8 +12373,12 @@ export interface components {
             cpv?: string | null;
             /** Fecha Limite */
             fecha_limite?: string | null;
+            /** Id */
+            id?: number | null;
             /** Importe */
             importe?: number | null;
+            /** Importe Tipo */
+            importe_tipo?: ("sin_iva" | "con_iva" | "desconocido") | null;
             /** Numero */
             numero: string;
             /** Titulo */
@@ -14186,6 +14325,21 @@ export interface components {
             total: number;
         };
         /**
+         * ParticipacionRegla
+         * @description Acción personal, nunca en nombre de otro miembro. Solo avisos en la campana.
+         */
+        ParticipacionRegla: {
+            /**
+             * Accion
+             * @enum {string}
+             */
+            accion: "suscribir" | "urgentes" | "baja" | "asumir" | "soltar" | "revisar" | "escalar" | "no_escalar";
+            /** Organization Id */
+            organization_id: number;
+            /** Ultimo Aviso */
+            ultimo_aviso?: number | null;
+        };
+        /**
          * PasajePliego
          * @description El fragmento de pliego que casa con la consulta.
          */
@@ -14916,6 +15070,34 @@ export interface components {
             importe_eur?: number | null;
         };
         /**
+         * Preventa
+         * @description Trabajo acumulado en las oportunidades identificadas en el periodo.
+         */
+        Preventa: {
+            /** Con Coste */
+            con_coste: number;
+            /** Con Horas */
+            con_horas: number;
+            /** Con Margen */
+            con_margen: number;
+            /** Coste Eur */
+            coste_eur: number | null;
+            /** Decisiones */
+            decisiones: number;
+            /** Ganadas */
+            ganadas: number;
+            /** Horas */
+            horas: number | null;
+            /** Horas Hasta Decision */
+            horas_hasta_decision: number | null;
+            /** Margen Ejecucion Eur */
+            margen_ejecucion_eur: number | null;
+            /** Oportunidades */
+            oportunidades: number;
+            /** Saldo Eur */
+            saldo_eur: number | null;
+        };
+        /**
          * PreviewResult
          * @description Conteo de la regla más su serie de ruido (F5.5).
          *
@@ -14993,7 +15175,7 @@ export interface components {
         PriceScenariosResult: {
             /**
              * Base
-             * @default mixta
+             * @default sin_iva
              */
             base: string;
             /** Cohort */
@@ -16778,6 +16960,28 @@ export interface components {
             review_id: number;
             /** Status */
             status: string;
+        };
+        /** RevisionAnterior */
+        RevisionAnterior: {
+            /** Actor User Id */
+            actor_user_id: number | null;
+            /** Confirmada */
+            confirmada: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Excepcion */
+            excepcion: string | null;
+            /** Firma */
+            firma: boolean;
+            /** Justificante Id */
+            justificante_id: number | null;
+            /** Oferta Id */
+            oferta_id: number | null;
+            /** Revision */
+            revision: number;
         };
         /** RevisionDecision */
         RevisionDecision: {
@@ -19101,6 +19305,7 @@ export interface components {
             cpv?: string | null;
             /** Email */
             email: string | null;
+            equipo?: components["schemas"]["EquipoRegla"] | null;
             /**
              * Frequency
              * @default daily
@@ -34200,6 +34405,102 @@ export interface operations {
             };
         };
     };
+    get_pursuit_control_api_v1_pursuits__pursuit_id__kit_control_get: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                pursuit_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlOferta"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    put_pursuit_control_api_v1_pursuits__pursuit_id__kit_control_put: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                pursuit_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuardarRevision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlOferta"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     get_pursuit_documento_api_v1_pursuits__pursuit_id__kit_documentos__plantilla__get: {
         parameters: {
             query?: {
@@ -36224,6 +36525,54 @@ export interface operations {
             };
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOk"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    put_equipo_api_v1_watchlist_rules__rule_id__equipo_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                rule_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParticipacionRegla"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

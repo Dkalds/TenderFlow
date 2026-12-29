@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-28
 
-Revisión Alembic aplicada: `v221_mv_empresas_sin_duplicados`.
+Revisión Alembic aplicada: `v224_control_oferta`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -24,16 +24,16 @@ migración que los declara— y, por supuesto, cualquier dato.
 
 | Familia | Tablas | Columnas | Índices |
 |---|---:|---:|---:|
-| Licitaciones y fuente | 15 | 208 | 69 |
+| Licitaciones y fuente | 15 | 209 | 69 |
 | Documentos y pliegos | 6 | 71 | 11 |
 | Empresas y mercado | 5 | 31 | 10 |
-| Organizaciones y oportunidades | 18 | 179 | 37 |
+| Organizaciones y oportunidades | 19 | 193 | 37 |
 | Identidad, acceso y auditoría | 17 | 121 | 22 |
-| Seguimiento y notificaciones | 12 | 139 | 37 |
+| Seguimiento y notificaciones | 13 | 150 | 41 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 29 | 252 | 40 |
-| **Total** | **116** | **1113** | **250** |
+| **Total** | **118** | **1139** | **254** |
 
 ## Licitaciones y fuente
 
@@ -330,6 +330,7 @@ Claves: `PRIMARY KEY (id_anterior)`
 | `importe` | `double precision` | sí |
 | `fecha_limite` | `text` | sí |
 | `fecha_extraccion` | `text` | no |
+| `importe_tipo` | `text` | sí |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (licitacion_id, numero)`
 
@@ -855,6 +856,27 @@ Claves: `PRIMARY KEY (id)`
 
 Índices: `idx_pursuit_events_org_created`, `idx_pursuit_events_pursuit_created`, `uq_pursuit_events_idempotency` (único)
 
+### `pursuit_reviews`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `organization_id` | `integer` | no |
+| `pursuit_id` | `integer` | no |
+| `revision` | `integer` | no |
+| `actor_user_id` | `integer` | sí |
+| `created_at` | `timestamp with time zone` | no |
+| `huella` | `text` | no |
+| `confirmada` | `boolean` | no |
+| `firma` | `boolean` | no |
+| `excepcion` | `text` | sí |
+| `justificante_id` | `integer` | sí |
+| `oferta_id` | `integer` | sí |
+| `horas` | `numeric` | sí |
+| `coste_eur` | `numeric` | sí |
+| `coste_real_eur` | `numeric` | sí |
+
+Claves: `PRIMARY KEY (organization_id, pursuit_id, revision)`
+
 ### `pursuit_tasks`
 
 | Columna | Tipo | Nulo |
@@ -1348,6 +1370,25 @@ Claves: `PRIMARY KEY (id)`
 
 Índices: `idx_watchlist_items_organization`, `idx_watchlist_items_user_id`, `idx_wl_items_user`, `uq_watchlist_items_user_id` (único), `uq_watchlist_items_user_key` (único)
 
+### `watchlist_rule_members`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `rule_id` | `integer` | no |
+| `organization_id` | `integer` | no |
+| `user_id` | `integer` | no |
+| `suscrita_desde` | `timestamp with time zone` | no |
+| `solo_urgentes` | `boolean` | no |
+| `responsable` | `boolean` | no |
+| `revisada_hasta` | `bigint` | sí |
+| `escalado_desde` | `timestamp with time zone` | sí |
+| `escalar_el` | `timestamp with time zone` | sí |
+| `aviso_pendiente` | `bigint` | sí |
+
+Claves: `PRIMARY KEY (rule_id, user_id)`
+
+Índices: `idx_watchlist_rule_members_escalar`, `idx_watchlist_rule_members_usuario`, `uq_watchlist_rule_responsable` (único)
+
 ### `watchlist_rules`
 
 | Columna | Tipo | Nulo |
@@ -1378,10 +1419,11 @@ Claves: `PRIMARY KEY (id)`
 | `provincia` | `text` | sí |
 | `cierre_desde` | `date` | sí |
 | `cierre_hasta` | `date` | sí |
+| `ultimo_aviso_equipo` | `bigint` | sí |
 
 Claves: `PRIMARY KEY (id)`
 
-Índices: `idx_watchlist_rules_organization`, `idx_watchlist_rules_user_id`, `idx_wl_rules_active`, `idx_wl_rules_user`
+Índices: `idx_watchlist_rules_organization`, `idx_watchlist_rules_user_id`, `idx_wl_rules_active`, `idx_wl_rules_user`, `uq_watchlist_rules_tenant` (único)
 
 ### `webhook_deliveries`
 

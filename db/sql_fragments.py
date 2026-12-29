@@ -290,6 +290,10 @@ def round_sql(expr: str, ndigits: int) -> str:
     return f"CAST(ROUND(CAST({expr} AS numeric), {ndigits}) AS FLOAT)"
 
 
+#: Plazo común salvo que el lote publique uno propio. Alias: lotes lo, licitaciones l.
+PLAZO_EFECTIVO_SQL = "COALESCE(NULLIF(BTRIM(lo.fecha_limite), ''), l.fecha_limite)"
+
+
 # ── C1.1 / ADR-032: la base de comparación ──────────────────────────────────
 #
 # Bajó de ``services/sql_fragments.py`` (que lo reexporta) cuando la competencia
@@ -310,19 +314,29 @@ def round_sql(expr: str, ndigits: int) -> str:
 #: Excluye lo que se SABE que lleva IVA. Es la corrección disponible hoy: no
 #: recupera el histórico, pero deja de mezclar lo que ya está identificado.
 #: Aplicarlo no vacía nada, porque `desconocido` sigue entrando.
-SIN_IVA_CONOCIDO_SQL = "COALESCE(l.importe_tipo, 'desconocido') <> 'con_iva'"
+SIN_IVA_CONOCIDO_SQL = (
+    "(CASE WHEN a.lote_id IS NOT NULL THEN lo.importe_tipo = 'sin_iva' "
+    "ELSE COALESCE(l.importe_tipo, 'desconocido') <> 'con_iva' END)"
+)
 
 #: Solo filas con base sin IVA **declarada**. Es lo que hace verdad un
 #: `base: "sin_iva"` en la respuesta, y hoy devuelve poco: `importe_base_sin_iva`
 #: se puebla con la re-ingesta, no con la migración. Por eso es opt-in y el
 #: default declara `base: "mixta"` — decir "sin IVA" sobre una población mixta
 #: sería la misma mentira que el ítem vino a quitar, con otra etiqueta.
-BASE_DECLARADA_SQL = "l.importe_tipo = 'sin_iva' AND l.importe_base_sin_iva IS NOT NULL"
+BASE_DECLARADA_SQL = (
+    "(CASE WHEN a.lote_id IS NOT NULL THEN lo.importe_tipo = 'sin_iva' "
+    "ELSE l.importe_tipo = 'sin_iva' AND l.importe_base_sin_iva IS NOT NULL END)"
+)
 
 #: Presupuesto efectivo prefiriendo la base sin IVA cuando está declarada.
-#: El lote manda igual que antes: `lotes.importe` sale del mismo
-#: `TaxExclusiveAmount` del lote, así que ya es base sin IVA.
-BASE_COMPARABLE_SQL = "COALESCE(lo.importe, l.importe_base_sin_iva, l.importe)"
+#: Sin base acreditada del lote no se divide por el total del expediente.
+BASE_COMPARABLE_SQL = (
+    "CASE WHEN a.lote_id IS NOT NULL THEN "
+    "CASE WHEN lo.importe_tipo = 'sin_iva' THEN lo.importe END "
+    "WHEN l.importe_tipo IS NULL OR l.importe_tipo <> 'con_iva' "
+    "THEN COALESCE(l.importe_base_sin_iva, l.importe) END"
+)
 
 #: Filas cuyo ``importe`` es un presupuesto base contra el que medir una baja.
 #: TED no lo publica: su ``importe`` es el valor estimado (BT-27, con

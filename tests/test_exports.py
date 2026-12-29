@@ -131,6 +131,19 @@ def test_spreadsheet_exports_neutralize_formula_cells():
     assert workbook.active.cell(row=2, column=2).value.startswith("'=")
 
 
+def test_ics_solo_fija_una_hora_si_hay_instante_de_cierre():
+    contenido = _generate_ics(
+        [
+            {"uid": "lote-1", "dtstart": "2026-07-26T14:00:00+02:00"},
+            {"uid": "lote-2", "dtstart": "2026-07-26"},
+            {"uid": "sin-fecha", "dtstart": "ilegible"},
+        ]
+    )
+    assert "DTSTART:20260726T120000Z" in contenido
+    assert "DTSTART;VALUE=DATE:20260726" in contenido
+    assert "UID:sin-fecha" not in contenido
+
+
 def test_ics_url_rejects_newline_property_injection():
     content = _generate_ics(
         [

@@ -29,7 +29,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from db.events import agregados_pendientes, append_domain_event
-from db.repositories.watchlist_rules import filas_de_reglas_a_evaluar, marcar_regla_notificada
+from db.repositories.watchlist_rules import (
+    encolar_escalados,
+    filas_de_reglas_a_evaluar,
+    marcar_regla_notificada,
+)
 from observability import get_logger
 from scheduler.frecuencia_avisos import toca_avisar
 from services.watchlist_rules import WatchlistRule, matches_since
@@ -129,6 +133,7 @@ def check_rules_and_notify(*, tamano_pagina: int = _TAMANO_PAGINA) -> int:
             # reintenta.
             log.error("watchlist_rule_fallo", rule_id=row.get("id"), exc_info=True)
 
+    encolar_escalados([int(r["id"]) for r in rules if r.get("visibility") == "organization"])
     return alerted
 
 
@@ -210,6 +215,7 @@ def _emitir(row: JsonDict, rule: WatchlistRule, pagina: list[JsonDict]) -> None:
         _AGREGADO,
         {
             "rule_id": rule_id,
+            "regla_compartida": rule.visibility == "organization",
             "user_key": str(row["user_key"]),
             "nombre": rule.nombre,
             "keyword": rule.keyword,

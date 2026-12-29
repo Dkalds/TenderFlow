@@ -280,8 +280,8 @@ def test_procedimiento_tramitacion_y_peso_precio_llegan_en_agregado_y_por_lote(d
             " '1', '2', 0.0)"
         )
         lote_adj = c.execute(
-            "INSERT INTO lotes (licitacion_id, numero, cpv, importe, fecha_extraccion) "
-            "VALUES ('ADJ-PROC', '1', '72000000', 100000, CURRENT_TIMESTAMP) RETURNING id"
+            "INSERT INTO lotes (licitacion_id, numero, cpv, importe, importe_tipo, fecha_extraccion) "
+            "VALUES ('ADJ-PROC', '1', '72000000', 100000, 'sin_iva', CURRENT_TIMESTAMP) RETURNING id"
         ).fetchone()
         assert lote_adj is not None
         c.execute(
@@ -300,8 +300,8 @@ def test_procedimiento_tramitacion_y_peso_precio_llegan_en_agregado_y_por_lote(d
             " '2', '1', 60.5)"
         )
         c.execute(
-            "INSERT INTO lotes (licitacion_id, numero, cpv, importe, fecha_extraccion) "
-            "VALUES ('ABI-PROC', '1', '72000000', 200000, CURRENT_TIMESTAMP)"
+            "INSERT INTO lotes (licitacion_id, numero, cpv, importe, importe_tipo, fecha_extraccion) "
+            "VALUES ('ABI-PROC', '1', '72000000', 200000, 'sin_iva', CURRENT_TIMESTAMP)"
         )
 
     for por_lote in (False, True):

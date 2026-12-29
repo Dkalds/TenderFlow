@@ -16,7 +16,7 @@ from typing import Any, Self
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from api.concurrency import run_cpu, run_db
 from api.routes.dual_auth import require_any_auth
@@ -26,7 +26,12 @@ from db.audit import log_event
 from db.email_supresion import levantar
 from db.idempotency import cached_response, store_response
 from db.idempotency import scope as idem_scope
-from db.repositories.watchlist_rules import list_rules_rows, set_rule_email
+from db.repositories.watchlist_rules import (
+    AccionEquipo,
+    list_rules_rows,
+    participar_en_regla,
+    set_rule_email,
+)
 from observability.logging import get_logger
 from services.organizations import claim_legacy_scope
 from services.watchlist_rules import (
@@ -58,6 +63,7 @@ from shared.dto import (
     WatchlistRuleMatchesResult,
 )
 from shared.identity import Principal
+from shared.tenant_context import organizacion_de_la_credencial
 
 log = get_logger(__name__)
 
@@ -154,6 +160,20 @@ class WatchlistRuleBody(BaseModel):
         return WatchlistRule(**self.model_dump())
 
 
+class EquipoRegla(BaseModel):
+    """La suscripción propia es privada; la responsabilidad y la revisión son del equipo."""
+
+    propia: bool
+    suscrita: bool
+    solo_urgentes: bool
+    escalado: bool
+    responsable_id: int | None
+    responsable_nombre: str | None
+    soy_responsable: bool
+    ultimo_aviso: int | None
+    revisada: bool
+
+
 class WatchlistRuleOut(WatchlistRule):
     """Regla devuelta al cliente, enriquecida con el conteo real de matches.
 
@@ -170,7 +190,8 @@ class WatchlistRuleOut(WatchlistRule):
     # tope, y la UI lo pinta como «999+». El exacto vive en el detalle
     # (``/{rule_id}/matches``), que se pide de una regla cada vez.
     match_count: int
-    email: str | None  # email de entrega, si lo tiene
+    email: str | None  # Solo se devuelve al titular.
+    equipo: EquipoRegla | None = None
 
 
 class WatchlistRulesResult(BaseModel):
@@ -215,7 +236,24 @@ def _rules_with_counts(user_id: int, organization_id: int) -> list[WatchlistRule
     # ``statement_timeout`` para todo el conjunto.
     counts = count_matches_bounded(rules)
     return [
-        WatchlistRuleOut(**rule.model_dump(), match_count=count, email=r.get("email"))
+        WatchlistRuleOut(
+            **rule.model_dump(),
+            match_count=count,
+            email=r.get("email") if r.get("propia") else None,
+            equipo=EquipoRegla(
+                propia=bool(r.get("propia")),
+                suscrita=bool(r.get("suscrita") and not r.get("propia")),
+                solo_urgentes=bool(r.get("solo_urgentes")),
+                escalado=bool(r.get("escalado")),
+                responsable_id=r.get("responsable_id"),
+                responsable_nombre=r.get("responsable_nombre"),
+                soy_responsable=r.get("responsable_id") == user_id,
+                ultimo_aviso=r.get("ultimo_aviso_equipo"),
+                revisada=bool(r.get("revisada")),
+            )
+            if rule.visibility == "organization"
+            else None,
+        )
         for rule, count, r in zip(rules, counts, rows_raw, strict=True)
     ]
 
@@ -322,6 +360,39 @@ async def put_rule(
     ok = await run_db(_update)
     if not ok:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Regla no encontrada.")
+    return StatusOk(status="ok")
+
+
+class ParticipacionRegla(BaseModel):
+    """Acción personal, nunca en nombre de otro miembro. Solo avisos en la campana."""
+
+    model_config = ConfigDict(extra="forbid")
+    organization_id: int = Field(ge=1)
+    accion: AccionEquipo
+    ultimo_aviso: int | None = Field(default=None, ge=1)
+
+
+@router.put("/{rule_id}/equipo", summary="Suscribirme o revisar los avisos de una regla compartida")
+async def put_equipo(
+    rule_id: int,
+    body: ParticipacionRegla,
+    ctx: Principal = Depends(require_any_auth),
+) -> StatusOk:
+    ctx = await resolve_organization_ctx(ctx, body.organization_id, write=True)
+    if organizacion_de_la_credencial() is not None:
+        raise HTTPException(status_code=403, detail="Usa una credencial personal.")
+    resultado = await run_db(
+        participar_en_regla,
+        _user_id(ctx),
+        ctx["organization_id"],
+        rule_id,
+        body.accion,
+        body.ultimo_aviso,
+    )
+    if resultado == "ausente":
+        raise HTTPException(status_code=404, detail="Regla compartida no encontrada.")
+    if resultado == "conflicto":
+        raise HTTPException(status_code=409, detail="Actualiza la regla y revisa su responsable.")
     return StatusOk(status="ok")
 
 

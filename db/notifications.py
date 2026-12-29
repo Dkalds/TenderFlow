@@ -289,6 +289,100 @@ def insert_user_notifications(
         return int(cur.rowcount)
 
 
+def insertar_avisos_equipo(
+    *,
+    rule_id: int,
+    organization_id: int,
+    titular: int,
+    evento: int,
+    created_at: str,
+    titulo: str,
+    filas: Sequence[tuple[str, str]],
+    urgentes: list[str],
+) -> int:
+    """Una pasada para todos los suscriptores; la baja bloquea la misma regla.
+
+    El instante del alta excluye avisos que ya estaban en cola al suscribirse.
+    El titular tiene su propia entrega, incluso cuando asume la revisión.
+    """
+    with connect() as c:
+        regla = c.execute(
+            "UPDATE watchlist_rules SET ultimo_aviso_equipo = GREATEST(ultimo_aviso_equipo, %s) "
+            f"WHERE id = %s AND organization_id = %s AND {_IDENT_ID} "
+            "AND active = 1 AND visibility = 'organization' RETURNING id",
+            (evento, rule_id, organization_id, titular, titular),
+        ).fetchone()
+        if not regla:
+            return 0
+        # El primer aviso que realmente recibió abre el plazo. Los siguientes no lo aplazan.
+        fila = c.execute(
+            "WITH nuevas AS (INSERT INTO user_notifications "
+            "(user_id, created_at, type, title, body, licitacion_id, rule_id, organization_id) "
+            "SELECT s.user_id, %s, 'rule_match', "
+            "CASE WHEN f.id = ANY(%s::text[]) THEN 'Cierre próximo · ' ELSE '' END || %s, "
+            "f.body, f.id, s.rule_id, s.organization_id "
+            "FROM watchlist_rule_members s JOIN organization_memberships m "
+            "ON m.organization_id = s.organization_id AND m.user_id = s.user_id "
+            "CROSS JOIN unnest(%s::text[], %s::text[]) AS f(id, body) "
+            "WHERE s.rule_id = %s AND s.organization_id = %s AND s.user_id <> %s "
+            "AND s.suscrita_desde <= %s::timestamptz AND m.status = 'active' "
+            "AND (NOT s.solo_urgentes OR f.id = ANY(%s::text[])) "
+            "ON CONFLICT (user_id, licitacion_id, type) WHERE user_id IS NOT NULL DO NOTHING "
+            "RETURNING id, user_id), plazos AS ("
+            "UPDATE watchlist_rule_members s SET aviso_pendiente = primera.id, "
+            "escalar_el = now() + interval '24 hours' "
+            "FROM (SELECT user_id, min(id) AS id FROM nuevas GROUP BY user_id) primera "
+            "WHERE s.user_id = primera.user_id AND s.rule_id = %s AND s.organization_id = %s "
+            "AND s.aviso_pendiente IS NULL AND s.escalado_desde <= %s::timestamptz) "
+            "SELECT count(*) FROM nuevas",
+            (
+                created_at,
+                urgentes,
+                titulo,
+                [i for i, _ in filas],
+                [body for _, body in filas],
+                rule_id,
+                organization_id,
+                titular,
+                created_at,
+                urgentes,
+                rule_id,
+                organization_id,
+                created_at,
+            ),
+        ).fetchone()
+        return int(fila[0]) if fila else 0
+
+
+def insertar_escalado(rule_id: int, organization_id: int, titular: int, aviso: int) -> int:
+    """La revisión y la baja invalidan el aviso pendiente incluso si ya está en el outbox."""
+    with connect() as c:
+        regla = c.execute(
+            "SELECT id FROM watchlist_rules "
+            f"WHERE id = %s AND organization_id = %s AND {_IDENT_ID} "
+            "AND active = 1 AND visibility = 'organization' FOR UPDATE",
+            (rule_id, organization_id, titular, titular),
+        ).fetchone()
+        if not regla:
+            return 0
+        cur = c.execute(
+            "INSERT INTO user_notifications "
+            "(user_id, created_at, type, title, body, licitacion_id, rule_id, organization_id) "
+            "SELECT n.user_id, %s, 'rule_sin_revision', '24 h sin confirmar la revisión', "
+            "n.title, n.licitacion_id, n.rule_id, n.organization_id "
+            "FROM watchlist_rule_members s JOIN user_notifications n "
+            "ON n.id = s.aviso_pendiente AND n.user_id = s.user_id "
+            "AND n.organization_id = s.organization_id AND n.rule_id = s.rule_id "
+            "JOIN organization_memberships m ON m.user_id = s.user_id "
+            "AND m.organization_id = s.organization_id AND m.status = 'active' "
+            "WHERE s.rule_id = %s AND s.organization_id = %s AND s.aviso_pendiente = %s "
+            "AND s.escalado_desde IS NOT NULL AND s.escalar_el IS NULL AND n.type = 'rule_match' "
+            "ON CONFLICT (user_id, licitacion_id, type) WHERE user_id IS NOT NULL DO NOTHING",
+            (now_utc_iso(), rule_id, organization_id, aviso),
+        )
+        return int(cur.rowcount)
+
+
 #: Filtro de lectura de «Ver todas» en la campana. Cerrado: el predicado SQL de
 #: cada valor está escrito aquí y no se compone desde lo que llega por la query.
 EstadoLectura = Literal["todas", "sin_leer", "leidas"]
