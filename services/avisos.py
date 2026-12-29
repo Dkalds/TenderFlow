@@ -22,8 +22,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, Final, Literal, TypedDict, get_args
 
+from shared.dates import instante_de_plazo, plazo_presentacion
 from shared.numeric import FLOAT_REL_TOL_HISTORIAL, formatear_euros, values_equal
 
 __all__ = [
@@ -34,6 +36,7 @@ __all__ = [
     "clasificar_cambio",
     "etiqueta_de",
     "rellena_un_hueco",
+    "texto_plazo",
 ]
 
 #: Vocabulario cerrado de avisos. Los cuatro primeros son los que F5.3 nombra;
@@ -103,6 +106,36 @@ def _fecha_corta(iso: object) -> str:
     return f"{partes[2]}/{partes[1]}/{partes[0]}" if len(partes) == 3 else texto
 
 
+def texto_plazo(fecha: date, hora: str | None, *, corta: bool = False) -> str:
+    dia = _fecha_corta(fecha) if corta else fecha.isoformat()
+    return f"{dia} a las {hora} (hora peninsular)" if hora else dia
+
+
+def _cambio_plazo(antes: object, despues: object) -> Aviso | None:
+    # Solo importa lo publicado, no si hoy sigue abierto.
+    viejo = plazo_presentacion(antes, hoy=date.min)
+    nuevo = plazo_presentacion(despues, hoy=date.min)
+    if not viejo.fecha or not nuevo.fecha:
+        return None
+    anterior = texto_plazo(viejo.fecha, viejo.hora, corta=True)
+    actual = texto_plazo(nuevo.fecha, nuevo.hora, corta=True)
+    if viejo.fecha != nuevo.fecha:
+        ampliado = nuevo.fecha > viejo.fecha
+    else:
+        inicio, fin = instante_de_plazo(antes), instante_de_plazo(despues)
+        if inicio == fin:
+            return None
+        if inicio is None or fin is None:
+            # Publicar o retirar la hora no dice en qué sentido se movió el plazo.
+            return Aviso("cambio", f"Plazo actualizado: {actual}", f"Antes: {anterior}.")
+        ampliado = fin > inicio
+    return Aviso(
+        "plazo_ampliado" if ampliado else "plazo_acortado",
+        f"Plazo {'ampliado' if ampliado else 'acortado'} al {actual}",
+        f"Antes cerraba el {anterior}.",
+    )
+
+
 #: Campos que una fuente empieza a dar cuando su conector aprende a leerlos.
 _CAMPOS_DE_RELLENO = frozenset(
     {"descripcion", "fecha_inicio", "fecha_fin", "duracion_valor", "duracion_unidad"}
@@ -147,21 +180,8 @@ def clasificar_cambio(
     if "desiert" in resultado and "desiert" not in str(anterior.get("resultado") or "").lower():
         return Aviso("desierto", "Declarado desierto", "El órgano no adjudicó a nadie.")
 
-    limite_viejo = str(anterior.get("fecha_limite") or "")[:10]
-    limite_nuevo = str(actual.get("fecha_limite") or "")[:10]
-    if limite_nuevo and limite_viejo and limite_nuevo != limite_viejo:
-        # Comparación lexicográfica: son ISO, así que ordena como la fecha.
-        if limite_nuevo > limite_viejo:
-            return Aviso(
-                "plazo_ampliado",
-                f"Plazo ampliado al {_fecha_corta(limite_nuevo)}",
-                f"Antes cerraba el {_fecha_corta(limite_viejo)}.",
-            )
-        return Aviso(
-            "plazo_acortado",
-            f"Plazo acortado al {_fecha_corta(limite_nuevo)}",
-            f"Antes cerraba el {_fecha_corta(limite_viejo)}.",
-        )
+    if aviso := _cambio_plazo(anterior.get("fecha_limite"), actual.get("fecha_limite")):
+        return aviso
 
     importe_viejo = anterior.get("importe")
     importe_nuevo = actual.get("importe")

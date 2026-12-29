@@ -17,18 +17,24 @@ import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import type { Schemas } from "@/lib/api-types";
 import { foldText } from "@/lib/utils";
 import { esDeLaComunidad } from "./watchlist-rule-options";
-import type { ProvinciaDeFiltro, RuleBody, RuleFormState } from "./watchlist-rule-types";
+import type { ApiRule, ProvinciaDeFiltro, RuleBody, RuleFormState } from "./watchlist-rule-types";
 
 export type PreviewRegla = Schemas["PreviewResult"];
 
 const PREVIEW_URL = "/api/v1/watchlist/rules/preview";
 
-export function usePreviewRegla() {
+export function usePreviewRegla(organizationId?: number | null, rule?: ApiRule) {
+  const url = rule ? `${PREVIEW_URL}?comparar_regla_id=${rule.id}` : PREVIEW_URL;
   return useMutation({
     // El fallo lo pinta en línea quien llama (alta y edición): sin esto salía
     // además el toast global, dos avisos para un fallo (D6).
     meta: META_ERROR_EN_LINEA,
-    mutationFn: (body: RuleBody) => apiMutate<PreviewRegla>("POST", PREVIEW_URL, body),
+    mutationFn: (body: RuleBody) =>
+      apiMutate<PreviewRegla>("POST", url, {
+        ...body,
+        organization_id: organizationId ?? undefined,
+        visibility: rule?.visibility,
+      }),
   });
 }
 

@@ -6,7 +6,7 @@ tags: [status, generado]
 
 <!-- generado por scripts/gen_status.py — no editar a mano -->
 
-Generado: 2026-12-28
+Generado: 2026-12-29
 
 ## Workflows de GitHub Actions: qué corre cuándo
 
@@ -101,9 +101,9 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 ## Superficie de la API
 
-**342 endpoints** expuestos.
+**343 endpoints** expuestos.
 
-Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada uno con su motivo: **61** (`scripts/check_api_surface.py`).
+Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada uno con su motivo: **62** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -368,6 +368,7 @@ Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada u
 | POST | `/api/v1/pursuits/cartera/{cartera_id}/renovacion` |
 | GET | `/api/v1/pursuits/direccion` |
 | GET | `/api/v1/pursuits/direccion/carga` |
+| PUT | `/api/v1/pursuits/direccion/carga` |
 | GET | `/api/v1/pursuits/metrics` |
 | GET | `/api/v1/pursuits/mi-baja` |
 | GET | `/api/v1/pursuits/tasks/agenda` |

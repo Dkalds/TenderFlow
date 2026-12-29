@@ -30,6 +30,8 @@ vi.mock("@/hooks/use-pursuits", async (importOriginal) => ({
 }));
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 7,
+  useRolActivo: () => "owner",
+  usePuedeEscribir: () => true,
   useOrganizationMembers: vi.fn(() => ({ data: [] })),
 }));
 vi.mock("@/hooks/use-etiquetas", () => ({
@@ -44,6 +46,7 @@ vi.mock("@/lib/export", () => ({ triggerDownload: vi.fn() }));
 vi.mock("@/components/pursuits/pursuit-presenters", () => ({
   PursuitLoteBadge: () => null,
   loteEtiqueta: () => null,
+  plazoVisual: () => null,
 }));
 vi.mock("@/components/pursuits/checklist-go-no-go", () => ({ ChecklistGoNoGo: () => <p>contraste</p> }));
 vi.mock("@/components/pursuits/adjudicacion-detectada", () => ({ AdjudicacionDetectada: () => null }));

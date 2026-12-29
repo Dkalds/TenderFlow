@@ -6,8 +6,7 @@ import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 
 /**
  * Paridad del prefetch del Radar con sus hooks: misma clave, misma ruta y el
- * mismo valor cacheado (los descartes se cachean como `ids`, no como la
- * respuesta entera). Si divergen, el servidor paga la petición y el cliente la
+ * mismo valor cacheado. Si divergen, el servidor paga la petición y el cliente la
  * repite — o peor, el hook lee una forma que no espera.
  */
 
@@ -15,7 +14,10 @@ import { useRadarDismissals } from "@/hooks/use-radar";
 import { useRadarProximas } from "../../_hooks/use-radar-proximas";
 import { consultasRadar } from "../prefetch";
 
-vi.mock("@/hooks/use-organization", () => ({ useActiveOrganizationId: () => null }));
+vi.mock("@/hooks/use-organization", () => ({
+  useActiveOrganizationId: () => 8,
+  organizacionResuelta: () => true,
+}));
 
 afterEach(() => {
   cleanup();
@@ -47,6 +49,8 @@ describe("prefetch del Radar", () => {
     await waitFor(() => expect(client.isFetching()).toBe(0));
 
     const pedidas = fetchMock.mock.calls.map((call) => callUrl(call));
+    expect(pedidas).toContain("/api/v1/radar/dismissals?organization_id=8");
+    expect(consultasRadar().some((c) => c.path.includes("dismissals"))).toBe(false);
     for (const consulta of consultasRadar()) {
       expect(pedidas).toContain(consulta.path);
       const cuerpo = cuerpoDe(consulta.path);

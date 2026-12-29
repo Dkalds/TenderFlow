@@ -14,7 +14,7 @@ import type { RadarTender } from "@/hooks/use-radar";
  * Las filas entran aquí por su `role="button"`: su Intro lo resuelve el
  * `onKeyDown` de la fila, que sí sabe sobre qué índice está actuando.
  */
-const CONTROLES_CON_INTRO_PROPIO = 'a, button, select, [role="button"]';
+const CONTROLES_CON_INTRO_PROPIO = 'a, button, select, summary, [role="button"]';
 
 /**
  * Teclado de la consola: J/K (o flechas) recorren, S sigue, X descarta, ⏎ abre.

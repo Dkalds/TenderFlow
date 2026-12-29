@@ -44,6 +44,7 @@ const REFERENCIA_SIMULADOR: SimulacionPrecio = {
   formula_tipo: "proporcional_inversa",
   puntos_precio: 45,
   puntos_precio_origen: "pliego",
+  peso_de_ted: false,
   temeridad_sobre_media: false,
   escenarios: [
     { baja: 0.05, puntos: 9, temeraria: false },

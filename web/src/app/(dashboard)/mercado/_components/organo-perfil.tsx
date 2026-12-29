@@ -28,6 +28,7 @@ import { useCuentaDeOrgano } from "@/hooks/use-seguir-cuenta";
 import { usePuedeEscribir } from "@/hooks/use-organization";
 import { useScopedHref } from "@/lib/filters";
 import { cn, EMPTY, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
+import { SenalesOrgano } from "@/components/senales-organo";
 
 import type { OrganoDetailResponse } from "../_hooks/use-organos-view";
 import { AdjudicatariosCuota, CuandoPublica, MejorPuntuadas } from "./organo-perfil-secciones";
@@ -135,6 +136,7 @@ export function OrganoPerfil({
                   hint="Mediana, de la publicación a la adjudicación"
                 />
               </StatStrip>
+              <SenalesOrgano kpis={kpis} />
               <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1">
                 <EnlaceIr href={scopedHref(`/detalle?q=${encodeURIComponent(organo)}`)}>
                   Ver sus {formatNumber(kpis.total_licitaciones)} licitaciones

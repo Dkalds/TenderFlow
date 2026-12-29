@@ -199,6 +199,25 @@ def _vigente_sql() -> str:
     return f"({limite} >= {hoy} OR ({limite} IS NULL AND l.fecha_pub_d >= current_date - 90))"
 
 
+def _plazo_cerca_sql(dias: int) -> str:
+    limite = columna_nucleo_sql("fecha_limite")
+    hasta = f"current_date + {dias}"
+    if columna_nucleo("fecha_limite") != "fecha_limite_ts":
+        hasta = f"to_char({hasta}, 'YYYY-MM-DD')"
+    return f"({limite} < {hasta})"
+
+
+def _toca_comprobar_sql(marca: str) -> str:
+    """Cadencia mínima; la frecuencia real la determina el ciclo del conector."""
+    return (
+        f"({marca} IS NULL OR {marca} <= now() - CASE "
+        f"WHEN l.estado IS DISTINCT FROM 'PUB' OR NOT {_vigente_sql()} THEN interval '72 hours' "
+        f"WHEN {_plazo_cerca_sql(4)} THEN interval '4 hours' "
+        f"WHEN {_plazo_cerca_sql(8)} THEN interval '12 hours' "
+        "ELSE interval '24 hours' END)"
+    )
+
+
 #: Prefijo que ``fetch_and_extract`` pone a todo fallo de *descarga*; un fallo
 #: de extracción no lo lleva.
 _FALLO_DE_DESCARGA = "descarga fallida:"
@@ -382,6 +401,7 @@ class DocumentoPendiente(TypedDict):
     size_bytes: int | None
     source_hash: str | None
     blob_key: str | None
+    sha256_previo: NotRequired[str]
 
 
 class PaginaDocumento(TypedDict):
@@ -407,6 +427,8 @@ class PaginaConCita(TypedDict):
     tipo: str
     filename: str | None
     uri: str
+    comprobado_at: NotRequired[str | None]
+    retirado_at: NotRequired[str | None]
 
 
 class ChunkPliego(TypedDict):
@@ -486,6 +508,8 @@ class DocumentoMeta(TypedDict):
     rechazado: bool
     #: Cuándo la fuente dejó de listarlo (ISO UTC), o ``None`` si sigue vigente.
     retirado_at: str | None
+    comprobado_at: NotRequired[str | None]
+    listado_comprobado_at: NotRequired[str | None]
     fragmentos: NotRequired[int]
     vectores: NotRequired[int]
 
@@ -896,6 +920,8 @@ class DocumentosRepository:
                 licitacion_id, refs, existentes, ahora, origen, lista_completa=lista_completa
             )
             _escribir_planes(c, [plan])
+            if lista_completa:
+                self._marcar_listados(c, [licitacion_id])
         _log_plan(licitacion_id, len(refs), plan)
         return len(refs)
 
@@ -904,6 +930,7 @@ class DocumentosRepository:
         docs_por_lic: dict[str, list[DocumentoReferencia]],
         *,
         origen: Origen | None = None,
+        lista_completa: bool = False,
     ) -> dict[str, Exception]:
         """:meth:`upsert_meta` para varias licitaciones con una conexión.
 
@@ -938,7 +965,9 @@ class DocumentosRepository:
             planes: dict[str, _PlanDocumentos] = {}
             for lic, refs in pendientes.items():
                 try:
-                    planes[lic] = _planificar_documentos(lic, refs, existentes[lic], ahora, origen)
+                    planes[lic] = _planificar_documentos(
+                        lic, refs, existentes[lic], ahora, origen, lista_completa=lista_completa
+                    )
                 except Exception as exc:
                     log.warning("documentos_upsert_plan_fallido", licitacion_id=lic, exc_info=True)
                     fallos[lic] = exc
@@ -966,10 +995,75 @@ class DocumentosRepository:
                         c.execute("RELEASE SAVEPOINT documentos_uno")
             else:
                 c.execute("RELEASE SAVEPOINT documentos_lote")
+            if lista_completa or origen == "andalucia":
+                self._marcar_listados(c, list(planes))
 
         for lic, plan in planes.items():
             _log_plan(lic, len(pendientes[lic]), plan)
         return fallos
+
+    @staticmethod
+    def _marcar_listados(c: _PgConnAdapter, ids: list[str]) -> None:
+        c.execute(
+            "UPDATE licitaciones SET documentos_comprobado_at = clock_timestamp() "
+            "WHERE id_externo = ANY(%s)",
+            (ids,),
+        )
+
+    def navarra_para_revalidar(
+        self, *, limit: int, licitaciones: Sequence[str] | None = None
+    ) -> list[DocumentoPendiente]:
+        """Máximo ocho binarios por ciclo, sin actas, cerrados ni retirados."""
+        if limit <= 0:
+            return []
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT d.id, d.licitacion_id, d.tipo, d.uri, d.filename, d.content_type, "
+                "d.size_bytes, d.source_hash, d.blob_key, d.sha256 AS sha256_previo "
+                "FROM documentos d JOIN licitaciones l ON l.id_externo = d.licitacion_id "
+                "WHERE d.origen = 'navarra' AND d.retirado_at IS NULL AND d.tipo <> 'acta' "
+                "AND d.sha256 IS NOT NULL AND d.status IN ('extracted', 'sin_texto', 'unsupported') "
+                "AND (%s OR d.licitacion_id = ANY(%s)) AND l.estado = 'PUB' "
+                f"AND {_vigente_sql()} AND {_toca_comprobar_sql('d.comprobado_at')} "
+                f"ORDER BY {_plazo_cerca_sql(4)} DESC NULLS LAST, d.comprobado_at NULLS FIRST, "
+                "d.id LIMIT %s",
+                (licitaciones is None, list(licitaciones or ()), min(limit, 8)),
+            )
+            return typed_rows(DocumentoPendiente, rows_to_dicts(cur))
+
+    def comprobar_navarra(self, documento_id: int, previo: str, actual: str) -> int | None:
+        """CAS: una lectura concurrente no puede retirar dos veces la misma versión."""
+        with connect() as c:
+            if previo == actual:
+                fila = c.execute(
+                    "UPDATE documentos SET comprobado_at = now() WHERE id = %s AND sha256 = %s "
+                    "AND retirado_at IS NULL AND origen = 'navarra' RETURNING id",
+                    (documento_id, previo),
+                ).fetchone()
+                return documento_id if fila else None
+            # Los UNIQUE de URI y de identidad incluyen las bajas. El fragmento
+            # no viaja al servidor; se conservan id, páginas, chunks y blob anteriores.
+            fila = c.execute(
+                "SELECT licitacion_id, tipo, uri, filename, source_hash FROM documentos "
+                "WHERE id = %s AND sha256 = %s AND retirado_at IS NULL "
+                "AND origen = 'navarra' FOR UPDATE",
+                (documento_id, previo),
+            ).fetchone()
+            if not fila:
+                return None
+            c.execute(
+                "UPDATE documentos SET retirado_at = now(), uri = uri || '#tf-version-' || id, "
+                "source_hash = source_hash || '#tf-version-' || id WHERE id = %s",
+                (documento_id,),
+            )
+            nueva = c.execute(
+                "INSERT INTO documentos (licitacion_id, tipo, uri, filename, source_hash, origen, "
+                "comprobado_at, sha256) VALUES (%s, %s, %s, %s, %s, 'navarra', now(), %s) "
+                "RETURNING id",
+                (*fila, actual),
+            ).fetchone()
+            assert nueva is not None
+            return int(nueva[0])
 
     def revivir_descargas_fallidas(self) -> int:
         """Devuelve a ``pending`` las descargas fallidas a las que les toca otro intento.
@@ -1194,6 +1288,10 @@ class DocumentosRepository:
         sql = (
             "SELECT d.id, d.tipo, d.uri, d.filename, d.content_type, d.size_bytes, "
             f"d.status, d.created_at, {_sin_publicar_sql()} AS sin_publicar, "
+            "to_char(l.documentos_comprobado_at AT TIME ZONE 'UTC', "
+            '\'YYYY-MM-DD"T"HH24:MI:SS"Z"\') AS listado_comprobado_at, '
+            "to_char(d.comprobado_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') "
+            "AS comprobado_at, "
             "(d.status = 'error' AND strpos(d.error_detail, %s) > 0) IS TRUE AS rechazado, "
             "to_char(d.retirado_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') "
             f"AS retirado_at {columnas} "
@@ -1251,10 +1349,8 @@ class DocumentosRepository:
         ella, y la pareja puede ser una agregada navarra o riojana, que llegan
         sin documentos. Solo ``PUB``: un anuncio previo no tiene pliegos.
 
-        shortcut: con un adjunto ya escrito la fila deja de ser candidata, así
-        que lo que el portal cuelgue después (el pliego tras el DEUC, una
-        rectificación) no llega; releer las publicadas hace poco, como
-        :meth:`pscp_para_documentos`, cuando se mida cuántas lo necesitan.
+        También vuelven las que solo tienen anexos o pliegos del portal:
+        pueden publicar el PCAP después del DEUC o rectificarlo.
 
         Unas decenas de filas sobre ``idx_lic_fuente``; la pareja es a lo sumo
         una (``licitacion_id`` es la clave de ``licitaciones_duplicados``).
@@ -1262,19 +1358,23 @@ class DocumentosRepository:
         with connect_read() as c:
             cur = c.execute(
                 "SELECT l.id_externo, l.url, COALESCE(x.canonical_id, l.id_externo) AS destino, "
-                "(SELECT c.url FROM licitaciones c WHERE c.id_externo = x.canonical_id) "
-                "    AS url_destino "
+                "CASE WHEN x.canonical_id IS NOT NULL THEN destino.url END AS url_destino "
                 "FROM licitaciones l "
                 "LEFT JOIN licitaciones_duplicados x "
                 "    ON x.licitacion_id = l.id_externo AND x.status = 'confirmed' "
+                "JOIN licitaciones destino ON destino.id_externo = COALESCE(x.canonical_id, l.id_externo) "
                 "WHERE l.fuente = 'ted' AND l.estado = 'PUB' "
                 f"AND {_vigente_sql()} "
+                f"AND {_toca_comprobar_sql('destino.documentos_comprobado_at')} "
                 "AND NOT EXISTS (SELECT 1 FROM documentos d "
                 "    WHERE d.licitacion_id = COALESCE(x.canonical_id, l.id_externo) "
-                "    AND NOT starts_with(COALESCE(d.source_hash, ''), %s)) "
-                "ORDER BY l.fecha_pub_d DESC NULLS LAST, l.id_externo "
+                "    AND d.retirado_at IS NULL AND d.tipo IN ('legal', 'technical') "
+                "    AND COALESCE(d.origen, '') NOT IN ('navarra', 'andalucia')) "
+                f"ORDER BY {_plazo_cerca_sql(4)} DESC NULLS LAST, "
+                "destino.documentos_comprobado_at NULLS FIRST, l.fecha_pub_d DESC NULLS LAST, "
+                "l.id_externo "
                 "LIMIT %s",
-                (PREFIJO_HASH_ANUNCIO_TED, max(1, min(int(limit), 1000))),
+                (max(1, min(int(limit), 1000)),),
             )
             return typed_rows(ConvocatoriaTedSinPliegos, rows_to_dicts(cur))
 
@@ -1283,7 +1383,7 @@ class DocumentosRepository:
 
         Lo que una pasada registró y no llegó a descargar
         (``scraper.documentos_plataforma.descargar_pliegos``): con un adjunto
-        escrito dejan de salir en :meth:`ted_vigentes_sin_pliegos`, y sin esto
+        escrito pueden no salir aún en :meth:`ted_vigentes_sin_pliegos`, y sin esto
         esperaban al lote nocturno detrás de toda su cola. Devuelve el
         ``destino`` de cada aviso, como aquel.
 
@@ -1385,12 +1485,12 @@ class DocumentosRepository:
                 "licitacion_garantias",
             )
         )
-        # shortcut: una vigente cuyo anuncio no trae condiciones va delante en cada
-        # pasada (4 de 74 el 2026-12-26); guardar la marca de leída si pasan de unas 20.
         with connect_read() as c:
             cur = c.execute(
                 "SELECT l.id_externo, l.url, l.condiciones_al_dia FROM ("
                 "  SELECT l.id_externo, l.url, l.fecha_pub_d, l.fecha_actualizacion_fuente, "
+                f"  {_plazo_cerca_sql(8)} AS cerca, "
+                f"  {_toca_comprobar_sql('l.documentos_comprobado_at')} AS toca, "
                 f"  {vigente} AS vigente, "
                 f"  {reciente} AS reciente, "
                 "  NOT EXISTS (SELECT 1 FROM documentos d "
@@ -1401,13 +1501,14 @@ class DocumentosRepository:
                 "  WHERE l.fuente = 'pscp' AND COALESCE(l.estado, '') NOT IN ('AGR', 'PRE', 'CPM') "
                 f"  AND {universo_producto_sql('l')}"
                 ") l "
-                "WHERE (l.vigente AND (l.sin_documentos OR NOT l.condiciones_al_dia "
+                "WHERE l.toca AND ((l.vigente AND (l.sin_documentos OR NOT l.condiciones_al_dia OR l.cerca "
                 "    OR l.fecha_pub_d >= current_date - %s::int)) "
                 "OR (NOT l.vigente AND l.reciente "
                 "    AND (l.sin_documentos OR NOT l.condiciones_al_dia) "
                 "    AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados x "
-                "        WHERE x.licitacion_id = l.id_externo AND x.status = 'confirmed')) "
-                "ORDER BY l.vigente DESC, l.sin_documentos DESC, l.condiciones_al_dia, "
+                "        WHERE x.licitacion_id = l.id_externo AND x.status = 'confirmed'))) "
+                "ORDER BY l.vigente DESC, (l.vigente AND l.cerca) DESC NULLS LAST, "
+                "l.sin_documentos DESC, l.condiciones_al_dia, "
                 "l.fecha_actualizacion_fuente DESC NULLS LAST, l.fecha_pub_d DESC NULLS LAST, "
                 "l.id_externo "
                 "LIMIT %s",
@@ -1433,17 +1534,19 @@ class DocumentosRepository:
             cur = c.execute(
                 "SELECT l.id_externo, l.url FROM ("
                 "  SELECT l.id_externo, l.url, l.fecha_pub_d, "
+                f"  {_plazo_cerca_sql(8)} AS cerca, "
                 "  NOT EXISTS (SELECT 1 FROM documentos d "
                 "      WHERE d.licitacion_id = l.id_externo) AS sin_documentos "
                 "  FROM licitaciones l "
                 "  WHERE l.fuente = 'placsp_agregadas' AND l.estado = 'PUB' "
+                f"  AND {_toca_comprobar_sql('l.documentos_comprobado_at')} "
                 "  AND l.url LIKE %s "
                 f"  AND {_vigente_sql()} "
                 "  AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados x "
                 "      WHERE x.licitacion_id = l.id_externo AND x.status = 'confirmed')"
                 ") l "
-                "WHERE l.sin_documentos OR l.fecha_pub_d >= current_date - %s::int "
-                "ORDER BY l.sin_documentos DESC, l.fecha_pub_d DESC NULLS LAST, l.id_externo "
+                "WHERE l.sin_documentos OR l.cerca OR l.fecha_pub_d >= current_date - %s::int "
+                "ORDER BY l.cerca DESC NULLS LAST, l.sin_documentos DESC, l.fecha_pub_d DESC NULLS LAST, l.id_externo "
                 "LIMIT %s",
                 (
                     "https://www.juntadeandalucia.es/%",
@@ -1461,12 +1564,14 @@ class DocumentosRepository:
         content_type: str | None,
         size_bytes: int | None,
         sha256: str | None,
+        desde_origen: bool = False,
     ) -> None:
         """Descarga completada — metadatos del binario, texto aún pendiente."""
         with connect() as c:
             c.execute(
                 "UPDATE documentos SET status = 'downloaded', filename = %s, "
                 "content_type = %s, size_bytes = %s, sha256 = %s, fetched_at = %s, "
+                "comprobado_at = CASE WHEN %s THEN now() ELSE comprobado_at END, "
                 "updated_at = %s WHERE id = %s",
                 (
                     filename,
@@ -1474,6 +1579,7 @@ class DocumentosRepository:
                     size_bytes,
                     sha256,
                     now_utc_iso(),
+                    desde_origen,
                     now_utc_iso(),
                     documento_id,
                 ),
@@ -1489,6 +1595,7 @@ class DocumentosRepository:
         content_type: str | None = None,
         size_bytes: int | None = None,
         filename: str | None = None,
+        desde_origen: bool = False,
     ) -> None:
         """Texto extraído con éxito. ``sha256`` es del binario descargado —
         usado por el job de embeddings (F8) para saber si el contenido cambió
@@ -1523,6 +1630,7 @@ class DocumentosRepository:
                 "content_type = coalesce(%s, content_type), "
                 "size_bytes = coalesce(%s, size_bytes), "
                 "filename = coalesce(%s, filename), "
+                "comprobado_at = CASE WHEN %s THEN now() ELSE comprobado_at END, "
                 "error_detail = NULL, fetched_at = %s, updated_at = %s WHERE id = %s",
                 (
                     texto,
@@ -1530,6 +1638,7 @@ class DocumentosRepository:
                     content_type,
                     size_bytes,
                     filename,
+                    desde_origen,
                     now_utc_iso(),
                     now_utc_iso(),
                     documento_id,
@@ -1644,7 +1753,11 @@ class DocumentosRepository:
         with connect_read() as c:
             cur = c.execute(
                 "SELECT dp.documento_id, dp.page_number, dp.texto, "
-                "dp.start_offset, dp.end_offset, dp.ocr, d.tipo, d.filename, d.uri "
+                "dp.start_offset, dp.end_offset, dp.ocr, d.tipo, d.filename, d.uri, "
+                "to_char(d.comprobado_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') "
+                "AS comprobado_at, "
+                "to_char(d.retirado_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') "
+                "AS retirado_at "
                 "FROM documento_pages dp "
                 "JOIN documentos d ON d.id = dp.documento_id "
                 "WHERE d.licitacion_id = %s AND d.tipo = ANY(%s) "

@@ -357,6 +357,7 @@ describe("descarte server-side", () => {
     // bien, que es la promesa que vende el producto (revisión v93).
     expect(JSON.parse(String(posted?.[1]?.body))).toMatchObject({
       id_externo: "NUEVA",
+      organization_id: 7,
       score: 82,
       banda: "Caliente",
     });
@@ -401,7 +402,7 @@ describe("descarte server-side", () => {
 
     const deleted = fetchMock.mock.calls.find((call) => callMethod(call) === "DELETE");
     expect(deleted).toBeDefined();
-    expect(callUrl(deleted!)).toContain("DESCARTADA");
+    expect(callUrl(deleted!)).toContain("DESCARTADA?organization_id=7");
     expect(registrarEvento).toHaveBeenCalledWith("radar_triaje", { accion: "recuperar" });
   });
 });

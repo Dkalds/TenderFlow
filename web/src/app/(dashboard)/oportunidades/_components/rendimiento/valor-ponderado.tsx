@@ -5,7 +5,7 @@
  *
  * La cifra y el reparto los calcula la API; aquí se pintan **con sus
  * supuestos**: las probabilidades por etapa que usó y cuántas oportunidades
- * quedaron fuera por no tener importe publicado. Sin eso el número no se
+ * quedaron fuera por no tener importe comparable. Sin eso el número no se
  * puede reproducir, y es un número que se lleva a comité.
  *
  * Es el único sitio que pinta el reparto: Dirección lo repetía con el mismo
@@ -27,9 +27,9 @@ export function ValorPonderado({ metrics }: { metrics: PursuitMetrics }) {
       </p>
       <p className="text-tf-micro text-muted-foreground mt-1.5 leading-normal">
         Importe de cada oportunidad abierta por la probabilidad de su etapa: el precio ofertado si lo hay y, si no, el
-        de licitación. Es un supuesto, no una previsión de cobro.
+        presupuesto sin IVA. Es un supuesto, no una previsión de cobro.
         {metrics.pipeline_sin_importe > 0
-          ? ` ${formatNumber(metrics.pipeline_sin_importe)} sin importe publicado no cuentan.`
+          ? ` ${formatNumber(metrics.pipeline_sin_importe)} sin importe comparable no cuentan.`
           : null}
         {metrics.pipeline_plazo_vencido > 0
           ? ` Tampoco ${formatNumber(metrics.pipeline_plazo_vencido)} sin presentar con el plazo ya pasado.`

@@ -31,7 +31,7 @@ from shared.events import CATALOGO
 # ── Segmento ─────────────────────────────────────────────────────────────────
 
 #: Lo que de una regla no es un criterio.
-_NO_CRITERIOS = {"id", "nombre", "frequency", "active", "organization_id", "visibility"}
+_NO_CRITERIOS = {"id", "nombre", "frequency", "active", "organization_id", "user_id", "visibility"}
 _UN_VALOR: dict[str, Any] = {
     "keyword": "sap",
     "cpv": "72",

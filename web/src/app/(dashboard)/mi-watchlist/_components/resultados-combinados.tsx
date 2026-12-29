@@ -226,6 +226,7 @@ function ListaResultados({
                   {fila.reglas.length > 1 ? "Reglas" : "Regla"}: {origen(fila)}
                 </p>
               )}
+              {fila.motivo && <p className="text-tf-micro text-muted-foreground wrap-anywhere">{fila.motivo}</p>}
             </FilaLicitacion>
           );
         })}

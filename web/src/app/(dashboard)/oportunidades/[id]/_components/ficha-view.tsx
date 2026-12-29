@@ -3,7 +3,7 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
-import { PursuitLoteBadge, loteEtiqueta } from "@/components/pursuits/pursuit-presenters";
+import { PursuitLoteBadge, loteEtiqueta, plazoVisual } from "@/components/pursuits/pursuit-presenters";
 import { ChecklistGoNoGo } from "@/components/pursuits/checklist-go-no-go";
 import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
 import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
@@ -12,6 +12,7 @@ import { ScrollEdgeDelProveedor, ScrollEdgeProvider, ScrollEdgeSentinel } from "
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useActiveOrganizationId, useOrganizationMembers } from "@/hooks/use-organization";
 import { usePursuit } from "@/hooks/use-pursuits";
+import { Button } from "@/components/ui/button";
 import { llevarA } from "../../_lib/llevar-a";
 import type { LugarPaso } from "../../_lib/salida-fase";
 import { AccionesCabecera } from "./acciones-cabecera";
@@ -30,9 +31,11 @@ const RevisionOferta = dynamic(() => import("./revision-oferta").then((modulo) =
   loading: () => <PanelLoading height={140} />,
 });
 
-// El kit va bajo el pliego y el checklist, fuera de la vista al entrar, y trae
-// Radix Select (el responsable de cada documento): llega después de pintar. El
-// hueco es el de su propia carga y conserva el ancla del paso «kit».
+const TareasOferta = dynamic(() => import("./tareas-oferta").then((modulo) => modulo.TareasOferta), {
+  loading: () => <PanelLoading height={56} />,
+});
+
+// El kit carga Radix Select después de pintar; el hueco conserva su ancla.
 const KitPresentacionPanel = dynamic(
   () => import("@/components/pursuits/kit-presentacion").then((modulo) => modulo.KitPresentacionPanel),
   {
@@ -44,10 +47,7 @@ const KitPresentacionPanel = dynamic(
   },
 );
 
-// El cierre asistido solo existe cuando la ingesta ya conoce la adjudicación
-// del expediente, que es lo raro, y con el acta y el visor del pliego (Radix
-// Dialog) pesaba unos 20 KB en el First Load de toda ficha. Se pide al tener
-// adjudicación; mientras llega, su hueco.
+// El acta y el visor del pliego añaden unos 20 KB: solo si hubo adjudicación.
 const AdjudicacionDetectada = dynamic(
   () => import("@/components/pursuits/adjudicacion-detectada").then((modulo) => modulo.AdjudicacionDetectada),
   { loading: () => <PanelLoading height={140} /> },
@@ -64,16 +64,8 @@ const ANCLA_DE_LUGAR = { decision: "ficha-decision", contraste: "ficha-requisito
  * desconocido`, D54 del plan 2026-10), y el siguiente, qué falta para salir
  * de la fase y cuál es el único paso posible. La matriz ponderada, que en
  * producción no tenía ni una puntuación, va plegada al final
- * (`matriz-plegada.tsx`). Antes la ficha
- * abría con el formulario completo: para avanzar había que saber que el estado
- * es un desplegable, y nada decía qué se esperaba de la fase actual.
- *
- * No se ha quitado nada. El editor completo, el contraste del pliego, el kit,
- * los escenarios de precio y la conversación siguen siendo los mismos
- * componentes; lo que cambia es el orden y qué se toca primero. Los tres
- * controles del día a día —avanzar, decidir y apuntar la próxima acción— son
- * ahora un clic desde arriba, y cada uno manda su propio PATCH con
- * `expected_version`.
+ * (`matriz-plegada.tsx`). Avanzar, decidir y apuntar la próxima acción
+ * mandan cada uno su propio PATCH con `expected_version`.
  *
  * En `xl` la ficha se parte: a la izquierda lo que se trabaja, a la derecha los
  * datos y la próxima acción, fijos, con la cabecera fija y el scroll en la
@@ -137,6 +129,7 @@ export function FichaOportunidad() {
   }
 
   const alcance = loteEtiqueta(pursuit);
+  const plazo = plazoVisual(pursuit.tender_deadline);
   const version = `${pursuit.id}:${pursuit.version}`;
 
   const completar = (lugar: LugarPaso) => {
@@ -179,10 +172,10 @@ export function FichaOportunidad() {
       <header className="border-divider bg-card flex-none border-b px-4 pt-3.5">
         {/* Bajo `md` las acciones van debajo del título: en la misma fila sus
             ~290px dejaban el título a una palabra por línea. */}
-        <div className="flex flex-col gap-2 md:flex-row md:items-start md:gap-3">
+        <div className="flex flex-col gap-2 break-words lg:flex-row lg:items-start lg:gap-3">
           <div className="min-w-0 flex-1">
             <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-              <span className="text-muted-foreground text-tf-micro font-mono">{pursuit.licitacion_id}</span>
+              <span className="text-muted-foreground text-tf-micro font-mono break-all">{pursuit.licitacion_id}</span>
               {/* El lote va aquí y no en el título: dos oportunidades del mismo
                   expediente comparten título y sólo el lote las separa. */}
               {alcance ? (
@@ -207,6 +200,25 @@ export function FichaOportunidad() {
               {pursuit.tender_organo ?? `Referencia ${pursuit.licitacion_id}`} ·{" "}
               {pursuit.responsible_name ?? "Sin responsable"}
             </p>
+            {tab === "resumen" && (
+              <nav aria-label="Acciones rápidas de la oportunidad" className="mt-2 xl:hidden">
+                <p className="text-tf-meta">
+                  {plazo?.banda === "pasado" ? "Vencido" : "Plazo"}: {plazo?.fecha ?? "sin confirmar"}
+                  {plazo?.hora && ` · ${plazo.hora} (hora peninsular)`}
+                </p>
+                <div className="mt-1 flex flex-wrap gap-2">
+                  <Button className="min-h-11" variant="outline" onClick={() => completar("decision")}>
+                    GO / NO-GO
+                  </Button>
+                  <Button className="min-h-11" variant="outline" onClick={() => completar("responsable")}>
+                    Responsable
+                  </Button>
+                  <Button className="min-h-11" variant="outline" onClick={() => llevarA("ficha-entrega")}>
+                    Entrega
+                  </Button>
+                </div>
+              </nav>
+            )}
           </div>
 
           <AccionesCabecera pursuit={pursuit} />
@@ -252,7 +264,9 @@ export function FichaOportunidad() {
                   }}
                 />
                 <SalidaDeFase pursuit={pursuit} onCompletar={completar} />
-                <RevisionOferta key={pursuit.id} pursuit={pursuit} />
+                <div id="ficha-entrega" tabIndex={-1}>
+                  <RevisionOferta key={pursuit.id} pursuit={pursuit} />
+                </div>
                 <DecisionComite key={version} pursuit={pursuit} />
               </div>
 
@@ -261,6 +275,7 @@ export function FichaOportunidad() {
               {/* El trabajo de la oferta, lo que ha pasado y, plegados, la
                   matriz ponderada y el formulario entero. */}
               <div className="flex min-w-0 flex-col gap-3 xl:col-start-1">
+                <TareasOferta key={pursuit.id} pursuitId={pursuit.id} organizationId={pursuit.organization_id} />
                 <KitPresentacionPanel pursuitId={pursuit.id} organizationId={pursuit.organization_id} />
                 <HistorialFicha pursuit={pursuit} miembros={miembros.data ?? []} />
                 <MatrizPlegada pursuit={pursuit} />

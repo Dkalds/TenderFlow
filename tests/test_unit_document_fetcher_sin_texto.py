@@ -177,6 +177,37 @@ class _RepoDoble:
 
 
 class TestFetchAndExtract:
+    def test_revalidar_navarra_no_sobrescribe_el_binario_anterior(self):
+        import hashlib
+
+        nuevo = _fixture("pliego_con_texto.pdf")
+        sha = hashlib.sha256(nuevo).hexdigest()
+        doc = {
+            "id": 7,
+            "uri": "https://x/p.pdf",
+            "source_hash": "navarra-a-1",
+            "blob_key": "anterior",
+            "sha256_previo": "viejo",
+        }
+        with (
+            patch("db.repositories.documentos.DocumentosRepository") as clase,
+            patch.object(df, "_download_bytes", return_value=(nuevo, CONTENT_TYPE_PDF)) as bajar,
+            patch.object(df, "_guardar_binario", return_value="otro") as guardar,
+        ):
+            repo = clase.return_value
+            repo.comprobar_navarra.return_value = 8
+            assert df.fetch_and_extract(doc) == "extracted"
+            repo.comprobar_navarra.assert_called_once_with(7, "viejo", sha)
+            assert guardar.call_args.args[0] == sha
+            assert repo.mark_extracted.call_args.args[0] == 8
+            repo.comprobar_navarra.return_value = 7
+            assert df.fetch_and_extract({**doc, "sha256_previo": sha}) == "sin_cambios"
+            guardar.assert_called_once()
+            bajar.side_effect = TimeoutError()
+            assert df.fetch_and_extract(doc) == "skipped"
+            assert repo.comprobar_navarra.call_count == 2
+            repo.mark_error.assert_not_called()
+
     def test_escaneado_sin_ocr_marca_sin_texto(self, monkeypatch):
         repo = _RepoDoble()
         monkeypatch.setattr("db.repositories.documentos.DocumentosRepository", lambda: repo)

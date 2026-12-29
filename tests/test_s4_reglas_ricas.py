@@ -13,7 +13,7 @@ mirando el código:
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -23,7 +23,9 @@ from services.watchlist_rules import (
     clausulas_criterios,
     count_matches,
     count_matches_bounded,
+    detalle_con_total,
     list_matches,
+    matches_since,
     serie_semanal,
 )
 from shared.dates import hoy_peninsular
@@ -180,6 +182,33 @@ def test_una_regla_no_trae_lo_cerrado_ni_lo_vencido(corpus):
     assert count_matches(regla) == 1
 
 
+def test_el_cierre_intradia_se_aplica_antes_de_contar_listar_o_avisar(corpus):
+    _sembrar(
+        [
+            {
+                "id_externo": lic,
+                "titulo": "Intradia",
+                "estado": "PUB",
+                "fecha_publicacion": _AYER,
+                "fecha_limite": cierre,
+                "fecha_extraccion": _AYER,
+            }
+            for lic, cierre in (
+                ("YA", (datetime.now(UTC) - timedelta(minutes=1)).isoformat()),
+                ("HOY", _HOY.isoformat()),
+            )
+        ]
+    )
+    regla = WatchlistRule(keyword="Intradia", plazo_min_dias=0)
+    assert count_matches(regla) == 1
+    assert _ids(regla) == {"HOY"}
+    assert [fila["id_externo"] for fila in matches_since(regla, _AYER)] == ["HOY"]
+    regla.banda_min = "Descarte"
+    filas, total = detalle_con_total(regla, 5)
+    assert total == 1 and filas[0]["id_externo"] == "HOY"
+    assert "/100" in filas[0]["motivo"] and "Descarte" in filas[0]["motivo"]
+
+
 def test_una_regla_no_trae_duplicados_ni_confirmados_ni_pendientes(corpus):
     """El mismo contrato por TED y por PLACSP era dos alertas."""
     from db.database import connect
@@ -234,6 +263,8 @@ def test_la_serie_semanal_cuenta_lo_que_ya_cerro_si_admitio_oferta(corpus):
     assert sum(s["n"] for s in serie_semanal(WatchlistRule(keyword="SAP"))) == 3
     # «En plazo» es como llega una alerta creada desde el Investigador.
     assert sum(s["n"] for s in serie_semanal(WatchlistRule(keyword="SAP", plazo_min_dias=0))) == 3
+    regla = WatchlistRule(keyword="SAP", plazo_min_dias=10, banda_min="Descarte")
+    assert sum(s["n"] for s in serie_semanal(regla)) == 2
 
 
 def test_los_criterios_nuevos_a_none_no_estrechan_nada(corpus):

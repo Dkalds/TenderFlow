@@ -5422,10 +5422,12 @@ export interface paths {
          * @description Quién tiene qué abierto hoy y qué de eso pide atención.
          *
          *     Mismo permiso que el cuadro, comprobado en el servicio. Una fila por
-         *     miembro activo, también los que no tienen nada abierto.
+         *     miembro activo, también los que no tienen nada abierto. Con sesión personal
+         *     incluye planificación y admite simular una oferta sin guardar cambios.
          */
         get: operations["get_direccion_carga_api_v1_pursuits_direccion_carga_get"];
-        put?: never;
+        /** Disponibilidad semanal y días de ausencia de un miembro */
+        put: operations["put_direccion_carga_api_v1_pursuits_direccion_carga_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6930,10 +6932,17 @@ export interface components {
         };
         /** AdjuntoRevision */
         AdjuntoRevision: {
+            /**
+             * Caducado
+             * @default false
+             */
+            caducado: boolean;
             /** Id */
             id: number;
             /** Nombre */
             nombre: string;
+            /** Vigente Hasta */
+            vigente_hasta?: string | null;
         };
         /**
          * AdminApiKeyOut
@@ -7919,6 +7928,7 @@ export interface components {
             hoy: string;
             /** Organization Id */
             organization_id: number;
+            plan?: components["schemas"]["PlanCapacidad"] | null;
             /** Responsables */
             responsables?: components["schemas"]["CargaResponsable"][];
             /**
@@ -8152,6 +8162,25 @@ export interface components {
              * @enum {string}
              */
             veredicto: "cumple" | "no_cumple" | "desconocido";
+        };
+        /** CierreComercial */
+        CierreComercial: {
+            /** Adjudicatarios */
+            adjudicatarios: string | null;
+            /** Ganada */
+            ganada: boolean;
+            /** Motivo */
+            motivo: string | null;
+            /** Oferta Eur */
+            oferta_eur: number | null;
+            /** Preventa Eur */
+            preventa_eur: number | null;
+            /** Pursuit Id */
+            pursuit_id: number;
+            /** Saldo Eur */
+            saldo_eur: number | null;
+            /** Titulo */
+            titulo: string;
         };
         /**
          * CitaDuda
@@ -9110,6 +9139,13 @@ export interface components {
             horas: number | null;
             /** Huella */
             huella: string;
+            /**
+             * Pendiente Segunda
+             * @default false
+             */
+            pendiente_segunda: boolean;
+            /** Requisitos */
+            requisitos?: components["schemas"]["ItemKit"][];
             /** Revisar */
             revisar: boolean;
             /** Revision */
@@ -9416,6 +9452,11 @@ export interface components {
              * @default 0
              */
             cierres_historico: number;
+            /**
+             * Con Margen Ponderado
+             * @default 0
+             */
+            con_margen_ponderado: number;
             /** Cortes */
             cortes?: components["schemas"]["CorteDireccion"][];
             /**
@@ -9424,12 +9465,19 @@ export interface components {
              */
             desiertas: number;
             historial_publico?: components["schemas"]["HistorialPublico"] | null;
+            /** Margen Ponderado Eur */
+            margen_ponderado_eur?: number | null;
             /**
              * N Minimo
              * @default 5
              */
             n_minimo: number;
             objetivo?: components["schemas"]["ObjetivoAnual"] | null;
+            /**
+             * Ofertas Abiertas
+             * @default 0
+             */
+            ofertas_abiertas: number;
             /** Organization Id */
             organization_id: number;
             /**
@@ -9495,6 +9543,8 @@ export interface components {
             retiradas: number;
             /** Retiradas Por Motivo */
             retiradas_por_motivo?: components["schemas"]["PerdidaPorMotivo"][];
+            /** Retrospectiva */
+            retrospectiva?: components["schemas"]["CierreComercial"][];
             /** Tarjetas */
             tarjetas?: components["schemas"]["TarjetaMetrica"][];
             /**
@@ -9748,6 +9798,36 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** DecisionRadar */
+        DecisionRadar: {
+            /** Accion */
+            accion: string | null;
+            /** Autor Id */
+            autor_id: number | null;
+            /** Cambio */
+            cambio: boolean;
+            /**
+             * Creado
+             * Format: date-time
+             */
+            creado: string;
+            /** Equipo */
+            equipo: boolean;
+            /** Hasta */
+            hasta: string | null;
+            /** Id Externo */
+            id_externo: string;
+            /** Motivo */
+            motivo: string | null;
+            /** Restaurado At */
+            restaurado_at: string | null;
+            /** Restaurado Por */
+            restaurado_por: number | null;
+            /** Revisar Si */
+            revisar_si: ("plazo" | "presupuesto" | "solvencia" | "documentos" | "tecnologia" | "lotes" | "capacidad") | null;
+            /** Vigente */
+            vigente: boolean;
+        };
         /**
          * DeleteMyDataRequest
          * @description Explicit confirmation prevents a forged or accidental destructive call.
@@ -9814,6 +9894,15 @@ export interface components {
             maximo: number | null;
             /** Pagina */
             pagina: number | null;
+        };
+        /** Disponibilidad */
+        Disponibilidad: {
+            /** Ausencias */
+            ausencias: string[];
+            /** Horas Semanales */
+            horas_semanales: number | null;
+            /** User Id */
+            user_id: number;
         };
         /**
          * DlqDescarte
@@ -10084,6 +10173,8 @@ export interface components {
         };
         /** DocumentoSummary */
         DocumentoSummary: {
+            /** Comprobado At */
+            comprobado_at?: string | null;
             /** Content Type */
             content_type?: string | null;
             /** Created At */
@@ -10113,6 +10204,8 @@ export interface components {
          * @description Adjuntos (pliegos) de una licitación, sin el texto extraído.
          */
         DocumentosResult: {
+            /** Comprobado At */
+            comprobado_at?: string | null;
             /** Id Externo */
             id_externo: string;
             /** Items */
@@ -10456,6 +10549,17 @@ export interface components {
              * @description Código estable del fallo (``greater_than_equal``…).
              */
             type: string;
+        };
+        /** EscenarioComite */
+        EscenarioComite: {
+            /** Margen Eur */
+            margen_eur: number | null;
+            /** Precio Eur */
+            precio_eur: number | null;
+            puntos: components["schemas"]["SimulacionPrecio"];
+            supuesto: components["schemas"]["SupuestoComite"];
+            /** Tecnica Para Empatar */
+            tecnica_para_empatar: number | null;
         };
         /**
          * EscenarioPuntos
@@ -11447,6 +11551,15 @@ export interface components {
             coste_eur?: number | string | null;
             /** Coste Real Eur */
             coste_real_eur?: number | string | null;
+            /**
+             * Doble
+             * @default false
+             */
+            doble: boolean;
+            /** Evidencias */
+            evidencias?: {
+                [key: string]: number;
+            };
             /** Excepcion */
             excepcion?: string | null;
             /**
@@ -11464,6 +11577,12 @@ export interface components {
             oferta_id?: number | null;
             /** Revision */
             revision: number;
+            /**
+             * Segunda
+             * @default false
+             */
+            segunda: boolean;
+            supuesto?: components["schemas"]["SupuestoComite"] | null;
         };
         /**
          * GuionCriterio
@@ -11910,6 +12029,8 @@ export interface components {
             marcado_por?: number | null;
             /** Nombre */
             nombre: string;
+            /** Origen */
+            origen?: components["schemas"]["EvidenceRef"][];
             /** Plantilla */
             plantilla?: ("deuc" | "declaracion_responsable" | "oferta_economica") | null;
             /** Responsable Name */
@@ -13364,6 +13485,29 @@ export interface components {
             /** Titulo */
             titulo?: string | null;
         };
+        /** OportunidadOmitida */
+        OportunidadOmitida: {
+            /** Adjudicacion */
+            adjudicacion: string | null;
+            /** Cierre */
+            cierre: string | null;
+            /** Empresa */
+            empresa: string;
+            /** Exclusiones */
+            exclusiones: string[];
+            /** Exclusiones Simuladas */
+            exclusiones_simuladas: string[];
+            /** Id Externo */
+            id_externo: string;
+            /** Llegada Tardia */
+            llegada_tardia: boolean | null;
+            /** Primera Extraccion */
+            primera_extraccion: string | null;
+            /** Publicacion */
+            publicacion: string | null;
+            /** Titulo */
+            titulo: string | null;
+        };
         /**
          * OportunidadPendiente
          * @description Una oportunidad a la que le falta un dato que sólo el equipo puede poner.
@@ -13973,6 +14117,21 @@ export interface components {
         /** OrganoKpis */
         OrganoKpis: {
             /**
+             * Con Peso
+             * @default 0
+             */
+            con_peso: number;
+            /**
+             * Con Solvencia
+             * @default 0
+             */
+            con_solvencia: number;
+            /**
+             * Fin Proximo
+             * @default 0
+             */
+            fin_proximo: number;
+            /**
              * Importe Medio
              * @default 0
              */
@@ -13985,10 +14144,17 @@ export interface components {
             /** Lead Time Medio */
             lead_time_medio?: number | null;
             /**
+             * Modificadas
+             * @default 0
+             */
+            modificadas: number;
+            /**
              * Pct Adjudicado
              * @default 0
              */
             pct_adjudicado: number;
+            /** Peso Mediano */
+            peso_mediano?: number | null;
             /**
              * Top Adj Importe
              * @default 0
@@ -14225,6 +14391,8 @@ export interface components {
          * @description Una página de un pliego o de un acta de la mesa, con el fragmento a resaltar si es válido.
          */
         PaginaDocumento: {
+            /** Comprobado At */
+            comprobado_at?: string | null;
             /** Documento Id */
             documento_id: number;
             /** Filename */
@@ -14237,6 +14405,8 @@ export interface components {
             resaltado_inicio?: number | null;
             /** Resaltado Omitido */
             resaltado_omitido?: string | null;
+            /** Retirado At */
+            retirado_at?: string | null;
             /** Texto */
             texto: string;
             /** Tipo */
@@ -14473,6 +14643,19 @@ export interface components {
              * @default 0
              */
             total: number;
+        };
+        /** PersonaPlan */
+        PersonaPlan: {
+            /** Ausencias */
+            ausencias: string[];
+            /** Horas Semanales */
+            horas_semanales: number | null;
+            /** Nombre */
+            nombre: string;
+            /** Semanas */
+            semanas: components["schemas"]["SemanaCarga"][];
+            /** User Id */
+            user_id: number;
         };
         /**
          * PesoPropuestoDimension
@@ -14821,6 +15004,19 @@ export interface components {
              */
             tareas_truncadas: boolean;
         };
+        /** PlanCapacidad */
+        PlanCapacidad: {
+            /**
+             * Hasta
+             * Format: date
+             */
+            hasta: string;
+            /** Personas */
+            personas: components["schemas"]["PersonaPlan"][];
+            simulacion: components["schemas"]["TramoOferta"] | null;
+            /** Tareas */
+            tareas: components["schemas"]["TareaPlan"][];
+        };
         /**
          * PlantillaTareas
          * @description Cuerpo del PUT: la plantilla entera, que sustituye a la anterior.
@@ -15106,6 +15302,7 @@ export interface components {
          *     leyendo la respuesta que leía.
          */
         PreviewResult: {
+            revision?: components["schemas"]["RevisionOmitidas"] | null;
             /**
              * Ruido Alto
              * @default false
@@ -15722,6 +15919,8 @@ export interface components {
             outcome_reason?: string | null;
             /** Outcome Reason Code */
             outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | ("no_encaja" | "sin_capacidad" | "sin_rentabilidad" | "sin_socio" | "rival_instalado" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
+            /** Presupuesto Sin Iva */
+            presupuesto_sin_iva?: number | null;
             /** Responsible Name */
             responsible_name?: string | null;
             /** Responsible User Id */
@@ -15930,6 +16129,8 @@ export interface components {
             outcome_reason?: string | null;
             /** Outcome Reason Code */
             outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | ("no_encaja" | "sin_capacidad" | "sin_rentabilidad" | "sin_socio" | "rival_instalado" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
+            /** Presupuesto Sin Iva */
+            presupuesto_sin_iva?: number | null;
             /** Responsible Name */
             responsible_name?: string | null;
             /** Responsible User Id */
@@ -15962,6 +16163,13 @@ export interface components {
          * @description Alta de una tarea. `vence` es `YYYY-MM-DD` o ausente.
          */
         PursuitTaskCreate: {
+            /**
+             * Dependencias
+             * @description Tareas previas de la misma oferta; [] las quita.
+             */
+            dependencias?: number[] | null;
+            /** Horas Estimadas */
+            horas_estimadas?: number | null;
             /** Responsable User Id */
             responsable_user_id?: number | null;
             /** Titulo */
@@ -15973,8 +16181,12 @@ export interface components {
         PursuitTaskOut: {
             /** Created At */
             created_at: string;
+            /** Dependencias */
+            dependencias?: number[];
             /** Estado */
             estado: string;
+            /** Horas Estimadas */
+            horas_estimadas?: number | null;
             /** Id */
             id: number;
             /** Organization Id */
@@ -16002,10 +16214,19 @@ export interface components {
          */
         PursuitTaskPatch: {
             /**
+             * Dependencias
+             * @description Tareas previas de la misma oferta; [] las quita.
+             */
+            dependencias?: number[] | null;
+            /**
              * Estado
              * @description pendiente | en_curso | hecha | descartada
              */
             estado?: string | null;
+            /** Horas Estimadas */
+            horas_estimadas?: number | null;
+            /** Limpiar Horas */
+            limpiar_horas?: boolean | null;
             /**
              * Limpiar Responsable
              * @default false
@@ -16263,8 +16484,19 @@ export interface components {
             } | null;
             /** Dias */
             dias?: number | null;
+            /**
+             * Equipo
+             * @default false
+             */
+            equipo: boolean;
             /** Id Externo */
             id_externo: string;
+            /** Motivo */
+            motivo?: string | null;
+            /** Organization Id */
+            organization_id?: number | null;
+            /** Revisar Si */
+            revisar_si?: ("plazo" | "presupuesto" | "solvencia" | "documentos" | "tecnologia" | "lotes" | "capacidad") | null;
             /** Score */
             score?: number | null;
         };
@@ -16280,8 +16512,15 @@ export interface components {
         RadarDismissalsResult: {
             /** Detalle */
             detalle?: components["schemas"]["RadarDismissal"][];
+            /** Historial */
+            historial?: components["schemas"]["DecisionRadar"][];
             /** Ids */
             ids: string[];
+            /**
+             * Puede Decidir Equipo
+             * @default false
+             */
+            puede_decidir_equipo: boolean;
         };
         /**
          * RadarProxima
@@ -16972,6 +17211,16 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Doble
+             * @default false
+             */
+            doble: boolean;
+            escenario?: components["schemas"]["EscenarioComite"] | null;
+            /** Evidencias */
+            evidencias?: {
+                [key: string]: number;
+            };
             /** Excepcion */
             excepcion: string | null;
             /** Firma */
@@ -16982,6 +17231,11 @@ export interface components {
             oferta_id: number | null;
             /** Revision */
             revision: number;
+            /**
+             * Segunda
+             * @default false
+             */
+            segunda: boolean;
         };
         /** RevisionDecision */
         RevisionDecision: {
@@ -17039,6 +17293,31 @@ export interface components {
             penalizacion_eur?: number | null;
             /** Registrada Por */
             registrada_por?: string | null;
+        };
+        /**
+         * RevisionOmitidas
+         * @description Cruce de una regla con adjudicaciones de empresas vigiladas, no un registro de envíos.
+         */
+        RevisionOmitidas: {
+            /** Analizadas */
+            analizadas: number;
+            /**
+             * Desde
+             * Format: date
+             */
+            desde: string;
+            /** Limite Adjudicaciones */
+            limite_adjudicaciones: number;
+            /** Media Semanal Actual */
+            media_semanal_actual: number;
+            /** Media Semanal Simulada */
+            media_semanal_simulada: number;
+            /** Omitidas */
+            omitidas: components["schemas"]["OportunidadOmitida"][];
+            /** Perdidas */
+            perdidas: number;
+            /** Recuperadas */
+            recuperadas: number;
         };
         /**
          * Rival
@@ -17441,6 +17720,22 @@ export interface components {
              */
             with_total: boolean;
         };
+        /** SemanaCarga */
+        SemanaCarga: {
+            /** Adicionales */
+            adicionales: number;
+            /** Comprometidas */
+            comprometidas: number;
+            /** Disponibles */
+            disponibles: number | null;
+            /**
+             * Lunes
+             * Format: date
+             */
+            lunes: string;
+            /** Sin Cabida */
+            sin_cabida: number;
+        };
         /**
          * SemanaMatches
          * @description Coincidencias de una semana. `semana` es el lunes, en ISO.
@@ -17803,6 +18098,11 @@ export interface components {
             hueco_vs_referencia?: number | null;
             /** Licitacion Id */
             licitacion_id: string;
+            /**
+             * Peso De Ted
+             * @default false
+             */
+            peso_de_ted: boolean;
             /** Puntos Precio */
             puntos_precio?: number | null;
             /**
@@ -17982,6 +18282,42 @@ export interface components {
              * @default false
              */
             truncado: boolean;
+        };
+        /** SupuestoComite */
+        SupuestoComite: {
+            /** Baja Pct */
+            baja_pct: number;
+            /** Media Pct */
+            media_pct?: number | null;
+            /** Rival Pct */
+            rival_pct: number;
+            /** Tecnica Rival */
+            tecnica_rival: number;
+        };
+        /** TareaPlan */
+        TareaPlan: {
+            /** Cierre */
+            cierre: string | null;
+            /** Conflicto */
+            conflicto?: string | null;
+            /** Fin */
+            fin?: string | null;
+            /** Horas */
+            horas: number | null;
+            /** Inicio */
+            inicio?: string | null;
+            /** Limite */
+            limite: string | null;
+            /** Pursuit Id */
+            pursuit_id: number;
+            /** Sin Cabida */
+            sin_cabida?: number | null;
+            /** Tarea Id */
+            tarea_id: number;
+            /** Titulo */
+            titulo: string;
+            /** User Id */
+            user_id: number | null;
         };
         /**
          * TareaPlantilla
@@ -18514,6 +18850,23 @@ export interface components {
             cambia: boolean;
             /** Texto */
             texto: string;
+        };
+        /** TramoOferta */
+        TramoOferta: {
+            /** Conflicto */
+            conflicto?: string | null;
+            /** Fin */
+            fin?: string | null;
+            /** Horas */
+            horas: number | null;
+            /** Inicio */
+            inicio?: string | null;
+            /** Limite */
+            limite: string | null;
+            /** Sin Cabida */
+            sin_cabida?: number | null;
+            /** User Id */
+            user_id: number | null;
         };
         /**
          * TramoTexto
@@ -19263,6 +19616,8 @@ export interface components {
             id_externo: string;
             /** Importe */
             importe: number | null;
+            /** Motivo */
+            motivo?: string | null;
             /** Organo Contratacion */
             organo_contratacion: string | null;
             /** Titulo */
@@ -33204,6 +33559,9 @@ export interface operations {
         parameters: {
             query?: {
                 organization_id?: number | null;
+                simular_persona?: number | null;
+                simular_horas?: number | null;
+                simular_cierre?: string | null;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;
@@ -33225,6 +33583,63 @@ export interface operations {
                 };
             };
             /** @description Dirección es para owner y admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    put_direccion_carga_api_v1_pursuits_direccion_carga_put: {
+        parameters: {
+            query: {
+                organization_id: number;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Disponibilidad"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Disponibilidad"];
+                };
+            };
+            /** @description Solo dirección con sesión personal y miembro activo */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -35062,7 +35477,10 @@ export interface operations {
     };
     get_dismissals_api_v1_radar_dismissals_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
             header?: {
                 "X-CSRF-Token"?: string | null;
             };
@@ -35152,7 +35570,11 @@ export interface operations {
     };
     delete_dismissal_api_v1_radar_dismissals__id_externo__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                equipo?: boolean;
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
             header?: {
                 "X-CSRF-Token"?: string | null;
             };
@@ -36416,7 +36838,9 @@ export interface operations {
     };
     preview_matches_api_v1_watchlist_rules_preview_post: {
         parameters: {
-            query?: never;
+            query?: {
+                comparar_regla_id?: number | null;
+            };
             header?: {
                 "X-CSRF-Token"?: string | null;
             };

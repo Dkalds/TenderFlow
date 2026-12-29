@@ -60,7 +60,7 @@ export function TableroMetricas({
         label="Valor del pipeline"
         corto="Pipeline"
         value={metrics ? formatCompactCurrency(metrics.pipeline_value_eur) : EMPTY}
-        nota="Oferta o licitación, ponderada por fase"
+        nota="Oferta o presupuesto sin IVA, ponderado por fase"
         cargando={cargando}
       />
       <Cifra
@@ -93,7 +93,7 @@ export function TableroMetricas({
       />
       {sinImporte > 0 ? (
         <p className="text-warning text-tf-meta font-medium max-md:basis-full md:ml-auto">
-          {formatNumber(sinImporte)} de {formatNumber(abiertas)} abiertas sin importe publicado, fuera del valor y la
+          {formatNumber(sinImporte)} de {formatNumber(abiertas)} abiertas sin importe comparable, fuera del valor y la
           previsión
         </p>
       ) : null}

@@ -178,9 +178,14 @@ describe("useMiWatchlist", () => {
 
     // El alta desde «Nueva regla», que es lo que hace la persona.
     act(() => result.current.nueva.form.setValue("keyword", "SAP"));
+    act(() => result.current.nueva.probar());
+    const previa = () => fetchMock.mock.calls.find((c) => callUrl(c).endsWith("/rules/preview"));
+    await waitFor(() => expect(previa()).toBeDefined());
+    expect(JSON.parse(String((previa()![1] as RequestInit).body))).toMatchObject({ organization_id: 7 });
     act(() => result.current.nueva.submit());
-    await waitFor(() => expect(fetchMock.mock.calls.some((c) => callMethod(c) === "POST")).toBe(true));
-    const alta = fetchMock.mock.calls.find((c) => callMethod(c) === "POST")!;
+    const creacion = () => fetchMock.mock.calls.find((c) => callMethod(c) === "POST" && callUrl(c).endsWith("/rules"));
+    await waitFor(() => expect(creacion()).toBeDefined());
+    const alta = creacion()!;
     expect(JSON.parse(String((alta[1] as RequestInit).body))).toMatchObject({ keyword: "SAP", organization_id: 7 });
   });
 

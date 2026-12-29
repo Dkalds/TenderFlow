@@ -90,13 +90,13 @@ def _correr(
     return escritos
 
 
-def test_plazo_a_cinco_dias_cae_en_las_ventanas_de_30_y_7_pero_no_en_la_de_1() -> None:
+def test_plazo_a_cinco_dias_solo_avisa_en_la_ventana_de_7() -> None:
     escritas = _correr([_fila(fecha_limite=_en(5))])
     tipos = sorted(e["aviso"] for e in escritas)
-    assert tipos == ["deadline_30", "deadline_7"]
+    assert tipos == [f"deadline_7:{_en(5)}:o7"]
     assert all(e["licitacion_id"] == "LIC-1" and e["organization_id"] == 7 for e in escritas)
     assert all(e["seguidores"] == [{"user_id": 3, "organization_id": 7}] for e in escritas)
-    assert "5 dia(s)" in escritas[0]["aviso_titulo"]
+    assert "5 días" in escritas[0]["aviso_titulo"]
 
 
 class _UnaYMediaEnMadrid(datetime):
@@ -117,16 +117,16 @@ def test_de_madrugada_el_dia_es_el_peninsular(monkeypatch: pytest.MonkeyPatch) -
         [_fila(fecha_limite="2026-07-17", next_action="Llamar", next_action_due="2026-07-15")]
     )
     por_aviso = {e["aviso"]: e["aviso_titulo"] for e in escritas}
-    assert por_aviso["deadline_7"] == "Plazo de presentacion en 2 dia(s)"
-    assert por_aviso["accion_0"] == "Proxima accion hoy"
+    assert por_aviso["deadline_7:2026-07-17:o7"] == "Plazo de presentación en 2 días"
+    assert por_aviso["accion_0:2026-07-15:o7"] == "Próxima acción hoy"
     # Vencido ayer en la península, aunque en UTC siga siendo su día.
     assert _correr([_fila(fecha_limite="2026-07-14")]) == []
 
 
-def test_accion_para_hoy_dispara_las_tres_ventanas_con_el_texto_hoy() -> None:
+def test_accion_para_hoy_solo_dispara_la_ventana_hoy() -> None:
     escritas = _correr([_fila(next_action="Llamar al órgano", next_action_due=_en(0))])
     tipos = sorted(e["aviso"] for e in escritas)
-    assert tipos == ["accion_0", "accion_1", "accion_7"]
+    assert tipos == [f"accion_0:{_en(0)}:o7"]
     assert all("hoy" in e["aviso_titulo"] and e["titulo"] == "Llamar al órgano" for e in escritas)
 
 
@@ -139,9 +139,28 @@ def test_dos_lotes_no_se_pisan_y_no_se_avisa_tras_el_cierre(monkeypatch) -> None
             _fila(pursuit_id=3, lote_numero="3", fecha_limite="2026-07-15T01:00:00+02:00"),
         ]
     )
-    assert len(escritas) == 6
-    assert len({e["aviso"] for e in escritas}) == 6
-    assert sum("02:00" in e["detalle"] for e in escritas) == 3
+    assert len(escritas) == 2
+    assert len({e["aviso"] for e in escritas}) == 2
+    assert sum("02:00" in e["detalle"] for e in escritas) == 1
+
+
+def test_la_misma_hora_en_otra_zona_no_repite_pero_otro_plazo_o_lote_si() -> None:
+    fecha = _en(1)
+    escritas = _correr(
+        [
+            _fila(fecha_limite=f"{fecha}T10:00:00Z", next_action_due=fecha),
+            _fila(fecha_limite=f"{fecha}T12:00:00+02:00", next_action_due=_en(0)),
+            _fila(fecha_limite=f"{fecha}T11:00:00Z"),
+            _fila(pursuit_id=2, lote_numero="2", fecha_limite=f"{fecha}T11:00:00Z"),
+        ]
+    )
+    assert len(escritas) == 5
+    assert len({e["aviso"] for e in escritas}) == 5
+
+
+def test_reprogramar_la_proxima_accion_dentro_de_la_misma_ventana() -> None:
+    avisos = _correr([_fila(next_action_due=_en(dias)) for dias in (4, 4, 6)])
+    assert [a["aviso"] for a in avisos] == [f"accion_7:{_en(dias)}:o7" for dias in (4, 6)]
 
 
 def test_sin_responsable_o_sin_email_no_hay_a_quien_avisar() -> None:
@@ -157,10 +176,10 @@ def test_lo_ya_emitido_no_se_vuelve_a_emitir() -> None:
     assert _correr([_fila(fecha_limite=_en(1))], ya_emitidos=True) == []
 
 
-def test_plazo_de_recurso_con_indicios_avisa_a_cinco_y_a_un_dia() -> None:
+def test_plazo_de_recurso_con_indicios_avisa_solo_en_la_ventana_mas_cercana() -> None:
     escritas = _correr([_fila(fecha_limite=_en(20))], condiciones=_condiciones(vence=_en(1)))
     recurso = sorted(e["aviso"] for e in escritas if e["aviso"].startswith("recurso_"))
-    assert recurso == ["recurso_1", "recurso_5"]
+    assert recurso == [f"recurso_1:{_en(1)}:o7"]
     assert all(_en(1) in e["detalle"] for e in escritas if e["aviso"].startswith("recurso_"))
 
 
@@ -177,12 +196,12 @@ def test_plazo_de_recurso_sin_indicios_vencido_o_lejano_no_avisa(
     condiciones: CondicionesOficiales,
 ) -> None:
     escritas = _correr([_fila(fecha_limite=_en(20))], condiciones=condiciones)
-    assert [e["aviso"] for e in escritas] == ["deadline_30"]
+    assert [e["aviso"] for e in escritas] == [f"deadline_30:{_en(20)}:o7"]
 
 
 def test_plazo_de_recurso_avisa_aunque_la_presentacion_ya_haya_cerrado() -> None:
     escritas = _correr([_fila(fecha_limite=_en(-3))], condiciones=_condiciones(vence=_en(1)))
-    assert sorted(e["aviso"] for e in escritas) == ["recurso_1", "recurso_5"]
+    assert sorted(e["aviso"] for e in escritas) == [f"recurso_1:{_en(1)}:o7"]
 
 
 def test_lo_publicado_antes_del_horizonte_no_lee_las_condiciones() -> None:
@@ -216,7 +235,7 @@ def test_un_fallo_al_leer_las_condiciones_no_tapa_el_plazo_de_presentacion() -> 
         patch.object(mod, "condiciones_oficiales_de", side_effect=RuntimeError("sin base")),
     ):
         mod.check_pursuit_deadlines()
-    assert sorted(e["aviso"] for e in escritos) == ["deadline_1", "deadline_30", "deadline_7"]
+    assert sorted(e["aviso"] for e in escritos) == [f"deadline_1:{_en(1)}:o7"]
 
 
 def test_check_all_users_suma_favoritos_y_pursuits_y_sobrevive_a_un_fallo() -> None:
@@ -286,7 +305,7 @@ def test_un_fallo_en_los_avisos_de_un_usuario_no_tapa_los_de_otro() -> None:
         patch.object(mod, "append_domain_event", side_effect=lambda *a, **_: escritos.append(a[3])),
         patch.object(mod, "condiciones_oficiales_de", return_value={}),
     ):
-        assert mod._notificar_favoritos([7, 8], {}) == 2
+        assert mod._notificar_favoritos([7, 8], {}) == 1
 
     assert {e["organization_id"] for e in escritos} == {80}
 

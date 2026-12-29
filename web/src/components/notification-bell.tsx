@@ -112,7 +112,13 @@ export function NotificationBell(montaje: MontajeDiferido = {}) {
           ) : (
             <ul className="space-y-0.5">
               {avisos.map((aviso) => (
-                <FilaAviso key={aviso.id} aviso={aviso} onAbrir={abrir} onSilenciarRegla={silenciarRegla} />
+                <FilaAviso
+                  key={aviso.id}
+                  aviso={aviso}
+                  organizationId={organizationId}
+                  onAbrir={abrir}
+                  onSilenciarRegla={silenciarRegla}
+                />
               ))}
             </ul>
           )}
@@ -182,10 +188,12 @@ async function pausarRegla(
 
 function FilaAviso({
   aviso,
+  organizationId,
   onAbrir,
   onSilenciarRegla,
 }: {
   aviso: Aviso;
+  organizationId: ReturnType<typeof useActiveOrganizationId>;
   onAbrir: (aviso: Aviso) => void;
   onSilenciarRegla: (ruleId: number) => void;
 }) {
@@ -202,7 +210,7 @@ function FilaAviso({
     ]);
   const aplazar = async (idExterno: string, accion: "silenciar" | "posponer", dias: number) => {
     try {
-      await aplazarExpediente(idExterno, accion, dias);
+      await aplazarExpediente(idExterno, accion, dias, organizationId);
     } catch (err) {
       reportError("NotificationBell.aplazar", err);
       toast.error("No se pudo aplazar el expediente");
@@ -214,7 +222,7 @@ function FilaAviso({
       action: {
         label: "Deshacer",
         onClick: () =>
-          void deshacerAplazamiento(idExterno)
+          void deshacerAplazamiento(idExterno, organizationId)
             .then(refrescarRadar)
             .catch((err: unknown) => reportError("NotificationBell.deshacer", err)),
       },

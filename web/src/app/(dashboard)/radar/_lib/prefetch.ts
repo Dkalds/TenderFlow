@@ -19,21 +19,13 @@ export const LIMITE_PROXIMAS = 100;
 /**
  * Lo que `radar/page.tsx` pide en servidor: las consultas del Radar que **no**
  * dependen de la organización activa (ver `lib/server-prefetch.ts`, regla 2).
- * El ranking (`GET /analytics/scoring`) sí depende de ella y se queda en el
+ * El ranking y los descartes sí dependen de ella y se quedan en el
  * cliente. Tampoco dependen de la URL, pero el prefetch vive en la página y no
  * en el layout por lo que explica `web/AGENTS.md` (S7.1): así el Radar tiene su
  * `loading.tsx` y el prefetch del enlace del rail no las pide.
- *
- * Cada `transformar` replica el `queryFn` de su hook: `useRadarDismissals`
- * cachea `response.ids`, no la respuesta entera.
  */
 export function consultasRadar(): ConsultaServidor[] {
   return [
-    {
-      queryKey: radarKeys.dismissals,
-      path: "/api/v1/radar/dismissals",
-      transformar: (cuerpo) => (cuerpo as { ids: string[] }).ids,
-    },
     {
       queryKey: radarKeys.proximas(LIMITE_PROXIMAS),
       path: `/api/v1/radar/proximas?limit=${LIMITE_PROXIMAS}`,

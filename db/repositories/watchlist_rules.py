@@ -25,8 +25,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from datetime import date
-from typing import Any, Literal, TypedDict
+from datetime import date, timedelta
+from typing import Any, Literal, NotRequired, TypedDict
 
 from psycopg import Connection
 from psycopg.rows import TupleRow
@@ -47,7 +47,13 @@ from db.events import append_domain_event
 from db.models import compile_query, licitaciones
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.licitaciones.filtros import Clausula, Columna
-from db.sql_fragments import instante_sql, param_instante_sql
+from db.sql_fragments import (
+    dia_plazo_sql,
+    instante_plazo_sql,
+    instante_sql,
+    param_instante_sql,
+    plazo_vivo_sql,
+)
 from observability.logging import get_logger
 from shared.dates import hoy_peninsular
 from shared.types import JsonDict
@@ -67,6 +73,44 @@ TIPO_NOTIFICACION_REGLA = "rule_match"
 #: ``clave_legada_de_usuario`` (v181, ADR-030 fase 3) calcula con tu correo
 #: actual. Recibe siempre el par ``(user_id, user_id)``.
 _IDENT = "(user_id = %s OR (user_id IS NULL AND user_key = clave_legada_de_usuario(%s)))"
+
+
+def plazo_vigente(hoy: date) -> Clausula:
+    """El día sin hora sigue vivo; la hora con zona se compara con el reloj."""
+    return and_(
+        licitaciones.c.fecha_limite >= (hoy - timedelta(days=1)).isoformat(),
+        text(plazo_vivo_sql("licitaciones.fecha_limite", ":wr_hoy")).bindparams(
+            wr_hoy=hoy.isoformat()
+        ),
+    )
+
+
+def margen_al_publicarse(dias: int) -> Clausula:
+    """Margen en días peninsulares; si constan dos horas, el plazo debe seguir vivo."""
+    limite = "licitaciones.fecha_limite"
+    publicacion = "licitaciones.fecha_publicacion"
+    return text(  # nosemgrep: avoid-sqlalchemy-text -- columnas constantes, margen enlazado
+        f"(nucleo_iso_a_timestamptz({dia_plazo_sql(limite)})"
+        f" - nucleo_iso_a_timestamptz({dia_plazo_sql(publicacion)}))"
+        " >= make_interval(days => :wr_dias)"
+        f" AND COALESCE(({instante_plazo_sql(limite)}) > ({instante_plazo_sql(publicacion)}), TRUE)"
+    ).bindparams(wr_dias=dias)
+
+
+def evaluar_criterios(
+    ids: list[str], criterios: dict[str, Clausula], sin_duplicadas: Clausula
+) -> list[JsonDict]:
+    """Para explicar exclusiones, evaluar cada criterio por separado en la misma consulta."""
+    stmt = select(
+        licitaciones.c.id_externo,
+        licitaciones.c.fecha_publicacion,
+        licitaciones.c.fecha_limite,
+        literal_column("licitaciones.primera_extraccion").label("primera_extraccion"),
+        *(func.coalesce(condicion, False).label(nombre) for nombre, condicion in criterios.items()),
+    ).where(licitaciones.c.id_externo.in_(ids), sin_duplicadas)
+    sql, params = compile_query(stmt)
+    with connect_read() as c:
+        return rows_to_dicts(c.execute(sql, params))
 
 
 def _bounded_count_stmt(clauses: Sequence[Clausula]) -> Select[tuple[int]]:
@@ -193,7 +237,9 @@ def _llego_desde(desde: str) -> Clausula:
     return and_(
         entro,
         or_(
-            licitaciones.c.fecha_limite >= hoy_peninsular().isoformat(),
+            # Prefiltro indexable: el cierre de madrugada puede caer ayer en UTC.
+            # La regla comprueba después el instante exacto.
+            licitaciones.c.fecha_limite >= (hoy_peninsular() - timedelta(days=1)).isoformat(),
             licitaciones.c.fecha_publicacion >= desde,
         ),
     )
@@ -571,6 +617,7 @@ class FilaRegla(TypedDict):
     """
 
     id: int
+    user_id: NotRequired[int | None]
     nombre: str | None
     keyword: str | None
     cpv: str | None
@@ -831,11 +878,13 @@ def filas_de_reglas_activas() -> list[FilaRegla]:
 
     Barrido global a propósito: lo usa la priorización nocturna de la ficha del
     pliego (``scheduler/jobs/documentos_embeddings.py``), que pregunta «¿este
-    expediente le importa a alguien?» y no «¿a quién?». Devuelve los criterios
-    de la regla, no su dueño ni su correo.
+    expediente le importa a alguien?». El id resuelve el perfil del Radar
+    para las reglas privadas; no se lee el correo.
     """
     with connect_read() as c:
-        cur = c.execute(f"SELECT {_COLS_REGLA} FROM watchlist_rules WHERE active = 1 ORDER BY id")
+        cur = c.execute(
+            f"SELECT {_COLS_REGLA}, user_id FROM watchlist_rules WHERE active = 1 ORDER BY id"
+        )
         return typed_rows(FilaRegla, rows_to_dicts(cur))
 
 
@@ -962,7 +1011,7 @@ def ids_que_casan(clauses: Sequence[Clausula], *, limit: int) -> list[str]:
     stmt = select(licitaciones.c.id_externo).select_from(licitaciones)
     if clauses:
         stmt = stmt.where(and_(*clauses))
-    sql, params = compile_query(stmt.limit(limit))
+    sql, params = compile_query(stmt.order_by(licitaciones.c.id_externo).limit(limit))
     with connect_read() as c:
         return [str(row[0]) for row in c.execute(sql, params).fetchall()]
 

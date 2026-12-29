@@ -78,6 +78,11 @@ class OrganoDetailFilters(BaseModel):
 
 
 class OrganoKpis(BaseModel):
+    con_peso: int = 0
+    peso_mediano: float | None = None
+    con_solvencia: int = 0
+    modificadas: int = 0
+    fin_proximo: int = 0
     total_licitaciones: int = 0
     importe_total: float = 0.0
     importe_medio: float = 0.0
@@ -260,6 +265,11 @@ def get_organo_detail(organo: str, filters: OrganoDetailFilters) -> OrganoDetail
     importe_total = resumen["importe_total"]
     con_importe = resumen["con_importe"]
     kpis = OrganoKpis(
+        con_peso=resumen.get("con_peso", 0),
+        peso_mediano=resumen.get("peso_mediano") if resumen.get("con_peso", 0) >= 5 else None,
+        con_solvencia=resumen.get("con_solvencia", 0),
+        modificadas=resumen.get("modificadas", 0),
+        fin_proximo=resumen.get("fin_proximo", 0),
         total_licitaciones=total,
         importe_total=importe_total,
         importe_medio=importe_total / con_importe if con_importe else 0.0,

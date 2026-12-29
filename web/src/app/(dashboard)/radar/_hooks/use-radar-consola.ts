@@ -9,9 +9,11 @@ import { useCreatePursuit } from "@/hooks/use-pursuits";
 import { useSeguimiento } from "@/hooks/use-seguimiento";
 import { useOrganizationStore } from "@/hooks/use-organization";
 import { useFilters } from "@/lib/filters";
+import type { RadarDismissalsResult } from "@/lib/api-types";
 import { getJSON, setJSON } from "@/lib/storage";
 import {
   type AccionAplazar,
+  type OpcionesDescarte,
   type RadarTender,
   type ScoringSignals,
   esBandaConocida,
@@ -54,7 +56,10 @@ export interface RadarConsola {
   dismissedCount: number;
   lastVisit: number;
   opening: boolean;
-  dismiss: (tender: RadarTender) => void;
+  dismiss: (tender: RadarTender, opciones?: OpcionesDescarte) => void;
+  decisiones: RadarDismissalsResult | undefined;
+  organizationId: number | null | undefined;
+  restaurar: (id: string, equipo: boolean) => void;
   aplazar: (tender: RadarTender, accion: AccionAplazar, dias: number) => void;
   /** Abre la confirmación de `confirmarRestaurar`; no escribe nada. */
   restoreAll: () => void;
@@ -74,7 +79,8 @@ export function useRadarConsola(): RadarConsola {
   const filters = useFilters();
   const tecnologia = filters.tecnologias[0] ?? null;
   const { data, isLoading, error, refetch } = useRadar(tecnologia);
-  const { data: dismissedIds = [] } = useRadarDismissals();
+  const descartes = useRadarDismissals();
+  const { data: dismissedIds = [], decisiones, organizationId } = descartes;
   const dismissTender = useDismissRadarTender();
   const restoreTender = useRestoreRadarTender();
 
@@ -87,8 +93,6 @@ export function useRadarConsola(): RadarConsola {
   const [segment, setSegmentState] = React.useState<SegmentKey>("bandeja");
   const [sort, setSort] = React.useState<SortKey>("score");
   const [selected, setSelected] = React.useState(0);
-  // El descarte es server-side (`/api/v1/radar/dismissals`): recargar
-  // conserva el triaje. Antes vivía en `useState` y se perdía al recargar.
   const dismissed = React.useMemo(() => new Set(dismissedIds), [dismissedIds]);
 
   // «Nueva» = publicada después de la última vez que se abrió el Radar. El
@@ -107,18 +111,19 @@ export function useRadarConsola(): RadarConsola {
 
   const all = React.useMemo(() => data?.items ?? [], [data]);
 
-  const restore = React.useCallback((id: string) => restoreTender.mutate(id), [restoreTender]);
+  const restore = React.useCallback(
+    (idExterno: string, equipo = false) => restoreTender.mutate(equipo ? { idExterno, equipo } : idExterno),
+    [restoreTender],
+  );
   // El ranking es un top-24 sin descartadas en el que una seguida puede no
   // entrar: los dos segmentos se hidratan por id y cuentan el total real (con 9
   // seguidas y 6 fuera del corte, «Siguiendo» decía 3).
-  const descartadas = useRadarDescartadas(dismissedIds, segment === "descartadas", restore);
+  const delEquipo = new Set(decisiones?.historial?.filter((d) => d.equipo && d.vigente).map((d) => d.id_externo));
+  const descartadas = useRadarDescartadas(dismissedIds, segment === "descartadas", restore, delEquipo);
   const idsSeguidos = React.useMemo(() => [...followedIds].sort(), [followedIds]);
   const seguidas = useRadarFollowedTenders(idsSeguidos, segment === "siguiendo");
 
-  // «Próximas» sale de su propio endpoint (`/radar/proximas`): son estados sin
-  // score ni plazo, así que no comparten ni el tipo ni el ranking con el resto
-  // de segmentos. Su contador es el `total` del servidor sobre el corpus, no la
-  // longitud de la página recibida.
+  // «Próximas» no tiene score ni plazo y trae su propio total.
   const proximas = useRadarProximas();
   // F1.6 — las etiquetas de un expediente son las de su favorito (`id_externo`).
   const idsVisibles = [...all, ...descartadas.items, ...seguidas.items].map((t) => t.id_externo);
@@ -172,9 +177,11 @@ export function useRadarConsola(): RadarConsola {
   // El score y la banda viajan con él: son los que el usuario tenía delante al
   // decidir, y no se pueden reconstruir después (revisión v93).
   const aplazar = React.useCallback(
-    (tender: RadarTender, accion?: AccionAplazar, dias?: number) => {
+    (tender: RadarTender, accion?: AccionAplazar, dias?: number, opciones?: OpcionesDescarte) => {
       const titulo = !accion
-        ? "Señal descartada"
+        ? opciones?.equipo
+          ? "Señal descartada para el equipo"
+          : "Señal descartada"
         : accion === "silenciar"
           ? `Silenciada ${dias} días`
           : `Te lo recordamos en ${dias} días`;
@@ -186,6 +193,7 @@ export function useRadarConsola(): RadarConsola {
           desglose: tender.desglose ?? null,
           ...(explicacionAbierta(tender.id_externo) ? { explicacionAbierta: true } : {}),
           ...(accion ? { accion, dias } : {}),
+          ...opciones,
         },
         {
           // El aviso con «Deshacer» sale tras confirmarse el POST: evita que
@@ -193,7 +201,7 @@ export function useRadarConsola(): RadarConsola {
           onSuccess: () => {
             toast(titulo, {
               description: tender.titulo ?? undefined,
-              action: { label: "Deshacer", onClick: () => restore(tender.id_externo) },
+              action: { label: "Deshacer", onClick: () => restore(tender.id_externo, opciones?.equipo) },
             });
           },
         },
@@ -201,7 +209,10 @@ export function useRadarConsola(): RadarConsola {
     },
     [dismissTender, restore, explicacionAbierta],
   );
-  const dismiss = React.useCallback((tender: RadarTender) => aplazar(tender), [aplazar]);
+  const dismiss = React.useCallback(
+    (tender: RadarTender, opciones?: OpcionesDescarte) => aplazar(tender, undefined, undefined, opciones),
+    [aplazar],
+  );
 
   const { seguir, dejar, alternar } = seguimiento;
 
@@ -211,18 +222,11 @@ export function useRadarConsola(): RadarConsola {
    * leería un estado ya cambiado. */
   const avisarSeguimiento = React.useCallback(
     (tender: RadarTender, ahoraSigue: boolean) => {
-      const id = tender.id_externo;
-      if (ahoraSigue) {
-        toast("Añadida a seguimiento", {
-          description: tender.titulo,
-          action: { label: "Deshacer", onClick: () => dejar(id) },
-        });
-      } else {
-        toast("Dejaste de seguir", {
-          description: tender.titulo,
-          action: { label: "Deshacer", onClick: () => seguir(id) },
-        });
-      }
+      const deshacer = ahoraSigue ? dejar : seguir;
+      toast(ahoraSigue ? "Añadida a seguimiento" : "Dejaste de seguir", {
+        description: tender.titulo,
+        action: { label: "Deshacer", onClick: () => deshacer(tender.id_externo) },
+      });
     },
     [seguir, dejar],
   );
@@ -265,14 +269,17 @@ export function useRadarConsola(): RadarConsola {
       isLoading ||
       (segment === "siguiendo" && seguidas.isLoading) ||
       (segment === "descartadas" && descartadas.isLoading),
-    error,
-    refetch,
+    error: error ?? descartes.error,
+    refetch: descartes.error ? descartes.refetch : refetch,
     segment,
     setSegment,
     sort,
     setSort,
     setSelected,
-    dismissedCount: descartadas.vigentes.length,
+    dismissedCount: descartadas.confirmacion.total,
+    decisiones,
+    organizationId,
+    restaurar: restore,
     lastVisit,
     opening: createPursuit.isPending,
     dismiss,

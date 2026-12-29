@@ -45,6 +45,8 @@ def create_task(
     titulo: str,
     responsable_user_id: int | None = None,
     vence: str | None = None,
+    horas_estimadas: float | None = None,
+    dependencias: list[int] | None = None,
     organization_id: int | None = None,
 ) -> TareaRow:
     """Crea una tarea. Un `viewer` no escribe: el rol es de solo lectura.
@@ -64,6 +66,8 @@ def create_task(
             titulo=titulo,
             responsable_user_id=responsable_user_id,
             vence=vence,
+            horas_estimadas=horas_estimadas,
+            dependencias=dependencias,
         )
         if fila is None:
             raise PursuitNotFoundError("Oportunidad no encontrada.")

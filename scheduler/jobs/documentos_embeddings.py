@@ -173,6 +173,10 @@ def _run_fetch_phase(
     repo = DocumentosRepository()
     revividos = _revivir_descargas_fallidas(repo)
     pendientes = repo.list_pendientes(limit=limit, casan_regla=casan_regla)
+    if limit >= 10:
+        # Reserva hasta el 10 % (máximo ocho) sin ampliar el lote ni su reloj.
+        revisiones = repo.navarra_para_revalidar(limit=limit // 10)
+        pendientes = pendientes[: limit - len(revisiones)] + revisiones
     # ``skipped`` (breaker abierto), ``unsupported`` (formato que no sabemos
     # leer, S8.2) y ``aplazados`` (no cupieron en el tope de reloj) se declaran
     # aquí para que el informe del cron tenga siempre la misma forma: un lote
@@ -281,7 +285,8 @@ def _descargar_documento(repo: DocumentosRepository, doc: DocumentoPendiente) ->
             error=str(e),
             exc_info=True,
         )
-        _marcar_error_inesperado(repo, doc, e)
+        if not doc.get("sha256_previo"):
+            _marcar_error_inesperado(repo, doc, e)
         status = "error"
     documentos_fetched_total.labels(status=status).inc()
     return status
@@ -986,7 +991,10 @@ def run_cli() -> int:
 
     fetch = resumen["fetch"]
     if fetch.get("error") and not (
-        fetch.get("extracted") or fetch.get("unsupported") or fetch.get("sin_texto")
+        fetch.get("extracted")
+        or fetch.get("unsupported")
+        or fetch.get("sin_texto")
+        or fetch.get("sin_cambios")
     ):
         log.error("documentos_embeddings_cli_batch_failed", fetch=fetch)
         fallo = True

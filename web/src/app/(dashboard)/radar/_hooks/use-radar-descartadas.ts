@@ -24,7 +24,12 @@ export interface ConfirmacionRestaurar {
   confirmar: () => void;
 }
 
-export function useRadarDescartadas(dismissedIds: readonly string[], visible: boolean, restore: (id: string) => void) {
+export function useRadarDescartadas(
+  dismissedIds: readonly string[],
+  visible: boolean,
+  restore: (id: string) => void,
+  equipo: ReadonlySet<string>,
+) {
   // Confirmadas, con los DELETE a la espera de que se cierre el aviso: ya no se
   // cuentan ni se pintan.
   const [porRestaurar, setPorRestaurar] = React.useState<ReadonlySet<string>>(new Set());
@@ -34,6 +39,8 @@ export function useRadarDescartadas(dismissedIds: readonly string[], visible: bo
     [dismissedIds, porRestaurar],
   );
   const hidratadas = useRadarDismissedTenders(vigentes, visible);
+  // Restaurar en bloque nunca puede cambiar lo que decidió la organización.
+  const personales = vigentes.filter((id) => !equipo.has(id));
   const items: RadarTender[] = React.useMemo(
     () => hidratadas.items.filter((t) => !porRestaurar.has(t.id_externo)),
     [hidratadas.items, porRestaurar],
@@ -44,7 +51,7 @@ export function useRadarDescartadas(dismissedIds: readonly string[], visible: bo
 
   const confirmar = React.useCallback(() => {
     setAbierto(false);
-    const ids = vigentes;
+    const ids = personales;
     if (!ids.length) return;
     const lote = new Set(ids);
     setPorRestaurar((previo) => new Set([...previo, ...ids]));
@@ -54,7 +61,6 @@ export function useRadarDescartadas(dismissedIds: readonly string[], visible: bo
       if (resuelto) return;
       resuelto = true;
       ids.forEach((id) => restore(id));
-      // `restore` ya las quita de la caché de descartes de forma optimista.
       sacarDelLote();
     };
     const una = ids.length === 1;
@@ -71,13 +77,13 @@ export function useRadarDescartadas(dismissedIds: readonly string[], visible: bo
       onAutoClose: escribir,
       onDismiss: escribir,
     });
-  }, [vigentes, restore]);
+  }, [personales, restore]);
 
   return {
     vigentes,
     items,
     isLoading: hidratadas.isLoading,
     pedir,
-    confirmacion: { abierto, total: vigentes.length, cancelar, confirmar } satisfies ConfirmacionRestaurar,
+    confirmacion: { abierto, total: personales.length, cancelar, confirmar } satisfies ConfirmacionRestaurar,
   };
 }

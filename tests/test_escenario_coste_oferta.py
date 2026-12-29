@@ -61,7 +61,11 @@ def _guardar(sesion: Sesion, pid: int, version: int, lineas=_LINEAS, **params):
 def test_cu44_del_coste_al_margen_de_cada_precio(client, api_db):
     """CU-44 — sin coste no hay margen; con él, el de la oferta y el de cada baja."""
     sembrar_licitacion(
-        "EXP-COSTE", "Soporte SAP", importe_tipo="sin_iva", importe_base_sin_iva=100_000.0
+        "EXP-COSTE",
+        "Soporte SAP",
+        importe_tipo="sin_iva",
+        importe_base_sin_iva=100_000.0,
+        fecha_limite=(hoy_peninsular() + timedelta(days=7)).isoformat(),
     )
     sesion = abrir_sesion("costes@example.com", client)
     pid = _abrir(sesion, "EXP-COSTE")["id"]
@@ -97,6 +101,28 @@ def test_cu44_del_coste_al_margen_de_cada_precio(client, api_db):
     prevista = con_precio["margenes"][0]
     assert prevista["origen"] == "oferta_prevista"
     assert (prevista["margen_eur"], prevista["margen_pct"]) == (7_000.0, 0.0737)
+    cuadro = sesion.get("/pursuits/direccion").json()
+    assert cuadro["con_margen_ponderado"] == 1
+    assert (
+        cuadro["margen_ponderado_eur"]
+        == 7000
+        * sesion.get("/pursuits/metrics").json()["probabilidades_etapa_usadas"]["identified"]
+        / 100
+    )
+    url = f"/pursuits/{pid}/kit/control"
+    revision = sesion.get(url).json()
+    guardada = sesion.put(
+        url,
+        json={
+            "revision": 0,
+            "huella": revision["huella"],
+            "supuesto": {"baja_pct": 15, "rival_pct": 10, "tecnica_rival": 22},
+        },
+    )
+    assert guardada.status_code == 200, guardada.text
+    escenario = guardada.json()["historial"][0]["escenario"]
+    assert escenario["margen_eur"] == -3000
+    assert escenario["tecnica_para_empatar"] is None
 
     # Otra persona guardó antes: no se pisa.
     conflicto = _guardar(sesion, pid, guardado["version"], lineas=[])
@@ -109,6 +135,7 @@ def test_cu44_del_coste_al_margen_de_cada_precio(client, api_db):
     assert len(solo_indirectos["lineas"]) == 1
     assert solo_indirectos["resumen"] is None
     assert solo_indirectos["margenes"] == []
+    assert sesion.get("/pursuits/direccion").json()["margen_ponderado_eur"] is None
 
     # Vaciarlo vuelve a «falta el coste».
     sin_lineas = _guardar(sesion, pid, solo_indirectos["version"], lineas=[]).json()
@@ -118,7 +145,13 @@ def test_cu44_del_coste_al_margen_de_cada_precio(client, api_db):
 
 def test_cu44_un_presupuesto_con_iva_no_se_compara(client, api_db):
     """CU-44 — con IVA o base desconocida se dice y no salen escenarios."""
-    sembrar_licitacion("EXP-IVA", "Con IVA", importe=121_000.0, importe_tipo="con_iva")
+    sembrar_licitacion(
+        "EXP-IVA",
+        "Con IVA",
+        importe=121_000.0,
+        importe_tipo="con_iva",
+        fecha_limite=(hoy_peninsular() + timedelta(days=7)).isoformat(),
+    )
     sesion = abrir_sesion("iva@example.com", client)
     oportunidad = _abrir(sesion, "EXP-IVA")
     coste = _guardar(sesion, oportunidad["id"], oportunidad["version"]).json()
@@ -133,6 +166,19 @@ def test_cu44_un_presupuesto_con_iva_no_se_compara(client, api_db):
     escenarios = sesion.get("/licitaciones/EXP-IVA/escenarios-precio").json()
     assert escenarios["tender_amount_base"] == "con_iva"
     assert escenarios["scenarios"] == []
+    metricas = sesion.get("/pursuits/metrics").json()
+    assert metricas["pipeline_sin_importe"] == 1
+    assert metricas["pipeline_value_eur"] == 0
+    pid = oportunidad["id"]
+    precio = sesion.patch(
+        f"/pursuits/{pid}",
+        json={"offer_price_eur": 125_000, "expected_version": coste["version"]},
+    )
+    assert precio.status_code == 200
+    assert sesion.get("/pursuits/metrics").json()["pipeline_sin_importe"] == 0
+    control = sesion.get(f"/pursuits/{pid}/kit/control").json()
+    assert any("base sin IVA" in aviso for aviso in control["avisos"])
+    assert not any("supera el presupuesto" in b for b in control["bloqueos"])
 
 
 def test_cu05_cu28_cu44_dos_lotes_con_plazos_y_bases_distintos(client, api_db):
@@ -196,6 +242,16 @@ def test_cu05_cu28_cu44_dos_lotes_con_plazos_y_bases_distintos(client, api_db):
     assert filas[ids["2"]]["due_hora"] is None
     metricas = sesion.get("/pursuits/metrics", params=parametros).json()
     assert metricas["pipeline_plazo_vencido"] == 1
+    pid = ids["2"]
+    version = sesion.get(f"/pursuits/{pid}").json()["version"]
+    assert (
+        sesion.patch(
+            f"/pursuits/{pid}", json={"offer_price_eur": 100_000.01, "expected_version": version}
+        ).status_code
+        == 200
+    )
+    control = sesion.get(f"/pursuits/{pid}/kit/control").json()
+    assert any("supera el presupuesto" in b for b in control["bloqueos"])
     enlace = sesion.get("/exports/calendario/enlace").json()
     ics = sesion.client.get(enlace["path"]).text
     assert f"DTSTART:{vencido:%Y%m%dT%H%M%SZ}" in ics

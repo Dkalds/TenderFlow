@@ -2,7 +2,7 @@
 
 == Alerta por defecto · SAP (3) ==
 * Soporte SAP S/4HANA
-  Consejería de Hacienda | 250.000 € sin IVA | fecha límite 2026-11-20 | Madrid · SAP
+  Consejería de Hacienda | 250.000 € sin IVA | fecha límite 2026-11-20 a las 15:00 (hora peninsular) | Madrid · SAP
   Solvencia que pide el pliego:
   - Solvencia económica: Volumen anual de negocios en el mejor de los tres últimos ejercicios. (cumple)
   - Solvencia técnica: Contratos similares por importe igual o superior a 200.000 EUR. (sin dato suficiente)

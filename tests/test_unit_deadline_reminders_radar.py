@@ -34,6 +34,21 @@ def test_el_recordatorio_del_radar_nombra_al_seguidor_por_id(
     assert len(capturados) == 1
     tipo, clave, payload, organization_id = capturados[0]
     assert tipo == "plazo.recordatorio"
-    assert clave == "radar_recordatorio_2026-11-22:EXP-1:5:7"
+    assert clave == "radar_recordatorio:2026-11-22T08:00:00+00:00:o7:EXP-1:5:7"
     assert organization_id == 7
     assert payload["seguidores"] == [{"user_id": 5, "organization_id": 7}]
+
+
+def test_posponer_dos_veces_el_mismo_dia_renueva_el_aviso(monkeypatch: pytest.MonkeyPatch) -> None:
+    filas = [
+        _fila(5),
+        {**_fila(5), "hasta": "2026-11-22T09:00:00+01:00"},
+        {**_fila(5), "hasta": "2026-11-22T10:00:00+01:00"},
+    ]
+    monkeypatch.setattr("db.radar_dismissals.pospuestos_vencidos", lambda **_k: filas)
+    monkeypatch.setattr(mod, "agregados_con_evento", lambda *_: set())
+    avisos: list[str] = []
+    monkeypatch.setattr(
+        mod, "append_domain_event", lambda *args, **_k: avisos.append(args[3]["aviso"])
+    )
+    assert mod.check_radar_postponements() == len(set(avisos)) == 2

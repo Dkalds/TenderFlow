@@ -65,9 +65,11 @@ from db.repositories.base import csv_values
 from db.repositories.competencia_esperada import adjudicaciones_propias_desde
 from db.repositories.organization_nifs import OrganizationNifRepository
 from db.repositories.organizations import OrganizationRepository
+from db.repositories.pursuit_costs import PursuitCostsRepository
 from db.repositories.pursuits import MetricRow, PursuitRepository
 from db.sql_fragments import plegar_organo
 from observability.logging import get_logger
+from services.coste_oferta import importes_de
 from services.direccion_prevision import (
     ANIOS_HISTORIAL,
     MUESTRA_HISTORIAL,
@@ -360,6 +362,43 @@ class Preventa(BaseModel):
     saldo_eur: float | None
 
 
+class CierreComercial(BaseModel):
+    pursuit_id: int
+    titulo: str
+    ganada: bool
+    motivo: str | None
+    adjudicatarios: str | None
+    oferta_eur: float | None
+    preventa_eur: float | None
+    saldo_eur: float | None
+
+
+def _cierre_comercial(
+    fila: MetricRow, registro: pursuit_reviews.Esfuerzo | None
+) -> CierreComercial:
+    ganada = fila["outcome"] == "won"
+    preventa = registro["coste_eur"] if registro else None
+    real = registro["coste_real_eur"] if registro else None
+    importe = fila.get("awarded_amount_eur")
+    saldo = None
+    if preventa is not None:
+        if not ganada:
+            saldo = -preventa
+        elif real is not None and importe is not None:
+            saldo = Decimal(str(importe)) - real - preventa
+    oferta = fila.get("offer_price_eur")
+    return CierreComercial(
+        pursuit_id=fila["pursuit_id"],
+        titulo=fila.get("titulo") or fila["licitacion_id"],
+        ganada=ganada,
+        motivo=fila.get("outcome_reason_code"),
+        adjudicatarios=fila.get("adjudicatarios"),
+        oferta_eur=float(oferta) if oferta is not None else None,
+        preventa_eur=float(preventa) if preventa is not None else None,
+        saldo_eur=float(saldo) if saldo is not None else None,
+    )
+
+
 class CuadroDireccion(BaseModel):
     """Lo que ve owner o admin en Dirección."""
 
@@ -367,6 +406,10 @@ class CuadroDireccion(BaseModel):
 
     organization_id: int = Field(ge=1)
     preventa: Preventa | None = None
+    margen_ponderado_eur: float | None = None
+    con_margen_ponderado: int = 0
+    ofertas_abiertas: int = 0
+    retrospectiva: list[CierreComercial] = Field(default_factory=list)
     recomendaciones: list[str] = Field(default_factory=list)
     #: La ventana de cierres de la que hablan las tarjetas y los cortes.
     periodo_desde: datetime | None = None
@@ -664,7 +707,7 @@ TRAMOS_IMPORTE: tuple[tuple[str, str, float | None], ...] = (
     ("500k_1m", "De 500.000 € a 1 M€", 1_000_000.0),
     ("desde_1m", "1 M€ o más", None),
 )
-TRAMO_SIN_IMPORTE = ("sin_importe", "Sin importe publicado")
+TRAMO_SIN_IMPORTE = ("sin_importe", "Sin presupuesto comparable")
 _ETIQUETA_TRAMO = {clave: etiqueta for clave, etiqueta, _ in TRAMOS_IMPORTE} | {
     TRAMO_SIN_IMPORTE[0]: TRAMO_SIN_IMPORTE[1]
 }
@@ -777,7 +820,7 @@ def _tarjeta_valor_ponderado(pipeline: PipelinePonderado) -> TarjetaMetrica:
     """
     fuera: list[str] = []
     if pipeline.sin_importe:
-        fuera.append(f"{pipeline.sin_importe} abierta(s) sin importe publicado")
+        fuera.append(f"{pipeline.sin_importe} abierta(s) sin importe comparable")
     if pipeline.plazo_vencido:
         fuera.append(f"{pipeline.plazo_vencido} sin presentar con el plazo ya pasado")
     if pipeline.con_importe:
@@ -795,7 +838,7 @@ def _tarjeta_valor_ponderado(pipeline: PipelinePonderado) -> TarjetaMetrica:
         universo=(
             "Oportunidades abiertas hoy que todavía se pueden ganar, cada una por la "
             "probabilidad de su etapa según la configuración de la organización. "
-            f"Con el precio ofertado en {pipeline.con_oferta} y el de licitación en "
+            f"Sin IVA: con el precio ofertado en {pipeline.con_oferta} y el de licitación en "
             f"{pipeline.con_importe - pipeline.con_oferta}. "
             "Foto del pipeline actual: no depende del periodo."
         ),
@@ -1134,6 +1177,7 @@ def construir_cuadro(
     etapas_de_retirada: Mapping[int, str] | None = None,
     historial: HistorialPublico | None = None,
     esfuerzos: Mapping[int, pursuit_reviews.Esfuerzo] | None = None,
+    costes: Mapping[int, Decimal] | None = None,
     descartes: Mapping[str, int] | None = None,
 ) -> CuadroDireccion:
     """El cuadro entero a partir de las filas y la configuración."""
@@ -1142,7 +1186,7 @@ def construir_cuadro(
     actual = ventana or Ventana()
     anterior = ventana_anterior(actual, momento)
 
-    pipeline = _valor_ponderado(filas, ajustes, hoy)
+    pipeline = _valor_ponderado(filas, ajustes, hoy, costes)
     tarjetas = tarjetas_de_direccion(filas, pipeline=pipeline, ventana=actual, anterior=anterior)
     tasa = next(t for t in tarjetas if t.clave == "tasa_exito")
 
@@ -1163,6 +1207,20 @@ def construir_cuadro(
     return CuadroDireccion(
         organization_id=organization_id,
         preventa=_preventa(cohorte, esfuerzos or {}),
+        margen_ponderado_eur=pipeline.margen,
+        con_margen_ponderado=pipeline.con_margen,
+        ofertas_abiertas=pipeline.con_oferta,
+        retrospectiva=[
+            _cierre_comercial(f, (esfuerzos or {}).get(f["pursuit_id"]))
+            for f in sorted(
+                (f for f in cerradas if f.get("pursuit_id")),
+                key=lambda f: (
+                    _utc(f.get("closed_at")) or datetime.min.replace(tzinfo=UTC),
+                    f["pursuit_id"],
+                ),
+                reverse=True,
+            )[:20]
+        ],
         recomendaciones=_recomendaciones(motivos, len(retiradas), descartes or {}),
         periodo_desde=actual.desde,
         periodo_hasta=actual.hasta,
@@ -1252,6 +1310,16 @@ def cuadro_de_direccion(
         repo = PursuitRepository()
         with lecturas_agrupadas():
             filas = repo.metric_rows(resuelta)
+            ids = [
+                f["pursuit_id"]
+                for f in filas
+                if f.get("offer_price_eur") is not None and f.get("outcome") == "pending"
+            ]
+            costes = {}
+            for pid, lineas in PursuitCostsRepository().por_oportunidad(resuelta, ids).items():
+                _, directo, indirecto = importes_de(lineas)
+                if directo > 0:
+                    costes[pid] = directo + indirecto
             ajustes = _ajustes(resuelta)
             etapas = repo.etapas_de_retirada(resuelta)
             # Sólo cuando la pantalla aún no tiene cierres propios que enseñar:
@@ -1266,6 +1334,7 @@ def cuadro_de_direccion(
             etapas_de_retirada=etapas,
             historial=historial,
             esfuerzos=pursuit_reviews.esfuerzos(resuelta),
+            costes=costes,
             descartes=radar_dismissals.descartes_por_banda(resuelta),
         )
 

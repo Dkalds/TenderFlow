@@ -279,6 +279,7 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "Texto indexado de los adjuntos que una organización marcó indexables (v179): "
         "es el contenido de sus propuestas y solo lo lee esa organización (ADR-040).",
     ),
+    ("pursuit_capacity", _O, _ORG, "Disponibilidad y ausencias privadas del equipo."),
     (
         "pursuit_reviews",
         _O,
@@ -584,6 +585,8 @@ COLUMNAS_REVISADAS: frozenset[tuple[str, str]] = frozenset(
         ("notification_reads", "user_key"),
         ("pending_digests", "user_key"),
         ("radar_dismissals", "user_key"),
+        ("radar_dismissals", "motivo"),
+        ("radar_dismissals", "foto"),
         ("saved_filters", "user_key"),
         ("user_notifications", "user_key"),
         ("user_profiles", "user_key"),

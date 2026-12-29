@@ -12,7 +12,9 @@ el tablero, la agenda y el ICS siguen leyendo lo que ya leían.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TypedDict
+from datetime import date
+from graphlib import CycleError, TopologicalSorter
+from typing import TYPE_CHECKING, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import ambito_agenda_sql, rows_to_dicts, typed_rows
@@ -23,6 +25,9 @@ from db.repositories.pursuits import (
     PursuitRepository,
 )
 from db.sql_fragments import PLAZO_EFECTIVO_SQL
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 # Formas de las filas, con los tipos de columna del esquema (`vence`,
 # `created_at` y `updated_at` son texto ISO). Las cubren los tests de
@@ -36,6 +41,8 @@ class TareaRow(TypedDict):
     pursuit_id: int
     organization_id: int
     titulo: str
+    horas_estimadas: float | None
+    dependencias: list[int]
     responsable_user_id: int | None
     responsable_name: str | None
     vence: str | None
@@ -48,6 +55,12 @@ class TareaQueVenceRow(TareaRow):
     """Una fila de :meth:`PursuitTasksRepository.vencen_en`, con el expediente."""
 
     licitacion_id: str
+
+
+class CapacidadRow(TypedDict):
+    user_id: int
+    horas_semanales: float | None
+    ausencias: list[date]
 
 
 class TareaAgendaRow(TypedDict):
@@ -82,6 +95,7 @@ MAX_TITULO = 300
 
 _SELECT = (
     "SELECT t.id, t.pursuit_id, t.organization_id, t.titulo, "
+    "t.horas_estimadas::float8 AS horas_estimadas, t.dependencias, "
     "t.responsable_user_id, u.display_name AS responsable_name, "
     "t.vence, t.estado, t.created_at, t.updated_at "
     "FROM pursuit_tasks t "
@@ -112,6 +126,45 @@ _AGENDA_TAREAS_SELECT = (
 )
 
 
+def _validar_dependencias(
+    conn: _PgConnAdapter,
+    organization_id: int,
+    pursuit_id: int | None,
+    task_id: int | None,
+    dependencias: list[int] | None,
+    estado: str | None = None,
+) -> None:
+    # Serializa altas, borrados y ediciones del grafo, incluso A→B y B→A concurrentes.
+    conn.execute(
+        "SELECT id FROM pursuits WHERE id = %s AND organization_id = %s FOR UPDATE",
+        (pursuit_id, organization_id),
+    )
+    filas = rows_to_dicts(
+        conn.execute(
+            "SELECT id, dependencias, estado FROM pursuit_tasks "
+            "WHERE organization_id = %s AND pursuit_id = %s AND deleted_at IS NULL",
+            (organization_id, pursuit_id),
+        )
+    )
+    grafo = {fila["id"]: fila["dependencias"] for fila in filas}
+    if task_id is not None and task_id not in grafo:
+        return
+    if task_id is not None and estado is None:
+        estado = next(f["estado"] for f in filas if f["id"] == task_id)
+    if dependencias is not None:
+        if len(set(dependencias)) != len(dependencias) or set(dependencias) - grafo.keys():
+            raise ValueError("Selecciona tareas previas distintas de esta misma oportunidad.")
+        grafo[task_id] = dependencias
+        try:
+            TopologicalSorter(grafo).prepare()
+        except CycleError as exc:
+            raise ValueError("Las dependencias de las tareas forman un ciclo.") from exc
+    if estado in {"hecha", "en_curso"} and any(
+        f["id"] in grafo[task_id] and f["estado"] in {"pendiente", "en_curso"} for f in filas
+    ):
+        raise ValueError("Completa antes las tareas previas.")
+
+
 class PursuitTasksRepository:
     """Acceso a ``pursuit_tasks`` (TID251: el SQL de tareas vive solo aquí)."""
 
@@ -123,6 +176,8 @@ class PursuitTasksRepository:
         titulo: str,
         responsable_user_id: int | None = None,
         vence: str | None = None,
+        horas_estimadas: float | None = None,
+        dependencias: list[int] | None = None,
     ) -> TareaRow | None:
         """Crea una tarea dentro de una oportunidad **de esa organización**.
 
@@ -132,17 +187,21 @@ class PursuitTasksRepository:
         """
         ahora = now_utc_iso()
         with connect() as c:
+            if dependencias:
+                _validar_dependencias(c, organization_id, pursuit_id, None, dependencias)
             cur = c.execute(
                 "INSERT INTO pursuit_tasks "
                 "(pursuit_id, organization_id, titulo, responsable_user_id, vence, "
-                " estado, created_at, updated_at) "
-                "SELECT p.id, p.organization_id, %s, %s, %s, 'pendiente', %s, %s "
+                " horas_estimadas, dependencias, estado, created_at, updated_at) "
+                "SELECT p.id, p.organization_id, %s, %s, %s, %s, %s, 'pendiente', %s, %s "
                 "FROM pursuits p WHERE p.id = %s AND p.organization_id = %s "
                 "RETURNING id",
                 (
                     titulo[:MAX_TITULO],
                     responsable_user_id,
                     vence,
+                    horas_estimadas,
+                    dependencias or [],
                     ahora,
                     ahora,
                     pursuit_id,
@@ -193,6 +252,39 @@ class PursuitTasksRepository:
                 (organization_id, max(1, min(int(limit), 500))),
             )
             return typed_rows(TareaRow, rows_to_dicts(cur))
+
+    def para_planificar(self, organization_id: int, pursuits: list[int]) -> list[TareaRow]:
+        with connect_read() as c:
+            cur = c.execute(
+                _SELECT + " WHERE t.organization_id = %s AND t.pursuit_id = ANY(%s) "
+                "AND t.estado IN ('pendiente', 'en_curso') AND t.deleted_at IS NULL ORDER BY t.id",
+                (organization_id, pursuits),
+            )
+            return typed_rows(TareaRow, rows_to_dicts(cur))
+
+    def capacidades(self, organization_id: int) -> list[CapacidadRow]:
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT user_id, horas_semanales::float8 AS horas_semanales, ausencias "
+                "FROM pursuit_capacity WHERE organization_id = %s",
+                (organization_id,),
+            )
+            return typed_rows(CapacidadRow, rows_to_dicts(cur))
+
+    def guardar_capacidad(
+        self, organization_id: int, user_id: int, horas: float | None, ausencias: list[date]
+    ) -> bool:
+        with connect() as c:
+            cur = c.execute(
+                "INSERT INTO pursuit_capacity (organization_id, user_id, horas_semanales, ausencias) "
+                "SELECT organization_id, user_id, %s, %s FROM organization_memberships "
+                "WHERE organization_id = %s AND user_id = %s AND status = 'active' "
+                "ON CONFLICT (organization_id, user_id) DO UPDATE SET "
+                "horas_semanales = EXCLUDED.horas_semanales, ausencias = EXCLUDED.ausencias "
+                "RETURNING user_id",
+                (horas, ausencias, organization_id, user_id),
+            )
+            return cur.fetchone() is not None
 
     def agenda_rows(
         self,
@@ -266,6 +358,9 @@ class PursuitTasksRepository:
         estado: str | None = None,
         limpiar_responsable: bool = False,
         limpiar_vence: bool = False,
+        horas_estimadas: float | None = None,
+        limpiar_horas: bool = False,
+        dependencias: list[int] | None = None,
     ) -> TareaRow | None:
         """Actualiza los campos dados. `None` significa «no tocar».
 
@@ -275,6 +370,12 @@ class PursuitTasksRepository:
         """
         sets: list[str] = []
         params: list[object] = []
+        if limpiar_horas or horas_estimadas is not None:
+            sets.append("horas_estimadas = %s")
+            params.append(None if limpiar_horas else horas_estimadas)
+        if dependencias is not None:
+            sets.append("dependencias = %s")
+            params.append(dependencias)
         if titulo is not None:
             sets.append("titulo = %s")
             params.append(titulo[:MAX_TITULO])
@@ -299,6 +400,13 @@ class PursuitTasksRepository:
         sets.append("updated_at = %s")
         params.extend([now_utc_iso(), task_id, organization_id, pursuit_id, pursuit_id])
         with connect() as c:
+            if dependencias is not None or estado in {"hecha", "en_curso"}:
+                if pursuit_id is None:
+                    actual = self.get(organization_id, task_id)
+                    if not actual:
+                        return None
+                    pursuit_id = actual["pursuit_id"]
+                _validar_dependencias(c, organization_id, pursuit_id, task_id, dependencias, estado)
             cur = c.execute(
                 "UPDATE pursuit_tasks SET " + ", ".join(sets) + " "
                 "WHERE id = %s AND organization_id = %s "
@@ -317,13 +425,27 @@ class PursuitTasksRepository:
         compañero la hiciera desaparecer sin que quedara quién ni cuándo.
         """
         with connect() as c:
+            c.execute(
+                "SELECT id FROM pursuits WHERE organization_id = %s AND id = ("
+                "SELECT pursuit_id FROM pursuit_tasks WHERE id = %s AND organization_id = %s "
+                "AND deleted_at IS NULL) FOR UPDATE",
+                (organization_id, task_id, organization_id),
+            )
             cur = c.execute(
                 "UPDATE pursuit_tasks SET deleted_at = now() "
                 "WHERE id = %s AND organization_id = %s "
-                "AND (%s::bigint IS NULL OR pursuit_id = %s) AND deleted_at IS NULL",
+                "AND (%s::bigint IS NULL OR pursuit_id = %s) AND deleted_at IS NULL RETURNING pursuit_id",
                 (task_id, organization_id, pursuit_id, pursuit_id),
             )
-            return bool(getattr(cur, "rowcount", 0))
+            if not (fila := cur.fetchone()):
+                return False
+            c.execute(
+                "UPDATE pursuit_tasks SET dependencias = array_remove(dependencias, %s), "
+                "updated_at = %s WHERE organization_id = %s AND pursuit_id = %s "
+                "AND %s = ANY(dependencias) AND deleted_at IS NULL",
+                (task_id, now_utc_iso(), organization_id, fila[0], task_id),
+            )
+            return True
 
     def siguiente_accion(self, organization_id: int, pursuit_id: int) -> TareaRow | None:
         """La tarea abierta más urgente. Es lo que `next_action` pasa a mostrar."""
@@ -349,6 +471,7 @@ class PursuitTasksRepository:
         with connect_read() as c:
             cur = c.execute(
                 "SELECT t.id, t.pursuit_id, t.organization_id, t.titulo, "
+                "t.horas_estimadas::float8 AS horas_estimadas, t.dependencias, "
                 # Solo si sigue en el equipo: quien salió o fue retirado no
                 # recibe el título de la tarea ni el expediente. Sin
                 # responsable activo la tarea sale igual, sin destinatario.

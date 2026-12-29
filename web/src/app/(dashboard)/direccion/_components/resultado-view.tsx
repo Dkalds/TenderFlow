@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button";
 import type { OrganizacionActiva } from "@/hooks/use-organization";
 import { ApiError } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
+import { etiquetaMotivo } from "@/lib/motivos-perdida";
 import { etiquetaPeriodo } from "@/lib/periodo";
 import { formatDate, formatNumber } from "@/lib/utils";
 import { useCuadroDireccion } from "../_hooks/use-cuadro-direccion";
@@ -79,6 +80,12 @@ function Preventa({ cuadro }: { cuadro: Cuadro }) {
   return (
     <Panel>
       <PanelTitle as="h2" title="Preventa y resultado" />
+      <p className="text-tf-meta mb-3">
+        Margen de ejecución ponderado hoy:{" "}
+        {cuadro.margen_ponderado_eur == null ? "sin datos suficientes" : euros(cuadro.margen_ponderado_eur)}.{" "}
+        {cuadro.con_margen_ponderado ?? 0} de {cuadro.ofertas_abiertas ?? 0} ofertas abiertas con costes. Se aplican las
+        mismas probabilidades de etapa que al pipeline, sin descontar la preventa.
+      </p>
       <p className="text-tf-meta text-muted-foreground mb-3">
         Altas del periodo: {formatNumber(p.oportunidades)} · Importes sin IVA
       </p>
@@ -115,6 +122,35 @@ function Preventa({ cuadro }: { cuadro: Cuadro }) {
           ? "Para calcular el saldo, cierra todas las oportunidades y registra la preventa y los costes reales de los contratos ganados."
           : `Saldo sin IVA: ${euros(p.saldo_eur)}. Adjudicaciones menos ejecución y preventa de todo el grupo.`}
       </p>
+      {cuadro.retrospectiva?.length ? (
+        <details className="text-tf-meta mt-3">
+          <summary className="cursor-pointer py-2 font-medium">
+            Revisar victorias y derrotas · últimos {cuadro.retrospectiva.length} cierres del periodo
+          </summary>
+          <ol className="divide-divider divide-y">
+            {cuadro.retrospectiva.map((c) => (
+              <li key={c.pursuit_id} className="py-2 break-words">
+                <Link className="text-primary underline" href={`/oportunidades/${c.pursuit_id}`}>
+                  {c.titulo}
+                </Link>
+                <p>
+                  {c.ganada ? "Ganada" : "Perdida"}
+                  {c.motivo && ` · ${etiquetaMotivo(c.motivo)}`} · Adjudicatario: {c.adjudicatarios ?? "sin publicar"}
+                </p>
+                <p>
+                  Oferta: {c.oferta_eur == null ? "sin dato" : euros(c.oferta_eur)} · Preventa:{" "}
+                  {c.preventa_eur == null ? "sin dato" : euros(c.preventa_eur)} · Saldo:{" "}
+                  {c.saldo_eur == null ? "incompleto" : euros(c.saldo_eur)}
+                </p>
+              </li>
+            ))}
+          </ol>
+          <p className="text-muted-foreground">
+            Abre la oportunidad para contrastar las diferencias por criterio cuando haya acta. En las pérdidas, el saldo
+            descuenta solo la preventa registrada.
+          </p>
+        </details>
+      ) : null}
       {cuadro.recomendaciones?.length ? (
         <div className="border-divider-subtle text-tf-meta mt-3 border-t pt-3">
           <h3 className="font-medium">Ajustes para revisar con el equipo</h3>

@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 
 from db.connection import lecturas_agrupadas
 from db.repositories import pursuit_reviews
 from db.repositories.documentos import DocumentosRepository
+from db.repositories.organization_documents import OrganizationDocumentsRepository
 from db.repositories.pursuit_attachments import PursuitAttachmentsRepository
 from db.repositories.pursuit_costs import PursuitCostsRepository
 from db.repositories.pursuit_tasks import PursuitTasksRepository
@@ -19,7 +20,7 @@ from db.repositories.pursuits import PursuitRepository, PursuitRow
 from services.coste_oferta import importes_de
 from services.dedupe import expediente_del_pliego
 from services.go_no_go import GoNoGoChecklist, build_checklist
-from services.kit_presentacion import KitPresentacion
+from services.kit_presentacion import ItemKit, KitPresentacion
 from services.organizations import alcance_resuelto
 from services.preguntas_organo import reducir_eventos
 from services.pursuits_ficha import _kit
@@ -28,6 +29,7 @@ from services.pursuits_reglas import (
     PursuitNotFoundError,
     PursuitValidationError,
 )
+from services.simulador_precio import EscenarioComite, SupuestoComite, escenario_comite
 from shared.dates import hoy_peninsular, plazo_presentacion
 
 
@@ -37,6 +39,10 @@ class GuardarRevision(BaseModel):
     revision: int = Field(ge=0)
     huella: str = Field(pattern="^[0-9a-f]{64}$")
     confirmar: bool = False
+    doble: bool = False
+    segunda: bool = False
+    evidencias: dict[str, PositiveInt] = Field(default_factory=dict, max_length=60)
+    supuesto: SupuestoComite | None = None
     firma: bool = False
     excepcion: str | None = Field(default=None, min_length=1, max_length=500, pattern=r"^[^\x00]*$")
     oferta_id: int | None = Field(default=None, ge=1)
@@ -49,9 +55,15 @@ class GuardarRevision(BaseModel):
 class AdjuntoRevision(BaseModel):
     id: int
     nombre: str
+    vigente_hasta: date | None = None
+    caducado: bool = False
 
 
 class RevisionAnterior(BaseModel):
+    evidencias: dict[str, int] = Field(default_factory=dict)
+    doble: bool = False
+    segunda: bool = False
+    escenario: EscenarioComite | None = None
     revision: int
     created_at: datetime
     actor_user_id: int | None
@@ -63,6 +75,9 @@ class RevisionAnterior(BaseModel):
 
 
 class ControlOferta(BaseModel):
+    requisitos: list[ItemKit] = Field(default_factory=list)
+    pendiente_segunda: bool = False
+    coste_ejecucion_eur: Decimal | None = Field(default=None, exclude=True)
     revision: int
     huella: str
     vigente: bool
@@ -95,6 +110,10 @@ def _comprobar(
             avisos.append("Confirma el vencimiento exacto en el anuncio.")
     if not fila["offer_price_eur"]:
         bloqueos.append("Falta el precio de la oferta.")
+    elif fila["presupuesto_sin_iva"] is None:
+        avisos.append("No consta una base sin IVA para contrastar el precio. Comprueba el pliego.")
+    elif fila["offer_price_eur"] > Decimal(str(fila["presupuesto_sin_iva"])):
+        bloqueos.append("La oferta supera el presupuesto sin IVA. Revisa el límite del pliego.")
     if contraste.no_cumple:
         bloqueos.append(f"Hay {contraste.no_cumple} requisitos que no se cumplen.")
     if contraste.desconocido or contraste.ficha_estado != "extracted":
@@ -136,11 +155,33 @@ def _control(fila: PursuitRow, contraste: GoNoGoChecklist) -> ControlOferta:
     elif precio is not None and precio < directo + indirectos:
         bloqueos.append("El precio no cubre los costes de ejecución.")
 
+    adjuntos = PursuitAttachmentsRepository().list_for_pursuit(pid, organization_id=org)
+    vigencias = (
+        {
+            d["sha256"]: d["vigente_hasta"]
+            for d in OrganizationDocumentsRepository().list_for_organization(org, tipo=None)
+        }
+        if adjuntos
+        else {}
+    )
+    hoy = hoy_peninsular()
+    archivos = []
+    for a in adjuntos:
+        hasta = vigencias.get(a["sha256"])
+        archivos.append(
+            AdjuntoRevision(
+                id=a["id"],
+                nombre=a["filename"],
+                vigente_hasta=hasta,
+                caducado=hasta is not None and hasta < hoy,
+            )
+        )
     base = (
         lic,
         fila["lote_numero"],
         fila["tender_deadline"],
         fila["tender_importe"],
+        fila["presupuesto_sin_iva"],
         fila["decision_at"],
         fila["submitted_at"],
         fila["responsible_user_id"],
@@ -152,11 +193,11 @@ def _control(fila: PursuitRow, contraste: GoNoGoChecklist) -> ControlOferta:
         sorted((k, p.actualizada_en) for k, p in preguntas.items()),
         directo,
         indirectos,
+        sorted((archivo.id, archivo.vigente_hasta, archivo.caducado) for archivo in archivos),
         bloqueos,
         avisos,
     )
     huella = hashlib.sha256(json.dumps(base, default=str, sort_keys=True).encode()).hexdigest()
-    adjuntos = PursuitAttachmentsRepository().list_for_pursuit(pid, organization_id=org)
     historial = pursuit_reviews.historial(org, pid)
     ultima = historial[0] if historial else None
     ids = {a["id"] for a in adjuntos}
@@ -166,18 +207,38 @@ def _control(fila: PursuitRow, contraste: GoNoGoChecklist) -> ControlOferta:
             ultima["huella"] != huella
             or any(
                 i is not None and i not in ids
-                for i in (ultima["oferta_id"], ultima["justificante_id"])
+                for i in (
+                    ultima["oferta_id"],
+                    ultima["justificante_id"],
+                    *ultima["evidencias"].values(),
+                )
             )
         )
     )
+    pendiente = bool(
+        ultima
+        and ultima["confirmada"]
+        and ultima["doble"]
+        and not ultima["segunda"]
+        and not revisar
+    )
+    if ultima:
+        for archivo in archivos:
+            if archivo.id in ultima["evidencias"].values() and archivo.caducado:
+                avisos.append(
+                    f"Evidencia caducada: {archivo.nombre}. Sustitúyela antes de confirmar."
+                )
     return ControlOferta(
+        requisitos=kit.items,
+        pendiente_segunda=pendiente,
+        coste_ejecucion_eur=directo + indirectos if directo > 0 else None,
         revision=ultima["revision"] if ultima else 0,
         huella=huella,
-        vigente=bool(ultima and ultima["confirmada"] and not revisar),
+        vigente=bool(ultima and ultima["confirmada"] and not revisar and not pendiente),
         revisar=revisar,
         bloqueos=bloqueos,
         avisos=avisos,
-        adjuntos=[AdjuntoRevision(id=a["id"], nombre=a["filename"]) for a in adjuntos],
+        adjuntos=archivos,
         historial=[RevisionAnterior.model_validate(r) for r in historial],
         horas=float(ultima["horas"]) if ultima and ultima["horas"] is not None else None,
         coste_eur=float(ultima["coste_eur"])
@@ -207,7 +268,54 @@ def control_de_oferta(
             return actual
         if datos.revision != actual.revision or datos.huella != actual.huella:
             raise PursuitConflictError("La oferta ha cambiado. Actualiza y revisa el control.")
+        if datos.evidencias.keys() - {item.clave for item in actual.requisitos}:
+            raise PursuitValidationError("Algún requisito ya no pertenece al kit.")
+        anterior = actual.historial[0] if actual.historial else None
+        if anterior and anterior.doble and not datos.doble:
+            raise PursuitValidationError("Esta oferta requiere revisión independiente.")
+        escenario = (
+            escenario_comite(
+                fila["licitacion_id"],
+                datos.supuesto,
+                fila["presupuesto_sin_iva"],
+                actual.coste_ejecucion_eur,
+            )
+            if datos.supuesto
+            else None
+        )
+        if datos.segunda:
+            if not datos.confirmar or not actual.pendiente_segunda or not anterior:
+                raise PursuitConflictError("Falta una primera revisión vigente.")
+            if anterior.actor_user_id in (None, user_id):
+                raise PursuitValidationError("Otra persona debe realizar la segunda revisión.")
+            if (
+                datos.evidencias != anterior.evidencias
+                or datos.oferta_id != anterior.oferta_id
+                or datos.justificante_id != anterior.justificante_id
+                or datos.firma != anterior.firma
+                or datos.excepcion != anterior.excepcion
+                or escenario != anterior.escenario
+                or any(
+                    (float(nuevo) if nuevo is not None else None) != guardado
+                    for nuevo, guardado in (
+                        (datos.horas, actual.horas),
+                        (datos.coste_eur, actual.coste_eur),
+                        (datos.coste_real_eur, actual.coste_real_eur),
+                    )
+                )
+            ):
+                raise PursuitConflictError(
+                    "Ha cambiado la versión. Registra una nueva primera revisión."
+                )
         if datos.confirmar and not datos.excepcion:
+            if any(a.caducado and a.id in datos.evidencias.values() for a in actual.adjuntos):
+                raise PursuitValidationError(
+                    "Sustituye las evidencias caducadas o justifica la excepción."
+                )
+            if datos.doble and len(datos.evidencias) != len(actual.requisitos):
+                raise PursuitValidationError(
+                    "Vincula una evidencia por requisito o justifica la excepción."
+                )
             if actual.bloqueos:
                 raise PursuitValidationError(
                     "Justifica los bloqueos antes de confirmar la revisión."
@@ -243,6 +351,10 @@ def control_de_oferta(
             horas=datos.horas,
             coste_eur=datos.coste_eur,
             coste_real_eur=datos.coste_real_eur,
+            evidencias=datos.evidencias,
+            doble=datos.doble,
+            segunda=datos.segunda,
+            escenario=escenario.model_dump_json() if escenario else None,
         ):
             raise PursuitConflictError(
                 "La oferta o sus adjuntos han cambiado. Actualiza el control."

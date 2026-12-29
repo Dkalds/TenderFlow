@@ -279,14 +279,14 @@ def test_cu04_escalado_personal_tras_24_h_sin_revision(client, api_db):
     def revisar():
         participar(ana, "revisar", ultimo_aviso=estado()["ultimo_aviso"])
 
-    def recibir(codigo):
+    def recibir(codigo, horas=240):
         ahora = datetime.now(UTC)
         sembrar_licitacion(
             codigo,
             "Soporte SAP",
             fecha_extraccion=ahora.isoformat(),
             fecha_publicacion=ahora.date().isoformat(),
-            fecha_limite=(ahora + timedelta(days=10)).isoformat(),
+            fecha_limite=(ahora + timedelta(hours=horas)).isoformat(),
         )
         assert check_rules_and_notify() == 1
         dispatch_pending()
@@ -321,6 +321,17 @@ def test_cu04_escalado_personal_tras_24_h_sin_revision(client, api_db):
     assert not escalados(ana) and not vencer()
     revisar()
 
+    # Una urgencia adelanta el aviso pendiente; otro expediente nunca lo retrasa.
+    recibir("LEJANO")
+    recibir("URGENTE", horas=3)
+    recibir("POSTERIOR")
+    check_rules_and_notify()
+    dispatch_pending()
+    assert [a["licitacion_id"] for a in escalados(bea)] == ["URGENTE", "UNO"]
+    assert "24 h" not in escalados(bea)[0]["title"]
+    assert not escalados(ana) and not vencer()
+    revisar()
+
     recibir("REVISADO")
     assert len(vencer()) == 1
     revisar()
@@ -334,4 +345,4 @@ def test_cu04_escalado_personal_tras_24_h_sin_revision(client, api_db):
     assert len(vencer()) == 1
     assert ana.put(regla, json={**criterios, "visibility": "private"}).status_code == 200
     dispatch_pending()
-    assert [a["licitacion_id"] for a in escalados(bea)] == ["UNO"]
+    assert [a["licitacion_id"] for a in escalados(bea)] == ["URGENTE", "UNO"]

@@ -138,6 +138,95 @@ class TestValidacionDeCitas:
         assert evento["descartadas"] == 1
         assert len(evento["sources"]) == 1
 
+    def test_cada_condicion_exige_su_propia_evidencia(self) -> None:
+        from services.rag.citas import SIN_RESPALDO, con_respaldo, requiere_cita
+
+        assert requiere_cita("¿Hay que visitar las instalaciones?")
+        assert requiere_cita("¿Se admiten variantes?")
+        for respuesta in (
+            "24 meses [doc:5 p.2]. La visita es obligatoria.",
+            "24 meses [doc:5 p.2] y se admiten variantes.",
+            "Se admiten variantes [doc:5 p.2].",
+            "La solvencia técnica exige cinco proyectos [doc:5 p.9].",
+            "«La solvencia técnica exige tres proyectos europeos» [doc:5 p.9].",
+            "24 días [doc:5 p.2].",
+            "24 meses [doc:5].",
+        ):
+            assert list(con_respaldo(iter(respuesta), self.CHUNKS)) == [SIN_RESPALDO]
+
+    def test_no_se_elige_entre_condiciones_incompatibles(self) -> None:
+        from services.rag.citas import SIN_RESPALDO, con_respaldo
+
+        for a, b in (
+            ("Garantía del 5 %", "Garantía del 10%"),
+            ("Visita obligatoria", "Visita opcional"),
+            ("Se aceptan variantes", "No se aceptan variantes"),
+            ("Entrega el 02/03/2027", "Entrega el 03/02/2027"),
+            ("Entrega el 2 de marzo de 2027", "Entrega el 2 de abril de 2027"),
+            ("Solvencia de 15.000 €", "Solvencia de 25.000 euros"),
+            ("Plazo de 20 días", "Plazo de 30 días"),
+        ):
+            fuentes = [
+                {"documento_id": 1, "page_number": 1, "texto": a},
+                {"documento_id": 2, "page_number": 1, "texto": b},
+            ]
+            respuesta = f"{a} [doc:1 p.1]."
+            assert list(con_respaldo(iter([respuesta]), fuentes)) == [SIN_RESPALDO]
+            assert list(con_respaldo(iter([respuesta]), fuentes[:1])) == [respuesta]
+            assert list(con_respaldo(iter([f"{b} [doc:1 p.1]"]), fuentes[:1])) == [SIN_RESPALDO]
+
+    def test_fragmento_literal_por_afirmacion_incluso_en_la_misma_pagina(self) -> None:
+        from services.rag.citas import evento_sources
+
+        fuentes = [
+            {"documento_id": 1, "page_number": 1, "texto": "Portada. " * 60},
+            {"documento_id": 1, "page_number": 1, "texto": "Visita obligatoria. Garantía del 5 %."},
+        ]
+        respuesta = (
+            "Obligación: visita obligatoria [doc:1 p.1]. "
+            "Interpretación: garantía del 5% [doc:1 p.1]. "
+            "Recomendación: preparar la visita [doc:1 p.1]."
+        )
+        evento = evento_sources(respuesta, fuentes)
+        assert [(s["naturaleza"], s["cita"]) for s in evento["sources"]] == [
+            ("obligacion", "Visita obligatoria"),
+            ("interpretacion", "Garantía del 5 %"),
+            ("recomendacion", "Visita obligatoria"),
+        ]
+
+    def test_una_cifra_de_otra_condicion_no_justifica_la_garantia(self) -> None:
+        from services.rag.citas import SIN_RESPALDO, con_respaldo
+
+        fuentes = [{"documento_id": 1, "texto": "Garantía del 5% y penalidad del 10%."}]
+        assert list(con_respaldo(iter(["Garantía del 10% [doc:1]."]), fuentes)) == [SIN_RESPALDO]
+        correcta = "Garantía del 5% [doc:1]. Penalidad del 10% [doc:1]."
+        assert list(con_respaldo(iter([correcta]), fuentes)) == [correcta]
+        fuentes.append({"documento_id": 2, "texto": "Garantía del 10%."})
+        assert list(con_respaldo(iter(["5% [doc:1]."]), fuentes)) == [SIN_RESPALDO]
+
+    def test_no_atribuye_a_otro_expediente_una_cita_real(self) -> None:
+        from services.rag.citas import SIN_RESPALDO, con_respaldo
+
+        fuentes = [
+            {"documento_id": 1, "id_externo": "A", "texto": "Garantía del 5%"},
+            {"documento_id": 2, "id_externo": "B", "texto": "Garantía del 10%"},
+        ]
+        correcta = "[A] Garantía del 5% [doc:1]. [B] Garantía del 10% [doc:2]."
+        assert list(con_respaldo(iter([correcta]), fuentes)) == [correcta]
+        assert list(con_respaldo(iter(["[B] Garantía del 5% [doc:1]"]), fuentes)) == [SIN_RESPALDO]
+
+    def test_el_aviso_de_resumen_sin_pliegos_no_es_una_condicion(self) -> None:
+        from services.rag.citas import SIN_RESPALDO, con_respaldo
+
+        aviso = (
+            "Resumen basado solo en los metadatos del anuncio; "
+            "los pliegos no están disponibles o no se han procesado aún."
+        )
+        assert list(con_respaldo(iter([aviso]), [], exigir=False)) == [aviso]
+        assert list(con_respaldo(iter([aviso, " Visita obligatoria."]), [], exigir=False)) == [
+            SIN_RESPALDO
+        ]
+
     def test_no_se_reescribe_la_respuesta(self) -> None:
         """Borrar una cita inventada dejaría la afirmación con aspecto de fundada."""
         import services.rag.citas as mod

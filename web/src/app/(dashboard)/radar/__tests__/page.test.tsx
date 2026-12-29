@@ -6,7 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import type { RadarTender, ScoringSignals } from "@/hooks/use-radar";
 import { fetchWithAuth } from "@/lib/api-client";
 import { diaISOEnDias } from "@/lib/utils";
-import { accionRadar } from "../_components/radar-decision";
+import { accionRadar, RadarDecision } from "../_components/radar-decision";
 
 /**
  * El Radar es ahora una consola tabular con inspector en el mismo plano, pero
@@ -141,6 +141,7 @@ const SIGNALS_SANAS: ScoringSignals = {
 // suscribible — mutar un array suelto no provocaría el re-render que sí
 // provoca la invalidación de react-query en producción.
 let dismissedIds: string[] = [];
+let decisiones: { ids: string[]; puede_decidir_equipo: boolean; historial: object[] } | undefined;
 const dismissalListeners = new Set<() => void>();
 function setDismissed(next: string[]) {
   dismissedIds = next;
@@ -171,7 +172,7 @@ function useDismissedTendersStub(ids: string[], enabled: boolean) {
 
 vi.mock("@/hooks/use-radar", () => ({
   useRadar: () => radarState,
-  useRadarDismissals: () => ({ data: useDismissedStub() }),
+  useRadarDismissals: () => ({ data: useDismissedStub(), decisiones }),
   useRadarDismissedTenders: (ids: string[], enabled: boolean) => useDismissedTendersStub(ids, enabled),
   // «Siguiendo» también se hidrata por ids: mismo stub, mismo conjunto sintético.
   useRadarFollowedTenders: (ids: string[], enabled: boolean) => useDismissedTendersStub(ids, enabled),
@@ -291,6 +292,7 @@ function tender(overrides: Partial<RadarTender> = {}): RadarTender {
 
 beforeEach(() => {
   setDismissed([]);
+  decisiones = undefined;
   radarState.data = { items: [tender()], signals: SIGNALS_SANAS };
   radarState.isLoading = false;
   radarState.error = null;
@@ -303,6 +305,26 @@ afterEach(() => {
 });
 
 describe("RadarPage", () => {
+  it("retira el contraste al llegar la hora de cierre, pero no supone una hora si falta", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-07-14T23:29:59Z"));
+      const oferta = tender({ fecha_limite: "2026-07-14T23:30:00Z" });
+      const { rerender } = render(<RadarDecision tender={oferta} />);
+      expect(screen.getByText(/01:30 \(hora peninsular\)/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Contrastar capacidad y agenda" })).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(1000));
+      expect(screen.getByText(/Comprobar prórrogas/)).toBeInTheDocument();
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(accionRadar(oferta, 0).accion).toBe("Comprobar prórrogas");
+      rerender(<RadarDecision tender={tender({ fecha_limite: "2026-07-15" })} />);
+      expect(screen.getByText(/Confirmar la hora de cierre/)).toBeInTheDocument();
+      expect(screen.getByRole("button")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("explica la prioridad sin tomar un score alto por un requisito cumplido", () => {
     const alta = tender({ risk_flags: ["fuera_de_rango"] });
     expect(accionRadar(alta, 0).accion).toBe("Confirmar la hora de cierre");
@@ -378,16 +400,10 @@ describe("RadarPage", () => {
     expect(screen.getByText("10 d")).toBeInTheDocument();
   });
 
-  it("says there is no deadline when the tender has none", () => {
-    renderRadar();
-
-    expect(screen.getByText(/Sin fecha límite publicada/)).toBeInTheDocument();
-  });
-
   it("opens an opportunity and navigates to it", async () => {
     renderRadar();
 
-    fireEvent.click(screen.getByRole("button", { name: /Abrir oportunidad/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/oportunidades/7"));
     expect(createPursuit).toHaveBeenCalledWith({
@@ -402,7 +418,7 @@ describe("RadarPage", () => {
     createPursuit.mockRejectedValueOnce(new Error("403"));
 
     renderRadar();
-    fireEvent.click(screen.getByRole("button", { name: /Abrir oportunidad/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
 
     await waitFor(() => expect(createPursuit).toHaveBeenCalled());
     expect(useCreatePursuitMock).toHaveBeenCalledWith({ errorTitle: "No se pudo abrir la oportunidad" });
@@ -418,7 +434,7 @@ describe("RadarPage", () => {
 
     // Lo seguido sale de la bandeja y vive en su propio segmento.
     fireEvent.click(screen.getByRole("button", { name: /^Siguiendo\s*1$/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Siguiendo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dejar de seguir Mantenimiento SAP" }));
 
     expect(removeWatchlist).toHaveBeenCalledWith("LIC-1");
     expect(addWatchlist).not.toHaveBeenCalled();
@@ -428,7 +444,7 @@ describe("RadarPage", () => {
     renderRadar();
     expect(screen.getAllByText("Mantenimiento SAP").length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Descartar Mantenimiento SAP" }));
     expect(screen.queryByText("Mantenimiento SAP")).not.toBeInTheDocument();
     expect(screen.getByText("Bandeja al día")).toBeInTheDocument();
 
@@ -445,13 +461,55 @@ describe("RadarPage", () => {
     expect(screen.getAllByText("Mantenimiento SAP").length).toBeGreaterThan(0);
   });
 
+  it("exige motivo para el equipo y el aviso solo se activa si se elige una condición", () => {
+    decisiones = { ids: [], puede_decidir_equipo: true, historial: [] };
+    renderRadar();
+    fireEvent.click(screen.getByText("Descartar con motivo"));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Descartar para todo el equipo" }));
+    const guardar = screen.getByRole("button", { name: "Descartar para el equipo" });
+    expect(guardar).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Motivo (visible para el equipo)"), { target: { value: "Falta tiempo" } });
+    const condicion = screen.getByLabelText("Aviso en Radar si cambia");
+    expect(condicion).toHaveValue("");
+    fireEvent.change(condicion, { target: { value: "plazo" } });
+    fireEvent.click(guardar);
+    expect(dismissMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ equipo: true, motivo: "Falta tiempo", revisar_si: "plazo", idExterno: "LIC-1" }),
+      expect.anything(),
+    );
+  });
+
+  it("un cambio avisa sin restaurar y el miembro no puede revocar la decisión del equipo", () => {
+    setDismissed(["LIC-1"]);
+    decisiones = {
+      ids: ["LIC-1"],
+      puede_decidir_equipo: false,
+      historial: [
+        {
+          id_externo: "LIC-1",
+          creado: "2026-10-01",
+          equipo: true,
+          vigente: true,
+          cambio: true,
+          revisar_si: "plazo",
+          motivo: "Falta tiempo",
+        },
+      ],
+    };
+    renderRadar();
+    fireEvent.click(screen.getByText("Historial de descartes"));
+    expect(screen.getByText(/Plazo: ha cambiado/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Restaurar/ })).toBeNull();
+    expect(restoreMutate).not.toHaveBeenCalled();
+  });
+
   it("persiste el descarte y ofrece deshacer en línea", () => {
     // El descarte ya no es de sesión: va a `/api/v1/radar/dismissals` y
     // sobrevive a la recarga, así que el copy deja de avisar de lo contrario.
     // El deshacer inmediato se conserva: sigue siendo la salida barata de un
     // clic equivocado, sin ir a buscar la acción masiva.
     renderRadar();
-    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Descartar Mantenimiento SAP" }));
 
     // El descarte sella el score que estaba en pantalla: sin él no se puede
     // saber si el Radar priorizó bien, y no se reconstruye después (v93).
@@ -487,7 +545,7 @@ describe("RadarPage", () => {
   it("keeps the dismissed tender reachable in its own segment", () => {
     // Descartar no es borrar: la señal sigue estando, en otra bandeja.
     renderRadar();
-    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Descartar Mantenimiento SAP" }));
 
     fireEvent.click(screen.getByRole("button", { name: /^Descartadas\s*1$/ }));
 
@@ -640,6 +698,16 @@ describe("RadarPage — foco y teclado", () => {
     return conAnchoDePantalla(1024);
   }
 
+  it("says there is no deadline when the tender has none", async () => {
+    const restaurar = conAnchoDePantalla(1366);
+    try {
+      renderRadar();
+      expect(await screen.findByText(/Sin fecha límite publicada/)).toBeInTheDocument();
+    } finally {
+      restaurar();
+    }
+  });
+
   it("CU-10: contrasta solo la señal solicitada y distingue otros cierres de las tareas", async () => {
     const restaurar = conAnchoDePantalla(1366);
     try {
@@ -652,7 +720,7 @@ describe("RadarPage — foco y teclado", () => {
       };
       renderRadar();
       const consultas = () => vi.mocked(fetchWithAuth).mock.calls.filter(([url]) => url.includes("/checklist"));
-      expect(screen.getByText("Encaja por CPV.")).toBeVisible();
+      expect(await screen.findByText("Encaja por CPV.")).toBeVisible();
       expect(consultas()).toHaveLength(0);
       fireEvent.click(screen.getByRole("button", { name: "Contrastar capacidad y agenda" }));
       expect(await screen.findByText(/ISO caducada/, {}, { timeout: 5000 })).toBeVisible();
@@ -811,13 +879,14 @@ describe("RadarPage — foco y teclado", () => {
       tresFilas();
       renderRadar();
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByText("Desglose de score")).not.toBeInTheDocument();
 
       fireEvent.click(screen.getAllByRole("button", { name: /^Ver ficha de / })[1]);
 
       const panel = await screen.findByRole("dialog");
       // La ficha que se abre es la de la fila cuyo disparador se pulsó, no la
       // que estuviera seleccionada.
-      expect(panel).toHaveTextContent("Fila dos");
+      await waitFor(() => expect(panel).toHaveTextContent("Fila dos"));
       expect(panel).toHaveTextContent("Desglose de score");
     } finally {
       restaurarAncho();
@@ -838,7 +907,8 @@ describe("RadarPage — foco y teclado", () => {
       expect(screen.getAllByRole("button", { name: /^Ver ficha de / })).toHaveLength(3);
 
       fireEvent.click(screen.getAllByRole("button", { name: /^Ver ficha de / })[2]);
-      expect(await screen.findByRole("dialog")).toHaveTextContent("Fila tres");
+      const panel = await screen.findByRole("dialog");
+      await waitFor(() => expect(panel).toHaveTextContent("Fila tres"));
     } finally {
       restaurarAncho();
     }

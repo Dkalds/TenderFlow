@@ -7,6 +7,7 @@ import { cn, formatNumber } from "@/lib/utils";
 import { RadarAvisoSenales } from "./radar-aviso-senales";
 import { RadarCalidad } from "./radar-calidad";
 import { RadarControles } from "./radar-controles";
+import { RadarDescartes } from "./radar-descartes";
 import { RadarEsqueleto } from "./radar-esqueleto";
 import { RadarInspectorPanel } from "./radar-inspector-panel";
 import { RadarCabecera, RadarLista } from "./radar-lista";
@@ -132,6 +133,7 @@ export function RadarView() {
           <RadarProximas consola={consola.proximas} />
         ) : (
           <>
+            <RadarDescartes key={consola.organizationId} consola={consola} />
             <RadarAvisoSenales signals={consola.signals} />
 
             {/* Debajo del aviso de señales y encima de la lista: las dos franjas

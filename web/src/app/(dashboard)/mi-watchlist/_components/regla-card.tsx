@@ -206,7 +206,7 @@ export function ReglaCard({
           <Criterio label="Contrato">{etiquetaDe(catalogos?.tipo_contrato, rule.tipo_contrato)}</Criterio>
         )}
         {rule.banda_min && (
-          <Criterio label="Banda del Radar">
+          <Criterio label={rule.visibility === "organization" ? "Banda corporativa" : "Banda de tu Radar"}>
             {BANDA_OPTIONS.find((o) => o.value === rule.banda_min)?.label ?? rule.banda_min}
           </Criterio>
         )}

@@ -50,6 +50,7 @@ from api.routes.dual_auth import require_any_auth
 from api.tenancy import require_organization, resolve_organization_ctx
 from db.repositories import follows as repo
 from observability.logging import get_logger
+from shared.cache import ainvalidate_user_scoped
 from shared.dto import FollowItem, FollowsResult, SafeStr
 from shared.identity import Principal
 
@@ -151,6 +152,8 @@ async def post_follow(
     """
     ctx = await resolve_organization_ctx(ctx, body.organization_id, write=True)
     if body.target_type == "licitacion":
+        if body.kind == "descartar" and body.visibility == "organization":
+            raise HTTPException(422, "Justifica el descarte de equipo en Radar.")
         # Un id anterior a una re-key se sigue con el id vigente.
         body = body.model_copy(update={"target_id": await id_vigente(body.target_id, response)})
     fila = await run_db(
@@ -172,6 +175,8 @@ async def post_follow(
             detail="No se pudo guardar el seguimiento. Volvé a intentarlo.",
         )
     log.info("follow_creado", target_type=body.target_type, kind=body.kind)
+    if body.target_type == "licitacion" and body.kind == "descartar":
+        await ainvalidate_user_scoped("analytics", "scoring", _user_id(ctx))
     return FollowItem.model_validate(fila)
 
 
@@ -191,9 +196,12 @@ async def delete_follow(
     ok = await run_db(
         repo.olvidar,
         user_id=_user_id(ctx),
+        organization_id=int(ctx["organization_id"]),
         target_type=target_type,
         target_id=target_id,
         kind=kind,
     )
     if not ok:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No seguías eso.")
+    if target_type == "licitacion" and kind == "descartar":
+        await ainvalidate_user_scoped("analytics", "scoring", _user_id(ctx))

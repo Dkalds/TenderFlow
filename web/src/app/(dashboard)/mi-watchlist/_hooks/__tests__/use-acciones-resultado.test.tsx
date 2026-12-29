@@ -12,6 +12,10 @@ const { toast, push } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/toast", () => ({ toast }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("@/hooks/use-organization", async (original) => ({
+  ...(await original<typeof import("@/hooks/use-organization")>()),
+  useActiveOrganizationId: () => 7,
+}));
 
 import { useAccionesResultado } from "../use-acciones-resultado";
 
@@ -53,7 +57,7 @@ describe("useAccionesResultado", () => {
     expect(action.label).toBe("Deshacer");
 
     action.onClick();
-    await waitFor(() => expect(pedidas().some((p) => p.startsWith("DELETE") && p.includes("EXP-1"))).toBe(true));
+    await waitFor(() => expect(pedidas()).toContain("DELETE /api/v1/radar/dismissals/EXP-1?organization_id=7"));
   });
 
   it("si el descarte falla no dice que se descartó", async () => {

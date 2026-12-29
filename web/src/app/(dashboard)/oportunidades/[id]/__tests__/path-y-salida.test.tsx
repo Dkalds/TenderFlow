@@ -101,6 +101,10 @@ describe("Revisión de oferta", () => {
     expect(revision.guardar).toHaveBeenCalledWith(
       {
         confirmar: true,
+        doble: false,
+        segunda: false,
+        evidencias: {},
+        supuesto: null,
         revision: 3,
         huella: "a".repeat(64),
         oferta_id: 8,

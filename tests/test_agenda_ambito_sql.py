@@ -37,6 +37,30 @@ _SIN_DATO = "LIC-AMB-SIN-DATO"
 _CERRADA = "LIC-AMB-CERRADA"
 
 
+def test_senales_descartan_cierres_intradia_antes_del_limite(tmp_db) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from db.database import connect
+    from db.repositories.agenda import signal_rows
+    from shared.dates import hoy_peninsular
+
+    ahora = datetime.now(UTC)
+    with connect() as conn:
+        for nombre, fecha in (
+            ("ANTES", (ahora - timedelta(minutes=1)).isoformat()),
+            ("DESPUES", (ahora + timedelta(minutes=1)).isoformat()),
+            ("SIN-HORA", hoy_peninsular(ahora).isoformat()),
+        ):
+            conn.execute(
+                "INSERT INTO licitaciones "
+                "(id_externo, titulo, estado, fecha_limite, fecha_extraccion) "
+                "VALUES (%s, 'Soporte TI', 'PUB', %s, %s)",
+                (nombre, fecha, ahora.isoformat()),
+            )
+    filas = signal_rows([], user_id=1, organization_id=1, limit=2)
+    assert {fila["id_externo"] for fila in filas} == {"DESPUES", "SIN-HORA"}
+
+
 def _user(email: str) -> int:
     from db.users import create_user
 

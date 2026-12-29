@@ -6,9 +6,9 @@ tags: [database, schema, generado]
 
 <!-- generado por scripts/gen_schema_doc.py — no editar a mano -->
 
-Generado: 2026-12-28
+Generado: 2026-12-29
 
-Revisión Alembic aplicada: `v224_control_oferta`.
+Revisión Alembic aplicada: `v228_matriz_oferta`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -24,16 +24,16 @@ migración que los declara— y, por supuesto, cualquier dato.
 
 | Familia | Tablas | Columnas | Índices |
 |---|---:|---:|---:|
-| Licitaciones y fuente | 15 | 209 | 69 |
-| Documentos y pliegos | 6 | 71 | 11 |
+| Licitaciones y fuente | 15 | 210 | 69 |
+| Documentos y pliegos | 6 | 72 | 11 |
 | Empresas y mercado | 5 | 31 | 10 |
-| Organizaciones y oportunidades | 19 | 193 | 37 |
+| Organizaciones y oportunidades | 20 | 203 | 37 |
 | Identidad, acceso y auditoría | 17 | 121 | 22 |
-| Seguimiento y notificaciones | 13 | 150 | 41 |
+| Seguimiento y notificaciones | 13 | 158 | 42 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 29 | 252 | 40 |
-| **Total** | **118** | **1139** | **254** |
+| Otras | 29 | 252 | 41 |
+| **Total** | **119** | **1159** | **256** |
 
 ## Licitaciones y fuente
 
@@ -267,6 +267,7 @@ Claves: `PRIMARY KEY (id)`
 | `organo_ref_fuente` | `text` | sí |
 | `sistema_contratacion` | `text` | sí |
 | `marco_ref` | `text` | sí |
+| `documentos_comprobado_at` | `timestamp with time zone` | sí |
 
 Claves: `PRIMARY KEY (id_externo)`
 
@@ -473,6 +474,7 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (documento_id, page_number)`
 | `updated_at_ts` | `timestamp with time zone` | sí |
 | `origen` | `text` | sí |
 | `retirado_at` | `timestamp with time zone` | sí |
+| `comprobado_at` | `timestamp with time zone` | sí |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (licitacion_id, uri)`
 
@@ -788,6 +790,17 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (blob_key)`
 
 Índices: `idx_pursuit_attachments_indexables`, `idx_pursuit_attachments_org`, `idx_pursuit_attachments_pursuit`, `idx_pursuit_attachments_vivas`, `uq_pursuit_attachments_id_org` (único)
 
+### `pursuit_capacity`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `organization_id` | `integer` | no |
+| `user_id` | `integer` | no |
+| `horas_semanales` | `numeric` | sí |
+| `ausencias` | `ARRAY` | no |
+
+Claves: `PRIMARY KEY (organization_id, user_id)`
+
 ### `pursuit_comment_mentions`
 
 | Columna | Tipo | Nulo |
@@ -874,6 +887,10 @@ Claves: `PRIMARY KEY (id)`
 | `horas` | `numeric` | sí |
 | `coste_eur` | `numeric` | sí |
 | `coste_real_eur` | `numeric` | sí |
+| `evidencias` | `jsonb` | no |
+| `doble` | `boolean` | no |
+| `segunda` | `boolean` | no |
+| `escenario` | `jsonb` | sí |
 
 Claves: `PRIMARY KEY (organization_id, pursuit_id, revision)`
 
@@ -891,6 +908,8 @@ Claves: `PRIMARY KEY (organization_id, pursuit_id, revision)`
 | `created_at` | `text` | no |
 | `updated_at` | `text` | no |
 | `deleted_at` | `timestamp with time zone` | sí |
+| `horas_estimadas` | `numeric` | sí |
+| `dependencias` | `ARRAY` | no |
 
 Claves: `PRIMARY KEY (id)`
 
@@ -1246,12 +1265,20 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (entry_id, licitacion_id)`
 | `hasta` | `timestamp with time zone` | sí |
 | `accion` | `text` | sí |
 | `organization_id` | `integer` | sí |
-| `user_id` | `integer` | no |
+| `user_id` | `integer` | sí |
 | `desglose` | `text` | sí |
+| `id` | `bigint` | no |
+| `autor_id` | `integer` | sí |
+| `restaurado_por` | `integer` | sí |
+| `restaurado_at` | `timestamp with time zone` | sí |
+| `motivo` | `text` | sí |
+| `revisar_si` | `text` | sí |
+| `foto` | `jsonb` | sí |
+| `equipo_id` | `integer` | sí |
 
-Claves: `PRIMARY KEY (user_id, id_externo)`
+Claves: `PRIMARY KEY (id)`
 
-Índices: `idx_radar_dismissals_user_hasta`, `uq_radar_dismissals_user_key` (único)
+Índices: `idx_radar_dismissals_user_hasta`, `idx_radar_org`, `uq_radar_activo` (único)
 
 ### `saved_filters`
 
@@ -1974,7 +2001,7 @@ Claves: `PRIMARY KEY (id)`
 
 Claves: `PRIMARY KEY (id)`
 
-Índices: `idx_follows_hasta`, `idx_follows_organization`, `idx_follows_target`, `idx_follows_user`, `idx_follows_user_id`, `uq_follows_user_id` (único), `uq_follows_user_key` (único)
+Índices: `idx_follows_hasta`, `idx_follows_organization`, `idx_follows_target`, `idx_follows_user`, `idx_follows_user_id`, `uq_follows_descarte` (único), `uq_follows_user_id` (único), `uq_follows_user_key` (único)
 
 ### `go_no_go_scores`
 
