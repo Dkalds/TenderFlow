@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-29
 
-Revisión Alembic aplicada: `v228_matriz_oferta`.
+Revisión Alembic aplicada: `v229_radar_historial`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -29,11 +29,11 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Empresas y mercado | 5 | 31 | 10 |
 | Organizaciones y oportunidades | 20 | 203 | 37 |
 | Identidad, acceso y auditoría | 17 | 121 | 22 |
-| Seguimiento y notificaciones | 13 | 158 | 42 |
+| Seguimiento y notificaciones | 13 | 158 | 43 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 29 | 252 | 41 |
-| **Total** | **119** | **1159** | **256** |
+| **Total** | **119** | **1159** | **257** |
 
 ## Licitaciones y fuente
 
@@ -1278,7 +1278,7 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (entry_id, licitacion_id)`
 
 Claves: `PRIMARY KEY (id)`
 
-Índices: `idx_radar_dismissals_user_hasta`, `idx_radar_org`, `uq_radar_activo` (único)
+Índices: `idx_radar_dismissals_user_hasta`, `idx_radar_historial`, `idx_radar_org`, `uq_radar_activo` (único)
 
 ### `saved_filters`
 

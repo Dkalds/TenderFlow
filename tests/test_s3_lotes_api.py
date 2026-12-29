@@ -291,9 +291,14 @@ def test_el_importe_de_una_fase_es_el_de_los_lotes_y_no_el_expediente_repetido(c
     user_id, organization_id, lotes = _seed(api_db)
     with connect() as conn:
         conn.execute(
-            "UPDATE licitaciones SET importe = 1000000 WHERE id_externo = %s", (_LICITACION,)
+            "UPDATE licitaciones SET importe = 1000000, importe_base_sin_iva = 1000000, "
+            "importe_tipo = 'sin_iva' WHERE id_externo = %s",
+            (_LICITACION,),
         )
-        conn.execute("UPDATE lotes SET importe = 300000 WHERE id = %s", (lotes["1"],))
+        conn.execute(
+            "UPDATE lotes SET importe = 300000, importe_tipo = 'sin_iva' WHERE id = %s",
+            (lotes["1"],),
+        )
     _autenticar(user_id)
     try:
         for numero in ("1", "2"):
