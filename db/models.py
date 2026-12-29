@@ -169,6 +169,7 @@ lotes = Table(
     Column("titulo", Text),
     Column("cpv", String),
     Column("importe", Float),
+    Column("importe_tipo", Text),
     Column("fecha_limite", String),
     Column("fecha_extraccion", String, nullable=False),
 )

@@ -468,6 +468,9 @@ def test_run_passes_batch_sizes_from_settings(repo):
         patch.object(settings, "PLIEGO_FACTS_BATCH", 2),
         patch.object(settings, "PLIEGO_TECH_SIGNAL_BATCH", 9),
         patch.object(settings, "RESUMEN_PREGEN_BATCH", 4),
+        patch.object(
+            documentos_embeddings, "_abiertas_que_casan_reglas", return_value=["R"]
+        ) as reglas,
         patch.object(documentos_embeddings, "_run_fetch_phase", return_value={}) as fetch,
         patch.object(documentos_embeddings, "_run_chunk_phase", return_value={}) as chunk,
         patch.object(documentos_embeddings, "_run_embed_phase", return_value={}) as embed,
@@ -486,10 +489,17 @@ def test_run_passes_batch_sizes_from_settings(repo):
 
     # Los topes de reloj también salen de settings (ver
     # test_unit_documentos_embeddings_presupuesto.py); aquí, sus defaults.
-    fetch.assert_called_once_with(limit=7, max_seconds=settings.PLIEGO_FETCH_MAX_SECONDS)
-    chunk.assert_called_once_with(limit=5, max_seconds=settings.PLIEGO_CHUNK_MAX_SECONDS)
+    reglas.assert_called_once_with()
+    fetch.assert_called_once_with(
+        limit=7, max_seconds=settings.PLIEGO_FETCH_MAX_SECONDS, casan_regla=["R"]
+    )
+    chunk.assert_called_once_with(
+        limit=5, max_seconds=settings.PLIEGO_CHUNK_MAX_SECONDS, casan_regla=["R"]
+    )
     embed.assert_called_once_with(limit=3, max_seconds=settings.PLIEGO_EMBED_MAX_SECONDS)
-    facts.assert_called_once_with(limit=2, max_seconds=settings.PLIEGO_FACTS_MAX_SECONDS)
+    facts.assert_called_once_with(
+        limit=2, max_seconds=settings.PLIEGO_FACTS_MAX_SECONDS, casan_regla=["R"]
+    )
     tech_signal.assert_called_once_with(
         limit=9, max_seconds=settings.PLIEGO_TECH_SIGNAL_MAX_SECONDS
     )

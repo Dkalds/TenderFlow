@@ -160,9 +160,12 @@ function PrimeraLinea({ pursuit }: { pursuit: Pursuit }) {
 
   const plazo = plazoVisual(pursuit.tender_deadline);
   if (!plazo) return <p className={neutra}>Sin fecha límite</p>;
-  if (plazo.dias >= 0) {
+  if (plazo.banda !== "pasado") {
     return (
-      <p className={cn("tf-tnum text-tf-micro pt-1 font-semibold", plazo.clases.texto)}>{plazoEnFrase(plazo.dias)}</p>
+      <p className={cn("tf-tnum text-tf-micro pt-1 font-semibold", plazo.clases.texto)}>
+        {plazoEnFrase(plazo.dias)}
+        {plazo.hora && ` a las ${plazo.hora}`}
+      </p>
     );
   }
   return (
@@ -172,7 +175,7 @@ function PrimeraLinea({ pursuit }: { pursuit: Pursuit }) {
       size="sm"
       className="tf-tnum border-transparent bg-[hsl(var(--urgency-critical)/0.1)] font-semibold text-[hsl(var(--urgency-critical))] dark:border-[hsl(var(--urgency-critical)/0.4)] dark:bg-transparent"
     >
-      {plazoEnFrase(plazo.dias)}
+      {plazo.dias === 0 ? `Venció hoy a las ${plazo.hora}` : plazoEnFrase(plazo.dias)}
     </Badge>
   );
 }

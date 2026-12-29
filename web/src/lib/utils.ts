@@ -373,11 +373,11 @@ export function formatDiaCorto(date: Date, locale = "es-ES"): string {
 }
 
 /** Hora y minutos ("09:05"), sin segundos: la hora de una publicación de hoy o de ayer. */
-export function formatHoraMinuto(date: string | Date | null | undefined, locale = "es-ES"): string {
+export function formatHoraMinuto(date: string | Date | null | undefined, locale = "es-ES", timeZone?: string): string {
   if (!date) return EMPTY;
   const d = typeof date === "string" ? new Date(date) : date;
   if (isNaN(d.getTime())) return EMPTY;
-  return d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", timeZone });
 }
 
 /**

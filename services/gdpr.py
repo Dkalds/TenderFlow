@@ -135,9 +135,12 @@ def export_collaboration_data(user_id: int) -> dict[str, list[dict[str, object]]
     solicitante: la portabilidad GDPR no debe convertirse en una exportación
     indiscriminada de información corporativa.
     """
+    from db.repositories.watchlist_rules import exportar_participaciones
+
     data = _pursuit_repo.export_personal_data(user_id)
     return {
         "organization_memberships": _organization_repo.export_memberships_for_user(user_id),
+        "watchlist_rule_members": exportar_participaciones(user_id),
         **data,
         # Solo lo que escribió el solicitante: los comentarios de sus compañeros
         # en el mismo hilo son datos de ellos, no suyos.

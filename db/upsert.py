@@ -161,6 +161,7 @@ class Lote:
     importe: float | None = None
     fecha_limite: str | None = None
     fecha_extraccion: str = field(default_factory=now_utc_iso)
+    importe_tipo: str | None = None
 
 
 # ── Condiciones oficiales del expediente (v148) ──────────────────────────────

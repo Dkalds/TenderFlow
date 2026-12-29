@@ -428,6 +428,7 @@ def test_un_perfil_no_tapa_al_que_si_cubre_el_requisito(exige: dict[str, int], g
     [
         ("2026-11-15", date(2026, 11, 15)),
         ("2026-11-15T14:00:00", date(2026, 11, 15)),
+        ("2026-11-15T23:15:00Z", date(2026, 11, 16)),
         (None, None),
         ("", None),
         ("sin fecha", None),

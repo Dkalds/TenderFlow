@@ -130,6 +130,20 @@ def test_accion_para_hoy_dispara_las_tres_ventanas_con_el_texto_hoy() -> None:
     assert all("hoy" in e["aviso_titulo"] and e["titulo"] == "Llamar al órgano" for e in escritas)
 
 
+def test_dos_lotes_no_se_pisan_y_no_se_avisa_tras_el_cierre(monkeypatch) -> None:
+    monkeypatch.setattr("shared.dates.datetime", _UnaYMediaEnMadrid)
+    escritas = _correr(
+        [
+            _fila(pursuit_id=1, lote_numero="1", fecha_limite="2026-07-15"),
+            _fila(pursuit_id=2, lote_numero="2", fecha_limite="2026-07-15T02:00:00+02:00"),
+            _fila(pursuit_id=3, lote_numero="3", fecha_limite="2026-07-15T01:00:00+02:00"),
+        ]
+    )
+    assert len(escritas) == 6
+    assert len({e["aviso"] for e in escritas}) == 6
+    assert sum("02:00" in e["detalle"] for e in escritas) == 3
+
+
 def test_sin_responsable_o_sin_email_no_hay_a_quien_avisar() -> None:
     assert _correr([_fila(responsible_email=None, fecha_limite=_en(1))]) == []
     assert _correr([_fila(responsible_user_id=None, fecha_limite=_en(1))]) == []

@@ -263,13 +263,15 @@ def _garantias(datos_lote: _Nodo, lote: str | None) -> list[GarantiaExigida]:
 
 def _lote(datos_lote: _Nodo, id_externo: str, numero: str) -> Lote:
     cpv = _nodo(datos_lote.get("cpvPrincipal")).get("codi")
+    presupuesto = _numero(datos_lote, "pressupostLicitacio")
     return Lote(
         licitacion_id=id_externo,
         numero=numero,
         titulo=_texto(datos_lote, "titol") or _texto(datos_lote, "descripcio"),
         cpv=str(cpv).split("-")[0] if cpv else None,
         # Presupuesto base sin IVA, no el valor estimado (ADR-032).
-        importe=_numero(datos_lote, "pressupostLicitacio"),
+        importe=presupuesto,
+        importe_tipo="sin_iva" if presupuesto is not None else None,
     )
 
 

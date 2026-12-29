@@ -260,6 +260,11 @@ NUEVAS: dict[str, str] = {
         "de ofrecer la subida si el entorno tiene almacén, el tope y la lista blanca, "
         "sin llevar su propia copia de las constantes del servidor."
     ),
+    "PUT /api/v1/watchlist/rules/{rule_id}/equipo": (
+        "PUT /watchlist/rules/{rule_id} reemplaza criterios y solo lo usa el titular. "
+        "Un miembro necesita gestionar su propio consentimiento, asumir la revisión o "
+        "confirmarla sin editar la alerta ni interrumpir las entregas de los demás."
+    ),
     "POST /api/v1/webhooks/email/{proveedor}": (
         "Se miró POST /webhooks y sus hijas, que gestionan suscripciones de SALIDA con "
         "sesión; POST /security/leaked-key, el único webhook entrante, que revoca claves de "
@@ -309,6 +314,14 @@ NUEVAS: dict[str, str] = {
         "Se miró GET /me/sessions, que lee user_sessions (navegadores). Los clientes MCP "
         "conectados por OAuth viven en mcp_oauth_tokens y ninguna pantalla los "
         "enseñaba: se podía autorizar un cliente y no volver a verlo."
+    ),
+    "GET /api/v1/pursuits/{pursuit_id}/kit/control": (
+        "Se miró GET /pursuits/{id}/kit, que solo lee documentos. El control contrasta "
+        "también decisión, margen y revisiones privadas sin exponer costes en la ficha general."
+    ),
+    "PUT /api/v1/pursuits/{pursuit_id}/kit/control": (
+        "Se miró POST /pursuits/{id}/kit, que marca un documento. Una revisión debe "
+        "validar el conjunto por huella y registrar el esfuerzo sin alterar el estado oficial."
     ),
     "GET /api/v1/pursuits/{pursuit_id}/costes": (
         "Se miró GET /pursuits/{id}: su respuesta la leen el tablero, la presentación de "

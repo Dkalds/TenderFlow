@@ -161,6 +161,14 @@ class _ContextoPreparadoAsk:
     #: Cifras contadas en la base (modo general); ``""`` si no las hay.
     datos_calculados: str = ""
 
+    def fuentes_exigidas(self, pregunta: str) -> list[_EventoAsk] | None:
+        """None si basta el anuncio; lista vacía si falta evidencia documental."""
+        from services.rag.citas import requiere_cita
+
+        if self.mode not in ("licitacion", "comparacion") or not requiere_cita(pregunta):
+            return None
+        return [c for doc in self.docs for c in doc.get("chunks") or []]
+
 
 @dataclass(frozen=True)
 class _EstadoCacheAsk:
@@ -229,6 +237,8 @@ async def _preparar_contexto_y_eventos_ask(
         # estos ids. `fuentes_documentos` no sirve, trae solo los que lo tienen.
         "ids_contexto": [d["id_externo"] for d in docs if d.get("id_externo")],
     }
+    if mode in ("licitacion", "comparacion"):
+        ask_meta["cobertura"] = [fila for doc in docs for fila in doc.get("cobertura", [])]
     if declarados:
         # F2.8: qué expedientes entraron de verdad, con cuánto pliego cada uno
         # y si su parte del contexto se recortó. Sin esto, una comparación en
@@ -363,6 +373,7 @@ async def _stream_ask(
     organizacion_citas: int | None = None,
 ) -> AsyncGenerator[str]:
     """Prepara contexto + historial, consulta caché y devuelve el stream SSE del LLM."""
+    from services.rag.citas import SIN_RESPALDO, con_respaldo
     from shared.cache import LLM_CACHE_TTL_SECONDS
 
     _validate_model(request.model)
@@ -371,18 +382,19 @@ async def _stream_ask(
         semantica=semantica,
         organizacion_citas=organizacion_citas,
     )
-    estado_cache = await _consultar_cache_ask(
-        request,
-        contexto,
-        leer_cache=not request.force,
-    )
+    chunks = contexto.fuentes_exigidas(request.question)
+    if chunks == []:
+        estado_cache = _EstadoCacheAsk(cache=None, clave=None, respuesta=SIN_RESPALDO)
+    else:
+        estado_cache = await _consultar_cache_ask(request, contexto, leer_cache=not request.force)
 
     if estado_cache.respuesta is not None:
         texto_cacheado = estado_cache.respuesta
 
         def _factory(stop: threading.Event) -> Iterator[str]:
             del stop
-            return iter([texto_cacheado])
+            respuesta = iter([texto_cacheado])
+            return con_respaldo(respuesta, chunks) if chunks is not None else respuesta
     else:
         cache = estado_cache.cache
         clave = estado_cache.clave
@@ -395,6 +407,8 @@ async def _stream_ask(
                 org_key=org_key,
                 stop=stop,
             )
+            if chunks is not None:
+                stream = con_respaldo(stream, chunks)
             if cache is None or clave is None:
                 return stream
 
@@ -411,6 +425,8 @@ async def _stream_ask(
                 # degradados (vacío, excepción, timeout) no dejan entrada.
                 texto = "".join(partes).strip()
                 if texto:
+                    if texto == SIN_RESPALDO:
+                        return
                     try:
                         cache.set(clave, texto, ttl=LLM_CACHE_TTL_SECONDS)
                     except Exception:
@@ -607,6 +623,7 @@ async def resumen_licitacion(
         "has_pliego_text": ctx["has_pliego_text"],
         "truncated": ctx["truncated"],
         "cached": cached_text is not None,
+        "cobertura": ctx.get("cobertura", []),
         "documentos": [
             {"tipo": d.get("tipo"), "filename": d.get("filename"), "status": d.get("status")}
             for d in ctx["documentos"]

@@ -11,7 +11,12 @@ from services.kit_presentacion import EstadoFicha, KitPresentacion, construir_ki
 from services.novedades import NOMBRE_FASE
 from services.organizations import alcance_resuelto
 from services.pursuits import get_pursuit
-from services.pursuits_reglas import PursuitNotFoundError, PursuitValidationError
+from services.pursuits_reglas import (
+    PursuitConflictError,
+    PursuitNotFoundError,
+    PursuitValidationError,
+)
+from shared.dates import hoy_peninsular, plazo_presentacion
 from shared.numeric import formatear_euros
 from shared.tender_facts import RequiredDocumentFact
 
@@ -63,6 +68,10 @@ def ficha_pdf(user_id: int, pursuit_id: int, *, organization_id: int | None = No
     no sabe nada; la nota se lee como trazabilidad, que es lo que sí sabe.
     """
     detalle = get_pursuit(user_id, pursuit_id, organization_id=organization_id)
+    plazo = plazo_presentacion(detalle.tender_deadline, hoy=hoy_peninsular())
+    cierre = plazo.fecha.isoformat() if plazo.fecha else "sin publicar"
+    if plazo.hora:
+        cierre += f" a las {plazo.hora} (hora peninsular)"
 
     bloques: list[BloqueFicha] = [
         BloqueFicha(
@@ -70,12 +79,8 @@ def ficha_pdf(user_id: int, pursuit_id: int, *, organization_id: int | None = No
             filas=[
                 ("Órgano", detalle.tender_organo or "—"),
                 ("Identificador", detalle.licitacion_id),
-                (
-                    "Fecha límite",
-                    detalle.tender_deadline.date().isoformat()
-                    if detalle.tender_deadline
-                    else "sin publicar",
-                ),
+                *([("Lote", detalle.lote_numero)] if detalle.lote_numero else []),
+                ("Fecha límite", cierre),
             ],
         ),
         # Entre el expediente y la decisión: es el contexto con el que el
@@ -213,14 +218,20 @@ def _tareas_vivas(organization_id: int, pursuit_id: int) -> dict[int, TareaRow]:
     return {int(fila["id"]): fila for fila in filas}
 
 
-def _kit(licitacion_id: str, organization_id: int, pursuit_id: int) -> KitPresentacion:
+def _kit(
+    licitacion_id: str,
+    organization_id: int,
+    pursuit_id: int,
+    *,
+    tareas: dict[int, TareaRow] | None = None,
+) -> KitPresentacion:
     estado_ficha, documentos = _documentos_del_pliego(licitacion_id)
     return construir_kit(
         licitacion_id,
         documentos,
         organization_id=organization_id,
         pursuit_id=pursuit_id,
-        tareas=_tareas_vivas(organization_id, pursuit_id),
+        tareas=tareas if tareas is not None else _tareas_vivas(organization_id, pursuit_id),
         estado_ficha=estado_ficha,
     )
 
@@ -289,6 +300,7 @@ def marcar_kit_de_pursuit(
     *,
     clave: str,
     listo: bool,
+    huella: str | None = None,
     organization_id: int | None = None,
 ) -> KitPresentacion:
     """Marca un ítem y devuelve el kit actualizado.
@@ -299,11 +311,18 @@ def marcar_kit_de_pursuit(
     """
     with alcance_resuelto(user_id, organization_id, write=True) as (resolved_id, _):
         detalle = get_pursuit(user_id, pursuit_id, organization_id=resolved_id)
+        kit = _kit(detalle.licitacion_id, resolved_id, pursuit_id)
+        item = next((i for i in kit.items if i.clave == clave), None)
+        if item is None or (huella is not None and huella != item.huella):
+            raise PursuitConflictError(
+                "El pliego ha cambiado. Revisa el documento antes de marcarlo."
+            )
         marcar_item(
             organization_id=resolved_id,
             pursuit_id=pursuit_id,
             actor_user_id=user_id,
             clave=clave,
             listo=listo,
+            huella=item.huella,
         )
         return _kit(detalle.licitacion_id, resolved_id, pursuit_id)

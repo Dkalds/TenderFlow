@@ -179,6 +179,7 @@ class KitItemBody(BaseModel):
 
     clave: str = Field(min_length=1, max_length=120)
     listo: bool
+    huella: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
 
 
 class KitResponsableBody(BaseModel):

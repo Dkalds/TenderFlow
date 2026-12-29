@@ -152,6 +152,8 @@ def test_el_coste_y_los_documentos_de_la_oferta_solo_con_sesion(client, api_db):
         vetadas = [
             maquina.get(f"{pursuit}/costes", params=suyo),
             maquina.put(f"{pursuit}/costes", params=suyo, json=lineas),
+            maquina.get(f"{pursuit}/kit/control", params=suyo),
+            maquina.put(f"{pursuit}/kit/control", params=suyo, json={}),
             maquina.get(f"{pursuit}/kit/documentos/deuc", params=suyo),
             maquina.get(f"{pursuit}/kit/documentos/deuc.docx", params=suyo),
             maquina.get(f"/api/v1/organizations/{oid}/documentos"),
@@ -161,7 +163,13 @@ def test_el_coste_y_los_documentos_de_la_oferta_solo_con_sesion(client, api_db):
             assert resp.status_code == 403, resp.request.url
             assert "sesión de una persona" in resp.json()["detail"]
 
-    for ruta in ("costes", "kit/documentos/deuc", "kit/documentos/deuc.docx"):
+    assert (
+        _maquina(personal.json()["api_key"])
+        .get("/api/v1/pursuits/direccion", params=suyo)
+        .json()["preventa"]
+        is None
+    )
+    for ruta in ("costes", "kit/control", "kit/documentos/deuc", "kit/documentos/deuc.docx"):
         con_sesion = duena.get(f"/pursuits/{creada.json()['id']}/{ruta}", params=suyo)
         assert con_sesion.status_code == 200, con_sesion.text
 

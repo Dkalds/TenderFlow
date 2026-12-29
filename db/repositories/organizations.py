@@ -937,12 +937,24 @@ class OrganizationRepository:
         - **Su perfil de scoring compartido** (``visibility = 'organization'``):
           seguía aplicándose al Radar del equipo y nadie podía quitarlo. Pasa a
           ``private``: el perfil no se borra, deja de heredarlo el equipo.
+        - **Las alertas de equipo**: retira sus suscripciones y responsabilidades,
+          despublica sus reglas y, si sale, las pausa.
         - **Su asistente conectado a la organización**, solo si es una ``baja``:
           el token no valía sin la membresía, pero revivía al recuperarla y el
           consentimiento era de la pertenencia anterior. Un ``viewer`` lo conserva.
         """
         if baja:
             revocar_de_usuario_en(conn, user_id, organization_id)
+        # Un reingreso no recupera el consentimiento ni lo compartido antes de salir.
+        conn.execute(
+            "WITH retiradas AS (UPDATE watchlist_rules "
+            "SET visibility = 'private', ultimo_aviso_equipo = NULL, "
+            "active = CASE WHEN %s THEN 0 ELSE active END "
+            "WHERE organization_id = %s AND user_id = %s AND visibility = 'organization' "
+            "RETURNING id) DELETE FROM watchlist_rule_members WHERE organization_id = %s "
+            "AND (user_id = %s OR rule_id IN (SELECT id FROM retiradas))",
+            (baja, organization_id, user_id, organization_id, user_id),
+        )
         cls._retirar_huellas_de_gestor(conn, organization_id, user_id)
         conn.execute(
             "UPDATE user_profiles SET visibility = 'private' "

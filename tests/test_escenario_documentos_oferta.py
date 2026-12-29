@@ -106,6 +106,42 @@ def _word(sesion: Sesion, pid: int, plantilla: str, **params: Any) -> str:
     return "\n".join(_extract_docx_paginas(descarga.content))
 
 
+def test_cu46_control_de_entrega_y_esfuerzo(client, api_db, rol_runtime):  # noqa: F811
+    """CU-46, CU-24 — ni una revisión obsoleta ni otra organización pisan la entrega."""
+    sembrar_licitacion("EXP-ENTREGA", "Soporte")
+    _sembrar_pliego("EXP-ENTREGA")
+    sesion = abrir_sesion("entrega@example.com", client)
+    pid = _oportunidad(sesion, "EXP-ENTREGA", sesion.organization_id)["id"]
+    url = f"/pursuits/{pid}/kit/control"
+    control = sesion.get(url).json()
+    assert control["bloqueos"]
+    datos = {"revision": 0, "huella": control["huella"], "horas": 2.5, "coste_eur": 100}
+    assert sesion.put(url, json={**datos, "confirmar": True}).status_code == 422
+    guardado = sesion.put(url, json=datos)
+    assert guardado.status_code == 200, guardado.text
+    assert guardado.json()["horas"] == 2.5
+    assert sesion.put(url, json=datos).status_code == 409
+    item = sesion.get(f"/pursuits/{pid}/kit").json()["items"][0]
+    marca = {"clave": item["clave"], "listo": True, "huella": item["huella"]}
+    assert sesion.post(f"/pursuits/{pid}/kit", json=marca).status_code == 200
+    assert sesion.put(url, json={**datos, "revision": 1}).status_code == 409
+    actual = sesion.get(url).json()
+    assert actual["revisar"] and not actual["vigente"]
+    revision = {**datos, "revision": 1, "huella": actual["huella"], "confirmar": True}
+    assert sesion.put(url, json={**revision, "excepcion": "   "}).status_code == 422
+    assert (
+        sesion.put(url, json={**revision, "excepcion": "En papel", "oferta_id": 99999}).status_code
+        == 409
+    )
+    respuesta = sesion.put(url, json={**revision, "excepcion": "Revisado en papel"})
+    assert respuesta.json()["vigente"]
+    assert respuesta.json()["historial"][0]["excepcion"] == "Revisado en papel"
+    preventa = sesion.get("/pursuits/direccion").json()["preventa"]
+    assert preventa["coste_eur"] == 100 and preventa["horas"] == 2.5
+    otra = abrir_sesion("otra-entrega@example.com", client)
+    assert otra.get(url).status_code == 404
+
+
 def test_cu46_de_los_datos_de_la_empresa_al_documento_relleno(client, api_db):
     """CU-46 — se rellena lo guardado, se dice lo que falta y manda el modelo del pliego."""
     sembrar_licitacion("EXP-DOCS", "Soporte SAP")

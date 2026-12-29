@@ -545,7 +545,8 @@ def test_repetir_la_pasada_no_duplica_campana_digest_ni_webhook(tmp_db, monkeypa
     rid = _regla("user-a", WatchlistRule(keyword="SAP", frequency="weekly"))
     with connect() as c:
         c.execute(
-            "UPDATE watchlist_rules SET email = 'regla-privada@example.test' WHERE id = %s",
+            "UPDATE watchlist_rules SET email = 'regla-privada@example.test', "
+            "visibility = 'organization' WHERE id = %s",
             (rid,),
         )
         _insert_lic(c, "L1", titulo="SAP uno", fecha=_recent(0))

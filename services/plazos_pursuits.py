@@ -25,7 +25,7 @@ from services.pursuits_agenda import (
     _expediente_cerrado,
     _urgencia,
 )
-from shared.dates import a_fecha
+from shared.dates import a_fecha, plazo_presentacion
 from shared.dto import AgendaBanda, AgendaHito, PipelineAgendaItem
 from shared.tender_facts import DeadlineFact
 
@@ -98,12 +98,15 @@ def _hitos_de(filas: Sequence[HitosPursuitRow], hoy: date) -> Iterator[HitoDePur
         if expediente not in leidos:
             continue
         crudos, retirados = leidos[expediente]
-        limite = a_fecha(fila["tender_deadline"])
+        plazo = plazo_presentacion(fila["tender_deadline"], hoy=hoy)
+        limite = plazo.fecha
         dias = (limite - hoy).days if limite is not None else None
         cerrado = _expediente_cerrado(fila["tender_estado"], fila["adjudicatarios"])
         estado = fila["status"]
         banda: AgendaBanda = (
-            "sin_fecha" if estado == "won" else _banda_de_pursuit(estado, dias, cerrado=cerrado)
+            "sin_fecha"
+            if estado == "won"
+            else _banda_de_pursuit(estado, dias, cerrado=cerrado or plazo.vencido)
         )
         hitos = hitos_del_pliego(
             _hechos_validos(expediente, crudos),

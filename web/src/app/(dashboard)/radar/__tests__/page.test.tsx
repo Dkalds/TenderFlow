@@ -4,6 +4,9 @@ import { render, screen, fireEvent, waitFor, act, within } from "@testing-librar
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { RadarTender, ScoringSignals } from "@/hooks/use-radar";
+import { fetchWithAuth } from "@/lib/api-client";
+import { diaISOEnDias } from "@/lib/utils";
+import { accionRadar } from "../_components/radar-decision";
 
 /**
  * El Radar es ahora una consola tabular con inspector en el mismo plano, pero
@@ -37,6 +40,36 @@ const metricsState: { data?: { radar_quality?: unknown } } = { data: undefined }
 vi.mock("@/hooks/use-pursuits", () => ({
   useCreatePursuit: (meta?: unknown) => useCreatePursuitMock(meta),
   usePursuitMetrics: () => metricsState,
+  usePipelineAgenda: () => ({
+    data: {
+      items: [
+        {
+          kind: "pursuit",
+          due_kind: "plazo",
+          dias_restantes: 8,
+          licitacion_id: "LIC-1",
+          pursuit_id: 1,
+          titulo: "La misma",
+        },
+        {
+          kind: "pursuit",
+          due_kind: "plazo",
+          dias_restantes: 8,
+          licitacion_id: "OTRA",
+          pursuit_id: 2,
+          titulo: "Otra oferta",
+        },
+        {
+          kind: "pursuit",
+          due_kind: "accion",
+          dias_restantes: 8,
+          licitacion_id: "ACC",
+          pursuit_id: 3,
+          titulo: "Una tarea",
+        },
+      ],
+    },
+  }),
 }));
 
 const addWatchlist = vi.fn();
@@ -164,9 +197,31 @@ const COMPETENCIA_SIN_DATOS = {
 };
 vi.mock("@/lib/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api-client")>()),
-  fetchWithAuth: vi.fn((url: string) =>
-    Promise.resolve(url.includes("/competencia-esperada") ? COMPETENCIA_SIN_DATOS : {}),
-  ),
+  fetchWithAuth: vi.fn(async (url: string) => {
+    if (url.includes("/competencia-esperada")) return COMPETENCIA_SIN_DATOS;
+    if (url.includes("/checklist")) {
+      return {
+        requisitos_extraidos: 2,
+        no_cumple: 1,
+        desconocido_extraidos: 1,
+        familias: [
+          {
+            familia: "certificaciones",
+            etiqueta: "Certificaciones",
+            veredicto: "no_cumple",
+            items: [{ veredicto: "no_cumple", motivo: "ISO caducada" }],
+          },
+          {
+            familia: "solvencia",
+            etiqueta: "Solvencia",
+            veredicto: "desconocido",
+            items: [{ veredicto: "desconocido" }],
+          },
+        ],
+      };
+    }
+    return {};
+  }),
 }));
 
 // RadarPage lee `filters.tecnologias` vía el hook nuqs-backed `useFilters`;
@@ -248,6 +303,15 @@ afterEach(() => {
 });
 
 describe("RadarPage", () => {
+  it("explica la prioridad sin tomar un score alto por un requisito cumplido", () => {
+    const alta = tender({ risk_flags: ["fuera_de_rango"] });
+    expect(accionRadar(alta, 0).accion).toBe("Confirmar la hora de cierre");
+    expect(accionRadar(alta, 12).motivo).toContain("fuera del rango");
+    expect(accionRadar(tender({ estado: "ADJ" }), 2).accion).toBe("Consultar el resultado");
+    expect(accionRadar(tender(), null).accion).toBe("Confirmar el plazo");
+    expect(accionRadar(tender(), 4).accion).toBe("Revisar disponibilidad");
+  });
+
   it("shows the band the backend scored, not a generic placeholder", () => {
     radarState.data = { items: [tender({ score: 87, band: "Caliente" })] };
 
@@ -575,6 +639,38 @@ describe("RadarPage — foco y teclado", () => {
   function conAnchoDeTabla(): () => void {
     return conAnchoDePantalla(1024);
   }
+
+  it("CU-10: contrasta solo la señal solicitada y distingue otros cierres de las tareas", async () => {
+    const restaurar = conAnchoDePantalla(1366);
+    try {
+      const limite = diaISOEnDias(8);
+      radarState.data = {
+        items: [
+          tender({ fecha_limite: limite, explicacion: ["Encaja por CPV."], cpv: null }),
+          tender({ id_externo: "LIC-2", titulo: "Otra señal" }),
+        ],
+      };
+      renderRadar();
+      const consultas = () => vi.mocked(fetchWithAuth).mock.calls.filter(([url]) => url.includes("/checklist"));
+      expect(screen.getByText("Encaja por CPV.")).toBeVisible();
+      expect(consultas()).toHaveLength(0);
+      fireEvent.click(screen.getByRole("button", { name: "Contrastar capacidad y agenda" }));
+      expect(await screen.findByText(/ISO caducada/, {}, { timeout: 5000 })).toBeVisible();
+      expect(screen.getByRole("link", { name: /Completar los datos de capacidad/ })).toHaveAttribute(
+        "href",
+        "/equipo?tab=organizacion",
+      );
+      expect(screen.getByText(/Por comprobar: Solvencia/)).toBeVisible();
+      expect(screen.getByText(/si una UTE podría/)).toBeVisible();
+      expect(screen.getByRole("link", { name: "Otra oferta" })).toHaveAttribute("href", "/oportunidades/2");
+      expect(screen.queryByText(/La misma|Una tarea/)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Seleccionar Otra señal" }));
+      expect(screen.queryByText(/ISO caducada/)).not.toBeInTheDocument();
+      expect(consultas()).toHaveLength(1);
+    } finally {
+      restaurar();
+    }
+  });
 
   /**
    * Simula una pantalla de `ancho` px: cada `(min-width: N)` casa si el ancho

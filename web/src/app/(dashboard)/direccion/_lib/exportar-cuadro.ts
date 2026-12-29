@@ -68,6 +68,18 @@ export function filasDelCuadro(cuadro: Cuadro): Celda[][] {
     });
   }
 
+  const p = cuadro.preventa;
+  if (p) {
+    const seccion = "Preventa · altas del periodo";
+    fila(seccion, "Oportunidades", p.oportunidades, "oportunidades");
+    fila(seccion, "Mediana hasta decisión", p.horas_hasta_decision, "h", { n: p.decisiones });
+    fila(seccion, "Horas registradas", p.horas, "h", { n: p.con_horas });
+    fila(seccion, "Coste registrado", p.coste_eur, "€", { n: p.con_coste });
+    fila(seccion, "Ganadas", p.ganadas, "oportunidades");
+    fila(seccion, "Margen de ejecución", p.margen_ejecucion_eur, "€", { n: p.con_margen });
+    fila(seccion, "Saldo tras preventa", p.saldo_eur, "€");
+  }
+
   const { objetivo } = cuadro;
   if (objetivo) {
     const seccion = `Objetivo de ${objetivo.anio}`;

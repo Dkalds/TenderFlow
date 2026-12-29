@@ -23,6 +23,10 @@ afterEach(() => {
 });
 
 describe("destinoDeAviso", () => {
+  it("un escalado lleva a la regla donde se confirma la revisión", () => {
+    expect(destinoDeAviso({ ...BASE, type: "rule_sin_revision", licitacion_id: "A/1" })).toBe("/mi-watchlist");
+  });
+
   it("prefiere la ficha de la oportunidad al inspector del expediente", () => {
     expect(destinoDeAviso({ ...BASE, pursuit_id: 4, licitacion_id: "A/1" })).toBe("/oportunidades/4");
     expect(destinoDeAviso({ ...BASE, licitacion_id: "PA-S 2026/000058" })).toBe("/detalle?lic=PA-S%202026%2F000058");
@@ -98,6 +102,16 @@ describe("cambiarActivaRegla", () => {
       cierre_desde: null,
       cierre_hasta: "2027-12-31",
       active: false,
+      organization_id: 7,
+    });
+  });
+
+  it("silenciar una alerta de equipo cancela mi suscripción sin pausar la regla", async () => {
+    const compartida = { ...regla, visibility: "organization", equipo: { propia: false, suscrita: true } };
+    apiGet.mockResolvedValue({ items: [compartida] });
+    await expect(cambiarActivaRegla(3, false, 7)).resolves.toBe("baja");
+    expect(apiMutate).toHaveBeenCalledExactlyOnceWith("PUT", "/api/v1/watchlist/rules/3/equipo", {
+      accion: "baja",
       organization_id: 7,
     });
   });

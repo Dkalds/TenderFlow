@@ -1453,9 +1453,7 @@ def parse_lotes(
             lot_elem,
             f"{pp}/cac:RequiredCommodityClassification/cbc:ItemClassificationCode",
         )
-        importe = _float(lot_elem, f"{pp}/cac:BudgetAmount/cbc:TaxExclusiveAmount")
-        if importe is None:
-            importe = _float(lot_elem, f"{pp}/cac:BudgetAmount/cbc:TotalAmount")
+        importes = _importes_del_proyecto(lot_elem, pp)
         fecha_limite = _tender_deadline(lot_elem, "./cac:TenderingProcess") or fallback_fecha_limite
         lotes.append(
             Lote(
@@ -1463,7 +1461,8 @@ def parse_lotes(
                 numero=numero,
                 titulo=titulo,
                 cpv=cpv,
-                importe=importe,
+                importe=importes.importe,
+                importe_tipo=importes.tipo,
                 fecha_limite=fecha_limite,
             )
         )

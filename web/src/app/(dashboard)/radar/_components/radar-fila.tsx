@@ -9,6 +9,7 @@ import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, daysLeft, formatCompactCurrency } from "@/lib/utils";
 import type { RadarTender } from "@/hooks/use-radar";
 import { RadarAcciones } from "./radar-acciones";
+import { accionRadar, RadarDecision } from "./radar-decision";
 import { RADAR_GRID, claseFondoBanda, claseTextoBanda, urgency } from "./radar-shared";
 
 /**
@@ -174,7 +175,16 @@ export function RadarFila({
               </span>
             </button>
           </PopoverTrigger>
-          <PopoverContent align="start" className="w-[300px]" onClick={(e) => e.stopPropagation()}>
+          <PopoverContent
+            align="start"
+            className="max-h-[75dvh] w-[300px] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {!enTabla && !conFicha && (
+              <div className="mb-3">
+                <RadarDecision tender={tender} />
+              </div>
+            )}
             <p className="text-tf-meta mb-2.5 font-semibold">Cómo se compone esta puntuación</p>
             <ScoreDesglose
               desglose={tender.desglose}
@@ -220,6 +230,7 @@ export function RadarFila({
               contenedor flex y la línea se cortaría a medias. La mono solo
               para los códigos (expediente y CPV); la comunidad es una palabra. */}
           <div className="text-tf-micro text-muted-foreground mt-0.5 block truncate">
+            <span className="text-foreground font-medium">{accionRadar(tender, days).accion}</span> ·{" "}
             <span className="font-mono">
               {[tender.expediente ?? tender.id_externo, tender.cpv ? `CPV ${tender.cpv}` : null]
                 .filter(Boolean)

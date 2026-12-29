@@ -53,6 +53,28 @@ export function resumenKit(kit: KitPresentacion | undefined): { listos: number; 
   return { listos: items.filter((item) => item.listo).length, total: items.length };
 }
 
+export function useControlOferta(pursuitId: number) {
+  const organizationId = useActiveOrganizationId();
+  const cliente = useQueryClient();
+  const queryKey = pursuitKeys.controlOferta(pursuitId, organizationId);
+  const url = kitUrl(pursuitId, organizationId, "/control");
+  const consulta = useQuery({
+    queryKey,
+    queryFn: () => fetchWithAuth<Schemas["ControlOferta"]>(url),
+    enabled: organizacionResuelta(organizationId),
+    meta: META_ERROR_EN_LINEA,
+  });
+  const guardar = useMutation({
+    mutationFn: (datos: Schemas["GuardarRevision"]) => apiMutate<Schemas["ControlOferta"]>("PUT", url, datos),
+    meta: META_ERROR_EN_LINEA,
+    onSuccess: (control) => {
+      cliente.setQueryData(queryKey, control);
+      void cliente.invalidateQueries({ queryKey: pursuitKeys.direccionTodos });
+    },
+  });
+  return { consulta, guardar };
+}
+
 export function useMarcarKitItem(pursuitId: number) {
   const queryClient = useQueryClient();
   const organizationId = useActiveOrganizationId();
@@ -62,7 +84,9 @@ export function useMarcarKitItem(pursuitId: number) {
       apiMutate<KitPresentacion>("POST", kitUrl(pursuitId, organizationId), input),
     onSuccess: (kit) => {
       queryClient.setQueryData(pursuitKeys.kit(pursuitId, organizationId), kit);
+      void queryClient.invalidateQueries({ queryKey: pursuitKeys.controlOferta(pursuitId, organizationId) });
     },
+    onError: () => void queryClient.invalidateQueries({ queryKey: pursuitKeys.kit(pursuitId, organizationId) }),
   });
 }
 

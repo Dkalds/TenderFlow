@@ -150,6 +150,11 @@ async function pausarRegla(
 ) {
   try {
     const resultado = await cambiarActivaRegla(ruleId, false, organizationId);
+    if (resultado === "baja") {
+      void refrescarReglas(queryClient);
+      toast("Ya no recibes avisos de esta regla de equipo");
+      return;
+    }
     if (resultado === "no_existe") {
       toast.error("Esa regla ya no existe");
       return;

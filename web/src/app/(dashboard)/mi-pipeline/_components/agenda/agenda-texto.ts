@@ -142,6 +142,7 @@ export function plazoChip(item: PipelineAgendaItem): string {
   // La oferta está entregada: los días que hayan pasado desde el plazo no son
   // un retraso, y contarlos en rojo decía lo contrario.
   if (bandaDe(item) === "en_resolucion") return "presentada";
+  if (item.urgencia === "vencida" && item.dias_restantes === 0) return "venció hoy";
   // Por cerrar sin un plazo vencido que contar —no hay fecha, o la licitación
   // se resolvió antes de que llegara—: «5 d» diría que queda tiempo.
   if (bandaDe(item) === "plazo_pasado" && !(item.dias_restantes != null && item.dias_restantes < 0)) {

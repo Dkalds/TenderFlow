@@ -423,7 +423,7 @@ def _exigir_dedupe(*alcances: Alcance | None) -> None:
 #: universo entero para quedarse con las suyas (medido, 1.640 adjudicaciones:
 #: 3,8 s -> 0,6 s). Expone lo que piden :func:`alcance_sql` y el dossier.
 _LICITACION_DE_CADA_ADJUDICACION: Final = """CROSS JOIN LATERAL (
-            SELECT li.id_externo, li.titulo, li.importe, li.importe_base_sin_iva,
+            SELECT li.id_externo, li.titulo, li.importe, li.importe_base_sin_iva, li.importe_tipo,
                    li.organo_contratacion, li.ccaa, li.cpv, li.procedimiento,
                    li.tecnologia, li.analysis_universe
             FROM licitaciones li WHERE li.id_externo = a.licitacion_id OFFSET 0

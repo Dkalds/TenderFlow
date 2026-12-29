@@ -535,6 +535,44 @@ def _fake_ctx(*, chunks: list | None = None, has_pliego_text: bool = True) -> di
 
 
 class TestAskLicitacionContext:
+    def test_pregunta_de_pliego_sin_respaldo_se_abstiene_sin_proveedor(self, ask_client):
+        ctx = _fake_ctx(chunks=[])
+        with (
+            patch("services.rag.context.build_licitacion_context", return_value=ctx),
+            patch("llm.client.stream_llm_response") as proveedor,
+        ):
+            resp = ask_client.post(
+                "/api/v1/ask", json={"question": "¿Qué garantías hay?", "id_externo": "EXP-1"}
+            )
+        proveedor.assert_not_called()
+        assert "No puedo confirmar" in resp.text
+        assert '"sin_fuentes": true' in resp.text
+
+    def test_cita_ajena_al_contexto_tampoco_se_sirve_desde_cache(self, ask_client):
+        with (
+            patch("services.rag.context.build_licitacion_context", return_value=_fake_ctx()),
+            patch("shared.cache.aget_cache") as cache,
+            patch("llm.client.stream_llm_response") as proveedor,
+        ):
+            cache.return_value.aget.return_value = "Un millón [doc:999]."
+            resp = ask_client.post(
+                "/api/v1/ask", json={"question": "¿Qué solvencia hay?", "id_externo": "EXP-1"}
+            )
+        proveedor.assert_not_called()
+        assert "No puedo confirmar" in resp.text
+        assert "999" not in resp.text
+
+    def test_una_cita_inventada_no_sale_como_respuesta(self, ask_client):
+        with (
+            patch("services.rag.context.build_licitacion_context", return_value=_fake_ctx()),
+            patch("llm.client.stream_llm_response", return_value=iter(["Un millón [doc:999]."])),
+        ):
+            resp = ask_client.post(
+                "/api/v1/ask", json={"question": "¿Qué solvencia hay?", "id_externo": "EXP-1"}
+            )
+        assert "No puedo confirmar" in resp.text
+        assert "999" not in resp.text
+
     def test_id_externo_uses_licitacion_context_and_skips_retrieval(self, ask_client):
         """Con id_externo el contexto es la licitación (modo licitacion) y no
         se hace retrieval de corpus."""

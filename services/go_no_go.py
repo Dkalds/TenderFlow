@@ -58,6 +58,7 @@ from observability.logging import get_logger
 from services.condiciones_oficiales import VOLUMEN_NEGOCIOS, condiciones_oficiales
 from services.normalization import fold_text
 from services.organizations import alcance_resuelto
+from shared.dates import fecha_de_plazo as fecha_de_plazo
 from shared.dates import hoy_peninsular
 from shared.dto import (
     CondicionesOficiales,
@@ -322,20 +323,6 @@ def _certificacion_que_encaja(
         key=lambda cert: cert.vigente_hasta or date.max,
         default=None,
     )
-
-
-def fecha_de_plazo(valor: object) -> date | None:
-    """La fecha de un plazo guardado como texto ISO (``fecha_limite``), o ``None``.
-
-    La columna es ``text`` y puede traer hora («2026-11-15T14:00:00»): solo
-    cuenta el día. Un valor ilegible es ``None``, que es «no se sabe el plazo»,
-    nunca un plazo inventado.
-    """
-    texto = str(valor or "")[:10]
-    try:
-        return date.fromisoformat(texto)
-    except ValueError:
-        return None
 
 
 def _evaluar_certificaciones(

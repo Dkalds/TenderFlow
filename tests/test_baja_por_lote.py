@@ -47,9 +47,9 @@ def _expediente(
         )
         for numero, importe in (lotes or {}).items():
             conn.execute(
-                "INSERT INTO lotes (licitacion_id, numero, titulo, importe, fecha_extraccion) "
-                "VALUES (%s, %s, %s, %s, '2026-04-01')",
-                (lic, numero, f"Lote {numero}", importe),
+                "INSERT INTO lotes (licitacion_id, numero, titulo, importe, importe_tipo, fecha_extraccion) "
+                "VALUES (%s, %s, %s, %s, %s, '2026-04-01')",
+                (lic, numero, f"Lote {numero}", importe, tipo),
             )
 
 
@@ -135,6 +135,23 @@ def test_contra_mi_mide_las_dos_bajas_sobre_el_lote_disputado(equipo: int) -> No
     assert batalla.baja_ganadora == 0.2
     # Quien ganó el lote 2 no compitió por el nuestro.
     assert _batallas(equipo, _OTRO) == []
+
+
+def test_la_base_del_lote_es_independiente_de_la_del_expediente(equipo: int) -> None:
+    from db.database import connect
+
+    _expediente("BASE", lotes={"1": 121_000.0})
+    _adjudicar("BASE", _RIVAL, 80_000.0, lote="1")
+    _ofertar(equipo, "BASE", 90_000.0, lote="1")
+    with connect() as conn:
+        conn.execute("UPDATE lotes SET importe_tipo = 'con_iva' WHERE licitacion_id = 'BASE'")
+    assert _presupuestos(equipo) == {}
+    [batalla] = _batallas(equipo)
+    assert batalla.nuestra_baja is None and batalla.baja_ganadora is None
+    with connect() as conn:
+        conn.execute("UPDATE licitaciones SET importe_tipo = 'con_iva' WHERE id_externo = 'BASE'")
+        conn.execute("UPDATE lotes SET importe_tipo = 'sin_iva' WHERE licitacion_id = 'BASE'")
+    assert _presupuestos(equipo) == {"BASE": 121_000.0}
 
 
 def test_contra_mi_con_el_expediente_entero_mide_cada_baja_sobre_lo_suyo(equipo: int) -> None:

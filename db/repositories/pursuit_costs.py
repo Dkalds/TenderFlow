@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from decimal import Decimal
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
@@ -42,6 +42,7 @@ class OfertaRow(TypedDict):
     lote_id: int | None
     offer_price_eur: Decimal | None
     lote_importe: float | None
+    lote_importe_tipo: Literal["sin_iva", "con_iva", "desconocido"] | None
     importe: float | None
     importe_tipo: str | None
     importe_base_sin_iva: float | None
@@ -60,6 +61,7 @@ class PursuitCostsRepository:
             cur = conn.execute(
                 "SELECT p.version, p.licitacion_id, p.lote_numero, lo.id AS lote_id, "
                 "p.offer_price_eur, lo.importe AS lote_importe, "
+                "lo.importe_tipo AS lote_importe_tipo, "
                 "l.importe, l.importe_tipo, l.importe_base_sin_iva "
                 "FROM pursuits p "
                 "JOIN licitaciones l ON l.id_externo = p.licitacion_id "

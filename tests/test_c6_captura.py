@@ -259,11 +259,14 @@ class TestMiBaja:
 
     def test_solo_importes_de_base_declarada(self) -> None:
         """Mezclar bases devolvería una baja del 21 % que es el IVA (C1.1)."""
-        from db.repositories.pursuits import PursuitRepository
+        from db.repositories.pursuits import _PRESUPUESTO_DEL_PURSUIT_SQL, PursuitRepository
 
         fuente = inspect.getsource(PursuitRepository.ofertas_presentadas)
-        assert "importe_base_sin_iva" in fuente
-        assert "l.importe_tipo = 'sin_iva'" in fuente
+        assert "_PRESUPUESTO_DEL_PURSUIT_SQL" in fuente
+        assert (
+            "l.importe_tipo = 'sin_iva' THEN l.importe_base_sin_iva" in _PRESUPUESTO_DEL_PURSUIT_SQL
+        )
+        assert "lo.importe_tipo = 'sin_iva' THEN lo.importe" in _PRESUPUESTO_DEL_PURSUIT_SQL
 
 
 class TestTareas:

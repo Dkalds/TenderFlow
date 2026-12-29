@@ -51,13 +51,16 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from itertools import combinations
 from statistics import median
 from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from db import radar_dismissals
 from db.connection import lecturas_agrupadas
+from db.repositories import pursuit_reviews
 from db.repositories.base import csv_values
 from db.repositories.competencia_esperada import adjudicaciones_propias_desde
 from db.repositories.organization_nifs import OrganizationNifRepository
@@ -90,6 +93,7 @@ from services.pursuits_metricas import (
     es_perdida,
     sin_adjudicatario,
 )
+from services.pursuits_pesos import PESOS_MINIMO_TRIAJE_POR_LADO
 from services.pursuits_reglas import PursuitValidationError
 from shared.dates import a_fecha, hoy_peninsular
 from shared.dates import instante_utc as _utc
@@ -340,12 +344,30 @@ class OportunidadPendiente(BaseModel):
     dias: int | None = Field(default=None, ge=0)
 
 
+class Preventa(BaseModel):
+    """Trabajo acumulado en las oportunidades identificadas en el periodo."""
+
+    oportunidades: int
+    decisiones: int
+    horas_hasta_decision: float | None
+    con_horas: int
+    horas: float | None
+    con_coste: int
+    coste_eur: float | None
+    ganadas: int
+    con_margen: int
+    margen_ejecucion_eur: float | None
+    saldo_eur: float | None
+
+
 class CuadroDireccion(BaseModel):
     """Lo que ve owner o admin en Dirección."""
 
     model_config = ConfigDict(extra="forbid")
 
     organization_id: int = Field(ge=1)
+    preventa: Preventa | None = None
+    recomendaciones: list[str] = Field(default_factory=list)
     #: La ventana de cierres de la que hablan las tarjetas y los cortes.
     periodo_desde: datetime | None = None
     periodo_hasta: datetime | None = None
@@ -1031,6 +1053,77 @@ def _ajustes(organization_id: int) -> OrganizationSettings:
         return OrganizationSettings()
 
 
+def _preventa(
+    filas: Sequence[MetricRow], esfuerzos: Mapping[int, pursuit_reviews.Esfuerzo]
+) -> Preventa:
+    tiempos: list[float] = []
+    horas: list[Decimal] = []
+    costes: list[Decimal] = []
+    margenes: list[Decimal] = []
+    ganadas = 0
+    cerradas = 0
+    for fila in filas:
+        alta, decision = _utc(fila.get("identified_at")), _utc(fila.get("decision_at"))
+        if alta and decision and decision >= alta:
+            tiempos.append((decision - alta).total_seconds() / 3600)
+        if fila.get("outcome") in ("won", "lost", "cancelled"):
+            cerradas += 1
+        ganada = fila.get("outcome") == "won"
+        ganadas += int(ganada)
+        registro = esfuerzos.get(fila.get("pursuit_id", 0))
+        if not registro:
+            continue
+        if registro["horas"] is not None:
+            horas.append(registro["horas"])
+        if registro["coste_eur"] is not None:
+            costes.append(registro["coste_eur"])
+        importe = fila.get("awarded_amount_eur")
+        real = registro["coste_real_eur"]
+        if ganada and importe is not None and real is not None:
+            margenes.append(Decimal(str(importe)) - real)
+    completa = bool(filas) and len(costes) == cerradas == len(filas) and len(margenes) == ganadas
+    return Preventa(
+        oportunidades=len(filas),
+        decisiones=len(tiempos),
+        horas_hasta_decision=median(tiempos) if len(tiempos) >= MINIMO_CICLO else None,
+        con_horas=len(horas),
+        horas=float(sum(horas)) if horas else None,
+        con_coste=len(costes),
+        coste_eur=float(sum(costes)) if costes else None,
+        ganadas=ganadas,
+        con_margen=len(margenes),
+        margen_ejecucion_eur=float(sum(margenes)) if margenes else None,
+        saldo_eur=float(sum(margenes) - sum(costes)) if completa else None,
+    )
+
+
+def _recomendaciones(
+    retiradas: list[PerdidaPorMotivo], total: int, descartes: Mapping[str, int]
+) -> list[str]:
+    acciones = {
+        "no_encaja": "revisa los CPV y exclusiones de tus alertas",
+        "sin_capacidad": "comprueba la carga del equipo antes del GO",
+        "sin_rentabilidad": "estima el margen antes de empezar la memoria",
+        "sin_socio": "localiza un socio antes del GO",
+        "rival_instalado": "contrasta las adjudicaciones anteriores del órgano",
+        "solvencia": "comprueba la solvencia antes de preparar la oferta",
+        "plazo": "revisa la antelación de las alertas y la fecha de arranque",
+        "no_presentada": "asigna un responsable de entrega al preparar la oferta",
+    }
+    resultado = [
+        f"{r.n} de {total} retiradas del periodo ({r.motivo.replace('_', ' ')}): {acciones[r.motivo]}."
+        for r in retiradas
+        if r.motivo in acciones and r.n >= 3 and r.pct >= 0.5
+    ]
+    n, calientes = sum(descartes.values()), descartes.get("Caliente", 0)
+    if n >= PESOS_MINIMO_TRIAJE_POR_LADO and calientes * 2 >= n:
+        resultado.append(
+            f"De {n} descartes permanentes con banda en el Radar, {calientes} eran de banda "
+            "Caliente. Revisa los pesos en Mi perfil antes de cambiar las alertas."
+        )
+    return resultado
+
+
 def construir_cuadro(
     organization_id: int,
     filas: Sequence[MetricRow],
@@ -1040,6 +1133,8 @@ def construir_cuadro(
     ahora: datetime | None = None,
     etapas_de_retirada: Mapping[int, str] | None = None,
     historial: HistorialPublico | None = None,
+    esfuerzos: Mapping[int, pursuit_reviews.Esfuerzo] | None = None,
+    descartes: Mapping[str, int] | None = None,
 ) -> CuadroDireccion:
     """El cuadro entero a partir de las filas y la configuración."""
     momento = ahora or datetime.now(UTC)
@@ -1063,9 +1158,12 @@ def construir_cuadro(
     # cierre de cualquier banda saldría del 100 %—, y lo dice su panel.
     cohorte = [fila for fila in filas if actual.contiene(_utc(fila.get("identified_at")))]
     calidad = calcular_radar_quality(cohorte, period_from=actual.desde, period_to=actual.hasta)
+    motivos = _perdidas_por_motivo(retiradas, outcome="cancelled")
 
     return CuadroDireccion(
         organization_id=organization_id,
+        preventa=_preventa(cohorte, esfuerzos or {}),
+        recomendaciones=_recomendaciones(motivos, len(retiradas), descartes or {}),
         periodo_desde=actual.desde,
         periodo_hasta=actual.hasta,
         anterior_desde=anterior.desde if anterior else None,
@@ -1082,7 +1180,7 @@ def construir_cuadro(
         perdidas_sin_motivo_muestra=muestra_sin_motivo,
         desiertas=sum(1 for fila in en_ventana if sin_adjudicatario(fila)),
         retiradas=len(retiradas),
-        retiradas_por_motivo=_perdidas_por_motivo(retiradas, outcome="cancelled"),
+        retiradas_por_motivo=motivos,
         pendientes_resultado=pendientes,
         pendientes_resultado_muestra=muestra_pendientes,
         radar_quality=calidad,
@@ -1167,6 +1265,8 @@ def cuadro_de_direccion(
             ventana=Ventana(desde, hasta),
             etapas_de_retirada=etapas,
             historial=historial,
+            esfuerzos=pursuit_reviews.esfuerzos(resuelta),
+            descartes=radar_dismissals.descartes_por_banda(resuelta),
         )
 
 

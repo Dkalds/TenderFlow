@@ -40,7 +40,8 @@ def test_load_history_uses_lote_budget_when_present(db):
             )
         ]
     )
-    lote_ids = replace_lotes(lic_id, [Lote(licitacion_id=lic_id, numero="1", importe=20_000.0)])
+    lote = Lote(licitacion_id=lic_id, numero="1", importe=20_000.0, importe_tipo="sin_iva")
+    lote_ids = replace_lotes(lic_id, [lote])
     adj = Adjudicacion(
         licitacion_id=lic_id,
         nombre="Empresa Lote SL",
@@ -55,6 +56,10 @@ def test_load_history_uses_lote_budget_when_present(db):
     row = next(r for r in rows if r["licitacion_id"] == lic_id)
     assert row["importe_licitacion"] == pytest.approx(20_000.0)
     assert row["importe_adjudicado"] == pytest.approx(18_000.0)
+    for tipo in ("con_iva", "desconocido", None):
+        lote.importe_tipo = tipo
+        assert replace_lotes(lic_id, [lote]) == lote_ids
+        assert not PricingRepository().load_history()
 
 
 def test_load_history_falls_back_to_expediente_budget_without_lote(db):
@@ -69,6 +74,8 @@ def test_load_history_falls_back_to_expediente_budget_without_lote(db):
                 id_externo=lic_id,
                 titulo="Expediente sin lotes",
                 importe=50_000.0,
+                importe_tipo="sin_iva",
+                importe_base_sin_iva=50_000.0,
                 organo_contratacion="Ministerio X",
                 cpv="72000000",
                 fecha_publicacion="2025-05-01",
@@ -100,6 +107,8 @@ def _sembrar(lic_id: str, adjudicados: list[float], *, fuente: str = "placsp") -
                 id_externo=lic_id,
                 titulo=f"Expediente {lic_id}",
                 importe=90_000.0,
+                importe_tipo="sin_iva",
+                importe_base_sin_iva=90_000.0,
                 organo_contratacion="Ministerio X",
                 cpv="72000000",
                 fecha_publicacion="2025-05-01",

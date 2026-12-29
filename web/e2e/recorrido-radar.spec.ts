@@ -23,6 +23,14 @@ test("una señal descartada sale de la bandeja, sigue descartada al recargar y s
 
   // ── Descartar ────────────────────────────────────────────────────────────
   const fila = await seleccionarFilaDelRadar(page, TITULO);
+  const inspector = page.getByRole("region", { name: "Detalle de la señal" });
+  await expect(inspector.getByRole("heading", { name: "Siguiente paso" })).toBeVisible();
+  const [contraste] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes(`/licitaciones/${ID}/checklist`)),
+    inspector.getByRole("button", { name: "Contrastar capacidad y agenda" }).click(),
+  ]);
+  expect(contraste.ok(), "GET /licitaciones/{id}/checklist").toBe(true);
+  await expect(inspector.getByRole("link", { name: /agenda/ })).toBeVisible();
   const [descarte] = await Promise.all([
     page.waitForResponse(
       (candidata) =>

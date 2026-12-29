@@ -63,6 +63,7 @@ def test_con_lotes_cada_condicion_va_a_su_lote() -> None:
         ("1", "72224000", 16025.28),
         ("2", "72224000", 25646.72),
     ]
+    assert all(lote.importe_tipo == "sin_iva" for lote in aviso.lotes)
     condiciones = aviso.condiciones
     todas = [*condiciones.criterios, *condiciones.garantias, *condiciones.solvencia]
     assert {c.lote_numero for c in todas} == {"1", "2"}

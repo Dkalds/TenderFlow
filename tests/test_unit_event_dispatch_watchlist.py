@@ -89,6 +89,35 @@ def test_la_campana_de_la_regla_lleva_una_fila_por_licitacion_y_su_rule_id(
     assert kw["filas"] == [("L1", "T L1 | Órgano"), ("L2", "T L2 | Órgano")]
 
 
+def test_el_equipo_solo_recibe_eventos_compartidos_y_de_su_organizacion(
+    monkeypatch: pytest.MonkeyPatch, regla: dict[str, Any]
+) -> None:
+    from shared.dates import hoy_peninsular
+
+    equipo: list[dict[str, Any]] = []
+    monkeypatch.setattr("db.notifications.insert_user_notifications", lambda **_: 2)
+    monkeypatch.setattr(
+        "db.notifications.insertar_avisos_equipo", lambda **kw: equipo.append(kw) or 1
+    )
+    monkeypatch.setattr(
+        event_dispatch,
+        "_licitaciones",
+        lambda ids: {"L1": {"fecha_limite": hoy_peninsular().isoformat()}},
+    )
+    regla["visibility"] = "organization"
+    evento = _evento_regla()
+    assert _despachar("in_app", evento).in_app == 2
+    evento["payload"]["regla_compartida"] = True
+    assert _despachar("in_app", evento).in_app == 3
+    regla["active"] = 0
+    assert _despachar("in_app", evento).in_app == 0
+    regla.update(active=1, organization_id=8)
+    assert _despachar("in_app", evento).in_app == 0
+    (envio,) = equipo
+    assert envio["urgentes"] == ["L1"]
+    assert envio["titular"] == 9 and envio["evento"] == 41
+
+
 def test_el_digest_de_la_regla_usa_su_correo_y_su_frecuencia(
     monkeypatch: pytest.MonkeyPatch, regla: dict[str, Any]
 ) -> None:
@@ -203,11 +232,26 @@ def _cuerpos_de_webhook(
 def test_el_webhook_de_la_regla_no_recibe_su_correo(
     monkeypatch: pytest.MonkeyPatch, regla: dict[str, Any]
 ) -> None:
-    (cuerpo,) = _cuerpos_de_webhook(monkeypatch, _evento_regla())
+    regla["visibility"] = "organization"
+    evento = _evento_regla()
+    evento["payload"]["regla_compartida"] = True
+    (cuerpo,) = _cuerpos_de_webhook(monkeypatch, evento)
 
     assert cuerpo["event"] == "watchlist_rule.matched"
     assert cuerpo["data"]["licitaciones"] == ["L1", "L2"]
     assert "privado@example.test" not in json.dumps(cuerpo)
+    assert "regla_compartida" not in cuerpo["data"]
+
+
+def test_una_regla_privada_no_sale_por_webhook_ni_al_cambiar_la_visibilidad(
+    monkeypatch: pytest.MonkeyPatch, regla: dict[str, Any]
+) -> None:
+    regla["visibility"] = "organization"
+    evento = _evento_regla()
+    assert not _cuerpos_de_webhook(monkeypatch, evento, entregas=0)
+    evento["payload"]["regla_compartida"] = True
+    regla["visibility"] = "private"
+    assert not _cuerpos_de_webhook(monkeypatch, evento, entregas=0)
 
 
 # ── watchlist_match: la watchlist de instancia ───────────────────────────────

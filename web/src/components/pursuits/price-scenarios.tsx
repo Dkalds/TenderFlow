@@ -8,7 +8,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TarifasPresupuesto } from "@/components/pliego/tarifas-presupuesto";
-import { ConfirmarSinIva } from "@/components/pursuits/confirmar-sin-iva";
 import { useCompetenciaEsperada } from "@/hooks/use-competencia-esperada";
 import { usePriceScenarios } from "@/hooks/use-price-scenarios";
 import { usePursuit } from "@/hooks/use-pursuits";
@@ -42,8 +41,7 @@ const percent = (value: number): string => formatPercent(value * 100);
  * Con `onUsarPrecio`, cada escenario ofrece fijarse como oferta prevista. La
  * pestaña calculaba tres precios y el único sitio donde anotar uno era el
  * formulario completo de otra pestaña, a mano y sin copiar. La oferta prevista
- * va sin IVA y el escenario hereda la base del presupuesto (ADR-032): si no
- * consta, se pregunta antes de guardar; si lleva IVA, no se ofrece.
+ * va sin IVA: solo se compara con un presupuesto en esa misma base (ADR-032).
  *
  * Si la ficha estima cuántas ofertas recibirá el expediente (la competencia
  * esperada, el mismo hook que su bloque), el panel ofrece acotar la cohorte a
@@ -79,14 +77,22 @@ export function PriceScenariosPanel({
   const competencia = useCompetenciaEsperada(licitacionId);
   const estimacion = competencia.data?.ofertas.estimacion ?? null;
   const [acotar, setAcotar] = React.useState(false);
-  /** El precio pulsado, a la espera de que alguien confirme que va sin IVA. */
-  const [porConfirmar, setPorConfirmar] = React.useState<number | null>(null);
-  const pulsado = React.useRef<HTMLButtonElement | null>(null);
+  const retirado = lote == null && numero != null;
   const query = usePriceScenarios(licitacionId, lote, {
-    enabled: !resolviendo,
+    enabled: !resolviendo && !retirado,
     competencia: acotar ? estimacion : null,
   });
 
+  if (retirado) {
+    return (
+      <Panel>
+        <SectionTitle>Escenarios de precio</SectionTitle>
+        <Aviso tone="info" role="note">
+          El lote {numero} ya no figura publicado. No hay presupuesto para calcular sus precios.
+        </Aviso>
+      </Panel>
+    );
+  }
   if (resolviendo || query.isLoading) {
     return <Skeleton className="h-56 w-full rounded-xl" />;
   }
@@ -108,6 +114,22 @@ export function PriceScenariosPanel({
 
   const data = query.data;
   if (!data) return null;
+  if (data.tender_amount_base !== "sin_iva") {
+    const objeto = lote == null ? "del expediente" : `del lote ${numero ?? lote}`;
+    return (
+      <Panel>
+        <SectionTitle>Escenarios de precio</SectionTitle>
+        <Aviso tone="warning" role="note">
+          {data.tender_amount_base === "con_iva"
+            ? `El presupuesto ${objeto} incluye IVA.`
+            : `No consta el presupuesto sin IVA ${objeto}.`}{" "}
+          Sin esa base no se calculan precios ni bajas.
+          {ofertaPrevista != null && " Comprueba que tu oferta prevista no incluya IVA."}
+        </Aviso>
+        {lote == null && <TarifasPresupuesto licitacionId={licitacionId} />}
+      </Panel>
+    );
+  }
   // El coste y la fuente son los mismos en los tres escenarios (sólo cambia el
   // precio): se dicen una vez bajo la rejilla.
   const margen = data.scenarios?.find((s) => s.margen_implicito)?.margen_implicito ?? null;
@@ -161,21 +183,6 @@ export function PriceScenariosPanel({
         className={query.isPlaceholderData ? "space-y-3 opacity-60" : "space-y-3"}
         aria-busy={query.isPlaceholderData || undefined}
       >
-        {/* El lote se abrió, pero el pliego ya no lo publica: el `lote_id` que
-            resuelve la API viene NULL y sólo sobrevive su número (v110).
-            Los escenarios son entonces los del expediente, y decirlo es más
-            barato que dejar que alguien fije un precio creyendo otra cosa. */}
-        {lote == null && numero != null && (
-          <Aviso tone="info" role="note">
-            El lote {numero} ya no figura publicado; estos escenarios son del expediente completo.
-          </Aviso>
-        )}
-        {onUsarPrecio && data.tender_amount_base === "con_iva" && Boolean(data.scenarios?.length) && (
-          <Aviso tone="warning" role="note">
-            Estos precios llevan IVA, como el presupuesto del expediente. La oferta prevista va sin IVA: calcúlala y
-            anótala tú.
-          </Aviso>
-        )}
         {data.scenarios?.length ? (
           <div className="grid gap-3 md:grid-cols-3">
             {data.scenarios.map((scenario) => {
@@ -204,13 +211,7 @@ export function PriceScenariosPanel({
                   )}
                   <p className="text-muted-foreground text-tf-micro mt-1.5">{scenario.basis}</p>
                   {onUsarPrecio ? (
-                    data.tender_amount_base === "con_iva" ? (
-                      esLaPrevista && (
-                        <p className="text-warning text-tf-meta mt-2.5 font-medium">
-                          Tu oferta prevista es este precio, con IVA: corrígela.
-                        </p>
-                      )
-                    ) : esLaPrevista ? (
+                    esLaPrevista ? (
                       <p className="text-success text-tf-micro mt-2.5 inline-flex items-center gap-1 font-semibold">
                         <Check className="h-3 w-3" aria-hidden="true" />
                         Es la oferta prevista
@@ -223,14 +224,7 @@ export function PriceScenariosPanel({
                         className="mt-2.5"
                         disabled={usando}
                         aria-label={`Usar el escenario ${names[scenario.name].toLowerCase()}, ${eur(precio)}, como oferta prevista`}
-                        onClick={(evento) => {
-                          if (data.tender_amount_base === "sin_iva") {
-                            onUsarPrecio(precio);
-                            return;
-                          }
-                          pulsado.current = evento.currentTarget;
-                          setPorConfirmar(precio);
-                        }}
+                        onClick={() => onUsarPrecio(precio)}
                       >
                         Usar como oferta prevista
                       </Button>
@@ -268,15 +262,6 @@ export function PriceScenariosPanel({
           )}
         </Aviso>
       </div>
-      <ConfirmarSinIva
-        precio={porConfirmar}
-        onCancelar={() => setPorConfirmar(null)}
-        onConfirmar={(precio) => {
-          onUsarPrecio?.(precio);
-          setPorConfirmar(null);
-        }}
-        volverA={pulsado}
-      />
     </Panel>
   );
 }

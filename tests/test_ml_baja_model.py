@@ -428,8 +428,8 @@ def test_media_global_baja_usa_presupuesto_del_lote(db):
             " 'Madrid', 100000, 'Servicios', 'placsp', '2025-01-15', CURRENT_TIMESTAMP)"
         )
         lote_id = c.execute(
-            "INSERT INTO lotes (licitacion_id, numero, importe, fecha_extraccion) "
-            "VALUES ('LOTE-BASE', '1', 20000, CURRENT_TIMESTAMP) RETURNING id"
+            "INSERT INTO lotes (licitacion_id, numero, importe, importe_tipo, fecha_extraccion) "
+            "VALUES ('LOTE-BASE', '1', 20000, 'sin_iva', CURRENT_TIMESTAMP) RETURNING id"
         ).fetchone()[0]
         c.execute(
             "INSERT INTO adjudicaciones (licitacion_id, nombre, importe_adjudicado, "
@@ -639,8 +639,8 @@ def _insertar_expediente(c, lic_id, importe, fecha="2025-03-01", organo="Organo 
 
 def _insertar_lote(c, lic_id, numero, importe):
     return c.execute(
-        "INSERT INTO lotes (licitacion_id, numero, importe, fecha_extraccion) "
-        "VALUES (%s, %s, %s, CURRENT_TIMESTAMP) RETURNING id",
+        "INSERT INTO lotes (licitacion_id, numero, importe, importe_tipo, fecha_extraccion) "
+        "VALUES (%s, %s, %s, 'sin_iva', CURRENT_TIMESTAMP) RETURNING id",
         (lic_id, numero, importe),
     ).fetchone()[0]
 

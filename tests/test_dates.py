@@ -6,6 +6,21 @@ from datetime import UTC, date, datetime
 
 import pytest
 
+
+def test_el_plazo_vence_al_instante_solo_si_la_hora_es_fiable():
+    from shared.dates import plazo_presentacion
+
+    ahora = datetime(2026, 7, 14, 22, 15, tzinfo=UTC)
+    hoy = date(2026, 7, 15)
+    plazo = plazo_presentacion("2026-07-14T22:15:00Z", hoy=hoy, ahora=ahora)
+    assert (plazo.fecha, plazo.hora, plazo.vencido) == (hoy, "00:15", True)
+    assert not plazo_presentacion("2026-07-15T00:16:00+02:00", hoy=hoy, ahora=ahora).vencido
+    for valor in ("2026-07-15", "2026-07-15T00:00:00", "2026-07-15Tno-hora"):
+        sin_hora = plazo_presentacion(valor, hoy=hoy, ahora=ahora)
+        assert (sin_hora.fecha, sin_hora.hora, sin_hora.vencido) == (hoy, None, False)
+    assert plazo_presentacion("2026-07-14", hoy=hoy, ahora=ahora).vencido
+
+
 # ─── to_iso_datetime (fecha_limite: EndDate + EndTime de CODICE) ────────────
 
 

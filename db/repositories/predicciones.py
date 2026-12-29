@@ -420,7 +420,15 @@ class PrediccionesRepository:
         Por ``lote_numero`` y no por ``lotes.id``: el id se renumera en cada
         re-ingesta (cabecera de v140).
         """
-        clausula = "lote_numero IS NULL" if lote_numero is None else "lote_numero = %s"
+        # Una rectificación puede dejar sin base comparable una predicción materializada.
+        clausula = "lote_numero IS NULL"
+        if lote_numero is not None:
+            clausula = (
+                "lote_numero = %s AND EXISTS (SELECT 1 FROM lotes lo "
+                "WHERE lo.licitacion_id = predicciones_baja.licitacion_id "
+                "AND lo.numero = predicciones_baja.lote_numero "
+                "AND lo.importe_tipo = 'sin_iva' AND lo.importe > 0)"
+            )
         parametros: tuple[object, ...] = (
             (licitacion_id,) if lote_numero is None else (licitacion_id, lote_numero)
         )
@@ -462,6 +470,7 @@ class PrediccionesRepository:
                         "JOIN lotes lo ON lo.licitacion_id = p.licitacion_id "
                         "             AND lo.numero = p.lote_numero "
                         "WHERE p.licitacion_id = %s AND p.lote_numero IS NOT NULL "
+                        "AND lo.importe_tipo = 'sin_iva' AND lo.importe > 0 "
                         "ORDER BY lo.id",
                         (licitacion_id,),
                     )
@@ -495,7 +504,7 @@ class PrediccionesRepository:
                          AND {exclude_duplicados_sql("a.licitacion_id")}
                    ) AS total_adjudicado
             FROM lotes lo
-            WHERE lo.id = %s AND lo.licitacion_id = %s
+            WHERE lo.id = %s AND lo.licitacion_id = %s AND lo.importe_tipo = 'sin_iva'
         """
         with connect_read() as c:
             rows = typed_rows(BajaRealLote, rows_to_dicts(c.execute(sql, (lote_id, licitacion_id))))
@@ -547,11 +556,11 @@ class PrediccionesRepository:
                       AND importe_adjudicado > 0
                 ) d
                 JOIN lotes lo ON lo.id = d.lote_id
-                WHERE lo.importe > 0
+                HAVING BOOL_AND(COALESCE(lo.importe_tipo = 'sin_iva', FALSE)
+                                AND COALESCE(lo.importe, 0) > 0)
             )
             SELECT CASE
                        WHEN adj.n_adjudicaciones = adj.n_con_lote
-                            AND la.presupuesto_lotes > 0
                        THEN la.presupuesto_lotes
                        ELSE l.importe
                    END AS presupuesto_efectivo,

@@ -111,14 +111,12 @@ describe("PriceScenariosPanel", () => {
 
   it("avisa cuando el lote de la oportunidad ya no está publicado", async () => {
     // `lote_id` NULL con `lote_numero` vivo es exactamente lo que devuelve el
-    // backend cuando el pliego deja de publicar ese lote (v110): el escenario
-    // pasa a ser el del expediente y hay que decirlo.
+    // backend cuando el pliego deja de publicar ese lote (v110).
     pursuit.data = { lote_id: null, lote_numero: "3" };
     renderPanel({ licitacionId: "LIC-1" });
 
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalled());
-    expect(url()).toBe("/api/v1/licitaciones/LIC-1/escenarios-precio");
     expect(await screen.findByText(/ya no figura publicado/)).toBeInTheDocument();
+    expect(fetchWithAuth).not.toHaveBeenCalled();
   });
 });
 
@@ -195,32 +193,22 @@ describe("PriceScenariosPanel — de escenario a oferta prevista", () => {
     expect(onUsarPrecio).toHaveBeenCalledWith(32000);
   });
 
-  it("si no consta la base del presupuesto, no guarda el precio sin que alguien la confirme", async () => {
+  it("si no consta la base del presupuesto no muestra ni permite guardar escenarios", async () => {
     fetchWithAuth.mockResolvedValue({ ...escenarios, tender_amount_base: "desconocido" });
     const onUsarPrecio = vi.fn();
     renderPanel({ licitacionId: "LIC-1", loteId: null, onUsarPrecio });
 
-    const usar = await screen.findByRole("button", { name: /como oferta prevista/ });
-    fireEvent.click(usar);
+    expect(await screen.findByText(/No consta el presupuesto sin IVA/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /como oferta prevista/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Central")).not.toBeInTheDocument();
     expect(onUsarPrecio).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog", { name: "¿Este precio va sin IVA?" })).toHaveTextContent(
-      /la fuente no dice si el presupuesto lo lleva/,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(onUsarPrecio).not.toHaveBeenCalled();
-    await waitFor(() => expect(usar).toHaveFocus());
-
-    fireEvent.click(usar);
-    fireEvent.click(screen.getByRole("button", { name: "Va sin IVA, usarlo" }));
-    expect(onUsarPrecio).toHaveBeenCalledExactlyOnceWith(32000);
   });
 
   it("si el presupuesto lleva IVA, no ofrece usar el precio y dice por qué", async () => {
     fetchWithAuth.mockResolvedValue({ ...escenarios, tender_amount_base: "con_iva" });
     renderPanel({ licitacionId: "LIC-1", loteId: null, onUsarPrecio: vi.fn() });
 
-    expect(await screen.findByText(/Estos precios llevan IVA/)).toBeInTheDocument();
+    expect(await screen.findByText(/incluye IVA/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /como oferta prevista/ })).not.toBeInTheDocument();
   });
 
@@ -228,7 +216,7 @@ describe("PriceScenariosPanel — de escenario a oferta prevista", () => {
     fetchWithAuth.mockResolvedValue({ ...escenarios, tender_amount_base: "con_iva" });
     renderPanel({ licitacionId: "LIC-1", loteId: null, ofertaPrevista: 32000, onUsarPrecio: vi.fn() });
 
-    expect(await screen.findByText("Tu oferta prevista es este precio, con IVA: corrígela.")).toBeInTheDocument();
+    expect(await screen.findByText(/Comprueba que tu oferta prevista no incluya IVA/)).toBeInTheDocument();
     expect(screen.queryByText("Es la oferta prevista")).not.toBeInTheDocument();
   });
 

@@ -47,7 +47,7 @@ Denominador del target -- la regla está en :func:`_sql_agregado`:
 - si **todas** las adjudicaciones del expediente tienen ``lote_id`` resuelto
   (v65_lotes), el presupuesto es la suma de los lotes **distintos**
   adjudicados: un lote adjudicado a dos empresas no debe contar su
-  presupuesto dos veces;
+  presupuesto dos veces. Sin la base sin IVA de todos ellos se descarta la fila;
 - si alguna no lo tiene (datos anteriores a v65), cae a ``l.importe``, que es
   el denominador correcto de la comparación agregada.
 
@@ -186,8 +186,9 @@ def _sql_agregado(hasta: str | None) -> tuple[str, list[Any]]:
                 WHERE lote_id IS NOT NULL AND importe_adjudicado > 0{filtro_lote}
             ) d
             JOIN lotes lo ON lo.id = d.lote_id
-            WHERE lo.importe > 0
             GROUP BY d.licitacion_id
+            HAVING BOOL_AND(COALESCE(lo.importe_tipo = 'sin_iva', FALSE)
+                            AND COALESCE(lo.importe, 0) > 0)
         ),
         lotes_publicados AS (
             SELECT licitacion_id AS lic_id, COUNT(*) AS n_lotes
@@ -207,7 +208,6 @@ def _sql_agregado(hasta: str | None) -> tuple[str, list[Any]]:
                    adj.total_adjudicado, adj.n_ofertas_media,
                    CASE
                        WHEN adj.n_adjudicaciones = adj.n_con_lote
-                            AND la.presupuesto_lotes > 0
                        THEN la.presupuesto_lotes
                        ELSE l.importe
                    END AS presupuesto_efectivo
@@ -312,7 +312,7 @@ def _sql_por_lote(hasta: str | None) -> tuple[str, list[Any]]:
             LEFT JOIN lotes_publicados lp ON lp.lic_id = adj.lic_id
             WHERE l.importe > 0 AND {_UNIVERSO} AND {_CON_PRESUPUESTO}
               AND (
-                  (adj.lote_id IS NOT NULL AND lo.importe > 0)
+                  (adj.lote_id IS NOT NULL AND lo.importe_tipo = 'sin_iva' AND lo.importe > 0)
                   OR (adj.lote_id IS NULL AND NOT EXISTS (
                           SELECT 1 FROM con_algun_lote cal WHERE cal.lic_id = adj.lic_id
                       ))
@@ -608,7 +608,7 @@ class MlDatasetRepository:
             FROM abiertas ab
             JOIN licitaciones l ON l.id_externo = ab.id_externo
             JOIN lotes lo ON lo.licitacion_id = l.id_externo
-            WHERE lo.importe > 0
+            WHERE lo.importe_tipo = 'sin_iva' AND lo.importe > 0
             ORDER BY l.fecha_publicacion DESC, l.id_externo, lo.numero
         """  # Marcadores y fragmentos se generan aquí; los valores van con %s.
         with connect_read() as c:

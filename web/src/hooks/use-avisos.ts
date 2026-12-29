@@ -134,6 +134,7 @@ const TIPO_DOCUMENTO_NUEVO = "licitacion_documento_nuevo";
  * tiene su bloque en la ficha completa de la licitación.
  */
 export function destinoDeAviso(aviso: Aviso): string | null {
+  if (aviso.type === "rule_sin_revision") return "/mi-watchlist";
   if (aviso.licitacion_id && aviso.type.startsWith(TIPO_DOCUMENTO_NUEVO)) {
     return `/detalle?lic=${encodeURIComponent(aviso.licitacion_id)}&ficha=completa#${ANCLA_CAMBIOS}`;
   }
@@ -145,11 +146,7 @@ export function destinoDeAviso(aviso: Aviso): string | null {
 }
 
 type Regla = Schemas["WatchlistRuleOut"];
-/**
- * Cuerpo del `PUT` sin `visibility`: la actualización no la escribe
- * (`services/watchlist_rules.update_rule`), y el listado la rellena con el
- * valor por defecto en vez de leerla, así que reenviarla no diría nada cierto.
- */
+/** Al pausar no se cambia quién ve la regla. */
 type CuerpoRegla = Omit<Schemas["WatchlistRuleBody"], "visibility">;
 
 /** Lo que `PUT /watchlist/rules/{id}` necesita para no tocar los criterios. */
@@ -176,7 +173,7 @@ function cuerpoDe(regla: Regla, activa: boolean, organizationId: OrganizacionAct
   };
 }
 
-export type ResultadoPausa = "hecho" | "no_existe" | "sin_cambio";
+export type ResultadoPausa = "hecho" | "no_existe" | "sin_cambio" | "baja";
 
 /**
  * Pone en pausa (o reactiva) la regla que disparó una alerta, con el endpoint
@@ -198,6 +195,14 @@ export async function cambiarActivaRegla(
   });
   const regla = items.find((r) => r.id === ruleId);
   if (!regla) return "no_existe";
+  if (regla.equipo && !regla.equipo.propia) {
+    if (activa || !regla.equipo.suscrita) return "sin_cambio";
+    await apiMutate("PUT", `/api/v1/watchlist/rules/${ruleId}/equipo`, {
+      accion: "baja",
+      organization_id: regla.organization_id,
+    });
+    return "baja";
+  }
   if (regla.active === activa) return "sin_cambio";
   await apiMutate("PUT", `/api/v1/watchlist/rules/${ruleId}`, cuerpoDe(regla, activa, organizationId));
   return "hecho";

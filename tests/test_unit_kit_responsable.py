@@ -82,6 +82,33 @@ class TestReduccion:
 
 
 class TestResponsableEnElKit:
+    def test_rectificar_el_sobre_exige_revalidar_sin_perder_la_tarea(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import services.kit_presentacion as kit_mod
+
+        original = _doc("DEUC").model_copy(update={"scope": "sobre_a"})
+        item = construir_kit("EXP", [original]).items[0]
+        eventos = [
+            _evento({"clave": item.clave, "tarea_id": 9}),
+            _evento({"clave": item.clave, "listo": True, "huella": item.huella}),
+        ]
+        monkeypatch.setattr(kit_mod._repo, "kit_events", lambda org, pid: eventos)
+
+        def leer(sobre: str):
+            return construir_kit(
+                "EXP",
+                [original.model_copy(update={"scope": sobre})],
+                organization_id=7,
+                pursuit_id=3,
+                tareas={9: {"id": 9}},
+            ).items[0]
+
+        assert leer("sobre_a").listo
+        cambiado = leer("sobre_b")
+        assert cambiado.revisar and not cambiado.listo
+        assert cambiado.marcado_por == 1 and cambiado.tarea_id == 9
+
     def test_el_item_lleva_el_responsable_de_su_tarea(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

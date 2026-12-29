@@ -107,14 +107,7 @@ class PriceScenariosResult(BaseModel):
     scenarios: list[PriceScenario] = Field(default_factory=list)
     win_probability_gate: WinProbabilityGate = Field(default_factory=WinProbabilityGate)
     # C1.1 / ADR-032 — sobre qué base de importe se calculó la distribución.
-    #
-    # `mixta`: se excluyeron las filas que se sabe que llevan IVA
-    # (`importe_tipo = 'con_iva'`), pero el histórico anterior a `v113` sigue
-    # dentro porque su base no se puede determinar sin volver a parsear el
-    # CODICE original. Publicar una baja sin decir su base es publicar un número
-    # que no se puede interpretar: el 21 % de IVA cabe entero dentro del rango
-    # de bajas plausibles.
-    base: str = "mixta"
+    base: str = "sin_iva"
     methodology: str = _METHODOLOGY_EXPEDIENTE
     disclaimer: str = (
         "Estos escenarios NO son una P(ganar) causal ni garantizan adjudicación. "
@@ -137,8 +130,8 @@ class PriceScenariosResult(BaseModel):
     #: en cada re-ingesta (ver la cabecera de la revisión ``v110``).
     lote_numero: str | None = None
     #: ADR-032 — la base de ``tender_amount_eur`` y, con ella, la de cada
-    #: ``price_eur``. No es ``base``, que habla de las bajas del histórico. Quien
-    #: guarde uno de estos precios como oferta sin IVA tiene que mirarla antes.
+    #: ``price_eur``. No es ``base``, que habla de las bajas del histórico.
+    #: Solo se calculan escenarios si el presupuesto publicado es sin IVA.
     tender_amount_base: BaseImporte = "desconocido"
 
 
@@ -207,7 +200,7 @@ def _normalise_history(rows: list[dict[str, Any]]) -> list[_HistoryRow]:
 #: ingesta. Son ~10.000 filas (1 MB), así que el proceso las conserva en memoria
 #: hasta la señal de la siguiente en vez de releerlas en cada ficha.
 HISTORICO = Precalculo(
-    "pr_historico",
+    "pr_historico_sin_iva",
     TypeAdapter(list[_HistoryRow]),
     lambda: _normalise_history(PricingRepository().load_history()),
 )
@@ -303,8 +296,14 @@ class _Ambito:
 
 def _ambito_expediente(target: dict[str, Any]) -> _Ambito:
     tipo = target.get("importe_tipo")
+    importe = target.get("importe")
+    if tipo == "sin_iva":
+        if target.get("importe_base_sin_iva") is None:
+            tipo = "desconocido"
+        else:
+            importe = target["importe_base_sin_iva"]
     return _Ambito(
-        amount=float(target.get("importe") or 0.0),
+        amount=float(importe or 0.0),
         amount_base=tipo if tipo in ("sin_iva", "con_iva") else "desconocido",
         organ=str(target.get("organo_contratacion") or "").strip().casefold(),
         cpv4=_cpv4(target.get("cpv")),
@@ -338,10 +337,10 @@ def _ambito_lote(lote: dict[str, Any]) -> _Ambito:
     # de todos los perfiles del expediente daría un margen falso —y negativo—,
     # así que aquí no hay margen implícito y se dice por qué.
     partes.append(" Sin margen implícito: las tarifas del pliego son del expediente completo.")
+    tipo = lote.get("importe_tipo")
     return _Ambito(
         amount=float(lote.get("importe") or 0.0),
-        # Sale de su ``TaxExclusiveAmount``.
-        amount_base="sin_iva",
+        amount_base=tipo if tipo in ("sin_iva", "con_iva") else "desconocido",
         organ=str(lote.get("organo_contratacion") or "").strip().casefold(),
         cpv4=cpv4,
         lote_id=identificador,
@@ -386,7 +385,7 @@ def get_price_scenarios(
         "methodology": ambito.methodology,
     }
     amount = ambito.amount
-    if amount <= 0:
+    if amount <= 0 or ambito.amount_base != "sin_iva":
         return PriceScenariosResult(
             tender_amount_eur=amount,
             sample_quality="insuficiente",

@@ -101,9 +101,9 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 ## Superficie de la API
 
-**339 endpoints** expuestos.
+**342 endpoints** expuestos.
 
-Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada uno con su motivo: **58** (`scripts/check_api_surface.py`).
+Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada uno con su motivo: **61** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -389,6 +389,8 @@ Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada u
 | PUT | `/api/v1/pursuits/{pursuit_id}/go-no-go` |
 | GET | `/api/v1/pursuits/{pursuit_id}/kit` |
 | POST | `/api/v1/pursuits/{pursuit_id}/kit` |
+| GET | `/api/v1/pursuits/{pursuit_id}/kit/control` |
+| PUT | `/api/v1/pursuits/{pursuit_id}/kit/control` |
 | GET | `/api/v1/pursuits/{pursuit_id}/kit/documentos/{plantilla}` |
 | GET | `/api/v1/pursuits/{pursuit_id}/kit/documentos/{plantilla}.docx` |
 | POST | `/api/v1/pursuits/{pursuit_id}/kit/responsable` |
@@ -433,6 +435,7 @@ Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada u
 | POST | `/api/v1/watchlist/rules/preview` |
 | DELETE | `/api/v1/watchlist/rules/{rule_id}` |
 | PUT | `/api/v1/watchlist/rules/{rule_id}` |
+| PUT | `/api/v1/watchlist/rules/{rule_id}/equipo` |
 | GET | `/api/v1/watchlist/rules/{rule_id}/matches` |
 | GET | `/api/v1/webhooks` |
 | POST | `/api/v1/webhooks` |

@@ -8,20 +8,9 @@ import { ICONO_ESPACIO } from "@/lib/iconos";
  * entra ha costado mucho. Y hasta ahora aterrizaba en `/resumen` sin un solo
  * hilo del que tirar salvo «Buscar oportunidades en el Radar».
  *
- * **Los tres pasos son los del bucle del piloto** (B5 del plan 2026-10): me
- * entero → decido → preparo. Antes eran «perfil de scoring / regla de
- * vigilancia / primer pursuit», y medían configuración, no valor:
- *
- * 1. **Capacidad de la organización** (NIF, certificaciones, facturación). Sin
- *    ella el checklist de cada pliego —la primera vista de una oportunidad
- *    (D54)— contesta «desconocido» en todo, y el cierre por NIF no reconoce
- *    lo ganado.
- * 2. **Revisa tu alerta.** Con D53 la alerta diaria nace sola al guardar las
- *    tecnologías de la organización (B1), así que el paso es revisarla, no
- *    crearla: está hecho en cuanto hay una regla. Quien no tenga ninguna la
- *    crea en el mismo sitio.
- * 3. **Abre tu primera oportunidad**: lo que da plazo, checklist y decisión a
- *    un expediente.
+ * Primero se exploran licitaciones reales, sin declarar la identidad fiscal ni
+ * cambiar el perfil de la organización. Seguir una no equivale a abrirla como
+ * oportunidad. Preparar una alerta tampoco equivale a guardarla.
  *
  * Dos restricciones gobiernan este módulo, y son las que explican por qué no es
  * un tour ni un checklist con un flag:
@@ -68,28 +57,28 @@ export interface DefinicionPaso {
 
 export const PASOS: readonly DefinicionPaso[] = [
   {
+    id: "pursuit",
+    titulo: "Abre tu primera oportunidad",
+    gana: "elige una licitación para revisar el pliego y decidir si te presentas",
+    href: "/radar",
+    cta: "Elegir una en el Radar",
+    icon: ICONO_ESPACIO.radar,
+  },
+  {
+    id: "alerta",
+    titulo: "Revisa tu alerta",
+    gana: "elige qué novedades quieres recibir y con qué frecuencia",
+    href: "/mi-watchlist",
+    cta: "Revisar la alerta",
+    icon: ICONO_ESPACIO["mi-watchlist"],
+  },
+  {
     id: "capacidad",
     titulo: "Completa la capacidad de tu organización",
     gana: "NIF, certificaciones y facturación: sin ellos, el checklist de cada pliego contesta «desconocido»",
     href: "/equipo?tab=organizacion",
     cta: "Completar en Equipo",
     icon: ICONO_ESPACIO.equipo,
-  },
-  {
-    id: "alerta",
-    titulo: "Revisa tu alerta",
-    gana: "vigila las licitaciones nuevas por ti; ajusta qué busca y cada cuánto te avisa",
-    href: "/mi-watchlist",
-    cta: "Revisar la alerta",
-    icon: ICONO_ESPACIO["mi-watchlist"],
-  },
-  {
-    id: "pursuit",
-    titulo: "Abre tu primera oportunidad",
-    gana: "le da plazo, checklist de requisitos y decisión Go/No-Go a un expediente",
-    href: "/radar",
-    cta: "Elegir una en el Radar",
-    icon: ICONO_ESPACIO.radar,
   },
 ];
 
