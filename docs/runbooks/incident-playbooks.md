@@ -46,10 +46,11 @@ el MCP `Tenderflow`.
    falla, el problema es la API: logs del servicio en Render.
 2. Último despliegue de Vercel del proyecto `tenderflow`: estado y log de build,
    y después los errores de runtime.
-3. ¿Coincide con un merge? Si «API lista para la web» no está elegido en Vercel →
-   *Deployment Checks*, la web se publica al fusionar, **antes** que la API: una pantalla
-   que llama a un endpoint nuevo falla hasta que `entrega.yml` termina. Si está elegido
-   y la web nueva no aparece, mirá ese estado en el commit: lo escribe la entrega.
+3. ¿Coincide con un merge? Si la web nueva no aparece, mirá el estado «API lista para la
+   web» en el commit: lo escribe la entrega y Vercel no publica sin él (*Force Promote*
+   la publica igual). Si una pantalla falla al llamar a un endpoint nuevo, comprobá que ese
+   estado sigue elegido en Vercel → *Deployment Checks*: sin él, la web se publica al
+   fusionar, **antes** que la API.
 
 **Resolución:**
 
