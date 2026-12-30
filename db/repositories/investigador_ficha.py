@@ -117,6 +117,16 @@ class _Filtros:
 _JUNTA = re.compile(r"(?<=[a-z])(?:\\?[\s/-])*(?=\d)|(?<=\d)(?:\\?[\s/-])*(?=[a-z])")
 
 
+_LETRA_SUELTA = re.compile(r"(?:\\m|[\s/-])[a-z]$")
+
+
+def _separador(junta: re.Match[str]) -> str:
+    # «A3» no es «de 1 a 3 años»: tras una letra suelta, el espacio solo si lo escribió.
+    if _LETRA_SUELTA.search(junta.string[: junta.start()]) and not re.search(r"\s", junta[0]):
+        return "[/-]*"
+    return r"[\s/-]*"
+
+
 def _con_plural(patron: str) -> str:
     return patron.removesuffix(r"\M") + r"(e?s)?\M" if patron.endswith(r"\M") else patron
 
@@ -127,7 +137,7 @@ def _patron_texto(texto: str) -> str:
     # «S/4HANA» se publica también «S/4 HANA» y «S4HANA». Si empieza por la cifra, literal:
     # «5G» no es «5 g».
     if plegado[0].isalpha():
-        patron = _JUNTA.sub(lambda _: r"[\s/-]*", patron)
+        patron = _JUNTA.sub(_separador, patron)
     # El diccionario español no reduce los plurales catalanes: «webs», «servidors».
     return _con_plural(patron)
 

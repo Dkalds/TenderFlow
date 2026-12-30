@@ -131,8 +131,12 @@ def test_cruza_por_un_nombre_que_el_organismo_ya_no_usa(bd: ModuleType) -> None:
     """La tabla guarda el último nombre; los anteriores están en sus contratos."""
     viejo = "Jefatura Económica de Infraestructura"
     repo.guardar([replace(_FILA, nombre="Dirección Económica de Infraestructura")])
-    _licitacion(bd, "placsp:1", organo_ref_fuente=_FILA.clave, organo_contratacion=viejo)
-    _licitacion(bd, "placsp:2", organo_ref_fuente="S2800643E", organo_contratacion=viejo)
+    _licitacion(
+        bd, "placsp:1", organo_ref_fuente=_FILA.clave, organo_contratacion=viejo, ccaa="Madrid"
+    )
+    _licitacion(
+        bd, "placsp:2", organo_ref_fuente="S2800643E", organo_contratacion=viejo, ccaa="Madrid"
+    )
     assert repo.cruzar_por_nombre() == 1
     assert _cadena_de("S2800643E") == _FILA.cadena
 
@@ -164,6 +168,29 @@ def test_un_nif_con_dos_organos_distintos_no_cruza(bd: ModuleType) -> None:
     )
     _licitacion(bd, "placsp:1", organo_ref_fuente="S28", organo_contratacion="Uno")
     _licitacion(bd, "placsp:2", organo_ref_fuente="S28", organo_contratacion="Dos")
+    assert repo.cruzar_por_nombre() == 0
+
+
+def test_un_nombre_ambiguo_impide_cruzar_por_otro(bd: ModuleType) -> None:
+    repo.guardar(
+        [
+            replace(_FILA, clave="A", nombre="Uno", cadena=("Armada",)),
+            replace(_FILA, clave="B", nombre="Dos", cadena=("Ejército de Tierra",)),
+            replace(_FILA, clave="C", nombre="Tres", cadena=("Ejército del Aire",)),
+        ]
+    )
+    _licitacion(bd, "placsp:0", organo_ref_fuente="C", organo_contratacion="Dos")
+    _licitacion(bd, "placsp:1", organo_ref_fuente="S28", organo_contratacion="Uno")
+    _licitacion(bd, "placsp:2", organo_ref_fuente="S28", organo_contratacion="Dos")
+    assert repo.cruzar_por_nombre() == 0
+
+
+def test_un_nombre_anterior_sin_comunidad_no_basta(bd: ModuleType) -> None:
+    repo.guardar([replace(_FILA, clave="A", nombre="Hospital A")])
+    _licitacion(bd, "placsp:0", organo_ref_fuente="A", organo_contratacion="Gerencia")
+    _licitacion(
+        bd, "placsp:1", organo_ref_fuente="Q15", organo_contratacion="Gerencia", ccaa="Galicia"
+    )
     assert repo.cruzar_por_nombre() == 0
 
 

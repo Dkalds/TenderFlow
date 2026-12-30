@@ -320,6 +320,10 @@ def test_texto_con_cifras_da_igual_como_se_separe() -> None:
     # Entre dos cifras el separador sí distingue.
     contrato("iso", titulo="Certificado ISO 270012")
     assert _ids(texto=["27001-2"]) == set()
+    # Una letra suelta delante de una cifra es texto corriente.
+    contrato("a3", titulo="Impresoras A3")
+    contrato("plazo", titulo="Mantenimiento de 1 a 3 años")
+    assert _ids(texto=["A3"]) == {"a3"}
 
 
 def test_sin_filtros_no_rompe() -> None:

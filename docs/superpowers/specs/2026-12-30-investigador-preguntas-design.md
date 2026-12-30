@@ -277,7 +277,9 @@ Con la pregunta real del propietario y los datos de hoy:
   campos usados, tiempo y número de resultados.
 - Las instrucciones no llevan el glosario de la prueba, que explicaba cómo escribir
   SQL y era casi todo su gasto (~8.000 tokens). Si el examen baja, vuelve. Con el
-  presupuesto agotado se cae a la búsqueda por palabras.
+  presupuesto agotado se cae a la búsqueda por palabras. Una respuesta no válida y su
+  repetición se cobran las dos; una llamada cortada por plazo no se anota, porque el
+  proveedor no dice cuánto gastó.
 
 ## 8. Cómo se sabe que funciona
 

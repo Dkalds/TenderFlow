@@ -95,7 +95,8 @@ def cruzar_por_nombre() -> int:
     no dan código. Vale el nombre idéntico, el de ahora o uno anterior, si lleva a una sola
     cadena y la comunidad más repetida de esos contratos no lo contradice: la «Consejería
     de Sanidad» de Madrid no es la de Cantabria. La más repetida, porque TED trae
-    comunidades sueltas mal puestas. Rehace lo cruzado antes, y devuelve cuántas filas
+    comunidades sueltas mal puestas. Con un nombre anterior, que puede ser un «Gerencia»
+    cualquiera, la comunidad tiene que constar y coincidir. Rehace lo cruzado antes, y devuelve cuántas filas
     cambiaron.
     """
     leida = "a.visto_en <> %s AND a.clave NOT LIKE 'pscp:%%'"
@@ -112,13 +113,13 @@ def cruzar_por_nombre() -> int:
             "   WHERE COALESCE(l.estado, '') <> %s AND l.fuente <> 'pscp' "
             "     AND l.organo_contratacion <> '' GROUP BY 1, 2, 3), "
             "nombres AS MATERIALIZED ("
-            f"  SELECT a.clave, {nombre('a.nombre')}, a.cadena FROM organo_adscripcion a "
-            f"  WHERE {leida} AND cardinality(a.cadena) > 0 "
-            "   UNION SELECT a.clave, k.nombre, a.cadena FROM contratos k "
+            f"  SELECT a.clave, {nombre('a.nombre')}, a.cadena, TRUE AS actual "
+            f"  FROM organo_adscripcion a WHERE {leida} AND cardinality(a.cadena) > 0 "
+            "   UNION SELECT a.clave, k.nombre, a.cadena, FALSE FROM contratos k "
             f"  JOIN organo_adscripcion a ON a.clave = k.clave AND {leida} "
             "    AND cardinality(a.cadena) > 0), "
-            "conocidos AS (SELECT nombre, min(cadena) AS cadena FROM nombres "
-            "   GROUP BY nombre HAVING count(DISTINCT cadena) = 1), "
+            "conocidos AS (SELECT nombre, min(cadena) AS cadena, bool_or(actual) AS actual, "
+            "       count(DISTINCT cadena) AS cadenas FROM nombres GROUP BY nombre), "
             "donde AS MATERIALIZED ("
             "  SELECT k.nombre, array_agg(DISTINCT k.ccaa) AS ccaas FROM contratos k "
             f"  JOIN organo_adscripcion a ON a.clave = k.clave AND {leida} "
@@ -129,8 +130,8 @@ def cruzar_por_nombre() -> int:
             f"      WHERE a.clave = k.clave AND {leida}) GROUP BY k.clave, k.nombre), "
             "cruces AS (SELECT s.clave, min(s.nombre) AS nombre FROM sueltos s "
             "  JOIN conocidos o ON o.nombre = s.nombre LEFT JOIN donde d ON d.nombre = s.nombre "
-            "  GROUP BY s.clave HAVING count(DISTINCT o.cadena) = 1 "
-            "     AND bool_and(COALESCE(s.ccaa = ANY(d.ccaas), TRUE))) "
+            "  GROUP BY s.clave HAVING count(DISTINCT o.cadena) = 1 AND max(o.cadenas) = 1 "
+            "     AND bool_and(COALESCE(s.ccaa = ANY(d.ccaas), o.actual))) "
             "SELECT DISTINCT ON (x.clave) x.clave, a.nombre, a.cadena, a.actividades, "
             "       a.ministerio, a.sector FROM cruces x "
             "JOIN nombres m ON m.nombre = x.nombre JOIN organo_adscripcion a ON a.clave = m.clave "
