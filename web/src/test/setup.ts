@@ -65,10 +65,11 @@ if (typeof HTMLCanvasElement !== "undefined") {
   HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
 }
 
-// jsdom lacks matchMedia, relied on by Recharts, motion, and next-themes.
-// Default to "no match" (no reduced-motion, light theme); individual tests can
-// override window.matchMedia when they need a specific media state.
-if (typeof window !== "undefined" && !window.matchMedia) {
+// jsdom (seen in 31.3) ships its own matchMedia, which evaluates queries against
+// a 1024 px window. Replace it: the default here is "no match" (mobile, no
+// reduced-motion, light theme); individual tests can override
+// window.matchMedia when they need a specific media state.
+if (typeof window !== "undefined") {
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     configurable: true,

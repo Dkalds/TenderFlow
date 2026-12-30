@@ -131,11 +131,9 @@ def test_licitaciones_no_exige_api_key_en_ninguna_ruta() -> None:
         for operacion, nombres in _dependencias_por_operacion().items()
         if operacion[1].startswith("/api/v1/licitaciones")
     }
-    # Las cuatro que la web no podía usar.
+    # Las dos que quedan de las que la web no podía usar.
     assert {
         ("GET", "/api/v1/licitaciones/cursor"),
-        ("GET", "/api/v1/licitaciones/{id_externo}/explain"),
-        ("GET", "/api/v1/licitaciones/{id_externo}/tech-scores"),
         ("POST", "/api/v1/licitaciones/bulk-get"),
     } <= operaciones.keys()
     assert [op for op, nombres in operaciones.items() if "require_api_key" in nombres] == []

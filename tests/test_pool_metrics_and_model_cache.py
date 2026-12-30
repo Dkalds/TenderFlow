@@ -181,14 +181,6 @@ class TestClassifierCache:
 
         assert len(fake.cargas) == 1
 
-    def test_route_helper_delegates_to_the_cache(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from api.routes.licitaciones import _get_classifier
-
-        centinela = object()
-        monkeypatch.setattr("api.model_cache.get_classifier", lambda: centinela)
-
-        assert _get_classifier() is centinela
-
 
 @pytest.fixture()
 def admin_api_key(api_db) -> str:

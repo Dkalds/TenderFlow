@@ -15,7 +15,7 @@ import { PRESUPUESTO_RECORRIDO_MS, escribirPorApi, expect, formarEquipo, test } 
  * (`scripts/seed_dev.py::_dia`), así que la cuenta por plazo no caduca.
  */
 
-// Las seis columnas del tablero caben a partir de `xl`.
+// Las columnas del tablero caben sin desplazarse a partir de `xl`.
 test.use({ viewport: { width: 1440, height: 900 } });
 
 /** Expedientes del seed y su plazo de presentación respecto a hoy. */
@@ -143,6 +143,19 @@ test("Detalle y el tablero se acotan por etiqueta, responsable, plazo y texto, c
   await expect(page.getByText("Ninguna oportunidad con estos filtros")).toBeVisible();
   await page.getByRole("button", { name: "Quitar filtros" }).click();
   await seVenSolo(page, [VENCIDO, EN_10_DIAS, EN_20_DIAS, EN_41_DIAS]);
+
+  // ── En móvil: los mismos filtros, tras su botón, y una fase cada vez ─────
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(plazo).toHaveCount(0);
+  await page.getByRole("button", { name: "Filtros" }).click();
+  expect(await tablero({ plazo: "14d" }, () => elegir(page, plazo, "Vence en 14 días"))).toBe(1);
+  await seVenSolo(page, [EN_10_DIAS]);
+
+  const fases = page.getByRole("group", { name: "Fase" });
+  await fases.getByRole("button", { name: "En cualificación 0" }).click();
+  await expect(tarjeta(page, EN_10_DIAS)).toHaveCount(0);
+  await fases.getByRole("button", { name: "Identificada 1" }).click();
+  await expect(tarjeta(page, EN_10_DIAS)).toBeVisible();
 });
 
 /**

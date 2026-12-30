@@ -43,10 +43,12 @@ def test_licitaciones_no_usa_background_tasks() -> None:
 
 def test_exports_solo_usa_background_tasks_para_el_last_used_de_la_api_key() -> None:
     """``BackgroundTasks`` queda para efectos triviales, que es lo que dice el
-    plan. En ``exports.py`` el único uso es el que exige
+    plan. En ``exports.py`` y sus submódulos el único uso es el que exige
     ``validate_api_key_credential`` para apuntar ``last_used`` del enlace del
     calendario: una escritura de una fila, no trabajo de usuario."""
-    texto = (_RAIZ / "api/routes/exports.py").read_text(encoding="utf-8")
+    rutas = _RAIZ / "api/routes"
+    modulos = [rutas / "exports.py", *sorted(rutas.glob("_exports_*.py"))]
+    texto = "".join(modulo.read_text(encoding="utf-8") for modulo in modulos)
     assert "background_tasks=background_tasks" in texto
     # import + el parámetro de `calendario_ics`, cuya anotación y cuyo default
     # nombran el tipo (`BackgroundTasks = BackgroundTasks()`): tres menciones
@@ -211,19 +213,6 @@ def test_el_estado_de_la_ficha_lee_la_cola(client, cabeceras):
     ack(job_id, {"licitacion_id": "EXP-ASYNC-3", "estado_ficha": "extracted"})
     despues = client.get("/api/v1/licitaciones/EXP-ASYNC-3/ficha-pliego/estado", headers=cabeceras)
     assert despues.json()["running"] is False
-
-
-def test_embeddings_async_encola_el_expediente_abierto(client, cabeceras):
-    _seed_licitacion("EXP-EMB-1")
-    resp = client.post("/api/v1/licitaciones/EXP-EMB-1/embeddings-async", headers=cabeceras)
-
-    assert resp.status_code == 202, resp.text
-    assert resp.json()["licitacion_id"] == "EXP-EMB-1"
-
-    from services.jobs import TIPO_EMBEDDINGS_EXPEDIENTE, obtener
-
-    job = obtener(int(resp.json()["job_id"]))
-    assert job is not None and job.tipo == TIPO_EMBEDDINGS_EXPEDIENTE
 
 
 # ---------------------------------------------------------------------------

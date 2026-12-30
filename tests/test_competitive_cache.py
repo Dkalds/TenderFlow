@@ -20,8 +20,8 @@ import anyio
 import pytest
 from pydantic import BaseModel
 
+from api.routes import _analytics_forecast, _analytics_resumen, competitive
 from api.routes import analytics as analytics_routes
-from api.routes import competitive
 from services.segmento_renovaciones import Segmento
 from shared.cache import reset_cache
 from shared.metric_scope import MetricScope
@@ -107,12 +107,15 @@ def test_el_ttl_es_el_de_la_analitica_global_hermana():
 
 def test_lo_que_depende_de_la_hora_o_del_usuario_no_espera_a_la_ingesta():
     """Con la entrada viva una hora, «para hoy» o el score de otro perfil saldrían viejos."""
-    configs = {n: _config_de_cache(f) for n, f in _funciones(analytics_routes).items()}
+    configs = {
+        n: _config_de_cache(f)
+        for modulo in (analytics_routes, _analytics_resumen, _analytics_forecast)
+        for n, f in _funciones(modulo).items()
+    }
     for nombre in (
         "overview",
         "resumen_hoy",
         "calendario_vencimientos",
-        "pipeline",
         "scoring",
         "source_freshness",
         "forecast_retendering",

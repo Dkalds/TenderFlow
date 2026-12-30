@@ -68,6 +68,8 @@ def test_las_aditivas_del_repo_pueden_aplicarse_solas(
         ("v199_lic_analitica_id_externo", "renombra"),
         ("v202_retirar_feature_store", "borra: drop table feature_store"),
         ("v205_mv_canonicas_relanzamiento", "borra"),
+        ("v220_retirar_mat_clusters", "borra: drop table"),
+        ("v221_mv_empresas_sin_duplicados", "borra"),
     ],
 )
 def test_las_que_cambian_o_borran_esperan_a_una_persona(

@@ -6,7 +6,37 @@ tags: [status, generado]
 
 <!-- generado por scripts/gen_status.py — no editar a mano -->
 
-Generado: 2026-12-27
+Generado: 2026-12-30
+
+## Workflows de GitHub Actions: qué corre cuándo
+
+Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del fichero.
+
+| Workflow | Nombre en Actions | PR | Push | Programado | A mano | Encadenado |
+|---|---|---|---|---|---|---|
+| [`ci.yml`](../.github/workflows/ci.yml) | CI | sí | master, main, develop |  |  |  |
+| [`deploy.yml`](../.github/workflows/deploy.yml) | Deploy a producción (Render) |  |  |  | sí | lo llama `entrega.yml` |
+| [`domain-truth.yml`](../.github/workflows/domain-truth.yml) | Domain truth audit |  |  | `30 7 * * *` | sí |  |
+| [`entrega.yml`](../.github/workflows/entrega.yml) | Entrega continua (migrar y desplegar) |  |  |  |  | al terminar «CI» |
+| [`etiquetas-tecnologia.yml`](../.github/workflows/etiquetas-tecnologia.yml) | Etiquetas de tecnología (medir / recalcular) |  |  |  | sí |  |
+| [`healthcheck.yml`](../.github/workflows/healthcheck.yml) | Healthcheck |  |  | `47 */6 * * *` | sí |  |
+| [`mantenimiento-mensual.yml`](../.github/workflows/mantenimiento-mensual.yml) | Mantenimiento mensual (simulacro e informe) |  |  | `41 2 2 * *` | sí |  |
+| [`migrate.yml`](../.github/workflows/migrate.yml) | Apply DB migrations (alembic) |  | master, main |  | sí | lo llama `entrega.yml` |
+| [`ml-entrenar.yml`](../.github/workflows/ml-entrenar.yml) | Entrenar y publicar modelos ML |  |  | `10 3 1 * *`, `10 11 1 * *` | sí |  |
+| [`ml-scoring.yml`](../.github/workflows/ml-scoring.yml) | ML scoring predicciones |  |  | `13 7 * * *` | sí | al terminar «Scrape PLACSP diario (ATOM live feed + conectores)» |
+| [`mutation-sample.yml`](../.github/workflows/mutation-sample.yml) | Mutation sample |  |  | `0 4 * * 0` | sí |  |
+| [`operaciones-datos.yml`](../.github/workflows/operaciones-datos.yml) | Operaciones manuales de datos |  |  |  | sí |  |
+| [`pliegos.yml`](../.github/workflows/pliegos.yml) | Pliegos (fetch + chunking + embeddings + fichas) |  |  | `37 9 * * *` | sí |  |
+| [`pr-title.yml`](../.github/workflows/pr-title.yml) | PR title | sí |  |  |  |  |
+| [`release-sdk.yml`](../.github/workflows/release-sdk.yml) | Release SDK |  |  |  | sí | `release` |
+| [`release.yml`](../.github/workflows/release.yml) | Release |  | tag `v*` |  | sí |  |
+| [`reprocesos.yml`](../.github/workflows/reprocesos.yml) | Reprocesos nocturnos (reglas nuevas sobre datos guardados) |  |  | `52 1 * * *` | sí |  |
+| [`rescate-turnos.yml`](../.github/workflows/rescate-turnos.yml) | Rescate de turnos programados |  |  | `41 * * * *` | sí |  |
+| [`scrape-bulk.yml`](../.github/workflows/scrape-bulk.yml) | Scrape PLACSP bulk (refresh de N meses — manual) |  |  |  | sí |  |
+| [`scrape-daily.yml`](../.github/workflows/scrape-daily.yml) | Scrape PLACSP diario (ATOM live feed + conectores) |  |  | `23 */4 * * *` | sí |  |
+| [`secretos.yml`](../.github/workflows/secretos.yml) | Custodia de secretos |  |  | `17 6 * * *`, `37 6 * * 1` | sí |  |
+| [`security.yml`](../.github/workflows/security.yml) | Security scans |  |  | `0 5 * * 1` | sí |  |
+| [`smoke.yml`](../.github/workflows/smoke.yml) | Smoke sintético post-deploy |  |  | `*/15 * * * *` | sí |  |
 
 ## Paridad de planos de orquestación (ADR-012)
 
@@ -28,7 +58,6 @@ Generado: 2026-12-27
 | `anomaly_checks` | pipeline | CANONICAL_STEPS[anomaly_checks] |
 | `drift_report` | pipeline | CANONICAL_STEPS[drift_checks] |
 | `ficha_pliego` | cola | tenderflow-api (ADR-028 §G) |
-| `embeddings_expediente` | cola | tenderflow-api (ADR-028 §G) |
 | `export_pdf` | cola | tenderflow-api (ADR-028 §G) |
 | `despacho_eventos` | cola | tenderflow-api (ADR-028 §G) |
 | `puntuaciones_acta` | cola | tenderflow-api (ADR-028 §G) |
@@ -40,7 +69,7 @@ Generado: 2026-12-27
 | `auditar_automaticas` | cola | tenderflow-api (ADR-028 §G) |
 | `paso_pipeline` | pipeline | cierre de la pasada (Actions) |
 
-**27 jobs, todos con plano verificado.**
+**26 jobs, todos con plano verificado.**
 
 ## Ratchet TID251 — acceso directo a BD fuera de repositories
 
@@ -51,9 +80,9 @@ Generado: 2026-12-27
 
 ## Ratchet `user_key` — identidad derivada del correo (D18, fase 1)
 
-**28 ficheros** de producción usan `user_key` (lista congelada: 28; solo puede decrecer).
+**27 ficheros** de producción usan `user_key` (lista congelada: 27; solo puede decrecer).
 
-Último descenso: 2026-11-24 (desde 29)
+Último descenso: 2026-12-30 (desde 28)
 
 `scripts/check_user_key_ratchet.py` falla ante un fichero nuevo que la use. Llega a cero con T4, que migra a `user_id` con columna doble y lectura dual; hasta entonces cambiar de correo pierde los datos que cuelgan de esa clave. No cuenta `tests/` ni `db/alembic/versions/`.
 
@@ -72,9 +101,9 @@ Generado: 2026-12-27
 
 ## Superficie de la API
 
-**350 endpoints** expuestos.
+**339 endpoints** expuestos.
 
-Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada uno con su motivo: **58** (`scripts/check_api_surface.py`).
+Línea base congelada: **281** (solo puede decrecer). Añadidos después, cada uno con su motivo: **58** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -108,7 +137,6 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | PUT | `/api/v1/admin/users/{user_id}/admin` |
 | POST | `/api/v1/admin/users/{user_id}/deactivate` |
 | GET | `/api/v1/analytics/calendario/vencimientos` |
-| GET | `/api/v1/analytics/clusters` |
 | GET | `/api/v1/analytics/compare-periods` |
 | GET | `/api/v1/analytics/competitors` |
 | GET | `/api/v1/analytics/forecast/estacionalidad` |
@@ -118,8 +146,6 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/analytics/organos` |
 | GET | `/api/v1/analytics/organos/{organo}` |
 | GET | `/api/v1/analytics/overview` |
-| GET | `/api/v1/analytics/pipeline` |
-| GET | `/api/v1/analytics/proyectos-modulos` |
 | GET | `/api/v1/analytics/quality` |
 | GET | `/api/v1/analytics/resumen/desde-mi-ultima-visita` |
 | POST | `/api/v1/analytics/resumen/desde-mi-ultima-visita/visto` |
@@ -229,11 +255,8 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/licitaciones/{id_externo:path}/documentos` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/documentos/{documento_id}/paginas/{page_number}` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/dossier.pdf` |
-| POST | `/api/v1/licitaciones/{id_externo:path}/embeddings-async` |
-| GET | `/api/v1/licitaciones/{id_externo:path}/explain` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/ficha-pliego` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/ficha-pliego/estado` |
-| POST | `/api/v1/licitaciones/{id_externo:path}/ficha-pliego/extract` |
 | POST | `/api/v1/licitaciones/{id_externo:path}/ficha-pliego/extract-async` |
 | POST | `/api/v1/licitaciones/{id_externo:path}/guion` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/guion.pdf` |
@@ -244,7 +267,6 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | POST | `/api/v1/licitaciones/{id_externo:path}/resumen` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/similares` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/simulador` |
-| GET | `/api/v1/licitaciones/{id_externo:path}/tech-scores` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/tecnologias` |
 | POST | `/api/v1/licitaciones/{id_externo:path}/visita` |
 | GET | `/api/v1/licitaciones/{licitacion_id:path}/escenarios-precio` |
@@ -284,7 +306,6 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | POST | `/api/v1/notifications/read` |
 | GET | `/api/v1/organizations` |
 | POST | `/api/v1/organizations` |
-| GET | `/api/v1/organizations/active` |
 | GET | `/api/v1/organizations/go-no-go/weights` |
 | PUT | `/api/v1/organizations/go-no-go/weights` |
 | POST | `/api/v1/organizations/invitations/accept` |
@@ -314,9 +335,6 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | PUT | `/api/v1/organizations/{organization_id}/nifs` |
 | GET | `/api/v1/organizations/{organization_id}/plantilla-tareas` |
 | PUT | `/api/v1/organizations/{organization_id}/plantilla-tareas` |
-| GET | `/api/v1/organizations/{organization_id}/plantillas-miembro` |
-| POST | `/api/v1/organizations/{organization_id}/plantillas-miembro` |
-| DELETE | `/api/v1/organizations/{organization_id}/plantillas-miembro/{plantilla_id}` |
 | GET | `/api/v1/organizations/{organization_id}/report-schedule` |
 | PUT | `/api/v1/organizations/{organization_id}/report-schedule` |
 | GET | `/api/v1/organizations/{organization_id}/settings` |

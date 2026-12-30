@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
-_ROUTER = _REPO_ROOT / "api" / "routes" / "analytics.py"
+_RUTAS = _REPO_ROOT / "api" / "routes"
 _SERVICIOS = _REPO_ROOT / "services" / "analytics"
 _REPOSITORIOS = _REPO_ROOT / "db" / "repositories"
 
@@ -71,11 +71,6 @@ _REPOSITORIOS = _REPO_ROOT / "db" / "repositories"
 #: (`baja_conteo_por_origen`) y una lectura por `= ANY(%s)` de los ids del lote
 #: (`baja_p50_por_ids`), con test de paridad del score
 #: (`tests/test_margen_p50_por_ids_paridad.py`).
-#:
-#: `pipeline_window` salió el mismo día por el otro camino, el de la cota
-#: declarada (ADR-026, camino 2): lee como mucho `TOPE_VENTANA` filas, las de
-#: plazo más próximo, y `PipelineResult` declara `truncado` y `cubre_hasta`
-#: cuando corta. Medido entonces: 760 filas en la ventana de 365 días.
 #:
 #: `licitaciones_por_organo` salió también ese día, partida en dos: los KPIs
 #: (`organo_kpis`) y la estacionalidad (`organo_publicaciones_por_mes`) se agregan en SQL
@@ -178,9 +173,9 @@ def _nombres_llamados(fichero: Path) -> set[str]:
 
 def alcanzables_desde_la_analitica() -> set[str]:
     """Nombres invocados por el router de analítica y sus servicios."""
-    nombres = _nombres_llamados(_ROUTER)
-    for servicio in sorted(_SERVICIOS.glob("*.py")):
-        nombres |= _nombres_llamados(servicio)
+    nombres = _nombres_llamados(_RUTAS / "analytics.py")
+    for fichero in (*_RUTAS.glob("_analytics_*.py"), *_SERVICIOS.glob("*.py")):
+        nombres |= _nombres_llamados(fichero)
     return nombres
 
 

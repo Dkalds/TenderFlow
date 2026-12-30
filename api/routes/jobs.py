@@ -2,8 +2,7 @@
 
 Solo lectura por id. **No hay endpoint genérico para encolar**, y es
 deliberado: cada tipo de job se pide desde la ruta del recurso que lo produce
-(``…/ficha-pliego/extract-async``, ``…/embeddings-async``,
-``/exports/download``), que es donde vive la autorización de ese recurso. Un
+(``…/ficha-pliego/extract-async``, ``/exports/download``), que es donde vive la autorización de ese recurso. Un
 ``POST /jobs`` con el tipo en el body sería una superficie por la que pedir
 trabajo saltándose esas comprobaciones.
 """

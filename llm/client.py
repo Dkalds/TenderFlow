@@ -126,7 +126,7 @@ AVAILABLE_MODELS: list[str] = [
 # no se da por hecha.
 #
 # `config/settings.py` (PLIEGO_FACTS_MODEL, LLM_TECH_LABELING_MODEL),
-# `config/settings_resumen.py` y `api/routes/ask.py` repiten este valor como
+# `config/settings_resumen.py` y `api/routes/_ask_schemas.py` repiten este valor como
 # literal; `tests/test_llm_client.py` comprueba que no se desincronizan.
 DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 

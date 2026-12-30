@@ -4,7 +4,7 @@ import * as React from "react";
 import { ExternalLink, Loader2 } from "lucide-react";
 import { AVISO_PESTANA_NUEVA } from "@/components/ui/aviso-pestana-nueva";
 import { SeguirBoton } from "@/components/seguir-boton";
-import { CompararBoton } from "@/components/pliego/comparacion-bandeja";
+import { CompararBoton } from "@/components/pliego/comparar-boton";
 import { Button } from "@/components/ui/button";
 import type { AccionAplazar, RadarTender } from "@/hooks/use-radar";
 import { fuenteLinkLabel } from "@/lib/fuentes";

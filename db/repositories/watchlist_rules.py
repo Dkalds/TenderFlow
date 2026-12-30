@@ -185,7 +185,7 @@ def _llego_desde(desde: str) -> Clausula:
     # El paréntesis separa el nombre del bind del `::timestamptz` que lleva detrás
     # con las sombras encendidas: pegados, `text()` no lo reconoce.
     marcador = param_instante_sql().replace("%s", "(:wr_desde)")
-    entro = text(
+    entro = text(  # nosemgrep: avoid-sqlalchemy-text -- columnas fijas; `desde` va como bind
         f"COALESCE({instante_sql('licitaciones', 'primera_extraccion', 'licitaciones')}, "
         f"{instante_sql('licitaciones', 'fecha_extraccion', 'licitaciones')}) >= {marcador}"
     ).bindparams(wr_desde=desde)

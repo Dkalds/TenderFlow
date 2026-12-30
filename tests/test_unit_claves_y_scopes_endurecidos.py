@@ -18,8 +18,8 @@ from fastapi.testclient import TestClient
 import api.auth as auth_mod
 import api.routes.organizations as rutas
 from api.app import app
+from api.routes._exports_comun import _exigir_lectura_del_tablero
 from api.routes.dual_auth import require_any_auth
-from api.routes.exports import _exigir_lectura_del_tablero
 from services.organizations import OrganizationPermissionError
 from tests.usuarios import autenticado_como, principal_de_sesion
 

@@ -158,9 +158,7 @@ def test_integration_ted_casa_por_expediente_con_la_fila_que_escribe_el_conector
     assert marcas()[ted][:2] == (_CLAVE, "confirmed")
 
 
-@pytest.mark.parametrize(
-    "sufijo", ["tecnologias", "tech-scores", "eventos", "condiciones-oficiales"]
-)
+@pytest.mark.parametrize("sufijo", ["tecnologias", "eventos", "condiciones-oficiales"])
 def test_integration_las_rutas_de_la_fase_b_resuelven_el_id_viejo(
     client: Any, auth: dict[str, str], sufijo: str
 ) -> None:

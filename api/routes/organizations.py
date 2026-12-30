@@ -19,7 +19,6 @@ from fastapi import (
     APIRouter,
     Depends,
     HTTPException,
-    Query,
     status,
 )
 from pydantic import BaseModel
@@ -31,7 +30,6 @@ from services.organizations import (
     accept_invitation_token,
     borrar_organizacion,
     create_organization,
-    get_active_organization,
     invite_member_by_email,
     list_invitations,
     list_members,
@@ -110,18 +108,6 @@ async def post_organization(
     creada = await run_db(create_organization, int(ctx["user_id"]), body.name)
     await _auditar_organizacion(ctx, ORG_CREATED, creada.id)
     return creada
-
-
-@router.get("/organizations/active", response_model=OrganizationSummary)
-async def get_active_organization_route(
-    organization_id: int | None = Query(default=None, ge=1),
-    ctx: Principal = Depends(require_any_auth),
-) -> OrganizationSummary:
-    return await run_db(
-        get_active_organization,
-        int(ctx["user_id"]),
-        organization_id,
-    )
 
 
 class TransferOwnershipBody(BaseModel):

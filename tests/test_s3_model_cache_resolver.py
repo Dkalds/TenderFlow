@@ -17,7 +17,7 @@ import pytest
 import api.model_cache as cache_mod
 from config.settings import settings
 from services.ml.model_artifacts import ModelArtifactMismatch, artifact_cache_dir
-from services.ml.sap_classifier import DEGRADACION_VERSION_MISMATCH, SAPClassifier
+from services.ml.sap_classifier import DEGRADACION_VERSION_MISMATCH
 
 _V1, _V2 = Path("sap_classifier_v1.pkl"), Path("sap_classifier_v2.pkl")
 
@@ -76,19 +76,6 @@ def test_mismatch_de_sha256_propaga(resolver: Mock) -> None:
     resolver.side_effect = ModelArtifactMismatch("el sha256 no coincide")
     with pytest.raises(ModelArtifactMismatch):
         cache_mod.get_classifier()
-
-
-def test_la_degradacion_llega_a_la_respuesta_de_explain() -> None:
-    """No solo al log: el DTO de /explain ya tiene `warning` y por ahí sale."""
-    clf = SAPClassifier.__new__(SAPClassifier)
-    clf.serving_degradado = DEGRADACION_VERSION_MISMATCH
-    payload = clf._con_degradacion({"prediction": True, "confidence": 0.9})
-    assert payload["degradado"] == DEGRADACION_VERSION_MISMATCH
-    assert "Degradado" in str(payload["warning"])
-
-    clf.serving_degradado = None
-    sano = clf._con_degradacion({"prediction": True, "confidence": 0.9})
-    assert sano == {"prediction": True, "confidence": 0.9}
 
 
 def test_la_descarga_cae_al_temp_si_data_dir_no_se_puede_crear(

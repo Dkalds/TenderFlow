@@ -358,7 +358,7 @@ def test_ningun_modulo_que_puntue_usa_keywords_de_vendor():
     """Un ranking que premia decir «sap» en el título deja de ser genérico.
 
     Se audita el módulo que asigne ``score``/``banda``: los descriptivos, como el
-    desglose por módulo SAP, sí pueden nombrar marcas.
+    desglose por módulo SAP de ``tecnologias.py``, sí pueden nombrar marcas.
     """
     vendor = re.compile(r"""["'](sap|erp|s/?4hana|hana|abap|fiori)["']""", re.IGNORECASE)
     puntua = re.compile(r"^\s*(score|banda|band)\s*[:=]", re.MULTILINE)

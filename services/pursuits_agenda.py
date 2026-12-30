@@ -1,15 +1,11 @@
 """Piezas de la agenda del pipeline: filas, bandas, orden y contadores.
 
-Salieron de ``services/pursuits.py`` (2.300 líneas) por la regla de los
-módulos-dios del backlog: un bloque cohesivo se extrae entero cuando se toca.
 Son funciones sobre filas ya leídas: no consultan la base salvo las
 renovaciones del mercado, y no saben de quién es la agenda.
 
 ``get_agenda`` —que resuelve la organización, lee los repositorios y las
 reglas del usuario y monta la respuesta con estas piezas— y las señales de
-reglas siguen en :mod:`services.pursuits`: dependen de la clave de identidad
-heredada que D18 está retirando, y su ratchet no deja que un fichero nuevo
-herede esa deuda.
+reglas viven en :mod:`services.pursuits_agenda_montaje`.
 """
 
 from __future__ import annotations

@@ -339,8 +339,8 @@ class TestRateLimit:
             ("/api/v1/ask", 10),
             ("/api/v1/ask/models", 30),
             # Se decide con el path que enruta Starlette: la URL reconstruida
-            # cortaba en el `?` y dejaba `/explain` con el tope por defecto.
-            ("/api/v1/licitaciones/X?/explain", 30),
+            # cortaba en el `?` y dejaba `/resumen` con el tope por defecto.
+            ("/api/v1/licitaciones/X?/resumen", 10),
         ],
     )
     def test_los_endpoints_pesados_tienen_su_tope(

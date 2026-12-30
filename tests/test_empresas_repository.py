@@ -24,8 +24,9 @@ from db.repositories.empresas import (
     refrescar_agregados_empresas,
 )
 
-#: Agrupa todo y pagina al final: es la referencia de la equivalencia. El filtro de
-#: búsqueda es el del repositorio; qué casa con ``q`` lo fija otro test.
+#: Agrupa todo y pagina al final, sin los duplicados confirmados: es la referencia de la
+#: equivalencia. El filtro de búsqueda es el del repositorio; qué casa con ``q`` lo fija
+#: otro test.
 _REFERENCIA = (
     "SELECT e.empresa_id, e.nombre_canonico, e.nif_canonico, e.es_ute, e.es_pyme, "
     "       g.nombre AS grupo, "
@@ -34,6 +35,8 @@ _REFERENCIA = (
     "FROM empresas e "
     "LEFT JOIN grupos_empresariales g ON g.grupo_id = e.grupo_id "
     "LEFT JOIN adjudicaciones a ON a.empresa_id = e.empresa_id "
+    "AND a.licitacion_id NOT IN "
+    "(SELECT licitacion_id FROM licitaciones_duplicados WHERE status = 'confirmed') "
     "{where}"
     "GROUP BY e.empresa_id, e.nombre_canonico, e.nif_canonico, e.es_ute, e.es_pyme, g.nombre "
     "ORDER BY {expr} {dir} NULLS LAST, e.empresa_id ASC "
@@ -47,12 +50,20 @@ _EXPR = {
 }
 
 
-def _adjudicar(c: Any, empresa_id: int, importe: float | None) -> None:
+def _licitar(c: Any, id_externo: str) -> None:
+    c.execute(
+        "INSERT INTO licitaciones (id_externo, titulo, fecha_publicacion, fecha_extraccion) "
+        "VALUES (%s, 'Prueba', '2026-01-15', CURRENT_TIMESTAMP)",
+        (id_externo,),
+    )
+
+
+def _adjudicar(c: Any, empresa_id: int, importe: float | None, lic: str = "LIC-1") -> None:
     c.execute(
         "INSERT INTO adjudicaciones "
         "(licitacion_id, nombre, importe_adjudicado, empresa_id, fecha_extraccion) "
-        "VALUES ('LIC-1', 'Adjudicataria', %s, %s, CURRENT_TIMESTAMP)",
-        (importe, empresa_id),
+        "VALUES (%s, 'Adjudicataria', %s, %s, CURRENT_TIMESTAMP)",
+        (lic, importe, empresa_id),
     )
 
 
@@ -78,10 +89,7 @@ def maestro(tmp_db: object) -> dict[str, int]:
         grupo = c.execute(
             "INSERT INTO grupos_empresariales (nombre) VALUES ('Grupo Uno') RETURNING grupo_id"
         ).fetchone()[0]
-        c.execute(
-            "INSERT INTO licitaciones (id_externo, titulo, fecha_publicacion, fecha_extraccion) "
-            "VALUES ('LIC-1', 'Prueba', '2026-01-15', CURRENT_TIMESTAMP)"
-        )
+        _licitar(c, "LIC-1")
         for i, (nombre, nif, con_grupo, importes) in enumerate(empresas):
             ids[nombre] = c.execute(
                 "INSERT INTO empresas (nombre_canonico, nif_canonico, grupo_id, es_ute, es_pyme) "
@@ -122,6 +130,40 @@ def test_misma_pagina_que_la_consulta_que_agrupaba_todo(
     filas, _total = EmpresasReadRepository().list_empresas(q, *pagina, sort, order)
 
     assert filas == _referencia(q, sort, order, *pagina)
+
+
+@pytest.mark.parametrize("vista_poblada", [True, False])
+@pytest.mark.parametrize("sort", ["nombre", "nif", "importe", "contratos"])
+def test_una_copia_confirmada_no_suma_y_una_en_duda_si(
+    maestro: dict[str, int], sort: Any, vista_poblada: bool
+) -> None:
+    """ADR-026 §D23: las métricas solo quitan los duplicados ``confirmed``."""
+    acme, delta = maestro["Acme Sistemas"], maestro["delta ute"]
+    with connect() as c:
+        for lic, status in (("LIC-COPIA", "confirmed"), ("LIC-DUDA", "pending")):
+            _licitar(c, lic)
+            c.execute(
+                "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, status) "
+                "VALUES (%s, 'LIC-1', %s)",
+                (lic, status),
+            )
+        _adjudicar(c, acme, 5000.0, "LIC-COPIA")
+        _adjudicar(c, acme, 20.0, "LIC-DUDA")
+        _adjudicar(c, delta, 5000.0, "LIC-COPIA")
+    if vista_poblada:
+        refrescar_agregados_empresas()
+    else:
+        with connect() as c:
+            c.execute("REFRESH MATERIALIZED VIEW empresas_agregados WITH NO DATA")
+
+    filas, _total = EmpresasReadRepository().list_empresas(None, 50, 0, sort, "desc")
+
+    cifras = {f["empresa_id"]: (f["n_adjudicaciones"], f["importe_total"]) for f in filas}
+    assert cifras[acme] == (1, 20.0)
+    assert cifras[delta] == (0, 0.0)
+    # Con la copia contada en la vista, estas dos encabezarían el orden por importe.
+    if sort == "importe":
+        assert filas[0]["nombre_canonico"] == "ZETA CLOUD"
 
 
 def test_por_nombre_no_agrupa_el_maestro_entero(

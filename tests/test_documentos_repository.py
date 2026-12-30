@@ -507,7 +507,7 @@ class TestReplaceChunks:
         for textos in (["primero", "segundo", "tercero"], ["v2 chunk unico"], []):
             n = repo.replace_chunks(doc_id, textos, [_VECTOR] * len(textos))
 
-            assert n == repo.count_chunks(doc_id) == len(textos)
+            assert n == len(textos)
             chunks = repo.list_chunks_by_licitacion("EXP-1")
             assert [(c["chunk_index"], c["texto"]) for c in chunks] == list(enumerate(textos))
 

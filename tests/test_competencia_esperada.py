@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from services import pursuits
+from services import pursuits_ficha
 from services.competitive import competencia_esperada as ce
 from services.pursuit_awards import IdentidadFiscal
 from services.similares import Candidato
@@ -371,6 +371,6 @@ def test_un_fallo_del_calculo_no_tumba_el_pdf(monkeypatch: pytest.MonkeyPatch) -
         raise RuntimeError("timeout")
 
     monkeypatch.setattr(ce, "competencia_esperada", _revienta)
-    bloque = pursuits._bloque_competencia("EXP-1", 1)
+    bloque = pursuits_ficha._bloque_competencia("EXP-1", 1)
     assert not bloque.filas
     assert "No se pudo calcular" in bloque.nota_vacio

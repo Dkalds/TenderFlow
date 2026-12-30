@@ -278,7 +278,7 @@ def descartes_con_desglose(organization_id: int, *, limit: int = 2000) -> list[s
     """Desgloses (JSON) de los descartes permanentes hechos desde la organización.
 
     Es la mitad «no encaja» de la propuesta de pesos por triaje
-    (``services/pursuits.py::get_weights_proposal``); la otra mitad son las
+    (``services/pursuits_pesos.py::get_weights_proposal``); la otra mitad son las
     oportunidades abiertas con desglose.
 
     Solo ``accion IS NULL`` —el descarte de siempre—: silenciar es «ahora no» y

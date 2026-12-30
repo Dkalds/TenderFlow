@@ -9,7 +9,7 @@
  * ADR-014 y `docs/frontend-data-invariants.md`.
  *
  * Un paso `requerido` es de los que el backend exige para la transición
- * (`services/pursuits.py`): sin él, el PATCH se rechaza, así que la acción se
+ * (`services/pursuits_reglas.py`): sin él, el PATCH se rechaza, así que la acción se
  * ofrece deshabilitada y diciendo qué falta. Los demás preparan la fase pero no
  * bloquean: el equipo decide si avanza igual.
  *

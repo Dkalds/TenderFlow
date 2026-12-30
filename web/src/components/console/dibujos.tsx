@@ -91,7 +91,6 @@ export function BarraTramos({ tramos, className }: { tramos: readonly Tramo[]; c
 
 /** El reparto de un perfil: barra alta que se anuncia entera; la leyenda va debajo. */
 export function BarraReparto({ tramos }: { tramos: { nombre: string; pct: number; color: string }[] }) {
-  let x = 0;
   return (
     <svg
       role="img"
@@ -100,11 +99,16 @@ export function BarraReparto({ tramos }: { tramos: { nombre: string; pct: number
       viewBox="0 0 100 8"
       preserveAspectRatio="none"
     >
-      {tramos.map((t) => {
-        const inicio = x;
-        x += t.pct;
-        return <rect key={t.nombre} x={inicio} y="0" width={Math.max(0, t.pct - 0.4)} height="8" fill={t.color} />;
-      })}
+      {tramos.map((t, i) => (
+        <rect
+          key={t.nombre}
+          x={tramos.slice(0, i).reduce((suma, previo) => suma + previo.pct, 0)}
+          y="0"
+          width={Math.max(0, t.pct - 0.4)}
+          height="8"
+          fill={t.color}
+        />
+      ))}
     </svg>
   );
 }

@@ -6,7 +6,7 @@ requests>=2.31.0,<3
 httpx>=0.27.0,<1
 lxml>=5.0.0,<7
 pandas>=3,<4
-python-dateutil>=2.8.2,<3
+python-dateutil>=4.0.0,<5
 tenacity>=8.2.0,<10
 openpyxl>=3.1.0,<4
 python-dotenv>=1.0.0,<2
@@ -53,7 +53,7 @@ prometheus-fastapi-instrumentator>=8.0.0,<9
 # ningún lockfile: con el DSN puesto, la API registraba `sentry_sdk_missing` y
 # producción seguía sin captura. Sin extras: las integraciones de FastAPI y
 # Starlette van dentro del paquete base.
-sentry-sdk>=2.20.0,<3
+sentry-sdk>=3.1.0,<4
 # Password hashing seguro para autenticación
 bcrypt>=4.0,<6
 # Cifrado simétrico (Fernet/AES) para secretos TOTP y derivación de webhook keys
@@ -120,7 +120,7 @@ pydantic>=2,<3
 # Analítica y modelos (`services/analytics/`, `services/ml/`); llegaba vía pandas.
 numpy>=2,<3
 # Almacén de objetos S3-compatible (shared/object_store.py, ADR-029).
-boto3>=1.44.23,<1.45
+boto3>=1.45.5,<1.46
 # Extracción de texto de PDFs de pliegos. Vivía solo en el extra [pliegos]
 # (cron nocturno), pero la API también la necesita desde que
 # POST /ficha-pliego/extract descarga y extrae adjuntos bajo demanda

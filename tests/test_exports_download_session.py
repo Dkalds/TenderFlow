@@ -83,7 +83,7 @@ def calendario(client, api_db) -> tuple[str, int]:
     """``(token, user_id)`` de una clave cuyo dueño sigue un expediente con dos plazos.
 
     El calendario lee siempre la organización personal (ver
-    ``_organizacion_del_calendario`` en `api/routes/exports.py`).
+    ``_organizacion_del_calendario`` en `api/routes/_exports_calendario.py`).
     """
     user_id, organization_id = crear_usuario_con_organizacion("calendario@example.com")
     sembrar_licitacion(

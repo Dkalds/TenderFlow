@@ -1,4 +1,7 @@
-"""v190: ``empresas_agregados`` cuenta lo mismo que el agregado vivo del listado."""
+"""v190: ``empresas_agregados`` da las mismas columnas que el agregado vivo del listado.
+
+Qué filas no suman lo cambia ``v221``.
+"""
 
 from __future__ import annotations
 

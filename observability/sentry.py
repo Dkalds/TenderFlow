@@ -26,8 +26,8 @@ y seguía sin capturar nada.
   (``observability.logging.redact_text``). Un ``UniqueViolation`` de psycopg o un
   error de httpx llevan el valor de la fila o la URL con su token.
 
-Solo errores: sin trazas de rendimiento por defecto (sus spans llevan la URL
-completa de cada llamada saliente), igual que el frontend.
+Solo errores: sin trazas de rendimiento (sus spans llevan la URL completa de
+cada llamada saliente y no pasan por ``before_send``), igual que el frontend.
 
 Uso típico (entrypoints)::
 
@@ -54,9 +54,8 @@ _CABECERAS_PERMITIDAS = frozenset({"host", "user-agent", "referer"})
 _QUERY_RE = re.compile(r"[?#].*$")
 
 #: Códigos de respuesta que cuentan como error del servidor. El 503 queda
-#: fuera: en esta API es una degradación declarada (`/explain` sin
-#: scikit-learn, el índice de búsqueda sin construir), se lanza a propósito y
-#: en cada petición. Lo inesperado llega como excepción, y esa se captura.
+#: fuera: en esta API es una degradación declarada (el índice de búsqueda sin
+#: construir), se lanza a propósito y en cada petición. Lo inesperado llega como excepción, y esa se captura.
 _CODIGOS_DE_ERROR = frozenset(range(500, 600)) - {503}
 
 
@@ -80,7 +79,7 @@ def _version() -> str | None:
     return None
 
 
-def configure_sentry(*, service: str = "licitaciones", traces_sample_rate: float = 0.0) -> bool:
+def configure_sentry(*, service: str = "licitaciones") -> bool:
     """Inicializa Sentry si ``SENTRY_DSN`` está definido y el SDK está instalado.
 
     Devuelve True si quedó activo, False en otro caso.
@@ -98,7 +97,6 @@ def configure_sentry(*, service: str = "licitaciones", traces_sample_rate: float
     try:
         import sentry_sdk
         from sentry_sdk.integrations.fastapi import FastApiIntegration
-        from sentry_sdk.integrations.logging import LoggingIntegration
         from sentry_sdk.integrations.starlette import StarletteIntegration
     except ImportError:
         # Instalación sin los lockfiles del proyecto (`pip install` suelto).
@@ -112,17 +110,32 @@ def configure_sentry(*, service: str = "licitaciones", traces_sample_rate: float
         dsn=dsn,
         environment=environment,
         release=_version(),
-        traces_sample_rate=traces_sample_rate,
-        send_default_pii=False,
-        include_local_variables=False,
+        # Un sampler y no `traces_sample_rate=0.0`: con la tasa, una petición que
+        # trae `sentry-trace: …-1` se traza igual, y los spans no pasan por
+        # `before_send`.
+        traces_sampler=lambda _contexto: 0.0,
+        # Desde la 3.0 la categoría que no se declara aquí se recoge.
+        data_collection={
+            "user_info": False,
+            "cookies": {"mode": "off"},
+            "http_headers": {
+                "request": {"mode": "allowlist", "terms": sorted(_CABECERAS_PERMITIDAS)}
+            },
+            "http_bodies": [],
+            "url_query_params": {"mode": "off"},
+            "graphql": {"document": False, "variables": False},
+            "gen_ai": {"inputs": False, "outputs": False},
+            "mcp": {"inputs": False, "outputs": False},
+            "database_query_data": False,
+            "queues": False,
+            "stack_frame_variables": False,
+        },
         max_request_body_size="never",
         integrations=[
-            LoggingIntegration(level=None, event_level=None),
             StarletteIntegration(failed_request_status_codes=set(_CODIGOS_DE_ERROR)),
             FastApiIntegration(failed_request_status_codes=set(_CODIGOS_DE_ERROR)),
         ],
         before_send=_strip_pii,
-        before_send_transaction=_strip_pii,
         before_breadcrumb=_limpiar_miga,
     )
     sentry_sdk.set_tag("service", service)
@@ -131,7 +144,7 @@ def configure_sentry(*, service: str = "licitaciones", traces_sample_rate: float
     perfil = os.getenv("APP_PROFILE", "").strip()
     if perfil:
         sentry_sdk.set_tag("app_profile", perfil)
-    log.info("sentry_configured", service=service, env=environment, sample=traces_sample_rate)
+    log.info("sentry_configured", service=service, env=environment)
     _configured = True
     return True
 
@@ -192,10 +205,12 @@ def _limpiar_miga(miga: Breadcrumb, _hint: BreadcrumbHint) -> Breadcrumb | None:
         return None
     data = miga.get("data")
     if isinstance(data, dict):
-        url = data.get("url")
-        if isinstance(url, str):
-            data["url"] = _sin_query(url)
-        for campo in ("http.query", "http.fragment"):
+        # httpx deja la URL en `url`; http.client (requests), en `url.full`.
+        for campo in ("url", "url.full"):
+            url = data.get(campo)
+            if isinstance(url, str):
+                data[campo] = _sin_query(url)
+        for campo in ("http.query", "http.fragment", "url.query", "url.fragment"):
             data.pop(campo, None)
     return miga
 

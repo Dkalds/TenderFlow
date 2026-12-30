@@ -752,7 +752,7 @@ def completar_con_significado(
 
 #: Lo que ocupa en el contexto un expediente sin pliego: el extracto de la
 #: descripción del modo general y, de margen, sus metadatos y cabeceras. Es el
-#: mismo margen que ``api.routes.ask._presupuesto_por_expediente``.
+#: mismo margen que ``api.routes._ask_contexto._presupuesto_por_expediente``.
 _MARGEN_ANUNCIO = 600
 #: Cabecera de cada fragmento en el bloque («--- Fragmento de pliego (…) ---»).
 _CABECERA_FRAGMENTO = 100

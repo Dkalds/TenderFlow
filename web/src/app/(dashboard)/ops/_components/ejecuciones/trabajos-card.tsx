@@ -2,7 +2,7 @@
 
 /**
  * La cola de trabajo a demanda: lo que pide un usuario y ejecuta el worker
- * (la ficha de un pliego, los embeddings de un expediente, un PDF grande).
+ * (la ficha de un pliego, un PDF grande).
  *
  * «En cola» y «En curso» son el estado de ahora, tenga la antigüedad que
  * tenga: un trabajo atascado desde hace un mes es justo lo que hay que ver.
@@ -17,7 +17,6 @@ import type { EjecucionesResumen, TrabajoResumen } from "../../_hooks/use-ejecuc
 /** Nombre legible de cada tipo; uno nuevo se enseña con su identificador. */
 const TIPO: Record<string, string> = {
   ficha_pliego: "Ficha del pliego",
-  embeddings_expediente: "Embeddings del expediente",
   export_pdf: "Exportación a PDF",
 };
 

@@ -60,7 +60,7 @@ class _Conexion:
 _SIN_FILTROS = LicitacionesFilters()
 
 #: Las agregaciones que sirven las vistas de Mercado y el Resumen. Quedan fuera las que leen
-#: filas y no agregan (``tecnologia_detalle_items``, el clustering) y las de
+#: filas y no agregan (``tecnologia_detalle_items``) y las de
 #: módulos SAP, que evalúan expresiones regulares sobre ``titulo``: una columna
 #: de ~67 bytes de media que doblaría el índice.
 _AGREGACIONES: dict[str, Callable[[AggregateRepository], object]] = {
@@ -76,9 +76,6 @@ _AGREGACIONES: dict[str, Callable[[AggregateRepository], object]] = {
     "geography_by_provincia": lambda r: r.geography_by_provincia(_SIN_FILTROS),
     "forecast_count": lambda r: r.forecast_monthly(_SIN_FILTROS, metric="count"),
     "forecast_sum": lambda r: r.forecast_monthly(_SIN_FILTROS, metric="sum"),
-    "tipos_contrato": lambda r: r.tipos_contrato_breakdown(_SIN_FILTROS),
-    "tipo_estado": lambda r: r.tipo_estado_crosstab(_SIN_FILTROS),
-    "cpv_top": lambda r: r.cpv_top_por_count(_SIN_FILTROS, n=15),
     "tecnologias_total": lambda r: r.tecnologias_total_y_sin_clasificar(_SIN_FILTROS),
     "tecnologias_entries": lambda r: r.tecnologias_entries(_SIN_FILTROS),
     "tecnologias_organo": lambda r: r.tecnologias_cross_organo(

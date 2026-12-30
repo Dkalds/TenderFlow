@@ -85,8 +85,7 @@ def artifact_cache_dir() -> Path:
     funciona en otro runner —comparten layout— pero no en el contenedor de la
     API en Render, que no tiene disco propio, no lleva ``data/`` en la imagen y
     puede no poder crear el directorio del path registrado. El resultado era
-    que la API no podía obtener **ningún** artefacto y ``/explain`` degradaba a
-    503 de forma permanente.
+    que la API no podía obtener **ningún** artefacto.
 
     Se prefiere ``settings.DATA_DIR/models`` —la variable que el proyecto ya usa
     para todo lo que escribe (``DOWNLOADS_DIR``, backups) y que en

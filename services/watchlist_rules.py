@@ -141,8 +141,8 @@ def comprobar_criterios(rule: WatchlistRule) -> None:
 
     Sería una alerta muda para siempre, y una provincia fuera del catálogo hace
     fallar cada lectura de la regla. Lo llama quien recibe una regla de fuera
-    (el alta y la edición, y las plantillas de miembro); no es un validador del
-    modelo porque el modelo también lee lo ya guardado.
+    (el alta y la edición); no es un validador del modelo porque el modelo
+    también lee lo ya guardado.
     """
     if rule.provincia:
         provincia = PROVINCIAS.get(rule.provincia)
@@ -279,8 +279,7 @@ def asegurar_alerta_por_defecto(
     ``organization_id``), y el correo sale a la dirección guardada en la regla:
     no existe una regla «de la organización» que mande correo a nadie. Se
     escribe con la identidad dual de ADR-030 —``user_id`` y la clave heredada
-    derivada del correo, igual que en el login y que
-    ``services.cuentas._copiar_para_miembro``—, así que aparece en su
+    derivada del correo, igual que en el login—, así que aparece en su
     /mi-watchlist, la edita y la da de baja como cualquier otra. Visibilidad
     ``private``: con ``organization`` la verían los demás miembros sin poder
     editarla ni recibirla.

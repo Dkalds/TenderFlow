@@ -123,10 +123,6 @@ _REPORTEROS = frozenset(
 #     ``watchlist_items.user_key`` para contestar «qué ha cambiado en lo que
 #     sigo». Es la misma columna que consulta ``db/events.py`` y se retira con
 #     ella en T4; hasta entonces no hay ``user_id`` por el que filtrar.
-#   - ``services/cuentas.py`` traduce ``user_id`` a ``user_key`` en un único
-#     punto —``_copiar_para_miembro``— porque ``create_rule`` y ``save_filter``
-#     siguen tecleadas por ``user_key``. Cuando T4 les cambie la clave, la
-#     traducción se va con ellas: es una línea, no treinta.
 #
 # La alternativa era rehacer código de producto ya fusionado para satisfacer un
 # gate que se escribió después: eso no retira deuda, la muda de sitio y arriesga

@@ -125,7 +125,7 @@ def test_el_paquete_sigue_sirviendo_los_nombres_que_el_arbol_importa() -> None:
     tests y scripts que los toman del paquete."""
     nombres = (
         "AdjudicacionSummary LicitacionDetail LicitacionSummary LoteOut "
-        "SUNSET_LISTADO_POR_OFFSET SimilarOut SimilaresResult _get_classifier "
+        "SUNSET_LISTADO_POR_OFFSET SimilarOut SimilaresResult "
         "get_licitacion router router_detalle"
     )
     assert not set(nombres.split()) - set(vars(paquete)), "El paquete dejó de exportarlos"

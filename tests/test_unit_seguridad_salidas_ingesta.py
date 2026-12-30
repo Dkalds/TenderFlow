@@ -189,10 +189,7 @@ def test_enqueue_por_debajo_del_tope_encola() -> None:
 
     repo = _cola(activos=jobs.MAX_JOBS_ACTIVOS_POR_ORG - 1)
     with patch.object(jobs, "_repo", repo):
-        assert (
-            jobs.enqueue(jobs.TIPO_EMBEDDINGS_EXPEDIENTE, {"licitacion_id": "E"}, organization_id=7)
-            == 99
-        )
+        assert jobs.enqueue(jobs.TIPO_FICHA_PLIEGO, {"licitacion_id": "E"}, organization_id=7) == 99
 
 
 def test_repetir_una_peticion_ya_en_cola_no_gasta_cupo() -> None:
@@ -236,9 +233,8 @@ async def _run_db_directo(fn: Any, *args: Any, **kwargs: Any) -> Any:
     return fn(*args, **kwargs)
 
 
-@pytest.mark.parametrize("ruta", ["ficha-pliego/extract-async", "embeddings-async"])
-def test_las_rutas_async_responden_429_cuando_la_cola_de_la_organizacion_esta_llena(
-    ruta: str, monkeypatch: pytest.MonkeyPatch
+def test_la_ruta_async_responde_429_cuando_la_cola_de_la_organizacion_esta_llena(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from fastapi.testclient import TestClient
 
@@ -258,7 +254,7 @@ def test_las_rutas_async_responden_429_cuando_la_cola_de_la_organizacion_esta_ll
         patch.object(pliegos._lic_repo, "exists", return_value=True),
         patch("services.jobs.enqueue", side_effect=CuotaDeJobsExcedida("cola llena")),
     ):
-        respuesta = TestClient(app).post(f"/api/v1/licitaciones/E/{ruta}")
+        respuesta = TestClient(app).post("/api/v1/licitaciones/E/ficha-pliego/extract-async")
 
     assert (respuesta.status_code, respuesta.json()["detail"]) == (429, "cola llena")
 
@@ -359,7 +355,7 @@ def test_una_entrada_zip_con_crc_roto_es_document_fetch_error() -> None:
 
 def test_el_ics_con_enlace_firmado_no_es_cacheable() -> None:
     """authz-usuario-rutas-4: sin cookie ni cabecera el middleware no pone nada."""
-    from api.routes import exports
+    from api.routes import _exports_calendario as exports
 
     with (
         patch.object(exports, "run_db", _run_db_directo),
@@ -379,7 +375,7 @@ def test_el_ics_con_enlace_firmado_no_es_cacheable() -> None:
 
 
 def test_el_enlace_del_calendario_se_entrega_con_no_store() -> None:
-    from api.routes import exports
+    from api.routes import _exports_calendario as exports
 
     salida = Response()
     with (
@@ -397,7 +393,7 @@ def test_el_enlace_del_calendario_se_entrega_con_no_store() -> None:
 
 def test_el_enlace_del_calendario_con_api_key_exige_pursuits_read() -> None:
     """TF-SEC-10: una API key con solo `exports:read` no puede emitir el enlace."""
-    from api.routes import exports
+    from api.routes import _exports_calendario as exports
 
     salida = Response()
     ctx = {
@@ -472,7 +468,6 @@ def test_accept_invitation_token_acepta_solo_la_invitacion_del_token() -> None:
         patch.object(svc._repo, "get_pending_invitation_by_token", return_value=fila),
         patch.object(svc._repo, "accept_invitation_by_id", return_value=[fila]) as por_id,
         patch.object(svc._repo, "accept_invitations_for_email") as por_correo,
-        patch.object(svc, "_aplicar_plantillas_de"),
         patch.object(svc._repo, "get_for_user", return_value=org),
     ):
         res = svc.accept_invitation_token(7, "Ana@empresa.test", "tok.sig")
@@ -564,7 +559,7 @@ def test_apply_weights_proposal_conserva_lo_propio_y_no_arrastra_lo_ajeno(
     from contextlib import contextmanager
     from types import SimpleNamespace
 
-    from services import pursuits as svc
+    from services import pursuits_pesos as svc
 
     @contextmanager
     def _alcance(_uid: int, _oid: int | None, write: bool = False):  # type: ignore[no-untyped-def]

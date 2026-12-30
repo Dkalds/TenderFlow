@@ -1,8 +1,7 @@
 """Piezas compartidas por las familias de ``/licitaciones``.
 
 Aquí sólo hay lo que **usan varias**: los repositorios (uno por proceso, no uno
-por petición), las dos validaciones de parámetros, el cursor opaco, el ETag y
-el clasificador perezoso. Nada que use una sola familia baja hasta aquí: un
+por petición), las dos validaciones de parámetros, el cursor opaco y el ETag. Nada que use una sola familia baja hasta aquí: un
 módulo «común» al que todo el mundo añade es el mismo fichero de 1.600 líneas
 con otro nombre.
 """
@@ -13,7 +12,6 @@ import base64
 import json
 import re
 from datetime import date
-from typing import TYPE_CHECKING
 
 from fastapi import HTTPException, status
 
@@ -22,9 +20,6 @@ from db.repositories.adjudicaciones import AdjudicacionRepository
 from db.repositories.documentos import DocumentosRepository
 from db.repositories.licitaciones import LicitacionRepository
 from observability.logging import get_logger
-
-if TYPE_CHECKING:
-    from services.ml.sap_classifier import SAPClassifier
 
 log = get_logger(__name__)
 
@@ -127,17 +122,3 @@ def _decode_cursor_orden(cursor: str, sort: str) -> tuple[str | float | None, st
             detail="Cursor inválido para este orden.",
         ) from exc
     return valor, id_externo
-
-
-# ── SAPClassifier singleton ───────────────────────────────────────────────
-
-
-def _get_classifier() -> SAPClassifier:
-    """Devuelve el SAPClassifier activo (caché de proceso con lock y TTL).
-
-    La caché vive en ``api.model_cache`` para que ``/models/{name}/activate``
-    pueda invalidarla sin importar esta ruta.
-    """
-    from api.model_cache import get_classifier
-
-    return get_classifier()

@@ -1,6 +1,5 @@
 /adjudicaciones
 /analytics/calendario/vencimientos
-/analytics/clusters
 /analytics/compare-periods
 /analytics/competitors
 /analytics/forecast/estacionalidad
@@ -10,8 +9,6 @@
 /analytics/organos
 /analytics/organos/{organo}
 /analytics/overview
-/analytics/pipeline
-/analytics/proyectos-modulos
 /analytics/quality
 /analytics/resumen/hoy
 /analytics/resumen/sankey
@@ -74,7 +71,6 @@
 /licitaciones/{id_externo}/documentos
 /licitaciones/{id_externo}/documentos/{documento_id}/paginas/{page_number}
 /licitaciones/{id_externo}/dossier.pdf
-/licitaciones/{id_externo}/explain
 /licitaciones/{id_externo}/ficha-pliego
 /licitaciones/{id_externo}/ficha-pliego/estado
 /licitaciones/{id_externo}/guion.pdf
@@ -84,7 +80,6 @@
 /licitaciones/{id_externo}/resumen
 /licitaciones/{id_externo}/similares
 /licitaciones/{id_externo}/simulador
-/licitaciones/{id_externo}/tech-scores
 /licitaciones/{id_externo}/tecnologias
 /licitaciones/{licitacion_id}/escenarios-precio
 /licitaciones/{licitacion_id}/eventos
@@ -92,7 +87,6 @@
 /meta/filters
 /meta/last-extraction
 /organizations
-/organizations/active
 /organizations/go-no-go/weights
 /organizations/{organization_id}/capabilities
 /organizations/{organization_id}/deletion-preview
@@ -100,7 +94,6 @@
 /organizations/{organization_id}/members
 /organizations/{organization_id}/nifs
 /organizations/{organization_id}/plantilla-tareas
-/organizations/{organization_id}/plantillas-miembro
 /organizations/{organization_id}/report-schedule
 /organizations/{organization_id}/settings
 /predicciones/calibracion

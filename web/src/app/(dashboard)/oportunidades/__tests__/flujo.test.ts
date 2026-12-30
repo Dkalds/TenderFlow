@@ -11,7 +11,7 @@ import {
 
 /**
  * El espejo de `_TRANSITIONS` y de las reglas de decisión de
- * `services/pursuits.py`. Si uno de estos casos cambia, cambió el backend: hay
+ * `services/pursuits_reglas.py`. Si uno de estos casos cambia, cambió el backend: hay
  * que mirar allí antes de tocar el test.
  */
 const en = (status: EstadoFlujo["status"], decision: EstadoFlujo["decision"] = "pending"): EstadoFlujo => ({

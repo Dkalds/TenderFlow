@@ -21,7 +21,6 @@ from observability.logging import get_logger
 from services import cartera, cuentas, obligaciones_contrato, organizations, pursuits
 from services.go_no_go import ChecklistNotFoundError
 from services.jobs import CuotaDeJobsExcedida
-from services.plantillas_miembro import PlantillaNoEncontradaError, PlantillasLimiteError
 from services.pursuit_comments import PursuitCommentNotFoundError
 from services.pursuit_tasks import PursuitTaskNotFoundError
 from shared.dto import ErrorDeValidacion, ProblemDetail
@@ -54,8 +53,6 @@ _ESTADO_DEL_RECHAZO: dict[type[Exception], int] = {
     cuentas.CuentaNombreOcupadoError: 409,
     cuentas.UltimoOrganoError: 409,
     cuentas.EtiquetaLimiteError: 409,
-    PlantillasLimiteError: 409,
-    PlantillaNoEncontradaError: 404,
     CuotaDeJobsExcedida: 429,
 }
 

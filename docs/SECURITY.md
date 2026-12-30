@@ -378,9 +378,8 @@ en GitHub (que además corta el aviso) y como variable de la API en Render.
   verificada, con la IPv6 agrupada por su /64. Una `X-API-Key` solo abre cubo
   propio y tier si la clave existe y está activa; una inventada cuenta como una
   petición sin cabecera, y el resultado se recuerda con TTL y tope de entradas
-  (`_tier_de_clave`). Las rutas asíncronas de la ficha de pliego
-  (`extract-async`, `embeddings-async`) y `guion` comparten el tope de los
-  endpoints pesados. El login y la confirmación del reset hashean tras un
+  (`_tier_de_clave`). La ruta de la ficha de pliego (`extract-async`) y `guion`
+  comparten el tope de los endpoints pesados. El login y la confirmación del reset hashean tras un
   bulkhead de tres hilos (`api/concurrency.py::run_kdf`; 503 con `Retry-After`
   si no hay hueco en 5 s), y las contraseñas de login y alta tienen tope de 512
   caracteres. `GET /licitaciones/stream` admite 2 conexiones por cuenta y 50 en
@@ -574,7 +573,7 @@ en el log — es un bug del llamante, no un motivo para perder el rastro.
 | `org.*` | `created`, `deleted`, `settings_updated`, `nifs_updated`, `capabilities_updated`, `member_added`, `member_role_changed`, `member_removed`, `ownership_transferred`, `left`, `invitation_sent`, `invitation_resent`, `invitation_revoked`, `invitation_accepted`, `mcp_client_connected`, `mcp_client_disconnected`, `document_uploaded`, `document_updated`, `document_deleted` | `api/routes/pursuits.py`, `organization_settings.py`, `organizations_capacidad.py`, `_me_cuenta.py` y `mcp_server/auth/proveedor.py`; los de la biblioteca de documentos, `db/repositories/organization_documents.py`, en la misma transacción que el cambio y con el id y el tipo, nunca el título ni el nombre del fichero |
 | `auth.*` | `login_success`, `login_failed`, `logout`, `logout_all`, `password_reset_requested`, `password_reset_completed`, `password_changed`, `totp_enabled`, `totp_disabled`, `totp_recovery_codes_regenerated`, `session_revoked`, `mcp_client_revoked` | `api/routes/auth.py`, `api/routes/me.py`, `api/routes/_me_cuenta.py` y `services/password_reset.py` (la solicitud de recuperación, que se registra después de responder) |
 | `api_key.*` | `created`, `rotated`, `revoked` | `api/routes/_me_keys.py` las personales y `api/routes/organization_api_keys.py` las de organización (con `resource=org:<id>`); `revoked` también lo emite la revocación por Secret Scanning de GitHub (`api/routes/security.py`) |
-| `export.*` | `downloaded`, `calendar_link_created` | `api/routes/exports.py` |
+| `export.*` | `downloaded`, `calendar_link_created` | `api/routes/exports.py`, `api/routes/_exports_tablero.py` (el tablero y el CRM) y `api/routes/_exports_calendario.py` (el enlace) |
 | `gdpr.*` | `export`, `delete` | `api/routes/me.py` |
 | `user.*` | `admin_changed`, `deactivate`, `reactivate`, `anonymize` | `api/routes/admin_users.py` |
 | acceso | `solicitud_acceso.estado`, `access_grant.granted`, `access_grant.revoked` | `db/access_grants.py`, en la misma transacción que la concesión o la revocación ([ADR-039](adr/ADR-039-auditoria-como-condicion-del-control-de-acceso.md)); un cambio de estado sin concesión, `api/routes/admin_solicitudes.py` |
@@ -582,7 +581,7 @@ en el log — es un bug del llamante, no un motivo para perder el rastro.
 | `webhook.*` | `created`, `updated`, `deleted`, `secret_rotated`, `redelivered` | `api/routes/webhooks.py` |
 | configuración | `feature_flag.set`, `tecnologias_keyword.{added,removed,seeded}`, `empresa.review_resolved`, `dedupe.review_resolved`, `organo.review_resolved`, `reporte_dato.review_resolved`, `model.activated` | rutas de administración; las dos colas del dato en `api/routes/admin_revision.py` |
 | operación | `dlq.requeued`, `dlq.discarded`, `audit_chain.acknowledged` | `api/routes/admin_dlq.py`; el último, `db/audit.py` (`scripts/verify_audit_chain.py --reconocer-hasta`), en la misma transacción que el reconocimiento |
-| producto | `feedback.submitted`, `pursuit.weights_proposal_applied`, `go_no_go.weights_updated`, `pursuit_attachment.indexing_changed` (quién permitió o dejó de permitir que un adjunto se cite, con `resource=org:<id>`; [ADR-040](adr/ADR-040-memoria-de-la-organizacion.md)) | `api/routes/feedback.py`, `services/pursuits.py`, `services/go_no_go_puntuacion.py`; el del adjunto, `db/repositories/pursuit_attachments.py`, en la misma transacción que el permiso |
+| producto | `feedback.submitted`, `pursuit.weights_proposal_applied`, `go_no_go.weights_updated`, `pursuit_attachment.indexing_changed` (quién permitió o dejó de permitir que un adjunto se cite, con `resource=org:<id>`; [ADR-040](adr/ADR-040-memoria-de-la-organizacion.md)) | `api/routes/feedback.py`, `services/pursuits_pesos.py`, `services/go_no_go_puntuacion.py`; el del adjunto, `db/repositories/pursuit_attachments.py`, en la misma transacción que el permiso |
 | `watchlist_rule.*` | `created`, `updated`, `deleted`, `paused_all` (la baja del enlace del correo, sin recurso) | `api/routes/watchlist_rules.py`; la alerta por defecto, en `services/watchlist_rules.py` |
 
 `detail` se persiste como `event=… | outcome=… | [ip=… |] [resource=… |] payload`.

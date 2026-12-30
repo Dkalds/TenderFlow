@@ -72,7 +72,7 @@ pinta como dato real.
 | `geografia` | provincias agregadas en cliente desde `licitaciones?limit=500` (sample, ignora filtros) |
 | `organos` | "Importe Total"/"Concentración" sumados sobre el **top-50** devuelto |
 | `detalle` | score mergeado desde un `scoring?limit=500` disjunto de la página |
-| `proyectos-modulos` | importe sumado por fila de módulo → doble conteo multi-módulo |
+| `proyectos-modulos` (retirada) | importe sumado por fila de módulo → doble conteo multi-módulo |
 
 **Fix:** los **totales** se calculan en backend sobre el dataset completo (distinct
 donde aplique); los charts siguen siendo "top-N".

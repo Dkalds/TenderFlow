@@ -33,6 +33,33 @@ _TOP_TECHS_EVOL = 8
 _OTRAS = "Otras"
 _OTRAS_SENTINEL = "__OTRAS__"
 
+#: Cómo se nombra cada módulo SAP en el título de una licitación: regex de Postgres,
+#: que el repositorio evalúa con `~*`. Los códigos cortos acaban en `\y` (límite de
+#: palabra): sin él, CO casaba con «SAP corporativa», FI con «SAP Fiori» y FICO con
+#: «gráfico». Los largos no: «HCMPSe» sí es HCM.
+_PATRONES_MODULOS_SAP: dict[str, str] = {
+    "S/4HANA": r"s/4hana|s4hana|s/4 hana",
+    "HANA": r"hana",
+    "FI": r"sap fi\y|financiero|finanzas sap| fi ",
+    "CO": r"sap co\y|controlling| co ",
+    "MM": r"sap mm\y|gestión de materiales|materials management| mm ",
+    "SD": r"sap sd\y|ventas y distribución|sales and distribution| sd ",
+    "PP": r"sap pp\y|planificación de producción| pp ",
+    "PM": r"sap pm\y|mantenimiento de planta|plant maintenance",
+    "HR": r"sap hr\y|recursos humanos sap",
+    "HCM": r"sap hcm|human capital|gestión del capital humano",
+    "BW": r"sap bw\y|business warehouse|sap bi\y",
+    "Ariba": r"ariba",
+    "SuccessFactors": r"successfactors|success factors",
+    "EWM": r"sap ewm|extended warehouse",
+    "CRM": r"sap crm|customer relationship",
+    "SRM": r"sap srm|supplier relationship",
+    "GTS": r"sap gts|global trade",
+    "IS-U": r"is-u|sap utilities",
+    "FICO": r"\yfico\y",
+    "BASIS": r"sap basis|netweaver|administración sap",
+}
+
 
 # ---------------------------------------------------------------------------
 # DTOs
@@ -83,6 +110,18 @@ class EvolucionEntry(BaseModel):
     importe: float
 
 
+class ModuloSapEntry(BaseModel):
+    """Un módulo SAP nombrado en el título de licitaciones etiquetadas como SAP.
+
+    ``importe_medio`` es la media de las que publican importe; ``None`` si ninguna.
+    """
+
+    modulo: str
+    count: int
+    importe: float
+    importe_medio: float | None
+
+
 class TecnologiasResult(BaseModel):
     """Combined tecnologias response."""
 
@@ -101,6 +140,8 @@ class TecnologiasResult(BaseModel):
     cross_organo: list[CrossOrganoEntry] = Field(default_factory=list)
     cross_geo: list[CrossGeoEntry] = Field(default_factory=list)
     evolucion_mensual: list[EvolucionEntry] = Field(default_factory=list)
+    #: SAP por dentro. Una licitación con dos módulos cuenta en los dos.
+    modulos_sap: list[ModuloSapEntry] = Field(default_factory=list)
 
 
 class TecnologiaDetalleFilters(BaseModel):
@@ -252,6 +293,14 @@ def _calcular_tecnologias(filters: TecnologiasFilters) -> TecnologiasResult:
         for row in _repo.tecnologias_evolucion(repo_filters, top_techs=_TOP_TECHS_EVOL)
     ]
 
+    modulos_sap = [
+        ModuloSapEntry(modulo=modulo, count=n, importe=importe, importe_medio=medio)
+        for modulo, (n, importe, medio) in _repo.modulos_sap(
+            repo_filters, module_patterns=_PATRONES_MODULOS_SAP
+        ).items()
+    ]
+    modulos_sap.sort(key=lambda m: m.count, reverse=True)
+
     result = TecnologiasResult(
         tecnologias=entries,
         sin_clasificar=sin_clasificar,
@@ -264,13 +313,15 @@ def _calcular_tecnologias(filters: TecnologiasFilters) -> TecnologiasResult:
         cross_organo=cross_organo,
         cross_geo=cross_geo,
         evolucion_mensual=evolucion_mensual,
+        modulos_sap=modulos_sap,
     )
     log.info("analytics_tecnologias_done", total=n_tecnologias, sin_clasificar=sin_clasificar)
     return result
 
 
 TECNOLOGIAS = Precalculo(
-    "cm_tecnologias",
+    # `_v2`: la fila anterior no trae `modulos_sap` y se leería como «no hay módulos».
+    "cm_tecnologias_v2",
     TypeAdapter(TecnologiasResult),
     lambda: _calcular_tecnologias(TecnologiasFilters()),
 )

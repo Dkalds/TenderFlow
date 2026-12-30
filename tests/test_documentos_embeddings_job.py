@@ -59,6 +59,16 @@ def _extraido(repo: DocumentosRepository, licitacion_id: str, texto: str = TEXTO
     return documento_id
 
 
+def _chunks(documento_id: int) -> tuple[int, int]:
+    """Cuántos trozos tiene el documento y cuántos llevan ya vector."""
+    with connect() as c:
+        fila = c.execute(
+            "SELECT COUNT(*), COUNT(embedding) FROM documento_chunks WHERE documento_id = %s",
+            (documento_id,),
+        ).fetchone()
+    return fila[0], fila[1]
+
+
 def _descargados(**valores: int) -> dict[str, int]:
     """El informe de la fase: siempre con todas las claves, también las que van a cero."""
     claves = ("extracted", "error", "skipped", "unsupported", "sin_texto", "aplazados")
@@ -132,8 +142,8 @@ class TestRunChunkPhase:
 
         encode.assert_not_called()
         assert counts["documentos_procesados"] == 1
-        assert repo.count_chunks(documento_id) == counts["chunks_creados"] > 0
-        assert repo.count_chunks(documento_id, con_vector=True) == 0
+        assert counts["chunks_creados"] > 0
+        assert _chunks(documento_id) == (counts["chunks_creados"], 0)
         assert repo.search_chunks_fts("plataforma SAP")[0]["licitacion_id"] == "EXP-T1"
         # La segunda pasada no rehace nada.
         assert _run_chunk_phase()["documentos_procesados"] == 0
@@ -169,8 +179,7 @@ class TestRunEmbedPhase:
         chunks = counts["chunks_creados"]
         assert chunks > 0
         assert counts == {**self.NADA, "documentos_procesados": 1, "chunks_creados": chunks}
-        assert repo.count_chunks(documento_id, con_vector=True) == chunks
-        assert repo.count_chunks(documento_id) == chunks
+        assert _chunks(documento_id) == (chunks, chunks)
         assert repo.list_chunks_sin_vector() == []
         assert REGISTRY.get_sample_value("documento_chunks_total") == antes + chunks
 

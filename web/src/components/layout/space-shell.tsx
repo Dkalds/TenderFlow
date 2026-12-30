@@ -173,20 +173,6 @@ export function SpaceShell({
                         <span className={claseContador(on)}>{viewBadges[item.key]}</span>
                       </>
                     )}
-                    {item.visibility === "experimental" && (
-                      // Marca la vista en vez de esconderla: ocultarla la
-                      // convertiría en código muerto, y presentarla como una
-                      // vista más prometería una madurez que no tiene.
-                      <>
-                        {" "}
-                        <abbr
-                          className="border-warning/30 bg-warning/10 text-tf-micro text-warning rounded-sm border px-1 leading-4 font-medium no-underline"
-                          title="Vista experimental: en validación, puede cambiar o desaparecer"
-                        >
-                          Exp
-                        </abbr>
-                      </>
-                    )}
                   </button>
                 );
               })}

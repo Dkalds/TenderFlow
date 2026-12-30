@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Final
 
 from db.repositories.organization_capabilities import OrganizationCapabilitiesRepository
@@ -41,6 +41,7 @@ from observability.logging import get_logger
 from services import pursuit_attachments as adjuntos
 from services.documentacion_caducidad import estado_de
 from services.organizations import alcance_resuelto
+from shared.dates import hoy_peninsular
 from shared.dto import (
     CertificacionEnlazada,
     DocumentoBibliotecaIn,
@@ -95,8 +96,8 @@ def _componer(filas: list[Documento], organization_id: int) -> list[DocumentoBib
                 _plegar(cert["nombre"]),
                 CertificacionEnlazada(nombre=cert["nombre"], vigente_hasta=cert["vigente_hasta"]),
             )
-    # UTC, como la vigencia del perfil de capacidad: las dos tarjetas van juntas.
-    hoy = datetime.now(UTC).date()
+    # El mismo hoy que la vigencia del perfil de capacidad: las dos tarjetas van juntas.
+    hoy = hoy_peninsular()
     documentos: list[DocumentoBibliotecaOut] = []
     for fila in filas:
         estado, dias = estado_de(fila["vigente_hasta"], hoy)

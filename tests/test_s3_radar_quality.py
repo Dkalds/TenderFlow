@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from services.pursuits import RADAR_QUALITY_MINIMO, calcular_radar_quality
+from services.pursuits_metricas import RADAR_QUALITY_MINIMO, calcular_radar_quality
 
 
 def _fila(

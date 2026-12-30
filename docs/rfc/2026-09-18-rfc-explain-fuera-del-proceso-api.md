@@ -4,7 +4,8 @@ title: Sacar la inferencia de scikit-learn del proceso HTTP — destino de /expl
 issue: "(sin issue: backlog P2 «Separar los requirements de la API de los del pipeline/ML» y plan de salida al mercado §4 «Aligerar la imagen de la API»)"
 author: agent:claude-code
 date: 2026-09-18
-status: review
+status: implemented
+implemented_evidence: "2026-12-28: `/explain` y `/analytics/clusters` se retiraron; §1 y §3 no se implementan"
 ---
 
 ## Contexto
@@ -111,14 +112,20 @@ degradación a `random` es visible en la respuesta y no requiere acción.
 - **Un segundo servicio "ML API".** Un deployable más para una ruta sin
   consumidor medido.
 
-## Decisión que falta (humana)
+## Decisión (2026-12-28)
 
-1. ¿Se implementa §1 (precalcular `/explain`), o se retira la ruta?
-2. ¿`/analytics/clusters` se retira o pasa a leer `mat_clusters` con cambio de
-   contrato?
-3. Mientras tanto, ¿se despliega la imagen reducida con esas dos rutas en 503,
-   o `tenderflow-api` se construye con la variante del pipeline hasta que 1 y
-   2 estén hechas?
+El propietario decidió retirar las dos rutas. Ninguna estaba en
+`api/contrato_publico.py`, así que salen sin ventana de aviso
+([api-design.md](../api-design.md), «Qué exige retirar una ruta»).
+
+1. `/explain`: retirada. §1 no se implementa y no se crea la tabla
+   `explicaciones_clasificador`.
+2. `/analytics/clusters`: retirada, con su vista. `mat_clusters` sigue congelada
+   hasta que una migración la borre.
+3. La imagen reducida queda como la única de `tenderflow-api`.
+4. §3 pierde su base, que era la tabla de §1: `/feedback/queue` se queda como
+   está, con el orden aleatorio declarado en la respuesta. Por eso
+   `api/model_cache.py` se conserva.
 
 ## Verificación
 

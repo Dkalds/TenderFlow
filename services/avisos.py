@@ -43,7 +43,7 @@ SubtipoAviso = Literal[
 #: Se deriva del `Literal` en vez de repetirlo: una lista paralela es lo
 #: primero que se queda vieja, y aquí el precio de que se quede vieja es que un
 #: subtipo nuevo degrade al cajón `cambio` en `etiqueta_de` sin que nada falle.
-#: Es el idioma que ya usa `services/pursuits.py`.
+#: Es el idioma que ya usa `services/pursuits_reglas.py`.
 SUBTIPOS: Final[tuple[str, ...]] = get_args(SubtipoAviso)
 
 #: Etiqueta corta por subtipo, para agrupar el digest y para el icono. El texto

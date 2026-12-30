@@ -653,12 +653,7 @@ export const adminKeys = {
   diccionario: ["admin", "diccionario-tecnologias"] as const,
 };
 
-/**
- * Lista de feature flags del backend. La comparten quien las lee
- * (`hooks/use-feature-flag.ts`) y quien las edita (la tarjeta de Ops): con dos
- * claves, apagar una flag no se notaba en la consola hasta que caducaba la
- * copia del lector.
- */
+/** Lista de feature flags del backend. */
 export const featureFlagKeys = {
   all: ["feature-flags"] as const,
   list: ["feature-flags", "list"] as const,

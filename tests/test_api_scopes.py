@@ -35,8 +35,8 @@ from api.scopes import (
         # `/resumen` cuesta dinero pero solo lee; el id de PLACSP puede llevar barras.
         ("POST", "/api/v1/licitaciones/EXP-1/resumen", "licitaciones:read"),
         ("POST", "/api/v1/licitaciones/PA-S 2026/000058/resumen", "licitaciones:read"),
-        # `extract` sobrescribe la ficha vigente, y nada hereda la excepción por prefijo.
-        ("POST", "/api/v1/licitaciones/EXP-1/ficha-pliego/extract", "licitaciones:write"),
+        # `extract-async` sobrescribe la ficha vigente, y nada hereda la excepción por prefijo.
+        ("POST", "/api/v1/licitaciones/EXP-1/ficha-pliego/extract-async", "licitaciones:write"),
         ("POST", "/api/v1/licitaciones/EXP-1/resumen/extract", "licitaciones:write"),
         ("POST", "/api/v1/licitaciones/search/reindex", "licitaciones:write"),
         # Los pesos del go/no-go son del tablero, no de administrar el equipo.

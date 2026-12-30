@@ -226,8 +226,6 @@ export interface EventosProducto {
      * reglas siguen siendo igual de anchas, el aviso no sirve.
      */
     ruido_avisado?: "si" | "no";
-    /** F6.4 — la regla la copió la plantilla de la organización, no la persona. */
-    origen?: "usuario" | "plantilla_org";
   };
   /**
    * ¿Se usa el asistente, y le sirve a alguien? `resultado: "degradado"` es la
@@ -305,34 +303,13 @@ export interface EventosProducto {
     tipo_resultado?: "expediente" | "empresa" | "organo" | "oportunidad";
   };
   /**
-   * ¿Se abre alguna de las vistas marcadas `experimental`?
-   *
-   * Es la pregunta que decide si una superficie en validación se gradúa, se
-   * fusiona o se retira, y hasta ahora no había forma de responderla: el
-   * conmutador de vistas emite `espacio_abierto` con la `vista`, pero eso mide
-   * el clic en la pestaña, no que la vista llegara a montarse (se entra también
-   * por URL directa y por el redirect de la ruta heredada).
-   *
-   * `vista` es una clave del registro (`lib/space-views.ts`), cerrada y
-   * categórica — nunca un filtro. `flag` dice bajo qué régimen se pintó: con la
-   * flag encendida, o sin respuesta del backend de flags (el fail-open de
-   * `useFeatureFlag`). Sin esa segunda dimensión, «se abrió» no distinguiría
-   * uso real de uso que sólo existe porque nadie pudo apagarlo. `inactivo` no
-   * es un valor posible aquí: con la flag apagada la vista no se abre.
-   */
-  vista_experimental_abierta: { vista: string; flag: "activo" | "sin_respuesta" };
-  /**
    * Criterio guardado: el momento en que una búsqueda deja de repetirse a mano.
    *
    * Es señal de activación por derecho propio y el complemento de
    * `regla_creada`: una vista guardada dice «vuelvo a esto», una regla dice
    * «avísame de esto». Del criterio no viaja nada, solo que se guardó.
    */
-  vista_guardada: {
-    primera_vez: PrimeraVez;
-    /** F6.4 — igual que en `regla_creada`. */
-    origen?: "usuario" | "plantilla_org";
-  };
+  vista_guardada: { primera_vez: PrimeraVez };
   /**
    * F1.5 — ¿se trabaja por cuentas o sólo por expedientes? Seguir un órgano es
    * la primera acción que declara «este cliente me interesa aunque hoy no
@@ -417,13 +394,12 @@ export const PROPIEDADES_PERMITIDAS = {
   pursuit_estado_cambiado: ["estado", "motivo"],
   perfil_configurado: ["primera_vez", "nivel"],
   onboarding_ocultado: ["progreso"],
-  regla_creada: ["primera_vez", "ruido_avisado", "origen"],
+  regla_creada: ["primera_vez", "ruido_avisado"],
   asistente_usado: ["modo", "ambito", "resultado", "n_expedientes"],
   asistente_feedback: ["modo", "util"],
   export_lanzado: ["formato", "recurso"],
   busqueda_realizada: ["superficie", "con_resultados", "filtros", "tipo_resultado"],
-  vista_experimental_abierta: ["vista", "flag"],
-  vista_guardada: ["primera_vez", "origen"],
+  vista_guardada: ["primera_vez"],
   organo_seguido: ["accion"],
   etiqueta_aplicada: ["objeto"],
   simulador_usado: ["formula_tipo", "con_tarifas"],

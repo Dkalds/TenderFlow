@@ -299,6 +299,17 @@ describe("tema claro: texto sobre su propio tinte", () => {
 });
 
 /**
+ * El plazo vencido de la tarjeta del tablero (`pursuit-card.tsx`): rojo sobre su
+ * tinte del 10 % en claro. En oscuro ese tinte no llega a 4,5:1 y el chip se
+ * queda en borde y texto, que es el caso «sobre la tarjeta» de arriba.
+ */
+it("tema claro: --urgency-critical pasa 4,5:1 sobre su tinte del 10 % en la tarjeta", () => {
+  const tinta = color("claro", "urgency-critical");
+  const medido = ratioContraste(tinta, mezcla(tinta, color("claro", "card"), 0.1));
+  expect(medido, `--urgency-critical da ${medido.toFixed(2)}:1 sobre su tinte`).toBeGreaterThanOrEqual(AA_TEXTO);
+});
+
+/**
  * El gris secundario sobre la pila más densa que axe encontró en la UI: el
  * badge neutro de `StatusBadge` (`bg-muted-foreground/10 text-muted-foreground`)
  * dentro de la fila activa de una tabla (`bg-primary-selected`), sobre el fondo de

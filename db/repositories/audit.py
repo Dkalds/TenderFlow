@@ -188,7 +188,7 @@ class AuditRepository:
 
         También casa ``resource="organization:<id>"``: es como escriben los
         pesos del go/no-go (``services/go_no_go_puntuacion.py``) y la propuesta
-        de pesos aplicada (``services/pursuits.py``). Son configuración de la
+        de pesos aplicada (``services/pursuits_pesos.py``). Son configuración de la
         organización y quedaban fuera de su rastro; leer las dos formas recupera
         también lo ya persistido, que cambiar solo el escritor no arreglaría.
         """

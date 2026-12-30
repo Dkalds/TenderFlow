@@ -1,6 +1,5 @@
 """Familia **analítica**: lo que el sistema *deduce* sobre un expediente.
 
-``/explain`` (por qué el clasificador lo incluyó), ``/tech-scores`` y
 ``/tecnologias`` (qué tecnologías se le ven y con qué confianza) y
 ``/simulador`` (qué precios salen de adjudicaciones comparables). Ninguna
 devuelve datos del expediente: devuelven inferencias sobre él, y por eso
@@ -10,7 +9,6 @@ todas declaran de dónde sale el número.
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
 
 from fastapi import (
     APIRouter,
@@ -21,142 +19,16 @@ from fastapi import (
 )
 from pydantic import BaseModel
 
-from api.concurrency import run_db, run_ml
-from api.dependencias_pipeline import paquete_del_pipeline_ausente
+from api.concurrency import run_db
 from api.identidad import resolver_id_externo
 from api.routes.dual_auth import require_any_auth
-from api.routes.licitaciones._base import (
-    _get_classifier,
-    _lic_repo,
-)
+from api.routes.licitaciones._base import _lic_repo
 from db.repositories.licitaciones import TechScoreRow
-from observability.logging import get_logger
-from services.ml.senal_clasificador import estado_senal_sap
 from services.simulador_precio import SimulacionPrecio, simular_precio_de
-from shared.dto import SenalClasificadorDTO
 from shared.identity import Principal
 from shared.tender_facts import EvidenceRef
 
-if TYPE_CHECKING:
-    from services.ml.sap_classifier import ExplicacionSAP
-
-log = get_logger(__name__)
-
 router = APIRouter(tags=["licitaciones"])
-
-
-# ── /licitaciones/{id_externo}/explain ───────────────────────────────────
-
-
-class ExplainFeature(BaseModel):
-    """Término y su contribución a la clasificación (modelo lineal)."""
-
-    term: str
-    weight: float
-    contribution: float
-
-
-class ExplainPayload(BaseModel):
-    """Salida de ``TenderClassifier.explain`` (SHAP-equivalente lineal)."""
-
-    prediction: bool
-    confidence: float
-    top_features: list[ExplainFeature]
-    warning: str | None = None
-
-
-AVISO_SENAL_NO_VALIDADA = (
-    "El clasificador SAP no tiene una versión activa que haya pasado el gate: "
-    "su probabilidad no es una señal (ver `senal_clasificador`)."
-)
-
-
-class ExplainResult(BaseModel):
-    """Explicabilidad de la clasificación de una licitación."""
-
-    id_externo: str
-    tecnologia: str | None
-    explanation: ExplainPayload | None
-    warning: str | None = None
-    # D55: si `explanation.confidence` es una señal. Sin versión activa que
-    # haya pasado el gate, la explicación describe el modelo servido (para
-    # auditarlo) pero su probabilidad no sostiene ninguna decisión.
-    senal_clasificador: SenalClasificadorDTO | None = None
-
-
-@router.get(
-    "/licitaciones/{id_externo:path}/explain",
-    summary="Explicabilidad de la clasificación SAP/no-SAP",
-    responses={
-        401: {"description": "API key inválida"},
-        404: {"description": "No encontrado"},
-        503: {"description": "Modelo no disponible"},
-    },
-)
-async def explain_licitacion(
-    top_k: int = Query(5, ge=1, le=20),
-    _ctx: Principal = Depends(require_any_auth),
-    id_externo: str = Depends(resolver_id_externo),
-) -> ExplainResult:
-    """Devuelve los top-K términos que más influyen en la clasificación."""
-    result = await run_db(_lic_repo.get_text_for_ml, id_externo)
-    if result is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No encontrado.")
-
-    titulo, descripcion, tecnologia, cpv, importe, organo = result
-    text = f"{titulo} {descripcion}".strip()
-    if not text:
-        return ExplainResult(
-            id_externo=id_externo,
-            tecnologia=tecnologia,
-            explanation=None,
-            warning="Texto vacío.",
-        )
-
-    from config import settings
-
-    # Mismas señales que `precompute_ml_proba`: si no, la confianza no es su `ml_proba`.
-    organo_ml = organo if settings.ML_USE_ORGANO_FEATURE else None
-
-    def _explain() -> ExplicacionSAP:
-        clf = _get_classifier()
-        return clf.explain(text, top_k=top_k, cpv=cpv, importe=importe, organo=organo_ml)
-
-    try:
-        explanation = await run_ml(_explain)
-    except FileNotFoundError:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Modelo no disponible. Entrena el clasificador primero.",
-        ) from None
-    except Exception as exc:
-        # C3.1: la imagen de la API no instala scikit-learn, y el clasificador
-        # es un pipeline de sklearn serializado. Es un estado conocido del
-        # despliegue, no un fallo: 503 y no 500. El destino de esta ruta está
-        # en docs/rfc/2026-09-18-rfc-explain-fuera-del-proceso-api.md.
-        if paquete := paquete_del_pipeline_ausente(exc):
-            log.info("explain_sin_ml_en_imagen", id_externo=id_externo, paquete=paquete)
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="La explicación del clasificador no está disponible en este despliegue.",
-            ) from None
-        log.warning("explain_failed", id_externo=id_externo, error=str(exc))
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Error generando explicación.",
-        ) from exc
-
-    estado = await run_db(estado_senal_sap)
-    senal = SenalClasificadorDTO(
-        validada=estado.validada, motivo=estado.motivo, version=estado.version
-    )
-    return ExplainResult(
-        id_externo=id_externo,
-        tecnologia=tecnologia,
-        explanation=ExplainPayload.model_validate(explanation),
-        warning=None if senal.validada else AVISO_SENAL_NO_VALIDADA,
-        senal_clasificador=senal,
-    )
 
 
 @router.get(
@@ -205,43 +77,6 @@ async def get_simulador_precio(
         baja_referencia=baja_referencia,
         baja_media=baja_media,
     )
-
-
-class TechScore(BaseModel):
-    """Score de una tecnología para la licitación (clasificador multi-label)."""
-
-    tecnologia: str
-    probabilidad: float
-    threshold_aplicado: float | None
-    computed_at: str | None
-
-
-class TechScoresResult(BaseModel):
-    id_externo: str
-    scores: list[TechScore]
-
-
-@router.get(
-    "/licitaciones/{id_externo:path}/tech-scores",
-    summary="Scores multi-tecnología del clasificador (ML_TECH)",
-    responses={
-        401: {"description": "API key inválida"},
-        404: {"description": "No encontrado o sin scores"},
-    },
-)
-async def get_tech_scores(
-    _ctx: Principal = Depends(require_any_auth),
-    id_externo: str = Depends(resolver_id_externo),
-) -> TechScoresResult:
-    """Devuelve los scores por tecnología desde ``licitacion_tecnologia_score``.
-
-    Cada item incluye ``tecnologia``, ``probabilidad``, ``threshold_aplicado`` y
-    ``computed_at``. Lista vacía si la licitación aún no ha sido puntuada por
-    el clasificador multi-label (p. ej., ``ML_TECH_ENABLED=False`` o el job
-    ``precompute_ml_tecnologias`` no se ha ejecutado todavía).
-    """
-    scores = await run_db(_lic_repo.tech_scores_for, id_externo)
-    return TechScoresResult(id_externo=id_externo, scores=[TechScore(**score) for score in scores])
 
 
 # ── /licitaciones/{id_externo}/tecnologias ────────────────────────────────

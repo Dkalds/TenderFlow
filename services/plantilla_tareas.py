@@ -19,8 +19,7 @@ Dónde vive
 ----------
 En ``plantillas_organizacion`` con ``tipo='tareas'`` (v106): la columna es
 texto libre y ``contenido_json`` guarda la definición entera, así que no hace
-falta migración. ``services.cuentas.aplicar_plantillas`` (F6.4) ignora este
-tipo: no se copia a un miembro, se instancia en una oportunidad.
+falta migración.
 
 Sin ``origen`` en la tarea
 --------------------------

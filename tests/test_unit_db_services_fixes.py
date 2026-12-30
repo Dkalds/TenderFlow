@@ -11,7 +11,7 @@ import pytest
 
 from services import jobs
 from services import memoria_organizacion as memoria
-from services import pursuits as pursuits_svc
+from services import pursuits_reglas as pursuits_svc
 from services.contract_events import _classify
 
 # ── marcar_agotado ──────────────────────────────────────────────────────────

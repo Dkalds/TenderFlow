@@ -244,5 +244,5 @@ def test_ask_devuelve_429_con_presupuesto_agotado(client, auth, monkeypatch):
 
 def test_ask_en_monitor_no_corta(client, auth, monkeypatch):
     _agotado(monkeypatch, "monitor")
-    monkeypatch.setattr("api.routes.ask._retrieve_docs", lambda *_a, **_k: [])
+    monkeypatch.setattr("api.routes._ask_contexto._retrieve_docs", lambda *_a, **_k: [])
     assert _preguntar(client, auth).status_code == 200  # instrumenta pero no corta

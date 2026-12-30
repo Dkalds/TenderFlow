@@ -1,4 +1,4 @@
-"""``predict``, ``predict_proba`` y ``explain`` tienen que dar la misma probabilidad.
+"""``predict`` y ``predict_proba`` tienen que dar la misma probabilidad.
 
 El modelo se entrena con los tokens estructurales que inyecta ``_augment_text``.
 Si un camino los omite, la cola de etiquetado se ordena sin las señales más
@@ -12,7 +12,6 @@ import itertools
 import pandas as pd
 import pytest
 
-from services.ml.classifier_pipeline import _augment_text
 from services.ml.sap_classifier import SAPClassifier
 
 _SAP = "Implantacion de SAP S/4HANA modulo financiero"
@@ -59,27 +58,11 @@ _ERP = "Servicio de soporte del ERP corporativo"
     ],
     ids=["erp", "sillas", "hana"],
 )
-def test_los_tres_caminos_dan_la_misma_probabilidad(clasificador, texto, cpv, importe) -> None:
-    es_sap, proba = clasificador.predict(texto, cpv=cpv, importe=importe)
+def test_los_dos_caminos_dan_la_misma_probabilidad(clasificador, texto, cpv, importe) -> None:
+    _es_sap, proba = clasificador.predict(texto, cpv=cpv, importe=importe)
     matriz = clasificador.predict_proba([texto], cpvs=[cpv], importes=[importe])
-    explicacion = clasificador.explain(texto, cpv=cpv, importe=importe)
 
     assert matriz[0][1] == pytest.approx(proba, abs=1e-9)
-    assert explicacion["confidence"] == pytest.approx(proba, abs=1e-9)
-    assert explicacion["prediction"] is es_sap
-
-
-def test_explain_contribuye_sobre_las_features_escaladas(clasificador) -> None:
-    """La contribución es lo que entra al clasificador: tras el ``MaxAbsScaler``."""
-    extras = {"cpv": "72000000", "importe": 500_000.0}
-    top = clasificador.explain(_ERP, **extras, top_k=20)["top_features"]
-    nombres = list(clasificador.pipeline.named_steps["features"].get_feature_names_out())
-    escaladas = clasificador.pipeline[:-1].transform([_augment_text(_ERP, **extras)])
-    for f in top:
-        valor = escaladas[0, nombres.index(f["term"])]
-        assert f["contribution"] == pytest.approx(valor * f["weight"], abs=1e-9)
-    # Los tokens estructurales llegan a la explicación.
-    assert any("cpv_ti" in f["term"] for f in top)
 
 
 def test_los_tokens_estructurales_cambian_la_probabilidad(clasificador) -> None:

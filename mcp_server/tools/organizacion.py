@@ -36,7 +36,8 @@ from mcp_server.tools.dominio import (
     ficha_licitacion,
 )
 from services.cartera import cartera_de_usuario
-from services.pursuits import PursuitNotFoundError, get_agenda, get_pursuit, list_pursuits
+from services.pursuits import PursuitNotFoundError, get_pursuit, list_pursuits
+from services.pursuits_agenda_montaje import get_agenda
 from shared.dto import PursuitStatus, PursuitSummary
 
 P = ParamSpec("P")

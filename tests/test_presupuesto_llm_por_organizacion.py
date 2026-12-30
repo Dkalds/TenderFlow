@@ -107,19 +107,7 @@ def test_quien_no_es_del_equipo_no_puede_gastar_a_su_cuenta(equipo: dict[str, An
     assert resp.status_code == 403
 
 
-@pytest.mark.parametrize(
-    ("ruta", "objetivo"),
-    [
-        (
-            "/api/v1/licitaciones/EXP-C29/ficha-pliego/extract",
-            "services.rag.fact_sheet.extract_fact_sheet_on_demand",
-        ),
-        ("/api/v1/licitaciones/EXP-C29/guion", "api.routes.licitaciones.pliegos.generar_guion"),
-    ],
-)
-def test_las_rutas_de_pliegos_atribuyen_el_gasto_a_la_organizacion(
-    equipo: dict[str, Any], ruta: str, objetivo: str
-) -> None:
+def test_el_guion_atribuye_el_gasto_a_la_organizacion(equipo: dict[str, Any]) -> None:
     """Aquí el gasto se apunta dentro del servicio, con la organización del contexto."""
     from llm.budget import _current_org
 
@@ -129,17 +117,34 @@ def test_las_rutas_de_pliegos_atribuyen_el_gasto_a_la_organizacion(
         vista.append(_current_org.get())
         raise ValueError("sin pliegos")
 
-    with patch(objetivo, side_effect=_captura):
-        _cliente(equipo["miembro"]).post(ruta, params={"organization_id": equipo["org_id"]})
+    with patch("api.routes.licitaciones.pliegos.generar_guion", side_effect=_captura):
+        _cliente(equipo["miembro"]).post(
+            "/api/v1/licitaciones/EXP-C29/guion", params={"organization_id": equipo["org_id"]}
+        )
     assert vista == [str(equipo["org_id"])]
 
 
-def test_un_viewer_no_lanza_la_extraccion_sincrona(equipo: dict[str, Any]) -> None:
-    """Mismo permiso que ``…/extract-async``: extraer sobrescribe la ficha."""
-    with patch("services.rag.fact_sheet.extract_fact_sheet_on_demand") as extraer:
-        resp = _cliente(equipo["lector"]).post(
-            "/api/v1/licitaciones/EXP-C29/ficha-pliego/extract",
-            params={"organization_id": equipo["org_id"]},
+def _pedir_extraccion(clave: str, org_id: int) -> tuple[int, Any]:
+    with (
+        patch("api.routes.licitaciones.pliegos._lic_repo.exists", return_value=True),
+        patch("services.jobs.enqueue", return_value=1) as encolar,
+    ):
+        resp = _cliente(clave).post(
+            "/api/v1/licitaciones/EXP-C29/ficha-pliego/extract-async",
+            params={"organization_id": org_id},
         )
-    assert resp.status_code == 403
-    extraer.assert_not_called()
+    return resp.status_code, encolar
+
+
+def test_la_extraccion_se_encola_a_cuenta_de_la_organizacion(equipo: dict[str, Any]) -> None:
+    """El worker cobra al ``organization_id`` del job (``ejecutar_ficha_pliego``)."""
+    estado, encolar = _pedir_extraccion(equipo["miembro"], equipo["org_id"])
+    assert estado == 202
+    assert encolar.call_args.kwargs["organization_id"] == equipo["org_id"]
+
+
+def test_un_viewer_no_lanza_la_extraccion(equipo: dict[str, Any]) -> None:
+    """Extraer sobrescribe la ficha vigente."""
+    estado, encolar = _pedir_extraccion(equipo["lector"], equipo["org_id"])
+    assert estado == 403
+    encolar.assert_not_called()

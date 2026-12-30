@@ -8,11 +8,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from pydantic import ValidationError
 
-from api.routes.ask import (
-    AskRequest,
-    _prepare_ask_context,
-    _presupuesto_por_expediente,
-)
+from api.routes._ask_contexto import _prepare_ask_context, _presupuesto_por_expediente
+from api.routes._ask_schemas import AskRequest
 from llm.prompts import (
     build_context_block,
     build_system_prompt,
@@ -94,7 +91,7 @@ def _preparar(ids: list[str], existen: str, truncado: str = "") -> tuple[Any, Ma
 
     with (
         patch("services.rag.context.build_licitacion_context", side_effect=_build) as build,
-        patch("api.routes.ask._retrieve_docs", return_value=[]),
+        patch("api.routes._ask_contexto._retrieve_docs", return_value=[]),
     ):
         return _prepare_ask_context(AskRequest(question="¿plazo?", ids_externos=ids)), build
 

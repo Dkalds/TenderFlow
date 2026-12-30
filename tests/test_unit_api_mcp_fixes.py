@@ -18,6 +18,8 @@ from mcp.server.auth.provider import AccessToken
 from mcp.server.mcpserver.utilities.func_metadata import func_metadata
 from mcp.types import TextContent
 
+import api.routes._exports_calendario as calendario
+import api.routes._exports_tablero as tablero
 import api.routes.exports as exports
 import services.exports as svc_exports
 from api.auth import AuthContext
@@ -73,7 +75,7 @@ def test_el_export_de_oportunidades_es_de_la_organizacion_pedida(
 ) -> None:
     render = MagicMock(return_value=(b"id\n1\n", "text/csv; charset=utf-8", 1))
     monkeypatch.setattr(svc_exports, "render_pursuits_export", render)
-    monkeypatch.setattr(exports, "log_event", MagicMock())
+    monkeypatch.setattr(tablero, "log_event", MagicMock())
 
     assert _descargar(recurso="pursuits", organization_id=42).status_code == 200
     assert render.call_args.args == (7,)
@@ -131,9 +133,9 @@ def test_el_calendario_tiene_techo_y_al_llenarse_no_lee_los_favoritos(
         for i in range(10)
     ]
     favoritos = MagicMock(return_value=[])
-    monkeypatch.setattr(exports._repo_watchlist, "calendar_items", favoritos)
+    monkeypatch.setattr(calendario._repo_watchlist, "calendar_items", favoritos)
     with patch("db.repositories.pursuits.PursuitRepository.calendar_rows", return_value=pursuits):
-        assert len(exports._eventos_calendario(1, 2, max_events=5)) == 5
+        assert len(calendario._eventos_calendario(1, 2, max_events=5)) == 5
     favoritos.assert_not_called()
 
 
@@ -160,16 +162,16 @@ def test_el_ics_se_construye_fuera_del_event_loop_y_sin_releer_al_dueno(
     lectura: list[int] = []
     ics: list[int] = []
     ctx = _clave_con_dueno("exports:read", "pursuits:read")
-    monkeypatch.setattr(exports, "validate_api_key_credential", AsyncMock(return_value=ctx))
-    monkeypatch.setattr(exports, "_organizacion_del_calendario", AsyncMock(return_value=1))
+    monkeypatch.setattr(calendario, "validate_api_key_credential", AsyncMock(return_value=ctx))
+    monkeypatch.setattr(calendario, "_organizacion_del_calendario", AsyncMock(return_value=1))
     monkeypatch.setattr(
-        exports, "_eventos_calendario", _espia(lectura, lambda _uid, _oid: [evento])
+        calendario, "_eventos_calendario", _espia(lectura, lambda _uid, _oid: [evento])
     )
-    monkeypatch.setattr(exports, "_generate_ics", _espia(ics, exports._generate_ics))
+    monkeypatch.setattr(calendario, "_generate_ics", _espia(ics, calendario._generate_ics))
 
     with patch("db.users.get_user_by_id") as releer_dueno:
         resp = asyncio.run(
-            exports.calendario_ics(
+            calendario.calendario_ics(
                 api_key_raw="k-valid", u=None, t=None, background_tasks=BackgroundTasks()
             )
         )

@@ -16,7 +16,7 @@ from unittest.mock import MagicMock
 import pytest
 
 import services.analytics.forecast_svc as f_mod
-from api.routes.analytics import forecast_volume_endpoint
+from api.routes._analytics_forecast import forecast_volume_endpoint
 from services.analytics.forecast_svc import ForecastFilters, get_forecast_volume
 
 

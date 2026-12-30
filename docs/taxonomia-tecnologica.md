@@ -254,29 +254,12 @@ cuando no queda ninguna, `precompute_ml_tecnologias(force=True)` +
 `merge_doc_signals`).
 `tecnologia` solo se reescribe al reingerir.
 
-## Familias (2026-10)
+## Módulos SAP
 
-Mercado › Proyectos y módulos agrupa lo licitado por **familias**: las
-categorías de arriba, en su orden (`FAMILIAS_TECNOLOGICAS`), cada una con los
-fabricantes de su línea (`FAMILIA_DE_FABRICANTE` en `config/keywords.py`). Un
-fabricante entra en una familia solo si su columna «Motivo» le da **una**
-línea de producto; los que venden en varias no se reparten por intuición:
-
-| Familia | Fabricantes que cuentan en ella |
-|---|---|
-| ERP | SAP, Unit4, Sage, Infor |
-| CRM | Salesforce |
-| RRHH y nómina | Workday, Meta4 |
-| Gestión documental | OpenText |
-| Las demás | ninguno: solo su categoría |
-
-Oracle (base de datos y ERP), Microsoft (Dynamics, Azure y 365), IBM,
-ServiceNow (plataforma de ITSM) y Sopra (RRHH, banca e integración) no cuentan
-en ninguna familia, y la vista lo dice. Los módulos SAP (S/4HANA, FI, Ariba…)
-son el desglose de ERP: se buscan solo en lo etiquetado como SAP. Si un
-fabricante nuevo entra en la taxonomía, decidir su familia (o ninguna) es parte
-de añadirlo; `tests/test_analytics_proyectos_familias.py` exige que cada
-fabricante esté en una familia o en la lista de transversales.
+Mercado › Tecnologías cierra con los módulos SAP (S/4HANA, FI, Ariba…). Se
+buscan en el título y solo en lo etiquetado como SAP: «financiero» es keyword de
+SAP FI y casaría con cualquier asesoramiento financiero. Una licitación que
+nombra dos módulos cuenta en los dos.
 
 ## Efectos de cambiar la semilla
 

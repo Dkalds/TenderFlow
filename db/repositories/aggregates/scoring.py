@@ -17,6 +17,8 @@ from db.repositories.tecnologia_pliego import SENTINELS
 from db.sql_fragments import (
     TECHNOLOGY_OBSERVED_SQL,
     columna_nucleo_sql,
+    exclude_duplicados_presentacion_sql,
+    exclude_duplicados_sql,
     fecha_valida_sql,
     importe_select_sql,
     importe_sql,
@@ -177,14 +179,15 @@ class ScoringMixin:
         calculada sobre un puñado de filas. No lo llames directamente desde el
         scoring; el llamante es ``services.analytics.scoring_signals``.
 
-        Sin más filtro que quitar los importes a 0, que son «no informado».
-        ``percentile_cont`` interpola linealmente, igual que ``Series.quantile``
-        por defecto.
+        Sin más filtro que quitar los importes a 0, que son «no informado», y
+        las republicaciones. ``percentile_cont`` interpola linealmente, igual
+        que ``Series.quantile`` por defecto.
         """
         sql = (
             "SELECT percentile_cont(0.10) WITHIN GROUP (ORDER BY importe), "
             "       percentile_cont(0.90) WITHIN GROUP (ORDER BY importe) "
-            "FROM licitaciones WHERE importe > 0"
+            "FROM licitaciones WHERE importe > 0 "
+            f"AND {exclude_duplicados_presentacion_sql('id_externo')}"
         )
         with connect_read() as c:
             row = c.execute(sql).fetchone()
@@ -200,10 +203,11 @@ class ScoringMixin:
     ) -> tuple[float, float, int]:
         """(P10, P90, nº de importes) sobre el universo puntuable.
 
-        El predicado es **el mismo** que el de ``scoring_candidates``: si uno
-        cambia, el otro también. Solo se añade ``importe > 0``: un 0 es «no
-        informado» y puntúa neutral, así que no describe el mercado. La dimensión ``importe`` del score normaliza
-        una oportunidad contra la distribución de este resultado, así que la
+        El predicado es **el mismo** que el de ``scoring_candidates``, también
+        sin las republicaciones (ADR-026 D23): si uno cambia, el otro también.
+        Solo se añade ``importe > 0``: un 0 es «no informado» y puntúa neutral,
+        así que no describe el mercado. La dimensión ``importe`` del score
+        normaliza una oportunidad contra la distribución de este resultado, así que la
         población de referencia tiene que ser aquella en la que esa oportunidad
         compite —el mercado abierto de hoy—, no la tabla entera: de sus
         1.640.915 filas (medido 2026-08-11) el 91% son avisos agregados de PSCP
@@ -228,7 +232,7 @@ class ScoringMixin:
             "FROM licitaciones "
             f"WHERE {abierta} "
             f"  AND {guard} AND {fecha_limite} >= %s "
-            f"  AND {importe} > 0"
+            f"  AND {importe} > 0 AND {exclude_duplicados_presentacion_sql('id_externo')}"
         )
         with connect_read() as c:
             row = c.execute(sql, [*cerrados, hoy_iso]).fetchone()
@@ -240,11 +244,13 @@ class ScoringMixin:
     # sub-select y no como join directo contra ``adjudicaciones`` porque una
     # licitación multi-lote tiene una adjudicación por lote: sin colapsarlas
     # antes, sus ofertas pesarían una vez por lote en la media del segmento.
+    # Es métrica (ADR-026 D23): solo salen los duplicados ``confirmed``.
     _COMPETENCIA_SUB = (
         "SELECT a.licitacion_id, MAX(a.n_ofertas_recibidas) AS max_ofertas "
         "FROM adjudicaciones a "
         "WHERE a.n_ofertas_recibidas IS NOT NULL "
         "  AND a.fecha_adjudicacion >= %s "
+        f" AND {exclude_duplicados_sql('a.licitacion_id')} "
         "GROUP BY a.licitacion_id"
     )
 
@@ -361,7 +367,7 @@ class ScoringMixin:
         ``overview_para_hoy``: el corte queda fijado por el llamante y los
         tests no dependen del reloj.
 
-        El predicado de estado + plazo está replicado en
+        El predicado de estado + plazo + republicaciones está replicado en
         ``importe_percentiles_universo``, que calcula la distribución de
         referencia de la dimensión ``importe``: si cambia aquí, cambia allí.
         """
@@ -469,30 +475,3 @@ class ScoringMixin:
             for r in rows
             if r["licitacion_id"] is not None and r["fuerza"] is not None
         }
-
-    def pipeline_window(
-        self,
-        filters: LicitacionesFilters,
-        *,
-        hoy_iso: str,
-        hasta_iso: str,
-        limite: int,
-    ) -> list[dict[str, Any]]:
-        """Licitaciones con fecha_limite en (hoy, hoy+dias] — la ventana del pipeline.
-
-        Como mucho ``limite`` filas, las de plazo más próximo (ADR-026, camino
-        2): el scoring de la ventana es Python, así que no hay agregado SQL que
-        la sustituya. Quien llama pide una fila de más para saber si cortó y lo
-        declara en la respuesta. El corte no depende del desempate —quien llama
-        saca entero el plazo que parte el tope—; ``id_externo`` solo fija el
-        orden de los empates en lo que se devuelve.
-        """
-        where, params = _build_where(filters, presentacion=True)
-        guard = iso_guard("fecha_limite")
-        sql = (
-            f"SELECT {self._SCORING_COLS} FROM licitaciones "
-            f"WHERE {where} AND {guard} AND fecha_limite > %s AND fecha_limite < %s "
-            "ORDER BY fecha_limite, id_externo LIMIT %s"
-        )
-        with connect_read() as c:
-            return rows_to_dicts(c.execute(sql, [*params, hoy_iso, hasta_iso, limite]))

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowRight, CircleAlert, RotateCcw, type LucideIcon } from "lucide-react";
-import { cn, EMPTY, formatPercent } from "@/lib/utils";
+import { cn, EMPTY } from "@/lib/utils";
 import { detalleTecnico, getErrorMessage } from "@/lib/query-feedback";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -248,7 +248,6 @@ export function StatCell({
   value,
   hint,
   grafico,
-  trend,
   badge,
   loading,
   href,
@@ -264,7 +263,6 @@ export function StatCell({
    * no un segundo dato; mientras carga no se pinta.
    */
   grafico?: React.ReactNode;
-  trend?: number;
   badge?: React.ReactNode;
   loading?: boolean;
   /**
@@ -278,7 +276,6 @@ export function StatCell({
   tono?: "success" | "destructive" | "warning";
   className?: string;
 }) {
-  const up = (trend ?? 0) >= 0;
   const body = (
     <>
       {/* En móvil el rótulo y la pista se parten en líneas en vez de cortarse:
@@ -292,17 +289,6 @@ export function StatCell({
       ) : (
         <div className="flex min-w-0 items-baseline gap-2">
           <span className={cn("tf-tnum text-tf-title truncate font-semibold", tono && TEXTO_TONO[tono])}>{value}</span>
-          {trend != null && (
-            <span
-              className={cn("tf-tnum text-tf-meta flex-none font-medium", up ? "text-success" : "text-destructive")}
-            >
-              {/* `formatPercent` y no `toFixed`: éste emite siempre el punto
-                  decimal, y la tira sacaba «+768.9%» pegado a un «93,1%» del
-                  panel de al lado. */}
-              {up ? "+" : ""}
-              {formatPercent(trend)}
-            </span>
-          )}
         </div>
       )}
       {grafico != null && !loading && <div className="mt-2">{grafico}</div>}

@@ -16,7 +16,7 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 
-import api.routes.exports as exports_mod
+import api.routes._exports_tablero as exports_mod
 import services.exports_crm as svc
 from api.app import app
 from api.routes.dual_auth import require_any_auth

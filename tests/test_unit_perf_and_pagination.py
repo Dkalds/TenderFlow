@@ -373,7 +373,7 @@ def test_list_matches_batch_deduplica_predicados_y_feed_declara_truncado(
 def test_agenda_senales_deduplica_reglas_con_mismo_predicado(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import services.pursuits as pursuits_svc
+    import services.pursuits_agenda_montaje as pursuits_svc
     from services.watchlist_rules import WatchlistRule
 
     consultas: list[object] = []

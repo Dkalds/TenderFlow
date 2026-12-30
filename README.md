@@ -349,7 +349,7 @@ Para cambios en `web/`:
 ```bash
 make web-lint           # bun lint, con las reglas de web/oxlint.config.ts
 make web-typecheck      # bun check
-make web-test           # bun test --parallel
+make web-test           # bun test --parallel --isolate=modules
 make web-test-coverage  # Vitest con los umbrales de cobertura que aplica CI
 make web-test-e2e       # Playwright
 ```
@@ -368,7 +368,9 @@ Docker + Trivy; drift de codegen; compatibilidad del contrato API; y el frontend
 (typecheck, lint, tests, build y E2E de Playwright contra un backend real).
 `security.yml` no corre en cada PR: lo hace cada lunes (05:00 UTC) y a demanda, y
 añade Semgrep, detect-secrets, el barrido semanal con subida de SARIF y un aviso
-por email si falla. `secretos.yml` mide a diario la edad de los secretos.
+por email si falla. `secretos.yml` mide a diario la edad de los secretos. Qué
+workflow corre en PR, programado o a mano está en el mapa de
+[docs/STATUS.md](docs/STATUS.md).
 
 Cómo se trabaja en el repo (instrucciones para personas y agentes) en
 [CONTRIBUTING.md](CONTRIBUTING.md) y [AGENTS.md](AGENTS.md).

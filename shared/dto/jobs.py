@@ -12,8 +12,8 @@ from shared.dto.primitivas import PgDateTime
 #
 # Los dos modelos de abajo cumplen el criterio de compartición del docstring:
 # los publican tres rutas de ficheros distintos —``GET /jobs/{id}``
-# (``api/routes/jobs.py``), el 202 de ``…/ficha-pliego/extract-async`` y el de
-# ``…/embeddings-async`` (``api/routes/licitaciones.py``) y el 202 de
+# (``api/routes/jobs.py``), el 202 de ``…/ficha-pliego/extract-async``
+# (``api/routes/licitaciones/pliegos.py``) y el 202 de
 # ``GET /exports/download`` (``api/routes/exports.py``)—, así que dejarlos en
 # una de ellas obligaría a las otras dos a importarla.
 
@@ -35,16 +35,13 @@ class JobResultado(BaseModel):
     bytes: int | None = None
     #: ``export_pdf``: ruta con la que descargarlo mientras siga en caché.
     descarga: str | None = None
-    #: ``ficha_pliego`` y ``embeddings_expediente``: expediente afectado.
+    #: ``ficha_pliego``: expediente afectado.
     licitacion_id: str | None = None
     #: ``ficha_pliego``: estado en que quedó la fila de ``tender_fact_sheets``.
     estado_ficha: str | None = None
     #: ``ficha_pliego``: hechos y citas validadas de la ficha.
     campos: int | None = None
     citas: int | None = None
-    #: ``embeddings_expediente``: documentos procesados y chunks escritos.
-    documentos: int | None = None
-    chunks: int | None = None
 
 
 class JobEstadoDTO(BaseModel):

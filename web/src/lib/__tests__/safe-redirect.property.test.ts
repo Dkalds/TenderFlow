@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { safeRedirectPath } from "../safe-redirect";
 import { comprobar, textoUnicode } from "@/test/propiedades";
@@ -64,8 +64,8 @@ const CANDIDATA = fc.oneof(
 );
 
 describe("safeRedirectPath · con cualquier texto", () => {
-  it("el destino nunca sale de la aplicación", () => {
-    comprobar(
+  it("el destino nunca sale de la aplicación", async () => {
+    await comprobar(
       fc.property(CANDIDATA, fc.constantFrom(...ORIGENES), (candidata, origen) => {
         const destino = safeRedirectPath(candidata);
 
@@ -80,8 +80,8 @@ describe("safeRedirectPath · con cualquier texto", () => {
     );
   });
 
-  it("sanear dos veces es lo mismo que sanear una", () => {
-    comprobar(
+  it("sanear dos veces es lo mismo que sanear una", async () => {
+    await comprobar(
       fc.property(CANDIDATA, (candidata) => {
         const destino = safeRedirectPath(candidata);
         expect(safeRedirectPath(destino)).toBe(destino);
@@ -90,10 +90,10 @@ describe("safeRedirectPath · con cualquier texto", () => {
     );
   });
 
-  it("una ruta interna corriente pasa sin que le cambie nada", () => {
+  it("una ruta interna corriente pasa sin que le cambie nada", async () => {
     const segmento = fc.stringMatching(/^[a-z0-9][a-z0-9-]{0,11}$/);
     const par = fc.tuple(fc.stringMatching(/^[a-z_]{1,10}$/), fc.stringMatching(/^[A-Za-z0-9-]{0,10}$/));
-    comprobar(
+    await comprobar(
       fc.property(
         fc.array(segmento, { minLength: 1, maxLength: 4 }),
         fc.array(par, { maxLength: 3 }),

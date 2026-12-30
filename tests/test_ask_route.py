@@ -13,7 +13,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.app import app
-from api.routes.ask import _RecuperacionFallida, _stream_sse
+from api.routes._ask_contexto import _RecuperacionFallida
+from api.routes._ask_sse import _stream_sse
 from config import settings
 from llm.budget import LLMBudgetExceeded
 from llm.client import stream_llm_response
@@ -23,6 +24,7 @@ from tests.claves import clave_de_prueba
 _ASK = "/api/v1/ask"
 _RESUMEN = "/api/v1/licitaciones/EXP-1/resumen"
 _PREGUNTA = "¿Cuántas licitaciones de SAP hay?"
+_RETRIEVE = "api.routes._ask_contexto._retrieve_docs"
 
 
 @pytest.fixture(autouse=True)
@@ -108,7 +110,7 @@ def _fake_ctx(**cambios: Any) -> dict[str, Any]:
 def _preguntar(client, llm: _LLM, docs: list[dict[str, Any]] | None = None, **body: Any):
     """``POST /ask`` con el retrieval y el proveedor sustituidos."""
     with (
-        patch("api.routes.ask._retrieve_docs", return_value=[_DOC] if docs is None else docs),
+        patch(_RETRIEVE, return_value=[_DOC] if docs is None else docs),
         patch("llm.client.stream_llm_response", llm),
     ):
         resp = client.post(_ASK, json={"question": _PREGUNTA, **body})
@@ -177,7 +179,7 @@ class TestValidacion:
 
     @pytest.mark.parametrize("ruta", [_ASK, _RESUMEN])
     def test_modelo_desconocido_es_400(self, ask_client, ruta):
-        with patch("api.routes.ask._retrieve_docs", return_value=[]):
+        with patch(_RETRIEVE, return_value=[]):
             resp = ask_client.post(ruta, json={"question": _PREGUNTA, "model": "modelo-raro-xyz"})
         assert resp.status_code == 400
 
@@ -246,7 +248,7 @@ class TestAskStreaming:
         ],
     )
     def test_los_filtros_llegan_al_retrieval(self, ask_client, enviado, recibido):
-        with patch("api.routes.ask._retrieve_docs", return_value=[]) as retrieve:
+        with patch(_RETRIEVE, return_value=[]) as retrieve:
             resp = ask_client.post(_ASK, json={"question": _PREGUNTA, **enviado})
 
         assert resp.status_code == 200
@@ -302,7 +304,7 @@ class TestAskStreaming:
     def test_ask_meta_declara_que_la_busqueda_fallo(self, ask_client):
         """Una caída no se presenta como «el corpus no cubre la pregunta», ni se cachea."""
         with (
-            patch("api.routes.ask._retrieve_docs", side_effect=_RecuperacionFallida),
+            patch(_RETRIEVE, side_effect=_RecuperacionFallida),
             patch("llm.client.stream_llm_response", _LLM("ok")),
             patch("shared.cache.aget_cache") as aget_cache,
         ):
@@ -320,7 +322,7 @@ class TestAskSobreUnaLicitacion:
         llm = _LLM("ok")
         with (
             patch("services.rag.context.build_licitacion_context", return_value=_fake_ctx()),
-            patch("api.routes.ask._retrieve_docs") as retrieve,
+            patch(_RETRIEVE) as retrieve,
             patch("llm.client.stream_llm_response", llm),
         ):
             resp = ask_client.post(_ASK, json={"question": _PREGUNTA, "id_externo": "EXP-1"})

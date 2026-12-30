@@ -185,3 +185,9 @@ el cortacircuitos `render_api_full_table_loads_blocked` y su métrica/alerta
 (`analytics_degraded_responses_total` / `AnalyticsDegradedServing`). Un
 tripwire en `tests/test_api_startup.py` impide que los loaders full-table
 vuelvan por la puerta de atrás.
+
+## Addendum 2026-12-28 — sale `clusters.py`
+
+`GET /analytics/clusters` se retiró con su servicio y la proyección
+`clustering_universe`. De los dos casos con cómputo fuera de SQL que anticipaba
+este ADR queda el forecast.

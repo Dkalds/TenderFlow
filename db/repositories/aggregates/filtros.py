@@ -290,7 +290,7 @@ _build_where = build_licitaciones_where
 class _AgregadosBase:
     """Lo que comparten varias familias de :class:`AggregateRepository`.
 
-    Hoy, la guarda de tecnología: la usan Tecnologías y Proyectos.
+    Hoy, la guarda de tecnología, que usa Tecnologías.
     """
 
     # Todas las consultas que explotan el CSV de ``tecnologia`` llevan

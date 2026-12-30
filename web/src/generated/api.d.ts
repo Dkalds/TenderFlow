@@ -469,26 +469,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/analytics/clusters": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Clusters
-         * @description Semantic clustering of tenders (KMeans over TF-IDF) with keyword labels.
-         */
-        get: operations["clusters_api_v1_analytics_clusters_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/analytics/compare-periods": {
         parameters: {
             query?: never;
@@ -698,46 +678,6 @@ export interface paths {
          *     KPIs y la tabla.
          */
         get: operations["overview_api_v1_analytics_overview_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/analytics/pipeline": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Pipeline
-         * @description Upcoming deadlines and urgency alerts.
-         */
-        get: operations["pipeline_api_v1_analytics_pipeline_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/analytics/proyectos-modulos": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Proyectos Modulos
-         * @description Familias tecnológicas, módulos SAP como desglose de ERP, tipos de contrato y CPV.
-         */
-        get: operations["proyectos_modulos_api_v1_analytics_proyectos_modulos_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3131,52 +3071,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/licitaciones/{id_externo}/embeddings-async": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Encolar el cálculo de embeddings de los pliegos del expediente
-         * @description Calcula los embeddings de los pliegos de ESTE expediente, ya.
-         *
-         *     El cron nocturno (``documentos_embeddings``) drena la cola global por lotes
-         *     de 50, así que un expediente recién ingerido puede tardar días en tener
-         *     chunks — y sin chunks el RAG del resumen y la búsqueda dentro del pliego no
-         *     tienen de dónde leer. Esta ruta adelanta el del expediente que alguien está
-         *     mirando. Idempotente: si ya hay uno en cola devuelve el mismo ``job_id``.
-         */
-        post: operations["enqueue_expediente_embeddings_api_v1_licitaciones__id_externo__embeddings_async_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/licitaciones/{id_externo}/explain": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Explicabilidad de la clasificación SAP/no-SAP
-         * @description Devuelve los top-K términos que más influyen en la clasificación.
-         */
-        get: operations["explain_licitacion_api_v1_licitaciones__id_externo__explain_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/licitaciones/{id_externo}/ficha-pliego": {
         parameters: {
             query?: never;
@@ -3228,29 +3122,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/licitaciones/{id_externo}/ficha-pliego/extract": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Extraer o reprocesar la ficha estructurada
-         * @description Reextracción explícita; descarga bajo demanda los pliegos que aún
-         *     estén pendientes (el cron nocturno drena el backlog global por lotes y
-         *     esta licitación puede no haber tocado turno) y valida toda cita antes de
-         *     persistirla.
-         */
-        post: operations["extract_tender_fact_sheet_api_v1_licitaciones__id_externo__ficha_pliego_extract_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/licitaciones/{id_externo}/ficha-pliego/extract-async": {
         parameters: {
             query?: never;
@@ -3262,10 +3133,10 @@ export interface paths {
         put?: never;
         /**
          * Encolar la extracción de la ficha
-         * @description Variante asíncrona de ``…/ficha-pliego/extract`` para la UI.
+         * @description Encola la extracción o reextracción de la ficha.
          *
-         *     El camino síncrono descarga hasta 8 PDFs y llama al LLM dentro de la
-         *     request — minutos de spinner con la conexión abierta. Aquí la request
+         *     Extraer descarga hasta 8 PDFs y llama al LLM: dentro de la request serían
+         *     minutos de spinner con la conexión abierta. Aquí la request
          *     devuelve 202 al instante con el ``job_id`` del trabajo encolado; el cliente
          *     sondea ``…/ficha-pliego/estado`` (o ``GET /jobs/{job_id}`` para el detalle)
          *     y relee la ficha al terminar. Idempotente: con una extracción ya en cola
@@ -3505,31 +3376,6 @@ export interface paths {
          *     cosas muy distintas para quien está fijando un precio.
          */
         get: operations["get_simulador_precio_api_v1_licitaciones__id_externo__simulador_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/licitaciones/{id_externo}/tech-scores": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Scores multi-tecnología del clasificador (ML_TECH)
-         * @description Devuelve los scores por tecnología desde ``licitacion_tecnologia_score``.
-         *
-         *     Cada item incluye ``tecnologia``, ``probabilidad``, ``threshold_aplicado`` y
-         *     ``computed_at``. Lista vacía si la licitación aún no ha sido puntuada por
-         *     el clasificador multi-label (p. ej., ``ML_TECH_ENABLED=False`` o el job
-         *     ``precompute_ml_tecnologias`` no se ha ejecutado todavía).
-         */
-        get: operations["get_tech_scores_api_v1_licitaciones__id_externo__tech_scores_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4337,23 +4183,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/organizations/active": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Active Organization Route */
-        get: operations["get_active_organization_route_api_v1_organizations_active_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/organizations/go-no-go/weights": {
         parameters: {
             query?: never;
@@ -4827,53 +4656,6 @@ export interface paths {
         put: operations["put_plantilla_tareas_api_v1_organizations__organization_id__plantilla_tareas_put"];
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/organizations/{organization_id}/plantillas-miembro": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Reglas y vistas que recibe un miembro nuevo al aceptar la invitación
-         * @description Cualquier miembro las lee; `puede_editar` dice si además las cambia.
-         */
-        get: operations["get_plantillas_miembro_api_v1_organizations__organization_id__plantillas_miembro_get"];
-        put?: never;
-        /**
-         * Añadir una plantilla de miembro (owner/admin)
-         * @description Se copia a quien acepte una invitación **a partir de ahora**, una vez.
-         *
-         *     No se reparte a los miembros que ya estaban: la copia ocurre al activar la
-         *     membresía (`services.cuentas.aplicar_plantillas`).
-         */
-        post: operations["post_plantilla_miembro_api_v1_organizations__organization_id__plantillas_miembro_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/organizations/{organization_id}/plantillas-miembro/{plantilla_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Borrar una plantilla de miembro (owner/admin)
-         * @description No toca las copias ya repartidas: son de cada miembro.
-         */
-        delete: operations["delete_plantilla_miembro_api_v1_organizations__organization_id__plantillas_miembro__plantilla_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8389,67 +8171,6 @@ export interface components {
             items?: components["schemas"]["ClientErrorRow"][];
         };
         /**
-         * ClusterEntry
-         * @description Per-cluster aggregate.
-         */
-        ClusterEntry: {
-            /** Cluster Id */
-            cluster_id: number;
-            /** Cpv Dominante */
-            cpv_dominante?: string | null;
-            importe_box?: components["schemas"]["ImporteBox"] | null;
-            /** Importe Medio */
-            importe_medio: number;
-            /** Importe Total */
-            importe_total: number;
-            /** Items */
-            items?: components["schemas"]["ClusterItem"][];
-            /** Label */
-            label: string;
-            /** N */
-            n: number;
-            /** Organo Dominante */
-            organo_dominante?: string | null;
-        };
-        /**
-         * ClusterItem
-         * @description Single tender inside a cluster (drill-down).
-         */
-        ClusterItem: {
-            /** Ccaa */
-            ccaa?: string | null;
-            /** Estado */
-            estado?: string | null;
-            /** Id Externo */
-            id_externo: string;
-            /** Importe */
-            importe?: number | null;
-            /** Organo Contratacion */
-            organo_contratacion?: string | null;
-            /** Titulo */
-            titulo?: string | null;
-        };
-        /**
-         * ClustersResult
-         * @description Combined clusters response.
-         */
-        ClustersResult: {
-            /** Clusters */
-            clusters?: components["schemas"]["ClusterEntry"][];
-            /**
-             * N Clusters Detectados
-             * @default 0
-             */
-            n_clusters_detectados: number;
-            /** Silhouette */
-            silhouette?: number | null;
-            /**
-             * Total
-             * @default 0
-             */
-            total: number;
-        };
-        /**
          * Cobertura
          * @description Lo que entra, con qué alcance, y lo que queda fuera desde cuándo.
          *
@@ -9424,20 +9145,6 @@ export interface components {
             expected_version: number;
             /** Lineas */
             lineas: components["schemas"]["LineaCosteIn"][];
-        };
-        /**
-         * CpvEntry
-         * @description Top CPV code aggregate.
-         */
-        CpvEntry: {
-            /** Count */
-            count: number;
-            /** Cpv */
-            cpv: string;
-            /** Cpv Desc */
-            cpv_desc: string;
-            /** Importe */
-            importe: number;
         };
         /** CpvImporteRank */
         CpvImporteRank: {
@@ -11030,56 +10737,6 @@ export interface components {
             p75: string;
         };
         /**
-         * ExpedienteJobEncolado
-         * @description 202 de las acciones de expediente que se resuelven en la cola.
-         */
-        ExpedienteJobEncolado: {
-            /** Job Id */
-            job_id: number;
-            /** Licitacion Id */
-            licitacion_id: string;
-        };
-        /**
-         * ExplainFeature
-         * @description Término y su contribución a la clasificación (modelo lineal).
-         */
-        ExplainFeature: {
-            /** Contribution */
-            contribution: number;
-            /** Term */
-            term: string;
-            /** Weight */
-            weight: number;
-        };
-        /**
-         * ExplainPayload
-         * @description Salida de ``TenderClassifier.explain`` (SHAP-equivalente lineal).
-         */
-        ExplainPayload: {
-            /** Confidence */
-            confidence: number;
-            /** Prediction */
-            prediction: boolean;
-            /** Top Features */
-            top_features: components["schemas"]["ExplainFeature"][];
-            /** Warning */
-            warning?: string | null;
-        };
-        /**
-         * ExplainResult
-         * @description Explicabilidad de la clasificación de una licitación.
-         */
-        ExplainResult: {
-            explanation: components["schemas"]["ExplainPayload"] | null;
-            /** Id Externo */
-            id_externo: string;
-            senal_clasificador?: components["schemas"]["SenalClasificadorDTO"] | null;
-            /** Tecnologia */
-            tecnologia: string | null;
-            /** Warning */
-            warning?: string | null;
-        };
-        /**
          * FactItem
          * @description Hecho textual con confianza y una o más citas.
          */
@@ -11102,22 +10759,6 @@ export interface components {
             licitacion_id: string;
             /** Running */
             running: boolean;
-        };
-        /**
-         * FamiliaEntry
-         * @description Una familia de la taxonomía: cuántas licitaciones y cuánto importe.
-         */
-        FamiliaEntry: {
-            /** Count */
-            count: number;
-            /** Etiqueta */
-            etiqueta: string;
-            /** Familia */
-            familia: string;
-            /** Importe */
-            importe: number;
-            /** Importe Medio */
-            importe_medio: number;
         };
         /**
          * FechaFinManualIn
@@ -11876,18 +11517,6 @@ export interface components {
             /** P90 Discount */
             p90_discount: number;
         };
-        /**
-         * HorizonteCount
-         * @description Count by horizon bucket.
-         */
-        HorizonteCount: {
-            /** Count */
-            count: number;
-            /** Horizonte */
-            horizonte: string;
-            /** Importe */
-            importe: number;
-        };
         /** HoyCounters */
         HoyCounters: {
             /**
@@ -11981,22 +11610,6 @@ export interface components {
             expedientes_nuevos: number;
             /** Keyword */
             keyword: string;
-        };
-        /**
-         * ImporteBox
-         * @description Five-number summary of importe for a cluster (box-plot).
-         */
-        ImporteBox: {
-            /** Max */
-            max: number;
-            /** Median */
-            median: number;
-            /** Min */
-            min: number;
-            /** Q1 */
-            q1: number;
-            /** Q3 */
-            q3: number;
         };
         /**
          * Incumbente
@@ -12244,14 +11857,10 @@ export interface components {
             bytes?: number | null;
             /** Campos */
             campos?: number | null;
-            /** Chunks */
-            chunks?: number | null;
             /** Citas */
             citas?: number | null;
             /** Descarga */
             descarga?: string | null;
-            /** Documentos */
-            documentos?: number | null;
             /** Estado Ficha */
             estado_ficha?: string | null;
             /** Filas */
@@ -13089,14 +12698,18 @@ export interface components {
             organo: components["schemas"]["AmpliacionDelOrgano"];
         };
         /**
-         * ModuloEntry
-         * @description Single SAP module entry.
+         * ModuloSapEntry
+         * @description Un módulo SAP nombrado en el título de licitaciones etiquetadas como SAP.
+         *
+         *     ``importe_medio`` es la media de las que publican importe; ``None`` si ninguna.
          */
-        ModuloEntry: {
+        ModuloSapEntry: {
             /** Count */
             count: number;
             /** Importe */
             importe: number;
+            /** Importe Medio */
+            importe_medio: number | null;
             /** Modulo */
             modulo: string;
         };
@@ -15055,131 +14668,6 @@ export interface components {
             tareas_truncadas: boolean;
         };
         /**
-         * PipelineEntry
-         * @description Single pipeline entry with deadline info.
-         */
-        PipelineEntry: {
-            /** Band */
-            band?: string | null;
-            /** Dias Restantes */
-            dias_restantes: number;
-            /** Estado */
-            estado?: string | null;
-            /** Fecha Limite */
-            fecha_limite?: string | null;
-            /** Id Externo */
-            id_externo: string;
-            /** Importe */
-            importe?: number | null;
-            /** Organo Contratacion */
-            organo_contratacion?: string | null;
-            /** Score */
-            score?: number | null;
-            /** Titulo */
-            titulo?: string | null;
-        };
-        /**
-         * PipelineResult
-         * @description Combined pipeline response.
-         */
-        PipelineResult: {
-            /**
-             * Calientes
-             * @default 0
-             */
-            calientes: number;
-            /**
-             * Cubre Hasta
-             * @description Con `truncado`, el primer plazo que quedó fuera: están todas las licitaciones de la ventana con `fecha_limite` anterior y ninguna a partir de él. `null` si la ventana se leyó entera.
-             */
-            cubre_hasta?: string | null;
-            /** Por Horizonte */
-            por_horizonte?: components["schemas"]["HorizonteCount"][];
-            /** Por Trimestre */
-            por_trimestre?: components["schemas"]["TrimestreCount"][];
-            /**
-             * Total En Plazo
-             * @default 0
-             */
-            total_en_plazo: number;
-            /**
-             * Truncado
-             * @description La ventana tenía más licitaciones que el tope de lectura del pipeline: los totales, los KPIs y las listas cubren solo las de plazo anterior a `cubre_hasta`.
-             * @default false
-             */
-            truncado: boolean;
-            /** Upcoming */
-            upcoming?: components["schemas"]["PipelineEntry"][];
-            /** Urgencia Valor */
-            urgencia_valor?: components["schemas"]["UrgenciaValorPoint"][];
-            /**
-             * Valor 30D
-             * @default 0
-             */
-            valor_30d: number;
-            /**
-             * Valor 7D
-             * @default 0
-             */
-            valor_7d: number;
-            /**
-             * Valor Calientes
-             * @default 0
-             */
-            valor_calientes: number;
-            /**
-             * Valor Total
-             * @default 0
-             */
-            valor_total: number;
-            /**
-             * Vencen 30D
-             * @default 0
-             */
-            vencen_30d: number;
-            /**
-             * Vencen 7D
-             * @default 0
-             */
-            vencen_7d: number;
-        };
-        /**
-         * PlantillaMiembro
-         * @description Una plantilla guardada, en la forma en que la edita la pantalla.
-         */
-        PlantillaMiembro: {
-            /** Created At */
-            created_at?: string | null;
-            /** Filters Json */
-            filters_json?: string | null;
-            /** Id */
-            id: number;
-            /** Nombre */
-            nombre: string;
-            regla?: components["schemas"]["WatchlistRule"] | null;
-            /**
-             * Tipo
-             * @enum {string}
-             */
-            tipo: "regla" | "vista";
-        };
-        /**
-         * PlantillaMiembroIn
-         * @description Cuerpo del alta: una regla o una vista, según ``tipo``.
-         */
-        PlantillaMiembroIn: {
-            /** Filters Json */
-            filters_json?: string | null;
-            /** Nombre */
-            nombre: string;
-            regla?: components["schemas"]["WatchlistRule"] | null;
-            /**
-             * Tipo
-             * @enum {string}
-             */
-            tipo: "regla" | "vista";
-        };
-        /**
          * PlantillaTareas
          * @description Cuerpo del PUT: la plantilla entera, que sustituye a la anterior.
          */
@@ -15212,26 +14700,6 @@ export interface components {
             puede_editar: boolean;
             /** Tareas */
             tareas?: components["schemas"]["TareaPlantilla"][];
-        };
-        /**
-         * PlantillasMiembroOut
-         * @description Las plantillas de miembro de la organización.
-         */
-        PlantillasMiembroOut: {
-            /**
-             * Max Plantillas
-             * @default 20
-             */
-            max_plantillas: number;
-            /** Organization Id */
-            organization_id: number;
-            /** Plantillas */
-            plantillas?: components["schemas"]["PlantillaMiembro"][];
-            /**
-             * Puede Editar
-             * @default false
-             */
-            puede_editar: boolean;
         };
         /**
          * PlazoPreguntas
@@ -15661,115 +15129,6 @@ export interface components {
             provincia: string;
         };
         /**
-         * ProyectoTipoEntry
-         * @description Single project type entry.
-         */
-        ProyectoTipoEntry: {
-            /** Count */
-            count: number;
-            /** Importe */
-            importe: number;
-            /** Tipo */
-            tipo: string;
-        };
-        /**
-         * ProyectosModulosResult
-         * @description Combined proyectos & modulos response.
-         */
-        ProyectosModulosResult: {
-            /** Cpv */
-            cpv?: components["schemas"]["CpvEntry"][];
-            /** Fabricantes Sin Familia */
-            fabricantes_sin_familia?: string[];
-            /** Familias */
-            familias?: components["schemas"]["FamiliaEntry"][];
-            /**
-             * Familias Por Licitacion
-             * @default 0
-             */
-            familias_por_licitacion: number;
-            /**
-             * Importe Con Familia
-             * @default 0
-             */
-            importe_con_familia: number;
-            /**
-             * Importe Total Sap
-             * @default 0
-             */
-            importe_total_sap: number;
-            /**
-             * Menciones Familia
-             * @default 0
-             */
-            menciones_familia: number;
-            /**
-             * Menciones Modulo
-             * @default 0
-             */
-            menciones_modulo: number;
-            /** Modulos */
-            modulos?: components["schemas"]["ModuloEntry"][];
-            /**
-             * Modulos Por Clasificada
-             * @default 0
-             */
-            modulos_por_clasificada: number;
-            /**
-             * Pct Con Familia
-             * @default 0
-             */
-            pct_con_familia: number;
-            /**
-             * Pct Match Portfolio
-             * @deprecated
-             * @description Deprecado: licitaciones con módulo SAP sobre el ámbito entero, en %. Usa `pct_sap_con_modulo`.
-             * @default 0
-             */
-            pct_match_portfolio: number;
-            /**
-             * Pct Sap Con Modulo
-             * @default 0
-             */
-            pct_sap_con_modulo: number;
-            /**
-             * Ticket Medio Familia
-             * @default 0
-             */
-            ticket_medio_familia: number;
-            /**
-             * Ticket Medio Sap
-             * @default 0
-             */
-            ticket_medio_sap: number;
-            /** Tipo Estado */
-            tipo_estado?: components["schemas"]["TipoEstadoEntry"][];
-            /** Tipos Proyecto */
-            tipos_proyecto?: components["schemas"]["ProyectoTipoEntry"][];
-            top_familia_yoy?: components["schemas"]["TopFamiliaYoY"] | null;
-            top_modulo_yoy?: components["schemas"]["TopModuloYoY"] | null;
-            /**
-             * Total
-             * @default 0
-             */
-            total: number;
-            /**
-             * Total Clasificados
-             * @default 0
-             */
-            total_clasificados: number;
-            /**
-             * Total Con Familia
-             * @default 0
-             */
-            total_con_familia: number;
-            /**
-             * Total Sap
-             * @default 0
-             */
-            total_sap: number;
-        };
-        /**
          * PublicacionCuenta
          * @description Un expediente de un órgano de la cuenta.
          */
@@ -16194,6 +15553,8 @@ export interface components {
             submitted_at?: string | null;
             /** Tender Deadline */
             tender_deadline?: string | null;
+            /** Tender Importe */
+            tender_importe?: number | null;
             /** Tender Organo */
             tender_organo?: string | null;
             /** Tender Title */
@@ -16400,6 +15761,8 @@ export interface components {
             submitted_at?: string | null;
             /** Tender Deadline */
             tender_deadline?: string | null;
+            /** Tender Importe */
+            tender_importe?: number | null;
             /** Tender Organo */
             tender_organo?: string | null;
             /** Tender Title */
@@ -18503,27 +17866,6 @@ export interface components {
             role?: string | null;
         };
         /**
-         * TechScore
-         * @description Score de una tecnología para la licitación (clasificador multi-label).
-         */
-        TechScore: {
-            /** Computed At */
-            computed_at: string | null;
-            /** Probabilidad */
-            probabilidad: number;
-            /** Tecnologia */
-            tecnologia: string;
-            /** Threshold Aplicado */
-            threshold_aplicado: number | null;
-        };
-        /** TechScoresResult */
-        TechScoresResult: {
-            /** Id Externo */
-            id_externo: string;
-            /** Scores */
-            scores: components["schemas"]["TechScore"][];
-        };
-        /**
          * TechnologyMention
          * @description Plataforma/tecnología mencionada explícitamente como objeto del
          *     contrato (no una mención de pasada -- ver la pregunta de extracción en
@@ -18657,6 +17999,8 @@ export interface components {
              * @default 0
              */
             lider_count: number;
+            /** Modulos Sap */
+            modulos_sap?: components["schemas"]["ModuloSapEntry"][];
             /**
              * N Tecnologias
              * @default 0
@@ -18836,18 +18180,6 @@ export interface components {
             /** Extensiones */
             extensiones: string[];
         };
-        /**
-         * TipoEstadoEntry
-         * @description tipo_contrato x estado cell (for the stacked-bar relationship).
-         */
-        TipoEstadoEntry: {
-            /** Estado */
-            estado: string;
-            /** N */
-            n: number;
-            /** Tipo */
-            tipo: string;
-        };
         /** TopAdjudicatario */
         TopAdjudicatario: {
             /** Count */
@@ -18856,20 +18188,6 @@ export interface components {
             importe: number;
             /** Nombre */
             nombre: string;
-        };
-        /**
-         * TopFamiliaYoY
-         * @description La familia que más crece: últimos 12 meses frente a los 12 anteriores.
-         */
-        TopFamiliaYoY: {
-            /** Crecimiento Pct */
-            crecimiento_pct: number;
-            /** Etiqueta */
-            etiqueta: string;
-            /** Familia */
-            familia: string;
-            /** N Act */
-            n_act: number;
         };
         /** TopLicitacionItem */
         TopLicitacionItem: {
@@ -18892,18 +18210,6 @@ export interface components {
         TopLicitacionesResult: {
             /** Items */
             items?: components["schemas"]["TopLicitacionItem"][];
-        };
-        /**
-         * TopModuloYoY
-         * @description Fastest-growing SAP module year-over-year.
-         */
-        TopModuloYoY: {
-            /** Crecimiento Pct */
-            crecimiento_pct: number;
-            /** Modulo */
-            modulo: string;
-            /** N Act */
-            n_act: number;
         };
         /** TopScored */
         TopScored: {
@@ -19110,18 +18416,6 @@ export interface components {
              */
             yoy_importe: number;
         };
-        /**
-         * TrimestreCount
-         * @description Count by calendar quarter.
-         */
-        TrimestreCount: {
-            /** Count */
-            count: number;
-            /** Importe */
-            importe: number;
-            /** Trimestre */
-            trimestre: string;
-        };
         /** UTEComparacion */
         UTEComparacion: {
             individual?: components["schemas"]["UTETablaComparativa"];
@@ -19226,22 +18520,6 @@ export interface components {
              * @default 0
              */
             importe_total: number;
-        };
-        /**
-         * UrgenciaValorPoint
-         * @description Scatter point: urgency vs value.
-         */
-        UrgenciaValorPoint: {
-            /** Dias Restantes */
-            dias_restantes: number;
-            /** Es Urgente */
-            es_urgente: boolean;
-            /** Id Externo */
-            id_externo: string;
-            /** Importe */
-            importe: number;
-            /** Titulo */
-            titulo?: string | null;
         };
         /**
          * UserInfo
@@ -19689,63 +18967,6 @@ export interface components {
         WatchlistNotaBody: {
             /** Nota */
             nota?: string | null;
-        };
-        /**
-         * WatchlistRule
-         * @description Regla de seguimiento por criterio. ``id`` es ``None`` hasta persistir.
-         */
-        WatchlistRule: {
-            /**
-             * Active
-             * @default true
-             */
-            active: boolean;
-            /** Banda Min */
-            banda_min?: ("Caliente" | "Atractiva" | "Tibia" | "Descarte") | null;
-            /** Ccaa */
-            ccaa?: string | null;
-            /** Cierre Desde */
-            cierre_desde?: string | null;
-            /** Cierre Hasta */
-            cierre_hasta?: string | null;
-            /** Cpv */
-            cpv?: string | null;
-            /**
-             * Frequency
-             * @default daily
-             * @enum {string}
-             */
-            frequency: "immediate" | "daily" | "weekly";
-            /** Id */
-            id?: number | null;
-            /** Keyword */
-            keyword?: string | null;
-            /** Max Importe */
-            max_importe?: number | null;
-            /** Min Importe */
-            min_importe?: number | null;
-            /** Nombre */
-            nombre?: string | null;
-            /** Organization Id */
-            organization_id?: number | null;
-            /** Organo */
-            organo?: string | null;
-            /** Plazo Min Dias */
-            plazo_min_dias?: number | null;
-            /** Procedimiento */
-            procedimiento?: string | null;
-            /** Provincia */
-            provincia?: string | null;
-            /** Tecnologia */
-            tecnologia?: string | null;
-            /** Tipo Contrato */
-            tipo_contrato?: string | null;
-            /**
-             * Visibility
-             * @default private
-             * @enum {string}
-             */
-            visibility: "private" | "organization";
         };
         /**
          * WatchlistRuleBody
@@ -21404,59 +20625,6 @@ export interface operations {
             };
         };
     };
-    clusters_api_v1_analytics_clusters_get: {
-        parameters: {
-            query?: {
-                /** @description Desired cluster count */
-                n_clusters?: number | null;
-                /** @description Auto-select k via silhouette score */
-                auto_k?: boolean;
-                /** @description Start date (YYYY-MM-DD) */
-                fecha_desde?: string | null;
-                /** @description End date (YYYY-MM-DD) */
-                fecha_hasta?: string | null;
-                /** @description Filter by CCAA */
-                ccaa?: string | null;
-            };
-            header?: {
-                "X-CSRF-Token"?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                session?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClustersResult"];
-                };
-            };
-            /** @description La petición no pasó la validación (``errors`` por campo). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Error: cualquier código no listado (RFC 9457). */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
     compare_periods_api_v1_analytics_compare_periods_get: {
         parameters: {
             query: {
@@ -21950,116 +21118,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OverviewResult"];
-                };
-            };
-            /** @description La petición no pasó la validación (``errors`` por campo). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Error: cualquier código no listado (RFC 9457). */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    pipeline_api_v1_analytics_pipeline_get: {
-        parameters: {
-            query?: {
-                /** @description Deadline window in days */
-                dias?: number;
-                /** @description Max entries to return */
-                limit?: number;
-                /** @description Start date (YYYY-MM-DD) */
-                fecha_desde?: string | null;
-                /** @description End date (YYYY-MM-DD) */
-                fecha_hasta?: string | null;
-                /** @description Filter by CCAA */
-                ccaa?: string | null;
-                /** @description Filter by tecnologia */
-                tecnologia?: string | null;
-                /** @description Filter by estado */
-                estado?: string | null;
-                /** @description Free-text search (titulo, organo, id) */
-                q?: string | null;
-                /** @description Min tender budget (EUR) */
-                importe_min?: number | null;
-            };
-            header?: {
-                "X-CSRF-Token"?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                session?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PipelineResult"];
-                };
-            };
-            /** @description La petición no pasó la validación (``errors`` por campo). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Error: cualquier código no listado (RFC 9457). */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    proyectos_modulos_api_v1_analytics_proyectos_modulos_get: {
-        parameters: {
-            query?: {
-                /** @description Start date (YYYY-MM-DD) */
-                fecha_desde?: string | null;
-                /** @description End date (YYYY-MM-DD) */
-                fecha_hasta?: string | null;
-                /** @description Filter by tecnologia */
-                tecnologia?: string | null;
-            };
-            header?: {
-                "X-CSRF-Token"?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                session?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProyectosModulosResult"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
@@ -27988,144 +27046,6 @@ export interface operations {
             };
         };
     };
-    enqueue_expediente_embeddings_api_v1_licitaciones__id_externo__embeddings_async_post: {
-        parameters: {
-            query?: {
-                /** @description Organización activa; por defecto la personal del usuario. */
-                organization_id?: number | null;
-            };
-            header?: {
-                "X-CSRF-Token"?: string | null;
-            };
-            path: {
-                id_externo: string;
-            };
-            cookie?: {
-                session?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Cálculo encolado (o ya en cola) */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExpedienteJobEncolado"];
-                };
-            };
-            /** @description Autenticación inválida */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Licitación no encontrada */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description La petición no pasó la validación (``errors`` por campo). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Error: cualquier código no listado (RFC 9457). */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    explain_licitacion_api_v1_licitaciones__id_externo__explain_get: {
-        parameters: {
-            query?: {
-                top_k?: number;
-            };
-            header?: {
-                "X-CSRF-Token"?: string | null;
-            };
-            path: {
-                id_externo: string;
-            };
-            cookie?: {
-                session?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExplainResult"];
-                };
-            };
-            /** @description API key inválida */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description No encontrado */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description La petición no pasó la validación (``errors`` por campo). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Modelo no disponible */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Error: cualquier código no listado (RFC 9457). */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
     get_tender_fact_sheet_api_v1_licitaciones__id_externo__ficha_pliego_get: {
         parameters: {
             query?: never;
@@ -28226,71 +27146,6 @@ export interface operations {
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Error: cualquier código no listado (RFC 9457). */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    extract_tender_fact_sheet_api_v1_licitaciones__id_externo__ficha_pliego_extract_post: {
-        parameters: {
-            query?: {
-                /** @description Organización activa; por defecto la personal del usuario. */
-                organization_id?: number | null;
-            };
-            header?: {
-                "X-CSRF-Token"?: string | null;
-            };
-            path: {
-                id_externo: string;
-            };
-            cookie?: {
-                session?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TenderFactSheetRecord"];
-                };
-            };
-            /** @description Autenticación inválida */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Sin texto de pliegos disponible (ni descargable ahora) */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description El proveedor no devolvió una ficha válida */
-            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28921,68 +27776,6 @@ export interface operations {
             };
             /** @description Autenticación inválida */
             401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description La petición no pasó la validación (``errors`` por campo). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Error: cualquier código no listado (RFC 9457). */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    get_tech_scores_api_v1_licitaciones__id_externo__tech_scores_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-CSRF-Token"?: string | null;
-            };
-            path: {
-                id_externo: string;
-            };
-            cookie?: {
-                session?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TechScoresResult"];
-                };
-            };
-            /** @description API key inválida */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description No encontrado o sin scores */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30967,50 +29760,6 @@ export interface operations {
             };
         };
     };
-    get_active_organization_route_api_v1_organizations_active_get: {
-        parameters: {
-            query?: {
-                organization_id?: number | null;
-            };
-            header?: {
-                "X-CSRF-Token"?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                session?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OrganizationSummary"];
-                };
-            };
-            /** @description La petición no pasó la validación (``errors`` por campo). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Error: cualquier código no listado (RFC 9457). */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
     get_go_no_go_weights_api_v1_organizations_go_no_go_weights_get: {
         parameters: {
             query?: {
@@ -32527,179 +31276,6 @@ export interface operations {
             };
             /** @description Solo owner o admin cambian la plantilla */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description La petición no pasó la validación (``errors`` por campo). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Error: cualquier código no listado (RFC 9457). */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    get_plantillas_miembro_api_v1_organizations__organization_id__plantillas_miembro_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-CSRF-Token"?: string | null;
-            };
-            path: {
-                organization_id: number;
-            };
-            cookie?: {
-                session?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlantillasMiembroOut"];
-                };
-            };
-            /** @description La petición no pasó la validación (``errors`` por campo). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Error: cualquier código no listado (RFC 9457). */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    post_plantilla_miembro_api_v1_organizations__organization_id__plantillas_miembro_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-CSRF-Token"?: string | null;
-            };
-            path: {
-                organization_id: number;
-            };
-            cookie?: {
-                session?: string | null;
-            };
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PlantillaMiembroIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlantillasMiembroOut"];
-                };
-            };
-            /** @description Solo owner o admin cambian las plantillas */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description La organización llegó al máximo de plantillas */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description La petición no pasó la validación (``errors`` por campo). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description Error: cualquier código no listado (RFC 9457). */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-        };
-    };
-    delete_plantilla_miembro_api_v1_organizations__organization_id__plantillas_miembro__plantilla_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-CSRF-Token"?: string | null;
-            };
-            path: {
-                organization_id: number;
-                plantilla_id: number;
-            };
-            cookie?: {
-                session?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlantillasMiembroOut"];
-                };
-            };
-            /** @description Solo owner o admin cambian las plantillas */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetail"];
-                };
-            };
-            /** @description La plantilla no existe o no es de miembro */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

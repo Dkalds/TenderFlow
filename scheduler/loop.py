@@ -14,7 +14,6 @@ import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import cast
 
 from observability import (
     AlertLevel,
@@ -247,7 +246,7 @@ def _backoff_interval(name: str, base_interval: timedelta) -> timedelta:
         multiplier=multiplier,
         next_attempt_minutes=int(backed_off.total_seconds() // 60),
     )
-    return cast(timedelta, backed_off)
+    return backed_off
 
 
 def _resolve_interval(job: ScheduledJob) -> timedelta:

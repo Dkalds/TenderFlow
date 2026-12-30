@@ -5,8 +5,7 @@ Cada regla del repositorio tiene en la muestra una fila que la rompería si falt
 - ``OBJ`` es el expediente consultado y ya está adjudicado: si se colara, la
   competencia «esperada» incluiría su propio resultado.
 - ``H5`` es del mismo órgano con otra grafía y sin ``organo_id``.
-- ``DUP`` es un duplicado confirmado: no cuenta en la cuota (métrica de
-  mercado), pero sí en las ofertas, que siguen la definición del score.
+- ``DUP`` es un duplicado confirmado: no cuenta ni en la cuota ni en las ofertas.
 - ``X1`` es de otro universo, ``X2`` de otro CPV, ``X3`` cae fuera de las dos
   ventanas y ``X4`` solo fuera de la de ofertas (24 meses frente a 36).
 - ``H4`` lo ganó la propia organización; ``H0`` es el contrato anterior del
@@ -171,28 +170,30 @@ def muestra(tmp_db: object) -> None:
             (101, "A10000001", "ALFA CONSULTORÍA SA", ahora, ahora),
         )
         c.execute("UPDATE adjudicaciones SET empresa_id = 101 WHERE nif = 'A10000001'")
+        # H5 está `pending`: es métrica, así que sigue contando (ADR-026 D23).
         c.execute(
             "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, confianza, "
-            "status, detectado_en) VALUES ('DUP', 'H2', 1.0, 'confirmed', %s)",
-            (ahora,),
+            "status, detectado_en) VALUES ('DUP', 'H2', 1.0, 'confirmed', %s), "
+            "('H5', 'H1', 0.5, 'pending', %s)",
+            (ahora, ahora),
         )
 
 
 @pytest.mark.usefixtures("muestra")
 def test_ofertas_por_nivel_ex_ante_y_con_lectura_dual() -> None:
     fila = ofertas_del_segmento(SEGMENTO, excluir="OBJ", desde_iso=CORTE_OFERTAS)
-    # CPV-4 en 24 meses: H1-H5, DUP, O1 y O2. Ni OBJ (ex ante), ni X1-X4.
-    assert fila["cpv4_adjudicados"] == 8
-    assert fila["cpv4_expedientes"] == 8
-    assert fila["cpv4_media"] == pytest.approx(31 / 8)
-    assert (fila["cpv4_banda_1"], fila["cpv4_banda_2_4"], fila["cpv4_banda_5"]) == (1, 4, 3)
-    # El órgano: H1-H4 por `organo_id`, H5 por el nombre plegado, y DUP.
-    assert fila["organo_expedientes"] == 6
-    assert fila["organo_media"] == pytest.approx(17 / 6)
-    assert (fila["organo_banda_1"], fila["organo_banda_2_4"], fila["organo_banda_5"]) == (1, 4, 1)
+    # CPV-4 en 24 meses: H1-H5, O1 y O2. Ni OBJ (ex ante), ni DUP, ni X1-X4.
+    assert fila["cpv4_adjudicados"] == 7
+    assert fila["cpv4_expedientes"] == 7
+    assert fila["cpv4_media"] == pytest.approx(26 / 7)
+    assert (fila["cpv4_banda_1"], fila["cpv4_banda_2_4"], fila["cpv4_banda_5"]) == (1, 4, 2)
+    # El órgano: H1-H4 por `organo_id` y H5 por el nombre plegado.
+    assert fila["organo_expedientes"] == 5
+    assert fila["organo_media"] == pytest.approx(12 / 5)
+    assert (fila["organo_banda_1"], fila["organo_banda_2_4"], fila["organo_banda_5"]) == (1, 4, 0)
 
     sin_organo = ofertas_del_segmento(Segmento(cpv4="7226"), excluir="OBJ", desde_iso=CORTE_OFERTAS)
-    assert (sin_organo["organo_expedientes"], sin_organo["cpv4_expedientes"]) == (0, 8)
+    assert (sin_organo["organo_expedientes"], sin_organo["cpv4_expedientes"]) == (0, 7)
 
 
 @pytest.mark.usefixtures("muestra")
@@ -200,9 +201,14 @@ def test_la_media_del_cpv_es_la_de_la_senal_del_score() -> None:
     """La barra del Radar y el bloque no pueden contradecirse."""
     # OBJ2 no tiene adjudicaciones: excluirlo no cambia el universo del score.
     fila = ofertas_del_segmento(SEGMENTO, excluir="OBJ2", desde_iso=CORTE_OFERTAS)
-    por_cpv4, _global = AggregateRepository().competencia_ofertas_por_cpv4(cutoff_iso=CORTE_OFERTAS)
+    por_cpv4, media_global = AggregateRepository().competencia_ofertas_por_cpv4(
+        cutoff_iso=CORTE_OFERTAS
+    )
     media_score = {str(f["cpv4"]): float(f["media_ofertas"]) for f in por_cpv4}["7226"]
     assert fila["cpv4_media"] == pytest.approx(media_score)
+    # Los 7 de arriba, OBJ (12 ofertas) y X2 (otro CPV, 7); DUP no cuenta en ninguna.
+    assert media_score == pytest.approx(38 / 8)
+    assert media_global == pytest.approx(45 / 9)
 
 
 @pytest.mark.usefixtures("muestra")
@@ -271,9 +277,10 @@ def test_servicio_responde_las_tres_preguntas() -> None:
     assert resultado is not None
 
     ofertas = resultado.ofertas
-    assert (ofertas.estimacion_nivel, ofertas.estimacion) == ("organo_cpv4", 3)
+    # Media del órgano, 12/5; la copia DUP la subía a 17/6 y la estimación, a 3.
+    assert (ofertas.estimacion_nivel, ofertas.estimacion) == ("organo_cpv4", 2)
     assert ofertas.cpv4 is not None
-    assert ofertas.cpv4.media == pytest.approx(3.88, abs=0.01)
+    assert ofertas.cpv4.media == pytest.approx(3.71, abs=0.01)
 
     incumbente = resultado.incumbente
     assert incumbente is not None
@@ -382,7 +389,7 @@ def test_un_expediente_adjudicado_no_lee_el_precalculo(precalcular: Callable[[],
 
     guardado = ce.SEGMENTOS.leer("7226")
     assert guardado is not None
-    assert guardado["ofertas"]["cpv4_expedientes"] == 9
+    assert guardado["ofertas"]["cpv4_expedientes"] == 8
     assert ce.competencia_esperada("OBJ", ahora=AHORA) == en_vivo
     # Un segmento pequeño (una sola adjudicación) no se precalcula.
     assert ce.SEGMENTOS.leer("7951") is None

@@ -139,6 +139,7 @@ def test_sin_licitaciones():
     assert res.total == 0
     assert res.n_tecnologias == 0
     assert res.tecnologias == []
+    assert res.modulos_sap == []
 
 
 @pytest.mark.usefixtures("dataset")
@@ -156,6 +157,43 @@ def test_detalle_de_mayor_a_menor_importe_y_con_el_estado_legible():
         ("TE-01", "Adjudicada"),
         ("TE-12", "Evaluación"),
     ]
+
+
+def test_modulos_sap_detectados_en_el_titulo():
+    """SAP por dentro: solo lo etiquetado SAP y con el código como palabra entera."""
+    campos = ("id_externo", "titulo", "tecnologia", "importe", "fecha_publicacion")
+    sembrar(
+        *(
+            dict(zip(campos, fila, strict=True))
+            for fila in (
+                ("MO-01", "Implantación SAP Ariba", "SAP", 100_000.0, iso(-30)),
+                ("MO-02", "Renovación SAP ARIBA", "SAP", 80_000.0, iso(-400)),
+                ("MO-03", "Migración a SAP S/4hana y SAP Ariba", "SAP,ORACLE", 60_000.0, iso(-10)),
+                ("MO-04", "Mantenimiento de licencias", "SAP", 999_000.0, iso(-10)),  # sin módulo
+                # «financiero» es una keyword de SAP FI, pero esto no es SAP.
+                ("MO-05", "Asesoramiento financiero externo", "ORACLE", 40_000.0, iso(-10)),
+                # Contienen «sap co», «sap fi» y «fico», pero no nombran el módulo.
+                ("MO-06", "SAP corporativa: entorno gráfico SAP Fiori", "SAP", 70_000.0, iso(-10)),
+                ("MO-07", "Soporte de SAP CO", "SAP", 30_000.0, iso(-10)),
+                ("MO-08", "Soporte SAP CO y SAP MM", "SAP", None, iso(-10)),  # sin importe
+            )
+        )
+    )
+
+    modulos = get_tecnologias(TecnologiasFilters()).modulos_sap
+    assert modulos[0].modulo == "Ariba"  # por número de licitaciones
+    por_nombre = {m.modulo: (m.count, m.importe, m.importe_medio) for m in modulos}
+    assert por_nombre["Ariba"] == (3, 240_000.0, 80_000.0)
+    # Un título con dos módulos cuenta en los dos.
+    assert por_nombre["S/4HANA"][0] == 1
+    assert {"FI", "FICO"}.isdisjoint(por_nombre)
+    # El importe medio no cuenta las que no lo publican.
+    assert (por_nombre["CO"][0], por_nombre["CO"][2]) == (2, 30_000.0)
+    assert por_nombre["MM"][2] is None
+
+    desde = (datetime.now(UTC) - timedelta(days=90)).date()
+    recientes = get_tecnologias(TecnologiasFilters(fecha_desde=desde)).modulos_sap
+    assert {m.modulo: m.count for m in recientes}["Ariba"] == 2
 
 
 @pytest.mark.usefixtures("dataset")

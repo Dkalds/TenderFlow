@@ -276,7 +276,6 @@ def test_direcciones_ipv6_de_un_mismo_64_comparten_cubo(
     "ruta",
     [
         "/api/v1/licitaciones/PA-S 2026/000058/ficha-pliego/extract-async",
-        "/api/v1/licitaciones/123/embeddings-async",
         "/api/v1/licitaciones/123/guion",
     ],
 )

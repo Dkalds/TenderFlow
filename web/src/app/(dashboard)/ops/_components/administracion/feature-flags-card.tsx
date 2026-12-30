@@ -13,9 +13,6 @@
  *   hecho entretanto y dejaba un evento de auditoría por cada flag sin tocar;
  * - que el guardado terminó (no había confirmación).
  *
- * Comparte la clave de caché con `useFeatureFlag`, que es quien las lee en el
- * resto de la consola: al guardar, una flag apagada se nota al momento.
- *
  * Vive dentro de Administración —fue una vista propia para una lista que en
  * producción tiene una fila—, y por eso no lleva guarda: la pone la vista.
  */

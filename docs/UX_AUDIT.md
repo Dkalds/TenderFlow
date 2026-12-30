@@ -832,31 +832,14 @@ endpoints). Se queda en **Rendimiento** y Dirección enlaza allí:
 - `prevision_trimestral` sigue viajando en `CuadroDireccion`: retirarlo es un
   cambio de contrato que esta pantalla no necesita para dejar de pintarlo.
 
-### Proyectos y módulos, por familias tecnológicas
+### Clusters y Proyectos y módulos, retiradas (2026-12-28)
 
-Mercado › Proyectos y módulos (vista experimental) solo entendía módulos SAP
-sobre un corpus que ya clasifica ERP, CRM, cloud, ciberseguridad, datos e IA,
-desarrollo, GIS, sanidad digital, administración electrónica, RRHH, gestión
-documental y puesto de trabajo. Decisión del dueño: agrupar por esas
-categorías y dejar los módulos SAP como desglose de ERP.
-
-- **Familia = categoría + fabricantes de una sola línea.** Las familias son las
-  categorías de `config/keywords.py` en su orden; SAP, Unit4, Sage e Infor
-  cuentan en ERP, Salesforce en CRM, Workday y Meta4 en RRHH y nómina y
-  OpenText en gestión documental, por la columna «Motivo» de
-  `docs/taxonomia-tecnologica.md`. Oracle, Microsoft, IBM, ServiceNow y Sopra
-  venden en varias familias: no cuentan en ninguna y la vista lo dice debajo
-  de la tabla, en vez de inflar una familia por intuición.
-- **Sin doble conteo.** Una licitación de dos familias cuenta en las dos
-  (barras, treemap y tabla), pero «Licitaciones con familia», el importe medio
-  y el porcentaje del ámbito la cuentan una vez, y llegan hechos del backend.
-- **El desglose es de ERP.** Los módulos SAP se buscan solo en lo etiquetado
-  como SAP: «financiero» es keyword de SAP FI y casaba con cualquier
-  asesoramiento financiero. El porcentaje con módulo divide por las
-  licitaciones SAP, no por el ámbito; desaparece «Encaje con tu portfolio»,
-  que medía qué parte de todo lo licitado nombraba un módulo SAP.
-- Sigue detrás de `mercado_proyectos_modulos` y marcada como experimental: la
-  agrupación es nueva y no se ha validado con uso.
+Las dos vistas experimentales de Mercado salen del producto por decisión del
+dueño. Clusters respondía 503 en producción desde que la imagen de la API no
+trae scikit-learn. Proyectos y módulos repetía el reparto por tecnología con
+otra agrupación. De ella queda lo único que no está en otro sitio, la tabla
+«Importe medio por módulo SAP», al pie de Mercado › Tecnologías. Los enlaces
+viejos (`/clusters`, `/proyectos-modulos` y sus `?vista=`) llegan allí.
 
 ### Un solo asistente, con el contexto de la pantalla
 
@@ -1046,8 +1029,6 @@ señal de sobra por sí solo.
 | `mercado` | `geografia` | pendiente de exportar | — | — |
 | `mercado` | `tecnologias` | pendiente de exportar | — | — |
 | `mercado` | `organos` | pendiente de exportar | — | — |
-| `mercado` | `clusters` | pendiente de exportar | — | — |
-| `mercado` | `proyectos` | pendiente de exportar | — | — |
 | `mercado` | `renovaciones` | pendiente de exportar | — | — |
 | `cuentas` | — | pendiente de exportar | — | — |
 | `cuentas` | `seguidas` | pendiente de exportar | — | — |
@@ -1218,6 +1199,11 @@ en `detail`, es decir `DELETE /admin/api-keys/{key_id}`, el 2026-12-01),
 `POST /auth/logout-all` (`auth.logout_all`), `POST`/`DELETE
 …/plantillas-miembro` (`org.settings_updated`, que no aparece por ninguna vía)
 y `POST /tecnologias/keywords/sembrar` (`tecnologias_keyword.seeded`).
+
+El 2026-12-28 se retiraron nueve de las 36 candidatas, que siguen en las tablas de
+abajo porque son la foto del 2026-12-01: `analytics/pipeline`, `explain`,
+`tech-scores`, `embeddings-async`, `ficha-pliego/extract`, las tres de
+`plantillas-miembro` y `organizations/active`.
 
 Operaciones en el catálogo: 316. De `/api/v1` sin consumidor en web, mcp, docs, e2e, escenario: 48; de ellas, **sin ningún consumidor en el repo: 36** (2 del contrato público, 34 internas). Las demás las llama un enlace que reparte el backend, la infraestructura o un tercero (columna «Otro consumidor»).
 
@@ -1403,7 +1389,7 @@ tinta» sigue: lo que crece es el dato dibujado, no la paleta.
   sale de ahí, sin atributo `style` (la CSP no lo permite).
 - **Oportunidades se lee como embudo**, y retirar una pide su propia causa.
 - **Cada vista de Mercado empieza por su conclusión**, compuesta con las cifras
-  que ya da la API. Clusters y proyectos, experimentales, siguen sin titular.
+  que ya da la API.
 - **Vista de presentación de la oportunidad** (CU-40): una pantalla para el
   comité, con la decisión en el pie. No tiene datos propios; lo que falta dice
   por qué falta. Va en un `next/dynamic`, fuera del First Load de la ficha.

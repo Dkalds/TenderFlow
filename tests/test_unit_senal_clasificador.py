@@ -157,7 +157,7 @@ def test_lee_la_version_activa_del_sap_classifier(monkeypatch: pytest.MonkeyPatc
 #: la proyección SQL y los predicados de universo.
 _MODULOS_DEL_RADAR = (
     "api/routes/radar.py",
-    "api/routes/analytics.py",
+    *sorted(p.relative_to(_RAIZ).as_posix() for p in (_RAIZ / "api/routes").glob("*analytics*.py")),
     *sorted(
         p.relative_to(_RAIZ).as_posix() for p in (_RAIZ / "db/repositories/aggregates").glob("*.py")
     ),
@@ -355,40 +355,3 @@ def test_con_version_validada_la_cola_ensena_la_confianza(
     assert cuerpo["items"][0]["confidence"] == pytest.approx(0.97)
     assert cuerpo["items"][0]["sin_confianza"] is False
     assert cuerpo["senal_clasificador"] == {"validada": True, "motivo": None, "version": 3}
-
-
-def test_explain_declara_que_la_probabilidad_no_es_senal(monkeypatch: pytest.MonkeyPatch) -> None:
-    import asyncio
-
-    from api.routes.licitaciones import analitica
-
-    async def fake_run_db(fn: Any, *args: object, **kwargs: object) -> Any:
-        if fn is analitica.estado_senal_sap:
-            return senal.NO_VALIDADA_SIN_VERSION
-        return ("Implantación SAP S/4HANA", "Migración", "SAP", "72000000", 250_000.0, "Ayto")
-
-    async def fake_run_ml(fn: Any, *args: Any, **kwargs: Any) -> Any:
-        return fn(*args, **kwargs)
-
-    llamadas: list[dict[str, Any]] = []
-
-    class _Clf:
-        def explain(self, _text: str, *, top_k: int, **senales: Any) -> dict[str, Any]:
-            llamadas.append(senales)
-            return {"prediction": True, "confidence": 0.93, "top_features": []}
-
-    monkeypatch.setattr(analitica, "run_db", fake_run_db)
-    monkeypatch.setattr(analitica, "run_ml", fake_run_ml)
-    monkeypatch.setattr(analitica, "_get_classifier", _Clf)
-
-    # Desde la fase B de identidad el id llega resuelto por la dependencia
-    # `resolver_id_externo`, no como parámetro de ruta posicional.
-    resultado = asyncio.run(analitica.explain_licitacion(top_k=5, _ctx={}, id_externo="X-1"))
-
-    assert resultado.senal_clasificador is not None
-    assert resultado.senal_clasificador.validada is False
-    assert resultado.senal_clasificador.motivo == "sin_version_activa"
-    assert resultado.warning == analitica.AVISO_SENAL_NO_VALIDADA
-    # Las mismas señales estructurales con las que se puntúa `ml_proba`.
-    assert llamadas[0]["cpv"] == "72000000"
-    assert llamadas[0]["importe"] == 250_000.0

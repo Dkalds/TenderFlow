@@ -15,7 +15,7 @@ import pytest
 
 import services.kit_presentacion as kit_mod
 import services.pursuit_tasks as tareas_mod
-import services.pursuits as pursuits_mod
+import services.pursuits_ficha as ficha_mod
 import services.rag.fact_sheet as fact_sheet
 from services.kit_presentacion import clave_de, construir_kit, reducir_eventos
 from services.ml.pricing_scenarios import coste_de_tarifas, margen_de
@@ -110,7 +110,7 @@ def test_estado_de_la_ficha(
     )
     monkeypatch.setattr(fact_sheet, "get_fact_sheet", lambda lic: record)
 
-    obtenido, docs = pursuits_mod._documentos_del_pliego("EXP-1")
+    obtenido, docs = ficha_mod._documentos_del_pliego("EXP-1")
 
     assert obtenido == estado
     assert len(docs) == documentos
@@ -242,13 +242,11 @@ def llamadas(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]
     tareas_vivas: dict[int, dict[str, Any]] = {}
     hechas: list[tuple[str, dict[str, Any]]] = []
 
-    monkeypatch.setattr(pursuits_mod, "alcance_resuelto", alcance_fijo(7, "member"))
+    monkeypatch.setattr(ficha_mod, "alcance_resuelto", alcance_fijo(7, "member"))
     detalle = SimpleNamespace(licitacion_id="EXP-1", organization_id=7)
-    monkeypatch.setattr(pursuits_mod, "get_pursuit", lambda *a, **k: detalle)
-    monkeypatch.setattr(
-        pursuits_mod, "_documentos_del_pliego", lambda lic: ("extraida", [_GARANTIA])
-    )
-    monkeypatch.setattr(pursuits_mod, "_tareas_vivas", lambda org, pid: dict(tareas_vivas))
+    monkeypatch.setattr(ficha_mod, "get_pursuit", lambda *a, **k: detalle)
+    monkeypatch.setattr(ficha_mod, "_documentos_del_pliego", lambda lic: ("extraida", [_GARANTIA]))
+    monkeypatch.setattr(ficha_mod, "_tareas_vivas", lambda org, pid: dict(tareas_vivas))
     monkeypatch.setattr(kit_mod._repo, "kit_events", lambda org, pid: list(eventos))
     monkeypatch.setattr(
         kit_mod._repo,
@@ -277,7 +275,7 @@ def llamadas(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]
 def test_asignar_crea_la_tarea_con_el_nombre_del_documento(
     llamadas: list[tuple[str, dict[str, Any]]],
 ) -> None:
-    kit = pursuits_mod.asignar_kit_de_pursuit(
+    kit = ficha_mod.asignar_kit_de_pursuit(
         1, 3, clave=_CLAVE, responsable_user_id=42, vence="2026-10-01"
     )
 
@@ -292,8 +290,8 @@ def test_asignar_dos_veces_reasigna_en_vez_de_duplicar(
     llamadas: list[tuple[str, dict[str, Any]]],
 ) -> None:
     """Dos tareas para el mismo papel son dos personas creyendo que lo lleva la otra."""
-    pursuits_mod.asignar_kit_de_pursuit(1, 3, clave=_CLAVE, responsable_user_id=42)
-    kit = pursuits_mod.asignar_kit_de_pursuit(1, 3, clave=_CLAVE, responsable_user_id=43)
+    ficha_mod.asignar_kit_de_pursuit(1, 3, clave=_CLAVE, responsable_user_id=42)
+    kit = ficha_mod.asignar_kit_de_pursuit(1, 3, clave=_CLAVE, responsable_user_id=43)
 
     assert [tipo for tipo, _ in llamadas] == ["create", "update"]
     assert (kit.items[0].tarea_id, kit.items[0].responsable_user_id) == (50, 43)
@@ -302,8 +300,8 @@ def test_asignar_dos_veces_reasigna_en_vez_de_duplicar(
 def test_una_clave_que_no_esta_en_el_kit_es_un_error(
     llamadas: list[tuple[str, dict[str, Any]]],
 ) -> None:
-    with pytest.raises(pursuits_mod.PursuitValidationError):
-        pursuits_mod.asignar_kit_de_pursuit(1, 3, clave="99:inventado", responsable_user_id=42)
+    with pytest.raises(ficha_mod.PursuitValidationError):
+        ficha_mod.asignar_kit_de_pursuit(1, 3, clave="99:inventado", responsable_user_id=42)
     assert llamadas == []
 
 

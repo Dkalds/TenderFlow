@@ -298,27 +298,3 @@ class TestFTSPerformance:
             "SELECT COUNT(*) FROM licitaciones "
             "WHERE search_vector @@ websearch_to_tsquery('spanish', 'SAP HANA')",
         )
-
-
-class TestClusteringPerformance:
-    """El fallback TF-IDF nunca devuelve más de 256 columnas, por ancho que sea el vocabulario.
-
-    Ese tope es lo que acota el coste del clustering: la matriz se densifica, y
-    sin él tendría una columna por término. El corpus anterior solo dejaba 14
-    términos tras ``min_df``, así que el tope nunca actuaba y la comprobación de
-    forma pasaba con o sin él; la cota de 10 s tampoco lo veía (medido: 16 ms
-    sin tope). Este corpus tiene 600 términos y sus bigramas.
-    """
-
-    def test_cluster_1k_rows_tfidf(self):
-        """Clustering sobre 1K filas con TF-IDF: la matriz sale de 1000 x 256."""
-        from services.analytics.clusters import _tfidf_embeddings
-
-        texts = [
-            " ".join(f"termino{(i * 7 + j * 13) % 600:03d}" for j in range(12))
-            for i in range(1_000)
-        ]
-
-        embeddings = _tfidf_embeddings(texts)
-
-        assert embeddings.shape == (1_000, 256)

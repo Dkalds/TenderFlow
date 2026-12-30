@@ -219,7 +219,7 @@ Quién lo carga y cómo:
 | Proceso | Cómo resuelve `sap_classifier` |
 | --- | --- |
 | Ingesta (`scraper/pipeline.py`) y `precompute`/rescore de `ml_proba` | `SAPClassifier.resolve_artifact()` y después `SAPClassifier.load(ruta)` |
-| API (`/explain`, cola de feedback) | `api.model_cache` → `resolve_active_artifact` |
+| API (cola de feedback) | `api.model_cache` → `resolve_active_artifact` |
 | Canary (`model_artifacts_canary`) | `digest` del asset con el nombre registrado, sin descargar |
 
 `resolve_artifact()` busca la versión activa por su nombre registrado y coteja

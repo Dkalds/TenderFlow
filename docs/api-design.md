@@ -81,7 +81,7 @@ Los scopes los resuelve `api/scopes.py::required_scope_for_request` a partir del
 | `account:read` | GET | `/me/account`, `/me/consultas-recientes`, `/me/data`, `/me/mcp-clients`, `/me/sessions` |
 | `account:write` | POST/PATCH/DELETE | `/auth/logout-all`, `/me/account`, `/me/consultas-recientes`, `/me/mcp-clients`, `/me/sessions` |
 | `admin` | todos | `/admin/api-keys`, `/admin/auditoria`, `/admin/dlq`, `/admin/ejecuciones`, `/admin/revision`, `/admin/solicitudes-acceso`, `/admin/users`, `/empresas/reviews`, `/feature-flags`, `/security/audit`, `/security/client-error`, `/security/client-errors`, `/security/csp-report`, `/security/csp-violations`, `/security/leaked-key`, `/webhooks`, `/webhooks/email`, `/webhooks/event-types`, `/webhooks/global` |
-| `analytics:read` | GET/POST | `/analytics/calendario`, `/analytics/clusters`, `/analytics/compare-periods`, `/analytics/competitors`, `/analytics/forecast`, `/analytics/geography`, `/analytics/organos`, `/analytics/overview`, `/analytics/pipeline`, `/analytics/proyectos-modulos`, `/analytics/quality`, `/analytics/resumen`, `/analytics/scoring`, `/analytics/source-freshness`, `/analytics/tecnologias`, `/analytics/trends`, `/analytics/trends-cpv`, `/analytics/utes` |
+| `analytics:read` | GET/POST | `/analytics/calendario`, `/analytics/compare-periods`, `/analytics/competitors`, `/analytics/forecast`, `/analytics/geography`, `/analytics/organos`, `/analytics/overview`, `/analytics/quality`, `/analytics/resumen`, `/analytics/scoring`, `/analytics/source-freshness`, `/analytics/tecnologias`, `/analytics/trends`, `/analytics/trends-cpv`, `/analytics/utes` |
 | `api_keys:read` | GET/POST/DELETE | `/me/keys` |
 | `api_keys:rotate` | POST | `/me/keys` |
 | `ask:read` | GET/POST | `/ask`, `/ask/models` |
@@ -103,7 +103,7 @@ Los scopes los resuelve `api/scopes.py::required_scope_for_request` a partir del
 | `organizations:manage` | todos | `/organizations`, `/organizations/invitations` |
 | `profile:read` | GET | `/me/profile` |
 | `profile:write` | POST/PUT/DELETE | `/me/profile` |
-| `pursuits:read` | GET | `/cuentas`, `/cuentas/buscar-organos`, `/cuentas/resumen`, `/etiquetas`, `/licitaciones`, `/organizations`, `/organizations/active`, `/organizations/go-no-go`, `/pursuits`, `/pursuits/actividad`, `/pursuits/adjuntos`, `/pursuits/agenda`, `/pursuits/cartera`, `/pursuits/direccion`, `/pursuits/metrics`, `/pursuits/mi-baja`, `/pursuits/tasks`, `/pursuits/weights-proposal`, `/search/global` |
+| `pursuits:read` | GET | `/cuentas`, `/cuentas/buscar-organos`, `/cuentas/resumen`, `/etiquetas`, `/licitaciones`, `/organizations`, `/organizations/go-no-go`, `/pursuits`, `/pursuits/actividad`, `/pursuits/adjuntos`, `/pursuits/agenda`, `/pursuits/cartera`, `/pursuits/direccion`, `/pursuits/metrics`, `/pursuits/mi-baja`, `/pursuits/tasks`, `/pursuits/weights-proposal`, `/search/global` |
 | `pursuits:write` | POST/PATCH/PUT/DELETE | `/cuentas`, `/cuentas/por-organo`, `/etiquetas`, `/etiquetas/aplicar`, `/etiquetas/por-objeto`, `/etiquetas/quitar`, `/organizations/go-no-go`, `/pursuits`, `/pursuits/adjuntos`, `/pursuits/cartera`, `/pursuits/weights-proposal` |
 | `saved_filters:read` | GET | `/saved-filters` |
 | `saved_filters:write` | POST/DELETE | `/saved-filters` |
@@ -313,6 +313,16 @@ RFC 8594 y un cliente que parsee la cabecera espera ese formato.
 4. La etiqueta `api-breaking` en la PR que finalmente la borre, con la RFC
    enlazada — lo verifica el job `api-breaking-check`
    (`scripts/check_api_breaking.py`).
+
+Los pasos 1 a 3 son para lo que promete
+[`api/contrato_publico.py`](../api/contrato_publico.py) y para lo que ya anunció
+una fecha. Una ruta **interna** que nadie llama en el repo
+(`make inventario-uso ARGS="consumidores"`) no le debe un plazo a nadie: se borra
+en una PR con la decisión del propietario y la etiqueta del paso 4. Así salieron
+el 2026-12-28 los clusters, el pipeline y los proyectos y módulos de
+`/analytics`, la explicación y los tech-scores de una licitación, su extracción
+síncrona, la cola de embeddings bajo demanda, las plantillas de miembro y la
+organización activa.
 
 ### Qué cuenta como cambio incompatible
 

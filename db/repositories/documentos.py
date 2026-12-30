@@ -2307,15 +2307,6 @@ class DocumentosRepository:
             )
             return typed_rows(TextoDocumento, rows_to_dicts(cur))
 
-    def count_chunks(self, documento_id: int, *, con_vector: bool = False) -> int:
-        with connect_read() as c:
-            row = c.execute(
-                "SELECT COUNT(*) FROM documento_chunks WHERE documento_id = %s"
-                + (" AND embedding IS NOT NULL" if con_vector else ""),
-                (documento_id,),
-            ).fetchone()
-            return int(row[0] if row else 0)
-
     def status_counts(self) -> dict[str, int]:
         """Recuento de ``documentos`` por ``status`` + total de chunks.
 

@@ -17,7 +17,6 @@ from pydantic import BaseModel
 import shared.dto as shared_dto
 from api.app import app
 from api.routes.licitaciones import AdjudicacionSummary, LicitacionDetail, LicitacionSummary
-from services.analytics.clusters import ClusterEntry
 from services.analytics.organo_detail import OrganoKpis
 
 
@@ -80,11 +79,6 @@ def test_shared_dto_does_not_shadow_route_models() -> None:
         ),
         # El frontend enlaza la fila por ``id`` y pinta ``nombre`` sin comprobar nulos.
         (AdjudicacionSummary, {"id", "licitacion_id", "nombre"}, {"nif", "importe_adjudicado"}),
-        (
-            ClusterEntry,
-            {"cluster_id", "label", "n", "importe_medio", "importe_total"},
-            {"items"},
-        ),
     ],
 )
 def test_el_componente_es_el_modelo_de_la_ruta(

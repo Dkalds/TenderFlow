@@ -101,7 +101,7 @@ def search_for_ask(
     lista y otra para el asistente dejaban que se contradijeran.
 
     Un fallo de la base se propaga: ``/ask`` lo distingue de «no hay
-    expedientes que respondan» (``api.routes.ask._RecuperacionFallida``).
+    expedientes que respondan» (``api.routes._ask_contexto._RecuperacionFallida``).
     """
     from services.investigador.busqueda import buscar, documentos_de_contexto, preparar
 

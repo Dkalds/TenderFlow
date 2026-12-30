@@ -1,5 +1,5 @@
 """Persistencia de la cartera de contratos (F4.3) y de las plantillas de
-organización (F6.4).
+organización (F4.6).
 
 Las dos son de organización. La cartera además es **derivada**: cada fila es la
 continuación de una oportunidad ganada, no un registro paralelo que alguien
@@ -306,13 +306,7 @@ class CarteraRepository:
 
 
 class PlantillasRepository:
-    """Reglas, vistas y etiquetas que hereda un miembro nuevo (F6.4).
-
-    También guarda la plantilla de tareas por etapa (F4.6, ``tipo='tareas'``):
-    misma tabla de organización y mismo ``contenido_json``, sin migración.
-    ``aplicar_plantillas`` la ignora porque no se aplica a un miembro, sino a
-    una oportunidad.
-    """
+    """Plantillas de una organización: hoy, la de tareas por etapa (F4.6)."""
 
     def list_for_organization(
         self, organization_id: int, tipo: str | None = None
@@ -336,32 +330,6 @@ class PlantillasRepository:
             except (TypeError, ValueError, json.JSONDecodeError):
                 fila["contenido"] = {}
         return filas
-
-    def create(
-        self,
-        *,
-        organization_id: int,
-        tipo: str,
-        nombre: str,
-        contenido: dict[str, Any],
-        user_id: int | None,
-    ) -> int:
-        with connect() as conn:
-            cur = conn.execute(
-                "INSERT INTO plantillas_organizacion "
-                "(organization_id, tipo, nombre, contenido_json, created_by_user_id, created_at) "
-                "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
-                (
-                    organization_id,
-                    tipo,
-                    nombre.strip(),
-                    json.dumps(contenido, ensure_ascii=False, sort_keys=True),
-                    user_id,
-                    now_utc_iso(),
-                ),
-            )
-            fila = cur.fetchone()
-        return int(fila[0])
 
     def reemplazar(
         self,
@@ -395,38 +363,4 @@ class PlantillasRepository:
                     user_id,
                     now_utc_iso(),
                 ),
-            )
-
-    def delete(self, organization_id: int, plantilla_id: int) -> bool:
-        with connect() as conn:
-            cur = conn.execute(
-                "DELETE FROM plantillas_organizacion WHERE organization_id = %s AND id = %s",
-                (organization_id, plantilla_id),
-            )
-            return bool(cur.rowcount > 0)
-
-    def reservar_aplicacion(self, organization_id: int, user_id: int) -> bool:
-        """``True`` si es la primera vez que se aplica a este miembro.
-
-        La idempotencia se resuelve **con la clave única, no comprobando
-        antes**: entre un ``SELECT`` y un ``INSERT`` caben dos activaciones
-        simultáneas de la misma membresía, y el resultado serían las reglas
-        duplicadas que F6.4 dice explícitamente que no puede haber.
-        """
-        with connect() as conn:
-            cur = conn.execute(
-                "INSERT INTO plantillas_aplicadas "
-                "(organization_id, user_id, aplicada_en, copias) "
-                "VALUES (%s, %s, %s, 0) "
-                "ON CONFLICT (organization_id, user_id) DO NOTHING",
-                (organization_id, user_id, now_utc_iso()),
-            )
-            return bool(cur.rowcount > 0)
-
-    def registrar_copias(self, organization_id: int, user_id: int, copias: int) -> None:
-        with connect() as conn:
-            conn.execute(
-                "UPDATE plantillas_aplicadas SET copias = %s "
-                "WHERE organization_id = %s AND user_id = %s",
-                (copias, organization_id, user_id),
             )

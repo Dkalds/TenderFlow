@@ -15,6 +15,7 @@ from db.sql_fragments import (
     clave_organo_sql,
     empresa_key_sql,
     exclude_duplicados_presentacion_sql,
+    exclude_duplicados_sql,
     importe_sql,
     iso_guard,
     nombre_organo_agregado_sql,
@@ -217,8 +218,12 @@ class OverviewMixin:
         normalizado con fallback a nombre normalizado) usando además
         ``empresa_id`` — la resolución de entidad ya hecha en ingesta — como
         primera opción cuando existe.
+
+        Son métricas (ADR-026 D23): las seis cifras excluyen los duplicados
+        ``confirmed`` y solo esos.
         """
         empresa_key = empresa_key_sql("a")
+        unica = exclude_duplicados_sql("a.licitacion_id")
         adj_guard = iso_guard("a.fecha_adjudicacion")
         pub_guard = iso_guard("l.fecha_publicacion")
         sql = (
@@ -228,18 +233,18 @@ class OverviewMixin:
             "            / NULLIF(SUM(SUM(a.importe_adjudicado)) OVER (), 0) AS cuota "
             "     FROM adjudicaciones a "
             "     WHERE a.importe_adjudicado IS NOT NULL "
-            f"      AND {empresa_key} IS NOT NULL "
+            f"      AND {empresa_key} IS NOT NULL AND {unica} "
             f"    GROUP BY {empresa_key} "
             "  ) shares) AS hhi, "
             "  (SELECT 100.0 * COUNT(*) FILTER (WHERE n_ofertas_recibidas = 1) "
             "          / NULLIF(COUNT(*) FILTER (WHERE n_ofertas_recibidas IS NOT NULL), 0) "
-            "   FROM adjudicaciones) AS pct_oferta_unica, "
+            f"  FROM adjudicaciones a WHERE {unica}) AS pct_oferta_unica, "
             "  (SELECT ROUND(AVG(lead)::numeric, 1) FROM ( "
             "     SELECT substr(a.fecha_adjudicacion, 1, 10)::date "
             "            - substr(l.fecha_publicacion, 1, 10)::date AS lead "
             "     FROM adjudicaciones a "
             "     JOIN licitaciones l ON l.id_externo = a.licitacion_id "
-            f"    WHERE {adj_guard} AND {pub_guard} "
+            f"    WHERE {adj_guard} AND {pub_guard} AND {unica} "
             "  ) t WHERE lead > 0) AS lead_time_medio, "
             # Denominador `COUNT(*)` (no solo las filas con es_pyme no nulo)
             # para dar el mismo resultado que services/analytics/competitors.py,
@@ -247,7 +252,7 @@ class OverviewMixin:
             # distinta base serían peor que un solo número conservador.
             "  (SELECT 100.0 * COUNT(*) FILTER (WHERE es_pyme = 1) "
             "          / NULLIF(COUNT(*), 0) "
-            "   FROM adjudicaciones) AS pct_pyme, "
+            f"  FROM adjudicaciones a WHERE {unica}) AS pct_pyme, "
             # Denominadores de la cobertura de `pct_oferta_unica`. Sin ellos,
             # `services/analytics/overview.py` no podía medir sobre cuántas filas
             # está calculando el porcentaje y devolvía cobertura *desconocida*,
@@ -266,9 +271,9 @@ class OverviewMixin:
             # publicarlo sin corregir antes el denominador sería pasar de ocultar
             # un número dudoso a enseñarlo. La condición está escrita en
             # `services/analytics/overview.py`, junto a `cobertura_pyme`.
-            "  (SELECT COUNT(*) FROM adjudicaciones) AS adj_total, "
+            f" (SELECT COUNT(*) FROM adjudicaciones a WHERE {unica}) AS adj_total, "
             "  (SELECT COUNT(*) FILTER (WHERE n_ofertas_recibidas IS NOT NULL) "
-            "   FROM adjudicaciones) AS adj_con_n_ofertas"
+            f"  FROM adjudicaciones a WHERE {unica}) AS adj_con_n_ofertas"
         )
         with _lectura(conn) as c:
             row = c.execute(sql).fetchone()
@@ -465,7 +470,7 @@ class OverviewMixin:
         return int(row[0] or 0), int(row[1] or 0)
 
     def importe_p75(self, *, conn: _PgConnAdapter | None = None) -> float | None:
-        """Percentil 75 de ``importe`` sobre toda la tabla.
+        """Percentil 75 de ``importe`` sin ámbito: todo lo que enseña el listado.
 
         Alimenta el snapshot que habilita el camino rápido de
         :meth:`overview_para_hoy`, y es justo la parte cara de aquel cálculo:
@@ -474,11 +479,13 @@ class OverviewMixin:
 
         ``None`` cuando no hay ningún importe. El llamante debe tratarlo como
         "sin umbral" y nunca como cero, que contaría todas las filas. Un 0 es
-        «no informado» y no entra en el percentil.
+        «no informado» y no entra en el percentil; una republicación tampoco,
+        porque la rama en vivo no la ve (ADR-026 D23).
         """
         sql = (
             "SELECT percentile_cont(0.75) WITHIN GROUP (ORDER BY importe) "
-            "FROM licitaciones WHERE importe > 0"
+            "FROM licitaciones WHERE importe > 0 "
+            f"AND {exclude_duplicados_presentacion_sql('id_externo')}"
         )
         with _lectura(conn) as c:
             row = c.execute(sql).fetchone()
@@ -506,14 +513,15 @@ class OverviewMixin:
 
         Van los datos y no los contadores porque «calientes» y «vencen en 48 h»
         dependen de la hora en que se miran. Mismos predicados que
-        :meth:`_para_hoy_fast` y que ``importe_percentiles_universo``. Son ~1.100
-        filas (producción, 2026-12-26).
+        :meth:`_para_hoy_fast` y que ``importe_percentiles_universo``, también
+        sin las republicaciones. Son ~760 filas (producción, 2026-12-28).
         """
         sql = (
             # `importe_sql`: el Radar compara estos importes con los de
             # `scoring_candidates`, que salen de esa misma columna.
             f"SELECT fecha_limite, {importe_sql(None)} FROM licitaciones "
             f"WHERE {abierta_sql()} AND {iso_guard('fecha_limite')} AND fecha_limite >= %s "
+            f"AND {exclude_duplicados_presentacion_sql('id_externo')} "
             "ORDER BY fecha_limite, id_externo"
         )
         with _lectura(conn) as c:
@@ -650,8 +658,10 @@ class OverviewMixin:
         abierta = abierta_sql()
         pub_guard = iso_guard("fecha_publicacion")
         lim_guard = iso_guard("fecha_limite")
+        unica = exclude_duplicados_presentacion_sql("id_externo")
         sql_nuevas = (
-            f"SELECT COUNT(*) FROM licitaciones WHERE {pub_guard} AND fecha_publicacion >= %s"
+            f"SELECT COUNT(*) FROM licitaciones WHERE {pub_guard} AND fecha_publicacion >= %s "
+            f"AND {unica}"
         )
         if vivos is not None:
             with connect_read() as c:
@@ -669,10 +679,10 @@ class OverviewMixin:
             "SELECT "
             "  (SELECT COUNT(*) FROM licitaciones "
             f"    WHERE {abierta} AND {lim_guard} AND fecha_limite > %s "
-            "      AND importe >= %s) AS calientes_hoy, "
+            f"      AND importe >= %s AND {unica}) AS calientes_hoy, "
             "  (SELECT COUNT(*) FROM licitaciones "
-            f"    WHERE {abierta} AND {lim_guard} AND fecha_limite >= %s AND fecha_limite <= %s) "
-            f"     AS vencen_48h, ({sql_nuevas}) AS nuevas_24h"
+            f"    WHERE {abierta} AND {lim_guard} AND fecha_limite >= %s AND fecha_limite <= %s "
+            f"     AND {unica}) AS vencen_48h,({sql_nuevas}) AS nuevas_24h"
         )
         run_params: list[object] = [hoy_iso, p75, hoy_iso, limite_48h_iso, hace_24h_iso]
         with connect_read() as c:

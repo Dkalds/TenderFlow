@@ -3,8 +3,8 @@
 Leer la ficha es barato; extraerla llama al proveedor LLM, descarga PDF y
 sobrescribe lo vigente. Por eso estas rutas comparten tope de peticiones con
 ``/ask`` y son las únicas de la casa que atribuyen gasto
-(``shared.identity.sujeto_del_principal``). El guion de oferta y el encolado de embeddings
-entran aquí por lo mismo: trabajo caro y asíncrono sobre el pliego.
+(``shared.identity.sujeto_del_principal``). El guion de oferta entra aquí por lo
+mismo: trabajo caro sobre el pliego.
 
 ``/condiciones-oficiales`` vive aquí por vecindad, no por coste: es la lectura
 barata de lo que la publicación oficial dice de las mismas familias que la
@@ -215,91 +215,6 @@ async def get_condiciones_oficiales(
     return resultado
 
 
-@router.post(
-    "/licitaciones/{id_externo:path}/ficha-pliego/extract",
-    response_model=TenderFactSheetRecord,
-    summary="Extraer o reprocesar la ficha estructurada",
-    responses={
-        401: {"description": "Autenticación inválida"},
-        422: {"description": "Sin texto de pliegos disponible (ni descargable ahora)"},
-        # El 429 por presupuesto LLM agotado (ver el handler) no se declara aquí
-        # a propósito: tocar `responses` regenera `web/src/generated/api.d.ts` y
-        # el gate de codegen drift exige recommitearlo. Documentarlo es una
-        # línea + `make openapi`, en un cambio que no arrastre esto.
-        502: {"description": "El proveedor no devolvió una ficha válida"},
-    },
-)
-async def extract_tender_fact_sheet(
-    # ``write=True`` como ``…/extract-async``: extraer sobrescribe la ficha
-    # vigente y gasta presupuesto del equipo, y un viewer es de solo lectura.
-    ctx: Principal = Depends(require_organization(write=True)),
-    id_externo: str = Depends(resolver_id_externo),
-) -> TenderFactSheetRecord:
-    """Reextracción explícita; descarga bajo demanda los pliegos que aún
-    estén pendientes (el cron nocturno drena el backlog global por lotes y
-    esta licitación puede no haber tocado turno) y valida toda cita antes de
-    persistirla."""
-    from config import settings
-    from llm.budget import LLMBudgetExceeded, bind_budget_org, bind_budget_subject
-    from services.rag.fact_sheet import extract_fact_sheet_on_demand
-    from services.tech_signal import ingest_llm_technologies
-
-    # El gasto de esta ruta entra por ``stream_llm_response``, que consulta y
-    # apunta el presupuesto sin saber a quién atribuirlo. Sin sujeto el guard
-    # solo veía el tope global: una sola cuenta podía agotar la ventana de
-    # todas las demás reextrayendo fichas, que es una denegación de servicio
-    # barata. El ``bind`` va DENTRO del closure a propósito —anyio copia el
-    # contexto en cada salto al threadpool, así que la mutación muere con el
-    # hilo y no se filtra a otra request—, igual que en ask.py::_stream_ask.
-    scope_key = sujeto_del_principal(ctx)
-    # Misma regla que ``/ask`` (C2.9): sin la organización, el tope diario por
-    # organización nunca se alimenta con el gasto de la ficha. La resuelve
-    # ``require_organization``; el principal de ``require_any_auth`` no la trae.
-    org_key = str(ctx["organization_id"])
-
-    def _extract_fact_sheet_on_demand() -> TenderFactSheetRecord:
-        from scheduler.worker import registrar_colaboradores_extraccion
-
-        registrar_colaboradores_extraccion()
-        bind_budget_subject(scope_key)
-        bind_budget_org(org_key)
-        return extract_fact_sheet_on_demand(id_externo, model=settings.PLIEGO_FACTS_MODEL)
-
-    try:
-        record = await run_db(_extract_fact_sheet_on_demand)
-    except LLMBudgetExceeded as exc:
-        # Con sujeto bindeado el breaker de coste ya puede dispararse aquí. Se
-        # captura ANTES del 502 genérico: el presupuesto agotado es un límite
-        # reintentable del cliente (429, como en /ask), no un fallo del
-        # proveedor. Va también antes del 422 sólo por claridad de lectura;
-        # LLMBudgetExceeded hereda de RuntimeError, no de ValueError.
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=str(exc),
-        ) from exc
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=str(exc),
-        ) from exc
-    except Exception as exc:
-        log.warning("tender_fact_sheet_extract_failed", id_externo=id_externo, error=str(exc))
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="No se pudo extraer una ficha verificable del pliego.",
-        ) from exc
-
-    try:
-        await run_db(ingest_llm_technologies, record)
-    except Exception as exc:
-        # La ficha ya se persistió y es lo que la ruta promete devolver; un
-        # fallo al ingerir la señal de tecnología no debe convertir una
-        # extracción exitosa en un 502.
-        log.warning("tender_fact_sheet_tech_ingest_failed", id_externo=id_externo, error=str(exc))
-
-    return record
-
-
 class FactSheetExtractionState(BaseModel):
     """Estado del proceso de extracción de la ficha (no del dato persistido)."""
 
@@ -314,13 +229,6 @@ class FactSheetExtractionState(BaseModel):
     job_id: int | None = None
 
 
-class ExpedienteJobEncolado(BaseModel):
-    """202 de las acciones de expediente que se resuelven en la cola."""
-
-    licitacion_id: str
-    job_id: int
-
-
 @router.post(
     "/licitaciones/{id_externo:path}/ficha-pliego/extract-async",
     response_model=FactSheetExtractionState,
@@ -333,13 +241,15 @@ class ExpedienteJobEncolado(BaseModel):
     },
 )
 async def extract_tender_fact_sheet_async(
+    # ``write=True``: extraer sobrescribe la ficha vigente y gasta presupuesto
+    # del equipo, y un viewer es de solo lectura.
     ctx: Principal = Depends(require_organization(write=True)),
     id_externo: str = Depends(resolver_id_externo),
 ) -> FactSheetExtractionState:
-    """Variante asíncrona de ``…/ficha-pliego/extract`` para la UI.
+    """Encola la extracción o reextracción de la ficha.
 
-    El camino síncrono descarga hasta 8 PDFs y llama al LLM dentro de la
-    request — minutos de spinner con la conexión abierta. Aquí la request
+    Extraer descarga hasta 8 PDFs y llama al LLM: dentro de la request serían
+    minutos de spinner con la conexión abierta. Aquí la request
     devuelve 202 al instante con el ``job_id`` del trabajo encolado; el cliente
     sondea ``…/ficha-pliego/estado`` (o ``GET /jobs/{job_id}`` para el detalle)
     y relee la ficha al terminar. Idempotente: con una extracción ya en cola
@@ -373,46 +283,6 @@ async def extract_tender_fact_sheet_async(
     )
     log.info("tender_fact_sheet_extract_async_encolada", id_externo=id_externo, job_id=job_id)
     return FactSheetExtractionState(licitacion_id=id_externo, running=True, job_id=job_id)
-
-
-@router.post(
-    "/licitaciones/{id_externo:path}/embeddings-async",
-    response_model=ExpedienteJobEncolado,
-    status_code=status.HTTP_202_ACCEPTED,
-    summary="Encolar el cálculo de embeddings de los pliegos del expediente",
-    responses={
-        202: {"description": "Cálculo encolado (o ya en cola)"},
-        401: {"description": "Autenticación inválida"},
-        404: {"description": "Licitación no encontrada"},
-    },
-)
-async def enqueue_expediente_embeddings(
-    ctx: Principal = Depends(require_organization(write=True)),
-    id_externo: str = Depends(resolver_id_externo),
-) -> ExpedienteJobEncolado:
-    """Calcula los embeddings de los pliegos de ESTE expediente, ya.
-
-    El cron nocturno (``documentos_embeddings``) drena la cola global por lotes
-    de 50, así que un expediente recién ingerido puede tardar días en tener
-    chunks — y sin chunks el RAG del resumen y la búsqueda dentro del pliego no
-    tienen de dónde leer. Esta ruta adelanta el del expediente que alguien está
-    mirando. Idempotente: si ya hay uno en cola devuelve el mismo ``job_id``.
-    """
-    from services.jobs import TIPO_EMBEDDINGS_EXPEDIENTE, enqueue
-
-    if not await run_db(_lic_repo.exists, id_externo):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Licitación '{id_externo}' no encontrada.",
-        )
-
-    job_id = await run_db(
-        enqueue,
-        TIPO_EMBEDDINGS_EXPEDIENTE,
-        {"licitacion_id": id_externo},
-        organization_id=int(ctx["organization_id"]),
-    )
-    return ExpedienteJobEncolado(licitacion_id=id_externo, job_id=job_id)
 
 
 @router.get(

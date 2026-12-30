@@ -83,10 +83,9 @@ export function useFactSheetDocumentos(licitacionId: string) {
 /**
  * Extracción en background (`extract-async` + polling de `/estado`).
  *
- * El camino síncrono (`POST …/ficha-pliego/extract`) mantiene la request abierta
- * mientras se descargan hasta 8 PDFs y responde el LLM — minutos de spinner y
- * un timeout de proxy esperando a pasar. Aquí el POST devuelve 202 al momento;
- * el estado se sondea cada pocos segundos y, al terminar, se refresca la ficha.
+ * Descargar hasta 8 PDFs y esperar al LLM son minutos: el POST devuelve 202 al
+ * momento, el estado se sondea cada pocos segundos y, al terminar, se refresca
+ * la ficha.
  */
 export function useTenderFactSheetExtraction(licitacionId: string) {
   const queryClient = useQueryClient();

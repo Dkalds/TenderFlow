@@ -118,8 +118,8 @@ def test_la_clave_de_un_usuario_dado_de_baja_es_401(clave: Callable[..., None]) 
 @pytest.mark.parametrize(
     ("scopes", "method", "path", "esperado"),
     [
-        ("data:read", "POST", "/api/v1/licitaciones/EXP-1/ficha-pliego/extract", 403),
-        ("licitaciones:write", "POST", "/api/v1/licitaciones/EXP-1/ficha-pliego/extract", 200),
+        ("data:read", "POST", "/api/v1/licitaciones/E-1/ficha-pliego/extract-async", 403),
+        ("licitaciones:write", "POST", "/api/v1/licitaciones/E-1/ficha-pliego/extract-async", 200),
         ("data:read", "GET", "/api/v1/pursuits", 403),
         ("data:read", None, None, 200),
     ],
