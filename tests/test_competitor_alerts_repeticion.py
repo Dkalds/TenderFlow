@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import Mock
 
 import pytest
 
@@ -82,8 +83,8 @@ def _seguir_organo(org: int) -> None:
     CuentasRepository().follow(organization_id=org, organo_nombre=_ORGANO, user_id=None)
 
 
-def _avisada_hace(entry_id: int, **hace: float) -> str:
-    marca = (datetime.now(UTC) - timedelta(**hace)).isoformat()
+def _avisada_hace(entry_id: int, desde: datetime | None = None, **hace: float) -> str:
+    marca = ((desde or datetime.now(UTC)) - timedelta(**hace)).isoformat()
     update_last_notified(entry_id, marca)
     return marca
 
@@ -150,17 +151,27 @@ def test_cada_vencimiento_se_avisa_una_vez_al_entrar_en_la_ventana(db, buzon: _B
     [("daily", {"hours": 5}, {"hours": 23, "minutes": 58}), ("weekly", {"days": 3}, {"days": 8})],
 )
 def test_respeta_la_frecuencia_elegida(
-    db, buzon: _Buzon, frequency: str, aun_no: dict[str, float], ya_toca: dict[str, float]
+    db,
+    buzon: _Buzon,
+    monkeypatch: pytest.MonkeyPatch,
+    frequency: str,
+    aun_no: dict[str, float],
+    ya_toca: dict[str, float],
 ) -> None:
     entry_id, _, _ = _vigilar(_contrato(db, "F-1"), f"frecuencia-{frequency}", frequency)
+    # El día de avisos corta a las 5:00 de Madrid: de madrugada, «hace 5 horas» ya es otro día.
+    mediodia = datetime.now(UTC).replace(hour=12, minute=0)
+    monkeypatch.setattr(
+        "scheduler.competitor_alerts.datetime", Mock(now=Mock(return_value=mediodia))
+    )
 
-    marca = _avisada_hace(entry_id, **aun_no)
+    marca = _avisada_hace(entry_id, mediodia, **aun_no)
     assert check_and_notify() == 0
     assert buzon.mensajes == []
     # Y no mueve la marca: la espera se cuenta desde el último aviso.
     assert _marca(entry_id) == marca
 
-    _avisada_hace(entry_id, **ya_toca)
+    _avisada_hace(entry_id, mediodia, **ya_toca)
     assert check_and_notify() == 1
     assert "F-1" in buzon.mensajes[0].text
 
