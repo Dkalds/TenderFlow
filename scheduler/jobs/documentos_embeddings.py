@@ -16,8 +16,8 @@ resto del scraper):
    (``DocumentosRepository.revivir_descargas_fallidas``).
 2. **Chunk**: documentos ``extracted`` sin chunks → ``services.rag.chunking`` →
    ``documento_chunks``, solo el texto: con eso ya se buscan por palabras.
-   **Embed**: documentos troceados sin vector (o con uno viejo) →
-   ``services.embeddings.encode_texts`` → la misma tabla.
+   **Embed**: documentos troceados y en juego sin vector (o con uno viejo) →
+   ``services.embeddings.encode_texts`` → ``documento_vectores``.
 3. **Facts**: licitaciones con páginas y sin ficha → extracción Pydantic
    verificable (solo cuando ``PLIEGO_FACTS_ENABLED=True``). Una credencial
    rechazada (``LLMAuthError``) o un modelo que el proveedor ya no sirve
@@ -310,6 +310,35 @@ def _paginas_del_documento(repo: DocumentosRepository, documento_id: int) -> lis
         return []
 
 
+def _trocear(repo: DocumentosRepository, documento_id: int) -> int:
+    """Guarda los chunks de un documento, solo el texto. ``0`` = no tenía."""
+    from services.rag.chunking import chunk_text_with_offsets, pagina_de_offset
+
+    texto = (repo.get(documento_id) or {}).get("texto")
+    con_offset = chunk_text_with_offsets(texto) if texto else []
+    if not con_offset:
+        return 0
+    inicios = _paginas_del_documento(repo, documento_id)
+    return repo.replace_chunks(
+        documento_id,
+        [c for c, _ in con_offset],
+        paginas=[pagina_de_offset(off, inicios) if inicios else None for _, off in con_offset],
+    )
+
+
+def _embeber(repo: DocumentosRepository, documento_id: int) -> int:
+    """Guarda el vector de los chunks que ya tiene un documento. ``0`` = no tenía."""
+    from config.settings import settings
+    from services.embeddings import encode_texts
+
+    textos = repo.textos_de_chunks(documento_id)
+    if not textos:
+        return 0
+    return repo.guardar_vectores(
+        documento_id, encode_texts(textos).tolist(), embedding_version=settings.EMBEDDING_VERSION
+    )
+
+
 def _embeber_documentos(
     repo: DocumentosRepository,
     candidatos: list[DocumentoPorTrocear],
@@ -319,16 +348,13 @@ def _embeber_documentos(
     max_seconds: float | None = None,
     con_vector: bool = True,
 ) -> None:
-    """Chunkea y persiste cada documento del lote, con su embedding y su versión.
+    """Pone el vector a los chunks de cada documento del lote; sin él, los trocea.
 
     Con ``max_seconds``, deja de empezar documentos cuando el reloj de la fase
     (que arrancó en ``inicio``) se agota, y suma los que faltan a
-    ``counts["aplazados"]``. ``con_vector=False`` guarda solo el texto.
+    ``counts["aplazados"]``.
     """
-    from config.settings import settings
     from observability.runtime_metrics import documento_chunks_total
-    from services.embeddings import encode_texts
-    from services.rag.chunking import chunk_text_with_offsets, pagina_de_offset
 
     arranque = time.monotonic() if inicio is None else inicio
     for posicion, doc in enumerate(candidatos):
@@ -336,29 +362,16 @@ def _embeber_documentos(
             counts["aplazados"] += len(candidatos) - posicion
             return
         try:
-            texto = (repo.get(doc["id"]) or {}).get("texto")
-            con_offset = chunk_text_with_offsets(texto) if texto else []
-            if not con_offset:
-                counts["sin_texto"] += 1
-                continue
-            chunks = [c for c, _ in con_offset]
-            inicios = _paginas_del_documento(repo, doc["id"])
-            n = repo.replace_chunks(
-                doc["id"],
-                chunks,
-                encode_texts(chunks) if con_vector else None,
-                embedding_model=settings.EMBEDDING_MODEL if con_vector else None,
-                embedding_version=settings.EMBEDDING_VERSION if con_vector else None,
-                paginas=[
-                    pagina_de_offset(off, inicios) if inicios else None for _, off in con_offset
-                ],
-            )
+            n = _embeber(repo, doc["id"]) if con_vector else _trocear(repo, doc["id"])
         except Exception as e:
             _contar_error("embed")
             log.warning(
                 "documentos_embed_failed", documento_id=doc["id"], error=str(e), exc_info=True
             )
             counts["error"] += 1
+            continue
+        if not n:
+            counts["sin_texto"] += 1
             continue
         counts["documentos_procesados"] += 1
         counts["chunks_creados"] += n
@@ -431,6 +444,9 @@ def _run_embed_phase(
     re-embedding delante dejaría a los documentos nuevos esperando detrás de una
     migración que puede durar días. Los dos grupos comparten el tope de reloj
     ``max_seconds``, así que el re-embedding solo usa lo que sobra.
+
+    Solo los expedientes en juego (plazo abierto, oportunidad o favorito): antes
+    de calcular se retiran los vectores de los que dejaron de estarlo.
     """
     from config.settings import settings
     from db.repositories.documentos import DocumentosRepository
@@ -445,6 +461,13 @@ def _run_embed_phase(
         "aplazados": 0,
     }
 
+    try:
+        log.info("documentos_vectores_retirados", n=repo.retirar_vectores_fuera_de_juego())
+    except Exception:
+        # Una noche con vectores de más no estropea nada: que no pare la fase.
+        _contar_error("retirar_vectores")
+        log.warning("documentos_retirar_vectores_failed", exc_info=True)
+
     candidatos = repo.list_chunks_sin_vector(limit=limit)
     obsoletos: list[DocumentoPorTrocear] = []
     if len(candidatos) < limit and settings.EMBEDDING_VERSION:
@@ -453,8 +476,7 @@ def _run_embed_phase(
                 settings.EMBEDDING_VERSION, limit=limit - len(candidatos)
             )
         except Exception:
-            # La columna puede no existir aún (entorno sin v120). El job sigue
-            # haciendo su trabajo normal en vez de caerse por el añadido.
+            # El job sigue haciendo su trabajo normal en vez de caerse por el añadido.
             _contar_error("embed_obsoletos")
             log.warning("documentos_embed_version_query_failed", exc_info=True)
     if not candidatos and not obsoletos:
@@ -1049,7 +1071,7 @@ def report_cli() -> int:
         por_version = repo.chunks_por_version()
     except Exception:
         # El reparto por versión es informativo: si la columna no está todavía
-        # (v120 sin aplicar), el informe de estado no debe caerse por ello.
+        # (v235 sin aplicar), el informe de estado no debe caerse por ello.
         _contar_error("informe_versiones")
         log.warning("documentos_chunks_por_version_failed", exc_info=True)
         return 0

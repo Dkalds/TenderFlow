@@ -39,8 +39,9 @@ def _insert_licitacion(id_externo: str) -> None:
 
     with connect() as c:
         c.execute(
-            "INSERT INTO licitaciones (id_externo, titulo, fuente, fecha_extraccion) "
-            "VALUES (%s, %s, 'placsp', CURRENT_TIMESTAMP)",
+            "INSERT INTO licitaciones (id_externo, titulo, fuente, fecha_extraccion, "
+            "fecha_limite_ts) "
+            "VALUES (%s, %s, 'placsp', CURRENT_TIMESTAMP, now() + interval '5 days')",
             (id_externo, f"Contrato {id_externo}"),
         )
 
@@ -327,6 +328,74 @@ class TestRunEmbedPhase:
         assert repo.count_chunks(doc["id"], con_vector=True) == counts["chunks_creados"]
         assert repo.count_chunks(doc["id"]) == counts["chunks_creados"]
         assert repo.list_chunks_sin_vector() == []
+
+    def test_solo_lo_que_esta_en_juego_tiene_vector(self, repo):
+        """Cerrado el plazo, el vector se va y el texto se queda; una oportunidad
+        abierta lo conserva, que su asistente sigue buscando por significado."""
+        from db.database import connect
+
+        docs = {exp: _seed_troceado(repo, exp)["id"] for exp in ("ABIERTA", "CERRADA", "MIA")}
+        with (
+            _mock_ml_available(),
+            patch(
+                "services.embeddings.encode_texts",
+                side_effect=lambda texts, **kw: _fake_embeddings(len(texts)),
+            ) as encode,
+        ):
+            _run_embed_phase()
+            assert all(repo.count_chunks(d, con_vector=True) for d in docs.values())
+            with connect() as c:
+                c.execute(
+                    "UPDATE licitaciones SET fecha_limite_ts = now() - interval '1 day' "
+                    "WHERE id_externo IN ('CERRADA', 'MIA')"
+                )
+                c.execute(
+                    "INSERT INTO watchlist_items (user_key, id_externo, created_at) "
+                    "VALUES ('ana@example.com', 'MIA', CURRENT_TIMESTAMP)"
+                )
+            encode.reset_mock()
+            _run_embed_phase()
+            encode.assert_not_called()
+
+        assert repo.count_chunks(docs["CERRADA"], con_vector=True) == 0
+        assert repo.count_chunks(docs["CERRADA"]) > 0
+        assert repo.count_chunks(docs["ABIERTA"], con_vector=True) > 0
+        assert repo.count_chunks(docs["MIA"], con_vector=True) > 0
+
+    def test_cambiar_de_version_recalcula_sin_duplicar(self, repo, monkeypatch):
+        from config.settings import settings
+
+        doc = _seed_troceado(repo, "EXP-V")
+        with (
+            _mock_ml_available(),
+            patch(
+                "services.embeddings.encode_texts",
+                side_effect=lambda texts, **kw: _fake_embeddings(len(texts)),
+            ),
+        ):
+            _run_embed_phase()
+            n = repo.count_chunks(doc["id"], con_vector=True)
+            monkeypatch.setattr(settings, "EMBEDDING_VERSION", "v-nueva")
+            counts = _run_embed_phase()
+
+        assert counts["reembebidos"] == 1
+        assert repo.chunks_por_version() == [{"version": "v-nueva", "n": n}]
+
+    def test_si_no_se_pueden_retirar_vectores_la_fase_sigue(self, repo):
+        _seed_troceado(repo, "EXP-RV")
+        with (
+            _mock_ml_available(),
+            patch(
+                "services.embeddings.encode_texts",
+                side_effect=lambda texts, **kw: _fake_embeddings(len(texts)),
+            ),
+            patch.object(
+                DocumentosRepository,
+                "retirar_vectores_fuera_de_juego",
+                side_effect=RuntimeError("consulta caída"),
+            ),
+        ):
+            assert _run_embed_phase()["documentos_procesados"] == 1
 
     def test_no_candidates_returns_zero_counts(self, repo):
         assert _run_embed_phase() == {

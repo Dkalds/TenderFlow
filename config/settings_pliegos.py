@@ -63,7 +63,8 @@ class PliegosSettings(BaseSettings):
     # Documentos por noche que pasan a ser buscables por palabras: los que se
     # descargan más los acumulados. También lo corta su tope de reloj.
     PLIEGO_CHUNK_BATCH: int = 5000
-    PLIEGO_EMBED_BATCH: int = 100
+    # Holgado: con 100, el tope de reloj no llegaba a cortar y sobraba media fase.
+    PLIEGO_EMBED_BATCH: int = 5000
     PLIEGO_FACTS_BATCH: int = 25
     # Tope de reloj por fase del mismo job, en segundos (0 = sin tope). El lote
     # por número no acota la duración: 300 documentos tardaron de 17 a 37 min
@@ -76,11 +77,11 @@ class PliegosSettings(BaseSettings):
     PLIEGO_FETCH_MAX_SECONDS: int = 1200
     # Trocear (solo texto) y embeber se repartieron el 2026-12-25 los 15 min
     # que antes eran del embed: la suma de topes de pliegos.yml no cambia. El
-    # 2026-12-26 trocear pasó de 5 a 10: con 5 entraban en cola diez veces más
-    # documentos de los que salían, y los vectores no los usa la búsqueda
-    # mientras la flag `busqueda_semantica` siga apagada.
-    PLIEGO_CHUNK_MAX_SECONDS: int = 600
-    PLIEGO_EMBED_MAX_SECONDS: int = 300
+    # 2026-12-30 se cambiaron los topes: trocear ya no tiene atraso (11
+    # documentos) y en 5 min cabían más de 100.000 fragmentos; a los pliegos en
+    # juego les faltaban unos 180.000 vectores.
+    PLIEGO_CHUNK_MAX_SECONDS: int = 300
+    PLIEGO_EMBED_MAX_SECONDS: int = 600
     # 30 min desde tender-facts-v6 (2026-09-28): con contexto de ~16k tokens y
     # salida de hasta 8k, cada ficha tarda de 40 a 110 s, y los 10 min de antes
     # solo daban para 6-10 fichas por noche frente a un lote de 25.

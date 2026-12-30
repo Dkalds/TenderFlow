@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-30
 
-Revisión Alembic aplicada: `v234_diario_reparaciones`.
+Revisión Alembic aplicada: `v235_documento_vectores`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -25,7 +25,7 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Familia | Tablas | Columnas | Índices |
 |---|---:|---:|---:|
 | Licitaciones y fuente | 15 | 210 | 69 |
-| Documentos y pliegos | 6 | 72 | 11 |
+| Documentos y pliegos | 7 | 76 | 12 |
 | Empresas y mercado | 5 | 31 | 10 |
 | Organizaciones y oportunidades | 21 | 212 | 38 |
 | Identidad, acceso y auditoría | 17 | 121 | 22 |
@@ -33,7 +33,7 @@ migración que los declara— y, por supuesto, cualquier dato.
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 31 | 273 | 45 |
-| **Total** | **122** | **1196** | **262** |
+| **Total** | **123** | **1200** | **263** |
 
 ## Licitaciones y fuente
 
@@ -447,6 +447,19 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (documento_id, chunk_index)`
 | `ocr` | `boolean` | no |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (documento_id, page_number)`
+
+### `documento_vectores`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `documento_id` | `integer` | no |
+| `chunk_index` | `integer` | no |
+| `embedding` | `halfvec` | no |
+| `embedding_version` | `text` | no |
+
+Claves: `PRIMARY KEY (documento_id, chunk_index)`
+
+Índices: `idx_documento_vectores_hnsw`
 
 ### `documentos`
 

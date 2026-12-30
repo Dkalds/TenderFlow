@@ -16,9 +16,9 @@ on:
         required: false
         default: "300"
       embed_batch:
-        description: "Documentos a chunkear+embeber en este lote (embed)"
+        description: "Documentos en juego a los que poner vector en este lote (embed)"
         required: false
-        default: "100"
+        default: "5000"
       facts_batch:
         description: "Licitaciones a procesar en la fase de fichas LLM (facts)"
         required: false

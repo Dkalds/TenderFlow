@@ -47,8 +47,14 @@ def _sembrar() -> str:
             ).fetchone()[0]
             for i in range(cuantos):
                 c.execute(
-                    "INSERT INTO documento_chunks (documento_id, chunk_index, texto, embedding) "
-                    "VALUES (%s, %s, 'fragmento', %s::vector)",
+                    "INSERT INTO documento_chunks (documento_id, chunk_index, texto) "
+                    "VALUES (%s, %s, 'fragmento')",
+                    (documento, i),
+                )
+                c.execute(
+                    "INSERT INTO documento_vectores "
+                    "(documento_id, chunk_index, embedding, embedding_version) "
+                    "VALUES (%s, %s, %s::halfvec, 'v-test')",
                     (documento, i, _vec(desde + i / 1000)),
                 )
         schema: str = c.execute("SELECT current_schema()").fetchone()[0]

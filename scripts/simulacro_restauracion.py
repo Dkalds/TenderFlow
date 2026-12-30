@@ -72,7 +72,7 @@ _DOMINIOS_DE_MERCADO = frozenset(
 #: Derivadas y pesadas: 9,1 de los 12,6 GB de la base (2026-12-26). Se rehacen
 #: desde los documentos y las licitaciones (runbook de recuperación, §3).
 _DERIVADAS_PESADAS = frozenset(
-    {"documento_chunks", "documento_pages", "licitacion_tecnologia_score"}
+    {"documento_chunks", "documento_pages", "documento_vectores", "licitacion_tecnologia_score"}
 )
 
 #: Tablas de mercado que apuntan quién hizo algo: correos, ``user_id`` y notas de
