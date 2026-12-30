@@ -6,8 +6,7 @@ usuarios…), con ``consultar_sql_clientes``: dos roles de Postgres, y cuál lee
 dice :attr:`EntradaCatalogo.de_cliente`. Lo que ninguno puede leer son credenciales y secretos: claves de API, sesiones,
 secretos y códigos TOTP, tokens de restablecimiento, tokens OAuth del propio
 MCP, la cadena de integridad de la auditoría y las columnas con hashes de
-contraseña o secretos de webhook. Tampoco lo que la aplicación promete que solo ve
-quien lo escribe: la nota de un favorito.
+contraseña o secretos de webhook. Tampoco la nota personal de un favorito.
 
 Fuente única de la política. De este módulo salen tres cosas, y solo estas:
 
