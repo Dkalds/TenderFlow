@@ -389,12 +389,15 @@ async def test_sin_rastro_la_administracion_no_entrega_la_respuesta() -> None:
 
 
 @pytest.mark.usefixtures("token", "limiter", "auditoria_caida")
-async def test_sin_rastro_el_error_de_la_tool_sigue_siendo_el_suyo() -> None:
-    def tool() -> dict[str, Any]:
-        raise ErrorHerramienta("no existe", "usa otro id")
+async def test_sin_rastro_tampoco_se_entrega_el_error_de_la_tool() -> None:
+    """El error de un ``email::int`` trae el correo dentro."""
 
-    with pytest.raises(ToolError, match="no existe"):
-        await envoltura.herramienta("ficha_licitacion", tool)()
+    def tool() -> dict[str, Any]:
+        raise ErrorHerramienta('invalid input syntax for type integer: "a@cliente.es"', "revisa")
+
+    with pytest.raises(ToolError) as exc:
+        await envoltura.herramienta("consultar_sql_clientes", tool)()
+    assert "auditoría" in str(exc.value) and "cliente.es" not in str(exc.value)
 
 
 def test_conserva_firma_y_documentacion() -> None:

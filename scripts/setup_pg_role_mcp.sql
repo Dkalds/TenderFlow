@@ -52,7 +52,7 @@ DO $$
 DECLARE faltan text;
 BEGIN
     SELECT string_agg(t, ', ' ORDER BY t) INTO faltan
-    FROM unnest(ARRAY['adjudicaciones', 'contrato_eventos', 'contrato_modificaciones', 'extracciones_retirada', 'extraction_runs', 'failed_extractions', 'ingestion_cursors', 'licitacion_criterios_adjudicacion', 'licitacion_garantias', 'licitacion_solvencia', 'licitaciones', 'licitaciones_duplicados', 'licitaciones_history', 'licitaciones_id_anterior', 'licitaciones_unicas', 'lotes', 'resoluciones_recurso', 'source_ingestion_health', 'acta_extracciones', 'acta_puntuaciones', 'documento_chunks', 'documento_pages', 'documentos', 'tender_fact_sheets', 'empresa_aliases', 'empresa_review_queue', 'empresas', 'grupos_empresariales', 'organo_aliases', 'organo_review_queue', 'organos', 'ute_miembros', 'etiquetas_consenso', 'licitacion_tecnologia_pliego', 'licitacion_tecnologia_score', 'model_versions', 'predicciones_baja', 'predicciones_baja_sombra', 'predicciones_retencion', 'predicciones_retencion_historico', 'tasas_anulacion_organo', 'tecnologias_keywords', 'job_locks', 'kpi_snapshots', 'ops_events', 'registros_mantenimiento']) AS t
+    FROM unnest(ARRAY['adjudicaciones', 'contrato_eventos', 'contrato_modificaciones', 'extracciones_retirada', 'extraction_runs', 'failed_extractions', 'ingestion_cursors', 'licitacion_criterios_adjudicacion', 'licitacion_garantias', 'licitacion_solvencia', 'licitaciones', 'licitaciones_duplicados', 'licitaciones_history', 'licitaciones_id_anterior', 'licitaciones_unicas', 'lotes', 'resoluciones_recurso', 'source_ingestion_health', 'acta_extracciones', 'acta_puntuaciones', 'documento_chunks', 'documento_pages', 'documentos', 'tender_fact_sheets', 'empresa_aliases', 'empresa_review_queue', 'empresas', 'grupos_empresariales', 'organo_aliases', 'organo_review_queue', 'organos', 'ute_miembros', 'etiquetas_consenso', 'licitacion_tecnologia_pliego', 'licitacion_tecnologia_score', 'model_versions', 'predicciones_baja', 'predicciones_baja_sombra', 'predicciones_retencion', 'predicciones_retencion_historico', 'tasas_anulacion_organo', 'tecnologias_keywords', 'job_locks', 'kpi_snapshots', 'registros_mantenimiento']) AS t
     WHERE to_regclass(format('%I.%I', 'public', t)) IS NULL;
     IF faltan IS NOT NULL THEN
         RAISE EXCEPTION
@@ -88,11 +88,11 @@ GRANT SELECT ON "public"."documento_pages" TO "tenderflow_mcp";
 GRANT SELECT ON "public"."documentos" TO "tenderflow_mcp";
 GRANT SELECT ON "public"."tender_fact_sheets" TO "tenderflow_mcp";
 GRANT SELECT ON "public"."empresa_aliases" TO "tenderflow_mcp";
-GRANT SELECT ON "public"."empresa_review_queue" TO "tenderflow_mcp";
+GRANT SELECT ("id", "nombre_original", "alias_normalizado", "nif", "candidato_empresa_id", "score", "status", "created_at", "resolved_at", "empresa_resuelta_id") ON "public"."empresa_review_queue" TO "tenderflow_mcp";
 GRANT SELECT ON "public"."empresas" TO "tenderflow_mcp";
 GRANT SELECT ON "public"."grupos_empresariales" TO "tenderflow_mcp";
 GRANT SELECT ON "public"."organo_aliases" TO "tenderflow_mcp";
-GRANT SELECT ON "public"."organo_review_queue" TO "tenderflow_mcp";
+GRANT SELECT ("id", "nombre_original", "alias_normalizado", "dir3", "candidato_organo_id", "score", "status", "created_at", "resolved_at") ON "public"."organo_review_queue" TO "tenderflow_mcp";
 GRANT SELECT ON "public"."organos" TO "tenderflow_mcp";
 GRANT SELECT ON "public"."ute_miembros" TO "tenderflow_mcp";
 GRANT SELECT ON "public"."etiquetas_consenso" TO "tenderflow_mcp";
@@ -104,15 +104,14 @@ GRANT SELECT ON "public"."predicciones_baja_sombra" TO "tenderflow_mcp";
 GRANT SELECT ON "public"."predicciones_retencion" TO "tenderflow_mcp";
 GRANT SELECT ON "public"."predicciones_retencion_historico" TO "tenderflow_mcp";
 GRANT SELECT ON "public"."tasas_anulacion_organo" TO "tenderflow_mcp";
-GRANT SELECT ON "public"."tecnologias_keywords" TO "tenderflow_mcp";
+GRANT SELECT ("id", "tecnologia", "keyword", "activa", "origen", "created_at", "updated_at", "medida") ON "public"."tecnologias_keywords" TO "tenderflow_mcp";
 GRANT SELECT ON "public"."job_locks" TO "tenderflow_mcp";
 GRANT SELECT ON "public"."kpi_snapshots" TO "tenderflow_mcp";
-GRANT SELECT ON "public"."ops_events" TO "tenderflow_mcp";
 GRANT SELECT ON "public"."registros_mantenimiento" TO "tenderflow_mcp";
 DO $$
 DECLARE t text;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['adjudicaciones', 'contrato_eventos', 'contrato_modificaciones', 'extracciones_retirada', 'extraction_runs', 'failed_extractions', 'ingestion_cursors', 'licitacion_criterios_adjudicacion', 'licitacion_garantias', 'licitacion_solvencia', 'licitaciones', 'licitaciones_duplicados', 'licitaciones_history', 'licitaciones_id_anterior', 'licitaciones_unicas', 'lotes', 'resoluciones_recurso', 'source_ingestion_health', 'acta_extracciones', 'acta_puntuaciones', 'documento_chunks', 'documento_pages', 'documentos', 'tender_fact_sheets', 'empresa_aliases', 'empresa_review_queue', 'empresas', 'grupos_empresariales', 'organo_aliases', 'organo_review_queue', 'organos', 'ute_miembros', 'etiquetas_consenso', 'licitacion_tecnologia_pliego', 'licitacion_tecnologia_score', 'model_versions', 'predicciones_baja', 'predicciones_baja_sombra', 'predicciones_retencion', 'predicciones_retencion_historico', 'tasas_anulacion_organo', 'tecnologias_keywords', 'job_locks', 'kpi_snapshots', 'ops_events', 'registros_mantenimiento'] LOOP
+    FOREACH t IN ARRAY ARRAY['adjudicaciones', 'contrato_eventos', 'contrato_modificaciones', 'extracciones_retirada', 'extraction_runs', 'failed_extractions', 'ingestion_cursors', 'licitacion_criterios_adjudicacion', 'licitacion_garantias', 'licitacion_solvencia', 'licitaciones', 'licitaciones_duplicados', 'licitaciones_history', 'licitaciones_id_anterior', 'licitaciones_unicas', 'lotes', 'resoluciones_recurso', 'source_ingestion_health', 'acta_extracciones', 'acta_puntuaciones', 'documento_chunks', 'documento_pages', 'documentos', 'tender_fact_sheets', 'empresa_aliases', 'empresa_review_queue', 'empresas', 'grupos_empresariales', 'organo_aliases', 'organo_review_queue', 'organos', 'ute_miembros', 'etiquetas_consenso', 'licitacion_tecnologia_pliego', 'licitacion_tecnologia_score', 'model_versions', 'predicciones_baja', 'predicciones_baja_sombra', 'predicciones_retencion', 'predicciones_retencion_historico', 'tasas_anulacion_organo', 'tecnologias_keywords', 'job_locks', 'kpi_snapshots', 'registros_mantenimiento'] LOOP
         CONTINUE WHEN (SELECT relkind = 'v' FROM pg_class
             WHERE oid = to_regclass(format('%I.%I', 'public', t)));
         IF NOT EXISTS (
@@ -171,11 +170,11 @@ GRANT SELECT ON "public"."documento_pages" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."documentos" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."tender_fact_sheets" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."empresa_aliases" TO "tenderflow_mcp_clientes";
-GRANT SELECT ON "public"."empresa_review_queue" TO "tenderflow_mcp_clientes";
+GRANT SELECT ("id", "nombre_original", "alias_normalizado", "nif", "candidato_empresa_id", "score", "status", "created_at", "resolved_at", "empresa_resuelta_id") ON "public"."empresa_review_queue" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."empresas" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."grupos_empresariales" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."organo_aliases" TO "tenderflow_mcp_clientes";
-GRANT SELECT ON "public"."organo_review_queue" TO "tenderflow_mcp_clientes";
+GRANT SELECT ("id", "nombre_original", "alias_normalizado", "dir3", "candidato_organo_id", "score", "status", "created_at", "resolved_at") ON "public"."organo_review_queue" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."organos" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."ute_miembros" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."contratos_cartera" TO "tenderflow_mcp_clientes";
@@ -236,7 +235,7 @@ GRANT SELECT ON "public"."predicciones_baja_sombra" TO "tenderflow_mcp_clientes"
 GRANT SELECT ON "public"."predicciones_retencion" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."predicciones_retencion_historico" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."tasas_anulacion_organo" TO "tenderflow_mcp_clientes";
-GRANT SELECT ON "public"."tecnologias_keywords" TO "tenderflow_mcp_clientes";
+GRANT SELECT ("id", "tecnologia", "keyword", "activa", "origen", "created_at", "updated_at", "medida") ON "public"."tecnologias_keywords" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."client_errors" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."domain_event_dispatches" TO "tenderflow_mcp_clientes";
 GRANT SELECT ON "public"."domain_events" TO "tenderflow_mcp_clientes";
@@ -312,11 +311,11 @@ GRANT SELECT ON "public"."documento_pages" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."documentos" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."tender_fact_sheets" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."empresa_aliases" TO "tenderflow_mcp_app";
-GRANT SELECT ON "public"."empresa_review_queue" TO "tenderflow_mcp_app";
+GRANT SELECT ("id", "nombre_original", "alias_normalizado", "nif", "candidato_empresa_id", "score", "status", "created_at", "resolved_at", "empresa_resuelta_id") ON "public"."empresa_review_queue" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."empresas" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."grupos_empresariales" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."organo_aliases" TO "tenderflow_mcp_app";
-GRANT SELECT ON "public"."organo_review_queue" TO "tenderflow_mcp_app";
+GRANT SELECT ("id", "nombre_original", "alias_normalizado", "dir3", "candidato_organo_id", "score", "status", "created_at", "resolved_at") ON "public"."organo_review_queue" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."organos" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."ute_miembros" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."contratos_cartera" TO "tenderflow_mcp_app";
@@ -377,7 +376,7 @@ GRANT SELECT ON "public"."predicciones_baja_sombra" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."predicciones_retencion" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."predicciones_retencion_historico" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."tasas_anulacion_organo" TO "tenderflow_mcp_app";
-GRANT SELECT ON "public"."tecnologias_keywords" TO "tenderflow_mcp_app";
+GRANT SELECT ("id", "tecnologia", "keyword", "activa", "origen", "created_at", "updated_at", "medida") ON "public"."tecnologias_keywords" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."client_errors" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."domain_event_dispatches" TO "tenderflow_mcp_app";
 GRANT SELECT ON "public"."domain_events" TO "tenderflow_mcp_app";
@@ -415,6 +414,7 @@ END $$;
 GRANT INSERT, UPDATE ON "public"."audit_chain_state" TO "tenderflow_mcp_app";
 GRANT INSERT ON "public"."audit_log" TO "tenderflow_mcp_app";
 GRANT INSERT ON "public"."mcp_audit_log" TO "tenderflow_mcp_app";
+GRANT INSERT ON "public"."ops_events" TO "tenderflow_mcp_app";
 GRANT INSERT, UPDATE, DELETE ON "public"."mcp_oauth_clients" TO "tenderflow_mcp_app";
 GRANT INSERT, UPDATE, DELETE ON "public"."mcp_oauth_tokens" TO "tenderflow_mcp_app";
 GRANT INSERT, DELETE ON "public"."rate_limits" TO "tenderflow_mcp_app";
@@ -424,7 +424,7 @@ GRANT USAGE ON ALL SEQUENCES IN SCHEMA "public" TO "tenderflow_mcp_app";
 DO $$
 DECLARE t text;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['audit_chain_state', 'audit_log', 'mcp_audit_log', 'mcp_oauth_clients', 'mcp_oauth_tokens', 'rate_limits', 'totp_recovery_codes', 'totp_secrets'] LOOP
+    FOREACH t IN ARRAY ARRAY['audit_chain_state', 'audit_log', 'mcp_audit_log', 'ops_events', 'mcp_oauth_clients', 'mcp_oauth_tokens', 'rate_limits', 'totp_recovery_codes', 'totp_secrets'] LOOP
         CONTINUE WHEN (SELECT relkind = 'v' FROM pg_class
             WHERE oid = to_regclass(format('%I.%I', 'public', t)));
         IF NOT EXISTS (

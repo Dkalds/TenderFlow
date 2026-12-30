@@ -192,18 +192,20 @@ def test_grants_aplican_en_postgres(tmp_db: tuple[ModuleType, Path], rol_mcp_efi
 
 
 def test_lo_que_identifica_a_un_cliente_no_es_de_mercado(tmp_db: tuple[ModuleType, Path]) -> None:
-    """Una tabla nueva con ``user_id`` u ``organization_id`` no puede colarse en ``consultar_sql``."""
+    """Una columna nueva que señale a una persona no puede colarse en ``consultar_sql``."""
     db_mod, _ = tmp_db
     reales = _columnas_por_tabla(db_mod)
-    delatan = re.compile(r"^(user_id|user_key|organization_id|actor_id)$|email")
+    delatan = re.compile(r"(user_id|user_key|organization_id|actor_id|_by|_por)$|email")
     coladas = {
         (e.tabla, col)
         for e in tablas_visibles()
         if not e.de_cliente
         for col in reales[e.tabla]
-        if delatan.search(col)
+        if delatan.search(col) and col not in e.columnas_excluidas
     }
-    assert coladas == set(), "Añádelas a _TABLAS_DE_CLIENTE en mcp_server/catalogo.py"
+    # `auto:<regla>` o el id de quien decidió, sin correo: el glosario la explica.
+    coladas -= {("licitaciones_duplicados", "resolved_by")}
+    assert coladas == set(), "Tabla a _TABLAS_DE_CLIENTE o columna fuera, en mcp_server/catalogo.py"
 
 
 @pytest.mark.schema_propio  # tira `ute_miembros`

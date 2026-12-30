@@ -346,7 +346,7 @@ try:
     )
 
     # ── Servidor MCP interno (ADR-036) ────────────────────────────────────
-    # Cardinalidad cerrada: las seis tools + ``tool_desconocida``, y seis
+    # Cardinalidad cerrada: las siete tools + ``tool_desconocida``, y siete
     # resultados (``ok``, ``tool_error``, ``timeout``, ``internal_error``,
     # ``rate_limited``, ``rejected``, ``audit_failed``).
     mcp_tool_calls_total: _CounterMetric = Counter(

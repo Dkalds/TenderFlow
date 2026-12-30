@@ -111,6 +111,8 @@ _TABLAS_DE_CLIENTE = frozenset(
         "feature_flags",
         "jobs",
         "ml_feedback",
+        # `detail` es texto libre y los informes programados escriben ahí la organización.
+        "ops_events",
     }
 )
 
@@ -247,7 +249,7 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
     # ── Empresas y mercado ─────────────────────────────────────────────────
     ("empresas", _V, _EMP, "Empresas canónicas (NIF y nombre normalizado), con marca UTE y pyme."),
     ("empresa_aliases", _V, _EMP, "Alias y variantes de NIF que resuelven a una empresa canónica."),
-    ("empresa_review_queue", _V, _EMP, "Cola de revisión de coincidencias dudosas de empresas."),
+    ("empresa_review_queue", _C, _EMP, "Cola de revisión de coincidencias dudosas de empresas."),
     ("grupos_empresariales", _V, _EMP, "Grupos empresariales a los que pertenecen las empresas."),
     ("ute_miembros", _V, _EMP, "Empresas miembro de cada UTE."),
     ("organos", _V, _EMP, "Órganos de contratación canónicos (DIR3, CCAA, tipo, perfil)."),
@@ -257,7 +259,7 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _EMP,
         "Alias de nombre que resuelven a un órgano de contratación canónico.",
     ),
-    ("organo_review_queue", _V, _EMP, "Cola de revisión de coincidencias dudosas de órganos."),
+    ("organo_review_queue", _C, _EMP, "Cola de revisión de coincidencias dudosas de órganos."),
     # ── Organizaciones y oportunidades ─────────────────────────────────────
     ("organizations", _V, _ORG, "Organizaciones cliente (cuentas multiusuario) y sus ajustes."),
     (
@@ -527,7 +529,7 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
     ),
     ("asistente_feedback", _V, _ML, "Votos de utilidad sobre las respuestas del asistente."),
     ("tasas_anulacion_organo", _V, _ML, "Tasa de anulación de expedientes por órgano y CPV."),
-    ("tecnologias_keywords", _V, _ML, "Palabras clave que definen cada tecnología."),
+    ("tecnologias_keywords", _C, _ML, "Palabras clave que definen cada tecnología."),
     # ── Operación y observabilidad ─────────────────────────────────────────
     ("domain_events", _V, _OPS, "Outbox de eventos de dominio."),
     ("domain_event_dispatches", _V, _OPS, "Despacho de cada evento de dominio por canal."),
@@ -549,6 +551,50 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
 #: La unión debe ser exactamente el conjunto de columnas reales (lo comprueba el
 #: ratchet), así una columna añadida por una migración obliga a decidir.
 _COLUMNAS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    # Las tres primeras son de mercado: solo se les quita quién las tocó
+    # (`empresa_review_queue` guarda el correo).
+    "empresa_review_queue": (
+        (
+            "id",
+            "nombre_original",
+            "alias_normalizado",
+            "nif",
+            "candidato_empresa_id",
+            "score",
+            "status",
+            "created_at",
+            "resolved_at",
+            "empresa_resuelta_id",
+        ),
+        ("resolved_by",),
+    ),
+    "organo_review_queue": (
+        (
+            "id",
+            "nombre_original",
+            "alias_normalizado",
+            "dir3",
+            "candidato_organo_id",
+            "score",
+            "status",
+            "created_at",
+            "resolved_at",
+        ),
+        ("resolved_by",),
+    ),
+    "tecnologias_keywords": (
+        (
+            "id",
+            "tecnologia",
+            "keyword",
+            "activa",
+            "origen",
+            "created_at",
+            "updated_at",
+            "medida",
+        ),
+        ("created_by_user_id",),
+    ),
     "users": (
         (
             "id",
@@ -731,6 +777,8 @@ ESCRITURA_SERVICIO: Mapping[str, tuple[str, ...]] = MappingProxyType(
         "audit_chain_state": ("INSERT", "UPDATE"),
         "audit_log": ("INSERT",),
         "mcp_audit_log": ("INSERT",),
+        # Los avisos de `db.connection` (escrituras lentas, errores de conexión).
+        "ops_events": ("INSERT",),
         "mcp_oauth_clients": ("INSERT", "UPDATE", "DELETE"),
         "mcp_oauth_tokens": ("INSERT", "UPDATE", "DELETE"),
         "rate_limits": ("INSERT", "DELETE"),

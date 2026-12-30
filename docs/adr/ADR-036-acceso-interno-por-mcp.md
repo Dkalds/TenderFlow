@@ -311,13 +311,13 @@ Donde el texto de arriba diga otra cosa, manda esto:
    aceptado (los datos viajan al proveedor del LLM) pasa a ser una decisión por
    consulta, no de cada conexión.
 2. **Rol propio para el servicio.** `tenderflow_mcp_app` sustituye al rol de la app en
-   la `DATABASE_URL` del MCP: escribe solo en OAuth, auditoría, cuota y 2FA, y la RLS le
-   afecta. El rol se crea solo; activarlo es del propietario (runbook, paso 6). Con un
+   la `DATABASE_URL` del MCP: escribe solo en OAuth, auditoría, cuota, 2FA y avisos
+   operativos, y la RLS le afecta. El rol se crea solo; activarlo es del propietario (runbook, paso 6). Con un
    rol que se salte la RLS, el arranque en prod rechaza `MCP_CLIENTES_ENABLED`.
 3. **Cadena de auditoría propia.** Las filas `mcp.*` van a `mcp_audit_log` (`v230`), con
    el mismo mecanismo que `audit_log`: eran el 85 % de ella en diciembre y competían por
-   su candado. En administración, si la fila no se puede escribir, la tool no entrega el
-   resultado. El helper único es ahora `registrar_mcp`. Las dos cadenas son visibles para
+   su candado. En administración, si la fila no se puede escribir, la tool no entrega ni
+   el resultado ni su error. El helper único es ahora `registrar_mcp`. Las dos cadenas son visibles para
    el MCP, pero solo con `consultar_sql_clientes`.
 4. **Una vista sin duplicados.** `licitaciones_unicas` (`v231`) es la fila que hay que
    contar: 831 de 1.184 agregados sobre `licitaciones` contaban dos veces las que llegan

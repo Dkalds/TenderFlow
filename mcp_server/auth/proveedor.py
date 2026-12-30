@@ -135,6 +135,8 @@ TTL_REFRESH = 30 * 86400
 CACHE_ADMIN = 60
 #: Cada cuánto se vuelve a leer el documento de un cliente que se identifica con una URL.
 TTL_CIMD = 3600
+#: Lo mismo si la última lectura falló o su documento no se admitió.
+REINTENTO_CIMD = 300
 
 #: Cookie que liga la pantalla de consentimiento/TOTP al navegador que volvió de Google.
 COOKIE_CONSENTIMIENTO = "mcp_consent"
@@ -186,6 +188,7 @@ MAX_SCOPES = 10
 MAX_CHARS_PETICION = 4 * 1024
 #: Rate limits ``(clave, máximo, ventana en s)`` globales.
 LIMITE_REGISTRO = ("mcp:oauth:registro", 30, 3600)
+LIMITE_CIMD = ("mcp:oauth:cimd", 30, 3600)
 LIMITE_AUTORIZAR = ("mcp:oauth:autorizar", 600, 3600)
 #: Por ``client_id``: la clave es ``f"{LIMITE_AUTORIZAR[0]}:{client_id}"``.
 LIMITE_AUTORIZAR_CLIENTE = 60
@@ -517,8 +520,8 @@ class ProveedorTenderFlow(
         self._es_miembro = es_miembro
         self._auditar_conexion = auditar_conexion
         self._leer_cimd = leer_cimd
-        #: URL → cuándo se leyó y se admitió su documento.
-        self._cimd_leido: dict[str, float] = {}
+        #: URL → a partir de cuándo se vuelve a leer su documento.
+        self._cimd_proxima: dict[str, float] = {}
         #: user_id → (válido hasta, sigue siendo admin).
         self._cache_admin: dict[int, tuple[float, bool]] = {}
 
@@ -732,15 +735,17 @@ class ProveedorTenderFlow(
         return OAuthClientInformationFull.model_validate(datos)
 
     async def _refrescar_cimd(self, url: str) -> None:
-        """Vuelve a leer el documento de ``url`` si hace más de :data:`TTL_CIMD` que no se lee.
+        """Vuelve a leer el documento de ``url`` si ya toca (:data:`TTL_CIMD`).
 
         La copia guardada es la que se usa: la exige la clave foránea de los tokens y
-        mantiene las conexiones vivas si el documento no responde un rato. Descargar
-        gasta el cupo del registro, porque también lo provoca quien no se ha autenticado.
+        mantiene las conexiones vivas si el documento deja de responder. Descargar
+        tiene un cupo, porque también lo provoca quien no se ha autenticado; es propio
+        para que un documento caído no deje sin registro a los clientes de DCR.
         """
         ahora = self._reloj()
-        if self._cimd_leido.get(url, 0) + TTL_CIMD > ahora or not await self._cabe_registro():
+        if self._cimd_proxima.get(url, 0) > ahora or not await self._cabe_registro(LIMITE_CIMD):
             return
+        self._cimd_proxima[url] = ahora + REINTENTO_CIMD
         datos = await _en_hilo(self._leer_cimd, url)
         if datos is None:
             return
@@ -750,12 +755,12 @@ class ProveedorTenderFlow(
             return
         nombre = _str_o_none(datos["client_name"])
         await _en_hilo(self._almacen.guardar_cliente, url, nombre, uris, datos)
-        self._cimd_leido[url] = ahora
+        self._cimd_proxima[url] = ahora + TTL_CIMD
 
-    async def _cabe_registro(self) -> bool:
-        clave, _, ventana = LIMITE_REGISTRO
+    async def _cabe_registro(self, limite: tuple[str, int, int] = LIMITE_REGISTRO) -> bool:
+        clave, _, ventana = limite
         return await self._cabe_por_ip(clave, LIMITE_REGISTRO_IP, ventana) and await self._cabe(
-            *LIMITE_REGISTRO
+            *limite
         )
 
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:

@@ -413,6 +413,8 @@ def test_el_servicio_entero_funciona_con_su_rol_y_la_rls_le_afecta(
         rate_limits.clear_mfa_attempts(mundo.miembro.user_id)
         mcp_oauth.purgar()
         assert validar_api_key_metricas(clave_admin) == (True, 200)
+        with connect() as c:  # los avisos de `db.connection` van por una conexión aparte
+            c.execute("INSERT INTO ops_events (ts, event_type) VALUES ('2026-01-01', 'write_slow')")
 
         # La RLS filtra aunque la consulta se olvide de la organización…
         with tenant_scope(mundo.equipo), connect_read() as c:

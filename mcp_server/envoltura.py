@@ -544,7 +544,9 @@ def herramienta(
             duracion_s = time.perf_counter() - inicio
             duracion_ms = int(duracion_s * 1000)
             auditada = await _auditar(nombre, user_id, argumentos, n_filas, duracion_ms, error)
-            sin_rastro = not auditada and respuesta is not None and perfil == "admin"
+            # También con error: el de Postgres puede citar el valor de una celda.
+            responde = respuesta is not None or error is not None
+            sin_rastro = not auditada and responde and perfil == "admin"
             if sin_rastro:
                 outcome = "audit_failed"
             mcp_tool_calls_total.labels(tool=nombre, outcome=outcome).inc()

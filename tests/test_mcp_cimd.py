@@ -18,7 +18,7 @@ from starlette.testclient import TestClient
 
 from mcp_server.auth import cimd
 from mcp_server.auth.google import ClienteGoogleReal
-from mcp_server.auth.proveedor import TTL_CIMD, ProveedorTenderFlow
+from mcp_server.auth.proveedor import REINTENTO_CIMD, TTL_CIMD, ProveedorTenderFlow
 from shared.outbound_http import PinnedHttpsResponse
 from tests.test_mcp_proveedor_oauth import AlmacenEnMemoria, Mundo, Reloj
 
@@ -265,12 +265,25 @@ async def test_un_host_no_permitido_ni_se_descarga_ni_vale_su_copia(
     assert await proveedor.get_client(URL) is None
 
 
-async def test_descargar_gasta_el_cupo_del_registro(
+async def test_descargar_tiene_su_propio_cupo(
     proveedor: ProveedorTenderFlow, publicado: Publicado, mundo: Mundo
 ) -> None:
-    mundo.negadas.add("mcp:oauth:registro")
+    mundo.negadas.add("mcp:oauth:cimd")
     assert await proveedor.get_client(URL) is None
     assert publicado.leidas == []
+    assert not any(clave.startswith("mcp:oauth:registro") for clave, _, _ in mundo.limites)
+
+
+async def test_un_documento_caido_no_se_descarga_en_cada_uso(
+    proveedor: ProveedorTenderFlow, publicado: Publicado, reloj: Reloj
+) -> None:
+    publicado.documentos[URL] = None
+    for _ in range(3):
+        assert await proveedor.get_client(URL) is None
+    assert publicado.leidas == [URL]
+    publicado.documentos[URL] = CLAUDE
+    reloj.avanzar(REINTENTO_CIMD + 1)
+    assert await proveedor.get_client(URL) is not None
 
 
 async def test_claude_code_puede_escuchar_en_cualquier_puerto(

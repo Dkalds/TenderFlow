@@ -46,7 +46,7 @@ C4Container
     System_Boundary(s1, "TenderFlow") {
         Container(web, "Web frontend", "Next.js 16", "UI analítica y exploración")
         Container(api, "API REST", "FastAPI", "API pública v1 con auth por API-Key, incl. /ask (RAG)")
-        Container(mcp, "MCP interno", "Python, SDK mcp (Streamable HTTP sin estado)", "Servicio aparte en Render (tenderflow-mcp): seis tools de solo lectura, OAuth 2.1 propio solo para admins (ADR-036)")
+        Container(mcp, "MCP interno", "Python, SDK mcp (Streamable HTTP sin estado)", "Servicio aparte en Render (tenderflow-mcp): siete tools de solo lectura, OAuth 2.1 propio solo para admins (ADR-036)")
         Container(scraper, "Scraper", "Python", "connectors/: PLACSP bulk+Atom, PSCP, TACRC, TED")
         Container(sched, "Scheduler (plano cron)", "GitHub Actions en producción; APScheduler solo en local/dev", "Ingesta programada, KPI/aggregates precompute, drift, retrain, retención, alertas. Un solo plano activo por entorno (ADR-012); el trabajo a demanda va al worker de ADR-028")
         ContainerDb(db, "Postgres / Supabase", "Database", "Datos operacionales (ADR-016); motor único también en dev/CI (ADR-018/ADR-021)")
