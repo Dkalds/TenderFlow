@@ -4,16 +4,17 @@ La web los emitía solo a Vercel Web Analytics, y en el plan Hobby los eventos
 personalizados no se guardan (la API responde ``402``, medido el 2026-10-25):
 los 23 del catálogo se perdían, y la Ola 3 del plan 2026-10 («medir y
 recortar») no tenía con qué decidir qué espacio sobra. Desde el 2026-11-03 la
-web los manda también aquí y la API solo los **cuenta** en Prometheus, por
-evento y por cada propiedad con su valor: sin tabla, sin usuario, sin
-organización.
+web los manda también aquí y la API solo los **cuenta**, por evento y por cada
+propiedad con su valor, en Prometheus y en el total del día (``uso_diario``):
+sin usuario, sin organización.
 
 :data:`PROPIEDADES` es copia de ``PROPIEDADES_PERMITIDAS`` de
 ``web/src/lib/analytics.ts`` y ``tests/test_unit_eventos_producto.py`` falla si
 se separan. Lo que no está aquí se descarta, igual que en la web.
 
-Las etiquetas de Prometheus no pueden crecer sin techo: cada combinación
-(evento, propiedad, valor) es una serie que vive en memoria. Los valores solo
+Ni las etiquetas de Prometheus ni las filas de cada día pueden crecer sin techo:
+cada combinación (evento, propiedad, valor) es una serie que vive en memoria y
+una fila de ``uso_diario``. Los valores solo
 pasan si tienen forma de categoría (:data:`_VALOR`), y a partir de
 :data:`MAX_SERIES` combinaciones distintas en el proceso un valor nuevo se
 cuenta como ``otro``.
@@ -36,6 +37,9 @@ PROPIEDADES: Final[Mapping[str, tuple[str, ...]]] = {
         "hito_visto",
         "evidencia_abierta",
         "banda",
+        "resumen_enlace",
+        "aviso_enlace",
+        "correo_nuevo",
     ),
     "radar_triaje": ("accion", "explicacion_abierta", "flag"),
     "licitacion_seguida": ("accion",),

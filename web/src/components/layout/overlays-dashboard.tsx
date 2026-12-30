@@ -20,6 +20,7 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
+import { useQueryState } from "nuqs";
 import { useFichaFlotante } from "@/components/ficha/enlace-ficha";
 import { useBandejaComparacion } from "@/hooks/use-comparacion";
 import { alQuedarOcioso } from "@/lib/al-quedar-ocioso";
@@ -77,6 +78,10 @@ const FichaFlotante = dynamic(
 const KeyboardHelp = dynamic(() => import("@/components/keyboard-help").then((modulo) => modulo.KeyboardHelp), {
   ssr: false,
 });
+const CorreoTelemetry = dynamic(
+  () => import("@/components/correo-telemetry").then((modulo) => modulo.CorreoTelemetry),
+  { ssr: false },
+);
 
 /**
  * `true` desde la primera vez que `abierto` lo es, y ya para siempre.
@@ -134,9 +139,16 @@ export function FichaFlotanteDiferida() {
   return vista ? <FichaFlotante /> : null;
 }
 
+/** No pinta nada: cuenta la llegada desde un enlace de correo (`?correo=`) y quita la marca. */
+function CorreoDiferido() {
+  const [marca] = useQueryState("correo");
+  return marca ? <CorreoTelemetry /> : null;
+}
+
 export function OverlaysDashboard() {
   return (
     <>
+      <CorreoDiferido />
       <PaletaDiferida />
       <AsistenteDiferido />
       <BandejaDiferida />
