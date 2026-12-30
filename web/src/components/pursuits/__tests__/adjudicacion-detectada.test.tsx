@@ -450,7 +450,7 @@ describe("AdjudicacionDetectada", () => {
       ["pendiente", "Leyendo el acta de la mesa"],
       ["sin_acta", "PLACSP no publicó acta de mesa para este expediente"],
       ["sin_tabla", "El acta no trae puntuaciones por licitador"],
-      ["error", "No se pudo leer el acta; se reintenta en la próxima pasada"],
+      ["error", "No se pudo leer el acta de la mesa; puedes consultarla en PLACSP"],
     ] as const)("estado %s", (estado, texto) => {
       render(<AdjudicacionDetectada pursuit={conPuntuaciones({ estado, lotes: [] })} />);
       expect(screen.getByText(texto)).toBeInTheDocument();
