@@ -47,7 +47,8 @@ def _decidir(**cambios: Any) -> plan_entrega.Plan:
         # Los permisos pueden haber cambiado: reaplicarlos de más no hace nada.
         ({"servido": None, "cambiados": None}, "grants-mcp", ""),
         ({"cambiados": None}, "grants-mcp", ""),
-        ({"cambiados": [plan_entrega.GRANTS_MCP]}, "grants-mcp", _SERVIDO),
+        ({"cambiados": [plan_entrega.PERMISOS[0]]}, "grants-mcp", _SERVIDO),
+        ({"cambiados": [plan_entrega.PERMISOS[1]]}, "grants-mcp", _SERVIDO),
         # Ante la duda de si llega a la imagen, se despliega.
         ({"cambiados": ["docs/a.md", "requirements-api.txt"]}, "", _SERVIDO),
         ({"cambiados": ["docs/a.md", "services/x/README.md"]}, "", _SERVIDO),
@@ -59,6 +60,7 @@ def _decidir(**cambios: Any) -> plan_entrega.Plan:
         "sin_vuelta_atras",
         "la_api_no_contesta",
         "servido_fuera_del_checkout",
+        "permisos_de_la_app",
         "permisos_del_mcp",
         "requirements",
         "readme_de_un_paquete",
@@ -68,7 +70,7 @@ def _decidir(**cambios: Any) -> plan_entrega.Plan:
 def test_se_entrega(cambios: dict[str, Any], modo_bd: str, anterior: str) -> None:
     plan = _decidir(**cambios)
     assert (plan.accion, plan.modo_bd, plan.anterior) == ("entregar", modo_bd, anterior)
-    assert ("permisos del MCP" in plan.motivo) is (modo_bd == "grants-mcp")
+    assert ("permisos de los roles" in plan.motivo) is (modo_bd == "grants-mcp")
 
 
 @pytest.mark.parametrize(

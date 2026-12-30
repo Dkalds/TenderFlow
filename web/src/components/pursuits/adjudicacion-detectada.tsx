@@ -46,6 +46,8 @@ import {
 import { cn, diaISO, EMPTY, formatCurrency } from "@/lib/utils";
 import { formatDate } from "@/components/pursuits/pursuit-presenters";
 import { motivoSugeridoDe, PuntuacionesActa, type FilaActaRef } from "@/components/pursuits/puntuaciones-acta";
+import { CamposRetirada } from "@/components/pursuits/campos-retirada";
+import { cambioDeRetirada, type CausaRetirada } from "@/components/pursuits/selector-causa";
 
 type Resultado = "won" | "lost";
 
@@ -81,6 +83,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
     valor: MotivoPerdida | "";
   } | null>(null);
   const [perdidaAbierta, setPerdidaAbierta] = useState<number | null>(null);
+  const [retirada, setRetirada] = useState<{ id: number; codigo: CausaRetirada | null; nota: string } | null>(null);
   const [fechasEditadas, setFechasEditadas] = useState<{
     id: number;
     valor: Partial<FechasCierre>;
@@ -98,6 +101,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
   const codigo: MotivoPerdida | "" =
     (motivoElegido?.id === pursuit.id ? motivoElegido.valor : null) ?? motivoSugerido ?? "";
   const pidiendoMotivo = puedeCerrar && perdidaAbierta === pursuit.id;
+  const retirando = retirada?.id === pursuit.id ? retirada : null;
   const hoy = diaISO();
   const edicion = fechasEditadas?.id === pursuit.id ? fechasEditadas.valor : {};
   const fechas = { ...fechasPropuestas(pursuit, hoy), ...edicion };
@@ -124,16 +128,9 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
     }
   };
 
-  const retirar = async () => {
+  const retirar = async (codigo: CausaRetirada, nota: string) => {
     try {
-      await update.mutateAsync({
-        status: "withdrawn",
-        outcome: "cancelled",
-        // Se adjudicó sin que presentáramos: es lo que afirma este código, y
-        // sin él contaría como «sin codificar» en el reparto de retiradas.
-        outcome_reason_code: "no_presentada",
-        expected_version: pursuit.version,
-      });
+      await update.mutateAsync(cambioDeRetirada({ codigo, nota }, pursuit.version));
       toast.success("Oportunidad retirada");
     } catch {
       // El aviso lo da el global de mutaciones, con el título del hook (D6).
@@ -326,14 +323,40 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
           )}
         </div>
       ) : adjudicacion.cierre_pendiente ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-tf-meta text-muted-foreground">
-            Para cerrar con resultado hay que registrar antes la oferta presentada (estado «Oferta presentada»), o
-            retirar la oportunidad.
-          </p>
-          <Button size="sm" variant="outline" disabled={update.isPending} onClick={() => void retirar()}>
-            Marcar como retirada
-          </Button>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-tf-meta text-muted-foreground">
+              Para cerrar con resultado hay que registrar antes la oferta presentada (estado «Oferta presentada»), o
+              retirar la oportunidad.
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={update.isPending}
+              aria-expanded={retirando !== null}
+              aria-controls={`${motivoId}-retirada`}
+              onClick={() => setRetirada(retirando ? null : { id: pursuit.id, codigo: null, nota: "" })}
+            >
+              Marcar como retirada
+            </Button>
+          </div>
+          {retirando && (
+            <div id={`${motivoId}-retirada`} className="max-w-md space-y-2">
+              <CamposRetirada
+                codigo={retirando.codigo}
+                nota={retirando.nota}
+                disabled={update.isPending}
+                onCambiar={(cambio) => setRetirada({ ...retirando, ...cambio })}
+              />
+              <Button
+                size="sm"
+                disabled={update.isPending || !retirando.codigo}
+                onClick={() => retirando.codigo && void retirar(retirando.codigo, retirando.nota)}
+              >
+                Confirmar retirada
+              </Button>
+            </div>
+          )}
         </div>
       ) : (
         <p className="text-tf-meta text-muted-foreground">

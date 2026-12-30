@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Retirar como no presentadas las oportunidades que ya no admiten oferta: una
+ * Retirar las oportunidades que ya no admiten oferta y no se presentaron: una
  * desde su fila, o varias de una vez desde la cabecera de «Por cerrar».
  *
  * Es la única acción de la agenda que pasa por un diálogo de confirmación
@@ -14,6 +14,7 @@
 import * as React from "react";
 import { toast } from "@/lib/toast";
 import { getErrorMessage } from "@/lib/query-feedback";
+import { cambioDeRetirada, type Retirada } from "@/components/pursuits/selector-causa";
 import { type PipelineAgendaItem, useMoverPursuit } from "@/hooks/use-pursuits";
 import { tituloDe } from "../_components/agenda/agenda-texto";
 
@@ -42,17 +43,16 @@ export function useAgendaRetirada() {
   const [retirando, setRetirando] = React.useState(false);
 
   /**
-   * Retira las confirmadas en el diálogo.
+   * Retira las confirmadas en el diálogo, todas con la misma causa.
    *
-   * El motivo va puesto —`no_presentada`— porque es lo que la acción afirma: ya
-   * no se puede presentar y no hubo oferta. Cada oportunidad lleva su versión y
-   * la API las valida por separado, así que una que alguien tocó mientras tanto
-   * falla ella sola y las demás se retiran igual. Se lanzan en tandas de
+   * Cada oportunidad lleva su versión y la API las valida por separado, así que
+   * una que alguien tocó mientras tanto falla ella sola y las demás se retiran
+   * igual. Se lanzan en tandas de
    * `CONCURRENCIA_LOTE` con `Promise.allSettled` y la caché se invalida una sola
    * vez al terminar el lote. Al acabar se dice cuántas no salieron, y cuáles.
    */
   const confirmarRetirada = React.useCallback(
-    async (seleccion: readonly PipelineAgendaItem[]) => {
+    async (seleccion: readonly PipelineAgendaItem[], retirada: Retirada) => {
       const validas = seleccion.filter(esRetirable);
       if (!validas.length) return;
       setRetirando(true);
@@ -63,15 +63,7 @@ export function useAgendaRetirada() {
       for (let i = 0; i < validas.length; i += CONCURRENCIA_LOTE) {
         const lote = validas.slice(i, i + CONCURRENCIA_LOTE);
         const resultados = await Promise.allSettled(
-          lote.map((item) =>
-            mover.mutateAsync({
-              id: item.pursuit_id,
-              status: "withdrawn",
-              outcome: "cancelled",
-              outcome_reason_code: "no_presentada",
-              expected_version: item.version,
-            }),
-          ),
+          lote.map((item) => mover.mutateAsync({ id: item.pursuit_id, ...cambioDeRetirada(retirada, item.version) })),
         );
         resultados.forEach((resultado, indice) => {
           const item = lote[indice];
@@ -97,7 +89,7 @@ export function useAgendaRetirada() {
             description: getErrorMessage(primerError, "accion"),
           });
         } else {
-          toast.success("Oportunidad retirada como no presentada", {
+          toast.success("Oportunidad retirada", {
             description: tituloDe(validas[0]),
           });
         }
@@ -109,7 +101,7 @@ export function useAgendaRetirada() {
           { description: `${titulos(fallidas)}. ${getErrorMessage(primerError, "accion")}` },
         );
       } else {
-        toast.success(`${validas.length} oportunidades retiradas como no presentadas`);
+        toast.success(`${validas.length} oportunidades retiradas`);
       }
     },
     [mover],

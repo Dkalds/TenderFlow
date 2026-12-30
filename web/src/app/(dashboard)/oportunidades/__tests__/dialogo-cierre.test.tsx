@@ -21,30 +21,42 @@ const pulsar = (nombre: string) => fireEvent.click(screen.getByRole("button", { 
 const escribir = (etiqueta: string, value: string) =>
   fireEvent.change(screen.getByLabelText(etiqueta), { target: { value } });
 
+// CU-06: retirar pide siempre la causa.
 describe("DialogoCierre", () => {
   it("ofrece solo los resultados que el flujo permite", () => {
-    pintar({}, ["withdrawn"]);
+    const onConfirmar = pintar({}, ["withdrawn"]);
     expect(screen.getByText("Retirar la oportunidad")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ganada" })).not.toBeInTheDocument();
-    // Retirar sigue pidiendo el motivo: sin él, el botón no se habilita.
+    // Retirar sigue pidiendo la causa: sin ella, el botón no se habilita.
     expect(screen.getByRole("button", { name: "Retirar" })).toBeDisabled();
+
+    // Con un clic basta: la nota es opcional y vacía no viaja.
+    pulsar("No encaja");
+    pulsar("Retirar");
+    expect(onConfirmar).toHaveBeenCalledWith({
+      status: "withdrawn",
+      outcome: "cancelled",
+      outcome_reason_code: "no_encaja",
+      expected_version: 4,
+    });
   });
 
   it("perder y retirarse ofrecen cada uno sus causas", () => {
-    pintar();
-    const causas = () => {
-      fireEvent.keyDown(screen.getByRole("combobox", { name: "Motivo del cierre" }), { key: "Enter" });
-      const nombres = screen.getAllByRole("option").map((opcion) => opcion.textContent);
-      fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
-      return nombres;
-    };
-
-    pulsar("Perdida");
-    expect(causas()).toContain("Precio");
+    const onConfirmar = pintar();
     pulsar("Retirada");
-    const deRetirada = causas();
-    expect(deRetirada).toContain("Sin capacidad");
-    expect(deRetirada).not.toContain("Precio");
+    expect(screen.queryByRole("button", { name: "Precio" })).not.toBeInTheDocument();
+    pulsar("Sin capacidad");
+
+    // La causa de la retirada no pasa por motivo de la pérdida.
+    pulsar("Perdida");
+    expect(screen.queryByRole("button", { name: "Sin capacidad" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirmar cierre" })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Motivo del cierre" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("option", { name: "Precio" }));
+    pulsar("Confirmar cierre");
+    expect(onConfirmar).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "lost", outcome: "lost", outcome_reason_code: "precio" }),
+    );
   });
 
   it("al ganar pide el importe adjudicado en vez de un motivo de pérdida", () => {

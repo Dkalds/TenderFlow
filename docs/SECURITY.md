@@ -246,7 +246,9 @@ en GitHub (que además corta el aviso) y como variable de la API en Render.
   `REVOKE` a `anon`/`authenticated`, de modo que la Data API queda cerrada aunque se
   reactive.
 - **Funciones `SECURITY DEFINER`** (`v59`): revocado `EXECUTE` a `PUBLIC` sobre
-  `public.rls_auto_enable()` y sobre las funciones futuras de `public`.
+  `public.rls_auto_enable()`. Su `ALTER DEFAULT PRIVILEGES` no alcanza a las funciones
+  futuras: en Postgres el de un esquema no quita lo que da el global, así que cada una
+  nueva lleva su propio `REVOKE`.
 - **Data API desactivada**: confirmarlo en Supabase Dashboard → Settings → API. Es la
   defensa primaria; la RLS es la de profundidad.
 - **Timeouts de pool**: `statement_timeout` e `idle_in_transaction_session_timeout` en
@@ -257,11 +259,12 @@ en GitHub (que además corta el aviso) y como variable de la API en Render.
   `u`/`t` y `t`/`k` son las firmas sin caducidad del calendario y de las bajas. Las
   respuestas del calendario salen con `Cache-Control: private, no-store`.
 
-**Cutover pendiente** (última revisión, 2026-09-06). Falta que el runtime deje de
-conectar como dueño del schema: ejecutar `scripts/setup_pg_roles.sql`, que crea
-`tenderflow_app` (solo DML, `NOINHERIT`, `NOBYPASSRLS`, sin `CREATE` en `public`),
-guardar `DATABASE_ADMIN_URL` solo para Alembic y pasar el runtime a ese rol. El
-procedimiento y sus dos controles de aceptación están en
+**Cutover pendiente** (última revisión, 2026-12-30). Falta que el runtime deje de
+conectar como dueño del schema. `migrate.yml` ya crea y mantiene `tenderflow_app` con
+`scripts/setup_pg_roles.sql` (solo DML, `NOINHERIT`, `NOBYPASSRLS`, sin `CREATE` en
+`public`), pero nace sin poder entrar: el propietario le pone contraseña, guarda
+`DATABASE_ADMIN_URL` solo para Alembic y pasa `DATABASE_URL` a ese rol. Los pasos y los
+dos controles de aceptación están en
 [persistence-tripwires.md](runbooks/persistence-tripwires.md) (Partes 1 y 2). Cierra el
 DDL desde la app y es lo que hace efectiva la RLS por tenant de la sección siguiente.
 

@@ -1,82 +1,82 @@
--- Rol de privilegios mínimos para la app/scheduler/scraper (F3d). El
--- procedimiento completo está en docs/runbooks/persistence-tripwires.md, Parte 1.
+-- `tenderflow_app`: el rol de la app, el scheduler y el scraper. Lee y escribe datos,
+-- pero no puede crear ni alterar tablas ni saltarse la RLS: si su credencial se
+-- filtra, el esquema queda a salvo.
 --
--- Hoy toda la infraestructura (app, scheduler, scraper, alembic) comparte
--- una única DATABASE_URL con el rol dueño del schema (privilegios altos: DDL,
--- ownership). Este script separa responsabilidades: `tenderflow_app` es un rol
--- de solo-DML (SELECT/INSERT/UPDATE/DELETE + secuencias) sin capacidad de crear
--- ni alterar tablas — si esa credencial se filtra, el daño se limita a los datos,
--- no al schema.
+-- Lo aplica `migrate.yml` con el rol dueño, detrás de cada migración y al cambiar este
+-- fichero. Es idempotente y no toca LOGIN ni la contraseña: nace NOLOGIN y lo activa
+-- el propietario (docs/runbooks/persistence-tripwires.md, Parte 1).
 --
--- ⚠️ DEPENDENCIA CON RLS (v52_rls_lockdown): esa migración habilita
--- ROW LEVEL SECURITY sin FORCE. El rol DUEÑO de las tablas (con el que conecta
--- hoy la app) *bypassa* RLS por diseño — por eso v52 no rompió nada al aplicarse.
--- `tenderflow_app` NO es dueño de las tablas: en cuanto se cree, sin políticas
--- explícitas para él, RLS lo deja en **deny-all** (las mismas reglas que dejan a
--- anon/authenticated sin acceso). Este script añade las políticas RLS
--- permisivas específicas de `tenderflow_app` en la sección 3 — sin ellas, la app
--- quedaría rota en cuanto se apunte DATABASE_URL a este rol.
+-- Tiene que ejecutarlo el dueño de las tablas: `ALTER DEFAULT PRIVILEGES` solo alcanza
+-- a lo que cree quien lo ejecuta.
 --
--- Cómo ejecutar (acción manual del usuario — gate secrets+ops, AGENTS.md §6):
---   1. Generar una password fuerte: openssl rand -base64 32
---   2. Sustituir el placeholder <GENERAR_PASSWORD_FUERTE> abajo con esa password.
---   3. Ejecutar contra Supabase con el rol ADMIN (dueño del schema, DATABASE_ADMIN_URL):
---        psql "$DATABASE_ADMIN_URL" -f scripts/setup_pg_roles.sql
---   4. Construir la nueva DATABASE_URL de la app con este rol:
---        postgresql://tenderflow_app:<password>@<host>:5432/postgres?sslmode=verify-full
---   5. Actualizar el secret DATABASE_URL (Render + GitHub Actions) con esa URL.
---      Guardar DATABASE_ADMIN_URL (el rol dueño original) como secret aparte,
---      SOLO para correr `alembic upgrade head` — nunca en el runtime de la app.
---   6. Verificar (los controles completos, en la Parte 2 del runbook):
---        psql "$DATABASE_URL" -c "SELECT current_user"          -- tenderflow_app
---        psql "$DATABASE_URL" -c "CREATE TABLE t(x int)"        -- debe FALLAR (sin DDL)
---        psql "$DATABASE_URL" -c "SELECT count(*) FROM licitaciones"  -- debe funcionar
+-- Se lanza con psql y sin `--single-transaction`: la sección 3 hace un commit por tabla.
 --
--- Idempotente: seguro de re-ejecutar (CREATE ROLE / CREATE POLICY guardados).
---
--- El rol del MCP interno (`tenderflow_mcp`, solo lectura) NO se define aquí: vive en
--- `scripts/setup_pg_role_mcp.sql`, generado desde `mcp_server/catalogo.py` por
--- `scripts/gen_mcp_grants.py`.
+-- Los roles del MCP viven en `scripts/setup_pg_role_mcp.sql`, que es generado.
 
--- ── 1. Rol de aplicación ────────────────────────────────────────────────────
+-- CREATE POLICY bloquea la tabla entera: mejor fallar y repetir que tener a la app
+-- esperando detrás de una consulta larga.
+SET lock_timeout = '5s';
+
+-- ── 1. Rol ──────────────────────────────────────────────────────────────────
 
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'tenderflow_app') THEN
-        CREATE ROLE tenderflow_app LOGIN PASSWORD '<GENERAR_PASSWORD_FUERTE>';  -- pragma: allowlist secret
+        CREATE ROLE tenderflow_app NOLOGIN;
+    END IF;
+    -- Supabase no deja escribir el atributo SUPERUSER, ni para quitarlo.
+    IF (SELECT rolsuper FROM pg_roles WHERE rolname = 'tenderflow_app') THEN
+        RAISE EXCEPTION 'tenderflow_app no puede ser superusuario';
     END IF;
 END $$;
 
--- Timeouts por rol — evita que una query/transacción colgada de la app
--- retenga locks o conexiones del pool indefinidamente.
+ALTER ROLE tenderflow_app NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+-- Para quien conecte sin el pool de db/connection.py, que fija los suyos.
 ALTER ROLE tenderflow_app SET statement_timeout = '30s';
 ALTER ROLE tenderflow_app SET idle_in_transaction_session_timeout = '60s';
-ALTER ROLE tenderflow_app NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
--- Resolve built-ins before public objects and make schema creation an explicit
--- migration-admin capability, never a leaked runtime credential capability.
 ALTER ROLE tenderflow_app SET search_path = pg_catalog, public;
 
--- ── 2. Privilegios DML (sin DDL, sin ownership) ─────────────────────────────
+-- ── 2. Privilegios ──────────────────────────────────────────────────────────
 
 GRANT USAGE ON SCHEMA public TO tenderflow_app;
 REVOKE CREATE ON SCHEMA public FROM tenderflow_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO tenderflow_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO tenderflow_app;
+-- La app la lee para saber qué esquema hay; escribirla desviaría las migraciones.
+REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM tenderflow_app;
 
--- Tablas creadas DESPUÉS de este script (por futuras migraciones alembic, que
--- corren con el rol dueño/ADMIN) heredan el mismo acceso automáticamente.
--- Alcance: objetos creados por el rol que EJECUTA este bloque — correr este
--- script conectado como el rol ADMIN/dueño (ver instrucciones arriba) para que
--- el alcance sea correcto.
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO tenderflow_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO tenderflow_app;
 
--- ── 3. Políticas RLS para tenderflow_app (dependencia de v52_rls_lockdown) ──
--- Sin esto, tenderflow_app (no-dueño) queda deny-all en cuanto RLS está activo.
--- Política permisiva total: tenderflow_app es un rol de confianza interno (la
--- app entera), no un rol expuesto públicamente como anon/authenticated — el
--- control de acceso real vive en la capa de aplicación (auth_core, scopes),
--- no en RLS por-fila. RLS aquí solo existe para cerrar la Data API pública.
+DO $$
+DECLARE
+    f regprocedure;
+    v name;
+BEGIN
+    -- Alguna migración le quita EXECUTE a PUBLIC (v181). Las de trigger no lo necesitan
+    -- para dispararse, y una SECURITY DEFINER daría los permisos del dueño.
+    FOR f IN
+        SELECT p.oid::regprocedure
+        FROM pg_proc p
+        WHERE p.pronamespace = 'public'::regnamespace
+          AND NOT p.prosecdef
+          AND p.prorettype NOT IN ('trigger'::regtype, 'event_trigger'::regtype)
+          AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
+    LOOP
+        EXECUTE format('GRANT EXECUTE ON ROUTINE %s TO tenderflow_app', f);
+    END LOOP;
+
+    -- REFRESH MATERIALIZED VIEW sin ser el dueño (Postgres 17).
+    FOR v IN SELECT matviewname FROM pg_matviews WHERE schemaname = 'public' LOOP
+        EXECUTE format('GRANT MAINTAIN ON public.%I TO tenderflow_app', v);
+    END LOOP;
+END $$;
+
+-- ── 3. Políticas RLS ────────────────────────────────────────────────────────
+-- Sin política, un rol que no es dueño no ve ninguna fila. Es permisiva entera porque
+-- `tenderflow_app` es la aplicación, no un usuario: el aislamiento por organización lo
+-- ponen los repositorios y lo respaldan las políticas restrictivas `tenant_guard_*`
+-- (v128), que a este rol sí le aplican.
 
 DO $$
 DECLARE r RECORD;
@@ -95,10 +95,7 @@ BEGIN
                 'FOR ALL TO tenderflow_app USING (true) WITH CHECK (true)',
                 r.tablename
             );
+            COMMIT;  -- suelta el bloqueo de esta tabla antes de pedir el de la siguiente
         END IF;
     END LOOP;
 END $$;
-
--- ── Verificación rápida post-ejecución ──────────────────────────────────────
--- SELECT rolname, rolconnlimit FROM pg_roles WHERE rolname = 'tenderflow_app';
--- SELECT tablename, policyname FROM pg_policies WHERE policyname = 'tenderflow_app_full_access';

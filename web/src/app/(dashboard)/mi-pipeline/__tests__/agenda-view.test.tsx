@@ -995,6 +995,9 @@ describe("AgendaView — lo primero que le falta a la oportunidad", () => {
     pulsar("NO-GO");
     escribir("Motivo de la decisión", "Sin solvencia técnica");
     expect(screen.getByText(/se retira y sale de la agenda\. No se puede reabrir/)).toBeInTheDocument();
+    // Escribir el motivo no basta: sin causa no se sabe qué contar.
+    expect(screen.getByRole("button", { name: "Guardar decisión" })).toBeDisabled();
+    pulsar("Solvencia");
     pulsar("Guardar decisión");
 
     expect(moverMutate).toHaveBeenCalledWith(
@@ -1002,7 +1005,7 @@ describe("AgendaView — lo primero que le falta a la oportunidad", () => {
         id: 16,
         status: "withdrawn",
         outcome: "cancelled",
-        outcome_reason_code: "no_presentada",
+        outcome_reason_code: "solvencia",
         decision: "no_go",
         decision_reason: "Sin solvencia técnica",
         expected_version: 3,
@@ -1034,14 +1037,19 @@ describe("AgendaView — plazos que ya no obligan", () => {
     expect(push).toHaveBeenCalledWith("/oportunidades/19");
   });
 
-  it("«No nos presentamos» la cierra como no presentada, y solo tras confirmarlo", async () => {
+  it("«No nos presentamos» la retira con su causa, y solo tras confirmarlo", async () => {
     pintar({ items: [PASADO] });
 
     pulsar("No nos presentamos", filas());
     // Retirar no se deshace: la API no reabre una oportunidad retirada.
     expect(moverAsync).not.toHaveBeenCalled();
-    const dialogo = within(screen.getByRole("dialog", { name: "Retirar como no presentada" }));
+    const dialogo = within(screen.getByRole("dialog", { name: "Retirar la oportunidad" }));
     expect(dialogo.getByText("Soporte Basis del SMS")).toBeInTheDocument();
+    // CU-06: ninguna causa viene puesta, y sin ella no se retira.
+    expect(dialogo.queryByRole("button", { pressed: true })).toBeNull();
+    expect(dialogo.getByRole("button", { name: "Retirar" })).toBeDisabled();
+    pulsar("Se nos pasó", dialogo);
+    escribir("Nota de la retirada", " Era agosto ");
     pulsar("Retirar", dialogo);
 
     expect(moverAsync).toHaveBeenCalledWith({
@@ -1049,6 +1057,7 @@ describe("AgendaView — plazos que ya no obligan", () => {
       status: "withdrawn",
       outcome: "cancelled",
       outcome_reason_code: "no_presentada",
+      outcome_reason: "Era agosto",
       expected_version: 4,
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -1122,7 +1131,9 @@ describe("AgendaView — cerrar varias de una vez", () => {
   function abrirRetirada() {
     pintar({ items: [PASADO, PASADO_2, RESUELTA] });
     pulsar("Retirar las 3");
-    return within(screen.getByRole("dialog", { name: "Retirar como no presentadas" }));
+    const dialogo = within(screen.getByRole("dialog", { name: "Retirar las oportunidades" }));
+    pulsar("No encaja", dialogo);
+    return dialogo;
   }
 
   it("las retira todas con una sola confirmación, cada una con su versión", async () => {
@@ -1132,8 +1143,8 @@ describe("AgendaView — cerrar varias de una vez", () => {
 
     pulsar("Retirar 3", dialogo);
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("3 oportunidades retiradas como no presentadas"));
-    const retirada = { status: "withdrawn", outcome: "cancelled", outcome_reason_code: "no_presentada" };
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("3 oportunidades retiradas"));
+    const retirada = { status: "withdrawn", outcome: "cancelled", outcome_reason_code: "no_encaja" };
     expect(moverAsync.mock.calls).toEqual([
       [expect.objectContaining({ ...retirada, id: 19, expected_version: 4 })],
       [expect.objectContaining({ ...retirada, id: 14, expected_version: 2 })],

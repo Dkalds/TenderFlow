@@ -121,8 +121,9 @@ Solo si el proyecto no vuelve (borrado, región caída sin ETA, cuenta bloqueada
    `DATABASE_URL="$DATABASE_ADMIN_URL" python -m alembic upgrade head` y
    reingerir los datos públicos con `gh workflow run scrape-bulk.yml`; los
    datos de usuario (oportunidades, comentarios, seguimientos) se pierden.
-4. Ejecutar `scripts/setup_pg_roles.sql` para recrear `tenderflow_app` y las
-   políticas RLS; verificar que puede DML y no DDL
+4. Ejecutar `scripts/setup_pg_roles.sql` con el rol dueño para recrear
+   `tenderflow_app` y las políticas RLS, darle contraseña con
+   `ALTER ROLE tenderflow_app LOGIN PASSWORD …` y verificar que puede DML y no DDL
    ([persistence-tripwires.md](persistence-tripwires.md), Parte 2, control 1).
 5. Rotar secretos: `DATABASE_URL` y `DATABASE_ADMIN_URL` en GitHub Secrets y en <!-- pragma: allowlist secret -->
    los cinco servicios de Render (`render.yaml` los declara `sync: false`).
