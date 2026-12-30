@@ -148,8 +148,9 @@ export default function FichaCuentaPage() {
       <div className="relative min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-8">
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
           <div className="flex min-w-0 flex-col gap-3">
-            <BloquePublicaciones bloque={ficha.publicaciones} />
-            <BloqueVencimientos bloque={ficha.vencimientos} />
+            {/* Con un solo órgano, nombrarlo en cada fila es repetir la cuenta. */}
+            <BloquePublicaciones bloque={ficha.publicaciones} conOrgano={(cuenta.organos ?? []).length > 1} />
+            <BloqueVencimientos bloque={ficha.vencimientos} conOrgano={(cuenta.organos ?? []).length > 1} />
           </div>
           <aside className="flex min-w-0 flex-col gap-3">
             <OrganosCuenta cuenta={cuenta} puedeEscribir={puedeEscribir} />

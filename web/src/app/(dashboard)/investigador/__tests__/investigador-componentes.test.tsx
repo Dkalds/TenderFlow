@@ -41,7 +41,7 @@ vi.mock("@/components/seguir-boton", () => ({
 
 import { InvestigadorAsistente } from "../_components/investigador-asistente";
 import { InvestigadorConfigPanel } from "../_components/investigador-config-panel";
-import { ConsultasDeEjemplo, MensajeVacio } from "../_components/investigador-empty";
+import { ConsultasDeEjemplo } from "../_components/investigador-empty";
 import { InvestigadorResultCard } from "../_components/investigador-result-card";
 import { InvestigadorResults } from "../_components/investigador-results";
 import { InvestigadorSearchBar } from "../_components/investigador-search-bar";
@@ -737,9 +737,9 @@ describe("pantalla en blanco", () => {
     expect(onPick).toHaveBeenCalledWith("baja temeraria");
   });
 
-  it("el vacío explica qué hace la caja", () => {
-    render(<MensajeVacio />);
+  it("junto a los ejemplos se explica qué hace la caja", () => {
+    render(<ConsultasDeEjemplo onPick={vi.fn()} />);
 
-    expect(screen.getByRole("status")).toHaveTextContent("Busca o pregunta sobre las licitaciones");
+    expect(screen.getByText(/se leen como filtros/)).toBeInTheDocument();
   });
 });

@@ -153,7 +153,7 @@ export function RevisionDuplicadosCard({ pendientes }: { pendientes?: number | n
       ) : items.length === 0 && (filtrado || offset > 0) ? (
         <PanelEmpty size="sm" title="Ningún par coincide" hint="Prueba con otro filtro o con otra búsqueda." />
       ) : items.length === 0 ? (
-        <PanelEmpty size="sm" title="No hay nada pendiente" hint="Ningún par espera una decisión." />
+        <PanelEmpty size="linea" title="No hay nada pendiente" />
       ) : (
         <ul className="divide-divider border-divider divide-y rounded-md border" aria-label="Pares dudosos">
           {items.map((par) => {

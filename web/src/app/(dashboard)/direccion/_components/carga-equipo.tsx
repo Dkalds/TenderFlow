@@ -160,17 +160,13 @@ export function CargaEquipoView({ organizationId }: { organizationId: Organizaci
         hint={`${formatNumber(data.total_abiertas ?? 0)} ${data.total_abiertas === 1 ? "oportunidad abierta" : "oportunidades abiertas"} hoy`}
       />
       <p className="text-tf-meta text-muted-foreground mb-3">
-        El importe y los avisos cuentan sólo lo que está sin presentar: una oferta presentada espera un resultado, no
-        trabajo de oferta. Cada aviso abre sus oportunidades en el tablero.
+        El importe y los avisos solo cuentan lo que está sin presentar. Cada aviso abre sus oportunidades en el tablero.
       </p>
       {data.truncado ? (
         <p role="status" className="text-tf-meta text-warning mb-3">
           Hay más oportunidades abiertas de las que caben en esta vista: las cifras son un mínimo.
         </p>
       ) : null}
-      {data.plan && (
-        <PlanEquipo key={data.organization_id} plan={data.plan} organizationId={data.organization_id} hoy={data.hoy} />
-      )}
       {responsables.length === 0 ? (
         <PanelEmpty size="sm" title="Nadie en el equipo todavía" hint="Invita a alguien desde Equipo." />
       ) : (
@@ -199,6 +195,11 @@ export function CargaEquipoView({ organizationId }: { organizationId: Organizaci
             ))}
           </TableBody>
         </Table>
+      )}
+      {/* Después de la tabla: quién tiene qué es lo que se viene a mirar, y la
+          lista de tareas del plan puede ser larga. */}
+      {data.plan && (
+        <PlanEquipo key={data.organization_id} plan={data.plan} organizationId={data.organization_id} hoy={data.hoy} />
       )}
     </Panel>
   );

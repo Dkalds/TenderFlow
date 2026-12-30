@@ -188,6 +188,7 @@ export function ListaCuentas({ puedeEscribir, onNueva }: { puedeEscribir: boolea
                         objetoId={String(cuenta.id)}
                         aplicadas={aplicadas}
                         descripcion={cuenta.nombre}
+                        soloIcono
                       />
                     )}
                   </div>

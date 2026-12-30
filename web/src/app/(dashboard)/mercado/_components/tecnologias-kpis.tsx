@@ -13,7 +13,7 @@ import Link from "next/link";
 
 import { Panel, ROTULO_DATO, StatCell, StatStrip } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
-import { cn, EMPTY, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
+import { cn, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 import { valorOEmpty } from "@/lib/cobertura";
 import { useAdmin } from "@/hooks/use-admin";
 
@@ -21,17 +21,12 @@ import type { TecnologiasResponse } from "../_hooks/use-tecnologias-view";
 
 export function TecnologiasKpis({ data, isLoading }: { data: TecnologiasResponse | undefined; isLoading: boolean }) {
   return (
-    <StatStrip columns={4}>
+    // La tecnología líder es el titular de la vista: aquí no se repite.
+    <StatStrip columns={3}>
       <StatCell
         label="Tecnologías detectadas"
         value={formatNumber(data?.n_tecnologias ?? 0)}
-        hint={`${formatNumber(data?.sin_clasificar ?? 0)} licitaciones sin clasificar`}
-        loading={isLoading}
-      />
-      <StatCell
-        label="Tecnología líder"
-        value={data?.tecnologia_lider ?? EMPTY}
-        hint={data?.lider_count ? `${formatNumber(data.lider_count)} licitaciones` : undefined}
+        hint={data?.sin_clasificar ? `${formatNumber(data.sin_clasificar)} licitaciones sin clasificar` : undefined}
         loading={isLoading}
       />
       <StatCell

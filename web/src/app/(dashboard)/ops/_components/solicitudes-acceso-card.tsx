@@ -104,7 +104,7 @@ export function SolicitudesAccesoCard(opciones: OpcionesSolicitudesAcceso) {
       ) : null}
       {!isLoading && !error && solicitudes.length === 0 && (
         <PanelEmpty
-          size="sm"
+          size="linea"
           title={
             vista === "pendiente" ? "No queda ninguna solicitud pendiente" : "Todavía no ha llegado ninguna solicitud"
           }

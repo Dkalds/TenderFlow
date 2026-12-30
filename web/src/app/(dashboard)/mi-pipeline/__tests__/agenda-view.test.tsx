@@ -449,7 +449,6 @@ describe("AgendaView — carriles", () => {
 
     // La señal no está en el carril de compromisos.
     expect(screen.queryByText("Rollout SuccessFactors")).toBeNull();
-    expect(screen.getByText(/4 en este carril/)).toBeInTheDocument();
   });
 
   it("el carril activo va a la URL sin navegar, y la agenda lo pinta", () => {
@@ -988,15 +987,15 @@ describe("AgendaView — contadores que filtran", () => {
     return screen.getByRole("group", { name: "Filtrar compromisos" });
   }
 
-  it("pinta los cinco con el número que manda la API", () => {
+  it("pinta los que tienen algo, con el número que manda la API", () => {
     render(<AgendaView />);
 
     const grupo = within(contadores());
     expect(grupo.getByRole("button", { name: /Presentar en 7 días/ })).toHaveTextContent("1");
     expect(grupo.getByRole("button", { name: /Acciones hoy o vencidas/ })).toHaveTextContent("1");
     expect(grupo.getByRole("button", { name: /Go\/No-Go pendientes/ })).toHaveTextContent("2");
-    expect(grupo.getByRole("button", { name: /Sin próxima acción/ })).toHaveTextContent("0");
-    expect(grupo.getByRole("button", { name: /Por cerrar/ })).toHaveTextContent("0");
+    expect(grupo.queryByRole("button", { name: /Sin próxima acción/ })).toBeNull();
+    expect(grupo.queryByRole("button", { name: /Por cerrar/ })).toBeNull();
     // Lo que está en juego es lo que todavía se puede presentar.
     expect(grupo.getByRole("button", { name: /Presentar en 7 días/ })).toHaveTextContent("940 mil €");
   });
@@ -1032,10 +1031,12 @@ describe("AgendaView — contadores que filtran", () => {
     expect(within(lista()).getByText("Mantenimiento S/4")).toBeInTheDocument();
   });
 
-  it("un contador a cero no se puede pulsar", () => {
+  it("un contador a cero solo sale si está encendido, para poder apagarlo", () => {
+    irA("/mi-pipeline?filtro=plazo_pasado");
     render(<AgendaView />);
 
-    expect(within(contadores()).getByRole("button", { name: /Por cerrar/ })).toBeDisabled();
+    fireEvent.click(within(contadores()).getByRole("button", { name: /Por cerrar/ }));
+    expect(within(contadores()).queryByRole("button", { name: /Por cerrar/ })).toBeNull();
   });
 
   it("entrar con `?filtro=` ya filtra: el enlace es compartible", () => {

@@ -289,7 +289,7 @@ function CommandPaletteInner() {
         aria-label="Cerrar paleta de comandos"
         // Sin animación a propósito: toggle vía atajo de teclado (⌘K), acción
         // de alta frecuencia para power users. Raycast/Spotlight no animan su
-        // apertura y esa es la referencia (find-animation-opportunities).
+        // apertura y esa es la referencia (improve-animations).
         // El mismo velo que el diálogo y el panel lateral, sin desenfoque.
         className="bg-scrim absolute inset-0"
         onClick={() => setOpen(false)}

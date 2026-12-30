@@ -67,7 +67,11 @@ export default function RenovacionesView() {
         nombre="Renovaciones"
         titular={titularRenovaciones(renovaciones.totales, renovaciones.meses)}
         pregunta="Qué contratos vencen y quién los tiene"
-        detalle="O los defiende el adjudicatario actual o se los disputa quien llegue primero. Los tuyos se preparan desde Oportunidades › Cartera."
+        detalle={`Los tuyos se preparan desde Oportunidades › Cartera.${
+          renovaciones.segmento.hayFiltros
+            ? ""
+            : " Filtra por tecnología, comunidad o importe para pedir un aviso cuando venza alguno."
+        }`}
       >
         <Select value={renovaciones.meses} onValueChange={renovaciones.setMeses}>
           <SelectTrigger className="text-tf-meta h-8 w-[132px] flex-none md:h-7" aria-label="Horizonte de vencimiento">

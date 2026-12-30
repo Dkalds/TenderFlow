@@ -11,8 +11,7 @@ import { EnlaceSolicitarAcceso } from "./_components/enlace-solicitar-acceso";
  *
  * Esta superficie fue la primera en dejar Space Grotesk. Junto a Geist dejaba
  * la página con el aspecto de una plantilla —es la fuente a la que converge
- * medio internet generado, y la skill `frontend-design` la nombra como ejemplo
- * de lo que no hay que elegir—, y una grotesca geométrica no dice nada de un
+ * medio internet generado—, y una grotesca geométrica no dice nada de un
  * producto que vende lectura de un mercado. Fraunces, una serif del linaje de
  * la prensa económica, sí. El cuerpo de texto sigue en Geist —una serif a 14 px
  * en pantalla se lee peor—, así que el contraste entre las dos es deliberado.

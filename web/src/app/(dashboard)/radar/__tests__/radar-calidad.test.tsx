@@ -2,12 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 
 /**
- * S3.2 — la franja que cierra el bucle del Radar.
+ * S3.2 — el acierto que cierra el bucle del Radar.
  *
  * `RadarQualityNota` ya tiene su propio suite (la regla del umbral vive allí y
  * no se duplica aquí). Lo que se fija en este fichero es lo que decide la
- * franja: cuándo existe, qué banda encabeza y que el detalle por bandas está
- * plegado hasta que alguien lo pide.
+ * pieza: cuándo existe, qué banda encabeza y que nada se lee hasta que alguien
+ * lo pide.
  */
 
 const metricsState: { data?: { radar_quality?: unknown } } = { data: undefined };
@@ -43,6 +43,11 @@ function calidad(bandas: unknown[]) {
   };
 }
 
+function abrir() {
+  render(<RadarCalidad />);
+  fireEvent.click(screen.getByRole("button", { name: "Acierto del Radar" }));
+}
+
 beforeEach(() => {
   metricsState.data = undefined;
 });
@@ -51,11 +56,11 @@ afterEach(() => {
   cleanup();
 });
 
-describe("franja de calidad del Radar", () => {
+describe("acierto del Radar", () => {
   it("encabeza con la precisión de la banda Caliente y su denominador", () => {
     metricsState.data = { radar_quality: calidad([banda()]) };
 
-    render(<RadarCalidad />);
+    abrir();
 
     expect(screen.getByText(/Precisión de la banda Caliente en tu organización/)).toBeInTheDocument();
     expect(screen.getByText("8/12")).toBeInTheDocument();
@@ -68,7 +73,7 @@ describe("franja de calidad del Radar", () => {
       ]),
     };
 
-    render(<RadarCalidad />);
+    abrir();
 
     expect(screen.getByText("sin datos suficientes")).toBeInTheDocument();
     expect(screen.queryByText(/%/)).not.toBeInTheDocument();
@@ -93,24 +98,23 @@ describe("franja de calidad del Radar", () => {
   it("con bandas pero ninguna Caliente no inventa la frase de la Caliente", () => {
     metricsState.data = { radar_quality: calidad([banda({ banda: "Tibia" })]) };
 
-    render(<RadarCalidad />);
+    abrir();
 
     expect(screen.queryByText(/Precisión de la banda Caliente/)).not.toBeInTheDocument();
     expect(screen.getByText(/Ninguna oportunidad abierta desde la banda Caliente/)).toBeInTheDocument();
   });
 
-  it("el detalle por bandas está plegado hasta que se pide", () => {
+  it("está plegado hasta que se pide, y entonces dice la ventana y la cobertura", () => {
     metricsState.data = { radar_quality: calidad([banda()]) };
 
     render(<RadarCalidad />);
-    const boton = screen.getByRole("button", { name: /Ver todas las bandas/ });
+    const boton = screen.getByRole("button", { name: "Acierto del Radar" });
     expect(boton).toHaveAttribute("aria-expanded", "false");
-    // La ventana y la cobertura viven en el resumen: plegado, no se leen.
-    expect(screen.getByText(/Ventana 1 jun 2026 → 31 ago 2026/)).not.toBeVisible();
+    expect(screen.queryByText(/Ventana 1 jun 2026 → 31 ago 2026/)).not.toBeInTheDocument();
 
     fireEvent.click(boton);
 
-    expect(screen.getByRole("button", { name: /Ocultar bandas/ })).toHaveAttribute("aria-expanded", "true");
+    expect(boton).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText(/Ventana 1 jun 2026 → 31 ago 2026/)).toBeVisible();
     expect(screen.getByText(/21 de 40 oportunidades guardan la banda/)).toBeVisible();
   });

@@ -25,10 +25,13 @@ export function PrepararRenovacion({
   carteraId,
   licitacionVigente,
   titulo,
+  discreto = false,
 }: {
   carteraId: number;
   licitacionVigente: string;
   titulo: string;
+  /** Sin borde: en la tabla de Cartera se repite en cada fila. */
+  discreto?: boolean;
 }) {
   const [abierto, setAbierto] = React.useState(false);
   const [expediente, setExpediente] = React.useState("");
@@ -67,7 +70,12 @@ export function PrepararRenovacion({
 
   return (
     <>
-      <Button size="sm" variant="outline" className="mt-1" onClick={() => setAbierto(true)}>
+      <Button
+        size="sm"
+        variant={discreto ? "ghost" : "outline"}
+        className={discreto ? "text-muted-foreground" : "mt-1"}
+        onClick={() => setAbierto(true)}
+      >
         <RefreshCcw aria-hidden="true" />
         Preparar renovación
       </Button>

@@ -69,17 +69,10 @@ export const SPACE_VIEWS: Record<string, SpaceView[]> = {
   // `pipeline` es un alias de la agenda; `embudo`, `cartera`, `horizonte` y
   // `renovaciones` reenvían al espacio donde vive hoy cada vista.
   "mi-pipeline": [{ key: "agenda", label: "Agenda", from: "pipeline-alertas" }],
-  // F1.5: `?vista=mercado` **enlaza** a `Mercado → Órganos`, no la incrusta:
-  // el corte analítico sigue viviendo en Mercado, con sus filtros de ámbito,
-  // porque quien analiza el mercado no está trabajando cuentas. Lo que une las
-  // dos pantallas es la acción: el botón «Seguir» del panel de órgano de
-  // Mercado crea una cuenta de este espacio (`useSeguimiento` enruta los
-  // órganos a `/cuentas`). Por eso esta vista no lleva `from`: no absorbe
-  // ninguna ruta.
-  cuentas: [
-    { key: "seguidas", label: "Cuentas seguidas" },
-    { key: "mercado", label: "Todos los órganos" },
-  ],
+  // Hasta 2026-12-30 hubo una pestaña «Todos los órganos» (`?vista=mercado`)
+  // que solo contenía un enlace a `Mercado → Órganos`; ahora el enlace va en la
+  // cabecera. Un `?vista=mercado` guardado cae en la única vista, que lo lleva.
+  cuentas: [{ key: "seguidas", label: "Cuentas seguidas" }],
   // F4.2: Dirección nació para añadir al embudo los cortes que un owner
   // necesita (win rate por tecnología y órgano, ciclo, motivos de pérdida).
   // Tuvo una vista `embudo` que era sólo un `EmptyState` devolviendo a Mi

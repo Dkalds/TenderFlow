@@ -24,14 +24,16 @@ vi.mock("@/hooks/use-seguimiento", () => ({
 }));
 
 import { InspectorAcciones } from "../_components/radar-inspector-acciones";
+import type { Descarte } from "../_components/radar-descarte-motivo";
 import type { RadarTender } from "@/hooks/use-radar";
 
 const TENDER = { id_externo: "ES-1", titulo: "Soporte SAP", url: null } as unknown as RadarTender;
 
-function renderAcciones() {
+function renderAcciones(decisiones?: Descarte["decisiones"]) {
   const handlers = { onDismiss: vi.fn(), onAplazar: vi.fn(), onFollowed: vi.fn(), onOpenPursuit: vi.fn() };
-  render(<InspectorAcciones tender={TENDER} opening={false} {...handlers} />);
-  return handlers;
+  const dismiss = vi.fn();
+  render(<InspectorAcciones tender={TENDER} opening={false} descarte={{ decisiones, dismiss }} {...handlers} />);
+  return { ...handlers, dismiss };
 }
 
 afterEach(cleanup);
@@ -64,5 +66,24 @@ describe("InspectorAcciones — Más tarde", () => {
     fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
     expect(h.onDismiss).toHaveBeenCalledTimes(1);
     expect(h.onAplazar).not.toHaveBeenCalled();
+  });
+
+  it("descartar con motivo va aparte del descarte simple y no lo dispara", () => {
+    const h = renderAcciones({ ids: [], puede_decidir_equipo: false, historial: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Descartar con motivo" }));
+    // Sin permiso para decidir por el equipo no se ofrece.
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Motivo (privado)"), { target: { value: " Fuera de zona " } });
+    fireEvent.click(screen.getByRole("button", { name: "Descartar solo para mí" }));
+    expect(h.dismiss).toHaveBeenCalledWith(TENDER, { equipo: false, motivo: "Fuera de zona", revisar_si: null });
+    expect(h.onDismiss).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["sin las decisiones cargadas", undefined],
+    ["con la señal ya descartada", { ids: ["ES-1"], puede_decidir_equipo: true, historial: [] }],
+  ])("%s no ofrece el descarte con motivo", (_caso, decisiones) => {
+    renderAcciones(decisiones);
+    expect(screen.queryByRole("button", { name: "Descartar con motivo" })).toBeNull();
   });
 });

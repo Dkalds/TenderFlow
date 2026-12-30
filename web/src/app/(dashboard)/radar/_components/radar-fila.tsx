@@ -3,16 +3,15 @@
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Pista } from "@/components/ui/pista";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { abrirFicha } from "@/components/ficha/enlace-ficha";
-import { HuellaScore } from "@/components/huella-score";
-import { ScoreDesglose } from "@/components/score-desglose";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, daysLeft, formatCompactCurrency } from "@/lib/utils";
 import type { RadarTender } from "@/hooks/use-radar";
 import { RadarAcciones } from "./radar-acciones";
-import { accionRadar, RadarDecision } from "./radar-decision";
-import { OCULTO_SI_ESTRECHA, RADAR_GRID, claseFondoBanda, claseTextoBanda, urgency } from "./radar-shared";
+import { accionRadar } from "./radar-decision";
+import type { Descarte } from "./radar-descarte-motivo";
+import { RadarScore } from "./radar-score";
+import { OCULTO_SI_ESTRECHA, RADAR_GRID, claseFondoBanda, urgency } from "./radar-shared";
 import type { ModoInspector } from "../_hooks/use-media-query";
 
 /**
@@ -44,6 +43,7 @@ export function RadarFila({
   onOpenFicha,
   onExplicacion,
   afinidadOrigen,
+  descarte,
 }: {
   tender: RadarTender;
   index: number;
@@ -68,10 +68,12 @@ export function RadarFila({
   onOpenFicha: (index: number) => void;
   /** F1.3 — se abrió «cómo se compone esta puntuación» de esta fila. */
   onExplicacion?: (tender: RadarTender) => void;
+  descarte: Descarte;
 }) {
   const days = daysLeft(tender.fecha_limite);
   const urg = urgency(days);
   const tech = nombreTecnologia(tender.tecnologia ?? tender.ml_tech_principal);
+  const { accion, generica } = accionRadar(tender, days);
 
   return (
     <div
@@ -123,68 +125,13 @@ export function RadarFila({
       />
 
       <div className="flex min-w-0 items-center gap-3 lg:contents">
-        {/* El score abre su propio desglose. Es un `Popover` y no
-            un `title` nativo por dos razones: el `title` no se
-            dispara con teclado y aquí el contenido no es una
-            etiqueta sino datos. El `stopPropagation` evita que
-            abrir la explicación cuente como seleccionar la fila. */}
-        <Popover onOpenChange={(abierto) => abierto && onExplicacion?.(tender)}>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              data-slot="radar-score"
-              onClick={(e) => e.stopPropagation()}
-              aria-label={
-                tender.score != null
-                  ? `Ver de qué está hecha la puntuación ${Math.round(tender.score)}`
-                  : "Este expediente no está puntuado"
-              }
-              className="focus-visible:ring-ring relative z-10 flex flex-none cursor-pointer flex-col items-start gap-0.5 rounded-sm focus-visible:ring-2 focus-visible:outline-none"
-            >
-              {/* Cifra y huella en la misma línea: caben en los 52 px de la
-                  columna, así que la rejilla no cambia. */}
-              <span
-                className={cn(
-                  "tf-tnum text-tf-lede flex items-center gap-1 leading-none font-semibold",
-                  claseTextoBanda(tender.band),
-                )}
-              >
-                {tender.score != null ? Math.round(tender.score) : "—"}
-                <HuellaScore desglose={tender.desglose} pesos={tender.pesos} className="flex-none" />
-              </span>
-              {/* La banda en frase y a 11 px, como el chip del inspector. Fue
-                  «s/p» y luego un rótulo en versal de 8 px: un código que nadie
-                  fuera del equipo podía leer. Con score y sin banda no se
-                  inventa una: sin score, se dice. */}
-              <span className="text-tf-micro text-muted-foreground leading-none font-medium">
-                {tender.score == null ? "Sin puntuar" : tender.band || null}
-              </span>
-            </button>
-          </PopoverTrigger>
-          <PopoverContent
-            align="start"
-            className="max-h-[75dvh] w-[300px] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {modo === "tarjeta" && (
-              <div className="mb-3">
-                <RadarDecision tender={tender} />
-              </div>
-            )}
-            <p className="text-tf-meta mb-2.5 font-semibold">Cómo se compone esta puntuación</p>
-            <ScoreDesglose
-              desglose={tender.desglose}
-              pesos={tender.pesos}
-              riesgos={tender.risk_flags}
-              explicacion={tender.explicacion}
-              afinidadOrigen={afinidadOrigen}
-            />
-            <p className="text-tf-micro text-muted-foreground mt-2.5">
-              Ordena las licitaciones abiertas del Radar. No es una recomendación comercial ni una probabilidad de
-              ganar.
-            </p>
-          </PopoverContent>
-        </Popover>
+        <RadarScore
+          tender={tender}
+          sinInspector={modo === "tarjeta"}
+          descarte={descarte}
+          onExplicacion={onExplicacion}
+          afinidadOrigen={afinidadOrigen}
+        />
 
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
@@ -223,9 +170,15 @@ export function RadarFila({
           </div>
           {/* Flujo inline, no flex: `text-overflow` se ignora en un
               contenedor flex y la línea se cortaría a medias. La mono solo
-              para los códigos (expediente y CPV); la comunidad es una palabra. */}
+              para los códigos (expediente y CPV); la comunidad es una palabra.
+              La acción solo sale si es propia de esta señal (plazo, presupuesto,
+              órgano): «Revisar los avisos» en las doce filas no distinguía ninguna. */}
           <div className="text-tf-micro text-muted-foreground mt-0.5 block truncate">
-            <span className="text-foreground font-medium">{accionRadar(tender, days).accion}</span> ·{" "}
+            {!generica && (
+              <>
+                <span className="text-foreground font-medium">{accion}</span> ·{" "}
+              </>
+            )}
             <span className="font-mono">
               {[tender.expediente ?? tender.id_externo, tender.cpv ? `CPV ${tender.cpv}` : null]
                 .filter(Boolean)

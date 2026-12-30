@@ -49,9 +49,8 @@ const fuenteMono = Geist_Mono({
  * TenderFlow vende lectura de un mercado, y a cuerpo de titular Fraunces tiene
  * contraste y remates: el tono de «esto lo escribe alguien que sabe de qué
  * habla». Sustituye a Space Grotesk, la grotesca a la que converge medio
- * internet generado (la skill `frontend-design` la pone como ejemplo de lo que
- * no hay que elegir) y que en la consola, a 13-15 px en seminegrita, ni
- * siquiera se distinguía de Geist.
+ * internet generado y que en la consola, a 13-15 px en seminegrita, ni siquiera
+ * se distinguía de Geist.
  *
  * `axes: ["opsz"]` trae el eje óptico. Sin él, Google sirve la instancia por
  * defecto (opsz 14, la de texto) y un titular de 40 px se pintaba con el dibujo

@@ -101,11 +101,6 @@ export default function EquipoPage() {
   return (
     <SpaceShell spaceKey="equipo">
       <div className="space-y-5">
-        <Panel>
-          <PanelTitle title="Crear organización" hint="para trabajar en equipo con otras personas" />
-          <CrearOrganizacion />
-        </Panel>
-
         <Tabs defaultValue={pestanaInicial}>
           <TabsList>
             <TabsTrigger value="miembros">Miembros</TabsTrigger>
@@ -128,6 +123,15 @@ export default function EquipoPage() {
             )}
 
             <MatrizPermisos />
+
+            {/* Al final: se crea una vez. A quien solo tiene la personal lo
+                trae hasta aquí el aviso de `MiembrosCard`. */}
+            <div id="crear-organizacion">
+              <Panel>
+                <PanelTitle title="Crear otra organización" hint="para trabajar en equipo con otras personas" />
+                <CrearOrganizacion />
+              </Panel>
+            </div>
           </TabsContent>
 
           <TabsContent value="organizacion">

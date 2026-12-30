@@ -35,16 +35,21 @@ export function EstadoSistemaCard({ health, isLoading, isError }: EstadoSistemaC
           message="La API no responde. Comprueba que el servicio esté levantado."
         />
       ) : (
-        <dl className="divide-divider divide-y">
-          {Object.entries(health ?? {}).map(([key, value]) => (
-            <div key={key} className="flex items-start justify-between gap-4 py-1.5">
-              <dt className="text-tf-meta text-muted-foreground font-mono">{key}</dt>
-              <dd className="text-tf-meta min-w-0 text-right font-mono break-all">
-                {typeof value === "object" ? JSON.stringify(value) : String(value)}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <details>
+          <summary className="text-tf-meta text-muted-foreground hover:text-foreground cursor-pointer select-none">
+            Ver la respuesta
+          </summary>
+          <dl className="divide-divider mt-2 divide-y">
+            {Object.entries(health ?? {}).map(([key, value]) => (
+              <div key={key} className="flex items-start justify-between gap-4 py-1.5">
+                <dt className="text-tf-meta text-muted-foreground font-mono">{key}</dt>
+                <dd className="text-tf-meta min-w-0 text-right font-mono break-all">
+                  {typeof value === "object" ? JSON.stringify(value) : String(value)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       )}
     </Panel>
   );

@@ -25,6 +25,10 @@ documento está en [DESIGN.md](../DESIGN.md) (lenguaje visual),
 - **El Radar ordena por el score del backend** (`GET /analytics/scoring`) y el
   descarte se guarda en el servidor. No se reordena en el cliente una ventana
   cronológica.
+- **Entre los controles del Radar y la lista cabe una sola banda** (2026-12-30),
+  la que matiza la puntuación. Lo que habla de una señal va en su inspector; el
+  historial de descartes, en «Descartadas», encima de la suya; el acierto del
+  Radar, en el pie.
 - **Móvil es consulta y triaje** (2026-09-01): Radar, ficha, watchlist y agenda.
   Las matrices analíticas no se editan ahí y pueden conservar scroll interno.
 - **Una página no pasa de 300 líneas** (`max-lines` en `web/oxlint.config.ts`,
@@ -124,7 +128,8 @@ código citan estos números.
    TenderFlow; filas enlazadas enteras, sin flecha; «→» solo para rangos y
    cambios, y «›» para rutas («Mercado › Órganos»).
 10. **Vacíos**: `PanelEmpty` con título y pista concretos; sin baldosa de icono
-    ni caja de borde discontinuo.
+    ni caja de borde discontinuo. Donde lo normal es que no haya nada,
+    `size="linea"`: una frase, sin reservar alto.
 11. **Errores**: `PanelError` con `error`; nunca rutas de API, códigos HTTP ni
     `error.message` crudos a la vista; y la consulta cuyo error se pinta en
     línea no lanza además un toast (`META_ERROR_EN_LINEA`). Una mutación no llama
@@ -144,6 +149,11 @@ código citan estos números.
     mejor en el pie o en una pista que en cada título.
 16. **Espaciado**: `gap` y `space` en pasos enteros por encima de 2 (8 px). Los
     medios pasos, solo por debajo.
+17. **Una vez cada cosa**: como mucho una banda entre los controles y el
+    contenido; una tira de cifras no repite el titular ni la de encima; una lista
+    no pinta lo que es igual en todas sus filas; el detalle no repite lo que ya
+    dice el verbo; un panel de detalle no ocupa sitio sin selección; y el método
+    va plegado en «Cómo se calcula».
 
 ### Trinquetes
 

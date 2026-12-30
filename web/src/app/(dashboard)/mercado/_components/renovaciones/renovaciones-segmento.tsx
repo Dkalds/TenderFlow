@@ -17,14 +17,8 @@ import type { SegmentoRenovaciones } from "../../_hooks/use-segmento-renovacione
  */
 export function RenovacionesSegmento({ segmento }: { segmento: SegmentoRenovaciones }) {
   const { propios, alerta, hayFiltros, filtraImporte } = segmento;
-  if (!hayFiltros) {
-    return (
-      <p className="text-tf-meta text-muted-foreground max-w-[78ch] text-pretty">
-        Filtra por tecnología, comunidad o importe y podrás pedir que te avisemos, con meses de margen, cuando venza un
-        contrato de ese segmento.
-      </p>
-    );
-  }
+  // Sin filtros, cómo pedir el aviso lo dice la cabecera de la vista.
+  if (!hayFiltros) return null;
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">

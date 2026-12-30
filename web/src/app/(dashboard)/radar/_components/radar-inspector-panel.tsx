@@ -6,6 +6,7 @@ import { PanelEmpty } from "@/components/console/panel";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import type { AccionAplazar, RadarTender } from "@/hooks/use-radar";
 import type { ModoInspector } from "../_hooks/use-media-query";
+import type { Descarte } from "./radar-descarte-motivo";
 
 const RadarInspector = dynamic(() => import("./radar-inspector").then((m) => m.RadarInspector), {
   loading: () => (
@@ -38,7 +39,9 @@ export function RadarInspectorPanel({
   onDismiss,
   onAplazar,
   onOpenPursuit,
+  descarte,
 }: {
+  descarte: Descarte;
   modo: ModoInspector;
   tender: RadarTender | undefined;
   opening: boolean;
@@ -67,6 +70,7 @@ export function RadarInspectorPanel({
       onDismiss={onDismiss}
       onAplazar={onAplazar}
       onOpenPursuit={onOpenPursuit}
+      descarte={descarte}
       opening={opening}
       onClose={modo === "sheet" ? () => onAbiertaChange(false) : undefined}
     />

@@ -54,7 +54,7 @@ export function OrganosMariposa({
     <Panel>
       <PanelTitle
         title={`Los ${FILAS_MARIPOSA} primeros, por las dos medidas`}
-        hint={`ordenado por ${ordenTxt} · pulsa un órgano para abrir su perfil`}
+        hint={`ordenado por ${ordenTxt}`}
         actions={
           <>
             {filtrado && (

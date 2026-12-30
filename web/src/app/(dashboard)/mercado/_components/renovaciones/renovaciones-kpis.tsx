@@ -5,7 +5,7 @@ import { formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 import type { Renovaciones } from "../../_hooks/use-renovaciones";
 
 /**
- * Los cuatro totales de la ventana.
+ * Los totales de la ventana que no dice ya el titular (contratos e importe).
  *
  * Vienen del endpoint de resumen, calculados sobre el dataset completo, y no de
  * la página de filas que alimenta la tabla: sumar aquí las 200 filas servidas
@@ -17,17 +17,7 @@ import type { Renovaciones } from "../../_hooks/use-renovaciones";
  */
 export function RenovacionesKpis({ totales }: { totales: Renovaciones["totales"] }) {
   return (
-    <StatStrip columns={4}>
-      <StatCell
-        label="Contratos venciendo"
-        value={totales ? formatNumber(totales.contratos_venciendo) : "…"}
-        hint="En toda la ventana, no sólo en la tabla"
-      />
-      <StatCell
-        label="Importe en juego"
-        value={totales ? formatCurrency(totales.importe_en_juego) : "…"}
-        hint="Suma de lo adjudicado que vence"
-      />
+    <StatStrip columns={2}>
       <StatCell
         label="Importe en alto riesgo"
         value={totales ? formatCurrency(totales.importe_alto_riesgo) : "…"}
