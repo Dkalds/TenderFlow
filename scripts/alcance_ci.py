@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Qué partes de ``ci.yml`` hacen falta para este commit.
 
-En un PR, las que su diff puede romper. En un push a ``master``, las que la CI de un
+En un PR, las que su diff puede romper, salvo el fuzzing, que solo corre si toca la
+API, su esquema o sus dependencias. En un push a ``master``, las que la CI de un
 PR no haya pasado ya sobre este mismo árbol: así todo commit de ``master`` queda
 probado entero, aquí o en su PR, antes de que la entrega lo despliegue (ADR-042).
 
@@ -41,12 +42,18 @@ DOCKER = (
     "scripts/descargar_modelo_embeddings.py",
     _CI,
 )
-#: Lo que la API no ejecuta. Al revés que las otras dos: un directorio nuevo se fuzzea.
-SIN_API = ("web/", "docs/", "tests/", "docker/", ".claude/", ".github/")
-
-
-def _fuera_de_la_api(ruta: str) -> bool:
-    return ruta != _CI and (ruta.startswith(SIN_API) or ("/" not in ruta and ruta.endswith(".md")))
+#: Lo que fuzzea un PR. No es todo lo que puede dar un 5xx: el de un cambio en otro
+#: paquete que use la API (``db/``, ``services/``…) lo ve ``master``, antes de la entrega.
+#: A cambio, menos cola en cada PR.
+API = (
+    "api/",
+    "shared/",
+    "db/alembic/",
+    "requirements.txt",
+    "scripts/fuzz_api_contract.py",
+    "scripts/seed_dev.py",
+    _CI,
+)
 
 
 def alcance_pr(rutas: Iterable[str]) -> dict[str, bool]:
@@ -54,7 +61,7 @@ def alcance_pr(rutas: Iterable[str]) -> dict[str, bool]:
     return {
         "base": True,
         "web": any(r.startswith(WEB) for r in rutas),
-        "api": not all(map(_fuera_de_la_api, rutas)),
+        "api": any(r.startswith(API) for r in rutas),
         "docker": any(r.startswith(DOCKER) for r in rutas),
     }
 
