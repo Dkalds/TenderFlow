@@ -155,7 +155,8 @@ aplicó sus migraciones, entró otro merge mientras tanto y se retiró: la BD qu
 delante de la API hasta la entrega siguiente, que depende de que la CI de ese merge
 salga en verde. Ahora despliega el commit que migró, que pasó CI, y la siguiente
 lleva el más nuevo. Lo mismo si el upgrade terminó y falló un paso posterior, como los
-permisos del MCP: despliega, y el run queda en rojo y avisa. A cambio, si ese merge
+permisos del MCP, y si solo había permisos que reaplicar, sin migraciones: despliega, y
+el run queda en rojo y avisa. A cambio, si ese merge
 deshacía el cambio, lo deshecho sirve hasta la entrega siguiente, con el smoke delante. Un deploy a mano, o que la API sirva algo distinto de
 lo que vio el plan, la siguen retirando.
 

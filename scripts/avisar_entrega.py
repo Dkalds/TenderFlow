@@ -74,7 +74,9 @@ def redactar(needs: Mapping[str, Any]) -> tuple[str, str]:
             "El job «plan» falló antes de decidir. No se migró ni se desplegó nada.",
         )
     migrada = output("migrar", "migrada") == "true"
-    if resultado("migrar") not in ("success", "skipped") and not migrada:
+    # Con `grants-mcp` no había nada que migrar: se despliega aunque fallen los permisos.
+    solo_permisos = plan.get("modo_bd") == "grants-mcp"
+    if resultado("migrar") not in ("success", "skipped") and not migrada and not solo_permisos:
         return (
             "Entrega: falló la migración",
             "La API sigue en la versión anterior. Mirá en el run si fue el ensayo en una copia "
@@ -83,8 +85,8 @@ def redactar(needs: Mapping[str, Any]) -> tuple[str, str]:
         )
     if output("desplegar", "api_verificada") == "true" and resultado("desplegar") == "success":
         return (
-            "Entrega hecha, pero falló un paso después de migrar",
-            "La API sirve la versión nueva y las migraciones están aplicadas. Mirá en el job "
+            "Entrega hecha, pero falló un paso en la base de datos",
+            "La API sirve la versión nueva y no queda ninguna migración pendiente. Mirá en el job "
             "«Migrar» qué falló; si fueron los permisos del MCP: `gh workflow run migrate.yml "
             "-f mode=grants-mcp`.",
         )
