@@ -98,13 +98,13 @@ export function ScoreDesglose({ desglose, pesos, riesgos, explicacion, afinidadO
         </ul>
       )}
 
-      {filas.map(({ dimension, nombre, puntos, maximo, parte }) => (
+      {filas.map(({ dimension, nombre, puntos, maximo, parte, nota }) => (
         <div key={dimension} className="grid grid-cols-[96px_1fr_auto] items-center gap-2">
           <span className="text-tf-meta text-muted-foreground">{nombre}</span>
           {/* Sin transición: el popover se monta cada vez que se abre, y la
               barra tiene que estar ya en su valor. El riesgo no tiene máximo
               que llenar: resta, y va solo su cifra. */}
-          {maximo == null && pesos ? (
+          {nota || (maximo == null && pesos) ? (
             <span />
           ) : (
             <svg
@@ -118,10 +118,14 @@ export function ScoreDesglose({ desglose, pesos, riesgos, explicacion, afinidadO
               <rect width={`${parte * 100}%`} height="100%" className="fill-primary" />
             </svg>
           )}
-          <span className="tf-tnum text-tf-micro min-w-[52px] text-right font-medium">
-            {cifra(puntos)}
-            {maximo != null && <span className="text-muted-foreground font-normal"> de {maximo}</span>}
-          </span>
+          {nota ? (
+            <span className="text-tf-micro text-muted-foreground text-right">{nota}</span>
+          ) : (
+            <span className="tf-tnum text-tf-micro min-w-[52px] text-right font-medium">
+              {cifra(puntos)}
+              {maximo != null && <span className="text-muted-foreground font-normal"> de {maximo}</span>}
+            </span>
+          )}
         </div>
       ))}
 

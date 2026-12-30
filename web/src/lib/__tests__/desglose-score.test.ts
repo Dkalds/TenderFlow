@@ -18,6 +18,15 @@ describe("filasDesglose", () => {
     expect(margen).toMatchObject({ maximo: null, parte: 0 });
   });
 
+  it("explica los dos ceros que no son una mala nota", () => {
+    const filas = filasDesglose({ competencia: 0, margen: 0, riesgo: 0 }, { competencia: 0, margen: 20 });
+    expect(filas.map((f) => f.nota)).toEqual(["No puntúa en tu perfil", null, "Sin penalización"]);
+  });
+
+  it("no llama «sin penalización» a un riesgo que resta", () => {
+    expect(filasDesglose({ riesgo: -5 }, {})[0].nota).toBeNull();
+  });
+
   it("enseña al final, con su clave, una dimensión que no conoce", () => {
     const filas = filasDesglose({ nueva: 3, riesgo: 0, importe: 1 });
     expect(filas.map((f) => f.nombre)).toEqual(["Importe", "Riesgo", "nueva"]);
