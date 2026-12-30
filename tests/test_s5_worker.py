@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from unittest.mock import MagicMock, call, patch
 
@@ -236,13 +237,22 @@ def test_el_lifespan_arranca_y_para_el_consumidor_en_el_perfil_worker(
         async with app_mod.lifespan(FastAPI()):
             arrancar.return_value.detener.assert_not_called()
 
+    orden = MagicMock()
     with (
         patch.object(app_mod, "init_db"),
-        patch("db.database.close_pool"),
+        patch("db.database.close_pool", orden.cerrar_pool),
         patch("scheduler.worker.arrancar_en_hilo") as arrancar,
         patch("scheduler.cron_plane.arrancar_en_hilo") as arrancar_cron,
     ):
+        orden.attach_mock(arrancar.return_value, "worker")
         asyncio.run(_arrancar_y_parar())
+
+    # Con el pool cerrado, el job a medias no podría ni terminar ni volver a la cola.
+    assert orden.mock_calls == [
+        call.worker.detener(),
+        call.worker.esperar(app_mod._ESPERA_A_LA_COLA_S),
+        call.cerrar_pool(),
+    ]
 
     for hilo in (arrancar, arrancar_cron):
         hilo.assert_called_once_with()
@@ -451,6 +461,115 @@ def test_un_despliegue_a_mitad_no_pierde_el_trabajo(tmp_db) -> None:
     assert final is not None
     assert final.estado == "done"
     assert final.resultado == {"licitacion_id": "EXP-DEPLOY", "estado_ficha": "extracted"}
+
+
+def test_la_parada_espera_al_job_que_esta_acabando(tmp_db, monkeypatch: pytest.MonkeyPatch) -> None:
+    from scheduler.worker import arrancar_en_hilo
+    from services.jobs import enqueue, obtener
+
+    monkeypatch.setenv("JOBS_CONSUMIDORES", "1")
+    empezado, seguir = threading.Event(), threading.Event()
+
+    def _extraer(_job: Job) -> dict[str, str]:
+        empezado.set()
+        seguir.wait(10)
+        return {"estado_ficha": "extracted"}
+
+    job_id = enqueue(TIPO_FICHA_PLIEGO, {"licitacion_id": "EXP-CASI", "model": "m"})
+    with patch("scheduler.worker.ejecutar_ficha_pliego", side_effect=_extraer):
+        worker = arrancar_en_hilo()
+        assert empezado.wait(10)
+        worker.detener()
+        threading.Timer(0.2, seguir.set).start()
+        worker.esperar(10)
+
+    job = obtener(job_id)
+    assert job is not None
+    assert job.estado == "done"
+
+
+def test_la_parada_devuelve_a_la_cola_lo_que_no_da_tiempo_a_acabar(
+    tmp_db, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Vuelve al momento, y el cierre tardío del cortado no pisa al que lo retoma."""
+    from scheduler.worker import arrancar_en_hilo
+    from services.jobs import claim, enqueue, obtener
+
+    monkeypatch.setenv("JOBS_CONSUMIDORES", "1")
+    empezado, seguir = threading.Event(), threading.Event()
+
+    def _extraer(_job: Job) -> dict[str, str]:
+        empezado.set()
+        seguir.wait(10)
+        return {"estado_ficha": "extracted"}
+
+    de_otra_instancia = enqueue(TIPO_FICHA_PLIEGO, {"licitacion_id": "EXP-OTRA", "model": "m"})
+    assert claim("otra-instancia:1") is not None
+    job_id = enqueue(TIPO_FICHA_PLIEGO, {"licitacion_id": "EXP-LARGA", "model": "m"})
+    with patch("scheduler.worker.ejecutar_ficha_pliego", side_effect=_extraer):
+        worker = arrancar_en_hilo()
+        assert empezado.wait(10)
+        worker.detener()
+        worker.esperar(0.1)
+
+        ajeno = obtener(de_otra_instancia)
+        assert ajeno is not None
+        assert ajeno.estado == "running"
+
+        retomado = claim("instancia-nueva:1")
+        assert retomado is not None
+        # El intento cortado cuenta: `solicitud_acceso` reenvía el aviso si es un reintento.
+        assert (retomado.id, retomado.intentos) == (job_id, 2)
+
+        seguir.set()
+        worker.esperar(10)
+
+    job = obtener(job_id)
+    assert job is not None
+    assert (job.estado, job.locked_by) == ("running", "instancia-nueva:1")
+
+
+def test_la_parada_cierra_el_job_que_gasta_su_ultimo_intento(
+    tmp_db, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Un job que no acaba nunca no puede volver a la cola en cada despliegue."""
+    from scheduler.worker import arrancar_en_hilo
+    from services.jobs import enqueue, obtener
+
+    monkeypatch.setenv("JOBS_CONSUMIDORES", "1")
+    monkeypatch.setenv("JOBS_MAX_INTENTOS", "1")
+    empezado, seguir = threading.Event(), threading.Event()
+
+    def _colgado(_job: Job) -> dict[str, str]:
+        empezado.set()
+        seguir.wait(10)
+        return {}
+
+    job_id = enqueue(TIPO_FICHA_PLIEGO, {"licitacion_id": "EXP-COLGADA", "model": "m"})
+    with patch("scheduler.worker.ejecutar_ficha_pliego", side_effect=_colgado):
+        worker = arrancar_en_hilo()
+        assert empezado.wait(10)
+        worker.detener()
+        worker.esperar(0.1)
+        cortado = obtener(job_id)
+        seguir.set()
+        worker.esperar(10)
+
+    assert cortado is not None
+    assert cortado.estado == "failed"
+
+
+def test_una_bd_caida_al_parar_no_impide_cerrar() -> None:
+    from scheduler.worker import Worker
+
+    seguir = threading.Event()
+    worker = Worker(worker_id="w")
+    hilo = threading.Thread(target=seguir.wait, args=(10,), daemon=True)
+    hilo.start()
+    worker.hilos["w"] = hilo
+    with patch("scheduler.worker.reclamar_caducados", side_effect=ConnectionError("BD caída")):
+        worker.esperar(0)
+    seguir.set()
 
 
 # ---------------------------------------------------------------------------

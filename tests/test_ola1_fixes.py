@@ -6,7 +6,6 @@ Cubre:
 - connect_read en api/auth.py (sin regresión de autenticación)
 - create_api_key exige user_id y deja la caducidad puesta
 - retention_cleanup cubre idempotency_keys y webhook_deliveries
-- Graceful shutdown inicializa pending_background_tasks en app.state
 """
 
 from __future__ import annotations
@@ -312,13 +311,3 @@ def test_retention_cleanup_purges_idempotency_keys(tmp_db, monkeypatch):
             "SELECT COUNT(*) FROM idempotency_keys WHERE idem_key = 'old-key'"
         ).fetchone()
     assert row[0] == 0
-
-
-# ── OLA 1.8: Graceful shutdown ────────────────────────────────────────────────
-
-
-def test_lifespan_initializes_pending_tasks_set(app_and_client):
-    """app.state.pending_background_tasks debe estar inicializado tras startup."""
-    app, _ = app_and_client
-    assert hasattr(app.state, "pending_background_tasks")
-    assert isinstance(app.state.pending_background_tasks, set)

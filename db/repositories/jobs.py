@@ -290,7 +290,9 @@ class JobsRepository:
             ).fetchone()
         return _cierre(fila)
 
-    def reclamar_caducados(self, *, ttl_segundos: int, max_intentos: int) -> list[JobCaducado]:
+    def reclamar_caducados(
+        self, *, ttl_segundos: int, max_intentos: int, worker_ids: list[str] | None = None
+    ) -> list[JobCaducado]:
         """Libera los ``running`` cuyo lock caducó; una fila ``{id, estado, tipo}`` por job.
 
         Es la red que hace verdad la promesa de S5.3: un despliegue mata al
@@ -302,6 +304,8 @@ class JobsRepository:
         ``pending``: un job que mata al proceso (OOM con un pliego enorme) no
         llega nunca a ``services.jobs.fail``, que es donde se aplica el tope, y
         sin este corte se reencolaba —y volvía a tumbar al worker— sin fin.
+
+        ``worker_ids`` acota la barrida a lo reclamado por esos consumidores.
 
         El ``make_interval`` va parametrizado y no interpolado: el TTL viene de
         configuración y no tiene por qué ser un literal de confianza.
@@ -318,8 +322,9 @@ class JobsRepository:
                 "locked_by = NULL, locked_at = NULL, updated_at = NOW() "
                 "WHERE estado = 'running' AND locked_at IS NOT NULL "
                 "AND locked_at < NOW() - make_interval(secs => %(ttl)s) "
+                "AND (%(ids)s::text[] IS NULL OR locked_by = ANY(%(ids)s::text[])) "
                 "RETURNING id, estado, tipo",
-                {"max": max_intentos, "ttl": float(ttl_segundos)},
+                {"max": max_intentos, "ttl": float(ttl_segundos), "ids": worker_ids},
             ).fetchall()
         return [JobCaducado(id=int(f[0]), estado=str(f[1]), tipo=str(f[2])) for f in filas]
 
