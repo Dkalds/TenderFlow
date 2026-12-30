@@ -9,7 +9,9 @@ puede entrar en ``master`` sin una persona.
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -180,10 +182,62 @@ def test_se_comprueba_que_el_plan_sigue_valiendo_antes_de_desplegar() -> None:
         "commit": _HEAD_SHA,
         "planificada": "${{ needs.plan.outputs.hora }}",
         "servido": "${{ needs.plan.outputs.servido }}",
+        "migrada": (
+            "${{ needs.migrar.result == 'success' && needs.plan.outputs.modo_bd == 'apply' }}"
+        ),
     }
     assert JOBS["migrar"]["with"]["planificada"] == "${{ needs.plan.outputs.hora }}"
     # Obligatorio al llamarlo: sin él la comprobación se saltaría en silencio.
     assert DEPLOY[True]["workflow_call"]["inputs"]["planificada"]["required"] is True
+
+
+@pytest.mark.parametrize(
+    ("vuelta_atras", "migrada", "opciones"),
+    [
+        ("false", "false", "--desde HORA --servido VIEJO --commit NUEVO"),
+        # El run 52671128927 migró, master avanzó y se retiró: la BD quedó por delante.
+        ("false", "true", "--desde HORA --servido VIEJO"),
+        ("true", "false", "--desde HORA"),
+    ],
+)
+def test_solo_se_exige_ser_la_punta_si_no_se_ha_migrado(
+    tmp_path: Path, vuelta_atras: str, migrada: str, opciones: str
+) -> None:
+    """Corre el paso de verdad, con un ``python`` que apunta lo que le pasan."""
+    doble = tmp_path / "python"
+    doble.write_text('#!/bin/sh\necho "$*"\n', encoding="utf-8")
+    doble.chmod(0o755)
+    salida = tmp_path / "salida"
+    paso = _paso(DEPLOY, "deploy", "Comprobar que lo planeado sigue valiendo")
+    subprocess.run(
+        ["bash", "-c", paso["run"]],
+        check=True,
+        env={
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "GITHUB_OUTPUT": str(salida),
+            "PLANIFICADA": "HORA",
+            "SERVIDO": "VIEJO",
+            "COMMIT_SHA": "NUEVO",
+            "VUELTA_ATRAS": vuelta_atras,
+            "MIGRADA": migrada,
+        },
+    )
+    assert salida.read_text(encoding="utf-8").strip() == f"scripts/entregas.py {opciones}"
+
+
+def test_el_mcp_se_comprueba_como_la_api() -> None:
+    """Render acepta el deploy y puede no arrancarlo: la versión vieja sigue contestando."""
+    pasos = DEPLOY["jobs"]["deploy"]["steps"]
+    nombres = [p["name"] for p in pasos]
+    espera = _paso(DEPLOY, "deploy", "Esperar a que el MCP sirva el commit desplegado")
+    assert nombres.index("Disparar deploy del MCP") < nombres.index(espera["name"])
+    assert '--commit "$COMMIT_SHA" --ruta /healthz' in espera["run"]
+    assert "steps.mcp.outputs.omitido != 'true'" in espera["if"]
+    # Tras una vuelta atrás el commit puede ser anterior a que `/healthz` lo dijera.
+    assert "!inputs.vuelta_atras" in espera["if"]
+    # Si una espera vence tiene que fallar su paso, no cancelarse el job.
+    esperas = sum(p.get("timeout-minutes", 0) for p in pasos)
+    assert DEPLOY["jobs"]["deploy"]["timeout-minutes"] > esperas
 
 
 def test_el_historial_se_lee_por_los_nombres_que_tienen_los_workflows() -> None:

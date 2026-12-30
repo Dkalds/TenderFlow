@@ -19,6 +19,9 @@ name: Entrega continua (migrar y desplegar)
 # desplegar vuelven a ser `migrate.yml` y `deploy.yml` a mano. Solo se mira al
 # empezar: un run en curso hay que cancelarlo aparte (`gh run cancel`).
 #
+# Una entrega que ya migró despliega aunque `master` haya avanzado: retirarse dejaría
+# la BD por delante de lo que sirve la API hasta la entrega siguiente.
+#
 # Lo que decide una persona manda sobre la entrega. Si alguien lanza `deploy.yml`
 # mientras corre, se retira; y si alguien vuelve atrás a mano desde un commit que
 # había pasado la verificación, no entrega nada hasta que una persona despliegue
@@ -152,6 +155,7 @@ jobs:
       commit: ${{ github.event.workflow_run.head_sha }}
       planificada: ${{ needs.plan.outputs.hora }}
       servido: ${{ needs.plan.outputs.servido }}
+      migrada: ${{ needs.migrar.result == 'success' && needs.plan.outputs.modo_bd == 'apply' }}
     secrets:
       RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
       RENDER_MCP_DEPLOY_HOOK_URL: ${{ secrets.RENDER_MCP_DEPLOY_HOOK_URL }}

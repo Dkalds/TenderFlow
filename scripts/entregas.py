@@ -139,8 +139,9 @@ def motivo_de_retirada(
 ) -> str | None:
     """Por qué ya no hay que desplegar lo que se planeó, o ``None`` si sigue valiendo.
 
-    Sin ``commit`` (una vuelta atrás) solo cuenta que alguien haya desplegado a
-    mano: que master haya avanzado no quita que haya que volver.
+    Sin ``commit`` no importa que master haya avanzado. Es el caso de una vuelta
+    atrás (hay que volver igual) y el de una entrega que ya migró: la BD va por
+    delante de lo que sirve la API, y la entrega siguiente puede tardar o no llegar.
     """
     if url := desplegado_a_mano(repo, desde):
         return f"alguien lanzó deploy.yml a mano después del plan ({url})"

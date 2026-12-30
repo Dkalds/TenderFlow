@@ -121,6 +121,7 @@ from mcp_server.tools.organizacion import TOOLS_CLIENTE
 from observability.logging import get_logger
 from observability.runtime_metrics import refresh_db_pool_metrics, refresh_pool_metric_snapshot
 from services.auth import validar_api_key_metricas
+from services.health import commit_desplegado
 
 __all__ = [
     "MAX_BYTES_CUERPO_MCP",
@@ -881,7 +882,8 @@ def crear_servidor(proveedor: ProveedorTenderFlow | None = None) -> MCPServer[No
     cache_readyz: dict[str, float | bool] = {"hasta": 0.0, "ok": False}
 
     async def healthz(_: Request) -> Response:
-        return JSONResponse({"ok": True})
+        # `commit`: deploy.yml espera a que sea el que acaba de desplegar.
+        return JSONResponse({"ok": True, "commit": commit_desplegado()})
 
     async def readyz(_: Request) -> Response:
         ahora = time.monotonic()

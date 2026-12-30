@@ -28,6 +28,9 @@ tags: [adr]
 - **Revisión (2026-12-30):** «una persona» incluye a una sesión de Claude Code que
   cumple las condiciones de AGENTS.md §6 para una migración no aditiva. La entrega
   automática no cambia: sigue parándose ante ella.
+- **Revisión (2026-12-30, segunda):** una entrega que ya migró despliega aunque
+  `master` haya avanzado, y el servidor MCP se comprueba como la API. Cambia «Lo
+  que decide una persona manda» y «Cuándo no se vuelve atrás».
 
 ---
 
@@ -88,7 +91,10 @@ las 34 últimas (`v174` a `v207`), 13.
 
 ### Cuándo no se vuelve atrás
 
-- La API ya había pasado su verificación y falló solo el MCP.
+- La API ya había pasado su verificación y falló solo el MCP. Desde el 2026-12-30 el
+  fallo incluye que no llegue a servir el commit: su `/healthz` lo publica y
+  `deploy.yml` lo espera hasta 15 minutos. Antes bastaba con que Render aceptara el
+  deploy, y uno que no arrancaba salía en verde.
 - El smoke ya fallaba antes de desplegar (una clave caducada, por ejemplo): el
   commit nuevo no es el culpable y volver no lo arregla.
 - Entre el commit que servía y el nuevo hay una migración no aditiva, aplicada a
@@ -114,6 +120,14 @@ se comprueba que el commit sigue siendo la punta y que nadie ha lanzado `deploy.
 mientras tanto; antes de desplegar, también que la API sirve lo que el plan vio. Si
 algo cambió, la entrega se retira en verde, con un aviso en el run. Lo mismo cubre
 un «Re-run failed jobs» de una entrega vieja.
+
+**Si la entrega ya migró, que `master` avance no la retira** (2026-12-30). Ese día una
+aplicó sus migraciones, entró otro merge mientras tanto y se retiró: la BD quedó por
+delante de la API hasta la entrega siguiente, que depende de que la CI de ese merge
+salga en verde. Ahora despliega el commit que migró, que pasó CI, y la siguiente
+lleva el más nuevo. A cambio, si ese merge deshacía el cambio, lo deshecho sirve unos
+minutos, con el smoke delante. Un deploy a mano, o que la API sirva algo distinto de
+lo que vio el plan, la siguen retirando.
 
 ### Apagarla
 

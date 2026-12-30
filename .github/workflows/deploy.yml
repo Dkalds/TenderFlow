@@ -92,6 +92,10 @@ on:
         description: "Lo que servía la API al decidirlo: se retira si ya es otro"
         type: string
         default: ""
+      migrada:
+        description: "Esta entrega ya aplicó sus migraciones: se despliega aunque master haya avanzado"
+        type: boolean
+        default: false
     secrets:
       RENDER_DEPLOY_HOOK_URL:
         required: true
@@ -132,7 +136,7 @@ jobs:
     runs-on: ubuntu-latest
     # Más que la suma de sus esperas: si una vence tiene que fallar ese paso, no
     # cancelarse el job, porque la vuelta atrás de `entrega.yml` mira ese fallo.
-    timeout-minutes: 45
+    timeout-minutes: 65
     outputs:
       disparado: ${{ steps.disparar.outputs.disparado || steps.config.outputs.disparado }}
       retirada: ${{ steps.vigente.outputs.retirada }}
@@ -192,7 +196,9 @@ jobs:
       # Solo desde `entrega.yml`. Entre su plan y este paso puede haber horas (la
       # espera de un hueco para migrar) o días («Re-run failed jobs» usa el plan
       # viejo). Si master avanzó, la API ya sirve otra cosa o alguien desplegó a
-      # mano, no se despliega nada y el run acaba en verde con un aviso. Una vuelta
+      # mano, no se despliega nada y el run acaba en verde con un aviso. Si ya se
+      # migró, que master avance no cuenta: retirarse dejaría la BD por delante del
+      # código hasta la entrega siguiente, que puede fallar o no llegar. Una vuelta
       # atrás solo cede ante un deploy a mano.
       - name: Comprobar que lo planeado sigue valiendo
         id: vigente
@@ -203,11 +209,13 @@ jobs:
           SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL }}
           PLANIFICADA: ${{ inputs.planificada }}
           SERVIDO: ${{ inputs.servido }}
+          MIGRADA: ${{ inputs.migrada }}
         run: |
           set -euo pipefail
           opciones=(--desde "$PLANIFICADA")
           if [ "$VUELTA_ATRAS" != "true" ]; then
-            opciones+=(--commit "$COMMIT_SHA" --servido "$SERVIDO")
+            opciones+=(--servido "$SERVIDO")
+            if [ "$MIGRADA" != "true" ]; then opciones+=(--commit "$COMMIT_SHA"); fi
           fi
           python scripts/entregas.py "${opciones[@]}" >> "$GITHUB_OUTPUT"
 
@@ -322,10 +330,8 @@ jobs:
 
       # El servidor MCP va después de que la API haya pasado su verificación:
       # mismo commit, y solo si es bueno. Con `skip_smoke` se despliega igual,
-      # que es lo que quiere un rollback urgente. Sin sondeo propio: su
-      # `/healthz` no dice qué commit sirve y la versión vieja sigue
-      # respondiendo mientras Render construye; si la nueva no arranca, Render
-      # la descarta (Render → tenderflow-mcp → Events).
+      # que es lo que quiere un rollback urgente. Si la nueva no arranca, Render
+      # la descarta y la vieja sigue respondiendo: lo ve el paso siguiente.
       #
       # Opcional: mientras el servicio no exista no hay hook, y esto no puede
       # tumbar el despliegue de la API. Un hook definido pero rechazado por
@@ -349,7 +355,20 @@ jobs:
             cat /tmp/deploy-mcp.json || true
             exit 1
           fi
-          echo "Deploy del MCP encolado (HTTP $codigo). Su resultado se ve en Render → tenderflow-mcp → Events."
+          echo "Deploy del MCP encolado (HTTP $codigo)."
+
+      # Si falla, el run queda en rojo y sale el correo, pero no se vuelve atrás: la
+      # API ya pasó su verificación (`api_verificada`). En una vuelta atrás no se
+      # espera: la automática deja el MCP como estaba, porque el fallo de la API llegó
+      # antes de desplegarlo, y a mano el commit puede ser anterior a que `/healthz`
+      # publicara el suyo.
+      - name: Esperar a que el MCP sirva el commit desplegado
+        id: espera_mcp
+        if: ${{ !inputs.skip_smoke && !inputs.vuelta_atras && steps.vigente.outputs.retirada != 'true' && steps.mcp.outputs.omitido != 'true' }}
+        timeout-minutes: 20
+        env:
+          SMOKE_BASE_URL: https://tenderflow-mcp.onrender.com
+        run: python scripts/esperar_deploy.py --commit "$COMMIT_SHA" --ruta /healthz
 
       # Todo lo que viene de `inputs`, `job` o `github` viaja por `env:` y se lee
       # como variable de shell. Interpolar `${{ ... }}` dentro de un bloque
@@ -366,6 +385,7 @@ jobs:
           JOB_STATUS: ${{ job.status }}
           MCP_OUTCOME: ${{ steps.mcp.outcome }}
           MCP_OMITIDO: ${{ steps.mcp.outputs.omitido }}
+          MCP_ESPERA: ${{ steps.espera_mcp.outcome }}
           RETIRADA: ${{ steps.vigente.outputs.retirada }}
         run: |
           if [ "$RETIRADA" = "true" ]; then
@@ -385,8 +405,12 @@ jobs:
             success)
               if [ "$MCP_OMITIDO" = "true" ]; then
                 mcp="omitido: no hay secret RENDER_MCP_DEPLOY_HOOK_URL"
+              elif [ "$MCP_ESPERA" = "success" ]; then
+                mcp="sirve el commit"
+              elif [ "$MCP_ESPERA" = "skipped" ]; then
+                mcp="deploy encolado, sin comprobar; su resultado, en Render → tenderflow-mcp → Events"
               else
-                mcp="deploy encolado; su resultado, en Render → tenderflow-mcp → Events"
+                mcp="**no llegó a servir el commit**: mirá Render → tenderflow-mcp → Events"
               fi
               ;;
             failure) mcp="Render rechazó el deploy hook" ;;
