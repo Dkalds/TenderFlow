@@ -197,7 +197,7 @@ def _build_html(level: AlertLevel, title: str, body: str, context: dict[str, obj
     # llevan texto de terceros (el formulario público de acceso, títulos y
     # empresas del feed de licitaciones, mensajes de `client-error`) y el correo
     # sale con el remitente legítimo, así que un `<a href>` inyectado sería un
-    # enlace de phishing con la firma de TenderFlow.
+    # enlace de phishing con la firma de Outvey.
     title = _escape_html(title)
     body = _escape_html(body)
     ctx_rows = "".join(
@@ -221,7 +221,7 @@ def _build_html(level: AlertLevel, title: str, body: str, context: dict[str, obj
             {ctx_table}
           </div>
           <p style="font-size:11px;color:#aaa;margin-top:16px">
-            TenderFlow · alerta automática · nivel {level.name}
+            Outvey · alerta automática · nivel {level.name}
           </p>
         </body></html>
     """)
@@ -354,7 +354,7 @@ def enviar_email_transaccional(
 
     Existe porque :func:`notify` no sirve para esto por tres motivos, y los tres
     se notan en el buzón de quien lo recibe: el asunto sale como
-    ``[TenderFlow] [WARN] …``, el cuerpo va envuelto en la plantilla de alerta
+    ``[Outvey] [WARN] …``, el cuerpo va envuelto en la plantilla de alerta
     con su franja de color y su pie de "alerta automática", y el envío está
     sujeto a ``ALERT_MIN_LEVEL`` —o sea que un correo dirigido a una persona
     podría no salir según cómo esté configurado el umbral de las alertas de
@@ -409,7 +409,7 @@ def _send_smtp(
 
     return _entregar_email(
         recipient=(to_addr or settings.ALERT_EMAIL_TO or ""),
-        subject=f"[TenderFlow] [{level.name}] {title}",
+        subject=f"[Outvey] [{level.name}] {title}",
         texto=body,
         html=_build_html(level, title, body, context),
     )

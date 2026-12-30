@@ -35,7 +35,7 @@ class CorreoSettings(EntornoSettings):
     # Remitente. Vacío → la cuenta SMTP (ALERT_SMTP_USER). Con un ESP tiene que
     # ser una dirección de un dominio verificado en el proveedor (SPF/DKIM).
     EMAIL_FROM: str = ""
-    EMAIL_FROM_NAME: str = "TenderFlow"
+    EMAIL_FROM_NAME: str = "Outvey"
     # Clave del ESP (Resend: API key; Postmark: Server API token). Solo se usa
     # con esos backends; observability/logging.py redacta su valor en los logs.
     EMAIL_API_KEY: SecretStr = SecretStr("")

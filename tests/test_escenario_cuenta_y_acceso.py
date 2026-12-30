@@ -147,7 +147,7 @@ def test_cu19_cambiar_la_contrasena_y_recuperarla(client, api_db, monkeypatch):
     )
     buzon = Buzon()
     monkeypatch.setattr("services.password_reset.enviar_email_transaccional", buzon)
-    aviso = "Tu contraseña de TenderFlow ha cambiado"
+    aviso = "Tu contraseña de Outvey ha cambiado"
     nueva = "-".join(("Cambiada", "2026", "Segura"))
     recuperada = "-".join(("Recuperada", "2026", "Segura"))
     sesion = abrir_sesion("contrasena@example.com", client)

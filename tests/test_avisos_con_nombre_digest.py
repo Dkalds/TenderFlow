@@ -236,7 +236,7 @@ def test_asunto_del_digest_separa_novedades(
     total: int, avisos: int, otros: int, esperado: str
 ) -> None:
     asunto = asunto_digest("daily", total, avisos=avisos, otros_avisos=otros)
-    assert asunto == f"TenderFlow · {esperado}"
+    assert asunto == f"Outvey · {esperado}"
 
 
 def test_un_documento_que_caduca_no_se_pinta_como_tarjeta_de_licitacion() -> None:

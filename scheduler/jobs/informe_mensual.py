@@ -673,7 +673,7 @@ def componer(
 ) -> tuple[str, str, str]:
     """``(asunto, texto, html)`` del correo."""
     fuera = [m for m in metricas if m.cumple is False]
-    asunto = f"TenderFlow {periodo}: " + (
+    asunto = f"Outvey {periodo}: " + (
         f"{len(fuera)} fuera de objetivo" if fuera else "todo dentro de objetivo"
     )
     comparado = (

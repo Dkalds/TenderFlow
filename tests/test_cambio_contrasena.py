@@ -135,7 +135,7 @@ def test_cambio_por_http_cierra_lo_demas_y_avisa(client, origen_frontend):
     enviar.assert_called_once()
     campos = enviar.call_args.kwargs
     assert campos["to_addr"] == sesion.email
-    assert campos["subject"] == "Tu contraseña de TenderFlow ha cambiado"
+    assert campos["subject"] == "Tu contraseña de Outvey ha cambiado"
     assert f"{_ORIGEN}/restablecer-contrasena" in campos["texto"]
     assert "token" not in campos["texto"] + campos["html"]
 

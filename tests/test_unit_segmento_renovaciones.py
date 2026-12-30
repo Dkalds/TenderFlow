@@ -216,7 +216,7 @@ def test_cada_regla_tiene_su_bloque_con_el_total_real():
     ],
 )
 def test_el_asunto_cuenta_aparte_los_vencimientos(nuevas, recuentos, asunto):
-    assert asunto_digest("daily", nuevas, **recuentos) == f"TenderFlow · {asunto}"
+    assert asunto_digest("daily", nuevas, **recuentos) == f"Outvey · {asunto}"
 
 
 def test_el_correo_inmediato_enlaza_el_listado_y_respeta_las_lineas():

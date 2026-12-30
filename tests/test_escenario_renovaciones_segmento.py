@@ -133,7 +133,7 @@ def test_cu43_me_entero_de_lo_que_vence_en_mi_segmento_y_de_quien_lo_tiene(clien
     assert send_pending_digests("daily") == 1
     (correo,) = correos
     assert correo["to_addr"] == ana.email
-    assert correo["subject"] == "TenderFlow · 2 contratos de tu segmento que vencen"
+    assert correo["subject"] == "Outvey · 2 contratos de tu segmento que vencen"
     assert "Vencen en «SAP mediano» (2)" in correo["texto"]
     assert "Lo tiene Incumbente SA (80.000 € sin IVA)" in correo["texto"]
     assert f"https://consola.test{aviso['destino']}" in correo["texto"]

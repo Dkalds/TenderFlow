@@ -331,9 +331,9 @@ credenciales SMTP.
 
 | Lo que pasa | Plano | Dónde mirar primero |
 |---|---|---|
-| Llega un email `[TenderFlow] [WARN] …`, `[ERROR] …` o `[CRITICAL] Ingesta: …` | A | §7, por título de alerta |
-| Llega un email `[TenderFlow] [CRITICAL] <alertname>` | B | `observability/alert_rules.yml`, la regla por `alertname`; su `description` dice por dónde empezar |
-| Llega un email `[TenderFlow] [CRITICAL] Crítico: …` | A | El healthcheck (§1): el asunto nombra la causa |
+| Llega un email `[Outvey] [WARN] …`, `[ERROR] …` o `[CRITICAL] Ingesta: …` | A | §7, por título de alerta |
+| Llega un email `[Outvey] [CRITICAL] <alertname>` | B | `observability/alert_rules.yml`, la regla por `alertname`; su `description` dice por dónde empezar |
+| Llega un email `[Outvey] [CRITICAL] Crítico: …` | A | El healthcheck (§1): el asunto nombra la causa |
 | **Deja de llegar el `Watchdog`** | B | El canal entero está caído: Prometheus, Alertmanager o el transporte (§3) |
 | No llega nada y sospechás igual | ambos | `alert_delivery_failed_total` (§4) y la tabla `ops_events` en la BD |
 

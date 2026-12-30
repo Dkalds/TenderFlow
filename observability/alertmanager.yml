@@ -91,7 +91,7 @@ receivers:
       - to: "${ALERT_EMAIL_TO}"
         send_resolved: true
         headers:
-          Subject: '[TenderFlow] [{{ .CommonLabels.severity | toUpper }}] {{ .CommonLabels.alertname }}'
+          Subject: '[Outvey] [{{ .CommonLabels.severity | toUpper }}] {{ .CommonLabels.alertname }}'
         html: |
           <html><body style="font-family:Arial,sans-serif;max-width:600px">
             <h2>{{ .CommonLabels.alertname }}</h2>
@@ -105,7 +105,7 @@ receivers:
               </div>
             {{ end }}
             <p style="font-size:11px;color:#aaa">
-              TenderFlow · Alertmanager · reglas en observability/alert_rules.yml
+              Outvey · Alertmanager · reglas en observability/alert_rules.yml
             </p>
           </body></html>
 

@@ -36,6 +36,7 @@ describe("sesión", () => {
     "/sitemap-index.xml",
     "/opengraph-image",
     "/manifest.webmanifest",
+    "/favicon.svg",
     // Telemetría de plataforma: sin ella se pierden las visitas anónimas.
     "/_vercel/insights/script.js",
     "/_vercel/insights/event",

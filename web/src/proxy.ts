@@ -44,6 +44,7 @@ const RECURSOS_PUBLICOS = [
   // difícil de ver desde dentro del producto.
   "/_vercel",
   "/favicon.ico",
+  "/favicon.svg",
   "/robots.txt",
   "/sitemap",
   "/manifest.webmanifest",

@@ -333,7 +333,7 @@ def render_html(informe: InformeSemanal, *, url_baja: str | None = None) -> str:
             _filas_vencimiento(informe),
         )
         + f"<p style='{ESTILO_PIE}'>El PDF adjunto lleva lo mismo. "
-        "TenderFlow no registra si abres este correo ni en qué haces clic.</p>"
+        "Outvey no registra si abres este correo ni en qué haces clic.</p>"
         + pie_baja
         + CERRAR_DOCUMENTO
     )

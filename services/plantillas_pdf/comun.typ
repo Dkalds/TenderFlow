@@ -15,7 +15,7 @@
 // Documento: metadatos (título, autor, asunto, idioma) y estilo base. El
 // título es el `/Title` que el visor enseña (PDF/UA exige DisplayDocTitle).
 #let documento(titulo: "", asunto: "", horizontal: false, margen: 18mm, cuerpo) = {
-  set document(title: titulo, author: "TenderFlow", description: asunto)
+  set document(title: titulo, author: "Outvey", description: asunto)
   set text(lang: "es", region: "ES", font: "Libertinus Serif", size: 9.5pt)
   set page(paper: "a4", flipped: horizontal, margin: margen)
   set par(justify: false, leading: 0.55em)

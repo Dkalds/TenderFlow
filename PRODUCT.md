@@ -103,11 +103,11 @@ referencia nombrado; el trabajo de diseño no inventa uno ni tablas comparativas
 
 ## Brand Commitments
 
-- Nombre: Outvey en la web. Todo lo demás sigue diciendo TenderFlow: correos, API,
-  MCP, PDF, calendario, avisos a Slack y Teams, segundo factor y documentación.
-  No encabeza los títulos SEO de la
-  superficie pública. Símbolo: una O en dos mitades, de un solo color, con fuente
-  única en `web/src/lib/marca.ts` (`web/src/components/layout/tenderflow-logo.tsx`);
+- Nombre: Outvey en la web, los correos y los PDF. Todo lo demás sigue diciendo
+  TenderFlow: API, MCP, calendario, feed de alertas, avisos a Slack y Teams,
+  segundo factor y documentación. No encabeza los títulos SEO de la superficie
+  pública. Símbolo: una O en dos mitades, de un solo color, con fuente única en
+  `web/src/lib/marca.ts` (`web/src/components/layout/tenderflow-logo.tsx`);
   `web/public/favicon.svg` lleva un dibujo propio para que el corte se vea a 16 px.
 - Voz: solo castellano peninsular, con tuteo; nada de voseo ni vosotros. La
   interfaz no narra su implementación. Lo verifica

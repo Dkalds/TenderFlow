@@ -20,8 +20,8 @@ from shared.audit_events import AUTH_PASSWORD_RESET_REQUESTED
 log = get_logger(__name__)
 
 _RESET_TTL_MINUTES = 30
-_SUBJECT = "Restablece tu contraseña de TenderFlow"
-_ASUNTO_CAMBIADA = "Tu contraseña de TenderFlow ha cambiado"
+_SUBJECT = "Restablece tu contraseña de Outvey"
+_ASUNTO_CAMBIADA = "Tu contraseña de Outvey ha cambiado"
 
 
 def token_hash(token: str) -> str:
@@ -83,8 +83,8 @@ def enviar_enlace_primera_contrasena(user_id: int, email: str) -> None:
             send_password_reset_email(
                 email,
                 raw,
-                asunto="Crea tu contraseña de TenderFlow",
-                motivo="Has pedido crear una contraseña para tu cuenta de TenderFlow.",
+                asunto="Crea tu contraseña de Outvey",
+                motivo="Has pedido crear una contraseña para tu cuenta de Outvey.",
                 accion="Crear contraseña",
             )
     except Exception:
@@ -96,7 +96,7 @@ def send_password_reset_email(
     token: str,
     *,
     asunto: str = _SUBJECT,
-    motivo: str = "Se ha solicitado restablecer la contraseña de tu cuenta local de TenderFlow.",
+    motivo: str = "Se ha solicitado restablecer la contraseña de tu cuenta local de Outvey.",
     accion: str = "Restablecer contraseña",
 ) -> bool:
     """Envía el token sin escribirlo en logs ni persistencia."""
@@ -149,13 +149,13 @@ def send_password_changed_email(email: str) -> bool:
     cuando = datetime.now(UTC).strftime("%d/%m/%Y a las %H:%M (UTC)")
     enlace = url_absoluta("/restablecer-contrasena")
     parrafos = [
-        f"La contraseña de tu cuenta de TenderFlow se cambió el {cuando}.",
+        f"La contraseña de tu cuenta de Outvey se cambió el {cuando}.",
         "Si fuiste tú, no tienes que hacer nada. Las demás sesiones abiertas y "
         "tus claves de API han dejado de valer.",
         "Si no fuiste tú, pide ahora un enlace para elegir otra contraseña y "
         "revisa la verificación en dos pasos en Ajustes.",
     ]
-    texto = "\n\n".join([*parrafos, *([enlace] if enlace else []), "— TenderFlow"])
+    texto = "\n\n".join([*parrafos, *([enlace] if enlace else []), "— Outvey"])
     boton = (
         f'<p><a href="{html.escape(enlace)}" style="{ESTILO_ENLACE}">Elegir otra contraseña</a></p>'
         if enlace

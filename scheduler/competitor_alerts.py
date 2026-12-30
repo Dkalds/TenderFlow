@@ -164,7 +164,7 @@ def _enviar(recipient: str, user_id: int | None, secciones: list[_Seccion]) -> b
     """Manda el correo con las novedades; ``False`` si no salió.
 
     Correo de producto y no ``notify()``: aquello es el canal de operación, con
-    asunto ``[TenderFlow] [INFO]`` y sujeto a ``ALERT_MIN_LEVEL``.
+    asunto ``[Outvey] [INFO]`` y sujeto a ``ALERT_MIN_LEVEL``.
     """
     texto = _build_body(secciones)
     cuerpo = html.escape(texto.strip()).replace("\n", "<br>")
@@ -183,7 +183,7 @@ def _enviar(recipient: str, user_id: int | None, secciones: list[_Seccion]) -> b
     return enviar_email_transaccional(
         to_addr=recipient,
         subject=(
-            "TenderFlow · Novedades en "
+            "Outvey · Novedades en "
             f"{contar(len(secciones), 'empresa que vigilas', 'empresas que vigilas')}"
         ),
         texto=texto.strip() + pie,

@@ -431,7 +431,7 @@ def _send_invitation_email(email: str, organization_name: str, token: str) -> bo
 
     texto = "\n".join(
         [
-            f"Te han invitado a unirte a «{organization_name}» en TenderFlow.",
+            f"Te han invitado a unirte a «{organization_name}» en Outvey.",
             "",
             f"El enlace caduca en {INVITATION_TTL_DAYS} días y solo puede usarse una vez.",
             "",
@@ -442,7 +442,7 @@ def _send_invitation_email(email: str, organization_name: str, token: str) -> bo
     )
     cuerpo_html = (
         abrir_documento(max_ancho=600)
-        + f"<p>Te han invitado a unirte a «{html.escape(organization_name)}» en TenderFlow.</p>"
+        + f"<p>Te han invitado a unirte a «{html.escape(organization_name)}» en Outvey.</p>"
         f"<p>El enlace caduca en {INVITATION_TTL_DAYS} días y solo puede usarse una vez.</p>"
         f'<p><a href="{html.escape(invite_url)}" style="{ESTILO_ENLACE}">'
         "Aceptar la invitación</a></p>"
@@ -450,7 +450,7 @@ def _send_invitation_email(email: str, organization_name: str, token: str) -> bo
     )
     enviado = enviar_email_transaccional(
         to_addr=email,
-        subject=f"Te han invitado a {organization_name} en TenderFlow",
+        subject=f"Te han invitado a {organization_name} en Outvey",
         texto=texto,
         html=cuerpo_html,
     )
