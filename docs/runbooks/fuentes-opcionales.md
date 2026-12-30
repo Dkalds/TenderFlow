@@ -175,8 +175,8 @@ desde una máquina con `DATABASE_URL`, y fijar `TACRC_INDEX_URL` con la plantill
 ## El respaldo del feed principal: ZIP mensual cuando el ATOM no avanza
 
 No es una fuente opcional, pero vive en el mismo carril. Si el cursor `placsp`
-no avanza durante `PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP` pasadas seguidas (6 por
-defecto, un día; `0` lo apaga), el carril diario ingiere el ZIP del mes en
+no avanza durante `PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP` pasadas seguidas (14 por
+defecto, de dos a tres días y medio; `0` lo apaga), el carril diario ingiere el ZIP del mes en
 curso —y el del anterior si el hueco empezó en él— con el mismo conector que
 `scrape-bulk.yml` (`scheduler/respaldo_zip_placsp.py`). El healthcheck sigue
 avisando `fuente_sin_datos_nuevos:placsp`: el ATOM sigue roto y eso hay que
