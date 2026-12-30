@@ -53,6 +53,7 @@ SOLICITUDES_ACCESO_RETENTION_MESES = settings.RETENTION_SOLICITUDES_ACCESO_MESES
 COLUMNA_FECHA: dict[str, str] = {
     "extraction_runs": "started_at",
     "audit_log": "created_at",
+    "mcp_audit_log": "created_at",
     "licitaciones_history": "captured_at",
     "access_log": "logged_in_at",
     "idempotency_keys": "created_at",
@@ -122,6 +123,12 @@ POLITICA_RETENCION: tuple[ReglaRetencion, ...] = (
         "Encadenado por HMAC-SHA-256: se purga por el extremo antiguo, nunca por el "
         "medio, y la purga firma un ancla para que la cadena siga verificando. En "
         "producción la hace la API, la única que tiene la clave (`scheduler/custodia.py`).",
+    ),
+    ReglaRetencion(
+        "mcp_audit_log",
+        "RETENTION_AUDIT_LOG_DAYS",
+        "Quién consultó qué por el MCP, en una cadena propia. Misma finalidad, mismo "
+        "plazo y misma purga anclada que `audit_log`.",
     ),
     ReglaRetencion(
         "failed_extractions",
@@ -319,7 +326,7 @@ def run_retention(
 
     Args:
         runs_days: Override de extraction_runs (días). `None` = política.
-        audit_days: Override de audit_log (días). `None` = política.
+        audit_days: Override de audit_log y mcp_audit_log (días). `None` = política.
         dlq_days: Override de failed_extractions resueltos. `None` = política.
         history_days: Override de licitaciones_history. `None` = política.
         access_days: Override de access_log. `None` = política.
@@ -360,6 +367,7 @@ def run_retention(
         for tabla, dias in (
             ("extraction_runs", runs_days),
             ("audit_log", audit_days),
+            ("mcp_audit_log", audit_days),
             ("licitaciones_history", history_days),
             ("access_log", access_days),
             ("idempotency_keys", idempotency_days),

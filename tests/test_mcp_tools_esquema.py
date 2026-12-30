@@ -106,6 +106,7 @@ def test_describir_esquema_y_tabla_cachean_metadatos_y_permiten_sin_ejemplo(
         columnas_excluidas: Any = (),
         incluir_ejemplo: bool = True,
         n_ejemplo: int = 3,
+        clientes: bool = False,
     ) -> tuple[Any, Any, Any, Any]:
         nonlocal llamadas_meta
         llamadas_meta += 1

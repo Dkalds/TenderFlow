@@ -77,7 +77,7 @@ Estas son las que existen hoy, no las que se querría tener:
 | Autenticación | Argon2/bcrypt, TOTP con secreto cifrado, CSRF firmado con HMAC |
 | Autorización de máquina | Scopes por API key, resueltos en un solo sitio (`api/scopes.py`) y publicados en `docs/api-design.md` |
 | Cifrado | En tránsito (TLS) y en reposo (proveedor). Secretos de webhook cifrados en BD |
-| Trazabilidad | `audit_log` encadenado por SHA-256; se purga por el extremo antiguo, nunca por el medio |
+| Trazabilidad | `audit_log`, y `mcp_audit_log` para los accesos por MCP, encadenados por SHA-256; se purgan por el extremo antiguo, nunca por el medio |
 | Retención | Plazos publicados y aplicados a diario: [SECURITY.md](../SECURITY.md#retención-de-datos) |
 | Gestión de vulnerabilidades | Plazos por severidad: [SECURITY.md](../SECURITY.md#política-de-vulnerabilidades) |
 | Enlaces de descarga | Firmados y con caducidad; nunca URL pública ([ADR-029](../adr/ADR-029-almacen-de-objetos.md)) |

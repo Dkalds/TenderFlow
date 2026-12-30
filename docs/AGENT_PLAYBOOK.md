@@ -290,6 +290,10 @@ Si no lo consigue, lo dice en su mensaje.
   `--contra`, qué anuncios cambian respecto a la ejecución anterior—. Manual y
   fuera de CI: consume cuota del proveedor. `make eval-llm` hace lo propio con
   la generación RAG.
+- **Cambios en el glosario del MCP o en la descripción o la salida de una tool**:
+  `make eval-mcp` hace las preguntas de `mcp_server/evaluacion.xml` a un LLM real
+  contra el servidor desplegado; con `--contra` dice cuáles dejó de acertar
+  ([runbook](runbooks/mcp-interno.md)).
 - **Con una BD sembrada**, y por eso fuera de `make check`: `make fuzz-api`
   (ninguna operación devuelve 5xx) y los E2E de Playwright, que en CI corren contra
   Postgres, la API y el build de producción y bloquean el merge.

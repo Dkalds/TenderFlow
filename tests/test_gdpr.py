@@ -115,6 +115,20 @@ def test_export_audit_log(tmp_db):
     assert rows[0]["action"] == "login"
 
 
+def test_el_export_lleva_las_llamadas_al_mcp_de_la_persona_y_de_nadie_mas(tmp_db):
+    from db.audit import registrar_mcp
+    from db.users import create_user
+    from services.gdpr import export_account_data
+
+    yo = create_user(email="yo-mcp@example.test", password_hash="x")
+    otra = create_user(email="otra-mcp@example.test", password_hash="x")
+    registrar_mcp(f"user:{yo}", "mcp.consultar_sql", "{}", user_id=yo)
+    registrar_mcp(f"user:{otra}", "mcp.ficha_licitacion", "{}", user_id=otra)
+
+    filas = export_account_data(yo)["auditoria_mcp"]
+    assert [f["action"] for f in filas] == ["mcp.consultar_sql"]
+
+
 def test_export_audit_log_empty(tmp_db):
     _db_mod, _ = tmp_db
     from services.gdpr import export_audit_log

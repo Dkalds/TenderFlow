@@ -37,7 +37,8 @@ import math
 import re
 import threading
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from datetime import time as hora
@@ -52,6 +53,7 @@ from psycopg_pool import ConnectionPool
 
 from config.settings import mcp_database_url
 from db.connection import EXTRA_FLOAT_DIGITS, _pg_connect_kwargs
+from db.mcp_rol import SUFIJO_CLIENTES
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -107,9 +109,10 @@ PISTAS: Mapping[str, str] = MappingProxyType(
             "evita productos cartesianos y filtra primero por fechas o claves."
         ),
         "42501": (
-            "Permiso denegado: la tabla o la columna no es visible para el MCP "
-            "(credenciales y secretos están excluidos). Pide solo columnas "
-            "concretas; SELECT * no funciona en tablas con columnas ocultas."
+            "Permiso denegado. Si es una tabla de clientes, usuarios o auditoría "
+            "(de_cliente en describir_esquema), solo la lee consultar_sql_clientes. Si no, "
+            "es una credencial o un secreto, que nadie ve: pide columnas concretas, "
+            "SELECT * no funciona en tablas con columnas ocultas."
         ),
         "25006": "Solo se permiten consultas de lectura (SELECT / WITH … SELECT).",
         "42601": (
@@ -966,26 +969,49 @@ def _leer_por_lotes(
     return columnas, filas
 
 
-def _ejecutar_en_conexion(
-    conn: psycopg.Connection[tuple[object, ...]], limpio: str, max_filas: int
-) -> ResultadoConsulta:
-    inicio = time.perf_counter()
+@contextmanager
+def _transaccion(
+    conn: psycopg.Connection[tuple[object, ...]], *, clientes: bool = False
+) -> Iterator[None]:
+    """Transacción de solo lectura que siempre se deshace.
+
+    Con ``clientes`` asume ``<rol>_clientes`` (``db/mcp_rol.py``) solo dentro de ella:
+    el ``ROLLBACK`` devuelve el rol de mercado, también si la consulta falla.
+    """
     # Un solo viaje para abrir la transacción en solo lectura (en vez de BEGIN + SET TRANSACTION).
     conn.execute("BEGIN READ ONLY")
     try:
-        columnas, filas = _leer_por_lotes(conn, limpio, max_filas)
+        if clientes:
+            conn.execute("SELECT set_config('role', session_user || %s, true)", (SUFIJO_CLIENTES,))
+        yield
     finally:
         try:
             conn.rollback()
         except psycopg.Error:
             log.debug("mcp_consulta_rollback_failed", exc_info=True)
+
+
+def _ejecutar_en_conexion(
+    conn: psycopg.Connection[tuple[object, ...]],
+    limpio: str,
+    max_filas: int,
+    *,
+    clientes: bool = False,
+) -> ResultadoConsulta:
+    inicio = time.perf_counter()
+    with _transaccion(conn, clientes=clientes):
+        columnas, filas = _leer_por_lotes(conn, limpio, max_filas)
     duracion_ms = int((time.perf_counter() - inicio) * 1000)
     truncado = len(filas) > max_filas
     return _acotar_respuesta(columnas, filas[:max_filas], truncado, duracion_ms)
 
 
-def ejecutar_select(sql: str, *, max_filas: int = MAX_FILAS) -> ResultadoConsulta:
+def ejecutar_select(
+    sql: str, *, max_filas: int = MAX_FILAS, clientes: bool = False
+) -> ResultadoConsulta:
     """Ejecuta ``sql`` con el rol MCP y devuelve filas serializadas y acotadas.
+
+    El rol solo lee el mercado; con ``clientes`` lee también los datos de cliente.
 
     En una transacción de solo lectura (el pool es *autocommit*; al devolver la
     conexión, :func:`_reiniciar_sesion` hace ``RESET ALL`` igual) y con un cursor
@@ -998,12 +1024,12 @@ def ejecutar_select(sql: str, *, max_filas: int = MAX_FILAS) -> ResultadoConsult
     pool = _get_pool(url)
     try:
         with pool.connection() as conn:
-            return _ejecutar_en_conexion(conn, limpio, max_filas)
+            return _ejecutar_en_conexion(conn, limpio, max_filas, clientes=clientes)
     except psycopg.Error as exc:
-        raise _traducir(exc) from None
+        raise _con_columnas_reales(_traducir(exc), limpio, clientes=clientes) from None
 
 
-def explicar_select(sql: str) -> ResultadoConsulta:
+def explicar_select(sql: str, *, clientes: bool = False) -> ResultadoConsulta:
     """Devuelve el plan estimado ``EXPLAIN (FORMAT TEXT)`` de ``sql`` sin ejecutarla.
 
     Nunca usa ``ANALYZE`` (no ejecuta la consulta) y envuelve igual que
@@ -1018,18 +1044,11 @@ def explicar_select(sql: str) -> ResultadoConsulta:
     pool = _get_pool(url)
     inicio = time.perf_counter()
     try:
-        with pool.connection() as conn:
-            conn.execute("BEGIN READ ONLY")
-            try:
-                _asegurar_timeout(conn)
-                crudas = conn.execute(plan_sql, (MAX_FILAS + 1,)).fetchall()
-            finally:
-                try:
-                    conn.rollback()
-                except psycopg.Error:
-                    log.debug("mcp_explain_rollback_failed", exc_info=True)
+        with pool.connection() as conn, _transaccion(conn, clientes=clientes):
+            _asegurar_timeout(conn)
+            crudas = conn.execute(plan_sql, (MAX_FILAS + 1,)).fetchall()
     except psycopg.Error as exc:
-        raise _traducir(exc) from None
+        raise _con_columnas_reales(_traducir(exc), limpio, clientes=clientes) from None
     duracion_ms = int((time.perf_counter() - inicio) * 1000)
     filas: list[list[JSONValue]] = [[serializar_valor(f[0])] for f in crudas[:MAX_FILAS]]
     return _acotar_respuesta(["plan"], filas, len(crudas) > MAX_FILAS, duracion_ms)
@@ -1078,9 +1097,24 @@ SELECT o.attname::text, d.relname::text, r.attname::text
 """
 
 _SQL_FILAS_APROXIMADAS = """
-SELECT t.nombre, COALESCE(c.reltuples, 0)::bigint
+SELECT t.nombre,
+       CASE WHEN c.relkind <> 'v' AND c.reltuples >= 0 THEN c.reltuples::bigint END
   FROM unnest(%s::text[]) AS t(nombre)
   LEFT JOIN pg_catalog.pg_class c ON c.oid = to_regclass(quote_ident(t.nombre))
+"""
+
+_SQL_COLUMNAS_POR_TABLA = """
+SELECT t.nombre, string_agg(a.attname::text, ', ' ORDER BY a.attnum)
+  FROM unnest(%s::text[]) AS t(nombre)
+  JOIN pg_catalog.pg_class c ON c.oid = to_regclass(quote_ident(t.nombre))
+  JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
+ WHERE c.relkind IN ('r', 'p', 'v', 'm')
+   AND c.relnamespace <> 'pg_catalog'::regnamespace
+   AND a.attnum > 0
+   AND NOT a.attisdropped
+   AND has_column_privilege(a.attrelid, a.attnum, 'SELECT')
+ GROUP BY t.nombre
+ ORDER BY t.nombre
 """
 
 _SQL_INDICES = """
@@ -1135,25 +1169,52 @@ def _filtrar_indices(
     return salida
 
 
-def _leer(sql: str, params: Sequence[object]) -> list[tuple[object, ...]]:
+def _leer(
+    sql: str, params: Sequence[object], *, clientes: bool = False
+) -> list[tuple[object, ...]]:
     """Ejecuta una consulta de catálogo con el rol MCP y devuelve las filas crudas."""
     url = mcp_database_url()
     if not url:
         raise ErrorConsulta(None, "MCP_DATABASE_URL no configurada", None)
     pool = _get_pool(url)
     try:
-        with pool.connection() as conn:
+        with pool.connection() as conn, _transaccion(conn, clientes=clientes):
             return conn.execute(sql, params).fetchall()
     except psycopg.Error as exc:
         raise _traducir(exc) from None
 
 
-def filas_aproximadas(tablas: Sequence[str]) -> dict[str, int]:
-    """Filas estimadas (``pg_class.reltuples``); ``-1`` (sin ``ANALYZE``) o ausente → ``0``."""
+def _con_columnas_reales(error: ErrorConsulta, sql: str, *, clientes: bool) -> ErrorConsulta:
+    """A un ``42703`` le añade las columnas legibles de las tablas que nombra el SQL.
+
+    Sin ellas, el LLM prueba otro nombre a ciegas o gasta una llamada más en
+    ``describir_tabla``: era la mitad de los errores de ``consultar_sql``.
+    """
+    if error.sqlstate != "42703":
+        return error
+    try:
+        nombradas = sorted(set(_analizar(sql).nombres))
+        filas = _leer(_SQL_COLUMNAS_POR_TABLA, (nombradas,), clientes=clientes)
+    except ErrorConsulta:
+        return error  # el error original vale más que el de la ayuda
+    if not filas:
+        return error
+    columnas = " ".join(f"{tabla}: {nombres}." for tabla, nombres in filas)
+    return ErrorConsulta(
+        error.sqlstate, error.mensaje, f"La columna no existe. Columnas reales → {columnas}"
+    )
+
+
+def filas_aproximadas(tablas: Sequence[str]) -> dict[str, int | None]:
+    """Filas estimadas (``pg_class.reltuples``); ``None`` si no se saben.
+
+    No se saben en una vista, en una tabla sin ``ANALYZE`` (``-1``) o ausente. Un
+    ``0`` ahí diría que la tabla está vacía.
+    """
     if not tablas:
         return {}
     filas = _leer(_SQL_FILAS_APROXIMADAS, (list(tablas),))
-    return {str(n): max(int(str(v)), 0) for n, v in filas}
+    return {str(n): None if v is None else int(str(v)) for n, v in filas}
 
 
 def ejemplo_de(tabla: str, columnas: Sequence[str], *, n: int = 3) -> ResultadoConsulta:
@@ -1177,6 +1238,7 @@ def inspeccionar_tabla(
     columnas_excluidas: Sequence[str] = (),
     incluir_ejemplo: bool = True,
     n_ejemplo: int = 3,
+    clientes: bool = False,
 ) -> tuple[
     list[dict[str, str | bool]],
     list[dict[str, str]],
@@ -1190,20 +1252,22 @@ def inspeccionar_tabla(
     pool = _get_pool(url)
     try:
         with pool.connection() as conn:
-            columnas: list[dict[str, str | bool]] = [
-                {"nombre": str(n), "tipo": str(t), "nulo": bool(nulo)}
-                for n, t, nulo in conn.execute(_SQL_COLUMNAS, (tabla,)).fetchall()
-            ]
+            with _transaccion(conn, clientes=clientes):
+                columnas: list[dict[str, str | bool]] = [
+                    {"nombre": str(n), "tipo": str(t), "nulo": bool(nulo)}
+                    for n, t, nulo in conn.execute(_SQL_COLUMNAS, (tabla,)).fetchall()
+                ]
+                claves: list[dict[str, str]] = [
+                    {"columna": str(c), "tabla_destino": str(d), "columna_destino": str(r)}
+                    for c, d, r in conn.execute(_SQL_CLAVES_FORANEAS, (tabla,)).fetchall()
+                ]
+                indices_crudos = conn.execute(_SQL_INDICES, (tabla,)).fetchall()
             if columnas_permitidas is not None:
                 permitidas = set(columnas_permitidas)
                 columnas = [c for c in columnas if c["nombre"] in permitidas]
-            claves: list[dict[str, str]] = [
-                {"columna": str(c), "tabla_destino": str(d), "columna_destino": str(r)}
-                for c, d, r in conn.execute(_SQL_CLAVES_FORANEAS, (tabla,)).fetchall()
-            ]
             nombres = [str(c["nombre"]) for c in columnas]
             indices = _filtrar_indices(
-                conn.execute(_SQL_INDICES, (tabla,)).fetchall(),
+                indices_crudos,
                 columnas_visibles=set(nombres),
                 columnas_excluidas=columnas_excluidas,
             )
@@ -1218,7 +1282,7 @@ def inspeccionar_tabla(
                         raise ErrorConsulta(None, "Identificador no válido para el ejemplo.", None)
                     lista = ", ".join(f'"{c}"' for c in nombres)
                     sql = normalizar_sql(f'SELECT {lista} FROM "{tabla}" LIMIT {int(n_ejemplo)}')
-                    ejemplo = _ejecutar_en_conexion(conn, sql, int(n_ejemplo))
+                    ejemplo = _ejecutar_en_conexion(conn, sql, int(n_ejemplo), clientes=clientes)
             return columnas, claves, indices, ejemplo
     except psycopg.Error as exc:
         raise _traducir(exc) from None

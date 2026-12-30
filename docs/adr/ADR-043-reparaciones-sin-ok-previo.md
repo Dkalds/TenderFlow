@@ -16,7 +16,7 @@ tags: [adr]
 - **Estado:** aceptado
 - **Fecha:** 2026-12-30
 - **Implementa:** `scheduler/reparacion_protegida.py`, `db/diario_reparaciones.py`,
-  la migración `v232_diario_reparaciones` y las entradas `rehacer` y `deshacer` de
+  la migración `v234_diario_reparaciones` y las entradas `rehacer` y `deshacer` de
   `reprocesos.yml`.
 
 ---
@@ -76,7 +76,7 @@ olvidase no se podría deshacer. El disparador anota también los borrados en ca
   Pasado ese plazo ya no se puede deshacer; las filas borradas sin datos personales
   no caducan.
 - Una reparación grande tarda varias noches: la de empresas, el ensayo y otras cinco.
-- `v232` añade funciones y disparadores a tablas en uso, así que no es aditiva: hay
+- `v234` añade funciones y disparadores a tablas en uso, así que no es aditiva: hay
   que aplicarla una vez con `migrate.yml` ([ADR-042](ADR-042-entrega-automatica-tras-ci.md)).
   Hasta entonces corre el código anterior y no se repara nada.
 - Lo que no se pudo arreglar lo cuenta el informe mensual.

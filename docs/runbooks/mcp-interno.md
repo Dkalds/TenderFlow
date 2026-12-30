@@ -13,7 +13,8 @@ de datos desde Claude u otro cliente MCP. Decisión y riesgos aceptados:
 | Endpoint de clientes | `https://tenderflow-mcp.onrender.com/equipo/mcp`, solo con `MCP_CLIENTES_ENABLED` (paso 5). **Apagado** |
 | Health / Ready / Metrics | `GET /healthz` → `{"ok": true}` · `GET /readyz` (pool `tenderflow_mcp`, caché 5 s) · `GET /metrics` (Prometheus, `metrics:read`) |
 | Callback / Consentimiento | `GET /oauth/google/callback` → pantalla `POST /oauth/consentimiento` (cliente, destino y TOTP si la cuenta lo tiene) |
-| Rol de BD de lectura | `tenderflow_mcp` (`scripts/setup_pg_role_mcp.sql`, generado) |
+| Rol de BD de lectura | `tenderflow_mcp` (`scripts/setup_pg_role_mcp.sql`, generado): solo mercado. Para clientes, usuarios y auditoría, `consultar_sql_clientes` asume `tenderflow_mcp_clientes`, sin login, durante esa consulta |
+| Rol de BD del proceso | `tenderflow_mcp_app` (mismo SQL). **Creado sin login: falta activarlo** (paso 6); hoy `DATABASE_URL` es la de la API, con el rol dueño |
 | Quién entra | `users.is_admin = 1`, sin `deactivated_at`, y en la allowlist de login: `OAUTH_ALLOWED_EMAILS`/`OAUTH_ALLOWED_DOMAINS` **del servicio MCP** o una concesión en `access_grants` |
 | Despliegue | `.github/workflows/deploy.yml`, secret opcional `RENDER_MCP_DEPLOY_HOOK_URL` |
 
@@ -120,7 +121,7 @@ Si no coincide al carácter con `MCP_GOOGLE_REDIRECT_URI`, Google responde
    | `REQUIREMENTS_FILE` | `requirements-mcp.txt`. Render la pasa como **build arg**: instala el SDK `mcp`; sin ella el arranque falla con `ModuleNotFoundError: mcp` |
    | `HEALTHCHECK_PATH` | `/healthz` |
    | `DB_POOL_SIZE`, `DB_READ_POOL_SIZE` | `2` y `2` |
-   | `DATABASE_URL` | La misma que `tenderflow-api` (rol de la app: tablas OAuth, `users`, auditoría y las tres tools de dominio) |
+   | `DATABASE_URL` | Tablas OAuth, `users`, auditoría y las tools con SQL fijo. Debe ser la de `tenderflow_mcp_app` (paso 6); hoy, la misma que `tenderflow-api` |
    | `DATABASE_SSL_ROOT_CERT` | La misma que la API |
    | `MCP_DATABASE_URL` | El DSN del paso 1 |
    | `MCP_PUBLIC_URL` | `https://<host>`, **sin barra final y sin `:443`** (al crear: provisional) |
@@ -134,6 +135,7 @@ Si no coincide al carácter con `MCP_GOOGLE_REDIRECT_URI`, Google responde
    | `TOTP_ENCRYPTION_KEY` | La misma clave Fernet que la API. Sin ella no pueden conectar las cuentas con TOTP; las demás, sí |
    | `SENTRY_DSN` | Opcional: el DSN de backend de la API (los errores llegan con `service=tenderflow-mcp`) |
    | `MCP_REDIRECT_URIS_EXTRA` | Opcional, ver paso 4 (ChatGPT) |
+   | `MCP_CIMD_HOSTS` | Opcional; `claude.ai`. Hosts de los que se acepta un cliente identificado con una URL (CIMD), separados por comas. Vacía, los clientes se registran por DCR, como hasta ahora |
 
    **Valores provisionales al crear.** Vacías, `MCP_PUBLIC_URL` y
    `MCP_GOOGLE_REDIRECT_URI` abortan el arranque; usa
@@ -179,6 +181,8 @@ El mismo servicio atiende un segundo servidor MCP para clientes en
 `https://<host>/equipo/mcp`: seis herramientas de lectura sobre **una**
 organización, sin SQL ni esquema. Caso de uso: CU-50.
 
+0. **Hacer antes el paso 6.** En prod, con un rol que se salta la RLS, el servicio no
+   arranca con `MCP_CLIENTES_ENABLED` encendido.
 1. En `tenderflow-mcp`: `MCP_CLIENTES_ENABLED=true` y redesplegar. Comprobar:
    `curl -i https://<host>/equipo/mcp` → `401` cuyo `WWW-Authenticate` apunta a
    `/.well-known/oauth-protected-resource/equipo/mcp`.
@@ -199,6 +203,33 @@ Microsoft no puede. ChatGPT necesita su callback, como en el paso 4.
 desaparece y ningún token de cliente vale, ni para refrescar; los de administración
 siguen igual. Quitarlo también de la API para que Ajustes deje de ofrecerlo. Si se
 vuelve a encender antes de 30 días, las conexiones no revocadas reviven.
+
+### Paso 6 — Rol propio para `DATABASE_URL`
+
+El proceso del MCP usa hoy la `DATABASE_URL` de la API, cuyo rol es dueño del schema y
+se salta la RLS. `tenderflow_mcp_app` lee las tablas del catálogo, las de OAuth, el 2FA y
+la cuota, y solo escribe en OAuth, auditoría, cuota, 2FA y `ops_events`
+(`ESCRITURA_SERVICIO` en `mcp_server/catalogo.py`). La RLS por organización sí le afecta.
+
+`migrate.yml` lo crea **sin login** y le reaplica los permisos detrás de cada migración.
+Activarlo es cosa del propietario:
+
+1. Ponerle contraseña y login, con el rol admin:
+
+   ```bash
+   PASS=$(openssl rand -base64 32 | tr -d '/+=' | cut -c1-32)
+   psql "$DATABASE_ADMIN_URL" -c "ALTER ROLE tenderflow_mcp_app LOGIN PASSWORD '$PASS'"
+   ```
+
+2. En Render → `tenderflow-mcp`, cambiar `DATABASE_URL` a
+   `postgresql://tenderflow_mcp_app.<project-ref>:<contraseña>@<host-del-pooler>:5432/postgres?sslmode=verify-full`.
+   Solo en ese servicio: la API sigue con la suya.
+3. Comprobar que una tool responde, que `GET /metrics` contesta y que la conexión es la
+   nueva: `SELECT usename, count(*) FROM pg_stat_activity GROUP BY 1`.
+
+**Vuelta atrás:** la `DATABASE_URL` anterior. El rol puede quedarse creado.
+Un `42501` en los logs del MCP es un permiso que falta en `LECTURA_SERVICIO` o
+`ESCRITURA_SERVICIO`: se añade ahí y se regenera el SQL, no se concede a mano.
 
 ---
 
@@ -230,7 +261,7 @@ python -m scripts.mcp_revocar --email alguien@empresa.es --familia <family_id>
 
 - El correo se compara **sin distinguir mayúsculas** y alcanza cuentas
   desactivadas; si varias casan, se revocan todas.
-- Deja `mcp.revocacion_manual` en `audit_log`. Si falta `AUDIT_HMAC_KEY` o
+- Deja `mcp.revocacion_manual` en `mcp_audit_log`. Si falta `AUDIT_HMAC_KEY` o
   `SIGNING_KEY`, o tiene menos de 32 caracteres, aborta con un `ValidationError`
   de pydantic (traza, exit 1) y no revoca nada. No lo confundas con el exit 1 del
   correo desconocido, que no trae traza.
@@ -272,7 +303,7 @@ las cierra el reinicio.
 
 Logs: Render → `tenderflow-mcp` → *Logs*, en JSON (`mcp_server`). El log de acceso
 de uvicorn está apagado a propósito (sección 7). Las alertas `McpDown`,
-`McpErrorRateHigh` y `McpPoolSaturated` están en
+`McpErrorRateHigh`, `McpPoolSaturated` y `McpSinAuditoria` están en
 [observability-alerts.md](observability-alerts.md) §2.
 
 | Síntoma | Causa probable | Qué hacer |
@@ -280,19 +311,18 @@ de uvicorn está apagado a propósito (sección 7). Las alertas `McpDown`,
 | El servicio no arranca: `Configuración del MCP incompleta o inválida: …` | Falta o está mal formada una variable; el mensaje dice cuáles | Corregir en Render (paso 3) |
 | El servicio no arranca: «La herramienta '…' no está en HERRAMIENTAS_POR_PERFIL» | Se registró una tool sin decidir quién la alcanza | Clasificarla en `mcp_server/perfiles.py`. En el perfil `cliente` solo si lee bajo la organización del token |
 | Render marca el deploy como fallido tras un health check | `/healthz` responde 421/404, o el arranque abortó por configuración | Logs del arranque. Un 421 ahí es que el validador de `Host` alcanza la ruta: es un cambio de código |
-| claude.ai: «Tenderflow wasn't connected. If you didn't cancel the sign-in, ask your Tenderflow admin for access.» En los logs, `GET /oauth/google/callback` → `302` y **ningún** `POST /token` después | El login se denegó (`access_denied`) o la persona pulsó «Cancelar» (`mcp.consentimiento_denegado`). `audit_log` trae `mcp.login_denegado` con `motivo`: `fuera_de_allowlist` (allowlist **del servicio MCP** o `access_grants`), `no_admin`, `sin_usuario_activo` o `cuenta_de_otro_proveedor` (ligada a otro proveedor o a otro `sub` de Google, ADR-037) | `SELECT detail, created_at FROM audit_log WHERE action IN ('mcp.login_denegado', 'mcp.totp_fallido') ORDER BY id DESC LIMIT 5`. Para `fuera_de_allowlist`, añadir el correo a `OAUTH_ALLOWED_EMAILS` en `tenderflow-mcp` y reintentar tras el redeploy |
+| claude.ai: «Tenderflow wasn't connected. If you didn't cancel the sign-in, ask your Tenderflow admin for access.» En los logs, `GET /oauth/google/callback` → `302` y **ningún** `POST /token` después | El login se denegó (`access_denied`) o la persona pulsó «Cancelar» (`mcp.consentimiento_denegado`). `mcp_audit_log` trae `mcp.login_denegado` con `motivo`: `fuera_de_allowlist` (allowlist **del servicio MCP** o `access_grants`), `no_admin`, `sin_usuario_activo` o `cuenta_de_otro_proveedor` (ligada a otro proveedor o a otro `sub` de Google, ADR-037) | `SELECT detail, created_at FROM mcp_audit_log WHERE action IN ('mcp.login_denegado', 'mcp.totp_fallido') ORDER BY id DESC LIMIT 5`. Para `fuera_de_allowlist`, añadir el correo a `OAUTH_ALLOWED_EMAILS` en `tenderflow-mcp` y reintentar tras el redeploy |
 | La pantalla de consentimiento responde `503` o `429` | `503`: cuenta con TOTP y falta `TOTP_ENCRYPTION_KEY` (`mcp.totp_fallido`, motivo `sin_clave`). `429`: demasiados intentos de MFA (motivo `bloqueado`) o de autorización | Poner la clave, o esperar |
 | El cliente da vueltas pidiendo login (**401 en bucle**) | (a) la persona ya no es admin/activa o no pasa la allowlist; (b) el token es de otro `MCP_PUBLIC_URL`/servicio; (c) `SIGNING_KEY` cambió y el `client_secret` de los clientes, derivado de ella, ya no vale en `/token` | Mirar `mcp.login_denegado`. Quitar y volver a añadir el conector; si cambió `SIGNING_KEY`, todas las personas |
 | El callback muestra «No se pudo completar el inicio de sesión: El inicio de sesión no empezó en este navegador.» (400) | Falta la cookie `mcp_login` que fija `/authorize`: el login se abrió en otro navegador o perfil, la URL la pasó otra persona, o el navegador bloquea cookies. En los logs, `mcp_oauth_callback_sin_ligadura` | Conectar desde el mismo navegador donde se pulsa «Conectar», sin copiar la URL de Google |
 | `redirect_uri_mismatch` en Google | El paso 2 no coincide al carácter con `MCP_GOOGLE_REDIRECT_URI` | Corregir en Google Cloud o en la variable |
 | El registro del cliente falla (`invalid_redirect_uri` en `/register`) | Un cliente con callback propio (ChatGPT) | Añadirlo a `MCP_REDIRECT_URIS_EXTRA` (paso 4) |
-| `/register` responde `invalid_client_metadata` «Demasiados registros…» o «Registro desmedido…»; `/authorize` vuelve con `error=temporarily_unavailable` | Topes del registro abierto: 30 registros/h y 600 autorizaciones/h **globales**, 60/h por cliente y, por IP, 10 registros/h y 30 autorizaciones/h (claves `mcp:oauth:registro:ip:<ip>` y `mcp:oauth:autorizar:ip:<ip>`); campos de más de 500 caracteres o registro de más de 8 KB | Si es un abuso, esperar la hora o vaciar las claves `mcp:oauth:*` de `rate_limits`/Redis ([rate-limit-reset.md](rate-limit-reset.md)); si es un cliente legítimo con metadatos enormes, es un cambio en `mcp_server/auth/proveedor.py`. Si todos parecen la misma IP, ver sección 7 |
-| Un conector que funcionaba da `invalid_client` / «Client ID … not found» | El cliente se purgó (más de 30 días sin tokens) o uno de sus `redirect_uris` ya no está en `MCP_REDIRECT_URIS_EXTRA` | Quitar y volver a añadir el conector |
-| Un cliente nuevo se registra pero falla el canje en `/token` | Se registró como cliente público: el SDK anuncia `client_secret_post` y `client_secret_basic`, no `none` | Es un cambio de código; claude.ai funciona |
+| `/register` responde `invalid_client_metadata` «Demasiados registros…» o «Registro desmedido…»; `/authorize` vuelve con `error=temporarily_unavailable` | Topes del registro abierto: 30 registros/h y 600 autorizaciones/h **globales**, 60/h por cliente y, por IP, 10 registros/h y 30 autorizaciones/h (claves `mcp:oauth:registro:ip:<ip>` y `mcp:oauth:autorizar:ip:<ip>`). Leer un documento CIMD tiene su cupo aparte, igual al de registro (`mcp:oauth:cimd`); campos de más de 500 caracteres o registro de más de 8 KB | Si es un abuso, esperar la hora o vaciar las claves `mcp:oauth:*` de `rate_limits`/Redis ([rate-limit-reset.md](rate-limit-reset.md)); si es un cliente legítimo con metadatos enormes, es un cambio en `mcp_server/auth/proveedor.py`. Si todos parecen la misma IP, ver sección 7 |
+| Un conector que funcionaba da `invalid_client` / «Client ID … not found» | El cliente se purgó (más de 30 días sin tokens) o uno de sus `redirect_uris` ya no está en `MCP_REDIRECT_URIS_EXTRA`. Si el `client_id` es una URL, su host salió de `MCP_CIMD_HOSTS` o su documento no se pudo leer (`mcp_cimd_documento_rechazado` en los logs, con el motivo) | Quitar y volver a añadir el conector |
 | **421 Misdirected Request** en `/mcp` | El `Host` no coincide con `MCP_PUBLIC_URL`: lleva `:443` explícito, o se llama por otro dominio | `MCP_PUBLIC_URL=https://host` sin puerto ni barra final; el mismo host en el conector |
 | **403** con `Origin` en `/mcp` | Petición de navegador desde un origen que no es el propio servicio, claude.ai/claude.com, chatgpt.com o localhost | Si es un cliente legítimo nuevo, cambio de código en `mcp_server/servidor.py::_ORIGENES_CLIENTES` |
 | `consultar_sql`: «La función X no está permitida en el MCP» | Función vetada: cerrojos `pg_advisory_*`, `pg_notify`, `set_config`, señales a otros procesos, las que escriben WAL (`pg_logical_*`, `txid_current`, ranuras de replicación) y las que ejecutan SQL en texto (ADR-036) | Reescribir la consulta. Si el LLM la escribió sin que nadie se lo pidiera, mirar si venía de un pliego (inyección de instrucciones) |
-| `consultar_sql` devuelve **`42501`** inesperado | La tabla o columna es oculta a propósito (`api_keys`, `sessions`, `users.password_hash`…), o es nueva y falta clasificarla | Si es nueva: clasificar en `mcp_server/catalogo.py`, `python scripts/gen_mcp_grants.py` y mergear; la entrega reaplica el SQL (paso 1.3) |
+| `consultar_sql` devuelve **`42501`** inesperado | La tabla es de clientes y se lee con `consultar_sql_clientes`, es oculta a propósito (`api_keys`, `sessions`, `users.password_hash`…), o es nueva y falta clasificarla | Si es nueva: clasificar en `mcp_server/catalogo.py`, `python scripts/gen_mcp_grants.py` y mergear; la entrega reaplica el SQL (paso 1.3) |
 | **`57014`** (timeout) | Consulta > `statement_timeout = 15s` del rol | Acotar por fecha o agregar antes; el límite no se sube desde el cliente |
 | Una tool de dominio responde «La consulta tardó más de 15 s y se cortó» | El mismo techo en el pool de la app (`TECHO_SENTENCIA_MS` en `mcp_server/envoltura.py`): tiene 2 conexiones y dos llamadas lentas lo agotarían | Acotar con filtros o con el `id_externo`; si se repite, es un índice o un cambio en su repositorio |
 | `25006` (read-only) | Se intentó escribir; está bloqueado a propósito | — |
@@ -300,15 +330,21 @@ de uvicorn está apagado a propósito (sección 7). Las alertas `McpDown`,
 | Llamadas con error de cuota | 60/min y 1 000/día por usuario. En `/equipo/mcp`: 30/min y 300/día por persona y organización, y 1 000/día por organización | El mensaje dice cuánto esperar |
 | `/equipo/mcp` responde 404 | `MCP_CLIENTES_ENABLED` no está en el servicio MCP | Paso 5 |
 | Un cliente recibe 401 en `/equipo/mcp` con el token recién emitido | Ya no es miembro activo de esa organización, su cuenta está desactivada o perdió el acceso con Google; o usa un token de `/mcp`, que no es intercambiable | Mirar su membresía; `mcp.login_denegado` trae `clientes_apagado`, `sin_organizacion` u `organizacion_ajena` si falló al conectar |
-| Una tool responde «Error interno» y `audit_log` trae `error = "interno: SalidaFueraDeEsquema"` | Lo que devolvió no casa con su `outputSchema` (el `TypedDict` `Salida*` de `mcp_server/tools/`); el log `mcp_tool_error_interno` lista los campos | Ajustar el `TypedDict` a la forma real; lo cubre `tests/test_mcp_servidor_integration.py` |
-| Las llamadas funcionan pero **no hay filas `mcp.*` en `audit_log`** | `AUDIT_HMAC_KEY` ausente o distinta (`log_action` no lanza: `audit_log_persist_failed` en logs) | Poner la clave de la API |
+| Una tool responde «Error interno» y `mcp_audit_log` trae `error = "interno: SalidaFueraDeEsquema"` | Lo que devolvió no casa con su `outputSchema` (el `TypedDict` `Salida*` de `mcp_server/tools/`); el log `mcp_tool_error_interno` lista los campos | Ajustar el `TypedDict` a la forma real; lo cubre `tests/test_mcp_servidor_integration.py` |
+| Todas las tools de administración responden «**No se pudo registrar esta consulta en la auditoría**» (alerta `McpSinAuditoria`) | La fila de `mcp_audit_log` no se pudo escribir: `AUDIT_HMAC_KEY` ausente o distinta, la cadena del MCP está rota o falta la migración `v232`. El log `mcp_auditoria_no_escrita` lleva la traza | Poner la clave de la API; si es la cadena, `scripts/verify_audit_chain.py --cadena mcp` y [playbook §8](incident-playbooks.md#8-cadena-de-auditoría-rota). Uno suelto es una espera de más de 2 s al candado: reintentar |
 
 ---
 
 ## 5. Auditoría
 
-Cada llamada a una tool y cada evento de OAuth escribe en `audit_log`
-(`session_hash = 'mcp'`). `created_at` es texto ISO; `detail` es JSON en texto, y
+Cada llamada a una tool y cada evento de OAuth escribe en `mcp_audit_log`, que tiene
+su propia cadena firmada (migración `v232`): una consulta del MCP no espera a un inicio
+de sesión de la API, ni al revés. Las filas anteriores siguen en `audit_log`
+(`action LIKE 'mcp.%'`) hasta que las purgue la retención.
+
+**En administración, sin rastro no hay respuesta**: si la fila no se puede escribir, la
+tool devuelve un error en vez del resultado. En el perfil de cliente se entrega y queda
+en el log. `created_at` es texto ISO; `detail` es JSON en texto, y
 en las llamadas lleva `args`, `n_filas`, `duracion_ms` y `error`. Acciones:
 `mcp.<tool>` (por llamada), `mcp.login_ok`, `mcp.login_denegado`,
 `mcp.consentimiento_denegado`, `mcp.totp_fallido`, `mcp.token_emitido`,
@@ -316,7 +352,8 @@ en las llamadas lleva `args`, `n_filas`, `duracion_ms` y `error`. Acciones:
 `mcp.codigo_reutilizado`, `mcp.revocacion_manual`. Las llamadas cortadas por el
 rate limit se auditan una vez por usuario, ventana (`min`/`dia`) y minuto.
 
-Estas consultas se lanzan con el rol de la app, con el admin o con `consultar_sql`:
+Estas consultas se lanzan con el rol de la app, con el admin o con
+`consultar_sql_clientes` (`consultar_sql` responde `42501`):
 
 ```sql
 -- Qué se ha preguntado, por quién y cuándo (últimas 50)
@@ -325,21 +362,20 @@ SELECT a.created_at, u.email, a.action,
        a.detail::json->>'n_filas'     AS n_filas,
        a.detail::json->>'duracion_ms' AS ms,
        a.detail::json->>'error'       AS error
-FROM audit_log a
+FROM mcp_audit_log a
 LEFT JOIN users u ON u.id = a.user_id
-WHERE a.action LIKE 'mcp.%'
 ORDER BY a.id DESC
 LIMIT 50;
 
 -- Actividad por persona y por tool en los últimos 7 días
 SELECT u.email, a.action, count(*) AS llamadas
-FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
-WHERE a.action LIKE 'mcp.%' AND a.created_at >= to_char(now() - interval '7 days', 'YYYY-MM-DD')
+FROM mcp_audit_log a LEFT JOIN users u ON u.id = a.user_id
+WHERE a.created_at >= to_char(now() - interval '7 days', 'YYYY-MM-DD')
 GROUP BY 1, 2 ORDER BY 3 DESC;
 
 -- Logins denegados y reutilización de tokens (señales de alarma)
 SELECT a.created_at, a.action, a.detail
-FROM audit_log a
+FROM mcp_audit_log a
 WHERE a.action IN ('mcp.login_denegado', 'mcp.refresh_reutilizado', 'mcp.codigo_reutilizado')
 ORDER BY a.id DESC LIMIT 50;
 
@@ -348,16 +384,16 @@ SELECT COALESCE(substring(a.detail::json->>'error' FROM 'SQLSTATE ([0-9A-Z]{5})'
                 'sin SQLSTATE') AS sqlstate,
        count(*) AS n,
        min(left(a.detail::json->>'error', 160)) AS ejemplo
-FROM audit_log a
-WHERE a.action = 'mcp.consultar_sql' AND a.detail::json->>'error' IS NOT NULL
+FROM mcp_audit_log a
+WHERE a.action IN ('mcp.consultar_sql', 'mcp.consultar_sql_clientes') AND a.detail::json->>'error' IS NOT NULL
   AND a.created_at >= to_char(now() - interval '30 days', 'YYYY-MM-DD')
 GROUP BY 1 ORDER BY 2 DESC;
 ```
 
 **Clientes.** Sus filas llevan en `detail` `perfil = "cliente"`, `organization_id` y
 `client_id`, y del texto libre que escribieron solo la longitud. Conectar y
-desconectar deja además `org.mcp_client_connected` y `org.mcp_client_disconnected`
-con `resource = org:<id>`, que es lo que ve la organización en Equipo › Actividad.
+desconectar deja además, en `audit_log`, `org.mcp_client_connected` y
+`org.mcp_client_disconnected` con `resource = org:<id>`, que es lo que ve la organización en Equipo › Actividad.
 
 ```sql
 -- Uso por organización y persona en 7 días. Señales: una cuota agotada a diario,
@@ -365,16 +401,16 @@ con `resource = org:<id>`, que es lo que ve la organización en Equipo › Activ
 -- texto malicioso de un pliego que el asistente intentó obedecer).
 SELECT a.detail::json->>'organization_id' AS org, a.user_id, a.action, count(*) AS n,
        count(*) FILTER (WHERE a.detail::json->>'error' IS NOT NULL) AS errores
-FROM audit_log a
-WHERE a.action LIKE 'mcp.%' AND a.detail::json->>'perfil' = 'cliente'
+FROM mcp_audit_log a
+WHERE a.detail::json->>'perfil' = 'cliente'
   AND a.created_at >= to_char(now() - interval '7 days', 'YYYY-MM-DD')
 GROUP BY 1, 2, 3 ORDER BY n DESC;
 ```
 
-**`audit_log` es visible para el MCP**, por decisión de ADR-036: cualquier admin
-puede leer con `consultar_sql` el SQL que ejecutaron los demás y los correos de los
-logins denegados. Está aceptado para un equipo de tres admins; si crece, hay que
-ocultar la tabla en `mcp_server/catalogo.py` y regenerar los grants.
+**La auditoría es visible para el MCP**, por decisión de ADR-036: cualquier admin puede
+leer con `consultar_sql_clientes` el SQL que ejecutaron los demás y los correos de los
+logins denegados. Está aceptado para un equipo de tres admins; si crece, hay que ocultar
+`mcp_audit_log` y `audit_log` en `mcp_server/catalogo.py` y regenerar los grants.
 
 ---
 
@@ -397,9 +433,12 @@ lo que está sin marcar sigue pendiente:
 - [x] `tools/list` devuelve las seis: `describir_esquema`, `describir_tabla`,
       `consultar_sql`, `buscar_licitaciones`, `buscar_en_pliegos`,
       `ficha_licitacion`.
+- [ ] Desde que hay una séptima, `consultar_sql_clientes`: el conector la lista, y
+      `SELECT count(*) FROM users` da `42501` por `consultar_sql` y un número por ella.
+      No marcar «permitir siempre» en esa: el permiso por llamada es su función.
 - [x] Un `consultar_sql` real devuelve filas y corre como `tenderflow_mcp` con
       `transaction_read_only = on`; uno muy lento corta a los 15 s con `57014`.
-- [ ] Su fila `mcp.consultar_sql` aparece en `audit_log` con el SQL.
+- [ ] Su fila `mcp.consultar_sql` aparece en `mcp_audit_log` con el SQL.
 - [ ] Un `consultar_sql` contra `api_keys` devuelve el error `42501` con su
       pista, sin tumbar el servidor.
 - [x] Esquemas a los que llega el rol:
@@ -408,6 +447,10 @@ lo que está sin marcar sigue pendiente:
       (`pg_net` está abierto a `PUBLIC`; lo frenan el modo de solo lectura y el veto
       a `net` y `http*`). Si sale otro, revisar sus funciones contra la lista de
       vetadas de `db/consulta_libre.py` antes de abrir el servicio.
+- [ ] **CIMD** (solo si se pone `MCP_CIMD_HOSTS=claude.ai`): los metadatos traen
+      `client_id_metadata_document_supported: true`, y un conector añadido de nuevo
+      deja en `mcp_oauth_clients` un `client_id` que es una URL de claude.ai. Si
+      falla, vaciar la variable devuelve a los clientes al DCR.
 - [ ] Probar `mcp_revocar.py` con la cuenta de prueba: el siguiente refresh del
       cliente falla y vuelve a pedir login.
 
@@ -420,14 +463,16 @@ modelo.
 
 1. Sacar un access token (vale una hora) con el MCP Inspector, como en la lista de
    arriba, con un admin: aparece en el panel de autenticación.
-2. Ejecutar el script de evaluación del skill `mcp-builder` (no está en el
-   repo: `evaluation.py`, en `scripts/` dentro de la carpeta del skill), con
-   `pip install anthropic mcp` y `ANTHROPIC_API_KEY`, desde la raíz del repo:
+2. Con `MCP_TOKEN` y `NVIDIA_API_KEY` en el entorno, desde la raíz del repo:
 
    ```bash
-   python <carpeta-del-skill>/scripts/evaluation.py -t http -u https://<host>/mcp \
-     -H "Authorization: Bearer <token>" -o informe.md mcp_server/evaluacion.xml
+   make eval-mcp ARGS="--salida antes.json"
    ```
+
+   Tras desplegar el cambio, con `--contra antes.json`: sale con 1 si falla una
+   pregunta que antes acertaba. Usa el modelo del producto (NVIDIA NIM) y no le da
+   `consultar_sql_clientes`: al proveedor solo le llegan datos de mercado. El modelo
+   no contesta siempre igual: una pregunta que cambia se repite antes de tocar nada.
 
 3. Una pregunta que falla se arregla en el glosario o en la descripción de la
    tool, nunca en la pregunta. Para cerrar el token antes de su hora,
@@ -444,9 +489,8 @@ SELECT action,
        count(*) AS llamadas,
        count(*) FILTER (WHERE detail::jsonb->>'error' IS NOT NULL) AS errores,
        percentile_disc(0.95) WITHIN GROUP (ORDER BY (detail::jsonb->>'duracion_ms')::int) AS p95_ms
-FROM audit_log
-WHERE action LIKE 'mcp.%' AND detail::jsonb ? 'duracion_ms'
-  AND created_at >= '2026-10-01'
+FROM mcp_audit_log
+WHERE detail::jsonb ? 'duracion_ms'
 GROUP BY action
 ORDER BY llamadas DESC
 ```
@@ -478,4 +522,4 @@ reconoce.
   a añadir todos los conectores.
 - **Log de acceso de uvicorn apagado** (`access_log=False`): llevaría el `code` y el
   `state` del callback de OAuth. Las llamadas a tools están en el log `mcp_tool` y en
-  `audit_log`.
+  `mcp_audit_log`.

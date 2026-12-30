@@ -125,7 +125,7 @@ jobs:
         run: |
           set -euo pipefail
           git checkout --quiet --detach "$SHA"
-          pip install -r requirements.txt
+          uv pip install --system --require-hashes -r requirements.txt
 
       - name: Preflight de schema
         id: schema

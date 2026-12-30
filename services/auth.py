@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 
 from config import settings
 from db.repositories.api_keys import ApiKeyRepository
-from db.users import get_user_by_id
+from db.users import get_active_user_by_id
 from observability.logging import get_logger
 from shared.dates import instante_utc
 
@@ -72,7 +72,7 @@ def validar_api_key_metricas(raw_key: str) -> tuple[bool, int]:
             return False, 401
     else:
         try:
-            owner = get_user_by_id(record.user_id)
+            owner = get_active_user_by_id(record.user_id)
         except Exception as exc:
             log.warning("mcp_metrics_api_key_db_error", error=str(exc))
             return False, 503

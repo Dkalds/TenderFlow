@@ -1285,27 +1285,39 @@ async def test_audita_login_denegado_y_reutilizacion(
 # ---------------------------------------------------------------------------
 
 
-def test_auditar_oauth_escribe_en_audit_log(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_auditar_oauth_escribe_en_la_cadena_del_mcp(monkeypatch: pytest.MonkeyPatch) -> None:
     from mcp_server.auth import proveedor as modulo
 
     llamadas: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
-    monkeypatch.setattr(modulo, "log_action", lambda *a, **k: llamadas.append((a, k)))
-    modulo.auditar_oauth("mcp.login_ok", 7, {"client_id": "c", "ñ": "sí"})
+    monkeypatch.setattr(modulo, "registrar_mcp", lambda *a, **k: llamadas.append((a, k)))
+    assert modulo.auditar_oauth("mcp.login_ok", 7, {"client_id": "c", "ñ": "sí"}) is True
     modulo.auditar_oauth("mcp.login_denegado", None, {"motivo": "no_admin"})
     assert llamadas[0] == (
-        ("user:7", "mcp", "mcp.login_ok", '{"client_id": "c", "ñ": "sí"}'),
+        ("user:7", "mcp.login_ok", '{"client_id": "c", "ñ": "sí"}'),
         {"user_id": 7},
     )
     assert llamadas[1][0][0] == "anon" and llamadas[1][1] == {"user_id": None}
 
 
-def test_auditar_oauth_es_la_unica_llamada_a_log_action_del_mcp() -> None:
+def test_auditar_oauth_dice_que_no_pudo_en_vez_de_lanzar(monkeypatch: pytest.MonkeyPatch) -> None:
+    from mcp_server.auth import proveedor as modulo
+
+    def _cae(*_: Any, **__: Any) -> None:
+        raise RuntimeError("audit chain head/state does not match mcp_audit_log")
+
+    monkeypatch.setattr(modulo, "registrar_mcp", _cae)
+    assert modulo.auditar_oauth("mcp.login_ok", 7, {}) is False
+
+
+def test_auditar_oauth_es_la_unica_llamada_a_registrar_mcp() -> None:
     """R12: la clave `"user:{id}"` se construye en un solo sitio, que la Task 8 reutiliza."""
     from pathlib import Path
 
     raiz = Path(__file__).resolve().parents[1] / "mcp_server"
     llamadas = {
-        f.relative_to(raiz).as_posix(): f.read_text(encoding="utf-8").count("log_action(")
+        f.relative_to(raiz).as_posix(): sum(
+            f.read_text(encoding="utf-8").count(n) for n in ("registrar_mcp(", "log_action(")
+        )
         for f in raiz.rglob("*.py")
     }
     assert {k: v for k, v in llamadas.items() if v} == {"auth/proveedor.py": 1}

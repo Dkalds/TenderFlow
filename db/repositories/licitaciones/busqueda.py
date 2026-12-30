@@ -10,6 +10,7 @@ from sqlalchemy import (
     Select,
     Text,
     TextClause,
+    UnaryExpression,
     and_,
     cast,
     func,
@@ -23,16 +24,28 @@ from sqlalchemy.dialects.postgresql import ARRAY, array
 from db.database import connect_read
 from db.models import compile_query, licitaciones
 from db.repositories.base import ambito_busqueda_sql, rows_to_dicts, typed_rows
-from db.repositories.licitaciones.filas import LicitacionResumenRow
+from db.repositories.licitaciones.filas import LicitacionBusquedaRow
 from db.repositories.licitaciones.filtros import (
     _DATE_RE,
     _DEFAULT_ORDER,
     _SORT_MAP,
     _SUMMARY_COLS,
+    _dia_siguiente,
+    _iso_guard,
+    _plegado,
     tecnologia_en_csv,
 )
-from db.sql_fragments import exclude_duplicados_sql, tecnologia_tokens_sql
-from db.terminos_busqueda import a_core, texto_libre_sql
+from db.sql_fragments import escape_like, exclude_duplicados_sql, tecnologia_tokens_sql
+from db.terminos_busqueda import a_core, plegar, texto_libre_sql
+from shared.estados import abierta_core
+
+#: Los órdenes del listado y dos que solo ofrece la búsqueda. Van con
+#: ``NULLS LAST``: en Postgres un ``DESC`` a secas abre con las filas sin importe.
+_ORDENES_BUSQUEDA: dict[str, UnaryExpression[object]] = {
+    **_SORT_MAP,
+    "fecha_limite": licitaciones.c.fecha_limite.asc().nulls_last(),
+    "importe_mayor": licitaciones.c.importe.desc().nulls_last(),
+}
 
 
 class BusquedaMixin:
@@ -58,7 +71,12 @@ class BusquedaMixin:
         excluir_duplicados: bool = False,
         excluir_agregadas: bool = False,
         usar_fts: bool = False,
-    ) -> tuple[list[LicitacionResumenRow], int]:
+        solo_abiertas: bool = False,
+        cierre_desde: str | None = None,
+        cierre_hasta: str | None = None,
+        organo: str | None = None,
+        cpv: list[str] | None = None,
+    ) -> tuple[list[LicitacionBusquedaRow], int]:
         """Búsqueda avanzada con criterios complejos (multi-valor, rangos de importe).
 
         Extiende ``list_paginated`` con soporte para listas de estado/ccaa
@@ -68,9 +86,10 @@ class BusquedaMixin:
         sus valores por defecto intactos) y por la tool MCP
         ``buscar_licitaciones`` (que desactiva ``solo_con_tecnologia`` y activa
         ``incluir_ml_tecnologia``, ``excluir_duplicados``, ``excluir_agregadas``
-        y ``usar_fts``).
+        y ``usar_fts``). ``cpv`` casa por prefijo y ``organo`` por subcadena
+        plegada, como en el listado.
         """
-        order = _SORT_MAP.get(sort or "", _DEFAULT_ORDER)
+        order = _ORDENES_BUSQUEDA.get(sort or "", _DEFAULT_ORDER)
         base_clauses: list[ColumnElement[bool] | TextClause] = []
         if solo_con_tecnologia:
             base_clauses.append(
@@ -109,15 +128,36 @@ class BusquedaMixin:
             base_clauses.append(licitaciones.c.fecha_publicacion >= fecha_desde)
         if fecha_hasta and _DATE_RE.match(fecha_hasta):
             base_clauses.append(licitaciones.c.fecha_publicacion <= fecha_hasta)
+        if solo_abiertas:
+            base_clauses.append(abierta_core(licitaciones.c.estado))
+        if cierre_desde or cierre_hasta:
+            base_clauses.append(_iso_guard(licitaciones.c.fecha_limite))
+        if cierre_desde:
+            base_clauses.append(licitaciones.c.fecha_limite >= cierre_desde)
+        if cierre_hasta:
+            base_clauses.append(licitaciones.c.fecha_limite < _dia_siguiente(cierre_hasta))
+        if organo:
+            base_clauses.append(
+                _plegado(licitaciones.c.organo_contratacion).like(
+                    f"%{escape_like(plegar(organo))}%"
+                )
+            )
+        if cpv:
+            base_clauses.append(
+                or_(*[licitaciones.c.cpv.like(f"{escape_like(codigo)}%") for codigo in cpv])
+            )
 
         def _ejecutar(
             clauses: list[ColumnElement[bool] | TextClause], orden: ColumnElement[object]
-        ) -> tuple[list[LicitacionResumenRow], int]:
-            base: Select[tuple[object, ...]] = select(*_SUMMARY_COLS).select_from(licitaciones)
+        ) -> tuple[list[LicitacionBusquedaRow], int]:
+            base: Select[tuple[object, ...]] = select(
+                *_SUMMARY_COLS, licitaciones.c.importe_tipo
+            ).select_from(licitaciones)
             if clauses:
                 base = base.where(and_(*clauses))
             count_stmt = select(func.count()).select_from(base.subquery())
-            data_stmt = base.order_by(orden).limit(limit).offset(offset)
+            # El id desempata: muchas filas comparten fecha, y sin él dos páginas podían solaparse.
+            data_stmt = base.order_by(orden, licitaciones.c.id_externo).limit(limit).offset(offset)
             count_sql, count_params = compile_query(count_stmt)
             data_sql, data_params = compile_query(data_stmt)
             with connect_read() as c:
@@ -126,7 +166,7 @@ class BusquedaMixin:
                     row = c.execute(count_sql, count_params).fetchone()
                     total = int(row[0]) if row else 0
                 items = typed_rows(
-                    LicitacionResumenRow, rows_to_dicts(c.execute(data_sql, data_params))
+                    LicitacionBusquedaRow, rows_to_dicts(c.execute(data_sql, data_params))
                 )
             return items, total
 

@@ -192,6 +192,6 @@ def _auditoria() -> list[tuple[Any, ...]]:
         return [
             tuple(f)
             for f in c.execute(
-                "SELECT user_id, detail FROM audit_log WHERE action = 'mcp.revocacion_manual'"
+                "SELECT user_id, detail FROM mcp_audit_log WHERE action = 'mcp.revocacion_manual'"
             ).fetchall()
         ]

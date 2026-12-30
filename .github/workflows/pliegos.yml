@@ -59,23 +59,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-          cache: pip
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -e ".[ml]"
+        run: uv pip install --system -e ".[ml]"
 
       # Sin `-r`: audita el entorno ya resuelto, que es justo lo que los
       # lockfiles no alcanzan.
       - name: Audit del entorno resuelto
         run: |
-          pip install pip-audit
+          # El audit mira también el `pip` del runner, que puede ir atrasado.
+          python -m pip install --upgrade pip
+          uv pip install --system pip-audit
           pip-audit \
             --ignore-vuln PYSEC-2024-277 \
             --ignore-vuln PYSEC-2026-161
@@ -120,11 +116,8 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-          cache: pip
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
 
       # OCR de pliegos escaneados (S8.3). `ocrmypdf` es un binario del sistema,
       # no una dependencia Python: no puede ir en un lockfile. Va solo
@@ -168,10 +161,7 @@ jobs:
         run: echo "::warning title=Pasada sin OCR::No se pudo instalar ocrmypdf (fallo o tope de tiempo). Los PDF escaneados de esta pasada se quedan en sin_texto."
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -e ".[ml]"
+        run: uv pip install --system -e ".[ml]"
 
       # Este job escribe en producción (documentos, chunks, fichas) y hasta
       # 2026-12 lo hacía sin mirar si la BD era de la generación del código:
@@ -199,8 +189,8 @@ jobs:
         run: |
           set -euo pipefail
           git checkout --quiet --detach "$SHA"
-          pip install -r requirements.txt
-          pip install -e ".[ml]"
+          uv pip install --system --require-hashes -r requirements.txt
+          uv pip install --system -e ".[ml]"
 
       - name: Preflight de schema
         id: schema

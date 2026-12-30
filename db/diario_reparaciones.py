@@ -1,6 +1,6 @@
-"""Diario de las reparaciones masivas: tabla ``diario_reparaciones`` (``v232``).
+"""Diario de las reparaciones masivas: tabla ``diario_reparaciones`` (``v234``).
 
-Los triggers de ``v232`` anotan cada fila que toca una transacción, pero solo si
+Los triggers de ``v234`` anotan cada fila que toca una transacción, pero solo si
 esa transacción llamó a :func:`activar`. ``scheduler/reparacion_protegida.py`` lo
 usa para comprobar cada lote antes de confirmarlo y para deshacer los ya hechos.
 """
@@ -28,7 +28,7 @@ TABLAS_PERSONALES: Final = (
     "ute_miembros",
 )
 
-#: Las tablas con trigger en ``v232``, las únicas que :func:`deshacer` escribe, y sus
+#: Las tablas con trigger en ``v234``, las únicas que :func:`deshacer` escribe, y sus
 #: columnas que nombran a una empresa.
 _TABLAS: Final[dict[str, tuple[str, ...]]] = {
     "adjudicaciones": ("empresa_id",),

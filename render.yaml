@@ -389,7 +389,8 @@ services:
       # Solo lo usa el HEALTHCHECK de Docker (la API monta otra ruta).
       - key: HEALTHCHECK_PATH
         value: /healthz
-      # Rol de la aplicación: tablas OAuth (`mcp_oauth_*`), usuarios, auditoría
+      # Debe ser la de `tenderflow_mcp_app` (docs/runbooks/mcp-interno.md, paso 6;
+      # pendiente del propietario): tablas OAuth (`mcp_oauth_*`), usuarios, auditoría
       # **y las tres tools de dominio** (`buscar_licitaciones`,
       # `buscar_en_pliegos`, `ficha_licitacion`), que leen datos de negocio con
       # los repositorios de la app: SQL fijo, sin texto del LLM. El SQL libre
@@ -471,6 +472,7 @@ services:
       # Tampoco `MCP_CLIENTES_ENABLED`: sin ella, `/equipo/mcp` no existe. Encenderla
       # (aquí y en `tenderflow-api`, que además necesita `MCP_PUBLIC_URL`) exige
       # aprobar docs/rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md.
+      # Tampoco `MCP_CIMD_HOSTS` (`claude.ai`): sin ella solo hay registro dinámico.
 
   # ── Observabilidad (ADR-019) ────────────────────────────────────────────
   # El código expone /metrics desde siempre, pero hasta ahora nadie lo

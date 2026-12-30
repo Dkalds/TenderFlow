@@ -1,7 +1,7 @@
-"""v232: diario por fila de las reparaciones masivas de datos.
+"""v234: diario por fila de las reparaciones masivas de datos.
 
-Revision ID: v232_diario_reparaciones
-Revises: v231_pursuit_share_links
+Revision ID: v234_diario_reparaciones
+Revises: v233_licitaciones_unicas
 Create Date: 2026-12-30
 
 Una reparación que corre sola de noche tiene que poder deshacerse. Los triggers
@@ -29,8 +29,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "v232_diario_reparaciones"
-down_revision: str | Sequence[str] | None = "v231_pursuit_share_links"
+revision: str = "v234_diario_reparaciones"
+down_revision: str | Sequence[str] | None = "v233_licitaciones_unicas"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

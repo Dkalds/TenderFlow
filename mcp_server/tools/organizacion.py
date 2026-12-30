@@ -88,10 +88,12 @@ _NO_CONFIABLE = (
 _buscar_licitaciones = _adaptada(
     buscar_licitaciones,
     "Busca licitaciones públicas por texto, con filtros de estado, comunidad, tecnología, "
-    "importe y fecha de publicación.\n\n"
+    "importe, órgano, CPV, publicación y fin de plazo.\n\n"
     "Úsala para localizar un expediente y obtener su ``id_externo``, que piden las demás "
-    "herramientas. Devuelve ``total`` y una página de ``resultados``; pide la siguiente con "
-    f"``desplazamiento``.\n\n{_NO_CONFIABLE}",
+    "herramientas. Para «qué está abierto ahora», ``admite_ofertas=true`` y "
+    "``orden='cierre'``. Devuelve ``total`` y una página de ``resultados``; pide la siguiente "
+    "con ``desplazamiento``. Cada ``importe`` lleva su ``importe_tipo`` (con o sin IVA, o "
+    f"desconocido): no compares importes de bases distintas.\n\n{_NO_CONFIABLE}",
     aviso="No incluye anuncios duplicados ni agregados.",
 )
 _buscar_en_pliegos = _adaptada(
