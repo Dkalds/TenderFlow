@@ -32,8 +32,6 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 | [`pliegos.yml`](../.github/workflows/pliegos.yml) | Pliegos (fetch + chunking + embeddings + fichas) |  |  | `37 9 * * *` | sí |  |
 | [`pr-title.yml`](../.github/workflows/pr-title.yml) | PR title | sí |  |  |  |  |
 | [`recuperacion-contrasena.yml`](../.github/workflows/recuperacion-contrasena.yml) | Recuperar contraseña (prueba semanal) |  |  | `19 10 * * 3` | sí |  |
-| [`release-sdk.yml`](../.github/workflows/release-sdk.yml) | Release SDK |  |  |  | sí | `release` |
-| [`release.yml`](../.github/workflows/release.yml) | Release |  | tag `v*` |  | sí |  |
 | [`reprocesos.yml`](../.github/workflows/reprocesos.yml) | Reprocesos nocturnos (reglas nuevas sobre datos guardados) |  |  | `52 1 * * *` | sí |  |
 | [`rescate-turnos.yml`](../.github/workflows/rescate-turnos.yml) | Rescate de turnos programados |  |  | `41 * * * *` | sí |  |
 | [`scrape-bulk.yml`](../.github/workflows/scrape-bulk.yml) | Scrape PLACSP bulk (refresh de N meses — manual) |  |  |  | sí |  |

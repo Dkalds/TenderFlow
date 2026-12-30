@@ -79,6 +79,17 @@ jobs:
       - name: Format check (ruff)
         run: ruff format --check .
 
+      # Sintaxis, expresiones y scripts de los workflows (lleva shellcheck dentro):
+      # sin esto, un error en uno programado se ve en su siguiente pasada. No es un
+      # hook de pre-commit porque Windows bloquea su .exe. El aviso ignorado es la
+      # opción vacía de los desplegables de reprocesos.yml.
+      - name: Lint de los workflows (actionlint)
+        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+        env:
+          SHELLCHECK_OPTS: --severity=warning
+        with:
+          args: -color -ignore "string should not be empty"
+
       # `make typecheck` (mypy .) y no una lista de paquetes: la lista omitía
       # `services/` y `llm/`, o sea que el invariante de AGENTS.md §3.1 ("todo el
       # código de producción pasa strict") no estaba verificado justo para el
@@ -616,9 +627,8 @@ jobs:
       # paquete comprometido ahí es un problema real.
       #
       # Siguen fuera de cobertura los que los workflows instalan a mano (bandit
-      # en ci.yml y security.yml, mutmut en mutation-sample.yml, detect-secrets
-      # en security.yml): no están en ningún lockfile. Bandit va fijado a la
-      # versión de su hook de .pre-commit-config.yaml.
+      # aquí, mutmut en mutation-sample.yml): no están en ningún lockfile. Bandit
+      # va fijado a la versión de su hook de .pre-commit-config.yaml.
       - name: Audit dev dependencies
         # Ignorada solo aquí, además de las dos de arriba:
         #   CVE-2026-137940 (pillow 13.0.0, vía reportlab y requirements-dev.in) —
@@ -1061,22 +1071,6 @@ jobs:
         # `python3` y no `python`: el runner de ubuntu trae el primero, y este
         # job no instala Python porque no lo necesita para nada más.
         run: python3 scripts/check_bundle_budget.py
-
-      # El informe del analizador se adjunta al job para poder responder «¿qué
-      # la engordó?» sin tener que reproducir la build en local.
-      - name: Bundle analyzer report
-        if: always()
-        working-directory: web
-        run: ANALYZE=true npm run build
-        continue-on-error: true
-
-      - name: Upload bundle analyzer report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: web-bundle-analyzer
-          path: web/.next/analyze/
-          if-no-files-found: ignore
 
   # ── Frontend E2E: Playwright contra backend real (BLOQUEANTE) ───────
   # Antes era un smoke con `continue-on-error: true`, es decir, un job que no

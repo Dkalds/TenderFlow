@@ -367,8 +367,8 @@ Schemathesis; migraciones online; auditoría de dependencias y bandit; build de
 Docker + Trivy; drift de codegen; compatibilidad del contrato API; y el frontend
 (typecheck, lint, tests, build y E2E de Playwright contra un backend real).
 `security.yml` no corre en cada PR: lo hace cada lunes (05:00 UTC) y a demanda, y
-añade Semgrep, detect-secrets, el barrido semanal con subida de SARIF y un aviso
-por email si falla. `secretos.yml` mide a diario la edad de los secretos y
+pasa Semgrep sobre el repo entero, `pip-audit` y Trivy, con subida de SARIF y un
+aviso por email si falla. `secretos.yml` mide a diario la edad de los secretos y
 `recuperacion-contrasena.yml` prueba cada semana «olvidé mi contraseña». Qué workflow corre en PR, programado o a mano está en el mapa de
 [docs/STATUS.md](docs/STATUS.md).
 

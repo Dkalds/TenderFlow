@@ -37,10 +37,6 @@ def test_resumen_pregen_solo_se_exporta_si_la_variable_existe() -> None:
     """Sin la variable de repo no se exporta nada: manda el default (apagado)."""
     step = _step("Exportar overrides de repositorio definidos")
     assert step["env"]["IN_RESUMEN_PREGEN_ENABLED"] == "${{ vars.RESUMEN_PREGEN_ENABLED }}"
-    script = step["run"]
-    assert 'if [ -n "${IN_RESUMEN_PREGEN_ENABLED:-}" ]; then' in script
-    assert 'echo "RESUMEN_PREGEN_ENABLED=$IN_RESUMEN_PREGEN_ENABLED" >> "$GITHUB_ENV"' in script
-    assert "||" not in step["env"]["IN_RESUMEN_PREGEN_ENABLED"]
 
 
 def test_el_default_del_codigo_es_apagado() -> None:

@@ -98,9 +98,7 @@ correo se repite, el error va en el correo y necesita código.
 
 En `operaciones-datos.yml`, salvo el último:
 
-- `purga-pscp` borra filas.
-- `partir-adjudicatarios-pscp`, `backfill-fechas-ts`, `backfill-adj-normalizado`,
-  `historico-agregadas` y `alertas-por-defecto` son de una sola vez.
+- `backfill-fechas-ts` e `historico-agregadas` son de una sola vez.
 - `reingesta-pscp` relee la fuente entera, no lo guardado, y tarda más de dos
   horas. El dataset trae una fila por fase: cortada a mitad, deja fases viejas a
   la vista y el cursor de la fuente atrás.

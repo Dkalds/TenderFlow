@@ -60,10 +60,9 @@ async def get_timeline(
     #
     # El intento de unificarla renombrando el parámetro de ruta se revirtió: el
     # nombre de un parámetro de ruta **es** contrato. No cambia la URL que se
-    # llama, pero sí el OpenAPI, y de ahí sale el SDK de Python
-    # (`release-sdk.yml`), donde el argumento pasa a llamarse distinto y rompe a
-    # quien llame por keyword. `check_api_breaking.py` lo ve como «la ruta
-    # desaparece», y tiene razón.
+    # llama, pero sí el OpenAPI, y en un cliente generado de él el argumento pasa
+    # a llamarse distinto y rompe a quien llame por keyword.
+    # `check_api_breaking.py` lo ve como «la ruta desaparece», y tiene razón.
     #
     # Unificarla exige el ciclo de docs/api-design.md §«Qué exige retirar una
     # ruta»: sucesora sirviendo primero, `deprecate_route()` con `sunset` ≥ hoy

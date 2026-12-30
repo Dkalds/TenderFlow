@@ -26,9 +26,7 @@ revierte.
 
 **Se quedan a mano** (``operaciones-datos.yml``, ``scrape-bulk.yml``):
 
-- ``purga-pscp`` borra filas.
-- ``partir-adjudicatarios``, ``backfill-fechas-ts``, ``backfill-adj-normalizado``,
-  ``historico-agregadas`` y ``alertas-por-defecto`` son de una sola vez: lo nuevo
+- ``backfill-fechas-ts`` e ``historico-agregadas`` son de una sola vez: lo nuevo
   ya entra bien.
 - ``reingesta-pscp`` relee la fuente entera, no lo guardado. El dataset trae una
   fila por fase y cortarla a mitad deja fases viejas y el cursor de la fuente
