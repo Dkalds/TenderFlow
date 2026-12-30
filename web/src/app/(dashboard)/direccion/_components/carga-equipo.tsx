@@ -157,7 +157,7 @@ export function CargaEquipoView({ organizationId }: { organizationId: Organizaci
       <PanelTitle
         as="h2"
         title="Carga del equipo"
-        hint={`${formatNumber(data.total_abiertas ?? 0)} oportunidades abiertas hoy`}
+        hint={`${formatNumber(data.total_abiertas ?? 0)} ${data.total_abiertas === 1 ? "oportunidad abierta" : "oportunidades abiertas"} hoy`}
       />
       <p className="text-tf-meta text-muted-foreground mb-3">
         El importe y los avisos cuentan sólo lo que está sin presentar: una oferta presentada espera un resultado, no
