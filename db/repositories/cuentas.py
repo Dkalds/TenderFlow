@@ -16,7 +16,7 @@ hace por sus órganos, comparando ``cuenta_organos.organo_norm`` con
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import datetime, timedelta
 from typing import Literal, TypeAlias, TypedDict
 
 from psycopg import errors as pg_errors
@@ -1222,8 +1222,10 @@ class CuentasRepository:
             else ""
         )
         consultas_desde = (
-            date.fromisoformat(desde_iso[:10]) - timedelta(days=_DIAS_CONSULTA_ES_NOTICIA)
-        ).isoformat()
+            (datetime.fromisoformat(desde_iso) - timedelta(days=_DIAS_CONSULTA_ES_NOTICIA))
+            .date()
+            .isoformat()
+        )
         with connect_read() as conn:
             cur = conn.execute(
                 "SELECT co.organization_id, co.cuenta_id, co.organo_nombre, "
