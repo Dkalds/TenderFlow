@@ -7,7 +7,7 @@ import { cn, formatCurrency, formatDate, ZONA_ES } from "@/lib/utils";
 import { CONTENIDO } from "../_content/landing";
 import { EnlaceIrPublico } from "./enlace-ir";
 import { plazoPresentacion } from "./plazo";
-import { PlazoAbierto } from "./plazo-abierto";
+import { PlazoEnFila } from "./plazo-en-visita";
 
 /**
  * Los últimos anuncios publicados, en la hoja que monta sobre la banda del hero.
@@ -94,7 +94,11 @@ export async function UltimosPublicados() {
                   )}
                   {plazo && (
                     <span className="tf-tnum text-muted-foreground text-xs">
-                      {plazo.vencido ? `Cerrado el ${plazo.fecha}` : <PlazoAbierto plazo={plazo} />}
+                      <PlazoEnFila
+                        servido={plazo}
+                        lic={{ fecha_limite: lic.fecha_limite, estado: lic.estado }}
+                        cerrado="Cerrado el"
+                      />
                     </span>
                   )}
                 </span>

@@ -309,6 +309,11 @@ export function daysLeft(iso: string | null | undefined, ahora: number = Date.no
   return Math.round((epochDelDia(diaObjetivo) - epochDelDia(diaISO(ahora))) / 86400000);
 }
 
+/** Si un plazo se publicó con su hora. Una fecha sola también puede llegar como medianoche sin zona desde el DTO. */
+export function tieneHora(value: string): boolean {
+  return /T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/.test(value);
+}
+
 /**
  * Una ventana de días en palabras («del 1 ene 2027 al 31 dic 2027», «hasta el
  * 3 mar 2027»), o `null` si no acota por ningún lado.

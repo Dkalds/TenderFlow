@@ -6,7 +6,7 @@ import { rutaLicitacion } from "@/lib/slug";
 import { cn, formatCurrency } from "@/lib/utils";
 import { EnlacePrecargaIntencion } from "./enlace-precarga-intencion";
 import { plazoPresentacion } from "./plazo";
-import { PlazoAbierto } from "./plazo-abierto";
+import { PlazoEnFila } from "./plazo-en-visita";
 
 /**
  * Listado de licitaciones para los hubs.
@@ -118,7 +118,11 @@ export function ListadoLicitaciones({
                     )}
                     {plazo && (
                       <span className="text-muted-foreground text-sm">
-                        {plazo.vencido ? `Plazo cerrado el ${plazo.fecha}` : <PlazoAbierto plazo={plazo} />}
+                        <PlazoEnFila
+                          servido={plazo}
+                          lic={{ fecha_limite: lic.fecha_limite, estado: lic.estado }}
+                          cerrado="Plazo cerrado el"
+                        />
                       </span>
                     )}
                   </div>

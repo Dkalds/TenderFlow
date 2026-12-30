@@ -212,7 +212,13 @@ export function ColaCierre({
         </div>
       )}
 
+      {/* El recuento puede tener minutos y la lista se filtra con la hora de ahora. */}
+      {conLista && cierres.length === 0 && !recortada && (
+        <p className="text-tf-body text-muted-foreground">Las que quedaban acaban de cerrar.</p>
+      )}
+
       {conLista &&
+        cierres.length > 0 &&
         (enGrande ? (
           <ul className="flex flex-col">
             {filas.map((fila) => (

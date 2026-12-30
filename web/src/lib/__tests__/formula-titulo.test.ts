@@ -10,6 +10,8 @@ describe("separarFormula", () => {
     ["El objeto del presente Pliego lo constituye la Contratación del  ", "Suministro  peces alevines"],
     ["Es objeto del contrato la prestación del ", "SUMINISTRO/RENOVACIÓN LICENCIAS OFFICE"],
     ["Constituye el objeto de este contrato ", "cubrir las necesidades del Ayuntamiento"],
+    ["Constituye el objeto del contrato el ", "concurso de proyectos para la nueva biblioteca"],
+    ["Es objeto principal de la presente licitación el ", "acuerdo marco de suministro de portátiles"],
     ["La presente licitación tiene por objeto la contratación del ", "servicio de gestión de Redes Sociales"],
     ["Contratación de la prestación del ", "servicio de Oficina Técnica de Coordinación Turística"],
     ["CONTRATACIÓN DE LOS ", "SERVICIOS EXTERNOS DE VALIDACIÓN"],

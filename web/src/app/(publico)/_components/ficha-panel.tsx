@@ -6,6 +6,7 @@ import { cn, formatCurrency } from "@/lib/utils";
 import { fechaOpcional } from "./ficha-formato";
 import { CTA_PRIMARIO } from "./piel-publica";
 import { plazoPresentacion } from "./plazo";
+import { PlazoEnFicha } from "./plazo-en-visita";
 
 /**
  * Lo que decide si el anuncio interesa —cuánto, hasta cuándo y desde cuándo— y
@@ -24,7 +25,6 @@ import { plazoPresentacion } from "./plazo";
  */
 export function PanelAnuncio({ lic, className }: { lic: LicitacionPublica; className?: string }) {
   const plazo = plazoPresentacion(lic);
-  const restoPlazo = plazo?.cerradoPorEstado ? "Ya no admite ofertas" : plazo?.resto;
   const publicacion = fechaOpcional(lic.fecha_publicacion);
   // La URL del anuncio la escribe quien publica: sin http(s), no hay enlace.
   const anuncio = urlHttp(lic.url);
@@ -41,22 +41,7 @@ export function PanelAnuncio({ lic, className }: { lic: LicitacionPublica; class
               </dd>
             </div>
           ) : null}
-          {plazo && (
-            <div>
-              <dt className="text-muted-foreground text-sm">{plazo.vencido ? "Plazo cerrado" : "Fecha límite"}</dt>
-              <dd className="tf-tnum mt-0.5 text-lg font-semibold">{plazo.fecha}</dd>
-              {restoPlazo && (
-                <dd
-                  className={cn(
-                    "text-sm first-letter:uppercase",
-                    plazo.urgente ? "font-semibold" : "text-muted-foreground",
-                  )}
-                >
-                  {restoPlazo}
-                </dd>
-              )}
-            </div>
-          )}
+          {plazo && <PlazoEnFicha servido={plazo} lic={{ fecha_limite: lic.fecha_limite, estado: lic.estado }} />}
           {publicacion && (
             <div>
               <dt className="text-muted-foreground text-sm">Publicación</dt>

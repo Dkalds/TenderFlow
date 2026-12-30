@@ -268,6 +268,21 @@ describe("AtencionCards", () => {
     expect(screen.getByText("AEAT")).toBeInTheDocument();
   });
 
+  it("si lo que contaba ya cerró, lo dice en vez de dejar la lista vacía", async () => {
+    fetchWithAuth.mockImplementation((url: string) =>
+      url.includes("/api/v1/licitaciones")
+        ? Promise.resolve({
+            items: [
+              { id_externo: "YA", titulo: "Cerró ahora", fecha_limite: new Date(Date.now() - 60_000).toISOString() },
+            ],
+          })
+        : new Promise(() => {}),
+    );
+    renderCards({ ...HOY, vencen_48h: 1 });
+    expect(await screen.findByText("Las que quedaban acaban de cerrar.")).toBeInTheDocument();
+    expect(screen.queryByText("Cerró ahora")).not.toBeInTheDocument();
+  });
+
   it("llena con filas el alto que le da la columna de al lado, en vez de dejar un hueco", async () => {
     // En escritorio la tarjeta se estira hasta el alto de las dos apiladas: el
     // hueco de la lista mide aquí 240 px, donde caben seis filas de 40.

@@ -7,9 +7,8 @@
  * (ADR-014).
  */
 
-import { tieneHora } from "@/components/pursuits/pursuit-presenters";
 import { fuenteOrigen } from "@/lib/fuentes";
-import { daysLeft, EMPTY, formatFechaExpediente, formatHoraMinuto, ZONA_ES } from "@/lib/utils";
+import { daysLeft, EMPTY, formatFechaExpediente, formatHoraMinuto, tieneHora, ZONA_ES } from "@/lib/utils";
 import type { TimelineItem } from "./types";
 
 export type DireccionOrden = "asc" | "desc";

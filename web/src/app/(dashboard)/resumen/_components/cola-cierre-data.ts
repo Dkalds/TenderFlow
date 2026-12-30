@@ -4,9 +4,8 @@
  * React, para probarla sin montar la tarjeta.
  */
 
-import { tieneHora } from "@/components/pursuits/pursuit-presenters";
 import type { LicitacionSummary } from "@/lib/api-types";
-import { daysLeft } from "@/lib/utils";
+import { daysLeft, tieneHora } from "@/lib/utils";
 
 /** Filas mínimas: las que se ven en un teléfono, donde la tarjeta no se estira. */
 export const VISIBLES = 4;

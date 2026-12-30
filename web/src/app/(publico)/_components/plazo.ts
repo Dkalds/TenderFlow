@@ -1,7 +1,6 @@
-import { tieneHora } from "@/components/pursuits/pursuit-presenters";
 import { estaCerrada } from "@/lib/estados";
 import type { LicitacionPublica } from "@/lib/publico-api";
-import { daysLeft, EMPTY, formatDate, ZONA_ES } from "@/lib/utils";
+import { daysLeft, EMPTY, formatDate, tieneHora, ZONA_ES } from "@/lib/utils";
 
 /**
  * Cómo se presenta la fecha límite de un anuncio: abierta o ya cerrada, y
@@ -24,7 +23,7 @@ export type Plazo = {
   /** La fecha límite ya formateada, en la zona horaria del corpus. */
   fecha: string;
   /**
-   * El plazo ya pasó al generar la página: por su hora si se publicó con ella y,
+   * El plazo ya pasó: por su hora si se publicó con ella y,
    * si no, porque el día en España es **posterior** al de cierre.
    *
    * Es `false` ante la duda: un valor que no se pudo interpretar como fecha se
@@ -66,16 +65,14 @@ function textoResto(dias: number): string {
 }
 
 /**
- * Resuelve la fecha límite contra el momento del render.
+ * Resuelve la fecha límite contra `ahora`.
  *
- * `ahora` se inyecta para los tests; en producción es el instante en el que
- * Next genera la página. Que sea el instante de **generación** y no el de la
- * visita es una consecuencia asumida del ISR: la copia se rehace al pedirla
- * pasada una hora (`revalidate = 3600`), y quien la pide recibe aún la vieja. En
- * una página con pocas visitas puede tener días. El error cae del lado seguro
- * para el cierre —lo que ya había pasado sigue pasado, así que nunca se declara
- * muerto lo que sigue vivo—, pero la cuenta de días puede quedarse larga: por eso
- * va siempre junto a la fecha, que sigue siendo cierta, y nunca en su lugar.
+ * En el servidor es el instante en el que Next genera la página, y con ISR la
+ * copia se rehace al pedirla pasada una hora (`revalidate = 3600`): quien la pide
+ * recibe aún la vieja, que en una página con pocas visitas puede tener días. Un
+ * «cierra mañana» de anteayer invitaría a un plazo ya cerrado, así que el texto se
+ * recalcula en la visita (`plazo-en-visita.tsx`). Sin JavaScript queda el del
+ * servidor, y por eso los días van siempre junto a la fecha, nunca en su lugar.
  *
  * La zona es la del corpus, no la del runtime. El servidor de Next corre en
  * UTC: sin fijarla, entre medianoche y las dos de la mañana en Madrid tanto la
