@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-30
 
-Revisión Alembic aplicada: `v241_examen_nivel1`.
+Revisión Alembic aplicada: `v242_uso_diario`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -32,8 +32,8 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Seguimiento y notificaciones | 13 | 165 | 43 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 35 | 304 | 49 |
-| **Total** | **127** | **1233** | **267** |
+| Otras | 36 | 309 | 49 |
+| **Total** | **128** | **1238** | **267** |
 
 ## Licitaciones y fuente
 
@@ -2366,6 +2366,18 @@ Claves: `PRIMARY KEY (id)`
 Claves: `PRIMARY KEY (id)` · `UNIQUE (user_key, event_type)`
 
 Índices: `idx_user_event_prefs_user_id`, `uq_user_event_prefs_user_id` (único)
+
+### `uso_diario`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `dia` | `date` | no |
+| `evento` | `text` | no |
+| `propiedad` | `text` | no |
+| `valor` | `text` | no |
+| `n` | `bigint` | no |
+
+Claves: `PRIMARY KEY (dia, evento, propiedad, valor)`
 
 ## Vistas materializadas
 

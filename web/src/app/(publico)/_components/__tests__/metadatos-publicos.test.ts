@@ -1,11 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { obtenerHubs } from "@/lib/publico-api";
 import { OG_IMAGE_COMPARTIDA, TWITTER_COMPARTIDO } from "@/lib/site";
-import { metadatosHubCpv } from "../hub-cpv";
 import { metadatosPublicos, tituloParaMetadatos } from "../metadatos-publicos";
-
-vi.mock("@/lib/publico-api", () => ({ obtenerHubs: vi.fn(), listarLicitaciones: vi.fn() }));
 
 describe("metadatosPublicos", () => {
   // La página interna comparte su URL con ?p=, no la de la página 1.
@@ -17,20 +13,6 @@ describe("metadatosPublicos", () => {
       openGraph: { ...OG_IMAGE_COMPARTIDA, ...textos, url: ruta },
       twitter: { ...TWITTER_COMPARTIDO, ...textos },
     });
-  });
-});
-
-describe("metadatosHubCpv", () => {
-  it.each([
-    ["nombra el código si el índice trae su nombre", "72222300", "Servicios de TI", "— Servicios de TI. Objeto"],
-    ["si no, la división", "72222300", null, "— servicios de tecnologías de la información. Objeto"],
-    ["la omite entera si no cabe", "39000000", null, "CPV 39000000: objeto"],
-  ])("%s", async (_caso, codigo, nombre, fragmento) => {
-    vi.mocked(obtenerHubs).mockResolvedValue({ ccaa: [], cpv: [{ codigo, nombre, total: 3 }], organo: [] });
-    const descripcion = (await metadatosHubCpv(codigo, 1)).description ?? "";
-    expect(descripcion).toContain(fragmento);
-    expect(descripcion).toMatch(/plazos\.$/);
-    expect(descripcion.length).toBeLessThanOrEqual(160);
   });
 });
 

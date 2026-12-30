@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
+from html import unescape
 from unittest.mock import patch
 
 import pytest
@@ -14,8 +16,10 @@ from services.email_digest import (
     enlace_ficha,
     enlaces_de_triaje,
     etiqueta_de_regla,
+    marca_de_correo,
     primero_lo_que_cierra,
     render_digest,
+    render_evento,
     token_de_baja,
     url_de_baja_alertas,
     verificar_token_de_baja,
@@ -200,6 +204,60 @@ def test_triaje_abre_la_ficha_con_la_intencion_y_no_actua_solo() -> None:
     )
     assert enlaces_de_triaje(_LIC, None) is None
     assert enlaces_de_triaje({"titulo": "sin id"}, _SITIO) is None
+
+
+def test_cada_enlace_a_la_consola_lleva_la_marca_y_la_baja_no() -> None:
+    aviso = BloqueDigest(
+        etiqueta="Vencen",
+        es_aviso=True,
+        licitaciones=[{**_LIC, "id_externo": ""}],  # sin expediente: va al anuncio oficial
+        url_baja=f"{_SITIO}/baja-aviso?t=1",
+        url_listado=f"{_SITIO}/mercado?vista=renovaciones",
+    )
+    marca = marca_de_correo("resumen", "daily", datetime(2026, 12, 30, 7, 5, tzinfo=UTC))
+    texto, html = render_digest(
+        bloques=[BloqueDigest(etiqueta="SAP", licitaciones=[_LIC]), aviso],
+        frecuencia="daily",
+        base_url=_SITIO,
+        baja_url=f"{_SITIO}/baja?t=2",
+        marca=marca,
+    )
+    m = "correo=resumen.2026123007-daily"
+    enlaces = {
+        f"{_FICHA}&{m}.ficha",
+        f"{_FICHA}&desde=resumen&intencion=interesa&{m}.interesa",
+        f"{_FICHA}&desde=resumen&intencion=descartar&{m}.descartar",
+        f"{_SITIO}/radar?alertas=1&{m}.radar",
+        f"{_SITIO}/mi-watchlist?{m}.reglas",
+        f"{_SITIO}/ajustes?vista=notificaciones&{m}.ajustes",
+        f"{_SITIO}/mercado?vista=renovaciones&{m}.segmento",
+        "https://contrataciondelestado.es/x",
+        f"{_SITIO}/baja-aviso?t=1",
+        f"{_SITIO}/baja?t=2",
+    }
+    assert set(re.findall(r"https://\S+", texto)) == enlaces
+    assert {unescape(h) for h in re.findall(r'href="([^"]+)"', html)} == enlaces
+
+
+def test_el_correo_de_un_aviso_marca_su_enlace_y_el_de_ajustes() -> None:
+    marca = marca_de_correo("aviso", "42", datetime(2026, 12, 30, 7, 5, tzinfo=UTC))
+    for licitacion_id, enlace in (
+        ("L-1", f"{_SITIO}/detalle?lic=L-1&correo=aviso.2026123007-42.ficha"),
+        (None, f"{_SITIO}/mercado?correo=aviso.2026123007-42.segmento"),
+    ):
+        texto, html = render_evento(
+            titulo="Título",
+            cuerpo="Cuerpo",
+            licitacion_id=licitacion_id,
+            base_url=_SITIO,
+            url_baja=f"{_SITIO}/baja?t=1",
+            ruta="/mercado",
+            marca=marca,
+        )
+        assert f"\n{enlace}\n" in texto
+        assert enlace in unescape(html)
+        assert "/ajustes?vista=notificaciones&correo=aviso.2026123007-42.ajustes" in texto
+        assert f"{_SITIO}/baja?t=1\n" in texto
 
 
 def test_los_avisos_no_llevan_triaje() -> None:

@@ -30,9 +30,9 @@ import html
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Any, TypedDict, cast
+from typing import Any, Literal, TypedDict, cast
 
 from observability.logging import get_logger
 from services.avisos import texto_plazo
@@ -444,6 +444,23 @@ def enlace_ficha(licitacion: Mapping[str, object], base_url: str | None) -> str 
     return str(url) if url else None
 
 
+def marca_de_correo(
+    tipo: Literal["resumen", "aviso"], serie: str, ahora: datetime | None = None
+) -> str:
+    """De qué correo viene un clic: su tipo, la hora UTC de envío y ``serie``.
+
+    La lee y la quita de la URL ``web/src/components/correo-telemetry.tsx``. La hora
+    y la serie, que separa los correos de una misma pasada, solo sirven para que el
+    navegador cuente una vez cada correo: no llegan a la API ni dicen de quién es.
+    """
+    return f"{tipo}.{(ahora or datetime.now(UTC)):%Y%m%d%H}-{serie}"
+
+
+def _marcar(url: str, marca: str | None, enlace: str) -> str:
+    """``url`` de la consola con ``correo=<marca>.<enlace>``; sin marca, tal cual."""
+    return f"{url}{'&' if '?' in url else '?'}correo={marca}.{enlace}" if marca else url
+
+
 #: Valor de ``desde`` con el que la ficha sabe que llega del resumen y ofrece el
 #: triaje; lo lee ``web/src/app/(dashboard)/detalle/_lib/triaje-resumen.ts``.
 ORIGEN_RESUMEN = "resumen"
@@ -569,8 +586,13 @@ def render_digest(
     frecuencia: str,
     base_url: str | None,
     baja_url: str | None,
+    marca: str | None = None,
 ) -> tuple[str, str]:
-    """Devuelve ``(texto_plano, html)`` del digest."""
+    """Devuelve ``(texto_plano, html)`` del digest.
+
+    ``marca`` (:func:`marca_de_correo`) va en los enlaces a la consola, no en los
+    de baja: esos no abren ninguna pantalla que la cuente.
+    """
     cuando = _ETIQUETA_FRECUENCIA.get(frecuencia, "")
     cabecera = _cabecera(bloques, cuando)
     cupo = visibles_por_bloque(bloques)
@@ -591,7 +613,7 @@ def render_digest(
         for lic in bloque.licitaciones[:visibles]:
             # Los avisos hablan de lo que la persona ya sigue: no hay nada que
             # triar, ya decidió seguirlo.
-            tarjeta = _datos_tarjeta(lic, base_url, triaje=not bloque.es_aviso)
+            tarjeta = _datos_tarjeta(lic, base_url, triaje=not bloque.es_aviso, marca=marca)
             texto.extend(_tarjeta_texto(tarjeta))
             partes_html.append(_tarjeta_html(tarjeta))
         resto = bloque.total - visibles
@@ -599,9 +621,10 @@ def render_digest(
             texto.append(f"  … y {resto} más.")
             partes_html.append(f'<p style="color:{SECUNDARIO}">… y {resto} más en la consola.</p>')
         if bloque.url_listado:
-            texto.append(f"  Ver el segmento en Renovaciones: {bloque.url_listado}")
+            listado = _marcar(bloque.url_listado, marca, "segmento")
+            texto.append(f"  Ver el segmento en Renovaciones: {listado}")
             partes_html.append(
-                f'<p><a href="{html.escape(bloque.url_listado, quote=True)}" '
+                f'<p><a href="{html.escape(listado, quote=True)}" '
                 f'style="{ESTILO_ENLACE}">Ver el segmento en Renovaciones</a></p>'
             )
         if bloque.url_baja:
@@ -615,19 +638,20 @@ def render_digest(
 
     if base_url:
         if any(not b.es_aviso for b in bloques):
-            radar = f"{base_url}/radar?alertas=1"
+            radar = _marcar(f"{base_url}/radar?alertas=1", marca, "radar")
             texto.append(f"Revisarlas en el Radar: {radar}")
             partes_html.append(
                 f'<p><a href="{html.escape(radar, quote=True)}" '
                 f'style="{ESTILO_ENLACE}">Revisarlas en el Radar</a></p>'
             )
-        texto.append(f"Mi Watchlist: {base_url}/mi-watchlist")
+        reglas = _marcar(f"{base_url}/mi-watchlist", marca, "reglas")
+        texto.append(f"Mi Watchlist: {reglas}")
         partes_html.append(
-            f'<p><a href="{html.escape(base_url, quote=True)}/mi-watchlist" '
+            f'<p><a href="{html.escape(reglas, quote=True)}" '
             f'style="{ESTILO_ENLACE}">Gestionar mis reglas</a></p>'
         )
         if any(b.es_aviso for b in bloques):
-            ajustes = f"{base_url}/ajustes?vista=notificaciones"
+            ajustes = _marcar(f"{base_url}/ajustes?vista=notificaciones", marca, "ajustes")
             texto.append(f"Elegir qué avisos recibo: {ajustes}")
             partes_html.append(
                 f'<p><a href="{html.escape(ajustes, quote=True)}" '
@@ -680,17 +704,28 @@ class _Tarjeta:
 
 
 def _datos_tarjeta(
-    lic: Mapping[str, object], base_url: str | None, *, triaje: bool = False
+    lic: Mapping[str, object],
+    base_url: str | None,
+    *,
+    triaje: bool = False,
+    marca: str | None = None,
 ) -> _Tarjeta:
     pliego = lic.get("pliego")
+    ficha = enlace_ficha(lic, base_url)
+    if ficha and base_url and lic.get("id_externo"):  # sin ellos es el anuncio oficial
+        ficha = _marcar(ficha, marca, "ficha")
+    decidir = enlaces_de_triaje(lic, base_url) if triaje else None
+    if decidir:
+        interesa, descartar = decidir
+        decidir = _marcar(interesa, marca, "interesa"), _marcar(descartar, marca, "descartar")
     return _Tarjeta(
-        triaje=enlaces_de_triaje(lic, base_url) if triaje else None,
+        triaje=decidir,
         titulo=str(lic.get("titulo") or lic.get("id_externo") or "Sin título"),
         organo=str(lic.get("organo_contratacion") or "Órgano no publicado"),
         importe=importe_base(lic),
         plazo=_plazo(lic.get("fecha_limite")),
         extras=" · ".join(str(x) for x in (lic.get("ccaa"), lic.get("tecnologia")) if x),
-        enlace=enlace_ficha(lic, base_url),
+        enlace=ficha,
         aviso=" — ".join(str(x) for x in (lic.get("aviso"), lic.get("aviso_detalle")) if x),
         pliego=lineas_de_pliego(cast(PliegoDigest, pliego) if isinstance(pliego, dict) else None),
         de_licitacion=bool(lic.get("id_externo")),
@@ -780,6 +815,7 @@ def render_evento(
     base_url: str | None = None,
     url_baja: str | None = None,
     ruta: str | None = None,
+    marca: str | None = None,
 ) -> tuple[str, str]:
     """Devuelve ``(texto_plano, html)`` del correo de un evento.
 
@@ -788,24 +824,26 @@ def render_evento(
 
     ``url_baja`` apaga este tipo de aviso sin iniciar sesión
     (:func:`url_de_baja_de_tipo`); sin ella, el pie solo dice dónde se gestiona.
+    ``marca``, como en :func:`render_digest`.
 
     Sin motor de plantillas, igual que el digest y el correo de acceso
     concedido: el proyecto no tiene Jinja y añadir una dependencia para un
     tercer correo no compensa.
     """
-    enlace = (
-        enlace_ficha({"id_externo": licitacion_id}, base_url)
-        if licitacion_id and base_url
-        else f"{base_url}{ruta}"
-        if ruta and base_url
-        else None
-    )
+    enlace = None
+    if licitacion_id and base_url:
+        ficha = enlace_ficha({"id_externo": licitacion_id}, base_url)
+        enlace = _marcar(ficha, marca, "ficha") if ficha else None
+    elif ruta and base_url:
+        enlace = _marcar(f"{base_url}{ruta}", marca, "segmento")
 
     texto = [titulo, "", cuerpo]
     if enlace:
         texto.extend(["", enlace])
     donde = "Ajustes, pestaña Notificaciones"
-    ajustes = f"{base_url}/ajustes?vista=notificaciones" if base_url else None
+    ajustes = (
+        _marcar(f"{base_url}/ajustes?vista=notificaciones", marca, "ajustes") if base_url else None
+    )
     texto.extend(["", f"Elige qué avisos recibes en {donde}{f': {ajustes}' if ajustes else ''}."])
     if url_baja:
         texto.append(f"Dejar de recibir este aviso por correo: {url_baja}")

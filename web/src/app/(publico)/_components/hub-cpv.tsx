@@ -33,8 +33,8 @@ const POR_PAGINA = 50;
  *
  * Es una tabla, sí, pero no de las que prohíbe el invariante 3: el CPV es una
  * nomenclatura pública y estable de la UE, no un dato que el backend calcule.
- * Son las 45 divisiones con su denominación oficial, en minúscula porque también
- * van a media frase; la 30, la 32 y la 72, abreviadas.
+ * Son las 45 divisiones con su denominación oficial; la 30, la 32 y la 72,
+ * abreviadas. El nombre de un código completo lo da la API.
  */
 const DIVISIONES: Record<string, string> = {
   "03": "productos de la agricultura, ganadería, pesca, silvicultura y productos afines",
@@ -89,33 +89,52 @@ export function descripcionDivision(codigo: string): string | null {
 }
 
 /**
- * La entrada del código en el índice de hubs, con su nombre oficial y su recuento.
- * Un prefijo o un código con pocos anuncios no está, y se queda sin nombre: el de
- * su división describe la rama, no el código.
+ * El titular del código y su tramo del listado, o `null` si no hay página.
+ *
+ * Metadatos y página lo piden con los mismos argumentos, así que Next sirve la
+ * segunda petición de la memoria de la primera.
  */
-async function hubDe(codigo: string) {
-  return (await obtenerHubs()).cpv.find((hub) => hub.codigo === codigo);
+async function listadoDe(codigo: string, pagina: number) {
+  // El backend valida el formato, pero comprobarlo aquí evita una llamada de
+  // red por cada URL inventada que un rastreador se encuentre por ahí.
+  if (!/^\d{2,8}$/.test(codigo)) return null;
+  const listado = await listarLicitaciones({
+    cpv: codigo,
+    limit: POR_PAGINA,
+    offset: (pagina - 1) * POR_PAGINA,
+  });
+  // Vacío = el backend contestó y no hay nada bajo ese prefijo (o la página
+  // está más allá de la última). Un fallo de la API no llega aquí:
+  // `listarLicitaciones` lanza, la regeneración ISR falla y el hub anterior se
+  // sigue sirviendo (ver `lib/publico-api.ts`).
+  if (listado.items.length === 0) return null;
+
+  const division = descripcionDivision(codigo);
+  // No vale el primero sin mirar: hasta el siguiente refresco de la vista por la que filtra la API,
+  // el listado puede traer un anuncio que ya cambió de CPV.
+  const nombre =
+    codigo.length === 8
+      ? listado.items.find((lic) => lic.cpv?.startsWith(codigo))?.cpv_nombre
+      : codigo.length === 2
+        ? division
+        : null;
+  return { ...listado, division, nombre, titulo: `Licitaciones CPV ${codigo}${nombre ? `: ${nombre}` : ""}` };
 }
 
-const tituloDe = (codigo: string, nombre: string | null | undefined) =>
-  `Licitaciones CPV ${codigo}${nombre ? `: ${nombre}` : ""}`;
-
-const esCodigoCpv = (codigo: string) => /^\d{2,8}$/.test(codigo);
-
 export async function metadatosHubCpv(codigo: string, pagina: number): Promise<Metadata> {
-  if (!esCodigoCpv(codigo)) return {};
-  const nombre = (await hubDe(codigo))?.nombre;
-  const titulo = tituloParaMetadatos(tituloDe(codigo, nombre));
-  const materia = nombre ?? descripcionDivision(codigo);
-  const conMateria = `Concursos públicos con código CPV ${codigo} — ${materia}. Objeto, órgano de contratación, presupuesto y plazos.`;
-  // Hay nombres que no caben en los 160 caracteres de la descripción.
+  const listado = await listadoDe(codigo, pagina);
+  if (!listado) return {};
+
+  const nombre = listado.nombre ?? listado.division;
+  const conNombre = `Concursos públicos con código CPV ${codigo} — ${nombre}. Objeto, órgano de contratación, presupuesto y plazos.`;
+  // Hay nombres de hasta 172 caracteres, y la descripción tiene 160.
   const descripcion =
-    materia && conMateria.length <= 160
-      ? conMateria
+    nombre && conNombre.length <= 160
+      ? conNombre
       : `Concursos públicos con código CPV ${codigo}: objeto, órgano de contratación, presupuesto y plazos.`;
 
   return metadatosPublicos({
-    titulo,
+    titulo: tituloParaMetadatos(listado.titulo),
     descripcion,
     // Canonical (y `og:url`) auto-referente incluyendo la página, y en su forma
     // pública (`?p=N`) aunque se sirva desde el segmento interno: si todas
@@ -126,22 +145,11 @@ export async function metadatosHubCpv(codigo: string, pagina: number): Promise<M
 }
 
 export async function paginaHubCpv(codigo: string, pagina: number) {
-  // El backend valida el formato, pero comprobarlo aquí evita una llamada de
-  // red por cada URL inventada que un rastreador se encuentre por ahí.
-  if (!esCodigoCpv(codigo)) notFound();
+  const listado = await listadoDe(codigo, pagina);
+  if (!listado) notFound();
+  const { titulo, nombre, division, items: licitaciones, total } = listado;
+  const hub = (await obtenerHubs()).cpv.find((h) => h.codigo === codigo);
 
-  const [hub, { items: licitaciones, total }] = await Promise.all([
-    hubDe(codigo),
-    listarLicitaciones({ cpv: codigo, limit: POR_PAGINA, offset: (pagina - 1) * POR_PAGINA }),
-  ]);
-  // Vacío = el backend contestó y no hay nada bajo ese prefijo (o la página
-  // está más allá de la última). Un fallo de la API no llega aquí:
-  // `listarLicitaciones` lanza, la regeneración ISR falla y el hub anterior se
-  // sigue sirviendo (ver `lib/publico-api.ts`).
-  if (licitaciones.length === 0) notFound();
-
-  const division = descripcionDivision(codigo);
-  const titulo = tituloDe(codigo, hub?.nombre);
   const migas = [
     { nombre: "Inicio", ruta: "/" },
     { nombre: `CPV ${codigo}`, ruta: rutaHubCpv(codigo) },
@@ -155,11 +163,10 @@ export async function paginaHubCpv(codigo: string, pagina: number) {
       <BandaPagina titulo={titulo.replace("CPV ", "CPV\u00a0")}>
         <EntradaBanda>
           Concursos públicos clasificados bajo el código CPV {codigo}
-          {division && (
+          {!nombre && division && (
             <>
               {" "}
-              ({codigo.length > 2 && `división ${codigo.slice(0, 2)}, `}
-              <span className="text-foreground font-medium">{division}</span>)
+              (división {codigo.slice(0, 2)}, <span className="text-foreground font-medium">{division}</span>)
             </>
           )}
           , publicados por órganos de contratación españoles. Cada ficha enlaza al anuncio original del perfil del

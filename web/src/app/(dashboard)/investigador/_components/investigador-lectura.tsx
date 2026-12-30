@@ -30,7 +30,7 @@ interface Props {
 }
 
 export function InvestigadorLectura({ preguntas, sinTexto, hayAmbito, onNueva }: Props) {
-  const { modo, caida, comoPalabras, reintentar, ficha, anteriores } = preguntas;
+  const { modo, caida, comoPalabras, reintentar, ficha, anteriores, leyendo } = preguntas;
   const enPregunta = modo === "pregunta";
   const motivo = caida && CAIDA[caida];
   return (
@@ -60,7 +60,7 @@ export function InvestigadorLectura({ preguntas, sinTexto, hayAmbito, onNueva }:
           {motivo}
         </Aviso>
       )}
-      {enPregunta && anteriores.length > 0 && (
+      {enPregunta && !leyendo && anteriores.length > 0 && (
         <p className="text-tf-meta mt-2">
           <span className={ROTULO_DATO}>Sigue a</span> {anteriores.map((frase) => `«${frase}»`).join(", ")}
         </p>
@@ -112,7 +112,7 @@ function Entendido({ ficha, preguntas, onNueva }: { ficha: Ficha } & Pick<Props,
         </details>
       )}
       <div className="text-tf-meta text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span>Tu próxima frase parte de estos filtros.</span>
+        <span>«¿Y en Madrid?» afina estos filtros; «contratos de Oracle» empieza de cero.</span>
         <Button type="button" variant="ghost" size="sm" onClick={onNueva}>
           Nueva pregunta
         </Button>

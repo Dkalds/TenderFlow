@@ -67,6 +67,9 @@ import { getJSON, setJSON } from "@/lib/storage";
  */
 export type PrimeraVez = "si" | "no" | "desconocido";
 
+/** Los enlaces a la consola de un correo, como los nombra `services/email_digest.py`. */
+export type EnlaceDeCorreo = "ficha" | "interesa" | "descartar" | "radar" | "reglas" | "segmento" | "ajustes";
+
 /**
  * Catálogo de eventos. El nombre del evento es una clave de esta interfaz, así
  * que un typo no compila, y las propiedades de cada uno son uniones de
@@ -108,8 +111,12 @@ export interface EventosProducto {
      *
      * En móvil, `barra_inferior` son los cuatro espacios fijos de la barra de
      * abajo y `rail_movil` los que se abren desde su hoja «Más».
+     *
+     * `correo` es la llegada desde un enlace del resumen o de un aviso. Lleva
+     * también `espacio: "correo"`: la entrada por enlace no cuenta como uso de
+     * un espacio, y así no entra en el porcentaje de ninguno.
      */
-    origen: "rail" | "rail_movil" | "barra_inferior" | "conmutador" | "pantalla" | "glosario" | "cita";
+    origen: "rail" | "rail_movil" | "barra_inferior" | "conmutador" | "pantalla" | "glosario" | "cita" | "correo";
     vista?: string;
     /**
      * F1.8 — se abrió una ayuda del glosario en este espacio. **Sin el
@@ -123,6 +130,16 @@ export interface EventosProducto {
     evidencia_abierta?: "si";
     /** F5.4 — se pintó la banda «qué cambió desde tu última visita». */
     banda?: "desde_ultima_visita";
+    /** ¿Qué se pulsa en el resumen por correo? Uno por clic. */
+    resumen_enlace?: EnlaceDeCorreo;
+    /** Lo mismo en los avisos que salen sueltos. */
+    aviso_enlace?: EnlaceDeCorreo;
+    /**
+     * ¿Se abre el correo? Solo con el primer clic de cada uno en este navegador:
+     * sus veces entre los `resumen_enviado` o `aviso_enviado` dan los correos
+     * con algún clic. Quien lo lee sin pulsar no cuenta.
+     */
+    correo_nuevo?: "resumen" | "aviso";
   };
   /**
    * ¿Se usa el Radar para decidir, o sólo para mirar? Descartar es la decisión
@@ -387,7 +404,18 @@ export type EventoProducto = keyof EventosProducto;
  */
 export const PROPIEDADES_PERMITIDAS = {
   sesion_iniciada: ["metodo"],
-  espacio_abierto: ["espacio", "origen", "vista", "glosario_abierto", "hito_visto", "evidencia_abierta", "banda"],
+  espacio_abierto: [
+    "espacio",
+    "origen",
+    "vista",
+    "glosario_abierto",
+    "hito_visto",
+    "evidencia_abierta",
+    "banda",
+    "resumen_enlace",
+    "aviso_enlace",
+    "correo_nuevo",
+  ],
   radar_triaje: ["accion", "explicacion_abierta", "flag"],
   licitacion_seguida: ["accion"],
   pursuit_creado: ["primera_vez", "origen"],
@@ -439,7 +467,7 @@ export function tramoDeCriterios(n: number): "1-3" | "4-8" | "9+" {
 const MAX_LONGITUD_VALOR = 48;
 
 /**
- * Ruta propia de la API, que solo cuenta el evento en Prometheus.
+ * Ruta propia de la API, que solo suma el evento al total del día.
  *
  * Vercel Web Analytics en el plan Hobby no guarda eventos personalizados (su
  * API responde 402), así que `track` solo no medía nada. Va además de `track`,

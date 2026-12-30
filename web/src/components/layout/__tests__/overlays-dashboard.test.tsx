@@ -40,6 +40,10 @@ function doblarOverlays() {
     descargados.add("ficha");
     return { FichaFlotante: () => <p>ficha flotante</p> };
   });
+  vi.doMock("@/components/correo-telemetry", () => {
+    descargados.add("correo");
+    return { CorreoTelemetry: () => <p>contador del correo</p> };
+  });
 }
 
 /** Monta el dashboard con los atajos de verdad y módulos recién importados. */
@@ -161,5 +165,10 @@ describe("OverlaysDashboard", { timeout: 30_000 }, () => {
   it("la ficha flotante se descarga cuando la URL trae `?ver=`", async () => {
     await montar("?ver=EXP-1");
     await esperarOverlay("ficha", "ficha flotante");
+  });
+
+  it("el contador del correo se descarga cuando se llega desde un enlace marcado", async () => {
+    await montar("?correo=resumen.2026123007-daily.radar");
+    await esperarOverlay("correo", "contador del correo");
   });
 });

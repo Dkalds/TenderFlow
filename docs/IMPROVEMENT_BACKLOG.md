@@ -53,7 +53,7 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 
 **Infraestructura y pagos**
 
-- Checklist F3d de Supabase (rotación, `tenderflow_app`, Turso) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes)
+- Checklist F3d de Supabase (rotar el rol dueño, Turso) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes)
 - Crear `tenderflow-prometheus` y `tenderflow-alertmanager`, que no existen en Render (visto el 2026-12-30: solo están la API y `tenderflow-mcp`), con la checklist de [observability-alerts.md](runbooks/observability-alerts.md) §5. Después, el receptor y el dead-man's-switch, con el `Watchdog` llegando siete días seguidos (§3). Hasta entonces, las métricas solo se leen en `/metrics` de la API y desde su último arranque.
 - Vincular el Blueprint de Render y `healthCheckPath` — [`render.yaml` no gobierna el servicio que corre en producción](#p2-renderyaml-no-gobierna-el-servicio-que-corre-en-producción)
 - Pagar un worker para sacar la ficha del proceso de la API — [Cola de trabajo y worker: un despliegue mata lo que un usuario pidió](#p1-ola-1--s5-cola-de-trabajo-y-worker-un-despliegue-mata-lo-que-un-usuario-pidió)
@@ -157,17 +157,14 @@ _Sin ítems abiertos._
 - **Historial:** `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
 
 ### [P1] Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes
-- **Estado actual (2026-12-30):** `propietario` — `migrate.yml` crea y mantiene `tenderflow_app`, sin permiso de entrada. El propietario sigue los 12 pasos de la Parte 1 del runbook: lo activa con contraseña, crea `DATABASE_ADMIN_URL`, pasa `DATABASE_URL` de GitHub y Render a ese rol y rota la contraseña del rol dueño; además comprueba `v52_rls_lockdown` y revoca Turso (token y secrets).
+- **Estado actual (2026-12-30):** `propietario` — hecho el paso a `tenderflow_app` en GitHub y Render, con `DATABASE_ADMIN_URL` aparte, y comprobado en producción que `v52_rls_lockdown` está aplicada y que `anon` y `authenticated` no tienen permisos en ninguna tabla. Falta rotar la contraseña del rol dueño (paso 10 de la Parte 1 del runbook) y revocar Turso (token y secrets).
 - **Área:** docs/runbooks, GitHub Settings, Supabase Dashboard
-- **Problema:** mientras el runtime use el rol dueño, que bypassa la RLS, una credencial filtrada da acceso total a la base. Lo que falta pide credenciales que un agente no tiene (AGENTS.md §6).
+- **Problema:** la contraseña del rol dueño, que bypassa la RLS, viajó en el runtime hasta el 2026-12-30: si se filtró, da acceso total a la base. Lo que falta pide credenciales que un agente no tiene (AGENTS.md §6).
 - **Acceptance criteria (todas acciones del usuario — checklist ejecutable en el runbook):**
-  - Password del rol dueño rotada; `DATABASE_URL` reconstruida con `sslmode=verify-full`.
-  - `DATABASE_ADMIN_URL` (rol dueño, solo para alembic) guardada como secret aparte.
-  - `DATABASE_URL` de runtime apuntando al rol `tenderflow_app`; verificado que puede DML pero no DDL.
-  - Confirmado (`psql`) que `v52_rls_lockdown` está aplicada y `has_table_privilege('anon',…)` es false.
+  - Password del rol dueño rotada; `DATABASE_ADMIN_URL` reconstruida con `sslmode=verify-full`.
   - Turso ya salió del código y de los workflows (ADR-020): falta revocar su token en el dashboard y borrar los GH Secrets `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN`.
 - **Files de partida:** [docs/runbooks/persistence-tripwires.md](runbooks/persistence-tripwires.md) (Partes 1 y 2: el cutover y sus controles), [docs/SECURITY.md](SECURITY.md) (rotación de la password, `verify-full` y Data API), [scripts/setup_pg_roles.sql](../scripts/setup_pg_roles.sql)
-- **Riesgo:** bajo — el script es aditivo; el riesgo real es no ejecutar el checklist (credencial sin rotar, rol de privilegios mínimos sin crear).
+- **Riesgo:** bajo — al rotar, un cliente que siga conectando como dueño se cae; el paso 10 dice cómo mirarlo antes.
 
 ### [P1] [Ola 1 · S1] Identidad y equipo: invitar sin cuenta previa, OIDC y el ratchet de `user_key`
 - **Estado actual (2026-12-01):** `mixto` — Las tablas de usuario ya se leen por `user_id`; queda sacar `user_key` de los 28 ficheros que aún la nombran (`python scripts/check_user_key_ratchet.py --list`). Código, por orden: los que pueden bajar sin decisión, `user_id NOT NULL` y dejar de escribir `user_key`. Propietario: decidir el [RFC del payload](rfc/2026-09-18-rfc-retirar-user-key-payload-watchlist-rule-matched.md) de `watchlist_rule.matched` y el dominio propio (S1.3). Retirar la columna es irreversible y pide su RFC (AGENTS.md §5).
@@ -392,14 +389,20 @@ _Sin ítems abiertos._
 ---
 
 ### [P2] Encender las fuentes nuevas: contratos menores, plataformas agregadas y TACRC completo
-- **Estado actual (2026-12-30):** `mixto` — Agregadas está encendida desde el 2026-11-04 y `tacrc` en `success` (última el 2026-12-29, 19 leídas). Las consultas preliminares se encienden al desplegar el cambio del 2026-12-30, que pone su URL por defecto. Siguen apagados los contratos menores. Medir: la primera pasada de consultas. Propietario, sin que frene nada: para los menores, decidir sobre las personas físicas y ejecutar `make medir-solape`; y si se consulta el buscador de PLACSP.
+- **Estado actual (2026-12-30):** `mixto` — Agregadas está encendida desde el 2026-11-04 y `tacrc` en `success` (última el 2026-12-29, 19 leídas). Las consultas preliminares se encienden al desplegar el cambio del 2026-12-30, que pone su URL por defecto. Siguen apagados los contratos menores. Medir: la primera pasada de consultas. Propietario, sin que frene nada: para los menores, decidir sobre las personas físicas y ejecutar `make medir-solape`.
 - **Área:** scraper/connectors/{placsp_menores,placsp_consultas,placsp_agregadas,tacrc}.py, [runbooks/fuentes-opcionales.md](runbooks/fuentes-opcionales.md) (cómo se encienden y se comprueban)
 - **Problema:** los conectores están escritos y verificados contra las fuentes reales, pero sin su variable no leen nada: el 2026-12-01 no había ninguna fila `CPM` de PLACSP y `placsp_menores` seguía `disabled`.
 - **Lo que queda del propietario:**
-  - **Buscador del portal de PLACSP:** decidir si se consulta; no es un feed y pide revisar antes sus condiciones de uso. PLACSP publica a rachas: medido el 2026-12-25, tres huecos de más de una semana sin altas en un mes, y 62 de las 451 que llegaron el 12-dic ya habían vencido o cerraban en 7 días o menos. No hay otra vía de sindicación: los dos hosts oficiales sirven el mismo fichero y los ZIP de respaldo no trajeron ninguna alta.
   - **Contratos menores:** decidir si se guardan los adjudicatarios persona física con NIF y nombre visibles (12 de 241 admitidos; registro de tratamientos) antes de fijar `PLACSP_MENORES_ATOM_URL`.
   - **Solape:** `make medir-solape` contra producción con un `DATABASE_URL` de lectura; el número se anota aquí, con fecha, antes de revisar D16 ([regional-source-coverage.md](regional-source-coverage.md)).
+- **Parones de PLACSP, medido el 2026-12-30:**
+  - **En origen hay dos.** Cada fichero de la sindicación 643 lleva en el nombre cuándo se generó, y `rel="next"` los encadena: del `…_20261130_201526` se pasa al `…_20261209_211303` y del `…_20261214_201815` al `…_20261222_211033`. En un día normal sale una tanda, entre las 20:00 y las 21:15 de Madrid; tampoco hubo el 13, el 25 y el 26 de diciembre.
+  - **Otros días los perdimos nosotros.** Del 26-nov al 1-dic las pasadas paraban en «Preflight de schema» por migraciones sin aplicar (resuelto en #809), y PLACSP sí generó el 27, el 28 y el 30. El 10 y el 11 de diciembre el paso agotó sus 45 minutos sin escribir nada (resuelto en #858).
+  - **Daño:** de las 433 convocatorias con plazo publicadas del 1 al 22 de diciembre, 28 llegaron con 3 días o menos para presentarse, 9 de ellas ya vencidas. Leyendo la tanda del 9 a la mañana siguiente habrían sido 15, con 5 vencidas.
+  - **Por importe:** TED ya había traído antes 81 de las 107 de 221.000 € o más, 19 de las 116 de 60.000 a 221.000 € y 2 de las 210 menores. De las 331 que solo llegaron por PLACSP, 305 bajan de 221.000 €.
+  - **Queda en código:** el respaldo salta a las 6 pasadas sin avance y el aviso a las 48 h, y los dos se pensaron para un feed continuo. Con una tanda al día, un domingo sin ella los dispara con el feed sano, y la sexta pasada lee con 15 minutos en vez de 35. Ajustarlos a ese ritmo.
 - **Decidido:**
+  - Sin segunda vía para PLACSP por ahora. La única por explorar son sus avisos oficiales (correo o RSS, con cuenta de empresa): sin comprobar si adelantan al feed en un parón ni si sus condiciones lo permiten. El buscador y las fichas del portal quedan descartados: su `robots.txt` es `Disallow: /`. El BOE tiene API abierta, pero trae de 0 a 5 licitaciones de TI al día (aproximado, por el título), casi todas estatales. Los dos hosts oficiales sirven el mismo feed, y los ZIP de respaldo no trajeron ninguna alta en los parones.
   - La identidad de un menor lleva el órgano (`placsp_menores:<ID_PLATAFORMA>:<ContractFolderID>`), y la analítica de competidores los excluye.
   - Una consulta no lleva `fecha_limite`: va a «Próximas», no al Radar.
   - Descartado el índice completo del TACRC: la API candidata no existe y el buscador exige Cloudflare Turnstile. Queda el Pleno, o pedir a Hacienda un listado abierto.
@@ -458,12 +461,12 @@ _Sin ítems abiertos._
 - **Riesgo:** alto — rompe a los consumidores de la API; por eso va por RFC y con periodo de alias.
 
 ### [P2] La telemetría de producto: medir el uso por espacio antes de la siguiente ola
-- **Estado actual (2026-12-30):** `mixto` — La API ya cuenta el uso, pero nadie lo guarda: en Render no existe ningún Prometheus (comprobado el 2026-12-30), y los contadores solo viven en el `/metrics` del proceso desde su último arranque, así que hoy no hay 30 días que leer. Propietario, lo primero: crear `tenderflow-prometheus` o elegir otro destino; mientras tanto, decidir las 27 operaciones sin consumidor en el repo. Medir, 30 días después de que haya destino: el uso por espacio y las operaciones sin llamadas.
+- **Estado actual (2026-12-30):** `mixto` — Los eventos de producto y los correos enviados ya se guardan, en totales por día (`uso_diario`). Medir, cuando haya 30 días guardados: el uso por espacio y por vista, y qué parte de los correos se abre. Propietario: decidir las 27 operaciones sin consumidor en el repo. Las llamadas a cada operación de la API siguen sin guardarse: en Render no existe ningún Prometheus (comprobado el 2026-12-30).
 - **Lo que ya se sabe, por la base (del 2026-11-01 al 2026-12-01):** 13 usuarios, 7 con sesión, y 27 oportunidades en 4 de 16 organizaciones (22 de una sola, que retiró 16). El 92 % del `audit_log` es del MCP.
 - **Área:** web/src/lib/analytics.ts, web/src/components/layout/*, web/src/hooks/*, docs/UX_AUDIT.md
-- **Problema:** las decisiones de retirar o fusionar superficies se toman sin dato de uso. Cada evento de producto llega a `POST /telemetria/eventos`, que incrementa `producto_eventos_dimension_total`, y cada petición a `http_requests_total`; los dos se pierden al reiniciar. Lo único guardado son las páginas vistas por ruta de Vercel, con las que está hecha la [línea base](UX_AUDIT.md#uso-real-por-ruta-pageviews-de-vercel-2026-09-25-a-2026-10-25).
+- **Problema:** las decisiones de retirar o fusionar superficies se toman sin dato de uso. Cada evento de producto llega a `POST /telemetria/eventos`, que lo suma al día en `uso_diario`; cada petición, a `http_requests_total`, que se pierde al reiniciar. De antes solo hay las páginas vistas por ruta de Vercel, con las que está hecha la [línea base](UX_AUDIT.md#uso-real-por-ruta-pageviews-de-vercel-2026-09-25-a-2026-10-25).
 - **Lo que queda del propietario:**
-  - **Destino de los contadores:** crear Prometheus (declarado en `render.yaml`, con coste; checklist en [observability-alerts.md](runbooks/observability-alerts.md)) o guardarlos en otro sitio. Los eventos personalizados de Vercel piden el plan Pro: en Hobby la API responde `402`.
+  - **Llamadas por operación:** crear Prometheus (declarado en `render.yaml`, con coste; checklist en [observability-alerts.md](runbooks/observability-alerts.md)) o decidir sin ese dato.
   - **Las 27 operaciones sin consumidor en el repo** (2 del contrato público): cada una se queda, se fusiona o se retira; las públicas, por RFC. Están en `api/superficie_congelada.txt` y su criterio en [UX_AUDIT.md](UX_AUDIT.md#operaciones-de-la-api-sin-consumidor-en-el-repo-2026-12-01). El `audit_log` solo confirma 0 llamadas en 30 días a dos, `logout-all` y sembrar palabras clave; de las lecturas no dice nada.
   - Decidir si se congela la superficie nueva y preguntar a las 2 organizaciones que retiran oportunidades por qué lo hacen.
 - **Acceptance criteria:**
@@ -562,9 +565,9 @@ _Sin ítems abiertos._
 - **Estado actual (2026-12-30):** `mixto` — Quedan dos flecos pequeños. Propietario: el OK para tocar `.env.example`. Código: declarar ahí las variables que faltan y comprobar si la imagen Open Graph de la ficha pública sigue siendo dinámica. Los objetivos del bundle están en el ítem del marco común.
 - **Área:** .env.example (OK humano), render.yaml, web/src/app
 - **Problema:**
-  - `.env.example` no declara `DB_POOL_MIN_SIZE`, `DB_READ_POOL_MIN_SIZE`, `API_ANALYTICS_STATEMENT_TIMEOUT_MS`, `UVICORN_LIMIT_CONCURRENCY`, `VIGIA_TURNOS_APP_ID` ni `VIGIA_TURNOS_APP_PRIVATE_KEY`, y aún dice que las consultas preliminares están apagadas. Por eso `render.yaml` tampoco las declara: `check_env_parity` exige que todo lo suyo esté en `.env.example`.
+  - `.env.example` no declara `DB_POOL_MIN_SIZE`, `DB_READ_POOL_MIN_SIZE`, `API_ANALYTICS_STATEMENT_TIMEOUT_MS`, `UVICORN_LIMIT_CONCURRENCY`, `VIGIA_TURNOS_APP_ID` ni `VIGIA_TURNOS_APP_PRIVATE_KEY`, aún dice que las consultas preliminares están apagadas y que `migrate.yml` cae a `DATABASE_URL` sin `DATABASE_ADMIN_URL` (ya falla). Por eso `render.yaml` tampoco las declara: `check_env_parity` exige que todo lo suyo esté en `.env.example`.
   - La imagen Open Graph (`opengraph-image.tsx`) constaba como dinámica y hoy declara `revalidate = 3600`; falta verlo en la salida de `next build`.
-- **Acceptance criteria:** las seis variables en `.env.example` y la ruta de la imagen vista como estática o con revalidación en un build.
+- **Acceptance criteria:** las seis variables y los dos comentarios al día en `.env.example` y la ruta de la imagen vista como estática o con revalidación en un build.
 - **Riesgo:** bajo.
 
 ### [P3] Entorno de staging
