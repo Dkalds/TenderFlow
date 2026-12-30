@@ -214,8 +214,8 @@ def test_el_estado_de_la_ficha_lee_la_cola(client, cabeceras):
         "licitacion_id": "EXP-ASYNC-3",
         "running": True,
         "job_id": job_id,
-        "etapa": None,
-        "etapa_detalle": None,
+        "etapa": "en_cola",
+        "etapa_detalle": "En cola esperando turno de extracción…",
     }
 
     ack(job_id, {"licitacion_id": "EXP-ASYNC-3", "estado_ficha": "extracted"})
