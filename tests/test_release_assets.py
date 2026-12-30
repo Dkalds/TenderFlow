@@ -149,8 +149,8 @@ def test_download_checksum_sidecar_usa_el_nombre_co_ubicado(tmp_path) -> None:
     request.assert_not_called()
 
 
-# Localizar: tag fijo `ml-models` → *latest* → recientes. `release.yml` crea una
-# *latest* sin modelos con cada tag `v*`: mirar solo esa dejaba al scoring sin artefactos.
+# Localizar: tag fijo `ml-models` → *latest* → recientes. Una release de software pasa a
+# *latest* sin modelos: mirar solo esa dejaba al scoring sin artefactos.
 
 
 def _rel(tag: str, *ids: int, nombre: str = "baja_model.pkl", draft: bool = False) -> Any:

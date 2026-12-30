@@ -192,7 +192,12 @@ def _bloques_env(texto: str) -> list[tuple[int, str]]:
 
 
 def _fallbacks_en_workflows() -> list[str]:
-    """Hallazgos de ``|| 'literal'`` dentro de bloques ``env:`` de workflow."""
+    """Hallazgos de ``|| 'literal'`` dentro de bloques ``env:`` de workflow.
+
+    El literal no es un default: sustituye al de ``config/settings.py`` cuando la
+    variable no está definida, que es lo normal, y ningún test lo mira. Así un
+    modelo ya retirado siguió en el YAML y tumbó el lote entero de fichas.
+    """
     hallazgos: list[str] = []
     if not WORKFLOWS_DIR.is_dir():
         return hallazgos

@@ -23,25 +23,19 @@ jobs:
       - name: Preparar Python
         uses: ./.github/actions/preparar-python
 
-      # Overrides de repositorio → $GITHUB_ENV, y SOLO si están definidos.
-      #
-      # Antes era `ALERT_MIN_LEVEL: ${{ vars.ALERT_MIN_LEVEL || 'warn' }}` en el
-      # `env:` del step. Ese literal no es un default: SUSTITUYE al de
-      # `config/settings.py` cuando la variable no está definida, que es el caso
-      # normal. Son dos fuentes de verdad para el mismo valor y gana la del
-      # YAML, que ningún test mira. El patrón ya costó dos incidentes (el modelo
-      # `deepseek-v4-pro` EOL tumbando el lote entero de fichas). Así el default
-      # vigente es siempre el del código, y la variable de repo lo pisa solo
-      # cuando alguien la define de verdad.
-      # Verificado por scripts/check_env_parity.py.
+      # Overrides de repositorio → $GITHUB_ENV, y solo los definidos: sin la variable
+      # manda el default de config/settings.py, no un literal del YAML. El porqué,
+      # en scripts/check_env_parity.py, que lo comprueba.
       - name: Exportar overrides de repositorio definidos
         env:
           IN_ALERT_MIN_LEVEL: ${{ vars.ALERT_MIN_LEVEL }}
         run: |
           set -u
-          if [ -n "${IN_ALERT_MIN_LEVEL:-}" ]; then
-            echo "ALERT_MIN_LEVEL=$IN_ALERT_MIN_LEVEL" >> "$GITHUB_ENV"
-          fi
+          for entrada in "${!IN_@}"; do
+            if [ -n "${!entrada}" ]; then
+              echo "${entrada#IN_}=${!entrada}" >> "$GITHUB_ENV"
+            fi
+          done
 
       - name: Run healthcheck
         env:

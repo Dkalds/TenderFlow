@@ -7,8 +7,7 @@ ver el identificador completo y da 404.
 
 Tres rutas heredadas (``/eventos``, ``/prediccion-baja``, ``/escenarios-precio``)
 lo llaman ``{licitacion_id:path}`` **a propósito**: renombrar el parámetro cambia
-el OpenAPI, de ahí sale el SDK de Python (``release-sdk.yml``) y el argumento
-pasaría a llamarse distinto. Unificarlas exige el ciclo de
+el OpenAPI, y en un cliente generado de él el argumento pasaría a llamarse distinto. Unificarlas exige el ciclo de
 ``docs/api-design.md`` §«Qué exige retirar una ruta». Hasta entonces la excepción
 está **congelada**.
 

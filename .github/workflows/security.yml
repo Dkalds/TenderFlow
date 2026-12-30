@@ -1,13 +1,10 @@
 name: Security scans
 
-# Escaneo programado y subida de SARIF. Bandit, pip-audit y Trivy **también**
-# corren en ci.yml en cada push/PR; tenerlos aquí con los mismos triggers hacía
-# que cada PR ejecutase dos veces los mismos escáneres y construyese dos veces
-# la imagen Docker completa, además de con dos versiones distintas de
-# trivy-action. El gate por PR se queda en ci.yml (que es el que bloquea el
-# merge) y este workflow conserva lo que allí no hay: detect-secrets, el barrido
-# semanal y la subida a code-scanning. Semgrep corre allí solo sobre lo que cambia
-# el PR; aquí, sobre el repo entero.
+# Barrido semanal y subida de SARIF. El gate por PR está en ci.yml; aquí va solo lo
+# que puede ponerse en rojo sin que cambie el código: una regla nueva de Semgrep
+# (allí mira lo que cambia el PR; aquí, el repo entero) y un CVE nuevo en las
+# dependencias o en la imagen. Bandit y detect-secrets no: su versión está fijada
+# y ya corren en cada PR.
 on:
   schedule:
     - cron: "0 5 * * 1"  # Lunes 05:00 UTC
@@ -25,6 +22,7 @@ jobs:
   semgrep:
     name: Semgrep SAST
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     container:
       # Fijada por tag + digest: con `latest` el motor de Semgrep cambiaba
       # entre ejecuciones y alternaba verde/rojo con código casi idéntico
@@ -46,59 +44,10 @@ jobs:
           sarif_file: semgrep.sarif
           category: semgrep
 
-  detect-secrets:
-    name: detect-secrets scan
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-
-      - name: Install detect-secrets
-        run: pip install detect-secrets==1.5.0
-
-      - name: Audit against baseline
-        run: |
-          detect-secrets scan --baseline .secrets.baseline
-          detect-secrets audit .secrets.baseline --report --only-real
-
-  bandit:
-    name: Bandit SAST
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-
-      - name: Install bandit
-        run: pip install "bandit[toml]==1.9.4"
-
-      - name: Run bandit
-        run: |
-          bandit -c pyproject.toml -r api/ db/ scraper/ scheduler/ config/ shared/ \
-            mcp_server/ services/ llm/ observability/ \
-            --severity-level medium \
-            --confidence-level medium \
-            -f json \
-            -o bandit-report.json
-
-      - name: Upload Bandit report
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        continue-on-error: true
-        with:
-          name: bandit-report
-          path: bandit-report.json
-
   pip-audit:
     name: Dependency vulnerability scan
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -116,6 +65,7 @@ jobs:
   trivy-image:
     name: Trivy — Docker image scan
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # Sin condición de evento: antes se excluía del cron (`!= 'schedule'`)
     # porque ya corría en cada push, y al dejar este workflow como semanal eso
     # lo habría dejado sin ejecutarse nunca. El escaneo por PR sigue en ci.yml;
@@ -139,6 +89,7 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
           format: "table"
+          trivyignores: .trivyignore
 
       - name: Run Trivy scan (SARIF — for GitHub Code Scanning)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -150,6 +101,7 @@ jobs:
           exit-code: "0"
           format: "sarif"
           output: "trivy-${{ matrix.image.tag }}.sarif"
+          trivyignores: .trivyignore
 
       - name: Upload SARIF
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
@@ -173,11 +125,13 @@ jobs:
   # `notify` solo escribe al log: es seguro dejarlo puesto.
   notificar-fallo:
     name: Avisar por email si el barrido falla
-    needs: [semgrep, detect-secrets, bandit, pip-audit, trivy-image]
+    needs: [semgrep, pip-audit, trivy-image]
     # `always()` para que el job llegue a evaluarse pese al fallo anterior;
-    # `contains(needs.*.result, 'failure')` lo acota a fallos de verdad. Solo en
+    # `cancelled` cuenta porque es como acaba un job que agota su tiempo. Solo en
     # el cron: un `workflow_dispatch` lo lanza alguien que ya está mirando.
-    if: ${{ always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
+    if: >-
+      ${{ always() && github.event_name == 'schedule'
+      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -199,23 +153,9 @@ jobs:
           # patrón que Semgrep marca como run-shell-injection, y sería irónico
           # introducirlo en el job que avisa de que Semgrep falló.
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          python - <<'PY'
-          import os
-
-          from observability.alerts import AlertLevel, notify
-
-          url = os.environ.get("RUN_URL", "")
-          notify(
-              AlertLevel.ERROR,
-              "Security scans: el barrido semanal falló",
-              body=(
-                  "Uno o más jobs de .github/workflows/security.yml fallaron en la "
-                  "ejecución programada del lunes.\n\n"
-                  "Mientras siga en rojo NO se sube el SARIF a code-scanning: "
-                  "Semgrep, detect-secrets y Trivy dejan de cubrir nada.\n\n"
-                  f"Run: {url}"
-              ),
-              run_url=url,
-          )
-          PY
+        run: >-
+          python -m scripts.avisar_fallo error
+          "Security scans: el barrido semanal falló"
+          "Uno o más jobs de .github/workflows/security.yml fallaron en la ejecución
+          programada del lunes: hay un hallazgo nuevo de Semgrep, pip-audit o Trivy, o
+          el escáner no llegó a correr."

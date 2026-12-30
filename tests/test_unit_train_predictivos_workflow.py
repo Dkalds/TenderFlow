@@ -1,8 +1,7 @@
 """``ml-entrenar.yml`` (job ``predictivos``) publica donde el resolvedor busca primero.
 
-Subía a *latest*, y ``release.yml`` crea una *latest* nueva —sin assets de
-modelo— con cada tag ``v*``: publicar software dejaba a ``ml-scoring`` sin
-artefactos. Ahora hay una Release de tag fijo, y el tag vive dos veces: en el
+Subía a *latest*, y una Release de software pasa a serlo sin assets de modelo:
+publicarla dejaba a ``ml-scoring`` sin artefactos. Ahora hay una Release de tag fijo, y el tag vive dos veces: en el
 YAML y en ``shared.release_assets.ML_MODELS_RELEASE_TAG``.
 """
 
@@ -47,8 +46,6 @@ def test_alert_min_level_solo_se_exporta_si_la_variable_existe() -> None:
     step = _step(_OVERRIDES)
 
     assert step["env"]["IN_ALERT_MIN_LEVEL"] == "${{ vars.ALERT_MIN_LEVEL }}"
-    assert 'if [ -n "${IN_ALERT_MIN_LEVEL:-}" ]; then' in step["run"]
-    assert 'echo "ALERT_MIN_LEVEL=$IN_ALERT_MIN_LEVEL" >> "$GITHUB_ENV"' in step["run"]
     assert "ALERT_MIN_LEVEL" not in _step(_REENTRENO)["env"]
     assert not [p["name"] for p in _STEPS if "||" in str(list((p.get("env") or {}).values()))]
 
@@ -76,4 +73,3 @@ def test_la_activacion_automatica_se_apaga_con_una_variable_de_repositorio(
 ) -> None:
     paso = _step(_OVERRIDES, steps)
     assert paso["env"]["IN_ML_PRED_AUTO_ACTIVATE"] == "${{ vars.ML_PRED_AUTO_ACTIVATE }}"
-    assert 'echo "ML_PRED_AUTO_ACTIVATE=$IN_ML_PRED_AUTO_ACTIVATE" >> "$GITHUB_ENV"' in paso["run"]

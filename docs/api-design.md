@@ -115,8 +115,8 @@ Los scopes los resuelve `api/scopes.py::required_scope_for_request` a partir del
 
 ## Convención de la API
 
-Fijada el 2026-10-25, antes de que más consumidores externos (claves de CU-14,
-el SDK de `release-sdk.yml`) dependan de la forma de hoy. Rige para **toda
+Fijada el 2026-10-25, antes de que más consumidores externos (claves de CU-14)
+dependan de la forma de hoy. Rige para **toda
 operación nueva**; lo heredado que no cumple está congelado, con su motivo, en
 `scripts/check_api_convencion.py` (`make check-api-convencion`, y dentro de la
 suite por `tests/test_unit_ratchet_api_convencion.py`). Esas listas solo
