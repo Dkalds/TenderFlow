@@ -444,14 +444,16 @@ def enlace_ficha(licitacion: Mapping[str, object], base_url: str | None) -> str 
     return str(url) if url else None
 
 
-def marca_de_correo(tipo: Literal["resumen", "aviso"], ahora: datetime | None = None) -> str:
-    """De qué correo viene un clic: su tipo y la hora UTC de envío, igual para todos.
+def marca_de_correo(
+    tipo: Literal["resumen", "aviso"], serie: str, ahora: datetime | None = None
+) -> str:
+    """De qué correo viene un clic: su tipo, la hora UTC de envío y ``serie``.
 
     La lee y la quita de la URL ``web/src/components/correo-telemetry.tsx``. La hora
-    solo sirve para que el navegador cuente una vez cada correo; no llega a la API,
-    y dos correos del mismo tipo en la misma hora cuentan como uno.
+    y la serie, que separa los correos de una misma pasada, solo sirven para que el
+    navegador cuente una vez cada correo: no llegan a la API ni dicen de quién es.
     """
-    return f"{tipo}.{(ahora or datetime.now(UTC)):%Y%m%d%H}"
+    return f"{tipo}.{(ahora or datetime.now(UTC)):%Y%m%d%H}-{serie}"
 
 
 def _marcar(url: str, marca: str | None, enlace: str) -> str:

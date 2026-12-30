@@ -314,17 +314,19 @@ pide una tabla con el uso de cada espacio y vista en 30 días, y una decisión e
 **Todavía sin cifras** (2026-12-30): los eventos se guardan en totales por día en la tabla
 `uso_diario` desde esa fecha. Con 30 días guardados, por SQL o por el MCP:
 
-- **Espacios y vistas** (y lo mismo con `propiedad = 'vista'`):
+- **Espacios** (con `propiedad = 'vista'` salen las vistas, sin su espacio):
 
   ```sql
   SELECT valor AS espacio, sum(n) AS eventos FROM uso_diario
   WHERE evento = 'espacio_abierto' AND propiedad = 'espacio' AND valor <> 'correo'
-    AND dia >= current_date - 30
+    AND dia > current_date - 30
   GROUP BY valor ORDER BY eventos DESC
   ```
 
-  Su resultado en CSV entra en `make inventario-uso ARGS="espacios --csv ruta.csv"`, que
-  añade los espacios sin ninguna apertura.
+  El resultado de los espacios, en CSV, entra en
+  `make inventario-uso ARGS="espacios --csv ruta.csv"`, que añade los que no tienen
+  ninguna apertura. El de las vistas necesita antes una columna `espacio`: ninguna vista
+  se llama igual en dos espacios.
 
 - **Correos con algún clic**, del resumen y de los avisos sueltos (`resumen_enlace` y
   `aviso_enlace` dan los clics por enlace):
@@ -355,9 +357,15 @@ Cómo leerlas:
 - `espacio_abierto` cuenta **navegaciones desde el menú**, no visitas: entrar por
   URL, por la paleta o por un enlace no emite. La vista por defecto de cada espacio
   sale infravalorada, así que el % de una vista va sobre las de su espacio.
-- «Abierto» es que se pulsó algún enlace: quien lee el correo sin pulsar no cuenta, y
-  quien pulsa el mismo en dos navegadores cuenta dos veces. El clic va al día en que se
-  pulsa, no al del envío, y dos correos del mismo tipo en la misma hora cuentan como uno.
+- Suma además lo que lleva `origen` de `pantalla`, `conmutador`, `glosario` o `cita`. A
+  `resumen` se le resta la fila de `banda`, que se emite en cada carga, y a cada espacio,
+  las de sus vistas. El glosario y las citas no se pueden repartir por espacio: la tabla
+  guarda cada propiedad por separado.
+- Un correo «abierto» es uno en el que se pulsó algún enlace: quien lo lee sin pulsar no
+  cuenta, y quien lo pulsa en dos navegadores cuenta dos veces. El clic va al día en que
+  se pulsa, no al del envío: la proporción se saca sobre varios días.
+- Quien llega del correo con la sesión caducada y entra con Google o Microsoft acaba en
+  Resumen y no cuenta; con contraseña, sí.
 - El 2026-11-23 los cuatro espacios fijos del móvil pasaron de `rail_movil` a
   `barra_inferior`: las dos series se suman.
 - `ops` solo lo ven administradores, y sin llamadas en 30 días no es lo mismo que

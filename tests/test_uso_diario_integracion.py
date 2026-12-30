@@ -68,20 +68,21 @@ def test_los_correos_enviados_se_cuentan_y_llevan_su_marca(tmp_db):
     _digest_pendiente("dos@uso.test", 2)
     actor, org_id = crear_usuario_con_organizacion("actor@uso.test")
     responsable, _ = crear_usuario_con_organizacion("responsable@uso.test")
-    append_domain_event(
-        "pursuit.assigned",
-        1,
-        "pursuit",
-        {
-            "pursuit_id": 1,
-            "licitacion_id": "USO-1",
-            "actor_user_id": actor,
-            "responsible_user_id": responsable,
-            "titulo": "Soporte SAP",
-        },
-        organization_id=org_id,
-        actor_id=actor,
-    )
+    for pursuit_id in (1, 2):
+        append_domain_event(
+            "pursuit.assigned",
+            pursuit_id,
+            "pursuit",
+            {
+                "pursuit_id": pursuit_id,
+                "licitacion_id": "USO-1",
+                "actor_user_id": actor,
+                "responsible_user_id": responsable,
+                "titulo": "Soporte SAP",
+            },
+            organization_id=org_id,
+            actor_id=actor,
+        )
 
     with (
         patch("services.app_urls.frontend_base_url", return_value=_SITIO),
@@ -94,10 +95,16 @@ def test_los_correos_enviados_se_cuentan_y_llevan_su_marca(tmp_db):
         assert send_pending_digests("daily") == 1
         dispatch_pending()
 
-    assert _totales() == {("resumen_enviado", "", ""): 1, ("aviso_enviado", "", ""): 1}
-    for envio, tipo in ((resumen, "resumen"), (aviso, "aviso")):
-        texto = envio.call_args.kwargs["texto"]
-        assert re.search(rf"/detalle\?lic=USO-1&correo={tipo}\.\d{{10}}\.ficha\n", texto)
+    assert _totales() == {("resumen_enviado", "", ""): 1, ("aviso_enviado", "", ""): 2}
+
+    def marcas(envio) -> list[str]:
+        patron = r"/detalle\?lic=USO-1&correo=(\S+)\.ficha\n"
+        return [re.search(patron, c.kwargs["texto"]).group(1) for c in envio.call_args_list]
+
+    assert re.fullmatch(r"resumen\.\d{10}-daily", marcas(resumen)[0])
+    # Los dos avisos salen en la misma pasada y son correos distintos.
+    assert len(set(marcas(aviso))) == 2
+    assert all(re.fullmatch(r"aviso\.\d{10}-\d{1,2}", m) for m in marcas(aviso))
 
 
 def test_no_poder_contar_no_rompe_la_respuesta(client, auth, monkeypatch):
@@ -109,8 +116,3 @@ def test_no_poder_contar_no_rompe_la_respuesta(client, auth, monkeypatch):
         "/api/v1/telemetria/eventos", json={"evento": "vista_guardada"}, headers=auth
     )
     assert respuesta.status_code == 204
-
-
-def test_nada_que_sumar_no_escribe(tmp_db):
-    uso_diario.sumar("resumen_enviado", n=0)
-    assert _totales() == {}

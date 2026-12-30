@@ -28,7 +28,7 @@ async function abrir(url: string) {
 }
 
 it("cuenta el clic, quita solo su marca y reconoce el segundo clic del mismo correo", async () => {
-  await abrir(`${FICHA}&correo=resumen.2026123007.interesa`);
+  await abrir(`${FICHA}&correo=resumen.2026123007-daily.interesa`);
   const llegada = { espacio: "correo", origen: "correo" };
   expect(registrarEvento).toHaveBeenLastCalledWith("espacio_abierto", {
     ...llegada,
@@ -42,20 +42,22 @@ it("cuenta el clic, quita solo su marca y reconoce el segundo clic del mismo cor
     intencion: "interesa",
   });
 
-  await abrir("/radar?alertas=1&correo=resumen.2026123007.radar");
+  await abrir("/radar?alertas=1&correo=resumen.2026123007-daily.radar");
   expect(registrarEvento).toHaveBeenLastCalledWith("espacio_abierto", { ...llegada, resumen_enlace: "radar" });
 
-  // Otro correo, aunque salga a la misma hora.
-  await abrir("/ajustes?vista=notificaciones&correo=aviso.2026123007.ajustes");
-  expect(registrarEvento).toHaveBeenLastCalledWith("espacio_abierto", {
-    ...llegada,
-    aviso_enlace: "ajustes",
-    correo_nuevo: "aviso",
-  });
-  expect(registrarEvento).toHaveBeenCalledTimes(3);
+  // Otros correos, aunque salgan en la misma pasada.
+  for (const serie of ["7", "42"]) {
+    await abrir(`/ajustes?vista=notificaciones&correo=aviso.2026123007-${serie}.ajustes`);
+    expect(registrarEvento).toHaveBeenLastCalledWith("espacio_abierto", {
+      ...llegada,
+      aviso_enlace: "ajustes",
+      correo_nuevo: "aviso",
+    });
+  }
+  expect(registrarEvento).toHaveBeenCalledTimes(4);
 });
 
-it.each(["/radar", "/radar?correo=ana@example.com", "/radar?correo=resumen.2026123007.otro"])(
+it.each(["/radar", "/radar?correo=ana@example.com", "/radar?correo=resumen.2026123007-daily.otro"])(
   "no cuenta %s",
   async (url) => {
     await abrir(url);
@@ -65,11 +67,11 @@ it.each(["/radar", "/radar?correo=ana@example.com", "/radar?correo=resumen.20261
 
 it("sin sesión espera: la marca sigue en la URL para después de entrar", async () => {
   sesion.isAuthenticated = false;
-  window.history.replaceState(null, "", "/radar?correo=resumen.2026123007.radar");
+  window.history.replaceState(null, "", "/radar?correo=resumen.2026123007-daily.radar");
   const { rerender } = render(<CorreoTelemetry />);
   await Promise.resolve();
   expect(registrarEvento).not.toHaveBeenCalled();
-  expect(window.location.search).toBe("?correo=resumen.2026123007.radar");
+  expect(window.location.search).toBe("?correo=resumen.2026123007-daily.radar");
 
   sesion.isAuthenticated = true;
   rerender(<CorreoTelemetry />);

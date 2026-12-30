@@ -583,7 +583,8 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
             base_url=base_url,
             url_baja=url_baja,
             ruta=str(payload["enlace"]) if payload.get("enlace") else None,
-            marca=marca_de_correo("aviso"),
+            # Dos cifras del id: separan los avisos de una pasada sin señalar cuál es.
+            marca=marca_de_correo("aviso", str(int(evento["id"]) % 100)),
         )
         from observability.alerts import enviar_email_transaccional
 
@@ -599,8 +600,8 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
             continue
         if enviado:
             registrar_entrega(int(evento["id"]), "digest", clave)
+            uso_diario.sumar("aviso_enviado")
             enviados += 1
-    uso_diario.sumar("aviso_enviado", n=enviados)
     if fallos:
         raise RuntimeError("digest_delivery_failed")
     return encoladas, enviados

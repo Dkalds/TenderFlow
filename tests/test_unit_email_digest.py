@@ -214,7 +214,7 @@ def test_cada_enlace_a_la_consola_lleva_la_marca_y_la_baja_no() -> None:
         url_baja=f"{_SITIO}/baja-aviso?t=1",
         url_listado=f"{_SITIO}/mercado?vista=renovaciones",
     )
-    marca = marca_de_correo("resumen", datetime(2026, 12, 30, 7, 5, tzinfo=UTC))
+    marca = marca_de_correo("resumen", "daily", datetime(2026, 12, 30, 7, 5, tzinfo=UTC))
     texto, html = render_digest(
         bloques=[BloqueDigest(etiqueta="SAP", licitaciones=[_LIC]), aviso],
         frecuencia="daily",
@@ -222,7 +222,7 @@ def test_cada_enlace_a_la_consola_lleva_la_marca_y_la_baja_no() -> None:
         baja_url=f"{_SITIO}/baja?t=2",
         marca=marca,
     )
-    m = "correo=resumen.2026123007"
+    m = "correo=resumen.2026123007-daily"
     enlaces = {
         f"{_FICHA}&{m}.ficha",
         f"{_FICHA}&desde=resumen&intencion=interesa&{m}.interesa",
@@ -240,10 +240,10 @@ def test_cada_enlace_a_la_consola_lleva_la_marca_y_la_baja_no() -> None:
 
 
 def test_el_correo_de_un_aviso_marca_su_enlace_y_el_de_ajustes() -> None:
-    marca = marca_de_correo("aviso", datetime(2026, 12, 30, 7, 5, tzinfo=UTC))
+    marca = marca_de_correo("aviso", "42", datetime(2026, 12, 30, 7, 5, tzinfo=UTC))
     for licitacion_id, enlace in (
-        ("L-1", f"{_SITIO}/detalle?lic=L-1&correo=aviso.2026123007.ficha"),
-        (None, f"{_SITIO}/mercado?correo=aviso.2026123007.segmento"),
+        ("L-1", f"{_SITIO}/detalle?lic=L-1&correo=aviso.2026123007-42.ficha"),
+        (None, f"{_SITIO}/mercado?correo=aviso.2026123007-42.segmento"),
     ):
         texto, html = render_evento(
             titulo="Título",
@@ -256,7 +256,7 @@ def test_el_correo_de_un_aviso_marca_su_enlace_y_el_de_ajustes() -> None:
         )
         assert f"\n{enlace}\n" in texto
         assert enlace in unescape(html)
-        assert "/ajustes?vista=notificaciones&correo=aviso.2026123007.ajustes" in texto
+        assert "/ajustes?vista=notificaciones&correo=aviso.2026123007-42.ajustes" in texto
         assert f"{_SITIO}/baja?t=1\n" in texto
 
 
