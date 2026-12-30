@@ -152,7 +152,7 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
         "db.users.export_access_log": [],
         "db.sessions.list_active_sessions": [sesion],
         "db.repositories.notification_preferences.listar": [],
-        "services.gdpr.radar_dismissals.list_detalle": [],
+        "services.gdpr.radar_dismissals.exportar_de_usuario": [],
         "db.repositories.asistente_feedback.exportar_de_usuario": [],
         "services.gdpr._pursuit_task_repo.export_for_user": [],
         "db.repositories.consultas_recientes.listar": ["sap"],

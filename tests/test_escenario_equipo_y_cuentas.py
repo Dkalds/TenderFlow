@@ -158,6 +158,8 @@ def test_cu15_exportar_mis_datos_y_borrar_la_cuenta(client, api_db):
     sembrar_licitacion("EXP-RGPD-1", "Expediente seguido")
     sesion = abrir_sesion("rgpd@example.com", client)
     exigir(sesion.post("/watchlist/items", json={"id_externo": "EXP-RGPD-1"}), 201)
+    descarte = {"id_externo": "EXP-RGPD-1", "motivo": "Fuera de nuestra zona"}
+    exigir(sesion.post("/radar/dismissals", json=descarte), 201)
 
     exportacion = sesion.get("/me/data")
     assert exportacion.status_code == 200
@@ -166,6 +168,7 @@ def test_cu15_exportar_mis_datos_y_borrar_la_cuenta(client, api_db):
             paquete.read(nombre).decode("utf-8", errors="replace") for nombre in paquete.namelist()
         )
     assert "EXP-RGPD-1" in contenido
+    assert "Fuera de nuestra zona" in contenido
     assert sesion.email in contenido
 
     token = sesion.post("/me/keys", json={"name": "Clave que debe morir"}).json()["api_key"]

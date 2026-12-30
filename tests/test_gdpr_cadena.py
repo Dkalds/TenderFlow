@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from db import radar_dismissals as radar
 from db import watchlist_empresas as vigilancia
 from db.repositories import client_errors, report_schedules
 from db.repositories.organizations import NOMBRE_ORGANIZACION_ELIMINADA, OrganizationRepository
@@ -154,6 +155,42 @@ def test_export_y_borrado_alcanzan_las_empresas_vigiladas(db):
     assert vigilancia.exportar_de_usuario(yo) == []
     # La vigilancia de la compañera es dato suyo: el borrado no la toca.
     assert [f["email"] for f in vigilancia.exportar_de_usuario(otra)] == ["companera@example.test"]
+
+
+def test_export_lleva_el_motivo_de_los_descartes_que_firmo_la_persona(db):
+    repo = OrganizationRepository()
+    yo, otra = crear_usuario("radar@example.test"), crear_usuario("radar-otra@example.test")
+    org = int(repo.create_organization("Consultoría", yo)["id"])
+    repo.add_membership(org, otra, "admin")
+    for lic in ("LIC-MIA", "LIC-CERRADA", "LIC-EQUIPO", "LIC-AJENA"):
+        sembrar_licitacion(lic, "Servicio SAP")
+    radar.add("LIC-MIA", user_id=yo, organization_id=org, motivo="Lo llevo yo")
+    radar.add("LIC-CERRADA", user_id=yo, organization_id=org, motivo="Cambié de idea")
+    radar.remove("LIC-CERRADA", user_id=yo, organization_id=org)
+    radar.add("LIC-EQUIPO", user_id=yo, organization_id=org, equipo=True, motivo="Plazo corto")
+    radar.add("LIC-MIA", user_id=otra, organization_id=org, motivo="Privado de otra")
+    radar.add("LIC-AJENA", user_id=otra, organization_id=org, equipo=True, motivo="De la otra")
+
+    filas = export_account_data(yo)["descartes_radar"]
+
+    assert {(f["id_externo"], f["motivo"], f["equipo"]) for f in filas} == {
+        ("LIC-MIA", "Lo llevo yo", False),
+        ("LIC-CERRADA", "Cambié de idea", False),
+        ("LIC-EQUIPO", "Plazo corto", True),
+    }
+    assert [f["id_externo"] for f in filas if f["restaurado_at"]] == ["LIC-CERRADA"]
+
+    # Al salir del equipo conserva lo privado; de lo corporativo, solo que decidió.
+    with db.connect() as conn:
+        conn.execute(
+            "UPDATE organization_memberships SET status = 'revoked' WHERE user_id = %s", (yo,)
+        )
+    saliente = {f["id_externo"]: f["motivo"] for f in export_account_data(yo)["descartes_radar"]}
+    assert saliente == {
+        "LIC-MIA": "Lo llevo yo",
+        "LIC-CERRADA": "Cambié de idea",
+        "LIC-EQUIPO": None,
+    }
 
 
 def test_export_borrado_y_retencion_alcanzan_los_avisos_por_correo(db):
