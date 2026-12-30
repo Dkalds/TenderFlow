@@ -65,6 +65,9 @@ on:
       superada:
         description: "«true» si se retiró sin migrar: llegó un commit más nuevo o alguien desplegó a mano"
         value: ${{ jobs.migrate.outputs.superada }}
+      migrada:
+        description: "«true» si `alembic upgrade` terminó, aunque después fallase otro paso"
+        value: ${{ jobs.migrate.outputs.migrada }}
 
 permissions:
   contents: read
@@ -173,6 +176,7 @@ jobs:
     timeout-minutes: ${{ inputs.esperar_min && 330 || 90 }}
     outputs:
       superada: ${{ steps.hueco.outputs.superada }}
+      migrada: ${{ steps.upgrade.outcome == 'success' }}
     # `actions: read` para el guard de «Apply»: mira si hay pasadas del plano
     # de datos en curso antes de migrar.
     permissions:
@@ -284,6 +288,7 @@ jobs:
       # rápido y reintentar en ventana valle antes que bloquear la tabla en
       # producción esperando el AccessExclusiveLock de v68.
       - name: Apply — alembic upgrade
+        id: upgrade
         if: inputs.mode == 'apply' && steps.hueco.outputs.superada != 'true'
         timeout-minutes: 80
         env:

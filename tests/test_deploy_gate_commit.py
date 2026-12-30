@@ -25,15 +25,18 @@ Sin red ni base de datos: el sondeo se sustituye por dobles.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 import yaml
 
 from api.routes import health
+from config.settings_entorno import VARIABLES_DE_COMMIT, commit_desplegado
 from scripts import esperar_deploy
 
 # SHAs de commits reales del repo (#471 y #465), no credenciales.
@@ -49,14 +52,14 @@ _DEPLOY_YML = Path(__file__).resolve().parent.parent / ".github" / "workflows" /
 
 @pytest.fixture
 def _sin_variables_de_commit(monkeypatch: pytest.MonkeyPatch) -> None:
-    for nombre in health._VARIABLES_DE_COMMIT:
+    for nombre in VARIABLES_DE_COMMIT:
         monkeypatch.delenv(nombre, raising=False)
 
 
 @pytest.mark.usefixtures("_sin_variables_de_commit")
 def test_el_commit_sale_de_render_git_commit(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RENDER_GIT_COMMIT", f" {_SHA}\n")
-    assert health._commit_desplegado() == _SHA
+    assert commit_desplegado() == _SHA
 
 
 @pytest.mark.usefixtures("_sin_variables_de_commit")
@@ -64,12 +67,12 @@ def test_render_manda_sobre_git_sha(monkeypatch: pytest.MonkeyPatch) -> None:
     """``RENDER_GIT_COMMIT`` lo pone Render en cada deploy; ``GIT_SHA`` puede quedar viejo."""
     monkeypatch.setenv("GIT_SHA", _SHA_ANTERIOR)
     monkeypatch.setenv("RENDER_GIT_COMMIT", _SHA)
-    assert health._commit_desplegado() == _SHA
+    assert commit_desplegado() == _SHA
 
 
 @pytest.mark.usefixtures("_sin_variables_de_commit")
 def test_sin_variables_el_commit_es_unknown() -> None:
-    assert health._commit_desplegado() == "unknown"
+    assert commit_desplegado() == "unknown"
 
 
 @pytest.mark.usefixtures("_sin_variables_de_commit")
@@ -201,10 +204,27 @@ def test_main_explica_el_commit_unknown(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("SMOKE_BASE_URL", "https://api.example.com")
-    monkeypatch.setattr(esperar_deploy, "leer", lambda _base: (200, {"commit": "unknown"}))
+    monkeypatch.setattr(esperar_deploy, "leer", lambda _base, _ruta: (200, {"commit": "unknown"}))
 
     assert esperar_deploy.main(["--commit", _SHA, "--pausa", "0"]) == 1
-    assert "::error title=La API no dice qué commit sirve::" in capsys.readouterr().out
+    assert "::error title=El servicio no dice qué commit sirve::" in capsys.readouterr().out
+
+
+def test_main_sondea_la_ruta_que_le_piden(monkeypatch: pytest.MonkeyPatch) -> None:
+    """El MCP publica su commit en ``/healthz``."""
+    pedidas: list[str] = []
+
+    def _urlopen(req: Any, timeout: float) -> Any:
+        pedidas.append(req.full_url)
+        return contextlib.nullcontext(
+            SimpleNamespace(status=200, read=lambda: json.dumps({"commit": _SHA}).encode())
+        )
+
+    monkeypatch.setenv("SMOKE_BASE_URL", "https://mcp.example.com")
+    monkeypatch.setattr("urllib.request.urlopen", _urlopen)
+
+    assert esperar_deploy.main(["--commit", _SHA, "--ruta", "/healthz"]) == 0
+    assert pedidas == ["https://mcp.example.com/healthz"]
 
 
 def test_un_fallo_de_red_se_reintenta() -> None:
@@ -227,7 +247,9 @@ def test_un_fallo_de_red_se_reintenta() -> None:
 def test_main_deja_el_payload_verificado(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("SMOKE_BASE_URL", "https://api.example.com")
     monkeypatch.setattr(
-        esperar_deploy, "leer", lambda _base: (200, {"commit": _SHA, "schema_revision": "ok"})
+        esperar_deploy,
+        "leer",
+        lambda _base, _ruta: (200, {"commit": _SHA, "schema_revision": "ok"}),
     )
     salida = tmp_path / "ready.json"
 
@@ -241,7 +263,9 @@ def test_main_falla_si_nunca_responde_el_commit(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("SMOKE_BASE_URL", "https://api.example.com")
-    monkeypatch.setattr(esperar_deploy, "leer", lambda _base: (200, {"commit": _SHA_ANTERIOR}))
+    monkeypatch.setattr(
+        esperar_deploy, "leer", lambda _base, _ruta: (200, {"commit": _SHA_ANTERIOR})
+    )
     salida = tmp_path / "ready.json"
 
     codigo = esperar_deploy.main(
@@ -266,7 +290,7 @@ def test_main_rechaza_la_configuracion_invalida_sin_sondear(
 ) -> None:
     monkeypatch.setenv("SMOKE_BASE_URL", base)
 
-    def _no_debe_sondear(_base: str) -> tuple[int, Any]:
+    def _no_debe_sondear(_base: str, _ruta: str) -> tuple[int, Any]:
         raise AssertionError("no tenía que llegar a sondear")
 
     monkeypatch.setattr(esperar_deploy, "leer", _no_debe_sondear)
