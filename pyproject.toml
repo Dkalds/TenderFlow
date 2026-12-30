@@ -52,7 +52,7 @@ exclude = ["tests*"]
 [tool.setuptools.package-data]
 shared = ["py.typed"]
 mcp_server = ["glosario.md"]
-services = ["plantillas_pdf/*.typ"]
+services = ["cpv_2008_es.csv", "plantillas_pdf/*.typ"]
 
 [tool.ruff]
 # Una menor por debajo del suelo a propósito: los hooks, `code_map.py` y los gates

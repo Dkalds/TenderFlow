@@ -15,7 +15,7 @@ from api.routes.dual_auth import require_any_auth
 from db.repositories.kpi_snapshots import read_meta_cpv
 from db.repositories.licitaciones import LicitacionRepository
 from db.terminos_busqueda import plegar
-from services.classification import CPV_NAMES
+from services.classification import CPV_NAMES, CPV_SUGERIDOS
 from services.source_health import FuenteParada, fuentes_paradas
 from shared.cache import API_NAMESPACE, aget_cache, cache_key, single_flight
 from shared.geo import PROVINCIAS
@@ -76,12 +76,10 @@ class MetaFilters(BaseModel):
     procedimiento: list[OpcionCodificada] = Field(default_factory=list)
     tramitacion: list[OpcionCodificada] = Field(default_factory=list)
     tipo_contrato: list[OpcionCodificada] = Field(default_factory=list)
-    # Campo ADITIVO: los CPV que el producto sabe nombrar (`CPV_NAMES`, las
-    # divisiones 48 y 72; la 32, que la ingesta admite desde 2026-10-30, aún no
-    # tiene nombres). `cpv` son los 18.203 códigos
-    # presentes en la tabla, sin nombre; esto es el catálogo corto con el que
-    # un formulario puede sugerir y rotular. Un código que no esté aquí sigue
-    # siendo válido: solo se queda sin nombre.
+    # Campo ADITIVO: `cpv` son los 18.203 códigos presentes en la tabla, sin
+    # nombre; esto es el catálogo corto (`CPV_SUGERIDOS`) con el que un formulario
+    # puede sugerir y rotular, no los 9.454 del vocabulario. Un código que no esté
+    # aquí sigue siendo válido.
     cpv_nombres: list[CpvNombre] = Field(default_factory=list)
     # Campo ADITIVO: las provincias que una regla de alerta sabe filtrar
     # (`shared.geo.PROVINCIAS`), con su comunidad. Sin las uniprovinciales: su
@@ -140,7 +138,7 @@ def _con_catalogos(dinamicos: dict[str, Any]) -> MetaFilters:
         tramitacion=_opciones("tramitacion"),
         tipo_contrato=_opciones("tipo_contrato"),
         cpv_nombres=[
-            CpvNombre(codigo=codigo, nombre=nombre) for codigo, nombre in sorted(CPV_NAMES.items())
+            CpvNombre(codigo=codigo, nombre=CPV_NAMES[codigo]) for codigo in CPV_SUGERIDOS
         ],
         provincia=[
             ProvinciaDeFiltro(nombre=nombre, ccaa=p.ccaa)

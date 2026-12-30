@@ -32,16 +32,55 @@ const POR_PAGINA = 50;
  *
  * Es una tabla, sí, pero no de las que prohíbe el invariante 3: el CPV es una
  * nomenclatura pública y estable de la UE, no un dato que el backend calcule.
- * Solo se nombran las divisiones TI que el corpus contiene: 48 y 72 (las del
- * filtro por CPV) y 30 y 32 (equipos, que entran por la señal tecnológica).
- * Las demás divisiones que aparecen en el índice quedan sin nombre, no con
- * uno inventado.
+ * Son las 45 divisiones con su denominación oficial, en minúscula porque también
+ * van a media frase; la 30, la 32 y la 72, abreviadas.
  */
 const DIVISIONES: Record<string, string> = {
+  "03": "productos de la agricultura, ganadería, pesca, silvicultura y productos afines",
+  "09": "derivados del petróleo, combustibles, electricidad y otras fuentes de energía",
+  "14": "productos de la minería, de metales de base y productos afines",
+  "15": "alimentos, bebidas, tabaco y productos afines",
+  "16": "maquinaria agrícola",
+  "18": "prendas de vestir, calzado, artículos de viaje y accesorios",
+  "19": "piel y textiles, materiales de plástico y caucho",
+  "22": "impresos y productos relacionados",
+  "24": "productos químicos",
   "30": "equipo de oficina y de informática",
+  "31": "máquinas, aparatos, equipo y productos consumibles eléctricos; iluminación",
   "32": "equipos de comunicaciones y telecomunicaciones",
+  "33": "equipamiento y artículos médicos, farmacéuticos y de higiene personal",
+  "34": "equipos de transporte y productos auxiliares",
+  "35": "equipo de seguridad, extinción de incendios, policía y defensa",
+  "37": "instrumentos musicales, artículos deportivos, juegos, juguetes, artículos de artesanía, materiales artísticos y accesorios",
+  "38": "equipo de laboratorio, óptico y de precisión (excepto gafas)",
+  "39": "mobiliario (incluido el de oficina), complementos de mobiliario, aparatos electrodomésticos (excluida la iluminación) y productos de limpieza",
+  "41": "agua recogida y depurada",
+  "42": "maquinaria industrial",
+  "43": "maquinaria para la minería y la explotación de canteras y equipo de construcción",
+  "44": "estructuras y materiales de construcción; productos auxiliares para la construcción (excepto aparatos eléctricos)",
+  "45": "trabajos de construcción",
   "48": "paquetes de software y sistemas de información",
+  "50": "servicios de reparación y mantenimiento",
+  "51": "servicios de instalación (excepto software)",
+  "55": "servicios comerciales al por menor de hostelería y restauración",
+  "60": "servicios de transporte (excluido el transporte de residuos)",
+  "63": "servicios de transporte complementarios y auxiliares; servicios de agencias de viajes",
+  "64": "servicios de correos y telecomunicaciones",
+  "65": "servicios públicos",
+  "66": "servicios financieros y de seguros",
+  "70": "servicios inmobiliarios",
+  "71": "servicios de arquitectura, construcción, ingeniería e inspección",
   "72": "servicios de tecnologías de la información",
+  "73": "servicios de investigación y desarrollo y servicios de consultoría conexos",
+  "75": "servicios de administración pública, defensa y servicios de seguridad social",
+  "76": "servicios relacionados con la industria del gas y del petróleo",
+  "77": "servicios agrícolas, forestales, hortícolas, acuícolas y apícolas",
+  "79": "servicios a empresas: legislación, mercadotecnia, asesoría, selección de personal, imprenta y seguridad",
+  "80": "servicios de enseñanza y formación",
+  "85": "servicios de salud y asistencia social",
+  "90": "servicios de alcantarillado, basura, limpieza y medio ambiente",
+  "92": "servicios de esparcimiento, culturales y deportivos",
+  "98": "otros servicios comunitarios, sociales o personales",
 };
 
 export function descripcionDivision(codigo: string): string | null {
@@ -51,13 +90,16 @@ export function descripcionDivision(codigo: string): string | null {
 export function metadatosHubCpv(codigo: string, pagina: number): Metadata {
   const division = descripcionDivision(codigo);
   const titulo = `Licitaciones CPV ${codigo}`;
-  const descripcion = division
-    ? `Concursos públicos con código CPV ${codigo} — ${division}. Objeto, órgano de contratación, presupuesto y plazos.`
-    : `Concursos públicos con código CPV ${codigo}: objeto, órgano de contratación, presupuesto y plazos.`;
+  const conDivision = `Concursos públicos con código CPV ${codigo} — ${division}. Objeto, órgano de contratación, presupuesto y plazos.`;
+  // Varias divisiones tienen un nombre que no cabe en los 160 caracteres de la descripción.
+  const descripcion =
+    division && conDivision.length <= 160
+      ? conDivision
+      : `Concursos públicos con código CPV ${codigo}: objeto, órgano de contratación, presupuesto y plazos.`;
 
   return metadatosPublicos({
     titulo,
-    descripcion: descripcion.slice(0, 160),
+    descripcion,
     // Canonical (y `og:url`) auto-referente incluyendo la página, y en su forma
     // pública (`?p=N`) aunque se sirva desde el segmento interno: si todas
     // apuntaran a la primera, Google descartaría el resto junto con sus enlaces
