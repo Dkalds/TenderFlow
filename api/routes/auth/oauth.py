@@ -432,6 +432,7 @@ async def _oauth_callback_impl(
     *,
     code: str,
     state: str,
+    error: str,
     request: Request,
     pkce_verifier: str | None,
 ) -> Response:
@@ -441,6 +442,12 @@ async def _oauth_callback_impl(
     son sus endpoints, sus credenciales y cómo se verifica su ``id_token``.
     """
     frontend_url = os.environ.get("FRONTEND_URL", "http://localhost:3000")
+
+    # Antes que el `state`: aquí no se abre nada, y un proveedor puede no devolverlo.
+    if error or not code:
+        log.warning("oauth_callback_sin_codigo", provider=provider.name, error=error[:64])
+        slug = "access_denied" if error == "access_denied" else "oauth_failed"
+        return _oauth_error_redirect(frontend_url, slug, provider.name)
 
     # `verify_oauth_state` toca el almacén de nonces (Redis en prod): fuera del loop.
     if not await to_thread(verify_oauth_state, state):
@@ -597,12 +604,16 @@ async def _oauth_callback_impl(
 # status_code=302: el callback SIEMPRE redirige (éxito → /resumen, error →
 # /login?error=<slug>) — nunca sirve JSON. Sin esto, OpenAPI documentaba un
 # 200 application/json {} que no existe (operación opaca en el ratchet).
+#
+# Los tres parámetros son opcionales por lo mismo: quien cancela en el proveedor
+# vuelve con `error` y sin `code`, y exigirlo le enseñaba un 422.
 @router.get("/oauth/google/callback", response_model=None, status_code=302)
 async def google_callback(
-    code: str,
-    state: str,
     response: Response,
     request: Request,
+    code: str = "",
+    state: str = "",
+    error: str = "",
     pkce_verifier: str | None = Cookie(default=None, alias=_OAUTH_PKCE_COOKIE),
 ) -> Response:
     """Handle Google OAuth callback: exchange code, validate, set session."""
@@ -610,6 +621,7 @@ async def google_callback(
         _PROVIDERS["google"],
         code=code,
         state=state,
+        error=error,
         request=request,
         pkce_verifier=pkce_verifier,
     )
@@ -618,10 +630,11 @@ async def google_callback(
 @router.get("/oauth/{provider}/callback", response_model=None, status_code=302)
 async def oauth_callback(
     provider: str,
-    code: str,
-    state: str,
     response: Response,
     request: Request,
+    code: str = "",
+    state: str = "",
+    error: str = "",
     pkce_verifier: str | None = Cookie(default=None, alias=_OAUTH_PKCE_COOKIE),
 ) -> Response:
     """Callback OIDC: canjea el código, valida el token y abre la sesión.
@@ -633,6 +646,7 @@ async def oauth_callback(
         _provider_or_404(provider),
         code=code,
         state=state,
+        error=error,
         request=request,
         pkce_verifier=pkce_verifier,
     )

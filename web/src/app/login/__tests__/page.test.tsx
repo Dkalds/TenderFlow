@@ -321,6 +321,7 @@ describe("lo que trae la URL", () => {
   it.each([
     ["email_not_allowed", "Tu cuenta no tiene acceso a TenderFlow"],
     ["account_other_provider", "ya tiene cuenta con otro proveedor"],
+    ["access_denied", "No se dio permiso para entrar con esa cuenta. Inténtalo de nuevo o entra de otra forma."],
     ["algo_que_nadie_previo", "No se pudo completar el inicio de sesión"],
   ])("el error «%s» del callback se traduce: «%s»", (codigo, texto) => {
     pintar(`error=${codigo}`);
