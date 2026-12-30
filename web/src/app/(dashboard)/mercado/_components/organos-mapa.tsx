@@ -13,6 +13,7 @@
 
 import dynamic from "next/dynamic";
 
+import { Muestra } from "@/components/console/dibujos";
 import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { ALTO_MAPA } from "@/components/charts/alturas";
@@ -86,15 +87,22 @@ export function OrganosMapa({
               Seleccionado
             </li>
             {conMedianas && (
-              <li className="flex items-center gap-1.5">
-                <svg aria-hidden="true" className="h-2.5 w-4 flex-none" viewBox="0 0 16 10">
-                  <line x1="0" y1="5" x2="16" y2="5" stroke="currentColor" strokeDasharray="3 2" />
-                </svg>
-                Medianas de los {formatNumber(puntos.length)} órganos:{" "}
-                <span className="tf-tnum">
-                  {formatNumber(medianas.count)} licitaciones y {formatCurrency(medianas.importe)}
-                </span>
-              </li>
+              <>
+                {/* El rótulo del cuadrante no cabe dentro del dibujo por debajo de `lg`: aquí se lee siempre. */}
+                <li className="flex items-center gap-1.5">
+                  <Muestra color="hsl(var(--primary) / 0.2)" />
+                  Grandes compradores: más licitaciones y más importe que la mediana
+                </li>
+                <li className="flex items-center gap-1.5">
+                  <svg aria-hidden="true" className="h-2.5 w-4 flex-none" viewBox="0 0 16 10">
+                    <line x1="0" y1="5" x2="16" y2="5" stroke="currentColor" strokeDasharray="3 2" />
+                  </svg>
+                  Medianas de los {formatNumber(puntos.length)} órganos:{" "}
+                  <span className="tf-tnum">
+                    {formatNumber(medianas.count)} licitaciones y {formatCurrency(medianas.importe)}
+                  </span>
+                </li>
+              </>
             )}
             {sinImporte > 0 && (
               <li>

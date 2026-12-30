@@ -34,6 +34,7 @@ export default function DashboardError({
 
   return (
     <div className="w-full max-w-2xl px-4 py-10 md:px-6">
+      <h1 className="sr-only">Error</h1>
       <PanelError
         title="No se ha podido cargar esta pantalla"
         message="Vuelve a intentarlo. Si se repite, avísanos con el código del detalle técnico."

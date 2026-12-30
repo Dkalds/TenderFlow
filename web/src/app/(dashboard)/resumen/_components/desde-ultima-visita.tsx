@@ -239,7 +239,7 @@ export function DesdeUltimaVisita() {
             {items.length > VISIBLES && (
               <details className="group">
                 <summary className="text-tf-meta text-muted-foreground hover:text-foreground inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 py-1 transition-colors md:min-h-6">
-                  <ChevronRight className="w-3.5transition-[rotate] h-3.5 group-open:rotate-90" aria-hidden="true" />
+                  <ChevronRight className="h-3.5 w-3.5 transition-[rotate] group-open:rotate-90" aria-hidden="true" />
                   Ver {items.length - VISIBLES} más
                 </summary>
                 <ul className="flex flex-col">

@@ -53,7 +53,7 @@ export function HeroLanding() {
   );
 }
 
-/** Los mismos enlaces están, en lista, en «Explorar»: el mapa sale del recorrido del teclado. */
+/** Con teclado y lector: la lista de «Explorar» solo trae las primeras comunidades. */
 async function MapaHero() {
   const { ccaa } = await obtenerHubs();
   if (ccaa.length === 0) return null;

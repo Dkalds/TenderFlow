@@ -175,16 +175,15 @@ export function ChecklistGoNoGo({
 
   return (
     <Panel id={ANCLA} role="region" aria-label={TITULO} tabIndex={-1} className="outline-none">
-      <PanelTitle
-        title={TITULO}
-        hint={
-          <Procedencia
-            extractionVersion={data.extraction_version}
-            fichaActualizada={data.ficha_actualizada}
-            condicionesActualizadas={data.condiciones_actualizadas}
-          />
-        }
-      />
+      <PanelTitle title={TITULO} className="mb-1" />
+      {/* En su línea y no en el `hint`, que en móvil se recorta: sin ella el veredicto no se puede comprobar. */}
+      <p className="text-tf-meta text-muted-foreground mb-3 first-letter:uppercase">
+        <Procedencia
+          extractionVersion={data.extraction_version}
+          fichaActualizada={data.ficha_actualizada}
+          condicionesActualizadas={data.condiciones_actualizadas}
+        />
+      </p>
 
       {!hayFuente ? (
         <SinFicha licitacionId={licitacionId} onAbrirPliego={onAbrirPliego} />

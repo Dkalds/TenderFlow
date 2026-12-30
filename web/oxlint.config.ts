@@ -395,7 +395,7 @@ const importacionesRetiradas = [
   {
     name: "@/components/charts/kpi-card",
     message:
-      "KpiCard/KpiStrip están retirados: usa StatStrip y StatCell de @/components/console/panel (cifra a 20 px en sans, sin icono en baldosa).",
+      "KpiCard/KpiStrip están retirados: usa StatStrip y StatCell de @/components/console/panel (sin icono en baldosa).",
   },
   {
     // D5: la IA se nombra, no se adorna. Sparkles hacía de comodín para «IA»,

@@ -17,8 +17,10 @@ const TINTE = {
 /** Cuánto pesa la semana; sin disponibilidad declarada no hay tinte, que se leería como un 0 %. */
 function tinteDe({ disponibles, comprometidas, adicionales, sin_cabida }: Semana): string | null {
   const horas = comprometidas + adicionales;
-  if (disponibles === null || horas === 0) return null;
-  if (horas > disponibles || sin_cabida > 0) return TINTE.pasada;
+  if (disponibles === null) return null;
+  // Lo reservado nunca pasa de lo disponible: lo que no cupo llega aparte, y puede no quedar nada reservado.
+  if (sin_cabida > 0) return TINTE.pasada;
+  if (horas === 0) return null;
   return horas * 2 > disponibles ? TINTE.llena : TINTE.media;
 }
 
@@ -88,7 +90,7 @@ export function CapacidadSemanal({ personas }: { personas: Persona[] }) {
           [
             [TINTE.media, "Hasta la mitad de las horas"],
             [TINTE.llena, "Más de la mitad"],
-            [TINTE.pasada, "Más horas de las que hay"],
+            [TINTE.pasada, "Con horas sin encajar"],
           ] as const
         ).map(([clase, texto]) => (
           <li key={texto} className="flex items-center gap-1.5">

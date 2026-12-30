@@ -79,7 +79,7 @@ export default async function IndiceLicitaciones() {
         }}
       />
 
-      <BandaPagina titulo="Licitaciones públicas de tecnología en España" lado={<MapaBanda ccaa={ccaa} />}>
+      <BandaPagina titulo="Licitaciones públicas de tecnología en España" lado={<MapaBanda ccaa={ccaa} junto />}>
         <EntradaBanda>
           Concursos con componente de tecnología enterprise publicados por la administración española, agrupados por
           comunidad autónoma. Los datos proceden de la Plataforma de Contratación del Sector Público y de TED, y cada

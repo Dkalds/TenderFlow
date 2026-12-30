@@ -143,8 +143,7 @@ export function AnalisisOrgano({
               // Tras la destacada quedan tres: a dos columnas, esta cierra la fila.
               className="max-lg:col-span-2"
               value={kpis?.lead_time_medio != null ? `${Math.round(kpis.lead_time_medio)} días` : EMPTY}
-              // El pie de la celda corta en una línea: a 1024 se perdía el final.
-              hint={<span className="whitespace-normal">Mediana, desde la publicación</span>}
+              hint="Mediana, desde la publicación"
               loading={isLoading}
             />
           </StatStrip>

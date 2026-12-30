@@ -187,7 +187,7 @@ export function ListaCuentas({ puedeEscribir, onNueva }: { puedeEscribir: boolea
                 <Cifra rotulo="Oportunidades" valor={fila?.oportunidades_activas} cargando={resumen.isLoading} />
               </dl>
               <div className="border-divider-subtle flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t pt-2">
-                <p className="text-tf-meta text-muted-foreground flex items-center gap-1.5">
+                <div className="text-tf-meta text-muted-foreground flex items-center gap-1.5">
                   Última publicación
                   {resumen.isLoading ? (
                     <Skeleton className="h-3 w-16 rounded-sm" />
@@ -200,7 +200,7 @@ export function ListaCuentas({ puedeEscribir, onNueva }: { puedeEscribir: boolea
                           : "Sin publicaciones"}
                     </span>
                   )}
-                </p>
+                </div>
                 <div className="-mr-2 ml-auto flex flex-wrap items-center gap-1.5">
                   <EtiquetaChips etiquetas={aplicadas} />
                   {puedeEscribir && (

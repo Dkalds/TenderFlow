@@ -180,21 +180,28 @@ export function DetalleFila({
               </>
             )}
           </div>
-          {!compact && !conFicha && (
-            <div className="tf-tnum text-tf-micro text-muted-foreground mt-0.5 flex min-w-0 items-baseline gap-1.5 font-mono max-md:hidden">
+          {!conFicha && (
+            // En compacta la fila es una sola línea, pero solo desde `md`: la tarjeta del móvil sí lo lleva.
+            <div
+              className={cn(
+                "tf-tnum text-tf-micro text-muted-foreground mt-0.5 flex min-w-0 items-baseline gap-1.5 font-mono max-md:flex-wrap",
+                compact && "md:hidden",
+              )}
+            >
               {/* El número de expediente, no la clave: `expediente` es el id sin
                   prefijo de fuente ni órgano (fase A del RFC de identidad PLACSP). */}
               <span className="min-w-[10ch] truncate">{row.expediente ?? row.id_externo}</span>
               {row.cpv && (
                 // Sin ancho para los tres, el CPV se lee en la ficha.
-                <span className="flex flex-none gap-1.5 max-xl:hidden">
+                <span className="flex flex-none gap-1.5 md:max-xl:hidden">
                   {SEPARADOR}
                   <span>CPV {row.cpv}</span>
                 </span>
               )}
               {row.fecha_publicacion && (
                 <>
-                  {SEPARADOR}
+                  {/* En la tarjeta la fecha suele caer a otra línea y el punto quedaría colgando. */}
+                  <span className="max-md:hidden">{SEPARADOR}</span>
                   <span className="min-w-0 truncate">pub. {formatFechaExpediente(row.fecha_publicacion)}</span>
                 </>
               )}

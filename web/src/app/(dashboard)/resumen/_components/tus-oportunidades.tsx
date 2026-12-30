@@ -160,7 +160,9 @@ export function TusOportunidades() {
                     ? formatCompactCurrency(data.pipeline_value_eur)
                     : EMPTY
                 }
-                hint={sinImporte ? `${formatNumber(sinImporte)} sin importe` : "ponderado por fase"}
+                hint={
+                  sinImporte ? `ponderado por fase · ${formatNumber(sinImporte)} sin importe` : "ponderado por fase"
+                }
               />
               <StatCell
                 label="Previsión trimestre"

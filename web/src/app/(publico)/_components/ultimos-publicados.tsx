@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ESTADO_LABELS } from "@/lib/estados";
 import { listarLicitaciones } from "@/lib/publico-api";
 import { rutaLicitacion } from "@/lib/slug";
 import { formatCurrency, formatDate, ZONA_ES } from "@/lib/utils";
@@ -60,6 +61,7 @@ export async function UltimosPublicados() {
       <ul className="divide-divider-subtle border-divider-subtle divide-y border-y">
         {items.map((lic) => {
           const plazo = plazoPresentacion(lic.fecha_limite, ahora);
+          const estado = ESTADO_LABELS[lic.estado?.trim() ?? ""];
           return (
             <li key={lic.ref}>
               <Link
@@ -73,6 +75,7 @@ export async function UltimosPublicados() {
                   <span className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs">
                     {lic.organo_contratacion && <span>{lic.organo_contratacion}</span>}
                     {lic.ccaa && lic.ccaa !== lic.organo_contratacion && <span>{lic.ccaa}</span>}
+                    {estado && <span>{estado}</span>}
                   </span>
                 </span>
                 <span className="flex items-baseline gap-x-3 sm:flex-col sm:items-end sm:gap-y-1">

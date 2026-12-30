@@ -36,8 +36,7 @@ export function CarteraKpis({ resumen, cargando }: { resumen: CarteraResumen | u
         label="Contratos vivos"
         loading={cargando}
         value={resumen ? formatNumber(resumen.contratos_vivos) : EMPTY}
-        // El pie de la celda corta en una línea: a 1024 la definición se perdía.
-        hint={<span className="whitespace-normal">Sin fecha de fin o con el fin por delante</span>}
+        hint="Sin fecha de fin o con el fin por delante"
       />
       <StatCell
         label="Vencen en 6 meses"
@@ -54,7 +53,7 @@ export function CarteraKpis({ resumen, cargando }: { resumen: CarteraResumen | u
         // Ámbar sólo cuando hay alguno: es lo único de la franja sobre lo que
         // se puede actuar hoy, y en cero no hay nada que avisar.
         tono={sinRenovacion > 0 ? "warning" : undefined}
-        hint={<span className="whitespace-normal">De los que vencen en 6 meses</span>}
+        hint="De los que vencen en 6 meses"
       />
     </StatStrip>
   );

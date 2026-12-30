@@ -156,7 +156,8 @@ export function CalendarioHeatmap({
 
   return (
     <Panel className="min-w-0">
-      <PanelTitle title={`${textos.titulo} en ${selectedYear}`} hint={textos.descripcion} />
+      <PanelTitle title={`${textos.titulo} en ${selectedYear}`} className="mb-1" />
+      <p className="text-tf-meta text-muted-foreground mb-3">{textos.descripcion}</p>
       {isLoading ? (
         <PanelLoading height={220} />
       ) : weeks.length > 0 ? (

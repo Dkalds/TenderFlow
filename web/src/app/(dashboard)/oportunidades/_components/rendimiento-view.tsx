@@ -115,8 +115,7 @@ export default function RendimientoView() {
           label="Mediana de decisión"
           loading={isPending}
           value={mediana(data?.median_decision_time_hours)}
-          // El pie de la celda corta en una línea: a 1024 se perdía el final.
-          hint={<span className="whitespace-normal">De identificada a Go/No-Go</span>}
+          hint="De identificada a Go/No-Go"
         />
         <StatCell
           label="Perdidas"
@@ -125,11 +124,9 @@ export default function RendimientoView() {
           loading={isPending}
           value={data ? formatNumber(perdidas) : EMPTY}
           hint={
-            <span className="whitespace-normal">
-              {data?.pursuits_desiertas
-                ? `Aparte, ${formatNumber(data.pursuits_desiertas)} desiertas o anuladas`
-                : "Con resultado final conocido"}
-            </span>
+            data?.pursuits_desiertas
+              ? `Aparte, ${formatNumber(data.pursuits_desiertas)} desiertas o anuladas`
+              : "Con resultado final conocido"
           }
         />
       </StatStrip>

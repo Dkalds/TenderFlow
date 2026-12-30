@@ -53,21 +53,9 @@ const TEXTO_BANDA: Record<string, string> = {
   Descarte: "text-[hsl(var(--score-skip))]",
 };
 
-const FONDO_BANDA: Record<string, string> = {
-  Caliente: "bg-[hsl(var(--score-hot))]",
-  Atractiva: "bg-[hsl(var(--score-warm))]",
-  Tibia: "bg-[hsl(var(--score-cold))]",
-  Descarte: "bg-[hsl(var(--score-skip))]",
-};
-
 /** Clase de texto en el color de la banda (la cifra del score). */
 export function claseTextoBanda(band: string | null | undefined): string {
   return TEXTO_BANDA[band ?? ""] ?? TEXTO_BANDA.Descarte;
-}
-
-/** Clase de fondo en el color de la banda (la marca lateral de la fila activa). */
-export function claseFondoBanda(band: string | null | undefined): string {
-  return FONDO_BANDA[band ?? ""] ?? FONDO_BANDA.Descarte;
 }
 
 export interface Urgency {

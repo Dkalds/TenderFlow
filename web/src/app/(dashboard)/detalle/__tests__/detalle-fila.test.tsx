@@ -156,11 +156,13 @@ describe("DetalleFila", () => {
     expect(within(celda).getByText("Atractiva")).toHaveClass("sr-only");
   });
 
-  it("en compacta queda en una línea: sin expediente, CPV ni publicación", () => {
+  it("en compacta queda en una línea: expediente, CPV y publicación solo en la tarjeta del móvil", () => {
     const fila = pintar({ compact: true });
     expect(fila).toHaveClass("h-9");
-    expect(within(fila).queryByText(/CPV/)).toBeNull();
-    expect(within(fila).queryByText(/^pub\./)).toBeNull();
+    const codigos = within(fila).getByText(/^pub\./).parentElement;
+    expect(codigos).toHaveTextContent(/CPV/);
+    expect(codigos).toHaveClass("md:hidden");
+    expect(codigos).not.toHaveClass("max-md:hidden");
     expect(within(fila).getByRole("button", { name: "Filtrar por Murcia" })).toBeInTheDocument();
   });
 

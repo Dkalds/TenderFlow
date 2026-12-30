@@ -7,15 +7,28 @@ import { Costa } from "./costa";
 
 /**
  * El mapa con las curvas del mar detrás, para la banda pino de la portada y del
- * índice. Las dos páginas llevan la lista con los mismos enlaces, así que va
- * siempre `junto`. En móvil y a media columna estrecha las cifras quedarían por
- * debajo de 10 px: se leen en la lista.
+ * índice. `junto` solo en el índice, que trae la lista entera: la de la portada
+ * se corta, y allí el mapa es el único camino a varias comunidades. En móvil y a
+ * media columna estrecha las cifras quedarían por debajo de 10 px: no se pintan,
+ * y siguen en el nombre de cada enlace.
  */
-export function MapaBanda({ ccaa, className }: { ccaa: Hubs["ccaa"]; className?: string }) {
+export function MapaBanda({
+  ccaa,
+  junto = false,
+  className,
+}: {
+  ccaa: Hubs["ccaa"];
+  junto?: boolean;
+  className?: string;
+}) {
   return (
     <div className={cn("relative", className)}>
       <Costa className="absolute inset-x-0 top-0" />
-      <MapaComunidades ccaa={ccaa} junto className="relative max-sm:[&_text]:hidden lg:max-xl:[&_text]:hidden" />
+      <MapaComunidades
+        ccaa={ccaa}
+        junto={junto}
+        className="relative max-sm:[&_text]:hidden lg:max-xl:[&_text]:hidden"
+      />
     </div>
   );
 }

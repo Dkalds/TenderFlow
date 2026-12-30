@@ -338,8 +338,8 @@ conservan su scroll interno.
   estrujar el texto en una columna; la tabla de /detalle se pinta como tarjetas.
 - Las filas que se desplazan en horizontal sin barra (ámbito, pestañas de un
   espacio) llevan `desvanecer-derecha` en móvil para decir que hay más.
-- La portada no usa filas de tres columnas iguales (`landing-como-funciona.tsx`
-  es asimétrica).
+- La portada no usa filas de tres tarjetas iguales. Tres notas cortas de texto,
+  sin caja ni icono, sí pueden ir en columnas (`SeccionCorpus`).
 
 ## Elevation & Depth
 

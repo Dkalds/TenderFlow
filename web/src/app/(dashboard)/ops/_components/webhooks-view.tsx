@@ -13,7 +13,7 @@
  *
  * - `WebhooksEquipoView` es la de `/equipo`: los webhooks de TU organización,
  *   con alta, edición y ping. Es la que usa el 99% de la gente.
- * - `WebhooksGlobales` (una sección de Ops › Administración) es la vista
+ * - `WebhooksGlobales` (una sección de Ops › Accesos y claves) es la vista
  *   **global** del administrador de la instancia: todas las filas, incluidas
  *   las que no tienen dueño (las anteriores a la revisión `v108`), en modo
  *   lectura de estado. Se conserva porque esas integraciones sin organización
@@ -65,7 +65,7 @@ export function WebhooksEquipoView() {
 }
 
 /**
- * Sección de Ops › Administración: todos los webhooks de la instancia, en lectura.
+ * Sección de Ops › Accesos y claves: todos los webhooks de la instancia, en lectura.
  *
  * No permite crear ni editar a propósito. Crear un webhook exige decir a qué
  * organización pertenece, y esa decisión se toma dentro del equipo (en

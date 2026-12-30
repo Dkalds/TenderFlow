@@ -122,6 +122,7 @@ export function FichaOportunidad() {
     return (
       <div className="grid h-full place-items-center p-10">
         {precarga}
+        <h1 className="sr-only">Oportunidad</h1>
         <PanelError
           title="No se pudo abrir esta oportunidad"
           error={error}

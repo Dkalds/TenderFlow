@@ -108,13 +108,12 @@ export function ProximosSieteDias({ weeks }: { weeks: CalendarWeek[] }) {
 
   if (dias.length === 0) return null;
   const maximo = Math.max(1, ...dias.map((d) => d.count));
+  // Si la semana empieza hoy, faltan los del año siguiente; si no, se mira ya el que viene y faltan los de este.
+  const otroAnio = Number(dias[0].dateStr.slice(0, 4)) + (dias[0].esHoy ? 1 : -1);
 
   return (
     <section aria-labelledby="proximos-7-dias" className="border-divider mt-5 border-t pt-4">
-      <SectionTitle
-        id="proximos-7-dias"
-        hint={dias.length < 7 ? `Los demás caen en ${Number(dias[0].dateStr.slice(0, 4)) + 1}` : undefined}
-      >
+      <SectionTitle id="proximos-7-dias" hint={dias.length < 7 ? `Los demás caen en ${otroAnio}` : undefined}>
         Próximos 7 días
       </SectionTitle>
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">

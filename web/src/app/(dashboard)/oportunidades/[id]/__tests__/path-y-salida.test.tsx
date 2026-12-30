@@ -12,6 +12,7 @@ const revision = vi.hoisted(() => ({
   escribe: true,
   extra: {} as object,
   error: null as Error | null,
+  sinControl: null as Error | null,
 }));
 vi.mock("@/hooks/use-organization", () => ({
   usePuedeEscribir: () => revision.escribe,
@@ -20,16 +21,19 @@ vi.mock("@/hooks/use-organization", () => ({
 vi.mock("@/hooks/use-pursuit-kit", () => ({
   useControlOferta: () => ({
     consulta: {
-      data: {
-        revision: 3,
-        huella: "a".repeat(64),
-        bloqueos: ["Falta precio"],
-        avisos: [],
-        revisar: true,
-        adjuntos: [{ id: 8, nombre: "oferta.pdf" }],
-        historial: [],
-        ...revision.extra,
-      },
+      error: revision.sinControl,
+      data: revision.sinControl
+        ? undefined
+        : {
+            revision: 3,
+            huella: "a".repeat(64),
+            bloqueos: ["Falta precio"],
+            avisos: [],
+            revisar: true,
+            adjuntos: [{ id: 8, nombre: "oferta.pdf" }],
+            historial: [],
+            ...revision.extra,
+          },
     },
     guardar: { mutate: revision.guardar, error: revision.error },
   }),
@@ -124,6 +128,25 @@ describe("Revisión de oferta", () => {
       },
       expect.anything(),
     );
+  });
+
+  it("plegada, dice que no se pudo comprobar si el control falla", () => {
+    revision.sinControl = new Error("500");
+    const { rerender } = render(
+      <RevisionOferta pursuit={en({ status: "preparing" })} abierta={false} onAlternar={vi.fn()} />,
+    );
+    expect(screen.getByText(/No se pudo comprobar la revisión/)).toBeInTheDocument();
+    // Fuera de preparación y presentada el control no se pide: no hay nada que avisar.
+    rerender(<RevisionOferta pursuit={en({ status: "qualifying" })} abierta={false} onAlternar={vi.fn()} />);
+    expect(screen.queryByText(/No se pudo comprobar la revisión/)).not.toBeInTheDocument();
+    revision.sinControl = null;
+  });
+
+  it("lo escrito sobrevive al cambio de fase", () => {
+    const { rerender } = render(<RevisionOferta pursuit={en({ status: "go_no_go" })} abierta onAlternar={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Horas de preventa"), { target: { value: "12" } });
+    rerender(<RevisionOferta pursuit={en({ status: "preparing" })} abierta onAlternar={vi.fn()} />);
+    expect(screen.getByLabelText("Horas de preventa")).toHaveValue(12);
   });
 
   it("permite consultar, pero no confirmar, con rol de lectura", () => {

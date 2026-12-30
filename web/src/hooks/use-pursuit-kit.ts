@@ -53,7 +53,8 @@ export function resumenKit(kit: KitPresentacion | undefined): { listos: number; 
   return { listos: items.filter((item) => item.listo).length, total: items.length };
 }
 
-export function useControlOferta(pursuitId: number) {
+/** `activa`: con `false` no pide el control, solo lee lo que otro ya haya pedido. */
+export function useControlOferta(pursuitId: number, activa = true) {
   const organizationId = useActiveOrganizationId();
   const cliente = useQueryClient();
   const queryKey = pursuitKeys.controlOferta(pursuitId, organizationId);
@@ -61,7 +62,7 @@ export function useControlOferta(pursuitId: number) {
   const consulta = useQuery({
     queryKey,
     queryFn: () => fetchWithAuth<Schemas["ControlOferta"]>(url),
-    enabled: organizacionResuelta(organizationId),
+    enabled: activa && organizacionResuelta(organizationId),
     meta: META_ERROR_EN_LINEA,
   });
   const guardar = useMutation({

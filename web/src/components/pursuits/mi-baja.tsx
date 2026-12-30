@@ -71,15 +71,12 @@ export function MiBajaPanel({ organo }: { organo?: string | null }) {
 
   return (
     <Panel>
-      <PanelTitle
-        title="Tu baja frente al mercado"
-        hint={
-          <>
-            Sin IVA · {data.ofertas_consideradas}{" "}
-            {data.ofertas_consideradas === 1 ? "oferta presentada" : "ofertas presentadas"}
-          </>
-        }
-      />
+      <PanelTitle title="Tu baja frente al mercado" className="mb-1" />
+      {/* La base de la cifra: en su línea, que el `hint` en móvil se recorta. */}
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        Sin IVA · {data.ofertas_consideradas}{" "}
+        {data.ofertas_consideradas === 1 ? "oferta presentada" : "ofertas presentadas"}
+      </p>
 
       {segmentos.length === 0 ? (
         <PanelEmpty

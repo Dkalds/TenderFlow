@@ -241,6 +241,9 @@ Siguen vigentes D2 a D6, D8 y las reglas de la casa.
   `espacio_abierto`.
 - **Radar y Licitaciones no se unen**: una ordena por encaje y se recorre
   descartando; la otra filtra, compara y exporta sobre el conjunto entero.
+- **La densidad compacta de Licitaciones es una línea por fila**: en escritorio no
+  lleva expediente, CPV ni publicación, que están en la cómoda y en la ficha. La
+  tarjeta del móvil los lleva en las dos.
 - **Menú**: el trabajo diario arriba; perfil, ajustes y organización, al pie
   (`GRUPOS_AL_PIE`).
 

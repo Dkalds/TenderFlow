@@ -56,6 +56,7 @@ export default function FichaCuentaPage() {
   if (cuentaId == null) {
     return (
       <div className="grid h-full place-items-center p-10">
+        <h1 className="sr-only">Cuenta</h1>
         <PanelError title="Esa cuenta no existe" message="El enlace no es de ninguna cuenta." />
       </div>
     );
@@ -66,6 +67,7 @@ export default function FichaCuentaPage() {
   if (error || !ficha) {
     return (
       <div className="grid h-full place-items-center p-10">
+        <h1 className="sr-only">Cuenta</h1>
         <PanelError
           title="No se pudo abrir esta cuenta"
           error={error}

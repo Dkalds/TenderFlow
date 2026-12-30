@@ -175,8 +175,8 @@ export function RadarFila({
           {/* Flujo inline, no flex: `text-overflow` se ignora en un
               contenedor flex y la línea se cortaría a medias. Va de lo que más
               distingue a lo que menos: la acción, solo si es propia de esta señal
-              (plazo, presupuesto, órgano), y el expediente al final, que es lo
-              que puede cortarse porque lo repite el inspector. */}
+              (plazo, presupuesto, órgano), y los códigos al final, que son lo
+              que puede cortarse porque los repite el inspector. */}
           <div className="text-tf-meta text-muted-foreground mt-0.5 block truncate">
             {!generica && (
               <>
@@ -187,7 +187,11 @@ export function RadarFila({
             {tender.ccaa ? <>{tender.ccaa} · </> : null}
             {/* Entre `lg` y `xl` la tecnología tiene columna (ver `RADAR_GRID`). */}
             {tech ? <span className="lg:max-xl:hidden">{tech} · </span> : null}
-            <span className="text-tf-micro font-mono">{tender.expediente ?? tender.id_externo}</span>
+            <span className="text-tf-micro font-mono">
+              {[tender.expediente ?? tender.id_externo, tender.cpv ? `CPV ${tender.cpv}` : null]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
           </div>
         </div>
       </div>

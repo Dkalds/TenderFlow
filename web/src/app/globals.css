@@ -98,7 +98,7 @@
     --sol: 47 96% 60%;
     --sol-foreground: 166 60% 9%;
 
-    /* La puntuación como altitud: relleno y tinta de la cota (`console/cota.tsx`).
+    /* La puntuación como altitud: relleno y tinta de la cota (`console/chip-banda.tsx`).
      * De más a menos: cumbre, ladera, llano y bajo el nivel del mar. */
     --cota-hot: 12 80% 44%;
     --cota-hot-foreground: 0 0% 100%;

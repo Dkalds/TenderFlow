@@ -135,7 +135,7 @@ export default async function FichaLicitacion({ params }: { params: Promise<Para
           <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-x-14">
             {/* Primero en el DOM: en móvil el presupuesto y el plazo van justo tras el titular. */}
             <div className="lg:col-start-2 lg:row-start-1">
-              <PanelAnuncio lic={lic} className="relative -mt-12 lg:sticky lg:top-20 lg:-mt-48" />
+              <PanelAnuncio lic={lic} className="relative -mt-12 lg:sticky lg:top-20 lg:-mt-24" />
             </div>
 
             <div className="min-w-0 px-2 pt-10 sm:px-0 lg:col-start-1 lg:row-start-1">

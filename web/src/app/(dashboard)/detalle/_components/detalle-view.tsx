@@ -228,7 +228,8 @@ export function DetalleView() {
                 ccaas={ccaas}
                 tecnologias={tecnologias}
                 compact={compact}
-                conFicha={modo === "anclado" && detailWithScore != null}
+                // Por la fila abierta y no por su dato: al pasar de una a otra las columnas no saltan.
+                conFicha={modo === "anclado" && detailId != null && !queries.detailError}
                 onOpen={(index, id) => {
                   setCursor(index);
                   openDetail(id);

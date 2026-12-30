@@ -25,9 +25,11 @@ import { Muestra } from "@/components/console/dibujos";
 /**
  * Los pasos de `primary-ramp`, del más oscuro al más claro: la primera destaca
  * y las demás se aclaran con el puesto. El reparto se lee como «quién manda y
- * cuánto deja», no como una paleta; el nombre y la cuota van escritos.
+ * cuánto deja», no como una paleta; el nombre y la cuota van escritos. El
+ * segundo es 0.5 y no el 0.55 de la rampa: con ese, el texto de dentro baja de
+ * 4,5:1 en oscuro.
  */
-const PASOS = [0.9, 0.55, 0.55, 0.35, 0.35, 0.2];
+const PASOS = [0.9, 0.5, 0.5, 0.35, 0.35, 0.2];
 
 export function colorDePuesto(indice: number): string {
   return `hsl(var(--primary) / ${PASOS[Math.min(indice, PASOS.length - 1)]})`;

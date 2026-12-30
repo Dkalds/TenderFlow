@@ -63,7 +63,8 @@ export function DetalleBarra({
       </div>
       {/* `overflow-x-auto` y hijos `flex-none`: a 375 px el grupo no cabe y se
           desplaza él solo, no el documento. */}
-      <div className="flex max-w-full [scrollbar-width:none] items-center gap-2 overflow-x-auto max-md:-mx-4 max-md:max-w-none max-md:basis-[calc(100%+2rem)] max-md:px-4 [&::-webkit-scrollbar]:hidden [&>*]:flex-none">
+      {/* El relleno compensado con margen deja sitio al anillo del foco, que el desplazamiento recorta. */}
+      <div className="-my-1 flex [scrollbar-width:none] items-center gap-2 overflow-x-auto py-1 max-md:-mx-4 max-md:max-w-none max-md:basis-[calc(100%+2rem)] max-md:px-4 md:-mx-1 md:max-w-[calc(100%+0.5rem)] md:px-1 [&::-webkit-scrollbar]:hidden [&>*]:flex-none">
         {/* La «×» es decorativa: lo que el lector anuncia es la etiqueta más
             «quitar», y el tooltip lo dice al puntero y al foco. */}
         {cierreLabel && (

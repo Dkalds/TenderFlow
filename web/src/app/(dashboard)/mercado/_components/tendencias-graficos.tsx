@@ -121,7 +121,8 @@ export function TendenciasAcumulado({ data, isLoading }: { data: CumulativePoint
 export function TendenciasWaterfall({ data }: { data: WaterfallPoint[] }) {
   return (
     <Panel className="min-w-0">
-      <PanelTitle title="Cambio de un mes a otro" hint="Licitaciones: en verde sube, en gris baja" />
+      <PanelTitle title="Cambio de un mes a otro" className="mb-1" />
+      <p className="text-tf-meta text-muted-foreground mb-3">Licitaciones: en verde sube, en gris baja</p>
       <WaterfallChart data={data} height={260} aria-label="Variación mensual del número de licitaciones" />
     </Panel>
   );

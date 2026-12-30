@@ -42,7 +42,10 @@ vi.mock("@/hooks/use-etiquetas", () => ({
 vi.mock("@/hooks/use-pursuit-checklist", () => ({
   usePursuitChecklist: vi.fn(() => ({ data: h.checklist })),
 }));
-vi.mock("@/hooks/use-pursuit-kit", () => ({ usePursuitKit: vi.fn(() => ({ data: undefined })) }));
+vi.mock("@/hooks/use-pursuit-kit", () => ({
+  usePursuitKit: vi.fn(() => ({ data: undefined })),
+  useControlOferta: () => ({ consulta: { data: undefined, error: null }, guardar: {} }),
+}));
 vi.mock("@/lib/export", () => ({ triggerDownload: vi.fn() }));
 
 // Lo que se pinta de entrada: estático, doblado a lo mínimo.

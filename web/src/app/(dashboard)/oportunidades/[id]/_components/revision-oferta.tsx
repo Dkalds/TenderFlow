@@ -252,9 +252,25 @@ function Detalle({ pursuit }: { pursuit: Pursuit }) {
   );
 }
 
-type Plegable = { pursuit: Pursuit; abierta: boolean; onAlternar: (abierta: boolean) => void };
-
-function Fila({ pursuit, abierta, onAlternar, control }: Plegable & { control?: Control }) {
+/**
+ * Plegada en todas las fases: es un formulario largo que se rellena una vez. En
+ * preparación y presentada la propia fila dice cómo está la revisión, que es
+ * cuando importa; antes ni se pide.
+ */
+export function RevisionOferta({
+  pursuit,
+  abierta,
+  onAlternar,
+}: {
+  pursuit: Pursuit;
+  abierta: boolean;
+  onAlternar: (abierta: boolean) => void;
+}) {
+  const enCurso = pursuit.status === "preparing" || pursuit.status === "submitted";
+  // El mismo árbol en todas las fases: cambiar de fase no borra lo escrito.
+  const { consulta } = useControlOferta(pursuit.id, enCurso);
+  const control = enCurso ? consulta.data : undefined;
+  const sinComprobar = enCurso && !control && consulta.error != null;
   const bloqueos = control?.bloqueos ?? [];
   const pendientes = control?.avisos.length ?? 0;
   return (
@@ -268,9 +284,11 @@ function Fila({ pursuit, abierta, onAlternar, control }: Plegable & { control?: 
       abierta={abierta}
       onAlternar={onAlternar}
       aviso={
-        !abierta && bloqueos.length > 0 ? (
+        !abierta && (sinComprobar || bloqueos.length > 0) ? (
           <p className="text-destructive text-tf-meta px-4 pb-3 pl-10 font-medium md:pl-11">
-            {bloqueos.length === 1 ? "Un bloqueo" : `${bloqueos.length} bloqueos`}: {bloqueos.join(" · ")}
+            {sinComprobar
+              ? "No se pudo comprobar la revisión. Abre la fila para reintentar."
+              : `${bloqueos.length === 1 ? "Un bloqueo" : `${bloqueos.length} bloqueos`}: ${bloqueos.join(" · ")}`}
           </p>
         ) : null
       }
@@ -278,18 +296,4 @@ function Fila({ pursuit, abierta, onAlternar, control }: Plegable & { control?: 
       <Detalle key={pursuit.id} pursuit={pursuit} />
     </FilaPlegable>
   );
-}
-
-function FilaConEstado(props: Plegable) {
-  return <Fila {...props} control={useControlOferta(props.pursuit.id).consulta.data} />;
-}
-
-/**
- * Plegada en todas las fases: es un formulario largo que se rellena una vez. En
- * preparación y presentada la propia fila dice cómo está la revisión, que es
- * cuando importa; antes ni se pide.
- */
-export function RevisionOferta(props: Plegable) {
-  const enCurso = props.pursuit.status === "preparing" || props.pursuit.status === "submitted";
-  return enCurso ? <FilaConEstado {...props} /> : <Fila {...props} />;
 }

@@ -38,9 +38,12 @@ export function TendenciasHeatmap({
     <Panel className="min-w-0">
       <PanelTitle
         title="Por mes y estado"
-        hint="Publicadas cada mes, por su estado actual. Pulsa un mes o una celda para verlas."
+        className="mb-1"
         actions={!isLoading && hayDatos ? <LeyendaCalor max={heatmapData.maxVal} /> : undefined}
       />
+      <p className="text-tf-meta text-muted-foreground mb-3">
+        Publicadas cada mes, por su estado actual. Pulsa un mes o una celda para verlas.
+      </p>
       {isLoading ? (
         <PanelLoading height={300} />
       ) : hayDatos ? (
