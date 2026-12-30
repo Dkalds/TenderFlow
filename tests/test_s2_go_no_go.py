@@ -438,3 +438,138 @@ def test_fecha_de_plazo_lee_el_dia_o_nada(valor: object, esperada: date | None) 
     from services.go_no_go import fecha_de_plazo
 
     assert fecha_de_plazo(valor) == esperada
+
+
+# ── Solvencia técnica acumulada anual (art. 90.1.a LCSP) ────────────────────
+
+
+def test_solvencia_tecnica_suma_referencias_del_mismo_anio_en_tres_ultimos_anios() -> None:
+    """Art. 90.1.a LCSP: tres contratos de 200k en 2025 cubren un umbral de 500k."""
+    facts = {
+        "technical_solvency": [
+            {
+                "description": "Servicios similares por importe igual o superior a 500.000 EUR.",
+                "confidence": 0.9,
+                "evidence": [{"documento_id": 1, "page_number": 7, "quote": "500.000 EUR"}],
+            }
+        ]
+    }
+    capacidad = OrganizationCapabilities.model_validate(
+        {
+            "referencias": [
+                {"organo": "Ayuntamiento A", "anio": 2025, "importe_eur": 200_000},
+                {"organo": "Diputación B", "anio": 2025, "importe_eur": 200_000},
+                {"organo": "Consejería C", "anio": 2025, "importe_eur": 200_000},
+                {"organo": "Ministerio D", "anio": 2024, "importe_eur": 300_000},
+            ]
+        }
+    )
+    item = _item(facts, capacidad, "technical_solvency")
+    assert item.veredicto == "cumple"
+    assert "2025" in item.motivo and "600.000 €" in item.motivo
+    assert item.dato_organizacion and "3 contratos en 2025" in item.dato_organizacion
+
+
+def test_solvencia_tecnica_excluye_referencias_anteriores_a_tres_anios() -> None:
+    """Un contrato de hace seis años no acredita el acumulado de los últimos tres."""
+    facts = {
+        "technical_solvency": [
+            {
+                "description": "Servicios similares por importe igual o superior a 300.000 EUR.",
+                "confidence": 0.9,
+                "evidence": [{"documento_id": 1, "page_number": 7, "quote": "300.000 EUR"}],
+            }
+        ]
+    }
+    capacidad = OrganizationCapabilities.model_validate(
+        {"referencias": [{"organo": "SEPE", "anio": 2020, "importe_eur": 900_000}]}
+    )
+    item = _item(facts, capacidad, "technical_solvency")
+    assert item.veredicto == "no_cumple"
+    assert "últimos tres años" in item.motivo
+
+
+# ── Clasificación empresarial estructurada (art. 77.1.b LCSP) ───────────────
+
+
+def test_clasificacion_superior_cubre_categoria_inferior() -> None:
+    """Grupo V, Subgrupo 2, Categoría 5 cubre Categoría 3; Categoría 2 no."""
+    req = _requisito_cert("Clasificación empresarial Grupo V, Subgrupo 2, Categoría 3")
+    cumple = _item(
+        req,
+        _certificaciones(
+            {
+                "nombre": "V-2-5",
+                "tipo": "clasificacion_empresarial",
+                "vigente_hasta": "2028-01-01",
+            }
+        ),
+        "certifications",
+    )
+    assert cumple.veredicto == "cumple"
+
+    no_cumple = _item(
+        req,
+        _certificaciones(
+            {
+                "nombre": "Grupo V, Subgrupo 2, Categoría 2",
+                "tipo": "clasificacion_empresarial",
+                "vigente_hasta": "2028-01-01",
+            }
+        ),
+        "certifications",
+    )
+    assert no_cumple.veredicto == "no_cumple"
+    assert "Categoría 2" in no_cumple.motivo and "Categoría 3" in no_cumple.motivo
+
+
+def test_clasificacion_vigente_acredita_solvencia_oficial_art_77() -> None:
+    """Una clasificación oficial declarada y vigente acredita solvencia económica y técnica."""
+    from shared.dto import CondicionesAmbito, CondicionesOficiales, RequisitoSolvenciaOficial
+
+    oficiales = CondicionesOficiales(
+        licitacion_id="EXP-CLAS-OF",
+        url_publicacion="https://contrataciondelestado.es/exp",
+        actualizado="2026-10-12T10:00:00Z",
+        ambitos=[
+            CondicionesAmbito(
+                solvencia=[
+                    RequisitoSolvenciaOficial(
+                        orden=1, clase="economica", tipo_codigo="5", umbral_importe=2_000_000
+                    ),
+                    RequisitoSolvenciaOficial(
+                        orden=2, clase="tecnica", descripcion="Contratos similares por 1.000.000 €"
+                    ),
+                    RequisitoSolvenciaOficial(
+                        orden=3,
+                        clase="clasificacion",
+                        tipo_codigo="V2",
+                        descripcion="Grupo V, Subgrupo 2, Categoría 4",
+                    ),
+                ]
+            )
+        ],
+    )
+    capacidad = OrganizationCapabilities.model_validate(
+        {
+            "certificaciones": [
+                {
+                    "nombre": "Grupo V, Subgrupo 2, Categoría 5",
+                    "tipo": "clasificacion_empresarial",
+                    "vigente_hasta": "2028-12-31",
+                }
+            ]
+        }
+    )
+    checklist = evaluate(
+        licitacion_id="EXP-CLAS-OF",
+        organization_id=3,
+        record=None,
+        capabilities=capacidad,
+        hoy=date(2026, 11, 2),
+        oficiales=oficiales,
+    )
+    econ = next(f for f in checklist.familias if f.familia == "economic_solvency")
+    tec = next(f for f in checklist.familias if f.familia == "technical_solvency")
+    assert econ.veredicto == "cumple" and "art. 77.1.b" in econ.items[0].motivo
+    assert tec.veredicto == "cumple" and "art. 77.1.b" in tec.items[0].motivo

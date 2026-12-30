@@ -72,6 +72,7 @@ CAMPOS_CLAVE: dict[str, tuple[str, ...]] = {
     "required_documents": ("name",),
     "rate_cards": ("role", "max_rate_eur_hour"),
     "budget_breakdown": ("category", "amount_eur"),
+    "subrogation": ("obligatoria", "num_personas", "coste_anual_eur"),
 }
 
 

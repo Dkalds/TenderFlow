@@ -669,3 +669,20 @@ class TestTildeProbable:
 
     def test_con_operadores_manda_la_expresion(self) -> None:
         assert _i('"instalacion electrica" -baja').texto_acentuado is None
+
+
+class TestVariantesCatalanYSinonimosTI:
+    def test_une_plurales_anglicismos_y_catalan(self) -> None:
+        from db.terminos_busqueda import casa_con_todos_sql, terminos_de, variantes_de
+
+        assert "firewalls" in variantes_de("firewall")
+        assert "firewall" in variantes_de("firewalls")
+        assert "programari" in variantes_de("software")
+        assert "centro de operaciones de seguridad" in variantes_de("SOC")
+        assert "centro de proceso de datos" in variantes_de("CPD")
+        assert "llicències" in variantes_de("licencias")
+
+        sql, params = casa_con_todos_sql("l", terminos_de("firewall"))
+        assert "firewalls" in params
+        assert "tallafocs" in params
+        assert "plainto_tsquery('spanish', %s)" in sql

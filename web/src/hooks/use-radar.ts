@@ -62,16 +62,17 @@ function refrescarTriaje(qc: QueryClient) {
  * el corte. El backend los excluye antes de ordenar y el hueco lo ocupa la
  * señal siguiente.
  */
-export function useRadar(tecnologia: string | null = null) {
+export function useRadar(tecnologia: string | null = null, soloElegibles = false) {
   const organizationId = useActiveOrganizationId();
   const scoring = useQuery({
-    queryKey: radarKeys.scopedScoring(organizationId, tecnologia),
+    queryKey: radarKeys.scopedScoring(organizationId, tecnologia, soloElegibles),
     queryFn: ({ signal }) =>
       apiGet("/api/v1/analytics/scoring", {
         params: {
           query: {
             limit: 24,
             exclude_dismissed: true,
+            solo_elegibles: soloElegibles || undefined,
             // `null`/`""` no llegan a la URL: sin tecnología seleccionada el
             // ranking es el global, no el de la tecnología vacía.
             tecnologia: tecnologia || undefined,

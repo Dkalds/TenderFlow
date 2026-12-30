@@ -15,6 +15,7 @@ import { useMetaFilters } from "@/hooks/use-meta-filters";
 import type { Schemas } from "@/lib/api-types";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { diaISO, formatFechaExpediente } from "@/lib/utils";
+import { ImportarEmpresaBanda } from "./importar-empresa-banda";
 
 const CAMPOS = ["tecnologia", "ccaa", "organo", "cpv", "q"] as const;
 type Criterios = Partial<Record<(typeof CAMPOS)[number], string>>;
@@ -204,6 +205,7 @@ function DesdeEmpresa({ empresa }: { empresa: EmpresaRow }) {
       ) : !items?.length ? (
         <p role="status">No hay adjudicaciones disponibles. Elige los criterios a mano.</p>
       ) : null}
+      <ImportarEmpresaBanda empresa={empresa} historial={items ?? []} />
       <CriteriosBusqueda historial={items} />
     </>
   );

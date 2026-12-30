@@ -229,6 +229,110 @@ def forma_acentuada(termino: str) -> str | None:
     return None
 
 
+# ── Equivalencias controladas (catalán ↔ castellano y siglas/sinónimos TI) ──
+#
+# El índice ``search_vector`` usa el diccionario español de Postgres, mientras
+# que ~64 % del corpus procede de la PSCP (catalán) y el dominio TI mezcla
+# anglicismos y siglas cuyo plural no lematiza en español («firewall»/«firewalls»,
+# «SOC» ↔ «centro de operaciones de seguridad», «CPD», «wifi»). Expandir a
+# nivel de consulta es determinista, auditable y no requiere reindexar ni
+# vectores. Cada grupo es simétrico: escribir cualquiera de sus formas añade las
+# demás como alternativas OR dentro del mismo término.
+
+_GRUPOS_EQUIVALENCIA: tuple[tuple[str, ...], ...] = (
+    # Anglicismos TI cuyo plural no comparte raíz en el diccionario español
+    ("firewall", "firewalls", "cortafuegos", "tallafocs"),
+    ("switch", "switches", "conmutador", "conmutadores"),
+    ("router", "routers", "enrutador", "enrutadores"),
+    ("backup", "backups", "copia de seguridad", "copias de seguridad", "còpia de seguretat"),
+    ("cloud", "nube", "núvol"),
+    ("wifi", "wi-fi", "inalambrica", "inalámbrica", "wireless", "sense fil"),
+    # Siglas y términos de oficio TI
+    ("soc", "centro de operaciones de seguridad", "centre d'operacions de seguretat"),
+    (
+        "cpd",
+        "centro de proceso de datos",
+        "centro de procesos de datos",
+        "centro de procesamiento de datos",
+        "centre de processament de dades",
+    ),
+    ("helpdesk", "cau", "centro de atencion a usuarios", "mesa de servicio"),
+    ("pentesting", "pentest", "pruebas de intrusion", "validacion automatizada de seguridad"),
+    ("videovigilancia", "videovigilància", "cctv"),
+    ("software", "programari", "programa informatico", "programa informàtic"),
+    ("programa", "programari", "software"),
+    ("hardware", "maquinari"),
+    # Contratación pública y TI: castellano ↔ catalán (PSCP)
+    ("licencia", "licencias", "llicencia", "llicència", "llicencies", "llicències"),
+    ("mantenimiento", "manteniment"),
+    ("suministro", "subministrament"),
+    ("servicio", "servicios", "servei", "serveis"),
+    ("soporte", "suport"),
+    ("gestion", "gestión", "gestio", "gestió"),
+    ("seguridad", "seguretat"),
+    ("ciberseguridad", "ciberseguretat"),
+    ("desarrollo", "desenvolupament"),
+    ("implantacion", "implantación", "implantacio", "implantació"),
+    ("actualizacion", "actualización", "actualitzacio", "actualització"),
+    ("renovacion", "renovación", "renovacio", "renovació"),
+    ("fiscalizacion", "fiscalización", "fiscalitzacio", "fiscalització"),
+    ("accesibilidad", "accessibilitat"),
+    ("atencion", "atención", "atencio", "atenció"),
+    ("telefonica", "telefónica", "telefonica", "telefònica"),
+    ("tramite", "trámite", "tramites", "trámites", "tramit", "tràmit", "tramits", "tràmits"),
+    (
+        "electronico",
+        "electrónico",
+        "electronicos",
+        "electrónicos",
+        "electronic",
+        "electrònic",
+        "electronics",
+        "electrònics",
+    ),
+    ("horario", "horari"),
+    ("policial", "policia"),
+    ("red", "redes", "xarxa", "xarxes"),
+    ("datos", "dades"),
+    ("usuario", "usuarios", "usuari", "usuaris"),
+    ("servidor", "servidores", "servidors"),
+    ("virtualizacion", "virtualización", "virtualitzacio", "virtualització"),
+    ("contratacion", "contratación", "contractacio", "contractació"),
+    (
+        "informatica",
+        "informática",
+        "informatico",
+        "informático",
+        "informatic",
+        "informàtic",
+        "informàtica",
+    ),
+)
+
+_EQUIVALENCIAS_POR_CLAVE: dict[str, tuple[str, ...]] = {}
+for _grupo in _GRUPOS_EQUIVALENCIA:
+    for _forma in _grupo:
+        _clave = plegar(_forma)
+        if " " in _clave:
+            # Solo disparamos desde términos simples (un token); las frases
+            # multi-palabra del grupo son destino, no disparador de un token.
+            continue
+        _existentes = list(_EQUIVALENCIAS_POR_CLAVE.get(_clave, ()))
+        for _otra in _grupo:
+            if plegar(_otra) != _clave and _otra not in _existentes:
+                _existentes.append(_otra)
+        _EQUIVALENCIAS_POR_CLAVE[_clave] = tuple(_existentes)
+
+
+def variantes_de(termino: str) -> tuple[str, ...]:
+    """Formas equivalentes de ``termino`` (catalán, plurales TI y siglas).
+
+    No incluye el propio ``termino`` ni ``forma_acentuada(termino)`` cuando ya
+    se evalúa aparte; devuelve solo alternativas adicionales sin duplicados.
+    """
+    return _EQUIVALENCIAS_POR_CLAVE.get(plegar(termino), ())
+
+
 # ── La frase, en términos ────────────────────────────────────────────────────
 
 
@@ -332,6 +436,9 @@ def casa_con_todos_sql(alias: str, terminos: Terminos) -> tuple[str, list[object
         if acentuada := forma_acentuada(termino):
             opciones.append(f"{vector} @@ plainto_tsquery('spanish', %s)")
             params.append(acentuada)
+        for variante in variantes_de(termino):
+            opciones.append(f"{vector} @@ plainto_tsquery('spanish', %s)")
+            params.append(variante)
         if patron := patron_de_organo(termino):
             opciones.append(f"({plegado} LIKE %s AND {plegado} ~ %s)")
             params += patron

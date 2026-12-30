@@ -11,6 +11,7 @@ import { useUpdatePursuit, type Pursuit } from "@/hooks/use-pursuits";
 import { toast } from "@/lib/toast";
 import { cn, formatCompactCurrency, formatDate } from "@/lib/utils";
 import { importeDeOportunidad } from "./ficha-datos";
+import { CompartirComite } from "./compartir-comite";
 import { BloqueCompetencia, BloquePrecio, BloqueRequisitos } from "./presentacion-bloques";
 
 /** Las fases en que la API admite tomar la decisión (ver `decision-comite.tsx`). */
@@ -53,9 +54,12 @@ export function PresentacionComite({
         className="bg-background top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col overflow-y-auto rounded-none border-0"
       >
         <header className="px-5 pt-8 sm:px-10 lg:px-14 lg:pt-12">
-          <DialogDescription className="text-tf-lede pr-8 font-normal">
-            {[pursuit.tender_organo, pursuit.licitacion_id, alcance].filter(Boolean).join(" · ")}
-          </DialogDescription>
+          <div className="flex flex-wrap items-start justify-between gap-3 pr-8">
+            <DialogDescription className="text-tf-lede font-normal">
+              {[pursuit.tender_organo, pursuit.licitacion_id, alcance].filter(Boolean).join(" · ")}
+            </DialogDescription>
+            <CompartirComite pursuitId={pursuit.id} />
+          </div>
           <DialogTitle className="font-display text-tf-title lg:text-tf-hero mt-2 max-w-[40ch] text-balance">
             {pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`}
           </DialogTitle>

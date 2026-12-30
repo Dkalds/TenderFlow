@@ -738,6 +738,48 @@ def test_el_conector_persiste_lo_de_cpv_ti_como_en_placsp() -> None:
     assert conector.contadores_de_descarte()["pscp_sin_senal_tecnologica"] == 0
 
 
+def test_pscp_guarda_lote_en_adjudicaciones_y_acumula_varios_lotes() -> None:
+    """Cada fila de lote de la PSCP conserva su ``lote_numero_raw`` y no pisa
+    las adjudicaciones de los demás lotes del mismo expediente."""
+    from scraper.connectors.base import ConnectorRunResult, _LoteDeIngesta
+
+    conector = _conector()
+    p1 = conector.parse(
+        _aviso(
+            codi_expedient="EXP-ML-1",
+            numero_lot="Lot 1",
+            denominacio="Lote 1 SAP",
+            denominacio_adjudicatari="Empresa A S.L.",
+            identificacio_adjudicatari="B11111111",
+            import_adjudicacio_sense="50000",
+        )
+    )
+    p2 = conector.parse(
+        _aviso(
+            codi_expedient="EXP-ML-1",
+            numero_lot="Lote 2",
+            objecte_contracte="Lote 2 Oracle",
+            denominacio="Lote 2 Oracle",
+            denominacio_adjudicatari="Empresa B S.L.",
+            identificacio_adjudicatari="B22222222",
+            import_adjudicacio_sense="80000",
+        )
+    )
+    assert p1 is not None and p2 is not None
+    assert p1.acumular_lotes is True
+    assert p1.adjudicaciones[0].lote_numero_raw == "1"
+    assert p2.adjudicaciones[0].lote_numero_raw == "2"
+
+    lote_pendiente = _LoteDeIngesta(
+        conector, ConnectorRunResult(source_id="pscp"), advances_incrementally=True
+    )
+    lote_pendiente.anadir(p1)
+    lote_pendiente.anadir(p2)
+    lic_id = p1.licitacion.id_externo
+    assert {lote.numero for lote in lote_pendiente.lotes_por_lic[lic_id]} == {"1", "2"}
+    assert {a.lote_numero_raw for a in lote_pendiente.adj_por_lic[lic_id]} == {"1", "2"}
+
+
 def test_cada_keyword_ambigua_existe_en_la_semilla() -> None:
     """Una keyword renombrada en el diccionario dejaría aquí una entrada muerta."""
     from config.keywords import TECHNOLOGY_KEYWORDS

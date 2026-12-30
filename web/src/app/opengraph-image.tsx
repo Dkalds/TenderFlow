@@ -59,7 +59,7 @@ export default function Image() {
             width: 76,
             height: 76,
             borderRadius: 20,
-            backgroundColor: MARCA_HEX.naranja,
+            backgroundColor: MARCA_HEX.brand,
             marginRight: 24,
           }}
         >
@@ -69,7 +69,7 @@ export default function Image() {
             height={44}
             viewBox={TF_MARK_VIEWBOX}
             fill="none"
-            stroke={MARCA_HEX.tinta}
+            stroke={MARCA_HEX.brandInk}
             strokeWidth={TF_MARK_STROKE}
             strokeLinecap="round"
             strokeLinejoin="round"

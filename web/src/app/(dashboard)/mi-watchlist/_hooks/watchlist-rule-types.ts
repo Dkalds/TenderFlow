@@ -60,6 +60,13 @@ export interface RuleBody extends RuleCriteriosS4 {
   ccaa: string | null;
   frequency: Frequency;
   active: boolean;
+  ccaas?: string[];
+  provincias?: string[];
+  cpvs?: string[];
+  tecnologias?: string[];
+  excluir_organos?: string[];
+  excluir_cpvs?: string[];
+  webhook_id?: number | null;
 }
 
 /**

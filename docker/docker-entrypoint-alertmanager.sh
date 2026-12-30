@@ -14,12 +14,27 @@ set -eu
 : "${ALERT_SMTP_USER:=}"
 : "${ALERT_SMTP_PASSWORD:=}"
 : "${ALERT_EMAIL_TO:=}"
+if [ -z "$ALERT_EMAIL_TO" ] || [ -z "$ALERT_SMTP_USER" ] || [ -z "$ALERT_SMTP_PASSWORD" ]; then
+    # Ruidoso a propósito: un Alertmanager arrancado sin credenciales es
+    # exactamente el fallo silencioso que este servicio existe para terminar.
+    echo "ALERTMANAGER: faltan ALERT_EMAIL_TO/ALERT_SMTP_USER/ALERT_SMTP_PASSWORD." >&2
+    echo "ALERTMANAGER: las alertas se agruparán y enrutarán, pero el envío de email fallará." >&2
+fi
+
+# Alertmanager no arranca con el remitente o el destinatario vacíos, y con él se
+# perdería también el webhook: un valor de relleno deja caer solo el email.
+: "${ALERT_SMTP_USER:=sin-configurar@example.invalid}"
+: "${ALERT_EMAIL_TO:=sin-configurar@example.invalid}"
 # El webhook es opcional por diseño (segundo canal). Vacío, se apunta a un
 # destino local inexistente: Alertmanager registra el fallo de entrega de ESE
 # receptor y sigue sirviendo el de email. Dejar la URL literalmente vacía haría
 # fallar la validación de la configuración al arrancar, y un canal opcional que
 # impide arrancar deja sin el canal obligatorio.
 : "${ALERTMANAGER_WEBHOOK_URL:=http://127.0.0.1:9099/alertmanager-webhook-no-configurado}"
+
+# `envsubst` lee el entorno, no las variables del shell: sin exportarlos, los
+# valores por defecto de arriba llegarían vacíos a la configuración.
+export ALERT_SMTP_HOST ALERT_SMTP_PORT ALERT_SMTP_USER ALERT_SMTP_PASSWORD ALERT_EMAIL_TO ALERTMANAGER_WEBHOOK_URL
 
 PLANTILLA=/etc/alertmanager/alertmanager.tmpl.yml
 RENDERIZADA=/etc/alertmanager/rendered/alertmanager.yml
@@ -30,13 +45,6 @@ RENDERIZADA=/etc/alertmanager/rendered/alertmanager.yml
 # vaciaría cualquier `${}` que Alertmanager espere recibir literal.
 envsubst '${ALERT_SMTP_HOST} ${ALERT_SMTP_PORT} ${ALERT_SMTP_USER} ${ALERT_SMTP_PASSWORD} ${ALERT_EMAIL_TO} ${ALERTMANAGER_WEBHOOK_URL}' \
     < "$PLANTILLA" > "$RENDERIZADA"
-
-if [ -z "$ALERT_EMAIL_TO" ] || [ -z "$ALERT_SMTP_USER" ] || [ -z "$ALERT_SMTP_PASSWORD" ]; then
-    # Ruidoso a propósito: un Alertmanager arrancado sin credenciales es
-    # exactamente el fallo silencioso que este servicio existe para terminar.
-    echo "ALERTMANAGER: faltan ALERT_EMAIL_TO/ALERT_SMTP_USER/ALERT_SMTP_PASSWORD." >&2
-    echo "ALERTMANAGER: las alertas se agruparán y enrutarán, pero el envío de email fallará." >&2
-fi
 
 # `exec` para que Alertmanager sea PID 1 y reciba SIGTERM en el redeploy.
 exec /bin/alertmanager \
