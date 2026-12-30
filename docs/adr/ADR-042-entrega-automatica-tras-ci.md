@@ -36,7 +36,11 @@ tags: [adr]
 - **Revisión (2026-12-30, tercera):** una entrega que ya migró despliega aunque
   `master` haya avanzado, y el servidor MCP se comprueba como la API. Cambia «Lo
   que decide una persona manda» y «Cuándo no se vuelve atrás».
-- **Revisión (2026-12-30, cuarta):** «Dependencias» la sustituye
+- **Revisión (2026-12-30, cuarta):** los PR que abre una sesión de Claude Code llevan el
+  automerge de GitHub (`.claude/hooks/posttooluse_pr_automerge.py`). El ruleset de
+  `master` exige ya todos los checks y estar al día, así que el motivo de descartarlo
+  no se aplica a ellos. Renovate sigue fusionando lo suyo con sus reglas.
+- **Revisión (2026-12-30, quinta):** «Dependencias» la sustituye
   [ADR-047](ADR-047-ampliar-contraer-y-ensayar.md): las mayores, lo que carga modelos,
   credenciales y la capa de BD también se podrán fusionar solos, con más antigüedad; hoy
   «Reglas del PR» impide que Renovate fusione nada. Cada
