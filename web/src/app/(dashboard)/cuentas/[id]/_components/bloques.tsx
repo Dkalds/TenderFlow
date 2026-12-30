@@ -51,7 +51,14 @@ function importeConBase(importe: number | null | undefined, tipo: string | null 
   return `${formatCurrency(importe)}${base}`;
 }
 
-export function BloquePublicaciones({ bloque }: { bloque: FichaCuenta["publicaciones"] }) {
+export function BloquePublicaciones({
+  bloque,
+  conOrgano,
+}: {
+  bloque: FichaCuenta["publicaciones"];
+  /** La cuenta tiene varios órganos: cada fila dice de cuál es. */
+  conOrgano: boolean;
+}) {
   const items = bloque.items ?? [];
   return (
     <Panel>
@@ -77,7 +84,7 @@ export function BloquePublicaciones({ bloque }: { bloque: FichaCuenta["publicaci
                 )}
               </div>
               <p className="text-tf-meta text-muted-foreground mt-0.5 flex flex-wrap gap-x-3">
-                {publicacion.organo && <span>{publicacion.organo}</span>}
+                {conOrgano && publicacion.organo && <span>{publicacion.organo}</span>}
                 {importeConBase(publicacion.importe, publicacion.importe_tipo) && (
                   <span className="text-foreground">
                     {importeConBase(publicacion.importe, publicacion.importe_tipo)}
@@ -95,7 +102,7 @@ export function BloquePublicaciones({ bloque }: { bloque: FichaCuenta["publicaci
   );
 }
 
-export function BloqueVencimientos({ bloque }: { bloque: FichaCuenta["vencimientos"] }) {
+export function BloqueVencimientos({ bloque, conOrgano }: { bloque: FichaCuenta["vencimientos"]; conOrgano: boolean }) {
   const items = bloque.items ?? [];
   return (
     <Panel>
@@ -132,7 +139,7 @@ export function BloqueVencimientos({ bloque }: { bloque: FichaCuenta["vencimient
                 {contrato.importe_adjudicado != null && (
                   <span>{formatCurrency(contrato.importe_adjudicado)} adjudicados</span>
                 )}
-                {contrato.organo && <span>{contrato.organo}</span>}
+                {conOrgano && contrato.organo && <span>{contrato.organo}</span>}
               </p>
             </li>
           ))}
