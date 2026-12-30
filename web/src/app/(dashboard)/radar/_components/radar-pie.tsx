@@ -3,6 +3,7 @@
 import { EnlaceIr } from "@/components/console/panel";
 import { Kbd } from "@/components/ui/kbd";
 import { useWithFilters } from "@/lib/filters";
+import { formatNumber } from "@/lib/utils";
 
 const SHORTCUTS = [
   { key: "J K", label: "navegar" },
@@ -12,8 +13,22 @@ const SHORTCUTS = [
 ];
 
 /** Pie de la consola: qué se está viendo y con qué teclas se recorre. */
-export function RadarPie({ statusLine, ranking = true }: { statusLine: string; ranking?: boolean }) {
+export function RadarPie({
+  statusLine,
+  ranking = true,
+  alertas,
+}: {
+  statusLine: string;
+  ranking?: boolean;
+  /** Con «De mis alertas»: cuántas hay y cuántas de ellas han llegado. */
+  alertas?: { total: number; cargadas: number };
+}) {
   const withFilters = useWithFilters();
+  const alcance = !alertas
+    ? "hasta 24 abiertas, las mejor puntuadas"
+    : alertas.total > alertas.cargadas
+      ? `las ${formatNumber(alertas.cargadas)} mejores de ${formatNumber(alertas.total)}`
+      : "todas las de tus alertas";
   return (
     <div className="border-divider bg-card text-tf-micro text-muted-foreground flex h-[34px] min-w-0 flex-none items-center gap-3 border-t px-3 md:px-3.5">
       <span className="tf-tnum truncate">{statusLine}</span>
@@ -22,7 +37,7 @@ export function RadarPie({ statusLine, ranking = true }: { statusLine: string; r
           era falso. En Próximas no aplica: es otra bandeja, sin score. */}
       {ranking && (
         <>
-          <span className="hidden min-w-0 truncate lg:inline">· hasta 24 abiertas, las mejor puntuadas</span>
+          <span className="hidden min-w-0 truncate lg:inline">· {alcance}</span>
           <EnlaceIr
             href={withFilters("/detalle")}
             className="text-tf-micro hidden flex-none whitespace-nowrap lg:inline-flex"

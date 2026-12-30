@@ -329,6 +329,14 @@ def scoring(
             "por encima de la facturación declarada)."
         ),
     ),
+    de_mis_alertas: bool = Query(
+        default=False,
+        description=(
+            "Solo lo abierto y en plazo que casa con las reglas de alerta activas del "
+            "usuario o compartidas con su organizacion y aun no tiene oportunidad en ella, "
+            "este o no en su ambito de mercado. Se ignora en modo ids."
+        ),
+    ),
     _user: Principal = Depends(require_organization()),
 ) -> ScoringResult:
     """Opportunity scoring — ranked by commercial potential, or page-aligned by ids.
@@ -349,6 +357,7 @@ def scoring(
         ids=id_list,
         exclude_dismissed=exclude_dismissed,
         solo_elegibles=solo_elegibles,
+        de_mis_alertas=de_mis_alertas,
     )
     # Hasta 16 lecturas seguidas: en una conexión son un viaje cada una y no tres.
     with lecturas_agrupadas():

@@ -85,8 +85,14 @@ def test_la_campana_de_la_regla_lleva_una_fila_por_licitacion_y_su_rule_id(
     assert kw["rule_id"] == 5
     assert kw["user_id"] == 9
     assert kw["organization_id"] == 7
-    assert kw["title"] == "2 licitacion(es) nueva(s) para «SAP»"
+    assert kw["title"] == "2 licitaciones nuevas para «SAP»"
     assert kw["filas"] == [("L1", "T L1 | Órgano"), ("L2", "T L2 | Órgano")]
+
+
+def test_el_titulo_de_una_sola_coincidencia_va_en_singular() -> None:
+    assert event_dispatch._titulo_de_regla({"keyword": "SAP"}, 1) == (
+        "1 licitación nueva para «SAP»"
+    )
 
 
 def test_el_equipo_solo_recibe_eventos_compartidos_y_de_su_organizacion(

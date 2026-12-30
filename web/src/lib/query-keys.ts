@@ -224,10 +224,20 @@ export const analyticsKeys = {
 export const radarKeys = {
   all: ["radar"] as const,
   scoring: ["radar", "scoring"] as const,
-  scopedScoring: (organizationId: OrganizacionDeClave, tecnologia: string | null, soloElegibles = false) =>
-    soloElegibles
-      ? (["radar", "scoring", organizationId, tecnologia, "elegibles"] as const)
-      : (["radar", "scoring", organizationId, tecnologia] as const),
+  scopedScoring: (
+    organizationId: OrganizacionDeClave,
+    tecnologia: string | null,
+    soloElegibles = false,
+    deMisAlertas = false,
+  ) =>
+    [
+      "radar",
+      "scoring",
+      organizationId,
+      tecnologia,
+      ...(soloElegibles ? ["elegibles"] : []),
+      ...(deMisAlertas ? ["alertas"] : []),
+    ] as const,
   porIds: (
     segmento: "dismissed-tenders" | "followed-tenders",
     organizationId: OrganizacionDeClave,

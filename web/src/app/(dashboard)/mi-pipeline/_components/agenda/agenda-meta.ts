@@ -257,7 +257,7 @@ export const DIAS_POSPONER = 7;
  */
 const SHORTCUTS: { key: string; label: string; aplica?: (item: PipelineAgendaItem) => boolean }[] = [
   { key: "J K", label: "navegar" },
-  { key: "S", label: "seguir", aplica: (item) => item.kind === "senal" || item.kind === "renovacion" },
+  { key: "S", label: "abrir oportunidad", aplica: (item) => item.kind === "senal" || item.kind === "renovacion" },
   { key: "X", label: "descartar", aplica: (item) => item.kind === "senal" },
   {
     key: "C",

@@ -123,10 +123,10 @@ describe("TriajeResumen", () => {
     });
   });
 
-  it("«No encaja» descarta la señal con su puntuación, cierra la franja y deja deshacer", async () => {
+  it("«Descartar» descarta la señal con su puntuación, cierra la franja y deja deshacer", async () => {
     const onCerrar = montar("descartar");
     await conPuntuacion();
-    fireEvent.click(screen.getByRole("button", { name: "No encaja" }));
+    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
     expect(dismissMutate).toHaveBeenCalledTimes(1);
     const [descarte, opciones] = dismissMutate.mock.calls[0] as [unknown, { onSuccess: () => void }];
     expect(descarte).toEqual({ idExterno: "EXP-1", score: 81, banda: "Caliente", desglose: DESGLOSE });

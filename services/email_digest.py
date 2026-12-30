@@ -457,7 +457,7 @@ ORIGEN_RESUMEN = "resumen"
 def enlaces_de_triaje(
     licitacion: Mapping[str, object], base_url: str | None
 ) -> tuple[str, str] | None:
-    """``(me_interesa, no_encaja)``: la ficha de la consola con la intención puesta.
+    """``(abrir_oportunidad, descartar)``: la ficha de la consola con la intención puesta.
 
     Los enlaces **no actúan solos**: abren la ficha, que pide confirmar con un
     botón. Un enlace de correo que creara la oportunidad al pulsarse la crearía
@@ -621,6 +621,13 @@ def render_digest(
         texto.append("")
 
     if base_url:
+        if any(not b.es_aviso for b in bloques):
+            radar = f"{base_url}/radar?alertas=1"
+            texto.append(f"Revisarlas en el Radar: {radar}")
+            partes_html.append(
+                f'<p><a href="{html.escape(radar, quote=True)}" '
+                f'style="{ESTILO_ENLACE}">Revisarlas en el Radar</a></p>'
+            )
         texto.append(f"Mi Watchlist: {base_url}/mi-watchlist")
         partes_html.append(
             f'<p><a href="{html.escape(base_url, quote=True)}/mi-watchlist" '
@@ -662,7 +669,7 @@ class _Tarjeta:
     enlace: str | None
     aviso: str
     pliego: list[str]
-    #: ``(me_interesa, no_encaja)`` o ``None`` (ver :func:`enlaces_de_triaje`).
+    #: ``(abrir_oportunidad, descartar)`` o ``None`` (ver :func:`enlaces_de_triaje`).
     triaje: tuple[str, str] | None = None
     #: ``False`` en un aviso sin expediente (un documento que caduca): sin la
     #: línea de órgano, importe y plazo, que saldría «no publicado» y vacía.
@@ -708,8 +715,8 @@ def _tarjeta_texto(t: _Tarjeta) -> list[str]:
     if t.enlace:
         lineas.append(f"  Ficha: {t.enlace}")
     if t.triaje:
-        lineas.append(f"  Me interesa: {t.triaje[0]}")
-        lineas.append(f"  No encaja: {t.triaje[1]}")
+        lineas.append(f"  Abrir oportunidad: {t.triaje[0]}")
+        lineas.append(f"  Descartar: {t.triaje[1]}")
     return lineas
 
 
@@ -728,8 +735,8 @@ def _tarjeta_html(t: _Tarjeta) -> str:
         if t.triaje:
             interesa, descartar = (html.escape(url, quote=True) for url in t.triaje)
             enlace_html += (
-                f' · <a href="{interesa}" style="{ESTILO_ENLACE}">Me interesa</a>'
-                f' · <a href="{descartar}" style="color:{SECUNDARIO}">No encaja</a>'
+                f' · <a href="{interesa}" style="{ESTILO_ENLACE}">Abrir oportunidad</a>'
+                f' · <a href="{descartar}" style="color:{SECUNDARIO}">Descartar</a>'
             )
         enlace_html += "</div>"
     pliego_html = ""

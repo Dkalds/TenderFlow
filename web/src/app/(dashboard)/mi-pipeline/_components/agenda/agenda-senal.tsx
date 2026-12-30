@@ -51,10 +51,10 @@ export function AgendaSenal({
           onClick={onSeguir}
           className="border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary flex-1"
         >
-          Seguir
+          Abrir oportunidad
         </Button>
         <Button type="button" variant="outline" size="sm" onClick={onPosponer} className="text-muted-foreground">
-          Posponer {DIAS_POSPONER} d
+          Posponer {DIAS_POSPONER} días
         </Button>
         <Button
           type="button"

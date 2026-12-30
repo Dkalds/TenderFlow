@@ -23,6 +23,7 @@ import { nuevaRegla } from "@/lib/forms/esquemas";
 import { importeDeTexto, rangoDelDerecho } from "@/lib/forms/valores";
 import { apiMutate } from "@/lib/api-client";
 import { primeraVez, registrarEvento } from "@/lib/analytics";
+import { refrescarReglas } from "@/hooks/use-avisos";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { watchlistKeys } from "@/lib/query-keys";
 import { conOrganizacion } from "@/lib/utils";
@@ -172,7 +173,7 @@ export function useMiWatchlist(): MiWatchlistState {
   const delPrefill = useCriteriosDelPrefill(prefilled, catalogos.provincia, ccaa);
 
   /* ---- Mutations ---- */
-  const invalidate = () => qc.invalidateQueries({ queryKey: watchlistKeys.rules });
+  const invalidate = () => refrescarReglas(qc);
 
   const createMut = useMutation({
     meta: { errorTitle: "No se pudo crear la regla" },

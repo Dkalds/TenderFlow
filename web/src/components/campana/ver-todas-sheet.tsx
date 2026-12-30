@@ -15,6 +15,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useQueryClient } from "@tanstack/react-query";
 import { PanelEmpty, PanelError, Segmented } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -25,7 +26,10 @@ import {
   type Aviso,
   AVISOS_POR_PAGINA,
   destinoDeAviso,
+  detalleDeAviso,
   type EstadoLectura,
+  idsDeAviso,
+  refrescarRadarDeAviso,
   useAvisos,
   useMarcarLeidos,
 } from "@/hooks/use-avisos";
@@ -66,6 +70,7 @@ export function VerTodasSheet({
     enabled: open,
   });
   const marcar = useMarcarLeidos(organizationId);
+  const queryClient = useQueryClient();
 
   const datos = consulta.data;
   const total = datos?.total ?? 0;
@@ -117,7 +122,8 @@ export function VerTodasSheet({
                   key={aviso.id}
                   aviso={aviso}
                   onAbrir={() => {
-                    if (!aviso.read) marcar.mutate({ ids: [aviso.id] });
+                    refrescarRadarDeAviso(queryClient, aviso);
+                    if (!aviso.read) marcar.mutate({ ids: idsDeAviso(aviso) });
                   }}
                   onNavegar={() => onOpenChange(false)}
                   onSilenciarRegla={onSilenciarRegla}
@@ -171,6 +177,7 @@ function FilaAviso({
 }) {
   const destino = destinoDeAviso(aviso);
   const titulo = aviso.title ?? aviso.type;
+  const detalle = detalleDeAviso(aviso);
   return (
     <li className="space-y-1 py-2.5">
       <div className="flex items-start gap-2">
@@ -194,7 +201,7 @@ function FilaAviso({
             <p className="text-tf-body text-foreground font-medium">{titulo}</p>
           )}
           {!aviso.read && <span className="sr-only">{" (sin leer)"}</span>}
-          {aviso.body && <p className="text-tf-meta text-muted-foreground line-clamp-2">{aviso.body}</p>}
+          {detalle && <p className="text-tf-meta text-muted-foreground line-clamp-2">{detalle}</p>}
           <p className="text-tf-micro text-muted-foreground">{formatRelativeTime(aviso.created_at)}</p>
         </div>
       </div>

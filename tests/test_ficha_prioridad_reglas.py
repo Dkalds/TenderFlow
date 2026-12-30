@@ -112,6 +112,21 @@ def test_un_predicado_repetido_se_evalua_una_vez(monkeypatch):
     assert len(llamadas) == 3
 
 
+def test_estricta_propaga_la_regla_que_no_se_pudo_evaluar(monkeypatch):
+    """«De mis alertas» no puede decir «nada por revisar» sobre una lectura fallida."""
+    from services import watchlist_rules as mod
+
+    def _ids(clausulas, *, limit):
+        raise RuntimeError("lectura fallida")
+
+    monkeypatch.setattr(mod, "ids_que_casan", _ids)
+    reglas = [WatchlistRule(id=1, keyword="backup")]
+
+    assert ids_abiertas_que_casan(reglas) == []
+    with pytest.raises(RuntimeError, match="lectura fallida"):
+        ids_abiertas_que_casan(reglas, estricta=True)
+
+
 def test_lo_que_casa_va_tras_el_favorito_y_antes_del_resto(corpus):
     casan = ids_abiertas_que_casan([WatchlistRule(keyword="backup")])
 

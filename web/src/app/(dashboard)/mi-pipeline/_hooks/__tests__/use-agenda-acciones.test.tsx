@@ -127,13 +127,23 @@ describe("useAgendaAcciones", () => {
     expect(createPursuit).not.toHaveBeenCalled();
   });
 
-  it("abrir una señal la sigue: no hay ficha a la que ir todavía", async () => {
-    createPursuit.mockResolvedValue({ id: 9, organization_id: 1 });
+  it("abrir una señal enseña su ficha sin crear la oportunidad", () => {
     const { result } = renderHook(() => useAgendaAcciones());
 
-    await act(async () => result.current.abrir(item({ kind: "senal", pursuit_id: null, licitacion_id: "SEN-2" })));
+    act(() => result.current.abrir(item({ kind: "senal", pursuit_id: null, licitacion_id: "SEN-2" })));
 
-    expect(createPursuit).toHaveBeenCalledWith({ licitacion_id: "SEN-2" });
+    expect(new URLSearchParams(window.location.search).get("ver")).toBe("SEN-2");
+    expect(createPursuit).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("desde «Por triar» el Radar se abre con lo que encontraron las alertas", () => {
+    const { result } = renderHook(() => useAgendaAcciones());
+
+    act(() => result.current.irAlRadar("triaje"));
+    expect(router.push).toHaveBeenLastCalledWith("/radar?alertas=1");
+    act(() => result.current.irAlRadar("compromisos"));
+    expect(router.push).toHaveBeenLastCalledWith("/radar");
   });
 
   it("completar la tarea la marca hecha, y el aviso la deshace a pendiente", () => {

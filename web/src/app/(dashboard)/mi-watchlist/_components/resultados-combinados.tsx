@@ -11,13 +11,14 @@
 import { useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Aviso } from "@/components/console/aviso";
-import { PanelEmpty, PanelError, SUPERFICIE_PANEL } from "@/components/console/panel";
+import { EnlaceIr, PanelEmpty, PanelError, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { SeguirBoton } from "@/components/seguir-boton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { estadoLabel } from "@/lib/estados";
+import { RUTA_RADAR_ALERTAS } from "@/lib/radar-alertas";
 import { cn, formatDate, formatNumber } from "@/lib/utils";
 import { useAccionesResultado } from "../_hooks/use-acciones-resultado";
 import { MAX_POR_REGLA } from "../_hooks/use-resultados-combinados";
@@ -113,8 +114,16 @@ export function ResultadosCombinados({
       ) : loading ? (
         <ListaCargando />
       ) : filas.length > 0 ? (
-        // Con una sola regla, decir cuál trajo cada fila es repetir su nombre.
-        <ListaResultados filas={filas} origen={reglas.length > 1 ? origen : undefined} />
+        <>
+          <p className="text-tf-meta text-muted-foreground mb-2 flex flex-wrap items-center gap-x-1.5">
+            Las que tienen plazo y aún no son oportunidad están también en el Radar, por puntuación.
+            <EnlaceIr href={RUTA_RADAR_ALERTAS} className="text-tf-meta">
+              Revisarlas en el Radar
+            </EnlaceIr>
+          </p>
+          {/* Con una sola regla, decir cuál trajo cada fila es repetir su nombre. */}
+          <ListaResultados filas={filas} origen={reglas.length > 1 ? origen : undefined} />
+        </>
       ) : descartadas > 0 ? (
         <PanelEmpty
           title="No queda nada por revisar"
@@ -189,20 +198,15 @@ function ListaResultados({
                     </TooltipTrigger>
                     <TooltipContent>Descartar, también en el Radar</TooltipContent>
                   </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label={`Abrir oportunidad: ${titulo}`}
-                        disabled={abriendo}
-                        onClick={() => abrir(fila)}
-                      >
-                        Abrir
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Abrir oportunidad</TooltipContent>
-                  </Tooltip>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={`Abrir oportunidad: ${titulo}`}
+                    disabled={abriendo}
+                    onClick={() => abrir(fila)}
+                  >
+                    Abrir oportunidad
+                  </Button>
                 </>
               }
             >
