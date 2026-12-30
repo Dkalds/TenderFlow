@@ -53,6 +53,7 @@ Se cambian si se filtran o si cambia lo que nombran, no por fecha. No avisan.
 | `RENDER_DEPLOY_HOOK_URL` | Quien la conoce solo puede redesplegar `master` |
 | `RENDER_MCP_DEPLOY_HOOK_URL` | Quien la conoce solo puede redesplegar `master` |
 | `EMAIL_WEBHOOK_SECRET` | Autentica los avisos de rebote y queja del ESP (`whsec_…` en Resend, `usuario:contraseña` en Postmark): solo sirve para fingir un rebote. Se cambia al cambiar de ESP; Resend firma con las dos claves mientras tanto |
+| `VIGIA_TURNOS_APP_ID` | Identificador de la GitHub App del vigía; lo que rota es su `VIGIA_TURNOS_APP_PRIVATE_KEY` |
 | `VIGIA_TURNOS_GITHUB_TOKEN` | Solo en Render, y solo mientras no esté la GitHub App que lo sustituye. Token fino de este repositorio con Actions: Read and write ([observability-alerts.md §3.2](runbooks/observability-alerts.md)); caduca solo, en un año como mucho, y GitHub avisa |
 | `SUPABASE_ACCESS_TOKEN` | Opcional, solo en GitHub Secrets: lee las copias del proveedor en `mantenimiento-mensual.yml`; caduca solo |
 | `VERCEL_TOKEN` | Opcional, solo en GitHub Secrets: lee la factura en `mantenimiento-mensual.yml`; caduca solo |

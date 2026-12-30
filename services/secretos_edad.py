@@ -94,6 +94,7 @@ NO_ROTAN: Mapping[str, str] = {
     "RENDER_MCP_DEPLOY_HOOK_URL": "quien la conoce solo puede redesplegar master",
     # pragma: allowlist nextline secret -- motivo
     "EMAIL_WEBHOOK_SECRET": "autentica los avisos del ESP: solo sirve para fingir un rebote",
+    "VIGIA_TURNOS_APP_ID": "identificador; lo que rota es su APP_PRIVATE_KEY",
     "VIGIA_TURNOS_GITHUB_TOKEN": "caduca solo, en un año como mucho, y GitHub avisa",
     "SUPABASE_ACCESS_TOKEN": "opcional y de lectura de las copias; caduca solo",
     "VERCEL_TOKEN": "opcional y de lectura de la factura; caduca solo",
