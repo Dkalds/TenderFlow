@@ -173,6 +173,7 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
         "exportar_de_usuario",
         lambda uid: [{"empresa_id": 8, "email": "yo@example.test"}],
     )
+    monkeypatch.setattr(gdpr._watchlist_repo, "exportar_digests", lambda uid, limit: [])
 
     cuenta = gdpr.export_account_data(3)
 
@@ -185,6 +186,7 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
         "asistente_feedback",
         "pursuit_tasks",
         "vigilancia_empresas",
+        "avisos_por_correo",
         "consultas_recientes",
         "biblioteca_personal",
     }

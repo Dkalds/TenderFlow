@@ -1,0 +1,61 @@
+"""Toda columna que identifica a una persona dice cómo desaparece al borrar la cuenta.
+
+``pending_digests`` guardó durante meses el correo del destinatario sin que el
+borrado la nombrara, y nada lo señalaba: la tabla se creó, el borrado no se
+tocó y todo siguió en verde. Aquí una columna nueva con un identificador directo
+(correo, IP, navegador, nombre) pone el test en rojo hasta que alguien escribe
+qué la limpia.
+
+No mira ``user_id``/``user_key``: tras anonimizar ``users`` son un número y una
+clave sin correo al que volver.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+_ESQUEMA = Path(__file__).resolve().parents[1] / "docs" / "database-schema.md"
+
+_IDENTIFICADOR = re.compile(
+    r"(^|_)(e?mails?|correo|ip|user_agent|telefono|phone|display_name|oauth_sub)$"
+)
+
+#: ``tabla.columna`` → qué la limpia. Un motivo vago no vale: nombrá la función
+#: o la regla de retención.
+CLASIFICADAS: dict[str, str] = {
+    "users.email": "db.users.anonymize_user",
+    "users.display_name": "db.users.anonymize_user",
+    "users.oauth_sub": "db.users.anonymize_user",
+    "access_log.email": "db.users.anonymize_user; retención de access_log",
+    "sessions.ip": "db.sessions.revoke_all_for_user y purga de sesiones caducadas",
+    "sessions.user_agent": "db.sessions.revoke_all_for_user y purga de sesiones caducadas",
+    "pending_digests.recipient_email": "WatchlistRepository.borrar_digests; retención",
+    "watchlist_cpv.email": "WatchlistRepository.anonymize_cpv",
+    "watchlist_empresas.email": "db.watchlist_empresas.borrar_de_usuario",
+    "watchlist_rules.email": "services.watchlist_rules.delete_all_for_user",
+    "organization_invitations.email": "remove_memberships_for_user; retención",
+    "feature_flags.user_emails": "ninguna ruta la rellena: la escribe a mano quien opera",
+    "solicitudes_acceso.email": "retención de solicitudes_acceso (plazo publicado)",
+}
+
+
+def _columnas_del_esquema() -> set[str]:
+    texto = _ESQUEMA.read_text(encoding="utf-8")
+    return {
+        f"{bloque[1]}.{columna}"
+        for bloque in re.finditer(r"^### `(\w+)`\n(.*?)(?=^### |\Z)", texto, re.M | re.S)
+        for columna in re.findall(r"^\| `(\w+)` \|", bloque[2], re.M)
+        if _IDENTIFICADOR.search(columna)
+    }
+
+
+def test_cada_identificador_directo_dice_quien_lo_borra() -> None:
+    columnas = _columnas_del_esquema()
+    assert len(columnas) > 5, "el esquema cambió de formato y este test ya no lee nada"
+    sin_clasificar = sorted(columnas - CLASIFICADAS.keys())
+    assert not sin_clasificar, (
+        f"columnas con datos personales sin borrado declarado: {sin_clasificar}. Añadí su "
+        "limpieza a `services/gdpr.py` (y al export) y declarala en CLASIFICADAS."
+    )
+    assert not sorted(CLASIFICADAS.keys() - columnas), "entradas que ya no están en el esquema"
