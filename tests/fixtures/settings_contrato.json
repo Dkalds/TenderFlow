@@ -1250,7 +1250,7 @@
     },
     "PLIEGO_CHUNK_MAX_SECONDS": {
       "alias": "None",
-      "default": "600",
+      "default": "300",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'int'>",
@@ -1258,7 +1258,7 @@
     },
     "PLIEGO_EMBED_BATCH": {
       "alias": "None",
-      "default": "100",
+      "default": "5000",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'int'>",
@@ -1266,7 +1266,7 @@
     },
     "PLIEGO_EMBED_MAX_SECONDS": {
       "alias": "None",
-      "default": "300",
+      "default": "600",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'int'>",

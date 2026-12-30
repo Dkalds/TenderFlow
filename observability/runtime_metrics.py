@@ -236,7 +236,7 @@ try:
 
     documento_chunks_total: _CounterMetric = Counter(
         "documento_chunks_total",
-        "Chunks con embedding insertados en documento_chunks",
+        "Embeddings de chunks guardados en documento_vectores",
     )
 
     # ── Caché de respuestas del LLM (C5.5) ─────────────────────────────────

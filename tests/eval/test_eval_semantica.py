@@ -28,16 +28,18 @@ from tests.eval.test_eval_rag import _publicar, _reciprocal_rank
 
 
 def _vectorizar() -> None:
-    from db.database import connect
+    """Como en producción: solo quedan los vectores de los pliegos en juego."""
+    from db.database import connect_read
+    from db.repositories.documentos import DocumentosRepository
     from services.embeddings import encode_texts
 
-    with connect() as c:
-        filas = c.execute("SELECT id, texto FROM documento_chunks ORDER BY id").fetchall()
-        for (chunk_id, _), vector in zip(filas, encode_texts([t for _, t in filas]), strict=True):
-            c.execute(
-                "UPDATE documento_chunks SET embedding = %s::vector WHERE id = %s",
-                (json.dumps(vector.tolist()), chunk_id),
-            )
+    repo = DocumentosRepository()
+    with connect_read() as c:
+        ids = [int(f[0]) for f in c.execute("SELECT id FROM documentos ORDER BY id").fetchall()]
+    for documento_id in ids:
+        vectores = encode_texts(repo.textos_de_chunks(documento_id))
+        repo.guardar_vectores(documento_id, vectores.tolist(), embedding_version="eval")
+    repo.retirar_vectores_fuera_de_juego()
 
 
 def _medir(consultas: list[dict[str, Any]], *, semantica: bool) -> dict[str, float]:

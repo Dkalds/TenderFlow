@@ -514,7 +514,7 @@ curl -fsS -H "X-API-Key: $ADMIN_API_KEY" \
 ## Modelo ONNX de embeddings (búsqueda por significado)
 
 No se entrena aquí ni pasa por `model_versions`: es `paraphrase-multilingual-MiniLM-L12-v2`
-exportado a ONNX, el mismo que embebió `documento_chunks`, y la API lo usa para codificar la
+exportado a ONNX, el mismo que calcula `documento_vectores`, y la API lo usa para codificar la
 consulta de `POST /search/semantic` (`services/embeddings_onnx.py`). Sin él, la búsqueda degrada a
 texto (`source=fts`/`like`).
 

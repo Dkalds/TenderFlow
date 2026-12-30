@@ -92,7 +92,6 @@ def pliego_con_chunks(
             "Plazo de ejecución de veinticuatro meses",
             "Solvencia económica: volumen anual de negocios",
         ],
-        [[0.1] * 384, [0.2] * 384],
         paginas=[1, 7],
     )
     return ID
@@ -275,7 +274,7 @@ def test_tool_buscar_en_pliegos_no_recorta_el_fragmento_a_1000(
     repo.upsert_meta(ID, [DocumentoReferencia(tipo="legal", uri="https://x/largo.pdf")])
     doc = repo.list_pendientes()[0]
     repo.mark_extracted(doc["id"], texto="pliego", sha256="h2", filename="LARGO.pdf")
-    repo.replace_chunks(doc["id"], ["penalidades " * 400], [[0.1] * 384])
+    repo.replace_chunks(doc["id"], ["penalidades " * 400])
 
     res = buscar_en_pliegos("penalidades", id_externo=ID)
     (fragmento,) = _lista(res["fragmentos"])

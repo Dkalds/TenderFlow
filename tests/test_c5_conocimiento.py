@@ -304,11 +304,10 @@ class TestPaginaDelChunk:
 class TestVersionDeEmbeddings:
     """C5.7 — `EMBEDDING_VERSION` deja de ser una variable que nadie lee."""
 
-    def test_el_job_escribe_modelo_y_version(self) -> None:
+    def test_el_job_escribe_la_version(self) -> None:
         import scheduler.jobs.documentos_embeddings as mod
 
-        fuente = inspect.getsource(mod._embeber_documentos)
-        assert "embedding_model=settings.EMBEDDING_MODEL" in fuente
+        fuente = inspect.getsource(mod._embeber)
         assert "embedding_version=settings.EMBEDDING_VERSION" in fuente
 
     def test_el_retrieval_pide_la_version_vigente(self) -> None:
@@ -330,7 +329,7 @@ class TestVersionDeEmbeddings:
         from db.repositories.documentos import DocumentosRepository
 
         fuente = inspect.getsource(DocumentosRepository.search_chunks_by_embedding)
-        assert "OR dc.embedding_version" not in fuente
+        assert "OR {_VERSION_VECTOR_SQL}" not in fuente
         assert "IN (" not in fuente
 
     def test_el_reembedding_va_detras_de_los_documentos_sin_indice(self) -> None:

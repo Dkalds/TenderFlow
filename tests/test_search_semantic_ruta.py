@@ -588,8 +588,7 @@ class TestDisponibilidadDeEmbeddings:
 
         class _Conn:
             def execute(self, sql: str, params: object = None) -> _Conn:
-                assert "documento_chunks" in sql
-                assert "embedding IS NOT NULL" in sql
+                assert "documento_vectores" in sql
                 return self
 
             def fetchone(self) -> object:
