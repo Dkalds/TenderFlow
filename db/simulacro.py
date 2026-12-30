@@ -1,4 +1,5 @@
-"""SQL del simulacro de restauración (``scripts/simulacro_restauracion.py``).
+"""SQL del simulacro de restauración (``scripts/simulacro_restauracion.py``) y del ensayo
+de una migración (``scripts/ensayo_migracion.py``).
 
 Las mismas consultas corren contra el origen (producción, por el pool de lectura)
 y contra el destino (el Postgres efímero del runner, por :func:`conectar_destino`):
@@ -7,6 +8,7 @@ el simulacro compara las dos respuestas. Del origen solo se lee.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -61,7 +63,7 @@ def en_origen(fn: Callable[[_Conexion], T]) -> T:
 
 
 @contextmanager
-def conectar_destino(dsn: str) -> Iterator[_Conexion]:
+def conectar_destino(dsn: str) -> Iterator[psycopg.Connection[TupleRow]]:
     with psycopg.connect(dsn, autocommit=True, connect_timeout=10) as conn:
         yield conn
 
@@ -117,6 +119,129 @@ def preparar_destino(c: _Conexion, estructura: Estructura) -> None:
     for rol in estructura.roles:
         if rol != "public" and rol not in existentes:
             c.execute(f"CREATE ROLE {_ident(rol)} NOLOGIN")
+
+
+def contar(c: _Conexion, consulta: str) -> int:
+    """El número que devuelve una consulta de recuento (``COMPROBACION_PREVIA``)."""
+    fila = c.execute(consulta).fetchone()
+    return int(fila[0]) if fila else 0
+
+
+#: Filas de más en cada tabla: con la segunda a nulos, una migración que exige un
+#: valor donde el esquema permite que falte se ve aquí.
+_FILAS_SINTETICAS = 4
+#: Expresión por tipo de columna; ``{n}`` es el número de fila.
+_VALOR_SINTETICO = {
+    "text": "'sintetico-{n}'",
+    "varchar": "'s{n}'",
+    "int2": "{n} + 1",
+    "int4": "{n} + 1",
+    "int8": "{n} + 1",
+    "numeric": "{n} + 1",
+    "float4": "{n} + 1",
+    "float8": "{n} + 1",
+    "bool": "{n} % 2 = 0",
+    "date": "CURRENT_DATE",
+    "timestamp": "LOCALTIMESTAMP",
+    "timestamptz": "now()",
+    "json": "'{{}}'",
+    "jsonb": "'{{}}'",
+    "uuid": "gen_random_uuid()",
+    "bytea": "'\\x00'",
+}
+#: Fechas que el esquema guarda como texto ISO 8601.
+_FECHA_EN_TEXTO = re.compile(r"(?:^|_)(?:at|en|on|fecha|desde|hasta|date|until)(?:_|$)")
+
+
+@dataclass(frozen=True)
+class _Columna:
+    nombre: str
+    tipo: str
+    obligatoria: bool
+    #: ``(tabla, columna)`` a la que apunta su clave foránea.
+    apunta_a: tuple[str, str] | None
+    #: Un valor que su ``CHECK`` admite, ya entrecomillado.
+    admitido: str | None
+
+    def expresion(self, n: int) -> str:
+        if self.apunta_a:
+            tabla, columna = map(_ident, self.apunta_a)
+            hay = f"(SELECT GREATEST(COUNT(*), 1) FROM (SELECT 1 FROM {tabla} LIMIT 50) x)"
+            return f"(SELECT {columna} FROM {tabla} ORDER BY ctid OFFSET {n} % {hay} LIMIT 1)"
+        if self.admitido:
+            return self.admitido
+        if self.tipo == "text" and _FECHA_EN_TEXTO.search(self.nombre):
+            return "now()::text"
+        if self.tipo.startswith("_"):
+            return "'{}'"
+        return _VALOR_SINTETICO.get(self.tipo, "NULL").format(n=n)
+
+
+def _columnas_que_rellenar(c: _Conexion) -> dict[str, list[_Columna]]:
+    """Las de cada tabla, sin las que ya tienen valor por defecto y son obligatorias."""
+    filas = c.execute(
+        "SELECT t.relname, a.attname, y.typname, a.attnotnull, b.relname, bf.attname, "
+        "(SELECT substring(pg_get_constraintdef(k.oid) FROM '''[^'']+''') FROM pg_constraint k "
+        " WHERE k.conrelid = t.oid AND k.contype = 'c' AND k.conkey = ARRAY[a.attnum] LIMIT 1) "
+        "FROM pg_attribute a JOIN pg_class t ON t.oid = a.attrelid "
+        "JOIN pg_namespace e ON e.oid = t.relnamespace JOIN pg_type y ON y.oid = a.atttypid "
+        "LEFT JOIN LATERAL (SELECT f.confrelid, f.confkey[array_position(f.conkey, a.attnum)] AS n "
+        " FROM pg_constraint f WHERE f.conrelid = t.oid AND f.contype = 'f' "
+        " AND a.attnum = ANY (f.conkey) LIMIT 1) f ON TRUE "
+        "LEFT JOIN pg_class b ON b.oid = f.confrelid "
+        "LEFT JOIN pg_attribute bf ON bf.attrelid = f.confrelid AND bf.attnum = f.n "
+        "WHERE e.nspname = current_schema() AND t.relkind = 'r' AND a.attnum > 0 "
+        "AND NOT a.attisdropped AND a.attgenerated = '' AND a.attidentity = '' "
+        "AND NOT (a.attnotnull AND a.atthasdef) ORDER BY 1, a.attnum"
+    ).fetchall()
+    columnas: dict[str, list[_Columna]] = {}
+    for tabla, nombre, tipo, obligatoria, otra, otra_columna, admitido in filas:
+        apunta_a = (str(otra), str(otra_columna)) if otra else None
+        columnas.setdefault(str(tabla), []).append(
+            _Columna(str(nombre), str(tipo), bool(obligatoria), apunta_a, admitido)
+        )
+    return columnas
+
+
+def rellenar_con_sinteticos(
+    c: psycopg.Connection[TupleRow], tablas: Iterable[str]
+) -> tuple[list[str], list[str]]:
+    """Mete filas inventadas en las tablas vacías: ``(rellenas, las que no se pudo)``.
+
+    Los valores salen del tipo de la columna, de su clave foránea o de su ``CHECK``;
+    ninguno, de datos reales. Una tabla puede necesitar que antes se llene otra, así
+    que se repite mientras alguna entre.
+    """
+    columnas = _columnas_que_rellenar(c)
+    faltan = [t for t in tablas if not c.execute(f"SELECT 1 FROM {_ident(t)} LIMIT 1").fetchone()]
+    rellenas: list[str] = []
+    while True:
+        entran = [t for t in faltan if _insertar_sinteticas(c, t, columnas.get(t, []))]
+        if not entran:
+            return sorted(rellenas), sorted(faltan)
+        rellenas += entran
+        faltan = [t for t in faltan if t not in entran]
+
+
+def _insertar_sinteticas(
+    c: psycopg.Connection[TupleRow], tabla: str, columnas: list[_Columna]
+) -> bool:
+    entro = False
+    for n in range(_FILAS_SINTETICAS):
+        puestas = [col for col in columnas if col.obligatoria or n % 2 == 0]
+        nombres = ", ".join(_ident(col.nombre) for col in puestas)
+        valores = ", ".join(col.expresion(n) for col in puestas)
+        try:
+            with c.transaction():
+                c.execute(
+                    f"INSERT INTO {_ident(tabla)} ({nombres}) VALUES ({valores})"
+                    if puestas
+                    else f"INSERT INTO {_ident(tabla)} DEFAULT VALUES"
+                )
+            entro = True
+        except psycopg.Error:
+            continue  # la que no cabe en sus restricciones; si no cabe ninguna, se dice
+    return entro
 
 
 def vistas_con_filas(c: _Conexion) -> frozenset[str]:

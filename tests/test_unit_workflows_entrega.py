@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 import yaml
 
-from scripts import entregas
+from scripts import ensayo_migracion, entregas
 
 _REPO = Path(__file__).resolve().parents[1]
 _WORKFLOWS = _REPO / ".github" / "workflows"
@@ -326,8 +326,34 @@ def test_migrate_aplica_solo_con_el_plano_de_datos_parado() -> None:
 
 
 def test_un_push_no_migra() -> None:
-    assert MIGRATE["jobs"]["migrate"]["if"] == "github.event_name != 'push'"
+    for job in ("ensayo", "migrate"):
+        assert MIGRATE["jobs"][job]["if"].startswith("github.event_name != 'push' && ")
     assert MIGRATE["jobs"]["drift"]["if"] == "github.event_name == 'push'"
+
+
+def test_un_apply_no_migra_sin_pasar_el_ensayo() -> None:
+    assert MIGRATE["jobs"]["migrate"]["needs"] == "ensayo"
+    # Lo único que lo salta: no ser un apply, o el interruptor puesto a mano.
+    assert MIGRATE["jobs"]["migrate"]["if"].endswith(
+        "&& (inputs.mode != 'apply' || vars.ENSAYO_MIGRACIONES == 'off' "
+        "|| needs.ensayo.result == 'success')"
+    )
+
+
+def test_el_ensayo_lee_produccion_solo_desde_master_y_migra_sin_secretos() -> None:
+    ensayo = MIGRATE["jobs"]["ensayo"]
+    assert ensayo["permissions"] == {"contents": "read"}
+    assert "refs/heads/master" in ensayo["steps"][0]["run"]
+    con_secretos = [p["name"] for p in ensayo["steps"] if "secrets." in str(p)]
+    assert con_secretos == ["Comprobar producción y copiar las tablas de mercado"]
+    # Lo que un COPY fallido escribiría en un log público.
+    servicio = ensayo["services"]["postgres"]["env"]
+    assert "log_min_messages=fatal" in servicio["POSTGRES_INITDB_ARGS"]
+
+
+def test_el_ensayo_usa_los_topes_con_los_que_se_aplica() -> None:
+    upgrade = _paso(MIGRATE, "migrate", "Apply — alembic upgrade")
+    assert upgrade["env"]["PGOPTIONS"] == ensayo_migracion.PGOPTIONS
 
 
 def test_los_permisos_del_mcp_van_detras_de_cada_apply() -> None:
