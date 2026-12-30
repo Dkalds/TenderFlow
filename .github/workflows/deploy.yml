@@ -401,3 +401,28 @@ jobs:
             echo "- MCP: $mcp"
             echo "- Resultado: $JOB_STATUS"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Vercel construye la web al integrar, pero no la publica hasta ver este estado en
+  # el commit (Vercel → tenderflow → Settings → Build and Deployment → Deployment
+  # Checks). Así una pantalla nueva no llega antes que la ruta que llama (ADR-042). En
+  # un job aparte: el token que escribe no convive con el código del repo.
+  web:
+    name: Dar paso a la web
+    needs: deploy
+    if: >-
+      !cancelled() && !inputs.vuelta_atras
+      && (needs.deploy.outputs.api_verificada == 'true'
+      || (inputs.skip_smoke && needs.deploy.outputs.disparado == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Marcar el commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_SHA: ${{ inputs.commit || github.sha }}
+        run: |
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$COMMIT_SHA" \
+            -f state=success -f "context=API lista para la web" \
+            -f "description=La API en producción sirve lo que esta web necesita"

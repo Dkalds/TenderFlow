@@ -183,3 +183,12 @@ def test_cada_workflow_run_escucha_un_workflow_que_existe() -> None:
             casan = [n for n in nombres if _glob_de_github(patron).fullmatch(n)]
             assert casan, f"{f.name}: {patron!r} no casa con ningún workflow"
     assert escuchas, "ningún workflow usa workflow_run: sobra este test"
+
+
+def test_semgrep_mira_lo_mismo_en_el_pr_que_el_lunes() -> None:
+    def motor_y_reglas(nombre: str) -> tuple[str, set[str]]:
+        job = _doc(nombre)["jobs"]["semgrep"]
+        ordenes = " ".join(paso.get("run", "") for paso in job["steps"])
+        return job["container"]["image"], set(re.findall(r"--config=\S+", ordenes))
+
+    assert motor_y_reglas("ci.yml") == motor_y_reglas("security.yml")

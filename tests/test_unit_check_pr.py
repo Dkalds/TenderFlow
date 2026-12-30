@@ -36,6 +36,32 @@ def test_una_revision_nueva_pasa(repo: Path) -> None:
     assert gate.main(["--base", "master"], repo) == 0
 
 
+def test_se_juzgan_solo_las_migraciones_que_anade_el_pr(repo: Path) -> None:
+    nueva = "db/alembic/versions/v002_b.py"
+    (repo / nueva).write_text("revision = 'v002'\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "nueva")
+
+    assert gate.migraciones_nuevas(repo, "master") == [nueva]
+
+
+def test_el_pr_avisa_de_la_migracion_que_parara_la_entrega() -> None:
+    versiones = Path(gate._ROOT / gate._VERSIONES)
+    # v230 (una FK en un bloque DO) dejó la entrega parada el 2026-12-30; v229 pasó sola.
+    v229, v230 = (next(versiones.glob(f"{v}_*.py")) for v in ("v229", "v230"))
+    rutas = [f"{gate._VERSIONES}{r.name}" for r in (v229, v230)]
+
+    (a_mano,) = gate.migraciones_a_mano(rutas)
+    assert "v230" in a_mano
+    assert gate.migraciones_a_mano([]) == []
+
+    (fallo,) = gate.fallos_de_la_descripcion("", 0, False, [a_mano])
+    assert "v230" in fallo
+    explicado = "Migración: la aplico con migrate.yml en cuanto se integre."
+    assert gate.fallos_de_la_descripcion(explicado, 0, False, [a_mano]) == []
+    assert gate.fallos_de_la_descripcion(f"<!-- {explicado} -->", 0, False, [a_mano])
+
+
 @pytest.mark.parametrize("cambio", ["editar", "borrar", "renombrar"])
 def test_una_revision_integrada_no_se_toca(
     repo: Path, cambio: str, capsys: pytest.CaptureFixture[str]

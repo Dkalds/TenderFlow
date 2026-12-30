@@ -33,7 +33,7 @@ import logging
 import os
 import sys
 import unicodedata
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # nosemgrep -- solo lee `PREGUNTAS`, del propio repo
 from pathlib import Path
 from typing import Any
 
@@ -59,7 +59,7 @@ INSTRUCCIONES = (
 
 
 def cargar_preguntas(ruta: Path) -> list[tuple[str, str]]:
-    raiz = ET.parse(ruta).getroot()  # noqa: S314 — fichero del propio repo
+    raiz = ET.parse(ruta).getroot()  # noqa: S314  # nosemgrep -- fichero del propio repo
     pares = [
         ((qa.findtext("question") or "").strip(), (qa.findtext("answer") or "").strip())
         for qa in raiz.iter("qa_pair")

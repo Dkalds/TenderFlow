@@ -27,7 +27,12 @@ tags: [adr]
   `deploy.yml`.
 - **Revisión (2026-12-30):** «una persona» incluye a una sesión de Claude Code que
   cumple las condiciones de AGENTS.md §6 para una migración no aditiva. La entrega
-  automática no cambia: sigue parándose ante ella.
+  automática no cambia: sigue parándose ante ella. El PR que trae una lo dice antes
+  de integrarse (`Migración: …` en la descripción, `scripts/check_pr.py`).
+- **Revisión (2026-12-30):** la web espera a la API. La entrega marca cada commit con
+  el estado «API lista para la web» y Vercel no publica hasta verlo, cuando el
+  propietario lo elige en *Deployment Checks*. Antes se aceptaba que la web fuera por
+  delante; ese día una pantalla estuvo 26 minutos en producción sin su ruta.
 
 ---
 
@@ -155,8 +160,12 @@ código nuevo haya escrito. Con migraciones aditivas no hace falta.
   Tras una vuelta atrás, ese estado dura hasta que un arreglo llega a `master`.
 - Queda una carrera pequeña: una pasada del plano de datos puede arrancar justo
   después de la comprobación. Con migraciones aditivas, su código aguanta.
-- `web/` lo publica Vercel al mergear, antes que la API: una pantalla que necesita
-  una ruta nueva la espera unos minutos, y más si la entrega se para. Ya pasaba.
+- `web/` la construye Vercel al mergear y la publica cuando el commit lleva el estado
+  «API lista para la web». Lo escribe `deploy.yml` tras verificar la API, o el plan si
+  no había nada que desplegar en ella. Con CI en rojo, la entrega parada o apagada, o
+  tras una vuelta atrás, la web nueva también espera; para publicarla igual, *Force
+  Promote* en Vercel. Mientras el estado no esté elegido en *Deployment Checks*, Vercel
+  publica al mergear, antes que la API.
 - Si CI del commit más nuevo sale en rojo, el anterior, ya superado, tampoco se
   entrega: producción espera al arreglo.
 - Mientras una migración no aditiva siga sin aplicar, cada push a `master` deja un

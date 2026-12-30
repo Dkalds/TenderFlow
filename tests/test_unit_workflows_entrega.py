@@ -78,15 +78,21 @@ def test_permisos_minimos() -> None:
     assert ENTREGA["permissions"] == {"contents": "read"}
     con_permisos = {n: j["permissions"] for n, j in JOBS.items() if "permissions" in j}
     lectura = {"contents": "read", "actions": "read"}
+    estado = {"statuses": "write"}
     assert con_permisos == {
         "plan": lectura,
         "migrar": lectura,
-        "desplegar": lectura,
-        "volver": lectura,
+        "desplegar": lectura | estado,
+        "volver": lectura | estado,
+        "web": estado,
         "avisar": lectura | {"checks": "read"},
     }
     # Un reutilizable que pide más de lo que le da quien lo llama no arranca.
     assert DEPLOY["permissions"] == lectura
+    assert DEPLOY["jobs"]["web"]["permissions"] == estado
+    # Quien escribe el estado no ejecuta código del repo.
+    for workflow in (ENTREGA, DEPLOY):
+        assert not any("uses" in p for p in workflow["jobs"]["web"]["steps"])
 
 
 def test_los_secretos_se_pasan_uno_a_uno() -> None:
@@ -141,6 +147,23 @@ def test_los_reutilizables_no_comparten_grupo_con_quien_los_llama() -> None:
     assert DEPLOY["concurrency"] == {"group": "deploy-production", "cancel-in-progress": False}
     assert "'db-migrate'" in MIGRATE["concurrency"]["group"]
     assert MIGRATE["concurrency"]["cancel-in-progress"] is False
+
+
+# ── La web va detrás de la API ───────────────────────────────────────────────
+
+
+def test_la_web_recibe_paso_solo_con_la_api_verificada_o_sin_nada_que_desplegar() -> None:
+    en_entrega, en_deploy = JOBS["web"], DEPLOY["jobs"]["web"]
+    assert en_entrega["if"] == "needs.plan.outputs.web == 'true'"
+    condicion = en_deploy["if"]
+    assert "!inputs.vuelta_atras" in condicion
+    assert "needs.deploy.outputs.api_verificada == 'true'" in condicion
+    # Vercel espera un único nombre, y sobre el commit que se despliega.
+    (paso_entrega,), (paso_deploy,) = en_entrega["steps"], en_deploy["steps"]
+    assert paso_entrega["run"] == paso_deploy["run"]
+    assert "context=API lista para la web" in paso_entrega["run"]
+    assert paso_entrega["env"]["COMMIT_SHA"] == _HEAD_SHA
+    assert paso_deploy["env"]["COMMIT_SHA"] == DEPLOY["jobs"]["deploy"]["env"]["COMMIT_SHA"]
 
 
 # ── La vuelta atrás ──────────────────────────────────────────────────────────
