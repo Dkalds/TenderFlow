@@ -16,6 +16,7 @@ paths:
 - **Backlog**: cada ítem empieza por su línea **Estado actual (AAAA-MM-DD)** con la
   clase `código`, `propietario`, `medir` o `mixto`. Se reescribe, no se apila. Un
   ítem cerrado se borra: el rastro es el PR, y una decisión o un procedimiento
-  duradero van a un ADR, RFC o runbook. `docs/archive/` es histórico congelado.
+  duradero van a un ADR, RFC o runbook. No hay carpeta de archivo: un plan o runbook
+  ya ejecutado también se borra, y queda en el historial de git.
 - **ADR**: contradecir uno vigente pide una revisión nueva, no reescribir el
   antiguo.

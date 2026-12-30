@@ -16,8 +16,7 @@ import { CONSOLE_SPACES } from "@/lib/console-spaces";
  * fusión y el orden en la API—. Las otras tres vistas que tuvo se fueron a
  * donde vive su pregunta: el embudo a Oportunidades › Rendimiento, la cartera
  * a Oportunidades › Cartera y el horizonte de renovaciones a Mercado ›
- * Renovaciones. Ninguna perdió nada al moverse; el inventario de funciones y
- * el destino de cada una está en `docs/archive/redesign/mi-pipeline-inventario.md`.
+ * Renovaciones. Ninguna perdió nada al moverse.
  *
  * El `key`/slug `mi-pipeline` se conserva: cambiarlo rompería marcadores, el
  * redirect 308 de `/pipeline-alertas` y la serie histórica de

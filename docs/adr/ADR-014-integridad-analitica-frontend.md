@@ -7,7 +7,6 @@ deciders: "Daniel Kalitovics"
 related:
   - "[[ADR-007-services-domain-layer]]"
   - "[[ADR-013-jerarquia-materializaciones-analiticas]]"
-  - "[[2026-06-16-rfc-meta-integridad-analitica-frontend]]"
 tags: [adr]
 ---
 
@@ -18,7 +17,7 @@ tags: [adr]
 * **Deciders:** Daniel Kalitovics
 * **Relacionados:** [ADR-007](ADR-007-services-domain-layer.md) (capa de servicios de dominio), [ADR-013](ADR-013-jerarquia-materializaciones-analiticas.md) (jerarquía de
   materializaciones analíticas), AGENTS.md §3.8 (frontend siempre vía API)
-* **RFC origen:** [docs/rfc/2026-06-16-rfc-meta-integridad-analitica-frontend.md](../rfc/2026-06-16-rfc-meta-integridad-analitica-frontend.md)
+* **RFC origen:** meta-RFC de integridad analítica del frontend (2026-06-16, en el historial de git)
 
 ## Contexto
 

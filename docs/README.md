@@ -19,9 +19,7 @@ añade aquí en el mismo cambio.
 
 - [STATUS.md](STATUS.md) — estado calculado desde el código (generado).
 - [IMPROVEMENT_BACKLOG.md](IMPROVEMENT_BACKLOG.md) — el trabajo priorizado, solo
-  lo abierto; lo cerrado se borra y su rastro es el PR. El histórico anterior
-  al 2026-11-06 está congelado en
-  [archive/IMPROVEMENT_BACKLOG_CERRADOS.md](archive/IMPROVEMENT_BACKLOG_CERRADOS.md).
+  lo abierto; lo cerrado se borra y su rastro es el PR.
 - [UX_AUDIT.md](UX_AUDIT.md) — diagnóstico UX/UI del frontend y su roadmap por olas.
 - [casos-de-uso.md](casos-de-uso.md) — lo que una persona hace con el producto
   de punta a punta, y el test que lo recorre.
@@ -88,11 +86,9 @@ enlaces salen como no resueltos, igual que los del código.
 - [mcp_server/glosario.md](../mcp_server/glosario.md) — glosario de negocio y
   guía para escribir SQL que el MCP sirve a los LLM; se mantiene a mano.
 
-## Archivo
+## Lo ya cerrado
 
-`archive/` guarda lo que ya no rige pero explica cómo se llegó a lo que rige: el
-backlog cerrado, planes y runbooks ya ejecutados,
-[archive/adr-discussions/README.md](archive/adr-discussions/README.md) (las
-discusiones de issues y RFC hasta 2026-07) y
-[archive/redesign/README.md](archive/redesign/README.md) (el rediseño de
-consola).
+No hay carpeta de archivo. El backlog cerrado, los planes y runbooks ejecutados,
+el rediseño de consola y los RFC cerrados antes de 2026-09 se borraron el
+2026-12-30; se leen en
+[el último commit que los tenía](https://github.com/Dkalds/TenderFlow/tree/c0dd7e1/docs).

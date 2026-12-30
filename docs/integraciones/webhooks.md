@@ -9,7 +9,7 @@ es un `POST` con cuerpo JSON y tres cabeceras de autenticidad calculadas con
 el `secret` del webhook. El `secret` se devuelve **una sola vez**: al crear el
 webhook (`POST /api/v1/webhooks`) y al rotarlo
 (`POST /api/v1/webhooks/{id}/rotate-secret`). No se almacena en claro y no hay
-forma de volver a leerlo ([RFC 049](../rfc/049-encrypt-webhook-secrets.md)).
+forma de volver a leerlo ([cómo se guarda](#cómo-se-guarda)).
 
 ## Formatos del cuerpo
 

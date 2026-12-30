@@ -9,7 +9,6 @@ related:
   - "[[ADR-028-cola-de-trabajo-y-worker]]"
   - "[[ADR-004-sqlite-turso-vs-postgres]]"
   - "[[ADR-007-services-domain-layer]]"
-  - "[[086-linaje-analitico-parquet-manifest]]"
 tags: [adr]
 ---
 
@@ -21,7 +20,7 @@ tags: [adr]
 * **Fecha:** 2026-06-10
 * **Deciders:** Daniel Kalitovics
 * **Relacionados:** [ADR-004](ADR-004-sqlite-turso-vs-postgres.md) (SQLite/Turso, supuesto single-writer), [ADR-007](ADR-007-services-domain-layer.md)
-  (capa `services/`), [RFC-086](../rfc/086-linaje-analitico-parquet-manifest.md) (linaje analítico — flaggeó el drift de `run_update.py`)
+  (capa `services/`), RFC-086 (linaje analítico — flaggeó el drift de `run_update.py`)
 
 ## Contexto
 
