@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -229,7 +229,12 @@ def test_con_el_plazo_a_cero_el_paso_no_corre(dlq, monkeypatch) -> None:
 
 @pytest.mark.parametrize(
     ("error", "plazo", "avisa"),
-    [("ConnectTimeout", 30, False), ("ValueError", 30, True), ("ConnectTimeout", 0, True)],
+    [
+        ("ConnectTimeout", 30, False),
+        ("PlazoAgotadoError", 30, False),
+        ("ValueError", 30, True),
+        ("ConnectTimeout", 0, True),
+    ],
 )
 def test_al_agotarse_solo_avisa_si_hace_falta_codigo(
     tmp_db, monkeypatch, error: str, plazo: int, avisa: bool
@@ -278,6 +283,43 @@ def test_de_noche_se_relee_un_solo_mes_y_el_intento_cuenta_antes_de_empezar(
 
     assert [f for f, _ in vistos] == ["bulk_202605"]
     assert vistos[0][1] == {"bulk_202605": 1, "bulk_202606": 0, "pscp": 0}
+
+
+@pytest.mark.parametrize(
+    ("fuente", "de_noche", "queda"),
+    [
+        ("bulk_202605", True, [("PlazoAgotadoError", 2)]),
+        ("ted_bulk_202605", True, [("RuntimeError", 1)]),
+        ("bulk_202605", False, []),  # quien no es el paso nocturno no lleva tope
+    ],
+)
+def test_de_noche_un_zip_que_gotea_se_corta_y_sigue_en_la_cola(
+    tmp_db, tmp_path, fuente: str, de_noche: bool, queda: list[tuple[str, int]]
+) -> None:
+    from config import settings
+    from db import dlq as cola
+    from scheduler import dlq_retry
+
+    db_mod, _ = tmp_db
+    cola.record_failure(None, fuente, RuntimeError("x"), scope="fetch")
+    with db_mod.connect() as c:
+        c.execute("UPDATE failed_extractions SET last_attempt_at = %s", (_hace(hours=50),))
+    goteo = MagicMock(headers={})
+    goteo.__enter__.return_value = goteo
+    goteo.iter_content.return_value = [b"x"] * 3
+    with (
+        patch.object(settings, "DOWNLOADS_DIR", tmp_path),
+        patch.object(settings, "REQUEST_DELAY_SECONDS", 0),
+        patch.object(dlq_retry, "PLAZO_ZIP_S", 0.0),
+        patch("scraper.reproceso_ted.id_evls_esperados", return_value=frozenset({"x"})),
+        patch("scraper.bulk_downloader.requests.get", return_value=goteo) as pedir,
+    ):
+        resueltas = dlq_retry.retry_failed_extractions(un_solo_mes=de_noche)
+
+    assert resueltas == (0 if queda else 1)
+    assert pedir.call_count == 1
+    assert list(tmp_path.iterdir()) == []
+    assert [(f["error_type"], f["retry_count"]) for f in cola.list_unresolved()] == queda
 
 
 def test_en_actions_el_rastro_lo_firma_la_api(dlq, monkeypatch: pytest.MonkeyPatch) -> None:

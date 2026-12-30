@@ -30,6 +30,11 @@ de cada carril y como job del scheduler. El carril diario excluye los meses
 ([reprocesos.md](reprocesos.md)), sin escribir sobre un expediente cuya versión
 guardada sea posterior a la del ZIP.
 
+Si el ZIP no ha bajado en 40 min (`PLAZO_ZIP_S`), la descarga se corta, el paso acaba
+en verde y el mes sigue en la cola con sus intentos gastados: dos por corte en los
+meses enteros y en los de empresas vigiladas, donde cuenta como error de red; uno en
+los parciales (`ted_` y `cpv_`), que conservan el error con el que entraron.
+
 Una pasada que solo lee una parte del mes se apunta aparte, para que su verde no
 cierre el fallo del mes entero: `ted_bulk_YYYYMM` (los expedientes que espera TED;
 al reintentarla se buscan solo esos) y `cpv_<prefijos>_bulk_YYYYMM` (el backfill de
@@ -74,7 +79,7 @@ decide cada una en cada pasada, por este orden:
 | `expediente_presente` | falló un aviso y su expediente se volvió a escribir después, sin repetir el fallo | la cierra |
 | `irrecuperable` | pasaron `DLQ_DESCARTE_DIAS` (30) desde el primer fallo | la descarta, con un aviso WARN por pasada que agrupa todas |
 | `esquema_al_dia` | faltaba una columna o una tabla y la BD ya tiene la revisión del código | la devuelve a la cola |
-| `causa_pasajera` | error de red o de BD, o tramo del feed saltado, un día después de agotarse | la devuelve a la cola |
+| `causa_pasajera` | error de red (también una descarga cortada por lenta) o de BD, o tramo del feed saltado, un día después de agotarse | la devuelve a la cola |
 
 Las demás esperan a que se corrija el código o se cumpla el plazo. Cada decisión
 deja en `audit_log` un `dlq.discarded` o `dlq.requeued` con actor `auto:<regla>`,
