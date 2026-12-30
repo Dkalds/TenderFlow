@@ -73,11 +73,14 @@ export function InvestigadorLectura({ preguntas, sinTexto, hayAmbito, onNueva }:
 function Entendido({ ficha, preguntas, onNueva }: { ficha: Ficha } & Pick<Props, "preguntas" | "onNueva">) {
   const { data: meta } = useMetaFilters(Boolean(ficha.procedimiento?.length));
   const chips = chipsDeFicha(ficha, (codigo) => resolverCodigo(meta, "procedimiento", codigo)?.etiqueta ?? codigo);
-  const organismos = preguntas.respuesta?.organismos ?? [];
+  const { respuesta, error } = preguntas;
+  const organismos = respuesta?.organismos ?? [];
+  // Un fallo o un «eso no se publica» no salen de estos filtros: son los de la pregunta anterior.
+  const deAntes = respuesta ? respuesta.salida !== "resultado" : error != null;
   return (
     <div className="border-divider mt-3 border-t pt-3">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className={ROTULO_DATO}>He entendido</span>
+        <span className={ROTULO_DATO}>{deAntes ? "Siguen puestos" : "He entendido"}</span>
         {chips.length === 0 && <span className="text-tf-meta">Todos los contratos, sin filtros</span>}
         {chips.map((chip) => (
           <Button

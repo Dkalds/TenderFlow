@@ -14,7 +14,6 @@ import { formatCurrency, formatNumber, formatPercent, formatVentana } from "@/li
 export type Ficha = Partial<Schemas["Ficha"]>;
 export type Campo = keyof Ficha;
 export type SalidaFicha = Schemas["Ficha"]["salida"];
-export type OrdenFicha = Schemas["Ficha"]["orden"];
 export type Aviso = Schemas["AvisoInvestigador"];
 export type Contrato = Schemas["ContratoEncontrado"];
 
@@ -80,15 +79,6 @@ export function leerFicha(valor: unknown): Ficha | null {
   return Object.fromEntries(validos) as Ficha;
 }
 
-/** Los órdenes del listado, con el nombre que ve quien pregunta. */
-export const ORDENES_FICHA = [
-  { value: "recientes", label: "Más recientes" },
-  { value: "importe", label: "Mayor importe" },
-  { value: "baja", label: "Mayor baja" },
-  { value: "plazo", label: "Cierran antes" },
-  { value: "vencimiento", label: "Vencen antes" },
-] as const satisfies readonly { value: OrdenFicha; label: string }[];
-
 const SECTOR: Record<NonNullable<Schemas["Ficha"]["sector"]>, string> = {
   administracion_general: "Administración general",
   defensa: "Defensa",
@@ -145,23 +135,45 @@ function fechas(verbo: string, desde: string | null | undefined, hasta: string |
   return ventana && `${verbo} ${ventana}`;
 }
 
+/** La dirección puede traer cualquier texto, también `constructor`. */
+const enPalabras = (mapa: Record<string, string>, valor: string) => (Object.hasOwn(mapa, valor) ? mapa[valor] : valor);
+
+/**
+ * El mínimo que deja pasar cualquier baja o importe, pero no su falta: así el
+ * listado de una cifra trae los contratos que entraron en la cuenta.
+ */
+const CUALQUIER_BAJA = -100;
+const CUALQUIER_IMPORTE = 0.01;
+
 /** Un chip por filtro, en el orden en que se lee la pregunta. */
 export function chipsDeFicha(f: Ficha, etiquetaProcedimiento: (codigo: string) => string): ChipFicha[] {
   const candidatos: [string | null | undefined, ...Campo[]][] = [
     [o(f.tecnologias?.map((t) => nombreTecnologia(t))), "tecnologias"],
     [o(f.texto?.map((t) => `«${t}»`)), "texto"],
     [f.ministerio && `${f.ministerio} y sus organismos`, "ministerio"],
-    [f.sector && conRotulo("Sector", SECTOR[f.sector] ?? f.sector), "sector"],
+    [f.sector && conRotulo("Sector", enPalabras(SECTOR, f.sector)), "sector"],
     [conRotulo("Organismo", o(f.organos)), "organos"],
     [conRotulo("Excepto", (f.organos_excluir ?? []).join(", ")), "organos_excluir"],
     [conRotulo("Ganados por", o(f.empresas)), "empresas"],
     // Comunidad y provincia son alternativas para la API: un solo filtro de lugar.
     [o([...(f.ccaa ?? []), ...(f.provincia ?? [])]), "ccaa", "provincia"],
-    [f.situacion && (SITUACION[f.situacion] ?? f.situacion), "situacion"],
+    [f.situacion && enPalabras(SITUACION, f.situacion), "situacion"],
     [conRotulo("Procedimiento", o(f.procedimiento?.map(etiquetaProcedimiento))), "procedimiento"],
     [rango("Presupuesto", f.presupuesto_min, f.presupuesto_max, euros), "presupuesto_min", "presupuesto_max"],
-    [rango("Adjudicado", f.adjudicado_min, f.adjudicado_max, euros), "adjudicado_min", "adjudicado_max"],
-    [rango("Baja", f.baja_min, f.baja_max, porcentaje), "baja_min", "baja_max"],
+    [
+      f.adjudicado_min === CUALQUIER_IMPORTE && f.adjudicado_max == null
+        ? "Con importe adjudicado"
+        : rango("Adjudicado", f.adjudicado_min, f.adjudicado_max, euros),
+      "adjudicado_min",
+      "adjudicado_max",
+    ],
+    [
+      f.baja_min === CUALQUIER_BAJA && f.baja_max == null
+        ? "Con baja calculada"
+        : rango("Baja", f.baja_min, f.baja_max, porcentaje),
+      "baja_min",
+      "baja_max",
+    ],
     [rango("Tarifa", f.tarifa_min, f.tarifa_max, eurosHora), "tarifa_min", "tarifa_max"],
     [conRotulo("Perfil", o(f.perfiles)), "perfiles"],
     [rango("Ofertas recibidas", f.ofertas_min, f.ofertas_max, (n) => formatNumber(n)), "ofertas_min", "ofertas_max"],
@@ -189,6 +201,9 @@ function recortar(nombre: string): string {
   return limpio.length <= MAX_NOMBRE ? limpio : limpio.slice(0, MAX_NOMBRE + 1).replace(/\s+\S*$/, "");
 }
 
+/** Se pregunta por la baja: los contratos con una dudosa van aparte. */
+export const acotaBaja = (f: Ficha) => f.baja_min != null || f.baja_max != null;
+
 /** Los contratos que hay detrás de una fila de ranking o de una cifra. */
 export function contratosDetras(
   ficha: Ficha,
@@ -197,6 +212,10 @@ export function contratosDetras(
   const detras: Ficha = { ...ficha, salida: "listado", medida: "contratos", por_anio: false };
   if (empresa) detras.empresas = [recortar(empresa)];
   if (organo) detras.organos = [recortar(organo)];
+  if (ficha.salida === "baja_media" && !acotaBaja(ficha)) detras.baja_min = CUALQUIER_BAJA;
+  if (ficha.salida === "suma_adjudicado" && ficha.adjudicado_min == null && ficha.adjudicado_max == null) {
+    detras.adjudicado_min = CUALQUIER_IMPORTE;
+  }
   if (anio != null) {
     // El mismo año con el que cuenta `cifras` (db/repositories/investigador_ficha.py).
     const deLaAdjudicacion =
@@ -245,7 +264,7 @@ export function textoAviso({ tipo, n, de }: Aviso, salida: SalidaFicha): string 
   const uno = n === 1;
   switch (tipo) {
     case "organismos_sin_clasificar":
-      return `${contratos(n)} ${uno ? "cumple" : "cumplen"} lo demás, pero no consta de quién depende su organismo.`;
+      return `${contratos(n)} ${uno ? "cumple" : "cumplen"} lo demás, pero su organismo está sin clasificar.`;
     case "tecnologia_posible":
       return `No se ${uno ? "cuenta" : "cuentan"} ${contratos(n)} que quizá no ${uno ? "es" : "son"} de esa tecnología.`;
     case "baja_no_calculable":

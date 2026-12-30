@@ -8,7 +8,7 @@ export const ID_TITULAR = "investigador-respuesta";
 
 export function Titular({ children }: { children: ReactNode }) {
   return (
-    <h2 id={ID_TITULAR} className="font-display text-tf-title font-semibold" aria-live="polite">
+    <h2 id={ID_TITULAR} className="font-display text-tf-title font-semibold">
       {children}
     </h2>
   );

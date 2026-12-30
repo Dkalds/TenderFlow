@@ -20,6 +20,7 @@ export const MAX_ANTERIORES = 5;
 /** Lo mínimo que la API acepta como frase; por debajo se busca como palabras. */
 export const MIN_FRASE = 3;
 const TANDA = 20;
+const PLAZO_ESTADO_MS = 5000;
 
 /** Con `frase`, la lee la IA; solo con `ficha`, no. */
 export interface PeticionPregunta {
@@ -29,15 +30,21 @@ export interface PeticionPregunta {
 }
 
 /** Hasta saberlo no se busca nada; si no se puede saber, se busca como siempre. */
-export function usePreguntasActivas(): { lista: boolean; activas: boolean } {
-  const estado = useQuery({
+export function usePreguntasActivas(): { lista: boolean; activas: boolean; esperar: () => Promise<boolean> } {
+  const { data, isPending, refetch } = useQuery({
     queryKey: investigadorKeys.preguntasActivas,
-    queryFn: ({ signal }) => apiGet("/api/v1/investigador/preguntar", { signal }),
+    // El tope sustituye a la señal de cancelar: colgada, esta petición bloquearía la búsqueda entera.
+    queryFn: () => apiGet("/api/v1/investigador/preguntar", { signal: AbortSignal.timeout(PLAZO_ESTADO_MS) }),
     staleTime: 5 * 60_000,
     retry: false,
     meta: META_ERROR_EN_LINEA,
   });
-  return { lista: !estado.isPending, activas: estado.data?.activo === true };
+  return {
+    lista: !isPending,
+    activas: data?.activo === true,
+    // Se suma a la petición en camino, no lanza otra.
+    esperar: async () => (await refetch({ cancelRefetch: false })).data?.activo === true,
+  };
 }
 
 export function usePregunta(peticion: PeticionPregunta | null) {
@@ -67,9 +74,9 @@ export function usePregunta(peticion: PeticionPregunta | null) {
     // Al corregir, lo que había sigue a la vista; una frase nueva es otra respuesta.
     placeholderData: peticion?.frase ? undefined : keepPreviousData,
     enabled: peticion !== null,
-    staleTime: 5 * 60_000,
+    // Ni volver a la pantalla ni a la pestaña puede costar otra lectura de la IA.
+    staleTime: peticion?.frase ? Infinity : 5 * 60_000,
     gcTime: 15 * 60_000,
-    // Volver a la pestaña no puede costar otra lectura de la IA.
     refetchOnWindowFocus: false,
     retry: false,
     meta: META_ERROR_EN_LINEA,

@@ -349,17 +349,22 @@ def _del_perfil(ficha: Ficha) -> tuple[str, list[object]]:
     )
 
 
+def comunidades_que_filtran(ficha: Ficha) -> tuple[str, ...]:
+    """Las pedidas menos la de una provincia pedida, que no la ensancha."""
+    cubiertas = {PROVINCIAS[p].ccaa for p in ficha.provincia}
+    return tuple(c for c in ficha.ccaa if c not in cubiertas)
+
+
 def _lugar(f: _Filtros, ficha: Ficha) -> None:
-    """Provincias y comunidades son alternativas; la comunidad de una provincia pedida sobra."""
+    """Provincias y comunidades son alternativas."""
     casos: list[str] = []
     for nombre in ficha.provincia:
         clausula, params = provincia_sql("l", nombre)
         casos.append(clausula)
         f.params += params
-    cubiertas = {PROVINCIAS[p].ccaa for p in ficha.provincia}
-    if ccaa := [c for c in ficha.ccaa if c not in cubiertas]:
+    if ccaa := comunidades_que_filtran(ficha):
         casos.append("l.ccaa = ANY(%s)")
-        f.params.append(ccaa)
+        f.params.append(list(ccaa))
     if casos:
         f.clausulas.append("(" + " OR ".join(casos) + ")")
 

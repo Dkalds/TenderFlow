@@ -272,6 +272,13 @@ Con la pregunta real del propietario y los datos de hoy:
   - El ámbito de la barra no se aplica a las preguntas, y la caja lo dice.
   - Una suma, media o ranking sin contratos con los que calcularse no dice que no
     los haya: lleva a los que cumplen.
+  - Una suma adjudicada o una baja media abre solo los contratos que entraron en la
+    cuenta. Una fila de ranking se abre por el nombre y puede traer más (lo que
+    cuelga del organismo, empresas de nombre parecido): la pantalla lo dice.
+  - «Mayor baja» solo se ofrece si ya se pregunta por la baja, porque ese orden
+    aparta los contratos con una baja dudosa.
+  - Tras «eso no se publica» o un fallo, los filtros de antes siguen a la vista,
+    porque la frase siguiente parte de ellos.
   - Si la IA no responde o el presupuesto se agotó, se busca por palabras y se
     avisa. Un expediente o una sola palabra van a esa búsqueda sin aviso.
 

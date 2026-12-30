@@ -146,6 +146,8 @@ export function useInvestigador(): UseInvestigadorResult {
 
   const { config, lista: ajustesListos, updateConfig, history, addHistory } = useAjustes();
   const [fusionDisponible, setFusionDisponible] = useState(false);
+  // Se envió una frase sin saber todavía si las preguntas están encendidas.
+  const [esperando, setEsperando] = useState(false);
   const { data: models } = useAskModels();
 
   const { ambito, filtros } = useAmbitoBusqueda(config.aplicarAmbito);
@@ -208,11 +210,23 @@ export function useInvestigador(): UseInvestigadorResult {
   const { refetch } = busqueda;
   const submit = (override?: string) => {
     const q = (override ?? texto).trim();
-    if (!q) return;
+    if (!q || esperando) return;
     setTexto(q);
-    if (activas) {
+    if (conversacion.lista) {
+      enviar(q, override === undefined, activas);
+      return;
+    }
+    // Sin saber quién responde, la frase no va ni a la IA ni al asistente.
+    setEsperando(true);
+    void conversacion.esperar().then((encendidas) => {
+      setEsperando(false);
+      enviar(q, override === undefined, encendidas);
+    });
+  };
+  const enviar = (q: string, sigue: boolean, aLaIA: boolean) => {
+    if (aLaIA) {
       // La respuesta va en la pantalla: el asistente no se abre solo.
-      conversacion.preguntar(q, override === undefined);
+      conversacion.preguntar(q, sigue);
       return;
     }
     if (q === consulta && !talCual && !hayQuitados) {
@@ -239,7 +253,7 @@ export function useInvestigador(): UseInvestigadorResult {
     // También mientras se leen los ajustes guardados: con una consulta en la
     // URL, ese instante es «buscando», no «sin nada que enseñar».
     loading: consulta.length > 0 && (busqueda.isLoading || !listo),
-    buscando: consulta.length > 0 && (busqueda.isFetching || !listo || conversacion.ocupada),
+    buscando: esperando || (consulta.length > 0 && (busqueda.isFetching || !listo || conversacion.ocupada)),
     error: busqueda.error,
     reintentar: () => void refetch(),
     searchResults: encontrado?.hits ?? null,

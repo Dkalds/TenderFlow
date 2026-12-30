@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Rankings y cifras. Cada fila, y cada cifra, lleva a los contratos con los que
- * se calculó: un número que no se puede abrir no se puede comprobar.
+ * Rankings y cifras. Cada fila, y cada cifra, lleva a sus contratos: un número
+ * que no se puede abrir no se puede comprobar. Donde la lista trae más que los
+ * de la cuenta, se dice.
  */
 
 import type { ReactNode } from "react";
@@ -11,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatCurrency, formatNumber } from "@/lib/utils";
 import type { Respuesta } from "../_hooks/use-preguntas";
-import { CIFRA, contratosDetras, tituloListado, tituloRanking, type Ficha } from "../_lib/ficha";
+import { CIFRA, contratosDetras, tituloListado, tituloRanking, type Aviso, type Ficha } from "../_lib/ficha";
 import { Titular, Vacio } from "./respuesta-comun";
 
 interface Props {
@@ -31,15 +32,18 @@ function AContratos({ children, onClick }: { children: ReactNode; onClick: () =>
   );
 }
 
-/** Sin nada que sumar puede haber contratos que cumplen y no lo publican: no se dice que no hay. */
+/** Sin nada que contar puede haber contratos que cumplen y se apartaron: no se dice que no hay. */
 function SinCuenta({ ficha, corregir }: Props) {
+  const recuento = ficha.salida === "recuento";
+  // Como listado: los que entraron en la cuenta son justo los que no hay.
+  const detras = () => corregir(contratosDetras({ ...ficha, salida: "listado" }));
   return (
     <>
-      <Titular>No hay ningún contrato con el que calcularlo</Titular>
+      <Titular>{recuento ? tituloListado(0, 1) : "No hay ningún contrato con el que calcularlo"}</Titular>
       <PanelEmpty
-        title="Puede que los que cumplen no publiquen el dato"
+        title={recuento ? "Los que podrían cumplir se han apartado" : "Puede que los que cumplen no publiquen el dato"}
         action={
-          <Button type="button" variant="outline" size="sm" onClick={() => corregir(contratosDetras(ficha))}>
+          <Button type="button" variant="outline" size="sm" onClick={detras}>
             Ver los contratos
           </Button>
         }
@@ -82,6 +86,12 @@ export function Ranking({ ficha, filas, corregir }: Props & { filas: NonNullable
           </TableBody>
         </Table>
       </Panel>
+      {/* Se abre por el nombre, y la cuenta va por su identificador: la lista puede traer más. */}
+      <p className="text-tf-meta text-muted-foreground">
+        {deEmpresas
+          ? "Al abrir una empresa se busca por su nombre: pueden salir también otras con un nombre parecido."
+          : "Al abrir un organismo salen también los contratos de los que dependen de él."}
+      </p>
     </>
   );
 }
@@ -90,15 +100,16 @@ export function Cifras({
   ficha,
   salida,
   cifras,
+  avisos,
   corregir,
-}: Props & { salida: keyof typeof CIFRA; cifras: NonNullable<Respuesta["cifras"]> }) {
+}: Props & { salida: keyof typeof CIFRA; cifras: NonNullable<Respuesta["cifras"]>; avisos: Aviso[] }) {
   const { titulo, dice } = CIFRA[salida];
   const valor = (n: number | null) => (n == null ? "—" : dice(n));
   // En un recuento, la cifra ya es el número de contratos.
   const conBase = salida !== "recuento";
 
   if (!cifras.some((c) => c.contratos > 0)) {
-    if (conBase) return <SinCuenta ficha={ficha} corregir={corregir} />;
+    if (conBase || avisos.length > 0) return <SinCuenta ficha={ficha} corregir={corregir} />;
     return (
       <>
         <Titular>{tituloListado(0, 0)}</Titular>

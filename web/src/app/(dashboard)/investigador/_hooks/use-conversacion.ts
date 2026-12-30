@@ -53,6 +53,8 @@ interface Conversacion {
   preguntas: PreguntasInvestigador;
   /** Ya se sabe si están encendidas: hasta entonces no se busca nada. */
   lista: boolean;
+  /** Dice si están encendidas en cuanto se sepa. */
+  esperar: () => Promise<boolean>;
   /** Hay una petición en camino. */
   ocupada: boolean;
   /** La pregunta en pantalla tiene su respuesta. */
@@ -65,7 +67,7 @@ export function useConversacion(texto: string, setTexto: (texto: string) => void
   const [parametros, setParametros] = useParametros();
   const { antes, ficha: fichaUrl } = parametros;
   const consulta = parametros.consulta.trim();
-  const { lista, activas } = usePreguntasActivas();
+  const { lista, activas, esperar } = usePreguntasActivas();
 
   const corregida = parametros.corregida === "1" && fichaUrl !== null;
   const sePregunta = activas && parametros.palabras !== "1" && consulta.length >= MIN_FRASE;
@@ -77,12 +79,18 @@ export function useConversacion(texto: string, setTexto: (texto: string) => void
   }
   const pregunta = usePregunta(peticion);
   const respuesta = sePregunta ? pregunta.respuesta : null;
-  const cayo = respuesta?.salida === "palabras";
-  const ficha = corregida ? fichaUrl : respuesta?.ficha ? compactar(respuesta.ficha) : null;
-  const reintentar = () => void pregunta.refetch();
+  const sinLectura = respuesta?.salida === "palabras";
+  // Mientras llega una ficha corregida, la respuesta que sigue a la vista es de otra pregunta.
+  const cayo = sinLectura && !pregunta.isPlaceholderData;
+  let ficha: Ficha | null = null;
+  if (!corregida && respuesta?.ficha) ficha = compactar(respuesta.ficha);
+  // «Eso no se publica» y un fallo no traen filtros: siguen puestos los de antes.
+  else if (corregida || respuesta || pregunta.error) ficha = fichaUrl;
+  const reintentar = () => void (pregunta.isFetchNextPageError ? pregunta.fetchNextPage() : pregunta.refetch());
 
   return {
     lista,
+    esperar,
     ocupada: pregunta.isFetching,
     respondida: pregunta.isSuccess && !pregunta.isPlaceholderData,
     preguntar: (frase, sigue) => {
@@ -90,7 +98,8 @@ export function useConversacion(texto: string, setTexto: (texto: string) => void
         reintentar();
         return;
       }
-      const base = sigue && sePregunta ? (ficha ?? fichaUrl) : null;
+      // En una lista de palabras no hay filtros a la vista de los que partir.
+      const base = sigue && sePregunta && !cayo ? (ficha ?? fichaUrl) : null;
       const frases = frase === consulta ? antes : [...antes, consulta];
       void setParametros({
         ...DE_CERO,
@@ -103,7 +112,7 @@ export function useConversacion(texto: string, setTexto: (texto: string) => void
       // En blanco, lo siguiente que se escriba será una pregunta.
       modo: activas && !cayo && (sePregunta || !consulta) ? "pregunta" : "palabras",
       caida: cayo ? (respuesta?.motivo ?? "ia_no_disponible") : null,
-      respuesta: cayo ? null : respuesta,
+      respuesta: sinLectura ? null : respuesta,
       contratos: pregunta.contratos,
       ficha,
       anteriores: antes,

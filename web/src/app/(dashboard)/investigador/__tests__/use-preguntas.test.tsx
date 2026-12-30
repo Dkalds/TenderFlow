@@ -15,11 +15,12 @@ const PREGUNTAR = "/api/v1/investigador/preguntar";
 const PALABRAS = "/api/v1/search/semantic";
 
 const fetchWithAuth = vi.hoisted(() => vi.fn());
-const estado = vi.hoisted(() => ({ activo: true as boolean | Error }));
+const estado = vi.hoisted(() => ({ activo: true as boolean | Error | Promise<{ activo: boolean }> }));
 vi.mock("@/lib/api-client", () => ({
   fetchWithAuth,
   apiGet: vi.fn((ruta: string) => {
     if (ruta !== "/api/v1/investigador/preguntar") return Promise.resolve({ consultas: [] });
+    if (estado.activo instanceof Promise) return estado.activo;
     return estado.activo instanceof Error ? Promise.reject(estado.activo) : Promise.resolve({ activo: estado.activo });
   }),
   apiMutate: vi.fn((_m: string, _r: string, cuerpo: { consulta: string }) =>
@@ -134,6 +135,40 @@ describe("preguntar", () => {
     expect(mandado(PREGUNTAR)[1]).toEqual({ frase: "Oracle en sanidad", limite: 20 });
   });
 
+  it.each([true, false])("lo enviado antes de saber si está encendido (%s) espera, y sale una vez", async (activo) => {
+    let responder = (_: { activo: boolean }) => {};
+    estado.activo = new Promise((resolve) => (responder = resolve));
+    const { result } = montar();
+    act(() => result.current.submit("¿Qué es un PCAP?"));
+    expect(result.current.buscando).toBe(true);
+    expect(useAsistente.getState().abierto).toBe(false);
+    await act(async () => responder({ activo }));
+    await waitFor(() => expect(result.current.buscando).toBe(false));
+    expect(mandado(PREGUNTAR)).toHaveLength(activo ? 1 : 0);
+    expect(mandado(PALABRAS)).toHaveLength(activo ? 0 : 1);
+    expect(useAsistente.getState().abierto).toBe(!activo);
+  });
+
+  it("tras un «no se publica», los filtros de los que partirá la siguiente siguen a la vista", async () => {
+    const { result } = montar();
+    await preguntar(result, "SAP en defensa");
+    respuestas = [{ salida: "sin_datos", motivo: "No se publica.", ficha: null, contratos: [], total: 0 }];
+    await preguntar(result, "¿cuánto cobran sus consultores?");
+    await waitFor(() => expect(result.current.preguntas.respuesta?.salida).toBe("sin_datos"));
+    expect(result.current.preguntas.ficha).toEqual(DEFENSA);
+  });
+
+  it("lo que cayó a palabras no deja filtros ocultos para la siguiente", async () => {
+    const { result } = montar();
+    await preguntar(result, "SAP en defensa");
+    respuestas = [{ salida: "palabras", motivo: "atajo", ficha: null, contratos: [], total: 0 }];
+    await preguntar(result, "Oracle");
+    await waitFor(() => expect(result.current.preguntas.modo).toBe("palabras"));
+    await preguntar(result, "contratos de Navantia");
+    await waitFor(() => expect(mandado(PREGUNTAR)).toHaveLength(3));
+    expect(mandado(PREGUNTAR)[2]).toEqual({ frase: "contratos de Navantia", limite: 20 });
+  });
+
   it("«Nueva pregunta» vacía la pantalla", async () => {
     const { result } = montar();
     await preguntar(result, "SAP en defensa");
@@ -180,6 +215,19 @@ describe("corregir", () => {
     await waitFor(() => expect(result.current.preguntas.contratos.map((c) => c.id_externo)).toEqual(["A", "B"]));
     expect(mandado(PREGUNTAR)[1]).toEqual({ ficha: DEFENSA, desde: 1, limite: 20 });
     expect(result.current.preguntas.mostrarMas).toBeNull();
+  });
+
+  it("si «Mostrar más» falla, reintentar pide esa tanda y no vuelve a leer la frase", async () => {
+    const { result } = montar();
+    respuestas = [{ total: 2 }];
+    await preguntar(result, "SAP en defensa");
+    fetchWithAuth.mockRejectedValueOnce(new Error("500"));
+    act(() => result.current.preguntas.mostrarMas?.());
+    await waitFor(() => expect(result.current.preguntas.error).not.toBeNull());
+    expect(result.current.preguntas.contratos).toHaveLength(1);
+    act(() => result.current.preguntas.reintentar());
+    await waitFor(() => expect(mandado(PREGUNTAR)).toHaveLength(3));
+    expect(mandado(PREGUNTAR)[2]).toEqual({ ficha: DEFENSA, desde: 1, limite: 20 });
   });
 });
 

@@ -104,6 +104,10 @@ describe("compactar y leerFicha", () => {
     expect(leerFicha([1])).toBeNull();
     expect(leerFicha(null)).toBeNull();
     expect(leerFicha({ tecnologias: "SAP", baja_min: 20, inventado: 1, sector: 3 })).toEqual({ baja_min: 20 });
+    expect(textos(leerFicha({ situacion: "constructor", sector: "toString" })!)).toEqual([
+      "Sector: toString",
+      "constructor",
+    ]);
   });
 });
 
@@ -123,11 +127,25 @@ describe("contratosDetras", () => {
   it("el año de una cifra acota la fecha con la que se contó, sin ampliar la pedida", () => {
     expect(
       contratosDetras({ salida: "suma_adjudicado", por_anio: true, adjudicada_desde: "2024-06-01" }, { anio: 2024 }),
-    ).toEqual({ adjudicada_desde: "2024-06-01", adjudicada_hasta: "2024-12-31" });
+    ).toEqual({ adjudicada_desde: "2024-06-01", adjudicada_hasta: "2024-12-31", adjudicado_min: 0.01 });
     expect(contratosDetras({ salida: "recuento", por_anio: true }, { anio: 2025 })).toEqual({
       publicada_desde: "2025-01-01",
       publicada_hasta: "2025-12-31",
     });
+  });
+
+  it("de una baja media o de lo adjudicado, solo los contratos que entraron en la cuenta", () => {
+    const baja = contratosDetras({ salida: "baja_media", tecnologias: ["SAP"] });
+    expect(baja).toEqual({ tecnologias: ["SAP"], baja_min: -100 });
+    expect(textos(baja)).toEqual(["SAP", "Con baja calculada"]);
+    const adjudicado = contratosDetras({ salida: "suma_adjudicado" });
+    expect(adjudicado).toEqual({ adjudicado_min: 0.01 });
+    expect(textos(adjudicado)).toEqual(["Con importe adjudicado"]);
+  });
+
+  it("los límites pedidos no se tocan", () => {
+    expect(contratosDetras({ salida: "baja_media", baja_max: 10 })).toEqual({ baja_max: 10 });
+    expect(contratosDetras({ salida: "suma_adjudicado", adjudicado_min: 5000 })).toEqual({ adjudicado_min: 5000 });
   });
 });
 
@@ -135,6 +153,12 @@ describe("textoAviso", () => {
   it("la cobertura de las tarifas va con sus dos números", () => {
     expect(textoAviso({ tipo: "pliegos_leidos", n: 84, de: 1560 }, "listado")).toBe(
       "Hemos leído 1560 pliegos; 84 traen precio por hora.",
+    );
+  });
+
+  it("un organismo sin clasificar puede tener ministerio y no sector: no se dice qué le falta", () => {
+    expect(textoAviso({ tipo: "organismos_sin_clasificar", n: 2 }, "listado")).toBe(
+      "2 contratos cumplen lo demás, pero su organismo está sin clasificar.",
     );
   });
 

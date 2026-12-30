@@ -16,11 +16,19 @@ import { cn, formatNumber } from "@/lib/utils";
 import type { ExpedienteMarcado } from "../_hooks/use-asistente";
 import type { PreguntasInvestigador } from "../_hooks/use-conversacion";
 import type { Respuesta } from "../_hooks/use-preguntas";
-import { DUDA, ORDENES_FICHA, textoAviso, tituloListado, type Contrato, type Ficha } from "../_lib/ficha";
+import { acotaBaja, DUDA, textoAviso, tituloListado, type Contrato, type Ficha } from "../_lib/ficha";
 import { ContratoEncontrado } from "./contrato-encontrado";
 import { Cifras, Ranking } from "./investigador-cuentas";
 import { InvestigadorSkeleton } from "./investigador-feedback";
 import { ID_TITULAR, Titular, Vacio } from "./respuesta-comun";
+
+const ORDENES = [
+  { value: "recientes", label: "Más recientes" },
+  { value: "importe", label: "Mayor importe" },
+  { value: "baja", label: "Mayor baja" },
+  { value: "plazo", label: "Cierran antes" },
+  { value: "vencimiento", label: "Vencen antes" },
+] as const satisfies readonly { value: NonNullable<Ficha["orden"]>; label: string }[];
 
 interface Marcado {
   seleccion: ExpedienteMarcado[];
@@ -40,22 +48,44 @@ function ComoPalabras({ onClick }: { onClick: () => void }) {
   );
 }
 
-export function InvestigadorRespuesta({ preguntas, ...marcado }: Props) {
+/** Lo que oye un lector de pantalla. El fallo lo anuncia su propio panel. */
+function anuncio({ respuesta, ficha, error, leyendo }: PreguntasInvestigador): string {
+  if (!respuesta) return error != null ? "" : leyendo ? "Leyendo la pregunta" : "Buscando contratos";
+  if (respuesta.salida === "sin_datos") return "Respuesta: eso no se publica";
+  if (respuesta.salida === "no_cubierto") return "Respuesta: todavía no se puede filtrar por eso";
+  if (((respuesta.ficha ?? ficha)?.salida ?? "listado") !== "listado") return "Respuesta lista";
+  return `Respuesta: ${tituloListado(respuesta.total, respuesta.total_dudosos)}`;
+}
+
+export function InvestigadorRespuesta(props: Props) {
+  return (
+    <>
+      {/* La región no se desmonta entre la espera y la respuesta: si naciera con su texto, no se oiría. */}
+      <p role="status" className="sr-only">
+        {anuncio(props.preguntas)}
+      </p>
+      <Cuerpo {...props} />
+    </>
+  );
+}
+
+function Cuerpo({ preguntas, ...marcado }: Props) {
   const { respuesta, error, cargando, leyendo, comoPalabras, reintentar } = preguntas;
   if (cargando || (!respuesta && error == null)) {
     return (
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <p role="status" className="text-tf-body font-medium">
-            {leyendo ? "Leyendo tu pregunta…" : "Buscando…"}
-          </p>
+          <p className="text-tf-body font-medium">{leyendo ? "Leyendo tu pregunta…" : "Buscando…"}</p>
           {leyendo && <ComoPalabras onClick={comoPalabras} />}
         </div>
-        <InvestigadorSkeleton />
+        {/* Trae su propia región viva, y la espera ya se ha anunciado. */}
+        <div aria-hidden="true">
+          <InvestigadorSkeleton />
+        </div>
       </div>
     );
   }
-  if (error != null || !respuesta) {
+  if (!respuesta) {
     return (
       <div className="space-y-3">
         <PanelError title="No se pudo responder a tu pregunta" error={error} onRetry={reintentar} />
@@ -81,7 +111,7 @@ export function InvestigadorRespuesta({ preguntas, ...marcado }: Props) {
 }
 
 function Resultado({ preguntas, respuesta, ...marcado }: Props & { respuesta: Respuesta }) {
-  const { actualizando, corregir } = preguntas;
+  const { actualizando, corregir, error, reintentar } = preguntas;
   // La ficha que dio lo que se ve: al corregir, la de la pantalla ya es la siguiente.
   const ficha: Ficha = respuesta.ficha ?? preguntas.ficha ?? {};
   const { salida = "listado" } = ficha;
@@ -105,7 +135,21 @@ function Resultado({ preguntas, respuesta, ...marcado }: Props & { respuesta: Re
       ) : salida === "ranking_empresas" || salida === "ranking_organos" ? (
         <Ranking ficha={ficha} filas={respuesta.ranking ?? []} corregir={corregir} />
       ) : (
-        <Cifras ficha={ficha} salida={salida} cifras={respuesta.cifras ?? []} corregir={corregir} />
+        <Cifras ficha={ficha} salida={salida} cifras={respuesta.cifras ?? []} avisos={avisos} corregir={corregir} />
+      )}
+      {error != null && (
+        <div role="alert">
+          <Aviso
+            tone="warning"
+            action={
+              <Button type="button" variant="ghost" size="sm" onClick={reintentar}>
+                Reintentar
+              </Button>
+            }
+          >
+            La última petición ha fallado. Lo que ves es la respuesta anterior.
+          </Aviso>
+        </div>
       )}
       {avisos.length > 0 && (
         <ul className="text-tf-meta text-muted-foreground space-y-1">
@@ -134,6 +178,7 @@ function Listado({ preguntas, respuesta, ...marcado }: Props & { respuesta: Resp
   const cercanos = respuesta.cercanos ?? [];
   const { total, total_dudosos: totalDudosos } = respuesta;
   const enPantalla = [...contratos, ...dudosos];
+  const orden = ficha?.orden ?? "recientes";
 
   return (
     <>
@@ -146,12 +191,13 @@ function Listado({ preguntas, respuesta, ...marcado }: Props & { respuesta: Resp
           </Button>
         )}
       </div>
-      {total > 1 && (
+      {(total > 1 || orden !== "recientes") && (
         <Segmented
           aria-label="Ordenar por"
-          options={ORDENES_FICHA}
-          value={ficha?.orden ?? "recientes"}
-          onChange={(orden) => corregir({ ...ficha, orden })}
+          // Ordenar por la baja aparta los contratos con una dudosa: solo si ya se pregunta por ella.
+          options={ORDENES.filter((o) => o.value !== "baja" || orden === "baja" || acotaBaja(ficha ?? {}))}
+          value={orden}
+          onChange={(nuevo) => corregir({ ...ficha, orden: nuevo })}
         />
       )}
       <Tarjetas contratos={contratos} nivel="h3" {...marcado} />
@@ -165,7 +211,9 @@ function Listado({ preguntas, respuesta, ...marcado }: Props & { respuesta: Resp
       {dudosos.length > 0 && <Dudosos dudosos={dudosos} total={totalDudosos} {...marcado} />}
       {total === 0 && cercanos.length > 0 && (
         <div className="space-y-3">
-          <Subtitulo titulo="Los más cercanos">No llegan a lo que pides, pero son los que menos se alejan.</Subtitulo>
+          <Subtitulo titulo="Los más cercanos">
+            Se salen de un límite de los que pides, y son los que menos se alejan.
+          </Subtitulo>
           <Tarjetas contratos={cercanos} nivel="h4" {...marcado} />
         </div>
       )}
