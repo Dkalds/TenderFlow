@@ -25,10 +25,9 @@ Qué NO hace todavía
 -------------------
 No sustituye a los tres juegos de endpoints antiguos. Está en la fase aditiva
 de ADR-031 §B: `follows` se mantiene al día por escritura doble desde las tres
-tablas de origen, pero las pantallas de favoritos, empresas y radar siguen
-leyendo de la suya. La sustitución llega cuando
-`scripts/check_follows_paridad.py` dé cero diferencias contra producción, y la
-retirada de los endpoints viejos va por RFC con fecha. Retirar antes de medir
+tablas de origen, y las pantallas de favoritos, empresas y radar leen de la suya
+hasta que la paridad lleva 14 días en cero (`scheduler/jobs/cambios_solos.py`).
+La retirada de los endpoints viejos va por RFC con fecha. Retirar antes de medir
 convierte un bug de backfill en pérdida de datos del usuario.
 
 Consecuencia práctica mientras dura la fase: seguir un expediente por
@@ -50,7 +49,7 @@ from api.routes.dual_auth import require_any_auth
 from api.tenancy import require_organization, resolve_organization_ctx
 from db.repositories import follows as repo
 from observability.logging import get_logger
-from shared.cache import ainvalidate_user_scoped
+from shared.cache import ainvalidate_organization_scoped, ainvalidate_user_scoped
 from shared.dto import FollowItem, FollowsResult, SafeStr
 from shared.identity import Principal
 
@@ -67,6 +66,17 @@ _KIND_RE = "^(seguir|descartar)$"
 
 def _user_id(ctx: Principal) -> int:
     return int(ctx["user_id"])
+
+
+async def _invalidar(target_type: str, kind: str, ctx: Principal) -> None:
+    """Lo que se recalcula al cambiar un seguimiento."""
+    organization_id = ctx.get("organization_id")
+    if target_type == "licitacion" and kind == "descartar":
+        await ainvalidate_user_scoped("analytics", "scoring", _user_id(ctx))
+    elif target_type == "empresa" and organization_id is not None:
+        await ainvalidate_organization_scoped(
+            "analytics", "get_watchlist_movimientos", organization_id
+        )
 
 
 class FollowBody(BaseModel):
@@ -145,6 +155,9 @@ async def post_follow(
 ) -> FollowItem:
     """Idempotente: seguir dos veces lo mismo devuelve la misma fila.
 
+    Con otra organización o visibilidad la mueve, y ``visibility`` es ``private`` si
+    no se manda: repetirlo sin ella deja de compartir lo que era del equipo.
+
     No lleva `X-Idempotency-Key` como `/watchlist/items` y no es un olvido: el
     `ON CONFLICT` de `follows` ya hace que repetir la llamada sea inofensivo, y
     una clave de idempotencia sobre una operación que ya lo es sólo añade una
@@ -175,8 +188,7 @@ async def post_follow(
             detail="No se pudo guardar el seguimiento. Volvé a intentarlo.",
         )
     log.info("follow_creado", target_type=body.target_type, kind=body.kind)
-    if body.target_type == "licitacion" and body.kind == "descartar":
-        await ainvalidate_user_scoped("analytics", "scoring", _user_id(ctx))
+    await _invalidar(body.target_type, body.kind, ctx)
     return FollowItem.model_validate(fila)
 
 
@@ -203,5 +215,4 @@ async def delete_follow(
     )
     if not ok:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No seguías eso.")
-    if target_type == "licitacion" and kind == "descartar":
-        await ainvalidate_user_scoped("analytics", "scoring", _user_id(ctx))
+    await _invalidar(target_type, kind, ctx)

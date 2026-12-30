@@ -391,7 +391,7 @@ DETALLE_VERIFICACION: tuple[str, ...] = (
 )
 
 
-def verificar_lote(desde: str, tamano: int) -> Lote:
+def verificar_lote(desde: str | int, tamano: int) -> Lote:
     """Cuenta, sin escribir, cuánto se aparta cada sombra en el lote siguiente."""
     return ejecutar_verificacion(
         "licitaciones", "id_externo", _sql_verificar(), DETALLE_VERIFICACION, desde, tamano

@@ -395,7 +395,7 @@ class ScoringMixin:
         ``importe_percentiles_universo``, que calcula la distribución de
         referencia de la dimensión ``importe``: si cambia aquí, cambia allí.
         """
-        # T2: una de las cinco consultas calientes. Plazo, filtros e importe
+        # T2: una de las cuatro consultas calientes. Plazo, filtros e importe
         # proyectado pasan por el núcleo tipado; con el flag apagado el SQL es
         # el de siempre (lo fija `tests/test_nucleo_tipado_consultas.py`).
         where, params = _build_where(

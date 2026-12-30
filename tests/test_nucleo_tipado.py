@@ -156,7 +156,7 @@ def lectura(monkeypatch: pytest.MonkeyPatch) -> Callable[[bool], None]:
 
 
 def test_el_flag_nace_apagado() -> None:
-    assert type(settings).model_fields["NUCLEO_TIPADO_LECTURA"].default is False
+    assert not sf.lectura_tipada_activa()
 
 
 @pytest.mark.parametrize(

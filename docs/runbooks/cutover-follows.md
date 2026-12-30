@@ -9,13 +9,14 @@ que unifica favoritos, empresas vigiladas y descartes del radar en una sola
 tabla. La parte aditiva está hecha desde v130; lo que queda es **mover las
 lecturas** y, después, retirar los nueve endpoints antiguos.
 
-**Quién lo ejecuta:** una persona. Ningún agente puede cerrar esto solo: el
-paso 1 es una decisión de riesgo sobre el dato de clientes reales y el paso 3
+**Quién lo ejecuta:** los pasos 0 a 2, nadie: los hace solo el paso
+`cambios_solos` de la pipeline (`scheduler/jobs/cambios_solos.py`). El paso 3
 exige una RFC con fecha.
 
-**Estado al escribir esto (2026-09-15):** no ejecutado. La escritura doble
-lleva funcionando desde v130 y la paridad se mide **sola** en cada pasada
-(paso `follows_paridad`). Lo que falta es el criterio de parada y la decisión.
+**Estado (2026-12-30):** la escritura doble lleva funcionando desde v130 y la
+paridad se mide en cada pasada (paso `follows_paridad`). Las 22 mediciones a cero
+de la serie anterior (`follows_paridad_faltan`) no miraban la organización ni los
+descartes de más: la cuenta de 14 días empieza con la serie nueva.
 
 ---
 
@@ -37,59 +38,83 @@ Ya está medido. El paso `follows_paridad` de la pipeline lo escribe una vez al
 día en `ops_events`:
 
 ```sql
-SELECT ts::date AS dia, value AS faltan, detail
+SELECT ts::date AS dia, value AS diferencias, detail
 FROM ops_events
-WHERE event_type = 'follows_paridad_faltan'
+WHERE event_type = 'follows_paridad_diferencias'
 ORDER BY ts DESC
 LIMIT 30;
 ```
 
 | Qué ves | Qué significa |
 |---|---|
-| `faltan = 0` en los últimos 30 días | La condición de ADR-031 §B se cumple. Seguí al paso 1. |
-| `faltan > 0` | **Parar.** Ir a «Si faltan filas». |
-| Sin filas | El paso no ha corrido: mirá `pipeline_post_ingestion` en el log de la pasada. |
+| `diferencias = 0` 14 días seguidos | La condición de ADR-031 §B se cumple: la lectura se mueve sola (paso 1). Un día sin medición no rompe la racha; dos seguidos, sí. |
+| `diferencias > 0` | La lectura no se mueve o, si ya se había movido, vuelve sola a las tablas antiguas. Ir a «Si hay diferencias». |
+| Sin filas, o la última de hace más de dos días | El paso no mide: `cambios_solos` sale en error con «Sin medir». Mirá `follows_paridad_medicion_fallida` y `pipeline_post_ingestion` en el log de la pasada. |
 
-`detail` desglosa por tabla de origen, que es lo que dice si el hueco es de
-favoritos, de empresas o de descartes.
+El número suma las filas que faltan en `follows` y los descartes que sobran. Una
+fila guardada en otra organización o con otra visibilidad cuenta como que falta:
+las pantallas filtran por las dos. `detail` desglosa por tabla de origen, que es
+lo que dice si el hueco es de favoritos, de empresas o de descartes.
 
-Para ver **qué** filas faltan (con `user_key` y `target_id`, que el evento no
+Para ver **qué** filas son (con `user_key` y `target_id`, que el evento no
 guarda a propósito), hay que correr la herramienta a mano contra la base:
 
 ```
 python scripts/check_follows_paridad.py --detalle 20
 ```
 
-### Si faltan filas
+### Si hay diferencias
 
-El backfill de v130 es idempotente: reejecutarlo es seguro y es lo primero que
-hay que probar. Si tras reejecutarlo siguen faltando, **no es el backfill**:
+**La misma pareja sale en «sin reflejar» y en «sin origen».** La fila está en los dos
+sitios con otra organización u otra visibilidad. El backfill no la toca: hay que
+ver quién la movió en uno solo. Manda la tabla de origen, que es la que se ha
+leído siempre; las filas antiguas sin organización las reclama
+`claim_legacy_rows` en las dos cuando la persona entra.
+
+**Faltan filas.** El backfill de v130 es idempotente: reejecutarlo es seguro y
+es lo primero que hay que probar. Si tras reejecutarlo siguen faltando, **no es el backfill**:
 es la escritura doble, y hay un camino de alta que no pasa por ella. Buscar en
 `db/repositories/watchlist.py`, `db/watchlist_empresas.py` y
 `db/radar_dismissals.py` — los tres tienen la escritura doble al lado del alta;
 lo que falta será un cuarto sitio que escribe en esas tablas sin pasar por su
 repositorio.
 
-**Las filas que sobran no bloquean.** Son casi siempre borrados anteriores a la
-escritura doble que nadie propagó. Se revisan, pero no impiden migrar: lo peor
-que hacen es que el usuario vea reaparecer algo que quitó hace meses.
+**Sobran descartes.** Bloquean igual: con la lectura movida, el Radar escondería
+una licitación que la persona ya restauró. Es una restauración que no llegó a
+`follows`; el camino está en `db/radar_dismissals.py`.
 
-## 1. Mover las lecturas (`FOLLOWS_LECTURA=true` en Render)
+**Los favoritos y las empresas que sobran no bloquean.** Son casi siempre
+borrados anteriores a la escritura doble que nadie propagó. Se revisan, pero no
+impiden migrar: lo peor que hacen es que el usuario vea reaparecer algo que quitó
+hace meses.
 
-El código está: con el flag encendido, la API decide qué sigue cada persona
-leyendo `follows` (`db/repositories/follows.py`, «Lectura desde `follows`»), y
-la web ya usa un solo control (`web/src/hooks/use-seguimiento.ts`). No hay PR.
-Cambiar una variable en Render redespliega la API.
+## 1. Mover las lecturas (la flag `follows_lectura`)
+
+Con la flag encendida, la API decide qué sigue cada persona leyendo `follows`
+(`db/repositories/follows.py`, «Lectura desde `follows`»), y la web ya usa un
+solo control (`web/src/hooks/use-seguimiento.ts`). La enciende y la apaga
+`cambios_solos`, y la API lo nota en un minuto, sin desplegar.
+
+Para llevarla a mano hay dos formas, y ninguna la deshace el proceso:
+
+- Administración → Feature flags. Vuelve a decidir él cuando la flag queda como
+  la había dejado. Para que no la encienda, se deja **activa con el despliegue al
+  0 %**: apagada sin más es como está de serie, y la encendería al cumplir la racha.
+- `FOLLOWS_LECTURA=true` o `false` en el entorno, que manda sobre la flag.
+  Cambiarla en Render redespliega la API.
 
 ## 2. Ventana de observación
 
 Con las lecturas movidas, la escritura doble **sigue puesta**: las tablas
-antiguas siguen recibiendo, así que la vuelta atrás es apagar el flag y nada
-más. Dejarla al menos un ciclo de facturación antes del paso 3.
+antiguas siguen recibiendo, así que la vuelta atrás es apagar la flag y nada
+más. La excepción es un favorito o una empresa creados por `POST /follows`, que la
+web no usa: no tienen fila en la tabla antigua y dejarían de verse. Dejarla al menos un ciclo de facturación antes del paso 3.
 
 El paso `follows_paridad` sigue corriendo y ahora mide la dirección contraria
 de lo mismo: si aparecen diferencias **después** de mover la lectura, es que la
-escritura doble se rompió y los usuarios están viendo una foto vieja.
+escritura doble se rompió y los usuarios están viendo una foto vieja. Con la
+primera, la lectura vuelve sola a las tablas antiguas y llega el correo «Función
+apagada sola».
 
 ## 3. Retirar los endpoints antiguos (RFC)
 

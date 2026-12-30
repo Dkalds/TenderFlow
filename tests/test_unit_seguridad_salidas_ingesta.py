@@ -397,7 +397,7 @@ def test_aplicar_pesos_conserva_lo_propio_y_no_arrastra_lo_ajeno(propio: bool) -
 
 def test_dejar_de_seguir_exige_ser_el_dueno_aunque_se_comparta() -> None:
     connect, conn = _conexion()
-    conn.execute.return_value.rowcount = 0
+    conn.execute.return_value = MagicMock(rowcount=0, fetchone=lambda: None)
     with (
         patch.object(wl_mod, "connect", connect),
         patch.object(we_mod, "connect", connect),
@@ -407,5 +407,5 @@ def test_dejar_de_seguir_exige_ser_el_dueno_aunque_se_comparta() -> None:
         we_mod.remove_entry(7, 12, 5)
 
     sentencias = [llamada.args[0] for llamada in conn.execute.call_args_list]
-    assert len(sentencias) == 2
+    assert sum(s.startswith("DELETE") for s in sentencias) == 2
     assert not [s for s in sentencias if "visibility = 'organization'" in s]

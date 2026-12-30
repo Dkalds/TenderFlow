@@ -14,12 +14,13 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 | Workflow | Nombre en Actions | PR | Push | Programado | A mano | Encadenado |
 |---|---|---|---|---|---|---|
+| [`busqueda-semantica.yml`](../.github/workflows/busqueda-semantica.yml) | Medir la búsqueda por significado |  |  | `27 13 * * 0` | sí |  |
 | [`ci.yml`](../.github/workflows/ci.yml) | CI | sí | master, main, develop |  |  |  |
 | [`deploy.yml`](../.github/workflows/deploy.yml) | Deploy a producción (Render) |  |  |  | sí | lo llama `entrega.yml` |
 | [`domain-truth.yml`](../.github/workflows/domain-truth.yml) | Domain truth audit |  |  | `30 7 * * *` | sí |  |
 | [`entrega.yml`](../.github/workflows/entrega.yml) | Entrega continua (migrar y desplegar) |  |  |  |  | al terminar «CI» |
 | [`etiquetas-tecnologia.yml`](../.github/workflows/etiquetas-tecnologia.yml) | Etiquetas de tecnología (medir / recalcular) |  |  |  | sí |  |
-| [`fallos.yml`](../.github/workflows/fallos.yml) | Issues de fallos |  |  |  |  | al terminar «CI, Deploy a producción (Render), Domain truth audit, Entrega continua (migrar y desplegar), Etiquetas de tecnología (medir / recalcular), Healthcheck, Mantenimiento mensual (simulacro e informe), Apply DB migrations (alembic), Entrenar y publicar modelos ML, ML scoring predicciones, Mutation sample, Operaciones manuales de datos, Pliegos (fetch + chunking + embeddings + fichas), Reprocesos nocturnos (reglas nuevas sobre datos guardados), Rescate de turnos programados, Scrape PLACSP bulk (refresh de N meses — manual), Scrape PLACSP diario (ATOM live feed + conectores), Custodia de secretos, Security scans, Smoke sintético post-deploy» |
+| [`fallos.yml`](../.github/workflows/fallos.yml) | Issues de fallos |  |  |  |  | al terminar «CI, Deploy a producción (Render), Domain truth audit, Entrega continua (migrar y desplegar), Etiquetas de tecnología (medir / recalcular), Healthcheck, Mantenimiento mensual (simulacro e informe), Medir la búsqueda por significado, Apply DB migrations (alembic), Entrenar y publicar modelos ML, ML scoring predicciones, Mutation sample, Operaciones manuales de datos, Pliegos (fetch + chunking + embeddings + fichas), Reprocesos nocturnos (reglas nuevas sobre datos guardados), Rescate de turnos programados, Scrape PLACSP bulk (refresh de N meses — manual), Scrape PLACSP diario (ATOM live feed + conectores), Custodia de secretos, Security scans, Smoke sintético post-deploy» |
 | [`healthcheck.yml`](../.github/workflows/healthcheck.yml) | Healthcheck |  |  | `47 */6 * * *` | sí |  |
 | [`mantenimiento-mensual.yml`](../.github/workflows/mantenimiento-mensual.yml) | Mantenimiento mensual (simulacro e informe) |  |  | `41 2 2 * *` | sí |  |
 | [`migrate.yml`](../.github/workflows/migrate.yml) | Apply DB migrations (alembic) |  | master, main |  | sí | lo llama `entrega.yml` |

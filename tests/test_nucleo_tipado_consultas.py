@@ -1,4 +1,4 @@
-"""Las cinco consultas calientes de T2 leen el núcleo tipado detrás del flag.
+"""Las cuatro consultas calientes de T2 leen el núcleo tipado detrás del flag.
 
 Sin BD: se captura el SQL que cada consulta manda a la conexión con
 ``NUCLEO_TIPADO_LECTURA`` apagado (ni una sombra de ``v133``) y encendido. El
@@ -217,20 +217,16 @@ def test_scoring_encendido_lee_las_sombras(lectura: Any, sentencias: list[str]) 
 # ── Overview ──────────────────────────────────────────────────────────────
 
 
-def test_overview_kpis_sigue_el_flag(lectura: Any, sentencias: list[str]) -> None:
+def test_overview_kpis_no_se_mueve_con_el_flag(lectura: Any, sentencias: list[str]) -> None:
+    """Las sombras no están en ``idx_lic_analitica``, que es lo que la hace barata."""
     for valor in (False, True):
         lectura(valor)
         AggregateRepository().overview_kpis(_FILTROS_AGREGADOS)
     apagado, encendido = sentencias
 
+    assert encendido == apagado
     _sin_sombras(apagado)
     _con_todo(apagado, "COALESCE(SUM(importe), 0)", "AVG(importe)", "fecha_publicacion >= %s")
-    _con_todo(
-        encendido,
-        "COALESCE(SUM(CAST(importe_num AS double precision)), 0)",
-        "fecha_publicacion_ts >= %s",
-        "importe_num >= %s",
-    )
 
 
 def test_el_constructor_comun_no_cambia_para_los_demas_agregados(lectura: Any) -> None:

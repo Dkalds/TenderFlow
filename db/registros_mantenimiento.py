@@ -26,6 +26,9 @@ VIGIA: Final = "vigia_turnos"
 #: Estado de una reparación masiva (``scheduler.reparacion_protegida.Estado``);
 #: el periodo es ``<nombre>:v<versión>``.
 REPARACION: Final = "reparacion"
+#: Lo último que ``scheduler/jobs/cambios_solos.py`` dejó en una flag; el periodo es
+#: la flag.
+CAMBIO: Final = "cambio_solo"
 
 #: Edad máxima del último simulacro bueno: el mensual más dos semanas de margen.
 SIMULACRO_MAX_DIAS: Final = 45
@@ -73,17 +76,30 @@ def registrar(
     duracion_s: float | None = None,
     datos: Mapping[str, object] | None = None,
 ) -> None:
-    """Guarda el resultado, reescribiendo el que hubiera de ese periodo."""
+    """:func:`registrar_en` con transacción propia."""
     with connect() as conn:
-        conn.execute(
-            "INSERT INTO registros_mantenimiento "
-            "(tipo, periodo, registrado_at, ok, duracion_s, datos) "
-            "VALUES (%s, %s, %s, %s, %s, %s::jsonb) "
-            "ON CONFLICT (tipo, periodo) DO UPDATE SET "
-            "registrado_at = excluded.registrado_at, ok = excluded.ok, "
-            "duracion_s = excluded.duracion_s, datos = excluded.datos",
-            (tipo, periodo, datetime.now(UTC), ok, duracion_s, json.dumps(dict(datos or {}))),
-        )
+        registrar_en(conn, tipo, periodo, ok=ok, duracion_s=duracion_s, datos=datos)
+
+
+def registrar_en(
+    c: _PgConnAdapter,
+    tipo: str,
+    periodo: str,
+    *,
+    ok: bool,
+    duracion_s: float | None = None,
+    datos: Mapping[str, object] | None = None,
+) -> None:
+    """Guarda el resultado, reescribiendo el que hubiera de ese periodo."""
+    c.execute(
+        "INSERT INTO registros_mantenimiento "
+        "(tipo, periodo, registrado_at, ok, duracion_s, datos) "
+        "VALUES (%s, %s, %s, %s, %s, %s::jsonb) "
+        "ON CONFLICT (tipo, periodo) DO UPDATE SET "
+        "registrado_at = excluded.registrado_at, ok = excluded.ok, "
+        "duracion_s = excluded.duracion_s, datos = excluded.datos",
+        (tipo, periodo, datetime.now(UTC), ok, duracion_s, json.dumps(dict(datos or {}))),
+    )
 
 
 def leer(tipo: str, periodo: str) -> Registro | None:

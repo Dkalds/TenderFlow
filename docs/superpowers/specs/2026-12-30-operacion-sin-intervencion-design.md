@@ -1,6 +1,7 @@
 # Operación sin intervención humana — diseño (2026-12-30)
 
 - **Estado:** aprobado por el propietario el 2026-12-30. Lote C, reparaciones 1 a 3: hechas.
+  Lote D: hecho.
 - **Continúa:** «Automatizar el mantenimiento manual» (2026-12-26, en el historial de git),
   que automatizó 19 procedimientos. Este cubre lo que quedó fuera de aquel.
 

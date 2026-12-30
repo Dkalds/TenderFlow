@@ -73,6 +73,31 @@ def test_la_api_arranca_el_vigia_de_turnos_y_lo_para_al_cerrar() -> None:
     arrancar.assert_called_once_with()
 
 
+def test_la_api_relee_los_cambios_de_lectura_mientras_vive() -> None:
+    """Al arrancar, antes de la primera petición, y luego cada poco hasta cerrar."""
+    from api.app import app, lifespan
+
+    llamadas: list[int] = []
+
+    async def ciclo() -> tuple[int, int]:
+        async with lifespan(app):
+            al_arrancar = len(llamadas)
+            await asyncio.sleep(0.1)
+        al_cerrar = len(llamadas)
+        await asyncio.sleep(0.1)
+        assert len(llamadas) == al_cerrar
+        return al_arrancar, al_cerrar
+
+    with (
+        patch("api.app.init_db"),
+        patch("db.lecturas.REFRESCO_S", 0.01),
+        patch("db.lecturas.refrescar", side_effect=lambda: llamadas.append(1)),
+    ):
+        al_arrancar, al_cerrar = asyncio.run(ciclo())
+    assert al_arrancar == 1
+    assert al_cerrar > 1
+
+
 def test_threadpool_is_sized_for_io_not_for_pandas() -> None:
     """Lo que se acota es el carril CPU-bound: con el general en 4, ese era el techo
     de peticiones concurrentes de toda la API."""

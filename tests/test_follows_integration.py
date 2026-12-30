@@ -14,6 +14,7 @@ import pytest
 
 from db import radar_dismissals
 from db.repositories import follows as repo
+from db.repositories.organizations import OrganizationRepository
 from db.repositories.watchlist import WatchlistRepository
 from db.watchlist_empresas import WatchlistEmpresaEntry, add_entry, remove_entry
 from scripts.check_follows_paridad import medir
@@ -44,6 +45,10 @@ def _seguidos(quien: Seguidor, **filtros: Any) -> list[tuple[str, str]]:
         user_id=quien.user_id, organization_id=quien.organization_id, **filtros
     )
     return [(f["target_type"], f["target_id"]) for f in filas]
+
+
+def _cuadran() -> bool:
+    return all(d.faltan == d.sobran == 0 for d in medir())
 
 
 def test_la_enumeracion_de_target_type_la_sostiene_la_base(db: ModuleType) -> None:
@@ -165,6 +170,63 @@ def test_la_paridad_detecta_una_fila_sin_reflejar(quien: Seguidor) -> None:
     favoritos = {d.tabla: d for d in medir()}["watchlist_items"]
     assert (favoritos.faltan, favoritos.ok) == (1, False)
     assert favoritos.ejemplos_faltan == [f"{quien.user_key}→LIC-HUECO"]
+
+
+def test_seguir_y_dejar_de_seguir_por_follows_llega_al_origen(quien: Seguidor) -> None:
+    """Si no, lo que ve el usuario dependería de cuál de las dos tablas se lea."""
+    otra = int(OrganizationRepository().create_organization("Otra", quien.user_id)["id"])
+    sembrar_licitacion("LIC-ORIGEN", "Expediente")
+    favoritos = WatchlistRepository()
+    favoritos.add_item(quien.user_id, "LIC-ORIGEN", quien.organization_id, "private")
+
+    _registrar(
+        quien._replace(organization_id=otra), "licitacion", "LIC-ORIGEN", visibility="organization"
+    )
+    (movido,) = favoritos.list_items(quien.user_id, otra)
+    assert movido["visibility"] == "organization"
+    assert favoritos.list_items(quien.user_id, quien.organization_id) == []
+    assert _cuadran()
+
+    assert repo.olvidar(user_id=quien.user_id, target_type="licitacion", target_id="LIC-ORIGEN")
+    assert favoritos.list_items(quien.user_id, otra) == []
+
+
+def test_reclamar_un_favorito_antiguo_reclama_tambien_su_copia(
+    db: ModuleType, quien: Seguidor
+) -> None:
+    """Los de antes de las organizaciones no la llevan, y la paridad los vería distintos siempre."""
+    sembrar_licitacion("LIC-ANTIGUA", "Expediente")
+    WatchlistRepository().add_item(quien.user_id, "LIC-ANTIGUA", quien.organization_id, "private")
+    with db.connect() as c:
+        c.execute("UPDATE watchlist_items SET organization_id = NULL")
+        c.execute("UPDATE follows SET organization_id = NULL")
+
+    OrganizationRepository().claim_legacy_rows(quien.user_id)
+
+    filas, _total = repo.listar_con_total(user_id=quien.user_id)
+    assert [f["organization_id"] for f in filas] == [quien.organization_id]
+    assert _cuadran()
+
+
+def test_dejar_de_seguir_lo_que_solo_estaba_en_el_origen_cuenta(quien: Seguidor) -> None:
+    """Si no, la ruta borraba el favorito y contestaba «No seguías eso»."""
+    favorito_sin_reflejar(quien, "LIC-SOLO")
+
+    assert repo.olvidar(user_id=quien.user_id, target_type="licitacion", target_id="LIC-SOLO")
+    assert WatchlistRepository().list_items(quien.user_id, quien.organization_id) == []
+
+
+def test_quitarlo_desde_otra_organizacion_no_lo_borra(quien: Seguidor) -> None:
+    otra = int(OrganizationRepository().create_organization("Otra", quien.user_id)["id"])
+    sembrar_licitacion("LIC-OTRA", "Expediente")
+    empresa_id = crear_empresa("Empresa")
+    favoritos = WatchlistRepository()
+    favoritos.add_item(quien.user_id, "LIC-OTRA", quien.organization_id, "private")
+    add_entry(WatchlistEmpresaEntry(quien.user_id, empresa_id, quien.organization_id))
+
+    assert favoritos.remove_item(quien.user_id, "LIC-OTRA", otra) is False
+    assert remove_entry(quien.user_id, empresa_id, otra) is False
+    assert _cuadran()
 
 
 def test_un_descarte_caducado_deja_de_contar_sin_borrarse(quien: Seguidor) -> None:

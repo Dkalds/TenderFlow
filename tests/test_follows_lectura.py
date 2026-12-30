@@ -17,7 +17,6 @@ import db.repositories.follows as follows
 import db.repositories.watchlist as watchlist
 import db.watchlist_empresas as watchlist_empresas
 from config import settings
-from config.settings import Settings
 
 _Leer = Callable[[bool], list[str]]
 
@@ -45,7 +44,7 @@ def leer(monkeypatch: pytest.MonkeyPatch) -> _Leer:
 
 
 def test_el_flag_nace_apagado() -> None:
-    assert Settings.model_fields["FOLLOWS_LECTURA"].default is False
+    assert not follows.lectura_desde_follows()
 
 
 def test_apagado_cada_pantalla_lee_de_su_tabla(leer: _Leer) -> None:

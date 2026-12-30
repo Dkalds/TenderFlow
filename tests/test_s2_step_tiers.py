@@ -39,8 +39,10 @@ PASOS_ADVISORY = {
     "custodia",
     "anomaly_checks",
     # Mide la paridad de `follows` (ADR-031 §B) y no repara nada: lo que bloquea es la
-    # migración, y eso lo decide una persona leyendo la serie.
+    # migración, y eso lo decide `cambios_solos` con la serie.
     "follows_paridad",
+    # Elige de qué columnas se lee, y las dos se siguen escribiendo.
+    "cambios_solos",
     "cartera_avisos",
     "documentacion_avisos",
     "drift_checks",

@@ -574,14 +574,20 @@ class WatchlistRepository:
                 (organization_id, id_externo, user_id, user_id),
             )
             borrado = bool(cur.rowcount > 0)
+            en_otra = c.execute(
+                f"SELECT 1 FROM watchlist_items WHERE id_externo = %s AND {_IDENT}",
+                (id_externo, user_id, user_id),
+            ).fetchone()
 
         # Se limpia `follows` aunque aquí no hubiera nada: si las dos tablas
-        # divergieron, esta es la ocasión de cuadrarlas.
-        _follows.olvidar(
-            user_id=user_id,
-            target_type="licitacion",
-            target_id=id_externo,
-        )
+        # divergieron, esta es la ocasión de cuadrarlas. Salvo que el favorito sea
+        # de otra organización, que sigue siéndolo.
+        if en_otra is None:
+            _follows.olvidar(
+                user_id=user_id,
+                target_type="licitacion",
+                target_id=id_externo,
+            )
         return borrado
 
     def export_items(self, user_id: int) -> list[dict[str, object]]:

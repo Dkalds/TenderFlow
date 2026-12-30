@@ -161,14 +161,20 @@ def remove_entry(user_id: int, empresa_id: int, organization_id: int) -> bool:
             (organization_id, empresa_id, user_id, user_id),
         )
         borrado = bool(cur.rowcount)
+        en_otra = c.execute(
+            f"SELECT 1 FROM watchlist_empresas WHERE empresa_id = %s AND {_IDENT}",
+            (empresa_id, user_id, user_id),
+        ).fetchone()
 
     from db.repositories import follows as _follows
 
-    _follows.olvidar(
-        user_id=user_id,
-        target_type="empresa",
-        target_id=str(empresa_id),
-    )
+    # Si la empresa se vigila desde otra organización, allí sigue.
+    if en_otra is None:
+        _follows.olvidar(
+            user_id=user_id,
+            target_type="empresa",
+            target_id=str(empresa_id),
+        )
     return borrado
 
 

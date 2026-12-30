@@ -18,13 +18,12 @@ exclusivo largo.
 | `duracion_valor` (`real` en prod) | `duracion_valor_num` | `numeric` |
 
 **Quién lo ejecuta:** una persona, con acceso de escritura a la BD de
-producción. Los pasos 1, 4 y 6 son decisiones con el dato real delante.
+producción, los pasos 1, 2 y 5. Los demás van solos: el relleno (3), en los
+[reprocesos nocturnos](reprocesos.md) (`nucleo-tipado`); la verificación (4) y las
+lecturas (6), en el paso diario `cambios_solos` de la pipeline.
 
-**Estado al escribir esto (2026-09-18):** no ejecutado. En el repo existen
-`v133_nucleo_tipado_sombra` (columnas + función de conversión),
-`v134_nucleo_tipado_indices` (índices `CONCURRENTLY`), la escritura dual en
-`db/upsert.py`, el backfill (`scripts/backfill_nucleo_tipado.py`) y los
-fragmentos de lectura dual detrás de `NUCLEO_TIPADO_LECTURA` (apagado).
+**Estado (2026-12-30):** columnas e índices en producción. Quedan 6.286 filas sin
+sombra, que rellena la primera noche del reproceso.
 
 **Cambio de plan para `importe` y `duracion_valor` (2026-10-23):** con OK del
 propietario, `v156_importes_double_precision` hace el `ALTER COLUMN ... TYPE
@@ -164,38 +163,34 @@ Si alguno sale `false`: `DROP INDEX CONCURRENTLY <nombre>;` y repetir el paso.
 
 ## Paso 6 — lecturas (fuera de esta ventana)
 
-`NUCLEO_TIPADO_LECTURA=true` cambia lo que devuelven `columna_nucleo`,
-`columna_nucleo_sql`, `importe_sql`, `importe_select_sql` y `fecha_valida_sql`
-(`db/sql_fragments.py`). Desde 2026-09-19 las cinco consultas calientes del
-criterio de `EXPLAIN` del plan los consumen, así que **encender el flag las
-mueve a las cinco a la vez**:
+La flag `nucleo_tipado_lectura` la enciende y la apaga sola
+`scheduler/jobs/cambios_solos.py`: 14 días seguidos con cero divergencias, los
+tres índices válidos (`idx_lic_cursor_ts` y los dos del paso 5) y la sesión en
+UTC la encienden; una divergencia la apaga y avisa. Lo que se ponga a mano en
+Administración → Feature flags no lo toca, y `NUCLEO_TIPADO_LECTURA` en el
+entorno manda sobre la flag. Para que no la encienda, se deja activa con el
+despliegue al 0 % ([por qué](cutover-follows.md#1-mover-las-lecturas-la-flag-follows_lectura)).
+
+Cambia lo que devuelven `columna_nucleo`, `columna_nucleo_sql`, `importe_sql`,
+`importe_select_sql` y `fecha_valida_sql` (`db/sql_fragments.py`). Los consumen
+cuatro consultas calientes, así que **encender la flag las mueve a la vez**:
 
 | Consulta | Dónde | Qué pasa a la sombra |
 |---|---|---|
 | Listado | `LicitacionRepository.list_paginated` | filtros de publicación, cierre, plazo e importe; `ORDER BY`; importe proyectado |
 | Cursor | `LicitacionRepository.list_cursor` | los mismos filtros; clave del cursor y su orden; importe proyectado |
 | Scoring | `AggregateRepository.scoring_candidates`, `licitaciones_by_ids`, `importe_percentiles_universo` | plazo vivo y su guarda; filtros; importe proyectado y percentiles |
-| Overview | `AggregateRepository.overview_kpis` | filtros; `SUM`/`AVG` de importe |
 | Pública | `PublicoRepository.ficha` y `listar` | sólo el importe proyectado (sustancia y orden son la definición de la vista materializada y no se mueven) |
 
 El resto de agregados que comparten `build_licitaciones_where` **no** se mueve:
 el constructor sólo lee la sombra con `nucleo=True`, y sólo lo pasan esas
-consultas. Con el flag apagado el SQL de las cinco es byte a byte el anterior
-(comprobado al migrarlas comparando el SQL y los parámetros emitidos contra el
-commit anterior; lo sostienen `tests/test_nucleo_tipado_consultas.py`).
+consultas. Los KPI del Resumen (`AggregateRepository.overview_kpis`) se movían y
+se quedaron en las columnas viejas el 2026-12-30: las cubre `idx_lic_analitica`,
+y leer la sombra los hacía entre 2 y 14 veces más lentos en producción.
 
-Antes de encenderlo en producción, y sólo después de un paso 4 con cero
-divergencias:
-
-1. `EXPLAIN` de las cinco con el flag en `false` y en `true` (una sesión con
-   `SET` no basta: el flag es un setting de la app; usá un entorno de staging o
-   el SQL que emiten los tests). Criterio del plan: ningún cast en tiempo de
-   ejecución sobre esas columnas en el `WHERE`/`ORDER BY`.
-2. Comparar resultados de cada una con los dos valores del flag sobre la misma
-   BD (mismos ids, mismo orden, mismos totales).
-3. Comprobar la zona horaria de la sesión (`SHOW timezone` → `UTC`): los
-   parámetros de fecha (`'2026-01-31'`) se interpretan como `timestamptz` en esa
-   zona. Ver el docstring de `columna_nucleo_sql`.
+Con la flag apagada, el SQL es byte a byte el anterior, y encendida da los mismos
+ids, orden y totales (`tests/test_nucleo_tipado_consultas.py` y
+`tests/test_nucleo_tipado_pg.py`).
 
 **La clave canónica no se mueve** en ningún caso: `periodo_publicacion_sql`
 sigue leyendo el texto (índice `v92`, vistas `v101`/`v102`, sitemap). Lo fija
@@ -219,5 +214,5 @@ sigue leyendo el texto (índice `v92`, vistas `v101`/`v102`, sitemap). Lo fija
   (quita columnas y función; `DROP COLUMN` es sólo catálogo). El upsert escribe
   siempre las sombras: antes de quitar las columnas hay que desplegar un código
   que no las escriba, o la ingesta falla.
-- Después del paso 6: `NUCLEO_TIPADO_LECTURA=false` devuelve cada fragmento a
-  la columna vieja byte a byte, sin despliegue.
+- Después del paso 6: apagar `nucleo_tipado_lectura` en Administración → Feature
+  flags devuelve cada fragmento a la columna vieja byte a byte, sin despliegue.

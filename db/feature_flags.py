@@ -35,8 +35,21 @@ FLAG_BUSQUEDA_SEMANTICA = "busqueda_semantica"
 FLAGS_DECLARADAS: dict[str, str] = {
     FLAG_BUSQUEDA_SEMANTICA: (
         "Investigador: completa la búsqueda por texto con lo que se parece por "
-        "significado en los pliegos en plazo, con oportunidad o favoritos. Necesita el modelo de embeddings en la API; "
-        "sin él responde por texto."
+        "significado en los pliegos en plazo, con oportunidad o favoritos. Necesita el "
+        "modelo de embeddings en la API; sin él responde por texto. Se mide cada semana y se apaga sola si "
+        "empeora la lista."
+    ),
+    "follows_lectura": (
+        "Seguimiento: favoritos, empresas vigiladas y descartes del Radar se leen de "
+        "la tabla única. Se enciende y apaga sola según la comprobación diaria."
+    ),
+    "fechas_ts_lectura": (
+        "Fechas: novedades, historial y avisos se ordenan por las columnas de fecha "
+        "nuevas. Se enciende y apaga sola según la comprobación diaria."
+    ),
+    "nucleo_tipado_lectura": (
+        "Licitaciones: listado, Radar y páginas públicas leen fechas e importe de las "
+        "columnas nuevas. Se enciende y apaga sola según la comprobación diaria."
     ),
 }
 
