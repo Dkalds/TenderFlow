@@ -76,7 +76,7 @@ describe("AdjudicacionDetectada", () => {
     expect(screen.getByText("Este expediente ya se adjudicó")).toBeInTheDocument();
     expect(screen.getByText("Consultora Uno")).toBeInTheDocument();
     expect(screen.queryByRole("radio")).toBeNull();
-    expect(screen.getByText(/TenderFlow no sabe cuál de estas empresas es la tuya/)).toBeInTheDocument();
+    expect(screen.getByText(/Outvey no sabe cuál de estas empresas es la tuya/)).toBeInTheDocument();
   });
 
   it("cierra como ganada mandando el importe adjudicado y la versión esperada", () => {

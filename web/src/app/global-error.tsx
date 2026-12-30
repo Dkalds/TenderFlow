@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { TF_MARK_PATHS, TF_MARK_STROKE, TF_MARK_VIEWBOX } from "@/lib/marca";
+import { MARCA_NOMBRE, MARCA_SIMBOLO, MARCA_VIEWBOX } from "@/lib/marca";
 import { reportError } from "@/lib/report-error";
 import "./global-error.css";
 
@@ -23,7 +23,7 @@ import "./global-error.css";
  *   lanzar nunca. El `digest` que se le enseña al usuario es el mismo que viaja
  *   en el reporte, de modo que un "Código: 1a2b3c" en un correo de soporte se
  *   cruza con la línea del log sin tener que preguntar nada más.
- * - `lib/marca.ts`: solo constantes, aquí el trazo del monograma. Los hex de
+ * - `lib/marca.ts`: solo constantes, aquí el símbolo y el nombre. Los hex de
  *   la marca están escritos en `global-error.css`, y un test comprueba que
  *   coinciden con `MARCA_HEX`.
  * - La hoja en un fichero importado, no en un `<style>`: esta página la pinta
@@ -48,28 +48,15 @@ export default function GlobalError({
   return (
     <html lang="es">
       <head>
-        <title>Error · TenderFlow</title>
+        <title>Error · Outvey</title>
       </head>
       <body className="ge-cuerpo">
         <main className="ge-main">
           <p className="ge-marca">
-            <span className="ge-monograma" aria-hidden="true">
-              <svg
-                width={16}
-                height={16}
-                viewBox={TF_MARK_VIEWBOX}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={TF_MARK_STROKE}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                {TF_MARK_PATHS.map((d) => (
-                  <path key={d} d={d} />
-                ))}
-              </svg>
-            </span>
-            TenderFlow
+            <svg width={28} height={28} viewBox={MARCA_VIEWBOX} aria-hidden="true">
+              <path d={MARCA_SIMBOLO} fill="currentColor" />
+            </svg>
+            {MARCA_NOMBRE}
           </p>
           <h1 className="ge-titulo">La aplicación no ha podido arrancar</h1>
           <p className="ge-texto">

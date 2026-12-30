@@ -43,7 +43,7 @@ function resolveSiteUrl(): string {
 
 export const SITE_URL = resolveSiteUrl();
 
-export const SITE_NAME = "TenderFlow";
+export const SITE_NAME = "Outvey";
 
 /**
  * Descripción por defecto. Se reutiliza en `<meta name="description">`, en Open

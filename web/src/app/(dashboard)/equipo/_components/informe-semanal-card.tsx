@@ -215,7 +215,7 @@ export function InformeSemanalCard({
             <Field
               label="Destinatarios"
               htmlFor="informe-destinatarios"
-              hint="Uno por línea. Déjalo vacío para que llegue a los propietarios y administradores que haya en cada envío. Si escribes direcciones, solo se envía a esas, aunque no sean cuentas de TenderFlow."
+              hint="Uno por línea. Déjalo vacío para que llegue a los propietarios y administradores que haya en cada envío. Si escribes direcciones, solo se envía a esas, aunque no sean cuentas de Outvey."
             >
               <Textarea
                 id="informe-destinatarios"

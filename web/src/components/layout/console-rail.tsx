@@ -134,11 +134,7 @@ export function ConsoleRail() {
         // a `RAIL_WIDTH`.
         className="bg-rail sticky top-0 hidden h-dvh w-[92px] shrink-0 flex-col items-center gap-1 py-3 [--ring:var(--sol)] md:flex"
       >
-        <Link
-          href={withFilters("/resumen")}
-          aria-label="TenderFlow · ir al resumen"
-          className="mb-3 shrink-0 rounded-md"
-        >
+        <Link href={withFilters("/resumen")} aria-label="Outvey · ir al resumen" className="mb-3 shrink-0 rounded-md">
           <TenderFlowLogo showText={false} boxSize={32} sobreMarco />
         </Link>
 
@@ -188,7 +184,7 @@ export function ConsoleRail() {
         data-slot="barra-superior-movil"
         className="bg-rail text-rail-foreground sticky top-0 z-40 flex h-12 flex-none items-center gap-1 pr-2 pl-3 [--ring:var(--sol)] md:hidden"
       >
-        <Link href={withFilters("/resumen")} aria-label="TenderFlow · ir al resumen" className="min-w-0 rounded-md">
+        <Link href={withFilters("/resumen")} aria-label="Outvey · ir al resumen" className="min-w-0 rounded-md">
           <TenderFlowLogo boxSize={28} sobreMarco />
         </Link>
         {/* Los tres botones son los de la consola (`ghost`), pensados para ir

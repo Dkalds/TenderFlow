@@ -68,8 +68,8 @@ describe("lo que se ofrece", () => {
       </MarcoPuerta>,
     );
 
-    expect(screen.getByRole("heading", { level: 1, name: "Entra en TenderFlow" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "TenderFlow — inicio" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("heading", { level: 1, name: "Entra en Outvey" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Outvey — inicio" })).toHaveAttribute("href", "/");
     expect(document.querySelector("main#main-content")).toHaveAttribute("tabindex", "-1");
     // El fondo en movimiento va en el marco, nunca detrás del formulario.
     expect(document.querySelector("header canvas")).not.toBeNull();
@@ -284,8 +284,8 @@ describe("alta con correo y contraseña", () => {
 });
 
 it.each([
-  ["entrar", () => entrar(), "Tu cuenta ya no tiene acceso a TenderFlow."],
-  ["darse de alta", () => darseDeAlta(), "Este correo no tiene acceso a TenderFlow todavía."],
+  ["entrar", () => entrar(), "Tu cuenta ya no tiene acceso a Outvey."],
+  ["darse de alta", () => darseDeAlta(), "Este correo no tiene acceso a Outvey todavía."],
 ])("al %s sin acceso concedido lo dice, sin el código de la API, y enlaza a pedirlo", async (_caso, gesto, texto) => {
   apiResponde(403, { detail: "access_not_granted" });
   pintar();
@@ -319,7 +319,7 @@ describe("lo que trae la URL", () => {
   });
 
   it.each([
-    ["email_not_allowed", "Tu cuenta no tiene acceso a TenderFlow"],
+    ["email_not_allowed", "Tu cuenta no tiene acceso a Outvey"],
     ["account_other_provider", "ya tiene cuenta con otro proveedor"],
     ["access_denied", "No se dio permiso para entrar con esa cuenta. Inténtalo de nuevo o entra de otra forma."],
     ["algo_que_nadie_previo", "No se pudo completar el inicio de sesión"],
@@ -410,7 +410,7 @@ describe("con la sesión ya abierta", () => {
   it("con un error del callback manda el formulario, con su aviso", () => {
     pintar("error=email_not_allowed");
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Tu cuenta no tiene acceso a TenderFlow");
+    expect(screen.getByRole("alert")).toHaveTextContent("Tu cuenta no tiene acceso a Outvey");
     expect(campo("email")).toBeInTheDocument();
     expect(screen.queryByText(/Ya has entrado como/)).toBeNull();
   });

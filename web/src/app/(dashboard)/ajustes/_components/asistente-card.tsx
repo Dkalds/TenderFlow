@@ -64,7 +64,7 @@ export function AsistenteCard() {
             </div>
             <ol className="text-tf-body mt-4 list-decimal space-y-1.5 pl-5">
               <li>En los ajustes de tu asistente, añade un conector personalizado (MCP) y pega la URL.</li>
-              <li>Entra con Google, con el mismo correo que usas en TenderFlow.</li>
+              <li>Entra con Google, con el mismo correo que usas en Outvey.</li>
               <li>Elige la organización que podrá consultar y autoriza.</li>
             </ol>
             <p className="text-tf-body text-muted-foreground mt-3 max-w-[70ch]">
@@ -74,7 +74,7 @@ export function AsistenteCard() {
           </>
         )}
         <p className="text-tf-body text-muted-foreground mt-3 max-w-[70ch]">
-          Lo que consultes sale de TenderFlow hacia el proveedor de tu asistente: licitaciones, oportunidades, agenda y
+          Lo que consultes sale de Outvey hacia el proveedor de tu asistente: licitaciones, oportunidades, agenda y
           contratos de la cartera. No salen los precios de tus ofertas, los motivos de las decisiones, los comentarios
           ni los documentos.
         </p>

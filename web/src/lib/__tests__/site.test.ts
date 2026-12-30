@@ -29,7 +29,7 @@ describe("identidad compartida", () => {
   it("mantiene la descripción dentro de lo que Google muestra sin truncar", async () => {
     const { SITE_DESCRIPTION, SITE_NAME } = await importarSite();
 
-    expect(SITE_NAME).toBe("TenderFlow");
+    expect(SITE_NAME).toBe("Outvey");
     expect(SITE_DESCRIPTION.length).toBeGreaterThan(100);
     expect(SITE_DESCRIPTION.length).toBeLessThanOrEqual(170);
   });

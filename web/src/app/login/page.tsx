@@ -85,5 +85,5 @@ function LoginPageContent() {
     );
   }
 
-  return <Puerta titulo="Entra en TenderFlow" panel={panel} />;
+  return <Puerta titulo="Entra en Outvey" panel={panel} />;
 }

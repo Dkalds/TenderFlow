@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import { CONTENIDO } from "@/app/(publico)/_content/landing";
-import { MARCA_HEX, TF_MARK_PATHS, TF_MARK_STROKE, TF_MARK_VIEWBOX } from "@/lib/marca";
+import { MARCA_HEX, MARCA_SIMBOLO, MARCA_VIEWBOX } from "@/lib/marca";
 import { SITE_NAME } from "@/lib/site";
 
 /* El texto alternativo dice lo que se ve: la marca y el titular del hero, de su
@@ -10,7 +10,7 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 /**
- * Imagen Open Graph por defecto: lo que ve quien recibe un enlace de TenderFlow
+ * Imagen Open Graph por defecto: lo que ve quien recibe un enlace de Outvey
  * en Slack, LinkedIn, WhatsApp o un correo. Lleva el rótulo y el titular del
  * hero de la landing, **leídos de `CONTENIDO`** y no copiados: la copia a mano
  * se quedó con el titular anterior al rediseño de 2026-09 mientras la portada
@@ -18,7 +18,7 @@ export const contentType = "image/png";
  * unfurl y la página se reconozcan como la misma cosa.
  *
  * Esto se renderiza con Satori fuera del navegador: no hay cascada, ni
- * `hsl(var(--primary))`, ni Tailwind. Por eso la marca —el trazo del monograma
+ * `hsl(var(--primary))`, ni Tailwind. Por eso la marca —el dibujo del símbolo
  * y sus hex— sale de `lib/marca.ts`, la única copia que comparten el logo, las
  * dos OG y `global-error`. Las bandas siguen aquí, en el hex de la paleta
  * oscura de `--score-hot/warm/cold/skip`: son del scoring, no de la marca.
@@ -51,34 +51,9 @@ export default function Image() {
     >
       {/* Marca */}
       <div style={{ display: "flex", alignItems: "center" }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            width: 76,
-            height: 76,
-            borderRadius: 20,
-            backgroundColor: MARCA_HEX.brand,
-            marginRight: 24,
-          }}
-        >
-          {/* Ligatura TF, misma construcción que `TenderFlowLogo` */}
-          <svg
-            width={44}
-            height={44}
-            viewBox={TF_MARK_VIEWBOX}
-            fill="none"
-            stroke={MARCA_HEX.brandInk}
-            strokeWidth={TF_MARK_STROKE}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            {TF_MARK_PATHS.map((d) => (
-              <path key={d} d={d} />
-            ))}
-          </svg>
-        </div>
+        <svg width={68} height={68} viewBox={MARCA_VIEWBOX} style={{ marginRight: 24 }}>
+          <path d={MARCA_SIMBOLO} fill={MARCA_HEX.papel} />
+        </svg>
         <div
           style={{
             fontSize: 42,

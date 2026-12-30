@@ -24,7 +24,7 @@ export const META = {
 } as const;
 
 export const CABECERA = {
-  titulo: "Qué entra en TenderFlow y qué queda fuera",
+  titulo: "Qué entra en Outvey y qué queda fuera",
   introduccion:
     "La utilidad del análisis depende de declarar el universo. Estas son las fuentes, las reglas de entrada y los límites que delimitan cada cifra del producto.",
 } as const;
@@ -33,7 +33,7 @@ export const SECCIONES: SeccionEvidencia[] = [
   {
     titulo: "Un mercado acotado, no toda la contratación pública",
     texto: [
-      "TenderFlow incluye expedientes con señal de tecnología enterprise. El corte combina coincidencias del diccionario, el universo íntegro de servicios TI y software (CPV 48 y 72) de PLACSP y TED, y el clasificador que decide qué familia tecnológica lleva cada uno. Cada expediente conserva el motivo por el que entró.",
+      "Outvey incluye expedientes con señal de tecnología enterprise. El corte combina coincidencias del diccionario, el universo íntegro de servicios TI y software (CPV 48 y 72) de PLACSP y TED, y el clasificador que decide qué familia tecnológica lleva cada uno. Cada expediente conserva el motivo por el que entró.",
       "Ese alcance hace comparables el precio y la competencia dentro de un mercado concreto. Si el negocio principal es obra pública, sanidad o suministro general, estos datos no representan ese mercado.",
     ],
     puntos: [
@@ -61,7 +61,7 @@ export const SECCIONES: SeccionEvidencia[] = [
       // subcadena, y la versión anterior decía «evita rellenarlos», que contiene
       // «a rellenar» y hacía saltar el detector de texto de relleno sobre un
       // párrafo que dice justo lo contrario. El test de esta carpeta lo fija.
-      "Las fuentes oficiales no siempre publican órgano, importe, CPV o documentos con la misma completitud. TenderFlow conserva los vacíos, mide su cobertura y no los tapa con estimaciones presentadas como hechos.",
+      "Las fuentes oficiales no siempre publican órgano, importe, CPV o documentos con la misma completitud. Outvey conserva los vacíos, mide su cobertura y no los tapa con estimaciones presentadas como hechos.",
     ],
     puntos: [
       "La señal tecnológica distingue título, clasificador y pliegos cuando están disponibles.",

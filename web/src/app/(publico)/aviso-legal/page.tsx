@@ -109,7 +109,7 @@ export default function AvisoLegal() {
       </p>
 
       {/* Esta sección no existía y la casilla del formulario ya remitía aquí:
-          "Acepto que TenderFlow guarde estos datos … según el aviso legal"
+          "Acepto que Outvey guarde estos datos … según el aviso legal"
           apuntaba a un documento que no describía ningún tratamiento. El
           consentimiento es la base jurídica del único dato personal que este
           sitio recoge de sus visitantes, así que tiene que estar escrito.
