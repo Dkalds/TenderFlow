@@ -118,6 +118,16 @@
             "statusMessage": "Checking UI changes"
           }
         ]
+      },
+      {
+        "matcher": "Bash|mcp__.*__create_pull_request",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'IFS=; h=${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/posttooluse_pr_automerge.py; if command -v python >/dev/null 2>&1; then python $h; else python3 $h; fi'",
+            "timeout": 60
+          }
+        ]
       }
     ],
     "Stop": [
@@ -159,6 +169,10 @@
           {
             "type": "command",
             "command": "bash -c 'IFS=; h=${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/pretooluse_bash_revision_visual.py; if command -v python >/dev/null 2>&1; then python $h; else python3 $h; fi'"
+          },
+          {
+            "type": "command",
+            "command": "bash -c 'IFS=; h=${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/pretooluse_bash_firma.py; if command -v python >/dev/null 2>&1; then python $h; else python3 $h; fi'"
           }
         ]
       },

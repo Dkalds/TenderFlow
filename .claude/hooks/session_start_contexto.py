@@ -403,6 +403,17 @@ def master_al_dia() -> bool:
     return al_dia
 
 
+def firmar_como_el_propietario() -> None:
+    """En una sesión remota git firma como Claude, y el squash lo deja de coautor.
+
+    Solo cambia el autor: el *committer* sigue siendo el de la clave que firma el commit.
+    """
+    if run(["git", "config", "user.email"], 5) != "noreply@anthropic.com":
+        return
+    run(["git", "config", "author.name", "Dkalds"], 5)
+    run(["git", "config", "author.email", "118471470+Dkalds@users.noreply.github.com"], 5)
+
+
 def _fetch(tope: int, *opciones: str) -> bool:
     try:
         proc = subprocess.run(
@@ -440,6 +451,7 @@ def main() -> None:
     except ValueError:
         entrada = {}
     ROOT = raiz_del_checkout(str(entrada.get("cwd") or ""))
+    firmar_como_el_propietario()
     principal = checkout_principal()
     bloques: list[str] = []
     lineas = entorno(principal)
