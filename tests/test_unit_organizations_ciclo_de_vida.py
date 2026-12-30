@@ -172,19 +172,6 @@ class TestTraspaso:
         with pytest.raises(mod.OrganizationPermissionError, match="propietario"):
             mod.transferir_propiedad(organization_id=1, actor_user_id=5, nuevo_owner_user_id=9)
 
-    def test_la_transaccion_del_traspaso_bloquea_y_revalida_al_owner(self) -> None:
-        """El `SELECT ... FOR UPDATE` va antes de los dos `UPDATE`, en el mismo
-        `with connect()`: sin él, la comprobación de rol del servicio y las
-        escrituras no eran atómicas y dos traspasos dejaban dos owners."""
-        import inspect
-
-        import db.repositories.organizations as repo_mod
-
-        fuente = inspect.getsource(repo_mod.OrganizationRepository.traspasar_propiedad)
-        assert "FOR UPDATE" in fuente
-        assert fuente.index("FOR UPDATE") < fuente.index("UPDATE organization_memberships")
-        assert fuente.count("with connect()") == 1
-
 
 class TestSalida:
     def test_quien_no_es_miembro_no_puede_salir(

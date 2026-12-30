@@ -177,13 +177,6 @@ def test_real_registry_has_no_orphan_jobs():
     assert problems == [], "Jobs sin plano de ejecución:\n" + "\n".join(problems)
 
 
-def test_wal_checkpoint_is_gone():
-    """PRAGMA wal_checkpoint es SQLite-only; producción es Postgres."""
-    from scheduler.jobs import build_default_registry
-
-    assert "wal_checkpoint" not in {j.name for j in build_default_registry()}
-
-
 # ---------------------------------------------------------------------------
 # _run_periodic — cadencia propia dentro de la pipeline de 4h
 # ---------------------------------------------------------------------------

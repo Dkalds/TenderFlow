@@ -69,36 +69,24 @@ def corpus(api_db):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "ruta",
-    [
-        "/api/v1/publico/licitaciones",
-        "/api/v1/publico/hubs",
-        "/api/v1/publico/sitemap/resumen",
-        "/api/v1/publico/sitemap/entradas",
-    ],
-)
-def test_las_rutas_publicas_no_piden_credenciales(client, corpus, ruta):
-    """Si esto devolviera 401, Google indexaría un muro de login."""
-    assert client.get(ruta).status_code == 200
+def test_las_rutas_publicas_no_piden_credenciales_y_declaran_cache(client, corpus):
+    """Un 401 aquí y Google indexaría un muro de login; sin caché, el tráfico
+    anónimo lo absorbería Postgres y no el CDN."""
+    respuestas = {
+        ruta: client.get(f"/api/v1/publico/{ruta}")
+        for ruta in (
+            "licitaciones",
+            "hubs",
+            "sitemap/resumen",
+            "sitemap/entradas",
+            f"licitaciones/{codificar_ref('R-01')}",
+        )
+    }
 
-
-def test_la_ficha_publica_tampoco_pide_credenciales(client, corpus):
-    respuesta = client.get(f"/api/v1/publico/licitaciones/{codificar_ref('R-01')}")
-
-    assert respuesta.status_code == 200
-
-
-def test_todas_declaran_cache(client, corpus):
-    """El tráfico anónimo tiene que absorberse en el CDN, no en Postgres."""
-    for ruta in (
-        "/api/v1/publico/licitaciones",
-        "/api/v1/publico/hubs",
-        "/api/v1/publico/sitemap/resumen",
-        "/api/v1/publico/sitemap/entradas",
-        f"/api/v1/publico/licitaciones/{codificar_ref('R-01')}",
-    ):
-        assert client.get(ruta).headers.get("Cache-Control"), ruta
+    assert {ruta: r.status_code for ruta, r in respuestas.items()} == dict.fromkeys(respuestas, 200)
+    # `s-maxage` la pone la ruta; el middleware de ETag añade `no-cache` a cualquiera.
+    sin_cache = [r for r, resp in respuestas.items() if "s-maxage" not in str(resp.headers)]
+    assert sin_cache == []
 
 
 # ---------------------------------------------------------------------------
@@ -141,7 +129,7 @@ def test_el_listado_no_incluye_lo_que_no_es_publicable(client, corpus):
         "offset=-1",
     ],
 )
-def test_los_parametros_invalidos_se_rechazan_en_el_borde(client, corpus, query):
+def test_los_parametros_invalidos_se_rechazan_en_el_borde(client, query):
     assert client.get(f"/api/v1/publico/licitaciones?{query}").status_code == 422
 
 
@@ -548,5 +536,5 @@ def test_un_tramo_mas_alla_del_final_devuelve_lista_vacia(client, corpus):
 
 
 @pytest.mark.parametrize("query", ["limit=0", "limit=50001", "offset=-1"])
-def test_el_sitemap_rechaza_tramos_imposibles(client, corpus, query):
+def test_el_sitemap_rechaza_tramos_imposibles(client, query):
     assert client.get(f"/api/v1/publico/sitemap/entradas?{query}").status_code == 422

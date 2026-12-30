@@ -162,50 +162,6 @@ class TestCambiarEstado:
         assert resp.status_code == 422
         actualizar.assert_not_called()
 
-    def test_concede_email_antes_de_notificar(self, client):
-        app.dependency_overrides[require_any_auth] = _admin
-        grant = {
-            "id": 11,
-            "kind": "email",
-            "value": "ana@empresa.example",
-            "active": True,
-            "granted_by": 1,
-            "created_at": "2026-09-01T00:00:00+00:00",
-            "updated_at": "2026-09-01T00:00:00+00:00",
-            "revoked_at": None,
-        }
-        try:
-            with (
-                patch(
-                    "api.routes.admin_solicitudes.grant_access_request",
-                    return_value={
-                        "grant": grant,
-                        "email": "ana@empresa.example",
-                        "empresa": "Empresa SL",
-                        "previous_state": "pendiente",
-                    },
-                ) as grant_fn,
-                patch("api.routes.admin_solicitudes.log_event"),
-                patch(
-                    "api.routes.admin_solicitudes.notificar_acceso_concedido",
-                    return_value=True,
-                ),
-            ):
-                resp = client.patch(
-                    f"{RUTA}/7",
-                    json={"estado": "atendida", "conceder": "email", "notificar": True},
-                )
-        finally:
-            app.dependency_overrides.clear()
-
-        assert resp.status_code == 200, resp.text
-        assert resp.json() == {"status": "ok", "notificado": True, "grant_id": 11}
-        grant_fn.assert_called_once_with(
-            7,
-            "email",
-            granted_by=1,
-        )
-
     def test_el_cambio_de_estado_se_audita_con_el_id_del_admin(self, client):
         """``audit_log.user_id`` es la identidad del actor (ADR-030 §D): no puede ir NULL."""
         app.dependency_overrides[require_any_auth] = _admin
@@ -261,6 +217,7 @@ class TestCambiarEstado:
             app.dependency_overrides.clear()
 
         assert resp.status_code == 200, resp.text
+        assert resp.json() == {"status": "ok", "notificado": True, "grant_id": 11}
         conceder.assert_called_once_with(7, "email", granted_by=1)
         auditar.assert_not_called()
 

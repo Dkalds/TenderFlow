@@ -5,10 +5,8 @@ las organizaciones; el despachador, para un evento sin organización, leía los
 webhooks de **todas** y les entregaba el payload íntegro. Un miembro con un
 webhook hacia un host permitido recibía quién seguía qué en las demás.
 
-Sin BD: el productor y el despachador se prueban con dobles. El SQL del
-repositorio se comprueba por su texto, porque sin Postgres no hay otra forma
-de fijar el predicado; la versión con BD está en
-`tests/test_aislamiento_webhooks_integracion.py`.
+Sin BD: el productor y el despachador se prueban con dobles. El predicado SQL
+del repositorio lo prueba `tests/test_aislamiento_webhooks_integracion.py`.
 """
 
 from __future__ import annotations
@@ -235,43 +233,6 @@ def test_un_cambio_legado_con_seguidores_de_dos_organizaciones_llega_a_las_dos_u
         "https://hooks.example.test/b",
         "https://hooks.example.test/global",
     ]
-
-
-# ── Repositorio: el predicado SQL ────────────────────────────────────────────
-
-
-class _Conexion:
-    def __init__(self, vistas: list[tuple[str, list[object]]]) -> None:
-        self._vistas = vistas
-
-    def __enter__(self) -> _Conexion:
-        return self
-
-    def __exit__(self, *_a: object) -> bool:
-        return False
-
-    def execute(self, sql: str, params: list[object]) -> list[Any]:
-        self._vistas.append((sql, list(params)))
-        return []
-
-
-def test_sin_organizacion_el_repositorio_solo_pide_los_globales(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import db.repositories.webhooks as repos
-
-    vistas: list[tuple[str, list[object]]] = []
-    monkeypatch.setattr(repos, "connect_read", lambda: _Conexion(vistas))
-    monkeypatch.setattr(repos, "rows_to_dicts", lambda cur: cur)
-
-    repos.WebhookRepository().list_active_subscribers()
-    repos.WebhookRepository().list_active_subscribers(organization_id=7)
-
-    (sql_global, params_global), (sql_org, params_org) = vistas
-    assert sql_global.endswith("AND organization_id IS NULL")
-    assert params_global == []
-    assert "(organization_id = %s OR organization_id IS NULL)" in sql_org
-    assert params_org == [7]
 
 
 # ── Plantillas: lo que escribe un visitante no es marcado ────────────────────

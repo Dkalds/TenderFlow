@@ -1,8 +1,7 @@
 """Smoke test del export offline del schema OpenAPI (scripts/export_openapi.py).
 
-Verifica que el export produce un JSON válido con paths no vacíos y que es
-determinista (mismo contenido en dos exports consecutivos) — la propiedad de
-la que depende el job CI ``codegen-drift``.
+Verifica que el export produce un JSON válido con paths no vacíos y que ninguna
+operación del contrato responde con un objeto sin forma.
 """
 
 from __future__ import annotations
@@ -56,15 +55,6 @@ def test_export_openapi_produces_nonempty_paths(tmp_path):
     assert "application/pdf" in descarga["responses"]["200"]["content"]
 
 
-def test_export_openapi_is_deterministic(tmp_path):
-    mod = _load_export_module()
-    a = tmp_path / "a.json"
-    b = tmp_path / "b.json"
-    mod.export_openapi(a)
-    mod.export_openapi(b)
-    assert a.read_bytes() == b.read_bytes()
-
-
 # ── Ratchet del contrato (H2) ─────────────────────────────────────────────
 
 
@@ -100,11 +90,3 @@ def test_contract_ratchet_matches_current_spec(tmp_path):
     assert not ya_tipadas, (
         f"Ya tipadas pero aún en la allowlist (el ratchet solo encoge): {ya_tipadas}"
     )
-
-
-def test_renovaciones_response_is_typed(tmp_path):
-    """Regresión de la primera ola: /competitive/renovaciones no es opaca."""
-    schema = _load_export_module().export_openapi(tmp_path / "openapi.json")
-    for path in ("/api/v1/competitive/renovaciones", "/api/v1/competitive/renovaciones/resumen"):
-        content = schema["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]
-        assert "$ref" in content["schema"], f"{path} volvió a respuesta opaca"

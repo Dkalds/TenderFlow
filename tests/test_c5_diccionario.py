@@ -6,7 +6,8 @@ y despliegue, para una lista de palabras que decide qué ve el producto entero.
 
 from __future__ import annotations
 
-import inspect
+from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -85,11 +86,13 @@ class TestVersion:
             {"SAP": ["sap hana", "sap"]}
         )
 
-    def test_la_regla_de_universo_entra_en_el_hash(self) -> None:
+    def test_la_regla_de_universo_entra_en_el_hash(self, monkeypatch) -> None:
         """Las series de antes y después de `cpv_ti_universe` no son comparables."""
         import services.tecnologias_diccionario as mod
 
-        assert "__universo__" in inspect.getsource(mod._hash_de)
+        antes = mod._hash_de({"SAP": ["sap"]})
+        monkeypatch.setattr(mod, "CPV_PREFIXES_UNIVERSO", (*mod.CPV_PREFIXES_UNIVERSO, "99"))
+        assert mod._hash_de({"SAP": ["sap"]}) != antes
 
     def test_current_filter_version_lee_el_vigente(self, monkeypatch) -> None:
         """El acoplamiento que hace que editar desde /ops cambie el linaje."""
@@ -102,7 +105,7 @@ class TestVersion:
             lambda self: {"SAP": ["sap"]},
             raising=True,
         )
-        from services.tecnologias_diccionario import invalidar
+        from services.tecnologias_diccionario import invalidar, version
 
         invalidar()
         con_una = current_filter_version()
@@ -115,14 +118,8 @@ class TestVersion:
         )
         invalidar()
         assert current_filter_version() != con_una
-
-    def test_el_calculo_del_hash_vive_en_un_solo_sitio(self) -> None:
-        """Tenerlo en dos lo dejaría divergir sin que nada fallase."""
-        from scraper.lineage import current_filter_version
-
-        fuente = inspect.getsource(current_filter_version)
-        assert "hashlib" not in fuente
-        assert "from services.tecnologias_diccionario import version" in fuente
+        # Y es el mismo hash que publica el diccionario, no otro calculado aparte.
+        assert current_filter_version() == version()
 
 
 class TestPatrones:
@@ -166,25 +163,24 @@ class TestPatrones:
         invalidar()
         assert "BTP" in patrones()
 
-    def test_los_dos_consumidores_piden_al_mismo_sitio(self) -> None:
-        """Antes cada uno compilaba los suyos; con la tabla podían divergir."""
-        import scraper.filters as filtros
-        import services.tech_signal as senal
-        import services.tecnologias_diccionario as diccionario
+    def test_los_dos_consumidores_ven_el_cambio(self, monkeypatch) -> None:
+        """La ingesta y la señal de los pliegos no se quedan con el diccionario del arranque."""
+        import db.repositories.tecnologias_keywords as repo_mod
+        from scraper.filters import matches_technology
+        from services.tech_signal import _tech_patterns
+        from services.tecnologias_diccionario import invalidar
 
-        # El filtro de ingesta reexporta el matcher del diccionario, que lee `patrones()`.
-        assert filtros.matches_technology is diccionario.matches_technology
-        assert "patrones()" in inspect.getsource(diccionario.matches_technology)
-        fuente = inspect.getsource(senal._tech_patterns)
-        assert "from services.tecnologias_diccionario import patrones" in fuente
+        def ven_btp(diccionario: dict[str, list[str]]) -> tuple[bool, bool]:
+            monkeypatch.setattr(
+                repo_mod.TecnologiasKeywordsRepository,
+                "diccionario_activo",
+                lambda self: diccionario,
+            )
+            invalidar()
+            return "BTP" in _tech_patterns(), "BTP" in matches_technology("Migración a SAP BTP")[1]
 
-    def test_ya_no_hay_patrones_congelados_al_importar(self) -> None:
-        """Un `dict` de nivel de módulo se quedaría con el diccionario del arranque."""
-        import scraper.filters as filtros
-        import services.tech_signal as senal
-
-        assert not hasattr(filtros, "_TECH_PATTERNS")
-        assert not hasattr(senal, "_TECH_PATTERNS")
+        assert ven_btp({"SAP": ["sap"]}) == (False, False)
+        assert ven_btp({"SAP": ["sap"], "BTP": ["sap btp"]}) == (True, True)
 
 
 class TestSemillaYTabla:
@@ -222,30 +218,9 @@ class TestSemillaYTabla:
         )
         assert "SEMILLA, no fuente de verdad" in texto
 
-    def test_resembrar_no_reactiva_lo_desactivado(self) -> None:
-        """Si lo hiciera, cada despliegue desharía una decisión del equipo."""
-        from db.repositories.tecnologias_keywords import TecnologiasKeywordsRepository
 
-        assert "DO NOTHING" in inspect.getsource(TecnologiasKeywordsRepository.sembrar)
-
-
-class TestRetiradaYAuditoria:
-    """Quitar una keyword es revisable, y cada cambio deja su delta."""
-
-    def test_retirar_desactiva_y_no_borra(self) -> None:
-        from db.repositories.tecnologias_keywords import TecnologiasKeywordsRepository
-
-        # El cuerpo, no el docstring: el docstring explica justo por qué no hay
-        # `DELETE`, así que buscarlo en la fuente entera siempre lo encontraría.
-        cuerpo = inspect.getsource(TecnologiasKeywordsRepository.desactivar).split('"""')[-1]
-        assert "SET activa = false" in cuerpo
-        assert "DELETE" not in cuerpo
-
-    def test_el_impacto_cuenta_solo_lo_que_aniade(self) -> None:
-        """«SAP» aparece en miles que ya están dentro: ese número no decide nada."""
-        from db.repositories.tecnologias_keywords import TecnologiasKeywordsRepository
-
-        assert "tecnologia IS NULL" in inspect.getsource(TecnologiasKeywordsRepository.impacto)
+class TestImpactoYPermiso:
+    """El impacto dice qué añade una keyword, y solo un admin edita la lista."""
 
     @pytest.mark.parametrize(
         ("keyword", "esperado"),
@@ -262,59 +237,54 @@ class TestRetiradaYAuditoria:
         db_mod, _ = tmp_db
         hoy = datetime.now(UTC).date().isoformat()
         with db_mod.connect() as c:
-            for id_externo, titulo, descripcion in (
-                ("IMP-1", "Gestión documental", None),
-                ("IMP-2", "Servicio", "gestion de archivos"),
-                ("IMP-3", "Correo 100% nube", None),
-                ("IMP-4", "Correo 100 buzones en la nube, axb", None),
+            for id_externo, titulo, descripcion, tecnologia in (
+                ("IMP-1", "Gestión documental", None, None),
+                ("IMP-2", "Servicio", "gestion de archivos", None),
+                ("IMP-3", "Correo 100% nube", None, None),
+                ("IMP-4", "Correo 100 buzones en la nube, axb", None, None),
+                # Ya está dentro: la keyword no lo añade.
+                ("IMP-5", "Gestión de SAP", None, "SAP"),
             ):
                 c.execute(
-                    "INSERT INTO licitaciones (id_externo, titulo, descripcion, "
-                    "fecha_publicacion, fecha_extraccion) VALUES (%s, %s, %s, %s, %s)",
-                    (id_externo, titulo, descripcion, hoy, hoy),
+                    "INSERT INTO licitaciones (id_externo, titulo, descripcion, tecnologia, "
+                    "fecha_publicacion, fecha_extraccion) VALUES (%s, %s, %s, %s, %s, %s)",
+                    (id_externo, titulo, descripcion, tecnologia, hoy, hoy),
                 )
 
         impacto = TecnologiasKeywordsRepository().impacto(keyword)
         assert impacto["expedientes_nuevos"] == esperado
 
-    def test_el_impacto_se_mide_antes_de_escribir(self) -> None:
-        """Después, la siguiente ingesta ya habría asignado tecnología."""
-        import api.routes.tecnologias_keywords as mod
-
-        fuente = inspect.getsource(mod.put_keyword)
-        assert fuente.index("_repo.impacto") < fuente.index("_repo.upsert")
-
-    def test_el_audit_log_lleva_el_delta_y_las_dos_versiones(self) -> None:
-        import api.routes.tecnologias_keywords as mod
-
-        fuente = inspect.getsource(mod.put_keyword)
-        assert "expedientes_nuevos_estimados" in fuente
-        assert "filter_version_antes" in fuente
-        assert "filter_version_despues" in fuente
-
-    def test_editar_exige_admin(self) -> None:
-        import api.routes.tecnologias_keywords as mod
-
-        for fn in (mod.put_keyword, mod.delete_keyword, mod.post_sembrar, mod.get_impacto):
-            assert "require_admin" in inspect.getsource(fn)
-
     @pytest.mark.parametrize(
-        "ruta",
+        ("metodo", "sufijo", "extra"),
         [
-            "/api/v1/tecnologias/keywords",
-            "/api/v1/tecnologias/keywords/impacto",
-            "/api/v1/tecnologias/keywords/sembrar",
+            ("PUT", "", {"json": {"tecnologia": "SAP", "keyword": "sap btp"}}),
+            ("DELETE", "", {"params": {"tecnologia": "SAP", "keyword": "sap btp"}}),
+            ("POST", "/sembrar", {}),
+            ("GET", "/impacto", {"params": {"keyword": "sap btp"}}),
         ],
+        ids=["anadir", "retirar", "sembrar", "impacto"],
     )
-    def test_las_rutas_existen(self, ruta: str) -> None:
+    def test_editar_exige_admin(
+        self, monkeypatch, metodo: str, sufijo: str, extra: dict[str, Any]
+    ) -> None:
+        from fastapi.testclient import TestClient
+
+        import api.routes.tecnologias_keywords as rutas
         from api.app import app
+        from api.routes.dual_auth import require_any_auth
 
-        assert ruta in app.openapi()["paths"]
+        tabla = MagicMock()
+        monkeypatch.setattr(rutas, "_repo", tabla)
+        monkeypatch.setattr(rutas, "sembrar_desde_semilla", tabla.sembrar)
+        monkeypatch.setitem(
+            app.dependency_overrides,
+            require_any_auth,
+            lambda: {"user_id": 5, "scopes": ["*"], "is_admin": False},
+        )
 
-    def test_la_ruta_estatica_no_queda_ensombrecida(self) -> None:
-        """`/impacto` y `/sembrar` cuelgan del mismo prefijo que el listado."""
-        from api.app import app
-        from api.rutas import rutas_planas
+        respuesta = TestClient(app).request(
+            metodo, f"/api/v1/tecnologias/keywords{sufijo}", **extra
+        )
 
-        rutas = [r.plantilla for r in rutas_planas(app.routes)]
-        assert "/api/v1/tecnologias/keywords/impacto" in rutas
+        assert respuesta.status_code == 403, respuesta.text
+        assert tabla.mock_calls == []

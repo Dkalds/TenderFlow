@@ -1,22 +1,12 @@
-"""Test de paridad: PlacspAtomConnector / PlacspBulkConnector vs pipeline legacy.
+"""Contrato de los conectores de PLACSP: PlacspAtomConnector y PlacspBulkConnector.
 
-Estrategia de dos niveles (F2):
+- ``fetch()`` emite ``RawNotice`` desde el feed (ATOM) o el ZIP mensual (bulk).
+- ``parse()`` devuelve la licitación de la entry y propaga lo que no parsea.
+- ``new_cursor()`` propaga etag/last_seen_updated en ATOM y es None en bulk.
+- Dos pasadas sobre el mismo feed no duplican (con BD, ``tmp_db``).
 
-1. Test de paridad de DELEGACIÓN (contrato):
-   - PlacspAtomConnector.fetch() devuelve RawNotice con payload correcto.
-   - PlacspAtomConnector.parse() delega en parse_entry / _ml_classify_entry.
-   - PlacspAtomConnector.new_cursor() propaga etag/last_seen_updated.
-   - PlacspBulkConnector.new_cursor() siempre devuelve None.
-
-2. Test de paridad de DATOS con fixture XML mínimo:
-   - Misma entry XML parseda por el conector y por el pipeline legacy produce
-     la misma Licitacion (campos clave: id_externo, titulo, fuente).
-   - Segunda pasada: idempotencia (0 duplicados, resultado sin cambios).
-   - El test usa una BD temporal aislada (tmp_db fixture).
-
-El test de paridad completo contra fixtures reales de producción
-(mini-ZIP + ATOM reales) requiere tests/fixtures/placsp/, que no existen: la
-paridad se verificó sobre datos reales al activar el connector (2026-07-11).
+El contenido campo a campo del parseo lo fija ``test_codice_parser_golden.py``.
+El nombre del fichero viene de cuando se comparaba con el pipeline legacy.
 """
 
 from __future__ import annotations
@@ -32,7 +22,6 @@ from scraper.connectors.placsp import (
     PlacspAtomConnector,
     PlacspBulkConnector,
     _iter_atom_entries,
-    _PlacspParseCore,
 )
 
 # ── XML mínimo válido (ATOM + CODICE simplificado) ────────────────────────────
@@ -87,9 +76,8 @@ def _parse_feed_entries() -> list[tuple[Any, str]]:
 
     El feed es un literal de este módulo con una sola entry, así que quedarse
     sin entries no es un entorno distinto sino un fixture roto (un namespace mal
-    escrito, una entry borrada). Los tests de paridad lo saltaban con
-    ``pytest.skip`` y la paridad quedaba en verde sin comparar nada; ahora
-    rompe aquí, con el motivo, para todos los que usan el helper.
+    escrito, una entry borrada): rompe aquí, con el motivo, para todos los que
+    usan el helper.
     """
     from lxml import etree
 
@@ -103,7 +91,7 @@ def _parse_feed_entries() -> list[tuple[Any, str]]:
         entries.append((entry, updated))
     assert entries, (
         "_SAMPLE_ATOM_FEED no produce ninguna <entry> ATOM: el fixture está roto y "
-        "los tests de paridad no tendrían nada que comparar"
+        "los tests no tendrían nada que comprobar"
     )
     return entries
 
@@ -139,16 +127,7 @@ class TestPlacspAtomConnectorContract:
         assert cursor["last_seen_updated"] == "2026-07-05T10:00:00Z"
         assert cursor["etag"] == '"abc123"'
 
-    def test_new_cursor_propagates_previous_etag_on_304(self):
-        """Si la respuesta fue 304 (meta sin etag), el cursor propaga el etag previo."""
-        c = PlacspAtomConnector()
-        c._meta = {"newest_updated": None, "etag": '"prev"', "last_modified": None}
-        c._last_seen_updated = "2026-07-04T00:00:00Z"
-        cursor = c.new_cursor()
-        assert cursor is not None
-        assert cursor["etag"] == '"prev"'
-
-    def test_fetch_delegates_to_iter_live_entries(self, tmp_db):
+    def test_fetch_delegates_to_iter_live_entries(self):
         """fetch() llama a iter_live_entries con el cursor correcto."""
         entries = _parse_feed_entries()
         meta = {
@@ -160,16 +139,19 @@ class TestPlacspAtomConnectorContract:
             "stopped_reason": "exhausted",
         }
 
-        with patch("scraper.atom_live.iter_live_entries", return_value=(entries, meta)):
+        with patch(
+            "scraper.atom_live.iter_live_entries", return_value=(entries, meta)
+        ) as mock_iter:
             connector = PlacspAtomConnector()
             cursor = {"last_seen_updated": "2026-07-04T00:00:00Z", "etag": None}
             notices = list(connector.fetch(cursor))
 
+        assert mock_iter.call_args.kwargs["last_seen_updated"] == "2026-07-04T00:00:00Z"
         assert len(notices) == 1
         assert isinstance(notices[0], RawNotice)
         assert notices[0].payload[1] == "2026-07-05T10:00:00Z"
 
-    def test_parse_returns_parsed_tender(self, tmp_db):
+    def test_parse_returns_parsed_tender(self):
         """parse() devuelve ParsedTender con la licitacion del fixture XML."""
         from scraper.connectors.base import ParsedTender
 
@@ -184,16 +166,16 @@ class TestPlacspAtomConnectorContract:
         # comprobar nada si el filtro descartaba la entry. Ya no depende de
         # config: el diccionario sale de `tecnologias_keywords` con
         # `config/keywords.py` como suelo (services/tecnologias_diccionario.py),
-        # y los dos traen SAP. Es la misma precondición que exige la paridad de
-        # datos de abajo sobre la misma entry.
+        # y los dos traen SAP.
         assert result is not None, (
             "parse() descarta la entry de muestra ('SAP Basis'): el contrato de "
             "parse() no se ejercita. ¿Cambió el filtro de tecnología o el fixture?"
         )
         assert isinstance(result, ParsedTender)
         assert result.licitacion.fuente == "placsp"
+        assert result.licitacion.titulo == "Test licitacion SAP Basis"
 
-    def test_parse_raises_on_corrupt_payload(self, tmp_db):
+    def test_parse_raises_on_corrupt_payload(self):
         """parse() propaga excepciones de parseo (para que run_connector las envíe a DLQ)."""
         connector = PlacspAtomConnector()
         raw = RawNotice(natural_id="bad", payload=(object(), None))
@@ -220,14 +202,14 @@ class TestPlacspBulkConnectorContract:
         with pytest.raises(ValueError, match="year"):
             PlacspBulkConnector(1999, 1)
 
-    def test_fetch_yields_nothing_if_not_published(self, tmp_db):
+    def test_fetch_yields_nothing_if_not_published(self):
         """Si download_month devuelve None (mes no publicado), fetch no emite nada."""
         with patch("scraper.bulk_downloader.download_month", return_value=None):
             connector = PlacspBulkConnector(2026, 7)
             notices = list(connector.fetch(None))
         assert notices == []
 
-    def test_fetch_parses_xml_entries(self, tmp_db, tmp_path):
+    def test_fetch_parses_xml_entries(self, tmp_path):
         """fetch() itera entries desde el ZIP correctamente."""
         import io
         import zipfile
@@ -244,64 +226,15 @@ class TestPlacspBulkConnectorContract:
             connector = PlacspBulkConnector(2026, 7)
             notices = list(connector.fetch(None))
 
-        assert len(notices) >= 1
+        assert len(notices) == 1
         assert all(isinstance(n, RawNotice) for n in notices)
 
 
-# ── Test de paridad de datos ──────────────────────────────────────────────────
+# ── El feed de muestra, entero ────────────────────────────────────────────────
 
 
-class TestPlacspDataParity:
-    """Verifica que el conector y el pipeline legacy producen los mismos datos.
-
-    Nivel básico: misma entry XML → misma Licitacion (campos clave).
-    La paridad completa se verificó sobre datos reales al activar el connector
-    (2026-07-11).
-    """
-
-    def test_parse_core_matches_legacy_parse_entry(self, tmp_db):
-        """_PlacspParseCore.parse_entry_elem produce la misma licitacion que parse_entry."""
-        from scraper.codice_parser import parse_entry
-
-        entries = _parse_feed_entries()
-        entry_elem, updated = entries[0]
-
-        # Resultado del pipeline legacy: `parse_entry` y después la misma puerta
-        # de identidad que aplican sus llamadores desde la fase B (ADR-038).
-        legacy_lic = parse_entry(entry_elem)
-        if legacy_lic is not None:
-            from scraper.codice_parser import acotar_por_organo
-
-            assert acotar_por_organo(legacy_lic, entry_elem) is not None
-
-        # Resultado del núcleo del conector
-        core = _PlacspParseCore()
-        parsed = core.parse_entry_elem(entry_elem, fuente="placsp", updated_str=updated)
-
-        # La entry de muestra está escrita para pasar el filtro de tecnología
-        # ("SAP Basis"). Si ambos la descartan, "los dos dicen None" es paridad
-        # formal pero no se compara ningún campo: antes el test volvía en verde
-        # aquí, igual que con el skip del feed vacío.
-        assert legacy_lic is not None or parsed is not None, (
-            "legacy y conector descartan la entry de muestra: la paridad de campos "
-            "no se ejercita. ¿Cambió el filtro de tecnología o el fixture ya no "
-            "contiene keywords?"
-        )
-
-        if legacy_lic is None or parsed is None:
-            # Divergencia: uno acepta, el otro descarta
-            pytest.fail(
-                f"Paridad rota: legacy={legacy_lic}, conector={parsed}. "
-                "El conector y el pipeline deben tomar la misma decisión de filtrado."
-            )
-
-        # Campos clave deben coincidir
-        assert parsed.licitacion.id_externo == legacy_lic.id_externo, (
-            "id_externo difiere entre conector y legacy"
-        )
-        assert parsed.licitacion.titulo == legacy_lic.titulo, (
-            "titulo difiere entre conector y legacy"
-        )
+class TestPlacspFeedDeMuestra:
+    """El feed del módulo por ``run_connector`` y por el lector de entries."""
 
     def test_idempotencia_atom_connector(self, tmp_db):
         """Dos ejecuciones del AtomConnector sobre el mismo fixture → 0 duplicados."""

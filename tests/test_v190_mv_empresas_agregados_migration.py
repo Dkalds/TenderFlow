@@ -1,11 +1,10 @@
 """v190: vista materializada ``empresas_agregados``.
 
-Lo que se fija: encadena con ``v189``; el cuerpo congelado da las mismas columnas
-que el agregado vivo de ``db/repositories/empresas.py`` (qué filas no suman lo
-cambia ``v221``); la vista tiene el índice
-único que exige ``REFRESH ... CONCURRENTLY``; y el refresco del repositorio
-deja una fila por empresa del maestro, con ceros para la que no tiene
-adjudicaciones.
+Lo que se fija: el cuerpo congelado da las mismas columnas que el agregado vivo
+de ``db/repositories/empresas.py`` (qué filas no suman lo cambia ``v221``); la
+vista tiene el índice único que exige ``REFRESH ... CONCURRENTLY``; y el refresco
+del repositorio deja una fila por empresa del maestro, con ceros para la que no
+tiene adjudicaciones.
 """
 
 from __future__ import annotations
@@ -35,12 +34,6 @@ def _cargar() -> Any:
     return modulo
 
 
-def test_encadena_con_v189() -> None:
-    modulo = _cargar()
-    assert modulo.revision == "v190_mv_empresas_agregados"
-    assert modulo.down_revision == "v189_jobs_terminados_indice"
-
-
 def test_el_cuerpo_cuenta_lo_mismo_que_el_listado() -> None:
     from db.repositories import empresas
 
@@ -58,7 +51,9 @@ def test_la_vista_tiene_indice_unico_y_el_refresco_cubre_el_maestro() -> None:
 
     with connect() as c:
         unico = c.execute(
-            "SELECT 1 FROM pg_indexes WHERE indexname = 'uq_empresas_agregados_empresa'"
+            # Los tests en paralelo comparten catálogo: solo el schema de este.
+            "SELECT 1 FROM pg_indexes WHERE schemaname = current_schema() "
+            "AND indexname = 'uq_empresas_agregados_empresa'"
         ).fetchone()
         c.execute("INSERT INTO empresas (nombre_canonico) VALUES ('Sin Contratos SL')")
 

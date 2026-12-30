@@ -28,8 +28,7 @@ class TestAppendToRegistry:
         target.write_text('[{"run": 1}]', encoding="utf-8")
         _append_to_registry({"run": 2}, path=target)
         data = json.loads(target.read_text(encoding="utf-8"))
-        assert len(data) == 2
-        assert data[1]["run"] == 2
+        assert data == [{"run": 1}, {"run": 2}]
 
     def test_handles_corrupt_json(self, tmp_path: Path) -> None:
         from services.ml.classifier_training import _append_to_registry
@@ -355,23 +354,30 @@ class TestPrecomputeMlProba:
     @patch("services.ml.classifier_pipeline._augment_text", side_effect=lambda t, **kw: t)
     @patch("services.ml.sap_classifier.SAPClassifier")
     def test_predict_failure_continues(self, mock_cls: MagicMock, mock_aug: MagicMock) -> None:
+        """Un lote que falla no se escribe y no frena a los siguientes."""
+        import numpy as np
+
         mock_clf = MagicMock()
         mock_cls.load.return_value = mock_clf
-        mock_clf.pipeline.predict_proba.side_effect = RuntimeError("boom")
+        mock_clf.pipeline.predict_proba.side_effect = [
+            RuntimeError("boom"),
+            np.array([[0.2, 0.8]]),
+        ]
 
         with (
             patch(
                 "db.repositories.ml_dataset.filas_pendientes_ml_proba",
-                return_value=[self._fila()],
+                return_value=[self._fila("ext1"), self._fila("ext2")],
             ),
             patch("db.repositories.ml_dataset.limpiar_ml_proba_fuera_de_poblacion", return_value=0),
-            patch("db.repositories.ml_dataset.guardar_ml_proba", return_value=0),
+            patch("db.repositories.ml_dataset.guardar_ml_proba", return_value=1) as mock_guardar,
         ):
             from services.ml.classifier_training import precompute_ml_proba
 
-            result = precompute_ml_proba()
+            result = precompute_ml_proba(batch_size=1)
 
-        assert result["updated"] == 0
+        assert result["updated"] == 1
+        mock_guardar.assert_called_once_with([(0.8, "ext2")])
 
 
 class TestPrecomputeMlTecnologias:

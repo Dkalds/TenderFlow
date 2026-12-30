@@ -9,6 +9,7 @@ healthcheck, y que cada camino instrumentado incrementa su contador.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from functools import partial
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -269,40 +270,41 @@ def test_la_salud_de_la_fuente_que_no_se_escribe_cuenta(monkeypatch: pytest.Monk
 # ── scheduler/pipeline_runs.py ───────────────────────────────────────────────
 
 
+#: Los avisos secundarios de ``_run_watchlist_notify``, en su orden, y el ``paso``
+#: con el que cuenta su fallo. Las reglas no cuentan: ponen el paso en error.
+_AVISOS = {
+    "scheduler.competitor_alerts.check_and_notify": "avisos_competidores",
+    "scheduler.watchlist_rules_alerts.check_rules_and_notify": None,
+    "services.deadline_reminders.check_all_users_deadlines": "recordatorios_plazo",
+    "services.pursuit_awards.notify_detected_awards": "adjudicaciones_oportunidades",
+    "services.puntuaciones_acta.encolar_pendientes": "puntuaciones_acta",
+}
+
+
+@pytest.mark.parametrize(
+    ("roto", "paso"), [(aviso, paso) for aviso, paso in _AVISOS.items() if paso is not None]
+)
 def test_un_aviso_secundario_roto_cuenta_y_los_demas_corren(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, roto: str, paso: str
 ) -> None:
     from scheduler import pipeline_pasos_impl
 
     corridos: list[str] = []
 
-    def _roto() -> None:
-        raise RuntimeError("smtp caído")
+    def _doble(aviso: str) -> None:
+        if aviso == roto:
+            raise RuntimeError("smtp caído")
+        corridos.append(aviso)
 
     monkeypatch.setattr("scheduler.watchlist_alerts.check_and_notify", lambda: None)
-    monkeypatch.setattr("scheduler.competitor_alerts.check_and_notify", _roto)
-    monkeypatch.setattr(
-        "scheduler.watchlist_rules_alerts.check_rules_and_notify",
-        lambda: corridos.append("reglas"),
-    )
-    monkeypatch.setattr(
-        "services.deadline_reminders.check_all_users_deadlines",
-        lambda: corridos.append("plazos"),
-    )
-    monkeypatch.setattr(
-        "services.pursuit_awards.notify_detected_awards",
-        lambda: corridos.append("adjudicaciones"),
-    )
-    monkeypatch.setattr(
-        "services.puntuaciones_acta.encolar_pendientes",
-        lambda: corridos.append("actas") or 0,
-    )
-    antes = _valor("pipeline_runs_errores_total", "avisos_competidores")
+    for aviso in _AVISOS:
+        monkeypatch.setattr(aviso, partial(_doble, aviso))
+    antes = _valor("pipeline_runs_errores_total", paso)
 
     pipeline_pasos_impl._run_watchlist_notify()
 
-    assert _valor("pipeline_runs_errores_total", "avisos_competidores") == antes + 1
-    assert corridos == ["reglas", "plazos", "adjudicaciones", "actas"]
+    assert _valor("pipeline_runs_errores_total", paso) == antes + 1
+    assert corridos == [aviso for aviso in _AVISOS if aviso != roto]
 
 
 def test_las_reglas_sin_evaluar_ponen_el_paso_en_error_tras_los_demas_avisos(
@@ -334,27 +336,6 @@ def test_las_reglas_sin_evaluar_ponen_el_paso_en_error_tras_los_demas_avisos(
         pipeline_pasos_impl._run_watchlist_notify()
 
     assert corridos == ["plazos", "adjudicaciones", "actas"]
-
-
-def test_encolar_las_actas_roto_cuenta_y_no_tumba_la_pasada(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from scheduler import pipeline_pasos_impl
-
-    def _roto() -> int:
-        raise RuntimeError("BD caída")
-
-    monkeypatch.setattr("scheduler.watchlist_alerts.check_and_notify", lambda: None)
-    monkeypatch.setattr("scheduler.competitor_alerts.check_and_notify", lambda: None)
-    monkeypatch.setattr("scheduler.watchlist_rules_alerts.check_rules_and_notify", lambda: None)
-    monkeypatch.setattr("services.deadline_reminders.check_all_users_deadlines", lambda: None)
-    monkeypatch.setattr("services.pursuit_awards.notify_detected_awards", lambda: 0)
-    monkeypatch.setattr("services.puntuaciones_acta.encolar_pendientes", _roto)
-    antes = _valor("pipeline_runs_errores_total", "puntuaciones_acta")
-
-    pipeline_pasos_impl._run_watchlist_notify()
-
-    assert _valor("pipeline_runs_errores_total", "puntuaciones_acta") == antes + 1
 
 
 def test_el_aviso_de_un_paso_roto_que_no_sale_cuenta(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -4,7 +4,7 @@ Ninguno mira el reloj. Había seis cotas de tiempo, de 2 a 30 segundos, que
 medían el runner. Cada test comprueba ahora lo que decide el rendimiento, que es
 determinista; el detalle está en cada clase.
 
-Siguen marcados ``slow`` (cuatro escriben 10 000 filas): quedan fuera de
+Siguen marcados ``slow`` (dos escriben 10 000 filas): quedan fuera de
 ``make check`` y de ``make test-unit``, y se corren a mano con ``make test-perf``.
 En CI **sí** corren: ``Tests (Postgres)`` no filtra por marker.
 """
@@ -128,82 +128,36 @@ class TestUpsertPerformance:
     """
 
     def test_upsert_10k_records(self, perf_db, sentencias):
-        from db.database import Licitacion, count_licitaciones, upsert_licitaciones
+        """El lote entra en pocos viajes, llega entero y repetirlo no duplica nada.
 
-        now_iso = datetime.now(UTC).isoformat()
+        Todo sobre la misma siembra, que es lo caro. Las tres consultas son de
+        este test, no del producto: lo que depende del proyecto es que las filas
+        hayan llegado enteras, y eso lo dice el resultado exacto de cada una.
+        """
+        from db.database import Licitacion, connect, count_licitaciones, upsert_licitaciones
+
+        ahora = datetime.now(UTC)
         lics = [
             Licitacion(
                 id_externo=f"PERF-{i:06d}",
-                titulo=f"Licitación SAP de prueba {i}",
+                titulo=f"Licitación {i}",
                 descripcion=f"Descripción del proyecto {i} con consultoría SAP",
                 organo_contratacion=f"Ministerio {i % 20}",
-                importe=float(100_000 + i * 10),
+                importe=float(100_000 + i),
                 cpv="72000000",
                 tipo_contrato="2",
-                estado="PUB",
-                fecha_publicacion=now_iso,
+                estado=_ESTADOS[i % 5],
+                fecha_publicacion=(ahora - timedelta(days=i % 365)).isoformat(),
                 ccaa=_CCAA[i % 5],
                 raw_keywords="SAP",
-                fecha_extraccion=now_iso,
+                fecha_extraccion=ahora.isoformat(),
             )
             for i in range(10_000)
         ]
 
-        nuevas, actualizadas = upsert_licitaciones(lics)
-
-        assert (nuevas, actualizadas) == (10_000, 0)
-        assert len(sentencias) < 10_000 / 100, f"{len(sentencias)} viajes para 10 000 filas"
-        assert count_licitaciones() == 10_000
-
-    def test_upsert_idempotent_10k(self, perf_db, sentencias):
-        """Repetir el mismo lote no duplica filas ni cuesta más viajes que la primera vez."""
-        from db.database import Licitacion, count_licitaciones, upsert_licitaciones
-
-        now_iso = datetime.now(UTC).isoformat()
-        lics = [
-            Licitacion(
-                id_externo=f"PERF-IDEM-{i:06d}",
-                titulo=f"Licitación repetida {i}",
-                fecha_extraccion=now_iso,
-            )
-            for i in range(10_000)
-        ]
-        upsert_licitaciones(lics)
-        viajes_de_la_primera = len(sentencias)
-
-        nuevas, actualizadas = upsert_licitaciones(lics)
-
-        assert (nuevas, actualizadas) == (0, 10_000)
-        assert len(sentencias) - viajes_de_la_primera == viajes_de_la_primera
-        assert count_licitaciones() == 10_000
-
-
-class TestQueryPerformance:
-    """Lo que escribió el upsert masivo se agrega bien: grupos, sumas y texto.
-
-    Las tres consultas son de este test, no del producto, así que su cota de 5 s
-    solo medía lo que tarda Postgres en recorrer 10 000 filas. Lo que sí depende
-    del proyecto es que esas filas hayan llegado enteras, y eso se comprueba con
-    el resultado exacto de cada consulta.
-    """
-
-    def test_aggregate_query_on_10k(self, perf_db):
-        from db.database import Licitacion, connect, upsert_licitaciones
-
-        now_iso = datetime.now(UTC).isoformat()
-        lics = [
-            Licitacion(
-                id_externo=f"PERF-AGG-{i:06d}",
-                titulo=f"Licitación {i}",
-                importe=float(100_000 + i),
-                ccaa=_CCAA[i % 5],
-                estado=_ESTADOS[i % 5],
-                fecha_publicacion=(datetime.now(UTC) - timedelta(days=i % 365)).isoformat(),
-                fecha_extraccion=now_iso,
-            )
-            for i in range(10_000)
-        ]
-        upsert_licitaciones(lics)
+        assert upsert_licitaciones(lics) == (10_000, 0)
+        viajes = len(sentencias)
+        assert viajes < 10_000 / 100, f"{viajes} viajes para 10 000 filas"
 
         with connect() as c:
             # Agregación por CCAA
@@ -226,6 +180,11 @@ class TestQueryPerformance:
         }
         assert dict(por_estado) == dict.fromkeys(_ESTADOS, 2_000)
         assert con_un_cinco == sum(1 for i in range(10_000) if str(i).startswith("5"))
+
+        # Repetir el mismo lote no duplica filas ni cuesta más viajes.
+        assert upsert_licitaciones(lics) == (0, 10_000)
+        assert len(sentencias) == 2 * viajes
+        assert count_licitaciones() == 10_000
 
 
 class TestXMLParsingPerformance:

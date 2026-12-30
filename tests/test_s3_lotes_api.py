@@ -338,6 +338,45 @@ def test_el_importe_de_una_fase_es_el_de_los_lotes_y_no_el_expediente_repetido(c
         app.dependency_overrides.clear()
 
 
+def test_el_export_del_tablero_aplica_sus_filtros(api_db):
+    """El fichero trae lo que el usuario está viendo, no el tablero entero."""
+    from db.database import connect
+    from db.repositories.pursuits import PursuitRepository
+    from db.users import create_user
+
+    ana, organization_id, _lotes = _seed(api_db)
+    luis = create_user(
+        email="s3-luis@example.test",
+        password_hash="test-hash",  # pragma: allowlist secret
+    )
+    ahora = "2026-09-01T10:00:00+00:00"
+    with connect() as conn:
+        for expediente, responsable, status in (
+            ("EXP-ANA-VIVA", ana, "identified"),
+            ("EXP-ANA-PERDIDA", ana, "lost"),
+            ("EXP-LUIS-PERDIDA", luis, "lost"),
+        ):
+            conn.execute(
+                "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion) "
+                "VALUES (%s, %s, %s)",
+                (expediente, expediente, ahora),
+            )
+            conn.execute(
+                "INSERT INTO pursuits (organization_id, licitacion_id, responsible_user_id, "
+                "status, identified_at, created_at, updated_at) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (organization_id, expediente, responsable, status, ahora, ahora, ahora),
+            )
+
+    def _exportados(**filtros: Any) -> set[str]:
+        filas = PursuitRepository().export_rows(organization_id, **filtros)
+        return {fila["licitacion_id"] for fila in filas}
+
+    assert _exportados(status="lost") == {"EXP-ANA-PERDIDA", "EXP-LUIS-PERDIDA"}
+    assert _exportados(responsible_user_id=ana) == {"EXP-ANA-VIVA", "EXP-ANA-PERDIDA"}
+    assert _exportados(responsible_user_id=luis) == {"EXP-LUIS-PERDIDA"}
+    assert _exportados(status="lost", responsible_user_id=ana) == {"EXP-ANA-PERDIDA"}
+
+
 def _sellar_cierres(organization_id: int, ganadas: int, perdidas: int) -> None:
     """Inserta cierres con desglose sellado saltándose el workflow.
 

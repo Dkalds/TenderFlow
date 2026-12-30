@@ -22,6 +22,8 @@ from shared.dates import hoy_peninsular
 from shared.dto import ObligacionCambio
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 
+pytestmark = pytest.mark.usefixtures("kdf_barato")
+
 _CITA = "La disponibilidad mensual será como mínimo del 99,5 %"
 
 

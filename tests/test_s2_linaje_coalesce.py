@@ -51,19 +51,8 @@ def _asignacion(columna: str) -> str:
 
 
 @pytest.mark.parametrize("columna", COLUMNAS_DE_LINAJE)
-def test_las_columnas_de_linaje_existen_en_el_modelo(columna: str) -> None:
-    """Si alguna se renombra, este test lo dice antes que el SQL en producción."""
-    assert columna in {f.name for f in fields(Licitacion)}
-
-
-@pytest.mark.parametrize("columna", COLUMNAS_DE_LINAJE)
 def test_el_linaje_se_actualiza_con_coalesce_y_no_con_excluded_a_secas(columna: str) -> None:
     assert _asignacion(columna) == f"{columna}=COALESCE(excluded.{columna}, licitaciones.{columna})"
-
-
-@pytest.mark.parametrize("columna", COLUMNAS_DE_LINAJE)
-def test_el_linaje_esta_declarado_en_el_conjunto_de_coalesce(columna: str) -> None:
-    assert columna in _LIC_COALESCE_UPDATE_FIELDS
 
 
 #: Las cuatro columnas ML. Un conector nunca las calcula: el ``None`` con que

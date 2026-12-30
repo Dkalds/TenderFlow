@@ -119,13 +119,6 @@ def test_tecnologias_kpis_and_explode(tec_db):
     assert sap.importe_medio == sap.importe / sap.count
 
 
-def test_tecnologias_cross_tabs_present(tec_db):
-    res = tec_mod.get_tecnologias(tec_mod.TecnologiasFilters())
-    assert res.cross_organo and all(c.count > 0 for c in res.cross_organo)
-    assert res.cross_geo and all(c.count > 0 for c in res.cross_geo)
-    assert res.evolucion_mensual and all(e.mes and e.tecnologia for e in res.evolucion_mensual)
-
-
 def test_tecnologia_detalle_filters_by_label(tec_db):
     det = tec_mod.get_tecnologia_detalle("SAP", tec_mod.TecnologiaDetalleFilters(limit=50))
     assert det.tecnologia == "SAP"

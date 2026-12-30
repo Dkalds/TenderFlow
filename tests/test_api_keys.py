@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 
 from api.auth import hash_api_key
-from tests.claves import clave_de_prueba
+from tests.claves import clave_de_prueba, dueno_de_prueba
 
 
 @pytest.fixture()
@@ -27,12 +27,6 @@ def repo(db):
 # ── emisión ────────────────────────────────────────────────────────────────────
 
 
-def test_create_returns_raw_token(db, repo):
-    raw = clave_de_prueba("test-key")
-    assert isinstance(raw, str)
-    assert len(raw) > 20
-
-
 def test_create_different_keys_each_time(db, repo):
     raw1 = clave_de_prueba("key-1")
     raw2 = clave_de_prueba("key-2")
@@ -40,10 +34,11 @@ def test_create_different_keys_each_time(db, repo):
 
 
 def test_create_with_custom_scopes(db, repo):
-    raw = clave_de_prueba("scoped-key", scopes="read:licitaciones")
-    key_hash = hash_api_key(raw)
-    result = repo.get_by_hash(key_hash)
+    user_id = dueno_de_prueba()
+    raw = clave_de_prueba("scoped-key", scopes="read:licitaciones", user_id=user_id)
+    result = repo.get_by_hash(hash_api_key(raw))
     assert result is not None
+    assert (result["scopes"], result["user_id"]) == ("read:licitaciones", user_id)
 
 
 # ── get_by_hash ───────────────────────────────────────────────────────────────
@@ -95,42 +90,30 @@ def test_revoke_is_idempotent(db, repo):
 # ── update_last_used ──────────────────────────────────────────────────────────
 
 
-def test_update_last_used_does_not_raise(db, repo):
-    raw = clave_de_prueba("update-key")
-    key_hash = hash_api_key(raw)
-    key_info = repo.get_by_hash(key_hash)
-    assert key_info is not None
-    repo.update_last_used(key_info["id"])  # should not raise
+def test_update_last_used_solo_toca_esa_clave(db, repo):
+    user_id = dueno_de_prueba()
+    usada = clave_de_prueba("usada", user_id=user_id)
+    clave_de_prueba("quieta", user_id=user_id)
 
+    def ultimo_uso():
+        return {k["name"]: k["last_used"] for k in repo.get_all_for_user(user_id)}
 
-def test_update_last_used_bad_id_no_raise(db, repo):
-    repo.update_last_used(99999)  # non-existent id — should not raise
+    repo.update_last_used(99999)  # un id que no existe no falla ni toca ninguna
+    assert ultimo_uso() == {"usada": None, "quieta": None}
+
+    repo.update_last_used(repo.get_by_hash(hash_api_key(usada))["id"])
+    assert ultimo_uso()["usada"] is not None
+    assert ultimo_uso()["quieta"] is None
 
 
 # ── get_all_for_user ──────────────────────────────────────────────────────────
 
 
-def test_get_all_for_user_returns_list(db, repo):
-    result = repo.get_all_for_user(999)
-    assert isinstance(result, list)
+def test_get_all_for_user_solo_lleva_las_suyas(db, repo):
+    ana, luis = dueno_de_prueba("ana"), dueno_de_prueba("luis")
+    clave_de_prueba("de-ana", user_id=ana)
+    clave_de_prueba("de-luis", user_id=luis)
 
-
-# ── hash_api_key (el hash con el que se autentica) ────────────────────────────
-
-
-def test_hash_is_deterministic(db, repo):
-    h1 = hash_api_key("my_secret_token")
-    h2 = hash_api_key("my_secret_token")
-    assert h1 == h2
-
-
-def test_hash_different_inputs_different_outputs(db, repo):
-    h1 = hash_api_key("token_a")
-    h2 = hash_api_key("token_b")
-    assert h1 != h2
-
-
-def test_hash_returns_hex_string(db, repo):
-    h = hash_api_key("any_token")
-    assert isinstance(h, str)
-    assert len(h) == 64  # sha256 hex digest
+    assert [k["name"] for k in repo.get_all_for_user(ana)] == ["de-ana"]
+    assert [k["name"] for k in repo.get_all_for_user(luis)] == ["de-luis"]
+    assert repo.get_all_for_user(99999) == []

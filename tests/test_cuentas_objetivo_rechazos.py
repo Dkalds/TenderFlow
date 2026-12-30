@@ -38,6 +38,10 @@ from services.organizations import OrganizationAccessError, OrganizationPermissi
 _CUENTAS = "/api/v1/cuentas"
 _ETIQUETAS = "/api/v1/etiquetas"
 
+#: Lo cortan dos capas, `rechazar_nul_en_el_cuerpo` y `SafeStr`: sin ninguna, el
+#: NUL llega a psycopg y sale como 500.
+_NUL = "EXP" + chr(0) + "1"
+
 
 class Respuesta(Protocol):
     """Lo que estos tests leen de una respuesta del ``TestClient``.
@@ -239,8 +243,19 @@ def test_sin_autenticar_es_401_y_no_llega_al_servicio(
         {"organo": "Ayuntamiento de Soria", "nota": "x" * 2001},
         {"organo": "Ayuntamiento de Soria", "organization_id": 1},
         {},
+        {"organo": _NUL},
+        {"organo": "Ayuntamiento de Soria", "nota": _NUL},
     ],
-    ids=["vacio", "solo-espacios", "organo-largo", "nota-larga", "campo-extra", "sin-organo"],
+    ids=[
+        "vacio",
+        "solo-espacios",
+        "organo-largo",
+        "nota-larga",
+        "campo-extra",
+        "sin-organo",
+        "organo-nul",
+        "nota-nul",
+    ],
 )
 def test_seguir_con_un_cuerpo_invalido_es_422(
     autenticado: TestClient, cuerpo: dict[str, Any]
@@ -282,6 +297,7 @@ def test_parametros_de_ruta_o_query_invalidos_son_422(
         {"nombre": "Q4", "color": "#abc"},
         {"nombre": "Q4", "color": "#gggggg"},
         {"nombre": "Q4", "organization_id": 1},
+        {"nombre": _NUL},
     ],
     ids=[
         "vacio",
@@ -291,6 +307,7 @@ def test_parametros_de_ruta_o_query_invalidos_son_422(
         "color-corto",
         "color-no-hex",
         "extra",
+        "nombre-nul",
     ],
 )
 def test_crear_etiqueta_invalida_es_422(autenticado: TestClient, cuerpo: dict[str, Any]) -> None:
@@ -307,8 +324,16 @@ def test_crear_etiqueta_invalida_es_422(autenticado: TestClient, cuerpo: dict[st
         {"etiqueta_id": 1, "objeto_tipo": "oportunidad", "objeto_id": ""},
         {"etiqueta_id": 1, "objeto_tipo": "oportunidad", "objeto_id": "x" * 121},
         {"etiqueta_id": 1, "objeto_tipo": "oportunidad", "objeto_id": "17", "extra": 1},
+        {"etiqueta_id": 1, "objeto_tipo": "oportunidad", "objeto_id": _NUL},
     ],
-    ids=["etiqueta-cero", "tipo-desconocido", "objeto-vacio", "objeto-largo", "campo-extra"],
+    ids=[
+        "etiqueta-cero",
+        "tipo-desconocido",
+        "objeto-vacio",
+        "objeto-largo",
+        "campo-extra",
+        "objeto-nul",
+    ],
 )
 @pytest.mark.parametrize("accion", ["aplicar", "quitar"])
 def test_aplicar_o_quitar_con_cuerpo_invalido_es_422(
@@ -325,8 +350,7 @@ def test_aplicar_o_quitar_con_cuerpo_invalido_es_422(
         {"objeto_tipo": "licitacion", "objeto_ids": ["1"]},
         {"objeto_ids": ["1"]},
         {"objeto_tipo": "favorito", "objeto_ids": [str(i) for i in range(201)]},
-        # `SafeStr`: el NUL llegaba a psycopg y salía como 500.
-        {"objeto_tipo": "favorito", "objeto_ids": ["EXP" + chr(0) + "1"]},
+        {"objeto_tipo": "favorito", "objeto_ids": [_NUL]},
     ],
     ids=["tipo-desconocido", "sin-tipo", "mas-de-200-ids", "byte-nul"],
 )
@@ -416,8 +440,6 @@ def test_el_filtro_por_organo_llega_entero_al_servicio(
 
 # ── Cuentas de varios órganos (v145): cuerpos y parámetros ──────────────────
 
-_NUL = "EXP" + chr(0) + "1"
-
 
 @pytest.mark.parametrize(
     "cuerpo",
@@ -427,7 +449,7 @@ _NUL = "EXP" + chr(0) + "1"
         {"organos": ["x" * 501]},
         {"organos": [f"Órgano {n}" for n in range(51)]},
         {"organos": ["   "]},
-        {"organos": [_NUL]},
+        {"organos": ["Ayuntamiento de Soria", _NUL]},
         {"nombre": "   ", "organos": ["Pleno del Ayuntamiento de Soria"]},
         {"nombre": _NUL, "organos": ["Pleno del Ayuntamiento de Soria"]},
         {"nombre": "Cliente sin órganos"},

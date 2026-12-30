@@ -162,27 +162,9 @@ def test_las_tres_operaciones_del_hecho_8_devuelven_dtos(
 
 
 # ── e) Retirada anunciada (D19) ─────────────────────────────────────────────
-
-_DEPRECADAS = [
-    ("/api/v1/analytics/compare-periods", "get"),
-    ("/api/v1/analytics/resumen/sankey", "get"),
-    ("/api/v1/analytics/resumen/top", "get"),
-    ("/api/v1/licitaciones", "get"),
-]
-
-
-@pytest.mark.parametrize(("ruta", "metodo"), _DEPRECADAS)
-def test_las_cuatro_operaciones_estan_deprecadas(
-    spec: dict[str, Any], ruta: str, metodo: str
-) -> None:
-    """Las tres de analítica sin consumidor, más el listado por offset.
-
-    Ver docs/rfc/2026-09-06-rfc-retirada-endpoints-analitica.md: la marca es lo
-    único que avisa a un integrador que no lee el repositorio, y la fecha de
-    borrado es el 2027-01-15 (era el 2026-12-04; ver el addendum de la RFC).
-    """
-    operacion = spec["paths"][ruta][metodo]
-    assert operacion.get("deprecated") is True
+#
+# Qué operaciones están deprecadas y con qué fecha lo fija
+# ``tests/test_deprecacion_cabeceras.py``.
 
 
 def test_el_listado_por_cursor_no_esta_deprecado(spec: dict[str, Any]) -> None:
@@ -206,18 +188,6 @@ def test_licitaciones_no_exige_api_key_en_ninguna_ruta() -> None:
     assert modulos, "El paquete api/routes/licitaciones no tiene módulos"
     for modulo in modulos:
         assert "require_api_key" not in modulo.read_text(encoding="utf-8"), modulo.name
-
-
-@pytest.mark.parametrize(
-    ("ruta", "metodo"),
-    [
-        ("/api/v1/licitaciones/cursor", "get"),
-        ("/api/v1/licitaciones/bulk-get", "post"),
-    ],
-)
-def test_las_dos_rutas_siguen_publicadas(spec: dict[str, Any], ruta: str, metodo: str) -> None:
-    """Cambiar la dependencia no puede haberlas sacado del contrato."""
-    assert metodo in spec["paths"][ruta]
 
 
 # ── c) Activar modelos y verificar auditoría con sesión de administrador ────

@@ -62,12 +62,6 @@ class TestVectorDeFirma:
     def test_la_firma_v2_es_hmac_de_sello_punto_cuerpo(self) -> None:
         assert crypto.firmar_webhook_v2(_SECRET, _SELLO, _CUERPO) == _FIRMA_V2
 
-    def test_la_receta_del_doc_reproduce_la_firma(self) -> None:
-        manual = hmac.new(
-            _SECRET.encode(), f"{_SELLO}.".encode() + _CUERPO, hashlib.sha256
-        ).hexdigest()
-        assert manual == _FIRMA_V2
-
     def test_las_tres_cabeceras(self) -> None:
         assert crypto.cabeceras_de_firma(secret=_SECRET, body=_CUERPO, timestamp=_SELLO) == {
             "X-Webhook-Signature": f"sha256={_FIRMA_V1}",

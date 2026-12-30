@@ -104,6 +104,8 @@ def test_el_where_queda_bien_formado(
         )
 
 
+# El `IS NULL` conserva las filas sin `licitacion_id`: con NULL, `<>` solo da NULL
+# y la fila caería en silencio.
 _MENORES = "(a.licitacion_id IS NULL OR split_part(a.licitacion_id, ':', 1) <> 'placsp_menores')"
 
 
@@ -118,12 +120,6 @@ def test_los_contratos_menores_quedan_fuera_en_ambos_caminos(
         sql, params = _capture(metodo, **kwargs)
         assert _MENORES in sql, f"{metodo}({kwargs}) cuenta los contratos menores"
         assert sql.count("%s") == len(params)
-
-
-def test_la_exclusion_de_menores_conserva_las_filas_sin_licitacion_id() -> None:
-    """Con NULL, `<>` solo da NULL y la fila caería en silencio: el `IS NULL` la conserva."""
-    sql, _ = _capture("load_for_competitors")
-    assert "a.licitacion_id IS NULL OR split_part(a.licitacion_id" in sql
 
 
 def test_el_dedupe_referencia_la_columna_del_lado_izquierdo_del_join() -> None:

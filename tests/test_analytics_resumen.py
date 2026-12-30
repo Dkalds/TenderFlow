@@ -513,7 +513,4 @@ def test_top_licitaciones_respeta_n(tmp_db):
 
     result = get_top_licitaciones(TopLicitacionesFilters(n=3))
 
-    assert len(result.items) == 3
-    importes = [item.importe for item in result.items]
-    # Los 3 mayores: L10=100k, L9=90k, L8=80k
-    assert importes == sorted(importes, reverse=True)
+    assert [item.importe for item in result.items] == [100_000.0, 90_000.0, 80_000.0]

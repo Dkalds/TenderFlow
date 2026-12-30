@@ -13,6 +13,9 @@ impuesto. Y `cbc:EstimatedOverallContractAmount` —el número con el que la Ley
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import ModuleType
+
 from lxml import etree
 
 from scraper.codice_parser import (
@@ -94,64 +97,69 @@ class TestExtraccion:
 
 
 class TestParidadDeBase:
-    """Ningún cálculo de baja mezcla tipos (criterio de aceptación de C1.1)."""
+    """Ningún cálculo de baja mezcla tipos (criterio de aceptación de C1.1).
 
-    @staticmethod
-    def _baja(presupuesto: float, adjudicado: float) -> float:
-        return (presupuesto - adjudicado) / presupuesto * 100
+    El mismo contrato son 100.000 sin IVA y 121.000 con él. Adjudicado en
+    100.000, su baja es 0; medida contra el importe con IVA sale un 17,4 % que
+    inventa el impuesto.
+    """
 
-    def test_mezclar_bases_inventa_una_baja_del_iva(self) -> None:
-        """Por qué el ítem existe, en aritmética.
+    def test_que_bases_entran_en_cada_modo(self, tmp_db: tuple[ModuleType, Path]) -> None:
+        """Por defecto cae solo lo que se sabe con IVA; el estricto pide base declarada.
 
-        El mismo contrato: 100.000 sin IVA, 121.000 con IVA, adjudicado en
-        100.000 sin IVA. Comparado contra su propia base, la baja es 0 —se
-        adjudicó por el presupuesto—. Comparado contra el importe con IVA da
-        17,4 %, que es una baja inventada por el impuesto.
+        `desconocido` y sin tipo siguen entrando por defecto: excluirlos hoy
+        vaciaría el endpoint, y decirlo en `base` es más honesto.
         """
-        assert self._baja(100_000, 100_000) == 0.0
-        baja_falsa = self._baja(121_000, 100_000)
-        assert 17.0 < baja_falsa < 18.0
+        from db.repositories.bajas import filas_bajas_agregadas
+        from services.competitive.bajas import _filtro_de_base
 
-    def test_el_fragmento_prefiere_la_base_sin_iva(self) -> None:
-        from db.sql_fragments import BASE_COMPARABLE_SQL
+        db_mod, _ = tmp_db
+        with db_mod.connect() as c:
+            for organo, tipo, importe, base in (
+                ("Declarada", "sin_iva", 121.0, 100.0),
+                ("Sin la cifra", "sin_iva", 100.0, None),
+                ("Desconocido", "desconocido", 100.0, 100.0),
+                ("Sin tipo", None, 100.0, None),
+                ("Con IVA", "con_iva", 121.0, None),
+            ):
+                c.execute(
+                    "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion, fuente, "
+                    "organo_contratacion, importe, importe_base_sin_iva, importe_tipo) "
+                    "VALUES (%s, 'Soporte TI', '2026-10-01', 'placsp', %s, %s, %s, %s)",
+                    (organo, organo, importe, base, tipo),
+                )
+                c.execute(
+                    "INSERT INTO adjudicaciones (licitacion_id, nombre, importe_adjudicado, "
+                    "fecha_adjudicacion, fecha_extraccion) "
+                    "VALUES (%s, 'ALFA SA', 80.0, '2026-03-15', '2026-10-01')",
+                    (organo,),
+                )
 
-        # El lote manda primero (si acredita su propia base sin IVA), luego
-        # la base declarada, y solo entonces el histórico.
-        assert BASE_COMPARABLE_SQL.index("lo.importe") < BASE_COMPARABLE_SQL.index(
-            "l.importe_base_sin_iva"
-        )
-        assert BASE_COMPARABLE_SQL.index("l.importe_base_sin_iva") < BASE_COMPARABLE_SQL.index(
-            "l.importe)"
-        )
+        def bajas(*, estricto: bool) -> dict[str, float | None]:
+            filas = filas_bajas_agregadas(
+                group_by="organo",
+                filtro_base=_filtro_de_base(estricto)[0],
+                min_contratos=1,
+                cpv_prefix=None,
+                ccaa=None,
+                limit=50,
+                fecha_desde=None,
+                fecha_hasta=None,
+                importe_min=None,
+            )
+            return {f["grupo"]: f["baja_media_pct"] for f in filas}
 
-    def test_lo_que_lleva_iva_queda_fuera(self) -> None:
-        from db.sql_fragments import SIN_IVA_CONOCIDO_SQL
-
-        assert "'con_iva'" in SIN_IVA_CONOCIDO_SQL
-        # `desconocido` sigue entrando: excluirlo hoy vaciaría el endpoint, y
-        # decirlo en `base` es más honesto que devolver una tabla vacía.
-        assert "desconocido" in SIN_IVA_CONOCIDO_SQL
-
-    def test_el_modo_estricto_solo_admite_base_declarada(self) -> None:
-        from db.sql_fragments import BASE_DECLARADA_SQL
-
-        assert "'sin_iva'" in BASE_DECLARADA_SQL
-        assert "importe_base_sin_iva IS NOT NULL" in BASE_DECLARADA_SQL
+        assert bajas(estricto=False) == {
+            "Declarada": 20.0,
+            "Sin la cifra": 20.0,
+            "Desconocido": 20.0,
+            "Sin tipo": 20.0,
+        }
+        assert bajas(estricto=True) == {"Declarada": 20.0}
 
 
 class TestContrato:
     """Las respuestas comparativas declaran su base."""
-
-    def test_bajas_declara_base(self) -> None:
-        from api.routes.competitive import BajaReferencia, BajasResult
-
-        assert "base" in BajasResult.model_fields
-        assert "base" in BajaReferencia.model_fields
-
-    def test_escenarios_precio_declara_base(self) -> None:
-        from services.ml.pricing_scenarios import PriceScenariosResult
-
-        assert "base" in PriceScenariosResult.model_fields
 
     def test_el_modo_por_defecto_no_miente(self) -> None:
         """Por defecto la población es mixta, y el campo lo dice.
@@ -170,20 +178,6 @@ class TestContrato:
 
 
 class TestModelo:
-    def test_la_licitacion_lleva_los_cuatro_campos(self) -> None:
-        from dataclasses import fields
-
-        from db.upsert import Licitacion
-
-        nombres = {f.name for f in fields(Licitacion)}
-        assert {
-            "importe",
-            "importe_base_sin_iva",
-            "importe_con_iva",
-            "valor_estimado",
-            "importe_tipo",
-        } <= nombres
-
     def test_el_upsert_los_persiste(self) -> None:
         """Las columnas del INSERT salen de los campos del dataclass."""
         from db.upsert import _LIC_KEYS

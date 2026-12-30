@@ -145,27 +145,33 @@ def test_el_header_de_slack_respeta_el_tope_de_150_de_plain_text():
     assert len(cabecera["text"]["text"]) <= 150
 
 
-def test_slack_trocea_los_campos_en_secciones_de_diez():
-    """Block Kit admite como mucho 10 ``fields`` por ``section``."""
-    payload = {f"campo_{i:02d}": f"valor {i}" for i in range(30)}
+def _campos_por_seccion(payload: dict[str, Any]) -> list[int]:
     cuerpo = renderizar("pursuit.assigned", payload, formato="slack_blocks", timestamp=_TIMESTAMP)
-    for bloque in cuerpo["blocks"]:
-        assert len(bloque.get("fields", [])) <= 10
+    return [len(bloque["fields"]) for bloque in cuerpo["blocks"] if bloque["type"] == "section"]
+
+
+def test_slack_trocea_los_campos_en_secciones_de_diez(monkeypatch):
+    """Block Kit admite como mucho 10 ``fields`` por ``section``.
+
+    El recorte de ``_hechos`` deja hoy ocho, así que el troceo solo se ve
+    dándole más pares de los que caben en una sección."""
+    payload = {f"campo_{i:02d}": f"valor {i}" for i in range(30)}
+    assert _campos_por_seccion(payload) == [8]
+
+    pares = [(f"campo_{i:02d}", f"valor {i}") for i in range(23)]
+    monkeypatch.setattr("shared.events._hechos", lambda _payload: pares)
+    assert _campos_por_seccion(payload) == [10, 10, 3]
 
 
 @pytest.mark.parametrize("formato", ["json", None, "", "formato_que_no_existe"])
 def test_un_evento_sin_plantilla_especifica_cae_a_json(formato):
     """Criterio de S4.3, y además la degradación correcta: un receptor que
-    espera el JSON firmado de siempre lo sigue recibiendo."""
+    espera el JSON firmado de siempre lo sigue recibiendo.
+
+    El cuerpo histórico ``{event, data, timestamp}`` es contrato con receptores
+    en producción: cambiarlo los rompe sin aviso."""
     cuerpo = renderizar("pursuit.created", _PAYLOAD, formato=formato, timestamp=_TIMESTAMP)
     assert cuerpo == {"event": "pursuit.created", "data": _PAYLOAD, "timestamp": _TIMESTAMP}
-
-
-def test_el_formato_json_no_cambia_de_forma():
-    """El cuerpo histórico ``{event, data, timestamp}`` es contrato con
-    receptores en producción: cambiarlo los rompe sin aviso."""
-    cuerpo = renderizar("licitacion.cambiada", {"id_externo": "X"}, formato="json", timestamp="T")
-    assert set(cuerpo) == {"event", "data", "timestamp"}
 
 
 def test_las_plantillas_no_pierden_el_expediente():

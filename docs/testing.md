@@ -70,8 +70,8 @@ la función** — no uses `@pytest.mark.xxx`.
 Ejemplo:
 
 ```python
-# tests/test_parser_properties.py → marcado automáticamente como "property"
-def test_parser_properties_handles_empty(tmp_db):
+# tests/test_property_based.py → marcado automáticamente como "property"
+def test_property_based_handles_empty(tmp_db):
     db_mod, path = tmp_db
     ...
 ```
@@ -205,7 +205,9 @@ Definida en `pyproject.toml` bajo `[tool.coverage.*]`:
   - `raise NotImplementedError`
 - **Archivos omitidos**: `tests/*`, `*/__pycache__/*`, `scripts/*`, `scheduler/register_daily_task_windows.ps1`.
 
-El reporte se genera automáticamente con `--cov-report=term-missing` (configurado en `addopts`).
+El reporte solo sale si se pide (`--cov --cov-report=term-missing`): `addopts` no trae cobertura.
+Con Python 3.14 los contextos por test (`--cov-context=test`) no valen: coverage
+usa `sys.monitoring`, que anota cada línea solo en el primer test que la pisa.
 
 Para un reporte HTML:
 

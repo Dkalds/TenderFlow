@@ -85,26 +85,34 @@ def test_tras_la_ingesta_no_se_recalcula_y_da_lo_mismo(
     assert metricas_mod._lead_time_por_organo(organos) == en_vivo
 
 
-@pytest.mark.parametrize(
-    "estropear",
-    [
-        "DELETE FROM kpi_snapshots WHERE metrica = 'lt_organos'",
-        "UPDATE kpi_snapshots SET computed_at = '2020-01-01T00:00:00+00:00'",
-        "UPDATE kpi_snapshots SET valor_text = NULL WHERE metrica = 'lt_organos'",
-        "UPDATE kpi_snapshots SET valor_text = 'no es json' WHERE metrica = 'lt_organos'",
-        """UPDATE kpi_snapshots SET valor_text = '{"Órgano con histórico": {"n": 5}}'
-           WHERE metrica = 'lt_organos'""",
-    ],
-    ids=["ausente", "caducado", "sin-valor", "json-roto", "otra-forma"],
-)
-def test_sin_precalculo_utilizable_se_calcula_en_vivo(sembrado: Any, estropear: str) -> None:
+#: Cada manera de que la fila del precálculo no sirva.
+_ESTROPEAR = {
+    "ausente": "DELETE FROM kpi_snapshots WHERE metrica = 'lt_organos'",
+    "caducado": "UPDATE kpi_snapshots SET computed_at = '2020-01-01T00:00:00+00:00'",
+    "sin-valor": "UPDATE kpi_snapshots SET valor_text = NULL WHERE metrica = 'lt_organos'",
+    "json-roto": "UPDATE kpi_snapshots SET valor_text = 'no es json' WHERE metrica = 'lt_organos'",
+    "otra-forma": """UPDATE kpi_snapshots SET valor_text = '{"Órgano con histórico": {"n": 5}}'
+                     WHERE metrica = 'lt_organos'""",
+}
+
+
+def test_sin_precalculo_utilizable_se_calcula_en_vivo(sembrado: Any) -> None:
+    """Un solo precálculo; cada caso lo repone entero antes de estropearlo."""
+    from db.kpi_precompute import persist_snapshots
+    from db.repositories.base import rows_to_dicts
     from db.repositories.kpi_snapshots import read_lead_time_snapshot
     from scheduler.kpi_precompute import run_kpi_precompute
 
     run_kpi_precompute()
-    assert read_lead_time_snapshot([CON_MUESTRA]) == _ESPERADO
     with sembrado.connect() as c:
-        c.execute(estropear)
+        buenas = rows_to_dicts(c.execute("SELECT * FROM kpi_snapshots"))
 
-    assert read_lead_time_snapshot([CON_MUESTRA]) is None
-    assert metricas_mod._lead_time_por_organo([CON_MUESTRA]) == _ESPERADO
+    for caso, sentencia in _ESTROPEAR.items():
+        with sembrado.connect() as c:
+            persist_snapshots(c, buenas)
+        assert read_lead_time_snapshot([CON_MUESTRA]) == _ESPERADO, caso
+        with sembrado.connect() as c:
+            c.execute(sentencia)
+
+        assert read_lead_time_snapshot([CON_MUESTRA]) is None, caso
+        assert metricas_mod._lead_time_por_organo([CON_MUESTRA]) == _ESPERADO, caso

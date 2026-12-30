@@ -16,14 +16,8 @@ tres cosas que impiden esa deriva:
 1. El port Python (:func:`score_oportunidad`) devuelve lo que devuelve el
    módulo TS caso por caso.
 2. El TS sigue diciendo lo mismo (guarda textual sobre el fichero).
-3. El SQL que sale de ``order_by="score"`` ordena descendente y liga sus
-   parámetros en el orden correcto.
-
-**Lo que estos tests NO comprueban:** la paridad contra datos reales. Eso
-exige ejecutar la query contra Postgres y comparar el orden servido con el
-orden que produciría el cliente sobre el mismo dataset; no hay Postgres en el
-entorno donde se escribieron. Lo que aquí se verifica es la fórmula y la forma
-de la sentencia, no su resultado sobre el corpus.
+3. El SQL que sale de ``order_by="score"`` ordena de verdad por score contra
+   Postgres, y liga sus parámetros en el orden correcto.
 """
 
 from __future__ import annotations
@@ -40,6 +34,7 @@ from db.repositories.renovaciones import (
     score_oportunidad,
     urgencia_oportunidad,
 )
+from tests.test_competitive import _date, insert_contract, resolve
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _TS_MODULE = _REPO_ROOT / "web" / "src" / "lib" / "opportunity-score.ts"
@@ -121,44 +116,50 @@ def test_el_modulo_typescript_sigue_diciendo_lo_mismo() -> None:
 
 # ── 2. El top por score no es el top por fecha ────────────────────────────
 
-# Cuatro contratos en una ventana de 6 meses. Ordenados por fecha de fin, los
-# dos primeros son los dos que menos valen; el contrato que de verdad importa
-# (grande, arriesgado) vence el último.
+# Cinco contratos en una ventana de 6 meses: (id, días, importe, riesgo).
+# El que de verdad importa (grande, arriesgado) vence el último. Del primero no
+# hay predicción: sin riesgo no se prioriza, aunque valga mucho y venza ya.
 _DATASET = [
-    {"id": "PEQUENO-YA", "dias": 5, "importe": 50_000.0, "riesgo": 0.9},
-    {"id": "SEGURO-PRONTO", "dias": 20, "importe": 900_000.0, "riesgo": 0.05},
-    {"id": "MEDIO", "dias": 100, "importe": 300_000.0, "riesgo": 0.5},
-    {"id": "GRANDE-ARRIESGADO", "dias": 150, "importe": 4_000_000.0, "riesgo": 0.8},
+    ("SIN-RIESGO", 2, 5_000_000.0, None),
+    ("PEQUENO-YA", 5, 50_000.0, 0.9),
+    ("SEGURO-PRONTO", 20, 900_000.0, 0.05),
+    ("MEDIO", 100, 300_000.0, 0.5),
+    ("GRANDE-ARRIESGADO", 150, 4_000_000.0, 0.8),
 ]
 
 
-def _ordenado_por_score(filas: list[dict[str, Any]]) -> list[str]:
-    return [
-        f["id"]
-        for f in sorted(
-            filas,
-            key=lambda f: (
-                -score_oportunidad(
-                    riesgo_cambio=f["riesgo"],
-                    importe=f["importe"],
-                    dias_restantes=f["dias"],
-                    horizonte_dias=HORIZONTE,
-                ),
-                f["dias"],
-            ),
+def test_top_por_score_no_es_el_top_por_fecha(tmp_db) -> None:
+    db_mod, _ = tmp_db
+    for lic_id, dias, importe, _riesgo in _DATASET:
+        insert_contract(
+            db_mod, lic_id, f"Empresa {lic_id} SL", fecha_fin=_date(dias), adjudicado=importe
         )
-    ]
+    resolve(db_mod)
+    with db_mod.connect() as c:
+        for lic_id, _dias, _importe, riesgo in _DATASET:
+            if riesgo is not None:
+                c.execute(
+                    "INSERT INTO predicciones_retencion "
+                    "(licitacion_id, empresa_id, prob_retencion, riesgo_cambio) "
+                    "SELECT a.licitacion_id, a.empresa_id, %s, %s FROM adjudicaciones a "
+                    "WHERE a.licitacion_id = %s",
+                    (1.0 - riesgo, riesgo, lic_id),
+                )
 
+    def ids(**kwargs: Any) -> list[str]:
+        return [f["licitacion_id"] for f in proximas_renovaciones(months_ahead=6, **kwargs)]
 
-def test_top_por_score_no_es_el_top_por_fecha() -> None:
-    por_fecha = [f["id"] for f in sorted(_DATASET, key=lambda f: f["dias"])]
-    por_score = _ordenado_por_score(_DATASET)
-
-    assert por_fecha[:2] == ["PEQUENO-YA", "SEGURO-PRONTO"]
+    assert ids() == [lic_id for lic_id, *_ in _DATASET]
     # 4M x 0.8 x urgencia(150/180) = 533.333 domina a todo lo demás aunque sea
     # el último en vencer: truncar por fecha lo dejaba fuera.
-    assert por_score[0] == "GRANDE-ARRIESGADO"
-    assert por_score[:2] != por_fecha[:2]
+    assert ids(order_by="score") == [
+        "GRANDE-ARRIESGADO",
+        "MEDIO",
+        "PEQUENO-YA",
+        "SEGURO-PRONTO",
+        "SIN-RIESGO",
+    ]
+    assert ids(order_by="score", limit=1) == ["GRANDE-ARRIESGADO"]
 
 
 # ── 3. Forma de la sentencia que emite `order_by="score"` ─────────────────

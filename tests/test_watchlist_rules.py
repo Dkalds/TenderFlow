@@ -146,34 +146,34 @@ def _seed_licitaciones():
         )
 
 
-def test_match_keyword_busca_titulo_y_descripcion(db):
+def test_cada_filtro_de_la_regla_cuenta_lo_suyo(db):
+    """Una sola siembra para todos los filtros: solo leen.
+
+    La caja de la keyword importa porque el corpus escribe los acrónimos en
+    mayúsculas ("SAP", "ERP") y el usuario los teclea como le sale. Con ``LIKE``
+    (sensible a caja en Postgres) una regla "sap" devolvía 0 sin error ni log:
+    badge a 0, pestaña vacía y —lo caro— el job de alertas mudo, porque
+    ``matches_since`` comparte el predicado.
+    """
     _seed_licitaciones()
-    # "SAP" está en el título de L1 y en la descripción de L3.
-    assert count_matches(WatchlistRule(keyword="SAP")) == 2
+    casos: list[tuple[str, WatchlistRule, int]] = [
+        # CPV deja de ser control muerto: prefijo "72" → L1 y L2 (no L3 con 45).
+        ("cpv 72", WatchlistRule(cpv="72"), 2),
+        ("cpv 45", WatchlistRule(cpv="45"), 1),
+        # min_importe no se pierde tras un top-20 cliente: 50k deja fuera a L2 (5k).
+        ("importe", WatchlistRule(min_importe=50_000.0), 2),
+        ("ccaa", WatchlistRule(ccaa="Cataluña"), 1),
+        # keyword SAP + cpv 72 → solo L1 (L3 tiene SAP pero cpv 45).
+        ("keyword y cpv", WatchlistRule(keyword="SAP", cpv="72"), 1),
+        # "SAP" está en el título de L1 y en la descripción de L3, en cualquier caja.
+        *((k, WatchlistRule(keyword=k), 2) for k in ("sap", "SAP", "Sap", "sAp")),
+        # "módulo SAP" vive solo en la descripción de L3; el OR de descripción
+        # también tiene que ser insensible, no solo el del título.
+        ("solo en la descripción", WatchlistRule(keyword="módulo sap"), 1),
+    ]
 
-
-def test_match_aplica_cpv(db):
-    _seed_licitaciones()
-    # CPV deja de ser control muerto: prefijo "72" → L1 y L2 (no L3 con 45).
-    assert count_matches(WatchlistRule(cpv="72")) == 2
-    assert count_matches(WatchlistRule(cpv="45")) == 1
-
-
-def test_match_aplica_min_importe(db):
-    _seed_licitaciones()
-    # min_importe no se pierde tras un top-20 cliente: 50k deja fuera a L2 (5k).
-    assert count_matches(WatchlistRule(min_importe=50_000.0)) == 2
-
-
-def test_match_aplica_ccaa(db):
-    _seed_licitaciones()
-    assert count_matches(WatchlistRule(ccaa="Cataluña")) == 1
-
-
-def test_match_combina_todos_los_filtros(db):
-    _seed_licitaciones()
-    # keyword SAP + cpv 72 → solo L1 (L3 tiene SAP pero cpv 45).
-    assert count_matches(WatchlistRule(keyword="SAP", cpv="72")) == 1
+    contados = {nombre: count_matches(regla) for nombre, regla, _ in casos}
+    assert contados == {nombre: esperado for nombre, _, esperado in casos}
 
 
 def test_list_matches_devuelve_campos(db):
@@ -184,27 +184,7 @@ def test_list_matches_devuelve_campos(db):
     assert "importe" in rows[0]
 
 
-# ── caja de la keyword ────────────────────────────────────────────────────────
-#
-# El corpus escribe los acrónimos en mayúsculas ("SAP", "ERP") y el usuario los
-# teclea como le sale. Con ``LIKE`` (sensible a caja en Postgres) una regla "sap"
-# devolvía 0 sin error ni log: badge a 0, pestaña vacía y —lo caro— el job de
-# alertas mudo, porque ``matches_since`` comparte el predicado. Los tests de
-# arriba no lo cazaban porque sembraban y consultaban en la MISMA caja.
-
-
-@pytest.mark.parametrize("keyword", ["sap", "SAP", "Sap", "sAp"])
-def test_match_keyword_ignora_la_caja(db, keyword):
-    _seed_licitaciones()
-    # Mismo resultado que "SAP": L1 (título) y L3 (descripción).
-    assert count_matches(WatchlistRule(keyword=keyword)) == 2
-
-
-def test_match_keyword_en_descripcion_ignora_la_caja(db):
-    _seed_licitaciones()
-    # "módulo SAP" vive solo en la descripción de L3; el OR de descripción
-    # también tiene que ser insensible, no solo el del título.
-    assert count_matches(WatchlistRule(keyword="módulo sap")) == 1
+# ── corte temporal del job de alertas ─────────────────────────────────────────
 
 
 @pytest.mark.parametrize("keyword", ["sap", "SAP"])
@@ -228,13 +208,28 @@ def test_matches_since_respeta_el_corte_temporal_con_caja_cruzada(db):
 def test_matches_since_incluye_el_dia_del_corte(db):
     """El corte es inclusivo, y de eso depende que el job de alertas dispare.
 
-    Con ``>`` una licitación publicada el mismo día que el cursor quedaba fuera
-    para siempre, porque la ventana solo avanza. La deduplicación la hace el
+    Con ``>`` una licitación que entró justo en el corte quedaba fuera para
+    siempre, porque la ventana solo avanza. La deduplicación la hace el
     anti-join contra ``user_notifications``, no esta desigualdad.
     """
-    _seed_licitaciones()
-    rows = matches_since(WatchlistRule(keyword="sap"), "2026-01-01")
-    assert {r["id_externo"] for r in rows} == {"L1", "L3"}
+    from db.database import connect
+
+    with connect() as c:
+        for lic_id, entro in (
+            ("EN-EL-CORTE", "2026-03-10T00:00:00+00:00"),
+            ("UN-SEGUNDO-ANTES", "2026-03-09T23:59:59+00:00"),
+        ):
+            _insert_lic(c, lic_id, titulo="Soporte SAP")
+            c.execute(
+                "UPDATE licitaciones SET primera_extraccion = %s WHERE id_externo = %s",
+                (entro, lic_id),
+            )
+
+    # El job pasa el día; con el instante exacto se ve la igualdad, que comparada
+    # como texto un día suelto no distingue.
+    for desde in ("2026-03-10", "2026-03-10T00:00:00+00:00"):
+        rows = matches_since(WatchlistRule(keyword="sap"), desde)
+        assert [r["id_externo"] for r in rows] == ["EN-EL-CORTE"], desde
 
 
 # ── conteo acotado del listado ────────────────────────────────────────────────
@@ -254,5 +249,9 @@ def test_count_matches_bounded_satura_en_el_tope(db, monkeypatch):
     assert count_matches_bounded([WatchlistRule()]) == [2]  # hay 3, se corta en 2
 
 
-def test_count_matches_bounded_lista_vacia_no_pide_conexion(db):
+def test_count_matches_bounded_lista_vacia_no_pide_conexion(monkeypatch):
+    def _no_deberia_abrirse() -> None:
+        raise AssertionError("sin reglas no se pide conexión al pool")
+
+    monkeypatch.setattr(watchlist_rules_repo, "connect_read", _no_deberia_abrirse)
     assert count_matches_bounded([]) == []

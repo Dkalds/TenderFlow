@@ -266,17 +266,9 @@ def test_construir_condiciones_trae_los_indicios_y_el_valor_estimado() -> None:
 # ── Plazo del recurso especial (art. 50.1.b LCSP) ────────────────────────────
 
 
-@pytest.mark.parametrize(
-    ("anio", "pascua"),
-    [(2024, date(2024, 3, 31)), (2025, date(2025, 4, 20)), (2026, date(2026, 4, 5))],
-)
-def test_pascua_es_la_del_calendario(anio: int, pascua: date) -> None:
-    assert _pascua(anio) == pascua
-
-
 def test_pascua_coincide_con_un_calculo_independiente_en_todo_el_rango_gregoriano() -> None:
-    # Con solo los tres años de arriba sobrevivían 17 mutaciones de la aritmética;
-    # tres más solo fallan fuera de 1900-2199. 1583-4099 es el rango de `easter`.
+    # Con tres años sueltos sobreviven 17 mutaciones de la aritmética; tres más
+    # solo fallan fuera de 1900-2199. 1583-4099 es el rango de `easter`.
     assert [anio for anio in range(1583, 4100) if _pascua(anio) != easter(anio)] == []
 
 

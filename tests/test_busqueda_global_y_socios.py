@@ -247,19 +247,6 @@ class TestSociosUniverso:
 class TestLideresDelSegmento:
     """El otro consumidor que le faltaba a `services/partners.py`."""
 
-    def test_van_en_su_propia_lista(self) -> None:
-        """Mezclarlos con las sugerencias haría parecer que el producto
-        propone aliarse con el líder, que casi nunca es la jugada."""
-        filas = [
-            {"id": i, "empresa_key": f"e{i % 3}", "nombre_canonico": f"E{i % 3}"} for i in range(12)
-        ]
-        resultado = sugerir_socios(_adjudicaciones(filas))
-        assert resultado.lideres
-        assert {s.empresa_key for s in resultado.socios} != set()
-        # Son listas distintas, aunque puedan solaparse: responden a preguntas
-        # opuestas —con quién ir, contra quién se va—.
-        assert isinstance(resultado.lideres, list)
-
     def test_lideres_y_muestra_son_los_del_cpv_pedido(self) -> None:
         """Con ``cpv``, ni el líder ni el tamaño de muestra salen de otro CPV."""
         filas = [{"id": i} for i in range(4)]
@@ -279,11 +266,6 @@ class TestLideresDelSegmento:
         assert resultado.n_adjudicaciones == 4
         assert [lider.empresa_key for lider in resultado.lideres] == ["acme"]
         assert resultado.lideres[0].cuota_pct == 100.0
-
-    def test_la_cuota_esta_acotada(self) -> None:
-        filas = [{"id": i} for i in range(5)]
-        for lider in sugerir_socios(_adjudicaciones(filas)).lideres:
-            assert 0.0 <= lider.cuota_pct <= 100.0
 
     def test_sin_adjudicaciones_no_hay_lideres(self) -> None:
         import pandas as pd

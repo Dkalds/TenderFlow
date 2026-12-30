@@ -24,105 +24,64 @@ def test_el_plazo_vence_al_instante_solo_si_la_hora_es_fiable():
 # ─── to_iso_datetime (fecha_limite: EndDate + EndTime de CODICE) ────────────
 
 
-class TestToIsoDatetime:
-    def test_assumes_europe_madrid_in_summer_cest(self):
-        """CODICE publica la hora sin offset — en verano España está en CEST
-        (UTC+2), así que 23:59 local es 21:59 UTC, no 23:59 UTC."""
-        from shared.dates import to_iso_datetime
+@pytest.mark.parametrize(
+    ("args", "esperado"),
+    [
+        # CODICE publica la hora sin offset y es la peninsular: UTC+2 en verano y
+        # UTC+1 en invierno. Un offset fijo falla en una de las dos estaciones.
+        pytest.param(("2026-07-15", "23:59:00"), "2026-07-15T21:59:00+00:00", id="verano"),
+        pytest.param(("2026-01-15", "23:59:00"), "2026-01-15T22:59:00+00:00", id="invierno"),
+        pytest.param(("2026-07-15", "23:59:00+02:00"), "2026-07-15T21:59:00+00:00", id="offset"),
+        pytest.param(("2026-07-15", "23:59:00Z"), "2026-07-15T23:59:00+00:00", id="z"),
+        pytest.param(("2026-07-15", None), "2026-07-15", id="hora_nula"),
+        pytest.param(("2026-07-15",), "2026-07-15", id="sin_hora"),
+        pytest.param((None, "23:59:00"), None, id="fecha_nula"),
+        pytest.param(("", "23:59:00"), None, id="fecha_vacia"),
+        pytest.param(("2026-07-15", "no-es-una-hora"), "2026-07-15", id="hora_ilegible"),
+        # La fecha se normaliza a ISO antes de combinarse con la hora.
+        pytest.param(("15/07/2026", "23:59:00"), "2026-07-15T21:59:00+00:00", id="dmy"),
+    ],
+)
+def test_to_iso_datetime(args, esperado):
+    from shared.dates import to_iso_datetime
 
-        assert to_iso_datetime("2026-07-15", "23:59:00") == "2026-07-15T21:59:00+00:00"
-
-    def test_assumes_europe_madrid_in_winter_cet(self):
-        """En invierno España está en CET (UTC+1): mismo caso, offset distinto
-        — si el código usara un offset fijo en vez de zoneinfo, este test
-        fallaría en una de las dos estaciones."""
-        from shared.dates import to_iso_datetime
-
-        assert to_iso_datetime("2026-01-15", "23:59:00") == "2026-01-15T22:59:00+00:00"
-
-    def test_respects_explicit_offset_in_time(self):
-        from shared.dates import to_iso_datetime
-
-        assert to_iso_datetime("2026-07-15", "23:59:00+02:00") == "2026-07-15T21:59:00+00:00"
-
-    def test_respects_z_suffix_in_time(self):
-        from shared.dates import to_iso_datetime
-
-        assert to_iso_datetime("2026-07-15", "23:59:00Z") == "2026-07-15T23:59:00+00:00"
-
-    def test_returns_date_only_when_time_missing(self):
-        from shared.dates import to_iso_datetime
-
-        assert to_iso_datetime("2026-07-15", None) == "2026-07-15"
-        assert to_iso_datetime("2026-07-15") == "2026-07-15"
-
-    def test_returns_none_when_date_missing(self):
-        from shared.dates import to_iso_datetime
-
-        assert to_iso_datetime(None, "23:59:00") is None
-        assert to_iso_datetime("", "23:59:00") is None
-
-    def test_falls_back_to_date_when_time_unparseable(self):
-        from shared.dates import to_iso_datetime
-
-        assert to_iso_datetime("2026-07-15", "no-es-una-hora") == "2026-07-15"
-
-    def test_dmy_date_is_normalized_before_combining(self):
-        """to_iso_datetime reutiliza to_iso_date: una fecha DD/MM/YYYY se
-        normaliza a ISO antes de combinarse con la hora."""
-        from shared.dates import to_iso_datetime
-
-        assert to_iso_datetime("15/07/2026", "23:59:00") == "2026-07-15T21:59:00+00:00"
+    assert to_iso_datetime(*args) == esperado
 
 
-class TestHoraLocalDePlazo:
+@pytest.mark.parametrize(
+    ("valor", "esperado"),
+    [
+        pytest.param("2026-07-15T12:00:00+00:00", "14:00", id="verano"),
+        pytest.param("2026-01-15T12:00:00+00:00", "13:00", id="invierno"),
+        # Sin hora publicada no hay medianoche que enseñar.
+        pytest.param("2026-07-15", None, id="sin_hora"),
+        pytest.param(None, None, id="nulo"),
+        pytest.param("", None, id="vacio"),
+        pytest.param("garbage con más de diez letras", None, id="ilegible"),
+        pytest.param(42, None, id="numero"),
+        # El resto del producto lee la fecha de los diez primeros caracteres. Las
+        # 22:30 UTC de verano son las 00:30 del día siguiente en la península:
+        # enseñar «00:30» junto a la fecha del texto sería dar una hora y un día
+        # que no van juntos. Sin hora es menos dato, pero no es un dato falso.
+        pytest.param("2026-07-15T22:30:00+00:00", None, id="cae_en_otro_dia"),
+    ],
+)
+def test_hora_local_de_plazo(valor, esperado):
     """La vuelta de ``to_iso_datetime``: de la hora guardada en UTC a la peninsular.
 
     El plazo se guarda en UTC para que los recordatorios no lleguen tarde, pero
     quien lo lee quiere la hora que publicó el órgano: las 14:00 de un pliego
     de julio están en la base como las 12:00.
     """
+    from shared.dates import hora_local_de_plazo
 
-    def test_verano_suma_dos_horas(self):
-        from shared.dates import hora_local_de_plazo
+    assert hora_local_de_plazo(valor) == esperado
 
-        assert hora_local_de_plazo("2026-07-15T12:00:00+00:00") == "14:00"
 
-    def test_invierno_suma_una(self):
-        from shared.dates import hora_local_de_plazo
+def test_hora_local_de_plazo_es_la_inversa_de_to_iso_datetime():
+    from shared.dates import hora_local_de_plazo, to_iso_datetime
 
-        assert hora_local_de_plazo("2026-01-15T12:00:00+00:00") == "13:00"
-
-    def test_es_la_inversa_de_to_iso_datetime(self):
-        from shared.dates import hora_local_de_plazo, to_iso_datetime
-
-        assert hora_local_de_plazo(to_iso_datetime("2026-07-15", "23:59:00")) == "23:59"
-
-    def test_una_fecha_sin_hora_no_inventa_ninguna(self):
-        """Sin hora publicada no hay medianoche que enseñar."""
-        from shared.dates import hora_local_de_plazo
-
-        assert hora_local_de_plazo("2026-07-15") is None
-
-    def test_lo_que_no_se_entiende_no_tiene_hora(self):
-        from shared.dates import hora_local_de_plazo
-
-        assert hora_local_de_plazo(None) is None
-        assert hora_local_de_plazo("") is None
-        assert hora_local_de_plazo("garbage con más de diez letras") is None
-        assert hora_local_de_plazo(42) is None
-
-    def test_si_la_hora_local_cae_en_otro_dia_se_calla(self):
-        """El resto del producto lee la fecha de los diez primeros caracteres.
-
-        Las 22:30 UTC de un día de verano son las 00:30 del siguiente en la
-        península: enseñar «00:30» junto a la fecha del texto (el día anterior)
-        sería dar una hora y un día que no van juntos. Sin hora es menos dato,
-        pero no es un dato falso.
-        """
-        from shared.dates import hora_local_de_plazo
-
-        assert hora_local_de_plazo("2026-07-15T22:30:00+00:00") is None
+    assert hora_local_de_plazo(to_iso_datetime("2026-07-15", "23:59:00")) == "23:59"
 
 
 # ─── hoy_peninsular (el «hoy» con el que se cuentan los días de un plazo) ───

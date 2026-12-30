@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
 from lxml import etree
 
 from db.repositories import modificaciones as repo
@@ -19,6 +20,8 @@ from scraper.connectors.base import RawNotice, _modificaciones_sin_licitacion
 from scraper.connectors.ted import TedConnector
 from services.modificaciones import MUESTRA_MINIMA_ORGANO
 from tests.escenarios import abrir_sesion, sembrar_licitacion
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "placsp" / "25_multilote_real_por_lote.xml"
 ORGANO = "Ayuntamiento de Pruebas"

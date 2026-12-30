@@ -8,7 +8,8 @@ no pueda cambiarlo en silencio.
 `tests/test_ml_retencion.py` ya cubre el camino end-to-end contra Postgres; lo
 que aquí falta y ese no da es un test que corra **sin Postgres** y que fije
 exactamente qué consume ``construir_pares`` de la capa de datos — que es lo
-único que el traslado toca.
+único que el traslado toca. La excepción es la consulta de adjudicaciones: su
+orden y sus exclusiones solo los demuestra el motor.
 """
 
 from __future__ import annotations
@@ -89,20 +90,43 @@ class TestNoAbreConexion:
 class TestSqlEnDb:
     """Las dos consultas movidas conservan lo que el etiquetado da por hecho."""
 
-    def test_load_para_retencion_ordena_ascendente_y_excluye_duplicados(self):
+    def test_load_para_retencion_ordena_ascendente_y_excluye_duplicados(self, tmp_db):
+        """El orden ascendente es contractual: ``previos[0]`` es el primer contrato
+        de la relación órgano-empresa en las features anti-fuga."""
         from db.repositories.adjudicaciones import AdjudicacionRepository
 
-        conn, cm = _fake_conn([], ("licitacion_id",))
-        with patch("db.repositories.adjudicaciones.connect_read", return_value=cm):
-            AdjudicacionRepository().load_para_retencion()
+        db_mod, _ = tmp_db
+        with db_mod.connect() as c:
+            for lic, fecha_adj in (
+                ("SEGUNDO", "2023-05-01"),
+                ("DUPLICADO", "2023-03-01"),
+                ("TERCERO", "2024-01-15"),
+                ("SIN-FECHA", None),
+                ("PRIMERO", "2022-11-30"),
+            ):
+                c.execute(
+                    "INSERT INTO licitaciones (id_externo, titulo, fuente, fecha_fin, "
+                    "fecha_extraccion) VALUES (%s, 'Soporte', 'placsp', '2025-12-31', '2024-02-01')",
+                    (lic,),
+                )
+                c.execute(
+                    "INSERT INTO adjudicaciones (licitacion_id, nombre, importe_adjudicado, "
+                    "fecha_adjudicacion, fecha_extraccion) "
+                    "VALUES (%s, 'ALFA SA', 80.0, %s, '2024-02-01')",
+                    (lic, fecha_adj),
+                )
+            c.execute(
+                "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, clave_match, "
+                "confianza, status) VALUES ('DUPLICADO', 'SEGUNDO', 'test', 1.0, 'confirmed')"
+            )
 
-        sql = conn.execute.call_args[0][0]
-        # El orden ascendente es contractual: `previos[0]` es el primer
-        # contrato de la relación órgano-empresa en las features anti-fuga.
-        assert "ORDER BY a.fecha_adjudicacion ASC" in sql
-        assert "licitaciones_duplicados" in sql
-        assert "fecha_fin_efectiva" in sql
-        assert "a.fecha_adjudicacion IS NOT NULL" in sql
+        filas = AdjudicacionRepository().load_para_retencion()
+
+        assert [(f["licitacion_id"], str(f["fecha_fin_efectiva"])[:10]) for f in filas] == [
+            ("PRIMERO", "2025-12-31"),
+            ("SEGUNDO", "2025-12-31"),
+            ("TERCERO", "2025-12-31"),
+        ]
 
     def test_contar_por_licitacion_y_tipo_agrupa_y_parametriza_los_tipos(self):
         from db.contrato_eventos import contar_por_licitacion_y_tipo

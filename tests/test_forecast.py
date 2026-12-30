@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import pandas as pd
+import pytest
 
-from services.analytics.forecast import build_forecast_df
+from services.analytics.forecast import (
+    MODELO_LINEAL,
+    build_forecast_df,
+    forecast_volume_from_monthly,
+)
 
 # ─── build_forecast_df ───────────────────────────────────────────────────────
 
@@ -27,18 +32,6 @@ def _lic_df(n: int = 3, tipo: str = "Mantenimiento") -> pd.DataFrame:
     )
 
 
-def _adj_df() -> pd.DataFrame:
-    return pd.DataFrame(
-        {
-            "licitacion_id": ["lic-0"],
-            "fecha_adjudicacion": ["2024-03-01"],
-            "importe_adjudicado": [45_000.0],
-            "n_ofertas_recibidas": [3],
-            "nombre": ["Empresa X"],
-        }
-    )
-
-
 class TestBuildForecastDf:
     def test_empty_licitaciones_returns_empty(self):
         result = build_forecast_df(pd.DataFrame(), pd.DataFrame())
@@ -54,46 +47,45 @@ class TestBuildForecastDf:
         result = build_forecast_df(df, pd.DataFrame(), solo_mantenimiento=False)
         assert not result.empty
 
-    def test_columns_present(self):
-        df = _lic_df(3)
-        result = build_forecast_df(df, pd.DataFrame())
-        for col in (
-            "duracion_meses",
-            "fecha_fin_estimada",
-            "dias_hasta_fin",
-            "meses_hasta_fin",
-            "relicit_inicio",
-            "relicit_fin",
-        ):
-            assert col in result.columns, f"Falta columna: {col}"
-
-    def test_with_adjudicaciones_merges(self):
-        lic = _lic_df(2)
-        adj = _adj_df()
-        result = build_forecast_df(lic, adj)
-        assert "adjudicatarios" in result.columns
-
-    def test_empty_adjudicaciones_adds_nat_column(self):
-        lic = _lic_df(2)
-        result = build_forecast_df(lic, pd.DataFrame())
-        assert "fecha_adj_calc" in result.columns
-
-    def test_estado_forecast_categorizes_future(self):
-        lic = _lic_df(2)
-        result = build_forecast_df(lic, pd.DataFrame())
-        # Todos los contratos tienen duracion_meses > 0, por lo que deben
-        # tener algún estado asignado (puede ser NaN si fecha_fin_estimada es NaT)
-        assert "estado_forecast" in result.columns
-
-    def test_baja_pct_computed_when_adjudicacion_available(self):
-        lic = _lic_df(2)
-        adj = _adj_df()
-        result = build_forecast_df(lic, adj)
-        assert "baja_pct" in result.columns
-
     def test_sorted_by_fecha_fin_estimada(self):
-        lic = _lic_df(3)
-        result = build_forecast_df(lic, pd.DataFrame())
-        fechas = result["fecha_fin_estimada"].dropna()
-        if len(fechas) >= 2:
-            assert list(fechas) == sorted(fechas)
+        lic = _lic_df(3).assign(fecha_fin=["2027-06-01", "2027-01-01", "2028-01-01"])
+        # Adjudicada sin importe publicado: su baja no se conoce, y no es del 100 %.
+        adj = pd.DataFrame(
+            {
+                "licitacion_id": ["lic-1"],
+                "fecha_adjudicacion": ["2024-03-01"],
+                "importe_adjudicado": [float("nan")],
+                "n_ofertas_recibidas": [3],
+                "nombre": ["Empresa X"],
+            }
+        )
+
+        result = build_forecast_df(lic, adj)
+
+        assert list(result["id_externo"]) == ["lic-1", "lic-0", "lic-2"]
+        primera = result.iloc[0]
+        assert primera["fecha_fin_estimada"] == pd.Timestamp("2027-01-01")
+        assert primera["relicit_inicio"] == pd.Timestamp("2026-07-01")
+        assert pd.isna(primera["baja_pct"])
+
+
+def test_sin_holt_winters_se_proyecta_la_recta_y_se_dice(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La recta sigue donde acaba la serie, y ``modelo`` dice que no es Holt-Winters."""
+
+    def _falla(*_args: object, **_kwargs: object) -> None:
+        raise ValueError("no converge")
+
+    monkeypatch.setattr("statsmodels.tsa.holtwinters.ExponentialSmoothing", _falla)
+    hist = pd.DataFrame(
+        {
+            "mes": pd.date_range("2025-01-01", periods=5, freq="MS"),
+            "valor": [1.0, 2.0, 3.0, 4.0, 5.0],
+        }
+    )
+
+    result = forecast_volume_from_monthly(hist, months_ahead=3)
+
+    proyeccion = result[result["tipo"] == "forecast"]
+    assert set(result["modelo"]) == {MODELO_LINEAL}
+    assert list(proyeccion["valor"]) == pytest.approx([6.0, 7.0, 8.0])
+    assert [m.strftime("%Y-%m") for m in proyeccion["mes"]] == ["2025-06", "2025-07", "2025-08"]

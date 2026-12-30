@@ -52,11 +52,11 @@ def _cargar(nombre: str) -> Any:
     return modulo
 
 
-def _sql_emitido(nombre: str, funcion: str, *, dialecto: str = "postgresql") -> list[str]:
+def _sql_emitido(nombre: str, funcion: str) -> list[str]:
     modulo = _cargar(nombre)
     emitido: list[str] = []
     with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
+        op_falso.get_bind.return_value.dialect.name = "postgresql"
         op_falso.execute.side_effect = emitido.append
         getattr(modulo, funcion)()
     return emitido
@@ -199,12 +199,6 @@ def test_v159_encadena_con_v158_y_v160_con_v159() -> None:
     v159, v160 = _cargar("v159_fechas_ts_sombra"), _cargar("v160_fechas_ts_indices")
     assert v159.down_revision == "v158_domain_events_pscp_rekey"
     assert v160.down_revision == v159.revision == "v159_fechas_ts_sombra"
-
-
-def test_fuera_de_postgres_no_emiten_nada() -> None:
-    for nombre in ("v159_fechas_ts_sombra", "v160_fechas_ts_indices"):
-        assert _sql_emitido(nombre, "upgrade", dialecto="sqlite") == []
-        assert _sql_emitido(nombre, "downgrade", dialecto="sqlite") == []
 
 
 def test_v159_es_aditiva_y_acota_los_locks() -> None:

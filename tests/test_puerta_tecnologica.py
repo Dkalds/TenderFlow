@@ -149,13 +149,12 @@ class TestAmbiguasEnPlacsp:
         assert lic.tecnologia == "ADMIN_ELECTRONICA"
 
     def test_mira_todos_los_cpv_no_solo_el_primero(self) -> None:
-        lic = parse_entry(
-            _entry(
-                "Mantenimiento correctivo de la aplicación de nóminas",
-                ["79000000-4", "72267000-4"],
-            )
-        )
+        titulo = "Servicio de mantenimiento correctivo"
+        assert parse_entry(_entry(titulo, ["50750000-7"])) is None
+
+        lic = parse_entry(_entry(titulo, ["50750000-7", "72267000-4"]))
         assert lic is not None
+        assert lic.tecnologia == "DESARROLLO"
 
     def test_una_keyword_no_ambigua_entra_con_cualquier_cpv(self) -> None:
         """Los contratos menores traen CPV absurdos: una sola keyword fuera de la

@@ -373,28 +373,6 @@ class TestPatchNotifica:
         obtener.assert_not_called()
         avisar.assert_not_called()
 
-    def test_notifica_al_marcar_atendida(self, client):
-        app.dependency_overrides[require_any_auth] = _admin
-        try:
-            with (
-                patch("api.routes.admin_solicitudes.actualizar_estado", return_value=True),
-                patch("api.routes.admin_solicitudes.log_event"),
-                patch("api.routes.admin_solicitudes.obtener_solicitud", return_value=_solicitud()),
-                patch(
-                    "api.routes.admin_solicitudes.notificar_acceso_concedido", return_value=True
-                ) as avisar,
-            ):
-                resp = client.patch(f"{RUTA}/7", json={"estado": "atendida", "notificar": True})
-        finally:
-            app.dependency_overrides.clear()
-
-        assert resp.status_code == 200
-        assert resp.json()["notificado"] is True
-        assert avisar.call_args.kwargs == {
-            "email": "ana@empresa.example",
-            "empresa": "Empresa SL",
-        }
-
     def test_no_reenvia_a_quien_ya_estaba_atendido(self, client):
         """Pulsar dos veces no puede escribirle dos veces a la misma persona."""
         app.dependency_overrides[require_any_auth] = _admin

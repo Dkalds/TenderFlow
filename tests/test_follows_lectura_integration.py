@@ -78,6 +78,8 @@ def test_favoritos_iguales_desde_las_dos_tablas(
     assert sorted(_sin_volatiles(vieja, "created_at"), key=lambda f: f["id_externo"]) == sorted(
         _sin_volatiles(nueva, "created_at"), key=lambda f: f["id_externo"]
     )
+    # `created_at` no se compara arriba, pero sin ella la ruta no construye el DTO.
+    assert vieja[0].keys() == nueva[0].keys()
     # La nota viaja: es la columna que `follows` no tiene.
     assert {f["id_externo"]: f["nota"] for f in nueva}["LIC-A"] == "revisar solvencia"
 

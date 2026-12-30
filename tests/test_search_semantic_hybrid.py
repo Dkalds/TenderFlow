@@ -223,6 +223,24 @@ class TestDefaultDelRag:
         assert por_id["L-FTS"] == pytest.approx(esperado)
         assert por_id["L-VEC"] == pytest.approx(esperado)
 
+    def test_lo_que_sale_en_las_dos_listas_suma_y_va_primero(self, api_db):
+        """Primero en las dos listas son dos sumandos iguales: no se pueden deduplicar."""
+        from db.database import connect_read
+        from db.search_backend import RRF_K, PgTsBackend
+        from db.upsert import Licitacion, upsert_licitaciones
+
+        _seed_licitaciones()
+        # El id va el último por orden alfabético, que es como se deshacen los empates.
+        upsert_licitaciones([Licitacion(id_externo="L-Z-AMBAS", titulo="Oficina de proyecto ABAP")])
+        _seed_chunk("L-Z-AMBAS", _vec(0))
+        _seed_chunk("L-VEC", _vec(1))
+
+        with connect_read() as conn:
+            docs = PgTsBackend().hybrid_search_docs(conn, "abap", _vec(0), limit=10)
+
+        assert [d["id_externo"] for d in docs] == ["L-Z-AMBAS", "L-VEC"]
+        assert float(docs[0]["rrf_score"]) == pytest.approx(2.0 / (RRF_K + 1))
+
     def test_alpha_medio_coincide_con_el_default(self, api_db):
         from db.database import connect_read
         from db.search_backend import PgTsBackend

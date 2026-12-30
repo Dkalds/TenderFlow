@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -180,12 +184,16 @@ def _make_synthetic_df() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-@pytest.mark.slow
+@pytest.fixture(scope="module")
+def tech_entrenado() -> tuple[TechnologyClassifier, dict[str, Any]]:
+    """Un entrenamiento para todo el módulo: es de solo lectura, no se muta."""
+    clf = TechnologyClassifier()
+    return clf, clf.train(_make_synthetic_df())
+
+
 class TestTechnologyClassifierTraining:
-    def test_train_assigns_tiers_correctly(self):
-        df = _make_synthetic_df()
-        clf = TechnologyClassifier()
-        metrics = clf.train(df)
+    def test_train_assigns_tiers_correctly(self, tech_entrenado):
+        _clf, metrics = tech_entrenado
 
         per_tech = metrics.get("per_tech", {})
         assert "SAP" in per_tech
@@ -196,10 +204,8 @@ class TestTechnologyClassifierTraining:
         # META4 debe ser rules (fallback por keywords)
         assert per_tech.get("META4", {}).get("tier") == _TIER_RULES
 
-    def test_predict_one_returns_expected_structure(self):
-        df = _make_synthetic_df()
-        clf = TechnologyClassifier()
-        clf.train(df)
+    def test_predict_one_returns_expected_structure(self, tech_entrenado):
+        clf, _metrics = tech_entrenado
 
         pred = clf.predict_one("Implantación SAP S/4HANA módulo finanzas")
         assert set(pred.keys()) >= {
@@ -214,10 +220,8 @@ class TestTechnologyClassifierTraining:
         assert pred["scores"]["SAP"] > 0.3
         assert "SAP" in pred["predicted"] or pred["principal"] == "SAP"
 
-    def test_predict_meta4_uses_keyword_rules(self):
-        df = _make_synthetic_df()
-        clf = TechnologyClassifier()
-        clf.train(df)
+    def test_predict_meta4_uses_keyword_rules(self, tech_entrenado):
+        clf, _metrics = tech_entrenado
         # META4 está en tier 'rules' → debe puntuar > 0 si aparece la keyword
         pred = clf.predict_one("Contrato nóminas meta4 peoplenet")
         assert pred["scores"].get("META4", 0.0) > 0.0
@@ -249,114 +253,78 @@ class TestTechnologyClassifierInit:
         assert clf.predict_batch([]) == []
 
 
-class TestTechnologyClassifierScoreOne:
-    def test_score_one_rules_tier(self) -> None:
-        from unittest.mock import patch
+def _pipe(**proba: Any) -> MagicMock:
+    """Un pipeline de pega; ``proba`` configura su ``predict_proba``."""
+    pipe = MagicMock()
+    pipe.predict_proba.configure_mock(**proba)
+    return pipe
 
-        clf = TechnologyClassifier()
-        clf._trained = True
-        for lbl in clf.labels:
-            clf._tier[lbl] = "rules"
-            clf._thresholds[lbl] = 0.5
 
-        with patch("services.ml.tech_classifier._augment_text", return_value="SAP ERP system"):
-            with patch("services.ml.tech_classifier._keyword_fallback_score", return_value=0.8):
-                result = clf.predict_one("SAP ERP system")
-        assert "scores" in result
-        assert "predicted" in result
+def _clf_con(
+    tier: str, umbral: float, modelo: MagicMock | None = None, *, umbral_resto: float = 0.5
+) -> TechnologyClassifier:
+    """La primera etiqueta con ese tier, umbral y modelo; las demás, en ``rules``."""
+    clf = TechnologyClassifier()
+    clf._trained = True
+    clf._tier = {lbl: _TIER_RULES for lbl in clf.labels}
+    clf._thresholds = {lbl: umbral_resto for lbl in clf.labels}
+    clf._tier[clf.labels[0]] = tier
+    clf._thresholds[clf.labels[0]] = umbral
+    clf._models[clf.labels[0]] = modelo
+    return clf
 
-    def test_score_one_ml_tier(self) -> None:
-        from unittest.mock import MagicMock, patch
 
-        clf = TechnologyClassifier()
-        clf._trained = True
-        label = clf.labels[0]
-        clf._tier[label] = "ml_ready"
-        clf._thresholds[label] = 0.5
-        mock_pipe = MagicMock()
-        mock_pipe.predict_proba.return_value = [[0.1, 0.9]]
-        clf._models[label] = mock_pipe
-        for lbl in clf.labels[1:]:
-            clf._tier[lbl] = "rules"
-            clf._thresholds[lbl] = 0.5
+@pytest.fixture(params=["predict_one", "predict_batch"])
+def predecir(request) -> Callable[..., dict[str, Any]]:
+    """Los dos caminos: ``predict_batch`` es una implementación aparte."""
 
-        with patch("services.ml.tech_classifier._augment_text", return_value="text CPV_TI"):
-            with patch("services.ml.tech_classifier._keyword_fallback_score", return_value=0.0):
-                result = clf.predict_one("text")
-        assert result["scores"][label] == 0.9
+    def _predecir(
+        clf: TechnologyClassifier, *, keywords: float = 0.0, texto: str = "text"
+    ) -> dict[str, Any]:
+        with (
+            patch("services.ml.tech_classifier._augment_text", return_value=texto),
+            patch("services.ml.tech_classifier._keyword_fallback_score", return_value=keywords),
+        ):
+            if request.param == "predict_one":
+                return clf.predict_one("text")
+            [resultado] = clf.predict_batch([{"text": "text"}])
+            return resultado
 
-    def test_score_one_model_none(self) -> None:
-        from unittest.mock import patch
+    return _predecir
 
-        clf = TechnologyClassifier()
-        clf._trained = True
-        label = clf.labels[0]
-        clf._tier[label] = "ml_ready"
-        clf._thresholds[label] = 0.5
-        clf._models[label] = None
-        for lbl in clf.labels[1:]:
-            clf._tier[lbl] = "rules"
-            clf._thresholds[lbl] = 0.5
 
-        with patch("services.ml.tech_classifier._augment_text", return_value="text"):
-            with patch("services.ml.tech_classifier._keyword_fallback_score", return_value=0.0):
-                result = clf.predict_one("text")
-        assert result["scores"][label] == 0.0
+class TestPuntuacionPorTier:
+    def test_rules_puntua_por_keywords(self, predecir) -> None:
+        clf = _clf_con(_TIER_RULES, 0.5)
+        result = predecir(clf, keywords=0.8)
+        assert result["scores"][clf.labels[0]] == 0.8
+        assert clf.labels[0] in result["predicted"]
 
-    def test_score_one_model_predict_exception(self) -> None:
-        from unittest.mock import MagicMock, patch
+    def test_ml_ready_puntua_con_el_modelo(self, predecir) -> None:
+        clf = _clf_con(_TIER_ML_READY, 0.3, _pipe(return_value=[[0.1, 0.9]]), umbral_resto=0.99)
+        result = predecir(clf, texto="text CPV_TI")
+        assert result["scores"][clf.labels[0]] == 0.9
+        assert result["principal"] == clf.labels[0]
+        assert result["max_proba"] == 0.9
 
-        clf = TechnologyClassifier()
-        clf._trained = True
-        label = clf.labels[0]
-        clf._tier[label] = "ml_ready"
-        clf._thresholds[label] = 0.5
-        mock_pipe = MagicMock()
-        mock_pipe.predict_proba.side_effect = RuntimeError("boom")
-        clf._models[label] = mock_pipe
-        for lbl in clf.labels[1:]:
-            clf._tier[lbl] = "rules"
-            clf._thresholds[lbl] = 0.5
+    @pytest.mark.parametrize("tier", [_TIER_ML_READY, _TIER_FRAGILE])
+    def test_sin_modelo_puntua_cero(self, predecir, tier) -> None:
+        clf = _clf_con(tier, 0.5, None)
+        # Con CPV TI, para que el cero no lo ponga la falta de corroboración.
+        assert predecir(clf, texto="text CPV_TI")["scores"][clf.labels[0]] == 0.0
 
-        with patch("services.ml.tech_classifier._augment_text", return_value="text"):
-            with patch("services.ml.tech_classifier._keyword_fallback_score", return_value=0.0):
-                result = clf.predict_one("text")
-        assert result["scores"][label] == 0.0
+    def test_un_modelo_que_revienta_puntua_cero(self, predecir) -> None:
+        clf = _clf_con(_TIER_ML_READY, 0.5, _pipe(side_effect=RuntimeError("boom")))
+        assert predecir(clf, texto="text CPV_TI")["scores"][clf.labels[0]] == 0.0
 
-    def test_predict_one_no_predicted_labels(self) -> None:
-        from unittest.mock import patch
-
-        clf = TechnologyClassifier()
-        clf._trained = True
-        for lbl in clf.labels:
-            clf._tier[lbl] = "rules"
-            clf._thresholds[lbl] = 0.99
-
-        with patch("services.ml.tech_classifier._augment_text", return_value="text"):
-            with patch("services.ml.tech_classifier._keyword_fallback_score", return_value=0.1):
-                result = clf.predict_one("text")
+    def test_sin_nada_sobre_el_umbral_no_hay_principal(self, predecir) -> None:
+        result = predecir(_clf_con(_TIER_RULES, 0.99, umbral_resto=0.99), keywords=0.1)
         assert result["principal"] is None
         assert result["max_proba"] == 0.1
 
-    def test_predict_one_low_confidence(self) -> None:
-        from unittest.mock import MagicMock, patch
-
-        clf = TechnologyClassifier()
-        clf._trained = True
-        label = clf.labels[0]
-        clf._tier[label] = "fragile"
-        clf._thresholds[label] = 0.3
-        mock_pipe = MagicMock()
-        mock_pipe.predict_proba.return_value = [[0.1, 0.9]]
-        clf._models[label] = mock_pipe
-        for lbl in clf.labels[1:]:
-            clf._tier[lbl] = "rules"
-            clf._thresholds[lbl] = 0.99
-
-        with patch("services.ml.tech_classifier._augment_text", return_value="text CPV_TI"):
-            with patch("services.ml.tech_classifier._keyword_fallback_score", return_value=0.0):
-                result = clf.predict_one("text")
-        assert label in result["low_confidence_techs"]
+    def test_una_prediccion_fragile_sale_como_poco_fiable(self, predecir) -> None:
+        clf = _clf_con(_TIER_FRAGILE, 0.3, _pipe(return_value=[[0.1, 0.9]]), umbral_resto=0.99)
+        assert predecir(clf, texto="text CPV_TI")["low_confidence_techs"] == [clf.labels[0]]
 
 
 class TestCorroboracionDelModelo:
@@ -365,8 +333,6 @@ class TestCorroboracionDelModelo:
 
     @staticmethod
     def _clf(label: str) -> TechnologyClassifier:
-        from unittest.mock import MagicMock
-
         clf = TechnologyClassifier()
         clf._trained = True
         for lbl in clf.labels:
@@ -406,8 +372,6 @@ class TestCorroboracionDelModelo:
 
 class TestTechnologyClassifierThreshold:
     def test_threshold_override(self) -> None:
-        from unittest.mock import patch
-
         clf = TechnologyClassifier()
         with patch("services.ml.tech_classifier.settings") as mock_settings:
             mock_settings.ML_TECH_THRESHOLDS = {"SAP": "0.7"}
@@ -416,8 +380,6 @@ class TestTechnologyClassifierThreshold:
         assert result == 0.7
 
     def test_threshold_override_invalid(self) -> None:
-        from unittest.mock import patch
-
         clf = TechnologyClassifier()
         clf._thresholds["SAP"] = 0.6
         with patch("services.ml.tech_classifier.settings") as mock_settings:
@@ -427,8 +389,6 @@ class TestTechnologyClassifierThreshold:
         assert result == 0.6
 
     def test_threshold_no_override(self) -> None:
-        from unittest.mock import patch
-
         clf = TechnologyClassifier()
         clf._thresholds["SAP"] = 0.65
         with patch("services.ml.tech_classifier.settings") as mock_settings:
@@ -438,8 +398,6 @@ class TestTechnologyClassifierThreshold:
         assert result == 0.65
 
     def test_threshold_none_overrides(self) -> None:
-        from unittest.mock import patch
-
         clf = TechnologyClassifier()
         with patch("services.ml.tech_classifier.settings") as mock_settings:
             mock_settings.ML_TECH_THRESHOLDS = None
@@ -448,119 +406,19 @@ class TestTechnologyClassifierThreshold:
         assert result == 0.5
 
 
-class TestTechnologyClassifierPredictBatch:
-    def test_predict_batch_ml_model_exception(self) -> None:
-        from unittest.mock import MagicMock, patch
-
-        clf = TechnologyClassifier()
-        clf._trained = True
-        label = clf.labels[0]
-        clf._tier[label] = "ml_ready"
-        clf._thresholds[label] = 0.5
-        mock_pipe = MagicMock()
-        mock_pipe.predict_proba.side_effect = RuntimeError("boom")
-        clf._models[label] = mock_pipe
-        for lbl in clf.labels[1:]:
-            clf._tier[lbl] = "rules"
-            clf._thresholds[lbl] = 0.5
-
-        with patch("services.ml.tech_classifier._augment_text", return_value="text"):
-            with patch("services.ml.tech_classifier._keyword_fallback_score", return_value=0.0):
-                results = clf.predict_batch([{"text": "hello"}])
-        assert len(results) == 1
-        assert results[0]["scores"][label] == 0.0
-
-    def test_predict_batch_no_predicted(self) -> None:
-        from unittest.mock import patch
-
-        clf = TechnologyClassifier()
-        clf._trained = True
-        for lbl in clf.labels:
-            clf._tier[lbl] = "rules"
-            clf._thresholds[lbl] = 0.99
-
-        with patch("services.ml.tech_classifier._augment_text", return_value="text"):
-            with patch("services.ml.tech_classifier._keyword_fallback_score", return_value=0.1):
-                results = clf.predict_batch([{"text": "nothing"}])
-        assert results[0]["principal"] is None
-        assert results[0]["max_proba"] == 0.1
-
-    def test_predict_batch_model_none(self) -> None:
-        from unittest.mock import patch
-
-        clf = TechnologyClassifier()
-        clf._trained = True
-        label = clf.labels[0]
-        clf._tier[label] = "fragile"
-        clf._thresholds[label] = 0.5
-        clf._models[label] = None
-        for lbl in clf.labels[1:]:
-            clf._tier[lbl] = "rules"
-            clf._thresholds[lbl] = 0.5
-
-        with patch("services.ml.tech_classifier._augment_text", return_value="text"):
-            with patch("services.ml.tech_classifier._keyword_fallback_score", return_value=0.0):
-                results = clf.predict_batch([{"text": "hello"}])
-        assert results[0]["scores"][label] == 0.0
-
-    def test_predict_batch_with_predicted(self) -> None:
-        from unittest.mock import MagicMock, patch
-
-        clf = TechnologyClassifier()
-        clf._trained = True
-        label = clf.labels[0]
-        clf._tier[label] = "ml_ready"
-        clf._thresholds[label] = 0.3
-        mock_pipe = MagicMock()
-        mock_pipe.predict_proba.return_value = [[0.1, 0.9]]
-        clf._models[label] = mock_pipe
-        for lbl in clf.labels[1:]:
-            clf._tier[lbl] = "rules"
-            clf._thresholds[lbl] = 0.99
-
-        with patch("services.ml.tech_classifier._augment_text", return_value="text CPV_TI"):
-            with patch("services.ml.tech_classifier._keyword_fallback_score", return_value=0.0):
-                results = clf.predict_batch([{"text": "hello"}])
-        assert results[0]["principal"] == label
-        assert results[0]["max_proba"] == 0.9
-
-    def test_predict_batch_fragile_low_conf(self) -> None:
-        from unittest.mock import MagicMock, patch
-
-        clf = TechnologyClassifier()
-        clf._trained = True
-        label = clf.labels[0]
-        clf._tier[label] = "fragile"
-        clf._thresholds[label] = 0.3
-        mock_pipe = MagicMock()
-        mock_pipe.predict_proba.return_value = [[0.1, 0.9]]
-        clf._models[label] = mock_pipe
-        for lbl in clf.labels[1:]:
-            clf._tier[lbl] = "rules"
-            clf._thresholds[lbl] = 0.99
-
-        with patch("services.ml.tech_classifier._augment_text", return_value="text CPV_TI"):
-            with patch("services.ml.tech_classifier._keyword_fallback_score", return_value=0.0):
-                results = clf.predict_batch([{"text": "hello"}])
-        assert label in results[0]["low_confidence_techs"]
-
-
 class TestTechnologyClassifierPersistence:
     def test_save(self, tmp_path: Path) -> None:
-        from unittest.mock import patch
-
-        clf = TechnologyClassifier()
-        clf._trained = True
+        """Lo que ``save()`` escribe es lo que ``load()`` acepta y devuelve."""
+        clf = _clf_con(_TIER_FRAGILE, 0.37)
         target = tmp_path / "model.pkl"
+        clf.save(path=target)
 
-        with patch("joblib.dump") as mock_dump:
-            # Write a fake file so sha256 works
-            target.write_bytes(b"fake model data")
-            clf.save(path=target)
-            mock_dump.assert_called_once()
-        # Check sha256 sidecar was created
-        sha_path = target.with_suffix(".sha256")
-        assert sha_path.exists()
+        sha = hashlib.sha256(target.read_bytes()).hexdigest()
+        assert target.with_suffix(".sha256").read_text(encoding="utf-8").strip() == sha
+        loaded = TechnologyClassifier.load(path=target)
+        assert loaded._trained is True
+        assert loaded._tier == clf._tier
+        assert loaded._thresholds == clf._thresholds
 
     def test_load_missing(self, tmp_path: Path) -> None:
         with pytest.raises(FileNotFoundError):
@@ -576,8 +434,6 @@ class TestTechnologyClassifierPersistence:
             TechnologyClassifier.load(path=target)
 
     def test_load_wrong_type(self, tmp_path: Path, monkeypatch) -> None:
-        from unittest.mock import patch
-
         from config import settings
 
         target = tmp_path / "model.pkl"
@@ -590,8 +446,6 @@ class TestTechnologyClassifierPersistence:
                 TechnologyClassifier.load(path=target)
 
     def test_load_valid_no_sha(self, tmp_path: Path, monkeypatch) -> None:
-        from unittest.mock import MagicMock, patch
-
         from config import settings
 
         target = tmp_path / "model.pkl"
@@ -609,8 +463,6 @@ class TestTechnologyClassifierPersistence:
         """El pin out-of-band ML_TECH_MODEL_SHA256 detecta un .pkl manipulado
         incluso si el .sha256 co-ubicado se regeneró junto con él (release
         comprometido)."""
-        import hashlib
-
         from config import settings
 
         target = tmp_path / "model.pkl"
@@ -653,8 +505,6 @@ class TestTechnologyClassifierTrain:
         assert result == {"error": "missing_tecnologia_column"}
 
     def test_insufficient_data(self) -> None:
-        from unittest.mock import patch
-
         import numpy as np
 
         with patch("services.ml.tech_classifier._build_multilabel_dataset") as mock_build:
@@ -669,8 +519,6 @@ class TestTechTrainFromDb:
     def test_reads_from_database(self) -> None:
         """El SQL vive en ``db/`` desde S6.2 (ADR-022), así que lo que se
         sustituye es la función del repositorio y no la conexión."""
-        from unittest.mock import MagicMock, patch
-
         filas = [
             {
                 "id_externo": "id1",
@@ -727,8 +575,6 @@ class TestResolverLabelColumn:
 
     def test_solo_keywords_marca_circular_y_avisa(self) -> None:
         """Entrenar contra ``tecnologia`` es imitar al regex que ve el mismo texto."""
-        from unittest.mock import patch
-
         from services.ml.tech_classifier import _resolver_label_column
 
         df = pd.DataFrame({"titulo": ["a"], "descripcion": ["b"], "tecnologia": ["SAP"]})
@@ -790,8 +636,6 @@ class TestResolverLabelColumn:
         assert res.counts["human"] == 1
 
     def test_llm_filtra_por_score(self) -> None:
-        from unittest.mock import patch
-
         from services.ml.tech_classifier import _LABEL_COL_RESOLVED, _resolver_label_column
 
         df = pd.DataFrame(
@@ -808,21 +652,7 @@ class TestResolverLabelColumn:
 
 
 class TestTrainRompeLaCircularidad:
-    def test_train_usa_la_etiqueta_humana_no_las_keywords(self) -> None:
-        """Con ``tecnologia_humana`` presente, ``tecnologia`` no debe decidir nada."""
-        df = _rules_only_df("SAP")
-        df["tecnologia_humana"] = ["ORACLE"] * len(df)
-
-        clf = TechnologyClassifier()
-        metrics = clf.train(df)
-        per_tech = metrics["per_tech"]
-        assert per_tech["ORACLE"]["n_positive"] == len(df)
-        assert per_tech["SAP"]["n_positive"] == 0
-        assert metrics["labels_circulares"] is False
-
     def test_train_avisa_cuando_solo_hay_keywords(self) -> None:
-        from unittest.mock import patch
-
         clf = TechnologyClassifier()
         with patch("services.ml.tech_classifier.log") as mock_log:
             metrics = clf.train(_rules_only_df())
@@ -894,8 +724,6 @@ class TestRulesThreshold:
         assert pred["predicted"] == []
 
     def test_override_de_settings_sigue_ganando(self) -> None:
-        from unittest.mock import patch
-
         clf = TechnologyClassifier()
         clf.train(_rules_only_df())
         with patch("services.ml.tech_classifier.settings") as mock_settings:
@@ -948,8 +776,6 @@ class TestSplitIndices:
         assert split.reason == "n_rows_insuficiente"
 
     def test_fallback_no_estratificado_se_registra(self) -> None:
-        from unittest.mock import patch
-
         import sklearn.model_selection as skms
 
         from services.ml.tech_classifier import _split_indices
@@ -973,11 +799,9 @@ class TestSplitIndices:
 # ── Umbral elegido en val, métrica reportada en test (arreglos C y D) ───────
 
 
-@pytest.mark.slow
 class TestTrainMetricasHonestas:
-    def test_reserva_validacion_separada_del_test(self) -> None:
-        clf = TechnologyClassifier()
-        metrics = clf.train(_make_synthetic_df())
+    def test_reserva_validacion_separada_del_test(self, tech_entrenado) -> None:
+        _clf, metrics = tech_entrenado
         assert metrics["n_val"] > 0
         assert metrics["n_test"] > 0
         assert metrics["n_train"] + metrics["n_val"] + metrics["n_test"] == metrics["n_samples"]
@@ -985,8 +809,6 @@ class TestTrainMetricasHonestas:
 
     def test_metrica_reportada_es_la_del_umbral_servido(self) -> None:
         """Antes se guardaba el F1 de un umbral distinto del que se sirve."""
-        from unittest.mock import patch
-
         from config import settings as real_settings
 
         clf = TechnologyClassifier()
@@ -1009,9 +831,8 @@ class TestTrainMetricasHonestas:
             assert sap["recall"] == 0.0
             assert clf._threshold_for("SAP") == pytest.approx(0.999)
 
-    def test_reporta_micro_y_macro_sobre_todas_las_etiquetas(self) -> None:
-        clf = TechnologyClassifier()
-        metrics = clf.train(_make_synthetic_df())
+    def test_reporta_micro_y_macro_sobre_todas_las_etiquetas(self, tech_entrenado) -> None:
+        _clf, metrics = tech_entrenado
         # La métrica confusable ya no existe con ese nombre.
         assert "macro_f1_ml_ready" not in metrics
         assert metrics["macro_f1_ml_ready_only"] > 0
@@ -1021,9 +842,8 @@ class TestTrainMetricasHonestas:
         assert metrics["macro_f1_all_labels"] <= metrics["macro_f1_ml_ready_only"]
         assert metrics["n_labels"] == len(TECH_LABELS)
 
-    def test_per_tech_incluye_soporte_en_test(self) -> None:
-        clf = TechnologyClassifier()
-        metrics = clf.train(_make_synthetic_df())
+    def test_per_tech_incluye_soporte_en_test(self, tech_entrenado) -> None:
+        _clf, metrics = tech_entrenado
         assert metrics["per_tech"]["SAP"]["support_test"] > 0
         # El F1 de cross-validation se reporta aparte: es de otro umbral (0.5).
         assert "f1_cv_mean" in metrics["per_tech"]["SAP"]

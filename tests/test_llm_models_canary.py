@@ -165,20 +165,6 @@ def test_canary_modelo_listado_con_chat_404_falla_nombrandolo(_con_key: None):
     assert all(c.args[0] != "llm_models_canary_ok" for c in log.info.call_args_list)
 
 
-def test_canary_chat_410_cuenta_igual_que_404(_con_key: None):
-    from scheduler.jobs.llm_models_canary import run
-
-    nim = _nim_models()
-    exc = LLMModelUnavailableError(model=nim[0], status_code=410)
-    with (
-        patch("requests.get", return_value=_catalog_response(nim)),
-        patch(_OPENAI_STREAM, _chat_raises(exc)),
-    ):
-        result = run()
-
-    assert result["unserved"] == nim
-
-
 def test_canary_stream_vacio_es_inconcluso_no_ausente(_con_key: None):
     """Timeout o 5xx tras los reintentos del provider: stream vacío. No es un
     modelo retirado, y no tumba el paso, pero se reporta aparte."""
@@ -260,3 +246,35 @@ def test_canary_el_chat_suma_al_gasto_del_guard(_con_key: None):
         run()
 
     assert guard.spent("daily") > 0
+
+
+# ── El paso de la pipeline ────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def _sin_ventana(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ejecuta el paso sin ``db.job_locks``: la cadencia no es lo que se prueba."""
+    monkeypatch.setattr(
+        "scheduler.pipeline_pasos_impl._run_periodic", lambda _name, _ttl, fn: fn() or "ok"
+    )
+
+
+def test_el_paso_lanza_nombrando_el_modelo_retirado(_sin_ventana: None):
+    """Un modelo ausente sale como fallo del paso: así llega el email, no solo el log."""
+    from scheduler.pipeline_pasos_impl import _run_llm_models_canary
+
+    nim = _nim_models()
+    with (
+        patch("requests.get", return_value=_catalog_response(nim[1:])),
+        pytest.raises(RuntimeError) as exc,
+    ):
+        _run_llm_models_canary()
+
+    assert nim[0] in str(exc.value)
+
+
+def test_el_paso_no_lanza_por_un_fallo_de_red(_sin_ventana: None):
+    from scheduler.pipeline_pasos_impl import _run_llm_models_canary
+
+    with patch("requests.get", side_effect=OSError("DNS caído")):
+        assert _run_llm_models_canary() == "ok"

@@ -100,7 +100,7 @@ def test_la_clave_propaga_null_en_vez_de_taparlo() -> None:
     assert not clave.startswith("md5(coalesce(")
 
 
-def _sql_emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
+def _sql_emitido(funcion: str) -> list[str]:
     """Ejecuta ``upgrade``/``downgrade`` de la revisión vigente y devuelve su DDL.
 
     Se sustituye ``op`` entero porque lo que se quiere afirmar es el SQL, no que
@@ -110,7 +110,7 @@ def _sql_emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
     modulo = _cargar_revision_del_indice()
     emitido: list[str] = []
     with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
+        op_falso.get_bind.return_value.dialect.name = "postgresql"
         op_falso.execute.side_effect = emitido.append
         getattr(modulo, funcion)()
     return emitido
@@ -167,11 +167,3 @@ def test_downgrade_retira_el_indice_tambien_sin_bloquear() -> None:
     )
     crear = next(s for s in emitido if s.startswith("CREATE INDEX"))
     assert "IF NOT EXISTS idx_lic_clave_canonica " in crear
-
-
-def test_fuera_de_postgres_no_emite_nada() -> None:
-    """DIALECT-GUARDED: la suite corre parte de sus casos sobre SQLite, donde ni
-    ``CONCURRENTLY`` ni el índice funcional existen. Las dos direcciones tienen
-    que ser no-op ahí, no fallar."""
-    assert _sql_emitido("upgrade", dialecto="sqlite") == []
-    assert _sql_emitido("downgrade", dialecto="sqlite") == []

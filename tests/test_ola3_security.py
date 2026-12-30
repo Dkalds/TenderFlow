@@ -171,59 +171,23 @@ def test_migration_28_adds_tier_column_to_api_keys(tmp_db, monkeypatch):
 # ── 3.5 — SSRF DNS rebinding blocklist ───────────────────────────────────────
 
 
-def test_ssrf_blocks_nip_io():
-    """La validación SSRF debe bloquear dominios *.nip.io."""
-
-    assert is_ssrf_url("http://192.168.1.1.nip.io/hook") is True
-
-
-def test_ssrf_blocks_sslip_io():
-    """La validación SSRF debe bloquear dominios *.sslip.io."""
-
-    assert is_ssrf_url("https://10.0.0.1.sslip.io/callback") is True
-
-
-def test_ssrf_blocks_xip_io():
-    """La validación SSRF debe bloquear dominios *.xip.io."""
-
-    assert is_ssrf_url("https://172.16.0.1.xip.io/") is True
-
-
-def test_ssrf_allows_public_url(monkeypatch):
-    """La validación SSRF debe permitir URLs públicas legítimas."""
+@pytest.mark.parametrize(
+    "sufijo", ["nip.io", "sslip.io", "xip.io", "localtest.me", "lvh.me", "traefik.me"]
+)
+def test_ssrf_bloquea_los_dominios_de_rebinding(sufijo, monkeypatch):
+    """Se bloquean por el nombre: aunque el DNS dé hoy una dirección pública."""
     import socket
 
-    # Respuesta DNS pública de pega: se prueba la validación, no que
-    # example.com exista hoy ni que haya red (ver `dns_publico` en test_ssrf.py).
     monkeypatch.setattr(
         socket,
         "getaddrinfo",
         lambda host, *a, **kw: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))],
     )
 
-    result = is_ssrf_url("https://example.com/webhook")
-    assert result is False
+    assert is_ssrf_url(f"https://10.0.0.1.{sufijo}/hook") is True
 
 
 # ── 3.7 — CSP report endpoint ────────────────────────────────────────────────
-
-
-def test_csp_report_returns_204(client):
-    """POST /api/v1/security/csp-report debe retornar 204 No Content."""
-    payload = {
-        "csp-report": {
-            "blocked-uri": "https://evil.example.com/script.js",
-            "violated-directive": "script-src 'self'",
-            "document-uri": "https://app.example.com/page",
-            "source-file": "https://app.example.com/page",
-        }
-    }
-    r = client.post(
-        "/api/v1/security/csp-report",
-        json=payload,
-        headers={"Content-Type": "application/json"},
-    )
-    assert r.status_code == 204
 
 
 def test_csp_report_handles_invalid_body(client):

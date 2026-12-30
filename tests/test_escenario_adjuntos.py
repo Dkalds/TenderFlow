@@ -127,6 +127,19 @@ def test_cu27_adjuntos_subir_descargar_y_retirar(client, api_db, almacen):
     ajena = abrir_sesion("ajena.adjuntos@example.com", TestClient(app))
     fuera = ajena.get(f"/pursuits/adjuntos/{adjunto['id']}/enlace")
     assert fuera.status_code == 404, fuera.text
+    # Ni con el enlace firmado que le pasen, ni leyendo, subiendo o retirando.
+    firmado = enlace.json()["path"]
+    assert ajena.client.get(firmado).status_code == 404
+    assert ajena.client.get(f"{firmado}&organization_id={oid}").status_code == 403
+    for organizacion, esperado in ((ajena.organization_id, 404), (oid, 403)):
+        colada = _subir(
+            ajena, pid, organizacion, nombre="otro.txt", tipo="text/plain", datos=b"otro"
+        )
+        assert colada.status_code == esperado, colada.text
+    assert ajena.get(f"/pursuits/{pid}/adjuntos").status_code == 404
+    assert ajena.delete(f"/pursuits/adjuntos/{adjunto['id']}").status_code == 404
+    suyos = duena.get(f"/pursuits/{pid}/adjuntos", params={"organization_id": oid}).json()
+    assert [a["id"] for a in suyos] == [adjunto["id"]]
 
     # La dueña lo retira y deja de aparecer en la oportunidad.
     retirado = duena.delete(f"/pursuits/adjuntos/{adjunto['id']}", params={"organization_id": oid})

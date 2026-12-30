@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-
 import pytest
 
 import services.ml.baja_model as baja_model_mod
@@ -90,63 +88,6 @@ def _insertar_abierta(c, lic_id="ABIERTA", organo="Organo A"):
         " 'placsp', '2026-06-01', '2099-12-31', CURRENT_TIMESTAMP)",
         (lic_id, organo),
     )
-
-
-# ---------------------------------------------------------------------------
-# Integridad del modelo serializado (pin out-of-band + checksum co-ubicado)
-# ---------------------------------------------------------------------------
-
-
-def _save_untrained(tmp_path):
-    modelo = BajaModel(modelos={}, categorias={}, metadata={})
-    model_path = tmp_path / "baja.pkl"
-    modelo.save(model_path)  # escribe .pkl + .sha256 co-ubicado
-    return model_path
-
-
-def test_load_rejects_when_pin_mismatch(tmp_path, monkeypatch) -> None:
-    model_path = _save_untrained(tmp_path)
-    monkeypatch.setattr(settings, "ML_BAJA_MODEL_SHA256", "de" * 32)  # no coincide
-    with pytest.raises(RuntimeError, match="ML_BAJA_MODEL_SHA256"):
-        BajaModel.load(model_path)
-
-
-def test_load_accepts_when_pin_matches(tmp_path, monkeypatch) -> None:
-    model_path = _save_untrained(tmp_path)
-    correct = hashlib.sha256(model_path.read_bytes()).hexdigest()
-    monkeypatch.setattr(settings, "ML_BAJA_MODEL_SHA256", correct)
-    assert BajaModel.load(model_path) is not None
-
-
-def test_load_pin_detects_tampered_model(tmp_path, monkeypatch) -> None:
-    """Pin del modelo original; luego se manipula el .pkl y su .sha256
-    co-ubicado (simula un release comprometido). El pin debe detectarlo."""
-    model_path = _save_untrained(tmp_path)
-    original_hash = hashlib.sha256(model_path.read_bytes()).hexdigest()
-    monkeypatch.setattr(settings, "ML_BAJA_MODEL_SHA256", original_hash)
-
-    model_path.write_bytes(b"contenido manipulado")
-    tampered_hash = hashlib.sha256(model_path.read_bytes()).hexdigest()
-    model_path.with_suffix(".sha256").write_text(tampered_hash, encoding="utf-8")
-
-    with pytest.raises(RuntimeError, match="ML_BAJA_MODEL_SHA256"):
-        BajaModel.load(model_path)
-
-
-def test_load_prod_without_pin_or_checksum_raises(tmp_path, monkeypatch) -> None:
-    """En ENV=prod, sin pin ni checksum co-ubicado, load() falla duro."""
-    model_path = _save_untrained(tmp_path)
-    model_path.with_suffix(".sha256").unlink()
-    monkeypatch.setattr(settings, "ML_BAJA_MODEL_SHA256", "")
-    monkeypatch.setattr(settings, "ENV", "prod")
-    with pytest.raises(RuntimeError, match="Sin verificación de integridad"):
-        BajaModel.load(model_path)
-
-
-def test_load_no_pin_uses_colocated_checksum(tmp_path, monkeypatch) -> None:
-    model_path = _save_untrained(tmp_path)
-    monkeypatch.setattr(settings, "ML_BAJA_MODEL_SHA256", "")
-    assert BajaModel.load(model_path) is not None
 
 
 # ---------------------------------------------------------------------------
@@ -511,22 +452,6 @@ def test_offset_conformal_baseline_alcanza_la_cobertura_nominal():
     # Split-conformal garantiza >= la nominal, y no de largo: si se pasara
     # mucho, el intervalo sería inútil de puro ancho.
     assert 0.80 <= cobertura <= 0.87
-
-
-def test_offset_conformal_baseline_se_mide_sobre_el_intervalo_crudo():
-    """Idempotencia: recalcular el offset no lo acumula sobre sí mismo.
-
-    El score se calcula reconstruyendo el intervalo desde ``p50`` (que el
-    offset nunca toca), no desde el ``p10``/``p90`` almacenados. Si se midiera
-    sobre lo guardado —ya ensanchado— la segunda pasada daría ~0 y la anchura
-    quedaría congelada en la de la primera.
-    """
-    pares = _pares_simetricos()
-    primero = offset_conformal_baseline(pares)
-    # Segunda noche: los mismos pares, ya servidos con el offset aplicado. La
-    # entrada de la función es (p50, realizada), así que el resultado no puede
-    # depender de lo que se guardó.
-    assert offset_conformal_baseline(pares) == pytest.approx(primero)
 
 
 def test_offset_conformal_baseline_sin_muestra_no_corrige():

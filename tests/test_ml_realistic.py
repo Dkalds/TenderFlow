@@ -1,23 +1,40 @@
 """Tests del clasificador ML con datos realistas.
 
 Entrena un modelo con datos de muestra representativos y verifica accuracy,
-serialización y concept drift. Marcados como @pytest.mark.slow.
+métricas, predicción y serialización. Los que solo leen el resultado comparten
+un único entrenamiento (``entrenado``).
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
+from typing import Any, NamedTuple
 
+import joblib
+import numpy as np
 import pandas as pd
 import pytest
 
-pytestmark = pytest.mark.slow
+from config import settings
+from services.ml import classifier_training
+from services.ml.sap_classifier import (
+    SAPClassifier,
+    _augment_text,
+    _expected_calibration_error,
+)
 
 _FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
 
-@pytest.fixture()
+class Entrenado(NamedTuple):
+    clf: SAPClassifier
+    metrics: dict[str, Any]
+    registro: Path
+
+
+@pytest.fixture(scope="module")
 def sample_df() -> pd.DataFrame:
     """Carga los datos de muestra como DataFrame compatible con el clasificador."""
     data = json.loads((_FIXTURES_DIR / "ml_sample_data.json").read_text(encoding="utf-8"))
@@ -34,37 +51,30 @@ def sample_df() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+@pytest.fixture(scope="module")
+def entrenado(sample_df: pd.DataFrame, tmp_path_factory: pytest.TempPathFactory) -> Entrenado:
+    """Un entrenamiento para todo el módulo: es de solo lectura, no se muta."""
+    registro = tmp_path_factory.mktemp("registro") / "registry.json"
+    clf = SAPClassifier()
+    with pytest.MonkeyPatch.context() as mp:
+        # Sin esto, cada train() añade una entrada al data/models del checkout.
+        mp.setattr(classifier_training, "_REGISTRY_PATH", registro)
+        metrics = clf.train(sample_df)
+    assert "error" not in metrics, f"Entrenamiento falló: {metrics}"
+    return Entrenado(clf, metrics, registro)
+
+
 class TestMLAccuracy:
     """El modelo entrenado con datos realistas debe alcanzar accuracy mínima."""
 
-    def test_accuracy_above_threshold(self, sample_df):
-        from services.ml.sap_classifier import SAPClassifier
+    @pytest.mark.parametrize(("metrica", "minimo"), [("accuracy", 0.80), ("f1", 0.75)])
+    def test_metrica_por_encima_del_minimo(self, entrenado, metrica, minimo):
+        assert entrenado.metrics[metrica] >= minimo
 
-        clf = SAPClassifier()
-        metrics = clf.train(sample_df)
-        assert "error" not in metrics, f"Entrenamiento falló: {metrics}"
-        assert metrics["accuracy"] >= 0.80, f"Accuracy {metrics['accuracy']:.2f} < 0.80 mínimo"
-
-    def test_f1_above_threshold(self, sample_df):
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        metrics = clf.train(sample_df)
-        assert "error" not in metrics
-        assert metrics["f1"] >= 0.75, f"F1 {metrics['f1']:.2f} < 0.75 mínimo"
-
-    def test_predictions_coherent(self, sample_df):
+    def test_predictions_coherent(self, entrenado):
         """Textos claramente SAP deben dar mayor confianza que textos no SAP."""
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        clf.train(sample_df)
-
-        # Texto claramente SAP — confianza debe ser mayor que para texto no SAP
-        _is_sap, conf_sap = clf.predict("Implantación SAP S/4HANA módulo FI/CO con ABAP")
-
-        # Texto claramente NO SAP
-        _is_no_sap, conf_no_sap = clf.predict(
+        _is_sap, conf_sap = entrenado.clf.predict("Implantación SAP S/4HANA módulo FI/CO con ABAP")
+        _is_no_sap, conf_no_sap = entrenado.clf.predict(
             "Suministro de mobiliario de oficina y sillas ergonómicas"
         )
         assert conf_sap > conf_no_sap, (
@@ -74,49 +84,33 @@ class TestMLAccuracy:
 
 
 class TestMLSerialization:
-    """Verifica que el ciclo save/load preserva las predicciones."""
+    """Verifica que el ciclo save/load conserva el modelo y detecta corrupción."""
 
-    def test_save_load_preserves_predictions(self, sample_df, tmp_path):
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        clf.train(sample_df)
-
-        # Predicción antes de serializar
+    def test_save_load_conserva_prediccion_umbral_y_metadata(self, entrenado, tmp_path):
         text = "Consultoría SAP BW/4HANA y analítica avanzada"
-        pred_before = clf.predict(text)
+        clf = entrenado.clf
 
-        # Save + Load
         model_path = tmp_path / "test_model.pkl"
         clf.save(model_path)
         loaded = SAPClassifier.load(model_path)
 
-        # Predicción tras deserializar
-        pred_after = loaded.predict(text)
-        assert pred_before[0] == pred_after[0]  # misma clasificación
-        assert abs(pred_before[1] - pred_after[1]) < 0.01  # misma confianza
+        antes, despues = clf.predict(text), loaded.predict(text)
+        assert despues[0] == antes[0]  # misma clasificación
+        assert despues[1] == pytest.approx(antes[1])  # misma confianza
+        assert loaded._threshold == clf._threshold
+        assert "trained_at" in loaded.metadata
+        assert loaded.metadata == clf.metadata
 
-    def test_sha256_checksum_created(self, sample_df, tmp_path):
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        clf.train(sample_df)
-
+    def test_sha256_checksum_created(self, tmp_path):
         model_path = tmp_path / "test_model.pkl"
-        clf.save(model_path)
+        SAPClassifier().save(model_path)
 
-        checksum_path = model_path.with_suffix(".sha256")
-        assert checksum_path.exists()
-        assert len(checksum_path.read_text().strip()) == 64  # SHA256 hex
+        esperado = hashlib.sha256(model_path.read_bytes()).hexdigest()
+        assert model_path.with_suffix(".sha256").read_text().strip() == esperado
 
-    def test_corrupted_model_rejected(self, sample_df, tmp_path):
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        clf.train(sample_df)
-
+    def test_corrupted_model_rejected(self, tmp_path):
         model_path = tmp_path / "test_model.pkl"
-        clf.save(model_path)
+        SAPClassifier().save(model_path)
 
         # Corromper el modelo
         data = model_path.read_bytes()
@@ -126,79 +120,75 @@ class TestMLSerialization:
         with pytest.raises(RuntimeError, match="SHA256 no coincide"):
             SAPClassifier.load(model_path)
 
-
-class TestBatchPrediction:
-    """Verifica predicción en batch."""
-
-    def test_batch_returns_correct_length(self, sample_df):
-        from services.ml.sap_classifier import SAPClassifier
-
+    def test_legacy_model_loads_with_defaults(self, tmp_path):
+        """Modelos anteriores sin _threshold/metadata cargan con valores por defecto."""
         clf = SAPClassifier()
-        clf.train(sample_df)
+        del clf._threshold
+        del clf.metadata
 
-        texts = [
-            "Implantación SAP S/4HANA",
-            "Suministro de papel A4",
-            "Consultoría SAP ABAP Fiori",
-        ]
-        p_sap = clf.predict_proba(texts)[:, 1]
-        assert len(p_sap) == 3
-        # Primer y tercer texto deberían tener P(SAP) > 50%
-        # (usamos confianza directa para no depender del threshold óptimo)
+        model_path = tmp_path / "legacy_model.pkl"
+        joblib.dump(clf, model_path, compress=3)
+        sha = hashlib.sha256(model_path.read_bytes()).hexdigest()
+        model_path.with_suffix(".sha256").write_text(sha, encoding="utf-8")
+
+        loaded = SAPClassifier.load(model_path)
+        assert loaded._threshold == settings.ML_CONFIDENCE_THRESHOLD
+        assert loaded.metadata == {}
+
+
+class TestPredictProba:
+    """Verifica el método predict_proba() público, en lote."""
+
+    def test_una_fila_por_texto_con_p_sap_en_la_columna_1(self, entrenado):
+        proba = entrenado.clf.predict_proba(
+            [
+                "Implantación SAP S/4HANA",
+                "Suministro de papel A4",
+                "Consultoría SAP ABAP Fiori",
+            ]
+        )
+        assert proba.shape == (3, 2)
+        assert np.allclose(proba.sum(axis=1), 1.0, atol=1e-6)
+        # Confianza directa para no depender del threshold óptimo.
+        p_sap = proba[:, 1]
         assert p_sap[0] > 0.5, f"SAP text should have P(SAP) > 0.5, got {p_sap[0]}"
         assert p_sap[2] > 0.5, f"SAP text should have P(SAP) > 0.5, got {p_sap[2]}"
-        # Segundo texto no debería ser SAP
         assert p_sap[1] < 0.5, f"non-SAP text should have P(SAP) < 0.5, got {p_sap[1]}"
 
 
-class TestNewMetrics:
-    """Verifica que train() reporta las nuevas métricas del clasificador mejorado."""
+class TestMetricas:
+    """Verifica qué reporta train() y qué deja guardado."""
 
-    def test_train_returns_pr_auc(self, sample_df):
-        from services.ml.sap_classifier import SAPClassifier
+    @pytest.mark.parametrize(
+        ("metrica", "minimo", "maximo"),
+        [
+            ("pr_auc", 0.0, 1.0),
+            ("cv_f1", 0.0, 1.0),
+            ("precision", 0.0, 1.0),
+            ("recall", 0.0, 1.0),
+            ("fbeta", 0.0, 1.0),
+            ("brier", 0.0, 1.0),
+            ("ece", 0.0, 1.0),
+            ("optimal_threshold", 0.30, 0.95),
+        ],
+    )
+    def test_metrica_en_su_rango(self, entrenado, metrica, minimo, maximo):
+        assert minimo <= entrenado.metrics[metrica] <= maximo
 
-        clf = SAPClassifier()
-        metrics = clf.train(sample_df)
-        assert "pr_auc" in metrics
-        assert 0.0 <= metrics["pr_auc"] <= 1.0
+    def test_beta_es_el_de_settings(self, entrenado):
+        assert entrenado.metrics["beta"] == float(settings.ML_FBETA)
+        assert entrenado.metrics["beta"] > 0
 
-    def test_train_returns_cv_f1(self, sample_df):
-        from services.ml.sap_classifier import SAPClassifier
+    def test_sin_fechas_el_split_no_es_temporal(self, entrenado):
+        assert entrenado.metrics["temporal_split"] is False
 
-        clf = SAPClassifier()
-        metrics = clf.train(sample_df)
-        assert "cv_f1" in metrics
-        assert 0.0 <= metrics["cv_f1"] <= 1.0
+    def test_metadata_lleva_las_metricas_y_trained_at(self, entrenado):
+        metadata = entrenado.clf.metadata
+        assert "trained_at" in metadata
+        assert {"pr_auc", "optimal_threshold", "n_train"} <= metadata.keys()
+        assert {clave: metadata[clave] for clave in entrenado.metrics} == entrenado.metrics
 
-    def test_train_returns_optimal_threshold(self, sample_df):
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        metrics = clf.train(sample_df)
-        assert "optimal_threshold" in metrics
-        thresh = metrics["optimal_threshold"]
-        assert 0.30 <= thresh <= 0.95, f"threshold {thresh} fuera del rango [0.30, 0.95]"
-
-    def test_train_returns_precision_recall(self, sample_df):
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        metrics = clf.train(sample_df)
-        assert "precision" in metrics
-        assert "recall" in metrics
-        assert 0.0 <= metrics["precision"] <= 1.0
-        assert 0.0 <= metrics["recall"] <= 1.0
-
-    def test_train_returns_temporal_split_flag(self, sample_df):
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        metrics = clf.train(sample_df)
-        assert "temporal_split" in metrics
-        # sample_df no tiene fecha_publicacion → debe ser False
-        assert metrics["temporal_split"] is False
-
-    def test_train_temporal_split_with_dates(self, sample_df):
+    def test_train_temporal_split_with_dates(self, sample_df, tmp_path, monkeypatch):
         """Con fechas y ambas clases repartidas en el tiempo, el split es temporal.
 
         El fixture lista primero todos los SAP y después los no-SAP, así que
@@ -206,15 +196,11 @@ class TestNewMetrics:
         pasado (ver ``test_train_aborta_si_no_hay_corte_temporal_valido``).
         Aquí se intercalan para representar un histórico real.
         """
-        import pandas as pd
-
-        from services.ml.sap_classifier import SAPClassifier
-
-        df_with_dates = sample_df.copy()
+        monkeypatch.setattr(classifier_training, "_REGISTRY_PATH", tmp_path / "registry.json")
         # Intercalar positivos y negativos antes de datar: el orden del fixture
         # no es un histórico, es la lista de casos de prueba.
-        pos = df_with_dates[df_with_dates["raw_keywords"].notna()].reset_index(drop=True)
-        neg = df_with_dates[df_with_dates["raw_keywords"].isna()].reset_index(drop=True)
+        pos = sample_df[sample_df["raw_keywords"].notna()].reset_index(drop=True)
+        neg = sample_df[sample_df["raw_keywords"].isna()].reset_index(drop=True)
         filas = []
         for i in range(max(len(pos), len(neg))):
             if i < len(pos):
@@ -237,17 +223,14 @@ class TestNewMetrics:
         assert metrics["split_strategy"] == "temporal"
         assert metrics["split_fecha_corte"] is not None
 
-    def test_train_aborta_si_no_hay_corte_temporal_valido(self, sample_df):
+    def test_train_aborta_si_no_hay_corte_temporal_valido(self, sample_df, tmp_path, monkeypatch):
         """Con todos los positivos en el pasado, se aborta en vez de degradar.
 
         Un ``train_test_split`` aleatorio sobre datos temporales no es un
         fallback: mide interpolación, no predicción de licitaciones futuras.
         Publicarlo bajo los mismos nombres de métrica era el fallo de fondo.
         """
-        import pandas as pd
-
-        from services.ml.sap_classifier import SAPClassifier
-
+        monkeypatch.setattr(classifier_training, "_REGISTRY_PATH", tmp_path / "registry.json")
         df = sample_df.copy()  # el fixture ya viene con los SAP primero
         df["fecha_publicacion"] = pd.date_range("2023-01-01", periods=len(df), freq="7D").strftime(
             "%Y-%m-%d"
@@ -256,81 +239,37 @@ class TestNewMetrics:
         assert metrics.get("error") == "temporal_split_impossible"
         assert "detail" in metrics
 
-    def test_threshold_used_in_predict(self, sample_df):
+    def test_threshold_used_in_predict(self, entrenado, monkeypatch):
         """El umbral óptimo del entrenamiento se usa en predict()."""
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        clf.train(sample_df)
+        clf = entrenado.clf
         # El threshold en metadata está redondeado a 4 decimales;
         # clf._threshold conserva la precisión completa.
         assert abs(clf._threshold - clf.metadata["optimal_threshold"]) < 1e-3
 
-    def test_metadata_populated_after_train(self, sample_df):
-        """metadata contiene trained_at y métricas clave tras train()."""
-        from services.ml.sap_classifier import SAPClassifier
+        texto = "Implantación SAP S/4HANA"
+        _, confianza = clf.predict(texto)
+        monkeypatch.setattr(clf, "_threshold", confianza + 0.01)
+        assert clf.predict(texto)[0] is False
+        monkeypatch.setattr(clf, "_threshold", confianza - 0.01)
+        assert clf.predict(texto)[0] is True
 
-        clf = SAPClassifier()
-        clf.train(sample_df)
-        assert "trained_at" in clf.metadata
-        assert "pr_auc" in clf.metadata
-        assert "optimal_threshold" in clf.metadata
-        assert "n_train" in clf.metadata
-
-
-class TestPredictProba:
-    """Verifica el método predict_proba() público."""
-
-    def test_predict_proba_shape(self, sample_df):
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        clf.train(sample_df)
-        texts = ["Implantación SAP S/4HANA", "Suministro de papel A4"]
-        proba = clf.predict_proba(texts)
-        assert proba.shape == (2, 2), f"Shape esperada (2, 2), obtenida {proba.shape}"
-
-    def test_predict_proba_sums_to_one(self, sample_df):
-        import numpy as np
-
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        clf.train(sample_df)
-        texts = ["Implantación SAP S/4HANA"]
-        proba = clf.predict_proba(texts)
-        row_sums = proba.sum(axis=1)
-        assert np.allclose(row_sums, 1.0, atol=1e-6), f"Suma de probabilidades != 1: {row_sums}"
-
-    def test_predict_proba_column1_is_p_sap(self, sample_df):
-        """Columna 1 es P(SAP); texto SAP debe tener P(SAP) > P(no-SAP)."""
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        clf.train(sample_df)
-        proba = clf.predict_proba(["Implantación SAP S/4HANA"])
-        # P(SAP) > P(no-SAP) para texto claramente SAP
-        assert proba[0][1] > proba[0][0], "P(SAP) debería ser mayor que P(no-SAP)"
+    def test_train_appends_to_registry(self, entrenado):
+        history = json.loads(entrenado.registro.read_text(encoding="utf-8"))
+        assert len(history) == 1
+        assert "f1" in history[0]
+        assert "trained_at" in history[0]
 
 
 class TestCPVTokenAugmentation:
-    """Verifica que los tokens CPV e importe mejoran la predicción."""
+    """Verifica los tokens de CPV e importe que se añaden al texto."""
 
     def test_augment_text_cpv_ti(self):
-        from services.ml.sap_classifier import _augment_text
-
-        result = _augment_text("sistema ERP", cpv="72263000")
-        assert "CPV_TI" in result
+        assert "CPV_TI" in _augment_text("sistema ERP", cpv="72263000")
 
     def test_augment_text_cpv_no_ti(self):
-        from services.ml.sap_classifier import _augment_text
-
-        result = _augment_text("suministro muebles", cpv="39000000")
-        assert "CPV_NO_TI" in result
+        assert "CPV_NO_TI" in _augment_text("suministro muebles", cpv="39000000")
 
     def test_augment_text_importe_bins(self):
-        from services.ml.sap_classifier import _augment_text
-
         assert "IMPORTE_XS" in _augment_text("texto", importe=5000.0)
         assert "IMPORTE_S" in _augment_text("texto", importe=50000.0)
         assert "IMPORTE_M" in _augment_text("texto", importe=500000.0)
@@ -339,123 +278,11 @@ class TestCPVTokenAugmentation:
 
     def test_augment_text_no_extra(self):
         """Sin CPV ni importe, el texto no se modifica."""
-        from services.ml.sap_classifier import _augment_text
-
-        result = _augment_text("texto original")
-        assert result == "texto original"
-
-    def test_predict_with_cpv_kwarg(self, sample_df):
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        clf.train(sample_df)
-        # No debe lanzar error al pasar cpv e importe opcionales
-        is_sap, conf = clf.predict("Servicio de consultoría ERP", cpv="72000000", importe=200000)
-        assert isinstance(is_sap, bool)
-        assert 0.0 <= conf <= 1.0
+        assert _augment_text("texto original") == "texto original"
 
 
-class TestMetadataPersistence:
-    """Verifica que metadata y threshold se preservan en save/load."""
-
-    def test_save_load_preserves_threshold(self, sample_df, tmp_path):
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        clf.train(sample_df)
-        original_threshold = clf._threshold
-
-        model_path = tmp_path / "test_model.pkl"
-        clf.save(model_path)
-        loaded = SAPClassifier.load(model_path)
-
-        assert abs(loaded._threshold - original_threshold) < 1e-9
-
-    def test_save_load_preserves_metadata(self, sample_df, tmp_path):
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        clf.train(sample_df)
-
-        model_path = tmp_path / "test_model.pkl"
-        clf.save(model_path)
-        loaded = SAPClassifier.load(model_path)
-
-        assert "trained_at" in loaded.metadata
-        assert loaded.metadata["pr_auc"] == clf.metadata["pr_auc"]
-
-    def test_legacy_model_loads_with_defaults(self, sample_df, tmp_path):
-        """Modelos anteriores sin _threshold/metadata cargan con valores por defecto."""
-        import joblib
-
-        from config import settings
-        from services.ml.sap_classifier import SAPClassifier
-
-        # Simular modelo legacy sin _threshold ni metadata
-        clf = SAPClassifier()
-        clf.train(sample_df)
-        del clf._threshold
-        del clf.metadata
-
-        model_path = tmp_path / "legacy_model.pkl"
-        model_path.parent.mkdir(parents=True, exist_ok=True)
-        joblib.dump(clf, model_path, compress=3)
-        import hashlib
-
-        sha = hashlib.sha256(model_path.read_bytes()).hexdigest()
-        model_path.with_suffix(".sha256").write_text(sha, encoding="utf-8")
-
-        loaded = SAPClassifier.load(model_path)
-        assert loaded._threshold == settings.ML_CONFIDENCE_THRESHOLD
-        assert loaded.metadata == {}
-
-
-class TestRound2Improvements:
-    """Tests para mejoras Round 2: F-beta, Brier/ECE, registry, TimeSeriesCV."""
-
-    def test_train_returns_fbeta_metric(self, sample_df):
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        metrics = clf.train(sample_df)
-        assert "fbeta" in metrics
-        assert "beta" in metrics
-        assert 0.0 <= metrics["fbeta"] <= 1.0
-        assert metrics["beta"] > 0
-
-    def test_train_returns_brier_score(self, sample_df):
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        metrics = clf.train(sample_df)
-        assert "brier" in metrics
-        # Brier ∈ [0, 1] para probabilidades binarias.
-        assert 0.0 <= metrics["brier"] <= 1.0
-
-    def test_train_returns_ece(self, sample_df):
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        metrics = clf.train(sample_df)
-        assert "ece" in metrics
-        assert 0.0 <= metrics["ece"] <= 1.0
-
-    def test_fbeta_uses_settings(self, sample_df):
-        """beta reportado en métricas refleja el valor en settings.ML_FBETA."""
-        from config.settings import settings
-        from services.ml.sap_classifier import SAPClassifier
-
-        clf = SAPClassifier()
-        metrics = clf.train(sample_df)
-        # El valor de beta debe coincidir con el de settings (default 1.5).
-        assert metrics["beta"] == float(settings.ML_FBETA)
-        assert metrics["beta"] > 0
-
+class TestErrorDeCalibracion:
     def test_expected_calibration_error_helper(self):
-        import numpy as np
-
-        from services.ml.sap_classifier import _expected_calibration_error
-
         # Predicciones perfectamente calibradas → ECE ≈ 0
         y_true = np.array([0, 0, 0, 0, 1, 1, 1, 1])
         y_proba = np.array([0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0])
@@ -469,38 +296,4 @@ class TestRound2Improvements:
         assert ece2 > 0.5
 
     def test_ece_empty_input(self):
-        import numpy as np
-
-        from services.ml.sap_classifier import _expected_calibration_error
-
         assert _expected_calibration_error(np.array([]), np.array([])) == 0.0
-
-    def test_registry_append_acumula(self, tmp_path):
-        import json
-
-        from services.ml.classifier_training import _append_to_registry
-
-        reg_path = tmp_path / "registry.json"
-        entry1 = {"trained_at": "2025-01-01T00:00:00", "f1": 0.85, "fbeta": 0.88}
-        entry2 = {"trained_at": "2025-01-02T00:00:00", "f1": 0.87, "fbeta": 0.90}
-        _append_to_registry(entry1, path=reg_path)
-        _append_to_registry(entry2, path=reg_path)
-        history = json.loads(reg_path.read_text(encoding="utf-8"))
-        assert len(history) == 2
-        assert history[0]["f1"] == 0.85
-        assert history[1]["f1"] == 0.87
-
-    def test_train_appends_to_registry(self, sample_df, tmp_path, monkeypatch):
-        import json
-
-        from services.ml import classifier_training as ml_training
-        from services.ml.sap_classifier import SAPClassifier
-
-        reg_path = tmp_path / "reg.json"
-        monkeypatch.setattr(ml_training, "_REGISTRY_PATH", reg_path)
-        clf = SAPClassifier()
-        clf.train(sample_df)
-        history = json.loads(reg_path.read_text(encoding="utf-8"))
-        assert len(history) == 1
-        assert "f1" in history[0]
-        assert "trained_at" in history[0]

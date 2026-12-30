@@ -8,11 +8,15 @@ Además, con la caché vacía tras un fallo, cada POST reintentaba la descarga.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 from unittest.mock import MagicMock, patch
 
 import httpx2 as httpx
 import pytest
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi import HTTPException
 
 from api.routes import security
 
@@ -83,3 +87,94 @@ def test_la_firma_y_la_revocacion_corren_fuera_del_event_loop() -> None:
 
     assert resultado[0]["label"] == "true_positive"
     assert en_el_loop == {"firma": False, "revocar": False}
+
+
+# ── La firma de GitHub, verificada de verdad ────────────────────────────────
+
+_CUERPO = json.dumps([{"token": "lic_filtrada", "type": "t", "url": "u"}]).encode()
+
+
+def _pem(clave: ec.EllipticCurvePrivateKey) -> str:
+    return (
+        clave.public_key()
+        .public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+        .decode()
+    )
+
+
+def _firma(clave: ec.EllipticCurvePrivateKey) -> str:
+    return base64.b64encode(clave.sign(_CUERPO, ec.ECDSA(hashes.SHA256()))).decode()
+
+
+def _avisar(identificador: str | None, firma: str | None, cuerpo: bytes) -> list[str]:
+    """Llama a la ruta con las claves de GitHub sembradas; devuelve los hashes revocados."""
+    revocadas: list[str] = []
+
+    def _revoca(key_hash: str) -> bool:
+        revocadas.append(key_hash)
+        return True
+
+    with patch("api.auth.revoke_api_key", _revoca), patch("db.audit.log_event"):
+        try:
+            asyncio.run(
+                security.leaked_key_notification(_Peticion(cuerpo), identificador, firma)  # type: ignore[arg-type]  # doble de Request: solo se usa .body()
+            )
+        except HTTPException as exc:
+            assert exc.status_code == 403
+            assert revocadas == []
+            raise
+    return revocadas
+
+
+@pytest.fixture()
+def claves(monkeypatch: pytest.MonkeyPatch) -> dict[str, ec.EllipticCurvePrivateKey]:
+    pares = {
+        "p256": ec.generate_private_key(ec.SECP256R1()),
+        "p384": ec.generate_private_key(ec.SECP384R1()),
+    }
+    publicas = {nombre: _pem(clave) for nombre, clave in pares.items()}
+    monkeypatch.setattr(security, "_github_keys_cache", (float("inf"), publicas))
+    return pares
+
+
+def test_un_aviso_firmado_por_github_revoca_la_clave(
+    claves: dict[str, ec.EllipticCurvePrivateKey],
+) -> None:
+    from api.auth import hash_api_key
+
+    assert _avisar("p256", _firma(claves["p256"]), _CUERPO) == [hash_api_key("lic_filtrada")]
+
+
+@pytest.mark.parametrize(
+    "caso",
+    [
+        "cuerpo_alterado",
+        "sin_firma",
+        "sin_identificador",
+        "identificador_desconocido",
+        "firma_no_base64",
+        "firma_de_otra_clave",
+        "clave_p384",
+    ],
+)
+def test_un_aviso_sin_firma_valida_no_revoca_nada(
+    claves: dict[str, ec.EllipticCurvePrivateKey], caso: str
+) -> None:
+    """La ruta no pide credenciales: sin esto cualquiera tumbaría claves ajenas."""
+    buena = _firma(claves["p256"])
+    identificador, firma, cuerpo = {
+        "cuerpo_alterado": ("p256", buena, _CUERPO.replace(b"filtrada", b"de-otro")),
+        "sin_firma": ("p256", None, _CUERPO),
+        "sin_identificador": (None, buena, _CUERPO),
+        "identificador_desconocido": ("otra", buena, _CUERPO),
+        "firma_no_base64": ("p256", "no es base64", _CUERPO),
+        "firma_de_otra_clave": (
+            "p256",
+            _firma(ec.generate_private_key(ec.SECP256R1())),
+            _CUERPO,
+        ),
+        "clave_p384": ("p384", _firma(claves["p384"]), _CUERPO),
+    }[caso]
+
+    with pytest.raises(HTTPException):
+        _avisar(identificador, firma, cuerpo)

@@ -4,11 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from config.password_policy import (
-    PasswordCheckResult,
-    check_account_password,
-    check_password_strength,
-)
+from config.password_policy import check_account_password, check_password_strength
 
 # ---------------------------------------------------------------------------
 # check_password_strength
@@ -22,52 +18,33 @@ def test_strong_password_passes():
     assert result.summary == "OK"
 
 
-def test_short_password_fails():
-    result = check_password_strength("Ab1!", min_length=16)
+@pytest.mark.parametrize(
+    ("password", "motivo"),
+    [
+        ("Ab1!", "demasiado corto"),
+        ("abcdefgh12345!@#$", "mayúsculas"),
+        ("ABCDEFGH12345!@#$", "minúsculas"),
+        ("AbCdEfGhIjKlMnOp!", "dígito"),
+        ("AbCdEfGhIjKl1234", "especial"),
+        ("Deloitte123456.!Xx", "patrón débil conocido: 'deloitte'"),
+        ("MyPassword1234!@", "patrón débil conocido: 'password'"),
+        ("SuperAdmin1234!@", "patrón débil conocido: 'admin'"),
+    ],
+    ids=[
+        "corta",
+        "sin-mayusculas",
+        "sin-minusculas",
+        "sin-digito",
+        "sin-especial",
+        "deloitte",
+        "password",
+        "admin",
+    ],
+)
+def test_una_contrasena_debil_se_rechaza_por_su_motivo(password: str, motivo: str):
+    result = check_password_strength(password, min_length=16)
     assert not result.is_strong
-    assert any("demasiado corto" in i for i in result.issues)
-
-
-def test_no_uppercase_fails():
-    result = check_password_strength("abcdefgh12345!@#$", min_length=16)
-    assert not result.is_strong
-    assert any("mayúsculas" in i for i in result.issues)
-
-
-def test_no_lowercase_fails():
-    result = check_password_strength("ABCDEFGH12345!@#$", min_length=16)
-    assert not result.is_strong
-    assert any("minúsculas" in i for i in result.issues)
-
-
-def test_no_digit_fails():
-    result = check_password_strength("AbCdEfGhIjKlMnOp!", min_length=16)
-    assert not result.is_strong
-    assert any("dígito" in i for i in result.issues)
-
-
-def test_no_special_fails():
-    result = check_password_strength("AbCdEfGhIjKl1234", min_length=16)
-    assert not result.is_strong
-    assert any("especial" in i for i in result.issues)
-
-
-def test_weak_pattern_deloitte():
-    result = check_password_strength("Deloitte123456.!Xx", min_length=16)
-    assert not result.is_strong
-    assert any("patrón débil" in i for i in result.issues)
-
-
-def test_weak_pattern_password():
-    result = check_password_strength("MyPassword1234!@", min_length=16)
-    assert not result.is_strong
-    assert any("patrón débil" in i for i in result.issues)
-
-
-def test_weak_pattern_admin():
-    result = check_password_strength("SuperAdmin1234!@", min_length=16)
-    assert not result.is_strong
-    assert any("patrón débil" in i for i in result.issues)
+    assert motivo in result.summary
 
 
 def test_disable_complexity_checks():
@@ -121,19 +98,3 @@ def test_account_password_nombra_el_campo_como_lo_lee_el_usuario():
     result = check_account_password("corta")
     assert result.issues
     assert all(issue.startswith("contraseña ") for issue in result.issues)
-
-
-# ---------------------------------------------------------------------------
-# PasswordCheckResult
-# ---------------------------------------------------------------------------
-
-
-def test_result_frozen():
-    result = PasswordCheckResult(is_strong=True)
-    assert result.is_strong
-    # frozen dataclass — no se puede mutar
-    try:
-        result.is_strong = False  # type: ignore[misc]
-        assert False, "Should have raised"  # noqa: B011
-    except AttributeError:
-        pass

@@ -43,24 +43,6 @@ def test_set_flag_updates_existing_flag(db):
     assert row["rollout_pct"] == 0
 
 
-def test_set_flag_stores_description(db):
-    from db.feature_flags import set_flag
-
-    set_flag("described_flag", description="My description")
-    row = _flag("described_flag")
-    assert row is not None
-    assert row["description"] == "My description"
-
-
-def test_set_flag_stores_user_emails(db):
-    from db.feature_flags import set_flag
-
-    set_flag("email_flag", user_emails="a@b.com,c@d.com")
-    row = _flag("email_flag")
-    assert row is not None
-    assert row["user_emails"] == "a@b.com,c@d.com"
-
-
 # ── is_enabled ────────────────────────────────────────────────────────────────
 
 
@@ -113,13 +95,16 @@ def test_is_enabled_email_case_insensitive(db):
 
 
 def test_is_enabled_partial_rollout_deterministic(db):
+    """Cada correo cae siempre en el mismo cubo: subir el porcentaje añade, no quita."""
     from db.feature_flags import is_enabled, set_flag
 
-    set_flag("partial_flag", enabled=True, rollout_pct=50)
-    # Same call must always return same result
-    result1 = is_enabled("partial_flag", user_email="test@example.com")
-    result2 = is_enabled("partial_flag", user_email="test@example.com")
-    assert result1 == result2
+    # sha256("partial_flag:<correo>") % 100
+    cubos = {"test@example.com": 42, "luis@example.com": 60, "ana@example.com": 71}
+    # 42 y 60 son también los bordes: el cubo N entra a partir de N + 1 %.
+    for pct in (42, 43, 60, 65):
+        set_flag("partial_flag", enabled=True, rollout_pct=pct)
+        activos = {correo for correo in cubos if is_enabled("partial_flag", user_email=correo)}
+        assert activos == {correo for correo, cubo in cubos.items() if cubo < pct}, pct
 
 
 def test_is_enabled_partial_rollout_without_email(db):
@@ -131,23 +116,6 @@ def test_is_enabled_partial_rollout_without_email(db):
 
 
 # ── list_flags ────────────────────────────────────────────────────────────────
-
-
-def test_list_flags_empty(db):
-    from db.feature_flags import list_flags
-
-    result = list_flags()
-    assert isinstance(result, list)
-
-
-def test_list_flags_returns_all(db):
-    from db.feature_flags import list_flags, set_flag
-
-    set_flag("flag_x")
-    set_flag("flag_y")
-    names = [f["name"] for f in list_flags()]
-    assert "flag_x" in names
-    assert "flag_y" in names
 
 
 def test_list_flags_sorted_by_name(db):

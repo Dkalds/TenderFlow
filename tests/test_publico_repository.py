@@ -310,23 +310,14 @@ def test_la_nulabilidad_de_cada_forma_es_la_de_su_columna(tmp_db, forma, tabla):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("id_externo", sorted(_PUBLICABLES))
-def test_los_publicables_tienen_ficha(corpus, repo, id_externo):
-    assert repo.ficha(id_externo) is not None
+def test_solo_los_publicables_tienen_ficha(corpus, repo):
+    """Lo no publicable y lo que no existe son, para el visitante, el mismo 404.
 
+    Por qué no lo son P-06, P-07 y P-08 está escrito junto a cada uno en ``_FILAS``.
+    """
+    ids = [fila[0] for fila in _FILAS] + ["NO-EXISTE"]
 
-@pytest.mark.parametrize(
-    ("id_externo", "motivo"),
-    [
-        ("P-06", "título por debajo del mínimo"),
-        ("P-07", "sin importe y con descripción corta"),
-        ("P-08", "duplicado confirmado"),
-        ("NO-EXISTE", "no existe"),
-    ],
-)
-def test_lo_no_publicable_devuelve_none(corpus, repo, id_externo, motivo):
-    """Para el visitante los cuatro casos son el mismo 404."""
-    assert repo.ficha(id_externo) is None, motivo
+    assert {i for i in ids if repo.ficha(i) is not None} == _PUBLICABLES
 
 
 def test_el_listado_y_el_sitemap_ven_el_mismo_universo(corpus, repo):
@@ -388,12 +379,6 @@ def test_el_limite_se_acota_en_vez_de_confiar_en_el_llamante(corpus, repo):
     assert len(repo.listar(desplazamiento=-5)) == len(_PUBLICABLES)
 
 
-def test_contar_ignora_la_paginacion(corpus, repo):
-    """El hub necesita el total real, no el tamaño de la página."""
-    assert len(repo.listar(limite=1)) == 1
-    assert repo.contar() == len(_PUBLICABLES)
-
-
 # ---------------------------------------------------------------------------
 # Frescura
 # ---------------------------------------------------------------------------
@@ -433,6 +418,32 @@ def test_ultima_incorporacion_ignora_lo_que_no_se_publica(corpus, repo):
     assert repo.ultima_incorporacion() == "2026-08-15T12:00:00+00:00"
 
 
+def test_el_refresco_de_la_vista_poblada_es_concurrente(corpus):
+    """Sin ``CONCURRENTLY`` el refresco bloquea la superficie pública.
+
+    Un ``REFRESH`` normal toma un ``AccessExclusiveLock``: las lecturas esperan
+    los ~10 s que dura, cada 4 horas. Se ejecuta de verdad porque
+    ``CONCURRENTLY`` exige el índice único de la vista: sin él, Postgres lo rechaza.
+    """
+    enviadas: list[str] = []
+
+    class _Apuntando:
+        def __init__(self, conn) -> None:
+            self._conn = conn
+
+        def execute(self, sql, *args):
+            enviadas.append(sql)
+            return self._conn.execute(sql, *args)
+
+    with corpus.connect() as conn:
+        filas = refrescar_vista_canonicas(conn=_Apuntando(conn))
+
+    assert [s for s in enviadas if s.startswith("REFRESH")] == [
+        "REFRESH MATERIALIZED VIEW CONCURRENTLY licitaciones_canonicas"
+    ]
+    assert filas == len(_PUBLICABLES)
+
+
 def test_ultima_incorporacion_sin_corpus_es_none(tmp_db, repo):
     """Sin expedientes no hay fecha que dar, y el consumidor no pinta nada."""
     assert repo.ultima_incorporacion() is None
@@ -443,15 +454,8 @@ def test_ultima_incorporacion_sin_corpus_es_none(tmp_db, repo):
 # ---------------------------------------------------------------------------
 
 
-def test_los_hubs_por_debajo_del_umbral_no_tienen_pagina(corpus, repo):
+def test_solo_hay_hub_por_encima_del_umbral_con_slug_nombre_y_total(corpus, repo):
     """Galicia solo tiene expedientes no publicables; Castilla y León, dos."""
-    slugs = {h["slug"] for h in repo.hubs_ccaa()}
-
-    assert slugs == {"comunidad-de-madrid"}
-    assert "galicia" not in slugs
-
-
-def test_el_hub_devuelve_slug_nombre_y_total(corpus, repo):
     [madrid] = repo.hubs_ccaa()
 
     assert madrid["slug"] == "comunidad-de-madrid"

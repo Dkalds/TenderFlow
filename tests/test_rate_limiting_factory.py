@@ -36,102 +36,39 @@ def _sin_backend_explicito():
     return entorno
 
 
-def test_default_sin_redis_configurado_va_a_la_base_de_datos():
-    """Sin ``REDIS_URL``, el ``auto`` por defecto va a BD (no se queda sin límite)."""
-    from services.rate_limiting import DbRateLimiter, get_rate_limiter
+@pytest.mark.parametrize(
+    ("backend", "hay_redis", "esperado"),
+    [
+        # Sin ``REDIS_URL``, el ``auto`` por defecto va a BD (no se queda sin límite).
+        pytest.param(None, False, "DbRateLimiter", id="default-sin-redis"),
+        # Producción tiene ``REDIS_URL`` y hasta 2026-09 contaba igualmente en BD:
+        # ~5 viajes a Postgres por petición solo para el rate limit.
+        pytest.param(None, True, "RedisRateLimiter", id="default-con-redis"),
+        pytest.param("auto", False, "DbRateLimiter", id="auto-sin-redis"),
+        pytest.param("auto", True, "RedisRateLimiter", id="auto-con-redis"),
+        # ``db`` es el interruptor para volver al comportamiento anterior sin desplegar.
+        pytest.param("db", True, "DbRateLimiter", id="db-ignora-redis"),
+        # Valor histórico: el motor es Postgres desde ADR-021, pero la variable pudo
+        # quedar fijada con él en un despliegue vivo, y sigue queriendo decir «BD».
+        pytest.param("sqlite", True, "DbRateLimiter", id="sqlite-es-alias-de-db"),
+        pytest.param("memcached", True, "RedisRateLimiter", id="desconocido-es-auto"),
+        pytest.param("redis", True, "RedisRateLimiter", id="redis-disponible"),
+        # Pedir Redis y no tenerlo degrada a BD, nunca a «sin límite».
+        pytest.param("redis", False, "DbRateLimiter", id="redis-no-disponible"),
+    ],
+)
+def test_backend_elegido(
+    monkeypatch: pytest.MonkeyPatch, backend: str | None, hay_redis: bool, esperado: str
+):
+    from services import rate_limiting
 
-    entorno = _sin_backend_explicito()
-    try:
-        with patch("services.rate_limit_redis.has_redis", return_value=False):
-            assert isinstance(get_rate_limiter(), DbRateLimiter)
-    finally:
-        entorno.stop()
+    if backend is None:
+        monkeypatch.delenv("RATE_LIMIT_BACKEND", raising=False)
+    else:
+        monkeypatch.setenv("RATE_LIMIT_BACKEND", backend)
 
-
-def test_default_con_redis_configurado_elige_redis():
-    """Producción tiene ``REDIS_URL`` y hasta 2026-09 contaba igualmente en BD:
-    ~5 viajes a Postgres por petición solo para el rate limit."""
-    from services.rate_limiting import RedisRateLimiter, get_rate_limiter
-
-    entorno = _sin_backend_explicito()
-    try:
-        with patch("services.rate_limit_redis.has_redis", return_value=True):
-            assert isinstance(get_rate_limiter(), RedisRateLimiter)
-    finally:
-        entorno.stop()
-
-
-def test_auto_explicito_se_comporta_como_el_default():
-    from services.rate_limiting import (
-        DbRateLimiter,
-        RedisRateLimiter,
-        get_rate_limiter,
-        reset_rate_limiter,
-    )
-
-    with patch.dict(os.environ, {"RATE_LIMIT_BACKEND": "auto"}):
-        with patch("services.rate_limit_redis.has_redis", return_value=True):
-            assert isinstance(get_rate_limiter(), RedisRateLimiter)
-        reset_rate_limiter()
-        with patch("services.rate_limit_redis.has_redis", return_value=False):
-            assert isinstance(get_rate_limiter(), DbRateLimiter)
-
-
-def test_db_explicito_ignora_redis_aunque_este_configurado():
-    """``db`` es el interruptor para volver al comportamiento anterior sin desplegar."""
-    from services.rate_limiting import DbRateLimiter, get_rate_limiter
-
-    with (
-        patch.dict(os.environ, {"RATE_LIMIT_BACKEND": "db"}),
-        patch("services.rate_limit_redis.has_redis", return_value=True),
-    ):
-        assert isinstance(get_rate_limiter(), DbRateLimiter)
-
-
-def test_sqlite_sigue_siendo_alias_valido_del_backend_de_bd():
-    """``sqlite`` es el valor histórico y no puede romper un despliegue vivo.
-
-    El motor es Postgres desde ADR-021, pero la variable pudo quedar fijada con
-    el valor viejo; tratarlo como desconocido dejaría la API sin rate limiting.
-    """
-    from services.rate_limiting import DbRateLimiter, get_rate_limiter
-
-    with (
-        patch.dict(os.environ, {"RATE_LIMIT_BACKEND": "sqlite"}),
-        patch("services.rate_limit_redis.has_redis", return_value=True),
-    ):
-        assert isinstance(get_rate_limiter(), DbRateLimiter)
-
-
-def test_valor_desconocido_se_trata_como_auto():
-    from services.rate_limiting import RedisRateLimiter, get_rate_limiter
-
-    with (
-        patch.dict(os.environ, {"RATE_LIMIT_BACKEND": "memcached"}),
-        patch("services.rate_limit_redis.has_redis", return_value=True),
-    ):
-        assert isinstance(get_rate_limiter(), RedisRateLimiter)
-
-
-def test_redis_backend_selected_when_available():
-    from services.rate_limiting import RedisRateLimiter, get_rate_limiter
-
-    with (
-        patch.dict(os.environ, {"RATE_LIMIT_BACKEND": "redis"}),
-        patch("services.rate_limit_redis.has_redis", return_value=True),
-    ):
-        assert isinstance(get_rate_limiter(), RedisRateLimiter)
-
-
-def test_redis_requested_but_unavailable_falls_back_to_db():
-    """Pedir Redis y no tenerlo degrada a BD, nunca a "sin límite"."""
-    from services.rate_limiting import DbRateLimiter, get_rate_limiter
-
-    with (
-        patch.dict(os.environ, {"RATE_LIMIT_BACKEND": "redis"}),
-        patch("services.rate_limit_redis.has_redis", return_value=False),
-    ):
-        assert isinstance(get_rate_limiter(), DbRateLimiter)
+    with patch("services.rate_limit_redis.has_redis", return_value=hay_redis):
+        assert isinstance(rate_limiting.get_rate_limiter(), getattr(rate_limiting, esperado))
 
 
 def test_get_rate_limiter_is_a_singleton():

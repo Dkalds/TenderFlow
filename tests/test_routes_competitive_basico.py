@@ -36,27 +36,20 @@ def api_key(api_db):
     return create_api_key("test-key", scopes="*", user_id=user_id)
 
 
+@pytest.mark.parametrize("recurso", ["renovaciones", "bajas", "cuota", "hhi"])
+def test_sin_datos_no_se_fabrican_filas(client, auth, recurso):
+    """GET /competitive/<recurso> → 200 con items vacío."""
+    r = client.get(f"/api/v1/competitive/{recurso}", headers=auth)
+    assert r.status_code == 200
+    data = r.json()
+    assert data["items"] == []
+    if recurso == "hhi":
+        assert "segment_by" in data
+
+
 # ---------------------------------------------------------------------------
 # Renovaciones
 # ---------------------------------------------------------------------------
-
-
-def test_competitive_renovaciones_vacio(client, auth):
-    """GET /competitive/renovaciones → 200 con items vacío."""
-    r = client.get("/api/v1/competitive/renovaciones", headers=auth)
-    assert r.status_code == 200
-    data = r.json()
-    assert "items" in data
-    assert isinstance(data["items"], list)
-
-
-def test_competitive_renovaciones_resumen_vacio(client, auth):
-    """GET /competitive/renovaciones/resumen → 200 con items vacío."""
-    r = client.get("/api/v1/competitive/renovaciones/resumen", headers=auth)
-    assert r.status_code == 200
-    data = r.json()
-    assert "items" in data
-    assert isinstance(data["items"], list)
 
 
 def test_competitive_renovaciones_resumen_incluye_totales(client, auth):
@@ -66,7 +59,7 @@ def test_competitive_renovaciones_resumen_incluye_totales(client, auth):
     r = client.get("/api/v1/competitive/renovaciones/resumen", headers=auth)
     assert r.status_code == 200
     data = r.json()
-    assert "totales" in data
+    assert data["items"] == []
     assert data["totales"]["contratos_venciendo"] == 0
     assert data["totales"]["importe_en_juego"] == 0
 
@@ -74,15 +67,6 @@ def test_competitive_renovaciones_resumen_incluye_totales(client, auth):
 # ---------------------------------------------------------------------------
 # Bajas
 # ---------------------------------------------------------------------------
-
-
-def test_competitive_bajas_vacio(client, auth):
-    """GET /competitive/bajas → 200 (sin datos de adjudicaciones)."""
-    r = client.get("/api/v1/competitive/bajas", headers=auth)
-    assert r.status_code == 200
-    data = r.json()
-    assert "items" in data
-    assert isinstance(data["items"], list)
 
 
 def test_competitive_bajas_referencia_vacio(client, auth):
@@ -103,22 +87,6 @@ def test_competitive_bajas_group_by_invalido(client, auth):
 # ---------------------------------------------------------------------------
 # Mercado
 # ---------------------------------------------------------------------------
-
-
-def test_competitive_cuota_vacio(client, auth):
-    """GET /competitive/cuota → 200 con items vacío."""
-    r = client.get("/api/v1/competitive/cuota", headers=auth)
-    assert r.status_code == 200
-    assert isinstance(r.json()["items"], list)
-
-
-def test_competitive_hhi_vacio(client, auth):
-    """GET /competitive/hhi → 200 con items vacío."""
-    r = client.get("/api/v1/competitive/hhi", headers=auth)
-    assert r.status_code == 200
-    data = r.json()
-    assert "items" in data
-    assert "segment_by" in data
 
 
 def test_competitive_perfil_no_existe(client, auth):

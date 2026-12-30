@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -84,41 +88,39 @@ def test_search_advanced_no_filters(tmp_db):
 
     from services.licitaciones import search_advanced
 
-    _items, total = search_advanced()
-    assert total >= 5
+    items, total = search_advanced()
+    assert total == len(items) == 5
 
 
-def test_search_advanced_importe_range(tmp_db):
-    db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 5)
-
-    from services.licitaciones import search_advanced
-
-    items, _total = search_advanced(importe_min=100_000, importe_max=300_000)
-    for item in items:
-        assert item["importe"] >= 100_000
-        assert item["importe"] <= 300_000
-
-
-def test_search_advanced_multi_ccaa(tmp_db):
+@pytest.mark.parametrize(
+    ("filtros", "esperados"),
+    [
+        pytest.param(
+            {"importe_min": 200_000, "importe_max": 300_000},
+            {"SVC-001", "SVC-002"},
+            id="importe-extremos-incluidos",
+        ),
+        pytest.param(
+            {"ccaa": ["Madrid", "Cataluña"]},
+            {"SVC-000", "SVC-001", "SVC-005", "SVC-006"},
+            id="varias-ccaa",
+        ),
+        pytest.param(
+            {"fecha_desde": "2024-02-15", "fecha_hasta": "2024-03-15"},
+            {"SVC-001", "SVC-002"},
+            id="fechas-extremos-incluidos",
+        ),
+    ],
+)
+def test_search_advanced_devuelve_solo_lo_que_cumple_el_filtro(tmp_db, filtros, esperados):
     db_mod, _ = tmp_db
     seed_licitaciones(db_mod, 10)
 
     from services.licitaciones import search_advanced
 
-    items, _total = search_advanced(ccaa=["Madrid", "Cataluña"])
-    for item in items:
-        assert item["ccaa"] in ("Madrid", "Cataluña")
-
-
-def test_search_advanced_fecha_range(tmp_db):
-    db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 5)
-
-    from services.licitaciones import search_advanced
-
-    _items, total = search_advanced(fecha_desde="2024-01-01", fecha_hasta="2024-12-31")
-    assert isinstance(total, int)
+    items, total = search_advanced(**filtros)
+    assert {item["id_externo"] for item in items} == esperados
+    assert total == len(items) == len(esperados)
 
 
 def test_search_advanced_without_total(tmp_db):
@@ -136,11 +138,23 @@ def test_search_advanced_without_total(tmp_db):
 # ---------------------------------------------------------------------------
 
 
-def test_load_drift_window(tmp_db):
-    db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 3)
-
+def test_load_drift_window_desplaza_la_ventana_con_offset(tmp_db):
+    """La deriva compara dos ventanas: si ``offset_days`` se ignorase, sería la misma dos veces."""
+    from db.upsert import Licitacion, upsert_licitaciones
     from services.licitaciones import load_drift_window
 
-    rows = load_drift_window(days=30)
-    assert isinstance(rows, list)
+    hoy = datetime.now(UTC)
+    upsert_licitaciones(
+        [
+            Licitacion(
+                id_externo=f"DRIFT-{dias}",
+                titulo="Soporte SAP",
+                importe=float(dias),
+                fecha_publicacion=(hoy - timedelta(days=dias)).date().isoformat(),
+            )
+            for dias in (5, 40, 100)
+        ]
+    )
+
+    assert [fila["importe"] for fila in load_drift_window(30)] == [5.0]
+    assert [fila["importe"] for fila in load_drift_window(30, offset_days=30)] == [40.0]

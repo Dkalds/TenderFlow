@@ -788,31 +788,24 @@ async def _afirma_denegado(
     assert detalle["motivo"] == motivo
 
 
-async def test_login_no_admin_vuelve_con_access_denied(
+@pytest.mark.parametrize(
+    ("codigo_google", "motivo"),
+    [
+        ("g-luis", "no_admin"),
+        ("g-baja", "sin_usuario_activo"),
+        ("g-ajena", "fuera_de_allowlist"),
+    ],
+    ids=["no_admin", "desactivado", "fuera_de_allowlist"],
+)
+async def test_login_sin_derecho_vuelve_con_access_denied(
     proveedor: ProveedorTenderFlow,
     cliente: OAuthClientInformationFull,
     almacen: AlmacenEnMemoria,
     mundo: Mundo,
+    codigo_google: str,
+    motivo: str,
 ) -> None:
-    await _afirma_denegado(proveedor, cliente, almacen, mundo, "g-luis", "no_admin")
-
-
-async def test_login_desactivado_vuelve_con_access_denied(
-    proveedor: ProveedorTenderFlow,
-    cliente: OAuthClientInformationFull,
-    almacen: AlmacenEnMemoria,
-    mundo: Mundo,
-) -> None:
-    await _afirma_denegado(proveedor, cliente, almacen, mundo, "g-baja", "sin_usuario_activo")
-
-
-async def test_login_fuera_de_allowlist_vuelve_con_access_denied(
-    proveedor: ProveedorTenderFlow,
-    cliente: OAuthClientInformationFull,
-    almacen: AlmacenEnMemoria,
-    mundo: Mundo,
-) -> None:
-    await _afirma_denegado(proveedor, cliente, almacen, mundo, "g-ajena", "fuera_de_allowlist")
+    await _afirma_denegado(proveedor, cliente, almacen, mundo, codigo_google, motivo)
 
 
 async def test_consentimiento_cancelado_vuelve_con_access_denied(

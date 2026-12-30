@@ -32,24 +32,12 @@ def ratchet():
     return _cargar_modulo()
 
 
-def test_la_lista_congelada_no_tiene_fosiles(ratchet):
-    """Cada entrada sigue nombrando `user_key`; si no, el conteo mentiría.
-
-    Se comprueba contra el árbol de verdad (no contra una lista simulada): una
-    whitelist que solo puede encoger tiene que describir el repo, y ese es el
-    único modo de fallo que un test con datos inventados no vería.
-    """
-    fosiles = sorted(ratchet.CONGELADOS - set(ratchet._ficheros_con_user_key()))
-
-    assert fosiles == []
-
-
 def test_ningun_fichero_nuevo_usa_user_key(ratchet, capsys):
-    """El check de CI, corrido de verdad contra el árbol.
+    """El check de CI, corrido de verdad contra el árbol: ni nuevos ni fósiles.
 
     Faltaba, y el hueco costó: los tests de al lado comprueban que el ratchet
-    **sabría** detectar un fichero nuevo —con una lista simulada— y que la lista
-    no tiene fósiles, pero ninguno corría la comprobación real. Un módulo nuevo
+    **sabría** detectar un fichero nuevo o un fósil —con una lista simulada—,
+    pero ninguno corría la comprobación real. Un módulo nuevo
     que usara `user_key` pasaba toda la suite en verde y sólo caía en el paso
     `python scripts/check_user_key_ratchet.py` del workflow de CI, ya empujado.
     Pasó exactamente eso con `scheduler/jobs/informes_programados.py` (T6).

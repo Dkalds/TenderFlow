@@ -15,12 +15,18 @@ from shared.crypto import (
 
 
 class TestDeriveWebhookSecret:
-    def test_deterministic(self):
-        """Same inputs produce same output."""
+    @pytest.mark.parametrize(
+        ("material", "esperado"),
+        [
+            (None, "jtiwB7tU7b4qRu8NnAdPSr7KAE7hn7fVe1HjaBS7Is4"),  # pragma: allowlist secret
+            ("mat", "TUF8OZyr_q-xSuu-u3VerDXolvBHv_KV7ypXp8RG_MA"),  # pragma: allowlist secret
+        ],
+        ids=["v1", "v2_rotado"],
+    )
+    def test_la_derivacion_no_cambia_entre_versiones(self, material, esperado):
+        """El cliente ya tiene su secreto: otra derivación le rompe todas las firmas."""
         key = "test-master-key-32chars-long!!!!!"  # pragma: allowlist secret
-        s1 = derive_webhook_secret(key, 1)
-        s2 = derive_webhook_secret(key, 1)
-        assert s1 == s2
+        assert derive_webhook_secret(key, 1, material) == esperado
 
     def test_different_ids_produce_different_secrets(self):
         key = "test-master-key-32chars-long!!!!!"  # pragma: allowlist secret

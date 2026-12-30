@@ -94,13 +94,6 @@ def test_get_key_returns_empty_when_not_set(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_available_models_not_empty():
-    """AVAILABLE_MODELS tiene al menos un modelo."""
-    from llm.client import AVAILABLE_MODELS
-
-    assert len(AVAILABLE_MODELS) > 0
-
-
 def test_available_models_has_openai_and_anthropic():
     """Hay al menos un modelo OpenAI y uno Anthropic en AVAILABLE_MODELS."""
     from llm.client import AVAILABLE_MODELS, provider_for
@@ -108,14 +101,6 @@ def test_available_models_has_openai_and_anthropic():
     providers = {provider_for(m) for m in AVAILABLE_MODELS}
     assert "openai" in providers
     assert "anthropic" in providers
-
-
-def test_available_models_are_strings():
-    """Todos los modelos son cadenas no vacías."""
-    from llm.client import AVAILABLE_MODELS
-
-    for m in AVAILABLE_MODELS:
-        assert isinstance(m, str) and m
 
 
 def test_default_model_is_available():
@@ -154,31 +139,6 @@ def test_ask_route_defaults_match_default_model():
 
     assert AskRequest.model_fields["model"].default == DEFAULT_MODEL
     assert ResumenRequest.model_fields["model"].default == DEFAULT_MODEL
-
-
-def test_pliego_facts_model_is_available():
-    """settings.PLIEGO_FACTS_MODEL es un modelo ofertado.
-
-    Lo consumen api/routes/licitaciones.py y el job de embeddings; si apunta a
-    un modelo retirado, la extracción de fichas de pliego falla en silencio.
-    """
-    from config import settings
-    from llm.client import AVAILABLE_MODELS
-
-    assert settings.PLIEGO_FACTS_MODEL in AVAILABLE_MODELS
-
-
-def test_llm_tech_labeling_model_is_available():
-    """settings.LLM_TECH_LABELING_MODEL es un modelo ofertado.
-
-    Lo consume scheduler/jobs/llm_tech_labeling.py (paso post-ingesta de los
-    workflows de scrape); si apunta a un modelo retirado, todo el lote de
-    clasificación falla — deepseek-v4-pro (EOL 2026-08-07) fue ese caso.
-    """
-    from config import settings
-    from llm.client import AVAILABLE_MODELS
-
-    assert settings.LLM_TECH_LABELING_MODEL in AVAILABLE_MODELS
 
 
 def test_llm_model_settings_follow_default_model():

@@ -200,6 +200,9 @@ def _radar_sin_bd(monkeypatch: pytest.MonkeyPatch, *, capacidad: AffinityPortfol
         )
         stack.enter_context(patch.object(sc_mod._repo, "tech_signal_by_ids", return_value={}))
         stack.enter_context(
+            patch("db.repositories.tasas_anulacion.tasas_por_organos", return_value={})
+        )
+        stack.enter_context(
             patch.object(
                 sc_mod,
                 "load_importe_percentiles",
@@ -245,40 +248,20 @@ def test_el_scorer_puntua_con_la_capacidad_de_la_organizacion(
 def test_sin_organizacion_el_scorer_no_inventa_afinidad(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """El comportamiento anterior se conserva: sin señal declarada, sin dimensión."""
+    """El comportamiento anterior se conserva: sin señal declarada, sin dimensión.
+
+    Y `ninguno` no es una avería: una instalación sin perfiles ni capacidad no
+    tiene nada roto, y las señales que sí denuncian un fallo siguen en ``ok``.
+    """
     with _radar_sin_bd(monkeypatch, capacidad=None):
         resultado = _puntuar(organization_id=None)
 
     for oportunidad in resultado.opportunities:
         assert "afinidad" not in oportunidad.desglose
-    assert resultado.signals is not None
-    assert resultado.signals.afinidad_origen == "ninguno"
-
-
-def test_afinidad_origen_no_marca_el_score_como_degradado(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """`afinidad_origen` es aditivo: describe, no denuncia.
-
-    `ninguno` no es una avería: una instalación sin perfiles ni capacidad no
-    tiene nada roto, y las señales que sí denuncian un fallo siguen en ``ok``.
-    """
-    salud = sc_mod.ScoringSignalsHealth(
-        competencia="ok",
-        margen="ok",
-        percentiles_fuente="universo_vivo",
-        afinidad_metodo="unavailable",
-        afinidad_origen="ninguno",
-    )
+    salud = resultado.signals
+    assert salud is not None
+    assert salud.afinidad_origen == "ninguno"
     assert (salud.perfil, salud.senal_tecnica, salud.anulacion_organo) == ("ok", "ok", "ok")
-    # Y el campo tiene default, así que un cliente que no lo conoce no rompe.
-    sin_campo = sc_mod.ScoringSignalsHealth(
-        competencia="ok",
-        margen="ok",
-        percentiles_fuente="universo_vivo",
-        afinidad_metodo="unavailable",
-    )
-    assert sin_campo.afinidad_origen == "ninguno"
 
 
 def test_el_perfil_personal_gana_tambien_en_el_scorer(monkeypatch: pytest.MonkeyPatch) -> None:

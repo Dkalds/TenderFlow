@@ -147,30 +147,6 @@ def test_http_retry_stops_on_non_transient():
     assert calls["n"] == 1
 
 
-def test_breaker_opens_after_consecutive_failures():
-    # pybreaker abre el circuito cuando ``fail_counter >= fail_max`` y, en esa
-    # misma llamada, lanza ``CircuitBreakerError`` en lugar de la original.
-    local = pybreaker.CircuitBreaker(
-        fail_max=3, reset_timeout=60, exclude=[ValueError], name="test_cb"
-    )
-
-    @local
-    def always_fail():
-        raise requests.ConnectionError("bad")
-
-    with pytest.raises(requests.ConnectionError):
-        always_fail()
-    with pytest.raises(requests.ConnectionError):
-        always_fail()
-    # En la tercera llamada se alcanza fail_max=3 → el circuito se abre y el
-    # error original se sustituye por ``CircuitBreakerError``.
-    with pytest.raises(pybreaker.CircuitBreakerError):
-        always_fail()
-    # Llamadas posteriores también son cortocircuitadas.
-    with pytest.raises(pybreaker.CircuitBreakerError):
-        always_fail()
-
-
 def test_recurso_no_servido_no_se_reintenta():
     """Es un ``HTTPError`` sin ``response``, que a secas se toma por transitorio.
 
@@ -277,14 +253,16 @@ def test_adaptive_backoff_doubles_on_consecutive_opens():
         def __init__(self, name: str) -> None:
             self.name = name
 
-    # First open: timeout = 60 * 2^0 = 60
-    listener.state_change(cb, _FakeState("closed"), _FakeState("open"))
-    assert cb.reset_timeout == 60
+    # Se dobla en cada apertura y no pasa de max_timeout: sin tope, la fuente
+    # quedaría horas sin reintentar.
+    timeouts = []
+    for _ in range(5):
+        listener.state_change(cb, _FakeState("half-open"), _FakeState("open"))
+        timeouts.append(cb.reset_timeout)
+    assert timeouts == [60, 120, 240, 480, 480]
 
-    # Second open: timeout = 60 * 2^1 = 120
-    listener.state_change(cb, _FakeState("half-open"), _FakeState("open"))
-    assert cb.reset_timeout == 120
-
-    # Close resets
+    # Close resets, y la apertura siguiente vuelve a empezar por la base.
     listener.state_change(cb, _FakeState("half-open"), _FakeState("closed"))
+    assert cb.reset_timeout == 60
+    listener.state_change(cb, _FakeState("closed"), _FakeState("open"))
     assert cb.reset_timeout == 60

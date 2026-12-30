@@ -8,7 +8,11 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from tests.escenarios import abrir_sesion, sembrar_licitacion
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 
 def _sembrar_mercado() -> None:
@@ -173,6 +177,15 @@ def test_cu04_simular_omitidas_distingue_llegadas_tardias_y_no_guarda(client, ap
     assert sesion.get("/watchlist/rules").json()["items"][0]["ccaa"] == "Galicia"
     otra = abrir_sesion("otra-simulacion@example.com")
     assert otra.post(url, json=propuesta).status_code == 404
+
+    # Al revés, estrechar una alerta avisa de la adjudicación que dejaría de llegar;
+    # la tardía no cuenta: con la regla guardada tampoco se avisó a tiempo.
+    amplia = sesion.post("/watchlist/rules", json={"cpv": "72"}).json()["id"]
+    estrecha = sesion.post(
+        f"/watchlist/rules/preview?comparar_regla_id={amplia}",
+        json={"cpv": "72", "ccaa": "Galicia"},
+    ).json()["revision"]
+    assert (estrecha["perdidas"], estrecha["recuperadas"]) == (1, 0)
 
 
 def test_cu04_alerta_por_defecto_al_guardar_el_ambito(client, api_db):

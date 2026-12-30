@@ -110,16 +110,6 @@ def test_la_bd_caida_sigue_mandando_sobre_el_schema() -> None:
     assert health._overall_status("error", "ok", "ok", "ok (v98)") == "degraded"
 
 
-def test_schema_desalineado_no_devuelve_503() -> None:
-    """El 503 sigue reservado a la BD caída.
-
-    Un 503 por schema haría que Render retirase la instancia y dejase la
-    superficie pública caída por algo que se arregla corriendo una migración.
-    Quien tiene que fallar es el pipeline, no el balanceador.
-    """
-    assert health._http_status_for_readiness("ok") == 200
-
-
 # ---------------------------------------------------------------------------
 # El sondeo: nunca propaga, y respeta la caché
 # ---------------------------------------------------------------------------
@@ -243,7 +233,9 @@ def test_readiness_publica_el_schema_y_solo_el_desfase_degrada(
     """``/health/ready`` sin BD: el mismo payload y el mismo 200 de siempre.
 
     Un schema desalineado tiñe ``status`` de ``degraded`` pero no toca el
-    código HTTP: el 503 sigue reservado a la BD caída.
+    código HTTP: el 503 sigue reservado a la BD caída. Un 503 por schema haría
+    que Render retirase la instancia y dejase la superficie pública caída por
+    algo que se arregla corriendo una migración.
     """
     monkeypatch.setattr(health, "_check_db", lambda: "ok")
     monkeypatch.setattr(health, "_check_redis", lambda: "unconfigured")

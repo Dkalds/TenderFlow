@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 # ── log_event ──────────────────────────────────────────────────────────────
 
 
@@ -42,34 +44,6 @@ def test_log_event_dict_detail_serialized(tmp_db):
     detail = rows[0][0]
     assert "key_id" in detail
     assert "42" in detail
-
-
-def test_log_event_with_ip_in_detail(tmp_db):
-    """log_event with ip parameter includes it in structured detail."""
-    db_mod, _ = tmp_db
-
-    from db.audit import log_event
-
-    log_event(event_type="login", user_key="u1", ip="192.168.1.1")
-
-    with db_mod.connect_read() as c:
-        rows = c.execute("SELECT detail FROM audit_log ORDER BY id DESC LIMIT 1").fetchall()
-
-    assert "ip=192.168.1.1" in rows[0][0]
-
-
-def test_log_event_with_resource_in_detail(tmp_db):
-    """log_event with resource parameter includes it in structured detail."""
-    db_mod, _ = tmp_db
-
-    from db.audit import log_event
-
-    log_event(event_type="webhook.delivery", resource="webhook:7")
-
-    with db_mod.connect_read() as c:
-        rows = c.execute("SELECT detail FROM audit_log ORDER BY id DESC LIMIT 1").fetchall()
-
-    assert "resource=webhook:7" in rows[0][0]
 
 
 def test_log_event_failure_outcome(tmp_db):
@@ -126,38 +100,27 @@ def test_log_event_system_user_key_defaults(tmp_db):
     assert rows[0][0] == "system"
 
 
-def test_log_event_detail_truncated_at_2000_chars(tmp_db):
-    """log_event truncates very long string details to 2000 chars."""
+@pytest.mark.parametrize(
+    "detail",
+    [
+        pytest.param("x" * 5000, id="texto"),
+        pytest.param({f"key_{i}": "v" * 100 for i in range(50)}, id="dict"),
+    ],
+)
+def test_log_event_recorta_el_payload_a_2000_caracteres(tmp_db, detail):
+    """El recorte es del payload: la cabecera va aparte y entera."""
     db_mod, _ = tmp_db
 
     from db.audit import log_event
 
-    long_detail = "x" * 5000
-
-    log_event(event_type="long.event", detail=long_detail)
+    log_event(event_type="long.event", detail=detail)
 
     with db_mod.connect_read() as c:
         rows = c.execute("SELECT detail FROM audit_log ORDER BY id DESC LIMIT 1").fetchall()
 
-    detail = rows[0][0]
-    # The raw detail_str portion is truncated; total structured detail will be longer
-    # but the raw detail contribution is <= 2000 chars
-    assert "event=long.event" in detail
-
-
-def test_log_event_dict_detail_truncated(tmp_db):
-    """log_event truncates large dict serializations to 2000 chars."""
-    db_mod, _ = tmp_db
-
-    from db.audit import log_event
-
-    big_dict = {f"key_{i}": "v" * 100 for i in range(50)}
-    log_event(event_type="big.event", detail=big_dict)
-
-    with db_mod.connect_read() as c:
-        rows = c.execute("SELECT detail FROM audit_log ORDER BY id DESC LIMIT 1").fetchall()
-
-    assert len(rows) == 1  # Should succeed without error
+    evento, outcome, payload = rows[0][0].split(" | ")
+    assert (evento, outcome) == ("event=long.event", "outcome=success")
+    assert len(payload) == 2000
 
 
 # ── log_action ──────────────────────────────────────────────────────────────

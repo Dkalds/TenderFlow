@@ -320,27 +320,6 @@ def test_adjudicacion_fields_match_generated_client(schema_components: dict[str,
 # ---------------------------------------------------------------------------
 
 
-def test_paginated_response_structure() -> None:
-    from api.routes.licitaciones import LicitacionSummary
-    from shared.dto import PaginatedResponse
-
-    items = [LicitacionSummary(id_externo=f"ES-{i}", titulo=f"T{i}") for i in range(3)]
-    resp = PaginatedResponse[LicitacionSummary](items=items, total=100, limit=3, offset=0)
-    assert len(resp.items) == 3
-    assert resp.total == 100
-    assert resp.limit == 3
-    assert resp.offset == 0
-
-
-def test_paginated_response_no_more() -> None:
-    from api.routes.licitaciones import LicitacionSummary
-    from shared.dto import PaginatedResponse
-
-    items = [LicitacionSummary(id_externo="ES-1", titulo="T1")]
-    resp = PaginatedResponse[LicitacionSummary](items=items, total=1, limit=10, offset=0)
-    assert resp.total == 1
-
-
 def test_paginated_component_names_are_stable(schema_components: dict[str, Any]) -> None:
     """Los nombres que ``api.d.ts`` referencia para los envelopes no se mueven.
 

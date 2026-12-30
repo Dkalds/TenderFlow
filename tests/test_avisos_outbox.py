@@ -559,12 +559,3 @@ def test_un_productor_roto_no_para_a_los_demas(monkeypatch: pytest.MonkeyPatch) 
     assert (resumen.documentos, resumen.recursos, resumen.publicaciones) == (0, 2, 1)
     assert resumen.recursos_tarde == 1
     assert resumen.total == 4
-
-
-def test_el_modulo_no_nombra_la_identidad_heredada() -> None:
-    """Ratchet de ``user_key`` (D18): un fichero nuevo no puede usarla. Los
-    destinatarios viajan con ``user_id`` y los traduce el despachador."""
-    from pathlib import Path
-
-    texto = Path(avisos_outbox.__file__).read_text(encoding="utf-8")
-    assert "user" + "_key" not in texto

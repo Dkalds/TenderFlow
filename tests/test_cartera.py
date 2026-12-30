@@ -10,14 +10,7 @@ de con un año por defecto que nadie recordará de dónde salió.
 
 from __future__ import annotations
 
-import pytest
-
-from services.cartera import (
-    MESES_ANTES_RELICITACION,
-    VENTANAS_AVISO_MESES,
-    fin_efectivo,
-    ventana_relicitacion,
-)
+from services.cartera import VENTANAS_AVISO_MESES, fin_efectivo, ventana_relicitacion
 
 
 class TestFechaPublicada:
@@ -30,10 +23,6 @@ class TestFechaPublicada:
             duracion_unidad="meses",
         )
         assert fecha == "2027-03-31"
-        assert origen == "publicada"
-
-    def test_se_declara_siempre(self) -> None:
-        _fecha, origen = fin_efectivo(fecha_fin_publicada="2027-03-31")
         assert origen == "publicada"
 
 
@@ -182,10 +171,3 @@ class TestConstantes:
     def test_tres_ventanas_de_aviso(self) -> None:
         """Menos dejan pasar el primero; más se ignoran todos."""
         assert VENTANAS_AVISO_MESES == (6, 3, 1)
-
-    def test_la_ventana_de_relicitacion_va_de_mas_a_menos(self) -> None:
-        assert MESES_ANTES_RELICITACION[0] > MESES_ANTES_RELICITACION[1]
-
-    @pytest.mark.parametrize("meses", VENTANAS_AVISO_MESES)
-    def test_las_ventanas_son_positivas(self, meses: int) -> None:
-        assert meses > 0

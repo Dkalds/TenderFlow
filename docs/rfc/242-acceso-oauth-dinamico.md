@@ -85,7 +85,6 @@ Cada casilla marcada lleva el test que la prueba. Los de
   - `tests/test_auth_oauth_callback.py::test_callback_con_una_concesion_dinamica_deja_entrar`
     (sin BD: el callback entero con la concesión como única vía).
 - [x] Revocar una concesión dinámica corta nuevos logins.
-  - `tests/test_auth_dynamic_grants.py::test_dynamic_grant_is_normalized_idempotent_and_revocable`
   - `tests/test_access_grants_integration.py::test_revocar_desde_la_ruta_corta_los_logins_nuevos_y_deja_rastro`
   - `tests/test_access_grants_integration.py::test_volver_a_conceder_tras_revocar_reactiva_la_misma_fila`
 - [x] Env vacío + tabla vacía sigue fail-closed en producción.
@@ -98,7 +97,7 @@ Cada casilla marcada lleva el test que la prueba. Los de
   - `tests/test_config_settings.py::test_prod_oauth_without_static_allowlists_uses_dynamic_fail_closed_path`
     (producción arranca con las dos listas vacías).
 - [x] Una caída de BD no abre acceso.
-  - `tests/test_auth_dynamic_grants.py::test_dynamic_allowlist_failure_is_closed`
+  - `tests/test_acceso_oauth_permitido.py::test_acceso_oauth_permitido_fail_closed`
   - `tests/test_auth_oauth_callback.py::test_callback_con_la_tabla_de_concesiones_caida_no_deja_entrar`
 - [x] Concesión/revocación quedan auditadas.
   - `tests/test_routes_admin_solicitudes.py::TestCambiarEstado::test_conceder_se_audita_con_actor_recurso_y_user_id`

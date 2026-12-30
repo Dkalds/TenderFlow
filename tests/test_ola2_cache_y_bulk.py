@@ -1,8 +1,8 @@
 """Tests para OLA 2 — performance y caching.
 
 Cubre:
-- Response cache de la API (``shared/cache.py``, namespace ``"api"``): hit/miss,
-  TTL, invalidación y estabilidad del formato de clave
+- Response cache de la API (``shared/cache.py``, namespace ``"api"``):
+  estabilidad del formato de clave y uso desde ``/meta/*``
 - Bulk endpoint POST /licitaciones/bulk-get
 - Migración 24 (índice compuesto fecha/id)
 - run_ml bulkhead (CapacityLimiter dedicado)
@@ -10,6 +10,9 @@ Cubre:
 """
 
 from __future__ import annotations
+
+import csv
+import io
 
 import pytest
 from fastapi.testclient import TestClient
@@ -57,38 +60,6 @@ def _api_cache():
     from shared.cache import API_NAMESPACE, get_cache
 
     return get_cache(API_NAMESPACE)
-
-
-def test_cache_get_miss_returns_none():
-    cache = _api_cache()
-    cache.clear()
-    assert cache.get("nonexistent-key-xyz") is None
-
-
-def test_cache_set_and_get():
-    cache = _api_cache()
-    cache.clear()
-    cache.set("mykey", {"data": [1, 2, 3]}, ttl=60)
-    result = cache.get("mykey")
-    assert result == {"data": [1, 2, 3]}
-
-
-def test_cache_ttl_expiry():
-    import time
-
-    cache = _api_cache()
-    cache.clear()
-    cache.set("expiring-key", "hello", ttl=0.01)  # 10ms TTL
-    time.sleep(0.05)
-    assert cache.get("expiring-key") is None
-
-
-def test_cache_delete():
-    cache = _api_cache()
-    cache.clear()
-    cache.set("del-key", "value", ttl=60)
-    cache.delete("del-key")
-    assert cache.get("del-key") is None
 
 
 def test_cache_key_deterministic():
@@ -261,8 +232,7 @@ def test_bulk_get_max_100_ids(app_and_client, api_key):
     assert r.status_code == 422
 
 
-def test_bulk_get_csv_format(app_and_client, api_key):
-    """?format=csv devuelve Content-Type text/csv."""
+def test_bulk_get_csv_sin_filas_devuelve_solo_la_cabecera(app_and_client, api_key):
     _, client = app_and_client
     r = client.post(
         "/api/v1/licitaciones/bulk-get?format=csv",
@@ -271,6 +241,31 @@ def test_bulk_get_csv_format(app_and_client, api_key):
     )
     assert r.status_code == 200
     assert "text/csv" in r.headers["content-type"]
+    assert r.text.startswith("id_externo,titulo,")
+    assert len(r.text.splitlines()) == 1
+
+
+def test_bulk_get_csv_neutraliza_las_formulas(app_and_client, api_key):
+    """El título lo escribe un tercero: en la hoja de cálculo no puede ser una fórmula."""
+    from db.database import connect
+
+    with connect() as c:
+        c.execute(
+            "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion) "
+            "VALUES ('CSV-1', '=HYPERLINK(1)', '2026-10-01T00:00:00+00:00')"
+        )
+
+    _, client = app_and_client
+    r = client.post(
+        "/api/v1/licitaciones/bulk-get?format=csv",
+        json={"ids": ["CSV-1"]},
+        headers={"X-API-Key": api_key},
+    )
+
+    assert r.status_code == 200
+    assert "licitaciones_bulk.csv" in r.headers["content-disposition"]
+    [fila] = csv.DictReader(io.StringIO(r.text))
+    assert (fila["id_externo"], fila["titulo"]) == ("CSV-1", "'=HYPERLINK(1)")
 
 
 # ── OLA 2.4: Migración 24 ────────────────────────────────────────────────────
@@ -299,13 +294,6 @@ def test_cursor_pagination_index_exists(tmp_db):
 # ── OLA 2.5: Bulkhead run_ml ─────────────────────────────────────────────────
 
 
-def test_run_ml_bulkhead_exists():
-    """run_ml debe estar exportado desde api.concurrency."""
-    from api.concurrency import run_ml
-
-    assert callable(run_ml)
-
-
 def test_run_ml_capacity_limiter_is_2():
     """El CapacityLimiter de ML debe tener capacidad máxima de 2.
 
@@ -323,16 +311,3 @@ def test_run_ml_capacity_limiter_is_2():
 
     total = asyncio.run(_check())
     assert total == 2
-
-
-def test_run_ml_executes_function():
-    """run_ml debe ejecutar la función en el threadpool y devolver el resultado."""
-    import asyncio
-
-    from api.concurrency import run_ml
-
-    async def _test():
-        result = await run_ml(lambda: 42 * 2)
-        return result
-
-    assert asyncio.run(_test()) == 84

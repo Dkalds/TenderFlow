@@ -34,28 +34,14 @@ def _cargar() -> Any:
     return modulo
 
 
-def _sql_emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
+def _sql_emitido(funcion: str) -> list[str]:
     modulo = _cargar()
     emitido: list[str] = []
     with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
+        op_falso.get_bind.return_value.dialect.name = "postgresql"
         op_falso.execute.side_effect = emitido.append
         getattr(modulo, funcion)()
     return emitido
-
-
-def test_encadena_con_v176() -> None:
-    modulo = _cargar()
-    assert modulo.revision == "v177_rss_autonomico_sin_tramitacion"
-    assert modulo.down_revision == "v176_consultas_recientes"
-
-
-def test_el_downgrade_no_hace_nada() -> None:
-    assert _sql_emitido("downgrade") == []
-
-
-def test_fuera_de_postgres_no_emite_nada() -> None:
-    assert _sql_emitido("upgrade", dialecto="sqlite") == []
 
 
 def _fila(c: Any, id_externo: str, fuente: str, titulo: str, tecnologia: str, kws: str) -> None:

@@ -12,9 +12,6 @@ existe; una fila de más en «similares» solo ocupa sitio.
 
 from __future__ import annotations
 
-import re
-from pathlib import Path
-
 from services.similares import (
     UMBRAL_PREDECESOR,
     UMBRAL_SOLAPE_FTS,
@@ -23,8 +20,6 @@ from services.similares import (
     _solape,
     _terminos,
 )
-
-ROOT = Path(__file__).resolve().parent.parent
 
 
 class TestTerminos:
@@ -84,28 +79,7 @@ class TestAsimetria:
         """La afirmación es más fuerte, así que el listón es más alto."""
         assert UMBRAL_PREDECESOR > UMBRAL_SOLAPE_FTS
 
-    def test_el_predecesor_exige_mismo_organo(self) -> None:
-        """Sin órgano coincidente, «predecesor» no significa nada."""
-        fuente = (ROOT / "db" / "repositories" / "similares.py").read_text(encoding="utf-8")
-        cuerpo = re.search(r"def candidatos_a_predecesor\(.*?\n\ndef ", fuente, re.S) or re.search(
-            r"def candidatos_a_predecesor\(.*", fuente, re.S
-        )
-        assert cuerpo
-        texto = cuerpo.group(0)
-        assert "organo_id = %s" in texto
-        assert "return []" in texto, "sin órgano tiene que devolver vacío, no relajar el criterio"
-
-    def test_el_predecesor_exige_anterioridad(self) -> None:
-        fuente = (ROOT / "db" / "repositories" / "similares.py").read_text(encoding="utf-8")
-        assert "antes_de" in fuente
-        assert "< %s" in fuente
-
-    def test_los_similares_no_exigen_mismo_organo(self) -> None:
-        """Acotarlos al mismo comprador los convertiría en la otra pregunta."""
-        fuente = (ROOT / "db" / "repositories" / "similares.py").read_text(encoding="utf-8")
-        cuerpo = re.search(r"def candidatos_a_similar\(.*", fuente, re.S)
-        assert cuerpo
-        assert "organo_id" not in cuerpo.group(0)
+    # Mismo órgano y anterioridad se prueban con filas en `test_repo_similares.py`.
 
 
 class TestContrato:

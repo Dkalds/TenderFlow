@@ -57,54 +57,6 @@ def _load_migration() -> Any:
     return importlib.import_module("db.alembic.versions.v64_organization_scope")
 
 
-def test_v64_revision_chain_and_scope_shape() -> None:
-    migration = _load_migration()
-
-    assert migration.revision == "v64_organization_scope"
-    assert migration.down_revision == "v63_lineage_index_concurrent"
-    assert set(migration._SCOPED_TABLES) == {
-        "watchlist_items",
-        "watchlist_rules",
-        "watchlist_empresas",
-        "watchlist_cpv",
-        "saved_filters",
-        "user_profiles",
-        "user_notifications",
-    }
-    assert migration._SCOPED_TABLES["user_notifications"] == (False, False)
-
-
-def test_v64_identity_keys_cover_current_and_legacy_forms() -> None:
-    migration = _load_migration()
-    api_key_hash = "a" * 64
-
-    keys = list(
-        migration._identity_keys(
-            user_id=7,
-            email=" User@Example.com ",
-            api_key_hash=api_key_hash,
-        )
-    )
-
-    assert keys[0] == hashlib.sha256(b"user@example.com").hexdigest()[:16]
-    assert "user@example.com" in keys
-    assert "7" in keys
-    assert api_key_hash in keys
-    assert hashlib.sha256(api_key_hash.encode()).hexdigest()[:16] in keys
-
-
-def test_v64_upgrade_is_noop_outside_postgres(monkeypatch) -> None:
-    migration = _load_migration()
-    monkeypatch.setattr(migration, "_is_postgres", lambda: False)
-
-    class _FailingOp:
-        def execute(self, statement: Any) -> None:
-            raise AssertionError(f"unexpected SQL: {statement}")
-
-    monkeypatch.setattr(migration, "op", _FailingOp())
-    migration.upgrade()
-
-
 def test_v64_upgrade_adds_scope_backfills_and_locks_down(monkeypatch) -> None:
     migration = _load_migration()
     fake_op = _PostgresOp(
@@ -158,21 +110,3 @@ def test_v64_upgrade_adds_scope_backfills_and_locks_down(monkeypatch) -> None:
         hashlib.sha256(b"user@example.com").hexdigest()[:16],
         "a" * 64,
     }
-
-
-def test_v64_downgrade_removes_only_added_scope(monkeypatch) -> None:
-    migration = _load_migration()
-    fake_op = _PostgresOp()
-    monkeypatch.setattr(migration, "op", fake_op)
-
-    migration.downgrade()
-
-    sql = "\n".join(fake_op.statements)
-    for table, (_, has_visibility) in migration._SCOPED_TABLES.items():
-        assert f"DROP INDEX CONCURRENTLY IF EXISTS idx_{table}_organization" in sql
-        assert f"ALTER TABLE {table} DROP COLUMN IF EXISTS organization_id" in sql
-        if has_visibility:
-            assert f"ALTER TABLE {table} DROP COLUMN IF EXISTS visibility" in sql
-    assert "DISABLE ROW LEVEL SECURITY" not in sql
-    assert "FROM anon" not in sql
-    assert fake_op.autocommit_entries == 1

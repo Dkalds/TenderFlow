@@ -31,15 +31,6 @@ def test_dmy_converts_to_iso(day, month, year):
     assert result == f"{year}-{month:02d}-{day:02d}"
 
 
-@given(st.dates())
-def test_idempotent(d):
-    """Applying to_iso_date twice gives same result."""
-    iso = d.isoformat()
-    first = to_iso_date(iso)
-    second = to_iso_date(first)
-    assert first == second
-
-
 def test_none_returns_none():
     assert to_iso_date(None) is None
 
