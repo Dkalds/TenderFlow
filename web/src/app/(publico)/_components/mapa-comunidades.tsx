@@ -17,10 +17,7 @@ export function MapaBanda({ className, ...mapa }: Parameters<typeof MapaComunida
   return (
     <div className={cn("relative", className)}>
       <Costa className="absolute inset-x-0 top-0" />
-      <MapaComunidades
-        {...mapa}
-        className="relative max-sm:[&_text]:hidden lg:max-xl:[&_text]:hidden"
-      />
+      <MapaComunidades {...mapa} className="relative max-sm:[&_text]:hidden lg:max-xl:[&_text]:hidden" />
     </div>
   );
 }
