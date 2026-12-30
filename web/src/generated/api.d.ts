@@ -12609,6 +12609,8 @@ export interface components {
             ccaa?: string | null;
             /** Cpv */
             cpv?: string | null;
+            /** Cpv Nombre */
+            cpv_nombre?: string | null;
             /** Descripcion */
             descripcion?: string | null;
             /** Duracion Unidad */
@@ -17364,6 +17366,11 @@ export interface components {
             motivo?: string | null;
             /** Organismos */
             organismos?: string[];
+            /**
+             * Otra Pregunta
+             * @default false
+             */
+            otra_pregunta: boolean;
             /** Ranking */
             ranking?: components["schemas"]["FilaRanking"][];
             /**

@@ -155,6 +155,7 @@ def test_la_ficha_lleva_cada_columna_a_su_campo(client):
         "ref": codificar_ref("R-01"),
         "expediente": "R-01",
         "organo_slug": "ayuntamiento-de-segovia",
+        "cpv_nombre": "Servicios de mantenimiento y reparación de software",
         # Sin hora ni zona en la fuente, así que sale sin zona: no se inventa UTC.
         "fecha_publicacion": "2026-08-03T00:00:00",
         "fecha_limite": "2026-09-15T13:00:00Z",
@@ -194,6 +195,19 @@ _FILA: dict[str, Any] = {
     "fecha_extraccion": _EXTRAIDO,
 }
 _LOTE: dict[str, Any] = {"numero": "1", "titulo": None, "cpv": None, "importe": None}
+
+
+@pytest.mark.parametrize(
+    ("cpv", "nombre"),
+    [
+        ("48820000", "Servidores"),
+        ("48820000-2||72310000-1", "Servidores"),  # con dígito de control y varios códigos
+        ("48820009", None),  # no es del vocabulario: no se le pone el de su familia
+        (None, None),
+    ],
+)
+def test_el_anuncio_lleva_el_nombre_oficial_de_su_cpv(cpv: str | None, nombre: str | None):
+    assert _a_dto({**_FILA, "cpv": cpv}).cpv_nombre == nombre
 
 
 def _ficha_con(**fecha: str) -> LicitacionPublica:

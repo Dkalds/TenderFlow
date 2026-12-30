@@ -121,6 +121,11 @@ Reglas fijas:
   fecha y los vocabularios. Si la ficha y las frases no coinciden, manda la ficha:
   quien quitó «Defensa» no la recupera al preguntar «¿y solo en Madrid?». Ningún
   texto de pliegos o anuncios entra en este paso.
+- **Una pregunta completa empieza de cero.** «Proyectos SAP de prestaciones
+  sociales» tras «SAP en defensa» no es SAP en defensa: a la IA le llega sola, sin
+  ficha ni frases anteriores. Lo decide el código por cómo empieza y qué nombra la
+  frase; la IA, con la ficha delante, copiaba sus filtros aunque se le dijera que
+  no. En la duda, la frase afina lo que hay en pantalla.
 - **Los nombres los resuelve la base, no la IA.** Órganos y empresas se buscan
   sin tildes y por palabras completas («INTA» no casa con «Quintanar»), tanto en
   el nombre canónico como en el publicado: NTT Data tiene 60 contratos en la
