@@ -42,8 +42,9 @@ DOCKER = (
     "scripts/descargar_modelo_embeddings.py",
     _CI,
 )
-#: Lo que fuzzea un PR. No es todo lo que puede dar un 5xx: el de un cambio en ``db/`` o
-#: ``services/`` lo ve ``master``, antes de desplegar. A cambio, menos cola en cada PR.
+#: Lo que fuzzea un PR. No es todo lo que puede dar un 5xx: el de un cambio en otro
+#: paquete que use la API (``db/``, ``services/``…) lo ve ``master``, antes de la entrega.
+#: A cambio, menos cola en cada PR.
 API = (
     "api/",
     "shared/",

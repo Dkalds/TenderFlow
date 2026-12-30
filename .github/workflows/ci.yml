@@ -507,7 +507,7 @@ jobs:
           # nueva. Eso hace que un fallo latente aparezca en el PR de quien
           # pasaba por ahí (pasó el 2026-08-13 con el NUL de /competitive/bajas,
           # vivo desde el 3-ago). Pinear no oculta nada: un 5xx sigue siendo un
-          # 5xx, pero el gate culpa al commit correcto.
+          # 5xx, pero lo destapa un cambio nuestro y no una versión nueva.
           # jsonschema-rs va pineado por el mismo motivo, y hacía falta: es
           # el core Rust del que sale `CanonicalSchema`, y schemathesis lo
           # declara `>=0.49.0`, sin cota superior. Al publicarse la 0.50.0
