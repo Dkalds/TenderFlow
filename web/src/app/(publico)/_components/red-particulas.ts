@@ -50,6 +50,11 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
   const onda = { x: 0, y: 0, radio: Infinity };
   let ancho = 0;
   let alto = 0;
+  /**
+   * Cuánto se estira la red donde `MAX_PARTICULAS` no llega a cubrir el marco.
+   * Estirarla no cuesta nada; con más partículas, el gasto crece al cuadrado.
+   */
+  let escala = 1;
   let enMarcha = false;
   let raf = 0;
   let t = 0;
@@ -80,7 +85,9 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
     ancho = anchoNuevo;
     alto = altoNuevo;
 
-    const cuantas = Math.min(MAX_PARTICULAS, Math.max(MIN_PARTICULAS, Math.round((ancho * alto) / AREA_POR_PARTICULA)));
+    const harianFalta = Math.round((ancho * alto) / AREA_POR_PARTICULA);
+    const cuantas = Math.min(MAX_PARTICULAS, Math.max(MIN_PARTICULAS, harianFalta));
+    escala = Math.max(1, Math.sqrt(harianFalta / MAX_PARTICULAS));
     while (particulas.length < cuantas) particulas.push(nacer(ancho, alto, particulas));
     particulas.length = cuantas;
   }
@@ -117,7 +124,7 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
     ctx.strokeStyle = color;
     ctx.lineWidth = 1;
 
-    const alcance2 = ALCANCE_ENLACE * ALCANCE_ENLACE;
+    const alcance2 = (ALCANCE_ENLACE * escala) ** 2;
     for (let i = 0; i < particulas.length; i++) {
       const a = particulas[i];
       for (let j = i + 1; j < particulas.length; j++) {
@@ -155,7 +162,7 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
     anterior = ahora;
     t += 0.005 * dt;
     for (const p of particulas) avanzar(p, dt, t, ancho, alto);
-    separar(particulas, dt, ancho, alto);
+    separar(particulas, dt, ancho, alto, escala);
     propagar(dt);
     pintar();
     raf = requestAnimationFrame(fotograma);

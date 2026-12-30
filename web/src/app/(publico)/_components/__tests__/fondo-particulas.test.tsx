@@ -194,6 +194,29 @@ describe("el lienzo", () => {
     expect(cercanas).toHaveLength(0);
   });
 
+  it("en una pantalla enorme la red está igual de unida, sin más partículas", async () => {
+    /** Enlaces por partícula en el primer fotograma, y cuántas partículas hay. */
+    async function densidad(ancho: number, alto: number) {
+      entorno.ancho = ancho;
+      entorno.alto = alto;
+      azarRepetible();
+      const { unmount } = await montar();
+      ctx.arc.mockClear();
+      ctx.stroke.mockClear();
+      fotograma(0);
+      const cuantas = sitiosPintados().length;
+      unmount();
+      return { cuantas, enlaces: ctx.stroke.mock.calls.length / cuantas };
+    }
+
+    const normal = await densidad(1000, 1040);
+    const enorme = await densidad(2000, 2080);
+
+    expect(enorme.cuantas).toBe(normal.cuantas);
+    expect(enorme.enlaces / normal.enlaces).toBeCloseTo(1, 0);
+    expect(enorme.enlaces).toBeGreaterThan(3);
+  });
+
   it("cruzar de un borde al contrario no se ve: ni salta un punto ni aparece de golpe un enlace", async () => {
     lienzoPequeno();
     azarRepetible();
