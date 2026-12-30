@@ -3,20 +3,17 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from scheduler import reprocesos
+from tests.workflows_comun import leer, todos
 
-_WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 
-
-def _doc(nombre: str) -> dict[Any, Any]:
-    doc: dict[Any, Any] = yaml.safe_load((_WORKFLOWS / nombre).read_text(encoding="utf-8"))
-    return doc
+@pytest.fixture()
+def workflow() -> dict[Any, Any]:
+    return leer("reprocesos.yml")
 
 
 @pytest.mark.parametrize("reproceso", reprocesos.REPROCESOS, ids=lambda r: r.nombre)
@@ -83,12 +80,12 @@ def test_los_reprocesos_no_repiten_nombre_y_se_estrenan_hechos() -> None:
     assert all(r.hecha_al_estrenar <= r.version for r in reprocesos.REPROCESOS)
 
 
-def test_el_desplegable_del_workflow_ofrece_todos_los_reprocesos() -> None:
-    entradas = _doc("reprocesos.yml")[True]["workflow_dispatch"]["inputs"]
+def test_el_desplegable_del_workflow_ofrece_todos_los_reprocesos(workflow) -> None:
+    entradas = workflow[True]["workflow_dispatch"]["inputs"]
     assert entradas["rehacer"]["options"] == ["", *(r.nombre for r in reprocesos.REPROCESOS)]
 
 
-def test_la_puerta_mira_todos_los_workflows_del_grupo_scrape() -> None:
+def test_la_puerta_mira_todos_los_workflows_del_grupo_scrape(workflow) -> None:
     """Uno que falte en la lista perdería su turno en cola cuando entre este."""
 
     def grupos(nodo: Any) -> list[str]:
@@ -99,33 +96,31 @@ def test_la_puerta_mira_todos_los_workflows_del_grupo_scrape() -> None:
         return []
 
     del_grupo = {
-        f.name
-        for f in _WORKFLOWS.glob("*.yml")
-        if any(re.search(r"(?<![\w-])scrape(?![\w-])", g) for g in grupos(_doc(f.name)))
+        nombre
+        for nombre, doc in todos().items()
+        if any(re.search(r"(?<![\w-])scrape(?![\w-])", g) for g in grupos(doc))
     }
     assert del_grupo - {"reprocesos.yml"} == set(reprocesos.WORKFLOWS_DE_INGESTA)
 
-    puerta = _doc("reprocesos.yml")["jobs"]["puerta"]
-    (bucle,) = re.findall(r"for wf in (.+?); do", puerta["steps"][0]["run"])
+    (bucle,) = re.findall(r"for wf in (.+?); do", workflow["jobs"]["puerta"]["steps"][0]["run"])
     assert bucle.split() == list(reprocesos.WORKFLOWS_DE_INGESTA)
 
 
-def test_solo_entra_en_el_grupo_de_la_ingesta_despues_de_la_puerta() -> None:
-    doc = _doc("reprocesos.yml")
-    assert "concurrency" not in doc
-    assert "concurrency" not in doc["jobs"]["puerta"]
-    job = doc["jobs"]["reprocesos"]
+def test_solo_entra_en_el_grupo_de_la_ingesta_despues_de_la_puerta(workflow) -> None:
+    assert "concurrency" not in workflow
+    assert "concurrency" not in workflow["jobs"]["puerta"]
+    job = workflow["jobs"]["reprocesos"]
     assert job["needs"] == "puerta"
     assert job["if"] == "needs.puerta.outputs.libre == 'true'"
     assert job["concurrency"] == {"group": "scrape", "cancel-in-progress": False}
 
 
-def test_con_el_techo_entero_acaba_antes_de_la_pasada_siguiente() -> None:
-    (entrada,) = _doc("reprocesos.yml")[True]["schedule"]
+def test_con_el_techo_entero_acaba_antes_de_la_pasada_siguiente(workflow) -> None:
+    (entrada,) = workflow[True]["schedule"]
     minuto, hora = (int(x) for x in entrada["cron"].split()[:2])
     assert minuto % 30 >= 5  # lejos del pico de carga de GitHub
     inicio = hora * 60 + minuto
-    job = _doc("reprocesos.yml")["jobs"]["reprocesos"]
+    job = workflow["jobs"]["reprocesos"]
     pasadas = [h * 60 + 23 for h in range(0, 24, 4)]
     assert all((p - inicio) % 1440 > job["timeout-minutes"] for p in pasadas)
     # El tope del paso deja margen sobre el presupuesto que recibe el módulo.
@@ -147,7 +142,9 @@ def test_cede_si_hay_ingesta_o_no_se_puede_saber(
     assert reprocesos.ingesta_a_la_espera() is cede
 
 
-def test_sumar_meses() -> None:
-    assert reprocesos._mes_mas("2025-12", 1) == "2026-01"
-    assert reprocesos._mes_mas("2026-01", -1) == "2025-12"
-    assert reprocesos._mes_mas("2026-03", -6) == "2025-09"
+@pytest.mark.parametrize(
+    ("mes", "suma", "esperado"),
+    [("2025-12", 1, "2026-01"), ("2026-01", -1, "2025-12"), ("2026-03", -6, "2025-09")],
+)
+def test_sumar_meses(mes: str, suma: int, esperado: str) -> None:
+    assert reprocesos._mes_mas(mes, suma) == esperado

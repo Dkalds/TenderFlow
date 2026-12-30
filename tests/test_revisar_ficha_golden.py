@@ -8,15 +8,16 @@ media sesión no puede costar lo ya etiquetado.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
 from scripts.revisar_ficha_golden import _numero_es, anadir, estado, revisar
 from services.rag.ficha_golden import (
     CasoGolden,
+    HechoGolden,
     escribir_golden,
     escribir_paginas,
     escribir_pendientes,
@@ -24,91 +25,74 @@ from services.rag.ficha_golden import (
     leer_pendientes,
 )
 
-_TEXTO = (
-    "El criterio precio tendrá una ponderación del 60 por ciento. "
-    "La calidad técnica se valorará con hasta 40 puntos sobre el total."
-)
 _CITA = "criterio precio tendrá una ponderación del 60 por ciento"
+_PAGINA = {
+    "documento_id": 7,
+    "page_number": 1,
+    "tipo": "legal",
+    "filename": "pcap.pdf",
+    "texto": f"El {_CITA}. La calidad técnica se valorará con hasta 40 puntos sobre el total.",
+}
 
 
 def _respuestas(*valores: str) -> Callable[[str], str]:
     """Un ``input()`` de mentira: al acabarse las respuestas, EOF (Ctrl-D)."""
-    pendientes = iter(valores)
-
-    def leer(_pregunta: str) -> str:
-        try:
-            return next(pendientes)
-        except StopIteration:
-            raise EOFError from None
-
-    return leer
+    return MagicMock(side_effect=[*valores, EOFError])
 
 
-def _criterio(peso: float | None, nombre: str = "Precio") -> dict[str, Any]:
-    return {
-        "name": nombre,
-        "description": "Criterio de adjudicación",
-        "weight_pct": peso,
-        "criterion_type": "price",
-        "confidence": 0.9,
-        "evidence": [{"documento_id": 7, "page_number": 1, "quote": _CITA}],
-    }
+def _hecho(descripcion: str, **campos: Any) -> dict[str, Any]:
+    evidencia = [{"documento_id": 7, "page_number": 1, "quote": _CITA}]
+    return {"description": descripcion, "confidence": 0.9, "evidence": evidencia, **campos}
 
 
-def _solvencia() -> dict[str, Any]:
-    return {
-        "description": "Tres trabajos similares en los últimos tres años",
-        "confidence": 0.8,
-        "evidence": [{"documento_id": 7, "page_number": 1, "quote": _CITA}],
-    }
+def _criterio(peso: float, nombre: str = "Precio") -> dict[str, Any]:
+    return _hecho("Criterio de adjudicación", name=nombre, weight_pct=peso, criterion_type="price")
+
+
+def _solvencia(**campos: Any) -> dict[str, Any]:
+    return _hecho("Tres trabajos similares en los últimos tres años", **campos)
 
 
 def _crear(
-    carpeta: Path,
-    hechos: dict[str, list[dict[str, Any]]],
-    *,
-    completo: bool = False,
-    veredicto: str | None = None,
+    carpeta: Path, *, completo: bool = False, veredicto: str | None = None, **hechos: Any
 ) -> Path:
-    golden = CasoGolden.model_validate(
-        {
-            "licitacion_id": "EXP-1",
-            "completo": completo,
-            "capturado_el": date(2026, 10, 11).isoformat(),
-            "extraction_version": "tender-facts-v6",
-            "model": "modelo-x",
-            "status_origen": "extracted",
-            "hechos": {
-                familia: [{"veredicto": veredicto, "hecho": h} for h in items]
-                for familia, items in hechos.items()
-            },
-        }
-    )
-    escribir_golden(carpeta, golden)
-    escribir_paginas(
+    escribir_golden(
         carpeta,
-        [
+        CasoGolden.model_validate(
             {
-                "documento_id": 7,
-                "page_number": 1,
-                "tipo": "legal",
-                "filename": "pcap.pdf",
-                "texto": _TEXTO,
+                "licitacion_id": "EXP-1",
+                "completo": completo,
+                "capturado_el": "2026-10-11",
+                "extraction_version": "tender-facts-v6",
+                "model": "modelo-x",
+                "status_origen": "extracted",
+                "hechos": {
+                    familia: [{"veredicto": veredicto, "hecho": h} for h in items]
+                    for familia, items in hechos.items()
+                },
             }
-        ],
+        ),
     )
+    escribir_paginas(carpeta, [_PAGINA])
     return carpeta
 
 
-def _veredictos(carpeta: Path, familia: str = "award_criteria") -> list[str | None]:
-    return [h.veredicto for h in leer_caso(carpeta).golden.hechos.get(familia, [])]
+@pytest.fixture()
+def crear(tmp_path: Path) -> Callable[..., Path]:
+    """Escribe un caso con esos hechos por familia y devuelve su carpeta."""
+    return lambda **kwargs: _crear(tmp_path / "caso", **kwargs)
 
 
-def test_guarda_cada_veredicto_y_retoma_donde_iba(tmp_path: Path) -> None:
-    caso = _crear(
-        tmp_path / "caso",
-        {"award_criteria": [_criterio(60), _criterio(40, "Calidad"), _criterio(5)]},
-    )
+def _hechos(caso: Path, familia: str = "award_criteria") -> list[HechoGolden]:
+    return leer_caso(caso).golden.hechos.get(familia, [])
+
+
+def _veredictos(caso: Path, familia: str = "award_criteria") -> list[str | None]:
+    return [h.veredicto for h in _hechos(caso, familia)]
+
+
+def test_guarda_cada_veredicto_y_retoma_donde_iba(crear) -> None:
+    caso = crear(award_criteria=[_criterio(60), _criterio(40, "Calidad"), _criterio(5)])
 
     assert revisar(caso, leer=_respuestas("c", "i", "q")) == 2
     assert _veredictos(caso) == ["correcto", "incorrecto", None]
@@ -117,70 +101,51 @@ def test_guarda_cada_veredicto_y_retoma_donde_iba(tmp_path: Path) -> None:
     assert _veredictos(caso) == ["correcto", "incorrecto", "correcto"]
 
 
-def test_saltar_deja_el_hecho_sin_veredicto(tmp_path: Path) -> None:
-    caso = _crear(tmp_path / "caso", {"award_criteria": [_criterio(60), _criterio(40, "Calidad")]})
+@pytest.mark.parametrize(
+    ("respuestas", "veredictos"),
+    [(("s", "c"), [None, "correcto"]), (("c",), ["correcto", None])],
+    ids=["saltar", "eof_a_media_revision"],
+)
+def test_lo_que_no_se_contesta_queda_sin_veredicto(crear, respuestas, veredictos) -> None:
+    caso = crear(award_criteria=[_criterio(60), _criterio(40, "Calidad")])
 
-    assert revisar(caso, leer=_respuestas("s", "c")) == 1
-    assert _veredictos(caso) == [None, "correcto"]
+    assert revisar(caso, leer=_respuestas(*respuestas)) == 1
 
-
-def test_corregir_guarda_el_valor_bueno_y_el_original(tmp_path: Path) -> None:
-    caso = _crear(tmp_path / "caso", {"award_criteria": [_criterio(40)]})
-
-    assert revisar(caso, leer=_respuestas("v", "60", "")) == 1
-
-    (hecho,) = leer_caso(caso).golden.hechos["award_criteria"]
-    assert hecho.veredicto == "corregido"
-    assert hecho.hecho["weight_pct"] == 60
-    assert hecho.hecho["name"] == "Precio"
-    assert hecho.valor_extraido == {"weight_pct": 40}
+    assert _veredictos(caso) == veredictos
+    assert sorted(p.name for p in caso.iterdir()) == ["golden.json", "paginas.jsonl"]
 
 
-def test_un_valor_que_no_valida_se_vuelve_a_pedir(tmp_path: Path) -> None:
-    caso = _crear(tmp_path / "caso", {"award_criteria": [_criterio(40)]})
+@pytest.mark.parametrize(
+    ("respuestas", "guardados", "veredicto", "peso", "valor_extraido"),
+    [
+        (("v", "60", ""), 1, "corregido", 60, {"weight_pct": 40}),
+        (("v", "abc", "60", ""), 1, "corregido", 60, {"weight_pct": 40}),
+        (("v", "", "", "c"), 1, "correcto", 40, None),
+        (("v", "60"), 0, None, 40, None),
+    ],
+    ids=["valor_bueno", "valor_invalido_se_repite", "sin_cambiar_nada", "eof_a_media_correccion"],
+)
+def test_corregir_guarda_el_valor_bueno_y_el_original(
+    crear, respuestas, guardados, veredicto, peso, valor_extraido
+) -> None:
+    caso = crear(award_criteria=[_criterio(40)])
 
-    assert revisar(caso, leer=_respuestas("v", "abc", "60", "")) == 1
+    assert revisar(caso, leer=_respuestas(*respuestas)) == guardados
 
-    (hecho,) = leer_caso(caso).golden.hechos["award_criteria"]
-    assert (hecho.veredicto, hecho.hecho["weight_pct"]) == ("corregido", 60)
-
-
-def test_corregir_sin_cambiar_nada_no_cuenta_como_corregido(tmp_path: Path) -> None:
-    caso = _crear(tmp_path / "caso", {"award_criteria": [_criterio(40)]})
-
-    assert revisar(caso, leer=_respuestas("v", "", "", "c")) == 1
-
-    (hecho,) = leer_caso(caso).golden.hechos["award_criteria"]
-    assert (hecho.veredicto, hecho.valor_extraido) == ("correcto", None)
+    (hecho,) = _hechos(caso)
+    assert (hecho.veredicto, hecho.valor_extraido) == (veredicto, valor_extraido)
+    assert (hecho.hecho["weight_pct"], hecho.hecho["name"]) == (peso, "Precio")
 
 
-def test_una_familia_sin_campos_clave_no_ofrece_corregir(tmp_path: Path) -> None:
-    caso = _crear(tmp_path / "caso", {"technical_solvency": [_solvencia()]})
+def test_una_familia_sin_campos_clave_no_ofrece_corregir(crear) -> None:
+    caso = crear(technical_solvency=[_solvencia()])
 
     assert revisar(caso, leer=_respuestas("v", "c")) == 1
     assert _veredictos(caso, "technical_solvency") == ["correcto"]
 
 
-def test_eof_a_media_revision_deja_un_golden_valido(tmp_path: Path) -> None:
-    caso = _crear(tmp_path / "caso", {"award_criteria": [_criterio(60), _criterio(40, "Calidad")]})
-
-    assert revisar(caso, leer=_respuestas("c")) == 1
-
-    assert _veredictos(caso) == ["correcto", None]
-    assert sorted(p.name for p in caso.iterdir()) == ["golden.json", "paginas.jsonl"]
-
-
-def test_eof_a_media_correccion_no_deja_el_hecho_a_medias(tmp_path: Path) -> None:
-    caso = _crear(tmp_path / "caso", {"award_criteria": [_criterio(40)]})
-
-    assert revisar(caso, leer=_respuestas("v", "60")) == 0
-
-    (hecho,) = leer_caso(caso).golden.hechos["award_criteria"]
-    assert (hecho.veredicto, hecho.hecho["weight_pct"]) == (None, 40)
-
-
-def test_los_pendientes_pasan_al_golden_y_el_fichero_desaparece(tmp_path: Path) -> None:
-    caso = _crear(tmp_path / "caso", {"award_criteria": [_criterio(60)]}, veredicto="correcto")
+def test_los_pendientes_pasan_al_golden_y_el_fichero_desaparece(crear) -> None:
+    caso = crear(award_criteria=[_criterio(60)], veredicto="correcto")
     escribir_pendientes(
         caso, [("award_criteria", _criterio(40, "Calidad")), ("technical_solvency", _solvencia())]
     )
@@ -193,8 +158,8 @@ def test_los_pendientes_pasan_al_golden_y_el_fichero_desaparece(tmp_path: Path) 
     assert not (caso / "pendientes.json").exists()
 
 
-def test_un_pendiente_saltado_sigue_pendiente(tmp_path: Path) -> None:
-    caso = _crear(tmp_path / "caso", {}, veredicto="correcto")
+def test_un_pendiente_saltado_sigue_pendiente(crear) -> None:
+    caso = crear()
     escribir_pendientes(caso, [("award_criteria", _criterio(40, "Calidad"))])
 
     assert revisar(caso, leer=_respuestas("s")) == 0
@@ -203,34 +168,26 @@ def test_un_pendiente_saltado_sigue_pendiente(tmp_path: Path) -> None:
     assert _veredictos(caso) == []
 
 
-def test_anadir_rechaza_una_cita_que_no_esta_en_la_pagina(tmp_path: Path) -> None:
-    caso = _crear(tmp_path / "caso", {}, completo=True)
+def test_anadir_rechaza_una_cita_que_no_esta_en_la_pagina(crear) -> None:
+    caso = crear(completo=True)
+    cita = "calidad técnica se valorará con hasta 40 puntos"
+    inventada = "esta frase no aparece en ninguna página del pliego"
     respuestas = _respuestas(
-        "award_criteria",
-        "7",
-        "1",
-        "esta frase no aparece en ninguna página del pliego",
-        "calidad técnica se valorará con hasta 40 puntos",
-        "40",
-        "Calidad técnica",
-        "",
-        "",
+        "award_criteria", "7", "1", inventada, cita, "40", "Calidad técnica", "", ""
     )
 
     assert anadir(caso, leer=respuestas) == 1
 
-    (hecho,) = leer_caso(caso).golden.hechos["award_criteria"]
+    (hecho,) = _hechos(caso)
     assert hecho.veredicto == "añadido"
     assert (hecho.hecho["weight_pct"], hecho.hecho["name"]) == (40, "Calidad técnica")
     assert hecho.hecho["confidence"] == 1.0
     assert hecho.hecho["evidence"][0]["page_number"] == 1
-    assert hecho.hecho["description"] == "calidad técnica se valorará con hasta 40 puntos"
+    assert hecho.hecho["description"] == cita
 
 
-def test_anadir_se_niega_en_un_caso_parcial(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    caso = _crear(tmp_path / "caso", {}, completo=False)
+def test_anadir_se_niega_en_un_caso_parcial(crear, capsys: pytest.CaptureFixture[str]) -> None:
+    caso = crear(completo=False)
 
     assert anadir(caso, leer=_respuestas("award_criteria")) == 0
 
@@ -238,40 +195,28 @@ def test_anadir_se_niega_en_un_caso_parcial(
     assert "completo" in capsys.readouterr().err
 
 
-def _diez_casos(raiz: Path, *, completos: int, veredicto: str | None = "correcto") -> None:
-    for n in range(10):
+@pytest.mark.parametrize(
+    ("casos", "completos", "veredicto", "cumple"),
+    [
+        (10, 3, "correcto", True),
+        (9, 3, "correcto", False),
+        (10, 2, "correcto", False),
+        (10, 3, None, False),
+    ],
+    ids=["cumple", "nueve_casos", "dos_completos", "sin_revisar"],
+)
+def test_estado_exige_diez_casos_tres_completos_y_todo_revisado(
+    tmp_path: Path, casos: int, completos: int, veredicto: str | None, cumple: bool
+) -> None:
+    for n in range(casos):
         _crear(
-            raiz / f"caso-{n:02d}",
-            {"award_criteria": [_criterio(60)]},
+            tmp_path / f"caso-{n:02d}",
             completo=n < completos,
             veredicto=veredicto,
+            award_criteria=[_criterio(60)],
         )
 
-
-def test_estado_cumple_con_diez_casos_tres_completos_y_todo_revisado(tmp_path: Path) -> None:
-    _diez_casos(tmp_path, completos=3)
-
-    assert estado(tmp_path) is True
-
-
-def test_estado_es_falso_con_nueve_casos(tmp_path: Path) -> None:
-    for n in range(9):
-        _crear(
-            tmp_path / f"caso-{n}",
-            {"award_criteria": [_criterio(60)]},
-            completo=n < 3,
-            veredicto="correcto",
-        )
-
-    assert estado(tmp_path) is False
-
-
-def test_estado_es_falso_con_dos_completos_o_con_hechos_sin_revisar(tmp_path: Path) -> None:
-    _diez_casos(tmp_path / "pocos-completos", completos=2)
-    _diez_casos(tmp_path / "sin-revisar", completos=3, veredicto=None)
-
-    assert estado(tmp_path / "pocos-completos") is False
-    assert estado(tmp_path / "sin-revisar") is False
+    assert estado(tmp_path) is cumple
 
 
 @pytest.mark.parametrize(
@@ -293,32 +238,27 @@ def test_numero_es_entiende_como_se_escribe_un_importe_en_un_pliego(
     assert _numero_es(escrito) == esperado
 
 
-def _importe(importe: float | None) -> dict[str, Any]:
-    return {**_solvencia(), "amount_eur": importe}
-
-
 def test_un_importe_con_punto_de_miles_no_se_guarda_como_decimal(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    crear, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # «150.000» es ciento cincuenta mil. Leído como decimal dejaría en el
     # golden un «correcto» de 150 €, y la extracción buena saldría como error.
-    caso = _crear(tmp_path / "caso", {"economic_solvency": [_importe(100000.0)]})
+    caso = crear(economic_solvency=[_solvencia(amount_eur=100000.0)])
 
     assert revisar(caso, leer=_respuestas("v", "150.000")) == 1
 
-    (hecho,) = leer_caso(caso).golden.hechos["economic_solvency"]
+    (hecho,) = _hechos(caso, "economic_solvency")
     assert hecho.hecho["amount_eur"] == 150000.0
     assert hecho.valor_extraido == {"amount_eur": 100000.0}
     # Y se enseña lo que se ha entendido, para que un malentendido se vea.
     assert "150000" in capsys.readouterr().out
 
 
-def test_anadir_entiende_los_importes_y_el_guion_deja_un_campo_sin_valor(tmp_path: Path) -> None:
-    caso = _crear(tmp_path / "caso", {}, completo=True)
-    respuestas = _respuestas("lots", "7", "1", _CITA, "-", "1.250.000,50", "", "")
+def test_anadir_entiende_los_importes_y_el_guion_deja_un_campo_sin_valor(crear) -> None:
+    caso = crear(completo=True)
 
-    assert anadir(caso, leer=respuestas) == 1
+    assert anadir(caso, leer=_respuestas("lots", "7", "1", _CITA, "-", "1.250.000,50", "", "")) == 1
 
-    (hecho,) = leer_caso(caso).golden.hechos["lots"]
+    (hecho,) = _hechos(caso, "lots")
     assert hecho.hecho["lot_number"] is None
     assert hecho.hecho["amount_eur"] == 1250000.5

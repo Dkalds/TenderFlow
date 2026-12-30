@@ -1,16 +1,13 @@
-"""Tests de la fórmula del score, dimensión a dimensión (unit, sin BD).
+"""La fórmula del score, dimensión a dimensión (unit, sin BD).
 
-``test_analytics_scoring.py`` cubre el servicio —modos del endpoint, universo,
-señales— pero las constantes que deciden el número no estaban fijadas por
-nada: ningún test tocaba la dimensión importe, los cinco tramos de plazo, los
-cortes de banda ni la penalización de −15, que es la mayor del sistema.
-
-Aquí se construye el ``_ScoringContext`` a mano y se llama a ``_score_row``
-directamente: cada caso fija un valor concreto, de modo que cambiar un umbral
-obliga a cambiar el test que lo declara.
+Cada caso fija un valor concreto llamando a ``_score_row`` con el contexto a mano: cambiar
+un umbral obliga a cambiar el test que lo declara. El servicio está en
+``test_analytics_scoring.py``.
 """
 
 from __future__ import annotations
+
+from typing import Any
 
 import pandas as pd
 import pytest
@@ -24,41 +21,25 @@ from services.analytics.scoring import (
 from services.analytics.scoring_signals import CompetenciaStats, MargenStats
 
 _AHORA = pd.Timestamp("2026-08-12T00:00:00Z")
-
-# Pesos planos: cada dimensión vale 100 para poder leer su aportación directa
-# en el desglose sin despejar la suma ponderada.
-_SOLO = {"importe": 0, "plazo": 0, "competencia": 0, "margen": 0}
+_CEROS = {"importe": 0, "plazo": 0, "competencia": 0, "margen": 0}
+_PESOS = {"importe": 25, "plazo": 15, "competencia": 25, "margen": 20, "afinidad": 15}
 
 
-def _ctx(
-    *,
-    weights: dict[str, int] | None = None,
-    p10: float = 10_000.0,
-    p90: float = 100_000.0,
-    competencia: CompetenciaStats | None = None,
-    margen: MargenStats | None = None,
-    importe_min: float | None = None,
-    importe_max: float | None = None,
-    tech_signal: dict[str, float] | None = None,
-) -> _ScoringContext:
-    return _ScoringContext(
-        imp_p10=p10,
-        imp_p90=p90,
-        weights=weights if weights is not None else dict(_SOLO),
-        keywords=[],
-        affinity_scores={},
-        affinity_method="unavailable",
-        competencia_stats=competencia if competencia is not None else CompetenciaStats(),
-        margen_stats=margen if margen is not None else MargenStats(),
-        percentiles_fuente="universo_vivo",
-        tech_signal=tech_signal,
-        importe_min=importe_min,
-        importe_max=importe_max,
-        now=_AHORA,
-    )
-
-
-def _row(**kwargs) -> pd.Series:
+def _puntuar(solo: str | None = None, *, ctx: dict[str, Any] | None = None, **fila: Any) -> Any:
+    """Puntúa una fila. ``solo`` pesa 100, para leer su aportación directa en el desglose."""
+    contexto: dict[str, Any] = {
+        "imp_p10": 10_000.0,
+        "imp_p90": 100_000.0,
+        "weights": {**_CEROS, **({solo: 100} if solo else {})},
+        "keywords": [],
+        "affinity_scores": {},
+        "affinity_method": "unavailable",
+        "competencia_stats": CompetenciaStats(),
+        "margen_stats": MargenStats(),
+        "percentiles_fuente": "universo_vivo",
+        "tech_signal": None,
+        "now": _AHORA,
+    }
     base = {
         "id_externo": "L1",
         "titulo": "Contrato de prueba",
@@ -66,61 +47,32 @@ def _row(**kwargs) -> pd.Series:
         "cpv": "72000000",
         "fecha_limite_dt": _AHORA + pd.Timedelta(days=30),
     }
-    base.update(kwargs)
-    return pd.Series(base)
+    return _score_row(pd.Series({**base, **fila}), _ScoringContext(**{**contexto, **(ctx or {})}))
 
 
-# ---------------------------------------------------------------------------
-# Dimensión importe
-# ---------------------------------------------------------------------------
-
-
-def test_importe_por_debajo_del_p10_no_puntua():
-    ctx = _ctx(weights={**_SOLO, "importe": 100})
-    _, _, flags, desglose, _ = _score_row(_row(importe=500.0), ctx)
-
-    assert desglose["importe"] == 0.0
-    assert "sin_importe" not in flags
-
-
-def test_importe_por_encima_del_p90_puntua_el_maximo_sin_pasarse():
-    """El clamp superior evita que un contrato gigante desborde la dimensión."""
-    ctx = _ctx(weights={**_SOLO, "importe": 100})
-    _, _, _, desglose, _ = _score_row(_row(importe=50_000_000.0), ctx)
-
-    assert desglose["importe"] == 100.0
-
-
-def test_importe_interpola_linealmente_entre_percentiles():
-    ctx = _ctx(weights={**_SOLO, "importe": 100}, p10=0.0, p90=100_000.0)
-    _, _, _, desglose, _ = _score_row(_row(importe=25_000.0), ctx)
-
-    assert desglose["importe"] == pytest.approx(25.0)
-
-
-def test_importe_sin_rango_util_queda_neutral_y_sin_flag():
-    """P90 == P10 no es un dato ausente: el universo no discrimina por importe."""
-    ctx = _ctx(weights={**_SOLO, "importe": 100}, p10=50_000.0, p90=50_000.0)
-    _, _, flags, desglose, _ = _score_row(_row(importe=50_000.0), ctx)
-
-    assert desglose["importe"] == 50.0
-    # El importe está: el hueco es del universo, no de la fila.
-    assert "sin_importe" not in flags
-
-
-@pytest.mark.parametrize("importe", [None, 0.0, -1_000.0])
-def test_importe_ausente_es_neutral_pero_deja_rastro(importe):
-    """Un 0 es «no informado», no un contrato gratis."""
-    ctx = _ctx(weights={**_SOLO, "importe": 100})
-    _, _, flags, desglose, _ = _score_row(_row(importe=importe), ctx)
-
-    assert desglose["importe"] == 50.0
-    assert "sin_importe" in flags
-
-
-# ---------------------------------------------------------------------------
-# Dimensión plazo
-# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("importe", "percentiles", "esperado", "sin_importe"),
+    [
+        pytest.param(500.0, {}, 0.0, False, id="bajo_p10"),
+        # El clamp evita que un contrato gigante desborde la dimensión.
+        pytest.param(50_000_000.0, {}, 100.0, False, id="sobre_p90"),
+        pytest.param(25_000.0, {"imp_p10": 0.0}, 25.0, False, id="interpola"),
+        # P90 == P10: el hueco es del universo, no de la fila.
+        pytest.param(
+            50_000.0, {"imp_p10": 50_000.0, "imp_p90": 50_000.0}, 50.0, False, id="sin_rango_util"
+        ),
+        # Un 0 es «no informado», no un contrato gratis.
+        pytest.param(None, {}, 50.0, True, id="ausente"),
+        pytest.param(0.0, {}, 50.0, True, id="cero"),
+        pytest.param(-1_000.0, {}, 50.0, True, id="negativo"),
+    ],
+)
+def test_importe(
+    importe: float | None, percentiles: dict[str, float], esperado: float, sin_importe: bool
+) -> None:
+    fila = _puntuar("importe", ctx=percentiles, importe=importe)
+    assert fila.desglose["importe"] == pytest.approx(esperado)
+    assert ("sin_importe" in fila.flags) is sin_importe
 
 
 @pytest.mark.parametrize(
@@ -136,25 +88,15 @@ def test_importe_ausente_es_neutral_pero_deja_rastro(importe):
         (181, 30.0),
     ],
 )
-def test_plazo_escalones(dias: int, esperado: float):
-    ctx = _ctx(weights={**_SOLO, "plazo": 100})
-    row = _row(fecha_limite_dt=_AHORA + pd.Timedelta(days=dias))
-    _, _, _, desglose, _ = _score_row(row, ctx)
-
-    assert desglose["plazo"] == esperado
+def test_plazo_escalones(dias: int, esperado: float) -> None:
+    fila = _puntuar("plazo", fecha_limite_dt=_AHORA + pd.Timedelta(days=dias))
+    assert fila.desglose["plazo"] == esperado
 
 
-def test_plazo_ausente_es_neutral_con_flag():
-    ctx = _ctx(weights={**_SOLO, "plazo": 100})
-    _, _, flags, desglose, _ = _score_row(_row(fecha_limite_dt=pd.NaT), ctx)
-
-    assert desglose["plazo"] == 50.0
-    assert "sin_plazo" in flags
-
-
-# ---------------------------------------------------------------------------
-# Bandas
-# ---------------------------------------------------------------------------
+def test_plazo_ausente_es_neutral_con_flag() -> None:
+    fila = _puntuar("plazo", fecha_limite_dt=pd.NaT)
+    assert fila.desglose["plazo"] == 50.0
+    assert "sin_plazo" in fila.flags
 
 
 @pytest.mark.parametrize(
@@ -170,132 +112,70 @@ def test_plazo_ausente_es_neutral_con_flag():
         (100, "Caliente"),
     ],
 )
-def test_cortes_de_banda(score: int, banda: str):
+def test_cortes_de_banda(score: int, banda: str) -> None:
     assert _band(score) == banda
 
 
-# ---------------------------------------------------------------------------
-# Riesgo
-# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("rango", "importe", "riesgo", "fuera"),
+    [
+        pytest.param({"importe_min": 100_000.0}, 5_000.0, -15.0, True, id="bajo_el_minimo"),
+        pytest.param({"importe_max": 100_000.0}, 900_000.0, -15.0, True, id="sobre_el_maximo"),
+        pytest.param(
+            {"importe_min": 10_000.0, "importe_max": 100_000.0}, 50_000.0, 0.0, False, id="dentro"
+        ),
+        # Lo que no se puede evaluar no penaliza: el -5 es solo de sin_importe.
+        pytest.param({"importe_min": 10_000.0}, None, -5.0, False, id="ausente"),
+        pytest.param({"importe_min": 10_000.0}, 0.0, -5.0, False, id="cero"),
+        pytest.param({"importe_min": 10_000.0}, -1_000.0, -5.0, False, id="negativo"),
+    ],
+)
+def test_salirse_del_rango_del_perfil_penaliza(
+    rango: dict[str, float], importe: float | None, riesgo: float, fuera: bool
+) -> None:
+    fila = _puntuar(ctx=rango, importe=importe)
+    assert fila.desglose["riesgo"] == riesgo
+    assert ("fuera_de_rango" in fila.flags) is fuera
 
 
-def test_importe_por_debajo_del_minimo_del_perfil_penaliza_quince_puntos():
-    """La penalización más grande del sistema: fuera del rango que el usuario puja."""
-    ctx = _ctx(weights={**_SOLO, "importe": 100}, importe_min=100_000.0)
-    _, _, flags, desglose, _ = _score_row(_row(importe=5_000.0), ctx)
-
-    assert desglose["riesgo"] == -15.0
-    assert "fuera_de_rango" in flags
+def test_las_penalizaciones_se_acumulan() -> None:
+    fila = _puntuar(importe=None, titulo="", fecha_limite_dt=pd.NaT)
+    assert set(fila.flags) >= {"sin_importe", "sin_titulo", "sin_plazo"}
+    assert fila.desglose["riesgo"] == -10.0
 
 
-def test_importe_por_encima_del_maximo_del_perfil_penaliza_igual():
-    ctx = _ctx(weights={**_SOLO, "importe": 100}, importe_max=100_000.0)
-    _, _, flags, desglose, _ = _score_row(_row(importe=900_000.0), ctx)
-
-    assert desglose["riesgo"] == -15.0
-    assert "fuera_de_rango" in flags
+def test_el_score_nunca_baja_de_cero() -> None:
+    fila = _puntuar(ctx={"importe_max": 1.0}, importe=900_000.0, titulo="", fecha_limite_dt=pd.NaT)
+    assert (fila.score, fila.band) == (0, "Descarte")
 
 
-def test_importe_dentro_del_rango_no_penaliza():
-    ctx = _ctx(importe_min=10_000.0, importe_max=100_000.0)
-    _, _, flags, desglose, _ = _score_row(_row(importe=50_000.0), ctx)
-
-    assert desglose["riesgo"] == 0.0
-    assert "fuera_de_rango" not in flags
-
-
-@pytest.mark.parametrize("importe", [None, 0.0, -1_000.0])
-def test_sin_importe_no_se_juzga_fuera_de_rango(importe):
-    """No se puede penalizar por salirse de un rango que no se puede evaluar."""
-    ctx = _ctx(importe_min=10_000.0)
-    _, _, flags, desglose, _ = _score_row(_row(importe=importe), ctx)
-
-    assert "fuera_de_rango" not in flags
-    assert desglose["riesgo"] == -5.0  # solo sin_importe
+@pytest.mark.parametrize(
+    ("senal", "esperado", "flag"),
+    [
+        pytest.param({"L1": 0.9}, 90.0, False, id="escala_con_la_evidencia"),
+        pytest.param({"L1": 4.2}, 100.0, False, id="se_clampa_a_uno"),
+        pytest.param({}, 50.0, True, id="sin_evidencia_neutral_con_flag"),
+        # None es una avería del sistema: no se culpa a la fila.
+        pytest.param(None, 50.0, False, id="consulta_caida"),
+    ],
+)
+def test_senal_tecnica(senal: dict[str, float] | None, esperado: float, flag: bool) -> None:
+    fila = _puntuar("senal_tecnica", ctx={"tech_signal": senal})
+    assert fila.desglose["senal_tecnica"] == pytest.approx(esperado)
+    assert ("sin_senal_tecnica" in fila.flags) is flag
 
 
-def test_las_penalizaciones_se_acumulan():
-    ctx = _ctx()
-    row = _row(importe=None, titulo="", fecha_limite_dt=pd.NaT)
-    _, _, flags, desglose, _ = _score_row(row, ctx)
-
-    assert set(flags) >= {"sin_importe", "sin_titulo", "sin_plazo"}
-    assert desglose["riesgo"] == -10.0
-
-
-def test_el_score_nunca_baja_de_cero():
-    """Con todo en contra, el clamp inferior evita scores negativos."""
-    ctx = _ctx(weights={**_SOLO}, importe_max=1.0)
-    row = _row(importe=900_000.0, titulo="", fecha_limite_dt=pd.NaT)
-    score, band, _, _, _ = _score_row(row, ctx)
-
-    assert score == 0
-    assert band == "Descarte"
-
-
-# ---------------------------------------------------------------------------
-# Dimensión señal técnica
-# ---------------------------------------------------------------------------
-
-
-def test_la_senal_tecnica_escala_con_la_fuerza_de_la_evidencia():
-    """Una licitación con la tecnología confirmada en el pliego puntúa más."""
-    ctx = _ctx(weights={**_SOLO, "senal_tecnica": 100}, tech_signal={"L1": 0.9})
-    _, _, flags, desglose, _ = _score_row(_row(), ctx)
-
-    assert desglose["senal_tecnica"] == pytest.approx(90.0)
-    assert "sin_senal_tecnica" not in flags
-
-
-def test_la_senal_tecnica_se_clampa_a_uno():
-    """Un score fuera de rango en la tabla no puede desbordar la dimensión."""
-    ctx = _ctx(weights={**_SOLO, "senal_tecnica": 100}, tech_signal={"L1": 4.2})
-    _, _, _, desglose, _ = _score_row(_row(), ctx)
-
-    assert desglose["senal_tecnica"] == 100.0
-
-
-def test_sin_evidencia_la_senal_tecnica_es_neutral_con_flag():
-    """Política de la casa: un hueco de cobertura propia no penaliza, se señala."""
-    ctx = _ctx(weights={**_SOLO, "senal_tecnica": 100}, tech_signal={})
-    _, _, flags, desglose, _ = _score_row(_row(), ctx)
-
-    assert desglose["senal_tecnica"] == 50.0
-    assert "sin_senal_tecnica" in flags
-
-
-def test_si_la_consulta_de_senal_falla_no_se_culpa_a_la_fila():
-    """Contexto None = avería del sistema: neutral, y sin flag que apunte a la fila."""
-    ctx = _ctx(weights={**_SOLO, "senal_tecnica": 100}, tech_signal=None)
-    _, _, flags, desglose, _ = _score_row(_row(), ctx)
-
-    assert desglose["senal_tecnica"] == 50.0
-    assert "sin_senal_tecnica" not in flags
-
-
-def test_un_perfil_sin_la_dimension_no_ve_una_barra_muerta():
+def test_un_perfil_sin_la_dimension_no_ve_una_barra_muerta() -> None:
     """Perfil anterior a la dimensión: la clave se omite, no sale en cero."""
-    ctx = _ctx(weights=dict(_SOLO), tech_signal={"L1": 0.9})
-    _, _, _, desglose, _ = _score_row(_row(), ctx)
-
-    assert "senal_tecnica" not in desglose
+    assert "senal_tecnica" not in _puntuar(ctx={"tech_signal": {"L1": 0.9}}).desglose
 
 
-# ---------------------------------------------------------------------------
-# Redistribución de pesos
-# ---------------------------------------------------------------------------
+def test_pesos_con_keywords_se_dejan_intactos() -> None:
+    assert _effective_weights(_PESOS, ["sap"]) == _PESOS
 
 
-def test_pesos_con_keywords_se_dejan_intactos():
-    pesos = {"importe": 25, "plazo": 15, "competencia": 25, "margen": 20, "afinidad": 15}
-
-    assert _effective_weights(pesos, ["sap"]) == pesos
-
-
-def test_la_afinidad_sin_portfolio_se_reparte_y_conserva_la_suma():
-    pesos = {"importe": 25, "plazo": 15, "competencia": 25, "margen": 20, "afinidad": 15}
-
-    eff = _effective_weights(pesos, [])
+def test_la_afinidad_sin_portfolio_se_reparte_y_conserva_la_suma() -> None:
+    eff = _effective_weights(_PESOS, [])
 
     assert "afinidad" not in eff
     assert sum(eff.values()) == 100
@@ -303,38 +183,30 @@ def test_la_afinidad_sin_portfolio_se_reparte_y_conserva_la_suma():
     assert eff["importe"] >= eff["margen"] >= eff["plazo"]
 
 
-def test_el_residuo_del_redondeo_cae_en_la_dimension_mayor():
-    """Donde menos distorsiona en términos relativos (y donde dice el docstring)."""
+def test_el_residuo_del_redondeo_cae_en_la_dimension_mayor() -> None:
+    """Donde menos distorsiona en términos relativos."""
+    plazo, competencia = 17 + round(30 * 17 / 70), 3 + round(30 * 3 / 70)
     pesos = {"importe": 50, "plazo": 17, "competencia": 3, "afinidad": 30}
 
-    eff = _effective_weights(pesos, [])
-
-    assert sum(eff.values()) == 100
-    # plazo y competencia reciben su parte proporcional redondeada...
-    assert eff["competencia"] == 3 + round(30 * 3 / 70)
-    assert eff["plazo"] == 17 + round(30 * 17 / 70)
-    # ...e importe absorbe lo que falte para cuadrar.
-    assert eff["importe"] == 100 - eff["competencia"] - eff["plazo"]
+    assert _effective_weights(pesos, []) == {
+        "importe": 100 - plazo - competencia,
+        "plazo": plazo,
+        "competencia": competencia,
+    }
 
 
-def test_la_redistribucion_conserva_una_suma_distinta_de_cien():
-    """La función es pura: no reescala a 100 lo que no venía en 100."""
-    pesos = {"importe": 30, "plazo": 10, "afinidad": 10}
-
-    eff = _effective_weights(pesos, [])
-
+def test_la_redistribucion_conserva_una_suma_distinta_de_cien() -> None:
+    eff = _effective_weights({"importe": 30, "plazo": 10, "afinidad": 10}, [])
     assert sum(eff.values()) == 50
 
 
-def test_la_redistribucion_es_determinista_con_empates():
-    pesos = {"importe": 20, "plazo": 20, "competencia": 20, "margen": 20, "afinidad": 20}
+def test_la_redistribucion_es_determinista_con_empates() -> None:
+    pesos = dict.fromkeys(_PESOS, 20)
+    eff = _effective_weights(pesos, [])
 
-    primero = _effective_weights(pesos, [])
-    segundo = _effective_weights(dict(reversed(list(pesos.items()))), [])
-
-    assert primero == segundo
-    assert sum(primero.values()) == 100
+    assert eff == _effective_weights(dict(reversed(pesos.items())), [])
+    assert sum(eff.values()) == 100
 
 
-def test_un_perfil_de_solo_afinidad_no_deja_pesos_inventados():
+def test_un_perfil_de_solo_afinidad_no_deja_pesos_inventados() -> None:
     assert _effective_weights({"afinidad": 100}, []) == {}

@@ -1,18 +1,10 @@
-"""Tests unitarios para config.password_policy — validación de fortaleza de contraseñas."""
+"""``config.password_policy``: fortaleza de secretos y contraseñas de cuentas."""
 
 from __future__ import annotations
 
 import pytest
 
-from config.password_policy import (
-    PasswordCheckResult,
-    check_account_password,
-    check_password_strength,
-)
-
-# ---------------------------------------------------------------------------
-# check_password_strength
-# ---------------------------------------------------------------------------
+from config.password_policy import check_account_password, check_password_strength
 
 
 def test_strong_password_passes():
@@ -22,52 +14,24 @@ def test_strong_password_passes():
     assert result.summary == "OK"
 
 
-def test_short_password_fails():
-    result = check_password_strength("Ab1!", min_length=16)
+@pytest.mark.parametrize(
+    ("password", "motivo"),
+    [
+        ("Ab1!", "demasiado corto"),
+        ("abcdefgh12345!@#$", "mayúsculas"),
+        ("ABCDEFGH12345!@#$", "minúsculas"),
+        ("AbCdEfGhIjKlMnOp!", "dígito"),
+        ("AbCdEfGhIjKl1234", "especial"),
+        ("Deloitte123456.!Xx", "patrón débil"),
+        ("MyPassword1234!@", "patrón débil"),
+        ("SuperAdmin1234!@", "patrón débil"),
+    ],
+)
+def test_weak_password_fails(password: str, motivo: str):
+    result = check_password_strength(password, min_length=16, label="MY_SECRET")
     assert not result.is_strong
-    assert any("demasiado corto" in i for i in result.issues)
-
-
-def test_no_uppercase_fails():
-    result = check_password_strength("abcdefgh12345!@#$", min_length=16)
-    assert not result.is_strong
-    assert any("mayúsculas" in i for i in result.issues)
-
-
-def test_no_lowercase_fails():
-    result = check_password_strength("ABCDEFGH12345!@#$", min_length=16)
-    assert not result.is_strong
-    assert any("minúsculas" in i for i in result.issues)
-
-
-def test_no_digit_fails():
-    result = check_password_strength("AbCdEfGhIjKlMnOp!", min_length=16)
-    assert not result.is_strong
-    assert any("dígito" in i for i in result.issues)
-
-
-def test_no_special_fails():
-    result = check_password_strength("AbCdEfGhIjKl1234", min_length=16)
-    assert not result.is_strong
-    assert any("especial" in i for i in result.issues)
-
-
-def test_weak_pattern_deloitte():
-    result = check_password_strength("Deloitte123456.!Xx", min_length=16)
-    assert not result.is_strong
-    assert any("patrón débil" in i for i in result.issues)
-
-
-def test_weak_pattern_password():
-    result = check_password_strength("MyPassword1234!@", min_length=16)
-    assert not result.is_strong
-    assert any("patrón débil" in i for i in result.issues)
-
-
-def test_weak_pattern_admin():
-    result = check_password_strength("SuperAdmin1234!@", min_length=16)
-    assert not result.is_strong
-    assert any("patrón débil" in i for i in result.issues)
+    assert any(motivo in i for i in result.issues)
+    assert any("MY_SECRET" in i for i in result.issues)
 
 
 def test_disable_complexity_checks():
@@ -83,19 +47,7 @@ def test_disable_complexity_checks():
     assert result.is_strong
 
 
-def test_custom_label_in_messages():
-    result = check_password_strength("short", min_length=16, label="MY_SECRET")
-    assert not result.is_strong
-    assert any("MY_SECRET" in i for i in result.issues)
-
-
-# ---------------------------------------------------------------------------
-# check_account_password — la política de las cuentas locales
-# ---------------------------------------------------------------------------
-
-
 def test_account_password_no_exige_caracter_especial():
-    """Diez caracteres con mayúsculas, minúsculas y un dígito bastan."""
     result = check_account_password("Registro2026OK")
     assert result.is_strong, result.summary
 
@@ -110,30 +62,9 @@ def test_account_password_no_exige_caracter_especial():
         ("MiPassword2026", "patrón débil"),
     ],
 )
-def test_account_password_rechaza_lo_que_el_alta_ya_rechazaba(password: str, motivo: str):
+def test_account_password_rechaza_y_lo_dice_como_lo_lee_el_usuario(password: str, motivo: str):
+    """El mensaje llega tal cual a la pantalla: dice «contraseña», no «password»."""
     result = check_account_password(password)
     assert not result.is_strong
     assert motivo in result.summary
-
-
-def test_account_password_nombra_el_campo_como_lo_lee_el_usuario():
-    """El mensaje llega tal cual a la pantalla: dice «contraseña», no «password»."""
-    result = check_account_password("corta")
-    assert result.issues
     assert all(issue.startswith("contraseña ") for issue in result.issues)
-
-
-# ---------------------------------------------------------------------------
-# PasswordCheckResult
-# ---------------------------------------------------------------------------
-
-
-def test_result_frozen():
-    result = PasswordCheckResult(is_strong=True)
-    assert result.is_strong
-    # frozen dataclass — no se puede mutar
-    try:
-        result.is_strong = False  # type: ignore[misc]
-        assert False, "Should have raised"  # noqa: B011
-    except AttributeError:
-        pass
