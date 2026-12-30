@@ -30,6 +30,7 @@ const INSUFICIENTE = {
   minimo_triaje_por_lado: 10,
   n_abiertas: 3,
   n_descartadas: 2,
+  n_retiradas: 1,
   organization_id: 7,
   origen_pesos_actuales: "global",
   pesos_actuales: {},
@@ -69,6 +70,7 @@ describe("pesos propuestos en /mi-perfil", () => {
     expect(texto).toHaveTextContent(/20\s*cierres con desglose sellado \(llevas 7\)/);
     expect(texto).toHaveTextContent(/10\s*oportunidades abiertas y 10 señales descartadas/);
     expect(texto).toHaveTextContent(/\(llevas 3 y\s*2\)/);
+    expect(texto).toHaveTextContent(/oportunidades retiradas por no encajar.*\(llevas 1\)/);
     expect(screen.queryByRole("button", { name: /Aplicar la propuesta/ })).not.toBeInTheDocument();
   });
 
@@ -83,10 +85,12 @@ describe("pesos propuestos en /mi-perfil", () => {
   });
 
   it("con pocos cierres la propuesta del triaje rotula abiertas y descartadas", async () => {
-    renderCard({ ...PROPUESTA, fuente: "triaje", n_cierres: 5, n_abiertas: 14, n_descartadas: 11 });
+    renderCard({ ...PROPUESTA, fuente: "triaje", n_cierres: 5, n_abiertas: 14, n_descartadas: 11, n_retiradas: 3 });
 
     expect(
-      await screen.findByText(/tu triaje: 14 oportunidades abiertas y 11 señales descartadas/),
+      await screen.findByText(
+        /tu triaje: 14 oportunidades abiertas y 11 señales descartadas \(3 son oportunidades retiradas por no encajar/,
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText(/Media en abiertas 71 · en descartadas 52 \(diferencia 19\)/)).toBeInTheDocument();
     expect(screen.queryByText(/ganadas/)).not.toBeInTheDocument();

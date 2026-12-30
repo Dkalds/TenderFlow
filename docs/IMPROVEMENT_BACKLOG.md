@@ -157,13 +157,13 @@ _Sin ítems abiertos._
 - **Historial:** `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
 
 ### [P1] Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes
-- **Estado actual (2026-11-08):** `propietario` — Código cerrado. El propietario rota la contraseña del rol dueño y crea `DATABASE_ADMIN_URL`, ejecuta `setup_pg_roles.sql` y pasa la API a `tenderflow_app`, comprueba `v52_rls_lockdown` y revoca Turso (token y secrets).
+- **Estado actual (2026-12-30):** `propietario` — `migrate.yml` crea y mantiene `tenderflow_app`, sin permiso de entrada. El propietario sigue los 12 pasos de la Parte 1 del runbook: lo activa con contraseña, crea `DATABASE_ADMIN_URL`, pasa `DATABASE_URL` de GitHub y Render a ese rol y rota la contraseña del rol dueño; además comprueba `v52_rls_lockdown` y revoca Turso (token y secrets).
 - **Área:** docs/runbooks, GitHub Settings, Supabase Dashboard
 - **Problema:** mientras el runtime use el rol dueño, que bypassa la RLS, una credencial filtrada da acceso total a la base. Lo que falta pide credenciales que un agente no tiene (AGENTS.md §6).
 - **Acceptance criteria (todas acciones del usuario — checklist ejecutable en el runbook):**
   - Password del rol dueño rotada; `DATABASE_URL` reconstruida con `sslmode=verify-full`.
   - `DATABASE_ADMIN_URL` (rol dueño, solo para alembic) guardada como secret aparte.
-  - `scripts/setup_pg_roles.sql` ejecutado contra Supabase; `DATABASE_URL` de runtime apuntando al rol `tenderflow_app`; verificado que puede DML pero no DDL.
+  - `DATABASE_URL` de runtime apuntando al rol `tenderflow_app`; verificado que puede DML pero no DDL.
   - Confirmado (`psql`) que `v52_rls_lockdown` está aplicada y `has_table_privilege('anon',…)` es false.
   - Turso ya salió del código y de los workflows (ADR-020): falta revocar su token en el dashboard y borrar los GH Secrets `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN`.
 - **Files de partida:** [docs/runbooks/persistence-tripwires.md](runbooks/persistence-tripwires.md) (Partes 1 y 2: el cutover y sus controles), [docs/SECURITY.md](SECURITY.md) (rotación de la password, `verify-full` y Data API), [scripts/setup_pg_roles.sql](../scripts/setup_pg_roles.sql)
@@ -235,7 +235,7 @@ _Sin ítems abiertos._
   - `_TEMPERATURE` de `llm/providers/anthropic_provider.py` está definida y no se envía (OpenAI y NIM sí mandan 0,2).
   - OK para borrar la tabla `mat_top_empresas_ccaa`: v58 la borró, pero seguía en producción con 179 filas del 2026-07-27 y sin código que la use.
 - **Notas de código abiertas:**
-  - `get_weights_proposal` (`services/pursuits_pesos.py`) propone pesos con 20 cierres aunque todos sean ganados o todos perdidos, contra una media de 0; la rama de triaje sí exige un mínimo por lado.
+  - Mi perfil y el error de aplicar los pesos no explican el mínimo de 5 cierres por lado (`PESOS_MINIMO_CIERRES_POR_LADO`): con 25 perdidas y ninguna ganada dicen «hacen falta 20 cierres (llevas 25)».
   - `hybrid_search` (`services/investigador/search_engine.py`) devuelve `[]` con `log.debug` si falla al codificar o al consultar, y la búsqueda lo presenta como `sin_aporte`, no como `error`.
   - `services/ml/baja_model.py` escribe `granularidad` en los metadatos y nadie la lee.
   - La cabecera `Link` de `api/identidad.py` lleva el id sin codificar, y el `DISTINCT ON` de `vencimientos_entrando` (`db/repositories/cuentas.py`) no fija qué `fecha_fin` gana. Sospecha sin confirmar: que `services/contract_events.py` escriba su cursor fuera de la transacción del lote cause algún problema.

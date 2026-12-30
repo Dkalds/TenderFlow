@@ -81,13 +81,14 @@ def redactar(needs: Mapping[str, Any]) -> tuple[str, str]:
             "Entrega: falló la migración",
             "La API sigue en la versión anterior. Mirá en el run si fue el ensayo en una copia "
             "(entonces producción no cambió), la espera de un hueco entre pasadas, `alembic "
-            "upgrade` o los permisos del MCP. Para reintentar: «Re-run failed jobs» en el run.",
+            "upgrade` o los permisos de los roles. Para reintentar: «Re-run failed jobs» en el "
+            "run.",
         )
     if output("desplegar", "api_verificada") == "true" and resultado("desplegar") == "success":
         return (
             "Entrega hecha, pero falló un paso en la base de datos",
             "La API sirve la versión nueva y no queda ninguna migración pendiente. Mirá en el job "
-            "«Migrar» qué falló; si fueron los permisos del MCP: `gh workflow run migrate.yml "
+            "«Migrar» qué falló; si fueron los permisos de un rol: `gh workflow run migrate.yml "
             "-f mode=grants-mcp`.",
         )
     if output("volver", "retirada") == "true":
