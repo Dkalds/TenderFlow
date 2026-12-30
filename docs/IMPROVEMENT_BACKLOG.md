@@ -69,6 +69,7 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 - Aprobar la fase 2 de la [RFC de retirada de la campana antigua](rfc/2026-10-23-rfc-retirada-campana-antigua-y-stream.md) (propone el 2027-02-01). Y aprobar o rechazar como clase el [RFC del borrado de lo retirado](rfc/2026-12-30-rfc-borrar-lo-retirado.md): tablas y columnas que llevan 30 días renombradas a `retirada_…`. Sin él, cada borrado pide tu OK.
 - Casillas de `docs/legal/`, incluido si el registro de tratamientos recoge la memoria de la organización — [Memoria de la organización: ponerla en producción, decidir sus topes y medir sus citas](#p2-memoria-de-la-organización-ponerla-en-producción-decidir-sus-topes-y-medir-sus-citas). Y anotar en él que la frase escrita en el Investigador llega al proveedor de IA (hoy solo consta la de `/ask`), antes de encender la flag `investigador_preguntas`; las otras tres condiciones: `python scripts/medir_adscripcion.py` da 95 % con cadena en PLACSP y PSCP, `make eval-investigador ARGS="--pasadas 3"` sale con 0 (gasta IA) y la pantalla ya usa el endpoint ([spec](superpowers/specs/2026-12-30-investigador-preguntas-design.md) §7).
 - Preguntar a las 2 organizaciones que retiran oportunidades (la 21, 16 de sus 22, y la 10, su única) por qué lo hacen: 17 de 27 el 2026-12-01.
+- Escribir a la Plataforma de Contratación por los dos parones de su sindicación — [Encender las fuentes nuevas](#p2-encender-las-fuentes-nuevas-contratos-menores-plataformas-agregadas-y-tacrc-completo)
 
 ## Sueltas: las hace una sesión
 
@@ -389,14 +390,20 @@ _Sin ítems abiertos._
 ---
 
 ### [P2] Encender las fuentes nuevas: contratos menores, plataformas agregadas y TACRC completo
-- **Estado actual (2026-12-30):** `mixto` — Agregadas está encendida desde el 2026-11-04 y `tacrc` en `success` (última el 2026-12-29, 19 leídas). Las consultas preliminares se encienden al desplegar el cambio del 2026-12-30, que pone su URL por defecto. Siguen apagados los contratos menores. Medir: la primera pasada de consultas. Propietario, sin que frene nada: para los menores, decidir sobre las personas físicas y ejecutar `make medir-solape`; y si se consulta el buscador de PLACSP.
+- **Estado actual (2026-12-30):** `mixto` — Agregadas está encendida desde el 2026-11-04 y `tacrc` en `success` (última el 2026-12-29, 19 leídas). Las consultas preliminares se encienden al desplegar el cambio del 2026-12-30, que pone su URL por defecto. Siguen apagados los contratos menores. Medir: la primera pasada de consultas. Propietario, sin que frene nada: para los menores, decidir sobre las personas físicas y ejecutar `make medir-solape`; y escribir a la Plataforma por los parones de PLACSP.
 - **Área:** scraper/connectors/{placsp_menores,placsp_consultas,placsp_agregadas,tacrc}.py, [runbooks/fuentes-opcionales.md](runbooks/fuentes-opcionales.md) (cómo se encienden y se comprueban)
 - **Problema:** los conectores están escritos y verificados contra las fuentes reales, pero sin su variable no leen nada: el 2026-12-01 no había ninguna fila `CPM` de PLACSP y `placsp_menores` seguía `disabled`.
 - **Lo que queda del propietario:**
-  - **Buscador del portal de PLACSP:** decidir si se consulta; no es un feed y pide revisar antes sus condiciones de uso. PLACSP publica a rachas: medido el 2026-12-25, tres huecos de más de una semana sin altas en un mes, y 62 de las 451 que llegaron el 12-dic ya habían vencido o cerraban en 7 días o menos. No hay otra vía de sindicación: los dos hosts oficiales sirven el mismo fichero y los ZIP de respaldo no trajeron ninguna alta.
+  - **Parones de PLACSP:** escribir a la Plataforma con la medición de abajo y, si se quiere una segunda vía, probar antes un aviso oficial (correo o RSS, con cuenta de empresa) de los CPV 48 y 72 durante un parón. Solo se construye si adelanta al feed y sus condiciones lo permiten.
   - **Contratos menores:** decidir si se guardan los adjudicatarios persona física con NIF y nombre visibles (12 de 241 admitidos; registro de tratamientos) antes de fijar `PLACSP_MENORES_ATOM_URL`.
   - **Solape:** `make medir-solape` contra producción con un `DATABASE_URL` de lectura; el número se anota aquí, con fecha, antes de revisar D16 ([regional-source-coverage.md](regional-source-coverage.md)).
+- **Parones de PLACSP, medido el 2026-12-30:**
+  - **En origen hay dos.** Cada fichero de la sindicación 643 lleva en el nombre cuándo se generó, y `rel="next"` los encadena: del `…_20261130_201526` se pasa al `…_20261209_211303` y del `…_20261214_201815` al `…_20261222_211033`. En un día normal sale una tanda, entre las 20:00 y las 21:15 de Madrid; tampoco hubo el 13, el 25 y el 26 de diciembre.
+  - **Otros días los perdimos nosotros.** Del 26-nov al 1-dic las pasadas paraban en «Preflight de schema» por migraciones sin aplicar (resuelto en #809), y PLACSP sí generó el 27, el 28 y el 30. El 10 y el 11 de diciembre el paso agotó sus 45 minutos sin escribir nada (resuelto en #858).
+  - **Daño:** de las 433 convocatorias con plazo publicadas del 1 al 22 de diciembre, 28 llegaron con 3 días o menos para presentarse y 9 ya vencidas. Leyendo la tanda del 9 a la mañana siguiente habrían sido 15 y 5.
+  - **Por importe:** TED ya había traído antes 81 de las 107 de 221.000 € o más, 19 de las 116 de 60.000 a 221.000 € y 2 de las 210 menores. Lo que un parón retrasa está por debajo del umbral europeo.
 - **Decidido:**
+  - Sin segunda vía para PLACSP por ahora. El buscador y las fichas del portal quedan descartados: su `robots.txt` es `Disallow: /`. El BOE tiene API abierta, pero trae de 0 a 5 licitaciones de TI al día, casi todas estatales.
   - La identidad de un menor lleva el órgano (`placsp_menores:<ID_PLATAFORMA>:<ContractFolderID>`), y la analítica de competidores los excluye.
   - Una consulta no lleva `fecha_limite`: va a «Próximas», no al Radar.
   - Descartado el índice completo del TACRC: la API candidata no existe y el buscador exige Cloudflare Turnstile. Queda el Pleno, o pedir a Hacienda un listado abierto.
