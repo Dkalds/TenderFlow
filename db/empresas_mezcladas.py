@@ -151,3 +151,17 @@ def quitar_nif_canonico(conn: _PgConnAdapter, ids: Sequence[int]) -> None:
         "UPDATE empresas SET nif_canonico = NULL, updated_at = %s WHERE empresa_id = ANY(%s)",
         (now_utc_iso(), list(ids)),
     )
+
+
+def empresas_vacias(conn: _PgConnAdapter, ids: Sequence[int]) -> list[int]:
+    """De esas fichas, las que no tienen contratos ni son socias de una UTE."""
+    return [
+        int(f[0])
+        for f in conn.execute(
+            "SELECT v.id FROM unnest(%s::int[]) AS v(id) "
+            "WHERE NOT EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.empresa_id = v.id) "
+            "AND NOT EXISTS (SELECT 1 FROM ute_miembros u WHERE u.miembro_empresa_id = v.id) "
+            "ORDER BY v.id",
+            (list(ids),),
+        ).fetchall()
+    ]

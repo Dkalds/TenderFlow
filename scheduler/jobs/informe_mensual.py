@@ -31,6 +31,7 @@ from db import informe_mensual as sql
 from db import registros_mantenimiento as registros
 from observability import alerts
 from observability.logging import configure_logging, get_logger
+from scheduler.reprocesos import protegidas
 from scheduler.rescate_turnos import EVENTO_RELANZADO, TURNOS, Turno
 from shared.github_actions import RunDeWorkflow, listar_runs
 from shared.numeric import formatear_numero
@@ -233,6 +234,25 @@ def _simulacro(ahora: datetime) -> list[Metrica]:
     ]
 
 
+def _reparaciones() -> list[Metrica]:
+    estados = {p.clave: p.estado() for p in protegidas().values()}
+    empezadas = {clave: e for clave, e in estados.items() if e is not None}
+    notas = [
+        f"{clave}: descartada, {e.contadas} sin arreglar"
+        if e.descartada
+        else f"{clave}: {e.sin_arreglar} de {e.contadas}"
+        for clave, e in empezadas.items()
+    ]
+    return [
+        Metrica(
+            "reparaciones_apartadas",
+            "Filas que una reparación no pudo arreglar",
+            sum(e.sin_arreglar for e in empezadas.values()) if empezadas else None,
+            nota="; ".join(notas) or "ninguna ha empezado",
+        )
+    ]
+
+
 def _gasto_llm(cierre: datetime) -> list[Metrica]:
     """El acumulado mensual de Redis, que caduca a los 40 días: por eso el día 2."""
     from llm.budget import BudgetGuard
@@ -348,6 +368,7 @@ def medir(ahora: datetime) -> list[Metrica]:
         ("Base de datos", lambda: _base_de_datos(ahora)),
         ("Turnos", lambda: _turnos(ahora)),
         ("Simulacro", lambda: _simulacro(ahora)),
+        ("Reparaciones de datos", _reparaciones),
         ("Gasto LLM", lambda: _gasto_llm(cierre)),
         ("GitHub Actions", lambda: _github(ahora)),
         ("Vercel", lambda: _vercel(cierre)),

@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-30
 
-Revisión Alembic aplicada: `v233_licitaciones_unicas`.
+Revisión Alembic aplicada: `v234_diario_reparaciones`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -32,8 +32,8 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Seguimiento y notificaciones | 13 | 165 | 43 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 30 | 262 | 43 |
-| **Total** | **121** | **1185** | **260** |
+| Otras | 31 | 273 | 45 |
+| **Total** | **122** | **1196** | **262** |
 
 ## Licitaciones y fuente
 
@@ -1895,6 +1895,26 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (organization_id, organo_norm)`
 Claves: `PRIMARY KEY (id)` · `UNIQUE (organization_id, organo_norm)`
 
 Índices: `uq_cuentas_objetivo_org_nombre` (único)
+
+### `diario_reparaciones`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `id` | `bigint` | no |
+| `corrida` | `text` | no |
+| `tx` | `bigint` | no |
+| `tabla` | `text` | no |
+| `clave` | `jsonb` | no |
+| `op` | `text` | no |
+| `antes` | `jsonb` | sí |
+| `despues` | `jsonb` | sí |
+| `registrado_at` | `timestamp with time zone` | no |
+| `deshecho_at` | `timestamp with time zone` | sí |
+| `conservado` | `boolean` | no |
+
+Claves: `PRIMARY KEY (id)`
+
+Índices: `idx_diario_reparaciones_corrida`, `idx_diario_reparaciones_tx`
 
 ### `domain_event_dispatches`
 

@@ -268,9 +268,10 @@ describe("cola de revisión", () => {
     const automaticas: ReviewItem[] = [
       { ...ITEMS[0], status: "accepted", regla: "nif_compatible" },
       { ...ITEMS[1], status: "rejected", regla: "nif_distinto" },
+      { ...ITEMS[2], status: "rejected", regla: "mezcla_sin_separar" },
     ];
     fetchWithAuth.mockImplementation((url: string) =>
-      Promise.resolve(url.includes("estado=automaticas") ? { items: automaticas, total: 2 } : { items: [], total: 0 }),
+      Promise.resolve(url.includes("estado=automaticas") ? { items: automaticas, total: 3 } : { items: [], total: 0 }),
     );
     render(<ColaEnVivo />, { wrapper: Wrapper });
     await screen.findByText("Cola vacía");
@@ -278,10 +279,11 @@ describe("cola de revisión", () => {
 
     expect(await screen.findByText("El NIF coincide en lo visible")).toBeInTheDocument();
     expect(screen.getByText("Los dos NIF son distintos")).toBeInTheDocument();
+    expect(screen.getByText("La otra ficha mezcla empresas")).toBeInTheDocument();
     // Ya está decidido: ni similitud que filtrar ni lote que unir.
     expect(screen.queryByRole("button", { name: /90 %/ })).not.toBeInTheDocument();
     // Un botón por fila, el contrario de lo que se hizo.
-    expect(screen.getAllByRole("button", { name: "Unir" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Unir" })).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Separar" }));
     await vi.advanceTimersByTimeAsync(UNDO_MS + 10);
     expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/empresas/reviews/1", { accept: false });
