@@ -209,7 +209,7 @@ const restriccionesDeSintaxis = [
 // decididos— sino porque **nada hacía cumplir esas decisiones**: la misma pieza
 // se dibujaba de 2 a 6 maneras, con 18 tamaños de letra escritos a mano, y los
 // adornos que la portada ya había retirado seguían dentro. La migración del
-// 2026-09-26/27 dejó cada una de estas cifras a cero (medidas y comandos en
+// 2026-09-26/27 dejó cada una de estas cifras a cero (decisiones en
 // docs/UX_AUDIT.md, «Aspecto de plantilla en la consola»; las «reglas» que se
 // citan abajo son las de su apartado «Las reglas de la casa»). Estas restricciones
 // existen para que se queden ahí: **no tienen allowlist**, porque no hay deuda

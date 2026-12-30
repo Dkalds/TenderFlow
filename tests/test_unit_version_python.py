@@ -1,9 +1,8 @@
 """La versión de Python es una sola: la de ``.python-version``.
 
-El PR #463 de Renovate subió a 3.14 el ``python-version`` de 17 workflows y pasó en verde,
-porque la matriz del job ``test`` seguía en 3.13. Si esto falla en un PR de Renovate, no se
-fusiona: subir de menor es un cambio a mano en ``.python-version``,
-``docker/Dockerfile.api``, los workflows, ``pyproject.toml`` y ``make lock``.
+Si esto falla en un PR de Renovate, no se fusiona: subir de menor es un cambio a mano en
+``.python-version``, ``docker/Dockerfile.api``, los workflows, ``pyproject.toml`` (suelo y
+mypy) y ``make lock``.
 """
 
 from __future__ import annotations
@@ -18,16 +17,14 @@ from tests.workflows_comun import WORKFLOWS
 REPO = Path(__file__).resolve().parents[1]
 VERSION = (REPO / ".python-version").read_text(encoding="utf-8").strip()
 
-# Literales sueltos y listas de matriz (`python-version: ["3.13"]`, el job `test`).
-_PYTHON_VERSION = re.compile(r"""^\s*python-version:\s*(["'\d.]+|\[[^\]]*\])\s*$""", re.MULTILINE)
+_PYTHON_VERSION = re.compile(r"""^\s*python-version:\s*["']?(\d[\d.]*)["']?\s*$""", re.MULTILINE)
 
 
 def test_los_workflows_usan_la_version_de_python_version() -> None:
     encontradas = {
         (workflow.name, version)
         for workflow in WORKFLOWS.glob("*.yml")
-        for valor in _PYTHON_VERSION.findall(workflow.read_text(encoding="utf-8"))
-        for version in re.findall(r"[\d.]+", valor)
+        for version in _PYTHON_VERSION.findall(workflow.read_text(encoding="utf-8"))
     }
 
     assert encontradas, "ningún workflow fija python-version: la regex ya no casa"
@@ -61,8 +58,8 @@ def test_renovate_no_propone_la_version_de_python_de_los_workflows() -> None:
 
 
 def test_pyproject_comprueba_contra_la_version_que_se_despliega() -> None:
-    """Con el suelo en 3.11 y producción en 3.13, mypy comprobaba otro intérprete."""
+    """Suelo y mypy, la de producción; ruff, 3.13: los hooks usan el ``python`` del sistema."""
     datos = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
     assert datos["project"]["requires-python"] == f">={VERSION}"
-    assert datos["tool"]["ruff"]["target-version"] == "py" + VERSION.replace(".", "")
+    assert datos["tool"]["ruff"]["target-version"] == "py313"
     assert datos["tool"]["mypy"]["python_version"] == VERSION

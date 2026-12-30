@@ -6,7 +6,7 @@ Salida con código != 0 si alguno de los checks críticos falla, para integrar
 en CI o pre-flight de despliegues.
 
 Checks disponibles:
-  - Python >= 3.13
+  - Python >= 3.14
   - Paquetes core instalados
   - .env presente
   - DATABASE_URL alcanzable (Postgres — único motor, ADR-021)
@@ -48,8 +48,8 @@ def _err(msg: str) -> None:
 def check_python() -> bool:
     major, minor = sys.version_info[:2]
     # Mínimo = `requires-python` de pyproject.toml (y `.python-version`).
-    if (major, minor) < (3, 13):
-        _err(f"Python {major}.{minor} es muy antiguo (mínimo 3.13)")
+    if (major, minor) < (3, 14):
+        _err(f"Python {major}.{minor} es muy antiguo (mínimo 3.14)")
         return False
     _ok(f"Python {major}.{minor}")
     return True

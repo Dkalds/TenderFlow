@@ -22,7 +22,7 @@ export function RadarPie({ statusLine, ranking = true }: { statusLine: string; r
           era falso. En Próximas no aplica: es otra bandeja, sin score. */}
       {ranking && (
         <>
-          <span className="hidden min-w-0 truncate lg:inline">· hasta 24 abiertas, las que mejor encajan</span>
+          <span className="hidden min-w-0 truncate lg:inline">· hasta 24 abiertas, las mejor puntuadas</span>
           <EnlaceIr
             href={withFilters("/detalle")}
             className="text-tf-micro hidden flex-none whitespace-nowrap lg:inline-flex"

@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+import structlog
 
 from scheduler import loop
 from scheduler.jobs import build_default_registry
@@ -108,15 +109,14 @@ def test_timeout_de_job_pesado_mata_el_proceso(tmp_path: Path, fallos) -> None:
     """Un job pesado que excede su tope no sigue corriendo en un proceso huérfano.
 
     ``shutdown(cancel_futures=True)`` solo cancela lo que no ha empezado. Como en
-    ``main()``, hay un handler de SIGTERM instalado: con ``fork`` el worker lo
-    hereda y un SIGTERM no lo mata.
+    ``main()``, hay un handler de SIGTERM instalado.
     """
     pid_file = tmp_path / "pid"
     previo = signal.signal(signal.SIGTERM, lambda signum, frame: None)
     try:
         with patch("scheduler.loop.notify"), patch("scheduler.loop.log"):
             ok = loop._run_heavy_job(
-                "test_heavy_colgado", functools.partial(_job_colgado, pid_file), timeout_s=1
+                "test_heavy_colgado", functools.partial(_job_colgado, pid_file), timeout_s=3
             )
     finally:
         signal.signal(signal.SIGTERM, previo)
@@ -128,6 +128,23 @@ def test_timeout_de_job_pesado_mata_el_proceso(tmp_path: Path, fallos) -> None:
     while _proceso_vivo(pid) and time.monotonic() < limite:
         time.sleep(0.02)
     assert not _proceso_vivo(pid)
+
+
+def test_el_worker_pesado_configura_su_logging() -> None:
+    """El worker no hereda el logging de ``main()``, que es quien redacta secretos."""
+    with loop._nuevo_pool() as pool:
+        assert pool.submit(structlog.is_configured).result(timeout=60) is True
+
+
+def test_el_worker_pesado_usa_el_formato_y_el_servicio_de_main(monkeypatch) -> None:
+    monkeypatch.setenv("LOG_FORMAT", "json")
+    with (
+        patch("scheduler.loop.configure_logging") as logging_,
+        patch("scheduler.loop.configure_sentry") as sentry,
+    ):
+        loop._preparar_worker()
+    logging_.assert_called_once_with(json_logs=True)
+    sentry.assert_called_once_with(service="scheduler")
 
 
 @pytest.mark.parametrize(("n_fallos", "minutos"), [(None, 60), (1, 120), (2, 240), (100, 480)])

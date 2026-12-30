@@ -194,19 +194,19 @@ eval-clasificacion:  ## Eval manual del prompt «¿es TI?» con el LLM real: est
 # markers: sin ellas la resolución sale del intérprete de quien ejecute el
 # comando. Compilando desde Windows, por ejemplo, se cuela `colorama` (dep
 # condicional de click/tqdm) y a partir de ahí viaja al CI de Linux como si
-# fuera obligatoria. 3.13 es la versión que ejercita el CI y con la que se
+# fuera obligatoria. 3.14 es la versión que ejercita el CI y con la que se
 # generó el lock vigente.
-LOCK_TARGET := --python-platform x86_64-unknown-linux-gnu --python-version=3.13
+LOCK_TARGET := --python-platform x86_64-unknown-linux-gnu --python-version=3.14
 
 # La cabecera de cada lockfile es el comando que Renovate vuelve a ejecutar
 # para recompilarlo (renovate.json, manager `pip-compile`), y su parser solo
 # admite un subconjunto de opciones de uv, siempre con `=`: `--output-file=`
-# y no `-o`, `--python-version=3.13`, `--constraint=`. `--python-platform` no
+# y no `-o`, `--python-version=3.14`, `--constraint=`. `--python-platform` no
 # está entre ellas —con `-o` o con la plataforma en la cabecera, Renovate deja
 # de gestionar el fichero («Option … not supported (yet)»)—, así que se pasa
 # al compilar pero no se escribe: Renovate corre en Linux x86_64, donde omitirla
 # resuelve lo mismo. `tests/test_unit_lock_cabeceras.py` fija el formato.
-lock_cmd = uv pip compile $(1) --output-file=$(2) $(3) --generate-hashes --python-version=3.13
+lock_cmd = uv pip compile $(1) --output-file=$(2) $(3) --generate-hashes --python-version=3.14
 
 define compilar_lock
 	uv pip compile $(1) --output-file=$(2) $(3) --generate-hashes $(LOCK_TARGET) --quiet 		--custom-compile-command "$(strip $(call lock_cmd,$(1),$(2),$(3)))"

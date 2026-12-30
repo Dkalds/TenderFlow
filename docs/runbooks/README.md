@@ -5,10 +5,9 @@ Los procedimientos detallados son los ficheros de este directorio (`docs/runbook
 
 ## Resumen de servicios
 
-Producción no corre sobre Docker: la API vive en Render, el frontend en Vercel y
-la BD es Supabase Postgres ([ADR-016](../adr/ADR-016-destino-persistencia-supabase.md);
-SQLite se retiró en [ADR-021](../adr/ADR-021-retirada-sqlite.md)). El scheduler no es un
-servicio desplegado — son workflows de GitHub Actions
+La API vive en Render, el frontend en Vercel y la BD es Supabase Postgres
+([ADR-016](../adr/ADR-016-destino-persistencia-supabase.md)). El scheduler no es un
+servicio desplegado: son workflows de GitHub Actions
 (`SCHEDULER_PLANE=actions`, [ADR-012](../adr/ADR-012-plano-unico-orquestacion.md)).
 
 | Servicio | Dónde corre | Health | Logs |
@@ -18,23 +17,23 @@ servicio desplegado — son workflows de GitHub Actions
 | Scheduler / scraper | GitHub Actions — `scrape-daily.yml`, cada 4 h | `scheduler/healthcheck.py`; `healthcheck.yml` cada 6 h | `gh run list --workflow=<wf>.yml`, luego `gh run view <id> --log` |
 | DB | Supabase Postgres | `python scripts/doctor.py` | Supabase → *Logs* |
 | MCP interno (solo lectura) | Render, blueprint `tenderflow-mcp` | `GET /healthz` | Render → *Logs* |
-| Prometheus | Render, blueprint `tenderflow-prometheus` (pserv) | — | Render → *Logs* |
-| Alertmanager | Render, blueprint `tenderflow-alertmanager` (pserv) | — | Render → *Logs*; ver [observability-alerts.md](observability-alerts.md) |
-| Grafana | Render, blueprint `tenderflow-grafana` | `GET /api/health` | Render → *Logs* |
+| Prometheus | Render, blueprint `tenderflow-prometheus` (pserv) ¹ | — | Render → *Logs* |
+| Alertmanager | Render, blueprint `tenderflow-alertmanager` (pserv) ¹ | — | Render → *Logs* |
+| Grafana | Render, blueprint `tenderflow-grafana` ¹ | `GET /api/health` | Render → *Logs* |
+
+¹ Declarados en `render.yaml` y sin crear en Render (visto el 2026-12-30):
+[observability-alerts.md](observability-alerts.md) §1.
 
 > **El host real de la API es `https://tenderflow-jrtr.onrender.com`.**
 > `tenderflow-api` es el nombre lógico del blueprint, no el hostname;
-> `tenderflow-api.onrender.com` resuelve pero no responde. Verificado el
-> 2026-08-28 contra la API de Render.
+> `tenderflow-api.onrender.com` resuelve pero no responde.
 
-> **Una migración que no es aditiva no llega sola a la BD.**
-> `entrega.yml` aplica las aditivas y despliega tras CI
-> ([ADR-042](../adr/ADR-042-entrega-automatica-tras-ci.md)); con cualquier otra se
-> para y avisa por correo. Mientras no se migra a mano, `deploy.yml` no despliega
-> y la ingesta y el scoring corren el último commit de `master` compatible con la BD
-> ([ADR-041](../adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md);
-> anotación «Migración pendiente» en sus runs). Comprobalo con
-> `gh run list --workflow=migrate.yml` y leé el `alembic current` del step
+> **Una migración que no es aditiva no llega sola a la BD.** `entrega.yml` se para y
+> avisa por correo ([ADR-042](../adr/ADR-042-entrega-automatica-tras-ci.md)). Hasta
+> migrar a mano, `deploy.yml` no despliega y la ingesta y el scoring corren el último
+> commit compatible, con la anotación «Migración pendiente»
+> ([ADR-041](../adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md)).
+> Comprobalo con `gh run list --workflow=migrate.yml` y el `alembic current` del step
 > "Estado actual del schema"; qué hacer, en
 > [disaster-recovery.md §5](disaster-recovery.md).
 
@@ -42,8 +41,7 @@ servicio desplegado — son workflows de GitHub Actions
 `tenderflow-web` y `tenderflow-postgres`; el resto va por perfiles: `redis`
 (`tenderflow-redis`), `monitoring` (`tenderflow-prometheus` y
 `tenderflow-grafana`) y `scheduler` (`docker compose --profile scheduler up`,
-declara `SCHEDULER_PLANE=docker`). Ahí
-sí valen `docker logs tenderflow-api` y los `docker compose` de más abajo.
+declara `SCHEDULER_PLANE=docker`).
 
 ## Playbooks (orden recomendado de consulta)
 
@@ -88,12 +86,13 @@ Un runbook de una sola vez se borra tras ejecutarlo; queda en el historial de gi
 
 ## SLOs vigentes
 
-La fuente es [sli-slo.md](../sli-slo.md); estas son las cifras que hoy disparan alerta
-(`observability/alert_rules.yml`):
+La fuente es [sli-slo.md](../sli-slo.md). Las cifras que más se consultan:
 
-* API `p99 < 500 ms` (`ApiLatencyP99High`) y 5xx `< 5 %` (`ApiErrorRateHigh`).
+* API `p99 < 500 ms` (`ApiLatencyP99High`) y 5xx `< 5 %` (`ApiErrorRateHigh`), en
+  `observability/alert_rules.yml`.
 * Pipeline: `≥ 95 %` de runs exitosos en 30 días.
-* Drift PSI `< 0.10` para `sap_classifier`; aviso a partir de 0.10, crítico ≥ 0.25.
+* Drift PSI de `sap_classifier`: aviso a partir de 0.10, crítico ≥ 0.25
+  (`services/ml/thresholds.py`).
 
 ## Rotaciones planificadas
 
@@ -109,13 +108,11 @@ La fuente es [sli-slo.md](../sli-slo.md); estas son las cifras que hoy disparan 
 
 ## Procedimientos exprés
 
-Salvo el primero, todos son comandos **locales** (`docker compose`, `localhost`).
-En producción el equivalente de un `exec scheduler` es lanzar el workflow de
-Actions correspondiente con `gh workflow run <wf>.yml`.
+Salvo el primero, son comandos **locales**. En producción, el equivalente de un
+`exec scheduler` es `gh workflow run <wf>.yml` con el workflow que corresponda.
 
 ### Reiniciar la API en producción
-No hay `docker compose` en producción: la API es un servicio de Render. En su
-dashboard, *Manual Deploy* → *Restart service*. Verificar:
+Render → servicio de la API → *Manual Deploy* → *Restart service*. Verificar:
 ```bash
 curl -fsS https://tenderflow-jrtr.onrender.com/api/v1/health
 ```
@@ -134,7 +131,7 @@ curl -fsS -X POST -H "X-API-Key: $API_KEY" \
 
 ### Comprobar drift del clasificador (local)
 ```bash
-docker compose exec scheduler python -c \
+docker compose --profile scheduler exec scheduler python -c \
   "from scheduler.drift_monitor import run_once; print(run_once())"
 ```
 
@@ -144,42 +141,11 @@ docker compose exec scheduler python -c \
 * P2 (degradación SLO): canal `#ops`, investigar dentro de 30 min.
 * P3 (alerta sostenida >24h sin impacto): backlog del siguiente sprint.
 
-## Cambios recientes (mantenimiento)
-
-* F0: pytest markers `unit|integration|e2e|property|load`. Ejecutar
-  subconjuntos vía `make test-unit`, `make test-e2e`, etc.
-* F3: `services/threshold_tuning.py` para tuning con coste asimétrico.
-* F3: `scheduler/drift_monitor.py` orquesta detección + alertas; lo corre
-  `run_drift_checks` desde el paso `drift_checks` de la pasada canónica
-  (semanal, advisory).
-* F4: `shared/signing.py` con rotación `kid`; backend Redis opcional en
-  `services/rate_limit_redis.py`.
-* F4: Trivy en `.github/workflows/security.yml` para imágenes Docker.
-* F5: i18n del dashboard Streamlit (retirado con él).
-* F5: Sentry opt-in en `observability/sentry.py`.
-* F5: dashboard Grafana RED en `observability/grafana/dashboards/api_red.json`.
-* F6: diagramas C4 en `docs/c4-architecture.md`.
-* F7: capa `services/` como dominio compartido (ver [ADR-007](../adr/ADR-007-services-domain-layer.md)).
-  `services/normalization.py` y `services/classification.py` concentran
-  la lógica reutilizable consumida por API y frontend web.
-* F7: `scripts/verify_audit_chain.py` valida íntegramente la cadena de
-  `audit_log`: continuidad, HMAC por registro y cabecera final firmada.
-* F7: `scripts/check_coverage_per_module.py` aplica umbrales de coverage
-  diferenciados por capa (scraper 75 %, services 70 %, shared 80 %…; la tabla es
-  `MODULE_THRESHOLDS` en el propio script, y no incluye `web/`).
-* F7: PKCE (RFC 7636) + validación de Google ID token en
-  `shared/auth_core.py` (`generate_pkce_pair`, `verify_pkce`,
-  `verify_google_id_token`, que verifica firma y claims).
-* F7: CI con Bandit (`pyproject.toml [tool.bandit]`) y Trivy
-  (escaneo CRITICAL/HIGH sobre la imagen Docker, allowlist en
-  `.trivyignore`).
-
 ## Verificaciones de salud manuales
 
 ### Cadena de auditoría íntegra
-La API la verifica a diario y el healthcheck enseña el resultado
-([SECURITY.md](../SECURITY.md#auditoría)). A mano, con `AUDIT_HMAC_KEY` en el
-entorno:
+La API la verifica a diario ([SECURITY.md](../SECURITY.md#auditoría)). A mano, con
+`AUDIT_HMAC_KEY` en el entorno:
 ```bash
 python scripts/verify_audit_chain.py
 # Salida esperada: "Estado: ÍNTEGRA"; exit-code 0
