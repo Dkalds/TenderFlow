@@ -78,7 +78,7 @@ abajo.
 | D1 | Titulares | Una familia de titular (`--font-display`) para toda la aplicación, declarada una vez en `lib/tipografia.ts`, y **solo a 16 px o más** (15 hasta el 2026-12-30); por debajo, sans. Desde el 2026-12-30 es Archivo ancha; antes, Fraunces |
 | D2 | Rótulos de dato | Sans, en frase, a 12 px (`ROTULO_DATO`; 11 hasta el 2026-12-30), sin mono, sin versal y sin tracking. La versal queda solo en las cabeceras de columna (`CABECERA_COLUMNA`) |
 | D3 | Rail | Palabra completa en castellano bajo cada icono y un icono distinto por espacio. Mide 92 px: con la letra a 12, «Oportunidades» se cortaba a 84 |
-| D4 | Puerta | Login, restablecer contraseña y 404 en el lenguaje de la portada: composición editorial y el formulario en un panel sólido; sin partículas, retícula, halo, cristal ni sombra (la red de partículas volvió en octubre y se retiró otra vez el 2026-12-05) |
+| D4 | Puerta | Login, restablecer contraseña y 404 en el lenguaje de la portada: composición editorial y el formulario en un panel sólido; sin retícula, cristal ni sombra. **Revisada el 2026-12-30:** la red de partículas vuelve al marco pino, en lugar del mapa y con botón de pausa (`docs/frontend-motion.md`) |
 | D5 | IA | Sparkles, fuera de todo el código: la IA se nombra, no se adorna |
 | D6 | Errores | Mensaje humano, «Detalle técnico» plegado y Reintentar. **Un solo aviso por fallo**: lo que se pinta en línea no lanza además un toast |
 | D7 | Cifra KPI | `StatStrip`/`StatCell` es el KPI canónico. Desde el 2026-12-30, 26 px en la familia de titular (20 en una celda estrecha); antes, 20 px en sans |

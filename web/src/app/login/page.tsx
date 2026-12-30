@@ -11,8 +11,8 @@
  * caminos de entrada y sus errores viven en `_hooks/use-login-form.ts`, y cada
  * bloque del panel en `_components/`.
  *
- * La otra mitad de la pantalla —la marca y el mapa, sin fondo animado— la monta
- * el layout desde el servidor (`marco-puerta.tsx`).
+ * La otra mitad de la pantalla —la marca sobre la red de partículas— la monta el
+ * layout (`marco-puerta.tsx`).
  */
 
 import { lazy, Suspense } from "react";

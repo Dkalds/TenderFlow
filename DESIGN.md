@@ -176,8 +176,10 @@ once filas en el Radar y diez en Licitaciones a 1440 × 900).
 La portada pública habla el mismo idioma con más superficie de pino, más tamaño y
 composición editorial. Las páginas públicas abren con una banda de pino
 (`banda-pagina.tsx`) bajo una cabecera sólida, sin rótulo sobre el titular; el mapa
-lleva la costa dibujada como curvas de nivel (`costa.tsx`). Nada se mueve si no explica algo; el movimiento completo
-está en [docs/frontend-motion.md](docs/frontend-motion.md).
+lleva la costa dibujada como curvas de nivel (`costa.tsx`).
+Nada se mueve si no explica algo, salvo la red de partículas del marco de la
+puerta (`fondo-particulas.tsx`), que se puede pausar; el movimiento completo está
+en [docs/frontend-motion.md](docs/frontend-motion.md).
 
 **Key Characteristics:**
 

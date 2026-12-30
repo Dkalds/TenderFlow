@@ -241,8 +241,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-15 — Exportar mis datos y borrar mi cuenta
 
 - **Quién:** cualquier usuario (RGPD). **Dónde:** Ajustes › Cuenta.
-- Descarga lo que el producto guarda de él, con el motivo de los descartes que
-  firmó.
+- Descarga lo que el producto guarda de él, con el motivo y la puntuación de los
+  descartes que firmó y la lista de decisiones de equipo que restauró.
 - Borra la cuenta con confirmación explícita; después no valen ni su sesión, ni
   sus claves, ni sus credenciales.
 

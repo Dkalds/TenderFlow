@@ -87,6 +87,12 @@ def test_el_workflow_puede_clasificar(monkeypatch: pytest.MonkeyPatch) -> None:
     assert gate.migraciones_a_mano(gate._ROOT, [f"{gate._VERSIONES}{v229}"]) == []
 
 
+def test_un_evento_del_pr_no_cancela_el_check_de_otro() -> None:
+    """Un check requerido cancelado bloquea el PR sin salir en rojo."""
+    doc = yaml.safe_load((gate._ROOT / ".github/workflows/pr-title.yml").read_text("utf-8"))
+    assert not [d for d in (doc, *doc["jobs"].values()) if "concurrency" in d]
+
+
 def test_el_aviso_de_migracion_se_responde_en_la_descripcion() -> None:
     a_mano = "v230_x"
     (fallo,) = gate.fallos_de_la_descripcion("", 0, False, [a_mano])
