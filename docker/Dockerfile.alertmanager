@@ -14,14 +14,14 @@
 # Render. Alertmanager no interpola variables de entorno por su cuenta.
 #
 # La imagen oficial es busybox: no trae `envsubst` ni gestor de paquetes. Por eso
-# la base es Alpine y de la oficial solo se copia el binario, que es estático.
+# la base es Alpine y de la oficial solo se copian los binarios, que son estáticos.
 FROM prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36 AS alertmanager
 
 FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 RUN apk add --no-cache gettext-envsubst
 
-COPY --from=alertmanager /bin/alertmanager /bin/alertmanager
+COPY --from=alertmanager /bin/alertmanager /bin/amtool /bin/
 
 COPY observability/alertmanager.yml /etc/alertmanager/alertmanager.tmpl.yml
 COPY docker/docker-entrypoint-alertmanager.sh /usr/local/bin/entrypoint.sh
