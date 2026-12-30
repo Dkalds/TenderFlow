@@ -9,9 +9,10 @@ import pytest
 
 from db.connection import _PgConnAdapter
 from db.database import connect
-from db.diario_reparaciones import activar, cambios
-from db.empresas import create_empresa
+from db.diario_reparaciones import Deshecho, activar, cambios, deshacer
+from db.empresas import add_alias, create_empresa, enqueue_review
 from db.retention import purgar_por_fecha
+from db.upsert import Licitacion, upsert_licitaciones
 
 pytestmark = pytest.mark.usefixtures("tmp_db")
 
@@ -105,3 +106,191 @@ def test_la_purga_conserva_lo_borrado_sin_datos_personales() -> None:
     assert filas("SELECT tabla, op, deshecho_at FROM diario_reparaciones") == [
         ("licitaciones_history", "D", None)
     ]
+
+
+# ── Deshacer ─────────────────────────────────────────────────────────────────
+
+TABLAS = {
+    "empresas": "empresa_id",
+    "adjudicaciones": "id",
+    "empresa_aliases": "id",
+    "ute_miembros": "ute_empresa_id, miembro_empresa_id",
+    "empresa_review_queue": "id",
+    "predicciones_retencion": "licitacion_id, empresa_id",
+    "predicciones_retencion_historico": "licitacion_id, empresa_id, model_version",
+}
+
+
+def foto() -> dict[str, list[tuple[Any, ...]]]:
+    return {t: filas(f"SELECT * FROM {t} ORDER BY {k}") for t, k in TABLAS.items()}  # noqa: S608 -- constantes
+
+
+def adjudicada(lic: str, empresa_id: int) -> None:
+    """Una adjudicación de la empresa, con su predicción y el histórico de esta."""
+    upsert_licitaciones([Licitacion(id_externo=lic, titulo="Soporte")])
+    with connect() as c:
+        c.execute(
+            "INSERT INTO adjudicaciones "
+            "(licitacion_id, nombre, importe_adjudicado, fecha_extraccion, empresa_id) "
+            "VALUES (%s, 'Acme', 1234.56, '2026-01-15', %s)",
+            (lic, empresa_id),
+        )
+        c.execute(
+            "INSERT INTO predicciones_retencion "
+            "(licitacion_id, empresa_id, prob_retencion, riesgo_cambio, computed_at) "
+            "VALUES (%s, %s, 0.123456789, 0.5, '2026-01-15')",
+            (lic, empresa_id),
+        )
+        c.execute(
+            "INSERT INTO predicciones_retencion_historico "
+            "(licitacion_id, empresa_id, model_version, prob_retencion, computed_at) "
+            "VALUES (%s, %s, 0, 0.1, '2026-01-15')",
+            (lic, empresa_id),
+        )
+
+
+def test_deshacer_deja_las_tablas_como_estaban() -> None:
+    with connect() as c:
+        a = create_empresa(c, nombre_canonico="Acme", nif_canonico="B12345674")
+        ute = create_empresa(c, nombre_canonico="UTE Acme", es_ute=True)
+        add_alias(c, a, "ACME", fuente="nif")
+        c.execute("INSERT INTO ute_miembros VALUES (%s, %s)", (ute, a))
+        enqueue_review(
+            c,
+            nombre_original="Acmé",
+            alias_normalizado="ACMÉ",
+            nif=None,
+            candidato_empresa_id=a,
+            score=0.9,
+        )
+    adjudicada("LIC-1", a)
+    antes = foto()
+
+    with connect() as c:
+        activar(c, CORRIDA)
+        nueva = create_empresa(c, nombre_canonico="Acme Dos")
+        add_alias(c, nueva, "DOS", fuente="nif")
+        c.execute("UPDATE adjudicaciones SET empresa_id = %s", (nueva,))
+        c.execute("UPDATE predicciones_retencion_historico SET empresa_id = %s", (nueva,))
+        c.execute("DELETE FROM predicciones_retencion")
+    with connect() as c:
+        activar(c, CORRIDA)
+        renombrar(c, nueva, "Acme Tres")
+        # Se lleva por delante alias, miembro de la UTE y revisión en cola.
+        c.execute("DELETE FROM empresas WHERE empresa_id = %s", (a,))
+    assert foto() != antes
+
+    assert deshacer(CORRIDA).conservadas == 0
+    assert foto() == antes
+
+
+def test_deshacer_solo_toca_la_corrida_pedida() -> None:
+    with connect() as c:
+        activar(c, "otra:v1")
+        create_empresa(c, nombre_canonico="Acme")
+    assert deshacer(CORRIDA) == Deshecho(0, 0)
+    assert filas("SELECT nombre_canonico FROM empresas") == [("Acme",)]
+
+
+def test_deshacer_respeta_lo_que_alguien_cambio_despues() -> None:
+    with connect() as c:
+        a, b = (create_empresa(c, nombre_canonico=n) for n in ("A", "B"))
+    with connect() as c:
+        activar(c, CORRIDA)
+        c.execute("UPDATE empresas SET nif_canonico = 'X' || empresa_id, nombre_canonico = 'mal'")
+    with connect() as c:
+        renombrar(c, a, "Corregida a mano")
+
+    assert deshacer(CORRIDA) == Deshecho(revertidas=1, conservadas=1)
+    assert filas("SELECT nombre_canonico, nif_canonico FROM empresas ORDER BY empresa_id") == [
+        ("Corregida a mano", f"X{a}"),
+        ("B", None),
+    ]
+    assert b
+
+
+def test_una_fila_corregida_despues_no_se_deshace_a_medias() -> None:
+    with connect() as c:
+        a = create_empresa(c, nombre_canonico="A")
+    with connect() as c:
+        activar(c, CORRIDA)
+        c.execute("UPDATE empresas SET nif_canonico = 'X1'")
+        renombrar(c, a, "mal")
+    with connect() as c:
+        renombrar(c, a, "Corregida a mano")
+
+    assert deshacer(CORRIDA) == Deshecho(revertidas=0, conservadas=2)
+    assert filas("SELECT nombre_canonico, nif_canonico FROM empresas") == [
+        ("Corregida a mano", "X1")
+    ]
+
+
+def test_no_borra_una_empresa_creada_que_alguien_ya_sigue() -> None:
+    with connect() as c:
+        activar(c, CORRIDA)
+        nueva = create_empresa(c, nombre_canonico="Acme")
+    with connect() as c:
+        c.execute(
+            "INSERT INTO watchlist_empresas (user_key, empresa_id, created_at) "
+            "VALUES ('u', %s, '2026-01-15')",
+            (nueva,),
+        )
+    assert deshacer(CORRIDA) == Deshecho(revertidas=0, conservadas=1)
+    assert filas("SELECT empresa_id FROM watchlist_empresas") == [(nueva,)]
+
+
+def test_no_borra_una_empresa_creada_con_adjudicaciones_posteriores() -> None:
+    """``adjudicaciones.empresa_id`` no tiene clave foránea que lo impida."""
+    with connect() as c:
+        activar(c, CORRIDA)
+        nueva = create_empresa(c, nombre_canonico="Acme")
+    upsert_licitaciones([Licitacion(id_externo="LIC-1", titulo="Soporte")])
+    with connect() as c:
+        c.execute(
+            "INSERT INTO adjudicaciones (licitacion_id, nombre, fecha_extraccion, empresa_id) "
+            "VALUES ('LIC-1', 'Acme', '2026-01-15', %s)",
+            (nueva,),
+        )
+    assert deshacer(CORRIDA) == Deshecho(revertidas=0, conservadas=1)
+
+
+def test_lo_que_choca_con_un_dato_posterior_se_conserva_y_el_resto_se_deshace() -> None:
+    with connect() as c:
+        a = create_empresa(c, nombre_canonico="A", nif_canonico="B12345674")
+        b = create_empresa(c, nombre_canonico="B")
+    with connect() as c:
+        activar(c, CORRIDA)
+        renombrar(c, b, "mal")
+        c.execute("UPDATE empresas SET nif_canonico = NULL WHERE empresa_id = %s", (a,))
+    with connect() as c:
+        otra = create_empresa(c, nombre_canonico="Otra", nif_canonico="B12345674")
+
+    assert deshacer(CORRIDA) == Deshecho(revertidas=1, conservadas=1)
+    assert filas("SELECT nombre_canonico, nif_canonico FROM empresas ORDER BY empresa_id") == [
+        ("A", None),
+        ("B", None),
+        ("Otra", "B12345674"),
+    ]
+    assert otra
+
+
+def test_lo_que_colgaba_de_una_empresa_que_no_vuelve_se_cuenta_como_conservado() -> None:
+    with connect() as c:
+        a = create_empresa(c, nombre_canonico="A", nif_canonico="B12345674")
+        add_alias(c, a, "A", fuente="nif")
+    with connect() as c:
+        activar(c, CORRIDA)
+        c.execute("DELETE FROM empresas WHERE empresa_id = %s", (a,))
+    with connect() as c:
+        create_empresa(c, nombre_canonico="Otra", nif_canonico="B12345674")
+    assert deshacer(CORRIDA) == Deshecho(revertidas=0, conservadas=2)
+
+
+def test_deshacer_dos_veces_no_hace_nada() -> None:
+    for n in range(3):
+        with connect() as c:
+            activar(c, CORRIDA)
+            create_empresa(c, nombre_canonico=f"Acme {n}")
+    assert deshacer(CORRIDA) == Deshecho(3, 0)
+    assert deshacer(CORRIDA) == Deshecho(0, 0)
+    assert filas("SELECT count(*) FROM empresas") == [(0,)]
