@@ -78,6 +78,7 @@ COLUMNA_FECHA: dict[str, str] = {
     "pending_digests": "matched_at",
     # Por la fecha en que el job terminó, no por la de encolado.
     "jobs": "updated_at",
+    "diario_reparaciones": "registrado_at",
 }
 
 
@@ -242,6 +243,13 @@ POLITICA_RETENCION: tuple[ReglaRetencion, ...] = (
         "terminaron: lo pendiente o en curso no caduca. El payload nombra el "
         "expediente y la organización que lo pidió.",
     ),
+    ReglaRetencion(
+        "diario_reparaciones",
+        "RETENTION_DIARIO_REPARACIONES_DAYS",
+        "Contenido previo de las filas que cambia una reparación masiva: el plazo para "
+        "deshacerla. Nombra a adjudicatarios. Solo se conserva más tiempo lo **borrado** "
+        "de tablas sin datos personales.",
+    ),
     # Purga propia (`scheduler/jobs/retention_cleanup.py`): se borra en el
     # almacén de objetos y luego se olvida la clave en la fila, no un `DELETE`.
     ReglaRetencion(
@@ -389,6 +397,7 @@ def run_retention(
             ("domain_events", _plazo("domain_events")),
             ("pending_digests", _plazo("pending_digests")),
             ("jobs", _plazo("jobs")),
+            ("diario_reparaciones", _plazo("diario_reparaciones")),
         )
     ]
 

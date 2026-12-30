@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from itertools import count
 from unittest.mock import patch
 
 import pytest
 
-from scheduler.reprocesos import REPROCESOS, Avance, Reproceso, correr
+from scheduler.reprocesos import REPROCESOS, Avance, Reproceso, correr, terminado
 
 
 @pytest.fixture
@@ -174,6 +175,32 @@ def test_el_que_se_repite_por_datos_espera_una_semana(bd) -> None:
     assert vistos == ["", "1", "2"]
 
 
+def test_empresas_espera_a_que_acabe_la_separacion(bd) -> None:
+    a_medias = Avance("a medias", False, pausa=True)
+    noches = [a_medias, a_medias, Avance("", True)]
+    vistos: list[str] = []
+    (separar,) = _registro(lambda _: noches.pop(0), version=2, nombre="separar")
+    (empresas,) = _registro(_de_tres_trozos(vistos), version=2, nombre="empresas")
+    registro = (separar, replace(empresas, despues_de="separar"))
+
+    _correr(registro)
+    assert vistos == []
+    # Ni pidiéndolo a mano: enlazaría contratos a una ficha que aún mezcla empresas.
+    _correr(registro, rehacer="empresas")
+    assert vistos == []
+    # La noche que termina la separación entra en la misma pasada.
+    _correr(registro)
+    assert vistos == ["", "1", "2"]
+
+
+def test_terminado_mira_la_version_guardada(bd) -> None:
+    assert not terminado("separar-empresas")
+    bd.set_cursor("reproceso_separar-empresas", etag="1", last_modified="0")
+    assert not terminado("separar-empresas")
+    bd.set_cursor("reproceso_separar-empresas", etag=None, last_modified="1")
+    assert terminado("separar-empresas")
+
+
 @pytest.mark.parametrize(
     "reproceso",
     # Los dos mensuales descargan un ZIP por trozo: con la BD vacía salen por
@@ -183,8 +210,10 @@ def test_el_que_se_repite_por_datos_espera_una_semana(bd) -> None:
 )
 def test_cada_reproceso_registrado_corre_hasta_terminar(bd, reproceso: Reproceso) -> None:
     """El trozo real, contra el esquema real, sin nada que corregir."""
+    # Con el que tiene que ir antes, si lo hay.
+    registro = tuple(r for r in REPROCESOS if r.nombre in (reproceso.despues_de, reproceso.nombre))
     with patch("scheduler.reprocesos.notify"):
-        assert _correr((reproceso,), rehacer=reproceso.nombre)
+        assert _correr(registro, rehacer=reproceso.nombre)
     fila = bd.get_cursor(f"reproceso_{reproceso.nombre}")
     assert (fila["last_modified"], fila["etag"]) == (str(reproceso.version), None)
 
