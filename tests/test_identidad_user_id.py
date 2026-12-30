@@ -7,6 +7,17 @@ from typing import Any
 import pytest
 
 
+def test_la_clave_legada_solo_la_ejecuta_el_rol_de_la_app() -> None:
+    """La base de tests se copia sin permisos: con BD no se ve."""
+    from db.alembic.versions.v181_user_id_watchlist_follows import _PERMISOS
+
+    funcion = "ON FUNCTION public.clave_legada_de_usuario(integer)"
+    for rol in ("PUBLIC", "anon", "authenticated"):
+        assert f"REVOKE EXECUTE {funcion} FROM {rol};" in _PERMISOS
+    assert f"GRANT EXECUTE {funcion} TO tenderflow_app;" in _PERMISOS
+    assert _PERMISOS.count("GRANT EXECUTE") == 1
+
+
 def test_insert_sin_identidad_es_un_error_del_llamante() -> None:
     from db.notifications import insert_user_notification
 
