@@ -168,14 +168,6 @@
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
-    "API_MODEL_CACHE_TTL_SECONDS": {
-      "alias": "None",
-      "default": "300.0",
-      "default_factory": "None",
-      "metadata": "[]",
-      "tipo": "<class 'float'>",
-      "validation_alias": "None"
-    },
     "API_ORIGIN_SECRET": {
       "alias": "None",
       "default": "SecretStr('')",
@@ -1104,14 +1096,6 @@
       "tipo": "<class 'bool'>",
       "validation_alias": "None"
     },
-    "ML_UNCERTAINTY_LO": {
-      "alias": "None",
-      "default": "0.3",
-      "default_factory": "None",
-      "metadata": "[]",
-      "tipo": "<class 'float'>",
-      "validation_alias": "None"
-    },
     "ML_USE_CALIBRATION": {
       "alias": "None",
       "default": "False",
@@ -1839,12 +1823,6 @@
     "_validate_ml_threshold": {
       "campos": [
         "ML_CONFIDENCE_THRESHOLD"
-      ],
-      "mode": "before"
-    },
-    "_validate_ml_uncertainty_lo": {
-      "campos": [
-        "ML_UNCERTAINTY_LO"
       ],
       "mode": "before"
     },

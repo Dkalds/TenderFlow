@@ -6,6 +6,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from services.ml.senal_clasificador import EstadoSenal
+
 
 @pytest.fixture()
 def auth_admin(api_db):
@@ -75,6 +77,7 @@ class TestFeedbackEndpoints:
         assert resp.status_code == 200
         assert resp.json()["strategy"] == "random"
 
+    @patch("api.routes.feedback._senal_clasificador", lambda: EstadoSenal(True, version=1))
     @patch("api.routes.feedback._lic_repo")
     def test_feedback_queue_uncertainty_no_candidates(self, mock_lic, client, auth):
         mock_lic.get_unlabelled_candidates = MagicMock(return_value=[])
@@ -84,6 +87,7 @@ class TestFeedbackEndpoints:
         assert data["items"] == []
         assert data["strategy"] == "uncertainty"
 
+    @patch("api.routes.feedback._senal_clasificador", lambda: EstadoSenal(True, version=1))
     @patch("api.routes.feedback._lic_repo")
     def test_feedback_queue_uncertainty_exception_fallback(self, mock_lic, client, auth):
         mock_lic.get_unlabelled_candidates = MagicMock(side_effect=RuntimeError("fail"))
@@ -101,7 +105,7 @@ class TestFeedbackModelInfo:
 
         assert resp.status_code == 200, resp.text
         assert resp.json() == {
-            "name": "sap_classifier",
+            "name": "nivel1",
             "active": None,
             "feedbacks_since_train": 0,
             "history": [],
@@ -111,11 +115,14 @@ class TestFeedbackModelInfo:
         """El registry guarda la versión como entero; sin convertirla a texto la ruta daba 400."""
         from db.model_registry import register_version
 
+        # El que sustituyó: su versión sigue en el registro y ya no sirve.
+        register_version(name="sap_classifier", path="s.pkl", sha256="b" * 64, activate=True)
+        metricas = {"pr_auc": 0.81, "evaluacion": {"pr_auc": {"A": {"valor": 0.81}}}}
         version = register_version(
-            name="sap_classifier",
-            path="data/models/sap_classifier.pkl",
+            name="nivel1",
+            path="data/models/nivel1.pkl",
             sha256="a" * 64,
-            metrics={"f1": 0.81},
+            metrics=metricas,
             activate=True,
         )
 
@@ -123,10 +130,10 @@ class TestFeedbackModelInfo:
 
         assert resp.status_code == 200, resp.text
         cuerpo = resp.json()
-        assert cuerpo["name"] == "sap_classifier"
+        assert cuerpo["name"] == "nivel1"
         assert cuerpo["active"]["version"] == version
         assert [h["version"] for h in cuerpo["history"]] == [str(version)]
-        assert cuerpo["history"][0]["metrics"] == {"f1": 0.81}
+        assert cuerpo["history"][0]["metrics"] == metricas
         assert cuerpo["feedbacks_since_train"] == 0
 
     def test_sin_credenciales_es_401(self, client):

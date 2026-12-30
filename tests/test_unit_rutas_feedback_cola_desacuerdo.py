@@ -46,7 +46,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     from api.app import app
     from api.routes.dual_auth import require_any_auth
 
-    monkeypatch.setattr(revision, "candidatos_desacuerdo", lambda limit: [dict(_CANDIDATO)])
+    monkeypatch.setattr(revision, "candidatos_desacuerdo", lambda limit, **_: [dict(_CANDIDATO)])
     monkeypatch.setattr(rutas, "_cargar_tech_classifier", lambda: None)
     # Estos tests describen la cola con un clasificador validado; la regla de
     # D55 (sin versión activa no se enseña su confianza) tiene los suyos en
@@ -82,7 +82,7 @@ def test_la_propuesta_dice_si_el_llm_no_sostuvo_sus_citas(
     monkeypatch.setattr(
         revision,
         "candidatos_desacuerdo",
-        lambda limit: [
+        lambda limit, **_: [
             {
                 **_CANDIDATO,
                 "motivo": "llm_si_reglas_no",
@@ -110,7 +110,7 @@ def test_una_fila_heredada_llega_con_su_motivo(
         "llm_es_ti": None,
         "llm_confianza_es_ti": None,
     }
-    monkeypatch.setattr(revision, "candidatos_desacuerdo", lambda limit: [heredada])
+    monkeypatch.setattr(revision, "candidatos_desacuerdo", lambda limit, **_: [heredada])
 
     item = client.get("/api/v1/feedback/queue?strategy=desacuerdo&limit=5").json()["items"][0]
 
@@ -147,7 +147,7 @@ def test_sin_ml_proba_la_cola_no_inventa_confianza(
     import db.repositories.revision_ti as revision
 
     monkeypatch.setattr(
-        revision, "candidatos_desacuerdo", lambda limit: [{**_CANDIDATO, "ml_proba": None}]
+        revision, "candidatos_desacuerdo", lambda limit, **_: [{**_CANDIDATO, "ml_proba": None}]
     )
 
     item = client.get("/api/v1/feedback/queue?strategy=desacuerdo&limit=5").json()["items"][0]

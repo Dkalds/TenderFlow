@@ -145,7 +145,8 @@ def evaluar(
 
 # ── etiquetado ──────────────────────────────────────────────────────────────
 
-_CASOS_POR_CLASE: Final = 20
+#: ``services/examen_nivel1.py`` se los salta al poner el control a los lectores.
+CASOS_POR_CLASE: Final = 20
 _MINIMO_POR_CLASE: Final = 12
 _TECNICO: Final = frozenset({"technical"})
 
@@ -163,7 +164,7 @@ def _casos_etiquetado() -> list[Caso]:
             lectura_pliego.texto_del_pliego(
                 documentos.list_pages_by_licitacion(id_externo, tipos=_TECNICO)
             )
-            for id_externo in repo.casos_lectura(es_ti=es_ti, limite=_CASOS_POR_CLASE)
+            for id_externo in repo.casos_lectura(es_ti=es_ti, limite=CASOS_POR_CLASE)
         ]
         clases.append(
             [

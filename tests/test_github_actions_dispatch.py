@@ -1,7 +1,6 @@
 """Tests de ``shared/github_actions.py`` — lanzar un workflow por dispatch.
 
-Lo usa el paso semanal de active learning para pedir ``ml-entrenar.yml`` en
-vez de entrenar dentro de un runner que no puede publicar el artefacto.
+Lo usa ``scheduler.rescate_turnos`` para relanzar los turnos que GitHub descarta.
 """
 
 from __future__ import annotations

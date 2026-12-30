@@ -149,6 +149,10 @@ def test_ordena_por_la_gravedad_del_desacuerdo_y_excluye_lo_revisado(
         "familias_distintas",
         "modelo_dudoso",
     ]
+    # Sin versión en servicio, ese 0,5 es de un modelo retirado: no pone a nadie en la cola.
+    sin_modelo = candidatos_desacuerdo(10, con_modelo=False)
+    assert "modelo_dudoso" not in {f["motivo"] for f in sin_modelo}
+    assert len(sin_modelo) == 4
     # Con el cupo lleno por la fase A, la B no llega a correr.
     assert [f["id_externo"] for f in candidatos_desacuerdo(4)] == [
         "EXP-A",

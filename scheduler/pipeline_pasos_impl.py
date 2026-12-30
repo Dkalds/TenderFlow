@@ -83,41 +83,26 @@ def _run_periodic(name: str, ttl_seconds: int, fn: Any) -> str:
 
 
 def _run_ml_scoring() -> str:
-    """Score keyword-route licitaciones (ml_proba IS NULL).
+    """Puntúa lo recién ingerido (``ml_proba`` vacía) con el modelo «es TI» activo.
 
     Sin try/except propio: hasta 2026-08 tragaba cualquier excepción a nivel
     debug y reportaba "ok" al ejecutor, así que un scoring roto era invisible.
     El ejecutor canónico ya aísla y alerta los fallos de cada paso.
 
-    **Propaga el resultado del precompute** (2026-09). Hasta ahora este paso
-    reportaba ``ok`` pasara lo que pasara, y eso tapaba un acoplamiento real:
-    ``precompute_ml_proba`` solo comprobaba ``SAPClassifier.is_available()`` —un
-    ``Path.exists()`` sobre el disco del runner— y si no había artefacto
-    devolvía ``{"updated": 0, "skipped_no_model": True}`` sin puntuar nada. El
-    fichero solo estaba ahí si la ingesta previa, en el MISMO runner, lo había
-    descargado. Hoy el precompute y la ingesta resuelven el artefacto cada uno
-    por ``SAPClassifier.resolve_artifact()``, que lo baja si falta.
-
-    Clave del dict que se lee: ``skipped_no_model`` (bool). Si esa clave
-    desapareciera del dict, este paso reportaría ``ok`` sin modelo — por eso
-    el nombre va documentado aquí y no solo leído.
-
     Returns:
         ``"ok"`` si el precompute puntuó (o no tenía nada que puntuar),
-        ``"skipped"`` si reportó que no hay modelo disponible.
+        ``"skipped"`` si no hay versión activa (``skipped_no_model``): es lo normal
+        hasta que una pase el gate y su semana en sombra (ADR-045).
+
+    Raises:
+        RuntimeError: Hay versión activa y no carga (``averia``).
     """
     from services.ml.classifier_training import precompute_ml_proba
 
     resultado = precompute_ml_proba(force=False)
+    if averia := resultado.get("averia"):
+        raise RuntimeError(averia)
     if resultado.get("skipped_no_model"):
-        log.warning(
-            "pipeline_ml_scoring_sin_modelo",
-            detalle=(
-                "precompute_ml_proba devolvió skipped_no_model: el artefacto del "
-                "clasificador SAP no está en el disco de este runner. Ninguna "
-                "licitación nueva quedó puntuada en esta pasada."
-            ),
-        )
         return STEP_SKIPPED
     return STEP_OK
 
@@ -599,34 +584,6 @@ def _run_retention_cleanup() -> str:
     from scheduler.jobs.retention_cleanup import run as run_retention_cleanup
 
     return _run_periodic("retention_cleanup", _SEGUNDOS_DIA, run_retention_cleanup)
-
-
-def _run_sap_active_learning() -> str:
-    """Active learning del clasificador SAP (una vez por semana).
-
-    ``maybe_retrain_classifier`` (feedback ≥50) estaba implementado y testeado
-    pero SIN ningún caller de producción: el feedback se acumulaba en
-    ``ml_feedback`` para un contador de UI y nada lo consumía (revisión de
-    arquitectura 2026-08). La función no-opea por debajo del umbral, así que la
-    ventana semanal solo limita el coste del conteo.
-
-    **Lanza, no entrena** (2026-10). Por encima del umbral encola
-    ``ml-entrenar.yml`` (modelo ``sap``) —el único camino que entrena, publica y solo entonces
-    activa— o, si no puede, avisa con el comando. Hasta entonces entrenaba y
-    activaba la versión aquí mismo, en un runner que se destruye al acabar el
-    job, con un aviso en el log como único recordatorio de subir el ``.pkl`` a
-    la Release. El 2026-09-29 ese aviso ni llegó a escribirse: el
-    ``precompute_ml_proba(force=True)`` posterior agotó los 20 minutos del
-    step, y la versión quedó activa sin artefacto. Como este paso ya no puede
-    activar nada, el aviso se retiró con el camino que lo necesitaba.
-    """
-
-    def _run() -> None:
-        from scheduler.concept_drift import maybe_retrain_classifier
-
-        maybe_retrain_classifier()
-
-    return _run_periodic("sap_active_learning", _SEGUNDOS_SEMANA, _run)
 
 
 def _run_drift_checks() -> str:

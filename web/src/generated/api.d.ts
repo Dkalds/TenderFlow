@@ -2464,10 +2464,11 @@ export interface paths {
          *
          *     - ``desacuerdo``: primero las que reglas, LLM y modelo no ven igual; después
          *       las etiquetas heredadas (motivo ``legado``: su ``relevante`` decía «es
-         *       SAP» y hay que volver a revisarlas), y al final las que el modelo duda.
-         *       Cada una con su ``motivo`` y la propuesta del LLM (``llm``); nunca las ya
+         *       SAP» y hay que volver a revisarlas), y al final las que el modelo duda, si
+         *       hay una versión validada en servicio. Cada una con su ``motivo`` y la propuesta del LLM (``llm``); nunca las ya
          *       revisadas.
-         *     - ``uncertainty``: prioriza las que el modelo clasifica con menor confianza.
+         *     - ``uncertainty``: prioriza las que el modelo clasifica con menor confianza; sin
+         *       una versión validada en servicio, devuelve la muestra aleatoria.
          *     - ``random``: muestra aleatoria (baseline).
          *
          *     La inferencia ML se ejecuta en threadpool para no bloquear el event loop.
@@ -3978,10 +3979,6 @@ export interface paths {
          *     modelo desde ``/ops``, que es donde el producto pone ese botón. Para una
          *     API key no cambia nada — ``require_any_auth`` solo la marca ``is_admin``
          *     si su dueño lo es *y* la key lleva scope ``admin`` o ``*``.
-         *
-         *     Invalida la caché de proceso del clasificador: sin esto, el cambio de
-         *     ``is_active`` quedaba solo en la BD y el proceso seguía sirviendo el modelo
-         *     anterior hasta reiniciar, así que el rollback no surtía efecto.
          *
          *     En el registro queda ``manual``; quién fue, en ``audit_log``: las métricas de
          *     una versión las lee cualquier usuario por los dos GET de arriba.
@@ -18303,7 +18300,7 @@ export interface components {
         };
         /**
          * SenalClasificadorDTO
-         * @description Si la probabilidad del ``sap_classifier`` (``ml_proba``) es una señal utilizable.
+         * @description Si la probabilidad del clasificador «es TI» (``ml_proba``) es una señal utilizable.
          *
          *     Solo lo es cuando el modelo tiene una versión activa que ha pasado el gate
          *     (``services/ml/senal_clasificador.py``). Mientras no, las respuestas que
@@ -18313,12 +18310,12 @@ export interface components {
         SenalClasificadorDTO: {
             /**
              * Motivo
-             * @description Por qué no está validada: `sin_version_activa`, `artefacto_no_publicado_por_el_gate`, `no_pasa_el_gate` o `registry_ilegible`. Nulo si está validada.
+             * @description Por qué no está validada: `sin_version_activa`, `no_pasa_el_gate` o `registry_ilegible`. Nulo si está validada.
              */
             motivo?: string | null;
             /**
              * Validada
-             * @description True solo si `sap_classifier` tiene una versión activa que ha pasado el gate; si es False, ninguna probabilidad de ese modelo es una señal.
+             * @description True solo si el clasificador «es TI» tiene una versión activa que ha pasado el gate; si es False, ninguna probabilidad de ese modelo es una señal.
              */
             validada: boolean;
             /**

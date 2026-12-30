@@ -1,4 +1,4 @@
-"""Tests del cableado nuevo: métricas de pool y caché del clasificador.
+"""Tests del cableado nuevo: métricas de pool y activación de modelos.
 
 Las métricas de pool existían **declaradas y sin instrumentar** desde hacía
 tiempo: `db_pool_size` y `db_pool_acquire_timeout_total` no tenían un solo
@@ -9,7 +9,7 @@ mismo error, solo que con más código.
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import Any
 
 import pytest
 
@@ -113,75 +113,6 @@ class TestPing:
         assert check_db() == "error"
 
 
-class _FakeClassifier:
-    """Doble del SAPClassifier que cuenta cargas.
-
-    ``load`` acepta la ruta porque desde 2026-09 la caché resuelve el artefacto
-    con ``services.ml.model_artifacts.resolve_active_artifact`` y se la pasa: sin
-    ruta, la API recargaba siempre el mismo fichero local (inexistente en
-    Render) y el rollback de modelo no cambiaba nada de lo servido.
-    """
-
-    cargas: ClassVar[list[object]] = []
-
-    def __init__(self, path: object = None) -> None:
-        self.path = path
-        self.serving_degradado: str | None = None
-
-    @classmethod
-    def load(cls, path: object = None) -> _FakeClassifier:
-        cls.cargas.append(path)
-        return cls(path)
-
-
-def _preparar_cache(monkeypatch: pytest.MonkeyPatch) -> type[_FakeClassifier]:
-    """Clasificador falso + resolvedor inyectado (sin red ni BD)."""
-    _FakeClassifier.cargas = []
-    monkeypatch.setattr("services.ml.sap_classifier.SAPClassifier", _FakeClassifier)
-    monkeypatch.setattr("api.model_cache._resolve_artifact", lambda _name: None)
-    import api.model_cache as cache_mod
-
-    cache_mod.invalidate_classifier_cache()
-    return _FakeClassifier
-
-
-class TestClassifierCache:
-    def test_loads_once_and_reuses(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import api.model_cache as cache_mod
-
-        fake = _preparar_cache(monkeypatch)
-
-        primero = cache_mod.get_classifier()
-        segundo = cache_mod.get_classifier()
-
-        assert primero is segundo
-        assert len(fake.cargas) == 1, "el singleton volvió a cargar el modelo"
-
-    def test_invalidation_forces_a_reload(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Es lo que hace efectivo el rollback de modelo."""
-        import api.model_cache as cache_mod
-
-        fake = _preparar_cache(monkeypatch)
-
-        cache_mod.get_classifier()
-        cache_mod.invalidate_classifier_cache()
-        cache_mod.get_classifier()
-
-        assert len(fake.cargas) == 2
-
-    def test_ttl_zero_disables_time_based_reload(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import api.model_cache as cache_mod
-        from config.settings import settings
-
-        monkeypatch.setattr(settings, "API_MODEL_CACHE_TTL_SECONDS", 0.0, raising=False)
-        fake = _preparar_cache(monkeypatch)
-
-        cache_mod.get_classifier()
-        cache_mod.get_classifier()
-
-        assert len(fake.cargas) == 1
-
-
 @pytest.fixture()
 def admin_api_key(api_db) -> str:
     """API key de un usuario **administrador**.
@@ -201,7 +132,7 @@ def admin_api_key(api_db) -> str:
     return create_api_key("model-activate-key", scopes="*", user_id=user_id)
 
 
-class TestActivateInvalidatesCache:
+class TestActivarVersion:
     def test_non_admin_key_cannot_activate(self, client, api_key) -> None:
         """La contrapartida del cambio: una key sin dueño admin recibe 403."""
         resp = client.post(
@@ -211,10 +142,7 @@ class TestActivateInvalidatesCache:
 
         assert resp.status_code == 403
 
-    def test_activate_endpoint_invalidates_the_process_cache(
-        self, client, admin_api_key, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Sin esto el cambio de `is_active` se quedaba solo en la BD."""
+    def test_activar_queda_apuntado_como_manual_y_auditado(self, client, admin_api_key) -> None:
         from db.model_registry import historial, list_versions, register_version
 
         register_version(
@@ -227,12 +155,6 @@ class TestActivateInvalidatesCache:
             name="sap_classifier", path="data/models/v2.pkl", sha256="b" * 64
         )
 
-        invalidaciones: list[int] = []
-        monkeypatch.setattr(
-            "api.model_cache.invalidate_classifier_cache",
-            lambda: invalidaciones.append(1),
-        )
-
         resp = client.post(
             f"/api/v1/models/sap_classifier/activate/{version_2}",
             headers={"X-API-Key": admin_api_key},
@@ -240,7 +162,6 @@ class TestActivateInvalidatesCache:
 
         assert resp.status_code == 200, resp.text
         assert resp.json()["activated"] is True
-        assert invalidaciones == [1], "la ruta no invalidó la caché del proceso"
         # Queda escrito que fue una persona: la revisión automática lo respeta.
         (apunte,) = historial(list_versions("sap_classifier")[0])
         assert (apunte["accion"], apunte["por"]) == ("activada", "manual")
@@ -257,19 +178,10 @@ class TestActivateInvalidatesCache:
         )
         assert historico.status_code == 200 and "user:" not in historico.text
 
-    def test_unknown_version_returns_404_and_does_not_invalidate(
-        self, client, admin_api_key, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        invalidaciones: list[int] = []
-        monkeypatch.setattr(
-            "api.model_cache.invalidate_classifier_cache",
-            lambda: invalidaciones.append(1),
-        )
-
+    def test_unknown_version_returns_404(self, client, admin_api_key) -> None:
         resp = client.post(
             "/api/v1/models/sap_classifier/activate/9999",
             headers={"X-API-Key": admin_api_key},
         )
 
         assert resp.status_code == 404
-        assert invalidaciones == []

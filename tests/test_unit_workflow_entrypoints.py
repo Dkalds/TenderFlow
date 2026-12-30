@@ -352,126 +352,17 @@ def test_docs_report_cli_exits_zero(tmp_db):
 # ---------------------------------------------------------------------------
 
 
-def test_training_run_raises_on_error_metrics():
-    with (
-        patch("scraper.seed_negatives.seed_negatives"),
-        patch("services.ml.classifier_training.train_from_db", return_value={"error": "sin datos"}),
-        patch("services.ml.classifier_training.precompute_ml_proba") as precompute,
-    ):
-        with pytest.raises(RuntimeError, match="Training failed"):
-            training_job.run()
-        # No debe precomputar ml_proba si el entrenamiento falló.
-        precompute.assert_not_called()
-
-
-# Lo que devuelve `train_from_db()` cuando el gate pasa: hay artefacto que
-# subir, y la versión espera a que esté publicado. Es el mejor desenlace
-# posible: el gate no activa nunca (2026-10).
-_METRICAS_PENDIENTES = {
-    "f1": 0.8,
-    "promotion": {
-        "pendiente_de_activar": True,
-        "version": 3,
-        "motivos_rechazo": [],
-    },
-}
-_METRICAS_RECHAZADAS = {
-    "f1": 0.8,
-    "promotion": {
-        "version": 4,
-        "motivos_rechazo": ["recall_no_keyword 0.0000 < 0.05"],
-    },
-}
-
-
-def test_training_run_entrena_sin_activar_y_no_precomputa():
-    """Activar y recalcular `ml_proba` van DESPUÉS de subir el artefacto.
-
-    Hasta 2026-10 `run()` activaba y hacía el `precompute` forzado antes de la
-    subida: un fallo en medio dejaba activa una versión sin artefacto publicado.
-    """
-    with (
-        patch("scraper.seed_negatives.seed_negatives") as seed,
-        patch(
-            "services.ml.classifier_training.train_from_db", return_value=_METRICAS_PENDIENTES
-        ) as train,
-        patch("services.ml.classifier_training.precompute_ml_proba") as precompute,
-        patch("db.model_registry.deactivate", return_value=1),
-    ):
-        assert training_job.run() == _METRICAS_PENDIENTES
-        train.assert_called_once_with()
-        precompute.assert_not_called()
-        # Los negativos deben venir de la población de serving (CPV 48/72) y
-        # de varios meses: sembrarlos de un solo mes y sin TI le enseña al
-        # modelo un separador de CPV que en producción es constante.
-        seed.assert_called_once_with(include_ti=True, spread_months=6)
-
-
-def test_training_run_no_retira_la_version_activa():
-    """El asset nuevo lleva el sha256 en el nombre: subirlo no sustituye el de
-    la versión activa, así que esta sigue activa —y servida, cotejada— hasta
-    que `activar_publicada` active la nueva.
-
-    Hasta 2026-10 se retiraba aquí, porque la subida pisaba `sap_classifier.pkl`:
-    entre los dos pasos el modelo se servía sin cotejar, y un fallo de la subida
-    tras borrar el asset dejaba a los runners sin modelo.
-    """
-    with (
-        patch("scraper.seed_negatives.seed_negatives"),
-        patch("services.ml.classifier_training.train_from_db", return_value=_METRICAS_PENDIENTES),
-        patch("db.model_registry.deactivate", return_value=1) as deactivate,
-        patch("db.model_registry.activate_version") as activate,
-    ):
-        training_job.run()
-
-    deactivate.assert_not_called()
-    activate.assert_not_called()
-
-
-def test_training_run_no_toca_la_version_activa_si_el_gate_rechaza():
-    """Un rechazo del gate no es un error, pero tampoco hay nada que aplicar."""
-    with (
-        patch("scraper.seed_negatives.seed_negatives"),
-        patch("services.ml.classifier_training.train_from_db", return_value=_METRICAS_RECHAZADAS),
-        patch("services.ml.classifier_training.precompute_ml_proba") as precompute,
-        patch("db.model_registry.deactivate") as deactivate,
-    ):
-        assert training_job.run() == _METRICAS_RECHAZADAS
-        precompute.assert_not_called()
-        deactivate.assert_not_called()
-
-
-def test_promocionado_distingue_los_desenlaces():
-    # Pasó el gate y espera a que su artefacto se publique: hay fichero que subir.
-    assert training_job.promocionado(_METRICAS_PENDIENTES) is True
-    assert training_job.promocionado(_METRICAS_RECHAZADAS) is False
-    # Métricas sin bloque `promotion` (p. ej. un camino antiguo) no cuentan
-    # como promoción: ante la duda, no se publica.
-    assert training_job.promocionado({"f1": 0.9}) is False
-
-
-# -- activar_publicada: el paso de después de la subida ----------------------
+# -- verificar_publicacion: sin artefacto publicado no se activa nada ----------
 
 _SHA_CANDIDATO = "ab" * 32
-_ASSET_CANDIDATO = f"sap_classifier-{_SHA_CANDIDATO[:12]}.pkl"
-
-
-def _fila_candidata(version: int = 3) -> dict[str, object]:
-    return {
-        "name": "sap_classifier",
-        "version": version,
-        "path": f"/home/runner/work/TenderFlow/TenderFlow/data/models/{_ASSET_CANDIDATO}",
-        "sha256": _SHA_CANDIDATO,
-        "is_active": 0,
-    }
+_ASSET_CANDIDATO = f"nivel1-{_SHA_CANDIDATO[:12]}.pkl"
 
 
 def _release_con(sha256: str | None) -> list[dict[str, object]]:
     """Las Releases tal como las devuelve la API tras `gh release upload`.
 
-    `ml-models` con el asset del candidato, y *latest* (`v1.0.0-models`) con el
-    `sap_classifier.pkl` de nombre fijo de mayo, que no debe confundir al
-    cotejo: se busca por el nombre registrado.
+    `ml-models` con el asset del candidato, y *latest* (`v1.0.0-models`) con otro
+    de nombre fijo, que no debe confundir al cotejo: se busca por el registrado.
     """
     return [
         {
@@ -493,128 +384,30 @@ def _release_con(sha256: str | None) -> list[dict[str, object]]:
     ]
 
 
-def _activar(releases, *, versiones=None, version: int = 3):
-    """Corre `activar_publicada` con registro, Releases y precompute simulados.
-
-    ``releases`` es una lista de respuestas sucesivas de `fetch_model_releases`.
-    Devuelve ``(resultado_o_excepción, llamadas, esperas)``; ``llamadas``
-    conserva el orden en que se activó y se recalculó.
-    """
-    llamadas: list[str] = []
+@pytest.mark.parametrize(
+    ("releases", "estado", "esperas_previstas"),
+    [
+        pytest.param([_release_con(_SHA_CANDIDATO)], "ok", 0, id="publicado"),
+        # Tres lecturas, dos esperas: se rinde, no se queda colgado.
+        pytest.param([_release_con("cd" * 32)] * 3, "divergente", 2, id="otro-contenido"),
+        pytest.param([[]] * 3, "sin_publicar", 2, id="sin-subir"),
+        pytest.param([[], _release_con(_SHA_CANDIDATO)], "ok", 1, id="fallo-pasajero"),
+    ],
+)
+def test_verificar_publicacion_coteja_la_release_y_reintenta(releases, estado, esperas_previstas):
     esperas: list[float] = []
+    fila = {
+        "name": "nivel1",
+        "version": 3,
+        "path": f"/home/runner/work/TenderFlow/TenderFlow/data/models/{_ASSET_CANDIDATO}",
+        "sha256": _SHA_CANDIDATO,
+        "is_active": 0,
+    }
+    with patch("services.ml.model_artifacts.fetch_model_releases", side_effect=releases):
+        publicado = training_job.verificar_publicacion(fila, sleep=esperas.append)
 
-    def _activate(_name, _version, *, por, motivo):
-        assert por == "auto:gate_superado"
-        assert motivo
-        llamadas.append("activar")
-        return True
-
-    def _precompute(*, force):
-        llamadas.append(f"precompute(force={force})")
-        return {"updated": 24113, "skipped_no_model": False}
-
-    with (
-        patch(
-            "db.model_registry.list_versions",
-            return_value=[_fila_candidata()] if versiones is None else versiones,
-        ),
-        patch("db.model_registry.activate_version", side_effect=_activate),
-        patch("services.ml.model_artifacts.fetch_model_releases", side_effect=releases),
-        patch("services.ml.classifier_training.precompute_ml_proba", side_effect=_precompute),
-    ):
-        try:
-            resultado = training_job.activar_publicada(version, sleep=esperas.append)
-        except RuntimeError as exc:
-            resultado = exc
-    return resultado, llamadas, esperas
-
-
-def test_activa_solo_despues_de_ver_el_artefacto_publicado():
-    """Y recalcula `ml_proba` entero, con el modelo ya activo.
-
-    Con ``force=False`` solo se rellenarían los NULL, así que la superficie de
-    serving y el test de drift de predicciones seguirían mostrando los scores
-    del modelo anterior.
-    """
-    resultado, llamadas, esperas = _activar([_release_con(_SHA_CANDIDATO)])
-
-    assert llamadas == ["activar", "precompute(force=True)"]
-    assert esperas == []
-    assert resultado["version"] == 3
-    assert resultado["sha256"] == _SHA_CANDIDATO
-    assert resultado["release"] == "ml-models"
-    assert resultado["ml_proba"]["updated"] == 24113
-
-
-def test_no_activa_si_la_release_publica_otro_contenido():
-    """La subida falló o subió otro fichero: la versión se queda sin activar."""
-    resultado, llamadas, esperas = _activar([_release_con("cd" * 32)] * 3)
-
-    assert isinstance(resultado, RuntimeError)
-    assert "divergente" in str(resultado)
-    assert llamadas == []
-    # Tres lecturas, dos esperas: se rinde, no se queda colgado.
-    assert len(esperas) == 2
-
-
-def test_no_activa_si_el_asset_no_esta_en_ninguna_release():
-    resultado, llamadas, _esperas = _activar([[]] * 3)
-
-    assert isinstance(resultado, RuntimeError)
-    assert "sin_publicar" in str(resultado)
-    assert llamadas == []
-
-
-def test_un_fallo_pasajero_de_la_api_no_impide_activar():
-    """La primera lectura falla (lista vacía) y la segunda ya trae el asset."""
-    resultado, llamadas, esperas = _activar([[], _release_con(_SHA_CANDIDATO)])
-
-    assert not isinstance(resultado, RuntimeError)
-    assert llamadas == ["activar", "precompute(force=True)"]
-    assert len(esperas) == 1
-
-
-def test_no_activa_una_version_que_no_existe():
-    resultado, llamadas, _esperas = _activar([_release_con(_SHA_CANDIDATO)], version=9)
-
-    assert isinstance(resultado, RuntimeError)
-    assert "No existe la versión 9" in str(resultado)
-    assert llamadas == []
-
-
-def test_activar_cli_sale_con_1_si_no_se_pudo_activar(sin_entorno_actions):
-    with (
-        patch("db.model_registry.list_versions", return_value=[]),
-        patch("db.model_registry.activate_version") as activate,
-    ):
-        assert training_job.main(["activar", "--version", "3"]) == 1
-    activate.assert_not_called()
-
-
-def test_activar_cli_sale_con_0_y_deja_el_resumen(tmp_path, monkeypatch, sin_entorno_actions):
-    resumen = tmp_path / "resumen.md"
-    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(resumen))
-    with (
-        patch("db.model_registry.list_versions", return_value=[_fila_candidata()]),
-        patch("db.model_registry.activate_version", return_value=True),
-        patch(
-            "services.ml.model_artifacts.fetch_model_releases",
-            return_value=_release_con(_SHA_CANDIDATO),
-        ),
-        patch("services.ml.classifier_training.precompute_ml_proba", return_value={"updated": 7}),
-    ):
-        assert training_job.main(["activar", "--version", "3"]) == 0
-
-    texto = resumen.read_text(encoding="utf-8")
-    assert "Versión activada" in texto
-    assert _SHA_CANDIDATO in texto
-
-
-def test_sin_subcomando_entrena(sin_entorno_actions):
-    """`ml-entrenar.yml` (modelo `sap`) llama sin argumentos: tiene que seguir entrenando."""
-    with patch.object(training_job, "run", return_value=_METRICAS_RECHAZADAS) as run:
-        assert training_job.main([]) == 0
-    run.assert_called_once_with()
+    assert publicado.estado == estado
+    assert len(esperas) == esperas_previstas
 
 
 # -- rescore -----------------------------------------------------------------
@@ -636,82 +429,6 @@ def test_rescore_sin_modelo_es_un_fallo_no_un_verde(sin_entorno_actions):
         with pytest.raises(RuntimeError, match="No hay modelo servible"):
             training_job.rescore()
         assert training_job.main(["rescore"]) == 1
-
-
-def test_salida_github_permite_al_workflow_distinguir_rechazo_de_fallo(tmp_path, monkeypatch):
-    """Sin estos outputs, el YAML no puede separar "gate rechazó" de "reventó".
-
-    En los dos casos falta el `.pkl`, y el paso de verificación moría con un
-    `ls: cannot access` que no explicaba nada.
-    """
-    destino = tmp_path / "gh_output"
-    monkeypatch.setenv("GITHUB_OUTPUT", str(destino))
-
-    training_job._emitir_salida_github(
-        {
-            **_METRICAS_RECHAZADAS,
-            "n_train": 900,
-            "n_test": 240,
-            "promotion": {
-                **_METRICAS_RECHAZADAS["promotion"],
-                "golden": {"recall_no_keyword": 0.0},
-            },
-        }
-    )
-    salida = dict(linea.split("=", 1) for linea in destino.read_text(encoding="utf-8").splitlines())
-    assert salida["promoted"] == "false"
-    assert salida["version"] == "4"
-    assert "recall_no_keyword" in salida["rejection_reasons"]
-    assert salida["n_train"] == "900"
-    # Rechazado: nada que subir.
-    assert salida["artefactos"] == ""
-    # Una sola línea por clave: un salto dentro del valor rompería el parseo
-    # de `$GITHUB_OUTPUT`.
-    assert len(destino.read_text(encoding="utf-8").strip().splitlines()) == 7
-
-
-def test_salida_github_lleva_el_artefacto_con_nombre_por_contenido(tmp_path, monkeypatch):
-    """`artefactos` es lo que `ml-entrenar.yml` (modelo `sap`) sube: el `.pkl` registrado y su
-    `.sha256`, por ruta y con el sha256 en el nombre."""
-    pkl = tmp_path / _ASSET_CANDIDATO
-    pkl.write_bytes(b"modelo")
-    pkl.with_suffix(".sha256").write_text(_SHA_CANDIDATO, encoding="utf-8")
-    destino = tmp_path / "gh_output"
-    monkeypatch.setenv("GITHUB_OUTPUT", str(destino))
-
-    training_job._emitir_salida_github(
-        {
-            **_METRICAS_PENDIENTES,
-            "promotion": {**_METRICAS_PENDIENTES["promotion"], "artefacto": str(pkl)},
-        }
-    )
-    salida = dict(linea.split("=", 1) for linea in destino.read_text(encoding="utf-8").splitlines())
-
-    assert salida["promoted"] == "true"
-    # El valor entero y no `split()`: `tmp_path` puede llevar espacios fuera de
-    # CI; las rutas del runner no.
-    assert salida["artefactos"] == f"{pkl} {pkl.with_suffix('.sha256')}"
-
-
-def test_artefactos_publicados_no_inventa_rutas(tmp_path):
-    """Sin promoción, sin `artefacto` o sin fichero en disco no hay nada que
-    subir: mejor un `promoted=true` sin artefactos, que el workflow para, que
-    subir un nombre que no se registró."""
-    assert training_job.artefactos_publicados(_METRICAS_RECHAZADAS) == []
-    assert training_job.artefactos_publicados(_METRICAS_PENDIENTES) == []
-    ausente = {
-        **_METRICAS_PENDIENTES,
-        "promotion": {
-            **_METRICAS_PENDIENTES["promotion"],
-            "artefacto": str(tmp_path / _ASSET_CANDIDATO),
-        },
-    }
-    assert training_job.artefactos_publicados(ausente) == []
-
-
-def test_salida_github_es_no_op_fuera_de_actions(monkeypatch):
-    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
-    training_job._emitir_salida_github(_METRICAS_PENDIENTES)  # no debe lanzar
 
 
 # ---------------------------------------------------------------------------

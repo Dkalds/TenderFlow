@@ -1,17 +1,22 @@
 # Runbook: etiquetar la muestra de «¿es TI?» y «¿es SAP?»
 
-**Propósito**: tener con qué evaluar los clasificadores. Desde el 2026-12-26 dos
-lecturas del LLM etiquetan solas la muestra y completan el holdout **si las
-etiquetas humanas las avalan**. Etiquetar a mano (§1–§4) ya no es un paso
-obligatorio: es lo que calibra ese consenso y lo que manda cuando existe.
+**Propósito**: comprobar a mano lo que dicen los modelos. **Nada espera a estas
+etiquetas**: desde el 2026-12-30 el clasificador de informática se examina con
+pliegos y se activa solo ([clasificador-ti.md](clasificador-ti.md),
+[ADR-045](../adr/ADR-045-clasificador-ti-se-examina-y-activa-solo.md)). Lo que una
+persona etiqueta sigue mandando: entrena antes que lo del LLM, entra en el examen
+si su convocatoria está reservada, y si contradice al pliego saca el caso.
 
 **Responsable del etiquetado humano**: el propietario o quien él designe (las
 etiquetas son decisiones de producto, no de código).
-**Coste**: ver «Qué falta para que cuente».
+**Coste**: ninguno obligatorio.
 
 ---
 
-## Cómo funciona solo
+## Cómo se mide el consenso
+
+El consenso sobre el anuncio se sigue comparando con las etiquetas humanas, y ya no
+decide nada de lo que se sirve: su único gate era el del clasificador SAP, retirado.
 
 El paso `llm_consenso` del cierre (`services/consenso_llm.py`, una vez al día):
 
@@ -40,7 +45,7 @@ al siguiente servido, y si no hay otro deja la pasada sin gastar intentos.
 Se apaga con la variable de repositorio `LLM_CONSENSO_ENABLED=false`. El tamaño del
 lote y el tiempo se cambian igual (`LLM_CONSENSO_LOTE`, `LLM_CONSENSO_BUDGET_S`).
 
-### Cuándo cuenta el consenso
+### Cuándo se da por calibrado
 
 Por pregunta (`sap`, `es_ti`), las dos condiciones a la vez:
 
@@ -52,62 +57,26 @@ Se mira la cota y no el porcentaje porque 9 de 9 es un 100 % y no descarta un
 70 %. El 16 sale de ahí: 16 de 16 es el primer pleno con la cota por encima de
 0,80, el listón que `medir_acuerdo_llm.py` ya usaba. Ese script aplica las
 dos condiciones a `es_ti`, tanto al «sí» como al «no», además de su acuerdo
-≥ 0,90, para decidir si las etiquetas del LLM pueden entrenar. Lo que el LLM no
-contestó no entrena, y ahí no cuenta.
+≥ 0,90. La misma regla (`services/ml/acuerdo_llm.py`) decide si las etiquetas del
+LLM entrenan el clasificador de informática, medida contra el examen y no contra
+humanas. Lo que el LLM no contestó no entrena, y ahí no cuenta.
 
 Un «sí» humano en el que las dos lecturas discrepan cuenta como **no recuperado**:
 si no, un consenso que solo acierta los casos fáciles saldría perfecto. Un «no»
 humano sin consenso no suma ni resta; cuántos hay se ve en la diferencia entre
 `humanas` y `comparables`.
 
-Se recalcula cada vez que se consulta el gate. Si las etiquetas nuevas lo
-desmienten deja de contar, y si una versión activa se apoyaba en él, su señal se
-retira de la pantalla hasta que vuelva a calibrar.
-
-### Qué puede y qué no puede hacer en el gate
-
-- **Completa** el holdout humano cuando tiene menos de 60 ejemplos. Con 60 o más
-  no se consulta.
-- Las métricas se guardan **por separado**: `golden_holdout_*` (humano) y
-  `golden_consenso_*`.
-- **La parte humana sigue bloqueando**: el recall sin keyword, la precisión y la
-  pérdida de F1 frente al modelo activo se miran en ella aunque el consenso sea
-  perfecto. Sin ningún ejemplo humano no hay promoción.
-
-### Qué falta para que cuente
-
-Medido en producción el 2026-12-26:
-
-| Pregunta | Etiquetas humanas | Situación |
-| --- | --- | --- |
-| `sap` | hasta 23 sí (golden y revisiones) y más de 40 no | Puede calibrar sin trabajo nuevo, pero solo con pleno: un único «sí» sin recuperar ya deja 22 de 23 (cota 0,79). |
-| `es_ti` | 0 sí y 12 no | **No puede calibrar**: faltan al menos 16 «sí» y 4 «no». |
-
-Para `es_ti`, el propietario etiqueta **una vez** en `/ops?vista=etiquetado` los
-expedientes con el motivo «Muestra al azar», en el orden en que salen y sin
-saltarse los difíciles, hasta tener unos 25 que sí son TI y 5 que no (entre media
-hora y una hora). Con pleno acierto bastan 16 «sí»; con un fallo o una discrepancia
-hacen falta 25, con dos 33 y con tres 40.
-
-Esa muestra va la primera de la cola desde la primera pasada del consenso y hasta
-que haya 60 revisiones. El resto de la cola también calibra, pero está elegida por
-dudosa y mide peor de lo que el consenso acierta de verdad.
+Medido en producción el 2026-12-26: `sap` tenía hasta 23 «sí» y más de 40 «no»
+humanos; `es_ti`, 0 «sí» y 12 «no», así que no puede calibrar. No hace falta que lo
+haga. Quien quiera medirlo etiqueta en `/ops?vista=etiquetado` los expedientes con el
+motivo «Muestra al azar», en el orden en que salen: con pleno acierto bastan 16 «sí»
+y 16 «no»; con un fallo hacen falta 25.
 
 ```sql
 -- La última calibración, con el motivo si no cuenta.
 SELECT ts, value AS preguntas_aptas, detail FROM ops_events
  WHERE event_type = 'consenso_llm' ORDER BY ts DESC LIMIT 1;
 ```
-
-### Por qué se cambió la regla
-
-Hasta el 2026-12-26 este runbook prohibía cualquier etiqueta del LLM en la
-evaluación. La regla protegía de un golden que midiera al LLM contra sí mismo,
-pero la muestra de octubre seguía sin etiquetar y ningún clasificador podía
-promocionarse. El propietario aceptó el cambio con las condiciones de arriba: dos
-lecturas y no una, aval humano medido, y las cifras de cada parte a la vista.
-Queda un riesgo que la calibración no quita: las etiquetas humanas de `sap` no
-son una muestra al azar, así que su acuerdo puede no ser el de los estratos raros.
 
 ## Reglas que no se negocian
 
@@ -117,12 +86,13 @@ son una muestra al azar, así que su acuerdo puede no ser el de los estratos rar
   que va a juzgar a esas tres fuentes.
 - **Una fila sin etiqueta no es un negativo.** Si no se puede decidir, se deja
   `es_ti: null` y una `nota`; el import la salta.
-- **Una etiqueta del LLM no se hace pasar por humana.** Las del consenso viven en
-  su tabla con su origen; `ml_feedback` y `golden_ti.jsonl` son solo de personas.
+- **Una etiqueta del LLM no se hace pasar por humana.** Las del consenso y las del
+  examen viven en sus tablas con su origen; `ml_feedback` y `golden_ti.jsonl` son solo
+  de personas.
   Tampoco se fabrican etiquetas con reglas ni se edita `golden_ti.jsonl` a mano:
   sale de `ml_feedback` con `scripts/exportar_golden_ti.py`.
-- **Sin etiquetas humanas que lo avalen no se promociona ningún modelo** (gate de
-  [model-rollback.md](model-rollback.md#criterio-de-promoción-cuándo-una-versión-puede-activarse)).
+- **Quien examina no vio las reglas.** Las respuestas del examen salen del pliego, sin
+  CPV, anuncio ni lo que dijo el clasificador, y de lectores que aprobaron su control.
 
 ## 1. Generar la muestra
 

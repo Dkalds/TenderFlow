@@ -49,9 +49,7 @@ def lineas_entrenamiento_sap(
 
     ``train_from_db`` no activa nada (2026-10): el candidato que pasa el gate
     queda registrado e inactivo, con su artefacto por contenido escrito en
-    local. El informe lo dice y da el camino para servirlo —el workflow que lo
-    publica y lo activa—, en vez del «Modelo guardado» de antes, que hacía
-    creer que ya se servía.
+    local. Desde ADR-045 nada sirve ese modelo, y el informe lo dice.
     """
     if "error" not in result:
         promocion = result.get("promotion") or {}
@@ -62,8 +60,8 @@ def lineas_entrenamiento_sap(
                 "",
                 f"Versión {promocion.get('version')} registrada SIN activar; "
                 f"artefacto en: {promocion.get('artefacto') or ruta_modelo}",
-                "Para servirla hay que publicarla y activarla, en ese orden: "
-                "gh workflow run ml-entrenar.yml -f modelo=sap",
+                "El producto ya no sirve este modelo (ADR-045): el que se activa es "
+                "«es TI», que entrena nivel1.yml.",
             ]
         motivos = "; ".join(str(m) for m in promocion.get("motivos_rechazo") or [])
         return [
@@ -189,6 +187,9 @@ def _precompute(argv: Sequence[str]) -> int:
     print("Precomputando ml_proba para licitaciones pendientes...")
     result = precompute_ml_proba(force=force)
     print(f"  Actualizadas : {result.get('updated', 0)}")
+    if averia := result.get("averia"):
+        print(f"  [ERROR] {averia}")
+        return 1
     if result.get("skipped_no_model"):
         print("  [AVISO] No hay modelo disponible.")
     return 0

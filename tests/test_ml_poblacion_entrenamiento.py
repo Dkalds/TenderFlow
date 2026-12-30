@@ -26,11 +26,7 @@ from db.repositories.ml_dataset import (
     poblacion_clasificador_sql,
 )
 from db.sql_fragments import UNIVERSO_NEGATIVOS_SEMBRADOS
-from scripts.audit_domain_truth import (
-    MAX_PCT_ML_PROBA_ALTA,
-    UMBRAL_ML_PROBA_ALTA,
-    evaluar,
-)
+from scripts.audit_domain_truth import UMBRAL_ML_PROBA_ALTA, evaluar
 
 
 class TestPredicadoDePoblacion:
@@ -138,22 +134,10 @@ def _medicion(
     }
 
 
-class TestUmbralDeDiscriminacion:
-    """El criterio de aceptación de S6.1, con el umbral en la mitad."""
-
-    def test_el_modelo_de_mayo_habria_disparado(self) -> None:
-        # 90,64% de las filas puntuadas por encima del umbral: un binario que
-        # dice SAP a nueve de cada diez es una constante.
-        violaciones = evaluar({"ml_proba": _medicion(puntuadas=10_000, por_encima=9_064)})
-        assert any("no discrimina" in v for v in violaciones), violaciones
-
-    def test_por_debajo_de_la_mitad_no_dispara(self) -> None:
-        violaciones = evaluar({"ml_proba": _medicion(puntuadas=10_000, por_encima=3_000)})
-        assert violaciones == []
-
-    def test_el_umbral_es_la_mitad(self) -> None:
-        assert MAX_PCT_ML_PROBA_ALTA == 50.0
-        assert UMBRAL_ML_PROBA_ALTA == 0.7
+class TestScoresEnLaAuditoria:
+    def test_que_casi_todo_sea_informatica_no_es_una_averia(self) -> None:
+        """``ml_proba`` es P(es TI) sobre CPV 48/72 (ADR-045), no P(SAP)."""
+        assert evaluar({"ml_proba": _medicion(puntuadas=10_000, por_encima=9_064)}) == []
 
     def test_avisa_de_scores_heredados_fuera_de_la_poblacion(self) -> None:
         """Si quedan scores fuera de la población, el modelo sigue opinando

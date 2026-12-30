@@ -352,7 +352,7 @@ def deactivate(
     return desactivadas
 
 
-def active_model_summary(name: str = "sap_classifier") -> dict[str, Any]:
+def active_model_summary(name: str) -> dict[str, Any]:
     """Resumen del modelo activo para el panel de active learning.
 
     Compone la versión activa, las etiquetas acumuladas desde su entrenamiento y
@@ -373,9 +373,7 @@ def active_model_summary(name: str = "sap_classifier") -> dict[str, Any]:
     }
 
 
-def feedbacks_since_last_train(
-    name: str = "sap_classifier", *, desde_ultimo_registro: bool = False
-) -> int:
+def feedbacks_since_last_train(name: str, *, desde_ultimo_registro: bool = False) -> int:
     """Cuenta filas de feedback **humano** desde el ``trained_at`` de la versión
     activa.
 

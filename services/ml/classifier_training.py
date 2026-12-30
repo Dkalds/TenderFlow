@@ -12,7 +12,7 @@ import json
 from decimal import Decimal
 from itertools import batched
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 
 from observability.logging import get_logger
 
@@ -108,11 +108,9 @@ def train_from_db() -> dict[str, Any]:
     """Entrena el clasificador usando datos de la BD activa y lo guarda.
 
     **No activa nada.** El candidato que pasa el gate queda registrado sin
-    activar y ``metrics["promotion"]`` lo dice con ``pendiente_de_activar``;
-    lo activa ``scheduler.jobs.ml_training_run.activar_publicada`` cuando la
-    Release publica su sha256 (``ml-entrenar.yml`` (modelo ``sap``): entrenar → subir →
-    activar). Es el único camino de entrenamiento del clasificador SAP: el
-    reentrenamiento semanal por feedback lanza ese workflow en vez de entrenar.
+    activar y ``metrics["promotion"]`` lo dice con ``pendiente_de_activar``.
+    Ningún workflow entrena ni activa ya el clasificador SAP (ADR-045): esto
+    solo lo usa ``scripts/ml_clasificadores.py train``.
 
     **Población acotada (S6.1).** El dataset ya no es ``licitaciones`` entera:
     son las fuentes cuyo conector filtró por señal tecnológica antes de
@@ -124,8 +122,7 @@ def train_from_db() -> dict[str, Any]:
 
     El gate de promoción (``services.ml.promotion``) decide si el candidato
     se publica. El que lo pasa queda en ``data/models/sap_classifier-<sha12>.pkl``
-    (nombre por contenido; ``metrics["promotion"]["artefacto"]``), que es lo
-    que ``ml-entrenar.yml`` (modelo ``sap``) sube a la Release ``ml-models``.
+    (nombre por contenido; ``metrics["promotion"]["artefacto"]``).
     """
     import pandas as pd
 
@@ -193,16 +190,27 @@ def train_from_db() -> dict[str, Any]:
     return metrics
 
 
-def precompute_ml_proba(*, batch_size: int = 500, force: bool = False) -> dict[str, int]:
+class PrecomputoMlProba(TypedDict):
+    updated: int
+    limpiadas_fuera_de_poblacion: int
+    quedan_scores_por_limpiar: bool
+    #: No se puntuó: ninguna versión activa, o la activa no carga.
+    skipped_no_model: bool
+    #: Solo si hay versión activa y no carga: alguien tiene que mirarlo.
+    averia: NotRequired[str]
+
+
+def precompute_ml_proba(*, batch_size: int = 500, force: bool = False) -> PrecomputoMlProba:
     """Pre-computa ``ml_proba`` para la **población del clasificador**.
 
-    Actualiza la columna ``ml_proba`` con P(SAP) del clasificador actual.
+    Actualiza la columna ``ml_proba`` con P(es TI) de la versión activa del nivel 1
+    (ADR-045). Sin versión activa no puntúa nada: el binario SAP ya no se sirve.
     Por defecto solo procesa filas donde ``ml_proba IS NULL``; con ``force=True``
     recalcula todas.
 
     **Puntúa lo mismo que entrena (S6.1).** El corpus que llega a la columna es
     el de ``db.repositories.ml_dataset.filas_pendientes_ml_proba``, la misma
-    población acotada de ``train_from_db``. Y antes de puntuar se borran los
+    población acotada del entrenamiento. Y antes de puntuar se borran los
     scores que quedaron fuera de ella: eran los del modelo de mayo sobre las
     683k filas de PSCP, que daba «SAP» a nueve de cada diez (backlog P2). Un
     score extrapolado a un corpus que el modelo nunca vio no es una predicción.
@@ -210,37 +218,19 @@ def precompute_ml_proba(*, batch_size: int = 500, force: bool = False) -> dict[s
     Args:
         batch_size: Número de filas a procesar por batch (control de memoria).
         force: Si True, sobreescribe valores existentes.
-
-    Returns:
-        ``{"updated": N, "limpiadas_fuera_de_poblacion": M,
-        "quedan_scores_por_limpiar": bool, "skipped_no_model": bool}``
     """
-    from services.ml.classifier_pipeline import _augment_text
-    from services.ml.sap_classifier import SAPClassifier
-
-    # `resolve_artifact` y no `is_available`: el segundo es un `Path.exists()`
-    # sobre `data/models/`, que está en .gitignore y viene vacío en el runner,
-    # así que este paso salía en `no_model` **por construcción** en cada pasada
-    # de la pipeline diaria -- con el artefacto publicado en la Release desde
-    # mayo y nadie bajándolo. Ver `services/ml/model_artifacts.py`.
-    artefacto = SAPClassifier.resolve_artifact()
-    if artefacto is None:
-        log.warning("precompute_ml_proba.no_model")
-        return {"updated": 0, "limpiadas_fuera_de_poblacion": 0, "skipped_no_model": True}
-
-    try:
-        clf = SAPClassifier.load(artefacto)
-    except Exception as exc:
-        log.error("precompute_ml_proba.load_failed", error=str(exc))
-        return {"updated": 0, "limpiadas_fuera_de_poblacion": 0, "skipped_no_model": True}
-
+    from db.model_registry import get_active
     from db.repositories.ml_dataset import (
         _LIMPIEZA_BATCH,
         filas_pendientes_ml_proba,
         guardar_ml_proba,
         limpiar_ml_proba_fuera_de_poblacion,
     )
+    from services.ml.nivel1_ciclo import cargar
+    from services.ml.senal_clasificador import MODEL_NAME
 
+    # Antes de saber si hay modelo: lo que quedó fuera de la población sobra igual.
+    #
     # Acotada por diseño (ver `_LIMPIEZA_BATCH`): la primera vez que esto corre
     # en producción hay ~600k scores heredados que borrar y no caben en una
     # transacción razonable. Que devuelva el tope significa «quedan más», y eso
@@ -256,6 +246,25 @@ def precompute_ml_proba(*, batch_size: int = 500, force: bool = False) -> dict[s
             quedan_mas=quedan_mas,
         )
 
+    sin_modelo: PrecomputoMlProba = {
+        "updated": 0,
+        "limpiadas_fuera_de_poblacion": limpiadas,
+        "quedan_scores_por_limpiar": quedan_mas,
+        "skipped_no_model": True,
+    }
+    activa = get_active(MODEL_NAME)
+    if activa is None:
+        log.info("precompute_ml_proba.no_model")
+        return sin_modelo
+    try:
+        modelo = cargar(activa)
+    except Exception as exc:
+        log.error("precompute_ml_proba.load_failed", error=str(exc))
+        return {**sin_modelo, "averia": f"la v{activa['version']} activa no carga: {exc}"}
+    if modelo is None:
+        log.error("precompute_ml_proba.sin_artefacto", version=activa["version"])
+        return {**sin_modelo, "averia": f"no se encuentra la v{activa['version']} activa"}
+
     rows = filas_pendientes_ml_proba(force=force)
     if not rows:
         log.info("precompute_ml_proba.nothing_to_update")
@@ -266,37 +275,20 @@ def precompute_ml_proba(*, batch_size: int = 500, force: bool = False) -> dict[s
             "skipped_no_model": False,
         }
 
-    from config import settings
-
-    use_organo = bool(getattr(settings, "ML_USE_ORGANO_FEATURE", False))
-
     updated = 0
     for i in range(0, len(rows), batch_size):
         batch = rows[i : i + batch_size]
-        texts = [
-            _augment_text(
-                (str(r["titulo"] or "") + " " + str(r["descripcion"] or "")).strip(),
-                cpv=str(r["cpv"]) if r["cpv"] else None,
-                importe=float(r["importe"]) if r["importe"] else None,
-                organo=(
-                    str(r["organo_contratacion"])
-                    if (use_organo and r.get("organo_contratacion"))
-                    else None
-                ),
-            )
-            for r in batch
-        ]
         try:
-            probas = clf.pipeline.predict_proba(texts)[:, 1]
+            probas = modelo.puntuar(batch)
         except Exception as exc:
             log.error("precompute_ml_proba.predict_failed", batch_start=i, error=str(exc))
+            if force:
+                # Lo que hay es de otra versión: vacío, lo rellena la pasada siguiente.
+                guardar_ml_proba([(None, str(row["id_externo"])) for row in batch])
             continue
 
         updated += guardar_ml_proba(
-            [
-                (float(proba), str(row["id_externo"]))
-                for row, proba in zip(batch, probas, strict=False)
-            ]
+            [(proba, str(row["id_externo"])) for row, proba in zip(batch, probas, strict=True)]
         )
 
     log.info(
@@ -347,7 +339,8 @@ def precompute_ml_tecnologias(
     """
     from services.ml.tech_classifier import TechnologyClassifier
 
-    # Mismo motivo que en `precompute_ml_proba`: `is_available` es local.
+    # `resolve_artifact` y no `is_available`: el segundo mira `data/models/`, que en
+    # un runner viene vacío, y este paso no puntuaba nunca.
     artefacto = TechnologyClassifier.resolve_artifact()
     if artefacto is None:
         log.warning("precompute_ml_tecnologias.no_model")

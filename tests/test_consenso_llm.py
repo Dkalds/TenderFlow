@@ -15,7 +15,6 @@ import pytest
 import services.consenso_llm as mod
 from db.repositories.etiquetas_consenso import Lectura, ParCalibracion
 from services.ml.promotion import evaluar_gate
-from services.ml.senal_clasificador import evaluar_version_activa
 from services.ml_eval import GoldenEvalResult, evaluate_probas
 
 _METRICAS: dict[str, Any] = {
@@ -305,26 +304,3 @@ class TestPasoDelCierre:
         monkeypatch.setattr(settings, "TECNOLOGIAS_AUTO_ENABLED", False)
         assert _run_llm_consenso() == STEP_SKIPPED
         assert _run_tecnologias_auto() == STEP_SKIPPED
-
-
-def test_si_el_consenso_deja_de_estar_calibrado_se_retira_la_senal() -> None:
-    from services.ml.model_artifacts import content_addressed_path
-
-    sha = "ab" * 32
-    guardadas = {
-        **_METRICAS,
-        **{f"golden_holdout_{k}": v for k, v in TestGateConConsenso._HUMANO.as_dict().items()},
-        **{f"golden_consenso_{k}": v for k, v in TestGateConConsenso._CONSENSO.as_dict().items()},
-    }
-    from pathlib import Path
-
-    activa = {
-        "version": 3,
-        "sha256": sha,
-        "path": str(content_addressed_path(Path("data/models/sap_classifier.pkl"), sha)),
-        "metrics": guardadas,
-    }
-    assert evaluar_version_activa(activa, consenso_vigente=True).validada
-    caducada = evaluar_version_activa(activa, consenso_vigente=False)
-    assert not caducada.validada
-    assert "golden_holdout_insuficiente" in caducada.detalle[0]

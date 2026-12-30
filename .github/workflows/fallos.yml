@@ -11,6 +11,7 @@ on:
     # `+` se escapa: aquí los nombres son patrones.
     workflows:
       - CI
+      - Clasificador de informática (examinar, entrenar, activar)
       - Deploy a producción (Render)
       - Domain truth audit
       - Entrega continua (migrar y desplegar)

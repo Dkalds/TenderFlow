@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-30
 
-Revisión Alembic aplicada: `v240_fichas_relectura`.
+Revisión Alembic aplicada: `v241_examen_nivel1`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -32,8 +32,8 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Seguimiento y notificaciones | 13 | 165 | 43 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 33 | 292 | 49 |
-| **Total** | **125** | **1221** | **267** |
+| Otras | 35 | 304 | 49 |
+| **Total** | **127** | **1233** | **267** |
 
 ## Licitaciones y fuente
 
@@ -2027,6 +2027,21 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (etiqueta_id, objeto_tipo, objeto_id)`
 
 Claves: `PRIMARY KEY (ejemplo_id)`
 
+### `examen_nivel1`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `licitacion_id` | `text` | no |
+| `lectores` | `text` | no |
+| `clase` | `text` | sí |
+| `lectura_a` | `boolean` | sí |
+| `lectura_b` | `boolean` | sí |
+| `completa` | `boolean` | no |
+| `intentos` | `integer` | no |
+| `leido_at` | `timestamp with time zone` | no |
+
+Claves: `PRIMARY KEY (licitacion_id, lectores)`
+
 ### `extracciones_retirada`
 
 | Columna | Tipo | Nulo |
@@ -2163,6 +2178,17 @@ Claves: `PRIMARY KEY (client_id)`
 Claves: `PRIMARY KEY (token_hash)`
 
 Índices: `idx_mcp_oauth_tokens_expires`, `idx_mcp_oauth_tokens_family`, `idx_mcp_oauth_tokens_user`
+
+### `nivel1_sombra`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `version` | `integer` | no |
+| `licitacion_id` | `text` | no |
+| `proba` | `double precision` | no |
+| `computed_at` | `timestamp with time zone` | no |
+
+Claves: `PRIMARY KEY (version, licitacion_id)`
 
 ### `notification_preferences`
 

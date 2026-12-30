@@ -81,7 +81,8 @@ class MlMixin:
             cur = c.execute(
                 "SELECT l.id_externo, l.titulo, l.descripcion, l.cpv, l.importe, "
                 "l.organo_contratacion, l.ccaa, l.fecha_publicacion, l.url, "
-                "l.tecnologia, l.ml_tecnologias, l.ml_proba_max, l.ml_tech_principal "
+                "l.tecnologia, l.ml_tecnologias, l.ml_proba_max, l.ml_tech_principal, "
+                "l.ml_proba "
                 "FROM licitaciones l "
                 "LEFT JOIN ml_feedback f "
                 f"  ON l.id_externo = f.expediente AND f.source NOT LIKE '{PREFIJO_REPORTE}%%' "
@@ -293,7 +294,7 @@ class MlMixin:
         cols = (
             "SELECT l.id_externo, l.titulo, l.descripcion, l.cpv, l.importe, "
             "l.organo_contratacion, l.ccaa, l.fecha_publicacion, l.url, "
-            "l.tecnologia, l.ml_tecnologias, l.ml_proba_max, l.ml_tech_principal "
+            "l.tecnologia, l.ml_tecnologias, l.ml_proba_max, l.ml_tech_principal, l.ml_proba "
         )
         filtro_sin_etiqueta = (
             "WHERE NOT EXISTS ("

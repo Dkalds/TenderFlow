@@ -7,12 +7,10 @@ cuándo una versión puede activarse.
 **Cuándo**: alerta `[drift:warn]` o `[drift:crit]` (`scheduler/drift_monitor.py`), aviso de
 `model_artifacts_canary`, aviso de la revisión de modelos predictivos o feedback negativo.
 
-Para revertir `sap_classifier` en producción: [ver las
-versiones](#ver-versiones-del-modelo-disponibles), [activar la
-anterior](#marcar-versión-anterior-como-activa-en-bd), [hacer que la API la
-sirva](#hacer-que-la-api-sirva-la-versión-nueva) y [recalcular
-`ml_proba`](#recalcular-ml_proba). Los predictivos van por [su propia
-operación](#a-mano).
+Todos los modelos de `model_versions` se revierten con [la misma operación](#a-mano). El de «es
+TI» (`nivel1`) tiene además [su runbook](clasificador-ti.md). El clasificador SAP binario se
+retiró el 2026-12-30 ([ADR-045](../adr/ADR-045-clasificador-ti-se-examina-y-activa-solo.md)): sus
+filas de `model_versions` siguen, y ningún proceso las carga.
 
 ---
 
@@ -22,10 +20,10 @@ operación](#a-mano).
 python - <<'EOF'
 from db.model_registry import list_versions
 
-for fila in list_versions("sap_classifier", limit=10):
+for fila in list_versions("baja_model", limit=10):
     activa = "← ACTIVO" if fila["is_active"] else ""
     print(
-        f"  v{fila['version']} | f1={fila['metrics'].get('f1')} | {fila['trained_at']} | "
+        f"  v{fila['version']} | {fila['trained_at']} | "
         f"{fila['sha256'][:12]} | {fila['path']} {activa}"
     )
 EOF
@@ -48,85 +46,42 @@ gh api repos/Dkalds/TenderFlow/releases \
 ```
 
 **Cómo se llega**: con un `activate_version` a mano sobre una versión sin artefacto publicado,
-o sustituyendo el asset a mano. El camino normal no puede: `sap_classifier` se entrena solo en
-`ml-entrenar.yml` (el paso semanal `sap_active_learning` lo lanza, no entrena), el gate
-(`services.ml.promotion.promote_if_better`) registra siempre inactivo, y lo único que activa es
-`python -m scheduler.jobs.ml_training_run activar --version N`, después de cotejar el sha256
-con la Release.
+o sustituyendo el asset a mano. El camino normal no puede: todo entrenamiento registra inactivo, y
+`scheduler.jobs.ml_predicciones.activar_predictivo` coteja el sha256 con la Release antes de
+activar.
 
 **Salidas**, por orden de preferencia:
 
 1. **El artefacto registrado existe todavía** (el job sigue en curso o lo guardaste): subilo a
    la Release `ml-models` con el nombre registrado (`basename` del `path`, p. ej.
-   `sap_classifier-<sha12>.pkl`) y no toques la BD.
-2. **Hay otra versión con su artefacto publicado**: `activate_version`, como en «Marcar versión
-   anterior como activa en BD».
-3. **Ninguna de las dos**: dejá el modelo sin versión activa. Los consumidores vuelven al
-   artefacto de nombre fijo (`sap_classifier.pkl` de `v1.0.0-models`).
+   `baja_model-<sha12>.pkl`) y no toques la BD.
+2. **Hay otra versión con su artefacto publicado**: activala con [la operación](#a-mano).
+3. **Ninguna de las dos**: dejá el modelo sin versión activa, con `<modelo>:base` en esa misma
+   operación.
 
-   ```bash
-   python - <<'EOF'
-   from db.model_registry import deactivate, get_active
-
-   print("desactivadas:", deactivate("sap_classifier"))
-   print("activa ahora:", get_active("sap_classifier"))
-   EOF
-   ```
-
-   Desactivar no relanza ningún entrenamiento. Si querés un modelo nuevo,
-   `gh workflow run ml-entrenar.yml -f modelo=sap`.
-
-Después, la siguiente pasada de `scrape-daily` puntúa lo que quedó pendiente
-(`ml_proba IS NULL`) y `model_artifacts_canary` deja de avisar. Las filas ya puntuadas
-conservan el score anterior: ver «Recalcular `ml_proba`».
-
-## `ml-entrenar.yml` (modelo `sap`) falló después de «Train model»
-
-El orden es: entrenar y pasar el gate → verificar que hay artefacto → subirlo a la Release
-`ml-models` → comprobar que lo publicado es lo registrado → activar → recalcular `ml_proba`.
-
-**Un fallo a partir de «Train model» no cambia lo que se sirve.** El asset lleva el sha256 en
-el nombre, así que no pisa ninguno, y la versión nueva queda registrada e inactiva.
-
-- **Falló «Verify model artifact»** (`promoted=true` sin `artefactos`): el gate dio por bueno al
-  candidato pero no dejó fichero. Es un fallo de código; el log de «Train model» dice dónde
-  quedó el artefacto (`promotion.artefacto_publicado`).
-- **Falló la subida**: relanzá el workflow, o subí a mano a `ml-models` el `.pkl` y el
-  `.sha256` que lista el output `artefactos` (si el runner aún los tiene) y activá como en el
-  punto siguiente.
-- **Falló «Activar la versión publicada»**: el asset ya está en `ml-models` y el resumen del
-  run dice por qué no se activó. Si fue un fallo pasajero de la API de GitHub, se activa a mano
-  con la versión que emitió «Train model» y un token que pueda leer la Release. Hace las mismas
-  comprobaciones que el workflow:
-
-  ```bash
-  GITHUB_TOKEN="$(gh auth token)" python -m scheduler.jobs.ml_training_run activar --version <N>
-  ```
+`model_artifacts_canary` deja de avisar en la siguiente pasada de `scrape-daily`.
 
 ## Recalcular `ml_proba`
 
-La pasada diaria solo puntúa las filas con `ml_proba IS NULL`. Cuando cambia el modelo servido
-sin que nadie entrene (un rollback, una versión retirada, un recálculo a medias), hay que
-reescribirlas todas:
+`ml_proba` es la probabilidad de «es TI» de la versión activa de `nivel1`. La ingesta deja vacías
+las filas nuevas, la pasada diaria las puntúa y `nivel1.yml` las rehace todas la noche siguiente a
+un cambio de versión. Para no esperar:
 
 ```bash
 gh workflow run operaciones-datos.yml -f operacion=rescore-ml-proba
 ```
 
 Desde Actions y no desde un checkout: el score depende de las versiones de scikit-learn y numpy
-de `requirements.txt`. `ml-entrenar.yml` (modelo `sap`) ya lo hace al activar.
+de `requirements.txt`. Sin versión activa no puntúa nada.
 
 ## Criterio de promoción: cuándo una versión puede activarse
 
 Rige también antes de revertir «porque el nuevo va peor».
 
-- **Clasificador SAP** (`sap_classifier`): lo decide `services/ml/promotion.py` contra el golden
-  set humano. Bloquea por `recall_no_keyword`: un modelo que no pesca nada que las keywords no
-  pesquen no aporta sobre `matches_sap()`, que es gratis. Exige un holdout de 60 ejemplos; si el
-  humano no llega, lo completan las etiquetas `llm_consenso` mientras reproduzcan las humanas,
-  con métricas aparte (`golden_consenso_*`), y lo que suspende la parte humana sigue bloqueando
-  ([etiquetado-ti.md](etiquetado-ti.md#cómo-funciona-solo)). También rechaza si hay versión
-  activa y no puede medirla.
+- **Clasificador de informática** (`nivel1`): lo decide `services/ml/nivel1_eval.py` con el examen
+  que ponen los pliegos: 60 ejemplos en el holdout, 10 de cada clase en CPV 48/72 sin palabra
+  clave, y batir a «solo palabras clave» y a «solo CPV 48/72» con la cota inferior del IC95 sobre
+  cero. Se repite tras siete días en sombra ([clasificador-ti.md](clasificador-ti.md)).
 - **Modelos predictivos** (`baja_model`, `retencion_model`): lo decide
   `services.ml.promotion.evaluar_promocion_predictiva`, con las condiciones de la tabla
   siguiente.
@@ -195,61 +150,14 @@ Evidencia fuera de la validación, en el resumen de `ml-scoring`:
 ### Artefactos y quién los carga
 
 Cada versión se publica en la Release de tag fijo `ml-models` con un nombre derivado de su
-contenido (`baja_model-<sha256[:12]>.pkl`, `sap_classifier-<sha256[:12]>.pkl`), así que ninguna
-pisa a otra y revertir es solo `activate_version`. Las filas anteriores a ese cambio, con nombre
-fijo, se buscan por nombre entre las 30 Releases más recientes. La Release `ml-models` la
-crea `ml-entrenar.yml`, nunca como *latest*: no hace falta crearla a mano.
+contenido (`baja_model-<sha256[:12]>.pkl`, `nivel1-<sha256[:12]>.pkl`), así que ninguna pisa a otra
+y revertir es solo cambiar la versión activa. Las filas anteriores a ese cambio, con nombre fijo,
+se buscan por nombre entre las 30 Releases más recientes. La Release `ml-models` la crean
+`ml-entrenar.yml` y `nivel1.yml`, nunca como *latest*: no hace falta crearla a mano.
 
-| Proceso | Cómo resuelve `sap_classifier` |
-| --- | --- |
-| Ingesta (`scraper/pipeline.py`) y `precompute`/rescore de `ml_proba` | `SAPClassifier.resolve_artifact()` y después `SAPClassifier.load(ruta)` |
-| API (cola de feedback) | `api.model_cache` → `resolve_active_artifact` |
-| Canary (`model_artifacts_canary`) | `digest` del asset con el nombre registrado, sin descargar |
-
-`resolve_artifact()` coteja el sha256 de la versión activa; si no cuadra lanza
-`ModelArtifactMismatch`, que la ingesta registra como `pipeline.ml_clf_artifact_mismatch` y sigue
-sin modelo. **Sin versión activa** cae al `sap_classifier.pkl` de nombre fijo
-(`v1.0.0-models`, sha256 `5ddcc0ee…`), servido **sin cotejar**. No borres ese asset: es a lo que
-se vuelve al desactivar. La API sin versión activa busca el `data/models/sap_classifier.pkl`
-local.
-
-### Ampliar el golden del clasificador SAP
-
-El gate del `sap_classifier` es tan bueno como `tests/fixtures/golden_set.jsonl`, y con 27
-ejemplos no sostiene ni el umbral ni `recall_no_keyword`. Ampliarlo es trabajo humano: **no se
-fabrican etiquetas** ni se rellenan con reglas o con el LLM, porque el golden juzga a esas
-fuentes.
-
-1. **Muestrear** (solo lectura). Con acceso a la BD:
-
-   ```bash
-   ENV=prod PYTHONPATH="$PWD" python -m scripts.sample_golden_candidates \
-       --n 400 --out data/etiquetado/candidatos_golden_sap.jsonl
-   ```
-
-   Sin acceso directo, exportar desde quien lo tenga (misma consulta que
-   `LicitacionRepository.get_unlabelled_candidates`) y muestrear el export:
-
-   ```bash
-   psql "$DATABASE_URL" -c "\copy (SELECT l.id_externo, l.titulo, l.descripcion, l.cpv, l.importe, l.organo_contratacion, l.ml_proba FROM licitaciones l LEFT JOIN ml_feedback f ON l.id_externo = f.expediente AND f.source NOT LIKE 'reporte:%' WHERE f.expediente IS NULL ORDER BY l.fecha_publicacion DESC LIMIT 5000) TO 'export.csv' CSV HEADER"
-   python -m scripts.sample_golden_candidates --desde export.csv --n 400 \
-       --out data/etiquetado/candidatos_golden_sap.jsonl
-   ```
-
-   Si `ml_proba` viene en todas las filas del export se usa para estratificar;
-   si no, se puntúa con el modelo de `data/models/` (o se muestrea sin banda).
-   `data/` no se versiona: el fichero de candidatos no va al repo.
-
-2. **Etiquetar** en la terminal: `python -m scripts.revisar_golden_candidates
-   data/etiquetado/candidatos_golden_sap.jsonl`. `1` es SAP, `0` no, `d` dudoso (sale de la
-   cola; `--dudosos` lo vuelve a enseñar), `s` saltar, `q` salir. Guarda tras cada respuesta y
-   se reanuda donde quedó. **No** enseña `keyword_match` ni la probabilidad del modelo, para no
-   anclar.
-
-3. **Anexar y medir**: `--anexar` añade lo etiquetado al golden (nunca nulos, dudosos ni ids
-   repetidos); `--estado` dice si cumple (≥ 60 por mitad y ≥ 30 positivos sin keyword en holdout)
-   y, con un modelo en `data/models/`, el intervalo bootstrap del umbral. Por debajo de 0,10 de
-   ancho p5-p95 lo da por estable (orientativo, no entra en el gate); con 27 ejemplos era 0,26.
+Todos se cargan por `services.ml.model_artifacts.resolve_version_artifact` o
+`resolve_active_artifact`, que cotejan el sha256; el canary (`model_artifacts_canary`) compara el
+`digest` del asset con el registrado, sin descargar.
 
 ### Auditoría del emparejamiento de retención
 
@@ -267,54 +175,6 @@ se anota aquí. El vigente, del 2026-12-26 sobre la BD real:
 - Un vencimiento sin sucesora clara no cuenta como pérdida: se estima quién conserva el contrato
   **si se vuelve a licitar**. En la muestra lo conserva el incumbente en 44 de 52.
 
-## Verificar la primera pasada de `ml-entrenar.yml` (modelo `sap`)
-
-Pendiente del dueño: ninguna pasada ha llegado aún a publicar y activar una versión. La del
-2026-11-22 la rechazó el gate, y no saldrá sin un golden más grande; el estado está en el
-[backlog](../IMPROVEMENT_BACKLOG.md). Con un token que pueda lanzar workflows y leer Releases, y
-`.env` apuntando a producción:
-
-```bash
-# 1. Lanzar y esperar.
-gh workflow run ml-entrenar.yml -f modelo=sap
-RUN="$(gh run list --workflow=ml-entrenar.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
-gh run watch "$RUN"
-
-# 2. El resumen del run. Si el gate rechazó, lo dice con los motivos y sale
-#    en verde a propósito: no hay nada más que comprobar. Si pasó, tiene que
-#    listar «Asset: `sap_classifier-<sha12>.pkl`» y «Versión activada».
-gh run view "$RUN"
-
-# 3. El asset está en `ml-models` con nombre por contenido.
-gh release view ml-models --json assets \
-  --jq '.assets[] | select(.name | startswith("sap_classifier-")) | [.name, .digest] | @tsv'
-
-# 4. La versión activa apunta a ese asset y registra ese sha256.
-python - <<'PY'
-from pathlib import Path
-from db.model_registry import get_active
-a = get_active("sap_classifier")
-print(a and (a["version"], Path(a["path"]).name, a["sha256"]))
-PY
-```
-
-Lo de 3 y 4 tiene que coincidir: mismo nombre y `digest` = `sha256:<sha256>`. Después, en la
-siguiente pasada de `scrape-daily`, `model_artifacts_canary` y `ml_scoring` en `ok` (o en Ops ›
-Ejecuciones):
-
-```sql
-SELECT payload_json, estado, updated_at
-FROM jobs
-WHERE tipo = 'paso_pipeline'
-  AND (payload_json LIKE '%model_artifacts_canary%' OR payload_json LIKE '%ml_scoring%')
-ORDER BY updated_at DESC
-LIMIT 6;
-```
-
-y en el log de la ingesta, `pipeline.ml_clf_loaded` con la ruta `sap_classifier-<sha12>.pkl`. Si
-lo lanza el paso semanal se ve igual, tras el aviso «reentrenamiento del clasificador SAP
-lanzado».
-
 ## Ver modelos en disco
 
 ```bash
@@ -325,78 +185,6 @@ for f in sorted(models_dir.glob("*.pkl")):
     print(f"  {f.name}  ({f.stat().st_size / 1024:.1f} KB)")
 EOF
 ```
-
-## Rollback al modelo anterior
-
-Solo para un checkout local que sirve desde `data/models/` sin registro. En producción el
-rollback es «Marcar versión anterior como activa en BD».
-
-```bash
-python - <<'EOF'
-import pathlib, shutil
-models_dir = pathlib.Path("data/models")
-
-current = models_dir / "sap_classifier.pkl"
-backups = sorted(models_dir.glob("sap_classifier_*.pkl"))
-
-if not backups:
-    print("ERROR: No hay backup de modelo disponible.")
-else:
-    restore = backups[-1]
-    # Guardar el actual como .broken
-    if current.exists():
-        current.rename(str(current) + ".broken")
-    shutil.copy2(restore, current)
-    print(f"Rollback completado: {restore.name} → sap_classifier.pkl")
-EOF
-```
-
-## Verificar modelo restaurado
-
-Por el mismo camino que la ingesta. Con `GITHUB_TOKEN` exportado si el artefacto no está en
-local.
-
-```bash
-python - <<'EOF'
-from services.ml.sap_classifier import SAPClassifier
-artefacto = SAPClassifier.resolve_artifact()
-print("artefacto:", artefacto)
-clf = SAPClassifier.load(artefacto)
-test_texts = [
-    "Migración SAP S/4HANA",
-    "Suministro de material de oficina",
-]
-for t in test_texts:
-    is_sap, conf = clf.predict(t)
-    print(f"  {'SAP' if is_sap else 'NO':3s} ({conf:.2%}) — {t[:60]}")
-EOF
-```
-
-## Marcar versión anterior como activa en BD
-
-Con la función del registro y no con un `UPDATE` a mano: cambia solo las filas de ese modelo y
-deja constancia.
-
-Mirá antes el `path` de la versión con «Ver versiones del modelo disponibles». Si su basename
-lleva el sha256 (`sap_classifier-<sha12>.pkl`), su asset sigue en `ml-models` y activarla basta.
-Si es `sap_classifier.pkl`, el asset con ese nombre puede ser de otra versión: comprobalo antes
-con el `gh api` de «`ModelArtifactMismatch`».
-
-```bash
-python - <<'EOF'
-import sys
-from db.model_registry import activate_version, get_active
-
-target_version = int(sys.argv[1] if len(sys.argv) > 1 else input("Versión a activar: "))
-if activate_version("sap_classifier", target_version):
-    print(f"Modelo v{target_version} activo: {get_active('sap_classifier')}")
-else:
-    print(f"No existe la versión {target_version} para 'sap_classifier'.")
-EOF
-```
-
-Después, [hacé que la API la sirva](#hacer-que-la-api-sirva-la-versión-nueva) y [recalculá
-`ml_proba`](#recalcular-ml_proba).
 
 ## Activar un modelo predictivo
 
@@ -413,8 +201,9 @@ revisión:
 | Vuelve atrás: aprendió otra cosa | Su prevalencia de validación dista más de 0,20 (y de 3 errores estándar) de la última entrenada, que tiene ≥ 100 pares: la etiqueta cambió | `auto:objetivo_cambiado` |
 | Vuelve atrás: no se puede servir | Layout de features distinto, librerías incompatibles, o la Release se lee y no publica su artefacto | `auto:no_servible` |
 
-- **A dónde vuelve.** A la versión anterior que pasó su gate y está publicada; si no hay, al
-  baseline. Cuando la retira por fallar más, solo a la que ganó la comparación: si esa no se puede
+- **A dónde vuelve.** A la versión anterior que llegó a servir y está publicada; si no hay, al
+  baseline. Que sirvió lo dice `metrics_json.activaciones`, que se anota desde el 2026-12-26: a una
+  relevada antes solo se vuelve a mano. Cuando la retira por fallar más, solo a la que ganó la comparación: si esa no se puede
   servir y el baseline falla más que la activa, sigue la activa y avisa.
 - **Con GitHub caído no cambia nada**: avisa y lo reintenta en la pasada siguiente.
 - **No oscila.** Una versión retirada por fallar más no se reactiva sola: de ahí se sale con una
@@ -441,13 +230,14 @@ FROM model_versions WHERE name = 'retencion_model' ORDER BY version DESC;
 
 - **Apagarlo**: variable de repositorio `ML_PRED_AUTO_ACTIVATE=false`. Se sigue midiendo y no se
   cambia nada.
-- **Lo que no cubre.** `sap_classifier` lo activa su propio entrenamiento y volver atrás es manual
-  (sección anterior). `baja_model_lote` no se entrena solo ni se revisa.
+- **`nivel1`** pasa por la misma revisión cada noche, con dos diferencias: se activa tras siete días
+  en sombra, y se compara sobre el examen ([clasificador-ti.md](clasificador-ti.md)).
+- **Lo que no cubre.** `baja_model_lote` no se entrena solo ni se revisa.
 
 ### A mano
 
-`baja_model`, `baja_model_lote` y `retencion_model` se activan, o se revierten a una versión
-anterior, con la operación `activar-predictivo` de **Actions → «Operaciones manuales de datos»**:
+`baja_model`, `baja_model_lote`, `retencion_model` y `nivel1` se activan, o se revierten a una
+versión anterior, con la operación `activar-predictivo` de **Actions → «Operaciones manuales de datos»**:
 
 ```bash
 gh workflow run operaciones-datos.yml -f operacion=activar-predictivo \
@@ -468,11 +258,19 @@ Para **retirar** la versión activa sin poner otra, `modelo_version` = `modelo:b
 esperar, `gh workflow run ml-scoring.yml`. La revisión automática no la reactiva, pero se puede
 volver a activar a mano.
 
-## De dónde sale `$ADMIN_API_KEY`
+## Activar por la API
 
-Los `curl` de abajo la necesitan. `POST /models/{name}/activate/{version}` exige un administrador
-(`require_admin`): vale su sesión, o una API key con scope `admin` cuyo dueño lo sea. La consola
-no tiene botón para esto, así que emití la key antes de necesitarla:
+Para cuando Actions no contesta. `POST /models/{name}/activate/{version}` cambia la versión activa
+en la base, **sin cotejar la Release ni el gate**; los procesos la leen al cargar el modelo.
+
+```bash
+curl -fsS -X POST \
+  -H "X-API-Key: $ADMIN_API_KEY" \
+  "$API_BASE_URL/api/v1/models/$MODELO/activate/$TARGET_VERSION"
+```
+
+Exige un administrador (`require_admin`): vale su sesión, o una API key con scope `admin` cuyo
+dueño lo sea. La consola no tiene botón para esto, así que emití la key antes de necesitarla:
 
 ```bash
 # `--user-id` es obligatorio en prod/staging: una API key sin propietario se
@@ -482,33 +280,6 @@ python -m scripts.rotate_api_keys --name rollback-ops --user-id <TU_USER_ID> --s
 
 El token se imprime una sola vez y no es recuperable: guardalo en el gestor de secretos, no en el
 historial del shell.
-
-> Sin la key: con `is_active` ya cambiado en la BD, basta con esperar a que venza
-> `API_MODEL_CACHE_TTL_SECONDS` (5 min por defecto) o reiniciar el servicio desde el dashboard de
-> Render.
-
-## Hacer que la API sirva la versión nueva
-
-Cambiar `is_active` en la BD **no basta**: el proceso de la API cachea el clasificador. El
-endpoint activa la versión e invalida la caché del proceso que atiende la petición:
-
-```bash
-# Preferida — invalida la caché del proceso que atiende la petición.
-# Requiere API key con scope admin.
-curl -fsS -X POST \
-  -H "X-API-Key: $ADMIN_API_KEY" \
-  "$API_BASE_URL/api/v1/models/sap_classifier/activate/$TARGET_VERSION"
-```
-
-Si hay varios workers, cada uno recarga al vencer `API_MODEL_CACHE_TTL_SECONDS`. Para un corte
-inmediato en todos, reiniciá el servicio desde el dashboard de Render.
-
-Verificá que la versión servida es la esperada:
-
-```bash
-curl -fsS -H "X-API-Key: $ADMIN_API_KEY" \
-  "$API_BASE_URL/api/v1/models/sap_classifier" | python -m json.tool
-```
 
 ## Modelo ONNX de embeddings (búsqueda por significado)
 

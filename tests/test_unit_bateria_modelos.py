@@ -203,6 +203,16 @@ def test_el_texto_empieza_en_el_objeto_y_no_lleva_cpv() -> None:
     assert "302" not in texto
 
 
+@pytest.mark.parametrize(
+    "codigo",
+    ["48000000", "48000000-8", "48000000 - 8", "48.000.000-8", "48 000 000", "72.26.71.00"],
+)
+def test_el_cpv_se_borra_se_escriba_como_se_escriba(codigo: str) -> None:
+    texto = f"Objeto: soporte (CPV {codigo}), firmado el 30.12.2026, lote 2.1.3"
+    limpio = lectura_pliego.texto_del_pliego([_pagina(texto)])  # type: ignore[list-item]  # solo lo que se lee
+    assert limpio == "Objeto: soporte (CPV ), firmado el 30.12.2026, lote 2.1.3"
+
+
 @pytest.fixture
 def responde(monkeypatch: pytest.MonkeyPatch) -> Callable[[object], list[dict[str, object]]]:
     llamadas: list[dict[str, object]] = []

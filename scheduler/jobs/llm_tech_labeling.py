@@ -143,7 +143,8 @@ def run(
     Sin ``muestra`` (``None``), recorre el backlog de lo más nuevo a lo más
     viejo -- comportamiento de siempre, acotado por ``LLM_TECH_LABELING_BATCH``
     -- que es lo que sigue llamando el paso diario de la pipeline
-    (``scheduler/pipeline_runs.py``).
+    (``scheduler/pipeline_runs.py``). Delante van, hasta medio lote, los del examen
+    de «¿es TI?» sin etiqueta (ADR-045).
 
     Con ``muestra``, en cambio, clasifica la muestra estratificada de F2
     (spec §3.2, D3): calcula el tamaño de cada estrato
@@ -217,11 +218,20 @@ def run(
     guard = get_budget_guard()
 
     if muestra is None:
-        pendientes = repo.list_metadata_pending_llm_signal(
-            prefijo_version=PREFIJO_VERSION,
-            method=METHOD,
-            limit=settings.LLM_TECH_LABELING_BATCH,
-        )
+        lote = settings.LLM_TECH_LABELING_BATCH
+        # Primero, y hasta medio lote, los del examen que juzga a estas etiquetas: si
+        # esperan su turno por fecha, el clasificador «es TI» puede no entrenar nunca.
+        por_id = {
+            str(lic["id_externo"]): lic
+            for solo_examen, limite in ((True, lote // 2), (False, lote))
+            for lic in repo.list_metadata_pending_llm_signal(
+                prefijo_version=PREFIJO_VERSION,
+                method=METHOD,
+                limit=limite,
+                solo_examen=solo_examen,
+            )
+        }
+        pendientes = list(por_id.values())[:lote]
     else:
         from services.ml.muestra_estratificada import repartir_cuotas
 
