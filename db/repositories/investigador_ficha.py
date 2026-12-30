@@ -20,13 +20,16 @@ from db.sql_fragments import (
     TARIFAS_SQL,
     bajas_por_lote_sql,
     clave_adscripcion_sql,
+    clave_organo_sql,
     columna_nucleo_sql,
     dia_plazo_sql,
+    empresa_key_sql,
     escape_like,
     exclude_duplicados_sql,
     fold_expr,
     importe_hasta_sql,
     importe_sql,
+    nombre_organo_agregado_sql,
     palabras_completas_sql,
     palabras_de_organo,
     patron_palabra,
@@ -34,7 +37,15 @@ from db.sql_fragments import (
     tecnologia_comprobada_sql,
     tecnologia_en_csv_sql,
 )
-from shared.dto import AvisoInvestigador, ContratoEncontrado, Duda, Ficha, TarifaLeida
+from shared.dto import (
+    AvisoInvestigador,
+    Cifra,
+    ContratoEncontrado,
+    Duda,
+    Ficha,
+    FilaRanking,
+    TarifaLeida,
+)
 from shared.estados import abierta_sql
 from shared.geo import PROVINCIAS
 from shared.normalization import normalize_company
@@ -44,6 +55,7 @@ Firmes = Mapping[str, Sequence[str]]
 
 _MAX_DUDOSOS = 20
 _MAX_CERCANOS = 5
+_MAX_RANKING = 20
 _ESTADOS = {"en_evaluacion": ("EV",), "adjudicada": ("ADJ", "RES", "EJEC"), "anulada": ("ANUL",)}
 
 _PRESUPUESTO_SQL = (
@@ -279,6 +291,10 @@ def _acota_baja(ficha: Ficha) -> bool:
     return ficha.baja_min is not None or ficha.baja_max is not None
 
 
+def _exige_baja(ficha: Ficha) -> bool:
+    return _acota_baja(ficha) or ficha.salida == "baja_media"
+
+
 def _del_perfil(ficha: Ficha) -> tuple[str, list[object]]:
     """El perfil de una tarifa ``r`` es alguno de los pedidos."""
     if not ficha.perfiles:
@@ -322,10 +338,11 @@ class _Expresion(NamedTuple):
     params: Sequence[object] = ()
 
 
-#: Lo que hace falta de un contrato para medir su baja sin volver a leer la tabla.
-_COLUMNAS_DE_LA_BAJA = (
+#: Lo que hace falta de un contrato para medir su baja y agruparlo sin volver a la tabla.
+_COLUMNAS_CANDIDATO = (
     "l.id_externo, l.fuente, l.estado, l.importe, l.importe_tipo, l.importe_base_sin_iva, "
-    "l.fecha_inicio, l.fecha_fin, l.duracion_valor, l.duracion_unidad"
+    "l.fecha_inicio, l.fecha_fin, l.duracion_valor, l.duracion_unidad, l.fecha_publicacion, "
+    "l.organo_id, l.organo_contratacion"
 )
 
 
@@ -339,14 +356,16 @@ def _base(
 
     Columnas: ``id, orden, posible, clasificado, pendiente, con_baja, baja_pct, baja_base,
     baja_adjudicado, baja_duda``. Lo que no está ``clasificado`` o no va ``con_baja`` no la
-    cumple: viene para decir cuántos quedan fuera por falta del dato. Con ``orden`` por
+    cumple: viene para decir cuántos quedan fuera por falta del dato. Si la baja hace falta,
+    ``por_lote`` trae la de cada lote y su ``distancia`` a los límites. Con ``orden`` por
     ``distancia`` los límites de la baja no filtran, solo miden lo que falta.
     """
     f = _del_contrato(ficha, hoy)
     adjudicacion = _de_la_adjudicacion(ficha)
-    if _acota_baja(ficha):
+    exige_baja = _exige_baja(ficha)
+    if exige_baja:
         f.y("COALESCE(l.estado, '') <> 'AGR'")
-    if adjudicacion.clausulas or _acota_baja(ficha):
+    if adjudicacion.clausulas or exige_baja:
         f.y(
             "EXISTS (SELECT 1 FROM adjudicaciones a "
             f"WHERE a.licitacion_id = l.id_externo AND {adjudicacion.sql})",
@@ -375,13 +394,13 @@ def _base(
 
     por = _Expresion("NULL") if isinstance(orden, str) else orden
     candidatos = (
-        f"candidatos AS MATERIALIZED (SELECT {_COLUMNAS_DE_LA_BAJA}, {por.sql} AS orden, "
+        f"candidatos AS MATERIALIZED (SELECT {_COLUMNAS_CANDIDATO}, {por.sql} AS orden, "
         f"{posible} AS posible, {clasificado} AS clasificado, l.id_externo IN "
         "(SELECT licitacion_id FROM licitaciones_duplicados WHERE status = 'pending') "
         f"AS pendiente FROM licitaciones l {cruce}WHERE {exclude_duplicados_sql()} AND {f.sql})"
     )
     params = [*por.params, *params_posible, *params_clasificado, *f.params]
-    if not (_acota_baja(ficha) or ficha.orden == "baja"):
+    if not (exige_baja or ficha.orden == "baja"):
         return _Expresion(
             f"WITH {candidatos}, base AS (SELECT id_externo AS id, orden, posible, clasificado, "
             "pendiente, TRUE AS con_baja, NULL::float8 AS baja_pct, NULL::float8 AS baja_base, "
@@ -392,13 +411,13 @@ def _base(
     # De los lotes de cada contrato se enseña el que entra en los límites; entre ellos, uno
     # confirmado antes que uno dudoso; y el de más baja. Si no entra ninguno, el más cercano.
     bajas = (
-        "bajas AS (SELECT DISTINCT ON (v.licitacion_id) v.*, d.distancia "
-        f"FROM ({bajas_por_lote_sql('candidatos', adjudicacion.sql)}) v, "
-        f"LATERAL (SELECT {_distancia_sql('v.baja_pct')} AS distancia) d "
-        "ORDER BY v.licitacion_id, d.distancia > 0, v.duda IS NOT NULL, d.distancia, "
+        f"por_lote AS (SELECT v.*, {_distancia_sql('v.baja_pct')} AS distancia "
+        f"FROM ({bajas_por_lote_sql('candidatos', adjudicacion.sql)}) v), "
+        "bajas AS (SELECT DISTINCT ON (v.licitacion_id) v.* FROM por_lote v "
+        "ORDER BY v.licitacion_id, v.distancia > 0, v.duda IS NOT NULL, v.distancia, "
         "v.baja_pct DESC)"
     )
-    con_baja = "b.baja_pct IS NOT NULL" if _acota_baja(ficha) else "TRUE"
+    con_baja = "b.baja_pct IS NOT NULL" if exige_baja else "TRUE"
     entra = "TRUE" if orden == "distancia" else "COALESCE(b.distancia, 0) = 0"
     return _Expresion(
         f"WITH {candidatos}, {bajas}, base AS MATERIALIZED (SELECT l.id_externo AS id, "
@@ -406,7 +425,7 @@ def _base(
         f"l.clasificado, l.pendiente, {con_baja} AS con_baja, b.baja_pct, b.base AS baja_base, "
         "b.adjudicado AS baja_adjudicado, b.duda AS baja_duda "
         f"FROM candidatos l LEFT JOIN bajas b ON b.licitacion_id = l.id_externo WHERE {entra})",
-        [*params, *adjudicacion.params, ficha.baja_min, ficha.baja_max],
+        [*params, ficha.baja_min, ficha.baja_max, *adjudicacion.params],
     )
 
 
@@ -539,6 +558,172 @@ def cercanos(ficha: Ficha, firmes: Firmes, *, hoy: date) -> list[ContratoEncontr
             [*base.params, _MAX_CERCANOS],
         ).fetchall()
     return _detalle([_Fila(*fila) for fila in filas], sin, tarifa_de=ficha)
+
+
+# ── Rankings y cifras ────────────────────────────────────────────────────
+
+
+def _anio_sql(columna: str) -> str:
+    return f"substring({columna}::text from '^((19|20)[0-9][0-9])-')::int"
+
+
+#: Los contratos que cuentan: comprobados y, si hace falta, con la baja confirmada.
+_CUENTA_SQL = (
+    "b.clasificado AND NOT b.posible AND b.con_baja AND b.baja_duda IS NULL "
+    "AND COALESCE(c.estado, '') <> 'AGR'"
+)
+
+
+def _contables(ficha: Ficha, firmes: Firmes, hoy: date) -> _Expresion:
+    """``WITH`` con ``contados`` (un contrato por fila), ``ganadas`` (sus adjudicaciones que
+    cumplen la ficha, ``g``) y ``fuera`` (una fila con lo que no se cuenta, en el orden de
+    :func:`_avisos_de_cuentas`)."""
+    base = _base(ficha.model_copy(update={"orden": "recientes"}), firmes, hoy, _Expresion("NULL"))
+    adjudicacion = _de_la_adjudicacion(ficha)
+    en_baja = ""
+    if _exige_baja(ficha):
+        # ``IS TRUE`` impide que el IN pase a join: Postgres cree que aquí hay una o dos
+        # filas, elige comparar todas con todas y la baja media del mercado no acaba en 15 s.
+        en_baja = (
+            "AND ((a.licitacion_id, COALESCE(a.lote_id, 0)) IN (SELECT v.licitacion_id, "
+            "COALESCE(v.lote_id, 0) FROM por_lote v WHERE v.duda IS NULL "
+            "AND COALESCE(v.distancia, 0) = 0)) IS TRUE"
+        )
+    return _Expresion(
+        f"{base.sql}, "
+        "contados AS MATERIALIZED (SELECT c.*, b.pendiente AS repetido FROM candidatos c "
+        f"JOIN base b ON b.id = c.id_externo WHERE {_CUENTA_SQL}), "
+        "ganadas AS MATERIALIZED (SELECT a.licitacion_id AS id, a.lote_id, "
+        "NULLIF(a.importe_adjudicado, 0) AS importe, "
+        f"{_anio_sql('a.fecha_adjudicacion')} AS anio, {empresa_key_sql('a')} AS empresa, "
+        "COALESCE(e.nombre_canonico, a.nombre) AS nombre "
+        "FROM contados l JOIN adjudicaciones a ON a.licitacion_id = l.id_externo "
+        "LEFT JOIN empresas e ON e.empresa_id = a.empresa_id "
+        f"WHERE {adjudicacion.sql} {en_baja}), "
+        "fuera AS (SELECT "
+        "count(*) FILTER (WHERE NOT b.clasificado AND b.con_baja AND NOT agr) AS sueltos, "
+        "count(*) FILTER (WHERE b.clasificado AND b.con_baja AND b.posible AND NOT agr) AS posibles, "
+        "count(*) FILTER (WHERE b.clasificado AND NOT b.posible AND b.baja_duda IS NOT NULL) "
+        "AS dudosas, "
+        "count(*) FILTER (WHERE b.clasificado AND NOT b.posible AND NOT b.con_baja) AS sin_baja, "
+        "count(*) FILTER (WHERE b.clasificado AND NOT b.posible AND agr) AS agregados, "
+        "(SELECT count(*) FROM contados WHERE repetido) AS repetidos "
+        "FROM base b JOIN (SELECT id_externo, COALESCE(estado, '') = 'AGR' AS agr "
+        "FROM candidatos) c ON c.id_externo = b.id)",
+        [*base.params, *adjudicacion.params],
+    )
+
+
+def _avisos_de_cuentas(
+    sueltos: int, posibles: int, dudosas: int, sin_baja: int, agregados: int, repetidos: int
+) -> list[AvisoInvestigador]:
+    avisos = [
+        AvisoInvestigador(tipo="organismos_sin_clasificar", n=sueltos),
+        AvisoInvestigador(tipo="tecnologia_posible", n=posibles),
+        AvisoInvestigador(tipo="baja_dudosa", n=dudosas),
+        AvisoInvestigador(tipo="baja_no_calculable", n=sin_baja),
+        AvisoInvestigador(tipo="avisos_agregados", n=agregados),
+        AvisoInvestigador(tipo="posibles_repetidos", n=repetidos),
+    ]
+    return [a for a in avisos if a.n]
+
+
+def ranking(
+    ficha: Ficha, firmes: Firmes, *, hoy: date
+) -> tuple[list[FilaRanking], list[AvisoInvestigador]]:
+    """Los 20 primeros. Cada socio de una UTE suma el importe entero."""
+    base = _contables(ficha, firmes, hoy)
+    if ficha.salida == "ranking_empresas":
+        filas_sql = (
+            "SELECT u.empresa AS clave, max(u.nombre) AS nombre, "
+            "count(DISTINCT u.id) AS contratos, sum(u.importe) AS importe FROM ("
+            "SELECT empresa, id, lote_id, importe, max(nombre) AS nombre FROM ganadas "
+            "WHERE empresa IS NOT NULL GROUP BY empresa, id, lote_id, importe) u GROUP BY 1"
+        )
+    else:
+        filas_sql = (
+            f"SELECT {clave_organo_sql('l')} AS clave, "
+            f"{nombre_organo_agregado_sql('l', 'o')} AS nombre, count(*) AS contratos, "
+            "sum(i.importe) AS importe FROM contados l "
+            "LEFT JOIN organos o ON o.organo_id = l.organo_id "
+            "LEFT JOIN (SELECT id, sum(importe) AS importe FROM "
+            "(SELECT DISTINCT id, lote_id, importe FROM ganadas) u GROUP BY id) i "
+            "ON i.id = l.id_externo "
+            f"WHERE {clave_organo_sql('l')} IS NOT NULL GROUP BY 1"
+        )
+    orden = "contratos DESC, importe DESC NULLS LAST"
+    if ficha.medida == "importe":
+        orden = "importe DESC NULLS LAST, contratos DESC"
+    with connect_read() as c:
+        filas = c.execute(
+            f"{base.sql}, primeros AS (SELECT * FROM ({filas_sql}) t "
+            f"ORDER BY {orden}, nombre, clave LIMIT {_MAX_RANKING}) "
+            "SELECT f.*, p.clave, p.nombre, p.contratos, p.importe "
+            f"FROM fuera f LEFT JOIN primeros p ON TRUE ORDER BY {orden}, nombre, clave",
+            base.params,
+        ).fetchall()
+    return [
+        FilaRanking(clave=clave, nombre=nombre, contratos=contratos, importe=importe)
+        for *_, clave, nombre, contratos, importe in filas
+        if clave is not None
+    ], _avisos_de_cuentas(*filas[0][:6])
+
+
+#: El año de un contrato ``l``: el de su primera adjudicación o el de publicación.
+_ANIO_DEL_CONTRATO = {
+    True: "(SELECT min(g.anio) FROM ganadas g WHERE g.id = l.id_externo)",
+    False: _anio_sql(columna_nucleo_sql("fecha_publicacion", "l")),
+}
+
+
+def cifras(
+    ficha: Ficha, firmes: Firmes, *, hoy: date
+) -> tuple[list[Cifra], list[AvisoInvestigador]]:
+    """Una cifra o, con ``por_anio``, una por año. Un contrato con adjudicaciones de varios
+    años cuenta en el primero."""
+    base = _contables(ficha, firmes, hoy)
+    anio = _ANIO_DEL_CONTRATO[bool(ficha.adjudicada_desde or ficha.adjudicada_hasta)]
+    valor = "sum(h.valor)"
+    if ficha.salida == "suma_adjudicado":
+        hechos = (
+            "SELECT id, min(anio) AS anio, importe AS valor FROM ganadas "
+            "WHERE importe IS NOT NULL GROUP BY id, lote_id, importe"
+        )
+    elif ficha.salida == "baja_media":
+        valor = "avg(h.valor)"
+        hechos = (
+            f"SELECT v.licitacion_id AS id, {_anio_sql('v.fecha')} AS anio, v.baja_pct AS valor "
+            "FROM por_lote v WHERE v.duda IS NULL AND COALESCE(v.distancia, 0) = 0 "
+            "AND (v.licitacion_id IN (SELECT id_externo FROM contados)) IS TRUE"
+        )
+    elif ficha.salida == "suma_presupuesto":
+        hechos = (
+            f"SELECT l.id_externo AS id, {anio} AS anio, {_PRESUPUESTO_SQL} AS valor "
+            f"FROM contados l WHERE {_PRESUPUESTO_SQL} > 0"
+        )
+    else:
+        valor = "count(DISTINCT h.id)::float8"
+        hechos = f"SELECT l.id_externo AS id, {anio} AS anio, 1 AS valor FROM contados l"
+    grupo = "h.anio" if ficha.por_anio else "NULL::int"
+    # Sin ``GROUP BY`` hay una fila aunque no haya contratos: un recuento de 0.
+    por_anio = "WHERE h.anio IS NOT NULL GROUP BY h.anio" if ficha.por_anio else ""
+    with connect_read() as c:
+        filas = c.execute(
+            f"{base.sql}, hechos AS MATERIALIZED ({hechos}), "
+            f"cifra AS (SELECT {grupo} AS anio, {valor} AS valor, "
+            f"count(DISTINCT h.id) AS contratos FROM hechos h {por_anio}) "
+            "SELECT f.*, (SELECT count(DISTINCT id) FROM hechos WHERE anio IS NULL), "
+            "p.anio, p.valor, p.contratos FROM fuera f LEFT JOIN cifra p ON TRUE ORDER BY p.anio",
+            base.params,
+        ).fetchall()
+    avisos = _avisos_de_cuentas(*filas[0][:6])
+    if ficha.por_anio and (sin_fecha := filas[0][6]):
+        avisos.append(AvisoInvestigador(tipo="sin_fecha", n=sin_fecha))
+    return [
+        Cifra(anio=anio_, valor=valor_, contratos=contratos)
+        for *_, anio_, valor_, contratos in filas
+        if contratos is not None
+    ], avisos
 
 
 # ── Lo que se enseña de cada contrato ────────────────────────────────────

@@ -299,6 +299,7 @@ class FilaRanking(BaseModel):
     clave: str
     nombre: str
     contratos: int
+    #: Adjudicado. En un ranking de órganos, lo que han adjudicado ellos.
     importe: float | None
 
 
@@ -306,6 +307,7 @@ class Cifra(BaseModel):
     #: ``None``: todo el periodo.
     anio: int | None
     valor: float | None
+    #: Los que entran en ``valor``: en una suma, los que traen el importe.
     contratos: int
 
 
@@ -316,8 +318,11 @@ class AvisoInvestigador(BaseModel):
         "organismos_sin_clasificar",
         "tecnologia_posible",
         "baja_no_calculable",
+        "baja_dudosa",
+        "avisos_agregados",
         "pliegos_leidos",
         "posibles_repetidos",
+        "sin_fecha",
     ]
     n: int
     de: int | None = None

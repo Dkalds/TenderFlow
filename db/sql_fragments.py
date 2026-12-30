@@ -417,8 +417,8 @@ BAJA_PCT_SQL = f"(({BASE_COMPARABLE_SQL}) - a.importe_adjudicado) / ({BASE_COMPA
 def bajas_por_lote_sql(licitaciones: str = "licitaciones", cumple: str = "TRUE") -> str:
     """Una fila por contrato y lote con baja calculable.
 
-    Columnas: ``licitacion_id, lote_id, base, adjudicado, baja_pct, duda`` (``NULL`` =
-    confirmada). Al revés que en :data:`BAJA_PCT_SQL`, que mide fila a fila, los socios de
+    Columnas: ``licitacion_id, lote_id, base, adjudicado, fecha, baja_pct, duda`` (``NULL``
+    = confirmada). Al revés que en :data:`BAJA_PCT_SQL`, que mide fila a fila, los socios de
     una UTE, que repiten importe, cuentan una vez, y varias adjudicaciones sin lote se
     suman antes de comparar. Los avisos agregados no entran: juntan contratos ya
     celebrados, no una puja.
@@ -427,11 +427,12 @@ def bajas_por_lote_sql(licitaciones: str = "licitaciones", cumple: str = "TRUE")
     tiene que cumplir alguna adjudicación del lote (alias ``a`` y ``l``).
     """
     return f"""
-SELECT t.licitacion_id, t.lote_id, t.base, t.adjudicado,
+SELECT t.licitacion_id, t.lote_id, t.base, t.adjudicado, t.fecha,
        (t.base - t.adjudicado) / t.base * 100 AS baja_pct, t.duda
 FROM (
     SELECT a.licitacion_id, a.lote_id, max({BASE_COMPARABLE_SQL}) AS base,
            sum(DISTINCT a.importe_adjudicado) AS adjudicado,
+           min(a.fecha_adjudicacion) AS fecha,
            CASE WHEN count(DISTINCT a.importe_adjudicado) > 1 THEN 'varias_adjudicaciones'
                 WHEN bool_and({BASE_DECLARADA_SQL}) IS NOT TRUE THEN 'iva_desconocido' END AS duda
     FROM adjudicaciones a
