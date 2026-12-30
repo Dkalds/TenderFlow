@@ -79,17 +79,12 @@ function Preventa({ cuadro }: { cuadro: Cuadro }) {
   if (!p) return null;
   return (
     <Panel>
-      <PanelTitle as="h2" title="Preventa y resultado" />
-      <p className="text-tf-meta mb-3">
-        Margen de ejecución ponderado hoy:{" "}
-        {cuadro.margen_ponderado_eur == null ? "sin datos suficientes" : euros(cuadro.margen_ponderado_eur)}.{" "}
-        {cuadro.con_margen_ponderado ?? 0} de {cuadro.ofertas_abiertas ?? 0} ofertas abiertas con costes. Se aplican las
-        mismas probabilidades de etapa que al pipeline, sin descontar la preventa.
-      </p>
-      <p className="text-tf-meta text-muted-foreground mb-3">
-        Altas del periodo: {formatNumber(p.oportunidades)} · Importes sin IVA
-      </p>
-      <dl className="text-tf-meta tf-tnum grid gap-3 sm:grid-cols-2">
+      <PanelTitle
+        as="h2"
+        title="Preventa y resultado"
+        hint={`Altas del periodo: ${formatNumber(p.oportunidades)} · Importes sin IVA`}
+      />
+      <dl className="text-tf-meta tf-tnum grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <dt className="text-muted-foreground">Hasta la decisión · mediana de {p.decisiones}</dt>
           <dd>
@@ -120,7 +115,12 @@ function Preventa({ cuadro }: { cuadro: Cuadro }) {
       <p className="text-tf-meta mt-3">
         {p.saldo_eur == null
           ? "Para calcular el saldo, cierra todas las oportunidades y registra la preventa y los costes reales de los contratos ganados."
-          : `Saldo sin IVA: ${euros(p.saldo_eur)}. Adjudicaciones menos ejecución y preventa de todo el grupo.`}
+          : `Saldo: ${euros(p.saldo_eur)}. Adjudicaciones menos ejecución y preventa de todo el grupo.`}
+      </p>
+      <p className="text-tf-meta mt-1">
+        Margen de ejecución ponderado hoy, con las probabilidades de etapa del pipeline y sin descontar la preventa:{" "}
+        {cuadro.margen_ponderado_eur == null ? "sin datos suficientes" : euros(cuadro.margen_ponderado_eur)} (
+        {cuadro.con_margen_ponderado ?? 0} de {cuadro.ofertas_abiertas ?? 0} ofertas abiertas con costes).
       </p>
       {cuadro.retrospectiva?.length ? (
         <details className="text-tf-meta mt-3">
@@ -185,9 +185,11 @@ function Contenido({ cuadro, onVerHistorico }: { cuadro: Cuadro; onVerHistorico:
       <>
         <SinBaseDireccion cuadro={cuadro} />
         <PendientesResultado cuadro={cuadro} titulo="Lo que falta por registrar" />
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+          <TarjetasDireccion tarjetas={pipeline} enlaces={ENLACES_TARJETA} />
+          {objetivo}
+        </div>
         {cuadro.historial_publico ? <HistorialPublico historial={cuadro.historial_publico} /> : null}
-        <TarjetasDireccion tarjetas={pipeline} enlaces={ENLACES_TARJETA} />
-        {objetivo}
         {/* Retirarse o quedar desierta no suma cierres, pero es trabajo que se ve. */}
         {cuadro.retiradas > 0 || cuadro.desiertas > 0 ? <PerdidasDireccion cuadro={cuadro} /> : null}
       </>
