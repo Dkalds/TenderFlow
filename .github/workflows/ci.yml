@@ -681,13 +681,7 @@ jobs:
           uv pip install --require-hashes -r requirements.txt
 
       - name: Audit dependencies
-        # CVEs ignoradas (re-evaluar trimestralmente):
-        #   PYSEC-2024-277 — dependencia transitiva, no afecta a rutas críticas. Última revisión: 2026-05.
-        #   PYSEC-2026-161 — sin fix disponible. Última revisión: 2026-05.
-        run: >-
-          pip-audit -r requirements.txt
-          --ignore-vuln PYSEC-2024-277
-          --ignore-vuln PYSEC-2026-161
+        run: pip-audit -r requirements.txt
 
       # `requirements-dev.txt` tiene 132 pines, de los cuales 76 son los
       # mismos de `requirements.txt` y ya los cubre el paso de arriba: lo que
@@ -701,14 +695,12 @@ jobs:
       # en security.yml): no están en ningún lockfile. Bandit va fijado a la
       # versión de su hook de .pre-commit-config.yaml.
       - name: Audit dev dependencies
-        # Ignorada solo aquí, además de las dos de arriba:
+        # Ignorada solo aquí:
         #   CVE-2026-137940 (pillow 13.0.0, vía reportlab y requirements-dev.in) —
         #   sin versión corregida. Es una división en `ImageMath`, que el repo no
         #   usa. Quitar en cuanto haya parche. Última revisión: 2026-12.
         run: >-
           pip-audit -r requirements-dev.txt
-          --ignore-vuln PYSEC-2024-277
-          --ignore-vuln PYSEC-2026-161
           --ignore-vuln CVE-2026-137940
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

@@ -45,7 +45,7 @@ networkx>=3.0,<4
 # rango. El runner los instala con:
 #
 #     pip install -r requirements-pipeline.txt
-#     pip install -e ".[ml,pliegos]"
+#     pip install -e ".[ml]"
 #
 # `[ml]` arrastra sentence-transformers y con él PyTorch (~2 GB). Que eso no
 # entre en la imagen de la API es la mitad del motivo de este fichero; la otra

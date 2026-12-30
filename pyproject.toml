@@ -26,8 +26,10 @@ llm = [
 # Instalar con: pip install tenderflow[ml]
 # NOTA: sentence-transformers arrastra PyTorch (~2 GB). No instalar en entornos sin GPU si no se usa.
 # Lo usan el clasificador y el embebido masivo de pliegos.
+# Suelo en 6: ningún lockfile fija este extra, y con uno más bajo un `tokenizers` que
+# transformers no admita se resuelve bajando a versiones de 2022 en vez de fallar.
 ml = [
-    "sentence-transformers>=2.2.0,<7",
+    "sentence-transformers>=6,<7",
 ]
 # No hay extra `pliegos` desde 2026-11-19: el lector de PDF está en requirements.in, y DOCX
 # y OpenDocument se leen con la biblioteca estándar (scraper/document_fetcher.py).

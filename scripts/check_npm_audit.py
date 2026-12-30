@@ -47,8 +47,7 @@ _WEB = _REPO_ROOT / "web"
 _BLOQUEANTES = frozenset({"high", "critical"})
 _GHSA = re.compile(r"GHSA(?:-[0-9a-z]{4}){3}")
 
-#: Vida máxima de una excepción, de `alta` a `caduca`. Es el «re-evaluar
-#: trimestralmente» de los `--ignore-vuln` de `pip-audit`, pero comprobado.
+#: Vida máxima de una excepción, de `alta` a `caduca`.
 MAX_DIAS_EXCEPCION = 90
 
 
