@@ -6,7 +6,7 @@ usuarios…), con ``consultar_sql_clientes``: dos roles de Postgres, y cuál lee
 dice :attr:`EntradaCatalogo.de_cliente`. Lo que ninguno puede leer son credenciales y secretos: claves de API, sesiones,
 secretos y códigos TOTP, tokens de restablecimiento, tokens OAuth del propio
 MCP, la cadena de integridad de la auditoría y las columnas con hashes de
-contraseña o secretos de webhook.
+contraseña o secretos de webhook. Tampoco la nota personal de un favorito.
 
 Fuente única de la política. De este módulo salen tres cosas, y solo estas:
 
@@ -456,7 +456,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "Códigos y tokens OAuth del MCP, solo sha256 (v150).",
     ),
     # ── Seguimiento y notificaciones ───────────────────────────────────────
-    ("watchlist_items", _V, _SEG, "Licitaciones favoritas de cada usuario u organización."),
+    (
+        "watchlist_items",
+        _C,
+        _SEG,
+        "Licitaciones favoritas de cada usuario u organización (sin la nota personal).",
+    ),
     ("watchlist_cpv", _V, _SEG, "Alertas por prefijo CPV."),
     ("watchlist_empresas", _V, _SEG, "Alertas por empresa seguida."),
     ("watchlist_rule_members", _O, _SEG, "Suscripciones personales y revisión de alertas."),
@@ -667,6 +672,19 @@ _COLUMNAS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "revoked_by_user_id",
         ),
         ("token_hash",),
+    ),
+    "watchlist_items": (
+        (
+            "id",
+            "user_key",
+            "user_id",
+            "id_externo",
+            "created_at",
+            "organization_id",
+            "visibility",
+        ),
+        # La pantalla promete a quien la escribe «Solo la ves tú».
+        ("nota",),
     ),
 }
 
