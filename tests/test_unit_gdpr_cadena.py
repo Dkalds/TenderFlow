@@ -164,7 +164,7 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
         lambda uid: [{"token_hash": "a" * 64, "ip": "10.0.0.1", "created_at": "2026-01-01"}],
     )
     monkeypatch.setattr("db.repositories.notification_preferences.listar", lambda uid: [])
-    monkeypatch.setattr(gdpr.radar_dismissals, "list_detalle", lambda *a, **k: [])
+    monkeypatch.setattr(gdpr.radar_dismissals, "exportar_de_usuario", lambda uid, limit: [])
     monkeypatch.setattr("db.repositories.asistente_feedback.exportar_de_usuario", lambda uid: [])
     monkeypatch.setattr(gdpr._pursuit_task_repo, "export_for_user", lambda uid: [])
     monkeypatch.setattr("db.repositories.consultas_recientes.listar", lambda uid: ["sap"])

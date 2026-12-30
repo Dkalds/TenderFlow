@@ -246,6 +246,48 @@ def test_export_y_borrado_alcanzan_las_empresas_vigiladas(tmp_db):
     assert [f["email"] for f in vigilancia.exportar_de_usuario(otra)] == ["companera@example.test"]
 
 
+# ── radar_dismissals: el motivo lo escribe la persona ──────────────────────
+
+
+def test_export_lleva_el_motivo_de_los_descartes_que_firmo_la_persona(tmp_db):
+    from db import radar_dismissals as radar
+    from services.gdpr import export_account_data
+
+    db_mod, _ = tmp_db
+    yo, otra = _user("radar@example.test"), _user("radar-otra@example.test")
+    org = int(OrganizationRepository().create_organization("Consultoría", yo)["id"])
+    OrganizationRepository().add_membership(org, otra, "admin")
+    for lic in ("LIC-MIA", "LIC-CERRADA", "LIC-EQUIPO", "LIC-AJENA"):
+        _licitacion(db_mod, lic)
+    radar.add("LIC-MIA", user_id=yo, organization_id=org, motivo="Lo llevo yo")
+    radar.add("LIC-CERRADA", user_id=yo, organization_id=org, motivo="Cambié de idea")
+    radar.remove("LIC-CERRADA", user_id=yo, organization_id=org)
+    radar.add("LIC-EQUIPO", user_id=yo, organization_id=org, equipo=True, motivo="Plazo corto")
+    radar.add("LIC-MIA", user_id=otra, organization_id=org, motivo="Privado de otra")
+    radar.add("LIC-AJENA", user_id=otra, organization_id=org, equipo=True, motivo="De la otra")
+
+    filas = export_account_data(yo)["descartes_radar"]
+
+    assert {(f["id_externo"], f["motivo"], f["equipo"]) for f in filas} == {
+        ("LIC-MIA", "Lo llevo yo", False),
+        ("LIC-CERRADA", "Cambié de idea", False),
+        ("LIC-EQUIPO", "Plazo corto", True),
+    }
+    assert [f["id_externo"] for f in filas if f["restaurado_at"]] == ["LIC-CERRADA"]
+
+    # Al salir del equipo conserva lo privado; de lo corporativo, solo que decidió.
+    with db_mod.connect() as conn:
+        conn.execute(
+            "UPDATE organization_memberships SET status = 'revoked' WHERE user_id = %s", (yo,)
+        )
+    saliente = {f["id_externo"]: f["motivo"] for f in export_account_data(yo)["descartes_radar"]}
+    assert saliente == {
+        "LIC-MIA": "Lo llevo yo",
+        "LIC-CERRADA": "Cambié de idea",
+        "LIC-EQUIPO": None,
+    }
+
+
 # ── pending_digests: lleva la dirección del destinatario ───────────────────
 
 
