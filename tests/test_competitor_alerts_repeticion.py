@@ -133,8 +133,25 @@ def test_cada_vencimiento_se_avisa_una_vez_al_entrar_en_la_ventana(db, buzon: _B
     [("daily", {"hours": 5}, {"hours": 23, "minutes": 58}), ("weekly", {"days": 3}, {"days": 8})],
 )
 def test_respeta_la_frecuencia_elegida(
-    db, buzon: _Buzon, frequency: str, aun_no: dict[str, float], ya_toca: dict[str, float]
+    db,
+    buzon: _Buzon,
+    monkeypatch: pytest.MonkeyPatch,
+    frequency: str,
+    aun_no: dict[str, float],
+    ya_toca: dict[str, float],
 ) -> None:
+    # A mediodía: el día de avisos empieza a las 5, y de madrugada «hace 5 horas»
+    # ya es el anterior.
+    mediodia = datetime.now(UTC).replace(hour=12, minute=0)
+
+    class Reloj(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return mediodia.astimezone(tz)
+
+    monkeypatch.setattr("scheduler.competitor_alerts.datetime", Reloj)
+    monkeypatch.setattr(f"{__name__}.datetime", Reloj)
+
     empresa = _contrato(db, "F-1", vence_en=400)
     entry_id, _, _ = _vigilar(empresa, f"frecuencia-{frequency}", frequency)
 
