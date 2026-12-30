@@ -74,7 +74,7 @@ def upgrade() -> None:
         return
     op.execute("SET LOCAL lock_timeout = '10s'")
     op.create_table(
-        _TABLA,
+        "diario_reparaciones",
         sa.Column("id", sa.BigInteger, sa.Identity(always=True), primary_key=True),
         sa.Column("corrida", sa.Text, nullable=False),
         sa.Column("tx", sa.BigInteger, nullable=False, server_default=sa.text("txid_current()")),
