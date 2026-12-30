@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from api.routes.feature_flags import FlagIn, SetFlagsBody, set_feature_flags
 from db.feature_flags import (
@@ -119,6 +120,13 @@ def test_el_toggle_preserva_descripcion_y_correos(tmp_db):
     _guardar("flag_x")
 
     assert _flag("flag_x") == {"enabled": 1, "rollout_pct": 100, **campos}
+
+
+@pytest.mark.parametrize("pct", [-1, 101, 2**31])
+def test_un_porcentaje_imposible_se_rechaza_en_el_contrato(pct):
+    """Uno que no cabe en ``integer`` llegaba a Postgres y era un 500."""
+    with pytest.raises(ValidationError, match="rollout_pct"):
+        FlagIn(flag="una_flag", enabled=True, rollout_pct=pct)
 
 
 def test_encender_una_flag_declarada_guarda_su_descripcion(tmp_db):
