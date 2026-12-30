@@ -17,7 +17,6 @@ import {
   formatPercent,
   formatRelativeHours,
   formatRelativeTime,
-  formatTime,
   truncate,
 } from "@/lib/utils";
 import { comprobar, textoUnicode } from "@/test/propiedades";
@@ -184,7 +183,6 @@ describe("formateadores de fecha", () => {
           formatDateTime(fecha),
           formatDateTime(fecha.toISOString()),
           formatDiaYHora(fecha),
-          formatTime(fecha),
           formatHoraMinuto(fecha),
           formatDiaSemana(fecha),
           formatDiaCorto(fecha),
@@ -196,7 +194,7 @@ describe("formateadores de fecha", () => {
           expect(texto).not.toMatch(BASURA);
         }
       }),
-      // Once formateos de fecha por caso, cada uno con su `Intl` nuevo.
+      // Diez formateos de fecha por caso, cada uno con su `Intl` nuevo.
       { numRuns: 40 },
     );
   });
@@ -211,7 +209,6 @@ describe("formateadores de fecha", () => {
           formatDate(texto),
           formatDateTime(texto),
           formatDiaYHora(texto),
-          formatTime(texto),
           formatHoraMinuto(texto),
           formatRelativeTime(texto),
           formatMonth(texto),
@@ -240,7 +237,6 @@ describe("formateadores de fecha", () => {
     formatDate,
     formatDateTime,
     formatDiaYHora,
-    formatTime,
     formatHoraMinuto,
     formatRelativeTime,
     formatDiaSemana,
