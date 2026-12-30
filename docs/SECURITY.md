@@ -70,10 +70,10 @@ Se cambian si se filtran o si cambia lo que nombran, no por fecha. No avisan.
 
 ### Postgres / Supabase (`DATABASE_URL`)
 
-Cada 90 días, y también al completar el cutover de roles: la contraseña ha pasado
-por portátiles y scripts.
+Cada 90 días: la contraseña pasa por portátiles y scripts. Es la de `tenderflow_app`;
+el botón **Reset database password** de Supabase cambia la del rol dueño, que es otra.
 
-1. Supabase Dashboard → Project → Database → **Reset database password**.
+1. En el editor SQL de Supabase: `ALTER ROLE tenderflow_app PASSWORD '<nueva>';`.
 2. Reconstruir la `DATABASE_URL` (Supavisor session pooler, puerto 5432) con
    `?sslmode=verify-full` y actualizarla en: **Render** (env var), **GitHub →
    Settings → Secrets → Actions**, y el `.env` local de cada maintainer.
@@ -81,16 +81,11 @@ por portátiles y scripts.
    sale enmascarado.
 4. Reiniciar API y scheduler para que tomen la nueva credencial.
 
-El paso 1 cambia la contraseña del rol **dueño**, que es la de `DATABASE_ADMIN_URL`.
-La de `DATABASE_URL` es de `tenderflow_app`: se cambia con
-`ALTER ROLE tenderflow_app PASSWORD …` desde el rol dueño, y siguen los pasos 2 a 4.
-
 ### Rol administrador (`DATABASE_ADMIN_URL`)
 
 1. Supabase Dashboard → Project → Database → **Reset database password**.
 2. Reconstruir el DSN y guardarlo **solo** en GitHub → Settings → Secrets →
-   Actions. Si `DATABASE_URL` todavía usa el rol dueño, cambia a la vez (sección
-   anterior): las dos llevan la misma contraseña.
+   Actions.
 3. Lanzar `migrate.yml` con `mode=plan`, que no escribe, para comprobar que entra.
 
 ### Correo (`ALERT_SMTP_PASSWORD` y `EMAIL_API_KEY`)
@@ -262,7 +257,7 @@ en GitHub (que además corta el aviso) y como variable de la API en Render.
 **Rol de la app separado del dueño** (desde el 2026-12-30). La API y los jobs conectan
 como `tenderflow_app` (solo DML, `NOINHERIT`, `NOBYPASSRLS`, sin `CREATE` en `public`),
 que `migrate.yml` mantiene con `scripts/setup_pg_roles.sql`; `DATABASE_ADMIN_URL`, la del
-dueño, es solo para Alembic y el simulacro. Es lo que hace efectiva la RLS por tenant de
+dueño, es solo para `migrate.yml` y el simulacro mensual. Es lo que hace efectiva la RLS por tenant de
 la sección siguiente. Falta rotar la contraseña del dueño, que hasta ese día viajaba en
 el runtime: paso 10 de [persistence-tripwires.md](runbooks/persistence-tripwires.md).
 
@@ -276,7 +271,7 @@ Para que no se deshaga por descuido:
   la sirve con `APP_PROFILE=scraper`, el perfil de `migrate.yml`. No es campo de
   `Settings`: la API no tiene ni atributo que leer (`tests/test_settings_admin_url.py`).
 - `scripts/check_env_parity.py` falla si `DATABASE_ADMIN_URL` aparece en `render.yaml`.
-- `migrate.yml` falla sin `DATABASE_ADMIN_URL`: no migra con la credencial de la app.
+- `migrate.yml` no migra sin `DATABASE_ADMIN_URL`: falla antes de tocar el esquema.
 
 ## Aislamiento por organización en dos capas
 

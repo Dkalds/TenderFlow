@@ -559,9 +559,9 @@ _Sin ítems abiertos._
 - **Estado actual (2026-12-30):** `mixto` — Quedan dos flecos pequeños. Propietario: el OK para tocar `.env.example`. Código: declarar ahí las variables que faltan y comprobar si la imagen Open Graph de la ficha pública sigue siendo dinámica. Los objetivos del bundle están en el ítem del marco común.
 - **Área:** .env.example (OK humano), render.yaml, web/src/app
 - **Problema:**
-  - `.env.example` no declara `DB_POOL_MIN_SIZE`, `DB_READ_POOL_MIN_SIZE`, `API_ANALYTICS_STATEMENT_TIMEOUT_MS`, `UVICORN_LIMIT_CONCURRENCY`, `VIGIA_TURNOS_APP_ID` ni `VIGIA_TURNOS_APP_PRIVATE_KEY`, y aún dice que las consultas preliminares están apagadas. Por eso `render.yaml` tampoco las declara: `check_env_parity` exige que todo lo suyo esté en `.env.example`.
+  - `.env.example` no declara `DB_POOL_MIN_SIZE`, `DB_READ_POOL_MIN_SIZE`, `API_ANALYTICS_STATEMENT_TIMEOUT_MS`, `UVICORN_LIMIT_CONCURRENCY`, `VIGIA_TURNOS_APP_ID` ni `VIGIA_TURNOS_APP_PRIVATE_KEY`, aún dice que las consultas preliminares están apagadas y que `migrate.yml` cae a `DATABASE_URL` sin `DATABASE_ADMIN_URL` (ya falla). Por eso `render.yaml` tampoco las declara: `check_env_parity` exige que todo lo suyo esté en `.env.example`.
   - La imagen Open Graph (`opengraph-image.tsx`) constaba como dinámica y hoy declara `revalidate = 3600`; falta verlo en la salida de `next build`.
-- **Acceptance criteria:** las seis variables en `.env.example` y la ruta de la imagen vista como estática o con revalidación en un build.
+- **Acceptance criteria:** las seis variables y los dos comentarios al día en `.env.example` y la ruta de la imagen vista como estática o con revalidación en un build.
 - **Riesgo:** bajo.
 
 ### [P3] Entorno de staging

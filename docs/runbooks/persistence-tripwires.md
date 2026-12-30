@@ -69,8 +69,9 @@ Son las que hacen que el cutover no se pueda deshacer por descuido:
 - `scripts/check_env_parity.py` — prohíbe `DATABASE_ADMIN_URL` en `render.yaml`.
   Declararla en un servicio web volvería a ponerla en el entorno de un proceso
   que atiende internet.
-- `.github/workflows/migrate.yml` — usa `DATABASE_ADMIN_URL` y falla sin ella: no
-  cae a `DATABASE_URL`.
+- `.github/workflows/migrate.yml` — el job que migra usa `DATABASE_ADMIN_URL` y
+  falla sin ella. La medida del desfase y la copia del ensayo, que solo leen, sí
+  caen a `DATABASE_URL`.
 
 ## Procedimiento
 
@@ -80,8 +81,8 @@ Lo hace el propietario: son credenciales de producción (AGENTS.md §6). No hace
 ```
 [ ] 1. Ventana: sin runs de `scrape-daily` ni de `migrate.yml` en curso.
 
-[ ] 2. Comprobar con la consulta de arriba que `tenderflow_app` existe. Si no,
-       `gh workflow run migrate.yml -f mode=grants-mcp`.
+[ ] 2. Comprobar con la consulta de arriba que `tenderflow_app` existe. Si no, hacer
+       antes el paso 5a y lanzar `gh workflow run migrate.yml -f mode=grants-mcp`.
 
 [ ] 3. Contraseña de letras y números, para no tener que codificarla en la URL
        (`openssl rand -hex 24` o un gestor), y activarlo en el editor SQL:
@@ -95,8 +96,7 @@ Lo hace el propietario: son credenciales de producción (AGENTS.md §6). No hace
 
 [ ] 5. GitHub → Settings → Secrets and variables → Actions, en este orden:
        [ ] a. **Crear** `DATABASE_ADMIN_URL` con la URL actual, la del rol dueño.
-              Va primero: sin ella, `migrate.yml` migraría con el rol nuevo, que
-              no puede.
+              Va primero: sin ella, `migrate.yml` falla.
        [ ] b. `DATABASE_URL` ← la URL nueva.
 
 [ ] 6. Lanzar `healthcheck.yml` a mano y mirar el log: un error de conexión o de
@@ -112,8 +112,8 @@ Lo hace el propietario: son credenciales de producción (AGENTS.md §6). No hace
 [ ] 8. `/health/ready` de la API con `schema: ok`, y en la web, entrar, abrir una
        licitación y añadirla y quitarla de favoritos.
 
-[ ] 9. `gh workflow run migrate.yml -f mode=grants-mcp`: en verde demuestra que
-       `DATABASE_ADMIN_URL` es la del rol dueño.
+[ ] 9. `gh workflow run migrate.yml -f mode=grants-mcp`: si «Permisos del rol de la app»
+       sale en verde, `DATABASE_ADMIN_URL` es la del rol dueño.
 
 [ ] 10. Pasado un día, y con la consulta de `pg_stat_activity` sin ningún cliente
         de la app en `postgres`, rotar la contraseña del rol dueño, que hasta ahora
