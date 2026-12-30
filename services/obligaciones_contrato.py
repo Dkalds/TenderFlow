@@ -337,7 +337,8 @@ def _cambio(contrato: FilaCartera, user_id: int) -> Iterator[CambioObligaciones]
         organization_id=organizacion, pursuit_id=pursuit_id, actor_user_id=user_id
     ) as cambio:
         yield cambio
-    sincronizar_next_action(organizacion, pursuit_id)
+    if cambio.toco_tareas:
+        sincronizar_next_action(organizacion, pursuit_id)
 
 
 def _anotar(

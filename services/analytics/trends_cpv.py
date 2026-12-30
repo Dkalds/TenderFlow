@@ -111,7 +111,7 @@ def _calcular_tendencias_cpv(filters: TrendsCpvFilters) -> TrendsCpvResult:
 
 
 TENDENCIAS_CPV = Precalculo(
-    "cm_trends_cpv",
+    "cm_trends_cpv_v2",
     TypeAdapter(TrendsCpvResult),
     lambda: _calcular_tendencias_cpv(TrendsCpvFilters()),
 )

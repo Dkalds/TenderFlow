@@ -192,15 +192,12 @@ def adoptar_accion_manual(
         return None
     titulo, vence = str(accion[0])[:MAX_TITULO], accion[1]
     repetida = titulo_nuevo is not None and titulo_nuevo.strip().casefold() == titulo.casefold()
-    ya_es_tarea = conn.execute(
-        "SELECT 1 FROM pursuit_tasks WHERE organization_id = %s AND pursuit_id = %s AND ("
-        "(estado IN ('pendiente', 'en_curso') AND deleted_at IS NULL) "
-        # El mismo texto y fecha que una tarea cerrada o borrada no lo escribió
-        # nadie: es una derivación que no llegó a limpiarse.
-        "OR (btrim(titulo) = %s AND vence IS NOT DISTINCT FROM %s)) LIMIT 1",
-        (organization_id, pursuit_id, titulo, vence),
+    hay_abiertas = conn.execute(
+        "SELECT 1 FROM pursuit_tasks WHERE organization_id = %s AND pursuit_id = %s "
+        "AND estado IN ('pendiente', 'en_curso') AND deleted_at IS NULL LIMIT 1",
+        (organization_id, pursuit_id),
     ).fetchone()
-    if ya_es_tarea is not None:
+    if hay_abiertas is not None:
         return None
     if repetida:
         return None if vence is None else str(vence)
@@ -468,7 +465,13 @@ class PursuitTasksRepository:
                         return None
                     pursuit_id = actual["pursuit_id"]
                 _validar_dependencias(c, organization_id, pursuit_id, task_id, dependencias, estado)
-            if pursuit_id is not None and self.get(organization_id, task_id, pursuit_id=pursuit_id):
+            # Con esta misma conexión: pedir otra dentro de la transacción gasta dos del pool.
+            existe = c.execute(
+                "SELECT 1 FROM pursuit_tasks "
+                "WHERE id = %s AND organization_id = %s AND pursuit_id = %s AND deleted_at IS NULL",
+                (task_id, organization_id, pursuit_id),
+            ).fetchone()
+            if pursuit_id is not None and existe:
                 # Reabrir o editar una tarea cerrada también vuelve a derivar `next_action`.
                 adoptar_accion_manual(c, organization_id, pursuit_id)
             cur = c.execute(

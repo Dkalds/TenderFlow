@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from api.concurrency import run_cpu, run_db
 from api.identidad import id_vigente
 from api.routes.dual_auth import require_any_auth
+from api.tenancy import resolver_organizacion
 from services.cartera import (
     CarteraResumen,
     ContratoCartera,
@@ -26,6 +27,7 @@ from services.obligaciones_contrato import (
     obligaciones_de_contrato,
     registrar_revision,
 )
+from shared.cache import ainvalidate_organization_scoped
 from shared.dto import ObligacionCambio, ObligacionesContrato, ObligacionNueva, RevisionNueva
 from shared.identity import Principal
 
@@ -273,10 +275,15 @@ async def post_cartera_renovacion(
     """
     licitacion_id = await id_vigente(body.licitacion_id, response)
     # `run_cpu`: crear la oportunidad puntúa el expediente (pandas).
-    return await run_cpu(
+    renovacion = await run_cpu(
         preparar_renovacion,
         int(ctx["user_id"]),
         cartera_id,
         licitacion_id,
         organization_id=organization_id,
     )
+    if renovacion.creada:
+        # El Radar aparta lo que ya tiene oportunidad.
+        activa, _rol = await resolver_organizacion(int(ctx["user_id"]), organization_id)
+        await ainvalidate_organization_scoped("analytics", "scoring", activa)
+    return renovacion

@@ -77,6 +77,19 @@ def test_fechar_una_obligacion_conserva_la_accion_escrita_a_mano(client, api_db)
     ]
 
 
+def test_una_obligacion_sin_fecha_no_borra_la_accion_escrita_a_mano(client, api_db):
+    """Sin tarea que derivar, la próxima acción se queda como estaba."""
+    sesion, pursuit_id, base = _contrato(client, con_ficha=False)
+    PursuitRepository().set_next_action_derivada(
+        sesion.organization_id, pursuit_id, titulo="Llamar al órgano", vence=_dia(2)
+    )
+
+    exigir(sesion.post(base, json={"titulo": "Informe"}))
+
+    detalle = exigir(sesion.get(f"/pursuits/{pursuit_id}"))
+    assert (detalle["next_action"], detalle["next_action_due"]) == ("Llamar al órgano", _dia(2))
+
+
 def test_cu49_del_pliego_a_la_revision_con_penalizacion(client, api_db):
     """CU-49 — proponer con cita, aceptar, descartar, añadir, revisar y corregir."""
     sesion, pursuit_id, base = _contrato(client)

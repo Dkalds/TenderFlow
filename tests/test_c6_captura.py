@@ -275,19 +275,23 @@ def test_la_misma_accion_como_tarea_no_se_duplica(
     assert [t[1] for t in _tareas(org_id, pursuit_id)] == [esperado]
 
 
-def test_cerrar_la_ultima_tarea_no_la_resucita(tmp_db: object) -> None:
-    """Un texto derivado que no llegó a limpiarse no es una acción escrita por nadie."""
-    user_id, org_id = _persona("residuo")
-    pursuit_id = _oportunidad(user_id, org_id, "C6-RESIDUO")
-    tarea = create_task(user_id, pursuit_id, titulo="Pedir el aval", vence="2027-02-01")
-    PursuitTasksRepository().update(org_id, tarea["id"], pursuit_id=pursuit_id, estado="hecha")
+@pytest.mark.parametrize("repetida", [False, True])
+def test_una_tarea_cerrada_solo_vuelve_si_alguien_la_escribe_otra_vez(
+    tmp_db: object, repetida: bool
+) -> None:
+    user_id, org_id = _persona("cierre")
+    pursuit_id = _oportunidad(user_id, org_id, "C6-CIERRE")
+    tarea = create_task(user_id, pursuit_id, titulo="Llamar al órgano")
+    update_task(user_id, pursuit_id, tarea["id"], estado="hecha")
+    if repetida:
+        PursuitRepository().set_next_action_derivada(
+            org_id, pursuit_id, titulo="Llamar al órgano", vence=None
+        )
 
     create_task(user_id, pursuit_id, titulo="Precio")
 
-    assert [(t[0], t[3]) for t in _tareas(org_id, pursuit_id)] == [
-        ("Precio", "pendiente"),
-        ("Pedir el aval", "hecha"),
-    ]
+    abiertas = {t[0] for t in _tareas(org_id, pursuit_id) if t[3] == "pendiente"}
+    assert abiertas == ({"Precio", "Llamar al órgano"} if repetida else {"Precio"})
 
 
 @pytest.mark.parametrize("cambio", ["reabrir", "borrar"])

@@ -17,7 +17,13 @@ from typing import NotRequired, TypedDict
 
 from db.database import connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
-from db.sql_fragments import FOLD_TABLE, escape_like, fold_expr, organo_normalizado_sql
+from db.sql_fragments import (
+    FOLD_TABLE,
+    escape_like,
+    fold_expr,
+    importe_select_sql,
+    organo_normalizado_sql,
+)
 from shared.estados import abierta_sql
 
 __all__ = ["BusquedaRepository", "EmpresaPorNif", "ResultadoPaleta"]
@@ -72,12 +78,12 @@ class BusquedaRepository:
             cur = c.execute(
                 "SELECT id, titulo, subtitulo, estado, fecha_limite, importe FROM ("
                 "  SELECT id_externo AS id, titulo, organo_contratacion AS subtitulo, "
-                "         estado, fecha_limite, importe, 1 AS exacto "
+                f"         estado, fecha_limite, {importe_select_sql(None)}, 1 AS exacto "
                 "  FROM licitaciones "
                 "  WHERE id_externo = %s "
                 "  UNION ALL "
                 "  SELECT id_externo, titulo, organo_contratacion, "
-                "         estado, fecha_limite, importe, 0 AS exacto "
+                f"         estado, fecha_limite, {importe_select_sql(None)}, 0 AS exacto "
                 "  FROM licitaciones "
                 f" WHERE id_externo <> %s AND {fold_expr('titulo')} LIKE %s "
                 ") b "

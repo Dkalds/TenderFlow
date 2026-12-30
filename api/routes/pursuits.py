@@ -564,8 +564,8 @@ async def patch_pursuit(
         organization_id=organization_id,
         idempotency_key=idempotency_key,
     )
-    if body.status is not None:
-        # El Radar enseña la fase de lo que ya tiene oportunidad.
+    if body.status is not None or body.outcome is not None:
+        # El Radar enseña la fase de lo que ya tiene oportunidad, y el resultado la fija.
         await ainvalidate_organization_scoped("analytics", "scoring", pursuit.organization_id)
     return pursuit
 

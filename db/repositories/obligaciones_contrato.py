@@ -28,6 +28,9 @@ class CambioObligaciones:
         self._organization_id = organization_id
         self._pursuit_id = pursuit_id
         self._actor_user_id = actor_user_id
+        #: Si cambió alguna tarea. Sin eso no hay nada que derivar, y hacerlo
+        #: borraría una próxima acción escrita a mano.
+        self.toco_tareas = False
 
     def eventos(self) -> list[ObligacionEventRow]:
         """Los del contrato hasta ahora: nadie puede añadir otro hasta terminar."""
@@ -77,6 +80,7 @@ class CambioObligaciones:
             ),
         ).fetchone()
         assert fila is not None  # Un INSERT … RETURNING siempre devuelve su fila.
+        self.toco_tareas = True
         return int(fila[0])
 
     def mover_tarea(self, tarea_id: int, *, vence: str, responsable_user_id: int | None) -> bool:
@@ -94,25 +98,29 @@ class CambioObligaciones:
                 self._organization_id,
             ),
         )
-        return bool(cur.rowcount)
+        movida = bool(cur.rowcount)
+        self.toco_tareas |= movida
+        return movida
 
     def cerrar_tarea(self, tarea_id: int) -> None:
         """La da por hecha, si seguía abierta."""
-        self._conn.execute(
+        cur = self._conn.execute(
             "UPDATE pursuit_tasks SET estado = 'hecha', updated_at = %s "
             "WHERE id = %s AND pursuit_id = %s AND organization_id = %s "
             "AND estado IN ('pendiente', 'en_curso') AND deleted_at IS NULL",
             (now_utc_iso(), tarea_id, self._pursuit_id, self._organization_id),
         )
+        self.toco_tareas |= bool(cur.rowcount)
 
     def borrar_tarea(self, tarea_id: int) -> None:
         """Borrado lógico, si seguía abierta: una hecha es historial del equipo."""
-        self._conn.execute(
+        cur = self._conn.execute(
             "UPDATE pursuit_tasks SET deleted_at = now() "
             "WHERE id = %s AND pursuit_id = %s AND organization_id = %s "
             "AND estado IN ('pendiente', 'en_curso') AND deleted_at IS NULL",
             (tarea_id, self._pursuit_id, self._organization_id),
         )
+        self.toco_tareas |= bool(cur.rowcount)
 
 
 @contextmanager
