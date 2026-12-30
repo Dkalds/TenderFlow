@@ -78,8 +78,16 @@ describe("cambiarActivaRegla", () => {
     provincia: "Sevilla",
     cierre_desde: null,
     cierre_hasta: "2027-12-31",
+    ccaas: ["Andalucía", "Murcia"],
+    provincias: ["Sevilla", "Murcia"],
+    cpvs: ["72", "48"],
+    tecnologias: ["SAP", "Oracle"],
+    excluir_organos: ["ADIF"],
+    excluir_cpvs: ["7226"],
+    webhook_id: 5,
     organization_id: 7,
-    visibility: "private",
+    visibility: "organization",
+    equipo: { propia: true, suscrita: false },
     match_count: 0,
     email: null,
   };
@@ -107,13 +115,26 @@ describe("cambiarActivaRegla", () => {
       provincia: "Sevilla",
       cierre_desde: null,
       cierre_hasta: "2027-12-31",
+      ccaas: ["Andalucía", "Murcia"],
+      provincias: ["Sevilla", "Murcia"],
+      cpvs: ["72", "48"],
+      tecnologias: ["SAP", "Oracle"],
+      excluir_organos: ["ADIF"],
+      excluir_cpvs: ["7226"],
+      webhook_id: 5,
       active: false,
       organization_id: 7,
     });
   });
 
+  it("una regla que dejó de compartirse se pausa sin el webhook que conserva", async () => {
+    apiGet.mockResolvedValue({ items: [{ ...regla, visibility: "private", equipo: null }] });
+    await expect(cambiarActivaRegla(3, false, 7)).resolves.toBe("hecho");
+    expect(apiMutate.mock.calls[0][2]).toMatchObject({ active: false, webhook_id: null });
+  });
+
   it("silenciar una alerta de equipo cancela mi suscripción sin pausar la regla", async () => {
-    const compartida = { ...regla, visibility: "organization", equipo: { propia: false, suscrita: true } };
+    const compartida = { ...regla, equipo: { propia: false, suscrita: true } };
     apiGet.mockResolvedValue({ items: [compartida] });
     await expect(cambiarActivaRegla(3, false, 7)).resolves.toBe("baja");
     expect(apiMutate).toHaveBeenCalledExactlyOnceWith("PUT", "/api/v1/watchlist/rules/3/equipo", {
