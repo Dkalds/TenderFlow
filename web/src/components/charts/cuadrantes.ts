@@ -33,7 +33,7 @@ interface PuntoConEtiqueta {
 // pantallas anchas puede callar algún nombre que habría cabido.
 const ANCHO = 430;
 const ALTO = 240;
-const ANCHO_LETRA = 6;
+const ANCHO_LETRA = 6.5;
 const ALTO_LINEA = 15;
 const SEPARACION = 12;
 

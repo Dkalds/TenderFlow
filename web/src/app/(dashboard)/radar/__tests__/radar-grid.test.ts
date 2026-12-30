@@ -10,12 +10,12 @@ import { MQ_INSPECTOR_ANCLADO, MQ_INSPECTOR_SHEET, MQ_TABLA_RADAR } from "../_ho
  * jsdom no mide, así que la medida real vive en `e2e/responsive.spec.ts` (768 y
  * 1024 px). Esto fija la aritmética que la justifica, y corre sin backend.
  *
- * Botón de icono 26 px (`lg:w-6.5`), hueco 6 (`lg:gap-1.5`). «Abrir» a 11 px
- * semibold con `px-2.5` y borde mide ~47 px en Geist.
+ * Botón de icono 26 px (`lg:w-6.5`), hueco 6 (`lg:gap-1.5`). «Abrir» a 12 px
+ * semibold con `px-2.5` y borde mide ~50 px en Geist.
  */
 const ICONO = 26;
 const HUECO = 6;
-const ABRIR = 47;
+const ABRIR = 50;
 const acciones = (iconos: number) => iconos * ICONO + ABRIR + iconos * HUECO;
 
 /** `lg:gap-3` entre columnas y `lg:px-3.5` a cada lado de la fila. */
@@ -28,8 +28,8 @@ const MARGEN_FILA = 2 * 14;
  */
 const BARRA_SCROLL = 10;
 /**
- * Lo mínimo que tiene que quedarle al título (`1fr`): unos 17 caracteres a
- * 13 px. El título entero lo repite el inspector para la fila activa.
+ * Lo mínimo que tiene que quedarle al título (`1fr`): unos 16 caracteres a
+ * 14 px. El título entero lo repite el inspector para la fila activa.
  */
 const TITULO_MINIMO = 120;
 /** La columna del inspector anclado (`w-[432px]` en radar-inspector-panel.tsx), desde `xl`. */
@@ -92,9 +92,9 @@ describe("RADAR_GRID", () => {
   });
 
   it("la columna del score aloja la cota y, al lado, la palabra de banda más ancha", () => {
-    // Cota `md` (`min-w-12`), hueco `gap-2` y «Atractiva» a 11 px, ~47 px en Geist.
+    // Cota `md` (`min-w-12`), hueco `gap-2` y «Atractiva» a 12 px, ~51 px en Geist.
     for (const prefijo of ["lg", "xl"] as const) {
-      expect(px(columnas(prefijo)[0])).toBeGreaterThanOrEqual(48 + 8 + 47);
+      expect(px(columnas(prefijo)[0])).toBeGreaterThanOrEqual(48 + 8 + 51);
     }
   });
 

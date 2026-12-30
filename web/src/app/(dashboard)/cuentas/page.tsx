@@ -6,6 +6,7 @@ import { Plus } from "lucide-react";
 import { EnlaceIr } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { SpaceShell } from "@/components/layout/space-shell";
+import { useCuentas } from "@/hooks/use-cuentas";
 import { usePuedeEscribir, useRolActivo } from "@/hooks/use-organization";
 
 import { ListaCuentas } from "./_components/lista-cuentas";
@@ -35,6 +36,29 @@ export default function CuentasPage() {
   const puedeEscribir = usePuedeEscribir();
   const soloLectura = useRolActivo() === "viewer";
   const [creando, setCreando] = React.useState(false);
+  const { data: cuentas, isError } = useCuentas();
+  // Sin ninguna cuenta, el botón va en el vacío y no también aquí.
+  const vacia = !isError && cuentas?.length === 0;
+
+  // Al cerrar el diálogo, el foco vuelve al botón que lo abrió. Crear la primera
+  // cuenta quita el del vacío: entonces pasa al de la cabecera, llegue la lista
+  // antes de que se cierre (`alCerrar`) o después (el efecto).
+  const botonNueva = React.useRef<HTMLButtonElement>(null);
+  const abridor = React.useRef<HTMLButtonElement>(null);
+  const hayCuentas = Boolean(cuentas?.length);
+  React.useEffect(() => {
+    if (hayCuentas && abridor.current && document.activeElement === document.body) botonNueva.current?.focus();
+  }, [hayCuentas]);
+
+  function abrirAlta(event: React.MouseEvent<HTMLButtonElement>) {
+    abridor.current = event.currentTarget;
+    setCreando(true);
+  }
+
+  function alCerrar(event: Event) {
+    event.preventDefault();
+    (abridor.current?.isConnected ? abridor.current : botonNueva.current)?.focus();
+  }
 
   return (
     <SpaceShell
@@ -42,8 +66,8 @@ export default function CuentasPage() {
       actions={
         <>
           <EnlaceIr href="/mercado?vista=organos">Todos los órganos</EnlaceIr>
-          {puedeEscribir && (
-            <Button size="sm" onClick={() => setCreando(true)}>
+          {puedeEscribir && !vacia && (
+            <Button ref={botonNueva} size="sm" onClick={abrirAlta}>
               <Plus aria-hidden="true" />
               Nueva cuenta
             </Button>
@@ -58,9 +82,9 @@ export default function CuentasPage() {
             cambiarlas.
           </p>
         )}
-        <ListaCuentas puedeEscribir={puedeEscribir} onNueva={puedeEscribir ? () => setCreando(true) : undefined} />
+        <ListaCuentas puedeEscribir={puedeEscribir} onNueva={puedeEscribir ? abrirAlta : undefined} />
       </div>
-      <NuevaCuentaDialog open={creando} onOpenChange={setCreando} />
+      <NuevaCuentaDialog open={creando} onOpenChange={setCreando} onCloseAutoFocus={alCerrar} />
     </SpaceShell>
   );
 }

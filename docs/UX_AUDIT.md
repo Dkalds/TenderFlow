@@ -71,9 +71,9 @@ abajo.
 
 | # | Tema | Decisión |
 |---|---|---|
-| D1 | Titulares | Una familia de titular (`--font-display`) para toda la aplicación, declarada una vez en `lib/tipografia.ts`, y **solo a 15 px o más**; por debajo, sans. Desde el 2026-12-30 es Archivo ancha; antes, Fraunces |
-| D2 | Rótulos de dato | Sans, en frase, a 11 px (`ROTULO_DATO`), sin mono, sin versal y sin tracking. La versal queda solo en las cabeceras de columna (`CABECERA_COLUMNA`) |
-| D3 | Rail | Palabra completa en castellano bajo cada icono y un icono distinto por espacio. Mide 84 px: a 76, «Oportunidades» se cortaba |
+| D1 | Titulares | Una familia de titular (`--font-display`) para toda la aplicación, declarada una vez en `lib/tipografia.ts`, y **solo a 16 px o más** (15 hasta el 2026-12-30); por debajo, sans. Desde el 2026-12-30 es Archivo ancha; antes, Fraunces |
+| D2 | Rótulos de dato | Sans, en frase, a 12 px (`ROTULO_DATO`; 11 hasta el 2026-12-30), sin mono, sin versal y sin tracking. La versal queda solo en las cabeceras de columna (`CABECERA_COLUMNA`) |
+| D3 | Rail | Palabra completa en castellano bajo cada icono y un icono distinto por espacio. Mide 92 px: con la letra a 12, «Oportunidades» se cortaba a 84 |
 | D4 | Puerta | Login, restablecer contraseña y 404 en el lenguaje de la portada: composición editorial y el formulario en un panel sólido; sin partículas, retícula, halo, cristal ni sombra (la red de partículas volvió en octubre y se retiró otra vez el 2026-12-05) |
 | D5 | IA | Sparkles, fuera de todo el código: la IA se nombra, no se adorna |
 | D6 | Errores | Mensaje humano, «Detalle técnico» plegado y Reintentar. **Un solo aviso por fallo**: lo que se pinta en línea no lanza además un toast |
@@ -91,16 +91,16 @@ día (F27) se descartó.
 Lo que una pantalla nueva tiene que cumplir. Los trinquetes y los comentarios del
 código citan estos números.
 
-1. **Tamaños**: la escala de `globals.css` y nada de `text-[Npx]`. De 8 a 11 px
-   → `text-tf-micro`; 11,5-12 → `text-tf-meta`; 12,5-13,5 → `text-tf-body`; 14 →
-   `text-sm`; 15 → `text-tf-lede`; 16-22 → `text-tf-title`; 24-28
+1. **Tamaños**: la escala de `globals.css` y nada de `text-[Npx]`. Hasta 12 px
+   → `text-tf-micro`; 13 → `text-tf-meta`; 14 → `text-tf-body`; 15-17
+   → `text-tf-lede`; 18-22 → `text-tf-title`; 24-28
    → `text-tf-display`; más → `text-tf-hero`.
 2. **Mono** solo para identificadores y código: expediente, CPV, id externo,
    claves, hashes, `<code>`, `<kbd>` y atajos. Cifras, importes, fechas y
    palabras, en sans (las cifras tabulares ya son globales).
 3. **Rótulos** con `ROTULO_DATO`, `SectionTitle`, `Fact` o `StatCell` de
    `console/panel`, y `CABECERA_COLUMNA` de `ui/table`; nada de recetas a mano.
-4. **Titulares**: `font-display` solo a 15 px o más; títulos de panel
+4. **Titulares**: `font-display` solo a 16 px o más; títulos de panel
    `text-tf-lede font-semibold`; en frase, sin Title Case inglés, y el título
    dice lo que se ve, no el tipo de gráfico.
 5. **Superficies**: paneles en `bg-card` opaco; sin degradados decorativos;
@@ -210,7 +210,7 @@ y las funciones intactos. La dirección, un atlas físico del mercado, está en
 [DESIGN.md](../DESIGN.md). Lo que cambia de lo anterior:
 
 - **El naranja deja de ser el acento**: el verde pino actúa y el marco es oscuro.
-- **La puntuación tiene color propio**, una rampa de altitud (`--cota-*`) que solo
+- **La puntuación tiene color propio**, una rampa de profundidad (`--cota-*`, un solo azul: más intenso es mejor) que solo
   se usa para puntuar. Sustituye a «un acento, una tinta» en las bandas.
 - **Aire arriba, listas densas**: cabecera de espacio en dos filas, cifras y títulos
   de panel más grandes, y las tablas de trabajo con las mismas filas a la vista.
@@ -263,8 +263,8 @@ su contexto; ninguna incrusta otro chat.
 
 ## Móvil (2026-11-23)
 
-Barra inferior en vez de hamburguesa, y la escala tipográfica sube un escalón por
-debajo de `md`. Cómo se hizo está en [DESIGN.md](../DESIGN.md) («Layout»,
+Barra inferior en vez de hamburguesa. La escala tipográfica subía un escalón por
+debajo de `md`; desde el 2026-12-30 es la misma en todos los anchos. Cómo se hizo está en [DESIGN.md](../DESIGN.md) («Layout»,
 «Typography», «Navigation», «Dianas táctiles»).
 
 - Fuera a propósito: donde la pantalla no aplica el ámbito, su barra no se pinta (ni

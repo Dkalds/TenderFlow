@@ -36,7 +36,7 @@ describe("Dialog", () => {
     expect(dialogo.className).not.toMatch(/tf-glass/);
   });
 
-  it("el título va a 15 px", () => {
+  it("el título va a 16 px", () => {
     render(<Abierto />);
     expect(screen.getByText("Comparar")).toHaveClass("text-tf-lede");
   });

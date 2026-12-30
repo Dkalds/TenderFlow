@@ -194,6 +194,15 @@ describe("RendimientoView · funnel", () => {
     // Y sin embudo tampoco hay paneles de detalle que sostener.
     expect(screen.queryByText("Calidad del Radar")).not.toBeInTheDocument();
   });
+
+  it("con un periodo elegido, cero no se cuenta como que no hay ninguna", () => {
+    irA("/oportunidades?vista=rendimiento&periodo=12m");
+    backend.data = { ...METRICS, pursuits_identified: 0, pursuits_submitted: 0, pursuits_won: 0 };
+    render(<Vista />);
+
+    expect(screen.getByText("Ninguna oportunidad en este periodo")).toBeInTheDocument();
+    expect(screen.queryByText("Todavía no hay oportunidades")).not.toBeInTheDocument();
+  });
 });
 
 describe("RendimientoView · previsión", () => {

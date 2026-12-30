@@ -2,9 +2,9 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * La puntuación de una licitación pintada como altitud: la firma del producto.
- * Cuanto más alta la banda, más cálido y saturado el tono, como en las tintas
- * hipsométricas de un mapa físico (tokens `--cota-*` de `globals.css`). Dos
+ * La puntuación de una licitación pintada como profundidad: la firma del producto.
+ * Cuanto más alta la banda, más hondo el azul, como en las tintas batimétricas
+ * de un mapa físico (tokens `--cota-*` de `globals.css`). Dos
  * piezas y una sola tabla de color: `CotaScore`, la cifra en su cota, y
  * `ChipBanda`, el nombre de la banda.
  *

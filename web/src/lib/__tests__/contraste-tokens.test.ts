@@ -157,7 +157,7 @@ const PARES_DEL_MARCO = [
   ["sol-foreground", "sol"],
 ] as const;
 
-/** Las cuatro cotas de la puntuación. En oscuro solo se redefinen las dos bajas. */
+/** Las cuatro cotas de la puntuación. En oscuro la rampa se invierte. */
 const COTAS = ["cota-hot", "cota-warm", "cota-cold", "cota-skip"] as const;
 
 /**

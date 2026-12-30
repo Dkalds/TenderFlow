@@ -205,7 +205,8 @@ export function RadarFila({
 
       <div className="hidden min-w-0 lg:max-xl:block">
         {tech ? (
-          <Badge variant="info" size="sm" className="block max-w-full justify-self-start truncate leading-5">
+          // Neutra: el azul de la fila es el de la puntuación.
+          <Badge size="sm" className="block max-w-full justify-self-start truncate leading-5">
             {tech}
           </Badge>
         ) : (

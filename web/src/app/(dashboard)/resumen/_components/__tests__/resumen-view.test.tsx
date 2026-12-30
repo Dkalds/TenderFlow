@@ -7,15 +7,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEffect } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 
-const estado = vi.hoisted(() => ({ sinOportunidades: false, montajes: 0 }));
+const estado = vi.hoisted(() => ({ sinOportunidades: false, pasoPideElPerfil: false, montajes: 0 }));
 
 vi.mock("../para-ti", () => ({
-  ParaTi: function ParaTi() {
+  ParaTi: function ParaTi({ avisarSinPerfil }: { avisarSinPerfil: boolean }) {
     useEffect(() => {
       estado.montajes += 1;
     }, []);
-    return <div data-testid="panel">Para ti</div>;
+    return (
+      <>
+        <div data-testid="panel">Para ti</div>
+        {avisarSinPerfil && <p>Lo pide el aviso</p>}
+      </>
+    );
   },
+  useFaltaPerfil: () => true,
 }));
 vi.mock("../tus-oportunidades", () => ({
   TusOportunidades: () => <div data-testid="panel">Tus oportunidades</div>,
@@ -31,7 +37,11 @@ vi.mock("../publicaciones-panel", () => ({ PublicacionesPanel: () => null }));
 vi.mock("../atajos-analisis", () => ({ AtajosAnalisis: () => null }));
 vi.mock("../desde-ultima-visita", () => ({ DesdeUltimaVisita: () => null }));
 vi.mock("../ultimas-publicaciones", () => ({ UltimasPublicaciones: () => null }));
-vi.mock("../primeros-pasos", () => ({ PrimerosPasos: () => null }));
+vi.mock("../primeros-pasos", () => ({
+  PrimerosPasos: ({ posicion, sinPerfil }: { posicion: string; sinPerfil?: boolean }) =>
+    posicion === "arriba" && sinPerfil ? <p>Lo pide el paso</p> : null,
+  usePasoPideElPerfil: () => estado.pasoPideElPerfil,
+}));
 vi.mock("@/components/asistente/barra-asistente", () => ({ BarraAsistente: () => null }));
 
 import { ResumenView } from "../resumen-view";
@@ -40,6 +50,7 @@ const orden = () => screen.getAllByTestId("panel").map((panel) => panel.textCont
 
 beforeEach(() => {
   estado.sinOportunidades = false;
+  estado.pasoPideElPerfil = false;
   estado.montajes = 0;
 });
 afterEach(cleanup);
@@ -56,5 +67,16 @@ describe("ResumenView", () => {
     rerender(<ResumenView />);
     expect(orden()).toEqual(["Para ti", "Tus oportunidades", "Tu día", "Cierran en 48 h"]);
     expect(estado.montajes).toBe(1);
+  });
+
+  it("que falte el perfil de la empresa se dice una sola vez", () => {
+    const { rerender } = render(<ResumenView />);
+    expect(screen.getByText("Lo pide el aviso")).toBeInTheDocument();
+    expect(screen.queryByText("Lo pide el paso")).toBeNull();
+
+    estado.pasoPideElPerfil = true;
+    rerender(<ResumenView />);
+    expect(screen.getByText("Lo pide el paso")).toBeInTheDocument();
+    expect(screen.queryByText("Lo pide el aviso")).toBeNull();
   });
 });

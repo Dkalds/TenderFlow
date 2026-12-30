@@ -29,7 +29,7 @@ const DIAS_SILENCIO = 30;
 /** Plazos ofrecidos para el recordatorio. El backend admite de 1 a 365. */
 const PLAZOS_RECORDATORIO = [3, 7, 14, 30] as const;
 
-/** Acción secundaria: texto sin caja, a 11 px para que las cuatro quepan en la columna. */
+/** Acción secundaria: texto sin caja, a 12 px para que las cuatro quepan en la columna. */
 const SECUNDARIA =
   "tf-pressable text-tf-micro text-muted-foreground hover:bg-primary-hover hover:text-foreground inline-flex h-7 flex-none items-center gap-1 rounded-md px-2 font-medium whitespace-nowrap";
 
@@ -118,7 +118,7 @@ export function InspectorAcciones({
             id={selectId}
             value={plazo}
             onChange={(event) => setPlazo(Number(event.target.value))}
-            // `text-campo` en móvil: a 11 px iOS hace zoom al enfocarlo.
+            // `text-campo` en móvil: a 12 px iOS hace zoom al enfocarlo.
             className="border-border bg-card text-campo md:text-tf-micro mr-2 h-7 rounded-md border px-1"
           >
             {PLAZOS_RECORDATORIO.map((dias) => (

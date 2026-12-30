@@ -48,6 +48,13 @@ describe("AmbitoIntro", () => {
     expect(franja()).toHaveClass("hidden", "md:flex");
   });
 
+  it("se retira mientras los primeros pasos del Resumen explican el ámbito", () => {
+    // Por CSS, así que se fija la clase; el `data-slot` lo fija
+    // `resumen/_components/__tests__/primeros-pasos.test.tsx`.
+    render(<AmbitoIntro />);
+    expect(franja()).toHaveClass("[body:has([data-slot=ambito-en-pasos])_&]:hidden");
+  });
+
   it("sobrevive a un localStorage roto sin romper la barra", () => {
     // Clave con JSON inválido: `getJSON` cae al valor por defecto y la franja
     // se muestra en vez de lanzar.

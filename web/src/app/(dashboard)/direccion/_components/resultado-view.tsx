@@ -15,7 +15,9 @@
  * owner o un admin, y repetirlo era mantener dos dibujos del mismo dato. La
  * cifra sigue en su tarjeta, con un enlace al reparto.
  *
- * Tres estados de base, en vez de un hueco por panel:
+ * Cuatro estados de base, en vez de un hueco por panel:
+ * - **Sin ninguna oportunidad**, abierta o cerrada (`sinOportunidades`): la
+ *   pantalla es un solo vacío (`direccion-vacia.tsx`), sin periodo ni CSV.
  * - **Sin base en el histórico** (`cierres_historico < n_minimo`): un único
  *   aviso con las presentadas sin resultado y lo que la empresa ya ganó según
  *   las adjudicaciones publicadas a su NIF. Las cifras de pipeline y el
@@ -38,12 +40,13 @@ import { etiquetaMotivo } from "@/lib/motivos-perdida";
 import { etiquetaPeriodo } from "@/lib/periodo";
 import { formatNumber } from "@/lib/utils";
 import { useCuadroDireccion } from "../_hooks/use-cuadro-direccion";
+import { sinOportunidades } from "../_lib/sin-oportunidades";
+import { AjustesSugeridos } from "./ajustes-sugeridos";
 import { CortesDireccion } from "./cortes-direccion";
 import { DireccionEsqueleto } from "./direccion-esqueleto";
 import { ObjetivoDireccion } from "./objetivo-direccion";
 import { PendientesResultado, PocosCierresEnVentana, SinBaseDireccion } from "./pendientes-direccion";
 import { PerdidasDireccion } from "./perdidas-direccion";
-import { ProbabilidadesDireccion } from "./probabilidades-direccion";
 import { RadarDireccion } from "./radar-direccion";
 import { SinPermisoDireccion } from "./sin-permiso";
 import { TarjetasDireccion, type EnlaceTarjeta } from "./tarjetas-direccion";
@@ -52,6 +55,13 @@ import { TitularDireccion } from "./titular-direccion";
 // Solo sale sin base de cierres.
 const HistorialPublico = dynamic(() => import("./historial-publico").then((modulo) => modulo.HistorialPublico), {
   loading: () => <PanelLoading height={160} />,
+});
+const ProbabilidadesDireccion = dynamic(
+  () => import("./probabilidades-direccion").then((modulo) => modulo.ProbabilidadesDireccion),
+  { loading: () => <PanelLoading height={260} /> },
+);
+const DireccionVacia = dynamic(() => import("./direccion-vacia").then((modulo) => modulo.DireccionVacia), {
+  loading: () => <DireccionEsqueleto />,
 });
 
 type Cuadro = Schemas["CuadroDireccion"];
@@ -169,14 +179,7 @@ function Preventa({ cuadro }: { cuadro: Cuadro }) {
       {cuadro.recomendaciones?.length ? (
         <div className="border-divider-subtle text-tf-meta mt-3 border-t pt-3">
           <h3 className="font-medium">Ajustes para revisar con el equipo</h3>
-          <ul className="mt-1 list-disc pl-5">
-            {cuadro.recomendaciones.map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ul>
-          <Link className="text-primary hover:underline" href="/mi-perfil">
-            Revisar perfil y pesos del Radar
-          </Link>
+          <AjustesSugeridos recomendaciones={cuadro.recomendaciones} />
         </div>
       ) : null}
     </Panel>
@@ -253,6 +256,7 @@ export function ResultadoView({ organizationId }: { organizationId: Organizacion
     );
   }
   if (isPending) return <DireccionEsqueleto />;
+  if (sinOportunidades(data)) return <DireccionVacia cuadro={data} />;
 
   return (
     <div className="flex flex-col gap-6" aria-busy={isPlaceholderData || undefined}>

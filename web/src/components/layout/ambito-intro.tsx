@@ -49,7 +49,10 @@ export function AmbitoIntro() {
       // Tampoco con poco alto (un móvil apaisado ya mide `md` de ancho): allí
       // estos 70 px dejaban el Radar en una fila a la vista.
       // Una línea: es una nota al margen del ámbito, no lo primero que se mira.
-      className="bg-accent text-accent-foreground text-tf-meta hidden flex-none items-center gap-2 px-3.5 py-1 md:flex [@media(max-height:30rem)]:hidden"
+      // En el Resumen de quien empieza lo cuentan los primeros pasos
+      // (`primeros-pasos.tsx`), y la franja se retira mientras se ven. Con CSS:
+      // el marco no sabe qué pinta la pantalla y así no cambia al hidratar.
+      className="bg-accent text-accent-foreground text-tf-meta hidden flex-none items-center gap-2 px-3.5 py-1 md:flex [@media(max-height:30rem)]:hidden [body:has([data-slot=ambito-en-pasos])_&]:hidden"
     >
       <Info className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
       <p className="min-w-0 flex-1">

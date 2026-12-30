@@ -404,7 +404,7 @@ test.describe("Poco alto (1100×520)", () => {
 
 /**
  * La tableta en vertical, el primer ancho con rail. La tabla del Radar empezaba
- * en `md`: sus columnas y huecos suman ~766 px, y con el rail de 84 quedan 684,
+ * en `md`: sus columnas y huecos suman ~766 px, y con el rail de 92 quedan 676,
  * así que `#main-content` desbordaba 133 px en horizontal —la cabecera, la
  * barra de controles y la lista se desplazaban de lado juntas—. Desde el
  * 2026-09-27 la tabla empieza en `lg` y aquí va la ficha; el inspector sigue
@@ -605,10 +605,13 @@ test.describe("Escritorio (1440×900)", () => {
       timeout: 20_000,
     });
 
-  test("el Resumen llena el alto que le deja la franja de primer uso", async ({ page }) => {
+  test("el Resumen llena el alto que le dejan la franja o los primeros pasos", async ({ page }) => {
     await page.goto("/resumen");
     await filasDelResumen(page);
-    await expect(franjaDePrimerUso(page)).toBeVisible();
+    // Con los tres pasos pendientes, la explicación del ámbito va dentro de su
+    // bloque y la franja se retira: nunca salen las dos.
+    const enPasos = page.locator('[data-slot="ambito-en-pasos"]');
+    await expect(franjaDePrimerUso(page).or(enPasos).filter({ visible: true })).toHaveCount(1);
 
     await expectPantallaLlenaElAlto(page);
   });
@@ -631,9 +634,10 @@ test.describe("Escritorio (1440×900)", () => {
 
   test("al cerrar la franja, la pantalla gana exactamente su alto", async ({ page }) => {
     // Lo que demuestra que la pantalla ocupa lo que queda y no un alto
-    // calculado aparte: crece lo que medía la franja, ni más ni menos.
-    await page.goto("/resumen");
-    await filasDelResumen(page);
+    // calculado aparte: crece lo que medía la franja, ni más ni menos. En el
+    // Radar, porque en el Resumen los primeros pasos pueden retirarla.
+    await page.goto("/radar");
+    await expect(page.getByText(SEED_LICITACION.tituloRadar).first()).toBeVisible({ timeout: 20_000 });
     const franja = franjaDePrimerUso(page);
     const altoDe = async (locator: import("@playwright/test").Locator) => (await locator.boundingBox())!.height;
     const altoFranja = await altoDe(franja);

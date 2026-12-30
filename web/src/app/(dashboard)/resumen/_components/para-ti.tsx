@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { AvisoSinPerfil } from "@/components/aviso-sin-perfil";
+import { AvisoSinPerfil, faltaPerfil } from "@/components/aviso-sin-perfil";
 import { CotaScore } from "@/components/console/chip-banda";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { EnlaceIr, Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
@@ -14,6 +14,17 @@ import { daysLeft, EMPTY, formatCompactCurrency, formatNumber } from "@/lib/util
 
 /** Filas que llenan el alto de «Tus oportunidades», al lado. */
 export const VISIBLES_PARA_TI = 7;
+
+function useBandejaDelAmbito() {
+  const { tecnologias } = useFilters();
+  return useRadar(tecnologias[0] ?? null);
+}
+
+/** Lo mismo que decide el aviso de «Para ti», para quien lo diga en su lugar. */
+export function useFaltaPerfil(): boolean {
+  const radar = useBandejaDelAmbito();
+  return !radar.error && faltaPerfil(radar.data?.signals);
+}
 
 /**
  * Para ti — lo primero de la bandeja del Radar, en la pantalla de entrada.
@@ -29,9 +40,8 @@ export const VISIBLES_PARA_TI = 7;
  * las descartadas fuera por el backend y las que ya sigues fuera aquí, con el
  * mismo filtro. El orden es el del backend (ADR-014): no se reordena nada.
  */
-export function ParaTi() {
-  const { tecnologias } = useFilters();
-  const radar = useRadar(tecnologias[0] ?? null);
+export function ParaTi({ avisarSinPerfil = true }: { avisarSinPerfil?: boolean }) {
+  const radar = useBandejaDelAmbito();
   const seguidas = useSeguimiento("licitacion").ids;
 
   const bandeja = useMemo(
@@ -55,7 +65,7 @@ export function ParaTi() {
           actions={<EnlaceIr href="/radar">Abrir el Radar</EnlaceIr>}
           className="mb-2"
         />
-        {!radar.error && <AvisoSinPerfil signals={radar.data?.signals} className="mb-2" />}
+        {avisarSinPerfil && !radar.error && <AvisoSinPerfil signals={radar.data?.signals} className="mb-2" />}
 
         {radar.error ? (
           <PanelError

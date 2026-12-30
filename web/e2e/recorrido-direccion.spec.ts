@@ -31,7 +31,8 @@ test("la propietaria ve el resultado, la carga por persona y la actividad del eq
   // ── Resultado ────────────────────────────────────────────────────────────
   const cuadro = await conRespuesta(page, "/api/v1/pursuits/direccion", () => page.goto("/direccion"));
   expect(cuadro.status(), "GET /pursuits/direccion").toBe(200);
-  await expect(page.getByRole("link", { name: "Embudo completo en Rendimiento" })).toBeVisible();
+  // La cuenta acaba de nacer: un solo vacío con lo que se verá, no tarjetas sin base.
+  await expect(page.getByText("Todavía no hay resultados que medir")).toBeVisible();
   await expect(page.getByText("No se ha podido cargar Dirección")).toHaveCount(0);
   await expect(page.getByText("Dirección es solo para propietarios y administradores")).toHaveCount(0);
 
