@@ -497,7 +497,7 @@ def _stream_single_model(
                 reasoning_effort=OPENAI_REASONING_EFFORT.get(model),
                 stop=stop,
                 esfuerzo_nim=esfuerzo,
-                timeout=timeout,
+                timeout=timeout if p == "nvidia" else None,
             )
         elif p == "anthropic":
             from llm.providers.anthropic_provider import stream as _stream_anthropic
