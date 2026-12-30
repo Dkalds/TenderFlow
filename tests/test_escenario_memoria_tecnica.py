@@ -12,10 +12,14 @@ from collections.abc import Iterator
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from scraper._document_extractors import _extract_docx_paginas
 from services.rag.guion_oferta import GUION_CACHE_NAMESPACE
 from services.rag.memoria_docx import CONTENT_TYPE_DOCX
 from tests.escenarios import abrir_sesion, sembrar_licitacion
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 _PAGINA = {
     "documento_id": 7,

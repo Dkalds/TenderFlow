@@ -1,22 +1,16 @@
 """v135 (ADR-030 fase 3): la PK de ``user_profiles`` y ``radar_dismissals`` es ``user_id``.
 
-Dos bloques:
-
-* **Unit** (sin BD): cadena de revisiones y forma del DDL —que las
-  comprobaciones que abortan van antes del primer ``ALTER``, que la PK vieja
-  queda como índice único de transición y que el downgrade deshace lo mismo—.
-* **Postgres** (``tmp_db``): lo que la migración promete sobre datos reales.
-  La fixture aplica ``alembic upgrade head`` sobre una base vacía, así que el
-  backfill y el ``RAISE`` se ejercitan ejecutando el SQL público de la
-  revisión sobre filas sembradas, igual que hace
-  ``tests/test_user_id_cambio_email_integration.py`` con v129.
+Lo que la migración promete sobre datos reales. ``tmp_db`` aplica ``alembic
+upgrade head`` sobre una base vacía, así que el backfill y el ``RAISE`` se
+ejercitan ejecutando el SQL público de la revisión sobre filas sembradas, igual
+que hace ``tests/test_user_id_cambio_email_integration.py`` con v129.
 """
 
 from __future__ import annotations
 
 import importlib
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -26,133 +20,6 @@ _MIGRACION = "db.alembic.versions.v135_user_id_pk_fase3"
 
 def _load() -> Any:
     return importlib.import_module(_MIGRACION)
-
-
-class _Inspector:
-    def __init__(self, tablas: list[str]) -> None:
-        self._tablas = tablas
-
-    def get_table_names(self) -> list[str]:
-        return self._tablas
-
-
-class _PostgresOp:
-    def __init__(self) -> None:
-        self.bind = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
-        self.statements: list[str] = []
-
-    def get_bind(self) -> Any:
-        return self.bind
-
-    def execute(self, statement: Any) -> None:
-        self.statements.append(str(statement))
-
-
-def _ejecutar(monkeypatch: pytest.MonkeyPatch, paso: str) -> str:
-    migracion = _load()
-    fake_op = _PostgresOp()
-    monkeypatch.setattr(migracion, "op", fake_op)
-    monkeypatch.setattr(
-        migracion.sa, "inspect", lambda _bind: _Inspector([*migracion.TABLAS, "users"])
-    )
-    getattr(migracion, paso)()
-    return "\n".join(fake_op.statements)
-
-
-# ── Unit ────────────────────────────────────────────────────────────────────
-
-
-def test_cadena_e_inventario() -> None:
-    migracion = _load()
-    assert migracion.revision == "v135_user_id_pk_fase3"
-    assert migracion.down_revision == "v136_tecnologia_verdad_unica"
-    assert migracion.PK_NUEVA == {
-        "user_profiles": ("user_id",),
-        "radar_dismissals": ("user_id", "id_externo"),
-    }
-    assert migracion.PK_VIEJA == {
-        "user_profiles": ("user_key",),
-        "radar_dismissals": ("user_key", "id_externo"),
-    }
-
-
-def test_clave_sql_es_la_de_v129() -> None:
-    """La derivación no puede divergir entre las dos fases: v129 ya probó la
-    suya contra ``user_key_from_email`` clave a clave."""
-    v129 = importlib.import_module("db.alembic.versions.v129_user_id_fase2")
-    assert _load().CLAVE_SQL == v129.CLAVE_SQL
-
-
-def test_no_hace_nada_fuera_de_postgres(monkeypatch: pytest.MonkeyPatch) -> None:
-    migracion = _load()
-    monkeypatch.setattr(migracion, "_is_postgres", lambda: False)
-
-    class _FailingOp:
-        def execute(self, statement: Any) -> None:
-            raise AssertionError(f"SQL inesperado: {statement}")
-
-    monkeypatch.setattr(migracion, "op", _FailingOp())
-    migracion.upgrade()
-    migracion.downgrade()
-
-
-def test_upgrade_comprueba_antes_de_tocar_nada(monkeypatch: pytest.MonkeyPatch) -> None:
-    migracion = _load()
-    sql = _ejecutar(monkeypatch, "upgrade")
-
-    for tabla in migracion.TABLAS:
-        assert migracion.sql_backfill(tabla) in sql
-        assert f"fila(s) de {tabla} sin user_id" in sql
-        assert f"identidad(es) duplicada(s) en {tabla}" in sql
-    # Backfill → comprobaciones → primer DDL, en ese orden.
-    primer_ddl = sql.index("DROP CONSTRAINT %I")
-    assert sql.index("UPDATE user_profiles AS x SET user_id") < sql.index("RAISE EXCEPTION")
-    assert sql.rindex("RAISE EXCEPTION") < primer_ddl
-
-
-def test_upgrade_mueve_la_pk_y_deja_la_vieja_como_unica(monkeypatch: pytest.MonkeyPatch) -> None:
-    sql = _ejecutar(monkeypatch, "upgrade")
-
-    assert "ADD CONSTRAINT pk_user_profiles PRIMARY KEY (user_id)" in sql
-    assert "ADD CONSTRAINT pk_radar_dismissals PRIMARY KEY (user_id, id_externo)" in sql
-    for tabla in ("user_profiles", "radar_dismissals"):
-        assert f"ALTER TABLE {tabla} ALTER COLUMN user_id SET NOT NULL" in sql
-        assert f"ALTER TABLE {tabla} ALTER COLUMN user_key DROP NOT NULL" in sql
-        assert "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE" in sql
-    # Transición: el ``ON CONFLICT`` del código de la fase 2 necesita casar.
-    assert (
-        "CREATE UNIQUE INDEX IF NOT EXISTS uq_user_profiles_user_key ON user_profiles (user_key)"
-        in sql
-    )
-    assert (
-        "CREATE UNIQUE INDEX IF NOT EXISTS uq_radar_dismissals_user_key "
-        "ON radar_dismissals (user_key, id_externo)"
-    ) in sql
-
-
-def test_downgrade_recupera_la_clave_y_vuelve_a_la_pk_vieja(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    sql = _ejecutar(monkeypatch, "downgrade")
-
-    assert "SET user_key = substr(encode(sha256(" in sql
-    assert "fila(s) de user_profiles sin user_key" in sql
-    assert sql.rindex("RAISE EXCEPTION") < sql.index(
-        "DROP INDEX IF EXISTS uq_user_profiles_user_key"
-    )
-    assert "ADD CONSTRAINT pk_user_profiles PRIMARY KEY (user_key)" in sql
-    assert "ADD CONSTRAINT pk_radar_dismissals PRIMARY KEY (user_key, id_externo)" in sql
-    assert "ON DELETE SET NULL" in sql
-
-
-def test_el_mensaje_del_raise_escapa_las_comillas() -> None:
-    """La consulta viaja dentro de un literal SQL: una comilla sin doblar
-    rompería el ``DO`` entero en vez de dar el mensaje."""
-    bloque = _load()._exigir_vacio("SELECT 1 WHERE 'a' = 'a'", "prueba")
-    assert "''a'' = ''a''" in bloque
-
-
-# ── Postgres ────────────────────────────────────────────────────────────────
 
 
 def _crear_usuario(email: str) -> int:

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -451,13 +452,6 @@ class TestExtractorAusente:
         assert fila is not None
         assert fila["status"] == "extracted"
 
-    def test_el_zip_con_un_docx_se_extrae_entero_sin_python_docx(self, monkeypatch):
-        _sin_dependencia(monkeypatch, "docx")
-        texto = "\n".join(
-            p.texto for p in _extract_paginas(_fixture("adjuntos.zip"), CONTENT_TYPE_ZIP)
-        )
-        assert "CLAUSULAS ADMINISTRATIVAS" in texto  # el DOCX interno
-
     def test_sin_pypdfium2_el_pdf_es_error_y_no_un_import_error(self, monkeypatch):
         """pypdfium2 se importa en diferido: si falta, quien extrae recibe el error
         del dominio (que ``fetch_and_extract`` sabe anotar), no un ImportError."""
@@ -636,8 +630,13 @@ class TestRetencionDeBinarios:
         assert almacen_ficheros.get(clave) is None
 
     def test_no_purga_expedientes_abiertos_ni_cierres_recientes(self, repo, almacen_ficheros):
+        from config.settings import settings
         from scheduler.jobs.retention_cleanup import _purgar_binarios_expedientes_cerrados
 
+        # A un día de cumplir el plazo (meses de 30 días), no una fecha fija: con
+        # el tiempo una fecha fija deja de ser reciente.
+        plazo = timedelta(days=settings.RETENTION_DOCUMENTO_BLOBS_MESES * 30)
+        casi_vencido = (datetime.now(UTC) - plazo + timedelta(days=1)).isoformat()
         self._preparar(
             repo,
             almacen_ficheros,
@@ -650,7 +649,7 @@ class TestRetencionDeBinarios:
             almacen_ficheros,
             "EXP-S8-RECIENTE",
             estado="ADJ",
-            actualizacion="2026-09-01T00:00:00+00:00",
+            actualizacion=casi_vencido,
         )
 
         assert _purgar_binarios_expedientes_cerrados(apply=True)["candidatos"] == 0

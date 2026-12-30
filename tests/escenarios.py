@@ -18,6 +18,7 @@ import hashlib
 import hmac
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -139,7 +140,8 @@ def sembrar_licitacion(id_externo: str, titulo: str, **campos: Any) -> None:
         "importe": 250_000.0,
         "organo_contratacion": "Ayuntamiento de Pruebas",
         "fecha_publicacion": "2026-09-01",
-        "fecha_limite": "2027-01-15T10:00:00+00:00",
+        # Relativa: las alertas y el Radar solo cuentan expedientes con el plazo abierto.
+        "fecha_limite": (datetime.now(UTC) + timedelta(days=30)).isoformat(),
         "fecha_extraccion": "2026-09-01T08:00:00+00:00",
     }
     fila.update(campos)

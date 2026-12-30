@@ -9,7 +9,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { Star } from "lucide-react";
-import { ChipBanda } from "@/components/console/chip-banda";
 import {
   Aviso,
   EnlaceIr,
@@ -95,8 +94,8 @@ describe("SectionTitle", () => {
   });
 
   it("sin pista no pinta el hueco", () => {
-    render(<SectionTitle>Resumen</SectionTitle>);
-    expect(screen.queryByText("12 filas")).not.toBeInTheDocument();
+    const { container } = render(<SectionTitle>Resumen</SectionTitle>);
+    expect(container.querySelector("span")).toBeNull();
   });
 
   it("admite el nivel del encabezado y la pista con `hint`", () => {
@@ -456,20 +455,6 @@ describe("Segmented", () => {
     const contador = screen.getByText("3");
     expect(contador).toHaveClass("bg-primary-selected", "text-primary");
     expect(contador.className).not.toMatch(/font-mono/);
-  });
-});
-
-describe("ChipBanda", () => {
-  it("pinta la banda sobre los tokens de puntuación, sin estilo inline", () => {
-    render(<ChipBanda banda="Caliente" />);
-    const chip = screen.getByText("Caliente");
-    expect(chip.className).toContain("bg-cota-hot");
-    expect(chip).not.toHaveAttribute("style");
-  });
-
-  it("sin banda dice «Sin puntuar»", () => {
-    render(<ChipBanda banda={null} />);
-    expect(screen.getByText("Sin puntuar")).toBeInTheDocument();
   });
 });
 

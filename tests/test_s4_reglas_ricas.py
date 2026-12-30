@@ -20,6 +20,7 @@ import pytest
 from db.repositories.watchlist_rules import ids_que_casan
 from services.watchlist_rules import (
     WatchlistRule,
+    _llegada_tardia,
     clausulas_criterios,
     count_matches,
     count_matches_bounded,
@@ -376,6 +377,42 @@ def test_el_organo_casa_por_palabras_como_en_el_investigador(corpus):
     assert _ids_por_criterio(WatchlistRule(organo="Ayuntamiento de Teruel")) == set()
 
 
+@pytest.mark.parametrize(
+    ("regla", "columna", "excluida", "conservada"),
+    [
+        pytest.param(
+            WatchlistRule(excluir_cpvs=["725"]), "cpv", "72500000", "72200000", id="por_cpv"
+        ),
+        pytest.param(
+            WatchlistRule(excluir_organos=["AYUNTAMIENTO DE ALCANIZ"]),
+            "organo_contratacion",
+            "Ayuntamiento de Alcañiz",
+            "Diputación de Teruel",
+            id="por_organo",
+        ),
+    ],
+)
+def test_una_exclusion_quita_lo_suyo_y_conserva_lo_que_no_trae_el_dato(
+    tmp_db, regla, columna, excluida, conservada
+):
+    """``NOT LIKE`` sobre ``NULL`` descartaría la fila: no saberlo no es casar."""
+    _sembrar(
+        [
+            {
+                "id_externo": lic_id,
+                "titulo": "Soporte",
+                "estado": "PUB",
+                columna: valor,
+                "fecha_publicacion": _AYER,
+                "fecha_limite": _EN_UN_MES,
+                "fecha_extraccion": _AYER,
+            }
+            for lic_id, valor in (("FUERA", excluida), ("DENTRO", conservada), ("SIN-DATO", None))
+        ]
+    )
+    assert _ids(regla) == {"DENTRO", "SIN-DATO"}
+
+
 def test_plazo_min_dias_descarta_lo_que_vence_antes(corpus):
     """Una regla para quien no puede preparar una oferta en menos de N días."""
     ids = _ids(WatchlistRule(plazo_min_dias=10))
@@ -390,22 +427,38 @@ def test_banda_min_acota_al_universo_puntuable_del_radar(corpus):
     Un expediente adjudicado o con el plazo vencido no es una oportunidad, así
     que no tiene banda; puntuarlo daría una que en el Radar no existe.
     """
-    ids = _ids(WatchlistRule(keyword="SAP", banda_min="Descarte"))
-    assert "S4-SAP-CERRADA" not in ids, "estado terminal"
-    assert "S4-SAP-SIN-PLAZO" not in ids, "plazo vencido"
-    assert ids <= {"S4-SAP-MADRID"}
-
-
-def test_banda_min_alta_no_devuelve_mas_que_banda_min_baja(corpus):
-    """El orden de las bandas es monótono: exigir más nunca amplía el conjunto."""
-    baja = _ids(WatchlistRule(keyword="SAP", banda_min="Descarte"))
-    alta = _ids(WatchlistRule(keyword="SAP", banda_min="Caliente"))
-    assert alta <= baja
+    assert _ids(WatchlistRule(keyword="SAP", banda_min="Descarte")) == {"S4-SAP-MADRID"}
 
 
 def test_banda_min_mantiene_la_paridad_de_totales(corpus):
     regla = WatchlistRule(keyword="SAP", banda_min="Descarte")
     assert count_matches(regla) == len(list_matches(regla, limit=1000))
+
+
+# ── ¿Se nos escapó por llegar tarde? ─────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("llegada", "cierre", "tardia"),
+    [
+        pytest.param(None, "2026-03-10", None, id="sin_llegada"),
+        pytest.param("2026-03-09T08:00:00+00:00", None, None, id="sin_cierre"),
+        pytest.param("2026-03-10", "2026-03-10T13:00:00+00:00", None, id="mismo_dia_sin_hora"),
+        pytest.param("2026-03-11", "2026-03-10T13:00:00+00:00", True, id="dia_despues_sin_hora"),
+        pytest.param(
+            "2026-03-10T12:59:59+00:00", "2026-03-10T13:00:00+00:00", False, id="un_segundo_antes"
+        ),
+        pytest.param(
+            "2026-03-10T13:00:00+00:00", "2026-03-10T13:00:00+00:00", True, id="al_cierre"
+        ),
+        # Sin hora de cierre vale el día entero, y el día es el peninsular (UTC+1).
+        pytest.param("2026-03-10T22:59:00+00:00", "2026-03-10", False, id="el_dia_del_cierre"),
+        pytest.param("2026-03-10T23:00:00+00:00", "2026-03-10", True, id="pasada_la_medianoche"),
+    ],
+)
+def test_llegada_tardia(llegada, cierre, tardia):
+    """Lo que no se puede saber da ``None``: ni culpa a la ingesta ni la exime."""
+    assert _llegada_tardia({"primera_extraccion": llegada, "fecha_limite": cierre}) is tardia
 
 
 # ── Persistencia ─────────────────────────────────────────────────────────────

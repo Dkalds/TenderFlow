@@ -229,15 +229,17 @@ describe("mergeRows", () => {
   });
 
   it("manda los nulos al final sea cual sea el sentido", () => {
-    const items = [row({ id_externo: "1" }), row({ id_externo: "2", ccaa: "Madrid" }), row({ id_externo: "3" })];
-    const asc = mergeRows({
-      items,
-      scoreMap,
-      lastViewed: 0,
-      activeSort: { id: "ccaa", desc: false },
-    });
-    expect(asc[0].ccaa).toBe("Madrid");
-    expect(asc.slice(1).every((r) => r.ccaa == null)).toBe(true);
+    const items = [
+      row({ id_externo: "1" }),
+      row({ id_externo: "2", ccaa: "Aragón" }),
+      row({ id_externo: "3" }),
+      row({ id_externo: "4", ccaa: "Madrid" }),
+    ];
+    const ordenadas = (desc: boolean) =>
+      mergeRows({ items, scoreMap, lastViewed: 0, activeSort: { id: "ccaa", desc } }).map((r) => r.id_externo);
+
+    expect(ordenadas(false)).toEqual(["2", "4", "1", "3"]);
+    expect(ordenadas(true)).toEqual(["4", "2", "1", "3"]);
   });
 
   it("ignora acentos y mayúsculas al ordenar texto en español", () => {

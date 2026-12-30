@@ -337,7 +337,7 @@ def test_el_csv_grande_no_se_encola(client, cabeceras):
     assert resp.headers["content-type"].startswith("text/csv")
 
 
-def test_download_no_acepta_un_identificador_de_trabajo(client, cabeceras):
+def test_download_no_acepta_un_identificador_de_trabajo():
     """La ruta de filtros nunca se parametriza por id (issue #50).
 
     Quien lleva el id es ``/exports/descargas/{job_id}``, y esa sí comprueba el

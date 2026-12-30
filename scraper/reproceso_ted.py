@@ -33,8 +33,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from observability import configure_logging, get_logger
+from scraper import bulk_downloader
 from scraper.connectors.placsp import PlacspBulkConnector
 from scraper.reproceso_lotes import meses_entre
+from scraper.resilience import PlazoAgotadoError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -217,6 +219,15 @@ def reprocesar(desde: str, hasta: str, *, aplicar: bool) -> ResumenReprocesoTed:
     for year, month in reversed(meses_entre(desde, hasta)):
         conector = BulkEsperadasPorTed(year, month, objetivo)
         if aplicar:
+            # El ZIP queda en disco para el conector, que apuntaría como fallo de la
+            # fuente un corte que es de quien llama. Los demás fallos los apunta él, que
+            # vuelve a pedir el ZIP.
+            try:
+                bulk_downloader.download_month(year, month)
+            except PlazoAgotadoError:
+                raise
+            except Exception:
+                log.debug("reproceso_ted_zip_no_descargado", exc_info=True)
             resultado = run_connector(conector)
             resumen.nuevas += resultado.nuevas
             if resultado.fetch_failed:

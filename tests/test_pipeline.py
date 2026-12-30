@@ -91,36 +91,6 @@ class TestSummarize:
         assert m.months_ok == 2
         assert m.months_failed == 1
 
-    def test_summarize_ok(self):
-        metrics = MagicMock()
-        metrics.months_attempted = 0
-        metrics.months_ok = 0
-        metrics.months_failed = 0
-        metrics.licitaciones_nuevas = 0
-        metrics.licitaciones_actualizadas = 0
-        metrics.adjudicaciones = 0
-        metrics.errores_parseo = 0
-        metrics.errores_descarga = 0
-        metrics.notas = ""
-
-        results = [
-            {
-                "status": "ok",
-                "nuevas": 5,
-                "actualizadas": 2,
-                "adjudicaciones": 3,
-                "entries_error": 1,
-                "adj_errors": 0,
-            },
-            {"status": "no_publicado"},
-            {"status": "error_descarga"},
-        ]
-        _summarize(results, metrics)
-        assert metrics.months_attempted == 3
-        assert metrics.months_ok == 2
-        assert metrics.months_failed == 1
-        assert metrics.errores_descarga == 1
-
     def test_summarize_adj_errors(self):
         metrics = MagicMock()
         metrics.months_attempted = 0
@@ -182,6 +152,7 @@ class TestApplyTechPrediction:
         assert result is not None
         assert lic.ml_tecnologias == "SAP,ERP"
         assert lic.ml_proba_max == 0.95
+        assert lic.ml_tech_principal == "SAP"
 
     def test_predict_fails(self):
         from scraper.pipeline import _apply_tech_prediction
@@ -313,18 +284,6 @@ class TestClassifierHolder:
 
         _load_classifiers.cache_clear()
 
-    def test_holder_is_frozen_dataclass(self):
-        """_ClassifierHolder es un frozen dataclass (inmutable)."""
-        from scraper.pipeline import _ClassifierHolder
-
-        holder = _ClassifierHolder(ml=None, tech=None)
-        assert holder.ml is None
-        assert holder.tech is None
-        # Frozen: no debe permitir asignación
-        import dataclasses
-
-        assert dataclasses.is_dataclass(holder)
-
     def test_load_classifiers_returns_none_when_unavailable(self, monkeypatch):
         """Si los clasificadores no están disponibles, retorna holder con Nones."""
         import config
@@ -357,37 +316,16 @@ class TestClassifierHolder:
             holder2 = _load_classifiers()
             assert holder1 is holder2  # mismo objeto — lru_cache activo
 
-    def test_get_ml_clf_delegates_to_holder(self, monkeypatch):
-        """_get_ml_clf() retorna el campo ml del holder."""
-        from unittest.mock import MagicMock, patch
+    def test_cada_getter_devuelve_su_campo_del_holder(self):
+        """Un getter que devolviera siempre None apagaría el rescate por ML sin ruido."""
+        from scraper.pipeline import _ClassifierHolder, _get_ml_clf, _get_tech_clf
 
-        import config
-        from scraper.pipeline import _get_ml_clf, _load_classifiers
-
-        monkeypatch.setattr(config.settings, "ML_TECH_ENABLED", False)
-        _load_classifiers.cache_clear()
-
-        with patch("services.ml.sap_classifier.SAPClassifier") as mock_clf:
-            mock_clf.resolve_artifact = MagicMock(return_value=None)
-            result = _get_ml_clf()
-            assert result is None
-
-    def test_cache_clear_allows_reload(self, monkeypatch):
-        """Tras cache_clear(), una nueva llamada ejecuta la carga."""
-        import config
-        from scraper.pipeline import _load_classifiers
-
-        monkeypatch.setattr(config.settings, "ML_TECH_ENABLED", False)
-
-        with patch("services.ml.sap_classifier.SAPClassifier") as mock_clf:
-            mock_clf.resolve_artifact = MagicMock(return_value=None)
-
-            _load_classifiers.cache_clear()
-            holder1 = _load_classifiers()
-            _load_classifiers.cache_clear()
-            holder2 = _load_classifiers()
-            # Después de clear, se crea un nuevo objeto
-            assert holder1 is not holder2
+        ml, tech = MagicMock(), MagicMock()
+        with patch(
+            "scraper.pipeline._load_classifiers", return_value=_ClassifierHolder(ml=ml, tech=tech)
+        ):
+            assert _get_ml_clf() is ml
+            assert _get_tech_clf() is tech
 
     def test_la_ingesta_carga_el_artefacto_que_resuelve_el_registro(self, monkeypatch, tmp_path):
         """`resolve_artifact` + `load(ruta)`, no `ensure_downloaded` + `load()`.

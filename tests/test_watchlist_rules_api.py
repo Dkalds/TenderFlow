@@ -198,20 +198,69 @@ def test_un_criterio_que_no_casaria_con_nada_se_rechaza(client, api_key, cuerpo)
 
 
 def test_todas_las_provincias_del_catalogo_se_pueden_vigilar(client, api_key):
+    from services.watchlist_rules import WatchlistRule, comprobar_criterios
+
     h = _auth(api_key)
     provincias = client.get("/api/v1/meta/filters", headers=h).json()["provincia"]
     assert {"nombre": "Sevilla", "ccaa": "Andalucía"} in provincias
+    # La validación es una función pura: una petición por provincia no prueba más.
     for provincia in provincias:
+        comprobar_criterios(
+            WatchlistRule(provincia=provincia["nombre"], ccaa=provincia["ccaa"])
+        )  # lanza ValueError si no casa con el catálogo
+    # El selector sin red ofrece las comunidades sin tilde: es la misma.
+    for ccaa in ("Andalucía", "Andalucia"):
         r = client.post(
             "/api/v1/watchlist/rules/preview",
-            json={"provincia": provincia["nombre"], "ccaa": provincia["ccaa"]},
+            json={"provincia": "Sevilla", "ccaa": ccaa},
             headers=h,
         )
-        assert r.status_code == 200, provincia
-    # El selector sin red ofrece las comunidades sin tilde: es la misma.
-    sin_tilde = {"provincia": "Sevilla", "ccaa": "Andalucia"}
-    r = client.post("/api/v1/watchlist/rules/preview", json=sin_tilde, headers=h)
-    assert r.status_code == 200, r.text
+        assert r.status_code == 200, r.text
+
+
+# ── Baja desde el correo ──────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(("metodo", "aceptados"), [("GET", {200, 303}), ("POST", {200})])
+def test_el_enlace_de_baja_pausa_solo_las_reglas_de_quien_lo_recibio(
+    client, api_db, metodo, aceptados
+):
+    """Escribe sin sesión, autorizado solo por la firma: la de Ana no vale para Berta.
+
+    El GET es quien pulsa el pie del digest; el POST, el cliente de correo, que no
+    sigue redirecciones (RFC 8058).
+    """
+    from db.database import connect
+    from db.users import create_user
+    from services.email_digest import token_de_baja
+    from services.watchlist_rules import WatchlistRule, create_rule, list_rules
+
+    ids = {}
+    for nombre in ("ana", "berta"):
+        ids[nombre] = create_user(email=f"{nombre}@example.test", password_hash="test-hash")
+        create_rule(ids[nombre], WatchlistRule(keyword="SAP"))
+    with connect() as c:
+        filas = c.execute("SELECT user_id, user_key FROM watchlist_rules").fetchall()
+    claves = {int(fila[0]): str(fila[1]) for fila in filas}
+
+    def baja(k: str, t: str | None) -> int:
+        return client.request(
+            metodo,
+            "/api/v1/watchlist/rules/baja",
+            params={"k": k, "t": t},
+            follow_redirects=False,
+        ).status_code
+
+    def activas() -> dict[str, bool]:
+        return {nombre: list_rules(uid)[0].active for nombre, uid in ids.items()}
+
+    firma_de_ana = token_de_baja(claves[ids["ana"]])
+
+    assert baja(claves[ids["berta"]], firma_de_ana) == 403
+    assert activas() == {"ana": True, "berta": True}
+
+    assert baja(claves[ids["ana"]], firma_de_ana) in aceptados
+    assert activas() == {"ana": False, "berta": True}
 
 
 def test_preview_cuenta_matches(client, api_key):

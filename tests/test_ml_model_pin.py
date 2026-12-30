@@ -1,83 +1,98 @@
-"""Tests del pin out-of-band ML_MODEL_SHA256 en SAPClassifier.load/ensure_downloaded."""
+"""Pin out-of-band (``ML_*_SHA256``) en el ``load()`` de SAP, baja y retención.
+
+Más la descarga y resolución del artefacto de ``SAPClassifier``.
+"""
 
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, NamedTuple
 from unittest.mock import patch
 
 import pytest
 
 from config import settings
+from services.ml.baja_model import BajaModel
+from services.ml.retencion_model import RetencionModel
 from services.ml.sap_classifier import SAPClassifier
 
 
-def _save_untrained(tmp_path):
-    clf = SAPClassifier()
-    model_path = tmp_path / "m.pkl"
-    clf.save(model_path)  # escribe .pkl + .sha256 co-ubicado
-    return model_path
+class Guardado(NamedTuple):
+    cargar: Callable[[Path], object]
+    pin: str  # nombre del setting
+    ruta: Path
+
+    def sha(self) -> str:
+        return hashlib.sha256(self.ruta.read_bytes()).hexdigest()
 
 
-def test_load_rejects_when_pin_mismatch(tmp_path, monkeypatch) -> None:
-    model_path = _save_untrained(tmp_path)
-    monkeypatch.setattr(settings, "ML_MODEL_SHA256", "de" * 32)  # 64 hex, no coincide
-    with pytest.raises(RuntimeError, match="ML_MODEL_SHA256"):
-        SAPClassifier.load(model_path)
+@pytest.fixture(
+    params=[
+        pytest.param((SAPClassifier, {}, "ML_MODEL_SHA256"), id="sap"),
+        pytest.param(
+            (BajaModel, {"modelos": {}, "categorias": {}, "metadata": {}}, "ML_BAJA_MODEL_SHA256"),
+            id="baja",
+        ),
+        pytest.param(
+            (RetencionModel, {"clf": None, "metadata": {}}, "ML_RETENCION_MODEL_SHA256"),
+            id="retencion",
+        ),
+    ]
+)
+def guardado(request: pytest.FixtureRequest, tmp_path: Path) -> Guardado:
+    """Un modelo sin entrenar recién guardado: ``.pkl`` + ``.sha256`` co-ubicado."""
+    clase: Any
+    clase, campos, pin = request.param
+    ruta = tmp_path / "m.pkl"
+    clase(**campos).save(ruta)
+    return Guardado(clase.load, pin, ruta)
 
 
-def test_load_accepts_when_pin_matches(tmp_path, monkeypatch) -> None:
-    model_path = _save_untrained(tmp_path)
-    correct = hashlib.sha256(model_path.read_bytes()).hexdigest()
-    monkeypatch.setattr(settings, "ML_MODEL_SHA256", correct)
-    loaded = SAPClassifier.load(model_path)
-    assert loaded is not None
+def test_load_rejects_when_pin_mismatch(guardado: Guardado, monkeypatch) -> None:
+    monkeypatch.setattr(settings, guardado.pin, "de" * 32)  # 64 hex, no coincide
+    with pytest.raises(RuntimeError, match=guardado.pin):
+        guardado.cargar(guardado.ruta)
 
 
-def test_load_pin_is_case_insensitive(tmp_path, monkeypatch) -> None:
-    model_path = _save_untrained(tmp_path)
-    correct = hashlib.sha256(model_path.read_bytes()).hexdigest().upper()
-    monkeypatch.setattr(settings, "ML_MODEL_SHA256", correct)
-    assert SAPClassifier.load(model_path) is not None
+@pytest.mark.parametrize("caja", [str.lower, str.upper], ids=["minusculas", "mayusculas"])
+def test_load_accepts_when_pin_matches(guardado: Guardado, monkeypatch, caja) -> None:
+    """En ENV=prod y sin ``.sha256``: lo único que lo deja pasar es el pin."""
+    guardado.ruta.with_suffix(".sha256").unlink()
+    monkeypatch.setattr(settings, guardado.pin, caja(guardado.sha()))
+    monkeypatch.setattr(settings, "ENV", "prod")
+    assert guardado.cargar(guardado.ruta) is not None
 
 
-def test_load_no_pin_uses_colocated_checksum(tmp_path, monkeypatch) -> None:
-    model_path = _save_untrained(tmp_path)
-    monkeypatch.setattr(settings, "ML_MODEL_SHA256", "")
-    assert SAPClassifier.load(model_path) is not None
+@pytest.mark.parametrize("env", ["dev", "prod"])
+def test_load_no_pin_uses_colocated_checksum(guardado: Guardado, monkeypatch, env: str) -> None:
+    """Un checksum co-ubicado válido basta (sin pin), también en ENV=prod."""
+    monkeypatch.setattr(settings, guardado.pin, "")
+    monkeypatch.setattr(settings, "ENV", env)
+    assert guardado.cargar(guardado.ruta) is not None
 
 
-def test_load_pin_detects_tampered_model(tmp_path, monkeypatch) -> None:
+def test_load_pin_detects_tampered_model(guardado: Guardado, monkeypatch) -> None:
     # Pin del modelo original; luego se manipula el .pkl y su .sha256 co-ubicado
     # (simula un release comprometido). El pin out-of-band debe detectarlo.
-    model_path = _save_untrained(tmp_path)
-    original_hash = hashlib.sha256(model_path.read_bytes()).hexdigest()
-    monkeypatch.setattr(settings, "ML_MODEL_SHA256", original_hash)
+    monkeypatch.setattr(settings, guardado.pin, guardado.sha())
 
     # Manipular el modelo y regenerar el checksum co-ubicado (atacante).
-    model_path.write_bytes(b"contenido manipulado")
-    tampered_hash = hashlib.sha256(model_path.read_bytes()).hexdigest()
-    model_path.with_suffix(".sha256").write_text(tampered_hash, encoding="utf-8")
+    guardado.ruta.write_bytes(b"contenido manipulado")
+    guardado.ruta.with_suffix(".sha256").write_text(guardado.sha(), encoding="utf-8")
 
-    with pytest.raises(RuntimeError, match="ML_MODEL_SHA256"):
-        SAPClassifier.load(model_path)
+    with pytest.raises(RuntimeError, match=guardado.pin):
+        guardado.cargar(guardado.ruta)
 
 
-def test_load_prod_without_pin_or_checksum_raises(tmp_path, monkeypatch) -> None:
+def test_load_prod_without_pin_or_checksum_raises(guardado: Guardado, monkeypatch) -> None:
     """En ENV=prod, sin pin ni checksum co-ubicado, load() debe fallar duro."""
-    model_path = _save_untrained(tmp_path)
-    model_path.with_suffix(".sha256").unlink()  # simula ausencia de checksum
-    monkeypatch.setattr(settings, "ML_MODEL_SHA256", "")
+    guardado.ruta.with_suffix(".sha256").unlink()  # simula ausencia de checksum
+    monkeypatch.setattr(settings, guardado.pin, "")
     monkeypatch.setattr(settings, "ENV", "prod")
     with pytest.raises(RuntimeError, match="Sin verificación de integridad"):
-        SAPClassifier.load(model_path)
-
-
-def test_load_prod_with_colocated_checksum_is_allowed(tmp_path, monkeypatch) -> None:
-    """En ENV=prod, un checksum co-ubicado válido basta (sin pin)."""
-    model_path = _save_untrained(tmp_path)
-    monkeypatch.setattr(settings, "ML_MODEL_SHA256", "")
-    monkeypatch.setattr(settings, "ENV", "prod")
-    assert SAPClassifier.load(model_path) is not None
+        guardado.cargar(guardado.ruta)
 
 
 def test_ensure_downloaded_rejects_non_github_repository(tmp_path) -> None:

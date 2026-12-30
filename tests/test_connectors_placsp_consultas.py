@@ -26,6 +26,7 @@ from lxml import etree
 from scraper.connectors import REGISTERED_SOURCES_BY_ID
 from scraper.connectors import placsp_consultas as consultas
 from scraper.connectors.base import ParsedTender, RawNotice
+from scraper.puerta_tecnologica import MOTIVO_CPV_TI
 
 _FIXTURES = Path(__file__).parent / "fixtures" / "placsp_sindicaciones"
 _FICHERO = "consultas_1403.atom"
@@ -141,10 +142,16 @@ def test_entra_por_keyword_con_su_etiqueta():
 
 
 def test_entra_por_cpv_del_universo():
-    lic = _licitacion(_ATRM)
+    """La entrada real entra por keyword: se le cambia el objeto por uno sin ninguna."""
+    entry, updated = _entries()[_ATRM]
+    entry.find(".//{*}ProcurementProject/{*}Name").text = "Servicio de asistencia"
+    parsed, _ = _parsear(entry, updated)
 
-    assert lic.cpv == "72263000"
-    assert lic.inclusion_reason in ("keyword", "cpv_ti")
+    assert parsed is not None
+    assert parsed.licitacion.titulo == "Servicio de asistencia"
+    assert parsed.licitacion.cpv == "72263000"
+    assert parsed.licitacion.inclusion_reason == MOTIVO_CPV_TI
+    assert parsed.licitacion.tecnologia is None
 
 
 @pytest.mark.parametrize("posicion", [_MICROSCOPIO, _PLANTAS_DE_AGUA])

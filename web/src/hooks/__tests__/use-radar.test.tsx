@@ -57,6 +57,17 @@ function wrapper({ children }: { children: React.ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
+/**
+ * Un solo `QueryClient` para todo el test: el `wrapper` de arriba crea uno
+ * por render, y con `rerender` cada render empezaría con la caché vacía.
+ */
+function wrapperEstable() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return function ConClienteEstable({ children }: { children: React.ReactNode }) {
+    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  };
+}
+
 function stubApi(options: {
   opportunities?: ReturnType<typeof scored>[];
   dismissals?: string[];
@@ -88,37 +99,26 @@ afterEach(() => {
 });
 
 describe("useRadar", () => {
-  it("consume el ranking de mercado, no el listado por fecha", async () => {
+  it("sin filtros pide solo el ranking de mercado: 24 filas y sin las descartadas", async () => {
     const fetchMock = stubApi({ opportunities: [scored("A", 87)] });
 
     const { result } = renderHook(() => useRadar(), { wrapper });
     await waitFor(() => expect(result.current.data).toBeDefined());
 
-    const calls = urls(fetchMock);
-    expect(calls.some((url) => url.includes("/api/v1/analytics/scoring"))).toBe(true);
-    expect(calls.some((url) => url.includes("/api/v1/licitaciones"))).toBe(false);
-  });
-
-  it("pide exactamente las 24 filas que la página promete", async () => {
-    const fetchMock = stubApi({ opportunities: [scored("A", 50)] });
-
-    const { result } = renderHook(() => useRadar(), { wrapper });
-    await waitFor(() => expect(result.current.data).toBeDefined());
-
-    expect(scoringUrl(fetchMock)).toContain("limit=24");
-    expect(scoringUrl(fetchMock)).toContain("organization_id=7");
-  });
-
-  it("pide el ranking sin las señales que el usuario descartó", async () => {
-    // Excluirlas en cliente sobre el top-24 ya cortado dejaba la bandeja vacía
-    // a quien triaba las 24: las descartadas seguían ocupando su plaza en el
-    // corte y no entraba nada detrás. El backend las quita antes de ordenar.
-    const fetchMock = stubApi({ opportunities: [scored("A", 50)] });
-
-    const { result } = renderHook(() => useRadar(), { wrapper });
-    await waitFor(() => expect(result.current.data).toBeDefined());
-
-    expect(scoringUrl(fetchMock)).toContain("exclude_dismissed=true");
+    // Una sola petición: el ranking, no el listado por fecha.
+    expect(urls(fetchMock)).toHaveLength(1);
+    const url = new URL(urls(fetchMock)[0], "http://localhost");
+    expect(url.pathname).toBe("/api/v1/analytics/scoring");
+    // La query completa: así también falla si aparece una `tecnologia` vacía.
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      // Las filas que la página promete.
+      limit: "24",
+      // Excluirlas en cliente sobre el top-24 ya cortado dejaba la bandeja vacía
+      // a quien triaba las 24: las descartadas seguían ocupando su plaza en el
+      // corte y no entraba nada detrás. El backend las quita antes de ordenar.
+      exclude_dismissed: "true",
+      organization_id: "7",
+    });
   });
 
   it("respeta el orden que devuelve el backend sin reordenar en cliente", async () => {
@@ -156,15 +156,6 @@ describe("useRadar", () => {
 
     expect(scoringUrl(fetchMock)).toContain("tecnologia=Salesforce");
     expect(result.current.data!.items.map((item) => item.id_externo)).toEqual(["SF"]);
-  });
-
-  it("sin tecnología seleccionada no manda el parámetro", async () => {
-    const fetchMock = stubApi({ opportunities: [scored("A", 50)] });
-
-    const { result } = renderHook(() => useRadar(), { wrapper });
-    await waitFor(() => expect(result.current.data).toBeDefined());
-
-    expect(scoringUrl(fetchMock)).not.toContain("tecnologia=");
   });
 
   it("«De mis alertas» lo filtra el backend y pide más filas que el ranking", async () => {
@@ -208,17 +199,6 @@ describe("useRadar", () => {
 });
 
 describe("useRadar — datos previos al cambiar un filtro", () => {
-  /**
-   * Un solo `QueryClient` para todo el test: el `wrapper` de arriba crea uno
-   * por render, y con `rerender` cada render empezaría con la caché vacía.
-   */
-  function wrapperEstable() {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return function ConClienteEstable({ children }: { children: React.ReactNode }) {
-      return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-    };
-  }
-
   /** Ranking por tecnología; la de `pendiente` no contesta hasta que se libere. */
   function stubPorTecnologia(pendiente: string) {
     let liberar: () => void = () => {};
@@ -373,19 +353,47 @@ describe("descarte server-side", () => {
     await waitFor(() => expect(result.current.data).toEqual(["YA-DESCARTADA"]));
   });
 
-  it("descartar hace POST y refleja la señal al momento", async () => {
-    const fetchMock = stubApi({ dismissals: [] });
+  it("descartar refleja la señal al momento y la devuelve si el servidor falla", async () => {
+    let responder: (respuesta: Response) => void = () => {};
+    let listados = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((...call: unknown[]) => {
+        if (callMethod(call) === "POST") return new Promise((resolve) => (responder = resolve));
+        // La relectura de después no contesta: si lo hiciera, taparía que el
+        // hook no deshiciera su propio cambio.
+        return listados++ === 0 ? Promise.resolve(jsonResponse({ ids: [] })) : new Promise(() => {});
+      }),
+    );
 
     const { result } = renderHook(() => ({ list: useRadarDismissals(), dismiss: useDismissRadarTender() }), {
       wrapper,
     });
     await waitFor(() => expect(result.current.list.data).toEqual([]));
 
+    act(() => result.current.dismiss.mutate({ idExterno: "NUEVA" }));
+    // El POST sigue en vuelo.
+    await waitFor(() => expect(result.current.list.data).toEqual(["NUEVA"]));
+    expect(result.current.dismiss.isPending).toBe(true);
+
+    await act(async () => responder(jsonResponse({ detail: "boom" }, 500)));
+    await waitFor(() => expect(result.current.dismiss.isError).toBe(true));
+    expect(result.current.list.data).toEqual([]);
+    // Un descarte que no ocurrió no se cuenta.
+    expect(registrarEvento).not.toHaveBeenCalled();
+  });
+
+  it("descartar manda el score que se veía y no manda días", async () => {
+    const fetchMock = stubApi({ dismissals: [] });
+
+    const { result } = renderHook(() => useDismissRadarTender(), { wrapper });
+
     await act(async () => {
-      await result.current.dismiss.mutateAsync({
+      await result.current.mutateAsync({
         idExterno: "NUEVA",
         score: 82,
         banda: "Caliente",
+        dias: 30,
       });
     });
 
@@ -401,6 +409,8 @@ describe("descarte server-side", () => {
       organization_id: 7,
       score: 82,
       banda: "Caliente",
+      // Un descarte no caduca: con días, el servidor responde 422.
+      dias: null,
     });
     // El evento sale del descarte confirmado por el servidor y no lleva el id
     // de la señal: la pregunta es si el Radar se usa para decidir, no sobre qué.
@@ -445,5 +455,22 @@ describe("descarte server-side", () => {
     expect(deleted).toBeDefined();
     expect(callUrl(deleted!)).toContain("DESCARTADA?organization_id=7");
     expect(registrarEvento).toHaveBeenCalledWith("radar_triaje", { accion: "recuperar" });
+  });
+
+  it("deshacer tras cambiar de equipo borra el descarte donde se hizo, y para todos si fue de equipo", async () => {
+    // El aviso con «Deshacer» sigue en pantalla después de cambiar de organización.
+    organizacionRef.current = 2;
+    const fetchMock = stubApi({ dismissals: [] });
+    const { result, rerender } = renderHook(() => useRestoreRadarTender(), { wrapper: wrapperEstable() });
+    const deshacer = result.current.mutateAsync;
+
+    organizacionRef.current = 3;
+    rerender();
+    await act(async () => {
+      await deshacer({ idExterno: "PA-S 2026/58", equipo: true });
+    });
+
+    const borrados = fetchMock.mock.calls.filter((call) => callMethod(call) === "DELETE");
+    expect(borrados.map(callUrl)).toEqual(["/api/v1/radar/dismissals/PA-S%202026%2F58?organization_id=2&equipo=true"]);
   });
 });

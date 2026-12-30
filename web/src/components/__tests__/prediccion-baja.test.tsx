@@ -37,6 +37,7 @@ describe("PrediccionBajaBlock", () => {
     expect(screen.getByText("Modelo v3")).toBeInTheDocument();
     // Median formatted as a percentage.
     expect(screen.getByText("15,0%")).toBeInTheDocument();
+    expect(screen.getByText("· intervalo 80%: 5,0% – 30,0%")).toBeInTheDocument();
   });
 
   it("shows the probability of an award without discount when the model gives it", () => {
@@ -125,6 +126,7 @@ describe("PrediccionBajaBlock", () => {
     expect(screen.getByText("Por lote")).toBeInTheDocument();
     expect(screen.getByText("Lote 1")).toBeInTheDocument();
     expect(screen.getByText("28,0%")).toBeInTheDocument();
+    expect(screen.getByText("· 20,0% – 35,0%")).toBeInTheDocument();
   });
 
   it("omits the per-lot block when no lot has its own estimate", () => {

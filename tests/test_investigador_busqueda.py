@@ -344,11 +344,27 @@ class TestFiltrosDeFusion:
             importe_min=1.0,
             importe_max=2.0,
             solo_abiertas=True,
+            cierre_desde="2026-02-01",
+            cierre_hasta="2026-02-28",
+            procedimiento=("1",),
+            organo=("AEAT",),
         )
+        filtros = filtros_de_fusion(completo)
 
-        assert set(filtros_de_fusion(completo)) <= set(
-            inspect.signature(hybrid_search_docs).parameters
-        )
+        assert filtros == {
+            "ccaa": ["Madrid"],
+            "tecnologia": ["SAP"],
+            "fecha_desde": "2026-01-01",
+            "fecha_hasta": "2026-12-31",
+            "importe_min": 1.0,
+            "importe_max": 2.0,
+            "solo_abiertas": True,
+            "cierre_desde": "2026-02-01",
+            "cierre_hasta": "2026-02-28",
+            "procedimiento": ["1"],
+            "organo": ["AEAT"],
+        }
+        assert set(filtros) <= set(inspect.signature(hybrid_search_docs).parameters)
 
 
 # ── escalones ────────────────────────────────────────────────────────────────
@@ -837,11 +853,6 @@ class TestFormaDeLasConsultas:
 
         assert "puntos DESC, o.abierta DESC, o.rank DESC" in conexion.sql
         assert "AS abierta" in conexion.sql
-
-    def test_con_recientes_manda_la_fecha(self, conexion: _Conexion) -> None:
-        repo.anuncios_por_terminos(["licencias"], Ambito(), limit=5, orden="recientes")
-
-        assert "abierta DESC" not in conexion.sql
 
     def test_pasajes_de_contexto(self, conexion: _Conexion) -> None:
         repo.pasajes_de_contexto(["A", "B"], ["instalacion", "solar"], ["instalación", ""])

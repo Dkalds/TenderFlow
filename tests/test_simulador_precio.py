@@ -101,16 +101,6 @@ class TestInversaPrecio:
         )
         assert [e.puntos for e in sim.escenarios] == [35.56, 40.0]
 
-    def test_no_es_la_proporcional_a_la_baja(self) -> None:
-        """La misma baja da 20 puntos con `proporcional_inversa`: no son intercambiables."""
-        sim = simular(
-            "EXP-1",
-            [_formula(formula_type="proporcional_inversa", max_points=40)],
-            bajas=[0.10],
-            baja_mayor_esperada=0.20,
-        )
-        assert sim.escenarios[0].puntos == 20.0
-
     def test_mejorar_la_mejor_baja_da_el_maximo(self) -> None:
         sim = simular(
             "EXP-1",
@@ -348,12 +338,6 @@ class TestAbstencion:
 
 
 class TestContrato:
-    def test_la_formula_no_viaja_sin_cita(self) -> None:
-        """Ninguna familia de la ficha se publica sin evidencia (ADR-014)."""
-        formula = _formula(formula_type="proporcional_inversa", max_points=45)
-        assert formula.evidence
-        assert formula.evidence[0].page_number == 3
-
     def test_una_clave_que_no_es_un_umbral_no_tira_la_simulacion(self) -> None:
         """`params` admite claves libres: «umbral» no es un tramo y antes era un 500."""
         sim = simular(

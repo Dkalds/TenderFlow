@@ -14,92 +14,6 @@ import json
 # ---------------------------------------------------------------------------
 
 
-def test_usuarios_get_or_create_idempotente(tmp_db):
-    """Dos llamadas con el mismo (provider, sub) devuelven el mismo id."""
-    from db.users import get_or_create_oauth_user
-
-    uid1 = get_or_create_oauth_user(
-        email="alice@example.com",
-        oauth_provider="google",
-        oauth_sub="google-sub-001",
-        display_name="Alice",
-    )
-    uid2 = get_or_create_oauth_user(
-        email="alice@example.com",
-        oauth_provider="google",
-        oauth_sub="google-sub-001",
-        display_name="Alice",
-    )
-    assert isinstance(uid1, int)
-    assert uid1 == uid2
-
-
-def test_usuarios_get_or_create_distintos_subs(tmp_db):
-    """Dos subs distintos crean dos usuarios distintos."""
-    from db.users import get_or_create_oauth_user
-
-    uid_a = get_or_create_oauth_user(
-        email="user_a@example.com",
-        oauth_provider="google",
-        oauth_sub="sub-aaa",
-    )
-    uid_b = get_or_create_oauth_user(
-        email="user_b@example.com",
-        oauth_provider="google",
-        oauth_sub="sub-bbb",
-    )
-    assert uid_a != uid_b
-
-
-def test_usuarios_set_admin_is_admin_roundtrip(tmp_db):
-    """set_admin(True) luego is_admin devuelve True; set_admin(False) → False."""
-    from db.users import get_or_create_oauth_user, is_admin, set_admin
-
-    uid = get_or_create_oauth_user(
-        email="bob@example.com",
-        oauth_provider="microsoft",
-        oauth_sub="ms-bob-42",
-    )
-    # Por defecto no es admin
-    assert is_admin(uid) is False
-
-    set_admin(uid, True)
-    assert is_admin(uid) is True
-
-    set_admin(uid, False)
-    assert is_admin(uid) is False
-
-
-def test_usuarios_list_users_devuelve_lista(tmp_db):
-    """list_users devuelve lista; incluye el usuario recién creado."""
-    from db.users import get_or_create_oauth_user, list_users
-
-    uid = get_or_create_oauth_user(
-        email="carol@example.com",
-        oauth_provider="microsoft",
-        oauth_sub="ms-carol-99",
-        display_name="Carol",
-    )
-    usuarios = list_users()
-    assert isinstance(usuarios, list)
-    ids = [u["id"] for u in usuarios]
-    assert uid in ids
-
-
-def test_usuarios_list_users_respeta_limit(tmp_db):
-    """list_users con limit=1 devuelve como máximo 1 elemento."""
-    from db.users import get_or_create_oauth_user, list_users
-
-    for i in range(3):
-        get_or_create_oauth_user(
-            email=f"limit_user_{i}@example.com",
-            oauth_provider="microsoft",
-            oauth_sub=f"ms-limit-{i}",
-        )
-    resultado = list_users(limit=1)
-    assert len(resultado) <= 1
-
-
 def test_usuarios_deactivate_reactivate(tmp_db):
     """deactivate → usuario no aparece en list_users; reactivate → reaparece."""
     from db.users import (
@@ -129,8 +43,8 @@ def test_usuarios_deactivate_reactivate(tmp_db):
 
 
 def test_usuarios_deactivate_idempotente(tmp_db):
-    """Llamar deactivate dos veces no lanza error."""
-    from db.users import deactivate_user, get_or_create_oauth_user
+    """La segunda baja no mueve la fecha de la primera."""
+    from db.users import deactivate_user, get_or_create_oauth_user, get_user_by_id
 
     uid = get_or_create_oauth_user(
         email="eve@example.com",
@@ -138,7 +52,11 @@ def test_usuarios_deactivate_idempotente(tmp_db):
         oauth_sub="ms-eve-2",
     )
     deactivate_user(uid)
-    deactivate_user(uid)  # segunda llamada — no debe explotar
+    primera = get_user_by_id(uid, include_deactivated=True)["deactivated_at"]
+    assert primera is not None
+
+    deactivate_user(uid)
+    assert get_user_by_id(uid, include_deactivated=True)["deactivated_at"] == primera
 
 
 def test_usuarios_lockout_ciclo_completo(tmp_db):
@@ -336,87 +254,17 @@ def test_filtros_usuario_sin_filtros_devuelve_lista_vacia(tmp_db):
 # ---------------------------------------------------------------------------
 
 
-def test_dlq_record_and_list_unresolved(tmp_db):
-    """record_failure (via db.dlq) + list_unresolved devuelve la entrada."""
-    from db.dlq import list_unresolved, record_failure
-
-    record_failure("run-001", "fuente_test", ValueError("fallo simulado"), scope="scope-A")
-
-    entradas = list_unresolved()
-    assert isinstance(entradas, list)
-    assert len(entradas) >= 1
-    fuentes = [e["fuente"] for e in entradas]
-    assert "fuente_test" in fuentes
-
-
-def test_dlq_mark_resolved(tmp_db):
-    """record_failure → mark_resolved → ya no aparece en list_unresolved."""
-    from db.dlq import list_unresolved, mark_resolved, record_failure
-
-    record_failure("run-002", "fuente_resolve", RuntimeError("err"), scope="scope-B")
-
-    antes = list_unresolved()
-    fid = next(e["id"] for e in antes if e["fuente"] == "fuente_resolve")
-
-    mark_resolved(fid)
-
-    despues = list_unresolved()
-    ids_despues = [e["id"] for e in despues]
-    assert fid not in ids_despues
-
-
 def test_dlq_mark_matching_resolved(tmp_db):
-    """mark_matching_resolved con scope específico resuelve esos fallos.
+    """Sin scope solo se resuelven los fallos con scope NULL, no toda la fuente.
 
-    La SQL usa COALESCE(scope, '') = COALESCE(%s, ''), por lo que pasar scope=None
-    solo resuelve filas con scope NULL. Para resolver con scope concreto hay que
-    pasarlo explícitamente.
+    El resto de casos de la cola está en ``tests/test_dlq.py``.
     """
     from db.dlq import list_unresolved, mark_matching_resolved, record_failure
 
-    # Dos fallos con scope NULL → ambos resueltos por mark_matching_resolved(fuente)
-    record_failure("run-003", "fuente_batch_null", Exception("err1"), scope=None)
-    record_failure("run-003b", "fuente_batch_null", Exception("err2"), scope=None)
+    record_failure("run-003", "fuente_batch_null", Exception("err1"), payload_ref="a")
+    record_failure("run-003", "fuente_batch_null", Exception("err2"), payload_ref="b")
+    record_failure("run-003", "fuente_batch_null", Exception("err3"), scope="parse")
 
-    antes = [e for e in list_unresolved() if e["fuente"] == "fuente_batch_null"]
-    assert len(antes) >= 1  # al menos el primero (el segundo puede hacer upsert)
+    assert mark_matching_resolved("fuente_batch_null", None) == 2
 
-    # Con scope=None resuelve las filas cuyo scope es NULL
-    n = mark_matching_resolved("fuente_batch_null", None)
-    assert n >= 1
-
-    despues = [e for e in list_unresolved() if e["fuente"] == "fuente_batch_null"]
-    assert despues == []
-
-
-def test_dlq_unresolved_summary(tmp_db):
-    """unresolved_summary devuelve agrupación por fuente."""
-    from db.dlq import record_failure, unresolved_summary
-
-    record_failure("run-004", "fuente_summary", OSError("io err"))
-
-    resumen = unresolved_summary()
-    assert isinstance(resumen, list)
-    fuentes = [r["fuente"] for r in resumen]
-    assert "fuente_summary" in fuentes
-
-
-def test_dlq_lista_vacia_sin_datos(tmp_db):
-    """list_unresolved en BD vacía devuelve lista vacía."""
-    from db.dlq import list_unresolved
-
-    resultado = list_unresolved()
-    assert isinstance(resultado, list)
-    assert resultado == []
-
-
-def test_dlq_incrementa_retry_count(tmp_db):
-    """Dos record_failure con mismo (fuente, scope) incrementan retry_count."""
-    from db.dlq import list_unresolved, record_failure
-
-    record_failure("run-005", "fuente_retry", ValueError("primer intento"), scope="scope-retry")
-    record_failure("run-005", "fuente_retry", ValueError("segundo intento"), scope="scope-retry")
-
-    entradas = [e for e in list_unresolved() if e["fuente"] == "fuente_retry"]
-    assert len(entradas) == 1
-    assert entradas[0]["retry_count"] >= 1
+    assert [e["scope"] for e in list_unresolved()] == ["parse"]

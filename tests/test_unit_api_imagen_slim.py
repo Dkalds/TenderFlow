@@ -15,9 +15,9 @@ primer despliegue:
 - **Caminos de request que usaban el pipeline**: con los paquetes vetados, cada
   uno degrada, y no con un 500.
 
-Por qué un subproceso y no `sys.modules`: `tests/test_unit_dockerfile_api.py`
-documenta lo caro que sale descargar y recargar `api.app` dentro del proceso de
-pytest. Aquí el proceso hijo nace limpio y muere con lo que haya importado.
+Por qué un subproceso y no `sys.modules`: el guarda `_la_app_es_siempre_la_misma`
+de `tests/conftest.py` documenta lo caro que sale descargar y recargar `api.app`
+dentro del proceso de pytest. Aquí el proceso hijo nace limpio y muere con lo que haya importado.
 """
 
 from __future__ import annotations

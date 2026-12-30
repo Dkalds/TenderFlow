@@ -63,7 +63,7 @@ def test_build_body_contains_count():
     entry = _make_entry()
     lics = [_make_lic(), _make_lic()]
     body = _build_body([(entry, lics)])
-    assert "2" in body
+    assert body.startswith("Se han encontrado 2 licitación(es)")
 
 
 def test_build_body_with_keyword_and_importe():
@@ -114,9 +114,8 @@ def test_check_and_notify_empty_watchlist_returns_zero(tmp_db):
 # ---------------------------------------------------------------------------
 
 
-def test_check_and_notify_no_email_no_notify(tmp_db, monkeypatch):
-    _, _ = tmp_db
-
+def test_check_and_notify_no_email_no_notify():
+    """Aunque tenga coincidencias: sin correo no hay a quién avisar, solo se mueve la marca."""
     from scheduler import watchlist_alerts
 
     entry = {
@@ -131,13 +130,17 @@ def test_check_and_notify_no_email_no_notify(tmp_db, monkeypatch):
 
     with (
         patch("scheduler.watchlist_alerts.list_entries_por_clave", return_value=[entry]),
+        patch(
+            "scheduler.watchlist_alerts._query_licitaciones_batch",
+            return_value={1: [{"id_externo": "LIC-1", "cpv": "48000000"}]},
+        ),
         patch("scheduler.watchlist_alerts.update_last_notified") as mock_update,
-        patch("scheduler.watchlist_alerts.notify") as mock_notify,
+        patch("scheduler.watchlist_alerts.append_domain_event") as mock_evento,
     ):
         result = watchlist_alerts.check_and_notify()
 
     assert result == 0
-    mock_notify.assert_not_called()
+    mock_evento.assert_not_called()
     mock_update.assert_called_once()
 
 
@@ -343,34 +346,24 @@ def test_store_pending_digests_idempotent(tmp_db):
 # ---------------------------------------------------------------------------
 
 
-def test_send_pending_digests_invalid_frequency(tmp_db):
+def test_send_pending_digests_invalid_frequency():
     """Frecuencia no válida → ValueError."""
-    import pytest
-
     from scheduler.watchlist_alerts import send_pending_digests
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="hourly"):
         send_pending_digests("hourly")
 
 
-def test_send_pending_digests_empty(tmp_db):
-    """Sin pendientes → devuelve 0, no envía emails."""
+@pytest.mark.parametrize(("frecuencia", "otra"), [("daily", "weekly"), ("weekly", "daily")])
+def test_send_pending_digests_sin_pendientes_no_envia(tmp_db, frecuencia, otra):
+    """Lo que espera a la otra frecuencia no cuenta: ni sale ni manda un correo vacío."""
     from scheduler.watchlist_alerts import send_pending_digests
 
-    with patch("scheduler.watchlist_alerts.notify") as mock_notify:
-        result = send_pending_digests("daily")
-    assert result == 0
-    mock_notify.assert_not_called()
+    _encolar("otra@x.com", frequency=otra, matched_at="2024-01-01")
 
-
-def test_send_pending_digests_weekly_empty(tmp_db):
-    """Frecuencia weekly vacía → devuelve 0."""
-    from scheduler.watchlist_alerts import send_pending_digests
-
-    with patch("scheduler.watchlist_alerts.notify") as mock_notify:
-        result = send_pending_digests("weekly")
-    assert result == 0
-    mock_notify.assert_not_called()
+    with patch("scheduler.watchlist_alerts.enviar_email_transaccional", return_value=True) as envio:
+        assert send_pending_digests(frecuencia) == 0
+    envio.assert_not_called()
 
 
 def test_send_pending_digests_sends_and_marks_sent(tmp_db):

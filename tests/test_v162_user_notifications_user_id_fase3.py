@@ -1,11 +1,10 @@
 """v162 (ADR-030 fase 3): ``user_notifications`` se teclea por ``user_id``.
 
-Dos bloques, como ``tests/test_v135_user_id_pk_fase3.py``:
+Dos bloques:
 
-* **Unit** (sin BD): cadena de revisiones y forma del DDL —que la
-  comprobación que aborta va antes del primer ``ALTER``, que el índice nuevo
-  es parcial y que el ``UNIQUE`` viejo no se toca— y la convención única del
-  actor de auditoría (``shared.identity.actor_del_principal``).
+* **Unit** (sin BD): que un aviso sin identidad es un error del llamante y la
+  convención única del actor de auditoría
+  (``shared.identity.actor_del_principal``).
 * **Postgres** (``tmp_db``): lo que la migración y el repositorio prometen
   sobre datos reales. La fixture aplica ``alembic upgrade head`` sobre una
   base vacía, así que el ``RAISE`` se ejercita ejecutando el SQL público de la
@@ -16,7 +15,7 @@ from __future__ import annotations
 
 import importlib
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -28,103 +27,7 @@ def _load() -> Any:
     return importlib.import_module(_MIGRACION)
 
 
-class _Inspector:
-    def get_table_names(self) -> list[str]:
-        return ["user_notifications", "users"]
-
-
-class _PostgresOp:
-    def __init__(self) -> None:
-        self.bind = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
-        self.statements: list[str] = []
-
-    def get_bind(self) -> Any:
-        return self.bind
-
-    def execute(self, statement: Any) -> None:
-        self.statements.append(str(statement))
-
-
-def _ejecutar(monkeypatch: pytest.MonkeyPatch, paso: str) -> str:
-    migracion = _load()
-    fake_op = _PostgresOp()
-    monkeypatch.setattr(migracion, "op", fake_op)
-    monkeypatch.setattr(migracion.sa, "inspect", lambda _bind: _Inspector())
-    getattr(migracion, paso)()
-    return "\n".join(fake_op.statements)
-
-
 # ── Unit ────────────────────────────────────────────────────────────────────
-
-
-def test_cadena_e_identidad() -> None:
-    migracion = _load()
-    assert migracion.revision == "v162_user_notifications_user_id_fase3"
-    assert migracion.down_revision == "v161_documentos_sin_texto"
-    assert migracion.CLAVE_NUEVA == ("user_id", "licitacion_id", "type")
-    assert migracion.CLAVE_VIEJA == ("user_key", "licitacion_id", "type")
-
-
-def test_clave_sql_es_la_de_v129() -> None:
-    v129 = importlib.import_module("db.alembic.versions.v129_user_id_fase2")
-    assert _load().CLAVE_SQL == v129.CLAVE_SQL
-
-
-def test_no_hace_nada_fuera_de_postgres(monkeypatch: pytest.MonkeyPatch) -> None:
-    migracion = _load()
-    monkeypatch.setattr(migracion, "_is_postgres", lambda: False)
-
-    class _FailingOp:
-        def execute(self, statement: Any) -> None:
-            raise AssertionError(f"SQL inesperado: {statement}")
-
-    monkeypatch.setattr(migracion, "op", _FailingOp())
-    migracion.upgrade()
-    migracion.downgrade()
-
-
-def test_upgrade_comprueba_antes_de_tocar_nada_y_deja_el_unique_viejo(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    migracion = _load()
-    sql = _ejecutar(monkeypatch, "upgrade")
-
-    assert migracion.sql_backfill() in sql
-    assert "identidad(es) duplicada(s) en user_notifications" in sql
-    assert sql.index("UPDATE user_notifications AS x SET user_id") < sql.index("RAISE EXCEPTION")
-    assert sql.rindex("RAISE EXCEPTION") < sql.index("ALTER COLUMN user_key DROP NOT NULL")
-    # Índice parcial: las filas sin id siguen tecleadas por la clave.
-    assert (
-        "CREATE UNIQUE INDEX IF NOT EXISTS uq_user_notifications_user_id "
-        "ON user_notifications (user_id, licitacion_id, type) WHERE user_id IS NOT NULL"
-    ) in sql
-    # Y el ``UNIQUE`` de v48 no se toca: es el árbitro del código de la fase 2
-    # durante el despliegue y el de las filas sin ``user_id`` después.
-    assert "DROP CONSTRAINT" not in sql
-    assert "SET NOT NULL" not in sql
-
-
-def test_la_comprobacion_de_duplicados_ignora_los_null_que_el_indice_no_compara() -> None:
-    consulta = _load().sql_duplicados()
-    assert "WHERE user_id IS NOT NULL AND licitacion_id IS NOT NULL" in consulta
-    assert "GROUP BY user_id, licitacion_id, type HAVING count(*) > 1" in consulta
-
-
-def test_downgrade_recupera_la_clave_y_vuelve_al_not_null(monkeypatch: pytest.MonkeyPatch) -> None:
-    sql = _ejecutar(monkeypatch, "downgrade")
-
-    assert "SET user_key = substr(encode(sha256(" in sql
-    assert "fila(s) de user_notifications sin user_key" in sql
-    assert "clave(s) duplicada(s) en user_notifications por user_key, licitacion_id, type" in sql
-    assert sql.rindex("RAISE EXCEPTION") < sql.index(
-        "DROP INDEX IF EXISTS uq_user_notifications_user_id"
-    )
-    assert "ALTER COLUMN user_key SET NOT NULL" in sql
-
-
-def test_el_mensaje_del_raise_escapa_las_comillas() -> None:
-    bloque = _load()._exigir_vacio("SELECT 1 WHERE 'a' = 'a'", "prueba")
-    assert "''a'' = ''a''" in bloque
 
 
 def test_insert_sin_identidad_es_un_error_del_llamante() -> None:

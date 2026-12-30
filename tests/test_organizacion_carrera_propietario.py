@@ -9,8 +9,9 @@ cuando cambian entre esa lectura y la escritura.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager
 from typing import NamedTuple
 
 import pytest
@@ -139,6 +140,47 @@ def test_dos_traspasos_cruzados_bloquean_en_el_mismo_orden(equipo: Equipo) -> No
         assert futuro.result(timeout=20) is True
 
     assert _propietarios(equipo) == {primera}
+
+
+def test_un_traspaso_que_falla_a_medias_no_deja_dos_propietarios(
+    equipo: Equipo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    aperturas: list[_PgConnAdapter] = []
+
+    class _FallaAlDegradar:
+        def execute(self, sql: str, params: tuple[object, ...]) -> object:
+            if "role = 'admin'" in sql:
+                raise RuntimeError("conexión perdida")
+            return aperturas[-1].execute(sql, params)
+
+    @contextmanager
+    def abrir() -> Iterator[_FallaAlDegradar]:
+        with connect() as c:
+            aperturas.append(c)
+            yield _FallaAlDegradar()
+
+    monkeypatch.setattr("db.repositories.organizations.connect", abrir)
+    with pytest.raises(RuntimeError, match="conexión perdida"):
+        equipo.repo.traspasar_propiedad(
+            equipo.org, de_user_id=equipo.propietaria, a_user_id=equipo.socio
+        )
+
+    assert _propietarios(equipo) == {equipo.propietaria}
+    # El `FOR UPDATE` solo protege las escrituras que van en su misma transacción.
+    assert len(aperturas) == 1
+
+
+def test_quien_ya_traspaso_no_traspasa_otra_vez(equipo: Equipo) -> None:
+    tercera = _usuario("tercera")
+    equipo.repo.add_membership(equipo.org, tercera, "admin")
+    assert equipo.repo.traspasar_propiedad(
+        equipo.org, de_user_id=equipo.propietaria, a_user_id=equipo.socio
+    )
+
+    assert not equipo.repo.traspasar_propiedad(
+        equipo.org, de_user_id=equipo.propietaria, a_user_id=tercera
+    )
+    assert _propietarios(equipo) == {equipo.socio}
 
 
 @pytest.mark.parametrize(("rol", "estado"), [("member", "active"), ("owner", "revoked")])

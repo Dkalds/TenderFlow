@@ -205,7 +205,7 @@ def test_retry_bulk_failure_increments_retry(tmp_db, monkeypatch):
 
 
 def test_retry_bulk_bad_format(tmp_db, monkeypatch):
-    """Fuente bulk_ con formato inesperado → no resuelto."""
+    """Fuente bulk_ con formato inesperado → agotada: reintentarla no la arregla."""
     from db import dlq
 
     dlq.record_failure("run-1", "bulk_BADVAL", RuntimeError("err"))
@@ -214,6 +214,8 @@ def test_retry_bulk_bad_format(tmp_db, monkeypatch):
 
     result = retry_failed_extractions()
     assert result == 0
+    assert dlq.list_unresolved() == []
+    assert [f["fuente"] for f in dlq.list_exhausted()] == ["bulk_BADVAL"]
 
 
 def test_retry_skips_bulk_when_include_bulk_false(tmp_db, monkeypatch):
@@ -279,7 +281,7 @@ def test_retry_atom_success(tmp_db, monkeypatch):
 
 
 def test_retry_atom_failure(tmp_db, monkeypatch):
-    """Reintento atom fallido → no resuelto."""
+    """Reintento atom fallido → no resuelto, y gasta un reintento."""
     from db import dlq
 
     dlq.record_failure("run-1", "atom_live", RuntimeError("err"))
@@ -289,6 +291,7 @@ def test_retry_atom_failure(tmp_db, monkeypatch):
 
         result = retry_failed_extractions()
     assert result == 0
+    assert [f["retry_count"] for f in dlq.list_unresolved()] == [1]
 
 
 def test_las_etiquetas_del_carril_diario_retirado_van_por_el_conector_atom():
@@ -487,6 +490,44 @@ def test_dispatch_retry_sindicaciones_placsp(modulo):
         dispatch_retry(modulo, "fetch")
 
 
+@pytest.mark.parametrize(
+    ("fuente", "clase"),
+    [
+        ("ted", "TedConnector"),
+        ("galicia_rss", "GaliciaRssConnector"),
+        ("euskadi_rss", "EuskadiRssConnector"),
+        ("placsp_watched_company_awards", "PlacspWatchedCompanyAwardsConnector"),
+    ],
+)
+def test_dispatch_retry_conectores_por_fuente(fuente, clase):
+    """Cada fuente vuelve a su conector, y solo se resuelve sin errores."""
+    from scheduler.dlq_retry import dispatch_retry
+
+    with (
+        patch(
+            "db.repositories.watched_companies.WatchedCompanyRepository.list_canonical_nifs",
+            return_value={"A00000000"},
+        ),
+        patch(
+            "scraper.connectors.base.run_connector",
+            side_effect=[SimpleNamespace(errores=0), SimpleNamespace(errores=2)],
+        ) as run_connector,
+    ):
+        assert dispatch_retry(fuente, "fetch") is True
+        assert dispatch_retry(fuente, "fetch") is False
+
+    assert [type(c.args[0]).__name__ for c in run_connector.call_args_list] == [clase, clase]
+
+
+def test_dispatch_retry_tacrc():
+    """El TACRC no va por ``run_connector``: tiene su propio ciclo."""
+    from scheduler.dlq_retry import dispatch_retry
+
+    with patch("scraper.connectors.tacrc.run", side_effect=[{"errores": 0}, {"errores": 2}]):
+        assert dispatch_retry("tacrc", "fetch") is True
+        assert dispatch_retry("tacrc", "fetch") is False
+
+
 def test_dispatch_retry_watched_awards_bulk_month():
     """``placsp_watched_company_awards_bulk_YYYYMM`` reprocesa ese mes para los NIF vigilados."""
     from scheduler.dlq_retry import dispatch_retry
@@ -534,3 +575,4 @@ def test_retry_exception_in_scraper(tmp_db, monkeypatch):
 
         result = retry_failed_extractions()
     assert result == 0
+    assert [f["retry_count"] for f in dlq.list_unresolved()] == [1]

@@ -363,6 +363,37 @@ def test_anadir_un_organo_de_otra_cuenta_es_409_y_no_anade_ninguno(como: Como) -
     assert cuentas == {madrid["id"]: [_ECONOMIA], otra["id"]: [_MADRIDEJOS]}
 
 
+@pytest.mark.parametrize("operacion", ["alta", "anadir"])
+def test_si_otra_alta_se_lleva_el_organo_entre_la_comprobacion_y_la_escritura(
+    como: Como, monkeypatch: pytest.MonkeyPatch, operacion: str
+) -> None:
+    """La comprobación previa no ve nada, como cuando la otra alta entra justo
+    después: lo para la escritura, que deshace todo y nombra a la cuenta dueña."""
+    import services.cuentas as svc
+
+    e = _equipo()
+    http = como(e.owner)
+    madrid = _crear(http, e.org, [_ECONOMIA], nombre="Ayuntamiento de Madrid")
+    otra = _crear(http, e.org, [_MADRIDEJOS], nombre="Madridejos")
+    comprobar = svc._error_de_ocupados
+    llamadas: list[int] = []
+
+    def _ciega_la_primera_vez(*args: Any, **kwargs: Any) -> Any:
+        llamadas.append(1)
+        return None if len(llamadas) == 1 else comprobar(*args, **kwargs)
+
+    monkeypatch.setattr(svc, "_error_de_ocupados", _ciega_la_primera_vez)
+    ruta = _CUENTAS if operacion == "alta" else f"{_CUENTAS}/{otra['id']}/organos"
+
+    resp = http.post(ruta, params=_p(e.org), json={"organos": [_INFORMATICA, _ECONOMIA]})
+
+    assert resp.status_code == 409, resp.text
+    assert "Ayuntamiento de Madrid" in resp.json()["detail"]
+    assert len(llamadas) == 2, "la primera comprobación tenía que haber pasado"
+    cuentas = {c["id"]: _nombres(c) for c in _lista(http, e.org)}
+    assert cuentas == {madrid["id"]: [_ECONOMIA], otra["id"]: [_MADRIDEJOS]}
+
+
 def test_un_organo_de_otra_cuenta_no_se_quita_desde_esta(como: Como) -> None:
     e = _equipo()
     http = como(e.owner)

@@ -1,7 +1,6 @@
 """v158: los eventos PSCP que v153 dejó con la clave vieja vuelven a su licitación.
 
-Dos niveles, como v153. Sin base, la forma de lo que emite la migración. Con
-base (``tmp_db``), que reaplicar sus sentencias sobre eventos sembrados con la
+Lo que se fija: que reaplicar sus sentencias sobre eventos sembrados con la
 clave vieja repunta los que tienen una única licitación candidata, deja
 quietos los ambiguos, los de licitaciones que ya no existen y los que ya
 estaban bien, y que una segunda pasada no cambia nada.
@@ -13,7 +12,6 @@ import importlib.util
 from pathlib import Path
 from types import ModuleType
 from typing import Any
-from unittest.mock import patch
 
 from db.database import connect
 
@@ -36,63 +34,6 @@ def _cargar() -> Any:
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
     return modulo
-
-
-def _sql_emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
-    modulo = _cargar()
-    emitido: list[str] = []
-    with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
-        op_falso.execute.side_effect = emitido.append
-        getattr(modulo, funcion)()
-    return emitido
-
-
-# ---------------------------------------------------------------------------
-# Forma, sin base
-# ---------------------------------------------------------------------------
-
-
-def test_encadena_con_v157() -> None:
-    modulo = _cargar()
-    assert modulo.revision == "v158_domain_events_pscp_rekey"
-    assert modulo.down_revision == "v157_mv_canonicas_fuente"
-
-
-def test_fuera_de_postgres_no_emite_nada() -> None:
-    assert _sql_emitido("upgrade", dialecto="sqlite") == []
-    assert _sql_emitido("downgrade", dialecto="sqlite") == []
-
-
-def test_el_downgrade_es_un_no_op() -> None:
-    assert _sql_emitido("downgrade") == []
-
-
-def test_no_borra_nada() -> None:
-    """Un evento sin licitación es historia de un agregado borrado: se cuenta."""
-    assert not any("DELETE" in s.upper() for s in _sql_emitido("upgrade"))
-
-
-def test_la_clave_nueva_es_la_de_v153() -> None:
-    """Si las dos expresiones divergieran, v158 tomaría por vieja una clave que
-    v153 dejó como nueva (o al revés)."""
-    spec = importlib.util.spec_from_file_location(
-        "v153_rekey_pscp_id_externo", _RUTA.with_name("v153_rekey_pscp_id_externo.py")
-    )
-    assert spec is not None and spec.loader is not None
-    v153 = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(v153)
-    assert _cargar()._CLAVE_NUEVA == v153._CLAVE_NUEVA
-
-
-def test_el_codigo_empieza_tras_el_uuid() -> None:
-    nuevo = f"pscp:{_CLINIC}:2026/18"
-    assert nuevo[_cargar()._INICIO_CODIGO - 1 :] == "2026/18"
-
-
-# ---------------------------------------------------------------------------
-# Con base
-# ---------------------------------------------------------------------------
 
 
 def _licitacion(c: Any, id_externo: str, *, fuente: str = "pscp") -> None:

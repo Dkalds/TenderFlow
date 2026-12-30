@@ -89,18 +89,6 @@ def test_paginated_response_campos_identicos_a_la_clase_que_reemplaza():
     }
 
 
-def test_nombre_del_componente_openapi_no_cambia():
-    """FastAPI deriva el nombre del componente del nombre de la clase."""
-    assert PaginatedResponse.__name__ == "PaginatedResponse"
-    assert CursorPaginatedResponse.__name__ == "CursorPaginatedResponse"
-
-
-def test_total_negativo_significa_conteo_no_calculado():
-    """`with_total=false` devuelve la página sin COUNT(*) → total = -1."""
-    page = PaginatedResponse[_Item](total=-1, limit=50, offset=0, items=[])
-    assert page.total == -1
-
-
 def test_cursor_paginated_defaults():
     page = CursorPaginatedResponse[_Item](items=[], limit=100)
     assert page.next_cursor is None

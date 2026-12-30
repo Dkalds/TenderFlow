@@ -4,8 +4,8 @@
  * Entrada por proveedor de identidad — el acceso recomendado.
  *
  * Va antes que el formulario local a propósito: es el camino que menos falla y
- * el único que no exige recordar una contraseña. Hay un E2E que comprueba ese
- * orden en el DOM (`e2e/login.spec.ts`).
+ * el único que no exige recordar una contraseña. El orden en el DOM lo fija
+ * `login/__tests__/page.test.tsx`.
  */
 
 import { Button } from "@/components/ui/button";

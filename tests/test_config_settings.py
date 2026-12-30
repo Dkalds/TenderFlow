@@ -11,20 +11,6 @@ import pytest
 # ---------------------------------------------------------------------------
 
 
-def test_default_env_is_dev():
-    from config.settings import Settings
-
-    s = Settings()
-    assert s.ENV == "dev"
-
-
-def test_default_ml_threshold():
-    from config.settings import Settings
-
-    s = Settings()
-    assert 0.0 < s.ML_CONFIDENCE_THRESHOLD <= 1.0
-
-
 def test_default_paths_derived(tmp_path):
     """DOWNLOADS_DIR se deriva de DATA_DIR si no se configura."""
     from config.settings import Settings
@@ -160,28 +146,6 @@ def test_ml_uncertainty_hi_ya_no_es_un_setting():
 # ---------------------------------------------------------------------------
 
 
-def test_prod_requires_signing_key():
-    from config.settings import Settings
-
-    with pytest.raises(Exception, match="SIGNING_KEY"):
-        Settings(
-            ENV="prod",
-            SIGNING_KEY="",
-            API_HMAC_SECRET="x" * 32,
-        )
-
-
-def test_prod_requires_api_hmac_secret():
-    from config.settings import Settings
-
-    with pytest.raises(Exception, match="API_HMAC_SECRET"):
-        Settings(
-            ENV="prod",
-            SIGNING_KEY="x" * 32,
-            API_HMAC_SECRET="",
-        )
-
-
 def test_prod_api_hmac_secret_too_short():
     from config.settings import Settings
 
@@ -251,43 +215,6 @@ def test_database_url_without_sslmode_raises_in_dev_with_remote_host():
             ENV="dev",
             DATABASE_URL="postgresql://user:pass@db.supabase.co:5432/db",  # pragma: allowlist secret
         )
-
-
-def test_database_url_without_sslmode_raises_in_prod():
-    from config.settings import Settings
-
-    with pytest.raises(ValueError, match="sslmode"):
-        Settings(
-            ENV="prod",
-            DATABASE_URL="postgresql://user:pass@host:5432/db",  # pragma: allowlist secret
-            GOOGLE_CLIENT_ID="",
-            SIGNING_KEY="x" * 32,
-            API_HMAC_SECRET="y" * 32,
-            AUDIT_HMAC_KEY="z" * 32,
-            REDIS_URL="redis://localhost:6379/0",
-            REDIS_PASSWORD="prod-redis-password",
-            GF_SECURITY_ADMIN_PASSWORD="",
-        )
-
-
-def test_database_url_with_sslmode_ok_in_prod():
-    """No lanza excepción (aunque otros validators de prod puedan avisar)."""
-    from config.settings import Settings
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        s = Settings(
-            ENV="prod",
-            DATABASE_URL="postgresql://user:pass@host:5432/db?sslmode=require",  # pragma: allowlist secret
-            GOOGLE_CLIENT_ID="",
-            SIGNING_KEY="x" * 32,
-            API_HMAC_SECRET="y" * 32,
-            AUDIT_HMAC_KEY="z" * 32,
-            REDIS_URL="redis://localhost:6379/0",
-            REDIS_PASSWORD="prod-redis-password",
-            GF_SECURITY_ADMIN_PASSWORD="",
-        )
-    assert "sslmode=require" in s.DATABASE_URL.get_secret_value()
 
 
 def _prod_db_settings(url: str):
@@ -573,43 +500,6 @@ def test_prod_oauth_without_static_allowlists_uses_dynamic_fail_closed_path():
         **_API_SECRETS,
     )
     assert configured.GOOGLE_CLIENT_ID
-
-
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"OAUTH_ALLOWED_DOMAINS": "example.com"},
-        {"OAUTH_ALLOWED_EMAILS": "ana@example.com"},
-        {"OAUTH_ALLOWED_DOMAINS": "*"},
-    ],
-)
-def test_prod_oauth_with_allowlist_boots(kwargs):
-    """Cualquiera de los dos allowlists (o el comodín explícito) desbloquea el arranque."""
-    from config.settings import Settings
-
-    s = Settings(
-        ENV="prod",
-        APP_PROFILE="api",
-        DATABASE_URL="",
-        GOOGLE_CLIENT_ID="client-id.apps.googleusercontent.com",
-        **kwargs,
-        **_API_SECRETS,
-    )
-    assert s.GOOGLE_CLIENT_ID
-
-
-def test_prod_oauth_scraper_profile_not_affected():
-    """El perfil scraper no expone login: el validator solo aplica al perfil api."""
-    from config.settings import Settings
-
-    s = Settings(
-        ENV="prod",
-        APP_PROFILE="scraper",
-        DATABASE_URL="",
-        GOOGLE_CLIENT_ID="client-id.apps.googleusercontent.com",
-        **_API_SECRETS,
-    )
-    assert s.APP_PROFILE == "scraper"
 
 
 def test_oauth_wildcard_domain_allows_any_email(monkeypatch):

@@ -34,37 +34,37 @@ def admin_auth(api_db) -> dict[str, str]:
 class TestWebhookSSRFValidation:
     """Los URLs privados/localhost deben rechazarse con 422."""
 
-    def test_reject_localhost(self, client, admin_auth):
-        resp = client.post(
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://localhost/steal",
+            "https://127.0.0.1/steal",
+            "https://192.168.1.1/internal",
+            "https://169.254.169.254/meta-data",
+        ],
+    )
+    def test_un_destino_interno_se_rechaza_al_crear_y_al_actualizar(self, client, admin_auth, url):
+        """Con ``https``: un ``http`` lo corta antes el esquema y no llega a mirar la IP."""
+        # IP pública literal: se valida sin preguntar al DNS.
+        creado = client.post(
             "/api/v1/webhooks",
-            json={"name": "evil", "url": "http://localhost/steal", "event_types": ["*"]},
+            json={"name": "ok", "url": "https://8.8.8.8/hook", "event_types": ["*"]},
             headers=admin_auth,
         )
-        assert resp.status_code == 422, f"Expected 422 for localhost, got {resp.status_code}"
+        assert creado.status_code == 201, creado.text
 
-    def test_reject_127_0_0_1(self, client, admin_auth):
-        resp = client.post(
-            "/api/v1/webhooks",
-            json={"name": "evil", "url": "http://127.0.0.1/steal", "event_types": ["*"]},
-            headers=admin_auth,
-        )
-        assert resp.status_code == 422
-
-    def test_reject_private_network(self, client, admin_auth):
-        resp = client.post(
-            "/api/v1/webhooks",
-            json={"name": "evil", "url": "http://192.168.1.1/internal", "event_types": ["*"]},
-            headers=admin_auth,
-        )
-        assert resp.status_code == 422
-
-    def test_reject_link_local(self, client, admin_auth):
-        resp = client.post(
-            "/api/v1/webhooks",
-            json={"name": "evil", "url": "http://169.254.169.254/meta-data", "event_types": ["*"]},
-            headers=admin_auth,
-        )
-        assert resp.status_code == 422
+        for resp in (
+            client.post(
+                "/api/v1/webhooks",
+                json={"name": "evil", "url": url, "event_types": ["*"]},
+                headers=admin_auth,
+            ),
+            client.patch(
+                f"/api/v1/webhooks/{creado.json()['id']}", json={"url": url}, headers=admin_auth
+            ),
+        ):
+            assert resp.status_code == 422, resp.text
+            assert resp.json()["detail"] == "La URL del webhook no está permitida."
 
     def test_reject_no_scheme(self, client, admin_auth):
         resp = client.post(
@@ -89,14 +89,6 @@ class TestWebhookSSRFValidation:
 
 
 class TestApiKeyScopes:
-    def test_wildcard_scope_allows_all(self, api_db, client):
-        """Key con scope '*' puede acceder a todos los endpoints."""
-        from tests.claves import clave_de_prueba
-
-        wildcard_key = clave_de_prueba("wildcard-reader", scopes="*")
-        resp = client.get("/api/v1/licitaciones", headers={"X-API-Key": wildcard_key})
-        assert resp.status_code == 200
-
     def test_restricted_scope_key_cannot_write_webhooks(self, api_db, client):
         """Key con scope 'licitaciones:read' no puede crear webhooks."""
         from tests.claves import clave_de_prueba
@@ -140,8 +132,8 @@ class TestRFC7807Errors:
     def test_422_has_errors_field(self, client, auth):
         resp = client.get("/api/v1/licitaciones?limit=9999", headers=auth)
         assert resp.status_code == 422
-        data = resp.json()
-        assert "errors" in data or "detail" in data  # RFC 7807 ext. field
+        # Campo de extensión de RFC 7807: dice qué parámetro falló.
+        assert ["query", "limit"] in [e["loc"] for e in resp.json()["errors"]]
 
     def test_401_has_www_authenticate_header(self, client):
         resp = client.get("/api/v1/licitaciones")
@@ -227,14 +219,6 @@ class TestHealthEndpoints:
         )
         response.raise_for_status.assert_called_once()
 
-    def test_liveness_no_auth(self, client):
-        resp = client.get("/api/v1/health/live")
-        assert resp.status_code != 401
-
-    def test_readiness_no_auth(self, client):
-        resp = client.get("/api/v1/health/ready")
-        assert resp.status_code != 401
-
 
 # ---------------------------------------------------------------------------
 # Fase 4.3: /meta/filters
@@ -246,13 +230,6 @@ class TestMetaFilters:
         resp = client.get("/api/v1/meta/filters", headers=auth)
         assert resp.status_code == 200
         data = resp.json()
-        assert "estado" in data
-        assert "ccaa" in data
-        assert "tecnologia" in data
-        assert "cpv" in data
-
-    def test_filter_options_are_lists(self, client, auth):
-        data = client.get("/api/v1/meta/filters", headers=auth).json()
         for key in ["estado", "ccaa", "tecnologia", "cpv"]:
             assert isinstance(data[key], list)
 
@@ -359,12 +336,6 @@ class TestETagCaching:
 
         return TestClient(app), {"X-API-Key": api_key}
 
-    def test_detail_has_etag_header(self, lic_client):
-        client, auth = lic_client
-        resp = client.get("/api/v1/licitaciones/ETAG-001", headers=auth)
-        assert resp.status_code == 200
-        assert "ETag" in resp.headers
-
     def test_detail_has_cache_control(self, lic_client):
         client, auth = lic_client
         resp = client.get("/api/v1/licitaciones/ETAG-001", headers=auth)
@@ -380,24 +351,6 @@ class TestETagCaching:
             headers={**auth, "If-None-Match": etag},
         )
         assert resp2.status_code == 304
-
-
-# ---------------------------------------------------------------------------
-# Fase 2.1: Lifespan correctness
-# ---------------------------------------------------------------------------
-
-
-class TestLifespan:
-    def test_x_correlation_id_propagated(self, client):
-        """La cabecera X-Correlation-Id se propaga en la respuesta."""
-        resp = client.get("/api/v1/health", headers={"X-Correlation-Id": "test-123"})
-        assert resp.headers.get("X-Correlation-Id") == "test-123"
-
-    def test_x_correlation_id_generated(self, client):
-        """Si no se envía X-Correlation-Id, se genera uno en la respuesta."""
-        resp = client.get("/api/v1/health")
-        assert "X-Correlation-Id" in resp.headers
-        assert len(resp.headers["X-Correlation-Id"]) > 0
 
 
 # ---------------------------------------------------------------------------

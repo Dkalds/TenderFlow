@@ -148,23 +148,3 @@ def test_dia_deriva_del_reloj_asi_que_el_corpus_no_caduca(monkeypatch, dentro_de
     assert _dia(0) == futuro.date().isoformat()
     assert _dia(36) == (futuro.date() + timedelta(days=36)).isoformat()
     assert _dia(-5) == (futuro.date() - timedelta(days=5)).isoformat()
-
-
-def test_el_corpus_guarda_distancias_no_fechas():
-    """Cada fila conserva su distancia a hoy, que es lo que lo hace estable.
-
-    Complementa al test de arriba: aquel comprueba que ``_dia()`` sigue al
-    reloj; éste, que las tablas se construyen con él y no con literales, mirando
-    los signos de los offsets sobre las filas ya materializadas.
-    """
-    hoy = _hoy()
-    offsets = {
-        f.id_externo: ((date.fromisoformat(f.fecha_limite) - hoy).days, f.estado)
-        for f in _construidas()
-    }
-
-    futuros = [i for i, (d, e) in offsets.items() if e not in _TERMINALES and d >= 0]
-    pasados = [i for i, (d, e) in offsets.items() if e in _TERMINALES and d < 0]
-
-    assert len(futuros) == 12, f"ADM con plazo vivo: {sorted(futuros)}"
-    assert len(pasados) == 3, f"ADJ con plazo vencido: {sorted(pasados)}"

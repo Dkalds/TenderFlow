@@ -42,12 +42,4 @@ describe("useSortToggle", () => {
     act(() => result.current.toggleSort("name")); // desc
     expect(result.current.sortDir).toBe("desc");
   });
-
-  it("return value has the correct shape { sortKey, sortDir, toggleSort }", () => {
-    const { result } = renderHook(() => useSortToggle("name"));
-    expect(result.current).toHaveProperty("sortKey");
-    expect(result.current).toHaveProperty("sortDir");
-    expect(result.current).toHaveProperty("toggleSort");
-    expect(typeof result.current.toggleSort).toBe("function");
-  });
 });

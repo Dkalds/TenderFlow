@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -357,24 +358,6 @@ def test_upsert_empty_list(db):
     assert actualizadas == 0
 
 
-def test_upsert_multiple_items(db):
-    from db.upsert import upsert_licitaciones
-
-    lics = [make_licitacion(id_externo=f"TEST-{i:03d}", titulo=f"Título {i}") for i in range(5)]
-    nuevas, actualizadas = upsert_licitaciones(lics)
-    assert nuevas == 5
-    assert actualizadas == 0
-
-
-def test_upsert_chunked_large_batch(db):
-    """Batches > 500 items se procesan en chunks sin error."""
-    from db.upsert import upsert_licitaciones
-
-    lics = [make_licitacion(id_externo=f"BULK-{i:04d}", titulo=f"Lic {i}") for i in range(600)]
-    nuevas, _actualizadas = upsert_licitaciones(lics)
-    assert nuevas == 600
-
-
 def test_upsert_sin_historial_cuenta_y_conserva_igual_entre_chunks(db):
     """Un id repetido en otro chunk sigue contando como nuevo y no retrasa su publicación.
 
@@ -404,22 +387,12 @@ def test_count_licitaciones(db):
     from db.upsert import count_licitaciones, upsert_licitaciones
 
     upsert_licitaciones([make_licitacion(), make_licitacion(id_externo="TEST-002", titulo="Otro")])
-    assert count_licitaciones() >= 2
+    assert count_licitaciones() == 2
 
 
 # ---------------------------------------------------------------------------
 # replace_adjudicaciones
 # ---------------------------------------------------------------------------
-
-
-def test_replace_adjudicaciones_inserts(db):
-    from db.upsert import Adjudicacion, replace_adjudicaciones, upsert_licitaciones
-
-    upsert_licitaciones([make_licitacion()])
-    adj = Adjudicacion(licitacion_id="TEST-001", nombre="Empresa SA", nif="B12345678")
-    n, dropped = replace_adjudicaciones("TEST-001", [adj])
-    assert n == 1
-    assert dropped == 0
 
 
 def test_replace_adjudicaciones_replaces(db):
@@ -513,161 +486,6 @@ def _drop_count() -> float:
     return float(val) if val is not None else 0.0
 
 
-def test_replace_adjudicaciones_drops_constraint_violation(db):
-    """Regresión RFC obs-perdida-filas-upsert (acceptance criterion).
-
-    Una adjudicación con `fecha_adjudicacion` no-ISO viola el `CHECK GLOB
-    '????-??-??*'` definido en db/schema.py para `adjudicaciones`. El
-    `INSERT OR IGNORE` descarta la fila silenciosamente; el contador debe
-    reflejarlo en `dropped` (no en `persisted`) y la métrica
-    `upsert_rows_dropped_total{table='adjudicaciones'}` debe incrementar.
-    """
-    from db.upsert import Adjudicacion, replace_adjudicaciones, upsert_licitaciones
-
-    upsert_licitaciones([make_licitacion()])
-    before = _drop_count()
-
-    bad = Adjudicacion(
-        licitacion_id="TEST-001",
-        nombre="Empresa X",
-        nif="B99999997",
-        fecha_adjudicacion="14/06/2026",  # no-ISO: viola CHECK GLOB
-    )
-    persisted, dropped = replace_adjudicaciones("TEST-001", [bad])
-
-    assert persisted == 0
-    assert dropped == 1
-    assert _drop_count() - before == 1.0
-
-
-def test_replace_adjudicaciones_idempotent_no_drops_on_reingest(db):
-    """Re-ingesta idéntica produce dropped=0 (idempotencia testeable).
-
-    El RFC señala explícitamente que con conteos honestos la idempotencia
-    se vuelve verificable: una segunda corrida con la misma adjudicación
-    debe persistir 1 (el DELETE previo limpia) y descartar 0.
-    """
-    from db.upsert import Adjudicacion, replace_adjudicaciones, upsert_licitaciones
-
-    upsert_licitaciones([make_licitacion()])
-    adj = Adjudicacion(licitacion_id="TEST-001", nombre="Empresa SA", nif="B12345678")
-
-    p1, d1 = replace_adjudicaciones("TEST-001", [adj])
-    p2, d2 = replace_adjudicaciones("TEST-001", [adj])
-
-    assert (p1, d1) == (1, 0)
-    assert (p2, d2) == (1, 0)
-
-
-def test_replace_adjudicaciones_batch_separates_persisted_from_dropped(db):
-    """La versión batch cuenta drops por separado de persisted y failed.
-
-    Un lote mixto (una válida + una con violación de CHECK) debe devolver
-    persisted=1, dropped=1, failed=0. `failed` solo cuenta excepciones reales;
-    `OR IGNORE` nunca las produce para violaciones de constraint.
-    """
-    from db.upsert import (
-        Adjudicacion,
-        replace_adjudicaciones_batch,
-        upsert_licitaciones,
-    )
-
-    upsert_licitaciones([make_licitacion()])
-
-    good = Adjudicacion(licitacion_id="TEST-001", nombre="Empresa OK", nif="B11111111")
-    bad = Adjudicacion(
-        licitacion_id="TEST-001",
-        nombre="Empresa Mala",
-        nif="B99999997",
-        fecha_adjudicacion="01/01/2026",  # no-ISO viola CHECK
-    )
-
-    persisted, dropped, failed = replace_adjudicaciones_batch({"TEST-001": [good, bad]})
-
-    assert persisted == 1
-    assert dropped == 1
-    assert failed == 0
-
-
-def test_replace_adjudicaciones_check_violation_routes_to_dlq(db):
-    """RFC dlq-upsert acceptance criterion: una violación de CHECK
-    (fecha no-ISO) entra en `failed_extractions` con `scope='adjudicacion'`
-    y `payload_ref='{licitacion_id}:{nif}:{importe_adjudicado}'`, con
-    `run_id`/`fuente` propagados desde el caller para replay dirigido.
-    """
-    from db.database import connect
-    from db.upsert import Adjudicacion, replace_adjudicaciones, upsert_licitaciones
-
-    upsert_licitaciones([make_licitacion()])
-    bad = Adjudicacion(
-        licitacion_id="TEST-001",
-        nombre="Empresa Mala",
-        nif="B99999997",
-        importe_adjudicado=1000.0,
-        fecha_adjudicacion="14/06/2026",  # no-ISO: viola CHECK GLOB
-    )
-    persisted, dropped = replace_adjudicaciones(
-        "TEST-001", [bad], run_id="run-test-1", fuente="placsp"
-    )
-    assert persisted == 0
-    assert dropped == 1
-
-    with connect() as c:
-        rows = c.execute(
-            "SELECT scope, payload_ref, fuente, run_id, error_type "
-            "FROM failed_extractions "
-            "WHERE scope = 'adjudicacion' AND payload_ref LIKE 'TEST-001:%'"
-        ).fetchall()
-    assert len(rows) == 1
-    scope, payload_ref, fuente, run_id, error_type = rows[0]
-    assert scope == "adjudicacion"
-    assert payload_ref == "TEST-001:B99999997:1000.0"
-    assert fuente == "placsp"
-    assert run_id == "run-test-1"
-    # psycopg usa las subclases concretas de IntegrityError (CheckViolation,
-    # NotNullViolation...). El RFC clasifica por mensaje, no por tipo, así que
-    # basta con que se haya registrado alguna — el dato que importa
-    # (constraint=check) ya se afirma arriba vía `dropped`.
-    assert error_type == "IntegrityError" or error_type.endswith("Violation")
-
-
-def test_replace_adjudicaciones_unique_dedup_does_not_hit_dlq(db):
-    """RFC dlq-upsert acceptance criterion: un duplicado intra-XML sobre
-    `UNIQUE(licitacion_id, nif, importe_adjudicado)` se ignora como dedup
-    benigno — ni cuenta en `dropped` ni entra en la DLQ. Es el caso que el
-    `INSERT OR IGNORE` original cubría legítimamente.
-    """
-    from db.database import connect
-    from db.upsert import Adjudicacion, replace_adjudicaciones, upsert_licitaciones
-
-    upsert_licitaciones([make_licitacion()])
-    adj_a = Adjudicacion(
-        licitacion_id="TEST-001",
-        nombre="Empresa A",
-        nif="B11111111",
-        importe_adjudicado=1000.0,
-    )
-    adj_b_dup = Adjudicacion(
-        licitacion_id="TEST-001",
-        nombre="Empresa A (duplicado intra-XML)",
-        nif="B11111111",
-        importe_adjudicado=1000.0,
-    )
-    persisted, dropped = replace_adjudicaciones(
-        "TEST-001", [adj_a, adj_b_dup], run_id="run-test-2", fuente="placsp"
-    )
-    assert persisted == 1
-    assert dropped == 0
-
-    with connect() as c:
-        n = c.execute(
-            "SELECT COUNT(*) FROM failed_extractions "
-            "WHERE scope = 'adjudicacion' AND payload_ref = %s",
-            ("TEST-001:B11111111:1000.0",),
-        ).fetchone()[0]
-    assert n == 0
-
-
 def test_replace_adjudicaciones_empty_clears(db):
     from db.database import connect
     from db.upsert import Adjudicacion, replace_adjudicaciones, upsert_licitaciones
@@ -717,26 +535,6 @@ def test_upsert_with_history_tracks_changes(db):
     assert len(rows) == 1
     snapshot = json.loads(rows[0][0])
     assert snapshot["importe"] == pytest.approx(100.0)
-
-
-def test_upsert_with_history_unchanged(db):
-    """Re-insertar sin cambios marca como unchanged."""
-    from db.upsert import upsert_licitaciones_with_history
-
-    lic = make_licitacion()
-    upsert_licitaciones_with_history([lic], source="a")
-    result = upsert_licitaciones_with_history([lic], source="b")
-    assert lic.id_externo in result.unchanged
-
-
-def test_upsert_result_properties(db):
-    from db.upsert import upsert_licitaciones_with_history
-
-    lics = [make_licitacion(id_externo=f"H-{i}", titulo=f"T{i}") for i in range(3)]
-    result = upsert_licitaciones_with_history(lics, source="test")
-    assert len(result.inserted) == 3
-    assert result.modified == []
-    assert result.unchanged == []
 
 
 # ---------------------------------------------------------------------------
@@ -918,12 +716,26 @@ def test_no_queda_ningun_escritor_de_extracciones():
 # ---------------------------------------------------------------------------
 
 
-def test_fts_available(db):
-    from db.upsert import fts_available
+def test_fts_available_recuerda_el_si_pero_no_el_no(db, monkeypatch):
+    """Un ``False`` recordado dejaría la búsqueda sin índice hasta reiniciar.
 
-    # FTS puede o no estar disponible según las migraciones del tmp_db
-    result = fts_available()
-    assert isinstance(result, bool)
+    La columna que falta se simula en la lectura: ``information_schema`` ve los
+    schemas de todos los tests, así que renombrarla en este no la haría faltar.
+    """
+    import db.upsert as up
+
+    monkeypatch.setattr(up, "_fts_confirmado", False)
+    sin_columna = MagicMock()
+    conexion = sin_columna.return_value.__enter__.return_value
+    conexion.execute.return_value.fetchone.return_value = None
+
+    with monkeypatch.context() as m:
+        m.setattr(up, "connect_read", sin_columna)
+        assert up.fts_available() is False
+    assert up.fts_available() is True
+
+    monkeypatch.setattr(up, "connect_read", sin_columna)
+    assert up.fts_available() is True
 
 
 def test_get_history_empty(db):
@@ -1020,29 +832,35 @@ def _make_adj(**kwargs):
 
 
 def test_replace_adjudicaciones_check_violation_routed_to_dlq(db):
-    """Una adjudicación con fecha no-ISO (viola CHECK) entra en la DLQ, no se pierde."""
+    """Una adjudicación con fecha no-ISO (viola CHECK) entra en la DLQ, no se pierde.
+
+    Cuenta en ``dropped`` y en la métrica, y la entrada lleva lo que necesita el
+    replay dirigido: ``payload_ref``, ``fuente`` y ``run_id`` del llamador.
+    """
     from db.database import connect
     from db.upsert import replace_adjudicaciones, upsert_licitaciones
 
     upsert_licitaciones([make_licitacion(id_externo="TEST-001")])
     good = _make_adj(nif="B11111111", importe_adjudicado=1000.0)
     bad = _make_adj(nif="B22222222", importe_adjudicado=2000.0, fecha_adjudicacion="15/01/2025")
+    antes = _drop_count()
 
     persisted, dropped = replace_adjudicaciones(
         "TEST-001", [good, bad], run_id="run-42", fuente="placsp"
     )
 
-    assert persisted == 1
-    assert dropped == 1
+    assert (persisted, dropped) == (1, 1)
+    assert _drop_count() - antes == 1.0
     with connect() as c:
         rows = c.execute(
-            "SELECT fuente, payload_ref, error_message FROM failed_extractions "
-            "WHERE scope = 'adjudicacion'"
+            "SELECT scope, payload_ref, fuente, run_id, error_type, error_message "
+            "FROM failed_extractions"
         ).fetchall()
     assert len(rows) == 1
-    fuente, payload_ref, err = rows[0]
-    assert fuente == "placsp"
-    assert payload_ref == "TEST-001:B22222222:2000.0"
+    *entrada, error_type, err = rows[0]
+    assert entrada == ["adjudicacion", "TEST-001:B22222222:2000.0", "placsp", "run-42"]
+    # psycopg lanza las subclases concretas de IntegrityError (CheckViolation…).
+    assert error_type == "IntegrityError" or error_type.endswith("Violation")
     assert "constraint" in err.lower()
 
 
@@ -1093,11 +911,8 @@ def test_replace_adjudicaciones_idempotent_replay(db):
     upsert_licitaciones([make_licitacion(id_externo="TEST-001")])
     adj = _make_adj(nif="B99999997", importe_adjudicado=750.0)
 
-    replace_adjudicaciones("TEST-001", [adj])
-    p2, d2 = replace_adjudicaciones("TEST-001", [adj])  # replay
-
-    assert p2 == 1
-    assert d2 == 0
+    assert replace_adjudicaciones("TEST-001", [adj]) == (1, 0)
+    assert replace_adjudicaciones("TEST-001", [adj]) == (1, 0)  # replay
     with connect() as c:
         count = c.execute(
             "SELECT COUNT(*) FROM adjudicaciones WHERE licitacion_id = 'TEST-001'"

@@ -33,12 +33,15 @@ def test_get_active(tmp_db):
         name="test_model",
         path="/tmp/m.pkl",  # noqa: S108
         sha256="aaa",
+        metrics={"f1": 0.85},
         activate=True,
     )
     active = get_active("test_model")
     assert active is not None
     assert active["version"] == 1
     assert active["is_active"] == 1
+    assert active["path"] == "/tmp/m.pkl"  # noqa: S108
+    assert active["metrics"] == {"f1": 0.85}
 
 
 def test_activate_rollback(tmp_db):
@@ -108,6 +111,11 @@ def test_feedbacks_since_last_train(tmp_db):
             "INSERT INTO ml_feedback (expediente, relevante, created_at) "
             "VALUES (%s, %s, CURRENT_TIMESTAMP)",
             ("EXP-002", 0),
+        )
+        # Anterior a trained_at: esa etiqueta ya la vio el entrenamiento.
+        c.execute(
+            "INSERT INTO ml_feedback (expediente, relevante, created_at) VALUES (%s, %s, %s)",
+            ("EXP-VIEJA", 1, "2000-01-01T00:00:00"),
         )
     count = feedbacks_since_last_train("sap_classifier")
     assert count == 2

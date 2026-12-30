@@ -141,18 +141,16 @@ def test_preview_puntua_con_el_perfil_del_cuerpo(session_client, radar_vivo):
     for oportunidad in primeras:
         assert {"score", "band", "score_actual", "posicion_actual"} <= oportunidad.keys()
 
-
-def test_preview_no_guarda_el_perfil(session_client, radar_vivo):
-    """Es una pregunta, no una escritura: tras probar, el perfil sigue vacío."""
-    client, csrf = session_client
-
-    resp = client.post(
-        "/api/v1/me/profile/preview",
+    # Con límite salen las primeras de esa misma lista.
+    acotada = client.post(
+        "/api/v1/me/profile/preview?limit=2",
         json=_PERFIL_DE_PRUEBA,
         headers={"X-CSRF-Token": csrf},
     )
-    assert resp.status_code == 200, resp.text
+    assert acotada.status_code == 200, acotada.text
+    assert acotada.json()["opportunities"] == primeras[:2]
 
+    # Es una pregunta, no una escritura: tras probar, el perfil sigue vacío.
     perfil = client.get("/api/v1/me/profile").json()
     assert perfil["weights"] is None
     assert perfil["afinidad_keywords"] is None
@@ -176,19 +174,6 @@ def test_preview_sin_cambios_respecto_al_guardado_no_mueve_nada(session_client, 
     assert body["salen"] == []
     assert all(o["posicion"] == o["posicion_actual"] for o in body["opportunities"])
     assert all(o["score"] == o["score_actual"] for o in body["opportunities"])
-
-
-def test_preview_respeta_el_limite(session_client, radar_vivo):
-    client, csrf = session_client
-
-    resp = client.post(
-        "/api/v1/me/profile/preview?limit=2",
-        json=_PERFIL_DE_PRUEBA,
-        headers={"X-CSRF-Token": csrf},
-    )
-
-    assert resp.status_code == 200, resp.text
-    assert len(resp.json()["opportunities"]) == 2
 
 
 def test_preview_rechaza_pesos_que_no_suman_100(session_client):

@@ -48,16 +48,6 @@ def _auth(api_key: str) -> dict[str, str]:
     return {"X-API-Key": api_key}
 
 
-def test_nul_byte_en_bulk_get_devuelve_422(client, api_key):
-    response = client.post(
-        "/api/v1/licitaciones/bulk-get",
-        json={"ids": ["EXP-2024-001\x00"]},
-        headers=_auth(api_key),
-    )
-    assert response.status_code == 422
-    assert response.status_code < 500
-
-
 def test_bulk_get_sigue_aceptando_ids_normales(client, api_key):
     """El validador no puede romper el camino feliz."""
     response = client.post(

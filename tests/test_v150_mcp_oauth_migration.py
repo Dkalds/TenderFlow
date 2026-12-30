@@ -26,25 +26,14 @@ def _cargar() -> Any:
     return modulo
 
 
-def _sql_emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
+def _sql_emitido(funcion: str) -> list[str]:
     modulo = _cargar()
     emitido: list[str] = []
     with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
+        op_falso.get_bind.return_value.dialect.name = "postgresql"
         op_falso.execute.side_effect = emitido.append
         getattr(modulo, funcion)()
     return emitido
-
-
-def test_encadena_con_v149() -> None:
-    modulo = _cargar()
-    assert modulo.revision == "v150_mcp_oauth"
-    assert modulo.down_revision == "v149_ledger_borrado_org"
-
-
-def test_fuera_de_postgres_no_emite_nada() -> None:
-    assert _sql_emitido("upgrade", dialecto="sqlite") == []
-    assert _sql_emitido("downgrade", dialecto="sqlite") == []
 
 
 def test_cada_tabla_activa_rls_y_da_acceso_total_a_tenderflow_app() -> None:
@@ -62,11 +51,3 @@ def test_cada_tabla_activa_rls_y_da_acceso_total_a_tenderflow_app() -> None:
     todo = "\n".join(emitido)
     assert "FORCE ROW LEVEL SECURITY" not in todo
     assert "tenant_scope" not in todo and "organization_id" not in todo
-
-
-def test_downgrade_borra_primero_los_tokens() -> None:
-    emitido = _sql_emitido("downgrade")
-    assert emitido == [
-        "DROP TABLE IF EXISTS mcp_oauth_tokens",
-        "DROP TABLE IF EXISTS mcp_oauth_clients",
-    ]

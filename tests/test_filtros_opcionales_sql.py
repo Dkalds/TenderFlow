@@ -10,15 +10,19 @@ Cada test ejecuta contra el Postgres del test en vez de inspeccionar la
 cadena: contar ``%s`` no detecta un ``%`` sin duplicar dentro de un literal
 —el fallo concreto que hubo que arreglar dos veces durante la migración—, y el
 motor sí. Que devuelvan vacío es lo esperado: la base del test está limpia; lo
-que se comprueba es que la sentencia sea válida y ligue sus parámetros.
+que se comprueba es que la sentencia sea válida y ligue sus parámetros. Donde el
+filtro tiene que **no** aplicarse, el test siembra una fila que debe salir.
 """
 
 from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
 
 import services.competitive.bajas as bajas_mod
 import services.competitive.renovaciones as renov_mod
 import services.resoluciones as resol_mod
 from db.repositories.product_metrics import ProductMetricsRepository
+from tests.test_competitive import insert_contract, resolve
 
 
 def test_bajas_agregadas_con_cpv_y_ccaa(tmp_db):
@@ -40,10 +44,14 @@ def test_proximas_renovaciones_con_todos_sus_filtros(tmp_db):
 
 
 def test_proximas_renovaciones_descarta_tecnologias_vacias(tmp_db):
-    """El filtro limpia `''` y `None` antes de armar el fragmento: no son códigos."""
-    filas = renov_mod.proximas_renovaciones(tecnologias=["", None])  # type: ignore[list-item]
+    """`''` y `None` no son códigos: filtrar por ellos es no filtrar, y no dejar cero filas."""
+    fin = (datetime.now(UTC) + timedelta(days=30)).date().isoformat()
+    insert_contract(tmp_db[0], "REN-1", "Acme SL", fecha_fin=fin, tecnologia="SAP")
+    resolve(tmp_db[0])
 
-    assert filas == []
+    filas = renov_mod.proximas_renovaciones(tecnologias=["", None])
+
+    assert [fila["licitacion_id"] for fila in filas] == ["REN-1"]
 
 
 def test_resoluciones_con_organo_sentido_y_desde(tmp_db):

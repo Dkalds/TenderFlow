@@ -50,6 +50,49 @@ def _pscp_record():
     }
 
 
+def _respuesta(status: int, filas: list | None = None) -> requests.Response:
+    """Un ``requests.Response`` de verdad sobre un cuerpo enlatado.
+
+    Su ``raise_for_status`` y su ``json`` son los reales: lo que se clasifica
+    como transitorio es el ``HTTPError`` que produce ``requests``, no uno
+    fabricado aquí con la forma que le convenga al test.
+    """
+    respuesta = requests.Response()
+    respuesta.status_code = status
+    respuesta.url = "https://ejemplo.cat/resource/abcd-1234.json"
+    respuesta._content = json.dumps(filas or []).encode()
+    return respuesta
+
+
+class _SesionConGuion:
+    """Contesta cada petición con el siguiente paso del guion.
+
+    Un paso es una página (lista de filas), un estado HTTP o la excepción con
+    la que ``requests`` se queda sin respuesta. Agotado el guion contesta
+    ``siempre``; sin él, una petición de más es un fallo del test.
+    """
+
+    def __init__(self, *guion, siempre=None):
+        self._guion = guion
+        self._siempre = siempre
+        self.calls: list[dict] = []
+
+    def get(self, url, *, params, headers, timeout):
+        n = len(self.calls)
+        self.calls.append(params)
+        if n < len(self._guion):
+            paso = self._guion[n]
+        elif self._siempre is not None:
+            paso = self._siempre
+        else:
+            raise AssertionError(f"petición {n + 1} fuera del guion: {params['$where']}")
+        if isinstance(paso, BaseException):
+            raise paso
+        if isinstance(paso, int):
+            return _respuesta(paso)
+        return _respuesta(200, paso)
+
+
 def test_pscp_parse_anuncio_licitacion():
     parsed = PscpConnector(dataset_id="test-test").parse(
         RawNotice(natural_id="CTTI-2026-00123", payload=_pscp_record())
@@ -296,32 +339,13 @@ def test_pscp_dataset_default_validado():
 
 
 def test_pscp_fetch_pagina_y_avanza_cursor():
-    class FakeResponse:
-        def __init__(self, payload):
-            self._payload = payload
-
-        def raise_for_status(self):
-            return None
-
-        def json(self):
-            return self._payload
-
-    class FakeSession:
-        def __init__(self, pages):
-            self.pages = pages
-            self.calls = []
-
-        def get(self, url, *, params, headers, timeout):
-            self.calls.append(params)
-            return FakeResponse(self.pages[len(self.calls) - 1])
-
     rec1 = dict(_pscp_record(), **{":updated_at": "2026-05-21T08:00:00.000Z", ":id": "row-1"})
     rec2 = dict(
         _pscp_record(),
         codi_expedient="X-2",
         **{":updated_at": "2026-05-22T09:00:00.000Z", ":id": "row-2"},
     )
-    session = FakeSession(pages=[[rec1, rec2]])
+    session = _SesionConGuion([rec1, rec2])
     connector = PscpConnector(dataset_id="abcd-1234", session=session)
 
     notices = list(connector.fetch({"last_seen_updated": "2026-05-21"}))
@@ -352,26 +376,6 @@ def test_pscp_fetch_pagina_multiple_usa_cursor_no_offset(monkeypatch):
     monkeypatch.setattr("scraper.connectors.pscp._PAGE_SIZE", 2)
     monkeypatch.setattr("scraper.connectors.pscp._PAGE_PAUSE_S", 0)
 
-    class FakeResponse:
-        def __init__(self, payload):
-            self._payload = payload
-
-        def raise_for_status(self):
-            return None
-
-        def json(self):
-            return self._payload
-
-    class FakeSession:
-        def __init__(self, pages):
-            self.pages = pages
-            self.calls = []
-
-        def get(self, url, *, params, headers, timeout):
-            self.calls.append(params)
-            page = self.pages[len(self.calls) - 1]
-            return FakeResponse(page)
-
     # Página 1: 2 filas (= _PAGE_SIZE) -> dispara página 2. Página 2: 1 fila
     # (< _PAGE_SIZE) -> corta el loop.
     rec1 = dict(_pscp_record(), **{":updated_at": "2026-05-21T08:00:00.000Z", ":id": "row-a"})
@@ -385,7 +389,7 @@ def test_pscp_fetch_pagina_multiple_usa_cursor_no_offset(monkeypatch):
         codi_expedient="X-3",
         **{":updated_at": "2026-05-22T09:00:00.000Z", ":id": "row-c"},
     )
-    session = FakeSession(pages=[[rec1, rec2], [rec3]])
+    session = _SesionConGuion([rec1, rec2], [rec3])
     connector = PscpConnector(dataset_id="abcd-1234", session=session)
 
     notices = list(connector.fetch({"last_seen_updated": "2026-05-21"}))
@@ -417,25 +421,6 @@ def test_pscp_cursor_avanza_entre_runs_con_timestamps_repetidos(monkeypatch):
     """
     monkeypatch.setattr("scraper.connectors.pscp._PAGE_PAUSE_S", 0)
 
-    class FakeResponse:
-        def __init__(self, payload):
-            self._payload = payload
-
-        def raise_for_status(self):
-            return None
-
-        def json(self):
-            return self._payload
-
-    class FakeSession:
-        def __init__(self, pages):
-            self.pages = pages
-            self.calls = []
-
-        def get(self, url, *, params, headers, timeout):
-            self.calls.append(params)
-            return FakeResponse(self.pages[len(self.calls) - 1])
-
     # Las 3 filas comparten el mismo :updated_at (republicación masiva).
     same_stamp = "2026-06-19T00:00:00.000Z"
     rec_a = dict(_pscp_record(), codi_expedient="A", **{":updated_at": same_stamp, ":id": "id-a"})
@@ -443,7 +428,7 @@ def test_pscp_cursor_avanza_entre_runs_con_timestamps_repetidos(monkeypatch):
     rec_c = dict(_pscp_record(), codi_expedient="C", **{":updated_at": same_stamp, ":id": "id-c"})
 
     # ── Run 1: sin cursor previo -- ve A y B, timeoutea (simulado: solo 1 página) ──
-    session1 = FakeSession(pages=[[rec_a, rec_b]])
+    session1 = _SesionConGuion([rec_a, rec_b])
     connector1 = PscpConnector(dataset_id="abcd-1234", session=session1)
     notices1 = list(connector1.fetch({"last_seen_updated": "2026-06-19"}))
     assert [n.natural_id for n in notices1] == [_nid("A"), _nid("B")]
@@ -451,7 +436,7 @@ def test_pscp_cursor_avanza_entre_runs_con_timestamps_repetidos(monkeypatch):
     assert cursor_after_run1 == {"last_seen_updated": same_stamp, "last_entry_id": "id-b"}
 
     # ── Run 2: retoma con el cursor persistido -- debe pedir solo lo nuevo (C) ──
-    session2 = FakeSession(pages=[[rec_c]])
+    session2 = _SesionConGuion([rec_c])
     connector2 = PscpConnector(dataset_id="abcd-1234", session=session2)
     notices2 = list(connector2.fetch(cursor_after_run1))
 
@@ -561,17 +546,23 @@ def test_la_fecha_de_adjudicacion_plausible_se_conserva() -> None:
     assert conector.contadores_de_descarte()["pscp_fechas_implausibles"] == 0
 
 
-def test_los_contadores_llegan_al_resumen_del_run() -> None:
+def test_los_contadores_llegan_al_resumen_del_run(pasada) -> None:
     """`descartadas` no distingue el acotado deliberado de un parser roto."""
-    from scraper.connectors.base import ConnectorRunResult
+    from scraper.connectors import base
 
-    resultado = ConnectorRunResult(source_id="pscp", fetched=10, parsed=2, descartadas=8)
-    resultado.detalles.update(_conector().contadores_de_descarte())
-    resumen = resultado.as_dict()
-    assert resumen["descartadas"] == 8
-    assert "pscp_sin_senal_tecnologica" in resumen
-    assert "pscp_keyword_ambigua_sin_cpv_ti" in resumen
-    assert "pscp_fechas_implausibles" in resumen
+    sin_senal = {
+        **_fila("A"),
+        "objecte_contracte": "Subministrament de reactius de laboratori",
+        "codi_cpv": "33696500-0",
+    }
+    conector = PscpConnector(dataset_id="abcd-1234", session=_SesionConGuion([sin_senal]))
+
+    resumen = base.run_connector(conector).as_dict()
+
+    assert resumen["descartadas"] == 1
+    assert resumen["pscp_sin_senal_tecnologica"] == 1
+    assert resumen["pscp_keyword_ambigua_sin_cpv_ti"] == 0
+    assert resumen["pscp_fechas_implausibles"] == 0
 
 
 # ── Puerta endurecida (2026-09-26): keywords ambiguas y apóstrofos ──────────
@@ -824,49 +815,6 @@ def _fila(expediente: str) -> dict:
 
 def _cursor_en(expediente: str) -> dict:
     return {"last_seen_updated": _MARCA, "last_entry_id": f"row-{expediente.lower()}"}
-
-
-def _respuesta(status: int, filas: list | None = None) -> requests.Response:
-    """Un ``requests.Response`` de verdad sobre un cuerpo enlatado.
-
-    Su ``raise_for_status`` y su ``json`` son los reales: lo que se clasifica
-    como transitorio es el ``HTTPError`` que produce ``requests``, no uno
-    fabricado aquí con la forma que le convenga al test.
-    """
-    respuesta = requests.Response()
-    respuesta.status_code = status
-    respuesta.url = "https://ejemplo.cat/resource/abcd-1234.json"
-    respuesta._content = json.dumps(filas or []).encode()
-    return respuesta
-
-
-class _SesionConGuion:
-    """Contesta cada petición con el siguiente paso del guion.
-
-    Un paso es una página (lista de filas), un estado HTTP o la excepción con
-    la que ``requests`` se queda sin respuesta. Agotado el guion contesta
-    ``siempre``; sin él, una petición de más es un fallo del test.
-    """
-
-    def __init__(self, *guion, siempre=None):
-        self._guion = guion
-        self._siempre = siempre
-        self.calls: list[dict] = []
-
-    def get(self, url, *, params, headers, timeout):
-        n = len(self.calls)
-        self.calls.append(params)
-        if n < len(self._guion):
-            paso = self._guion[n]
-        elif self._siempre is not None:
-            paso = self._siempre
-        else:
-            raise AssertionError(f"petición {n + 1} fuera del guion: {params['$where']}")
-        if isinstance(paso, BaseException):
-            raise paso
-        if isinstance(paso, int):
-            return _respuesta(paso)
-        return _respuesta(200, paso)
 
 
 @pytest.fixture()
@@ -1131,22 +1079,7 @@ def _registro_clinic(**cambios):
 
 def _ids_de(registros):
     """``id_externo`` que acaba escribiendo el conector para cada registro."""
-
-    class FakeResponse:
-        def __init__(self, payload):
-            self._payload = payload
-
-        def raise_for_status(self):
-            return None
-
-        def json(self):
-            return self._payload
-
-    class FakeSession:
-        def get(self, url, *, params, headers, timeout):
-            return FakeResponse(registros)
-
-    conector = PscpConnector(dataset_id="abcd-1234", session=FakeSession())
+    conector = PscpConnector(dataset_id="abcd-1234", session=_SesionConGuion(registros))
     ids = []
     for aviso in conector.fetch({"last_seen_updated": "2026-07-01"}):
         parsed = conector.parse(aviso)

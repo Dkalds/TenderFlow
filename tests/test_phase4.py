@@ -117,20 +117,6 @@ class TestSemanticSearchEndpoint:
         assert "score" in data["hits"][0]
         assert data["elapsed_ms"] >= 0
 
-    def test_falls_back_to_fts_when_hits_present(self, client, auth):
-        """Con hits de texto, devuelve source ``fts``."""
-        with _motor([_FAKE_HITS[1]]):
-            resp = client.post(
-                "/api/v1/search/semantic",
-                json={"q": "ABAP", "top_k": 5},
-                headers=auth,
-            )
-
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["source"] == SOURCE_FTS
-        assert len(data["hits"]) == 1
-
     def test_falls_back_to_like_when_all_empty(self, client, auth):
         """Si el motor tuvo que degradar a subcadena, la respuesta dice ``like``."""
         with _motor([_FAKE_HITS[0]], SOURCE_LIKE):
@@ -202,8 +188,8 @@ class TestSemanticSearchEndpoint:
 class TestSSEStream:
     """Tests para el endpoint SSE /licitaciones/stream."""
 
-    def test_returns_event_stream_content_type(self, client, auth):
-        """El endpoint debe responder con text/event-stream."""
+    def test_sin_novedades_emite_heartbeat_y_cierra_al_agotar_la_duracion(self, client, auth):
+        """Cabeceras y formato del stream entero, con el generador real."""
         with (
             patch("db.cache_signal.get_signal_timestamp", return_value=0.0),
             # forzar cierre inmediato para el test
@@ -212,19 +198,21 @@ class TestSSEStream:
             resp = client.get("/api/v1/licitaciones/stream", headers=auth)
 
         assert resp.status_code == 200
-        assert "text/event-stream" in resp.headers.get("content-type", "")
+        assert "text/event-stream" in resp.headers["content-type"]
+        # Autenticado: no debe quedar almacenado en cachés compartidas.
+        assert resp.headers["cache-control"] == "private, no-store"
 
-    def test_sends_initial_heartbeat(self, client, auth):
-        """El primer evento debe ser un heartbeat."""
-        with (
-            patch("db.cache_signal.get_signal_timestamp", return_value=0.0),
-            patch("api.routes.stream._MAX_DURATION_SECONDS", 0),
-        ):
-            resp = client.get("/api/v1/licitaciones/stream", headers=auth)
-
-        body = resp.text
-        assert "event: heartbeat" in body
-        assert "data:" in body
+        # SSE válido: cada evento es «event: X» seguido de «data: {...}».
+        eventos = []
+        for bloque in resp.text.strip().split("\n\n"):
+            evento, datos = bloque.split("\n")
+            eventos.append(
+                (evento.removeprefix("event: "), json.loads(datos.removeprefix("data: ")))
+            )
+        heartbeat, cierre = eventos
+        assert heartbeat[0] == "heartbeat"
+        assert isinstance(heartbeat[1], dict)
+        assert cierre == ("close", {"reason": "max_duration_reached"})
 
     def test_emits_licitaciones_nuevas_on_signal(self, client, auth):
         """Cuando hay señal de nueva ingesta, emite evento licitaciones_nuevas."""
@@ -269,16 +257,6 @@ class TestSSEStream:
         assert event_data is not None
         assert event_data["total_nuevas"] == 1
 
-    def test_cache_control_headers(self, client, auth):
-        """El stream autenticado no debe quedar almacenado en cachés compartidas."""
-        with (
-            patch("db.cache_signal.get_signal_timestamp", return_value=0.0),
-            patch("api.routes.stream._MAX_DURATION_SECONDS", 0),
-        ):
-            resp = client.get("/api/v1/licitaciones/stream", headers=auth)
-
-        assert resp.headers.get("cache-control") == "private, no-store"
-
     def test_last_event_id_header_accepted(self, client, auth):
         """El header Last-Event-ID debe ser aceptado sin error."""
         ts = str(time.time())
@@ -291,23 +269,3 @@ class TestSSEStream:
                 headers={**auth, "Last-Event-ID": ts},
             )
         assert resp.status_code == 200
-
-    def test_sse_format_valid(self, client, auth):
-        """Los eventos deben estar en formato SSE válido (event:\\ndata:\\n\\n)."""
-        with (
-            patch("db.cache_signal.get_signal_timestamp", return_value=0.0),
-            patch("api.routes.stream._MAX_DURATION_SECONDS", 0),
-        ):
-            resp = client.get("/api/v1/licitaciones/stream", headers=auth)
-
-        # SSE válido: cada evento tiene "event: X" seguido de "data: {...}"
-        lines = resp.text.splitlines()
-        event_lines = [ln for ln in lines if ln.startswith("event:")]
-        data_lines = [ln for ln in lines if ln.startswith("data:")]
-        assert len(event_lines) >= 1
-        assert len(data_lines) >= 1
-        # Cada data line debe ser JSON válido
-        for dl in data_lines:
-            payload = dl[len("data:") :].strip()
-            parsed = json.loads(payload)
-            assert isinstance(parsed, dict)

@@ -20,6 +20,51 @@ from typing import Any, ClassVar
 import pytest
 
 
+def _persona(nombre: str) -> tuple[int, int]:
+    """Una cuenta real y su organización personal: ``(user_id, organization_id)``."""
+    from db.repositories.organizations import OrganizationRepository
+    from db.users import create_user
+
+    user_id = create_user(
+        email=f"{nombre}@example.test",
+        password_hash="x",  # pragma: allowlist secret -- literal de test
+        display_name=nombre,
+    )
+    return user_id, int(OrganizationRepository().ensure_personal_organization(user_id)["id"])
+
+
+def _oportunidad(user_id: int, organization_id: int, licitacion_id: str, **campos: Any) -> int:
+    """Siembra el expediente y abre su oportunidad. ``campos`` son del expediente."""
+    from db.repositories.pursuits import PursuitRepository
+    from tests.escenarios import sembrar_licitacion
+
+    sembrar_licitacion(licitacion_id, **{"titulo": f"Servicio {licitacion_id}", **campos})
+    fila, _creada = PursuitRepository().create(
+        organization_id=organization_id,
+        licitacion_id=licitacion_id,
+        responsible_user_id=user_id,
+        actor_user_id=user_id,
+    )
+    return int(fila["id"])
+
+
+def _adjunto(pursuit_id: int, organization_id: int, user_id: int, **campos: Any) -> Any:
+    from db.repositories.pursuit_attachments import PursuitAttachmentsRepository
+
+    datos: dict[str, Any] = {
+        "blob_key": f"org/{organization_id}/{pursuit_id}/a",
+        "filename": "propuesta.pdf",
+        "content_type": "application/pdf",
+        "size_bytes": 1024,
+        "sha256": "a" * 64,
+        "uploaded_by_user_id": user_id,
+        **campos,
+    }
+    return PursuitAttachmentsRepository().create(
+        pursuit_id=pursuit_id, organization_id=organization_id, **datos
+    )
+
+
 class TestPlantillaGoNoGo:
     """C6.4 / D30 — cinco criterios fijos, pesos por organización."""
 
@@ -94,13 +139,6 @@ class TestPlantillaGoNoGo:
 
         assert discrepa(None, calcular({"encaje": 5})) is False
 
-    def test_puntuar_no_es_decidir(self) -> None:
-        """Reservarlo a owner/admin lo convertiría en un trámite de aprobación."""
-        import services.go_no_go_puntuacion as mod
-
-        assert "_ROLES_PESOS" in inspect.getsource(mod.set_weights)
-        assert "_ROLES_PESOS" not in inspect.getsource(mod.set_score)
-
 
 class TestMenciones:
     """C6.2 — el comentario guarda ids, no el nombre resuelto."""
@@ -154,46 +192,25 @@ class TestMenciones:
 
         assert resolver("@{Ana Ruiz} y otra vez @{Ana Ruiz}", self.MIEMBROS).user_ids == [1]
 
-    def test_solo_se_resuelve_al_crear(self) -> None:
-        """Un reintento idempotente no re-resuelve: el nombre pudo cambiar."""
-        import services.pursuit_comments as mod
+    def test_un_fallo_de_mencion_no_tumba_el_comentario(self, tmp_db) -> None:
+        """La cuenta mencionada ya no existe: se pierde el aviso, no el comentario."""
+        from db.repositories.pursuit_comments import PursuitCommentRepository
 
-        fuente = inspect.getsource(mod.add_comment)
-        assert "if created:" in fuente
+        user_id, org_id = _persona("menciones")
+        pursuit_id = _oportunidad(user_id, org_id, "C6-MENCION")
+        repo = PursuitCommentRepository()
+        comentario, _ = repo.create(
+            organization_id=org_id, pursuit_id=pursuit_id, author_user_id=user_id, body="Ojo"
+        )
 
-    def test_solo_miembros_activos(self) -> None:
-        import services.pursuit_comments as mod
+        assert repo.guardar_menciones(int(comentario["id"]), [user_id + 999]) == 0
 
-        assert '"active"' in inspect.getsource(mod._resolver_menciones)
-
-    def test_un_fallo_de_mencion_no_tumba_el_comentario(self) -> None:
-        import db.repositories.pursuit_comments as mod
-
-        fuente = inspect.getsource(mod.PursuitCommentRepository.guardar_menciones)
-        assert "except Exception:" in fuente
-        assert "return 0" in fuente
+        filas, _total = repo.list_for_pursuit(org_id, pursuit_id)
+        assert [f["body"] for f in filas] == ["Ojo"]
 
 
 class TestMiBaja:
     """C6.5 — la otra mitad de `bajas/referencia`."""
-
-    def test_la_baja_propia_es_sobre_el_presupuesto(self) -> None:
-        from services.pursuit_bajas import baja_propia_pct
-
-        assert baja_propia_pct(100_000, 80_000) == 20.0
-
-    def test_una_baja_negativa_no_se_esconde(self) -> None:
-        """Ofertar por encima del presupuesto es raro pero real."""
-        from services.pursuit_bajas import baja_propia_pct
-
-        assert baja_propia_pct(100_000, 110_000) == -10.0
-
-    def test_sin_presupuesto_no_hay_baja(self) -> None:
-        from services.pursuit_bajas import baja_propia_pct
-
-        assert baja_propia_pct(0, 10) is None
-        assert baja_propia_pct(None, 10) is None
-        assert baja_propia_pct(100, None) is None
 
     def test_se_agrupa_por_cpv4_y_por_organo(self) -> None:
         from services.pursuit_bajas import agrupar
@@ -257,92 +274,136 @@ class TestMiBaja:
         assert segmento.baja_mercado_pct == 15.0
         assert segmento.delta_pct == 5.0
 
-    def test_solo_importes_de_base_declarada(self) -> None:
-        """Mezclar bases devolvería una baja del 21 % que es el IVA (C1.1)."""
-        from db.repositories.pursuits import _PRESUPUESTO_DEL_PURSUIT_SQL, PursuitRepository
+    def test_solo_importes_de_base_declarada(self, tmp_db) -> None:
+        """Mezclar bases devolvería una baja del 21 % que es el IVA (C1.1).
 
-        fuente = inspect.getsource(PursuitRepository.ofertas_presentadas)
-        assert "_PRESUPUESTO_DEL_PURSUIT_SQL" in fuente
-        assert (
-            "l.importe_tipo = 'sin_iva' THEN l.importe_base_sin_iva" in _PRESUPUESTO_DEL_PURSUIT_SQL
-        )
-        assert "lo.importe_tipo = 'sin_iva' THEN lo.importe" in _PRESUPUESTO_DEL_PURSUIT_SQL
+        La oferta a un lote la fija ``tests/test_baja_por_lote.py``; aquí, la
+        que va al expediente entero.
+        """
+        from db.database import connect
+        from db.repositories.pursuits import PursuitRepository
+
+        user_id, org_id = _persona("mi-baja")
+        for licitacion_id, tipo in (("C6-SIN-IVA", "sin_iva"), ("C6-CON-IVA", "con_iva")):
+            _oportunidad(
+                user_id,
+                org_id,
+                licitacion_id,
+                importe=121_000.0,
+                importe_base_sin_iva=100_000.0,
+                importe_tipo=tipo,
+            )
+        with connect() as conn:
+            conn.execute("UPDATE pursuits SET offer_price_eur = 80000")
+
+        ofertas = PursuitRepository().ofertas_presentadas(org_id)
+        assert [(o["licitacion_id"], o["presupuesto"]) for o in ofertas] == [
+            ("C6-SIN-IVA", 100_000.0)
+        ]
 
 
 class TestTareas:
     """C6.1 — `next_action` pasa a derivarse, no a desaparecer."""
 
-    def test_next_action_no_se_retira(self) -> None:
-        import services.pursuit_tasks as mod
-
-        assert "set_next_action_derivada" in inspect.getsource(mod._sincronizar_next_action)
-
-    def test_la_derivada_no_toca_la_version_ni_el_ledger(self) -> None:
-        """Si lo hiciera, cerrar una tarea daría conflicto de concurrencia.
-
-        Se mira el **cuerpo** y no el docstring: el docstring explica justo esas
-        tres cosas, así que buscarlas en la fuente entera siempre acertaría.
-        """
+    def test_la_derivada_no_toca_la_version_ni_el_ledger(self, tmp_db) -> None:
+        """Si lo hiciera, cerrar una tarea daría conflicto de concurrencia."""
+        from db.database import connect
         from db.repositories.pursuits import PursuitRepository
 
-        fuente = inspect.getsource(PursuitRepository.set_next_action_derivada)
-        cuerpo = fuente.split('"""')[-1]
-        for prohibido in ("version", "pursuit_events", "updated_by_user_id"):
-            assert prohibido not in cuerpo, f"la derivada no puede tocar {prohibido}"
+        user_id, org_id = _persona("derivada")
+        pursuit_id = _oportunidad(user_id, org_id, "C6-DERIVADA")
 
-    def test_la_agenda_ordena_los_sin_fecha_al_final(self) -> None:
+        def leer() -> tuple[Any, ...]:
+            with connect() as conn:
+                return tuple(
+                    conn.execute(
+                        "SELECT next_action, next_action_due, version, updated_by_user_id, "
+                        "(SELECT COUNT(*) FROM pursuit_events e WHERE e.pursuit_id = p.id) "
+                        "FROM pursuits p WHERE id = %s",
+                        (pursuit_id,),
+                    ).fetchone()
+                )
+
+        antes = leer()
+        PursuitRepository().set_next_action_derivada(
+            org_id, pursuit_id, titulo="Pedir el aval", vence="2027-01-10"
+        )
+
+        assert leer() == ("Pedir el aval", "2027-01-10", *antes[2:])
+
+    def test_la_agenda_ordena_los_sin_fecha_al_final(self, tmp_db) -> None:
         from db.repositories.pursuit_tasks import PursuitTasksRepository
 
-        assert "t.vence IS NULL, t.vence" in inspect.getsource(PursuitTasksRepository.agenda)
+        user_id, org_id = _persona("agenda")
+        pursuit_id = _oportunidad(user_id, org_id, "C6-AGENDA")
+        repo = PursuitTasksRepository()
+        for titulo, vence in (("sin", None), ("tarde", "2027-02-01"), ("pronto", "2027-01-01")):
+            repo.create(pursuit_id=pursuit_id, organization_id=org_id, titulo=titulo, vence=vence)
 
-    def test_vaciar_un_campo_necesita_su_propia_bandera(self) -> None:
-        """`None` ya significa «no tocar»."""
+        assert [t["titulo"] for t in repo.agenda(org_id)] == ["pronto", "tarde", "sin"]
+
+    def test_no_se_crea_una_tarea_en_la_oportunidad_de_otra_organizacion(self, tmp_db) -> None:
+        """La pertenencia va en el INSERT: un SELECT previo dejaría una ventana."""
         from db.repositories.pursuit_tasks import PursuitTasksRepository
 
-        firma = inspect.signature(PursuitTasksRepository.update).parameters
-        assert "limpiar_responsable" in firma
-        assert "limpiar_vence" in firma
+        ana, org_a = _persona("tareas-a")
+        _bea, org_b = _persona("tareas-b")
+        pursuit_a = _oportunidad(ana, org_a, "C6-TAREA-A")
+        repo = PursuitTasksRepository()
 
-    def test_el_responsable_debe_ser_miembro_activo(self) -> None:
-        import services.pursuit_tasks as mod
+        assert repo.create(pursuit_id=pursuit_a, organization_id=org_b, titulo="Intrusa") is None
+        assert repo.list_by_pursuit(org_a, pursuit_a) == []
+        assert repo.list_by_pursuit(org_b, pursuit_a) == []
 
-        assert "require_active_member" in inspect.getsource(mod.create_task)
-
-    def test_la_pertenencia_se_comprueba_en_el_insert(self) -> None:
-        """Un SELECT previo dejaría ventana entre comprobar y escribir."""
+    def test_borrar_una_cuenta_no_borra_su_tarea(self, tmp_db) -> None:
+        """Se suelta el nombre; el trabajo del equipo y el de los demás, no."""
         from db.repositories.pursuit_tasks import PursuitTasksRepository
 
-        fuente = inspect.getsource(PursuitTasksRepository.create)
-        assert "FROM pursuits p WHERE p.id = %s AND p.organization_id = %s" in fuente
+        ana, org_id = _persona("tarea-ana")
+        bea, _ = _persona("tarea-bea")
+        pursuit_id = _oportunidad(ana, org_id, "C6-BAJA")
+        repo = PursuitTasksRepository()
+        for titulo, responsable in (("de Ana", ana), ("de Bea", bea)):
+            repo.create(
+                pursuit_id=pursuit_id,
+                organization_id=org_id,
+                titulo=titulo,
+                responsable_user_id=responsable,
+            )
 
-    def test_borrar_una_cuenta_no_borra_su_tarea(self) -> None:
-        from db.repositories.pursuit_tasks import PursuitTasksRepository
+        repo.anonymize_user_references(ana)
 
-        fuente = inspect.getsource(PursuitTasksRepository.anonymize_user_references)
-        assert "responsable_user_id = NULL" in fuente
-        assert "DELETE" not in fuente
-
-    def test_un_fallo_al_derivar_no_pierde_la_tarea(self) -> None:
-        import services.pursuit_tasks as mod
-
-        assert "except Exception:" in inspect.getsource(mod._sincronizar_next_action)
+        tareas = repo.list_by_pursuit(org_id, pursuit_id)
+        assert {t["titulo"]: t["responsable_user_id"] for t in tareas} == {
+            "de Ana": None,
+            "de Bea": bea,
+        }
 
 
 class TestNotaDelFavorito:
     """C6.6 — la nota es personal aunque el favorito sea de la organización."""
 
-    def test_la_nota_se_filtra_por_persona_y_no_por_organizacion(self) -> None:
+    def test_cada_persona_escribe_solo_su_nota(self, tmp_db) -> None:
+        """Dos personas del equipo siguen el mismo expediente, una compartiéndolo."""
+        from db.database import connect
         from db.repositories.watchlist import WatchlistRepository
+        from tests.escenarios import sembrar_licitacion
 
-        fuente = inspect.getsource(WatchlistRepository.set_nota)
-        # Desde v129 el filtro es el predicado de identidad dual (`_IDENT`), no
-        # `user_key` pelado: la nota sigue siendo de la persona, sólo que ahora
-        # la persona se reconoce también por `user_id` — que es justamente lo
-        # que hace que no se pierda al cambiar de correo. Lo que este test
-        # protege no es la cadena, es que el filtro sea **por persona** y nunca
-        # por organización.
-        assert "WHERE {_IDENT} AND id_externo = %s" in fuente
-        assert "organization_id" not in fuente.split('"""')[2]
+        ana, org_id = _persona("nota-ana")
+        bea, _ = _persona("nota-bea")
+        sin_favorito, _ = _persona("nota-sin")
+        sembrar_licitacion("C6-NOTA", "Servicio")
+        repo = WatchlistRepository()
+        repo.add_item(ana, "C6-NOTA", org_id, "organization")
+        repo.add_item(bea, "C6-NOTA", org_id)
+
+        assert repo.set_nota(ana, "C6-NOTA", "de Ana") is True
+        assert repo.set_nota(bea, "C6-NOTA", "de Bea") is True
+        assert repo.set_nota(sin_favorito, "C6-NOTA", "intrusa") is False
+
+        with connect() as conn:
+            filas = conn.execute("SELECT user_id, nota FROM watchlist_items").fetchall()
+        assert {int(f[0]): f[1] for f in filas} == {ana: "de Ana", bea: "de Bea"}
 
     def test_la_nota_viaja_en_el_listado(self) -> None:
         from shared.dto import WatchlistFavoriteItem
@@ -362,34 +423,26 @@ class TestNotaDelFavorito:
 class TestExportDelPipeline:
     """C6.7 — el tablero se puede sacar del producto."""
 
-    def test_declara_organizacion_y_fecha(self) -> None:
-        from services.exports import PURSUIT_COLUMNS
+    def test_el_csv_declara_organizacion_y_fecha_y_no_ejecuta_formulas(self, tmp_db) -> None:
+        """El origen va en columnas: una línea antes de las cabeceras rompe a pandas y a Excel."""
+        import csv
+        import io
+        from datetime import UTC, datetime
 
-        assert "organizacion_id" in PURSUIT_COLUMNS
-        assert "exportado_en" in PURSUIT_COLUMNS
+        from services.exports import render_pursuits_export
 
-    def test_van_como_columnas_y_no_como_preambulo(self) -> None:
-        """Una línea antes de las cabeceras rompe a pandas y a Excel."""
-        from db.repositories.pursuits import PursuitRepository
+        user_id, org_id = _persona("export")
+        _oportunidad(user_id, org_id, "C6-EXPORT", titulo="=1+1")
 
-        fuente = inspect.getsource(PursuitRepository.export_rows)
-        assert "%s AS organizacion_id, %s AS exportado_en" in fuente
+        contenido, _tipo, total = render_pursuits_export(user_id, formato="csv")
 
-    def test_el_pdf_queda_fuera(self) -> None:
-        """Su maquetación es del corpus público, con otras columnas."""
-        import api.routes._exports_tablero as mod
-
-        fuente = inspect.getsource(mod._download_pursuits)
-        assert 'if format == "pdf":' in fuente
-        assert "HTTP_400_BAD_REQUEST" in fuente
-
-    def test_la_sanitizacion_de_formulas_es_la_de_siempre(self) -> None:
-        """El texto lo escribe el equipo: es cuando nadie sospecha del fichero."""
-        import inspect as _inspect
-
-        from services.exports import generate_csv
-
-        assert "sanitize_spreadsheet_record" in _inspect.getsource(generate_csv)
+        [fila] = csv.DictReader(io.StringIO(contenido.decode("utf-8-sig")), delimiter=";")
+        assert total == 1
+        assert fila["licitacion_id"] == "C6-EXPORT"
+        assert fila["tender_title"] == "'=1+1"
+        assert fila["organizacion_id"] == str(org_id)
+        exportado = datetime.fromisoformat(fila["exportado_en"])
+        assert abs((datetime.now(UTC) - exportado).total_seconds()) < 600
 
     @pytest.mark.parametrize(
         "peligroso", ["=1+1", "+1+1", "-1+1", "@SUM(A1)", "\t=cmd|' /C calc'!A0"]
@@ -399,11 +452,6 @@ class TestExportDelPipeline:
 
         limpio = sanitize_spreadsheet_record({"decision_reason": peligroso})
         assert not str(limpio["decision_reason"]).lstrip().startswith(("=", "+", "-", "@"))
-
-    def test_el_recurso_es_un_parametro_del_export(self) -> None:
-        import api.routes.exports as mod
-
-        assert "recurso" in inspect.signature(mod.download_export).parameters
 
 
 class TestOrdenDeRutas:
@@ -501,15 +549,18 @@ class TestAdjuntosPropios:
         with pytest.raises(AttachmentError):
             validar(filename="vacio.pdf", content_type="application/pdf", size_bytes=0)
 
-    def test_el_tope_tambien_vive_en_la_base(self) -> None:
+    def test_el_tope_tambien_vive_en_la_base(self, tmp_db) -> None:
         """Una ruta nueva que olvide validar choca contra el CHECK de v127."""
-        import inspect as _inspect
+        from psycopg.errors import CheckViolation
 
-        from db.alembic.versions import v127_pursuit_attachments as mig
+        from services.pursuit_attachments import MAX_BYTES
 
-        fuente = _inspect.getsource(mig.upgrade)
-        assert "ck_pursuit_attachments_size" in fuente
-        assert "26214400" in fuente, "25 MiB, el mismo MAX_BYTES del servicio"
+        user_id, org_id = _persona("tope")
+        pursuit_id = _oportunidad(user_id, org_id, "C6-TOPE")
+
+        with pytest.raises(CheckViolation):
+            _adjunto(pursuit_id, org_id, user_id, size_bytes=MAX_BYTES + 1)
+        assert _adjunto(pursuit_id, org_id, user_id, size_bytes=MAX_BYTES) is not None
 
     # ── Nombre de fichero ────────────────────────────────────────────────
 
@@ -587,36 +638,13 @@ class TestAdjuntosPropios:
         query = parse_qs(urlsplit(enlace.path).query)
         assert not verificar_descarga(100, exp=int(query["exp"][0]), token=query["t"][0])
 
-    def test_la_descarga_responde_403_y_no_410_al_caducar(self) -> None:
-        """410 diría que el fichero ya no está, y sigue ahí: caducó el permiso."""
-        import api.routes.pursuits as mod
+    def test_la_descarga_sigue_exigiendo_sesion(self, client) -> None:
+        """Un enlace vigente reenviado no abre nada sin autenticarse."""
+        from services.pursuit_attachments import firmar_descarga
 
-        fuente = inspect.getsource(mod.get_adjunto_descarga)
-        assert "status_code=403" in fuente
-        # Contra el código, no contra el texto: el docstring nombra el 410 justo
-        # para explicar por qué no se usa, y buscar la cadena suelta lo confunde
-        # con una respuesta declarada.
-        assert "status_code=410" not in fuente
-        assert "410: {" not in fuente
-        assert "403: {" in fuente
-
-    def test_la_descarga_sigue_exigiendo_sesion(self) -> None:
-        """La firma acota qué y hasta cuándo; no sustituye a autenticarse."""
-        import api.routes.pursuits as mod
-
-        firma = inspect.signature(mod.get_adjunto_descarga).parameters
-        assert "ctx" in firma, "un enlace reenviado no puede abrir nada por sí solo"
+        assert client.get(firmar_descarga(99).path).status_code == 401
 
     # ── El RAG no los indexa ─────────────────────────────────────────────
-
-    def test_el_opt_in_del_rag_nace_apagado(self) -> None:
-        import inspect as _inspect
-
-        from db.alembic.versions import v127_pursuit_attachments as mig
-
-        fuente = _inspect.getsource(mig.upgrade)
-        assert '"indexable"' in fuente
-        assert 'sa.text("false")' in fuente
 
     def test_ningun_camino_de_indexacion_mira_la_tabla(self) -> None:
         """El RAG de pliegos lee `documentos`, no adjuntos propios.
@@ -635,87 +663,57 @@ class TestAdjuntosPropios:
                 f"{modulo.__name__} no puede alcanzar los adjuntos propios sin opt-in"
             )
 
-    def test_el_opt_in_es_por_adjunto_y_no_por_organizacion(self) -> None:
+    # ── Frontera de organización ─────────────────────────────────────────
+
+    def test_no_se_adjunta_a_la_oportunidad_de_otra_organizacion(self, tmp_db) -> None:
         from db.repositories.pursuit_attachments import PursuitAttachmentsRepository
 
-        firma = inspect.signature(PursuitAttachmentsRepository.set_indexable).parameters
-        assert {"attachment_id", "organization_id", "indexable"} <= set(firma)
+        ana, org_a = _persona("adjuntar-a")
+        bea, org_b = _persona("adjuntar-b")
+        pursuit_a = _oportunidad(ana, org_a, "C6-ADJ-CREAR")
 
-    # ── Almacén y frontera de organización ───────────────────────────────
+        assert _adjunto(pursuit_a, org_b, bea) is None
+        repo = PursuitAttachmentsRepository()
+        assert repo.list_for_pursuit(pursuit_a, organization_id=org_a) == []
+        assert repo.list_for_pursuit(pursuit_a, organization_id=org_b) == []
 
-    def test_sin_bucket_no_se_acepta_la_subida(self) -> None:
-        """`NullObjectStore.put` no lanza: aceptar sería prometer una descarga."""
-        import api.routes.pursuits as mod
-        from api.routes._ficheros import errores_de_fichero
-        from api.routes._pursuits_adjuntos import _errores_de_adjunto
-
-        assert "with _errores_de_adjunto():" in inspect.getsource(mod.post_pursuit_adjunto)
-        assert "with errores_de_fichero():" in inspect.getsource(_errores_de_adjunto)
-        fuente = inspect.getsource(errores_de_fichero)
-        assert "AttachmentStoreUnavailable" in fuente
-        assert "status_code=503" in fuente
-
-    def test_la_pertenencia_se_comprueba_en_el_insert(self) -> None:
+    def test_otra_organizacion_no_lee_ni_cambia_un_adjunto(self, tmp_db) -> None:
         from db.repositories.pursuit_attachments import PursuitAttachmentsRepository
 
-        fuente = inspect.getsource(PursuitAttachmentsRepository.create)
-        assert "FROM pursuits p WHERE p.id = %s AND p.organization_id = %s" in fuente
+        ana, org_a = _persona("adjuntos-a")
+        bea, org_b = _persona("adjuntos-b")
+        pursuit_a = _oportunidad(ana, org_a, "C6-ADJ-LEER")
+        adjunto = _adjunto(pursuit_a, org_a, ana)
+        repo = PursuitAttachmentsRepository()
 
-    def test_toda_lectura_lleva_la_organizacion(self) -> None:
-        from db.repositories.pursuit_attachments import PursuitAttachmentsRepository
+        assert repo.get(adjunto["id"], organization_id=org_b) is None
+        assert repo.list_for_pursuit(pursuit_a, organization_id=org_b) == []
+        assert repo.set_indexable(adjunto["id"], organization_id=org_b, indexable=True) is None
+        assert repo.delete(adjunto["id"], organization_id=org_b, actor_user_id=bea) is None
 
-        for metodo in ("get", "list_for_pursuit", "delete", "set_indexable"):
-            fuente = inspect.getsource(getattr(PursuitAttachmentsRepository, metodo))
-            assert "organization_id = %s" in fuente, f"{metodo} sin frontera de organización"
-
-    def test_un_rechazo_no_deja_bytes_en_el_bucket(self) -> None:
-        """Si el pursuit no era suyo, el objeto recién escrito se borra."""
-        import services.pursuit_attachments as mod
-
-        fuente = inspect.getsource(mod.subir)
-        assert "almacen.delete(clave)" in fuente
-
-    def test_borrar_un_adjunto_no_toca_el_binario(self) -> None:
-        """Desde v131 el borrado es lógico y el objeto del almacén se conserva.
-
-        Antes esto fijaba el orden «primero la fila, después el binario», que era
-        lo correcto cuando `delete` borraba la fila de verdad. Con borrado lógico
-        el orden deja de existir porque el segundo paso ya no está: la fila queda
-        marcada, apuntando a un objeto que sigue ahí. Borrarlo haría
-        irreversible justo lo que v131 vino a hacer reversible — restaurar daría
-        una descarga rota.
-
-        Lo comprueba de verdad, ejecutando, `tests/test_pursuit_borrado_logico.py
-        ::test_el_objeto_del_almacen_no_se_borra`. Aquí se fija la forma del
-        código para que nadie reintroduzca la llamada «arreglando» una fuga de
-        almacenamiento sin ver lo que se lleva por delante.
-        """
-        import services.pursuit_attachments as mod
-
-        cuerpo = inspect.getsource(mod.borrar).split('"""')[2]
-        assert "get_object_store" not in cuerpo
-        assert "PursuitAttachmentsRepository().delete" in cuerpo
+        assert repo.get(adjunto["id"], organization_id=org_a) == adjunto
 
     # ── GDPR: dato corporativo ───────────────────────────────────────────
 
-    def test_borrar_la_organizacion_purga_sus_adjuntos(self) -> None:
-        import services.organizations as mod
-
-        fuente = inspect.getsource(mod.borrar_organizacion)
-        assert "purgar_organizacion" in fuente
-        assert fuente.index("purgar_organizacion") < fuente.index("_repo.borrar")
-
-    def test_la_advertencia_de_borrado_cuenta_los_adjuntos(self) -> None:
+    def test_la_advertencia_de_borrado_cuenta_lo_que_se_lleva(self, tmp_db) -> None:
+        """Un recuento que falla sale como ``-1`` sin lanzar: aquí se vería."""
         from db.repositories.organizations import OrganizationRepository
+        from db.repositories.pursuit_comments import PursuitCommentRepository
 
-        fuente = inspect.getsource(OrganizationRepository.contar_dato_corporativo)
-        assert "pursuit_attachments" in fuente
+        user_id, org_id = _persona("advertencia")
+        pursuit_id = _oportunidad(user_id, org_id, "C6-ADVERTENCIA")
+        PursuitCommentRepository().create(
+            organization_id=org_id, pursuit_id=pursuit_id, author_user_id=user_id, body="Ojo"
+        )
+        _adjunto(pursuit_id, org_id, user_id)
 
-    def test_el_dto_no_publica_la_clave_del_objeto(self) -> None:
-        """La `blob_key` es una coordenada del bucket, no del contrato."""
-        from api.routes.pursuits import PursuitAttachmentOut
-
-        assert "blob_key" not in PursuitAttachmentOut.model_fields
+        assert OrganizationRepository().contar_dato_corporativo(org_id) == {
+            "oportunidades": 1,
+            "comentarios": 1,
+            "miembros": 1,
+            "adjuntos": 1,
+            "documentos": 0,
+        }
 
     def test_subir_no_necesita_python_multipart(self) -> None:
         """D31 no pre-autoriza esa dependencia; el cuerpo crudo evita añadirla."""

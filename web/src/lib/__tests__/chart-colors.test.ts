@@ -2,11 +2,6 @@
 import { CHART_SERIES, getSeriesColor, getEstadoChartColor, ESTADO_CHART_COLOR } from "@/lib/chart-colors";
 
 describe("CHART_SERIES", () => {
-  it("is a non-empty array", () => {
-    expect(Array.isArray(CHART_SERIES)).toBe(true);
-    expect(CHART_SERIES.length).toBeGreaterThan(0);
-  });
-
   it("contains hsl color strings", () => {
     for (const color of CHART_SERIES) {
       expect(typeof color).toBe("string");
@@ -28,14 +23,8 @@ describe("getSeriesColor", () => {
     expect(getSeriesColor(CHART_SERIES.length + 1)).toBe(CHART_SERIES[1]);
   });
 
-  it("does not throw for negative index -1", () => {
-    expect(() => getSeriesColor(-1)).not.toThrow();
-  });
-
-  it("returns a string for any valid in-range index", () => {
-    for (let i = 0; i < CHART_SERIES.length; i++) {
-      expect(typeof getSeriesColor(i)).toBe("string");
-    }
+  it("wraps around backwards: getSeriesColor(-1) returns the last color", () => {
+    expect(getSeriesColor(-1)).toBe(CHART_SERIES.at(-1));
   });
 });
 

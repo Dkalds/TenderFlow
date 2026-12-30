@@ -29,11 +29,6 @@ def _tmp_db(tmp_db):
 
 
 class TestJobLockAcquire:
-    def test_acquire_returns_true_on_first_call(self) -> None:
-        from db.job_locks import acquire
-
-        assert acquire("test_job", ttl_seconds=60) is True
-
     def test_acquire_returns_false_when_held(self) -> None:
         from db.job_locks import acquire
 
@@ -138,18 +133,6 @@ class TestJobLockRenew:
         acquire("long_job", ttl_seconds=600, holder="worker_b")
 
         assert renew("long_job", holder="worker_a", ttl_seconds=600) is False
-
-
-class TestJobLockIsHeld:
-    def test_is_held_false_when_no_lock(self) -> None:
-
-        assert is_held("test_job") is False
-
-    def test_is_held_true_when_locked(self) -> None:
-        from db.job_locks import acquire
-
-        acquire("test_job", ttl_seconds=60)
-        assert is_held("test_job") is True
 
 
 class TestDoubleAcquireSafety:

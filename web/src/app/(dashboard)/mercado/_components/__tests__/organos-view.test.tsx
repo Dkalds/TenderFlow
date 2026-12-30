@@ -6,7 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 
 /**
  * Lo que fija este suite: el ámbito activo llega a las DOS peticiones de la
- * vista, no sólo al ranking.
+ * vista, no sólo al ranking (el del ranking, en `use-organos-view.test.tsx`).
  *
  * El drill-down se pedía con un `fetch` desnudo, sin un solo parámetro. Entrando
  * en `/mercado?tecnologia=SAP&vista=organos` y abriendo un órgano, la tabla
@@ -55,9 +55,16 @@ const LISTA = {
       pct: 66.67,
       ccaa: "Madrid",
     },
+    {
+      organo_contratacion: "ORG B",
+      count: 1,
+      importe: 500_000,
+      pct: 33.33,
+      ccaa: "Madrid",
+    },
   ],
-  total_organos: 1,
-  importe_total: 1_500_000,
+  total_organos: 2,
+  importe_total: 2_000_000,
   concentracion_top10: 100,
   treemap_breakdown: [],
 };
@@ -169,35 +176,23 @@ afterEach(() => {
 
 describe("Órganos — el ámbito llega a las dos peticiones", () => {
   it(
-    "pide el ranking con el ámbito activo",
-    async () => {
-      mockFilterParams.mockReturnValue({ tecnologia: "SAP" });
-
-      renderPage();
-
-      await waitFor(() => expect(urls().length).toBeGreaterThan(0), { timeout: ESPERA_MS });
-      const url = new URL(urls()[0], "http://localhost");
-      expect(url.pathname).toBe("/api/v1/analytics/organos");
-      expect(url.searchParams.get("tecnologia")).toBe("SAP");
-    },
-    TIMEOUT_CASO,
-  );
-
-  it(
     "pide el drill-down con el mismo ámbito que el ranking",
     async () => {
       mockFilterParams.mockReturnValue({ tecnologia: "SAP", ccaa: "Madrid" });
 
       renderPage();
 
-      // La fila del listado completo lleva el nombre del órgano en su `title`.
-      fireEvent.click(await screen.findByRole("button", { name: "ORG A" }, { timeout: ESPERA_MS }));
+      // El segundo, no el primero: el perfil arranca abierto con el primero del
+      // ranking, así que su petición sale sin que nadie pulse. El nombre viaja
+      // percent-encoded en el path, el ámbito en la query.
+      const pedidaB = () => urls().find((u) => u.startsWith("/api/v1/analytics/organos/ORG%20B"));
+      const boton = await screen.findByRole("button", { name: "ORG B" }, { timeout: ESPERA_MS });
+      expect(pedidaB()).toBeUndefined();
 
-      await waitFor(() => expect(urlDetalle()).toBeDefined(), { timeout: ESPERA_MS });
+      fireEvent.click(boton);
+      await waitFor(() => expect(pedidaB()).toBeDefined(), { timeout: ESPERA_MS });
 
-      const detalle = new URL(urlDetalle()!, "http://localhost");
-      // El nombre viaja percent-encoded en el path, el ámbito en la query.
-      expect(detalle.pathname).toBe("/api/v1/analytics/organos/ORG%20A");
+      const detalle = new URL(pedidaB()!, "http://localhost");
       expect(detalle.searchParams.get("tecnologia")).toBe("SAP");
       expect(detalle.searchParams.get("ccaa")).toBe("Madrid");
     },

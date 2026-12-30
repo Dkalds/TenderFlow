@@ -16,7 +16,12 @@ from typing import Any
 import pytest
 
 from services.go_no_go import evaluate
-from shared.dto import OrganizationCapabilities
+from shared.dto import (
+    CondicionesAmbito,
+    CondicionesOficiales,
+    OrganizationCapabilities,
+    RequisitoSolvenciaOficial,
+)
 from shared.tender_facts import TenderFactSheet, TenderFactSheetRecord
 
 _GOLDEN = Path(__file__).parent / "fixtures" / "golden_go_no_go.jsonl"
@@ -424,6 +429,36 @@ def test_un_perfil_no_tapa_al_que_si_cubre_el_requisito(exige: dict[str, int], g
 
 
 @pytest.mark.parametrize(
+    ("declaradas", "veredicto"),
+    [
+        pytest.param(2, "no_cumple", id="falta-una-persona"),
+        pytest.param(3, "cumple", id="las-justas"),
+    ],
+)
+def test_el_equipo_tiene_que_llegar_al_numero_de_personas(declaradas: int, veredicto: str) -> None:
+    """Con la experiencia de sobra, faltar gente también deja fuera."""
+    facts = {
+        "team_requirements": [
+            {
+                "description": "Consultor SAP",
+                "role": "Consultor SAP",
+                "quantity": 3,
+                "minimum_years": 2,
+                "confidence": 0.9,
+                "evidence": [{"documento_id": 1, "page_number": 1, "quote": "Consultor SAP"}],
+            }
+        ]
+    }
+    capacidad = OrganizationCapabilities.model_validate(
+        {"perfiles_equipo": [{"rol": "Consultor SAP", "anios": 5, "cantidad": declaradas}]}
+    )
+    item = _item(facts, capacidad, "team_requirements")
+    assert item.veredicto == veredicto
+    if veredicto == "no_cumple":
+        assert item.motivo == "El pliego exige 3 persona(s) y la plantilla declara 2."
+
+
+@pytest.mark.parametrize(
     ("valor", "esperada"),
     [
         ("2026-11-15", date(2026, 11, 15)),
@@ -523,11 +558,9 @@ def test_clasificacion_superior_cubre_categoria_inferior() -> None:
     assert "Categoría 2" in no_cumple.motivo and "Categoría 3" in no_cumple.motivo
 
 
-def test_clasificacion_vigente_acredita_solvencia_oficial_art_77() -> None:
-    """Una clasificación oficial declarada y vigente acredita solvencia económica y técnica."""
-    from shared.dto import CondicionesAmbito, CondicionesOficiales, RequisitoSolvenciaOficial
-
-    oficiales = CondicionesOficiales(
+def _oficiales_con_clasificacion() -> CondicionesOficiales:
+    """Solvencia publicada: importes y, en su lugar, clasificación V-2-4."""
+    return CondicionesOficiales(
         licitacion_id="EXP-CLAS-OF",
         url_publicacion="https://contrataciondelestado.es/exp",
         actualizado="2026-10-12T10:00:00Z",
@@ -550,6 +583,10 @@ def test_clasificacion_vigente_acredita_solvencia_oficial_art_77() -> None:
             )
         ],
     )
+
+
+def test_clasificacion_vigente_acredita_solvencia_oficial_art_77() -> None:
+    """Una clasificación oficial declarada y vigente acredita solvencia económica y técnica."""
     capacidad = OrganizationCapabilities.model_validate(
         {
             "certificaciones": [
@@ -567,9 +604,48 @@ def test_clasificacion_vigente_acredita_solvencia_oficial_art_77() -> None:
         record=None,
         capabilities=capacidad,
         hoy=date(2026, 11, 2),
-        oficiales=oficiales,
+        oficiales=_oficiales_con_clasificacion(),
     )
     econ = next(f for f in checklist.familias if f.familia == "economic_solvency")
     tec = next(f for f in checklist.familias if f.familia == "technical_solvency")
     assert econ.veredicto == "cumple" and "art. 77.1.b" in econ.items[0].motivo
     assert tec.veredicto == "cumple" and "art. 77.1.b" in tec.items[0].motivo
+
+
+_PLAZO = date(2026, 11, 20)
+
+
+@pytest.mark.parametrize(
+    ("nombre", "vigente_hasta", "presentacion", "veredicto"),
+    [
+        pytest.param("V-2-5", "2028-01-01", _PLAZO, "cumple", id="cubre-y-vigente"),
+        pytest.param("P-2-5", "2028-01-01", _PLAZO, "desconocido", id="otro-grupo"),
+        pytest.param("V-3-5", "2028-01-01", _PLAZO, "desconocido", id="otro-subgrupo"),
+        pytest.param("V-2-5", "2026-11-10", _PLAZO, "desconocido", id="caduca-antes-de-presentar"),
+        pytest.param("V-2-5", "2026-10-31", _PLAZO, "desconocido", id="caducada"),
+        # Sin plazo publicado, la caducidad se mira contra hoy.
+        pytest.param("V-2-5", "2026-10-31", None, "desconocido", id="caducada-sin-plazo"),
+    ],
+)
+def test_solo_la_clasificacion_exigida_y_vigente_acredita_solvencia_art_77(
+    nombre: str, vigente_hasta: str, presentacion: date | None, veredicto: str
+) -> None:
+    """Decir «cumple» con otra clasificación manda a presentarse a quien quedará excluido."""
+    checklist = evaluate(
+        licitacion_id="EXP-CLAS-OF",
+        organization_id=3,
+        record=None,
+        capabilities=_certificaciones(
+            {
+                "nombre": nombre,
+                "tipo": "clasificacion_empresarial",
+                "vigente_hasta": vigente_hasta,
+            }
+        ),
+        hoy=date(2026, 11, 2),
+        fecha_presentacion=presentacion,
+        oficiales=_oficiales_con_clasificacion(),
+    )
+    obtenido = {f.familia: f.veredicto for f in checklist.familias}
+    assert obtenido["economic_solvency"] == veredicto
+    assert obtenido["technical_solvency"] == veredicto

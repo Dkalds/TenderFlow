@@ -89,5 +89,12 @@ describe("EventosTimeline", () => {
     expect(screen.getByText("desconocido")).toBeInTheDocument();
     // The modificacion event shows the campo before → after line.
     expect(screen.getByText(/importe: 100 → 120/)).toBeInTheDocument();
+    // Lo que sube el contrato va con «+» y en verde; lo que lo baja, en rojo.
+    expect(screen.getByText(/^\+20\.000\s€$/)).toHaveClass("text-success");
+    expect(screen.getByText(/^-5000\s€$/)).toHaveClass("text-destructive");
+    // La adjudicación es el importe del contrato, no una variación: sin signo ni color.
+    const adjudicado = screen.getByText(/^100\.000\s€$/);
+    expect(adjudicado).not.toHaveClass("text-success");
+    expect(adjudicado).not.toHaveClass("text-destructive");
   });
 });

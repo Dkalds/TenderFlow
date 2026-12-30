@@ -7,32 +7,14 @@ aquí se fija lo que solo dice esta revisión: que una línea de coste tiene una
 
 from __future__ import annotations
 
-import importlib
 from pathlib import Path
 from types import ModuleType
-from typing import Any
-from unittest.mock import patch
 
 import psycopg
 import pytest
 
 from db.database import connect
 from shared.tenant_context import tenant_scope
-
-
-def _migracion() -> Any:
-    return importlib.import_module("db.alembic.versions.v218_costes_y_biblioteca")
-
-
-def test_fuera_de_postgres_no_emite_nada() -> None:
-    modulo = _migracion()
-    emitido: list[str] = []
-    with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = "sqlite"
-        op_falso.execute.side_effect = emitido.append
-        modulo.upgrade()
-        modulo.downgrade()
-    assert emitido == []
 
 
 @pytest.fixture()

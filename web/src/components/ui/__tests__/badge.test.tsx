@@ -8,39 +8,19 @@ describe("Badge", () => {
     expect(screen.getByText("Activo")).toBeInTheDocument();
   });
 
-  it("renders with default variant", () => {
-    const { container } = render(<Badge>default</Badge>);
-    expect(container.firstChild).toBeInTheDocument();
-  });
-
-  it("renders with secondary variant", () => {
-    const { container } = render(<Badge variant="secondary">sec</Badge>);
-    expect(container.firstChild).toBeInTheDocument();
-  });
-
-  it("renders with destructive variant", () => {
-    const { container } = render(<Badge variant="destructive">del</Badge>);
-    expect(container.firstChild).toBeInTheDocument();
-  });
-
-  it("renders with success variant", () => {
-    const { container } = render(<Badge variant="success">ok</Badge>);
-    expect(container.firstChild).toBeInTheDocument();
-  });
-
-  it("renders with warning variant", () => {
-    render(<Badge variant="warning">warn</Badge>);
-    expect(screen.getByText("warn")).toBeInTheDocument();
-  });
-
-  it("renders with info variant", () => {
-    render(<Badge variant="info">info</Badge>);
-    expect(screen.getByText("info")).toBeInTheDocument();
-  });
-
-  it("renders with outline variant", () => {
-    render(<Badge variant="outline">outline</Badge>);
-    expect(screen.getByText("outline")).toBeInTheDocument();
+  it.each([
+    // Los tonos son un tinte al 10 % con el borde al 30 % y el texto del tono.
+    ["success", "bg-success/10 text-success border-success/30"],
+    ["warning", "bg-warning/10 text-warning border-warning/30"],
+    ["info", "bg-info/10 text-info border-info/30"],
+    // Sin relleno en oscuro: sobre su propio tinte no llega a 4,5:1.
+    ["destructive", "bg-destructive/10 text-destructive border-destructive/30 dark:bg-transparent"],
+    ["secondary", "bg-secondary text-secondary-foreground border-transparent"],
+    ["outline", "border-border text-foreground"],
+    ["default", "bg-primary-selected text-primary border-primary-line"],
+  ] as const)("la variante %s lleva sus colores: %s", (variant, clases) => {
+    render(<Badge variant={variant}>x</Badge>);
+    expect(screen.getByText("x")).toHaveClass(clases);
   });
 
   it("applies custom className", () => {
@@ -65,11 +45,6 @@ describe("Badge", () => {
     const clases = (container.firstChild as HTMLElement).className;
     expect(clases).toContain("bg-muted-foreground/10");
     expect(clases).not.toContain("bg-primary ");
-  });
-
-  it("los tonos son un tinte al 10 % con el texto del tono", () => {
-    const { container } = render(<Badge variant="warning">w</Badge>);
-    expect(container.firstChild).toHaveClass("bg-warning/10", "text-warning", "border-warning/30");
   });
 
   it("la talla sm baja a 11 px", () => {

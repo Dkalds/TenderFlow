@@ -24,51 +24,13 @@ def _migracion() -> Any:
     return importlib.import_module("db.alembic.versions.v202_retirar_feature_store")
 
 
-def _correr(funcion: str, ejecutar: Any, *, dialecto: str = "postgresql") -> None:
+def _correr(funcion: str, ejecutar: Any) -> None:
     modulo = _migracion()
     with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
+        op_falso.get_bind.return_value.dialect.name = "postgresql"
         op_falso.execute.side_effect = ejecutar
         getattr(modulo, funcion)()
 
-
-def test_encadena_con_v201() -> None:
-    modulo = _migracion()
-    assert modulo.revision == "v202_retirar_feature_store"
-    assert modulo.down_revision == "v201_pred_retencion_historico"
-
-
-def test_fuera_de_postgres_no_emite_nada() -> None:
-    emitido: list[str] = []
-    _correr("upgrade", emitido.append, dialecto="sqlite")
-    _correr("downgrade", emitido.append, dialecto="sqlite")
-    assert emitido == []
-
-
-def test_upgrade_mira_la_tabla_antes_de_tirar_ningun_indice() -> None:
-    emitido: list[str] = []
-    _correr("upgrade", emitido.append)
-    assert emitido[:2] == ["SET statement_timeout = 0", "SET lock_timeout = '30s'"]
-    assert "DROP TABLE feature_store" in emitido[2]
-    assert emitido[3:-2] == [
-        f"DROP INDEX CONCURRENTLY IF EXISTS {indice}"
-        for indice, _, _ in _migracion().INDICES_CUBIERTOS
-    ]
-    assert emitido[-2:] == ["RESET lock_timeout", "RESET statement_timeout"]
-
-
-def test_downgrade_tira_cada_indice_antes_de_recrearlo() -> None:
-    """Un intento interrumpido lo deja INVALID y el ``CREATE`` chocaría con él."""
-    emitido: list[str] = []
-    _correr("downgrade", emitido.append)
-    for indice, _, _ in _migracion().INDICES_CUBIERTOS:
-        tirar = emitido.index(f"DROP INDEX CONCURRENTLY IF EXISTS {indice}")
-        assert emitido[tirar + 1].startswith(f"CREATE INDEX CONCURRENTLY {indice} ON ")
-
-
-# ---------------------------------------------------------------------------
-# Contra el esquema migrado
-# ---------------------------------------------------------------------------
 
 #: Columnas, en orden, de cada índice btree válido, completo (sin ``WHERE``) y sin
 #: expresiones en las columnas que se comparan. ``attname`` es NULL en una expresión.

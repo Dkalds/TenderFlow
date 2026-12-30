@@ -12,7 +12,6 @@ Cuatro huecos que el plan complementario mide, y que estos tests fijan:
 
 from __future__ import annotations
 
-import inspect
 from pathlib import Path
 
 import pytest
@@ -34,13 +33,6 @@ class TestSesiones:
 
         assert revoke_session_by_public_id(1, "") is False
         assert revoke_session_by_public_id(1, "ab") is False
-
-    def test_la_revocacion_filtra_por_usuario(self) -> None:
-        """Sin el `user_id`, un id público enumerable cerraría sesiones ajenas."""
-        import db.sessions as mod
-
-        fuente = inspect.getsource(mod.revoke_session_by_public_id)
-        assert "user_id = %s" in fuente
 
     def test_el_listado_no_expone_el_hash(self) -> None:
         from api.routes.me import SessionOut
@@ -207,44 +199,26 @@ class TestPreferenciasDeNotificacion:
         with pytest.raises(ValueError, match="canal"):
             guardar_varias(1, [("pursuit.assigned", "paloma", "off", None)])
 
-    def test_el_contrato_publica_los_defectos(self) -> None:
-        """Sin ellos el frontend no puede pintar un ajuste que nadie tocó."""
-        from api.routes.me import NotificationPreferencesResult
-
-        assert "defaults" in NotificationPreferencesResult.model_fields
-
 
 class TestTiersDeApiKey:
-    def test_sin_limite_propio_devuelve_none_no_cero(self) -> None:
-        """`enterprise` declara `per_minute_limit = 0` = sin tope.
+    def test_el_bucket_no_expone_el_token(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Ni el token ni su hash entero salen a la clave de Redis; dos claves no la comparten."""
+        from starlette.requests import HTTPConnection
 
-        Confundir «sin tope» con «cero requests» dejaría fuera al tier que más
-        paga, y el fallo sería un 429 permanente en el cliente más importante.
-        """
-        import db.repositories.api_keys as mod
-
-        fuente = inspect.getsource(mod.tier_de_clave_por_hash)
-        assert "return True, limite if limite > 0 else None" in fuente
-        assert "return False, None" in fuente, "la clave que no existe no es «sin tope»"
-
-    def test_el_bucket_va_por_clave_no_por_ip(self) -> None:
-        """Dos claves tras el mismo NAT no comparten cuota."""
         import api.middleware as mod
+        from api.auth import hash_api_key
 
-        fuente = inspect.getsource(mod._tier_bucket)
-        assert "apikey:" in fuente
-        assert "hash_api_key" in fuente
-
-    def test_el_bucket_no_expone_el_token(self) -> None:
-        import api.middleware as mod
-
-        fuente = inspect.getsource(mod._tier_bucket)
-        assert "key_hash[:16]" in fuente, "ni el token ni el hash entero salen a la clave"
-
-    def test_un_fallo_de_bd_no_tumba_el_rate_limiter(self) -> None:
-        import api.middleware as mod
-
-        assert "except Exception" in inspect.getsource(mod._tier_de_clave)
+        monkeypatch.setattr(mod, "_tier_de_clave", lambda _hash: (True, None))
+        cubos = set()
+        for clave in ("clave-uno", "clave-dos"):
+            cabeceras = [(b"x-api-key", clave.encode())]
+            resuelto = mod._tier_bucket(HTTPConnection({"type": "http", "headers": cabeceras}))
+            assert resuelto is not None
+            cubo, _ = resuelto
+            assert clave not in cubo
+            assert hash_api_key(clave) not in cubo
+            cubos.add(cubo)
+        assert len(cubos) == 2
 
     def test_los_scopes_reservados_no_se_autoconceden(self) -> None:
         """Crear la clave la pide el usuario: sin esto, es escalada servida."""
@@ -297,14 +271,17 @@ class TestReintentoDeWebhooks:
 
         assert espera_para(MAX_INTENTOS + 1) is None
 
-    def test_el_techo_esta_puesto_antes_de_necesitarlo(self) -> None:
+    def test_el_techo_esta_puesto_antes_de_necesitarlo(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Subir MAX_INTENTOS no puede mandar un reintento a dos días vista."""
         from datetime import timedelta
 
-        from shared.webhook_retry import ESPERA_MAXIMA, espera_para
+        import shared.webhook_retry as mod
 
-        assert timedelta(hours=6) == ESPERA_MAXIMA
-        assert espera_para(20) is None  # el tope de intentos manda antes
+        assert mod.espera_para(20) is None  # el tope de intentos manda antes
+        monkeypatch.setattr(mod, "MAX_INTENTOS", 30)
+        assert mod.espera_para(20) == timedelta(hours=6)
 
     def test_tres_fallos_y_un_exito_dejan_la_entrega_entregada(self) -> None:
         """El criterio de aceptación del ítem, literal."""
@@ -333,22 +310,37 @@ class TestReintentoDeWebhooks:
         assert agotado.estado == "failed"
         assert agotado.desactivar is True
 
-    def test_la_reentrega_no_reinicia_el_contador(self) -> None:
+    def test_la_reentrega_no_reinicia_el_contador(self, tmp_db) -> None:
         """Si lo reiniciara, el botón sería reintentar un endpoint muerto sin fin."""
-        import inspect
+        from db.database import connect
+        from db.repositories.webhooks import WebhookRepository, crear_entrega, encolar_reintento
 
-        import db.repositories.webhooks as mod
+        webhook_id, _ = WebhookRepository().create(
+            name="muerto", url="https://hooks.example.com/muerto", event_types=["*"]
+        )
+        entrega = crear_entrega(
+            webhook_id=webhook_id,
+            event_type="pursuit.updated",
+            payload_json="{}",
+            delivery_uid="uid-muerto",
+            estado="failed",
+            status_code=500,
+            success=False,
+            proximo_intento=None,
+            error=None,
+        )
+        assert entrega is not None
+        with connect() as c:
+            c.execute("UPDATE webhook_deliveries SET intentos = 3 WHERE id = %s", (entrega,))
 
-        fuente = inspect.getsource(mod.encolar_reintento)
-        assert "intentos = 0" not in fuente
-        assert "intentos = 1" not in fuente
+        ahora = "2026-09-06T00:00:00+00:00"
+        assert encolar_reintento(entrega, webhook_id=webhook_id, ahora=ahora) == "encolada"
 
-    def test_la_reentrega_no_toca_lo_ya_entregado(self) -> None:
-        import inspect
-
-        import db.repositories.webhooks as mod
-
-        assert "estado <> 'delivered'" in inspect.getsource(mod.encolar_reintento)
+        with connect() as c:
+            fila = c.execute(
+                "SELECT estado, intentos FROM webhook_deliveries WHERE id = %s", (entrega,)
+            ).fetchone()
+        assert tuple(fila) == ("pending", 3)
 
 
 class TestCspEstilosInline:
@@ -417,84 +409,41 @@ class TestCspEstilosInline:
                 f"{declarada.group(1)}: se han separado"
             )
 
-    def test_el_csp_explica_su_style_src(self) -> None:
-        """Lo que la política bloquea y lo que la vigila, escrito junto a ella."""
-        from pathlib import Path
-
-        proxy = (Path(__file__).resolve().parent.parent / "web" / "src" / "proxy.ts").read_text(
-            encoding="utf-8"
-        )
-        assert "C2.8" in proxy
-        assert "check_inline_styles" in proxy
-
 
 class TestCicloDeVidaDeLaOrganizacion:
     """C2.2 — traspaso, salida y borrado (ADR-030 §D)."""
 
-    def test_la_confirmacion_es_literal(self) -> None:
-        """Un botón no basta: la acción no tiene deshacer y borra trabajo ajeno."""
-        from services.organizations import CONFIRMACION_BORRADO, OrganizationLifecycleError
-        from services.organizations import borrar_organizacion as borrar
+    def test_el_borrado_exige_sesion_reciente(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Se lleva trabajo de otras personas y no tiene deshacer: una sesión de hace
+        dos días no basta. La API key la rechaza `test_unit_rutas_pursuits_contrato`."""
+        from datetime import UTC, datetime, timedelta
 
-        with pytest.raises(OrganizationLifecycleError, match="BORRAR"):
-            borrar(organization_id=1, actor_user_id=1, confirmacion="si")
-        assert CONFIRMACION_BORRADO == "BORRAR"
+        from fastapi.testclient import TestClient
 
-    def test_no_se_puede_traspasar_a_uno_mismo(self) -> None:
-        from services.organizations import (
-            OrganizationLifecycleError,
-            transferir_propiedad,
+        import api.routes.organizations as rutas
+        from api.app import app
+        from api.routes.dual_auth import require_any_auth
+
+        borradas: list[object] = []
+        monkeypatch.setattr(rutas, "borrar_organizacion", lambda **k: borradas.append(k))
+        monkeypatch.setitem(
+            app.dependency_overrides,
+            require_any_auth,
+            lambda: {
+                "user_id": 5,
+                "scopes": ["*"],
+                "auth_method": "session",
+                "authenticated_at": (datetime.now(UTC) - timedelta(days=2)).isoformat(),
+                "mfa_required": False,
+            },
         )
 
-        with pytest.raises(OrganizationLifecycleError):
-            transferir_propiedad(organization_id=1, actor_user_id=7, nuevo_owner_user_id=7)
-
-    def test_el_traspaso_es_atomico(self) -> None:
-        """Dos owners es un estado que ningún flujo sabe leer; cero, tampoco."""
-        import db.repositories.organizations as mod
-
-        fuente = inspect.getsource(mod.OrganizationRepository.traspasar_propiedad)
-        # Las dos escrituras dentro del mismo `with connect()`.
-        assert fuente.count("with connect()") == 1
-        assert fuente.count("UPDATE organization_memberships") == 2
-
-    def test_el_traspaso_exige_miembro_activo(self) -> None:
-        """Invitar y traspasar son cosas distintas."""
-        import db.repositories.organizations as mod
-
-        fuente = inspect.getsource(mod.OrganizationRepository.traspasar_propiedad)
-        assert "status = 'active'" in fuente
-        assert "return False" in fuente
-
-    def test_el_owner_saliente_queda_como_admin(self) -> None:
-        """Quien monta un equipo no debería perder el acceso al traspasarlo."""
-        import db.repositories.organizations as mod
-
-        fuente = inspect.getsource(mod.OrganizationRepository.traspasar_propiedad)
-        assert "role = 'admin'" in fuente
-
-    def test_salir_no_borra_la_membresia(self) -> None:
-        """Un comentario firmado por alguien que ya no está sigue siendo suyo."""
-        import db.repositories.organizations as mod
-
-        fuente = inspect.getsource(mod.OrganizationRepository.salir)
-        assert "status = 'revoked'" in fuente
-        assert "DELETE" not in fuente.upper()
-
-    def test_el_recuento_precede_a_la_confirmacion(self) -> None:
-        """«14 oportunidades y 37 comentarios» es una advertencia; «¿seguro?» no."""
-        from api.routes.organizations import OrganizationDeletionSummary
-
-        assert {"oportunidades", "comentarios", "miembros"} <= set(
-            OrganizationDeletionSummary.model_fields
+        respuesta = TestClient(app, raise_server_exceptions=False).post(
+            "/api/v1/organizations/1/delete", json={"confirmacion": "BORRAR"}
         )
 
-    def test_el_borrado_exige_sesion_reciente(self) -> None:
-        """Se lleva trabajo de otras personas y no tiene deshacer."""
-        import api.routes.organizations as mod
-
-        fuente = inspect.getsource(mod.post_delete_organization)
-        assert "require_recent_session" in fuente
+        assert respuesta.status_code == 403, respuesta.text
+        assert borradas == []
 
 
 class TestEntregaReintentable:

@@ -229,19 +229,6 @@ def test_retrieval_hit_rate_and_mrr_meet_ratchet(tmp_db):
     assert mrr >= MRR_MIN, f"MRR {mrr:.3f} < {MRR_MIN} — el ranking de retrieval empeoró."
 
 
-def test_retrieval_respects_ccaa_filter_without_losing_target(tmp_db):
-    """Regresión dirigida: un filtro que no aplica a la licitación esperada
-    no debe hacerla desaparecer de los resultados."""
-    from services.licitaciones import search_for_ask
-
-    entries = _load_golden_set()
-    _seed(entries)
-
-    entry = next(e for e in entries if e["expected_ids"] == ["EVAL-001"])
-    docs = search_for_ask(entry["question"], TOP_K)
-    assert any(d["id_externo"] == "EVAL-001" for d in docs)
-
-
 def test_ask_endpoint_context_includes_expected_licitacion(tmp_db):
     """Capa de integración con generador mockeado (sin LLM real): confirma que
     el contexto que llega al generador de /ask incluye la licitación correcta

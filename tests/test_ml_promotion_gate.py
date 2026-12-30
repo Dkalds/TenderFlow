@@ -141,11 +141,6 @@ class TestSplitDelGoldenSet:
         assert not (tune & holdout)
         assert len(tune) + len(holdout) == 200
 
-    def test_la_asignacion_es_estable(self) -> None:
-        primera = {e.id: e.split for e in asignar_splits(self._ejemplos(100))}
-        segunda = {e.id: e.split for e in asignar_splits(self._ejemplos(100))}
-        assert primera == segunda
-
     def test_añadir_ejemplos_no_reasigna_los_existentes(self) -> None:
         # Si ampliar el golden set reasignara las mitades, cada ampliación
         # invalidaría la comparación con las métricas anteriores.
@@ -273,6 +268,7 @@ def test_al_promocionar_se_registra_el_artefacto_publicado(tmp_path):
     assert publicado.read_bytes() == _CONTENIDO_FALSO
     assert resultado.artefacto == str(publicado)
     assert resultado.as_dict()["artefacto"] == str(publicado)
+    assert resultado.as_dict()["pendiente_de_activar"] is True
 
 
 def test_el_publicado_lleva_el_sha256_en_el_nombre_y_no_pisa_el_fijo(tmp_path):
@@ -312,6 +308,9 @@ def test_si_el_gate_rechaza_no_se_publica_y_se_registra_el_versionado(tmp_path):
     resultado, register, publicado = _promocionar(tmp_path, motivos=["recall_no_keyword"])
 
     assert resultado.pendiente_de_activar is False
+    # Un rechazo no deja nada que subir.
+    assert "pendiente_de_activar" not in resultado.as_dict()
+    assert "artefacto" not in resultado.as_dict()
     assert not publicado.exists()
     registrado = register.call_args.kwargs
     assert registrado["path"].endswith("sap_classifier_v1.pkl")
@@ -329,30 +328,6 @@ def test_si_el_gate_rechaza_no_se_publica_y_se_registra_el_versionado(tmp_path):
 # activa la v2 del 2026-09-29. El candidato que pasa el gate se escribe y se
 # registra, pero inactivo; lo activa
 # `scheduler.jobs.ml_training_run.activar_publicada` tras cotejar la Release.
-
-
-def test_el_candidato_que_pasa_se_publica_pero_no_se_activa(tmp_path):
-    resultado, register, publicado = _promocionar(tmp_path, motivos=[])
-
-    assert resultado.pendiente_de_activar is True
-    registrado = register.call_args.kwargs
-    assert registrado["activate"] is False
-    # El fichero y la ruta registrada son los que el workflow va a subir: es
-    # por ese nombre por el que se cotejará la Release antes de activar.
-    assert registrado["path"] == str(publicado)
-    assert publicado.read_bytes() == _CONTENIDO_FALSO
-    assert resultado.as_dict()["pendiente_de_activar"] is True
-
-
-def test_un_rechazo_no_queda_pendiente_de_activar(tmp_path):
-    """Un rechazo no deja nada que subir."""
-    resultado, register, publicado = _promocionar(tmp_path, motivos=["recall_no_keyword"])
-
-    assert resultado.pendiente_de_activar is False
-    assert "pendiente_de_activar" not in resultado.as_dict()
-    assert "artefacto" not in resultado.as_dict()
-    assert not publicado.exists()
-    assert register.call_args.kwargs["activate"] is False
 
 
 def test_no_hay_forma_de_pedirle_al_gate_que_active(tmp_path):

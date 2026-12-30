@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import db.sessions as smod
+from db.database import connect
 
 # ---------------------------------------------------------------------------
 # helpers
@@ -65,7 +66,31 @@ def test_revoke_session_idempotent(tmp_db: object) -> None:
 
 
 def test_revoke_nonexistent_session_no_error(tmp_db: object) -> None:
-    smod.revoke_session("nonexistent-token-xyz")  # should not raise
+    viva = _make_session(tmp_db)
+    smod.revoke_session("nonexistent-token-xyz")  # ni falla ni cierra otra
+    assert _activa(viva, 1)
+
+
+# ---------------------------------------------------------------------------
+# revoke_session_by_public_id
+# ---------------------------------------------------------------------------
+
+
+def test_revocar_por_id_publico_solo_cierra_una_sesion_propia(tmp_db: object) -> None:
+    """Los ids públicos se pueden enumerar: el de otra persona no cierra nada."""
+    una, otra = _make_session(tmp_db, user_id=1), _make_session(tmp_db, user_id=1)
+    ajena = _make_session(tmp_db, user_id=2)
+
+    def id_publico(token: str) -> str:
+        return smod.session_public_id(smod._hash_token(token))
+
+    assert smod.revoke_session_by_public_id(1, id_publico(ajena)) is False
+    assert _activa(ajena, 2)
+
+    assert smod.revoke_session_by_public_id(1, id_publico(una)) is True
+    assert not _activa(una, 1)
+    assert _activa(otra, 1)
+    assert smod.revoke_session_by_public_id(1, id_publico(una)) is False
 
 
 # ---------------------------------------------------------------------------
@@ -73,17 +98,10 @@ def test_revoke_nonexistent_session_no_error(tmp_db: object) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_revoke_all_sessions_returns_count(tmp_db: object) -> None:
-    _make_session(tmp_db, user_id=99)
-    _make_session(tmp_db, user_id=99)
-    n = smod.revoke_all_sessions(99)
-    assert n >= 2
-
-
 def test_revoke_all_sessions_revokes_all(tmp_db: object) -> None:
     t1 = _make_session(tmp_db, user_id=88)
     t2 = _make_session(tmp_db, user_id=88)
-    smod.revoke_all_sessions(88)
+    assert smod.revoke_all_sessions(88) == 2
     assert not _activa(t1, 88)
     assert not _activa(t2, 88)
 
@@ -99,10 +117,17 @@ def test_revoke_all_sessions_no_cross_user(tmp_db: object) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_purge_expired_sessions_returns_int(tmp_db: object) -> None:
-    _make_session(tmp_db, ttl_hours=-1)
-    result = smod.purge_expired_sessions()
-    assert isinstance(result, int)
+def test_purge_borra_las_revocadas_y_las_caducadas_hace_mas_de_30_dias(tmp_db: object) -> None:
+    viva = _make_session(tmp_db)
+    caducada_reciente = _make_session(tmp_db, ttl_hours=-29 * 24)
+    _make_session(tmp_db, ttl_hours=-31 * 24)
+    smod.revoke_session(_make_session(tmp_db))
+
+    assert smod.purge_expired_sessions() == 2
+
+    with connect() as c:
+        quedan = {fila[0] for fila in c.execute("SELECT token_hash FROM sessions").fetchall()}
+    assert quedan == {smod._hash_token(viva), smod._hash_token(caducada_reciente)}
 
 
 # ---------------------------------------------------------------------------

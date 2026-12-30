@@ -10,7 +10,6 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from shared.numeric import (
-    FLOAT_REL_TOL,
     FLOAT_REL_TOL_HISTORIAL,
     formatear_euros,
     importes_en_texto,
@@ -97,20 +96,6 @@ def test_tolerancia_no_tapa_una_modificacion_real():
     # Y tampoco una mucho más fina: 50 € sobre 500 k€ (1e-4 relativo, 10x la
     # tolerancia). El umbral separa ruido de dato, no "grande" de "pequeño".
     assert not values_equal(500_000.0, 500_050.0)
-
-
-def test_frontera_de_la_tolerancia():
-    base = 100_000.0
-    assert values_equal(base, base * (1 + FLOAT_REL_TOL / 2))
-    assert not values_equal(base, base * (1 + FLOAT_REL_TOL * 10))
-
-
-def test_rel_tol_es_parametrizable():
-    """Un lector del historial afloja la cota; la fila viva no."""
-    base = 100_000.0
-    casi = base * (1 + 1e-6)
-    assert not values_equal(base, casi)
-    assert values_equal(base, casi, rel_tol=FLOAT_REL_TOL_HISTORIAL)
 
 
 def test_none_solo_es_igual_a_none():

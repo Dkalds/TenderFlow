@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import inspect
+
+import pytest
+
 
 class TestMatchesCcaaCaseInsensitive:
     def test_case_mismatch_still_matches(self):
@@ -39,36 +43,69 @@ class TestUserKey:
         assert k1 != k2
 
 
+class _Respuesta:
+    """``requests.get`` en streaming, con un corte opcional tras los trozos."""
+
+    def __init__(self, *trozos: bytes, longitud: int | None = None, corte: Exception | None = None):
+        self.headers = {} if longitud is None else {"Content-Length": str(longitud)}
+        self._trozos, self._corte = trozos, corte
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return None
+
+    def raise_for_status(self):
+        return None
+
+    def iter_content(self, chunk_size):
+        yield from self._trozos
+        if self._corte:
+            raise self._corte
+
+
 class TestAtomicDownload:
-    def test_tmp_file_used_during_download(self, tmp_path):
-        import inspect
+    """Un ZIP mensual a medias no puede ocupar el sitio del bueno."""
 
-        from scraper.bulk_downloader import _download
+    @staticmethod
+    def _descargar(dest, respuesta, monkeypatch):
+        import requests
 
-        src = inspect.getsource(_download.__wrapped__)
-        assert ".tmp" in src
-        assert ".replace(" in src or ".rename(" in src
+        from scraper.bulk_downloader import _download, settings
 
+        monkeypatch.setattr(settings, "MAX_DOWNLOAD_SIZE_BYTES", 10)
+        monkeypatch.setattr(requests, "get", lambda *_a, **_kw: respuesta)
+        # Sin el reintento ni el circuit breaker, que es global al proceso.
+        return inspect.unwrap(_download)("https://example.test/mes.zip", dest)
 
-class TestConnectAutoReconnect:
-    def test_connect_works_after_close_pool(self, tmp_db):
-        db_mod, _ = tmp_db
-        with db_mod.connect() as c:
-            c.execute("SELECT 1")
+    @pytest.mark.parametrize(
+        ("respuesta", "error"),
+        [
+            pytest.param(
+                _Respuesta(b"medio", corte=ConnectionError("corte")),
+                ConnectionError,
+                id="corte_a_mitad",
+            ),
+            pytest.param(_Respuesta(b"123456", b"789012"), ValueError, id="mas_grande_de_lo_dicho"),
+            pytest.param(_Respuesta(b"corto", longitud=11), ValueError, id="se_declara_enorme"),
+        ],
+    )
+    def test_una_descarga_fallida_deja_el_fichero_anterior(
+        self, tmp_path, monkeypatch, respuesta, error
+    ):
+        dest = tmp_path / "mes.zip"
+        dest.write_bytes(b"anterior")
 
-        db_mod.close_pool()
+        with pytest.raises(error):
+            self._descargar(dest, respuesta, monkeypatch)
 
-        with db_mod.connect() as c:
-            result = c.execute("SELECT 1").fetchone()
-        assert result is not None
+        assert {f.name: f.read_bytes() for f in tmp_path.iterdir()} == {"mes.zip": b"anterior"}
 
+    def test_una_descarga_completa_sustituye_al_anterior(self, tmp_path, monkeypatch):
+        dest = tmp_path / "mes.zip"
+        dest.write_bytes(b"anterior")
 
-class TestLoggingIdempotency:
-    def test_configure_only_runs_once(self):
-        import observability.logging as log_mod
+        assert self._descargar(dest, _Respuesta(b"12345", b"67890"), monkeypatch) == dest
 
-        log_mod._configured = False
-        log_mod.configure_logging(level="INFO", json_logs=True)
-        assert log_mod._configured is True
-        log_mod.configure_logging(level="DEBUG", json_logs=False)
-        assert log_mod._configured is True
+        assert {f.name: f.read_bytes() for f in tmp_path.iterdir()} == {"mes.zip": b"1234567890"}

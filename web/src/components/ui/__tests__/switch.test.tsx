@@ -3,11 +3,6 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { Switch } from "@/components/ui/switch";
 
 describe("Switch", () => {
-  it("renders a switch element", () => {
-    render(<Switch aria-label="modo oscuro" />);
-    expect(screen.getByRole("switch")).toBeInTheDocument();
-  });
-
   it("is unchecked by default", () => {
     render(<Switch aria-label="s" />);
     expect(screen.getByRole("switch")).toHaveAttribute("data-state", "unchecked");

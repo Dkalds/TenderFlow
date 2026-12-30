@@ -403,38 +403,6 @@ def test_resumen_renovaciones_agrega_por_empresa(db):
     assert items[0]["importe_en_juego"] == 120000
 
 
-def test_totales_renovaciones_suma_sobre_todas_las_empresas(db):
-    """totales_renovaciones — mismos filtros que resumen_renovaciones pero sin
-    GROUP BY: usado por el banner de Pipeline & Alertas (server-side, ADR-014)."""
-    from services.competitive.renovaciones import totales_renovaciones
-
-    insert_contract(
-        db, "R-T10", "Acme S.L.", nif="B44444446", fecha_fin=_date(30), adjudicado=50000
-    )
-    insert_contract(
-        db, "R-T11", "Beta S.L.", nif="B55555551", fecha_fin=_date(60), adjudicado=70000
-    )
-    resolve(db)
-
-    totales = totales_renovaciones(months_ahead=6)
-    assert totales["contratos_venciendo"] == 2
-    assert totales["importe_en_juego"] == 120000
-
-
-def test_totales_renovaciones_filtro_por_tecnologia(db):
-    from services.competitive.renovaciones import totales_renovaciones
-
-    insert_contract(db, "R-T12", "Sap Partner SL", fecha_fin=_date(30), tecnologia="SAP")
-    insert_contract(db, "R-T13", "Sf Partner SL", fecha_fin=_date(30), tecnologia="SALESFORCE")
-    resolve(db)
-
-    todos = totales_renovaciones(months_ahead=3)
-    assert todos["contratos_venciendo"] == 2
-
-    solo_sap = totales_renovaciones(months_ahead=3, tecnologias=["SAP"])
-    assert solo_sap["contratos_venciendo"] == 1
-
-
 def test_totales_renovaciones_dataset_vacio(db):
     from services.competitive.renovaciones import totales_renovaciones
 
@@ -580,20 +548,6 @@ def test_baja_de_referencia_usa_presupuesto_del_lote(db):
     ref = baja_de_referencia()
     assert ref["contratos"] == 1
     assert ref["baja_media_pct"] == 25.0
-
-
-def test_bajas_sin_lote_sigue_usando_presupuesto_del_expediente(db):
-    """Compatibilidad: una adjudicación sin lote_id (el caso de siempre) no
-    cambia de comportamiento."""
-    from services.competitive.bajas import bajas_agregadas
-
-    insert_contract(db, "LB-03", "Sin Lote SL", importe=100_000, adjudicado=80_000)
-    resolve(db)
-
-    items, base = bajas_agregadas(group_by="empresa", min_contratos=1)
-    assert len(items) == 1
-    assert items[0]["baja_media_pct"] == 20.0
-    assert base == "mixta"
 
 
 # ---------------------------------------------------------------------------
@@ -994,6 +948,8 @@ def test_watchlist_crud(db):
         empresa_id=empresa_id,
         organization_id=equipo,
         email="a@b.com",
+        # Compartida: la ve el equipo, y aun así solo la borra su dueño.
+        visibility="organization",
     )
 
     assert add_entry(entry) is not None

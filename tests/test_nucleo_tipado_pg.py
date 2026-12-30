@@ -23,10 +23,6 @@ from typing import Any
 
 import pytest
 
-# `db_float4` cambia tipos y tira la vista canónica: schema de usar y tirar
-# también con TF_TEST_SCHEMA_STRATEGY=truncate.
-pytestmark = pytest.mark.schema_propio
-
 
 @pytest.fixture()
 def db(tmp_db: Any) -> Any:
@@ -41,6 +37,7 @@ def db_float4(db: Any) -> Any:
     Mismo motivo y misma receta que ``db_importe_float4`` en
     ``tests/test_db_upsert.py``: las vistas ``licitaciones_canonicas`` y
     ``licitaciones_unicas`` bloquean el ``ALTER`` y el schema es de usar y tirar.
+    El test que lo use lleva ``schema_propio``, por si la sesión los reutiliza.
     """
     from db.database import connect
 
@@ -110,6 +107,7 @@ def _verificar_todo() -> dict[str, int]:
 # ── Round-trip exacto ─────────────────────────────────────────────────────
 
 
+@pytest.mark.schema_propio
 def test_importe_num_hace_round_trip_exacto_con_la_columna_vieja_en_float4(db_float4: Any) -> None:
     """El criterio de aceptación del plan, contra Postgres y con ``real``.
 
@@ -132,6 +130,7 @@ def test_importe_num_hace_round_trip_exacto_con_la_columna_vieja_en_float4(db_fl
     assert float(sombra) == importe  # igualdad exacta, sin values_equal
 
 
+@pytest.mark.schema_propio
 def test_el_backfill_no_machaca_la_sombra_exacta_con_el_valor_degradado(db_float4: Any) -> None:
     """La verificación compara la sombra con el ``real`` con tolerancia.
 
@@ -192,30 +191,30 @@ _TEXTOS = (
 )
 
 
-@pytest.mark.parametrize("texto", _TEXTOS)
-def test_funcion_sql_y_gemela_python_dan_lo_mismo(db: Any, texto: str) -> None:
+_IMPORTES = (0.125, -0.125, 12_345_678.91, 999_999_999_999.99, 999_999_999_999.996, 1e13)
+
+
+def test_funcion_sql_y_gemela_python_dan_lo_mismo(db: Any) -> None:
     from db.database import connect
     from db.nucleo_tipado import a_timestamptz
 
     with connect() as c:
-        (sql,) = c.execute("SELECT nucleo_iso_a_timestamptz(%s)", [texto]).fetchone()
-    assert sql == a_timestamptz(texto)
+        sql = {
+            texto: c.execute("SELECT nucleo_iso_a_timestamptz(%s)", [texto]).fetchone()[0]
+            for texto in _TEXTOS
+        }
+    assert sql == {texto: a_timestamptz(texto) for texto in _TEXTOS}
 
 
-@pytest.mark.parametrize(
-    "valor", [0.125, -0.125, 12_345_678.91, 999_999_999_999.99, 999_999_999_999.996, 1e13]
-)
-def test_importe_sql_y_gemela_python_dan_lo_mismo(db: Any, valor: float) -> None:
+def test_importe_sql_y_gemela_python_dan_lo_mismo(db: Any) -> None:
     from db.database import connect
     from db.nucleo_tipado import a_importe_num, importe_num_sql
 
+    # S608: el fragmento es constante; el valor va como parámetro.
+    consulta = f"SELECT {importe_num_sql('v')} FROM (SELECT CAST(%s AS double precision) AS v) s"  # noqa: S608
     with connect() as c:
-        # S608: el fragmento es constante; el valor va como parámetro.
-        consulta = (
-            f"SELECT {importe_num_sql('v')} FROM (SELECT CAST(%s AS double precision) AS v) s"  # noqa: S608
-        )
-        (sql,) = c.execute(consulta, [valor]).fetchone()
-    assert sql == a_importe_num(valor)
+        sql = {valor: c.execute(consulta, [valor]).fetchone()[0] for valor in _IMPORTES}
+    assert sql == {valor: a_importe_num(valor) for valor in _IMPORTES}
 
 
 # ── Clave canónica durante la lectura dual ────────────────────────────────

@@ -29,6 +29,7 @@ def _con_origenes(monkeypatch, origenes: set[str]) -> None:
 
 
 def test_envio_valido_redirige_y_persiste(client):
+    """Sin sesión a propósito: si la superficie pública la exigiera, el CTA moriría."""
     antes = _contar()
 
     r = client.post(
@@ -285,19 +286,6 @@ def test_campos_largos_se_recortan_sin_romper(client):
     guardada = listar_solicitudes(limit=1)[0]
     assert guardada["empresa"] is not None
     assert len(guardada["empresa"]) <= 200
-
-
-def test_no_requiere_autenticacion(client):
-    """La superficie pública no exige sesión: si la exigiera, el CTA moriría."""
-    r = client.post(
-        RUTA,
-        content="email=anon%40e.example&consentimiento=si",
-        headers=FORM,
-        follow_redirects=False,
-    )
-
-    assert r.status_code != 401
-    assert r.status_code != 403
 
 
 def test_un_origen_ajeno_no_guarda(client, monkeypatch):

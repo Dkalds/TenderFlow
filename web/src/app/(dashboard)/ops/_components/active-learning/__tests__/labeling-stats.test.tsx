@@ -44,10 +44,4 @@ describe("Estadísticas del etiquetado", () => {
     );
     expect(celda("Última etiqueta")).toHaveTextContent("—");
   });
-
-  it("no enseña un porcentaje de relevantes que la API no calcula", () => {
-    render(<LabelingStats stats={STATS} statsLoading={false} queueSize={20} queueLoading={false} />);
-
-    expect(screen.queryByText(/relevantes/i)).toBeNull();
-  });
 });

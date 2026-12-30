@@ -31,16 +31,19 @@ def test_eventos_timeline_no_existe(client, auth):
     assert "no encontrada" in r.json()["detail"].lower()
 
 
-def test_eventos_timeline_existente_vacio(client, auth):
-    """Licitacion existente sin eventos → 200 con items vacío."""
+def test_eventos_timeline_sin_eventos_trae_la_publicacion(client, auth):
+    """Sin eventos materializados queda el hito implícito: la publicación."""
     _seed_licitacion("EV001")
     r = client.get("/api/v1/licitaciones/EV001/eventos", headers=auth)
     assert r.status_code == 200
     data = r.json()
     assert data["licitacion_id"] == "EV001"
-    # items puede contener el hito de publicacion derivado del campo de la licitacion,
-    # pero la lista debe existir y ser iterable
-    assert isinstance(data["items"], list)
+    [hito] = data["items"]
+    assert (hito["fecha"], hito["tipo"], hito["detalle"]) == (
+        "2026-01-01",
+        "publicacion",
+        "Test licitacion",
+    )
 
 
 def test_eventos_timeline_sin_auth(client):

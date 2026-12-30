@@ -9,6 +9,7 @@ preflight sigue decidiendo si se escribe.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -41,17 +42,26 @@ def _commit(raiz: Path, fichero: str, mensaje: str) -> str:
     return _git(raiz, "rev-parse", "HEAD")
 
 
-@pytest.fixture
-def repo(tmp_path: Path) -> dict[str, str]:
+@pytest.fixture(scope="module")
+def _historia(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict[str, str]]:
     """Historia: migración a, código, migración b, código, migración c (HEAD)."""
-    _git(tmp_path, "init", "-q")
-    return {
-        "a": _commit(tmp_path, "versions/a.py", "a"),
-        "codigo_1": _commit(tmp_path, "app.py", "1"),
-        "b": _commit(tmp_path, "versions/b.py", "b"),
-        "codigo_2": _commit(tmp_path, "app.py", "2"),
-        "c": _commit(tmp_path, "versions/c.py", "c"),
+    raiz = tmp_path_factory.mktemp("historia")
+    _git(raiz, "init", "-q")
+    return raiz, {
+        "a": _commit(raiz, "versions/a.py", "a"),
+        "codigo_1": _commit(raiz, "app.py", "1"),
+        "b": _commit(raiz, "versions/b.py", "b"),
+        "codigo_2": _commit(raiz, "app.py", "2"),
+        "c": _commit(raiz, "versions/c.py", "c"),
     }
+
+
+@pytest.fixture
+def repo(tmp_path: Path, _historia: tuple[Path, dict[str, str]]) -> dict[str, str]:
+    """Una copia de ``_historia`` en ``tmp_path``: crearla son 16 procesos de git."""
+    raiz, commits = _historia
+    shutil.copytree(raiz, tmp_path, dirs_exist_ok=True)
+    return commits
 
 
 def _elegir(raiz: Path, aplicadas: tuple[str, ...]) -> gen.Eleccion:

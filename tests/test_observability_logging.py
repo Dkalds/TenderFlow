@@ -27,7 +27,7 @@ def _clear_ctx():
 def test_configure_logging_is_idempotent():
     configure_logging(level="INFO", json_logs=True)
     configure_logging(level="INFO", json_logs=True)
-    assert logging.getLogger().level == logging.INFO
+    assert (logging.getLogger().level, len(logging.getLogger().handlers)) == (logging.INFO, 1)
 
 
 def test_get_logger_returns_bound_logger():

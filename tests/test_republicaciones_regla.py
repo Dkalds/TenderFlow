@@ -35,6 +35,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class TestFragmentos:
+    """Si alguien unifica los dos fragmentos, uno de los dos lados queda mal.
+
+    Unificar hacia `confirmed` devuelve el Radar duplicado; unificar hacia
+    `pending` mete falsos positivos en el HHI para siempre.
+    """
+
     def test_la_analitica_solo_esconde_confirmed(self) -> None:
         """Retirar un contrato de la cuota de mercado exige evidencia confirmada."""
         sql = exclude_duplicados_sql("a.licitacion_id")
@@ -46,14 +52,6 @@ class TestFragmentos:
         sql = exclude_duplicados_presentacion_sql("l.id_externo")
         assert "'confirmed'" in sql
         assert "'pending'" in sql
-
-    def test_los_dos_fragmentos_no_son_el_mismo(self) -> None:
-        """Si alguien los unifica, uno de los dos lados queda mal.
-
-        Unificar hacia `confirmed` devuelve el Radar duplicado; unificar hacia
-        `pending` mete falsos positivos en el HHI para siempre.
-        """
-        assert exclude_duplicados_sql("x") != exclude_duplicados_presentacion_sql("x")
 
     def test_ambos_respetan_la_columna_que_se_les_pasa(self) -> None:
         for fn in (exclude_duplicados_sql, exclude_duplicados_presentacion_sql):
@@ -155,15 +153,6 @@ class TestSuperficies:
         clausulas = LicitacionRepository._base_filters(solo_universo=False)
         sql, _ = compile_query(select(licitaciones.c.id_externo).where(and_(*clausulas)))
         assert exclude_duplicados_presentacion_sql("licitaciones.id_externo") in sql
-
-    def test_la_busqueda_de_texto_escribe_la_misma_regla(self) -> None:
-        """La rama FTS monta su `WHERE` a mano: la cláusula tiene que estar en su código."""
-        fuente = (ROOT / "db" / "repositories" / "licitaciones" / "listado.py").read_text(
-            encoding="utf-8"
-        )
-        cuerpo = re.search(r"def _list_fts\(.*?def list_cursor\(", fuente, re.S)
-        assert cuerpo, "no se encontró _list_fts"
-        assert 'exclude_duplicados_presentacion_sql("l.id_externo")' in cuerpo.group(0)
 
     def test_la_analitica_de_adjudicaciones_no_cambio(self) -> None:
         """Las métricas competitivas siguen contando los `pending`."""

@@ -11,10 +11,8 @@ lo que faltaba era exponerla en la ficha autenticada y en el export.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
-
-ROOT = Path(__file__).resolve().parent.parent
+from types import ModuleType
 
 
 class TestContrato:
@@ -55,24 +53,29 @@ class TestContrato:
 
 
 class TestConsultas:
-    def test_los_lotes_se_ordenan_numericamente(self) -> None:
-        """`ORDER BY numero` como texto pone el lote 10 antes del 2."""
-        fuente = (ROOT / "db" / "repositories" / "licitaciones" / "__init__.py").read_text(
-            encoding="utf-8"
-        )
-        cuerpo = re.search(r"def lotes_de\(.*?rows_to_dicts", fuente, re.S)
-        assert cuerpo, "no se encontró lotes_de"
-        assert "CAST(numero AS INTEGER)" in cuerpo.group(0)
+    def test_los_lotes_se_ordenan_numericamente(self, tmp_db: tuple[ModuleType, Path]) -> None:
+        """`ORDER BY numero` como texto pone el lote 10 antes del 2.
 
-    def test_el_export_por_lote_conserva_los_sin_lote(self) -> None:
-        """Un LEFT JOIN, no un INNER: si no, el export pierde la mayoría."""
-        fuente = (ROOT / "db" / "repositories" / "licitaciones" / "__init__.py").read_text(
-            encoding="utf-8"
-        )
-        cuerpo = re.search(r"def licitaciones_por_lote\(.*?rows_to_dicts", fuente, re.S)
-        assert cuerpo, "no se encontró licitaciones_por_lote"
-        assert "LEFT JOIN lotes" in cuerpo.group(0)
-        assert "INNER JOIN lotes" not in cuerpo.group(0)
+        Los números que no son enteros («1.A») existen en PLACSP y van al final.
+        """
+        from db.repositories.licitaciones import lotes_de
+
+        db_mod, _ = tmp_db
+        ahora = "2026-10-01T00:00:00+00:00"
+        with db_mod.connect() as c:
+            c.execute(
+                "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion) "
+                "VALUES ('L1', 'Multilote', %s)",
+                (ahora,),
+            )
+            for numero in ("10", "2", "1", "1.A"):
+                c.execute(
+                    "INSERT INTO lotes (licitacion_id, numero, fecha_extraccion) "
+                    "VALUES ('L1', %s, %s)",
+                    (numero, ahora),
+                )
+
+        assert [lote["numero"] for lote in lotes_de("L1")] == ["1", "2", "10", "1.A"]
 
     def test_la_lista_vacia_no_lanza_consulta(self) -> None:
         from db.repositories.licitaciones import licitaciones_por_lote

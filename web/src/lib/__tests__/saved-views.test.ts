@@ -16,55 +16,41 @@ function makeFilters(overrides: Partial<FilterValues> = {}): FilterValues {
   return { ...baseValues, ...overrides };
 }
 
-describe("snapshotFilters", () => {
-  it("serialises an empty filter state to valid JSON", () => {
-    const json = snapshotFilters(baseValues);
-    expect(() => JSON.parse(json)).not.toThrow();
-  });
-
-  it("round-trips q field", () => {
-    const snap = snapshotFilters(makeFilters({ q: "software" }));
-    expect(JSON.parse(snap).q).toBe("software");
-  });
-
-  it("round-trips rango field", () => {
-    const rango = { desde: "2024-01-01", hasta: "2024-06-30" };
-    const snap = snapshotFilters(makeFilters({ rango }));
-    expect(JSON.parse(snap).rango).toEqual(rango);
-  });
-
-  it("round-trips estados array", () => {
-    const snap = snapshotFilters(makeFilters({ estados: ["ADJ", "PUB"] }));
-    expect(JSON.parse(snap).estados).toEqual(["ADJ", "PUB"]);
-  });
-
-  it("round-trips ccaas array", () => {
-    const snap = snapshotFilters(makeFilters({ ccaas: ["MD", "CT"] }));
-    expect(JSON.parse(snap).ccaas).toEqual(["MD", "CT"]);
-  });
-
-  it("round-trips tecnologias array", () => {
-    const snap = snapshotFilters(makeFilters({ tecnologias: ["SAP"] }));
-    expect(JSON.parse(snap).tecnologias).toEqual(["SAP"]);
-  });
-
-  it("round-trips importeMin value", () => {
-    const snap = snapshotFilters(makeFilters({ importeMin: 50000 }));
-    expect(JSON.parse(snap).importeMin).toBe(50000);
-  });
-});
-
 describe("applySnapshot", () => {
   function makeMockState(): FiltersState {
     return { ...baseValues, ...mockSetters() };
   }
 
-  it("calls all setters when the snapshot is valid", () => {
+  it("un ámbito guardado vuelve entero, cada campo a su setter", () => {
+    const ambito = {
+      q: "SAP",
+      rango: { desde: "2024-01-01", hasta: "2024-06-30" },
+      estados: ["ADJ", "PUB"],
+      ccaas: ["MD", "CT"],
+      tecnologias: ["IA"],
+      importeMin: 50_000,
+      soloAbiertas: true,
+      procedimientos: ["1"],
+      provincias: ["Sevilla"],
+      importeMax: 900_000,
+    };
+    const json = snapshotFilters(ambito);
+    // Los nombres también cuentan: las vistas ya guardadas se leen por ellos.
+    expect(JSON.parse(json)).toEqual(ambito);
+
     const filters = makeMockState();
-    const json = snapshotFilters(makeFilters({ q: "SAP", estados: ["ADJ"] }));
     applySnapshot(filters, json);
-    expect(filters.setQ).toHaveBeenCalledWith("SAP");
-    expect(filters.setEstados).toHaveBeenCalledWith(["ADJ"]);
+
+    expect(filters.setQ).toHaveBeenCalledWith(ambito.q);
+    expect(filters.setRango).toHaveBeenCalledWith(ambito.rango);
+    expect(filters.setEstados).toHaveBeenCalledWith(ambito.estados);
+    expect(filters.setCcaas).toHaveBeenCalledWith(ambito.ccaas);
+    expect(filters.setTecnologias).toHaveBeenCalledWith(ambito.tecnologias);
+    expect(filters.setImporteMin).toHaveBeenCalledWith(ambito.importeMin);
+    expect(filters.setSoloAbiertas).toHaveBeenCalledWith(ambito.soloAbiertas);
+    expect(filters.setProcedimientos).toHaveBeenCalledWith(ambito.procedimientos);
+    expect(filters.setProvincias).toHaveBeenCalledWith(ambito.provincias);
+    expect(filters.setImporteMax).toHaveBeenCalledWith(ambito.importeMax);
   });
 
   it("uses defaults for missing fields in snapshot", () => {
@@ -82,19 +68,6 @@ describe("applySnapshot", () => {
     const filters = makeMockState();
     applySnapshot(filters, "not-valid-json{{");
     expect(filters.setQ).not.toHaveBeenCalled();
-  });
-
-  it("restores rango correctly", () => {
-    const filters = makeMockState();
-    const rango = { desde: "2024-01-01", hasta: "2024-12-31" };
-    applySnapshot(filters, JSON.stringify({ rango }));
-    expect(filters.setRango).toHaveBeenCalledWith(rango);
-  });
-
-  it("restores importeMin correctly", () => {
-    const filters = makeMockState();
-    applySnapshot(filters, JSON.stringify({ importeMin: 10000 }));
-    expect(filters.setImporteMin).toHaveBeenCalledWith(10000);
   });
 });
 

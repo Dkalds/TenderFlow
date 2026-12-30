@@ -360,6 +360,58 @@ async def test_expulsado_entre_el_consentimiento_y_el_canje(escena: Escena) -> N
     assert escena.conexiones == []
 
 
+async def test_un_consentimiento_no_emite_dos_codigos(escena: Escena) -> None:
+    """Doble clic, botón atrás o un formulario capturado: el segundo envío no vale."""
+    _, pendiente = await escena.autorizar("luis", resource=url_mcp_cliente())
+    assert isinstance(pendiente, ConsentimientoPendiente)
+    await escena.proveedor.confirmar_consentimiento(
+        pendiente.token, aprobar=True, organization_id=ACME
+    )
+    with pytest.raises(AuthorizeError, match="ya usada"):
+        await escena.proveedor.confirmar_consentimiento(
+            pendiente.token, aprobar=True, organization_id=ACME
+        )
+    assert [t["kind"] for t in escena.almacen.tokens.values()].count("code") == 1
+
+
+def _quitar_admin(e: Escena) -> None:
+    e.mundo.alta(ANA, "ana@empresa.es", admin=False)
+
+
+# `_expulsar` no está: vuelve a la pantalla de elegir organización.
+@pytest.mark.parametrize(
+    ("persona", "corte"),
+    [
+        ("luis", _desactivar),
+        ("luis", _quitar_de_la_lista),
+        ("luis", _apagar),
+        ("ana", _quitar_admin),
+    ],
+)
+async def test_perder_el_acceso_con_el_consentimiento_abierto_no_da_codigo(
+    escena: Escena, persona: str, corte: Any
+) -> None:
+    resource = url_mcp_cliente() if persona == "luis" else "https://mcp.example/mcp"
+    # Una conexión anterior deja caliente la caché del permiso: aquí no puede valer.
+    _, anterior = await escena.autorizar(persona, resource=resource)
+    assert isinstance(anterior, ConsentimientoPendiente)
+    await escena.proveedor.confirmar_consentimiento(
+        anterior.token, aprobar=True, organization_id=ACME
+    )
+    _, pendiente = await escena.autorizar(persona, resource=resource)
+    assert isinstance(pendiente, ConsentimientoPendiente)
+
+    corte(escena)
+
+    vuelta = await escena.proveedor.confirmar_consentimiento(
+        pendiente.token, aprobar=True, organization_id=ACME
+    )
+    assert _query(vuelta)["error"] == "access_denied"
+    # Solo el código de la conexión anterior.
+    assert [t["kind"] for t in escena.almacen.tokens.values()].count("code") == 1
+    assert escena.mundo.auditoria[-1][2]["motivo"] == "sin_permiso"
+
+
 async def test_apagado_no_se_puede_autorizar_un_cliente(escena: Escena) -> None:
     _apagar(escena)
     with pytest.raises(AuthorizeError) as exc:

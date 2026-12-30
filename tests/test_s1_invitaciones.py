@@ -271,6 +271,28 @@ def test_reenviar_emite_un_token_nuevo_e_invalida_el_anterior(tmp_db, correos):
     assert organizacion.id == organization_id
 
 
+@pytest.mark.parametrize("cierre", ["revocada", "aceptada"])
+def test_una_invitacion_cerrada_no_se_puede_reenviar(tmp_db, correos, cierre):
+    """Reenviar emite un enlace nuevo: reabriría la puerta que se cerró."""
+    _db_mod, _ = tmp_db
+    owner = _user("owner-cerrada@example.test")
+    organization_id = _organizacion(owner, "Equipo cerrada")
+    invitacion = svc.invite_member_by_email(
+        owner, organization_id, "cerrada@example.test", "member"
+    )
+    if cierre == "revocada":
+        svc.revoke_invitation(owner, organization_id, invitacion.id)
+    else:
+        invitada = _user("cerrada@example.test")
+        svc.accept_invitation_token(invitada, "cerrada@example.test", correos[0]["token"])
+
+    with pytest.raises(svc.OrganizationInvitationNotFoundError):
+        svc.resend_invitation(owner, organization_id, invitacion.id)
+
+    assert len(correos) == 1
+    assert OrganizationRepository().list_invitations(organization_id) == []
+
+
 def test_aceptar_no_degrada_al_owner(tmp_db, correos):
     """Una invitación con rol menor no puede quitarle la propiedad a nadie."""
     _db_mod, _ = tmp_db

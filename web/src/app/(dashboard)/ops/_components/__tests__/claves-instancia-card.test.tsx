@@ -174,6 +174,12 @@ describe("Claves de la instancia: listado", () => {
     respuestas["GET /api/v1/admin/api-keys"] = { status: 500, body: { detail: "fallo" } };
     renderCard();
     expect(await screen.findByText("No se pudieron cargar las claves")).toBeTruthy();
+
+    respuestas["GET /api/v1/admin/api-keys"] = { status: 200, body: respuesta() };
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    await fila("Integración CRM");
+    expect(llamadas("GET", "/api/v1/admin/api-keys")).toHaveLength(2);
+    expect(screen.queryByText("No se pudieron cargar las claves")).toBeNull();
   });
 });
 

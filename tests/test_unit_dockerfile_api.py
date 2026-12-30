@@ -9,68 +9,11 @@ Validates that:
 from __future__ import annotations
 
 import stat
-import sys
-from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-
-
-@contextmanager
-def _api_app_descargada() -> Iterator[None]:
-    """Descarga ``api.app`` para poder medir qué arrastra su import, y **repone
-    el módulo original al salir**.
-
-    La reposición no es limpieza de buenos modales: es lo que impide que estos
-    dos tests rompan la suite entera. ``api/app.py`` crea el objeto ``app`` en
-    el import, y una veintena de ficheros de test hacen ``from api.app import
-    app`` **en la colección**, antes de que corra nada. Si aquí se deja en
-    ``sys.modules`` el módulo recién importado, a partir de ese punto hay dos
-    objetos ``app``: el que aquellos ficheros capturaron y el que resuelve el
-    fixture ``client``. Sus ``dependency_overrides`` son diccionarios distintos,
-    así que un test que instala su sustitución de ``require_any_auth`` la pone
-    en un ``app`` que ya no responde y su petición sale con **401**.
-
-    Eso es exactamente lo que pasaba: `test_webhooks_rotate_secret.py` fallaba
-    dos tests por tirada con ``-n 4``, nunca los mismos, y pasaba en solitario y
-    con ``-p no:randomly`` —hace falta que estos tests corran antes, y el orden
-    aleatorio decide si pasa—. Se diagnosticó imprimiendo `id(app)` desde el
-    test que fallaba: el del módulo y el del ``TestClient`` eran distintos.
-    """
-    guardados = {
-        nombre: modulo
-        for nombre, modulo in sys.modules.items()
-        if nombre == "api.app" or nombre.startswith("api.app.")
-    }
-    for nombre in guardados:
-        del sys.modules[nombre]
-    try:
-        yield
-    finally:
-        # El módulo recién importado se descarta entero y vuelve el original:
-        # quedarse con el nuevo es justo el fallo que este helper existe para
-        # no cometer.
-        for nombre in [n for n in sys.modules if n == "api.app" or n.startswith("api.app.")]:
-            del sys.modules[nombre]
-        sys.modules.update(guardados)
-        # Y el atributo del paquete, que es la mitad que se olvida. `import
-        # api.app` deja `app` como atributo de `api`, y al reimportar queda
-        # apuntando al módulo nuevo. Reponer sólo `sys.modules` deja las dos
-        # vías discrepando: `from api.app import app` da el original y
-        # `import api.app as m; m.app` da el recargado. Con eso el fallo no
-        # desaparece, sólo se vuelve más raro.
-        for nombre, modulo in guardados.items():
-            padre, _, hoja = nombre.rpartition(".")
-            if padre in sys.modules:
-                setattr(sys.modules[padre], hoja, modulo)
-
-
-def test_entrypoint_script_exists() -> None:
-    entrypoint = ROOT / "docker" / "docker-entrypoint-api.sh"
-    assert entrypoint.exists(), "docker/docker-entrypoint-api.sh must exist"
 
 
 def test_entrypoint_script_is_executable() -> None:
@@ -135,49 +78,7 @@ def test_entrypoint_expands_forwarded_allow_ips() -> None:
 
 
 # ── C3.1: la imagen de la API no carga el plano de ingesta/ML ────────────────
-
-
-def test_la_api_arranca_sin_sentence_transformers() -> None:
-    """Importar `api.app` no puede exigir el extra `[ml]`.
-
-    `sentence-transformers` arrastra PyTorch (~2 GB). No está en
-    `requirements.in` —y por tanto no viaja a la imagen— pero nada lo impedía:
-    un import nuevo en el arranque lo convertiría en obligatorio y el fallo
-    aparecería en el despliegue, no en CI.
-    """
-    # Se simula "no instalado" incluso si el entorno de desarrollo lo tiene.
-    centinelas = {
-        nombre: sys.modules.get(nombre) for nombre in ("sentence_transformers", "torch", "faiss")
-    }
-    for nombre in centinelas:
-        sys.modules[nombre] = None  # type: ignore[assignment]
-    try:
-        with _api_app_descargada():
-            import api.app  # noqa: F401
-    finally:
-        for nombre, previo in centinelas.items():
-            if previo is None:
-                sys.modules.pop(nombre, None)
-            else:
-                sys.modules[nombre] = previo
-
-
-def test_la_api_no_importa_el_parser_codice() -> None:
-    """`lxml` es del plano de ingesta: seis ficheros en `scraper/`, cero en `api/`.
-
-    Es el paquete más grande que el corte C3.1 saca de la imagen expuesta a
-    internet, así que un import eager desde `api/` lo devolvería sin que nadie
-    lo note hasta ver la factura de parches.
-    """
-    with _api_app_descargada():
-        antes = "lxml" in sys.modules
-        import api.app  # noqa: F401
-
-        arrastra = not antes and "lxml" in sys.modules
-
-    assert not arrastra, (
-        "importar api.app arrastra lxml; el corte de requirements-api.in deja de valer"
-    )
+# Que `api.app` arranque sin esos paquetes lo prueba test_unit_api_imagen_slim.py.
 
 
 def test_el_dockerfile_usa_el_lockfile_de_la_api_cuando_existe() -> None:

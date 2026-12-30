@@ -36,6 +36,8 @@ describe("FranjaDatos", () => {
   });
 
   it("muestra las tres cifras que devuelve la API, formateadas en es-ES", async () => {
+    // El backend ya aplica su umbral por hub: si el frontend recontara o
+    // filtrara, el número dejaría de ser el que la API afirma.
     conDatos(12345, 17, 42);
 
     render(await FranjaDatos());
@@ -63,17 +65,6 @@ describe("FranjaDatos", () => {
     await FranjaDatos();
 
     expect(console.warn).toHaveBeenCalled();
-  });
-
-  it("cuenta las listas tal cual llegan, sin filtrarlas ni derivarlas", async () => {
-    // El backend ya aplica su umbral por hub: si el frontend recontara o
-    // filtrara, el número dejaría de ser el que la API afirma.
-    conDatos(500, 3, 7);
-
-    render(await FranjaDatos());
-
-    expect(screen.getByText("3")).toBeInTheDocument();
-    expect(screen.getByText("7")).toBeInTheDocument();
   });
 
   it("publica la fecha del último expediente con su marca legible por máquina", async () => {

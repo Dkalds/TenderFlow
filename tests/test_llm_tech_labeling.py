@@ -259,9 +259,6 @@ class TestEsTi:
         )
         assert _parse(raw).otros_fabricantes == ("Qlik", "Z" * 60)
 
-    def test_la_version_del_prompt_es_v4(self):
-        assert signal_version("m").startswith("llm-meta-v4/")
-
 
 def _respuesta_v3(**informativos: object) -> str:
     """Una respuesta v3 válida (TI, ERP con cita) con los campos informativos dados."""

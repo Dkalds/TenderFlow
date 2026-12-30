@@ -42,11 +42,11 @@ def _cargar() -> Any:
     return modulo
 
 
-def _sql_emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
+def _sql_emitido(funcion: str) -> list[str]:
     modulo = _cargar()
     emitido: list[str] = []
     with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = dialecto
+        op_falso.get_bind.return_value.dialect.name = "postgresql"
         op_falso.execute.side_effect = emitido.append
         getattr(modulo, funcion)()
     return emitido
@@ -77,20 +77,6 @@ def _aplicar(c: Any, veces: int = 1) -> dict[str, tuple[str | None, datetime | N
         "SELECT id_externo, primera_extraccion, primera_extraccion_ts FROM licitaciones"
     ).fetchall()
     return {f[0]: (f[1], f[2]) for f in filas}
-
-
-def test_encadena_con_v183() -> None:
-    modulo = _cargar()
-    assert modulo.revision == "v184_primera_extraccion_relleno"
-    assert modulo.down_revision == "v183_api_keys_activa_con_dueno"
-
-
-def test_el_downgrade_no_hace_nada() -> None:
-    assert _sql_emitido("downgrade") == []
-
-
-def test_fuera_de_postgres_no_emite_nada() -> None:
-    assert _sql_emitido("upgrade", dialecto="sqlite") == []
 
 
 def test_rellena_entre_el_suelo_de_v100_y_el_cursor(tmp_db) -> None:

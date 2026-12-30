@@ -1,7 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { ALL_PAGES } from "../src/lib/navigation";
-import { legacyRedirects } from "../src/lib/space-views";
-import { SEED_LICITACION } from "./fixtures";
+import { legacyRedirects, redirectsDeEspaciosAbsorbidos } from "../src/lib/space-views";
 
 /**
  * Navegación con sesión real contra el backend sembrado.
@@ -51,22 +50,20 @@ test.describe("Con sesión", () => {
     await expect(page.getByText(/15 licitaciones/).filter({ visible: true })).toBeVisible({ timeout: 20000 });
   });
 
-  test("el radar lista una licitación real del seed", async ({ page }) => {
-    // CU-10
-    await page.goto("/radar");
-
-    await expect(page.getByText(SEED_LICITACION.tituloRadar).first()).toBeVisible({ timeout: 20000 });
+  // Derivado de las mismas tablas que consume next.config.ts: si alguien añade
+  // o quita un redirect, queda cubierto solo. Se mira la cabecera, sin cargar
+  // la pantalla de destino: el contrato es el 308 y su `?vista=`.
+  test("las rutas heredadas redirigen a su vista, de forma permanente", async ({ request }) => {
+    const absorbidos = redirectsDeEspaciosAbsorbidos().map(({ source, has = [], destination }) => ({
+      source: `${source}?${has.map(({ key, value }) => `${key}=${value}`).join("&")}`,
+      destination,
+    }));
+    for (const { source, destination } of [...REDIRECTS, ...absorbidos]) {
+      const respuesta = await request.get(source, { maxRedirects: 0 });
+      expect.soft(respuesta.status(), source).toBe(308);
+      expect.soft(respuesta.headers()["location"], source).toBe(destination);
+    }
   });
-
-  // Derivado de `legacyRedirects()`, la misma fuente que consume
-  // next.config.ts: si alguien añade o quita un redirect, queda cubierto solo.
-  for (const { source, destination } of REDIRECTS) {
-    test(`${source} redirige a ${destination}`, async ({ page }) => {
-      await page.goto(source);
-      const [ruta, query] = destination.split("?");
-      await expect(page).toHaveURL(new RegExp(`${ruta.replace(/\//g, "\\/")}.*${query}`));
-    });
-  }
 
   for (const pagina of PAGINAS_DE_CONTENIDO) {
     test(`/${pagina.slug} carga sin errores de consola`, async ({ page }) => {
@@ -96,6 +93,9 @@ test.describe("Con sesión", () => {
       const principal = page.locator("main").first();
       await expect(principal).toBeVisible({ timeout: 20000 });
       await expect(principal).not.toBeEmpty();
+      // `main` ya lo pinta el HTML del servidor: sin esta espera, el fallo de
+      // una consulta que sale tras hidratar llegaba después de la aserción.
+      await page.waitForLoadState("networkidle");
       expect(errores, `Errores de consola en /${pagina.slug}`).toEqual([]);
     });
   }

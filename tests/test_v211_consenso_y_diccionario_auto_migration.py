@@ -4,9 +4,6 @@ from __future__ import annotations
 
 import importlib
 from typing import Any
-from unittest.mock import patch
-
-import pytest
 
 from db.database import connect
 from db.repositories.tecnologias_keywords import TecnologiasKeywordsRepository
@@ -14,16 +11,6 @@ from db.repositories.tecnologias_keywords import TecnologiasKeywordsRepository
 
 def _migracion() -> Any:
     return importlib.import_module("db.alembic.versions.v211_consenso_y_diccionario_auto")
-
-
-@pytest.mark.parametrize("funcion", ["upgrade", "downgrade"])
-def test_fuera_de_postgres_no_hace_nada(funcion: str) -> None:
-    modulo = _migracion()
-    with patch.object(modulo, "op") as op_falso:
-        op_falso.get_bind.return_value.dialect.name = "sqlite"
-        getattr(modulo, funcion)()
-        op_falso.execute.assert_not_called()
-        op_falso.create_table.assert_not_called()
 
 
 def test_downgrade_y_upgrade_conservan_los_terminos_de_una_persona(tmp_db: Any) -> None:

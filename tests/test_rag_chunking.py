@@ -54,15 +54,14 @@ class TestChunkText:
         assert not (words_a & words_b)
 
     def test_no_word_is_split_mid_word(self):
-        """Cada palabra completa del texto original aparece entera en algún
-        chunk -- ninguna palabra queda partida por el corte de ventana."""
+        """El corte de ventana no parte palabras: cada chunk acaba en una entera
+        y todas las del texto aparecen enteras en algún chunk."""
         texto = " ".join(f"palabra{i:04d}" for i in range(300))
         chunks = chunk_text(texto, chunk_size=150, overlap_ratio=0.1)
-        all_words_in_chunks: set[str] = set()
-        for c in chunks:
-            all_words_in_chunks.update(c.split())
         original_words = set(texto.split())
-        assert original_words <= all_words_in_chunks
+        # Mirar solo el conjunto no basta: el solape recupera la palabra cortada.
+        assert {c.split()[-1] for c in chunks} <= original_words
+        assert original_words <= {w for c in chunks for w in c.split()}
 
     def test_reconstructs_full_content_ignoring_overlap_duplication(self):
         """Concatenar chunks (deduplicando solape) debe cubrir todo el texto

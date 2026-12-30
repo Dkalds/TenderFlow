@@ -3,10 +3,9 @@
 Cubre:
 - Autenticación (401 sin key)
 - Validación de parámetros (q vacío → 422, top_k fuera de rango → 422)
-- Respuesta correcta (200 con schema SemanticSearchResponse)
-- Degradación a LIKE cuando FAISS+FTS5 no devuelven resultados
+- Respuesta correcta (200): lo que devuelve el motor llega sin cruzarse
 - Error 503 cuando el motor falla
-- Campos obligatorios en la respuesta
+- Filtros del ámbito aplicados en la propia consulta
 """
 
 from __future__ import annotations
@@ -115,27 +114,22 @@ class TestSearchResponse:
         assert "source" in data
         assert "elapsed_ms" in data
 
-    def test_search_response_schema(self, search_client):
-        """Respuesta cumple el schema SemanticSearchResponse."""
+    def test_lo_que_devuelve_el_motor_llega_a_la_respuesta(self, search_client):
+        """La ruta no cruza campos ni pierde el score ni la fuente del motor."""
         with _patch_one_hit():
-            resp = search_client.post("/api/v1/search/semantic", json={"q": "SAP S/4HANA"})
+            resp = search_client.post(
+                "/api/v1/search/semantic", json={"q": "SAP S/4HANA", "top_k": 7}
+            )
         assert resp.status_code == 200
         data = resp.json()
-        assert "q" in data
-        assert "top_k" in data
-        assert "source" in data
-        assert "hits" in data
+        assert (data["q"], data["top_k"], data["source"]) == ("SAP S/4HANA", 7, "fts")
         assert "elapsed_ms" in data
-        assert isinstance(data["hits"], list)
-
-    def test_search_hit_has_score(self, search_client):
-        """Cada hit tiene campo score."""
-        with _patch_one_hit():
-            resp = search_client.post("/api/v1/search/semantic", json={"q": "SAP"})
-        hits = resp.json()["hits"]
-        assert len(hits) == 1
-        assert "score" in hits[0]
-        assert 0.0 <= hits[0]["score"] <= 1.0
+        (hit,) = data["hits"]
+        assert hit["id_externo"] == "LIC-001"
+        assert hit["titulo"] == "SAP S/4HANA implantacion"
+        assert hit["organo_contratacion"] == "AEAT"
+        assert hit["importe"] == 120000.0
+        assert hit["score"] == 0.95
 
     def test_search_engine_error_returns_503(self, search_client):
         """Si el motor lanza excepción → 503."""

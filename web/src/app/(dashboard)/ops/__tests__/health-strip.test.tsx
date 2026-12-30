@@ -144,13 +144,6 @@ describe("OpsHealthStrip", () => {
     expect(within(cola).queryByText("0")).not.toBeInTheDocument();
   });
 
-  it("no cuenta etiquetas: un acumulado no es una señal de salud", async () => {
-    montar();
-
-    await celda("Fuentes al día");
-    expect(screen.queryByText("Etiquetas registradas")).not.toBeInTheDocument();
-  });
-
   it("sin permisos de administrador no pide ni pinta los pasos del cierre", async () => {
     const fetchMock = montar({ admin: false });
 

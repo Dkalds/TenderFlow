@@ -1,32 +1,11 @@
 ﻿import { describe, it, expect } from "vitest";
 import {
-  SECTIONS,
   ALL_PAGES,
   findPage,
   pageGlobalFilterKeys,
   pageOptInFilterKeys,
   pathUsesGlobalFilters,
 } from "@/lib/navigation";
-
-describe("SECTIONS (NAV_SECTIONS)", () => {
-  it("is a non-empty array", () => {
-    expect(Array.isArray(SECTIONS)).toBe(true);
-    expect(SECTIONS.length).toBeGreaterThan(0);
-  });
-
-  it("every section has a label string", () => {
-    for (const section of SECTIONS) {
-      expect(typeof section.label).toBe("string");
-      expect(section.label.length).toBeGreaterThan(0);
-    }
-  });
-
-  it("every section has an items/pages array", () => {
-    for (const section of SECTIONS) {
-      expect(Array.isArray(section.pages)).toBe(true);
-    }
-  });
-});
 
 describe("findPage", () => {
   it("returns the resumen page for slug 'resumen'", () => {

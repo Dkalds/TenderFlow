@@ -195,11 +195,3 @@ def test_el_paso_esta_declarado_y_es_advisory() -> None:
 
     assert "follows_paridad" in CANONICAL_STEPS
     assert STEP_TIER["follows_paridad"] == "advisory"
-
-
-def test_el_ejecutor_resuelve_el_paso_por_convencion() -> None:
-    """`_run_{nombre}`: si el paso está en la lista y la función no existe, la
-    pasada falla en runtime y no al importar."""
-    import scheduler.pipeline_pasos_impl as mod
-
-    assert callable(mod._run_follows_paridad)

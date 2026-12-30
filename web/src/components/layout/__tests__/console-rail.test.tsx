@@ -241,9 +241,10 @@ describe("ConsoleRail", () => {
   it("nombra el rol de la organización en castellano", { timeout: 30_000 }, async () => {
     renderRail("/resumen");
     fireEvent.pointerDown(screen.getAllByRole("button", { name: "Menú de cuenta" })[0]);
-    expect(await screen.findByRole("combobox", { name: "Organización activa" }, DESCARGA)).toHaveTextContent(
-      "Acme · Administrador",
-    );
+    const selector = await screen.findByRole("combobox", { name: "Organización activa" }, DESCARGA);
+    expect(selector).toHaveTextContent("Acme · Administrador");
+    // El selector de Radix, no un `<select>` nativo. Elegir otra: `selector-organizacion.test.tsx`.
+    expect(selector.tagName).toBe("BUTTON");
   });
 
   it("la barra móvil no dibuja separador: el corte con el contenido es de la barra de ámbito", () => {
@@ -267,13 +268,5 @@ describe("ConsoleRail", () => {
     expect(initDensity).toHaveBeenCalled();
     // Un menú de cuenta por superficie: el de escritorio y el de la barra móvil.
     expect(screen.getAllByRole("button", { name: "Menú de cuenta" })).toHaveLength(2);
-  });
-
-  it("usa un selector Radix accesible para cambiar de organización", { timeout: 30_000 }, async () => {
-    renderRail("/resumen");
-    fireEvent.pointerDown(screen.getAllByRole("button", { name: "Menú de cuenta" })[0]);
-
-    const selector = await screen.findByRole("combobox", { name: "Organización activa" }, DESCARGA);
-    expect(selector.tagName).toBe("BUTTON");
   });
 });

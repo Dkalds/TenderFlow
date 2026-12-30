@@ -3,11 +3,9 @@ import { expect, type Locator, type Page } from "@playwright/test";
 /**
  * Deja seleccionada la fila del Radar cuyo título es *titulo* y la devuelve.
  *
- * Es el mismo gesto que `seleccionarFila` de `critical-workflows.spec.ts`, que
- * cuenta el porqué entero: las acciones de una fila inactiva son `inert` y, en
- * la tabla, `pointer-events-none`, así que «Abrir» o «Descartar» no están en
- * el árbol de accesibilidad hasta que la fila es la activa. Vive aparte porque
- * la usan dos recorridos y aquel spec no exporta la suya.
+ * Las acciones de una fila inactiva son `inert` y, en la tabla,
+ * `pointer-events-none`: «Abrir», «Seguir» o «Descartar» no están en el árbol
+ * de accesibilidad hasta que la fila es la activa.
  *
  * La fila se localiza por `[data-active]`, que en esta pantalla solo lo lleva
  * `radar-fila.tsx`: el título también está en el inspector de la derecha, y un

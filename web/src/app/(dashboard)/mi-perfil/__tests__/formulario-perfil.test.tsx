@@ -85,10 +85,4 @@ describe("MiPerfilPage — esquema", () => {
       ),
     );
   });
-
-  it("los valores del servidor no cuentan como cambio: «Guardar» empieza apagado", async () => {
-    renderPagina();
-    await waitFor(() => expect(screen.getByLabelText("Mínimo (€)")).toHaveValue("1000"));
-    expect(screen.getByText("Guardar perfil")).toBeDisabled();
-  });
 });

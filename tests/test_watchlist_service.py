@@ -9,65 +9,6 @@ from unittest.mock import patch
 _REPO_PATH = "services.watchlist._repo"
 
 
-# ── query_licitaciones_batch ──────────────────────────────────────────────────
-
-
-def test_query_licitaciones_batch_groups_by_entry():
-    """query_licitaciones_batch devuelve dict keyed por id de la entrada."""
-    from services.watchlist import query_licitaciones_batch
-
-    entries = [
-        {"id": 1, "cpv_prefix": "7221", "last_notified_at": "2026-01-01"},
-        {"id": 2, "cpv_prefix": "4800", "last_notified_at": "2026-01-01"},
-    ]
-    expected = {
-        1: [{"id_externo": "L1", "titulo": "Tit1", "cpv": "72210000"}],
-        2: [{"id_externo": "L2", "titulo": "Tit2", "cpv": "48000000"}],
-    }
-
-    with patch(_REPO_PATH) as mock_repo:
-        mock_repo.query_licitaciones_batch.return_value = expected
-        result = query_licitaciones_batch(entries, default_since="2026-01-01")
-
-    assert result[1][0]["id_externo"] == "L1"
-    assert result[2][0]["id_externo"] == "L2"
-    mock_repo.query_licitaciones_batch.assert_called_once_with(entries, "2026-01-01")
-
-
-def test_query_licitaciones_batch_empty_entries():
-    """query_licitaciones_batch con lista vacía devuelve dict vacío."""
-    from services.watchlist import query_licitaciones_batch
-
-    with patch(_REPO_PATH) as mock_repo:
-        mock_repo.query_licitaciones_batch.return_value = {}
-        result = query_licitaciones_batch([], default_since="2026-01-01")
-
-    assert result == {}
-
-
-# ── mark_digests_sent ─────────────────────────────────────────────────────────
-
-
-def test_mark_digests_sent_executes_update():
-    """mark_digests_sent delega al repo con los ids correctos."""
-    from services.watchlist import mark_digests_sent
-
-    with patch(_REPO_PATH) as mock_repo:
-        mark_digests_sent([1, 2, 3])
-
-    mock_repo.mark_digests_sent.assert_called_once_with([1, 2, 3])
-
-
-def test_mark_digests_sent_noop_for_empty_list():
-    """mark_digests_sent delega lista vacía al repo (repo maneja internamente)."""
-    from services.watchlist import mark_digests_sent
-
-    with patch(_REPO_PATH) as mock_repo:
-        mark_digests_sent([])
-
-    mock_repo.mark_digests_sent.assert_called_once_with([])
-
-
 # ── store_pending_digest ──────────────────────────────────────────────────────
 
 
@@ -96,11 +37,10 @@ def test_store_pending_digest_returns_true_on_success():
 
 
 def test_store_pending_digest_returns_false_on_exception():
-    """store_pending_digest devuelve False cuando el repo falla."""
+    """Con ese False el despachador reintenta el evento en vez de perder el resumen."""
     from services.watchlist import store_pending_digest
 
-    with patch(_REPO_PATH) as mock_repo:
-        mock_repo.store_pending_digest.return_value = False
+    with patch("db.repositories.watchlist.connect", side_effect=ConnectionError("sin base")):
         result = store_pending_digest("key", "email", 1, "lic", "daily", "2026-01-01")
 
     assert result is False

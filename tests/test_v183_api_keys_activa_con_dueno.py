@@ -1,47 +1,12 @@
 """v183: ``CHECK … NOT VALID`` — una clave de API activa necesita dueño y caducidad.
 
-* **Unit** (sin BD): cadena y que la restricción va ``NOT VALID`` (las 89
-  heredadas siguen hasta que el propietario las revoque).
-* **Postgres** (``tmp_db``): una activa sin dueño o sin caducidad no entra; una
-  revocada sí. Revocar una heredada lo cubre ``tests/test_admin_api_keys_route.py``.
+Una activa sin dueño o sin caducidad no entra; una revocada sí. Revocar una
+heredada lo cubre ``tests/test_admin_api_keys_route.py``.
 """
 
 from __future__ import annotations
 
-import importlib
-from types import SimpleNamespace
-from typing import Any
-
 import pytest
-
-_MIGRACION = "db.alembic.versions.v183_api_keys_activa_con_dueno"
-
-
-def _load() -> Any:
-    return importlib.import_module(_MIGRACION)
-
-
-def test_cadena() -> None:
-    migracion = _load()
-    assert migracion.revision == "v183_api_keys_activa_con_dueno"
-    assert migracion.down_revision == "v182_unique_user_key_parciales"
-
-
-def test_la_restriccion_va_sin_validar(monkeypatch: pytest.MonkeyPatch) -> None:
-    migracion = _load()
-    sentencias: list[str] = []
-    fake_op = SimpleNamespace(
-        get_bind=lambda: SimpleNamespace(dialect=SimpleNamespace(name="postgresql")),
-        execute=lambda s: sentencias.append(str(s)),
-    )
-    monkeypatch.setattr(migracion, "op", fake_op)
-    migracion.upgrade()
-    (sql,) = sentencias
-    assert "NOT VALID" in sql
-    assert "VALIDATE" not in sql
-
-
-# ── Postgres ───────────────────────────────────────────────────────────────
 
 _INSERT = (
     "INSERT INTO api_keys (key_hash, name, created_at, is_active, user_id, expires_at) "

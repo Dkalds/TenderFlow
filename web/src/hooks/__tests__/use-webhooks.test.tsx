@@ -2,8 +2,8 @@ import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { useCreateWebhook, usePingWebhook, useWebhookEventTypes } from "@/hooks/use-webhooks";
-import { callUrl, jsonResponse } from "./fetch-call";
+import { useCreateWebhook, usePingWebhook, useUpdateWebhook, useWebhookEventTypes } from "@/hooks/use-webhooks";
+import { callMethod, callUrl, jsonResponse } from "./fetch-call";
 
 const toastCalls: Array<[string, string]> = [];
 vi.mock("@/lib/toast", () => ({
@@ -62,6 +62,33 @@ describe("useWebhookEventTypes y mutaciones", () => {
     });
 
     expect(created?.secret).toBe("shhh");
+  });
+});
+
+describe("webhook de un equipo", () => {
+  // Sin `organization_id` la API lo busca en la organización personal: 404.
+  it("probarlo manda su organización", async () => {
+    const fetchMock = stub({ success: true, status_code: 200, attempts: 1 });
+    const { result } = renderHook(() => usePingWebhook(12), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync(5);
+    });
+
+    expect(callMethod(fetchMock.mock.calls[0])).toBe("POST");
+    expect(callUrl(fetchMock.mock.calls[0])).toBe("/api/v1/webhooks/5/ping?organization_id=12");
+  });
+
+  it("activarlo o desactivarlo manda su organización", async () => {
+    const fetchMock = stub({ id: 5 });
+    const { result } = renderHook(() => useUpdateWebhook(12), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({ id: 5, active: false });
+    });
+
+    expect(callMethod(fetchMock.mock.calls[0])).toBe("PATCH");
+    expect(callUrl(fetchMock.mock.calls[0])).toBe("/api/v1/webhooks/5?organization_id=12");
   });
 });
 

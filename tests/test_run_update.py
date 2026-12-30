@@ -71,24 +71,6 @@ def test_main_recent_ok_returns_0():
     assert code == 0
 
 
-def test_main_recent_with_failures_returns_1():
-    """Modo reciente con pipeline que falla devuelve 1 y notifica."""
-    with (
-        patch(
-            "scheduler.run_update.run_bulk_pipeline",
-            side_effect=RuntimeError("bulk failed for 1 month(s)"),
-        ),
-        patch("scheduler.run_update.notify") as mock_notify,
-        patch("sys.argv", ["run_update"]),
-    ):
-        from scheduler import run_update
-
-        code = run_update.main()
-
-    assert code == 1
-    mock_notify.assert_called_once()
-
-
 def test_main_fatal_exception_returns_1():
     """Excepción fatal en el pipeline devuelve 1 y notifica CRITICAL."""
     with (
@@ -104,6 +86,7 @@ def test_main_fatal_exception_returns_1():
         code = run_update.main()
 
     assert code == 1
+    mock_notify.assert_called_once()
     call_args = mock_notify.call_args
     from observability import AlertLevel
 

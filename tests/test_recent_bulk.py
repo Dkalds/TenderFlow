@@ -53,18 +53,6 @@ def test_run_delega_en_run_bulk_pipeline_con_tres_meses():
     assert "run_bulk_pipeline(3)" in called[0]
 
 
-def test_run_raises_if_update_recent_fails():
-    """Si la ingesta falla, run_bulk_pipeline lanza RuntimeError."""
-    from scheduler.jobs import recent_bulk
-
-    with patch(
-        "scheduler.pipeline_runs.run_bulk_pipeline",
-        side_effect=RuntimeError("bulk failed"),
-    ):
-        with pytest.raises(RuntimeError):
-            recent_bulk.run()
-
-
 def test_partial_failure_runs_post_ingestion_and_reports_degraded():
     """Un mes fallido no aborta la pipeline: corre post-ingesta y reporta degraded."""
     from scheduler.pipeline_runs import run_bulk_pipeline
@@ -148,16 +136,6 @@ def test_run_update_returns_1_on_degraded():
 
 
 class TestRunRecentBulk:
-    @patch(
-        "scheduler.pipeline_carriles._run_bulk_pipeline_connector", return_value={"status": "ok"}
-    )
-    def test_success(self, bucle: MagicMock) -> None:
-        from scheduler.jobs.recent_bulk import run
-
-        run()
-
-        bucle.assert_called_once_with(3)
-
     def test_failure(self) -> None:
         """Si fallan todos los meses, el fallo llega hasta el caller del job."""
         from scheduler.jobs.recent_bulk import run

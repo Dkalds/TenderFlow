@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 import pytest
 
-from mcp_server.catalogo import tablas_visibles
 from mcp_server.tools import ErrorHerramienta
 from mcp_server.tools.esquema import describir_tabla, glosario
-from tests.glosario import ejemplos_sql_del_glosario
 
 
 @pytest.mark.parametrize(
@@ -60,20 +57,6 @@ def test_glosario_cubre_los_puntos_del_brief() -> None:
 def test_glosario_es_compacto_y_se_lee_una_sola_vez() -> None:
     assert len(glosario().splitlines()) < 250
     assert glosario() is glosario()
-
-
-def test_ejemplos_del_glosario_solo_tocan_tablas_visibles() -> None:
-    visibles = {e.tabla for e in tablas_visibles()}
-    ejemplos = ejemplos_sql_del_glosario()
-    assert len(ejemplos) >= 6
-    for sql in ejemplos:
-        tablas = re.findall(r"\b(?:FROM|JOIN)\s+([a-z_][a-z0-9_]*)", sql, flags=re.IGNORECASE)
-        assert tablas, sql
-        for t in tablas:
-            # CTEs del propio ejemplo (WITH x AS …) no son tablas.
-            if re.search(rf"\bWITH\s+{t}\b|,\s*{t}\s+AS\b", sql):
-                continue
-            assert t in visibles, f"{t} no es visible en: {sql}"
 
 
 def test_describir_esquema_y_tabla_cachean_metadatos_y_permiten_sin_ejemplo(

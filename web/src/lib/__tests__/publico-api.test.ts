@@ -41,13 +41,23 @@ function llamadas(): number {
   return vi.mocked(globalThis.fetch).mock.calls.length;
 }
 
+/** Agota la espera del reintento, que si no serían 300 ms de reloj real por cada llamada fallida. */
+async function trasLaEspera<T>(peticion: Promise<T>): Promise<T> {
+  // El rechazo llega mientras avanza el reloj: sin esto contaría como no manejado.
+  peticion.catch(() => {});
+  await vi.advanceTimersByTimeAsync(300);
+  return peticion;
+}
+
 beforeEach(() => {
+  vi.useFakeTimers();
   process.env.API_BASE_URL = "http://backend:8080";
   delete process.env.NEXT_PHASE;
   vi.stubGlobal("fetch", vi.fn());
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   process.env = { ...ENTORNO_ORIGINAL };
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -120,7 +130,7 @@ describe("fallo transitorio: lanza en vez de fabricar un 404", () => {
   it("un error de transporte lanza, con estado nulo", async () => {
     vi.mocked(globalThis.fetch).mockRejectedValue(new Error("ECONNREFUSED"));
 
-    const error = await obtenerLicitacion("R1").catch((e: unknown) => e);
+    const error = await trasLaEspera(obtenerLicitacion("R1")).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(ErrorApiPublica);
     expect((error as ErrorApiPublica).estado).toBeNull();
@@ -129,7 +139,7 @@ describe("fallo transitorio: lanza en vez de fabricar un 404", () => {
   it("un 500 lanza y conserva el código", async () => {
     vi.mocked(globalThis.fetch).mockResolvedValue(respuestaCon(500));
 
-    const error = await obtenerLicitacion("R1").catch((e: unknown) => e);
+    const error = await trasLaEspera(obtenerLicitacion("R1")).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(ErrorApiPublica);
     expect((error as ErrorApiPublica).estado).toBe(500);
@@ -138,30 +148,30 @@ describe("fallo transitorio: lanza en vez de fabricar un 404", () => {
   it("un 503 —Render despertando— lanza igual", async () => {
     vi.mocked(globalThis.fetch).mockResolvedValue(respuestaCon(503));
 
-    await expect(obtenerHubs()).rejects.toBeInstanceOf(ErrorApiPublica);
+    await expect(trasLaEspera(obtenerHubs())).rejects.toBeInstanceOf(ErrorApiPublica);
   });
 
   it("un 429 lanza pese a ser 4xx: dice 'ahora no', no 'no existe'", async () => {
     vi.mocked(globalThis.fetch).mockResolvedValue(respuestaCon(429));
 
-    await expect(obtenerLicitacion("R1")).rejects.toBeInstanceOf(ErrorApiPublica);
+    await expect(trasLaEspera(obtenerLicitacion("R1"))).rejects.toBeInstanceOf(ErrorApiPublica);
   });
 
   it("un 200 con cuerpo ilegible es un proxy, no una lista vacía", async () => {
     vi.mocked(globalThis.fetch).mockResolvedValue(respuestaIlegible());
 
-    await expect(obtenerHubs()).rejects.toBeInstanceOf(ErrorApiPublica);
+    await expect(trasLaEspera(obtenerHubs())).rejects.toBeInstanceOf(ErrorApiPublica);
   });
 
   it("ninguna de las funciones públicas devuelve su reserva ante un fallo", async () => {
     vi.mocked(globalThis.fetch).mockRejectedValue(new Error("ECONNREFUSED"));
 
-    await expect(obtenerLicitacion("R1")).rejects.toBeInstanceOf(ErrorApiPublica);
-    await expect(listarLicitaciones({})).rejects.toBeInstanceOf(ErrorApiPublica);
-    await expect(obtenerHubs()).rejects.toBeInstanceOf(ErrorApiPublica);
-    await expect(obtenerResumenPublico()).rejects.toBeInstanceOf(ErrorApiPublica);
-    await expect(contarPublicables()).rejects.toBeInstanceOf(ErrorApiPublica);
-    await expect(entradasSitemap(0, 10)).rejects.toBeInstanceOf(ErrorApiPublica);
+    await expect(trasLaEspera(obtenerLicitacion("R1"))).rejects.toBeInstanceOf(ErrorApiPublica);
+    await expect(trasLaEspera(listarLicitaciones({}))).rejects.toBeInstanceOf(ErrorApiPublica);
+    await expect(trasLaEspera(obtenerHubs())).rejects.toBeInstanceOf(ErrorApiPublica);
+    await expect(trasLaEspera(obtenerResumenPublico())).rejects.toBeInstanceOf(ErrorApiPublica);
+    await expect(trasLaEspera(contarPublicables())).rejects.toBeInstanceOf(ErrorApiPublica);
+    await expect(trasLaEspera(entradasSitemap(0, 10))).rejects.toBeInstanceOf(ErrorApiPublica);
   });
 });
 
@@ -201,7 +211,12 @@ describe("reintento acotado", () => {
       .mockRejectedValueOnce(new Error("socket hang up"))
       .mockResolvedValue(respuestaOk({ ccaa: [{ slug: "galicia", total: 10 }], cpv: [] }));
 
-    await expect(obtenerHubs()).resolves.toEqual({
+    const hubs = obtenerHubs();
+    await vi.advanceTimersByTimeAsync(299);
+    expect(llamadas()).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(hubs).resolves.toEqual({
       ccaa: [{ slug: "galicia", total: 10 }],
       cpv: [],
     });
@@ -211,7 +226,7 @@ describe("reintento acotado", () => {
   it("no hay bucle: exactamente dos intentos y se rinde", async () => {
     vi.mocked(globalThis.fetch).mockResolvedValue(respuestaCon(502));
 
-    await expect(obtenerHubs()).rejects.toBeInstanceOf(ErrorApiPublica);
+    await expect(trasLaEspera(obtenerHubs())).rejects.toBeInstanceOf(ErrorApiPublica);
     expect(llamadas()).toBe(2);
   });
 });
@@ -228,8 +243,8 @@ describe("degradación solo en el build deliberadamente sin backend", () => {
     const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.mocked(globalThis.fetch).mockRejectedValue(new Error("ECONNREFUSED"));
 
-    await expect(obtenerHubs()).resolves.toEqual({ ccaa: [], cpv: [], organo: [] });
-    await expect(contarPublicables()).resolves.toBe(0);
+    await expect(trasLaEspera(obtenerHubs())).resolves.toEqual({ ccaa: [], cpv: [], organo: [] });
+    await expect(trasLaEspera(contarPublicables())).resolves.toBe(0);
     expect(aviso).toHaveBeenCalled();
   });
 
@@ -237,14 +252,14 @@ describe("degradación solo en el build deliberadamente sin backend", () => {
     process.env.NEXT_PHASE = "phase-production-build";
     vi.mocked(globalThis.fetch).mockRejectedValue(new Error("ECONNREFUSED"));
 
-    await expect(contarPublicables()).rejects.toBeInstanceOf(ErrorApiPublica);
+    await expect(trasLaEspera(contarPublicables())).rejects.toBeInstanceOf(ErrorApiPublica);
   });
 
   it("fuera del build, la falta de API_BASE_URL no exime de lanzar", async () => {
     delete process.env.API_BASE_URL;
     vi.mocked(globalThis.fetch).mockRejectedValue(new Error("ECONNREFUSED"));
 
-    await expect(contarPublicables()).rejects.toBeInstanceOf(ErrorApiPublica);
+    await expect(trasLaEspera(contarPublicables())).rejects.toBeInstanceOf(ErrorApiPublica);
   });
 });
 

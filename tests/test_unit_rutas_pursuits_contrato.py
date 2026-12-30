@@ -26,6 +26,16 @@ from typing import Any, ClassVar
 import pytest
 from fastapi.testclient import TestClient
 
+from services.cartera import CarteraNoEncontradaError
+from services.organizations import (
+    OrganizationAccessError,
+    OrganizationLifecycleError,
+    OrganizationMemberNotFoundError,
+    OrganizationPermissionError,
+)
+from services.pursuit_tasks import PursuitTaskNotFoundError
+from services.pursuits import PursuitNotFoundError
+
 _TAREA = {
     "id": 1,
     "pursuit_id": 3,
@@ -84,57 +94,218 @@ def client() -> Iterator[TestClient]:
         app.dependency_overrides.clear()
 
 
-def _falla_con(monkeypatch: pytest.MonkeyPatch, destino: Any, nombre: str, exc: Exception) -> None:
-    def _boom(*a: object, **k: object) -> Any:
+_ORG = "/api/v1/organizations/1"
+_TAREAS = "/api/v1/pursuits/3/tasks"
+_CARTERA = "/api/v1/pursuits/cartera"
+_NUEVO_OWNER = {"nuevo_owner_user_id": 9}
+_CRITERIO = {"criterio": "encaje", "puntuacion": 4}
+
+
+def _caso(
+    nombre: str,
+    peticion: str,
+    cuerpo: dict[str, Any] | None,
+    funcion: str,
+    exc: Exception,
+    codigo: int,
+) -> Any:
+    return pytest.param(peticion, cuerpo, funcion, exc, codigo, id=nombre)
+
+
+@pytest.mark.parametrize(
+    ("peticion", "cuerpo", "funcion", "exc", "codigo"),
+    [
+        _caso(
+            "traspasar-sin-ser-owner",
+            f"POST {_ORG}/transfer-ownership",
+            _NUEVO_OWNER,
+            "api.routes.organizations.transferir_propiedad",
+            OrganizationPermissionError("no sos owner"),
+            403,
+        ),
+        # No es un cuerpo mal formado (400): es un recurso que no está.
+        _caso(
+            "traspasar-a-quien-no-es-miembro",
+            f"POST {_ORG}/transfer-ownership",
+            _NUEVO_OWNER,
+            "api.routes.organizations.transferir_propiedad",
+            OrganizationMemberNotFoundError("invitalo primero"),
+            404,
+        ),
+        # Conflicto con el estado del recurso, no falta de permiso.
+        _caso(
+            "traspasar-la-personal",
+            f"POST {_ORG}/transfer-ownership",
+            _NUEVO_OWNER,
+            "api.routes.organizations.transferir_propiedad",
+            OrganizationLifecycleError("es la personal"),
+            409,
+        ),
+        _caso(
+            "salir-sin-ser-miembro",
+            f"POST {_ORG}/leave",
+            None,
+            "api.routes.organizations.salir_de_organizacion",
+            OrganizationMemberNotFoundError("no sos"),
+            404,
+        ),
+        # 403 diría «no podés»; 409 dice «no en este estado», que es lo cierto:
+        # traspasando primero, sí puede.
+        _caso(
+            "salir-siendo-el-owner",
+            f"POST {_ORG}/leave",
+            None,
+            "api.routes.organizations.salir_de_organizacion",
+            OrganizationLifecycleError("sos el owner"),
+            409,
+        ),
+        _caso(
+            "preview-de-borrado-sin-ser-owner",
+            f"GET {_ORG}/deletion-preview",
+            None,
+            "api.routes.organizations.resumen_de_borrado",
+            OrganizationPermissionError("no sos owner"),
+            403,
+        ),
+        _caso(
+            "borrar-con-confirmacion-incorrecta",
+            f"POST {_ORG}/delete",
+            {"confirmacion": "si"},
+            "api.routes.organizations.borrar_organizacion",
+            OrganizationLifecycleError("escribí BORRAR"),
+            409,
+        ),
+        _caso(
+            "borrar-una-organizacion-inexistente",
+            f"POST {_ORG}/delete",
+            {"confirmacion": "BORRAR"},
+            "api.routes.organizations.borrar_organizacion",
+            OrganizationMemberNotFoundError("no existe"),
+            404,
+        ),
+        _caso(
+            "tareas-de-una-oportunidad-ajena",
+            f"GET {_TAREAS}",
+            None,
+            "services.pursuit_tasks.list_tasks",
+            PursuitNotFoundError("no existe"),
+            404,
+        ),
+        _caso(
+            "tareas-sin-acceso-a-la-organizacion",
+            f"GET {_TAREAS}",
+            None,
+            "services.pursuit_tasks.list_tasks",
+            OrganizationAccessError("no sos miembro"),
+            403,
+        ),
+        _caso(
+            "un-viewer-no-crea-tareas",
+            f"POST {_TAREAS}",
+            {"titulo": "Revisar"},
+            "services.pursuit_tasks.create_task",
+            OrganizationPermissionError("solo lectura"),
+            403,
+        ),
+        # Entidad no procesable y no 400: sintaxis correcta, valor fuera del vocabulario.
+        _caso(
+            "tarea-con-estado-invalido",
+            f"PATCH {_TAREAS}/1",
+            {"estado": "terminada"},
+            "services.pursuit_tasks.update_task",
+            ValueError("estado inválido: terminada"),
+            422,
+        ),
+        _caso(
+            "editar-una-tarea-que-no-existe",
+            f"PATCH {_TAREAS}/1",
+            {"titulo": "Otro"},
+            "services.pursuit_tasks.update_task",
+            PursuitTaskNotFoundError("no encontrada"),
+            404,
+        ),
+        _caso(
+            "borrar-una-tarea-que-no-esta",
+            f"DELETE {_TAREAS}/1",
+            None,
+            "services.pursuit_tasks.delete_task",
+            PursuitTaskNotFoundError("no encontrada"),
+            404,
+        ),
+        _caso(
+            "un-miembro-raso-no-mueve-los-pesos",
+            "PUT /api/v1/organizations/go-no-go/weights",
+            {"pesos": {"encaje": 3.0}},
+            "services.go_no_go_puntuacion.set_weights",
+            OrganizationPermissionError("solo owner"),
+            403,
+        ),
+        _caso(
+            "puntuar-una-oportunidad-ajena",
+            "PUT /api/v1/pursuits/3/go-no-go",
+            _CRITERIO,
+            "services.go_no_go_puntuacion.set_score",
+            PursuitNotFoundError("no existe"),
+            404,
+        ),
+        _caso(
+            "puntuar-un-criterio-desconocido",
+            "PUT /api/v1/pursuits/3/go-no-go",
+            {"criterio": "suerte", "puntuacion": 4},
+            "services.go_no_go_puntuacion.set_score",
+            ValueError("criterio desconocido"),
+            422,
+        ),
+        _caso(
+            "resumen-de-cartera-de-una-organizacion-ajena",
+            f"GET {_CARTERA}/resumen?organization_id=9",
+            None,
+            "api.routes.pursuits.resumen_de_usuario",
+            OrganizationAccessError("no perteneces"),
+            403,
+        ),
+        # Ajeno o inexistente dan lo mismo: la entrada de otro no se confirma.
+        _caso(
+            "eventos-de-un-contrato-fuera-de-la-cartera",
+            f"GET {_CARTERA}/3/eventos",
+            None,
+            "api.routes.pursuits.eventos_de_contrato",
+            CarteraNoEncontradaError("no encontrado"),
+            404,
+        ),
+        # 403 y 404 no son intercambiables: uno dice «no sos de esa organización»
+        # y el otro, «ese contrato no está en la tuya».
+        _caso(
+            "eventos-de-una-organizacion-ajena",
+            f"GET {_CARTERA}/3/eventos?organization_id=9",
+            None,
+            "api.routes.pursuits.eventos_de_contrato",
+            OrganizationAccessError("no perteneces"),
+            403,
+        ),
+    ],
+)
+def test_cada_fallo_del_servicio_sale_con_su_codigo(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    peticion: str,
+    cuerpo: dict[str, Any] | None,
+    funcion: str,
+    exc: Exception,
+    codigo: int,
+) -> None:
+    def _falla(*a: object, **k: object) -> None:
         raise exc
 
-    monkeypatch.setattr(destino, nombre, _boom)
+    monkeypatch.setattr(funcion, _falla)
+    metodo, ruta = peticion.split(" ")
+
+    assert client.request(metodo, ruta, json=cuerpo).status_code == codigo
 
 
 class TestTraspasoDePropiedad:
     RUTA = "/api/v1/organizations/1/transfer-ownership"
     CUERPO: ClassVar[dict[str, Any]] = {"nuevo_owner_user_id": 9}
-
-    def test_quien_no_es_owner_recibe_403(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import api.routes.organizations as rutas
-        from services.organizations import OrganizationPermissionError
-
-        _falla_con(
-            monkeypatch, rutas, "transferir_propiedad", OrganizationPermissionError("no sos owner")
-        )
-
-        assert client.post(self.RUTA, json=self.CUERPO).status_code == 403
-
-    def test_un_destinatario_que_no_es_miembro_es_404_y_no_400(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """No es un cuerpo mal formado: es un recurso que no está."""
-        import api.routes.organizations as rutas
-        from services.organizations import OrganizationMemberNotFoundError
-
-        _falla_con(
-            monkeypatch,
-            rutas,
-            "transferir_propiedad",
-            OrganizationMemberNotFoundError("invitalo primero"),
-        )
-
-        assert client.post(self.RUTA, json=self.CUERPO).status_code == 404
-
-    def test_la_organizacion_personal_es_409(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Conflicto con el estado del recurso, no falta de permiso."""
-        import api.routes.organizations as rutas
-        from services.organizations import OrganizationLifecycleError
-
-        _falla_con(
-            monkeypatch, rutas, "transferir_propiedad", OrganizationLifecycleError("es la personal")
-        )
-
-        assert client.post(self.RUTA, json=self.CUERPO).status_code == 409
 
     def test_el_traspaso_bueno_responde_ok(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -151,32 +322,6 @@ class TestTraspasoDePropiedad:
 class TestSalida:
     RUTA = "/api/v1/organizations/1/leave"
 
-    def test_quien_no_es_miembro_es_404(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import api.routes.organizations as rutas
-        from services.organizations import OrganizationMemberNotFoundError
-
-        _falla_con(
-            monkeypatch, rutas, "salir_de_organizacion", OrganizationMemberNotFoundError("no sos")
-        )
-
-        assert client.post(self.RUTA).status_code == 404
-
-    def test_el_owner_que_intenta_irse_es_409(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """403 diría «no podés»; 409 dice «no en este estado», que es lo cierto:
-        traspasando primero, sí puede."""
-        import api.routes.organizations as rutas
-        from services.organizations import OrganizationLifecycleError
-
-        _falla_con(
-            monkeypatch, rutas, "salir_de_organizacion", OrganizationLifecycleError("sos el owner")
-        )
-
-        assert client.post(self.RUTA).status_code == 409
-
     def test_la_salida_buena_responde_ok(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -190,18 +335,6 @@ class TestSalida:
 class TestBorrado:
     PREVIEW = "/api/v1/organizations/1/deletion-preview"
     BORRAR = "/api/v1/organizations/1/delete"
-
-    def test_el_preview_solo_lo_ve_el_owner(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import api.routes.organizations as rutas
-        from services.organizations import OrganizationPermissionError
-
-        _falla_con(
-            monkeypatch, rutas, "resumen_de_borrado", OrganizationPermissionError("no sos owner")
-        )
-
-        assert client.get(self.PREVIEW).status_code == 403
 
     def test_el_preview_cuenta_lo_que_se_va_a_perder(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -229,30 +362,6 @@ class TestBorrado:
             "adjuntos": 12,
             "documentos": 5,
         }
-
-    def test_una_confirmacion_incorrecta_es_409(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import api.routes.organizations as rutas
-        from services.organizations import OrganizationLifecycleError
-
-        _falla_con(
-            monkeypatch, rutas, "borrar_organizacion", OrganizationLifecycleError("escribí BORRAR")
-        )
-
-        assert client.post(self.BORRAR, json={"confirmacion": "si"}).status_code == 409
-
-    def test_una_organizacion_inexistente_es_404(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import api.routes.organizations as rutas
-        from services.organizations import OrganizationMemberNotFoundError
-
-        _falla_con(
-            monkeypatch, rutas, "borrar_organizacion", OrganizationMemberNotFoundError("no existe")
-        )
-
-        assert client.post(self.BORRAR, json={"confirmacion": "BORRAR"}).status_code == 404
 
     def test_el_borrado_devuelve_el_recuento_de_lo_borrado(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -312,26 +421,6 @@ class TestRutasDeTareas:
         assert respuesta.status_code == 200
         assert respuesta.json()[0]["titulo"] == "Revisar el pliego técnico"
 
-    def test_una_oportunidad_ajena_es_404(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import services.pursuit_tasks as svc
-        from services.pursuits import PursuitNotFoundError
-
-        _falla_con(monkeypatch, svc, "list_tasks", PursuitNotFoundError("no existe"))
-
-        assert client.get(self.LISTA).status_code == 404
-
-    def test_sin_acceso_a_la_organizacion_es_403(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import services.pursuit_tasks as svc
-        from services.organizations import OrganizationAccessError
-
-        _falla_con(monkeypatch, svc, "list_tasks", OrganizationAccessError("no sos miembro"))
-
-        assert client.get(self.LISTA).status_code == 403
-
     def test_crear_devuelve_201(self, client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
         import services.pursuit_tasks as svc
 
@@ -339,40 +428,9 @@ class TestRutasDeTareas:
 
         assert client.post(self.LISTA, json={"titulo": "Revisar"}).status_code == 201
 
-    def test_un_viewer_no_crea_y_recibe_403(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import services.pursuit_tasks as svc
-        from services.organizations import OrganizationPermissionError
-
-        _falla_con(monkeypatch, svc, "create_task", OrganizationPermissionError("solo lectura"))
-
-        assert client.post(self.LISTA, json={"titulo": "Revisar"}).status_code == 403
-
     def test_un_titulo_vacio_lo_rechaza_el_contrato(self, client: TestClient) -> None:
         """No llega al servicio: lo para el DTO."""
         assert client.post(self.LISTA, json={"titulo": ""}).status_code == 422
-
-    def test_un_estado_invalido_es_422_y_no_400(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """El servicio lanza `ValueError` y la ruta lo traduce a entidad no
-        procesable, que es lo que es: sintaxis correcta, valor fuera del
-        vocabulario."""
-        import services.pursuit_tasks as svc
-
-        _falla_con(monkeypatch, svc, "update_task", ValueError("estado inválido: terminada"))
-
-        assert client.patch(self.UNA, json={"estado": "terminada"}).status_code == 422
-
-    def test_una_tarea_que_no_existe_es_404(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import services.pursuit_tasks as svc
-
-        _falla_con(monkeypatch, svc, "update_task", svc.PursuitTaskNotFoundError("no encontrada"))
-
-        assert client.patch(self.UNA, json={"titulo": "Otro"}).status_code == 404
 
     def test_actualizar_devuelve_la_tarea(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -394,15 +452,6 @@ class TestRutasDeTareas:
         assert respuesta.status_code == 204
         assert respuesta.content == b""
 
-    def test_borrar_lo_que_no_esta_es_404(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import services.pursuit_tasks as svc
-
-        _falla_con(monkeypatch, svc, "delete_task", svc.PursuitTaskNotFoundError("no encontrada"))
-
-        assert client.delete(self.UNA).status_code == 404
-
 
 class TestRutasDeGoNoGo:
     PESOS = "/api/v1/organizations/go-no-go/weights"
@@ -420,16 +469,6 @@ class TestRutasDeGoNoGo:
         )
 
         assert len(client.get(self.PESOS).json()["criterios"]) == 5
-
-    def test_un_miembro_raso_no_mueve_los_pesos(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import services.go_no_go_puntuacion as svc
-        from services.organizations import OrganizationPermissionError
-
-        _falla_con(monkeypatch, svc, "set_weights", OrganizationPermissionError("solo owner"))
-
-        assert client.put(self.PESOS, json={"pesos": {"encaje": 3.0}}).status_code == 403
 
     def test_los_pesos_se_guardan_y_se_devuelven(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -457,30 +496,9 @@ class TestRutasDeGoNoGo:
         assert cuerpo["discrepa"] is True
         assert cuerpo["recomendacion"] == "go"
 
-    def test_puntuar_una_oportunidad_ajena_es_404(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import services.go_no_go_puntuacion as svc
-        from services.pursuits import PursuitNotFoundError
-
-        _falla_con(monkeypatch, svc, "set_score", PursuitNotFoundError("no existe"))
-
-        respuesta = client.put(self.PUNTUACION, json={"criterio": "encaje", "puntuacion": 4})
-        assert respuesta.status_code == 404
-
     def test_una_puntuacion_fuera_de_rango_la_para_el_contrato(self, client: TestClient) -> None:
         """1..5: no llega al servicio."""
         respuesta = client.put(self.PUNTUACION, json={"criterio": "encaje", "puntuacion": 9})
-        assert respuesta.status_code == 422
-
-    def test_un_criterio_desconocido_es_422(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import services.go_no_go_puntuacion as svc
-
-        _falla_con(monkeypatch, svc, "set_score", ValueError("criterio desconocido"))
-
-        respuesta = client.put(self.PUNTUACION, json={"criterio": "suerte", "puntuacion": 4})
         assert respuesta.status_code == 422
 
     def test_puntuar_devuelve_la_ficha_recalculada(
@@ -496,13 +514,10 @@ class TestRutasDeGoNoGo:
 
 
 class TestRutasDeCartera:
-    """Los dos agregados de la cartera: su ámbito y su 404.
+    """Los dos agregados de la cartera cuando van bien; sus 403 y 404 están en la tabla.
 
-    Son envoltorios finos —resuelven el usuario, llaman al servicio y traducen
-    su excepción—, así que lo que aporta la ruta se ejercita entero sin base:
-    que el 403 de membresía y el 404 de contrato ajeno salgan con el código que
-    el frontend distingue, y que `/cartera/resumen` no lo capture la ruta con
-    `{cartera_id}` que vive dos líneas más abajo.
+    Que `/cartera/resumen` responda sus totales prueba además que no lo captura
+    una ruta con parámetro registrada antes: daría 422.
     """
 
     RESUMEN = "/api/v1/pursuits/cartera/resumen"
@@ -532,36 +547,6 @@ class TestRutasDeCartera:
         assert respuesta.status_code == 200, respuesta.text
         assert respuesta.json() == self._RESUMEN
 
-    def test_el_resumen_no_lo_captura_la_ruta_de_eventos(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """`resumen` es un segmento literal, no un `cartera_id` mal tipado.
-
-        Si el orden de registro cambiara y `{cartera_id}` se declarara antes,
-        esto saldría 422 («resumen no es un entero») en vez de los totales.
-        """
-        import api.routes.pursuits as rutas
-        from services.cartera import CarteraResumen
-
-        monkeypatch.setattr(
-            rutas, "resumen_de_usuario", lambda *a, **k: CarteraResumen(**self._RESUMEN)
-        )
-        _falla_con(monkeypatch, rutas, "eventos_de_contrato", AssertionError("ruta equivocada"))
-
-        assert client.get(self.RESUMEN).status_code == 200
-
-    def test_el_resumen_de_una_organizacion_ajena_es_403(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        import api.routes.pursuits as rutas
-        from services.organizations import OrganizationAccessError
-
-        _falla_con(
-            monkeypatch, rutas, "resumen_de_usuario", OrganizationAccessError("no perteneces")
-        )
-
-        assert client.get(self.RESUMEN, params={"organization_id": 9}).status_code == 403
-
     def test_los_eventos_salen_en_el_orden_en_que_llegan(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -588,30 +573,3 @@ class TestRutasDeCartera:
         assert [e["fecha"] for e in cuerpo] == ["2025-06-01", "2026-09-15"]
         assert cuerpo[0]["importe_delta_eur"] is None
         assert cuerpo[1]["importe_delta_eur"] == 25_000.0
-
-    def test_un_contrato_que_no_esta_en_la_cartera_es_404(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Ajeno o inexistente dan lo mismo: la entrada de otro no se confirma."""
-        import api.routes.pursuits as rutas
-        from services.cartera import CarteraNoEncontradaError
-
-        _falla_con(
-            monkeypatch, rutas, "eventos_de_contrato", CarteraNoEncontradaError("no encontrado")
-        )
-
-        assert client.get(self.EVENTOS).status_code == 404
-
-    def test_los_eventos_de_una_organizacion_ajena_son_403(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """403 y 404 no son intercambiables: uno dice «no sos de esa
-        organización» y el otro, «ese contrato no está en la tuya»."""
-        import api.routes.pursuits as rutas
-        from services.organizations import OrganizationAccessError
-
-        _falla_con(
-            monkeypatch, rutas, "eventos_de_contrato", OrganizationAccessError("no perteneces")
-        )
-
-        assert client.get(self.EVENTOS, params={"organization_id": 9}).status_code == 403
