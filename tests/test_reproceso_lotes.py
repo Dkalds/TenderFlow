@@ -181,7 +181,7 @@ def test_una_fila_que_no_casa_se_queda_como_estaba(multilote: None) -> None:
 
 
 def test_reprocesar_lee_el_mes_y_asigna(multilote: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(reproceso_lotes, "_entries_del_mes", lambda year, month: iter([_entry()]))
+    monkeypatch.setattr(reproceso_lotes, "entries_del_mes", lambda year, month: iter([_entry()]))
 
     contado = reprocesar("2026-06", "2026-06", aplicar=False)
     assert (contado.asignaciones, contado.filas_actualizadas) == (2, 0)
