@@ -387,7 +387,7 @@ Los códigos sueltos de los comentarios (`S2.1`, `D16`) están en
 | **DLQ** | Dead Letter Queue — registros que el upsert no pudo procesar. Se reintentan y se cierran solos: [dlq-replay.md](runbooks/dlq-replay.md). |
 | **KPI precompute** | Job batch que pre-calcula métricas para el dashboard (evita queries pesadas en runtime). Ver `scheduler/kpi_precompute.py`. |
 | **Watchlist** | Suscripción de usuario a criterios (CPV, keyword, CCAA, importe mínimo) → email automático. |
-| **pgvector** | Índice vectorial para similitud semántica entre licitaciones y para el retrieval de pliegos (`documento_chunks`). Sustituyó a FAISS, retirado el 2026-07-04: el motor de búsqueda es Postgres y solo Postgres (`tsvector`, `pg_trgm`, pgvector). |
+| **pgvector** | Índice vectorial para similitud semántica entre licitaciones y para el retrieval de pliegos (`documento_vectores`, solo los que están en juego). Sustituyó a FAISS, retirado el 2026-07-04: el motor de búsqueda es Postgres y solo Postgres (`tsvector`, `pg_trgm`, pgvector). |
 | **FTS** | Full-text search con `tsvector`/`ts_rank_cd` de Postgres, usado por `services/investigador/` (el nombre `fts5_*` sobrevive en algunas firmas por compatibilidad de contrato). La búsqueda del Investigador y el contexto general de `/ask` entran por `services/investigador/busqueda.py`: interpreta los filtros de la frase (`consulta.py`) y busca en anuncios y en pasajes de pliego (`db/repositories/investigador.py`). |
 | **Concept drift** | Cambio en la distribución de los datos (PSI) y reentrenamiento por feedback — `scheduler/concept_drift.py`. |
 | **ETag** | Header HTTP para cache de exports PDF (ver [ADR-006](adr/ADR-006-etag-pdf-export-ratelimit-redis.md)). |

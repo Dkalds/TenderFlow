@@ -76,7 +76,7 @@ def fusion_weights(alpha: float | None) -> tuple[float, float]:
 
 
 def document_embeddings_available() -> bool:
-    """True si ``documento_chunks`` tiene al menos un embedding que fusionar.
+    """True si ``documento_vectores`` tiene al menos un embedding que fusionar.
 
     Es lo que separa una fusión RRF real de una fusión con una sola lista:
     sin chunks embebidos, ``hybrid_search_docs`` devuelve exactamente el orden
@@ -84,7 +84,7 @@ def document_embeddings_available() -> bool:
     la etiqueta de la fuente que sirven, en vez de declararla por
     configuración.
 
-    Fail-closed: si la tabla no existe (BD anterior a v56), pgvector no está o
+    Fail-closed: si la tabla no existe (BD anterior a v236), pgvector no está o
     la conexión falla, la respuesta es «no hay embeddings» — la degradación a
     FTS es la correcta en los tres casos.
     """
@@ -92,9 +92,7 @@ def document_embeddings_available() -> bool:
 
     try:
         with connect_read() as conn:
-            row = conn.execute(
-                "SELECT 1 FROM documento_chunks WHERE embedding IS NOT NULL LIMIT 1"
-            ).fetchone()
+            row = conn.execute("SELECT 1 FROM documento_vectores LIMIT 1").fetchone()
             return row is not None
     except Exception:
         log.debug("document_embeddings_available_failed", exc_info=True)
@@ -121,8 +119,11 @@ def hybrid_search_docs(
     alpha: float | None = None,
     conn: _PgConnAdapter | None = None,
 ) -> list[dict[str, Any]]:
-    """Retrieval híbrido: FTS (tsvector) + similitud vectorial (``documento_chunks``),
+    """Retrieval híbrido: FTS (tsvector) + similitud vectorial (``documento_vectores``),
     fusionados con Reciprocal Rank Fusion en una sola query (un round-trip).
+
+    El lado vectorial solo cubre los pliegos en juego (plazo abierto,
+    oportunidad o favorito); los demás se encuentran por texto.
 
     Devuelve licitaciones ordenadas por ``rrf_score`` desc, cada una con
     una clave ``chunks`` (lista de ``{chunk_id, chunk_index, texto}``,
@@ -134,7 +135,7 @@ def hybrid_search_docs(
     tras la fusión. ``alpha`` pondera las dos listas (ver
     ``fusion_weights``): ``None`` es la fusión sin ponderar que consume el
     RAG y que este parámetro no altera. Solo Postgres — requiere
-    ``search_vector`` (v50) y ``documento_chunks``/pgvector (v56).
+    ``search_vector`` (v50) y ``documento_vectores``/pgvector (v236).
 
     Fail-open: cualquier error de la consulta (extensión ausente, tabla vacía)
     devuelve lista vacía. Lo que sí puede escapar es un fallo al **abrir** la
@@ -197,11 +198,12 @@ def hybrid_search_docs(
     # aplica después y el índice sigue buscando hasta llenar `candidate_k` o
     # llegar a `db.connection.HNSW_MAX_SCAN_TUPLES`: un ámbito muy estrecho
     # puede dejar menos fragmentos, nunca uno de fuera.
-    # Los fragmentos sin vector todavía van fuera: ordenan los últimos, pero
-    # con un ámbito estrecho entrarían en el LIMIT sin parecerse a nada.
     vec_ambito = (
-        "\n            JOIN licitaciones l ON l.id_externo = d.licitacion_id" if ambito else ""
-    ) + f"\n            WHERE {' AND '.join(['dc.embedding IS NOT NULL', *ambito])}"
+        "\n            JOIN licitaciones l ON l.id_externo = d.licitacion_id"
+        f"\n            WHERE {' AND '.join(ambito)}"
+        if ambito
+        else ""
+    )
     qvec = pg_vector_literal(query_embedding)
 
     sql = f"""
@@ -217,10 +219,12 @@ def hybrid_search_docs(
         vec_ranked AS (
             SELECT d.licitacion_id, dc.id AS chunk_id, dc.chunk_index,
                    dc.texto AS chunk_texto,
-                   {w_col}ROW_NUMBER() OVER (ORDER BY dc.embedding <=> %s::vector) AS rnk
-            FROM documento_chunks dc
-            JOIN documentos d ON d.id = dc.documento_id AND d.retirado_at IS NULL{vec_ambito}
-            ORDER BY dc.embedding <=> %s::vector
+                   {w_col}ROW_NUMBER() OVER (ORDER BY v.embedding <=> %s::halfvec) AS rnk
+            FROM documento_vectores v
+            JOIN documento_chunks dc
+              ON dc.documento_id = v.documento_id AND dc.chunk_index = v.chunk_index
+            JOIN documentos d ON d.id = v.documento_id AND d.retirado_at IS NULL{vec_ambito}
+            ORDER BY v.embedding <=> %s::halfvec
             LIMIT %s
         ),
         fused AS (

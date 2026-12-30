@@ -63,8 +63,9 @@ def _chunks(documento_id: int) -> tuple[int, int]:
     """Cuántos trozos tiene el documento y cuántos llevan ya vector."""
     with connect() as c:
         fila = c.execute(
-            "SELECT COUNT(*), COUNT(embedding) FROM documento_chunks WHERE documento_id = %s",
-            (documento_id,),
+            "SELECT (SELECT COUNT(*) FROM documento_chunks WHERE documento_id = %s), "
+            "(SELECT COUNT(*) FROM documento_vectores WHERE documento_id = %s)",
+            (documento_id, documento_id),
         ).fetchone()
     return fila[0], fila[1]
 
@@ -185,6 +186,57 @@ class TestRunEmbedPhase:
 
         assert _run_embed_phase() == self.NADA
         encode.assert_called_once()
+
+    def test_solo_lo_que_esta_en_juego_tiene_vector(self, repo, encode):
+        """Cerrado el plazo, el vector se va y el texto se queda; una oportunidad
+        abierta lo conserva, que su asistente sigue buscando por significado."""
+        docs = {exp: _extraido(repo, exp) for exp in ("ABIERTA", "CERRADA", "MIA", "RETIRADO")}
+        _run_chunk_phase()
+        _run_embed_phase()
+        assert all(con_vector for _, con_vector in map(_chunks, docs.values()))
+        with connect() as c:
+            c.execute(
+                "UPDATE licitaciones SET fecha_limite_ts = now() - interval '1 day' "
+                "WHERE id_externo IN ('CERRADA', 'MIA')"
+            )
+            c.execute(
+                "INSERT INTO watchlist_items (user_key, id_externo, created_at) "
+                "VALUES ('ana@example.com', 'MIA', CURRENT_TIMESTAMP)"
+            )
+            # Rectificado en origen con el plazo todavía abierto.
+            c.execute(
+                "UPDATE documentos SET retirado_at = now() WHERE id = %s", (docs["RETIRADO"],)
+            )
+        encode.reset_mock()
+
+        assert _run_embed_phase() == self.NADA
+
+        encode.assert_not_called()
+        conservan = {exp for exp, doc_id in docs.items() if _chunks(doc_id)[1]}
+        assert conservan == {"ABIERTA", "MIA"}
+        assert all(troceado for troceado, _ in map(_chunks, docs.values()))
+
+    def test_cambiar_de_version_recalcula_sin_duplicar(self, repo, encode, monkeypatch):
+        documento_id = _extraido(repo, "EXP-V")
+        _run_chunk_phase()
+        _run_embed_phase()
+        monkeypatch.setattr(settings, "EMBEDDING_VERSION", "v-nueva")
+
+        assert _run_embed_phase()["reembebidos"] == 1
+
+        n, con_vector = _chunks(documento_id)
+        assert repo.chunks_por_version() == [{"version": "v-nueva", "n": n}]
+        assert con_vector == n
+
+    def test_si_no_se_pueden_retirar_vectores_la_fase_sigue(self, repo, encode, monkeypatch):
+        _extraido(repo, "EXP-RV")
+        _run_chunk_phase()
+        monkeypatch.setattr(
+            DocumentosRepository,
+            "retirar_vectores_fuera_de_juego",
+            MagicMock(side_effect=RuntimeError("consulta caída")),
+        )
+        assert _run_embed_phase()["documentos_procesados"] == 1
 
     def test_un_documento_que_falla_no_corta_el_lote(self, repo, encode):
         for licitacion_id in ("EXP-E4", "EXP-E5"):

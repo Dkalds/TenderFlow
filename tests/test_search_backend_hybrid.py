@@ -68,6 +68,7 @@ def test_orden_de_los_parametros(kwargs: dict[str, Any], params: list[Any]) -> N
 def test_alpha_pondera_la_fusion_y_el_rag_no_lo_nota() -> None:
     """Sin ``alpha`` (la consulta de ``/ask``) no hay ni columna de peso ni filtro."""
     sin_alpha, _ = _consulta()
+    assert "<=> %s::halfvec" in sin_alpha  # el tipo del índice: con otro no lo usaría
     assert "SUM(1.0 / (%s + rnk))" in sin_alpha
     assert "AS w" not in sin_alpha
     assert "WHERE f.rrf_score > 0" not in sin_alpha

@@ -81,7 +81,6 @@ def pliego(expedientes: None, monkeypatch: pytest.MonkeyPatch) -> None:
             "Solvencia económica: volumen anual de negocios",
             "penalidades " * 400,
         ],
-        [[0.1] * 384, [0.2] * 384, [0.3] * 384],
         paginas=[1, 7, 9],
     )
 

@@ -338,8 +338,9 @@ def test_la_busqueda_no_mezcla_versiones_y_cae_a_la_anterior(db: ModuleType) -> 
     )
     ids = {str(d["tipo"]): int(d["id"]) for d in repo.list_by_licitacion("EXP-1")}
     vector = [0.1] * 384
-    repo.replace_chunks(ids["legal"], ["viejo"], [vector], embedding_version="v1")
-    repo.replace_chunks(ids["technical"], ["nuevo"], [vector], embedding_version="v2")
+    for tipo, texto, version in (("legal", "viejo", "v1"), ("technical", "nuevo", "v2")):
+        repo.replace_chunks(ids[tipo], [texto])
+        repo.guardar_vectores(ids[tipo], [vector], embedding_version=version)
 
     def textos(version: str) -> set[str]:
         filas = repo.search_chunks_by_embedding("EXP-1", vector, embedding_version=version)

@@ -357,7 +357,7 @@ def _pool_lifecycle_kwargs() -> _PoolLifecycleKwargs:
 #: Postgres 12, cualquier valor positivo da la representación exacta más corta.
 EXTRA_FLOAT_DIGITS = "3"
 
-#: ``hnsw.iterative_scan`` de cada sesión: el índice de ``documento_chunks`` sigue
+#: ``hnsw.iterative_scan`` de cada sesión: el índice de ``documento_vectores`` sigue
 #: buscando hasta llenar el ``LIMIT``. Producción (pgvector 0.8.2) sirve ``off`` y
 #: el filtro se aplica sobre 40 vecinos: con un rango de importes, la búsqueda por
 #: significado devolvía entre 11 y 34 fragmentos de los 50 pedidos.

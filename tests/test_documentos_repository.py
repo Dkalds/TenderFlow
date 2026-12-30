@@ -489,11 +489,11 @@ class TestListExtractedWithoutChunks:
         # Lo que cuenta el healthcheck: solo lo abierto y solo si ya esperó.
         assert repo.abiertos_sin_trocear("2026-10-03T00:00:00+00:00") == 1
         assert repo.abiertos_sin_trocear("2026-10-01T00:00:00+00:00") == 0
-        repo.replace_chunks(abierto, ["texto"], None)
+        repo.replace_chunks(abierto, ["texto"])
         assert repo.abiertos_sin_trocear("2026-10-03T00:00:00+00:00") == 0
 
     def test_ni_los_troceados_ni_los_que_fallaron(self, repo):
-        repo.replace_chunks(_extraido(repo, "EXP-1", "a"), ["chunk uno"], [_VECTOR])
+        repo.replace_chunks(_extraido(repo, "EXP-1", "a"), ["chunk uno"])
         [fallido] = _con_documentos(repo, "EXP-2", _ref())
         repo.mark_error(fallido, error_detail="fallo")
 
@@ -505,16 +505,35 @@ class TestReplaceChunks:
         doc_id = _extraido(repo, "EXP-1", "a")
 
         for textos in (["primero", "segundo", "tercero"], ["v2 chunk unico"], []):
-            n = repo.replace_chunks(doc_id, textos, [_VECTOR] * len(textos))
-
-            assert n == len(textos)
+            assert repo.replace_chunks(doc_id, textos) == len(textos)
+            assert repo.textos_de_chunks(doc_id) == textos
+            # Los vectores de la pasada anterior cayeron con el texto del que salieron.
+            assert repo.chunks_por_version() == []
+            repo.guardar_vectores(doc_id, [_VECTOR] * len(textos), embedding_version="v-test")
             chunks = repo.list_chunks_by_licitacion("EXP-1")
             assert [(c["chunk_index"], c["texto"]) for c in chunks] == list(enumerate(textos))
 
     def test_mismatched_lengths_raises(self, repo):
         doc_id = _extraido(repo, "EXP-1", "a")
         with pytest.raises(ValueError, match="misma longitud"):
-            repo.replace_chunks(doc_id, ["a", "b"], [_VECTOR])
+            repo.replace_chunks(doc_id, ["a", "b"], paginas=[1])
+
+    def test_un_vector_guardado_junto_al_texto_sigue_valiendo_al_asistente(self, repo):
+        """Ya no se escribe en ``documento_chunks``, pero lo que hay se lee."""
+        doc_id = _extraido(repo, "EXP-1", "a")
+        repo.replace_chunks(doc_id, ["penalidades"])
+        assert repo.search_chunks_by_embedding("EXP-1", _VECTOR) == []
+        with connect() as c:
+            c.execute(
+                "UPDATE documento_chunks SET embedding = %s::vector, embedding_version = 'v1' "
+                "WHERE documento_id = %s",
+                (str(_VECTOR), doc_id),
+            )
+
+        (hit,) = repo.search_chunks_by_embedding("EXP-1", _VECTOR, embedding_version="v1")
+
+        assert (hit["texto"], hit["embedding_version"]) == ("penalidades", "v1")
+        assert hit["score"] == pytest.approx(1.0)
 
 
 def test_chunks_y_textos_de_una_licitacion_en_orden_documental(repo):
@@ -527,8 +546,8 @@ def test_chunks_y_textos_de_una_licitacion_en_orden_documental(repo):
     )
     repo.mark_extracted(tech, texto="contenido del PPT", sha256="h")
     repo.mark_extracted(legal, texto="contenido del PCAP", sha256="h")
-    repo.replace_chunks(tech, ["ppt chunk 0"], [_VECTOR])
-    repo.replace_chunks(legal, ["pcap chunk 0", "pcap chunk 1"], [_VECTOR] * 2)
+    repo.replace_chunks(tech, ["ppt chunk 0"])
+    repo.replace_chunks(legal, ["pcap chunk 0", "pcap chunk 1"])
 
     chunks = repo.list_chunks_by_licitacion("EXP-1")
 

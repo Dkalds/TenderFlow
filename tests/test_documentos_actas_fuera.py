@@ -90,7 +90,8 @@ def test_un_acta_troceada_tampoco_llega_al_rag(repo):
     ids = _sembrar(repo, extraidos=("legal", TIPO_ACTA))
     vector = [0.1] * 384
     for documento_id in ids.values():
-        repo.replace_chunks(documento_id, ["un chunk"], [vector], embedding_version="v-test")
+        repo.replace_chunks(documento_id, ["un chunk"])
+        repo.guardar_vectores(documento_id, [vector], embedding_version="v-test")
 
     for filas in (
         repo.list_chunks_by_licitacion(EXP),

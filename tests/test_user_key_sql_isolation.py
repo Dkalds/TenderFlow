@@ -144,6 +144,7 @@ _BARRIDOS = {
     # «¿Este expediente le importa a alguien?»: devuelven un orden o unos ids, no a quién.
     "db/repositories/documentos.py::DocumentosRepository.list_pendientes",
     "db/repositories/documentos.py::DocumentosRepository._por_trocear",
+    "db/repositories/documentos.py::DocumentosRepository.retirar_vectores_fuera_de_juego",
     "db/repositories/tender_fact_sheets.py::TenderFactSheetsRepository.list_pending_licitaciones",
     "db/repositories/watchlist_rules.py::filas_de_reglas_activas",
     "db/resumen_pregen.py::licitaciones_seguidas_abiertas",

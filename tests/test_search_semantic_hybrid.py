@@ -59,8 +59,14 @@ def _seed_chunk(licitacion_id: str, embedding: list[float]) -> None:
             (licitacion_id, f"https://example.com/{licitacion_id}.pdf"),
         ).fetchone()
         c.execute(
-            "INSERT INTO documento_chunks (documento_id, chunk_index, texto, embedding) "
-            "VALUES (%s, 0, 'fragmento del pliego', %s::vector)",
+            "INSERT INTO documento_chunks (documento_id, chunk_index, texto) "
+            "VALUES (%s, 0, 'fragmento del pliego')",
+            (documento_id,),
+        )
+        c.execute(
+            "INSERT INTO documento_vectores "
+            "(documento_id, chunk_index, embedding, embedding_version) "
+            "VALUES (%s, 0, %s::halfvec, 'v-test')",
             (documento_id, json.dumps(embedding)),
         )
 
@@ -149,7 +155,7 @@ def test_sin_significado_responde_solo_el_texto(
         monkeypatch.setattr("services.embeddings.embeddings_available", lambda: False)
     elif motivo == "sin fragmentos":
         with connect() as c:
-            c.execute("DELETE FROM documento_chunks")
+            c.execute("DELETE FROM documento_vectores")
     body = {"alpha": 0.0} if motivo == "alpha cero" else {}
 
     assert _buscar(search_client, **body) == ("fts", ["L-FTS"])

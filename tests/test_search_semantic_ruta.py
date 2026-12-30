@@ -325,7 +325,7 @@ def test_document_embeddings_available(
     monkeypatch.setattr("db.database.connect_read", connect_read)
 
     assert document_embeddings_available() is hay
-    assert "documento_chunks WHERE embedding IS NOT NULL" in execute.call_args.args[0]
+    assert "documento_vectores" in execute.call_args.args[0]
 
 
 def test_hybrid_search_pasa_los_filtros_a_la_consulta(monkeypatch: pytest.MonkeyPatch) -> None:
