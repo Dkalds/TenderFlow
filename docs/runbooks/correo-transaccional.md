@@ -346,6 +346,35 @@ encabezados `List-Unsubscribe` si se pasó `unsubscribe_url`. Un `ok=False` con
 `motivo='provider'` trae el mensaje del proveedor en `error`: remitente sin
 verificar y clave sin permiso de envío son los dos habituales.
 
+### 6.1 La prueba semanal
+
+`recuperacion-contrasena.yml` recorre «olvidé mi contraseña» contra producción cada
+miércoles (`scheduler/jobs/recuperacion_contrasena.py`): lo pide en la API, espera el
+correo hasta 5 minutos, abre su enlace, cambia la contraseña y entra con ella. Con el
+buzón de siempre no hay nada que configurar: usa `ALERT_SMTP_USER` y
+`ALERT_SMTP_PASSWORD`, que en Gmail también sirven para leer por IMAP.
+
+- **La cuenta**: `<buzón>+tenderflow-recuperacion@<dominio>`, que llega al mismo buzón.
+  La crea la primera pasada con el nombre «Cuenta de servicio: prueba de recuperación».
+  No tiene acceso, y la prueba cuenta con ello: con la contraseña buena la API debe
+  responder `403 access_not_granted`. No concederle acceso ni hacerla administradora.
+- **En el buzón** deja dos correos por semana. Un filtro puede marcarlos como leídos,
+  pero no archivarlos ni borrarlos: se buscan en la bandeja de entrada. El buzón se
+  abre en solo lectura.
+- **Si el buzón no deja leer** (otro proveedor, IMAP cerrado) el run sale en verde con
+  un aviso amarillo: solo comprobó que la aplicación envió algún correo tras la petición.
+- **Apagarla**: deshabilitar el workflow en Actions.
+
+Un fallo llega por correo y como issue `fallo-automatico`:
+
+| Motivo | Qué mirar |
+|---|---|
+| `el correo no llegó a la bandeja de entrada` | Los logs de la API a esa hora. `mailer_failed` con motivo `network`: Render bloquea el SMTP saliente (puertos 25, 465 y 587) en los servicios web gratuitos, así que hace falta un plan de pago o un ESP (§2). `password_reset_email` con `sent` a `true`: salió, y está en spam o en un filtro |
+| `el enlace del correo no cambió la contraseña` | `CORS_ALLOWED_ORIGINS`, de donde sale el enlace, y los logs de `/auth/password-reset/confirm` |
+| `la cuenta de servicio puede entrar` | Su dirección o su dominio están en `OAUTH_ALLOWED_EMAILS`, `OAUTH_ALLOWED_DOMAINS` o en las concesiones |
+| `la dirección de la prueba ya es de otra cuenta` | Alguien la registró, o la de servicio es ahora administradora |
+| Solo el nombre de un error | Un fallo ajeno (red, base de datos). Se calla el mensaje porque el run es público |
+
 ## 7. Referencias
 
 - `observability/mailer.py` — el transporte y sus garantías.

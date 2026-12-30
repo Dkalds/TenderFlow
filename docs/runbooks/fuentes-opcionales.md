@@ -14,14 +14,14 @@ fila: sin ella constarían como «sin registro».
 | `tacrc` | `TACRC_INDEX_URL` | índice del Pleno, o el índice completo por años (abajo) | lo decide la variable de repo (ver la nota) |
 | `placsp_agregadas` | `PLACSP_AGREGADAS_ATOM_URL` | `URL_SINDICACION_1044` de `scraper/connectors/placsp_agregadas.py` | **encendida** desde el 2026-11-04 (la URL es el valor por defecto de `config/settings.py`; el workflow solo la pisa si la variable de repo está definida); `off` la apaga |
 | `placsp_menores` | `PLACSP_MENORES_ATOM_URL` | `URL_SINDICACION_1143` de `scraper/connectors/placsp_menores.py` | **apagada** (vacía en `config/settings.py`) |
-| `placsp_consultas` | `PLACSP_CONSULTAS_ATOM_URL` | `URL_SINDICACION_1403` de `scraper/connectors/placsp_consultas.py` | **apagada** (vacía en `config/settings.py`); programada en el carril diario (ver abajo) |
+| `placsp_consultas` | `PLACSP_CONSULTAS_ATOM_URL` | `URL_SINDICACION_1403` de `scraper/connectors/placsp_consultas.py` | **encendida** desde el 2026-12-30, igual que agregadas; `off` la apaga |
 
 Dónde se fija cada variable: en GitHub, *Settings → Secrets and variables →
 Actions → Variables* (el workflow las lee con `vars.`). Si el cron ya vive en el
 worker ([cutover-cron-al-worker.md](cutover-cron-al-worker.md)), además como
 variable de entorno del servicio worker en Render. Apagar es vaciarla, salvo
-`placsp_agregadas`: su URL va por defecto, así que una variable vacía la deja
-encendida y se apaga con el valor `off` (en `vars.` y en Render).
+`placsp_agregadas` y `placsp_consultas`: su URL va por defecto, así que una variable
+vacía las deja encendidas y se apagan con el valor `off` (en `vars.` y en Render).
 
 Ojo con TACRC: en Actions, la variable de repo sin definir llega vacía y apaga
 la fuente; en el worker, sin variable manda el valor por defecto de
@@ -114,13 +114,12 @@ preliminares de mercado de tecnología, que el feed principal no trae (el spike
 de T5 contó `DOC_CON` cero veces). No toca ninguna exclusión de
 `FUERA_DE_ALCANCE`. Qué hace y por qué está en el docstring del módulo.
 
-**Programada y apagada.** Tiene step en `scrape-daily.yml` (entre menores y TED,
+**Encendida desde el 2026-12-30**, sin configurar nada. Tiene step en `scrape-daily.yml` (entre menores y TED,
 10 minutos) y su `Conector` en `scheduler/jobs/daily_atom.py`, que corre el
 mismo paso cuando el plano de cron es el worker (ADR-012, ADR-033: un solo plano
-activo). Sin `PLACSP_CONSULTAS_ATOM_URL` escribe `disabled` y termina en 0. Para
-encenderla:
+activo). Con `PLACSP_CONSULTAS_ATOM_URL=off` escribe `disabled` y termina en 0.
 
-1. Validar desde la máquina que la correrá:
+1. Para validar la URL sin escribir nada:
 
    ```bash
    python -m scraper.connectors.placsp_consultas --check --dump consultas.atom
@@ -128,8 +127,7 @@ encenderla:
 
    Resultado del 2026-10-31: 459 entradas en la primera página (400 consultas
    distintas, del 13 de enero al 30 de octubre) y 59 admitidas por el filtro.
-2. Fijar `PLACSP_CONSULTAS_ATOM_URL` (variable de repo; en Render, si manda el
-   plano del worker) y comprobar tras la primera pasada lo mismo que en las
+2. Queda comprobar tras la primera pasada en producción lo mismo que en las
    sindicaciones de arriba: `placsp_consultas` en `success` en el resumen del
    run, el log `connector_run_done` con leídas y escritas, y los cuatro
    contadores `placsp_consultas_*` de descarte.
@@ -142,7 +140,7 @@ encenderla:
    del mismo órgano, CPV4, mes y título: contar esos grupos para dimensionar la
    revisión que lo arregle.
 
-**Qué cambia en el producto al encenderla.** Las consultas aparecen en
+**Qué añade al producto.** Las consultas aparecen en
 «Próximas» (`estado = 'CPM'`) y en los listados del universo tecnológico. No
 entran en el universo puntuable del Radar: su plazo es para responder a la
 consulta, no para ofertar, y va en `descripcion`, no en `fecha_limite`. Los

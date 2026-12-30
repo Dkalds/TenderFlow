@@ -28,13 +28,12 @@ import { RadarEsqueleto } from "./radar-esqueleto";
  * acciones sellan el score que el usuario tenía delante, y aquí no hay ninguno.
  * Lo que sí hay es la ficha completa, a un clic.
  *
- * Vacía es el caso normal
- * -----------------------
- * El spike de T5 midió el feed vivo de PLACSP y el anuncio previo es residual;
- * la consulta preliminar ni siquiera es un estado de esa sindicación —entra por
- * las plataformas autonómicas—. Por eso el estado vacío **explica qué es una
- * próxima y por qué hay tan pocas** en vez de decir «no hay resultados», que en
- * una consola de datos se lee como una avería.
+ * Vacía no es una avería
+ * ----------------------
+ * El anuncio previo es residual en PLACSP y las consultas preliminares, que
+ * tienen su propia sindicación, son voluntarias. Por eso el estado vacío
+ * **explica por qué puede no haber ninguna** en vez de decir «no hay
+ * resultados», que en una consola de datos se lee como un fallo.
  */
 
 /** La fecha prevista, o el hueco declarado. Nunca una estimación. */
@@ -142,8 +141,8 @@ function ProximasCabecera({ consola }: { consola: RadarProximasConsola }) {
 }
 
 /**
- * Estado vacío. No dice «no hay resultados»: dice qué es una próxima y por qué
- * casi nunca hay ninguna, que es la verdad del dato y no un fallo de carga.
+ * Estado vacío. No dice «no hay resultados»: dice por qué puede no haber
+ * ninguna, que es la verdad del dato y no un fallo de carga.
  *
  * Sin cifras: el 0,14 % que midió el spike es una medición de una muestra
  * concreta del feed, no un dato vivo de esta pantalla, y pintarlo aquí sería
@@ -156,7 +155,7 @@ function ProximasVacia({ onVerBandeja }: { onVerBandeja: () => void }) {
       size="pagina"
       className="md:px-3.5"
       title="Ninguna compra anunciada por ahora"
-      hint="Anunciar una compra antes del pliego es voluntario para el órgano, y las consultas preliminares llegan sobre todo de las plataformas autonómicas. Que esta bandeja esté vacía es lo habitual, no un fallo de carga."
+      hint="Anunciar una compra antes del pliego es voluntario para el órgano, así que puede que hoy no haya ninguna abierta. No es un fallo de carga."
       action={
         <Button type="button" variant="outline" size="sm" onClick={onVerBandeja}>
           Ver las licitaciones abiertas

@@ -32,6 +32,7 @@ se mide sola: ver [Edad de los secretos](#edad-de-los-secretos).
 | `DOCUMENT_BLOB_SUPABASE_KEY` | Clave de servidor de Supabase, si el almacén de pliegos usa ese backend | Donde se configure el almacén; en Actions hay que añadirla a `secretos.yml` para medirla | [Almacén de objetos](#almacén-de-objetos-document_blob_) |
 | `SMOKE_API_KEY` | Clave de API de solo lectura con la que `smoke.yml` sondea producción | GitHub Secrets | [Clave del smoke](#clave-del-smoke-smoke_api_key) |
 | `TEST_PYPI_TOKEN` | Publicación del SDK en TestPyPI | GitHub Secrets | [TestPyPI](#testpypi-test_pypi_token) |
+| `VIGIA_TURNOS_APP_PRIVATE_KEY` | Clave privada de la GitHub App que relanza turnos: solo Actions en este repositorio. No caduca | Render env (API) | [El vigía de turnos](runbooks/observability-alerts.md#32-el-vigía-de-turnos) |
 | `ROTACION_GITHUB_TOKEN` | Opcional: escribe `SMOKE_API_KEY` al rotarla. **No la mide nadie** (solo la ve el trabajo que rota); caduca sola y GitHub avisa | Entorno `rotacion-secretos` de GitHub | [Clave del smoke](#clave-del-smoke-smoke_api_key) |
 | `MCP_DATABASE_URL` | DSN del rol de solo lectura del MCP. **No la mide nadie**: ese servidor no puede escribir en la BD | Render env (servicio MCP) | [mcp-interno.md](runbooks/mcp-interno.md) |
 | `GF_SECURITY_ADMIN_PASSWORD` | Administrador de Grafana. **No la mide nadie**: solo la tiene Grafana | Render env (Grafana) | Cambiarla en Render y redesplegar Grafana |
@@ -53,7 +54,7 @@ Se cambian si se filtran o si cambia lo que nombran, no por fecha. No avisan.
 | `RENDER_DEPLOY_HOOK_URL` | Quien la conoce solo puede redesplegar `master` |
 | `RENDER_MCP_DEPLOY_HOOK_URL` | Quien la conoce solo puede redesplegar `master` |
 | `EMAIL_WEBHOOK_SECRET` | Autentica los avisos de rebote y queja del ESP (`whsec_…` en Resend, `usuario:contraseña` en Postmark): solo sirve para fingir un rebote. Se cambia al cambiar de ESP; Resend firma con las dos claves mientras tanto |
-| `VIGIA_TURNOS_GITHUB_TOKEN` | Solo en Render. Token fino de este repositorio con Actions: Read and write ([observability-alerts.md §3.2](runbooks/observability-alerts.md)); caduca solo, en un año como mucho, y GitHub avisa |
+| `VIGIA_TURNOS_GITHUB_TOKEN` | Solo en Render, y solo mientras no esté la GitHub App que lo sustituye. Token fino de este repositorio con Actions: Read and write ([observability-alerts.md §3.2](runbooks/observability-alerts.md)); caduca solo, en un año como mucho, y GitHub avisa |
 | `SUPABASE_ACCESS_TOKEN` | Opcional, solo en GitHub Secrets: lee las copias del proveedor en `mantenimiento-mensual.yml`; caduca solo |
 | `VERCEL_TOKEN` | Opcional, solo en GitHub Secrets: lee la factura en `mantenimiento-mensual.yml`; caduca solo |
 | `VERCEL_TEAM_ID` | Identificador del equipo |
