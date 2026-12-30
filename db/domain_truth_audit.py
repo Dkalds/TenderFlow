@@ -13,10 +13,10 @@ correcto de la frontera— esa justificación ya no existe, y aquí se importan:
 una auditoría de la verdad del dato que mide sobre un universo distinto del que
 mide el producto no audita nada, y una copia divergente no se ve.
 
-``_VALID_PAIR`` es propio: mide contra ``l.importe`` del expediente a
-propósito (la fórmula por adjudicación que esta auditoría contrasta con la
-agregada), no contra la base del lote de ``VALID_PAIR_LOTE``. Lo que comparte
-con él es el umbral, ``TOLERANCIA_SOBRECOSTE``.
+La baja también: se mide la que enseña el producto (``VALID_PAIR_LOTE`` y
+``BAJA_PCT_SQL``) y cuántas adjudicaciones quedan fuera. Hasta el 2026-12-30 se medía
+una fórmula propia contra ``l.importe`` que ninguna pantalla usaba, y su
+violación diaria no decía nada de lo que se veía.
 """
 
 from __future__ import annotations
@@ -26,16 +26,21 @@ from typing import Any, TypedDict
 from db.connection import connect_read, fila_obligatoria
 from db.repositories.base import rows_to_dicts
 from db.sql_fragments import (
+    BAJA_PCT_SQL,
+    BASE_COMPARABLE_SQL,
     TECHNOLOGY_OBSERVED_SQL,
     TOLERANCIA_SOBRECOSTE,
+    UNIVERSO_NEGATIVOS_SEMBRADOS,
+    VALID_PAIR_LOTE,
     exclude_duplicados_sql,
 )
+from shared.sistema_contratacion import MARCOS
 from shared.tenant_context import tenant_scope
 
-_VALID_PAIR = (
-    "l.importe > 0 AND a.importe_adjudicado > 0 "
-    f"AND a.importe_adjudicado <= l.importe * {TOLERANCIA_SOBRECOSTE}"
-)
+#: Con tantas empresas y el mismo importe se toma por un acuerdo marco, que da a cada
+#: una el importe entero, si la fuente no dice que no lo es. De las 1.553 filas marcadas
+#: el 2026-12-30, 1.173 eran así.
+_EMPRESAS_DE_MARCO = 4
 _TECHNOLOGY_OBSERVED = TECHNOLOGY_OBSERVED_SQL
 _EXCLUDE_DUPLICADOS = exclude_duplicados_sql("l.id_externo")
 
@@ -72,16 +77,26 @@ def ute_candidate_stats(sample_size: int = 10) -> dict[str, Any]:
     (una por ``WinningParty``) en vez de una fila de adjudicación + N
     miembros con reparto — cada fila de un grupo infla el importe atribuido
     al segmento cuando se agrega por empresa (cuota, HHI).
+
+    Un acuerdo marco con varios ganadores deja la misma huella sin ser ese
+    defecto: se cuenta aparte, en ``filas_de_marco``.
     """
     group_sql = """
-        SELECT licitacion_id, fecha_adjudicacion, importe_adjudicado,
-               COUNT(DISTINCT nif) AS empresas_distintas,
-               COUNT(*) AS filas
-        FROM adjudicaciones
-        WHERE importe_adjudicado IS NOT NULL AND nif IS NOT NULL
-        GROUP BY licitacion_id, fecha_adjudicacion, importe_adjudicado
-        HAVING COUNT(DISTINCT nif) > 1
-        ORDER BY filas DESC
+        SELECT g.*,
+               COALESCE(l.sistema_contratacion = ANY(%s), FALSE)
+               OR (g.empresas_distintas >= %s
+                   AND COALESCE(l.sistema_contratacion, '') <> 'ninguno') AS es_marco
+        FROM (
+            SELECT licitacion_id, fecha_adjudicacion, importe_adjudicado,
+                   COUNT(DISTINCT nif) AS empresas_distintas,
+                   COUNT(*) AS filas
+            FROM adjudicaciones
+            WHERE importe_adjudicado IS NOT NULL AND nif IS NOT NULL
+            GROUP BY licitacion_id, fecha_adjudicacion, importe_adjudicado
+            HAVING COUNT(DISTINCT nif) > 1
+        ) g
+        JOIN licitaciones l ON l.id_externo = g.licitacion_id
+        ORDER BY g.filas DESC
     """
     # El total permite expresar el problema como proporción. Un conteo absoluto
     # de grupos solo crece con el histórico, así que no sirve para un umbral
@@ -92,13 +107,15 @@ def ute_candidate_stats(sample_size: int = 10) -> dict[str, Any]:
         WHERE importe_adjudicado IS NOT NULL AND nif IS NOT NULL
     """
     with connect_read() as c:
-        grupos = rows_to_dicts(c.execute(group_sql))
+        todos = rows_to_dicts(c.execute(group_sql, (sorted(MARCOS), _EMPRESAS_DE_MARCO)))
         total_filas = int(rows_to_dicts(c.execute(total_sql))[0]["total"])
 
+    grupos = [g for g in todos if not g["es_marco"]]
     filas_afectadas = sum(int(g["filas"]) for g in grupos)
     return {
         "grupos_candidatos": len(grupos),
         "filas_afectadas": filas_afectadas,
+        "filas_de_marco": sum(int(g["filas"]) for g in todos if g["es_marco"]),
         "total_filas": total_filas,
         "pct_filas_afectadas": (
             round(100.0 * filas_afectadas / total_filas, 2) if total_filas else 0.0
@@ -107,48 +124,30 @@ def ute_candidate_stats(sample_size: int = 10) -> dict[str, Any]:
     }
 
 
-def baja_media_delta() -> dict[str, Any]:
-    """Compara ``baja_media_pct`` por-adjudicación (cálculo hoy en
-    ``services/competitive/bajas.py``) contra la misma métrica agregada por
-    licitación (patrón ya usado en ``services/ml/calibration.py`` y
-    ``services/ml/scoring.py``).
+def baja_ensenada() -> dict[str, Any]:
+    """La baja media que se enseña y cuántas adjudicaciones deja fuera ``VALID_PAIR_LOTE``.
 
-    La diferencia entre ambas es el efecto del bug multi-lote: sin agregar
-    por licitación, un expediente con varios lotes compara cada lote contra
-    el presupuesto TOTAL del expediente, inflando la baja calculada.
+    ``n_pares`` son las que tienen con qué dividir: presupuesto conocido e importe que no
+    lo supera más de lo tolerado. ``n_excluidas``, las que de esas no son una puja por el
+    total. ``n_adjudicaciones`` cuenta también las que no tienen presupuesto.
     """
-    per_adjudicacion_sql = f"""
-        SELECT AVG((l.importe - a.importe_adjudicado) / l.importe * 100) AS baja_media_pct,
-               COUNT(*) AS n
-        FROM adjudicaciones a
-        JOIN licitaciones l ON l.id_externo = a.licitacion_id
-        WHERE {_VALID_PAIR} AND {_TECHNOLOGY_OBSERVED} AND {_EXCLUDE_DUPLICADOS}
-    """
-    per_licitacion_sql = f"""
-        WITH agregado AS (
-            SELECT a.licitacion_id AS lic_id, SUM(a.importe_adjudicado) AS total_adjudicado
+    sql = f"""
+        SELECT AVG(baja_pct) AS baja_media_pct, COUNT(*) AS n_adjudicaciones,
+               COUNT(*) FILTER (WHERE par) AS n_pares,
+               COUNT(*) FILTER (WHERE par AND baja_pct IS NULL) AS n_excluidas
+        FROM (
+            SELECT ({BASE_COMPARABLE_SQL}) > 0 AND a.importe_adjudicado
+                       <= ({BASE_COMPARABLE_SQL}) * {TOLERANCIA_SOBRECOSTE} AS par,
+                   CASE WHEN {VALID_PAIR_LOTE} THEN {BAJA_PCT_SQL} END AS baja_pct
             FROM adjudicaciones a
+            JOIN licitaciones l ON l.id_externo = a.licitacion_id
+            LEFT JOIN lotes lo ON lo.id = a.lote_id
             WHERE a.importe_adjudicado > 0
-            GROUP BY a.licitacion_id
-        )
-        SELECT AVG((l.importe - ag.total_adjudicado) / l.importe * 100) AS baja_media_pct,
-               COUNT(*) AS n
-        FROM agregado ag
-        JOIN licitaciones l ON l.id_externo = ag.lic_id
-        WHERE l.importe > 0
-          AND ag.total_adjudicado <= l.importe * {TOLERANCIA_SOBRECOSTE}
-          AND {_TECHNOLOGY_OBSERVED} AND {_EXCLUDE_DUPLICADOS}
+              AND {_TECHNOLOGY_OBSERVED} AND {_EXCLUDE_DUPLICADOS}
+        ) t
     """
     with connect_read() as c:
-        per_adjudicacion = rows_to_dicts(c.execute(per_adjudicacion_sql))[0]
-        per_licitacion = rows_to_dicts(c.execute(per_licitacion_sql))[0]
-
-    return {
-        "baja_media_pct_por_adjudicacion": per_adjudicacion["baja_media_pct"],
-        "n_por_adjudicacion": per_adjudicacion["n"],
-        "baja_media_pct_por_licitacion": per_licitacion["baja_media_pct"],
-        "n_por_licitacion": per_licitacion["n"],
-    }
+        return rows_to_dicts(c.execute(sql))[0]
 
 
 def adjudicaciones_con_fecha_imposible() -> dict[str, Any]:
@@ -200,6 +199,9 @@ def importe_sin_base_declarada(*, desde: str) -> dict[str, Any]:
     importe pasa por un parser que sí sabe de dónde viene. Una fila nueva sin
     tipo significa que hay un camino de escritura que no lo puebla, y ese es
     exactamente el defecto que este control busca.
+
+    Los negativos sembrados para entrenar (``db/semillas.py``) no pasan por
+    ningún parser: fuera.
     """
     with connect_read() as c:
         fila = c.execute(
@@ -209,8 +211,9 @@ def importe_sin_base_declarada(*, desde: str) -> dict[str, Any]:
             "  COUNT(*) FILTER (WHERE importe_tipo = 'desconocido') AS desconocido, "
             "  COUNT(*) FILTER (WHERE importe_base_sin_iva IS NOT NULL) AS con_base "
             "FROM licitaciones "
-            "WHERE COALESCE(primera_extraccion, fecha_extraccion) >= %s",
-            (desde,),
+            "WHERE COALESCE(primera_extraccion, fecha_extraccion) >= %s "
+            "AND analysis_universe IS DISTINCT FROM %s",
+            (desde, UNIVERSO_NEGATIVOS_SEMBRADOS),
         ).fetchone()
     if not fila:
         return {"desde": desde, "con_importe": 0, "sin_tipo": 0, "desconocido": 0, "con_base": 0}

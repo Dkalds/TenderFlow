@@ -2,8 +2,9 @@
 
 **Estado:** aprobada por el propietario el 2026-09-27, con D1 y D2 tal como
 se proponen en §7. F1 hecha; F2 con todo su código hecho y pendiente de D3/D4;
-F3 con el código de comparación y gate hecho, sin entrenar (§6, comprobado
-contra el código el 2026-10-24).
+F3 hecha el 2026-12-30: el examen lo ponen los pliegos y no D4, y el modelo se
+activa solo ([ADR-045](../adr/ADR-045-clasificador-ti-se-examina-y-activa-solo.md)).
+D3 y D4 ya no frenan nada.
 **Alcance:** qué entra en el corpus como TI, con qué familia y de qué fabricante,
 y cómo se entrenan, evalúan y sirven los modelos que lo deciden. Fuera de
 alcance: la ficha del pliego, los modelos de baja y de retención.
@@ -142,9 +143,8 @@ Hoy fabricantes y categorías van en la misma lista, y por eso unos «funcionan�
   CPV 48/72) en el holdout, y se mide aparte dentro de «CPV 48/72 sin keyword».
   Se registra en `model_versions` y pasa una semana en sombra con un informe de
   qué entra y qué sale.
-- **Nombre técnico.** Conserva `sap_classifier` y `train-model.yml` hasta la
-  fase F5, para no tocar workflows antes de tiempo. `ml_proba` pasa a
-  significar P(es TI), que es lo que el binario ya aprende hoy.
+- **Nombre técnico.** `nivel1`, con su propio workflow (`nivel1.yml`). `ml_proba`
+  pasa a significar P(es TI).
 
 **Nivel 2: familias.**
 
@@ -187,7 +187,7 @@ Hoy fabricantes y categorías van en la misma lista, y por eso unos «funcionan�
 | F0 | Arreglos rápidos (§1) | hecho |
 | F1 | Política de frontera y familias nuevas; prompt v3 (`es_ti`); esquema del golden; formulario y cola por desacuerdo en `/ops`; `relevante` = `es_ti` | hecho (rama `claude/clasificacion-f1-tres-niveles`) |
 | F2 | Muestra LLM en producción + revisión humana → `golden_ti.jsonl` | código hecho; falta OK a lanzar el LLM (D3) y tu tiempo (D4) |
-| F3 | Modelo de nivel 1 con baselines, gate y sombra | código de entrenamiento, comparación y gate hecho; falta golden, correrlo, registro y sombra |
+| F3 | Modelo de nivel 1 con baselines, gate y sombra | hecho; solo el candidato A, porque B y A+B piden torch y el runner no lo lleva |
 | F4 | Modelo de nivel 2 | — |
 | F5 | Tabla de decisión con procedencia, cambio de los consumidores del universo (Radar, Mercado, superficie pública) a «es TI», reclasificación, vigilancia, renombre del binario | migración + reconstrucción de vistas materializadas + revisión de ADR-026 + workflows (OK explícito, AGENTS.md §6) |
 
@@ -251,21 +251,14 @@ Hoy fabricantes y categorías van en la misma lista, y por eso unos «funcionan�
       aparte en «CPV 48/72 sin keyword»;
     - el desempate por simplicidad.
   - `db.repositories.ml_dataset.filas_etiquetadas_nivel1`.
-  - `scripts/entrenar_nivel1.py`, que junta las piezas, solo lee y no
-    registra.
+  - `scripts/entrenar_nivel1.py`, para compararlos a mano con las etiquetas
+    humanas; solo lee y no registra.
+  - Desde el 2026-12-30, `services/examen_nivel1.py` y
+    `services/ml/nivel1_ciclo.py`: el examen, el registro, la semana en sombra,
+    la activación y la retirada ([runbook](../runbooks/clasificador-ti.md)). Cada
+    ejemplo pesa lo que su estrato en la población.
 
-  Falta:
-  - un golden con holdout (D4);
-  - correr el script;
-  - si sale APTO, registrar en `model_versions` y la semana en sombra con su
-    informe de qué entra y qué sale. Necesita OK: escribe en producción, y
-    servirlo como `sap_classifier` cambia `ml_proba`.
-
-  Las métricas del golden comparan puntuadores sobre el mismo conjunto, pero
-  no estiman la población: la muestra sobrerrepresenta los estratos pequeños.
-  La precisión real la mide la sombra.
-
-## 7. Decisiones del propietario: D1 y D2 aprobadas; D3 (OK a la muestra del LLM) y D4 (revisión humana), pendientes
+## 7. Decisiones del propietario: D1 y D2 aprobadas; D3 (muestra del LLM) y D4 (revisión humana), sin efecto desde el 2026-12-30
 
 - **D1. Frontera de «TI».** Propuesta:
   - Dentro: software (licencias, SaaS, desarrollo, mantenimiento de

@@ -1,4 +1,4 @@
-"""Tests for Phase 3: versión activa en el aviso, PSI y carga desde el registro."""
+"""Tests for Phase 3: PSI y carga desde el registro."""
 
 from __future__ import annotations
 
@@ -6,23 +6,6 @@ import hashlib
 from unittest.mock import patch
 
 import pytest
-
-
-def test_el_resultado_del_reentrenamiento_dice_que_version_sigue_activa():
-    """El job no entrena ni activa: informa de la versión que se está sirviendo.
-
-    El resto del job está en ``tests/test_active_learning_publicacion.py``.
-    """
-    from scheduler.concept_drift import maybe_retrain_classifier
-
-    with (
-        patch("db.model_registry.feedbacks_since_last_train", return_value=0),
-        patch("db.model_registry.get_active", return_value={"version": 3, "metrics": {}}),
-    ):
-        result = maybe_retrain_classifier(threshold=100)
-
-    assert result["current_version"] == 3
-
 
 # ─── compute_psi tests ───────────────────────────────────────────────────────
 

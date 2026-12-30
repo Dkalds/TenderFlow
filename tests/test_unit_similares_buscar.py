@@ -145,7 +145,8 @@ class TestPredecesor:
         previo = _fila(
             "EXP-2022-007",
             "Servicio de mantenimiento de sistemas informáticos municipales",
-            importe_base_sin_iva=100_000.0,
+            importe_base_sin_iva=500_000.0,
+            presupuesto_de_la_baja=100_000.0,
             importe_adjudicado=80_000.0,
             adjudicatario="Integradora S.A.",
             fecha_adjudicacion="2022-06-01",

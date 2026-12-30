@@ -24,14 +24,10 @@ Qué hay aquí:
 - :func:`comparar_candidatos`: entrena, elige bandas en el ``tune`` del golden
   y evalúa en el ``holdout`` con :func:`services.ml.nivel1_eval.evaluar_nivel1`.
 
-Qué **no** hay: lectura de la BD (``db.repositories.ml_dataset.
-filas_etiquetadas_nivel1``), registro en ``model_versions``, publicación del
-artefacto ni sombra. Lo junta ``scripts/entrenar_nivel1.py``, que no registra
-ni activa nada.
-
-El nombre técnico sigue siendo ``sap_classifier`` hasta F5 (§4): cuando un
-candidato pase el gate y la sombra, se servirá por ese nombre y ``ml_proba``
-pasará a ser P(es TI).
+Qué **no** hay: lectura de la BD, registro en ``model_versions``, publicación
+ni sombra. Lo junta ``services/ml/nivel1_ciclo.py`` cada noche (ADR-045), con el
+examen automático; ``scripts/entrenar_nivel1.py`` compara los candidatos contra
+el golden humano y no registra ni activa nada.
 """
 
 from __future__ import annotations
@@ -41,9 +37,10 @@ import re
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Literal
 
-from config import CPV_PREFIXES_TI
+from config import CPV_PREFIXES_TI, settings
 from observability.logging import get_logger
 from services.ml.classifier_pipeline import _clave_grupo, _fecha_clave
 from services.ml.golden_ti import EjemploGoldenTi
@@ -57,10 +54,11 @@ from services.ml.nivel1_eval import (
     elegir_bandas,
     evaluar_nivel1,
 )
+from services.ml.senal_clasificador import MODEL_NAME
 
 log = get_logger(__name__)
 
-Origen = Literal["humano", "llm"]
+Origen = Literal["humano", "llm", "pliego"]
 
 #: Fracción más reciente del entrenamiento que calibra (isotónica, §4).
 FRAC_CALIBRACION = 0.2
@@ -179,10 +177,11 @@ class FilaNivel1:
     origen: Origen
     tiene_keyword: bool
     cpv_ti: bool
+    peso: float = 1.0
 
     @property
     def caso(self) -> CasoEval:
-        return CasoEval(self.es_ti, self.tiene_keyword, self.cpv_ti)
+        return CasoEval(self.es_ti, self.tiene_keyword, self.cpv_ti, self.peso)
 
     @property
     def grupo(self) -> str:
@@ -405,12 +404,14 @@ def construir_candidato(nombre: str, *, min_df: int = 2) -> Any:  # sklearn Pipe
     )
 
 
-def _marco(filas: Sequence[FilaNivel1]) -> Any:  # pandas.DataFrame
+def _tabla(textos: list[str], estructuras: list[str]) -> Any:  # pandas.DataFrame
     import pandas as pd
 
-    return pd.DataFrame(
-        {"texto": [f.texto for f in filas], "estructura": [f.estructura for f in filas]}
-    )
+    return pd.DataFrame({"texto": textos, "estructura": estructuras})
+
+
+def _marco(filas: Sequence[FilaNivel1]) -> Any:  # pandas.DataFrame
+    return _tabla([f.texto for f in filas], [f.estructura for f in filas])
 
 
 class DatosInsuficientes(ValueError):
@@ -434,13 +435,80 @@ class ModeloNivel1:
         """P(es TI) calibrada, en el orden de ``filas``."""
         if not filas:
             return []
-        crudo = self.base.predict_proba(_marco(filas))[:, 1]
+        return self._calibrada(_marco(filas))
+
+    def puntuar(self, filas: Sequence[Mapping[str, Any]]) -> list[float]:  # filas psycopg
+        """Lo mismo con filas de ``licitaciones`` (fuente, título, descripción y CPV)."""
+        if not filas:
+            return []
+        textos = [texto_nivel1(f["titulo"], f["descripcion"], f["fuente"]) for f in filas]
+        estructuras = [
+            estructura_nivel1(f["cpv"], texto) for f, texto in zip(filas, textos, strict=True)
+        ]
+        return self._calibrada(_tabla(textos, estructuras))
+
+    def _calibrada(self, entrada: Any) -> list[float]:  # pandas.DataFrame
+        crudo = self.base.predict_proba(entrada)[:, 1]
         return [min(1.0, max(0.0, float(p))) for p in self.calibrador.predict(crudo)]
+
+    def save(self, path: Path) -> Path:
+        import joblib
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        joblib.dump(self, path, compress=3)
+        return path
+
+    @classmethod
+    def load(cls, path: Path, *, sha256: str) -> ModeloNivel1:
+        """Lo lee si sus bytes son los registrados: ``joblib`` ejecuta lo que lee.
+
+        Lanza ``ArtefactoIncompatible`` si son los registrados y estas librerías no
+        saben leerlos.
+        """
+        from shared.model_integrity import deserializar_verificado, verify_model_integrity
+
+        if not sha256:
+            raise RuntimeError(f"{path.name}: sin sha256 registrado no se carga")
+        verify_model_integrity(
+            path,
+            pinned_sha256=sha256,
+            pin_setting_name="model_versions.sha256",
+            model_label=MODEL_NAME,
+            env=settings.ENV,
+        )
+        modelo = deserializar_verificado(path)
+        if not isinstance(modelo, cls):
+            raise TypeError(f"El archivo {path} no contiene un {cls.__name__}")
+        return modelo
 
 
 def _clases(filas: Sequence[FilaNivel1]) -> tuple[int, int]:
     positivos = sum(1 for f in filas if f.es_ti)
     return positivos, len(filas) - positivos
+
+
+def partir_para_calibrar(
+    filas: Sequence[FilaNivel1], frac_calibracion: float = FRAC_CALIBRACION
+) -> tuple[list[FilaNivel1], list[FilaNivel1]]:
+    """Ajuste y calibración, por fecha. Lanza :class:`DatosInsuficientes` si no dan para entrenar."""
+    if len(filas) < MIN_ENTRENAMIENTO:
+        raise DatosInsuficientes(f"{len(filas)} filas etiquetadas < {MIN_ENTRENAMIENTO}")
+    ordenadas = sorted(filas, key=lambda f: (f.fecha, f.id_externo))
+    corte = int(len(ordenadas) * (1.0 - frac_calibracion))
+    ajuste, calibracion = ordenadas[:corte], ordenadas[corte:]
+    if len(calibracion) < MIN_CALIBRACION:
+        raise DatosInsuficientes(
+            f"pliegue de calibración de {len(calibracion)} filas < {MIN_CALIBRACION}"
+        )
+    for parte, nombre_parte in (
+        (ajuste, "ajuste"),
+        (calibracion, "calibración"),
+        (ordenadas, "total"),
+    ):
+        pos, neg = _clases(parte)
+        if pos == 0 or neg == 0:
+            raise DatosInsuficientes(f"{nombre_parte}: {pos} positivos y {neg} negativos")
+    return ajuste, calibracion
 
 
 def entrenar_candidato(
@@ -468,23 +536,8 @@ def entrenar_candidato(
     from sklearn.isotonic import IsotonicRegression
 
     hacer = construir or (lambda n: construir_candidato(n, min_df=min_df))
-    if len(filas) < MIN_ENTRENAMIENTO:
-        raise DatosInsuficientes(f"{len(filas)} filas etiquetadas < {MIN_ENTRENAMIENTO}")
-    ordenadas = sorted(filas, key=lambda f: (f.fecha, f.id_externo))
-    corte = int(len(ordenadas) * (1.0 - frac_calibracion))
-    ajuste, calibracion = ordenadas[:corte], ordenadas[corte:]
-    if len(calibracion) < MIN_CALIBRACION:
-        raise DatosInsuficientes(
-            f"pliegue de calibración de {len(calibracion)} filas < {MIN_CALIBRACION}"
-        )
-    for parte, nombre_parte in (
-        (ajuste, "ajuste"),
-        (calibracion, "calibración"),
-        (ordenadas, "total"),
-    ):
-        pos, neg = _clases(parte)
-        if pos == 0 or neg == 0:
-            raise DatosInsuficientes(f"{nombre_parte}: {pos} positivos y {neg} negativos")
+    ajuste, calibracion = partir_para_calibrar(filas, frac_calibracion)
+    ordenadas = [*ajuste, *calibracion]
 
     base = hacer(nombre)
     base.fit(_marco(ajuste), [f.es_ti for f in ajuste])
@@ -551,7 +604,9 @@ def comparar_candidatos(
             sin_evaluar[nombre] = str(exc)
             continue
         if any(y_tune):
-            modelo.bandas = elegir_bandas(y_tune, modelo.predict_proba(tune))
+            modelo.bandas = elegir_bandas(
+                y_tune, modelo.predict_proba(tune), pesos=[f.peso for f in tune]
+            )
             bandas[nombre] = modelo.bandas
         modelos[nombre] = modelo
         scores[nombre] = modelo.predict_proba(holdout)
@@ -589,6 +644,7 @@ __all__ = [
     "etiqueta_nivel1",
     "fila_desde_golden",
     "idioma_aproximado",
+    "partir_para_calibrar",
     "texto_nivel1",
     "tokens_cpv",
 ]

@@ -23,7 +23,9 @@ def db(tmp_db):
     return tmp_db
 
 
-def _licitacion(id_externo: str, *, tecnologia: str | None = None) -> None:
+def _licitacion(
+    id_externo: str, *, tecnologia: str | None = None, titulo: str | None = None
+) -> None:
     from db.database import connect
 
     with connect() as c:
@@ -32,7 +34,7 @@ def _licitacion(id_externo: str, *, tecnologia: str | None = None) -> None:
             "(id_externo, titulo, descripcion, fuente, fecha_publicacion, cpv, tecnologia, "
             "fecha_extraccion) "
             "VALUES (%s, %s, NULL, 'pscp', '2026-09-01', '72000000', %s, CURRENT_TIMESTAMP)",
-            (id_externo, f"Contrato {id_externo}", tecnologia),
+            (id_externo, titulo or f"Contrato {id_externo}", tecnologia),
         )
 
 
@@ -64,8 +66,13 @@ def test_filas_etiquetadas_nivel1(db) -> None:
     from db.database import connect
     from db.repositories.ml_dataset import filas_etiquetadas_nivel1
 
-    for id_ in ("H", "L", "S", "N", "D"):
-        _licitacion(id_, tecnologia="ERP" if id_ == "H" else None)
+    _licitacion("H", tecnologia="ERP", titulo="Contrato con humano")
+    for id_ in ("L", "S", "N", "D"):
+        _licitacion(id_)
+    # R y su republicación: la reserva va por título, y con ella se examina.
+    for id_, titulo in (("R", "Contrato H"), ("R2", "CONTRATO  H (2026)")):
+        _licitacion(id_, titulo=titulo)
+        _feedback(id_, 1, "2026-09-10T00:00:00+00:00", FUENTE_REVISION_TI)
     # H: humano, la revisión más reciente manda; la `human` heredada no cuenta.
     _feedback("H", 0, "2026-09-01T00:00:00+00:00", FUENTE_REVISION_TI)
     _feedback("H", 1, "2026-09-10T00:00:00+00:00", FUENTE_REVISION_TI)
@@ -87,7 +94,7 @@ def test_filas_etiquetadas_nivel1(db) -> None:
 
     filas = {f["id_externo"]: f for f in filas_etiquetadas_nivel1()}
 
-    assert set(filas) == {"H", "L", "S"}  # N sin etiqueta, D duplicado
+    assert set(filas) == {"H", "L", "S"}  # N sin etiqueta, D duplicado, R reservada
     assert filas["H"]["humano_es_ti"] == 1
     assert filas["H"]["llm_es_ti"] is None
     assert filas["H"]["tecnologia"] == "ERP"

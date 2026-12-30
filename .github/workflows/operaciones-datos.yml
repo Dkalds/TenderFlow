@@ -476,7 +476,7 @@ jobs:
           python -m scripts.backfill_empresas "${ARGS[@]}"
 
   # ── rescore-ml-proba ─────────────────────────────────────────────
-  # Antes: rescore-ml-proba.yml («Rescore ml_proba (clasificador SAP)»).
+  # Antes: rescore-ml-proba.yml, con el clasificador SAP; hoy, el modelo «es TI».
   #
   # Reescribe `licitaciones.ml_proba` de TODA la población del clasificador con
   # el modelo que se sirve en ese momento. No entrena ni cambia qué versión está
@@ -491,9 +491,8 @@ jobs:
   # retiró cinco días después: los scores que dejó no los puede reproducir ni
   # explicar ningún modelo que exista.
   #
-  # Solo manual. `ml-entrenar.yml` (modelo `sap`) ya hace este mismo recálculo al activar una
-  # versión nueva; aquí vive el caso en que el modelo servido cambia sin que
-  # nadie entrene.
+  # Solo manual. `nivel1.yml` ya hace este mismo recálculo cada noche si cambió la
+  # versión activa; aquí vive el caso en que no se quiere esperar a esa noche.
   #
   # En Actions y no desde un checkout: el resultado depende de las versiones de
   # scikit-learn y numpy con las que se carga el artefacto, y las que cuentan son
@@ -541,8 +540,8 @@ jobs:
   # la versión nueva; el rollback es esta misma operación con la anterior.
   # Con `modelo:base` retira la versión activa y se sirve el baseline.
   #
-  # No toca el clasificador SAP: su activación recalcula `ml_proba` y vive en
-  # `ml-entrenar.yml` (modelo `sap`).
+  # Vale también para `nivel1` («es TI»): `nivel1.yml` pone `ml_proba` al día la
+  # noche siguiente, o antes con la operación `rescore-ml-proba`.
   activar_predictivo:
     if: inputs.operacion == 'activar-predictivo'
     name: Activar una versión de un modelo predictivo

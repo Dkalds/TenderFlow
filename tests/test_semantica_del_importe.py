@@ -105,10 +105,11 @@ class TestParidadDeBase:
     """
 
     def test_que_bases_entran_en_cada_modo(self, tmp_db: tuple[ModuleType, Path]) -> None:
-        """Por defecto cae solo lo que se sabe con IVA; el estricto pide base declarada.
+        """Por defecto cae lo que se sabe que no es la base; el estricto la pide declarada.
 
         `desconocido` y sin tipo siguen entrando por defecto: excluirlos hoy
-        vaciaría el endpoint, y decirlo en `base` es más honesto.
+        vaciaría el endpoint, y decirlo en `base` es más honesto. Un `sin_iva` sin la
+        cifra de la base no: es el valor estimado o lo adjudicado (ADR-049).
         """
         from db.repositories.bajas import filas_bajas_agregadas
         from services.competitive.bajas import _filtro_de_base
@@ -151,7 +152,6 @@ class TestParidadDeBase:
 
         assert bajas(estricto=False) == {
             "Declarada": 20.0,
-            "Sin la cifra": 20.0,
             "Desconocido": 20.0,
             "Sin tipo": 20.0,
         }

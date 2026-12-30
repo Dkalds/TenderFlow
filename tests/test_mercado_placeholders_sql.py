@@ -30,7 +30,7 @@ from unittest.mock import patch
 import pytest
 
 from db.repositories import mercado as repo
-from db.sql_fragments import exclude_duplicados_sql
+from db.sql_fragments import NO_ES_PARCIAL_SQL, exclude_duplicados_sql
 
 _DEDUPE_TABLE = "licitaciones_duplicados"
 
@@ -112,7 +112,10 @@ def _assert_placeholders_cuadran(sql: str, params: list[Valor], contexto: str) -
 def _assert_bien_compuesto(sql: str, params: list[Valor], contexto: str) -> None:
     """Lo anterior, un anti-join por ``FROM adjudicaciones`` y ningún ``WHERE`` vacío."""
     _assert_placeholders_cuadran(sql, params, contexto)
-    assert len(_FROM_ADJUDICACIONES.findall(sql)) == sql.count(_DEDUPE_TABLE), (
+    # `NO_ES_PARCIAL_SQL` solo mira las hermanas de una fila que ya pasó por la exclusión:
+    # comparten expediente, así que no puede traer un duplicado. Se quita ese texto exacto.
+    leidas = _FROM_ADJUDICACIONES.findall(sql.replace(NO_ES_PARCIAL_SQL, ""))
+    assert len(leidas) == sql.count(_DEDUPE_TABLE), (
         f"{contexto}: algún FROM adjudicaciones sin su exclusión de duplicados\n{sql}"
     )
     normalizado = " ".join(sql.split())

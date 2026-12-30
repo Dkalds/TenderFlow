@@ -71,7 +71,6 @@ PASOS_ADVISORY = {
     # semanas de margen y ventana diaria, como los de cartera.
     "documentacion_avisos",
     "drift_checks",
-    "sap_active_learning",
     "webhook_reintentos",
     # Cierra o reencola registros de fallos; no ingiere nada.
     "dlq_agotadas",
@@ -248,6 +247,17 @@ def test_ml_scoring_reporta_skipped_si_el_precompute_no_encuentra_modelo() -> No
         return_value={"updated": 0, "skipped_no_model": True},
     ):
         assert _run_ml_scoring() == "skipped"
+
+
+def test_ml_scoring_falla_si_la_version_activa_no_carga() -> None:
+    from scheduler.pipeline_pasos_impl import _run_ml_scoring
+
+    resultado = {"updated": 0, "skipped_no_model": True, "averia": "la v3 activa no carga"}
+    with (
+        patch("services.ml.classifier_training.precompute_ml_proba", return_value=resultado),
+        pytest.raises(RuntimeError, match="la v3 activa no carga"),
+    ):
+        _run_ml_scoring()
 
 
 def test_ml_scoring_reporta_ok_cuando_si_hay_modelo() -> None:

@@ -35,7 +35,7 @@ tres.
 
 | Label | Etiqueta UI | Motivo |
 |---|---|---|
-| `SAP` | SAP | La práctica fundacional del producto; única con clasificador binario propio y gating de ingesta por defecto (`ML_TECH_GATING_PRACTICES`). |
+| `SAP` | SAP | La práctica fundacional del producto; única con gating de ingesta por defecto (`ML_TECH_GATING_PRACTICES`). |
 | `SALESFORCE` | Salesforce | CRM cloud dominante en administración autonómica y sanidad; práctica habitual del integrador objetivo. |
 | `ORACLE` | Oracle | Base de datos y ERP (EBS, Fusion, PeopleSoft) presentes en la mayoría de grandes organismos. |
 | `MICROSOFT` | Microsoft Dynamics / Azure | Dynamics, Power Platform, Azure y 365: el vendor más transversal del sector público español. |

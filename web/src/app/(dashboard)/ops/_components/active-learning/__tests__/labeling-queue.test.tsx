@@ -1,5 +1,5 @@
 /**
- * D55: sin versión activa del clasificador SAP que haya pasado el gate, la cola
+ * D55: sin versión activa del clasificador que haya pasado el gate, la cola
  * no enseña su confianza (la API manda `sin_confianza`) y explica por qué.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -11,7 +11,7 @@ import type { ActiveLearning } from "../../../_hooks/use-active-learning";
 import type { SenalClasificador, Strategy } from "../../../_lib/active-learning";
 import { LabelingQueue } from "../labeling-queue";
 
-const AVISO = /La confianza del clasificador SAP no se muestra/;
+const AVISO = /La confianza del clasificador de informática no se muestra/;
 
 function estado(strategy: Strategy, senalClasificador: SenalClasificador | null): ActiveLearning {
   // Solo lo que la cola vacía lee; el resto del hook no participa.
@@ -101,9 +101,15 @@ describe("LabelingQueue — señal del clasificador (D55)", () => {
   it("avisa de que la confianza no se muestra si el clasificador no está validado", () => {
     render(<LabelingQueue estado={estado("desacuerdo", NO_VALIDADA)} />);
     expect(screen.getByText(AVISO)).toBeInTheDocument();
+    expect(screen.queryByText(/muestra aleatoria/)).not.toBeInTheDocument();
   });
 
-  it("no avisa en la cola aleatoria, que no usa el clasificador SAP", () => {
+  it("dice que sin versión validada «Incertidumbre» es una muestra aleatoria", () => {
+    render(<LabelingQueue estado={estado("uncertainty", NO_VALIDADA)} />);
+    expect(screen.getByText(/«Incertidumbre» trae una muestra aleatoria/)).toBeInTheDocument();
+  });
+
+  it("no avisa en la cola aleatoria, que no usa el clasificador", () => {
     render(<LabelingQueue estado={estado("random", NO_VALIDADA)} />);
     expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
   });

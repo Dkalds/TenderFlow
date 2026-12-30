@@ -30,7 +30,7 @@ from config import settings
 from db import cambios_solos as sql_cambios
 from db import informe_mensual as sql
 from db import registros_mantenimiento as registros
-from db.repositories import modelos_llm
+from db.repositories import examen_nivel1, modelos_llm
 from llm.catalogo import familia_de
 from observability import alerts
 from observability.logging import configure_logging, get_logger
@@ -38,7 +38,9 @@ from scheduler import relecturas
 from scheduler.jobs.cambios_solos import FLAGS
 from scheduler.reprocesos import protegidas, terminado
 from scheduler.rescate_turnos import EVENTO_RELANZADO, TURNOS, Turno
+from services import recalibracion_verdad
 from services.bateria_modelos import BATERIAS
+from services.examen_nivel1 import controles_por_pareja, parejas_aptas
 from services.modelos_llm import degradado
 from shared.github_actions import RunDeWorkflow, listar_runs
 from shared.numeric import formatear_numero
@@ -55,6 +57,7 @@ _WORKFLOWS_CARGADOS = (
     "pliegos.yml",
     "ml-scoring.yml",
     "ml-entrenar.yml",
+    "nivel1.yml",
     "healthcheck.yml",
     "reprocesos.yml",
 )
@@ -342,6 +345,28 @@ def _cambios_solos() -> list[Metrica]:
     ]
 
 
+def _verdad_del_dato(cierre: datetime) -> list[Metrica]:
+    guardados = recalibracion_verdad.estados()
+    fuera = [f"{n} desde el {e.fuera_desde}" for n, e in guardados.items() if e.fuera_desde]
+    ajustados = [
+        f"{n} ajustado el {e.aflojado} porque cambió el corpus"
+        for n, e in guardados.items()
+        if e.aflojado and e.aflojado >= f"{cierre:%Y-%m}"
+    ]
+    return [
+        Metrica(
+            "umbrales_fuera",
+            "Comprobaciones del dato fuera de su límite",
+            len(fuera) if guardados else None,
+            "",
+            "0",
+            not fuera if guardados else None,
+            "; ".join(fuera + ajustados)
+            or ("" if guardados else "la auditoría no ha guardado nada"),
+        )
+    ]
+
+
 def _modelos_ia() -> list[Metrica]:
     filas = modelos_llm.listar()
     titulares = {f.tarea: f for f in filas if f.titular_desde and f.estado == "apto"}
@@ -370,6 +395,39 @@ def _modelos_ia() -> list[Metrica]:
             f"{len(BATERIAS)}",
             len(titulares) == len(BATERIAS),
             "; ".join(notas),
+        )
+    ]
+
+
+def _clasificador_ti() -> list[Metrica]:
+    from db.model_registry import get_active
+    from services.ml.nivel1_ciclo import montar_examen, que_falta
+    from services.ml.senal_clasificador import MODEL_NAME
+
+    lecturas = examen_nivel1.controles()
+    examen, activa = montar_examen(), get_active(MODEL_NAME)
+    aptas, faltas = parejas_aptas(lecturas), que_falta(examen)
+    notas = [f"sirve la v{activa['version']}" if activa else "no sirve ninguna versión"]
+    notas.append(f"leen {', '.join(aptas)}" if aptas else "ninguna pareja aprueba el control")
+    notas += [
+        f"{pareja}, control «{clase}»: {c.aciertos} de {c.con_consenso} (de {c.leidos} leídos)"
+        for pareja, clases in sorted(controles_por_pareja(lecturas).items())
+        if pareja not in aptas
+        for clase, c in clases.items()
+    ]
+    notas += faltas.values()
+    notas += [
+        f"{c['fuente']}: {c['con_pliego']} de {c['poblacion']} con pliego"
+        for c in examen_nivel1.cobertura()
+    ]
+    return [
+        Metrica(
+            "examen_ti",
+            "Pliegos con respuesta en el examen de «¿es TI?»",
+            len(examen.golden),
+            cumple=not faltas,
+            objetivo="los que pide el gate, y etiquetas para entrenar",
+            nota="; ".join(notas),
         )
     ]
 
@@ -517,7 +575,9 @@ def medir(ahora: datetime) -> list[Metrica]:
         ("Reparaciones de datos", _reparaciones),
         ("Relecturas de la fuente", _relecturas),
         ("Cambios que se encienden solos", _cambios_solos),
+        ("Verdad del dato", lambda: _verdad_del_dato(cierre)),
         ("Modelos de IA", _modelos_ia),
+        ("Clasificador de informática", _clasificador_ti),
         ("Fichas de pliego", _fichas),
         ("Gasto LLM", lambda: _gasto_llm(cierre)),
         ("GitHub Actions", lambda: _github(ahora)),

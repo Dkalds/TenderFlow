@@ -13,13 +13,7 @@ No es un parser SQL real (mismo espíritu que el ratchet TID251 o
 ``test_user_key_sql_isolation.py``): busca los literales de texto que
 constituían la fórmula rota -- "(l.importe - a.importe_adjudicado)" y
 "a.importe_adjudicado) / l.importe" -- en cualquier .py del árbol de
-producción, con dos excepciones documentadas y auditadas a mano:
-
-- ``db/sql_fragments.py``: es donde vive la definición.
-- ``db/domain_truth_audit.py``: calcula la fórmula rota A PROPÓSITO, para
-  medir el delta contra la agregada por-licitación (Ola 0, ``make
-  audit-truth``) -- es una herramienta de medición de un solo uso, no un
-  camino de producción que alimente un endpoint.
+producción, con una excepción: ``db/sql_fragments.py``, donde vive la definición.
 """
 
 from __future__ import annotations
@@ -34,7 +28,6 @@ _SCAN_DIRS = ("api", "db", "scheduler", "scraper", "services")
 _ALLOWED_FILES = frozenset(
     {
         "db/sql_fragments.py",
-        "db/domain_truth_audit.py",
     }
 )
 

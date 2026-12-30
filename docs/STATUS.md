@@ -20,7 +20,7 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 | [`domain-truth.yml`](../.github/workflows/domain-truth.yml) | Domain truth audit |  |  | `30 7 * * *` | sí |  |
 | [`entrega.yml`](../.github/workflows/entrega.yml) | Entrega continua (migrar y desplegar) |  |  |  |  | al terminar «CI» |
 | [`etiquetas-tecnologia.yml`](../.github/workflows/etiquetas-tecnologia.yml) | Etiquetas de tecnología (medir / recalcular) |  |  |  | sí |  |
-| [`fallos.yml`](../.github/workflows/fallos.yml) | Issues de fallos |  |  |  |  | al terminar «CI, Deploy a producción (Render), Domain truth audit, Entrega continua (migrar y desplegar), Etiquetas de tecnología (medir / recalcular), Healthcheck, Mantenimiento mensual (simulacro e informe), Medir la búsqueda por significado, Apply DB migrations (alembic), Entrenar y publicar modelos ML, ML scoring predicciones, Modelos de IA (probar y relevar), Mutation sample, Operaciones manuales de datos, Pliegos (fetch + chunking + embeddings + fichas), Recuperar contraseña (prueba semanal), Relectura completa de PSCP (fin de semana), Reprocesos nocturnos (reglas nuevas sobre datos guardados), Rescate de turnos programados, Scrape PLACSP bulk (refresh de N meses — manual), Scrape PLACSP diario (ATOM live feed + conectores), Custodia de secretos, Security scans, Smoke sintético post-deploy» |
+| [`fallos.yml`](../.github/workflows/fallos.yml) | Issues de fallos |  |  |  |  | al terminar «CI, Clasificador de informática (examinar, entrenar, activar), Deploy a producción (Render), Domain truth audit, Entrega continua (migrar y desplegar), Etiquetas de tecnología (medir / recalcular), Healthcheck, Mantenimiento mensual (simulacro e informe), Medir la búsqueda por significado, Apply DB migrations (alembic), Entrenar y publicar modelos ML, ML scoring predicciones, Modelos de IA (probar y relevar), Mutation sample, Operaciones manuales de datos, Pliegos (fetch + chunking + embeddings + fichas), Recuperar contraseña (prueba semanal), Relectura completa de PSCP (fin de semana), Reprocesos nocturnos (reglas nuevas sobre datos guardados), Rescate de turnos programados, Scrape PLACSP bulk (refresh de N meses — manual), Scrape PLACSP diario (ATOM live feed + conectores), Custodia de secretos, Security scans, Smoke sintético post-deploy» |
 | [`healthcheck.yml`](../.github/workflows/healthcheck.yml) | Healthcheck |  |  | `47 */6 * * *` | sí |  |
 | [`mantenimiento-mensual.yml`](../.github/workflows/mantenimiento-mensual.yml) | Mantenimiento mensual (simulacro e informe) |  |  | `41 2 2 * *` | sí |  |
 | [`migrate.yml`](../.github/workflows/migrate.yml) | Apply DB migrations (alembic) |  | master, main |  | sí | lo llama `entrega.yml` |
@@ -28,6 +28,7 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 | [`ml-scoring.yml`](../.github/workflows/ml-scoring.yml) | ML scoring predicciones |  |  | `13 7 * * *` | sí | al terminar «Scrape PLACSP diario (ATOM live feed + conectores)» |
 | [`modelos-ia.yml`](../.github/workflows/modelos-ia.yml) | Modelos de IA (probar y relevar) |  |  | `43 5 * * *` | sí |  |
 | [`mutation-sample.yml`](../.github/workflows/mutation-sample.yml) | Mutation sample |  |  | `0 4 * * 0` | sí |  |
+| [`nivel1.yml`](../.github/workflows/nivel1.yml) | Clasificador de informática (examinar, entrenar, activar) |  |  | `8 3 * * *` | sí |  |
 | [`operaciones-datos.yml`](../.github/workflows/operaciones-datos.yml) | Operaciones manuales de datos |  |  |  | sí |  |
 | [`pliegos.yml`](../.github/workflows/pliegos.yml) | Pliegos (fetch + chunking + embeddings + fichas) |  |  | `37 9 * * *` | sí |  |
 | [`pr-title.yml`](../.github/workflows/pr-title.yml) | PR title | sí |  |  |  |  |
@@ -104,9 +105,9 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 
 ## Superficie de la API
 
-**346 endpoints** expuestos.
+**347 endpoints** expuestos.
 
-Línea base congelada: **279** (solo puede decrecer). Añadidos después, cada uno con su motivo: **67** (`scripts/check_api_surface.py`).
+Línea base congelada: **279** (solo puede decrecer). Añadidos después, cada uno con su motivo: **68** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -241,6 +242,7 @@ Línea base congelada: **279** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/health` |
 | GET | `/api/v1/health/live` |
 | GET | `/api/v1/health/ready` |
+| GET | `/api/v1/investigador/preguntar` |
 | POST | `/api/v1/investigador/preguntar` |
 | GET | `/api/v1/jobs/{job_id}` |
 | GET | `/api/v1/licitaciones` |

@@ -249,31 +249,6 @@ def test_descarga_con_sha_incorrecto_falla(tmp_db, tmp_path, cache_dir):
     assert not (cache_dir / "baja_model.sha256").exists()
 
 
-def test_sap_active_learning_es_paso_canonico():
-    from scheduler.pipeline_runs import CANONICAL_STEPS
-
-    assert "sap_active_learning" in CANONICAL_STEPS
-
-
-def test_sap_active_learning_invoca_maybe_retrain(tmp_db, monkeypatch):
-    """El paso ejecuta maybe_retrain_classifier bajo la ventana periódica."""
-    import scheduler.pipeline_pasos_impl as pr
-
-    called: list[bool] = []
-
-    def _fake_retrain(**_kw):
-        called.append(True)
-        return {"triggered": False, "feedbacks_new": 0}
-
-    monkeypatch.setattr("scheduler.concept_drift.maybe_retrain_classifier", _fake_retrain)
-
-    assert pr._run_sap_active_learning() == "ok"
-    assert called == [True]
-    # Segunda pasada dentro de la ventana semanal → skipped (lock retenido).
-    assert pr._run_sap_active_learning() == "skipped"
-    assert called == [True]
-
-
 # ---------------------------------------------------------------------------
 # resolve_servable_artifact — el canal cableado en scraper/ (2026-09)
 # ---------------------------------------------------------------------------
@@ -347,27 +322,6 @@ def test_los_clasificadores_de_scraper_resuelven_por_el_canal():
         ("sap_classifier", SAP_PATH),
         ("tech_classifier", TECH_PATH),
     ]
-
-
-def test_precompute_ml_proba_sirve_el_artefacto_resuelto_no_el_local(tmp_path):
-    """La regresión: el paso ya no se rinde por `is_available()` (disco local)
-    y carga el artefacto que devuelve el canal."""
-    from services.ml import classifier_training as ml_training
-
-    artefacto = tmp_path / "resuelto.pkl"
-    with (
-        patch("services.ml.sap_classifier.SAPClassifier.resolve_artifact", return_value=artefacto),
-        patch("services.ml.sap_classifier.SAPClassifier.is_available") as is_available,
-        patch(
-            "services.ml.sap_classifier.SAPClassifier.load", side_effect=RuntimeError("stop")
-        ) as load,
-    ):
-        resultado = ml_training.precompute_ml_proba()
-
-    load.assert_called_once_with(artefacto)
-    is_available.assert_not_called()
-    # `load` reventó a propósito: interesa por dónde pasó, no que puntúe.
-    assert resultado["skipped_no_model"] is True
 
 
 # ── S8.4: el bucket antes que la Release ───────────────────────────────────

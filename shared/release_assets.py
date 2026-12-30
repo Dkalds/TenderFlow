@@ -186,8 +186,8 @@ def locate_release_asset(
 ) -> AssetLocalizado | None:
     """Primera Release que publica un asset llamado exactamente ``asset_name``.
 
-    Orden: la Release de ``tag_fijo`` (donde publica ``ml-entrenar.yml`` los
-    modelos ``predictivos`` y ``sap``), *latest* (donde sigue subiendo el modelo
+    Orden: la Release de ``tag_fijo`` (donde publican ``ml-entrenar.yml`` los
+    modelos ``predictivos`` y ``nivel1.yml`` el suyo), *latest* (donde sigue subiendo el modelo
     ``tecnologias``: ``TechnologyClassifier.ensure_downloaded`` lo encuentra en
     este segundo paso) y
     las ``recientes`` más recientes, que es donde quedaron los assets subidos a
@@ -403,8 +403,7 @@ def _get_api_json(url: str, repo: str, *, token: str, esperar_dns: bool = False)
     """GET a ``api.github.com`` y JSON decodificado, o ``None`` si falla.
 
     ``esperar_dns`` solo lo pide la Release de tag fijo, la primera candidata:
-    las demás van al mismo host, y la API (``api/model_cache.py``) resuelve el
-    modelo con un lock tomado. Una espera por búsqueda, no una por Release.
+    las demás van al mismo host. Una espera por búsqueda, no una por Release.
 
     Un 404 no es una avería sino una Release que no existe —la de tag fijo
     antes de su primera publicación, o un repositorio sin ninguna—, y la

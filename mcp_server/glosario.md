@@ -47,7 +47,12 @@ La web pública además colapsa por clave (órgano plegado + CPV4 + año-mes + t
 `adjudicaciones` es lo que se adjudicó realmente, una fila por empresa ganadora (y por lote):
 - `importe_adjudicado`: importe de adjudicación SIN IVA. `importe_pagable`: importe a pagar según el aviso (PayableAmount). `oferta_minima`/`oferta_maxima`/`n_ofertas_recibidas`: las ofertas del concurso.
 - Una UTE produce una fila por miembro con el MISMO importe: sumar `importe_adjudicado` entre empresas cuenta ese contrato varias veces. Para totales de mercado agrupa por `licitacion_id` (y `lote_id`) o usa `max()` por contrato; para el ranking de una empresa, cada miembro suma el importe completo.
-- Baja = `(base - adjudicado) / base * 100`. Compara solo base sin IVA contra adjudicado, con ambos positivos y `adjudicado <= 1.5 * base` (fuera de eso es error de fuente).
+- Baja = `(base - adjudicado) / base * 100`, base sin IVA contra adjudicado, ambos positivos. Es la misma regla que aplica el producto: solo cuenta la adjudicación que es una puja por todo su presupuesto (ADR-049). Deja fuera:
+  - `adjudicado > 1.5 * base` (error de fuente) y `adjudicado < 0.05 * base` (precio unitario);
+  - `fuente = 'ted'` (no publica presupuesto base) y `estado = 'AGR'` (contratos ya celebrados);
+  - la parcial: el mismo contrato y lote tiene otra adjudicación con importe distinto o sin importe;
+  - la que no dice su lote (`lote_id IS NULL`) en un expediente que publica dos lotes o más.
+  - Con `lote_id`, la base es `lotes.importe` con `lotes.importe_tipo = 'sin_iva'`, nunca la del expediente.
 
 ```sql
 SELECT count(*) AS n,
@@ -56,9 +61,16 @@ FROM adjudicaciones a
 JOIN licitaciones_unicas l ON l.id_externo = a.licitacion_id
 WHERE l.importe_tipo = 'sin_iva'
   AND l.importe_base_sin_iva > 0
+  AND l.fuente <> 'ted'
+  AND COALESCE(l.estado, '') <> 'AGR'
   AND a.lote_id IS NULL
-  AND a.importe_adjudicado > 0
-  AND a.importe_adjudicado <= l.importe_base_sin_iva * 1.5
+  AND a.importe_adjudicado BETWEEN l.importe_base_sin_iva * 0.05 AND l.importe_base_sin_iva * 1.5
+  AND NOT EXISTS (SELECT 1 FROM lotes s WHERE s.licitacion_id = a.licitacion_id OFFSET 1)
+  AND NOT EXISTS (
+    SELECT 1 FROM adjudicaciones otra
+    WHERE otra.licitacion_id = a.licitacion_id AND otra.lote_id IS NULL
+      AND otra.importe_adjudicado IS DISTINCT FROM a.importe_adjudicado
+  )
 ```
 
 ```sql
@@ -154,7 +166,7 @@ LIMIT 10
 
 `licitaciones.tecnologia` guarda códigos separados por coma, a veces con espacios: `SAP,SALESFORCE`. Son claves en mayúsculas del diccionario de tecnologías (`SAP`, `SALESFORCE`, `ORACLE`, `MICROSOFT`, `ERP`, `CRM`, `CIBERSEGURIDAD`, `DATOS_IA`…). `tecnologia = 'SAP'` pierde los multi-tecnología y `LIKE '%SAP%'` casa con códigos que solo lo contienen: explota el CSV.
 - `tecnologia` es la señal por palabras clave de la ingesta. `ml_tecnologias` (CSV por probabilidad), `ml_tech_principal` y `ml_proba_max` las derivan el clasificador, el etiquetado LLM y la señal de pliego (`licitacion_tecnologia_score`). Una fila con `tecnologia IS NULL` puede ser tecnología igualmente si `ml_tecnologias` trae algo. Para «es tecnología» usa ambas (ADR-026).
-- `ml_proba` es otra cosa: la P(SAP) del clasificador binario `sap_classifier`. Sin una versión activa de ese modelo que haya pasado el gate (`model_versions`, `name = 'sap_classifier'`, `is_active = 1`) **no es señal** (D55): da ≥ 0,69 a la mayoría de su población. No la uses para decidir ni ordenar; la superficie del producto tampoco la usa.
+- `ml_proba` es otra cosa: la P(es informática) del modelo `nivel1` (ADR-045). Sin una versión activa (`model_versions`, `name = 'nivel1'`, `is_active = 1`) **no es señal** (D55): es lo que dejó el clasificador anterior, que da ≥ 0,69 a la mayoría de su población. No la uses para decidir ni ordenar; la superficie del producto tampoco la usa.
 
 ```sql
 SELECT t AS tecnologia, count(*) AS n

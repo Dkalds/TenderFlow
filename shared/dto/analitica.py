@@ -197,8 +197,9 @@ class CompetitiveCompanyAwardDTO(BaseModel):
     baja_pct: float | None = Field(
         default=None,
         description=(
-            "Baja contra `presupuesto_comparable`, en %. Nula si el adjudicado es 0 "
-            "o supera 1,5 veces ese presupuesto (par imposible)."
+            "Baja contra `presupuesto_comparable`, en %. Nula si no se puede medir: el "
+            "adjudicado es 0, menos del 5 % o más de 1,5 veces ese presupuesto, cubre "
+            "solo una parte de él, o la fuente no publica un presupuesto base (TED)."
         ),
     )
     n_ofertas_recibidas: int | None = Field(default=None, ge=0)
@@ -306,11 +307,11 @@ class CompetitiveCompanyAwardsDTO(BaseModel):
     offset: int = Field(default=0, ge=0)
 
 
-# ── Señal del clasificador SAP (D55, plan 2026-10) ──────────────────────────
+# ── Señal del clasificador «es TI» (D55, ADR-045) ───────────────────────────
 
 
 class SenalClasificadorDTO(BaseModel):
-    """Si la probabilidad del ``sap_classifier`` (``ml_proba``) es una señal utilizable.
+    """Si la probabilidad del clasificador «es TI» (``ml_proba``) es una señal utilizable.
 
     Solo lo es cuando el modelo tiene una versión activa que ha pasado el gate
     (``services/ml/senal_clasificador.py``). Mientras no, las respuestas que
@@ -320,15 +321,14 @@ class SenalClasificadorDTO(BaseModel):
 
     validada: bool = Field(
         description=(
-            "True solo si `sap_classifier` tiene una versión activa que ha pasado el "
-            "gate; si es False, ninguna probabilidad de ese modelo es una señal."
+            "True solo si el clasificador «es TI» tiene una versión activa que ha pasado "
+            "el gate; si es False, ninguna probabilidad de ese modelo es una señal."
         )
     )
     motivo: str | None = Field(
         default=None,
         description=(
-            "Por qué no está validada: `sin_version_activa`, "
-            "`artefacto_no_publicado_por_el_gate`, `no_pasa_el_gate` o "
+            "Por qué no está validada: `sin_version_activa`, `no_pasa_el_gate` o "
             "`registry_ilegible`. Nulo si está validada."
         ),
     )

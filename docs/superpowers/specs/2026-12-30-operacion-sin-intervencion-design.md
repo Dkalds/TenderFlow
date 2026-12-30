@@ -134,6 +134,12 @@ Reutiliza `llm/disponibilidad.py` y `scheduler/jobs/llm_models_canary.py`.
 
 ### B · Etiquetado y activación del ML
 
+> **Hecho el 2026-12-30, primera parte** ([ADR-045](../../adr/ADR-045-clasificador-ti-se-examina-y-activa-solo.md)):
+> examen, activación y vuelta atrás. Cambia una cosa: la versión se publica y se registra
+> inactiva **antes** de la sombra, porque el runner no guarda el modelo de un día para otro.
+> **Queda la segunda parte**: la muestra semanal de tecnologías, el apagado de términos y el
+> control de SAP sin IA. ADR-042 no se revisa: no habla de quién activa un modelo.
+
 **Qué modelo.** El de nivel 1, «es TI». El binario SAP se retira, como ya decide el
 plan de tres niveles. Que un expediente sea SAP lo siguen diciendo las palabras clave,
 el etiquetado diario y el pliego; su calidad se mide abajo, con las demás tecnologías.
@@ -249,6 +255,13 @@ se conservan**: así ningún borrado es irreversible. Las borradas con datos per
   baje esa medida no entra.
 
 ### F · Verdad del dato: cada fallo tiene consecuencia
+
+> **Hecho el 2026-12-30** ([ADR-049](../../adr/ADR-049-cada-umbral-tiene-consecuencia.md)),
+> con estos cambios: los límites bajan solos con cualquier semana mejor, pero solo suben si
+> el corpus encogió sin que crecieran las filas malas; el aviso único vale para todos los
+> umbrales, no solo para los que vigilan; y el error de la baja sí llegaba a pantalla
+> (adjudicaciones parciales contra el presupuesto entero), así que se corrigió el cálculo y
+> su umbral pasa a cero. Falta confirmar las cifras en producción.
 
 - Cada umbral de `services/verdad_dominio.py` declara una de tres: **reparar** (una
   reparación de C), **excluir** esas filas de la métrica que se enseña, o **vigilar**,

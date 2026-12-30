@@ -9,7 +9,8 @@ from db.repositories.base import rows_to_dicts
 from db.sql_fragments import (
     BASE_COMPARABLE_SQL,
     BASE_DECLARADA_SQL,
-    CON_PRESUPUESTO_BASE_SQL,
+    PUJA_CON_PRESUPUESTO_SQL,
+    SUELO_PRECIO_UNITARIO,
     TECHNOLOGY_OBSERVED_SQL,
     exclude_duplicados_sql,
 )
@@ -83,7 +84,8 @@ class PricingRepository:
         cohorte) y TED, que no publica presupuesto base. Un lote cuyos
         adjudicatarios declaran cada uno el importe total (acuerdo marco
         multiadjudicatario) suma más que su base y sale de la cohorte: antes
-        entraba como N bajas de 0.
+        entraba como N bajas de 0. Lo demás que no es una puja por el total sale
+        con la regla común (ADR-049).
         """
         # S608 no aplica: solo se interpolan constantes de
         # ``db/sql_fragments.py``; el valor va con %s.
@@ -96,15 +98,16 @@ class PricingRepository:
             "FROM adjudicaciones a "
             "JOIN licitaciones l ON l.id_externo = a.licitacion_id "
             "LEFT JOIN lotes lo ON lo.id = a.lote_id "
-            "WHERE a.importe_adjudicado > 0 "
-            f"  AND {base} > 0 "
+            f"WHERE {base} > 0 "
             f"  AND {BASE_DECLARADA_SQL} "
             f"  AND {TECHNOLOGY_OBSERVED_SQL} "
-            f"  AND {CON_PRESUPUESTO_BASE_SQL} "
+            f"  AND {PUJA_CON_PRESUPUESTO_SQL} "
             f"  AND {exclude_duplicados_sql('a.licitacion_id')} "
             "GROUP BY a.licitacion_id, a.lote_id, l.organo_contratacion, l.cpv, "
             "         lo.importe, lo.importe_tipo, l.importe_tipo, l.importe_base_sin_iva, l.importe "
-            f"HAVING SUM(a.importe_adjudicado) <= {base} "
+            "HAVING bool_and(COALESCE(a.importe_adjudicado, 0) > 0) "
+            f"  AND SUM(a.importe_adjudicado) <= {base} "
+            f"  AND SUM(a.importe_adjudicado) >= {base} * {SUELO_PRECIO_UNITARIO} "
             "ORDER BY MAX(a.fecha_adjudicacion) DESC, a.licitacion_id, a.lote_id "
             "LIMIT %s"
         )

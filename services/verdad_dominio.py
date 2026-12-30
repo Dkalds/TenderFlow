@@ -16,6 +16,14 @@ de forma distinta por sección, y tiparlas una a una duplicaría el contrato de
 ``db/domain_truth_audit.py`` sin añadir verificación. Lo que sale hacia la API
 sí va tipado (:class:`SeccionVerdad`).
 
+Qué pasa cuando uno se supera
+-----------------------------
+Cada umbral declara una :class:`Consecuencia` (ADR-049): lo **repara** un reproceso, las
+filas se **excluyen** de la cifra que se enseña, o se **vigila**, con el motivo escrito.
+Los que vigilan se recalibran solos cuando cambia el corpus, y cada cambio avisa una vez:
+``services/recalibracion_verdad.py``. El valor vigente es el más reciente entre el escrito
+aquí y el que guardó ese proceso.
+
 Umbrales
 --------
 **Calibrados contra producción el 2026-09-06** (C4.5). Cada uno lleva su valor
@@ -55,16 +63,19 @@ saltar), ``ted`` (65,6 → 65,9, el máximo de la semana), la UTE (8 → 0,02) y
 el delta de baja (5 → 1,12). Los dos últimos eran holgura de primer mes, no
 calidad medida. ``pscp`` y las fechas imposibles no se mueven.
 
-``sin_tipo`` es el umbral de ``importe_tipo`` (cero, sin margen): la serie dice
-que **se viola todos los días y crece** (131 → 316). No se recalibra —un cero
-que es una corrección no se relaja para silenciar el correo—: es un camino de
-escritura que no puebla ``importe_tipo``, anotado como P2 propio en el backlog
-el mismo día.
+``sin_tipo`` es el umbral de ``importe_tipo`` (cero, sin margen). La serie crecía cada
+día (131 → 316, y 701 el 2026-12-29) porque contaba los negativos sembrados para
+entrenar, que no pasan por ningún parser: desde el 2026-12-30 no se cuentan.
+
+**2026-12-30.** La serie de arriba se midió con el censo catalán dentro (~695.000
+adjudicaciones; tras la purga, 132.495). La UTE deja de contar los acuerdos marco y se
+calibra en lo que queda. El delta de la baja deja paso a la proporción de adjudicaciones
+que la baja deja fuera, que es lo que puede empeorar.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Literal
@@ -86,9 +97,26 @@ log = get_logger(__name__)
 #: Diez puntos porcentuales relativos: si hoy el 96,6 % de PSCP no tiene plazo,
 #: salta a partir del 106,3 %... que es imposible, y por eso los porcentajes se
 #: recortan a 100. Para una métrica ya cerca del techo el margen protege poco;
-#: para las que están lejos —la UTE en 8 %, el delta de baja— es donde el 10 %
-#: hace su trabajo.
+#: para las que están lejos, como la UTE, es donde el 10 % hace su trabajo.
 MARGEN_RELATIVO_PCT = 10.0
+
+
+@dataclass(frozen=True, slots=True)
+class Consecuencia:
+    """Qué hace el sistema con lo que un umbral encuentra."""
+
+    tipo: Literal["reparar", "excluir", "vigilar"]
+    #: El nombre en ``shared.reparaciones.REPARACIONES``, la regla de
+    #: ``db.sql_fragments`` que deja fuera esas filas, o por qué solo se vigila.
+    detalle: str
+
+    @property
+    def frase(self) -> str:
+        if self.tipo == "reparar":
+            return f"Lo repara solo «{self.detalle}»."
+        if self.tipo == "excluir":
+            return f"Esas filas las deja fuera de la cifra la regla {self.detalle}."
+        return f"Se vigila: {self.detalle}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +127,8 @@ class Umbral:
     foto de la realidad, y esas dos cosas se rompen de forma distinta. Aquí el
     límite se deriva del valor medido, así que recalibrar es cambiar `medido` y
     `fecha` — no inventar otro número.
+
+    Con ``margen_pct=0`` es un objetivo y no una foto: no se recalibra solo.
     """
 
     nombre: str
@@ -107,6 +137,7 @@ class Umbral:
     fecha: str
     unidad: str
     motivo: str
+    consecuencia: Consecuencia
     margen_pct: float = MARGEN_RELATIVO_PCT
     #: Techo natural de la métrica. Un porcentaje no puede pasar de 100.
     tope: float | None = None
@@ -137,6 +168,11 @@ UMBRALES_FECHA_LIMITE: dict[str, Umbral] = {
         "2026-09-06",
         "%",
         "Censo de la Generalitat: la mayoría son publicaciones de fase sin plazo propio.",
+        Consecuencia(
+            "vigilar",
+            "la fuente no publica un plazo en las fases que no admiten ofertas, y no hay "
+            "de dónde sacarlo.",
+        ),
         tope=100.0,
     ),
     # 2026-09-18: bajando cada día (89,8 → 81,9 en la semana) a medida que el
@@ -149,6 +185,7 @@ UMBRALES_FECHA_LIMITE: dict[str, Umbral] = {
         "2026-09-18",
         "%",
         "El fix de Ola 1 extrae el campo, pero el histórico ingerido antes sigue sin él.",
+        Consecuencia("reparar", "relectura-placsp"),
         tope=100.0,
     ),
     # 2026-09-18: entre 65,2 y 65,9 en la semana; se toma el máximo.
@@ -158,6 +195,9 @@ UMBRALES_FECHA_LIMITE: dict[str, Umbral] = {
         "2026-09-18",
         "%",
         "TED publica plazo solo en una parte de los formularios.",
+        Consecuencia(
+            "vigilar", "los avisos de adjudicación y de información previa no llevan plazo."
+        ),
         tope=100.0,
     ),
 }
@@ -173,6 +213,8 @@ UMBRAL_FECHA_LIMITE_POR_DEFECTO = Umbral(
     "2026-09-06",
     "%",
     "Fuente sin calibrar: se informa, no se alerta. Calibrala midiendo y añadiéndola arriba.",
+    Consecuencia("vigilar", "nadie la ha medido todavía, así que no puede empeorar."),
+    margen_pct=0.0,
     tope=100.0,
 )
 
@@ -180,30 +222,35 @@ UMBRAL_FECHA_LIMITE_POR_DEFECTO = Umbral(
 # plazo es 75% y no significa nada). Por debajo de esto solo se informa.
 MIN_LICITACIONES_PARA_EVALUAR = 50
 
-#: Recalibrado el 2026-09-18 sobre las siete ejecuciones archivadas de
-#: `domain-truth.yml` (12→18/09): 0,02 % las siete (109 filas de ~695k). El 8 %
-#: del 2026-07-26 era holgura de primer mes —400 veces el valor real— y no
-#: habría saltado ni con el defecto multiplicado por cien. El JSON redondea a
-#: dos decimales, así que con el límite en 0,022 la alerta salta al leer 0,03:
-#: en la práctica, cuando las filas afectadas suben ~50 %.
+#: 2026-12-30: 380 filas de 132.495 una vez fuera las 1.173 en grupos de cuatro o más
+#: empresas, que son acuerdos marco. Es una cota por arriba: también salen los marcos
+#: más pequeños que la fuente declara, y lo que sobre se ajusta solo a la semana.
 UMBRAL_UTE = Umbral(
     "ute/pct_filas_afectadas",
-    0.02,
-    "2026-09-18",
+    0.29,
+    "2026-12-30",
     "%",
     "Defecto de modelado conocido y acumulado: detecta que crezca de golpe, no que exista.",
+    Consecuencia(
+        "vigilar",
+        "la fuente publica un ganador por miembro sin decir si van en UTE, así que no se "
+        "sabe cómo repartir el importe.",
+    ),
     tope=100.0,
 )
 
-#: Recalibrado el 2026-09-18 con la misma serie: 1,10 / 1,10 / 1,10 / 1,11 /
-#: 1,11 / 1,12 / 1,12 puntos. Se toma el máximo de la semana (1,12) y el margen
-#: por defecto: límite 1,23. El 5,0 anterior era cuatro veces el valor real.
-UMBRAL_DELTA_BAJA = Umbral(
-    "baja/delta_puntos",
-    1.12,
-    "2026-09-18",
-    "puntos",
-    "Distancia entre la baja por adjudicación y la agregada por licitación (multi-lote).",
+#: 2026-12-30: 1.333 de 28.861 (589 de TED, 338 parciales, 316 precios unitarios, 89 con un
+#: importe que no es la base y 1 sin decir el lote). La media no se vigila: cambia con el
+#: mercado.
+UMBRAL_BAJAS_EXCLUIDAS = Umbral(
+    "baja/pct_excluidas",
+    4.62,
+    "2026-12-30",
+    "%",
+    "Adjudicaciones con presupuesto que no son una puja por el total. Si crecen, una fuente "
+    "ha dejado de decir el lote, la base o el importe.",
+    Consecuencia("excluir", "VALID_PAIR_LOTE"),
+    tope=100.0,
 )
 
 #: Adjudicaciones con fecha anterior a 1990 (C4.4).
@@ -219,6 +266,7 @@ UMBRAL_FECHAS_IMPOSIBLES = Umbral(
     "2026-09-06",
     "filas",
     "Cero de la epoch de Excel exportado por PSCP. Cortado en el conector desde C4.4.",
+    Consecuencia("reparar", "relectura-pscp"),
     margen_pct=0.0,
 )
 
@@ -238,6 +286,8 @@ UMBRAL_IMPORTE_SIN_TIPO = Umbral(
     "filas",
     "Desde v113 el parser declara la base del importe; una fila nueva sin tipo es un "
     "camino de escritura que no la puebla.",
+    # De las cifras que declaran base sin IVA; las demás se enseñan como «mixta».
+    Consecuencia("excluir", "BASE_DECLARADA_SQL"),
     margen_pct=0.0,
 )
 
@@ -257,36 +307,63 @@ UMBRAL_FOLLOWS_HUERFANOS = Umbral(
     "filas",
     "target_id polimórfico sin clave foránea: un borrado que no pasó por follows, "
     "o un alta con un objetivo inexistente (POST /follows no lo valida).",
+    Consecuencia(
+        "vigilar", "borrar lo que una persona guardó pierde su nota, y no se sabe a qué apuntaba."
+    ),
     margen_pct=0.0,
 )
+
+#: «Alta probabilidad» de ``ml_proba``. Sin límite de filas por encima: desde ADR-045 es
+#: P(es TI) sobre los CPV 48/72, y que la mayoría lo supere es lo que toca. Si el modelo
+#: acierta lo mide ``ml_vigilancia`` contra el examen.
+UMBRAL_ML_PROBA_ALTA = 0.7
+
+UMBRAL_ML_FUERA = Umbral(
+    "ml_proba/fuera_de_poblacion",
+    0,
+    "2026-09-04",
+    "filas",
+    "Filas que el clasificador ya no puntúa y conservan un score anterior.",
+    Consecuencia("vigilar", "la siguiente puntuación nocturna las limpia."),
+    margen_pct=0.0,
+)
+
+#: Cero: las seis columnas con CHECK (``v59``) ya no admiten una nueva, así que lo que
+#: haya es anterior y solo puede encoger. Mientras no sea cero, T2 no puede convertir
+#: estas columnas a `timestamptz` sin perder filas.
+UMBRAL_FECHAS_NO_ISO = Umbral(
+    "fechas_iso/no_iso",
+    0,
+    "2026-09-18",
+    "filas",
+    "Fechas de texto que no empiezan por ISO-8601.",
+    Consecuencia(
+        "vigilar", "sin saber el formato en que se escribió, adivinar la fecha es inventarla."
+    ),
+    margen_pct=0.0,
+)
+MAX_FECHAS_NO_ISO = int(UMBRAL_FECHAS_NO_ISO.limite)
 
 TODOS_LOS_UMBRALES: tuple[Umbral, ...] = (
     *UMBRALES_FECHA_LIMITE.values(),
     UMBRAL_FECHA_LIMITE_POR_DEFECTO,
     UMBRAL_UTE,
-    UMBRAL_DELTA_BAJA,
+    UMBRAL_BAJAS_EXCLUIDAS,
     UMBRAL_FECHAS_IMPOSIBLES,
     UMBRAL_IMPORTE_SIN_TIPO,
     UMBRAL_FOLLOWS_HUERFANOS,
+    UMBRAL_ML_FUERA,
+    UMBRAL_FECHAS_NO_ISO,
 )
 
-# Umbral de "alta probabilidad" del clasificador SAP y proporción máxima de
-# filas puntuadas que puede superarlo. El 2026-09-04 el modelo de mayo daba
-# 90,64% del corpus por encima de su umbral servido: sobre una población que
-# nunca vio (683k filas de PSCP). El criterio de aceptación de S6.1 es que esa
-# proporción baje de la mitad, así que el umbral ES la mitad — no un valor
-# holgado como los de arriba, porque aquí no se vigila un empeoramiento sino
-# que se comprueba una corrección.
-UMBRAL_ML_PROBA_ALTA = 0.7
-MAX_PCT_ML_PROBA_ALTA = 50.0
+#: Los umbrales que valen hoy en lugar del escrito aquí, por nombre
+#: (``services.recalibracion_verdad.vigentes``).
+Vigentes = Mapping[str, Umbral]
+_LOS_DE_AQUI: Vigentes = {}
 
-# Fechas no ISO toleradas: CERO, y no por severidad gratuita. Las escrituras
-# nuevas ya no pueden producirlas en las seis columnas con CHECK (``v59``), así
-# que cualquier cuenta > 0 es histórico anterior al cutover — un conjunto que
-# solo puede encoger. Es el mismo criterio del resto de ratchets del repo: no
-# se vigila un empeoramiento, se comprueba una corrección. Mientras no sea
-# cero, T2 no puede convertir estas columnas a `timestamptz` sin perder filas.
-MAX_FECHAS_NO_ISO = 0
+
+def _vigente(umbral: Umbral, vigentes: Vigentes) -> Umbral:
+    return vigentes.get(umbral.nombre, umbral)
 
 
 # ── Medición ─────────────────────────────────────────────────────────────────
@@ -301,14 +378,11 @@ def _medir_ute() -> dict[str, Any]:
 
 
 def _medir_baja() -> dict[str, Any]:
-    stats = auditoria.baja_media_delta()
-    por_adj = stats["baja_media_pct_por_adjudicacion"]
-    por_lic = stats["baja_media_pct_por_licitacion"]
-    stats["delta_puntos"] = (
-        round(float(por_adj) - float(por_lic), 2)
-        if por_adj is not None and por_lic is not None
-        else None
-    )
+    stats = auditoria.baja_ensenada()
+    pares = stats["n_pares"]
+    # Ninguna con presupuesto es el peor caso, no un caso sin dato.
+    sin_pares = 100.0 if stats["n_adjudicaciones"] else None
+    stats["pct_excluidas"] = round(100 * stats["n_excluidas"] / pares, 2) if pares else sin_pares
     return stats
 
 
@@ -368,7 +442,7 @@ def _medir_lo_ingerido() -> dict[str, Seccion]:
 
 
 #: 8,1 s en vivo (producción, 2026-12-25): recorren ``licitaciones`` varias veces.
-VERDAD = Precalculo("vd_secciones", TypeAdapter(dict[str, Seccion]), _medir_lo_ingerido)
+VERDAD = Precalculo("vd_secciones_v2", TypeAdapter(dict[str, Seccion]), _medir_lo_ingerido)
 
 
 def medir_bd_precalculado() -> tuple[str | None, dict[str, Seccion]]:
@@ -405,91 +479,130 @@ def medir_bd(secciones_bd: _Secciones = SECCIONES_BD) -> dict[str, Seccion]:
 # ── Umbrales ─────────────────────────────────────────────────────────────────
 
 
-def evaluar(datos: dict[str, Any]) -> list[str]:
-    """Devuelve la lista de violaciones de umbral, vacía si todo está en rango.
+@dataclass(frozen=True, slots=True)
+class Medida:
+    """Lo que dio un umbral en una medición, se supere o no."""
 
-    La sección (b) no se evalúa: depende de que haya ZIP en disco, y en un
-    runner efímero no los hay. Se mide igual y se informa, pero no puede
-    disparar una alerta que dependería del entorno y no del dato.
-    """
-    violaciones: list[str] = []
+    #: El vigente.
+    umbral: Umbral
+    valor: float
+    #: Qué se ve y contra qué se compara, para el correo y la consola.
+    texto: str
+    #: Las filas malas y las que se miraron, si el valor es una proporción.
+    afectadas: int | None = None
+    total: int | None = None
+
+    @property
+    def supera(self) -> bool:
+        return self.umbral.supera(self.valor)
+
+    @property
+    def frase(self) -> str:
+        return f"{self.texto.rstrip('.')}. {self.umbral.consecuencia.frase}"
+
+
+def medidas(datos: dict[str, Any], vigentes: Vigentes = _LOS_DE_AQUI) -> list[Medida]:
+    """Cada umbral que se pudo medir, con su valor. Sin los de fuentes sin calibrar."""
+    lista: list[Medida] = []
 
     fecha_limite = datos.get("fecha_limite", {})
     for fila in fecha_limite.get("por_fuente", []):
         total = int(fila["total"])
         pct = float(fila["pct_sin_fecha_limite"] or 0.0)
-        if total < MIN_LICITACIONES_PARA_EVALUAR:
+        calibrado = UMBRALES_FECHA_LIMITE.get(str(fila["fuente"]))
+        if total < MIN_LICITACIONES_PARA_EVALUAR or calibrado is None:
             continue
-        umbral = UMBRALES_FECHA_LIMITE.get(str(fila["fuente"]), UMBRAL_FECHA_LIMITE_POR_DEFECTO)
-        if umbral.supera(pct):
-            violaciones.append(
+        umbral = _vigente(calibrado, vigentes)
+        lista.append(
+            Medida(
+                umbral,
+                pct,
                 f"fecha_limite: fuente '{fila['fuente']}' tiene {pct}% sin plazo "
                 f"({fila['sin_fecha_limite']}/{total}); calibrado en "
-                f"{umbral.medido}% el {umbral.fecha}, límite {umbral.limite}%"
+                f"{umbral.medido}% el {umbral.fecha}, límite {umbral.limite}%",
+                int(fila["sin_fecha_limite"]),
+                total,
             )
-
-    ute = datos.get("ute", {})
-    pct_ute = float(ute.get("pct_filas_afectadas") or 0.0)
-    if UMBRAL_UTE.supera(pct_ute):
-        violaciones.append(
-            f"UTE: {pct_ute}% de las adjudicaciones parecen una UTE expandida "
-            f"({ute.get('filas_afectadas')}/{ute.get('total_filas')}); calibrado en "
-            f"{UMBRAL_UTE.medido}% el {UMBRAL_UTE.fecha}, límite {UMBRAL_UTE.limite}%"
         )
 
-    delta = datos.get("baja", {}).get("delta_puntos")
-    if delta is not None and UMBRAL_DELTA_BAJA.supera(abs(float(delta))):
-        violaciones.append(
-            f"baja_media_pct: {delta} puntos entre el cálculo por adjudicación y "
-            f"el agregado por licitación; calibrado en {UMBRAL_DELTA_BAJA.medido} "
-            f"el {UMBRAL_DELTA_BAJA.fecha}, límite {UMBRAL_DELTA_BAJA.limite}"
+    ute = datos.get("ute", {})
+    pct_ute = ute.get("pct_filas_afectadas")
+    if pct_ute is not None:
+        umbral = _vigente(UMBRAL_UTE, vigentes)
+        lista.append(
+            Medida(
+                umbral,
+                float(pct_ute),
+                f"UTE: {pct_ute}% de las adjudicaciones parecen una UTE expandida "
+                f"({ute.get('filas_afectadas')}/{ute.get('total_filas')}, sin contar "
+                f"{ute.get('filas_de_marco', 0)} de acuerdos marco); calibrado en "
+                f"{umbral.medido}% el {umbral.fecha}, límite {umbral.limite}%",
+                ute.get("filas_afectadas"),
+                ute.get("total_filas"),
+            )
+        )
+
+    baja = datos.get("baja", {})
+    pct_excluidas = baja.get("pct_excluidas")
+    if pct_excluidas is not None:
+        umbral = _vigente(UMBRAL_BAJAS_EXCLUIDAS, vigentes)
+        lista.append(
+            Medida(
+                umbral,
+                float(pct_excluidas),
+                f"baja: {pct_excluidas}% de las adjudicaciones con presupuesto no se puede "
+                f"comparar ({baja.get('n_excluidas')}/{baja.get('n_pares')}); calibrado en "
+                f"{umbral.medido}% el {umbral.fecha}, límite {umbral.limite}%",
+                baja.get("n_excluidas"),
+                baja.get("n_pares"),
+            )
         )
 
     # C1.1 — importe sin base declarada en filas nuevas.
     importe = datos.get("importe_tipo", {})
     sin_tipo = importe.get("sin_tipo")
-    if sin_tipo is not None and UMBRAL_IMPORTE_SIN_TIPO.supera(float(sin_tipo)):
-        violaciones.append(
-            f"importe: {sin_tipo} licitaciones ingeridas desde "
-            f"{importe.get('desde')} tienen importe y no declaran su base "
-            f"(`importe_tipo IS NULL`); umbral {UMBRAL_IMPORTE_SIN_TIPO.limite:.0f}. "
-            f"Hay un camino de escritura que no pasa por el parser de v113."
+    if sin_tipo is not None:
+        lista.append(
+            Medida(
+                UMBRAL_IMPORTE_SIN_TIPO,
+                float(sin_tipo),
+                f"importe: {sin_tipo} licitaciones ingeridas desde "
+                f"{importe.get('desde')} tienen importe y no declaran su base "
+                f"(`importe_tipo IS NULL`); umbral {UMBRAL_IMPORTE_SIN_TIPO.limite:.0f}. "
+                f"Hay un camino de escritura que no pasa por el parser de v113.",
+            )
         )
 
     # C4.4 — fechas de adjudicación imposibles.
     fechas = datos.get("fechas_imposibles", {})
     antes_de_1990 = fechas.get("antes_de_1990")
-    if antes_de_1990 is not None and UMBRAL_FECHAS_IMPOSIBLES.supera(float(antes_de_1990)):
-        violaciones.append(
-            f"fechas: {antes_de_1990} adjudicaciones con fecha anterior a 1990; "
-            f"calibrado en {UMBRAL_FECHAS_IMPOSIBLES.medido:.0f} el "
-            f"{UMBRAL_FECHAS_IMPOSIBLES.fecha}. El conector las corta en el origen "
-            f"desde C4.4, así que un aumento significa que entran por otro camino."
+    if antes_de_1990 is not None:
+        lista.append(
+            Medida(
+                UMBRAL_FECHAS_IMPOSIBLES,
+                float(antes_de_1990),
+                f"fechas: {antes_de_1990} adjudicaciones con fecha anterior a 1990; "
+                f"calibrado en {UMBRAL_FECHAS_IMPOSIBLES.medido:.0f} el "
+                f"{UMBRAL_FECHAS_IMPOSIBLES.fecha}. El conector las corta en el origen "
+                f"desde C4.4, así que un aumento significa que entran por otro camino.",
+            )
         )
 
-    ml = datos.get("ml_proba", {})
-    # Se evalúa sobre las filas PUNTUADAS y no sobre el corpus entero: es lo
-    # que describe al clasificador. Con la mitad del corpus sin score (lo
-    # normal desde que la población está acotada), el porcentaje sobre el total
-    # bajaría solo por dejar de puntuar, que no es la mejora que se busca.
-    pct_alta = ml.get("pct_puntuadas_por_encima")
-    if pct_alta is not None and float(pct_alta) > MAX_PCT_ML_PROBA_ALTA:
-        violaciones.append(
-            f"ml_proba: {pct_alta}% de las filas puntuadas supera "
-            f"{ml.get('umbral')} ({ml.get('por_encima')}/{ml.get('puntuadas')}), "
-            f"umbral {MAX_PCT_ML_PROBA_ALTA}% — el clasificador no discrimina"
-        )
-    fuera = ml.get("fuera_poblacion", {})
-    if int(fuera.get("puntuadas") or 0) > 0:
-        violaciones.append(
-            f"ml_proba: {fuera['puntuadas']} filas fuera de la población del "
-            "clasificador conservan un score; deberían haberse limpiado en "
-            "precompute_ml_proba"
+    puntuadas_fuera = (datos.get("ml_proba", {}).get("fuera_poblacion") or {}).get("puntuadas")
+    if puntuadas_fuera is not None:
+        lista.append(
+            Medida(
+                UMBRAL_ML_FUERA,
+                float(puntuadas_fuera),
+                f"ml_proba: {puntuadas_fuera} filas fuera de la población del "
+                "clasificador conservan un score; deberían haberse limpiado en "
+                "precompute_ml_proba",
+            )
         )
 
     fechas = datos.get("fechas_iso", {})
-    total_no_iso = int(fechas.get("total_no_iso") or 0)
-    if total_no_iso > MAX_FECHAS_NO_ISO:
+    total_no_iso = fechas.get("total_no_iso")
+    if total_no_iso is not None:
         peores = ", ".join(
             f"{f['tabla']}.{f['columna']}={f['no_iso']}"
             for f in sorted(
@@ -498,27 +611,49 @@ def evaluar(datos: dict[str, Any]) -> list[str]:
                 reverse=True,
             )[:3]
         )
-        violaciones.append(
-            f"fechas_iso: {total_no_iso} fechas de texto no empiezan por ISO-8601 "
-            f"({peores}), umbral {MAX_FECHAS_NO_ISO} — bloquean el VALIDATE "
-            "CONSTRAINT de v59 y la conversión a timestamptz de T2"
+        lista.append(
+            Medida(
+                UMBRAL_FECHAS_NO_ISO,
+                float(total_no_iso),
+                f"fechas_iso: {total_no_iso} fechas de texto no empiezan por ISO-8601 "
+                f"({peores}), umbral {MAX_FECHAS_NO_ISO} — bloquean el VALIDATE "
+                "CONSTRAINT de v59 y la conversión a timestamptz de T2",
+            )
         )
 
     follows = datos.get("follows_huerfanos", {})
     huerfanos = follows.get("total_huerfanos")
-    if huerfanos is not None and UMBRAL_FOLLOWS_HUERFANOS.supera(float(huerfanos)):
-        violaciones.append(
-            f"follows: {huerfanos} seguimientos apuntan a algo que no existe "
-            f"({_desglose_follows(follows.get('por_tipo', []))}); umbral "
-            f"{UMBRAL_FOLLOWS_HUERFANOS.limite:.0f}. O un borrado no arrastra sus "
-            "seguimientos, o se siguió un objetivo que nunca existió."
+    if huerfanos is not None:
+        lista.append(
+            Medida(
+                UMBRAL_FOLLOWS_HUERFANOS,
+                float(huerfanos),
+                f"follows: {huerfanos} seguimientos apuntan a algo que no existe "
+                f"({_desglose_follows(follows.get('por_tipo', []))}); umbral "
+                f"{UMBRAL_FOLLOWS_HUERFANOS.limite:.0f}. O un borrado no arrastra sus "
+                "seguimientos, o se siguió un objetivo que nunca existió.",
+            )
         )
+    return lista
 
-    for clave, seccion in datos.items():
-        if isinstance(seccion, dict) and "error" in seccion:
-            violaciones.append(f"sección '{clave}' no pudo medirse: {seccion['error']}")
 
-    return violaciones
+def sin_medir(datos: dict[str, Any]) -> list[str]:
+    """Las secciones que reventaron: callarlo dejaría el control en verde sin medir."""
+    return [
+        f"sección '{clave}' no pudo medirse: {seccion['error']}"
+        for clave, seccion in datos.items()
+        if isinstance(seccion, dict) and "error" in seccion
+    ]
+
+
+def evaluar(datos: dict[str, Any], vigentes: Vigentes = _LOS_DE_AQUI) -> list[str]:
+    """Devuelve la lista de violaciones de umbral, vacía si todo está en rango.
+
+    La sección (b) no se evalúa: depende de que haya ZIP en disco, y en un
+    runner efímero no los hay. Se mide igual y se informa, pero no puede
+    disparar una alerta que dependería del entorno y no del dato.
+    """
+    return [m.frase for m in medidas(datos, vigentes) if m.supera] + sin_medir(datos)
 
 
 def _desglose_follows(por_tipo: Iterable[FollowsPorTipo]) -> str:
@@ -573,8 +708,8 @@ class SeccionVerdad:
 TITULOS: dict[str, str] = {
     "fecha_limite": "Licitaciones sin plazo de presentación, por fuente",
     "ute": "Adjudicaciones con pinta de UTE contada varias veces",
-    "baja": "Baja media: por adjudicación frente a por licitación",
-    "ml_proba": "Discriminación del clasificador SAP",
+    "baja": "Adjudicaciones que la baja media deja fuera",
+    "ml_proba": "Reparto del clasificador de informática",
     "fechas_imposibles": "Adjudicaciones con fecha anterior a 1990",
     "importe_tipo": "Importes nuevos sin base declarada",
     "fechas_iso": "Fechas de texto que no son ISO-8601",
@@ -598,7 +733,7 @@ def _pct_texto(valor: object) -> str:
     return "sin dato" if numero is None else f"{numero:.2f} %".replace(".", ",")
 
 
-def _metricas_fecha_limite(seccion: dict[str, Any]) -> list[MetricaVerdad]:
+def _metricas_fecha_limite(seccion: Seccion, vigentes: Vigentes) -> list[MetricaVerdad]:
     metricas: list[MetricaVerdad] = []
     for fila in seccion.get("por_fuente", []):
         fuente = str(fila.get("fuente") or "")
@@ -609,29 +744,31 @@ def _metricas_fecha_limite(seccion: dict[str, Any]) -> list[MetricaVerdad]:
             # Mismo criterio que `evaluar`: con poco volumen se informa sin límite.
             metricas.append(MetricaVerdad(fuente, pct, "%", detalle=detalle))
             continue
-        umbral = UMBRALES_FECHA_LIMITE.get(fuente, UMBRAL_FECHA_LIMITE_POR_DEFECTO)
+        umbral = _vigente(
+            UMBRALES_FECHA_LIMITE.get(fuente, UMBRAL_FECHA_LIMITE_POR_DEFECTO), vigentes
+        )
         metricas.append(MetricaVerdad(fuente, pct, "%", umbral.limite, umbral.supera(pct), detalle))
     return metricas
 
 
-def _metricas_ute(seccion: dict[str, Any]) -> list[MetricaVerdad]:
+def _metricas_ute(seccion: Seccion, vigentes: Vigentes) -> list[MetricaVerdad]:
     pct = float(seccion.get("pct_filas_afectadas") or 0.0)
     detalle = f"{seccion.get('filas_afectadas', 0)} de {seccion.get('total_filas', 0)} filas"
-    return [
-        MetricaVerdad(
-            "Filas afectadas", pct, "%", UMBRAL_UTE.limite, UMBRAL_UTE.supera(pct), detalle
-        )
-    ]
+    if seccion.get("filas_de_marco"):
+        detalle += f" · aparte, {seccion['filas_de_marco']} de acuerdos marco"
+    umbral = _vigente(UMBRAL_UTE, vigentes)
+    return [MetricaVerdad("Filas afectadas", pct, "%", umbral.limite, umbral.supera(pct), detalle)]
 
 
-def _metricas_baja(seccion: dict[str, Any]) -> list[MetricaVerdad]:
-    delta = _num(seccion.get("delta_puntos"))
+def _metricas_baja(seccion: Seccion, vigentes: Vigentes) -> list[MetricaVerdad]:
+    umbral = _vigente(UMBRAL_BAJAS_EXCLUIDAS, vigentes)
+    pct = _num(seccion.get("pct_excluidas"))
     detalle = (
-        f"por adjudicación {_pct_texto(seccion.get('baja_media_pct_por_adjudicacion'))} · "
-        f"por licitación {_pct_texto(seccion.get('baja_media_pct_por_licitacion'))}"
+        f"{seccion.get('n_excluidas', 0)} de {seccion.get('n_pares', 0)} con presupuesto · "
+        f"baja media de las demás: {_pct_texto(seccion.get('baja_media_pct'))}"
     )
-    supera = delta is not None and UMBRAL_DELTA_BAJA.supera(abs(delta))
-    return [MetricaVerdad("Diferencia", delta, "puntos", UMBRAL_DELTA_BAJA.limite, supera, detalle)]
+    supera = pct is not None and umbral.supera(pct)
+    return [MetricaVerdad("Fuera de la baja", pct, "%", umbral.limite, supera, detalle)]
 
 
 def _metricas_ml_proba(seccion: dict[str, Any]) -> list[MetricaVerdad]:
@@ -642,9 +779,7 @@ def _metricas_ml_proba(seccion: dict[str, Any]) -> list[MetricaVerdad]:
             f"Puntuadas por encima de {seccion.get('umbral', UMBRAL_ML_PROBA_ALTA)}",
             pct,
             "%",
-            MAX_PCT_ML_PROBA_ALTA,
-            pct is not None and pct > MAX_PCT_ML_PROBA_ALTA,
-            f"{seccion.get('por_encima', 0)} de {seccion.get('puntuadas', 0)} puntuadas",
+            detalle=f"{seccion.get('por_encima', 0)} de {seccion.get('puntuadas', 0)} puntuadas",
         ),
         MetricaVerdad("Fuera de población con score", float(fuera), "filas", 0.0, fuera > 0),
     ]
@@ -661,14 +796,14 @@ def _conteo(
     ]
 
 
-def _metricas(clave: str, seccion: dict[str, Any]) -> list[MetricaVerdad]:
+def _metricas(clave: str, seccion: Seccion, vigentes: Vigentes) -> list[MetricaVerdad]:
     """Traduce una sección cruda a métricas con el mismo criterio que :func:`evaluar`."""
     if clave == "fecha_limite":
-        return _metricas_fecha_limite(seccion)
+        return _metricas_fecha_limite(seccion, vigentes)
     if clave == "ute":
-        return _metricas_ute(seccion)
+        return _metricas_ute(seccion, vigentes)
     if clave == "baja":
-        return _metricas_baja(seccion)
+        return _metricas_baja(seccion, vigentes)
     if clave == "ml_proba":
         return _metricas_ml_proba(seccion)
     if clave == "fechas_imposibles":
@@ -700,7 +835,7 @@ def _metricas(clave: str, seccion: dict[str, Any]) -> list[MetricaVerdad]:
     return []
 
 
-def resumir(datos: dict[str, Any]) -> list[SeccionVerdad]:
+def resumir(datos: dict[str, Any], vigentes: Vigentes = _LOS_DE_AQUI) -> list[SeccionVerdad]:
     """Las secciones medidas, como métricas con su límite y su estado.
 
     Es la vista para personas de lo que :func:`evaluar` decide para el correo:
@@ -716,5 +851,5 @@ def resumir(datos: dict[str, Any]) -> list[SeccionVerdad]:
         if "error" in seccion:
             secciones.append(SeccionVerdad(clave, titulo, error=str(seccion["error"])))
             continue
-        secciones.append(SeccionVerdad(clave, titulo, tuple(_metricas(clave, seccion))))
+        secciones.append(SeccionVerdad(clave, titulo, tuple(_metricas(clave, seccion, vigentes))))
     return secciones

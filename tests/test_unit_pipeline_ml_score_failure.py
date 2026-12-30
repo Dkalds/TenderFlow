@@ -2,8 +2,7 @@
 
 Antes de 2026-09 ese fallo devolvía ``None`` y la licitación se perdía: un
 modelo roto vaciaba la ingesta de TI en silencio. Ahora el universo CPV no
-depende del modelo; el ``ml_proba`` queda sin rellenar y el motivo de inclusión
-es el del universo, no el del rescate.
+depende del modelo: el motivo de inclusión es el del universo, no el del rescate.
 """
 
 from __future__ import annotations
@@ -27,11 +26,11 @@ def test_un_fallo_al_puntuar_conserva_la_entrada_como_universo_cpv() -> None:
         ml_proba=None,
     )
     clf = MagicMock()
-    clf.pipeline.predict_proba.side_effect = RuntimeError("modelo corrupto")
+    clf.predict_one.side_effect = RuntimeError("modelo corrupto")
 
     with (
         patch.object(pipeline, "parse_entry_unfiltered", return_value=lic),
-        patch.object(pipeline, "_get_ml_clf", return_value=clf),
+        patch.object(pipeline, "_get_tech_clf", return_value=clf),
     ):
         resultado = pipeline._ml_classify_entry(entry)
 

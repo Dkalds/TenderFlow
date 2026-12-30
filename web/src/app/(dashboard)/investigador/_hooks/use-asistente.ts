@@ -34,6 +34,8 @@ const MAX_CONTEXTO_ASISTENTE = 20;
 
 /** Un resultado marcado para preguntarle al asistente por él. */
 export type ExpedienteMarcado = ExpedienteContexto;
+/** Lo que hace falta para marcarlo: vale para las dos listas, la de palabras y la de preguntas. */
+export type Marcable = Pick<SearchResult, "id_externo" | "titulo">;
 
 const SIN_MARCAR: ExpedienteMarcado[] = [];
 
@@ -49,7 +51,7 @@ export interface AsistenteInvestigador {
   /** Abre el asistente sobre lo marcado, sin preguntar nada todavía. */
   abrir: () => void;
   seleccion: ExpedienteMarcado[];
-  alternarSeleccion: (resultado: SearchResult) => void;
+  alternarSeleccion: (resultado: Marcable) => void;
   quitarSeleccion: (id: string) => void;
   soltarSeleccion: () => void;
   /** Ya hay tres marcados: no cabe otro. */
@@ -130,7 +132,7 @@ export function useAsistenteInvestigador({
   );
 
   const alternarSeleccion = useCallback(
-    (resultado: SearchResult) => {
+    (resultado: Marcable) => {
       alternarExpediente(
         { id: resultado.id_externo, titulo: resultado.titulo ?? resultado.id_externo },
         "investigador",

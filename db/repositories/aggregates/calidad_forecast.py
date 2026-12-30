@@ -60,7 +60,6 @@ class RetenderingFila(TypedDict):
 class AdjudicacionForecastFila(TypedDict):
     licitacion_id: str
     fecha_adjudicacion: str | None
-    importe_adjudicado: float | None
     n_ofertas_recibidas: int | None
     nombre: str
 
@@ -223,8 +222,7 @@ class CalidadForecastMixin:
         if not ids:
             return []
         sql = (
-            "SELECT licitacion_id, fecha_adjudicacion, importe_adjudicado, "
-            "       n_ofertas_recibidas, nombre "
+            "SELECT licitacion_id, fecha_adjudicacion, n_ofertas_recibidas, nombre "
             "FROM adjudicaciones WHERE licitacion_id = ANY(%s)"
         )
         with connect_read() as c:

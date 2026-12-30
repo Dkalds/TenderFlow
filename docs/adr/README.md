@@ -43,7 +43,7 @@ el cuerpo.
 
 <!-- BEGIN indice-adr (generado por scripts/gen_adr_index.py — no editar a mano) -->
 
-**45 ADR**, de los cuales **42** están vigentes. `accepted` 42 · `rejected` 1 · `superseded` 2.
+**47 ADR**, de los cuales **44** están vigentes. `accepted` 44 · `rejected` 1 · `superseded` 2.
 
 Esta tabla se genera con `python scripts/gen_adr_index.py` a partir del frontmatter de cada ADR; CI la verifica con `--check`, igual que `make check-agent-docs` y la suite (`tests/test_unit_ratchet_indice_adr.py`). Un ADR sin `id` o `status` —o con un estado fuera del vocabulario— la hace fallar.
 
@@ -99,7 +99,9 @@ Esta tabla se genera con `python scripts/gen_adr_index.py` a partir del frontmat
 | [ADR-042](ADR-042-entrega-automatica-tras-ci.md) | Un merge verde llega solo a producción: migra si es aditivo, despliega, y vuelve atrás si sale mal | `accepted` | 2026-12-26 | — |
 | [ADR-043](ADR-043-reparaciones-sin-ok-previo.md) | Una reparación masiva de datos se aplica sola si ensaya, se comprueba y se puede deshacer | `accepted` | 2026-12-30 | — |
 | [ADR-044](ADR-044-modelos-de-ia-que-se-relevan-solos.md) | Los modelos de IA se prueban con casos de respuesta conocida y se relevan solos | `accepted` | 2026-12-30 | — |
+| [ADR-045](ADR-045-clasificador-ti-se-examina-y-activa-solo.md) | El clasificador «es TI» se examina, se entrena, se activa y se retira solo | `accepted` | 2026-12-30 | — |
 | [ADR-046](ADR-046-ficha-del-pliego-sin-a-revisar.md) | La ficha del pliego enseña lo confirmado y calla lo dudoso; el anuncio manda | `accepted` | 2026-12-30 | — |
 | [ADR-047](ADR-047-ampliar-contraer-y-ensayar.md) | Una migración se prepara en otra, se ensaya en una copia y las dependencias mayores entran solas | `accepted` | 2026-12-30 | — |
+| [ADR-049](ADR-049-cada-umbral-tiene-consecuencia.md) | Cada umbral de verdad del dato tiene una consecuencia, y solo se afloja solo si cambió el corpus | `accepted` | 2026-12-30 | — |
 
 <!-- END indice-adr -->

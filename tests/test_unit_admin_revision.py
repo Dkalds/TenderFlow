@@ -18,7 +18,7 @@ import api.routes.admin_revision as ruta_mod
 from api.pagination import PageParams
 from services.organos import DecisionRevision
 from services.precalculo import Precalculo
-from services.verdad_dominio import MetricaVerdad, SeccionVerdad
+from services.verdad_dominio import UMBRAL_UTE, MetricaVerdad, SeccionVerdad
 
 ADMIN = {"user_id": 3, "email": "admin@example.com", "is_admin": True}
 
@@ -253,11 +253,16 @@ def test_verdad_junta_secciones_y_violaciones(monkeypatch) -> None:
     datos = {"ute": {"pct_filas_afectadas": 9.0}}
     medido_en = "2026-12-26T00:28:00+00:00"
     monkeypatch.setattr(ruta_mod, "medir_bd_precalculado", lambda: (medido_en, datos))
-    monkeypatch.setattr(ruta_mod, "evaluar", lambda d: ["UTE: demasiado"] if d is datos else [])
+    valen = {"ute/pct_filas_afectadas": UMBRAL_UTE}
+    monkeypatch.setattr(ruta_mod, "vigentes", lambda: valen)
+    # Los umbrales vigentes, no los de partida: son con los que avisa el correo.
+    monkeypatch.setattr(
+        ruta_mod, "evaluar", lambda d, v: ["UTE: demasiado"] if (d, v) == (datos, valen) else []
+    )
     monkeypatch.setattr(
         ruta_mod,
         "resumir",
-        lambda d: [
+        lambda d, v: [
             SeccionVerdad(
                 "ute", "UTE", (MetricaVerdad("Filas afectadas", 9.0, "%", 0.02, True, "9 de 10"),)
             )
@@ -314,13 +319,16 @@ def test_el_detalle_de_la_baja_se_redondea() -> None:
     from services.verdad_dominio import resumir
 
     baja = {
-        "delta_puntos": 1.5,
-        "baja_media_pct_por_adjudicacion": 4.707355816226784,
-        "baja_media_pct_por_licitacion": None,
+        "pct_excluidas": 4.85,
+        "baja_media_pct": 12.238355816226784,
+        "n_excluidas": 280,
+        "n_pares": 5770,
     }
     [seccion] = [s for s in resumir({"baja": baja}) if s.clave == "baja"]
 
-    assert seccion.metricas[0].detalle == "por adjudicación 4,71 % · por licitación sin dato"
+    [metrica] = seccion.metricas
+    assert (metrica.etiqueta, metrica.valor, metrica.unidad) == ("Fuera de la baja", 4.85, "%")
+    assert metrica.detalle == "280 de 5770 con presupuesto · baja media de las demás: 12,24 %"
 
 
 def test_invalidar_calidad_usa_invalidate_function(monkeypatch) -> None:

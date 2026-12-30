@@ -2464,10 +2464,11 @@ export interface paths {
          *
          *     - ``desacuerdo``: primero las que reglas, LLM y modelo no ven igual; después
          *       las etiquetas heredadas (motivo ``legado``: su ``relevante`` decía «es
-         *       SAP» y hay que volver a revisarlas), y al final las que el modelo duda.
-         *       Cada una con su ``motivo`` y la propuesta del LLM (``llm``); nunca las ya
+         *       SAP» y hay que volver a revisarlas), y al final las que el modelo duda, si
+         *       hay una versión validada en servicio. Cada una con su ``motivo`` y la propuesta del LLM (``llm``); nunca las ya
          *       revisadas.
-         *     - ``uncertainty``: prioriza las que el modelo clasifica con menor confianza.
+         *     - ``uncertainty``: prioriza las que el modelo clasifica con menor confianza; sin
+         *       una versión validada en servicio, devuelve la muestra aleatoria.
          *     - ``random``: muestra aleatoria (baseline).
          *
          *     La inferencia ML se ejecuta en threadpool para no bloquear el event loop.
@@ -2656,7 +2657,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Dice si quien pregunta tiene encendidas las preguntas
+         * @description La pantalla avisa de que la frase va a la IA antes de que se escriba.
+         */
+        get: operations["estado_preguntas_api_v1_investigador_preguntar_get"];
         put?: never;
         /**
          * Responde a una pregunta sobre contratos con filtros que se pueden corregir
@@ -3974,10 +3979,6 @@ export interface paths {
          *     modelo desde ``/ops``, que es donde el producto pone ese botón. Para una
          *     API key no cambia nada — ``require_any_auth`` solo la marca ``is_admin``
          *     si su dueño lo es *y* la key lleva scope ``admin`` o ``*``.
-         *
-         *     Invalida la caché de proceso del clasificador: sin esto, el cambio de
-         *     ``is_active`` quedaba solo en la BD y el proceso seguía sirviendo el modelo
-         *     anterior hasta reiniciar, así que el rollback no surtía efecto.
          *
          *     En el registro queda ``manual``; quién fue, en ``audit_log``: las métricas de
          *     una versión las lee cualquier usuario por los dos GET de arriba.
@@ -8498,7 +8499,7 @@ export interface components {
         CompetitiveCompanyAwardDTO: {
             /**
              * Baja Pct
-             * @description Baja contra `presupuesto_comparable`, en %. Nula si el adjudicado es 0 o supera 1,5 veces ese presupuesto (par imposible).
+             * @description Baja contra `presupuesto_comparable`, en %. Nula si no se puede medir: el adjudicado es 0, menos del 5 % o más de 1,5 veces ese presupuesto, cubre solo una parte de él, o la fuente no publica un presupuesto base (TED).
              */
             baja_pct?: number | null;
             /** Ccaa */
@@ -10849,6 +10850,11 @@ export interface components {
              * @default 0
              */
             sin_importe: number;
+        };
+        /** EstadoPreguntas */
+        EstadoPreguntas: {
+            /** Activo */
+            activo: boolean;
         };
         /**
          * Etiqueta
@@ -18294,7 +18300,7 @@ export interface components {
         };
         /**
          * SenalClasificadorDTO
-         * @description Si la probabilidad del ``sap_classifier`` (``ml_proba``) es una señal utilizable.
+         * @description Si la probabilidad del clasificador «es TI» (``ml_proba``) es una señal utilizable.
          *
          *     Solo lo es cuando el modelo tiene una versión activa que ha pasado el gate
          *     (``services/ml/senal_clasificador.py``). Mientras no, las respuestas que
@@ -18304,12 +18310,12 @@ export interface components {
         SenalClasificadorDTO: {
             /**
              * Motivo
-             * @description Por qué no está validada: `sin_version_activa`, `artefacto_no_publicado_por_el_gate`, `no_pasa_el_gate` o `registry_ilegible`. Nulo si está validada.
+             * @description Por qué no está validada: `sin_version_activa`, `no_pasa_el_gate` o `registry_ilegible`. Nulo si está validada.
              */
             motivo?: string | null;
             /**
              * Validada
-             * @description True solo si `sap_classifier` tiene una versión activa que ha pasado el gate; si es False, ninguna probabilidad de ese modelo es una señal.
+             * @description True solo si el clasificador «es TI» tiene una versión activa que ha pasado el gate; si es False, ninguna probabilidad de ese modelo es una señal.
              */
             validada: boolean;
             /**
@@ -26957,6 +26963,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    estado_preguntas_api_v1_investigador_preguntar_get: {
+        parameters: {
+            query?: {
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoPreguntas"];
+                };
+            };
+            /** @description Autenticación inválida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Sin membresía en la organización pedida */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description Error: cualquier código no listado (RFC 9457). */

@@ -1,13 +1,9 @@
 """Lanzar un workflow de GitHub Actions por ``workflow_dispatch``.
 
-Hay trabajo que un job programado puede **decidir** pero no debe **hacer**: el
-paso semanal de active learning sabe cuándo toca reentrenar el clasificador,
-pero corre en un runner con ``contents: read`` y sin dónde publicar el
-artefacto. Quien entrena y publica es ``ml-entrenar.yml`` (modelo ``sap``). Este módulo es el
-puente: una petición a la API de GitHub que encola ese workflow. También lee
-cuándo corrió un workflow por última vez (:func:`ultimo_run`) y si está
-habilitado (:func:`workflow_activo`), con lo que ``scheduler.rescate_turnos``
-relanza los turnos programados que GitHub descarta.
+Una petición a la API de GitHub que encola un workflow. También lee cuándo corrió
+uno por última vez (:func:`ultimo_run`) y si está habilitado
+(:func:`workflow_activo`), con lo que ``scheduler.rescate_turnos`` relanza los
+turnos programados que GitHub descarta.
 
 Requiere un token con ``actions: write``. El de ``github.token`` vale: los
 eventos que provoca ese token no encadenan workflows, con dos excepciones

@@ -138,8 +138,7 @@ class TestTrainFromDb:
 
         mock_clf.train.assert_called_once()
         mock_promote.assert_called_once()
-        # Ni pide activar ni puede: el gate registra inactivo y activa
-        # `ml_training_run.activar_publicada` cuando la Release lo publica.
+        # Ni pide activar ni puede: el gate registra inactivo.
         assert "activar" not in mock_promote.call_args.kwargs
         assert metrics["promotion"]["pendiente_de_activar"] is True
 
@@ -279,26 +278,44 @@ class TestPrecomputeMlProba:
             "organo_contratacion": "Organo",
         }
 
-    @patch("services.ml.sap_classifier.SAPClassifier")
-    def test_no_model_available(self, mock_cls: MagicMock) -> None:
-        # `resolve_artifact` y no `is_available`: el paso ya no se rinde por lo
-        # que haya en disco (`data/models/` viene vacío en el runner), sino por
-        # lo que devuelve el canal de artefactos.
-        mock_cls.resolve_artifact.return_value = None
+    @pytest.fixture(autouse=True)
+    def _version_activa(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Una versión activa del nivel 1; cada test decide qué modelo se carga."""
+        monkeypatch.setattr("db.model_registry.get_active", lambda _nombre: {"version": 3})
+        monkeypatch.setattr(
+            "db.repositories.ml_dataset.limpiar_ml_proba_fuera_de_poblacion", lambda: 0
+        )
+
+    def test_no_model_available(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Sin modelo no se puntúa, pero lo de fuera de la población se borra igual."""
+        monkeypatch.setattr("db.model_registry.get_active", lambda _nombre: None)
+        monkeypatch.setattr(
+            "db.repositories.ml_dataset.limpiar_ml_proba_fuera_de_poblacion", lambda: 7
+        )
         from services.ml.classifier_training import precompute_ml_proba
 
         result = precompute_ml_proba()
         assert result["skipped_no_model"] is True
         assert result["updated"] == 0
+        assert result["limpiadas_fuera_de_poblacion"] == 7
+        assert "averia" not in result
 
-    @patch("services.ml.classifier_pipeline._augment_text", side_effect=lambda t, **kw: t)
-    @patch("services.ml.sap_classifier.SAPClassifier")
-    def test_updates_rows(self, mock_cls: MagicMock, mock_aug: MagicMock) -> None:
-        import numpy as np
+    @pytest.mark.parametrize(
+        "carga", [{"return_value": None}, {"side_effect": RuntimeError("sha256 no cuadra")}]
+    )
+    def test_version_activa_que_no_carga_no_puntua_y_es_una_averia(
+        self, carga: dict[str, Any]
+    ) -> None:
+        from services.ml.classifier_training import precompute_ml_proba
 
-        mock_clf = MagicMock()
-        mock_cls.load.return_value = mock_clf
-        mock_clf.pipeline.predict_proba.return_value = np.array([[0.2, 0.8]])
+        with patch("services.ml.nivel1_ciclo.cargar", **carga):
+            result = precompute_ml_proba()
+        assert result["skipped_no_model"] is True
+        assert "v3" in result["averia"]
+
+    @patch("services.ml.nivel1_ciclo.cargar")
+    def test_updates_rows(self, cargar: MagicMock) -> None:
+        cargar.return_value.puntuar.return_value = [0.8]
 
         with (
             patch(
@@ -316,16 +333,11 @@ class TestPrecomputeMlProba:
         assert result["skipped_no_model"] is False
         assert mock_guardar.call_args[0][0] == [(0.8, "ext1")]
 
-    @patch("services.ml.classifier_pipeline._augment_text", side_effect=lambda t, **kw: t)
-    @patch("services.ml.sap_classifier.SAPClassifier")
-    def test_limpia_los_scores_fuera_de_la_poblacion(
-        self, mock_cls: MagicMock, mock_aug: MagicMock
-    ) -> None:
+    @patch("services.ml.nivel1_ciclo.cargar")
+    def test_limpia_los_scores_fuera_de_la_poblacion(self, _cargar: MagicMock) -> None:
         """Acotar la población sin borrar los scores heredados no cambiaría
         nada de lo que se ve: las filas de PSCP seguirían marcadas por un
         modelo que ya no las puntúa (S6.1)."""
-        mock_cls.load.return_value = MagicMock()
-
         with (
             patch("db.repositories.ml_dataset.filas_pendientes_ml_proba", return_value=[]),
             patch(
@@ -341,28 +353,18 @@ class TestPrecomputeMlProba:
         assert result["limpiadas_fuera_de_poblacion"] == 683_076
         assert result["updated"] == 0
 
-    @patch("services.ml.sap_classifier.SAPClassifier")
-    def test_load_fails(self, mock_cls: MagicMock) -> None:
-        mock_cls.load.side_effect = RuntimeError("corrupt")
-
+    @patch("services.ml.nivel1_ciclo.cargar", side_effect=RuntimeError("corrupt"))
+    def test_load_fails(self, _cargar: MagicMock) -> None:
         from services.ml.classifier_training import precompute_ml_proba
 
         result = precompute_ml_proba()
         assert result["skipped_no_model"] is True
         assert result["updated"] == 0
 
-    @patch("services.ml.classifier_pipeline._augment_text", side_effect=lambda t, **kw: t)
-    @patch("services.ml.sap_classifier.SAPClassifier")
-    def test_predict_failure_continues(self, mock_cls: MagicMock, mock_aug: MagicMock) -> None:
+    @patch("services.ml.nivel1_ciclo.cargar")
+    def test_predict_failure_continues(self, cargar: MagicMock) -> None:
         """Un lote que falla no se escribe y no frena a los siguientes."""
-        import numpy as np
-
-        mock_clf = MagicMock()
-        mock_cls.load.return_value = mock_clf
-        mock_clf.pipeline.predict_proba.side_effect = [
-            RuntimeError("boom"),
-            np.array([[0.2, 0.8]]),
-        ]
+        cargar.return_value.puntuar.side_effect = [RuntimeError("boom"), [0.8]]
 
         with (
             patch(
@@ -378,6 +380,24 @@ class TestPrecomputeMlProba:
 
         assert result["updated"] == 1
         mock_guardar.assert_called_once_with([(0.8, "ext2")])
+
+    @patch("services.ml.nivel1_ciclo.cargar")
+    def test_un_recalculo_vacia_el_lote_que_no_pudo_puntuar(self, cargar: MagicMock) -> None:
+        """Dejarlo como estaba sería servir lo que dijo la versión anterior."""
+        cargar.return_value.puntuar.side_effect = RuntimeError("boom")
+
+        with (
+            patch(
+                "db.repositories.ml_dataset.filas_pendientes_ml_proba", return_value=[self._fila()]
+            ),
+            patch("db.repositories.ml_dataset.guardar_ml_proba", return_value=1) as mock_guardar,
+        ):
+            from services.ml.classifier_training import precompute_ml_proba
+
+            result = precompute_ml_proba(force=True)
+
+        assert result["updated"] == 0
+        mock_guardar.assert_called_once_with([(None, "ext1")])
 
 
 class TestPrecomputeMlTecnologias:

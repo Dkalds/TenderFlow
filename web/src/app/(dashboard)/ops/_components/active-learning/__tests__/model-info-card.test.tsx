@@ -35,10 +35,10 @@ describe("ModelInfoCard", () => {
     expect(screen.queryByText(/Aún no hay un modelo registrado/)).not.toBeInTheDocument();
   });
 
-  it("sin ninguna versión, invita al primer entrenamiento", () => {
+  it("sin ninguna versión, no manda a etiquetar: el primero se entrena solo", () => {
     render(<ModelInfoCard {...BASE} activeModel={null} ultimaRegistrada={null} />);
 
-    expect(screen.getByText(/Aún no hay un modelo registrado/)).toBeInTheDocument();
+    expect(screen.getByText(/Aún no hay un modelo registrado/)).toHaveTextContent(/se entrena solo/);
     expect(screen.queryByText(/Ninguna versión está activa/)).not.toBeInTheDocument();
   });
 

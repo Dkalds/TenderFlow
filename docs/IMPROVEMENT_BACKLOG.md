@@ -22,7 +22,7 @@ El propietario aceptó las decisiones D50–D58 el 2026-10-26 y revocó D50 el
 | Ola | Ítems de este backlog |
 |---|---|
 | 0 — que funcione lo prometido | P1 «Recuperación de contraseña» (1) y (2); «Acciones del propietario»: el latido del healthcheck |
-| 1 — verdad del dato | P2 «condiciones oficiales de CODICE»; P1 «sap_classifier»; P1 «Ampliar el golden set»; P2 «El corpus de PSCP ahoga…» |
+| 1 — verdad del dato | P2 «condiciones oficiales de CODICE»; P2 «Ver servir al clasificador de informática» |
 | 2 — ciclo central | Ítems nuevos B1–B6 del plan (alerta por defecto, ficha para lo que casa, resumen con ficha, checklist asistido, primeros pasos, cierre por NIF) |
 | 3 — medir y recortar | P2 «La telemetría de producto» |
 | 4 — plataforma y proceso | P1 «[Ola 1 · S1]» (fase 3 de `user_key`); P3 «fechas a `timestamptz`»; P3 «gates stdlib» |
@@ -112,29 +112,25 @@ _Sin ítems abiertos._
 - **Files de partida:** [scheduler/rescate_turnos.py](../scheduler/rescate_turnos.py), [.github/workflows/rescate-turnos.yml](../.github/workflows/rescate-turnos.yml)
 - **Riesgo:** bajo — solo encola workflows que ya existen, y no relanza nada si no sabe cuándo corrió el último.
 
-### [P1] Cerrar el incidente de la v2 de `sap_classifier`: ver la pasada en verde y unificar los dos caminos de entrenamiento
-- **Estado actual (2026-12-01):** `mixto` — No queda código. `sap_classifier` sigue sin ninguna versión activa (v1–v3 inactivas) y se sirve el asset de mayo. El reentrenamiento del 2026-11-22 (run 44970216248) lo rechazó el gate: F1 0,53 en el holdout humano (n=17) frente a 0,91 en validación cruzada. Hasta que el golden crezca (ítem «Ampliar el golden set») ningún candidato pasará, y la primera pasada en verde seguirá sin verse. Propietario: dar el OK para registrar el nivel 1 con su semana en sombra. Medir: la primera pasada (asset, digest, canario) y, en la siguiente `drift_checks`, que `compute_f1_drop` da un número y no el 0.0 de `compute_f1_drop_artefacto_irresoluble`.
-- **Área:** scheduler/concept_drift.py, scheduler/jobs/ml_training_run.py, services/ml/promotion.py, services/ml/model_artifacts.py, .github/workflows/ml-entrenar.yml (modelo sap), `model_versions` (producción)
-- **Problema:** `scrape-daily` estuvo en rojo del 2026-09-29 al 2026-10-03: el reentrenamiento semanal activó la v2 sin subir su `.pkl` a ninguna Release, y `ml_scoring`, bloqueante, lanzaba `ModelArtifactMismatch`. Hoy solo entrena `ml-entrenar.yml`, y la única activación es `ml_training_run activar --version N`, que coteja el sha256.
-- **Decisión (D55):** mientras no haya versión validada, la probabilidad del clasificador no es señal (`services/ml/senal_clasificador.py`).
-- **No reversible:** el rescore del 2026-10-04 con el modelo de mayo cambió la distribución (`ml_proba ≥ 0,69`: de 23 % a 60 % de lo puntuado) y el artefacto de la v2 no existe. Es el problema de «El corpus de PSCP ahoga el dataset del clasificador SAP».
-- **Acceptance criteria (lo que queda):**
-  - Acción del dueño, con el golden ampliado: `gh workflow run ml-entrenar.yml -f modelo=sap` y comprobar lo que lista «Verificar la primera pasada» en [runbooks/model-rollback.md](runbooks/model-rollback.md). La activación contra la API real nunca se ha ejecutado.
-  - La etiqueta de `train_from_db` es circular («alguna keyword»). El camino del nivel 1 (`scripts/entrenar_nivel1.py`, `services/ml/nivel1.py`) la sustituye, pero no registra ni activa nada: registrarlo en `model_versions` y pasar la semana en sombra esperan el OK.
-- **Files de partida:** [scheduler/jobs/ml_training_run.py](../scheduler/jobs/ml_training_run.py), [scheduler/concept_drift.py](../scheduler/concept_drift.py), [services/ml/promotion.py](../services/ml/promotion.py), [.github/workflows/ml-entrenar.yml (modelo sap)](../.github/workflows/ml-entrenar.yml), [docs/runbooks/model-rollback.md](runbooks/model-rollback.md)
-- **Riesgo:** bajo para las verificaciones; medio para cualquier cambio en el camino por el que la ingesta y la API cargan el modelo.
-- **Historial:** cronología (runs, SHAs, medidas del rescore) en `git show 1e2aef2:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
-
-### [P2] La auditoría de verdad del dato avisa cada día de tres umbrales y nadie la lee
-- **Estado actual (2026-12-30):** `código` — `domain-truth.yml` sale en verde, pero desde al menos el 2026-10-01 manda cada día el mismo aviso. El del 2026-12-29 (run 52557342242): UTE 1,15 % de las adjudicaciones (1.527 de 132.495; límite 0,02 %), 10,33 puntos entre la baja por adjudicación (23,9 %) y la agregada por licitación (13,6 %; límite 1,23), y 701 licitaciones con importe y sin tipo, que son los negativos del entrenamiento SAP.
-- **Área:** services/verdad_dominio.py, db/domain_truth_audit.py
-- **Problema:** los límites se calibraron el 2026-09-18 sobre el censo catalán entero, que se purgó días después: el denominador ya es otro. El de UTE además mide mal: 1.173 de las 1.553 filas marcadas el 2026-12-30 están en grupos de cuatro o más NIF con el mismo importe, que apuntan a acuerdos marco con varios adjudicatarios y no a una UTE (sin comprobar uno a uno).
+### [P2] Ver servir al clasificador de informática y borrar lo que queda del binario SAP
+- **Estado actual (2026-12-30):** `mixto` — El modelo «es TI» se examina con pliegos, se entrena, se activa y se retira solo ([ADR-045](adr/ADR-045-clasificador-ti-se-examina-y-activa-solo.md), `nivel1.yml`), y el binario SAP ya no se entrena ni se sirve. Probado con lectores simulados; nunca con los de verdad. Medir: el control de la primera pareja, cuántos «no» trae la zona difícil y la fecha de la primera activación ([runbook](runbooks/clasificador-ti.md)). Código, cuando haya una versión servida: borrar `SAPClassifier` y lo que solo lo usa.
+- **Área:** scheduler/jobs/nivel1.py, services/examen_nivel1.py, services/ml/{nivel1_ciclo,sap_classifier,classifier_pipeline,promotion}.py, services/ml_eval.py
+- **Problema:** el gate pide 10 «no» en CPV 48/72 sin palabra clave dentro del holdout, que es la mitad del 10 % reservado, y ahí casi todo es informática: puede tardar meses. Mientras, no hay clasificador que enseñar (D55), que es como estaba.
 - **Acceptance criteria:**
-  - Decidido, con una muestra, si la UTE separa los acuerdos marco, y si el delta de la baja es solo el efecto de los lotes sobre el corpus nuevo o un error de cálculo que se enseña en pantalla.
-  - Los 701 negativos SAP, fuera de la cuenta o con su tipo.
-  - Umbrales recalibrados con una semana medida y el motivo en `services/verdad_dominio.py`; una semana sin aviso si nada cambia.
-- **Files de partida:** [services/verdad_dominio.py](../services/verdad_dominio.py), [db/domain_truth_audit.py](../db/domain_truth_audit.py), [scripts/audit_domain_truth.py](../scripts/audit_domain_truth.py)
-- **Riesgo:** bajo — recalibrar sin mirar la causa taparía un defecto real en la baja que ve el usuario.
+  - Anotados con fecha el control de los lectores y las cuentas del examen tras dos semanas. Si los «no» no van a llegar, decidir con esa medida si se amplía la reserva; el gate no se relaja.
+  - Con una versión servida un mes, borrados `services/ml/sap_classifier.py`, su parte de `services/ml/promotion.py` y `services/ml_eval.py`, `scripts/{sample,revisar}_golden_candidates.py`, el `train` de `scripts/ml_clasificadores.py`, `scraper/ml_classifier.py` y los `ML_*` que solo leen ellos; `scheduler/drift_monitor.py` y `scheduler/drift_report.py` dejan de nombrar `sap_classifier` por defecto.
+- **Files de partida:** [services/ml/nivel1_ciclo.py](../services/ml/nivel1_ciclo.py), [services/ml/sap_classifier.py](../services/ml/sap_classifier.py)
+- **Riesgo:** bajo — sin versión activa no cambia lo que se ve.
+- **Historial:** los tres ítems del clasificador SAP que este sustituye, en `git show ffee66cf3:docs/IMPROVEMENT_BACKLOG.md`.
+
+### [P3] Confirmar en producción los umbrales nuevos de verdad del dato
+- **Estado actual (2026-12-30):** `medir` — corregido en código ([ADR-049](adr/ADR-049-cada-umbral-tiene-consecuencia.md)): cada umbral declara su consecuencia, avisa una vez por cambio y se recalibra solo; la UTE no cuenta acuerdos marco, los negativos sembrados salen de la cuenta y la baja que se enseña ya no mide adjudicaciones parciales. Los umbrales de partida salen de cifras del 2026-12-30, no de una medición con el código nuevo.
+- **Medido (2026-12-30, universo tecnológico con base sin IVA):** sin lotes publicados, 25.190 adjudicaciones (25.073 de importe único); con lote, 12.500 (12.060 de importe único, 64 con hermana sin importe); sin decir el lote, 3 con varios publicados y 1 con uno solo. Ningún par difiere en céntimos. La baja media pasa de 13,65 % (28.861 filas) a 11,84 % (27.528): fuera, 589 de TED, 338 parciales, 316 precios unitarios, 89 con un importe que no es la base y 1 sin decir el lote.
+- **Área:** services/verdad_dominio.py, db/domain_truth_audit.py
+- **Problema:** el límite de la UTE (0,29 %) es una cota y nadie ha mirado, uno a uno, si los grupos de cuatro o más empresas son acuerdos marco. El de las adjudicaciones fuera de la baja (4,9 %) sale de la muestra del 20 %.
+- **Acceptance criteria:** una semana de `domain-truth.yml` sin repetir avisos, `pct_excluidas` medido con toda la base y dentro de su límite, y una muestra de `filas_de_marco` contrastada con su anuncio.
+- **Files de partida:** [services/recalibracion_verdad.py](../services/recalibracion_verdad.py), [db/domain_truth_audit.py](../db/domain_truth_audit.py)
+- **Riesgo:** bajo — solo lectura.
 
 ### [P2] Medir en producción los documentos de TED y PSCP tras el despliegue
 - **Estado actual (2026-12-30):** `mixto` — La lectura de documentos y condiciones de TED y PSCP está desplegada; quedan mediciones, dos acciones y tres flecos. Medir: las condiciones de TED y de la PSCP, y si drenan los documentos reencolados (viñetas de abajo). Propietario: lanzar los dos pases del atraso de la PSCP que da su apartado de [cobertura](regional-source-coverage.md#criterios-solvencia-y-lotes-de-la-pscp-desde-el-2026-12-26) (90.682 filas sin procedimiento) y decidir la asimetría de CPV. Código: el lote de la adjudicación de la PSCP, el procedimiento y el peso del precio que solo están en el aviso TED y, opcional, `EsperadasPorTed` en agregadas.
@@ -158,23 +154,6 @@ _Sin ítems abiertos._
 - **Files de partida:** [scraper/documentos_plataforma.py](../scraper/documentos_plataforma.py), [db/repositories/documentos.py](../db/repositories/documentos.py), [config/settings.py](../config/settings.py)
 - **Riesgo:** bajo — sobre todo observación.
 - **Historial:** `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
-
-### [P1] Ampliar el golden set del clasificador SAP a 300-500 ejemplos etiquetados a mano
-- **Estado actual (2026-12-26):** `mixto` — Ya no bloquea por sí solo: el paso `llm_consenso` etiqueta la muestra con dos lecturas LLM y completa el holdout si las etiquetas humanas lo avalan ([runbook](runbooks/etiquetado-ti.md#cómo-funciona-solo)). Falta medir su primera calibración en `ops_events` y, para «es TI», que el propietario etiquete unos 25 «sí» y 5 «no» de la «Muestra al azar» de `/ops?vista=etiquetado`. El golden del repo sigue en 27 ejemplos; ampliarlo a mano mejora la calibración y el umbral, que el consenso no toca.
-- **Área:** tests/fixtures/golden_set.jsonl, tests/fixtures/golden_set_tech.jsonl, scripts/sample_golden_candidates.py (acción del usuario: etiquetar)
-- **Problema:** del golden salen dos cosas que gobiernan producción: el umbral servido y `recall_no_keyword`, la métrica que decide si el ML aporta algo sobre `matches_sap()` y que **bloquea** el gate de promoción (`services/ml/promotion.py`). Con 27 ejemplos (tune 10, holdout 17) no sostiene ninguna: solo hay 3 positivos sin keyword en el holdout, así que un acierto más o menos mueve la métrica 33 puntos. El golden multi-etiqueta (`golden_set_tech.jsonl`) tiene 23 ejemplos semilla y el mismo problema.
-- **Descartado:** fabricar ejemplos sintéticos, porque medirían el texto de quien los fabricó y no la realidad.
-- **Relación con «es TI»:** el plan de [clasificación en tres niveles](plans/2026-09-27-clasificacion-tres-niveles.md) sustituye este golden por `golden_ti.jsonl`, que sigue vacío. Lo consume `scripts/entrenar_nivel1.py`, que para decidir exige ≥ 60 ejemplos en el holdout y ≥ 10 de cada clase en «CPV 48/72 sin keyword».
-- **Acceptance criteria:**
-  - >= 60 ejemplos por mitad (`services.ml_eval.MIN_TUNE_EXAMPLES` / `MIN_HOLDOUT_EXAMPLES`); objetivo 300-500 en total.
-  - >= 30 positivos humanos **sin keyword** en el holdout, para que `recall_no_keyword` tenga resolución útil.
-  - `load_golden_set()` deja de emitir `golden_tune_split_too_small` / `golden_holdout_too_small`.
-- **Files de partida:** [scripts/sample_golden_candidates.py](../scripts/sample_golden_candidates.py), [tests/fixtures/golden_set.jsonl](../tests/fixtures/golden_set.jsonl), [services/ml_eval.py](../services/ml_eval.py)
-- **Riesgo:** bajo en código, alto en oportunidad — mientras el set sea pequeño, el gate de promoción bloquea con poca evidencia.
-- **Paso humano pendiente (dueño), en 3 líneas** (detalle en [model-rollback.md](runbooks/model-rollback.md#ampliar-el-golden-del-clasificador-sap)):
-  1. `ENV=prod PYTHONPATH="$PWD" python -m scripts.sample_golden_candidates --n 400 --out data/etiquetado/candidatos_golden_sap.jsonl` (o `--desde export.csv`, con el `\copy` del runbook).
-  2. `python -m scripts.revisar_golden_candidates data/etiquetado/candidatos_golden_sap.jsonl` — `1`/`0`/`d`/`s`/`q`; se puede parar y retomar.
-  3. `python -m scripts.revisar_golden_candidates data/etiquetado/candidatos_golden_sap.jsonl --anexar`, y commitear `tests/fixtures/golden_set.jsonl` cuando `--estado` diga que cumple.
 
 ### [P1] Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes
 - **Estado actual (2026-11-08):** `propietario` — Código cerrado. El propietario rota la contraseña del rol dueño y crea `DATABASE_ADMIN_URL`, ejecuta `setup_pg_roles.sql` y pasa la API a `tenderflow_app`, comprueba `v52_rls_lockdown` y revoca Turso (token y secrets).
@@ -254,11 +233,10 @@ _Sin ítems abiertos._
   - **Copy de la portada** (`web/src/app/(publico)/_content/landing.ts`): si se reescribe lo que la auditoría del 2026-10 marcó como señal de plantilla (cadenas con punto medio, el «X, no Y» del titular, unas 8 rayas de inciso, un `familiasTitulo` de ~45 palabras y un `ctaIntermedioTexto` que habla de la página). El cambio sería solo de copy.
   - Qué se hace con la tabla `user_event_prefs`, que ya nadie escribe.
   - `_TEMPERATURE` de `llm/providers/anthropic_provider.py` está definida y no se envía (OpenAI y NIM sí mandan 0,2).
-  - OK para borrar `api/model_cache.py` y la tabla `mat_top_empresas_ccaa`: v58 la borró, pero seguía en producción con 179 filas del 2026-07-27 y sin código que la use.
+  - OK para borrar la tabla `mat_top_empresas_ccaa`: v58 la borró, pero seguía en producción con 179 filas del 2026-07-27 y sin código que la use.
 - **Notas de código abiertas:**
   - `get_weights_proposal` (`services/pursuits_pesos.py`) propone pesos con 20 cierres aunque todos sean ganados o todos perdidos, contra una media de 0; la rama de triaje sí exige un mínimo por lado.
   - `hybrid_search` (`services/investigador/search_engine.py`) devuelve `[]` con `log.debug` si falla al codificar o al consultar, y la búsqueda lo presenta como `sin_aporte`, no como `error`.
-  - `ML_USE_CALIBRATION` (apagado): `services/ml/sap_classifier.py` pasa `y_val` como lista y `services/threshold_tuning.py` la compara con `== 1`, así que precisión y recall salen 0, y el umbral calculado se descarta. Arreglarlo antes de encenderlo.
   - `services/ml/baja_model.py` escribe `granularidad` en los metadatos y nadie la lee.
   - La cabecera `Link` de `api/identidad.py` lleva el id sin codificar, y el `DISTINCT ON` de `vencimientos_entrando` (`db/repositories/cuentas.py`) no fija qué `fecha_fin` gana. Sospecha sin confirmar: que `services/contract_events.py` escriba su cursor fuera de la transacción del lote cause algún problema.
 - **Se queda como está, a propósito:**
@@ -273,13 +251,13 @@ _Sin ítems abiertos._
 - **Historial:** `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
 
 ### [P2] Medir y recalcular las etiquetas de tecnología tras las reglas de precisión (2026-10-30)
-- **Estado actual (2026-12-30):** `mixto` — Código y tres recálculos hechos. El propietario revisa a mano la muestra de 100 (artefacto del run 41256221414) y anota la precisión por fuente; solo si `solo_pliego` sale baja hay código. Medir también si `tech_signal_merge` corrige ya algo: con cero correcciones durante una semana (la consulta está en `scheduler/pipeline_runs.py`) se retira el paso.
+- **Estado actual (2026-12-30):** `mixto` — Código y tres recálculos hechos. Código: la segunda parte del lote B del [diseño](superpowers/specs/2026-12-30-operacion-sin-intervencion-design.md), que sustituye la revisión a mano: cada semana los dos lectores leen la muestra de 100 sobre el pliego, un término con precisión baja se apaga por `tecnologias_keywords`, y una etiqueta SAP que no nombran ni el pliego ni el anuncio es falsa. Medir también si `tech_signal_merge` corrige ya algo: con cero correcciones durante una semana (la consulta está en `scheduler/pipeline_runs.py`) se retira el paso.
 - **Área:** services/tech_signal.py, config/keywords.py, api/routes/licitaciones/analitica.py, scripts/medir_etiquetas_tecnologia.py (acción del propietario: medir en producción, revisar la muestra y recalcular)
 - **Problema:** el detalle enseñaba demasiadas etiquetas de tecnología. Las reglas nuevas están en «Cuántas etiquetas lleva una licitación» de [taxonomia-tecnologica.md](taxonomia-tecnologica.md); falta saber si las que quedan aciertan.
 - **Medido el 2026-11-01 (tercer recálculo):** el detalle queda en **1,20** etiquetas de media (eran 13,8 el 2026-10-30) y `ml_tecnologias`, lo que filtran el Radar y la analítica, en **0,63** (era 0,81); en la muestra, 91 de 100 licitaciones llevan una sola etiqueta. Las señales de pliego que quedan salen de pliegos técnicos de software con vocabulario propio (ciberseguridad, copias de seguridad, APIs); si son de más lo dirá la revisión.
 - **Decidido:** el vocabulario de tramitación (`KEYWORDS_DE_TRAMITACION`: firma, licitación y factura electrónica, ENS…, también en catalán) es ambiguo solo en los pliegos y sigue contando en el título. Una etiqueta de un tier ML solo se sirve con una keyword suya o CPV 48/72 (`TechnologyClassifier._corroborar`), porque el modelo extrapolaba CLOUD_INFRA a la CPV 32.
 - **Acceptance criteria:**
-  - Una muestra de 100 revisada a mano (`muestra` → rellenar `correcta` → `precision`), con la precisión por fuente anotada; si «solo_pliego» sigue baja, los términos con un ejemplo real entran en `KEYWORDS_AMBIGUAS` o en `KEYWORDS_DE_TRAMITACION`. La muestra del 2026-11-01 es el artefacto `etiquetas-tecnologia` del run 41256221414.
+  - Una muestra de 100 leída por los dos lectores (`muestra` → `correcta` → `precision`), con la precisión por fuente anotada; si «solo_pliego» sigue baja, los términos con un ejemplo real entran en `KEYWORDS_AMBIGUAS` o en `KEYWORDS_DE_TRAMITACION`. La muestra del 2026-11-01 es el artefacto `etiquetas-tecnologia` del run 41256221414.
 - **Files de partida:** [scripts/medir_etiquetas_tecnologia.py](../scripts/medir_etiquetas_tecnologia.py), [services/tech_signal.py](../services/tech_signal.py), [config/keywords.py](../config/keywords.py)
 - **Riesgo:** medio — las reglas cambian lo que se guarda: menos etiquetas por fila y algún verdadero positivo perdido (el golden de PLACSP pierde `DATOS_IA` en «Consultoría SAP BW … cuadro de mando»).
 
@@ -378,17 +356,6 @@ _Sin ítems abiertos._
 - **Acceptance criteria:** veraPDF en verde en CI sobre un PDF de muestra de cada maquetador, y el visto bueno del propietario a los tres.
 - **Files de partida:** [services/pdf_accesible.py](../services/pdf_accesible.py), [services/ficha_pdf.py](../services/ficha_pdf.py), [services/pdf_tabular.py](../services/pdf_tabular.py), [services/rag/guion_oferta.py](../services/rag/guion_oferta.py)
 - **Riesgo:** bajo.
-
-### [P2] El corpus de PSCP ahoga el dataset del clasificador SAP: no se puede reentrenar, y el modelo servido no discrimina
-- **Estado actual (2026-11-08):** `propietario` — Población acotada y código de F3 listos. Falta el golden humano: el propietario etiqueta, entrena y promociona un binario con ese golden.
-- **Área:** services/ml/classifier_training.py (`train_from_db`), scraper/connectors/pscp.py, services/ml/classifier_pipeline.py (`validate_training_data`)
-- **Problema:** el modelo servido sigue siendo el de mayo, entrenado con ~4.000 filas de PLACSP (64 % de positivos): el 2026-09-04 daba el 90,64 % del corpus por encima del umbral, una constante y no un clasificador.
-- **Por qué no basta reentrenar:** con la población ya acotada (`poblacion_clasificador_sql`) y PSCP purgado, el gate rechazó el reentreno del 2026-09-27: `recall_no_keyword` 0/3 y F1 temporal 0,52 frente a 0,94 en validación cruzada. La causa es la etiqueta («alguna keyword»), no el corpus.
-- **Acceptance criteria:** promocionado un binario entrenado con el golden humano. El código de F3 ([plan](plans/2026-09-27-clasificacion-tres-niveles.md) §6, `services/ml/nivel1.py`) usa la etiqueta humana, o la del LLM si su acuerdo es apto; su gate (`services/ml/nivel1_eval.py`) exige batir a «solo keywords» y a «solo CPV 48/72» con la cota inferior del IC95 por encima de cero.
-- **Files de partida:** [services/ml/classifier_training.py](../services/ml/classifier_training.py), [services/ml/classifier_pipeline.py](../services/ml/classifier_pipeline.py), [scraper/connectors/pscp.py](../scraper/connectors/pscp.py)
-- **Relación:** depende del P1 «Ampliar el golden set del clasificador SAP».
-- **Riesgo:** medio — cambiar la población de entrenamiento cambia qué aprende el clasificador que decide el rescate ML en ingesta.
-- **Historial:** tabla por fuente, la bifurcación original y los estados intermedios en `git show 1e2aef2:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
 
 ### [P2] ml-scoring: verificar en producción el arreglo del 2026-09-24 y cerrar sus flecos
 - **Estado actual (2026-12-30):** `mixto` — El arreglo está verificado en producción (2026-12-28 y 29): el scoring tarda unos 2 min 20 s, corre una vez por día UTC y no activa versiones peores (sirven `baja_model` v8 y el baseline de retención). Medir: los cuatro puntos de abajo. Propietario: correr `scripts/audit_retencion.py --resueltos` contra la base real y decidir `ML_RETENCION_EXCLUIR_RESUELTOS`, y dar el OK para mover la publicación de `tecnologias` en `ml-entrenar.yml` al tag fijo.

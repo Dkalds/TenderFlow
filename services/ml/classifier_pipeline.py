@@ -434,13 +434,14 @@ def _clave_grupo(titulo: str, descripcion: str) -> str:
 
     La normalización quita acentos, mayúsculas, puntuación y **dígitos** —
     que es justo lo que distingue "Lote 3" de "Lote 7" o el año de la
-    prórroga— y colapsa espacios.
+    prórroga— y colapsa espacios. Es la misma que ``clave_convocatoria_sql``
+    (``db.repositories.ml_dataset``), con la que se aparta la reserva del examen.
     """
     import hashlib
 
     base = f"{titulo} {descripcion}".strip()
     stripped = sin_tildes(base.lower())
-    solo_letras = "".join(ch if ch.isalpha() or ch.isspace() else " " for ch in stripped)
+    solo_letras = "".join(ch if "a" <= ch <= "z" else " " for ch in stripped)
     norm = " ".join(solo_letras.split())[:120]
     if not norm:
         # Sin texto no hay forma de agrupar: cada fila es su propio grupo.

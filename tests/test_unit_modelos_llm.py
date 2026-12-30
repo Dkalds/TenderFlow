@@ -150,6 +150,17 @@ def test_el_segundo_lector_es_de_otra_familia_y_puede_ser_lento(tabla) -> None:
     assert modelos_llm.lectores() == ("nvidia/nemotron-a", "z-ai/glm-lento")
 
 
+def test_una_pareja_descartada_da_paso_a_la_siguiente(tabla) -> None:
+    tabla(_titular(_A), _fila(_B, 0.95), _fila(_C, 0.93, estado="lento"))
+    salvo: set[frozenset[str]] = set()
+    parejas = []
+    while pareja := modelos_llm.lectores(salvo):
+        parejas.append(pareja)
+        salvo.add(frozenset(pareja))
+    # Las tres que hay, cada una una vez, con el titular mientras quede con quién.
+    assert parejas == [(_A, _B), (_A, _C), (_B, _C)]
+
+
 def test_sin_segunda_familia_no_hay_dos_lectores(tabla) -> None:
     tabla(_titular("nvidia/nemotron-a"), _fila("nvidia/nemotron-b"))
     assert modelos_llm.lectores() is None

@@ -28,7 +28,10 @@ _OBJETO: Final = re.compile(
     r"^[ \t]*(?:cl[aá]usula[ \t]+\S+[ \t]*)?(?:\d[\d.]*[.)ºª-]*[ \t]*)?objeto\b(?![^\n]*(?:\.[ .]*){4})",
     re.IGNORECASE | re.MULTILINE,
 )
-_CODIGO_CPV: Final = re.compile(r"\b\d{8}(?:[ \t]?-[ \t]?\d)?\b")
+#: «48000000-8», y también «48.000.000», «48 000 000» y «72.26.71.00». Una fecha no casa.
+_CODIGO_CPV: Final = re.compile(
+    r"\b(?:\d{8}|\d{2}(?:[. ]\d{3}){2}|\d{2}(?:[. ]\d{2}){3})(?:[ \t]?-[ \t]?\d)?\b"
+)
 
 _PREGUNTA: Final = """
 Estos fragmentos son del pliego técnico de un contrato público. Contesta una sola pregunta de sí o no:

@@ -10,6 +10,9 @@ La realidad llega por dos caminos y a dos ritmos:
   falta :data:`MIN_PARES`). Brier. Hasta entonces solo hay señales tempranas: la
   versión no se puede servir, o aprendió otra cosa (:func:`objetivo_distinto`).
 
+El modelo de nivel 1 no espera a la realidad: lo mide el examen de cada noche
+(``services.ml.nivel1_ciclo.comparar``) y aquí se le aplican las mismas reglas.
+
 Para comparar sobre los mismos expedientes, el batch puntúa en sombra lo que
 habrían dicho el baseline y la versión anterior (:func:`version_anterior`).
 
@@ -188,8 +191,9 @@ def _peor_en_el_registro(
 def version_anterior(versiones: Sequence[VersionModelo]) -> VersionModelo | None:
     """A cuál se volvería desde la activa: la más nueva de las anteriores que valga.
 
-    Tiene que haber pasado su gate, no estar retirada y predecir lo mismo que se
-    etiqueta hoy. ``None``: se vuelve al baseline.
+    Tiene que haber servido, no estar retirada y predecir lo mismo que se etiqueta hoy.
+    Pasar el gate no basta: una candidata puede suspender después, en sombra, y no hay
+    otra comprobación entre esto y servirla. ``None``: se vuelve al baseline.
     """
     activa = next((v for v in versiones if v["is_active"]), None)
     if activa is None:
@@ -200,6 +204,8 @@ def version_anterior(versiones: Sequence[VersionModelo]) -> VersionModelo | None
         for v in versiones
         if v["version"] < activa["version"]
         and v["metrics"].get("promocionable") is True
+        # Solo se anota a la que entra en servicio o sale de él.
+        and historial(v)
         and not retirada(v)
         and objetivo_distinto(v, ultima) is None
     ]
@@ -251,7 +257,7 @@ def medida_vigente(version: VersionModelo, *, hoy: date | None = None) -> list[C
 # ── Medir (lo hace el scoring) ───────────────────────────────────────────────
 
 
-def _guardar(
+def guardar_medida(
     nombre: str, version: int, comparaciones: list[ComparacionServida]
 ) -> dict[str, object]:
     anotar_vigilancia(
@@ -280,7 +286,7 @@ def medir_baja() -> dict[str, object]:
         if activa is None:
             return {"status": "sin_modelo_activo"}
         version = activa["version"]
-        return _guardar(
+        return guardar_medida(
             MODEL_NAME, version, MlDatasetRepository().comparacion_baja_servida(version)
         )
     except Exception as exc:
@@ -334,7 +340,7 @@ def medir_retencion(version: int, desenlaces: Collection[Desenlace]) -> dict[str
     from services.ml.retencion_model import MODEL_NAME
 
     try:
-        return _guardar(MODEL_NAME, version, comparar_retencion(version, desenlaces))
+        return guardar_medida(MODEL_NAME, version, comparar_retencion(version, desenlaces))
     except Exception as exc:
         log.warning("ml_vigilancia_retencion_failed", error=str(exc))
         return {"status": "error", "error": str(exc)}

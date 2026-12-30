@@ -8,11 +8,11 @@ defectos identificados (ver docs/IMPROVEMENT_BACKLOG.md):
       multi-lote no modelado.
   (c) Adjudicaciones que comparten (licitacion_id, fecha_adjudicacion,
       importe_adjudicado) con distinto NIF — proxy de UTE mal contada.
-  (d) Delta de ``baja_media_pct`` calculada por-adjudicación (código actual)
-      vs. agregada por-licitación (el cálculo correcto).
-  (e) Proporción del corpus que el clasificador SAP marca por encima de
-      ``ml_proba > 0.7`` — un binario que dice "SAP" a nueve de cada diez es
-      una constante, no un clasificador (backlog P2, S6.1 del plan 2026-09).
+      Los acuerdos marco, que dejan la misma huella, se cuentan aparte.
+  (d) La baja media que enseña el producto y qué proporción de las adjudicaciones con
+      presupuesto deja fuera por no ser una puja por el total.
+  (e) Reparto de ``ml_proba``, P(es TI), y filas fuera de la población del
+      clasificador que conservan un score.
   (f) Fechas guardadas como texto que no empiezan por ISO-8601. Es el contador
       que pide T2 del plan de arquitectura v2 («cuenta cero fechas no ISO») y,
       de paso, el número exacto de filas que hoy impiden promover a VALID los
@@ -28,7 +28,9 @@ Sin flags imprime el informe legible, como siempre. Además:
 
   ``--json``   vuelca las mediciones como JSON (para diffear entre ejecuciones).
   ``--check``  compara contra los umbrales de abajo; sale 1 si alguno se supera.
-  ``--alert``  manda un email por ``observability.notify`` con las violaciones.
+  ``--alert``  manda un email por ``observability.notify`` con lo que cambió desde la
+               última vez (un umbral que se supera, que vuelve o que se recalibra) y
+               guarda la medición. Es el único modo que escribe en la BD.
 
 ``--alert`` implica ``--check`` y **siempre sale 0**: mismo contrato que
 ``scheduler/healthcheck.py`` — en un workflow programado la alerta es el correo,
@@ -45,7 +47,8 @@ Umbrales
 Viven en ``services/verdad_dominio.py``, con su procedencia (valor medido,
 fecha, margen) y el histórico de calibraciones. Están allí y no aquí porque la
 consola los sirve también (``GET /admin/revision/verdad``) y ``api/`` no puede
-importar un script. ``--explain`` imprime la tabla.
+importar un script. ``--explain`` imprime la tabla. Los que se recalibran solos guardan
+su valor vigente en ``registros_mantenimiento`` (``services/recalibracion_verdad.py``).
 """
 
 from __future__ import annotations
@@ -58,16 +61,18 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from observability.logging import get_logger
+from services import recalibracion_verdad
+
 # Re-exporta lo que bajó a `services/`: los tests y quien lea este script
 # siguen encontrando aquí los umbrales con los que decide el cron.
 from services.verdad_dominio import (
     IMPORTE_TIPO_DESDE,
     MARGEN_RELATIVO_PCT,
     MAX_FECHAS_NO_ISO,
-    MAX_PCT_ML_PROBA_ALTA,
     MIN_LICITACIONES_PARA_EVALUAR,
     TODOS_LOS_UMBRALES,
-    UMBRAL_DELTA_BAJA,
+    UMBRAL_BAJAS_EXCLUIDAS,
     UMBRAL_FECHA_LIMITE_POR_DEFECTO,
     UMBRAL_FECHAS_IMPOSIBLES,
     UMBRAL_FOLLOWS_HUERFANOS,
@@ -84,11 +89,10 @@ __all__ = [
     "IMPORTE_TIPO_DESDE",
     "MARGEN_RELATIVO_PCT",
     "MAX_FECHAS_NO_ISO",
-    "MAX_PCT_ML_PROBA_ALTA",
     "MIN_LICITACIONES_PARA_EVALUAR",
     "TODOS_LOS_UMBRALES",
     "UMBRALES_FECHA_LIMITE",
-    "UMBRAL_DELTA_BAJA",
+    "UMBRAL_BAJAS_EXCLUIDAS",
     "UMBRAL_FECHAS_IMPOSIBLES",
     "UMBRAL_FECHA_LIMITE_POR_DEFECTO",
     "UMBRAL_FOLLOWS_HUERFANOS",
@@ -99,6 +103,8 @@ __all__ = [
     "evaluar",
     "medir_todo",
 ]
+
+log = get_logger(__name__)
 
 
 # ── Medición ─────────────────────────────────────────────────────────────────
@@ -206,6 +212,7 @@ def render(datos: dict[str, Any]) -> None:
             f"  Filas afectadas:   {seccion['filas_afectadas']}/{seccion['total_filas']} "
             f"({seccion['pct_filas_afectadas']}%)"
         )
+        print(f"  Aparte, de acuerdos marco: {seccion['filas_de_marco']}")
         for g in seccion["muestra"]:
             print(
                 f"    licitacion={g['licitacion_id']}  fecha={g['fecha_adjudicacion']}  "
@@ -213,23 +220,19 @@ def render(datos: dict[str, Any]) -> None:
                 f"filas={g['filas']}"
             )
 
-    print("\n── (d) Delta baja_media_pct: por-adjudicación vs por-licitación ──")
+    print("\n── (d) Baja media que se enseña y adjudicaciones que deja fuera ──")
     seccion = datos["baja"]
     if "error" in seccion:
         print(f"  ERROR: {seccion['error']}")
     else:
+        print(f"  Baja media: {seccion['baja_media_pct']}")
         print(
-            f"  Por adjudicación (código actual, bajas.py):  "
-            f"{seccion['baja_media_pct_por_adjudicacion']} (n={seccion['n_por_adjudicacion']})"
+            f"  Fuera por no ser comparables: {seccion['n_excluidas']}/{seccion['n_pares']} "
+            f"({seccion['pct_excluidas']}%)"
         )
-        print(
-            f"  Por licitación (agregado, correcto):          "
-            f"{seccion['baja_media_pct_por_licitacion']} (n={seccion['n_por_licitacion']})"
-        )
-        if seccion["delta_puntos"] is not None:
-            print(f"  Delta: {seccion['delta_puntos']} puntos porcentuales")
+        print(f"  Adjudicaciones con importe: {seccion['n_adjudicaciones']}")
 
-    print("\n── (e) Discriminación del clasificador SAP (ml_proba) ──")
+    print("\n── (e) Reparto del clasificador de informática (ml_proba) ──")
     seccion = datos["ml_proba"]
     if "error" in seccion:
         print(f"  ERROR: {seccion['error']}")
@@ -302,25 +305,50 @@ def explicar_umbrales() -> None:
         print(f"  {u.nombre:<44} {medido:>10} {u.margen_pct:>7.0f}% {u.limite:>10g}  {u.fecha}")
     print()
     for u in TODOS_LOS_UMBRALES:
-        print(f"  · {u.nombre}: {u.motivo}")
+        print(f"  · {u.nombre}: {u.motivo} {u.consecuencia.frase}")
     print(
         "\n  El límite se DERIVA del valor medido y el margen; no se escribe a mano."
-        "\n  Recalibrar = volver a medir, cambiar `medido` y `fecha`, y anotar el delta."
+        "\n  Los que tienen margen se recalibran solos: el valor que vale hoy está en la"
+        "\n  consola (Revisión → Verdad del dato). El de aquí es el de partida."
     )
 
 
-def _alertar(violaciones: list[str], datos: dict[str, Any]) -> None:
+def _memoria() -> dict[str, recalibracion_verdad.Estado] | None:
+    """Lo recordado de cada umbral; ``None`` si no se pudo leer."""
+    try:
+        return recalibracion_verdad.estados()
+    except Exception as exc:
+        log.warning("verdad_sin_memoria", error=str(exc)[:200])
+        return None
+
+
+def _alertar(
+    datos: dict[str, Any],
+    violaciones: list[str],
+    guardados: dict[str, recalibracion_verdad.Estado] | None,
+) -> None:
+    """Avisa de lo que cambió y lo recuerda; sin memoria que leer, avisa de todo."""
     from observability import AlertLevel, notify
 
-    ute = datos.get("ute", {})
-    notify(
-        AlertLevel.WARN,
-        "Auditoría de verdad del dato: umbrales superados",
-        body="\n".join(f"- {v}" for v in violaciones),
-        violaciones=len(violaciones),
-        pct_filas_ute=ute.get("pct_filas_afectadas"),
-        delta_baja_puntos=datos.get("baja", {}).get("delta_puntos"),
-    )
+    nuevos: dict[str, recalibracion_verdad.Estado] = {}
+    avisos = violaciones
+    if guardados is not None:
+        nuevos, avisos = recalibracion_verdad.repasar(datos, guardados)
+    if avisos:
+        ute = datos.get("ute", {})
+        resultado = notify(
+            AlertLevel.WARN,
+            "Auditoría de verdad del dato: cambios en los umbrales",
+            body="\n".join(f"- {v}" for v in avisos),
+            violaciones=len(violaciones),
+            pct_filas_ute=ute.get("pct_filas_afectadas"),
+            pct_bajas_excluidas=datos.get("baja", {}).get("pct_excluidas"),
+        )
+        if resultado != "enviada":
+            log.warning("audit_domain_truth_aviso_no_enviado", resultado=resultado)
+            nuevos = recalibracion_verdad.sin_avisar(nuevos, guardados or {})
+    # Después de avisar: si el aviso revienta, mañana se repite.
+    recalibracion_verdad.guardar(nuevos)
 
 
 def main() -> int:
@@ -372,7 +400,8 @@ def main() -> int:
     if not (args.check or args.alert):
         return 0
 
-    violaciones = evaluar(datos)
+    guardados = _memoria()
+    violaciones = evaluar(datos, recalibracion_verdad.vigentes(guardados or {}))
     if violaciones:
         print("\n── Umbrales superados ──", file=sys.stderr)
         for v in violaciones:
@@ -382,8 +411,7 @@ def main() -> int:
         print("\nTodos los umbrales dentro de rango.", file=sys.stderr)
 
     if args.alert:
-        if violaciones:
-            _alertar(violaciones, datos)
+        _alertar(datos, violaciones, guardados)
         # Exit 0 deliberado: en un workflow programado el rojo debe significar
         # "la auditoría no pudo ejecutarse", no "el dato está mal" (que es lo
         # que comunica el email). Mismo contrato que scheduler/healthcheck.py.

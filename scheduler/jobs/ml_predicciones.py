@@ -267,10 +267,9 @@ _USO = (
     "[scoring|verify|retrain|revisar|debe-correr|activar <modelo>:<version|base> [--aplicar]]"
 )
 
-#: Modelos que se activan por :func:`activar_predictivo`. El clasificador SAP
-#: tiene su propio camino (``ml_training_run activar``), que además recalcula
-#: ``ml_proba``.
-MODELOS_PREDICTIVOS = ("baja_model", "baja_model_lote", "retencion_model")
+#: Modelos que se activan por :func:`activar_predictivo`. ``ml_proba`` se pone al día
+#: con la versión activa de ``nivel1`` en su propio job (``scheduler.jobs.nivel1``).
+MODELOS_PREDICTIVOS = ("baja_model", "baja_model_lote", "retencion_model", "nivel1")
 
 # Estados de `score_predicciones_baja` que NO son fallo: "sin_abiertas" es el
 # caso legítimo de no haber licitaciones abiertas que puntuar.
@@ -956,8 +955,10 @@ def cargar_version(nombre: str, version: int) -> Path:
     :class:`ArtefactoNoResuelto` si no se encuentra y :class:`ActivacionRechazada`
     si se encuentra y no sirve.
     """
+    from db.model_registry import list_versions
     from services.ml.baja_model import BajaModel, FeatureSchemaMismatch
     from services.ml.model_artifacts import ModelArtifactError, resolve_version_artifact
+    from services.ml.nivel1 import ModeloNivel1
     from services.ml.retencion_model import RetencionModel
     from shared.model_integrity import ArtefactoIncompatible
 
@@ -970,6 +971,9 @@ def cargar_version(nombre: str, version: int) -> Path:
     try:
         if nombre == "retencion_model":
             RetencionModel.load(artefacto)
+        elif nombre == "nivel1":
+            fila = next(v for v in list_versions(nombre, limit=200) if v["version"] == version)
+            ModeloNivel1.load(artefacto, sha256=fila["sha256"])
         else:
             BajaModel.load(artefacto, por_lote=nombre == "baja_model_lote").verificar_features()
     except (FeatureSchemaMismatch, ArtefactoIncompatible) as exc:

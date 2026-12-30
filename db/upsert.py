@@ -449,7 +449,7 @@ _LIC_PLACEHOLDERS = ", ".join("%s" for _ in _LIC_KEYS)
 # (con qué versión se decidió esto) y la nulea el mismo tipo de re-ingesta.
 #
 # Las cuatro columnas ML (2026-09-14) entran por un motivo distinto: un
-# conector NUNCA las calcula. `ml_proba` la escribe el scoring SAP
+# conector NUNCA las calcula. `ml_proba` la escribe el scoring «es TI»
 # (`guardar_ml_proba`, desde `services/ml/classifier_training.py::precompute_ml_proba`) y
 # las tres de tecnología, desde `v136` (T3), las deriva el trigger
 # `trg_lts_derivar_ml` de `licitacion_tecnologia_score`, que es donde escriben
