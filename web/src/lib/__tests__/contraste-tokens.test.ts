@@ -1,394 +1,139 @@
 /**
- * Contraste WCAG de los tokens de color, calculado sobre `globals.css`.
+ * Contraste WCAG de los tokens de color, recalculado sobre `globals.css`: no se
+ * fijan valores literales, así que aclarar un token pone el test en rojo con su
+ * ratio, sea cual sea el HSL nuevo y en cualquiera de los dos temas.
  *
- * La paleta de TenderFlow se diseñó mirando el tema oscuro, donde los mismos
- * HSL dan 7-12:1 sobre el fondo casi negro. Al aplicarlos al tema claro varios
- * quedaban en 2,9-3,4:1 — y no eran decorativos: `--warning` rotula los avisos
- * de calidad del dato, `--score-warm` la banda media del score y `--urgency-*`
- * el semáforo de plazos. Texto informativo por debajo de 4,5:1 (WCAG 1.4.3) y
- * un color de serie por debajo de 3:1 (1.4.11).
- *
- * Corregirlo una vez no sirve de nada si el siguiente retoque de paleta lo
- * deshace, así que este test no comprueba valores literales: **lee los HSL del
- * propio `globals.css`, los convierte a sRGB y recalcula la luminancia
- * relativa**. Aclarar un token vuelve a poner el test en rojo con el ratio
- * exacto en el mensaje, sea cual sea el HSL nuevo. Se comprueban los dos temas
- * (`:root` y `.dark`) porque la regresión puede entrar por cualquiera.
- *
- * La superficie de referencia es `--card`: estos tokens se pintan sobre todo
- * como texto (`text-warning`, `claseTextoBanda(...)`) dentro de
- * tarjetas, tablas y listas. Como relleno sólido solo van en puntos y barras de
- * estado (`bg-success`, `bg-warning`…), que son objeto gráfico: les basta el
- * 3:1 de 1.4.11, y lo cumplen de sobra al pasar el 4,5:1 del texto. Detrás de
- * texto solo van como tinte, y eso se mide aparte («texto sobre su propio
- * tinte»). El fondo de página se comprueba aparte para la rampa corregida, por
- * ser la superficie opaca más oscura del tema claro.
+ * La superficie de referencia es `--card`: estos tokens se pintan sobre todo como
+ * texto dentro de tarjetas, tablas y listas. Como relleno sólido solo van en
+ * puntos y barras, que son objeto gráfico y pasan de sobra su 3:1; detrás de
+ * texto van como tinte, y eso se mide aparte con cada pila que existe en la UI.
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
 import { describe, it, expect } from "vitest";
-
-const CSS = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../app/globals.css"), "utf8");
+import { HOJA, type Rgb, TEMAS, color, hslToRgb, mezcla, ratioContraste } from "@/test/contraste";
 
 /** Umbrales de la norma: 1.4.3 para texto, 1.4.11 para objetos gráficos. */
 const AA_TEXTO = 4.5;
 const AA_GRAFICO = 3;
 
-type Rgb = readonly [number, number, number];
-
 /**
- * HSL -> sRGB en el rango 0-1. Implementación directa de la fórmula de CSS
- * Color 4; no se usa el navegador (jsdom no calcula color computado sobre
- * variables) ni una librería, porque el cálculo es la mitad de lo que este
- * test tiene que garantizar.
+ * Lista explícita y no derivada del fichero: un token de color nuevo obliga a
+ * decidir si es texto (4,5:1), objeto gráfico (3:1) o superficie.
  */
-function hslToRgb(h: number, s: number, l: number): Rgb {
-  const sat = s / 100;
-  const lig = l / 100;
-  const a = sat * Math.min(lig, 1 - lig);
-  const canal = (n: number): number => {
-    const k = (n + h / 30) % 12;
-    return lig - a * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1)));
-  };
-  return [canal(0), canal(8), canal(4)];
-}
-
-/** Luminancia relativa (WCAG 2.x §relative luminance), con el gamma de sRGB. */
-function luminanciaRelativa([r, g, b]: Rgb): number {
-  const lineal = (v: number): number => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-  return 0.2126 * lineal(r) + 0.7152 * lineal(g) + 0.0722 * lineal(b);
-}
-
-/** Ratio de contraste (L1 + 0,05) / (L2 + 0,05); va de 1 a 21. */
-function ratioContraste(a: Rgb, b: Rgb): number {
-  const la = luminanciaRelativa(a);
-  const lb = luminanciaRelativa(b);
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
-
-/**
- * Devuelve el cuerpo del bloque `selector { ... }`. Los comentarios se quitan
- * antes: la nota que documenta los ratios dentro de `:root` contiene líneas
- * con pinta de declaración y envenenaría el parseo.
- */
-function bloque(selector: string): string {
-  const sinComentarios = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
-  const marca = new RegExp(`${selector}\\s*\\{([^}]*)\\}`);
-  const encontrado = marca.exec(sinComentarios);
-  if (!encontrado) throw new Error(`No se encontró el bloque de tokens \`${selector}\` en globals.css`);
-  return encontrado[1];
-}
-
-/**
- * Tokens `--x: <h> <s>% <l>%` del bloque. Se descarta a propósito todo lo que
- * no sea un HSL opaco: `--radius`, las sombras y los tokens con alfa
- * (`--border`, `--input`), que no tienen un ratio definido por sí solos.
- */
-function tokensHsl(selector: string): ReadonlyMap<string, Rgb> {
-  const mapa = new Map<string, Rgb>();
-  const declaracion = /--([\w-]+)\s*:\s*([^;]+);/g;
-  let m: RegExpExecArray | null;
-  while ((m = declaracion.exec(bloque(selector))) !== null) {
-    const hsl = /^(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%$/.exec(m[2].trim());
-    if (hsl) mapa.set(m[1], hslToRgb(Number(hsl[1]), Number(hsl[2]), Number(hsl[3])));
-  }
-  return mapa;
-}
-
-const TEMAS = {
-  claro: tokensHsl(":root"),
-  oscuro: tokensHsl("\\.dark"),
-} as const;
-
-type Tema = keyof typeof TEMAS;
-
-function color(tema: Tema, token: string): Rgb {
-  const rgb = TEMAS[tema].get(token);
-  if (!rgb) throw new Error(`El token --${token} no existe (o no es un HSL opaco) en el tema ${tema}`);
-  return rgb;
-}
-
-function ratio(tema: Tema, token: string, superficie: string): number {
-  return ratioContraste(color(tema, token), color(tema, superficie));
-}
-
-/**
- * Tokens que se renderizan como texto sobre `--card`. La lista es explícita y
- * no derivada del fichero: añadir un token de color nuevo obliga a decidir
- * conscientemente si es texto (4,5:1), objeto gráfico (3:1) o superficie.
- */
-const TEXTO_SOBRE_TARJETA = [
-  "foreground",
-  "card-foreground",
-  "muted-foreground",
-  "primary",
-  "success",
-  "warning",
-  "info",
-  "urgency-critical",
-  "urgency-high",
-  "urgency-medium",
-  "urgency-low",
-  "score-hot",
-  "score-warm",
-  "score-cold",
-  "score-skip",
-] as const;
-
-/** Pares texto/superficie que no son la tarjeta pero sí existen en la UI. */
-const PARES_PROPIOS = [
+const PARES_DE_TEXTO = [
+  ...[
+    "foreground",
+    "card-foreground",
+    "muted-foreground",
+    "primary",
+    "success",
+    "warning",
+    "info",
+    "urgency-critical",
+    "urgency-high",
+    "urgency-medium",
+    "urgency-low",
+    "score-hot",
+    "score-warm",
+    "score-cold",
+    "score-skip",
+  ].map((token) => [token, "card"]),
   ["popover-foreground", "popover"],
   ["secondary-foreground", "secondary"],
   ["accent-foreground", "accent"],
-] as const;
-
-/**
- * La rampa cálida del tema claro se comprueba además contra el fondo de
- * página, que es `40 22% 96%` y no blanco puro: es ~0,4 puntos de ratio más
- * exigente que la tarjeta, y es el margen que justifica que estos tokens estén
- * 1-3 puntos de luminosidad por debajo del mínimo teórico.
- */
-const RAMPA_CLARA_SOBRE_FONDO = [
-  "success",
-  "warning",
-  "info",
-  "urgency-high",
-  "urgency-medium",
-  "urgency-low",
-  "score-hot",
-  "score-warm",
-  "score-cold",
-  "score-skip",
-] as const;
-
-/**
- * Deudas conocidas, ajenas a esta corrección (que es del tema claro). Se fija
- * el ratio actual como suelo en vez de excluirlas: no cumplen AA, pero al
- * menos no pueden empeorar sin que el test lo diga.
- *
- * - `oscuro/destructive` sobre `--card`: 4,21:1. Tocarlo significa mover el
- *   rojo del tema oscuro, que está fuera del alcance de este cambio.
- */
-const DEUDAS: readonly (readonly [Tema, string, string, number])[] = [["oscuro", "destructive", "card", 4.2]];
+];
 
 describe("calculadora de contraste", () => {
-  it("da 21:1 entre negro y blanco y 1:1 contra sí mismo", () => {
-    const negro = hslToRgb(0, 0, 0);
-    const blanco = hslToRgb(0, 0, 100);
-    expect(ratioContraste(negro, blanco)).toBeCloseTo(21, 2);
-    expect(ratioContraste(blanco, blanco)).toBeCloseTo(1, 5);
-  });
-
-  it("reproduce el gris de referencia de WCAG (#767676 sobre blanco = 4,54:1)", () => {
-    // 46,7% de luminosidad neutra es exactamente #767676, el gris que la propia
-    // norma usa como ejemplo del límite de AA sobre blanco.
-    expect(ratioContraste(hslToRgb(0, 0, 46.27), hslToRgb(0, 0, 100))).toBeCloseTo(4.54, 1);
-  });
-});
-
-describe("parseo de globals.css", () => {
-  it("encuentra los dos temas con la paleta completa", () => {
-    for (const tema of ["claro", "oscuro"] as const) {
-      expect(TEMAS[tema].size).toBeGreaterThan(20);
-      expect(TEMAS[tema].has("card")).toBe(true);
-      expect(TEMAS[tema].has("warning")).toBe(true);
-    }
-  });
-
-  it("descarta los tokens con alfa y los que no son color", () => {
-    expect(TEMAS.claro.has("border")).toBe(false);
-    expect(TEMAS.claro.has("radius")).toBe(false);
+  const blanco = hslToRgb(0, 0, 100);
+  it.each([
+    ["negro sobre blanco", hslToRgb(0, 0, 0), 21, 2],
+    ["blanco sobre blanco", blanco, 1, 5],
+    // #767676, el ejemplo de la propia norma para el límite de AA.
+    ["el gris de referencia de WCAG sobre blanco", hslToRgb(0, 0, 46.27), 4.54, 1],
+  ])("%s", (_caso, tinta, ratio, decimales) => {
+    expect(ratioContraste(tinta, blanco)).toBeCloseTo(ratio, decimales);
   });
 
   it("no confunde `.dark` con `:root`", () => {
-    expect(TEMAS.claro.get("card")).not.toEqual(TEMAS.oscuro.get("card"));
+    expect(color("claro", "card")).not.toEqual(color("oscuro", "card"));
   });
 });
 
 describe.each(["claro", "oscuro"] as const)("tema %s", (tema) => {
-  it.each(TEXTO_SOBRE_TARJETA)("--%s pasa 4,5:1 como texto sobre la tarjeta", (token) => {
-    const medido = ratio(tema, token, "card");
-    expect(medido, `--${token} da ${medido.toFixed(2)}:1 sobre --card (mínimo ${AA_TEXTO})`).toBeGreaterThanOrEqual(
-      AA_TEXTO,
-    );
-  });
-
-  it.each(PARES_PROPIOS)("--%s pasa 4,5:1 sobre --%s", (token, superficie) => {
-    const medido = ratio(tema, token, superficie);
-    expect(
-      medido,
-      `--${token} da ${medido.toFixed(2)}:1 sobre --${superficie} (mínimo ${AA_TEXTO})`,
-    ).toBeGreaterThanOrEqual(AA_TEXTO);
+  it.each(PARES_DE_TEXTO)("--%s pasa 4,5:1 como texto sobre --%s", (token, superficie) => {
+    expect(ratioContraste(color(tema, token), color(tema, superficie))).toBeGreaterThanOrEqual(AA_TEXTO);
   });
 
   it("todos los --chart-* pasan 3:1 sobre la tarjeta", () => {
-    const flojos = [...TEMAS[tema].keys()]
-      .filter((token) => /^chart-\d+$/.test(token))
-      .map((token) => ({ token, medido: ratio(tema, token, "card") }))
-      .filter(({ medido }) => medido < AA_GRAFICO)
-      .map(({ token, medido }) => `--${token}: ${medido.toFixed(2)}:1`);
-    expect(flojos, `series por debajo de ${AA_GRAFICO}:1 sobre --card`).toEqual([]);
-  });
-
-  it("la paleta de series no está vacía", () => {
-    expect([...TEMAS[tema].keys()].filter((t) => /^chart-\d+$/.test(t)).length).toBeGreaterThanOrEqual(10);
+    const series = [...TEMAS[tema].keys()].filter((token) => /^chart-\d+$/.test(token));
+    expect(series.length).toBeGreaterThanOrEqual(10);
+    for (const token of series) {
+      expect(ratioContraste(color(tema, token), color(tema, "card")), token).toBeGreaterThanOrEqual(AA_GRAFICO);
+    }
   });
 });
 
-describe("tema claro sobre el fondo de página", () => {
-  it.each(RAMPA_CLARA_SOBRE_FONDO)("--%s aguanta 4,5:1 también sobre --background", (token) => {
-    const medido = ratio("claro", token, "background");
-    expect(
-      medido,
-      `--${token} da ${medido.toFixed(2)}:1 sobre --background (mínimo ${AA_TEXTO})`,
-    ).toBeGreaterThanOrEqual(AA_TEXTO);
-  });
-
-  it("--chart-3 llega al 3:1 de objeto gráfico también sobre el fondo de página", () => {
-    const medido = ratio("claro", "chart-3", "background");
-    expect(medido, `--chart-3 da ${medido.toFixed(2)}:1 sobre --background`).toBeGreaterThanOrEqual(AA_GRAFICO);
-  });
-});
-
-/**
- * Chips, badges y paginación pintan el token como texto **sobre su propio
- * tinte** (`bg-primary-selected text-primary`, `bg-warning/15 text-warning`…). El
- * tinte aclara la superficie y el ratio cae ~0,9 puntos respecto al fondo
- * limpio: es lo que el E2E de axe marcaba en el Radar y el Detalle. Se mide
- * sobre el fondo de página, la superficie opaca más oscura, con el tinte más
- * denso que usa el árbol para texto (16 %).
- */
-const TINTE_MAXIMO = 0.16;
-const TEXTO_SOBRE_SU_TINTE = ["primary", "success", "warning", "info", "score-warm"] as const;
-
-function mezcla(frente: Rgb, fondo: Rgb, alfa: number): Rgb {
-  return [0, 1, 2].map((i) => frente[i] * alfa + fondo[i] * (1 - alfa)) as unknown as Rgb;
-}
-
-/**
- * Alfa de un tinte con nombre de `primary` (`--color-primary-hover: hsl(var(--primary) / 0.05)`,
- * F10). Se lee del propio `globals.css` por lo mismo que los HSL: si alguien
- * sube el tinte de la fila activa, las pilas de abajo se recalculan solas.
- */
+/** Alfa de un tinte con nombre (`--color-primary-hover: hsl(var(--primary) / 0.05)`). */
 function alfaTinte(nombre: string): number {
-  const m = new RegExp(String.raw`--color-primary-${nombre}\s*:\s*hsl\(var\(--primary\)\s*/\s*([\d.]+)\)`).exec(CSS);
+  const m = new RegExp(String.raw`--color-primary-${nombre}\s*:\s*hsl\(var\(--primary\)\s*/\s*([\d.]+)\)`).exec(HOJA);
   if (!m) throw new Error(`No se encontró el tinte --color-primary-${nombre} en globals.css`);
   return Number(m[1]);
 }
 const HOVER = alfaTinte("hover");
 const SELECCIONADO = alfaTinte("selected");
-const SUAVE = alfaTinte("soft");
+/** El tinte más denso que la UI pone detrás de texto. */
+const TINTE_MAXIMO = 0.16;
 
-describe("escala de tintes de primary", () => {
-  it("va de menos a más y el más denso no pasa del tinte máximo medido", () => {
-    expect(HOVER).toBeLessThan(SELECCIONADO);
-    expect(SELECCIONADO).toBeLessThan(SUAVE);
-    expect(SUAVE).toBeLessThanOrEqual(TINTE_MAXIMO);
-  });
+it("la escala de tintes de primary va de menos a más y no pasa del máximo medido", () => {
+  const suave = alfaTinte("soft");
+  expect(HOVER).toBeLessThan(SELECCIONADO);
+  expect(SELECCIONADO).toBeLessThan(suave);
+  expect(suave).toBeLessThanOrEqual(TINTE_MAXIMO);
 });
 
-describe("tema claro: texto sobre su propio tinte", () => {
-  it.each(TEXTO_SOBRE_SU_TINTE)(`--%s pasa 4,5:1 sobre un tinte del ${TINTE_MAXIMO * 100} %% de sí mismo`, (token) => {
-    const tinta = color("claro", token);
-    const superficie = mezcla(tinta, color("claro", "background"), TINTE_MAXIMO);
-    const medido = ratioContraste(tinta, superficie);
-    expect(medido, `--${token} da ${medido.toFixed(2)}:1 sobre su tinte`).toBeGreaterThanOrEqual(AA_TEXTO);
-  });
-});
+describe("tema claro: texto sobre superficies tintadas", () => {
+  const pagina = color("claro", "background");
+  const tarjeta = color("claro", "card");
+  const tinte = (token: string, fondo: Rgb, alfa: number) => mezcla(color("claro", token), fondo, alfa);
+  const fila = (alfa: number) => tinte("primary", pagina, alfa);
 
-/**
- * El plazo vencido de la tarjeta del tablero (`pursuit-card.tsx`): rojo sobre su
- * tinte del 10 % en claro. En oscuro ese tinte no llega a 4,5:1 y el chip se
- * queda en borde y texto, que es el caso «sobre la tarjeta» de arriba.
- */
-it("tema claro: --urgency-critical pasa 4,5:1 sobre su tinte del 10 % en la tarjeta", () => {
-  const tinta = color("claro", "urgency-critical");
-  const medido = ratioContraste(tinta, mezcla(tinta, color("claro", "card"), 0.1));
-  expect(medido, `--urgency-critical da ${medido.toFixed(2)}:1 sobre su tinte`).toBeGreaterThanOrEqual(AA_TEXTO);
-});
+  const SCORES = ["score-hot", "score-warm", "score-cold", "score-skip"];
+  const PLAZOS = ["urgency-critical", "urgency-high", "urgency-medium", "urgency-low"];
 
-/**
- * El gris secundario sobre la pila más densa que axe encontró en la UI: el
- * badge neutro de `StatusBadge` (`bg-muted-foreground/10 text-muted-foreground`)
- * dentro de la fila activa de una tabla (`bg-primary-selected`), sobre el fondo de
- * página. Con `--muted-foreground` al 40 % daba 4,04:1 en /detalle.
- */
-describe("tema claro: gris secundario sobre el badge neutro de una fila activa", () => {
-  it("--muted-foreground pasa 4,5:1 sobre muted/10 encima de la fila activa", () => {
-    const tinta = color("claro", "muted-foreground");
-    const fila = mezcla(color("claro", "primary"), color("claro", "background"), SELECCIONADO);
-    const superficie = mezcla(tinta, fila, 0.1);
-    const medido = ratioContraste(tinta, superficie);
-    expect(medido, `--muted-foreground da ${medido.toFixed(2)}:1 sobre el badge neutro`).toBeGreaterThanOrEqual(
-      AA_TEXTO,
-    );
-  });
-});
+  const PILAS: [string, string[], (token: string) => Rgb][] = [
+    // La superficie opaca más oscura del tema: ~0,4 puntos más exigente que la tarjeta.
+    ["el fondo de página", ["success", "warning", "info", ...PLAZOS.slice(1), ...SCORES], () => pagina],
+    [
+      "su propio tinte máximo (chips, badges, paginación)",
+      ["primary", "success", "warning", "info", "score-warm"],
+      (token) => tinte(token, pagina, TINTE_MAXIMO),
+    ],
+    // `pursuit-card.tsx`. En oscuro el chip se queda en borde y texto: no llegaría.
+    ["su tinte del 10 % en la tarjeta", ["urgency-critical"], (token) => tinte(token, tarjeta, 0.1)],
+    // `StatusBadge` neutro dentro de la fila activa de una tabla.
+    ["el badge neutro de una fila activa", ["muted-foreground"], (token) => tinte(token, fila(SELECCIONADO), 0.1)],
+    // La cifra del score en el Radar y el plazo en /detalle.
+    ["la fila en hover o marcada", [...SCORES, ...PLAZOS], () => fila(HOVER)],
+    ["la fila activa o abierta", [...SCORES, ...PLAZOS], () => fila(SELECCIONADO)],
+    // `radar-acciones.tsx`.
+    ["«Abrir» en la fila activa", ["primary"], (token) => tinte(token, fila(SELECCIONADO), HOVER)],
+    ["«Abrir» con el ratón encima, en la fila activa", ["primary"], (t) => tinte(t, fila(SELECCIONADO), SELECCIONADO)],
+    // `radar-controles.tsx`.
+    ["el recuento del segmento activo", ["primary"], (t) => tinte(t, color("claro", "secondary"), SELECCIONADO)],
+  ];
 
-/**
- * Pilas de tintes del Radar (axe `color-contrast`, /radar, 2026-09-19). Los
- * tintes se suman: un texto sobre su tinte dentro de la fila activa
- * (`bg-primary-selected`) queda por debajo de lo que el test de «su propio tinte»
- * mide sobre la página limpia.
- */
-describe("tema claro: el Radar sobre sus filas tintadas", () => {
-  const fila = (alfa: number) => mezcla(color("claro", "primary"), color("claro", "background"), alfa);
-
-  // La cifra del score (`radar-fila.tsx`) sobre la fila activa y en hover.
-  it.each(["score-hot", "score-warm", "score-cold", "score-skip"] as const)(
-    "--%s pasa 4,5:1 sobre la fila activa (primary-selected) y en hover (primary-hover)",
-    (token) => {
-      for (const alfa of [HOVER, SELECCIONADO]) {
-        const medido = ratioContraste(color("claro", token), fila(alfa));
-        expect(medido, `--${token} da ${medido.toFixed(2)}:1 sobre primary al ${alfa * 100} %`).toBeGreaterThanOrEqual(
-          AA_TEXTO,
-        );
-      }
+  it.each(PILAS.flatMap(([donde, tokens, superficie]) => tokens.map((token) => [token, donde, superficie] as const)))(
+    "--%s pasa 4,5:1 sobre %s",
+    (token, _donde, superficie) => {
+      expect(ratioContraste(color("claro", token), superficie(token))).toBeGreaterThanOrEqual(AA_TEXTO);
     },
   );
 
-  // «Abrir» (`radar-acciones.tsx`): `bg-primary-hover`, `hover:bg-primary-selected`,
-  // dentro de la fila activa.
-  it.each([HOVER, SELECCIONADO])("--primary pasa 4,5:1 sobre un tinte del %s dentro de la fila activa", (alfa) => {
-    const tinta = color("claro", "primary");
-    const medido = ratioContraste(tinta, mezcla(tinta, fila(SELECCIONADO), alfa));
-    expect(medido, `--primary da ${medido.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_TEXTO);
-  });
-
-  // Recuento del segmento activo (`radar-controles.tsx`): `bg-primary-selected`
-  // sobre `bg-secondary`, más oscuro que la página.
-  it("--primary pasa 4,5:1 sobre primary-selected encima de --secondary", () => {
-    const tinta = color("claro", "primary");
-    const medido = ratioContraste(tinta, mezcla(tinta, color("claro", "secondary"), SELECCIONADO));
-    expect(medido, `--primary da ${medido.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_TEXTO);
+  it("--chart-3 llega al 3:1 de objeto gráfico también sobre el fondo de página", () => {
+    expect(ratioContraste(color("claro", "chart-3"), pagina)).toBeGreaterThanOrEqual(AA_GRAFICO);
   });
 });
 
-/**
- * El plazo de /detalle («24 d para cierre», `plazoVisual`) sobre la fila
- * marcada o en hover (`primary-hover`) y sobre la abierta (`primary-selected`).
- * Lo destapó el E2E de axe al seleccionar filas (2026-12-01): daba 4,04-4,42.
- */
-describe("tema claro: el plazo sobre las filas tintadas de /detalle", () => {
-  it.each(["urgency-critical", "urgency-high", "urgency-medium", "urgency-low"] as const)(
-    "--%s pasa 4,5:1 sobre la fila en hover o marcada y sobre la abierta",
-    (token) => {
-      for (const alfa of [HOVER, SELECCIONADO]) {
-        const fila = mezcla(color("claro", "primary"), color("claro", "background"), alfa);
-        const medido = ratioContraste(color("claro", token), fila);
-        expect(medido, `--${token} da ${medido.toFixed(2)}:1 sobre primary al ${alfa * 100} %`).toBeGreaterThanOrEqual(
-          AA_TEXTO,
-        );
-      }
-    },
-  );
-});
-
-describe("deudas de contraste conocidas", () => {
-  it.each(DEUDAS)("%s/--%s sobre --%s no empeora de %s:1", (tema, token, superficie, suelo) => {
-    const medido = ratio(tema, token, superficie);
-    expect(medido, `--${token} bajó a ${medido.toFixed(2)}:1 en el tema ${tema}`).toBeGreaterThanOrEqual(suelo);
-  });
+// No cumple AA; se fija el ratio actual como suelo para que al menos no empeore.
+it("deuda conocida: --destructive sobre la tarjeta oscura no baja de 4,2:1", () => {
+  expect(ratioContraste(color("oscuro", "destructive"), color("oscuro", "card"))).toBeGreaterThanOrEqual(4.2);
 });

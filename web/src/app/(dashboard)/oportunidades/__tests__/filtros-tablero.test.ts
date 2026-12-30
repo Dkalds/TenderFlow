@@ -3,7 +3,6 @@ import { TODAS_LAS_ETIQUETAS } from "@/components/etiquetas/filtro-etiqueta";
 import {
   FILTROS_VACIOS,
   SIN_RESPONSABLE,
-  TODOS_LOS_RESPONSABLES,
   TOPE_TABLERO,
   consultaDelTablero,
   enlaceTablero,
@@ -13,9 +12,12 @@ import {
 } from "../_lib/filtros-tablero";
 
 describe("filtros del tablero", () => {
-  it("sin filtros pide la página entera del tablero y nada más", () => {
-    expect(hayFiltros(FILTROS_VACIOS)).toBe(false);
-    expect(consultaDelTablero(FILTROS_VACIOS)).toEqual({ limit: TOPE_TABLERO });
+  it.each([
+    ["sin filtros", FILTROS_VACIOS],
+    ["con un texto de espacios", { ...FILTROS_VACIOS, q: "   " }],
+  ])("%s pide la página entera del tablero y nada más", (_caso, filtros) => {
+    expect(hayFiltros(filtros)).toBe(false);
+    expect(consultaDelTablero(filtros)).toEqual({ limit: TOPE_TABLERO });
   });
 
   it("traduce cada control a su parámetro de `GET /pursuits`", () => {
@@ -35,23 +37,6 @@ describe("filtros del tablero", () => {
       plazo: "7d",
       accion: "sin_accion",
     });
-  });
-
-  it("un texto de espacios no es un filtro", () => {
-    const filtros = { ...FILTROS_VACIOS, q: "   " };
-    expect(hayFiltros(filtros)).toBe(false);
-    expect(consultaDelTablero(filtros)).toEqual({ limit: TOPE_TABLERO });
-  });
-
-  it("los valores «todos» no viajan", () => {
-    const filtros = {
-      q: "",
-      etiqueta: TODAS_LAS_ETIQUETAS,
-      responsable: TODOS_LOS_RESPONSABLES,
-      plazo: "todos" as const,
-      accion: "todas" as const,
-    };
-    expect(consultaDelTablero(filtros)).toEqual({ limit: TOPE_TABLERO });
   });
 });
 

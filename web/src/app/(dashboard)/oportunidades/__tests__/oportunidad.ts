@@ -1,0 +1,36 @@
+import type { Pursuit } from "@/hooks/use-pursuits";
+
+/** Una oportunidad recién identificada, sin nada anotado, con los cambios que pida el caso. */
+export const oportunidad = (cambios: Partial<Pursuit> = {}): Pursuit =>
+  ({
+    id: 9,
+    organization_id: 7,
+    licitacion_id: "2026/0410",
+    tender_title: "Plataforma de gestión documental",
+    tender_organo: "Ayuntamiento",
+    tender_deadline: null,
+    status: "identified",
+    decision: "pending",
+    decision_reason: null,
+    outcome: "pending",
+    outcome_reason: null,
+    outcome_reason_code: null,
+    offer_price_eur: null,
+    awarded_amount_eur: null,
+    adjudicacion: null,
+    responsible_user_id: null,
+    responsible_name: null,
+    next_action: null,
+    next_action_due: null,
+    lote_id: null,
+    lote_numero: null,
+    expected_award: null,
+    identified_at: "2026-09-23T10:00:00Z",
+    submitted_at: null,
+    created_at: "2026-09-23T10:00:00Z",
+    updated_at: "2026-09-23T10:00:00Z",
+    version: 4,
+    comments_count: 0,
+    events: [],
+    ...cambios,
+  }) as Pursuit;

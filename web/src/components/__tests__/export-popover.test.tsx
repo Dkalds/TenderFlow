@@ -1,38 +1,25 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
-// Isolate ExportPopover from the nuqs-backed filter store: it only needs the
-// resolved filter params. filters.ts hooks are covered by their own test.
-vi.mock("@/lib/filters", () => ({
-  useFilterParams: () => ({ q: "obras", estado: "" }),
-}));
-
+vi.mock("@/lib/filters", () => ({ useFilterParams: () => ({ q: "obras", estado: "" }) }));
 vi.mock("@vercel/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 import { toast } from "@/lib/toast";
 import { ExportPopover } from "@/components/export-popover";
 
-const toastErrorMock = vi.mocked(toast.error);
-
-// Radix's DropdownMenu trigger opens on pointer down (not on a synthetic
-// `click`) and only mounts its content in the DOM while open.
-function openMenu(trigger: HTMLElement) {
-  fireEvent.pointerDown(trigger, { button: 0, pointerId: 1, pointerType: "mouse" });
-  fireEvent.pointerUp(trigger, { button: 0, pointerId: 1, pointerType: "mouse" });
-}
-
-/** `format` de la petición que salió, para no depender de la query entera. */
-function formatoPedido(fetchMock: ReturnType<typeof vi.fn>): string | null {
-  const url = String(fetchMock.mock.calls[0][0]);
-  return new URLSearchParams(url.split("?")[1]).get("format");
+/** Radix abre con `pointerdown`, no con un `click` sintético, y solo entonces monta las opciones. */
+function exportar(formato: "CSV" | "Excel", props?: React.ComponentProps<typeof ExportPopover>) {
+  render(<ExportPopover {...props} />);
+  fireEvent.pointerDown(screen.getByText("Exportar"), { button: 0, pointerId: 1, pointerType: "mouse" });
+  fireEvent.click(screen.getByText(`Exportar ${formato}`));
 }
 
 let fetchMock: ReturnType<typeof vi.fn>;
+const parametros = () => new URLSearchParams(String(fetchMock.mock.calls[0][0]).split("?")[1]);
 
 beforeEach(() => {
-  vi.restoreAllMocks();
-  toastErrorMock.mockReset();
+  vi.mocked(toast.error).mockReset();
 
   // jsdom no implementa la Object URL API que usa la entrega del fichero.
   URL.createObjectURL = () => "blob:mock/0";
@@ -50,25 +37,14 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("ExportPopover", () => {
-  it("renders the export trigger and format options", () => {
-    render(<ExportPopover />);
-    expect(screen.getByText("Exportar")).toBeInTheDocument();
-    openMenu(screen.getByText("Exportar"));
-    expect(screen.getByText("Exportar CSV")).toBeInTheDocument();
-    expect(screen.getByText("Exportar Excel")).toBeInTheDocument();
-  });
-
   it("triggers a download with format + non-empty filter params on CSV", async () => {
-    render(<ExportPopover extraParams={{ scope: "all" }} />);
-    openMenu(screen.getByText("Exportar"));
-    fireEvent.click(screen.getByText("Exportar CSV"));
-
+    exportar("CSV", { extraParams: { scope: "all" } });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    const url = String(fetchMock.mock.calls[0][0]);
-    const params = new URLSearchParams(url.split("?")[1]);
+    const params = parametros();
     expect(params.get("format")).toBe("csv");
     expect(params.get("q")).toBe("obras");
     expect(params.has("estado")).toBe(false);
@@ -77,32 +53,21 @@ describe("ExportPopover", () => {
   });
 
   it("pide el Excel como `excel`, no como `xlsx`", async () => {
-    // Regresión: `xlsx` es la extensión del fichero, no el literal que declara
-    // `download_export`. Con `xlsx` la API devolvía 422 y, como la descarga iba
-    // por un `<a download>` a ciegas, el usuario no veía absolutamente nada.
-    render(<ExportPopover />);
-    openMenu(screen.getByText("Exportar"));
-    fireEvent.click(screen.getByText("Exportar Excel"));
-
+    // `xlsx` es la extensión del fichero, no el literal de la API, que devolvía 422.
+    exportar("Excel");
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(formatoPedido(fetchMock)).toBe("excel");
-    expect(toastErrorMock).not.toHaveBeenCalled();
+    expect(parametros().get("format")).toBe("excel");
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("avisa al usuario cuando la exportación falla", async () => {
     fetchMock.mockResolvedValue(new Response("", { status: 422 }));
-    render(<ExportPopover />);
-    openMenu(screen.getByText("Exportar"));
-    fireEvent.click(screen.getByText("Exportar Excel"));
-
-    await waitFor(() => expect(toastErrorMock).toHaveBeenCalledTimes(1));
+    exportar("Excel");
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
   });
-});
 
-describe("ExportPopover — disparador", () => {
-  it("es un botón de la talla de la consola que nombra su objeto", () => {
+  it("el disparador es un botón de la talla de la consola que nombra su objeto", () => {
     render(<ExportPopover label="Exportar órganos" />);
-    const boton = screen.getByRole("button", { name: "Exportar órganos" });
-    expect(boton).toHaveClass("h-8", "md:h-7", "text-tf-meta");
+    expect(screen.getByRole("button", { name: "Exportar órganos" })).toHaveClass("h-8", "md:h-7", "text-tf-meta");
   });
 });

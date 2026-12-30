@@ -1,28 +1,17 @@
-/**
- * Navegación de la ficha completa: la anterior y la siguiente de la abierta,
- * en el orden de la página de la tabla (J/K y las flechas de la barra).
- */
-import { describe, expect, it } from "vitest";
+/** La anterior y la siguiente de la ficha abierta, en el orden de la página de la tabla (J/K y las flechas). */
+import { expect, it } from "vitest";
 import { pasosDeFicha } from "../_hooks/use-ficha-completa";
 
 const FILAS = [{ id_externo: "A" }, { id_externo: "B" }, { id_externo: "C" }];
+const [A, B, C] = FILAS.map((fila, indice) => ({ indice, id: fila.id_externo }));
 
-describe("pasosDeFicha", () => {
-  it("da la posición y las dos vecinas de una fila intermedia", () => {
-    expect(pasosDeFicha(FILAS, "B")).toEqual({
-      posicion: { indice: 1, total: 3 },
-      anterior: { indice: 0, id: "A" },
-      siguiente: { indice: 2, id: "C" },
-    });
-  });
-
-  it("en los extremos falta la vecina de fuera", () => {
-    expect(pasosDeFicha(FILAS, "A").anterior).toBeNull();
-    expect(pasosDeFicha(FILAS, "C").siguiente).toBeNull();
-  });
-
-  it("una ficha abierta por permalink que no está en la página no tiene vecinas", () => {
-    expect(pasosDeFicha(FILAS, "Z")).toEqual({ posicion: null, anterior: null, siguiente: null });
-    expect(pasosDeFicha(FILAS, null)).toEqual({ posicion: null, anterior: null, siguiente: null });
-  });
+it.each([
+  ["en medio tiene las dos vecinas", "B", { posicion: { indice: 1, total: 3 }, anterior: A, siguiente: C }],
+  ["en la primera falta la anterior", "A", { posicion: { indice: 0, total: 3 }, anterior: null, siguiente: B }],
+  ["en la última falta la siguiente", "C", { posicion: { indice: 2, total: 3 }, anterior: B, siguiente: null }],
+  // Abierta por permalink, puede no estar en la página.
+  ["fuera de la página no tiene vecinas", "Z", { posicion: null, anterior: null, siguiente: null }],
+  ["sin ficha abierta, tampoco", null, { posicion: null, anterior: null, siguiente: null }],
+])("%s", (_, abierta, pasos) => {
+  expect(pasosDeFicha(FILAS, abierta)).toEqual(pasos);
 });

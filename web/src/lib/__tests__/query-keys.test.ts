@@ -1,956 +1,236 @@
 /**
  * Registro de claves de React Query: los invariantes que hacen que la caché
- * sirva el dato correcto.
+ * sirva el dato correcto. TypeScript no compara claves entre ficheros.
  *
- * `lib/query-keys.ts` nació de dos incidentes reales que su propia cabecera
- * documenta, y los dos son invisibles para el compilador —una `queryKey` es un
- * array de literales, así que TypeScript no compara nada entre ficheros:
- *
- *  1. **Dos `queryFn` bajo la misma clave.** `["ask-models"]` estaba declarada
- *     en `hooks/use-ask.ts` y otra vez en `investigador/page.tsx` con un
- *     `fetch` crudo. React Query cachea por clave, no por función: ganaba la
- *     que montara primero y el selector de modelos mostraba una cosa u otra
- *     según el orden de navegación.
- *  2. **Dos claves para el mismo dato.** `/analytics/quality` se pedía con
- *     cuatro claves distintas: cuatro entradas de caché y cuatro peticiones
- *     para una respuesta idéntica.
- *
- * Estos tests no comprueban strings: montan un `QueryClient` de verdad y
- * preguntan a su caché, porque lo que importa no es cómo se escribe la clave
- * sino a qué alcanza `invalidateQueries` — que es *prefix matching* sobre el
- * array, no comparación de textos.
+ * El registro se recorre desde los exports del módulo, así que una clave nueva
+ * entra sola; las que reciben argumentos necesitan además su muestra.
  */
+import { QueryClient, hashKey } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
-import { QueryClient } from "@tanstack/react-query";
-import * as registro from "@/lib/query-keys";
-import {
-  adminKeys,
-  analyticsKeys,
-  askKeys,
-  authKeys,
-  avisosKeys,
-  bibliotecaKeys,
-  calendarioKeys,
-  comparacionKeys,
-  competitiveKeys,
-  cuentaKeys,
-  documentosKeys,
-  empresasKeys,
-  gobiernoOrgKeys,
-  etiquetaKeys,
-  featureFlagKeys,
-  eventosKeys,
-  feedbackKeys,
-  fichaKeys,
-  followKeys,
-  guionKeys,
-  investigadorKeys,
-  licitacionKeys,
-  licitacionesKeys,
-  metaKeys,
-  organizationKeys,
-  paginaKeys,
-  perfilKeys,
-  prediccionKeys,
-  pursuitCommentKeys,
-  pursuitKeys,
-  radarKeys,
-  renovacionesKeys,
-  reportScheduleKeys,
-  resolucionesKeys,
-  simuladorKeys,
-  searchKeys,
-  tecnologiasKeys,
-  watchlistKeys,
-  webhookKeys,
-} from "@/lib/query-keys";
+import * as k from "@/lib/query-keys";
 
 type Clave = readonly unknown[];
+type Fabrica = { readonly [campo: string]: Nodo };
+type Nodo = Clave | ((...args: never[]) => Clave) | Fabrica;
 
-interface Miembro {
-  /** Nombre cualificado, tal y como se escribe en el sitio de uso. */
-  readonly nombre: string;
-  readonly clave: Clave;
+/** Una fábrica con dos argumentos que tienen que dar claves distintas. */
+function muestra<A extends unknown[]>(fabrica: (...args: A) => Clave, a: NoInfer<A>, b: NoInfer<A>) {
+  return [fabrica, () => [fabrica(...a), fabrica(...b)] as const] as const;
 }
 
-interface Fabrica {
-  readonly nombre: string;
-  /** La raíz `all`, cuando la fábrica la declara. */
-  readonly raiz?: Clave;
-  readonly miembros: readonly Miembro[];
-}
-
-/**
- * El registro entero, materializado.
- *
- * Las fábricas parametrizadas se invocan con un argumento de muestra: una
- * clave sin materializar no se puede comparar con nada, y además así cada
- * fábrica se ejecuta al menos una vez (una que reventara con su propio
- * argumento no llegaría a producción sin que esto se entere).
- */
-const FABRICAS: readonly Fabrica[] = [
-  {
-    nombre: "authKeys",
-    raiz: authKeys.all,
-    miembros: [{ nombre: "authKeys.me", clave: authKeys.me }],
-  },
-  {
-    nombre: "metaKeys",
-    raiz: metaKeys.all,
-    miembros: [
-      { nombre: "metaKeys.filters", clave: metaKeys.filters },
-      { nombre: "metaKeys.lastExtraction", clave: metaKeys.lastExtraction },
-    ],
-  },
-  {
-    nombre: "licitacionKeys",
-    raiz: licitacionKeys.all,
-    miembros: [{ nombre: "licitacionKeys.detail", clave: licitacionKeys.detail("ES-1") }],
-  },
-  {
-    nombre: "licitacionesKeys",
-    raiz: licitacionesKeys.all,
-    miembros: [
-      { nombre: "licitacionesKeys.list", clave: licitacionesKeys.list({ q: "obras" }) },
-      { nombre: "licitacionesKeys.colaCierre", clave: licitacionesKeys.colaCierre({ solo_abiertas: "true" }) },
-    ],
-  },
-  {
-    nombre: "bibliotecaKeys",
-    raiz: bibliotecaKeys.all,
-    miembros: [{ nombre: "bibliotecaKeys.lista", clave: bibliotecaKeys.lista(1) }],
-  },
-  {
-    nombre: "documentosKeys",
-    raiz: documentosKeys.all,
-    miembros: [{ nombre: "documentosKeys.byLicitacion", clave: documentosKeys.byLicitacion("ES-1") }],
-  },
-  {
-    nombre: "eventosKeys",
-    raiz: eventosKeys.all,
-    miembros: [{ nombre: "eventosKeys.byLicitacion", clave: eventosKeys.byLicitacion("ES-1") }],
-  },
-  {
-    nombre: "resolucionesKeys",
-    raiz: resolucionesKeys.all,
-    miembros: [{ nombre: "resolucionesKeys.byLicitacion", clave: resolucionesKeys.byLicitacion("ES-1") }],
-  },
-  {
-    nombre: "tecnologiasKeys",
-    raiz: tecnologiasKeys.all,
-    miembros: [{ nombre: "tecnologiasKeys.byLicitacion", clave: tecnologiasKeys.byLicitacion("ES-1") }],
-  },
-  {
-    nombre: "prediccionKeys",
-    miembros: [
-      { nombre: "prediccionKeys.baja", clave: prediccionKeys.baja("ES-1") },
-      { nombre: "prediccionKeys.calibracion", clave: prediccionKeys.calibracion },
-      { nombre: "prediccionKeys.escenarios", clave: prediccionKeys.escenarios("ES-1") },
-    ],
-  },
-  {
-    nombre: "fichaKeys",
-    raiz: fichaKeys.all,
-    miembros: [
-      { nombre: "fichaKeys.detail", clave: fichaKeys.detail("ES-1") },
-      { nombre: "fichaKeys.estado", clave: fichaKeys.estado("ES-1") },
-    ],
-  },
-  {
-    nombre: "analyticsKeys",
-    raiz: analyticsKeys.all,
-    miembros: [
-      { nombre: "analyticsKeys.quality", clave: analyticsKeys.quality },
-      { nombre: "analyticsKeys.sourceFreshness", clave: analyticsKeys.sourceFreshness },
-      { nombre: "analyticsKeys.overview", clave: analyticsKeys.overview({ desde: "2026-01-01" }) },
-      { nombre: "analyticsKeys.scoringBatch", clave: analyticsKeys.scoringBatch(1, ["ES-1"]) },
-      { nombre: "analyticsKeys.desdeUltimaVisita", clave: analyticsKeys.desdeUltimaVisita(21) },
-      { nombre: "analyticsKeys.desdeUltimaVisitaTodas", clave: analyticsKeys.desdeUltimaVisitaTodas },
-    ],
-  },
-  {
-    nombre: "radarKeys",
-    raiz: radarKeys.all,
-    miembros: [
-      { nombre: "radarKeys.scoring", clave: radarKeys.scoring },
-      { nombre: "radarKeys.scopedScoring", clave: radarKeys.scopedScoring(1, "SAP") },
-      { nombre: "radarKeys.porIds", clave: radarKeys.porIds("dismissed-tenders", 1, ["ES-1"]) },
-    ],
-  },
-  {
-    nombre: "askKeys",
-    miembros: [{ nombre: "askKeys.models", clave: askKeys.models }],
-  },
-  {
-    nombre: "investigadorKeys",
-    raiz: investigadorKeys.all,
-    miembros: [{ nombre: "investigadorKeys.busqueda", clave: investigadorKeys.busqueda({ q: "sap", top_k: 10 }) }],
-  },
-  {
-    nombre: "watchlistKeys",
-    miembros: [
-      { nombre: "watchlistKeys.items", clave: watchlistKeys.items },
-      { nombre: "watchlistKeys.rules", clave: watchlistKeys.rules },
-      { nombre: "watchlistKeys.reglasDe", clave: watchlistKeys.reglasDe(1) },
-      { nombre: "watchlistKeys.combined", clave: watchlistKeys.combined(1, "1,2") },
-      { nombre: "watchlistKeys.empresas", clave: watchlistKeys.empresas },
-    ],
-  },
-  {
-    nombre: "followKeys",
-    raiz: followKeys.all,
-    miembros: [{ nombre: "followKeys.lista", clave: followKeys.lista("cpv", "seguir") }],
-  },
-  {
-    nombre: "avisosKeys",
-    raiz: avisosKeys.all,
-    miembros: [
-      { nombre: "avisosKeys.alertas", clave: avisosKeys.alertas },
-      { nombre: "avisosKeys.pagina", clave: avisosKeys.pagina(7, "todas", 8, 0) },
-    ],
-  },
-  {
-    nombre: "empresasKeys",
-    raiz: empresasKeys.all,
-    miembros: [
-      { nombre: "empresasKeys.list", clave: empresasKeys.list("acme") },
-      { nombre: "empresasKeys.stats", clave: empresasKeys.stats },
-      { nombre: "empresasKeys.reviews", clave: empresasKeys.reviews },
-      { nombre: "empresasKeys.detail", clave: empresasKeys.detail(7) },
-      { nombre: "empresasKeys.perfil", clave: empresasKeys.perfil(7) },
-    ],
-  },
-  {
-    nombre: "competitiveKeys",
-    raiz: competitiveKeys.all,
-    miembros: [
-      {
-        nombre: "competitiveKeys.companyProfile",
-        clave: competitiveKeys.companyProfile(7, "organization_id=1"),
-      },
-      {
-        nombre: "competitiveKeys.companyAwards",
-        clave: competitiveKeys.companyAwards(7, "limit=20"),
-      },
-      { nombre: "competitiveKeys.contraMi", clave: competitiveKeys.contraMi("42", 21, 24) },
-      { nombre: "competitiveKeys.partners", clave: competitiveKeys.partners("72", "Madrid", 5) },
-      {
-        nombre: "competitiveKeys.competenciaEsperada",
-        clave: competitiveKeys.competenciaEsperada("ES-1", 21),
-      },
-      {
-        nombre: "competitiveKeys.watchlistMovimientos",
-        clave: competitiveKeys.watchlistMovimientos(30),
-      },
-      { nombre: "competitiveKeys.hhi", clave: competitiveKeys.hhi("cpv", 5) },
-      { nombre: "competitiveKeys.cuota", clave: competitiveKeys.cuota({ cpv: "72" }) },
-      { nombre: "competitiveKeys.bajas", clave: competitiveKeys.bajas({ group_by: "organo" }) },
-      {
-        nombre: "competitiveKeys.bajaReferencia",
-        clave: competitiveKeys.bajaReferencia({ cpv: "72" }),
-      },
-    ],
-  },
-  {
-    nombre: "searchKeys",
-    raiz: searchKeys.all,
-    miembros: [{ nombre: "searchKeys.global", clave: searchKeys.global("indra", 21) }],
-  },
-  {
-    nombre: "pursuitKeys",
-    raiz: pursuitKeys.all,
-    miembros: [
-      { nombre: "pursuitKeys.lists", clave: pursuitKeys.lists },
-      { nombre: "pursuitKeys.list", clave: pursuitKeys.list({ estado: "abierto" }) },
-      { nombre: "pursuitKeys.detail", clave: pursuitKeys.detail("7") },
-      { nombre: "pursuitKeys.metrics", clave: pursuitKeys.metrics },
-      { nombre: "pursuitKeys.agenda", clave: pursuitKeys.agenda },
-      { nombre: "pursuitKeys.direccionTodos", clave: pursuitKeys.direccionTodos },
-      { nombre: "pursuitKeys.direccion", clave: pursuitKeys.direccion(21) },
-      { nombre: "pursuitKeys.direccionCargaTodas", clave: pursuitKeys.direccionCargaTodas },
-      { nombre: "pursuitKeys.direccionCarga", clave: pursuitKeys.direccionCarga(21) },
-      { nombre: "pursuitKeys.licitacionesTodas", clave: pursuitKeys.licitacionesTodas },
-      { nombre: "pursuitKeys.licitaciones", clave: pursuitKeys.licitaciones(21) },
-      { nombre: "pursuitKeys.actividadTodas", clave: pursuitKeys.actividadTodas },
-      { nombre: "pursuitKeys.actividad", clave: pursuitKeys.actividad(21, null) },
-      { nombre: "pursuitKeys.miBajaTodas", clave: pursuitKeys.miBajaTodas },
-      { nombre: "pursuitKeys.kits", clave: pursuitKeys.kits(7) },
-      { nombre: "pursuitKeys.kit", clave: pursuitKeys.kit(7, 21) },
-      { nombre: "pursuitKeys.preguntasTodas", clave: pursuitKeys.preguntasTodas },
-      { nombre: "pursuitKeys.preguntas", clave: pursuitKeys.preguntas(7, 21) },
-      { nombre: "pursuitKeys.goNoGoTodas", clave: pursuitKeys.goNoGoTodas },
-      { nombre: "pursuitKeys.goNoGo", clave: pursuitKeys.goNoGo(7) },
-      { nombre: "pursuitKeys.carteraTodas", clave: pursuitKeys.carteraTodas },
-      { nombre: "pursuitKeys.cartera", clave: pursuitKeys.cartera(21) },
-    ],
-  },
-  {
-    nombre: "cuentaKeys",
-    raiz: cuentaKeys.all,
-    miembros: [
-      { nombre: "cuentaKeys.lista", clave: cuentaKeys.lista(21) },
-      { nombre: "cuentaKeys.resumen", clave: cuentaKeys.resumen(21) },
-      { nombre: "cuentaKeys.ficha", clave: cuentaKeys.ficha(21, 7) },
-      { nombre: "cuentaKeys.deOrgano", clave: cuentaKeys.deOrgano(21, "Ayuntamiento de Soria") },
-      { nombre: "cuentaKeys.buscarOrganos", clave: cuentaKeys.buscarOrganos(21, "soria") },
-    ],
-  },
-  {
-    nombre: "etiquetaKeys",
-    raiz: etiquetaKeys.all,
-    miembros: [
-      { nombre: "etiquetaKeys.lista", clave: etiquetaKeys.lista(21) },
-      {
-        nombre: "etiquetaKeys.porObjeto",
-        clave: etiquetaKeys.porObjeto(21, "oportunidad", ["7"]),
-      },
-    ],
-  },
-  {
-    nombre: "pursuitCommentKeys",
-    raiz: pursuitCommentKeys.all,
-    miembros: [{ nombre: "pursuitCommentKeys.thread", clave: pursuitCommentKeys.thread(7) }],
-  },
-  {
-    nombre: "organizationKeys",
-    raiz: organizationKeys.all,
-    miembros: [
-      { nombre: "organizationKeys.members", clave: organizationKeys.members(1) },
-      { nombre: "organizationKeys.settings", clave: organizationKeys.settings(1) },
-      { nombre: "organizationKeys.plantillaTareas", clave: organizationKeys.plantillaTareas(1) },
-      { nombre: "organizationKeys.nifs", clave: organizationKeys.nifs(1) },
-      { nombre: "organizationKeys.capabilities", clave: organizationKeys.capabilities(1) },
-    ],
-  },
-  {
-    nombre: "perfilKeys",
-    miembros: [{ nombre: "perfilKeys.me", clave: perfilKeys.me }],
-  },
-  {
-    nombre: "calendarioKeys",
-    miembros: [{ nombre: "calendarioKeys.enlace", clave: calendarioKeys.enlace }],
-  },
-  {
-    nombre: "feedbackKeys",
-    raiz: feedbackKeys.all,
-    miembros: [
-      { nombre: "feedbackKeys.stats", clave: feedbackKeys.stats },
-      { nombre: "feedbackKeys.modelInfo", clave: feedbackKeys.modelInfo },
-      { nombre: "feedbackKeys.queue", clave: feedbackKeys.queue("uncertainty") },
-      { nombre: "feedbackKeys.taxonomia", clave: feedbackKeys.taxonomia },
-    ],
-  },
-  {
-    nombre: "webhookKeys",
-    raiz: webhookKeys.all,
-    miembros: [
-      { nombre: "webhookKeys.eventTypes", clave: webhookKeys.eventTypes },
-      { nombre: "webhookKeys.deliveries", clave: webhookKeys.deliveries(3) },
-    ],
-  },
-  {
-    nombre: "adminKeys",
-    miembros: [
-      { nombre: "adminKeys.users", clave: adminKeys.users },
-      { nombre: "adminKeys.health", clave: adminKeys.health },
-      { nombre: "adminKeys.accessGrants", clave: adminKeys.accessGrants },
-      { nombre: "adminKeys.clientErrors", clave: adminKeys.clientErrors },
-      { nombre: "adminKeys.cspViolations", clave: adminKeys.cspViolations },
-      { nombre: "adminKeys.ejecuciones", clave: adminKeys.ejecuciones },
-    ],
-  },
-  {
-    nombre: "featureFlagKeys",
-    raiz: featureFlagKeys.all,
-    miembros: [{ nombre: "featureFlagKeys.list", clave: featureFlagKeys.list }],
-  },
-  {
-    nombre: "adminKeys.dlq",
-    raiz: adminKeys.dlq.all,
-    miembros: [{ nombre: "adminKeys.dlq.estado", clave: adminKeys.dlq.estado("abiertas") }],
-  },
-  {
-    // Sub-fábrica anidada: `adminKeys.solicitudes` tiene su propio `all`, y es
-    // el que usa `solicitudes-acceso-card.tsx` al aprobar una solicitud.
-    nombre: "adminKeys.solicitudes",
-    raiz: adminKeys.solicitudes.all,
-    miembros: [
-      {
-        nombre: "adminKeys.solicitudes.vista",
-        clave: adminKeys.solicitudes.vista("pendiente"),
-      },
-    ],
-  },
-  {
-    nombre: "simuladorKeys",
-    raiz: simuladorKeys.all,
-    miembros: [{ nombre: "simuladorKeys.detail", clave: simuladorKeys.detail("LIC-1", [0.12], 0.18) }],
-  },
-  {
-    nombre: "paginaKeys",
-    raiz: paginaKeys.all,
-    miembros: [{ nombre: "paginaKeys.detail", clave: paginaKeys.detail("LIC-1", 7, 3, 10, 20) }],
-  },
-  {
-    nombre: "guionKeys",
-    raiz: guionKeys.all,
-    miembros: [{ nombre: "guionKeys.detail", clave: guionKeys.detail("LIC-1") }],
-  },
-  {
-    nombre: "comparacionKeys",
-    raiz: comparacionKeys.all,
-    miembros: [{ nombre: "comparacionKeys.fichas", clave: comparacionKeys.fichas(["A", "B"]) }],
-  },
-  {
-    nombre: "renovacionesKeys",
-    miembros: [
-      { nombre: "renovacionesKeys.lista", clave: renovacionesKeys.lista(6, { tecnologia: "SAP" }) },
-      { nombre: "renovacionesKeys.resumen", clave: renovacionesKeys.resumen(6, { tecnologia: "SAP" }) },
-    ],
-  },
-  {
-    nombre: "gobiernoOrgKeys",
-    raiz: gobiernoOrgKeys.all,
-    miembros: [
-      { nombre: "gobiernoOrgKeys.pesosGoNoGo", clave: gobiernoOrgKeys.pesosGoNoGo(21) },
-      {
-        nombre: "gobiernoOrgKeys.auditoria",
-        clave: gobiernoOrgKeys.auditoria(21, "2026-10-01", null),
-      },
-    ],
-  },
-  {
-    nombre: "reportScheduleKeys",
-    raiz: reportScheduleKeys.all,
-    miembros: [{ nombre: "reportScheduleKeys.detail", clave: reportScheduleKeys.detail(21) }],
-  },
-];
-
-/** Todas las claves del registro, con su nombre cualificado. */
-const TODAS: readonly Miembro[] = FABRICAS.flatMap((fabrica) => [
-  ...(fabrica.raiz ? [{ nombre: `${fabrica.nombre}.all`, clave: fabrica.raiz }] : []),
-  ...fabrica.miembros,
+const MUESTRAS = new Map<unknown, () => readonly [Clave, Clave]>([
+  muestra(k.licitacionKeys.detail, ["ES-1"], ["ES-2"]),
+  muestra(k.licitacionKeys.similares, ["ES-1", 5], ["ES-1", 10]),
+  muestra(k.licitacionKeys.checklist, ["ES-1"], ["ES-2"]),
+  muestra(k.licitacionKeys.historialPropio, ["ES-1"], ["ES-2"]),
+  muestra(k.licitacionKeys.marco, ["ES-1"], ["ES-2"]),
+  muestra(k.licitacionesKeys.list, [{ q: "obras" }], [{ q: "software" }]),
+  muestra(k.licitacionesKeys.colaCierre, [{ ccaa: "Madrid" }], [{ ccaa: "Galicia" }]),
+  muestra(k.documentosKeys.byLicitacion, ["ES-1"], ["ES-2"]),
+  muestra(k.documentosKeys.cambios, ["ES-1"], ["ES-2"]),
+  muestra(k.bibliotecaKeys.lista, [1], [2]),
+  muestra(k.eventosKeys.byLicitacion, ["ES-1"], ["ES-2"]),
+  muestra(k.resolucionesKeys.byLicitacion, ["ES-1"], ["ES-2"]),
+  muestra(k.tecnologiasKeys.byLicitacion, ["ES-1"], ["ES-2"]),
+  muestra(k.prediccionKeys.baja, ["ES-1"], ["ES-2"]),
+  muestra(k.prediccionKeys.escenarios, ["ES-1"], [null]),
+  muestra(k.fichaKeys.detail, ["ES-1"], ["ES-2"]),
+  muestra(k.fichaKeys.estado, ["ES-1"], ["ES-2"]),
+  muestra(k.simuladorKeys.detail, ["LIC-1", [0.12], 0.18], ["LIC-1", [0.13], 0.18]),
+  muestra(k.paginaKeys.detail, ["LIC-1", 7, 3, 10, 20], ["LIC-1", 7, 4, 10, 20]),
+  muestra(k.guionKeys.detail, ["LIC-1"], ["LIC-2"]),
+  muestra(k.comparacionKeys.fichas, [["A", "B"]], [["A", "C"]]),
+  muestra(k.analyticsKeys.overview, [{ desde: "2026-01-01" }], [{ desde: "2026-02-01" }]),
+  muestra(k.analyticsKeys.scoringBatch, [1, ["ES-1"]], [2, ["ES-1"]]),
+  muestra(k.analyticsKeys.desdeUltimaVisita, [21], [null]),
+  muestra(k.radarKeys.scopedScoring, [1, "SAP"], [2, "SAP"]),
+  muestra(k.radarKeys.porIds, ["dismissed-tenders", 1, ["ES-1"]], ["followed-tenders", 1, ["ES-1"]]),
+  muestra(k.radarKeys.descartes, [1], [2]),
+  muestra(k.radarKeys.proximas, [5], [10]),
+  muestra(k.investigadorKeys.busqueda, [{ q: "sap", top_k: 10 }], [{ q: "sap", top_k: 20 }]),
+  muestra(k.watchlistKeys.combined, [1, "1,2"], [1, "1,3"]),
+  // La misma regla vista desde otra organización es otra consulta.
+  muestra(k.watchlistKeys.reglasDe, [1], [2]),
+  muestra(k.followKeys.lista, ["cpv", "seguir"], ["empresa", "seguir"]),
+  muestra(k.avisosKeys.pagina, [7, "todas", 8, 0], [8, "todas", 8, 0]),
+  muestra(k.empresasKeys.list, ["acme"], ["globex"]),
+  muestra(k.empresasKeys.detail, [7], [8]),
+  muestra(k.empresasKeys.perfil, [7], [8]),
+  muestra(k.competitiveKeys.companyProfile, [7, "organization_id=1"], [7, "organization_id=2"]),
+  muestra(k.competitiveKeys.companyAwards, [7, "limit=20"], [7, { limit: "20" }]),
+  muestra(k.competitiveKeys.contraMi, ["42", 21, 24], ["42", 21, 12]),
+  muestra(k.competitiveKeys.partners, ["72", "Madrid", 5], ["72", null, 5]),
+  // La respuesta saca de los rivales a la organización que mira.
+  muestra(k.competitiveKeys.competenciaEsperada, ["ES-1", 21], ["ES-1", null]),
+  muestra(k.competitiveKeys.watchlistMovimientos, [30], [7]),
+  muestra(k.competitiveKeys.hhi, ["cpv", 5], ["organo", 5]),
+  muestra(k.competitiveKeys.cuota, [{ cpv: "72" }], [{ cpv: "48" }]),
+  muestra(k.competitiveKeys.bajas, [{ group_by: "organo" }], [{ group_by: "cpv" }]),
+  muestra(k.competitiveKeys.bajaReferencia, [{ cpv: "72" }], [{ cpv: "48" }]),
+  muestra(k.searchKeys.global, ["indra", 21], ["indra", null]),
+  muestra(k.pursuitKeys.list, [{ estado: "abierto" }], [{ estado: "ganado" }]),
+  muestra(k.pursuitKeys.licitaciones, [21], [null]),
+  muestra(k.pursuitKeys.detail, ["7"], ["8"]),
+  muestra(k.pursuitKeys.metricsPeriodo, [21, null, null], [21, "2026-01-01", null]),
+  muestra(k.pursuitKeys.checklist, [7], [8]),
+  muestra(k.pursuitKeys.goNoGo, [7], [8]),
+  muestra(k.pursuitKeys.tasks, [7], [8]),
+  muestra(k.pursuitKeys.adjuntos, [7], [8]),
+  muestra(k.pursuitKeys.costes, [7], [8]),
+  muestra(k.pursuitKeys.documentosKit, [7], [8]),
+  muestra(k.pursuitKeys.miBaja, [21], [null]),
+  muestra(k.pursuitKeys.direccion, [21], [null]),
+  muestra(k.pursuitKeys.direccionCarga, [21], [null]),
+  muestra(k.pursuitKeys.actividad, [21, null], [21, 7]),
+  muestra(k.pursuitKeys.kits, [7], [8]),
+  muestra(k.pursuitKeys.kit, [7, 21], [7, 22]),
+  muestra(k.pursuitKeys.controlOferta, [7, 21], [7, 22]),
+  muestra(k.pursuitKeys.preguntas, [7, 21], [7, 22]),
+  muestra(k.pursuitKeys.cartera, [21], [null]),
+  muestra(k.pursuitKeys.carteraResumen, [21], [null]),
+  muestra(k.pursuitKeys.carteraEventos, [3, 21], [4, 21]),
+  muestra(k.pursuitKeys.carteraObligaciones, [3, 21], [4, 21]),
+  muestra(k.cuentaKeys.lista, [21], [null]),
+  muestra(k.cuentaKeys.resumen, [21], [22]),
+  muestra(k.cuentaKeys.ficha, [21, 7], [21, 8]),
+  // El mismo órgano puede ser cuenta de un equipo y no de otro.
+  muestra(k.cuentaKeys.deOrgano, [21, "Ayuntamiento de Soria"], [22, "Ayuntamiento de Soria"]),
+  muestra(k.cuentaKeys.buscarOrganos, [21, "soria"], [21, "segovia"]),
+  muestra(k.etiquetaKeys.lista, [21], [22]),
+  muestra(k.etiquetaKeys.porObjeto, [21, "oportunidad", ["7"]], [21, "oportunidad", ["8"]]),
+  muestra(k.pursuitCommentKeys.thread, [7], [8]),
+  muestra(k.organizationKeys.members, [1], [2]),
+  muestra(k.organizationKeys.settings, [1], [null]),
+  muestra(k.organizationKeys.plantillaTareas, [1], [2]),
+  muestra(k.organizationKeys.nifs, [1], [2]),
+  muestra(k.organizationKeys.capabilities, [1], [2]),
+  muestra(k.perfilKeys.preview, [1, "{}"], [2, "{}"]),
+  muestra(k.feedbackKeys.queue, ["uncertainty"], ["random"]),
+  muestra(k.webhookKeys.deliveries, [3], [null]),
+  muestra(k.adminKeys.solicitudes.vista, ["pendiente"], ["historico"]),
+  muestra(k.adminKeys.dlq.estado, ["abiertas"], ["agotadas"]),
+  muestra(k.adminKeys.votosAsistente, [30], [7]),
+  muestra(k.renovacionesKeys.lista, [6, { cpv: "72" }], [12, { cpv: "72" }]),
+  muestra(k.renovacionesKeys.resumen, [6, { cpv: "72" }], [6, {}]),
+  muestra(k.gobiernoOrgKeys.pesosGoNoGo, [21], [22]),
+  muestra(k.gobiernoOrgKeys.auditoria, [21, "2026-10-01", null], [21, "2026-11-01", null]),
+  muestra(k.reportScheduleKeys.detail, [21], [22]),
 ]);
 
-/** ¿Es `posiblePrefijo` un prefijo de `clave`? Es lo que hace React Query. */
-function esPrefijo(posiblePrefijo: Clave, clave: Clave): boolean {
-  if (posiblePrefijo.length > clave.length) return false;
-  return posiblePrefijo.every((segmento, indice) => JSON.stringify(segmento) === JSON.stringify(clave[indice]));
+interface Miembro {
+  /** Fábrica que la declara; `adminKeys.dlq` es una sub-fábrica de `adminKeys`. */
+  readonly fabrica: string;
+  readonly nombre: string;
+  readonly clave: Clave;
+  /** La raíz `all` de su fábrica, cuando la declara. */
+  readonly raiz?: Clave;
 }
+
+const PARAMETRIZADAS: { nombre: string; claves?: () => readonly [Clave, Clave] }[] = [];
+const esClave = (nodo: Nodo): nodo is Clave => Array.isArray(nodo);
+
+function miembrosDe(fabrica: string, campos: Fabrica): Miembro[] {
+  const raiz = campos.all as Clave | undefined;
+  return Object.entries(campos).flatMap(([campo, nodo]) => {
+    const nombre = `${fabrica}.${campo}`;
+    if (esClave(nodo)) return [{ fabrica, nombre, clave: nodo, raiz }];
+    if (typeof nodo !== "function") return miembrosDe(nombre, nodo);
+    const claves = MUESTRAS.get(nodo);
+    PARAMETRIZADAS.push({ nombre, claves });
+    return claves ? [{ fabrica, nombre, clave: claves()[0], raiz }] : [];
+  });
+}
+
+const TODAS = Object.entries(k).flatMap(([nombre, fabrica]) => miembrosDe(nombre, fabrica));
 
 /** Una caché real con una entrada por clave, para preguntarle a React Query. */
 function cacheCon(claves: readonly Clave[]): QueryClient {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient();
   for (const clave of claves) client.setQueryData(clave, null);
   return client;
 }
 
-describe("el registro está completo", () => {
-  it("cubre todas las fábricas exportadas", () => {
-    // Sin esto, una fábrica nueva se escaparía de todos los tests de abajo
-    // simplemente por no aparecer en la tabla. La comparación es contra los
-    // exports del módulo, así que añadir una obliga a declararla aquí.
-    const exportadas = Object.keys(registro).sort();
-    const declaradas = FABRICAS.map((fabrica) => fabrica.nombre)
-      .filter((nombre) => !nombre.includes("."))
-      .sort();
-
-    expect(declaradas).toEqual(exportadas);
-  });
-});
-
 describe("una clave, un recurso", () => {
   it("no hay dos entradas del registro que produzcan la misma clave", () => {
-    // El incidente de `["ask-models"]`: dos declaraciones de la misma clave con
-    // dos `queryFn` distintas. React Query cachea por clave, así que la segunda
-    // no crea una entrada nueva — se cuela en la de la primera.
-    const porClave = new Map<string, string[]>();
-    for (const { nombre, clave } of TODAS) {
-      const hash = JSON.stringify(clave);
-      porClave.set(hash, [...(porClave.get(hash) ?? []), nombre]);
-    }
-
-    const duplicadas = [...porClave.entries()]
-      .filter(([, nombres]) => nombres.length > 1)
-      .map(([hash, nombres]) => `${hash} ← ${nombres.join(" y ")}`);
-
-    expect(duplicadas).toEqual([]);
+    // React Query cachea por clave, no por función: la segunda `queryFn` se
+    // colaría en la entrada de la primera.
+    const porClave = Map.groupBy(TODAS, ({ clave }) => hashKey(clave));
+    const duplicadas = [...porClave.values()].filter((iguales) => iguales.length > 1);
+    expect(duplicadas.map((iguales) => iguales.map(({ nombre }) => nombre))).toEqual([]);
   });
 
   it("ninguna clave es prefijo de la de otro recurso", () => {
-    // Un prefijo compartido entre recursos distintos es la colisión silenciosa:
-    // `invalidateQueries` del recurso A tiraría la caché del recurso B, y
-    // `findAll` del A devolvería entradas del B. Dentro de una misma fábrica el
-    // prefijo sí es deliberado (es lo que hace útil a `all`), así que sólo se
-    // comprueba entre fábricas.
-    const cruces: string[] = [];
-    for (const fabricaA of FABRICAS) {
-      for (const fabricaB of FABRICAS) {
-        if (fabricaA.nombre === fabricaB.nombre) continue;
-        // `adminKeys.solicitudes` vive *dentro* de `adminKeys`: no son dos
-        // recursos, es el mismo con una sub-fábrica.
-        if (fabricaA.nombre.startsWith(`${fabricaB.nombre}.`) || fabricaB.nombre.startsWith(`${fabricaA.nombre}.`)) {
-          continue;
-        }
-        const clavesA = [...(fabricaA.raiz ? [fabricaA.raiz] : []), ...fabricaA.miembros.map((m) => m.clave)];
-        const clavesB = [...(fabricaB.raiz ? [fabricaB.raiz] : []), ...fabricaB.miembros.map((m) => m.clave)];
-        for (const claveA of clavesA) {
-          for (const claveB of clavesB) {
-            if (esPrefijo(claveA, claveB)) {
-              cruces.push(
-                `${fabricaA.nombre}:${JSON.stringify(claveA)} ⊑ ${fabricaB.nombre}:${JSON.stringify(claveB)}`,
-              );
-            }
-          }
-        }
-      }
-    }
-
+    // `invalidateQueries` de A tiraría la caché de B. Dentro de una fábrica (y
+    // de sus sub-fábricas) el prefijo es deliberado: es lo que hace útil a `all`.
+    const emparentadas = (a: string, b: string) => `${a}.`.startsWith(`${b}.`) || `${b}.`.startsWith(`${a}.`);
+    const cruces = TODAS.flatMap((a) =>
+      TODAS.filter(
+        (b) => !emparentadas(a.fabrica, b.fabrica) && hashKey(b.clave.slice(0, a.clave.length)) === hashKey(a.clave),
+      ).map((b) => `${a.nombre} ⊑ ${b.nombre}`),
+    );
     expect(cruces).toEqual([]);
   });
 
   it("cada fábrica ocupa un primer segmento propio", () => {
-    // El prefijo sólo puede cruzarse si dos fábricas comparten primer segmento.
-    // Comprobarlo aparte hace que el fallo sea legible: el test de arriba diría
-    // «hay una colisión», este dice cuál es el segmento en disputa.
-    const dueño = new Map<string, string>();
-    const conflictos: string[] = [];
-    for (const fabrica of FABRICAS) {
-      // La sub-fábrica anidada comparte espacio de nombres con su contenedora.
-      const contenedora = fabrica.nombre.split(".")[0];
-      const claves = [...(fabrica.raiz ? [fabrica.raiz] : []), ...fabrica.miembros.map((m) => m.clave)];
-      for (const clave of claves) {
-        const segmento = String(clave[0]);
-        const previo = dueño.get(segmento);
-        if (previo && previo !== contenedora) {
-          conflictos.push(`"${segmento}" lo usan ${previo} y ${contenedora}`);
-        }
-        dueño.set(segmento, contenedora);
-      }
-    }
-
+    const porSegmento = Map.groupBy(TODAS, ({ clave }) => clave[0]);
+    const conflictos = [...porSegmento]
+      .map(([segmento, miembros]) => [segmento, ...new Set(miembros.map((m) => m.fabrica.split(".")[0]))])
+      .filter(([, ...fabricas]) => fabricas.length > 1);
     expect(conflictos).toEqual([]);
   });
 });
 
 describe("las fábricas parametrizadas", () => {
-  /**
-   * Cada entrada invoca la fábrica dos veces con el mismo argumento y una
-   * tercera con otro distinto. Comprueba las dos mitades del contrato:
-   * estabilidad (misma entrada ⇒ misma clave, o cada render sería un fallo de
-   * caché) y discriminación (entradas distintas ⇒ claves distintas, o un
-   * recurso serviría los datos de otro).
-   */
-  const PARAMETRIZADAS: ReadonlyArray<{
-    readonly nombre: string;
-    readonly conA: () => Clave;
-    readonly conB: () => Clave;
-  }> = [
-    {
-      nombre: "licitacionKeys.detail",
-      conA: () => licitacionKeys.detail("ES-1"),
-      conB: () => licitacionKeys.detail("ES-2"),
-    },
-    {
-      nombre: "licitacionesKeys.list",
-      conA: () => licitacionesKeys.list({ q: "obras" }),
-      conB: () => licitacionesKeys.list({ q: "software" }),
-    },
-    // La organización y la página discriminan: el distintivo de un equipo no es el de otro.
-    {
-      nombre: "avisosKeys.pagina",
-      conA: () => avisosKeys.pagina(7, "todas", 8, 0),
-      conB: () => avisosKeys.pagina(8, "todas", 8, 0),
-    },
-    {
-      nombre: "licitacionesKeys.colaCierre",
-      conA: () => licitacionesKeys.colaCierre({ ccaa: "Madrid" }),
-      conB: () => licitacionesKeys.colaCierre({ ccaa: "Galicia" }),
-    },
-    {
-      nombre: "documentosKeys.byLicitacion",
-      conA: () => documentosKeys.byLicitacion("ES-1"),
-      conB: () => documentosKeys.byLicitacion("ES-2"),
-    },
-    {
-      nombre: "eventosKeys.byLicitacion",
-      conA: () => eventosKeys.byLicitacion("ES-1"),
-      conB: () => eventosKeys.byLicitacion("ES-2"),
-    },
-    {
-      nombre: "resolucionesKeys.byLicitacion",
-      conA: () => resolucionesKeys.byLicitacion("ES-1"),
-      conB: () => resolucionesKeys.byLicitacion("ES-2"),
-    },
-    {
-      nombre: "tecnologiasKeys.byLicitacion",
-      conA: () => tecnologiasKeys.byLicitacion("ES-1"),
-      conB: () => tecnologiasKeys.byLicitacion("ES-2"),
-    },
-    { nombre: "prediccionKeys.baja", conA: () => prediccionKeys.baja("ES-1"), conB: () => prediccionKeys.baja("ES-2") },
-    {
-      nombre: "prediccionKeys.escenarios",
-      conA: () => prediccionKeys.escenarios("ES-1"),
-      conB: () => prediccionKeys.escenarios(null),
-    },
-    { nombre: "fichaKeys.detail", conA: () => fichaKeys.detail("ES-1"), conB: () => fichaKeys.detail("ES-2") },
-    { nombre: "fichaKeys.estado", conA: () => fichaKeys.estado("ES-1"), conB: () => fichaKeys.estado("ES-2") },
-    {
-      nombre: "analyticsKeys.overview",
-      conA: () => analyticsKeys.overview({ desde: "2026-01-01" }),
-      conB: () => analyticsKeys.overview({ desde: "2026-02-01" }),
-    },
-    {
-      nombre: "analyticsKeys.scoringBatch",
-      conA: () => analyticsKeys.scoringBatch(1, ["ES-1"]),
-      conB: () => analyticsKeys.scoringBatch(2, ["ES-1"]),
-    },
-    {
-      nombre: "radarKeys.scopedScoring",
-      conA: () => radarKeys.scopedScoring(1, "SAP"),
-      conB: () => radarKeys.scopedScoring(2, "SAP"),
-    },
-    {
-      nombre: "radarKeys.porIds",
-      conA: () => radarKeys.porIds("dismissed-tenders", 1, ["ES-1"]),
-      conB: () => radarKeys.porIds("followed-tenders", 1, ["ES-1"]),
-    },
-    {
-      nombre: "watchlistKeys.combined",
-      conA: () => watchlistKeys.combined(1, "1,2"),
-      conB: () => watchlistKeys.combined(1, "1,3"),
-    },
-    // La misma regla vista desde otra organización es otra consulta.
-    { nombre: "watchlistKeys.reglasDe", conA: () => watchlistKeys.reglasDe(1), conB: () => watchlistKeys.reglasDe(2) },
-    {
-      nombre: "followKeys.lista",
-      conA: () => followKeys.lista("cpv", "seguir"),
-      conB: () => followKeys.lista("empresa", "seguir"),
-    },
-    { nombre: "empresasKeys.list", conA: () => empresasKeys.list("acme"), conB: () => empresasKeys.list("globex") },
-    { nombre: "empresasKeys.detail", conA: () => empresasKeys.detail(7), conB: () => empresasKeys.detail(8) },
-    { nombre: "empresasKeys.perfil", conA: () => empresasKeys.perfil(7), conB: () => empresasKeys.perfil(8) },
-    {
-      nombre: "competitiveKeys.companyProfile",
-      conA: () => competitiveKeys.companyProfile(7, "organization_id=1"),
-      conB: () => competitiveKeys.companyProfile(7, "organization_id=2"),
-    },
-    {
-      nombre: "analyticsKeys.desdeUltimaVisita",
-      conA: () => analyticsKeys.desdeUltimaVisita(21),
-      conB: () => analyticsKeys.desdeUltimaVisita(null),
-    },
-    {
-      nombre: "competitiveKeys.contraMi",
-      conA: () => competitiveKeys.contraMi("42", 21, 24),
-      conB: () => competitiveKeys.contraMi("42", 21, 12),
-    },
-    {
-      nombre: "competitiveKeys.partners",
-      conA: () => competitiveKeys.partners("72", "Madrid", 5),
-      conB: () => competitiveKeys.partners("72", null, 5),
-    },
-    // La organización entra en la clave: la respuesta saca de los rivales a la que mira.
-    {
-      nombre: "competitiveKeys.competenciaEsperada",
-      conA: () => competitiveKeys.competenciaEsperada("ES-1", 21),
-      conB: () => competitiveKeys.competenciaEsperada("ES-1", null),
-    },
-    {
-      nombre: "searchKeys.global",
-      conA: () => searchKeys.global("indra", 21),
-      conB: () => searchKeys.global("indra", null),
-    },
-    {
-      nombre: "competitiveKeys.watchlistMovimientos",
-      conA: () => competitiveKeys.watchlistMovimientos(30),
-      conB: () => competitiveKeys.watchlistMovimientos(7),
-    },
-    {
-      nombre: "competitiveKeys.companyAwards",
-      conA: () => competitiveKeys.companyAwards(7, "limit=20"),
-      conB: () => competitiveKeys.companyAwards(7, { limit: "20" }),
-    },
-    {
-      nombre: "pursuitKeys.list",
-      conA: () => pursuitKeys.list({ estado: "abierto" }),
-      conB: () => pursuitKeys.list({ estado: "ganado" }),
-    },
-    { nombre: "pursuitKeys.detail", conA: () => pursuitKeys.detail("7"), conB: () => pursuitKeys.detail("8") },
-    { nombre: "pursuitKeys.direccion", conA: () => pursuitKeys.direccion(21), conB: () => pursuitKeys.direccion(null) },
-    {
-      nombre: "pursuitKeys.direccionCarga",
-      conA: () => pursuitKeys.direccionCarga(21),
-      conB: () => pursuitKeys.direccionCarga(null),
-    },
-    {
-      nombre: "pursuitKeys.licitaciones",
-      conA: () => pursuitKeys.licitaciones(21),
-      conB: () => pursuitKeys.licitaciones(null),
-    },
-    {
-      nombre: "pursuitKeys.actividad",
-      conA: () => pursuitKeys.actividad(21, null),
-      conB: () => pursuitKeys.actividad(21, 7),
-    },
-    { nombre: "pursuitKeys.kits", conA: () => pursuitKeys.kits(7), conB: () => pursuitKeys.kits(8) },
-    {
-      nombre: "pursuitCommentKeys.thread",
-      conA: () => pursuitCommentKeys.thread(7),
-      conB: () => pursuitCommentKeys.thread(8),
-    },
-    { nombre: "cuentaKeys.lista", conA: () => cuentaKeys.lista(21), conB: () => cuentaKeys.lista(null) },
-    { nombre: "cuentaKeys.resumen", conA: () => cuentaKeys.resumen(21), conB: () => cuentaKeys.resumen(22) },
-    { nombre: "cuentaKeys.ficha", conA: () => cuentaKeys.ficha(21, 7), conB: () => cuentaKeys.ficha(21, 8) },
-    // La organización discrimina tanto como el órgano: el mismo órgano puede
-    // ser cuenta de un equipo y no de otro, y el botón no puede heredar el estado.
-    {
-      nombre: "cuentaKeys.deOrgano",
-      conA: () => cuentaKeys.deOrgano(21, "Ayuntamiento de Soria"),
-      conB: () => cuentaKeys.deOrgano(22, "Ayuntamiento de Soria"),
-    },
-    {
-      nombre: "cuentaKeys.buscarOrganos",
-      conA: () => cuentaKeys.buscarOrganos(21, "soria"),
-      conB: () => cuentaKeys.buscarOrganos(21, "segovia"),
-    },
-    {
-      nombre: "organizationKeys.members",
-      conA: () => organizationKeys.members(1),
-      conB: () => organizationKeys.members(2),
-    },
-    {
-      nombre: "organizationKeys.settings",
-      conA: () => organizationKeys.settings(1),
-      conB: () => organizationKeys.settings(null),
-    },
-    { nombre: "organizationKeys.nifs", conA: () => organizationKeys.nifs(1), conB: () => organizationKeys.nifs(2) },
-    {
-      nombre: "organizationKeys.capabilities",
-      conA: () => organizationKeys.capabilities(1),
-      conB: () => organizationKeys.capabilities(2),
-    },
-    {
-      nombre: "feedbackKeys.queue",
-      conA: () => feedbackKeys.queue("uncertainty"),
-      conB: () => feedbackKeys.queue("random"),
-    },
-    {
-      nombre: "webhookKeys.deliveries",
-      conA: () => webhookKeys.deliveries(3),
-      conB: () => webhookKeys.deliveries(null),
-    },
-    {
-      nombre: "adminKeys.solicitudes.vista",
-      conA: () => adminKeys.solicitudes.vista("pendiente"),
-      conB: () => adminKeys.solicitudes.vista("historico"),
-    },
-    {
-      nombre: "renovacionesKeys.lista",
-      conA: () => renovacionesKeys.lista(6, { cpv: "72" }),
-      conB: () => renovacionesKeys.lista(12, { cpv: "72" }),
-    },
-    {
-      nombre: "renovacionesKeys.resumen",
-      conA: () => renovacionesKeys.resumen(6, { cpv: "72" }),
-      conB: () => renovacionesKeys.resumen(6, {}),
-    },
-    {
-      nombre: "reportScheduleKeys.detail",
-      conA: () => reportScheduleKeys.detail(21),
-      conB: () => reportScheduleKeys.detail(22),
-    },
-  ];
-
-  it("cubre todas las fábricas que reciben argumentos", () => {
-    // Igual que el test de completitud del registro, pero para la tabla de esta
-    // sección: una fábrica parametrizada nueva que no se liste aquí no vería
-    // comprobadas ni su estabilidad ni su discriminación, y la ausencia pasaría
-    // desapercibida porque no hay nada rojo.
-    const listadas = PARAMETRIZADAS.map((entrada) => entrada.nombre).sort();
-
-    expect(listadas).toEqual([...FABRICAS_CON_ARGUMENTOS].sort());
-  });
-
-  it.each(PARAMETRIZADAS)("$nombre es estable con el mismo argumento", ({ conA }) => {
-    // React Query hashea la clave estructuralmente: si la fábrica metiera algo
-    // volátil (un `Date.now()`, un objeto con identidad nueva y campos
-    // distintos), cada render pediría de nuevo y la caché no serviría de nada.
-    expect(conA()).toEqual(conA());
-  });
-
-  it.each(PARAMETRIZADAS)("$nombre distingue argumentos distintos", ({ conA, conB }) => {
-    // Una fábrica que ignore su parámetro devuelve la misma entrada de caché
-    // para dos recursos: la licitación B mostraría los documentos de la A.
-    expect(conA()).not.toEqual(conB());
+  it.each(PARAMETRIZADAS)("$nombre es estable con el mismo argumento y distingue los distintos", ({ claves }) => {
+    expect(claves, "falta su entrada en MUESTRAS").toBeDefined();
+    expect(claves!()[0]).toEqual(claves!()[0]);
+    expect(claves!()[0]).not.toEqual(claves!()[1]);
   });
 
   it("«Contra mí» distingue la ficha agrupada de la de una sola identidad", () => {
-    // La tabla de arriba prueba la ventana; esto, el grupo. Con la misma clave,
-    // la ficha agrupada serviría los cruces de una sola identidad.
-    expect(competitiveKeys.contraMi("42", 21, 24, "42,43")).not.toEqual(competitiveKeys.contraMi("42", 21, 24));
+    const { contraMi } = k.competitiveKeys;
+    expect(contraMi("42", 21, 24, "42,43")).not.toEqual(contraMi("42", 21, 24));
   });
 
   it("el hilo de comentarios normaliza el id a texto", () => {
-    // `pursuitCommentKeys.thread` hace `String(pursuitId)` a propósito: la
-    // página pasa el número y el hilo la cadena. Sin normalizar serían dos
-    // entradas de caché para el mismo hilo, y publicar un comentario sólo
-    // refrescaría una de las dos.
-    expect(pursuitCommentKeys.thread(7)).toEqual(pursuitCommentKeys.thread("7"));
+    // La página pasa el número y el hilo la cadena: sin normalizar serían dos entradas.
+    expect(k.pursuitCommentKeys.thread(7)).toEqual(k.pursuitCommentKeys.thread("7"));
+  });
+
+  it("la ventana de Dirección entra en la clave: «12 meses» y «Este año» son dos respuestas", () => {
+    const { direccion } = k.pursuitKeys;
+    expect(direccion(21, "2025-10-09T00:00:00.000Z")).not.toEqual(direccion(21, "2026-01-01T00:00:00.000Z"));
+    // Sin ventana es la misma clave que con los dos extremos a `null`.
+    expect(direccion(21)).toEqual(direccion(21, null, null));
   });
 });
 
-/**
- * Miembros del registro que son funciones. Se escribe a mano a propósito: una
- * lista derivada del propio módulo se «actualizaría sola» y dejaría de avisar
- * cuando se añade una fábrica sin tests.
- */
-const FABRICAS_CON_ARGUMENTOS: readonly string[] = [
-  "licitacionKeys.detail",
-  "licitacionesKeys.list",
-  "licitacionesKeys.colaCierre",
-  "avisosKeys.pagina",
-  "documentosKeys.byLicitacion",
-  "eventosKeys.byLicitacion",
-  "resolucionesKeys.byLicitacion",
-  "tecnologiasKeys.byLicitacion",
-  "prediccionKeys.baja",
-  "prediccionKeys.escenarios",
-  "fichaKeys.detail",
-  "fichaKeys.estado",
-  "analyticsKeys.overview",
-  "analyticsKeys.scoringBatch",
-  "analyticsKeys.desdeUltimaVisita",
-  "competitiveKeys.contraMi",
-  "competitiveKeys.partners",
-  "competitiveKeys.competenciaEsperada",
-  "competitiveKeys.watchlistMovimientos",
-  "searchKeys.global",
-  "radarKeys.scopedScoring",
-  "radarKeys.porIds",
-  "followKeys.lista",
-  "watchlistKeys.combined",
-  "watchlistKeys.reglasDe",
-  "empresasKeys.list",
-  "empresasKeys.detail",
-  "empresasKeys.perfil",
-  "competitiveKeys.companyProfile",
-  "competitiveKeys.companyAwards",
-  "pursuitKeys.list",
-  "pursuitKeys.detail",
-  "pursuitKeys.direccion",
-  "pursuitKeys.direccionCarga",
-  "pursuitKeys.licitaciones",
-  "pursuitKeys.kits",
-  "pursuitKeys.actividad",
-  "pursuitCommentKeys.thread",
-  "cuentaKeys.lista",
-  "cuentaKeys.resumen",
-  "cuentaKeys.ficha",
-  "cuentaKeys.deOrgano",
-  "cuentaKeys.buscarOrganos",
-  "organizationKeys.members",
-  "organizationKeys.settings",
-  "organizationKeys.nifs",
-  "organizationKeys.capabilities",
-  "feedbackKeys.queue",
-  "webhookKeys.deliveries",
-  "adminKeys.solicitudes.vista",
-  "renovacionesKeys.lista",
-  "reportScheduleKeys.detail",
-  "renovacionesKeys.resumen",
-];
-
 describe("`all` invalida de verdad a sus hijas", () => {
-  it("alcanza por prefijo a todas las claves que comparten su raíz", () => {
-    // No se compara texto: se llena un `QueryCache` real y se le pregunta con
-    // los mismos filtros que usa `invalidateQueries`. Si React Query cambiara
-    // su semántica de prefijo, este test lo vería; uno que comparase strings,
-    // no.
-    for (const fabrica of FABRICAS) {
-      if (!fabrica.raiz) continue;
-      const raiz = fabrica.raiz;
-      const esperadas = fabrica.miembros
-        .filter((miembro) => esPrefijo(raiz, miembro.clave))
-        .map((miembro) => JSON.stringify(miembro.clave))
-        .sort();
-
-      const client = cacheCon(fabrica.miembros.map((miembro) => miembro.clave));
-      const alcanzadas = client
-        .getQueryCache()
-        .findAll({ queryKey: raiz })
-        .map((query) => JSON.stringify(query.queryKey))
-        .sort();
-
-      expect({ fabrica: fabrica.nombre, alcanzadas }).toEqual({
-        fabrica: fabrica.nombre,
-        alcanzadas: esperadas,
-      });
-    }
-  });
-
-  it("invalidar la raíz de `pursuits` marca lista, detalle, métricas y agenda", () => {
-    // El caso que sí se ejerce en producción: `use-pursuits.ts` y
-    // `use-pursuit-comments.ts` invalidan `pursuitKeys.all` tras cada mutación
-    // y esperan que las cuatro vistas del pipeline se refresquen a la vez.
+  it("invalidar `pursuits` marca lista, detalle, métricas y agenda, y no el hilo de comentarios", () => {
     const claves = [
-      pursuitKeys.list({ estado: "abierto" }),
-      pursuitKeys.detail("7"),
-      pursuitKeys.metrics,
-      pursuitKeys.agenda,
+      k.pursuitKeys.list({ estado: "abierto" }),
+      k.pursuitKeys.detail("7"),
+      k.pursuitKeys.metrics,
+      k.pursuitKeys.agenda,
     ];
-    const client = cacheCon(claves);
+    // `pursuit-comments` tiene su propia raíz: `use-pursuit-comments.ts` invalida las dos.
+    const client = cacheCon([...claves, k.pursuitCommentKeys.thread(7)]);
 
-    void client.invalidateQueries({ queryKey: pursuitKeys.all });
+    void client.invalidateQueries({ queryKey: k.pursuitKeys.all });
 
-    const invalidadas = client
-      .getQueryCache()
-      .getAll()
-      .filter((query) => query.state.isInvalidated)
-      .map((query) => JSON.stringify(query.queryKey))
-      .sort();
-    expect(invalidadas).toEqual(claves.map((clave) => JSON.stringify(clave)).sort());
+    const invalidadas = client.getQueryCache().findAll({ predicate: (query) => query.state.isInvalidated });
+    expect(invalidadas.map((query) => query.queryKey)).toEqual(claves);
   });
 
-  it("invalidar `pursuits` no toca el hilo de comentarios, que tiene su propia raíz", () => {
-    // `["pursuits"]` y `["pursuit-comments"]` se parecen al leerlos, pero son
-    // segmentos distintos: el prefijo no los relaciona. Es deliberado —
-    // `use-pursuit-comments.ts` invalida las dos raíces por separado.
-    const client = cacheCon([pursuitKeys.agenda, pursuitCommentKeys.thread(7)]);
-
-    void client.invalidateQueries({ queryKey: pursuitKeys.all });
-
-    const hilo = client.getQueryCache().find({ queryKey: pursuitCommentKeys.thread(7), exact: true });
-    expect(hilo?.state.isInvalidated).toBe(false);
-  });
-
-  /**
-   * Claves que su propia `all` **no** alcanza.
-   *
-   * No es cobertura de relleno ni una excusa: es el inventario de la deuda que
-   * quedó al unificar el registro. Estas claves conservaron su literal
-   * histórico (`["feedback-stats"]`, `["organization-members", id]`…) en vez de
-   * pasar a `["feedback", "stats"]`, porque renombrarlas invalida de golpe
-   * todas las entradas vivas de los clientes ya desplegados. Mientras sigan
-   * así, `invalidateQueries({ queryKey: X.all })` NO las refresca y cada sitio
-   * de uso tiene que invalidarlas a mano — que es justo lo que hacen hoy
-   * `empresas/page.tsx` (invalida `reviews`, `stats` y `all` por separado) y
-   * `use-organization.ts` (invalida `members(id)`, no `all`).
-   *
-   * La lista se fija aquí para que crezca sólo a conciencia: añadir una clave
-   * nueva fuera de la raíz de su fábrica rompe este test, y quien la añada
-   * tiene que decidir si es deuda deliberada o un descuido.
-   */
   it("el inventario de claves huérfanas de su `all` no crece por descuido", () => {
-    const huerfanas = FABRICAS.flatMap((fabrica) =>
-      fabrica.raiz
-        ? fabrica.miembros
-            .filter((miembro) => !esPrefijo(fabrica.raiz!, miembro.clave))
-            .map((miembro) => miembro.nombre)
-        : [],
-    ).sort();
+    // Conservan su literal histórico y cada sitio de uso las invalida a mano:
+    // añadir una aquí es una decisión.
+    const cache = cacheCon(TODAS.map(({ clave }) => clave)).getQueryCache();
+    const huerfanas = TODAS.filter(
+      ({ clave, raiz }) => raiz && !cache.findAll({ queryKey: raiz }).some((q) => q.queryHash === hashKey(clave)),
+    );
 
-    expect(huerfanas).toEqual([
+    expect(huerfanas.map(({ nombre }) => nombre).sort()).toEqual([
       "analyticsKeys.scoringBatch",
       "competitiveKeys.companyAwards",
       "competitiveKeys.companyProfile",
@@ -962,22 +242,10 @@ describe("`all` invalida de verdad a sus hijas", () => {
       "feedbackKeys.queue",
       "feedbackKeys.stats",
       "fichaKeys.estado",
-      // Eran claves privadas de /equipo colgadas de `members`; al registrarse
-      // (las leen también los primeros pasos) conservan su literal.
       "organizationKeys.capabilities",
       "organizationKeys.members",
       "organizationKeys.nifs",
       "organizationKeys.settings",
     ]);
-  });
-});
-
-describe("pursuitKeys.direccion", () => {
-  it("la ventana entra en la clave: «12 meses» y «Este año» son dos respuestas", () => {
-    expect(pursuitKeys.direccion(21, "2025-10-09T00:00:00.000Z")).not.toEqual(
-      pursuitKeys.direccion(21, "2026-01-01T00:00:00.000Z"),
-    );
-    // Sin ventana es la misma clave que con los dos extremos a `null`.
-    expect(pursuitKeys.direccion(21)).toEqual(pursuitKeys.direccion(21, null, null));
   });
 });

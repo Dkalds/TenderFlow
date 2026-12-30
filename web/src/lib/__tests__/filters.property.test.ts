@@ -6,10 +6,8 @@ import { comprobar, textoUnicode } from "@/test/propiedades";
 /**
  * La parte pura de `lib/filters.ts`: cómo se compara un ámbito con otro
  * (`scopeKey`, de la que depende el historial de deshacer) y cómo viaja el
- * ámbito en los enlaces (`appendFiltersToPath` / `mergeFiltersIntoPath`).
- *
- * Los hooks no entran aquí: montar `useFilters` cuesta decenas de milisegundos
- * por caso y sus idas y vueltas ya están en `filters.test.ts`.
+ * ámbito en los enlaces (`appendFiltersToPath` / `mergeFiltersIntoPath`). Los
+ * hooks están en `filters.test.ts`: montarlos por caso sale caro.
  */
 
 const CLAVES_AMBITO = Object.keys(EMPTY_SCOPE) as (keyof ScopeSnapshot)[];
@@ -22,10 +20,8 @@ function instantanea(valor: fc.Arbitrary<string>): fc.Arbitrary<ScopeSnapshot> {
 
 describe("scopeKey", () => {
   it("dos ámbitos tienen la misma clave si y sólo si son el mismo ámbito", async () => {
-    // El historial decide por esta cadena si el ámbito cambió. Dos ámbitos
-    // distintos con la misma clave serían un paso de «deshacer» que se pierde.
-    // Con `&` y `=` entre los valores: son los caracteres con los que la clave
-    // se confundía cuando unía los pares a mano (ver el caso de abajo).
+    // Dos ámbitos distintos con la misma clave serían un paso de «deshacer» que
+    // se pierde. Con `&` y `=` entre los valores (ver el caso de abajo).
     const valor = fc.oneof(
       fc.constantFrom("", "PUB", "PUB,ADJ", "true", "2026-01-01", "a=b", "&q=", "&fecha_desde="),
       textoUnicode({ maxLength: 8 }),
@@ -44,17 +40,8 @@ describe("scopeKey", () => {
     );
   });
 
-  /**
-   * El contraejemplo que tumbaba la propiedad de arriba: la clave unía los
-   * pares con `&` sin escapar nada, así que un valor que contuviera
-   * `&<clave siguiente>=` se confundía con el parámetro siguiente.
-   *
-   * No era explotable ni fácil de provocar —hacía falta que el texto buscado
-   * contuviera literalmente `&fecha_desde=` y pasar de un ámbito al otro en un
-   * solo cambio—, pero `q` es texto libre y `&` es un carácter corriente en
-   * él. Ahora los valores van como un array JSON, que no tiene separador que
-   * confundir.
-   */
+  // El contraejemplo que tumbaba la propiedad: `q` es texto libre y puede traer
+  // el separador con el que se unían los pares.
   it("distingue dos ámbitos aunque un valor contenga el separador", () => {
     const uno: ScopeSnapshot = { ...EMPTY_SCOPE, q: "&fecha_desde=" };
     const otro: ScopeSnapshot = { ...EMPTY_SCOPE, fecha_desde: "&fecha_desde=" };

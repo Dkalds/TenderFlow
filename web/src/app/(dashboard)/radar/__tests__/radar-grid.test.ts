@@ -6,36 +6,22 @@ import { RADAR_GRID } from "../_components/radar-shared";
 import { MQ_INSPECTOR_ANCLADO, MQ_INSPECTOR_SHEET, MQ_TABLA_RADAR } from "../_hooks/use-media-query";
 
 /**
- * Presupuesto de la columna de acciones y del ancho de la tabla, sin layout:
- * jsdom no mide, así que la medida real vive en `e2e/responsive.spec.ts` (768 y
- * 1024 px). Esto fija la aritmética que la justifica, y corre sin backend.
+ * Presupuesto de la columna de acciones y del ancho de la tabla. jsdom no mide:
+ * la medida real vive en `e2e/responsive.spec.ts`; esto fija la aritmética.
  *
- * Botón de icono 26 px (`lg:w-6.5`), hueco 6 (`lg:gap-1.5`). «Abrir» a 11 px
- * semibold con `px-2.5` y borde mide ~47 px en Geist.
+ * Botón de icono 26 px (`lg:w-6.5`), hueco 6 (`lg:gap-1.5`), «Abrir» ~47 px.
  */
-const ICONO = 26;
-const HUECO = 6;
-const ABRIR = 47;
-const acciones = (iconos: number) => iconos * ICONO + ABRIR + iconos * HUECO;
+const acciones = (iconos: number) => iconos * 26 + 47 + iconos * 6;
 
 /** `lg:gap-3` entre columnas y `lg:px-3.5` a cada lado de la fila. */
 const HUECO_COLUMNAS = 12;
 const MARGEN_FILA = 2 * 14;
-/**
- * La lista (`radar-lista.tsx`) es `overflow-y-auto` y con 24 filas saca su barra:
- * 10 px en Chromium (`::-webkit-scrollbar` de `globals.css`). Medido a 1024 px,
- * el título se quedaba en 164 px, no en los 174 que salen sin contarla.
- */
+/** La barra de la lista, con sus 24 filas (`::-webkit-scrollbar` de `globals.css`). */
 const BARRA_SCROLL = 10;
-/**
- * Lo mínimo que tiene que quedarle al título (`1fr`): unos 17 caracteres a
- * 13 px. El título entero lo repite el inspector para la fila activa.
- */
+/** Lo mínimo para el título (`1fr`): unos 17 caracteres; entero lo repite el inspector. */
 const TITULO_MINIMO = 120;
 /** La columna del inspector anclado (`w-[432px]` en radar-inspector-panel.tsx), desde `xl`. */
 const INSPECTOR_ANCLADO = 432;
-/** La letra por defecto del navegador, contra la que se resuelve el rem de una media query. */
-const LETRA_BASE = 16;
 
 function columnas(prefijo: "lg" | "xl"): string[] {
   const m = RADAR_GRID.match(new RegExp(`(?:^|\\s)${prefijo}:grid-cols-\\[([^\\]]+)\\]`));
@@ -44,13 +30,15 @@ function columnas(prefijo: "lg" | "xl"): string[] {
 }
 
 const px = (col: string) => Number(col.replace(/px$/, ""));
-const fijas = (cols: string[]) => cols.filter((c) => c.endsWith("px")).reduce((s, c) => s + px(c), 0);
 const anchoSinTitulo = (cols: string[]) =>
-  fijas(cols) + (cols.length - 1) * HUECO_COLUMNAS + MARGEN_FILA + BARRA_SCROLL;
+  cols.filter((c) => c.endsWith("px")).reduce((suma, c) => suma + px(c), 0) +
+  (cols.length - 1) * HUECO_COLUMNAS +
+  MARGEN_FILA +
+  BARRA_SCROLL;
 
 /** El valor de `min-width` de una media query, tal cual (`64rem`). */
 const minWidth = (query: string) => /min-width:\s*([^)]+)\)/.exec(query)![1].trim();
-const aPx = (valor: string) => Number.parseFloat(valor) * (valor.endsWith("rem") ? LETRA_BASE : 1);
+const aPx = (valor: string) => Number.parseFloat(valor) * (valor.endsWith("rem") ? 16 : 1);
 
 /** Los breakpoints que Tailwind v4 genera (`--breakpoint-md: 48rem`…). */
 function breakpointDeTailwind(nombre: "md" | "lg" | "xl"): string {
@@ -61,17 +49,14 @@ function breakpointDeTailwind(nombre: "md" | "lg" | "xl"): string {
 }
 
 describe("RADAR_GRID", () => {
-  it("entre lg y xl la columna de acciones aloja los cuatro botones (con «Ver ficha»)", () => {
-    expect(px(columnas("lg").at(-1)!)).toBeGreaterThanOrEqual(acciones(3));
-  });
-
-  it("a partir de xl aloja los tres de siempre", () => {
-    expect(px(columnas("xl").at(-1)!)).toBeGreaterThanOrEqual(acciones(2));
+  it.each([
+    ["lg", 3], // con «Ver ficha», que en `xl` desaparece
+    ["xl", 2],
+  ] as const)("en %s la columna de acciones aloja «Abrir» y %i iconos", (prefijo, iconos) => {
+    expect(px(columnas(prefijo).at(-1)!)).toBeGreaterThanOrEqual(acciones(iconos));
   });
 
   it("desde xl la rejilla es la de lg sin la columna de Tecnología", () => {
-    // Con el inspector anclado no caben siete columnas: Tecnología pasa a la
-    // línea del título (`radar-fila.tsx`) y su rótulo se oculta en la cabecera.
     const lg = columnas("lg");
     const xl = columnas("xl");
     expect(xl).toHaveLength(lg.length - 1);
@@ -79,37 +64,27 @@ describe("RADAR_GRID", () => {
     expect(xl[1]).toBe("1fr");
   });
 
-  it("a 1280, con el rail y el inspector anclado, al título le queda sitio", () => {
-    // El E2E corre a 1280: con siete columnas el título medía 0 px y no se veía.
-    const disponible = aPx(minWidth(MQ_INSPECTOR_ANCLADO)) - RAIL_WIDTH - INSPECTOR_ANCLADO;
-    expect(disponible - anchoSinTitulo(columnas("xl"))).toBeGreaterThanOrEqual(TITULO_MINIMO);
+  it.each([
+    ["xl", "el rail y el inspector anclado", MQ_INSPECTOR_ANCLADO, INSPECTOR_ANCLADO],
+    ["lg", "el rail", MQ_TABLA_RADAR, 0],
+  ] as const)("donde empieza %s, con %s, al título le queda sitio", (prefijo, _con, query, inspector) => {
+    const disponible = aPx(minWidth(query)) - RAIL_WIDTH - inspector;
+    expect(disponible - anchoSinTitulo(columnas(prefijo))).toBeGreaterThanOrEqual(TITULO_MINIMO);
   });
 
-  it("la tabla empieza donde cabe con el rail y la barra de la lista", () => {
+  it("a 768 px no cabría: por eso ahí va la ficha y la rejilla no tiene `md:`", () => {
     expect(RADAR_GRID).not.toMatch(/(?:^|\s)md:/);
-    const disponible = aPx(minWidth(MQ_TABLA_RADAR)) - RAIL_WIDTH;
-    expect(disponible - anchoSinTitulo(columnas("lg"))).toBeGreaterThanOrEqual(TITULO_MINIMO);
-  });
-
-  it("a 768 px no cabría: por eso ahí va la ficha", () => {
-    // La cuenta que dejó `#main-content` desbordando 133 px: si alguien baja el
-    // umbral a `md` sin estrechar la rejilla, esto lo dice antes que el E2E.
     expect(anchoSinTitulo(columnas("lg"))).toBeGreaterThan(768 - RAIL_WIDTH);
   });
 });
 
-describe("umbrales de JS frente a los de Tailwind", () => {
-  // De los umbrales de JS sale el `inert` de las acciones ocultas y el modo del
-  // inspector; de los de Tailwind, lo que se pinta. Si no son el mismo valor en
-  // la misma unidad —el rem de una media query sigue la letra del navegador, el
-  // px no—, entre los dos quedan fichas visibles con las acciones `inert`, o
-  // filas de tabla con acciones ocultas pero enfocables.
-  it("la tabla del Radar empieza en el `lg` de Tailwind", () => {
-    expect(minWidth(MQ_TABLA_RADAR)).toBe(breakpointDeTailwind("lg"));
-  });
-
-  it("el inspector es `Sheet` desde `md` y va anclado desde `xl`", () => {
-    expect(minWidth(MQ_INSPECTOR_SHEET)).toBe(breakpointDeTailwind("md"));
-    expect(minWidth(MQ_INSPECTOR_ANCLADO)).toBe(breakpointDeTailwind("xl"));
-  });
+// De los umbrales de JS sale el `inert` de las acciones ocultas; de los de
+// Tailwind, lo que se pinta. En otro valor o en otra unidad (el rem sigue la letra
+// del navegador) quedarían acciones visibles `inert`, u ocultas pero enfocables.
+it.each([
+  ["la tabla empieza", MQ_TABLA_RADAR, "lg"],
+  ["el inspector pasa a `Sheet`", MQ_INSPECTOR_SHEET, "md"],
+  ["el inspector se ancla", MQ_INSPECTOR_ANCLADO, "xl"],
+] as const)("%s en el mismo umbral que Tailwind (%s → %s)", (_que, query, nombre) => {
+  expect(minWidth(query)).toBe(breakpointDeTailwind(nombre));
 });

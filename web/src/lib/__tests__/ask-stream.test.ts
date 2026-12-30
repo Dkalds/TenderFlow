@@ -1,652 +1,428 @@
-/**
- * Tests for src/lib/ask-stream.ts — SSE parsing of the full event contract:
- * {text}, fuentes_documentos, degraded, resumen_meta and [DONE].
- */
-
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-// La telemetría se dobla entera: aquí interesa *qué* evento sale de cada
-// desenlace del stream, no que el SDK de analítica funcione.
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn() }));
 
 import { registrarEvento } from "@/lib/analytics";
 import { ApiError, esAborto, mensajePorEstado } from "@/lib/api-client";
-import { streamAsk, streamResumen } from "@/lib/ask-stream";
+import { streamAsk, streamResumen, type AskParams, type AskStreamResult } from "@/lib/ask-stream";
+import { apiResponde, cuerpoEnviado } from "@/test/respuesta-api";
 
-/** Build a Response whose body streams the given SSE lines. */
-function sseResponse(lines: string[]): Response {
-  const encoder = new TextEncoder();
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (const line of lines) controller.enqueue(encoder.encode(line));
-      controller.close();
-    },
-  });
-  return new Response(body, {
-    status: 200,
-    headers: { "content-type": "text/event-stream" },
-  });
+const DONE = "data: [DONE]\n\n";
+const evento = (datos: unknown) => `data: ${JSON.stringify(datos)}\n\n`;
+
+const respuestaSse = (body: ReadableStream<Uint8Array>) =>
+  new Response(body, { headers: { "content-type": "text/event-stream" } });
+
+/** Dobla `fetch`: cada llamada recibe un stream SSE que emite exactamente esos chunks. */
+function sseResponde(...chunks: string[]) {
+  const fetchMock = vi.fn<typeof fetch>(async () =>
+    respuestaSse(
+      new ReadableStream({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk));
+          controller.close();
+        },
+      }),
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
 }
 
-function jsonResponse(payload: unknown): Response {
-  return new Response(JSON.stringify(payload), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
+/** `streamAsk` con la pregunta «q», y lo que se fue entregando. */
+async function preguntar(params: Partial<AskParams> = {}) {
+  const tokens: string[] = [];
+  const resultado = await streamAsk({ question: "q", onToken: (acc) => tokens.push(acc), ...params });
+  return { ...resultado, tokens };
 }
 
-/** Respuesta de error con el cuerpo `application/problem+json` que arma `api/errors.py`. */
-function problemResponse(status: number, problema: { type?: string; title?: string; detail?: string }): Response {
-  return new Response(JSON.stringify({ status, ...problema }), {
-    status,
-    headers: { "content-type": "application/problem+json" },
-  });
-}
-
-beforeEach(() => {
-  // jsdom starts with document.cookie = "" — reset via defineProperty trick
-  // so csrf_token set by one test doesn't leak into the next.
-  Object.defineProperty(document, "cookie", {
-    writable: true,
-    configurable: true,
-    value: "",
-  });
-  vi.mocked(registrarEvento).mockClear();
-});
+const resumir = (params: Partial<Parameters<typeof streamResumen>[0]> = {}) =>
+  streamResumen({ idExterno: "EXP-1", onToken: vi.fn(), ...params });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
 });
 
-describe("streamAsk", () => {
-  it("accumulates text events and stops at [DONE]", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          sseResponse([
-            'data: {"text": "Hola "}\n\n',
-            'data: {"text": "mundo"}\n\n',
-            "data: [DONE]\n\n",
-            'data: {"text": "no debería llegar"}\n\n',
-          ]),
-        ),
-    );
-
-    const tokens: string[] = [];
-    const result = await streamAsk({
-      question: "saluda",
-      onToken: (acc) => tokens.push(acc),
+describe("lectura del stream", () => {
+  // Con el cuerpo entero encolado todo cae en un frame: una sola entrega.
+  it.each([
+    [
+      "acumula el texto y para en [DONE]",
+      [evento({ text: "Hola " }), evento({ text: "mundo" }), DONE, evento({ text: "tarde" })],
+      "Hola mundo",
+    ],
+    ["reensambla un evento partido entre dos chunks de red", ['data: {"text": "Ho', 'la mundo"}\n\n'], "Hola mundo"],
+    ["procesa varios eventos de un solo chunk", ['data: {"text": "a"}\ndata: {"text": "b"}\n'], "ab"],
+    ["acumula como texto crudo una línea que no es JSON", ["data: texto sin json\n\n"], "texto sin json"],
+    [
+      "ignora líneas vacías y sin el prefijo `data: `",
+      ["\n", ": heartbeat\n", "event: message\n", 'data: {"text": "ok"}\n\n'],
+      "ok",
+    ],
+    ["no entrega nada con un evento sin `text`", ['data: {"text": ""}\n', 'data: {"otro": 1}\n'], ""],
+    ["termina limpio si se cierra sin [DONE]", ['data: {"text": "cortado"}\n'], "cortado"],
+    ["descarta un fragmento incompleto al cerrarse", ['data: {"text": "ok"}\n', 'data: {"text": "a medi'], "ok"],
+  ])("%s", async (_caso, chunks, answer) => {
+    sseResponde(...chunks);
+    expect(await preguntar()).toMatchObject({
+      answer,
+      tokens: answer ? [answer] : [],
+      fuentes: [],
+      degraded: null,
     });
-
-    expect(result.answer).toBe("Hola mundo");
-    // El cuerpo entero ya está encolado, así que los dos tokens caen en el
-    // mismo frame y se entregan juntos (ver `ask-stream-frames.test.ts`).
-    expect(tokens).toEqual(["Hola mundo"]);
-    expect(result.fuentes).toEqual([]);
-    expect(result.degraded).toBeNull();
   });
 
-  it("parses fuentes_documentos and exposes them via callback and result", async () => {
-    const fuentes = [
-      {
-        id_externo: "EXP-1",
-        titulo: "T",
-        chunks: [{ chunk_index: 0, texto: "frag", tipo: "legal", filename: "PCAP.pdf" }],
-      },
-    ];
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          sseResponse([
-            `data: ${JSON.stringify({ fuentes_documentos: fuentes })}\n\n`,
-            'data: {"text": "respuesta"}\n\n',
-            "data: [DONE]\n\n",
-          ]),
-        ),
-    );
+  const fuentes = [
+    {
+      id_externo: "EXP-1",
+      titulo: "T",
+      chunks: [{ chunk_index: 0, texto: "frag", tipo: "legal", filename: "PCAP.pdf" }],
+    },
+  ];
+  const meta = { has_pliego_text: true, truncated: false, cached: true, documentos: [] };
+  const alcance = { contexto: "general", id_externo: "EXP-1" };
 
-    const onFuentes = vi.fn();
-    const result = await streamAsk({ question: "q", onToken: vi.fn(), onFuentes });
+  it.each([
+    ["fuentes_documentos", { fuentes_documentos: fuentes }, "onFuentes", "fuentes", fuentes],
+    [
+      "degraded",
+      { degraded: true, reason: "provider_error", docs: [{ id_externo: "L1" }] },
+      "onDegraded",
+      "degraded",
+      { reason: "provider_error", docs: [{ id_externo: "L1" }] },
+    ],
+    ["degraded sin reason ni docs", { degraded: true }, "onDegraded", "degraded", { reason: "unknown", docs: [] }],
+    [
+      "degraded con docs que no son lista",
+      { degraded: true, reason: "x", docs: "nope" },
+      "onDegraded",
+      "degraded",
+      { reason: "x", docs: [] },
+    ],
+    ["resumen_meta", { resumen_meta: meta }, "onResumenMeta", "resumenMeta", meta],
+    ["ask_meta", { ask_meta: alcance }, "onAskMeta", "askMeta", alcance],
+  ] satisfies [string, unknown, keyof AskParams, keyof AskStreamResult, unknown][])(
+    "%s llega a su callback y al resultado",
+    async (_caso, datos, callback, campo, esperado) => {
+      sseResponde(evento(datos), evento({ text: "respuesta" }), DONE);
+      const recibir = vi.fn();
 
-    expect(result.fuentes).toEqual(fuentes);
-    expect(onFuentes).toHaveBeenCalledWith(fuentes);
-    expect(result.answer).toBe("respuesta");
+      const resultado = await preguntar({ [callback]: recibir });
+
+      expect(resultado[campo]).toEqual(esperado);
+      expect(recibir.mock.calls).toEqual([[esperado]]);
+      expect(resultado.answer).toBe("respuesta");
+    },
+  );
+
+  it("los callbacks opcionales pueden faltar sin romper el parseo", async () => {
+    sseResponde(evento({ fuentes_documentos: fuentes }), evento({ degraded: true }), evento({ resumen_meta: meta }));
+    expect(await preguntar()).toMatchObject({
+      answer: "",
+      fuentes,
+      degraded: { reason: "unknown" },
+      resumenMeta: meta,
+    });
   });
 
-  it("parses the degraded event with reason and docs", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          sseResponse([
-            'data: {"degraded": true, "reason": "provider_error", "docs": [{"id_externo": "L1"}]}\n\n',
-            "data: [DONE]\n\n",
-          ]),
-        ),
-    );
-
-    const onDegraded = vi.fn();
-    const result = await streamAsk({ question: "q", onToken: vi.fn(), onDegraded });
-
-    expect(result.degraded).toEqual({
-      reason: "provider_error",
-      docs: [{ id_externo: "L1" }],
-    });
-    expect(onDegraded).toHaveBeenCalledOnce();
-    expect(result.answer).toBe("");
+  it.each([
+    ["`answer`", { answer: "respuesta completa" }, "respuesta completa"],
+    ["`text` como alias", { text: "por text" }, "por text"],
+    ["un texto explícito si no trae respuesta", {}, "Sin respuesta disponible."],
+  ])("si la respuesta es JSON y no SSE entrega de una vez %s", async (_caso, cuerpo, answer) => {
+    apiResponde(200, cuerpo);
+    expect(await preguntar()).toMatchObject({ answer, tokens: [answer] });
   });
+});
 
-  it("sends messages and ids_externos in the request body", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(sseResponse(["data: [DONE]\n\n"]));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await streamAsk({
-      question: "¿y el plazo?",
-      messages: [
-        { role: "user", content: "primera" },
-        { role: "assistant", content: "respuesta" },
-      ],
-      idsExternos: ["EXP-1"],
-      onToken: vi.fn(),
-    });
-
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(body.messages).toEqual([
+describe("la petición", () => {
+  it("lleva la pregunta con su hilo, sus expedientes, sus ajustes y la organización activa (C2.9)", async () => {
+    const fetchMock = sseResponde(DONE);
+    const messages: AskParams["messages"] = [
       { role: "user", content: "primera" },
       { role: "assistant", content: "respuesta" },
+    ];
+    const extras = {
+      ccaa: ["Galicia", "Madrid"],
+      tecnologia: ["SAP"],
+      fecha_desde: "2026-01-01",
+      fecha_hasta: "2026-06-30",
+    };
+    const { signal } = new AbortController();
+
+    await preguntar({ messages, idsExternos: ["A", "B", "C"], topK: 3, extras, organizationId: 7, signal });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/v1/ask?organization_id=7");
+    expect(init?.credentials).toBe("include");
+    expect(init?.signal).toBe(signal);
+    expect(cuerpoEnviado(fetchMock)).toEqual({
+      question: "q",
+      messages,
+      ids_externos: ["A", "B", "C"],
+      top_k: 3,
+      ...extras,
+    });
+  });
+
+  it("omite lo que no se pide: hilo, expedientes, modelo vacío y organización", async () => {
+    const fetchMock = sseResponde(DONE);
+    await preguntar({ idsExternos: [], model: "", organizationId: null });
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/ask");
+    expect(cuerpoEnviado(fetchMock)).toEqual({ question: "q", top_k: 10 });
+  });
+
+  it("la del resumen escapa el expediente, y `force` y la organización solo viajan si se piden", async () => {
+    const fetchMock = sseResponde(DONE);
+    await resumir({ idExterno: "EXP/RARO 1" });
+    await resumir({ organizationId: 7, force: true });
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/v1/licitaciones/EXP%2FRARO%201/resumen",
+      "/api/v1/licitaciones/EXP-1/resumen?organization_id=7",
     ]);
-    expect(body.ids_externos).toEqual(["EXP-1"]);
-    expect(body.question).toBe("¿y el plazo?");
+    expect(cuerpoEnviado(fetchMock)).toEqual({});
+    expect(cuerpoEnviado(fetchMock, 1)).toEqual({ force: true });
   });
 
-  it("omits messages when not provided", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(sseResponse(["data: [DONE]\n\n"]));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await streamAsk({ question: "hola mundo", onToken: vi.fn() });
-
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(body).not.toHaveProperty("messages");
-  });
-
-  it("sends the active organization so the spend hits its daily cap (C2.9)", async () => {
-    const fetchMock = vi.fn().mockImplementation(async () => sseResponse(["data: [DONE]\n\n"]));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await streamAsk({ question: "hola mundo", organizationId: 7, onToken: vi.fn() });
-    await streamAsk({ question: "hola mundo", organizationId: null, onToken: vi.fn() });
-
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/ask?organization_id=7");
-    expect(fetchMock.mock.calls[1][0]).toBe("/api/v1/ask");
-  });
-
-  it("falls back to plain JSON responses", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ answer: "plano" })));
-
-    const result = await streamAsk({ question: "q", onToken: vi.fn() });
-    expect(result.answer).toBe("plano");
-  });
-
-  it("throws on non-OK responses", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 429 })));
-
-    await expect(streamAsk({ question: "q", onToken: vi.fn() })).rejects.toMatchObject({
-      name: "ApiError",
-      status: 429,
-    });
-  });
-
-  it("includes X-CSRF-Token header when csrf_token cookie is present", async () => {
-    Object.defineProperty(document, "cookie", {
-      writable: true,
-      configurable: true,
-      value: "csrf_token=mytoken",
-    });
-    const fetchMock = vi.fn().mockResolvedValue(sseResponse(["data: [DONE]\n\n"]));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await streamAsk({ question: "q", onToken: vi.fn() });
-
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect((init.headers as Record<string, string>)["X-CSRF-Token"]).toBe("mytoken");
-  });
-});
-
-describe("streamResumen", () => {
-  it("POSTs to the resumen endpoint and parses resumen_meta first", async () => {
+  it("el resumen entrega su texto y sus metadatos", async () => {
     const meta = {
       has_pliego_text: false,
       truncated: false,
       documentos: [{ tipo: "legal", filename: "PCAP.pdf", status: "pending" }],
     };
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(
-        sseResponse([
-          `data: ${JSON.stringify({ resumen_meta: meta })}\n\n`,
-          'data: {"text": "## Qué se licita"}\n\n',
-          "data: [DONE]\n\n",
-        ]),
-      );
-    vi.stubGlobal("fetch", fetchMock);
-
+    sseResponde(evento({ resumen_meta: meta }), evento({ text: "## Qué se licita" }), DONE);
     const onResumenMeta = vi.fn();
-    const result = await streamResumen({
-      idExterno: "EXP-1",
-      onToken: vi.fn(),
-      onResumenMeta,
-    });
 
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/licitaciones/EXP-1/resumen");
-    expect(result.resumenMeta).toEqual(meta);
+    const resultado = await resumir({ onResumenMeta });
+
+    expect(resultado).toMatchObject({ resumenMeta: meta, answer: "## Qué se licita" });
     expect(onResumenMeta).toHaveBeenCalledWith(meta);
-    expect(result.answer).toBe("## Qué se licita");
   });
 
-  it("encodes the id_externo in the URL", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(sseResponse(["data: [DONE]\n\n"]));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await streamResumen({ idExterno: "EXP/RARO 1", onToken: vi.fn() });
-
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/licitaciones/EXP%2FRARO%201/resumen");
-  });
-
-  it("sends the active organization in the query", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(sseResponse(["data: [DONE]\n\n"]));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await streamResumen({ idExterno: "EXP-1", organizationId: 7, onToken: vi.fn() });
-
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/licitaciones/EXP-1/resumen?organization_id=7");
-  });
-
-  it("includes X-CSRF-Token header when csrf_token cookie is present", async () => {
-    Object.defineProperty(document, "cookie", {
-      writable: true,
-      configurable: true,
-      value: "csrf_token=mytoken",
-    });
-    const fetchMock = vi.fn().mockResolvedValue(sseResponse(["data: [DONE]\n\n"]));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await streamResumen({ idExterno: "EXP-1", onToken: vi.fn() });
-
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect((init.headers as Record<string, string>)["X-CSRF-Token"]).toBe("mytoken");
+  it.each([
+    ["la pregunta", preguntar],
+    ["el resumen", resumir],
+  ])("%s lleva el token CSRF de la cookie", async (_caso, llamar) => {
+    vi.spyOn(document, "cookie", "get").mockReturnValue("csrf_token=mytoken");
+    const fetchMock = sseResponde(DONE);
+    await llamar();
+    expect(fetchMock.mock.calls[0][1]?.headers).toMatchObject({ "X-CSRF-Token": "mytoken" });
   });
 });
 
-/* ── Rechazo del servidor: el motivo no se pierde ───────────────────────── */
-
 describe("rechazo del servidor", () => {
-  it("el resumen conserva el `detail` y el `type` del problem+json", async () => {
-    // El 2026-10-04 un 403 en producción era el token CSRF caducado, y el panel
-    // solo podía decir «Error 403»: el cuerpo de la respuesta no se leía.
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        problemResponse(403, {
-          type: "https://licitaciones-sap/errors/forbidden",
-          title: "Forbidden",
-          detail: "CSRF token mismatch",
-        }),
-      ),
-    );
-
-    const error = await streamResumen({ idExterno: "EXP-1", onToken: vi.fn() }).catch((e: unknown) => e);
-
-    expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({
+  it.each([
+    {
+      caso: "el resumen",
+      llamar: resumir,
       status: 403,
-      message: "CSRF token mismatch",
-      tipo: "https://licitaciones-sap/errors/forbidden",
+      detail: "CSRF token mismatch",
       ruta: "POST /api/v1/licitaciones/EXP-1/resumen",
-    });
-  });
+      uso: { modo: "resumen", ambito: "licitacion" },
+    },
+    {
+      // Mismo estado que el rate-limit: solo el `detail` y el `type` lo distinguen.
+      caso: "la pregunta",
+      llamar: preguntar,
+      status: 429,
+      detail: "Presupuesto LLM daily de tu cuenta agotado (1.0000 USD >= 1.0000 USD).",
+      ruta: "POST /api/v1/ask",
+      uso: { modo: "pregunta", ambito: "corpus" },
+    },
+  ])("$caso conserva el `detail` y el `type`, y cuenta como error", async ({ llamar, status, detail, ruta, uso }) => {
+    const type = "https://licitaciones-sap/errors/algo";
+    apiResponde(status, { type, title: "Titulo", status, detail });
 
-  it("la pregunta también: el 429 del presupuesto agotado llega con su texto", async () => {
-    // Mismo estado que el rate-limit, otro motivo: solo el `detail` y el `type`
-    // los distinguen.
-    const detail = "Presupuesto LLM daily de tu cuenta agotado (1.0000 USD >= 1.0000 USD).";
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        problemResponse(429, {
-          type: "https://licitaciones-sap/errors/too-many-requests",
-          title: "Too Many Requests",
-          detail,
-        }),
-      ),
-    );
-
-    const error = await streamAsk({ question: "q", onToken: vi.fn() }).catch((e: unknown) => e);
+    const error = await llamar().catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({
-      status: 429,
-      message: detail,
-      tipo: "https://licitaciones-sap/errors/too-many-requests",
-      ruta: "POST /api/v1/ask",
-    });
+    expect(error).toMatchObject({ status, message: detail, tipo: type, ruta });
+    expect(registrarEvento).toHaveBeenCalledWith("asistente_usado", { ...uso, resultado: "error" });
   });
 
   it("sin cuerpo que leer (un corte del proxy), queda el mensaje de reserva del estado", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<html>Bad Gateway</html>", { status: 502 })));
-
-    const error = (await streamAsk({ question: "q", onToken: vi.fn() }).catch((e: unknown) => e)) as ApiError;
-
+    vi.stubGlobal("fetch", async () => new Response("<html>Bad Gateway</html>", { status: 502 }));
+    const error = await preguntar().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
-    expect(error.status).toBe(502);
-    expect(error.message).toBe(mensajePorEstado(502));
-    expect(error.tipo).toBeUndefined();
+    expect(error).toMatchObject({ status: 502, message: mensajePorEstado(502), tipo: undefined });
   });
 
   it("un 401 no redirige a /login: el fallo se queda en el panel, con su motivo", async () => {
-    // A diferencia de `fetchWithAuth`, el stream nunca ha redirigido: sacar al
-    // usuario de la ficha a media pregunta no lo decide un cambio de formato
-    // del error.
-    const locationMock = { href: "", pathname: "/detalle", search: "?lic=EXP-1" };
-    vi.stubGlobal("window", { ...globalThis.window, location: locationMock });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        problemResponse(401, {
-          type: "https://licitaciones-sap/errors/unauthorized",
-          title: "Unauthorized",
-          detail: "Authentication required. Provide session cookie or X-API-Key header.",
-        }),
-      ),
-    );
+    const location = { href: "", pathname: "/detalle", search: "?lic=EXP-1" };
+    vi.stubGlobal("window", { ...globalThis.window, location });
+    apiResponde(401, { detail: "Authentication required." });
 
-    await expect(streamResumen({ idExterno: "EXP-1", onToken: vi.fn() })).rejects.toMatchObject({
-      status: 401,
-      message: "Authentication required. Provide session cookie or X-API-Key header.",
-    });
-    expect(locationMock.href).toBe("");
+    await expect(resumir()).rejects.toMatchObject({ status: 401, message: "Authentication required." });
+    expect(location.href).toBe("");
   });
 
   it("si se aborta mientras se lee el cuerpo del error, gana la cancelación", async () => {
-    // Leer el cuerpo es una espera nueva: «Detener» puede llegar en medio, y
-    // entonces no hay fallo que enseñar.
     const controller = new AbortController();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: false,
-        status: 503,
-        json: () => {
-          controller.abort();
-          return Promise.reject(new DOMException("The operation was aborted.", "AbortError"));
-        },
-      }),
-    );
+    const json = () => {
+      controller.abort();
+      return Promise.reject(new DOMException("The operation was aborted.", "AbortError"));
+    };
+    vi.stubGlobal("fetch", async () => ({ ok: false, status: 503, json }));
 
-    const error = await streamAsk({ question: "q", signal: controller.signal, onToken: vi.fn() }).catch(
-      (e: unknown) => e,
-    );
+    const error = await preguntar({ signal: controller.signal }).catch((e: unknown) => e);
 
     expect(esAborto(error)).toBe(true);
     expect(error).not.toBeInstanceOf(ApiError);
   });
 });
 
-/* ── Stream que se corta a media respuesta ──────────────────────────────── */
-
-/**
- * Response SSE que emite los chunks dados y luego rompe el cuerpo.
- *
- * Va por `pull` y no por `start`: romper el stream dentro de `start` descarta
- * lo ya encolado y el cliente no llega a leer nada, que es justo el escenario
- * contrario al que interesa aquí (leer media respuesta y perder el resto).
- */
-function sseAbortadoTras(chunks: string[], error: Error): Response {
-  const encoder = new TextEncoder();
-  let emitidos = 0;
-  const body = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      if (emitidos < chunks.length) {
-        controller.enqueue(encoder.encode(chunks[emitidos]));
-        emitidos += 1;
-        return;
-      }
-      controller.error(error);
-    },
-  });
-  return new Response(body, {
-    status: 200,
-    headers: { "content-type": "text/event-stream" },
-  });
-}
-
-describe("stream interrumpido", () => {
-  it("una caída de red a media respuesta rechaza en vez de devolver media respuesta", async () => {
-    // La distinción que sostiene el producto: `streamAsk` resuelve = la
-    // respuesta terminó. Si el cuerpo se rompe y aun así resolviera, quien
-    // llama no tiene forma de saber que lo que pinta está a medias, y la
-    // burbuja se queda con media frase presentada como respuesta completa.
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          sseAbortadoTras(['data: {"text": "El plazo de presentación termina el"}\n\n'], new Error("network error")),
-        ),
-    );
-
-    const tokens: string[] = [];
-    await expect(streamAsk({ question: "¿plazo?", onToken: (acc) => tokens.push(acc) })).rejects.toThrow();
-
-    // El texto llegó a pintarse —eso es el streaming— pero la promesa no
-    // resolvió: el estado "terminado" nunca se alcanza.
-    expect(tokens).toEqual(["El plazo de presentación termina el"]);
-  });
-
-  it("un corte de red no cuenta como uso del asistente", async () => {
-    // Ni "ok" ni "error": el asistente no falló, se cayó el enlace. Contarlo
-    // como error ensuciaría la única métrica que dice si esto sirve.
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseAbortadoTras([], new Error("network error"))));
-
-    await expect(streamAsk({ question: "q", onToken: vi.fn() })).rejects.toThrow();
-    expect(registrarEvento).not.toHaveBeenCalled();
-  });
-
-  it("un abort del usuario tampoco emite telemetría", async () => {
-    const abortError = new DOMException("The user aborted a request.", "AbortError");
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(abortError));
-
-    await expect(streamAsk({ question: "q", onToken: vi.fn() })).rejects.toThrow("The user aborted a request.");
-    expect(registrarEvento).not.toHaveBeenCalled();
-  });
-});
-
-/* ── Telemetría del desenlace ───────────────────────────────────────────── */
-
 describe("telemetría asistente_usado", () => {
-  it("una respuesta con síntesis cuenta como uso que sirvió", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse(['data: {"text": "ok"}\n\n', "data: [DONE]\n\n"])));
-
-    await streamAsk({ question: "q", onToken: vi.fn() });
-
-    expect(registrarEvento).toHaveBeenCalledWith("asistente_usado", {
-      modo: "pregunta",
-      ambito: "corpus",
-      resultado: "ok",
-    });
+  // Comparación exacta: ni la pregunta ni la licitación viajan en el evento.
+  it.each([
+    ["con síntesis es uso que sirvió", { text: "ok" }, preguntar, "pregunta", "corpus", "ok", {}],
+    ["degradada es uso que no sirvió", { degraded: true }, preguntar, "pregunta", "corpus", "degradado", {}],
+    [
+      "sobre una licitación no es sobre el corpus",
+      { text: "ok" },
+      () => preguntar({ question: "¿cuánto paga el Ayuntamiento de X?", idsExternos: ["EXP-SECRETO"] }),
+      "pregunta",
+      "licitacion",
+      "ok",
+      { n_expedientes: "1" },
+    ],
+    [
+      "cruzada cuenta los expedientes (F2.8)",
+      { text: "ok" },
+      () => preguntar({ idsExternos: ["A", "B", "C"] }),
+      "pregunta",
+      "licitacion",
+      "ok",
+      { n_expedientes: "3" },
+    ],
+    ["de un resumen degradado", { degraded: true }, resumir, "resumen", "licitacion", "degradado", {}],
+  ])("una respuesta %s", async (_caso, datos, llamar, modo, ambito, resultado, conteo) => {
+    sseResponde(evento(datos), DONE);
+    await llamar();
+    expect(vi.mocked(registrarEvento).mock.calls).toEqual([
+      ["asistente_usado", { modo, ambito, resultado, ...conteo }],
+    ]);
   });
 
-  it("`degraded` se propaga al evento: uso que NO sirvió", async () => {
-    // Es el evento que emite el backend cuando el proveedor LLM falla o se
-    // agota el presupuesto. Si se contara como "ok", el asistente aparentaría
-    // funcionar mientras devuelve documentos sin síntesis.
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          sseResponse([
-            'data: {"degraded": true, "reason": "presupuesto_agotado", "docs": []}\n\n',
-            "data: [DONE]\n\n",
-          ]),
-        ),
-    );
-
-    const onDegraded = vi.fn();
-    const result = await streamAsk({ question: "q", onToken: vi.fn(), onDegraded });
-
-    expect(onDegraded).toHaveBeenCalledWith({ reason: "presupuesto_agotado", docs: [] });
-    expect(result.degraded?.reason).toBe("presupuesto_agotado");
-    expect(registrarEvento).toHaveBeenCalledWith("asistente_usado", {
-      modo: "pregunta",
-      ambito: "corpus",
-      resultado: "degradado",
-    });
-  });
-
-  it("preguntar sobre una licitación se distingue de preguntar al corpus", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse(["data: [DONE]\n\n"])));
-
-    await streamAsk({ question: "q", idsExternos: ["EXP-1"], onToken: vi.fn() });
-
-    expect(registrarEvento).toHaveBeenCalledWith("asistente_usado", expect.objectContaining({ ambito: "licitacion" }));
-  });
-
-  it("un rechazo del servidor sí cuenta como error", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 429 })));
-
-    await expect(streamAsk({ question: "q", onToken: vi.fn() })).rejects.toMatchObject({ status: 429 });
-    expect(registrarEvento).toHaveBeenCalledWith("asistente_usado", {
-      modo: "pregunta",
-      ambito: "corpus",
-      resultado: "error",
-    });
-  });
-
-  it("el resumen degradado se distingue del resumen con síntesis", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(sseResponse(['data: {"degraded": true, "reason": "sin_pliego"}\n\n', "data: [DONE]\n\n"])),
-    );
-
-    await streamResumen({ idExterno: "EXP-1", onToken: vi.fn() });
-
-    expect(registrarEvento).toHaveBeenCalledWith("asistente_usado", {
-      modo: "resumen",
-      ambito: "licitacion",
-      resultado: "degradado",
-    });
-  });
-
-  it("la pregunta y la licitación NUNCA viajan en el evento", async () => {
-    // Regla de privacidad de `lib/analytics.ts`: el `id_externo` identifica la
-    // licitación y con ella el negocio del cliente.
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse(["data: [DONE]\n\n"])));
-
-    await streamAsk({
-      question: "¿cuánto paga el Ayuntamiento de X?",
-      idsExternos: ["EXP-SECRETO"],
-      onToken: vi.fn(),
-    });
-
-    const [, propiedades] = vi.mocked(registrarEvento).mock.calls[0];
-    // `n_expedientes` (F2.8) es un conteo acotado (1-3), no un identificador.
-    expect(Object.keys(propiedades)).toEqual(["modo", "ambito", "resultado", "n_expedientes"]);
-    expect(JSON.stringify(propiedades)).not.toContain("EXP-SECRETO");
-  });
-
-  it("F2.8: una pregunta cruzada manda los ids y cuenta los expedientes", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(sseResponse(["data: [DONE]\n\n"]));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await streamAsk({ question: "q", idsExternos: ["A", "B", "C"], onToken: vi.fn() });
-
-    const cuerpo = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(cuerpo.ids_externos).toEqual(["A", "B", "C"]);
-    expect(registrarEvento).toHaveBeenCalledWith("asistente_usado", {
-      modo: "pregunta",
-      ambito: "licitacion",
-      resultado: "ok",
-      n_expedientes: "3",
-    });
-  });
-
-  it("F2.8: sin lista no viaja `ids_externos`", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(sseResponse(["data: [DONE]\n\n"]));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await streamAsk({ question: "q", idsExternos: [], onToken: vi.fn() });
-
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).not.toHaveProperty("ids_externos");
+  it("un abort del usuario no es un fallo del asistente: no emite nada", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new DOMException("The user aborted a request.", "AbortError")));
+    await expect(preguntar()).rejects.toThrow("The user aborted a request.");
+    expect(registrarEvento).not.toHaveBeenCalled();
   });
 });
 
-/* ── ask_meta (ámbito efectivo) y caché del resumen ─────────────────────── */
+/** Con `requestAnimationFrame` en manos del test y un cuerpo al que se empuja texto cuando interesa. */
+describe("onToken por frame", () => {
+  const frames = new Map<number, FrameRequestCallback>();
 
-describe("ask_meta y resumen cacheado", () => {
-  it("parses ask_meta and exposes the effective scope", async () => {
-    // Con un expediente pedido pero contexto caído, el backend degrada al corpus
-    // y lo declara en ask_meta: la UI avisa en vez de fingir contexto.
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          sseResponse([
-            'data: {"ask_meta": {"contexto": "general", "id_externo": "EXP-1"}}\n\n',
-            'data: {"text": "respuesta"}\n\n',
-            "data: [DONE]\n\n",
-          ]),
-        ),
+  function pintarFrame() {
+    const lote = [...frames.values()];
+    frames.clear();
+    for (const cb of lote) cb(performance.now());
+  }
+
+  beforeEach(() => {
+    frames.clear();
+    let siguiente = 1;
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      frames.set(siguiente, cb);
+      return siguiente++;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+  });
+
+  /** Una pregunta en curso cuyo stream maneja el test; `entregado` es lo que recibió `onToken`. */
+  function enCurso(params: Partial<AskParams> = {}) {
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    const response = respuestaSse(
+      new ReadableStream({
+        start(c) {
+          stream = c;
+        },
+      }),
     );
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+    const entregado: string[] = [];
+    return {
+      respuesta: streamAsk({ question: "q", onToken: (acc) => entregado.push(acc), ...params }),
+      entregado,
+      emitir: (linea: string) => stream.enqueue(new TextEncoder().encode(linea)),
+      romper: (error: unknown) => stream.error(error),
+    };
+  }
 
-    const onAskMeta = vi.fn();
-    const result = await streamAsk({
-      question: "q",
-      idsExternos: ["EXP-1"],
-      onToken: vi.fn(),
-      onAskMeta,
+  /** Deja que el lector consuma lo encolado (todo son microtareas). */
+  const leido = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("agrupa los tokens de un mismo frame y entrega el acumulado", async () => {
+    const { respuesta, entregado, emitir } = enCurso();
+
+    emitir(evento({ text: "Ho" }));
+    emitir(evento({ text: "la" }));
+    await leido();
+    expect(entregado).toEqual([]);
+    expect(frames.size).toBe(1);
+
+    pintarFrame();
+    expect(entregado).toEqual(["Hola"]);
+
+    emitir(evento({ text: " mun" }));
+    await leido();
+    pintarFrame();
+    expect(entregado).toEqual(["Hola", "Hola mun"]);
+
+    // Lo pendiente al cerrar sale sin esperar al frame, y el frame programado se cancela.
+    emitir(evento({ text: "do" }));
+    emitir(DONE);
+    expect((await respuesta).answer).toBe("Hola mundo");
+    expect(entregado).toEqual(["Hola", "Hola mun", "Hola mundo"]);
+    expect(frames.size).toBe(0);
+  });
+
+  it("un evento de metadatos sale después del texto que lo precedía", async () => {
+    const orden: string[] = [];
+    const { respuesta, emitir } = enCurso({
+      onToken: (acc) => orden.push(`texto:${acc}`),
+      onFuentes: () => orden.push("fuentes"),
     });
 
-    expect(result.askMeta).toEqual({ contexto: "general", id_externo: "EXP-1" });
-    expect(onAskMeta).toHaveBeenCalledWith({ contexto: "general", id_externo: "EXP-1" });
+    emitir(evento({ text: "respuesta" }));
+    emitir(evento({ fuentes_documentos: [] }));
+    emitir(DONE);
+    await respuesta;
+
+    expect(orden).toEqual(["texto:respuesta", "fuentes"]);
   });
 
-  it("resumen_meta.cached llega al resultado", async () => {
-    const meta = { has_pliego_text: true, truncated: false, cached: true, documentos: [] };
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          sseResponse([
-            `data: ${JSON.stringify({ resumen_meta: meta })}\n\n`,
-            'data: {"text": "resumen guardado"}\n\n',
-            "data: [DONE]\n\n",
-          ]),
-        ),
-    );
+  it("tras un abort no se entrega el texto pendiente, ni aunque el frame llegue a pintarse", async () => {
+    const abort = new AbortController();
+    const { respuesta, entregado, emitir, romper } = enCurso({ signal: abort.signal });
 
-    const result = await streamResumen({ idExterno: "EXP-1", onToken: vi.fn() });
-    expect(result.resumenMeta?.cached).toBe(true);
+    emitir(evento({ text: "texto viejo" }));
+    await leido();
+    abort.abort();
+    // El frame puede pintarse antes de que el lector se entere del abort.
+    pintarFrame();
+    expect(entregado).toEqual([]);
+
+    romper(new DOMException("The user aborted a request.", "AbortError"));
+    await expect(respuesta).rejects.toThrow("The user aborted a request.");
+    expect(entregado).toEqual([]);
+    expect(frames.size).toBe(0);
   });
 
-  it("force viaja en el body del resumen (y se omite por defecto)", async () => {
-    // Una Response nueva por llamada: el body de una Response solo puede leerse
-    // una vez, y aquí el mock atiende dos peticiones.
-    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(sseResponse(["data: [DONE]\n\n"])));
-    vi.stubGlobal("fetch", fetchMock);
+  it("un corte de red entrega lo que ya había llegado, rechaza y no cuenta como uso", async () => {
+    const { respuesta, entregado, emitir, romper } = enCurso();
 
-    await streamResumen({ idExterno: "EXP-1", onToken: vi.fn() });
-    await streamResumen({ idExterno: "EXP-1", force: true, onToken: vi.fn() });
+    emitir(evento({ text: "El plazo termina el" }));
+    await leido();
+    romper(new Error("network error"));
 
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).not.toHaveProperty("force");
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body).force).toBe(true);
+    await expect(respuesta).rejects.toThrow("network error");
+    expect(entregado).toEqual(["El plazo termina el"]);
+    expect(frames.size).toBe(0);
+    expect(registrarEvento).not.toHaveBeenCalled();
   });
 });

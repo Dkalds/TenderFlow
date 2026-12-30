@@ -1,53 +1,45 @@
 /**
- * El total del listado de Detalle: sólo lo cuenta la primera página.
- *
- * `with_total` es un `COUNT(*)` con los filtros sobre el histórico entero, y se
- * pedía en cada página del cursor. Ahora va sólo en la primera, y las
- * siguientes enseñan el total de su conjunto de filtros y orden —el pie sigue
- * diciendo «de N»—. Se monta el estado de la tabla y las consultas juntos,
- * igual que `detalle/page.tsx`, porque la regla vive entre los dos: uno decide
- * qué se pide y el otro recuerda lo que llegó.
+ * El total del listado de Detalle, un `COUNT(*)` sobre el histórico, sólo lo
+ * cuenta la primera página; las siguientes enseñan el de su conjunto. Se montan
+ * juntos el estado de la tabla y las consultas porque la regla vive entre los dos.
  */
 import * as React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { conProveedores } from "@/test/proveedores";
 import { useDetalleQueries } from "../_hooks/use-detalle-queries";
 import { useDetalleTableState } from "../_hooks/use-detalle-table";
 import { row } from "./detalle-fixtures";
 
-/** API doblada: primera página con total, las siguientes sin él (como la real). */
-function stubListado() {
-  const fetchMock = vi.fn().mockImplementation((url: string) => {
-    const params = new URL(String(url), "http://localhost").searchParams;
-    if (String(url).includes("/analytics/scoring")) {
-      return Promise.resolve(new Response(JSON.stringify({ opportunities: [] }), { status: 200 }));
-    }
-    const cursor = params.get("cursor");
-    const prefijo = params.get("ccaa") ?? "todas";
-    const body = {
-      items: [row({ id_externo: `${prefijo}-${cursor ?? "p1"}` })],
-      limit: 25,
-      has_more: true,
-      next_cursor: cursor ? `${cursor}+` : "c1",
-      // Como el backend: el total sólo si se pidió.
-      ...(params.get("with_total") === "true" ? { total: prefijo === "todas" ? 812 : 40 } : {}),
-    };
-    return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
-}
+/** Los parámetros de cada listado pedido, en orden. */
+let listados: URLSearchParams[];
 
-/** URLs del listado pedidas, en orden. */
-function listados(fetchMock: ReturnType<typeof stubListado>): URLSearchParams[] {
-  return fetchMock.mock.calls
-    .map((call) => String(call[0]))
-    .filter((url) => url.includes("/licitaciones/cursor"))
-    .map((url) => new URL(url, "http://localhost").searchParams);
-}
+beforeEach(() => {
+  listados = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (...call: unknown[]) => {
+      const { pathname, searchParams } = new URL(callUrl(call), "http://localhost");
+      if (!pathname.endsWith("/licitaciones/cursor")) return jsonResponse({ opportunities: [] });
+      listados.push(searchParams);
+      const cursor = searchParams.get("cursor");
+      const prefijo = searchParams.get("ccaa") ?? "todas";
+      return jsonResponse({
+        items: [row({ id_externo: `${prefijo}-${cursor ?? "p1"}` })],
+        limit: 25,
+        has_more: true,
+        next_cursor: cursor ? `${cursor}+` : "c1",
+        // Como el backend: el total sólo si se pidió.
+        ...(searchParams.get("with_total") === "true" ? { total: prefijo === "todas" ? 812 : 40 } : {}),
+      });
+    }),
+  );
+});
 
-/** Estado de la tabla + consultas, cableados como en la página. */
+afterEach(() => vi.unstubAllGlobals());
+
+/** Estado de la tabla y consultas, cableados como en la página. */
 function useListado(filterParams: Record<string, string>) {
   const tabla = useDetalleTableState({ filterParams, q: "" });
   const queries = useDetalleQueries({ queryParams: tabla.queryParams, detailId: null });
@@ -60,67 +52,52 @@ function useListado(filterParams: Record<string, string>) {
   return { tabla, queries };
 }
 
-function montar() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-  return renderHook(({ filtros }) => useListado(filtros), {
-    wrapper,
-    initialProps: { filtros: {} as Record<string, string> },
+/** El listado con su primera página cargada. */
+async function montar() {
+  const { result, rerender } = renderHook((filtros: Record<string, string>) => useListado(filtros), {
+    wrapper: conProveedores(),
+    initialProps: {},
   });
+  await waitFor(() => expect(result.current.queries.data?.total).toBe(812));
+  await waitFor(() => expect(result.current.tabla.alcanzables).toBe(2));
+  const llega = (id: string) => waitFor(() => expect(result.current.queries.data?.items[0].id_externo).toBe(id));
+  return { result, rerender, llega };
 }
 
-afterEach(() => {
-  vi.unstubAllGlobals();
+/** El último listado pedido es una primera página y vuelve a contar. */
+function vuelveAContar() {
+  expect(listados.at(-1)!.get("with_total")).toBe("true");
+  expect(listados.at(-1)!.has("cursor")).toBe(false);
+}
+
+it("la primera página pide el total; las siguientes no, pero conservan el «de N»", async () => {
+  const { result, llega } = await montar();
+  act(() => result.current.tabla.irAPagina(1));
+  await llega("todas-c1");
+
+  const [primera, segunda] = listados;
+  expect(primera.get("with_total")).toBe("true");
+  expect(segunda.get("cursor")).toBe("c1");
+  expect(segunda.has("with_total")).toBe(false);
+  expect(result.current.queries.data?.total).toBe(812);
 });
 
-describe("useDetalleQueries — el total del listado", () => {
-  it("la primera página pide el total; las siguientes no, pero conservan el «de N»", async () => {
-    const fetchMock = stubListado();
-    const { result } = montar();
-    await waitFor(() => expect(result.current.queries.data?.total).toBe(812));
-    await waitFor(() => expect(result.current.tabla.alcanzables).toBe(2));
+it("cambiar los filtros vuelve a pedir el total, y el anterior no se arrastra", async () => {
+  const { result, rerender, llega } = await montar();
+  rerender({ ccaa: "MD" });
+  await llega("MD-p1");
 
-    act(() => result.current.tabla.irAPagina(1));
-    await waitFor(() => expect(result.current.queries.data?.items[0].id_externo).toBe("todas-c1"));
+  expect(result.current.queries.data?.total).toBe(40);
+  expect(listados.at(-1)!.get("ccaa")).toBe("MD");
+  vuelveAContar();
+});
 
-    // La segunda página no pidió el total…
-    const [primera, segunda] = listados(fetchMock);
-    expect(primera.get("with_total")).toBe("true");
-    expect(segunda.get("cursor")).toBe("c1");
-    expect(segunda.has("with_total")).toBe(false);
-    // …y aun así enseña el de su conjunto.
-    expect(result.current.queries.data?.total).toBe(812);
-  });
+it("cambiar el orden también vuelve a la primera página y a contar", async () => {
+  const { result, llega } = await montar();
+  act(() => result.current.tabla.irAPagina(1));
+  await llega("todas-c1");
 
-  it("cambiar los filtros vuelve a pedir el total, y el anterior no se arrastra", async () => {
-    const fetchMock = stubListado();
-    const { result, rerender } = montar();
-    await waitFor(() => expect(result.current.queries.data?.total).toBe(812));
-
-    rerender({ filtros: { ccaa: "MD" } });
-    await waitFor(() => expect(result.current.queries.data?.items[0].id_externo).toBe("MD-p1"));
-
-    expect(result.current.queries.data?.total).toBe(40);
-    const ultima = listados(fetchMock).at(-1)!;
-    expect(ultima.get("ccaa")).toBe("MD");
-    expect(ultima.get("with_total")).toBe("true");
-    expect(ultima.has("cursor")).toBe(false);
-  });
-
-  it("cambiar el orden también vuelve a la primera página y a contar", async () => {
-    const fetchMock = stubListado();
-    const { result } = montar();
-    await waitFor(() => expect(result.current.tabla.alcanzables).toBe(2));
-    act(() => result.current.tabla.irAPagina(1));
-    await waitFor(() => expect(result.current.queries.data?.items[0].id_externo).toBe("todas-c1"));
-
-    act(() => result.current.tabla.toggleSort("importe"));
-    await waitFor(() => expect(listados(fetchMock).at(-1)!.get("sort")).toBe("importe"));
-
-    const ultima = listados(fetchMock).at(-1)!;
-    expect(ultima.get("with_total")).toBe("true");
-    expect(ultima.has("cursor")).toBe(false);
-  });
+  act(() => result.current.tabla.toggleSort("importe"));
+  await waitFor(() => expect(listados.at(-1)!.get("sort")).toBe("importe"));
+  vuelveAContar();
 });

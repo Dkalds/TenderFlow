@@ -1,17 +1,16 @@
+import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
 import type { RadarTender } from "@/hooks/use-radar";
 import { getJSON, setJSON } from "@/lib/storage";
+import { conProveedores } from "@/test/proveedores";
 
 /**
- * `useRadarConsola` sin árbol de render. El suite de `radar/__tests__/page.test.tsx`
- * prueba las acciones a través de la pantalla con `useFilters` doblado; aquí el
- * ámbito es el **real** (nuqs leyendo la URL) y se fija lo que la pantalla no
- * deja ver fácil: qué tecnología llega al ranking, los contadores de cada
- * bandeja, el orden, el recorte del índice activo y el sello de última visita.
- * Los hooks de datos se doblan: su contrato HTTP lo prueban
- * `hooks/__tests__/use-radar.test.tsx` y el prefetch del Radar.
+ * `useRadarConsola` sin árbol de render. `radar/__tests__/page.test.tsx` prueba
+ * las acciones a través de la pantalla con `useFilters` doblado; aquí el ámbito
+ * es el real (nuqs leyendo la URL). Los hooks de datos se doblan: su contrato
+ * HTTP lo prueban `hooks/__tests__/use-radar.test.tsx` y el prefetch del Radar.
  */
 
 const push = vi.fn();
@@ -20,17 +19,10 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const toastCall = vi.fn();
-const toastSuccess = vi.fn();
-const toastError = vi.fn();
-vi.mock("@/lib/toast", () => {
-  const toast = (...a: unknown[]) => toastCall(...a);
-  toast.success = (...a: unknown[]) => toastSuccess(...a);
-  toast.error = (...a: unknown[]) => toastError(...a);
-  return { toast };
-});
+const { toast } = vi.hoisted(() => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+vi.mock("@/lib/toast", () => ({ toast }));
 
-const estado = vi.hoisted(() => ({
+const estado = {
   items: [] as RadarTender[],
   descartadas: [] as string[],
   seguidas: [] as string[],
@@ -39,31 +31,31 @@ const estado = vi.hoisted(() => ({
   proximasTotal: 3 as number | null,
   tecnologiaPedida: undefined as string | null | undefined,
   descartadasPedidas: undefined as { ids: string[]; enabled: boolean } | undefined,
-}));
+};
 
 const dismissMutate = vi.fn();
 const restoreMutate = vi.fn();
-vi.mock("@/hooks/use-radar", () => ({
-  useRadar: (tecnologia: string | null) => {
-    estado.tecnologiaPedida = tecnologia;
-    return { data: { items: estado.items, signals: null }, isLoading: false, error: null, refetch: vi.fn() };
-  },
-  useRadarDismissals: () => ({ data: estado.descartadas }),
-  useRadarDismissedTenders: (ids: string[], enabled: boolean) => {
-    estado.descartadasPedidas = { ids, enabled };
-    return {
-      items: enabled ? estado.items.filter((t) => ids.includes(t.id_externo)) : [],
-      isLoading: false,
-    };
-  },
-  useRadarFollowedTenders: (ids: string[], enabled: boolean) => ({
+vi.mock("@/hooks/use-radar", async (importOriginal) => {
+  const porIds = (ids: string[], enabled: boolean) => ({
     items: enabled ? [...estado.items, ...estado.fueraDelRanking].filter((t) => ids.includes(t.id_externo)) : [],
     isLoading: false,
-  }),
-  useDismissRadarTender: () => ({ mutate: dismissMutate }),
-  useRestoreRadarTender: () => ({ mutate: restoreMutate }),
-  esBandaConocida: (valor: unknown) => valor === "Caliente" || valor === "Tibia",
-}));
+  });
+  return {
+    ...(await importOriginal<typeof import("@/hooks/use-radar")>()),
+    useRadar: (tecnologia: string | null) => {
+      estado.tecnologiaPedida = tecnologia;
+      return { data: { items: estado.items, signals: null }, isLoading: false, error: null, refetch: vi.fn() };
+    },
+    useRadarDismissals: () => ({ data: estado.descartadas }),
+    useRadarDismissedTenders: (ids: string[], enabled: boolean) => {
+      estado.descartadasPedidas = { ids, enabled };
+      return porIds(ids, enabled);
+    },
+    useRadarFollowedTenders: porIds,
+    useDismissRadarTender: () => ({ mutate: dismissMutate }),
+    useRestoreRadarTender: () => ({ mutate: restoreMutate }),
+  };
+});
 
 const addWatchlist = vi.fn();
 const removeWatchlist = vi.fn();
@@ -72,26 +64,8 @@ vi.mock("@/hooks/use-watchlist-items", () => ({
   useAddWatchlistItem: () => ({ mutate: addWatchlist }),
   useRemoveWatchlistItem: () => ({ mutate: removeWatchlist }),
 }));
-// `useSeguimiento` instancia también las fuentes de empresas, de cuentas y de
-// `follows` (deshabilitadas para una licitación). Sin `QueryClient` en este
-// test, van en blanco: lo que se prueba es que el Radar sigue por los favoritos.
-vi.mock("@/hooks/use-empresas-watchlist", () => ({
-  useEmpresasWatchlist: () => ({ watchedIds: new Set<number>(), isLoading: false }),
-  useToggleEmpresaWatch: () => ({ mutate: vi.fn(), isPending: false }),
-}));
-vi.mock("@/hooks/use-seguir-cuenta", () => ({
-  useCuentaDeOrgano: () => ({ data: undefined, isPending: false }),
-  useSeguirCuenta: () => ({ mutate: vi.fn(), isPending: false }),
-  useDejarDeSeguirOrgano: () => ({ mutate: vi.fn(), isPending: false }),
-}));
-vi.mock("@/hooks/use-follows", () => ({
-  useFollows: () => ({ data: undefined, isLoading: false }),
-  useSeguir: () => ({ mutate: vi.fn(), isPending: false }),
-  useDejarDeSeguir: () => ({ mutate: vi.fn(), isPending: false }),
-}));
 
 const createPursuit = vi.fn();
-// El aviso de error es el global de mutaciones con el `meta` del hook (D6).
 const useCreatePursuitMock = vi.fn((_meta?: unknown) => ({ mutateAsync: createPursuit, isPending: false }));
 vi.mock("@/hooks/use-pursuits", () => ({
   useCreatePursuit: (meta?: unknown) => useCreatePursuitMock(meta),
@@ -100,8 +74,10 @@ vi.mock("@/hooks/use-pursuits", () => ({
 const setActiveOrganizationId = vi.fn();
 vi.mock("@/hooks/use-organization", () => ({
   useOrganizationStore: (selector: (s: unknown) => unknown) => selector({ setActiveOrganizationId }),
+  useActiveOrganizationId: () => null,
+  organizacionResuelta: () => true,
 }));
-// F1.6 — etiquetas de favorito por `id_externo`; el filtro sólo las pide puesto.
+
 const etiquetasPorObjeto: Record<string, { id: number; nombre: string; color: string }[]> = {};
 vi.mock("@/hooks/use-etiquetas", () => ({
   useEtiquetas: () => ({ data: [] }),
@@ -112,16 +88,7 @@ vi.mock("@/hooks/use-etiquetas", () => ({
 }));
 
 vi.mock("../use-radar-proximas", () => ({
-  useRadarProximas: () => ({
-    items: [],
-    total: estado.proximasTotal,
-    conFechaPrevista: null,
-    estados: [],
-    truncadas: 0,
-    isLoading: false,
-    error: null,
-    refetch: vi.fn(),
-  }),
+  useRadarProximas: () => ({ items: [], total: estado.proximasTotal }),
 }));
 
 import { useRadarConsola } from "../use-radar-consola";
@@ -138,12 +105,20 @@ function tender(id: string, overrides: Partial<RadarTender> = {}): RadarTender {
   } as RadarTender;
 }
 
-function montar(search = "") {
-  return renderHook(() => useRadarConsola(), { wrapper: withNuqsTestingAdapter({ searchParams: search }) });
+function montar(searchParams = "") {
+  const Proveedores = conProveedores();
+  const Nuqs = withNuqsTestingAdapter({ searchParams });
+  const { result, unmount } = renderHook(() => useRadarConsola(), {
+    wrapper: ({ children }: { children: React.ReactNode }) => (
+      <Proveedores>
+        <Nuqs>{children}</Nuqs>
+      </Proveedores>
+    ),
+  });
+  return { result, unmount, filas: () => result.current.rows.map((r) => r.id_externo) };
 }
 
-const DIA = 86_400_000;
-const enDias = (n: number) => new Date(Date.now() + n * DIA).toISOString();
+const enDias = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
 
 beforeEach(() => {
   estado.items = [
@@ -160,59 +135,44 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  cleanup();
   vi.clearAllMocks();
 });
 
 describe("useRadarConsola", () => {
-  it("el ranking se pide con la primera tecnología del ámbito de la URL", () => {
-    montar("?tecnologia=SAP,Oracle&ccaa=MD");
-    expect(estado.tecnologiaPedida).toBe("SAP");
-  });
-
-  it("sin tecnología en el ámbito el ranking es el global", () => {
-    montar("?ccaa=MD");
-    expect(estado.tecnologiaPedida).toBeNull();
+  it.each([
+    ["?tecnologia=SAP,Oracle&ccaa=MD", "SAP"],
+    ["?ccaa=MD", null],
+  ])("con el ámbito %s el ranking se pide para %s", (ambito, tecnologia) => {
+    montar(ambito);
+    expect(estado.tecnologiaPedida).toBe(tecnologia);
   });
 
   it("cuenta cada bandeja: la bandeja excluye descartadas y seguidas", () => {
-    const { result } = montar();
-    expect(result.current.counts).toEqual({
-      bandeja: 2,
-      proximas: 3,
-      siguiendo: 1,
-      descartadas: 1,
-      todas: 4,
-    });
-    expect(result.current.rows.map((r) => r.id_externo)).toEqual(["B", "A"]);
-  });
-
-  it("«Próximas» sin dato dice null, no cero", () => {
-    estado.proximasTotal = null;
-    const { result } = montar();
-    expect(result.current.counts.proximas).toBeNull();
+    const { result, filas } = montar();
+    expect(result.current.counts).toEqual({ bandeja: 2, proximas: 3, siguiendo: 1, descartadas: 1, todas: 4 });
+    expect(filas()).toEqual(["B", "A"]);
   });
 
   it("ordena por plazo (sin plazo al final) y por importe", () => {
-    const { result } = montar();
+    const { result, filas } = montar();
     act(() => result.current.setSegment("todas"));
-    expect(result.current.rows.map((r) => r.id_externo)).toEqual(["B", "C", "A"]);
+    expect(filas()).toEqual(["B", "C", "A"]);
 
     act(() => result.current.setSort("plazo"));
-    expect(result.current.rows.map((r) => r.id_externo)).toEqual(["C", "A", "B"]);
+    expect(filas()).toEqual(["C", "A", "B"]);
 
     act(() => result.current.setSort("importe"));
-    expect(result.current.rows.map((r) => r.id_externo)).toEqual(["B", "C", "A"]);
+    expect(filas()).toEqual(["B", "C", "A"]);
   });
 
   it("cambiar de bandeja vuelve a la primera fila, y el índice activo nunca se sale", () => {
-    const { result } = montar();
+    const { result, filas } = montar();
     act(() => result.current.setSelected(1));
     expect(result.current.active?.id_externo).toBe("A");
 
     act(() => result.current.setSegment("siguiendo"));
     expect(result.current.activeIndex).toBe(0);
-    expect(result.current.rows.map((r) => r.id_externo)).toEqual(["C"]);
+    expect(filas()).toEqual(["C"]);
 
     act(() => result.current.setSelected(7));
     expect(result.current.activeIndex).toBe(0);
@@ -220,108 +180,91 @@ describe("useRadarConsola", () => {
   });
 
   it("las descartadas se hidratan aparte y sólo con su bandeja abierta", () => {
-    const { result } = montar();
+    const { result, filas } = montar();
     expect(estado.descartadasPedidas).toEqual({ ids: ["D"], enabled: false });
 
     act(() => result.current.setSegment("descartadas"));
     expect(estado.descartadasPedidas).toEqual({ ids: ["D"], enabled: true });
-    expect(result.current.rows.map((r) => r.id_externo)).toEqual(["D"]);
+    expect(filas()).toEqual(["D"]);
   });
 
-  it("«Próximas» no devuelve filas de ranking: las pinta su propia bandeja", () => {
-    const { result } = montar();
+  it("«Próximas» sin dato dice null, no cero, y no devuelve filas de ranking", () => {
+    estado.proximasTotal = null;
+    const { result, filas } = montar();
+    expect(result.current.counts.proximas).toBeNull();
+
     act(() => result.current.setSegment("proximas"));
-    expect(result.current.rows).toEqual([]);
+    expect(filas()).toEqual([]);
     expect(result.current.active).toBeUndefined();
-  });
-
-  it("descartar sella score y banda conocida; una banda desconocida viaja como null", () => {
-    const { result } = montar();
-    act(() => result.current.dismiss(tender("X", { score: 42, band: "Inventada" as RadarTender["band"] })));
-    expect(dismissMutate).toHaveBeenCalledWith(
-      { idExterno: "X", score: 42, banda: null, desglose: null },
-      expect.objectContaining({ onSuccess: expect.any(Function) }),
-    );
-    // El aviso con «Deshacer» no aparece antes de confirmarse el POST.
-    expect(toastCall).not.toHaveBeenCalled();
-
-    // Con su desglose: es la mitad «no encaja» de la propuesta de pesos por triaje.
-    act(() => result.current.dismiss(tender("Y", { score: 88, band: "Caliente", desglose: { afinidad: 30 } })));
-    expect(dismissMutate).toHaveBeenLastCalledWith(
-      {
-        idExterno: "Y",
-        score: 88,
-        banda: "Caliente",
-        desglose: { afinidad: 30 },
-      },
-      expect.objectContaining({ onSuccess: expect.any(Function) }),
-    );
-  });
-
-  it("el triaje lleva si se abrió la explicación del score de esa señal (F1.3)", () => {
-    const { result } = montar();
-    act(() => result.current.marcarExplicacion(tender("LEIDA")));
-    act(() => result.current.aplazar(tender("LEIDA", { score: 60, band: "Tibia" }), "silenciar", 30));
-    expect(dismissMutate).toHaveBeenLastCalledWith(
-      {
-        idExterno: "LEIDA",
-        score: 60,
-        banda: "Tibia",
-        desglose: null,
-        explicacionAbierta: true,
-        accion: "silenciar",
-        dias: 30,
-      },
-      expect.objectContaining({ onSuccess: expect.any(Function) }),
-    );
-    // Otra señal sin explicación abierta no la hereda.
-    act(() => result.current.dismiss(tender("OTRA", { score: 50, band: "Tibia" })));
-    expect(dismissMutate).toHaveBeenLastCalledWith(
-      { idExterno: "OTRA", score: 50, banda: "Tibia", desglose: null },
-      expect.objectContaining({ onSuccess: expect.any(Function) }),
-    );
-  });
-
-  it("el filtro por etiqueta deja sólo las señales cuyo favorito la lleva (F1.6)", () => {
-    etiquetasPorObjeto.B = [{ id: 7, nombre: "Q4", color: "#2563eb" }];
-    const { result } = montar();
-    act(() => result.current.setSegment("todas"));
-    expect(result.current.rows.map((t) => t.id_externo)).toEqual(["B", "C", "A"]);
-
-    act(() => result.current.etiqueta.setFiltro("7"));
-    expect(result.current.rows.map((t) => t.id_externo)).toEqual(["B"]);
-    // Los contadores son del ranking, no del filtro de cliente: no se recalculan.
-    expect(result.current.counts.todas).toBe(4);
-    delete etiquetasPorObjeto.B;
   });
 
   it("«Siguiendo» cuenta y pinta las seguidas aunque no entren en el top-24", () => {
     estado.seguidas = ["C", "X", "Y"];
     estado.fueraDelRanking = [tender("X", { score: 40 }), tender("Y", { score: 95 })];
-    const { result } = montar();
+    const { result, filas } = montar();
     expect(result.current.counts.siguiendo).toBe(3);
 
     act(() => result.current.setSegment("siguiendo"));
-    expect(result.current.rows.map((r) => r.id_externo)).toEqual(["Y", "C", "X"]);
+    expect(filas()).toEqual(["Y", "C", "X"]);
+  });
+
+  it("el filtro por etiqueta deja sólo las señales cuyo favorito la lleva (F1.6)", () => {
+    etiquetasPorObjeto.B = [{ id: 7, nombre: "Q4", color: "#2563eb" }];
+    const { result, filas } = montar();
+    act(() => result.current.setSegment("todas"));
+    expect(filas()).toEqual(["B", "C", "A"]);
+
+    act(() => result.current.etiqueta.setFiltro("7"));
+    expect(filas()).toEqual(["B"]);
+    // Los contadores son del ranking, no del filtro de cliente: no se recalculan.
+    expect(result.current.counts.todas).toBe(4);
+    delete etiquetasPorObjeto.B;
+  });
+
+  describe("el triaje sella lo que se vio al decidir", () => {
+    const conExito = expect.objectContaining({ onSuccess: expect.any(Function) });
+
+    it("score, desglose y banda conocida; una banda desconocida viaja como null", () => {
+      const { result } = montar();
+      act(() => result.current.dismiss(tender("X", { score: 42, band: "Inventada" as RadarTender["band"] })));
+      expect(dismissMutate).toHaveBeenCalledWith({ idExterno: "X", score: 42, banda: null, desglose: null }, conExito);
+      // El aviso con «Deshacer» no aparece antes de confirmarse el POST.
+      expect(toast).not.toHaveBeenCalled();
+
+      act(() => result.current.dismiss(tender("Y", { score: 88, band: "Caliente", desglose: { afinidad: 30 } })));
+      expect(dismissMutate).toHaveBeenLastCalledWith(
+        { idExterno: "Y", score: 88, banda: "Caliente", desglose: { afinidad: 30 } },
+        conExito,
+      );
+    });
+
+    it("si se abrió la explicación del score de esa señal, y no de otra (F1.3)", () => {
+      const { result } = montar();
+      const sello = { score: 50, banda: "Tibia", desglose: null };
+      act(() => result.current.marcarExplicacion(tender("LEIDA")));
+      act(() => result.current.aplazar(tender("LEIDA"), "silenciar", 30));
+      expect(dismissMutate).toHaveBeenLastCalledWith(
+        { ...sello, idExterno: "LEIDA", explicacionAbierta: true, accion: "silenciar", dias: 30 },
+        conExito,
+      );
+      act(() => result.current.dismiss(tender("OTRA")));
+      expect(dismissMutate).toHaveBeenLastCalledWith({ ...sello, idExterno: "OTRA" }, conExito);
+    });
   });
 
   describe("restaurar todas las descartadas", () => {
-    /** Opciones del aviso que sale al confirmar (`toast(titulo, opciones)`). */
-    function aviso() {
-      const opciones = toastCall.mock.calls.at(-1)?.[1] as {
-        action: { onClick: () => void };
-        onAutoClose: () => void;
-        onDismiss: () => void;
-      };
-      return opciones;
-    }
-
-    it("el botón pide confirmación con el recuento y no escribe", () => {
+    function pedir() {
       estado.descartadas = ["D", "A"];
       const { result } = montar();
       act(() => result.current.restoreAll());
+      return result;
+    }
+    /** Opciones del aviso que sale al confirmar (`toast(titulo, opciones)`). */
+    const aviso = () => toast.mock.calls.at(-1)![1];
+
+    it("el botón pide confirmación con el recuento y no escribe", () => {
+      const result = pedir();
       expect(result.current.confirmarRestaurar).toMatchObject({ abierto: true, total: 2 });
-      expect(restoreMutate).not.toHaveBeenCalled();
 
       act(() => result.current.confirmarRestaurar.cancelar());
       expect(result.current.confirmarRestaurar.abierto).toBe(false);
@@ -329,15 +272,13 @@ describe("useRadarConsola", () => {
     });
 
     it("al confirmar salen del segmento y se escriben cuando el aviso se cierra", () => {
-      estado.descartadas = ["D", "A"];
-      const { result } = montar();
-      act(() => result.current.restoreAll());
+      const result = pedir();
       act(() => result.current.confirmarRestaurar.confirmar());
 
       expect(restoreMutate).not.toHaveBeenCalled();
       expect(result.current.dismissedCount).toBe(0);
       expect(result.current.counts.descartadas).toBe(0);
-      expect(toastCall.mock.calls.at(-1)?.[0]).toBe("2 descartadas vuelven a la bandeja");
+      expect(toast.mock.calls.at(-1)![0]).toBe("2 descartadas vuelven a la bandeja");
 
       act(() => aviso().onAutoClose());
       expect(restoreMutate.mock.calls.map((c) => c[0])).toEqual(["D", "A"]);
@@ -347,9 +288,7 @@ describe("useRadarConsola", () => {
     });
 
     it("«Deshacer» las devuelve sin escribir nada", () => {
-      estado.descartadas = ["D", "A"];
-      const { result } = montar();
-      act(() => result.current.restoreAll());
+      const result = pedir();
       act(() => result.current.confirmarRestaurar.confirmar());
 
       act(() => aviso().action.onClick());
@@ -368,28 +307,31 @@ describe("useRadarConsola", () => {
     expect(addWatchlist).toHaveBeenCalledWith("A");
   });
 
-  it("abrir oportunidad cambia a su organización y navega; si falla, lo dice", async () => {
+  it("abrir oportunidad cambia a su organización y navega", async () => {
     createPursuit.mockResolvedValueOnce({ id: 12, organization_id: 4 });
     const { result } = montar();
-    await act(() =>
-      result.current.openPursuit(tender("B", { score: 90, band: "Caliente", desglose: { afinidad: 30, importe: 12 } })),
-    );
+    const desglose = { afinidad: 30, importe: 12 };
+    await act(() => result.current.openPursuit(tender("B", { score: 90, band: "Caliente", desglose })));
     // El desglose también se sella: es lo que la propuesta de pesos compara.
     expect(createPursuit).toHaveBeenCalledWith({
       licitacion_id: "B",
       score_al_abrir: 90,
       banda_al_abrir: "Caliente",
-      desglose_al_abrir: { afinidad: 30, importe: 12 },
+      desglose_al_abrir: desglose,
     });
     expect(setActiveOrganizationId).toHaveBeenCalledWith(4);
     expect(push).toHaveBeenCalledWith("/oportunidades/12");
+  });
 
+  it("si abrir falla no navega, y el aviso es solo el global, con el título del hook", async () => {
     createPursuit.mockRejectedValueOnce(new Error("Sin permisos en la organización"));
+    const { result } = montar();
     await act(() => result.current.openPursuit(tender("A")));
-    // Un título humano en el `meta` del hook, que el aviso global pinta con el
-    // porqué de la API de descripción; la consola no añade otro toast (D6).
+
+    expect(createPursuit).toHaveBeenCalled();
     expect(useCreatePursuitMock).toHaveBeenCalledWith({ errorTitle: "No se pudo abrir la oportunidad" });
-    expect(toastError).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("lee la última visita al montar y la reescribe al salir", () => {

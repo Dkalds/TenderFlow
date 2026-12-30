@@ -1,28 +1,16 @@
 /**
- * La lista de /cuentas: la cartera del equipo con lo que pasa en cada cuenta.
- *
- * Lo que se fija:
- *
- * 1. Cada fila enlaza a su ficha y trae las cuatro cifras del resumen del
- *    backend; una cifra que no llegó es «—», nunca un cero inventado.
- * 2. Un `viewer` no ve crear, editar ni dejar de seguir: la API se lo negaría
- *    (403), y la pantalla le dice por qué no están.
- * 3. Dejar de seguir avisa con «Deshacer», que rehace la cuenta con sus órganos,
- *    su nota y sus etiquetas.
- *
- * Los hooks de datos van mockeados: su contrato con la API está en
- * `hooks/__tests__/use-cuentas.test.tsx`.
+ * La lista de /cuentas: una cifra que no llegó es «—» y nunca un cero, un
+ * `viewer` no ve las acciones que la API le negaría, y dejar de seguir se puede
+ * deshacer. El contrato de los hooks está en `hooks/__tests__/use-cuentas.test.tsx`.
  */
 import * as React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 const estado = vi.hoisted(() => ({
   cuentas: [] as unknown[],
-  resumen: undefined as unknown,
   resumenError: false,
   puedeEscribir: true,
-  rol: "member" as string | undefined,
   dejar: vi.fn(),
   recuperar: vi.fn(),
   toast: vi.fn(),
@@ -43,7 +31,7 @@ vi.mock("@/components/layout/space-shell", () => ({
 }));
 vi.mock("@/hooks/use-organization", () => ({
   usePuedeEscribir: () => estado.puedeEscribir,
-  useRolActivo: () => estado.rol,
+  useRolActivo: () => (estado.puedeEscribir ? "member" : "viewer"),
 }));
 vi.mock("@/hooks/use-etiquetas", () => ({ useEtiquetasDe: () => ({ data: {} }) }));
 vi.mock("@/components/etiquetas/etiquetas-objeto", () => ({
@@ -54,7 +42,7 @@ vi.mock("@/components/etiquetas/etiquetas-objeto", () => ({
 vi.mock("@/hooks/use-cuentas", () => ({
   useCuentas: () => ({ data: estado.cuentas, isLoading: false, isError: false, refetch: vi.fn() }),
   useCuentasResumen: () => ({
-    data: estado.resumenError ? undefined : estado.resumen,
+    data: estado.resumenError ? undefined : RESUMEN,
     isLoading: false,
     isError: estado.resumenError,
   }),
@@ -62,30 +50,24 @@ vi.mock("@/hooks/use-cuentas", () => ({
   useRecuperarCuenta: () => ({ mutate: estado.recuperar }),
   useCrearCuenta: () => ({ mutate: vi.fn(), isPending: false }),
   useEditarCuenta: () => ({ mutate: vi.fn(), isPending: false }),
-  useBuscarOrganos: () => ({
-    q: "",
-    activa: false,
-    pendiente: false,
-    candidatos: [],
-    isFetching: false,
-    isError: false,
-  }),
+  useBuscarOrganos: () => ({ q: "", candidatos: [] }),
 }));
 
 import CuentasPage from "@/app/(dashboard)/cuentas/page";
 
 const AMBITO = { universo: "Licitaciones tecnológicas.", ventana: "Hoy." };
+const ORGANOS_DE_MADRID = [
+  "Área de Gobierno de Economía del Ayuntamiento de Madrid",
+  "Organismo Autónomo Informática del Ayuntamiento de Madrid",
+];
 
 const MADRID = {
   id: 1,
   organization_id: 21,
   nombre: "Ayuntamiento de Madrid",
-  organo_nombre: "Área de Gobierno de Economía del Ayuntamiento de Madrid",
-  organo_norm: "area de gobierno de economia del ayuntamiento de madrid",
-  organos: [
-    { id: 10, organo_nombre: "Área de Gobierno de Economía del Ayuntamiento de Madrid", organo_norm: "a" },
-    { id: 11, organo_nombre: "Organismo Autónomo Informática del Ayuntamiento de Madrid", organo_norm: "b" },
-  ],
+  organo_nombre: ORGANOS_DE_MADRID[0],
+  organo_norm: "a",
+  organos: ORGANOS_DE_MADRID.map((organo_nombre, i) => ({ id: 10 + i, organo_nombre, organo_norm: `m${i}` })),
   nota: "Renueva en marzo",
   created_at: "2026-09-20T00:00:00Z",
 };
@@ -95,7 +77,7 @@ const GETAFE = {
   organization_id: 21,
   nombre: "Ayuntamiento de Getafe",
   organo_nombre: "Ayuntamiento de Getafe",
-  organo_norm: "ayuntamiento de getafe",
+  organo_norm: "c",
   organos: [{ id: 20, organo_nombre: "Ayuntamiento de Getafe", organo_norm: "c" }],
   created_at: "2026-09-20T00:00:00Z",
 };
@@ -118,39 +100,25 @@ const RESUMEN = {
 };
 
 beforeEach(() => {
+  vi.clearAllMocks();
   estado.cuentas = [MADRID, GETAFE];
-  estado.resumen = RESUMEN;
   estado.resumenError = false;
   estado.puedeEscribir = true;
-  estado.rol = "member";
 });
 
-afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
-});
-
-function fila(nombre: string): HTMLElement {
-  const enlace = screen.getByRole("link", { name: nombre });
-  const tr = enlace.closest("tr");
-  if (!tr) throw new Error(`sin fila para ${nombre}`);
-  return tr;
-}
+const fila = (nombre: string) => within(screen.getByRole("link", { name: nombre }).closest("tr")!);
 
 describe("CuentasPage", () => {
   it("cada fila enlaza a su ficha y trae las cifras del resumen", () => {
     render(<CuentasPage />);
 
     expect(screen.getByRole("link", { name: "Ayuntamiento de Madrid" })).toHaveAttribute("href", "/cuentas/1");
-    const madrid = within(fila("Ayuntamiento de Madrid"));
     // Una cuenta de varios órganos dice cuántos; su nota va debajo.
-    expect(madrid.getByText("2 órganos")).toBeInTheDocument();
-    expect(madrid.getByText("Renueva en marzo")).toBeInTheDocument();
-    expect(madrid.getByText("4")).toBeInTheDocument();
-    expect(madrid.getByText("3")).toBeInTheDocument();
-    expect(madrid.getByText("2")).toBeInTheDocument();
+    for (const texto of ["2 órganos", "Renueva en marzo", "4", "3", "2"]) {
+      expect(fila("Ayuntamiento de Madrid").getByText(texto)).toBeInTheDocument();
+    }
 
-    const getafe = within(fila("Ayuntamiento de Getafe"));
+    const getafe = fila("Ayuntamiento de Getafe");
     // Un órgano que se llama como la cuenta no se repite.
     expect(getafe.queryByText("Ayuntamiento de Getafe", { selector: "span" })).toBeNull();
     expect(getafe.getByText("Sin publicaciones")).toBeInTheDocument();
@@ -164,7 +132,7 @@ describe("CuentasPage", () => {
 
     render(<CuentasPage />);
 
-    const getafe = within(fila("Ayuntamiento de Getafe"));
+    const getafe = fila("Ayuntamiento de Getafe");
     expect(getafe.getAllByText("—")).toHaveLength(4);
     expect(getafe.queryByText("Sin publicaciones")).toBeNull();
     expect(screen.queryByText("Qué cuentan estas cifras")).toBeNull();
@@ -172,14 +140,10 @@ describe("CuentasPage", () => {
 
   it("un viewer no ve crear, editar ni dejar de seguir, y sabe por qué", () => {
     estado.puedeEscribir = false;
-    estado.rol = "viewer";
 
     render(<CuentasPage />);
 
-    expect(screen.queryByRole("button", { name: /Nueva cuenta/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Editar/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Dejar de seguir/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Etiquetas de/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Nueva cuenta|Editar|Dejar de seguir|Etiquetas de/ })).toBeNull();
     expect(screen.getByText(/Tu rol en esta organización es de solo lectura/)).toBeInTheDocument();
   });
 
@@ -198,10 +162,8 @@ describe("CuentasPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Dejar de seguir Ayuntamiento de Madrid" }));
 
-    expect(estado.dejar).toHaveBeenCalledTimes(1);
-    const [variables, opciones] = estado.dejar.mock.calls[0] as [{ id: number }, { onSuccess: () => void }];
-    expect(variables).toEqual({ id: 1 });
-    opciones.onSuccess();
+    expect(estado.dejar).toHaveBeenCalledExactlyOnceWith({ id: 1 }, expect.anything());
+    (estado.dejar.mock.calls[0][1] as { onSuccess: () => void }).onSuccess();
 
     expect(estado.toast).toHaveBeenCalledTimes(1);
     const [titulo, aviso] = estado.toast.mock.calls[0] as [string, { action: { label: string; onClick: () => void } }];
@@ -211,10 +173,7 @@ describe("CuentasPage", () => {
     aviso.action.onClick();
     expect(estado.recuperar).toHaveBeenCalledWith({
       nombre: "Ayuntamiento de Madrid",
-      organos: [
-        "Área de Gobierno de Economía del Ayuntamiento de Madrid",
-        "Organismo Autónomo Informática del Ayuntamiento de Madrid",
-      ],
+      organos: ORGANOS_DE_MADRID,
       nota: "Renueva en marzo",
       etiquetaIds: [],
     });

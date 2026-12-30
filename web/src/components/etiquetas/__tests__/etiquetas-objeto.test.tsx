@@ -1,13 +1,8 @@
-/**
- * F1.6 — el selector de etiquetas de un objeto: poner, quitar, crear y el tope
- * de treinta. Se mira lo que sale hacia la API, con la organización activa: sin
- * ella el backend resolvería la personal, donde el equipo no tiene ninguna.
- */
-import { QueryClientProvider } from "@tanstack/react-query";
+/** F1.6 — el selector de etiquetas de un objeto: lo que sale hacia la API, con la organización activa. */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
-import { crearQueryClientDePrueba } from "@/test/query-client";
+import { conProveedores } from "@/test/proveedores";
 
 const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
 vi.mock("@/lib/toast", () => ({ toast: { error: toastError } }));
@@ -46,11 +41,9 @@ function escrituras(fn: ReturnType<typeof stubApi>) {
 }
 
 function abrir(aplicadas: (typeof Q4)[] = []) {
-  render(
-    <QueryClientProvider client={crearQueryClientDePrueba()}>
-      <EtiquetasEditor objetoTipo="favorito" objetoId="LIC-1" aplicadas={aplicadas} descripcion="Soporte SAP" />
-    </QueryClientProvider>,
-  );
+  render(<EtiquetasEditor objetoTipo="favorito" objetoId="LIC-1" aplicadas={aplicadas} descripcion="Soporte SAP" />, {
+    wrapper: conProveedores(),
+  });
   fireEvent.click(screen.getByRole("button", { name: "Etiquetas de Soporte SAP" }));
 }
 
@@ -97,14 +90,13 @@ describe("EtiquetasEditor", () => {
     fireEvent.click(crear);
 
     await waitFor(() => expect(escrituras(fetch)).toHaveLength(2));
-    expect(escrituras(fetch)[0]).toEqual({
-      url: "/api/v1/etiquetas?organization_id=3",
-      cuerpo: { nombre: "Nueva", color: "#dc2626" },
-    });
-    expect(escrituras(fetch)[1]).toEqual({
-      url: "/api/v1/etiquetas/aplicar?organization_id=3",
-      cuerpo: { etiqueta_id: 9, objeto_tipo: "favorito", objeto_id: "LIC-1" },
-    });
+    expect(escrituras(fetch)).toEqual([
+      { url: "/api/v1/etiquetas?organization_id=3", cuerpo: { nombre: "Nueva", color: "#dc2626" } },
+      {
+        url: "/api/v1/etiquetas/aplicar?organization_id=3",
+        cuerpo: { etiqueta_id: 9, objeto_tipo: "favorito", objeto_id: "LIC-1" },
+      },
+    ]);
     expect(campo).toHaveValue("");
   });
 

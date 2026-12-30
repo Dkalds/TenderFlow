@@ -1,17 +1,10 @@
 /**
- * Overlays del dashboard bajo demanda (`overlays-dashboard.tsx`).
+ * Overlays del dashboard bajo demanda (`overlays-dashboard.tsx`): al entrar no
+ * se descarga ninguno, y cada disparador los abre a la primera.
  *
- * Se fija lo que justifica el módulo y lo que no podía romperse por el camino:
- * al entrar no se descarga ninguno de los cinco; ⌘K, «?», `?ver=` y los stores los
- * siguen abriendo a la primera, y la bandeja aparece y desaparece con su store.
- *
- * Cada overlay se dobla por un componente mínimo cuya factoría anota que se
- * descargó: la factoría corre la primera vez que algo importa el módulo. Cada
- * test monta módulos nuevos (`vi.resetModules`) y registra dobles nuevos
- * (`vi.doMock`): lo que se mide es qué se importa, y la caché de un test no
- * puede contaminar al siguiente. `resetModules` solo no basta, porque no
- * reinicia el registro de mocks: con `vi.mock` la factoría correría una sola
- * vez por fichero y el resultado dependería del orden de los tests.
+ * Cada overlay es un doble cuya factoría anota que se descargó. Va con
+ * `vi.resetModules` más `vi.doMock` en cada test: `resetModules` no reinicia el
+ * registro de mocks, y con `vi.mock` la factoría correría una vez por fichero.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -32,16 +25,12 @@ function doblarOverlays() {
   vi.doMock("@/components/keyboard-help", async () => {
     descargados.add("ayuda");
     const { useUiStore } = await import("@/lib/ui-store");
-    return {
-      KeyboardHelp: () => <p>ayuda {useUiStore((s) => s.shortcutsHelpOpen) ? "abierta" : "cerrada"}</p>,
-    };
+    return { KeyboardHelp: () => <p>ayuda {useUiStore((s) => s.shortcutsHelpOpen) ? "abierta" : "cerrada"}</p> };
   });
   vi.doMock("@/components/asistente/asistente-panel", async () => {
     descargados.add("asistente");
     const { useAsistente } = await import("@/lib/asistente-store");
-    return {
-      AsistentePanel: () => <p>asistente {useAsistente((s) => s.abierto) ? "abierto" : "cerrado"}</p>,
-    };
+    return { AsistentePanel: () => <p>asistente {useAsistente((s) => s.abierto) ? "abierto" : "cerrado"}</p> };
   });
   vi.doMock("@/components/pliego/comparacion-bandeja", () => {
     descargados.add("bandeja");
@@ -64,8 +53,7 @@ async function montar(searchParams = "") {
   const { useBandejaComparacion } = await import("@/hooks/use-comparacion");
   const { useAsistente } = await import("@/lib/asistente-store");
 
-  // La ficha no cuelga de `OverlaysDashboard` sino de la ranura `lateral` del
-  // marco (`app/(dashboard)/layout.tsx`): aquí se monta donde la monta el layout.
+  // La ficha cuelga de la ranura `lateral` del marco, no de `OverlaysDashboard`.
   function Dashboard() {
     useKeyboardShortcuts();
     return (
@@ -81,23 +69,27 @@ async function montar(searchParams = "") {
 
 const DESCARGA = { timeout: 15_000 };
 
+/** El overlay llega descargado y pintado. */
+async function esperarOverlay(clave: string, texto: string) {
+  expect(await screen.findByText(texto, {}, DESCARGA)).toBeInTheDocument();
+  expect(descargados.has(clave)).toBe(true);
+}
+
 beforeEach(() => {
   ociosas.length = 0;
-  // La precarga de la paleta espera a que el navegador esté ocioso: aquí lo
-  // decide el test.
+  // La precarga de la paleta espera a que el navegador esté ocioso: aquí lo decide el test.
   vi.stubGlobal("requestIdleCallback", (cb: () => void) => ociosas.push(cb));
   vi.stubGlobal("cancelIdleCallback", () => {});
 });
 
 afterEach(() => {
-  // Desmontar antes de devolver los globales: el efecto de la paleta cancela
-  // su espera ociosa con el `cancelIdleCallback` doblado, que jsdom no tiene.
+  // Desmontar antes de devolver los globales: el efecto de la paleta cancela su
+  // espera con el `cancelIdleCallback` doblado, que jsdom no tiene.
   cleanup();
   vi.unstubAllGlobals();
 });
 
-// Cada test importa módulos nuevos, y en una máquina cargada el primer import
-// (transformar el árbol) pasa de los 5 s por defecto.
+// El primer import de módulos nuevos pasa de los 5 s en una máquina cargada.
 describe("OverlaysDashboard", { timeout: 30_000 }, () => {
   it("al entrar no descarga ni pinta ninguno de los cinco", async () => {
     await montar();
@@ -106,17 +98,13 @@ describe("OverlaysDashboard", { timeout: 30_000 }, () => {
     expect(screen.queryByText(/paleta|ayuda|asistente|bandeja|ficha/)).toBeNull();
   });
 
-  it("⌘K abre la paleta a la primera: marco mínimo mientras llega, y la paleta después", async () => {
+  it("⌘K abre la paleta a la primera, con un marco mínimo mientras llega, y otra vez la cierra", async () => {
     const { useUiStore } = await montar();
 
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-
-    // Todavía sin el código de la paleta: el mismo marco, vacío.
     expect(screen.getByRole("dialog", { name: "Paleta de comandos" })).toHaveAttribute("aria-busy", "true");
-    expect(await screen.findByText("paleta de comandos", {}, DESCARGA)).toBeInTheDocument();
-    expect(descargados.has("paleta")).toBe(true);
+    await esperarOverlay("paleta", "paleta de comandos");
 
-    // ⌘K otra vez la cierra: la paleta se desmonta y se monta limpia en cada apertura.
     fireEvent.keyDown(window, { key: "k", metaKey: true });
     expect(useUiStore.getState().commandOpen).toBe(false);
     expect(screen.queryByText("paleta de comandos")).toBeNull();
@@ -130,8 +118,7 @@ describe("OverlaysDashboard", { timeout: 30_000 }, () => {
 
     expect(useUiStore.getState().commandOpen).toBe(false);
     expect(screen.queryByRole("dialog", { name: "Paleta de comandos" })).toBeNull();
-    // La descarga que empezó con ⌘K sigue en vuelo: que acabe aquí y no anote
-    // nada en el test siguiente.
+    // Que la descarga en vuelo acabe aquí y no anote nada en el test siguiente.
     await vi.dynamicImportSettled();
   });
 
@@ -150,8 +137,7 @@ describe("OverlaysDashboard", { timeout: 30_000 }, () => {
     await montar();
 
     fireEvent.keyDown(window, { key: "?" });
-    expect(await screen.findByText("ayuda abierta", {}, DESCARGA)).toBeInTheDocument();
-    expect(descargados.has("ayuda")).toBe(true);
+    await esperarOverlay("ayuda", "ayuda abierta");
 
     fireEvent.keyDown(window, { key: "?" });
     expect(screen.getByText("ayuda cerrada")).toBeInTheDocument();
@@ -161,8 +147,7 @@ describe("OverlaysDashboard", { timeout: 30_000 }, () => {
     const { useAsistente } = await montar();
 
     act(() => useAsistente.getState().abrir({ pregunta: "¿Qué vence esta semana?" }));
-    expect(await screen.findByText("asistente abierto", {}, DESCARGA)).toBeInTheDocument();
-    expect(descargados.has("asistente")).toBe(true);
+    await esperarOverlay("asistente", "asistente abierto");
 
     act(() => useAsistente.getState().setAbierto(false));
     expect(screen.getByText("asistente cerrado")).toBeInTheDocument();
@@ -170,13 +155,11 @@ describe("OverlaysDashboard", { timeout: 30_000 }, () => {
 
   it("la bandeja aparece con su primer expediente y se va al vaciarla", async () => {
     const { useBandejaComparacion } = await montar();
-    expect(descargados.has("bandeja")).toBe(false);
 
     act(() => {
       useBandejaComparacion.getState().alternar({ id: "EXP-1", titulo: "Mantenimiento SAP" });
     });
-    expect(await screen.findByText("bandeja de comparación", {}, DESCARGA)).toBeInTheDocument();
-    expect(descargados.has("bandeja")).toBe(true);
+    await esperarOverlay("bandeja", "bandeja de comparación");
 
     act(() => useBandejaComparacion.getState().vaciar());
     expect(screen.queryByText("bandeja de comparación")).toBeNull();
@@ -184,8 +167,6 @@ describe("OverlaysDashboard", { timeout: 30_000 }, () => {
 
   it("la ficha flotante se descarga cuando la URL trae `?ver=`", async () => {
     await montar("?ver=EXP-1");
-
-    expect(await screen.findByText("ficha flotante", {}, DESCARGA)).toBeInTheDocument();
-    expect(descargados.has("ficha")).toBe(true);
+    await esperarOverlay("ficha", "ficha flotante");
   });
 });

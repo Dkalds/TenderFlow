@@ -1,40 +1,28 @@
-/**
- * La ficha completa de /detalle: el marco (volver, anterior/siguiente, carga y
- * error) y lo que enseña sin pestañas.
- */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+/** La ficha completa de /detalle: el marco (volver, anterior/siguiente, carga y error) y lo que enseña sin pestañas. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
+import { conProveedores } from "@/test/proveedores";
 
 const { fetchWithAuth, apiMutate } = vi.hoisted(() => ({ fetchWithAuth: vi.fn(), apiMutate: vi.fn() }));
 
 vi.mock("@/lib/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api-client")>()),
   fetchWithAuth,
-  // La visita a la ficha (`POST /visita`) se queda pendiente: sin novedades no hay franja.
   apiMutate,
 }));
 vi.mock("@/components/ficha/ficha-oportunidad", () => ({
-  OportunidadBoton: () => <button type="button">Abrir oportunidad</button>,
-  DossierBoton: () => <button type="button">Dossier PDF</button>,
-  ExtraerPliegoBoton: () => <button type="button">Extraer pliego</button>,
+  OportunidadBoton: () => null,
+  DossierBoton: () => null,
+  ExtraerPliegoBoton: () => null,
 }));
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 7,
   organizacionResuelta: () => true,
 }));
-vi.mock("@/components/seguir-boton", () => ({
-  SeguirBoton: () => (
-    <button type="button" aria-pressed={false}>
-      Seguir
-    </button>
-  ),
-}));
+vi.mock("@/components/seguir-boton", () => ({ SeguirBoton: () => null }));
 
 import { DetalleFichaCompleta } from "../_components/detalle-ficha-completa";
-import type { PasosDeFicha } from "../_hooks/use-ficha-completa";
 import { ApiError } from "@/lib/api-client";
 
 const LICITACION: LicitacionDetail = {
@@ -59,69 +47,48 @@ const LICITACION: LicitacionDetail = {
   band: "Caliente",
 };
 
-const SIN_PASOS: PasosDeFicha = { posicion: null, anterior: null, siguiente: null };
+const pendiente = () => new Promise(() => {});
 
 function pintar(props: Partial<React.ComponentProps<typeof DetalleFichaCompleta>> = {}) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   const handlers = { onIr: vi.fn(), onVolver: vi.fn(), onReintentar: vi.fn() };
   render(
-    <QueryClientProvider client={qc}>
-      <TooltipProvider>
-        <DetalleFichaCompleta
-          idExterno="PLACSP-1"
-          licitacion={LICITACION}
-          error={null}
-          pasos={SIN_PASOS}
-          {...handlers}
-          {...props}
-        />
-      </TooltipProvider>
-    </QueryClientProvider>,
+    <DetalleFichaCompleta
+      idExterno="PLACSP-1"
+      licitacion={LICITACION}
+      error={null}
+      pasos={{ posicion: null, anterior: null, siguiente: null }}
+      {...handlers}
+      {...props}
+    />,
+    { wrapper: conProveedores() },
   );
   return handlers;
 }
 
 beforeEach(() => {
-  // Los bloques de la ficha se quedan cargando: aquí se mira el marco.
-  fetchWithAuth.mockImplementation(() => new Promise(() => {}));
-  apiMutate.mockImplementation(() => new Promise(() => {}));
-});
-
-afterEach(() => {
-  cleanup();
-  fetchWithAuth.mockReset();
+  // Los bloques de la ficha y la visita (`POST /visita`) se quedan cargando: aquí se mira el marco.
+  fetchWithAuth.mockReset().mockImplementation(pendiente);
+  apiMutate.mockImplementation(pendiente);
 });
 
 describe("DetalleFichaCompleta", () => {
-  it("enseña la cabecera, las cifras y el calendario sin pestañas", () => {
+  it("enseña la cabecera, las cifras, el calendario y las secciones con su índice, sin pestañas", () => {
     pintar();
-    const ficha = screen.getByRole("article", { name: /Mantenimiento de la plataforma/ });
-    expect(within(ficha).getByText("Dirección General de Sistemas")).toBeInTheDocument();
-    expect(within(ficha).getByText("Ofertas esperadas")).toBeInTheDocument();
-    const calendario = within(ficha).getByRole("list", { name: "Calendario del expediente" });
-    expect(within(calendario).getByText("Hoy")).toBeInTheDocument();
-    expect(within(calendario).getByText("Fin")).toBeInTheDocument();
-    expect(within(ficha).getByText("Comunidad autónoma")).toBeInTheDocument();
+    const ficha = within(screen.getByRole("article", { name: /Mantenimiento de la plataforma/ }));
+    expect(ficha.getByText("Dirección General de Sistemas")).toBeInTheDocument();
+    expect(ficha.getByText("Ofertas esperadas")).toBeInTheDocument();
+    expect(ficha.getByText("Comunidad autónoma")).toBeInTheDocument();
+    const calendario = within(ficha.getByRole("list", { name: "Calendario del expediente" }));
+    expect(calendario.getByText("Hoy")).toBeInTheDocument();
+    expect(calendario.getByText("Fin")).toBeInTheDocument();
     expect(screen.queryByRole("tablist", { name: "Secciones de la ficha" })).not.toBeInTheDocument();
-  });
 
-  it("ordena el resto en secciones, con un índice que salta a cada una", () => {
-    pintar();
-    const indice = screen.getByRole("navigation", { name: "Secciones de la ficha" });
-    expect(
-      within(indice)
-        .getAllByRole("link")
-        .map((enlace) => [enlace.textContent, enlace.getAttribute("href")]),
-    ).toEqual([
-      ["Expediente", "#ficha-expediente"],
-      ["Requisitos", "#ficha-requisitos"],
-      ["Pliegos", "#ficha-pliegos"],
-      ["Competencia", "#ficha-competencia"],
-      ["Historia", "#ficha-historia"],
-    ]);
-    for (const nombre of ["Expediente", "Requisitos", "Pliegos", "Competencia", "Historia"]) {
-      expect(screen.getByRole("region", { name: nombre })).toBeInTheDocument();
-    }
+    const secciones = ["Expediente", "Requisitos", "Pliegos", "Competencia", "Historia"];
+    const indice = within(screen.getByRole("navigation", { name: "Secciones de la ficha" }));
+    expect(indice.getAllByRole("link").map((enlace) => [enlace.textContent, enlace.getAttribute("href")])).toEqual(
+      secciones.map((nombre) => [nombre, `#ficha-${nombre.toLowerCase()}`]),
+    );
+    for (const name of secciones) expect(screen.getByRole("region", { name })).toBeInTheDocument();
     // Con la publicación oficial sin leer no se sabe si su aviso TED tiene lotes.
     expect(screen.queryByText("Un solo contrato, sin división en lotes.")).not.toBeInTheDocument();
   });
@@ -130,29 +97,22 @@ describe("DetalleFichaCompleta", () => {
     fetchWithAuth.mockImplementation((url: string) => {
       if (url.includes("/condiciones-oficiales")) return Promise.resolve({ licitacion_id: "PLACSP-1", ambitos: [] });
       if (url.includes("/ficha-pliego")) return Promise.reject(new ApiError(404, "sin ficha"));
-      return new Promise(() => {});
+      return pendiente();
     });
     pintar();
-    // Lista vacía de lotes = un solo contrato (C1.4), no «sin medir».
     expect(await screen.findByText("Un solo contrato, sin división en lotes.")).toBeInTheDocument();
   });
 
   it("pasa a la anterior o la siguiente de la página, y dice dónde está", () => {
-    const pasos: PasosDeFicha = {
-      posicion: { indice: 2, total: 25 },
-      anterior: { indice: 1, id: "A" },
-      siguiente: null,
-    };
-    const { onIr } = pintar({ pasos });
+    const anterior = { indice: 1, id: "A" };
+    const { onIr } = pintar({ pasos: { posicion: { indice: 2, total: 25 }, anterior, siguiente: null } });
     expect(screen.getByText("3 de 25 en esta página")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Licitación anterior" }));
-    expect(onIr).toHaveBeenCalledWith({ indice: 1, id: "A" });
-
     const siguiente = screen.getByRole("button", { name: "Licitación siguiente" });
     expect(siguiente).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(siguiente);
-    expect(onIr).toHaveBeenCalledOnce();
+    expect(onIr).toHaveBeenCalledExactlyOnceWith(anterior);
   });
 
   it("«Volver a la tabla» sale de la ficha", () => {

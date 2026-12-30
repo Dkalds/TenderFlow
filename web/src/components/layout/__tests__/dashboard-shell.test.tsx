@@ -1,67 +1,59 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 
-// DashboardShell monta `useKeyboardShortcuts` (router) y resuelve el título
-// accesible de la página a partir de la ruta (`usePathname`).
+const { ruta } = vi.hoisted(() => ({ ruta: { actual: "/radar" } }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
-  usePathname: () => "/radar",
+  usePathname: () => ruta.actual,
 }));
 
 import { DashboardShell } from "@/components/layout/dashboard-shell";
+import { LiveRegion } from "@/components/live-region";
 import { useDensity } from "@/lib/density";
 
 afterEach(() => {
-  useDensity.setState({ compact: false });
+  act(() => useDensity.setState({ compact: false }));
+  ruta.actual = "/radar";
 });
 
 describe("DashboardShell", () => {
-  it("exposes the main landmark as a focus target for the skip link", () => {
-    // Sin `tabIndex={-1}` el salto mueve el scroll pero no el foco en Safari,
-    // así que el teclado seguía atrapado en la barra de navegación.
-    const { container } = render(<DashboardShell>contenido</DashboardShell>);
-    const main = container.querySelector("main")!;
+  it("`main` es el destino del salto de contenido y la caja con scroll del marco", () => {
+    render(<DashboardShell>contenido</DashboardShell>);
+    const main = screen.getByRole("main");
 
     expect(main).toHaveAttribute("id", "main-content");
+    // Sin él el salto mueve el scroll pero no el foco en Safari.
     expect(main).toHaveAttribute("tabindex", "-1");
-  });
-
-  it("declares the density so the stylesheet can act on the primitives", () => {
-    // Regresión: el toggle aplicaba `[&_.container]:px-2` y la clase
-    // `.container` no se usa en ningún componente del proyecto, así que el
-    // control existía y no cambiaba nada.
-    const { container, rerender } = render(<DashboardShell>contenido</DashboardShell>);
-    expect(container.querySelector("main")).toHaveAttribute("data-density", "normal");
-
-    useDensity.setState({ compact: true });
-    rerender(<DashboardShell>contenido</DashboardShell>);
-
-    expect(container.querySelector("main")).toHaveAttribute("data-density", "compact");
-  });
-
-  it("es la caja con scroll del marco: se queda con lo que deja el cromo", () => {
-    // El marco mide la pantalla y `main` ocupa el resto de su columna, así que
-    // las pantallas miden `h-full` y una página larga se desplaza aquí dentro,
-    // no en el documento. `relative` para que un absoluto sin ancestro
-    // posicionado (un `sr-only`) no cuelgue del viewport y lo alargue.
-    const { container } = render(<DashboardShell>contenido</DashboardShell>);
-
-    expect(container.querySelector("main")).toHaveClass("relative", "min-h-0", "flex-1", "overflow-auto");
-  });
-
-  it("abre el contenedor con scroll con el centinela del borde", () => {
-    // El cromo de arriba decide si dibuja separador mirando este centinela, y
-    // sólo mide lo que debe si es el primer hijo del elemento que scrollea.
-    const { container } = render(<DashboardShell>contenido</DashboardShell>);
-    const main = container.querySelector("main")!;
-
+    // `relative`: un `sr-only` sin ancestro posicionado colgaría del viewport y alargaría el documento.
+    expect(main).toHaveClass("relative", "min-h-0", "flex-1", "overflow-auto");
+    // El borde de scroll solo mide lo que debe si el centinela es el primer hijo de quien scrollea.
     expect(main.firstElementChild).toHaveAttribute("data-scroll-edge-sentinel");
   });
 
-  it("no longer relies on the unused .container selector", () => {
-    useDensity.setState({ compact: true });
-    const { container } = render(<DashboardShell>contenido</DashboardShell>);
+  it("declara la densidad para que la hoja de estilos actúe sobre las primitivas", () => {
+    render(<DashboardShell>contenido</DashboardShell>);
+    expect(screen.getByRole("main")).toHaveAttribute("data-density", "normal");
 
-    expect(container.querySelector("main")!.className).not.toContain("container");
+    act(() => useDensity.setState({ compact: true }));
+    expect(screen.getByRole("main")).toHaveAttribute("data-density", "compact");
+  });
+
+  it("al cambiar de pantalla anuncia el espacio nuevo y lleva el foco al contenido; al entrar o repintar, no", () => {
+    const pantalla = (contenido: string) => (
+      <>
+        <DashboardShell>{contenido}</DashboardShell>
+        <LiveRegion />
+      </>
+    );
+    const { container, rerender } = render(pantalla("uno"));
+    const anuncio = container.querySelector("[aria-live]");
+    expect(anuncio).toHaveTextContent(/^$/);
+    rerender(pantalla("dos"));
+    expect(anuncio).toHaveTextContent(/^$/);
+
+    ruta.actual = "/mercado";
+    rerender(pantalla("tres"));
+    expect(anuncio).toHaveTextContent(/^Mercado$/);
+    expect(screen.getByRole("main")).toHaveFocus();
   });
 });

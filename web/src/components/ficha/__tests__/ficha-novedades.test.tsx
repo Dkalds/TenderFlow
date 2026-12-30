@@ -11,42 +11,28 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
 import { FichaNovedades } from "@/components/ficha/ficha-novedades";
 
 afterEach(() => {
-  cleanup();
   apiMutate.mockReset();
   sessionStorage.clear();
+});
+
+const cambio = (subtipo: string, titulo: string) => ({
+  subtipo,
+  titulo,
+  detalle: "Detalle del cambio.",
+  licitacion_id: "EXP-1",
+  cuando: "2026-11-01T08:00:00+00:00",
 });
 
 const CON_CAMBIOS = {
   licitacion_id: "EXP-1",
   desde: "2026-10-30T09:00:00+00:00",
-  items: [
-    {
-      subtipo: "documento_nuevo",
-      titulo: "Documento nuevo",
-      detalle: "Pliego técnico.",
-      licitacion_id: "EXP-1",
-      cuando: "2026-11-01T08:00:00+00:00",
-    },
-  ],
+  items: [cambio("documento_nuevo", "Documento nuevo"), cambio("plazo_ampliado", "Plazo ampliado")],
   visto_en: "2026-11-02T10:00:00+00:00",
 };
 
 describe("FichaNovedades", () => {
-  it("registra la visita una sola vez, también con el doble efecto de StrictMode", async () => {
-    apiMutate.mockResolvedValue({
-      licitacion_id: "EXP-1",
-      desde: "2026-10-30T09:00:00+00:00",
-      items: [
-        {
-          subtipo: "plazo_ampliado",
-          titulo: "Plazo ampliado",
-          detalle: "Del 10 al 20 de noviembre.",
-          licitacion_id: "EXP-1",
-          cuando: "2026-11-01T08:00:00+00:00",
-        },
-      ],
-      visto_en: "2026-11-02T10:00:00+00:00",
-    });
+  it("registra la visita una vez, también con el doble efecto de StrictMode, y cada cambio lleva a su sección", async () => {
+    apiMutate.mockResolvedValue(CON_CAMBIOS);
     render(
       <React.StrictMode>
         <FichaNovedades licitacionId="EXP-1" />
@@ -55,28 +41,17 @@ describe("FichaNovedades", () => {
 
     expect(await screen.findByRole("region", { name: /Ha cambiado desde tu última visita/ })).toBeInTheDocument();
     expect(screen.getByText("Plazo ampliado")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Documento nuevo" })).toHaveAttribute("href", "#ficha-cambios");
     expect(apiMutate).toHaveBeenCalledTimes(1);
     expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/licitaciones/EXP-1/visita");
   });
 
   it("la primera visita no pinta franja: no hay con qué comparar", async () => {
-    apiMutate.mockResolvedValue({
-      licitacion_id: "EXP-1",
-      desde: null,
-      items: [],
-      visto_en: "2026-11-02T10:00:00+00:00",
-    });
+    apiMutate.mockResolvedValue({ ...CON_CAMBIOS, desde: null, items: [] });
     render(<FichaNovedades licitacionId="EXP-1" />);
 
     await vi.waitFor(() => expect(apiMutate).toHaveBeenCalled());
     expect(screen.queryByRole("region")).toBeNull();
-  });
-
-  it("cada cambio lleva a la sección de la ficha donde se ve", async () => {
-    apiMutate.mockResolvedValue(CON_CAMBIOS);
-    render(<FichaNovedades licitacionId="EXP-1" />);
-
-    expect(await screen.findByRole("link", { name: "Documento nuevo" })).toHaveAttribute("href", "#ficha-cambios");
   });
 
   it("recargar no borra lo que cambió: la franja dura lo que la pestaña", async () => {

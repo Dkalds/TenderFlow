@@ -1,21 +1,19 @@
-import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-const { push, mutateAsync, usePursuitsMock, setActiveOrganizationId, fichaMock, extraccionMock } = vi.hoisted(() => ({
+const { push, mutateAsync, usePursuitsMock, setActiveOrganizationId, pliego } = vi.hoisted(() => ({
   push: vi.fn(),
   mutateAsync: vi.fn(),
   usePursuitsMock: vi.fn(),
   setActiveOrganizationId: vi.fn(),
-  fichaMock: vi.fn(),
-  extraccionMock: vi.fn(),
+  pliego: { ficha: undefined as unknown, running: false, start: vi.fn().mockResolvedValue({ running: true }) },
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("@/hooks/use-tender-fact-sheet", () => ({
-  useTenderFactSheet: () => fichaMock(),
-  useTenderFactSheetExtraction: () => extraccionMock(),
+  useTenderFactSheet: () => ({ data: pliego.ficha, isLoading: false }),
+  useTenderFactSheetExtraction: () => ({ start: pliego.start, isStarting: false, running: pliego.running }),
 }));
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 7,
@@ -30,10 +28,7 @@ vi.mock("@/hooks/use-pursuits", () => ({
 import { ExtraerPliegoBoton, OportunidadBoton } from "@/components/ficha/ficha-oportunidad";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
-afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
-});
+afterEach(() => vi.clearAllMocks());
 
 describe("OportunidadBoton", () => {
   it("si el expediente ya tiene oportunidad, lleva a ella", () => {
@@ -58,32 +53,28 @@ describe("OportunidadBoton", () => {
 });
 
 describe("ExtraerPliegoBoton", () => {
-  const conTooltips = (ui: React.ReactElement) => render(<TooltipProvider>{ui}</TooltipProvider>);
+  const montar = (ficha: unknown, running = false) => {
+    Object.assign(pliego, { ficha, running });
+    render(
+      <TooltipProvider>
+        <ExtraerPliegoBoton licitacionId="EXP-1" />
+      </TooltipProvider>,
+    );
+  };
 
   it("sin ficha del pliego, la lanza desde la cabecera", async () => {
-    const start = vi.fn().mockResolvedValue({ running: true });
-    fichaMock.mockReturnValue({ data: undefined, isLoading: false });
-    extraccionMock.mockReturnValue({ start, isStarting: false, running: false });
-    conTooltips(<ExtraerPliegoBoton licitacionId="EXP-1" />);
-
+    montar(undefined);
     fireEvent.click(screen.getByRole("button", { name: "Extraer pliego" }));
-
-    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(pliego.start).toHaveBeenCalledTimes(1));
   });
 
   it("mientras extrae, dice que está en ello y no se puede repetir", () => {
-    fichaMock.mockReturnValue({ data: undefined, isLoading: false });
-    extraccionMock.mockReturnValue({ start: vi.fn(), isStarting: false, running: true });
-    conTooltips(<ExtraerPliegoBoton licitacionId="EXP-1" />);
-
+    montar(undefined, true);
     expect(screen.getByRole("button", { name: "Extrayendo pliego…" })).toBeDisabled();
   });
 
   it("con la ficha ya extraída no ofrece extraerla otra vez", () => {
-    fichaMock.mockReturnValue({ data: { status: "extracted", facts: {} }, isLoading: false });
-    extraccionMock.mockReturnValue({ start: vi.fn(), isStarting: false, running: false });
-    conTooltips(<ExtraerPliegoBoton licitacionId="EXP-1" />);
-
+    montar({ status: "extracted", facts: {} });
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });

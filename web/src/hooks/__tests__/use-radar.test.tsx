@@ -1,7 +1,5 @@
-import * as React from "react";
-import { describe, expect, it, vi, afterEach } from "vitest";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   useDismissRadarTender,
   useRadar,
@@ -10,399 +8,149 @@ import {
   useRadarFollowedTenders,
   useRestoreRadarTender,
 } from "@/hooks/use-radar";
-import { callMethod, callUrl, jsonResponse } from "./fetch-call";
 import { registrarEvento } from "@/lib/analytics";
+import { cuerpos, elegirOrganizacion, limpiar, montar, org, pedidas, servir, SIN_RESPUESTA } from "./entorno";
+import { callUrl } from "./fetch-call";
 
-// La organización activa se puede cambiar a mitad de test (ver «datos previos»).
-const { organizacionRef } = vi.hoisted(() => ({
-  organizacionRef: { current: 7 as number | null | undefined },
-}));
-
-// La telemetría se dobla entera: aquí se fija *qué* evento sale del triaje, no
-// que la librería de Vercel funcione.
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn() }));
-vi.mock("@/hooks/use-organization", () => ({
-  // Réplica de la real: `undefined` es «todavía no se sabe»; `null`, «no hay
-  // ninguna», que sí es una respuesta y deja pasar la consulta.
-  organizacionResuelta: (id: unknown) => id !== undefined,
-  useActiveOrganizationId: () => organizacionRef.current,
-}));
 
-/**
- * El Radar consume `GET /analytics/scoring?limit=24` como fuente única: es el
- * top-24 por potencial comercial de todo el corpus abierto. Antes pedía el
- * listado por fecha y le alineaba el score por id, así que mostraba "las 24
- * abiertas más recientes reordenadas" mientras la UI prometía priorización de
- * mercado — el orden era lo fabricado, no el número.
- */
-const scored = (id: string, score: number, tecnologia = "SAP") => ({
-  id_externo: id,
-  titulo: `Licitación ${id}`,
-  organo_contratacion: "Ayuntamiento",
-  importe: 120000,
-  fecha_limite: "2026-12-01T00:00:00Z",
-  fecha_publicacion: "2026-07-01T00:00:00Z",
-  ccaa: "MAD",
-  cpv: "72000000",
-  tecnologia,
-  ml_tech_principal: null,
+const scored = (id_externo: string, score = 60) => ({
+  id_externo,
   score,
-  band: score >= 75 ? "Caliente" : "Tibia",
-  risk_flags: [],
-  desglose: {},
+  titulo: `Licitación ${id_externo}`,
+  fecha_limite: "2026-12-01T00:00:00Z",
+  tecnologia: "Salesforce",
 });
 
-function wrapper({ children }: { children: React.ReactNode }) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-}
+const servirApi = (responder: Parameters<typeof servir>[0]) => servir(responder, [org(7), org(8)]);
 
-function stubApi(options: { opportunities?: ReturnType<typeof scored>[]; dismissals?: string[] }) {
-  const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
-    const body = callUrl(call).includes("/radar/dismissals")
-      ? { ids: options.dismissals ?? [] }
-      : { opportunities: options.opportunities ?? [] };
-    return Promise.resolve(jsonResponse(body));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
-}
-
-/** URLs pedidas, en el orden en que se pidieron. */
-function urls(fetchMock: ReturnType<typeof stubApi>): string[] {
-  return fetchMock.mock.calls.map((call) => callUrl(call));
-}
-
-function scoringUrl(fetchMock: ReturnType<typeof stubApi>): string | undefined {
-  return urls(fetchMock).find((url) => url.includes("/analytics/scoring"));
-}
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.mocked(registrarEvento).mockClear();
-  organizacionRef.current = 7;
-});
+beforeEach(() => elegirOrganizacion(7));
+afterEach(limpiar);
 
 describe("useRadar", () => {
-  it("consume el ranking de mercado, no el listado por fecha", async () => {
-    const fetchMock = stubApi({ opportunities: [scored("A", 87)] });
+  it.each([
+    ["sin tecnología", null, ""],
+    // Filtrar en cliente el top-24 ya cortado dejaba vacía la bandeja de una tecnología con licitaciones vivas.
+    ["con tecnología la manda al backend", "Salesforce", "&tecnologia=Salesforce"],
+  ])("%s pide el top-24 de mercado sin lo descartado y respeta su orden y sus campos", async (_caso, tec, query) => {
+    const opportunities = [scored("PRIMERA", 20), scored("SEGUNDA", 91)];
+    const fetchMock = servirApi(() => ({ opportunities }));
 
-    const { result } = renderHook(() => useRadar(), { wrapper });
-    await waitFor(() => expect(result.current.data).toBeDefined());
+    const { result } = montar(() => useRadar(tec));
+    await waitFor(() => expect(result.current.data?.items).toEqual(opportunities));
 
-    const calls = urls(fetchMock);
-    expect(calls.some((url) => url.includes("/api/v1/analytics/scoring"))).toBe(true);
-    expect(calls.some((url) => url.includes("/api/v1/licitaciones"))).toBe(false);
+    expect(pedidas(fetchMock).filter((p) => !p.includes("/organizations"))).toEqual([
+      `GET /api/v1/analytics/scoring?limit=24&exclude_dismissed=true${query}&organization_id=7`,
+    ]);
   });
 
-  it("pide exactamente las 24 filas que la página promete", async () => {
-    const fetchMock = stubApi({ opportunities: [scored("A", 50)] });
+  it("aborta la petición si nadie la espera ya", async () => {
+    const fetchMock = servirApi(() => SIN_RESPUESTA);
+    const ranking = () => fetchMock.mock.calls.find((call) => callUrl(call).includes("/scoring"))?.[0] as Request;
 
-    const { result } = renderHook(() => useRadar(), { wrapper });
-    await waitFor(() => expect(result.current.data).toBeDefined());
-
-    expect(scoringUrl(fetchMock)).toContain("limit=24");
-    expect(scoringUrl(fetchMock)).toContain("organization_id=7");
-  });
-
-  it("pide el ranking sin las señales que el usuario descartó", async () => {
-    // Excluirlas en cliente sobre el top-24 ya cortado dejaba la bandeja vacía
-    // a quien triaba las 24: las descartadas seguían ocupando su plaza en el
-    // corte y no entraba nada detrás. El backend las quita antes de ordenar.
-    const fetchMock = stubApi({ opportunities: [scored("A", 50)] });
-
-    const { result } = renderHook(() => useRadar(), { wrapper });
-    await waitFor(() => expect(result.current.data).toBeDefined());
-
-    expect(scoringUrl(fetchMock)).toContain("exclude_dismissed=true");
-  });
-
-  it("respeta el orden que devuelve el backend sin reordenar en cliente", async () => {
-    // La puntuación y el orden se calculan en servidor (ADR-014): aquí no se
-    // deriva ninguna dimensión.
-    stubApi({ opportunities: [scored("PRIMERA", 91), scored("SEGUNDA", 20)] });
-
-    const { result } = renderHook(() => useRadar(), { wrapper });
-    await waitFor(() => expect(result.current.data).toBeDefined());
-
-    expect(result.current.data!.items.map((item) => item.id_externo)).toEqual(["PRIMERA", "SEGUNDA"]);
-  });
-
-  it("trae el plazo y la tecnología que la tarjeta pinta", async () => {
-    // Sin estos dos campos en `ScoredOpportunity` el Radar no podía usar este
-    // endpoint como fuente: era el bloqueo que dejaba la lista a medias.
-    stubApi({ opportunities: [scored("A", 60, "Salesforce")] });
-
-    const { result } = renderHook(() => useRadar(), { wrapper });
-    await waitFor(() => expect(result.current.data).toBeDefined());
-
-    expect(result.current.data!.items[0].fecha_limite).toBe("2026-12-01T00:00:00Z");
-    expect(result.current.data!.items[0].tecnologia).toBe("Salesforce");
-  });
-
-  it("manda la tecnología al backend en vez de filtrar el top-24 recibido", async () => {
-    // Filtrando en cliente, el top-24 se calcula sobre el corpus entero y luego
-    // se recorta: con 13 licitaciones SAP vivas entre 1.643, la bandeja de SAP
-    // salía vacía aunque esas 13 existieran. El filtro tiene que acotar el
-    // universo antes de ordenar y cortar (ADR-014, invariante 1).
-    const fetchMock = stubApi({ opportunities: [scored("SF", 70, "Salesforce")] });
-
-    const { result } = renderHook(() => useRadar("Salesforce"), { wrapper });
-    await waitFor(() => expect(result.current.data).toBeDefined());
-
-    expect(scoringUrl(fetchMock)).toContain("tecnologia=Salesforce");
-    expect(result.current.data!.items.map((item) => item.id_externo)).toEqual(["SF"]);
-  });
-
-  it("sin tecnología seleccionada no manda el parámetro", async () => {
-    const fetchMock = stubApi({ opportunities: [scored("A", 50)] });
-
-    const { result } = renderHook(() => useRadar(), { wrapper });
-    await waitFor(() => expect(result.current.data).toBeDefined());
-
-    expect(scoringUrl(fetchMock)).not.toContain("tecnologia=");
-  });
-
-  it("pasa el signal: la petición se aborta si nadie la espera ya", async () => {
-    // Un ranking sobre todo el corpus abierto que ya no se va a pintar no debe
-    // seguir ocupando la API.
-    const pedidas: Request[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockImplementation((request: Request) => {
-        pedidas.push(request);
-        return new Promise(() => {});
-      }),
-    );
-
-    const { unmount } = renderHook(() => useRadar(), { wrapper });
-    await waitFor(() => expect(pedidas).toHaveLength(1));
-    expect(pedidas[0].signal.aborted).toBe(false);
+    const { unmount } = montar(() => useRadar());
+    await waitFor(() => expect(ranking()).toBeDefined());
+    expect(ranking().signal.aborted).toBe(false);
 
     unmount();
-    await waitFor(() => expect(pedidas[0].signal.aborted).toBe(true));
+    await waitFor(() => expect(ranking().signal.aborted).toBe(true));
   });
 });
 
-describe("useRadar — datos previos al cambiar un filtro", () => {
-  /**
-   * Un solo `QueryClient` para todo el test: el `wrapper` de arriba crea uno
-   * por render, y con `rerender` cada render empezaría con la caché vacía.
-   */
-  function wrapperEstable() {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return function ConClienteEstable({ children }: { children: React.ReactNode }) {
-      return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-    };
-  }
-
-  /** Ranking por tecnología; la de `pendiente` no contesta hasta que se libere. */
-  function stubPorTecnologia(pendiente: string) {
-    let liberar: () => void = () => {};
-    const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
-      const url = callUrl(call);
-      const respuesta = () =>
-        jsonResponse({ opportunities: [scored(url.includes("tecnologia=") ? "FILTRADA" : "GLOBAL", 60)] });
-      if (url.includes(`tecnologia=${pendiente}`)) {
-        return new Promise((resolve) => {
-          liberar = () => resolve(respuesta());
-        });
-      }
-      return Promise.resolve(respuesta());
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    return { liberar: () => liberar() };
+describe("datos previos mientras llega la respuesta nueva", () => {
+  /** La API contesta a la primera consulta; tras `callar()`, las siguientes quedan pendientes. */
+  function servirUnaVez() {
+    let contesta = true;
+    servirApi(() => (contesta ? { opportunities: [scored("GLOBAL")] } : SIN_RESPUESTA));
+    return { callar: () => void (contesta = false) };
   }
 
   it("cambiar la tecnología conserva el ranking anterior en vez de volver al esqueleto", async () => {
-    const api = stubPorTecnologia("SAP");
-    const { result, rerender } = renderHook(({ tecnologia }) => useRadar(tecnologia), {
-      wrapper: wrapperEstable(),
-      initialProps: { tecnologia: null as string | null },
-    });
-    await waitFor(() => expect(result.current.data?.items[0].id_externo).toBe("GLOBAL"));
-
-    rerender({ tecnologia: "SAP" });
-    // Mientras llega el nuevo, la bandeja sigue con el anterior: sin esqueleto.
-    expect(result.current.isLoading).toBe(false);
-    expect(result.current.data?.items[0].id_externo).toBe("GLOBAL");
-
-    api.liberar();
-    await waitFor(() => expect(result.current.data?.items[0].id_externo).toBe("FILTRADA"));
-  });
-
-  it("no conserva el ranking de otra organización", async () => {
-    // El de otro equipo no es «el dato de antes»: pintarlo bajo éste mentiría.
-    stubPorTecnologia("ninguna");
-    const { result, rerender } = renderHook(() => useRadar(), { wrapper: wrapperEstable() });
-    await waitFor(() => expect(result.current.data).toBeDefined());
-
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockImplementation(() => new Promise(() => {})),
+    let liberar = () => {};
+    servirApi((url) =>
+      url.includes("tecnologia=")
+        ? new Promise((resolve) => (liberar = () => resolve({ opportunities: [scored("FILTRADA")] })))
+        : { opportunities: [scored("GLOBAL")] },
     );
-    organizacionRef.current = 8;
-    rerender();
+    const { result, rerender } = montar(useRadar, { initialProps: null as string | null });
+    const primera = () => result.current.data?.items[0].id_externo;
+    await waitFor(() => expect(primera()).toBe("GLOBAL"));
 
-    expect(result.current.isLoading).toBe(true);
-    expect(result.current.data).toBeUndefined();
+    rerender("SAP");
+    expect(result.current.isLoading).toBe(false);
+    expect(primera()).toBe("GLOBAL");
+
+    await act(async () => liberar());
+    await waitFor(() => expect(primera()).toBe("FILTRADA"));
   });
 
-  it("seguir otra licitación conserva el segmento de seguidas en vez de volver al esqueleto", async () => {
-    // Seguir cambia los ids y con ellos la clave; la organización va en la
-    // posición 2 de `radarKeys.porIds`. Comparando otra posición nunca
-    // coincidía y el segmento parpadeaba a esqueleto en cada gesto.
-    stubPorTecnologia("ninguna");
-    const { result, rerender } = renderHook(({ ids }) => useRadarFollowedTenders(ids, true), {
-      wrapper: wrapperEstable(),
-      initialProps: { ids: ["GLOBAL"] },
-    });
+  it.each([
+    ["seguir otra licitación conserva las seguidas", useRadarFollowedTenders, ["GLOBAL"], ["GLOBAL", "B"], ["GLOBAL"]],
+    ["restaurar una descartada la quita en el acto", useRadarDismissedTenders, ["GLOBAL", "B"], ["B"], []],
+    // Con la lista vacía la consulta no se lanza: el dato previo quedaría pintado para siempre.
+    ["restaurar la última descartada vacía el segmento", useRadarDismissedTenders, ["GLOBAL"], [], []],
+  ])("%s, sin pasar por el esqueleto", async (_caso, useSegmento, antes, despues, visibles) => {
+    const api = servirUnaVez();
+    const { result, rerender } = montar((ids: string[]) => useSegmento(ids, true), { initialProps: antes });
     await waitFor(() => expect(result.current.items).toHaveLength(1));
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockImplementation(() => new Promise(() => {})),
-    );
-    rerender({ ids: ["GLOBAL", "B"] });
+    api.callar();
+    rerender(despues);
 
     expect(result.current.isLoading).toBe(false);
-    expect(result.current.items).toHaveLength(1);
+    expect(result.current.items.map((item) => item.id_externo)).toEqual(visibles);
   });
 
-  it("restaurar una descartada la quita del segmento sin esperar a la nueva respuesta", async () => {
-    // El dato previo se conserva, pero sin la que ya no está en la lista.
-    stubPorTecnologia("ninguna");
-    const { result, rerender } = renderHook(({ ids }) => useRadarDismissedTenders(ids, true), {
-      wrapper: wrapperEstable(),
-      initialProps: { ids: ["GLOBAL", "B"] },
-    });
-    await waitFor(() => expect(result.current.items).toHaveLength(1));
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockImplementation(() => new Promise(() => {})),
-    );
-    rerender({ ids: ["B"] });
+  it("no conserva lo de otra organización, ni el ranking ni las seguidas", async () => {
+    const api = servirUnaVez();
+    const { result } = montar(() => ({ ranking: useRadar(), seguidas: useRadarFollowedTenders(["GLOBAL"], true) }));
+    await waitFor(() => expect(result.current.ranking.data?.items).toHaveLength(1));
+    await waitFor(() => expect(result.current.seguidas.items).toHaveLength(1));
 
-    expect(result.current.isLoading).toBe(false);
-    expect(result.current.items).toEqual([]);
-  });
+    api.callar();
+    act(() => elegirOrganizacion(8));
 
-  it("restaurar la última descartada vacía el segmento", async () => {
-    // Con la lista vacía la consulta no se lanza: el dato previo quedaría
-    // pintado para siempre con el contador a 0.
-    stubPorTecnologia("ninguna");
-    const { result, rerender } = renderHook(({ ids }) => useRadarDismissedTenders(ids, true), {
-      wrapper: wrapperEstable(),
-      initialProps: { ids: ["GLOBAL"] },
-    });
-    await waitFor(() => expect(result.current.items).toHaveLength(1));
-
-    rerender({ ids: [] });
-
-    expect(result.current.isLoading).toBe(false);
-    expect(result.current.items).toEqual([]);
-  });
-
-  it("no conserva las seguidas de otra organización", async () => {
-    stubPorTecnologia("ninguna");
-    const { result, rerender } = renderHook(() => useRadarFollowedTenders(["GLOBAL"], true), {
-      wrapper: wrapperEstable(),
-    });
-    await waitFor(() => expect(result.current.items).toHaveLength(1));
-
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockImplementation(() => new Promise(() => {})),
-    );
-    organizacionRef.current = 8;
-    rerender();
-
-    expect(result.current.isLoading).toBe(true);
-    expect(result.current.items).toEqual([]);
+    expect(result.current.ranking).toMatchObject({ isLoading: true, data: undefined });
+    expect(result.current.seguidas).toMatchObject({ isLoading: true, items: [] });
   });
 });
 
 describe("descarte server-side", () => {
-  it("lee los descartes persistidos del usuario", async () => {
-    // Antes vivían en `React.useState`: el usuario triaba 24 señales,
-    // recargaba y volvían las 24.
-    stubApi({ dismissals: ["YA-DESCARTADA"] });
+  it("lee los descartes persistidos, y descartar manda el score y la banda y mide tras la respuesta", async () => {
+    const fetchMock = servirApi(() => ({ ids: ["YA-DESCARTADA"] }));
+    const { result } = montar(() => ({ lista: useRadarDismissals(), dismiss: useDismissRadarTender() }));
+    await waitFor(() => expect(result.current.lista.data).toEqual(["YA-DESCARTADA"]));
 
-    const { result } = renderHook(() => useRadarDismissals(), { wrapper });
-    await waitFor(() => expect(result.current.data).toEqual(["YA-DESCARTADA"]));
-  });
+    await act(() => result.current.dismiss.mutateAsync({ idExterno: "NUEVA", score: 82, banda: "Caliente" }));
 
-  it("descartar hace POST y refleja la señal al momento", async () => {
-    const fetchMock = stubApi({ dismissals: [] });
-
-    const { result } = renderHook(() => ({ list: useRadarDismissals(), dismiss: useDismissRadarTender() }), {
-      wrapper,
-    });
-    await waitFor(() => expect(result.current.list.data).toEqual([]));
-
-    await act(async () => {
-      await result.current.dismiss.mutateAsync({
-        idExterno: "NUEVA",
-        score: 82,
-        banda: "Caliente",
-      });
-    });
-
-    const posted = fetchMock.mock.calls.find(
-      (call) => callUrl(call).includes("/radar/dismissals") && callMethod(call) === "POST",
-    );
-    expect(posted).toBeDefined();
-    // El score y la banda viajan con el descarte porque no se pueden
-    // reconstruir después: sin ellos es imposible saber si el Radar prioriza
-    // bien, que es la promesa que vende el producto (revisión v93).
-    expect(JSON.parse(String(posted?.[1]?.body))).toMatchObject({
-      id_externo: "NUEVA",
-      organization_id: 7,
-      score: 82,
-      banda: "Caliente",
-    });
-    // El evento sale del descarte confirmado por el servidor y no lleva el id
-    // de la señal: la pregunta es si el Radar se usa para decidir, no sobre qué.
+    expect(pedidas(fetchMock, "POST")).toEqual(["POST /api/v1/radar/dismissals"]);
+    // El score y la banda no se pueden reconstruir después: sin ellos no se sabe si el Radar prioriza bien.
+    expect(cuerpos(fetchMock, "POST")).toMatchObject([
+      { id_externo: "NUEVA", organization_id: 7, score: 82, banda: "Caliente" },
+    ]);
     expect(registrarEvento).toHaveBeenCalledWith("radar_triaje", { accion: "descartar" });
   });
 
   it("el triaje dice si se leyó la explicación del score, sin mandarlo al servidor", async () => {
-    const fetchMock = stubApi({ dismissals: [] });
-    const { result } = renderHook(() => useDismissRadarTender(), { wrapper });
+    const fetchMock = servirApi(() => ({ ids: [] }));
+    const { result } = montar(() => useDismissRadarTender());
 
-    await act(async () => {
-      await result.current.mutateAsync({
-        idExterno: "LEIDA",
-        score: 70,
-        banda: "Atractiva",
-        accion: "silenciar",
-        dias: 30,
-        explicacionAbierta: true,
-      });
-    });
-
-    const posted = fetchMock.mock.calls.find(
-      (call) => callUrl(call).includes("/radar/dismissals") && callMethod(call) === "POST",
+    await act(() =>
+      result.current.mutateAsync({ idExterno: "LEIDA", accion: "silenciar", dias: 30, explicacionAbierta: true }),
     );
-    expect(JSON.parse(String(posted?.[1]?.body))).not.toHaveProperty("explicacionAbierta");
-    expect(registrarEvento).toHaveBeenCalledWith("radar_triaje", {
-      accion: "silenciar",
-      explicacion_abierta: "si",
-    });
+
+    expect(cuerpos(fetchMock, "POST")).toHaveLength(1);
+    expect(cuerpos(fetchMock, "POST")[0]).not.toHaveProperty("explicacionAbierta");
+    expect(registrarEvento).toHaveBeenCalledWith("radar_triaje", { accion: "silenciar", explicacion_abierta: "si" });
   });
 
   it("deshacer hace DELETE sobre el id descartado", async () => {
-    const fetchMock = stubApi({ dismissals: ["DESCARTADA"] });
+    const fetchMock = servirApi(() => ({ ids: [] }));
+    const { result } = montar(() => useRestoreRadarTender());
 
-    const { result } = renderHook(() => useRestoreRadarTender(), { wrapper });
+    await act(() => result.current.mutateAsync("DESCARTADA"));
 
-    await act(async () => {
-      await result.current.mutateAsync("DESCARTADA");
-    });
-
-    const deleted = fetchMock.mock.calls.find((call) => callMethod(call) === "DELETE");
-    expect(deleted).toBeDefined();
-    expect(callUrl(deleted!)).toContain("DESCARTADA?organization_id=7");
+    expect(pedidas(fetchMock, "DELETE")).toEqual(["DELETE /api/v1/radar/dismissals/DESCARTADA?organization_id=7"]);
     expect(registrarEvento).toHaveBeenCalledWith("radar_triaje", { accion: "recuperar" });
   });
 });

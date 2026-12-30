@@ -3,10 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * `instrumentation-client` pide el SDK de Sentry aparte y, mientras llega,
  * guarda en una cola lo que falla. Aquí se prueba esa ventana con un doble de
- * `lib/sentry-cliente`: el SDK de verdad no se carga.
- *
- * El módulo actúa al importarse y lee el DSN al cargar, así que cada caso
- * reinicia los módulos y lo importa de nuevo con su entorno.
+ * `lib/sentry-cliente`. El módulo actúa al importarse y lee el DSN al cargar:
+ * cada caso reinicia los módulos y lo importa de nuevo con su entorno.
  */
 const doble = {
   arrancarSentry: vi.fn(),
@@ -14,10 +12,13 @@ const doble = {
   sumideroSentry: vi.fn(),
 };
 
-/**
- * Importa el módulo con el SDK retenido tras una puerta: `llegaElSdk()` la abre
- * y espera a que arranque. Así cada caso decide qué pasa antes y qué después.
- */
+/** Importa el módulo y devuelve el canal propio de reporte. */
+async function importar() {
+  await import("@/instrumentation-client");
+  return (await import("@/lib/report-error")).reportError;
+}
+
+/** Importa el módulo con el SDK retenido hasta que el caso llame a `llegaElSdk()`. */
 async function cargar() {
   let abrir!: () => void;
   const puerta = new Promise<void>((resolver) => (abrir = resolver));
@@ -25,8 +26,7 @@ async function cargar() {
     await puerta;
     return doble;
   });
-  await import("@/instrumentation-client");
-  const { reportError } = await import("@/lib/report-error");
+  const reportError = await importar();
   const llegaElSdk = async () => {
     abrir();
     await vi.waitFor(() => expect(doble.arrancarSentry).toHaveBeenCalled());
@@ -34,11 +34,7 @@ async function cargar() {
   return { reportError, llegaElSdk };
 }
 
-/**
- * Con su propio oyente mientras dura el envío: vitest da por no capturado un
- * `error` que llega a un `window` sin nadie escuchando, y aquí hay casos que
- * comprueban justo eso, que el módulo ya no escucha.
- */
+/** Con su propio oyente: vitest da por no capturado un `error` que llega a un `window` sin nadie escuchando. */
 function errorEnWindow(error: Error) {
   const testigo = () => {};
   window.addEventListener("error", testigo);
@@ -63,24 +59,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("sin DSN", () => {
-  it("ni pide el SDK ni conecta nada", async () => {
-    const importado = vi.fn(() => doble);
-    vi.doMock("@/lib/sentry-cliente", importado);
-    await import("@/instrumentation-client");
-    const { reportError } = await import("@/lib/report-error");
-    vi.stubEnv("NODE_ENV", "production");
+it("sin DSN ni pide el SDK ni conecta nada", async () => {
+  const importado = vi.fn(() => doble);
+  vi.doMock("@/lib/sentry-cliente", importado);
+  const reportError = await importar();
+  vi.stubEnv("NODE_ENV", "production");
 
-    errorEnWindow(new Error("boom"));
-    reportError("Ctx", new Error("boom"));
-    await new Promise((r) => setTimeout(r, 20));
+  errorEnWindow(new Error("boom"));
+  reportError("Ctx", new Error("boom"));
+  await new Promise((r) => setTimeout(r, 20));
 
-    expect(importado).not.toHaveBeenCalled();
-
-    expect(doble.arrancarSentry).not.toHaveBeenCalled();
-    expect(doble.capturarNoManejado).not.toHaveBeenCalled();
-    expect(doble.sumideroSentry).not.toHaveBeenCalled();
-  });
+  expect(importado).not.toHaveBeenCalled();
 });
 
 describe("con DSN", () => {
@@ -107,18 +96,13 @@ describe("con DSN", () => {
     });
   });
 
-  it("una vez arrancado deja de escuchar: lo de `window` ya es cosa del SDK", async () => {
-    const { llegaElSdk } = await cargar();
-    await llegaElSdk();
-
-    errorEnWindow(new Error("después"));
-    expect(doble.capturarNoManejado).not.toHaveBeenCalled();
-  });
-
-  it("una vez arrancado, lo que pasa por reportError va directo al SDK", async () => {
+  it("una vez arrancado deja de escuchar `window` (es cosa del SDK) y reportError le habla directo", async () => {
     const { reportError, llegaElSdk } = await cargar();
     await llegaElSdk();
     vi.stubEnv("NODE_ENV", "production");
+
+    errorEnWindow(new Error("después"));
+    expect(doble.capturarNoManejado).not.toHaveBeenCalled();
 
     const err = new Error("boom");
     reportError("Ctx", err);
@@ -137,8 +121,7 @@ describe("con DSN", () => {
       throw new Error("chunk bloqueado");
     });
     const quitar = vi.spyOn(window, "removeEventListener");
-    await import("@/instrumentation-client");
-    const { reportError } = await import("@/lib/report-error");
+    const reportError = await importar();
     await vi.waitFor(() => expect(quitar).toHaveBeenCalledWith("error", expect.any(Function)));
     vi.stubEnv("NODE_ENV", "production");
 

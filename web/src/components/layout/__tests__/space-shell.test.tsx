@@ -1,18 +1,11 @@
 /**
- * Tests del conmutador de vistas de un espacio (`components/layout/space-shell.tsx`).
- *
- * La regla que fijan: la vista vive en `?vista=`, no en el path. De ahí sale
- * todo lo demás — cambiar de corte no navega, así que el ámbito y la selección
- * sobreviven, y el botón "atrás" no se llena de cortes.
- *
- * Y no navega de verdad: `?vista=` se escribe con `history.replaceState` y no
- * con el router, que en un dashboard `force-dynamic` pedía un RSC al servidor
- * por clic. `next/navigation` es aquí el doble de `test/navegacion-superficial`,
- * que reproduce cómo Next lleva ese cambio a `useSearchParams`: los tests
- * comprueban la URL, que la pantalla se entera y que el router no se toca.
+ * El conmutador de vistas de un espacio (`components/layout/space-shell.tsx`).
+ * La vista vive en `?vista=` y se escribe con `history.replaceState`, no con el
+ * router, que en un dashboard `force-dynamic` pedía un RSC por clic. El doble de
+ * `test/navegacion-superficial` reproduce cómo Next lo lleva a `useSearchParams`.
  */
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { act, render, screen, cleanup, renderHook, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { act, render, screen, renderHook, fireEvent } from "@testing-library/react";
 import { CONSOLE_SPACES } from "@/lib/console-spaces";
 import { SPACE_VIEWS } from "@/lib/space-views";
 import { SpaceShell, useSpaceView } from "@/components/layout/space-shell";
@@ -26,74 +19,51 @@ vi.mock("@/lib/analytics", async (importOriginal) => ({
   registrarEvento,
 }));
 
-const mercado = CONSOLE_SPACES.find((space) => space.key === "mercado")!;
-const resumen = CONSOLE_SPACES.find((space) => space.key === "resumen")!;
+const espacio = (key: string) => CONSOLE_SPACES.find((space) => space.key === key)!;
+const mercado = espacio("mercado");
 
-function query(): URLSearchParams {
-  return new URLSearchParams(window.location.search);
+const query = () => new URLSearchParams(window.location.search);
+
+/** Ninguna petición RSC por clic. */
+function sinNavegar() {
+  expect(router.replace).not.toHaveBeenCalled();
+  expect(router.push).not.toHaveBeenCalled();
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   irA("/mercado");
 });
-afterEach(() => {
-  cleanup();
-});
 
 describe("useSpaceView", () => {
-  it("entra por la primera vista cuando no hay ?vista=", () => {
-    const { result } = renderHook(() => useSpaceView(mercado));
-    expect(result.current.view).toBe("tiempo");
+  it.each([
+    ["entra por la primera vista sin `?vista=`", "/mercado", "mercado", "tiempo"],
+    ["respeta la vista pedida si existe", "/mercado?vista=geografia", "mercado", "geografia"],
+    ["cae a la primera si la pedida no existe", "/mercado?vista=no-existe", "mercado", "tiempo"],
+    ["devuelve vista vacía en un espacio sin vistas", "/mercado", "resumen", ""],
+  ])("%s", (_caso, ruta, key, vista) => {
+    irA(ruta);
+    expect(renderHook(() => useSpaceView(espacio(key))).result.current.view).toBe(vista);
   });
 
-  it("respeta la vista pedida si existe en el espacio", () => {
-    irA("/mercado?vista=geografia");
-    const { result } = renderHook(() => useSpaceView(mercado));
-    expect(result.current.view).toBe("geografia");
-  });
-
-  it("cae a la primera vista si la pedida no existe", () => {
-    // Un `?vista=` inventado no puede dejar el espacio en blanco.
-    irA("/mercado?vista=no-existe");
-    const { result } = renderHook(() => useSpaceView(mercado));
-    expect(result.current.view).toBe("tiempo");
-  });
-
-  it("devuelve vista vacía en un espacio sin vistas", () => {
-    const { result } = renderHook(() => useSpaceView(resumen));
-    expect(result.current.view).toBe("");
-  });
-
-  it("cambia de corte sin navegar: la URL y `useSearchParams` llevan la vista, y el ámbito sobrevive", () => {
+  it("cambia de corte sin navegar: la URL y `useSearchParams` llevan la vista, el ámbito sobrevive y queda registrado", () => {
     irA("/mercado?ccaa=MD&vista=tiempo");
     const entradas = window.history.length;
     const { result } = renderHook(() => useSpaceView(mercado));
 
     act(() => result.current.setView("organos"));
 
-    // Ni `replace` ni `push` del router: ninguna petición RSC por clic.
-    expect(router.replace).not.toHaveBeenCalled();
-    expect(router.push).not.toHaveBeenCalled();
-    // La URL cambia en su sitio: mismo path, el resto de la query intacto (es
-    // lo que mantiene vivo el ámbito) y sin una entrada de historial más.
+    sinNavegar();
+    // En su sitio: mismo path, el resto de la query intacto y sin una entrada de historial más.
     expect(window.location.pathname).toBe("/mercado");
     expect(query().get("vista")).toBe("organos");
     expect(query().get("ccaa")).toBe("MD");
     expect(window.history.length).toBe(entradas);
-    // Y `useSearchParams` la devuelve: el hook ya está en el corte nuevo.
     expect(result.current.view).toBe("organos");
-  });
-
-  it("sigue registrando qué corte se abre", () => {
-    const { result } = renderHook(() => useSpaceView(mercado));
-
-    act(() => result.current.setView("cpv"));
-
     expect(registrarEvento).toHaveBeenCalledWith("espacio_abierto", {
       espacio: "mercado",
       origen: "conmutador",
-      vista: "cpv",
+      vista: "organos",
     });
   });
 
@@ -102,8 +72,7 @@ describe("useSpaceView", () => {
     const { result } = renderHook(() => useSpaceView(mercado));
 
     act(() => {
-      // Así escribe `nuqs` el ámbito. En la app Next lo aplica en una
-      // transición, y el `useSearchParams` del hook todavía no lo ha visto.
+      // Así escribe `nuqs` el ámbito, y el `useSearchParams` del hook todavía no lo ha visto.
       window.history.replaceState(null, "", "/mercado?vista=tiempo&tecnologia=SAP");
       result.current.setView("cpv");
     });
@@ -114,38 +83,39 @@ describe("useSpaceView", () => {
 });
 
 describe("SpaceShell", () => {
-  it("pone el nombre del espacio como única cabecera", () => {
-    // Las vistas sueltan su `<h1>` propio: repetirlo costaba una banda de cromo.
-    render(
-      <SpaceShell spaceKey="mercado" view="tiempo">
+  function montar(props: Partial<React.ComponentProps<typeof SpaceShell>> = {}) {
+    const { container } = render(
+      <SpaceShell spaceKey="mercado" view="tiempo" {...props}>
         <p>contenido</p>
       </SpaceShell>,
     );
-    expect(screen.getByRole("heading", { level: 1, name: "Mercado" })).toBeInTheDocument();
-    expect(screen.getByText("contenido")).toBeInTheDocument();
-  });
+    return { container, cuerpo: container.querySelector('[data-slot="space-shell-cuerpo"]')! };
+  }
 
-  it("el título manda en la pantalla: display a 15 px, con la descripción en tono meta", () => {
-    render(
-      <SpaceShell spaceKey="mercado" view="tiempo">
-        <p>contenido</p>
-      </SpaceShell>,
-    );
+  it("pone el nombre del espacio como única cabecera, con su descripción y las acciones de la pantalla", () => {
+    montar({ actions: <button>Exportar</button> });
     const titulo = screen.getByRole("heading", { level: 1, name: "Mercado" });
-    // La display solo a partir de 15 px (decisión D1): a 13 px medía lo mismo
-    // que el texto de una fila.
+    // La display solo a partir de 15 px (decisión D1).
     expect(titulo).toHaveClass("font-display", "text-tf-lede", "font-semibold");
     expect(titulo.className).not.toMatch(/text-\[/);
     expect(screen.getByText(mercado.description)).toHaveClass("text-tf-meta", "text-muted-foreground");
+    expect(screen.getByRole("button", { name: "Exportar" })).toBeInTheDocument();
+    expect(screen.getByText("contenido")).toBeInTheDocument();
+  });
+
+  it("pinta una pestaña por vista, marca la activa y el cuerpo es su panel", () => {
+    const { cuerpo } = montar({ view: "organos" });
+    expect(screen.getAllByRole("tab")).toHaveLength(SPACE_VIEWS.mercado.length);
+    const activa = screen.getByRole("tab", { name: "Órganos" });
+    expect(activa).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Calendario" })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("tabpanel", { name: "Órganos" })).toBe(cuerpo);
+    expect(activa).toHaveAttribute("aria-controls", cuerpo.id);
   });
 
   it("las pestañas siguen el teclado de WAI-ARIA: solo la activa se tabula y las flechas cambian de vista", () => {
     const onViewChange = vi.fn();
-    render(
-      <SpaceShell spaceKey="mercado" view="cpv" onViewChange={onViewChange}>
-        <p>contenido</p>
-      </SpaceShell>,
-    );
+    montar({ view: "cpv", onViewChange });
     const activa = screen.getByRole("tab", { name: "CPV" });
     expect(activa).toHaveAttribute("tabindex", "0");
     expect(screen.getByRole("tab", { name: "Tiempo" })).toHaveAttribute("tabindex", "-1");
@@ -158,52 +128,12 @@ describe("SpaceShell", () => {
     expect(onViewChange).toHaveBeenLastCalledWith(SPACE_VIEWS.mercado.at(-1)!.key);
   });
 
-  it("el cuerpo es el panel de la vista activa", () => {
-    render(
-      <SpaceShell spaceKey="mercado" view="organos">
-        <p>contenido</p>
-      </SpaceShell>,
-    );
-    const panel = screen.getByRole("tabpanel", { name: "Órganos" });
-    expect(panel).toHaveAttribute("data-slot", "space-shell-cuerpo");
-    expect(screen.getByRole("tab", { name: "Órganos" })).toHaveAttribute("aria-controls", panel.id);
-  });
-
   it("el contador de una vista va en sans con el tinte /10 y forma parte del nombre", () => {
-    render(
-      <SpaceShell spaceKey="competencia" view="empresas" viewBadges={{ revision: 3 }}>
-        <p>contenido</p>
-      </SpaceShell>,
-    );
-    const pestana = screen.getByRole("tab", { name: "Revisión 3" });
-    const contador = pestana.querySelector("span")!;
+    montar({ spaceKey: "competencia", view: "empresas", viewBadges: { revision: 3 } });
+    const contador = screen.getByRole("tab", { name: "Revisión 3" }).querySelector("span")!;
     expect(contador).toHaveTextContent("3");
     expect(contador.className).not.toContain("font-mono");
     expect(contador.className).not.toContain("/16");
-  });
-
-  it("pinta una pestaña por vista y marca la activa", () => {
-    render(
-      <SpaceShell spaceKey="mercado" view="organos">
-        <p>contenido</p>
-      </SpaceShell>,
-    );
-    const tabs = screen.getAllByRole("tab");
-    // El número sale de la tabla, no de una constante.
-    expect(tabs).toHaveLength(SPACE_VIEWS.mercado.length);
-    expect(screen.getByRole("tab", { name: "Órganos" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Calendario" })).toHaveAttribute("aria-selected", "false");
-  });
-
-  it("emite la vista pulsada", () => {
-    const onViewChange = vi.fn();
-    render(
-      <SpaceShell spaceKey="mercado" view="tiempo" onViewChange={onViewChange}>
-        <p>contenido</p>
-      </SpaceShell>,
-    );
-    fireEvent.click(screen.getByRole("tab", { name: "Tecnologías" }));
-    expect(onViewChange).toHaveBeenCalledWith("tecnologias");
   });
 
   it("pulsar una pestaña la activa sin navegar: URL → `useSearchParams` → conmutador", () => {
@@ -222,111 +152,38 @@ describe("SpaceShell", () => {
     expect(screen.getByRole("tab", { name: "CPV" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("vista cpv")).toBeInTheDocument();
     expect(query().get("vista")).toBe("cpv");
-    expect(router.replace).not.toHaveBeenCalled();
-    expect(router.push).not.toHaveBeenCalled();
+    sinNavegar();
   });
 
   it("no revienta si nadie escucha el cambio de vista", () => {
-    render(
-      <SpaceShell spaceKey="mercado" view="tiempo">
-        <p>contenido</p>
-      </SpaceShell>,
-    );
+    montar();
     expect(() => fireEvent.click(screen.getByRole("tab", { name: "CPV" }))).not.toThrow();
   });
 
-  it("omite el conmutador en un espacio de una sola vista", () => {
-    // Una pestaña sola es cromo que no decide nada.
-    render(
-      <SpaceShell spaceKey="resumen">
-        <p>contenido</p>
-      </SpaceShell>,
-    );
+  it.each([
+    ["de una sola vista", "resumen"],
+    ["desconocido", "no-existe"],
+  ])("omite el conmutador en un espacio %s", (_caso, spaceKey) => {
+    montar({ spaceKey, view: undefined });
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.getByText("contenido")).toBeInTheDocument();
   });
 
-  it("coloca las acciones de la pantalla en la cabecera", () => {
-    render(
-      <SpaceShell spaceKey="mercado" view="tiempo" actions={<button>Exportar</button>}>
-        <p>contenido</p>
-      </SpaceShell>,
-    );
-    expect(screen.getByRole("button", { name: "Exportar" })).toBeInTheDocument();
-  });
-
-  it("con bleed la pantalla gobierna su scroll; sin él lo lleva el shell", () => {
-    const { container, rerender } = render(
-      <SpaceShell spaceKey="mercado" view="tiempo" bleed>
-        <p>contenido</p>
-      </SpaceShell>,
-    );
-    const cuerpo = () => container.querySelector('[data-slot="space-shell-cuerpo"]')!;
-    expect(cuerpo()).toHaveClass("overflow-hidden");
-
-    rerender(
-      <SpaceShell spaceKey="mercado" view="tiempo">
-        <p>contenido</p>
-      </SpaceShell>,
-    );
-    expect(cuerpo()).toHaveClass("overflow-y-auto");
-  });
-
-  it("el cuerpo es el bloque contenedor de sus absolutos, con bleed y sin él", () => {
-    // Sin `relative`, los `sr-only` y los `<select>` ocultos de Radix de dentro
-    // cuelgan del viewport: ni se recortan ni scrollean con el cuerpo, y
-    // alargan el documento. jsdom no mide nada, así que aquí se fija la clase;
-    // el alto real lo comprueba `e2e/responsive.spec.ts`.
-    const { container, rerender } = render(
-      <SpaceShell spaceKey="mercado" view="tiempo" bleed>
-        <p>contenido</p>
-      </SpaceShell>,
-    );
-    const cuerpo = () => container.querySelector('[data-slot="space-shell-cuerpo"]')!;
-    expect(cuerpo()).toHaveClass("relative");
-
-    rerender(
-      <SpaceShell spaceKey="mercado" view="tiempo">
-        <p>contenido</p>
-      </SpaceShell>,
-    );
-    expect(cuerpo()).toHaveClass("relative");
-  });
-
-  it("sin bleed no hay borde duro: el separador es el borde de scroll, apagado en el tope", () => {
-    // apple-design §12: en el tope la cabecera y el cuerpo son la misma
-    // superficie y una línea fija anunciaría una profundidad que no existe.
-    const { container } = render(
-      <SpaceShell spaceKey="mercado" view="tiempo">
-        <p>contenido</p>
-      </SpaceShell>,
-    );
+  // `relative` en los dos: sin él, los `sr-only` y los `<select>` ocultos de Radix
+  // cuelgan del viewport y alargan el documento (lo mide `e2e/responsive.spec.ts`).
+  it("sin bleed scrollea el cuerpo y el separador es el borde de scroll, apagado en el tope", () => {
+    const { container, cuerpo } = montar();
+    expect(cuerpo).toHaveClass("relative", "overflow-y-auto");
     expect(container.querySelector("header")).not.toHaveClass("border-b");
     expect(container.querySelector("[data-scroll-edge]")).toHaveAttribute("data-scroll-edge", "off");
-    // El centinela mide el cuerpo, que es quien scrollea en estas pantallas.
-    const cuerpo = container.querySelector('[data-slot="space-shell-cuerpo"]')!;
     expect(cuerpo.firstElementChild).toHaveAttribute("data-scroll-edge-sentinel");
   });
 
-  it("con bleed conserva el borde duro y no monta el de scroll", () => {
-    // Con `bleed` el cuerpo no scrollea: no hay nada que el borde de scroll
-    // pueda anunciar, y la línea separa la cabecera de la tabla pegada a ella.
-    const { container } = render(
-      <SpaceShell spaceKey="mercado" view="tiempo" bleed>
-        <p>contenido</p>
-      </SpaceShell>,
-    );
+  it("con bleed la pantalla gobierna su scroll: borde duro y sin el de scroll", () => {
+    const { container, cuerpo } = montar({ bleed: true });
+    expect(cuerpo).toHaveClass("relative", "overflow-hidden");
     expect(container.querySelector("header")).toHaveClass("border-b");
     expect(container.querySelector("[data-scroll-edge]")).toBeNull();
     expect(container.querySelector("[data-scroll-edge-sentinel]")).toBeNull();
-  });
-
-  it("no revienta con un espacio desconocido", () => {
-    render(
-      <SpaceShell spaceKey="no-existe">
-        <p>contenido</p>
-      </SpaceShell>,
-    );
-    expect(screen.getByText("contenido")).toBeInTheDocument();
-    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
   });
 });

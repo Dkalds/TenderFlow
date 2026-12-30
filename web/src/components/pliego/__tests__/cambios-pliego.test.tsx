@@ -1,24 +1,26 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-
 /**
  * CU-47 — «Qué cambió» en la ficha: el antes y el después con su página, lo que
  * no se pudo comparar con su motivo, y sin ruido cuando no hay nada que contar.
  */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 import { CambiosPliego } from "@/components/pliego/cambios-pliego";
-import type { CambioClausula, CambiosPliego as Datos, ComparacionDocumento } from "@/hooks/use-cambios-pliego";
+import type { CambiosPliego as Datos } from "@/hooks/use-cambios-pliego";
 import respuesta from "@/test/fixtures/licitacion-cambios-pliego.json";
 import { fetchPorRuta, renderConQuery } from "./pliego-render";
 
 /** Respuesta real de la API, validada contra el OpenAPI por el contrato de fixtures. */
 const COMPARACION = (respuesta as Datos).comparaciones![0];
 const { anterior: ANTERIOR, nueva: NUEVA } = COMPARACION;
-const CAMBIO: CambioClausula = COMPARACION.cambios![0];
 
-function comparacion(extra: Partial<ComparacionDocumento> = {}): ComparacionDocumento {
-  return { ...COMPARACION, ...extra };
-}
+/** El cierre se movió del 20 de enero a `despues`. */
+const cierreMovido = (despues: string) => ({
+  campo: "fecha_limite" as const,
+  antes: "2027-01-20T13:00:00+00:00",
+  despues,
+  detectado_at: "2026-12-10T08:00:00Z",
+});
 
 function pintar(datos: Partial<Datos>) {
   fetchPorRuta(
@@ -46,7 +48,7 @@ afterEach(() => {
 
 describe("CambiosPliego", () => {
   it("enseña el antes y el después, marca lo que cambia y abre la página de cada versión", async () => {
-    pintar({ comparaciones: [comparacion()] });
+    pintar({ comparaciones: [COMPARACION] });
 
     expect(await screen.findByText("PCAP_rectificado.pdf")).toBeInTheDocument();
     expect(screen.getByText(/Sustituye a PCAP\.pdf .* 1 cambio en el texto/)).toBeInTheDocument();
@@ -60,8 +62,8 @@ describe("CambiosPliego", () => {
   });
 
   it("enseña los primeros y ofrece el resto, y dice si la API recortó", async () => {
-    const cambios = Array.from({ length: 11 }, () => CAMBIO);
-    pintar({ comparaciones: [comparacion({ cambios, total_cambios: 250, comparado_hasta: 900 })] });
+    const cambios = Array.from({ length: 11 }, () => COMPARACION.cambios![0]);
+    pintar({ comparaciones: [{ ...COMPARACION, cambios, total_cambios: 250, comparado_hasta: 900 }] });
 
     expect(await screen.findAllByText("Modificada")).toHaveLength(8);
     fireEvent.click(screen.getByRole("button", { name: "Ver 3 más" }));
@@ -71,9 +73,7 @@ describe("CambiosPliego", () => {
   });
 
   it("dice por qué no se puede comparar, sin enseñar un diff", async () => {
-    pintar({
-      comparaciones: [comparacion({ estado: "no_comparable", motivo_nueva: "ocr", cambios: [] })],
-    });
+    pintar({ comparaciones: [{ ...COMPARACION, estado: "no_comparable", motivo_nueva: "ocr", cambios: [] }] });
     expect(await screen.findByText(/No se pueden comparar: la nueva está escaneada/)).toBeInTheDocument();
     expect(screen.queryByText("Modificada")).toBeNull();
   });
@@ -82,14 +82,7 @@ describe("CambiosPliego", () => {
     pintar({
       documentos_nuevos: [{ ...NUEVA, id: 3, filename: "Nota.pdf", tipo: "additional" }],
       sin_sustituto: [{ documento: ANTERIOR, motivo: "ambiguo" }],
-      cambios_anuncio: [
-        {
-          campo: "fecha_limite",
-          antes: "2027-01-20T13:00:00+00:00",
-          despues: "2027-01-25T13:00:00+00:00",
-          detectado_at: "2026-12-10T08:00:00Z",
-        },
-      ],
+      cambios_anuncio: [cierreMovido("2027-01-25T13:00:00+00:00")],
     });
     expect(await screen.findByText("Nota.pdf")).toBeInTheDocument();
     expect(screen.getByText(/más de un documento que podría sustituirlo/)).toBeInTheDocument();
@@ -98,34 +91,25 @@ describe("CambiosPliego", () => {
   });
 
   it("si solo se movió la hora, enseña la hora", async () => {
-    pintar({
-      cambios_anuncio: [
-        {
-          campo: "fecha_limite",
-          antes: "2027-01-20T13:00:00+00:00",
-          despues: "2027-01-20T22:30:00+00:00",
-          detectado_at: "2026-12-10T08:00:00Z",
-        },
-      ],
-    });
+    pintar({ cambios_anuncio: [cierreMovido("2027-01-20T22:30:00+00:00")] });
     const ahora = (await screen.findByText("ahora")).parentElement;
     expect(ahora?.textContent).toMatch(/:30/);
   });
 
-  it("sin cambios lo dice en una línea; sin documentos no pinta nada", async () => {
-    const { container, unmount } = pintar({});
+  it("sin cambios lo dice en una línea", async () => {
+    pintar({});
     expect(await screen.findByText(/No se ha detectado ningún cambio/)).toBeInTheDocument();
-    unmount();
+  });
 
-    const vacio = pintar({ con_documentos: false });
-    await waitFor(() => expect(vacio.container).toBeEmptyDOMElement());
-    expect(container).toBeEmptyDOMElement();
+  it("sin documentos no pinta nada", async () => {
+    const { container } = pintar({ con_documentos: false });
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
   it("al llegar desde el aviso lleva el bloque a la vista", async () => {
     window.location.hash = "#ficha-cambios";
     const aLaVista = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
-    pintar({ comparaciones: [comparacion()] });
+    pintar({ comparaciones: [COMPARACION] });
     await screen.findByText("PCAP_rectificado.pdf");
     expect(aLaVista).toHaveBeenCalled();
     aLaVista.mockRestore();

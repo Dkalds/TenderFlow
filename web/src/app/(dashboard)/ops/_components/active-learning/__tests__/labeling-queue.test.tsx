@@ -1,18 +1,20 @@
-/**
- * D55: sin versión activa del clasificador SAP que haya pasado el gate, la cola
- * no enseña su confianza (la API manda `sin_confianza`) y explica por qué.
- */
-import { describe, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ActiveLearning } from "../../../_hooks/use-active-learning";
 import type { SenalClasificador, Strategy } from "../../../_lib/active-learning";
 import { LabelingQueue } from "../labeling-queue";
 
-const AVISO = /La confianza del clasificador SAP no se muestra/;
+const NO_VALIDADA: SenalClasificador = { validada: false, motivo: "sin_version_activa", version: null };
+const VALIDADA: SenalClasificador = { validada: true, motivo: null, version: 3 };
 
-function estado(strategy: Strategy, senalClasificador: SenalClasificador | null): ActiveLearning {
+// D55: sin versión validada del clasificador SAP la cola no enseña su confianza, y lo explica.
+it.each<[string, Strategy, SenalClasificador, number]>([
+  ["avisa si el clasificador no está validado", "desacuerdo", NO_VALIDADA, 1],
+  ["no avisa en la cola aleatoria, que no usa el clasificador SAP", "random", NO_VALIDADA, 0],
+  ["no avisa con una versión validada", "uncertainty", VALIDADA, 0],
+])("LabelingQueue: %s", (_caso, strategy, senalClasificador, avisos) => {
   // Solo lo que la cola vacía lee; el resto del hook no participa.
-  return {
+  const estado = {
     items: [],
     pendingItems: [],
     queueLoading: false,
@@ -23,23 +25,7 @@ function estado(strategy: Strategy, senalClasificador: SenalClasificador | null)
     setStrategy: vi.fn(),
     senalClasificador,
   } as unknown as ActiveLearning;
-}
+  render(<LabelingQueue estado={estado} />);
 
-const NO_VALIDADA: SenalClasificador = { validada: false, motivo: "sin_version_activa", version: null };
-
-describe("LabelingQueue — señal del clasificador (D55)", () => {
-  it("avisa de que la confianza no se muestra si el clasificador no está validado", () => {
-    render(<LabelingQueue estado={estado("desacuerdo", NO_VALIDADA)} />);
-    expect(screen.getByText(AVISO)).toBeInTheDocument();
-  });
-
-  it("no avisa en la cola aleatoria, que no usa el clasificador SAP", () => {
-    render(<LabelingQueue estado={estado("random", NO_VALIDADA)} />);
-    expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
-  });
-
-  it("no avisa con una versión validada", () => {
-    render(<LabelingQueue estado={estado("uncertainty", { validada: true, motivo: null, version: 3 })} />);
-    expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
-  });
+  expect(screen.queryAllByText(/La confianza del clasificador SAP no se muestra/)).toHaveLength(avisos);
 });

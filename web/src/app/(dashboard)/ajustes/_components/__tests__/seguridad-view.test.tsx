@@ -1,225 +1,156 @@
-/**
- * Ajustes › Seguridad: activar y quitar la verificación en dos pasos (CU-25).
- *
- * El login ya pedía el código a quien lo tenía activo, pero no había pantalla
- * para activarlo: la página pública de seguridad prometía algo que solo se
- * podía hacer con curl. Lo que fija este suite es el recorrido entero contra
- * las cuatro llamadas de la API, y los dos fallos que tienen arreglo: el código
- * equivocado y la sesión antigua.
- */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+/** Ajustes › Seguridad: activar y quitar la verificación en dos pasos (CU-25). */
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { conProveedores } from "@/test/proveedores";
+import { apiDoble, REAUTENTICACION } from "./api-doble";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-
 const { sesion, refresh } = vi.hoisted(() => ({
   sesion: { mfa: false },
-  refresh: vi.fn().mockResolvedValue(undefined),
+  refresh: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("@/lib/auth", () => ({
-  useSession: () => ({
-    user: { user_id: 1, email: "ana@example.com", display_name: null, is_admin: false, mfa_required: sesion.mfa },
-    isLoading: false,
-    isAuthenticated: true,
-    isAdmin: false,
-    refresh,
-  }),
+  useSession: () => ({ user: { email: "ana@example.com", mfa_required: sesion.mfa }, isLoading: false, refresh }),
 }));
 
 import SeguridadView from "@/app/(dashboard)/ajustes/_components/seguridad-view";
 
 const URI = "otpauth://totp/TenderFlow:ana%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=TenderFlow";
-const RECUPERACION = Array.from({ length: 10 }, (_, i) => `${i}`.repeat(16).slice(0, 16));
+const CLAVE = "JBSW Y3DP EHPK 3PXP";
+const RECUPERACION = Array.from({ length: 10 }, (_, i) => `${i}`.repeat(16));
+const EMPEZAR = "POST /api/v1/auth/totp/setup";
+const CONFIRMAR = "POST /api/v1/auth/totp/confirm";
+const QUITAR = "DELETE /api/v1/auth/totp";
+const REGENERAR = "POST /api/v1/auth/totp/recovery-codes";
+let api: ReturnType<typeof apiDoble>;
 
-type Respuesta = { status: number; body: unknown };
-let respuestas: Record<string, Respuesta>;
-const fetchMock = vi.fn();
+const boton = (name: string) => screen.getByRole("button", { name });
+const pulsar = (name: string) => fireEvent.click(boton(name));
+const escribir = (campo: string | RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(campo), { target: { value } });
+const listaDeCodigos = () => screen.queryByRole("list", { name: "Códigos de recuperación" });
 
-function responder(clave: string, status: number, body: unknown) {
-  respuestas[clave] = { status, body };
+function montar(mfa = false) {
+  sesion.mfa = mfa;
+  render(<SeguridadView />, { wrapper: conProveedores() });
 }
-
-function renderVista() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <SeguridadView />
-    </QueryClientProvider>,
-  );
-}
-
-function llamada(metodo: string, ruta: string) {
-  return fetchMock.mock.calls.find(
-    ([url, init]) => String(url) === ruta && (init as RequestInit | undefined)?.method === metodo,
-  );
+/** Empieza el alta y espera a la clave. */
+async function activar() {
+  montar();
+  pulsar("Activar");
+  expect(await screen.findByText(CLAVE)).toBeInTheDocument();
 }
 
 beforeEach(() => {
-  sesion.mfa = false;
-  respuestas = {
-    "POST /api/v1/auth/totp/setup": { status: 200, body: { otpauth_uri: URI } },
-    "POST /api/v1/auth/totp/confirm": { status: 200, body: { status: "ok", recovery_codes: RECUPERACION } },
-    "DELETE /api/v1/auth/totp": { status: 200, body: { status: "ok" } },
-  };
-  fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-    const r = respuestas[`${init?.method ?? "GET"} ${url}`] ?? { status: 404, body: {} };
-    return Promise.resolve(
-      new Response(JSON.stringify(r.body), { status: r.status, headers: { "Content-Type": "application/json" } }),
-    );
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
   vi.clearAllMocks();
+  api = apiDoble({
+    [EMPEZAR]: [200, { otpauth_uri: URI }],
+    [CONFIRMAR]: [200, { status: "ok", recovery_codes: RECUPERACION }],
+    [QUITAR]: [200, { status: "ok" }],
+    [REGENERAR]: [200, { status: "ok", recovery_codes: RECUPERACION }],
+  });
+  Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
 });
 
 describe("Seguridad: alta", () => {
   it("sin el segundo factor, lo explica y ofrece activarlo", () => {
-    renderVista();
+    montar();
     expect(screen.getByText(/no tiene la verificación en dos pasos/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Activar" })).toBeInTheDocument();
+    expect(boton("Activar")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Desactivar/ })).not.toBeInTheDocument();
   });
 
-  it("al empezar enseña la clave en bloques, y copiarla copia la clave sin espacios", async () => {
-    renderVista();
-    fireEvent.click(screen.getByRole("button", { name: "Activar" }));
-
-    expect(await screen.findByText("JBSW Y3DP EHPK 3PXP")).toBeInTheDocument();
-    expect(llamada("POST", "/api/v1/auth/totp/setup")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Copiar clave" }));
+  it("al empezar enseña la clave en bloques y copia la clave sin espacios; cancelar no activa nada", async () => {
+    await activar();
+    expect(api.llamadas(EMPEZAR)).toHaveLength(1);
+    pulsar("Copiar clave");
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith("JBSWY3DPEHPK3PXP"));
     // En el móvil, el enlace otpauth abre la app con la cuenta ya rellena.
     expect(screen.getByRole("link", { name: /Abrir en la app/ })).toHaveAttribute("href", URI);
+
+    pulsar("Cancelar");
+    expect(screen.queryByText(CLAVE)).not.toBeInTheDocument();
+    expect(boton("Activar")).toBeInTheDocument();
   });
 
   it("confirmar con el código enseña los códigos de recuperación una vez", async () => {
-    renderVista();
-    fireEvent.click(screen.getByRole("button", { name: "Activar" }));
-    const campo = await screen.findByLabelText(/Código de seis cifras/);
+    await activar();
+    expect(boton("Confirmar")).toBeDisabled();
+    escribir(/Código de seis cifras/, "123 456");
+    pulsar("Confirmar");
 
-    const confirmar = screen.getByRole("button", { name: "Confirmar" });
-    expect(confirmar).toBeDisabled();
-    fireEvent.change(campo, { target: { value: "123 456" } });
-    fireEvent.click(confirmar);
-
-    const lista = await screen.findByRole("list", { name: "Códigos de recuperación" });
-    expect(within(lista).getAllByRole("listitem")).toHaveLength(10);
-    const [, init] = llamada("POST", "/api/v1/auth/totp/confirm")!;
-    expect(JSON.parse(String((init as RequestInit).body))).toEqual({ code: "123456" });
+    await waitFor(() => expect(within(listaDeCodigos()!).getAllByRole("listitem")).toHaveLength(10));
+    expect(api.llamadas(CONFIRMAR)[0].cuerpo).toEqual({ code: "123456" });
     expect(refresh).toHaveBeenCalled();
 
     // Ya guardados, desaparecen: no hay forma de volver a pedirlos.
-    fireEvent.click(screen.getByRole("button", { name: "Ya los he guardado" }));
-    expect(screen.queryByRole("list", { name: "Códigos de recuperación" })).not.toBeInTheDocument();
+    pulsar("Ya los he guardado");
+    expect(listaDeCodigos()).not.toBeInTheDocument();
   });
 
   it("un código equivocado se dice en línea y deja seguir probando", async () => {
-    responder("POST /api/v1/auth/totp/confirm", 400, { detail: "Invalid TOTP code" });
-    renderVista();
-    fireEvent.click(screen.getByRole("button", { name: "Activar" }));
-    fireEvent.change(await screen.findByLabelText(/Código de seis cifras/), { target: { value: "000000" } });
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    api.respuestas[CONFIRMAR] = [400, { detail: "Invalid TOTP code" }];
+    await activar();
+    escribir(/Código de seis cifras/, "000000");
+    pulsar("Confirmar");
 
     expect(await screen.findByText(/El código no es válido/)).toBeInTheDocument();
-    expect(screen.getByText("JBSW Y3DP EHPK 3PXP")).toBeInTheDocument();
+    expect(screen.getByText(CLAVE)).toBeInTheDocument();
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("cancelar vuelve al principio sin activar nada", async () => {
-    renderVista();
-    fireEvent.click(screen.getByRole("button", { name: "Activar" }));
-    await screen.findByText("JBSW Y3DP EHPK 3PXP");
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(screen.queryByText("JBSW Y3DP EHPK 3PXP")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Activar" })).toBeInTheDocument();
-  });
-
   it("con la sesión antigua ofrece volver a entrar en vez de decir «sin permiso»", async () => {
-    responder("POST /api/v1/auth/totp/setup", 403, {
-      type: "https://licitaciones-sap/errors/reauthentication-required",
-      detail: "Reauthenticate before performing this sensitive operation.",
-    });
-    renderVista();
-    fireEvent.click(screen.getByRole("button", { name: "Activar" }));
-
+    api.respuestas[EMPEZAR] = REAUTENTICACION;
+    montar();
+    pulsar("Activar");
     expect(await screen.findByRole("button", { name: "Volver a entrar" })).toBeInTheDocument();
     expect(screen.queryByText(/permiso/)).not.toBeInTheDocument();
   });
 });
 
-describe("Seguridad: baja", () => {
-  beforeEach(() => {
-    sesion.mfa = true;
-  });
-
-  it("con el segundo factor activo lo dice y pide un código para quitarlo", async () => {
-    renderVista();
+describe("Seguridad: con el segundo factor activo", () => {
+  it("lo dice y pide un código para quitarlo", async () => {
+    montar(true);
     expect(screen.getByText(/está activa/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Activar" })).not.toBeInTheDocument();
 
-    const desactivar = screen.getByRole("button", { name: "Desactivar" });
-    expect(desactivar).toBeDisabled();
-    fireEvent.change(screen.getByLabelText(/Código de la app o de recuperación/), {
-      target: { value: "0123-4567-89ab-cdef" },
-    });
-    expect(desactivar).toBeEnabled();
-    fireEvent.click(desactivar);
+    expect(boton("Desactivar")).toBeDisabled();
+    escribir(/Código de la app o de recuperación/, "0123-4567-89ab-cdef");
+    expect(boton("Desactivar")).toBeEnabled();
+    pulsar("Desactivar");
 
     await waitFor(() => expect(refresh).toHaveBeenCalled());
-    const [, init] = llamada("DELETE", "/api/v1/auth/totp")!;
-    expect(JSON.parse(String((init as RequestInit).body))).toEqual({ code: "0123456789abcdef" });
+    expect(api.llamadas(QUITAR)[0].cuerpo).toEqual({ code: "0123456789abcdef" });
   });
 
-  it("un código que no vale no desactiva nada", async () => {
-    responder("DELETE /api/v1/auth/totp", 400, { detail: "Invalid MFA code" });
-    renderVista();
-    fireEvent.change(screen.getByLabelText(/Código de la app o de recuperación/), { target: { value: "111111" } });
-    fireEvent.click(screen.getByRole("button", { name: "Desactivar" }));
-
-    expect(await screen.findByText(/El código no es válido/)).toBeInTheDocument();
-    expect(refresh).not.toHaveBeenCalled();
-  });
-});
-
-describe("Seguridad: códigos de recuperación nuevos", () => {
-  beforeEach(() => {
-    sesion.mfa = true;
-    responder("POST /api/v1/auth/totp/recovery-codes", 200, { status: "ok", recovery_codes: RECUPERACION });
-  });
-
-  it("con un código de la app enseña los nuevos y dice que los anteriores ya no valen", async () => {
-    renderVista();
-    const generar = screen.getByRole("button", { name: "Generar códigos nuevos" });
-    expect(generar).toBeDisabled();
+  it("con un código de la app genera otros de recuperación y dice que los anteriores ya no valen", async () => {
+    montar(true);
+    expect(boton("Generar códigos nuevos")).toBeDisabled();
     // Uno de recuperación no vale aquí: la API lo rechazaría.
-    fireEvent.change(screen.getByLabelText("Código de la app"), { target: { value: "0123456789abcdef" } });
-    expect(generar).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Código de la app"), { target: { value: "123 456" } });
-    fireEvent.click(generar);
+    escribir("Código de la app", "0123456789abcdef");
+    expect(boton("Generar códigos nuevos")).toBeDisabled();
+    escribir("Código de la app", "123 456");
+    pulsar("Generar códigos nuevos");
 
-    const lista = await screen.findByRole("list", { name: "Códigos de recuperación" });
-    expect(within(lista).getAllByRole("listitem")).toHaveLength(10);
+    await waitFor(() => expect(within(listaDeCodigos()!).getAllByRole("listitem")).toHaveLength(10));
     expect(screen.getByText(/Los códigos que tenías ya no valen/)).toBeInTheDocument();
     // El formulario desaparece: el foco pasa a la acción siguiente, no al `body`.
-    expect(screen.getByRole("button", { name: "Copiar los diez" })).toHaveFocus();
-    const [, init] = llamada("POST", "/api/v1/auth/totp/recovery-codes")!;
-    expect(JSON.parse(String((init as RequestInit).body))).toEqual({ code: "123456" });
+    expect(boton("Copiar los diez")).toHaveFocus();
+    expect(api.llamadas(REGENERAR)[0].cuerpo).toEqual({ code: "123456" });
     // El segundo factor sigue activo: no hay sesión que refrescar.
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("un código que no vale se dice en línea", async () => {
-    responder("POST /api/v1/auth/totp/recovery-codes", 400, { detail: "Invalid TOTP code" });
-    renderVista();
-    fireEvent.change(screen.getByLabelText("Código de la app"), { target: { value: "111111" } });
-    fireEvent.click(screen.getByRole("button", { name: "Generar códigos nuevos" }));
-
+  it.each([
+    ["Desactivar", QUITAR, /Código de la app o de recuperación/],
+    ["Generar códigos nuevos", REGENERAR, "Código de la app"],
+  ])("«%s» con un código que no vale lo dice en línea y no cambia nada", async (accion, clave, campo) => {
+    api.respuestas[clave] = [400, { detail: "Invalid MFA code" }];
+    montar(true);
+    escribir(campo, "111111");
+    pulsar(accion);
     expect(await screen.findByText(/El código no es válido/)).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Códigos de recuperación" })).not.toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(listaDeCodigos()).not.toBeInTheDocument();
   });
 });

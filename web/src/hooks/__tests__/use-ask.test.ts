@@ -1,308 +1,178 @@
-/**
- * Tests for src/hooks/use-ask.ts (useChat + useAskModels).
- *
- * Strategy:
- *  - Mock `@/lib/ask-stream` so streamAsk is a vi.fn() we fully control.
- *  - useAskModels va por el cliente tipado (`apiGet`); se sustituye el fetch
- *    global y se leen las llamadas con los helpers de `./fetch-call`.
- *  - Each renderHook gets a fresh QueryClient (retry: false) to avoid state bleed.
- */
-
-import { renderHook, act, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import * as React from "react";
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useAskModels, useChat } from "@/hooks/use-ask";
 import { ApiError } from "@/lib/api-client";
-import type { AskParams, AskStreamResult, ResumenParams } from "@/lib/ask-stream";
-import { callUrl, jsonResponse } from "./fetch-call";
+import { type AskStreamResult, streamAsk, streamResumen } from "@/lib/ask-stream";
+import { limpiar, montar, pedidas, servir } from "./entorno";
+import { jsonResponse } from "./fetch-call";
 
-// ── Mock ask-stream before importing the hook ──────────────────────────────────
-const mockStreamAsk = vi.fn<(params: AskParams) => Promise<AskStreamResult>>();
-const mockStreamResumen = vi.fn<(params: ResumenParams) => Promise<AskStreamResult>>();
-
-vi.mock("@/lib/ask-stream", () => ({
-  streamAsk: (...args: Parameters<typeof mockStreamAsk>) => mockStreamAsk(...args),
-  streamResumen: (...args: Parameters<typeof mockStreamResumen>) => mockStreamResumen(...args),
-}));
-
-// Sin esto el hook pide `/organizations` de verdad, y la respuesta (organización
-// resuelta) cambia a mitad de test la identidad de sus callbacks.
+vi.mock("@/lib/ask-stream", () => ({ streamAsk: vi.fn(), streamResumen: vi.fn() }));
+// La organización resuelta a mitad de test cambiaría la identidad de los callbacks.
 vi.mock("@/hooks/use-organization", () => ({ useActiveOrganizationId: () => undefined }));
 
-// ── Subject under test ─────────────────────────────────────────────────────────
-import { useChat, useAskModels } from "@/hooks/use-ask";
+const preguntar = vi.mocked(streamAsk);
+const resumirApi = vi.mocked(streamResumen);
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
-
-function createWrapper() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 } },
-  });
-  return function Wrapper({ children }: { children: React.ReactNode }) {
-    return React.createElement(QueryClientProvider, { client: queryClient }, children);
-  };
-}
-
-function makeResult(overrides: Partial<AskStreamResult> = {}): AskStreamResult {
-  return {
-    answer: "",
-    fuentes: [],
-    degraded: null,
-    resumenMeta: null,
-    askMeta: null,
-    sources: null,
-    fuentesOrganizacion: [],
-    ...overrides,
-  };
-}
-
-// ── Setup / teardown ───────────────────────────────────────────────────────────
-
-beforeEach(() => {
-  mockStreamAsk.mockReset();
-  mockStreamResumen.mockReset();
+const respuesta = (answer: string, extra: Partial<AskStreamResult> = {}): AskStreamResult => ({
+  answer,
+  fuentes: [],
+  degraded: null,
+  resumenMeta: null,
+  askMeta: null,
+  sources: null,
+  fuentesOrganizacion: [],
+  ...extra,
 });
+
+type Chat = ReturnType<typeof useChat>;
+
+function montarChat() {
+  const { result } = montar(() => useChat());
+  return {
+    result,
+    send: (...args: Parameters<Chat["send"]>) => act(() => result.current.send(...args)),
+    resumir: (...args: Parameters<Chat["resumir"]>) => act(() => result.current.resumir(...args)),
+  };
+}
 
 afterEach(() => {
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
+  limpiar();
+  vi.resetAllMocks();
 });
 
-// ── useChat tests ──────────────────────────────────────────────────────────────
-
 describe("useChat", () => {
-  it("returns the initial idle state", () => {
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
+  it("empieza vacío, y una pregunta en blanco no cambia nada", async () => {
+    const { result, send } = montarChat();
+    const vacio = { messages: [], streaming: false, loading: false, error: null };
+    expect(result.current).toMatchObject(vacio);
 
-    expect(result.current.messages).toEqual([]);
-    expect(result.current.streaming).toBe(false);
-    expect(result.current.loading).toBe(false);
-    expect(result.current.error).toBeNull();
-    expect(typeof result.current.send).toBe("function");
-    expect(typeof result.current.stop).toBe("function");
-    expect(typeof result.current.reset).toBe("function");
+    await send("   ");
+
+    expect(preguntar).not.toHaveBeenCalled();
+    expect(result.current).toMatchObject(vacio);
   });
 
-  it("ignores empty / whitespace-only questions", async () => {
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
-
-    await act(async () => {
-      await result.current.send("   ");
+  it("añade los turnos de usuario y asistente y va escribiendo la respuesta en el último", async () => {
+    let terminar!: () => void;
+    preguntar.mockImplementation(({ onToken }) => {
+      onToken("Hola ");
+      return new Promise((resolve) => (terminar = () => resolve(respuesta("Hola mundo"))));
     });
+    const { result } = montarChat();
 
-    expect(mockStreamAsk).not.toHaveBeenCalled();
-    expect(result.current.messages).toEqual([]);
-  });
+    act(() => void result.current.send("Saluda"));
 
-  it("appends user + assistant turns and streams tokens into the last turn", async () => {
-    let resolveStream!: (v: AskStreamResult) => void;
-    mockStreamAsk.mockImplementation(({ onToken }) => {
-      return new Promise<AskStreamResult>((resolve) => {
-        onToken("Hola ");
-        resolveStream = (r) => {
-          onToken(r.answer);
-          resolve(r);
-        };
-      });
-    });
-
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
-
-    act(() => {
-      void result.current.send("Saluda");
-    });
-
-    await waitFor(() => expect(result.current.loading).toBe(true));
-    expect(result.current.streaming).toBe(true);
+    await waitFor(() => expect(result.current).toMatchObject({ loading: true, streaming: true }));
     expect(result.current.messages).toHaveLength(2);
     expect(result.current.messages[0]).toEqual({ role: "user", content: "Saluda" });
-    expect(result.current.messages[1].role).toBe("assistant");
-    expect(result.current.messages[1].content).toBe("Hola ");
+    expect(result.current.messages[1]).toMatchObject({ role: "assistant", content: "Hola " });
 
-    await act(async () => {
-      resolveStream(makeResult({ answer: "Hola mundo" }));
-    });
+    await act(async () => terminar());
 
-    await waitFor(() => expect(result.current.loading).toBe(false));
+    await waitFor(() => expect(result.current).toMatchObject({ loading: false, streaming: false }));
     expect(result.current.messages[1].content).toBe("Hola mundo");
-    expect(result.current.streaming).toBe(false);
   });
 
-  it("sends the previous turns as messages history on the next send", async () => {
-    mockStreamAsk.mockImplementation(async ({ onToken }) => {
-      onToken("Respuesta 1");
-      return makeResult({ answer: "Respuesta 1" });
-    });
+  it("manda los turnos anteriores como historial de la siguiente pregunta", async () => {
+    preguntar.mockResolvedValue(respuesta("Respuesta 1"));
+    const { send } = montarChat();
 
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
+    await send("Primera pregunta");
+    await send("¿Y el plazo?");
 
-    await act(async () => {
-      await result.current.send("Primera pregunta");
+    expect(preguntar).toHaveBeenCalledTimes(2);
+    expect(preguntar.mock.calls[1][0]).toMatchObject({
+      question: "¿Y el plazo?",
+      messages: [
+        { role: "user", content: "Primera pregunta" },
+        { role: "assistant", content: "Respuesta 1" },
+      ],
     });
-    await act(async () => {
-      await result.current.send("¿Y el plazo?");
-    });
-
-    expect(mockStreamAsk).toHaveBeenCalledTimes(2);
-    const secondCall = mockStreamAsk.mock.calls[1][0];
-    expect(secondCall.question).toBe("¿Y el plazo?");
-    expect(secondCall.messages).toEqual([
-      { role: "user", content: "Primera pregunta" },
-      { role: "assistant", content: "Respuesta 1" },
-    ]);
   });
 
-  it("passes model and topK to streamAsk", async () => {
-    mockStreamAsk.mockResolvedValue(makeResult({ answer: "ok" }));
+  it("modelo, topK y expedientes viajan con la pregunta, y el turno recuerda los expedientes", async () => {
+    // El hilo avisa si la respuesta salió de otro sitio que lo pedido.
+    preguntar.mockResolvedValue(respuesta("ok"));
+    const { result, send } = montarChat();
 
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
+    await send("compara", { model: "gpt-4o", topK: 5, idsExternos: ["A", "B"] });
 
-    await act(async () => {
-      await result.current.send("pregunta", { model: "gpt-4o", topK: 5 });
-    });
-
-    expect(mockStreamAsk).toHaveBeenCalledWith(
-      expect.objectContaining({
-        question: "pregunta",
-        model: "gpt-4o",
-        topK: 5,
-      }),
+    expect(preguntar).toHaveBeenLastCalledWith(
+      expect.objectContaining({ question: "compara", model: "gpt-4o", topK: 5, idsExternos: ["A", "B"] }),
     );
-  });
-
-  it("los expedientes de una pregunta viajan con ella y quedan en el turno", async () => {
-    // El Investigador elige el alcance en cada pregunta: lo marcado en la
-    // lista, o nada. El turno recuerda lo que se pidió para que el hilo pueda
-    // avisar si la respuesta salió de otro sitio.
-    mockStreamAsk.mockResolvedValue(makeResult({ answer: "ok" }));
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
-
-    await act(async () => {
-      await result.current.send("compara", { idsExternos: ["A", "B"] });
-    });
-
-    expect(mockStreamAsk).toHaveBeenLastCalledWith(expect.objectContaining({ idsExternos: ["A", "B"] }));
     expect(result.current.messages[1].expedientesPedidos).toEqual(["A", "B"]);
   });
 
   it("una lista vacía es «sobre todo», y el turno no espera ningún expediente", async () => {
-    mockStreamAsk.mockResolvedValue(makeResult({ answer: "ok" }));
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
+    preguntar.mockResolvedValue(respuesta("ok"));
+    const { result, send } = montarChat();
 
-    await act(async () => {
-      await result.current.send("¿qué hay?", { idsExternos: [] });
-    });
+    await send("¿qué hay?", { idsExternos: [] });
 
-    expect(mockStreamAsk).toHaveBeenLastCalledWith(expect.objectContaining({ idsExternos: [] }));
+    expect(preguntar).toHaveBeenLastCalledWith(expect.objectContaining({ idsExternos: [] }));
     expect(result.current.messages[1].expedientesPedidos).toBeUndefined();
   });
 
   it("reset() y send() en el mismo gesto no arrastran el historial anterior", async () => {
-    // «Conversación nueva y preguntar» de la caja del Investigador: `send` lee
-    // el historial de una referencia que el efecto sincroniza tras el render.
-    mockStreamAsk.mockResolvedValue(makeResult({ answer: "Respuesta" }));
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
-    await act(async () => {
-      await result.current.send("Primera pregunta");
-    });
+    preguntar.mockResolvedValue(respuesta("Respuesta"));
+    const { result, send } = montarChat();
+    await send("Primera pregunta");
 
     await act(async () => {
       result.current.reset();
       await result.current.send("Otra conversación");
     });
 
-    expect(mockStreamAsk.mock.calls.at(-1)?.[0].messages).toEqual([]);
+    expect(preguntar.mock.lastCall?.[0].messages).toEqual([]);
     expect(result.current.messages.map((m) => m.content)).toEqual(["Otra conversación", "Respuesta"]);
   });
 
-  it("attaches fuentes and degraded metadata to the assistant turn", async () => {
+  it("guarda las fuentes en el turno de la respuesta", async () => {
     const fuentes = [{ id_externo: "EXP-1", titulo: "T", chunks: [{ chunk_index: 0, texto: "frag" }] }];
-    mockStreamAsk.mockResolvedValue(makeResult({ answer: "respuesta", fuentes, degraded: null }));
+    preguntar.mockResolvedValue(respuesta("respuesta", { fuentes }));
+    const { result, send } = montarChat();
 
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
+    await send("pregunta");
 
-    await act(async () => {
-      await result.current.send("pregunta");
-    });
-
-    const last = result.current.messages[1];
-    expect(last.content).toBe("respuesta");
-    expect(last.fuentes).toEqual(fuentes);
+    expect(result.current.messages[1]).toMatchObject({ content: "respuesta", fuentes });
   });
 
-  it("sets error and drops the empty assistant placeholder on failure", async () => {
-    // El error se guarda entero, no su mensaje: el hilo saca de él el estado
-    // (mensaje humano) y el `detail` de la API (detalle técnico plegado).
+  it("al fallar guarda el error entero y quita el turno vacío del asistente; reset() lo limpia todo", async () => {
+    // Entero, no su mensaje: el hilo saca de él el estado y el `detail` de la API.
     const rechazo = new ApiError(503, "Servicio temporalmente no disponible.", undefined, "POST /api/v1/ask");
-    mockStreamAsk.mockRejectedValue(rechazo);
+    preguntar.mockRejectedValue(rechazo);
+    const { result, send } = montarChat();
 
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
-
-    await act(async () => {
-      await result.current.send("¿Falla el servidor?");
-    });
+    await send("¿Falla el servidor?");
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.error).toBe(rechazo);
-    // El turno user queda; el placeholder assistant vacío se elimina.
-    expect(result.current.messages).toHaveLength(1);
-    expect(result.current.messages[0].role).toBe("user");
+    expect(result.current.messages.map((m) => m.role)).toEqual(["user"]);
+
+    act(() => result.current.reset());
+    expect(result.current).toMatchObject({ messages: [], error: null, streaming: false, loading: false });
   });
 
-  it("uses 'Error desconocido' for non-Error throws", async () => {
-    mockStreamAsk.mockRejectedValue("string error");
+  it("lo que se lanza sin ser un Error se cuenta como «Error desconocido»", async () => {
+    preguntar.mockRejectedValue("string error");
+    const { result, send } = montarChat();
 
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
+    await send("¿Algo raro?");
 
-    await act(async () => {
-      await result.current.send("¿Algo raro?");
-    });
-
-    await waitFor(() => expect(result.current.error?.message).toBe("Error desconocido"));
-    expect(result.current.error).toBeInstanceOf(Error);
+    await waitFor(() => expect(result.current.error).toEqual(new Error("Error desconocido")));
   });
 
-  it("silently swallows AbortError (request cancelled)", async () => {
-    const abortError = new DOMException("The user aborted a request.", "AbortError");
-    mockStreamAsk.mockRejectedValue(abortError);
+  it("cancelar no es un error", async () => {
+    preguntar.mockRejectedValue(new DOMException("The user aborted a request.", "AbortError"));
+    const { result, send } = montarChat();
 
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
-
-    await act(async () => {
-      await result.current.send("Pregunta cancelada");
-    });
+    await send("Pregunta cancelada");
 
     expect(result.current.error).toBeNull();
-  });
-
-  it("reset() clears the conversation and error state", async () => {
-    mockStreamAsk.mockRejectedValue(new Error("fallo"));
-
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
-
-    await act(async () => {
-      await result.current.send("pregunta");
-    });
-    await waitFor(() => expect(result.current.error?.message).toBe("fallo"));
-
-    act(() => {
-      result.current.reset();
-    });
-
-    expect(result.current.messages).toEqual([]);
-    expect(result.current.error).toBeNull();
-    expect(result.current.streaming).toBe(false);
-    expect(result.current.loading).toBe(false);
   });
 });
 
-// ── useAskModels tests ─────────────────────────────────────────────────────────
-
-// El resumen del expediente era una pestaña aparte de la ficha, con su propio
-// estado. Desde 2026-10 es un turno más de la única conversación del
-// asistente: se lee en el mismo hilo y las preguntas de después lo tienen en
-// el historial.
-describe("useChat — resumen del expediente", () => {
+describe("useChat: resumen del expediente", () => {
   const META = {
     has_pliego_text: false,
     truncated: false,
@@ -311,82 +181,59 @@ describe("useChat — resumen del expediente", () => {
   };
 
   it("resumir() añade el turno y emite en él el resumen con sus metadatos", async () => {
-    mockStreamResumen.mockImplementation(async ({ onToken, onResumenMeta }) => {
+    resumirApi.mockImplementation(async ({ onToken, onResumenMeta }) => {
       onResumenMeta?.(META);
       onToken("Resumen parcial");
-      return makeResult({ answer: "Resumen completo", resumenMeta: META });
+      return respuesta("Resumen completo", { resumenMeta: META });
     });
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
+    const { result, resumir } = montarChat();
 
-    await act(async () => {
-      await result.current.resumir({ idExterno: "EXP-1", titulo: "Mantenimiento SAP" });
-    });
+    await resumir({ idExterno: "EXP-1", titulo: "Mantenimiento SAP" });
 
-    expect(mockStreamResumen.mock.calls[0][0]).toMatchObject({ idExterno: "EXP-1", force: false });
-    expect(result.current.messages).toHaveLength(2);
-    expect(result.current.messages[0]).toMatchObject({
-      role: "user",
-      content: "Resume el expediente «Mantenimiento SAP»",
-    });
-    expect(result.current.messages[1]).toMatchObject({
-      role: "assistant",
-      modo: "resumen",
-      content: "Resumen completo",
-      resumenMeta: META,
-      expedientesPedidos: ["EXP-1"],
-    });
+    expect(resumirApi.mock.calls[0][0]).toMatchObject({ idExterno: "EXP-1", force: false });
+    expect(result.current.messages).toMatchObject([
+      { role: "user", content: "Resume el expediente «Mantenimiento SAP»" },
+      {
+        role: "assistant",
+        modo: "resumen",
+        content: "Resumen completo",
+        resumenMeta: META,
+        expedientesPedidos: ["EXP-1"],
+      },
+    ]);
     expect(result.current.loading).toBe(false);
   });
 
-  it("«Regenerar» reescribe ese resumen en su sitio, forzando al proveedor", async () => {
-    mockStreamResumen.mockResolvedValueOnce(makeResult({ answer: "Primero" }));
-    mockStreamResumen.mockResolvedValueOnce(makeResult({ answer: "Segundo" }));
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
+  it.each([
+    [
+      "resumir() con force e índice",
+      (chat: Chat) => chat.resumir({ idExterno: "EXP-9", titulo: "T", force: true, indice: 1 }),
+    ],
+    ["regenerarResumen(i), sin repetir el expediente", (chat: Chat) => chat.regenerarResumen(1)],
+  ])("%s reescribe ese resumen en su sitio, forzando al proveedor", async (_caso, regenerar) => {
+    resumirApi.mockResolvedValueOnce(respuesta("Primero")).mockResolvedValueOnce(respuesta("Segundo"));
+    const { result, resumir } = montarChat();
+    await resumir({ idExterno: "EXP-9", titulo: "T" });
+    const { regenerarResumen } = result.current;
 
-    await act(async () => {
-      await result.current.resumir({ idExterno: "EXP-1", titulo: "T" });
-    });
-    await act(async () => {
-      await result.current.resumir({ idExterno: "EXP-1", titulo: "T", force: true, indice: 1 });
-    });
+    await act(() => regenerar(result.current));
 
-    expect(mockStreamResumen.mock.calls[1][0]).toMatchObject({ force: true });
+    expect(resumirApi.mock.calls[1][0]).toMatchObject({ idExterno: "EXP-9", force: true });
     expect(result.current.messages).toHaveLength(2);
     expect(result.current.messages[1].content).toBe("Segundo");
-  });
-
-  it("regenerarResumen(i) rehace el turno i con su expediente, sin que el llamante lo repita", async () => {
-    mockStreamResumen.mockResolvedValueOnce(makeResult({ answer: "Primero" }));
-    mockStreamResumen.mockResolvedValueOnce(makeResult({ answer: "Segundo" }));
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
-
-    await act(async () => {
-      await result.current.resumir({ idExterno: "EXP-9", titulo: "T" });
-    });
-    const regenerar = result.current.regenerarResumen;
-    await act(async () => {
-      await result.current.regenerarResumen(1);
-    });
-
-    expect(mockStreamResumen.mock.calls[1][0]).toMatchObject({ idExterno: "EXP-9", force: true });
-    expect(result.current.messages[1].content).toBe("Segundo");
     // Estable entre renders: los turnos del hilo van memorizados.
-    expect(result.current.regenerarResumen).toBe(regenerar);
+    expect(result.current.regenerarResumen).toBe(regenerarResumen);
   });
 
   it("la pregunta de después lleva el resumen en el historial", async () => {
-    mockStreamResumen.mockResolvedValue(makeResult({ answer: "El objeto es soporte SAP." }));
-    mockStreamAsk.mockResolvedValue(makeResult({ answer: "Tres años." }));
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
+    resumirApi.mockResolvedValue(respuesta("El objeto es soporte SAP."));
+    preguntar.mockResolvedValue(respuesta("Tres años."));
+    const { send, resumir } = montarChat();
 
-    await act(async () => {
-      await result.current.resumir({ idExterno: "EXP-1", titulo: "T" });
-    });
-    await act(async () => {
-      await result.current.send("¿Y el plazo?", { idsExternos: ["EXP-1"] });
-    });
+    await resumir({ idExterno: "EXP-1", titulo: "T" });
+    await send("¿Y el plazo?", { idsExternos: ["EXP-1"] });
 
-    expect(mockStreamAsk.mock.calls[0][0].messages).toEqual([
+    expect(preguntar.mock.calls[0][0].messages).toEqual([
       { role: "user", content: "Resume el expediente «T»" },
       { role: "assistant", content: "El objeto es soporte SAP." },
     ]);
@@ -394,56 +241,31 @@ describe("useChat — resumen del expediente", () => {
 
   it("si el resumen falla, queda el error y no un turno vacío", async () => {
     const rechazo = new ApiError(403, "Forbidden", undefined, "POST /api/v1/licitaciones/EXP-1/resumen");
-    mockStreamResumen.mockRejectedValue(rechazo);
-    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
+    resumirApi.mockRejectedValue(rechazo);
+    const { result, resumir } = montarChat();
 
-    await act(async () => {
-      await result.current.resumir({ idExterno: "EXP-1", titulo: "T" });
-    });
+    await resumir({ idExterno: "EXP-1", titulo: "T" });
 
     expect(result.current.error).toBe(rechazo);
-    expect(result.current.messages).toHaveLength(1);
-    expect(result.current.messages[0].role).toBe("user");
+    expect(result.current.messages.map((m) => m.role)).toEqual(["user"]);
   });
 });
 
 describe("useAskModels", () => {
-  it("reads the models list off the API contract", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockImplementation(() => Promise.resolve(jsonResponse({ default: "gpt-4", models: ["gpt-4", "gpt-3.5"] })));
-    vi.stubGlobal("fetch", fetchMock);
-
-    const { result } = renderHook(() => useAskModels(), {
-      wrapper: createWrapper(),
-    });
-
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual(["gpt-4", "gpt-3.5"]);
-    expect(callUrl(fetchMock.mock.calls[0])).toBe("/api/v1/ask/models");
-  });
-
-  it("no guarda un 5xx como lista vacía: queda en error y se vuelve a pedir", async () => {
-    // Con `staleTime: Infinity`, convertir el fallo en `[]` lo dejaba en caché
-    // como éxito toda la sesión: un 500 pasajero vaciaba el selector de modelo
-    // hasta recargar. El selector se queda igual con `undefined` (valor por
-    // defecto) y una consulta en error sí se reintenta al volver a montarse.
-    const fetchMock = vi
-      .fn()
-      .mockImplementationOnce(() => Promise.resolve(jsonResponse({ detail: "boom" }, 500)))
-      .mockImplementation(() => Promise.resolve(jsonResponse({ default: "gpt-4", models: ["gpt-4"] })));
-    vi.stubGlobal("fetch", fetchMock);
-
-    const { result } = renderHook(() => useAskModels(), {
-      wrapper: createWrapper(),
-    });
+  it("lee la lista de modelos, y un 5xx queda en error y se vuelve a pedir", async () => {
+    // Con `staleTime: Infinity`, guardar el fallo como `[]` vaciaba el selector hasta recargar.
+    let caida = true;
+    const fetchMock = servir(() =>
+      caida ? jsonResponse({ detail: "boom" }, 500) : { default: "gpt-4", models: ["gpt-4", "gpt-3.5"] },
+    );
+    const { result } = montar(() => useAskModels());
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.data).toBeUndefined();
 
-    await act(async () => {
-      await result.current.refetch();
-    });
-    await waitFor(() => expect(result.current.data).toEqual(["gpt-4"]));
+    caida = false;
+    await act(async () => void (await result.current.refetch()));
+    await waitFor(() => expect(result.current.data).toEqual(["gpt-4", "gpt-3.5"]));
+    expect(pedidas(fetchMock)[0]).toBe("GET /api/v1/ask/models");
   });
 });

@@ -3,128 +3,108 @@
  *
  * La API va doblada en `fetch` y los hooks son los de verdad: lo que se fija es
  * qué parámetros salen hacia `GET /pursuits` y qué dice la pantalla con lo que
- * vuelve, no cómo filtraría el navegador (ya no filtra).
+ * vuelve.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import type { Pursuit } from "@/hooks/use-pursuits";
+import { conProveedores } from "@/test/proveedores";
 import { DialogoCierreTablero } from "../_components/dialogo-cierre";
 import TableroView from "../_components/tablero-view";
 import { FILTROS_VACIOS, SIN_RESPONSABLE, TOPE_TABLERO, type FiltrosTablero } from "../_lib/filtros-tablero";
+import { oportunidad } from "./oportunidad";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
-vi.mock("@/hooks/use-organization", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/hooks/use-organization")>();
-  return { ...actual, useActiveOrganizationId: () => 7 };
-});
+vi.mock("@/hooks/use-organization", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/use-organization")>()),
+  useActiveOrganizationId: () => 7,
+}));
 
-function oportunidad(id: number, titulo: string) {
-  return {
+/** Una fila del listado, con plazo y responsable y sin órgano publicado. */
+const fila = (id: number, tender_title: string, cambios: Partial<Pursuit> = {}) =>
+  oportunidad({
     id,
-    organization_id: 7,
     licitacion_id: `EXP-${id}`,
-    tender_title: titulo,
+    tender_title,
+    tender_organo: null,
     tender_deadline: "2026-10-15T10:00:00Z",
     responsible_user_id: 5,
     responsible_name: "Ana Ruiz",
-    status: "identified",
-    decision: "pending",
-    decision_reason: null,
-    offer_price_eur: null,
-    outcome: "pending",
-    awarded_amount_eur: null,
-    outcome_reason: null,
-    identified_at: "2026-09-30T10:00:00Z",
-    decision_at: null,
-    submitted_at: null,
-    closed_at: null,
-    created_at: "2026-09-30T10:00:00Z",
-    updated_at: "2026-09-30T10:00:00Z",
-    version: 1,
-    comments_count: 0,
-  };
-}
+    ...cambios,
+  });
 
-function servir(listado: { items: unknown[]; total: number }) {
-  const fetchMock = vi.fn((...call: unknown[]) => {
+function servir(items: Pursuit[], total = items.length) {
+  const fetchMock = vi.fn(async (...call: unknown[]) => {
     const url = callUrl(call);
     if (url.startsWith("/api/v1/pursuits/metrics")) {
-      return Promise.resolve(
-        jsonResponse({
-          organization_id: 7,
-          pipeline_value_eur: 0,
-          pipeline_sin_importe: 0,
-          prevision_trimestral: {},
-          pursuits_won: 0,
-          awarded_amount_eur: 0,
-          oportunidades_por_estado: [{ estado: "identified", n: 9, importe_eur: 4_000_000, sin_importe: 0 }],
-        }),
-      );
+      return jsonResponse({
+        organization_id: 7,
+        pipeline_value_eur: 0,
+        pipeline_sin_importe: 0,
+        prevision_trimestral: {},
+        pursuits_won: 0,
+        awarded_amount_eur: 0,
+        oportunidades_por_estado: [{ estado: "identified", n: 9, importe_eur: 4_000_000, sin_importe: 0 }],
+      });
     }
     if (url.startsWith("/api/v1/pursuits"))
-      return Promise.resolve(jsonResponse({ organization_id: 7, limit: 200, offset: 0, ...listado }));
-    if (url.startsWith("/api/v1/etiquetas/por-objeto")) return Promise.resolve(jsonResponse({ por_objeto: {} }));
-    return Promise.resolve(jsonResponse([]));
+      return jsonResponse({ organization_id: 7, limit: 200, offset: 0, items, total });
+    return jsonResponse(url.startsWith("/api/v1/etiquetas/por-objeto") ? { por_objeto: {} } : []);
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
 
-function peticionesDelListado(fetchMock: ReturnType<typeof servir>): URLSearchParams[] {
-  return fetchMock.mock.calls
-    .filter((call) => callMethod(call) === "GET" && /^\/api\/v1\/pursuits(\?|$)/.test(callUrl(call)))
-    .map((call) => new URL(callUrl(call), "http://x").searchParams);
+/** Los parámetros de la última petición del listado, cuando haya salido. */
+async function peticionDelListado(fetchMock: ReturnType<typeof servir>): Promise<URLSearchParams> {
+  const listados = () =>
+    fetchMock.mock.calls.filter(
+      (call) => callMethod(call) === "GET" && /^\/api\/v1\/pursuits(\?|$)/.test(callUrl(call)),
+    );
+  await waitFor(() => expect(listados().length).toBeGreaterThan(0));
+  return new URL(callUrl(listados().at(-1)!), "http://x").searchParams;
 }
 
-function montar(filtros: FiltrosTablero, onLimpiar = vi.fn(), onCambiar = vi.fn()) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <TableroView filtros={filtros} onCambiar={onCambiar} onLimpiar={onLimpiar} />
-      </TooltipProvider>
-    </QueryClientProvider>,
+function montar(filtros: Partial<FiltrosTablero> = {}) {
+  const espias = { onCambiar: vi.fn(), onLimpiar: vi.fn() };
+  const vista = (cambios: Partial<FiltrosTablero>) => (
+    <TableroView filtros={{ ...FILTROS_VACIOS, ...cambios }} {...espias} />
   );
-  return onLimpiar;
+  const { rerender } = render(vista(filtros), { wrapper: conProveedores() });
+  return { ...espias, filtrar: (cambios: Partial<FiltrosTablero>) => rerender(vista(cambios)) };
 }
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+afterEach(() => vi.unstubAllGlobals());
 
 describe("TableroView", () => {
   it("pide los filtros al servidor en vez de filtrar la página en el navegador", async () => {
-    const fetchMock = servir({ items: [oportunidad(1, "Soporte SAP de nóminas")], total: 1 });
+    const fetchMock = servir([fila(1, "Soporte SAP de nóminas")]);
     montar({ q: "nóminas", etiqueta: "4", responsable: "5", plazo: "7d", accion: "vencida" });
 
-    await waitFor(() => expect(peticionesDelListado(fetchMock).length).toBeGreaterThan(0));
-    const params = peticionesDelListado(fetchMock).at(-1)!;
-    expect(params.get("q")).toBe("nóminas");
-    expect(params.get("etiqueta")).toBe("4");
-    expect(params.get("responsible_user_id")).toBe("5");
-    expect(params.get("plazo")).toBe("7d");
-    expect(params.get("accion")).toBe("vencida");
-    expect(params.get("limit")).toBe(String(TOPE_TABLERO));
-    expect(params.get("organization_id")).toBe("7");
+    expect(Object.fromEntries(await peticionDelListado(fetchMock))).toMatchObject({
+      q: "nóminas",
+      etiqueta: "4",
+      responsible_user_id: "5",
+      plazo: "7d",
+      accion: "vencida",
+      limit: String(TOPE_TABLERO),
+      organization_id: "7",
+    });
   });
 
   it("«sin responsable» se pide como tal, no como un usuario", async () => {
-    const fetchMock = servir({ items: [oportunidad(1, "Soporte SAP")], total: 1 });
-    montar({ ...FILTROS_VACIOS, responsable: SIN_RESPONSABLE });
+    const fetchMock = servir([fila(1, "Soporte SAP")]);
+    montar({ responsable: SIN_RESPONSABLE });
 
-    await waitFor(() => expect(peticionesDelListado(fetchMock).length).toBeGreaterThan(0));
-    const params = peticionesDelListado(fetchMock).at(-1)!;
+    const params = await peticionDelListado(fetchMock);
     expect(params.get("sin_responsable")).toBe("true");
     expect(params.has("responsible_user_id")).toBe(false);
   });
 
   it("con filtros dice cuántas casan, que la tira es de toda la organización y qué cuenta el plazo", async () => {
-    servir({ items: [oportunidad(1, "Soporte SAP de nóminas")], total: 1 });
-    montar({ ...FILTROS_VACIOS, plazo: "vencido" });
+    servir([fila(1, "Soporte SAP de nóminas")]);
+    montar({ plazo: "vencido" });
 
     expect(
       await screen.findByText(
@@ -134,35 +114,35 @@ describe("TableroView", () => {
   });
 
   it("el importe de la fase es el de toda la organización: con filtros no se pinta", async () => {
-    servir({ items: [oportunidad(1, "Soporte SAP")], total: 1 });
-    montar(FILTROS_VACIOS);
+    servir([fila(1, "Soporte SAP")]);
+    montar();
     expect((await screen.findByText(/en licitación/)).parentElement).toHaveTextContent(/^4.*en licitación$/);
     cleanup();
 
-    montar({ ...FILTROS_VACIOS, q: "SAP" });
+    montar({ q: "SAP" });
     await screen.findByText(/casa con los filtros/);
     expect(screen.queryByText(/en licitación/)).not.toBeInTheDocument();
   });
 
   it("si el conjunto no cabe, lo dice en vez de presentar las que caben como todas", async () => {
-    servir({ items: [oportunidad(1, "Uno"), oportunidad(2, "Dos")], total: 340 });
-    montar(FILTROS_VACIOS);
+    servir([fila(1, "Uno"), fila(2, "Dos")], 340);
+    montar();
 
     expect(await screen.findByText(/Hay 340 oportunidades\./)).toBeInTheDocument();
     expect(screen.getByText(/Se ven las 2 con actividad más reciente/)).toBeInTheDocument();
   });
 
   it("sin filtros ni recorte no añade ningún aviso", async () => {
-    servir({ items: [oportunidad(1, "Uno")], total: 1 });
-    montar(FILTROS_VACIOS);
+    servir([fila(1, "Uno")]);
+    montar();
 
     await screen.findAllByText("Uno");
     expect(screen.queryByText(/casan? con los filtros|Hay \d+ oportunidades/)).not.toBeInTheDocument();
   });
 
   it("un filtro sin resultados ofrece quitarlo; sin filtros, el vacío de siempre", async () => {
-    servir({ items: [], total: 0 });
-    const onLimpiar = montar({ ...FILTROS_VACIOS, q: "zzz" });
+    servir([]);
+    const { onLimpiar } = montar({ q: "zzz" });
 
     fireEvent.click(await screen.findByRole("button", { name: "Quitar filtros" }));
     expect(onLimpiar).toHaveBeenCalledTimes(1);
@@ -170,16 +150,13 @@ describe("TableroView", () => {
   });
 
   it("cada fase va por plazo, lo que no tiene fecha al final, y no por el orden en que llega", async () => {
-    servir({
-      items: [
-        { ...oportunidad(1, "Sin fecha A"), tender_deadline: null },
-        { ...oportunidad(2, "Vence tarde"), tender_deadline: "2026-12-01T10:00:00Z" },
-        { ...oportunidad(3, "Sin fecha B"), tender_deadline: null },
-        oportunidad(4, "Vence antes"),
-      ],
-      total: 4,
-    });
-    montar(FILTROS_VACIOS);
+    servir([
+      fila(1, "Sin fecha A", { tender_deadline: null }),
+      fila(2, "Vence tarde", { tender_deadline: "2026-12-01T10:00:00Z" }),
+      fila(3, "Sin fecha B", { tender_deadline: null }),
+      fila(4, "Vence antes"),
+    ]);
+    montar();
 
     await screen.findByText("Vence antes");
     const titulos = within(screen.getByRole("region", { name: "Identificada" })).getAllByRole("link");
@@ -192,11 +169,8 @@ describe("TableroView", () => {
   });
 
   it("«Cerradas» empieza plegada con su recuento; al desplegarla y plegarla, el foco no se pierde", async () => {
-    servir({
-      items: [oportunidad(1, "Abierta"), { ...oportunidad(2, "Terminada"), status: "won", outcome: "won" }],
-      total: 2,
-    });
-    montar(FILTROS_VACIOS);
+    servir([fila(1, "Abierta"), fila(2, "Terminada", { status: "won", outcome: "won" })]);
+    montar();
 
     const carril = await screen.findByRole("button", { name: "Cerradas, 1" });
     expect(carril).toHaveAttribute("aria-expanded", "false");
@@ -212,8 +186,8 @@ describe("TableroView", () => {
   });
 
   it("soltar una tarjeta en el carril plegado pregunta el resultado", async () => {
-    servir({ items: [oportunidad(1, "Abierta")], total: 1 });
-    montar(FILTROS_VACIOS);
+    servir([fila(1, "Abierta")]);
+    montar();
 
     const tarjeta = (await screen.findByText("Abierta")).closest("article")!;
     const dataTransfer = { setData: vi.fn(), effectAllowed: "" };
@@ -226,8 +200,8 @@ describe("TableroView", () => {
   });
 
   it("en móvil se ve una fase cada vez, y arranca en la primera que tiene algo", async () => {
-    servir({ items: [{ ...oportunidad(1, "En marcha"), status: "preparing" }], total: 1 });
-    montar(FILTROS_VACIOS);
+    servir([fila(1, "En marcha", { status: "preparing" })]);
+    montar();
 
     const fases = within(await screen.findByRole("group", { name: "Fase" }));
     const preparando = await fases.findByRole("button", { name: "Preparando oferta 1" });
@@ -241,9 +215,8 @@ describe("TableroView", () => {
   });
 
   it("en móvil los filtros se abren con su botón y escriben en los mismos filtros", async () => {
-    servir({ items: [oportunidad(1, "Uno")], total: 1 });
-    const onCambiar = vi.fn();
-    montar(FILTROS_VACIOS, vi.fn(), onCambiar);
+    servir([fila(1, "Uno")]);
+    const { onCambiar } = montar();
 
     const boton = await screen.findByRole("button", { name: "Filtros" });
     expect(screen.queryByRole("textbox", { name: "Buscar oportunidad" })).not.toBeInTheDocument();
@@ -254,31 +227,20 @@ describe("TableroView", () => {
   });
 
   it("borrar una búsqueda sin resultados no cierra los filtros ni anuncia un tablero vacío", async () => {
-    servir({ items: [], total: 0 });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const pantalla = (q: string) => (
-      <QueryClientProvider client={client}>
-        <TooltipProvider>
-          <TableroView filtros={{ ...FILTROS_VACIOS, q }} onCambiar={vi.fn()} onLimpiar={vi.fn()} />
-        </TooltipProvider>
-      </QueryClientProvider>
-    );
-    const { rerender } = render(pantalla("zzz"));
+    servir([]);
+    const { filtrar } = montar({ q: "zzz" });
     await screen.findByText("Ninguna oportunidad con estos filtros");
     fireEvent.click(screen.getByRole("button", { name: "Filtros activos" }));
     const buscador = screen.getByRole("textbox", { name: "Buscar oportunidad" });
 
-    rerender(pantalla(""));
+    filtrar({ q: "" });
     expect(buscador).toBeInTheDocument();
     expect(screen.queryByText("Todavía no hay oportunidades")).not.toBeInTheDocument();
   });
 
   it("si el listado falla, en móvil los filtros siguen a mano", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.reject(new Error("sin red"))),
-    );
-    montar({ ...FILTROS_VACIOS, plazo: "7d" });
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("sin red")));
+    montar({ plazo: "7d" });
 
     await screen.findByText("No se pudieron cargar las oportunidades");
     expect(screen.getByRole("button", { name: "Filtros activos" })).toBeInTheDocument();
@@ -286,8 +248,8 @@ describe("TableroView", () => {
   });
 
   it("si lo único que hay está cerrado, «Cerradas» se abre sola", async () => {
-    servir({ items: [{ ...oportunidad(1, "Perdida hace tiempo"), status: "lost", outcome: "lost" }], total: 1 });
-    montar({ ...FILTROS_VACIOS, q: "tiempo" });
+    servir([fila(1, "Perdida hace tiempo", { status: "lost", outcome: "lost" })]);
+    montar({ q: "tiempo" });
 
     await screen.findByText("Perdida hace tiempo");
     expect(screen.getByRole("region", { name: "Cerradas" })).not.toHaveClass("md:hidden");
@@ -295,34 +257,28 @@ describe("TableroView", () => {
 });
 
 describe("DialogoCierreTablero", () => {
-  const fila = {
-    ...oportunidad(9, "Gestión documental"),
-    status: "submitted",
-    submitted_at: "2026-05-04T10:00:00Z",
-  } as unknown as Pursuit;
+  const presentada = fila(9, "Gestión documental", { status: "submitted", submitted_at: "2026-05-04T10:00:00Z" });
 
   function abrir(detalle: () => Promise<Response>) {
     vi.stubGlobal("fetch", vi.fn(detalle));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <DialogoCierreTablero pursuit={fila} onCancelar={vi.fn()} onConfirmar={vi.fn()} />
-      </QueryClientProvider>,
-    );
+    render(<DialogoCierreTablero pursuit={presentada} onCancelar={vi.fn()} onConfirmar={vi.fn()} />, {
+      wrapper: conProveedores(),
+    });
     fireEvent.click(screen.getByRole("button", { name: "Ganada" }));
     fireEvent.change(screen.getByLabelText("Importe adjudicado (€)"), { target: { value: "1000" } });
   }
+  const confirmar = () => screen.getByRole("button", { name: "Confirmar cierre" });
 
   it("la fila del listado no trae la adjudicación: la busca y propone su fecha", async () => {
-    abrir(() => Promise.resolve(jsonResponse({ ...fila, adjudicacion: { fecha_adjudicacion: "2026-06-15" } })));
+    abrir(async () => jsonResponse({ ...presentada, adjudicacion: { fecha_adjudicacion: "2026-06-15" } }));
     // Hasta saberlo no se confirma con la fecha de hoy.
-    expect(screen.getByRole("button", { name: "Confirmar cierre" })).toBeDisabled();
+    expect(confirmar()).toBeDisabled();
     await waitFor(() => expect(screen.getByLabelText("Resuelta el")).toHaveValue("2026-06-15"));
-    expect(screen.getByRole("button", { name: "Confirmar cierre" })).toBeEnabled();
+    expect(confirmar()).toBeEnabled();
   });
 
   it("si no se puede leer, deja cerrar con la fecha a mano", async () => {
     abrir(() => Promise.reject(new Error("sin red")));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Confirmar cierre" })).toBeEnabled());
+    await waitFor(() => expect(confirmar()).toBeEnabled());
   });
 });

@@ -1,17 +1,15 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import type { Pursuit } from "@/hooks/use-pursuits";
 import { ApiError } from "@/lib/api-client";
 import { PathFases } from "../_components/path-fases";
 import { RevisionOferta } from "../_components/revision-oferta";
 import { SalidaDeFase } from "../_components/salida-fase";
+import { oportunidad } from "../../__tests__/oportunidad";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-const revision = vi.hoisted(() => ({
-  guardar: vi.fn(),
-  escribe: true,
-  extra: {} as object,
-  error: null as Error | null,
+const { mutate, revision } = vi.hoisted(() => ({
+  mutate: vi.fn(),
+  revision: { guardar: vi.fn(), escribe: true, extra: {} as object, error: null as Error | null },
 }));
 vi.mock("@/hooks/use-organization", () => ({
   usePuedeEscribir: () => revision.escribe,
@@ -37,57 +35,40 @@ vi.mock("@/hooks/use-pursuit-kit", () => ({
   resumenKit: () => ({ listos: 0, total: 0 }),
 }));
 vi.mock("@/hooks/use-pursuit-checklist", () => ({ usePursuitChecklist: () => ({ data: undefined }) }));
+vi.mock("@/hooks/use-pursuits", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/use-pursuits")>()),
+  useUpdatePursuit: () => ({ mutate, isPending: false }),
+}));
 
-const mutate = vi.fn();
-vi.mock("@/hooks/use-pursuits", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/hooks/use-pursuits")>();
-  return { ...actual, useUpdatePursuit: () => ({ mutate, isPending: false }) };
-});
-
-const base = {
-  id: 9,
-  organization_id: 7,
-  licitacion_id: "2026/0410",
-  tender_title: "Plataforma de gestión documental",
-  status: "go_no_go",
-  decision: "pending",
-  decision_reason: null,
-  outcome: "pending",
-  offer_price_eur: null,
-  responsible_user_id: null,
-  next_action: null,
-  awarded_amount_eur: null,
-  adjudicacion: null,
-  version: 4,
-} as unknown as Pursuit;
-
-const en = (cambios: Partial<Pursuit>): Pursuit => ({ ...base, ...cambios }) as Pursuit;
-
-// El diálogo de cierre entra por `next/dynamic`. Su import en frío se paga
-// aquí, con margen propio: dentro del test competía con sus 5 s por defecto
-// (el mismo plazo que su `findBy`), y en una máquina cargada los perdía.
+// El diálogo de cierre entra por `next/dynamic`: su import en frío se paga aquí,
+// con margen propio, y no contra los 5 s del test en una máquina cargada.
 beforeAll(async () => {
   await import("../../_components/dialogo-cierre");
 }, 120_000);
 
+beforeEach(() => {
+  Object.assign(revision, { escribe: true, extra: {}, error: null });
+});
+
 describe("PathFases", () => {
   it("marca la fase actual como paso en curso", () => {
-    render(<PathFases pursuit={en({ status: "preparing", decision: "go" })} />);
+    render(<PathFases pursuit={oportunidad({ status: "preparing", decision: "go" })} />);
     const actual = screen.getAllByRole("listitem").find((li) => li.getAttribute("aria-current") === "step");
     expect(actual).toHaveTextContent("Preparando oferta");
   });
 
   it("cerrada, la última casilla nombra el resultado", () => {
-    render(<PathFases pursuit={en({ status: "won", decision: "go", outcome: "won" })} />);
-    const casillas = screen.getAllByRole("listitem");
-    expect(casillas[casillas.length - 1]).toHaveTextContent("Ganada");
+    render(<PathFases pursuit={oportunidad({ status: "won", decision: "go", outcome: "won" })} />);
+    expect(screen.getAllByRole("listitem").at(-1)).toHaveTextContent("Ganada");
     expect(screen.queryByText("Cerrada")).not.toBeInTheDocument();
   });
 });
 
 describe("Revisión de oferta", () => {
+  const pintar = () => render(<RevisionOferta pursuit={oportunidad({ status: "preparing" })} />);
+
   it("no traslada la comprobación de firma a otra versión", () => {
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} />);
+    pintar();
     const version = screen.getByRole("combobox");
     const firma = screen.getByLabelText(/comprobado la firma/);
     fireEvent.change(version, { target: { value: "8" } });
@@ -98,7 +79,7 @@ describe("Revisión de oferta", () => {
   });
 
   it("confirma la versión que se ha revisado sin confundir cero y ausencia", () => {
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} />);
+    pintar();
     expect(screen.getByRole("status")).toHaveTextContent("Ha cambiado la oferta");
     fireEvent.change(screen.getByLabelText("Horas de preventa"), { target: { value: "0" } });
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "8" } });
@@ -128,18 +109,16 @@ describe("Revisión de oferta", () => {
 
   it("permite consultar, pero no confirmar, con rol de lectura", () => {
     revision.escribe = false;
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} />);
+    pintar();
     expect(screen.getByLabelText("Horas de preventa")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Confirmar revisión" })).not.toBeInTheDocument();
-    revision.escribe = true;
   });
 
   it("si la API rechaza la revisión, dice qué falta y no un aviso de filtros", () => {
     revision.error = new ApiError(422, "Comprueba la firma y marca su casilla.", undefined, "PUT /kit/control");
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} />);
+    render(<RevisionOferta pursuit={oportunidad({ status: "preparing" })} />);
     expect(screen.getByText("Comprueba la firma y marca su casilla.")).toBeInTheDocument();
     expect(screen.queryByText(/filtro/)).not.toBeInTheDocument();
-    revision.error = null;
   });
 
   it("el historial nombra requisitos y archivos, también los que ya no están", () => {
@@ -157,39 +136,30 @@ describe("Revisión de oferta", () => {
         },
       ],
     };
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} />);
+    render(<RevisionOferta pursuit={oportunidad({ status: "preparing" })} />);
     fireEvent.click(screen.getByText(/Historial de revisiones/));
     expect(screen.getByText("DEUC: oferta.pdf · #8")).toBeInTheDocument();
     expect(screen.getByText("memoria técnica: archivo no disponible · #5")).toBeInTheDocument();
     expect(screen.getByText(/oferta: oferta\.pdf · #8 · justificante: archivo no disponible · #5/)).toBeInTheDocument();
-    revision.extra = {};
   });
 });
 
 describe("SalidaDeFase", () => {
   it("no deja empezar la oferta sin GO, y dice qué falta", () => {
-    render(<SalidaDeFase pursuit={en({ status: "go_no_go" })} />);
+    render(<SalidaDeFase pursuit={oportunidad({ status: "go_no_go" })} />);
     expect(screen.getByRole("button", { name: /Empezar la oferta/ })).toBeDisabled();
     expect(screen.getByText("Preparar o presentar una oferta exige la decisión GO.")).toBeInTheDocument();
   });
 
   it("con el GO y su motivo, avanza con la versión que tenía", () => {
-    mutate.mockClear();
-    render(
-      <SalidaDeFase pursuit={en({ status: "go_no_go", decision: "go", decision_reason: "Encaja con la práctica" })} />,
-    );
+    render(<SalidaDeFase pursuit={oportunidad({ status: "go_no_go", decision: "go", decision_reason: "Encaja" })} />);
     fireEvent.click(screen.getByRole("button", { name: /Empezar la oferta/ }));
     expect(mutate).toHaveBeenCalledWith({ status: "preparing", expected_version: 4 }, expect.anything());
   });
 
   it("cada paso pendiente lleva a donde se completa; los hechos y los de fuera, no", () => {
     const onCompletar = vi.fn();
-    render(
-      <SalidaDeFase
-        pursuit={en({ status: "identified", tender_deadline: null } as Partial<Pursuit>)}
-        onCompletar={onCompletar}
-      />,
-    );
+    render(<SalidaDeFase pursuit={oportunidad()} onCompletar={onCompletar} />);
 
     // El nombre empieza por el verbo visible y dice de qué paso es.
     fireEvent.click(screen.getByRole("button", { name: "Asignar: Responsable asignado" }));
@@ -201,14 +171,12 @@ describe("SalidaDeFase", () => {
   });
 
   it("sin a quién avisar no pinta botones de completar", () => {
-    render(<SalidaDeFase pursuit={en({ status: "identified" })} />);
+    render(<SalidaDeFase pursuit={oportunidad()} />);
     expect(screen.queryByRole("button", { name: /^Asignar/ })).not.toBeInTheDocument();
   });
 
-  // El diálogo se carga bajo demanda (`next/dynamic`), para no meter el
-  // `Dialog` de Radix en el First Load de la ruta: por eso se espera.
   it("desde Presentada, la salida es registrar el resultado y abre el diálogo", async () => {
-    render(<SalidaDeFase pursuit={en({ status: "submitted", decision: "go" })} />);
+    render(<SalidaDeFase pursuit={oportunidad({ status: "submitted", decision: "go" })} />);
     fireEvent.click(screen.getByRole("button", { name: "Registrar resultado" }));
     expect(await screen.findByText("Cerrar la oportunidad", {}, { timeout: 5000 })).toBeInTheDocument();
   });

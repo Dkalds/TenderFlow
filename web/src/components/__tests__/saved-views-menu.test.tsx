@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useUiStore } from "@/lib/ui-store";
+import { conProveedores } from "@/test/proveedores";
+import { crearQueryClientDePrueba } from "@/test/query-client";
 
-// Only the nuqs-backed useFilters is stubbed (covered by filters-hooks.test);
-// the saved-views query/mutation hooks stay real so they get exercised.
+// Solo se dobla `useFilters` (nuqs, con su propio test): la consulta y las
+// mutaciones de las vistas guardadas son las de verdad.
 const setQ = vi.fn();
 const filtersStub = {
   q: "obras",
@@ -34,16 +35,21 @@ const VIEWS = [
   { id: 2, name: "Vista B", filters_json: "{}", created_at: "2024-02-01" },
 ];
 
-function renderMenu(opts: { views?: unknown; pendingFetch?: boolean } = {}) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  if (opts.views !== undefined) qc.setQueryData(["saved-views"], opts.views);
-  return render(
-    <QueryClientProvider client={qc}>
-      <SavedViewsMenu />
-    </QueryClientProvider>,
-  );
-}
+/** Por defecto la red no contesta. */
+const fetchMock = vi.fn();
+const pidioVistas = () => fetchMock.mock.calls.filter(([url]) => String(url).includes("/api/v1/saved-filters")).length;
 
+function renderMenu(views?: typeof VIEWS) {
+  const client = crearQueryClientDePrueba();
+  if (views) client.setQueryData(["saved-views"], views);
+  render(<SavedViewsMenu />, { wrapper: conProveedores(client) });
+}
+const boton = () => screen.getByRole("button", { name: /Vistas/ });
+
+beforeEach(() => {
+  fetchMock.mockReset().mockReturnValue(new Promise(() => {}));
+  vi.stubGlobal("fetch", fetchMock);
+});
 afterEach(() => {
   vi.unstubAllGlobals();
   setQ.mockClear();
@@ -51,147 +57,72 @@ afterEach(() => {
 });
 
 describe("SavedViewsMenu", () => {
-  it("opens the menu and lists saved views", () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => new Promise(() => {})),
-    );
-    renderMenu({ views: VIEWS });
-    fireEvent.click(screen.getByRole("button", { name: /Vistas/ }));
-    // Radix Popover.Content renders with role="dialog" (a non-modal popover,
-    // unlike Sheet's aria-modal="true" dialog).
+  it("lists the saved views and applies one back onto the filters", () => {
+    renderMenu(VIEWS);
+    fireEvent.click(boton());
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByText("Vista A")).toBeInTheDocument();
     expect(screen.getByText("Vista B")).toBeInTheDocument();
-  });
-
-  it("shows an empty state when there are no views", () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => new Promise(() => {})),
-    );
-    renderMenu({ views: [] });
-    fireEvent.click(screen.getByRole("button", { name: /Vistas/ }));
-    expect(screen.getByText("No tienes vistas guardadas")).toBeInTheDocument();
-  });
-
-  it("shows a loading state while the query is pending", () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => new Promise(() => {})),
-    );
-    renderMenu();
-    fireEvent.click(screen.getByRole("button", { name: /Vistas/ }));
-    expect(screen.getByText("Cargando…")).toBeInTheDocument();
-  });
-
-  it("applies a saved view's snapshot back onto the filters", () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => new Promise(() => {})),
-    );
-    renderMenu({ views: VIEWS });
-    fireEvent.click(screen.getByRole("button", { name: /Vistas/ }));
-    // Exact match: a regex here would also match "Eliminar vista Vista A".
+    // Nombre exacto: con una regex casaría también «Eliminar vista Vista A».
     fireEvent.click(screen.getByRole("button", { name: "Vista A" }));
-    // applySnapshot replays the snapshot's q value onto the filter store.
     expect(setQ).toHaveBeenCalledWith("cloud");
   });
 
+  it("shows an empty state when there are no views", () => {
+    renderMenu([]);
+    fireEvent.click(boton());
+    expect(screen.getByText("No tienes vistas guardadas")).toBeInTheDocument();
+  });
+
   it("submits a new view name (triggers the save mutation)", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      headers: { get: () => "application/json" },
-      json: async () => ({ ok: true }),
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    renderMenu({ views: [] });
-    fireEvent.click(screen.getByRole("button", { name: /Vistas/ }));
-    fireEvent.change(screen.getByLabelText("Nombre de la vista"), {
-      target: { value: "Nueva vista" },
-    });
+    renderMenu([]);
+    fireEvent.click(boton());
+    fetchMock.mockReset().mockImplementation(async () => Response.json({ ok: true }));
+    const nombre = screen.getByLabelText("Nombre de la vista");
+    fireEvent.change(nombre, { target: { value: "Nueva vista" } });
     fireEvent.click(screen.getByRole("button", { name: /Guardar vista actual/ }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() => expect(nombre).toHaveValue(""));
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "POST" });
   });
 
-  it("opens when the ui store's savedViewsOpen flag is set externally (e.g. from the command palette)", () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => new Promise(() => {})),
-    );
-    renderMenu({ views: VIEWS });
+  it("opens from the ui store (command palette) and Escape closes it there too", () => {
+    renderMenu(VIEWS);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    act(() => {
-      useUiStore.getState().openSavedViews();
-    });
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-  });
-
-  /**
-   * `/saved-filters` se pedía al montar la barra, en cada carga de cada
-   * pantalla con ámbito, para un menú que casi nunca se abre y cuyo botón no
-   * enseña ningún contador.
-   */
-  describe("carga bajo demanda", () => {
-    const pidioVistas = (fetchMock: ReturnType<typeof vi.fn>) =>
-      fetchMock.mock.calls.filter((call) => String(call[0]).includes("/api/v1/saved-filters")).length;
-
-    it("no pide las vistas al montar", async () => {
-      const fetchMock = vi.fn(() => new Promise(() => {}));
-      vi.stubGlobal("fetch", fetchMock);
-      renderMenu();
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      });
-      expect(pidioVistas(fetchMock)).toBe(0);
-    });
-
-    it("las pide al abrir el menú", () => {
-      const fetchMock = vi.fn(() => new Promise(() => {}));
-      vi.stubGlobal("fetch", fetchMock);
-      renderMenu();
-      fireEvent.click(screen.getByRole("button", { name: /Vistas/ }));
-      expect(pidioVistas(fetchMock)).toBe(1);
-    });
-
-    it("las adelanta al acercarse al botón, sin repetir la petición al abrir", () => {
-      const fetchMock = vi.fn(() => new Promise(() => {}));
-      vi.stubGlobal("fetch", fetchMock);
-      renderMenu();
-      const boton = screen.getByRole("button", { name: /Vistas/ });
-
-      fireEvent.pointerEnter(boton);
-      expect(pidioVistas(fetchMock)).toBe(1);
-
-      fireEvent.click(boton);
-      expect(screen.getByText("Cargando…")).toBeInTheDocument();
-      expect(pidioVistas(fetchMock)).toBe(1);
-    });
-
-    it("también al llegar con el teclado", () => {
-      const fetchMock = vi.fn(() => new Promise(() => {}));
-      vi.stubGlobal("fetch", fetchMock);
-      renderMenu();
-      act(() => screen.getByRole("button", { name: /Vistas/ }).focus());
-      expect(pidioVistas(fetchMock)).toBe(1);
-    });
-  });
-
-  it("closing (e.g. Escape) also updates the shared ui store", () => {
-    // Real pointer-outside-click dismissal relies on Radix's DismissableLayer
-    // capturing a native pointerdown on `document`, which jsdom + fireEvent's
-    // synthetic events cannot reproduce reliably (see sheet.test.tsx); Escape
-    // exercises the same `onOpenChange(false)` codepath deterministically.
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => new Promise(() => {})),
-    );
-    renderMenu({ views: VIEWS });
-    fireEvent.click(screen.getByRole("button", { name: /Vistas/ }));
-    expect(useUiStore.getState().savedViewsOpen).toBe(true);
+    act(() => useUiStore.getState().openSavedViews());
+    // Escape recorre el mismo `onOpenChange(false)` que el clic fuera, que jsdom no reproduce.
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(useUiStore.getState().savedViewsOpen).toBe(false);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  describe("carga bajo demanda", () => {
+    it("no pide las vistas al montar", async () => {
+      renderMenu();
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(pidioVistas()).toBe(0);
+    });
+
+    it("las pide al abrir el menú, y mientras llegan lo dice", () => {
+      renderMenu();
+      fireEvent.click(boton());
+      expect(useUiStore.getState().savedViewsOpen).toBe(true);
+      expect(screen.getByText("Cargando…")).toBeInTheDocument();
+      expect(pidioVistas()).toBe(1);
+    });
+
+    it("las adelanta al acercarse al botón, sin repetir la petición al abrir", () => {
+      renderMenu();
+      fireEvent.pointerEnter(boton());
+      expect(pidioVistas()).toBe(1);
+
+      fireEvent.click(boton());
+      expect(screen.getByText("Cargando…")).toBeInTheDocument();
+      expect(pidioVistas()).toBe(1);
+    });
+
+    it("también al llegar con el teclado", () => {
+      renderMenu();
+      act(() => boton().focus());
+      expect(pidioVistas()).toBe(1);
+    });
   });
 });

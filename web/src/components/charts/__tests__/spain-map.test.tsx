@@ -19,9 +19,7 @@ describe("SpainMap", () => {
       screen.getByRole("region", { name: "Mapa de España por comunidad autónoma: Licitaciones" }),
     ).toHaveAccessibleDescription(/Tabulador/);
 
-    const madrid = screen.getByRole("button", {
-      name: /^Madrid: Licitaciones .*Filtrar por esta comunidad$/,
-    });
+    const madrid = screen.getByRole("button", { name: /^Madrid: Licitaciones .*Filtrar por esta comunidad$/ });
     fireEvent.click(madrid);
     fireEvent.keyDown(madrid, { key: "Enter" });
     expect(onCcaaClick.mock.calls).toEqual([["Comunidad de Madrid"], ["Comunidad de Madrid"]]);
@@ -35,15 +33,8 @@ describe("SpainMap", () => {
   });
 
   it("suma dos grafías de la misma comunidad en vez de quedarse con la última", () => {
-    render(
-      <SpainMap
-        data={[
-          { ccaa: "Cataluña", value: 10 },
-          { ccaa: "Catalunya", value: 5 },
-        ]}
-        onCcaaClick={vi.fn()}
-      />,
-    );
+    const data = ["Cataluña", "Catalunya"].map((ccaa, i) => ({ ccaa, value: 10 - 5 * i }));
+    render(<SpainMap data={data} onCcaaClick={vi.fn()} />);
     expect(screen.getByRole("button", { name: /^Cataluña: Valor 15\b/ })).toBeInTheDocument();
   });
 
@@ -71,9 +62,8 @@ describe("clasesPorCuantil", () => {
     expect([1, 2, 3, 1_000_000].map(clase)).toEqual([1, 2, 3, 4]);
   });
 
-  it("los empates comparten clase y el cero o la ausencia quedan fuera", () => {
+  it("el cero o la ausencia quedan fuera", () => {
     const clase = clasesPorCuantil([0, 5, 5, 5, 9]);
-    expect(new Set([clase(5), clase(5)]).size).toBe(1);
     expect(clase(0)).toBe(0);
     expect(clase(undefined)).toBe(0);
   });

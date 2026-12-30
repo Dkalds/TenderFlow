@@ -1,17 +1,15 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
-
 /**
  * Diccionario de tecnologías: una palabra demasiado común mete miles de
  * expedientes ajenos en el radar de todos, así que nada se guarda sin haber
  * enseñado antes cuántos traería.
  */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
 
 import { DiccionarioCard } from "../_components/active-learning/diccionario-card";
+import { escrituras, montarOps, pedidas } from "./montar-ops";
 
 const termino = (keyword: string, tecnologia = "SAP") => ({
   tecnologia,
@@ -28,45 +26,27 @@ const TABLA = {
   keywords: 3,
   items: [termino("s/4hana"), termino("abap"), termino("dynamics", "Microsoft")],
 };
-const SERIE = { ...TABLA, fuente: "semilla", items: [] };
+const SERIE = { ...TABLA, fuente: "semilla", items: [] as object[] };
 
-function montar(diccionario: unknown = TABLA) {
-  const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
-    const url = callUrl(call);
+const montar = (diccionario: object = TABLA) =>
+  montarOps(<DiccionarioCard />, (url, metodo) => {
     if (url.includes("/feedback/taxonomia")) {
-      return Promise.resolve(
-        jsonResponse({
-          etiquetas: [
-            { codigo: "SAP", etiqueta: "SAP", tipo: "fabricante" },
-            { codigo: "Microsoft", etiqueta: "Microsoft", tipo: "fabricante" },
-          ],
-        }),
-      );
+      return { etiquetas: ["SAP", "Microsoft"].map((codigo) => ({ codigo, etiqueta: codigo, tipo: "fabricante" })) };
     }
-    if (url.includes("/impacto")) {
-      return Promise.resolve(jsonResponse({ keyword: "fiori", dias: 90, expedientes_nuevos: 42000 }));
-    }
-    if (url.includes("/sembrar")) return Promise.resolve(jsonResponse({ status: "ok" }));
-    if (callMethod(call) === "PUT") {
-      return Promise.resolve(jsonResponse({ ...TABLA, items: [...TABLA.items, termino("fiori")] }));
-    }
-    return Promise.resolve(jsonResponse(diccionario));
+    if (url.includes("/impacto")) return { keyword: "fiori", dias: 90, expedientes_nuevos: 42000 };
+    if (url.includes("/sembrar")) return { status: "ok" };
+    return metodo === "PUT" ? { ...TABLA, items: [...TABLA.items, termino("fiori")] } : diccionario;
   });
-  vi.stubGlobal("fetch", fetchMock);
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DiccionarioCard />
-    </QueryClientProvider>,
-  );
-  return fetchMock;
+
+const pulsar = (nombre: string) => fireEvent.click(screen.getByRole("button", { name: nombre }));
+async function medir(palabra: string) {
+  const campo = await screen.findByLabelText("Palabra nueva");
+  fireEvent.change(campo, { target: { value: palabra } });
+  pulsar("Ver impacto");
+  return campo;
 }
 
-const escrituras = (fetchMock: ReturnType<typeof vi.fn>) => fetchMock.mock.calls.filter((c) => callMethod(c) !== "GET");
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+afterEach(() => vi.unstubAllGlobals());
 
 describe("DiccionarioCard", () => {
   it("enseña las palabras de la tecnología elegida, y solo esas", async () => {
@@ -78,9 +58,7 @@ describe("DiccionarioCard", () => {
 
   it("no guarda una palabra sin enseñar antes su impacto", async () => {
     const fetchMock = montar();
-
-    fireEvent.change(await screen.findByLabelText("Palabra nueva"), { target: { value: " fiori " } });
-    fireEvent.click(screen.getByRole("button", { name: "Ver impacto" }));
+    await medir(" fiori ");
 
     expect(
       await screen.findByText(
@@ -89,20 +67,16 @@ describe("DiccionarioCard", () => {
     ).toBeInTheDocument();
     // La cifra no es el total de lo que entraría, y el aviso no lo calla.
     expect(screen.getByText(/Faltan los que hoy se descartan al entrar/)).toBeInTheDocument();
-    expect(escrituras(fetchMock)).toHaveLength(0);
+    expect(escrituras(fetchMock)).toEqual([]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Añadir a SAP" }));
+    pulsar("Añadir a SAP");
     expect(await screen.findByRole("button", { name: "Retirar fiori" })).toBeInTheDocument();
-    const [put] = escrituras(fetchMock);
-    expect(JSON.parse(String((put[1] as RequestInit).body))).toEqual({ tecnologia: "SAP", keyword: "fiori" });
+    expect(escrituras(fetchMock)[0][2]).toEqual({ tecnologia: "SAP", keyword: "fiori" });
   });
 
   it("cambiar la palabra tira el impacto medido, que era de otra", async () => {
     montar();
-    const campo = await screen.findByLabelText("Palabra nueva");
-
-    fireEvent.change(campo, { target: { value: "fiori" } });
-    fireEvent.click(screen.getByRole("button", { name: "Ver impacto" }));
+    const campo = await medir("fiori");
     await screen.findByRole("button", { name: "Añadir a SAP" });
     fireEvent.change(campo, { target: { value: "gestión" } });
 
@@ -111,24 +85,31 @@ describe("DiccionarioCard", () => {
 
   it("una palabra repetida se dice en el campo y no se mide", async () => {
     const fetchMock = montar();
-
-    fireEvent.change(await screen.findByLabelText("Palabra nueva"), { target: { value: "ABAP" } });
-    fireEvent.click(screen.getByRole("button", { name: "Ver impacto" }));
+    await medir("ABAP");
 
     expect(await screen.findByText("Ya está en SAP.")).toBeInTheDocument();
-    expect(fetchMock.mock.calls.some((c) => callUrl(c).includes("/impacto"))).toBe(false);
+    expect(pedidas(fetchMock).some((url) => url.includes("/impacto"))).toBe(false);
   });
 
-  it("retirar pide confirmación y manda la palabra codificada", async () => {
-    const fetchMock = montar();
+  it.each([
+    ["codifica la palabra", TABLA, "Retirar s/4hana", "tecnologia=SAP&keyword=s%2F4hana"],
+    [
+      "con la lista de serie, solo lo que se añadió solo",
+      { ...SERIE, items: [{ ...termino("zetadesk", "Microsoft"), origen: "auto" }] },
+      "Retirar zetadesk (Microsoft)",
+      "tecnologia=Microsoft&keyword=zetadesk",
+    ],
+  ])("retirar pide confirmación: %s", async (_caso, diccionario, boton, consulta) => {
+    const fetchMock = montar(diccionario);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Retirar s/4hana" }));
-    expect(escrituras(fetchMock)).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Sí, retirar" }));
+    fireEvent.click(await screen.findByRole("button", { name: boton }));
+    expect(escrituras(fetchMock)).toEqual([]);
+    pulsar("Sí, retirar");
 
     await waitFor(() => expect(escrituras(fetchMock)).toHaveLength(1));
-    expect(callMethod(escrituras(fetchMock)[0])).toBe("DELETE");
-    expect(callUrl(escrituras(fetchMock)[0])).toContain("tecnologia=SAP&keyword=s%2F4hana");
+    const [[metodo, url]] = escrituras(fetchMock);
+    expect(metodo).toBe("DELETE");
+    expect(url).toContain(consulta);
   });
 
   it("con la lista de serie no deja editar: ofrece la copia", async () => {
@@ -139,17 +120,6 @@ describe("DiccionarioCard", () => {
     fireEvent.click(copiar);
 
     await waitFor(() => expect(escrituras(fetchMock)).toHaveLength(1));
-    expect(callUrl(escrituras(fetchMock)[0])).toBe("/api/v1/tecnologias/keywords/sembrar");
-  });
-
-  it("con la lista de serie deja retirar lo que se añadió solo", async () => {
-    const fetchMock = montar({ ...SERIE, items: [{ ...termino("zetadesk", "Microsoft"), origen: "auto" }] });
-
-    fireEvent.click(await screen.findByRole("button", { name: "Retirar zetadesk (Microsoft)" }));
-    fireEvent.click(screen.getByRole("button", { name: "Sí, retirar" }));
-
-    await waitFor(() => expect(escrituras(fetchMock)).toHaveLength(1));
-    expect(callMethod(escrituras(fetchMock)[0])).toBe("DELETE");
-    expect(callUrl(escrituras(fetchMock)[0])).toContain("tecnologia=Microsoft&keyword=zetadesk");
+    expect(escrituras(fetchMock)[0][1]).toBe("/api/v1/tecnologias/keywords/sembrar");
   });
 });

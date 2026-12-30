@@ -1,99 +1,45 @@
+import type { ComponentProps } from "react";
 import { describe, it, expect } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 
-describe("Sheet", () => {
-  it("is closed by default and shows its content when opened", () => {
-    const hoja = (open?: boolean) => (
-      <Sheet open={open}>
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>Título</SheetTitle>
-            <SheetDescription>Descripción</SheetDescription>
-          </SheetHeader>
-        </SheetContent>
-      </Sheet>
-    );
-    const { rerender } = render(hoja());
-    expect(screen.queryByText("Título")).not.toBeInTheDocument();
-    rerender(hoja(true));
-    expect(screen.getByText("Título")).toBeInTheDocument();
-    expect(screen.getByText("Descripción")).toBeInTheDocument();
-  });
+const hoja = (props: ComponentProps<typeof Sheet>, side?: ComponentProps<typeof SheetContent>["side"]) => (
+  <Sheet {...props}>
+    <SheetContent side={side}>
+      <SheetHeader>
+        <SheetTitle>Panel</SheetTitle>
+        <SheetDescription>Descripción</SheetDescription>
+      </SheetHeader>
+    </SheetContent>
+  </Sheet>
+);
 
-  it("renders an overlay backdrop while open", () => {
-    render(
-      <Sheet defaultOpen>
-        <SheetContent>
-          <SheetTitle>Panel</SheetTitle>
-        </SheetContent>
-      </Sheet>,
-    );
-    // Radix's Dialog.Overlay renders without an ARIA role (it's a purely
-    // visual backdrop); select it by its distinguishing class instead of
-    // `[role="presentation"]` used by the previous hand-rolled overlay.
+describe("Sheet", () => {
+  it("cerrada no pinta nada; abierta lleva título, descripción, scrim y un cierre en castellano", () => {
+    const { rerender } = render(hoja({}));
+    expect(screen.queryByText("Panel")).not.toBeInTheDocument();
+
+    rerender(hoja({ open: true }));
+    expect(screen.getByRole("dialog", { name: "Panel" })).toHaveAccessibleDescription("Descripción");
+    expect(screen.getByRole("button", { name: "Cerrar" })).toBeInTheDocument();
     // Un solo scrim para diálogo, hoja y paleta: negro al 50 %.
     expect(document.querySelector(".fixed.inset-0.bg-scrim")).toBeInTheDocument();
+
+    rerender(hoja({ open: false }));
+    expect(screen.queryByText("Panel")).not.toBeInTheDocument();
   });
 
-  it("closes on Escape (Radix's built-in dismiss behavior)", () => {
-    render(
-      <Sheet defaultOpen>
-        <SheetContent>
-          <SheetTitle>Panel</SheetTitle>
-        </SheetContent>
-      </Sheet>,
-    );
-    expect(screen.getByText("Panel")).toBeInTheDocument();
-    // Real pointer-outside-click dismissal relies on Radix's DismissableLayer
-    // capturing a native pointerdown on `document`, which jsdom + fireEvent's
-    // synthetic events cannot reproduce reliably; Escape is the deterministic
-    // way to exercise the same dismiss codepath (`onOpenChange(false)`) here.
+  it("closes on Escape", () => {
+    render(hoja({ defaultOpen: true }));
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(screen.queryByText("Panel")).not.toBeInTheDocument();
   });
 
-  it("supports controlled open state with onOpenChange", () => {
-    const { rerender } = render(
-      <Sheet open={true} onOpenChange={() => {}}>
-        <SheetContent>
-          <SheetTitle>Controlado</SheetTitle>
-        </SheetContent>
-      </Sheet>,
-    );
-    expect(screen.getByText("Controlado")).toBeInTheDocument();
-    rerender(
-      <Sheet open={false} onOpenChange={() => {}}>
-        <SheetContent>
-          <SheetTitle>Controlado</SheetTitle>
-        </SheetContent>
-      </Sheet>,
-    );
-    expect(screen.queryByText("Controlado")).not.toBeInTheDocument();
-  });
-
-  it("renders the different sides without throwing", () => {
-    for (const side of ["bottom", "right"] as const) {
-      const { unmount } = render(
-        <Sheet open>
-          <SheetContent side={side}>
-            <SheetTitle>{`side-${side}`}</SheetTitle>
-          </SheetContent>
-        </Sheet>,
-      );
-      expect(screen.getByText(`side-${side}`)).toBeInTheDocument();
-      unmount();
-    }
-  });
-
-  it("el botón de cerrar se anuncia en castellano", () => {
-    render(
-      <Sheet open>
-        <SheetContent>
-          <SheetTitle>Panel</SheetTitle>
-        </SheetContent>
-      </Sheet>,
-    );
-    expect(screen.getByRole("button", { name: "Cerrar" })).toBeInTheDocument();
+  it.each([
+    ["bottom", "bottom-0"],
+    ["right", "right-0"],
+  ] as const)("con side=%s sale por ese borde", (side, clase) => {
+    render(hoja({ open: true }, side));
+    expect(screen.getByRole("dialog")).toHaveClass(clase);
   });
 });

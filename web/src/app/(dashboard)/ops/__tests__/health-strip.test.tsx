@@ -1,25 +1,11 @@
+/** La tira de salud de Ops: cuatro preguntas de guardia, cada una con su puerta. */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { SessionProvider } from "@/lib/auth";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { screen, waitFor, within } from "@testing-library/react";
 
-/**
- * La tira de salud de Ops: cuatro preguntas de guardia, cada una con su puerta.
- *
- * Tenía una celda que no era de salud («Etiquetas registradas», un acumulado
- * que solo crece), ninguna llevaba a donde se actúa, y de los pasos del cierre
- * —lo que de verdad se rompía— no decía nada.
- */
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  usePathname: () => "/ops",
-  useSearchParams: () => new URLSearchParams(),
-}));
+vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
 import { OpsHealthStrip } from "../_components/health-strip";
-import { respuestaDeContrato } from "@/test/contrato";
+import { colgada, fallo, montarOps, pedidas } from "./montar-ops";
 
 const FUENTES = {
   sources: [],
@@ -44,101 +30,62 @@ const EJECUCIONES = {
   trabajos: [],
 };
 
-/** Una petición que no llega nunca: deja a quien la espera en «cargando». */
-const colgada = () => new Promise<Response>(() => {});
-
-function montar({
-  admin = true,
-  fuentes = FUENTES as unknown,
-  calidad = { dlq_count: 6, last_scrape_hours_ago: 30 } as unknown,
-  calidadStatus = 200,
-  calidadColgada = false,
-  sesionColgada = false,
-} = {}) {
-  const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
-    const url = callUrl(call);
-    if (url.startsWith("/api/v1/auth/me")) {
-      if (sesionColgada) return colgada();
-      return Promise.resolve(jsonResponse({ ...respuestaDeContrato("/api/v1/auth/me"), is_admin: admin }));
-    }
-    if (url.startsWith("/api/v1/analytics/source-freshness")) return Promise.resolve(jsonResponse(fuentes));
-    if (url.startsWith("/api/v1/analytics/quality")) {
-      if (calidadColgada) return colgada();
-      return Promise.resolve(jsonResponse(calidad, calidadStatus));
-    }
-    if (url.startsWith("/api/v1/admin/ejecuciones")) return Promise.resolve(jsonResponse(EJECUCIONES));
-    return Promise.resolve(jsonResponse({}));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <SessionProvider>
-        <OpsHealthStrip />
-      </SessionProvider>
-    </QueryClientProvider>,
+const montar = ({
+  admin = true as Parameters<typeof montarOps>[2],
+  fuentes = FUENTES as object,
+  calidad = { dlq_count: 6, last_scrape_hours_ago: 30 } as object,
+} = {}) =>
+  montarOps(
+    <OpsHealthStrip />,
+    (url) => {
+      if (url.startsWith("/api/v1/analytics/source-freshness")) return fuentes;
+      if (url.startsWith("/api/v1/analytics/quality")) return calidad;
+      return url.startsWith("/api/v1/admin/ejecuciones") ? EJECUCIONES : {};
+    },
+    admin,
   );
-  return fetchMock;
-}
 
 /** La celda entera (es un enlace) a partir de su rótulo. */
-async function celda(rotulo: string): Promise<HTMLElement> {
-  const enlace = (await screen.findByText(rotulo)).closest("a");
-  if (!enlace) throw new Error(`la celda «${rotulo}» no es un enlace`);
-  return enlace;
-}
+const celda = async (rotulo: string) => (await screen.findByText(rotulo)).closest("a")!;
+const pideEjecuciones = (fetchMock: ReturnType<typeof montar>) =>
+  pedidas(fetchMock).some((url) => url.includes("/admin/ejecuciones"));
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+afterEach(() => vi.unstubAllGlobals());
 
 describe("OpsHealthStrip", () => {
-  it("cada celda lleva a la vista donde se actúa", async () => {
+  it("cada celda lleva a la vista donde se actúa, y ninguna cuenta un acumulado", async () => {
     montar();
 
     expect(await celda("Fuentes al día")).toHaveAttribute("href", "/ops?vista=calidad");
     expect(await celda("Última ingesta")).toHaveAttribute("href", "/ops?vista=calidad");
     expect(await celda("Cola de errores")).toHaveAttribute("href", "/ops?vista=ejecuciones");
     expect(await celda("Pasos del cierre")).toHaveAttribute("href", "/ops?vista=ejecuciones");
+    expect(screen.queryByText("Etiquetas registradas")).not.toBeInTheDocument();
   });
 
   it("sin ninguna fuente registrada no dice «0 de 0»", async () => {
     montar({ fuentes: { ...FUENTES, healthy_sources: 0, total_sources: 0, healthy_sources_pct: null } });
 
-    const fuentes = await celda("Fuentes al día");
-    expect(await within(fuentes).findByText("ninguna fuente registrada")).toBeInTheDocument();
-    expect(within(fuentes).queryByText(/0/)).not.toBeInTheDocument();
+    const fuentes = within(await celda("Fuentes al día"));
+    expect(await fuentes.findByText("ninguna fuente registrada")).toBeInTheDocument();
+    expect(fuentes.queryByText(/0/)).not.toBeInTheDocument();
   });
 
-  it("dice cuántos pasos del cierre están rotos", async () => {
+  it("dice cuántos pasos del cierre están rotos y que la ingesta va atrasada", async () => {
     montar();
 
-    const pasos = await celda("Pasos del cierre");
-    expect(await within(pasos).findByText("2 con error")).toBeInTheDocument();
-    expect(within(pasos).getByText("de 22, en su última ejecución")).toBeInTheDocument();
-  });
-
-  it("la ingesta atrasada se dice con su etiqueta", async () => {
-    montar();
-
-    const ingesta = await celda("Última ingesta");
-    expect(await within(ingesta).findByText("Desfasada")).toBeInTheDocument();
+    const pasos = within(await celda("Pasos del cierre"));
+    expect(await pasos.findByText("2 con error")).toBeInTheDocument();
+    expect(pasos.getByText("de 22, en su última ejecución")).toBeInTheDocument();
+    expect(await within(await celda("Última ingesta")).findByText("Desfasada")).toBeInTheDocument();
   });
 
   it("sin recuento de la cola enseña una raya, no un cero", async () => {
-    montar({ calidad: { detail: "boom" }, calidadStatus: 500 });
+    montar({ calidad: fallo() });
 
-    const cola = await celda("Cola de errores");
-    expect(await within(cola).findByText("sin dato")).toBeInTheDocument();
-    expect(within(cola).queryByText("0")).not.toBeInTheDocument();
-  });
-
-  it("no cuenta etiquetas: un acumulado no es una señal de salud", async () => {
-    montar();
-
-    await celda("Fuentes al día");
-    expect(screen.queryByText("Etiquetas registradas")).not.toBeInTheDocument();
+    const cola = within(await celda("Cola de errores"));
+    expect(await cola.findByText("sin dato")).toBeInTheDocument();
+    expect(cola.queryByText("0")).not.toBeInTheDocument();
   });
 
   it("sin permisos de administrador no pide ni pinta los pasos del cierre", async () => {
@@ -146,25 +93,21 @@ describe("OpsHealthStrip", () => {
 
     await celda("Cola de errores");
     await waitFor(() => expect(screen.queryByText("Pasos del cierre")).not.toBeInTheDocument());
-    expect(fetchMock.mock.calls.some((c) => callUrl(c).includes("/admin/ejecuciones"))).toBe(false);
+    expect(pideEjecuciones(fetchMock)).toBe(false);
   });
 
   it("mientras llega el dato no dice «sin dato»: todavía no se sabe", async () => {
-    // «Sin dato» es una respuesta —la consulta falló o no midió—, no el estado
-    // de una consulta que sigue en vuelo.
-    montar({ calidadColgada: true });
+    montar({ calidad: colgada() });
 
-    const cola = await celda("Cola de errores");
-    expect(within(cola).queryByText("sin dato")).not.toBeInTheDocument();
+    expect(within(await celda("Cola de errores")).queryByText("sin dato")).not.toBeInTheDocument();
     expect(within(await celda("Última ingesta")).queryByText("sin dato")).not.toBeInTheDocument();
   });
 
   it("mientras se resuelve la sesión reserva la celda de los pasos sin pedir nada", async () => {
-    // Para quien entra en Ops —un administrador— la tira no debe pasar de tres
-    // columnas a cuatro al llegar la sesión.
-    const fetchMock = montar({ sesionColgada: true });
+    // La tira no debe pasar de tres columnas a cuatro al llegar la sesión.
+    const fetchMock = montar({ admin: "sesión en vuelo" });
 
     await celda("Pasos del cierre");
-    expect(fetchMock.mock.calls.some((c) => callUrl(c).includes("/admin/ejecuciones"))).toBe(false);
+    expect(pideEjecuciones(fetchMock)).toBe(false);
   });
 });

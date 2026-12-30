@@ -1,72 +1,28 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { expect, it } from "vitest";
 import { useUiStore } from "@/lib/ui-store";
 
-/** Reset store to initial state before each test. */
-const initialState = {
-  commandOpen: false,
-  savedViewsOpen: false,
-};
+const ui = () => useUiStore.getState();
 
-// El asistente (antes «copiloto») tiene su propio almacén y sus casos —abrir,
-// sembrar una pregunta, cerrar la paleta al abrirse— están en
-// `asistente-store.test.ts`.
-
-beforeEach(() => {
-  useUiStore.setState(initialState);
+it("la paleta de comandos empieza cerrada, se fija y se alterna", () => {
+  expect(ui().commandOpen).toBe(false);
+  ui().setCommandOpen(true);
+  expect(ui().commandOpen).toBe(true);
+  ui().setCommandOpen(false);
+  expect(ui().commandOpen).toBe(false);
+  ui().toggleCommand();
+  expect(ui().commandOpen).toBe(true);
+  ui().toggleCommand();
+  expect(ui().commandOpen).toBe(false);
 });
 
-describe("command palette", () => {
-  it("starts closed", () => {
-    expect(useUiStore.getState().commandOpen).toBe(false);
-  });
+it("las vistas guardadas empiezan cerradas, y abrirlas cierra la paleta", () => {
+  expect(ui().savedViewsOpen).toBe(false);
+  ui().setSavedViewsOpen(true);
+  expect(ui().savedViewsOpen).toBe(true);
+  ui().setSavedViewsOpen(false);
+  expect(ui().savedViewsOpen).toBe(false);
 
-  it("setCommandOpen(true) opens the palette", () => {
-    useUiStore.getState().setCommandOpen(true);
-    expect(useUiStore.getState().commandOpen).toBe(true);
-  });
-
-  it("setCommandOpen(false) closes the palette", () => {
-    useUiStore.setState({ commandOpen: true });
-    useUiStore.getState().setCommandOpen(false);
-    expect(useUiStore.getState().commandOpen).toBe(false);
-  });
-
-  it("toggleCommand flips closed → open", () => {
-    useUiStore.getState().toggleCommand();
-    expect(useUiStore.getState().commandOpen).toBe(true);
-  });
-
-  it("toggleCommand flips open → closed", () => {
-    useUiStore.setState({ commandOpen: true });
-    useUiStore.getState().toggleCommand();
-    expect(useUiStore.getState().commandOpen).toBe(false);
-  });
-});
-
-describe("saved views popover", () => {
-  it("starts closed", () => {
-    expect(useUiStore.getState().savedViewsOpen).toBe(false);
-  });
-
-  it("setSavedViewsOpen(true) opens the popover", () => {
-    useUiStore.getState().setSavedViewsOpen(true);
-    expect(useUiStore.getState().savedViewsOpen).toBe(true);
-  });
-
-  it("setSavedViewsOpen(false) closes the popover", () => {
-    useUiStore.setState({ savedViewsOpen: true });
-    useUiStore.getState().setSavedViewsOpen(false);
-    expect(useUiStore.getState().savedViewsOpen).toBe(false);
-  });
-
-  it("openSavedViews() opens the popover", () => {
-    useUiStore.getState().openSavedViews();
-    expect(useUiStore.getState().savedViewsOpen).toBe(true);
-  });
-
-  it("openSavedViews() closes the command palette", () => {
-    useUiStore.setState({ commandOpen: true });
-    useUiStore.getState().openSavedViews();
-    expect(useUiStore.getState().commandOpen).toBe(false);
-  });
+  ui().setCommandOpen(true);
+  ui().openSavedViews();
+  expect(ui()).toMatchObject({ savedViewsOpen: true, commandOpen: false });
 });

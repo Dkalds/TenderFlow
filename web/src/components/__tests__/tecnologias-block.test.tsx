@@ -1,110 +1,77 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TecnologiasBlock } from "@/components/tecnologias-block";
 import { fetchWithAuth } from "@/lib/api-client";
+import { conProveedores } from "@/test/proveedores";
+import { crearQueryClientDePrueba } from "@/test/query-client";
 
 vi.mock("@/lib/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api-client")>()),
   fetchWithAuth: vi.fn(() => new Promise(() => {})),
 }));
 
-function withData(id: string, data: unknown, ui: React.ReactElement) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  qc.setQueryData(["tecnologias", id], data);
-  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+/** Sin `items`, la consulta se queda cargando (o falla, si el doble lo dice). */
+function pintar(items?: unknown[], props?: { conTitulo: boolean }) {
+  const client = crearQueryClientDePrueba();
+  if (items) client.setQueryData(["tecnologias", "L1"], { id_externo: "L1", items });
+  return render(<TecnologiasBlock licitacionId="L1" {...props} />, { wrapper: conProveedores(client) });
 }
 
-const RESULT = {
-  id_externo: "L1",
-  items: [
-    {
-      tecnologia: "SAP",
-      en_titulo: true,
-      ml_probabilidad: 0.92,
-      ml_threshold_aplicado: 0.5,
-      pliego_keywords_score: null,
-      pliego_keywords_terms: null,
-      pliego_llm_score: null,
-      pliego_llm_evidence: null,
-    },
-    {
-      tecnologia: "META4",
-      en_titulo: false,
-      ml_probabilidad: null,
-      ml_threshold_aplicado: null,
-      pliego_keywords_score: 0.75,
-      pliego_keywords_terms: ["meta4", "recursos humanos"],
-      pliego_llm_score: null,
-      pliego_llm_evidence: null,
-    },
-  ],
+const VACIA = {
+  ml_probabilidad: null,
+  ml_threshold_aplicado: null,
+  pliego_keywords_score: null,
+  pliego_keywords_terms: null,
+  pliego_llm_score: null,
+  pliego_llm_evidence: null,
 };
+const DETECTADAS = [
+  { ...VACIA, tecnologia: "SAP", en_titulo: true, ml_probabilidad: 0.92, ml_threshold_aplicado: 0.5 },
+  {
+    ...VACIA,
+    tecnologia: "META4",
+    en_titulo: false,
+    pliego_keywords_score: 0.75,
+    pliego_keywords_terms: ["meta4", "recursos humanos"],
+  },
+];
 
 describe("TecnologiasBlock", () => {
   it("sin tecnologías lo dice, en vez de desaparecer", () => {
-    withData("L-empty", { id_externo: "L-empty", items: [] }, <TecnologiasBlock licitacionId="L-empty" />);
+    pintar([]);
     expect(screen.getByText("Tecnologías")).toBeInTheDocument();
     expect(screen.getByText("Sin tecnología detectada")).toBeInTheDocument();
   });
 
   it("mientras carga pinta el esqueleto, no el vacío", () => {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const { container } = render(
-      <QueryClientProvider client={qc}>
-        <TecnologiasBlock licitacionId="L-carga" />
-      </QueryClientProvider>,
-    );
+    const { container } = pintar();
     expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
     expect(screen.queryByText("Sin tecnología detectada")).not.toBeInTheDocument();
   });
 
   it("si la consulta falla lo dice con «Reintentar», no como «sin tecnología»", async () => {
     vi.mocked(fetchWithAuth).mockRejectedValueOnce(new Error("Error del servidor"));
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={qc}>
-        <TecnologiasBlock licitacionId="L-fallo" />
-      </QueryClientProvider>,
-    );
+    pintar();
     expect(await screen.findByText("No se pudo cargar la señal tecnológica")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /reintentar/i })).toBeInTheDocument();
     expect(screen.queryByText("Sin tecnología detectada")).not.toBeInTheDocument();
   });
 
   it("sin título propio cuando el contenedor ya rotula la sección", () => {
-    withData("L1", RESULT, <TecnologiasBlock licitacionId="L1" conTitulo={false} />);
+    pintar(DETECTADAS, { conTitulo: false });
     expect(screen.queryByText("Tecnologías")).not.toBeInTheDocument();
     expect(screen.getByText("SAP")).toBeInTheDocument();
   });
 
-  it("renders detected technologies with their origin chips", () => {
-    withData("L1", RESULT, <TecnologiasBlock licitacionId="L1" />);
+  it("pinta cada tecnología con sus orígenes y despliega la evidencia solo si la hay", () => {
+    pintar(DETECTADAS);
     expect(screen.getByText("Tecnologías")).toBeInTheDocument();
-    expect(screen.getByText("SAP")).toBeInTheDocument();
-    expect(screen.getByText("Meta4")).toBeInTheDocument();
-    // SAP: detectada en título + ML
-    expect(screen.getAllByText("título")).toHaveLength(1);
-    expect(screen.getAllByText("ML")).toHaveLength(1);
-    // META4: solo detectada en pliego
-    expect(screen.getAllByText("pliego")).toHaveLength(1);
-  });
+    // SAP, en título y ML; Meta4, solo en pliego.
+    for (const origen of ["título", "ML", "pliego"]) expect(screen.getAllByText(origen)).toHaveLength(1);
 
-  it("expands keyword evidence on click for pliego-only detections", () => {
-    withData("L1", RESULT, <TecnologiasBlock licitacionId="L1" />);
-
-    const meta4Button = screen.getByRole("button", { name: /Meta4/ });
+    expect(screen.getByRole("button", { name: /SAP/ })).toBeDisabled();
     expect(screen.queryByText(/meta4, recursos humanos/)).not.toBeInTheDocument();
-
-    fireEvent.click(meta4Button);
-
+    fireEvent.click(screen.getByRole("button", { name: /Meta4/ }));
     expect(screen.getByText(/meta4, recursos humanos/)).toBeInTheDocument();
-  });
-
-  it("the title-only technology is not expandable (no evidence)", () => {
-    withData("L1", RESULT, <TecnologiasBlock licitacionId="L1" />);
-
-    const sapButton = screen.getByRole("button", { name: /SAP/ });
-    expect(sapButton).toBeDisabled();
   });
 });

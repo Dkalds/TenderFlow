@@ -1,24 +1,14 @@
 /**
- * La vista Competidores entera, contra el contrato de la API.
- *
- * Tres cosas se fijan aquí y solo se ven con la pantalla montada:
- *
- * - **Los nombres del contrato.** Las fixtures están tipadas con los esquemas
- *   generados del OpenAPI (`CompetitorResult`, `MovimientosVigiladasResult`).
- *   Hasta 2026-10 la pantalla declaraba sus tipos a mano y leía dos campos que
- *   la respuesta nunca trajo; con estas fixtures, un campo que el backend
- *   renombre deja de compilar aquí.
- * - **El ámbito recortado se dice.** `truncado` viajaba y nadie lo enseñaba.
- * - **Las dos acciones de una fila** —abrir su perfil y meterla en el cara a
- *   cara— llegan a donde tienen que llegar: la petición del perfil con las
- *   identidades del grupo, y el panel con las dos empresas.
+ * La vista Competidores entera, contra el contrato de la API: las fixtures están
+ * tipadas con los esquemas del OpenAPI, así que un campo que el backend renombre
+ * deja de compilar aquí. Fija además que las dos acciones de una fila —abrir su
+ * perfil y meterla en el cara a cara— llegan a donde tienen que llegar.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { Schemas } from "@/lib/api-types";
+import { conProveedores } from "@/test/proveedores";
 
 const { fetchWithAuth, apiGet } = vi.hoisted(() => ({ fetchWithAuth: vi.fn(), apiGet: vi.fn() }));
 vi.mock("@/lib/api-client", async (importOriginal) => ({
@@ -27,49 +17,28 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
   fetchWithAuth,
   apiGet,
 }));
-
 vi.mock("@/lib/filters", () => ({
   useFilterParams: () => ({}),
   useFilters: () => ({ ccaas: [], setCcaas: vi.fn() }),
 }));
-
-// «Contra ti» es contra la organización activa; aquí basta con que haya una.
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 1,
   organizacionResuelta: () => true,
 }));
-
-// El control «Vigilar» y la exportación no son el sujeto: piden su propio
-// estado de sesión. Se prueban en sus ficheros.
+// Se prueban en sus ficheros: aquí solo pedirían su propio estado de sesión.
 vi.mock("@/components/seguir-boton", () => ({ SeguirBoton: () => null }));
 vi.mock("@/components/export-popover", () => ({ ExportPopover: () => null }));
-
-// El mapa es recharts: en jsdom solo añade ruido y tiempo. Las empresas se
-// abren desde el ranking, que tiene un botón real por fila.
-vi.mock("@/components/charts/competitors-charts", () => ({
-  CompetidoresMapaChart: () => null,
-}));
+// El mapa es recharts: en jsdom solo añade ruido y tiempo.
+vi.mock("@/components/charts/competitors-charts", () => ({ CompetidoresMapaChart: () => null }));
 
 import CompetidoresView from "../_components/competidores-view";
+import { competitor } from "./competidores-fixtures";
 
 type CompetitorResult = Schemas["CompetitorResult"];
-type CompetitorEntry = Schemas["CompetitorEntry"];
-
-const empresa = (over: Partial<CompetitorEntry> & { nombre: string }): CompetitorEntry => ({
-  count: 0,
-  importe: 0,
-  cuota: 0,
-  contratos_por_anio: 0,
-  importe_medio: 0,
-  n_organos: 0,
-  pct_top_organo: 0,
-  es_agrupacion: false,
-  ...over,
-});
 
 const COMPETIDORES: CompetitorResult = {
   competitors: [
-    empresa({
+    competitor({
       nombre: "Acme Sistemas",
       empresa_id: 7,
       empresa_ids: [7, 8],
@@ -84,7 +53,7 @@ const COMPETIDORES: CompetitorResult = {
       n_organos: 6,
       pct_top_organo: 30,
     }),
-    empresa({
+    competitor({
       nombre: "Beta Consulting",
       empresa_id: 9,
       count: 4,
@@ -127,38 +96,32 @@ const CONTRA_MI: Schemas["BatallasContraMi"] = {
   batallas: [],
 };
 
-const STATS = { pct_importe: 99, importe_total: 1, importe_enlazado: 1 };
+const pendiente = () => new Promise(() => {});
 
-/** URLs pedidas con `fetchWithAuth`, en orden. */
-const urls = () => fetchWithAuth.mock.calls.map((llamada) => String(llamada[0]));
+/** La URL con que se ha pedido el perfil de una empresa. */
+async function perfilPedido(empresaId: number): Promise<URL> {
+  const ruta = `/competitive/empresas/${empresaId}/perfil`;
+  const buscar = () => fetchWithAuth.mock.calls.map(([url]) => String(url)).find((url) => url.includes(ruta));
+  await waitFor(() => expect(buscar()).toBeDefined());
+  return new URL(buscar()!, "http://localhost");
+}
 
-/**
- * El ranking, que es donde están los botones por empresa que aquí se pulsan.
- * El reparto de arriba tiene otro botón con el mismo nombre para cada una.
- */
-const ranking = () => screen.findByRole("table", { name: /^Ranking de competidores/ });
+/** El ranking: el reparto de arriba tiene otro botón con el mismo nombre por empresa. */
+const ranking = async () => within(await screen.findByRole("table", { name: /^Ranking de competidores/ }));
 
-function renderVista(competidores: CompetitorResult = COMPETIDORES) {
+function renderVista(cambios: Partial<CompetitorResult> = {}) {
   fetchWithAuth.mockImplementation((url: string) => {
-    if (url.includes("/analytics/competitors")) return Promise.resolve(competidores);
+    if (url.includes("/analytics/competitors")) return Promise.resolve({ ...COMPETIDORES, ...cambios });
     if (url.includes("/contra-mi")) return Promise.resolve(CONTRA_MI);
-    if (url.includes("/empresas/stats")) return Promise.resolve(STATS);
+    if (url.includes("/empresas/stats")) return Promise.resolve({ pct_importe: 99 });
     // El perfil se deja pendiente: lo que se comprueba es que se pide bien.
-    return new Promise(() => {});
+    return pendiente();
   });
-  // Los bloques de mercado por segmento se prueban en
-  // `competidores-mercado.test.tsx`: aquí se quedan cargando.
+  // Los bloques de mercado por segmento se quedan cargando: van en `competidores-mercado.test.tsx`.
   apiGet.mockImplementation((ruta: string) =>
-    ruta.includes("/watchlist/movimientos") ? Promise.resolve(MOVIMIENTOS) : new Promise(() => {}),
+    ruta.includes("/watchlist/movimientos") ? Promise.resolve(MOVIMIENTOS) : pendiente(),
   );
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <CompetidoresView />
-      </TooltipProvider>
-    </QueryClientProvider>,
-  );
+  render(<CompetidoresView />, { wrapper: conProveedores() });
 }
 
 beforeEach(() => {
@@ -166,60 +129,39 @@ beforeEach(() => {
   apiGet.mockReset();
 });
 
-afterEach(cleanup);
-
 describe("Competidores — la vista contra el contrato", () => {
-  it("el titular suma las cuotas de la API sobre el total del ámbito", async () => {
+  it("el titular suma las cuotas de la API, y por adjudicaciones cuenta contra el total del ámbito", async () => {
     renderVista();
 
     const titular = await screen.findByRole("heading", { level: 2, name: /se reparten/ });
     // 40 + 16: las cuotas que manda la API, no un recálculo sobre los importes.
     expect(titular).toHaveTextContent("2 empresas se reparten el 56% de los");
     expect(titular).toHaveTextContent("adjudicados en el ámbito");
-  });
 
-  it("por adjudicaciones, el titular cuenta contra el total del ámbito", async () => {
-    renderVista();
-
-    fireEvent.click(await screen.findByRole("button", { name: "Adjudicaciones" }));
+    fireEvent.click(screen.getByRole("button", { name: "Adjudicaciones" }));
     // 10 + 4 de las 25 del ámbito: no de las 14 que suman las dos recibidas.
     expect(await screen.findByRole("heading", { level: 2, name: /se llevan/ })).toHaveTextContent(
       "2 empresas se llevan el 56% de las 25 adjudicaciones del ámbito",
     );
   });
 
-  it("pinta las pymes, que la API mandaba y la pantalla no enseñaba", async () => {
+  it("pinta las pymes; sin cobertura del dato de ofertantes, «Oferta única» se abstiene", async () => {
     renderVista();
 
     expect(await screen.findByText("18,0%")).toBeInTheDocument();
     expect(screen.getByText("Adjudicaciones a pymes")).toBeInTheDocument();
-  });
-
-  it("sin cobertura del dato de ofertantes, «Oferta única» se abstiene", async () => {
-    renderVista();
-
-    // `cobertura_ofertas_pct` puede no venir: un 27 % sin denominador no se publica.
-    expect(await screen.findByText("sin cobertura medida del dato de origen")).toBeInTheDocument();
+    // Un 27 % sin denominador no se publica.
+    expect(screen.getByText("sin cobertura medida del dato de origen")).toBeInTheDocument();
     expect(screen.queryByText("27,0%")).not.toBeInTheDocument();
-  });
-
-  it("con cobertura suficiente, «Oferta única» se publica", async () => {
-    renderVista({ ...COMPETIDORES, cobertura_ofertas_pct: 64 });
-
-    expect(await screen.findByText("27,0%")).toBeInTheDocument();
-  });
-
-  it("no avisa de recorte cuando la API analizó el ámbito entero", async () => {
-    renderVista();
-
-    await screen.findByRole("heading", { level: 2, name: /se reparten/ });
+    // Y con el ámbito analizado entero no se avisa de ningún recorte.
     expect(screen.queryByText("Ámbito recortado")).not.toBeInTheDocument();
   });
 
-  it("dice que el ámbito está recortado cuando la API lo marca", async () => {
-    renderVista({ ...COMPETIDORES, truncado: true, limite_filas: 5000 });
+  it("con cobertura suficiente publica «Oferta única», y dice que el ámbito está recortado", async () => {
+    renderVista({ cobertura_ofertas_pct: 64, truncado: true });
 
-    expect(await screen.findByText("Ámbito recortado")).toBeInTheDocument();
+    expect(await screen.findByText("27,0%")).toBeInTheDocument();
+    expect(screen.getByText("Ámbito recortado")).toBeInTheDocument();
     expect(screen.getByText(/salen de las 5\.000 más recientes/)).toBeInTheDocument();
   });
 
@@ -227,22 +169,18 @@ describe("Competidores — la vista contra el contrato", () => {
     renderVista();
 
     expect(await screen.findByRole("region", { name: "Perfil de Acme Sistemas" })).toBeInTheDocument();
-    await waitFor(() => expect(urls().some((u) => u.includes("/competitive/empresas/7/perfil"))).toBe(true));
-    const perfil = new URL(
-      urls().find((u) => u.includes("/perfil"))!,
-      "http://localhost",
-    );
-    // Una agrupación se pide con el grupo entero: el perfil las suma.
-    expect(perfil.searchParams.get("empresa_ids")).toBe("7,8");
+    expect((await perfilPedido(7)).searchParams.get("empresa_ids")).toBe("7,8");
+    // Y no se puede comparar consigo misma.
+    expect(screen.getByRole("button", { name: "Comparar Acme Sistemas con el perfil abierto" })).toBeDisabled();
   });
 
   it("pulsar otra empresa en el ranking abre su perfil", async () => {
     renderVista();
 
-    fireEvent.click(within(await ranking()).getByRole("button", { name: "Beta Consulting" }));
+    fireEvent.click((await ranking()).getByRole("button", { name: "Beta Consulting" }));
 
     expect(await screen.findByRole("region", { name: "Perfil de Beta Consulting" })).toBeInTheDocument();
-    await waitFor(() => expect(urls().some((u) => u.includes("/competitive/empresas/9/perfil"))).toBe(true));
+    await perfilPedido(9);
   });
 
   it("«Comparar» abre el cara a cara contra el perfil abierto, y «Quitar» lo cierra", async () => {
@@ -250,32 +188,24 @@ describe("Competidores — la vista contra el contrato", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Comparar Beta Consulting con el perfil abierto" }));
 
-    const duelo = await screen.findByRole("table", { name: "Comparación de Acme Sistemas y Beta Consulting" });
-    // Acme gana 10 y Beta 4: las dos cifras, cada una en su lado.
-    const adjudicaciones = within(duelo).getByText("Adjudicaciones").closest("tr")!;
+    const duelo = within(await screen.findByRole("table", { name: "Comparación de Acme Sistemas y Beta Consulting" }));
+    const adjudicaciones = duelo.getByText("Adjudicaciones").closest("tr")!;
     expect(adjudicaciones).toHaveTextContent("10");
     expect(adjudicaciones).toHaveTextContent("4");
     // Beta no trae ofertas medias: se dice, no se pinta un cero.
-    expect(within(duelo).getByText("Ofertas por expediente").closest("tr")).toHaveTextContent("sin dato");
+    expect(duelo.getByText("Ofertas por expediente").closest("tr")).toHaveTextContent("sin dato");
 
     fireEvent.click(screen.getByRole("button", { name: "Quitar" }));
     expect(screen.queryByRole("table", { name: /^Comparación de/ })).not.toBeInTheDocument();
-  });
-
-  it("la empresa del perfil abierto no se compara consigo misma", async () => {
-    renderVista();
-
-    expect(await screen.findByRole("button", { name: "Comparar Acme Sistemas con el perfil abierto" })).toBeDisabled();
   });
 
   it("marca en el ranking las empresas que vigilas", async () => {
     renderVista();
 
     const tabla = await ranking();
-    const fila = within(tabla).getByRole("button", { name: "Beta Consulting" }).closest("tr")!;
-    expect(await within(fila).findByText("La vigilas")).toBeInTheDocument();
-    const otra = within(tabla).getByRole("button", { name: "Acme Sistemas" }).closest("tr")!;
-    expect(within(otra).queryByText("La vigilas")).not.toBeInTheDocument();
+    const fila = (nombre: string) => within(tabla.getByRole("button", { name: nombre }).closest("tr")!);
+    expect(await fila("Beta Consulting").findByText("La vigilas")).toBeInTheDocument();
+    expect(fila("Acme Sistemas").queryByText("La vigilas")).not.toBeInTheDocument();
   });
 
   it("«Tabla completa» devuelve las doce columnas, con las mismas dos acciones", async () => {
@@ -288,7 +218,7 @@ describe("Competidores — la vista contra el contrato", () => {
     expect(screen.getByRole("button", { name: "Comparar Beta Consulting con el perfil abierto" })).toBeInTheDocument();
   });
 
-  it("la búsqueda filtra el ranking pero no el titular", async () => {
+  it("la búsqueda filtra el ranking pero no el titular ni el reparto", async () => {
     renderVista();
 
     const tabla = await ranking();
@@ -296,9 +226,8 @@ describe("Competidores — la vista contra el contrato", () => {
     expect(buscador.closest("[data-search-input]")).not.toBeNull(); // el que enfoca «/»
     fireEvent.change(buscador, { target: { value: "beta" } });
 
-    await waitFor(() => expect(within(tabla).queryByRole("button", { name: "Acme Sistemas" })).not.toBeInTheDocument());
-    expect(within(tabla).getByRole("button", { name: "Beta Consulting" })).toBeInTheDocument();
-    // El titular y el reparto hablan del mercado: Acme sigue en los dos.
+    await waitFor(() => expect(tabla.queryByRole("button", { name: "Acme Sistemas" })).not.toBeInTheDocument());
+    expect(tabla.getByRole("button", { name: "Beta Consulting" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: /se reparten/ })).toHaveTextContent("el 56%");
     expect(screen.getByRole("button", { name: "Acme Sistemas" })).toBeInTheDocument();
   });

@@ -1,122 +1,101 @@
-/**
- * El campo con espera de `hooks/use-valor-diferido.ts`, que es lo que separa
- * la búsqueda del ámbito de la URL.
- *
- * Lo que se fija: la URL recibe el valor cuando se deja de teclear (300 ms en
- * la barra) o en el acto con Enter; un cambio que llega de fuera manda sobre
- * lo tecleado; y el eco de un valor propio no pisa lo que se sigue escribiendo.
- */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+/** El campo con espera que separa la búsqueda del ámbito de la URL. */
 import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useValorDiferido } from "@/hooks/use-valor-diferido";
 
 const RETRASO = 300;
 
-beforeEach(() => {
-  vi.useFakeTimers();
-});
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
-function montar(inicial = "") {
-  const aplicar = vi.fn();
-  const hook = renderHook(({ externo }: { externo: string }) => useValorDiferido(externo, aplicar, RETRASO), {
-    initialProps: { externo: inicial },
+function montarCampo(externo = "") {
+  const aplicar = vi.fn<(valor: string) => void>();
+  const { result, rerender } = renderHook((props) => useValorDiferido(props.externo, props.aplicar, RETRASO), {
+    initialProps: { externo, aplicar },
   });
-  return { aplicar, ...hook };
+  return {
+    aplicar,
+    rerender,
+    valor: () => result.current.valor,
+    teclear: (valor: string) => act(() => result.current.cambiar(valor)),
+    enter: (valor: string) => act(() => result.current.aplicarYa(valor)),
+    esperar: (ms: number) => act(() => vi.advanceTimersByTime(ms)),
+  };
 }
 
 describe("useValorDiferido", () => {
-  it("aplica una sola vez, 300 ms después de la última tecla", () => {
-    const { result, aplicar } = montar();
+  it("enseña lo tecleado en el acto y lo aplica una sola vez, 300 ms después de la última tecla", () => {
+    const { aplicar, valor, teclear, esperar } = montarCampo();
 
-    act(() => result.current.cambiar("s"));
-    act(() => vi.advanceTimersByTime(200));
-    act(() => result.current.cambiar("sa"));
-    act(() => vi.advanceTimersByTime(200));
-    act(() => result.current.cambiar("sap"));
-
-    // El campo enseña lo tecleado desde la primera tecla…
-    expect(result.current.valor).toBe("sap");
-    // …pero fuera todavía no ha llegado nada: cada tecla reinicia la espera.
-    act(() => vi.advanceTimersByTime(RETRASO - 1));
+    teclear("s");
+    esperar(200);
+    teclear("sa");
+    esperar(200);
+    teclear("sap");
+    expect(valor()).toBe("sap");
+    esperar(RETRASO - 1);
     expect(aplicar).not.toHaveBeenCalled();
 
-    act(() => vi.advanceTimersByTime(1));
-    expect(aplicar).toHaveBeenCalledTimes(1);
-    expect(aplicar).toHaveBeenCalledWith("sap");
+    esperar(1);
+    expect(aplicar.mock.calls).toEqual([["sap"]]);
   });
 
   it("Enter aplica en el acto y no deja una segunda aplicación pendiente", () => {
-    const { result, aplicar } = montar();
+    const { aplicar, teclear, enter, esperar } = montarCampo();
 
-    act(() => result.current.cambiar("obras"));
-    act(() => result.current.aplicarYa("obras"));
-    expect(aplicar).toHaveBeenCalledTimes(1);
-    expect(aplicar).toHaveBeenCalledWith("obras");
+    teclear("obras");
+    enter("obras");
+    expect(aplicar.mock.calls).toEqual([["obras"]]);
 
-    act(() => vi.advanceTimersByTime(RETRASO * 2));
+    esperar(RETRASO * 2);
     expect(aplicar).toHaveBeenCalledTimes(1);
   });
 
   it("no aplica nada si lo tecleado vuelve a ser lo que ya había fuera", () => {
-    const { result, aplicar } = montar("sap");
+    const { aplicar, teclear, esperar } = montarCampo("sap");
 
-    act(() => result.current.cambiar("sapo"));
-    act(() => result.current.cambiar("sap"));
-    act(() => vi.advanceTimersByTime(RETRASO));
+    teclear("sapo");
+    teclear("sap");
+    esperar(RETRASO);
 
     expect(aplicar).not.toHaveBeenCalled();
   });
 
   it("un cambio externo (limpiar, deshacer, un enlace) manda y descarta lo pendiente", () => {
-    const { result, aplicar, rerender } = montar("obras");
+    const { aplicar, valor, rerender, teclear, esperar } = montarCampo("obras");
 
-    act(() => result.current.cambiar("obras de"));
-    // Antes de que venza la espera, alguien limpia el ámbito.
-    rerender({ externo: "" });
-    expect(result.current.valor).toBe("");
+    teclear("obras de");
+    rerender({ externo: "", aplicar });
+    expect(valor()).toBe("");
 
-    act(() => vi.advanceTimersByTime(RETRASO * 2));
-    // Lo que se estaba tecleando no resucita el filtro que se acaba de quitar.
+    esperar(RETRASO * 2);
     expect(aplicar).not.toHaveBeenCalled();
   });
 
   it("el eco de un valor propio no pisa la tecla que llegó después", () => {
-    const { result, aplicar, rerender } = montar("");
+    const { aplicar, valor, rerender, teclear, esperar } = montarCampo();
 
-    act(() => result.current.cambiar("sa"));
-    act(() => vi.advanceTimersByTime(RETRASO));
-    expect(aplicar).toHaveBeenLastCalledWith("sa");
-
+    teclear("sa");
+    esperar(RETRASO);
     // La «p» llega antes de que la URL devuelva «sa».
-    act(() => result.current.cambiar("sap"));
-    rerender({ externo: "sa" });
-    expect(result.current.valor).toBe("sap");
+    teclear("sap");
+    rerender({ externo: "sa", aplicar });
+    expect(valor()).toBe("sap");
 
-    act(() => vi.advanceTimersByTime(RETRASO));
-    expect(aplicar).toHaveBeenLastCalledWith("sap");
-    expect(aplicar).toHaveBeenCalledTimes(2);
+    esperar(RETRASO);
+    expect(aplicar.mock.calls).toEqual([["sa"], ["sap"]]);
   });
 
   it("cambiar la función de aplicar entre renders no reinicia la espera", () => {
-    const primera = vi.fn();
+    const { aplicar, rerender, teclear, esperar } = montarCampo();
     const segunda = vi.fn();
-    const { result, rerender } = renderHook(
-      // `<string>` explícito: con el literal `""` TypeScript infiere el tipo `""`.
-      ({ aplicar }: { aplicar: (valor: string) => void }) => useValorDiferido<string>("", aplicar, RETRASO),
-      { initialProps: { aplicar: primera } },
-    );
 
-    act(() => result.current.cambiar("sap"));
-    act(() => vi.advanceTimersByTime(200));
-    rerender({ aplicar: segunda });
-    act(() => vi.advanceTimersByTime(100));
+    teclear("sap");
+    esperar(200);
+    rerender({ externo: "", aplicar: segunda });
+    esperar(100);
 
-    // Aplica a los 300 ms de la tecla, con la función vigente en ese momento.
-    expect(primera).not.toHaveBeenCalled();
+    expect(aplicar).not.toHaveBeenCalled();
     expect(segunda).toHaveBeenCalledWith("sap");
   });
 });

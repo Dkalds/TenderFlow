@@ -1,105 +1,37 @@
-/**
- * Estadísticas de etiquetado (`GET /feedback/stats`).
- *
- * La consulta estaba copiada en `ops/_components/health-strip.tsx` y en
- * `ops/_components/active-learning-view.tsx`, cada una con su interfaz local de
- * la respuesta y su propio `staleTime`, bajo la misma clave. Las dos vistas se
- * montan a la vez en `/ops`: compartían caché sin compartir contrato, así que
- * la que ganara la carrera decidía cuándo se consideraba fresco el dato.
- */
-import * as React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+/** Estadísticas de etiquetado (`GET /feedback/stats`), que pintan a la vez dos vistas de /ops. */
+import { waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { useFeedbackStats } from "@/hooks/use-feedback";
 import { feedbackKeys } from "@/lib/query-keys";
-import { callUrl, jsonResponse } from "./fetch-call";
+import { limpiar, montar, pedidas, servir } from "./entorno";
+import { jsonResponse } from "./fetch-call";
 
-/** Un `QueryClient` estable por test (ver `use-meta-filters.test.tsx`). */
-function crearEntorno() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  function Wrapper({ children }: { children: React.ReactNode }) {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  }
-  return { client, wrapper: Wrapper };
-}
-
-function stub(body: unknown) {
-  const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(jsonResponse(body)));
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
-}
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+afterEach(limpiar);
 
 describe("useFeedbackStats", () => {
-  it("pide las estadísticas a /feedback/stats", async () => {
-    const fetchMock = stub({
-      total: 120,
-      positivos: 70,
-      negativos: 50,
-      last_feedback_at: "2026-09-01",
-    });
-    const { wrapper } = crearEntorno();
+  it("las dos vistas de /ops comparten una sola petición y la clave del registro", async () => {
+    const stats = { total: 120, positivos: 70, negativos: 50, last_feedback_at: "2026-09-01" };
+    const fetchMock = servir(() => stats);
 
-    const { result } = renderHook(() => useFeedbackStats(), { wrapper });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const { client, result } = montar(() => [useFeedbackStats().data, useFeedbackStats().data]);
+    await waitFor(() => expect(result.current).toEqual([stats, stats]));
 
-    expect(result.current.data).toEqual({
-      total: 120,
-      positivos: 70,
-      negativos: 50,
-      last_feedback_at: "2026-09-01",
-    });
-    expect(fetchMock.mock.calls.map(callUrl)).toEqual(["/api/v1/feedback/stats"]);
-  });
-
-  it("las dos vistas de /ops comparten una sola petición", async () => {
-    // Es la razón de existir del hook: la tira de salud y Active Learning se
-    // montan juntas. Con la clave del registro comparten entrada de caché; con
-    // dos literales iguales pero dos `queryFn` distintas —lo que había—
-    // compartirían caché y no contrato, y ganaría la que montara primero.
-    const fetchMock = stub({ total: 5 });
-    const { client, wrapper } = crearEntorno();
-
-    const { result } = renderHook(() => ({ tira: useFeedbackStats(), aprendizaje: useFeedbackStats() }), { wrapper });
-    await waitFor(() => expect(result.current.tira.isSuccess).toBe(true));
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(
-      client
-        .getQueryCache()
-        .getAll()
-        .map((query) => query.queryKey),
-    ).toEqual([feedbackKeys.stats]);
-    expect(result.current.aprendizaje.data).toEqual(result.current.tira.data);
+    expect(pedidas(fetchMock)).toEqual(["GET /api/v1/feedback/stats"]);
+    expect(client.getQueryData(feedbackKeys.stats)).toEqual(stats);
   });
 
   it("un campo ausente llega como ausente, no como cero", async () => {
-    // El hook no rellena huecos: la pantalla distingue «sin dato» de «cero», y
-    // un `positivos` a 0 inventado aquí sería una afirmación falsa.
-    stub({ total: 0 });
-    const { wrapper } = crearEntorno();
+    servir(() => ({ total: 0 }));
 
-    const { result } = renderHook(() => useFeedbackStats(), { wrapper });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const { result } = montar(() => useFeedbackStats());
 
-    expect(result.current.data?.total).toBe(0);
-    expect(result.current.data?.positivos).toBeUndefined();
-    expect(result.current.data?.last_feedback_at).toBeUndefined();
+    await waitFor(() => expect(result.current.data).toStrictEqual({ total: 0 }));
   });
 
   it("un fallo del endpoint se propaga como error, sin dato a medias", async () => {
-    // La tira de salud pinta «sin dato» ante el error; si el hook devolviera un
-    // objeto vacío como si fuera una respuesta, /ops afirmaría que hay cero
-    // etiquetas cuando lo que hay es un backend caído.
-    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(jsonResponse({ detail: "caído" }, 503)));
-    vi.stubGlobal("fetch", fetchMock);
-    const { wrapper } = crearEntorno();
+    servir(() => jsonResponse({ detail: "caído" }, 503));
 
-    const { result } = renderHook(() => useFeedbackStats(), { wrapper });
+    const { result } = montar(() => useFeedbackStats());
     await waitFor(() => expect(result.current.isError).toBe(true));
 
     expect(result.current.data).toBeUndefined();

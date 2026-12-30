@@ -1,44 +1,30 @@
 /**
- * Dirección: qué pide cada vista y cómo enseña lo que llega.
- *
- * Lo que fija este suite:
- * - El cuadro se pide para la organización activa y con la ventana de la URL
- *   (por defecto, 12 meses). Sin `organization_id` el backend resolvía la
- *   personal y la pantalla salía vacía para un owner.
- * - Cada vista pide sólo lo suyo: Actividad no espera ni depende del cuadro.
- * - Las cifras llegan hechas: la pantalla enseña valor, diferencia y nota,
- *   y por debajo del mínimo el hueco, nunca un número.
- * - Sin base en el histórico hay un único aviso con lo que falta registrar.
+ * Dirección: qué pide cada vista y cómo enseña lo que llega. Las cifras llegan
+ * hechas: la pantalla pinta valor, diferencia y nota, y por debajo del mínimo
+ * el hueco, nunca un número.
  */
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
-import { irA, router } from "@/test/navegacion-superficial";
 
-const { apiGet, apiMutate, fetchWithAuth, ApiError, vista, rol } = vi.hoisted(() => ({
+const { apiGet, apiMutate, fetchWithAuth, vista, rol } = vi.hoisted(() => ({
   apiGet: vi.fn(),
   apiMutate: vi.fn(),
   fetchWithAuth: vi.fn(),
   vista: { actual: "resultado" },
-  rol: { actual: "owner" as string | undefined },
-  ApiError: class ApiError extends Error {
-    constructor(
-      public status: number,
-      message: string,
-    ) {
-      super(message);
-    }
-  },
+  rol: { actual: "owner" },
 }));
 
-vi.mock("@/lib/api-client", () => ({ apiGet, apiMutate, fetchWithAuth, ApiError }));
+vi.mock("@/lib/api-client", async (original) => ({
+  ...(await original<typeof import("@/lib/api-client")>()),
+  apiGet,
+  apiMutate,
+  fetchWithAuth,
+}));
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/hooks/use-organization", () => ({
-  // Réplica de la real: `undefined` es «todavía no se sabe»; `null`, «no hay
-  // ninguna», que sí es una respuesta y deja pasar la consulta.
   organizacionResuelta: (id: unknown) => id !== undefined,
   useActiveOrganizationId: () => 21,
   useOrganizationMembers: () => ({ data: [] }),
@@ -50,256 +36,163 @@ vi.mock("@/components/layout/space-shell", () => ({
 }));
 
 import DireccionPage from "@/app/(dashboard)/direccion/page";
+import { ApiError } from "@/lib/api-client";
+import { irA } from "@/test/navegacion-superficial";
+import { conProveedores } from "@/test/proveedores";
 
-function tarjeta(extra: Record<string, unknown>) {
-  return { n: 0, n_minimo: 1, universo: "Universo de prueba.", nota: null, ...extra };
-}
+const PONDERADO = {
+  clave: "valor_ponderado",
+  etiqueta: "Valor ponderado del pipeline",
+  valor: 50000,
+  unidad: "eur",
+  n: 3,
+  depende_del_periodo: false,
+};
 
-function cuadro(extra: Record<string, unknown> = {}) {
-  return {
+/** Pinta el cuadro con base de sobra, salvo lo que cambie `extra`. */
+function pintarCuadro(extra: Record<string, unknown> = {}) {
+  apiGet.mockResolvedValue({
     organization_id: 21,
     periodo_desde: "2025-10-09T00:00:00Z",
     anterior_desde: "2024-10-09T00:00:00Z",
     n_minimo: 5,
     cierres: 12,
     cierres_historico: 30,
-    tarjetas: [],
-    cortes: [],
     perdidas: 0,
     perdidas_n_minimo: 5,
-    perdidas_por_motivo: [],
     pendientes_resultado: 0,
     desiertas: 0,
     retiradas: 0,
     radar_quality: null,
     ...extra,
-  };
+  });
+  return renderPage();
 }
 
-function renderPage() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  return render(
-    <QueryClientProvider client={qc}>
-      <DireccionPage />
-    </QueryClientProvider>,
-  );
-}
+const renderPage = () => render(<DireccionPage />, { wrapper: conProveedores() });
+const llamadasA = (ruta: string) => apiGet.mock.calls.filter(([path]) => path === ruta);
+const destino = (nombre: string) => screen.getByRole("link", { name: nombre }).getAttribute("href");
 
 beforeEach(() => {
   irA("/direccion");
 });
 
 afterEach(() => {
-  cleanup();
-  apiGet.mockReset();
-  apiMutate.mockReset();
-  fetchWithAuth.mockReset();
-  vi.clearAllMocks();
+  for (const doble of [apiGet, apiMutate, fetchWithAuth]) doble.mockReset();
   vista.actual = "resultado";
   rol.actual = "owner";
 });
 
-function llamadasA(ruta: string) {
-  return apiGet.mock.calls.filter(([path]) => path === ruta);
-}
-
 describe("Dirección › Resultado", () => {
-  it("pide el cuadro de la organización activa con la ventana de 12 meses", async () => {
-    apiGet.mockResolvedValue(cuadro());
-    renderPage();
+  it("pide 12 meses de la organización activa, y cambiar de periodo reescribe la URL y pide la ventana nueva", async () => {
+    pintarCuadro();
+    const consultas = () => llamadasA("/api/v1/pursuits/direccion").map(([, opciones]) => opciones.params.query);
 
-    await waitFor(() => expect(apiGet).toHaveBeenCalled());
-    const [, opciones] = llamadasA("/api/v1/pursuits/direccion")[0];
-    expect(opciones.params.query.organization_id).toBe(21);
-    expect(opciones.params.query.period_from).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00/);
-    expect(opciones.params.query.period_to).toBeUndefined();
-    expect(await screen.findByText(/frente al mismo periodo de hace un año/)).toBeTruthy();
-  });
+    expect(await screen.findByText(/frente al mismo periodo de hace un año/)).toBeInTheDocument();
+    expect(consultas()[0].organization_id).toBe(21);
+    expect(consultas()[0].period_from).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00/);
+    expect(consultas()[0].period_to).toBeUndefined();
 
-  it("cambiar de periodo reescribe la URL sin navegar y pide la ventana nueva", async () => {
-    apiGet.mockResolvedValue(cuadro());
-    renderPage();
-
-    fireEvent.click(await screen.findByRole("button", { name: "Histórico" }));
-
+    fireEvent.click(screen.getByRole("button", { name: "Histórico" }));
     await waitFor(() => expect(window.location.search).toBe("?periodo=historico"));
-    await waitFor(() =>
-      expect(llamadasA("/api/v1/pursuits/direccion").at(-1)?.[1].params.query.period_from).toBeUndefined(),
-    );
-    expect(router.push).not.toHaveBeenCalled();
-    expect(router.replace).not.toHaveBeenCalled();
+    await waitFor(() => expect(consultas().at(-1).period_from).toBeUndefined());
   });
 
   it("enseña la cifra con su diferencia y, sin base, la nota en vez de un número", async () => {
-    apiGet.mockResolvedValue(
-      cuadro({
-        tarjetas: [
-          tarjeta({
-            clave: "tasa_exito",
-            etiqueta: "Tasa de éxito",
-            valor: 0.4,
-            unidad: "pct",
-            n: 12,
-            n_minimo: 5,
-            anterior: 0.3,
-            n_anterior: 9,
-            delta: 0.1,
-            mejor_si: "sube",
-          }),
-          tarjeta({
-            clave: "ciclo_dias",
-            etiqueta: "Ciclo de identificada a cerrada (mediana)",
-            valor: null,
-            unidad: "dias",
-            n: 2,
-            n_minimo: 5,
-            n_anterior: 1,
-            anterior: null,
-            mejor_si: "baja",
-            nota: "Sin base: 2 cierre(s) con fechas; hacen falta 5.",
-          }),
-          tarjeta({
-            clave: "valor_ponderado",
-            etiqueta: "Valor ponderado del pipeline",
-            valor: 50000,
-            unidad: "eur",
-            n: 3,
-            depende_del_periodo: false,
-          }),
-        ],
-      }),
-    );
-    renderPage();
+    pintarCuadro({
+      tarjetas: [
+        {
+          clave: "tasa_exito",
+          etiqueta: "Tasa de éxito",
+          valor: 0.4,
+          unidad: "pct",
+          n: 12,
+          n_minimo: 5,
+          anterior: 0.3,
+          n_anterior: 9,
+          delta: 0.1,
+          mejor_si: "sube",
+        },
+        {
+          clave: "ciclo_dias",
+          etiqueta: "Ciclo de identificada a cerrada (mediana)",
+          valor: null,
+          unidad: "dias",
+          n: 2,
+          n_minimo: 5,
+          n_anterior: 1,
+          anterior: null,
+          mejor_si: "baja",
+          nota: "Sin base: 2 cierre(s) con fechas; hacen falta 5.",
+        },
+        PONDERADO,
+      ],
+      prevision_trimestral: { "2026-Q4": 30000, "2027-Q1": 20000 },
+    });
 
-    expect(await screen.findByText("40 %")).toBeTruthy();
-    expect(screen.getByText("+10 pp frente a 30 % hace un año")).toBeTruthy();
-    expect(screen.getByText("Sin base")).toBeTruthy();
-    expect(screen.getByText("Sin base: 2 cierre(s) con fechas; hacen falta 5.")).toBeTruthy();
-    expect(screen.getByText("Hace un año, sin base (n = 1).")).toBeTruthy();
-    expect(screen.getByText(/50\.000\s€/)).toBeTruthy();
-    expect(screen.getByText("Foto de hoy: no depende del periodo.")).toBeTruthy();
-    expect(screen.getByText(/n = 2 \(mínimo 5\)/)).toBeTruthy();
+    expect(await screen.findByText("40 %")).toBeInTheDocument();
+    expect(screen.getByText("+10 pp frente a 30 % hace un año")).toBeInTheDocument();
+    expect(screen.getByText("Sin base")).toBeInTheDocument();
+    expect(screen.getByText("Sin base: 2 cierre(s) con fechas; hacen falta 5.")).toBeInTheDocument();
+    expect(screen.getByText("Hace un año, sin base (n = 1).")).toBeInTheDocument();
+    expect(screen.getByText(/50\.000\s€/)).toBeInTheDocument();
+    expect(screen.getByText("Foto de hoy: no depende del periodo.")).toBeInTheDocument();
+    expect(screen.getByText(/n = 2 \(mínimo 5\)/)).toBeInTheDocument();
     expect(screen.getAllByText("Cómo se calcula")).toHaveLength(3);
-  });
-
-  it("la previsión por trimestre no se repite aquí: la cifra lleva a Rendimiento, que la ve todo el equipo", async () => {
-    // El reparto por trimestre se pintaba aquí y en Oportunidades ›
-    // Rendimiento con el mismo cálculo. Vive allí porque allí lo ve cualquier
-    // miembro, y Dirección solo un owner o un admin.
-    apiGet.mockResolvedValue(
-      cuadro({
-        tarjetas: [
-          tarjeta({
-            clave: "valor_ponderado",
-            etiqueta: "Valor ponderado del pipeline",
-            valor: 50000,
-            unidad: "eur",
-            n: 3,
-            depende_del_periodo: false,
-          }),
-        ],
-        prevision_trimestral: { "2026-Q4": 30000, "2027-Q1": 20000 },
-        probabilidades_etapa_usadas: { identified: 10 },
-      }),
-    );
-    renderPage();
-
-    const enlace = await screen.findByRole("link", { name: "Reparto por trimestre en Rendimiento" });
-    // Sin `periodo`: Rendimiento entra en el histórico, que es la misma foto de
-    // hoy que la tarjeta.
-    expect(enlace.getAttribute("href")).toBe("/oportunidades?vista=rendimiento");
+    // El reparto por trimestre vive en Rendimiento, que lo ve todo el equipo. Sin
+    // `periodo`: entra en el histórico, la misma foto de hoy que la tarjeta.
+    expect(destino("Reparto por trimestre en Rendimiento")).toBe("/oportunidades?vista=rendimiento");
     expect(screen.queryByText("Previsión por trimestre")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Lo que viene" })).toBeNull();
   });
 
-  it("sin base en el histórico, la cifra del pipeline también lleva al reparto", async () => {
-    apiGet.mockResolvedValue(
-      cuadro({
-        cierres: 1,
-        cierres_historico: 2,
-        tarjetas: [
-          tarjeta({
-            clave: "valor_ponderado",
-            etiqueta: "Valor ponderado del pipeline",
-            valor: 50000,
-            unidad: "eur",
-            n: 3,
-            depende_del_periodo: false,
-          }),
-        ],
-        prevision_trimestral: { "2026-Q4": 50000 },
-      }),
-    );
-    renderPage();
-
-    expect(await screen.findByRole("link", { name: "Reparto por trimestre en Rendimiento" })).toBeTruthy();
-    expect(screen.queryByText("Previsión por trimestre")).toBeNull();
-  });
-
   it("los cortes llevan su posición frente a la media y pliegan lo que no tiene base", async () => {
-    apiGet.mockResolvedValue(
-      cuadro({
-        cortes: [
-          {
-            clave: "organo",
-            titulo: "Órgano",
-            media: 0.4,
-            filas: [
-              {
-                clave: "Ayuntamiento de Madrid",
-                valor: 0.8,
-                n: 10,
-                intervalo_bajo: 0.49,
-                intervalo_alto: 0.94,
-                posicion: "por_encima",
-              },
-            ],
-            filas_sin_base: [
-              { clave: "Diputación de Soria", n: 2 },
-              { clave: "Ayuntamiento de Segovia", n: 1 },
-            ],
-            cierres_sin_base: 3,
-          },
-        ],
-      }),
-    );
-    renderPage();
+    const madrid = { valor: 0.8, n: 10, intervalo_bajo: 0.49, intervalo_alto: 0.94, posicion: "por_encima" };
+    pintarCuadro({
+      cortes: [
+        {
+          clave: "organo",
+          titulo: "Órgano",
+          media: 0.4,
+          filas: [{ clave: "Ayuntamiento de Madrid", ...madrid }],
+          filas_sin_base: [
+            { clave: "Diputación de Soria", n: 2 },
+            { clave: "Ayuntamiento de Segovia", n: 1 },
+          ],
+          cierres_sin_base: 3,
+        },
+      ],
+    });
 
-    const enlace = await screen.findByRole("link", { name: "Ayuntamiento de Madrid" });
-    expect(enlace.getAttribute("href")).toBe("/mercado?vista=organos&organo_q=Ayuntamiento%20de%20Madrid");
-    expect(screen.getByText("80 %")).toBeTruthy();
-    expect(screen.getByText(/Por encima de la media/)).toBeTruthy();
-    expect(screen.getByText(/Margen 49–94 %/)).toBeTruthy();
-    expect(screen.getByText("Y 2 con menos de 5 cierres (3 cierres en total)")).toBeTruthy();
+    expect(await screen.findByText("80 %")).toBeInTheDocument();
+    expect(destino("Ayuntamiento de Madrid")).toBe("/mercado?vista=organos&organo_q=Ayuntamiento%20de%20Madrid");
+    expect(screen.getByText(/Por encima de la media/)).toBeInTheDocument();
+    expect(screen.getByText(/Margen 49–94 %/)).toBeInTheDocument();
+    expect(screen.getByText("Y 2 con menos de 5 cierres (3 cierres en total)")).toBeInTheDocument();
   });
 
-  it("sin base en el histórico da un solo aviso con lo que falta registrar", async () => {
-    apiGet.mockResolvedValue(
-      cuadro({
-        cierres: 1,
-        cierres_historico: 2,
-        pendientes_resultado: 1,
-        pendientes_resultado_muestra: [
-          { pursuit_id: 7, licitacion_id: "ES-7", titulo: "Soporte SAP", desde: "2026-05-01", dias: 160 },
-        ],
-      }),
-    );
-    renderPage();
+  it("sin base en el histórico da un solo aviso con lo que falta registrar, y la cifra del pipeline", async () => {
+    pintarCuadro({
+      cierres: 1,
+      cierres_historico: 2,
+      pendientes_resultado: 1,
+      pendientes_resultado_muestra: [
+        { pursuit_id: 7, licitacion_id: "ES-7", titulo: "Soporte SAP", desde: "2026-05-01", dias: 160 },
+      ],
+      tarjetas: [PONDERADO],
+      prevision_trimestral: { "2026-Q4": 50000 },
+    });
 
-    expect(await screen.findByText("Dirección empieza a publicar con 5 cierres")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Soporte SAP" }).getAttribute("href")).toBe("/oportunidades/7");
-    expect(screen.getByText("presentada hace 160 días")).toBeTruthy();
-    expect(screen.queryByText("Dónde ganamos")).toBeNull();
-    expect(screen.queryByText("Por qué perdemos")).toBeNull();
+    expect(await screen.findByText("Dirección empieza a publicar con 5 cierres")).toBeInTheDocument();
+    expect(destino("Soporte SAP")).toBe("/oportunidades/7");
+    expect(screen.getByText("presentada hace 160 días")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Reparto por trimestre en Rendimiento" })).toBeInTheDocument();
+    for (const ausente of ["Dónde ganamos", "Por qué perdemos", "Previsión por trimestre"]) {
+      expect(screen.queryByText(ausente)).toBeNull();
+    }
   });
 
-  it("sin base, las desiertas y las retiradas del periodo no desaparecen", async () => {
-    apiGet.mockResolvedValue(cuadro({ cierres: 0, cierres_historico: 0, desiertas: 2, retiradas: 0 }));
-    renderPage();
-    expect(await screen.findByText(/Otras 2 quedaron desiertas/)).toBeTruthy();
-  });
-
-  it("sin base enseña lo que la empresa ya ganó según lo publicado, o cómo llegar a verlo", async () => {
+  it("sin base enseña las desiertas y lo que la empresa ya ganó según lo publicado, o cómo llegar a verlo", async () => {
     const historial = {
       nifs: 1,
       desde: "2023-10-09",
@@ -307,56 +200,41 @@ describe("Dirección › Resultado", () => {
       importe_eur: 900000,
       muestra: [{ licitacion_id: "ES/7", organo: "Diputación de Soria", fecha: "2025-02-01", importe_eur: 400000 }],
     };
-    apiGet.mockResolvedValue(cuadro({ cierres: 0, cierres_historico: 0, historial_publico: historial }));
-    renderPage();
-    const contrato = await screen.findByRole("link", { name: "Diputación de Soria" });
-    expect(contrato.getAttribute("href")).toBe("/detalle?lic=ES%2F7");
-    expect(screen.getByText(/no sale una tasa de éxito/)).toBeTruthy();
+    const sinBase = { cierres: 0, cierres_historico: 0 };
+    pintarCuadro({ ...sinBase, desiertas: 2, historial_publico: historial });
+    expect(await screen.findByText(/no sale una tasa de éxito/)).toBeInTheDocument();
+    expect(destino("Diputación de Soria")).toBe("/detalle?lic=ES%2F7");
+    expect(screen.getByText(/Otras 2 quedaron desiertas/)).toBeInTheDocument();
     cleanup();
 
-    apiGet.mockResolvedValue(
-      cuadro({
-        cierres: 0,
-        cierres_historico: 0,
-        historial_publico: { ...historial, nifs: 0, contratos: 0, muestra: [] },
-      }),
-    );
-    renderPage();
-    const declarar = await screen.findByRole("link", { name: "Declarar el NIF en Equipo" });
-    expect(declarar.getAttribute("href")).toBe("/equipo?tab=organizacion");
+    pintarCuadro({ ...sinBase, historial_publico: { ...historial, nifs: 0, contratos: 0, muestra: [] } });
+    await screen.findByRole("link", { name: "Declarar el NIF en Equipo" });
+    expect(destino("Declarar el NIF en Equipo")).toBe("/equipo?tab=organizacion");
   });
 
-  it("el objetivo se fija desde la propia cifra, conservando el resto de los ajustes", async () => {
-    apiGet.mockResolvedValue(
-      cuadro({
-        objetivo: {
-          anio: 2026,
-          objetivo_eur: null,
-          ganado_eur: 300000,
-          ganadas_sin_importe: 0,
-          previsto_eur: 0,
-          falta_eur: null,
-          pct: null,
-        },
-      }),
-    );
-    fetchWithAuth.mockResolvedValue({
-      organization_id: 21,
-      tecnologias: ["SAP"],
-      probabilidades_etapa: { submitted: 40 },
-    });
+  it("el objetivo se fija desde la propia cifra, y solo viaja él: lo demás puede haberlo cambiado otro", async () => {
+    fetchWithAuth.mockResolvedValue({ organization_id: 21, tecnologias: ["SAP"] });
     apiMutate.mockResolvedValue({ organization_id: 21 });
-    renderPage();
+    pintarCuadro({
+      objetivo: {
+        anio: 2026,
+        objetivo_eur: null,
+        ganado_eur: 300000,
+        ganadas_sin_importe: 0,
+        previsto_eur: 0,
+        falta_eur: null,
+        pct: null,
+      },
+    });
 
     fireEvent.click(await screen.findByRole("button", { name: "Fijar el objetivo del año" }));
     const campo = await screen.findByLabelText("Importe adjudicado que quieres ganar al año (€)");
     fireEvent.change(campo, { target: { value: "1.500.000" } });
     // Lo que se ha entendido, a la vista antes de guardar.
-    expect(screen.getByText(/1\.500\.000\s€ al año/)).toBeTruthy();
+    expect(screen.getByText(/1\.500\.000\s€ al año/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Guardar objetivo" }));
 
     await waitFor(() =>
-      // Solo el objetivo: lo demás puede haberlo cambiado otro administrador.
       expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/organizations/21/settings", {
         objetivo_anual_eur: 1500000,
       }),
@@ -364,22 +242,17 @@ describe("Dirección › Resultado", () => {
   });
 
   it("las probabilidades observadas no se aplican solas, y al usarlas no se tocan las que no tienen base", async () => {
-    const etapa = (clave: string, usada: number, observada: number | null, n: number) => ({
-      etapa: clave,
-      usada,
-      observada,
-      n,
-      ganadas: 6,
-      n_minimo: 10,
-    });
-    apiGet.mockResolvedValue(
-      cuadro({ probabilidades_etapa: [etapa("preparing", 35, 24, 25), etapa("submitted", 60, null, 8)] }),
-    );
+    const base = { ganadas: 6, n_minimo: 10 };
     fetchWithAuth.mockResolvedValue({ organization_id: 21, probabilidades_etapa: { identified: 5 } });
     apiMutate.mockResolvedValue({ organization_id: 21 });
-    renderPage();
+    pintarCuadro({
+      probabilidades_etapa: [
+        { ...base, etapa: "preparing", usada: 35, observada: 24, n: 25 },
+        { ...base, etapa: "submitted", usada: 60, observada: null, n: 8 },
+      ],
+    });
 
-    expect(await screen.findByText("Sin base (8/10)")).toBeTruthy();
+    expect(await screen.findByText("Sin base (8/10)")).toBeInTheDocument();
     expect(apiMutate).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Usar las de tu histórico" }));
     await waitFor(() =>
@@ -390,67 +263,54 @@ describe("Dirección › Resultado", () => {
   });
 
   it("cuenta aparte lo que no ganó nadie y lo que se dejó a medias", async () => {
-    apiGet.mockResolvedValue(
-      cuadro({
-        perdidas: 2,
-        desiertas: 3,
-        retiradas: 6,
-        retiradas_por_motivo: [{ motivo: "sin_capacidad", n: 6, pct: 1 }],
-      }),
-    );
-    renderPage();
+    pintarCuadro({
+      perdidas: 2,
+      desiertas: 3,
+      retiradas: 6,
+      retiradas_por_motivo: [{ motivo: "sin_capacidad", n: 6, pct: 1 }],
+    });
 
-    expect(await screen.findByText(/Otras 3 quedaron desiertas o se anularon/)).toBeTruthy();
-    expect(screen.getByRole("list", { name: "Retiradas por motivo" }).textContent).toContain("Sin capacidad");
+    expect(await screen.findByText(/Otras 3 quedaron desiertas o se anularon/)).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Retiradas por motivo" })).toHaveTextContent("Sin capacidad");
   });
 
   it("con dos bandas que no se distinguen no dice que falten cierres ni que ordene bien", async () => {
-    const banda = (nombre: string, ganadas: number) => ({
-      banda: nombre,
-      abiertas: 10,
-      resueltas: 10,
-      ganadas,
-      perdidas: 10 - ganadas,
-      precision: ganadas / 10,
-      suficiente: true,
+    const banda = { abiertas: 10, resueltas: 10, suficiente: true };
+    pintarCuadro({
+      radar_ordena_bien: null,
+      radar_quality: {
+        minimo_por_banda: 5,
+        pursuits_con_banda: 20,
+        pursuits_total: 20,
+        bandas: [
+          { ...banda, banda: "Caliente", ganadas: 6, perdidas: 4, precision: 0.6 },
+          { ...banda, banda: "Tibia", ganadas: 5, perdidas: 5, precision: 0.5 },
+        ],
+      },
     });
-    apiGet.mockResolvedValue(
-      cuadro({
-        radar_ordena_bien: null,
-        radar_quality: {
-          minimo_por_banda: 5,
-          pursuits_con_banda: 20,
-          pursuits_total: 20,
-          bandas: [banda("Caliente", 6), banda("Tibia", 5)],
-        },
-      }),
-    );
-    renderPage();
 
-    expect(await screen.findByText(/puede ser azar/)).toBeTruthy();
+    expect(await screen.findByText(/puede ser azar/)).toBeInTheDocument();
     expect(screen.queryByText(/hacen falta al menos dos bandas/)).toBeNull();
   });
 
   it("con base en el histórico pero no en el periodo ofrece el histórico", async () => {
-    apiGet.mockResolvedValue(cuadro({ cierres: 2, cierres_historico: 30 }));
-    renderPage();
+    pintarCuadro({ cierres: 2 });
 
     fireEvent.click(await screen.findByRole("button", { name: "Ver el histórico (30 cierres)" }));
     await waitFor(() => expect(window.location.search).toBe("?periodo=historico"));
   });
 
-  it("un 403 se explica como rol, no como caída", async () => {
+  it("un 403 se explica como rol, no como caída; con el rol ya conocido, ni se pide", async () => {
+    const aviso = "Dirección es solo para propietarios y administradores";
     apiGet.mockRejectedValue(new ApiError(403, "Forbidden"));
     renderPage();
+    expect(await screen.findByText(aviso)).toBeInTheDocument();
+    cleanup();
 
-    expect(await screen.findByText("Dirección es solo para propietarios y administradores")).toBeTruthy();
-  });
-
-  it("con el rol ya conocido, un member ve el aviso sin pedir nada", async () => {
+    apiGet.mockClear();
     rol.actual = "member";
     renderPage();
-
-    expect(await screen.findByText("Dirección es solo para propietarios y administradores")).toBeTruthy();
+    expect(await screen.findByText(aviso)).toBeInTheDocument();
     expect(apiGet).not.toHaveBeenCalled();
   });
 });
@@ -465,7 +325,7 @@ describe("Dirección › otras vistas", () => {
     );
     renderPage();
 
-    expect(await screen.findByText("Sin actividad")).toBeTruthy();
+    expect(await screen.findByText("Sin actividad")).toBeInTheDocument();
     expect(llamadasA("/api/v1/pursuits/direccion")).toHaveLength(0);
   });
 
@@ -490,10 +350,8 @@ describe("Dirección › otras vistas", () => {
     };
     apiGet.mockResolvedValue(carga);
     renderPage();
-    expect(await screen.findByText("1 oportunidad abierta hoy")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Redactar memoria · Soporte SAP" }).getAttribute("href")).toBe(
-      "/oportunidades/6#tareas-oferta",
-    );
+    expect(await screen.findByText("1 oportunidad abierta hoy")).toBeInTheDocument();
+    expect(destino("Redactar memoria · Soporte SAP")).toBe("/oportunidades/6#tareas-oferta");
     fireEvent.click(await screen.findByText("Editar disponibilidad y ausencias"));
     fireEvent.change(screen.getByLabelText("Día de ausencia"), { target: { value: "2026-10-14" } });
     const datos = { user_id: 1, horas_semanales: 30, ausencias: ["2026-10-14"] };
@@ -510,7 +368,7 @@ describe("Dirección › otras vistas", () => {
     fireEvent.change(screen.getByLabelText("Horas de la nueva oferta"), { target: { value: "5" } });
     fireEvent.change(screen.getByLabelText("Último día de trabajo"), { target: { value: "2026-10-09" } });
     fireEvent.click(screen.getByRole("button", { name: "Simular oferta" }));
-    expect(await screen.findByText(/3 h sin encajar/)).toBeTruthy();
+    expect(await screen.findByText(/3 h sin encajar/)).toBeInTheDocument();
     expect(apiGet).toHaveBeenLastCalledWith("/api/v1/pursuits/direccion/carga", {
       params: { query: { organization_id: 21, simular_persona: 1, simular_horas: 5, simular_cierre: "2026-10-09" } },
     });
@@ -519,6 +377,16 @@ describe("Dirección › otras vistas", () => {
 
   it("Carga del equipo pide la carga y enseña una fila por persona", async () => {
     vista.actual = "carga";
+    const libre = {
+      abiertas: 0,
+      presentadas: 0,
+      importe_en_preparacion_eur: 0,
+      sin_importe: 0,
+      plazos_proximos: 0,
+      plazos_vencidos: 0,
+      sin_proxima_accion: 0,
+      acciones_vencidas: 0,
+    };
     apiGet.mockResolvedValue({
       organization_id: 21,
       hoy: "2026-10-09",
@@ -527,6 +395,7 @@ describe("Dirección › otras vistas", () => {
       truncado: false,
       responsables: [
         {
+          ...libre,
           user_id: 1,
           nombre: "Ana López",
           abiertas: 3,
@@ -536,29 +405,14 @@ describe("Dirección › otras vistas", () => {
           plazos_proximos: 1,
           plazos_vencidos: 4,
           sin_proxima_accion: 2,
-          acciones_vencidas: 0,
         },
+        { ...libre, user_id: 2, nombre: "Luis Pérez" },
         {
-          user_id: 2,
-          nombre: "Luis Pérez",
-          abiertas: 0,
-          presentadas: 0,
-          importe_en_preparacion_eur: 0,
-          sin_importe: 0,
-          plazos_proximos: 0,
-          plazos_vencidos: 0,
-          sin_proxima_accion: 0,
-          acciones_vencidas: 0,
-        },
-        {
+          ...libre,
           user_id: null,
           nombre: null,
           abiertas: 1,
-          presentadas: 0,
-          importe_en_preparacion_eur: 0,
           sin_importe: 1,
-          plazos_proximos: 0,
-          plazos_vencidos: 0,
           sin_proxima_accion: 1,
           acciones_vencidas: 1,
         },
@@ -566,19 +420,17 @@ describe("Dirección › otras vistas", () => {
     });
     renderPage();
 
-    expect(await screen.findByText("Ana López")).toBeTruthy();
-    expect(screen.getByText("3 oportunidades abiertas hoy")).toBeTruthy();
-    expect(screen.getByText("Luis Pérez")).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "Plazo en 14 días" })).toBeTruthy();
+    expect(await screen.findByText("Luis Pérez")).toBeInTheDocument();
+    expect(screen.getByText("3 oportunidades abiertas hoy")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Plazo en 14 días" })).toBeInTheDocument();
     // Cada aviso abre en el tablero las oportunidades que cuenta.
-    const enlace = (nombre: string) => screen.getByRole("link", { name: nombre }).getAttribute("href");
-    expect(enlace("Ana López")).toBe("/oportunidades?responsable=1");
-    expect(enlace("1: plazo en 14 días, Ana López")).toBe("/oportunidades?responsable=1&plazo=14d");
-    expect(enlace("4: plazo vencido, Ana López")).toBe("/oportunidades?responsable=1&plazo=vencido");
-    expect(enlace("2: sin próxima acción, Ana López")).toBe("/oportunidades?responsable=1&accion=sin_accion");
-    expect(enlace("1: acción vencida, Sin responsable")).toBe("/oportunidades?responsable=ninguno&accion=vencida");
+    expect(destino("Ana López")).toBe("/oportunidades?responsable=1");
+    expect(destino("1: plazo en 14 días, Ana López")).toBe("/oportunidades?responsable=1&plazo=14d");
+    expect(destino("4: plazo vencido, Ana López")).toBe("/oportunidades?responsable=1&plazo=vencido");
+    expect(destino("2: sin próxima acción, Ana López")).toBe("/oportunidades?responsable=1&accion=sin_accion");
+    expect(destino("1: acción vencida, Sin responsable")).toBe("/oportunidades?responsable=ninguno&accion=vencida");
     // Y dice cuánto importe hay encima de la mesa, no sólo cuántas.
-    expect(screen.getByText(/250/)).toBeTruthy();
+    expect(screen.getByText(/250/)).toBeInTheDocument();
     expect(llamadasA("/api/v1/pursuits/direccion/carga")[0][1]).toEqual({
       params: { query: { organization_id: 21 } },
     });

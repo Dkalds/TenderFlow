@@ -1,14 +1,8 @@
-/**
- * Equipo › Organización: salir, traspasar y borrar (CU-26).
- *
- * Los cuatro endpoints existían (C2.2) sin ninguna pantalla: quien quería irse
- * de un equipo, o cerrarlo, no tenía cómo. Lo que fija este suite: cada rol ve
- * solo lo que puede hacer, borrar enseña antes lo que se lleva y exige teclear
- * el nombre, y cuando la API se niega se dice su motivo.
- */
+/** Equipo › Organización: salir, traspasar y borrar (CU-26). Cada rol ve solo lo que puede hacer. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { conProveedores } from "@/test/proveedores";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/auth", () => ({
@@ -18,6 +12,7 @@ vi.mock("@/lib/auth", () => ({
 import { type Organization, useOrganizationStore } from "@/hooks/use-organization";
 import { CicloOrganizacion } from "../ciclo-organizacion";
 
+const API = "/api/v1/organizations/7";
 const ACME: Organization = {
   id: 7,
   name: "Acme Consultores",
@@ -26,64 +21,44 @@ const ACME: Organization = {
   created_at: "2026-01-01",
 };
 const MIEMBROS = [
-  { organization_id: 7, user_id: 1, role: "owner", status: "active", display_name: "Dora", email: "dora@example.com" },
-  { organization_id: 7, user_id: 2, role: "admin", status: "active", display_name: "Sara", email: "sara@example.com" },
-  {
-    organization_id: 7,
-    user_id: 3,
-    role: "member",
-    status: "revoked",
-    display_name: "Rita",
-    email: "rita@example.com",
-  },
-].map((m) => ({ ...m, created_at: "2026-01-01", updated_at: "2026-01-01" }));
+  { user_id: 1, role: "owner", status: "active", display_name: "Dora", email: "dora@example.com" },
+  { user_id: 2, role: "admin", status: "active", display_name: "Sara", email: "sara@example.com" },
+  { user_id: 3, role: "member", status: "revoked", display_name: "Rita", email: "rita@example.com" },
+];
 
-type Respuesta = { status: number; body: unknown };
-let respuestas: Record<string, Respuesta>;
-const fetchMock = vi.fn();
+let respuestas: Record<string, [cuerpo: unknown, estado?: number]>;
+const fetchMock = vi.fn(async (...call: unknown[]) => {
+  const [cuerpo, estado] = respuestas[`${callMethod(call)} ${callUrl(call)}`] ?? [{}, 404];
+  return jsonResponse(cuerpo, estado);
+});
 
-function urlDe(entrada: unknown): string {
-  return (entrada instanceof Request ? entrada.url : String(entrada)).replace(/^https?:\/\/[^/]+/, "");
-}
-function metodoDe(entrada: unknown, init?: RequestInit): string {
-  return entrada instanceof Request ? entrada.method : (init?.method ?? "GET");
-}
-function llamada(metodo: string, ruta: string) {
-  return fetchMock.mock.calls.find(
-    ([entrada, init]) => metodoDe(entrada, init as RequestInit) === metodo && urlDe(entrada) === ruta,
-  );
+/** El cuerpo del `POST` a esa ruta, cuando llega a salir. */
+async function enviado(ruta: string): Promise<unknown> {
+  const buscar = () => fetchMock.mock.calls.find((c) => callMethod(c) === "POST" && callUrl(c) === `${API}${ruta}`);
+  await waitFor(() => expect(buscar()).toBeDefined());
+  const cuerpo = (buscar()![1] as RequestInit).body;
+  return cuerpo ? JSON.parse(String(cuerpo)) : undefined;
 }
 
-function renderCiclo(organizacion = ACME) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <CicloOrganizacion organizacion={organizacion} />
-    </QueryClientProvider>,
-  );
+const activa = () => useOrganizationStore.getState().activeOrganizationId;
+const renderCiclo = (cambios: Partial<Organization> = {}) =>
+  render(<CicloOrganizacion organizacion={{ ...ACME, ...cambios }} />, { wrapper: conProveedores() });
+
+/** Pulsa el botón que abre el diálogo y devuelve las consultas dentro de él. */
+async function abrirDialogo(boton: string | RegExp) {
+  fireEvent.click(screen.getByRole("button", { name: boton }));
+  return within(await screen.findByRole("dialog"));
 }
 
 beforeEach(() => {
   useOrganizationStore.setState({ activeOrganizationId: 7 });
   respuestas = {
-    "GET /api/v1/organizations/7/members": { status: 200, body: MIEMBROS },
-    "GET /api/v1/organizations/7/deletion-preview": {
-      status: 200,
-      body: { oportunidades: 14, comentarios: 37, miembros: 2, adjuntos: -1, documentos: 1 },
-    },
-    "POST /api/v1/organizations/7/leave": { status: 200, body: { status: "ok" } },
-    "POST /api/v1/organizations/7/transfer-ownership": { status: 200, body: { status: "ok" } },
-    "POST /api/v1/organizations/7/delete": {
-      status: 200,
-      body: { oportunidades: 14, comentarios: 37, miembros: 2, adjuntos: 0 },
-    },
+    [`GET ${API}/members`]: [MIEMBROS],
+    [`GET ${API}/deletion-preview`]: [{ oportunidades: 14, comentarios: 37, miembros: 2, adjuntos: -1, documentos: 1 }],
+    [`POST ${API}/leave`]: [{ status: "ok" }],
+    [`POST ${API}/transfer-ownership`]: [{ status: "ok" }],
+    [`POST ${API}/delete`]: [{ oportunidades: 14, comentarios: 37, miembros: 2, adjuntos: 0 }],
   };
-  fetchMock.mockImplementation((entrada: unknown, init?: RequestInit) => {
-    const r = respuestas[`${metodoDe(entrada, init)} ${urlDe(entrada)}`] ?? { status: 404, body: {} };
-    return Promise.resolve(
-      new Response(JSON.stringify(r.body), { status: r.status, headers: { "Content-Type": "application/json" } }),
-    );
-  });
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -94,15 +69,14 @@ afterEach(() => {
 
 describe("Ciclo de la organización: lo que ve cada rol", () => {
   it("la organización personal no ofrece nada: ni se sale, ni se traspasa, ni se borra", () => {
-    const { container } = renderCiclo({ ...ACME, is_personal: true });
+    const { container } = renderCiclo({ is_personal: true });
     expect(container).toBeEmptyDOMElement();
   });
 
   it("un miembro solo puede salir", () => {
-    renderCiclo({ ...ACME, role: "member" });
+    renderCiclo({ role: "member" });
     expect(screen.getByRole("button", { name: /Salir de Acme Consultores/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Traspasar/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Borrar/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Traspasar|Borrar/ })).not.toBeInTheDocument();
   });
 
   it("la propietaria no ve «salir»: se le dice qué hacer antes", () => {
@@ -114,91 +88,71 @@ describe("Ciclo de la organización: lo que ve cada rol", () => {
 
 describe("Salir", () => {
   it("pide confirmación, sale y deja de tener esa organización activa", async () => {
-    renderCiclo({ ...ACME, role: "member" });
-    fireEvent.click(screen.getByRole("button", { name: /Salir de Acme Consultores/ }));
-    const dialogo = await screen.findByRole("dialog");
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Salir" }));
+    renderCiclo({ role: "member" });
+    const dialogo = await abrirDialogo(/Salir de Acme Consultores/);
+    fireEvent.click(dialogo.getByRole("button", { name: "Salir" }));
 
-    await waitFor(() => expect(llamada("POST", "/api/v1/organizations/7/leave")).toBeDefined());
-    await waitFor(() => expect(useOrganizationStore.getState().activeOrganizationId).toBeNull());
+    await enviado("/leave");
+    await waitFor(() => expect(activa()).toBeNull());
   });
 
   it("si la API se niega, enseña su motivo en el diálogo", async () => {
-    respuestas["POST /api/v1/organizations/7/leave"] = {
-      status: 409,
-      body: {
-        detail: "Eres el propietario: traspasa la propiedad a otro miembro antes de salir, o borra la organización.",
-      },
-    };
-    renderCiclo({ ...ACME, role: "admin" });
-    fireEvent.click(screen.getByRole("button", { name: /Salir de Acme Consultores/ }));
-    const dialogo = await screen.findByRole("dialog");
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Salir" }));
+    respuestas[`POST ${API}/leave`] = [{ detail: "Eres el propietario: traspasa la propiedad antes de salir." }, 409];
+    renderCiclo({ role: "admin" });
+    const dialogo = await abrirDialogo(/Salir de Acme Consultores/);
+    fireEvent.click(dialogo.getByRole("button", { name: "Salir" }));
 
-    expect(await within(dialogo).findByText(/Eres el propietario/)).toBeInTheDocument();
-    expect(useOrganizationStore.getState().activeOrganizationId).toBe(7);
+    expect(await dialogo.findByText(/Eres el propietario/)).toBeInTheDocument();
+    expect(activa()).toBe(7);
   });
 });
 
-describe("Traspasar", () => {
-  it("solo ofrece miembros activos que no son quien mira, y confirma antes", async () => {
-    renderCiclo();
-    const selector = await screen.findByLabelText("Nuevo propietario");
-    const opciones = within(selector)
-      .getAllByRole("option")
-      .map((o) => o.textContent);
-    expect(opciones).toEqual(["Elige a alguien", "Sara · sara@example.com"]);
+it("Traspasar solo ofrece miembros activos que no son quien mira, y confirma antes", async () => {
+  renderCiclo();
+  const selector = await screen.findByLabelText("Nuevo propietario");
+  const opciones = within(selector).getAllByRole("option");
+  expect(opciones.map((o) => o.textContent)).toEqual(["Elige a alguien", "Sara · sara@example.com"]);
 
-    fireEvent.change(selector, { target: { value: "2" } });
-    fireEvent.click(screen.getByRole("button", { name: "Traspasar…" }));
-    const dialogo = await screen.findByRole("dialog");
-    expect(within(dialogo).getByText(/quedarás como administrador/)).toBeInTheDocument();
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Traspasar la propiedad" }));
+  fireEvent.change(selector, { target: { value: "2" } });
+  const dialogo = await abrirDialogo("Traspasar…");
+  expect(dialogo.getByText(/quedarás como administrador/)).toBeInTheDocument();
+  fireEvent.click(dialogo.getByRole("button", { name: "Traspasar la propiedad" }));
 
-    await waitFor(() => expect(llamada("POST", "/api/v1/organizations/7/transfer-ownership")).toBeDefined());
-    const [, init] = llamada("POST", "/api/v1/organizations/7/transfer-ownership")!;
-    expect(JSON.parse(String((init as RequestInit).body))).toEqual({ nuevo_owner_user_id: 2 });
-  });
+  expect(await enviado("/transfer-ownership")).toEqual({ nuevo_owner_user_id: 2 });
 });
 
 describe("Borrar", () => {
   it("enseña lo que se lleva, y solo borra tras teclear el nombre", async () => {
     renderCiclo();
-    fireEvent.click(screen.getByRole("button", { name: "Borrar la organización…" }));
-    const dialogo = await screen.findByRole("dialog");
+    const dialogo = await abrirDialogo("Borrar la organización…");
 
-    expect(await within(dialogo).findByText("14 oportunidades")).toBeInTheDocument();
-    expect(within(dialogo).getByText("37 comentarios")).toBeInTheDocument();
-    expect(within(dialogo).getByText("1 documento de la biblioteca")).toBeInTheDocument();
+    expect(await dialogo.findByText("14 oportunidades")).toBeInTheDocument();
+    expect(dialogo.getByText("37 comentarios")).toBeInTheDocument();
+    expect(dialogo.getByText("1 documento de la biblioteca")).toBeInTheDocument();
     // Un -1 es «no se pudo contar», nunca cero.
-    expect(within(dialogo).getByText(/adjuntos: no se pudieron contar/)).toBeInTheDocument();
+    expect(dialogo.getByText(/adjuntos: no se pudieron contar/)).toBeInTheDocument();
 
-    const borrar = within(dialogo).getByRole("button", { name: "Borrar definitivamente" });
+    const borrar = dialogo.getByRole("button", { name: "Borrar definitivamente" });
     expect(borrar).toBeDisabled();
-    fireEvent.change(within(dialogo).getByLabelText(/para confirmar/), { target: { value: "Acme" } });
+    fireEvent.change(dialogo.getByLabelText(/para confirmar/), { target: { value: "Acme" } });
     expect(borrar).toBeDisabled();
-    fireEvent.change(within(dialogo).getByLabelText(/para confirmar/), { target: { value: "Acme Consultores" } });
+    fireEvent.change(dialogo.getByLabelText(/para confirmar/), { target: { value: "Acme Consultores" } });
     fireEvent.click(borrar);
 
-    await waitFor(() => expect(llamada("POST", "/api/v1/organizations/7/delete")).toBeDefined());
-    const [, init] = llamada("POST", "/api/v1/organizations/7/delete")!;
     // La API pide su palabra fija; el nombre es la confirmación de la persona.
-    expect(JSON.parse(String((init as RequestInit).body))).toEqual({ confirmacion: "BORRAR" });
-    await waitFor(() => expect(useOrganizationStore.getState().activeOrganizationId).toBeNull());
+    expect(await enviado("/delete")).toEqual({ confirmacion: "BORRAR" });
+    await waitFor(() => expect(activa()).toBeNull());
   });
 
   it("con la sesión antigua ofrece volver a entrar", async () => {
-    respuestas["POST /api/v1/organizations/7/delete"] = {
-      status: 403,
-      body: { type: "https://licitaciones-sap/errors/reauthentication-required", detail: "Reauthenticate" },
-    };
+    const type = "https://licitaciones-sap/errors/reauthentication-required";
+    respuestas[`POST ${API}/delete`] = [{ type, detail: "Reauthenticate" }, 403];
     renderCiclo();
-    fireEvent.click(screen.getByRole("button", { name: "Borrar la organización…" }));
-    const dialogo = await screen.findByRole("dialog");
-    fireEvent.change(within(dialogo).getByLabelText(/para confirmar/), { target: { value: "Acme Consultores" } });
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Borrar definitivamente" }));
+    const dialogo = await abrirDialogo("Borrar la organización…");
+    fireEvent.change(dialogo.getByLabelText(/para confirmar/), { target: { value: "Acme Consultores" } });
+    fireEvent.click(dialogo.getByRole("button", { name: "Borrar definitivamente" }));
 
-    expect(await within(dialogo).findByRole("button", { name: "Volver a entrar" })).toBeInTheDocument();
-    expect(useOrganizationStore.getState().activeOrganizationId).toBe(7);
+    expect(await dialogo.findByRole("button", { name: "Volver a entrar" })).toBeInTheDocument();
+    expect(activa()).toBe(7);
   });
 });

@@ -1,7 +1,3 @@
-/**
- * El heatmap del Calendario: cada celda dice su día y su cifra, el tramo de
- * color coincide con la leyenda, y solo un día con cierres lleva a algún sitio.
- */
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

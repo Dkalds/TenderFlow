@@ -1,25 +1,5 @@
-/**
- * Tests for web/src/lib/api-client.ts
- *
- * Covers: getCsrfToken, apiMutate, ApiError
- *
- * The module-level `api` export (openapi-fetch client) is not exercised here —
- * those are integration tests. We mock `openapi-fetch` so the module can be
- * imported cleanly without a real API schema.
- */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-
-// ---------------------------------------------------------------------------
-// Mock openapi-fetch BEFORE importing the module under test.
-// The `api` object is created at module level; we stub createClient to return
-// a no-op object so the import side-effect doesn't fail.
-// ---------------------------------------------------------------------------
-vi.mock("openapi-fetch", () => ({
-  default: vi.fn(() => ({ use: vi.fn(), eject: vi.fn() })),
-}));
-
-// @/generated/api is a type-only import (`import type { paths }`) and is
-// completely erased at runtime by esbuild/Vite — no mock needed.
+/** `apiGet` no se prueba aquí: lo ejercitan los tests de los hooks. */
+import { describe, it, expect, vi, afterEach } from "vitest";
 
 import {
   getCsrfToken,
@@ -30,199 +10,73 @@ import {
   fetchWithAuth,
   mensajePorEstado,
 } from "@/lib/api-client";
+import { apiResponde, respuesta } from "@/test/respuesta-api";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+const TIMEOUT = "https://licitaciones-sap/errors/query-timeout";
 
-function mockFetch(status: number, body: unknown, ok = status >= 200 && status < 300): ReturnType<typeof vi.fn> {
-  const jsonFn = vi.fn().mockResolvedValue(body);
-  const fetchMock = vi.fn().mockResolvedValue({
-    ok,
-    status,
-    statusText: status === 401 ? "Unauthorized" : "Error",
-    json: jsonFn,
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
+const cookie = (valor: string) => vi.spyOn(document, "cookie", "get").mockReturnValue(valor);
+
+function doblarLocation() {
+  const location = { href: "", pathname: "/mi-watchlist", search: "" };
+  vi.stubGlobal("window", { ...globalThis.window, location });
+  return location;
 }
 
-// ---------------------------------------------------------------------------
-// Restore globals after every test
-// ---------------------------------------------------------------------------
+/** El error con el que rechaza la promesa. */
+const fallo = (promesa: Promise<unknown>) => promesa.catch((e: unknown) => e) as Promise<ApiError>;
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-// ---------------------------------------------------------------------------
-// getCsrfToken
-// ---------------------------------------------------------------------------
-
 describe("getCsrfToken", () => {
-  beforeEach(() => {
-    // jsdom starts with document.cookie = "" — reset via defineProperty trick
-    Object.defineProperty(document, "cookie", {
-      writable: true,
-      configurable: true,
-      value: "",
-    });
+  it.each([
+    ["", null],
+    ["csrf_token=abc123", "abc123"],
+    ["session=xyz; csrf_token=tok456; other=val", "tok456"],
+    ["csrf_token=hello%20world", "hello world"],
+    ["session=abc; user=daniel", null],
+  ])("con la cookie «%s» devuelve %s", (valor, esperado) => {
+    cookie(valor);
+    expect(getCsrfToken()).toBe(esperado);
   });
 
-  it("returns null when there are no cookies", () => {
+  it("en el servidor, sin `document`, devuelve null", () => {
+    vi.stubGlobal("document", undefined);
     expect(getCsrfToken()).toBeNull();
-  });
-
-  it("extracts csrf_token from a single-cookie string", () => {
-    Object.defineProperty(document, "cookie", {
-      writable: true,
-      configurable: true,
-      value: "csrf_token=abc123",
-    });
-    expect(getCsrfToken()).toBe("abc123");
-  });
-
-  it("extracts csrf_token from a multi-cookie string", () => {
-    Object.defineProperty(document, "cookie", {
-      writable: true,
-      configurable: true,
-      value: "session=xyz; csrf_token=tok456; other=val",
-    });
-    expect(getCsrfToken()).toBe("tok456");
-  });
-
-  it("URL-decodes the csrf_token value", () => {
-    Object.defineProperty(document, "cookie", {
-      writable: true,
-      configurable: true,
-      value: "csrf_token=hello%20world",
-    });
-    expect(getCsrfToken()).toBe("hello world");
-  });
-
-  it("returns null when csrf_token is absent but other cookies exist", () => {
-    Object.defineProperty(document, "cookie", {
-      writable: true,
-      configurable: true,
-      value: "session=abc; user=daniel",
-    });
-    expect(getCsrfToken()).toBeNull();
-  });
-
-  it("returns null on SSR (document undefined)", () => {
-    const originalDocument = globalThis.document;
-    // @ts-expect-error – simulate SSR
-    delete globalThis.document;
-    try {
-      expect(getCsrfToken()).toBeNull();
-    } finally {
-      globalThis.document = originalDocument;
-    }
   });
 });
-
-// ---------------------------------------------------------------------------
-// ApiError
-// ---------------------------------------------------------------------------
 
 describe("ApiError", () => {
-  it("has name 'ApiError'", () => {
-    const err = new ApiError(404, "Not found");
-    expect(err.name).toBe("ApiError");
-  });
-
-  it("sets the status property", () => {
+  it("es un Error con nombre, estado y mensaje", () => {
     const err = new ApiError(422, "Validation error");
-    expect(err.status).toBe(422);
-  });
-
-  it("sets the message property", () => {
-    const err = new ApiError(500, "Server crash");
-    expect(err.message).toBe("Server crash");
-  });
-
-  it("is an instance of Error", () => {
-    const err = new ApiError(400, "Bad request");
     expect(err).toBeInstanceOf(Error);
+    expect(err).toMatchObject({ name: "ApiError", status: 422, message: "Validation error" });
   });
 
-  it("is an instance of ApiError", () => {
-    const err = new ApiError(400, "Bad request");
-    expect(err).toBeInstanceOf(ApiError);
-  });
+  it.each([
+    ["fetchWithAuth", (url: string) => fetchWithAuth(url, { signal: new AbortController().signal }), "GET"],
+    ["apiMutate", (url: string) => apiMutate("DELETE", url), "DELETE"],
+  ])("%s conserva `detail` y `type`, y guarda la ruta sin origen ni query", async (_nombre, llamar, metodo) => {
+    apiResponde(503, { type: TIMEOUT, title: "Query Timeout", detail: "La consulta tardó demasiado." });
 
-  it("can be caught as Error", () => {
-    expect(() => {
-      throw new ApiError(500, "boom");
-    }).toThrow(Error);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Cancelación (fetchWithAuth + esAborto)
-// ---------------------------------------------------------------------------
-
-/**
- * React Query aborta el `signal` de la consulta que se queda sin observadores
- * —la del filtro anterior—. Para que eso libere la API, el `signal` tiene que
- * llegar a `fetch`; y para que no se vea, la cancelación tiene que salir como
- * `AbortError`, nunca normalizada a `ApiError`, que se reintentaría y avisaría.
- */
-describe("ApiError — tipo del problem+json", () => {
-  it("fetchWithAuth conserva el `type` del cuerpo de error", async () => {
-    mockFetch(503, {
-      type: "https://licitaciones-sap/errors/query-timeout",
-      title: "Query Timeout",
-      detail: "La consulta tardó demasiado.",
-    });
-
-    const error = (await fetchWithAuth("/api/v1/analytics/overview").catch((e: unknown) => e)) as ApiError;
+    const error = await fallo(llamar("http://localhost:3000/api/v1/empresas/8?q=x"));
 
     expect(error).toBeInstanceOf(ApiError);
-    expect(error.status).toBe(503);
-    expect(error.tipo).toBe("https://licitaciones-sap/errors/query-timeout");
-    expect(error.message).toBe("La consulta tardó demasiado.");
-  });
-
-  it("apiMutate también lo conserva", async () => {
-    mockFetch(503, { type: "https://licitaciones-sap/errors/query-timeout", detail: "x" });
-
-    const error = (await apiMutate("POST", "/api/v1/algo", {}).catch((e: unknown) => e)) as ApiError;
-
-    expect(error.tipo).toBe("https://licitaciones-sap/errors/query-timeout");
-  });
-
-  it("sin `type` (o con uno que no es texto) queda sin tipo", async () => {
-    mockFetch(500, { detail: "boom", type: 42 });
-
-    const error = (await fetchWithAuth("/api/v1/algo").catch((e: unknown) => e)) as ApiError;
-
-    expect(error.tipo).toBeUndefined();
-  });
-
-  it("fetchWithAuth guarda la ruta sin origen ni query", async () => {
-    mockFetch(404, {});
-
-    const error = (await fetchWithAuth("http://localhost:3000/api/v1/empresas?q=x").catch(
-      (e: unknown) => e,
-    )) as ApiError;
-
-    expect(error.ruta).toBe("GET /api/v1/empresas");
-    expect(error.message).toBe("No existe o ya no está disponible.");
+    expect(error).toMatchObject({
+      status: 503,
+      tipo: TIMEOUT,
+      message: "La consulta tardó demasiado.",
+      ruta: `${metodo} /api/v1/empresas/8`,
+    });
   });
 });
 
 describe("errorDeRespuesta", () => {
-  const respuesta = (status: number, cuerpo: string) =>
-    new Response(cuerpo, { status, headers: { "content-type": "application/problem+json" } });
-
   it("arma el ApiError con el `detail`, el `type` y la ruta sin query", async () => {
     const error = await errorDeRespuesta(
-      respuesta(
-        403,
-        JSON.stringify({ type: "https://licitaciones-sap/errors/forbidden", detail: "CSRF token mismatch" }),
-      ),
+      respuesta(403, { type: TIMEOUT, detail: "CSRF token mismatch" }),
       "POST",
       "/api/v1/ask?debug=1",
     );
@@ -231,26 +85,28 @@ describe("errorDeRespuesta", () => {
     expect(error).toMatchObject({
       status: 403,
       message: "CSRF token mismatch",
-      tipo: "https://licitaciones-sap/errors/forbidden",
+      tipo: TIMEOUT,
       ruta: "POST /api/v1/ask",
     });
   });
 
-  it("con un cuerpo que no es JSON, el mensaje es el de reserva del estado", async () => {
-    const error = await errorDeRespuesta(respuesta(504, "Gateway Timeout"), "GET", "/api/v1/algo");
+  it.each([
+    ["un `type` que no es texto", JSON.stringify({ type: 42 })],
+    ["un cuerpo que no es JSON", "Gateway Timeout"],
+  ])("con %s queda sin tipo y con el mensaje de reserva", async (_caso, cuerpo) => {
+    const error = await errorDeRespuesta(new Response(cuerpo, { status: 504 }), "GET", "/api/v1/algo");
 
     expect(error.message).toBe(mensajePorEstado(504));
     expect(error.tipo).toBeUndefined();
   });
 
   it("solo describe el fallo: un 401 no redirige, eso lo decide quien llama", async () => {
-    const locationMock = { href: "", pathname: "/radar", search: "" };
-    vi.stubGlobal("window", { ...globalThis.window, location: locationMock });
+    const location = doblarLocation();
 
-    const error = await errorDeRespuesta(respuesta(401, JSON.stringify({ detail: "No autenticado." })), "POST", "/x");
+    const error = await errorDeRespuesta(respuesta(401, { detail: "No autenticado." }), "POST", "/x");
 
     expect(error.status).toBe(401);
-    expect(locationMock.href).toBe("");
+    expect(location.href).toBe("");
   });
 });
 
@@ -265,234 +121,119 @@ describe("mensajePorEstado", () => {
     expect(mensajePorEstado(status)).toBe(esperado);
   });
 
-  it("nunca devuelve jerga ni inglés («API error», statusText)", () => {
-    for (const status of [400, 401, 403, 404, 408, 409, 413, 418, 422, 429, 500, 502, 503, 504]) {
-      const mensaje = mensajePorEstado(status);
-      expect(mensaje).not.toMatch(/API|error:|Unknown|Not Found|Service/);
-      expect(mensaje.endsWith(".")).toBe(true);
-    }
-  });
+  it.each([400, 401, 403, 404, 408, 409, 413, 418, 422, 429, 500, 502, 503, 504])(
+    "%i no devuelve jerga ni inglés («API error», statusText)",
+    (status) => {
+      expect(mensajePorEstado(status)).not.toMatch(/API|error:|Unknown|Not Found|Service/);
+      expect(mensajePorEstado(status)).toMatch(/\.$/);
+    },
+  );
 });
 
 describe("fetchWithAuth — cancelación", () => {
   const abortado = () => new DOMException("The operation was aborted.", "AbortError");
 
   it("pasa el signal a fetch", async () => {
-    const fetchMock = mockFetch(200, { ok: true });
-    const controller = new AbortController();
+    const fetchMock = apiResponde(200, { ok: true });
+    const { signal } = new AbortController();
 
-    await fetchWithAuth("/api/v1/algo", { signal: controller.signal });
+    await fetchWithAuth("/api/v1/algo", { signal });
 
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(init.signal).toBe(controller.signal);
+    expect(fetchMock.mock.calls[0][1]?.signal).toBe(signal);
   });
 
   it("una petición abortada en vuelo sale como AbortError, no como ApiError", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(abortado()));
 
-    const error = await fetchWithAuth("/api/v1/algo", { signal: new AbortController().signal }).catch((e) => e);
+    const error = await fallo(fetchWithAuth("/api/v1/algo", { signal: new AbortController().signal }));
 
     expect(esAborto(error)).toBe(true);
     expect(error).not.toBeInstanceOf(ApiError);
   });
 
   it("si se aborta mientras se lee el cuerpo de un error, gana la cancelación", async () => {
-    // El `catch` que rescata el cuerpo de un error se tragaba el AbortError y
-    // salía un ApiError(503): transitorio, así que se reintentaba y avisaba.
     const controller = new AbortController();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: false,
-        status: 503,
-        statusText: "Service Unavailable",
-        json: () => {
-          controller.abort();
-          return Promise.reject(abortado());
-        },
-      }),
-    );
+    const json = () => {
+      controller.abort();
+      return Promise.reject(abortado());
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 503, json }));
 
-    const error = await fetchWithAuth("/api/v1/algo", { signal: controller.signal }).catch((e) => e);
+    const error = await fallo(fetchWithAuth("/api/v1/algo", { signal: controller.signal }));
 
     expect(esAborto(error)).toBe(true);
     expect(error).not.toBeInstanceOf(ApiError);
   });
-
-  it("sin cancelación, un error sigue siendo un ApiError con su detalle", async () => {
-    mockFetch(503, { detail: "Mantenimiento" }, false);
-    await expect(fetchWithAuth("/api/v1/algo", { signal: new AbortController().signal })).rejects.toMatchObject({
-      status: 503,
-      message: "Mantenimiento",
-    });
-  });
 });
 
 describe("esAborto", () => {
-  it("reconoce la cancelación venga como DOMException o como Error", () => {
-    expect(esAborto(new DOMException("aborted", "AbortError"))).toBe(true);
-    const comoError = new Error("aborted");
-    comoError.name = "AbortError";
-    expect(esAborto(comoError)).toBe(true);
-  });
-
-  it("no confunde con una cancelación los fallos de verdad", () => {
-    expect(esAborto(new ApiError(500, "boom"))).toBe(false);
-    expect(esAborto(new TypeError("Failed to fetch"))).toBe(false);
-    expect(esAborto(null)).toBe(false);
-    expect(esAborto("AbortError")).toBe(false);
+  it.each([
+    ["un DOMException AbortError", new DOMException("aborted", "AbortError"), true],
+    ["un Error con ese nombre", Object.assign(new Error("aborted"), { name: "AbortError" }), true],
+    ["un ApiError", new ApiError(500, "boom"), false],
+    ["un fallo de red", new TypeError("Failed to fetch"), false],
+    ["null", null, false],
+    ["un texto", "AbortError", false],
+  ])("%s", (_caso, error, esperado) => {
+    expect(esAborto(error)).toBe(esperado);
   });
 });
 
-// ---------------------------------------------------------------------------
-// apiMutate
-// ---------------------------------------------------------------------------
-
 describe("apiMutate", () => {
-  beforeEach(() => {
-    // Clear csrf_token so tests start clean
-    Object.defineProperty(document, "cookie", {
-      writable: true,
-      configurable: true,
-      value: "",
-    });
-  });
+  it.each(["POST", "PUT", "PATCH", "DELETE"] as const)(
+    "%s manda el cuerpo en JSON con la cookie y devuelve el JSON de la respuesta",
+    async (method) => {
+      const fetchMock = apiResponde(200, { data: [1, 2, 3] });
 
-  it("calls fetch with the correct method and URL", async () => {
-    const fetchMock = mockFetch(200, { id: 1 });
-    await apiMutate("POST", "/api/test");
-    expect(fetchMock).toHaveBeenCalledOnce();
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("/api/test");
-    expect(init.method).toBe("POST");
-  });
+      await expect(apiMutate(method, "/api/test", { name: "test", count: 42 })).resolves.toEqual({ data: [1, 2, 3] });
 
-  it("sends Content-Type: application/json header", async () => {
-    const fetchMock = mockFetch(200, {});
-    await apiMutate("POST", "/api/test");
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect((init.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
-  });
+      // Comparación exacta: sin cookie `csrf_token` no viaja `X-CSRF-Token`.
+      expect(fetchMock.mock.calls).toEqual([
+        [
+          "/api/test",
+          {
+            method,
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: "test", count: 42 }),
+          },
+        ],
+      ]);
+    },
+  );
 
-  it("sends credentials: 'include'", async () => {
-    const fetchMock = mockFetch(200, {});
-    await apiMutate("POST", "/api/test");
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(init.credentials).toBe("include");
-  });
+  it("sin cuerpo no manda ninguno, y con la cookie csrf_token añade su cabecera", async () => {
+    cookie("csrf_token=mytoken");
+    const fetchMock = apiResponde(200, {});
 
-  it("JSON-serializes the body when provided", async () => {
-    const fetchMock = mockFetch(200, { ok: true });
-    await apiMutate("PUT", "/api/resource/1", { name: "test", count: 42 });
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(init.body).toBe(JSON.stringify({ name: "test", count: 42 }));
-  });
-
-  it("sends undefined body when no body is given", async () => {
-    const fetchMock = mockFetch(200, {});
     await apiMutate("DELETE", "/api/resource/1");
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(init.body).toBeUndefined();
+
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ body: undefined, headers: { "X-CSRF-Token": "mytoken" } });
   });
 
-  it("includes X-CSRF-Token header when csrf_token cookie is present", async () => {
-    Object.defineProperty(document, "cookie", {
-      writable: true,
-      configurable: true,
-      value: "csrf_token=mytoken",
-    });
-    const fetchMock = mockFetch(200, {});
-    await apiMutate("POST", "/api/secure");
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect((init.headers as Record<string, string>)["X-CSRF-Token"]).toBe("mytoken");
+  it.each([
+    ["el `detail` de la API", 403, JSON.stringify({ detail: "Forbidden" }), "Forbidden"],
+    ["el de reserva si el cuerpo no trae `detail`", 500, "{}", mensajePorEstado(500)],
+    ["el de reserva y no el `title` en inglés", 429, '{"title":"Too Many Requests"}', mensajePorEstado(429)],
+    ["el de reserva y no el statusText si no es JSON", 503, "Service Unavailable", mensajePorEstado(503)],
+  ])("el mensaje del error es %s", async (_caso, status, cuerpo, message) => {
+    vi.stubGlobal("fetch", async () => new Response(cuerpo, { status, statusText: "Service Unavailable" }));
+
+    const error = await fallo(apiMutate("POST", "/api/bad"));
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status, message });
   });
 
-  it("omits X-CSRF-Token header when no csrf_token cookie", async () => {
-    const fetchMock = mockFetch(200, {});
-    await apiMutate("POST", "/api/open");
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect((init.headers as Record<string, string>)["X-CSRF-Token"]).toBeUndefined();
-  });
+  it("un 401 lleva a /login conservando el destino y lanza ApiError", async () => {
+    const location = doblarLocation();
+    apiResponde(401, {});
 
-  it("returns parsed JSON on successful response", async () => {
-    mockFetch(200, { data: [1, 2, 3] });
-    const result = await apiMutate<{ data: number[] }>("GET" as never, "/api/data");
-    expect(result).toEqual({ data: [1, 2, 3] });
-  });
-
-  it("supports all mutation methods: POST, PUT, PATCH, DELETE", async () => {
-    for (const method of ["POST", "PUT", "PATCH", "DELETE"] as const) {
-      const fetchMock = mockFetch(200, {});
-      await apiMutate(method, "/api/x");
-      const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-      expect(init.method).toBe(method);
-    }
-  });
-
-  it("throws ApiError on non-ok response (e.g. 400)", async () => {
-    mockFetch(400, { detail: "Bad request" }, false);
-    await expect(apiMutate("POST", "/api/bad")).rejects.toThrow(ApiError);
-  });
-
-  it("ApiError has the correct status code on failure", async () => {
-    mockFetch(403, { detail: "Forbidden" }, false);
-    await expect(apiMutate("DELETE", "/api/admin")).rejects.toMatchObject({
-      status: 403,
-      message: "Forbidden",
-    });
-  });
-
-  it("sin `detail`, el mensaje es el de reserva en castellano del estado", async () => {
-    // Antes: «Unknown error». Es el texto que acaba en el panel de error.
-    mockFetch(500, {}, false);
-    await expect(apiMutate("POST", "/api/boom")).rejects.toMatchObject({
-      status: 500,
-      message: mensajePorEstado(500),
-    });
-  });
-
-  it("no usa el `title` genérico en inglés del problem+json", async () => {
-    mockFetch(429, { title: "Too Many Requests" }, false);
-    await expect(apiMutate("POST", "/api/v1/algo")).rejects.toMatchObject({
-      status: 429,
-      message: mensajePorEstado(429),
-    });
-  });
-
-  it("si el cuerpo no es JSON, usa el mensaje de reserva y no el statusText", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 503,
-      statusText: "Service Unavailable",
-      json: vi.fn().mockRejectedValue(new Error("not json")),
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    await expect(apiMutate("POST", "/api/down")).rejects.toMatchObject({
-      status: 503,
-      message: "Error del servidor. Vuelve a intentarlo en unos segundos.",
-    });
-  });
-
-  it("guarda método y ruta (sin query) para el detalle técnico", async () => {
-    mockFetch(404, { detail: "Empresa no encontrada." }, false);
-    const error = (await apiMutate("DELETE", "/api/v1/empresas/8?org=3").catch((e: unknown) => e)) as ApiError;
-    expect(error.ruta).toBe("DELETE /api/v1/empresas/8");
-    expect(error.message).toBe("Empresa no encontrada.");
-  });
-
-  it("redirects to /login (preserving the deep-link) and throws ApiError on 401", async () => {
-    // Mock window.location so we can assert the redirect. pathname/search feed
-    // the ?redirect= deep-link that mirrors the Next middleware.
-    const locationMock = { href: "", pathname: "/mi-watchlist", search: "" };
-    vi.stubGlobal("window", { ...globalThis.window, location: locationMock });
-
-    mockFetch(401, {}, false);
-
-    await expect(apiMutate("GET" as never, "/api/protected")).rejects.toMatchObject({
+    await expect(apiMutate("POST", "/api/protected")).rejects.toMatchObject({
       status: 401,
       message: "Session expired",
     });
 
-    expect(locationMock.href).toBe(`/login?redirect=${encodeURIComponent("/mi-watchlist")}`);
+    expect(location.href).toBe(`/login?redirect=${encodeURIComponent("/mi-watchlist")}`);
   });
 });

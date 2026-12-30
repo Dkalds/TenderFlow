@@ -1,59 +1,54 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { PipelineAgenda, PipelineAgendaItem } from "@/hooks/use-pursuits";
-
 /**
- * «Tu día» enseña lo mismo que la Agenda, recortado a la semana: los mismos
- * contadores y los mismos tramos, que calcula la API. Este suite fija que lo
- * que la Agenda dejó de pintar como urgente tampoco lo sea aquí —un plazo que
- * ya pasó no es trabajo de esta semana— y que no se queda sin decir.
+ * «Tu día» enseña lo mismo que la Agenda, recortado a la semana: un plazo que
+ * ya pasó no es trabajo de esta semana, pero tampoco se queda sin decir.
  */
-
-const agendaState: { data?: PipelineAgenda; isPending: boolean; error: unknown; refetch: () => void } = {
-  data: undefined,
-  isPending: false,
-  error: null,
-  refetch: vi.fn(),
-};
-vi.mock("@/hooks/use-pursuits", () => ({
-  usePipelineAgenda: () => agendaState,
-}));
-vi.mock("@/lib/filters", () => ({
-  useFilters: () => ({ tecnologias: [], ccaas: [] }),
-}));
-
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PipelineAgenda, PipelineAgendaItem } from "@/hooks/use-pursuits";
 import { TuDia } from "../tu-dia";
 
-function item(overrides: Partial<PipelineAgendaItem>): PipelineAgendaItem {
-  return {
-    kind: "pursuit",
-    due_kind: "plazo",
-    urgencia: "semana",
-    banda: "semana",
-    dias_restantes: 3,
-    licitacion_id: "EXP-1",
-    pursuit_id: 11,
-    titulo: "Mantenimiento S/4",
-    organo: "Junta de Andalucía",
-    importe_eur: 940_000,
-    ...overrides,
-  } as PipelineAgendaItem;
-}
+let agenda: Partial<PipelineAgenda>;
+vi.mock("@/hooks/use-pursuits", () => ({
+  usePipelineAgenda: () => ({ data: agenda, isPending: false, error: null, refetch: vi.fn() }),
+}));
+vi.mock("@/lib/filters", () => ({ useFilters: () => ({ tecnologias: [], ccaas: [] }) }));
 
-const PASADO = item({
+const ITEM = {
+  kind: "pursuit",
+  due_kind: "plazo",
+  urgencia: "semana",
+  banda: "semana",
+  dias_restantes: 3,
+  licitacion_id: "EXP-1",
+  pursuit_id: 11,
+  titulo: "Mantenimiento S/4",
+  organo: "Junta de Andalucía",
+  importe_eur: 940_000,
+} as PipelineAgendaItem;
+const PASADO: PipelineAgendaItem = {
+  ...ITEM,
   urgencia: "vencida",
   banda: "plazo_pasado",
   dias_restantes: -12,
   licitacion_id: "EXP-9",
   pursuit_id: 19,
   titulo: "Soporte Basis del SMS",
-});
+};
+const A_CERO: NonNullable<PipelineAgenda["contadores"]> = {
+  plazo_semana: 0,
+  plazo_semana_importe_eur: 0,
+  accion_vencida: 0,
+  go_no_go: 0,
+  sin_paso: 0,
+  plazo_pasado: 0,
+};
 
-function payload(overrides: Partial<PipelineAgenda> = {}): PipelineAgenda {
-  return {
-    organization_id: 3,
-    solo_mios: false,
-    items: [item({})],
+const celda = (rotulo: string) => screen.getByText(rotulo).closest<HTMLElement>('[data-slot="stat-cell"]')!;
+const tira = () => screen.queryByRole("list", { name: "Próximos 7 días" });
+
+beforeEach(() => {
+  agenda = {
+    items: [ITEM, PASADO],
     // Los de siempre cuentan lo vencido; los de la franja, no.
     kpis: {
       vence_semana: 6,
@@ -65,44 +60,37 @@ function payload(overrides: Partial<PipelineAgenda> = {}): PipelineAgenda {
       relicitaciones_abiertas: 0,
     },
     contadores: {
+      ...A_CERO,
       plazo_semana: 1,
       plazo_semana_importe_eur: 940_000,
-      accion_vencida: 0,
       go_no_go: 2,
       sin_paso: 2,
       plazo_pasado: 5,
     },
-    reglas_activas: 0,
-    pursuits_total: 7,
-    pursuits_truncados: false,
-    senales_truncadas: false,
-    tareas_truncadas: false,
-    renovaciones_horizonte_meses: 6,
-    ...overrides,
   };
-}
-
-function celda(rotulo: string): HTMLElement {
-  return screen.getByText(rotulo).closest('[data-slot="stat-cell"]') as HTMLElement;
-}
-
-beforeEach(() => {
-  agendaState.data = payload();
-  agendaState.isPending = false;
-  agendaState.error = null;
 });
 
 describe("TuDia", () => {
-  it("cuenta lo que todavía se puede hacer, no lo que ya pasó", () => {
+  it("cuenta lo que todavía se puede hacer, cada compromiso en su día, y lleva a cerrar lo que ya pasó", () => {
     render(<TuDia />);
 
     expect(screen.getByText(/1 oferta por presentar en 7 días \(940 mil € en juego\)/)).toBeInTheDocument();
     expect(within(celda("Go/No-Go pendientes")).getByText("2")).toBeInTheDocument();
+    expect(celda("Go/No-Go pendientes").closest("a")).toHaveAttribute("href", "/mi-pipeline?filtro=go_no_go");
     expect(within(celda("Sin próxima acción")).getByText("2")).toBeInTheDocument();
+
+    const dias = within(tira()!).getAllByRole("listitem");
+    expect(dias).toHaveLength(8);
+    expect(dias.filter((dia) => /: 1 compromiso$/.test(dia.textContent ?? ""))).toHaveLength(1);
+
+    expect(screen.getByText(/5 oportunidades siguen abiertas y ya no admiten oferta/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cerrarlas en la agenda" })).toHaveAttribute(
+      "href",
+      "/mi-pipeline?filtro=plazo_pasado",
+    );
   });
 
-  it("la semana abre plegada y se despliega bajo demanda", () => {
-    agendaState.data = payload({ items: [item({})] });
+  it("la semana abre plegada y se despliega bajo demanda, sin el plazo pasado", () => {
     render(<TuDia />);
 
     const boton = screen.getByRole("button", { name: /Ver la semana · 1/ });
@@ -112,151 +100,66 @@ describe("TuDia", () => {
     fireEvent.click(boton);
     expect(screen.getByRole("button", { name: "Ocultar la semana" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("link", { name: /Mantenimiento S\/4/ })).toBeInTheDocument();
-  });
-
-  it("un plazo pasado no entra en la semana como vencido", () => {
-    agendaState.data = payload({ items: [item({}), PASADO] });
-    render(<TuDia />);
-    fireEvent.click(screen.getByRole("button", { name: /Ver la semana/ }));
-
-    expect(screen.getByRole("link", { name: /Mantenimiento S\/4/ })).toBeInTheDocument();
     expect(screen.queryByText("Soporte Basis del SMS")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Vencido" })).toBeNull();
   });
 
-  it("pero lo dice, y lleva a cerrarlos en la agenda", () => {
-    render(<TuDia />);
-
-    expect(screen.getByText(/5 oportunidades siguen abiertas y ya no admiten oferta/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Cerrarlas en la agenda" })).toHaveAttribute(
-      "href",
-      "/mi-pipeline?filtro=plazo_pasado",
-    );
-  });
-
-  it("con una sola, la frase va en singular", () => {
-    agendaState.data = payload({
-      contadores: { ...payload().contadores!, plazo_pasado: 1 },
-    });
-    render(<TuDia />);
-
-    expect(screen.getByText(/1 oportunidad sigue abierta y ya no admite oferta/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Cerrarla en la agenda" })).toBeInTheDocument();
-  });
-
-  it("sin plazos pasados no hay aviso", () => {
-    agendaState.data = payload({
-      contadores: { ...payload().contadores!, plazo_pasado: 0 },
-    });
-    render(<TuDia />);
-
-    expect(screen.queryByText(/ya no admite/)).toBeNull();
-  });
-
   it("con una API que aún no manda la franja, enseña los contadores de siempre", () => {
-    agendaState.data = payload({ contadores: undefined });
+    agenda.contadores = undefined;
     render(<TuDia />);
 
     expect(screen.getByText(/6 ofertas por presentar en 7 días/)).toBeInTheDocument();
     expect(within(celda("Go/No-Go pendientes")).getByText("7")).toBeInTheDocument();
   });
 
-  it("la tira de días pone cada compromiso en su día y los contadores llevan a su filtro", () => {
-    agendaState.data = payload({ items: [item({})] });
-    render(<TuDia />);
-
-    const dias = within(screen.getByRole("list", { name: "Próximos 7 días" })).getAllByRole("listitem");
-    expect(dias).toHaveLength(8);
-    expect(dias.filter((dia) => /: 1 compromiso$/.test(dia.textContent ?? ""))).toHaveLength(1);
-    expect(celda("Go/No-Go pendientes").closest("a")).toHaveAttribute("href", "/mi-pipeline?filtro=go_no_go");
-  });
-
-  it("sin nada pendiente es una frase, sin cifras a cero ni tira de días", () => {
-    agendaState.data = payload({
-      items: [],
-      contadores: {
-        plazo_semana: 0,
-        plazo_semana_importe_eur: 0,
-        accion_vencida: 0,
-        go_no_go: 0,
-        sin_paso: 0,
-        plazo_pasado: 0,
-      },
-    });
+  it("sin nada pendiente es una frase, sin cifras a cero, tira de días ni aviso de plazos pasados", () => {
+    Object.assign(agenda, { items: [], contadores: A_CERO });
     render(<TuDia />);
 
     expect(screen.getByText("Nada pendiente esta semana.")).toBeInTheDocument();
     expect(screen.queryByText("Go/No-Go pendientes")).not.toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Próximos 7 días" })).not.toBeInTheDocument();
+    expect(tira()).not.toBeInTheDocument();
+    expect(screen.queryByText(/ya no admite/)).toBeNull();
     expect(screen.getByRole("link", { name: /Buscar oportunidades en el Radar/ })).toHaveAttribute("href", "/radar");
   });
 
   it("con la lista recortada no dice que no hay nada: avisa de que faltan", () => {
-    agendaState.data = payload({
-      items: [],
-      pursuits_truncados: true,
-      contadores: {
-        plazo_semana: 0,
-        plazo_semana_importe_eur: 0,
-        accion_vencida: 0,
-        go_no_go: 0,
-        sin_paso: 0,
-        plazo_pasado: 0,
-      },
-    });
+    Object.assign(agenda, { items: [], contadores: A_CERO, pursuits_truncados: true });
     render(<TuDia />);
 
     expect(screen.queryByText("Nada pendiente esta semana.")).not.toBeInTheDocument();
     expect(screen.getByText(/Hay más compromisos de los que caben en la lista/)).toBeInTheDocument();
+    expect(screen.queryByText(/ya no admite/)).toBeNull();
   });
 
-  it("un plazo del pliego calculado lo dice y nombra su licitación", () => {
-    const consultas = {
-      clave: "consultas-1",
-      tipo: "consultas" as const,
-      nombre: "Fin de consultas",
-      texto: "Hasta 6 días antes",
-      origen_fecha: "calculada" as const,
-      explicacion: "Calculada: 6 días naturales antes.",
-      cita: null,
-      expediente_pliego: "EXP-1",
-    };
-    agendaState.data = payload({
-      items: [
-        item({ kind: "hito", due_kind: "hito_pliego", hito: consultas }),
-        // Sin fecha no es de ningún día: ni sale ni se cuenta.
-        item({
-          kind: "hito",
-          due_kind: "hito_pliego",
-          urgencia: "sin_fecha",
-          dias_restantes: null,
-          hito: { ...consultas, clave: "muestras-1", nombre: "Muestras", origen_fecha: null },
-        }),
-      ],
-    });
-    render(<TuDia />);
-    fireEvent.click(screen.getByRole("button", { name: "Ver la semana · 1" }));
-
-    const tarjeta = screen.getByRole("link", { name: /Fin de consultas/ });
-    expect(within(tarjeta).getByText("Calculada")).toBeInTheDocument();
-    expect(within(tarjeta).getByText("Mantenimiento S/4")).toBeInTheDocument();
-  });
-
-  it("con un plazo pasado no se resume:el aviso de cerrarlo sigue saliendo", () => {
-    agendaState.data = payload({
-      items: [PASADO],
-      contadores: {
-        plazo_semana: 0,
-        plazo_semana_importe_eur: 0,
-        accion_vencida: 0,
-        go_no_go: 0,
-        sin_paso: 0,
-        plazo_pasado: 1,
-      },
-    });
+  it("con solo un plazo pasado no dice que no hay nada: avisa de cerrarlo, en singular", () => {
+    Object.assign(agenda, { items: [PASADO], contadores: { ...A_CERO, plazo_pasado: 1 } });
     render(<TuDia />);
 
     expect(screen.queryByText("Nada pendiente esta semana.")).not.toBeInTheDocument();
     expect(screen.getByText("1 oportunidad sigue abierta y ya no admite oferta.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cerrarla en la agenda" })).toBeInTheDocument();
+  });
+
+  it("un plazo del pliego calculado lo dice y nombra su licitación; sin fecha ni sale ni se cuenta", () => {
+    const hito: NonNullable<PipelineAgendaItem["hito"]> = {
+      clave: "consultas-1",
+      tipo: "consultas",
+      nombre: "Fin de consultas",
+      texto: "Hasta 6 días antes",
+      origen_fecha: "calculada",
+      explicacion: "Calculada: 6 días naturales antes.",
+      cita: null,
+      expediente_pliego: "EXP-1",
+    };
+    const consultas: PipelineAgendaItem = { ...ITEM, kind: "hito", due_kind: "hito_pliego", hito };
+    const muestras = { ...hito, clave: "muestras-1", nombre: "Muestras", origen_fecha: null };
+    agenda.items = [consultas, { ...consultas, urgencia: "sin_fecha", dias_restantes: null, hito: muestras }];
+    render(<TuDia />);
+    fireEvent.click(screen.getByRole("button", { name: "Ver la semana · 1" }));
+
+    const tarjeta = within(screen.getByRole("link", { name: /Fin de consultas/ }));
+    expect(tarjeta.getByText("Calculada")).toBeInTheDocument();
+    expect(tarjeta.getByText("Mantenimiento S/4")).toBeInTheDocument();
   });
 });

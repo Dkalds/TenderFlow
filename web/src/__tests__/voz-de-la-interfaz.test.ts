@@ -6,65 +6,25 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 /**
  * La voz de la interfaz: tuteo peninsular, y una consola que no narra cómo está
- * hecha. Trinquete de la auditoría anti-vibecode del 2026-09-26
- * (`docs/UX_AUDIT.md`, «Aspecto de plantilla en la consola»).
+ * hecha (`docs/UX_AUDIT.md`, «Aspecto de plantilla en la consola»).
  *
- * Por qué existe
- * --------------
- * La auditoría encontró dos síntomas de que el texto no tenía dueño:
+ * Se parsea cada fichero con `@babel/parser` y se leen solo los nodos que pueden
+ * llegar a pantalla: texto JSX, cadenas y trozos de plantilla. Una regex sobre
+ * el fichero contaría los comentarios y no vería el texto JSX de varias líneas.
  *
- * 1. **Tres dialectos mezclados**, a veces en la misma frase: tuteo, voseo y
- *    vosotros («Creá uno… en tus propios sistemas… en vuestras
- *    oportunidades»). Se contaron 15 formas de voseo en cadenas visibles.
- * 2. **La interfaz narraba su arquitectura**: «calculada en backend», «tope del
- *    backend», «sale de otro endpoint», «no se pinta», «corpus completo»
- *    (13 en la consola). Quien usa TenderFlow no sabe qué es un endpoint, y la
- *    honestidad sobre lo estimado o parcial (ADR-014) se dice en su idioma:
- *    «estimación», «parcial: solo las N primeras», «sin datos suficientes».
- *
- * Los dos quedaron a cero el 2026-09-27. Este test impide que vuelvan.
- *
- * Qué mira, y por qué con el AST
- * ------------------------------
- * `scripts/check_ortografia_ui.py` (las tildes) lee con expresiones regulares el
- * texto JSX de **una sola línea** y cinco props de copy en los `.tsx`. Para la
- * voz no alcanza: el voseo vivía también en los toasts de los hooks (`.ts`) y en
- * texto JSX partido en varias líneas, y una regex sobre el fichero entero
- * cuenta los comentarios que citan el texto antiguo para explicar por qué se
- * fue. Aquí se parsea cada fichero con `@babel/parser` (TypeScript 7 no trae un
- * `createSourceFile`) y se leen solo los nodos que pueden llegar a pantalla:
- * texto JSX, cadenas y trozos de plantilla. Quedan fuera por construcción los
- * comentarios, las rutas de `import`, los tipos literales, las claves de objeto
- * y lo que se pasa a `console.*`, que lee quien desarrolla.
- *
- * Alcance
- * -------
- * - **Voseo y vosotros**: todo `web/src` salvo los tests. No hay ningún sitio
- *   donde sean la voz de la casa.
- * - **Narración de la implementación**: la consola, o sea todo salvo `lib/` y
- *   `app/(publico)/`. En `lib/` vive el contrato de mensajes de error de C2,
- *   que dice a propósito «Error del servidor. Vuelve a intentarlo…», y valores
- *   como el ámbito `"corpus"` de `/ask`, que no se enseñan. En `(publico)`, el
- *   aviso legal y la página de seguridad hablan del servidor porque es el dato
- *   exacto que tienen que dar.
- *
- * Cómo se encoge
- * --------------
- * `EXCEPCIONES` está vacía. Un caso legítimo nuevo se añade con su motivo
- * —se ve en el diff— y el test falla si una excepción deja de hacer falta, para
- * que la lista no se quede con entradas muertas.
+ * - **Voseo y vosotros**: todo `web/src` salvo los tests.
+ * - **Narración de la implementación**: todo salvo `lib/` (mensajes de error de
+ *   C2, valores que no se enseñan) y `app/(publico)/` (el aviso legal y la
+ *   página de seguridad hablan del servidor porque es el dato exacto).
  */
 
 const SRC = path.resolve(__dirname, "..");
 
 /**
- * Formas de voseo (y de vosotros) que han salido o pueden salir en la UI. En
- * minúscula; se comparan sin distinguir mayúsculas.
- *
- * El imperativo de vos lleva tilde en la última sílaba («guardá») y la pierde
- * con un pronombre detrás («guardalo»), así que van las dos series. «animate»
- * no está a propósito: es también la clase `animate-*` de Tailwind. La lista va
- * en párrafo (`prettier-ignore`): a una palabra por línea ocuparía 150.
+ * Formas de voseo (y de vosotros), sin distinguir mayúsculas. El imperativo de
+ * vos lleva tilde en la última sílaba («guardá») y la pierde con un pronombre
+ * detrás («guardalo»): van las dos series. «animate» no está a propósito: es
+ * también la clase `animate-*` de Tailwind.
  */
 // prettier-ignore
 const VOSEO = [
@@ -126,13 +86,9 @@ const palabra = (alternativas: string[]) =>
 const RE_VOSEO = palabra(VOSEO);
 const RE_NARRACION = palabra(NARRACION);
 
-/** La consola: todo salvo `lib/` y la superficie pública (ver el alcance arriba). */
 const esConsola = (rel: string) => !rel.startsWith("lib/") && !rel.startsWith("app/(publico)/");
 
-/**
- * Casos legítimos, por fichero relativo a `src/` → término exacto → motivo.
- * **Solo puede encoger.** Vacía desde el día que se escribió.
- */
+/** Casos legítimos, por fichero relativo a `src/` → término exacto → motivo. **Solo puede encoger.** */
 const EXCEPCIONES: Record<string, Record<string, string>> = {};
 
 interface Texto {
@@ -155,10 +111,7 @@ function textosVisibles(fuente: string, nombre = "fuente.tsx"): Texto[] {
     plugins: nombre.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
   });
   const textos: Texto[] = [];
-  // `inicio`: dónde empieza `texto` en la fuente. El texto JSX y un trozo de
-  // plantilla empiezan donde su nodo; una cadena, un carácter después, tras la
-  // comilla. Un escape (`\n`) desplaza la cuenta dentro de su cadena, pero no la
-  // cambia de línea.
+  // `inicio`: dónde empieza `texto` en la fuente.
   const anotar = (texto: string, inicio: number) => {
     textos.push({ texto, linea: (i) => fuente.slice(0, inicio + i).split("\n").length });
   };
@@ -235,24 +188,12 @@ function buscar(textos: Texto[], re: RegExp, fichero: string): Hallazgo[] {
   return hallazgos;
 }
 
-function ficherosFuente(dir = SRC): string[] {
-  const salida: string[] = [];
-  for (const entrada of readdirSync(dir, { withFileTypes: true })) {
-    const ruta = path.join(dir, entrada.name);
-    if (entrada.isDirectory()) {
-      // `src/test/` es la infraestructura de los tests (setup, fixtures): no se pinta.
-      if (entrada.name === "__tests__" || entrada.name === "generated" || ruta === path.join(SRC, "test")) continue;
-      salida.push(...ficherosFuente(ruta));
-    } else if (
-      /\.tsx?$/.test(entrada.name) &&
-      !/\.(test|spec)\.tsx?$/.test(entrada.name) &&
-      !entrada.name.endsWith(".d.ts")
-    ) {
-      salida.push(ruta);
-    }
-  }
-  return salida;
-}
+/** Los ficheros que pintan, relativos a `src/`. `src/test/` es la infraestructura de los tests. */
+const ficherosFuente = () =>
+  readdirSync(SRC, { recursive: true, encoding: "utf8" })
+    .map((ruta) => ruta.split(path.sep).join("/"))
+    .filter((ruta) => /\.tsx?$/.test(ruta) && !/\.(test|spec|d)\.tsx?$/.test(ruta))
+    .filter((ruta) => !/(^|\/)(__tests__|generated)\/|^test\//.test(ruta));
 
 const formato = (hs: Hallazgo[]) =>
   hs.map((h) => `  src/${h.fichero}:${h.linea} «${h.termino}» — ${h.texto}`).join("\n");
@@ -300,60 +241,41 @@ describe("controles del propio escáner (un trinquete que no ve nada pasa siempr
 });
 
 describe("voz de la interfaz en web/src", () => {
-  let voseo: Hallazgo[] = [];
-  let narracion: Hallazgo[] = [];
-  let ficheros = 0;
+  const voseo: Hallazgo[] = [];
+  const narracion: Hallazgo[] = [];
+  const ficheros = ficherosFuente();
 
   beforeAll(() => {
-    for (const ruta of ficherosFuente()) {
-      const rel = path.relative(SRC, ruta).split(path.sep).join("/");
-      const textos = textosVisibles(readFileSync(ruta, "utf8"), rel);
+    for (const rel of ficheros) {
+      const textos = textosVisibles(readFileSync(path.join(SRC, rel), "utf8"), rel);
       voseo.push(...buscar(textos, RE_VOSEO, rel));
       if (esConsola(rel)) narracion.push(...buscar(textos, RE_NARRACION, rel));
-      ficheros += 1;
     }
-    voseo = voseo.filter((h) => !exceptuado(h));
-    narracion = narracion.filter((h) => !exceptuado(h));
   }, 60_000);
 
   it("recorre el árbol de verdad (si no encuentra ficheros, los otros casos no dicen nada)", () => {
-    expect(ficheros).toBeGreaterThan(400);
+    expect(ficheros.length).toBeGreaterThan(400);
   });
 
   it("habla de tú: ni voseo ni vosotros", () => {
-    expect(
-      voseo,
-      `Voseo o vosotros en texto visible (la casa tutea: «Guarda», «Revisa», «tu equipo»):\n${formato(voseo)}`,
-    ).toEqual([]);
+    const hs = voseo.filter((h) => !exceptuado(h));
+    expect(hs, `La casa tutea («Guarda», «Revisa», «tu equipo»):\n${formato(hs)}`).toEqual([]);
   });
 
   it("la consola no narra su implementación", () => {
+    const hs = narracion.filter((h) => !exceptuado(h));
     expect(
-      narracion,
-      "La consola nombra su implementación. Dilo en lenguaje de usuario: «estimación», " +
-        "«parcial: solo las N primeras», «sin datos suficientes», «no se muestra»…\n" +
-        formato(narracion),
+      hs,
+      "Dilo en lenguaje de usuario: «estimación», «parcial: solo las N primeras», " +
+        `«sin datos suficientes», «no se muestra»…\n${formato(hs)}`,
     ).toEqual([]);
   });
 
   it("cada excepción sigue haciendo falta (la lista solo encoge)", () => {
-    const muertas: string[] = [];
-    for (const [fichero, terminos] of Object.entries(EXCEPCIONES)) {
-      let fuente = "";
-      try {
-        fuente = readFileSync(path.join(SRC, fichero), "utf8");
-      } catch {
-        muertas.push(`${fichero} (ya no existe)`);
-        continue;
-      }
-      const textos = textosVisibles(fuente, fichero);
-      const vivos = new Set(
-        [...buscar(textos, RE_VOSEO, fichero), ...buscar(textos, RE_NARRACION, fichero)].map((h) => h.termino),
-      );
-      for (const termino of Object.keys(terminos)) {
-        if (!vivos.has(termino)) muertas.push(`${fichero} «${termino}»`);
-      }
-    }
+    const vivas = new Set([...voseo, ...narracion].map((h) => `${h.fichero} «${h.termino}»`));
+    const muertas = Object.entries(EXCEPCIONES)
+      .flatMap(([fichero, terminos]) => Object.keys(terminos).map((termino) => `${fichero} «${termino}»`))
+      .filter((excepcion) => !vivas.has(excepcion));
     expect(muertas, "Quita estas excepciones de EXCEPCIONES: ya no hacen falta").toEqual([]);
   });
 });

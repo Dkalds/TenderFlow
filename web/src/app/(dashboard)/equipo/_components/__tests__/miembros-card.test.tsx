@@ -1,16 +1,9 @@
-/**
- * La tabla del equipo: quién puede cambiar qué, y qué sale hacia la API.
- *
- * Al propietario no se le puede cambiar el rol ni revocar, y quien no gestiona
- * no ve ningún control. Es la interfaz de un permiso que el backend también
- * comprueba: aquí se fija que no se ofrezca lo que va a rechazar.
- */
-import { QueryClientProvider } from "@tanstack/react-query";
+/** La tabla del equipo: no ofrece lo que el backend va a rechazar, y qué sale hacia la API. */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import type { Organization, OrganizationMember } from "@/hooks/use-organization";
-import { crearQueryClientDePrueba } from "@/test/query-client";
+import { conProveedores } from "@/test/proveedores";
 
 const { toastSuccess, toastError } = vi.hoisted(() => ({ toastSuccess: vi.fn(), toastError: vi.fn() }));
 vi.mock("@/lib/toast", () => ({ toast: { success: toastSuccess, error: toastError } }));
@@ -36,49 +29,49 @@ const MIEMBROS = [
   miembro(3, { status: "revoked" }),
 ];
 
-/** API doblada: el listado (o su fallo) y el `PUT` de un miembro. */
-function stubApi({ miembros = MIEMBROS, estadoGet = 200, estadoPut = 200 } = {}) {
-  const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
-    callMethod([input, init]) === "PUT"
+/** Pinta la tarjeta con la API doblada: el listado (o su fallo) y el `PUT` de un miembro. */
+function pintar({
+  canManage = true,
+  organizacion = EQUIPO,
+  miembros = MIEMBROS,
+  estadoGet = 200,
+  estadoPut = 200,
+} = {}) {
+  const fetchMock = vi.fn(async (...llamada: [RequestInfo | URL, RequestInit?]) =>
+    callMethod(llamada) === "PUT"
       ? jsonResponse(estadoPut === 200 ? MIEMBROS[1] : { detail: "no" }, estadoPut)
       : jsonResponse(estadoGet === 200 ? miembros : { detail: "caída" }, estadoGet),
   );
-  vi.stubGlobal("fetch", fn);
-  return fn;
-}
-
-function pintar({ canManage = true, organizacion = EQUIPO } = {}) {
+  vi.stubGlobal("fetch", fetchMock);
   const onSelectOrganization = vi.fn();
   render(
-    <QueryClientProvider client={crearQueryClientDePrueba()}>
-      <MiembrosCard
-        organizations={[organizacion, { ...EQUIPO, id: 22, name: "Otra", role: "viewer" }]}
-        activeOrganization={organizacion}
-        activeOrganizationId={organizacion.id}
-        onSelectOrganization={onSelectOrganization}
-        canManage={canManage}
-      />
-    </QueryClientProvider>,
+    <MiembrosCard
+      organizations={[organizacion, { ...EQUIPO, id: 22, name: "Otra", role: "viewer" }]}
+      activeOrganization={organizacion}
+      activeOrganizationId={organizacion.id}
+      onSelectOrganization={onSelectOrganization}
+      canManage={canManage}
+    />,
+    { wrapper: conProveedores() },
   );
-  return { onSelectOrganization };
+  const puts = () =>
+    fetchMock.mock.calls
+      .filter((llamada) => callMethod(llamada) === "PUT")
+      .map((llamada) => ({ url: callUrl(llamada), cuerpo: JSON.parse(String(llamada[1]?.body)) as unknown }));
+  return { fetchMock, onSelectOrganization, puts };
 }
 
 const fila = async (texto: string) => within((await screen.findByText(texto)).closest("tr")!);
 /** Lo diferido y lo que espera a la API no está al primer render: hay que darle tiempo a salir. */
 const noAparece = (buscar: () => Promise<unknown>) => expect(buscar()).rejects.toThrow();
-const puts = (fn: ReturnType<typeof stubApi>) =>
-  fn.mock.calls
-    .filter((llamada) => callMethod(llamada) === "PUT")
-    .map((llamada) => ({ url: callUrl(llamada), cuerpo: JSON.parse(String(llamada[1]?.body)) as unknown }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
-describe("MiembrosCard — permisos", () => {
+describe("MiembrosCard", () => {
   it("quien gestiona cambia a los demás, pero no al propietario", async () => {
-    stubApi();
     pintar();
     const propietario = await fila("Ada");
     expect(propietario.getByText("Propietario")).toBeInTheDocument();
@@ -92,7 +85,6 @@ describe("MiembrosCard — permisos", () => {
   });
 
   it("quien no gestiona lee la tabla sin ningún control", async () => {
-    stubApi();
     pintar({ canManage: false });
     const otro = await fila("Bruno");
     expect(otro.getByText("Miembro")).toBeInTheDocument();
@@ -100,76 +92,65 @@ describe("MiembrosCard — permisos", () => {
     expect(otro.queryByRole("button")).toBeNull();
     await noAparece(() => screen.findByText("alta de miembros", {}, { timeout: 200 }));
   });
-});
 
-describe("MiembrosCard — cambios", () => {
   it("cambiar el rol conserva el estado", async () => {
-    const fetch = stubApi();
-    pintar();
+    const { puts } = pintar();
     fireEvent.keyDown((await fila("Bruno")).getByRole("combobox"), { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "Administrador" }));
 
-    await waitFor(() => expect(puts(fetch)).toHaveLength(1));
-    expect(puts(fetch)[0]).toEqual({
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(puts()[0]).toEqual({
       url: "/api/v1/organizations/21/members/2",
       cuerpo: { user_id: 2, role: "admin", status: "active" },
     });
   });
 
   it("revocar y reactivar conservan el rol, y lo confirman", async () => {
-    const fetch = stubApi();
-    pintar();
+    const { puts } = pintar();
     fireEvent.click((await fila("Bruno")).getByRole("button", { name: "Revocar" }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Miembro revocado"));
     // Sin nombre ni correo se le nombra por su id.
     fireEvent.click((await fila("Usuario 3")).getByRole("button", { name: "Reactivar" }));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Miembro reactivado"));
 
-    expect(puts(fetch).map((p) => p.cuerpo)).toEqual([
+    expect(puts().map((p) => p.cuerpo)).toEqual([
       { user_id: 2, role: "member", status: "revoked" },
       { user_id: 3, role: "member", status: "active" },
     ]);
   });
 
   it("si la API lo rechaza avisa una vez y no lo da por hecho", async () => {
-    stubApi({ estadoPut: 403 });
-    pintar();
+    pintar({ estadoPut: 403 });
     fireEvent.click((await fila("Bruno")).getByRole("button", { name: "Revocar" }));
     await waitFor(() => expect(toastError).toHaveBeenCalledOnce());
     expect(toastSuccess).not.toHaveBeenCalled();
   });
-});
 
-describe("MiembrosCard — estados", () => {
   it("un fallo al cargar no se lee como «no hay miembros», y se puede reintentar", async () => {
-    const fetch = stubApi({ estadoGet: 500 });
-    pintar();
+    const { fetchMock } = pintar({ estadoGet: 500 });
     expect(await screen.findByText("No se pudieron cargar los miembros")).toBeInTheDocument();
     expect(screen.queryByText(/Todavía no hay miembros/)).toBeNull();
 
-    const antes = fetch.mock.calls.length;
+    const antes = fetchMock.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: /Reintentar/ }));
-    await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(antes));
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(antes));
   });
 
   it.each([
     [true, "Añade el primero con su correo."],
     [false, "Quien administre la organización puede añadir miembros."],
   ])("vacía, orienta según si puede gestionar (%s)", async (canManage, pista) => {
-    stubApi({ miembros: [] });
-    pintar({ canManage });
+    pintar({ canManage, miembros: [] });
     expect(await screen.findByText(pista)).toBeInTheDocument();
   });
 
   it("la organización personal explica que no admite miembros", async () => {
-    stubApi();
     pintar({ organizacion: { ...EQUIPO, is_personal: true } });
     expect(screen.getByRole("note")).toHaveTextContent("no admite más miembros");
     await noAparece(() => screen.findByRole("table", {}, { timeout: 200 }));
   });
 
   it("el selector cambia de organización por su id", async () => {
-    stubApi();
     const { onSelectOrganization } = pintar();
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Organización activa" }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("option", { name: "Otra · Solo lectura" }));

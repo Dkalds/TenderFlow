@@ -1,12 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+/** CU-30 — las referencias que la API propone desde las adjudicaciones a los NIF de la organización. */
+import { expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-
-/**
- * CU-30 — las referencias que la API propone desde las adjudicaciones a los NIF de la
- * organización. Se fija que se pueden añadir al borrador una a una o todas, y
- * que lo ya añadido deja de proponerse sin esperar al guardado.
- */
-
 import { OrganizacionReferenciasSugeridas } from "../organizacion-referencias-sugeridas";
 
 const SUGERIDAS = [
@@ -14,53 +8,33 @@ const SUGERIDAS = [
   { organo: "Concello de Vigo", anio: 2024, importe_eur: null, tecnologia: null, expediente_id: "EXP-2" },
 ];
 
-describe("OrganizacionReferenciasSugeridas", () => {
-  it("añade una referencia propuesta al borrador", () => {
-    const onAnadir = vi.fn();
-    render(<OrganizacionReferenciasSugeridas sugeridas={SUGERIDAS} declaradas={[]} editable onAnadir={onAnadir} />);
+function pintar({ sugeridas = SUGERIDAS, declaradas = SUGERIDAS.slice(0, 0), editable = true } = {}) {
+  const onAnadir = vi.fn();
+  const props = { sugeridas, declaradas, editable, onAnadir };
+  return { onAnadir, ...render(<OrganizacionReferenciasSugeridas {...props} />) };
+}
 
-    expect(screen.getByText("2 contratos ganados en los últimos tres años")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Añadir Diputación de Lugo (2025) a las referencias" }));
+it("añade al borrador una referencia propuesta, o todas de una vez", () => {
+  const { onAnadir } = pintar();
+  expect(screen.getByText("2 contratos ganados en los últimos tres años")).toBeInTheDocument();
 
-    expect(onAnadir).toHaveBeenCalledWith([SUGERIDAS[0]]);
-  });
+  fireEvent.click(screen.getByRole("button", { name: "Añadir Diputación de Lugo (2025) a las referencias" }));
+  expect(onAnadir).toHaveBeenLastCalledWith([SUGERIDAS[0]]);
+  fireEvent.click(screen.getByRole("button", { name: "Añadir todos" }));
+  expect(onAnadir).toHaveBeenLastCalledWith(SUGERIDAS);
+});
 
-  it("añade todas de una vez", () => {
-    const onAnadir = vi.fn();
-    render(<OrganizacionReferenciasSugeridas sugeridas={SUGERIDAS} declaradas={[]} editable onAnadir={onAnadir} />);
+it("deja de proponer lo que ya está en el borrador, sin esperar al guardado", () => {
+  pintar({ declaradas: [SUGERIDAS[0]] });
+  expect(screen.getByText("Un contrato ganado en los últimos tres años")).toBeInTheDocument();
+  expect(screen.queryByText("Diputación de Lugo")).not.toBeInTheDocument();
+});
 
-    fireEvent.click(screen.getByRole("button", { name: "Añadir todos" }));
+it("quien solo lee las ve sin botones", () => {
+  pintar({ editable: false });
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+});
 
-    expect(onAnadir).toHaveBeenCalledWith(SUGERIDAS);
-  });
-
-  it("deja de proponer lo que ya está en el borrador", () => {
-    render(
-      <OrganizacionReferenciasSugeridas
-        sugeridas={SUGERIDAS}
-        declaradas={[SUGERIDAS[0]]}
-        editable
-        onAnadir={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByText("Un contrato ganado en los últimos tres años")).toBeInTheDocument();
-    expect(screen.queryByText("Diputación de Lugo")).not.toBeInTheDocument();
-  });
-
-  it("quien solo lee las ve sin botones", () => {
-    render(
-      <OrganizacionReferenciasSugeridas sugeridas={SUGERIDAS} declaradas={[]} editable={false} onAnadir={vi.fn()} />,
-    );
-
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-  });
-
-  it("sin propuestas no pinta nada", () => {
-    const { container } = render(
-      <OrganizacionReferenciasSugeridas sugeridas={[]} declaradas={[]} editable onAnadir={vi.fn()} />,
-    );
-
-    expect(container).toBeEmptyDOMElement();
-  });
+it("sin propuestas no pinta nada", () => {
+  expect(pintar({ sugeridas: [] }).container).toBeEmptyDOMElement();
 });

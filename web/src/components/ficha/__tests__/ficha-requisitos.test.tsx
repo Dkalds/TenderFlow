@@ -4,7 +4,7 @@
  * un apartado que desaparece en silencio ni una ausencia afirmada sin saberla.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 
@@ -36,18 +36,17 @@ const criterio = {
 
 const hecho = (extra: object) => ({ confidence: 0.9, evidence: [], ...extra });
 
-function ficha(status: string, facts: object | null) {
-  return {
-    licitacion_id: "L",
-    status,
-    extraction_version: "1",
-    facts,
-    field_count: 1,
-    evidence_count: 1,
-    updated_at: "2026-12-01",
-  };
-}
+const ficha = (status: string, facts: object | null) => ({
+  licitacion_id: "L",
+  status,
+  extraction_version: "1",
+  facts,
+  field_count: 1,
+  evidence_count: 1,
+  updated_at: "2026-12-01",
+});
 
+/** Sin respuesta, la petición queda pendiente. */
 function pintar(ui: React.ReactElement, respuestas: { oficiales?: unknown; pliego?: unknown }) {
   fetchWithAuth.mockImplementation((url: string) => {
     const valor = url.includes("/condiciones-oficiales") ? respuestas.oficiales : respuestas.pliego;
@@ -61,7 +60,8 @@ function pintar(ui: React.ReactElement, respuestas: { oficiales?: unknown; plieg
 const lic = (extra: Partial<LicitacionDetail> = {}) =>
   ({ id_externo: "L", titulo: "T", fuente: "placsp", lotes: [], descripcion: null, ...extra }) as LicitacionDetail;
 
-const oficiales = (ambitos: object[]) => ({
+const ambito = (extra: object) => ({ lote_numero: null, criterios: [], garantias: [], solvencia: [], ...extra });
+const oficiales = (...ambitos: object[]) => ({
   licitacion_id: "L",
   fuente: "placsp",
   url_publicacion: null,
@@ -72,17 +72,14 @@ const SIN_FICHA = new ApiError(404, "no hay ficha");
 
 const apartado = async (nombre: string) => (await screen.findByRole("heading", { name: nombre })).closest("section")!;
 
-afterEach(() => {
-  cleanup();
-  fetchWithAuth.mockReset();
-});
+afterEach(() => fetchWithAuth.mockReset());
 
 describe("FichaRequisitos", () => {
+  const pintarRequisitos = (pliego: unknown, extra: Partial<LicitacionDetail> = {}, oficial: object = oficiales()) =>
+    pintar(<FichaRequisitos licitacion={lic(extra)} />, { oficiales: oficial, pliego });
+
   it("sin anuncio ni pliego enseña los cuatro apartados y qué falta", async () => {
-    pintar(<FichaRequisitos licitacion={lic({ fuente: "placsp_agregadas" })} />, {
-      oficiales: oficiales([]),
-      pliego: SIN_FICHA,
-    });
+    pintarRequisitos(SIN_FICHA, { fuente: "placsp_agregadas" });
     expect(await screen.findAllByText(FALTA_PLIEGO)).toHaveLength(3);
     expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
       "Lotes",
@@ -94,14 +91,13 @@ describe("FichaRequisitos", () => {
   });
 
   it("rellena con el pliego lo que el anuncio no trae, y dice que sale de ahí", async () => {
-    pintar(<FichaRequisitos licitacion={lic()} />, {
-      oficiales: oficiales([]),
-      pliego: ficha("needs_review", {
+    pintarRequisitos(
+      ficha("needs_review", {
         award_criteria: [hecho({ name: "Memoria técnica", description: "Juicio de valor", weight_pct: 45 })],
         technical_solvency: [hecho({ description: "Tres servicios similares" })],
         economic_solvency: [hecho({ description: "Volumen anual de negocios", amount_eur: 67200 })],
       }),
-    });
+    );
     const criterios = await apartado("Criterios de adjudicación");
     expect(await within(criterios).findByText("Memoria técnica")).toBeInTheDocument();
     expect(within(criterios).getByText("45%")).toBeInTheDocument();
@@ -116,41 +112,42 @@ describe("FichaRequisitos", () => {
   });
 
   it("lo que trae el anuncio manda: del pliego solo sale lo que falta", async () => {
-    pintar(<FichaRequisitos licitacion={lic()} />, {
-      oficiales: oficiales([
-        { lote_numero: null, lote_titulo: null, criterios: [criterio], garantias: [], solvencia: [] },
-      ]),
-      pliego: ficha("extracted", { award_criteria: [hecho({ name: "Precio según el pliego", description: "x" })] }),
-    });
+    pintarRequisitos(
+      ficha("extracted", { award_criteria: [hecho({ name: "Precio según el pliego", description: "x" })] }),
+      {},
+      oficiales(ambito({ criterios: [criterio] })),
+    );
     expect(await screen.findAllByText("Sin datos del anuncio ni del pliego.")).toHaveLength(2);
     expect(screen.getByText("Oferta económica")).toBeInTheDocument();
     expect(screen.queryByText("Precio según el pliego")).not.toBeInTheDocument();
   });
 
-  it("si falla la consulta del pliego no afirma que falte por extraer", async () => {
-    pintar(<FichaRequisitos licitacion={lic()} />, { oficiales: oficiales([]), pliego: new ApiError(400, "caída") });
-    expect(
-      await screen.findAllByText("Sin datos del anuncio. No se pudo consultar lo extraído del pliego.", undefined, {
-        timeout: 4000,
-      }),
-    ).toHaveLength(3);
-  });
-
-  it("si la última lectura del pliego falló, lo dice", async () => {
-    pintar(<FichaRequisitos licitacion={lic()} />, { oficiales: oficiales([]), pliego: ficha("failed", null) });
-    expect(await screen.findAllByText("Sin datos del anuncio. La última lectura del pliego falló.")).toHaveLength(3);
+  it.each([
+    [
+      "si falla la consulta del pliego no afirma que falte por extraer",
+      new ApiError(400, "caída"),
+      "Sin datos del anuncio. No se pudo consultar lo extraído del pliego.",
+    ],
+    [
+      "si la última lectura del pliego falló, lo dice",
+      ficha("failed", null),
+      "Sin datos del anuncio. La última lectura del pliego falló.",
+    ],
+  ])("%s", async (_caso, pliego, texto) => {
+    pintarRequisitos(pliego);
+    expect(await screen.findAllByText(texto, undefined, { timeout: 4000 })).toHaveLength(3);
   });
 
   it("si el pliego divide en lotes lo que el anuncio no, enseña los del pliego, también sin número", async () => {
-    pintar(<FichaRequisitos licitacion={lic({ fuente: "bulk_202612" })} />, {
-      oficiales: oficiales([]),
-      pliego: ficha("extracted", {
+    pintarRequisitos(
+      ficha("extracted", {
         lots: [
           hecho({ lot_number: "1", name: "Soporte", description: "x" }),
           hecho({ lot_number: null, name: "Licencias", description: "x" }),
         ],
       }),
-    });
+      { fuente: "bulk_202612" },
+    );
     const lotes = await apartado("Lotes");
     expect(await within(lotes).findByText("Lote 1")).toBeInTheDocument();
     expect(within(lotes).getByText("Licencias")).toBeInTheDocument();
@@ -159,65 +156,57 @@ describe("FichaRequisitos", () => {
     expect(screen.queryByText(UN_CONTRATO)).not.toBeInTheDocument();
   });
 
-  it("un único lote en el pliego no contradice al anuncio", async () => {
-    pintar(<FichaRequisitos licitacion={lic()} />, {
-      oficiales: oficiales([]),
-      pliego: ficha("extracted", { lots: [hecho({ lot_number: null, name: "Objeto", description: "x" })] }),
-    });
-    expect(await screen.findByText(UN_CONTRATO)).toBeInTheDocument();
-  });
+  it.each(["pscp", "ted", "placsp_watched_company_awards", "placsp_watched_company_awards_bulk_202612", null])(
+    "no dice que sea un solo contrato si los lotes de %s no se han leído",
+    async (fuente) => {
+      pintarRequisitos(
+        ficha("extracted", { lots: [hecho({ lot_number: "1", name: "Soporte", description: "Soporte" })] }),
+        { fuente, procedimiento: null },
+      );
+      const lotes = await apartado("Lotes");
+      expect(await within(lotes).findByText("Soporte")).toBeInTheDocument();
+      expect(within(lotes).getByText("Extraído del pliego")).toBeInTheDocument();
+      expect(screen.queryByText(UN_CONTRATO)).not.toBeInTheDocument();
+    },
+  );
 
   it.each([
-    ["pscp", null],
-    ["ted", null],
-    ["placsp_watched_company_awards", null],
-    ["placsp_watched_company_awards_bulk_202612", null],
-    [null, null],
-  ])("no dice que sea un solo contrato si los lotes de %s no se han leído", async (fuente, procedimiento) => {
-    pintar(<FichaRequisitos licitacion={lic({ fuente, procedimiento })} />, {
-      oficiales: oficiales([]),
-      pliego: ficha("extracted", { lots: [hecho({ lot_number: "1", name: "Soporte", description: "Soporte" })] }),
-    });
-    const lotes = await apartado("Lotes");
-    expect(await within(lotes).findByText("Soporte")).toBeInTheDocument();
-    expect(within(lotes).getByText("Extraído del pliego")).toBeInTheDocument();
-    expect(screen.queryByText(UN_CONTRATO)).not.toBeInTheDocument();
-  });
-
-  it("un anuncio de la PSCP con condiciones y sin lotes sí es un solo contrato", async () => {
-    const propias = oficiales([
-      { lote_numero: null, lote_titulo: null, criterios: [criterio], garantias: [], solvencia: [] },
-    ]);
-    pintar(<FichaRequisitos licitacion={lic({ fuente: "pscp" })} />, {
-      oficiales: { ...propias, fuente: "pscp" },
-      pliego: SIN_FICHA,
-    });
-    expect(await screen.findByText(UN_CONTRATO)).toBeInTheDocument();
-  });
-
-  it("un aviso TED ya leído sin lotes sí es un solo contrato", async () => {
-    pintar(<FichaRequisitos licitacion={lic({ fuente: "ted", procedimiento: "1" })} />, {
-      oficiales: oficiales([]),
-      pliego: SIN_FICHA,
-    });
+    [
+      "un único lote en el pliego no contradice al anuncio",
+      ficha("extracted", { lots: [hecho({ lot_number: null, name: "Objeto", description: "x" })] }),
+      {},
+      oficiales(),
+    ],
+    [
+      "un anuncio de la PSCP con condiciones y sin lotes sí es un solo contrato",
+      SIN_FICHA,
+      { fuente: "pscp" },
+      { ...oficiales(ambito({ criterios: [criterio] })), fuente: "pscp" },
+    ],
+    [
+      "un aviso TED ya leído sin lotes sí es un solo contrato",
+      SIN_FICHA,
+      { fuente: "ted", procedimiento: "1" },
+      oficiales(),
+    ],
+  ])("%s", async (_caso, pliego, extra, oficial) => {
+    pintarRequisitos(pliego, extra, oficial);
     expect(await screen.findByText(UN_CONTRATO)).toBeInTheDocument();
   });
 });
 
 describe("FichaComoSeAdjudica", () => {
   it.each([
-    ["sin nada", oficiales([]), SIN_FICHA, FALTA_PLIEGO],
+    ["sin nada", oficiales(), SIN_FICHA, FALTA_PLIEGO],
     [
       "con criterios solo en el pliego",
-      oficiales([]),
+      oficiales(),
       ficha("extracted", { award_criteria: [hecho({ name: "Precio", description: "x", weight_pct: 100 })] }),
       "Sin criterios del anuncio. Los extraídos del pliego están en Requisitos.",
     ],
     [
       "con criterios sin escala",
-      oficiales([
-        { lote_numero: null, criterios: [{ ...criterio, peso: 7, peso_pct: null }], garantias: [], solvencia: [] },
-      ]),
+      oficiales(ambito({ criterios: [{ ...criterio, peso: 7, peso_pct: null }] })),
       SIN_FICHA,
       "El anuncio trae los criterios sin un peso sobre 100. Están en Requisitos.",
     ],
@@ -231,10 +220,7 @@ describe("FichaComoSeAdjudica", () => {
   it("con la garantía en el expediente y los criterios en los lotes, resume el primer lote", async () => {
     const garantia = { tipo: "definitiva", porcentaje: 5, importe: null, descripcion: null };
     pintar(<FichaComoSeAdjudica licitacionId="L" />, {
-      oficiales: oficiales([
-        { lote_numero: null, criterios: [], garantias: [garantia], solvencia: [] },
-        { lote_numero: "1", criterios: [criterio], garantias: [], solvencia: [] },
-      ]),
+      oficiales: oficiales(ambito({ garantias: [garantia] }), ambito({ lote_numero: "1", criterios: [criterio] })),
       pliego: SIN_FICHA,
     });
     const reparto = await apartado("Cómo se adjudica el lote 1");

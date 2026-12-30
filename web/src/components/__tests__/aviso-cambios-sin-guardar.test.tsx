@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
@@ -7,15 +7,14 @@ import { AvisoCambiosSinGuardar } from "@/components/aviso-cambios-sin-guardar";
 import { irA, router } from "@/test/navegacion-superficial";
 
 /**
- * Salir con cambios sin guardar por un enlace de la consola no recarga la
- * página, así que el `beforeunload` del navegador no salta: la pantalla se
- * desmontaba con lo tecleado dentro. Lo que se fija es que ese clic se pare a
- * preguntar, y que no se pare ninguno de los que no pierden nada.
+ * Salir por un enlace de la consola no recarga la página, así que el
+ * `beforeunload` del navegador no salta y se perdería lo tecleado: ese clic se
+ * para a preguntar, y ninguno de los que no pierden nada.
  */
 
 function renderConEnlaces(activo: boolean) {
   irA("/mi-perfil");
-  return render(
+  render(
     <>
       <AvisoCambiosSinGuardar activo={activo} />
       <a href="/radar?tecnologia=SAP">Radar</a>
@@ -29,11 +28,8 @@ function renderConEnlaces(activo: boolean) {
 }
 
 /**
- * Pulsa el enlace y devuelve si el aviso canceló la navegación.
- *
- * El oyente de burbujeo apunta el veredicto y cancela él mismo lo que quede:
- * jsdom no navega, y sin eso cada clic que el aviso deja pasar escribe un
- * «Not implemented: navigation» en la salida.
+ * Pulsa el enlace y devuelve si el aviso canceló la navegación. El oyente de
+ * burbujeo cancela lo que quede: jsdom no navega y lo escribiría en la salida.
  */
 function pulsar(nombre: string, init: MouseEventInit = {}): boolean {
   let cancelado = false;
@@ -41,45 +37,30 @@ function pulsar(nombre: string, init: MouseEventInit = {}): boolean {
     cancelado = evento.defaultPrevented;
     evento.preventDefault();
   };
-  document.addEventListener("click", alFinal);
+  document.addEventListener("click", alFinal, { once: true });
   fireEvent.click(screen.getByRole("link", { name: nombre }), { button: 0, ...init });
-  document.removeEventListener("click", alFinal);
   return cancelado;
 }
 
-afterEach(() => {
-  cleanup();
+beforeEach(() => {
   vi.clearAllMocks();
 });
 
 describe("AvisoCambiosSinGuardar", () => {
-  it("con cambios, un enlace a otra pantalla se para a preguntar", () => {
+  it.each([
+    ["«Seguir editando» no navega", "Seguir editando", []],
+    ["«Salir sin guardar» va adonde apuntaba, con su query", "Salir sin guardar", [["/radar?tecnologia=SAP"]]],
+  ])("con cambios, un enlace a otra pantalla se para a preguntar: %s", (_caso, boton, navegaciones) => {
     renderConEnlaces(true);
 
     expect(pulsar("Radar")).toBe(true);
-
     expect(screen.getByRole("dialog", { name: "Tienes cambios sin guardar" })).toBeInTheDocument();
     expect(router.push).not.toHaveBeenCalled();
-  });
 
-  it("«Seguir editando» cierra la pregunta y no navega", () => {
-    renderConEnlaces(true);
-    pulsar("Radar");
-
-    fireEvent.click(screen.getByRole("button", { name: "Seguir editando" }));
+    fireEvent.click(screen.getByRole("button", { name: boton }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(router.push).not.toHaveBeenCalled();
-  });
-
-  it("«Salir sin guardar» va adonde apuntaba el enlace, con su query", () => {
-    renderConEnlaces(true);
-    pulsar("Radar");
-
-    fireEvent.click(screen.getByRole("button", { name: "Salir sin guardar" }));
-
-    expect(router.push).toHaveBeenCalledWith("/radar?tecnologia=SAP");
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(vi.mocked(router.push).mock.calls).toEqual(navegaciones);
   });
 
   it("sin cambios no se mete en ningún clic", () => {
@@ -89,30 +70,26 @@ describe("AvisoCambiosSinGuardar", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("no pregunta por lo que no desmonta el formulario ni por lo que abre otra pestaña", () => {
+  it.each([
+    ["otra vista de la misma pantalla", "Otra vista", {}],
+    ["otra pestaña, por atributo", "En otra pestaña", {}],
+    ["otra pestaña, con Ctrl", "Radar", { ctrlKey: true }],
+    ["otra pestaña, con ⌘", "Radar", { metaKey: true }],
+    ["fuera de la consola: de esa recarga avisa el navegador", "Fuera", {}],
+  ])("con cambios no pregunta por lo que no los pierde: %s", (_caso, enlace, init) => {
     renderConEnlaces(true);
 
-    // Otra vista de la misma pantalla.
-    expect(pulsar("Otra vista")).toBe(false);
-    // Otra pestaña: por atributo o por tecla.
-    expect(pulsar("En otra pestaña")).toBe(false);
-    expect(pulsar("Radar", { ctrlKey: true })).toBe(false);
-    expect(pulsar("Radar", { metaKey: true })).toBe(false);
-    // Fuera de la consola hay recarga: de esa avisa el navegador.
-    expect(pulsar("Fuera")).toBe(false);
-
+    expect(pulsar(enlace, init)).toBe(false);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("con cambios pide confirmación al cerrar o recargar la pestaña, y sin ellos no", () => {
+  it("con cambios pide confirmación al cerrar o recargar la pestaña, y deja de pedirla sin ellos", () => {
+    // `dispatchEvent` devuelve `false` si alguien canceló el evento.
+    const cierraSinPreguntar = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
     const { rerender } = render(<AvisoCambiosSinGuardar activo />);
-    const conCambios = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(conCambios);
-    expect(conCambios.defaultPrevented).toBe(true);
+    expect(cierraSinPreguntar()).toBe(false);
 
     rerender(<AvisoCambiosSinGuardar activo={false} />);
-    const sinCambios = new Event("beforeunload", { cancelable: true });
-    window.dispatchEvent(sinCambios);
-    expect(sinCambios.defaultPrevented).toBe(false);
+    expect(cierraSinPreguntar()).toBe(true);
   });
 });

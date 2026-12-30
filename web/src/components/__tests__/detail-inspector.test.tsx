@@ -1,18 +1,11 @@
 /**
- * El inspector de /detalle: lo que decide si mirar una licitación va arriba,
- * sin pestañas, y el resto se reparte en cinco. La de IA se fue en 2026-10:
- * «Preguntar a la IA» abre el asistente único con este expediente. Requisitos
- * llegó el mismo mes, con lo que antes vivía al fondo de Pliegos.
- *
- * Se fija lo que motivó el rediseño: la fecha límite y el órgano estaban por
- * debajo de cinco bloques de la pestaña Resumen, y la cabecera solo enseñaba
- * el importe.
+ * El inspector de /detalle: lo que decide si mirar una licitación va arriba, sin
+ * pestañas, y el resto se reparte en cinco.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
+import { conProveedores } from "@/test/proveedores";
 
 const { fetchWithAuth } = vi.hoisted(() => ({ fetchWithAuth: vi.fn() }));
 
@@ -24,337 +17,257 @@ vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 7,
   organizacionResuelta: () => true,
 }));
-// El seguimiento tiene su propio test (`seguir-boton`); aquí solo importa que
-// esté entre las acciones.
-vi.mock("@/components/seguir-boton", () => ({
-  SeguirBoton: () => (
-    <button type="button" aria-pressed={false}>
-      Seguir
-    </button>
-  ),
-}));
-// Abrir la oportunidad y el dossier tienen su propio test (`ficha-oportunidad`).
+// Las acciones tienen su propio test (`seguir-boton`, `ficha-oportunidad`).
+vi.mock("@/components/seguir-boton", () => ({ SeguirBoton: () => null }));
 vi.mock("@/components/ficha/ficha-oportunidad", () => ({
-  OportunidadBoton: () => <button type="button">Abrir oportunidad</button>,
-  DossierBoton: () => <button type="button">Dossier PDF</button>,
-  ExtraerPliegoBoton: () => <button type="button">Extraer pliego</button>,
+  OportunidadBoton: () => null,
+  DossierBoton: () => null,
+  ExtraerPliegoBoton: () => null,
 }));
 
 import { DetailInspector } from "@/components/detail-inspector";
 import { ApiError } from "@/lib/api-client";
 import { useAsistente } from "@/lib/asistente-store";
 
-const DIA = 86_400_000;
+const LICITACION: LicitacionDetail = {
+  id_externo: "PLACSP-1",
+  titulo: "Mantenimiento de la plataforma de tramitación",
+  organo_contratacion: "Dirección General de Sistemas",
+  importe: 1_248_000,
+  estado: "PUB",
+  fecha_publicacion: "2026-09-22",
+  ccaa: "Andalucía",
+  cpv: "72267000",
+  url: "https://contrataciondelestado.es/x",
+  fuente: "placsp",
+  tecnologia: "Administración electrónica",
+  tipo_contrato: null,
+  provincia: "Sevilla",
+  // Relativa al reloj: `plazoVisual` cuenta los días desde ahora.
+  fecha_limite: new Date(Date.now() + 8 * 86_400_000).toISOString(),
+  fecha_inicio: "2027-01-01",
+  fecha_fin: "2028-12-31",
+  descripcion: "Soporte de segundo nivel.",
+  score: 78.4,
+  band: "Caliente",
+  score_desglose: { importe: 82, plazo: 64 },
+  risk_flags: ["organo_anula_frecuente"],
+};
 
-function licitacion(extra: Partial<LicitacionDetail> = {}): LicitacionDetail {
-  return {
-    id_externo: "PLACSP-1",
-    titulo: "Mantenimiento de la plataforma de tramitación",
-    organo_contratacion: "Dirección General de Sistemas",
-    importe: 1_248_000,
-    estado: "PUB",
-    fecha_publicacion: "2026-09-22",
-    ccaa: "Andalucía",
-    cpv: "72267000",
-    url: "https://contrataciondelestado.es/x",
-    fuente: "placsp",
-    tecnologia: "Administración electrónica",
-    tipo_contrato: null,
-    provincia: "Sevilla",
-    // Relativa al reloj: `plazoVisual` cuenta los días desde ahora.
-    fecha_limite: new Date(Date.now() + 8 * DIA).toISOString(),
-    fecha_inicio: "2027-01-01",
-    fecha_fin: "2028-12-31",
-    descripcion: "Soporte de segundo nivel.",
-    score: 78.4,
-    band: "Caliente",
-    score_desglose: { importe: 82, plazo: 64 },
-    risk_flags: ["organo_anula_frecuente"],
-    ...extra,
-  };
+function criterio(orden: number, descripcion: string, peso: number, extra: object = {}) {
+  const base = { padre_orden: null, es_precio: false, tipo_codigo: "OBJ", subtipo_codigo: "2", nota: null };
+  return { ...base, orden, descripcion, peso, peso_pct: peso, ...extra };
 }
 
-function responder(url: string): Promise<unknown> {
-  if (url.includes("/prediccion-baja")) {
-    return Promise.resolve({
-      licitacion_id: "PLACSP-1",
-      p10: 0.061,
-      p50: 0.124,
-      p90: 0.198,
-      serving: "modelo",
-      model_version: "3",
-    });
-  }
-  if (url.includes("/competencia-esperada")) {
-    return Promise.resolve({
+const CONDICIONES = {
+  licitacion_id: "PLACSP-1",
+  fuente: "placsp",
+  url_publicacion: null,
+  actualizado: "2026-10-27",
+  ambitos: [
+    {
+      lote_numero: null as string | null,
+      lote_titulo: null as string | null,
+      criterios: [
+        criterio(1, "Oferta económica", 80, { es_precio: true, subtipo_codigo: "1" }),
+        criterio(2, "Otros criterios automáticos", 20, { nota: "Acuerdos de nivel de servicio (ANS)" }),
+      ],
+      garantias: [],
+      solvencia: [
+        {
+          orden: 1,
+          clase: "tecnica",
+          tipo_codigo: "OSR-COMPTASK",
+          descripcion: "Relación de los principales servicios realizados",
+          umbral_importe: null,
+          moneda: null,
+        },
+      ] as object[],
+    },
+  ],
+};
+
+const RESPUESTAS: [string, unknown][] = [
+  ["/prediccion-baja", { p10: 0.061, p50: 0.124, p90: 0.198, serving: "modelo", model_version: "3" }],
+  [
+    "/competencia-esperada",
+    {
       licitacion_id: "PLACSP-1",
       calculado_en: "2026-10-04",
       ofertas: { ventana_meses: 24, estimacion: 4 },
       incumbente: null,
       rivales: { items: [] },
-    });
-  }
-  if (url.includes("/marco")) {
-    return Promise.resolve({
+    },
+  ],
+  [
+    "/marco",
+    {
       licitacion_id: "PLACSP-1",
       sistema: "basado_marco",
       identidad_conocida: true,
       marco: null,
       marco_referencia: "TED 601173-2023",
-    });
-  }
-  if (url.includes("/resoluciones")) return Promise.resolve({ items: [] });
-  if (url.includes("/ficha-pliego")) return Promise.reject(new ApiError(404, "sin ficha"));
-  if (url.includes("/condiciones-oficiales")) {
-    return Promise.resolve({
-      licitacion_id: "PLACSP-1",
-      fuente: "placsp",
-      url_publicacion: null,
-      actualizado: "2026-10-27",
-      ambitos: [
-        {
-          lote_numero: null,
-          lote_titulo: null,
-          criterios: [
-            {
-              orden: 1,
-              padre_orden: null,
-              descripcion: "Oferta económica",
-              peso: 80,
-              peso_pct: 80,
-              es_precio: true,
-              tipo_codigo: "OBJ",
-              subtipo_codigo: "1",
-              nota: null,
-            },
-            {
-              orden: 2,
-              padre_orden: null,
-              descripcion: "Otros criterios automáticos",
-              peso: 20,
-              peso_pct: 20,
-              es_precio: false,
-              tipo_codigo: "OBJ",
-              subtipo_codigo: "2",
-              nota: "Acuerdos de nivel de servicio (ANS)",
-            },
-          ],
-          garantias: [],
-          solvencia: [
-            {
-              orden: 1,
-              clase: "tecnica",
-              tipo_codigo: "OSR-COMPTASK",
-              descripcion: "Relación de los principales servicios realizados",
-              umbral_importe: null,
-              moneda: null,
-            },
-          ],
-        },
-      ],
-    });
-  }
-  // El resto de bloques se quedan cargando: no son lo que se mira aquí.
-  return new Promise(() => {});
+    },
+  ],
+  ["/resoluciones", { items: [] }],
+  ["/ficha-pliego", new ApiError(404, "sin ficha")],
+];
+
+/** Lo que no está en `RESPUESTAS` se queda cargando: no es lo que se mira aquí. */
+function responder(condiciones: unknown = CONDICIONES) {
+  fetchWithAuth.mockReset().mockImplementation((url: string) => {
+    const respuesta = [...RESPUESTAS, ["/condiciones-oficiales", condiciones] as const].find(([ruta]) =>
+      url.includes(ruta),
+    )?.[1];
+    if (respuesta instanceof Error) return Promise.reject(respuesta);
+    return respuesta ? Promise.resolve(respuesta) : new Promise(() => {});
+  });
 }
 
-function pintar(props: { onExpandir?: () => void } = {}, extra?: Partial<LicitacionDetail>) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  return render(
-    <QueryClientProvider client={qc}>
-      <TooltipProvider>
-        <DetailInspector licitacion={licitacion(extra)} onClose={() => {}} {...props} />
-      </TooltipProvider>
-    </QueryClientProvider>,
-  );
+function pintar(extra?: Partial<LicitacionDetail>, onExpandir?: () => void) {
+  render(<DetailInspector licitacion={{ ...LICITACION, ...extra }} onClose={() => {}} onExpandir={onExpandir} />, {
+    wrapper: conProveedores(),
+  });
 }
 
-beforeEach(() => {
-  fetchWithAuth.mockImplementation((url: string) => responder(url));
-});
+const abrirPestana = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
+const UN_SOLO_CONTRATO = "Un solo contrato, sin división en lotes.";
 
-afterEach(() => {
-  cleanup();
-  fetchWithAuth.mockReset();
-});
+beforeEach(() => responder());
 
 describe("DetailInspector", () => {
-  it("pone el órgano, el lugar y la fecha límite en la cabecera", () => {
+  it("pone en la cabecera el órgano, el lugar, la fecha límite y la baja esperada como estimación", async () => {
     pintar();
-    const ficha = screen.getByRole("complementary", { name: "Ficha de la licitación" });
-    expect(within(ficha).getByRole("heading", { name: /Mantenimiento de la plataforma/ })).toBeInTheDocument();
-    expect(within(ficha).getByText("Dirección General de Sistemas")).toBeInTheDocument();
-    expect(within(ficha).getByText("Sevilla, Andalucía")).toBeInTheDocument();
-    expect(within(ficha).getByText("Fecha límite")).toBeInTheDocument();
-    expect(within(ficha).getByText("8 d para cierre")).toBeInTheDocument();
-    expect(within(ficha).getByText("Ejecución de 24 meses")).toBeInTheDocument();
-    expect(within(ficha).getByText("78,4")).toBeInTheDocument();
-    expect(within(ficha).getByText("Órgano que anula a menudo")).toBeInTheDocument();
-  });
-
-  it("enseña la baja esperada como estimación", async () => {
-    pintar();
+    const ficha = within(screen.getByRole("complementary", { name: "Ficha de la licitación" }));
+    expect(ficha.getByRole("heading", { name: /Mantenimiento de la plataforma/ })).toBeInTheDocument();
+    for (const texto of [
+      "Dirección General de Sistemas",
+      "Sevilla, Andalucía",
+      "Fecha límite",
+      "8 d para cierre",
+      "Ejecución de 24 meses",
+      "78,4",
+      "Órgano que anula a menudo",
+    ]) {
+      expect(ficha.getByText(texto)).toBeInTheDocument();
+    }
     expect(await screen.findByText("12,4%")).toBeInTheDocument();
     expect(screen.getByText("Intervalo 80%: 6,1% – 19,8%")).toBeInTheDocument();
     expect(screen.getAllByText("Estimación").length).toBeGreaterThan(0);
   });
 
   it("sin puntuación, la cuarta cifra son las ofertas esperadas", async () => {
-    pintar({}, { score: undefined, band: null, score_desglose: undefined });
+    pintar({ score: undefined, band: null, score_desglose: undefined });
     expect(screen.queryByText("Puntuación")).not.toBeInTheDocument();
     expect(await screen.findByText("~4")).toBeInTheDocument();
   });
 
-  it("reparte el resto en cinco pestañas y Competencia trae la competencia esperada", async () => {
+  it("reparte el resto en cinco pestañas; en un expediente corriente, Competencia no pide el marco", async () => {
     pintar();
     const pestanas = screen.getAllByRole("tab").map((tab) => tab.textContent);
     expect(pestanas).toEqual(["Resumen", "Requisitos", "Competencia", "Pliegos", "Recursos"]);
 
-    fireEvent.click(screen.getByRole("tab", { name: "Competencia" }));
+    abrirPestana("Competencia");
     expect(screen.getByRole("tab", { name: "Competencia" })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByRole("heading", { name: "Competencia esperada" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /acuerdo marco|sistema dinámico/i })).not.toBeInTheDocument();
+    expect(fetchWithAuth.mock.calls.some(([url]) => String(url).includes("/marco"))).toBe(false);
   });
 
-  // Hasta 2026-11 el marco y las modificaciones solo salían en la ficha
-  // completa: quien abría el panel desde la tabla no los veía.
   it("en un contrato basado, Competencia empieza por los admitidos de su marco", async () => {
-    pintar({}, { sistema_contratacion: "basado_marco" });
-    fireEvent.click(screen.getByRole("tab", { name: "Competencia" }));
+    pintar({ sistema_contratacion: "basado_marco" });
+    abrirPestana("Competencia");
 
-    const bloque = (await screen.findByRole("heading", { name: "Contrato basado en un acuerdo marco" })).closest(
-      "section",
-    )!;
+    const titulo = await screen.findByRole("heading", { name: "Contrato basado en un acuerdo marco" });
+    const bloque = titulo.closest("section")!;
     expect(await within(bloque).findByText(/Su marco es el aviso TED 601173-2023/)).toBeInTheDocument();
     const competencia = await screen.findByRole("heading", { name: "Competencia esperada" });
     expect(bloque.compareDocumentPosition(competencia) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("un expediente corriente no pide el marco ni pinta su bloque en Competencia", async () => {
-    pintar();
-    fireEvent.click(screen.getByRole("tab", { name: "Competencia" }));
-
-    await screen.findByRole("heading", { name: "Competencia esperada" });
-    expect(screen.queryByRole("heading", { name: /acuerdo marco|sistema dinámico/i })).not.toBeInTheDocument();
-    expect(fetchWithAuth.mock.calls.some(([url]) => String(url).includes("/marco"))).toBe(false);
-  });
-
   it("Resumen enseña las modificaciones publicadas del contrato", () => {
-    pintar(
-      {},
-      {
-        modificaciones: {
-          items: [
-            {
-              fuente: "placsp",
-              numero: "2",
-              fecha_publicacion: "2026-11-10",
-              importe_modificacion: 2800,
-              importe_modificacion_base: "sin_iva",
-              importe_final: 8400,
-              importe_final_base: "sin_iva",
-            },
-          ],
-          costes: [{ lote_numero: null, adjudicado: 5600, final: 8400, variacion_pct: 50, base: "sin_iva" }],
-          organo: { n: 1, mediana_pct: null, muestra_minima: 10, base: "sin_iva" },
-        },
+    pintar({
+      modificaciones: {
+        items: [
+          {
+            fuente: "placsp",
+            numero: "2",
+            fecha_publicacion: "2026-11-10",
+            importe_modificacion: 2800,
+            importe_modificacion_base: "sin_iva",
+            importe_final: 8400,
+            importe_final_base: "sin_iva",
+          },
+        ],
+        costes: [{ lote_numero: null, adjudicado: 5600, final: 8400, variacion_pct: 50, base: "sin_iva" }],
+        organo: { n: 1, mediana_pct: null, muestra_minima: 10, base: "sin_iva" },
       },
-    );
+    });
     const bloque = screen.getByRole("heading", { name: /Modificaciones del contrato/ }).closest("section")!;
-    expect(within(bloque).getByText("Tras modificaciones")).toBeInTheDocument();
-    expect(within(bloque).getByText("+50,0%")).toBeInTheDocument();
-    expect(within(bloque).getByText(/Modificación 2/)).toBeInTheDocument();
+    for (const texto of ["Tras modificaciones", "+50,0%", /Modificación 2/]) {
+      expect(within(bloque).getByText(texto)).toBeInTheDocument();
+    }
   });
 
-  // Lo que manda la API en un expediente sin nada que contar: el objeto viene
-  // siempre relleno, con las listas vacías y el órgano a cero.
   it("sin modificaciones ni dato del órgano, Resumen no pinta el bloque", () => {
-    pintar(
-      {},
-      {
-        modificaciones: {
-          items: [],
-          costes: [],
-          organo: { n: 0, mediana_pct: null, muestra_minima: 10, base: "sin_iva" },
-        },
-      },
-    );
+    // La API manda el objeto siempre relleno: con las listas vacías y el órgano a cero.
+    const organo = { n: 0, mediana_pct: null, muestra_minima: 10, base: "sin_iva" as const };
+    pintar({ modificaciones: { items: [], costes: [], organo } });
     expect(screen.queryByRole("heading", { name: /Modificaciones del contrato/ })).not.toBeInTheDocument();
   });
 
   it("resume bajo las cifras cómo se adjudica y detalla los requisitos en su pestaña", async () => {
-    pintar({}, { duracion_valor: 3, duracion_unidad: "ANN", lotes: [] });
-    const resumen = (await screen.findByText("Oferta económica")).closest("section")!;
-    expect(within(resumen).getByRole("heading", { name: "Cómo se adjudica" })).toBeInTheDocument();
-    expect(within(resumen).getByText("80%")).toBeInTheDocument();
-    expect(within(resumen).getByText(/Acuerdos de nivel de servicio/)).toBeInTheDocument();
+    pintar({ duracion_valor: 3, duracion_unidad: "ANN", lotes: [] });
+    const resumen = within((await screen.findByText("Oferta económica")).closest("section")!);
+    expect(resumen.getByRole("heading", { name: "Cómo se adjudica" })).toBeInTheDocument();
+    expect(resumen.getByText("80%")).toBeInTheDocument();
+    expect(resumen.getByText(/Acuerdos de nivel de servicio/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Requisitos" }));
-    expect(await screen.findByText("Un solo contrato, sin división en lotes.")).toBeInTheDocument();
+    abrirPestana("Requisitos");
+    expect(await screen.findByText(UN_SOLO_CONTRATO)).toBeInTheDocument();
     expect(await screen.findByText("Relación de los principales servicios realizados")).toBeInTheDocument();
   });
 
   it("si los lotes solo están en el anuncio de TED, dice de cuál es el reparto y no niega que los haya", async () => {
-    const porDefecto = fetchWithAuth.getMockImplementation()!;
-    const criterio = {
-      orden: 1,
-      padre_orden: null,
-      descripcion: "Memoria del lote",
-      peso: 100,
-      peso_pct: 100,
-      es_precio: false,
-      tipo_codigo: "quality",
-      subtipo_codigo: null,
-      nota: null,
-    };
-    fetchWithAuth.mockImplementation((url: string, ...resto: unknown[]) =>
-      url.includes("/condiciones-oficiales")
-        ? Promise.resolve({
-            licitacion_id: "ted:893925-2026",
-            fuente: "ted",
-            url_publicacion: null,
-            actualizado: "2026-12-25",
-            ambitos: ["3", "4"].map((n) => ({
-              lote_numero: n,
-              lote_titulo: `Título ${n}`,
-              criterios: [criterio],
-              garantias: [],
-              solvencia: [],
-            })),
-          })
-        : porDefecto(url, ...resto),
-    );
-    pintar({}, { lotes: [] });
+    const criterios = [criterio(1, "Memoria del lote", 100, { tipo_codigo: "quality", subtipo_codigo: null })];
+    responder({
+      ...CONDICIONES,
+      licitacion_id: "ted:893925-2026",
+      fuente: "ted",
+      ambitos: ["3", "4"].map((n) => ({
+        lote_numero: n,
+        lote_titulo: `Título ${n}`,
+        criterios,
+        garantias: [],
+        solvencia: [],
+      })),
+    });
+    pintar({ lotes: [] });
 
     expect(await screen.findByRole("heading", { name: "Cómo se adjudica el lote 3" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Requisitos" }));
+    abrirPestana("Requisitos");
     expect(await screen.findByText("Lote 4 · Título 4")).toBeInTheDocument();
-    expect(screen.queryByText("Un solo contrato, sin división en lotes.")).not.toBeInTheDocument();
+    expect(screen.queryByText(UN_SOLO_CONTRATO)).not.toBeInTheDocument();
   });
 
   it("si no se pudo leer la publicación oficial, no afirma que no haya lotes", async () => {
-    const porDefecto = fetchWithAuth.getMockImplementation()!;
-    fetchWithAuth.mockImplementation((url: string, ...resto: unknown[]) =>
-      url.includes("/condiciones-oficiales") ? Promise.reject(new Error("caída")) : porDefecto(url, ...resto),
-    );
-    pintar({}, { lotes: [] });
-    fireEvent.click(screen.getByRole("tab", { name: "Requisitos" }));
+    responder(new Error("caída"));
+    pintar({ lotes: [] });
+    abrirPestana("Requisitos");
 
     expect(await screen.findByText("No se pudo leer la publicación oficial")).toBeInTheDocument();
-    expect(screen.queryByText("Un solo contrato, sin división en lotes.")).not.toBeInTheDocument();
+    expect(screen.queryByText(UN_SOLO_CONTRATO)).not.toBeInTheDocument();
   });
 
   it("enseña la duración publicada cuando no hay fechas de inicio y fin", () => {
-    pintar(
-      {},
-      {
-        fecha_inicio: null,
-        fecha_fin: null,
-        duracion_valor: 3,
-        duracion_unidad: "ANN",
-        importe_tipo: "sin_iva",
-        importe_con_iva: 1_510_080,
-      },
-    );
+    pintar({
+      fecha_inicio: null,
+      fecha_fin: null,
+      duracion_valor: 3,
+      duracion_unidad: "ANN",
+      importe_tipo: "sin_iva",
+      importe_con_iva: 1_510_080,
+    });
     expect(screen.getByText(/^Sin IVA · 1\.510\.080\s€ con IVA · ejecución de 3 años$/)).toBeInTheDocument();
   });
 
@@ -371,7 +284,7 @@ describe("DetailInspector", () => {
 
   it("abre la ficha completa solo si la pantalla la ofrece", () => {
     const onExpandir = vi.fn();
-    pintar({ onExpandir });
+    pintar({}, onExpandir);
     fireEvent.click(screen.getByRole("button", { name: "Abrir la ficha completa" }));
     expect(onExpandir).toHaveBeenCalledOnce();
 

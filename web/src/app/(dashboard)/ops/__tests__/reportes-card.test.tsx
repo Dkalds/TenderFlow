@@ -1,45 +1,31 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
-import { ReportesCard } from "../_components/calidad-datos/reportes-card";
-
 /** F6.2 — la vista de Datos enseña cada reporte con su expediente y su comentario. */
-function montar(cuerpo: unknown, status = 200) {
-  const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(jsonResponse(cuerpo, status)));
-  vi.stubGlobal("fetch", fetchMock);
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ReportesCard />
-    </QueryClientProvider>,
-  );
-  return fetchMock;
-}
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { ReportesCard } from "../_components/calidad-datos/reportes-card";
+import { escrituras, fallo, montarOps } from "./montar-ops";
 
-const BASE = { creado_en: "2026-12-01T10:00:00+00:00", fuente: "placsp", titulo: "Soporte SAP", comentario: null };
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
+const reporte = (id: number, licitacion_id: string, cambios: object) => ({
+  id,
+  licitacion_id,
+  tipo: "importe",
+  creado_en: "2026-12-01T10:00:00+00:00",
+  fuente: "placsp",
+  titulo: "Soporte SAP",
+  comentario: null,
+  ...cambios,
 });
+
+const montar = (total: number, abiertos: number, items: object[]) =>
+  montarOps(<ReportesCard />, () => ({ total, abiertos, items }));
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("ReportesCard", () => {
   it("lleva al expediente y dice qué se reportó y con qué comentario", async () => {
-    montar({
-      total: 3,
-      abiertos: 2,
-      items: [
-        {
-          ...BASE,
-          id: 1,
-          licitacion_id: "2026/LIC/1",
-          tipo: "importe",
-          titulo: "Soporte SAP",
-          comentario: "Lleva IVA",
-        },
-        { ...BASE, id: 2, licitacion_id: "X-2", tipo: "ccaa", titulo: null, comentario: null },
-      ],
-    });
+    montar(3, 2, [
+      reporte(1, "2026/LIC/1", { comentario: "Lleva IVA" }),
+      reporte(2, "X-2", { tipo: "ccaa", titulo: null }),
+    ]);
 
     expect(await screen.findByRole("link", { name: "Soporte SAP" })).toHaveAttribute(
       "href",
@@ -56,16 +42,12 @@ describe("ReportesCard", () => {
   });
 
   it("dice en qué acabó cada uno y no reabre lo que cerró una persona", async () => {
-    const cerrado = { ...BASE, tipo: "importe", resuelto_en: "2026-12-02T10:00:00+00:00" };
-    const fetchMock = montar({
-      total: 3,
-      abiertos: 0,
-      items: [
-        { ...cerrado, id: 1, licitacion_id: "A", estado: "corregido", regla: "la_fuente_dice_otra_cosa" },
-        { ...cerrado, id: 2, licitacion_id: "B", estado: "no_contrastable", regla: "la_fuente_no_lo_publica" },
-        { ...cerrado, id: 3, licitacion_id: "C", estado: "coincide_con_la_fuente", regla: null },
-      ],
-    });
+    const resuelto_en = "2026-12-02T10:00:00+00:00";
+    const fetchMock = montar(3, 0, [
+      reporte(1, "A", { resuelto_en, estado: "corregido", regla: "la_fuente_dice_otra_cosa" }),
+      reporte(2, "B", { resuelto_en, estado: "no_contrastable", regla: "la_fuente_no_lo_publica" }),
+      reporte(3, "C", { resuelto_en, estado: "coincide_con_la_fuente", regla: null }),
+    ]);
 
     expect(await screen.findByText(/la fuente publica otro dato y ya se ha guardado/)).toBeInTheDocument();
     expect(screen.getByText(/la fuente no publica este dato/)).toBeInTheDocument();
@@ -77,22 +59,19 @@ describe("ReportesCard", () => {
     ]);
 
     fireEvent.click(screen.getByRole("button", { name: "Ya está corregido: Importe erróneo, B" }));
-    expect(fetchMock.mock.calls.some((c) => callMethod(c) === "POST")).toBe(false);
+    expect(escrituras(fetchMock)).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: /^Confirmar: ya está corregido/ }));
-    await waitFor(() => {
-      const post = fetchMock.mock.calls.find((c) => callMethod(c) === "POST");
-      expect(post && callUrl(post)).toBe("/api/v1/admin/revision/reportes/2/resolver");
-      expect(JSON.parse(String((post?.[1] as RequestInit).body))).toEqual({ aceptar: true });
-    });
+    const ruta = "/api/v1/admin/revision/reportes/2/resolver";
+    await waitFor(() => expect(escrituras(fetchMock)[0]).toEqual(["POST", ruta, { aceptar: true }]));
   });
 
   it("sin reportes lo dice", async () => {
-    montar({ total: 0, abiertos: 0, items: [] });
+    montar(0, 0, []);
     expect(await screen.findByText("Nadie ha reportado nada")).toBeInTheDocument();
   });
 
   it("con la consulta caída no afirma que no hay reportes", async () => {
-    montar({ detail: "boom" }, 500);
+    montarOps(<ReportesCard />, fallo);
     expect(await screen.findByText("No se pudieron cargar los reportes")).toBeInTheDocument();
     expect(screen.queryByText("Nadie ha reportado nada")).not.toBeInTheDocument();
   });

@@ -1,25 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { RuleFormFields } from "../_components/rule-form-fields";
+import { prefillToFormState } from "../_hooks/use-watchlist-rules";
 import type { RuleFormState } from "../_hooks/watchlist-rule-types";
-
-const FORM: RuleFormState = {
-  keyword: "",
-  cpv: "",
-  min_importe: "",
-  ccaa: "",
-  frequency: "daily",
-  tecnologia: "",
-  organo: "",
-  procedimiento: "",
-  tipo_contrato: "",
-  banda_min: "",
-  plazo_min_dias: "",
-  max_importe: "",
-  provincia: "",
-  cierre_desde: "",
-  cierre_hasta: "",
-};
 
 const CATALOGOS = {
   procedimiento: [{ codigo: "6", etiqueta: "Contrato menor", descripcion: "" }],
@@ -38,7 +21,7 @@ function pinta(valores: Partial<RuleFormState>) {
   const onChange = vi.fn();
   render(
     <RuleFormFields
-      value={{ ...FORM, ...valores }}
+      value={{ ...prefillToFormState(null), ...valores }}
       onChange={onChange}
       ccaaList={["Andalucia", "Aragon"]}
       catalogos={CATALOGOS}

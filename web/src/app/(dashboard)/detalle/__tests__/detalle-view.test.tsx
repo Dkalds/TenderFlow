@@ -1,16 +1,13 @@
 /**
  * La composición de Licitaciones: que la tabla, la ficha, la selección y la URL
- * se muevan juntas. Cada bloque tiene su propio test; aquí van de verdad la
- * tabla, la barra, el pie y las consultas, y con dobles las piezas diferidas,
- * de las que solo importa cuándo aparecen y qué hacen al cerrarse.
+ * se muevan juntas. La tabla, la barra, el pie y las consultas van de verdad; las
+ * piezas diferidas, con dobles: solo importa cuándo aparecen y qué hacen al cerrarse.
  */
-import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
-import { crearQueryClientDePrueba } from "@/test/query-client";
+import { conProveedores } from "@/test/proveedores";
 
 const h = vi.hoisted(() => ({ modo: "anclado" as "anclado" | "tarjeta", seguir: vi.fn() }));
 
@@ -58,11 +55,8 @@ vi.mock("../_components/detalle-ficha-completa", () => ({
   ),
 }));
 vi.mock("../_components/detalle-comparador", () => ({
-  DetalleComparador: ({ filas, onClose }: { filas: { id_externo: string }[]; onClose: () => void }) => (
-    <section aria-label="Comparador">
-      {filas.map((f) => f.id_externo).join(",")}
-      <button onClick={onClose}>cerrar comparador</button>
-    </section>
+  DetalleComparador: ({ filas }: { filas: { id_externo: string }[] }) => (
+    <section aria-label="Comparador">{filas.map((f) => f.id_externo).join(",")}</section>
   ),
 }));
 
@@ -70,58 +64,53 @@ import { DetalleView } from "../_components/detalle-view";
 import { row } from "./detalle-fixtures";
 
 /** API doblada: dos páginas por cursor; con `ccaa=Ceuta` no hay nada. */
-function stubApi() {
-  const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(callUrl([input, init]), "http://x");
-    if (url.pathname.endsWith("/analytics/scoring")) return jsonResponse({ opportunities: [] });
-    if (url.pathname.endsWith("/licitaciones/cursor")) {
-      if (url.searchParams.get("ccaa") === "Ceuta") return jsonResponse({ items: [], has_more: false, total: 0 });
-      const p = url.searchParams.get("cursor") ? 2 : 1;
-      return jsonResponse({
-        items: ["a", "b"].map((x) => row({ id_externo: `${p}${x}`, titulo: `Licitación ${p}${x}` })),
-        has_more: p === 1,
-        next_cursor: p === 1 ? "c1" : null,
-        ...(p === 1 ? { total: 40 } : {}),
-      });
-    }
-    const id = /\/licitaciones\/([^/]+)$/.exec(url.pathname)?.[1];
-    if (id) return jsonResponse(row({ id_externo: id, titulo: `Ficha de ${id}` }));
-    return jsonResponse([]);
-  });
-  vi.stubGlobal("fetch", fn);
-  return fn;
-}
+const api = vi.fn(async (...call: Parameters<typeof fetch>) => {
+  const url = new URL(callUrl(call), "http://x");
+  if (url.pathname.endsWith("/analytics/scoring")) return jsonResponse({ opportunities: [] });
+  if (url.pathname.endsWith("/licitaciones/cursor")) {
+    if (url.searchParams.get("ccaa") === "Ceuta") return jsonResponse({ items: [], has_more: false, total: 0 });
+    const p = url.searchParams.get("cursor") ? 2 : 1;
+    return jsonResponse({
+      items: ["a", "b"].map((x) => row({ id_externo: `${p}${x}`, titulo: `Licitación ${p}${x}` })),
+      has_more: p === 1,
+      next_cursor: p === 1 ? "c1" : null,
+      ...(p === 1 ? { total: 40 } : {}),
+    });
+  }
+  const id = /\/licitaciones\/([^/]+)$/.exec(url.pathname)?.[1];
+  return jsonResponse(id ? row({ id_externo: id, titulo: `Ficha de ${id}` }) : []);
+});
 
+/** Pinta la vista; devuelve la lectura de los parámetros de la URL tras el último cambio. */
 function pintar(searchParams = "") {
   const onUrlUpdate = vi.fn();
   const Nuqs = withNuqsTestingAdapter({ searchParams, onUrlUpdate, hasMemory: true });
   render(
     <Nuqs>
-      <QueryClientProvider client={crearQueryClientDePrueba()}>
-        <TooltipProvider>
-          <DetalleView />
-        </TooltipProvider>
-      </QueryClientProvider>
+      <DetalleView />
     </Nuqs>,
+    { wrapper: conProveedores() },
   );
-  /** Parámetros de la URL tras el último cambio. */
-  return { url: () => (onUrlUpdate.mock.calls.at(-1)?.[0].searchParams ?? new URLSearchParams()) as URLSearchParams };
+  return () => (onUrlUpdate.mock.calls.at(-1)?.[0].searchParams ?? new URLSearchParams()) as URLSearchParams;
 }
 
-const seleccionar = async (...ids: string[]) => {
-  for (const id of ids) fireEvent.click(await screen.findByRole("checkbox", { name: `Seleccionar Licitación ${id}` }));
+const pulsar = async (name: string | RegExp) => fireEvent.click(await screen.findByRole("button", { name }));
+const casilla = (id: string) => screen.findByRole("checkbox", { name: `Seleccionar Licitación ${id}` });
+const seleccionarLasDos = async () => {
+  for (const id of ["1a", "1b"]) fireEvent.click(await casilla(id));
 };
 
 beforeEach(() => {
   h.modo = "anclado";
   h.seguir.mockClear();
+  api.mockClear();
   localStorage.clear();
+  vi.stubGlobal("fetch", api);
 });
 afterEach(() => vi.unstubAllGlobals());
 
 describe("DetalleView — tabla y paginación", () => {
   it("pasa a la página siguiente con el cursor de esta y el pie conserva el total", async () => {
-    const fetch = stubApi();
     pintar();
     expect(await screen.findByText("Licitación 1a")).toBeInTheDocument();
     expect(screen.getByText("Mostrando 1–25 de 40")).toBeInTheDocument();
@@ -133,16 +122,15 @@ describe("DetalleView — tabla y paginación", () => {
     expect(await screen.findByText("Licitación 2a")).toBeInTheDocument();
     expect(screen.getByText("Mostrando 26–40 de 40")).toBeInTheDocument();
     expect(paginas.getByRole("button", { name: "Página siguiente" })).toBeDisabled();
-    expect(fetch.mock.calls.some((c) => callUrl(c).includes("cursor=c1"))).toBe(true);
+    expect(api.mock.calls.some((c) => callUrl(c).includes("cursor=c1"))).toBe(true);
 
     fireEvent.click(paginas.getByRole("button", { name: "Primera página" }));
     expect(await screen.findByText("Licitación 1a")).toBeInTheDocument();
   });
 
   it("sin resultados, limpiar quita el ámbito y también el recorte por cierre", async () => {
-    stubApi();
-    const { url } = pintar("?ccaa=Ceuta&cierre_desde=2026-03-01&cierre_hasta=2026-03-07");
-    fireEvent.click(await screen.findByRole("button", { name: "Limpiar ámbito y recorte" }));
+    const url = pintar("?ccaa=Ceuta&cierre_desde=2026-03-01&cierre_hasta=2026-03-07");
+    await pulsar("Limpiar ámbito y recorte");
 
     expect(await screen.findByText("Licitación 1a")).toBeInTheDocument();
     for (const clave of ["ccaa", "cierre_desde", "cierre_hasta"]) expect(url().has(clave)).toBe(false);
@@ -151,38 +139,35 @@ describe("DetalleView — tabla y paginación", () => {
 
 describe("DetalleView — ficha", () => {
   it("abrir una fila la deja en la URL y cerrarla la quita", async () => {
-    stubApi();
-    const { url } = pintar();
+    const url = pintar();
     fireEvent.click(await screen.findByText("Licitación 1b"));
 
     expect(await screen.findByRole("complementary", { name: "Inspector" })).toHaveTextContent("Ficha de 1b");
     expect(url().get("lic")).toBe("1b");
 
-    fireEvent.click(screen.getByRole("button", { name: "cerrar inspector" }));
+    await pulsar("cerrar inspector");
     await waitFor(() => expect(url().has("lic")).toBe(false));
     await waitFor(() => expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull());
   });
 
   it("la ficha completa sustituye a la tabla, y volver regresa al inspector", async () => {
-    stubApi();
-    const { url } = pintar("?lic=1a");
-    fireEvent.click(await screen.findByRole("button", { name: "expandir" }));
+    const url = pintar("?lic=1a");
+    await pulsar("expandir");
 
     expect(await screen.findByRole("article", { name: "Ficha completa" })).toBeInTheDocument();
     expect(screen.queryByRole("table")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "volver" }));
+    await pulsar("volver");
     expect(await screen.findByRole("complementary", { name: "Inspector" })).toBeInTheDocument();
     expect(url().get("lic")).toBe("1a");
   });
 
   it("en móvil la ficha es la completa, y volver lleva a la tabla", async () => {
     h.modo = "tarjeta";
-    stubApi();
-    const { url } = pintar("?lic=1a");
+    const url = pintar("?lic=1a");
     expect(await screen.findByRole("article", { name: "Ficha completa" })).toHaveTextContent("1a");
 
-    fireEvent.click(screen.getByRole("button", { name: "volver" }));
+    await pulsar("volver");
     expect(await screen.findByText("Licitación 1a")).toBeInTheDocument();
     await waitFor(() => expect(url().has("lic")).toBe(false));
   });
@@ -190,24 +175,22 @@ describe("DetalleView — ficha", () => {
 
 describe("DetalleView — selección", () => {
   it("compara las marcadas, y limpiar cierra también el comparador", async () => {
-    stubApi();
     pintar();
-    await seleccionar("1a", "1b");
-    fireEvent.click(await screen.findByRole("button", { name: "Comparar (2)" }));
+    await seleccionarLasDos();
+    await pulsar("Comparar (2)");
     expect(await screen.findByRole("region", { name: "Comparador" })).toHaveTextContent("1a,1b");
 
     fireEvent.click(screen.getAllByRole("button", { name: "Limpiar selección" })[0]);
     await waitFor(() => expect(screen.queryByRole("region", { name: "Comparador" })).toBeNull());
-    expect(screen.getByRole("checkbox", { name: "Seleccionar Licitación 1a" })).not.toBeChecked();
+    expect(await casilla("1a")).not.toBeChecked();
   });
 
   it("seguir en bloque sigue cada una y suelta la selección", async () => {
-    stubApi();
     pintar();
-    await seleccionar("1a", "1b");
-    fireEvent.click(await screen.findByRole("button", { name: /^Seguir/ }));
+    await seleccionarLasDos();
+    await pulsar(/^Seguir/);
 
     expect(h.seguir.mock.calls).toEqual([["1a"], ["1b"]]);
-    expect(screen.getByRole("checkbox", { name: "Seleccionar Licitación 1b" })).not.toBeChecked();
+    expect(await casilla("1b")).not.toBeChecked();
   });
 });

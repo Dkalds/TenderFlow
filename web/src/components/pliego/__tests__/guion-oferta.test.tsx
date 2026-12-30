@@ -1,10 +1,7 @@
 /**
- * F2.6 — guion de la oferta técnica.
- *
- * Se fija: no se genera al montar (cuesta presupuesto de LLM), un punto sin
- * cita se ve marcado y no escondido, cada cita abre su página, el 429 dice
- * que el presupuesto se agotó, y el Markdown cita documento y página —no el
- * texto citado—, igual que el export del backend.
+ * F2.6 — guion de la oferta técnica: no se genera al montar (cuesta presupuesto
+ * de LLM), un punto sin cita se ve marcado y el Markdown cita documento y
+ * página, no el texto citado, igual que el export del backend.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen } from "@testing-library/react";
@@ -21,73 +18,94 @@ vi.mock("@/lib/export", async (importOriginal) => ({
 
 import { registrarEvento } from "@/lib/analytics";
 import { descargarBlob } from "@/lib/export";
+import { toast } from "@/lib/toast";
 import { callMethod, callUrl } from "@/hooks/__tests__/fetch-call";
 import { GuionOfertaPanel } from "@/components/pliego/guion-oferta";
 import { guionAMarkdown, type GuionOferta } from "@/hooks/use-guion-oferta";
 import { useOrganizationStore } from "@/lib/organization-store";
 import { fetchPorRuta, renderConQuery } from "./pliego-render";
 
+const CRITERIO: NonNullable<GuionOferta["criterios"]>[number] = {
+  criterio: "Metodología",
+  peso_pct: 30,
+  puntos: [
+    {
+      texto: "Plan de migración por fases.",
+      sin_base: false,
+      evidencia: [{ documento_id: 7, page_number: 4, quote: "migración", ocr: false }],
+    },
+    { texto: "Oficina de proyecto con PMO propia.", sin_base: true, evidencia: [] },
+  ],
+};
 const GUION: GuionOferta = {
   licitacion_id: "LIC-1",
   firma: "abc",
   sin_guion: null,
   citas_organizacion_fallidas: false,
-  criterios: [
-    {
-      criterio: "Metodología",
-      peso_pct: 30,
-      puntos: [
-        {
-          texto: "Plan de migración por fases.",
-          sin_base: false,
-          evidencia: [{ documento_id: 7, page_number: 4, quote: "migración", ocr: false }],
-        },
-        { texto: "Oficina de proyecto con PMO propia.", sin_base: true, evidencia: [] },
-      ],
-    },
-  ],
+  criterios: [CRITERIO],
+};
+const PROPIA = {
+  attachment_id: 11,
+  filename: "Memoria técnica.pdf",
+  page_number: 12,
+  cita: "La migración se organiza en tres oleadas de carga.",
+  pursuit_id: 42,
+  licitacion_id: "EXP-9",
+  licitacion_titulo: "Migración del ERP provincial",
 };
 
-const DOCUMENTOS = {
-  id_externo: "LIC-1",
-  items: [{ id: 7, tipo: "legal", uri: "u", status: "extracted", filename: "PPT.pdf" }],
-};
+/** Monta el panel con las rutas del caso delante de las de siempre. */
+function montar(...rutas: Parameters<typeof fetchPorRuta>) {
+  const fetch = fetchPorRuta(
+    ...rutas,
+    [/\/guion(\?|$)/, GUION],
+    [
+      /documentos$/,
+      {
+        id_externo: "LIC-1",
+        items: [{ id: 7, tipo: "legal", uri: "u", status: "extracted", filename: "PPT.pdf" }],
+      },
+    ],
+  );
+  renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
+  return { peticiones: (ruta: RegExp) => fetch.mock.calls.filter((c) => ruta.test(callUrl(c))) };
+}
 
-beforeEach(() => vi.clearAllMocks());
-afterEach(() => vi.unstubAllGlobals());
+/** Lo mismo, con el guion ya pedido. */
+function generar(...rutas: Parameters<typeof fetchPorRuta>) {
+  const montado = montar(...rutas);
+  fireEvent.click(screen.getByRole("button", { name: "Generar guion" }));
+  return montado;
+}
+
+const descargar = async (boton: string) => fireEvent.click(await screen.findByRole("button", { name: boton }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  useOrganizationStore.setState({ activeOrganizationId: null });
+});
 
 describe("GuionOfertaPanel", () => {
   it("no genera nada hasta que se pide", () => {
-    const fetch = fetchPorRuta([/documentos$/, DOCUMENTOS]);
-    renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
-
+    const { peticiones } = montar();
     expect(screen.getByRole("button", { name: "Generar guion" })).toBeInTheDocument();
-    expect(fetch.mock.calls.some((c) => callUrl(c).includes("/guion"))).toBe(false);
+    expect(peticiones(/\/guion/)).toHaveLength(0);
   });
 
   it("genera con POST, marca los puntos sin base y cuenta el uso por tramos", async () => {
-    const fetch = fetchPorRuta([/\/guion$/, GUION], [/documentos$/, DOCUMENTOS]);
-    renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Generar guion" }));
+    const { peticiones } = generar();
 
     expect(await screen.findByText("Plan de migración por fases.")).toBeInTheDocument();
-    const llamada = fetch.mock.calls.find((c) => callUrl(c).endsWith("/guion"))!;
-    expect(callMethod(llamada)).toBe("POST");
+    expect(callMethod(peticiones(/\/guion$/)[0])).toBe("POST");
     expect(screen.getByText("Sin base en el pliego")).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "PPT.pdf · p. 4" })).toBeInTheDocument();
     expect(registrarEvento).toHaveBeenCalledWith("guion_generado", { criterios: "1-3" });
   });
 
   it("una cita del guion abre la página del pliego", async () => {
-    fetchPorRuta(
-      [/\/guion$/, GUION],
-      [/documentos$/, DOCUMENTOS],
-      [/paginas\/4/, { documento_id: 7, page_number: 4, texto: "Texto de la página cuatro.", total_paginas: 9 }],
-    );
-    renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
-    fireEvent.click(screen.getByRole("button", { name: "Generar guion" }));
-
+    generar([/paginas\/4/, { documento_id: 7, page_number: 4, texto: "Texto de la página cuatro.", total_paginas: 9 }]);
     fireEvent.click(await screen.findByRole("button", { name: "PPT.pdf · p. 4" }));
 
     expect(await screen.findByText("Texto de la página cuatro.")).toBeInTheDocument();
@@ -97,24 +115,11 @@ describe("GuionOfertaPanel", () => {
   });
 
   it("enseña bajo cada criterio lo que la organización ya escribió, rotulado y aparte de los puntos", async () => {
-    const propia = {
-      attachment_id: 11,
-      filename: "Memoria técnica.pdf",
-      page_number: 12,
-      cita: "La migración se organiza en tres oleadas de carga.",
-      pursuit_id: 42,
-      licitacion_id: "EXP-9",
-      licitacion_titulo: "Migración del ERP provincial",
-    };
-    const conCitas = { ...GUION, criterios: [{ ...GUION.criterios![0], citas_organizacion: [propia] }] };
-    fetchPorRuta([/\/guion$/, conCitas], [/documentos$/, DOCUMENTOS]);
-    renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Generar guion" }));
+    generar([/\/guion$/, { ...GUION, criterios: [{ ...CRITERIO, citas_organizacion: [PROPIA] }] }]);
 
     expect(await screen.findByText("De documentos de tu organización (1)")).toBeInTheDocument();
     expect(screen.getByText("Memoria técnica.pdf, p. 12")).toBeInTheDocument();
-    expect(screen.getByText("La migración se organiza en tres oleadas de carga.")).toBeInTheDocument();
+    expect(screen.getByText(PROPIA.cita)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Oportunidad: Migración del ERP provincial" })).toHaveAttribute(
       "href",
       "/oportunidades/42",
@@ -122,75 +127,53 @@ describe("GuionOfertaPanel", () => {
   });
 
   it("si no se pudieron consultar los documentos propios, lo dice en vez de callar", async () => {
-    fetchPorRuta([/\/guion$/, { ...GUION, citas_organizacion_fallidas: true }], [/documentos$/, DOCUMENTOS]);
-    renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Generar guion" }));
+    generar([/\/guion$/, { ...GUION, citas_organizacion_fallidas: true }]);
 
     expect(await screen.findByText(/No se pudieron consultar los documentos de tu organización/)).toBeInTheDocument();
     expect(screen.queryByText(/De documentos de tu organización/)).not.toBeInTheDocument();
   });
 
   it("un pliego sin criterios dice por qué y no cuenta como uso", async () => {
-    fetchPorRuta(
-      [/\/guion$/, { licitacion_id: "LIC-1", criterios: [], sin_guion: "El pliego no publica criterios." }],
-      [/documentos$/, DOCUMENTOS],
-    );
-    renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
-    fireEvent.click(screen.getByRole("button", { name: "Generar guion" }));
+    generar([/\/guion$/, { licitacion_id: "LIC-1", criterios: [], sin_guion: "El pliego no publica criterios." }]);
 
     expect(await screen.findByText("El pliego no publica criterios.")).toBeInTheDocument();
     expect(registrarEvento).not.toHaveBeenCalled();
   });
 
   it("el 429 dice que el presupuesto de IA se agotó", async () => {
-    fetchPorRuta([/\/guion$/, { detail: "Tope mensual alcanzado" }, 429], [/documentos$/, DOCUMENTOS]);
-    renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
-    fireEvent.click(screen.getByRole("button", { name: "Generar guion" }));
+    generar([/\/guion$/, { detail: "Tope mensual alcanzado" }, 429]);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Presupuesto de IA agotado: Tope mensual alcanzado");
   });
 });
 
-describe("GuionOfertaPanel · PDF", () => {
-  it("descarga el PDF del guion ya generado, con GET y sin volver a generar", async () => {
-    const descargar = vi.mocked(descargarBlob);
-    const fetch = fetchPorRuta([/guion\.pdf$/, { ok: true }], [/\/guion$/, GUION], [/documentos$/, DOCUMENTOS]);
-    renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
-    fireEvent.click(screen.getByRole("button", { name: "Generar guion" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Descargar PDF" }));
+describe("GuionOfertaPanel · descargas", () => {
+  // La plantilla de la memoria en Word es CU-39.
+  it.each([
+    ["Descargar PDF", /\/guion\.pdf$/, "guion-oferta-LIC-1.pdf"],
+    ["Plantilla en Word", /memoria\.docx$/, "memoria-tecnica-LIC-1.docx"],
+  ])("«%s» baja con GET desde el guion ya generado, sin volver a generar", async (boton, ruta, fichero) => {
+    const { peticiones } = generar([ruta, { ok: true }]);
+    await descargar(boton);
 
-    await vi.waitFor(() => expect(descargar).toHaveBeenCalled());
-    const pdf = fetch.mock.calls.find((c) => callUrl(c).endsWith("/guion.pdf"))!;
-    expect(callMethod(pdf)).toBe("GET");
-    expect(fetch.mock.calls.filter((c) => callUrl(c).endsWith("/guion"))).toHaveLength(1);
-    expect(descargar).toHaveBeenCalledWith("guion-oferta-LIC-1.pdf", expect.anything(), "guion");
+    await vi.waitFor(() => expect(descargarBlob).toHaveBeenCalledWith(fichero, expect.anything(), "guion"));
+    expect(callMethod(peticiones(ruta)[0])).toBe("GET");
+    expect(peticiones(/\/guion$/)).toHaveLength(1);
   });
 
-  it("la plantilla de la memoria baja en Word desde el mismo guion (CU-39)", async () => {
-    const descargar = vi.mocked(descargarBlob);
-    const fetch = fetchPorRuta([/memoria\.docx$/, { ok: true }], [/\/guion$/, GUION], [/documentos$/, DOCUMENTOS]);
-    renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
-    fireEvent.click(screen.getByRole("button", { name: "Generar guion" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Plantilla en Word" }));
+  it("pide el PDF con la misma organización que el guion", async () => {
+    useOrganizationStore.setState({ activeOrganizationId: 9 });
+    const { peticiones } = generar([/guion\.pdf/, { ok: true }]);
+    await descargar("Descargar PDF");
 
-    await vi.waitFor(() =>
-      expect(descargar).toHaveBeenCalledWith("memoria-tecnica-LIC-1.docx", expect.anything(), "guion"),
-    );
-    expect(fetch.mock.calls.filter((c) => callUrl(c).endsWith("/guion"))).toHaveLength(1);
+    await vi.waitFor(() => expect(peticiones(/guion\.pdf\?organization_id=9$/)).toHaveLength(1));
+    expect(peticiones(/\/guion\?organization_id=9$/)).toHaveLength(1);
   });
 
   it("un 404 explica que hay que volver a generarlo", async () => {
-    const { toast } = await import("@/lib/toast");
     const aviso = vi.spyOn(toast, "error").mockImplementation(() => "id");
-    fetchPorRuta(
-      [/guion\.pdf$/, { detail: "No hay guion generado" }, 404],
-      [/\/guion$/, GUION],
-      [/documentos$/, DOCUMENTOS],
-    );
-    renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
-    fireEvent.click(screen.getByRole("button", { name: "Generar guion" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Descargar PDF" }));
+    generar([/guion\.pdf$/, { detail: "No hay guion generado" }, 404]);
+    await descargar("Descargar PDF");
 
     await vi.waitFor(() => expect(aviso).toHaveBeenCalled());
     expect(aviso.mock.calls[0][1]?.description).toMatch(/Vuelve a generarlo/);
@@ -215,54 +198,11 @@ describe("guionAMarkdown", () => {
   });
 
   it("lleva las citas de documentos propios con su extracto, fichero y página", () => {
-    const [criterio] = GUION.criterios!;
-    const conPropias: GuionOferta = {
-      ...GUION,
-      criterios: [
-        {
-          ...criterio,
-          citas_organizacion: [
-            {
-              attachment_id: 11,
-              filename: "Propuesta.pdf",
-              page_number: 3,
-              cita: "Migramos el ERP en nueve meses.",
-              pursuit_id: 42,
-              licitacion_id: "EXP-1",
-            },
-            {
-              attachment_id: 12,
-              filename: "Notas.txt",
-              page_number: null,
-              cita: "Equipo de seis personas.",
-              pursuit_id: 42,
-              licitacion_id: "EXP-1",
-            },
-          ],
-        },
-      ],
-    };
-    const md = guionAMarkdown(conPropias, () => "PPT.pdf");
+    const sinPagina = { ...PROPIA, filename: "Notas.txt", page_number: null, cita: "Seis personas." };
+    const citas_organizacion = [PROPIA, sinPagina];
+    const md = guionAMarkdown({ ...GUION, criterios: [{ ...CRITERIO, citas_organizacion }] }, () => "PPT.pdf");
     expect(md).toContain("### De tus documentos");
-    expect(md).toContain("- «Migramos el ERP en nueve meses.» _(Propuesta.pdf p. 3)_");
-    expect(md).toContain("- «Equipo de seis personas.» _(Notas.txt)_");
-  });
-});
-
-describe("GuionOfertaPanel · PDF de la organización activa", () => {
-  it("pide el PDF con la misma organización que el guion", async () => {
-    useOrganizationStore.setState({ activeOrganizationId: 9 });
-    try {
-      const fetch = fetchPorRuta([/guion\.pdf/, { ok: true }], [/\/guion\?/, GUION], [/documentos$/, DOCUMENTOS]);
-      renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
-      fireEvent.click(screen.getByRole("button", { name: "Generar guion" }));
-      fireEvent.click(await screen.findByRole("button", { name: "Descargar PDF" }));
-
-      await vi.waitFor(() => expect(fetch.mock.calls.some((c) => callUrl(c).includes("/guion.pdf"))).toBe(true));
-      const pdf = fetch.mock.calls.find((c) => callUrl(c).includes("/guion.pdf"))!;
-      expect(callUrl(pdf)).toMatch(/guion\.pdf\?organization_id=9$/);
-    } finally {
-      useOrganizationStore.setState({ activeOrganizationId: null });
-    }
+    expect(md).toContain(`- «${PROPIA.cita}» _(Memoria técnica.pdf p. 12)_`);
+    expect(md).toContain("- «Seis personas.» _(Notas.txt)_");
   });
 });

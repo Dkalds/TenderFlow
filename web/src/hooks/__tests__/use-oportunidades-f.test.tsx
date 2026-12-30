@@ -1,46 +1,22 @@
 /**
- * Hooks de F1.6 (etiquetas), F2.3 (kit), F4.3 (cartera) y F4.6 (plantilla de
- * tareas): qué pide cada uno, con qué organización, y qué hace con la caché.
+ * Etiquetas, kit de presentación, tareas, cartera, plantilla y ficha del
+ * expediente: qué pide cada hook, con qué organización, y qué hace con la caché.
  */
-import * as React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook, waitFor } from "@testing-library/react";
-import { useOrganizationStore } from "@/hooks/use-organization";
+import { act, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useCambiarEtiqueta, useEtiquetasDe } from "@/hooks/use-etiquetas";
+import { useLicitacion, useMarco } from "@/hooks/use-licitacion";
 import { resumenKit, useAsignarKitItem, usePursuitKit } from "@/hooks/use-pursuit-kit";
+import { useActualizarTarea, useCrearTarea } from "@/hooks/use-pursuit-tasks";
 import { useTenderFactSheetExtraction } from "@/hooks/use-tender-fact-sheet";
 import { useCartera } from "@/hooks/use-cartera";
 import { filasATareas, tareasAFilas } from "@/hooks/use-plantilla-tareas";
-import { licitacionKeys, pursuitKeys, simuladorKeys } from "@/lib/query-keys";
+import { licitacionKeys, organizationKeys, pursuitKeys, simuladorKeys } from "@/lib/query-keys";
 import { registrarEvento } from "@/lib/analytics";
-import { callMethod, callUrl, jsonResponse } from "./fetch-call";
+import { crearQueryClientDePrueba } from "@/test/query-client";
+import { cuerpos, elegirOrganizacion, invalidadasPor, lanzar, limpiar, montar, org, pedidas, servir } from "./entorno";
 
-vi.mock("@/lib/analytics", () => ({
-  registrarEvento: vi.fn(),
-  tramoDeItems: vi.fn(() => "1-5"),
-}));
-
-const ORG = { id: 7, name: "Equipo", is_personal: false, role: "owner", created_at: "2026-09-18" };
-
-function stub(respuesta: (url: string, method: string) => unknown) {
-  const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
-    const url = callUrl(call);
-    return Promise.resolve(
-      jsonResponse(url.startsWith("/api/v1/organizations") ? [ORG] : respuesta(url, callMethod(call))),
-    );
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
-}
-
-function clienteYWrapper() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  );
-  return { client, wrapper };
-}
+vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn(), tramoDeItems: vi.fn(() => "1-5") }));
 
 const KIT = {
   licitacion_id: "L1",
@@ -52,48 +28,33 @@ const KIT = {
   ],
 };
 
-afterEach(() => {
-  useOrganizationStore.setState({ activeOrganizationId: null });
-  vi.unstubAllGlobals();
-  vi.mocked(registrarEvento).mockClear();
-});
+beforeEach(() => elegirOrganizacion(7));
+afterEach(limpiar);
 
-describe("etiquetas (F1.6)", () => {
+describe("etiquetas", () => {
   it("pide las etiquetas de toda la lista en una sola petición y con la organización", async () => {
-    useOrganizationStore.setState({ activeOrganizationId: 7 });
-    const fetchMock = stub(() => ({ por_objeto: { "3": [{ id: 1, nombre: "Q4", color: "#64748b" }] } }));
-    const { wrapper } = clienteYWrapper();
+    const fetchMock = servir(() => ({ por_objeto: { "3": [{ id: 1, nombre: "Q4", color: "#64748b" }] } }), [org(7)]);
 
-    const { result } = renderHook(() => useEtiquetasDe("oportunidad", ["3", "4", "3"]), { wrapper });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const { result } = montar(() => useEtiquetasDe("oportunidad", ["3", "4", "3"]));
+    await waitFor(() => expect(result.current.data?.["3"]?.[0].nombre).toBe("Q4"));
 
-    expect(result.current.data?.["3"]?.[0].nombre).toBe("Q4");
-    const llamadas = fetchMock.mock.calls.filter((c) => callUrl(c).includes("/etiquetas/por-objeto"));
-    expect(llamadas).toHaveLength(1);
-    expect(callUrl(llamadas[0])).toContain("organization_id=7");
-    expect(JSON.parse(String((llamadas[0][1] as RequestInit).body))).toEqual({
-      objeto_tipo: "oportunidad",
-      objeto_ids: ["3", "4"],
-    });
+    expect(pedidas(fetchMock, "/etiquetas")).toEqual(["POST /api/v1/etiquetas/por-objeto?organization_id=7"]);
+    expect(cuerpos(fetchMock, "POST")).toEqual([{ objeto_tipo: "oportunidad", objeto_ids: ["3", "4"] }]);
   });
 
   it("con más de 200 objetos parte la petición y junta las respuestas: ninguno se queda sin etiquetas", async () => {
-    useOrganizationStore.setState({ activeOrganizationId: 7 });
     const lotes: string[][] = [];
-    const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
-      if (callUrl(call).startsWith("/api/v1/organizations")) return Promise.resolve(jsonResponse([ORG]));
-      const { objeto_ids } = JSON.parse(String((call[1] as RequestInit).body)) as { objeto_ids: string[] };
-      lotes.push(objeto_ids);
-      const por_objeto = Object.fromEntries(
-        objeto_ids.map((id) => [id, [{ id: 1, nombre: `E-${id}`, color: "#000" }]]),
-      );
-      return Promise.resolve(jsonResponse({ por_objeto }));
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const { wrapper } = clienteYWrapper();
+    servir(
+      (_url, _metodo, init) => {
+        const { objeto_ids } = JSON.parse(String(init?.body)) as { objeto_ids: string[] };
+        lotes.push(objeto_ids);
+        return { por_objeto: Object.fromEntries(objeto_ids.map((id) => [id, [{ id: 1, nombre: `E-${id}` }]])) };
+      },
+      [org(7)],
+    );
     const ids = Array.from({ length: 450 }, (_, i) => `L${i}`);
 
-    const { result } = renderHook(() => useEtiquetasDe("favorito", ids), { wrapper });
+    const { result } = montar(() => useEtiquetasDe("favorito", ids));
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     // El servidor rechaza más de 200 por petición.
@@ -103,120 +64,147 @@ describe("etiquetas (F1.6)", () => {
   });
 
   it("sin objetos no pide nada", async () => {
-    const fetchMock = stub(() => ({}));
-    const { wrapper } = clienteYWrapper();
-    renderHook(() => useEtiquetasDe("favorito", []), { wrapper });
+    const fetchMock = servir(() => ({}), [org(7)]);
+    montar(() => useEtiquetasDe("favorito", []));
     await new Promise((r) => setTimeout(r, 20));
-    expect(fetchMock.mock.calls.some((c) => callUrl(c).includes("/etiquetas"))).toBe(false);
+    expect(pedidas(fetchMock, "/etiquetas")).toEqual([]);
   });
 
   it("aplicar va a /aplicar y mide sólo el tipo de objeto; quitar va a /quitar y no mide", async () => {
-    useOrganizationStore.setState({ activeOrganizationId: 7 });
-    const fetchMock = stub(() => ({ cambiado: true }));
-    const { wrapper } = clienteYWrapper();
-    const { result } = renderHook(() => useCambiarEtiqueta(), { wrapper });
+    const fetchMock = servir(() => ({ cambiado: true }), [org(7)]);
+    const { result } = montar(() => useCambiarEtiqueta());
 
     await result.current.mutateAsync({ etiquetaId: 1, objetoTipo: "cuenta", objetoId: "9", aplicar: true });
     await result.current.mutateAsync({ etiquetaId: 1, objetoTipo: "cuenta", objetoId: "9", aplicar: false });
 
-    const urls = fetchMock.mock.calls.map((c) => callUrl(c));
-    expect(urls.some((u) => u.startsWith("/api/v1/etiquetas/aplicar"))).toBe(true);
-    expect(urls.some((u) => u.startsWith("/api/v1/etiquetas/quitar"))).toBe(true);
-    expect(registrarEvento).toHaveBeenCalledTimes(1);
-    expect(registrarEvento).toHaveBeenCalledWith("etiqueta_aplicada", { objeto: "cuenta" });
+    expect(pedidas(fetchMock, "/etiquetas").map((p) => p.split("?")[0])).toEqual([
+      "POST /api/v1/etiquetas/aplicar",
+      "POST /api/v1/etiquetas/quitar",
+    ]);
+    expect(vi.mocked(registrarEvento).mock.calls).toEqual([["etiqueta_aplicada", { objeto: "cuenta" }]]);
   });
 });
 
-describe("kit de presentación (F2.3)", () => {
+describe("kit de presentación y tareas", () => {
   it("carga el kit de la oportunidad con la organización activa", async () => {
-    useOrganizationStore.setState({ activeOrganizationId: 7 });
-    const fetchMock = stub(() => KIT);
-    const { wrapper } = clienteYWrapper();
+    const fetchMock = servir(() => KIT, [org(7)]);
 
-    const { result } = renderHook(() => usePursuitKit(3), { wrapper });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const { result } = montar(() => usePursuitKit(3));
+    expect(resumenKit(result.current.data)).toEqual({ listos: 0, total: 0 });
+    await waitFor(() => expect(resumenKit(result.current.data)).toEqual({ listos: 1, total: 2 }));
 
-    expect(resumenKit(result.current.data)).toEqual({ listos: 1, total: 2 });
-    expect(fetchMock.mock.calls.some((c) => callUrl(c) === "/api/v1/pursuits/3/kit?organization_id=7")).toBe(true);
+    expect(pedidas(fetchMock, "/kit")).toEqual(["GET /api/v1/pursuits/3/kit?organization_id=7"]);
   });
 
-  it("asignar siembra la caché con el kit devuelto e invalida la agenda", async () => {
-    useOrganizationStore.setState({ activeOrganizationId: 7 });
-    const asignado = {
-      ...KIT,
-      items: [{ ...KIT.items[1], tarea_id: 50, responsable_user_id: 42, responsable_name: "Ana" }],
-    };
-    const fetchMock = stub(() => asignado);
-    const { client, wrapper } = clienteYWrapper();
-    client.setQueryData([...pursuitKeys.agenda, {}, 7], { items: [] });
+  it("asignar un documento siembra el kit devuelto e invalida lo que lee la tarea que crea, y nada más", async () => {
+    const asignado = { ...KIT, items: [{ ...KIT.items[1], tarea_id: 50, responsable_user_id: 42 }] };
+    const fetchMock = servir(() => asignado, [org(7)]);
+    const { client, result } = montar(() => useAsignarKitItem(3));
+    const afectadas = [
+      [...pursuitKeys.tasks(3), 7],
+      [...pursuitKeys.detail("3"), 7],
+      [...pursuitKeys.agenda, { soloMios: false, tecnologia: null, ccaa: null }, 7],
+      [...pursuitKeys.list({}), 7],
+      [...pursuitKeys.list({ status: "preparing" }), 7],
+      pursuitKeys.direccionCarga(7),
+      pursuitKeys.actividad(7, null),
+    ];
+    const ajenas = [[...pursuitKeys.tasks(99), 7], pursuitKeys.adjuntosPolitica];
+    const asignar = lanzar(result.current, { clave: "1:garantia", responsable_user_id: 42 });
 
-    const { result } = renderHook(() => useAsignarKitItem(3), { wrapper });
-    await waitFor(() => expect(useOrganizationStore.getState().activeOrganizationId).toBe(7));
-    await result.current.mutateAsync({ clave: "1:garantia", responsable_user_id: 42 });
-
-    const post = fetchMock.mock.calls.find((c) => callUrl(c).includes("/kit/responsable"));
-    expect(post && callMethod(post)).toBe("POST");
+    expect(await invalidadasPor(client, [...afectadas, ...ajenas], asignar)).toEqual(afectadas);
+    expect(pedidas(fetchMock, "/kit")).toEqual(["POST /api/v1/pursuits/3/kit/responsable?organization_id=7"]);
     expect(client.getQueryData(pursuitKeys.kit(3, 7))).toEqual(asignado);
-    expect(client.getQueryState([...pursuitKeys.agenda, {}, 7])?.isInvalidated).toBe(true);
   });
 
-  it("resumenKit sin kit es cero de cero", () => {
-    expect(resumenKit(undefined)).toEqual({ listos: 0, total: 0 });
+  it.each([
+    ["crear", () => lanzar(useCrearTarea(), { pursuitId: 3, titulo: "Revisar pliego" })],
+    ["actualizar", () => lanzar(useActualizarTarea(), { pursuitId: 3, taskId: 99, estado: "hecha" as const })],
+  ])("%s una tarea invalida lo que la lee, sin tocar organizaciones ni política", async (_accion, hook) => {
+    servir(() => ({ id: 99, pursuit_id: 3, titulo: "Revisar pliego", estado: "hecha" }), [org(7)]);
+    const client = crearQueryClientDePrueba();
+    client.setQueryData(organizationKeys.all, [org(7)]);
+    const { result } = montar(hook, { client });
+    const afectadas = [
+      [...pursuitKeys.tasks(3), 7],
+      pursuitKeys.kit(3, 7),
+      [...pursuitKeys.detail("3"), 7],
+      [...pursuitKeys.list({}), 7],
+      [...pursuitKeys.agenda, {}, 7],
+      pursuitKeys.direccionCarga(7),
+    ];
+    const ajenas = [
+      [...pursuitKeys.tasks(8), 7],
+      pursuitKeys.kit(8, 7),
+      pursuitKeys.adjuntosPolitica,
+      organizationKeys.all,
+    ];
+
+    expect(await invalidadasPor(client, [...afectadas, ...ajenas], result.current)).toEqual(afectadas);
   });
 
-  it("al terminar una extracción de la ficha se vuelve a pedir el kit y el contraste", async () => {
-    stub(() => ({ running: true }));
-    const { client, wrapper } = clienteYWrapper();
-    client.setQueryData(pursuitKeys.kit(3, 7), KIT);
-    client.setQueryData(pursuitKeys.checklist(3), {});
+  it("al terminar una extracción se vuelve a pedir lo que sale de la ficha de ese expediente", async () => {
+    // El «¿Cumplo?» y el simulador tienen 5 min de `staleTime`: sin invalidarlos
+    // seguían diciendo «sin ficha» o «sin fórmula» con la ficha ya extraída.
+    servir(() => ({ running: true }), [org(7)]);
+    const { client } = montar(() => useTenderFactSheetExtraction("L1"));
+    const estado = ["tender-fact-sheet-estado", "L1"];
+    await waitFor(() => expect(client.getQueryData(estado)).toEqual({ running: true }));
+    const afectadas = [
+      pursuitKeys.kit(3, 7),
+      pursuitKeys.checklist(3),
+      [...licitacionKeys.checklist("L1"), 7],
+      simuladorKeys.detail("L1", [], null),
+    ];
+    const claves = [...afectadas, simuladorKeys.detail("L2", [], null)];
+    const terminar = () => {
+      act(() => void client.setQueryData(estado, { running: false }));
+      return waitFor(() => expect(client.getQueryState(claves[0])?.isInvalidated).toBe(true));
+    };
 
-    renderHook(() => useTenderFactSheetExtraction("L1"), { wrapper });
-    await waitFor(() => expect(client.getQueryData(["tender-fact-sheet-estado", "L1"])).toEqual({ running: true }));
-    expect(client.getQueryState(pursuitKeys.kit(3, 7))?.isInvalidated).toBe(false);
-
-    act(() => client.setQueryData(["tender-fact-sheet-estado", "L1"], { running: false }));
-
-    await waitFor(() => expect(client.getQueryState(pursuitKeys.kit(3, 7))?.isInvalidated).toBe(true));
-    expect(client.getQueryState(pursuitKeys.checklist(3))?.isInvalidated).toBe(true);
-  });
-
-  it("al terminar invalida el «¿Cumplo?» y el simulador del expediente, que salen de la ficha", async () => {
-    // Los dos tienen 5 min de `staleTime`: sin invalidarlos seguían diciendo
-    // «sin ficha» o «sin fórmula» con la ficha ya extraída.
-    stub(() => ({ running: true }));
-    const { client, wrapper } = clienteYWrapper();
-    const cumplo = [...licitacionKeys.checklist("L1"), 7];
-    const simulador = simuladorKeys.detail("L1", [], null);
-    const otraLicitacion = simuladorKeys.detail("L2", [], null);
-    client.setQueryData(cumplo, {});
-    client.setQueryData(simulador, {});
-    client.setQueryData(otraLicitacion, {});
-
-    renderHook(() => useTenderFactSheetExtraction("L1"), { wrapper });
-    await waitFor(() => expect(client.getQueryData(["tender-fact-sheet-estado", "L1"])).toEqual({ running: true }));
-
-    act(() => client.setQueryData(["tender-fact-sheet-estado", "L1"], { running: false }));
-
-    await waitFor(() => expect(client.getQueryState(cumplo)?.isInvalidated).toBe(true));
-    expect(client.getQueryState(simulador)?.isInvalidated).toBe(true);
-    expect(client.getQueryState(otraLicitacion)?.isInvalidated).toBe(false);
+    expect(await invalidadasPor(client, claves, () => undefined)).toEqual([]);
+    expect(await invalidadasPor(client, claves, terminar)).toEqual(afectadas);
   });
 });
 
-describe("cartera (F4.3)", () => {
+describe("cartera", () => {
   it("manda la organización activa: sin ella el backend resuelve la personal", async () => {
-    useOrganizationStore.setState({ activeOrganizationId: 7 });
-    const fetchMock = stub(() => []);
-    const { wrapper } = clienteYWrapper();
+    const fetchMock = servir(() => [], [org(7)]);
 
-    const { result } = renderHook(() => useCartera(), { wrapper });
+    const { result } = montar(() => useCartera());
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-    expect(fetchMock.mock.calls.some((c) => callUrl(c) === "/api/v1/pursuits/cartera?organization_id=7")).toBe(true);
+    expect(pedidas(fetchMock, "/cartera")).toEqual(["GET /api/v1/pursuits/cartera?organization_id=7"]);
   });
 });
 
-describe("plantilla de tareas (F4.6)", () => {
+describe("ficha del expediente", () => {
+  it("el marco caduca en el acto aunque el QueryClient dé 5 min: quien declara su NIF ve el cambio al volver", async () => {
+    servir(() => ({ tipo: "acuerdo_marco", admitidos: [] }), [org(7)]);
+    const client = crearQueryClientDePrueba();
+    client.setDefaultOptions({ queries: { retry: false, staleTime: 5 * 60_000 } });
+
+    const { result } = montar(() => useMarco("LIC-1"), { client });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    const query = client.getQueryCache().find({ queryKey: [...licitacionKeys.marco("LIC-1"), 7] });
+    expect(query?.isStale()).toBe(true);
+  });
+
+  it("useLicitacion pasa a fetch la señal para cancelar", async () => {
+    const fetchMock = servir(() => ({ id_externo: "LIC-1" }));
+
+    const { result } = montar(() => useLicitacion("LIC-1"));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/licitaciones/LIC-1",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+  });
+});
+
+describe("plantilla de tareas", () => {
   it("descarta filas sin título y convierte el plazo", () => {
     expect(
       filasATareas(
@@ -236,14 +224,13 @@ describe("plantilla de tareas (F4.6)", () => {
     });
   });
 
-  it("un plazo que no es número es un error, no «sin plazo»", () => {
-    expect(filasATareas([{ titulo: "Precio", dias: "diez" }], 20).error).toMatch(/número de días/);
-    expect(filasATareas([{ titulo: "Precio", dias: "400" }], 20).error).toMatch(/365/);
-  });
-
-  it("respeta el máximo", () => {
-    const filas = Array.from({ length: 3 }, (_, i) => ({ titulo: `T${i}`, dias: "" }));
-    expect(filasATareas(filas, 2).error).toMatch(/como mucho 2/);
+  it.each([
+    ["un plazo que no es número es un error, no «sin plazo»", ["diez"], 20, /número de días/],
+    ["un plazo de más de un año es un error", ["400"], 20, /365/],
+    ["respeta el máximo de tareas", ["", "", ""], 2, /como mucho 2/],
+  ])("%s", (_caso, dias, maximo, error) => {
+    const filas = dias.map((plazo, i) => ({ titulo: `T${i}`, dias: plazo }));
+    expect(filasATareas(filas, maximo).error).toMatch(error);
   });
 
   it("ida y vuelta entre tareas y filas", () => {
