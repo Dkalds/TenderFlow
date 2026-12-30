@@ -205,12 +205,15 @@ es la búsqueda por palabras.
 ### 5.3 Baja: confirmada o dudosa
 
 - **Confirmada:** presupuesto que consta sin IVA, comparado lote con lote; o, sin
-  lotes, una única adjudicación.
-- **Dudosa:** no consta si el presupuesto lleva IVA, o hay varias adjudicaciones
-  sin lote; en ese caso se compara la **suma** de lo adjudicado.
-- **No se calcula** si el presupuesto lleva IVA, es de TED (publica el valor
-  estimado) o el adjudicado es un precio unitario (`SUELO_PRECIO_UNITARIO`).
+  lotes, una única adjudicación. En los dos casos, de una sola empresa.
+- **Dudosa:** no consta si el presupuesto lleva IVA, o hay varias empresas o
+  importes; se compara la **suma** de los importes distintos. Dos empresas con el
+  mismo importe pueden ser una UTE o un acuerdo marco: la fuente no lo dice.
+- **No se calcula** si el presupuesto lleva IVA, es un valor estimado (todo TED y
+  parte de PSCP) o el adjudicado es un precio unitario (`SUELO_PRECIO_UNITARIO`).
 - La baja media y los rankings por baja usan solo confirmadas.
+- La **suma de presupuesto** cuenta solo la base sin IVA declarada y dice cuántos
+  contratos quedan fuera por no declararla (ADR-032).
 
 ### 5.4 Tarifa por hora: leída del pliego
 

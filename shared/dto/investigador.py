@@ -90,6 +90,8 @@ _Procedimiento = Annotated[str, _v_proc, _f_proc]
 _Euros = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 _Baja = Annotated[float, Field(ge=-100, le=100)]
 _Peso = Annotated[float, Field(ge=0, le=100)]
+#: «Sin tope» se dice dejando el campo vacío, no con el año 9999.
+_Dia = Annotated[date, Field(ge=date(1990, 1, 1), le=date(2100, 12, 31))]
 _Ofertas = Annotated[int, Field(ge=0, le=100_000)]
 
 
@@ -142,7 +144,8 @@ class Ficha(BaseModel):
     situacion: Situacion | None = Field(
         default=None,
         description=(
-            "admite_ofertas: plazo abierto hoy. en_evaluacion: cerró y no se ha resuelto. "
+            "admite_ofertas: plazo abierto hoy. en_evaluacion: el anuncio dice que se "
+            "están valorando las ofertas. "
             "adjudicada: ya tiene ganador. anulada: desistida o anulada."
         ),
     )
@@ -177,22 +180,22 @@ class Ficha(BaseModel):
         default=None, description="Peso del precio en la valoración, en puntos sobre 100: mínimo."
     )
     peso_precio_max: _Peso | None = Field(default=None, description="Peso del precio: máximo.")
-    publicada_desde: date | None = Field(
+    publicada_desde: _Dia | None = Field(
         default=None, description="Publicada desde este día, incluido."
     )
-    publicada_hasta: date | None = Field(default=None, description="Publicada hasta, incluido.")
-    adjudicada_desde: date | None = Field(
+    publicada_hasta: _Dia | None = Field(default=None, description="Publicada hasta, incluido.")
+    adjudicada_desde: _Dia | None = Field(
         default=None, description="Adjudicada desde este día, incluido."
     )
-    adjudicada_hasta: date | None = Field(default=None, description="Adjudicada hasta, incluido.")
-    cierra_desde: date | None = Field(
+    adjudicada_hasta: _Dia | None = Field(default=None, description="Adjudicada hasta, incluido.")
+    cierra_desde: _Dia | None = Field(
         default=None, description="El plazo para presentar ofertas cierra desde este día."
     )
-    cierra_hasta: date | None = Field(default=None, description="El plazo cierra hasta este día.")
-    vence_desde: date | None = Field(
+    cierra_hasta: _Dia | None = Field(default=None, description="El plazo cierra hasta este día.")
+    vence_desde: _Dia | None = Field(
         default=None, description="El contrato en marcha vence desde este día (renovaciones)."
     )
-    vence_hasta: date | None = Field(default=None, description="El contrato vence hasta este día.")
+    vence_hasta: _Dia | None = Field(default=None, description="El contrato vence hasta este día.")
     salida: SalidaFicha = Field(
         default="listado",
         description=(
@@ -323,6 +326,7 @@ class AvisoInvestigador(BaseModel):
         "pliegos_leidos",
         "posibles_repetidos",
         "sin_fecha",
+        "presupuesto_no_declarado",
     ]
     n: int
     de: int | None = None

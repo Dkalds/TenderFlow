@@ -98,6 +98,28 @@ def test_organo_con_variantes() -> None:
     assert _ids(organos=["Diputación de Granada", "Ayuntamiento de Vic"]) == {"vic", "granada"}
 
 
+def test_organo_con_parentesis_o_guion() -> None:
+    nombres = {
+        "vic": "Ayuntamiento de Vic (Barcelona)",
+        "adif": "ADIF - Presidencia",
+        "sepe": "Servicio Público de Empleo Estatal (SEPE)",
+    }
+    for id_, nombre in nombres.items():
+        contrato(id_, organo_contratacion=nombre)
+    for id_, nombre in nombres.items():
+        assert _ids(organos=[nombre]) == {id_}
+        assert nombres_sin_resolver(Ficha(organos=(nombre,))) == []
+    assert _ids(organos=["SEPE"]) == {"sepe"}
+    assert _ids(organos_excluir=[nombres["adif"]]) == {"vic", "sepe"}
+
+
+def test_excluir_un_organo_excluye_lo_que_cuelga_de_el() -> None:
+    organismo("REC", "Universidad de Vigo", "Entidades públicas")
+    contrato("rectorado", organo_contratacion="Rectorado", organo_ref_fuente="REC")
+    contrato("otro", organo_contratacion="Rectorado", organo_ref_fuente="OTRO")
+    assert _ids(organos_excluir=["Universidad de Vigo"]) == {"otro"}
+
+
 def test_organo_por_su_cadena() -> None:
     organismo("REC", "Universidad de Vigo", "Entidades públicas")
     contrato("rectorado", organo_contratacion="Rectorado", organo_ref_fuente="REC")
@@ -156,6 +178,18 @@ def test_sin_clasificar_se_cuenta() -> None:
     contrato("sin-sap", organo_ref_fuente="NADIE", organo_contratacion="Nadie")
     r = _listar(tecnologias=["SAP"], ministerio="Ministerio de Defensa")
     assert (r.contratos, r.total, _avisos(r)) == ([], 0, {"organismos_sin_clasificar": 1})
+
+
+def test_sin_clasificar_se_cuenta_aunque_no_tenga_baja() -> None:
+    sap(
+        "suelto",
+        organo_ref_fuente="NADIE",
+        importe=121.0,
+        importe_tipo="con_iva",
+        adjudicaciones=[{"importe_adjudicado": 60.0}],
+    )
+    r = _listar(tecnologias=["SAP"], ministerio="Ministerio de Defensa", baja_min=20)
+    assert (r.total, r.total_dudosos, _avisos(r)) == (0, 0, {"organismos_sin_clasificar": 1})
 
 
 def test_de_otro_ministerio_no_es_sin_clasificar() -> None:
@@ -241,6 +275,14 @@ def test_texto_y_lugar() -> None:
     assert _ids(provincia=["Sevilla"], ccaa=["Madrid"]) == {"migra", "sevilla"}
     # La comunidad de una provincia pedida no la ensancha.
     assert _ids(provincia=["Sevilla"], ccaa=["Andalucía"]) == {"sevilla"}
+
+
+def test_texto_por_palabras_enteras() -> None:
+    contrato("tac", titulo="Mantenimiento de un equipo TAC")
+    contrato("contacto", titulo="Centro de contacto ciudadano")
+    contrato("registro", descripcion="Registro civil")
+    assert _ids(texto=["TAC"]) == {"tac"}
+    assert _ids(texto=["GIS"]) == set()
 
 
 def test_sin_filtros_no_rompe() -> None:

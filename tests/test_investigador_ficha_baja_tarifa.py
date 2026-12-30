@@ -88,7 +88,8 @@ def test_baja_por_lote() -> None:
     assert _listar(baja_min=20, empresas=["Uno"]).total == 1
 
 
-def test_ute_cuenta_una_vez() -> None:
+def test_varias_empresas_con_el_mismo_importe_es_dudosa() -> None:
+    """Puede ser una UTE, que cuenta una vez, o un acuerdo marco con varios ganadores."""
     contrato(
         "ute",
         adjudicaciones=[
@@ -98,8 +99,21 @@ def test_ute_cuenta_una_vez() -> None:
         **SIN_IVA,
     )
     r = _listar(baja_min=-100)
-    assert _bajas(r.contratos) == [("ute", 20.0, [])]
-    assert r.contratos[0].adjudicado == 80_000.0
+    assert (r.total, _bajas(r.dudosos)) == (0, [("ute", 20.0, ["varias_adjudicaciones"])])
+    assert r.dudosos[0].adjudicado == 80_000.0
+
+
+def test_el_valor_estimado_no_es_un_presupuesto() -> None:
+    contrato(
+        "pscp",
+        fuente="pscp",
+        importe=300_000.0,
+        valor_estimado=300_000.0,
+        importe_tipo="sin_iva",
+        adjudicaciones=[{"importe_adjudicado": 100_000.0}],
+    )
+    r = _listar(baja_min=20)
+    assert (r.total, r.total_dudosos, _avisos(r)) == (0, 0, {"baja_no_calculable": (1, None)})
 
 
 def test_varias_sin_lote_se_suman() -> None:

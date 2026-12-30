@@ -7,6 +7,7 @@ lo de la adjudicación, sobre una misma fila, ``a``.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -17,6 +18,7 @@ from db.repositories.base import ambito_busqueda_sql, rows_to_dicts
 from db.repositories.investigador import provincia_sql
 from db.sql_fragments import (
     FECHA_FIN_SQL,
+    FOLD_TABLE,
     TARIFAS_SQL,
     bajas_por_lote_sql,
     clave_adscripcion_sql,
@@ -24,7 +26,6 @@ from db.sql_fragments import (
     columna_nucleo_sql,
     dia_plazo_sql,
     empresa_key_sql,
-    escape_like,
     exclude_duplicados_sql,
     fold_expr,
     importe_hasta_sql,
@@ -62,6 +63,9 @@ _PRESUPUESTO_SQL = (
     "CASE WHEN COALESCE(l.importe_tipo, '') <> 'con_iva' "
     f"THEN COALESCE(l.importe_base_sin_iva, {importe_sql('l')}) END"
 )
+
+#: Lo que se puede sumar: sin IVA declarado, y no el valor estimado (ADR-032).
+_BASE_DECLARADA_SQL = "l.importe_tipo = 'sin_iva' AND l.importe_base_sin_iva > 0"
 
 
 @dataclass(frozen=True)
@@ -109,7 +113,9 @@ class _Filtros:
 
 
 def _patrones_organo(nombre: str) -> list[str]:
-    return [patron_palabra(variantes) for variantes in palabras_de_organo(nombre)]
+    # Los símbolos separan palabras: «ADIF - Presidencia», «(SEPE)».
+    palabras = palabras_de_organo(re.sub(r"[^\w'\u2019]", " ", nombre))
+    return [patron_palabra(variantes) for variantes in palabras]
 
 
 def _patrones_empresa(nombre: str) -> list[str]:
@@ -229,18 +235,17 @@ def _del_contrato(ficha: Ficha, hoy: date) -> _Filtros:
     if ficha.texto:
         una = (
             "(l.search_vector @@ phraseto_tsquery('spanish', %s) "
-            f"OR {fold_expr('l.titulo')} LIKE {fold_expr('%s::text')} "
-            f"OR {fold_expr('l.descripcion')} LIKE {fold_expr('%s::text')})"
+            f"OR {fold_expr('l.titulo')} ~ %s OR {fold_expr('l.descripcion')} ~ %s)"
         )
         f.y("(" + " OR ".join([una] * len(ficha.texto)) + ")")
         for texto in ficha.texto:
-            f.params += [texto, *[f"%{escape_like(texto)}%"] * 2]
+            f.params += [texto, *[patron_palabra([texto.translate(FOLD_TABLE).lower()])] * 2]
     if ficha.organos:
         ids, params = _alguno(ficha.organos, _patrones_organo, _en_organo_o_cadena, " UNION ALL ")
         f.y(f"l.id_externo IN {ids}", *params)
     if ficha.organos_excluir:
         ids, params = _alguno(
-            ficha.organos_excluir, _patrones_organo, _en_nombres_de_organo, " UNION ALL "
+            ficha.organos_excluir, _patrones_organo, _en_organo_o_cadena, " UNION ALL "
         )
         f.y(f"l.id_externo NOT IN {ids}", *params)
     _lugar(f, ficha)
@@ -482,7 +487,7 @@ def listado(ficha: Ficha, firmes: Firmes, *, hoy: date, limite: int, desde: int)
             "cuentas AS (SELECT "
             "  (SELECT count(*) FROM visibles WHERE NOT dudoso) AS total, "
             "  (SELECT count(*) FROM visibles WHERE dudoso) AS dudosos, "
-            "  count(*) FILTER (WHERE NOT clasificado AND con_baja AND NOT pendiente) AS sueltos, "
+            "  count(*) FILTER (WHERE NOT clasificado AND NOT pendiente) AS sueltos, "
             "  count(*) FILTER (WHERE clasificado AND con_baja AND pendiente) AS repetidos, "
             "  count(*) FILTER (WHERE clasificado AND NOT con_baja AND NOT pendiente) AS sin_baja "
             "  FROM base) "
@@ -601,7 +606,7 @@ def _contables(ficha: Ficha, firmes: Firmes, hoy: date) -> _Expresion:
         "LEFT JOIN empresas e ON e.empresa_id = a.empresa_id "
         f"WHERE {adjudicacion.sql} {en_baja}), "
         "fuera AS (SELECT "
-        "count(*) FILTER (WHERE NOT b.clasificado AND b.con_baja AND NOT agr) AS sueltos, "
+        "count(*) FILTER (WHERE NOT b.clasificado AND NOT agr) AS sueltos, "
         "count(*) FILTER (WHERE b.clasificado AND b.con_baja AND b.posible AND NOT agr) AS posibles, "
         "count(*) FILTER (WHERE b.clasificado AND NOT b.posible AND b.baja_duda IS NOT NULL) "
         "AS dudosas, "
@@ -698,8 +703,8 @@ def cifras(
         )
     elif ficha.salida == "suma_presupuesto":
         hechos = (
-            f"SELECT l.id_externo AS id, {anio} AS anio, {_PRESUPUESTO_SQL} AS valor "
-            f"FROM contados l WHERE {_PRESUPUESTO_SQL} > 0"
+            f"SELECT l.id_externo AS id, {anio} AS anio, l.importe_base_sin_iva AS valor "
+            f"FROM contados l WHERE {_BASE_DECLARADA_SQL}"
         )
     else:
         valor = "count(DISTINCT h.id)::float8"
@@ -713,12 +718,16 @@ def cifras(
             f"cifra AS (SELECT {grupo} AS anio, {valor} AS valor, "
             f"count(DISTINCT h.id) AS contratos FROM hechos h {por_anio}) "
             "SELECT f.*, (SELECT count(DISTINCT id) FROM hechos WHERE anio IS NULL), "
+            "(SELECT count(*) FROM contados l "
+            f"WHERE l.importe > 0 AND ({_BASE_DECLARADA_SQL}) IS NOT TRUE), "
             "p.anio, p.valor, p.contratos FROM fuera f LEFT JOIN cifra p ON TRUE ORDER BY p.anio",
             base.params,
         ).fetchall()
     avisos = _avisos_de_cuentas(*filas[0][:6])
     if ficha.por_anio and (sin_fecha := filas[0][6]):
         avisos.append(AvisoInvestigador(tipo="sin_fecha", n=sin_fecha))
+    if ficha.salida == "suma_presupuesto" and (no_declarados := filas[0][7]):
+        avisos.append(AvisoInvestigador(tipo="presupuesto_no_declarado", n=no_declarados))
     return [
         Cifra(anio=anio_, valor=valor_, contratos=contratos)
         for *_, anio_, valor_, contratos in filas

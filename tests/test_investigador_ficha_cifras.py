@@ -37,6 +37,21 @@ def _ganado(nombre: str, importe: float | None, **resto: Any) -> dict[str, Any]:
     return {"nombre": nombre, "nif": f"N{nombre[0]}", "importe_adjudicado": importe, **resto}
 
 
+def _base(importe: float) -> dict[str, Any]:
+    return {"importe": importe, "importe_base_sin_iva": importe, "importe_tipo": "sin_iva"}
+
+
+def test_el_presupuesto_solo_suma_la_base_declarada() -> None:
+    contrato("base", **_base(100.0))
+    contrato("no-lo-dice", importe=121.0)
+    contrato("con-iva", importe=121.0, importe_tipo="con_iva")
+    contrato("estimado", importe=300.0, valor_estimado=300.0, importe_tipo="sin_iva")
+    contrato("sin-importe")
+    assert _cifras(salida="suma_presupuesto") == [(None, 100.0, 1)]
+    assert _avisos_de(salida="suma_presupuesto") == {"presupuesto_no_declarado": 3}
+    assert _avisos_de(salida="recuento") == {}
+
+
 def test_ranking_por_contratos_y_por_importe() -> None:
     contrato("a1", organo_contratacion="INTA", adjudicaciones=[_ganado("ACME", 10_000.0)])
     contrato("a2", organo_contratacion="INTA", adjudicaciones=[_ganado("ACME", 20_000.0)])
@@ -78,8 +93,8 @@ def test_agr_y_confirmados_fuera_pendientes_dentro() -> None:
 
 
 def test_posibles_no_suman() -> None:
-    sap("seguro", importe=1_000.0)
-    sap("film", raw_keywords="sap", importe=9_000.0)
+    sap("seguro", **_base(1_000.0))
+    sap("film", raw_keywords="sap", **_base(9_000.0))
     pregunta: dict[str, Any] = {"tecnologias": ["SAP"], "salida": "suma_presupuesto"}
     assert _cifras(**pregunta) == [(None, 1_000.0, 1)]
     assert _avisos_de(**pregunta) == {"tecnologia_posible": 1}
@@ -117,10 +132,10 @@ def test_por_anio() -> None:
     contrato(
         "a",
         fecha_publicacion="2024-12-01",
-        importe=10.0,
+        **_base(10.0),
         adjudicaciones=[_ganado("A", 8.0, fecha_adjudicacion="2025-02-01")],
     )
-    contrato("b", fecha_publicacion="2025-03-01", importe=5.0)
+    contrato("b", fecha_publicacion="2025-03-01", **_base(5.0))
     anual: dict[str, Any] = {"por_anio": True}
     assert _cifras(salida="recuento", **anual) == [(2024, 1.0, 1), (2025, 1.0, 1)]
     assert _cifras(salida="suma_presupuesto", **anual) == [(2024, 10.0, 1), (2025, 5.0, 1)]
@@ -143,7 +158,10 @@ def test_sin_clasificar_no_suman() -> None:
     contrato("inta", organo_ref_fuente="INTA")
     contrato("suelto", organo_ref_fuente="NADIE")
     assert _cifras(salida="recuento", sector="defensa") == [(None, 1.0, 1)]
-    assert _avisos_de(salida="recuento", sector="defensa") == {"organismos_sin_clasificar": 1}
+    esperados = {"organismos_sin_clasificar": 1}
+    assert _avisos_de(salida="recuento", sector="defensa") == esperados
+    contrato("gana", organo_ref_fuente="NADIE", adjudicaciones=[_ganado("A", 1.0)])
+    assert _avisos_de(salida="baja_media", sector="defensa") == esperados
 
 
 def test_sin_filas() -> None:

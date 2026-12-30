@@ -418,10 +418,12 @@ def bajas_por_lote_sql(licitaciones: str = "licitaciones", cumple: str = "TRUE")
     """Una fila por contrato y lote con baja calculable.
 
     Columnas: ``licitacion_id, lote_id, base, adjudicado, fecha, baja_pct, duda`` (``NULL``
-    = confirmada). Al revés que en :data:`BAJA_PCT_SQL`, que mide fila a fila, los socios de
-    una UTE, que repiten importe, cuentan una vez, y varias adjudicaciones sin lote se
-    suman antes de comparar. Los avisos agregados no entran: juntan contratos ya
-    celebrados, no una puja.
+    = confirmada). Al revés que en :data:`BAJA_PCT_SQL`, que mide fila a fila, un importe
+    repetido cuenta una vez y los distintos se suman antes de comparar. Con varias empresas
+    siempre queda en duda: la fuente no dice si van en UTE o si es un acuerdo marco con
+    varios ganadores. Los avisos agregados no entran: juntan contratos ya celebrados, no
+    una puja. Tampoco un ``importe`` sin IVA que no es la base: es el valor estimado o lo
+    adjudicado (``scraper/connectors/pscp.py``).
 
     ``licitaciones`` es la tabla o el CTE del que salen los contratos y ``cumple``, lo que
     tiene que cumplir alguna adjudicación del lote (alias ``a`` y ``l``).
@@ -433,13 +435,16 @@ FROM (
     SELECT a.licitacion_id, a.lote_id, max({BASE_COMPARABLE_SQL}) AS base,
            sum(DISTINCT a.importe_adjudicado) AS adjudicado,
            min(a.fecha_adjudicacion) AS fecha,
-           CASE WHEN count(DISTINCT a.importe_adjudicado) > 1 THEN 'varias_adjudicaciones'
+           CASE WHEN count(DISTINCT a.importe_adjudicado) > 1
+                  OR count(DISTINCT {empresa_key_sql("a")}) > 1 THEN 'varias_adjudicaciones'
                 WHEN bool_and({BASE_DECLARADA_SQL}) IS NOT TRUE THEN 'iva_desconocido' END AS duda
     FROM adjudicaciones a
     JOIN {licitaciones} l ON l.id_externo = a.licitacion_id
     LEFT JOIN lotes lo ON lo.id = a.lote_id
     WHERE a.importe_adjudicado > 0 AND {CON_PRESUPUESTO_BASE_SQL}
       AND COALESCE(l.estado, '') <> 'AGR'
+      AND (a.lote_id IS NOT NULL OR l.importe_base_sin_iva IS NOT NULL
+           OR l.importe_tipo IS DISTINCT FROM 'sin_iva')
     GROUP BY a.licitacion_id, a.lote_id
     HAVING bool_or({cumple})
 ) t
@@ -700,10 +705,12 @@ def patron_palabra(variantes: Sequence[str]) -> str:
     """Patrón de Postgres para una palabra ya plegada, entera: «inta» no casa con «quintanar».
 
     Con varias formas (las de :func:`palabras_de_organo`) basta el principio, porque
-    son raíces: «diputacio» es la de «diputació» y «diputación».
+    son raíces: «diputacio» es la de «diputació» y «diputación». Un símbolo en un borde
+    va literal: ahí no hay palabra que delimitar.
     """
-    formas = "|".join(re.escape(v) for v in variantes)
-    return rf"\m({formas})" + (r"\M" if len(variantes) == 1 else "")
+    formas = "|".join((r"\m" if v[0].isalnum() else "") + re.escape(v) for v in variantes)
+    entera = len(variantes) == 1 and variantes[0][-1].isalnum()
+    return f"({formas})" + (r"\M" if entera else "")
 
 
 def palabras_completas_sql(columna: str, n: int) -> str:

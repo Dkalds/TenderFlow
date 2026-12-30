@@ -83,7 +83,8 @@ def guardar(filas: Sequence[FilaAdscripcion]) -> int:
 
 
 #: ``visto_en`` de lo que se cruza por nombre: no lo dice ningún anuncio, así que
-#: cualquiera que lo diga lo pisa (:func:`guardar`) y no sirve de fuente a otro cruce.
+#: cualquiera que traiga la cadena lo pisa (:func:`guardar`) y no sirve de fuente a otro
+#: cruce.
 _SIN_ANUNCIO = "1970-01-01T00:00:00+00:00"
 
 
