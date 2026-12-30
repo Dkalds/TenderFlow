@@ -193,11 +193,11 @@
       "allowedVersions": "<5"
     },
     {
-      "description": "La imagen base sigue la versión de Python de CI y del lockfile (`--python-version 3.13`): solo parches de 3.13.",
+      "description": "La imagen base sigue la versión de Python de CI y del lockfile (`--python-version 3.14`): solo parches de 3.14.",
       "matchManagers": ["dockerfile"],
       "matchPackageNames": ["python"],
       "minimumReleaseAge": "7 days",
-      "allowedVersions": "/^3\\.13\\./"
+      "allowedVersions": "/^3\\.14\\./"
     },
     {
       "description": "El `python-version` de los workflows no es una actualización: sigue a `.python-version`, a la imagen base y al `--python-version` de los lockfiles. Dentro del grupo github-actions pasó como una acción más y el PR #463 dejó lint, crons y entrenamientos en 3.14 con la suite, la imagen y los lockfiles en 3.13. Subir de menor es un cambio a mano en los cuatro sitios; tests/test_unit_version_python.py los ata.",

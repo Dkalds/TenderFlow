@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "tenderflow"
 version = "1.0.0"
 description = "Inteligencia de licitaciones del Sector Público español"
-requires-python = ">=3.13"
+requires-python = ">=3.14"
 # Las dependencias son las de requirements.in, leídas de allí al construir
 # (`[tool.setuptools.dynamic]`, abajo). Hasta 2026-10 se copiaban a mano aquí y
 # no coincidían: faltaban httpx, uvicorn, starlette, pypdf, mcp, statsmodels…
@@ -53,6 +53,9 @@ mcp_server = ["glosario.md"]
 services = ["plantillas_pdf/*.typ"]
 
 [tool.ruff]
+# Una menor por debajo del suelo a propósito: los hooks, `code_map.py` y los gates
+# analizan el código con el `python` del sistema, que puede ser 3.13. Con py314 el
+# formateador escribe `except A, B:`, y ese intérprete no sabe leerlo.
 target-version = "py313"
 line-length = 100
 # Skills vendored desde skills-lock.json: código de terceros, no del proyecto.
@@ -82,8 +85,8 @@ ignore = [
     "PERF401", # list.append in loops is often more readable than extend
     "SIM105",  # contextlib.suppress is less explicit than try/except pass
     "B008",    # FastAPI Depends/Query/Header in argument defaults is the canonical pattern
-    # Sintaxis PEP 695 (`type X = ...`, `def f[T]`, `class C[T]`): con el suelo en
-    # 3.13 ya se puede escribir, pero ruff marca la reescritura de lo existente
+    # Sintaxis PEP 695 (`type X = ...`, `def f[T]`, `class C[T]`): el suelo de
+    # Python ya la admite, pero ruff marca la reescritura de lo existente
     # como insegura y lo es: `type X = ...` crea un `TypeAliasType` que Pydantic y
     # el OpenAPI no tratan igual que un alias, y los modelos genéricos de
     # `shared/dto/paginacion.py` dan nombre a esquemas del contrato con la web.
@@ -167,7 +170,7 @@ exclude = ["db/alembic/versions/v58_security_identity_hardening.py", "*.md"]
 "scraper.ml_pipeline".msg = "Alias de compatibilidad para pickles: importá de services.ml.classifier_pipeline."
 
 [tool.mypy]
-python_version = "3.13"
+python_version = "3.14"
 strict = true
 exclude = ["scripts/"]
 

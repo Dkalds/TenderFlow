@@ -4,13 +4,13 @@ La imagen de producción, los workflows y el ``--python-version`` de los
 lockfiles tienen que nombrar la misma menor. El PR #463 de Renovate («update
 github-actions») cambió ``python-version: "3.13"`` por ``"3.14"`` en 29 pasos
 de 17 workflows: para Renovate el ``with:`` de ``actions/setup-python`` es una
-dependencia más del manager ``github-actions``. La matriz del job ``test`` es
-una expresión y no la tocó, así que el PR pasó en verde con la suite en 3.13 y
+dependencia más del manager ``github-actions``. El job ``test`` tomaba la
+versión de una matriz y no la tocó, así que el PR pasó en verde con la suite en 3.13 y
 el lint, los crons de scraping y los entrenamientos en 3.14.
 
 Si este test falla en un PR de Renovate: ese PR no se fusiona tal cual. Subir
 de menor es un cambio a mano en ``.python-version``, ``docker/Dockerfile.api``,
-los workflows, ``pyproject.toml`` (suelo, ruff y mypy) y ``make lock``.
+los workflows, ``pyproject.toml`` (suelo y mypy) y ``make lock``.
 """
 
 from __future__ import annotations
@@ -82,14 +82,16 @@ def test_renovate_no_propone_la_version_de_python_de_los_workflows() -> None:
 
 
 def test_pyproject_comprueba_contra_la_version_que_se_despliega() -> None:
-    """Suelo, ruff y mypy apuntan a la menor de producción.
+    """Suelo y mypy apuntan a la menor de producción; ruff, a la 3.13.
 
     Hasta 2026-10 decían 3.11 con producción en 3.13: ningún módulo podía usar
     sintaxis de 3.12+ y mypy comprobaba contra un intérprete que no se desplegaba.
+    Ruff se queda en 3.13 porque los gates y los hooks analizan el código con el
+    ``python`` del sistema (``pyproject.toml``).
     """
     import tomllib
 
     datos = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
     assert datos["project"]["requires-python"] == f">={VERSION}"
-    assert datos["tool"]["ruff"]["target-version"] == "py" + VERSION.replace(".", "")
+    assert datos["tool"]["ruff"]["target-version"] == "py313"
     assert datos["tool"]["mypy"]["python_version"] == VERSION

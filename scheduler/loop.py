@@ -70,20 +70,19 @@ def _job_timeout_s(timeout_s: int | None) -> int:
     return _env_int("SCHEDULER_JOB_TIMEOUT_SECONDS", 600, min_value=30)
 
 
-def _terminar_pool(executor: concurrent.futures.ProcessPoolExecutor) -> None:
-    """Cierra el pool y mata a sus workers, también al que sigue corriendo un job.
+def _preparar_worker() -> None:
+    """Configura logging y Sentry en el proceso de los jobs pesados.
 
-    ``shutdown(cancel_futures=True)`` solo cancela lo que no ha empezado: el
-    worker colgado seguía vivo, con su conexión a la BD, junto al pool nuevo.
-    SIGKILL y no SIGTERM: con ``fork`` el worker hereda el handler de SIGTERM
-    de ``main()``, que solo marca ``_stop_event`` y no lo termina.
+    El worker nace por ``forkserver``, el método por defecto de Python en Linux:
+    no hereda lo que ``main()`` configuró, y sin esto sus logs saldrían sin
+    formato y sin redactar secretos.
     """
-    # shortcut: lee el atributo privado `_processes` porque 3.13 no tiene
-    # `kill_workers()`; al subir a Python 3.14, usar ese método.
-    procesos = list((executor._processes or {}).values())
-    executor.shutdown(wait=False, cancel_futures=True)
-    for proceso in procesos:
-        proceso.kill()
+    configure_logging(json_logs=os.environ.get("LOG_FORMAT") == "json")
+    configure_sentry(service="scheduler")
+
+
+def _nuevo_pool() -> concurrent.futures.ProcessPoolExecutor:
+    return concurrent.futures.ProcessPoolExecutor(max_workers=1, initializer=_preparar_worker)
 
 
 def _run_heavy_job(name: str, fn: Callable[[], object], *, timeout_s: int | None = None) -> bool:
@@ -105,7 +104,7 @@ def _run_heavy_job(name: str, fn: Callable[[], object], *, timeout_s: int | None
         return False
 
     if _heavy_executor is None:
-        _heavy_executor = concurrent.futures.ProcessPoolExecutor(max_workers=1)
+        _heavy_executor = _nuevo_pool()
 
     timeout_s = _job_timeout_s(timeout_s)
     started = time.monotonic()
@@ -122,7 +121,9 @@ def _run_heavy_job(name: str, fn: Callable[[], object], *, timeout_s: int | None
         )
         notify(AlertLevel.ERROR, f"Scheduler job timeout: {name}", body=f"Excedió {timeout_s}s")
         future.cancel()
-        _terminar_pool(_heavy_executor)
+        # `shutdown(cancel_futures=True)` solo cancela lo que no ha empezado: el
+        # worker colgado seguiría vivo, con su conexión a la BD.
+        _heavy_executor.kill_workers()
         _heavy_executor = None
         _consecutive_failures[name] = _consecutive_failures.get(name, 0) + 1
         scheduler_job_total.labels(job=name, status="timeout").inc()
@@ -315,7 +316,7 @@ def main() -> int:
     )
 
     # Create the persistent process pool for heavy jobs
-    _heavy_executor = concurrent.futures.ProcessPoolExecutor(max_workers=1)
+    _heavy_executor = _nuevo_pool()
 
     try:
         while True:
@@ -330,7 +331,7 @@ def main() -> int:
                 return 0
     finally:
         if _heavy_executor is not None:
-            _terminar_pool(_heavy_executor)
+            _heavy_executor.kill_workers()
             _heavy_executor = None
 
 

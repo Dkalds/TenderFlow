@@ -1,6 +1,6 @@
 {
-  "name": "licitaciones-sap (Python 3.13)",
-  "image": "mcr.microsoft.com/devcontainers/python:1-3.13-bookworm",
+  "name": "licitaciones-sap (Python 3.14)",
+  "image": "mcr.microsoft.com/devcontainers/python:3-3.14-trixie",
   "features": {
     "ghcr.io/devcontainers/features/git:1": {},
     "ghcr.io/devcontainers/features/github-cli:1": {},
