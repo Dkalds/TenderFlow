@@ -62,7 +62,6 @@ Lo que el código ya no puede adelantar: cada línea enlaza al ítem cuyo **Esta
 - Reset de contraseña de extremo a extremo con un buzón real — [Recuperación de contraseña: comprobar la entrega en producción y decidir lo que la auditoría dejó fuera](#p1-recuperación-de-contraseña-comprobar-la-entrega-en-producción-y-decidir-lo-que-la-auditoría-dejó-fuera)
 - Checklist F3d de Supabase (rotación, `tenderflow_app`, Turso) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes)
 - OK al nivel 1 del clasificador SAP con semana en sombra (el reentrenamiento del 2026-11-22 lo rechazó el gate por falta de golden) — [Cerrar el incidente de la v2 de `sap_classifier`: ver la pasada en verde y unificar los dos caminos de entrenamiento](#p1-cerrar-el-incidente-de-la-v2-de-sap_classifier-ver-la-pasada-en-verde-y-unificar-los-dos-caminos-de-entrenamiento)
-- Backfill del importe de PSCP (`reprocesos.yml` con `rehacer: importe-tipo-pscp`, 26.452 filas) — [Recuperar la base del importe de ~33.000 licitaciones: backfill de PSCP y reingestas (acción del propietario)](#p2-recuperar-la-base-del-importe-de-33000-licitaciones-backfill-de-pscp-y-reingestas-acción-del-propietario)
 - Fechas: el backfill consta completo por SQL el 2026-12-01 (ninguna sombra vacía); quedan `--verificar` en cero y `FECHAS_TS_LECTURA` — [Pasar las fechas de `text` a `timestamptz`](#p3-pasar-las-fechas-de-text-a-timestamptz)
 - RFC del payload de `watchlist_rule.matched` y dominio propio (`v181` y `v182` ya aplicadas) — [Identidad y equipo](#p1-ola-1--s1-identidad-y-equipo-invitar-sin-cuenta-previa-oidc-y-el-ratchet-de-user_key)
 - Reingesta de los acuerdos marco (`v178` ya aplicada) — [Acuerdos marco y SDA como entidad: reingerir y lo que las fuentes aún no dan](#p2-acuerdos-marco-y-sda-como-entidad-reingerir-y-lo-que-las-fuentes-aún-no-dan)
@@ -383,18 +382,6 @@ _Sin ítems abiertos._
   - Re-extraídas a demanda las ~50 fichas abiertas en `needs_review` (≈3,7 USD; subir la versión reencolaría ~700, ≈52 USD): decisión del propietario.
 - **Files de partida:** [db/repositories/tender_fact_sheets.py](../db/repositories/tender_fact_sheets.py), [services/rag/fact_sheet.py](../services/rag/fact_sheet.py), [docs/COSTES.md](COSTES.md)
 - **Riesgo:** bajo — el lote nocturno no crece; el criterio de `needs_review` cambia lo que la UI avisa, no lo que se guarda.
-
-### [P2] Recuperar la base del importe de ~33.000 licitaciones: backfill de PSCP y reingestas (acción del propietario)
-- **Estado actual (2026-12-30):** `propietario` — Parsers corregidos (#679), TED hecho (run 42572264567) y la reingesta de PLACSP, ejecutada entre el 2026-10-31 y el 11-01: las ~6.035 filas `placsp` que siguen con el tipo desconocido no las recupera otra. Lo que entra nuevo llega con su tipo (medido el 2026-12-01). Queda el backfill de PSCP: 26.452 filas (MCP, 2026-12-30; 25.788 son agregaciones), con un `Run workflow` de `reprocesos.yml` y `rehacer: importe-tipo-pscp` ([runbook](runbooks/reprocesos.md)). Después se vuelve a medir.
-- **Área:** scripts/backfill_importe_tipo_pscp.py, scraper/connectors/ted.py, runbooks/reingesta-unica-placsp.md
-- **Problema:** el 2026-11-07, 33.538 licitaciones canónicas (26 %) tenían `importe_tipo` desconocido o nulo: 27.041 de PSCP (26.273 publicaciones agregadas de menores, que solo traen lo adjudicado sin IVA), 5.366 de PLACSP extraídas antes del parser v113 y sin crudo guardado, y ~1.000 de TED (BT-161 es sin IVA; algunos avisos solo traen BT-27 por lote). La rama `agente/mejoras-2026-11-07` corrige los parsers de PSCP y TED; el histórico necesita escribir en producción.
-- **Acceptance criteria:**
-  - `python scripts/backfill_importe_tipo_pscp.py` cuenta 26.929 filas; con `--aplicar` las corrige (idempotente, por lotes).
-  - `python -m scraper.connectors.ted --desde 20260601` recupera las 568 de TED y unas 130 de las 428 nulas.
-  - La reingesta única de PLACSP ([runbook](runbooks/reingesta-unica-placsp.md)) recupera las 5.366.
-  - Medido el desconocido después, con fecha. Quedan fuera a propósito `pressupost_licitacio_sense_1`/`_amb_1`/`valor_estimat_expedient` de PSCP (~110 filas nuestras), los `can-modif` de TED y BT-709/BT-720 (< 1 % de avisos).
-- **Files de partida:** [scripts/backfill_importe_tipo_pscp.py](../scripts/backfill_importe_tipo_pscp.py), [scraper/connectors/pscp.py](../scraper/connectors/pscp.py), [scraper/connectors/ted.py](../scraper/connectors/ted.py)
-- **Riesgo:** bajo — el script solo escribe `importe_tipo` y no toca `importe_base_sin_iva`, así que las bajas no cambian.
 
 ### [P2] Golden set de extracción de fichas: la calidad de la ficha no se mide
 - **Estado actual (2026-11-14):** `propietario` — Herramientas hechas, sin casos. El propietario captura y revisa diez pliegos y fija `minimos.json`. La temeridad relativa a la media (art. 85 RGLCAP) ya se extrae (`umbral_temeridad_sobre`, `tender-facts-v10`) y el simulador la resuelve con la baja media que indica quien simula; si el modelo la clasifica bien no se sabe sin estos casos.
