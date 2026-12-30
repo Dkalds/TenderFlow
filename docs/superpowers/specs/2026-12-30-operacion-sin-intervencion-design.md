@@ -2,6 +2,7 @@
 
 - **Estado:** aprobado por el propietario el 2026-12-30. Lote C, reparaciones 1 a 3: hechas.
   Lote D: hecho.
+  Lote H: hecho, salvo el techo de sentencia.
 - **Continúa:** «Automatizar el mantenimiento manual» (2026-12-26, en el historial de git),
   que automatizó 19 procedimientos. Este cubre lo que quedó fuera de aquel.
 
@@ -275,6 +276,19 @@ se conservan**: así ningún borrado es irreversible. Las borradas con datos per
   buzón que ya envía los avisos, leído con esa misma credencial. Si el proveedor no la
   admite para leer, se comprueba solo el envío y se dice.
 - **Secretos de terceros:** se sigue avisando por antigüedad, sin bloquear nada.
+
+> **Hecho el 2026-12-30**, sin migración ni ADR. Lo que cambió respecto a lo escrito:
+>
+> - La App sustituye al token personal solo cuando estén sus dos variables en Render; hasta
+>   entonces el vigía sigue como estaba. Si la App falla no se cae al token en silencio.
+> - La cuenta de servicio usa un **alias** del buzón (`…+tenderflow-recuperacion@…`), no la
+>   dirección a secas: así no puede coincidir con la cuenta de una persona. No tiene
+>   acceso, y que la API lo diga con la contraseña nueva es lo que prueba que cambió
+>   ([correo-transaccional.md §6.1](../../runbooks/correo-transaccional.md#61-la-prueba-semanal)).
+> - Los secretos ya avisaban sin bloquear: no hubo que tocar nada.
+> - De la configuración sin secreto, las consultas preliminares quedan **encendidas** por
+>   defecto y los topes de adjuntos ya lo estaban. El **techo de sentencia sigue en 0**: no
+>   hay ningún valor medido y ponerlo a ojo convertiría consultas lentas en errores.
 
 ## Lo que seguirá siendo del propietario
 

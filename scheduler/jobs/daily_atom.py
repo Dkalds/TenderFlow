@@ -82,8 +82,8 @@ CONECTORES: tuple[Conector, ...] = (
     Conector("watched_awards", "scraper.connectors.watched_company_awards", 5 * 60),
     Conector("pscp", "scraper.connectors.pscp", 10 * 60),
     Conector("tacrc", "scraper.connectors.tacrc", 10 * 60),
-    # Apagados por defecto: sin su variable de URL declaran `disabled` y
-    # terminan al momento (`scraper.connectors.sindicacion_placsp`).
+    # Sin su variable de URL, o con `off`, declaran `disabled` y terminan al
+    # momento (`scraper.connectors.sindicacion_placsp`).
     Conector("placsp_agregadas", "scraper.connectors.placsp_agregadas", 10 * 60),
     Conector("placsp_menores", "scraper.connectors.placsp_menores", 10 * 60),
     Conector("placsp_consultas", "scraper.connectors.placsp_consultas", 10 * 60),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -10,6 +11,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 import requests
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from shared import github_actions
 from shared.ssrf import ResolucionRechazada
@@ -294,3 +297,87 @@ def test_listar_runs_distingue_ninguno_de_no_se_sabe() -> None:
     ninguno = _Respuesta(200, {"total_count": 0, "workflow_runs": []})
     assert _llamar("listar_runs", [ninguno])[0] == (0, [])
     assert _llamar("listar_runs", [ninguno], repo="no-es-un-repo")[0] is None
+
+
+# --- token_de_instalacion: entrar como GitHub App ---------------------------
+
+
+@pytest.fixture(scope="module")
+def clave_rsa() -> rsa.RSAPrivateKey:
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+def _pem(clave: rsa.RSAPrivateKey) -> str:
+    return clave.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.TraditionalOpenSSL,
+        serialization.NoEncryption(),
+    ).decode()
+
+
+def _token_de_app(respuestas: Any, clave_pem: str) -> tuple[str, MagicMock]:
+    with patch.object(github_actions, "pinned_https_request", side_effect=respuestas) as request:
+        token = github_actions.token_de_instalacion(
+            "Dkalds/TenderFlow", app_id="123", clave_pem=clave_pem
+        )
+    return token, request
+
+
+def _de_b64url(texto: str) -> bytes:
+    return base64.urlsafe_b64decode(texto + "=" * (-len(texto) % 4))
+
+
+@pytest.mark.parametrize("en_una_linea", [False, True])
+def test_la_app_pide_un_token_solo_de_este_repo_y_solo_de_actions(
+    clave_rsa: rsa.RSAPrivateKey, en_una_linea: bool
+) -> None:
+    pem = _pem(clave_rsa)
+    if en_una_linea:  # como lo guarda quien pega el PEM en una variable de una línea
+        pem = pem.replace("\n", "\\n")
+    token, request = _token_de_app(
+        [_Respuesta(200, {"id": 42}), _Respuesta(201, {"token": "ghs_x"})], pem
+    )
+
+    assert token == "ghs_x"
+    leer, pedir = request.call_args_list
+    assert leer.args == ("GET", "https://api.github.com/repos/Dkalds/TenderFlow/installation")
+    assert pedir.args == ("POST", "https://api.github.com/app/installations/42/access_tokens")
+    assert json.loads(pedir.kwargs["body"]) == {
+        "repositories": ["TenderFlow"],
+        "permissions": {"actions": "write"},
+    }
+    # El JWT lo firma la clave de la App y no pasa de los diez minutos que admite GitHub.
+    cabecera, cuerpo, firma = (
+        pedir.kwargs["headers"]["Authorization"].removeprefix("Bearer ").split(".")
+    )
+    clave_rsa.public_key().verify(
+        _de_b64url(firma), f"{cabecera}.{cuerpo}".encode(), padding.PKCS1v15(), hashes.SHA256()
+    )
+    assert json.loads(_de_b64url(cabecera))["alg"] == "RS256"
+    datos = json.loads(_de_b64url(cuerpo))
+    assert datos["iss"] == "123"
+    assert datos["iat"] < datetime.now(UTC).timestamp() < datos["exp"]
+    assert datos["exp"] - datos["iat"] <= 600
+
+
+@pytest.mark.parametrize(
+    "respuestas",
+    [
+        [_Respuesta(404)],  # la App no está instalada en este repositorio
+        [_Respuesta(200, {"id": 42}), _Respuesta(422)],  # sin el permiso de Actions
+        _CAIDO,
+    ],
+)
+def test_si_la_app_falla_no_hay_token_ni_excepcion(
+    clave_rsa: rsa.RSAPrivateKey, respuestas: Any
+) -> None:
+    assert _token_de_app(respuestas, _pem(clave_rsa))[0] == ""
+
+
+def test_una_clave_rota_no_sale_a_la_red_ni_al_log() -> None:
+    with patch.object(github_actions, "log") as log:
+        token, request = _token_de_app([], "c0nf1d3nc14l")
+
+    assert token == ""
+    request.assert_not_called()
+    assert "c0nf1d3nc14l" not in str(log.mock_calls)

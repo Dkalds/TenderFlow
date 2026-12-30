@@ -321,6 +321,28 @@ def test_publicacion_nueva_de_una_cuenta_seguida(cuenta):
     assert payload["organization_id"] == org_id
 
 
+def test_una_consulta_preliminar_antigua_no_avisa_al_ingerirla_por_primera_vez(cuenta):
+    """La primera página de la sindicación de consultas trae meses de histórico.
+
+    El retraso de cualquier otra fuente sigue avisando: ahí la fecha no se mira.
+    """
+    ingerida = {"primera_extraccion": _hace(hours=2)}
+    hace_90 = _hace(days=90)[:10]
+    set_cursor(avisos_outbox.CURSOR_CUENTAS, last_seen_updated=_hace(hours=4))
+    _lic("G1-CPM-VIEJA", fuente="placsp_consultas", fecha_publicacion=hace_90, **ingerida)
+    assert avisos_outbox.emitir_avisos_de_cuentas() == 0
+
+    set_cursor(avisos_outbox.CURSOR_CUENTAS, last_seen_updated=_hace(hours=4))
+    # Más vieja que el cursor y aun así reciente: el feed publica a rachas.
+    reciente = _hace(days=10)[:10]
+    _lic("G1-CPM-RECIENTE", fuente="placsp_consultas", fecha_publicacion=reciente, **ingerida)
+    _lic("G1-PUB-TARDIA", fecha_publicacion=hace_90, **ingerida)
+    assert avisos_outbox.emitir_avisos_de_cuentas() == 2
+
+    avisadas = {p["id_externo"] for p in _payloads("cuenta.publicacion_nueva")}
+    assert avisadas == {"G1-CPM-RECIENTE", "G1-PUB-TARDIA"}
+
+
 def test_vencimiento_a_seis_meses_de_una_cuenta_una_sola_vez(cuenta):
     _lic("G1-CTA-FIN", fecha_fin=_FIN, adjudicada=True)
     _lic("G1-CTA-LEJOS", fecha_fin="2030-01-01", adjudicada=True)

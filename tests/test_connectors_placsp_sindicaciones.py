@@ -259,12 +259,12 @@ def test_las_agregadas_pasan_el_filtro_de_tecnologia_de_placsp():
     ("variable", "por_defecto"),
     [
         ("PLACSP_MENORES_ATOM_URL", ""),
-        ("PLACSP_CONSULTAS_ATOM_URL", ""),
         # `config/` no importa `scraper/`: el literal se copia y aquí se ata.
+        ("PLACSP_CONSULTAS_ATOM_URL", consultas.URL_SINDICACION_1403),
         ("PLACSP_AGREGADAS_ATOM_URL", agregadas.URL_SINDICACION_1044),
     ],
 )
-def test_solo_agregadas_esta_encendida_por_defecto(variable, por_defecto):
+def test_solo_menores_esta_apagada_por_defecto(variable, por_defecto):
     assert type(settings).model_fields[variable].default == por_defecto
 
 
@@ -276,6 +276,7 @@ def test_solo_agregadas_esta_encendida_por_defecto(variable, por_defecto):
         (agregadas, "PLACSP_AGREGADAS_ATOM_URL", ""),
         # El workflow rellena la variable vacía con la URL: `off` es como se apaga allí.
         (agregadas, "PLACSP_AGREGADAS_ATOM_URL", "off"),
+        (consultas, "PLACSP_CONSULTAS_ATOM_URL", "off"),
     ],
 )
 def test_apagada_la_fuente_se_declara_disabled_y_no_descarga(modulo, variable, valor, monkeypatch):
@@ -298,7 +299,8 @@ def test_estan_registradas_como_opcionales(modulo):
 
     assert fuente.estado == "opcional"
     assert fuente.modulo == modulo.__name__
-    assert ("apagad" in fuente.alcance.lower()) == (modulo is not agregadas)
+    # El alcance se publica en `/cobertura`: encendida, no puede decir que no ingiere.
+    assert ("apagad" in fuente.alcance.lower()) == (modulo is menores)
 
 
 def test_los_contratos_menores_siguen_declarados_fuera_de_alcance():

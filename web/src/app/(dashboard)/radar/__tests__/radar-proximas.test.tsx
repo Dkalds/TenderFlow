@@ -73,11 +73,11 @@ describe("RadarProximas", () => {
     expect(screen.getByRole("button", { name: /Qué es Consulta preliminar/ })).toBeInTheDocument();
   });
 
-  it("vacía, que es lo habitual, explica por qué, no pinta una proporción de cero y lleva a las abiertas", () => {
+  it("vacía explica por qué, no pinta una proporción de cero y lleva a las abiertas", () => {
     const onVerBandeja = pintar();
 
     expect(screen.getByText(/Ninguna compra anunciada por ahora/)).toBeInTheDocument();
-    expect(screen.getByText(/es lo habitual, no un fallo de carga/i)).toBeInTheDocument();
+    expect(screen.getByText(/es voluntario para el órgano.*No es un fallo de carga/)).toBeInTheDocument();
     expect(screen.queryByText(/traen fecha prevista publicada/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Ver las licitaciones abiertas" }));
     expect(onVerBandeja).toHaveBeenCalledOnce();

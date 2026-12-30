@@ -4,10 +4,9 @@ Funciones que leen ``os.environ`` en cada llamada, como las de
 ``config/settings_cola.py``: son ajustes de un componente, y un test los mueve
 sin reconstruir el singleton de ``Settings``.
 
-**Ninguno de estos valores es una decisión de producto.** La cuota de adjuntos
-sigue siendo la que había (2 GiB) y los topes del indexado son un suelo
-conservador para que la función no nazca sin límite; cuánto se ofrece a cada
-organización lo decide el propietario (backlog, «Memoria de la organización»).
+Los valores por defecto son los vigentes: no hace falta fijar nada en el entorno.
+Ofrecer otra cosa a una organización es una decisión de producto (backlog,
+«Memoria de la organización»).
 """
 
 from __future__ import annotations

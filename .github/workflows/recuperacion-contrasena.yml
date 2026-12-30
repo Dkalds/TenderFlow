@@ -1,0 +1,47 @@
+name: Recuperar contraseña (prueba semanal)
+
+# Pide «olvidé mi contraseña» en producción con una cuenta de servicio, lee el correo
+# en el buzón que envía los avisos, cambia la contraseña y comprueba que vale
+# (docs/runbooks/correo-transaccional.md, «La prueba semanal»).
+
+on:
+  schedule:
+    # Miércoles, en un hueco sin otros crons y a media mañana en España.
+    - cron: "19 10 * * 3"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  # Dos a la vez leerían el correo de la otra.
+  group: recuperacion-contrasena
+  cancel-in-progress: false
+
+jobs:
+  probar:
+    name: Probar de punta a punta
+    # Con el secreto del buzón a mano, solo el código de master.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      - name: Pedir, leer el correo, cambiar y entrar
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          LOG_FORMAT: json
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
+          ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
+          SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL }}
+        run: python -m scheduler.jobs.recuperacion_contrasena
