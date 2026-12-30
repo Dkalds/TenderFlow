@@ -33,8 +33,7 @@ typst>=0.15.2,<0.16
 # pasa en 1.8.0. Rompía tests/test_ml_baja_model.py con datos sintéticos
 # reales, no un caso de laboratorio — cualquier entrenamiento con una columna
 # de FEATURE_COLUMNS sin cobertura en el fold lo dispararía en producción.
-# La serie 1.9 está además en el `ignore` de .github/dependabot.yml y vetada en
-# renovate.json (`allowedVersions`).
+# La serie 1.9 está además vetada en renovate.json (`allowedVersions`).
 scikit-learn>=1.10,<1.11
 # Persistencia de los modelos (services/ml/*: `joblib.dump`/`joblib.load`). Llega
 # con scikit-learn, pero el código lo importa directamente.

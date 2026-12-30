@@ -1,7 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": [
-    "Actualizaciones de versión de todo el repo. Sustituye a las version updates de Dependabot (.github/dependabot.yml las deja a cero y conserva sus ignore para las security updates).",
+    "Actualizaciones de versión y de seguridad de todo el repo. Sustituye a los PR de Dependabot, que solo conserva sus avisos.",
     "Por qué Renovate: recompila los cuatro lockfiles con el mismo `uv pip compile` de `make lock` (Dependabot borraba el pin de setuptools y los `# via` de api/pipeline en cada PR), no ensancha los techos de los .in y mueve a la vez el pin de una herramienta y el `rev` de su hook de pre-commit.",
     "Se fusiona solo (ADR-042 y ADR-047), con TODOS los checks del PR en verde y pasado el `minimumReleaseAge`: parches y menores de Python y de la web (7 días), sus mayores (14), lo que carga modelos entrenados (14, y el job `puntuacion` de ci.yml), credenciales, cifrado y capa de BD (30), las acciones de GitHub y los digests de los Dockerfile (7). Lo demás lo fusiona una persona: menores de una 0.x, mayores de acciones y de imágenes, las herramientas de lint y las acciones de terceros. Un parche de seguridad sigue la misma regla sin esperar la antigüedad, salvo las mayores de credenciales, cifrado y BD, que entonces fusiona una persona. Hoy no llega a fusionar nada: «Reglas del PR» exige una sección de revisión que un PR de Renovate no lleva (docs/IMPROVEMENT_BACKLOG.md, «Acciones del propietario»).",
     "Las mayores entran de una en una: cada una tiene su PR (las reglas de grupo son solo de menores y parches; un monorepo se mueve junto) y Renovate fusiona como mucho un PR por pasada.",

@@ -321,8 +321,9 @@ Límites que conviene tener presentes:
 - **Cada lunes** (`security.yml`): Semgrep sobre el repo entero (`p/ci`, `p/python`, `p/security-audit`,
   `p/owasp-top-ten`), `pip-audit` y Trivy: lo que puede ponerse en rojo sin que cambie el
   código. Semgrep y Trivy suben su SARIF a la pestaña de seguridad.
-- **Dependabot** abre las actualizaciones de seguridad y **Renovate** las de versión
-  (`renovate.json`, semanal). Hoy las fusiona una persona: «Reglas del PR» exige la sección
+- **Renovate** abre las actualizaciones de versión y las de seguridad (`renovate.json`,
+  semanal). **Dependabot** solo avisa: sus *security updates* están apagadas, porque repetían
+  los PR de Renovate y estropeaban los lockfiles. Hoy las fusiona una persona: «Reglas del PR» exige la sección
   `## Revisión`, que un PR de Renovate no lleva. Lo que `renovate.json` deja fusionar solo
   en cuanto eso se decida, con todos los checks en verde
   ([ADR-047](adr/ADR-047-ampliar-contraer-y-ensayar.md)): las menores

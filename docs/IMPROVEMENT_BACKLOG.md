@@ -53,7 +53,6 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 - Vincular el Blueprint de Render — [`render.yaml` no gobierna el servicio que corre en producción](#p2-renderyaml-no-gobierna-el-servicio-que-corre-en-producción)
 - Pagar un worker para sacar la ficha del proceso de la API — [Cola de trabajo y worker: un despliegue mata lo que un usuario pidió](#p1-ola-1--s5-cola-de-trabajo-y-worker-un-despliegue-mata-lo-que-un-usuario-pidió)
 - Staging — [Entorno de staging](#p3-entorno-de-staging) (aplazado por el plan 2026-10)
-- Avisos fantasma de Dependabot: GitHub conserva una instantánea del `uv.lock` borrado y sigue emitiendo avisos contra ella. Descartar cada uno en GitHub Security comparando su `first_patched_version` con el pin vivo (`requirements*.txt`, `web/package-lock.json`), **nunca** por `manifest_path`: GitHub lo atribuye mal y una regla así taparía un aviso real. La cura de fondo (forzar el re-parse o un ticket a GitHub Support) solo la puedes pedir tú. Aparte, decidir si se apagan sus *security updates*: Renovate ya propone los mismos parches y salen por duplicado (por ejemplo, #867 y #868).
 - Techo de memoria de WSL en la máquina de desarrollo: `memory=` y `autoMemoryReclaim` en `%UserProfile%\.wslconfig`, aplicado con `wsl --shutdown` (corta Docker Desktop y las shells de la distro); después, medir otra vez la suite completa y anotarla en [entorno-wsl.md](runbooks/entorno-wsl.md): los 34 min 33 s del 2026-10-11 se midieron con la VM tirando de swap.
 
 **Producto, contrato y textos**
