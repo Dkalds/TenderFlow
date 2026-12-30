@@ -17,7 +17,7 @@ subida menor no cambia el esquema ni el código: no lleva migración ni desplieg
 
 ## 1. Antes, sin prisa
 
-1. Supabase → Project Settings → General → «Service versions»: qué versión ofrece y
+1. Supabase → Project Settings → [Service Versions](https://supabase.com/dashboard/project/_/settings/service-versions): qué versión ofrece y
    qué avisa. Si solo está la 17.11, subí igual y repetí con la 17.12: no se
    espera. Si avisa de un cambio de **colación** o de algo que haya que quitar antes,
    parar y mirarlo.
@@ -59,7 +59,7 @@ gh run list --limit 300 --json name,status,url --jq '.[] | select(.status != "co
 
 ## 3. Subir
 
-Supabase → Project Settings → General → **Upgrade project**. La API y la web dan
+Supabase → Project Settings → Service Versions → **Upgrade project**. La API y la web dan
 error mientras dura. Si falla, Supabase vuelve a levantar la base anterior. La URL,
 los roles y las contraseñas no cambian.
 
