@@ -33,7 +33,7 @@ const FOCO =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring " +
   "focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
-/* Los CTA a la solicitud comparten piel en el hero, en el intermedio, en el
+/* Los CTA a la solicitud comparten piel en toda la portada, en el
  * cierre de los hubs y de la ficha, en las páginas de evidencia y en el envío
  * del formulario. Sin sombra: la superficie pública es plana, y una sombra bajo
  * un botón que no flota era otro gesto de plantilla.

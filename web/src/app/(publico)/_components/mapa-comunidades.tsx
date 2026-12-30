@@ -65,7 +65,8 @@ export function MapaComunidades({
               // Diecisiete prefetch de golpe no compensan un clic.
               prefetch={false}
               tabIndex={junto ? -1 : undefined}
-              aria-label={`${nombre}: ${formatNumber(cuenta(hub))} ${titulo.toLowerCase()}`}
+              // Rótulo delante: «1 concursos en plazo» no concuerda, y aquí un 1 es posible.
+              aria-label={`${nombre}, ${titulo.toLowerCase()}: ${formatNumber(cuenta(hub))}`}
               className={cn(
                 // `circle`: Ceuta y Melilla.
                 "outline-none [&_:is(path,circle)]:transition-[stroke] [&_:is(path,circle)]:duration-150",

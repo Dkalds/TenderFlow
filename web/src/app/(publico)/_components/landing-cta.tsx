@@ -15,7 +15,7 @@ import { CTA_PRIMARIO } from "./piel-publica";
  * scroll, no un envío. La conversión la reporta la página de gracias
  * (`solicitud-recibida`), que es la única que sabe si el POST prosperó; las
  * dos métricas juntas son las que dan el embudo. `utmContent` distingue de qué
- * CTA vino el clic — header, hero, intermedio— y por eso hay más de uno. */
+ * CTA vino el clic —header, hero, decisiones, dato— y por eso hay más de uno. */
 export function CtaAcceso({ utmContent }: { utmContent: string }) {
   return (
     <EnlaceSolicitarAcceso href={solicitarAccesoHref()} ubicacion={utmContent} className={CTA_PRIMARIO}>

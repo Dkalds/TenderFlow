@@ -151,7 +151,8 @@ export const CONTENIDO: ContenidoLanding = {
     funciones: [
       {
         nombre: "Preguntas al pliego",
-        texto: "Cada respuesta cita el fragmento y la página de donde sale. Si no puede respaldarla, lo dice.",
+        texto:
+          "Cada respuesta cita el fragmento de donde sale y, si consta, la página. Si no puede respaldarla, lo dice.",
       },
       {
         nombre: "Rectificaciones",
@@ -182,7 +183,7 @@ export const CONTENIDO: ContenidoLanding = {
   dato: {
     h2: "Cada número dice de dónde sale",
     parrafos: [
-      "Solo entra el expediente con señal de tecnología, marcado con el motivo por el que entró. Comparar precios y rivales exige un mercado acotado: mezclado con obra y suministros, no significa nada.",
+      "Solo entra el expediente con señal de tecnología, marcado con el motivo por el que entró. Comparar precios y rivales exige un mercado acotado: mezclado con obras o limpieza, no significa nada.",
       "El orden del día suma seis dimensiones, y cada expediente enseña qué aportó cada una y cuál no tenía dato. Cuando faltan adjudicaciones comparables, el producto responde que la muestra es insuficiente.",
       "Los datos son oficiales y se reutilizan al amparo de la Ley 37/2007. Lo que la fuente no publica queda vacío. Antes de presentar una oferta, consulta siempre el anuncio original.",
     ],
@@ -205,7 +206,7 @@ export const CONTENIDO: ContenidoLanding = {
     {
       pregunta: "¿Puedo crearme una cuenta yo mismo?",
       respuesta:
-        "Primero se pide el acceso, con el formulario de abajo. Cuando se concede te llega un enlace para crear la cuenta, y desde entonces entras con contraseña o con Google. Vale solo para esa dirección, no para toda tu empresa.",
+        "Primero se pide el acceso, con el formulario de abajo. Cuando se concede te llega un enlace para crear la cuenta, y desde entonces entras con contraseña o con Google. Lo normal es que valga solo para esa dirección, no para toda tu empresa.",
     },
     {
       pregunta: "¿Qué pasa con mis datos y con lo que guardo dentro?",

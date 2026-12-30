@@ -36,8 +36,7 @@ export function RankingHubs({
           >
             <span className="flex items-baseline justify-between gap-6">
               <span className="group-hover:text-primary min-w-0 text-base leading-snug font-medium transition-colors">
-                {fila.codigo && <span className="mr-3 font-mono">{fila.codigo}</span>}
-                {fila.nombre}
+                {fila.codigo && <span className="mr-2 font-mono">{fila.codigo}</span>} {fila.nombre}
               </span>
               <span className="tf-tnum shrink-0 text-base font-semibold">
                 {formatNumber(fila.total, "es-ES", { agruparSiempre: true })}
