@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * La franja de la agenda: cinco contadores que **además filtran**, y el aviso
- * de recorte.
+ * La franja de la agenda: hasta cinco contadores que **además filtran** (solo
+ * los que tienen algo), y el aviso de recorte.
  *
  * Antes eran cuatro celdas de estadística —las mismas que «Tu día» del
  * Resumen— que ocupaban la mejor fila de la pantalla y no hacían nada al
@@ -53,9 +53,9 @@ export function AgendaContadores({
 
   return (
     <>
-      {/* Dos columnas en móvil —los cinco contadores y el calendario hacen seis
-          celdas justas— y una fila desde `md`. Una tira con scroll horizontal
-          habría escondido tres de los cinco números, que es lo que hay que ver. */}
+      {/* Dos columnas en móvil y una fila desde `md`. Una tira con scroll
+          horizontal habría escondido parte de los números, que es lo que hay
+          que ver. */}
       <div className="grid flex-none grid-cols-2 gap-1.5 md:flex md:flex-wrap md:items-center">
         {isLoading ? (
           Array.from({ length: CONTADORES.length }, (_, index) => (
@@ -66,6 +66,9 @@ export function AgendaContadores({
             {CONTADORES.map((contador) => {
               const n = contadores[contador.key];
               const on = filtro === contador.key;
+              // A cero no hay filas que filtrar; encendido se queda para poder
+              // apagarlo aunque su número haya bajado mientras tanto.
+              if (n === 0 && !on) return null;
               const importe =
                 contador.key === "plazo_semana" && n > 0
                   ? formatCompactCurrency(contadores.plazo_semana_importe_eur)
@@ -75,9 +78,6 @@ export function AgendaContadores({
                   key={contador.key}
                   type="button"
                   aria-pressed={on}
-                  // A cero no hay filas que enseñar; encendido sí se puede
-                  // apagar aunque su número haya bajado a cero mientras tanto.
-                  disabled={n === 0 && !on}
                   onClick={() => agenda.alternarFiltro(contador.key)}
                   className={cn(
                     // 32 px de alto en móvil: se pulsa con el pulgar.
@@ -85,7 +85,6 @@ export function AgendaContadores({
                     on
                       ? "border-primary-line bg-primary-selected text-primary"
                       : "border-divider text-muted-foreground hover:text-foreground",
-                    "disabled:pointer-events-none disabled:opacity-70",
                   )}
                 >
                   {/* El rótulo delante y la cifra detrás, como en las pestañas:

@@ -113,7 +113,8 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
             ? "Cargando agenda…"
             : filtrado
               ? `${formatNumber(items.length)} con el filtro «${filtrado.label}»`
-              : `${formatNumber(items.length)} en este carril`}
+              : // Con pestañas, el recuento ya va en la suya.
+                agenda.sinReglas && formatNumber(items.length)}
         </span>
         {agenda.sinReglas && (
           <span className="text-tf-micro text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-1.5">
