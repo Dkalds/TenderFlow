@@ -1,7 +1,7 @@
 # Operación sin intervención humana — diseño (2026-12-30)
 
 - **Estado:** pendiente de la aprobación del propietario.
-- **Continúa:** [Automatizar el mantenimiento manual](2026-12-26-automatizar-mantenimiento-design.md),
+- **Continúa:** «Automatizar el mantenimiento manual» (2026-12-26, en el historial de git),
   que automatizó 19 procedimientos. Este cubre lo que quedó fuera de aquel.
 
 ## Intención
