@@ -212,7 +212,7 @@ vuelve a encender antes de 30 días, las conexiones no revocadas reviven.
 ### Paso 6 — Rol propio para `DATABASE_URL`
 
 Hecho en producción el 2026-12-30; se repite para recrear el servicio. La `DATABASE_URL`
-de la API no sirve aquí: su rol es dueño del schema y se salta la RLS.
+de la API no se usa aquí: su rol, `tenderflow_app`, escribe en todas las tablas.
 `tenderflow_mcp_app` lee las tablas del catálogo, las de OAuth, el 2FA y
 la cuota, y solo escribe en OAuth, auditoría, cuota, 2FA y `ops_events`
 (`ESCRITURA_SERVICIO` en `mcp_server/catalogo.py`). La RLS por organización sí le afecta.
@@ -233,7 +233,8 @@ Activarlo es cosa del propietario:
 3. Comprobar que una tool responde, que `GET /metrics` contesta y que la conexión es la
    nueva: `SELECT usename, count(*) FROM pg_stat_activity GROUP BY 1`.
 
-**Vuelta atrás:** la `DATABASE_URL` de `tenderflow-api`. El rol puede quedarse creado.
+**Vuelta atrás:** la `DATABASE_URL` de `tenderflow-api` (rol
+`tenderflow_app`; sin probar con el MCP). El rol puede quedarse creado.
 Un `42501` en los logs del MCP es un permiso que falta en `LECTURA_SERVICIO` o
 `ESCRITURA_SERVICIO`: se añade ahí y se regenera el SQL, no se concede a mano.
 

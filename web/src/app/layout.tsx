@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
-import { Analytics } from "@vercel/analytics/next";
 import { ClientErrorListener } from "@/components/client-error-listener";
+import { MedicionVercel } from "@/components/medicion-vercel";
 import { VARIABLES_FUENTES } from "@/lib/tipografia";
 import { MARCA_HEX } from "@/lib/marca";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
@@ -109,8 +108,7 @@ export default function RootLayout({
         */}
         <ClientErrorListener />
         {children}
-        <SpeedInsights />
-        <Analytics />
+        <MedicionVercel />
       </body>
     </html>
   );

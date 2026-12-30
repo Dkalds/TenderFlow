@@ -50,6 +50,9 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 
 - Checklist F3d de Supabase (rotación, `tenderflow_app`, Turso) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes)
 - Alertas de pago (`tenderflow-prometheus` y `tenderflow-alertmanager`, unos 17 $ al mes según la tarifa del 2026-12-30): **aplazadas por el propietario ese día**. Se retoman con clientes de pago, o si una caída llega tarde por el correo del healthcheck y Sentry; entonces, la checklist de [observability-alerts.md](runbooks/observability-alerts.md) §5. Hasta entonces, las métricas solo se leen en `/metrics` de la API y desde su último arranque.
+- Checklist F3d de Supabase (rotar el rol dueño, Turso) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes)
+- Crear `tenderflow-prometheus` y `tenderflow-alertmanager`, que no existen en Render (visto el 2026-12-30: solo están la API y `tenderflow-mcp`), con la checklist de [observability-alerts.md](runbooks/observability-alerts.md) §5. Después, el receptor y el dead-man's-switch, con el `Watchdog` llegando siete días seguidos (§3). Hasta entonces, las métricas solo se leen en `/metrics` de la API y desde su último arranque.
+- Vincular el Blueprint de Render y `healthCheckPath` — [`render.yaml` no gobierna el servicio que corre en producción](#p2-renderyaml-no-gobierna-el-servicio-que-corre-en-producción)
 - Pagar un worker para sacar la ficha del proceso de la API — [Cola de trabajo y worker: un despliegue mata lo que un usuario pidió](#p1-ola-1--s5-cola-de-trabajo-y-worker-un-despliegue-mata-lo-que-un-usuario-pidió)
 - Staging — [Entorno de staging](#p3-entorno-de-staging) (aplazado por el plan 2026-10)
 - Techo de memoria de WSL en la máquina de desarrollo: `memory=` y `autoMemoryReclaim` en `%UserProfile%\.wslconfig`, aplicado con `wsl --shutdown` (corta Docker Desktop y las shells de la distro); después, medir otra vez la suite completa y anotarla en [entorno-wsl.md](runbooks/entorno-wsl.md): los 34 min 33 s del 2026-10-11 se midieron con la VM tirando de swap.
@@ -149,17 +152,14 @@ _Sin ítems abiertos._
 - **Historial:** `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
 
 ### [P1] Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes
-- **Estado actual (2026-12-30):** `propietario` — `migrate.yml` crea y mantiene `tenderflow_app`, sin permiso de entrada. El propietario sigue los 12 pasos de la Parte 1 del runbook: lo activa con contraseña, crea `DATABASE_ADMIN_URL`, pasa `DATABASE_URL` de GitHub y Render a ese rol y rota la contraseña del rol dueño; además comprueba `v52_rls_lockdown` y revoca Turso (token y secrets).
+- **Estado actual (2026-12-30):** `propietario` — hecho el paso a `tenderflow_app` en GitHub y Render, con `DATABASE_ADMIN_URL` aparte, y comprobado en producción que `v52_rls_lockdown` está aplicada y que `anon` y `authenticated` no tienen permisos en ninguna tabla. Falta rotar la contraseña del rol dueño (paso 10 de la Parte 1 del runbook) y revocar Turso (token y secrets).
 - **Área:** docs/runbooks, GitHub Settings, Supabase Dashboard
-- **Problema:** mientras el runtime use el rol dueño, que bypassa la RLS, una credencial filtrada da acceso total a la base. Lo que falta pide credenciales que un agente no tiene (AGENTS.md §6).
+- **Problema:** la contraseña del rol dueño, que bypassa la RLS, viajó en el runtime hasta el 2026-12-30: si se filtró, da acceso total a la base. Lo que falta pide credenciales que un agente no tiene (AGENTS.md §6).
 - **Acceptance criteria (todas acciones del usuario — checklist ejecutable en el runbook):**
-  - Password del rol dueño rotada; `DATABASE_URL` reconstruida con `sslmode=verify-full`.
-  - `DATABASE_ADMIN_URL` (rol dueño, solo para alembic) guardada como secret aparte.
-  - `DATABASE_URL` de runtime apuntando al rol `tenderflow_app`; verificado que puede DML pero no DDL.
-  - Confirmado (`psql`) que `v52_rls_lockdown` está aplicada y `has_table_privilege('anon',…)` es false.
+  - Password del rol dueño rotada; `DATABASE_ADMIN_URL` reconstruida con `sslmode=verify-full`.
   - Turso ya salió del código y de los workflows (ADR-020): falta revocar su token en el dashboard y borrar los GH Secrets `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN`.
 - **Files de partida:** [docs/runbooks/persistence-tripwires.md](runbooks/persistence-tripwires.md) (Partes 1 y 2: el cutover y sus controles), [docs/SECURITY.md](SECURITY.md) (rotación de la password, `verify-full` y Data API), [scripts/setup_pg_roles.sql](../scripts/setup_pg_roles.sql)
-- **Riesgo:** bajo — el script es aditivo; el riesgo real es no ejecutar el checklist (credencial sin rotar, rol de privilegios mínimos sin crear).
+- **Riesgo:** bajo — al rotar, un cliente que siga conectando como dueño se cae; el paso 10 dice cómo mirarlo antes.
 
 ### [P1] [Ola 1 · S1] Identidad y equipo: invitar sin cuenta previa, OIDC y el ratchet de `user_key`
 - **Estado actual (2026-12-30):** `mixto` — Las tablas de usuario ya se leen por `user_id`; queda sacar `user_key` de los 28 ficheros que aún la nombran (`python scripts/check_user_key_ratchet.py --list`). Código, por orden: los que pueden bajar sin decisión, `user_id NOT NULL` y dejar de escribir `user_key`. También sin espera, quitar `user_key` del payload de `watchlist_rule.matched` ([RFC](rfc/2026-09-18-rfc-retirar-user-key-payload-watchlist-rule-matched.md) aprobado; no hay ningún webhook dado de alta). Propietario: el dominio propio (S1.3). Retirar la columna es irreversible y pide su RFC (AGENTS.md §5).
@@ -553,9 +553,9 @@ _Sin ítems abiertos._
 - **Estado actual (2026-12-30):** `mixto` — Quedan dos flecos pequeños. Propietario: el OK para tocar `.env.example`. Código: declarar ahí las variables que faltan y comprobar si la imagen Open Graph de la ficha pública sigue siendo dinámica. Los objetivos del bundle están en el ítem del marco común.
 - **Área:** .env.example (OK humano), render.yaml, web/src/app
 - **Problema:**
-  - `.env.example` no declara `DB_POOL_MIN_SIZE`, `DB_READ_POOL_MIN_SIZE`, `API_ANALYTICS_STATEMENT_TIMEOUT_MS`, `UVICORN_LIMIT_CONCURRENCY`, `VIGIA_TURNOS_APP_ID` ni `VIGIA_TURNOS_APP_PRIVATE_KEY`, y aún dice que las consultas preliminares están apagadas. Por eso `render.yaml` tampoco las declara: `check_env_parity` exige que todo lo suyo esté en `.env.example`.
+  - `.env.example` no declara `DB_POOL_MIN_SIZE`, `DB_READ_POOL_MIN_SIZE`, `API_ANALYTICS_STATEMENT_TIMEOUT_MS`, `UVICORN_LIMIT_CONCURRENCY`, `VIGIA_TURNOS_APP_ID` ni `VIGIA_TURNOS_APP_PRIVATE_KEY`, aún dice que las consultas preliminares están apagadas y que `migrate.yml` cae a `DATABASE_URL` sin `DATABASE_ADMIN_URL` (ya falla). Por eso `render.yaml` tampoco las declara: `check_env_parity` exige que todo lo suyo esté en `.env.example`.
   - La imagen Open Graph (`opengraph-image.tsx`) constaba como dinámica y hoy declara `revalidate = 3600`; falta verlo en la salida de `next build`.
-- **Acceptance criteria:** las seis variables en `.env.example` y la ruta de la imagen vista como estática o con revalidación en un build.
+- **Acceptance criteria:** las seis variables y los dos comentarios al día en `.env.example` y la ruta de la imagen vista como estática o con revalidación en un build.
 - **Riesgo:** bajo.
 
 ### [P3] Entorno de staging

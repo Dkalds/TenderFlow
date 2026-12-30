@@ -30,8 +30,8 @@ const INTENTOS_AL_NACER = 8;
 export const MARGEN = 10;
 /**
  * Distancia, en px, por debajo de la cual dos partículas se apartan. Algo más que
- * la distancia media entre ellas (unos 80 hasta llegar a `MAX_PARTICULAS`): así
- * también llenan los huecos.
+ * la distancia media entre ellas (unos 80): así también llenan los huecos. En un
+ * marco grande crece con la `escala` de la red.
  */
 const SEPARACION = 100;
 /** Px por fotograma que se aparta cada una cuando casi se tocan. */
@@ -116,7 +116,8 @@ export function avanzar(p: Particula, dt: number, t: number, ancho: number, alto
 }
 
 /** Aparta a las que están demasiado juntas, más cuanto más cerca. */
-export function separar(particulas: readonly Particula[], dt: number, ancho: number, alto: number) {
+export function separar(particulas: readonly Particula[], dt: number, ancho: number, alto: number, escala: number) {
+  const separacion = SEPARACION * escala;
   for (let i = 0; i < particulas.length; i++) {
     const a = particulas[i];
     for (let j = i + 1; j < particulas.length; j++) {
@@ -126,9 +127,9 @@ export function separar(particulas: readonly Particula[], dt: number, ancho: num
       const dx = porElCaminoCorto(a.x - b.x, ancho + 2 * MARGEN);
       const dy = porElCaminoCorto(a.y - b.y, alto + 2 * MARGEN);
       const d2 = dx * dx + dy * dy;
-      if (d2 === 0 || d2 >= SEPARACION * SEPARACION) continue;
+      if (d2 === 0 || d2 >= separacion * separacion) continue;
       const d = Math.sqrt(d2);
-      const paso = (EMPUJE * dt * (1 - d / SEPARACION)) / d;
+      const paso = (EMPUJE * dt * (1 - d / separacion)) / d;
       desplazar(a, dx * paso, dy * paso);
       desplazar(b, -dx * paso, -dy * paso);
     }

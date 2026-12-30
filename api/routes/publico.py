@@ -177,6 +177,7 @@ def _a_dto(
         importe=fila["importe"],
         moneda=fila["moneda"],
         cpv=fila["cpv"],
+        cpv_nombre=CPV_NAMES.get((fila["cpv"] or "")[:8]),
         tipo_contrato=fila["tipo_contrato"],
         estado=fila["estado"],
         procedimiento=fila["procedimiento"],

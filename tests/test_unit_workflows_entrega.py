@@ -382,6 +382,17 @@ def test_los_permisos_de_la_app_van_detras_de_cada_apply() -> None:
     assert nombres.index("Apply — alembic upgrade") < nombres.index(app) < nombres.index(mcp)
 
 
+@pytest.mark.parametrize(("admin", "codigo"), [("postgresql://x", 0), ("", 1)])
+def test_sin_credencial_de_administracion_no_se_migra(
+    admin: str, codigo: int, tmp_path: Path
+) -> None:
+    """La de la app no puede cambiar el esquema: mejor parar que fallar a mitad."""
+    paso = _paso(MIGRATE, "migrate", "Credencial de migración")
+    env = {"DATABASE_ADMIN_URL": admin, "PATH": os.environ["PATH"]}
+    env["GITHUB_STEP_SUMMARY"] = str(tmp_path / "resumen.md")
+    assert subprocess.run(["bash", "-c", paso["run"]], env=env, check=False).returncode == codigo
+
+
 def test_renovate_espera_a_todos_los_checks() -> None:
     """``platformAutomerge`` solo esperaría a los checks del ruleset, que se mantiene a mano."""
     assert RENOVATE["automerge"] is False

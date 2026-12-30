@@ -74,6 +74,20 @@ def test_csp_report_guarda_cada_campo_en_su_columna(client, campos: tuple[str, .
     assert creado
 
 
+def test_csp_report_no_guarda_lo_que_la_direccion_lleva_tras_la_ruta(client, log):
+    # Ahí viajan la pregunta del Investigador y los enlaces de un solo uso.
+    pagina = "https://app.example/investigador"
+    con_query = f"{pagina}?consulta=SAP+en+defensa#x"
+    reporte = dict.fromkeys(("blocked-uri", "document-uri", "source-file"), con_query)
+
+    assert client.post(_CSP, json={"csp-report": reporte}).status_code == 204
+
+    fila = _filas("SELECT blocked_uri, document_uri, source_file FROM csp_violations")
+    assert [tuple(f) for f in fila] == [(pagina, pagina, pagina)]
+    log.warning.assert_called_once()
+    assert "defensa" not in str(log.warning.call_args)
+
+
 def test_csp_report_invalido_se_descarta_en_silencio(client):
     assert client.post(_CSP, content=b"not json").status_code == 204
     assert _filas("SELECT 1 FROM csp_violations") == []

@@ -78,6 +78,20 @@ function conListado(total: number, organo_contratacion?: string) {
   } as Awaited<ReturnType<typeof listarLicitaciones>>);
 }
 
+/** La API contesta con un anuncio por cada `[cpv, cpv_nombre]`. */
+function conCpvs(...cpvs: [cpv: string, cpv_nombre: string | null][]) {
+  const items = cpvs.map(([cpv, cpv_nombre], i) => ({
+    ref: `r${i}`,
+    titulo: "Soporte",
+    fuente: "ted",
+    cpv,
+    cpv_nombre,
+  }));
+  vi.mocked(listarLicitaciones).mockResolvedValue({ items, total: items.length } as Awaited<
+    ReturnType<typeof listarLicitaciones>
+  >);
+}
+
 const enlace = (name: string) => screen.queryByRole("link", { name });
 
 beforeEach(() => {
@@ -164,6 +178,52 @@ it("el hub sin comunidad titula con lo que es, no con el slug", async () => {
 it("el hub CPV también acepta un prefijo: la división entera", async () => {
   render(await cpv.default(pedir({ codigo: "72" })));
   expect(listarLicitaciones).toHaveBeenCalledWith({ cpv: "72", limit: 50, offset: 0 });
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+    "Licitaciones CPV 72: servicios de tecnologías de la información",
+  );
+});
+
+it.each([
+  ["un prefijo intermedio, aunque sus anuncios sí tengan nombre", "722", "72253200", "Servicios de asistencia"],
+  ["un código fuera del vocabulario", "72222309", "72222309", null],
+  ["un código cuyo único anuncio acaba de cambiar de CPV", "72222300", "48820000", "Servidores"],
+])("el hub CPV de %s no toma un nombre ajeno: dice su división", async (_caso, codigo, cpvAnuncio, cpv_nombre) => {
+  conCpvs([cpvAnuncio, cpv_nombre]);
+  render(await cpv.default(pedir({ codigo })));
+
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(`Licitaciones CPV ${codigo}`);
+  expect(screen.getByText("servicios de tecnologías de la información").parentElement).toHaveTextContent(
+    `CPV ${codigo} — servicios de tecnologías de la información—, publicados`,
+  );
+});
+
+it("el hub CPV sin página no rompe al pedir sus metadatos", async () => {
+  expect(await cpv.generateMetadata(pedir({ codigo: "abc" }))).toEqual({});
+  vi.mocked(listarLicitaciones).mockResolvedValue({ items: [], total: 0 });
+  expect(await cpv.generateMetadata(pedir({ codigo: "48820000" }))).toEqual({});
+});
+
+it.each([
+  [
+    "uno que cabe, entero",
+    "Servidores",
+    "Licitaciones CPV 48820000: Servidores",
+    "Concursos públicos con código CPV 48820000 — Servidores. Objeto, órgano de contratación, presupuesto y plazos.",
+  ],
+  [
+    "uno largo, recortado en el título y omitido en la descripción",
+    "Paquetes de software de creación de documentos, dibujo, tratamiento de imágenes, planificación y productividad",
+    "Licitaciones CPV 48820000: Paquetes de software de…",
+    "Concursos públicos con código CPV 48820000: objeto, órgano de contratación, presupuesto y plazos.",
+  ],
+])("el hub CPV lleva el nombre del código que da la API: %s", async (_caso, cpv_nombre, title, description) => {
+  // El primero ya cambió de CPV: el nombre es el del que lleva el código de la página.
+  conCpvs(["72000000", "Servicios TI"], ["48820000-2", cpv_nombre]);
+  const { pagina, metadatos } = hub(cpv, cpvPaginada, { codigo: "48820000" });
+  render(await pagina());
+
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(`Licitaciones CPV 48820000: ${cpv_nombre}`);
+  expect(await metadatos()).toMatchObject({ title, description });
 });
 
 it.each([

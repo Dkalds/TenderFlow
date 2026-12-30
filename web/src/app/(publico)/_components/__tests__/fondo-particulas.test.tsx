@@ -194,6 +194,49 @@ describe("el lienzo", () => {
     expect(cercanas).toHaveLength(0);
   });
 
+  it("en una pantalla enorme la red está igual de unida, sin más partículas", async () => {
+    /** Enlaces por partícula en el primer fotograma, y cuántas partículas hay. */
+    async function densidad(ancho: number, alto: number) {
+      entorno.ancho = ancho;
+      entorno.alto = alto;
+      azarRepetible();
+      const { unmount } = await montar();
+      ctx.arc.mockClear();
+      ctx.stroke.mockClear();
+      fotograma(0);
+      const cuantas = sitiosPintados().length;
+      unmount();
+      return { cuantas, enlaces: ctx.stroke.mock.calls.length / cuantas };
+    }
+
+    const normal = await densidad(1000, 1040);
+    const enorme = await densidad(2000, 2080);
+
+    expect(enorme.cuantas).toBe(normal.cuantas);
+    expect(enorme.enlaces / normal.enlaces).toBeCloseTo(1, 1);
+    expect(enorme.enlaces).toBeGreaterThan(3);
+  });
+
+  it("en una pantalla enorme las partículas siguen repartidas con el tiempo", async () => {
+    entorno.ancho = 2000;
+    entorno.alto = 2080;
+    azarRepetible();
+    await montar();
+
+    for (let i = 0; i <= 120; i++) {
+      ctx.arc.mockClear();
+      fotograma(i * 50);
+    }
+
+    // Hasta la vecina más próxima, de media: unos 140 px, y 110 si la distancia
+    // a la que se apartan no crece con la pantalla.
+    const sitios = sitiosPintados();
+    const vecinas = sitios.map((a) =>
+      Math.min(...sitios.filter((b) => b !== a).map((b) => Math.hypot(a.x - b.x, a.y - b.y))),
+    );
+    expect(vecinas.reduce((suma, d) => suma + d, 0) / vecinas.length).toBeGreaterThan(125);
+  });
+
   it("cruzar de un borde al contrario no se ve: ni salta un punto ni aparece de golpe un enlace", async () => {
     lienzoPequeno();
     azarRepetible();
