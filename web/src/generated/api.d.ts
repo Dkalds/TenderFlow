@@ -2656,7 +2656,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Dice si quien pregunta tiene encendidas las preguntas
+         * @description La pantalla avisa de que la frase va a la IA antes de que se escriba.
+         */
+        get: operations["estado_preguntas_api_v1_investigador_preguntar_get"];
         put?: never;
         /**
          * Responde a una pregunta sobre contratos con filtros que se pueden corregir
@@ -10849,6 +10853,11 @@ export interface components {
              * @default 0
              */
             sin_importe: number;
+        };
+        /** EstadoPreguntas */
+        EstadoPreguntas: {
+            /** Activo */
+            activo: boolean;
         };
         /**
          * Etiqueta
@@ -26957,6 +26966,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    estado_preguntas_api_v1_investigador_preguntar_get: {
+        parameters: {
+            query?: {
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstadoPreguntas"];
+                };
+            };
+            /** @description Autenticación inválida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Sin membresía en la organización pedida */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description Error: cualquier código no listado (RFC 9457). */

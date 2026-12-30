@@ -249,6 +249,9 @@ def _texto(valor: object) -> str | None:
 def responder(pregunta: PreguntaIn, traduccion: Traduccion, *, hoy: date) -> RespuestaInvestigador:
     inicio = time.monotonic()
     ficha = traduccion.ficha
+    if ficha is not None:
+        # La pantalla enseña la ficha que vuelve: solo lo que filtra de verdad.
+        ficha = ficha.model_copy(update={"ccaa": repo.comunidades_que_filtran(ficha)})
     respuesta = RespuestaInvestigador(
         salida=traduccion.salida, motivo=traduccion.motivo, asunto=traduccion.asunto, ficha=ficha
     )

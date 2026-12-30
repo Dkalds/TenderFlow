@@ -199,6 +199,8 @@ const FABRICAS: readonly Fabrica[] = [
     raiz: investigadorKeys.all,
     miembros: [
       { nombre: "investigadorKeys.busqueda", clave: investigadorKeys.busqueda({ q: "sap", top_k: 10 }) },
+      { nombre: "investigadorKeys.preguntasActivas", clave: investigadorKeys.preguntasActivas },
+      { nombre: "investigadorKeys.pregunta", clave: investigadorKeys.pregunta({ frase: "SAP en defensa" }) },
       { nombre: "investigadorKeys.historial", clave: investigadorKeys.historial },
     ],
   },
@@ -863,6 +865,11 @@ describe("las fábricas parametrizadas", () => {
       nombre: "investigadorKeys.busqueda",
       conA: () => investigadorKeys.busqueda({ q: "sap", top_k: 10 }),
       conB: () => investigadorKeys.busqueda({ q: "sap", top_k: 20 }),
+    },
+    {
+      nombre: "investigadorKeys.pregunta",
+      conA: () => investigadorKeys.pregunta({ frase: "SAP en defensa" }),
+      conB: () => investigadorKeys.pregunta({ frase: "SAP en defensa", anteriores: ["Oracle"] }),
     },
     {
       nombre: "competitiveKeys.hhi",

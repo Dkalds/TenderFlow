@@ -14,6 +14,9 @@
  * derecha sin ser modal. Mientras está abierto, en pantalla ancha la página le
  * deja su hueco: resultados y asistente **conviven**, como desde que dejaron de
  * excluirse, y se marcan resultados con el asistente a la vista.
+ *
+ * Con las preguntas encendidas para la cuenta, la frase la lee la IA y debajo
+ * va su respuesta (`investigador-respuesta.tsx`) en vez de la lista de palabras.
  */
 
 import dynamic from "next/dynamic";
@@ -34,11 +37,16 @@ const InvestigadorResults = dynamic(
   () => import("./_components/investigador-results").then((modulo) => modulo.InvestigadorResults),
   { loading: () => <InvestigadorSkeleton /> },
 );
+const InvestigadorRespuesta = dynamic(
+  () => import("./_components/investigador-respuesta").then((modulo) => modulo.InvestigadorRespuesta),
+  { loading: () => <InvestigadorSkeleton /> },
+);
 
 export default function InvestigadorPage() {
   const inv = useInvestigador();
   const entendido = chipsDeInterpretacion(inv.interpretacion);
   const { aplicarAmbito } = inv.config;
+  const enPregunta = inv.preguntas.modo === "pregunta";
   // El panel del asistente mide 32rem (`sm:max-w-lg`); con su margen, la lista
   // no queda debajo de él.
   const asistenteAbierto = useAsistente((s) => s.abierto);
@@ -60,7 +68,8 @@ export default function InvestigadorPage() {
             onTextoChange={inv.setTexto}
             onSubmit={inv.submit}
             busy={inv.buscando}
-            history={inv.history}
+            // Con una pregunta en pantalla, la caja ya lleva lo entendido: las recientes alejarían la respuesta.
+            history={enPregunta && !inv.showEmpty ? [] : inv.history}
             ambito={inv.ambito}
             ambitoAplicado={aplicarAmbito}
             onAmbitoAplicadoChange={(aplicado) => inv.updateConfig({ aplicarAmbito: aplicado })}
@@ -72,18 +81,21 @@ export default function InvestigadorPage() {
             talCual={inv.talCual}
             onBuscarTalCual={inv.buscarTalCual}
             onLeerFrase={inv.leerFrase}
+            preguntas={inv.preguntas.activas ? inv.preguntas : null}
           >
             <InvestigadorConfigPanel
               config={inv.config}
               onChange={inv.updateConfig}
               models={inv.models}
               fusionDisponible={inv.fusionDisponible}
+              enPregunta={enPregunta}
             >
               {inv.showEmpty ? (
-                <ConsultasDeEjemplo onPick={inv.submit} />
+                <ConsultasDeEjemplo onPick={inv.submit} preguntas={inv.preguntas.activas} />
               ) : (
                 <InvestigadorAsistente
-                  consulta={inv.consulta}
+                  // A una pregunta ya responde la lista: el asistente no la repite con otra cifra.
+                  consulta={enPregunta ? "" : inv.consulta}
                   filtros={inv.filtros}
                   seleccion={inv.seleccion}
                   onPreguntar={inv.preguntar}
@@ -95,7 +107,15 @@ export default function InvestigadorPage() {
           </InvestigadorSearchBar>
         </div>
 
-        {!inv.showEmpty && (
+        {!inv.showEmpty && enPregunta && (
+          <InvestigadorRespuesta
+            preguntas={inv.preguntas}
+            seleccion={inv.seleccion}
+            seleccionLlena={inv.seleccionLlena}
+            onAlternar={inv.alternarSeleccion}
+          />
+        )}
+        {!inv.showEmpty && !enPregunta && (
           <div className="min-w-0 space-y-3">
             {inv.loading && <InvestigadorSkeleton />}
             {inv.error != null && <InvestigadorError error={inv.error} onRetry={inv.reintentar} />}
