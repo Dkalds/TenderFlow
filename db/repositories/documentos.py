@@ -1238,6 +1238,28 @@ class DocumentosRepository:
             )
             return typed_rows(DocumentoPendiente, rows_to_dicts(cur))
 
+    def con_pliego_a_mano(self, licitacion_ids: Sequence[str]) -> set[str]:
+        """Las de esas licitaciones con algún pliego leído ya, o por bajar y publicado.
+
+        Es a las que se les puede pedir la ficha ahora. Mismas exclusiones que
+        :meth:`list_pendientes_de`: pedirla sin pliego dejaría una ficha
+        ``failed`` por algo que no es un fallo.
+        """
+        if not licitacion_ids:
+            return set()
+        with connect_read() as c:
+            filas = c.execute(
+                "SELECT DISTINCT d.licitacion_id "
+                "FROM documentos d "
+                "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
+                "WHERE d.licitacion_id = ANY(%s) "
+                "AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
+                "AND (d.status = 'extracted' OR (d.status = 'pending' "
+                f"AND d.fetched_at IS NULL AND NOT {_sin_publicar_sql()}))",
+                (list(licitacion_ids),),
+            ).fetchall()
+        return {str(fila[0]) for fila in filas}
+
     def list_by_licitacion(
         self,
         licitacion_id: str,

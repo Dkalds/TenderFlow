@@ -112,7 +112,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - El resumen diario le dice, por licitación, la fecha límite, el importe base
   sin IVA (o «base desconocida»), hasta tres requisitos de solvencia del pliego
   y, si su organización declaró su capacidad, el veredicto del checklist, con
-  el enlace a la ficha.
+  el enlace a la ficha. El pliego se lee al casar la licitación, antes de que
+  salga el correo; si no da tiempo, el resumen sale sin esos requisitos.
 - Decide desde el propio resumen: «Me interesa» y «No encaja» abren la ficha
   con esa decisión propuesta, y un botón la confirma —abre la oportunidad o
   descarta la señal del Radar y de la agenda, con «Deshacer»—. Pulsar el enlace
