@@ -43,11 +43,11 @@ describe("AccionesCabecera", () => {
     ]);
   });
 
-  it("conserva el PDF, el expediente en Detalle y el cierre", () => {
+  it("conserva el PDF, el expediente en Detalle y el cierre", async () => {
     render(<AccionesCabecera pursuit={PURSUIT} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Descargar PDF" }));
-    expect(triggerDownload).toHaveBeenCalledWith("/api/v1/pursuits/42/ficha.pdf");
+    await vi.waitFor(() => expect(triggerDownload).toHaveBeenCalledWith("/api/v1/pursuits/42/ficha.pdf"));
     expect(screen.getByRole("link", { name: "Ver la licitación" })).toHaveAttribute("href", "/detalle?lic=ES-2026-77");
     expect(screen.getByRole("link", { name: "Cerrar la ficha" })).toHaveAttribute("href", "/oportunidades");
   });
