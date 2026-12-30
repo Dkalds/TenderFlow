@@ -11,6 +11,7 @@ Inserta datos mínimos para que el entorno local arranque sin errores 404 en la 
 Uso:
     python scripts/seed_dev.py
     python scripts/seed_dev.py --with-predicciones
+    python scripts/seed_dev.py --with-predicciones --con-comparables  # capturas de la portada
     python scripts/seed_dev.py --reset   # trunca datos de seed previos primero
 
 Las licitaciones de seed se identifican por fuente='seed' y llevan el prefijo
@@ -352,6 +353,48 @@ _SAMPLE_ADJUDICACIONES = [
     },
 ]
 
+# Contratos de ERP ya adjudicados, comparables con SEED-2026-008: los siembra solo
+# `--con-comparables`, porque el E2E cuenta con que el seed normal trae quince.
+# Cada fila: (órgano, provincia, presupuesto, baja %, ofertas recibidas,
+# adjudicataria, días desde la adjudicación). Las empresas llevan «Demo» en el
+# nombre: salen en las capturas de la portada y no deben parecer reales.
+_CAPTURA = "SEED-2026-008"
+_ERP = "Implantación de sistema ERP para gestión municipal"
+_COMPARABLES_ERP = [
+    # El contrato anterior de Bilbao: de ahí sale «quién lo tiene hoy».
+    ("Ayuntamiento de Bilbao", "Vizcaya", 610000, 11.5, 4, "Demo Cantábrico Software S.L.", 690),
+    ("Ayuntamiento de Getxo", "Vizcaya", 240000, 14.2, 5, "Demo Cantábrico Software S.L.", 60),
+    ("Ayuntamiento de Barakaldo", "Vizcaya", 318000, 9.8, 3, "Demo Cantábrico Software S.L.", 130),
+    ("Diputación Foral de Bizkaia", "Vizcaya", 720000, 12.6, 4, "Demo Norte Sistemas S.A.", 175),
+    ("Ayuntamiento de Vitoria-Gasteiz", "Álava", 405000, 16.4, 6, "Demo Norte Sistemas S.A.", 220),
+    ("Diputación Foral de Álava", "Álava", 350000, 8.1, 2, "Demo Ebro Consultoría S.L.", 265),
+    ("Ayuntamiento de Irun", "Guipúzcoa", 188000, 17.3, 5, "Demo Ebro Consultoría S.L.", 310),
+    ("Ayuntamiento de Donostia", "Guipúzcoa", 460000, 13.0, 4, "Demo Norte Sistemas S.A.", 355),
+    ("Ayuntamiento de Eibar", "Guipúzcoa", 126000, 6.5, 1, "Demo Meseta Integración S.L.", 400),
+    ("Ayuntamiento de Durango", "Vizcaya", 142000, 15.1, 3, "Demo Meseta Integración S.L.", 445),
+    ("Ayuntamiento de Basauri", "Vizcaya", 205000, 12.0, 4, "Demo Cantábrico Software S.L.", 500),
+    ("Ayuntamiento de Tolosa", "Guipúzcoa", 98000, 10.4, 2, "Demo Litoral Servicios S.L.", 560),
+]
+# Relleno abierto: por debajo de 50 importes vivos el Radar avisa de que compara
+# contra el histórico (`_MIN_IMPORTES_UNIVERSO`).
+_ABIERTOS = 40
+_TITULOS_ABIERTOS = [
+    ("Mantenimiento de la plataforma de tramitación electrónica", "72267000"),
+    ("Suministro de licencias de ofimática en la nube", "48310000"),
+    ("Servicio de soporte a usuarios y puesto de trabajo", "72611000"),
+    ("Renovación de la electrónica de red", "32420000"),
+    ("Migración del portal institucional", "72413000"),
+    ("Servicio gestionado de copias de seguridad", "72910000"),
+    ("Desarrollo de cuadros de mando para dirección", "72212482"),
+]
+_ORGANOS_ABIERTOS = [
+    ("Ayuntamiento de Zaragoza", "Aragón", "Zaragoza"),
+    ("Ayuntamiento de Sevilla", "Andalucía", "Sevilla"),
+    ("Ayuntamiento de Valencia", "Comunitat Valenciana", "Valencia"),
+    ("Ayuntamiento de Vigo", "Galicia", "Pontevedra"),
+    ("Ayuntamiento de Valladolid", "Castilla y León", "Valladolid"),
+]
+
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -562,6 +605,133 @@ def step_predicciones(licitacion_ids: list[str]) -> None:
     print(f"[seed] Predicciones demo insertadas: {len(rows)} filas")
 
 
+def step_comparables(user_id: int) -> None:
+    """Lo que le falta al seed para que el Radar y la ficha salgan sin avisos.
+
+    Histórico del CPV de SEED-2026-008 y su fórmula de precio, relleno abierto,
+    señal técnica y el perfil del usuario demo. Es el estado que enseñan las
+    capturas de la portada (`web/e2e/capturas-landing.spec.ts`).
+    """
+    from db.database import (
+        Adjudicacion,
+        now_utc_iso,
+        replace_adjudicaciones_batch,
+        upsert_licitaciones_with_history,
+    )
+    from db.repositories.ml_dataset import guardar_scores_tecnologia
+    from db.repositories.organizations import OrganizationRepository
+    from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
+    from db.repositories.user_profiles import upsert_user_profile
+    from db.semillas import upsert_predicciones_demo
+    from services.rag.fact_sheet import EXTRACTION_VERSION
+    from shared.tender_facts import PriceFormulaFact, TenderFactSheet
+
+    licitaciones: list[Licitacion] = []
+    adjudicaciones: dict[str, list[Adjudicacion]] = {}
+    for i, (organo, provincia, importe, baja, ofertas, empresa, dias) in enumerate(
+        _COMPARABLES_ERP, start=1
+    ):
+        id_externo = f"SEED-COMP-{i:03d}"
+        licitaciones.append(
+            _build_licitacion(
+                {
+                    "id_externo": id_externo,
+                    "titulo": _ERP,
+                    "descripcion": "ERP económico-financiero para entidades locales.",
+                    "organo_contratacion": organo,
+                    "importe": importe,
+                    "cpv": "72263000",
+                    "tipo_contrato": "Servicios",
+                    "estado": "ADJ",
+                    "fecha_publicacion": _dia(-dias - 75),
+                    "fecha_limite": _dia(-dias - 45),
+                    "ccaa": "País Vasco",
+                    "provincia": provincia,
+                    "tecnologia": "ERP",
+                    "ml_proba": 0.88,
+                }
+            )
+        )
+        adjudicaciones[id_externo] = [
+            Adjudicacion(
+                licitacion_id=id_externo,
+                nombre=empresa,
+                importe_adjudicado=round(importe * (1 - baja / 100), 2),
+                fecha_adjudicacion=_dia(-dias),
+                n_ofertas_recibidas=ofertas,
+            )
+        ]
+    for i in range(_ABIERTOS):
+        titulo, cpv = _TITULOS_ABIERTOS[i % len(_TITULOS_ABIERTOS)]
+        organo, ccaa, provincia = _ORGANOS_ABIERTOS[i % len(_ORGANOS_ABIERTOS)]
+        licitaciones.append(
+            _build_licitacion(
+                {
+                    "id_externo": f"SEED-ABIERTO-{i + 1:03d}",
+                    "titulo": titulo,
+                    "descripcion": titulo,
+                    "organo_contratacion": organo,
+                    "importe": 45000 + 17500 * (i % 23),
+                    "cpv": cpv,
+                    "tipo_contrato": "Servicios",
+                    "estado": "PUB",
+                    "fecha_publicacion": _dia(-3 - i % 12),
+                    "fecha_limite": _dia(8 + i % 25),
+                    "ccaa": ccaa,
+                    "provincia": provincia,
+                    "tecnologia": "software",
+                    "ml_proba": 0.7,
+                }
+            )
+        )
+    # `ADM` no es un estado de la fuente: la ficha lo enseñaría en crudo.
+    licitaciones += [
+        _build_licitacion({**d, "estado": "PUB"})
+        for d in _SAMPLE_LICITACIONES
+        if d["estado"] == "ADM"
+    ]
+    upsert_licitaciones_with_history(licitaciones, "seed")
+    replace_adjudicaciones_batch(adjudicaciones)
+    guardar_scores_tecnologia(
+        scores=[
+            (lic.id_externo, lic.tecnologia, lic.ml_proba, 0.5)
+            for lic in licitaciones
+            if lic.tecnologia and lic.ml_proba is not None
+        ],
+        sin_score=[],
+    )
+    # En línea con las bajas de arriba; la del seed normal es una escalera por posición.
+    upsert_predicciones_demo([(_CAPTURA, 0.068, 0.124, 0.181, 0, now_utc_iso())])
+    # La fórmula de precio que el simulador necesita para dar puntos.
+    formula = PriceFormulaFact(
+        description="El precio se puntúa en proporción a la baja mayor",
+        confidence=1,
+        formula_type="proporcional_inversa",
+        max_points=40,
+        umbral_temeridad=0.25,
+        umbral_temeridad_sobre="presupuesto",
+    )
+    TenderFactSheetsRepository().upsert(
+        licitacion_id=_CAPTURA,
+        status="extracted",
+        extraction_version=EXTRACTION_VERSION,
+        model=None,
+        facts=TenderFactSheet(price_formula=[formula]).model_dump(mode="json"),
+        field_count=1,
+        evidence_count=0,
+    )
+    organizacion = OrganizationRepository().ensure_personal_organization(user_id)
+    upsert_user_profile(
+        {"cpvs": ["72263000"], "afinidad_keywords": ["ERP", "gestión municipal"]},
+        organizacion["id"],
+        user_id=user_id,
+    )
+    print(
+        f"[seed] Comparables: {len(adjudicaciones)} contratos adjudicados, "
+        f"{_ABIERTOS} abiertos, señal técnica y perfil"
+    )
+
+
 # ── Entry point ───────────────────────────────────────────────────────────────
 
 
@@ -571,6 +741,11 @@ def main() -> int:
         "--with-predicciones",
         action="store_true",
         help="Insertar filas sintéticas en predicciones_baja (mata el 404 de la UI)",
+    )
+    parser.add_argument(
+        "--con-comparables",
+        action="store_true",
+        help="Añadir histórico, señal técnica y perfil (para las capturas de la portada)",
     )
     parser.add_argument(
         "--reset",
@@ -589,15 +764,17 @@ def main() -> int:
 
         n = step_licitaciones()
         step_adjudicaciones()
-        # Después de insertar y antes de dar el seed por bueno: la vista es
-        # materializada y sin refrescarla la superficie pública no existe.
-        step_superficie_publica()
-        step_usuario_demo()
+        user_id, _ = step_usuario_demo()
         step_usuario_admin()
 
         if args.with_predicciones:
             ids = [str(d["id_externo"]) for d in _SAMPLE_LICITACIONES]
             step_predicciones(ids)
+        if args.con_comparables:
+            step_comparables(user_id)
+        # Después de insertar y antes de dar el seed por bueno: la vista es
+        # materializada y sin refrescarla la superficie pública no existe.
+        step_superficie_publica()
 
         print(
             f"\n[seed] Completado: {n} licitaciones de ejemplo listas.\n"

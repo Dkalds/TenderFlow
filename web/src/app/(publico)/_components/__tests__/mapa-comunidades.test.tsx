@@ -12,11 +12,19 @@ describe("MapaComunidades", () => {
     render(<MapaComunidades ccaa={CCAA} />);
 
     // El hub llega con el nombre de la fuente; el mapa lo coloca igual.
-    expect(screen.getByRole("link", { name: "Madrid: 1234 licitaciones" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Madrid, licitaciones: 1234" })).toHaveAttribute(
       "href",
       "/licitaciones/comunidad-de-madrid",
     );
     expect(screen.getAllByRole("link")).toHaveLength(2);
+  });
+
+  it("en la portada cuenta los concursos en plazo, no el total", () => {
+    render(<MapaComunidades ccaa={[{ ...CCAA[0], en_plazo: 7 }, CCAA[1]]} enPlazo />);
+
+    expect(screen.getByRole("link", { name: "Madrid, concursos en plazo: 7" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Galicia, concursos en plazo: 0" })).toBeInTheDocument();
+    expect(screen.getByText("Concursos en plazo")).toBeInTheDocument();
   });
 
   it("junto a la lista no repite sus enlaces al teclado ni al lector de pantalla", () => {

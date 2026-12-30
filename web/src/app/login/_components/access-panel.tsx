@@ -44,7 +44,7 @@ export function AccessPanel({ login }: { login: LoginForm }) {
           falta el acceso concedido, con el mismo enlace. */}
       {!login.isRegister && (
         <p className="text-muted-foreground text-tf-meta mt-6 leading-relaxed">
-          El acceso es por invitación.{" "}
+          Para entrar hace falta el acceso concedido.{" "}
           <a
             href={solicitarAccesoHref()}
             className="text-foreground focus-visible:ring-ring rounded-sm font-medium underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:outline-none"

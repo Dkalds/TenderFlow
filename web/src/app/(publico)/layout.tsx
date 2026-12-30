@@ -102,10 +102,8 @@ export default function PublicoLayout({ children }: { children: React.ReactNode 
             {/* El header llevaba "Iniciar sesión" como único botón, y era el
               CTA más persistente del sitio: acompaña al visitante durante toda
               la página. Para quien llega sin cuenta —el público entero de esta
-              superficie— /login no es una acción, es un muro: el alta responde
-              403 y el login con Google es fail-closed sin allowlist. La propia
-              FAQ lo dice ("por eso el botón principal es solicitar acceso y no
-              crear una cuenta") mientras el header decía lo contrario.
+              superficie— /login no es una acción, es un muro: sin el acceso
+              concedido no se puede ni crear la cuenta ni entrar con Google.
 
               Ahora la jerarquía coincide con el producto: solicitar acceso es
               el botón, y acceder es un enlace para quien ya tiene cuenta y sabe

@@ -52,7 +52,8 @@ y qué anuncia el sitemap— se declara una sola vez en `src/lib/rutas-publicas.
 ## Capturas de la landing
 
 Las imágenes del producto que enseña la portada se regeneran con el stack
-levantado (Postgres sembrado + API + `npm run dev`):
+levantado (API + `npm run build && npm run start`) sobre una base sembrada con
+`python scripts/seed_dev.py --reset --with-predicciones --con-comparables`:
 
 ```bash
 npm run capturas:landing

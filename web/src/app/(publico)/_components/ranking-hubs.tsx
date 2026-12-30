@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { BarraPct } from "@/components/console/dibujos";
-import { cn, formatNumber } from "@/lib/utils";
+import { formatNumber } from "@/lib/utils";
 
 export interface FilaRanking {
   href: string;
   nombre: string;
   total: number;
+  /** El código del hub, delante de su nombre. */
+  codigo?: string;
 }
 
 /**
@@ -18,13 +20,10 @@ export interface FilaRanking {
 export function RankingHubs({
   filas,
   maximo = Math.max(...filas.map((fila) => fila.total)),
-  codigo = false,
   className,
 }: {
   filas: FilaRanking[];
   maximo?: number;
-  /** Los nombres son códigos: van en monoespaciada. */
-  codigo?: boolean;
   className?: string;
 }) {
   return (
@@ -36,16 +35,11 @@ export function RankingHubs({
             className="group focus-visible:ring-ring hover:bg-primary-hover -mx-3 block rounded-md px-3 py-3 transition-colors focus-visible:ring-2 focus-visible:outline-none"
           >
             <span className="flex items-baseline justify-between gap-6">
-              <span
-                className={cn(
-                  "group-hover:text-primary min-w-0 text-base leading-snug font-medium transition-colors",
-                  codigo && "font-mono",
-                )}
-              >
-                {fila.nombre}
+              <span className="group-hover:text-primary min-w-0 text-base leading-snug font-medium transition-colors">
+                {fila.codigo && <span className="mr-2 font-mono">{fila.codigo}</span>} {fila.nombre}
               </span>
               <span className="tf-tnum shrink-0 text-base font-semibold">
-                {formatNumber(fila.total)}
+                {formatNumber(fila.total, "es-ES", { agruparSiempre: true })}
                 <span className="sr-only"> licitaciones</span>
               </span>
             </span>
