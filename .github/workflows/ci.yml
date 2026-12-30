@@ -88,7 +88,8 @@ jobs:
           path: .python-version
           include-hidden-files: true
           overwrite: true
-          retention-days: 7
+          # Un día: con el mismo código, la auditoría de dependencias sí caduca.
+          retention-days: 1
 
   # ── Static analysis: merged quality + pre-commit (misma setup) ──────
   static-analysis:
@@ -878,6 +879,8 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install "uv==$UV_VERSION"
+          # La imagen no los lleva (.dockerignore): un módulo que los lea fallaría en ella.
+          rm -rf docs tests web .github .claude
           probar() {
             uv venv "$RUNNER_TEMP/$1"
             uv pip install --python "$RUNNER_TEMP/$1/bin/python" --require-hashes -r "requirements-$1.txt"

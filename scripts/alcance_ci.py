@@ -28,7 +28,7 @@ from typing import Any
 
 _CI = ".github/workflows/ci.yml"
 #: Lo que leen los tests y el build de ``web/``. Los E2E no dependen de esto: corren siempre.
-WEB = ("web/", "api/openapi.json", "scripts/check_bundle_budget.py", _CI)
+WEB = ("web/", "api/openapi.json", "scripts/check_bundle_budget.py", ".editorconfig", _CI)
 #: Lo que cambia la imagen además del código. Que el código arranque con el lockfile
 #: de cada variante lo comprueba el job aunque no se construya la imagen.
 DOCKER = (
