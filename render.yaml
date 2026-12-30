@@ -14,7 +14,9 @@
 # Verificado el 2026-08-28 contra la API de Render (no contra el dashboard, que
 # no expone el vínculo con el Blueprint):
 #
-#   - Nombre lógico del servicio: `tenderflow-api` (coincide con este fichero).
+#   - Nombre del servicio: `TenderFlow` (leído el 2026-12-30). **No coincide**
+#     con el `tenderflow-api` de este fichero: igualarlos antes de vincular, o lo
+#     previsible es que Render cree una segunda API.
 #   - Host real: `tenderflow-jrtr.onrender.com`. NO es
 #     `tenderflow-api.onrender.com`: el sufijo aleatorio lo pone Render al crear
 #     el servicio a mano. Es el valor que tienen que llevar `vars.SMOKE_BASE_URL`
