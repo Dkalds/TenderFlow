@@ -191,7 +191,7 @@ export function useInvestigador(): UseInvestigadorResult {
     if (buscada && suelta && consulta) addHistory(consulta);
   }, [buscada, suelta, consulta, addHistory]);
 
-  const searchSource = encontrado?.source ?? null;
+  const searchSource = porPalabras ? (busqueda.data?.source ?? null) : null;
   // «Tipo de coincidencia» solo aparece cuando una respuesta ha combinado de
   // verdad significado y texto. Se queda puesto el resto de la visita: quien
   // lo mueve tiene que poder seguir viéndolo aunque la siguiente no combine.
