@@ -15,7 +15,7 @@ name: Scrape PLACSP bulk (refresh de N meses — manual)
 #   - hueco histórico detectado (auditoría de datos, `make audit-truth-check`);
 #   - cambio de filtros/clasificador que obliga a reprocesar meses ya ingeridos;
 #   - entradas `bulk_YYYYMM` acumuladas en la DLQ (el carril diario ya no las
-#     reintenta — ver `scheduler/pipeline_runs.py::_run_dlq_retry`);
+#     reintenta — ver `scheduler/pipeline_pasos_impl.py::_run_dlq_retry`);
 #   - tras una caída larga de la BD, para cerrar lo que el ATOM no alcance.
 #
 # Comparte el `concurrency.group: scrape` con `scrape-daily.yml`: ADR-012 exige

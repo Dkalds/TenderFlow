@@ -69,7 +69,7 @@ Los hooks se instalan con `make dev`. Se ejecutan automáticamente en cada commi
 | detect-private-key  | Bloquea claves privadas                     |
 | ruff                | Linting con auto-fix                        |
 | ruff-format         | Formateo de código                          |
-| mypy                | Type checking (scraper, db, scheduler, config, api, shared) |
+| mypy                | Type checking en strict |
 | codespell           | Corrector ortográfico                       |
 | detect-secrets      | Escaneo de secrets con baseline             |
 | gitleaks            | Escaneo de secrets (AWS, GCP, JWTs, etc.)   |

@@ -172,18 +172,12 @@ exclude = ["db/alembic/versions/v58_security_identity_hardening.py", "*.md"]
 [tool.mypy]
 python_version = "3.14"
 strict = true
-exclude = ["scripts/"]
+explicit_package_bases = true  # scripts/ no tiene __init__.py
 
 # ── Módulos que PASAN mypy strict (sin override) ─────────────────────────
-# Todos los módulos de producción pasan strict desde 2026-05-29.
-# Solo tests y scripts mantienen override (no requieren strict).
-
-# Tests y scripts — no requieren strict typing
+# Todo el código de producción y scripts/. Solo los tests llevan override.
 [[tool.mypy.overrides]]
-module = [
-    "tests.*",
-    "scripts.*",
-]
+module = ["tests.*"]
 ignore_errors = true
 disallow_untyped_defs = false
 disallow_incomplete_defs = false
@@ -233,13 +227,22 @@ module = [
     "openpyxl.*",
     "pypdfium2",
     "pypdfium2.*",
+    "schemathesis",
+    "yaml",
+    # Scripts que se importan entre sí por su nombre suelto: mypy los conoce
+    # como `scripts.<nombre>` y ahí es donde los comprueba.
+    "check_api_surface",
+    "check_job_parity",
+    "check_layers",
+    "check_user_key_ratchet",
+    "gen_status",
 ]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # Sin `--cov` ni `-v` por defecto (2026-09-03): la cobertura la pide CI
-# explicitamente (`--cov=.` en ci.yml, con el piso del 78 % en el job `test`),
+# explicitamente (`--cov=.` en ci.yml, con el piso del 90 % en el job `test`),
 # y forzarla en cada `pytest` local hacia el bucle rapido lo bastante lento
 # como para que la gente dejara de correrlo -- que es como se pudren los gates. Ademas `--cov=.`
 # contradecia la lista curada de `[tool.coverage.run] source`.
@@ -266,17 +269,9 @@ omit = [
 ]
 
 [tool.coverage.report]
-# Historial de umbrales:
-# 51 → 55 (2026-05-23): tests de threshold_tuning, model_registry, feature_store, drift_report
-# 55 → 60 (2026-05-23): Bloque 4 Fase 1 — tests de middleware, shared/cache, scheduler/loop,
-#                        contract tests DTOs, tests de api/middleware y scraper/resilience
-# 60 → 65 (2026-05-23): Bloque 4 Fase 2 — tests de services/watchlist, services/analytics_engine
-# 65 → 70 (2026-05-23): B12 — tests para api/routes/ask.py, stream.py, search.py (22 tests nuevos)
-# 70 → 78 (2026-07-04): wrappers de services (users/dlq/audit/saved_filters), rutas
-#                        webhooks/auth/eventos/empresas/competitive/predicciones,
-#                        analytics resumen+pipeline, adjudicaciones, repo licitaciones,
-#                        faiss con modulo fake — 144 tests nuevos, 80.30% medido local
-fail_under = 78
+# Global con ramas. Unos tres puntos por debajo de lo medido en CI; solo sube.
+# El mismo número está en el paso «Combine coverage» de ci.yml.
+fail_under = 90
 exclude_lines = [
     "pragma: no cover",
     "if __name__ == .__main__.:",

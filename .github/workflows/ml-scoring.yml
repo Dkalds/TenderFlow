@@ -68,7 +68,7 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
       LOG_FORMAT: json
-      # `data/models/` es efímero en el runner: shared/model_artifacts.py
+      # `data/models/` es efímero en el runner: services/ml/model_artifacts.py
       # descarga el artefacto de la versión activa desde las Releases. Sin
       # token esa llamada va anónima contra api.github.com (60 req/h por IP, y
       # las IPs de los runners son compartidas), así que el artefacto se

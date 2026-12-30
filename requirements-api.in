@@ -16,12 +16,10 @@
 #
 # - `scikit-learn`, `statsmodels` y `networkx` **salieron** de este fichero el
 #   2026-09-18 (backlog P2, C3.1). Ninguno se importa al arrancar; los usan
-#   cinco caminos de request, y cada uno degrada de forma visible sin ellos:
-#   `/licitaciones/{id}/explain` y `/analytics/clusters` responden 503,
+#   tres caminos de request, y cada uno degrada de forma visible sin ellos:
 #   la cola de `/feedback` cae a `strategy="random"`, `/analytics/forecast`
 #   sirve `modelo="lineal"` en vez de Holt-Winters y los partners pierden las
-#   comunidades. El destino de `/explain` (retirarlo o precalcularlo en el
-#   pipeline) es la RFC docs/rfc/2026-09-18-rfc-explain-fuera-del-proceso-api.md.
+#   comunidades.
 #   Volver atrás no exige tocar código: `--build-arg
 #   REQUIREMENTS_FILE=requirements-pipeline.txt` (ver docker/Dockerfile.api).
 # - `lxml` NO estaba fuera del cono, contra lo que decía la primera medición:

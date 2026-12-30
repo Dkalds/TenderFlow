@@ -211,7 +211,7 @@ jobs:
       # `python -m pytest` y no `pytest`: el lanzador no pone la raíz del repo
       # en sys.path y `-p` no encontraría el paquete `tests`.
       # `--cov-fail-under=0`: pytest-cov aplica a cada parte el `fail_under`
-      # de pyproject.toml, y una parte solo cubre lo suyo. El piso del 78 % se
+      # de pyproject.toml, y una parte solo cubre lo suyo. El piso del 90 % se
       # mide en el job `test`, sobre la cobertura de todas.
       # `-n auto`: cada worker de xdist trabaja en su propio schema de Postgres
       # (tests/conftest.py). Si el paralelo diera falsos rojos, quitar
@@ -299,7 +299,7 @@ jobs:
       # rutas relativas a ella, y los ficheros que se llaman igual en dos
       # paquetes (`__init__.py`, `auth.py`, `events.py`…) se pisan. Medido con
       # la suite unitaria: 717 clases para 739 ficheros, y diff-cover no vería
-      # los 22 que faltan. El piso del 78 % es el que aplicaba pytest-cov, con
+      # los 22 que faltan. El piso del 90 % es el de pyproject.toml, con
       # el mismo redondeo (`should_fail_under`).
       - name: Combine coverage
         run: |
@@ -313,18 +313,14 @@ jobs:
           total = cov.report(show_missing=True)
           cov.xml_report(outfile="coverage.xml")
           cov.json_report(outfile="coverage.json")
-          if should_fail_under(total, 78, cov.config.precision):
-              print(f"La cobertura total ({total:.2f} %) no llega al 78 %.")
+          if should_fail_under(total, 90, cov.config.precision):
+              print(f"La cobertura total ({total:.2f} %) no llega al 90 %.")
               sys.exit(2)
           EOF
 
       # Pisos de cobertura POR MÓDULO (scripts/check_coverage_per_module.py).
-      # Hasta que se añadió este paso sus umbrales —scraper 75 %, shared 80 %,
-      # api 65 %…— no los enforzaba nadie: el único invocador era
-      # `make check-coverage-modules`, un target manual que no está en
-      # `make check` ni en ningún otro workflow. El piso global de 78 % del paso
-      # anterior no los sustituye: un módulo puede desplomarse a 40 % y el
-      # total seguir por encima de 78 si otro sube.
+      # El piso global del paso anterior no los sustituye: un módulo puede
+      # desplomarse y el total seguir por encima si otro sube.
       #
       # Va en este job porque lee `coverage.json` de la suite entera, que solo
       # existe tras combinar las partes; `static-analysis` no ejecuta tests (ni

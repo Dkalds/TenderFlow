@@ -29,6 +29,7 @@ import subprocess  # nosec B404 - solo `git show` con argv fijo
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 _ROOT = Path(__file__).resolve().parent.parent
 _OUT = _ROOT / "docs" / "STATUS.md"
@@ -50,9 +51,9 @@ def _tid251_whitelist() -> list[str]:
 def _stale_whitelist_entries(whitelist: list[str]) -> list[str]:
     """Entradas del ratchet que apuntan a archivos que ya no existen.
 
-    Una whitelist que solo puede decrecer también acumula fósiles: al borrar
-    ``scheduler/jobs/wal_checkpoint.py`` su línea quedó ahí, inflando el
-    conteo del ratchet con deuda que en realidad ya no existe.
+    Una whitelist que solo puede decrecer también acumula fósiles: al borrar un
+    módulo su línea queda ahí, inflando el conteo del ratchet con deuda que en
+    realidad ya no existe.
     """
     return [f for f in whitelist if "*" not in f and not (_ROOT / f).exists()]
 
@@ -133,11 +134,13 @@ def _superficie_ratchet() -> tuple[int, int]:
     return len(check_api_surface.leer_base()), len(check_api_surface.NUEVAS)
 
 
-def _jobs_table() -> tuple[list[dict], list[str]]:
+def _jobs_table() -> tuple[list[dict[str, Any]], list[str]]:
     sys.path.insert(0, str(_ROOT / "scripts"))
     import check_job_parity
 
-    return check_job_parity.check()
+    # `Any`: mypy ve el módulo como `scripts.check_job_parity` y este import no.
+    tabla: tuple[list[dict[str, Any]], list[str]] = check_job_parity.check()
+    return tabla
 
 
 def _endpoints() -> list[tuple[str, str]]:

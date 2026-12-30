@@ -1,7 +1,7 @@
 """Job dedicado de evaluación de reglas de watchlist (mi-watchlist).
 
 Plan Pliegos+RAG, fase C2a. Detrás de ``WATCHLIST_RULES_JOB_ENABLED``
-(default False): la pipeline canónica (``scheduler/pipeline_runs.py::
+(default False): la pipeline canónica (``scheduler/pipeline_pasos_impl.py::
 _run_watchlist_notify``) ya invoca ``check_rules_and_notify()`` tras cada
 ingesta — este job es el equivalente para el plano APScheduler/Docker
 (ADR-012 "un solo plano de orquestación"), pensado para activarse solo si

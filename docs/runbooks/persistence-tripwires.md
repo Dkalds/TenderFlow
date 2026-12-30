@@ -53,7 +53,7 @@ y, en GitHub Actions, por el banner que `migrate.yml` deja en el resumen del run
 
 Son las que hacen que el cutover no se pueda deshacer por descuido:
 
-- `config/settings.py::database_admin_url()` — única vía de acceso a la
+- `config/settings_bd.py::database_admin_url()` — única vía de acceso a la
   credencial de administración. **No es campo de `Settings`** a propósito: con
   `extra="ignore"`, pydantic descarta la variable al construir el objeto, así
   que la API ni siquiera tiene un atributo que leer. Y la función solo la sirve

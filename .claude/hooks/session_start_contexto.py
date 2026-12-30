@@ -371,21 +371,45 @@ def plano_de_datos_en_rojo() -> list[str]:
     return lineas
 
 
+def fallos_abiertos() -> list[str]:
+    """Issues que abre `fallos.yml` cuando un workflow acaba en rojo en `master`.
+
+    Se filtra por la etiqueta, que en un repo público solo pone quien tiene
+    escritura: el título de una issue de fuera no entra en el contexto.
+    """
+    if shutil.which("gh") is None:
+        return []
+    issues = _gh_api("issues?state=open&labels=fallo-automatico&per_page=20")
+    return [
+        f"{i.get('title')} (desde {str(i.get('created_at'))[:10]}): {i.get('html_url')}"
+        for i in (issues if isinstance(issues, list) else [])
+    ]
+
+
 def master_al_dia() -> bool:
     """Trae `origin/master`. ``False`` si hay ese remoto y no se pudo actualizar.
 
     El clon de una sesión remota lo trae de cuando se creó la imagen: contra
     esa referencia, `revisor` y el aviso de revisión visual ven como propios
-    los commits que ya están en master.
+    los commits que ya están en master. Y viene recortado a 50 commits: `git log`
+    y `git blame`, que es donde está el porqué de las reglas, mienten sin avisar.
+    Completarlo va después y aparte: si tarda de más, `origin/master` ya está al día.
     """
     if not run(["git", "remote", "get-url", "origin"], 5):
         return True  # sin remoto no hay nada que traer ni que avisar
+    al_dia = _fetch(10)
+    if al_dia and run(["git", "rev-parse", "--is-shallow-repository"], 5) == "true":
+        _fetch(25, "--unshallow")
+    return al_dia
+
+
+def _fetch(tope: int, *opciones: str) -> bool:
     try:
         proc = subprocess.run(
-            ["git", "fetch", "--quiet", "origin", "master"],  # noqa: S607 - git del PATH, como el resto de hooks
+            ["git", "fetch", "--quiet", *opciones, "origin", "master"],  # noqa: S607 - git del PATH, como el resto de hooks
             cwd=ROOT,
             capture_output=True,
-            timeout=10,
+            timeout=tope,
             check=False,
             # Sin esto, un clon HTTPS sin credencial la pide por la terminal.
             env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
@@ -429,11 +453,13 @@ def main() -> None:
         lineas.append(grafo)
     if lineas:
         bloques.append("Entorno de este checkout:\n" + "\n".join(f"- {x}" for x in lineas))
-    lineas = plano_de_datos_en_rojo()
+    # La racha con su causa, y las issues del resto de workflows.
+    lineas = plano_de_datos_en_rojo() + fallos_abiertos()
     if lineas:
         bloques.append(
             "Producción en rojo (GitHub Actions; decíselo al usuario antes de empezar, "
-            "aunque su tarea sea otra):\n" + "\n".join(f"- {x}" for x in lineas)
+            "aunque su tarea sea otra; se arregla si lo pide o si esta es la rutina diaria):\n"
+            + "\n".join(f"- {x}" for x in lineas)
         )
     lineas = trabajo_en_curso()
     if lineas:

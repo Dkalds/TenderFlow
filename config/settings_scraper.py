@@ -119,7 +119,7 @@ class ScraperSettings(EntornoSettings):
     TACRC_PRIMER_ANIO: int = 2010
 
     # ── Job dedicado de watchlist_rules (plan Pliegos+RAG, C2a) ────────────
-    # Default False: la pipeline canónica (scheduler/pipeline_runs.py::
+    # Default False: la pipeline canónica (scheduler/pipeline_pasos_impl.py::
     # _run_watchlist_notify) ya llama a check_rules_and_notify() tras cada
     # ingesta. Este job existe para el plano APScheduler/Docker (ADR-012) —
     # activarlo solo si ese plano es el dueño de la orquestación, para no

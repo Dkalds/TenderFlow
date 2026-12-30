@@ -455,11 +455,10 @@ Las skills viven en `.claude/skills/`; el inventario está en
 [docs/skills-inventory.md](docs/skills-inventory.md). Son heurísticas
 generales: donde chocan con una decisión registrada, manda la decisión.
 
-Las de estética general **no se invocan solas** (`disable-model-invocation:
-true`): `frontend-design`, `design-taste-frontend`, `minimalist-ui` y
-`redesign-existing-projects` piden un rumbo visual propio (maximalismo, grano,
-Motion, una fuente distinta en cada página) que contradice este fichero si se
-aplica a la consola. Se piden por nombre y para la portada.
+`frontend-design` **no se invoca sola** (`disable-model-invocation: true`): pide un
+rumbo visual propio (maximalismo, grano, Motion, una fuente distinta en cada
+página) que contradice este fichero si se aplica a la consola. Es para la portada
+y se lee su `SKILL.md`.
 
 `impeccable` sí se invoca sola y lee este fichero y [PRODUCT.md](PRODUCT.md)
 antes de tocar nada; su regla «el brief manda» hace que respete lo de aquí.
@@ -478,25 +477,26 @@ cargan cuando la tarea es la de su fila.
 | Elegir una librería | `pick-ui-library`, contrastada con `web/package.json` (no reintroduce `motion` ni añade NumberFlow) | Por nombre |
 | Accesibilidad y revisión de interfaz | `accessibility`, `web-design-guidelines` (fijada a un commit; lo que choque con este fichero se reporta como conflicto) | Solas |
 | Rendimiento de React/Next y API de componentes | `vercel-react-best-practices` (con TanStack Query, no SWR), `vercel-composition-patterns` | Solas |
-| Rediseño o pulido de la portada | `design-taste-frontend` (sus scripts lanzan Chrome y descargan imágenes), `frontend-design`, `minimalist-ui`, `redesign-existing-projects` | Por nombre |
+| Rediseño o pulido de la portada | `frontend-design` | Por nombre |
 | SEO de la portada | `seo` (genérica; la de verdad es la Metadata API de Next) | Por nombre |
 
 **No se reinstalan**, porque contradicen este fichero o piden herramientas que aquí
-no hay: `design-taste-frontend-v1` y `-v2-experimental`, `gpt-taste`,
-`high-end-visual-design`, `stitch-design-taste`, `industrial-brutalist-ui`,
+no hay: `design-taste-frontend` (y sus variantes), `minimalist-ui`,
+`redesign-existing-projects`, `gpt-taste`, `high-end-visual-design`,
+`stitch-design-taste`, `industrial-brutalist-ui`,
 `brandkit`, `image-to-code`, `imagegen-frontend-web`, `imagegen-frontend-mobile`,
 `ui-ux-pro-max` y `full-output-enforcement`.
 
 | Regla de la skill | En TenderFlow |
 |---|---|
-| Serif prohibida en dashboards, o «serif display como atajo a premium» (`design-taste-frontend`) | **No aplica**: Fraunces en titulares ≥ 15 px es la decisión D1 |
-| Lucide prohibido; Phosphor o Radix Icons (`minimalist-ui`, `redesign-existing-projects`) | **No aplica**: lucide en todo el árbol |
-| Motion o GSAP, reveals de 500-900 ms al hacer scroll, stagger en listas, bucles infinitos, parallax (`frontend-design`, `design-taste-frontend`, `minimalist-ui`, `redesign-existing-projects`) | **No aplica**: `docs/frontend-motion.md` los excluye; el stagger solo va en el hero de la portada |
+| Serif prohibida en dashboards, o «serif display como atajo a premium» | **No aplica**: Fraunces en titulares ≥ 15 px es la decisión D1 |
+| Lucide prohibido; Phosphor o Radix Icons | **No aplica**: lucide en todo el árbol |
+| Motion o GSAP, reveals de 500-900 ms al hacer scroll, stagger en listas, bucles infinitos, parallax (`frontend-design`) | **No aplica**: `docs/frontend-motion.md` los excluye; el stagger solo va en el hero de la portada |
 | Transiciones de 200-300 ms en todo lo interactivo | **No aplica**: 150 ms por defecto, ≤ 200 ms en la consola |
 | Padding generoso (`py-24` o más), píldoras, radios grandes | **No aplica**: la consola es densa; `rounded-md` y `rounded-xl` |
-| Grano, ruido, mallas de degradado, cristal, sombras dramáticas, una fuente distinta en cada página (`frontend-design`, `redesign-existing-projects`) | **No aplica**: paneles opacos, D4 y los tokens de `globals.css` |
-| Sin `shadow-md`/`shadow-lg` (`minimalist-ui`) | **No aplica**: la sombra va en lo que flota (popover, menú, modal) |
-| «Randomize dates to appear real» (`redesign-existing-projects`) | **Nunca**: el frontend no fabrica datos ([docs/frontend-data-invariants.md](docs/frontend-data-invariants.md)) |
+| Grano, ruido, mallas de degradado, cristal, sombras dramáticas, una fuente distinta en cada página (`frontend-design`) | **No aplica**: paneles opacos, D4 y los tokens de `globals.css` |
+| Sin `shadow-md`/`shadow-lg` | **No aplica**: la sombra va en lo que flota (popover, menú, modal) |
+| «Randomize dates to appear real» | **Nunca**: el frontend no fabrica datos ([docs/frontend-data-invariants.md](docs/frontend-data-invariants.md)) |
 | `dvh` en vez de `h-screen` | Aplica |
 | Neutros de una sola familia, sin negro puro | Aplica (neutros cálidos, `bg-scrim`) |
 | Skeletons en vez de spinners para contenido; estados vacío, error y carga | Aplica (ver «Estados» en Components) |

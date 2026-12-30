@@ -26,7 +26,9 @@ paths:
   `run_db`, `run_io` (SMTP y HTTP saliente), `run_cpu` (pandas), `run_ml` o
   `run_kdf` (contraseñas). Cada uno tiene su límite: pandas en `run_db` agota el
   pool y tumba la API entera.
-- Auth con `Depends(get_api_key)` y scope si aplica; errores nuevos, con su
+- Auth: sesión o API key, `Depends(require_any_auth)`
+  (`api/routes/dual_auth.py`); solo API key, `Depends(require_api_key)` o
+  `require_scope("…")` (`api/auth.py`). Errores nuevos, con su
   handler en `api/errors.py`. Rate limit: `services/rate_limiting.py` o
   `services/rate_limit_redis.py`.
 - `make fuzz-api` exige que ninguna operación devuelva 5xx (necesita una BD

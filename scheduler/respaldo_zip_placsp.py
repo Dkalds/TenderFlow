@@ -69,6 +69,7 @@ from typing import Any
 from db.database import get_cursor, set_cursor
 from observability.logging import get_logger
 from observability.ops_events import record_event
+from shared.dates import a_fecha
 
 log = get_logger(__name__)
 
@@ -164,9 +165,8 @@ def meses_de_respaldo(hoy: date, desde: str | None) -> list[tuple[int, int]]:
     los dos ZIP, gana el último escrito, que es el más reciente.
     """
     actual = (hoy.year, hoy.month)
-    try:
-        inicio = date.fromisoformat(str(desde or "")[:10])
-    except ValueError:
+    inicio = a_fecha(desde)
+    if inicio is None:
         return [actual]
     if (inicio.year, inicio.month) < actual:
         return [_mes_anterior(hoy), actual]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mapa del código Python desde el AST: dónde se define algo y quién lo usa.
+"""Mapa del código: dónde se define algo, quién lo usa y qué tests lo tocan.
 
 Es el paso 2 de AGENTS.md §1: lo que consulta un agente que no tiene el CLI
 ``graphify`` (todas las sesiones remotas y CI). Solo usa la biblioteca estándar, lee el árbol tal como está en disco
@@ -16,17 +16,24 @@ Uso::
     python scripts/code_map.py importadores db.upsert        # quién importa el módulo
     python scripts/code_map.py paquete services/rag          # módulos y su API pública
     python scripts/code_map.py fichero api/routes/ask.py     # esquema e imports del repo
+    python scripts/code_map.py tests db.upsert               # tests que llegan al módulo
+    python scripts/code_map.py importadores web/src/lib/api.ts
 
-Límites, a propósito: solo Python (para ``web/`` sirve el propio TypeScript:
-``npx tsc --noEmit`` y la búsqueda de texto), solo imports estáticos, y los
-usos de un símbolo se buscan en los ficheros que importan su módulo. No resuelve
-despacho dinámico ni ``getattr``.
+Los usos de un símbolo se buscan en su propio fichero, en los que importan su
+módulo y en los que lo traen por una fachada que lo reexporta (``db.database``).
+``simbolo`` e ``importadores`` cubren también ``web/``, por expresión regular.
+
+Límites, a propósito: solo imports estáticos, y no resuelve despacho dinámico ni
+``getattr``. En TypeScript los usos son menciones del nombre, no referencias
+resueltas: dos componentes homónimos se mezclan.
 """
 
 from __future__ import annotations
 
 import argparse
 import ast
+import posixpath
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -64,11 +71,11 @@ class Modulo:
     usos: dict[str, list[int]] = field(default_factory=dict)
 
 
-def ficheros_python(root: Path) -> list[str]:
-    """Los ``.py`` versionados, o los del disco si no hay git."""
+def ficheros(root: Path, *patrones: str) -> list[str]:
+    """Los ficheros versionados que casan, o los del disco si no hay git."""
     try:
         salida = subprocess.run(
-            ["git", "ls-files", "--", "*.py"],  # noqa: S607 -- git del PATH, argumentos fijos
+            ["git", "ls-files", "--", *patrones],  # noqa: S607 -- git del PATH, argumentos fijos
             cwd=root,
             capture_output=True,
             text=True,
@@ -78,7 +85,7 @@ def ficheros_python(root: Path) -> list[str]:
         ).stdout
         rutas = [linea for linea in salida.splitlines() if linea]
     except (OSError, subprocess.SubprocessError):
-        rutas = [p.relative_to(root).as_posix() for p in root.rglob("*.py")]
+        rutas = [p.relative_to(root).as_posix() for patron in patrones for p in root.rglob(patron)]
     return sorted(r for r in rutas if not any(parte in _EXCLUIDOS for parte in r.split("/")))
 
 
@@ -113,15 +120,15 @@ def analizar(root: Path, fichero: str) -> Modulo | None:
         lineas=fuente.count("\n") + 1,
         resumen=doc.strip().splitlines()[0] if doc.strip() else "",
     )
-    for nodo in arbol.body:
-        if isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef):
-            modulo.definiciones.append(Definicion(nodo.name, "función", fichero, nodo.lineno))
-        elif isinstance(nodo, ast.ClassDef):
-            modulo.definiciones.append(Definicion(nodo.name, "clase", fichero, nodo.lineno))
-            for miembro in nodo.body:
+    for defn in arbol.body:
+        if isinstance(defn, ast.FunctionDef | ast.AsyncFunctionDef):
+            modulo.definiciones.append(Definicion(defn.name, "función", fichero, defn.lineno))
+        elif isinstance(defn, ast.ClassDef):
+            modulo.definiciones.append(Definicion(defn.name, "clase", fichero, defn.lineno))
+            for miembro in defn.body:
                 if isinstance(miembro, ast.FunctionDef | ast.AsyncFunctionDef):
                     modulo.definiciones.append(
-                        Definicion(f"{nodo.name}.{miembro.name}", "método", fichero, miembro.lineno)
+                        Definicion(f"{defn.name}.{miembro.name}", "método", fichero, miembro.lineno)
                     )
     for nodo in ast.walk(arbol):
         if isinstance(nodo, ast.Import):
@@ -141,7 +148,7 @@ def analizar(root: Path, fichero: str) -> Modulo | None:
 def indexar(root: Path) -> dict[str, Modulo]:
     """Todos los módulos del repo, por nombre con puntos."""
     indice: dict[str, Modulo] = {}
-    for fichero in ficheros_python(root):
+    for fichero in ficheros(root, "*.py"):
         modulo = analizar(root, fichero)
         if modulo is not None:
             indice[modulo.nombre] = modulo
@@ -186,16 +193,36 @@ def definiciones_de(indice: dict[str, Modulo], nombre: str) -> list[Definicion]:
     return sorted(encontradas, key=lambda d: (d.fichero, d.linea))
 
 
+def fachadas_de(indice: dict[str, Modulo], definicion: Definicion) -> set[str]:
+    """Módulos por los que también se llega al símbolo: los que lo traen por nombre."""
+    exportado = definicion.nombre.partition(".")[0]
+    alcanzados = {nombre_de_modulo(definicion.fichero)}
+    pendientes = set(alcanzados)
+    while pendientes:
+        pendientes = {
+            m.nombre
+            for m in indice.values()
+            if m.nombre not in alcanzados
+            and any({exportado, "*"} & m.imports.get(o, set()) for o in pendientes)
+        }
+        alcanzados |= pendientes
+    return alcanzados - {nombre_de_modulo(definicion.fichero)}
+
+
 def usos_de(indice: dict[str, Modulo], definicion: Definicion) -> list[tuple[str, list[int]]]:
-    """Ficheros que importan el módulo de la definición y nombran el símbolo."""
+    """Dónde se nombra: su fichero, quien importa su módulo y quien entra por una fachada."""
     origen = nombre_de_modulo(definicion.fichero)
     hoja = definicion.nombre.rpartition(".")[2]
-    resultado = []
-    for modulo in importadores(indice, origen):
-        lineas = sorted(set(modulo.usos.get(hoja, [])))
-        if lineas:
-            resultado.append((modulo.fichero, lineas))
-    return resultado
+    candidatos = {origen: indice[origen]} if origen in indice else {}
+    for modulo in (origen, *fachadas_de(indice, definicion)):
+        candidatos.update((m.nombre, m) for m in importadores(indice, modulo))
+    return [
+        (m.fichero, sorted(set(m.usos[hoja])))
+        for m in sorted(candidatos.values(), key=lambda m: m.fichero)
+        # Un homónimo definido en el propio fichero es el que se usa allí.
+        if hoja in m.usos
+        and (m.nombre == origen or all(d.nombre != definicion.nombre for d in m.definiciones))
+    ]
 
 
 def _es_test(fichero: str) -> bool:
@@ -282,11 +309,94 @@ def cmd_fichero(indice: dict[str, Modulo], texto: str, maximo: int) -> list[str]
     return salida
 
 
+def cmd_tests(indice: dict[str, Modulo], texto: str, maximo: int) -> list[str]:
+    """Tests que importan el módulo, y los que llegan a él por un solo intermediario."""
+    objetivo = _normalizar_modulo(texto)
+    if objetivo not in indice and not any(n.startswith(objetivo + ".") for n in indice):
+        return [f"`{objetivo}` no es un módulo ni un paquete del repo."]
+    quienes = importadores(indice, objetivo)
+    directos = {m.fichero for m in quienes if _es_test(m.fichero)}
+    a_un_paso = {
+        t.fichero
+        for m in quienes
+        if not _es_test(m.fichero)
+        for t in importadores(indice, m.nombre)
+        if _es_test(t.fichero)
+    } - directos
+    return [
+        f"{objetivo}: {len(directos)} tests lo importan y {len(a_un_paso)} llegan a un paso",
+        " lo importan:",
+        *_recortar([f"  {f}" for f in sorted(directos)], maximo),
+        " a un paso (por un módulo que lo importa):",
+        *_recortar([f"  {f}" for f in sorted(a_un_paso)], maximo),
+        " Por la API (sin importarlo) no se ven: `make test-afectados` los elige ejecutando.",
+    ]
+
+
+#: Una declaración de primer nivel, exportada o no.
+_TS_DEFINICION = (
+    r"^(?:export\s+)?(?:default\s+)?(?:async\s+)?"
+    r"(function|const|let|class|type|interface|enum)\s+{nombre}\b"
+)
+_TS_IMPORT = re.compile(r"""(?:from|import)\s*\(?\s*["']([^"']+)["']""")
+
+
+def fuentes_ts(root: Path) -> dict[str, str]:
+    return {
+        f: (root / f).read_text(encoding="utf-8")
+        for f in ficheros(root, "*.ts", "*.tsx")
+        if "/generated/" not in f
+    }
+
+
+def simbolo_ts(fuentes: dict[str, str], nombre: str, maximo: int) -> list[str]:
+    """Definiciones de primer nivel en ``web/`` y líneas que nombran el símbolo."""
+    definicion = re.compile(_TS_DEFINICION.format(nombre=re.escape(nombre)))
+    mencion = re.compile(rf"(?<![\w$]){re.escape(nombre)}(?![\w$])")
+    definiciones: list[str] = []
+    usos: list[str] = []
+    for fichero, texto in fuentes.items():
+        if nombre not in texto:
+            continue
+        lineas = []
+        for numero, linea in enumerate(texto.splitlines(), 1):
+            if hallada := definicion.match(linea):
+                definiciones.append(f"{hallada[1]} {nombre}  {fichero}:{numero}")
+            elif mencion.search(linea):
+                lineas.append(str(numero))
+        if lineas:
+            usos.append(f"  {fichero}:{','.join(lineas[:6])}")
+    if not definiciones:
+        return []
+    return [*definiciones, f" menciones en web ({len(usos)}):", *_recortar(usos, maximo)]
+
+
+def importadores_ts(fuentes: dict[str, str], objetivo: str, maximo: int) -> list[str]:
+    """Quién importa un fichero de ``web/``: alias ``@/`` y rutas relativas."""
+    if objetivo not in fuentes:
+        return [f"`{objetivo}` no es un fichero TypeScript del repo."]
+    sin_extension = re.sub(r"(/index)?\.tsx?$", "", objetivo)
+    quienes = []
+    for fichero, texto in fuentes.items():
+        for origen in _TS_IMPORT.findall(texto):
+            if origen.startswith("@/"):
+                ruta = "web/src/" + origen[2:]
+            elif origen.startswith("."):
+                ruta = posixpath.normpath(posixpath.join(posixpath.dirname(fichero), origen))
+            else:
+                continue
+            if re.sub(r"(/index)?(\.tsx?)?$", "", ruta) == sin_extension:
+                quienes.append(f"  {fichero}")
+                break
+    return [f"{objetivo}: lo importan {len(quienes)} ficheros", *_recortar(quienes, maximo)]
+
+
 _COMANDOS = {
     "simbolo": cmd_simbolo,
     "importadores": cmd_importadores,
     "paquete": cmd_paquete,
     "fichero": cmd_fichero,
+    "tests": cmd_tests,
 }
 
 
@@ -301,8 +411,16 @@ def main(argv: list[str] | None = None, root: Path = _ROOT) -> int:
 
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    indice = indexar(root)
-    print("\n".join(_COMANDOS[args.comando](indice, args.objetivo, args.max)))
+    if args.comando == "importadores" and args.objetivo.endswith((".ts", ".tsx")):
+        print("\n".join(importadores_ts(fuentes_ts(root), args.objetivo, args.max)))
+        return 0
+    salida = _COMANDOS[args.comando](indexar(root), args.objetivo, args.max)
+    if args.comando == "simbolo":
+        en_web = simbolo_ts(fuentes_ts(root), args.objetivo, args.max)
+        if en_web and salida[0].startswith("Sin definición"):
+            salida = []
+        salida += en_web
+    print("\n".join(salida))
     return 0
 
 

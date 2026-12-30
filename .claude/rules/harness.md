@@ -37,8 +37,10 @@ paths:
   contexto en cada turno; `user-invocable-only` impide que el modelo lo cargue. Un
   skill que exige `CLAUDE.md` nunca va en esa segunda lista: el hook bloquearía
   una edición que nadie podría desbloquear.
-- `sqlalchemy`, `pydantic` y `supabase` son de consulta: llevan
-  `disable-model-invocation: true`, así que se lee su `SKILL.md` con Read.
+- `supabase` es de consulta: lleva `disable-model-invocation: true`, así que se
+  lee su `SKILL.md` con Read.
+- Un skill que nadie carga, o cuyas reglas chocan con el repo, se desinstala:
+  sin una persona que lo pida por nombre, solo ocupa sitio.
 - **Excepción al lock: el plugin `ponytail`**, declarado en `.claude/settings.json`.
   Trae hooks propios, así que va fijado a un commit completo (`ref`): antes de
   subirlo se leen los hooks de la versión nueva. Las sesiones cloud no leen los

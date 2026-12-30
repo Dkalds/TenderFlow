@@ -140,7 +140,7 @@ test.describe("Flujos de trabajo críticos", () => {
     // excepción en `.gitleaks.toml` gastaría una regla de seguridad real en un
     // caso que no la necesita. De paso, cada ejecución usa una distinta.
     //
-    // Los 16+ caracteres son obligatorios: `shared/password_policy.py` los
+    // Los 16+ caracteres son obligatorios: `config/password_policy.py` los
     // exige (`min_length=16`) y `register` responde 400 por debajo de ahí. La
     // primera versión de este test usaba una de 15 y fallaba con el mensaje de
     // «el alta debe estar abierta», que apuntaba al sitio equivocado — el alta

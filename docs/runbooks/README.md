@@ -53,6 +53,7 @@ declara `SCHEDULER_PLANE=docker`).
 
 ### Operación y procedimientos puntuales
 
+- **Rutina diaria** (qué mira, arregla y fusiona sola la sesión programada) — [rutina-diaria.md](rutina-diaria.md)
 - **Fuentes opcionales** (encender PSCP, TACRC completo, agregadas y contratos menores de PLACSP; respaldo ZIP del ATOM) — [fuentes-opcionales.md](fuentes-opcionales.md)
 - **Reprocesos nocturnos** (una regla mejorada se aplica sola a lo guardado) — [reprocesos.md](reprocesos.md)
 - **Reencolar documentos** cuyo formato ya se lee (`unsupported` → `pending`; automático al subir su versión) — [documentos-reencolar.md](documentos-reencolar.md)
@@ -75,14 +76,12 @@ declara `SCHEDULER_PLANE=docker`).
 - **Seguimiento unificado** (ADR-031) — [cutover-follows.md](cutover-follows.md)
 - **Núcleo tipado** (`importe_num`) — [nucleo-tipado-ventana.md](nucleo-tipado-ventana.md)
 - **Fechas a `timestamptz`, fase 1** (sombras `*_ts`, v159/v160) — [fechas-ts-ventana.md](fechas-ts-ventana.md)
-- **Re-key de `id_externo` PSCP** (v153; pausar la ingesta PSCP antes del merge) — [rekey-pscp-id-externo.md](rekey-pscp-id-externo.md)
 
 Un runbook de una sola vez se borra tras ejecutarlo; queda en el historial de git.
 
 ### Entorno de trabajo
 
 - **Windows** (los controles corren en WSL) — [entorno-wsl.md](entorno-wsl.md)
-- **Obsidian** (abrir `docs/` como vault sin romper cómo se ve en GitHub) — [obsidian.md](obsidian.md)
 
 ## SLOs vigentes
 
