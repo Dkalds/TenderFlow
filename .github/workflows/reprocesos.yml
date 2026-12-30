@@ -27,9 +27,17 @@ on:
           - reetiquetar-sap
           - reencolar-documentos
           - importe-tipo-pscp
+          - separar-empresas
           - empresas
           - reproceso-lotes
           - reproceso-ted
+      deshacer:
+        description: "Revertir lo que hizo una reparación en los últimos 30 días (vacío = nada)"
+        type: choice
+        default: ""
+        options:
+          - ""
+          - separar-empresas
 
 permissions:
   contents: read
@@ -132,10 +140,15 @@ jobs:
           ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
           GITHUB_TOKEN: ${{ github.token }}
           REHACER: ${{ inputs.rehacer }}
+          DESHACER: ${{ inputs.deshacer }}
         run: |
           set -euo pipefail
           if [ ! -f scheduler/reprocesos.py ]; then
             echo "::notice title=Sin reprocesos::El commit compatible con la BD aún no los trae: falta migrar."
+            exit 0
+          fi
+          if [ -n "$DESHACER" ]; then
+            python -m scheduler.reprocesos --deshacer "$DESHACER"
             exit 0
           fi
           python -m scheduler.reprocesos --presupuesto 3000 --rehacer "$REHACER"

@@ -20,6 +20,10 @@ tampoco reprocesa, que es lo que toca cuando corre un commit anterior (ADR-041).
 
 Una vez terminada, ``--rehacer <nombre>`` la vuelve a pasar sin subir versión.
 
+Las que reparten o borran filas guardadas van por ``scheduler.reparacion_protegida``
+(:func:`_protegidas`): ensayan, comprueban cada lote y ``--deshacer <nombre>`` las
+revierte.
+
 **Se quedan a mano** (``operaciones-datos.yml``, ``scrape-bulk.yml``):
 
 - ``purga-pscp`` borra filas.
@@ -49,12 +53,16 @@ import time
 from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from db.database import get_cursor, set_cursor
 from observability.alerts import AlertLevel, notify
 from observability.logging import configure_logging, get_logger
 from shared.dates import instante_utc
 from shared.github_actions import runs_sin_terminar
+
+if TYPE_CHECKING:
+    from scheduler.reparacion_protegida import Protegida
 
 log = get_logger(__name__)
 
@@ -106,6 +114,8 @@ class Reproceso:
     huella: str
     #: Además de por versión, se repite (como mucho cada semana) si devuelve True.
     repetir_si: Callable[[], bool] | None = None
+    #: No corre mientras el que nombra siga pendiente. Va después en la lista.
+    despues_de: str = ""
 
 
 # ── Un trozo de cada reproceso ───────────────────────────────────────────────
@@ -166,6 +176,26 @@ def _importe_tipo_pscp(cursor: str) -> Avance:
 
     corregidas = aplicar_lote(2000)
     return Avance(cursor, corregidas == 0, {"licitaciones": corregidas})
+
+
+def _protegidas() -> dict[str, Protegida]:
+    """Las reparaciones con ensayo y diario, con la versión de su reproceso."""
+    from scheduler.reparacion_protegida import Protegida
+    from services import empresas_mezcladas
+
+    versiones = {r.nombre: r.version for r in REPROCESOS}
+    separar = Protegida(
+        nombre="separar-empresas",
+        version=versiones["separar-empresas"],
+        pendientes=empresas_mezcladas.pendientes,
+        aplicar=empresas_mezcladas.separar_lote,
+        comprobar=empresas_mezcladas.comprobar_lote,
+    )
+    return {separar.nombre: separar}
+
+
+def _separar_empresas(cursor: str) -> Avance:
+    return _protegidas()["separar-empresas"].trozo(cursor)
 
 
 def _empresas(cursor: str) -> Avance:
@@ -280,15 +310,23 @@ REPROCESOS: tuple[Reproceso, ...] = (
         huella="615c47694b21d0a2",  # pragma: allowlist secret
     ),
     Reproceso(
+        nombre="separar-empresas",
+        version=1,
+        hecha_al_estrenar=0,
+        trozo=_separar_empresas,
+        regla=("services.empresas_mezcladas:separar_lote",),
+        huella="94b61955ce9789b8",  # pragma: allowlist secret
+    ),
+    Reproceso(
         nombre="empresas",
-        version=2,
-        # La versión 2 no se ha corrido en producción: cuenta como hecha porque
-        # la lanza el propietario con `rehacer`, después de separar las fichas
-        # mezcladas (docs/runbooks/empresas-dudosas.md).
+        # La 2 consta como completada en producción sin haberse corrido: esperaba
+        # a que alguien separase antes las fichas. La 3 es la misma regla.
+        version=3,
         hecha_al_estrenar=2,
         trozo=_empresas,
         regla=("services.entity_resolution:resolve_unlinked_adjudicaciones",),
         huella="6fea28ba30ecd370",  # pragma: allowlist secret
+        despues_de="separar-empresas",
     ),
     Reproceso(
         nombre="reproceso-lotes",
@@ -458,6 +496,12 @@ def _completada(reproceso: Reproceso) -> int:
     return int((get_cursor(_fila(reproceso.nombre)) or {}).get("last_modified") or 0)
 
 
+def terminado(nombre: str, registro: tuple[Reproceso, ...] = REPROCESOS) -> bool:
+    """¿Se completó su versión actual? Sin fila de estado, no."""
+    (reproceso,) = (r for r in registro if r.nombre == nombre)
+    return _completada(reproceso) >= reproceso.version
+
+
 # ── Pasada ───────────────────────────────────────────────────────────────────
 
 
@@ -492,6 +536,9 @@ def correr(
     for reproceso in registro:
         cursor = _pendiente(reproceso)
         if cursor is None:
+            continue
+        if reproceso.despues_de and not terminado(reproceso.despues_de, registro):
+            log.info("reproceso_espera", reproceso=reproceso.nombre, a=reproceso.despues_de)
             continue
         completada = _completada(reproceso)
         totales: dict[str, int] = {}
@@ -551,6 +598,12 @@ def main(argv: list[str] | None = None) -> int:
         choices=["", *(r.nombre for r in REPROCESOS)],
         help="vuelve a pasar este reproceso sin subir su versión",
     )
+    parser.add_argument(
+        "--deshacer",
+        default="",
+        choices=["", *_protegidas()],
+        help="revierte lo que hizo esta reparación en los últimos 30 días, y sale",
+    )
     parser.add_argument("--huellas", action="store_true", help="imprime las huellas y sale")
     args = parser.parse_args(argv)
     if args.huellas:
@@ -558,6 +611,15 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.write(f"{reproceso.nombre}: {huella_de(reproceso)}\n")
         return 0
     configure_logging()
+    if args.deshacer:
+        hecho = _protegidas()[args.deshacer].deshacer()
+        log.info(
+            "reparacion_deshecha",
+            reparacion=args.deshacer,
+            revertidas=hecho.revertidas,
+            conservadas=hecho.conservadas,
+        )
+        return 0
     return 0 if correr(presupuesto_s=args.presupuesto, rehacer=args.rehacer) else 1
 
 

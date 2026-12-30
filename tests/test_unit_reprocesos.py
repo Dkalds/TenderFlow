@@ -88,6 +88,24 @@ def test_el_desplegable_del_workflow_ofrece_todos_los_reprocesos() -> None:
     assert entradas["rehacer"]["options"] == ["", *(r.nombre for r in reprocesos.REPROCESOS)]
 
 
+def test_el_workflow_deshace_solo_lo_que_guarda_un_diario() -> None:
+    doc = _doc("reprocesos.yml")
+    entradas = doc[True]["workflow_dispatch"]["inputs"]
+    assert entradas["deshacer"]["options"] == ["", *reprocesos._protegidas()]
+    # Deshacer y seguir reparando en la misma pasada no tendría sentido.
+    paso = next(
+        s for s in doc["jobs"]["reprocesos"]["steps"] if "--presupuesto" in str(s.get("run", ""))
+    )
+    deshacer, reparar = paso["run"].index("--deshacer"), paso["run"].index("--presupuesto")
+    assert "exit 0" in paso["run"][deshacer:reparar]
+
+
+def test_una_reparacion_protegida_lleva_la_version_de_su_reproceso() -> None:
+    versiones = {r.nombre: r.version for r in reprocesos.REPROCESOS}
+    for nombre, protegida in reprocesos._protegidas().items():
+        assert protegida.clave == f"{nombre}:v{versiones[nombre]}"
+
+
 def test_la_puerta_mira_todos_los_workflows_del_grupo_scrape() -> None:
     """Uno que falte en la lista perdería su turno en cola cuando entre este."""
 

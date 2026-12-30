@@ -6,11 +6,13 @@ fichas que mezclaron empresas. Todos los nombres y NIF son inventados.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
-from db.database import connect
+from db.database import connect, set_cursor
 from db.diario_reparaciones import activar, cambios
 from db.empresas import (
     add_alias,
@@ -21,6 +23,8 @@ from db.empresas import (
     list_reviews,
 )
 from db.upsert import Adjudicacion, Licitacion, replace_adjudicaciones_batch, upsert_licitaciones
+from scheduler import reparacion_protegida
+from scheduler.reprocesos import REPROCESOS, correr, main, terminado
 from services.empresas_dudosas import resolver_cola
 from services.empresas_mezcladas import comprobar_lote, pendientes, separar_lote
 from services.entity_resolution import resolve_unlinked_adjudicaciones
@@ -308,6 +312,85 @@ def test_la_cola_espera_a_que_se_separe_su_candidata() -> None:
     # Se unió a la ficha separada de Marcos, no a la que lo mezclaba.
     assert nif_canonico(empresa_de("L3")) == DNI
     assert empresa_de("L3") != mezclada
+
+
+def noches_de_reprocesos(n: int, **kw: Any) -> None:
+    """Las pasadas nocturnas de los dos reprocesos que reparan empresas."""
+    registro = tuple(r for r in REPROCESOS if r.nombre in ("separar-empresas", "empresas"))
+    for i in range(n):
+        with patch.object(reparacion_protegida, "_hoy", lambda i=i: f"2027-01-{i + 1:02d}"):
+            assert correr(presupuesto_s=60, ceder=lambda: False, registro=registro, **kw)
+
+
+def test_de_punta_a_punta_la_mezcla_acaba_separada_y_la_cola_vacia() -> None:
+    from scheduler.pipeline_pasos_impl import _run_empresas_dudosas_resolve
+
+    mezclada = mezcla()
+    encolar(MARCOS, "MARCOS MUESTRA GARCIA", DNI, mezclada)
+    adjudicar("L5", (LUCIA, "***4567**"))
+    # Producción: la versión 2 consta como hecha, sin haber corrido tras separar.
+    set_cursor("reproceso_empresas", last_modified="2")
+
+    noches_de_reprocesos(1)
+    assert not terminado("separar-empresas")
+    assert empresa_de("L5") is None  # espera a la separación
+    noches_de_reprocesos(3)
+    assert terminado("separar-empresas") and terminado("empresas")
+    assert _run_empresas_dudosas_resolve() == "ok"
+
+    assert pendientes() == [] and list_reviews() == []
+    assert empresa_de("L5") == empresa_de("L1") == mezclada
+    assert empresa_de("L3") != mezclada
+    assert nif_canonico(empresa_de("L3")) == DNI
+
+
+def test_deshacer_la_separacion_devuelve_las_fichas_y_no_se_repite() -> None:
+    mezclada = mezcla()
+    noches_de_reprocesos(3)
+    assert empresa_de("L3") != mezclada
+
+    assert main(["--deshacer", "separar-empresas"]) == 0
+    assert empresa_de("L3") == mezclada
+    assert pendientes() == [mezclada]
+    noches_de_reprocesos(3)
+    assert pendientes() == [mezclada]
+
+
+def envejecer_la_cola(dias: int) -> None:
+    with connect() as c:
+        c.execute(
+            "UPDATE empresa_review_queue SET created_at = %s",
+            ((datetime.now(UTC) - timedelta(days=dias)).isoformat(),),
+        )
+
+
+def test_la_cola_no_caduca_antes_de_terminar_la_separacion() -> None:
+    from scheduler.pipeline_pasos_impl import _run_empresas_dudosas_resolve
+
+    encolar(MARCOS, "MARCOS MUESTRA GARCIA", DNI, mezcla())
+    envejecer_la_cola(60)
+    assert _run_empresas_dudosas_resolve() == "skipped"
+    assert len(list_reviews()) == 1
+
+
+@pytest.mark.parametrize(("dias", "separadas"), [(29, 0), (31, 1)])
+def test_a_los_30_dias_sin_decidir_se_separa(dias: int, separadas: int) -> None:
+    from scheduler.pipeline_pasos_impl import _run_empresas_dudosas_resolve
+
+    # La ficha que no se pudo separar: se apartó tras dos intentos.
+    mezclada = mezcla()
+    encolar(MARCOS, "MARCOS MUESTRA GARCIA", DNI, mezclada)
+    set_cursor("reproceso_separar-empresas", last_modified="1")
+    envejecer_la_cola(dias)
+
+    assert _run_empresas_dudosas_resolve() == ("ok" if separadas else "skipped")
+    assert len(list_reviews()) == 1 - separadas
+    if separadas:
+        assert decisiones() == [("rejected", "auto:mezcla_sin_separar")]
+        # Con ficha propia aunque la mezclada siga ahí.
+        assert mezclada not in {
+            e for (e,) in filas("SELECT empresa_id FROM empresas WHERE nif_canonico = %s", DNI)
+        }
 
 
 def test_el_recuento_no_escribe() -> None:

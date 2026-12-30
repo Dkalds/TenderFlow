@@ -22,7 +22,8 @@ Un ``ORG0002`` o un ``US`` cuentan como si no trajera NIF.
 
 Una candidata cuya ficha ya mezcla nombres bajo un NIF enmascarado o de relleno no
 sirve para comparar: la decisión espera a que ``services.empresas_mezcladas`` la
-separe.
+separe. Si no se pudo separar, la espera caduca y se queda con ficha propia
+(``mezcla_sin_separar``).
 
 La decisión se toma al entrar (``services.entity_resolution``) y, para lo que
 quedó en la cola, en cada cierre (:func:`resolver_cola`). Queda registrada como
@@ -35,6 +36,7 @@ import difflib
 import time
 from collections.abc import Collection, Iterable
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from db.empresas import (
@@ -46,6 +48,7 @@ from db.empresas import (
     list_reviews,
 )
 from observability.logging import get_logger
+from shared.dates import instante_utc
 from shared.normalization import (
     clasificar_nif,
     nif_de_relleno,
@@ -74,6 +77,7 @@ Regla = Literal[
     "nif_distinto",
     "nif_incompatible",
     "nombre_distinto",
+    "mezcla_sin_separar",
 ]
 
 #: Entre varias fichas con el mismo nombre se une a la de mejor indicio.
@@ -321,14 +325,19 @@ class ResumenCola:
         return asdict(self)
 
 
-def resolver_cola(*, presupuesto_s: float | None = 60.0) -> ResumenCola:
+def resolver_cola(
+    *, presupuesto_s: float | None = 60.0, separar_tras: timedelta | None = None
+) -> ResumenCola:
     """Aplica las reglas a lo que espera en la cola. Idempotente y reanudable.
+
+    Con ``separar_tras``, lo que lleve más tiempo sin poder decidirse se separa.
 
     Cada fila es su propia transacción, así que cortar por reloj no pierde nada:
     la pasada siguiente sigue por lo que quede. ``apply_review`` vuelve a mirar
     que siga pendiente, y así una decisión humana simultánea gana.
     """
     inicio = time.monotonic()
+    ahora = datetime.now(UTC)
     pendientes = list_reviews(limit=None)
     resumen = ResumenCola(pendientes=len(pendientes))
     if not pendientes:
@@ -354,8 +363,11 @@ def resolver_cola(*, presupuesto_s: float | None = 60.0) -> ResumenCola:
         elegida = fichas.elegir(nombre, alias, nif, respaldo=revision["candidato_empresa_id"])
         ficha_id, decision = elegida or (None, Decision(False, "nombre_distinto"))
         if decision is None:
-            resumen.en_espera += 1
-            continue
+            encolada = instante_utc(revision["created_at"])
+            if separar_tras is None or encolada is None or ahora - encolada < separar_tras:
+                resumen.en_espera += 1
+                continue
+            decision = Decision(False, "mezcla_sin_separar")
         empresa_id = apply_review(
             revision["id"],
             accept=decision.unir,
