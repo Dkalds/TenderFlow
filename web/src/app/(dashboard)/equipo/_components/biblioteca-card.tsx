@@ -53,8 +53,7 @@ export function BibliotecaCard({ organizationId }: { organizationId: number }) {
   };
 
   return (
-    // Enfocable como `PanelAnclado`, que no lleva acciones en el título.
-    <Panel id="biblioteca" tabIndex={-1}>
+    <Panel>
       <section aria-labelledby={idTitulo}>
         <PanelTitle
           id={idTitulo}

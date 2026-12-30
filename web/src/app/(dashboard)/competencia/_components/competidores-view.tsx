@@ -23,14 +23,11 @@
  * mismo directorio.
  */
 
-import { useCallback } from "react";
-
 import { PanelError } from "@/components/console/panel";
-import { useSaltoAlPerfil } from "@/lib/llevar-a";
 import { cn } from "@/lib/utils";
 
 import { useCompetidoresData } from "../_hooks/use-competidores-data";
-import { CompetidorPerfil, ID_CABECERA_PERFIL } from "./competidor-perfil";
+import { CompetidorPerfil } from "./competidor-perfil";
 import { CompetidoresBajas } from "./competidores-bajas";
 import { CompetidoresCabecera } from "./competidores-cabecera";
 import { CompetidoresCifras } from "./competidores-cifras";
@@ -74,30 +71,12 @@ export default function CompetidoresView() {
     perfilError,
     refetchPerfil,
   } = useCompetidoresData();
-  const { abierta, rival, duelo } = series;
-
-  // El perfil se pinta por encima del ranking: sin el salto, pulsar una fila no
-  // parecía hacer nada. Memoizadas porque la fila de la tabla completa lo está.
-  const irAlPerfil = useSaltoAlPerfil(ID_CABECERA_PERFIL, abierta != null);
-  const abrirDesdeRanking = useCallback(
-    (nombre: string) => {
-      abrirEmpresa(nombre);
-      irAlPerfil();
-    },
-    [abrirEmpresa, irAlPerfil],
-  );
-  const abrirDesdeDibujo = useCallback(
-    (nombre: string) => {
-      abrirEmpresa(nombre);
-      irAlPerfil({ siNoSeVe: true });
-    },
-    [abrirEmpresa, irAlPerfil],
-  );
 
   if (error) {
     return <PanelError title="No se pudieron cargar los competidores" error={error} onRetry={refetch} />;
   }
 
+  const { abierta, rival, duelo } = series;
   const filtrado = Boolean(search.trim());
   const totalEmpresas = data?.total_empresas ?? null;
 
@@ -122,7 +101,7 @@ export default function CompetidoresView() {
         tramos={series.reparto}
         metrica={metrica}
         isLoading={isLoading}
-        onEmpresaClick={abrirDesdeDibujo}
+        onEmpresaClick={abrirEmpresa}
       />
 
       {/* Las cuotas de esta pantalla solo son las del ámbito si la API lo
@@ -149,7 +128,7 @@ export default function CompetidoresView() {
           hayVigiladas={vigiladas.size > 0}
           filtrado={filtrado}
           isLoading={isLoading}
-          onEmpresaClick={abrirDesdeDibujo}
+          onEmpresaClick={abrirEmpresa}
         />
         <CompetidoresVigilados />
       </div>
@@ -206,7 +185,7 @@ export default function CompetidoresView() {
         abierta={abierta?.nombre ?? null}
         rival={rival?.nombre ?? null}
         vigiladas={vigiladas}
-        onAbrir={abrirDesdeRanking}
+        onAbrir={abrirEmpresa}
         onComparar={compararCon}
         isLoading={isLoading}
       />

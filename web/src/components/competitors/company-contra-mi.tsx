@@ -133,7 +133,7 @@ export function CompanyContraMi({
             <Aviso
               tone="info"
               role="note"
-              action={<EnlaceIr href="/equipo?tab=organizacion#nif">Declararlo en Equipo › Organización</EnlaceIr>}
+              action={<EnlaceIr href="/equipo">Declararlo en Equipo › Organización</EnlaceIr>}
             >
               Tu organización no ha declarado su NIF, así que no sabemos cuál es tu empresa entre los adjudicatarios: de
               un cierre perdido solo se puede afirmar que tu equipo perdió, no quién ganó.

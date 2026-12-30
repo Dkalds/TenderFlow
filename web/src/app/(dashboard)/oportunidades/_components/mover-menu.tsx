@@ -22,8 +22,7 @@ import { bloqueoDeFase, resultadosPermitidos } from "../_lib/flujo";
  *
  * Lista las seis fases, con las que el flujo no permite deshabilitadas: así se
  * ve el orden entero y cuál es el único paso posible. Cuando cerrar solo puede
- * ser retirarla, la opción lo dice. Los puntos suspensivos son las que preguntan
- * antes de mover.
+ * ser retirarla, la opción lo dice.
  *
  * El nombre accesible incluye el título de la oportunidad porque en una columna
  * hay varios de estos botones y «Mover de fase» repetido ocho veces no dice
@@ -48,13 +47,7 @@ export function MoverMenu({ pursuit, onMover }: { pursuit: Pursuit; onMover: (de
             disabled={fase.key === actual || bloqueoDeFase(pursuit, fase.key) !== null}
             onSelect={() => onMover(fase.key)}
           >
-            {fase.key === "cerrada"
-              ? soloRetirar
-                ? "Retirar…"
-                : "Cerrar…"
-              : fase.key === "submitted" && fase.key !== actual
-                ? `${fase.titulo}…`
-                : fase.titulo}
+            {fase.key === "cerrada" ? (soloRetirar ? "Retirar…" : "Cerrar…") : fase.titulo}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

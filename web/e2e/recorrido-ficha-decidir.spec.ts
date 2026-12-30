@@ -66,9 +66,9 @@ test("la ficha dice qué cambió, qué se cumple y qué revisar, y desde ella se
   // ── Competencia: sin NIF no hay ceros, hay que declararlo ────────────────
   const historial = page.getByRole("region", { name: "Tu historial aquí" });
   await expect(historial.getByText("Declara el NIF de tu organización")).toBeVisible();
-  await expect(historial.getByRole("link", { name: "Declararlo en Equipo › Organización" })).toHaveAttribute(
+  await expect(historial.getByRole("link", { name: "Ir a la capacidad de tu organización" })).toHaveAttribute(
     "href",
-    "/equipo?tab=organizacion#nif",
+    "/equipo?tab=organizacion",
   );
   // El órgano lleva a su perfil en Mercado.
   await expect(page.getByRole("article").getByRole("link", { name: "Gobierno de Canarias" })).toHaveAttribute(

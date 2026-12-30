@@ -65,7 +65,7 @@ export function TendenciasCpvSeries({
             <LineChart accessibilityLayer data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="period" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
-              <YAxis width={80} tickFormatter={(v: number) => formatCompactCurrency(v)} />
+              <YAxis width={64} tickFormatter={(v: number) => formatCompactCurrency(v)} />
               <Tooltip formatter={(value) => formatCurrency(value as number)} />
               {allCpvs
                 .filter((c) => effectiveCpvs.has(c.cpv))

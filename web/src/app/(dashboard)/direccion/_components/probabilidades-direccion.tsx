@@ -87,7 +87,7 @@ export function ProbabilidadesDireccion({ etapas, organizationId }: { etapas: Et
             {guardar.isPending ? "Guardando…" : "Usar las de tu histórico"}
           </Button>
         ) : null}
-        <EnlaceIr href="/equipo?tab=organizacion#probabilidades">Editarlas en Equipo</EnlaceIr>
+        <EnlaceIr href="/equipo?tab=organizacion">Editarlas en Equipo</EnlaceIr>
       </div>
     </Panel>
   );

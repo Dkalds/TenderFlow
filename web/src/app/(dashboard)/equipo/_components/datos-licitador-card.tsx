@@ -11,7 +11,7 @@
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@/lib/toast";
-import { PanelError } from "@/components/console/panel";
+import { Panel, PanelError, PanelTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useOrganizationSettings, useUpdateOrganizationSettings } from "@/hooks/use-organization-settings";
 import type { Schemas } from "@/lib/api-types";
 import { datosLicitador } from "@/lib/forms/esquemas";
-import { PanelAnclado } from "./panel-anclado";
 
 type DatosLicitador = Schemas["DatosLicitador"];
 type CampoTexto = Exclude<keyof DatosLicitador, "pyme">;
@@ -46,7 +45,8 @@ function valoresDe(datos: DatosLicitador | null | undefined): Valores {
 export function DatosLicitadorCard({ organizationId, canManage }: { organizationId: number; canManage: boolean }) {
   const { data, isLoading, error, refetch } = useOrganizationSettings(organizationId);
   return (
-    <PanelAnclado id="datos-oferta" title="Datos para los documentos de la oferta">
+    <Panel>
+      <PanelTitle title="Datos para los documentos de la oferta" />
       <p className="text-tf-meta text-muted-foreground mb-3 max-w-prose">
         Con ellos se rellenan el DEUC, la declaración responsable y la oferta económica desde el kit de cada
         oportunidad. Los ve todo el equipo. El DNI de quien firma no se guarda: se escribe en cada documento.
@@ -68,7 +68,7 @@ export function DatosLicitadorCard({ organizationId, canManage }: { organization
           canManage={canManage}
         />
       )}
-    </PanelAnclado>
+    </Panel>
   );
 }
 

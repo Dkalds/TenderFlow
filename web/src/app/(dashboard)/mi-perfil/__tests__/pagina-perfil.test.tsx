@@ -171,10 +171,7 @@ describe("Mi perfil · qué hay en la página", () => {
     // Una sola acción de guardar en toda la página.
     expect(screen.getAllByRole("button", { name: /^Guardar/ })).toHaveLength(1);
 
-    expect(screen.getByRole("link", { name: /Equipo › Organización/ })).toHaveAttribute(
-      "href",
-      "/equipo?tab=organizacion#tecnologias",
-    );
+    expect(screen.getByRole("link", { name: /Equipo › Organización/ })).toHaveAttribute("href", "/equipo");
     expect(screen.getByRole("link", { name: /Ajustes › Privacidad/ })).toHaveAttribute(
       "href",
       "/ajustes?vista=privacidad",

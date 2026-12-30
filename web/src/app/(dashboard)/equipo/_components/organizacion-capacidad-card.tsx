@@ -14,7 +14,7 @@
 
 import * as React from "react";
 import { toast } from "@/lib/toast";
-import { Aviso, PanelError } from "@/components/console/panel";
+import { Aviso, Panel, PanelError, PanelTitle } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -38,7 +38,6 @@ import {
 import { filaDocumento } from "./organizacion-capacidad-documento";
 import { OrganizacionReferenciasSugeridas } from "./organizacion-referencias-sugeridas";
 import { OrganizacionVigencias } from "./organizacion-vigencias";
-import { PanelAnclado } from "./panel-anclado";
 
 type Borrador = {
   certificaciones: Certificacion[];
@@ -101,7 +100,8 @@ export function OrganizacionCapacidadCard({
   };
 
   return (
-    <PanelAnclado id="capacidad" title="Perfil de capacidad">
+    <Panel>
+      <PanelTitle title="Perfil de capacidad" />
       <p className="text-tf-meta text-muted-foreground mb-3">
         Con qué puede acreditarse la organización. Es lo que el checklist de cada oportunidad contrasta con el pliego,
         así que lo que no esté aquí saldrá allí como «desconocido».
@@ -205,6 +205,6 @@ export function OrganizacionCapacidadCard({
           </>
         )}
       </div>
-    </PanelAnclado>
+    </Panel>
   );
 }

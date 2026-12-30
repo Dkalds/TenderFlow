@@ -39,7 +39,6 @@ import { SpaceShell } from "@/components/layout/space-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useHidratado } from "@/hooks/use-hidratado";
 import { useActiveOrganizationId, useOrganizations, useOrganizationStore } from "@/hooks/use-organization";
-import { queryActual } from "@/lib/url-superficial";
 import { cn } from "@/lib/utils";
 import { CrearOrganizacion } from "./_components/crear-organizacion";
 import { InvitacionesPendientes } from "./_components/invitaciones-pendientes";
@@ -73,9 +72,9 @@ const ActividadEquipo = dynamic(
 );
 
 /**
- * Las pestañas de cualquier miembro. La abierta vive en `?tab=`, así que se
- * recarga y se comparte; «Organización» admite además el panel en el fragmento
- * (`?tab=organizacion#capacidad`).
+ * Las pestañas de cualquier miembro, y a las que se puede llegar con `?tab=`. El
+ * aviso de caducidad de un documento (la campana) abre «Organización», donde
+ * está el perfil de capacidad.
  */
 const PESTANAS = [
   { key: "miembros", label: "Miembros" },
@@ -85,18 +84,11 @@ const PESTANAS = [
 /** Con «Integraciones», que solo existe para owner y admin. */
 const PESTANAS_GESTOR = [...PESTANAS, { key: "integraciones", label: "Integraciones" }];
 
-/**
- * Superficial, como `reemplazarQuery`, pero suelta el fragmento: nombra un panel
- * de la pestaña que se deja, y al volver a ella la vista saltaría sola.
- */
-function abrirPestana(clave: string): void {
-  const query = queryActual();
-  query.set("tab", clave);
-  window.history.replaceState(null, "", `${window.location.pathname}?${query}`);
-}
-
 export default function EquipoPage() {
-  const pedida = useSearchParams().get("tab");
+  const pestanaPedida = useSearchParams().get("tab");
+  const [elegida, setElegida] = React.useState(
+    () => PESTANAS.find(({ key }) => key === pestanaPedida)?.key ?? "miembros",
+  );
   // El servidor nunca sabe las organizaciones ni la activa (regla 2 de
   // «Prefetch en servidor» en web/AGENTS.md), y el navegador muchas veces ya
   // las tiene al hidratar: el marco pide `/organizations` antes de que se
@@ -117,7 +109,7 @@ export default function EquipoPage() {
   const pestanas = canManage ? PESTANAS_GESTOR : PESTANAS;
   // Al pasar a una organización donde no se gestiona, «Integraciones» deja de
   // existir: se vuelve a la primera, que es la que `SpaceShell` marca.
-  const pestana = pestanas.find(({ key }) => key === pedida)?.key ?? "miembros";
+  const pestana = pestanas.some(({ key }) => key === elegida) ? elegida : "miembros";
 
   // Con `key`: el alta sube al principio si solo hay organización personal, y al
   // reordenarla React la mueve sin perder lo que ya se hubiera escrito.
@@ -149,7 +141,7 @@ export default function EquipoPage() {
   );
 
   return (
-    <SpaceShell spaceKey="equipo" pestanas={pestanas} view={pestana} onViewChange={abrirPestana}>
+    <SpaceShell spaceKey="equipo" pestanas={pestanas} view={pestana} onViewChange={setElegida}>
       {pestana === "miembros" && (
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
           <div className="space-y-5">{isPersonal ? [alta, miembros] : [miembros, alta]}</div>

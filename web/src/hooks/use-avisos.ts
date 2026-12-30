@@ -166,7 +166,7 @@ export function destinoDeAviso(aviso: Aviso): string | null {
   if (aviso.pursuit_id != null) return `/oportunidades/${aviso.pursuit_id}`;
   if (aviso.licitacion_id) return `/detalle?lic=${encodeURIComponent(aviso.licitacion_id)}`;
   if (aviso.destino) return aviso.destino;
-  if (aviso.type.startsWith(TIPO_DOCUMENTACION_CADUCA)) return "/equipo?tab=organizacion#capacidad";
+  if (aviso.type.startsWith(TIPO_DOCUMENTACION_CADUCA)) return "/equipo?tab=organizacion";
   return null;
 }
 

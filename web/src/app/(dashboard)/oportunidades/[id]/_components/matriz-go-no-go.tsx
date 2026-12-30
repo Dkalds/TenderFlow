@@ -237,7 +237,7 @@ export function MatrizGoNoGo({ pursuit }: { pursuit: Pursuit }) {
         <p className="text-muted-foreground text-tf-micro leading-relaxed">
           Orienta la decisión, no la toma: el GO o el NO-GO se marca a mano en «Decisión del comité».
         </p>
-        <EnlaceIr href="/equipo?tab=organizacion#pesos">Pesos de los criterios</EnlaceIr>
+        <EnlaceIr href="/equipo?tab=organizacion">Pesos de los criterios</EnlaceIr>
       </div>
     </section>
   );

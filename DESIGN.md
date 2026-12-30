@@ -460,8 +460,7 @@ un control `absolute` o con `truncate`. Los botones `sm` miden 32 px en móvil.
 
 El KPI canónico: `StatCell`/`StatStrip`, cifra en Archivo a 26 px (20 en una celda
 estrecha) con el rótulo en frase encima (D7). `destacado` marca la cifra que manda
-en la tira, una como mucho; `sinMarco`, la tira que ya vive dentro de un panel. Un
-importe largo baja de talla (hasta 16 px) antes que cortarse: nunca `truncate`.
+en la tira, una como mucho; `sinMarco`, la tira que ya vive dentro de un panel.
 
 ### Estados
 

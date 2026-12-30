@@ -41,9 +41,6 @@ import { cn, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 import type { Competitor } from "../_hooks/competidores-types";
 import { ContraTi, DondeGana, QuienLeCompra } from "./competidor-perfil-secciones";
 
-/** Adónde salta la vista al abrir el perfil desde el ranking. */
-export const ID_CABECERA_PERFIL = "perfil-competidor";
-
 export function CompetidorPerfil({
   empresa,
   rango,
@@ -100,13 +97,7 @@ export function CompetidorPerfil({
     >
       <div className="relative flex flex-wrap items-start justify-between gap-x-6 gap-y-3 pr-10">
         <div className="min-w-0">
-          <h2
-            id={ID_CABECERA_PERFIL}
-            tabIndex={-1}
-            className="font-display text-tf-title md:text-tf-display font-semibold outline-none"
-          >
-            {empresa.nombre}
-          </h2>
+          <h2 className="font-display text-tf-title md:text-tf-display font-semibold">{empresa.nombre}</h2>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
             <p className="text-tf-body text-muted-foreground">{rotulo}</p>
             {empresa.es_agrupacion && (

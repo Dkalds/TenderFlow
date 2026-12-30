@@ -11,7 +11,7 @@
 import * as React from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "@/lib/toast";
-import { PanelError } from "@/components/console/panel";
+import { Panel, PanelError, PanelTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -24,13 +24,13 @@ import {
   useGuardarPlantillaTareas,
   usePlantillaTareas,
 } from "@/hooks/use-plantilla-tareas";
-import { PanelAnclado } from "./panel-anclado";
 
 export function PlantillaTareasCard({ organizationId }: { organizationId: number }) {
   const { data, isLoading, error, refetch } = usePlantillaTareas(organizationId);
 
   return (
-    <PanelAnclado id="tareas" title="Tareas al preparar una oferta">
+    <Panel>
+      <PanelTitle title="Tareas al preparar una oferta" />
       <p className="text-tf-meta text-muted-foreground mb-3">
         Cuando una oportunidad pasa a «Preparando oferta» se crean estas tareas, una sola vez. El plazo se cuenta en
         días antes de la fecha límite del expediente.
@@ -49,7 +49,7 @@ export function PlantillaTareasCard({ organizationId }: { organizationId: number
       ) : (
         <LecturaPlantilla plantilla={data} />
       )}
-    </PanelAnclado>
+    </Panel>
   );
 }
 

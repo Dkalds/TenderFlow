@@ -12,7 +12,6 @@ import { Eye } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Pista } from "@/components/ui/pista";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -56,23 +55,17 @@ export function CompetidorNombre({
   const grupo = c.es_agrupacion ? agrupacion(c) : null;
   return (
     <div className="flex min-w-48 items-center gap-2">
-      <Pista contenido={c.nombre}>
-        <button
-          type="button"
-          aria-pressed={abierta}
-          className={cn(
-            "hover:text-primary min-w-0 cursor-pointer truncate text-left font-medium transition-colors",
-            abierta && "text-primary",
-          )}
-          onClick={(e) => {
-            // Safari no enfoca el botón que se pulsa, y es adonde vuelve el foco al cerrar el perfil.
-            e.currentTarget.focus({ preventScroll: true });
-            onAbrir(c.nombre);
-          }}
-        >
-          {c.nombre}
-        </button>
-      </Pista>
+      <button
+        type="button"
+        aria-pressed={abierta}
+        className={cn(
+          "hover:text-primary min-w-0 cursor-pointer truncate text-left font-medium transition-colors",
+          abierta && "text-primary",
+        )}
+        onClick={() => onAbrir(c.nombre)}
+      >
+        {c.nombre}
+      </button>
       {vigilada && (
         <Tooltip>
           <TooltipTrigger asChild>

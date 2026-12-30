@@ -18,7 +18,7 @@
  *   decisión que hay justo encima, y el panel lo dice en su pie.
  * - `desconocido` se muestra como tal, con el motivo que da la API, y
  *   cuando lo que falta es el dato de la organización enlaza a donde se
- *   rellena (`/equipo?tab=organizacion#capacidad`, que abre ese panel).
+ *   rellena (`/equipo?tab=organizacion`, que abre esa pestaña).
  * - Declara sobre qué ficha se evaluó: `extraction_version` y su fecha. Un
  *   veredicto sin decir de qué versión del pliego sale no es verificable.
  *

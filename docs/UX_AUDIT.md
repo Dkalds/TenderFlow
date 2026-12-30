@@ -81,7 +81,7 @@ abajo.
 | D4 | Puerta | Login, restablecer contraseña y 404 en el lenguaje de la portada: composición editorial y el formulario en un panel sólido; sin partículas, retícula, halo, cristal ni sombra (la red de partículas volvió en octubre y se retiró otra vez el 2026-12-05) |
 | D5 | IA | Sparkles, fuera de todo el código: la IA se nombra, no se adorna |
 | D6 | Errores | Mensaje humano, «Detalle técnico» plegado y Reintentar. **Un solo aviso por fallo**: lo que se pinta en línea no lanza además un toast |
-| D7 | Cifra KPI | `StatStrip`/`StatCell` es el KPI canónico. Desde el 2026-12-30, 26 px en la familia de titular (20 en una celda estrecha, 16 si el importe no cabe); la cifra nunca se corta. Antes, 20 px en sans |
+| D7 | Cifra KPI | `StatStrip`/`StatCell` es el KPI canónico. Desde el 2026-12-30, 26 px en la familia de titular (20 en una celda estrecha); antes, 20 px en sans |
 | D8 | Vocabulario | Se quedan «Score», «Pipeline», «Watchlist» y «Go/No-Go»; se traducen sync, win rate, dashboard, owner/admin, lead time, secret y API keys |
 
 Y cuatro menores: la cabecera de cada espacio lleva una descripción que dice el
@@ -160,19 +160,6 @@ código citan estos números.
     no pinta lo que es igual en todas sus filas; el detalle no repite lo que ya
     dice el verbo; un panel de detalle no ocupa sitio sin selección; y el método
     va plegado en «Cómo se calcula».
-18. **Títulos de licitación** en listas con `TituloLicitacion`: la fórmula de
-    arranque («El objeto del contrato es…») va atenuada, y en una sola línea se
-    salta con «…». El texto completo sigue en el DOM.
-19. **Plazos**: una fecha publicada sin hora se dice por su día («hoy»,
-    «mañana»), nunca en horas (`tieneHora`); el color sale de `tonoPlazo`. La cola
-    «Cierran en 48 h» es la excepción: ahí todo iría en rojo, y solo lo lleva lo
-    que cierra en 24 horas o «hoy».
-20. **Adónde lleva un clic**: si el perfil que abre queda fuera de la vista, la
-    página va hasta él y al cerrarlo el foco vuelve (`useSaltoAlPerfil`). Un enlace
-    a un ajuste de Equipo lleva al panel con su fragmento (`PanelAnclado`:
-    `/equipo?tab=organizacion#nif`), no a la portada del espacio.
-21. **Marcar presentada** pide siempre confirmación, desde la ficha, el arrastre y
-    «Mover a», porque la fase no tiene vuelta atrás.
 
 ### Trinquetes
 

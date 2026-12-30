@@ -17,7 +17,7 @@ import { TIPO_BIBLIOTECA_LABELS, type DocumentoBiblioteca } from "@/lib/bibliote
 import { toast } from "@/lib/toast";
 import { estadoDeVigencia } from "@/lib/vigencia";
 
-const EQUIPO = "/equipo?tab=organizacion#biblioteca";
+const EQUIPO = "/equipo?tab=organizacion";
 /** Desde aquí, buscar a ojo cansa. */
 const CON_BUSCADOR = 8;
 

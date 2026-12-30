@@ -130,8 +130,6 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   por el embudo hasta ganarla, perderla o retirarla.
 - El embudo solo avanza, un cierre no se reabre, perder exige un motivo
   codificado y ganar, importe o justificación.
-- Marcarla como presentada, desde la ficha o el tablero, pide confirmar la fecha y
-  enseña lo que falta de la entrega sin impedirlo.
 - Las cifras del embudo reflejan lo que pasó.
 - Cuando se publica la adjudicación, la ficha propone el cierre por el NIF de la
   organización. Si se persigue un lote, solo cuenta la de ese lote, y el importe

@@ -18,14 +18,13 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "@/lib/toast";
-import { PanelEmpty, PanelError } from "@/components/console/panel";
+import { Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type OrganizacionActiva } from "@/hooks/use-organization";
 import { useOrganizationSettings, useUpdateOrganizationSettings } from "@/hooks/use-organization-settings";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import { PanelAnclado } from "./panel-anclado";
 
 export function TecnologiasOrganizacionCard({
   organizationId,
@@ -54,7 +53,8 @@ export function TecnologiasOrganizacionCard({
   };
 
   return (
-    <PanelAnclado id="tecnologias" title="Tecnologías de tu organización">
+    <Panel>
+      <PanelTitle title="Tecnologías de tu organización" />
       <p className="text-tf-meta text-muted-foreground mb-3">
         El Radar solo puntúa licitaciones de estas familias cuando no filtras por tecnología a mano. Vacío significa
         todas.
@@ -114,6 +114,6 @@ export function TecnologiasOrganizacionCard({
           </Button>
         )}
       </div>
-    </PanelAnclado>
+    </Panel>
   );
 }

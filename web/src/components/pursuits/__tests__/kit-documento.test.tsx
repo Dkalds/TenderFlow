@@ -55,16 +55,11 @@ afterEach(() => {
 
 describe("KitDocumento", () => {
   it("dice qué falta y dónde se arregla antes de descargar", async () => {
-    const volumen = { campo: "volumen de negocios por ejercicio", donde: "capacidad" as const };
-    abrir({ ...DOCUMENTO, faltan: [...(DOCUMENTO.faltan ?? []), volumen] });
-    expect(await screen.findByText("Qué falta (4)")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Datos de tu organización" })).toHaveAttribute(
+    abrir(DOCUMENTO);
+    expect(await screen.findByText("Qué falta (3)")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Datos y capacidad de tu organización" })).toHaveAttribute(
       "href",
-      "/equipo?tab=organizacion#datos-oferta",
-    );
-    expect(screen.getByRole("link", { name: "Capacidad de tu organización" })).toHaveAttribute(
-      "href",
-      "/equipo?tab=organizacion#capacidad",
+      "/equipo?tab=organizacion",
     );
     expect(screen.getByText("domicilio")).toBeInTheDocument();
     expect(screen.getByText("DNI de quien firma")).toBeInTheDocument();

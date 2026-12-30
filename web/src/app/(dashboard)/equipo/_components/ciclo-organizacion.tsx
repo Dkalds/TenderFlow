@@ -13,14 +13,13 @@
  */
 
 import * as React from "react";
-import { PanelEmpty, PanelError } from "@/components/console/panel";
+import { Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type Organization, type OrganizationMember, useOrganizationMembers } from "@/hooks/use-organization";
 import { useSession } from "@/lib/auth";
 import { BorrarDialog, SalirDialog, TraspasarDialog } from "./ciclo-organizacion-dialogos";
-import { PanelAnclado } from "./panel-anclado";
 
 const TEXTO = "mb-3 max-w-prose text-tf-meta text-muted-foreground";
 
@@ -33,7 +32,8 @@ function etiquetaDe(miembro: OrganizationMember): string {
 function SalirPanel({ organizacion }: { organizacion: Organization }) {
   const [abierto, setAbierto] = React.useState(false);
   return (
-    <PanelAnclado id="salir" title="Salir de la organización">
+    <Panel>
+      <PanelTitle title="Salir de la organización" />
       <p className={TEXTO}>
         Dejarás de ver sus oportunidades, cuentas y actividad. Lo que hayas escrito sigue firmado con tu nombre.
       </p>
@@ -41,7 +41,7 @@ function SalirPanel({ organizacion }: { organizacion: Organization }) {
         Salir de {organizacion.name}…
       </Button>
       <SalirDialog organizacion={organizacion} open={abierto} onOpenChange={setAbierto} />
-    </PanelAnclado>
+    </Panel>
   );
 }
 
@@ -59,7 +59,8 @@ function TraspasarPanel({ organizacion }: { organizacion: Organization }) {
   const destino = candidatos.find((miembro) => String(miembro.user_id) === elegido);
 
   return (
-    <PanelAnclado id="traspasar" title="Traspasar la propiedad">
+    <Panel>
+      <PanelTitle title="Traspasar la propiedad" />
       <p className={TEXTO}>
         Como propietario no puedes salir sin más: traspasa la propiedad antes de salir, o borra la organización. Quien
         la reciba debe ser ya miembro activo.
@@ -104,14 +105,15 @@ function TraspasarPanel({ organizacion }: { organizacion: Organization }) {
       {destino && (
         <TraspasarDialog organizacion={organizacion} destino={destino} open={abierto} onOpenChange={setAbierto} />
       )}
-    </PanelAnclado>
+    </Panel>
   );
 }
 
 function BorrarPanel({ organizacion }: { organizacion: Organization }) {
   const [abierto, setAbierto] = React.useState(false);
   return (
-    <PanelAnclado id="borrar" title="Borrar la organización" tono="danger">
+    <Panel tono="danger">
+      <PanelTitle title="Borrar la organización" />
       <p className={TEXTO}>
         Se borran sus oportunidades con sus comentarios y adjuntos y su biblioteca de documentos, y todos sus miembros
         pierden el acceso. Antes de confirmar verás cuánto trabajo se lleva. No se puede deshacer.
@@ -120,7 +122,7 @@ function BorrarPanel({ organizacion }: { organizacion: Organization }) {
         Borrar la organización…
       </Button>
       <BorrarDialog organizacion={organizacion} open={abierto} onOpenChange={setAbierto} />
-    </PanelAnclado>
+    </Panel>
   );
 }
 
@@ -128,9 +130,9 @@ export function CicloOrganizacion({ organizacion }: { organizacion: Organization
   if (organizacion.is_personal) return null;
   if (organizacion.role !== "owner") return <SalirPanel organizacion={organizacion} />;
   return (
-    <>
+    <div className="space-y-5">
       <TraspasarPanel organizacion={organizacion} />
       <BorrarPanel organizacion={organizacion} />
-    </>
+    </div>
   );
 }

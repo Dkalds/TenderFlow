@@ -52,7 +52,6 @@ export function useTablero() {
   const [arrastrandoId, setArrastrandoId] = React.useState<number | null>(null);
   const [columnaActiva, setColumnaActiva] = React.useState<FaseKey | null>(null);
   const [cierre, setCierre] = React.useState<Pursuit | null>(null);
-  const [presentando, setPresentando] = React.useState<Pursuit | null>(null);
 
   const quitarOverride = React.useCallback((id: number) => {
     setOverrides((previo) => {
@@ -94,12 +93,6 @@ export function useTablero() {
         setCierre(pursuit);
         return;
       }
-      // Presentar tampoco tiene vuelta atrás: la tarjeta se queda en su columna
-      // hasta que el diálogo lo confirma.
-      if (destino === "submitted") {
-        setPresentando(pursuit);
-        return;
-      }
       void aplicar(pursuit, { status: destino, expected_version: pursuit.version });
     },
     [aplicar],
@@ -135,7 +128,5 @@ export function useTablero() {
     moverA,
     cancelarCierre: () => setCierre(null),
     confirmarCierre,
-    presentando,
-    terminarPresentada: () => setPresentando(null),
   };
 }

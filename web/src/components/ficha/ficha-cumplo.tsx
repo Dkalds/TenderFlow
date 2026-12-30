@@ -29,7 +29,7 @@ import { useFactSheetDocumentos } from "@/hooks/use-tender-fact-sheet";
 import type { DocumentoSummary } from "@/lib/api-types";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 
-const COMPLETAR_CAPACIDAD = "/equipo?tab=organizacion#capacidad";
+const COMPLETAR_CAPACIDAD = "/equipo?tab=organizacion";
 
 /** «a», «a y b», «a, b y c». */
 function enumerar(partes: string[]): string {

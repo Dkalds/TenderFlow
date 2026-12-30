@@ -401,7 +401,7 @@ describe("Dirección › Resultado", () => {
     );
     renderPage();
     const declarar = await screen.findByRole("link", { name: "Declarar el NIF en Equipo" });
-    expect(declarar.getAttribute("href")).toBe("/equipo?tab=organizacion#nif");
+    expect(declarar.getAttribute("href")).toBe("/equipo?tab=organizacion");
   });
 
   it("el objetivo se fija desde la propia cifra, conservando el resto de los ajustes", async () => {

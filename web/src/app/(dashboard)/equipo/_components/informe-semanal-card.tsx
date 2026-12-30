@@ -19,7 +19,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "@/lib/toast";
-import { PanelError } from "@/components/console/panel";
+import { Panel, PanelError, PanelTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -30,7 +30,6 @@ import { type OrganizacionActiva } from "@/hooks/use-organization";
 import { DIAS, useGuardarReportSchedule, useReportSchedule } from "@/hooks/use-report-schedule";
 import { formatDateTime, formatDiaYHora } from "@/lib/utils";
 import { aHorarioLocal, aHorarioUtc, horarioLocalDisponible, proximaEntrega } from "../_lib/horario-informe";
-import { PanelAnclado } from "./panel-anclado";
 
 export { proximaEntrega };
 
@@ -139,7 +138,8 @@ export function InformeSemanalCard({
   };
 
   return (
-    <PanelAnclado id="informe" title="Informe semanal por correo">
+    <Panel>
+      <PanelTitle title="Informe semanal por correo" />
       <p className="text-tf-meta text-muted-foreground mb-3">
         El resumen semanal de Dirección (embudo abierto, plazos a catorce días, ganadas y perdidas) por correo, con el
         mismo contenido en PDF. Está desactivado hasta que lo actives.
@@ -242,6 +242,6 @@ export function InformeSemanalCard({
           </>
         )}
       </div>
-    </PanelAnclado>
+    </Panel>
   );
 }

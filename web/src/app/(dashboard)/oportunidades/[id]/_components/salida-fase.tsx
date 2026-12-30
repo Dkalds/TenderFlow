@@ -7,19 +7,16 @@ import { toast } from "@/lib/toast";
 import { SUPERFICIE_PANEL, TONO_PANEL } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { statusLabel } from "@/components/pursuits/pursuit-presenters";
+import { usePursuitChecklist } from "@/hooks/use-pursuit-checklist";
+import { resumenKit, usePursuitKit } from "@/hooks/use-pursuit-kit";
 import { useUpdatePursuit, type Pursuit, type PursuitStatus, type UpdatePursuitInput } from "@/hooks/use-pursuits";
 import { cn } from "@/lib/utils";
-/** Mismo motivo que en el tablero: solo pesan cuando se van a abrir de verdad. */
+/** Mismo motivo que en el tablero: sólo pesa cuando se va a cerrar de verdad. */
 const DialogoCierre = dynamic(() => import("../../_components/dialogo-cierre").then((modulo) => modulo.DialogoCierre), {
   ssr: false,
 });
-const DialogoPresentada = dynamic(
-  () => import("../../_components/dialogo-presentada").then((modulo) => modulo.DialogoPresentada),
-  { ssr: false },
-);
-import { useSalidaFase } from "../../_hooks/use-salida-fase";
 import { resultadosPermitidos } from "../../_lib/flujo";
-import type { LugarPaso } from "../../_lib/salida-fase";
+import { salidaDeFase, type LugarPaso } from "../../_lib/salida-fase";
 
 /** El verbo de cada lugar: qué pasa al pulsar junto a un paso pendiente. */
 const VERBO_DE_LUGAR: Record<LugarPaso, string> = {
@@ -30,19 +27,14 @@ const VERBO_DE_LUGAR: Record<LugarPaso, string> = {
   kit: "Ver el kit",
   decision: "Ir a la decisión",
   campos: "Completar",
-  entrega: "Ver el control",
 };
-
-const ENLACE_DE_LUGAR =
-  "tf-pressable diana-tactil text-primary hover:bg-primary-selected text-tf-meta -my-0.5 inline-flex min-h-6 flex-none items-center rounded-md px-2 font-semibold";
 
 /**
  * Lo que falta para salir de la fase actual, y el único botón que la mueve.
  *
- * Los pasos salen de datos reales (`_lib/salida-fase.ts`), con lo que ya piden
- * los paneles de esta misma pestaña (`_hooks/use-salida-fase.ts`). Los bloqueos
- * del control de entrega que no son un paso se cuentan en una línea: su sitio es
- * el propio control, bastante más abajo.
+ * Los pasos salen de datos reales (`_lib/salida-fase.ts`). El kit y el
+ * contraste del pliego se piden con los mismos hooks que sus paneles de esta
+ * misma pestaña, así que comparten caché y no añaden una petición.
  *
  * Cada paso pendiente que se completa desde la ficha lleva su botón, y
  * `onCompletar` dice a la ficha adónde llevar: la lista decía qué faltaba y
@@ -50,15 +42,24 @@ const ENLACE_DE_LUGAR =
  *
  * Avanzar es un PATCH de `status` con `expected_version`, igual que arrastrar
  * en el tablero: si alguien del equipo la movió mientras la ficha estaba
- * abierta, el 409 lo dice en vez de pisar su cambio. «Marcar presentada» no
- * tiene vuelta atrás y pregunta siempre (`DialogoPresentada`).
+ * abierta, el 409 lo dice en vez de pisar su cambio.
  */
 export function SalidaDeFase({ pursuit, onCompletar }: { pursuit: Pursuit; onCompletar?: (lugar: LugarPaso) => void }) {
-  const { salida, bloqueos, comprobando, incompleta } = useSalidaFase(pursuit);
+  const kit = usePursuitKit(pursuit.id);
+  const contraste = usePursuitChecklist(pursuit.id);
   const actualizar = useUpdatePursuit(pursuit.id, { errorTitle: "No se pudo mover la oportunidad" });
   const [cerrando, setCerrando] = React.useState(false);
-  const [presentando, setPresentando] = React.useState(false);
   const tituloId = React.useId();
+
+  const salida = salidaDeFase(pursuit, {
+    kit: kit.data ? resumenKit(kit.data) : undefined,
+    contraste: contraste.data
+      ? {
+          requisitos_extraidos: contraste.data.requisitos_extraidos,
+          desconocido_extraidos: contraste.data.desconocido_extraidos,
+        }
+      : undefined,
+  });
 
   const aplicar = (cambios: UpdatePursuitInput & { status: PursuitStatus }) => {
     actualizar.mutate(cambios, {
@@ -71,17 +72,6 @@ export function SalidaDeFase({ pursuit, onCompletar }: { pursuit: Pursuit; onCom
   // Retirar cabe desde cualquier fase abierta, pero no se duplica: cuando la
   // acción principal ya abre el diálogo, ese diálogo lo ofrece.
   const retirarAparte = accion?.tipo === "avanzar" && resultadosPermitidos(pursuit).length > 0;
-  const preparando = pursuit.status === "preparing";
-  const pendientes = salida.pasos.some((paso) => paso.hecho !== true);
-  // Sólido solo si consta que está todo: mientras se comprueba, o si no se pudo, no.
-  const conDudas = preparando && (pendientes || bloqueos.length > 0 || comprobando || incompleta);
-
-  const avanzar = () => {
-    if (!accion) return;
-    if (accion.tipo === "cerrar") setCerrando(true);
-    else if (accion.destino === "submitted") setPresentando(true);
-    else aplicar({ status: accion.destino, expected_version: pursuit.version });
-  };
 
   return (
     // El énfasis es el borde primario sobre la superficie de siempre, no un
@@ -132,7 +122,7 @@ export function SalidaDeFase({ pursuit, onCompletar }: { pursuit: Pursuit; onCom
                 // distinguen nada para quien navega por controles.
                 aria-label={`${VERBO_DE_LUGAR[paso.lugar]}: ${paso.texto}`}
                 onClick={() => paso.lugar && onCompletar(paso.lugar)}
-                className={ENLACE_DE_LUGAR}
+                className="tf-pressable diana-tactil text-primary hover:bg-primary-selected text-tf-meta -my-0.5 inline-flex min-h-6 flex-none items-center rounded-md px-2 font-semibold"
               >
                 {VERBO_DE_LUGAR[paso.lugar]}
               </button>
@@ -141,27 +131,15 @@ export function SalidaDeFase({ pursuit, onCompletar }: { pursuit: Pursuit; onCom
         ))}
       </ul>
 
-      {/* Hasta que llega el kit no se sabe qué bloqueos son suyos. */}
-      {bloqueos.length > 0 && !comprobando ? (
-        <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1">
-          <p className="text-destructive text-tf-body font-medium">
-            {bloqueos.length === 1 ? "Un bloqueo" : `${bloqueos.length} bloqueos`}
-            {pendientes ? " más" : ""} en Control de entrega
-          </p>
-          {onCompletar ? (
-            <button type="button" onClick={() => onCompletar("entrega")} className={cn(ENLACE_DE_LUGAR, "-ml-2")}>
-              {VERBO_DE_LUGAR.entrega}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
       <div className="flex flex-wrap items-center gap-2">
         {accion ? (
           <Button
-            variant={conDudas ? "outline" : "default"}
             disabled={bloqueo != null || actualizar.isPending}
-            onClick={avanzar}
+            onClick={() =>
+              accion.tipo === "cerrar"
+                ? setCerrando(true)
+                : aplicar({ status: accion.destino, expected_version: pursuit.version })
+            }
           >
             {accion.etiqueta}
           </Button>
@@ -184,10 +162,6 @@ export function SalidaDeFase({ pursuit, onCompletar }: { pursuit: Pursuit; onCom
             aplicar(cambios);
           }}
         />
-      ) : null}
-      {/* En cuanto la fase cambia, la lista del diálogo sería la de la siguiente. */}
-      {presentando && preparando ? (
-        <DialogoPresentada pursuit={pursuit} onCerrar={() => setPresentando(false)} />
       ) : null}
     </section>
   );

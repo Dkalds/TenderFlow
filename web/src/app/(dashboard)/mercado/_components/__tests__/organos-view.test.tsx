@@ -174,25 +174,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Órganos — abrir un perfil desde el ranking", () => {
-  it(
-    "lleva el foco al perfil y, al cerrarlo, lo devuelve a la fila aunque se pulsara fuera del nombre",
-    async () => {
-      renderPage();
-      const boton = await screen.findByRole("button", { name: "ORG B" }, { timeout: ESPERA_MS });
-
-      fireEvent.click(boton.closest("tr")!);
-      await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "ORG B" })).toHaveFocus(), {
-        timeout: ESPERA_MS,
-      });
-
-      fireEvent.click(screen.getByRole("button", { name: "Cerrar perfil del órgano" }));
-      await waitFor(() => expect(boton).toHaveFocus(), { timeout: ESPERA_MS });
-    },
-    TIMEOUT_CASO,
-  );
-});
-
 describe("Órganos — el ámbito llega a las dos peticiones", () => {
   it(
     "pide el drill-down con el mismo ámbito que el ranking",
