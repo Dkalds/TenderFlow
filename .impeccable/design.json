@@ -1,117 +1,117 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-26T03:37:05+00:00",
+  "generatedAt": "2026-12-30T20:27:39+00:00",
   "title": "Design System: TenderFlow",
   "extensions": {
     "colorMeta": {
       "primary": {
         "role": "primary",
-        "displayName": "Naranja tostado",
-        "canonical": "hsl(22 78% 34%)",
+        "displayName": "Verde pino",
+        "canonical": "hsl(164 84% 22%)",
         "tonalRamp": [
-          "hsl(22 78% 15%)",
-          "hsl(22 78% 25%)",
-          "hsl(22 78% 35%)",
-          "hsl(22 78% 45%)",
-          "hsl(22 78% 55%)",
-          "hsl(22 78% 65%)",
-          "hsl(22 78% 80%)",
-          "hsl(22 78% 95%)"
+          "hsl(164 84% 15%)",
+          "hsl(164 84% 25%)",
+          "hsl(164 84% 35%)",
+          "hsl(164 84% 45%)",
+          "hsl(164 84% 55%)",
+          "hsl(164 84% 65%)",
+          "hsl(164 84% 80%)",
+          "hsl(164 84% 95%)"
         ]
       },
       "primary-foreground": {
         "role": "primary",
-        "displayName": "Crema sobre naranja",
-        "canonical": "hsl(36 100% 97%)",
+        "displayName": "Tinta sobre verde pino",
+        "canonical": "hsl(140 40% 97%)",
         "tonalRamp": [
-          "hsl(36 100% 15%)",
-          "hsl(36 100% 25%)",
-          "hsl(36 100% 35%)",
-          "hsl(36 100% 45%)",
-          "hsl(36 100% 55%)",
-          "hsl(36 100% 65%)",
-          "hsl(36 100% 80%)",
-          "hsl(36 100% 95%)"
+          "hsl(140 40% 15%)",
+          "hsl(140 40% 25%)",
+          "hsl(140 40% 35%)",
+          "hsl(140 40% 45%)",
+          "hsl(140 40% 55%)",
+          "hsl(140 40% 65%)",
+          "hsl(140 40% 80%)",
+          "hsl(140 40% 95%)"
         ]
       },
       "accent": {
         "role": "primary",
-        "displayName": "Naranja velado",
-        "canonical": "hsl(26 70% 92%)",
+        "displayName": "Verde velado",
+        "canonical": "hsl(150 28% 90%)",
         "tonalRamp": [
-          "hsl(26 70% 15%)",
-          "hsl(26 70% 25%)",
-          "hsl(26 70% 35%)",
-          "hsl(26 70% 45%)",
-          "hsl(26 70% 55%)",
-          "hsl(26 70% 65%)",
-          "hsl(26 70% 80%)",
-          "hsl(26 70% 95%)"
+          "hsl(150 28% 15%)",
+          "hsl(150 28% 25%)",
+          "hsl(150 28% 35%)",
+          "hsl(150 28% 45%)",
+          "hsl(150 28% 55%)",
+          "hsl(150 28% 65%)",
+          "hsl(150 28% 80%)",
+          "hsl(150 28% 95%)"
         ]
       },
       "accent-foreground": {
         "role": "primary",
-        "displayName": "Óxido de acento",
-        "canonical": "hsl(22 75% 28%)",
+        "displayName": "Tinta de acento",
+        "canonical": "hsl(164 70% 16%)",
         "tonalRamp": [
-          "hsl(22 75% 15%)",
-          "hsl(22 75% 25%)",
-          "hsl(22 75% 35%)",
-          "hsl(22 75% 45%)",
-          "hsl(22 75% 55%)",
-          "hsl(22 75% 65%)",
-          "hsl(22 75% 80%)",
-          "hsl(22 75% 95%)"
+          "hsl(164 70% 15%)",
+          "hsl(164 70% 25%)",
+          "hsl(164 70% 35%)",
+          "hsl(164 70% 45%)",
+          "hsl(164 70% 55%)",
+          "hsl(164 70% 65%)",
+          "hsl(164 70% 80%)",
+          "hsl(164 70% 95%)"
         ]
       },
       "ring": {
         "role": "primary",
         "displayName": "Anillo de foco",
-        "canonical": "hsl(22 78% 34%)",
+        "canonical": "hsl(164 84% 22%)",
         "tonalRamp": [
-          "hsl(22 78% 15%)",
-          "hsl(22 78% 25%)",
-          "hsl(22 78% 35%)",
-          "hsl(22 78% 45%)",
-          "hsl(22 78% 55%)",
-          "hsl(22 78% 65%)",
-          "hsl(22 78% 80%)",
-          "hsl(22 78% 95%)"
+          "hsl(164 84% 15%)",
+          "hsl(164 84% 25%)",
+          "hsl(164 84% 35%)",
+          "hsl(164 84% 45%)",
+          "hsl(164 84% 55%)",
+          "hsl(164 84% 65%)",
+          "hsl(164 84% 80%)",
+          "hsl(164 84% 95%)"
         ]
       },
       "background": {
         "role": "neutral",
         "displayName": "Papel",
-        "canonical": "hsl(40 22% 96%)",
+        "canonical": "hsl(132 14% 95%)",
         "tonalRamp": [
-          "hsl(40 22% 15%)",
-          "hsl(40 22% 25%)",
-          "hsl(40 22% 35%)",
-          "hsl(40 22% 45%)",
-          "hsl(40 22% 55%)",
-          "hsl(40 22% 65%)",
-          "hsl(40 22% 80%)",
-          "hsl(40 22% 95%)"
+          "hsl(132 14% 15%)",
+          "hsl(132 14% 25%)",
+          "hsl(132 14% 35%)",
+          "hsl(132 14% 45%)",
+          "hsl(132 14% 55%)",
+          "hsl(132 14% 65%)",
+          "hsl(132 14% 80%)",
+          "hsl(132 14% 95%)"
         ]
       },
       "foreground": {
         "role": "neutral",
         "displayName": "Tinta",
-        "canonical": "hsl(30 14% 10%)",
+        "canonical": "hsl(168 30% 9%)",
         "tonalRamp": [
-          "hsl(30 14% 15%)",
-          "hsl(30 14% 25%)",
-          "hsl(30 14% 35%)",
-          "hsl(30 14% 45%)",
-          "hsl(30 14% 55%)",
-          "hsl(30 14% 65%)",
-          "hsl(30 14% 80%)",
-          "hsl(30 14% 95%)"
+          "hsl(168 30% 15%)",
+          "hsl(168 30% 25%)",
+          "hsl(168 30% 35%)",
+          "hsl(168 30% 45%)",
+          "hsl(168 30% 55%)",
+          "hsl(168 30% 65%)",
+          "hsl(168 30% 80%)",
+          "hsl(168 30% 95%)"
         ]
       },
       "card": {
         "role": "neutral",
-        "displayName": "Blanco de panel",
+        "displayName": "Lámina",
         "canonical": "hsl(0 0% 100%)",
         "tonalRamp": [
           "hsl(0 0% 15%)",
@@ -126,288 +126,487 @@
       },
       "muted": {
         "role": "neutral",
-        "displayName": "Arena",
-        "canonical": "hsl(42 14% 91%)",
+        "displayName": "Bruma",
+        "canonical": "hsl(136 12% 89%)",
         "tonalRamp": [
-          "hsl(42 14% 15%)",
-          "hsl(42 14% 25%)",
-          "hsl(42 14% 35%)",
-          "hsl(42 14% 45%)",
-          "hsl(42 14% 55%)",
-          "hsl(42 14% 65%)",
-          "hsl(42 14% 80%)",
-          "hsl(42 14% 95%)"
+          "hsl(136 12% 15%)",
+          "hsl(136 12% 25%)",
+          "hsl(136 12% 35%)",
+          "hsl(136 12% 45%)",
+          "hsl(136 12% 55%)",
+          "hsl(136 12% 65%)",
+          "hsl(136 12% 80%)",
+          "hsl(136 12% 95%)"
         ]
       },
       "muted-foreground": {
         "role": "neutral",
-        "displayName": "Gris cálido",
-        "canonical": "hsl(34 8% 34%)",
+        "displayName": "Tinta suave",
+        "canonical": "hsl(166 8% 33%)",
         "tonalRamp": [
-          "hsl(34 8% 15%)",
-          "hsl(34 8% 25%)",
-          "hsl(34 8% 35%)",
-          "hsl(34 8% 45%)",
-          "hsl(34 8% 55%)",
-          "hsl(34 8% 65%)",
-          "hsl(34 8% 80%)",
-          "hsl(34 8% 95%)"
+          "hsl(166 8% 15%)",
+          "hsl(166 8% 25%)",
+          "hsl(166 8% 35%)",
+          "hsl(166 8% 45%)",
+          "hsl(166 8% 55%)",
+          "hsl(166 8% 65%)",
+          "hsl(166 8% 80%)",
+          "hsl(166 8% 95%)"
         ]
       },
       "secondary": {
         "role": "neutral",
-        "displayName": "Arena secundaria",
-        "canonical": "hsl(42 14% 91%)",
+        "displayName": "Bruma secundaria",
+        "canonical": "hsl(136 12% 89%)",
         "tonalRamp": [
-          "hsl(42 14% 15%)",
-          "hsl(42 14% 25%)",
-          "hsl(42 14% 35%)",
-          "hsl(42 14% 45%)",
-          "hsl(42 14% 55%)",
-          "hsl(42 14% 65%)",
-          "hsl(42 14% 80%)",
-          "hsl(42 14% 95%)"
+          "hsl(136 12% 15%)",
+          "hsl(136 12% 25%)",
+          "hsl(136 12% 35%)",
+          "hsl(136 12% 45%)",
+          "hsl(136 12% 55%)",
+          "hsl(136 12% 65%)",
+          "hsl(136 12% 80%)",
+          "hsl(136 12% 95%)"
         ]
       },
       "secondary-foreground": {
         "role": "neutral",
         "displayName": "Tinta secundaria",
-        "canonical": "hsl(30 14% 12%)",
+        "canonical": "hsl(168 30% 11%)",
         "tonalRamp": [
-          "hsl(30 14% 15%)",
-          "hsl(30 14% 25%)",
-          "hsl(30 14% 35%)",
-          "hsl(30 14% 45%)",
-          "hsl(30 14% 55%)",
-          "hsl(30 14% 65%)",
-          "hsl(30 14% 80%)",
-          "hsl(30 14% 95%)"
+          "hsl(168 30% 15%)",
+          "hsl(168 30% 25%)",
+          "hsl(168 30% 35%)",
+          "hsl(168 30% 45%)",
+          "hsl(168 30% 55%)",
+          "hsl(168 30% 65%)",
+          "hsl(168 30% 80%)",
+          "hsl(168 30% 95%)"
         ]
       },
       "border": {
         "role": "neutral",
         "displayName": "Línea",
-        "canonical": "hsl(30 12% 40% / 0.28)",
+        "canonical": "hsl(166 14% 34% / 0.26)",
         "tonalRamp": [
-          "hsl(30 12% 15%)",
-          "hsl(30 12% 25%)",
-          "hsl(30 12% 35%)",
-          "hsl(30 12% 45%)",
-          "hsl(30 12% 55%)",
-          "hsl(30 12% 65%)",
-          "hsl(30 12% 80%)",
-          "hsl(30 12% 95%)"
+          "hsl(166 14% 15%)",
+          "hsl(166 14% 25%)",
+          "hsl(166 14% 35%)",
+          "hsl(166 14% 45%)",
+          "hsl(166 14% 55%)",
+          "hsl(166 14% 65%)",
+          "hsl(166 14% 80%)",
+          "hsl(166 14% 95%)"
         ]
       },
       "input": {
         "role": "neutral",
         "displayName": "Línea de campo",
-        "canonical": "hsl(30 12% 40% / 0.3)",
+        "canonical": "hsl(166 14% 34% / 0.32)",
         "tonalRamp": [
-          "hsl(30 12% 15%)",
-          "hsl(30 12% 25%)",
-          "hsl(30 12% 35%)",
-          "hsl(30 12% 45%)",
-          "hsl(30 12% 55%)",
-          "hsl(30 12% 65%)",
-          "hsl(30 12% 80%)",
-          "hsl(30 12% 95%)"
+          "hsl(166 14% 15%)",
+          "hsl(166 14% 25%)",
+          "hsl(166 14% 35%)",
+          "hsl(166 14% 45%)",
+          "hsl(166 14% 55%)",
+          "hsl(166 14% 65%)",
+          "hsl(166 14% 80%)",
+          "hsl(166 14% 95%)"
         ]
       },
       "shadow-ink": {
         "role": "neutral",
         "displayName": "Tinta de sombra",
-        "canonical": "hsl(30 20% 10%)",
+        "canonical": "hsl(166 40% 8%)",
         "tonalRamp": [
-          "hsl(30 20% 15%)",
-          "hsl(30 20% 25%)",
-          "hsl(30 20% 35%)",
-          "hsl(30 20% 45%)",
-          "hsl(30 20% 55%)",
-          "hsl(30 20% 65%)",
-          "hsl(30 20% 80%)",
-          "hsl(30 20% 95%)"
+          "hsl(166 40% 15%)",
+          "hsl(166 40% 25%)",
+          "hsl(166 40% 35%)",
+          "hsl(166 40% 45%)",
+          "hsl(166 40% 55%)",
+          "hsl(166 40% 65%)",
+          "hsl(166 40% 80%)",
+          "hsl(166 40% 95%)"
         ]
       },
       "success": {
         "role": "semantic",
         "displayName": "Verde de éxito",
-        "canonical": "hsl(150 70% 25%)",
+        "canonical": "hsl(150 72% 24%)",
         "tonalRamp": [
-          "hsl(150 70% 15%)",
-          "hsl(150 70% 25%)",
-          "hsl(150 70% 35%)",
-          "hsl(150 70% 45%)",
-          "hsl(150 70% 55%)",
-          "hsl(150 70% 65%)",
-          "hsl(150 70% 80%)",
-          "hsl(150 70% 95%)"
+          "hsl(150 72% 15%)",
+          "hsl(150 72% 25%)",
+          "hsl(150 72% 35%)",
+          "hsl(150 72% 45%)",
+          "hsl(150 72% 55%)",
+          "hsl(150 72% 65%)",
+          "hsl(150 72% 80%)",
+          "hsl(150 72% 95%)"
         ]
       },
       "warning": {
         "role": "semantic",
         "displayName": "Ámbar de aviso",
-        "canonical": "hsl(42 95% 25%)",
+        "canonical": "hsl(38 96% 25%)",
         "tonalRamp": [
-          "hsl(42 95% 15%)",
-          "hsl(42 95% 25%)",
-          "hsl(42 95% 35%)",
-          "hsl(42 95% 45%)",
-          "hsl(42 95% 55%)",
-          "hsl(42 95% 65%)",
-          "hsl(42 95% 80%)",
-          "hsl(42 95% 95%)"
+          "hsl(38 96% 15%)",
+          "hsl(38 96% 25%)",
+          "hsl(38 96% 35%)",
+          "hsl(38 96% 45%)",
+          "hsl(38 96% 55%)",
+          "hsl(38 96% 65%)",
+          "hsl(38 96% 80%)",
+          "hsl(38 96% 95%)"
         ]
       },
       "info": {
         "role": "semantic",
         "displayName": "Azul informativo",
-        "canonical": "hsl(210 90% 37%)",
+        "canonical": "hsl(208 88% 35%)",
         "tonalRamp": [
-          "hsl(210 90% 15%)",
-          "hsl(210 90% 25%)",
-          "hsl(210 90% 35%)",
-          "hsl(210 90% 45%)",
-          "hsl(210 90% 55%)",
-          "hsl(210 90% 65%)",
-          "hsl(210 90% 80%)",
-          "hsl(210 90% 95%)"
+          "hsl(208 88% 15%)",
+          "hsl(208 88% 25%)",
+          "hsl(208 88% 35%)",
+          "hsl(208 88% 45%)",
+          "hsl(208 88% 55%)",
+          "hsl(208 88% 65%)",
+          "hsl(208 88% 80%)",
+          "hsl(208 88% 95%)"
         ]
       },
       "destructive": {
         "role": "semantic",
         "displayName": "Rojo destructivo",
-        "canonical": "hsl(355 75% 42%)",
+        "canonical": "hsl(356 74% 42%)",
         "tonalRamp": [
-          "hsl(355 75% 15%)",
-          "hsl(355 75% 25%)",
-          "hsl(355 75% 35%)",
-          "hsl(355 75% 45%)",
-          "hsl(355 75% 55%)",
-          "hsl(355 75% 65%)",
-          "hsl(355 75% 80%)",
-          "hsl(355 75% 95%)"
+          "hsl(356 74% 15%)",
+          "hsl(356 74% 25%)",
+          "hsl(356 74% 35%)",
+          "hsl(356 74% 45%)",
+          "hsl(356 74% 55%)",
+          "hsl(356 74% 65%)",
+          "hsl(356 74% 80%)",
+          "hsl(356 74% 95%)"
+        ]
+      },
+      "rail": {
+        "role": "secondary",
+        "displayName": "Pino profundo",
+        "canonical": "hsl(166 58% 11%)",
+        "tonalRamp": [
+          "hsl(166 58% 15%)",
+          "hsl(166 58% 25%)",
+          "hsl(166 58% 35%)",
+          "hsl(166 58% 45%)",
+          "hsl(166 58% 55%)",
+          "hsl(166 58% 65%)",
+          "hsl(166 58% 80%)",
+          "hsl(166 58% 95%)"
+        ]
+      },
+      "rail-foreground": {
+        "role": "secondary",
+        "displayName": "Rocío",
+        "canonical": "hsl(140 16% 90%)",
+        "tonalRamp": [
+          "hsl(140 16% 15%)",
+          "hsl(140 16% 25%)",
+          "hsl(140 16% 35%)",
+          "hsl(140 16% 45%)",
+          "hsl(140 16% 55%)",
+          "hsl(140 16% 65%)",
+          "hsl(140 16% 80%)",
+          "hsl(140 16% 95%)"
+        ]
+      },
+      "rail-muted": {
+        "role": "secondary",
+        "displayName": "Musgo",
+        "canonical": "hsl(150 12% 70%)",
+        "tonalRamp": [
+          "hsl(150 12% 15%)",
+          "hsl(150 12% 25%)",
+          "hsl(150 12% 35%)",
+          "hsl(150 12% 45%)",
+          "hsl(150 12% 55%)",
+          "hsl(150 12% 65%)",
+          "hsl(150 12% 80%)",
+          "hsl(150 12% 95%)"
+        ]
+      },
+      "sol": {
+        "role": "tertiary",
+        "displayName": "Sol",
+        "canonical": "hsl(47 96% 60%)",
+        "tonalRamp": [
+          "hsl(47 96% 15%)",
+          "hsl(47 96% 25%)",
+          "hsl(47 96% 35%)",
+          "hsl(47 96% 45%)",
+          "hsl(47 96% 55%)",
+          "hsl(47 96% 65%)",
+          "hsl(47 96% 80%)",
+          "hsl(47 96% 95%)"
+        ]
+      },
+      "sol-foreground": {
+        "role": "tertiary",
+        "displayName": "Tinta sobre sol",
+        "canonical": "hsl(166 60% 9%)",
+        "tonalRamp": [
+          "hsl(166 60% 15%)",
+          "hsl(166 60% 25%)",
+          "hsl(166 60% 35%)",
+          "hsl(166 60% 45%)",
+          "hsl(166 60% 55%)",
+          "hsl(166 60% 65%)",
+          "hsl(166 60% 80%)",
+          "hsl(166 60% 95%)"
+        ]
+      },
+      "cota-hot": {
+        "role": "semantic",
+        "displayName": "Fosa (Caliente)",
+        "canonical": "hsl(218 72% 26%)",
+        "tonalRamp": [
+          "hsl(218 72% 15%)",
+          "hsl(218 72% 25%)",
+          "hsl(218 72% 35%)",
+          "hsl(218 72% 45%)",
+          "hsl(218 72% 55%)",
+          "hsl(218 72% 65%)",
+          "hsl(218 72% 80%)",
+          "hsl(218 72% 95%)"
+        ]
+      },
+      "cota-hot-foreground": {
+        "role": "semantic",
+        "displayName": "Cifra sobre fosa",
+        "canonical": "hsl(0 0% 100%)",
+        "tonalRamp": [
+          "hsl(0 0% 15%)",
+          "hsl(0 0% 25%)",
+          "hsl(0 0% 35%)",
+          "hsl(0 0% 45%)",
+          "hsl(0 0% 55%)",
+          "hsl(0 0% 65%)",
+          "hsl(0 0% 80%)",
+          "hsl(0 0% 95%)"
+        ]
+      },
+      "cota-warm": {
+        "role": "semantic",
+        "displayName": "Mar abierto (Atractiva)",
+        "canonical": "hsl(214 66% 44%)",
+        "tonalRamp": [
+          "hsl(214 66% 15%)",
+          "hsl(214 66% 25%)",
+          "hsl(214 66% 35%)",
+          "hsl(214 66% 45%)",
+          "hsl(214 66% 55%)",
+          "hsl(214 66% 65%)",
+          "hsl(214 66% 80%)",
+          "hsl(214 66% 95%)"
+        ]
+      },
+      "cota-warm-foreground": {
+        "role": "semantic",
+        "displayName": "Cifra sobre mar abierto",
+        "canonical": "hsl(0 0% 100%)",
+        "tonalRamp": [
+          "hsl(0 0% 15%)",
+          "hsl(0 0% 25%)",
+          "hsl(0 0% 35%)",
+          "hsl(0 0% 45%)",
+          "hsl(0 0% 55%)",
+          "hsl(0 0% 65%)",
+          "hsl(0 0% 80%)",
+          "hsl(0 0% 95%)"
+        ]
+      },
+      "cota-cold": {
+        "role": "semantic",
+        "displayName": "Orilla (Tibia)",
+        "canonical": "hsl(210 62% 84%)",
+        "tonalRamp": [
+          "hsl(210 62% 15%)",
+          "hsl(210 62% 25%)",
+          "hsl(210 62% 35%)",
+          "hsl(210 62% 45%)",
+          "hsl(210 62% 55%)",
+          "hsl(210 62% 65%)",
+          "hsl(210 62% 80%)",
+          "hsl(210 62% 95%)"
+        ]
+      },
+      "cota-cold-foreground": {
+        "role": "semantic",
+        "displayName": "Cifra sobre orilla",
+        "canonical": "hsl(218 72% 22%)",
+        "tonalRamp": [
+          "hsl(218 72% 15%)",
+          "hsl(218 72% 25%)",
+          "hsl(218 72% 35%)",
+          "hsl(218 72% 45%)",
+          "hsl(218 72% 55%)",
+          "hsl(218 72% 65%)",
+          "hsl(218 72% 80%)",
+          "hsl(218 72% 95%)"
+        ]
+      },
+      "cota-skip": {
+        "role": "semantic",
+        "displayName": "Arena (Descarte)",
+        "canonical": "hsl(176 10% 85%)",
+        "tonalRamp": [
+          "hsl(176 10% 15%)",
+          "hsl(176 10% 25%)",
+          "hsl(176 10% 35%)",
+          "hsl(176 10% 45%)",
+          "hsl(176 10% 55%)",
+          "hsl(176 10% 65%)",
+          "hsl(176 10% 80%)",
+          "hsl(176 10% 95%)"
+        ]
+      },
+      "cota-skip-foreground": {
+        "role": "semantic",
+        "displayName": "Cifra sobre arena",
+        "canonical": "hsl(176 12% 28%)",
+        "tonalRamp": [
+          "hsl(176 12% 15%)",
+          "hsl(176 12% 25%)",
+          "hsl(176 12% 35%)",
+          "hsl(176 12% 45%)",
+          "hsl(176 12% 55%)",
+          "hsl(176 12% 65%)",
+          "hsl(176 12% 80%)",
+          "hsl(176 12% 95%)"
         ]
       },
       "primary-dark": {
         "role": "primary",
-        "displayName": "Naranja tostado (oscuro)",
-        "canonical": "hsl(26 88% 62%)",
+        "displayName": "Verde claro (oscuro)",
+        "canonical": "hsl(154 54% 56%)",
         "tonalRamp": [
-          "hsl(26 88% 15%)",
-          "hsl(26 88% 25%)",
-          "hsl(26 88% 35%)",
-          "hsl(26 88% 45%)",
-          "hsl(26 88% 55%)",
-          "hsl(26 88% 65%)",
-          "hsl(26 88% 80%)",
-          "hsl(26 88% 95%)"
+          "hsl(154 54% 15%)",
+          "hsl(154 54% 25%)",
+          "hsl(154 54% 35%)",
+          "hsl(154 54% 45%)",
+          "hsl(154 54% 55%)",
+          "hsl(154 54% 65%)",
+          "hsl(154 54% 80%)",
+          "hsl(154 54% 95%)"
         ]
       },
       "background-dark": {
         "role": "neutral",
         "displayName": "Papel (oscuro)",
-        "canonical": "hsl(30 8% 5%)",
+        "canonical": "hsl(168 26% 6%)",
         "tonalRamp": [
-          "hsl(30 8% 15%)",
-          "hsl(30 8% 25%)",
-          "hsl(30 8% 35%)",
-          "hsl(30 8% 45%)",
-          "hsl(30 8% 55%)",
-          "hsl(30 8% 65%)",
-          "hsl(30 8% 80%)",
-          "hsl(30 8% 95%)"
+          "hsl(168 26% 15%)",
+          "hsl(168 26% 25%)",
+          "hsl(168 26% 35%)",
+          "hsl(168 26% 45%)",
+          "hsl(168 26% 55%)",
+          "hsl(168 26% 65%)",
+          "hsl(168 26% 80%)",
+          "hsl(168 26% 95%)"
         ]
       },
       "foreground-dark": {
         "role": "neutral",
         "displayName": "Tinta (oscuro)",
-        "canonical": "hsl(36 12% 93%)",
+        "canonical": "hsl(132 14% 93%)",
         "tonalRamp": [
-          "hsl(36 12% 15%)",
-          "hsl(36 12% 25%)",
-          "hsl(36 12% 35%)",
-          "hsl(36 12% 45%)",
-          "hsl(36 12% 55%)",
-          "hsl(36 12% 65%)",
-          "hsl(36 12% 80%)",
-          "hsl(36 12% 95%)"
+          "hsl(132 14% 15%)",
+          "hsl(132 14% 25%)",
+          "hsl(132 14% 35%)",
+          "hsl(132 14% 45%)",
+          "hsl(132 14% 55%)",
+          "hsl(132 14% 65%)",
+          "hsl(132 14% 80%)",
+          "hsl(132 14% 95%)"
         ]
       },
       "card-dark": {
         "role": "neutral",
-        "displayName": "Panel (oscuro)",
-        "canonical": "hsl(30 8% 8%)",
+        "displayName": "Lámina (oscuro)",
+        "canonical": "hsl(168 20% 10%)",
         "tonalRamp": [
-          "hsl(30 8% 15%)",
-          "hsl(30 8% 25%)",
-          "hsl(30 8% 35%)",
-          "hsl(30 8% 45%)",
-          "hsl(30 8% 55%)",
-          "hsl(30 8% 65%)",
-          "hsl(30 8% 80%)",
-          "hsl(30 8% 95%)"
+          "hsl(168 20% 15%)",
+          "hsl(168 20% 25%)",
+          "hsl(168 20% 35%)",
+          "hsl(168 20% 45%)",
+          "hsl(168 20% 55%)",
+          "hsl(168 20% 65%)",
+          "hsl(168 20% 80%)",
+          "hsl(168 20% 95%)"
         ]
       },
       "muted-foreground-dark": {
         "role": "neutral",
-        "displayName": "Gris cálido (oscuro)",
-        "canonical": "hsl(34 8% 65%)",
+        "displayName": "Tinta suave (oscuro)",
+        "canonical": "hsl(150 8% 67%)",
         "tonalRamp": [
-          "hsl(34 8% 15%)",
-          "hsl(34 8% 25%)",
-          "hsl(34 8% 35%)",
-          "hsl(34 8% 45%)",
-          "hsl(34 8% 55%)",
-          "hsl(34 8% 65%)",
-          "hsl(34 8% 80%)",
-          "hsl(34 8% 95%)"
+          "hsl(150 8% 15%)",
+          "hsl(150 8% 25%)",
+          "hsl(150 8% 35%)",
+          "hsl(150 8% 45%)",
+          "hsl(150 8% 55%)",
+          "hsl(150 8% 65%)",
+          "hsl(150 8% 80%)",
+          "hsl(150 8% 95%)"
         ]
       }
     },
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "Titular de portada y de pantalla destacada (text-tf-hero, Fraunces)."
+        "purpose": "Titular de portada y cifra única (text-tf-hero, 32 px, Archivo)."
+      },
+      "page-title": {
+        "displayName": "Page title",
+        "purpose": "El h1 de cada espacio desde md y la cifra de StatCell (text-tf-display, 26 px, Archivo)."
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "Titulares de sección (text-tf-title, Fraunces)."
+        "purpose": "Titulares de sección y el de cada vista, por debajo del h1 (text-tf-title, 20 px, Archivo)."
       },
       "kpi": {
-        "displayName": "Kpi",
-        "purpose": "Cifras de StatCell: 20 px sans tabular (D7)."
+        "displayName": "KPI",
+        "purpose": "La cifra de StatCell en una celda estrecha (text-tf-title, 20 px, Archivo)."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Títulos de espacio, de ficha lateral y de diálogo (text-tf-lede)."
+        "purpose": "Títulos de panel, de ficha lateral y de diálogo (text-tf-lede, 16 px)."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Cuerpo de la consola y, en semibold, títulos de panel (text-tf-body, 13 px)."
+        "purpose": "Cuerpo de la consola (text-tf-body, 14 px); el body activa tnum."
       },
       "meta": {
         "displayName": "Meta",
-        "purpose": "Metadatos y botones size=sm (text-tf-meta)."
+        "purpose": "Metadatos y botones size=sm (text-tf-meta, 13 px)."
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Rótulos de dato en frase (ROTULO_DATO)."
+        "purpose": "Rótulos de dato en frase (ROTULO_DATO, 12 px)."
       },
       "label-column": {
-        "displayName": "Label Column",
-        "purpose": "Cabeceras de columna en versal (CABECERA_COLUMNA)."
+        "displayName": "Label column",
+        "purpose": "Cabeceras de columna en versal (CABECERA_COLUMNA, 12 px)."
       },
       "mono": {
         "displayName": "Mono",
-        "purpose": "Solo identificadores: expediente, CPV, ids, claves, kbd."
+        "purpose": "Solo identificadores: expediente, CPV, ids, claves y kbd."
       }
     },
     "shadows": [
       {
         "name": "anclada",
         "value": "0 2px 4px hsl(var(--shadow-ink) / 0.05), 0 8px 20px -10px hsl(var(--shadow-ink) / 0.18)",
-        "purpose": "shadow-md: lo que cuelga de un control (popover, menú, select, tooltip, toast)."
+        "purpose": "shadow-md: lo que cuelga de un control (popover, menú, select, tooltip, toast, barra de selección)."
       },
       {
         "name": "modal",
@@ -449,101 +648,120 @@
       "name": "Botón principal",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "La acción principal de una vista; el único sitio donde el naranja se usa lleno.",
+      "description": "La acción principal de una zona: verde pino macizo, uno por zona. Deshabilitado pasa a gris neutro.",
       "html": "<button class=\"ds-btn-primary\">Guardar regla</button>",
-      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:8px;font-family:Geist,system-ui,sans-serif;font-size:14px;font-weight:500;height:36px;padding:8px 16px;border:0;cursor:pointer;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),border-color 150ms cubic-bezier(0.23,1,0.32,1),scale 150ms cubic-bezier(0.23,1,0.32,1);background:hsl(var(--primary));color:hsl(var(--primary-foreground));}.ds-btn-primary:hover{background:hsl(var(--primary) / 0.9);}.ds-btn-primary:focus-visible{outline:none;box-shadow:0 0 0 2px hsl(var(--background)),0 0 0 4px hsl(var(--ring));}.ds-btn-primary:active{scale:0.97;}@media (prefers-reduced-motion:reduce){.ds-btn-primary:active{scale:1;}}"
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;white-space:nowrap;border:0;border-radius:8px;font-family:var(--font-geist-sans,Geist),system-ui,sans-serif;font-weight:500;cursor:pointer;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),border-color 150ms cubic-bezier(0.23,1,0.32,1),scale 150ms cubic-bezier(0.23,1,0.32,1);height:36px;padding:8px 16px;gap:8px;font-size:14px;line-height:20px;background:hsl(var(--primary));color:hsl(var(--primary-foreground));}.ds-btn-primary:hover{background:hsl(var(--primary) / 0.9);}.ds-btn-primary:focus-visible{outline:none;box-shadow:0 0 0 2px hsl(var(--background)),0 0 0 4px hsl(var(--ring));}.ds-btn-primary:active{scale:0.97;}.ds-btn-primary:disabled{pointer-events:none;background:hsl(var(--muted));color:hsl(var(--muted-foreground));}@media (prefers-reduced-motion:reduce){.ds-btn-primary:active{scale:1;}}"
     },
     {
       "name": "Botón de consola (sm)",
       "kind": "button",
       "refersTo": "button-primary-console",
-      "description": "Tamaño por defecto dentro de la consola: 28 px desde md, texto a 12 px.",
+      "description": "La talla de la consola: 28 px desde md (32 en móvil) y texto a 13 px.",
       "html": "<button class=\"ds-btn-sm\">Seguir</button>",
-      "css": ".ds-btn-sm{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:8px;font-family:Geist,system-ui,sans-serif;font-size:14px;font-weight:500;height:36px;padding:8px 16px;border:0;cursor:pointer;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),border-color 150ms cubic-bezier(0.23,1,0.32,1),scale 150ms cubic-bezier(0.23,1,0.32,1);height:28px;padding:0 10px;gap:6px;font-size:12px;background:hsl(var(--primary));color:hsl(var(--primary-foreground));}.ds-btn-sm:hover{background:hsl(var(--primary) / 0.9);}.ds-btn-sm:focus-visible{outline:none;box-shadow:0 0 0 2px hsl(var(--background)),0 0 0 4px hsl(var(--ring));}.ds-btn-sm:active{scale:0.97;}@media (prefers-reduced-motion:reduce){.ds-btn-sm:active{scale:1;}}"
+      "css": ".ds-btn-sm{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;white-space:nowrap;border:0;border-radius:8px;font-family:var(--font-geist-sans,Geist),system-ui,sans-serif;font-weight:500;cursor:pointer;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),border-color 150ms cubic-bezier(0.23,1,0.32,1),scale 150ms cubic-bezier(0.23,1,0.32,1);height:28px;padding:0 10px;gap:6px;font-size:13px;line-height:1.35;background:hsl(var(--primary));color:hsl(var(--primary-foreground));}.ds-btn-sm:hover{background:hsl(var(--primary) / 0.9);}.ds-btn-sm:focus-visible{outline:none;box-shadow:0 0 0 2px hsl(var(--background)),0 0 0 4px hsl(var(--ring));}.ds-btn-sm:active{scale:0.97;}.ds-btn-sm:disabled{pointer-events:none;background:hsl(var(--muted));color:hsl(var(--muted-foreground));}@media (prefers-reduced-motion:reduce){.ds-btn-sm:active{scale:1;}}@media (max-width:767px){.ds-btn-sm{height:32px;}}"
     },
     {
       "name": "Botón outline",
       "kind": "button",
       "refersTo": "button-outline",
-      "description": "Acción secundaria sobre panel: borde de campo, hover en acento velado.",
+      "description": "Acción secundaria: lámina con borde de campo y hover en verde velado.",
       "html": "<button class=\"ds-btn-outline\">Exportar CSV</button>",
-      "css": ".ds-btn-outline{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:8px;font-family:Geist,system-ui,sans-serif;font-size:14px;font-weight:500;height:36px;padding:8px 16px;border:0;cursor:pointer;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),border-color 150ms cubic-bezier(0.23,1,0.32,1),scale 150ms cubic-bezier(0.23,1,0.32,1);background:hsl(var(--card));color:hsl(var(--foreground));border:1px solid hsl(var(--input));}.ds-btn-outline:hover{background:hsl(var(--accent));color:hsl(var(--accent-foreground));}.ds-btn-outline:focus-visible{outline:none;box-shadow:0 0 0 2px hsl(var(--background)),0 0 0 4px hsl(var(--ring));}.ds-btn-outline:active{scale:0.97;}@media (prefers-reduced-motion:reduce){.ds-btn-outline:active{scale:1;}}"
+      "css": ".ds-btn-outline{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;white-space:nowrap;border:0;border-radius:8px;font-family:var(--font-geist-sans,Geist),system-ui,sans-serif;font-weight:500;cursor:pointer;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),border-color 150ms cubic-bezier(0.23,1,0.32,1),scale 150ms cubic-bezier(0.23,1,0.32,1);height:36px;padding:8px 16px;gap:8px;font-size:14px;line-height:20px;background:hsl(var(--card));color:hsl(var(--foreground));border:1px solid hsl(var(--input));}.ds-btn-outline:hover{background:hsl(var(--accent));color:hsl(var(--accent-foreground));}.ds-btn-outline:focus-visible{outline:none;box-shadow:0 0 0 2px hsl(var(--background)),0 0 0 4px hsl(var(--ring));}.ds-btn-outline:active{scale:0.97;}.ds-btn-outline:disabled{pointer-events:none;opacity:0.5;}@media (prefers-reduced-motion:reduce){.ds-btn-outline:active{scale:1;}}"
     },
     {
       "name": "Botón ghost",
       "kind": "button",
       "refersTo": "button-ghost-hover",
-      "description": "Acción terciaria sin fondo hasta el hover.",
+      "description": "Acción terciaria, sin fondo hasta el hover.",
       "html": "<button class=\"ds-btn-ghost\">Descartar</button>",
-      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:8px;font-family:Geist,system-ui,sans-serif;font-size:14px;font-weight:500;height:36px;padding:8px 16px;border:0;cursor:pointer;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),border-color 150ms cubic-bezier(0.23,1,0.32,1),scale 150ms cubic-bezier(0.23,1,0.32,1);background:transparent;color:hsl(var(--foreground));}.ds-btn-ghost:hover{background:hsl(var(--accent));color:hsl(var(--accent-foreground));}.ds-btn-ghost:focus-visible{outline:none;box-shadow:0 0 0 2px hsl(var(--background)),0 0 0 4px hsl(var(--ring));}.ds-btn-ghost:active{scale:0.97;}@media (prefers-reduced-motion:reduce){.ds-btn-ghost:active{scale:1;}}"
+      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;white-space:nowrap;border:0;border-radius:8px;font-family:var(--font-geist-sans,Geist),system-ui,sans-serif;font-weight:500;cursor:pointer;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),border-color 150ms cubic-bezier(0.23,1,0.32,1),scale 150ms cubic-bezier(0.23,1,0.32,1);height:36px;padding:8px 16px;gap:8px;font-size:14px;line-height:20px;background:transparent;color:hsl(var(--foreground));}.ds-btn-ghost:hover{background:hsl(var(--accent));color:hsl(var(--accent-foreground));}.ds-btn-ghost:focus-visible{outline:none;box-shadow:0 0 0 2px hsl(var(--background)),0 0 0 4px hsl(var(--ring));}.ds-btn-ghost:active{scale:0.97;}.ds-btn-ghost:disabled{pointer-events:none;opacity:0.5;}@media (prefers-reduced-motion:reduce){.ds-btn-ghost:active{scale:1;}}"
     },
     {
       "name": "Campo de texto",
       "kind": "input",
       "refersTo": "input",
-      "description": "Input con borde de campo y anillo de 1 px al enfocar; 16 px en móvil, 14 desde md.",
-      "html": "<input class=\"ds-input\" placeholder=\"Buscar por órgano o CPV\" />",
-      "css": ".ds-input{display:flex;width:100%;height:36px;border-radius:8px;border:1px solid hsl(var(--input));background:transparent;padding:4px 12px;font-family:Geist,system-ui,sans-serif;font-size:14px;color:hsl(var(--foreground));transition:color 150ms,background-color 150ms,border-color 150ms;}.ds-input::placeholder{color:hsl(var(--muted-foreground));}.ds-input:focus-visible{outline:none;box-shadow:0 0 0 1px hsl(var(--ring));}"
+      "description": "Borde de campo, fondo transparente y anillo de 1 px al enfocar; 16 px en móvil, 14 desde md.",
+      "html": "<input class=\"ds-input\" aria-label=\"Buscar\" placeholder=\"Buscar por órgano o CPV\" />",
+      "css": ".ds-input{display:flex;box-sizing:border-box;width:100%;height:36px;border-radius:8px;border:1px solid hsl(var(--input));background:transparent;padding:4px 12px;font-family:var(--font-geist-sans,Geist),system-ui,sans-serif;font-size:14px;line-height:20px;color:hsl(var(--foreground));transition:color 150ms cubic-bezier(0.23,1,0.32,1),background-color 150ms cubic-bezier(0.23,1,0.32,1),border-color 150ms cubic-bezier(0.23,1,0.32,1);}.ds-input::placeholder{color:hsl(var(--muted-foreground));opacity:1;}.ds-input:focus-visible{outline:none;box-shadow:0 0 0 1px hsl(var(--ring));}.ds-input:disabled{cursor:not-allowed;opacity:0.5;}@media (max-width:767px){.ds-input{font-size:16px;line-height:24px;}}"
     },
     {
       "name": "Panel",
       "kind": "card",
       "refersTo": "panel",
-      "description": "Superficie canónica de la consola: opaca, con borde y sin sombra (SUPERFICIE_PANEL).",
+      "description": "Superficie canónica de la consola: lámina opaca, con borde y sin sombra (SUPERFICIE_PANEL), y título a 16 px.",
       "html": "<section class=\"ds-panel\"><h3 class=\"ds-panel-title\">Renovaciones en riesgo</h3><p class=\"ds-panel-body\">12 contratos vencen en los próximos 90 días.</p></section>",
-      "css": ".ds-panel{border-radius:14px;border:1px solid hsl(var(--divider));background:hsl(var(--card));padding:14px 16px;}.ds-panel-title{margin:0 0 12px;font-family:Geist,system-ui,sans-serif;font-size:13px;font-weight:600;line-height:1.4;color:hsl(var(--foreground));}.ds-panel-body{margin:0;font-family:Geist,system-ui,sans-serif;font-size:13px;line-height:1.4;color:hsl(var(--muted-foreground));}"
+      "css": ".ds-panel{box-sizing:border-box;border-radius:14px;border:1px solid hsl(var(--divider));background:hsl(var(--card));padding:16px 20px;}.ds-panel-title{margin:0 0 12px;font-family:var(--font-geist-sans,Geist),system-ui,sans-serif;font-size:16px;font-weight:600;line-height:1.3;letter-spacing:-0.005em;color:hsl(var(--foreground));}.ds-panel-body{margin:0;font-family:var(--font-geist-sans,Geist),system-ui,sans-serif;font-size:14px;line-height:1.4;color:hsl(var(--muted-foreground));}"
     },
     {
       "name": "StatCell",
       "kind": "custom",
       "refersTo": "panel",
-      "description": "El KPI canónico: cifra a 20 px sans tabular y rótulo en frase a 11 px (D7, D2).",
-      "html": "<div class=\"ds-stat\"><span class=\"ds-stat-label\">Baja de referencia</span><span class=\"ds-stat-value\">18,4 %</span></div>",
-      "css": ".ds-stat{display:flex;flex-direction:column;gap:4px;font-family:Geist,system-ui,sans-serif;}.ds-stat-label{font-size:11px;font-weight:500;line-height:1.2;color:hsl(var(--muted-foreground));}.ds-stat-value{font-size:20px;font-weight:600;line-height:1.2;letter-spacing:-0.015em;font-variant-numeric:tabular-nums;color:hsl(var(--foreground));}"
+      "description": "El KPI canónico: cifra en Archivo a 26 px (20 en una celda estrecha) con el rótulo en frase encima, a 12 px (D7, D2).",
+      "html": "<div class=\"ds-stat\"><div class=\"ds-stat-body\"><span class=\"ds-stat-label\">Baja de referencia</span><span class=\"ds-stat-value\">18,4 %</span></div></div>",
+      "css": ".ds-stat{box-sizing:border-box;container-type:inline-size;min-width:160px;overflow:hidden;border-radius:14px;border:1px solid hsl(var(--divider));background:hsl(var(--card));}.ds-stat-body{display:flex;flex-direction:column;gap:4px;padding:12px 16px;}.ds-stat-label{font-family:var(--font-geist-sans,Geist),system-ui,sans-serif;font-size:12px;font-weight:500;line-height:1.2;color:hsl(var(--muted-foreground));}.ds-stat-value{font-family:var(--font-display,Archivo),system-ui,sans-serif;font-size:20px;font-weight:600;line-height:1.2;letter-spacing:-0.015em;font-variant-numeric:tabular-nums;white-space:nowrap;color:hsl(var(--foreground));}@container (min-width:208px){.ds-stat-value{font-size:26px;line-height:1.15;letter-spacing:-0.02em;}}"
     },
     {
       "name": "Badge semántico",
       "kind": "chip",
       "refersTo": "badge-neutral",
-      "description": "Chip con borde fino y tinte /10 del color semántico.",
+      "description": "Chip de estado que no se pulsa: borde fino, tinte /10 y texto del tono.",
       "html": "<span class=\"ds-badge ds-badge-success\">Activa</span> <span class=\"ds-badge ds-badge-neutral\">Inactiva</span>",
-      "css": ".ds-badge{display:inline-flex;align-items:center;gap:4px;height:20px;box-sizing:border-box;white-space:nowrap;border-radius:8px;border:1px solid;padding:0 6px;font-family:Geist,system-ui,sans-serif;font-size:11px;font-weight:500;line-height:1.2;}.ds-badge-success{border-color:hsl(var(--success) / 0.3);background:hsl(var(--success) / 0.1);color:hsl(var(--success));}.ds-badge-neutral{border-color:hsl(var(--muted-foreground) / 0.2);background:hsl(var(--muted-foreground) / 0.1);color:hsl(var(--muted-foreground));}"
+      "css": ".ds-badge{display:inline-flex;align-items:center;gap:4px;height:20px;box-sizing:border-box;white-space:nowrap;border-radius:8px;border:1px solid;padding:0 6px;font-family:var(--font-geist-sans,Geist),system-ui,sans-serif;font-size:12px;font-weight:500;line-height:1.2;}.ds-badge-success{border-color:hsl(var(--success) / 0.3);background:hsl(var(--success) / 0.1);color:hsl(var(--success));}.ds-badge-neutral{border-color:hsl(var(--muted-foreground) / 0.2);background:hsl(var(--muted-foreground) / 0.1);color:hsl(var(--muted-foreground));}"
+    },
+    {
+      "name": "Cota (puntuación)",
+      "kind": "custom",
+      "description": "La puntuación como profundidad: CotaScore donde manda el número. El nombre de la banda (ChipBanda) usa los mismos rellenos; no van los dos juntos.",
+      "html": "<div class=\"ds-cotas\"><span class=\"ds-cota ds-cota-hot\" title=\"Caliente\">87</span><span class=\"ds-cota ds-cota-warm\" title=\"Atractiva\">68</span><span class=\"ds-cota ds-cota-cold\" title=\"Tibia\">45</span><span class=\"ds-cota ds-cota-skip\" title=\"Descarte\">18</span></div>",
+      "css": ".ds-cotas{display:flex;gap:8px;}.ds-cota{display:inline-flex;flex:none;align-items:center;justify-content:center;box-sizing:border-box;height:36px;min-width:48px;padding:0 8px;border-radius:8px;font-family:var(--font-display,Archivo),system-ui,sans-serif;font-size:20px;font-weight:600;line-height:1;letter-spacing:-0.015em;font-variant-numeric:tabular-nums;}.ds-cota-hot{background:hsl(var(--cota-hot));color:hsl(var(--cota-hot-foreground));}.ds-cota-warm{background:hsl(var(--cota-warm));color:hsl(var(--cota-warm-foreground));}.ds-cota-cold{background:hsl(var(--cota-cold));color:hsl(var(--cota-cold-foreground));}.ds-cota-skip{background:hsl(var(--cota-skip));color:hsl(var(--cota-skip-foreground));}"
+    },
+    {
+      "name": "Rail",
+      "kind": "nav",
+      "description": "El marco: 92 px de pino con el icono y la palabra completa; el espacio activo es la pastilla de sol.",
+      "html": "<nav class=\"ds-rail\" aria-label=\"Espacios\"><a class=\"ds-rail-item\" href=\"#\" aria-current=\"page\"><span class=\"ds-rail-pill\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\"/></svg></span><span class=\"ds-rail-label\">Resumen</span></a><a class=\"ds-rail-item\" href=\"#\"><span class=\"ds-rail-pill\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4.9 16.1C1 12.2 1 5.8 4.9 1.9\"/><path d=\"M7.8 4.7a6.14 6.14 0 0 0-.8 7.5\"/><circle cx=\"12\" cy=\"9\" r=\"2\"/><path d=\"M16.2 4.8c2 2 2.26 5.11.8 7.47\"/><path d=\"M19.1 1.9a9.96 9.96 0 0 1 0 14.1\"/><path d=\"M9.5 18h5\"/><path d=\"m8 22 4-11 4 11\"/></svg></span><span class=\"ds-rail-label\">Radar</span></a></nav>",
+      "css": ".ds-rail{display:flex;flex-direction:column;align-items:center;gap:4px;box-sizing:border-box;width:92px;padding:12px 0;background:hsl(var(--rail));}.ds-rail-item{display:flex;flex-direction:column;align-items:center;gap:2px;box-sizing:border-box;width:100%;padding:2px 1px;border-radius:8px;text-decoration:none;color:hsl(var(--rail-muted));transition:color 150ms cubic-bezier(0.23,1,0.32,1);}.ds-rail-item:hover,.ds-rail-item:active,.ds-rail-item[aria-current]{color:hsl(var(--rail-foreground));}.ds-rail-pill{display:grid;place-items:center;width:48px;height:28px;border-radius:8px;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1);}.ds-rail-item:hover .ds-rail-pill{background:hsl(var(--rail-foreground) / 0.1);}.ds-rail-item[aria-current] .ds-rail-pill{background:hsl(var(--sol));color:hsl(var(--sol-foreground));}.ds-rail-label{font-family:var(--font-geist-sans,Geist),system-ui,sans-serif;font-size:12px;font-weight:500;line-height:1.2;text-align:center;}.ds-rail-item:focus-visible{outline:2px solid hsl(var(--sol));outline-offset:-2px;}"
     }
   ],
   "narrative": {
-    "northStar": "El parte de la mañana",
-    "overview": "Un boletín diario denso y fiable: se lee rápido, de arriba abajo, y cada cifra lleva su fuente. La consola es una herramienta de trabajo para leer un mercado: papel cálido, tinta oscura y un solo acento naranja para lo que se puede hacer. La densidad es la de un documento de trabajo, no la de un panel de marketing. La portada pública habla el mismo idioma con más aire y composición editorial (texto a la izquierda, sin ornamento de fondo). Nada se mueve si no explica algo; el movimiento completo está en docs/frontend-motion.md.",
+    "northStar": "El atlas del mercado",
+    "overview": "La contratación pública es un territorio, y TenderFlow es su mapa físico: papel claro con un punto de verde, láminas blancas, un marco verde pino que no se mueve y la puntuación pintada como la profundidad del mar. Lo hondo es intenso y se ve desde lejos; la orilla se aclara. El color hace un trabajo, que es enseñar dónde mirar, y por eso puede ser intenso donde está y no estar donde no toca.\n\nAire arriba, listas densas (decisión del dueño, 2026-12-30): la cabecera, las cifras y los paneles respiran; las tablas de trabajo conservan su densidad (unas once filas en el Radar y diez en Licitaciones a 1440 × 900).\n\nLa portada pública habla el mismo idioma con más superficie de pino, más tamaño y composición editorial. Las páginas públicas abren con una banda de pino (`banda-pagina.tsx`) bajo una cabecera sólida, sin rótulo sobre el titular; el mapa lleva la costa dibujada como curvas de nivel (`costa.tsx`). Nada se mueve si no explica algo; el movimiento completo está en docs/frontend-motion.md.",
     "keyCharacteristics": [
-      "Neutros cálidos de una sola familia y un único acento.",
-      "Densidad alta en la consola: cuerpo a 13 px, cifras tabulares.",
-      "Fraunces solo en titulares; todo lo demás en Geist.",
-      "Paneles opacos con borde; la sombra solo en lo que flota.",
+      "Un marco oscuro (rail, barra superior e inferior del móvil) y un contenido claro.",
+      "Verde pino para actuar; sol solo para decir «estás aquí»; azul de profundidad para puntuar.",
+      "Archivo ancha en titulares y cifras protagonistas; Geist en todo lo demás.",
+      "Láminas opacas con borde sobre papel; la sombra solo en lo que flota.",
       "Movimiento corto (150 ms) y únicamente cuando explica un cambio."
     ],
     "rules": [
       {
-        "name": "The One Accent Rule",
-        "body": "El naranja es la única voz de acción; nada más en la pantalla compite con él.",
+        "name": "The Green Acts, Blue Scores Rule",
+        "body": "El verde es la única voz de acción y la rampa de cota la única de puntuación. Ningún botón va en color de cota y ninguna banda en verde de acción.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Sun Rule",
+        "body": "El sol aparece una vez por pantalla, en el marco, y dice dónde estás.",
         "section": "colors"
       },
       {
         "name": "The One Grey Family Rule",
-        "body": "Un solo gris, cálido, en todo el producto: nada de pizarra (tono ~200) junto al papel, ni negro puro, ni la paleta cruda de Tailwind (`bg-black`, `text-slate-500`…).",
+        "body": "Un solo gris, con un punto de verde, en todo el producto: nada de pizarra (tono ~200), ni negro puro, ni la paleta cruda de Tailwind (`bg-black`, `text-slate-500`…).",
         "section": "colors"
       },
       {
         "name": "The Tint Ladder Rule",
-        "body": "Tintes del mismo color a `/5` en hover, `/10` en seleccionado y `/15` en énfasis; nunca más de `/16` detrás de texto del mismo color.",
+        "body": "Tintes del mismo color a `/5` en hover, `/10` en seleccionado y `/15` en énfasis; nunca más de `/16` detrás de texto del mismo color. Las cotas son la excepción: van a pleno, con su propio `-foreground`.",
         "section": "colors"
       },
       {
-        "name": "The Fifteen Pixel Rule",
-        "body": "Fraunces solo a 15 px o más (D1); por debajo, Geist.",
+        "name": "The Sixteen Pixel Rule",
+        "body": "Archivo solo a 16 px o más (D1); por debajo, Geist.",
         "section": "typography"
       },
       {
         "name": "The Sentence Case Rule",
-        "body": "Los rótulos de dato van en sans, en frase, a 11 px (D2); la versal queda solo para cabeceras de columna (`CABECERA_COLUMNA`, `label-column`).",
+        "body": "Los rótulos de dato van en sans, en frase, a 12 px (D2); la versal queda solo para cabeceras de columna (`CABECERA_COLUMNA`, `label-column`).",
         "section": "typography"
       },
       {
@@ -571,6 +789,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "8145ce28f79c7034a18d590aca8c67f0cdf0492f42d937b0c1c6bf45f3b11797"
+    "digest": "1d32b61fc081466677bd14fdc0da1afe963d2c13faa04b990f1edad42088a0e2"
   }
 }
