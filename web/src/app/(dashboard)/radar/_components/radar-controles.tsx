@@ -39,6 +39,8 @@ export function RadarControles({
   onEtiqueta,
   soloElegibles = false,
   onSoloElegibles,
+  deMisAlertas = false,
+  onDeMisAlertas,
 }: {
   segment: SegmentKey;
   onSegment: (segment: SegmentKey) => void;
@@ -53,8 +55,12 @@ export function RadarControles({
   onEtiqueta?: (etiqueta: string) => void;
   soloElegibles?: boolean;
   onSoloElegibles?: (valor: boolean) => void;
+  deMisAlertas?: boolean;
+  onDeMisAlertas?: (valor: boolean) => void;
 }) {
   const conOrden = segment !== "proximas";
+  // «Siguiendo» y «Descartadas» se cargan por id: ahí el filtro no recortaría nada.
+  const delRanking = segment === "bandeja" || segment === "todas";
   const bandejas = React.useMemo(
     () => SEGMENTS.map((item) => ({ value: item.key, label: item.label, count: counts[item.key] ?? "—" })),
     [counts],
@@ -95,6 +101,18 @@ export function RadarControles({
       {/* En móvil ocupa su propia línea, alineada a la izquierda; desde `md` va
           a la derecha y, si no cabe junto a las bandejas, baja entero. */}
       <div className="flex basis-full flex-wrap items-center gap-x-1.5 gap-y-1.5 md:ml-auto md:basis-auto md:justify-end">
+        {delRanking && onDeMisAlertas && (
+          <Button
+            type="button"
+            variant={deMisAlertas ? "tinted" : "outline"}
+            size="sm"
+            aria-pressed={deMisAlertas}
+            onClick={() => onDeMisAlertas(!deMisAlertas)}
+            className="flex-none"
+          >
+            De mis alertas
+          </Button>
+        )}
         {conOrden && onSoloElegibles && (
           <Button
             type="button"

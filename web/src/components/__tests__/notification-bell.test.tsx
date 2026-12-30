@@ -36,6 +36,7 @@ vi.mock("next/dynamic", async () => {
 });
 
 import { NotificationBell } from "@/components/notification-bell";
+import { radarKeys } from "@/lib/query-keys";
 
 const REGLA_ALERTA = {
   id: 5,
@@ -108,11 +109,12 @@ function abrirMenu() {
 
 function renderBell() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  return render(
+  const vista = render(
     <QueryClientProvider client={qc}>
       <NotificationBell />
     </QueryClientProvider>,
   );
+  return { ...vista, qc };
 }
 
 class EventSourceEspia {
@@ -143,7 +145,7 @@ describe("NotificationBell — solo lo tuyo", () => {
     expect(apiGet).toHaveBeenCalledWith(
       "/api/v1/notifications/alerts",
       expect.objectContaining({
-        params: { query: { organization_id: 7, estado: "todas", limit: 8, offset: 0 } },
+        params: { query: { organization_id: 7, estado: "todas", limit: 8, offset: 0, agrupadas: true } },
       }),
     );
 
@@ -185,6 +187,39 @@ describe("NotificationBell — solo lo tuyo", () => {
     expect(apiMutate).toHaveBeenCalledTimes(1);
   });
 
+  it("lo que una regla encontró de golpe es un aviso: lleva al Radar y se marca entero", async () => {
+    backend([
+      {
+        ...REGLA_ALERTA,
+        title: "3 licitaciones nuevas para «SAP»",
+        body: "Mantenimiento SAP",
+        ids: [5, 4, 3],
+      },
+    ]);
+    const { qc } = renderBell();
+    qc.setQueryDefaults(radarKeys.scoring, { gcTime: Infinity });
+    qc.setQueryData(radarKeys.scoring, { opportunities: [] });
+    await screen.findByRole("button", { name: /1 sin leer/ });
+    abrirMenu();
+
+    const aviso = screen.getByRole("menuitem", { name: /^3 licitaciones nuevas para «SAP»/ });
+    expect(aviso).toHaveAttribute("href", "/radar?alertas=1");
+    expect(within(aviso).getByText("Mantenimiento SAP · y 2 más")).toBeInTheDocument();
+    // Aplazar es de una licitación; de varias, silenciaría solo la primera.
+    expect(screen.queryByRole("menuitem", { name: /Silenciar 30 días/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /Silenciar esta regla/ })).toBeInTheDocument();
+
+    fireEvent.click(aviso);
+    await waitFor(() =>
+      expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/notifications/alerts/read", {
+        ids: [5, 4, 3],
+        organization_id: 7,
+      }),
+    );
+    // El ranking en caché puede ser de antes de lo que el aviso anuncia.
+    expect(qc.getQueryState(radarKeys.scoring)?.isInvalidated).toBe(true);
+  });
+
   it("«Marcar todo como leído» es una acción explícita", async () => {
     backend();
     renderBell();
@@ -218,9 +253,9 @@ describe("NotificationBell — solo lo tuyo", () => {
     await screen.findByRole("button", { name: /sin leer/ });
     abrirMenu();
 
-    // Sin expediente no hay nada que ocultar: sólo una pareja de acciones.
-    expect(screen.getAllByRole("menuitem", { name: /Ocultar del Radar 30 días/ })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Ocultar del Radar 30 días: SAP en Madrid" }));
+    // Sin expediente no hay nada que aplazar: sólo una pareja de acciones.
+    expect(screen.getAllByRole("menuitem", { name: /Silenciar 30 días/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Silenciar 30 días: SAP en Madrid" }));
     await waitFor(() =>
       expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/radar/dismissals", {
         id_externo: "LIC-9",
@@ -263,7 +298,7 @@ describe("NotificationBell — solo lo tuyo", () => {
       expect(apiGet).toHaveBeenCalledWith(
         "/api/v1/notifications/alerts",
         expect.objectContaining({
-          params: { query: { organization_id: 7, estado: "sin_leer", limit: 20, offset: 0 } },
+          params: { query: { organization_id: 7, estado: "sin_leer", limit: 20, offset: 0, agrupadas: true } },
         }),
       ),
     );

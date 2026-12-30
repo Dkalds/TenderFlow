@@ -241,11 +241,11 @@ export function AgendaAccion({
   }
 
   return (
-    // 8 px y no 4 entre «Seguir» y la X: son la acción contraria, pegadas, y en
+    // 8 px y no 4 entre abrir y la X: son la acción contraria, pegadas, y en
     // móvil se pulsan con el pulgar.
     <span className="flex items-center gap-2">
       <button type="button" onClick={detener(acciones.onSeguir)} className={cn(BOTON, PRIMARIO)}>
-        {item.kind === "renovacion" ? "Anticipar" : "Seguir"}
+        {item.kind === "renovacion" ? "Anticipar" : "Abrir oportunidad"}
       </button>
       {item.kind === "senal" && (
         <Button

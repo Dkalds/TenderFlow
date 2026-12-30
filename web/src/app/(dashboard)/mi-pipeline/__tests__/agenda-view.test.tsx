@@ -570,11 +570,12 @@ describe("AgendaView — una fila por clase de compromiso", () => {
     });
   });
 
-  it("seguir una señal crea el pursuit y navega a su ficha", async () => {
+  it("abrir la oportunidad de una señal crea el pursuit y navega a su ficha", async () => {
     enCarril("triaje");
     render(<AgendaView />);
 
-    fireEvent.click(within(lista()).getByRole("button", { name: "Seguir" }));
+    expect(screen.getByRole("link", { name: "Revisarlas en el Radar" })).toHaveAttribute("href", "/radar?alertas=1");
+    fireEvent.click(within(lista()).getByRole("button", { name: "Abrir oportunidad" }));
 
     await waitFor(() => {
       expect(createPursuit).toHaveBeenCalledWith({ licitacion_id: "SEN-1" });
@@ -826,7 +827,7 @@ describe("AgendaView — inspector", () => {
     );
   });
 
-  it("la señal explica la regla y ofrece seguir, posponer y descartar", () => {
+  it("la señal explica la regla y ofrece abrir la oportunidad, posponer y descartar", () => {
     enCarril("triaje");
     render(<AgendaView />);
 
@@ -902,19 +903,19 @@ describe("AgendaView — teclado", () => {
   });
 
   it("solo anuncia los atajos que hacen algo en lo que hay delante", () => {
-    // Compromisos sin ninguna tarea: ni seguir, ni descartar, ni completar.
+    // Compromisos sin ninguna tarea: ni abrir oportunidad, ni descartar, ni completar.
     agendaState.data = payload({ items: [item({}), SENAL] });
     const { unmount } = render(<AgendaView />);
     expect(screen.getByText("navegar")).toBeInTheDocument();
     expect(screen.getByText("abrir")).toBeInTheDocument();
-    expect(screen.queryByText("seguir")).toBeNull();
+    expect(screen.queryByText("abrir oportunidad")).toBeNull();
     expect(screen.queryByText("descartar")).toBeNull();
     expect(screen.queryByText("completar tarea")).toBeNull();
     unmount();
 
     enCarril("triaje");
     render(<AgendaView />);
-    expect(screen.getByText("seguir")).toBeInTheDocument();
+    expect(screen.getByText("abrir oportunidad")).toBeInTheDocument();
     expect(screen.getByText("descartar")).toBeInTheDocument();
     expect(screen.queryByText("completar tarea")).toBeNull();
   });

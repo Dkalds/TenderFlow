@@ -464,6 +464,26 @@ def _sin_descartadas(
     return df, len(descartadas)
 
 
+def _ids_de_mis_alertas(user_id: int, organization_id: int, hoy_iso: str) -> tuple[list[str], int]:
+    """Lo que casa con las reglas activas y no tiene oportunidad, y cuántas reglas son.
+
+    Las reglas son las de la Agenda (``get_agenda``): las propias y las
+    compartidas con la organización. Un fallo al leerlas o al evaluar una se
+    propaga: el ranking entero no es «de tus alertas», y una lista a medias
+    diría que no queda nada por revisar.
+    """
+    # Perezosos: `watchlist_rules` importa este módulo para resolver la banda.
+    from db.repositories.pursuits import PursuitRepository
+    from services.watchlist_rules import ids_abiertas_que_casan, list_rules
+
+    reglas = [regla for regla in list_rules(user_id, organization_id) if regla.active]
+    if not reglas:
+        return [], 0
+    con_oportunidad = PursuitRepository().licitacion_ids(organization_id)
+    ids = ids_abiertas_que_casan(reglas, hoy_iso=hoy_iso, estricta=True)
+    return [i for i in ids if i not in con_oportunidad], len(reglas)
+
+
 def _perfil_guardado(
     organization_id: int | None, user_id: int
 ) -> tuple[ScoringProfile | None, str]:
@@ -658,17 +678,28 @@ def get_scoring(
     # qué el estado por sí solo no acotaba nada — el 91% de la tabla lo pasa).
     # En modo page-aligned (`ids`) se traen exactamente esas filas, cualquiera
     # sea su estado y su plazo, para no romper el alineado con el listado.
+    hoy_iso = pd.Timestamp.now("UTC").strftime("%Y-%m-%d")
+    reglas_activas: int | None = None
     if filters.ids:
         rows = _repo.licitaciones_by_ids([str(i) for i in filters.ids])
+    elif filters.de_mis_alertas and user_id is not None and organization_id is not None:
+        # Sin el ámbito de la organización: una regla puede avisar de algo de
+        # fuera de él, y recortarlo aquí escondería lo que ya se avisó.
+        ids_alertas, reglas_activas = _ids_de_mis_alertas(user_id, organization_id, hoy_iso)
+        rows = _repo.scoring_candidates(
+            hoy_iso=hoy_iso,
+            filters=LicitacionesFilters(tecnologia=filters.tecnologia),
+            solo_ids=ids_alertas,
+        )
     else:
         rows = _repo.scoring_candidates(
-            hoy_iso=pd.Timestamp.now("UTC").strftime("%Y-%m-%d"),
+            hoy_iso=hoy_iso,
             filters=_ambito_como_filtros(organization_id, filters.tecnologia),
         )
 
     if not rows:
         log.info("analytics_scoring_done", total=0)
-        return ScoringResult()
+        return ScoringResult(reglas_activas=reglas_activas)
 
     df = _marco_puntuable(rows)
 
@@ -679,7 +710,7 @@ def get_scoring(
         df, descartadas = _sin_descartadas(df, user_id, organization_id)
         if df.empty:
             log.info("analytics_scoring_done", total=0, descartadas=descartadas)
-            return ScoringResult()
+            return ScoringResult(reglas_activas=reglas_activas)
 
     # Cargar perfil del usuario si se proporciona
     profile: ScoringProfile | None = None
@@ -736,6 +767,7 @@ def get_scoring(
         opportunities=scored,
         total_scored=total,
         signals=_build_signals_health(ctx, profile_status),
+        reglas_activas=reglas_activas,
     )
     log.info("analytics_scoring_done", total=total, devueltas=len(scored))
     return result

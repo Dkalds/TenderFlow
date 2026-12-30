@@ -96,7 +96,7 @@ export function TriajeResumen({
             Abrir oportunidad
           </Button>
           <Button size="sm" variant={principalEsAbrir ? "outline" : "default"} disabled={ocupado} onClick={descartar}>
-            No encaja
+            Descartar
           </Button>
           <Button size="sm" variant="ghost" disabled={ocupado} onClick={onCerrar}>
             Ahora no
