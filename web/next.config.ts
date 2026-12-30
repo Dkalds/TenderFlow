@@ -108,8 +108,8 @@ const nextConfig: NextConfig = {
    *   `frontend` de CI, que compila sin API_BASE_URL a propósito (comprueba que
    *   compila, no despliega) y para el que el fallback local es correcto.
    * - `VERCEL` está a 1 también en los previews, y el proyecto **no** tiene la
-   *   variable definida en ese entorno: cortar ahí rompía cada preview de cada
-   *   PR sin proteger nada que no estuviera ya roto (un preview siempre horneó
+   *   variable definida en ese entorno: cortar ahí rompía todos los previews
+   *   sin proteger nada que no estuviera ya roto (un preview siempre horneó
    *   el fallback local; ver backlog).
    *
    * Queda acotado al único despliegue donde la variable existe y donde su

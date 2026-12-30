@@ -73,12 +73,20 @@ def redactar(needs: Mapping[str, Any]) -> tuple[str, str]:
             "Entrega: no se pudo planificar",
             "El job «plan» falló antes de decidir. No se migró ni se desplegó nada.",
         )
-    if resultado("migrar") not in ("success", "skipped"):
+    migrada = output("migrar", "migrada") == "true"
+    if resultado("migrar") not in ("success", "skipped") and not migrada:
         return (
             "Entrega: falló la migración",
             "La API sigue en la versión anterior. Mirá en el run si fue la espera de un hueco "
             "entre pasadas, `alembic upgrade` o los permisos del MCP. Para reintentar: "
             "«Re-run failed jobs» en el run.",
+        )
+    if output("desplegar", "api_verificada") == "true" and resultado("desplegar") == "success":
+        return (
+            "Entrega hecha, pero falló un paso después de migrar",
+            "La API sirve la versión nueva y las migraciones están aplicadas. Mirá en el job "
+            "«Migrar» qué falló; si fueron los permisos del MCP: `gh workflow run migrate.yml "
+            "-f mode=grants-mcp`.",
         )
     if output("volver", "retirada") == "true":
         return (
@@ -112,7 +120,8 @@ def redactar(needs: Mapping[str, Any]) -> tuple[str, str]:
         return (
             "Entrega: la API está bien, falló un paso posterior",
             "La API sirve lo que debe. El run dice qué falló:\n\n"
-            "- El MCP: `gh workflow run deploy.yml`. «Re-run failed jobs» no lo reintenta.\n"
+            "- El MCP: mirá Render → tenderflow-mcp → Events y lanzá `gh workflow run "
+            "deploy.yml`. «Re-run failed jobs» no lo reintenta.\n"
             "- «Dar paso a la web»: «Re-run failed jobs», o «Force Promote» en Vercel. Sin esa "
             "marca Vercel puede no publicar la web de este commit.",
         )

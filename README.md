@@ -262,7 +262,7 @@ graph LR
     Verif -->|"si pasa"| MCP["Render<br/>tenderflow-mcp"]
     Verif -->|"si falla"| Volver["vuelve al commit<br/>anterior y avisa"]
     Master -->|"integración Git de Vercel"| Web["Vercel<br/>web"]
-    Push -.->|"preview por rama"| Web
+    Push -.->|"solo ramas preview/…"| Web
 ```
 
 - **Un merge verde llega solo a producción**
@@ -279,8 +279,9 @@ graph LR
   avisa si el schema de producción va por detrás del head.
 - **La observabilidad sí se redespliega sola**: su configuración va horneada en
   la imagen, y una regla de alerta editada solo llega con un build nuevo.
-- **La web también**: Vercel despliega a producción cada push a `master` y
-  publica una preview por rama, que enlaza en el propio PR. No pasa por
+- **La web también**: Vercel despliega a producción cada push a `master`. Solo hay
+  preview de las ramas `preview/…` (`web/vercel.json`): una por push de cada PR
+  agotaba los 100 despliegues diarios del plan y dejaba `master` sin publicar. No pasa por
   `deploy.yml`, así que un merge llega al frontend aunque la API no se haya
   redesplegado todavía.
 - **Los trabajos a demanda** (por ejemplo la extracción de un pliego) los consume

@@ -349,8 +349,11 @@ def test_token_desconocido_rechazado(app_cliente: TestClient) -> None:
     assert r.status_code == 401
 
 
-def test_healthz(app_cliente: TestClient) -> None:
-    assert app_cliente.get("/healthz").json() == {"ok": True}
+def test_healthz_dice_que_commit_sirve(
+    app_cliente: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "a" * 40)
+    assert app_cliente.get("/healthz").json() == {"ok": True, "commit": "a" * 40}
 
 
 def test_readyz_comprueba_el_pool_mcp(app_cliente: TestClient) -> None:
