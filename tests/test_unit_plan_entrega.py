@@ -6,13 +6,21 @@ Sin red ni base de datos: GitHub, la API y ``alembic_version`` son dobles.
 from __future__ import annotations
 
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from scheduler import reprocesos
-from scripts import avisar_entrega, esperar_plano_de_datos, plan_entrega, smoke_prod
+from scripts import (
+    avisar_entrega,
+    contraer_migracion,
+    esperar_plano_de_datos,
+    plan_entrega,
+    simulacro_restauracion,
+    smoke_prod,
+)
 from scripts.clasificar_migracion import Veredicto
 
 _REPO = Path(__file__).resolve().parents[1]
@@ -21,6 +29,7 @@ _SERVIDO = "b" * 40
 
 _BUENA = Veredicto("v2_columna", ())
 _MALA = Veredicto("v3_borrado", ("borra: drop table t",))
+_RETIRADA = Veredicto("v4_adios", ("borra: drop table retirada_t",), lo_retirado=True)
 
 
 def _decidir(**cambios: Any) -> plan_entrega.Plan:
@@ -42,6 +51,8 @@ def _decidir(**cambios: Any) -> plan_entrega.Plan:
     [
         ({}, "", _SERVIDO),
         ({"pendientes": {"v2_columna"}, "veredictos": [_BUENA]}, "apply", _SERVIDO),
+        # El código que sirve lleva 30 días sin eso y ha pasado el ensayo: se puede volver.
+        ({"pendientes": {"v4_adios"}, "veredictos": [_RETIRADA]}, "apply", _SERVIDO),
         # La no aditiva ya se aplicó a mano: el código viejo no aguanta el esquema.
         ({"veredictos": [_MALA]}, "", ""),
         ({"servido": None, "cambiados": None}, "", ""),
@@ -54,6 +65,7 @@ def _decidir(**cambios: Any) -> plan_entrega.Plan:
     ids=[
         "solo_codigo",
         "migracion_aditiva",
+        "borrado_de_lo_retirado",
         "sin_vuelta_atras",
         "no_se_sabe_que_cambio",
         "permisos_del_mcp",
@@ -65,6 +77,45 @@ def _decidir(**cambios: Any) -> plan_entrega.Plan:
 def test_se_entrega(cambios: dict[str, Any], modo_bd: str, anterior: str) -> None:
     plan = _decidir(**cambios)
     assert (plan.accion, plan.modo_bd, plan.anterior) == ("entregar", modo_bd, anterior)
+
+
+_HOY = datetime(2027, 3, 1, 9, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("caso", "dice"),
+    [
+        ({}, None),
+        ({"copia": {"estado": "recientes", "ultima": "2027-02-28T23:00:00+00:00"}}, "2027-02-28"),
+        ({"copia": {"estado": "sin_medir", "motivo": "falta el token"}}, "falta el token"),
+        ({"copia": {"estado": "ninguna", "pitr": False}}, "ninguna"),
+        ({"ensayo": "off"}, "ENSAYO_MIGRACIONES"),
+        ({"juzgar": ["v2 no lleva 30 días"]}, "no lleva 30 días"),
+        ({"juzgar": subprocess.CalledProcessError(1, "gh")}, "CalledProcessError"),
+    ],
+)
+def test_lo_retirado_se_borra_solo_con_la_copia_de_hoy_y_el_ensayo_encendido(
+    monkeypatch: pytest.MonkeyPatch, caso: dict[str, Any], dice: str | None
+) -> None:
+    copia = caso.get("copia", {"estado": "recientes", "ultima": "2027-03-01T03:00:00+00:00"})
+    juicio = caso.get("juzgar", [])
+
+    def juzgar(*_a: object) -> list[str]:
+        if isinstance(juicio, Exception):
+            raise juicio
+        return juicio
+
+    monkeypatch.setattr(simulacro_restauracion, "copias_del_proveedor", lambda *_a: copia)
+    monkeypatch.setattr(contraer_migracion, "juzgar", juzgar)
+    monkeypatch.setenv("ENSAYO_MIGRACIONES", caso.get("ensayo", ""))
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+
+    comprobada = plan_entrega.comprobar_borrado(_RETIRADA, {}, {}, _HOY)
+    assert comprobada.sola is (dice is None)
+    if dice:
+        plan = _decidir(pendientes={"v4_adios"}, veredictos=[comprobada])
+        assert plan.accion == "parar"
+        assert dice in plan.motivo
 
 
 @pytest.mark.parametrize(

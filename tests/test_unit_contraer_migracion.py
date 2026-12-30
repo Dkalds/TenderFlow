@@ -14,7 +14,10 @@ from pathlib import Path
 import pytest
 import yaml
 
+from mcp_server.catalogo import CATALOGO
+from scripts import clasificar_migracion as cm
 from scripts import contraer_migracion as c
+from scripts.clasificar_migracion import Veredicto
 
 _GRAFO = {"v3": ("v2",), "v2": ("v1",), "v1": ()}
 _CONTAR = 'COMPROBACION_PREVIA = {"nulos": "SELECT COUNT(*) FROM t WHERE nueva IS NULL"}'
@@ -180,6 +183,112 @@ def test_borrar_es_solo_de_lo_renombrado_hace_treinta_dias(juez: Juez, borra: st
     assert "no es la que renombró" in otra
     (pronto,) = juez(borra.format("retirada_cosa"), preparadora=renombro, la_traen=())
     assert "30 días" in pronto
+
+
+@pytest.fixture
+def clasificada(tmp_path: Path) -> Callable[..., Veredicto]:
+    """El veredicto de ``v3``, que borra lo que ``v2`` retiró."""
+
+    def clasificar(
+        cuerpo: str, retira: str, *, cabecera: str = 'PREPARADA_POR = "v2"', entre: str = ""
+    ) -> Veredicto:
+        grafo = {"v3": ("v2b",), "v2b": ("v2",), "v2": ("v1",), "v1": ()}
+        modulos = {"v1": "pass", "v2": retira, "v2b": entre or "pass", "v3": cuerpo}
+        for rev, upgrade in modulos.items():
+            sangrado = "\n".join(f"    {linea}" for linea in upgrade.splitlines())
+            (tmp_path / f"{rev}.py").write_text(
+                f"import sqlalchemy as sa\nfrom alembic import op\n"
+                f"{cabecera if rev == 'v3' else ''}\n\ndef upgrade() -> None:\n{sangrado}\n",
+                encoding="utf-8",
+            )
+        (veredicto,) = cm.clasificar_revisiones(
+            ["v3"], grafo, {r: f"{r}.py" for r in grafo}, tmp_path
+        )
+        return veredicto
+
+    return clasificar
+
+
+_TABLA = 'op.rename_table("lotes", "retirada_lotes")'
+_COLUMNA = 'op.alter_column("lotes", "vieja", new_column_name="retirada_vieja")'
+
+
+@pytest.mark.parametrize(
+    ("borra", "retira"),
+    [
+        ('op.drop_table("retirada_lotes")', _TABLA),
+        ('op.execute("DROP TABLE IF EXISTS public.retirada_lotes RESTRICT")', _TABLA),
+        ('op.drop_column("lotes", "retirada_vieja")', _COLUMNA),
+        ('op.execute("ALTER TABLE lotes DROP retirada_vieja")', _COLUMNA),
+    ],
+)
+def test_borrar_solo_lo_retirado_entra_en_la_clase_aprobada(
+    clasificada: Callable[..., Veredicto], borra: str, retira: str
+) -> None:
+    veredicto = clasificada(borra, retira)
+    assert (veredicto.sola, veredicto.aditiva) == (True, False)
+
+
+@pytest.mark.parametrize(
+    ("borra", "retira", "dice"),
+    [
+        ('op.execute("DROP TABLE retirada_lotes CASCADE")', _TABLA, "algo más"),
+        ('op.drop_table("retirada_lotes")\nop.drop_table("lotes")', _TABLA, "algo más"),
+        (
+            'op.drop_table("retirada_lotes")\nop.add_column("x", sa.Column("y", sa.Text()))',
+            _TABLA,
+            "algo más",
+        ),
+        (
+            'op.execute("ALTER TABLE lotes DROP retirada_vieja, DROP CONSTRAINT retirada_ck")',
+            _COLUMNA,
+            "algo más",
+        ),
+        ('op.drop_table("retirada_lotes")', "pass", "no se ve en v2"),
+        ('op.drop_column("lotes", "retirada_vieja")', _TABLA, "no se ve en v2"),
+        # Las excepciones del RFC, por la tabla y por una columna suya.
+        (
+            'op.drop_table("retirada_pursuits")',
+            'op.rename_table("pursuits", "retirada_pursuits")',
+            "pursuits",
+        ),
+        (
+            'op.drop_column("audit_log", "retirada_ip")',
+            'op.alter_column("audit_log", "ip", new_column_name="retirada_ip")',
+            "audit_log",
+        ),
+        # Una que nadie ha apuntado como prescindible.
+        (
+            'op.drop_table("retirada_nueva")',
+            'op.rename_table("nueva", "retirada_nueva")',
+            "nueva",
+        ),
+    ],
+)
+def test_lo_demas_sigue_pidiendo_su_ok(
+    clasificada: Callable[..., Veredicto], borra: str, retira: str, dice: str
+) -> None:
+    veredicto = clasificada(borra, retira)
+    assert not veredicto.sola
+    assert dice in veredicto.motivos[0]
+
+
+def test_lo_retirado_dos_veces_o_excluido_a_mano_no_se_borra_solo(
+    clasificada: Callable[..., Veredicto],
+) -> None:
+    borra = 'op.drop_table("retirada_lotes")'
+    # Volvió a su nombre y se retiró otra vez: los 30 días de v2 no son los suyos.
+    vuelta = 'op.rename_table("retirada_lotes", "lotes")'
+    assert "v2b" in clasificada(borra, _TABLA, entre=vuelta).motivos[0]
+    assert not clasificada(
+        borra, _TABLA, cabecera='PREPARADA_POR = "v2"\nENTREGA_AUTOMATICA = False'
+    ).sola
+    assert not clasificada(borra, _TABLA, cabecera="").sola
+
+
+def test_ninguna_tabla_de_personas_ni_de_registro_se_borra_sola() -> None:
+    de_cliente = {e.tabla for e in CATALOGO.values() if e.de_cliente}
+    assert not c.SIN_OK_PROPIO & (de_cliente | {"audit_log", "access_log", "diario_reparaciones"})
 
 
 @pytest.mark.parametrize(

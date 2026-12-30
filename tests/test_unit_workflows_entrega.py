@@ -354,6 +354,12 @@ def test_el_ensayo_lee_produccion_sin_dar_secretos_a_lo_que_migra() -> None:
     assert "log_min_messages=fatal" in servicio["POSTGRES_INITDB_ARGS"]
 
 
+def test_el_plan_sabe_si_hay_ensayo_y_puede_mirar_las_copias() -> None:
+    entorno = _paso(ENTREGA, "plan", "Plan")["env"]
+    assert entorno["ENSAYO_MIGRACIONES"] == "${{ vars.ENSAYO_MIGRACIONES }}"
+    assert entorno["SUPABASE_ACCESS_TOKEN"] == "${{ secrets.SUPABASE_ACCESS_TOKEN }}"
+
+
 def test_el_ensayo_usa_los_topes_con_los_que_se_aplica() -> None:
     upgrade = _paso(MIGRATE, "migrate", "Apply — alembic upgrade")
     assert upgrade["env"]["PGOPTIONS"] == ensayo_migracion.PGOPTIONS
