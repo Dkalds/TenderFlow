@@ -546,7 +546,9 @@ sentence-transformers no se ha ejecutado: necesita el extra `[ml]`.
 3. Encender la flag `busqueda_semantica` en Ops › Accesos y claves → Feature flags, primero solo para tu
    correo; cuándo abrirla a todos lo dice el [backlog](../IMPROVEMENT_BACKLOG.md). En el código está
    apagada por defecto; su estado en producción lo lleva [sli-slo.md](../sli-slo.md) § 8. Sin ella
-   la búsqueda es solo por texto.
+   la búsqueda es solo por texto. Encendida para todos, cada domingo
+   `.github/workflows/busqueda-semantica.yml` compara las dos y la apaga si empeora la lista;
+   abierta solo para algunos, no la toca.
 4. Comprobar en los logs `semantic_search.ok` con `semantica=servida` y `source=rrf` en alguna
    búsqueda. `semantica=sin_motor` significa que el modelo no está en la imagen (paso 2);
    `sin_aporte` en todas, que no hay fragmentos embebidos o pgvector no responde. Vigilar
@@ -564,6 +566,9 @@ python scripts/descargar_modelo_embeddings.py --destino /tmp/emb \
     --revision <commit> --sha256-modelo <hex> --sha256-tokenizador <hex> --sha256-config <hex>
 EMBEDDINGS_ONNX_DIR=/tmp/emb pytest tests/test_embeddings_onnx_paridad.py -rs
 ```
+
+Los cuatro valores van también en `.github/workflows/busqueda-semantica.yml`, que mide el modelo
+que se sirve; un test falla si no son los de la tabla.
 
 El test exige coseno ≥ 0,999 frase a frase; si se salta, dice por qué, y un salto no es un verde.
 

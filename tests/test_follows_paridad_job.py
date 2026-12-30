@@ -11,7 +11,8 @@ Lo que se fija aquí es lo que hace ese paso y, sobre todo, **lo que no hace**:
 
 1. Mide y deja el número en `ops_events`, donde se consulta como serie.
 2. Cuando falta una fila lo dice como aviso —no como error— y **el valor del
-   evento es `faltan`**, que es el único que bloquea la migración.
+   evento son las filas que bloquean** la migración: las que faltan y los
+   descartes que sobran.
 3. **No repara nada.** Ni reescribe `follows`, ni mueve una lectura, ni borra.
    Si algún día lo hiciera, sería un backfill disfrazado de medición, y el
    número dejaría de significar lo que ADR-031 le pide que signifique.
@@ -115,6 +116,38 @@ def test_una_fila_sin_reflejar_sale_en_el_evento_y_no_se_repara(
 
     # La mitad que importa: la fila sigue faltando.
     assert _follows() == antes
+
+
+def test_un_favorito_en_otra_organizacion_cuenta_como_diferencia(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
+    """La lectura filtra por organización y visibilidad: ahí desaparecería igual."""
+    db_mod, _ = tmp_db
+    from db.repositories.watchlist import WatchlistRepository
+
+    user_id, org_id, _ = _usuario(db_mod, "job-ambito@example.test")
+    _licitacion(db_mod, "LIC-JOB-AMBITO")
+    WatchlistRepository().add_item(user_id, "LIC-JOB-AMBITO", org_id, "private")
+    assert ejecutar().ok
+    with db_mod.connect() as c:
+        c.execute("UPDATE follows SET visibility = 'organization'")
+    assert ejecutar().diferencias == 1
+
+
+def test_un_descarte_de_mas_bloquea_y_un_favorito_de_mas_no(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
+    """El descarte de más escondería una licitación que el usuario ya restauró."""
+    db_mod, _ = tmp_db
+    user_id, org_id, user_key = _usuario(db_mod, "job-sobra@example.test")
+    for kind, esperado in (("seguir", 0), ("descartar", 1)):
+        with db_mod.connect() as c:
+            c.execute(
+                "INSERT INTO follows (organization_id, user_id, user_key, target_type, "
+                " target_id, kind) VALUES (%s, %s, %s, 'licitacion', 'LIC-JOB-SOBRA', %s)",
+                (org_id, user_id, user_key, kind),
+            )
+        assert ejecutar().diferencias == esperado
 
 
 def test_el_detalle_no_lleva_identificadores_de_personas(tmp_db: tuple[ModuleType, Path]) -> None:

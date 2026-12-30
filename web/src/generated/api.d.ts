@@ -2543,6 +2543,9 @@ export interface paths {
          * Seguir algo
          * @description Idempotente: seguir dos veces lo mismo devuelve la misma fila.
          *
+         *     Con otra organización o visibilidad la mueve, y ``visibility`` es ``private`` si
+         *     no se manda: repetirlo sin ella deja de compartir lo que era del equipo.
+         *
          *     No lleva `X-Idempotency-Key` como `/watchlist/items` y no es un olvido: el
          *     `ON CONFLICT` de `follows` ya hace que repetir la llamada sea inofensivo, y
          *     una clave de idempotencia sobre una operación que ya lo es sólo añade una

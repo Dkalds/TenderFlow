@@ -174,7 +174,7 @@ def build_licitaciones_where(
     con ``NUCLEO_TIPADO_LECTURA`` encendido—. Es **opt-in por consulta** y no
     global a propósito: el runbook (``docs/runbooks/nucleo-tipado-ventana.md``,
     paso 6) pasa las lecturas consulta a consulta, y este constructor lo usan
-    decenas de agregados que no son de las cinco calientes. Con el flag
+    decenas de agregados que no son de las cuatro calientes. Con el flag
     apagado el texto emitido es el mismo con y sin ``nucleo``.
 
     ``presentacion=True`` (ADR-026 D23, 2026-10-17) añade la exclusión de

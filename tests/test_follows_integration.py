@@ -327,6 +327,104 @@ def test_la_paridad_detecta_una_fila_sin_reflejar(tmp_db: tuple[ModuleType, Path
     assert favoritos.ejemplos_faltan == [f"{user_key}→LIC-HUECO"]
 
 
+def test_seguir_y_dejar_de_seguir_por_follows_llega_al_origen(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
+    """Si no, lo que ve el usuario dependería de cuál de las dos tablas se lea."""
+    db_mod, _ = tmp_db
+    from db.repositories import follows as repo
+    from db.repositories.organizations import OrganizationRepository
+    from db.repositories.watchlist import WatchlistRepository
+    from scripts.check_follows_paridad import medir
+
+    user_id, org_id, _ = _usuario(db_mod, "origen@example.test")
+    otra = int(OrganizationRepository().create_organization("Otra", user_id)["id"])
+    _licitacion(db_mod, "LIC-ORIGEN")
+    favoritos = WatchlistRepository()
+    favoritos.add_item(user_id, "LIC-ORIGEN", org_id, "private")
+
+    repo.registrar(
+        user_id=user_id,
+        organization_id=otra,
+        target_type="licitacion",
+        target_id="LIC-ORIGEN",
+        visibility="organization",
+    )
+    (movido,) = favoritos.list_items(user_id, otra)
+    assert movido["visibility"] == "organization"
+    assert favoritos.list_items(user_id, org_id) == []
+    assert all(d.faltan == d.sobran == 0 for d in medir())
+
+    assert repo.olvidar(user_id=user_id, target_type="licitacion", target_id="LIC-ORIGEN")
+    assert favoritos.list_items(user_id, otra) == []
+
+
+def test_reclamar_un_favorito_antiguo_reclama_tambien_su_copia(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
+    """Los de antes de las organizaciones no la llevan, y la paridad los vería distintos siempre."""
+    db_mod, _ = tmp_db
+    from db.repositories import follows as repo
+    from db.repositories.organizations import OrganizationRepository
+    from db.repositories.watchlist import WatchlistRepository
+    from scripts.check_follows_paridad import medir
+
+    user_id, org_id, _ = _usuario(db_mod, "antiguo@example.test")
+    _licitacion(db_mod, "LIC-ANTIGUA")
+    WatchlistRepository().add_item(user_id, "LIC-ANTIGUA", org_id, "private")
+    with db_mod.connect() as c:
+        c.execute("UPDATE watchlist_items SET organization_id = NULL")
+        c.execute("UPDATE follows SET organization_id = NULL")
+
+    OrganizationRepository().claim_legacy_rows(user_id)
+
+    assert [f["organization_id"] for f in repo.listar_con_total(user_id=user_id)[0]] == [org_id]
+    assert all(d.faltan == d.sobran == 0 for d in medir())
+
+
+def test_dejar_de_seguir_lo_que_solo_estaba_en_el_origen_cuenta(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
+    """Si no, la ruta borraba el favorito y contestaba «No seguías eso»."""
+    db_mod, _ = tmp_db
+    from db.repositories import follows as repo
+    from db.repositories.watchlist import WatchlistRepository
+
+    user_id, org_id, _ = _usuario(db_mod, "solo-origen@example.test")
+    _licitacion(db_mod, "LIC-SOLO")
+    WatchlistRepository().add_item(user_id, "LIC-SOLO", org_id, "private")
+    with db_mod.connect() as c:
+        c.execute("DELETE FROM follows")
+
+    assert repo.olvidar(user_id=user_id, target_type="licitacion", target_id="LIC-SOLO")
+    assert WatchlistRepository().list_items(user_id, org_id) == []
+
+
+def test_quitarlo_desde_otra_organizacion_no_lo_borra(tmp_db: tuple[ModuleType, Path]) -> None:
+    db_mod, _ = tmp_db
+    from db.repositories.organizations import OrganizationRepository
+    from db.repositories.watchlist import WatchlistRepository
+    from db.watchlist_empresas import WatchlistEmpresaEntry, add_entry, remove_entry
+    from scripts.check_follows_paridad import medir
+
+    user_id, org_id, _ = _usuario(db_mod, "otra-org@example.test")
+    otra = int(OrganizationRepository().create_organization("Otra", user_id)["id"])
+    _licitacion(db_mod, "LIC-OTRA")
+    with db_mod.connect() as c:
+        empresa_id = int(
+            c.execute(
+                "INSERT INTO empresas (nombre_canonico) VALUES ('Empresa') RETURNING empresa_id"
+            ).fetchone()[0]
+        )
+    favoritos = WatchlistRepository()
+    favoritos.add_item(user_id, "LIC-OTRA", org_id, "private")
+    add_entry(WatchlistEmpresaEntry(user_id, empresa_id, org_id))
+
+    assert favoritos.remove_item(user_id, "LIC-OTRA", otra) is False
+    assert remove_entry(user_id, empresa_id, otra) is False
+    assert all(d.faltan == d.sobran == 0 for d in medir())
+
+
 # ── 6. Caducidad ────────────────────────────────────────────────────────────
 
 

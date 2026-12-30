@@ -737,6 +737,13 @@ def _run_follows_paridad() -> str:
     return _run_periodic("follows_paridad", _SEGUNDOS_DIA, run_follows_paridad)
 
 
+def _run_cambios_solos() -> str:
+    """Mide los cambios de lectura y los enciende o apaga, una vez al día."""
+    from scheduler.jobs.cambios_solos import run as run_cambios_solos
+
+    return _run_periodic("cambios_solos", _SEGUNDOS_DIA, run_cambios_solos)
+
+
 def _run_llm_models_canary() -> str:
     """Canary del catálogo NIM (una vez al día): avisa ANTES del próximo EOL.
 

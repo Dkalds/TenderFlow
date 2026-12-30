@@ -626,6 +626,9 @@ def test_remove_item_y_remove_entry_exigen_ser_dueno() -> None:
     class _Cur:
         rowcount = 0
 
+        def fetchone(self) -> None:
+            return None
+
     class _Conn:
         def execute(self, sql: str, _params: object = ()) -> _Cur:
             sqls.append(sql)
@@ -643,6 +646,6 @@ def test_remove_item_y_remove_entry_exigen_ser_dueno() -> None:
         wl_mod.WatchlistRepository().remove_item(7, "EXP-1", 5)
         we_mod.remove_entry(7, 12, 5)
 
-    assert len(sqls) == 2
+    assert sum(s.startswith("DELETE") for s in sqls) == 2
     for sentencia in sqls:
         assert "visibility = 'organization'" not in sentencia

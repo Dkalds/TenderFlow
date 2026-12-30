@@ -586,18 +586,18 @@
     },
     "FECHAS_TS_LECTURA": {
       "alias": "None",
-      "default": "False",
+      "default": "None",
       "default_factory": "None",
       "metadata": "[]",
-      "tipo": "<class 'bool'>",
+      "tipo": "bool | None",
       "validation_alias": "None"
     },
     "FOLLOWS_LECTURA": {
       "alias": "None",
-      "default": "False",
+      "default": "None",
       "default_factory": "None",
       "metadata": "[]",
-      "tipo": "<class 'bool'>",
+      "tipo": "bool | None",
       "validation_alias": "None"
     },
     "FORWARDED_ALLOW_IPS": {
@@ -1146,10 +1146,10 @@
     },
     "NUCLEO_TIPADO_LECTURA": {
       "alias": "None",
-      "default": "False",
+      "default": "None",
       "default_factory": "None",
       "metadata": "[]",
-      "tipo": "<class 'bool'>",
+      "tipo": "bool | None",
       "validation_alias": "None"
     },
     "OAUTH_ADMIN_EMAILS": {

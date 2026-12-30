@@ -64,7 +64,8 @@ borrado de tres tablas con datos de usuario.
    falten o sobren en los tres pares de `PARES_DE_ORIGEN`, en dos pasadas
    separadas al menos una semana (el job `scheduler/jobs/follows_paridad.py`
    lo mide a diario).
-2. `FOLLOWS_LECTURA=true` en producción **al menos 30 días** sin incidencias
+2. La flag `follows_lectura`, que se enciende sola tras 14 días de paridad a cero
+   (antes, `FOLLOWS_LECTURA=true`), en producción **al menos 30 días** sin incidencias
    de «me ha desaparecido un favorito / una empresa / un descarte».
 3. `follows` tiene donde guardar lo que hoy sólo vive en las tablas de origen.
    Hoy **no**: falta una migración (fuera del alcance de este RFC) que añada
