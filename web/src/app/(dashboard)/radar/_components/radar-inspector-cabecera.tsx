@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { TriangleAlert, X } from "lucide-react";
 import { ChipBanda, esBandaConocida } from "@/components/console/panel";
+import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
@@ -58,9 +58,10 @@ export function InspectorCabecera({ tender, onClose }: { tender: RadarTender; on
         )}
       </div>
       <h2 className="font-display text-tf-lede mb-2 font-semibold text-pretty">
-        <Link href={`/detalle?lic=${encodeURIComponent(tender.id_externo)}`} className="hover:underline">
+        {/* En el Sheet, la ficha se abre en su lugar y no encima. */}
+        <EnlaceFicha idExterno={tender.id_externo} onClick={onClose} className="hover:underline">
           {tender.titulo}
-        </Link>
+        </EnlaceFicha>
       </h2>
       {tender.risk_flags?.length ? (
         <ul className="flex flex-wrap gap-1.5">
