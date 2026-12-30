@@ -621,6 +621,7 @@ class SessionStartContextoTests(unittest.TestCase):
         self.comandos: list[list[str]] = []
         self.codigo_fetch: int | None = 0  # None: el fetch se cuelga
         self.hay_remoto = True
+        self.recortado = False
         self.hay_gh = True
         # Respuestas de `gh api` por sufijo de ruta (sin la query).
         self.api: dict[str, object] = {}
@@ -649,6 +650,8 @@ class SessionStartContextoTests(unittest.TestCase):
             salida = next((json.dumps(v) for k, v in self.api.items() if ruta.endswith(k)), "")
         elif "for-each-ref" in cmd:
             salida = self.ramas
+        elif "--is-shallow-repository" in cmd:
+            salida = "true" if self.recortado else "false"
         elif "--abbrev-ref" in cmd:
             salida = "mi-rama"
         else:
@@ -762,6 +765,28 @@ class SessionStartContextoTests(unittest.TestCase):
 
         self.assertIn(["git", "fetch", "--quiet", "origin", "master"], self.comandos)
         self.assertNotIn("origin/master", contexto)
+
+    def test_un_clon_recortado_se_completa(self) -> None:
+        # Con 50 commits de historial, `git log -- fichero` decía que nadie lo había tocado.
+        self.recortado = True
+
+        self._contexto()
+
+        completo = ["git", "fetch", "--quiet", "--unshallow", "origin", "master"]
+        self.assertIn(completo, self.comandos)
+
+    def test_dice_las_issues_de_workflows_en_rojo(self) -> None:
+        self.api = {
+            "/issues": [
+                {"title": "En rojo: Smoke", "created_at": "2026-12-20T01:00:00Z", "html_url": "u"}
+            ]
+        }
+
+        contexto = self._contexto()
+
+        self.assertIn("En rojo: Smoke (desde 2026-12-20): u", contexto)
+        pedidas = [c[2] for c in self.comandos if c[:2] == ["gh", "api"] and "/issues?" in c[2]]
+        self.assertTrue(all("labels=fallo-automatico" in p for p in pedidas))
 
     def test_si_no_puede_traer_origin_master_lo_dice(self) -> None:
         for codigo in (128, None):

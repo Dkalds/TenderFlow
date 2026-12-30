@@ -343,6 +343,25 @@ class WatchlistRepository:
             )
         return perdidas
 
+    def exportar_digests(self, user_id: int, limit: int) -> list[dict[str, object]]:
+        """Avisos por correo encolados o enviados al usuario (RGPD Art. 15/20)."""
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT recipient_email, licitacion_id, frequency, matched_at, sent "
+                f"FROM pending_digests WHERE {_IDENT} ORDER BY id DESC LIMIT %s",
+                (user_id, user_id, limit),
+            )
+            return rows_to_dicts(cur)
+
+    def borrar_digests(self, user_id: int) -> None:
+        """Borra los avisos por correo del usuario, también los ya enviados (RGPD Art. 17).
+
+        Llevan su dirección en ``recipient_email``; los que estaban sin enviar
+        saldrían hacia una cuenta que ya no existe.
+        """
+        with connect() as c:
+            c.execute(f"DELETE FROM pending_digests WHERE {_IDENT}", (user_id, user_id))
+
     def export_cpv(self, user_id: int) -> list[dict[str, object]]:
         """Exporta entradas de watchlist CPV del usuario (GDPR Art. 15/20).
 

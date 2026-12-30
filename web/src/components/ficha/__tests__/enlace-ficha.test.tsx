@@ -36,6 +36,15 @@ describe("EnlaceFicha", () => {
     expect(params.get("ambito")).toBe("madrid");
   });
 
+  it("con la ficha ya abierta no añade otra entrada al historial", () => {
+    const { enlace } = pulsar();
+    const entradas = window.history.length;
+
+    fireEvent.click(enlace);
+
+    expect(window.history.length).toBe(entradas);
+  });
+
   it("con Ctrl o ⌘ deja al navegador abrir la ficha de siempre", () => {
     expect(pulsar({ ctrlKey: true }).siguio).toBe(true);
     cleanup();

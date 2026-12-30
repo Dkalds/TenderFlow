@@ -20,6 +20,7 @@ paths:
   (`tests/test_escenario_*.py` o `web/e2e/`) que cita su caso de
   [casos-de-uso.md](../../docs/casos-de-uso.md) por identificador;
   `make casos-uso` regenera la tabla.
-- Borrar un test o relajar un marker requiere el OK del usuario (AGENTS.md §6).
+- Un test se borra solo con el código que probaba (AGENTS.md §6); relajar un
+  marker para que pase, nunca.
 
 Prioridad de markers y fixtures: [testing.md](../../docs/testing.md).

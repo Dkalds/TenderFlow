@@ -196,7 +196,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ARTEFACTOS: ${{ steps.train.outputs.artefactos }}
           # Mismo literal que `shared.release_assets.ML_MODELS_RELEASE_TAG`, la
-          # primera Release en la que busca shared/model_artifacts.py. Lo fija
+          # primera Release en la que busca services/ml/model_artifacts.py. Lo fija
           # tests/test_unit_train_model_workflow.py: si divergen, se publica
           # donde nadie busca primero.
           TAG: ml-models
@@ -314,7 +314,7 @@ jobs:
   # `scrape-daily.yml`), que corre con `permissions: contents: read`. Entrenaba
   # en el runner, registraba `path` + `sha256` en `model_versions`… y el `.pkl`
   # moría con el runner efímero. Ninguna Release lo publicaba —`train-model.yml`
-  # solo sube `sap_classifier`— así que `shared/model_artifacts.py` no podía
+  # solo sube `sap_classifier`— así que `services/ml/model_artifacts.py` no podía
   # resolver el artefacto de ninguna versión activa y `ml-scoring.yml` servía el
   # baseline histórico indefinidamente, en verde. Publicar exige
   # `contents: write`, y ese permiso no debe estar en el job de ingesta.
@@ -411,7 +411,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ARTEFACTOS: ${{ steps.retrain.outputs.artefactos }}
           # Mismo literal que `shared.release_assets.ML_MODELS_RELEASE_TAG`, la
-          # primera Release en la que busca shared/model_artifacts.py. Lo fija
+          # primera Release en la que busca services/ml/model_artifacts.py. Lo fija
           # tests/test_unit_train_predictivos_workflow.py: si divergen, se
           # publica donde nadie busca.
           TAG: ml-models

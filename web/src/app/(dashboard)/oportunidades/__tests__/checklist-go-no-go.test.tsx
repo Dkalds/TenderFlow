@@ -182,8 +182,23 @@ function respuesta(url: string, datos: GoNoGoChecklist) {
   return Promise.resolve({});
 }
 
-function renderChecklist(datos: GoNoGoChecklist = checklist()) {
-  fetchWithAuth.mockImplementation((url: string) => respuesta(url, datos));
+const SIN_FICHA = {
+  ficha_estado: null,
+  extraction_version: null,
+  ficha_actualizada: null,
+  familias: [],
+  total_requisitos: 0,
+  cumple: 0,
+  no_cumple: 0,
+  desconocido: 0,
+  requisitos_extraidos: 0,
+  desconocido_extraidos: 0,
+};
+
+function renderChecklist(datos: GoNoGoChecklist = checklist(), leyendo = false) {
+  fetchWithAuth.mockImplementation((url: string) =>
+    url.endsWith("/ficha-pliego/estado") ? Promise.resolve({ running: leyendo }) : respuesta(url, datos),
+  );
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -259,24 +274,19 @@ describe("checklist go/no-go en la pestaña Decisión", () => {
   });
 
   it("sin ficha del pliego no hay veredicto: lo dice y no inventa familias", async () => {
-    renderChecklist(
-      checklist({
-        ficha_estado: null,
-        extraction_version: null,
-        ficha_actualizada: null,
-        familias: [],
-        total_requisitos: 0,
-        cumple: 0,
-        no_cumple: 0,
-        desconocido: 0,
-        requisitos_extraidos: 0,
-        desconocido_extraidos: 0,
-      }),
-    );
+    renderChecklist(checklist(SIN_FICHA));
 
     expect(await screen.findByText(/Todavía no hay ficha del pliego extraída/)).toBeInTheDocument();
     expect(screen.queryByText("Certificaciones")).not.toBeInTheDocument();
     expect(screen.getByText(/sin versión de ficha declarada/)).toBeInTheDocument();
+  });
+
+  it("mientras se lee el pliego lo dice, en vez de pedir que se lance", async () => {
+    // Abrir la oportunidad ya encola la lectura: el aviso mandaba lanzarla otra vez.
+    renderChecklist(checklist(SIN_FICHA), true);
+
+    expect(await screen.findByText("Extrayendo la ficha del pliego…")).toBeInTheDocument();
+    expect(screen.queryByText(/La extracción se lanza desde/)).not.toBeInTheDocument();
   });
 
   it("no decide: lo dice en su pie y remite a la decisión, que va debajo", async () => {

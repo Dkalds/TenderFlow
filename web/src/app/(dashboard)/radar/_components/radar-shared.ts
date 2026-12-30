@@ -40,7 +40,7 @@
  *
  * **Entre `lg` y `xl` hay un cuarto botón**: «Ver ficha», porque ahí el
  * inspector es un `Sheet` y no hay otro disparador (`conFicha`, que sale de
- * `useModoInspector()`: `Sheet` desde 768 y anclado desde 1280; entre 768 y
+ * `useModoInspector()`: `Sheet` desde 768 y anclado desde 1280; por debajo de
  * 1024 el botón va en la ficha, no en la tabla). Son 3 × 26 +
  * «Abrir» + 3 huecos de 6 ≈ 143 px: en 116 los botones no encogen (son
  * `flex-none`), así que la fila desbordaba por la izquierda —`justify-end`—
@@ -56,9 +56,16 @@
  * secundaria del título, como en la ficha, y el inspector la repite para la
  * fila activa. Órgano cede además 20 px (ya trunca): el título es lo que se
  * lee en el Radar. A 1280 le quedan ~150 px y a 1366, ~235.
+ *
+ * **Con la ficha del expediente abierta al lado** (más ancha que el inspector) la
+ * lista baja de 46rem y cede Órgano (`OCULTO_SI_ESTRECHA`): a 1280 el título
+ * medía 81 px. Lo mide el contenedor `radar` de `radar-view.tsx`.
  */
 export const RADAR_GRID =
-  "lg:grid-cols-[52px_1fr_138px_132px_100px_96px_148px] xl:grid-cols-[52px_1fr_150px_100px_96px_116px] lg:gap-3 lg:px-3.5";
+  "lg:grid-cols-[52px_1fr_138px_132px_100px_96px_148px] xl:grid-cols-[52px_1fr_150px_100px_96px_116px] xl:@max-[46rem]/radar:grid-cols-[52px_1fr_100px_96px_116px] lg:gap-3 lg:px-3.5";
+
+/** La celda de Órgano y su rótulo, cuando la ficha estrecha la lista. */
+export const OCULTO_SI_ESTRECHA = "xl:@max-[46rem]/radar:hidden";
 
 /** Banda de scoring que devuelve el backend (`Caliente|Atractiva|Tibia|Descarte`). */
 const TEXTO_BANDA: Record<string, string> = {

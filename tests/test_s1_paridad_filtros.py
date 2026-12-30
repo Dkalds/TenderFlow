@@ -126,11 +126,11 @@ def test_q_sin_parametros_ligados_en_el_translate() -> None:
 
 
 def test_q_sin_alias_es_la_expresion_del_indice_propuesto() -> None:
-    """Sin alias, el agregado emite el texto que congelaría la migración del índice.
+    """Sin alias, el agregado emite el texto que congela la migración del índice.
 
-    ``docs/plans/2026-09-indices-busqueda-propuestos.md`` propone un GIN trigram
-    por columna sobre esta misma cadena. Si ``fold_expr`` cambia de texto, la
-    migración tendrá que reescribir los índices en el mismo cambio.
+    ``v143`` creó un GIN trigram por columna sobre esta misma cadena. Si
+    ``fold_expr`` cambia de texto, una migración tiene que reescribir los índices
+    en el mismo cambio.
     """
     where, _ = build_licitaciones_where(LicitacionesFilters(q="x"))
     assert [m.group(0) for m in _PLEGADO_RE.finditer(where)] == [

@@ -48,6 +48,7 @@ _SOLO_SI: dict[str, str] = {
     "diario_reparaciones": (
         f"(op <> 'D' OR deshecho_at IS NOT NULL OR tabla IN {TABLAS_PERSONALES!r})"
     ),
+    "pending_digests": "sent = 1",
 }
 
 

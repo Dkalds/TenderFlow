@@ -13,6 +13,7 @@ vi.mock("@/components/competitors/socios-ute", () => ({
 }));
 
 import { FichaCumplo } from "@/components/ficha/ficha-cumplo";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 const LICITACION = { id_externo: "PA-S 2026/1", cpv: "72267000", ccaa: "Andalucía" } as LicitacionDetail;
 
@@ -68,7 +69,9 @@ function montar() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <FichaCumplo licitacion={LICITACION} />
+      <TooltipProvider>
+        <FichaCumplo licitacion={LICITACION} />
+      </TooltipProvider>
     </QueryClientProvider>,
   );
 }
@@ -168,5 +171,8 @@ describe("FichaCumplo", () => {
     montar();
 
     expect(await screen.findByText("Todavía no hay requisitos con los que comparar")).toBeInTheDocument();
+    // El pliego se lee desde aquí, sin crear la oportunidad.
+    expect(await screen.findByRole("button", { name: "Extraer pliego" })).toBeEnabled();
+    expect(screen.queryByText(/Abrir la oportunidad/)).toBeNull();
   });
 });

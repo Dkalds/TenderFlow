@@ -572,8 +572,10 @@ _PAQUETES_PRODUCCION = (
     "shared",
 )
 
-#: Los dos únicos sitios donde el literal puede aparecer.
+#: Los únicos sitios donde el literal puede aparecer.
 #:
+#: - ``shared/dates.py`` y ``shared/numeric.py`` definen cómo se lee una fecha y
+#:   cómo se escribe una cifra.
 #: - ``db/sql_fragments.py`` es la definición canónica: alguien tiene que
 #:   escribirla.
 #: - ``db/alembic/versions/`` congela el SQL que ya corrió contra producción.
@@ -583,6 +585,8 @@ _PAQUETES_PRODUCCION = (
 _EXENTOS = (
     "db/sql_fragments.py",
     "db/alembic/versions/",
+    "shared/dates.py",
+    "shared/numeric.py",
 )
 
 #: Qué se persigue y por qué. El primero admite cualquier alias (``l.``,
@@ -613,6 +617,16 @@ _LITERALES_PROHIBIDOS: dict[str, tuple[str, str]] = {
         "ml_tecnologias/ml_tech_principal/ml_proba_max); `tecnologia` solo la "
         "escribe el upsert de ingesta",
     ),
+    # Cada copia aceptaba formatos distintos: el mismo contrato entraba en una
+    # pantalla y desaparecía de otra.
+    "fecha": (
+        r"\bdate\.fromisoformat\([^\n]*\[:10\]\)",
+        "shared.dates.a_fecha(valor), que devuelve None si no se entiende",
+    ),
+    "cifra": (
+        r":,\.(?:\d|\{\w+\})f\}",
+        "shared.numeric.formatear_euros(valor) o formatear_numero(valor)",
+    ),
 }
 
 #: Dónde vive la definición canónica de cada categoría, para el meta-test.
@@ -621,6 +635,8 @@ _LITERALES_PROHIBIDOS: dict[str, tuple[str, str]] = {
 #: revisión (exenta del escaneo como todo ``db/alembic/versions/``).
 _CANONICO_POR_CATEGORIA: dict[str, str] = {
     "tecnologia": "db/alembic/versions/v136_tecnologia_verdad_unica.py",
+    "fecha": "shared/dates.py",
+    "cifra": "shared/numeric.py",
 }
 
 

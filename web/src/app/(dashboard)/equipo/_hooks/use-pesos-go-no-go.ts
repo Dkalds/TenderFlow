@@ -5,7 +5,7 @@
  *
  * `GET/PUT /organizations/go-no-go/weights`. Los criterios, sus etiquetas, el
  * umbral y qué criterio va invertido los manda el backend
- * (`services/go_no_go_template.py`): aquí no se enumera ninguno, así que un
+ * (`shared/go_no_go_template.py`): aquí no se enumera ninguno, así que un
  * criterio nuevo aparece solo.
  *
  * Guardar escribe en el rastro de auditoría de la organización

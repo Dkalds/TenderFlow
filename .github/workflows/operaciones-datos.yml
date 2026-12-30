@@ -312,8 +312,7 @@ jobs:
   # ── purga-pscp ─────────────────────────────────────────────
   # Antes: purga-pscp.yml («Purga de PSCP sin tecnología (manual)»).
   #
-  # Ejecuta `scripts/purgar_pscp_sin_tecnologia.py` contra la BD de producción
-  # (RFC docs/rfc/2026-09-26-rfc-purga-pscp-sin-tecnologia.md).
+  # Ejecuta `scripts/purgar_pscp_sin_tecnologia.py` contra la BD de producción.
   #
   # **Sin `schedule` a propósito**: es una operación de una vez. Por defecto es un
   # dry-run —mide, enseña ejemplos y no escribe nada—; el balance queda en el

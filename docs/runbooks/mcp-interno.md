@@ -421,7 +421,7 @@ modelo.
 1. Sacar un access token (vale una hora) con el MCP Inspector, como en la lista de
    arriba, con un admin: aparece en el panel de autenticación.
 2. Ejecutar el script de evaluación del skill `mcp-builder` (no está en el
-   repo: `scripts/evaluation.py` dentro de la carpeta del skill), con
+   repo: `evaluation.py`, en `scripts/` dentro de la carpeta del skill), con
    `pip install anthropic mcp` y `ANTHROPIC_API_KEY`, desde la raíz del repo:
 
    ```bash
