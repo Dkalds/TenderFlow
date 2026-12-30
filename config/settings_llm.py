@@ -26,9 +26,9 @@ class LlmSettings(BaseSettings):
     # Mantener sincronizado con llm.client.DEFAULT_MODEL (lo comprueba
     # tests/test_llm_client.py): deepseek-v4-pro y deepseek-v4-flash-0731
     # acabaron en 410 (EOL en NVIDIA el 2026-08-07 y el 2026-09-21) y
-    # nemotron-3-super en 404 (2026-10-20). El modelo entra en `signal_version`,
-    # así que cambiarlo vuelve a etiquetar el corpus desde lo más reciente, a
-    # razón de LLM_TECH_LABELING_BATCH por corrida.
+    # nemotron-3-super en 404 (2026-10-20). Solo cuenta mientras la tarea no
+    # tenga ningún modelo apto en `llm_modelos` (ADR-044), y cambiarlo no vuelve
+    # a etiquetar nada: eso lo hace cambiar la pregunta.
     LLM_TECH_LABELING_MODEL: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
     # Licitaciones clasificadas por corrida. Mismo caveat que PLIEGO_*_BATCH:
     # sin REDIS_URL en el runner, el presupuesto LLM arranca de 0 en cada

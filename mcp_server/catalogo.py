@@ -525,6 +525,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _ML,
         "Muestra de evaluación leída por dos pasadas LLM: es_ti y sap solo si coinciden.",
     ),
+    (
+        "llm_modelos",
+        _V,
+        _ML,
+        "Modelos de IA probados por tarea: aciertos, latencia y cuál se usa (titular_desde).",
+    ),
     ("model_versions", _V, _ML, "Versiones de modelos entrenados con sus métricas."),
     (
         "predicciones_baja",

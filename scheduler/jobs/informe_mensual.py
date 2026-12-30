@@ -30,11 +30,15 @@ from config import settings
 from db import cambios_solos as sql_cambios
 from db import informe_mensual as sql
 from db import registros_mantenimiento as registros
+from db.repositories import modelos_llm
+from llm.catalogo import familia_de
 from observability import alerts
 from observability.logging import configure_logging, get_logger
 from scheduler.jobs.cambios_solos import FLAGS
 from scheduler.reprocesos import protegidas
 from scheduler.rescate_turnos import EVENTO_RELANZADO, TURNOS, Turno
+from services.bateria_modelos import BATERIAS
+from services.modelos_llm import degradado
 from shared.github_actions import RunDeWorkflow, listar_runs
 from shared.numeric import formatear_numero
 from shared.outbound_http import pinned_https_request
@@ -281,6 +285,34 @@ def _cambios_solos() -> list[Metrica]:
     ]
 
 
+def _modelos_ia() -> list[Metrica]:
+    filas = modelos_llm.listar()
+    titulares = {f.tarea: f for f in filas if f.titular_desde and f.estado == "apto"}
+    notas = [
+        f"{tarea}: {f.modelo} ({f.medida or 0:.2f})"
+        + (", acierta menos que el anterior" if degradado(f) else "")
+        for tarea, f in sorted(titulares.items())
+    ]
+    familias = {
+        familia_de(f.modelo) for f in filas if f.tarea == "etiquetado" and f.estado != "descartado"
+    }
+    if len(familias) < 2:
+        notas.append("sin dos familias: no se crean etiquetas nuevas")
+    if filas:
+        notas.append(f"última prueba, el {max(f.evaluado_at for f in filas):%Y-%m-%d}")
+    return [
+        Metrica(
+            "tareas_ia_con_modelo",
+            f"Tareas de IA con un modelo que aprueba (de {len(BATERIAS)})",
+            len(titulares),
+            "",
+            f"{len(BATERIAS)}",
+            len(titulares) == len(BATERIAS),
+            "; ".join(notas),
+        )
+    ]
+
+
 def _gasto_llm(cierre: datetime) -> list[Metrica]:
     """El acumulado mensual de Redis, que caduca a los 40 días: por eso el día 2."""
     from llm.budget import BudgetGuard
@@ -398,6 +430,7 @@ def medir(ahora: datetime) -> list[Metrica]:
         ("Simulacro", lambda: _simulacro(ahora)),
         ("Reparaciones de datos", _reparaciones),
         ("Cambios que se encienden solos", _cambios_solos),
+        ("Modelos de IA", _modelos_ia),
         ("Gasto LLM", lambda: _gasto_llm(cierre)),
         ("GitHub Actions", lambda: _github(ahora)),
         ("Vercel", lambda: _vercel(cierre)),

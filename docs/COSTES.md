@@ -146,6 +146,11 @@ NVIDIA el 2026-12-20, la cota era de 56 USD y superaba los 50 de
 `pliegos.yml` y la API comparten Redis, y en modo `enforce` un lote grande puede
 dejar sin presupuesto al asistente ese mes.
 
+Desde el 2026-12-30 el modelo lo elige el examen semanal
+([ADR-044](adr/ADR-044-modelos-de-ia-que-se-relevan-solos.md)), así que el precio puede
+cambiar con él: el vigente está en `llm_modelos`. El examen también cuenta contra el
+presupuesto: se estimó en menos de 0,10 USD nocionales por modelo y semana, sin medir aún.
+
 **Decisión del propietario (2026-10-30):** se acepta que la cota de
 `tender-facts-v7` supere `LLM_BUDGET_USD_MONTHLY`, sin subir ese presupuesto ni
 bajar `PLIEGO_FACTS_BATCH`. Motivo: con NVIDIA el facturado es 0. Riesgo

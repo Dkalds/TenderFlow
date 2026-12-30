@@ -45,6 +45,7 @@ PLANO_DE_DATOS = (
     "reprocesos.yml",
     "ml-scoring.yml",
     "pliegos.yml",
+    "modelos-ia.yml",
     "mantenimiento-mensual.yml",
 )
 

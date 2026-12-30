@@ -30,6 +30,7 @@ _CARRILES = [
     ("operaciones-datos.yml", "historico_agregadas"),
     ("pliegos.yml", "pliegos"),
     ("reprocesos.yml", "reprocesos"),
+    ("modelos-ia.yml", None),
 ]
 
 
@@ -51,6 +52,7 @@ def _escribe(step: dict[str, Any]) -> bool:
             "scraper.",
             "scheduler.run_update",
             "scheduler.jobs.documentos_embeddings",
+            "scheduler.jobs.modelos_ia",
             "scheduler.reprocesos",
             "scheduler.dlq_retry",
         )
@@ -90,6 +92,7 @@ _PROGRAMADOS = [
     ("ml-scoring.yml", None),
     ("pliegos.yml", "pliegos"),
     ("reprocesos.yml", "reprocesos"),
+    ("modelos-ia.yml", None),
 ]
 _ELEGIR = "python -m scheduler.generacion_compatible"
 

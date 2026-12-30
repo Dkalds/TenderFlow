@@ -196,23 +196,29 @@ def run(
         TecnologiaPliegoRepository,
     )
     from llm.budget import LLMBudgetExceeded, get_budget_guard
-    from llm.disponibilidad import modelo_servido
     from llm.providers import LLMAuthError, LLMModelUnavailableError
     from observability.ops_events import record_event
     from observability.runtime_metrics import pliego_tech_signal_total
-    from services.llm_tech_labeling import METHOD, classify_licitacion, signal_version
+    from services.llm_tech_labeling import (
+        METHOD,
+        PREFIJO_VERSION,
+        classify_licitacion,
+        signal_version,
+    )
+    from services.modelos_llm import modelo_para
     from services.tech_signal import merge_doc_signals
 
-    # Antes de listar lo pendiente, y no a mitad de lote: ``version`` lleva el
-    # modelo y decide qué está ya etiquetado.
-    model = modelo_servido(settings.LLM_TECH_LABELING_MODEL)
+    # Una vez por lote: ``version`` guarda qué modelo respondió.
+    model = modelo_para("etiquetado", settings.LLM_TECH_LABELING_MODEL)
     version = signal_version(model)
     repo = TecnologiaPliegoRepository()
     guard = get_budget_guard()
 
     if muestra is None:
         pendientes = repo.list_metadata_pending_llm_signal(
-            signal_version=version, method=METHOD, limit=settings.LLM_TECH_LABELING_BATCH
+            prefijo_version=PREFIJO_VERSION,
+            method=METHOD,
+            limit=settings.LLM_TECH_LABELING_BATCH,
         )
     else:
         from services.ml.muestra_estratificada import repartir_cuotas
@@ -220,7 +226,7 @@ def run(
         tamanos = repo.tamanos_estratos_muestra()
         cuotas = repartir_cuotas(tamanos, muestra)
         pendientes = repo.list_muestra_pending_llm_signal(
-            cuotas=cuotas, semilla=semilla, signal_version=version, method=METHOD
+            cuotas=cuotas, semilla=semilla, prefijo_version=PREFIJO_VERSION, method=METHOD
         )
         counts["muestra"] = muestra
         counts["muestra_pendientes"] = len(pendientes)

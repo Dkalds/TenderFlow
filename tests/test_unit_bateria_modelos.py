@@ -1,0 +1,189 @@
+"""La batería que decide para qué sirve un modelo, y la lectura del pliego sin CPV."""
+
+from __future__ import annotations
+
+import itertools
+import json
+from collections.abc import Callable, Iterator
+from types import SimpleNamespace
+
+import pytest
+
+from llm.providers import LLMModelUnavailableError
+from services import bateria_modelos as bateria
+from services import lectura_pliego
+from services.bateria_modelos import BATERIAS, Caso, ModeloMudoError, evaluar
+from services.llm_tech_labeling import RespuestaVaciaError
+
+_MODELO = "qwen/qwen4-35b-a3b"
+
+
+def _casos(prueba: Callable[[str, str], int], n: int = 10) -> list[Caso]:
+    return [
+        Caso(grupo=g, posibles=1, probar=lambda m, g=g: prueba(m, g))  # type: ignore[misc]  # lambda del test
+        for _ in range(n)
+        for g in ("si", "no")
+    ]
+
+
+def _siempre() -> bool:
+    return True
+
+
+@pytest.fixture
+def reloj(monkeypatch: pytest.MonkeyPatch) -> Callable[[float], None]:
+    """Cada respuesta tarda lo que se diga."""
+
+    def _fijar(segundos: float) -> None:
+        # Dos lecturas por caso: al empezar y al terminar.
+        tics = itertools.chain.from_iterable((i * 1000, i * 1000 + segundos) for i in range(999))
+        monkeypatch.setattr(bateria.time, "monotonic", lambda: next(tics))
+
+    return _fijar
+
+
+def test_un_modelo_rapido_que_acierta_es_apto(reloj) -> None:
+    reloj(2.0)
+    e = evaluar(_MODELO, "etiquetado", _casos(lambda _m, _g: 1), seguir=_siempre)
+    assert e is not None
+    assert (e.estado, e.medida, e.casos, e.latencia_s) == ("apto", 1.0, 20, 2.0)
+
+
+def test_uno_que_acierta_despacio_solo_vale_para_lotes(reloj) -> None:
+    reloj(30.0)
+    e = evaluar(_MODELO, "etiquetado", _casos(lambda _m, _g: 1), seguir=_siempre)
+    assert e is not None and e.estado == "lento"
+
+
+def test_uno_demasiado_lento_se_descarta_sin_acabar(reloj) -> None:
+    reloj(85.0)
+    e = evaluar(_MODELO, "etiquetado", _casos(lambda _m, _g: 1), seguir=_siempre)
+    assert e is not None
+    assert (e.estado, e.casos) == ("descartado", 3)
+
+
+def test_decir_que_si_a_todo_no_aprueba(reloj) -> None:
+    """La media de una clase buena no tapa a la otra, y se corta pronto."""
+    reloj(1.0)
+    e = evaluar(_MODELO, "etiquetado", _casos(lambda _m, g: int(g == "si")), seguir=_siempre)
+    assert e is not None
+    assert e.estado == "descartado"
+    assert e.casos < 20
+
+
+def test_una_respuesta_ilegible_es_un_fallo_y_no_corta(reloj) -> None:
+    reloj(1.0)
+    llamadas = itertools.count()
+
+    def _prueba(_m: str, _g: str) -> int:
+        if next(llamadas) == 0:
+            raise ValueError("JSON ilegible")
+        return 1
+
+    e = evaluar(_MODELO, "etiquetado", _casos(_prueba), seguir=_siempre)
+    assert e is not None
+    assert (e.estado, e.medida) == ("apto", 0.95)
+
+
+def test_tres_respuestas_vacias_seguidas_son_un_modelo_mudo(reloj) -> None:
+    """Puede ser NVIDIA y no el modelo: no se le pone nota."""
+    reloj(1.0)
+
+    def _vacia(_m: str, _g: str) -> int:
+        raise RespuestaVaciaError
+
+    with pytest.raises(ModeloMudoError):
+        evaluar(_MODELO, "etiquetado", _casos(_vacia), seguir=_siempre)
+
+
+def test_un_modelo_retirado_se_descarta_al_primer_caso(reloj) -> None:
+    reloj(1.0)
+
+    def _retirado(m: str, _g: str) -> int:
+        raise LLMModelUnavailableError(model=m, status_code=404)
+
+    e = evaluar(_MODELO, "etiquetado", _casos(_retirado), seguir=_siempre)
+    assert e is not None
+    assert (e.estado, e.medida, e.casos) == ("descartado", None, 1)
+
+
+def test_sin_tiempo_no_queda_media_evaluacion(reloj) -> None:
+    reloj(1.0)
+    quedan = iter([True, True, False])
+    casos = _casos(lambda _m, _g: 1)
+    assert evaluar(_MODELO, "etiquetado", casos, seguir=lambda: next(quedan)) is None
+
+
+# ── Lectura del pliego ──────────────────────────────────────────────────────
+
+
+def _pagina(texto: str, numero: int = 1) -> dict[str, object]:
+    return {"texto": texto, "page_number": numero, "documento_id": 1}
+
+
+def test_el_texto_empieza_en_el_objeto_y_no_lleva_cpv() -> None:
+    texto = lectura_pliego.texto_del_pliego(
+        [
+            _pagina("ÍNDICE\n1. Objeto del contrato ........ 3"),  # type: ignore[list-item]  # solo lo que se lee
+            _pagina("Portada con sello", 2),  # type: ignore[list-item]
+            _pagina("1. OBJETO. Suministro de portátiles, CPV 30213100-6 y 30230000.", 3),  # type: ignore[list-item]
+        ]
+    )
+    assert texto.startswith("1. OBJETO. Suministro")
+    assert "302" not in texto
+
+
+@pytest.fixture
+def responde(monkeypatch: pytest.MonkeyPatch) -> Callable[[object], list[dict[str, object]]]:
+    llamadas: list[dict[str, object]] = []
+
+    def _fijar(respuesta: object) -> list[dict[str, object]]:
+        def _stream(**kwargs: object) -> Iterator[str]:
+            llamadas.append(kwargs)
+            yield respuesta if isinstance(respuesta, str) else json.dumps(respuesta)
+
+        monkeypatch.setattr(lectura_pliego, "stream_llm_response", _stream)
+        return llamadas
+
+    return _fijar
+
+
+_TEXTO = "1. Objeto. Suministro de ordenadores portátiles para el Ayuntamiento."
+
+
+def test_una_lectura_vale_si_su_cita_esta_en_el_pliego(responde) -> None:
+    llamadas = responde({"es_ti": True, "cita": "suministro de ordenadores portatiles"})
+    assert lectura_pliego.leer(_TEXTO, model=_MODELO) is True
+    assert llamadas[0]["fallback"] is False
+
+
+@pytest.mark.parametrize("cita", ["", "servidores en la nube"])
+def test_sin_cita_literal_la_lectura_no_dice_nada(responde, cita: str) -> None:
+    responde({"es_ti": True, "cita": cita})
+    assert lectura_pliego.leer(_TEXTO, model=_MODELO) is None
+
+
+def test_un_vacio_no_es_una_respuesta(responde) -> None:
+    responde(" ")
+    with pytest.raises(RespuestaVaciaError):
+        lectura_pliego.leer(_TEXTO, model=_MODELO)
+
+
+# ── Fichas ──────────────────────────────────────────────────────────────────
+
+
+def test_los_pesos_se_cuentan_una_vez_cada_uno() -> None:
+    criterios = [SimpleNamespace(weight_pct=p) for p in (60.0, 20.2, None, 20.0)]
+    assert bateria.pesos_encontrados([60.0, 20.0, 20.0], criterios) == 3
+    assert bateria.pesos_encontrados([50.0, 50.0], [SimpleNamespace(weight_pct=50.0)]) == 1
+
+
+def test_solo_sirve_el_pliego_que_escribe_sus_pesos() -> None:
+    """Un peso que el pliego no dice no lo puede encontrar ningún modelo."""
+    pesos = [60.0, 12.5]
+    assert bateria.escribe_los_pesos([_pagina("Precio: 60 puntos. Plazo: 12,5 puntos")], pesos)  # type: ignore[list-item]
+    assert not bateria.escribe_los_pesos([_pagina("Precio: 160 puntos. Plazo: 12,5")], pesos)  # type: ignore[list-item]
+
+
+def test_cada_tarea_tiene_su_vara() -> None:
+    assert set(BATERIAS) == {"etiquetado", "fichas"}

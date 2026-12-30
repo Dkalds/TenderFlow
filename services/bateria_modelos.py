@@ -1,0 +1,230 @@
+"""La prueba que decide para qué sirve un modelo de NVIDIA (ADR-044).
+
+Una batería por tarea, contra datos que no salieron de ninguna IA:
+
+- ``etiquetado``: leer del pliego técnico si el contrato es de informática, con el
+  CPV borrado y una cita literal. La respuesta buena la da el CPV.
+- ``fichas``: encontrar en el pliego los pesos de los criterios de adjudicación.
+  La respuesta buena es la del anuncio oficial.
+
+Todos los modelos contestan los mismos casos.
+"""
+
+from __future__ import annotations
+
+import re
+import statistics
+import time
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from functools import partial
+from typing import Final, Protocol
+
+from db.repositories import modelos_llm as repo
+from db.repositories.documentos import DocumentosRepository, PaginaConCita
+from db.repositories.modelos_llm import Estado, Evaluacion, Tarea
+from llm.providers import LLMModelUnavailableError
+from observability.logging import get_logger
+from services import lectura_pliego
+from services.llm_tech_labeling import RespuestaVaciaError
+from services.rag import fact_sheet
+
+log = get_logger(__name__)
+
+#: Respuestas seguidas sin contenido con las que se deja de preguntar.
+_MUDAS_SEGUIDAS: Final = 3
+#: Con cuántas respuestas se da por buena la velocidad de un modelo.
+_CASOS_PARA_LATENCIA: Final = 3
+_TOLERANCIA_PESO: Final = 0.5
+
+
+class ModeloMudoError(RuntimeError):
+    """El modelo no contesta. Puede ser él o NVIDIA entera, así que no se evalúa."""
+
+
+@dataclass(frozen=True)
+class Caso:
+    #: La clase del caso: el mínimo de aciertos se exige en cada una.
+    grupo: str
+    #: Cuántos aciertos vale; ``probar`` devuelve cuántos consiguió el modelo.
+    posibles: int
+    probar: Callable[[str], int]
+
+
+@dataclass(frozen=True)
+class Bateria:
+    #: Proporción de aciertos que hay que alcanzar en cada grupo.
+    minimo: float
+    #: Mediana por respuesta a partir de la cual solo vale para lotes.
+    lento_s: float
+    #: Mediana por respuesta a partir de la cual no vale.
+    descarte_s: float
+    casos: Callable[[], list[Caso]]
+
+
+def evaluar(
+    modelo: str, tarea: Tarea, casos: Sequence[Caso], *, seguir: Callable[[], bool]
+) -> Evaluacion | None:
+    """Prueba ``modelo`` y lo clasifica; ``None`` si ``seguir`` dice que no hay tiempo.
+
+    Para en cuanto el resultado no puede cambiar. Un presupuesto agotado o una
+    clave rechazada salen como excepción: no dicen nada del modelo.
+    """
+    bateria = BATERIAS[tarea]
+    posibles = {g: sum(c.posibles for c in casos if c.grupo == g) for g in {c.grupo for c in casos}}
+    fallos = dict.fromkeys(posibles, 0)
+    segundos: list[float] = []
+    probados = mudas = 0
+
+    def _resultado(estado: Estado, motivo: str | None) -> Evaluacion:
+        return Evaluacion(
+            modelo=modelo,
+            tarea=tarea,
+            estado=estado,
+            medida=round(1 - sum(fallos.values()) / probados, 4),
+            casos=len(segundos),
+            latencia_s=round(statistics.median(segundos), 1),
+            motivo=motivo,
+        )
+
+    for caso in casos:
+        if not seguir():
+            return None
+        empieza = time.monotonic()
+        try:
+            aciertos = caso.probar(modelo)
+            mudas = 0
+        except LLMModelUnavailableError as exc:
+            return Evaluacion(
+                modelo, tarea, "descartado", None, len(segundos) + 1, None, str(exc)[:300]
+            )
+        except (RespuestaVaciaError, fact_sheet.RespuestaVaciaError, TimeoutError):
+            aciertos = 0
+            mudas += 1
+        except ValueError as exc:
+            log.info("bateria_respuesta_ilegible", modelo=modelo, tarea=tarea, error=str(exc)[:200])
+            aciertos = mudas = 0
+        segundos.append(time.monotonic() - empieza)
+        probados += caso.posibles
+        fallos[caso.grupo] += caso.posibles - aciertos
+        if (
+            len(segundos) >= _CASOS_PARA_LATENCIA
+            and statistics.median(segundos) > bateria.descarte_s
+        ):
+            return _resultado("descartado", f"más de {bateria.descarte_s:.0f} s por respuesta")
+        if mudas >= _MUDAS_SEGUIDAS:
+            raise ModeloMudoError(f"{modelo}: {mudas} respuestas seguidas sin contenido")
+        if 1 - fallos[caso.grupo] / posibles[caso.grupo] < bateria.minimo:
+            return _resultado(
+                "descartado", f"no llega al {bateria.minimo:.0%} de aciertos en «{caso.grupo}»"
+            )
+    lento = statistics.median(segundos) > bateria.lento_s
+    return _resultado("lento" if lento else "apto", None)
+
+
+# ── etiquetado ──────────────────────────────────────────────────────────────
+
+_CASOS_POR_CLASE: Final = 20
+_MINIMO_POR_CLASE: Final = 12
+_TECNICO: Final = frozenset({"technical"})
+
+
+def _probar_lectura(texto: str, es_ti: bool, modelo: str) -> int:
+    return int(lectura_pliego.leer(texto, model=modelo) is es_ti)
+
+
+def _casos_etiquetado() -> list[Caso]:
+    """Las dos clases alternadas, para que un modelo parcial caiga pronto."""
+    documentos = DocumentosRepository()
+    clases: list[list[Caso]] = []
+    for es_ti in (True, False):
+        textos = [
+            lectura_pliego.texto_del_pliego(
+                documentos.list_pages_by_licitacion(id_externo, tipos=_TECNICO)
+            )
+            for id_externo in repo.casos_lectura(es_ti=es_ti, limite=_CASOS_POR_CLASE)
+        ]
+        clases.append(
+            [
+                Caso("informática" if es_ti else "ajeno", 1, partial(_probar_lectura, t, es_ti))
+                for t in textos
+                if t
+            ]
+        )
+    n = min(map(len, clases))
+    if n < _MINIMO_POR_CLASE:
+        log.error("bateria_sin_casos", tarea="etiquetado", casos=n, minimo=_MINIMO_POR_CLASE)
+        return []
+    return [caso for par in zip(*clases, strict=False) for caso in par]
+
+
+# ── fichas ──────────────────────────────────────────────────────────────────
+
+_EXPEDIENTES: Final = 12
+_MINIMO_EXPEDIENTES: Final = 6
+#: Cuántos se miran para reunirlos: en muchos el pliego no escribe el peso.
+_EXPEDIENTES_MIRADOS: Final = 60
+
+
+class _Criterio(Protocol):
+    @property
+    def weight_pct(self) -> float | None: ...
+
+
+def escribe_los_pesos(paginas: Iterable[PaginaConCita], pesos: Iterable[float]) -> bool:
+    """¿Aparece cada peso como número en el pliego? Si no, ningún modelo lo encontraría."""
+    texto = "\n".join(p["texto"] for p in paginas)
+    for peso in pesos:
+        entero, _, decimales = f"{peso:.2f}".rstrip("0").partition(".")
+        cola = rf"[.,]{decimales}0*" if decimales else r"(?:[.,]0+)?"
+        if not re.search(rf"(?<![\d.,]){entero}{cola}(?![\d]|[.,]\d)", texto):
+            return False
+    return True
+
+
+def pesos_encontrados(oficiales: Iterable[float], criterios: Iterable[_Criterio]) -> int:
+    """Cuántos pesos oficiales están entre los leídos; cada uno leído vale una vez."""
+    leidos = [c.weight_pct for c in criterios if c.weight_pct is not None]
+    encontrados = 0
+    for peso in oficiales:
+        cercano = min(leidos, key=lambda p: abs(p - peso), default=None)
+        if cercano is not None and abs(cercano - peso) <= _TOLERANCIA_PESO:
+            leidos.remove(cercano)
+            encontrados += 1
+    return encontrados
+
+
+def _probar_ficha(
+    id_externo: str, paginas: list[PaginaConCita], pesos: list[float], modelo: str
+) -> int:
+    criterios = fact_sheet.extraer_criterios(paginas, licitacion_id=id_externo, model=modelo)
+    return pesos_encontrados(pesos, criterios)
+
+
+def _casos_fichas() -> list[Caso]:
+    documentos = DocumentosRepository()
+    casos: list[Caso] = []
+    for id_externo, pesos in repo.casos_fichas(limite=_EXPEDIENTES_MIRADOS):
+        paginas = documentos.list_pages_by_licitacion(id_externo)
+        if escribe_los_pesos(paginas, pesos):
+            prueba = partial(_probar_ficha, id_externo, paginas, pesos)
+            casos.append(Caso("pesos", len(pesos), prueba))
+        if len(casos) == _EXPEDIENTES:
+            return casos
+    if len(casos) < _MINIMO_EXPEDIENTES:
+        log.error("bateria_sin_casos", tarea="fichas", casos=len(casos), minimo=_MINIMO_EXPEDIENTES)
+        return []
+    return casos
+
+
+BATERIAS: Final[dict[Tarea, Bateria]] = {
+    "etiquetado": Bateria(minimo=0.85, lento_s=10, descarte_s=80, casos=_casos_etiquetado),
+    # Leer un pliego entero lleva minutos: el modelo de hoy tardaba 4,5 en las dos
+    # llamadas de una ficha, y aquí se hace una.
+    "fichas": Bateria(minimo=0.5, lento_s=240, descarte_s=350, casos=_casos_fichas),
+}
+
+
+def casos_de(tarea: Tarea) -> list[Caso]:
+    """Los casos de ``tarea``, o ninguno si no hay bastantes para decidir."""
+    return BATERIAS[tarea].casos()
