@@ -1,4 +1,4 @@
-"""Diario de reparaciones: qué anota, qué conserva y qué deshace (``v230``)."""
+"""Diario de reparaciones: qué anota, qué conserva y qué deshace (``v232``)."""
 
 from __future__ import annotations
 

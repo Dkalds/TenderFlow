@@ -62,7 +62,7 @@ class RetencionSettings(BaseSettings):
     # Outbox de eventos (ADR-027): solo los ya despachados. El payload de un
     # evento puede nombrar a la persona que lo originó (`pursuit.assigned`).
     RETENTION_DOMAIN_EVENTS_DAYS: int = 365
-    # Diario de reparaciones (v230): el plazo para deshacer una. Guarda nombres y
+    # Diario de reparaciones (v232): el plazo para deshacer una. Guarda nombres y
     # NIF de adjudicatarios, que pueden ser personas.
     RETENTION_DIARIO_REPARACIONES_DAYS: int = 30
     # Binarios de pliegos en el almacén de objetos (ADR-029 §C), de expedientes

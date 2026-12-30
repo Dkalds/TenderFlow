@@ -21,13 +21,14 @@ no se calcula, por lo mismo.
 
 from __future__ import annotations
 
+import re
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from observability.logging import get_logger
-from shared.tender_facts import PriceFormulaFact
+from shared.tender_facts import PriceFormulaFact, WeightedCriterion
 
 log = get_logger(__name__)
 
@@ -89,6 +90,12 @@ class SimulacionPrecio(BaseModel):
     #: (art. 85 RGLCAP): el umbral se mueve con ellas y pide ``baja_media``.
     temeridad_sobre_media: bool = False
     baja_media: float | None = None
+    #: Umbral mínimo eliminatorio en criterios técnicos / juicio de valor
+    #: (art. 146.3 LCSP), si la ficha del pliego lo recoge.
+    corte_tecnico_puntos: float | None = None
+    corte_tecnico_pct: float | None = None
+    #: Lote cuya fórmula se usó, cuando la simulación se acota a un lote.
+    lote_numero: str | None = None
     #: `None` = se calculó. Con valor, `escenarios` va vacío.
     sin_calculo: MotivoSinCalculo | None = None
 
@@ -264,12 +271,52 @@ def simular(
 BAJAS_POR_DEFECTO: tuple[float, ...] = (0.05, 0.10, 0.15, 0.20, 0.25)
 
 
+def _normalizar_lote(valor: str | None) -> str | None:
+    if not valor:
+        return None
+    limpio = re.sub(r"^(?:lote|lot)\s*", "", valor.strip(), flags=re.IGNORECASE).strip()
+    return limpio.casefold() or None
+
+
+def _elegir_formulas(
+    formulas: list[PriceFormulaFact],
+    lote_numero: str | None,
+) -> list[PriceFormulaFact]:
+    """Acota las fórmulas al lote pedido cuando existen fórmulas por lote."""
+    if not formulas or not lote_numero:
+        return formulas
+    objetivo = _normalizar_lote(lote_numero)
+    if objetivo is None:
+        return formulas
+    del_lote = [f for f in formulas if _normalizar_lote(f.lot_number) == objetivo]
+    if del_lote:
+        return del_lote
+    generales = [f for f in formulas if f.lot_number is None]
+    return generales or formulas
+
+
+def _corte_tecnico(criterios: list[WeightedCriterion]) -> tuple[float | None, float | None]:
+    """``(puntos_minimos, pct_minimo)`` del corte técnico eliminatorio (art. 146.3 LCSP)."""
+    tecnicos = [c for c in criterios if c.criterion_type in ("judgement", "quality")]
+    puntos_vals: list[float] = []
+    pct_vals: list[float] = []
+    for c in tecnicos:
+        if c.minimum_threshold_points is not None:
+            puntos_vals.append(float(c.minimum_threshold_points))
+        elif c.minimum_threshold_pct is not None and c.weight_pct is not None:
+            puntos_vals.append(round(float(c.weight_pct) * float(c.minimum_threshold_pct) / 100, 2))
+        if c.minimum_threshold_pct is not None:
+            pct_vals.append(float(c.minimum_threshold_pct))
+    return (max(puntos_vals) if puntos_vals else None, max(pct_vals) if pct_vals else None)
+
+
 def simular_precio_de(
     licitacion_id: str,
     *,
     bajas: list[float] | None = None,
     baja_referencia: float | None = None,
     baja_media: float | None = None,
+    lote_numero: str | None = None,
     exigir_formula_unica: bool = False,
 ) -> SimulacionPrecio:
     """Lee la ficha del pliego y simula. Es la entrada que usa la ruta.
@@ -286,9 +333,19 @@ def simular_precio_de(
     from services.rag.fact_sheet import get_fact_sheet
 
     record = get_fact_sheet(licitacion_id)
-    formulas = list(record.facts.price_formula) if record and record.facts else []
+    todas = list(record.facts.price_formula) if record and record.facts else []
+    formulas = _elegir_formulas(todas, lote_numero)
+    corte_pts, corte_pct = _corte_tecnico(
+        list(getattr(record.facts, "award_criteria", ())) if record and record.facts else []
+    )
     if exigir_formula_unica and len(formulas) > 1:
-        return SimulacionPrecio(licitacion_id=licitacion_id, sin_calculo="formula_no_calculable")
+        return SimulacionPrecio(
+            licitacion_id=licitacion_id,
+            lote_numero=lote_numero,
+            corte_tecnico_puntos=corte_pts,
+            corte_tecnico_pct=corte_pct,
+            sin_calculo="formula_no_calculable",
+        )
 
     peso_precio: float | None = None
     de_ted = False
@@ -312,6 +369,9 @@ def simular_precio_de(
         baja_media=baja_media,
     )
     resultado.peso_de_ted = de_ted
+    resultado.lote_numero = lote_numero or (formulas[0].lot_number if formulas else None)
+    resultado.corte_tecnico_puntos = corte_pts
+    resultado.corte_tecnico_pct = corte_pct
     return resultado
 
 
@@ -333,13 +393,19 @@ class EscenarioComite(BaseModel):
 
 
 def escenario_comite(
-    lic: str, supuesto: SupuestoComite, presupuesto: float | None, coste: Decimal | None
+    lic: str,
+    supuesto: SupuestoComite,
+    presupuesto: float | None,
+    coste: Decimal | None,
+    *,
+    lote_numero: str | None = None,
 ) -> EscenarioComite:
     simulacion = simular_precio_de(
         lic,
         bajas=[supuesto.baja_pct / 100],
         baja_referencia=supuesto.rival_pct / 100,
         baja_media=supuesto.media_pct / 100 if supuesto.media_pct is not None else None,
+        lote_numero=lote_numero,
         exigir_formula_unica=True,
     )
     precio = None
@@ -348,12 +414,16 @@ def escenario_comite(
             Decimal("0.01"), rounding=ROUND_HALF_UP
         )
     hueco = simulacion.hueco_vs_referencia
+    tecnica_empatar: float | None = None
+    if hueco is not None:
+        necesaria = max(0.0, round(supuesto.tecnica_rival - hueco, 2))
+        if simulacion.corte_tecnico_puntos is not None:
+            necesaria = max(necesaria, simulacion.corte_tecnico_puntos)
+        tecnica_empatar = necesaria
     return EscenarioComite(
         supuesto=supuesto,
         precio_eur=float(precio) if precio is not None else None,
         margen_eur=float(precio - coste) if precio is not None and coste is not None else None,
         puntos=simulacion,
-        tecnica_para_empatar=max(0, round(supuesto.tecnica_rival - hueco, 2))
-        if hueco is not None
-        else None,
+        tecnica_para_empatar=tecnica_empatar,
     )

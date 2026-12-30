@@ -231,7 +231,8 @@ class TestContratoDeLasFamilias:
     def test_diecisiete_familias(self) -> None:
         from shared.tender_facts import TenderFactSheet
 
-        assert len(TenderFactSheet.model_fields) == 17
+        # 17 del plan + `subrogation` (art. 130 LCSP).
+        assert len(TenderFactSheet.model_fields) == 18
 
     def test_una_ficha_antigua_sigue_validando(self) -> None:
         """Aditivas: las familias nuevas nacen vacías, no rompen lo extraído."""

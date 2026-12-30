@@ -2,7 +2,6 @@
 /analytics/calendario/vencimientos
 /analytics/compare-periods
 /analytics/competitors
-/analytics/forecast/estacionalidad
 /analytics/forecast/retendering
 /analytics/forecast/volume
 /analytics/geography
@@ -50,7 +49,6 @@
 /etiquetas/por-objeto
 /etiquetas/quitar
 /etiquetas/{etiqueta_id}
-/eventos
 /exports/crm
 /exports/descargas/{job_id}
 /exports/download
@@ -119,6 +117,7 @@
 /pursuits/cartera/{cartera_id}/obligaciones/{clave}
 /pursuits/cartera/{cartera_id}/obligaciones/{clave}/revisiones
 /pursuits/cartera/{cartera_id}/renovacion
+/pursuits/compartido/{token}
 /pursuits/direccion
 /pursuits/direccion/carga
 /pursuits/metrics
@@ -129,6 +128,8 @@
 /pursuits/{pursuit_id}/checklist
 /pursuits/{pursuit_id}/comments
 /pursuits/{pursuit_id}/comments/{comment_id}
+/pursuits/{pursuit_id}/enlaces-compartidos
+/pursuits/{pursuit_id}/enlaces-compartidos/{link_id}
 /pursuits/{pursuit_id}/ficha.pdf
 /pursuits/{pursuit_id}/go-no-go
 /pursuits/{pursuit_id}/kit

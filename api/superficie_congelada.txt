@@ -41,7 +41,6 @@ GET /api/v1/admin/users/{user_id}
 GET /api/v1/analytics/calendario/vencimientos
 GET /api/v1/analytics/compare-periods
 GET /api/v1/analytics/competitors
-GET /api/v1/analytics/forecast/estacionalidad
 GET /api/v1/analytics/forecast/retendering
 GET /api/v1/analytics/forecast/volume
 GET /api/v1/analytics/geography
@@ -89,7 +88,6 @@ GET /api/v1/empresas/reviews
 GET /api/v1/empresas/stats
 GET /api/v1/empresas/{empresa_id}
 GET /api/v1/etiquetas
-GET /api/v1/eventos
 GET /api/v1/exports/calendario.ics
 GET /api/v1/exports/calendario/enlace
 GET /api/v1/exports/crm
@@ -297,12 +295,10 @@ PUT /api/v1/watchlist/rules/{rule_id}
 # Se regenera con: make inventario-uso ARGS="consumidores --bloque"
 # GET /api/v1/admin/users/{user_id}  (admin_users)
 # GET /api/v1/analytics/compare-periods  (analytics)
-# GET /api/v1/analytics/forecast/estacionalidad  (analytics)
 # GET /api/v1/analytics/forecast/retendering  (analytics)
 # GET /api/v1/analytics/resumen/sankey  (analytics)
 # GET /api/v1/analytics/resumen/top  (analytics)
 # DELETE /api/v1/etiquetas/{etiqueta_id}  (cuentas)
-# GET /api/v1/eventos  (eventos)
 # GET /api/v1/feedback/asistente/peores  (feedback)
 # GET /api/v1/feedback/asistente/resumen  (feedback)
 # GET /api/v1/health/live  (health)

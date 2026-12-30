@@ -31,16 +31,29 @@ from shared.events import CATALOGO
 # ── Segmento ─────────────────────────────────────────────────────────────────
 
 #: Lo que de una regla no es un criterio.
-_NO_CRITERIOS = {"id", "nombre", "frequency", "active", "organization_id", "user_id", "visibility"}
+_NO_CRITERIOS = {
+    "id",
+    "nombre",
+    "frequency",
+    "active",
+    "organization_id",
+    "user_id",
+    "visibility",
+    "webhook_id",
+}
 _UN_VALOR: dict[str, Any] = {
     "keyword": "sap",
     "cpv": "72",
+    "cpvs": ["72"],
     "ccaa": "Madrid",
+    "ccaas": ["Madrid"],
     "tecnologia": "SAP",
+    "tecnologias": ["SAP"],
     "organo": "Ayuntamiento de Ávila",
     "procedimiento": "1",
     "tipo_contrato": "2",
     "provincia": "Ávila",
+    "provincias": ["Ávila"],
     "min_importe": 1.0,
     "max_importe": 2.0,
 }
@@ -77,6 +90,23 @@ def test_una_regla_sin_nombre_se_llama_por_su_segmento():
     regla = WatchlistRule(keyword="nóminas", ccaa="Galicia", cpv="48", min_importe=50_000)
     assert Segmento.de_regla(regla).describir() == "«nóminas» · CPV 48 · Galicia · desde 50.000 €"
     assert Segmento().describir() == "tu regla"
+
+
+def test_regla_con_arrays_null_de_postgres_y_tecnologia_con_minusculas():
+    regla = WatchlistRule.model_validate(
+        {
+            "tecnologia": "Oracle",
+            "ccaas": None,
+            "provincias": None,
+            "cpvs": None,
+            "tecnologias": None,
+            "excluir_organos": None,
+            "excluir_cpvs": None,
+        }
+    )
+    assert regla.ccaas == []
+    assert regla.tecnologias_efectivas == ("Oracle",)
+    assert Segmento.de_regla(regla).tecnologias == ("Oracle",)
 
 
 # ── Textos ───────────────────────────────────────────────────────────────────

@@ -166,6 +166,15 @@ export const PAGINAS_PUBLICAS: readonly PaginaPublica[] = [
     rastreable: false,
     sitemap: null,
   },
+  {
+    // Enlace de solo lectura compartido con dirección o socios de UTE (CU-40):
+    // dinámico, con CSP estricta y bloqueado a buscadores.
+    ruta: "/compartido",
+    coincidencia: "prefijo",
+    prerenderizada: false,
+    rastreable: false,
+    sitemap: null,
+  },
 ];
 
 /**

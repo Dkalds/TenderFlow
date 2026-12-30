@@ -37,6 +37,7 @@ const EJEMPLOS: Record<string, string> = {
   "[ref]": "EXP-2026-1",
   "[codigo]": "72000000",
   "[pagina]": "2",
+  "[token]": "ejemplo-token",
 };
 
 interface PaginaEnDisco {

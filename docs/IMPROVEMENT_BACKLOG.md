@@ -297,7 +297,7 @@ _Sin ítems abiertos._
 - **Riesgo:** medio — las reglas cambian lo que se guarda: menos etiquetas por fila y algún verdadero positivo perdido (el golden de PLACSP pierde `DATOS_IA` en «Consultoría SAP BW … cuadro de mando»).
 
 ### [P2] [Rendimiento 2026-10] Lo que quedó de la revisión de rendimiento y código
-- **Estado actual (2026-12-30):** `código` — Que `services/entity_resolution.py` no recargue las cachés en cada lote. Las fichas que un NIF enmascarado o de relleno juntó (13.263 el 2026-12-30) las separa sola la pasada nocturna en cuanto `v230` esté aplicada ([empresas-dudosas.md](runbooks/empresas-dudosas.md#separar-las-fichas-mezcladas)).
+- **Estado actual (2026-12-30):** `código` — Que `services/entity_resolution.py` no recargue las cachés en cada lote. Las fichas que un NIF enmascarado o de relleno juntó (13.263 el 2026-12-30) las separa sola la pasada nocturna en cuanto `v232` esté aplicada ([empresas-dudosas.md](runbooks/empresas-dudosas.md#separar-las-fichas-mezcladas)).
 - **Área:** services/entity_resolution.py, services/deadline_reminders.py, db/repositories/
 - **Problema:** lo que la revisión del 2026-10-26 dejó abierto y sigue así:
   - **Cachés de `entity_resolution`:** recarga todos los alias y NIF cada 5.000 filas. Llevarlas entre lotes puede enlazar a una empresa que otro proceso fusionó entre medias. Se nota en los backfills, no a diario: menos de 400 búsquedas al mes en diciembre.
