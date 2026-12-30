@@ -29,6 +29,7 @@ on:
           - reencolar-documentos
           - importe-tipo-pscp
           - separar-empresas
+          - etiquetas-galicia
           - empresas
           - reproceso-lotes
           - reproceso-ted
