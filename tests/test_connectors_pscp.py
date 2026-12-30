@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 import requests
@@ -11,6 +12,7 @@ import requests
 import db.database as database
 from config import settings
 from config.keywords import TECHNOLOGY_KEYWORDS
+from db.repositories import organo_adscripcion
 from db.upsert import UpsertResult
 from scraper.connectors import base, pscp
 from scraper.connectors.base import ConnectorRunResult
@@ -24,6 +26,7 @@ from scraper.connectors.pscp import (
     _fase_to_estado,
     _field,
     _number,
+    adscripcion_de_registro,
     senal_tecnologica,
 )
 from tests.conectores_comun import REGISTRO_PSCP, UUID_PSCP, parsear_pscp, respuesta
@@ -748,3 +751,77 @@ def test_sin_ficha_pscp_se_descarta_y_se_cuenta():
 
     assert list(conector.fetch(None)) == []
     assert conector.contadores_de_descarte()["pscp_sin_identificador"] == 1
+
+
+# ── De quién depende cada organismo ──────────────────────────────────────────
+
+_GENERALITAT = "Departaments i sector públic de la Generalitat de Catalunya"
+_VISTO = "2026-12-30T00:00:00+00:00"
+
+
+@pytest.mark.parametrize(
+    ("organo", "registro", "cadena", "sector"),
+    [
+        (
+            "Institut Català de la Salut",
+            {"nom_departament_ens": "Departament de Salut", "nom_ambit": _GENERALITAT},
+            ("Departament de Salut", _GENERALITAT),
+            "sanidad",
+        ),
+        (
+            "Universitat Pompeu Fabra",
+            {"nom_ambit": "Universitats"},
+            ("Universitats",),
+            "educacion",
+        ),
+    ],
+    ids=["con_departamento", "sin_departamento"],
+)
+def test_adscripcion_pscp(organo, registro, cadena, sector):
+    fila = adscripcion_de_registro({"nom_organ": organo, **registro}, _VISTO)
+    assert fila.clave == f"pscp:{organo}"
+    assert (fila.cadena, fila.ministerio, fila.sector) == (cadena, None, sector)
+
+
+@pytest.mark.parametrize(
+    "registro",
+    [
+        {"nom_unitat": "Una unitat", "nom_ambit": "Universitats"},  # el órgano salió de otro campo
+        {"nom_organ": "Ajuntament de Reus"},  # nada que decir de él
+    ],
+)
+def test_adscripcion_pscp_sin_datos_devuelve_none(registro):
+    assert adscripcion_de_registro(registro, _VISTO) is None
+
+
+def test_ingerir_pscp_guarda_de_quien_depende_su_organismo(db):
+    conector = PscpConnector(dataset_id="test-test")
+    parsed = parsear_pscp(conector, **{":updated_at": _MARCA, "nom_ambit": _GENERALITAT})
+
+    assert parsed.adscripcion.clave == f"pscp:{parsed.licitacion.organo_contratacion}"
+    assert parsed.adscripcion.visto_en == _MARCA
+
+    base.escribir_relectura(conector, [parsed])
+    assert organo_adscripcion.claves_pendientes() == set()
+
+
+def test_leer_organismos_en_una_consulta_y_prefiere_la_fila_con_departamento():
+    ics = {"nom_organ": "ICS", "nom_ambit": _GENERALITAT}
+    sesion = Mock()
+    sesion.get.return_value = respuesta(
+        [{**ics, "nom_departament_ens": "Departament de Salut"}, ics, {"nom_ambit": _GENERALITAT}]
+    )
+
+    (fila,) = PscpConnector(
+        dataset_id="test-test", domain="d.cat", session=sesion
+    ).leer_organismos()
+
+    assert fila.cadena == ("Departament de Salut", _GENERALITAT)
+    campos = "nom_organ,nom_departament_ens,nom_ambit"
+    sesion.get.assert_called_once()
+    assert sesion.get.call_args.args == ("https://d.cat/resource/test-test.json",)
+    assert sesion.get.call_args.kwargs["params"] == {
+        "$select": campos,
+        "$group": campos,
+        "$limit": "50000",
+    }

@@ -109,6 +109,7 @@ class _PlacspParseCore:
         from scraper.codice_parser import (
             NS,
             acotar_por_organo,
+            adscripcion_de_entry,
             parse_adjudicaciones,
             parse_document_references,
             parse_entry,
@@ -179,6 +180,7 @@ class _PlacspParseCore:
                 documentos=docs,
                 lotes=lotes,
                 modificaciones=parse_modificaciones(entry_elem, lic.id_externo),
+                adscripcion=adscripcion_de_entry(entry_elem, organo.valor, esquemas=self.esquemas),
             )
 
         except Exception as exc:

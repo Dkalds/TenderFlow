@@ -51,6 +51,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
     from db.repositories.modificaciones import ModificacionContrato
+    from db.repositories.organo_adscripcion import FilaAdscripcion
     from db.upsert import Adjudicacion, DocumentoReferencia, Licitacion, Lote
     from services.dedupe import ReferenciaCruzada
 
@@ -233,6 +234,8 @@ class ParsedTender:
     # lote pendiente fusiona lotes y adjudicaciones por número de lote en vez
     # de sustituir los lotes previos del mismo expediente en el mismo run.
     acumular_lotes: bool = False
+    # v235: de quién depende el órgano, si la fuente publica su jerarquía.
+    adscripcion: FilaAdscripcion | None = None
 
 
 @runtime_checkable
@@ -374,6 +377,17 @@ def _persist_documentos(
             fallidas=len(fallos),
             total=len(docs_por_lic),
         )
+
+
+def _persistir_adscripciones(filas: Sequence[FilaAdscripcion], *, source_id: str) -> None:
+    """Escribe de quién depende cada organismo (v235). Fail-open, como los documentos."""
+    from db.repositories import organo_adscripcion as repo
+
+    try:
+        repo.guardar(filas)
+    except Exception:
+        _contar_error("adscripciones")
+        log.warning("connector_adscripciones_persist_failed", source=source_id, exc_info=True)
 
 
 def _persistir_modificaciones(
@@ -697,6 +711,7 @@ class _LoteDeIngesta:
         self.docs_por_lic: dict[str, list[DocumentoReferencia]] = {}
         self.lotes_por_lic: dict[str, list[Lote]] = {}
         self.modificaciones_por_lic: dict[str, list[ModificacionContrato]] = {}
+        self.adscripciones: list[FilaAdscripcion] = []
         # Mejor recencia (fecha_actualizacion_fuente) vista por id_externo en TODO
         # el run: persiste entre lotes para descartar reapariciones más viejas de
         # un expediente ya escrito en un flush anterior.
@@ -756,6 +771,8 @@ class _LoteDeIngesta:
             self.modificaciones_por_lic[lic_id] = parsed.modificaciones
         else:
             self.modificaciones_por_lic.pop(lic_id, None)
+        if parsed.adscripcion:
+            self.adscripciones.append(parsed.adscripcion)
 
     def _quitar_las_ya_superadas(self) -> None:
         """Saca del lote los expedientes cuya fila guardada es de una versión posterior.
@@ -816,6 +833,8 @@ class _LoteDeIngesta:
             _persist_documentos(self.docs_por_lic, source_id=source_id)
         if self.modificaciones_por_lic:
             _persistir_modificaciones(self.modificaciones_por_lic, source_id=source_id)
+        if self.adscripciones:
+            _persistir_adscripciones(self.adscripciones, source_id=source_id)
         return upsert_result, n_adj, n_failed
 
     def flush(self) -> None:
@@ -866,6 +885,7 @@ class _LoteDeIngesta:
         self.docs_por_lic.clear()
         self.lotes_por_lic.clear()
         self.modificaciones_por_lic.clear()
+        self.adscripciones.clear()
         # Avance de cursor por lote SOLO para conectores que lo declaran seguro
         # (``cursor_advances_incrementally``). Es correcto cuando ``new_cursor()``
         # refleja el progreso PARCIAL persistido (feeds procesados de más viejo a
