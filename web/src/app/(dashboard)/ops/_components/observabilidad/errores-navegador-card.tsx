@@ -13,10 +13,10 @@
  */
 
 import { Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
+import { TablaDensa } from "@/components/console/tabla-densa";
 import { Pista } from "@/components/ui/pista";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CABECERA_COLUMNA } from "@/components/ui/table";
-import { cn, formatDateTime, formatNumber } from "@/lib/utils";
+import { formatDateTime, formatNumber } from "@/lib/utils";
 import { useErroresNavegador } from "../../_hooks/use-observabilidad";
 
 const LIMITE = 20;
@@ -45,58 +45,42 @@ export function ErroresNavegadorCard() {
       ) : filas.length === 0 ? (
         <PanelEmpty size="linea" title="Ningún error registrado" />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="text-tf-body w-full min-w-[640px] text-left [&_:is(td,th):first-child]:pl-0">
-            <caption className="sr-only">Errores de JavaScript del navegador, agrupados</caption>
-            <thead className="border-divider border-y">
-              <tr>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                  Mensaje
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                  Ruta
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2 text-right")}>
-                  Veces
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                  Última vez
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filas.map((fila) => (
-                <tr key={fila.fingerprint} className="border-divider border-b last:border-0">
-                  {/* `w-full` con `max-w-0`: la columna se queda todo el ancho que
-                      sobra y el mensaje largo se recorta en vez de estirarla. */}
-                  <td className="w-full max-w-0 px-3 py-2">
-                    <Pista contenido={fila.mensaje ?? undefined}>
-                      <span className="block truncate">{fila.mensaje ?? "sin mensaje"}</span>
-                    </Pista>
-                    {/* Desde cuándo y en qué versión: es lo que dice si lo trajo
-                        el último despliegue o si ya estaba. */}
-                    <span className="tf-tnum text-tf-meta text-muted-foreground block truncate">
-                      {fila.primera_vez ? `Desde el ${formatDateTime(fila.primera_vez)}` : "Sin fecha de inicio"}
-                      {fila.build ? (
-                        <>
-                          {" · versión "}
-                          <span className="font-mono">{fila.build.slice(0, 7)}</span>
-                        </>
-                      ) : null}
-                    </span>
-                  </td>
-                  <td className="text-tf-meta text-muted-foreground px-3 py-2 font-mono whitespace-nowrap">
-                    {fila.ruta ?? "—"}
-                  </td>
-                  <td className="tf-tnum px-3 py-2 text-right font-medium">{formatNumber(fila.ocurrencias)}</td>
-                  <td className="tf-tnum text-tf-meta text-muted-foreground px-3 py-2 whitespace-nowrap">
-                    {fila.ultima_vez ? formatDateTime(fila.ultima_vez) : "—"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <TablaDensa
+          rotulo="Errores de JavaScript del navegador, agrupados"
+          columnas={["Mensaje", "Ruta", "Veces", "Última vez"]}
+          derecha={["Veces"]}
+          className="min-w-[640px] [&_:is(td,th):first-child]:pl-0"
+        >
+          {filas.map((fila) => (
+            <tr key={fila.fingerprint} className="border-divider border-b last:border-0">
+              {/* `w-full` con `max-w-0`: la columna se queda todo el ancho que
+                  sobra y el mensaje largo se recorta en vez de estirarla. */}
+              <td className="w-full max-w-0 px-3 py-2">
+                <Pista contenido={fila.mensaje ?? undefined}>
+                  <span className="block truncate">{fila.mensaje ?? "sin mensaje"}</span>
+                </Pista>
+                {/* Desde cuándo y en qué versión: es lo que dice si lo trajo
+                    el último despliegue o si ya estaba. */}
+                <span className="tf-tnum text-tf-meta text-muted-foreground block truncate">
+                  {fila.primera_vez ? `Desde el ${formatDateTime(fila.primera_vez)}` : "Sin fecha de inicio"}
+                  {fila.build ? (
+                    <>
+                      {" · versión "}
+                      <span className="font-mono">{fila.build.slice(0, 7)}</span>
+                    </>
+                  ) : null}
+                </span>
+              </td>
+              <td className="text-tf-meta text-muted-foreground px-3 py-2 font-mono whitespace-nowrap">
+                {fila.ruta ?? "—"}
+              </td>
+              <td className="tf-tnum px-3 py-2 text-right font-medium">{formatNumber(fila.ocurrencias)}</td>
+              <td className="tf-tnum text-tf-meta text-muted-foreground px-3 py-2 whitespace-nowrap">
+                {fila.ultima_vez ? formatDateTime(fila.ultima_vez) : "—"}
+              </td>
+            </tr>
+          ))}
+        </TablaDensa>
       )}
     </Panel>
   );

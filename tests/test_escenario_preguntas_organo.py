@@ -1,9 +1,4 @@
-"""Escenario de las preguntas al órgano antes de presentar la oferta (CU-48).
-
-Recorrido por la API con sesión real: el pliego y el anuncio se contradicen, el
-equipo adopta la duda, anota otra, registra el envío y guarda la respuesta. Ver
-``tests/escenarios.py`` y ``docs/casos-de-uso.md``.
-"""
+"""Escenario de las preguntas al órgano antes de presentar la oferta (CU-48)."""
 
 from __future__ import annotations
 
@@ -33,55 +28,40 @@ PLAZO = "Las ofertas se presentarán hasta el 20 de enero de 2027."
 CONSULTAS = "Se podrán formular consultas hasta el 12 de enero de 2027."
 
 
-def _publicar(licitacion_id: str, filename: str, codigo: str, *paginas: str) -> int:
+def _publicar(licitacion_id: str, filename: str, codigo: str, texto: str) -> int:
     repo = DocumentosRepository()
-    repo.upsert_meta(
-        licitacion_id,
-        [
-            DocumentoReferencia(
-                tipo="legal",
-                uri=f"https://ejemplo.test/{codigo}",
-                filename=filename,
-                source_hash=f"hash-{codigo}",
-            )
-        ],
-        origen="placsp",
+    ref = DocumentoReferencia(
+        tipo="legal",
+        uri=f"https://ejemplo.test/{codigo}",
+        filename=filename,
+        source_hash=f"hash-{codigo}",
     )
+    repo.upsert_meta(licitacion_id, [ref], origen="placsp")
     doc_id = next(
         int(d["id"])
         for d in repo.list_by_licitacion(licitacion_id)
         if str(d["filename"]) == filename
     )
-    texto = "\n".join(paginas)
     repo.mark_extracted(
         doc_id,
         texto=texto,
         sha256=hashlib.sha256(texto.encode()).hexdigest(),
-        pages=[DocumentoPagina(texto=p, ocr=False) for p in paginas],
+        pages=[DocumentoPagina(texto=texto, ocr=False)],
     )
     return doc_id
 
 
 def _hito(doc_id: int, nombre: str, texto: str, fecha: date) -> DeadlineFact:
+    cita = EvidenceRef(
+        documento_id=doc_id, page_number=1, quote=texto, start_offset=0, end_offset=len(texto)
+    )
     return DeadlineFact(
-        name=nombre,
-        description=texto,
-        confidence=0.95,
-        date_value=fecha,
-        evidence=[
-            EvidenceRef(
-                documento_id=doc_id,
-                page_number=1,
-                quote=texto,
-                start_offset=0,
-                end_offset=len(texto),
-            )
-        ],
+        name=nombre, description=texto, confidence=0.95, date_value=fecha, evidence=[cita]
     )
 
 
-def _preparar(sesion: Sesion, organization_id: int | None = None) -> tuple[str, int]:
-    """El expediente con su pliego leído, y la oportunidad abierta."""
+def _preparar(sesion: Sesion, organization_id: int | None = None) -> str:
+    """La ruta de las preguntas de una oportunidad abierta, con su pliego leído."""
     sembrar_licitacion(
         EXPEDIENTE, "Soporte de la sede", fecha_limite="2027-01-25T13:00:00+00:00", url=URL
     )
@@ -109,8 +89,7 @@ def _preparar(sesion: Sesion, organization_id: int | None = None) -> tuple[str, 
         },
     )
     assert creada.status_code == 201, creada.text
-    pursuit_id = int(creada.json()["id"])
-    return f"/pursuits/{pursuit_id}/preguntas", doc_id
+    return f"/pursuits/{creada.json()['id']}/preguntas"
 
 
 def _ok(respuesta: Any) -> dict[str, Any]:
@@ -122,7 +101,7 @@ def _ok(respuesta: Any) -> dict[str, Any]:
 def test_cu48_de_la_contradiccion_a_la_respuesta(client, api_db):
     """CU-48: la duda se adopta, se envía fuera, se responde y queda en el historial."""
     ana = abrir_sesion("preguntas@example.com", client)
-    ruta, _ = _preparar(ana)
+    ruta = _preparar(ana)
 
     # Lo que no cuadra, con las dos partes; y hasta cuándo se puede preguntar.
     inicial = _ok(ana.get(ruta))
@@ -163,30 +142,24 @@ def test_cu48_de_la_contradiccion_a_la_respuesta(client, api_db):
     nota = _publicar(EXPEDIENTE, "Nota aclaratoria.pdf", "nota", "El plazo acaba el 25 de enero.")
     assert _ok(ana.get(ruta))["preguntas"][0]["documento_id"] is None
     assert ana.patch(una, json={"estado": "respondida"}).status_code == 422
-    antes = {
-        "estado": "respondida",
-        "documento_id": nota,
-        "respondida_el": str(hoy - timedelta(days=5)),
-    }
-    assert ana.patch(una, json=antes).status_code == 422
-    respondida = _ok(ana.patch(una, json={**antes, "respondida_el": str(hoy)}))
+    respuesta = {"estado": "respondida", "documento_id": nota}
+    antes_del_envio = str(hoy - timedelta(days=5))
+    previa = ana.patch(una, json={**respuesta, "respondida_el": antes_del_envio})
+    assert previa.status_code == 422
+    respondida = _ok(ana.patch(una, json={**respuesta, "respondida_el": str(hoy)}))
     assert (respondida["estado"], respondida["documento_id"]) == ("respondida", nota)
     assert respondida["enviada_el"] == ayer
 
     # Todo queda en la actividad de la oportunidad, con lo que cambió en cada paso.
     detalle = ana.get(ruta.removesuffix("/preguntas")).json()
     pasos = [e["payload"] for e in detalle["events"] if e["event_type"] == "pregunta_organo"]
-    assert sorted(str(p["estado"]) for p in pasos) == [
-        "borrador",
-        "borrador",
-        "enviada",
-        "respondida",
-    ]
+    estados = sorted(str(p["estado"]) for p in pasos)
+    assert estados == ["borrador", "borrador", "enviada", "respondida"]
 
 
 def test_descartar_corregir_y_deshacer(client, api_db):
     ana = abrir_sesion("deshacer@example.com", client)
-    ruta, _ = _preparar(ana)
+    ruta = _preparar(ana)
     clave = _ok(ana.get(ruta))["propuestas"][0]["clave"]
 
     descartada = _ok(ana.post(ruta, json={"propuesta": clave, "descartar": True}))
@@ -199,21 +172,11 @@ def test_descartar_corregir_y_deshacer(client, api_db):
     assert corregida["texto"] == "¿Qué fecha vale?"
     assert corregida["citas"]
 
-    hoy = str(hoy_peninsular())
-    _ok(
-        ana.patch(
-            una,
-            json={
-                "estado": "respondida",
-                "enviada_el": hoy,
-                "respondida_el": hoy,
-                "respuesta": "La del anuncio.",
-            },
-        )
-    )
+    fechas = {"enviada_el": HOY, "respondida_el": HOY}
+    _ok(ana.patch(una, json={"estado": "respondida", "respuesta": "La del anuncio.", **fechas}))
     # Volver a «enviada» quita la respuesta; volver a borrador, también el envío.
     enviada = _ok(ana.patch(una, json={"estado": "enviada"}))
-    assert (enviada["enviada_el"], enviada["respuesta"]) == (hoy, None)
+    assert (enviada["enviada_el"], enviada["respuesta"]) == (HOY, None)
     borrador = _ok(ana.patch(una, json={"estado": "borrador"}))
     assert (borrador["enviada_el"], borrador["respondida_el"]) == (None, None)
 
@@ -240,7 +203,7 @@ def test_dos_cambios_a_la_vez_no_dejan_un_estado_mezclado(
 ):
     """El segundo escribe sobre una lectura que el primero ya ha dejado vieja."""
     ana = abrir_sesion("a-la-vez@example.com", client)
-    ruta, _ = _preparar(ana)
+    ruta = _preparar(ana)
     clave = _ok(ana.post(ruta, json={"texto": "¿Hay visita?"}))["clave"]
     una = f"{ruta}/{clave}"
     previa = {"estado": "enviada", "enviada_el": HOY}
@@ -274,7 +237,7 @@ def test_revisar_el_pliego_no_retiene_la_conexion_ni_estorba_a_un_cambio(
     client, api_db, monkeypatch
 ):
     ana = abrir_sesion("sin-retener@example.com", client)
-    ruta, _ = _preparar(ana)
+    ruta = _preparar(ana)
     detectar = preguntas_organo.detectar_dudas
     agrupadas: list[bool] = []
 
@@ -299,7 +262,7 @@ def test_revisar_el_pliego_no_retiene_la_conexion_ni_estorba_a_un_cambio(
 
 def test_entradas_que_no_valen(client, api_db):
     ana = abrir_sesion("invalidas@example.com", client)
-    ruta, _ = _preparar(ana)
+    ruta = _preparar(ana)
     sembrar_licitacion("EXP-AJENO", "Otro expediente")
     ajeno = _publicar("EXP-AJENO", "Otro.pdf", "otro", "Otro pliego.")
     clave = _ok(ana.post(ruta, json={"texto": "¿Hay visita?"}))["clave"]
@@ -329,7 +292,7 @@ def test_entradas_que_no_valen(client, api_db):
 def test_otra_organizacion_no_ve_ni_escribe_y_lectura_no_escribe(client, api_db):
     ana = abrir_sesion("duena-preguntas@example.com", client)
     oid = int(ana.post("/organizations", json={"name": "Integradora Preguntas"}).json()["id"])
-    ruta, _ = _preparar(ana, oid)
+    ruta = _preparar(ana, oid)
     con_org = f"{ruta}?organization_id={oid}"
     clave = _ok(ana.post(con_org, json={"texto": "¿Hay visita?"}))["clave"]
     una = f"{ruta}/{clave}"
@@ -355,14 +318,14 @@ def test_otra_organizacion_no_ve_ni_escribe_y_lectura_no_escribe(client, api_db)
 
 def test_si_la_revision_falla_lo_anotado_sigue(client, api_db, monkeypatch):
     ana = abrir_sesion("revision@example.com", client)
-    ruta, _ = _preparar(ana)
+    ruta = _preparar(ana)
     clave = _ok(ana.get(ruta))["propuestas"][0]["clave"]
     _ok(ana.post(ruta, json={"texto": "¿Hay visita?"}))
 
     def _falla(*_: object) -> None:
         raise RuntimeError("sin lectura")
 
-    monkeypatch.setattr("services.preguntas_organo.leer_material", _falla)
+    monkeypatch.setattr(preguntas_organo, "leer_material", _falla)
     estado = _ok(ana.get(ruta))
     assert estado["revision_fallida"] is True
     assert estado["propuestas"] == []

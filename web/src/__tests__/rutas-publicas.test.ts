@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { proxy } from "@/proxy";
 import robots from "@/app/robots";
-import { PREFIJO_PAGINACION_INTERNA, destinoPaginaInterna, esRutaPaginacionInterna } from "@/lib/paginacion-hubs";
+import { destinoPaginaInterna, esRutaPaginacionInterna } from "@/lib/paginacion-hubs";
 import {
   PAGINAS_PUBLICAS,
   esPaginaPrerenderizada,
@@ -14,21 +14,11 @@ import {
 } from "@/lib/rutas-publicas";
 
 /**
- * El test que faltaba cuando se publicaron tres páginas muertas.
- *
- * `/cobertura`, `/metodologia` y `/seguridad` se escribieron enteras dentro del
- * grupo `(publico)` y se desplegaron devolviendo un 307 a `/login`: nadie las
- * había añadido a las listas del proxy, de robots ni del sitemap, y no existía
- * nada que comparase una cosa con la otra. Estar en `(publico)` era una
- * intención, no un hecho comprobado.
- *
- * Aquí el árbol de ficheros es la fuente: se enumeran los `page.tsx` reales y
- * se exige que cada uno sea de verdad alcanzable sin sesión. Una página nueva
- * que nadie declare hace fallar esta suite, que es exactamente cuando conviene
- * enterarse.
+ * Estar en el grupo `(publico)` es una intención, no un hecho: una página que
+ * nadie declare en `lib/rutas-publicas.ts` se despliega devolviendo un 307 a
+ * `/login`. Aquí el árbol de ficheros es la fuente: se enumeran los `page.tsx`
+ * reales y se exige que cada uno sea alcanzable sin sesión.
  */
-
-const RAIZ_APP = path.resolve(__dirname, "..", "app");
 
 /** Valor con el que se sustituye un segmento dinámico para poder pedir la URL. */
 const EJEMPLOS: Record<string, string> = {
@@ -42,221 +32,123 @@ const EJEMPLOS: Record<string, string> = {
 
 interface PaginaEnDisco {
   ruta: string;
-  grupo: string | null;
   fichero: string;
-  /** Algún segmento de su ruta es dinámico (`[ccaa]`, `[pagina]`…). */
-  dinamica: boolean;
 }
 
-/**
- * Rutas servibles del App Router, leídas del disco.
- *
- * Los grupos de rutas —`(publico)`, `(dashboard)`— organizan ficheros y no
- * aparecen en la URL, así que se descartan; los segmentos dinámicos se
- * sustituyen por un valor plausible para poder pasar la ruta por el proxy.
- */
-function rutasDePaginas(dir: string, prefijo = "", dinamica = false): PaginaEnDisco[] {
-  const encontradas: PaginaEnDisco[] = [];
-
-  for (const entrada of readdirSync(dir, { withFileTypes: true })) {
-    if (entrada.isDirectory()) {
-      // `_components`, `_content`, `_assets`, `__tests__`: convención de Next
-      // para lo que no es una ruta.
-      if (entrada.name.startsWith("_")) continue;
-      const esGrupo = entrada.name.startsWith("(") && entrada.name.endsWith(")");
-      const segmento = esGrupo ? "" : `/${EJEMPLOS[entrada.name] ?? entrada.name}`;
-      const esDinamico = entrada.name.startsWith("[");
-      encontradas.push(...rutasDePaginas(path.join(dir, entrada.name), prefijo + segmento, dinamica || esDinamico));
-    } else if (entrada.name === "page.tsx") {
-      const grupo = dir.match(/\(([^)]+)\)/)?.[1] ?? null;
-      encontradas.push({
-        ruta: prefijo === "" ? "/" : prefijo,
-        grupo,
-        fichero: path.join(dir, entrada.name),
-        dinamica,
-      });
-    }
-  }
-
-  return encontradas;
+/** Rutas servibles del App Router, leídas del disco. Los grupos no aparecen en la URL. */
+function rutasDePaginas(dir: string, prefijo = ""): PaginaEnDisco[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entrada) => {
+    const completa = path.join(dir, entrada.name);
+    if (entrada.name === "page.tsx") return [{ ruta: prefijo || "/", fichero: completa }];
+    // `_components`, `__tests__`…: convención de Next para lo que no es una ruta.
+    if (!entrada.isDirectory() || entrada.name.startsWith("_")) return [];
+    const esGrupo = entrada.name.startsWith("(");
+    return rutasDePaginas(completa, esGrupo ? prefijo : `${prefijo}/${EJEMPLOS[entrada.name] ?? entrada.name}`);
+  });
 }
 
-const PAGINAS_EN_DISCO = rutasDePaginas(RAIZ_APP);
-const PAGINAS_DEL_GRUPO_PUBLICO = PAGINAS_EN_DISCO.filter((p) => p.grupo === "publico");
-/**
- * Las páginas que se sirven por su propia URL. Las del árbol interno de
- * paginación viven en `(publico)` porque comparten layout y 404 con los hubs,
- * pero solo se alcanzan por el rewrite del proxy: tienen su propio bloque abajo.
- */
-const PAGINAS_SERVIDAS = PAGINAS_DEL_GRUPO_PUBLICO.filter((p) => !esRutaPaginacionInterna(p.ruta));
-const PAGINAS_INTERNAS = PAGINAS_DEL_GRUPO_PUBLICO.filter((p) => esRutaPaginacionInterna(p.ruta));
+const PAGINAS_EN_DISCO = rutasDePaginas(path.resolve(__dirname, "..", "app"));
+const PUBLICAS = PAGINAS_EN_DISCO.filter((p) => p.fichero.includes("(publico)"));
+// Las del árbol interno de paginación comparten grupo con los hubs, pero solo
+// se alcanzan por el rewrite del proxy.
+const SERVIDAS = PUBLICAS.filter((p) => !esRutaPaginacionInterna(p.ruta)).map((p) => p.ruta);
+const INTERNAS = PUBLICAS.filter((p) => esRutaPaginacionInterna(p.ruta)).map((p) => p.ruta);
 
-function responder(ruta: string): Response {
-  return proxy(new NextRequest(new URL(`https://tenderflow.es${ruta}`)));
-}
-
-function destino(ruta: string): string | null {
-  return responder(ruta).headers.get("location");
-}
+const responder = (ruta: string) => proxy(new NextRequest(new URL(`https://tenderflow.es${ruta}`)));
 
 describe("el grupo (publico) es público de verdad", () => {
-  it("encuentra las páginas en disco", () => {
-    // Si el recorrido dejara de encontrar ficheros, los `it.each` de abajo se
-    // quedarían vacíos y la suite pasaría sin comprobar nada.
-    expect(PAGINAS_SERVIDAS.length).toBeGreaterThanOrEqual(8);
+  it("encuentra las páginas en disco (sin ellas, los `it.each` pasarían vacíos)", () => {
+    expect(SERVIDAS.length).toBeGreaterThanOrEqual(8);
+    expect(INTERNAS.length).toBeGreaterThanOrEqual(3);
   });
 
-  it.each(PAGINAS_SERVIDAS.map((p) => p.ruta))("%s se sirve sin sesión", (ruta) => {
-    expect(destino(ruta)).toBeNull();
-  });
-
-  it.each(PAGINAS_SERVIDAS.map((p) => p.ruta))("%s está declarada pública", (ruta) => {
+  it.each(SERVIDAS)("%s está declarada pública y se sirve sin sesión", (ruta) => {
     expect(esPaginaPublica(ruta)).toBe(true);
+    expect(responder(ruta).headers.get("location")).toBeNull();
   });
 });
 
 describe("el árbol interno de paginación", () => {
-  // Los hubs públicos que paginan con `?p=N`, con los segmentos de `EJEMPLOS`.
-  // Escritos a mano a propósito: si aparece una ruta estática nueva junto a
-  // `[ccaa]` (como `organo`) y el patrón del hub por comunidad la captura, esta
-  // lista deja de coincidir y el test lo dice, en vez de que esa página pase a
-  // responder 404 en cuanto alguien le añada `?p=2`.
+  // Escritos a mano: si una ruta estática nueva junto a `[ccaa]` (como `organo`)
+  // cae en el patrón del hub por comunidad, esta lista deja de coincidir en vez
+  // de que esa página responda 404 con `?p=2`.
   const HUBS_QUE_PAGINAN = ["/cpv/72000000", "/licitaciones/cataluna", "/licitaciones/organo/servicios-de-desarrollo"];
+  const internaDe = (ruta: string) => destinoPaginaInterna(ruta, new URLSearchParams("p=2"));
 
-  it("el proxy pagina exactamente los tres hubs, y cada uno tiene su página interna", () => {
-    const paginadas = PAGINAS_SERVIDAS.flatMap((p) => {
-      const interna = destinoPaginaInterna(p.ruta, new URLSearchParams("p=2"));
-      return interna ? [{ publica: p.ruta, interna }] : [];
-    });
-
-    expect(paginadas.map((p) => p.publica).sort()).toEqual(HUBS_QUE_PAGINAN);
-    for (const { interna } of paginadas) {
-      expect(
-        PAGINAS_INTERNAS.map((p) => p.ruta),
-        `falta la página interna ${interna}`,
-      ).toContain(interna);
-    }
+  it("el proxy pagina exactamente los tres hubs, y cada uno tiene su página interna, sin huérfanas", () => {
+    expect(SERVIDAS.filter(internaDe).sort()).toEqual(HUBS_QUE_PAGINAN);
+    expect(HUBS_QUE_PAGINAN.map(internaDe).sort()).toEqual([...INTERNAS].sort());
   });
 
-  it.each(PAGINAS_INTERNAS.map((p) => p.ruta))("%s replica un hub que existe", (ruta) => {
-    // `/hub-paginado/cpv/72000000/2` sirve `/cpv/72000000?p=2`: sin prefijo y
-    // sin número tiene que quedar un hub del disco, y el proxy tiene que
-    // reescribir su `?p=2` justo aquí. Una página interna huérfana nunca se
-    // alcanzaría.
-    const publica = ruta.slice(PREFIJO_PAGINACION_INTERNA.length).replace(/\/2$/, "");
-    expect(HUBS_QUE_PAGINAN).toContain(publica);
-    expect(destinoPaginaInterna(publica, new URLSearchParams("p=2"))).toBe(ruta);
-  });
-
-  it.each(PAGINAS_INTERNAS.map((p) => p.ruta))("%s no se sirve por su propia URL", (ruta) => {
-    // Servida directamente sería la misma página bajo una segunda URL.
+  it.each(INTERNAS)("%s no se sirve por su propia URL, ni se rastrea ni se anuncia", (ruta) => {
     const respuesta = responder(ruta);
     expect(respuesta.status).toBe(404);
     expect(respuesta.headers.get("location")).toBeNull();
-  });
-
-  it("ni robots la abre ni el sitemap la anuncia", () => {
-    expect(PAGINAS_INTERNAS.length).toBeGreaterThanOrEqual(3);
-    for (const { ruta } of PAGINAS_INTERNAS) {
-      // `Allow:` casa por prefijo; `/$` solo la portada.
-      const abierta = rutasRastreables().some((allow) => (allow === "/$" ? ruta === "/" : ruta.startsWith(allow)));
-      expect(abierta, `${ruta} queda rastreable`).toBe(false);
-      expect(esPaginaPublica(ruta)).toBe(false);
-    }
+    expect(esPaginaPublica(ruta)).toBe(false);
+    // `Allow:` casa por prefijo; `/$` solo la portada.
+    expect(rutasRastreables().filter((allow) => allow !== "/$" && ruta.startsWith(allow))).toEqual([]);
     expect(paginasDeSitemap().some((p) => esRutaPaginacionInterna(p.ruta))).toBe(false);
   });
 });
 
-/** El código sin comentarios: aquí se explica mucho, y citar una API no es usarla. */
-function sinComentarios(codigo: string): string {
-  return codigo.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+/** El código sin comentarios: citar una API en uno no es usarla. */
+function codigoDe(fichero: string): string {
+  return readFileSync(fichero, "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
 
 describe("lo prerenderizado se puede cachear de verdad", () => {
-  // El fallo que caza: los hubs y la ficha declaraban `revalidate = 3600` y se
-  // renderizaban en cada petición. En Next 16 leer `searchParams` o
-  // `next/headers` obliga a renderizar en dinámico, y una ruta dinámica sin
-  // `generateStaticParams` también; `revalidate` no avisa de nada. Sin build
-  // no hay `prerender-manifest` que mirar, así que se lee el fuente de cada
-  // página que debería salir de la caché: las declaradas `prerenderizada` y
-  // las internas de paginación.
-  const CACHEABLES = PAGINAS_DEL_GRUPO_PUBLICO.filter(
-    (p) => esPaginaPrerenderizada(p.ruta) || esRutaPaginacionInterna(p.ruta),
-  );
+  // En Next leer `searchParams` o `next/headers` obliga a renderizar en
+  // dinámico, y una ruta dinámica sin `generateStaticParams` también;
+  // `revalidate` no avisa de nada. Sin build no hay `prerender-manifest` que
+  // mirar, así que se lee el fuente.
+  const CACHEABLES = PUBLICAS.filter((p) => esPaginaPrerenderizada(p.ruta) || esRutaPaginacionInterna(p.ruta));
 
   it("encuentra las páginas que comprobar", () => {
     expect(CACHEABLES.length).toBeGreaterThanOrEqual(12);
   });
 
-  it.each(CACHEABLES.map((p) => [p.ruta, p.fichero]))("%s no lee la query ni las cabeceras", (_ruta, fichero) => {
-    const codigo = sinComentarios(readFileSync(fichero, "utf8"));
+  it.each(CACHEABLES)("$ruta no lee la query ni las cabeceras, y si es dinámica declara su ISR", ({ fichero }) => {
+    const codigo = codigoDe(fichero);
     expect(codigo).not.toMatch(/\bsearchParams\b/);
     expect(codigo).not.toMatch(/from\s+["']next\/headers["']/);
-  });
-
-  it.each(CACHEABLES.filter((p) => p.dinamica).map((p) => [p.ruta, p.fichero]))(
-    "%s declara generateStaticParams, o no pasaría por la caché",
-    (_ruta, fichero) => {
-      const codigo = sinComentarios(readFileSync(fichero, "utf8"));
+    if (fichero.includes("[")) {
       expect(codigo).toMatch(/export\s+(?:async\s+)?function\s+generateStaticParams\b/);
       expect(codigo).toMatch(/export\s+const\s+revalidate\s*=\s*3600\b/);
-    },
-  );
-});
-
-describe("la lista y el disco no divergen", () => {
-  it("cada ruta declarada corresponde a una página que existe", () => {
-    // El error simétrico del anterior: anunciar en el sitemap o abrir en el
-    // proxy una ruta que ya no tiene fichero detrás.
-    const enDisco = PAGINAS_EN_DISCO.map((p) => p.ruta);
-    for (const pagina of PAGINAS_PUBLICAS) {
-      const existe = enDisco.some((ruta) =>
-        pagina.coincidencia === "exacta" ? ruta === pagina.ruta : ruta.startsWith(pagina.ruta),
-      );
-      expect(existe, `${pagina.ruta} no tiene page.tsx`).toBe(true);
     }
   });
 });
 
-describe("robots y sitemap salen de la misma lista", () => {
-  it("robots permite todo lo declarado rastreable", () => {
-    const permitidas = robots().rules;
-    const allow = Array.isArray(permitidas) ? [] : ((permitidas.allow as string[]) ?? []);
-    expect(allow).toEqual(rutasRastreables());
-  });
+describe("la lista, robots y el sitemap no divergen", () => {
+  it.each(PAGINAS_PUBLICAS.map((p) => [p.ruta, p.coincidencia]))(
+    "%s, declarada %s, corresponde a una página que existe",
+    (declarada, coincidencia) => {
+      const existe = PAGINAS_EN_DISCO.some(({ ruta }) =>
+        coincidencia === "exacta" ? ruta === declarada : ruta.startsWith(declarada),
+      );
+      expect(existe).toBe(true);
+    },
+  );
 
   it.each(["/cpvfoo", "/licitacionesx", "/loginfalso", "/aviso-legal-falso"])(
     "%s no se cuela como pública por empezar igual que un prefijo",
     (ruta) => {
-      // `startsWith` a secas abría estas cuatro: rutas que no existen, servidas
-      // como públicas y resueltas por el 404 raíz en vez de por el del grupo.
       expect(esPaginaPublica(ruta)).toBe(false);
     },
   );
 
-  it.each(["/licitaciones/cataluna", "/licitaciones/cataluna/algo/EXP-1", "/cpv/72000000"])(
-    "%s sigue siendo pública, que es lo que el prefijo debe abrir",
-    (ruta) => {
-      expect(esPaginaPublica(ruta)).toBe(true);
-    },
-  );
-
-  it("la portada se abre anclada, para no abrir el dashboard entero", () => {
-    // `Allow: /` anularía el `Disallow: /` y expondría las 36 rutas privadas.
+  it("robots permite todo lo rastreable, con la portada anclada para no abrir el dashboard", () => {
+    const { rules } = robots();
+    expect(Array.isArray(rules) ? [] : rules.allow).toEqual(rutasRastreables());
+    // `Allow: /` anularía el `Disallow: /`.
     expect(rutasRastreables()).toContain("/$");
     expect(rutasRastreables()).not.toContain("/");
   });
 
-  it.each(["/cobertura", "/metodologia", "/seguridad"])("%s se rastrea y se anuncia en el sitemap", (ruta) => {
-    expect(rutasRastreables()).toContain(ruta);
-    expect(paginasDeSitemap().map((p) => p.ruta)).toContain(ruta);
-  });
-
-  it("el sitemap no anuncia nada que robots bloquee", () => {
-    // Una URL anunciada y bloqueada es un error de cobertura en Search Console.
-    const rastreables = rutasRastreables();
-    for (const pagina of paginasDeSitemap()) {
-      expect(rastreables).toContain(pagina.ruta === "/" ? "/$" : pagina.ruta);
-    }
+  it("el sitemap anuncia las páginas de confianza y nada que robots bloquee", () => {
+    const anunciadas = paginasDeSitemap().map((p) => p.ruta);
+    expect(anunciadas).toEqual(expect.arrayContaining(["/cobertura", "/metodologia", "/seguridad"]));
+    expect(rutasRastreables()).toEqual(expect.arrayContaining(anunciadas.map((r) => (r === "/" ? "/$" : r))));
   });
 });

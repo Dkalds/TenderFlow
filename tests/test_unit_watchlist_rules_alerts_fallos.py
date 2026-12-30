@@ -1,22 +1,16 @@
 """Un fallo al escribir una alerta no se traga, no avanza la ventana ni bloquea a otras reglas.
 
-``_write_user_notifications`` tenía un ``except Exception`` pensado para una base
-sin la tabla (v48): un corte de conexión o un timeout se registraba a nivel
-``debug`` y el job seguía con la ventana de la regla ya avanzada, así que la
-alerta se perdía sin que nadie lo viera. Y el bucle marcaba la regla como
-notificada *antes* de escribir.
-
-Desde 2026-11 la campana la escribe el despachador
-(``event_dispatch._campana_de_regla``) y el job solo escribe el evento; las dos
-garantías se conservan, cada una donde vive ahora.
-
-Sin BD: la capa de persistencia es un doble.
+Se perdían en silencio: el error se registraba en ``debug`` y la regla se marcaba
+como avisada *antes* de escribir. La campana la escribe ahora el despachador
+(``event_dispatch._campana_de_regla``) y el job, el evento; cada garantía se prueba
+donde vive. Sin BD: la capa de persistencia es un doble.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import Mock, patch
 
 import pytest
 from psycopg import errors as pg_errors
@@ -25,37 +19,24 @@ from scheduler import watchlist_rules_alerts as alertas
 from scheduler.jobs import event_dispatch
 
 
-def _escribir_alerta(monkeypatch: pytest.MonkeyPatch) -> int:
+def _escribir_alerta(monkeypatch: pytest.MonkeyPatch, fallo: Exception) -> int:
     monkeypatch.setattr(event_dispatch, "_licitaciones", lambda ids: {})
     regla = {"id": 1, "user_key": "k", "user_id": 3, "keyword": "SAP", "organization_id": 7}
-    return event_dispatch._campana_de_regla(regla, ["L1"], "2026-11-05T00:00:00+00:00")
+    with patch("db.notifications.insert_user_notifications", side_effect=fallo):
+        return event_dispatch._campana_de_regla(regla, ["L1"], "2026-11-05T00:00:00+00:00")
 
 
 def test_un_fallo_al_escribir_la_alerta_no_se_traga(monkeypatch: pytest.MonkeyPatch) -> None:
-    def insertar(**_: object) -> int:
-        raise pg_errors.OperationalError("connection reset by peer")
-
-    monkeypatch.setattr("db.notifications.insert_user_notifications", insertar)
-
     with pytest.raises(pg_errors.OperationalError):
-        _escribir_alerta(monkeypatch)
+        _escribir_alerta(monkeypatch, pg_errors.OperationalError("connection reset by peer"))
 
 
-def test_sin_tabla_de_notificaciones_no_escribe_y_no_falla(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def insertar(**_: object) -> int:
-        raise pg_errors.UndefinedTable('relation "user_notifications" does not exist')
-
-    monkeypatch.setattr("db.notifications.insert_user_notifications", insertar)
-
-    assert _escribir_alerta(monkeypatch) == 0
+def test_sin_tabla_de_notificaciones_no_escribe_y_no_falla(monkeypatch: pytest.MonkeyPatch) -> None:
+    ausente = pg_errors.UndefinedTable('relation "user_notifications" does not exist')
+    assert _escribir_alerta(monkeypatch, ausente) == 0
 
 
-# ── El bucle: la ventana de una regla avanza solo si su evento quedó escrito ──
-
-
-def _fila(rule_id: int) -> dict[str, Any]:
+def _fila(rule_id: int, **campos: Any) -> dict[str, Any]:
     return {
         "id": rule_id,
         "user_key": f"k{rule_id}",
@@ -64,8 +45,8 @@ def _fila(rule_id: int) -> dict[str, Any]:
         "last_notified_at": None,
         "email": f"privado{rule_id}@example.test",
         "organization_id": 7,
-        # La regla se evalúa por su dueño (v181): sin id el job la salta.
         "user_id": 100 + rule_id,
+        **campos,
     }
 
 
@@ -73,126 +54,100 @@ def _pasada(
     monkeypatch: pytest.MonkeyPatch,
     filas: list[dict[str, Any]],
     *,
-    coincidencias: list[dict[str, Any]] | None = None,
-    falla: frozenset[int] = frozenset(),
-    en_cola: frozenset[str] = frozenset(),
+    casan: tuple[str, ...] = ("L1",),
+    falla: tuple[int, ...] = (),
+    en_cola: str | None = None,
 ) -> tuple[list[tuple[str, int]], list[dict[str, Any]]]:
-    """Cablea el bucle sin BD; devuelve lo que hizo con cada regla y los payloads."""
-    eventos: list[tuple[str, int]] = []
+    """La pasada sin BD: lo que hizo con cada regla, en orden, y los payloads."""
+    pasos: list[tuple[str, int]] = []
     payloads: list[dict[str, Any]] = []
-    nuevas = [{"id_externo": "L1"}] if coincidencias is None else coincidencias
 
-    def emitir(
-        _tipo: str, rule_id: int, _agregado: str, payload: dict[str, Any], **_: object
-    ) -> int:
-        eventos.append(("evento", rule_id))
+    def emitir(_tipo: str, rule_id: int, _agregado: str, payload: dict[str, Any], **_: Any) -> int:
+        pasos.append(("evento", rule_id))
         if rule_id in falla:
             raise pg_errors.OperationalError("connection reset by peer")
         payloads.append(payload)
         return 1
 
-    monkeypatch.setattr(alertas, "filas_de_reglas_a_evaluar", lambda: filas)
-    monkeypatch.setattr(alertas, "agregados_pendientes", lambda *_: set(en_cola))
-    monkeypatch.setattr(alertas, "matches_since", lambda *_, **__: nuevas)
-    monkeypatch.setattr(alertas, "append_domain_event", emitir)
-    monkeypatch.setattr(
-        alertas,
-        "marcar_regla_notificada",
-        lambda rule_id, _ts: eventos.append(("ventana", rule_id)),
-    )
-    return eventos, payloads
+    dobles = {
+        "filas_de_reglas_a_evaluar": lambda: filas,
+        "agregados_pendientes": lambda *_: {en_cola},
+        "matches_since": lambda *_, **__: [{"id_externo": lic_id} for lic_id in casan],
+        "append_domain_event": emitir,
+        "marcar_regla_notificada": lambda rule_id, _ts: pasos.append(("ventana", rule_id)),
+    }
+    for nombre, doble in dobles.items():
+        monkeypatch.setattr(alertas, nombre, doble)
+    avisaron = alertas.check_rules_and_notify()
+    assert avisaron == len(payloads)
+    return pasos, payloads
 
 
-def test_la_ventana_avanza_despues_de_escribir_el_evento(monkeypatch: pytest.MonkeyPatch) -> None:
-    eventos, _ = _pasada(monkeypatch, [_fila(1)])
-
-    assert alertas.check_rules_and_notify() == 1
-
-    assert eventos == [("evento", 1), ("ventana", 1)]
-
-
-def test_una_regla_que_falla_no_bloquea_a_las_demas_ni_avanza_su_ventana(
+@pytest.mark.parametrize(
+    ("filas", "opciones", "pasos"),
+    [
+        pytest.param([_fila(1)], {}, [("evento", 1), ("ventana", 1)], id="primero-el-evento"),
+        pytest.param([_fila(1)], {"casan": ()}, [("ventana", 1)], id="sin-coincidencias"),
+        # La 1 se intentó y sigue pendiente; la 2 se evaluó entera.
+        pytest.param(
+            [_fila(1), _fila(2)],
+            {"falla": (1,)},
+            [("evento", 1), ("evento", 2), ("ventana", 2)],
+            id="una-que-falla-no-bloquea",
+        ),
+        # Una sola regla rota no deja sin resumen a los demás: la pasada no se cae.
+        pytest.param([_fila(1)], {"falla": (1,)}, [("evento", 1)], id="la-unica-que-falla"),
+        # Sin `user_id` no hay anti-join contra la campana: reevaluaría lo mismo cada pasada.
+        pytest.param(
+            [_fila(1, user_id=None), _fila(2)],
+            {},
+            [("evento", 2), ("ventana", 2)],
+            id="sin-usuario",
+        ),
+        pytest.param(
+            [_fila(1), _fila(2)],
+            {"en_cola": "1"},
+            [("evento", 2), ("ventana", 2)],
+            id="con-su-aviso-en-cola",
+        ),
+    ],
+)
+def test_la_ventana_de_una_regla_avanza_solo_si_su_evento_quedo_escrito(
     monkeypatch: pytest.MonkeyPatch,
+    filas: list[dict[str, Any]],
+    opciones: dict[str, Any],
+    pasos: list[tuple[str, int]],
 ) -> None:
-    eventos, _ = _pasada(monkeypatch, [_fila(1), _fila(2)], falla=frozenset({1}))
-
-    assert alertas.check_rules_and_notify() == 1
-
-    # La 1 se intentó y su ventana quedó donde estaba (la siguiente pasada la
-    # reintenta); la 2 se evaluó entera.
-    assert eventos == [("evento", 1), ("evento", 2), ("ventana", 2)]
+    assert _pasada(monkeypatch, filas, **opciones)[0] == pasos
 
 
 def test_si_fallan_todas_las_que_tocaban_el_paso_se_entera(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """No es una regla rota: el resumen saldría vacío y gastaría su turno."""
-    no_toca = {**_fila(3), "last_notified_at": datetime.now(UTC).isoformat()}
-    _pasada(monkeypatch, [_fila(1), _fila(2), no_toca], falla=frozenset({1, 2}))
-
+    no_toca = _fila(3, last_notified_at=datetime.now(UTC).isoformat())
     with pytest.raises(RuntimeError, match="las 2 reglas"):
-        alertas.check_rules_and_notify()
-
-
-def test_una_sola_regla_rota_no_deja_sin_resumen_a_los_demas(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _pasada(monkeypatch, [_fila(1)], falla=frozenset({1}))
-
-    assert alertas.check_rules_and_notify() == 0
+        _pasada(monkeypatch, [_fila(1), _fila(2), no_toca], falla=(1, 2))
 
 
 def test_el_escalado_de_equipo_roto_no_tumba_la_evaluacion(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _pasada(monkeypatch, [{**_fila(1), "visibility": "organization"}])
-
-    def roto(_ids: list[int]) -> None:
-        raise pg_errors.OperationalError("connection reset by peer")
-
+    roto = Mock(side_effect=pg_errors.OperationalError("connection reset by peer"))
     monkeypatch.setattr(alertas, "encolar_escalados", roto)
 
-    assert alertas.check_rules_and_notify() == 1
+    pasos, _ = _pasada(monkeypatch, [_fila(1, visibility="organization")])
 
-
-def test_sin_coincidencias_la_ventana_avanza_igual(monkeypatch: pytest.MonkeyPatch) -> None:
-    eventos, _ = _pasada(monkeypatch, [_fila(1)], coincidencias=[])
-
-    assert alertas.check_rules_and_notify() == 0
-
-    assert eventos == [("ventana", 1)]
-
-
-def test_una_regla_sin_usuario_ni_emite_ni_mueve_la_ventana(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Sin ``user_id`` no hay anti-join contra la campana: reevaluaría lo mismo cada pasada."""
-    eventos, _ = _pasada(monkeypatch, [{**_fila(1), "user_id": None}, _fila(2)])
-
-    assert alertas.check_rules_and_notify() == 1
-
-    assert eventos == [("evento", 2), ("ventana", 2)]
-
-
-def test_una_regla_con_su_aviso_en_cola_ni_emite_ni_mueve_la_ventana(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    eventos, _ = _pasada(monkeypatch, [_fila(1), _fila(2)], en_cola=frozenset({"1"}))
-
-    assert alertas.check_rules_and_notify() == 1
-
-    assert eventos == [("evento", 2), ("ventana", 2)]
+    assert pasos == [("evento", 1), ("ventana", 1)]
+    roto.assert_called_once_with([1])
 
 
 def test_el_evento_no_lleva_el_correo_ni_la_frecuencia_de_la_regla(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """El payload es también el cuerpo del webhook de la organización."""
-    _, payloads = _pasada(monkeypatch, [_fila(1)])
+    _, (payload,) = _pasada(monkeypatch, [_fila(1)])
 
-    alertas.check_rules_and_notify()
-
-    (payload,) = payloads
     assert "email" not in payload and "frequency" not in payload
     assert "privado1@example.test" not in repr(payload)
     assert payload["licitaciones"] == ["L1"]

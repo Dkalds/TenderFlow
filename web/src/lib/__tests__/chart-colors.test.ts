@@ -1,51 +1,42 @@
 ﻿import { describe, it, expect } from "vitest";
 import { CHART_SERIES, getSeriesColor, getEstadoChartColor, ESTADO_CHART_COLOR } from "@/lib/chart-colors";
 
-describe("CHART_SERIES", () => {
-  it("contains hsl color strings", () => {
-    for (const color of CHART_SERIES) {
-      expect(typeof color).toBe("string");
-      expect(color).toMatch(/^hsl\(/);
-    }
-  });
-});
+const N = CHART_SERIES.length;
 
 describe("getSeriesColor", () => {
-  it("returns the first color for index 0", () => {
-    expect(getSeriesColor(0)).toBe(CHART_SERIES[0]);
+  it.each([
+    [0, 0],
+    [N, 0],
+    [N + 1, 1],
+    [-1, N - 1],
+  ])("el índice %i da la vuelta a la paleta y cae en el %i", (indice, posicion) => {
+    expect(getSeriesColor(indice)).toBe(CHART_SERIES[posicion]);
   });
 
-  it("wraps around: getSeriesColor(length) returns first color", () => {
-    expect(getSeriesColor(CHART_SERIES.length)).toBe(CHART_SERIES[0]);
-  });
-
-  it("wraps around: getSeriesColor(length + 1) returns second color", () => {
-    expect(getSeriesColor(CHART_SERIES.length + 1)).toBe(CHART_SERIES[1]);
-  });
-
-  it("wraps around backwards: getSeriesColor(-1) returns the last color", () => {
-    expect(getSeriesColor(-1)).toBe(CHART_SERIES.at(-1));
+  it("la paleta son colores hsl", () => {
+    for (const color of CHART_SERIES) expect(color).toMatch(/^hsl\(/);
   });
 });
 
 describe("getEstadoChartColor", () => {
-  it("returns a known color for 'Adjudicada'", () => {
-    expect(getEstadoChartColor("Adjudicada")).toBe(ESTADO_CHART_COLOR["Adjudicada"]);
+  // La API manda el código; la tabla está indexada por la etiqueta.
+  it.each([
+    ["Adjudicada", "Adjudicada"],
+    ["Publicada", "Publicada"],
+    ["PUB", "Publicada"],
+    ["ADJ", "Adjudicada"],
+    ["AGR", "Publicación agregada"],
+  ])("%s lleva el color de «%s»", (estado, etiqueta) => {
+    expect(getEstadoChartColor(estado)).toBe(ESTADO_CHART_COLOR[etiqueta]);
   });
 
-  it("returns the fallback (first series color) for unknown state", () => {
-    expect(getEstadoChartColor("UNKNOWN_STATE")).toBe(CHART_SERIES[0]);
+  it("da colores distintos a estados distintos", () => {
+    const colores = ["PUB", "EV", "ADJ", "RES", "ANUL"].map(getEstadoChartColor);
+    expect(new Set(colores).size).toBe(colores.length);
+    expect(getEstadoChartColor("AGR")).not.toBe(getEstadoChartColor("PUB"));
   });
 
-  it("returns the fallback for null", () => {
-    expect(getEstadoChartColor(null)).toBe(CHART_SERIES[0]);
-  });
-
-  it("returns the fallback for undefined", () => {
-    expect(getEstadoChartColor(undefined)).toBe(CHART_SERIES[0]);
-  });
-
-  it("returns correct color for 'Publicada'", () => {
-    expect(getEstadoChartColor("Publicada")).toBe(ESTADO_CHART_COLOR["Publicada"]);
+  it.each(["UNKNOWN_STATE", null, undefined])("%s cae en el primer color de la paleta", (estado) => {
+    expect(getEstadoChartColor(estado)).toBe(CHART_SERIES[0]);
   });
 });

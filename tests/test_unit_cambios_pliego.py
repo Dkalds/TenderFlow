@@ -90,8 +90,21 @@ def _cambia(tramos: list[Any]) -> str:
 # ── Lo que no es un cambio ─────────────────────────────────────────────────
 
 
-def test_una_repaginacion_no_es_un_cambio() -> None:
-    assert _comparar(CLAUSULAS, CLAUSULAS, por_pagina=140) == []
+_INDICE = "Presupuesto base de licitación ........................ {}"
+
+
+@pytest.mark.parametrize(
+    ("antes", "despues", "por_pagina"),
+    [
+        pytest.param(CLAUSULAS, CLAUSULAS, 140, id="repaginacion"),
+        pytest.param(CLAUSULAS, [*CLAUSULAS[1:], CLAUSULAS[0]], 300, id="cambia-de-sitio"),
+        pytest.param(
+            [_INDICE.format(4), *CLAUSULAS], [_INDICE.format(9), *CLAUSULAS], 300, id="indice"
+        ),
+    ],
+)
+def test_no_es_un_cambio(antes: list[str], despues: list[str], por_pagina: int) -> None:
+    assert _comparar(antes, despues, por_pagina=por_pagina) == []
 
 
 def test_ni_las_tildes_ni_los_guiones_de_corte_ni_la_numeracion() -> None:
@@ -105,15 +118,6 @@ def test_ni_las_tildes_ni_los_guiones_de_corte_ni_la_numeracion() -> None:
             .replace("8. Protección", "9.- Protección")
         )
     assert comparar_textos(1, antes, 2, despues) == ([], None)
-
-
-def test_una_clausula_que_cambia_de_sitio_no_sale() -> None:
-    assert _comparar(CLAUSULAS, [*CLAUSULAS[1:], CLAUSULAS[0]]) == []
-
-
-def test_el_indice_con_sus_paginas_no_cuenta() -> None:
-    indice = "Presupuesto base de licitación ........................ {}"
-    assert _comparar([indice.format(4), *CLAUSULAS], [indice.format(9), *CLAUSULAS]) == []
 
 
 def test_una_tabla_al_borde_de_la_pagina_no_se_toma_por_pie() -> None:
@@ -254,7 +258,8 @@ def version(id_: int, creado: str, retirado: str | None = None, **campos: Any) -
     return VersionPliego(**fila)  # type: ignore[typeddict-item]  # campos fijados arriba
 
 
-def material(versiones: list[VersionPliego], textos: dict[int, Any], **campos: Any) -> Any:
+def resultado(versiones: list[VersionPliego], *textos: Any, **campos: Any) -> Any:
+    """Compara las versiones 1, 2, …; cada texto es un ``str`` o sus páginas ya montadas."""
     base: dict[str, Any] = {
         "id_externo": "EXP-1",
         "historial": [],
@@ -262,7 +267,11 @@ def material(versiones: list[VersionPliego], textos: dict[int, Any], **campos: A
         "importe": None,
         **campos,
     }
-    return MaterialPliego(versiones=versiones, paginas=textos, **base)
+    paginas_por_doc = {
+        n: paginas(n, texto) if isinstance(texto, str) else texto
+        for n, texto in enumerate(textos, start=1)
+    }
+    return comparar_material(MaterialPliego(versiones=versiones, paginas=paginas_por_doc, **base))
 
 
 T0, T1, T2 = "2026-10-01T08:00:00+00:00", "2026-10-10T08:00:00+00:00", "2026-10-20T08:00:00+00:00"
@@ -271,11 +280,8 @@ TEXTO_2 = TEXTO.replace("15 días", "10 días")
 
 
 def test_empareja_la_sustituta_y_no_la_da_por_documento_nuevo() -> None:
-    r = comparar_material(
-        material(
-            [version(1, T0, T1), version(2, T1, filename="PCAP_rectificado.pdf")],
-            {1: paginas(1, TEXTO), 2: paginas(2, TEXTO_2)},
-        )
+    r = resultado(
+        [version(1, T0, T1), version(2, T1, filename="PCAP_rectificado.pdf")], TEXTO, TEXTO_2
     )
     [c] = r.comparaciones
     assert (c.anterior.id, c.nueva.id, c.estado, c.total_cambios) == (1, 2, "con_cambios", 1)
@@ -283,143 +289,112 @@ def test_empareja_la_sustituta_y_no_la_da_por_documento_nuevo() -> None:
 
 
 def test_rectificado_dos_veces_compara_cada_paso() -> None:
-    texto_3 = TEXTO_2.replace("120.000,00", "130.000,00")
-    r = comparar_material(
-        material(
-            [version(1, T0, T1), version(2, T1, T2), version(3, T2)],
-            {1: paginas(1, TEXTO), 2: paginas(2, TEXTO_2), 3: paginas(3, texto_3)},
-        )
+    r = resultado(
+        [version(1, T0, T1), version(2, T1, T2), version(3, T2)],
+        TEXTO,
+        TEXTO_2,
+        TEXTO_2.replace("120.000,00", "130.000,00"),
     )
     assert [(c.anterior.id, c.nueva.id) for c in r.comparaciones] == [(2, 3), (1, 2)]
 
 
-def test_dos_candidatas_igual_de_parecidas_no_se_emparejan() -> None:
-    r = comparar_material(
-        material(
+@pytest.mark.parametrize(
+    ("versiones", "textos", "sin_sustituto"),
+    [
+        pytest.param(
             [version(1, T0, T1), version(2, T1), version(3, T1)],
-            {n: paginas(n, TEXTO_2) for n in (1, 2, 3)},
-        )
-    )
-    assert r.comparaciones == []
-    assert [(s.documento.id, s.motivo) for s in r.sin_sustituto] == [(1, "ambiguo")]
-    # Podrían sustituir a la 1: no se dan a la vez por documentos nuevos.
-    assert r.documentos_nuevos == []
-
-
-def test_una_nueva_reclamada_por_dos_retiradas_es_ambigua() -> None:
-    r = comparar_material(
-        material(
+            [TEXTO_2] * 3,
+            [(1, "ambiguo")],
+            id="dos-candidatas-igual-de-parecidas",
+        ),
+        pytest.param(
             [version(1, T0, T1), version(2, T0, T1), version(3, T1)],
-            {n: paginas(n, TEXTO) for n in (1, 2, 3)},
-        )
-    )
+            [TEXTO] * 3,
+            [(1, "ambiguo"), (2, "ambiguo")],
+            id="una-nueva-para-dos-retiradas",
+        ),
+        pytest.param(
+            [version(1, T0, T1), version(2, T1), version(3, T1, status="pending")],
+            [TEXTO, TEXTO_2],
+            [(1, "ambiguo")],
+            id="una-por-el-nombre-y-otra-por-el-texto",
+        ),
+    ],
+)
+def test_lo_ambiguo_no_se_empareja_ni_se_da_por_nuevo(
+    versiones: list[VersionPliego], textos: list[str], sin_sustituto: list[tuple[int, str]]
+) -> None:
+    r = resultado(versiones, *textos)
     assert r.comparaciones == []
-    assert {s.motivo for s in r.sin_sustituto} == {"ambiguo"}
+    assert sorted((s.documento.id, s.motivo) for s in r.sin_sustituto) == sin_sustituto
     assert r.documentos_nuevos == []
 
 
 @pytest.mark.parametrize(
-    "cambio",
+    "nueva",
     [
-        {"tipo": "technical"},
-        {"origen": "ted"},
-        {"created_at": T0},
+        pytest.param(version(2, T1, tipo="technical"), id="otro-tipo"),
+        pytest.param(version(2, T1, origen="ted"), id="otro-origen"),
+        pytest.param(version(2, T0), id="misma-tanda"),
     ],
 )
-def test_no_cruza_tipo_ni_origen_ni_documentos_de_la_misma_tanda(cambio: dict[str, str]) -> None:
-    nueva = version(2, cambio.pop("created_at", T1), **cambio)
-    r = comparar_material(
-        material([version(1, T0, T1), nueva], {n: paginas(n, TEXTO) for n in (1, 2)})
-    )
+def test_no_cruza_tipo_ni_origen_ni_documentos_de_la_misma_tanda(nueva: VersionPliego) -> None:
+    r = resultado([version(1, T0, T1), nueva], TEXTO, TEXTO)
     assert r.comparaciones == []
     assert [s.motivo for s in r.sin_sustituto] == ["sin_candidato"]
 
 
-def test_un_documento_que_complementa_sale_como_nuevo_y_no_como_diff() -> None:
-    otro = "Respuestas a las consultas de los licitadores. Se aclara el alcance del soporte."
-    r = comparar_material(
-        material(
-            [
-                version(1, T0, T1, tipo="additional", filename="Anexo I.pdf"),
-                version(2, T1, tipo="additional", filename="Respuestas a consultas.pdf"),
-            ],
-            {1: paginas(1, TEXTO), 2: paginas(2, otro)},
-        )
+@pytest.mark.parametrize(
+    ("filename", "texto"),
+    [
+        (
+            "Respuestas a consultas.pdf",
+            "Respuestas a las consultas de los licitadores. Se aclara el alcance del soporte.",
+        ),
+        ("Anexo_II.pdf", TEXTO),
+    ],
+)
+def test_un_anexo_distinto_sale_como_nuevo_y_no_como_diff(filename: str, texto: str) -> None:
+    r = resultado(
+        [
+            version(1, T0, T1, tipo="additional", filename="Anexo I.pdf"),
+            version(2, T1, tipo="additional", filename=filename),
+        ],
+        TEXTO,
+        texto,
     )
     assert r.comparaciones == []
     assert [d.id for d in r.documentos_nuevos] == [2]
 
 
-def test_otro_anexo_no_sustituye_a_este() -> None:
-    r = comparar_material(
-        material(
-            [
-                version(1, T0, T1, tipo="additional", filename="Anexo I.pdf"),
-                version(2, T1, tipo="additional", filename="Anexo_II.pdf"),
-            ],
-            {n: paginas(n, TEXTO) for n in (1, 2)},
-        )
-    )
-    assert r.comparaciones == []
-
-
 @pytest.mark.parametrize(
-    ("estado", "texto", "ocr", "motivo"),
+    ("estado", "texto", "motivo"),
     [
-        ("extracted", TEXTO, True, "ocr"),
-        ("sin_texto", "", False, "sin_texto"),
-        ("pending", "", False, "sin_leer"),
-        ("error", "", False, "no_legible"),
+        pytest.param("extracted", TEXTO, "ocr", id="ocr"),
+        # El OCR sale tan mal que el texto no se parece: se empareja por el nombre.
+        pytest.param("extracted", "P1ieg0 de c1áu5u1a5 i1egib1e", "ocr", id="ocr-ilegible"),
+        ("sin_texto", None, "sin_texto"),
+        ("pending", None, "sin_leer"),
+        ("error", None, "no_legible"),
     ],
 )
 def test_sin_texto_fiable_se_declara_no_comparable(
-    estado: str, texto: str, ocr: bool, motivo: str
+    estado: str, texto: str | None, motivo: str
 ) -> None:
-    textos = {1: paginas(1, TEXTO)}
-    if texto:
-        textos[2] = paginas(2, texto, ocr=ocr)
-    r = comparar_material(material([version(1, T0, T1), version(2, T1, status=estado)], textos))
+    textos = [TEXTO] if texto is None else [TEXTO, paginas(2, texto, ocr=True)]
+    r = resultado([version(1, T0, T1), version(2, T1, status=estado)], *textos)
     [c] = r.comparaciones
     assert (c.estado, c.motivo_anterior, c.motivo_nueva) == ("no_comparable", None, motivo)
     assert c.cambios == []
 
 
-def test_una_version_escaneada_se_empareja_por_el_nombre() -> None:
-    # El OCR sale tan mal que el texto no se parece: no basta para darla por otro documento.
-    r = comparar_material(
-        material(
-            [version(1, T0, T1), version(2, T1)],
-            {1: paginas(1, TEXTO), 2: paginas(2, "P1ieg0 de c1áu5u1a5 i1egib1e", ocr=True)},
-        )
-    )
-    assert [(c.estado, c.motivo_nueva) for c in r.comparaciones] == [("no_comparable", "ocr")]
-
-
-def test_una_por_el_nombre_y_otra_por_el_texto_es_ambiguo() -> None:
-    r = comparar_material(
-        material(
-            [version(1, T0, T1), version(2, T1), version(3, T1, status="pending")],
-            {1: paginas(1, TEXTO), 2: paginas(2, TEXTO_2)},
-        )
-    )
-    assert r.comparaciones == []
-    assert [s.motivo for s in r.sin_sustituto] == ["ambiguo"]
-
-
 def test_republicado_sin_tocar_el_texto() -> None:
-    r = comparar_material(
-        material(
-            [version(1, T0, T1), version(2, T1)],
-            {1: paginas(1, TEXTO), 2: paginas(2, TEXTO, por_pagina=150)},
-        )
-    )
+    r = resultado([version(1, T0, T1), version(2, T1)], TEXTO, paginas(2, TEXTO, por_pagina=150))
     assert [c.estado for c in r.comparaciones] == ["sin_cambios"]
 
 
 def test_el_mismo_fichero_con_otro_enlace_no_es_nuevo() -> None:
-    r = comparar_material(
-        material([version(1, T0), version(2, T1, sha256="h1", filename="copia.pdf")], {})
-    )
+    r = resultado([version(1, T0), version(2, T1, sha256="h1", filename="copia.pdf")])
     assert r.documentos_nuevos == []
 
 
@@ -441,18 +416,15 @@ def _historial(*estados: tuple[str, dict[str, Any]]) -> list[HistorialRow]:
 
 
 def test_cambios_del_anuncio_desde_el_historial() -> None:
-    r = comparar_material(
-        material(
-            [],
-            {},
-            historial=_historial(
-                (T0, {"fecha_limite": None, "importe": 100000.0}),
-                (T1, {"fecha_limite": "2026-11-01", "importe": 100000.0}),
-                (T2, {"fecha_limite": "2026-11-01T13:00:00+00:00", "importe": 100000.0}),
-            ),
-            fecha_limite="2026-11-15T13:00:00+00:00",
-            importe=90000.0,
-        )
+    r = resultado(
+        [],
+        historial=_historial(
+            (T0, {"fecha_limite": None, "importe": 100000.0}),
+            (T1, {"fecha_limite": "2026-11-01", "importe": 100000.0}),
+            (T2, {"fecha_limite": "2026-11-01T13:00:00+00:00", "importe": 100000.0}),
+        ),
+        fecha_limite="2026-11-15T13:00:00+00:00",
+        importe=90000.0,
     )
     # El hueco que se rellena y la hora que se publica después no son cambios.
     assert len(r.acciones) == 2
@@ -467,5 +439,5 @@ def test_cambios_del_anuncio_desde_el_historial() -> None:
 def test_un_snapshot_ilegible_no_rompe_el_resto() -> None:
     historial = _historial((T0, {"importe": 1.0}), (T1, {"importe": 2.0}))
     historial[0]["snapshot_json"] = "{roto"
-    r = comparar_material(material([], {}, historial=historial, importe=3.0))
+    r = resultado([], historial=historial, importe=3.0)
     assert [(c.antes, c.despues) for c in r.cambios_anuncio] == [(1.0, 3.0)]

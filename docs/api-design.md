@@ -188,7 +188,8 @@ El 422 añade `errors`, un elemento por campo (`ErrorDeValidacion`: `loc`,
   que la API nunca emitía.
 - **Tipos con significado propio** para el cliente: `query-timeout` (503, no
   reintentar) y `reauthentication-required` (403 que se arregla volviendo a
-  entrar). Constructores: `problem_400` … `problem_503`.
+  entrar). El `type` y el `title` de cada código salen de `_TIPOS`, en el mismo
+  módulo.
 
 ### Paginación: `limit`/`offset` y `Pagina[T]`
 

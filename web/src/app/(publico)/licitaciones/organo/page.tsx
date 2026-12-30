@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { hubsOrganoAnunciables, obtenerHubs } from "@/lib/publico-api";
 import { OG_IMAGE_COMPARTIDA, TWITTER_COMPARTIDO } from "@/lib/site";
-import { listaJsonLd, migasJsonLd, serializarJsonLd } from "@/lib/jsonld";
+import { listaJsonLd, migasJsonLd } from "@/lib/jsonld";
 import { rutaHubOrgano } from "@/lib/slug";
 import { cn } from "@/lib/utils";
 import { BandaPagina, EntradaBanda, HOJA_BANDA } from "../../_components/banda-pagina";
 import { CierrePublico } from "../../_components/cierre-publico";
+import { JsonLd } from "../../_components/json-ld";
 import { RankingHubs } from "../../_components/ranking-hubs";
 
 /**
@@ -47,12 +48,7 @@ export default async function IndiceOrganos() {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: serializarJsonLd([migasJsonLd(migas), listaJsonLd(TITULO, entradas)]),
-        }}
-      />
+      <JsonLd datos={[migasJsonLd(migas), listaJsonLd(TITULO, entradas)]} />
 
       <BandaPagina titulo={TITULO}>
         <EntradaBanda>{DESCRIPCION}</EntradaBanda>

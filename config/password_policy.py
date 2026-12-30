@@ -50,54 +50,36 @@ def check_password_strength(
     password: str,
     *,
     min_length: int = 16,
-    require_mixed_case: bool = True,
-    require_digit: bool = True,
     require_special: bool = True,
-    check_weak_patterns: bool = True,
     label: str = "password",
 ) -> PasswordCheckResult:
-    """Valida la fortaleza de una contraseña o secreto.
+    """Valida longitud, mayúsculas, minúsculas, dígito y patrones débiles conocidos.
 
-    Args:
-        password: Valor a validar.
-        min_length: Longitud mínima requerida.
-        require_mixed_case: Exigir mayúsculas y minúsculas.
-        require_digit: Exigir al menos un dígito.
-        require_special: Exigir al menos un carácter especial.
-        check_weak_patterns: Buscar patrones débiles conocidos.
-        label: Nombre del campo para mensajes de error.
-
-    Returns:
-        ``PasswordCheckResult`` con ``is_strong=True`` si pasa todas las
-        validaciones, o ``is_strong=False`` con lista de problemas.
+    ``require_special`` exige además un carácter especial y ``label`` es el
+    nombre del campo en los mensajes de error.
     """
     issues: list[str] = []
 
     if len(password) < min_length:
         issues.append(f"{label} demasiado corto ({len(password)} chars, mínimo {min_length})")
 
-    if require_mixed_case:
-        if not re.search(r"[a-z]", password):
-            issues.append(f"{label} debe contener minúsculas")
-        if not re.search(r"[A-Z]", password):
-            issues.append(f"{label} debe contener mayúsculas")
+    if not re.search(r"[a-z]", password):
+        issues.append(f"{label} debe contener minúsculas")
+    if not re.search(r"[A-Z]", password):
+        issues.append(f"{label} debe contener mayúsculas")
 
-    if require_digit and not re.search(r"\d", password):
+    if not re.search(r"\d", password):
         issues.append(f"{label} debe contener al menos un dígito")
 
     if require_special and not re.search(r"[^a-zA-Z0-9]", password):
         issues.append(f"{label} debe contener al menos un carácter especial")
 
-    if check_weak_patterns:
-        for pattern in _WEAK_PATTERNS:
-            if pattern.search(password):
-                issues.append(f"{label} contiene un patrón débil conocido: '{pattern.pattern}'")
-                break  # Un match es suficiente
+    for pattern in _WEAK_PATTERNS:
+        if pattern.search(password):
+            issues.append(f"{label} contiene un patrón débil conocido: '{pattern.pattern}'")
+            break  # Un match es suficiente
 
-    return PasswordCheckResult(
-        is_strong=len(issues) == 0,
-        issues=tuple(issues),
-    )
+    return PasswordCheckResult(is_strong=not issues, issues=tuple(issues))
 
 
 def check_account_password(password: str) -> PasswordCheckResult:

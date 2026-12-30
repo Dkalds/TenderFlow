@@ -42,35 +42,6 @@ log = get_logger(__name__)
 
 _repo = CarteraRepository()
 
-__all__ = [
-    "EVENTO_CARTERA_VENCE",
-    "VENTANAS_AVISO_MESES",
-    "CarteraNoEncontradaError",
-    "CarteraResumen",
-    "ContratoCartera",
-    "ContratoEvento",
-    "FechaFinInvalidaError",
-    "FechaFinManualIn",
-    "PrepararRenovacionIn",
-    "RenovacionInvalidaError",
-    "RenovacionPreparada",
-    "ResumenSincronizacion",
-    "accion_para",
-    "contrato_de_fuente",
-    "emitir_avisos_de_fin",
-    "eventos_de_contrato",
-    "fijar_fecha_fin",
-    "fin_efectivo",
-    "listar_cartera",
-    "preparar_renovacion",
-    "registrar_ganada",
-    "resumen_cartera",
-    "resumen_de_usuario",
-    "sincronizar_cartera",
-    "ventana_cruzada",
-    "ventana_relicitacion",
-]
-
 #: Meses de antelación con los que se avisa del fin de contrato. Seis, tres y
 #: uno: el primero es cuando hay que decidir si se va a por la renovación, el
 #: segundo cuando hay que estar preparando, y el tercero es el recordatorio de

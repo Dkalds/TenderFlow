@@ -14,6 +14,7 @@ from typing import Any
 
 from db.database import connect
 from db.events import append_domain_event
+from db.repositories.base import rows_to_dicts
 
 ESTADOS = ("pendiente", "atendida", "descartada")
 
@@ -110,8 +111,7 @@ def listar_solicitudes(*, estado: str | None = None, limit: int = 100) -> list[d
             "LIMIT %s",
             params,
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, fila, strict=False)) for fila in cur.fetchall()]
+        return rows_to_dicts(cur)
 
 
 def obtener_solicitud(solicitud_id: int) -> dict[str, Any] | None:
@@ -129,11 +129,7 @@ def obtener_solicitud(solicitud_id: int) -> dict[str, Any] | None:
             "FROM solicitudes_acceso WHERE id = %s",
             (solicitud_id,),
         )
-        fila = cur.fetchone()
-        if fila is None:
-            return None
-        cols = [d[0] for d in cur.description]
-        return dict(zip(cols, fila, strict=False))
+        return next(iter(rows_to_dicts(cur)), None)
 
 
 def actualizar_estado(solicitud_id: int, estado: str) -> bool:

@@ -1,71 +1,43 @@
 """El índice de v146 y la expresión con la que las cuentas casan órganos son la misma.
 
-Un índice funcional sólo sirve si su expresión coincide con la del ``WHERE``.
-Si divergen no falla nada visible: el planificador ignora el índice y el
-resumen de /cuentas, la ficha de cada cuenta y los avisos vuelven al escaneo
-completo de ~710k filas con un ``translate`` por fila. Es el mismo modo de
-fallo silencioso que ``test_clave_canonica_index.py`` vigila para v101, y por
-la misma razón: la revisión congela su copia en vez de importarla.
-
-Si este test falla, la corrección **no** es tocar la constante de v146
-—describe el índice que existe en producción—. Es escribir una revisión nueva
-que reconstruya el índice con la expresión nueva y apuntar ``_RUTA_INDICE`` a
-ella.
+Si divergen no falla nada visible: el planificador ignora el índice funcional y
+/cuentas vuelve al escaneo completo. La corrección **no** es tocar la constante
+de v146 —describe el índice que existe en producción—: es una revisión nueva que
+lo reconstruya, y apuntar ``_revision`` a ella.
 """
 
 from __future__ import annotations
 
 import contextlib
-import importlib.util
-from collections.abc import Iterator
-from pathlib import Path
+from importlib import import_module
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 
+from db.repositories import cuentas
 from db.sql_fragments import fold_expr, organo_normalizado_sql
 
-_RUTA_INDICE = (
-    Path(__file__).resolve().parents[1]
-    / "db"
-    / "alembic"
-    / "versions"
-    / "v146_lic_organo_norm_index.py"
-)
-
-
-def _cargar_revision() -> Any:
-    """Por ruta: ``db/alembic/versions/`` no es un paquete."""
-    spec = importlib.util.spec_from_file_location("v146_lic_organo_norm_index", _RUTA_INDICE)
-    assert spec is not None and spec.loader is not None
-    modulo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(modulo)
-    return modulo
+_revision = import_module("db.alembic.versions.v146_lic_organo_norm_index")
 
 
 def _sql_emitido(funcion: str) -> list[str]:
-    modulo = _cargar_revision()
     emitido: list[str] = []
-    with patch.object(modulo, "op") as op_falso:
+    with patch.object(_revision, "op") as op_falso:
         op_falso.get_bind.return_value.dialect.name = "postgresql"
         op_falso.execute.side_effect = emitido.append
-        getattr(modulo, funcion)()
+        getattr(_revision, funcion)()
     return emitido
 
 
 def test_el_indice_indexa_la_expresion_con_la_que_casan_las_cuentas() -> None:
-    """El alias de la migración es el nombre de la tabla; en las consultas es
-    ``l``. Es la única diferencia admisible."""
-    congelada = _cargar_revision()._ORGANO_NORMALIZADO_SQL
-    assert organo_normalizado_sql("licitaciones") == congelada
+    assert organo_normalizado_sql("licitaciones") == _revision._ORGANO_NORMALIZADO_SQL
 
 
 def test_upgrade_construye_sin_bloquear_ni_morir_por_timeout() -> None:
-    """``CONCURRENTLY``: el scraper sigue escribiendo mientras se construye.
-    ``statement_timeout = 0``: sobre ~710k filas pasa de los 30 s del rol.
-    ``ANALYZE`` al final, para que el planificador sepa que el índice existe."""
+    """El scraper sigue escribiendo mientras se construye, y tarda más que los 30 s
+    del rol. ``ANALYZE`` al final, para que el planificador sepa que existe."""
     emitido = _sql_emitido("upgrade")
 
     assert "SET statement_timeout = 0" in emitido
@@ -83,27 +55,17 @@ def test_downgrade_retira_el_indice_tambien_sin_bloquear() -> None:
 def test_el_buscador_de_organos_lleva_la_expresion_del_trigram_de_v143(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """El buscador del alta filtra también por ``fold_expr`` del órgano entero.
-
-    Es la expresión de ``idx_lic_organo_plegado_trgm`` (v143;
-    ``tests/test_indices_busqueda.py`` fija que es la misma), y sin ese
-    predicado cada tecla del buscador recorre la tabla: la clave de las cuentas
-    lleva ``btrim``/``nullif`` y no casa con el trigram. Los dos ``LIKE`` van con
-    el mismo patrón, así que el segundo decide lo que sale.
-    """
-    from db.repositories import cuentas
-
+    """Sin el predicado de ``idx_lic_organo_plegado_trgm`` (v143, fijado en
+    ``tests/test_indices_busqueda.py``) cada tecla del buscador recorre la tabla: la
+    clave de las cuentas lleva ``btrim``/``nullif`` y no casa con el trigram."""
     llamadas: list[tuple[str, tuple[Any, ...]]] = []
 
     def _ejecutar(sql: str, params: tuple[Any, ...]) -> SimpleNamespace:
         llamadas.append((sql, params))
         return SimpleNamespace(description=[], fetchall=list)
 
-    @contextlib.contextmanager
-    def _conexion() -> Iterator[SimpleNamespace]:
-        yield SimpleNamespace(execute=_ejecutar)
-
-    monkeypatch.setattr(cuentas, "connect_read", _conexion)
+    conexion = SimpleNamespace(execute=_ejecutar)
+    monkeypatch.setattr(cuentas, "connect_read", lambda: contextlib.nullcontext(conexion))
 
     assert cuentas.CuentasRepository().buscar_organos(7, "  Madrid ", 20) == []
 

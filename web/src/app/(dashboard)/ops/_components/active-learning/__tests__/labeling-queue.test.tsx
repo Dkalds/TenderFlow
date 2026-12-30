@@ -1,32 +1,40 @@
-/**
- * D55: sin versión activa del clasificador que haya pasado el gate, la cola
- * no enseña su confianza (la API manda `sin_confianza`) y explica por qué.
- */
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { respuestaDeContrato } from "@/test/contrato";
+import { conProveedores } from "@/test/proveedores";
 import type { ActiveLearning } from "../../../_hooks/use-active-learning";
 import type { SenalClasificador, Strategy } from "../../../_lib/active-learning";
 import { LabelingQueue } from "../labeling-queue";
 
-const AVISO = /La confianza del clasificador de informática no se muestra/;
+const NO_VALIDADA: SenalClasificador = { validada: false, motivo: "sin_version_activa", version: null };
+const VALIDADA: SenalClasificador = { validada: true, motivo: null, version: 3 };
 
-function estado(strategy: Strategy, senalClasificador: SenalClasificador | null): ActiveLearning {
-  // Solo lo que la cola vacía lee; el resto del hook no participa.
-  return {
-    items: [],
-    pendingItems: [],
-    queueLoading: false,
-    queueError: null,
-    retryQueue: vi.fn(),
-    dismissedCount: 0,
-    strategy,
-    setStrategy: vi.fn(),
-    senalClasificador,
-  } as unknown as ActiveLearning;
-}
+/** Solo lo que la cola vacía lee; el resto del hook no participa. */
+const colaVacia = (strategy: Strategy, senalClasificador: SenalClasificador | null) => ({
+  items: [],
+  pendingItems: [],
+  queueLoading: false,
+  queueError: null,
+  retryQueue: vi.fn(),
+  dismissedCount: 0,
+  strategy,
+  setStrategy: vi.fn(),
+  senalClasificador,
+});
+
+// D55: sin versión validada del clasificador la cola no enseña su confianza, y lo explica.
+it.each<[string, Strategy, SenalClasificador, number, number]>([
+  ["avisa si el clasificador no está validado", "desacuerdo", NO_VALIDADA, 1, 0],
+  ["dice que «Incertidumbre» es entonces una muestra aleatoria", "uncertainty", NO_VALIDADA, 1, 1],
+  ["no avisa en la cola aleatoria, que no usa el clasificador", "random", NO_VALIDADA, 0, 0],
+  ["no avisa con una versión validada", "uncertainty", VALIDADA, 0, 0],
+])("LabelingQueue: %s", (_caso, strategy, senalClasificador, avisos, alAzar) => {
+  render(<LabelingQueue estado={colaVacia(strategy, senalClasificador) as unknown as ActiveLearning} />);
+
+  expect(screen.queryAllByText(/La confianza del clasificador de informática no se muestra/)).toHaveLength(avisos);
+  expect(screen.queryAllByText(/«Incertidumbre» trae una muestra aleatoria/)).toHaveLength(alAzar);
+});
 
 /** La cola con tres expedientes; `revisados` son los que la persona ya decidió. */
 function ColaDePrueba() {
@@ -38,43 +46,39 @@ function ColaDePrueba() {
     url_origen: null,
     motivo: "familias_distintas",
   }));
-  return (
-    <TooltipProvider>
-      <LabelingQueue
-        estado={
-          {
-            ...estado("desacuerdo", null),
-            items,
-            pendingItems: items.filter((it) => !revisados.includes(it.id_externo)),
-            dismissedCount: revisados.length,
-            activeModel: null,
-            taxonomia: [],
-            notes: {},
-            expandedNotes: new Set(),
-            expandedDesc: new Set(),
-            seleccionDe: () => [],
-            skip: (id: string) => setRevisados((previos) => [...previos, id]),
-          } as unknown as ActiveLearning
-        }
-      />
-    </TooltipProvider>
-  );
+  const estado = {
+    ...colaVacia("desacuerdo", null),
+    items,
+    pendingItems: items.filter((it) => !revisados.includes(it.id_externo)),
+    dismissedCount: revisados.length,
+    activeModel: null,
+    taxonomia: [],
+    notes: {},
+    expandedNotes: new Set(),
+    expandedDesc: new Set(),
+    seleccionDe: () => [],
+    skip: (id: string) => setRevisados((previos) => [...previos, id]),
+  };
+  return <LabelingQueue estado={estado as unknown as ActiveLearning} />;
 }
 
-describe("LabelingQueue — una ficha abierta", () => {
+describe("LabelingQueue: una ficha abierta", () => {
+  const montar = () => render(<ColaDePrueba />, { wrapper: conProveedores() });
+  const abierta = (titulo: string) => screen.getByRole("group", { name: `Etiquetar: ${titulo}` });
+
   it("abre la primera y deja las demás en una línea que la abre al pulsarla", () => {
-    render(<ColaDePrueba />);
-    expect(screen.getByRole("group", { name: "Etiquetar: Primera" })).toBeInTheDocument();
+    montar();
+    expect(abierta("Primera")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Saltar" })).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("button", { name: /Tercera/ }));
 
-    expect(screen.getByRole("group", { name: "Etiquetar: Tercera" })).toBeInTheDocument();
+    expect(abierta("Tercera")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Primera/ })).toHaveAttribute("aria-expanded", "false");
   });
 
   it("al decidir una abre la siguiente, con el foco, y no vuelve a la primera", () => {
-    render(<ColaDePrueba />);
+    montar();
     const segunda = screen.getByRole("button", { name: /Segunda/ });
     segunda.focus();
     fireEvent.click(segunda);
@@ -83,39 +87,14 @@ describe("LabelingQueue — una ficha abierta", () => {
     saltar.focus();
     fireEvent.click(saltar);
 
-    expect(screen.getByRole("group", { name: "Etiquetar: Tercera" })).toHaveFocus();
+    expect(abierta("Tercera")).toHaveFocus();
     expect(screen.getByText("1 de 3 revisadas en esta sesión")).toBeInTheDocument();
   });
 
   it("tras la última vuelve a las que quedaron atrás", () => {
-    render(<ColaDePrueba />);
+    montar();
     fireEvent.click(screen.getByRole("button", { name: /Tercera/ }));
     fireEvent.click(screen.getByRole("button", { name: "Saltar" }));
-    expect(screen.getByRole("group", { name: "Etiquetar: Primera" })).toBeInTheDocument();
-  });
-});
-
-const NO_VALIDADA: SenalClasificador = { validada: false, motivo: "sin_version_activa", version: null };
-
-describe("LabelingQueue — señal del clasificador (D55)", () => {
-  it("avisa de que la confianza no se muestra si el clasificador no está validado", () => {
-    render(<LabelingQueue estado={estado("desacuerdo", NO_VALIDADA)} />);
-    expect(screen.getByText(AVISO)).toBeInTheDocument();
-    expect(screen.queryByText(/muestra aleatoria/)).not.toBeInTheDocument();
-  });
-
-  it("dice que sin versión validada «Incertidumbre» es una muestra aleatoria", () => {
-    render(<LabelingQueue estado={estado("uncertainty", NO_VALIDADA)} />);
-    expect(screen.getByText(/«Incertidumbre» trae una muestra aleatoria/)).toBeInTheDocument();
-  });
-
-  it("no avisa en la cola aleatoria, que no usa el clasificador", () => {
-    render(<LabelingQueue estado={estado("random", NO_VALIDADA)} />);
-    expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
-  });
-
-  it("no avisa con una versión validada", () => {
-    render(<LabelingQueue estado={estado("uncertainty", { validada: true, motivo: null, version: 3 })} />);
-    expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
+    expect(abierta("Primera")).toBeInTheDocument();
   });
 });

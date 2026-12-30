@@ -54,20 +54,6 @@ log = get_logger(__name__)
 _repo = PursuitRepository()
 _docs = DocumentosRepository()
 
-__all__ = [
-    "CambiosPregunta",
-    "EstadoPregunta",
-    "LecturaPreguntas",
-    "PreguntaOrgano",
-    "PreguntaOrganoCrear",
-    "PreguntasOrgano",
-    "cambiar_pregunta",
-    "crear_pregunta",
-    "leer_preguntas",
-    "reducir_eventos",
-    "revisar_preguntas",
-]
-
 EstadoPregunta = Literal["borrador", "enviada", "respondida", "descartada"]
 
 _MAX_TEXTO = 4_000

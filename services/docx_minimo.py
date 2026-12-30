@@ -16,8 +16,6 @@ import zipfile
 from collections.abc import Iterable, Sequence
 from html import escape
 
-__all__ = ["CONTENT_TYPE_DOCX", "componer_docx", "hueco", "parrafo", "tabla"]
-
 CONTENT_TYPE_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 #: Lo que XML 1.0 no admite ni escapado. El texto de un PDF lo trae a veces.

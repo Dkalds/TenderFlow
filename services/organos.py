@@ -22,10 +22,9 @@ arregla con un alias. Por eso la asimetría: fusionar exige evidencia, separar n
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from db.repositories import organos as repo
-from db.repositories.organos import CandidatoOrgano
 from observability.logging import get_logger
 from services.dedupe import normalize_organo
 from shared.texto import sin_tildes
@@ -190,17 +189,7 @@ class ResumenResolucion:
         return self.por_dir3 + self.por_nombre + self.creadas
 
     def as_dict(self) -> dict[str, int | bool]:
-        return {
-            "grafias_vistas": self.grafias_vistas,
-            "por_dir3": self.por_dir3,
-            "por_nombre": self.por_nombre,
-            "creadas": self.creadas,
-            "encoladas_revision": self.encoladas_revision,
-            "sin_nombre": self.sin_nombre,
-            "asignadas": self.asignadas,
-            "filas_actualizadas": self.filas_actualizadas,
-            "agotado_por_tiempo": self.agotado_por_tiempo,
-        }
+        return {**asdict(self), "asignadas": self.asignadas}
 
 
 #: Presupuesto por defecto de una pasada incremental, en segundos. Mismo
@@ -424,15 +413,8 @@ def _candidato_mas_parecido(normalizado: str) -> tuple[int | None, float]:
         return None, 0.0
     mejor_id: int | None = None
     mejor_score = 0.0
-    for fila in _candidatos_por_palabras(palabras):
+    for fila in repo.candidatos_por_palabras(palabras):
         score = similitud(normalizado, str(fila["nombre_normalizado"]))
         if score > mejor_score:
             mejor_id, mejor_score = int(fila["organo_id"]), score
     return mejor_id, mejor_score
-
-
-def _candidatos_por_palabras(palabras: list[str]) -> list[CandidatoOrgano]:
-    """Órganos que comparten alguna de *palabras*. Delegado a `db/` (ADR-022)."""
-    from db.repositories.organos import candidatos_por_palabras
-
-    return candidatos_por_palabras(palabras)

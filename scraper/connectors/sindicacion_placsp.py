@@ -25,10 +25,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
+from config import settings
 from observability import get_logger
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Iterator
 
     from scraper.connectors.base import ConnectorRunResult, ParsedTender, RawNotice
 
@@ -52,6 +53,10 @@ class FeedSindicacionPlacsp:
     """
 
     source_id: str = ""
+    #: El setting con la URL, vacío mientras la fuente esté apagada.
+    variable: str = ""
+    #: La URL publicada, la que valida ``--check`` si no se da otra.
+    url_documentada: str = ""
 
     def __init__(self, url: str) -> None:
         from scraper.atom_live import _is_allowed_url
@@ -94,13 +99,9 @@ class FeedSindicacionPlacsp:
 
 
 def ejecutar_sindicacion(
-    *,
-    source_id: str,
-    url: str,
-    variable: str,
-    crear: Callable[[str], FeedSindicacionPlacsp],
+    clase: type[FeedSindicacionPlacsp], url: str | None = None
 ) -> ConnectorRunResult | None:
-    """Una pasada incremental; ``None`` si la fuente está apagada.
+    """Una pasada incremental, por *url* o por la configurada; ``None`` si está apagada.
 
     Sin URL configurada (o con ``off``, la forma de vaciarla desde un ``vars.``
     con valor por defecto) la fuente está APAGADA, no rota: lo declara en
@@ -110,17 +111,18 @@ def ejecutar_sindicacion(
     """
     from scraper.connectors import base
 
+    url = url or str(getattr(settings, clase.variable) or "")
     if not url or url.strip().lower() == "off":
         base.record_source_disabled(
-            source_id,
+            clase.source_id,
             motivo=(
-                f"{variable} vacía u `off`: fuente apagada. "
-                f"Validá la URL con `python -m scraper.connectors.{source_id} --check` "
+                f"{clase.variable} vacía u `off`: fuente apagada. "
+                f"Validá la URL con `python -m scraper.connectors.{clase.source_id} --check` "
                 "y fijala por entorno para encenderla"
             ),
         )
         return None
-    return base.run_connector(crear(url))
+    return base.run_connector(clase(url))
 
 
 def comprobar(conector: FeedSindicacionPlacsp, *, dump: str | None = None) -> int:
@@ -161,22 +163,14 @@ def comprobar(conector: FeedSindicacionPlacsp, *, dump: str | None = None) -> in
     return 0 if entradas else 1
 
 
-def main_sindicacion(
-    argv: list[str] | None,
-    *,
-    descripcion: str,
-    source_id: str,
-    variable: str,
-    url_documentada: str,
-    crear: Callable[[str], FeedSindicacionPlacsp],
-) -> int:
+def main_sindicacion(clase: type[FeedSindicacionPlacsp], argv: list[str] | None) -> int:
     """CLI común: ``--check [--url] [--dump]`` valida; sin flags, una pasada."""
     import argparse
 
-    from config import settings
+    from scraper.connectors.base import correr_cli
 
-    parser = argparse.ArgumentParser(description=descripcion)
-    parser.add_argument("--url", help=f"Override de {variable}")
+    parser = argparse.ArgumentParser(description=clase.__doc__)
+    parser.add_argument("--url", help=f"Override de {clase.variable}")
     parser.add_argument(
         "--check",
         action="store_true",
@@ -187,23 +181,7 @@ def main_sindicacion(
     )
     parser.add_argument("--dump", metavar="ARCHIVO", help="Con --check: guarda la página recibida")
     args = parser.parse_args(argv)
-    configurada = str(getattr(settings, variable) or "")
-
     if args.check:
-        return comprobar(crear(args.url or configurada or url_documentada), dump=args.dump)
-
-    from db.database import close_pool, init_db
-
-    init_db()
-    try:
-        resultado = ejecutar_sindicacion(
-            source_id=source_id, url=args.url or configurada, variable=variable, crear=crear
-        )
-    finally:
-        close_pool()
-    if resultado is None:
-        # Sin la variable de la URL: `record_source_disabled` ya lo dejó en el log.
-        return 0
-    # El resumen de la pasada ya lo deja `run_connector` en el log
-    # (`connector_run_done`, con las mismas cifras).
-    return 0 if resultado.errores == 0 else 1
+        url = args.url or getattr(settings, clase.variable) or clase.url_documentada
+        return comprobar(clase(url), dump=args.dump)
+    return correr_cli(lambda: ejecutar_sindicacion(clase, args.url))

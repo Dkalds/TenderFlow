@@ -342,22 +342,19 @@ async def _download_seccion(
 async def _encolar_export_pdf(payload: dict[str, Any], ctx: Principal) -> JSONResponse:
     """Encola el maquetado y responde 202 con el estado del trabajo."""
     from api.routes.jobs import a_dto
-    from services.jobs import TIPO_EXPORT_PDF, CuotaDeJobsExcedida, enqueue, obtener
+    from services.jobs import TIPO_EXPORT_PDF, enqueue, obtener
 
-    try:
-        job_id = await run_db(
-            enqueue,
-            TIPO_EXPORT_PDF,
-            payload,
-            organization_id=int(ctx["organization_id"]),
-            # Sin deduplicar: dos peticiones con los mismos filtros son dos
-            # descargas que alguien espera por separado, y el binario se guarda
-            # bajo la clave del job. Compartir uno haría que la segunda descarga
-            # dependiera de que la primera no hubiera caducado todavía.
-            deduplicar=False,
-        )
-    except CuotaDeJobsExcedida as exc:
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+    job_id = await run_db(
+        enqueue,
+        TIPO_EXPORT_PDF,
+        payload,
+        organization_id=int(ctx["organization_id"]),
+        # Sin deduplicar: dos peticiones con los mismos filtros son dos
+        # descargas que alguien espera por separado, y el binario se guarda
+        # bajo la clave del job. Compartir uno haría que la segunda descarga
+        # dependiera de que la primera no hubiera caducado todavía.
+        deduplicar=False,
+    )
     job = await run_db(obtener, job_id)
     if job is None:  # defensa: acabamos de insertarlo
         raise HTTPException(
@@ -449,6 +446,3 @@ async def descargar_export_encolado(
 
 router.include_router(_exports_tablero.router)
 router.include_router(_exports_calendario.router)
-
-
-__all__ = ["router"]

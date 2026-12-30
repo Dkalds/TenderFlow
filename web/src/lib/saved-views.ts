@@ -12,15 +12,11 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiMutate, fetchWithAuth } from "@/lib/api-client";
+import type { Schemas } from "@/lib/api-types";
 import { primeraVez, registrarEvento } from "@/lib/analytics";
 import type { FilterValues, FiltersState } from "@/lib/filters";
 
-export interface SavedView {
-  id: number;
-  name: string;
-  filters_json: string;
-  created_at: string;
-}
+export type SavedView = Schemas["SavedFilter"];
 
 const SAVED_VIEWS_KEY = ["saved-views"] as const;
 

@@ -1,21 +1,13 @@
-import * as React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { describe, expect, it, vi } from "vitest";
+import { act, waitFor } from "@testing-library/react";
 
 /**
- * Calendario de vencimientos (RFC ux-calendario #2-#4).
- *
- * Fija que la vista principal pide los CIERRES del año elegido con el ámbito
- * de la URL, que los conteos del heatmap son los del backend (no un reparto
- * de otra serie, ADR-014), que hoy y los próximos 7 días van marcados, y que
- * cada día enlaza al listado exacto que cuenta.
+ * Calendario de vencimientos (RFC ux-calendario #2-#4): los conteos del
+ * heatmap son los del backend, no un reparto de otra serie (ADR-014), y cada
+ * día enlaza al listado exacto que cuenta.
  */
 
-const searchParamsRef = vi.hoisted(() => ({ actual: new URLSearchParams() }));
-vi.mock("next/navigation", () => ({ useSearchParams: () => searchParamsRef.actual }));
+vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
 import {
   buildCalendarGrid,
@@ -25,8 +17,10 @@ import {
   dowFromDays,
   monthlyFromDays,
   useCalendarioView,
+  type CalendarWeek,
   type VencimientosResponse,
 } from "../use-calendario-view";
+import { montarConAmbito } from "./montar-con-ambito";
 
 const anio = new Date().getFullYear();
 
@@ -41,76 +35,54 @@ const VENCIMIENTOS: VencimientosResponse = {
   dia_pico: { fecha: `${anio}-03-02`, count: 4, importe: 1000 },
   kpis: { hoy: `${anio}-03-01`, vencen_hoy: 0, vencen_7d: 4, vencen_resto_mes: 4 },
 };
-
 const TRENDS = { series: [{ period: `${anio}-05-05`, count: 9, importe: 10 }] };
 
-function montar(search = "?ccaa=Galicia") {
-  searchParamsRef.actual = new URLSearchParams(search);
-  const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
-    const url = callUrl(call);
-    return Promise.resolve(jsonResponse(url.includes("/calendario/vencimientos") ? VENCIMIENTOS : TRENDS));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const Nuqs = withNuqsTestingAdapter({ searchParams: search });
-  const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <Nuqs>
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    </Nuqs>
+const montar = () =>
+  montarConAmbito(useCalendarioView, "?ccaa=Galicia", (ruta) =>
+    ruta.includes("/calendario/vencimientos") ? VENCIMIENTOS : TRENDS,
   );
-  const hook = renderHook(() => useCalendarioView(), { wrapper });
-  const urls = () => fetchMock.mock.calls.map((call) => new URL(callUrl(call), "http://x"));
-  return { ...hook, urls };
-}
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+const dia = (weeks: CalendarWeek[], fecha: string) => weeks.flatMap((w) => w.days).find((d) => d?.dateStr === fecha)!;
 
 describe("useCalendarioView", () => {
-  it("la vista principal pide los cierres del año con el ámbito activo", async () => {
+  it("la vista principal pide los cierres del año con el ámbito y pinta el conteo real de cada día", async () => {
     const { result, urls } = montar();
     expect(result.current.modo).toBe("vencimientos");
     await waitFor(() => expect(result.current.vencimientos).toBeDefined());
 
     const pedida = urls().find((u) => u.pathname === "/api/v1/analytics/calendario/vencimientos")!;
-    expect(pedida.searchParams.get("desde")).toBe(`${anio}-01-01`);
-    expect(pedida.searchParams.get("hasta")).toBe(`${anio}-12-31`);
-    expect(pedida.searchParams.get("ccaa")).toBe("Galicia");
+    expect(Object.fromEntries(pedida.searchParams)).toMatchObject({
+      desde: `${anio}-01-01`,
+      hasta: `${anio}-12-31`,
+      ccaa: "Galicia",
+    });
     // La serie de publicaciones no se pide mientras no se mire.
     expect(urls().some((u) => u.pathname === "/api/v1/analytics/trends")).toBe(false);
-  });
 
-  it("el heatmap pinta el conteo real de cada día de cierre", async () => {
-    const { result } = montar();
-    await waitFor(() => expect(result.current.weeks.length).toBeGreaterThan(0));
-    const celdas = result.current.weeks.flatMap((w) => w.days).filter((d) => d != null);
-    expect(celdas.find((d) => d!.dateStr === `${anio}-03-02`)!.count).toBe(4);
-    expect(celdas.find((d) => d!.dateStr === `${anio}-03-03`)!.count).toBe(0);
-    expect(result.current.monthlyData).toEqual([{ mes: "Mar", count: 5, importe: 1050 }]);
+    const { weeks, monthlyData } = result.current;
+    expect(dia(weeks, `${anio}-03-02`).count).toBe(4);
+    expect(dia(weeks, `${anio}-03-03`).count).toBe(0);
+    expect(monthlyData).toEqual([{ mes: "Mar", count: 5, importe: 1050 }]);
   });
 
   it("el conmutador cambia a publicaciones y pide la serie diaria", async () => {
     const { result, urls } = montar();
     act(() => result.current.setModo("publicaciones"));
-    await waitFor(() => expect(urls().some((u) => u.pathname === "/api/v1/analytics/trends")).toBe(true));
-    const trends = urls().find((u) => u.pathname === "/api/v1/analytics/trends")!;
+    const trends = await waitFor(() => {
+      const pedida = urls().find((u) => u.pathname === "/api/v1/analytics/trends");
+      expect(pedida).toBeDefined();
+      return pedida!;
+    });
     expect(trends.searchParams.get("group_by")).toBe("day");
   });
 });
 
 describe("derivaciones del calendario", () => {
   it("marca hoy y los seis días siguientes, no el séptimo", () => {
-    const dias = dayMapFromVencimientos(VENCIMIENTOS);
-    const { weeks } = buildCalendarGrid(dias, 2026, new Date(2026, 2, 1));
-    const celdas = weeks.flatMap((w) => w.days).filter((d) => d != null);
-    const hoy = celdas.find((d) => d!.dateStr === "2026-03-01")!;
-    expect(hoy.esHoy).toBe(true);
-    expect(hoy.proximos7).toBe(true);
-    expect(celdas.find((d) => d!.dateStr === "2026-03-07")!.proximos7).toBe(true);
-    expect(celdas.find((d) => d!.dateStr === "2026-03-08")!.proximos7).toBe(false);
-    expect(celdas.find((d) => d!.dateStr === "2026-02-28")!.proximos7).toBe(false);
+    const { weeks } = buildCalendarGrid(dayMapFromVencimientos(VENCIMIENTOS), 2026, new Date(2026, 2, 1));
+    expect(dia(weeks, "2026-03-01")).toMatchObject({ esHoy: true, proximos7: true });
+    expect(dia(weeks, "2026-03-07").proximos7).toBe(true);
+    expect(dia(weeks, "2026-03-08").proximos7).toBe(false);
+    expect(dia(weeks, "2026-02-28").proximos7).toBe(false);
   });
 
   it("la rejilla empieza en lunes y deja fuera los días de otro año", () => {

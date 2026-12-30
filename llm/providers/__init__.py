@@ -11,6 +11,10 @@ from __future__ import annotations
 import threading
 import time
 
+from observability.logging import get_logger
+
+log = get_logger(__name__)
+
 # Códigos con los que un proveedor dice «esta credencial no vale». No son
 # transitorios —reintentar no los arregla— ni tampoco una respuesta vacía.
 AUTH_HTTP_CODES: frozenset[int] = frozenset({401, 403})
@@ -65,6 +69,17 @@ class LLMModelUnavailableError(RuntimeError):
             f"El proveedor no sirve el modelo {model} (HTTP {status_code}): está "
             "retirado o no existe y hay que cambiar de modelo"
         )
+
+
+def raise_if_permanent(exc: Exception, *, model: str, provider: str) -> None:
+    """Lanza el error tipado si ``exc`` es un fallo que un reintento no arregla."""
+    status_code = getattr(exc, "status_code", None)
+    if status_code in AUTH_HTTP_CODES:
+        log.error(f"llm_{provider}.auth_rejected", model=model, status_code=status_code)
+        raise LLMAuthError(model=model, status_code=int(status_code)) from exc
+    if status_code in MODEL_UNAVAILABLE_HTTP_CODES:
+        log.error(f"llm_{provider}.model_unavailable", model=model, status_code=status_code)
+        raise LLMModelUnavailableError(model=model, status_code=int(status_code)) from exc
 
 
 def stop_requested(stop: threading.Event | None) -> bool:

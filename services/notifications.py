@@ -37,11 +37,7 @@ log = get_logger(__name__)
 
 ModoEmail = Literal["immediate", "daily", "off"]
 
-__all__ = [
-    "ModoEmail",
-    "get_user_alerts",
-    "modo_email_de",
-]
+__all__ = ["get_user_alerts"]
 
 
 def _modo_por_defecto(event_type: str) -> ModoEmail:

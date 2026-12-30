@@ -49,27 +49,6 @@ from __future__ import annotations
 import re
 from typing import Final, NamedTuple
 
-__all__ = [
-    "CARPETA_EUSKADI_EN_URL_RE",
-    "FUENTE_AGREGADAS",
-    "FUENTE_CONSULTAS",
-    "FUENTE_EUSKADI",
-    "PREFIJOS_ACOTADOS_POR_ORGANO",
-    "UUID_FICHA_EN_URL_RE",
-    "ClavePlacsp",
-    "clave_placsp",
-    "codificar_organo",
-    "decodificar_organo",
-    "descomponer_clave_placsp",
-    "es_fuente_placsp",
-    "expediente_comparable",
-    "expediente_comparable_sql",
-    "expediente_natural",
-    "expediente_natural_sql",
-    "expediente_sin_codigo_entidad",
-    "expediente_sin_codigo_entidad_sql",
-]
-
 #: Prefijos cuyo ``id_externo`` es ``<prefijo>:<órgano>:<expediente>`` y cuyo
 #: expediente natural es lo que sigue al segundo ``:``. El orden no importa;
 #: la tupla se vuelca en la alternancia de la regex de abajo.

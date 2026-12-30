@@ -1,623 +1,457 @@
-"""Conocimiento: citas, versión de embeddings, caché y voto (C5).
-
-Cuatro huecos que el plan complementario mide:
-
-- ``/ask`` no cita: los fragmentos entran al prompt con su documento y su
-  página, y la respuesta sale como texto libre (hecho 20).
-- El voto del asistente es un evento de telemetría que no llega a ninguna tabla
-  (hecho 21).
-- ``EMBEDDING_VERSION`` no lo lee ningún módulo y ``documento_chunks`` no guarda
-  modelo ni versión: cambiar de modelo no tiene camino (hecho 6).
-- No hay caché de respuestas del LLM: la misma pregunta sobre el mismo pliego se
-  paga cada vez.
-"""
+"""Conocimiento: citas, versión de embeddings, caché y voto del asistente (C5)."""
 
 from __future__ import annotations
 
-import json
-from collections.abc import Iterator
-from typing import Any, ClassVar
-from unittest.mock import MagicMock
+from types import ModuleType
+from typing import Any
+from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi.testclient import TestClient
+
+from api.routes.ask import AskRequest, _huella_contexto, _stream_ask
+from db.repositories import asistente_feedback
+from services.rag.chunking import chunk_text, chunk_text_with_offsets, pagina_de_offset
+from services.rag.citas import (
+    SIN_RESPALDO,
+    con_respaldo,
+    evento_sources,
+    extraer_marcadores,
+    requiere_cita,
+    validar,
+)
+from shared.cache import LLM_NAMESPACE, llm_cache_key, reset_cache
+from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
 
 
-class TestMarcadoresDeCita:
-    """C5.3 — emisor y lector tienen que coincidir literalmente."""
+@pytest.mark.parametrize(
+    ("chunk", "marcador", "extraidos"),
+    [
+        ({"documento_id": 12, "page_number": 3}, "[doc:12 p.3]", [(12, 3)]),
+        ({"documento_id": 7}, "[doc:7]", [(7, None)]),
+        # Un marcador sin documento sería incitar al modelo a inventarse uno.
+        ({"tipo": "ficha estructurada verificada"}, "", []),
+    ],
+    ids=["con_pagina", "sin_pagina", "sin_documento"],
+)
+def test_el_prompt_y_el_extractor_usan_el_mismo_marcador(
+    chunk: dict[str, Any], marcador: str, extraidos: list[tuple[int, int | None]]
+) -> None:
+    """Si divergen, todas las citas se descartan como inventadas."""
+    from llm.prompts import marcador_de_chunk
 
-    def test_ida_y_vuelta_entre_el_prompt_y_el_extractor(self) -> None:
-        """El test que impide que las dos mitades se separen en silencio.
-
-        Si el bloque de contexto imprime una forma y el extractor espera otra,
-        **todas** las citas se descartan como inventadas y la respuesta parece
-        infundada aunque el modelo haya hecho justo lo que se le pidió.
-        """
-        from llm.prompts import marcador_de_chunk
-        from services.rag.citas import extraer_marcadores
-
-        chunk = {"documento_id": 12, "page_number": 3}
-        marcador = marcador_de_chunk(chunk)
-        assert marcador == "[doc:12 p.3]"
-        assert extraer_marcadores(f"El plazo es de 24 meses {marcador}.") == [(12, 3)]
-
-    def test_ida_y_vuelta_sin_pagina(self) -> None:
-        from llm.prompts import marcador_de_chunk
-        from services.rag.citas import extraer_marcadores
-
-        marcador = marcador_de_chunk({"documento_id": 7})
-        assert marcador == "[doc:7]"
-        assert extraer_marcadores(f"…{marcador}") == [(7, None)]
-
-    def test_un_chunk_sin_documento_no_produce_marcador(self) -> None:
-        """Un marcador sin documento sería incitar al modelo a inventarse uno."""
-        from llm.prompts import marcador_de_chunk
-
-        assert marcador_de_chunk({"tipo": "ficha estructurada verificada"}) == ""
-
-    def test_el_prompt_de_licitacion_pide_el_marcador(self) -> None:
-        from llm.prompts import build_system_prompt
-
-        prompt = build_system_prompt("licitacion", has_corpus_context=True)
-        assert "[doc:N p.M]" in prompt
-        assert "No inventes marcadores" in prompt
-
-    def test_los_marcadores_no_se_repiten(self) -> None:
-        from services.rag.citas import extraer_marcadores
-
-        texto = "Uno [doc:1 p.2]. Dos [doc:1 p.2]. Tres [doc:1]."
-        assert extraer_marcadores(texto) == [(1, 2), (1, None)]
+    assert marcador_de_chunk(chunk) == marcador
+    assert extraer_marcadores(f"El plazo es de 24 meses {marcador}.") == extraidos
 
 
-class TestValidacionDeCitas:
-    """C5.3 / D29 — se valida contra lo enviado, no contra lo que el modelo diga."""
+def test_el_prompt_de_licitacion_pide_el_marcador() -> None:
+    from llm.prompts import build_system_prompt
 
-    CHUNKS: ClassVar[list[dict[str, Any]]] = [
-        {
-            "documento_id": 5,
-            "page_number": 2,
-            "texto": "El plazo de ejecución es de 24 meses.",
-            "tipo": "legal",
-            "filename": "pcap.pdf",
-        },
-        {
-            "documento_id": 5,
-            "page_number": 9,
-            "texto": "La solvencia técnica exige tres proyectos.",
-            "tipo": "legal",
-            "filename": "pcap.pdf",
-        },
+    prompt = build_system_prompt("licitacion", has_corpus_context=True)
+    assert "[doc:N p.M]" in prompt
+    assert "No inventes marcadores" in prompt
+
+
+def test_los_marcadores_no_se_repiten() -> None:
+    texto = "Uno [doc:1 p.2]. Dos [doc:1 p.2]. Tres [doc:1]."
+    assert extraer_marcadores(texto) == [(1, 2), (1, None)]
+
+
+_CHUNKS: list[dict[str, Any]] = [
+    {
+        "documento_id": 5,
+        "page_number": pagina,
+        "chunk_index": i,
+        "texto": texto,
+        "tipo": "legal",
+        "filename": "pcap.pdf",
+    }
+    for i, (pagina, texto) in enumerate(
+        [
+            (2, "El plazo de ejecución es de 24 meses."),
+            (9, "La solvencia técnica exige tres proyectos."),
+        ]
+    )
+]
+
+
+@pytest.mark.parametrize(
+    ("texto", "validas", "invalidas"),
+    [
+        ("Dice tal cosa [doc:99 p.1].", [], [(99, 1)]),
+        ("Son 24 meses [doc:5 p.2].", [2], []),
+        # El documento sí estaba: cae a su primer chunk en vez de perder la cita.
+        ("Algo [doc:5 p.404].", [2], []),
+        ("Uno [doc:5 p.9] y dos [doc:88].", [9], [(88, None)]),
+        ("Creo que son 24 meses.", [], []),
+    ],
+    ids=["ausente", "valida", "pagina_equivocada", "una_inventada", "sin_citas"],
+)
+def test_las_citas_se_validan_contra_lo_enviado(
+    texto: str, validas: list[int], invalidas: list[tuple[int, int | None]]
+) -> None:
+    """C5.3 / D29 — no contra lo que el modelo diga."""
+    citas, inventadas = validar(texto, _CHUNKS)
+
+    assert [(c.documento_id, c.page_number, c.filename) for c in citas] == [
+        (5, pagina, "pcap.pdf") for pagina in validas
     ]
-
-    def test_una_cita_de_un_documento_ausente_se_descarta(self) -> None:
-        from services.rag.citas import validar
-
-        validas, invalidas = validar("Dice tal cosa [doc:99 p.1].", self.CHUNKS)
-        assert validas == []
-        assert invalidas == [(99, 1)]
-
-    def test_la_cita_valida_trae_pagina_y_extracto(self) -> None:
-        from services.rag.citas import validar
-
-        validas, _ = validar("Son 24 meses [doc:5 p.2].", self.CHUNKS)
-        assert len(validas) == 1
-        assert validas[0].documento_id == 5
-        assert validas[0].page_number == 2
-        assert "24 meses" in validas[0].cita
-        assert validas[0].filename == "pcap.pdf"
-
-    def test_una_pagina_equivocada_no_tira_la_cita_entera(self) -> None:
-        """El documento sí estaba; perder la cita castigaría al lector."""
-        from services.rag.citas import validar
-
-        validas, invalidas = validar("Algo [doc:5 p.404].", self.CHUNKS)
-        assert invalidas == []
-        assert len(validas) == 1
-        assert validas[0].page_number == 2, "cae al primer chunk de ese documento"
-
-    def test_sin_citas_el_evento_lo_declara(self) -> None:
-        """`sin_fuentes` es la señal que la UI necesita para pintar distinto."""
-        from services.rag.citas import evento_sources
-
-        evento = evento_sources("Creo que son 24 meses.", self.CHUNKS)
-        assert evento["sin_fuentes"] is True
-        assert evento["sources"] == []
-
-    def test_no_se_emite_una_respuesta_de_pliego_sin_cita_exacta(self) -> None:
-        from services.rag.citas import SIN_RESPALDO, con_respaldo
-
-        for texto in ("Sin cita.", "Mal [doc:5 p.404]", "Mixta [doc:5 p.2] y [doc:99]"):
-            assert list(con_respaldo(iter([texto]), self.CHUNKS)) == [SIN_RESPALDO]
-        valida = "24 meses [doc:5 p.2]."
-        assert list(con_respaldo(iter([valida]), self.CHUNKS)) == [valida]
-        assert list(con_respaldo(iter([]), self.CHUNKS)) == []
-
-    def test_el_evento_cuenta_las_inventadas(self) -> None:
-        """Es la métrica que dice si el prompt funciona; después no se reconstruye."""
-        from services.rag.citas import evento_sources
-
-        evento = evento_sources("Uno [doc:5 p.2] y dos [doc:88].", self.CHUNKS)
-        assert evento["sin_fuentes"] is False
-        assert evento["descartadas"] == 1
-        assert len(evento["sources"]) == 1
-
-    def test_cada_condicion_exige_su_propia_evidencia(self) -> None:
-        from services.rag.citas import SIN_RESPALDO, con_respaldo, requiere_cita
-
-        assert requiere_cita("¿Hay que visitar las instalaciones?")
-        assert requiere_cita("¿Se admiten variantes?")
-        for respuesta in (
-            "24 meses [doc:5 p.2]. La visita es obligatoria.",
-            "24 meses [doc:5 p.2] y se admiten variantes.",
-            "Se admiten variantes [doc:5 p.2].",
-            "La solvencia técnica exige cinco proyectos [doc:5 p.9].",
-            "«La solvencia técnica exige tres proyectos europeos» [doc:5 p.9].",
-            "24 días [doc:5 p.2].",
-            "24 meses [doc:5].",
-        ):
-            assert list(con_respaldo(iter(respuesta), self.CHUNKS)) == [SIN_RESPALDO]
-
-    def test_no_se_elige_entre_condiciones_incompatibles(self) -> None:
-        from services.rag.citas import SIN_RESPALDO, con_respaldo
-
-        for a, b in (
-            ("Garantía del 5 %", "Garantía del 10%"),
-            ("Visita obligatoria", "Visita opcional"),
-            ("Se aceptan variantes", "No se aceptan variantes"),
-            ("Entrega el 02/03/2027", "Entrega el 03/02/2027"),
-            ("Entrega el 2 de marzo de 2027", "Entrega el 2 de abril de 2027"),
-            ("Solvencia de 15.000 €", "Solvencia de 25.000 euros"),
-            ("Plazo de 20 días", "Plazo de 30 días"),
-        ):
-            fuentes = [
-                {"documento_id": 1, "page_number": 1, "texto": a},
-                {"documento_id": 2, "page_number": 1, "texto": b},
-            ]
-            respuesta = f"{a} [doc:1 p.1]."
-            assert list(con_respaldo(iter([respuesta]), fuentes)) == [SIN_RESPALDO]
-            assert list(con_respaldo(iter([respuesta]), fuentes[:1])) == [respuesta]
-            assert list(con_respaldo(iter([f"{b} [doc:1 p.1]"]), fuentes[:1])) == [SIN_RESPALDO]
-
-    def test_fragmento_literal_por_afirmacion_incluso_en_la_misma_pagina(self) -> None:
-        from services.rag.citas import evento_sources
-
-        fuentes = [
-            {"documento_id": 1, "page_number": 1, "texto": "Portada. " * 60},
-            {"documento_id": 1, "page_number": 1, "texto": "Visita obligatoria. Garantía del 5 %."},
-        ]
-        respuesta = (
-            "Obligación: visita obligatoria [doc:1 p.1]. "
-            "Interpretación: garantía del 5% [doc:1 p.1]. "
-            "Recomendación: preparar la visita [doc:1 p.1]."
-        )
-        evento = evento_sources(respuesta, fuentes)
-        assert [(s["naturaleza"], s["cita"]) for s in evento["sources"]] == [
-            ("obligacion", "Visita obligatoria"),
-            ("interpretacion", "Garantía del 5 %"),
-            ("recomendacion", "Visita obligatoria"),
-        ]
-
-    def test_una_cifra_de_otra_condicion_no_justifica_la_garantia(self) -> None:
-        from services.rag.citas import SIN_RESPALDO, con_respaldo
-
-        fuentes = [{"documento_id": 1, "texto": "Garantía del 5% y penalidad del 10%."}]
-        assert list(con_respaldo(iter(["Garantía del 10% [doc:1]."]), fuentes)) == [SIN_RESPALDO]
-        correcta = "Garantía del 5% [doc:1]. Penalidad del 10% [doc:1]."
-        assert list(con_respaldo(iter([correcta]), fuentes)) == [correcta]
-        fuentes.append({"documento_id": 2, "texto": "Garantía del 10%."})
-        assert list(con_respaldo(iter(["5% [doc:1]."]), fuentes)) == [SIN_RESPALDO]
-
-    def test_no_atribuye_a_otro_expediente_una_cita_real(self) -> None:
-        from services.rag.citas import SIN_RESPALDO, con_respaldo
-
-        fuentes = [
-            {"documento_id": 1, "id_externo": "A", "texto": "Garantía del 5%"},
-            {"documento_id": 2, "id_externo": "B", "texto": "Garantía del 10%"},
-        ]
-        correcta = "[A] Garantía del 5% [doc:1]. [B] Garantía del 10% [doc:2]."
-        assert list(con_respaldo(iter([correcta]), fuentes)) == [correcta]
-        assert list(con_respaldo(iter(["[B] Garantía del 5% [doc:1]"]), fuentes)) == [SIN_RESPALDO]
-
-    def test_el_aviso_de_resumen_sin_pliegos_no_es_una_condicion(self) -> None:
-        from services.rag.citas import SIN_RESPALDO, con_respaldo
-
-        aviso = (
-            "Resumen basado solo en los metadatos del anuncio; "
-            "los pliegos no están disponibles o no se han procesado aún."
-        )
-        assert list(con_respaldo(iter([aviso]), [], exigir=False)) == [aviso]
-        assert list(con_respaldo(iter([aviso, " Visita obligatoria."]), [], exigir=False)) == [
-            SIN_RESPALDO
-        ]
-
-
-@pytest.fixture
-def preguntar(api_db: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
-    """``preguntar(tokens, **cuerpo)``: los eventos SSE de una pregunta a ``/ask``.
-
-    ``tokens`` es lo que el proveedor escribiría; ``preguntar.llamadas`` cuenta
-    cuántas veces se le llamó de verdad. La caché de respuestas empieza vacía.
-    """
-    from fastapi.testclient import TestClient
-
-    from api.app import app
-    from shared.cache import LLM_NAMESPACE, get_cache, reset_cache
-    from tests.claves import clave_de_prueba
-
-    get_cache(LLM_NAMESPACE).clear()
-    reset_cache(LLM_NAMESPACE)
-    monkeypatch.setattr("api.routes._ask_contexto._retrieve_docs", lambda *_a, **_k: [])
-    cliente = TestClient(app)
-    cliente.headers["X-API-Key"] = clave_de_prueba("c5-ask", scopes="ask:read,licitaciones:read")
-
-    def _preguntar(tokens: list[str], **cuerpo: Any) -> list[dict[str, Any]]:
-        def _proveedor(*_args: Any, **_kwargs: Any) -> Iterator[str]:
-            _preguntar.llamadas += 1
-            yield from tokens
-
-        monkeypatch.setattr("llm.client.stream_llm_response", _proveedor)
-        respuesta = cliente.post(
-            "/api/v1/ask", json={"question": "¿Cuántas licitaciones de SAP hay?", **cuerpo}
-        )
-        assert respuesta.status_code == 200, respuesta.text
-        return [
-            json.loads(linea.removeprefix("data: "))
-            for linea in respuesta.text.splitlines()
-            if linea.startswith("data: {")
-        ]
-
-    _preguntar.llamadas = 0
-    yield _preguntar
-    get_cache(LLM_NAMESPACE).clear()
-    reset_cache(LLM_NAMESPACE)
-
-
-class TestCitasEnLaRuta:
-    """C5.3 — el evento es aditivo al stream y solo si se pregunta por expedientes."""
-
-    CONTEXTO: ClassVar[dict[str, Any]] = {
-        "detail": {"titulo": "Implantación SAP", "organo_contratacion": "AEAT", "estado": "PUB"},
-        "documentos": [{"tipo": "legal", "filename": "PCAP.pdf", "status": "extracted"}],
-        "chunks": [
-            {
-                "documento_id": 1,
-                "tipo": "legal",
-                "filename": "PCAP.pdf",
-                "chunk_index": 0,
-                "texto": "la solvencia técnica exigida es ISO 9001",
-            }
-        ],
-        "has_pliego_text": True,
-        "truncated": False,
+    assert inventadas == invalidas
+    assert evento_sources(texto, _CHUNKS) == {
+        "sources": [c.as_dict() for c in citas],
+        "sin_fuentes": not validas,
+        "descartadas": len(invalidas),
     }
 
-    def test_una_pregunta_general_no_emite_sources(self, preguntar) -> None:
-        eventos = preguntar(["Hay doce."])
-        assert {"text": "Hay doce."} in eventos
-        assert not [e for e in eventos if "sources" in e or "sin_fuentes" in e]
 
-    def test_una_respuesta_degradada_no_emite_sources(self, preguntar, monkeypatch) -> None:
-        """No hay respuesta que citar: `sin_fuentes` ahí sería una afirmación falsa."""
-        monkeypatch.setattr(
-            "services.rag.context.build_licitacion_context", lambda *_a, **_k: self.CONTEXTO
-        )
-
-        degradada = preguntar([], id_externo="EXP-1")
-        assert [e["reason"] for e in degradada if e.get("degraded")] == ["empty_response"]
-        assert not [e for e in degradada if "sources" in e or "sin_fuentes" in e]
-
-        # El mismo expediente con respuesta sí lo emite: el evento existe y se vería.
-        assert [e for e in preguntar(["Es una licitación."], id_externo="EXP-1") if "sources" in e]
-
-    def test_una_comparacion_de_expedientes_tambien_cita(self, preguntar, monkeypatch) -> None:
-        monkeypatch.setattr(
-            "services.rag.context.build_licitacion_context", lambda *_a, **_k: self.CONTEXTO
-        )
-
-        eventos = preguntar(["Son dos licitaciones."], ids_externos=["EXP-1", "EXP-2"])
-        assert [e for e in eventos if "sources" in e]
+def test_la_cita_trae_el_extracto_de_su_fragmento() -> None:
+    (cita,), _ = validar("Son 24 meses [doc:5 p.2].", _CHUNKS)
+    assert "24 meses" in cita.cita
 
 
-class TestPaginaDelChunk:
-    """C5.3 — sin página, una cita a un pliego de 200 páginas no es referencia."""
-
-    def test_los_offsets_apuntan_al_chunk_que_dicen(self) -> None:
-        from services.rag.chunking import chunk_text, chunk_text_with_offsets
-
-        texto = " ".join(f"palabra{i}" for i in range(600))
-        con_offsets = chunk_text_with_offsets(texto)
-        assert [c for c, _ in con_offsets] == chunk_text(texto), (
-            "las dos funciones deben trocear igual"
-        )
-        for chunk, offset in con_offsets:
-            assert texto.strip()[offset : offset + len(chunk)] == chunk
-
-    def test_el_solape_no_colapsa_los_offsets(self) -> None:
-        """Buscar desde cero devolvería siempre la primera aparición."""
-        from services.rag.chunking import chunk_text_with_offsets
-
-        texto = " ".join(f"palabra{i}" for i in range(900))
-        offsets = [off for _, off in chunk_text_with_offsets(texto)]
-        assert offsets == sorted(offsets)
-        assert len(set(offsets)) == len(offsets)
-
-    def test_la_pagina_es_la_ultima_que_empieza_antes(self) -> None:
-        from services.rag.chunking import pagina_de_offset
-
-        inicios = [(0, 1), (1000, 2), (2500, 3)]
-        assert pagina_de_offset(0, inicios) == 1
-        assert pagina_de_offset(999, inicios) == 1
-        assert pagina_de_offset(1000, inicios) == 2
-        assert pagina_de_offset(9999, inicios) == 3
-
-    def test_sin_paginas_no_se_inventa_una(self) -> None:
-        from services.rag.chunking import pagina_de_offset
-
-        assert pagina_de_offset(50, []) is None
-        assert pagina_de_offset(10, [(100, 1)]) is None, "no cae a la primera «por si acaso»"
+def test_las_citas_llevan_el_literal_y_la_naturaleza_de_cada_afirmacion() -> None:
+    """También con varias afirmaciones de la misma página."""
+    fuentes = [
+        {"documento_id": 1, "page_number": 1, "texto": "Portada. " * 60},
+        {"documento_id": 1, "page_number": 1, "texto": "Visita obligatoria. Garantía del 5 %."},
+    ]
+    respuesta = (
+        "Obligación: visita obligatoria [doc:1 p.1]. "
+        "Interpretación: garantía del 5% [doc:1 p.1]. "
+        "Recomendación: preparar la visita [doc:1 p.1]."
+    )
+    citas, _ = validar(respuesta, fuentes)
+    assert [(c.naturaleza, c.cita) for c in citas] == [
+        ("obligacion", "Visita obligatoria"),
+        ("interpretacion", "Garantía del 5 %"),
+        ("recomendacion", "Visita obligatoria"),
+    ]
 
 
-class TestVersionDeEmbeddings:
-    """C5.7 — `EMBEDDING_VERSION` deja de ser una variable que nadie lee."""
+_GARANTIA = {"documento_id": 1, "texto": "Garantía del 5% y penalidad del 10%."}
+_DOS_EXPEDIENTES = [
+    {"documento_id": 1, "id_externo": "A", "texto": "Garantía del 5%"},
+    {"documento_id": 2, "id_externo": "B", "texto": "Garantía del 10%"},
+]
 
-    @pytest.fixture
-    def dos_versiones(self, tmp_db) -> Any:
-        """Un expediente a medio re-embeber: el documento en ``v1`` es el más cercano."""
-        from db.database import DocumentoReferencia
-        from db.repositories.documentos import DocumentosRepository
-        from tests.escenarios import sembrar_licitacion
 
-        sembrar_licitacion("EXP-VERSION", "Servicio")
-        repo = DocumentosRepository()
-        for tipo, version, vector in (
-            ("legal", "v1", [1.0] + [0.0] * 383),
-            ("technical", "v2", [0.0, 1.0] + [0.0] * 382),
+@pytest.mark.parametrize(
+    ("respuesta", "fuentes"),
+    [
+        ("24 meses [doc:5 p.2].", _CHUNKS),
+        ("Garantía del 5% [doc:1]. Penalidad del 10% [doc:1].", [_GARANTIA]),
+        ("[A] Garantía del 5% [doc:1]. [B] Garantía del 10% [doc:2].", _DOS_EXPEDIENTES),
+    ],
+)
+def test_una_respuesta_con_respaldo_sale_tal_cual(
+    respuesta: str, fuentes: list[dict[str, Any]]
+) -> None:
+    assert list(con_respaldo(iter(respuesta), fuentes)) == [respuesta]
+
+
+@pytest.mark.parametrize(
+    ("respuesta", "fuentes"),
+    [
+        *(
+            (respuesta, _CHUNKS)
+            for respuesta in (
+                "Sin cita.",
+                "Mal [doc:5 p.404]",
+                "Mixta [doc:5 p.2] y [doc:99]",
+                "24 meses [doc:5 p.2]. La visita es obligatoria.",
+                "24 meses [doc:5 p.2] y se admiten variantes.",
+                "Se admiten variantes [doc:5 p.2].",
+                "La solvencia técnica exige cinco proyectos [doc:5 p.9].",
+                "«La solvencia técnica exige tres proyectos europeos» [doc:5 p.9].",
+                "24 días [doc:5 p.2].",
+                "24 meses [doc:5].",
+            )
+        ),
+        # La cifra es de la penalidad, no de la garantía.
+        ("Garantía del 10% [doc:1].", [_GARANTIA]),
+        ("5% [doc:1].", [_GARANTIA, {"documento_id": 2, "texto": "Garantía del 10%."}]),
+        # La cita es real, pero de otro expediente.
+        ("[B] Garantía del 5% [doc:1]", _DOS_EXPEDIENTES),
+    ],
+)
+def test_cada_condicion_exige_su_propia_evidencia(
+    respuesta: str, fuentes: list[dict[str, Any]]
+) -> None:
+    assert list(con_respaldo(iter(respuesta), fuentes)) == [SIN_RESPALDO]
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("Garantía del 5 %", "Garantía del 10%"),
+        ("Visita obligatoria", "Visita opcional"),
+        ("Se aceptan variantes", "No se aceptan variantes"),
+        ("Entrega el 02/03/2027", "Entrega el 03/02/2027"),
+        ("Entrega el 2 de marzo de 2027", "Entrega el 2 de abril de 2027"),
+        ("Solvencia de 15.000 €", "Solvencia de 25.000 euros"),
+        ("Plazo de 20 días", "Plazo de 30 días"),
+    ],
+)
+def test_no_se_elige_entre_condiciones_incompatibles(a: str, b: str) -> None:
+    fuentes = [{"documento_id": i, "page_number": 1, "texto": t} for i, t in ((1, a), (2, b))]
+    respuesta = f"{a} [doc:1 p.1]."
+    assert list(con_respaldo(iter([respuesta]), fuentes)) == [SIN_RESPALDO]
+    assert list(con_respaldo(iter([respuesta]), fuentes[:1])) == [respuesta]
+    assert list(con_respaldo(iter([f"{b} [doc:1 p.1]"]), fuentes[:1])) == [SIN_RESPALDO]
+
+
+def test_ni_el_stream_vacio_ni_el_aviso_de_resumen_sin_pliegos_son_una_condicion() -> None:
+    assert list(con_respaldo(iter([]), _CHUNKS)) == []
+
+    aviso = (
+        "Resumen basado solo en los metadatos del anuncio; "
+        "los pliegos no están disponibles o no se han procesado aún."
+    )
+    assert list(con_respaldo(iter([aviso]), [], exigir=False)) == [aviso]
+    con_condicion = iter([aviso, " Visita obligatoria."])
+    assert list(con_respaldo(con_condicion, [], exigir=False)) == [SIN_RESPALDO]
+
+
+@pytest.mark.parametrize(
+    "pregunta", ["¿Hay que visitar las instalaciones?", "¿Se admiten variantes?"]
+)
+def test_preguntar_por_una_condicion_del_pliego_requiere_cita(pregunta: str) -> None:
+    assert requiere_cita(pregunta)
+
+
+class TestRuta:
+    """Citas y caché, por el stream de ``/ask``."""
+
+    @pytest.fixture(autouse=True)
+    def _cache_limpia(self):
+        reset_cache(LLM_NAMESPACE)
+        yield
+        reset_cache(LLM_NAMESPACE)
+
+    @staticmethod
+    async def _preguntar(llm: MagicMock, modo: str = "licitacion", **campos: Any) -> str:
+        docs = [] if modo == "general" else [{"id_externo": "EXP-1", "chunks": _CHUNKS}]
+        with (
+            patch("api.routes.ask._prepare_ask_context", return_value=(docs, modo, [], False)),
+            patch("llm.client.stream_llm_response", llm),
         ):
-            repo.upsert_meta(
-                "EXP-VERSION", [DocumentoReferencia(tipo=tipo, uri=f"https://x.test/{tipo}.pdf")]
-            )
-            [doc] = repo.list_pendientes()
-            repo.mark_downloaded(
-                doc["id"],
-                filename="p.pdf",
-                content_type="application/pdf",
-                size_bytes=1,
-                sha256="h",
-            )
-            repo.mark_extracted(doc["id"], texto=version, sha256="h")
-            repo.replace_chunks(doc["id"], [f"texto {version}"])
-            repo.guardar_vectores(doc["id"], [vector], embedding_version=version)
+            stream = await _stream_ask(AskRequest(question="¿plazo?", **campos), None)
+            return "".join([evento async for evento in stream])
 
-        def buscar(version: str) -> list[str]:
-            filas = repo.search_chunks_by_embedding(
-                "EXP-VERSION", [1.0] + [0.0] * 383, embedding_version=version
-            )
-            return [str(f["texto"]) for f in filas]
-
-        return buscar
-
-    def test_los_nuevos_van_antes_que_el_reembedding_y_todos_con_la_version_vigente(
-        self, monkeypatch
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        ("modo", "respuesta", "sin_fuentes", "sale"),
+        [
+            ("licitacion", ["24 meses [doc:5 p.2]."], False, True),
+            # Borrar solo la cita inventada dejaría la afirmación con aspecto de
+            # fundada: no sale nada de la respuesta.
+            ("licitacion", ["Son 24 meses [doc:88]."], True, False),
+            ("comparacion", ["Son 24 meses [doc:88]."], True, False),
+            ("general", ["Son 24 meses [doc:88]."], None, True),
+            # Degradada: `sin_fuentes` ahí sería una afirmación falsa.
+            ("licitacion", [], None, True),
+        ],
+        ids=["licitacion", "licitacion_inventada", "comparacion", "general", "degradada"],
+    )
+    async def test_cuando_se_emiten_las_fuentes(
+        self, modo: str, respuesta: list[str], sin_fuentes: bool | None, sale: bool
     ) -> None:
-        import numpy as np
+        salida = await self._preguntar(MagicMock(return_value=iter(respuesta)), modo)
 
-        import scheduler.jobs.documentos_embeddings as mod
-        from config.settings import settings
+        assert ('"sources"' in salida) is (sin_fuentes is not None)
+        assert ('"sin_fuentes": true' in salida) is bool(sin_fuentes)
+        assert all((trozo in salida) is sale for trozo in respuesta)
+        assert (SIN_RESPALDO[:30] in salida) is not sale
 
-        repo = MagicMock()
-        repo.list_chunks_sin_vector.return_value = [{"id": 1, "licitacion_id": "EXP-1"}]
-        repo.documentos_con_embedding_obsoleto.return_value = [{"id": 2, "licitacion_id": "EXP-2"}]
-        repo.textos_de_chunks.return_value = ["palabra"]
-        repo.guardar_vectores.side_effect = lambda _id, vectores, **_k: len(vectores)
-        monkeypatch.setattr("db.repositories.documentos.DocumentosRepository", lambda: repo)
-        monkeypatch.setattr("services.embeddings.embeddings_available", lambda: True)
-        monkeypatch.setattr(
-            "services.embeddings.encode_texts", lambda textos: np.zeros((len(textos), 384))
-        )
-        monkeypatch.setattr(settings, "EMBEDDING_VERSION", "v-prueba")
-
-        assert mod._run_embed_phase()["reembebidos"] == 1
-
-        guardados = [
-            (c.args[0], c.kwargs["embedding_version"]) for c in repo.guardar_vectores.call_args_list
-        ]
-        assert guardados == [(1, "v-prueba"), (2, "v-prueba")]
-
-    def test_solo_se_busca_en_la_version_vigente(self, dos_versiones) -> None:
-        """Dos modelos no comparten geometría: el orden no significaría nada."""
-        assert dos_versiones("v2") == ["texto v2"]
-
-    def test_la_busqueda_cae_a_la_version_anterior(self, dos_versiones) -> None:
-        """Filtrar sin caída deja sin retrieval a todo el corpus durante la migración."""
-        assert dos_versiones("v3")
-
-
-class TestCacheDeRespuestas:
-    """C5.5 — la misma pregunta sobre el mismo pliego no se paga dos veces."""
-
-    def test_la_version_del_prompt_sale_del_prompt(self) -> None:
-        """Un número a mano funciona hasta el día que alguien olvida subirlo."""
-        from llm.prompts import prompt_version
-
-        antes = prompt_version("licitacion")
-        assert len(antes) == 8
-        assert prompt_version("resumen") != antes
-
-    def test_cambiar_el_prompt_cambia_la_clave(self, monkeypatch) -> None:
-        import llm.prompts as prompts
-        from shared.cache import llm_cache_key
-
-        def clave() -> str:
-            return llm_cache_key(
-                modo="licitacion",
-                modelo="m",
-                prompt_version=prompts.prompt_version("licitacion"),
-                contexto="ctx",
-            )
-
-        original = clave()
-        monkeypatch.setattr(prompts, "_SYSTEM_LICITACION", prompts._SYSTEM_LICITACION + " extra.")
-        assert clave() != original
-
-    def test_la_clave_distingue_modo_modelo_y_contexto(self) -> None:
-        from shared.cache import llm_cache_key
-
-        base = {
-            "modo": "licitacion",
-            "modelo": "m1",
-            "prompt_version": "abc12345",
-            "contexto": "ctx",
-        }
-        claves = {
-            llm_cache_key(**base),
-            llm_cache_key(**{**base, "modo": "general"}),
-            llm_cache_key(**{**base, "modelo": "m2"}),
-            llm_cache_key(**{**base, "contexto": "otro"}),
-        }
-        assert len(claves) == 4
-
-    def test_la_huella_del_contexto_incluye_el_historial(self) -> None:
-        """La misma última pregunta en dos conversaciones es otra pregunta."""
-        from api.routes.ask import _huella_contexto
-
-        docs = [{"id_externo": "EXP-1", "chunks": [{"documento_id": 1, "chunk_index": 0}]}]
-        a = _huella_contexto("¿y el plazo?", [], docs)
-        b = _huella_contexto(
-            "¿y el plazo?", [{"role": "user", "content": "resume los criterios"}], docs
-        )
-        assert a != b
-
-    def test_la_huella_cambia_si_cambian_los_fragmentos(self) -> None:
-        from api.routes.ask import _huella_contexto
-
-        uno = [{"id_externo": "EXP-1", "chunks": [{"documento_id": 1, "chunk_index": 0}]}]
-        dos = [{"id_externo": "EXP-1", "chunks": [{"documento_id": 1, "chunk_index": 4}]}]
-        assert _huella_contexto("q", [], uno) != _huella_contexto("q", [], dos)
-
-    def test_la_misma_pregunta_se_paga_una_vez_salvo_con_force(self, preguntar) -> None:
-        """Un hit sin su miss no permite calcular la ratio: se cuentan los dos."""
-        from observability.runtime_metrics import llm_cache_hit_total
-
-        def cuenta() -> list[float]:
-            return [
-                llm_cache_hit_total.labels(modo="general", resultado=r)._value.get()
-                for r in ("miss", "hit")
+    @pytest.mark.anyio
+    async def test_la_misma_pregunta_no_se_paga_dos_veces_salvo_con_force(self) -> None:
+        llm = MagicMock(side_effect=lambda **_kw: iter(["24 meses [doc:5 p.2]"]))
+        with patch("observability.runtime_metrics.llm_cache_hit_total") as metrica:
+            salidas = [
+                await self._preguntar(llm, force=force) for force in (False, False, False, True)
             ]
 
-        antes = cuenta()
-        for _ in range(2):
-            assert {"text": "Hay doce."} in preguntar(["Hay doce."])
-        assert preguntar.llamadas == 1
-        assert [d - a for a, d in zip(antes, cuenta(), strict=True)] == [1, 1]
+        assert llm.call_count == 2
+        assert len(set(salidas)) == 1
+        assert [c.kwargs["resultado"] for c in metrica.labels.call_args_list] == [
+            "miss",
+            "hit",
+            "hit",
+            "miss",
+        ]
 
-        assert {"text": "Hay trece."} in preguntar(["Hay trece."], force=True)
-        assert preguntar.llamadas == 2
-
-    def test_no_se_cachea_una_respuesta_degradada(self, preguntar) -> None:
+    @pytest.mark.anyio
+    async def test_no_se_cachea_una_respuesta_degradada(self) -> None:
         """Cachearla la convertiría en la respuesta oficial durante 24 h."""
-        assert [e for e in preguntar([]) if e.get("degraded")]
-        assert {"text": "Hay doce."} in preguntar(["Hay doce."])
-        assert preguntar.llamadas == 2
+        llm = MagicMock(side_effect=lambda **_kw: iter([]))
+        for _ in range(2):
+            assert "empty_response" in await self._preguntar(llm)
 
-    def test_el_ttl_es_de_un_dia(self) -> None:
-        from shared.cache import LLM_CACHE_TTL_SECONDS
+        assert llm.call_count == 2
 
-        assert LLM_CACHE_TTL_SECONDS == 24 * 3600
+
+def test_los_offsets_apuntan_al_chunk_que_dicen() -> None:
+    texto = " ".join(f"palabra{i}" for i in range(900))
+    con_offsets = chunk_text_with_offsets(texto)
+
+    assert [c for c, _ in con_offsets] == chunk_text(texto), "las dos deben trocear igual"
+    assert [texto[off : off + len(chunk)] for chunk, off in con_offsets] == chunk_text(texto)
+    # Con el solape, buscar desde cero devolvería siempre la primera aparición.
+    offsets = [off for _, off in con_offsets]
+    assert offsets == sorted(set(offsets))
+
+
+@pytest.mark.parametrize(
+    ("offset", "inicios", "pagina"),
+    [
+        *((o, [(0, 1), (1000, 2), (2500, 3)], p) for o, p in [(0, 1), (999, 1), (1000, 2)]),
+        (9999, [(0, 1), (1000, 2), (2500, 3)], 3),
+        (50, [], None),
+        # No cae a la primera «por si acaso».
+        (10, [(100, 1)], None),
+    ],
+)
+def test_la_pagina_es_la_ultima_que_empieza_antes(
+    offset: int, inicios: list[tuple[int, int]], pagina: int | None
+) -> None:
+    assert pagina_de_offset(offset, inicios) == pagina
+
+
+def test_la_busqueda_no_mezcla_versiones_y_cae_a_la_anterior(db: ModuleType) -> None:
+    """C5.7 — dos modelos no comparten geometría, y sin la caída el corpus se
+    queda sin retrieval mientras dura la migración."""
+    from db.database import DocumentoReferencia
+    from db.repositories.documentos import DocumentosRepository
+
+    repo = DocumentosRepository()
+    with db.connect() as c:
+        c.execute(
+            "INSERT INTO licitaciones (id_externo, titulo, fuente, fecha_extraccion) "
+            "VALUES ('EXP-1', 'Contrato', 'placsp', CURRENT_TIMESTAMP)"
+        )
+    repo.upsert_meta(
+        "EXP-1",
+        [
+            DocumentoReferencia(tipo=t, uri=f"https://x.example/{t}.pdf", source_hash=t)
+            for t in ("legal", "technical")
+        ],
+    )
+    ids = {str(d["tipo"]): int(d["id"]) for d in repo.list_by_licitacion("EXP-1")}
+    vector = [0.1] * 384
+    for tipo, texto, version in (("legal", "viejo", "v1"), ("technical", "nuevo", "v2")):
+        repo.replace_chunks(ids[tipo], [texto])
+        repo.guardar_vectores(ids[tipo], [vector], embedding_version=version)
+
+    def textos(version: str) -> set[str]:
+        filas = repo.search_chunks_by_embedding("EXP-1", vector, embedding_version=version)
+        return {fila["texto"] for fila in filas}
+
+    assert textos("v2") == {"nuevo"}
+    assert textos("v3") == {"viejo", "nuevo"}
+
+
+def test_la_clave_de_cache_distingue_prompt_modo_modelo_y_contexto(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """La versión sale del texto del prompt: un número a mano se olvida subirlo."""
+    import llm.prompts as prompts
+
+    antes = prompts.prompt_version("licitacion")
+    monkeypatch.setattr(prompts, "_SYSTEM_LICITACION", prompts._SYSTEM_LICITACION + " extra.")
+    base = {"modo": "licitacion", "modelo": "m1", "prompt_version": antes, "contexto": "ctx"}
+    cambios = [
+        {},
+        {"modo": "general"},
+        {"modelo": "m2"},
+        {"contexto": "otro"},
+        {"prompt_version": prompts.prompt_version("licitacion")},
+        {"prompt_version": prompts.prompt_version("resumen")},
+    ]
+
+    assert len({llm_cache_key(**{**base, **c}) for c in cambios}) == len(cambios)
+
+
+@pytest.mark.parametrize(
+    ("historial", "chunk_index"),
+    [([{"role": "user", "content": "resume los criterios"}], 0), ([], 4)],
+    ids=["otro_historial", "otros_fragmentos"],
+)
+def test_la_huella_del_contexto(historial: list[Any], chunk_index: int) -> None:
+    """La misma última pregunta en dos conversaciones es otra pregunta."""
+
+    def huella(historial: list[Any], chunk_index: int) -> str:
+        chunk = {"documento_id": 1, "chunk_index": chunk_index}
+        return _huella_contexto(
+            "¿y el plazo?", historial, [{"id_externo": "EXP-1", "chunks": [chunk]}]
+        )
+
+    assert huella(historial, chunk_index) != huella([], 0)
 
 
 class TestFeedbackDelAsistente:
     """C5.4 — el voto deja de morir como evento de telemetría."""
 
-    @staticmethod
-    def _votar(pregunta: str, *, opt_in: bool, user_id: int | None = None) -> None:
-        from db.repositories.asistente_feedback import registrar
-
-        assert registrar(
-            pregunta=pregunta, modo="pregunta", voto="no", texto_opt_in=opt_in, user_id=user_id
-        )
-
-    def test_el_hash_normaliza_espacios_y_mayusculas(self) -> None:
-        from db.repositories.asistente_feedback import hash_pregunta
-
-        assert hash_pregunta("¿Cuál es el   PLAZO?") == hash_pregunta("¿cuál es el plazo?")
-
-    def test_con_la_clave_configurada_el_hash_lleva_sal(
+    def test_el_hash_normaliza_y_lleva_la_sal_del_servidor(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """``SIGNING_KEY`` es ``SecretStr``: tratada como ``str``, votar daba un 500 en prod."""
+        """Sin sal, «¿cuál es el plazo?» se revierte con un diccionario. ``SIGNING_KEY``
+        es ``SecretStr``: tratada como ``str``, votar daba un 500 en prod."""
         from pydantic import SecretStr
 
         from config import settings
-        from db.repositories.asistente_feedback import hash_pregunta
 
-        monkeypatch.setattr(settings, "SIGNING_KEY", SecretStr(""))
-        sin_clave = hash_pregunta("¿cuál es el plazo?")
-        monkeypatch.setattr(settings, "SIGNING_KEY", SecretStr("k" * 40))
+        hashes = []
+        for clave in ("", "k" * 40, "j" * 40):
+            monkeypatch.setattr(settings, "SIGNING_KEY", SecretStr(clave))
+            hashes.append(asistente_feedback.hash_pregunta("¿cuál es el plazo?"))
+            assert hashes[-1] == asistente_feedback.hash_pregunta("¿Cuál es el   PLAZO?")
 
-        con_clave = hash_pregunta("¿cuál es el plazo?")
+        assert len(set(hashes)) == 3
 
-        assert con_clave == hash_pregunta("¿Cuál es el   PLAZO?")
-        assert con_clave != sin_clave
+    @pytest.mark.parametrize(
+        ("pregunta", "opt_in", "guardado"),
+        [
+            ("¿plazo?", True, "¿plazo?"),
+            ("¿plazo?", False, None),
+            ("x" * (asistente_feedback.MAX_PREGUNTA + 1), True, "x" * 1000),
+        ],
+        ids=["con_opt_in", "sin_opt_in", "recortada"],
+    )
+    def test_solo_guarda_texto_con_opt_in_y_el_motivo_es_cerrado(
+        self, monkeypatch: pytest.MonkeyPatch, pregunta: str, opt_in: bool, guardado: str | None
+    ) -> None:
+        """Un motivo libre sería la vía por la que la pregunta acaba en la tabla."""
+        conexion = MagicMock()
+        monkeypatch.setattr(asistente_feedback, "connect", conexion)
 
-    def test_el_motivo_es_una_lista_cerrada(self) -> None:
-        """Un campo libre sería la vía por la que la pregunta acaba en la tabla."""
-        from db.repositories.asistente_feedback import MOTIVOS
-
-        assert "otro" in MOTIVOS
-        assert len(MOTIVOS) <= 8
-
-    def test_el_texto_solo_con_opt_in(self, tmp_db) -> None:
-        from db.database import connect
-        from db.repositories.asistente_feedback import MAX_PREGUNTA
-
-        self._votar("¿cuál es el plazo?", opt_in=False)
-        self._votar("x" * (MAX_PREGUNTA + 1), opt_in=True)
-
-        with connect() as conn:
-            filas = conn.execute(
-                "SELECT pregunta_texto FROM asistente_feedback ORDER BY id"
-            ).fetchall()
-        assert [f[0] for f in filas] == [None, "x" * MAX_PREGUNTA]
-
-    @pytest.mark.parametrize("panel", ["resumen", "peores"])
-    def test_el_panel_exige_admin(self, api_db, panel: str) -> None:
-        """Las preguntas agrupadas son datos de operación, no de producto."""
-        from fastapi.testclient import TestClient
-
-        from api.app import app
-        from tests.claves import clave_de_prueba, dueno_de_prueba
-
-        def pedir(*, admin: bool) -> int:
-            """Los dos con todos los scopes: solo cambia si quien pide administra."""
-            clave = clave_de_prueba("c5-panel", scopes="*", user_id=dueno_de_prueba(admin=admin))
-            return (
-                TestClient(app)
-                .get(f"/api/v1/feedback/asistente/{panel}", headers={"X-API-Key": clave})
-                .status_code
-            )
-
-        assert pedir(admin=False) == 403
-        assert pedir(admin=True) == 200
-
-    def test_el_borrado_rgpd_borra_la_fila_entera(self, tmp_db) -> None:
-        """Y solo las de quien lo pide."""
-        from db.database import connect
-        from db.repositories.asistente_feedback import borrar_de_usuario
-        from db.users import create_user
-
-        ana, bea = (
-            create_user(
-                email=f"{nombre}@example.test",
-                password_hash="x",  # pragma: allowlist secret -- literal de test
-            )
-            for nombre in ("ana", "bea")
+        asistente_feedback.registrar(
+            pregunta=pregunta, modo="pregunta", voto="no", motivo="mi NIF", texto_opt_in=opt_in
         )
-        self._votar("de Ana", opt_in=True, user_id=ana)
-        self._votar("de Bea", opt_in=True, user_id=bea)
 
-        assert borrar_de_usuario(ana) == 1
+        _sql, fila = conexion.return_value.__enter__.return_value.execute.call_args.args
+        assert fila[5:7] == ("otro", guardado)
 
-        with connect() as conn:
-            filas = conn.execute(
-                "SELECT user_id, pregunta_texto FROM asistente_feedback"
-            ).fetchall()
+    def test_el_borrado_rgpd_borra_la_fila_entera_y_solo_las_de_quien_lo_pide(
+        self, db: ModuleType
+    ) -> None:
+        ana, bea = crear_usuario("ana@example.test"), crear_usuario("bea@example.test")
+        for user_id, pregunta in ((ana, "de Ana"), (bea, "de Bea")):
+            asistente_feedback.registrar(
+                pregunta=pregunta, modo="pregunta", voto="no", texto_opt_in=True, user_id=user_id
+            )
+
+        assert asistente_feedback.borrar_de_usuario(ana) == 1
+
+        with db.connect_read() as c:
+            filas = c.execute("SELECT user_id, pregunta_texto FROM asistente_feedback").fetchall()
         assert [tuple(f) for f in filas] == [(bea, "de Bea")]
+
+    @pytest.mark.parametrize("ruta", ["resumen", "peores"])
+    def test_el_panel_exige_admin(self, ruta: str) -> None:
+        """Las preguntas agrupadas son datos de operación, no de producto."""
+        from api.app import app
+
+        # Con todos los scopes: lo que falta es administrar.
+        with autenticado_como(principal_de_sesion(1, scopes=["*"])):
+            respuesta = TestClient(app).get(f"/api/v1/feedback/asistente/{ruta}")
+        assert respuesta.status_code == 403

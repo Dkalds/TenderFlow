@@ -1,9 +1,8 @@
 """El frontmatter de DESIGN.md no se separa de los tokens de globals.css.
 
-DESIGN.md lleva en su frontmatter una copia de los tokens que Impeccable y su
-panel live leen como norma. La fuente de verdad sigue siendo
-`web/src/app/globals.css`: este test falla en cuanto un valor de la copia deja
-de coincidir, para que un cambio de token se haga en los dos sitios a la vez.
+DESIGN.md lleva una copia de los tokens que Impeccable y su panel live leen como
+norma. La fuente de verdad es `web/src/app/globals.css`: este test obliga a
+cambiar los dos sitios a la vez.
 """
 
 from __future__ import annotations
@@ -16,10 +15,6 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-DESIGN_MD = ROOT / "DESIGN.md"
-GLOBALS_CSS = ROOT / "web/src/app/globals.css"
-
-DECLARACION = re.compile(r"^\s*--([a-z0-9-]+)\s*:\s*([^;]+);", re.MULTILINE)
 
 # Rol tipográfico del frontmatter → paso de la escala `--text-tf-*`.
 PASO_POR_ROL = {
@@ -35,8 +30,9 @@ PASO_POR_ROL = {
 }
 
 
-def _frontmatter() -> dict[str, Any]:
-    texto = DESIGN_MD.read_text(encoding="utf-8")
+@pytest.fixture(scope="module")
+def norma() -> dict[str, Any]:
+    texto = (ROOT / "DESIGN.md").read_text(encoding="utf-8")
     match = re.match(r"---\n(.*?)\n---\n", texto, re.DOTALL)
     assert match, "DESIGN.md no abre con un frontmatter YAML"
     datos = yaml.safe_load(match.group(1))
@@ -44,10 +40,23 @@ def _frontmatter() -> dict[str, Any]:
     return datos
 
 
-def _bloque(css: str, selector: str) -> str:
-    """El cuerpo del primer bloque `selector { ... }`, sin sus bloques anidados."""
-    inicio = css.index(f"{selector} {{") + len(selector) + 2
-    profundidad, fin, plano = 1, inicio, []
+@pytest.fixture(scope="module")
+def css() -> str:
+    """globals.css sin comentarios."""
+    texto = (ROOT / "web/src/app/globals.css").read_text(encoding="utf-8")
+    return re.sub(r"/\*.*?\*/", "", texto, flags=re.DOTALL)
+
+
+def _declaraciones(css: str) -> list[tuple[str, str]]:
+    """Las variables `--nombre: valor;`, en orden."""
+    encontradas = re.findall(r"^\s*--([a-z0-9-]+)\s*:\s*([^;]+);", css, re.MULTILINE)
+    return [(nombre, valor.strip()) for nombre, valor in encontradas]
+
+
+def _bloque(css: str, selector: str) -> dict[str, str]:
+    """Las variables del primer bloque `selector { ... }`, sin sus bloques anidados."""
+    fin = css.index(f"{selector} {{") + len(selector) + 2
+    profundidad, plano = 1, []
     while profundidad:
         letra = css[fin]
         if letra == "{":
@@ -57,45 +66,24 @@ def _bloque(css: str, selector: str) -> str:
         elif profundidad == 1:
             plano.append(letra)
         fin += 1
-    return "".join(plano)
+    return dict(_declaraciones("".join(plano)))
 
 
-def _sin_comentarios(css: str) -> str:
-    return re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+def test_los_colores_del_frontmatter_son_los_de_globals_css(
+    norma: dict[str, Any], css: str
+) -> None:
+    tokens = _bloque(css, ":root") | {
+        f"{nombre}-dark": valor for nombre, valor in _bloque(css, ".dark").items()
+    }
+    assert norma["colors"] == {clave: f"hsl({tokens.get(clave)})" for clave in norma["colors"]}
 
 
-@pytest.fixture(scope="module")
-def css() -> str:
-    return _sin_comentarios(GLOBALS_CSS.read_text(encoding="utf-8"))
-
-
-def _variables(cuerpo: str) -> dict[str, str]:
-    return {nombre: valor.strip() for nombre, valor in DECLARACION.findall(cuerpo)}
-
-
-def test_los_colores_del_frontmatter_son_los_de_globals_css(css: str) -> None:
-    claro = _variables(_bloque(css, ":root"))
-    oscuro = _variables(_bloque(css, ".dark"))
+def test_la_tipografia_del_frontmatter_sigue_la_escala_tf(norma: dict[str, Any], css: str) -> None:
+    # La primera declaración de cada paso es la de escritorio, que es la que
+    # describe el frontmatter; las siguientes la pisan solo por debajo de `md`.
+    escala = dict(reversed(_declaraciones(css)))
     distintos = []
-    for clave, valor in _frontmatter()["colors"].items():
-        tema, nombre = (
-            (oscuro, clave.removesuffix("-dark")) if clave.endswith("-dark") else (claro, clave)
-        )
-        esperado = f"hsl({tema.get(nombre)})"
-        if valor != esperado:
-            distintos.append(f"{clave}: DESIGN.md dice {valor}, globals.css {esperado}")
-    assert distintos == []
-
-
-def test_la_tipografia_del_frontmatter_sigue_la_escala_tf(css: str) -> None:
-    # La primera declaración de cada paso es la de `@theme` (escritorio). Las
-    # que vienen después las pisan solo por debajo de `md` (la escala del
-    # teléfono), y el frontmatter describe la de escritorio.
-    escala: dict[str, str] = {}
-    for nombre, valor in DECLARACION.findall(css):
-        escala.setdefault(nombre, valor.strip())
-    distintos = []
-    for rol, estilo in _frontmatter()["typography"].items():
+    for rol, estilo in norma["typography"].items():
         paso = PASO_POR_ROL.get(rol)
         if paso is None:
             continue
@@ -113,14 +101,7 @@ def test_la_tipografia_del_frontmatter_sigue_la_escala_tf(css: str) -> None:
     assert distintos == []
 
 
-def test_los_radios_del_frontmatter_salen_de_radius(css: str) -> None:
-    base_rem = float(_variables(_bloque(css, ":root"))["radius"].removesuffix("rem"))
-    base_px = base_rem * 16
-    esperado = {
-        "sm": base_px - 4,
-        "md": base_px - 2,
-        "lg": base_px,
-        "xl": base_px + 4,
-    }
-    rounded = _frontmatter()["rounded"]
-    assert {k: float(rounded[k].removesuffix("px")) for k in esperado} == esperado
+def test_los_radios_del_frontmatter_salen_de_radius(norma: dict[str, Any], css: str) -> None:
+    base_px = float(_bloque(css, ":root")["radius"].removesuffix("rem")) * 16
+    esperado = {"sm": base_px - 4, "md": base_px - 2, "lg": base_px, "xl": base_px + 4}
+    assert {k: float(norma["rounded"][k].removesuffix("px")) for k in esperado} == esperado

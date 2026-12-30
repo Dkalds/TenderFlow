@@ -19,17 +19,6 @@ from db.repositories.pursuits import MetricRow
 from shared.dates import a_fecha, hoy_peninsular, instante_utc
 from shared.dto.organizaciones import PROBABILIDADES_ETAPA_DEFAULT, OrganizationSettings
 
-__all__ = [
-    "MINIMO_PROBABILIDAD",
-    "ContratoPublico",
-    "HistorialPublico",
-    "ObjetivoAnual",
-    "ProbabilidadEtapa",
-    "construir_historial",
-    "objetivo_anual",
-    "probabilidades_observadas",
-]
-
 #: Cierres que hacen falta en una etapa para publicar su probabilidad medida.
 #: Diez y no cinco: es un número que se puede copiar a la configuración y
 #: mover el valor ponderado entero, no una fila más de un corte.

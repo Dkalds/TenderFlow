@@ -411,37 +411,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--force", action="store_true", help="re-descarga el ZIP mensual")
     args = parser.parse_args(argv)
 
-    from db.database import close_pool, init_db
     from db.repositories.watched_companies import WatchedCompanyRepository
-    from scraper.connectors.base import run_connector
+    from scraper.connectors.base import correr_cli, run_connector
 
-    init_db()
-    try:
+    def pasada() -> ConnectorRunResult | None:
         if args.bulk:
-            watched_nifs = WatchedCompanyRepository().list_canonical_nifs()
+            nifs = WatchedCompanyRepository().list_canonical_nifs()
             year, month = args.bulk
-            result = (
-                run_connector(
-                    PlacspWatchedCompanyAwardsBulkConnector(
-                        year, month, watched_nifs, force=args.force
-                    )
-                )
-                if watched_nifs
-                else None
-            )
+            bulk = PlacspWatchedCompanyAwardsBulkConnector(year, month, nifs, force=args.force)
+            resultado = run_connector(bulk) if nifs else None
         else:
-            result = ejecutar()
-    finally:
-        close_pool()
-    if result is None:
-        log.info(
-            "watched_company_awards_nada_que_leer",
-            motivo="0 NIF canónicos vigilados, o ya leído en la pasada de PLACSP",
-        )
-        return 0
-    # El resumen de la pasada ya lo deja `run_connector` en el log
-    # (`connector_run_done`, con las mismas cifras).
-    return 0 if result.errores == 0 else 1
+            resultado = ejecutar()
+        if resultado is None:
+            log.info(
+                "watched_company_awards_nada_que_leer",
+                motivo="0 NIF canónicos vigilados, o ya leído en la pasada de PLACSP",
+            )
+        return resultado
+
+    return correr_cli(pasada)
 
 
 if __name__ == "__main__":

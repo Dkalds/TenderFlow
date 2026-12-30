@@ -20,46 +20,12 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { apiMutate, fetchWithAuth } from "@/lib/api-client";
+import type { Schemas } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { adminKeys } from "@/lib/query-keys";
 
-export interface SolicitudAcceso {
-  id: number;
-  email: string;
-  empresa?: string | null;
-  mensaje?: string | null;
-  origen?: string | null;
-  estado: string;
-  created_at?: string | null;
-}
-
-/**
- * Respuesta del PATCH. `notificado` es `null` cuando no se pidió aviso, y
- * `false` cuando se pidió y no salió: son casos distintos y se cuentan distinto.
- */
-interface CambioEstado {
-  status: string;
-  notificado: boolean | null;
-  grant_id?: number | null;
-}
-
-export interface AccessGrant {
-  id: number;
-  kind: "email" | "domain";
-  value: string;
-  active: boolean;
-  /** `users.id` de quien concedió; `null` si no se registró o la cuenta ya no existe. */
-  granted_by?: number | null;
-  /** Nombre (o correo) de quien concedió, resuelto por la API. */
-  granted_by_name?: string | null;
-  /** `auto:<regla>` si la concedió una regla y no una persona. */
-  granted_by_rule?: string | null;
-  /** Primera vez que se concedió. */
-  created_at?: string | null;
-  /** Última vez que cambió: la concesión vigente, o la revocación si está revocada. */
-  updated_at?: string | null;
-  revoked_at?: string | null;
-}
+export type SolicitudAcceso = Schemas["SolicitudAccesoOut"];
+export type AccessGrant = Schemas["AccessGrantOut"];
 
 /**
  * La solicitud sobre la que se vuelve a conceder una concesión revocada.
@@ -180,7 +146,7 @@ export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcc
 
   const cambiarEstado = useMutation({
     mutationFn: (vars: CambioEstadoVars) =>
-      apiMutate<CambioEstado>("PATCH", `/api/v1/admin/solicitudes-acceso/${vars.id}`, {
+      apiMutate<Schemas["CambioEstadoOut"]>("PATCH", `/api/v1/admin/solicitudes-acceso/${vars.id}`, {
         estado: vars.estado,
         notificar: vars.notificar ?? false,
         conceder: vars.conceder ?? null,

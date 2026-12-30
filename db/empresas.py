@@ -11,18 +11,17 @@ en transacciones grandes (mismo motivo que ``replace_adjudicaciones_batch``).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal, NamedTuple, TypedDict, TypeVar
+from typing import TYPE_CHECKING, Literal, NamedTuple, TypedDict
 
+from db.connection import en_transaccion as en_transaccion
 from db.database import connect, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
 from shared.normalization import nif_de_relleno, nif_identificador, normalize_nif
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Sequence
+    from collections.abc import Collection, Sequence
 
     from db.connection import _PgConnAdapter
-
-T = TypeVar("T")
 
 #: Prefijo de ``empresa_review_queue.resolved_by`` cuando decidió una regla y no
 #: una persona: ``auto:<regla>`` (``services.empresas_dudosas``).
@@ -99,19 +98,6 @@ class EstadisticasResolucion(TypedDict):
     pct_importe: float
     empresas: int
     revisiones_pendientes: int
-
-
-def en_transaccion(fn: Callable[[_PgConnAdapter], T]) -> T:
-    """Corre ``fn(conn)`` en una única transacción de escritura y devuelve su resultado.
-
-    Commit al salir; si ``fn`` lanza, rollback y la excepción sigue su curso.
-    Es la frontera con la que ``services.entity_resolution`` agrupa un lote
-    entero sin abrir conexiones fuera de ``db/`` (ADR-022). ``fn`` no consulta
-    con la conexión: solo la reenvía a las funciones de este módulo, que son
-    las que la usan.
-    """
-    with connect() as conn:
-        return fn(conn)
 
 
 @dataclass

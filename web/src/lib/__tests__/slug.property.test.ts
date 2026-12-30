@@ -4,39 +4,18 @@ import { CCAA_SIN_ASIGNAR, esSlugOrgano, rutaHubCcaa, rutaHubCpv, rutaLicitacion
 import { comprobar, textoUnicode } from "@/test/propiedades";
 
 /**
- * Un slug acaba en una URL pública que Google indexa, y sale de títulos que
- * escribe un órgano de contratación: comillas tipográficas, barras, símbolos,
- * mil caracteres. `slug.test.ts` fija los casos conocidos; aquí se dice que
- * **cualquier** título da una URL bien formada, que es lo que impide una ficha
- * inalcanzable (`/licitaciones//…`) o dos URLs para la misma página.
+ * `slug.test.ts` fija los casos conocidos; aquí, que **cualquier** título da una
+ * URL bien formada: ni fichas inalcanzables (`/licitaciones//…`) ni dos URLs
+ * para la misma página.
  */
 
 /** Un título como los que llegan: texto libre con los separadores que rompen una ruta. */
 const TITULO = fc.oneof(
   textoUnicode({ maxLength: 120 }),
   fc
-    .array(
-      fc.constantFrom(
-        "Suministro",
-        "contratación",
-        "ÁREA",
-        "nº",
-        "2026",
-        "/",
-        "//",
-        "-",
-        "--",
-        " ",
-        "?",
-        "#",
-        "%2F",
-        "«",
-        "»",
-        ".",
-        "ñ",
-      ),
-      { maxLength: 40 },
-    )
+    .array(fc.constantFrom(..."Suministro|contratación|ÁREA|nº|2026|/|//|-|--| |?|#|%2F|«|»|.|ñ".split("|")), {
+      maxLength: 40,
+    })
     .map((trozos) => trozos.join("")),
 );
 /** La referencia opaca del expediente: base64url, que incluye `-` y `_`. */

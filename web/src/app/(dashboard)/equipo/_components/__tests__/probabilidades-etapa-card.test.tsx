@@ -1,16 +1,8 @@
-/**
- * F4.1 — edición de `probabilidades_etapa` en Equipo → Organización.
- *
- * Lo que se fija: las etapas y sus defaults salen de la respuesta (no de una
- * copia local), un campo vacío no viaja, el PUT lleva sólo las probabilidades
- * y dentro de ellas respeta las etapas que cambió otro, un porcentaje imposible se
- * explica bajo su campo sin llamar a la API, y quien no es owner/admin lee
- * sin que se le ofrezca guardar.
- */
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+/** Edición de `probabilidades_etapa`: las etapas y sus valores por defecto salen de la respuesta. */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { describe, expect, it, vi } from "vitest";
+import { conProveedores } from "@/test/proveedores";
+import { escrituras, servir } from "@/test/respuesta-api";
 import { ProbabilidadesEtapaCard } from "../probabilidades-etapa-card";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -18,65 +10,28 @@ vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const AJUSTES = {
   organization_id: 7,
   tecnologias: ["SAP"],
-  cpvs: ["72"],
-  ccaas: [],
-  importe_min: null,
-  importe_max: null,
-  tipos_organo: [],
-  procedimientos_excluidos: ["6"],
   probabilidades_etapa: { preparing: 70 },
-  tecnologias_disponibles: ["SAP", "ORACLE"],
-  probabilidades_etapa_default: {
-    submitted: 60,
-    identified: 10,
-    qualifying: 20,
-    go_no_go: 30,
-    preparing: 50,
-  },
+  probabilidades_etapa_default: { submitted: 60, identified: 10, qualifying: 20, go_no_go: 30, preparing: 50 },
 };
 
-function stubApi() {
-  let servidor: Record<string, unknown> = AJUSTES;
-  const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = input instanceof Request ? input.url : String(input);
-    if (url.endsWith("/organizations/7/settings")) {
-      if (init?.method === "PUT") servidor = { ...servidor, ...JSON.parse(String(init.body)) };
-      return jsonResponse(servidor);
-    }
-    return jsonResponse({ detail: "no esperada" }, 404);
-  });
-  vi.stubGlobal("fetch", fn);
-  return Object.assign(fn, {
-    guardadoPorOtro: (cambio: Record<string, unknown>) => {
-      servidor = { ...servidor, ...cambio };
-    },
-  });
+/** Pinta la tarjeta; `servidor.ajustes` es lo guardado, que otro puede cambiar entretanto. */
+function pintar({ canManage = true } = {}) {
+  const servidor: { ajustes: object } = { ajustes: AJUSTES };
+  const fetchMock = servir(() => servidor.ajustes);
+  render(<ProbabilidadesEtapaCard organizationId={7} canManage={canManage} />, { wrapper: conProveedores() });
+  return { servidor, fetchMock };
 }
 
-function pintar(canManage: boolean) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <ProbabilidadesEtapaCard organizationId={7} canManage={canManage} />
-    </QueryClientProvider>,
-  );
-}
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+const guardar = () => fireEvent.click(screen.getByRole("button", { name: /Guardar probabilidades/ }));
 
 describe("ProbabilidadesEtapaCard", () => {
   it("pinta las etapas del backend en el orden del workflow, con el default como pista", async () => {
-    stubApi();
-    pintar(true);
-    const preparando = await screen.findByLabelText("Preparando oferta (%)");
-    expect(preparando).toHaveValue("70");
+    pintar();
+    expect(await screen.findByLabelText("Preparando oferta (%)")).toHaveValue("70");
     const identificada = screen.getByLabelText("Identificada (%)");
     expect(identificada).toHaveValue("");
     expect(identificada).toHaveAttribute("placeholder", "10 (por defecto)");
-    const etiquetas = screen.getAllByText(/\(%\)$/).map((el) => el.textContent);
-    expect(etiquetas).toEqual([
+    expect(screen.getAllByText(/\(%\)$/).map((el) => el.textContent)).toEqual([
       "Identificada (%)",
       "En cualificación (%)",
       "Decisión (%)",
@@ -85,38 +40,32 @@ describe("ProbabilidadesEtapaCard", () => {
     ]);
   });
 
-  it("guarda sólo las probabilidades, con las etapas que otro cambió mientras tanto", async () => {
-    const fetch = stubApi();
-    pintar(true);
+  it("guarda sólo las probabilidades, sin las vacías y con las que otro cambió mientras tanto", async () => {
+    const { servidor, fetchMock } = pintar();
     fireEvent.change(await screen.findByLabelText("Presentada (%)"), { target: { value: "75" } });
     fireEvent.change(screen.getByLabelText("Preparando oferta (%)"), { target: { value: "" } });
     // Otro administrador guarda con este formulario ya abierto.
-    fetch.guardadoPorOtro({ probabilidades_etapa: { preparing: 70, identified: 5 }, tecnologias: ["ORACLE"] });
-    fireEvent.click(screen.getByRole("button", { name: /Guardar probabilidades/ }));
+    const probabilidades_etapa = { preparing: 70, identified: 5 };
+    servidor.ajustes = { ...AJUSTES, probabilidades_etapa, tecnologias: ["ORACLE"] };
+    guardar();
 
-    await waitFor(() => expect(fetch.mock.calls.some((c) => callMethod(c) === "PUT")).toBe(true));
-    const put = fetch.mock.calls.find((c) => callMethod(c) === "PUT")!;
-    expect(callUrl(put)).toBe("/api/v1/organizations/7/settings");
-    expect(JSON.parse(String((put[1] as RequestInit).body))).toEqual({
-      probabilidades_etapa: { identified: 5, submitted: 75 },
-    });
+    const guardado = { probabilidades_etapa: { identified: 5, submitted: 75 } };
+    await waitFor(() => expect(escrituras(fetchMock)).toEqual([["PUT", "/api/v1/organizations/7/settings", guardado]]));
   });
 
   it("un porcentaje fuera de 0-100 se explica bajo su campo y no llama a la API", async () => {
-    const fetch = stubApi();
-    pintar(true);
+    const { fetchMock } = pintar();
     const campo = await screen.findByLabelText("Decisión (%)");
     fireEvent.change(campo, { target: { value: "150" } });
-    fireEvent.click(screen.getByRole("button", { name: /Guardar probabilidades/ }));
+    guardar();
 
     expect(await screen.findByText("Escribe un número entero entre 0 y 100.")).toBeInTheDocument();
     expect(campo).toHaveAttribute("aria-invalid", "true");
-    expect(fetch.mock.calls.some((c) => callMethod(c) === "PUT")).toBe(false);
+    expect(escrituras(fetchMock)).toEqual([]);
   });
 
   it("sin permiso se lee pero no se ofrece guardar", async () => {
-    stubApi();
-    pintar(false);
+    pintar({ canManage: false });
     expect(await screen.findByLabelText("Preparando oferta (%)")).toBeDisabled();
     expect(screen.queryByRole("button", { name: /Guardar/ })).not.toBeInTheDocument();
     expect(screen.getByText("Solo un propietario o un administrador puede cambiarlas.")).toBeInTheDocument();

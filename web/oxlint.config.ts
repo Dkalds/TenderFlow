@@ -341,10 +341,10 @@ const restriccionesDeAspecto = [
 //
 // `deudaCard` es la lista que `ui/card.tsx` prometía desde su comentario y que
 // nunca se escribió. Nace vacía —la migración terminó antes que la regla— y
-// **solo puede encoger**: se deja la constante, como `deudaTitleNativo`, para
-// que una entrada nueva sea un cambio que se ve en el diff. Si alguna vez la
-// tuviera, ese fichero necesitaría su propio bloque con el resto de rutas: en
-// `overrides` el último bloque que declara una regla la gana entera.
+// **solo puede encoger**: se deja la constante para que una entrada nueva sea un
+// cambio que se ve en el diff. Si alguna vez la tuviera, ese fichero necesitaría
+// su propio bloque con el resto de rutas: en `overrides` el último bloque que
+// declara una regla la gana entera.
 const deudaCard: string[] = [];
 
 // Sonner fuera del First Load (2026-11): `toast` sale de `@/lib/toast`, que
@@ -463,27 +463,13 @@ const importacionesRetiradas = [
 // El selector exige etiqueta en minúscula porque eso es lo que distingue un
 // elemento nativo de un componente en JSX: `<KpiCard title="…">` es una prop y
 // no genera atributo HTML. Confundir las dos cosas es lo que hacía que el
-// conteo por grep del plan diera 152 donde el problema real son 33
-// (`scripts/check_title_attrs.py` mide el número real y hace de techo).
+// conteo por grep del plan diera 152 donde el problema real eran 33.
 const restriccionTitleNativo = {
   selector:
     "JSXOpeningElement[name.type='JSXIdentifier'][name.name=/^[a-z]/]:not([name.name='abbr']):not([name.name='iframe']) > JSXAttribute[name.name='title']",
   message:
     "El `title` nativo no existe para teclado ni táctil: usa <Tooltip> (@/components/ui/tooltip) en controles y <Pista> (@/components/ui/pista) en texto y celdas. En <abbr> e <iframe> sí es semántico y está permitido.",
 };
-
-//: Ficheros con `title=` nativo. **Solo puede encoger**, y desde el
-//: 2026-09-18 está vacía: los 36 que quedaban (22 ficheros, casi todos celdas
-//: de tabla y heatmaps) se migraron. Los controles —que ya eran focusables— a
-//: `<Tooltip>`; el texto truncado y las casillas de heatmap a `<Pista>`
-//: (`components/ui/pista.tsx`), cuyo disparador **no** es focusable: la rejilla
-//: no gana una parada de tabulación por celda, y lo que el teclado necesita va
-//: en el texto (recorte por CSS, `sr-only` o `aria-label`).
-//:
-//: Se deja la constante —vacía— en vez de borrarla para que un `title=` nuevo
-//: no pueda volver por la vía de «añadir una línea a la lista»: añadirla es un
-//: cambio que se ve en el diff. `scripts/check_title_attrs.py` tiene el techo a 0.
-const deudaTitleNativo: string[] = [];
 
 //: Componentes que pasaban de 300 líneas cuando el límite llegó a
 //: `src/components/**` (2026-11). **Solo puede encoger**: se parte un fichero y
@@ -498,9 +484,7 @@ const deudaTamanoComponentes = [
   "src/components/competencia-esperada.tsx", // 352
   "src/components/competitors/company-profile.tsx", // 342
   "src/components/pliego/simulador-puntuacion.tsx", // 338
-  "src/components/charts/spain-map.tsx", // 336
   "src/components/pursuits/pursuit-editor.tsx", // 315
-  "src/components/pursuits/puntuaciones-acta.tsx", // 309
   "src/components/pursuits/adjudicacion-detectada.tsx", // 302
 ];
 
@@ -594,7 +578,7 @@ const config = {
     // ellas, este bloque las desactivaría en todos estos ficheros (el último bloque que declara la regla la gana entera).
     {
       files: ["src/**/*.tsx"],
-      excludeFiles: ["src/lib/**", "src/**/__tests__/**", "src/**/*.test.tsx", ...deudaTitleNativo],
+      excludeFiles: ["src/lib/**", "src/**/__tests__/**", "src/**/*.test.tsx"],
       rules: {
         "no-restricted-syntax": [
           "error",
@@ -611,7 +595,7 @@ const config = {
       files: ["src/lib/**/*.{ts,tsx}"],
       excludeFiles: ["src/**/__tests__/**", "src/**/*.test.{ts,tsx}"],
       rules: {
-        "no-restricted-syntax": ["error", ...restriccionesDeAspecto],
+        "no-restricted-syntax": ["error", ...restriccionesDeAspecto, restriccionTitleNativo],
       },
     },
     // Primitivos e iconos retirados (ver `importacionesRetiradas`). Los tests

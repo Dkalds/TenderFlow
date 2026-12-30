@@ -9,8 +9,6 @@ from urllib.parse import quote
 
 from fastapi import Header, HTTPException, Request, Response, status
 
-from services.organizations import OrganizationAccessError, OrganizationPermissionError
-
 #: Cabecera con el nombre original, codificado como componente de URI.
 NombreDeFichero = Annotated[
     str,
@@ -63,8 +61,6 @@ def errores_de_fichero() -> Iterator[None]:
 
     try:
         yield
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except AttachmentStoreUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ObjectStoreError as exc:

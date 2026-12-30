@@ -16,11 +16,13 @@ Acciones estándar:
 
 from __future__ import annotations
 
+import hashlib
 import hmac
+import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
-from db.database import connect, get_table_columns, now_utc_iso
+from db.database import connect, now_utc_iso
 from observability.logging import get_logger
 from shared.audit_events import AUDIT_CHAIN_ACKNOWLEDGED, es_evento_conocido
 
@@ -90,27 +92,6 @@ _AUDIT_LOCK_TIMEOUT_MS = 2000
 #: Filas por lote al verificar la cadena (paginación por clave dentro de un snapshot).
 _VERIFY_BATCH = 2000
 
-#: Columnas de cada tabla de la cadena, inspeccionadas una vez por proceso.
-_COLUMNAS: dict[str, frozenset[str]] = {}
-
-
-def _get_cols(c: _PgConnAdapter, table: str) -> frozenset[str]:
-    """Columnas de ``table``, sin volver a ``information_schema`` en cada escritura.
-
-    Antes eran dos consultas por evento de auditoría. Solo se guarda una tabla
-    que existe: la que aún no está (``audit_chain_state`` en una base a medio
-    migrar) se vuelve a mirar, porque crearla es justo lo que hace la migración.
-    """
-    cols = _COLUMNAS.get(table)
-    if cols is None:
-        cols = frozenset(get_table_columns(c, table))
-        if cols:
-            # shortcut: una columna que añada una migración con el proceso vivo
-            # no se ve hasta reiniciarlo; las de la cadena (migración 26, v129)
-            # ya están en toda base. Si una migración nueva toca estas tablas, reiniciar.
-            _COLUMNAS[table] = cols
-    return cols
-
 
 def puede_firmar() -> bool:
     """¿Tiene este proceso la clave de la cadena? La API sí; Actions, a propósito, no."""
@@ -121,9 +102,6 @@ def puede_firmar() -> bool:
 
 def _audit_hmac(value: str) -> str:
     """Firma la cadena con una clave fuera de la base de datos."""
-    import hashlib
-    import hmac
-
     from config import settings
 
     key = settings.AUDIT_HMAC_KEY.get_secret_value()
@@ -156,6 +134,18 @@ def _purge_hmac(cadena: Cadena, anchor_hash: str, purged_count: int) -> str:
     return cadena.firmar(f"audit-chain-purge-v1:{anchor_hash}:{purged_count}")
 
 
+def _leer_estado(
+    connection: _PgConnAdapter, nombre: str, *, for_update: bool = False
+) -> tuple[str, int, str] | None:
+    """``(head_hash, entry_count, state_hmac)`` de una fila de ``audit_chain_state``, si existe."""
+    row = connection.execute(
+        "SELECT head_hash, entry_count, state_hmac FROM audit_chain_state WHERE chain_name = %s"
+        + (" FOR UPDATE" if for_update else ""),
+        (nombre,),
+    ).fetchone()
+    return None if row is None else (str(row[0]), int(row[1]), str(row[2]))
+
+
 def _read_purge_anchor(
     connection: _PgConnAdapter, cadena: Cadena, *, for_update: bool = False
 ) -> tuple[str, int]:
@@ -164,14 +154,10 @@ def _read_purge_anchor(
     Raises:
         RuntimeError: si la firma no coincide (ancla alterada).
     """
-    row = connection.execute(
-        "SELECT head_hash, entry_count, state_hmac FROM audit_chain_state WHERE chain_name = %s"
-        + (" FOR UPDATE" if for_update else ""),
-        (cadena.purga,),
-    ).fetchone()
+    row = _leer_estado(connection, cadena.purga, for_update=for_update)
     if row is None:
         return "genesis", 0
-    anchor_hash, purged, signature = str(row[0]), int(row[1]), str(row[2])
+    anchor_hash, purged, signature = row
     if not hmac.compare_digest(signature, _purge_hmac(cadena, anchor_hash, purged)):
         raise RuntimeError("audit purge anchor signature mismatch")
     return anchor_hash, purged
@@ -188,13 +174,10 @@ def _leer_reconocida(connection: _PgConnAdapter, cadena: Cadena) -> tuple[int, s
     Raises:
         RuntimeError: si la firma no coincide (reconocimiento falsificado).
     """
-    row = connection.execute(
-        "SELECT head_hash, entry_count, state_hmac FROM audit_chain_state WHERE chain_name = %s",
-        (cadena.reconocida,),
-    ).fetchone()
+    row = _leer_estado(connection, cadena.reconocida)
     if row is None:
         return None
-    fila_hash, fila_id, firma = str(row[0]), int(row[1]), str(row[2])
+    fila_hash, fila_id, firma = row
     if not hmac.compare_digest(firma, _reconocida_hmac(cadena, fila_hash, fila_id)):
         raise RuntimeError("audit acknowledgement signature mismatch")
     return fila_id, fila_hash
@@ -230,10 +213,7 @@ def _assert_or_bootstrap_chain_state(
     cancelarse. La verificación completa de la cadena (recorrido total) sigue
     disponible en :func:`verify_hash_chain`.
     """
-    state_row = connection.execute(
-        "SELECT head_hash, entry_count, state_hmac FROM audit_chain_state WHERE chain_name = %s",
-        (cadena.tabla,),
-    ).fetchone()
+    state_row = _leer_estado(connection, cadena.tabla)
     tail_row = connection.execute(
         f"SELECT this_hash FROM {cadena.tabla} ORDER BY id DESC LIMIT 1"
     ).fetchone()
@@ -247,16 +227,26 @@ def _assert_or_bootstrap_chain_state(
         purgadas = _read_purge_anchor(connection, cadena)[1]
         return current_head, (int(count_row[0]) if count_row else 0) + purgadas, False
 
-    stored_head, stored_count, stored_signature = (
-        str(state_row[0]),
-        int(state_row[1]),
-        str(state_row[2]),
-    )
+    stored_head, stored_count, stored_signature = state_row
     if not hmac.compare_digest(stored_signature, _state_hmac(cadena, stored_head, stored_count)):
         raise RuntimeError("audit chain state signature mismatch")
     if stored_head != current_head:
         raise RuntimeError(f"audit chain head/state does not match {cadena.tabla}")
     return stored_head, stored_count, True
+
+
+def _eslabon(
+    prev_hash: str, user_key: str, session_hash: str, action: str, detail: str, created_at: str
+) -> str:
+    """Lo que firma cada fila: el hash de la anterior y su propio contenido en JSON."""
+    fila = {
+        "user_key": user_key,
+        "session_hash": session_hash,
+        "action": action,
+        "detail": detail,
+        "created_at": created_at,
+    }
+    return prev_hash + json.dumps(fila, ensure_ascii=False, sort_keys=True)
 
 
 def _escribir(
@@ -273,102 +263,19 @@ def _escribir(
     Lanza si no puede: quien la llama decide si eso tumba la operación
     (:func:`registrar_evento`) o solo se registra (:func:`log_action`).
     """
-    import json
-
     now = now_utc_iso()
-    tabla = cadena.tabla
-    # Detectar si la tabla tiene columnas de hash chain (migración 26)
-    cols_info = _get_cols(c, tabla)
-    has_hash_chain = "prev_hash" in cols_info and "this_hash" in cols_info
-    has_hash_version = "hash_version" in cols_info
-    has_chain_state = bool(_get_cols(c, "audit_chain_state"))
-    # v129: columna opcional para bases a medio migrar.
-    col_uid = ", user_id" if "user_id" in cols_info else ""
-    val_uid = ", %s" if col_uid else ""
-    params_uid: tuple[int | None, ...] = (user_id,) if col_uid else ()
-
-    if has_hash_chain:
-        _serialize_audit_chain_write(c, cadena)
-        if has_chain_state:
-            prev_hash, entry_count, state_exists = _assert_or_bootstrap_chain_state(c, cadena)
-        else:
-            prev_row = c.execute(
-                f"SELECT this_hash FROM {tabla} ORDER BY id DESC LIMIT 1"
-            ).fetchone()
-            prev_hash = str(prev_row[0]) if prev_row and prev_row[0] else "genesis"
-            entry_count = 0
-            state_exists = False
-
-        # Calcular this_hash
-        row_json = json.dumps(
-            {
-                "user_key": user_key,
-                "session_hash": session_hash,
-                "action": action,
-                "detail": detail,
-                "created_at": now,
-            },
-            ensure_ascii=False,
-            sort_keys=True,
-        )
-        this_hash = cadena.firmar(f"{prev_hash}{row_json}")
-        if has_hash_version:
-            c.execute(
-                f"INSERT INTO {tabla} "
-                "(user_key, session_hash, action, detail, created_at, prev_hash, "
-                f" this_hash, hash_version{col_uid}) "
-                f"VALUES (%s, %s, %s, %s, %s, %s, %s, 'hmac-sha256-v1'{val_uid})",
-                (
-                    user_key,
-                    session_hash,
-                    action,
-                    detail,
-                    now,
-                    prev_hash,
-                    this_hash,
-                    *params_uid,
-                ),
-            )
-        else:
-            c.execute(
-                f"INSERT INTO {tabla} "
-                "(user_key, session_hash, action, detail, created_at, prev_hash, "
-                f" this_hash{col_uid}) "
-                f"VALUES (%s, %s, %s, %s, %s, %s, %s{val_uid})",
-                (
-                    user_key,
-                    session_hash,
-                    action,
-                    detail,
-                    now,
-                    prev_hash,
-                    this_hash,
-                    *params_uid,
-                ),
-            )
-        if has_chain_state:
-            next_count = entry_count + 1
-            next_signature = _state_hmac(cadena, this_hash, next_count)
-            if state_exists:
-                c.execute(
-                    "UPDATE audit_chain_state SET head_hash = %s, entry_count = %s, "
-                    "state_hmac = %s, updated_at = %s WHERE chain_name = %s",
-                    (this_hash, next_count, next_signature, now, tabla),
-                )
-            else:
-                c.execute(
-                    "INSERT INTO audit_chain_state "
-                    "(chain_name, head_hash, entry_count, state_hmac, updated_at) "
-                    "VALUES (%s, %s, %s, %s, %s)",
-                    (tabla, this_hash, next_count, next_signature, now),
-                )
-    else:
-        c.execute(
-            f"INSERT INTO {tabla} "
-            f"(user_key, session_hash, action, detail, created_at{col_uid}) "
-            f"VALUES (%s, %s, %s, %s, %s{val_uid})",
-            (user_key, session_hash, action, detail, now, *params_uid),
-        )
+    _serialize_audit_chain_write(c, cadena)
+    prev_hash, entry_count, _ = _assert_or_bootstrap_chain_state(c, cadena)
+    this_hash = cadena.firmar(_eslabon(prev_hash, user_key, session_hash, action, detail, now))
+    c.execute(
+        f"INSERT INTO {cadena.tabla} "
+        "(user_key, session_hash, action, detail, created_at, prev_hash, "
+        " this_hash, hash_version, user_id) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, 'hmac-sha256-v1', %s)",
+        (user_key, session_hash, action, detail, now, prev_hash, this_hash, user_id),
+    )
+    total = entry_count + 1
+    _guardar_estado(c, cadena.tabla, this_hash, total, _state_hmac(cadena, this_hash, total))
 
 
 def log_action(
@@ -382,7 +289,7 @@ def log_action(
     """Persiste una acción de usuario en ``audit_log``. No lanza excepciones.
 
     Calcula un hash chain (SHA-256 del prev_hash + contenido de la fila)
-    para permitir verificación de integridad post-hoc si la columna existe.
+    para permitir verificación de integridad post-hoc.
 
     Args:
         user_key: Clave opaca del usuario (hash).
@@ -430,18 +337,16 @@ def _sin_separador(valor: str) -> str:
     return valor.replace("|", "¦")
 
 
-def componer_detalle(
-    event_type: str, outcome: str, ip: str | None, resource: str | None, detail_str: str
-) -> str:
-    """``detail`` persistido: cabecera ``event | outcome | [ip |] [resource |]`` y payload.
+def componer_detalle(event_type: str, outcome: str, resource: str | None, detail_str: str) -> str:
+    """``detail`` persistido: cabecera ``event | outcome | [resource |]`` y payload.
+
+    Las filas antiguas pueden llevar además ``ip=`` en la cabecera: el lector la reconoce.
 
     Los valores de cabecera salen sin ``|`` y un payload que empiece como una
     cabecera se marca con ``detail=``, de modo que la cabecera es inequívoca:
     el filtro por organización (``db.repositories.audit``) solo mira ahí.
     """
     parts: list[str] = [f"event={_sin_separador(event_type)}", f"outcome={_sin_separador(outcome)}"]
-    if ip:
-        parts.append(f"ip={_sin_separador(ip)}")
     if resource:
         parts.append(f"resource={_sin_separador(resource)}")
     if detail_str:
@@ -462,16 +367,8 @@ def _actor(actor: str, user_id: int | None) -> str:
     return actor or "system"
 
 
-def _detalle(
-    event_type: str,
-    outcome: str,
-    ip: str | None,
-    resource: str | None,
-    detail: _Detalle,
-) -> str:
+def _detalle(event_type: str, outcome: str, resource: str | None, detail: _Detalle) -> str:
     """El ``detail`` del evento: cabecera más el texto o el dict en JSON."""
-    import json
-
     if not es_evento_conocido(event_type):
         log.warning("audit_event_type_unknown", event_type=event_type)
     if isinstance(detail, dict):
@@ -484,7 +381,7 @@ def _detalle(
             detail_str = str(detail)[:2000]
     else:
         detail_str = str(detail)[:2000]
-    return componer_detalle(event_type, outcome, ip, resource, detail_str)
+    return componer_detalle(event_type, outcome, resource, detail_str)
 
 
 def registrar_evento(
@@ -512,7 +409,7 @@ def registrar_evento(
         _actor(actor, user_id),
         "-",
         event_type,
-        _detalle(event_type, outcome, None, resource, detail),
+        _detalle(event_type, outcome, resource, detail),
         user_id,
     )
 
@@ -521,30 +418,20 @@ def log_event(
     *,
     event_type: str,
     actor: str = "",
-    user_key: str = "",
-    session_hash: str = "",
     outcome: str = "success",
-    ip: str | None = None,
     resource: str | None = None,
     detail: _Detalle = "",
     user_id: int | None = None,
 ) -> None:
-    """Variante extendida de :func:`log_action` con outcome + ip + resource (E8).
+    """Variante extendida de :func:`log_action` con outcome + resource (E8).
 
     Args:
         event_type: Categoría del evento (e.g. ``api_key.created``,
             ``webhook.delivery``, ``model.activated``).
         actor: Quién actúa, tal y como se guarda en la columna ``user_key``
             de ``audit_log``: el id del principal en texto, un prefijo de hash
-            o ``"system"``. Es el nombre nuevo del parámetro (ADR-030 fase 3):
-            lo que se pasa aquí no tiene por qué ser una clave derivada del
-            correo, y el nombre viejo obligaba a congelar en el ratchet a
-            llamadores que ya pasaban el ``user_id``.
-        user_key: Alias **deprecado** de ``actor``, vivo mientras queden
-            llamadores sin migrar. Si llegan los dos, manda ``actor``.
-        session_hash: Hash de sesión, opcional para eventos de sistema.
+            o ``"system"``.
         outcome: ``success`` | ``failure`` | ``denied``.
-        ip: IP del cliente, ya redactada/truncada si aplica.
         resource: Identificador del recurso afectado (e.g. ``webhook:42``).
         detail: Texto libre o dict serializable. Se persiste como JSON si dict.
         user_id: Identidad interna del actor, si hay principal (v129).
@@ -557,10 +444,10 @@ def log_event(
     un bug del llamante, no un motivo para perder el rastro.
     """
     log_action(
-        user_key=_actor(actor or user_key, user_id),
-        session_hash=session_hash or "-",
+        user_key=_actor(actor, user_id),
+        session_hash="-",
         action=event_type,
-        detail=_detalle(event_type, outcome, ip, resource, detail),
+        detail=_detalle(event_type, outcome, resource, detail),
         user_id=user_id,
     )
 
@@ -573,6 +460,18 @@ def log_event(
         # La métrica es accesoria (el evento ya está persistido), pero perderla
         # en silencio deja los paneles de auditoría mintiendo por omisión.
         log.debug("audit_metric_unavailable", event_type=event_type, exc_info=True)
+
+
+def _resultado(
+    error: str | None, checked: int = 0, first_tampered_id: object = None
+) -> dict[str, object]:
+    """El veredicto de :func:`verify_hash_chain`: íntegra si no hay ``error``."""
+    return {
+        "valid": error is None,
+        "checked": checked,
+        "first_tampered_id": first_tampered_id,
+        "error": error,
+    }
 
 
 def verify_hash_chain(cadena: Cadena = CADENA_GENERAL) -> dict[str, object]:
@@ -594,53 +493,21 @@ def verify_hash_chain(cadena: Cadena = CADENA_GENERAL) -> dict[str, object]:
         (int o None) y ``error`` (str o None); íntegra a partir de una rotura
         reconocida, además ``reconocida_hasta`` (int).
     """
-    import json
-
     from db.database import connect_read
 
     try:
         with connect_read() as c:
             c.execute("BEGIN ISOLATION LEVEL REPEATABLE READ")
             try:
-                cols_info = _get_cols(c, cadena.tabla)
-                if "prev_hash" not in cols_info or "this_hash" not in cols_info:
-                    return {
-                        "valid": None,
-                        "checked": 0,
-                        "first_tampered_id": None,
-                        "error": "Hash chain no disponible (migración 26 pendiente)",
-                    }
-
-                has_hash_version = "hash_version" in cols_info
-                has_chain_state = bool(_get_cols(c, "audit_chain_state"))
-                version_column = ", hash_version" if has_hash_version else ""
-                state_row = None
-                reconocida: tuple[int, str] | None = None
-                expected_prev, purged_count = "genesis", 0
-                if has_chain_state:
-                    state_row = c.execute(
-                        "SELECT head_hash, entry_count, state_hmac FROM audit_chain_state "
-                        "WHERE chain_name = %s",
-                        (cadena.tabla,),
-                    ).fetchone()
-                    try:
-                        expected_prev, purged_count = _read_purge_anchor(c, cadena)
-                    except RuntimeError:
-                        return {
-                            "valid": False,
-                            "checked": 0,
-                            "first_tampered_id": None,
-                            "error": "Firma del ancla de purga de la cadena no coincide",
-                        }
-                    try:
-                        reconocida = _leer_reconocida(c, cadena)
-                    except RuntimeError:
-                        return {
-                            "valid": False,
-                            "checked": 0,
-                            "first_tampered_id": None,
-                            "error": "Firma del reconocimiento de una rotura no coincide",
-                        }
+                state_row = _leer_estado(c, cadena.tabla)
+                try:
+                    expected_prev, purged_count = _read_purge_anchor(c, cadena)
+                except RuntimeError:
+                    return _resultado("Firma del ancla de purga de la cadena no coincide")
+                try:
+                    reconocida = _leer_reconocida(c, cadena)
+                except RuntimeError:
+                    return _resultado("Firma del reconocimiento de una rotura no coincide")
                 total_row = c.execute(f"SELECT COUNT(*) FROM {cadena.tabla}").fetchone()
                 total_count = int(total_row[0]) if total_row else 0
 
@@ -658,56 +525,31 @@ def verify_hash_chain(cadena: Cadena = CADENA_GENERAL) -> dict[str, object]:
                 while True:
                     rows = c.execute(
                         "SELECT id, user_key, session_hash, action, detail, created_at, "
-                        f"prev_hash, this_hash{version_column} FROM {cadena.tabla} "
+                        f"prev_hash, this_hash, hash_version FROM {cadena.tabla} "
                         "WHERE id > %s ORDER BY id ASC LIMIT %s",
                         (last_id, _VERIFY_BATCH),
                     ).fetchall()
                     if not rows:
                         break
                     last_id = int(rows[-1][0])
-                    for row in rows:
-                        row_id, u_key, s_hash, action, detail, created_at, prev_hash, stored = row[
-                            :8
-                        ]
-                        hash_version = row[8] if has_hash_version else None
+                    for row_id, *contenido, prev_hash, stored, hash_version in rows:
                         if stored is None:
                             continue  # Filas anteriores a migración 26 — skip
 
                         actual_prev = str(prev_hash or "genesis")
                         if actual_prev != expected_prev:
-                            return {
-                                "valid": False,
-                                "checked": checked,
-                                "first_tampered_id": row_id,
-                                "error": f"Cadena interrumpida en fila id={row_id}",
-                            }
-
-                        row_json = json.dumps(
-                            {
-                                "user_key": u_key or "",
-                                "session_hash": s_hash or "",
-                                "action": action or "",
-                                "detail": detail or "",
-                                "created_at": created_at or "",
-                            },
-                            ensure_ascii=False,
-                            sort_keys=True,
-                        )
-                        chain_data = f"{actual_prev}{row_json}"
+                            return _resultado(
+                                f"Cadena interrumpida en fila id={row_id}", checked, row_id
+                            )
+                        chain_data = _eslabon(actual_prev, *(campo or "" for campo in contenido))
                         if hash_version == "hmac-sha256-v1":
                             expected = cadena.firmar(chain_data)
                         else:
-                            import hashlib
-
                             expected = hashlib.sha256(chain_data.encode()).hexdigest()
-
                         if expected != stored:
-                            return {
-                                "valid": False,
-                                "checked": checked,
-                                "first_tampered_id": row_id,
-                                "error": f"Hash no coincide en fila id={row_id}",
-                            }
+                            return _resultado(
+                                f"Hash no coincide en fila id={row_id}", checked, row_id
+                            )
                         expected_prev = str(stored)
                         checked += 1
             finally:
@@ -719,35 +561,16 @@ def verify_hash_chain(cadena: Cadena = CADENA_GENERAL) -> dict[str, object]:
                     log.debug("audit_verify_rollback_failed", exc_info=True)
 
         if state_row is not None:
-            state_head, state_count, state_signature = (
-                str(state_row[0]),
-                int(state_row[1]),
-                str(state_row[2]),
-            )
+            state_head, state_count, state_signature = state_row
             firma = _state_hmac(cadena, state_head, state_count)
             if not hmac.compare_digest(state_signature, firma):
-                return {
-                    "valid": False,
-                    "checked": checked,
-                    "first_tampered_id": None,
-                    "error": "Firma del estado de la cadena de auditoría no coincide",
-                }
+                return _resultado("Firma del estado de la cadena de auditoría no coincide", checked)
             # Sin filas ``expected_prev`` es la raíz («genesis» o el ancla de purga),
             # que la cabecera solo iguala si la tabla estaba vacía de verdad.
             if state_head != expected_prev or state_count != total_count + purged_count:
-                return {
-                    "valid": False,
-                    "checked": checked,
-                    "first_tampered_id": None,
-                    "error": f"La cabecera anclada no coincide con {cadena.tabla}",
-                }
+                return _resultado(f"La cabecera anclada no coincide con {cadena.tabla}", checked)
 
-        integra: dict[str, object] = {
-            "valid": True,
-            "checked": checked,
-            "first_tampered_id": None,
-            "error": None,
-        }
+        integra = _resultado(None, checked)
         if reconocida is not None:
             integra["reconocida_hasta"] = reconocida[0]
         return integra
@@ -777,23 +600,11 @@ def purgar_extremo_antiguo(cutoff: str, *, apply: bool, cadena: Cadena = CADENA_
     firmada (``total histórico - filas vivas``), así que también cura una BD
     cuyas filas viejas ya se borraron con el ``DELETE`` anterior.
 
-    Con la cadena sin migrar (sin ``prev_hash``/``this_hash`` o sin
-    ``audit_chain_state``) es el borrado por fecha de siempre.
-
     Returns:
         Filas que se borran (``apply=True``) o se borrarían (dry-run).
     """
     tabla = cadena.tabla
     with connect() as c:
-        cols_info = _get_cols(c, tabla)
-        if not ({"prev_hash", "this_hash"} <= cols_info and _get_cols(c, "audit_chain_state")):
-            plain = c.execute(
-                f"SELECT COUNT(*) FROM {tabla} WHERE created_at < %s", (cutoff,)
-            ).fetchone()
-            if apply and plain and plain[0]:
-                c.execute(f"DELETE FROM {tabla} WHERE created_at < %s", (cutoff,))
-            return int(plain[0]) if plain else 0
-
         anchor_hash, already_purged = _read_purge_anchor(c, cadena, for_update=apply)
         newer = c.execute(
             f"SELECT MIN(id) FROM {tabla} WHERE created_at >= %s", (cutoff,)
@@ -900,7 +711,6 @@ def reconocer_rotura(hasta: int, motivo: str, cadena: Cadena = CADENA_GENERAL) -
             _detalle(
                 AUDIT_CHAIN_ACKNOWLEDGED,
                 "success",
-                None,
                 f"{tabla}:{rota if rota is not None else 'cabecera'}",
                 {"hasta": hasta, "rotura": str(previa["error"]), "motivo": motivo.strip()},
             ),

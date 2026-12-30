@@ -100,8 +100,8 @@ _COLUMNAS_POR_EMAIL = (
 # tests del alta cerrada (password_hash, email_verified_at).
 _COLUMNAS_POR_EMAIL_CI = "id, email, password_hash, email_verified_at"
 # ``get_active_user_by_email_ci`` y ``get_active_user_by_id``: alta de miembros
-# (id), ``/metrics`` del MCP (is_admin) y su login (id, email, is_admin,
-# deactivated_at, oauth_provider, oauth_sub).
+# (id) y login del MCP (id, email, is_admin, deactivated_at, oauth_provider,
+# oauth_sub).
 _COLUMNAS_ACTIVA_POR_EMAIL_CI = "id, email, is_admin, deactivated_at, oauth_provider, oauth_sub"
 
 
@@ -464,8 +464,7 @@ def export_account(user_id: int) -> list[dict[str, object]]:
             "email_verified_at::text, deactivated_at::text FROM users WHERE id = %s",
             (user_id,),
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return rows_to_dicts(cur)
 
 
 def export_access_log(user_id: int) -> list[dict[str, object]]:
@@ -476,5 +475,4 @@ def export_access_log(user_id: int) -> list[dict[str, object]]:
             "FROM access_log WHERE user_id = %s ORDER BY id DESC LIMIT 5000",
             (user_id,),
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return rows_to_dicts(cur)

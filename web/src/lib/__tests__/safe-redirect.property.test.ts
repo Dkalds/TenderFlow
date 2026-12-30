@@ -8,11 +8,6 @@ import { comprobar, textoUnicode } from "@/test/propiedades";
  * `window.location.href` nada más entrar. La promesa del módulo no es «rechaza
  * estas cinco formas» sino «con cualquier texto, el destino sigue siendo esta
  * aplicación», y eso sólo se puede decir como propiedad.
- *
- * Los ejemplos de `safe-redirect.test.ts` no la cubrían: la primera versión de
- * este fichero encontró `/.//evil.example`, que pasaba todos los filtros —no
- * empieza por `//`— y salía convertido en `//evil.example` por la
- * normalización de la URL. Un navegador lee eso como otro host.
  */
 
 /** Los orígenes desde los que el navegador resolvería el destino. */

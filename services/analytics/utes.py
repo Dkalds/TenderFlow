@@ -165,11 +165,7 @@ def get_utes(filters: UTEFilters) -> UTEResult:
 
     # Top miembros (use full name since parsing UTE members is unreliable)
     top_miembros = [
-        UTEMiembro(
-            nombre=str(r["nombre"]),
-            count=int(r["count"]),
-            importe=float(r["importe"] or 0),
-        )
+        UTEMiembro(**r)
         for r in _repo.ute_top_miembros(
             pattern=_UTE_PATTERN,
             ccaa_filter=ccaa_filter,
@@ -181,11 +177,7 @@ def get_utes(filters: UTEFilters) -> UTEResult:
 
     # Evolucion mensual
     evolucion = [
-        UTEEvolucion(
-            period=str(r["period"]),
-            contratos=int(r["contratos"]),
-            importe=float(r["importe"] or 0),
-        )
+        UTEEvolucion(**r)
         for r in _repo.ute_evolucion(
             pattern=_UTE_PATTERN,
             ccaa_filter=ccaa_filter,
@@ -229,14 +221,10 @@ def get_utes(filters: UTEFilters) -> UTEResult:
     # Tabla comparativa
     tabla = UTEComparacion(
         ute=UTETablaComparativa(
-            count=total_ute,
-            importe_medio=ticket_ute,
-            importe_total=importe_ute,
+            count=total_ute, importe_medio=ticket_ute, importe_total=importe_ute
         ),
         individual=UTETablaComparativa(
-            count=total_ind,
-            importe_medio=ticket_ind,
-            importe_total=importe_ind,
+            count=total_ind, importe_medio=ticket_ind, importe_total=importe_ind
         ),
     )
 

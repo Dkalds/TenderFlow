@@ -1,15 +1,8 @@
-/**
- * `/equipo` monta los webhooks del equipo (cola de S4.2).
- *
- * `WebhooksEquipoView` existía, con alta, ping e historial, y ninguna pantalla
- * la montaba: los webhooks salieron de `/ops` y no llegaron a ningún sitio. Lo
- * que fija este suite es el reparto de permisos de la pestaña: la ven `owner` y
- * `admin`, y un `member` ni siquiera ve el disparador.
- */
+/** `/equipo`: qué pestañas ve cada rol, a cuál se llega con un enlace y que hidrata sin desajustes. */
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 
 const { organizaciones } = vi.hoisted(() => ({
   organizaciones: {
@@ -50,12 +43,13 @@ vi.mock("../../direccion/_components/actividad-equipo", () => ({
 import EquipoPage from "@/app/(dashboard)/equipo/page";
 import { irA, router } from "@/test/navegacion-superficial";
 
-function fijarRol(role: string) {
-  organizaciones.data = [{ id: 21, name: "Equipo SAP", role, is_personal: false }];
+function fijarRol(role: string, is_personal = false) {
+  organizaciones.data = [{ id: 21, name: "Equipo SAP", role, is_personal }];
 }
 
+const abrir = (pestana: string) => fireEvent.click(screen.getByRole("tab", { name: pestana }));
+
 afterEach(() => {
-  cleanup();
   organizaciones.data = [];
   irA("/equipo");
 });
@@ -102,23 +96,33 @@ describe("EquipoPage — enlace a una pestaña", () => {
   });
 });
 
-describe("EquipoPage — pestaña Integraciones", () => {
-  it.each(["owner", "admin"])("un %s ve la pestaña y monta los webhooks del equipo", async (role) => {
+describe("EquipoPage — pestañas por rol", () => {
+  it.each(["owner", "admin"])("un %s ve la actividad y las integraciones del equipo", async (role) => {
     fijarRol(role);
     render(<EquipoPage />);
 
-    fireEvent.click(screen.getByRole("tab", { name: "Integraciones" }));
-    // `findBy`: la vista entra por `next/dynamic`, así que no está montada en
-    // el mismo tick que el cambio de pestaña.
+    abrir("Actividad");
+    expect(await screen.findByText("feed de la organización 21")).toBeInTheDocument();
+    abrir("Integraciones");
     expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
     expect(await screen.findByText("claves de la organización 21")).toBeInTheDocument();
   });
 
-  it("una organización personal no ofrece claves de equipo: la API las rechaza", async () => {
-    organizaciones.data = [{ id: 21, name: "Personal", role: "owner", is_personal: true }];
+  it.each(["member", "viewer"])("un %s ve la actividad, pero no las integraciones", async (role) => {
+    fijarRol(role);
     render(<EquipoPage />);
 
-    fireEvent.click(screen.getByRole("tab", { name: "Integraciones" }));
+    abrir("Actividad");
+    expect(await screen.findByText("feed de la organización 21")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Integraciones" })).not.toBeInTheDocument();
+    expect(screen.queryByText("webhooks del equipo")).not.toBeInTheDocument();
+  });
+
+  it("una organización personal no ofrece claves de equipo: la API las rechaza", async () => {
+    fijarRol("owner", true);
+    render(<EquipoPage />);
+
+    abrir("Integraciones");
     expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
     expect(screen.queryByText(/claves de la organización/)).not.toBeInTheDocument();
   });
@@ -126,7 +130,7 @@ describe("EquipoPage — pestaña Integraciones", () => {
   it("al perder el permiso de gestión, vuelve a Miembros en vez de quedarse en blanco", async () => {
     fijarRol("owner");
     const { rerender } = render(<EquipoPage />);
-    fireEvent.click(screen.getByRole("tab", { name: "Integraciones" }));
+    abrir("Integraciones");
     expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
 
     fijarRol("member");
@@ -134,53 +138,27 @@ describe("EquipoPage — pestaña Integraciones", () => {
     expect(screen.getByRole("tab", { name: "Miembros" })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByText("webhooks del equipo")).not.toBeInTheDocument();
   });
-
-  it.each(["member", "viewer"])("un %s no ve la pestaña", (role) => {
-    fijarRol(role);
-    render(<EquipoPage />);
-
-    expect(screen.queryByRole("tab", { name: "Integraciones" })).not.toBeInTheDocument();
-    expect(screen.queryByText("webhooks del equipo")).not.toBeInTheDocument();
-  });
 });
 
-describe("EquipoPage — pestaña Actividad (F4.5)", () => {
-  // Un `member` también: el feed vivía sólo en Dirección (owner/admin) y el
-  // backend ya lo acota por rol, así que la pantalla no tiene nada que ocultar.
-  it.each(["owner", "admin", "member"])("un %s ve el feed de la organización activa", async (role) => {
-    fijarRol(role);
-    render(<EquipoPage />);
+// El servidor nunca sabe el rol y el navegador suele tenerlo ya en caché al
+// hidratar: pintar la pestaña antes de tiempo es un React #418 en cada carga.
+it("EquipoPage hidrata sin desajustes con el rol ya en caché y pinta la pestaña después", async () => {
+  const contenedor = document.createElement("div");
+  contenedor.innerHTML = renderToString(<EquipoPage />);
+  document.body.appendChild(contenedor);
+  fijarRol("owner");
 
-    fireEvent.click(screen.getByRole("tab", { name: "Actividad" }));
-    expect(await screen.findByText("feed de la organización 21")).toBeInTheDocument();
+  const erroresRecuperables = vi.fn();
+  let raiz: ReturnType<typeof hydrateRoot> | undefined;
+  await act(async () => {
+    raiz = hydrateRoot(contenedor, <EquipoPage />, { onRecoverableError: erroresRecuperables });
   });
-});
 
-describe("EquipoPage — hidratación", () => {
-  // El servidor nunca sabe el rol (la organización activa vive en
-  // `localStorage`), y el navegador suele tenerlo ya al hidratar: el marco pide
-  // `/organizations` antes de que se revele la página. La pestaña dependiente
-  // del rol solo existía en el cliente: React #418 en cada carga y el HTML del
-  // servidor tirado.
-  it("hidrata sin desajustes con el rol ya en caché y pinta la pestaña después", async () => {
-    const html = renderToString(<EquipoPage />);
-    fijarRol("owner");
-    const contenedor = document.createElement("div");
-    contenedor.innerHTML = html;
-    document.body.appendChild(contenedor);
+  expect(erroresRecuperables).not.toHaveBeenCalled();
+  expect(within(contenedor).getByRole("tab", { name: "Integraciones" })).toBeInTheDocument();
 
-    const erroresRecuperables = vi.fn();
-    let raiz: ReturnType<typeof hydrateRoot> | undefined;
-    await act(async () => {
-      raiz = hydrateRoot(contenedor, <EquipoPage />, { onRecoverableError: erroresRecuperables });
-    });
-
-    expect(erroresRecuperables).not.toHaveBeenCalled();
-    expect(within(contenedor).getByRole("tab", { name: "Integraciones" })).toBeInTheDocument();
-
-    await act(async () => {
-      raiz?.unmount();
-    });
-    contenedor.remove();
+  await act(async () => {
+    raiz?.unmount();
   });
+  contenedor.remove();
 });

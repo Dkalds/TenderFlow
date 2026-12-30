@@ -143,10 +143,6 @@ def _directorio_onnx() -> Path | None:
     return directorio
 
 
-def _cargar_codificador_onnx(directorio: Path) -> CodificadorOnnx:
-    return CodificadorOnnx.desde_directorio(directorio)
-
-
 def _codificador_onnx(directorio: Path) -> CodificadorOnnx:
     global _onnx_codificador, _onnx_directorio_cargado, _onnx_directorio_fallido
     with _onnx_lock:
@@ -154,7 +150,7 @@ def _codificador_onnx(directorio: Path) -> CodificadorOnnx:
             return _onnx_codificador
         log.info("embeddings.loading_model", model=_MODEL_NAME, backend="onnx")
         try:
-            codificador = _cargar_codificador_onnx(directorio)
+            codificador = CodificadorOnnx.desde_directorio(directorio)
         except Exception:
             _onnx_directorio_fallido = directorio
             log.error("embeddings.onnx_carga_fallida", directorio=str(directorio), exc_info=True)

@@ -43,15 +43,6 @@ from services.kit_presentacion import TipoPlantilla
 from shared.dto import DatosLicitador
 from shared.numeric import formatear_euros
 
-__all__ = [
-    "NOMBRE_PLANTILLA",
-    "DatosDocumento",
-    "HuecoDocumento",
-    "LugarDelDato",
-    "Redaccion",
-    "redactar",
-]
-
 NOMBRE_PLANTILLA: dict[TipoPlantilla, str] = {
     "deuc": "Documento Europeo Único de Contratación (DEUC)",
     "declaracion_responsable": "Declaración responsable",

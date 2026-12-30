@@ -1,167 +1,110 @@
-"""Tests unitarios para shared/crypto.py — webhook derivation + cifrado TOTP."""
+"""``shared/crypto.py``: derivación de secretos de webhook y cifrado TOTP."""
 
 from __future__ import annotations
+
+import re
 
 import pytest
 from cryptography.fernet import Fernet
 
 from shared.crypto import (
     DERIVED_SECRET_SENTINEL,
+    TOTPDecryptionError,
+    decrypt_totp_secret,
     derive_webhook_secret,
+    encrypt_totp_secret,
     is_derived_secret,
+    is_encrypted,
+    reload_encryption_key,
 )
 
-# ── Webhook secret derivation tests ─────────────────────────────────────
+_CLAVE = "test-master-key-32chars-long!!!!!"  # pragma: allowlist secret
 
 
-class TestDeriveWebhookSecret:
-    @pytest.mark.parametrize(
-        ("material", "esperado"),
-        [
-            (None, "jtiwB7tU7b4qRu8NnAdPSr7KAE7hn7fVe1HjaBS7Is4"),  # pragma: allowlist secret
-            ("mat", "TUF8OZyr_q-xSuu-u3VerDXolvBHv_KV7ypXp8RG_MA"),  # pragma: allowlist secret
-        ],
-        ids=["v1", "v2_rotado"],
-    )
-    def test_la_derivacion_no_cambia_entre_versiones(self, material, esperado):
-        """El cliente ya tiene su secreto: otra derivación le rompe todas las firmas."""
-        key = "test-master-key-32chars-long!!!!!"  # pragma: allowlist secret
-        assert derive_webhook_secret(key, 1, material) == esperado
-
-    def test_different_ids_produce_different_secrets(self):
-        key = "test-master-key-32chars-long!!!!!"  # pragma: allowlist secret
-        s1 = derive_webhook_secret(key, 1)
-        s2 = derive_webhook_secret(key, 2)
-        assert s1 != s2
-
-    def test_different_keys_produce_different_secrets(self):
-        s1 = derive_webhook_secret("key-a-long-enough-for-test!!!!!!!", 1)
-        s2 = derive_webhook_secret("key-b-long-enough-for-test!!!!!!!", 1)
-        assert s1 != s2
-
-    def test_returns_url_safe_string(self):
-        key = "test-master-key-32chars-long!!!!!"  # pragma: allowlist secret
-        secret = derive_webhook_secret(key, 42)
-        # URL-safe base64 only contains these chars
-        import re
-
-        assert re.match(r"^[A-Za-z0-9_-]+$", secret)
-
-    def test_empty_key_raises(self):
-        with pytest.raises(ValueError, match="must not be empty"):
-            derive_webhook_secret("", 1)
+@pytest.mark.parametrize(
+    ("material", "esperado"),
+    [
+        (None, "jtiwB7tU7b4qRu8NnAdPSr7KAE7hn7fVe1HjaBS7Is4"),  # pragma: allowlist secret
+        ("mat", "TUF8OZyr_q-xSuu-u3VerDXolvBHv_KV7ypXp8RG_MA"),  # pragma: allowlist secret
+    ],
+    ids=["v1", "v2_rotado"],
+)
+def test_la_derivacion_no_cambia_entre_versiones(material: str | None, esperado: str):
+    """El cliente ya tiene su secreto: otra derivación le rompe todas las firmas."""
+    assert derive_webhook_secret(_CLAVE, 1, material) == esperado
 
 
-class TestIsDerivedSecret:
-    def test_sentinel_detected(self):
-        assert is_derived_secret(DERIVED_SECRET_SENTINEL) is True
+def test_el_secreto_del_webhook_depende_de_la_clave_y_del_id():
+    secreto = derive_webhook_secret(_CLAVE, 1)
 
-    def test_random_secret_not_detected(self):
-        assert is_derived_secret("abc123random") is False
-
-    def test_derived_prefix_detected(self):
-        assert is_derived_secret("derived:v2") is True
+    assert re.fullmatch(r"[A-Za-z0-9_-]+", secreto)
+    assert derive_webhook_secret(_CLAVE, 2) != secreto
+    assert derive_webhook_secret("otra" + _CLAVE, 1) != secreto
 
 
-class TestSentinel:
-    def test_sentinel_value(self):
-        assert DERIVED_SECRET_SENTINEL == "derived:v1"  # pragma: allowlist secret
+def test_sin_clave_no_se_deriva_ningun_secreto():
+    with pytest.raises(ValueError, match="must not be empty"):
+        derive_webhook_secret("", 1)
 
 
-# ── TOTP encryption tests ───────────────────────────────────────────────
+@pytest.mark.parametrize(
+    ("valor", "derivado"),
+    [
+        (DERIVED_SECRET_SENTINEL, True),
+        ("derived:v1", True),  # el valor ya guardado en las filas existentes
+        ("derived:v2", True),
+        ("abc123random", False),
+    ],
+)
+def test_is_derived_secret(valor: str, derivado: bool):
+    assert is_derived_secret(valor) is derivado
 
 
-@pytest.fixture(autouse=True)
-def _set_encryption_key(monkeypatch):
-    """Configura una clave Fernet válida para todos los tests."""
-    key = Fernet.generate_key().decode()
-    monkeypatch.setenv("TOTP_ENCRYPTION_KEY", key)
-    # Limpiar caché entre tests
-    from shared.crypto import reload_encryption_key
+@pytest.fixture()
+def usar_clave(monkeypatch):
+    """Cambia ``TOTP_ENCRYPTION_KEY``; la caché queda limpia antes y después."""
 
-    reload_encryption_key()
-    yield
+    def _usar(clave: str, env: str = "dev") -> None:
+        monkeypatch.setenv("TOTP_ENCRYPTION_KEY", clave)
+        monkeypatch.setenv("ENV", env)
+        reload_encryption_key()
+
+    _usar(Fernet.generate_key().decode())
+    yield _usar
     reload_encryption_key()
 
 
-def test_encrypt_decrypt_roundtrip():
-    from shared.crypto import decrypt_totp_secret, encrypt_totp_secret
+@pytest.mark.usefixtures("usar_clave")
+def test_cifrar_y_descifrar():
+    secreto = "JBSWY3DPEHPK3PXP"  # pragma: allowlist secret
+    cifrado = encrypt_totp_secret(secreto)
 
-    secret = "JBSWY3DPEHPK3PXP"  # pragma: allowlist secret
-    encrypted = encrypt_totp_secret(secret)
-    assert encrypted != secret
-    assert decrypt_totp_secret(encrypted) == secret
-
-
-def test_encrypted_starts_with_fernet_prefix():
-    from shared.crypto import encrypt_totp_secret, is_encrypted
-
-    encrypted = encrypt_totp_secret("MYSECRET")
-    assert is_encrypted(encrypted)
-
-
-def test_plaintext_not_detected_as_encrypted():
-    from shared.crypto import is_encrypted
-
-    assert not is_encrypted("JBSWY3DPEHPK3PXP")
+    assert is_encrypted(cifrado)
+    assert not is_encrypted(secreto)
     assert not is_encrypted("")
+    assert decrypt_totp_secret(cifrado) == secreto
+    # Fernet incluye timestamp e IV: cada cifrado es único.
+    assert encrypt_totp_secret(secreto) != cifrado
 
 
-def test_decrypt_invalid_token_raises():
-    from shared.crypto import TOTPDecryptionError, decrypt_totp_secret
-
+def test_un_token_invalido_o_de_otra_clave_no_se_descifra(usar_clave):
+    cifrado = encrypt_totp_secret("SECRET123")
     with pytest.raises(TOTPDecryptionError):
         decrypt_totp_secret("not-a-valid-fernet-token")
 
-
-def test_decrypt_wrong_key_raises(monkeypatch):
-    from shared.crypto import encrypt_totp_secret, reload_encryption_key
-
-    encrypted = encrypt_totp_secret("SECRET123")
-
-    # Cambiar a otra clave
-    new_key = Fernet.generate_key().decode()
-    monkeypatch.setenv("TOTP_ENCRYPTION_KEY", new_key)
-    reload_encryption_key()
-
-    from shared.crypto import TOTPDecryptionError, decrypt_totp_secret
-
+    usar_clave(Fernet.generate_key().decode())
     with pytest.raises(TOTPDecryptionError):
-        decrypt_totp_secret(encrypted)
+        decrypt_totp_secret(cifrado)
 
 
-def test_ephemeral_key_in_dev(monkeypatch):
-    from shared.crypto import reload_encryption_key
-
-    monkeypatch.setenv("TOTP_ENCRYPTION_KEY", "")
-    monkeypatch.setenv("ENV", "dev")
-    reload_encryption_key()
-
-    from shared.crypto import decrypt_totp_secret, encrypt_totp_secret
-
+def test_en_dev_sin_clave_se_usa_una_efimera_y_se_avisa(usar_clave):
+    usar_clave("", env="dev")
     with pytest.warns(UserWarning, match="clave efímera"):
-        encrypted = encrypt_totp_secret("TESTSECRET")
-    assert decrypt_totp_secret(encrypted) == "TESTSECRET"
+        cifrado = encrypt_totp_secret("TESTSECRET")
+    assert decrypt_totp_secret(cifrado) == "TESTSECRET"
 
 
-def test_prod_without_key_raises(monkeypatch):
-    from shared.crypto import reload_encryption_key
-
-    monkeypatch.setenv("TOTP_ENCRYPTION_KEY", "")
-    monkeypatch.setenv("ENV", "prod")
-    reload_encryption_key()
-
-    from shared.crypto import encrypt_totp_secret
-
+def test_en_prod_sin_clave_no_se_cifra(usar_clave):
+    usar_clave("", env="prod")
     with pytest.raises(RuntimeError, match="TOTP_ENCRYPTION_KEY no configurada"):
         encrypt_totp_secret("FAIL")
-
-
-def test_multiple_encryptions_produce_different_ciphertexts():
-    """Fernet incluye timestamp + IV, así que cada cifrado es único."""
-    from shared.crypto import encrypt_totp_secret
-
-    secret = "SAMESECRET"  # pragma: allowlist secret
-    e1 = encrypt_totp_secret(secret)
-    e2 = encrypt_totp_secret(secret)
-    assert e1 != e2  # Diferentes por IV/timestamp

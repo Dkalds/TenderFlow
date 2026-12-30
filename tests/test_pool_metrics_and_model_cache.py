@@ -1,11 +1,4 @@
-"""Tests del cableado nuevo: métricas de pool y activación de modelos.
-
-Las métricas de pool existían **declaradas y sin instrumentar** desde hacía
-tiempo: `db_pool_size` y `db_pool_acquire_timeout_total` no tenían un solo
-call-site, así que valían siempre 0 y la saturación del pool —el modo de fallo
-más probable bajo carga— era invisible. Cablearlas sin probarlas repetiría el
-mismo error, solo que con más código.
-"""
+"""Métricas de los pools de BD, salud de la base y activación de modelos."""
 
 from __future__ import annotations
 
@@ -13,175 +6,89 @@ from typing import Any
 
 import pytest
 
+import db.connection as conn_mod
+from observability.runtime_metrics import db_pool_size, refresh_db_pool_metrics
+from services.health import check_db
+from tests.claves import clave_de_prueba, dueno_de_prueba
 
-@pytest.fixture(autouse=True)
-def _tmp_db(tmp_db):
-    """Schema Postgres aislado (los pools se abren de verdad)."""
+ACTIVAR = "/api/v1/models/sap_classifier/activate"
 
 
-class TestPoolStats:
-    def test_reports_both_pools_once_used(self) -> None:
-        """`pool_stats` describe el pool de escritura y el de lectura."""
-        from db.connection import connect, connect_read, pool_stats
-
-        with connect() as c:
-            c.execute("SELECT 1").fetchone()
-        with connect_read() as c:
+@pytest.mark.usefixtures("tmp_db")
+def test_las_metricas_salen_de_los_dos_pools_vivos() -> None:
+    for abrir in (conn_mod.connect, conn_mod.connect_read):
+        with abrir() as c:
             c.execute("SELECT 1").fetchone()
 
-        stats = pool_stats()
+    stats = conn_mod.pool_stats()
+    refresh_db_pool_metrics()
 
-        assert set(stats) == {"write", "read"}
-        for nombre, datos in stats.items():
-            assert datos["pool_max"] >= 2, nombre
-            assert "pool_size" in datos, nombre
-
-    def test_is_lazy_and_does_not_open_pools(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Exponer la métrica no debe abrir conexiones por sí mismo."""
-        import db.connection as conn_mod
-
-        monkeypatch.setattr(conn_mod, "_pg_pool", None)
-        monkeypatch.setattr(conn_mod, "_pg_read_pool", None)
-
-        assert conn_mod.pool_stats() == {}
+    assert set(stats) == {"write", "read"}
+    for nombre, datos in stats.items():
+        assert datos["pool_max"] >= 2, nombre
+        assert "pool_size" in datos, nombre
+    assert db_pool_size.labels(pool="write")._value.get() >= 2
 
 
-class TestRefreshDbPoolMetrics:
-    def test_publishes_the_gauges_from_the_live_pools(self) -> None:
-        from db.connection import connect
-        from observability.runtime_metrics import (
-            db_pool_connections,
-            db_pool_size,
-            refresh_db_pool_metrics,
-        )
-
-        with connect() as c:
-            c.execute("SELECT 1").fetchone()
-
-        refresh_db_pool_metrics()
-
-        # `prometheus_client` expone el valor por etiqueta; si el gauge sigue a
-        # 0 es que nadie lo alimentó, que es justo el defecto que esto corrige.
-        valor = db_pool_size.labels(pool="write")._value.get()
-        assert valor >= 2
-
-        usadas = db_pool_connections.labels(pool="write", state="used")._value.get()
-        assert usadas >= 0
-
-    def test_survives_a_pool_that_cannot_report(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Una métrica rota no puede tumbar el endpoint `/metrics`."""
-        import observability.runtime_metrics as metrics
-
-        def _explota() -> dict[str, dict[str, int]]:
-            raise RuntimeError("pool en mal estado")
-
-        monkeypatch.setattr("db.connection.pool_stats", _explota)
-
-        with pytest.raises(RuntimeError):
-            _explota()  # el fixture del monkeypatch es correcto
-
-        # `refresh_db_pool_metrics` importa `pool_stats` dentro de la función,
-        # así que ve el parche; no debe propagar.
-        try:
-            metrics.refresh_db_pool_metrics()
-        except RuntimeError:  # pragma: no cover - lo que este test previene
-            pytest.fail("refresh_db_pool_metrics propagó el fallo de un pool")
+def test_medir_los_pools_no_los_abre(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(conn_mod, "_pg_pool", None)
+    monkeypatch.setattr(conn_mod, "_pg_read_pool", None)
+    assert conn_mod.pool_stats() == {}
 
 
-class TestPing:
-    def test_true_when_the_database_answers(self) -> None:
-        from db.connection import ping
+def _sin_bd(**_kwargs: object) -> Any:
+    raise RuntimeError("BD caída")
 
-        assert ping() is True
 
-    def test_false_and_logged_when_it_does_not(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import db.connection as conn_mod
+def test_un_pool_que_no_informa_no_tumba_metrics(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(conn_mod, "pool_stats", _sin_bd)
+    refresh_db_pool_metrics()
 
-        def _sin_bd(**_kwargs: object) -> Any:
-            raise RuntimeError("BD caída")
 
-        monkeypatch.setattr(conn_mod, "_get_conn", _sin_bd)
+@pytest.mark.usefixtures("tmp_db")
+def test_la_salud_de_la_base_sigue_al_ping(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert conn_mod.ping() is True
+    assert check_db() == "ok"
 
-        assert conn_mod.ping() is False
+    monkeypatch.setattr(conn_mod, "_get_conn", _sin_bd)
 
-    def test_health_service_translates_the_boolean(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from services.health import check_db
-
-        assert check_db() == "ok"
-
-        monkeypatch.setattr("services.health.ping", lambda: False)
-        assert check_db() == "error"
+    assert conn_mod.ping() is False
+    assert check_db() == "error"
 
 
 @pytest.fixture()
-def admin_api_key(api_db) -> str:
-    """API key de un usuario **administrador**.
-
-    ``POST /models/{name}/activate/{version}`` exigía ``require_scope("admin")``
-    —que solo mira los scopes de la credencial— y pasó a ``require_admin``, que
-    mira la identidad: una key solo es admin si su dueño lo es *y* además lleva
-    el scope. La fixture genérica ``api_key`` es huérfana (sin ``user_id``), así
-    que con el criterio nuevo ya no vale: activar un modelo es un rollback en
-    producción y no puede autorizarlo una credencial sin persona detrás.
-    """
-    from api.auth import create_api_key
-    from db.users import create_user, set_admin
-
-    user_id = create_user(email="model-activate@example.test", password_hash="test-hash")
-    set_admin(user_id, True)
-    return create_api_key("model-activate-key", scopes="*", user_id=user_id)
+def admin(api_db) -> dict[str, str]:
+    """Activar es un rollback en producción: exige una persona admin detrás de la clave."""
+    clave = clave_de_prueba("activar", scopes="*", user_id=dueno_de_prueba(admin=True))
+    return {"X-API-Key": clave}
 
 
-class TestActivarVersion:
-    def test_non_admin_key_cannot_activate(self, client, api_key) -> None:
-        """La contrapartida del cambio: una key sin dueño admin recibe 403."""
-        resp = client.post(
-            "/api/v1/models/sap_classifier/activate/1",
-            headers={"X-API-Key": api_key},
-        )
+def test_una_clave_sin_dueno_admin_no_activa(client, auth) -> None:
+    assert client.post(f"{ACTIVAR}/1", headers=auth).status_code == 403
 
-        assert resp.status_code == 403
 
-    def test_activar_queda_apuntado_como_manual_y_auditado(self, client, admin_api_key) -> None:
-        from db.model_registry import historial, list_versions, register_version
+def test_activar_queda_apuntado_como_manual_y_auditado(client, admin) -> None:
+    from db.model_registry import historial, list_versions, register_version
 
-        register_version(
-            name="sap_classifier",
-            path="data/models/v1.pkl",
-            sha256="a" * 64,
-            activate=True,
-        )
-        version_2 = register_version(
-            name="sap_classifier", path="data/models/v2.pkl", sha256="b" * 64
-        )
+    register_version(name="sap_classifier", path="v1.pkl", sha256="a" * 64, activate=True)
+    version_2 = register_version(name="sap_classifier", path="v2.pkl", sha256="b" * 64)
 
-        resp = client.post(
-            f"/api/v1/models/sap_classifier/activate/{version_2}",
-            headers={"X-API-Key": admin_api_key},
-        )
+    resp = client.post(f"{ACTIVAR}/{version_2}", headers=admin)
 
-        assert resp.status_code == 200, resp.text
-        assert resp.json()["activated"] is True
-        # Queda escrito que fue una persona: la revisión automática lo respeta.
-        (apunte,) = historial(list_versions("sap_classifier")[0])
-        assert (apunte["accion"], apunte["por"]) == ("activada", "manual")
-        # Quién fue se audita, y no sale por el GET, que lee cualquier usuario.
-        from db.connection import connect_read
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["activated"] is True
+    # Queda escrito que fue una persona: la revisión automática lo respeta.
+    (apunte,) = historial(list_versions("sap_classifier")[0])
+    assert (apunte["accion"], apunte["por"]) == ("activada", "manual")
+    # Quién fue se audita, y no sale por el GET, que lee cualquier usuario.
+    with conn_mod.connect_read() as c:
+        (detalle, actor) = c.execute(
+            "SELECT detail, user_id FROM audit_log WHERE action = 'model.activated'"
+        ).fetchone()
+    assert "model:sap_classifier" in detalle and actor is not None
+    historico = client.get("/api/v1/models/sap_classifier/versions", headers=admin)
+    assert historico.status_code == 200 and "user:" not in historico.text
 
-        with connect_read() as c:
-            (detalle, actor) = c.execute(
-                "SELECT detail, user_id FROM audit_log WHERE action = 'model.activated'"
-            ).fetchone()
-        assert "model:sap_classifier" in detalle and actor is not None
-        historico = client.get(
-            "/api/v1/models/sap_classifier/versions", headers={"X-API-Key": admin_api_key}
-        )
-        assert historico.status_code == 200 and "user:" not in historico.text
 
-    def test_unknown_version_returns_404(self, client, admin_api_key) -> None:
-        resp = client.post(
-            "/api/v1/models/sap_classifier/activate/9999",
-            headers={"X-API-Key": admin_api_key},
-        )
-
-        assert resp.status_code == 404
+def test_activar_una_version_desconocida_es_404(client, admin) -> None:
+    assert client.post(f"{ACTIVAR}/9999", headers=admin).status_code == 404

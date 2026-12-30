@@ -1,11 +1,7 @@
 """Criterios, solvencia, garantía y lotes de un aviso TED, desde el paquete diario.
 
-Las dos fixtures son avisos reales de diciembre de 2026, recortados a lo que se
-lee y sin los datos de contacto. El 900640-2026 tiene sus dos primeros lotes,
-que PLACSP numera 1 y 10; el 841713-2026 es de un solo lote y exige garantía.
-
-Los ``test_integration_*`` corren la pasada entera contra Postgres, con la API y
-el paquete doblados.
+Las dos fixtures son avisos reales recortados, sin los datos de contacto: el 900640-2026
+tiene dos lotes, que PLACSP numera 1 y 10; el 841713-2026, uno solo, y exige garantía.
 """
 
 from __future__ import annotations
@@ -15,13 +11,33 @@ import io
 import tarfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import pytest
 
+from db.database import connect
+from db.repositories.condiciones_oficiales import (
+    CondicionesOficialesRepository,
+    ted_sin_condiciones_leidas,
+)
+from db.upsert import (
+    CondicionesCodice,
+    CondicionesDeAviso,
+    CriterioAdjudicacion,
+    Licitacion,
+    guardar_condiciones_de_avisos,
+    upsert_licitaciones_with_history,
+)
 from scraper.connectors.ted import TedConnector
 from scraper.ted_xml import avisos_del_paquete, leer_aviso, url_paquete
+from services.condiciones_oficiales import (
+    condiciones_oficiales,
+    condiciones_oficiales_de,
+    construir_condiciones,
+)
+from services.expediente import expediente_completo
+from tests.escenarios import sembrar_licitacion
+from tests.ml_comun import marcar_duplicado
 
 _FIXTURES = Path(__file__).parent / "fixtures" / "ted"
 _LOTES = "900640-2026"
@@ -143,9 +159,6 @@ def test_del_paquete_solo_salen_los_avisos_pedidos() -> None:
     assert dict(avisos_del_paquete(flujo, [_UNICO, "999999-2026"])) == {_UNICO: _xml(_UNICO)}
 
 
-# ── La pasada, contra Postgres ───────────────────────────────────────────────
-
-
 class _Respuesta:
     def __init__(self, *, json: Any = None, cuerpo: bytes = b"", error: bool = False) -> None:
         self._json, self.raw, self._error = json, io.BytesIO(cuerpo), error
@@ -184,37 +197,21 @@ class _Sesion:
         return _Respuesta(cuerpo=cuerpo or b"", error=cuerpo is None)
 
 
-@pytest.fixture()
-def db(tmp_db: tuple[ModuleType, Path], monkeypatch: pytest.MonkeyPatch) -> Any:
+@pytest.fixture
+def bd(tmp_db: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("scraper.connectors.ted.time.sleep", lambda _s: None)
-    return tmp_db[0]
 
 
-def _sembrar(db: Any, *ids: str, fuente: str = "ted", estado: str = "PUB") -> None:
+def _sembrar(*ids: str, fuente: str = "ted", estado: str = "PUB") -> None:
     hoy = datetime.now(UTC).date()
-    with db.connect() as c:
-        for id_externo in ids:
-            c.execute(
-                "INSERT INTO licitaciones (id_externo, titulo, fecha_publicacion, fecha_limite, "
-                "estado, fuente, fecha_extraccion) VALUES (%s, 'Servicio', %s, %s, %s, %s, %s)",
-                (
-                    id_externo,
-                    (hoy - timedelta(days=1)).isoformat(),
-                    (hoy + timedelta(days=20)).isoformat(),
-                    estado,
-                    fuente,
-                    hoy.isoformat(),
-                ),
-            )
-
-
-def _emparejar(db: Any, aviso: str, canonica: str) -> None:
-    with db.connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones_duplicados "
-            "(licitacion_id, canonical_id, clave_match, confianza, status) "
-            "VALUES (%s, %s, 'expediente', 1.0, 'confirmed')",
-            (aviso, canonica),
+    for id_externo in ids:
+        sembrar_licitacion(
+            id_externo,
+            "Servicio",
+            fecha_publicacion=(hoy - timedelta(days=1)).isoformat(),
+            fecha_limite=(hoy + timedelta(days=20)).isoformat(),
+            estado=estado,
+            fuente=fuente,
         )
 
 
@@ -222,11 +219,10 @@ _PAQUETE_250 = "https://ted.europa.eu/packages/daily/202600250"
 _PAQUETE_251 = "https://ted.europa.eu/packages/daily/202600251"
 
 
-def test_integration_la_pasada_lee_cada_aviso_una_sola_vez(db: Any) -> None:
-    from db.repositories.condiciones_oficiales import CondicionesOficialesRepository
-
-    _sembrar(db, f"ted:{_LOTES}", f"ted:{_UNICO}")
-    _sembrar(db, "ted:700000-2026", estado="PRE")
+@pytest.mark.usefixtures("bd")
+def test_integration_la_pasada_lee_cada_aviso_una_sola_vez() -> None:
+    _sembrar(f"ted:{_LOTES}", f"ted:{_UNICO}")
+    _sembrar("ted:700000-2026", estado="PRE")
     sesion = _Sesion(
         {_LOTES: "250/2026", _UNICO: "250/2026", "700000-2026": "250/2026"},
         {_PAQUETE_250: _paquete(_LOTES, _UNICO)},
@@ -245,36 +241,22 @@ def test_integration_la_pasada_lee_cada_aviso_una_sola_vez(db: Any) -> None:
     assert len(datos["solvencia"]) == 4
 
 
-def test_integration_un_paquete_que_falla_no_tapa_a_los_demas_y_se_reintenta(db: Any) -> None:
-    from db.repositories.condiciones_oficiales import ted_sin_condiciones_leidas
-
-    _sembrar(db, f"ted:{_LOTES}", f"ted:{_UNICO}")
-    truncado = gzip.compress(b"no es un tar")
+@pytest.mark.usefixtures("bd")
+def test_integration_lo_que_falla_no_tapa_a_los_demas_y_se_reintenta() -> None:
+    """Un paquete ilegible y un aviso ausente del suyo: dos fallos, uno leído."""
+    _sembrar(f"ted:{_LOTES}", f"ted:{_UNICO}", "ted:700001-2026")
     sesion = _Sesion(
-        {_LOTES: "250/2026", _UNICO: "251/2026"},
-        {_PAQUETE_250: truncado, _PAQUETE_251: _paquete(_UNICO)},
+        {_LOTES: "250/2026", _UNICO: "251/2026", "700001-2026": "251/2026"},
+        {_PAQUETE_250: gzip.compress(b"no es un tar"), _PAQUETE_251: _paquete(_UNICO)},
     )
 
     resumen = TedConnector(session=sesion).leer_condiciones()  # type: ignore[arg-type]  # doble
 
-    assert (resumen["leidos"], resumen["fallos"]) == (1, 1)
-    assert ted_sin_condiciones_leidas() == [f"ted:{_LOTES}"]
-
-
-def test_integration_un_aviso_que_no_esta_en_su_paquete_cuenta_como_fallo(db: Any) -> None:
-    _sembrar(db, f"ted:{_UNICO}", "ted:700001-2026")
-    sesion = _Sesion(
-        {_UNICO: "250/2026", "700001-2026": "250/2026"}, {_PAQUETE_250: _paquete(_UNICO)}
-    )
-
-    resumen = TedConnector(session=sesion).leer_condiciones()  # type: ignore[arg-type]  # doble
-
-    assert (resumen["leidos"], resumen["fallos"]) == (1, 1)
+    assert (resumen["leidos"], resumen["fallos"]) == (1, 2)
+    assert set(ted_sin_condiciones_leidas()) == {f"ted:{_LOTES}", "ted:700001-2026"}
 
 
 def test_un_rotulo_de_ted_no_da_un_indicio_de_certificado_sin_equivalente() -> None:
-    from services.condiciones_oficiales import construir_condiciones
-
     fila = {"orden": 1, "clase": "tecnica", "descripcion": "Certificado ISO 9001"}
 
     assert construir_condiciones("A", {"solvencia": [fila]}).indicios
@@ -283,8 +265,9 @@ def test_un_rotulo_de_ted_no_da_un_indicio_de_certificado_sin_equivalente() -> N
     )
 
 
-def test_integration_sin_presupuesto_no_baja_paquetes(db: Any) -> None:
-    _sembrar(db, f"ted:{_UNICO}")
+@pytest.mark.usefixtures("bd")
+def test_integration_sin_presupuesto_no_baja_paquetes() -> None:
+    _sembrar(f"ted:{_UNICO}")
     sesion = _Sesion({_UNICO: "250/2026"}, {_PAQUETE_250: _paquete(_UNICO)})
     # El primer instante, el del relector y el de su primer lote; después, vencido.
     instantes = iter([0.0, 0.0, 0.0])
@@ -296,22 +279,13 @@ def test_integration_sin_presupuesto_no_baja_paquetes(db: Any) -> None:
     assert (resumen["pendientes"], resumen["leidos"], sesion.bajados) == (1, 0, [])
 
 
-def test_integration_la_pareja_sin_condiciones_ensena_las_de_ted_y_las_propias_mandan(
-    db: Any,
-) -> None:
-    from db.upsert import (
-        CondicionesCodice,
-        CondicionesDeAviso,
-        CriterioAdjudicacion,
-        guardar_condiciones_de_avisos,
-    )
-    from services.condiciones_oficiales import condiciones_oficiales, condiciones_oficiales_de
-    from services.expediente import expediente_completo
-
+@pytest.mark.usefixtures("bd")
+def test_integration_la_pareja_sin_condiciones_ensena_las_de_ted_y_las_propias_mandan() -> None:
     ted = f"ted:{_LOTES}"
-    _sembrar(db, ted)
-    _sembrar(db, "AGREGADA-1", fuente="placsp_agregadas")
-    _emparejar(db, ted, "AGREGADA-1")
+    _sembrar(ted)
+    _sembrar("AGREGADA-1", fuente="placsp_agregadas")
+    with connect() as c:
+        marcar_duplicado(c, ted, "AGREGADA-1")
     guardar_condiciones_de_avisos([leer_aviso(ted, _xml(_LOTES))])
 
     # Desde el expediente y desde el aviso, lo mismo, y dice que sale de TED.
@@ -337,33 +311,15 @@ def test_integration_la_pareja_sin_condiciones_ensena_las_de_ted_y_las_propias_m
     assert leidas.ambitos[0].solvencia == []
 
 
-def test_integration_el_resumen_diario_no_usa_la_solvencia_de_ted(db: Any) -> None:
-    from db.repositories.condiciones_oficiales import CondicionesOficialesRepository
-    from db.upsert import guardar_condiciones_de_avisos
-
-    ted = f"ted:{_LOTES}"
-    _sembrar(db, ted)
-    guardar_condiciones_de_avisos([leer_aviso(ted, _xml(_LOTES))])
-
-    assert CondicionesOficialesRepository().solvencia_de([ted]) == {}
-
-
-def test_integration_reingerir_el_aviso_conserva_lo_leido(db: Any) -> None:
+@pytest.mark.usefixtures("bd")
+def test_integration_reingerir_el_aviso_conserva_lo_leido() -> None:
     """La Search API vuelve a traer el aviso 14 días seguidos, sin nada de esto."""
-    from db.repositories.condiciones_oficiales import (
-        CondicionesOficialesRepository,
-        ted_sin_condiciones_leidas,
-    )
-    from db.upsert import (
-        Licitacion,
-        guardar_condiciones_de_avisos,
-        upsert_licitaciones_with_history,
-    )
-
     ted = f"ted:{_LOTES}"
-    _sembrar(db, ted)
+    _sembrar(ted)
     guardar_condiciones_de_avisos([leer_aviso(ted, _xml(_LOTES))])
     antes = CondicionesOficialesRepository().get(ted)
+    # El resumen diario no usa la solvencia de TED.
+    assert CondicionesOficialesRepository().solvencia_de([ted]) == {}
 
     upsert_licitaciones_with_history(
         [Licitacion(id_externo=ted, titulo="Servicio", estado="PUB", fuente="ted")], source="ted"

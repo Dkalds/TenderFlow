@@ -36,14 +36,6 @@ from api.errors import deprecate_route, sunset_anunciado
 from db.repositories.identidad import resolver_id_licitacion
 from observability.logging import get_logger
 
-__all__ = [
-    "RFC_IDENTIDAD_PLACSP",
-    "SUNSET_IDS_ANTERIORES",
-    "id_vigente",
-    "resolver_id_externo",
-    "resolver_licitacion_id",
-]
-
 log = get_logger(__name__)
 
 #: Hasta cuándo la API resuelve un `id_externo` anterior a una re-key

@@ -118,36 +118,7 @@ def render_block() -> str:
     return f"{_BEGIN}\n\n{cabecera}\n\n{render_table(matriz)}\n\n{_END}"
 
 
-def _reemplaza_bloque(texto: str, bloque: str) -> str:
-    inicio = texto.find(_BEGIN)
-    fin = texto.find(_END)
-    if inicio == -1 or fin == -1:
-        raise SystemExit(
-            f"{_DOC.relative_to(_REPO_ROOT)}: faltan los delimitadores del bloque de scopes.\n"
-            f"Añadí las líneas {_BEGIN!r} y {_END!r} donde deba ir la tabla."
-        )
-    return texto[:inicio] + bloque + texto[fin + len(_END) :]
-
-
-def main() -> int:
-    check = "--check" in sys.argv
-    actual = _DOC.read_text(encoding="utf-8")
-    esperado = _reemplaza_bloque(actual, render_block())
-
-    if actual == esperado:
-        print(f"OK: la matriz de scopes de {_DOC.relative_to(_REPO_ROOT)} está al día.")
-        return 0
-    if check:
-        print(
-            f"ERROR: {_DOC.relative_to(_REPO_ROOT)} tiene la matriz de scopes desfasada "
-            f"respecto de api/scopes.py.\nRegenerá con: python scripts/gen_scopes_doc.py",
-            file=sys.stderr,
-        )
-        return 1
-    _DOC.write_text(esperado, encoding="utf-8", newline="\n")
-    print(f"Actualizada la matriz de scopes en {_DOC.relative_to(_REPO_ROOT)}.")
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    from scripts._repo import publica_bloque
+
+    sys.exit(publica_bloque(_DOC, (_BEGIN, _END), render_block(), "gen_scopes_doc.py"))

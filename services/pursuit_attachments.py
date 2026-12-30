@@ -75,21 +75,10 @@ class IndexadoNoDisponible(AttachmentError):
 MAX_BYTES: Final = 25 * 1024 * 1024
 
 
-def max_bytes_por_organizacion() -> int:
-    """Cuota por organización (``PURSUIT_ATTACHMENT_MAX_BYTES_POR_ORGANIZACION``).
-
-    Es una sola para los adjuntos y la biblioteca.
-
-    Sin ella, el coste del bucket lo fija un cliente. Se mide con
-    `PursuitAttachmentsRepository.ocupacion`, que es una fila, no un listado del
-    bucket.
-
-    Configurable porque cuánto se ofrece es una decisión del propietario que
-    sigue abierta (backlog, flecos de `funcionalidades-2026-10`); el valor por
-    defecto es el que ya regía.
-    """
-    return pursuit_attachment_max_bytes_por_organizacion()
-
+#: Cuota por organización, una sola para los adjuntos y la biblioteca. Sin ella,
+#: el coste del bucket lo fija un cliente. Se mide con
+#: `PursuitAttachmentsRepository.ocupacion`, que es una fila, no un listado.
+max_bytes_por_organizacion = pursuit_attachment_max_bytes_por_organizacion
 
 #: Lista BLANCA de tipos. Lo que se sube a una oportunidad es una propuesta y
 #: sus anexos: documentos, hojas, presentaciones, imágenes y el comprimido con

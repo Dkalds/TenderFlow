@@ -3,35 +3,19 @@ import type { Pursuit } from "@/hooks/use-pursuits";
 import type { Schemas } from "@/lib/api-types";
 import { bloqueosAparte } from "../_lib/bloqueos-entrega";
 import { salidaDeFase } from "../_lib/salida-fase";
+import { oportunidad } from "./oportunidad";
 
-const base = {
-  id: 9,
-  organization_id: 7,
-  licitacion_id: "2026/0410",
-  status: "go_no_go",
-  decision: "pending",
-  outcome: "pending",
-  version: 3,
-  responsible_user_id: null,
-  next_action: null,
-  decision_reason: null,
-  offer_price_eur: null,
-  awarded_amount_eur: null,
-  outcome_reason: null,
-  outcome_reason_code: null,
-  adjudicacion: null,
-} as unknown as Pursuit;
-
-const en = (cambios: Partial<Pursuit>): Pursuit => ({ ...base, ...cambios }) as Pursuit;
+const salidaDe = (cambios: Partial<Pursuit>, contexto?: Parameters<typeof salidaDeFase>[1]) =>
+  salidaDeFase(oportunidad(cambios), contexto);
 
 const paso = (salida: ReturnType<typeof salidaDeFase>, clave: string) =>
   salida.pasos.find((candidato) => candidato.clave === clave);
 
 describe("salidaDeFase", () => {
   it("nombra la fase de la que hay que salir y cuenta solo lo que hay hecho", () => {
-    const salida = salidaDeFase(en({ status: "identified", responsible_user_id: 4 }));
+    const salida = salidaDe({ status: "identified", responsible_user_id: 4 });
     expect(salida.titulo).toBe("Para salir de «Identificada»");
-    expect(salida.pasos.map((paso) => paso.clave)).toEqual(["responsable", "plazo", "proxima"]);
+    expect(salida.pasos.map((p) => p.clave)).toEqual(["responsable", "plazo", "proxima"]);
     expect(salida.hechos).toBe(1);
     expect(salida.accion).toEqual({
       tipo: "avanzar",
@@ -42,7 +26,7 @@ describe("salidaDeFase", () => {
   });
 
   it("bloquea empezar la oferta mientras no haya GO, y dice por qué", () => {
-    const salida = salidaDeFase(en({ status: "go_no_go" }));
+    const salida = salidaDe({ status: "go_no_go" });
     expect(paso(salida, "decision")).toMatchObject({ hecho: false, requerido: true });
     expect(salida.accion).toMatchObject({
       tipo: "avanzar",
@@ -52,88 +36,66 @@ describe("salidaDeFase", () => {
   });
 
   it("con el GO y su motivo, deja avanzar", () => {
-    const salida = salidaDeFase(
-      en({ status: "go_no_go", decision: "go", decision_reason: "Encaja", offer_price_eur: 2_080_000 }),
-    );
+    const salida = salidaDe({
+      status: "go_no_go",
+      decision: "go",
+      decision_reason: "Encaja",
+      offer_price_eur: 2_080_000,
+    });
     expect(salida.hechos).toBe(3);
     expect(salida.accion).toMatchObject({ tipo: "avanzar", bloqueo: null });
   });
 
-  it("con el NO-GO, la salida es retirarla", () => {
-    const salida = salidaDeFase(en({ status: "go_no_go", decision: "no_go", decision_reason: "Sin solvencia" }));
-    expect(salida.accion).toEqual({ tipo: "cerrar", etiqueta: "Retirar la oportunidad" });
-    expect(salida.hechos).toBe(2);
-  });
-
-  it("desde Presentada la salida es registrar el resultado", () => {
-    const salida = salidaDeFase(en({ status: "submitted", decision: "go" }));
-    expect(salida.accion).toEqual({ tipo: "cerrar", etiqueta: "Registrar resultado" });
+  it("con el NO-GO la salida es retirarla; desde Presentada, registrar el resultado", () => {
+    const conNoGo = salidaDe({ status: "go_no_go", decision: "no_go", decision_reason: "Sin solvencia" });
+    expect(conNoGo.accion).toEqual({ tipo: "cerrar", etiqueta: "Retirar la oportunidad" });
+    expect(conNoGo.hechos).toBe(2);
+    expect(salidaDe({ status: "submitted", decision: "go" }).accion).toEqual({
+      tipo: "cerrar",
+      etiqueta: "Registrar resultado",
+    });
   });
 
   it("no da por pendiente lo que todavía no sabe", () => {
     // Sin kit cargado, el paso no es «no»: es «no se sabe», y no cuenta.
-    const sinKit = salidaDeFase(en({ status: "preparing", decision: "go" }));
+    const sinKit = salidaDe({ status: "preparing", decision: "go" });
     expect(paso(sinKit, "kit")?.hecho).toBeNull();
     expect(sinKit.hechos).toBe(0);
 
-    const conKit = salidaDeFase(en({ status: "preparing", decision: "go" }), {
-      kit: { listos: 2, total: 3 },
-    });
-    expect(paso(conKit, "kit")).toMatchObject({ hecho: false, detalle: "2 de 3 listos" });
-
-    const kitCompleto = salidaDeFase(en({ status: "preparing", decision: "go" }), {
-      kit: { listos: 3, total: 3 },
-    });
-    expect(paso(kitCompleto, "kit")?.hecho).toBe(true);
+    const conKit = (listos: number) =>
+      paso(salidaDe({ status: "preparing", decision: "go" }, { kit: { listos, total: 3 } }), "kit");
+    expect(conKit(2)).toMatchObject({ hecho: false, detalle: "2 de 3 listos" });
+    expect(conKit(3)?.hecho).toBe(true);
   });
 
   it("un pliego sin requisitos extraídos no se cuenta como contraste pendiente", () => {
-    // Lo que manda el backend para un pliego vacío: cuatro avisos de familia
-    // en `total_requisitos`, ninguno en `requisitos_extraidos`.
-    const vacio = salidaDeFase(en({ status: "qualifying" }), {
-      contraste: { requisitos_extraidos: 0, desconocido_extraidos: 0 },
-    });
-    expect(paso(vacio, "contraste")).toMatchObject({
-      hecho: null,
-      detalle: "El pliego no tiene requisitos extraídos",
-    });
-
-    const conDudas = salidaDeFase(en({ status: "qualifying" }), {
-      contraste: { requisitos_extraidos: 12, desconocido_extraidos: 3 },
-    });
-    expect(paso(conDudas, "contraste")).toMatchObject({
-      hecho: false,
-      detalle: "3 de 12 sin contrastar",
-    });
+    const contraste = (requisitos_extraidos: number, desconocido_extraidos: number) =>
+      paso(
+        salidaDe({ status: "qualifying" }, { contraste: { requisitos_extraidos, desconocido_extraidos } }),
+        "contraste",
+      );
+    expect(contraste(0, 0)).toMatchObject({ hecho: null, detalle: "El pliego no tiene requisitos extraídos" });
+    expect(contraste(12, 3)).toMatchObject({ hecho: false, detalle: "3 de 12 sin contrastar" });
   });
 
-  it("cada hueco dice dónde se completa, y lo que depende de fuera no", () => {
-    const identificada = salidaDeFase(en({ status: "identified" }));
-    expect(paso(identificada, "responsable")?.lugar).toBe("responsable");
-    expect(paso(identificada, "proxima")?.lugar).toBe("proxima");
+  it.each<[string, Partial<Pursuit>, Record<string, string | undefined>]>([
     // El plazo lo publica el órgano: no hay nada que abrir en la ficha.
-    expect(paso(identificada, "plazo")?.lugar).toBeUndefined();
-
-    const decision = salidaDeFase(en({ status: "go_no_go" }));
-    expect(paso(decision, "oferta")?.lugar).toBe("oferta");
-    expect(paso(decision, "decision")?.lugar).toBe("decision");
-    expect(paso(decision, "motivo")?.lugar).toBe("decision");
-
-    const presentada = salidaDeFase(en({ status: "submitted", decision: "go" }));
-    expect(paso(presentada, "adjudicacion")?.lugar).toBeUndefined();
-
-    const ganada = salidaDeFase(en({ status: "won", decision: "go", outcome: "won" }));
-    expect(paso(ganada, "motivo")?.lugar).toBe("campos");
-    expect(paso(ganada, "importe")?.lugar).toBe("campos");
-
+    ["identificada", { status: "identified" }, { responsable: "responsable", proxima: "proxima", plazo: undefined }],
+    ["en decisión", { status: "go_no_go" }, { oferta: "oferta", decision: "decision", motivo: "decision" }],
+    ["presentada", { status: "submitted", decision: "go" }, { adjudicacion: undefined }],
+    ["ganada", { status: "won", decision: "go", outcome: "won" }, { motivo: "campos", importe: "campos" }],
     // Arrastrado desde una fase anterior, conserva su lugar.
-    const preparando = salidaDeFase(en({ status: "preparing", decision: "go", decision_reason: "Encaja" }));
-    expect(paso(preparando, "responsable")).toMatchObject({ hecho: false, lugar: "responsable" });
+    ["preparando", { status: "preparing", decision: "go" }, { responsable: "responsable" }],
+  ])("%s: cada hueco dice dónde se completa, y lo que depende de fuera no", (_caso, cambios, lugares) => {
+    const salida = salidaDe(cambios);
+    expect(Object.fromEntries(Object.keys(lugares).map((clave) => [clave, paso(salida, clave)?.lugar]))).toEqual(
+      lugares,
+    );
   });
 
   it("la oferta se llama igual en todas las fases", () => {
     const textos = (["qualifying", "go_no_go", "preparing"] as const).map(
-      (status) => paso(salidaDeFase(en({ status, decision: "go" })), "oferta")?.texto,
+      (status) => paso(salidaDe({ status, decision: "go" }), "oferta")?.texto,
     );
     expect(textos).toEqual([
       "Oferta prevista estimada",
@@ -143,8 +105,8 @@ describe("salidaDeFase", () => {
   });
 
   it("arrastra los huecos de las fases anteriores, diciendo de dónde vienen", () => {
-    const salida = salidaDeFase(
-      en({ status: "preparing", decision: "go", decision_reason: "Encaja", offer_price_eur: 2_000_000 }),
+    const salida = salidaDe(
+      { status: "preparing", decision: "go", decision_reason: "Encaja", offer_price_eur: 2_000_000 },
       { kit: { listos: 3, total: 3 } },
     );
     // Lo suyo primero; detrás, lo que quedó sin hacer por el camino.
@@ -160,7 +122,7 @@ describe("salidaDeFase", () => {
   });
 
   it("de una cerrada enseña lo que quedó registrado, sin acción que ofrecer", () => {
-    const ganada = salidaDeFase(en({ status: "won", decision: "go", outcome: "won", awarded_amount_eur: 2_000_000 }));
+    const ganada = salidaDe({ status: "won", decision: "go", outcome: "won", awarded_amount_eur: 2_000_000 });
     expect(ganada.titulo).toBe("Lo que quedó registrado al cerrar");
     expect(ganada.accion).toBeNull();
     expect(paso(ganada, "resultado")?.texto).toBe("Resultado registrado: Ganada");
@@ -169,10 +131,8 @@ describe("salidaDeFase", () => {
 
     // El importe solo se exige en las ganadas: en una pérdida es de otro, y
     // retirarla no adjudica nada.
-    const perdida = salidaDeFase(en({ status: "lost", decision: "go", outcome: "lost" }));
-    expect(paso(perdida, "importe")).toBeUndefined();
-    const retirada = salidaDeFase(en({ status: "withdrawn", outcome: "cancelled" }));
-    expect(paso(retirada, "importe")).toBeUndefined();
+    expect(paso(salidaDe({ status: "lost", decision: "go", outcome: "lost" }), "importe")).toBeUndefined();
+    expect(paso(salidaDe({ status: "withdrawn", outcome: "cancelled" }), "importe")).toBeUndefined();
   });
 });
 

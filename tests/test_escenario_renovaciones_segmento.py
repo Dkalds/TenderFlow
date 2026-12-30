@@ -1,8 +1,5 @@
 """Escenario de los contratos que vencen en el segmento de una regla (CU-43).
 
-Recorrido completo por la API con sesión real. Ver ``tests/escenarios.py`` y
-``docs/casos-de-uso.md``.
-
 Lo que no hace una persona lo lanza el escenario a mano, en el orden del cierre:
 los productores del outbox, el despachador y el envío del digest.
 """
@@ -15,6 +12,7 @@ from urllib.parse import parse_qsl, urlparse
 
 import pytest
 
+from db.database import connect
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
@@ -25,8 +23,6 @@ _A_LA_API = {"meses": "months", "importe_min": "min_importe", "importe_max": "ma
 
 
 def _adjudicado(id_externo: str, titulo: str, *, dias: int, importe: float, **campos: Any) -> None:
-    from db.database import connect
-
     sembrar_licitacion(
         id_externo,
         titulo,
@@ -45,8 +41,6 @@ def _adjudicado(id_externo: str, titulo: str, *, dias: int, importe: float, **ca
 
 
 def _pasa_una_semana() -> None:
-    from db.database import connect
-
     hace_una_semana = (date.today() - timedelta(days=8)).isoformat()
     with connect() as c:
         c.execute(

@@ -1,24 +1,19 @@
 """Las reglas de alerta como máquina de estados contra Postgres.
 
-Dos cosas que los tests de ejemplo no pueden agotar:
+1. **El ciclo de vida.** Hypothesis crea, edita y borra reglas de dos personas en
+   cualquier orden, y tras cada paso el listado de cada una es exactamente el modelo.
+2. **Qué casa.** Lo que devuelve el SQL se compara con un oráculo en Python que no
+   comparte código con el predicado: si ``LIKE`` interpreta un carácter que el usuario
+   escribió como texto, discrepan.
 
-1. **El ciclo de vida.** Hypothesis crea, edita y borra reglas de dos personas
-   en cualquier orden, y tras cada paso el listado de cada una tiene que ser
-   exactamente el modelo: ni reglas ajenas, ni reglas borradas, ni una edición
-   aplicada a la regla de al lado.
-2. **Qué casa.** Para cada regla viva, lo que devuelve el SQL (``count_matches``
-   y ``list_matches``) se compara con un oráculo escrito aquí en Python sobre el
-   mismo corpus. El oráculo no comparte código con el predicado: si ``LIKE``
-   interpreta un carácter que el usuario escribió como texto, discrepan.
-
-El corpus lleva a propósito los caracteres que un ``LIKE`` trata como comodín o
-escape (``%``, ``_``, ``\\``), importes nulos y expedientes multi-tecnología.
+El corpus lleva a propósito los comodines y el escape de ``LIKE`` (``%``, ``_``,
+``\\``), importes nulos y expedientes multi-tecnología.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from hypothesis import settings
 from hypothesis import strategies as st
@@ -31,6 +26,7 @@ from hypothesis.stateful import (
     run_state_machine_as_test,
 )
 
+from db.database import connect
 from services.watchlist_rules import (
     WatchlistRule,
     count_matches,
@@ -40,6 +36,8 @@ from services.watchlist_rules import (
     list_rules,
     update_rule,
 )
+from tests.escenarios import sembrar_licitacion
+from tests.usuarios import crear_usuario
 
 
 @dataclass(frozen=True)
@@ -99,11 +97,8 @@ def _casa(regla: WatchlistRule, fila: _Expediente) -> bool:
         return False
     if regla.ccaa and fila.ccaa != regla.ccaa:
         return False
-    if regla.tecnologia:
-        codigos = [codigo.strip() for codigo in (fila.tecnologia or "").split(",")]
-        if regla.tecnologia not in codigos:
-            return False
-    return True
+    codigos = [codigo.strip() for codigo in (fila.tecnologia or "").split(",")]
+    return not regla.tecnologia or regla.tecnologia in codigos
 
 
 _reglas = st.builds(
@@ -129,30 +124,9 @@ def _comparable(regla: WatchlistRule) -> dict[str, object]:
 
 def test_las_reglas_de_alerta_se_comportan_como_su_modelo(tmp_db):
     """CU-04 — crear, editar y borrar en cualquier orden, y que case lo que la regla dice."""
-    db_mod, _ = tmp_db
-    from db.users import create_user
-
-    with db_mod.connect() as conn:
-        for fila in _CORPUS:
-            conn.execute(
-                "INSERT INTO licitaciones (id_externo, titulo, descripcion, cpv, importe, ccaa, "
-                " tecnologia, fuente, fecha_publicacion, fecha_limite, fecha_extraccion) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, 'placsp', '2026-09-01', '2999-12-31', "
-                " CURRENT_TIMESTAMP)",
-                (
-                    fila.id_externo,
-                    fila.titulo,
-                    fila.descripcion,
-                    fila.cpv,
-                    fila.importe,
-                    fila.ccaa,
-                    fila.tecnologia,
-                ),
-            )
-    ids = {
-        nombre: create_user(email=f"{nombre}-reglas@example.test", password_hash="test-hash")
-        for nombre in _PERSONAS
-    }
+    for fila in _CORPUS:
+        sembrar_licitacion(**asdict(fila), fecha_limite="2999-12-31")
+    ids = {nombre: crear_usuario(f"{nombre}-reglas@example.test") for nombre in _PERSONAS}
 
     class ReglasDeAlerta(RuleBasedStateMachine):
         vivas = Bundle("vivas")
@@ -160,7 +134,7 @@ def test_las_reglas_de_alerta_se_comportan_como_su_modelo(tmp_db):
         def __init__(self) -> None:
             super().__init__()
             # La base sobrevive entre ejemplos: cada uno empieza sin reglas.
-            with db_mod.connect() as conn:
+            with connect() as conn:
                 conn.execute("DELETE FROM watchlist_rules")
             self.modelo: dict[str, dict[int, WatchlistRule]] = {p: {} for p in _PERSONAS}
 

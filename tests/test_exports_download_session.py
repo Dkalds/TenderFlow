@@ -1,158 +1,76 @@
-"""Cobertura end-to-end de los dos endpoints de exportación con sesión real.
-
-Los tests que existían de `GET /exports/download` toleraban 401/403, así que
-el cuerpo del handler no llegaba a ejecutarse nunca (diff-cover lo medía al 4%).
-Estos ejercitan el camino completo con una sesión de verdad — register + login
-contra los endpoints reales, como `tests/test_routes_auth_sessions.py`.
-
-Importa porque ambos handlers se reescribieron en esta rama para sacar su
-trabajo del event loop (`run_db`), y `download_export` además pasó a empujar
-los filtros a SQL en vez de aplicarlos en Python tras traer las filas.
-"""
+"""``GET /exports/download`` y el calendario de punta a punta, con credenciales reales."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 import pytest
 
-_EMAIL = "exportador@example.com"
-_PASSWORD = "Exportar-2026-Seguro"  # pragma: allowlist secret
-
-
-def _seed_licitacion(
-    db_mod,
-    id_externo: str,
-    *,
-    titulo: str = "Servicio de mantenimiento",
-    ccaa: str = "Madrid",
-    tecnologia: str | None = None,
-    fecha_publicacion: str | None = None,
-) -> None:
-    with db_mod.connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones "
-            "(id_externo, titulo, ccaa, tecnologia, fecha_publicacion, fecha_extraccion) "
-            "VALUES (%s, %s, %s, %s, %s, %s)",
-            (
-                id_externo,
-                titulo,
-                ccaa,
-                tecnologia,
-                fecha_publicacion,
-                datetime.now(UTC).isoformat(),
-            ),
-        )
+from db.repositories.organizations import OrganizationRepository
+from db.repositories.watchlist import WatchlistRepository
+from tests.claves import clave_de_prueba
+from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
+from tests.usuarios import crear_usuario_con_organizacion
 
 
 @pytest.fixture()
-def session_client(client, api_db):
-    """TestClient con sesión activa (register + login reales)."""
-    reg = client.post(
-        "/api/v1/auth/register",
-        json={"email": _EMAIL, "password": _PASSWORD},
-    )
-    assert reg.status_code == 201, reg.text
-    login = client.post(
-        "/api/v1/auth/login",
-        json={"email": _EMAIL, "password": _PASSWORD},
-    )
-    assert login.status_code == 200, login.text
-    return client
+def sesion(client) -> Sesion:
+    return abrir_sesion("exportador@example.com", client)
 
 
-# ── GET /exports/download ────────────────────────────────────────────────────
+def _csv(sesion: Sesion, consulta: str) -> str:
+    resp = sesion.get(f"/exports/download?format=csv&{consulta}")
+    assert resp.status_code == 200, resp.text
+    return resp.content.decode("utf-8-sig")
 
 
 @pytest.mark.parametrize(
-    ("fmt", "content_type"),
+    ("fmt", "content_type", "extension"),
     [
-        ("csv", "text/csv"),
-        ("excel", "application/vnd.openxmlformats"),
-        ("pdf", "application/pdf"),
+        ("csv", "text/csv", ".csv"),
+        ("excel", "application/vnd.openxmlformats", ".xlsx"),
+        ("pdf", "application/pdf", ".pdf"),
     ],
 )
-def test_download_devuelve_el_documento_en_los_tres_formatos(session_client, fmt, content_type):
-    """El handler completo corre y serializa en el formato pedido."""
-    import db.database as db_mod
+def test_download_devuelve_el_documento_en_los_tres_formatos(sesion, fmt, content_type, extension):
+    sembrar_licitacion("EXP-DL-1", "Servicio de mantenimiento")
 
-    _seed_licitacion(db_mod, "EXP-DL-1")
-
-    resp = session_client.get(f"/api/v1/exports/download?format={fmt}")
+    resp = sesion.get(f"/exports/download?format={fmt}")
 
     assert resp.status_code == 200, resp.text
     assert resp.headers["content-type"].startswith(content_type)
-    assert f".{'xlsx' if fmt == 'excel' else fmt}" in resp.headers["content-disposition"]
+    assert extension in resp.headers["content-disposition"]
     assert resp.content
 
 
-def test_download_filtra_por_tecnologia_y_fechas_en_la_query(session_client):
-    """Los filtros se aplican en SQL, no descartando filas ya traídas.
+def test_download_filtra_por_tecnologia_en_la_query(sesion):
+    """Con `limit=1`, un filtro aplicado en Python tras el fetch dejaría el CSV vacío:
+    la no coincidente se publica después y encabeza el ORDER BY."""
+    sembrar_licitacion("OTRA", "Servicio", tecnologia="Oracle", fecha_publicacion="2026-05-01")
+    sembrar_licitacion("EXP-SAP", "Servicio", tecnologia="SAP", fecha_publicacion="2026-01-15")
 
-    Antes se filtraba en Python **después** del fetch, así que el LIMIT se
-    gastaba en filas que luego se tiraban y una exportación filtrada podía
-    salir corta. Con `limit=1` esa diferencia es observable: si el filtro
-    fuera posterior, la única fila traída sería la que no encaja y el CSV
-    saldría vacío.
-    """
-    import db.database as db_mod
+    cuerpo = _csv(sesion, "tecnologia=SAP&limit=1")
 
-    # La no coincidente se publica después, así que encabeza el ORDER BY.
-    _seed_licitacion(db_mod, "EXP-DL-OTRA", tecnologia="Oracle", fecha_publicacion="2026-05-01")
-    _seed_licitacion(db_mod, "EXP-DL-SAP", tecnologia="SAP", fecha_publicacion="2026-01-15")
-
-    resp = session_client.get("/api/v1/exports/download?format=csv&tecnologia=SAP&limit=1")
-
-    assert resp.status_code == 200, resp.text
-    cuerpo = resp.content.decode("utf-8-sig")
-    assert "EXP-DL-SAP" in cuerpo
-    assert "EXP-DL-OTRA" not in cuerpo
+    assert "EXP-SAP" in cuerpo
+    assert "OTRA" not in cuerpo
 
 
-def test_download_filtra_por_rango_de_fechas(session_client):
-    import db.database as db_mod
+def test_download_filtra_por_rango_de_fechas(sesion):
+    sembrar_licitacion("VIEJA", "Servicio", fecha_publicacion="2025-01-01")
+    sembrar_licitacion("NUEVA", "Servicio", fecha_publicacion="2026-06-01")
 
-    _seed_licitacion(db_mod, "EXP-DL-VIEJA", fecha_publicacion="2025-01-01")
-    _seed_licitacion(db_mod, "EXP-DL-NUEVA", fecha_publicacion="2026-06-01")
+    cuerpo = _csv(sesion, "fecha_desde=2026-01-01&fecha_hasta=2026-12-31")
 
-    resp = session_client.get(
-        "/api/v1/exports/download?format=csv&fecha_desde=2026-01-01&fecha_hasta=2026-12-31"
-    )
-
-    assert resp.status_code == 200, resp.text
-    cuerpo = resp.content.decode("utf-8-sig")
-    assert "EXP-DL-NUEVA" in cuerpo
-    assert "EXP-DL-VIEJA" not in cuerpo
+    assert "NUEVA" in cuerpo
+    assert "VIEJA" not in cuerpo
 
 
-def test_download_sin_sesion_no_ejecuta_el_handler(client, api_db):
-    """Sin cookie ni API key no se llega al cuerpo: 401/403, nunca 5xx."""
-    resp = client.get("/api/v1/exports/download?format=csv")
-    assert resp.status_code in (401, 403)
+def test_download_exige_credencial_y_acepta_una_clave_con_scope_exports(client, api_db):
+    sembrar_licitacion("EXP-DL-API", "Servicio")
+    ruta = "/api/v1/exports/download?format=csv"
 
+    assert client.get(ruta).status_code in (401, 403)
 
-def test_download_acepta_api_key_ligada_con_scope_exports(client, api_db):
-    import db.database as db_mod
-    from api.auth import create_api_key
-    from db.users import create_user
-    from shared.auth_core import hash_password
-
-    user_id = create_user(
-        email="export-api@example.test",
-        password_hash=hash_password(_PASSWORD),
-    )
-    token = create_api_key(
-        "export-download",
-        scopes="exports:read",
-        user_id=user_id,
-    )
-    _seed_licitacion(db_mod, "EXP-DL-API")
-
-    resp = client.get(
-        "/api/v1/exports/download?format=csv",
-        headers={"X-API-Key": token},
-    )
-
+    token = clave_de_prueba("export-download", scopes="exports:read")
+    resp = client.get(ruta, headers={"X-API-Key": token})
     assert resp.status_code == 200, resp.text
     assert "EXP-DL-API" in resp.content.decode("utf-8-sig")
 
@@ -161,131 +79,59 @@ def test_download_acepta_api_key_ligada_con_scope_exports(client, api_db):
 
 
 @pytest.fixture()
-def owned_api_key(api_db):
-    """API key CON propietario.
+def calendario(client, api_db) -> tuple[str, int]:
+    """``(token, user_id)`` de una clave cuyo dueño sigue un expediente con dos plazos.
 
-    La fixture genérica `api_key` crea la key sin `user_id`, y este endpoint
-    lee los favoritos del propietario: sin él responde 401 y el cuerpo del
-    handler no llega a ejecutarse.
+    El calendario lee siempre la organización personal (ver
+    ``_organizacion_del_calendario`` en `api/routes/_exports_calendario.py`).
     """
-    from api.auth import create_api_key
-    from db.users import create_user
-    from shared.auth_core import hash_password
-
-    email = "calendario@example.com"
-    user_id = create_user(email=email, password_hash=hash_password(_PASSWORD))
-    token = create_api_key("calendario-key", scopes="*", user_id=user_id)
-    return token, user_id
-
-
-def _organizacion_personal(user_id: int) -> int:
-    """La organización con la que el endpoint lee los favoritos.
-
-    Siempre la personal, y a propósito (ver ``_organizacion_del_calendario`` en
-    `api/routes/_exports_calendario.py`): el enlace de suscripción es una URL firmada que
-    no puede llevar un ``organization_id`` sin invalidar los enlaces ya
-    emitidos. El test resuelve la misma que resolverá la ruta en vez de
-    inventarse una, porque sembrar el favorito en otra organización lo dejaría
-    fuera del calendario — que es justo lo que comprueba el test de abajo.
-    """
-    from services.organizations import resolve_organization
-
-    organization_id, _rol = resolve_organization(user_id, None)
-    return int(organization_id)
-
-
-def _seed_favorito_con_plazos(user_id: int, organization_id: int) -> None:
-    import db.database as db_mod
-    from db.repositories.watchlist import WatchlistRepository
-
-    with db_mod.connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones "
-            "(id_externo, titulo, fecha_limite, fecha_fin, fecha_extraccion) "
-            "VALUES (%s, %s, %s, %s, %s)",
-            (
-                "EXP-ICS-1",
-                "Licitación con plazos",
-                "2026-09-30",
-                "2027-09-30",
-                datetime.now(UTC).isoformat(),
-            ),
-        )
-    WatchlistRepository().add_item(
-        user_id=user_id,
-        id_externo="EXP-ICS-1",
-        organization_id=organization_id,
+    user_id, organization_id = crear_usuario_con_organizacion("calendario@example.com")
+    sembrar_licitacion(
+        "EXP-ICS-1", "Licitación con plazos", fecha_limite="2026-09-30", fecha_fin="2027-09-30"
     )
+    WatchlistRepository().add_item(
+        user_id=user_id, id_externo="EXP-ICS-1", organization_id=organization_id
+    )
+    return clave_de_prueba("calendario-key", scopes="*", user_id=user_id), user_id
 
 
-def test_calendario_ics_devuelve_los_favoritos_con_fecha(client, api_db, owned_api_key):
-    """El .ics incluye un VEVENT por deadline y otro por fin de contrato."""
-    token, user_id = owned_api_key
-    _seed_favorito_con_plazos(user_id, _organizacion_personal(user_id))
-
+def _ics(client, token: str) -> str:
     resp = client.get("/api/v1/exports/calendario.ics", headers={"X-API-Key": token})
-
     assert resp.status_code == 200, resp.text
     assert resp.headers["content-type"].startswith("text/calendar")
     cuerpo = resp.content.decode()
-    assert "BEGIN:VCALENDAR" in cuerpo
+    assert cuerpo.startswith("BEGIN:VCALENDAR")
+    assert "END:VCALENDAR" in cuerpo
+    return cuerpo
+
+
+def test_calendario_ics_devuelve_los_favoritos_con_fecha(client, calendario):
+    cuerpo = _ics(client, calendario[0])
+
     assert "EXP-ICS-1" in cuerpo
     assert cuerpo.count("BEGIN:VEVENT") == 2  # fecha_limite + fecha_fin
 
 
-def test_calendario_ics_no_saca_los_favoritos_de_otra_organizacion(client, api_db, owned_api_key):
-    """El ICS lo sirve un enlace firmado de larga vida y sin sesión.
-
-    Hasta 2026-09 la ruta ejecutaba su propio SQL filtrando sólo por
-    la clave del usuario, sin organización ni visibilidad (O0.8 + ADR-022). Ahora lee
-    por ``WatchlistRepository.calendar_items`` con el mismo predicado que
-    ``GET /watchlist/items``: un favorito privado del usuario en OTRA
-    organización no viaja en el calendario personal.
-    """
-    import db.database as db_mod
-    from db.repositories.organizations import OrganizationRepository
-    from db.repositories.watchlist import WatchlistRepository
-
-    token, user_id = owned_api_key
-    _seed_favorito_con_plazos(user_id, _organizacion_personal(user_id))
-
+def test_calendario_ics_no_saca_los_favoritos_de_otra_organizacion(client, calendario):
+    """Lo sirve un enlace firmado de larga vida y sin sesión: un favorito privado en
+    otra organización no viaja en el calendario personal."""
+    token, user_id = calendario
     otra = int(OrganizationRepository().create_organization("Otro equipo", user_id)["id"])
-    with db_mod.connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones "
-            "(id_externo, titulo, fecha_limite, fecha_extraccion) VALUES (%s, %s, %s, %s)",
-            ("EXP-ICS-OTRA", "De otro equipo", "2026-10-30", datetime.now(UTC).isoformat()),
-        )
-    WatchlistRepository().add_item(
-        user_id=user_id,
-        id_externo="EXP-ICS-OTRA",
-        organization_id=otra,
-    )
+    sembrar_licitacion("EXP-ICS-OTRA", "De otro equipo", fecha_limite="2026-10-30")
+    WatchlistRepository().add_item(user_id=user_id, id_externo="EXP-ICS-OTRA", organization_id=otra)
 
-    resp = client.get("/api/v1/exports/calendario.ics", headers={"X-API-Key": token})
+    cuerpo = _ics(client, token)
 
-    assert resp.status_code == 200, resp.text
-    cuerpo = resp.content.decode()
     assert "EXP-ICS-1" in cuerpo
     assert "EXP-ICS-OTRA" not in cuerpo
 
 
-def test_calendario_ics_sin_favoritos_sigue_siendo_valido(client, api_db, owned_api_key):
-    """Sin favoritos el .ics existe y está bien formado, no es un 500."""
-    token, _user_id = owned_api_key
-
-    resp = client.get("/api/v1/exports/calendario.ics", headers={"X-API-Key": token})
-
-    assert resp.status_code == 200, resp.text
-    cuerpo = resp.content.decode()
-    assert cuerpo.startswith("BEGIN:VCALENDAR")
-    assert "END:VCALENDAR" in cuerpo
+def test_calendario_ics_sin_favoritos_sigue_siendo_valido(client, api_key):
+    assert "BEGIN:VEVENT" not in _ics(client, api_key)
 
 
-def test_calendario_ics_exige_la_cabecera_no_la_query(client, api_db, owned_api_key):
+def test_calendario_ics_exige_la_cabecera_no_la_query(client, calendario):
     """El token va en X-API-Key y solo ahí: en la URL acabaría en los logs."""
-    token, _user_id = owned_api_key
-
-    resp = client.get(f"/api/v1/exports/calendario.ics?token={token}")
+    resp = client.get(f"/api/v1/exports/calendario.ics?token={calendario[0]}")
 
     assert resp.status_code in (401, 403)

@@ -31,9 +31,6 @@ def _migracion(tmp_path: Path, cuerpo: str, cabecera: str = "") -> cm.Veredicto:
     return cm.clasificar("v2_nueva", ruta, [anterior])
 
 
-# ── Las migraciones reales del repo ──────────────────────────────────────────
-
-
 _ADITIVAS = [
     "v174_predicciones_baja_sombra",  # tabla nueva con RLS y permisos en un DO
     "v187_fact_sheets_attempts",  # columna NOT NULL con default
@@ -80,9 +77,6 @@ def test_las_que_cambian_o_borran_esperan_a_una_persona(
 ) -> None:
     assert not reales[revision].aditiva
     assert motivo in " | ".join(reales[revision].motivos)
-
-
-# ── Trampas ──────────────────────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
@@ -200,32 +194,22 @@ if filas is None:
     assert "borra: drop table licitaciones" in v.motivos
 
 
-def test_un_borrado_tras_un_recuento_se_ve(tmp_path: Path) -> None:
-    v = _migracion(
-        tmp_path,
-        """
+_BORRADO_TRAS_UN_RECUENTO = """
 n = op.get_bind().scalar(sa.text("SELECT count(*) FROM licitaciones"))
 if n is not None and n > 100:
     op.drop_column("licitaciones", "titulo")
-""",
-    )
-    assert not v.aditiva
-
-
-def test_sql_construido_con_un_dato_de_la_base_no_se_entiende(tmp_path: Path) -> None:
-    v = _migracion(
-        tmp_path,
-        """
+"""
+_SQL_CON_UN_DATO_DE_LA_BASE = """
 for fila in op.get_bind().execute(sa.text("SELECT relname FROM pg_class")):
     op.execute(f"ANALYZE {fila[0]}")
-""",
-    )
-    assert not v.aditiva
+"""
 
 
 @pytest.mark.parametrize(
     ("cuerpo", "cabecera"),
     [
+        (_BORRADO_TRAS_UN_RECUENTO, ""),
+        (_SQL_CON_UN_DATO_DE_LA_BASE, ""),
         ("subprocess.run(['true'])", "import subprocess"),
         ("reconstruir()", "from db.upsert import reconstruir"),
         ("try:\n    op.execute('ANALYZE licitaciones')\nexcept Exception:\n    pass", ""),

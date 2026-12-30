@@ -1,9 +1,4 @@
-"""Cobertura de GET/PUT/DELETE ``/api/v1/me/profile``.
-
-Ningún test mencionaba estos endpoints pese a gobernar el perfil de scoring
-personalizado del usuario. Se añaden aquí porque los tres se reescribieron en
-esta rama para sacar su acceso a BD del event loop (``run_db``), y sin una
-prueba end-to-end ese cambio no quedaba ejercitado.
+"""GET/PUT/DELETE ``/api/v1/me/profile`` y su vista previa: el perfil de scoring del usuario.
 
 Caso de uso: CU-17 (``docs/casos-de-uso.md``).
 """
@@ -12,126 +7,77 @@ from __future__ import annotations
 
 import pytest
 
-_EMAIL = "perfil@example.com"
-_PASSWORD = "Perfil-2026-Seguro"  # pragma: allowlist secret
+from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
+from tests.recorridos import exigir
 
-
-@pytest.fixture()
-def session_client(client, api_db):
-    """TestClient con sesión activa y su token CSRF."""
-    reg = client.post(
-        "/api/v1/auth/register",
-        json={"email": _EMAIL, "password": _PASSWORD},
-    )
-    assert reg.status_code == 201, reg.text
-    login = client.post(
-        "/api/v1/auth/login",
-        json={"email": _EMAIL, "password": _PASSWORD},
-    )
-    assert login.status_code == 200, login.text
-    return client, login.cookies["csrf_token"]
-
-
-def test_get_profile_sin_perfil_devuelve_objeto_vacio(session_client):
-    """Un usuario recién creado no tiene perfil: el contrato es un objeto vacío."""
-    client, _ = session_client
-
-    resp = client.get("/api/v1/me/profile")
-
-    assert resp.status_code == 200, resp.text
-    body = resp.json()
-    assert body["weights"] is None
-    assert body["visibility"] == "private"
-
-
-def test_put_y_get_profile_persisten_los_pesos(session_client):
-    client, csrf = session_client
-
-    put = client.put(
-        "/api/v1/me/profile",
-        json={
-            "weights": {"afinidad": 50, "importe": 30, "plazo": 20},
-            "afinidad_keywords": ["sap", "s/4hana"],
-            "importe_min": 50000,
-        },
-        headers={"X-CSRF-Token": csrf},
-    )
-    assert put.status_code == 200, put.text
-
-    got = client.get("/api/v1/me/profile")
-    assert got.status_code == 200, got.text
-    body = got.json()
-    assert body["weights"] == {"afinidad": 50, "importe": 30, "plazo": 20}
-    assert body["afinidad_keywords"] == ["sap", "s/4hana"]
-    assert body["importe_min"] == 50000
-
-
-def test_delete_profile_vuelve_a_los_defaults(session_client):
-    """Borrar el perfil devuelve el scoring a los settings globales."""
-    client, csrf = session_client
-
-    client.put(
-        "/api/v1/me/profile",
-        json={"weights": {"afinidad": 50, "importe": 30, "plazo": 20}},
-        headers={"X-CSRF-Token": csrf},
-    )
-
-    delete = client.delete("/api/v1/me/profile", headers={"X-CSRF-Token": csrf})
-    assert delete.status_code == 200, delete.text
-
-    got = client.get("/api/v1/me/profile")
-    assert got.status_code == 200
-    assert got.json()["weights"] is None
-
-
-def test_profile_exige_autenticacion(client, api_db):
-    """Sin sesión no se llega al cuerpo del handler."""
-    assert client.get("/api/v1/me/profile").status_code in (401, 403)
-
-
-# ── Vista previa: POST /me/profile/preview ───────────────────────────────────
-
-
-@pytest.fixture()
-def radar_vivo(api_db):
-    """Cuatro licitaciones vivas; dos hablan de consultoría y dos no."""
-    from db.database import connect
-
-    filas = [
-        ("PRV-1", "Servicio de consultoría SAP", 100_000),
-        ("PRV-2", "Suministro de mobiliario de oficina", 900_000),
-        ("PRV-3", "Consultoría de implantación", 200_000),
-        ("PRV-4", "Obras de reforma del edificio", 800_000),
-    ]
-    with connect() as c:
-        for id_externo, titulo, importe in filas:
-            c.execute(
-                "INSERT INTO licitaciones (id_externo, titulo, estado, fecha_extraccion, "
-                "importe, cpv, fecha_limite) "
-                "VALUES (%s, %s, 'PUB', '2026-09-01', %s, '72000000', '2999-01-01')",
-                (id_externo, titulo, importe),
-            )
-
-
+PERFIL = {
+    "weights": {"afinidad": 50, "importe": 30, "plazo": 20},
+    "afinidad_keywords": ["sap", "s/4hana"],
+    "importe_min": 50000,
+}
 # Casi todo el peso en afinidad: con cuatro filas los percentiles de importe
 # salen del propio lote, y un reparto 70/30 dejaría el orden a merced de ellos.
-_PERFIL_DE_PRUEBA = {
+PERFIL_DE_PRUEBA = {
     "weights": {"afinidad": 99, "importe": 1},
     "afinidad_keywords": ["consultoría"],
 }
 
 
-def test_preview_puntua_con_el_perfil_del_cuerpo(session_client, radar_vivo):
-    client, csrf = session_client
+@pytest.fixture()
+def sesion(client) -> Sesion:
+    return abrir_sesion("perfil@example.com", client)
 
-    resp = client.post(
-        "/api/v1/me/profile/preview",
-        json=_PERFIL_DE_PRUEBA,
-        headers={"X-CSRF-Token": csrf},
-    )
 
-    assert resp.status_code == 200, resp.text
-    body = resp.json()
+def _perfil(sesion: Sesion) -> dict:
+    return exigir(sesion.get("/me/profile"))
+
+
+def _previsualizar(sesion: Sesion, **params: int) -> dict:
+    return exigir(sesion.post("/me/profile/preview", json=PERFIL_DE_PRUEBA, params=params))
+
+
+def test_el_perfil_empieza_vacio_se_guarda_y_al_borrarlo_vuelve_a_los_defaults(sesion):
+    assert _perfil(sesion)["weights"] is None
+    assert _perfil(sesion)["visibility"] == "private"
+
+    exigir(sesion.put("/me/profile", json=PERFIL))
+    guardado = _perfil(sesion)
+    assert {campo: guardado[campo] for campo in PERFIL} == PERFIL
+
+    exigir(sesion.delete("/me/profile"))
+    assert _perfil(sesion)["weights"] is None
+
+
+@pytest.mark.parametrize(
+    ("metodo", "ruta"), [("GET", "/me/profile"), ("POST", "/me/profile/preview")]
+)
+def test_exige_autenticacion(client, metodo, ruta):
+    cuerpo = {} if metodo == "POST" else None
+    assert client.request(metodo, f"/api/v1{ruta}", json=cuerpo).status_code in (401, 403)
+
+
+@pytest.fixture()
+def radar_vivo(api_db):
+    """Cuatro licitaciones vivas; dos hablan de consultoría y dos no."""
+    for id_externo, titulo, importe in [
+        ("PRV-1", "Servicio de consultoría SAP", 100_000),
+        ("PRV-2", "Suministro de mobiliario de oficina", 900_000),
+        ("PRV-3", "Consultoría de implantación", 200_000),
+        ("PRV-4", "Obras de reforma del edificio", 800_000),
+    ]:
+        sembrar_licitacion(
+            id_externo,
+            titulo,
+            importe=importe,
+            estado="PUB",
+            fecha_limite="2999-01-01",
+            organo_contratacion=None,
+        )
+
+
+def test_preview_puntua_con_el_perfil_del_cuerpo_y_no_lo_guarda(sesion, radar_vivo):
+    body = _previsualizar(sesion)
+
     assert body["total_scored"] == 4
     assert body["afinidad_origen"] == "perfil"
     primeras = body["opportunities"]
@@ -141,69 +87,35 @@ def test_preview_puntua_con_el_perfil_del_cuerpo(session_client, radar_vivo):
     for oportunidad in primeras:
         assert {"score", "band", "score_actual", "posicion_actual"} <= oportunidad.keys()
 
+    # Es una pregunta, no una escritura.
+    assert _perfil(sesion)["weights"] is None
+    assert _perfil(sesion)["afinidad_keywords"] is None
+
     # Con límite salen las primeras de esa misma lista.
-    acotada = client.post(
-        "/api/v1/me/profile/preview?limit=2",
-        json=_PERFIL_DE_PRUEBA,
-        headers={"X-CSRF-Token": csrf},
-    )
-    assert acotada.status_code == 200, acotada.text
-    assert acotada.json()["opportunities"] == primeras[:2]
-
-    # Es una pregunta, no una escritura: tras probar, el perfil sigue vacío.
-    perfil = client.get("/api/v1/me/profile").json()
-    assert perfil["weights"] is None
-    assert perfil["afinidad_keywords"] is None
+    assert _previsualizar(sesion, limit=2)["opportunities"] == primeras[:2]
 
 
-def test_preview_sin_cambios_respecto_al_guardado_no_mueve_nada(session_client, radar_vivo):
-    client, csrf = session_client
-    guardar = client.put(
-        "/api/v1/me/profile", json=_PERFIL_DE_PRUEBA, headers={"X-CSRF-Token": csrf}
-    )
-    assert guardar.status_code == 200, guardar.text
+def test_preview_sin_cambios_respecto_al_guardado_no_mueve_nada(sesion, radar_vivo):
+    exigir(sesion.put("/me/profile", json=PERFIL_DE_PRUEBA))
 
-    resp = client.post(
-        "/api/v1/me/profile/preview",
-        json=_PERFIL_DE_PRUEBA,
-        headers={"X-CSRF-Token": csrf},
-    )
+    body = _previsualizar(sesion)
 
-    assert resp.status_code == 200, resp.text
-    body = resp.json()
     assert body["salen"] == []
+    assert len(body["opportunities"]) == 4
     assert all(o["posicion"] == o["posicion_actual"] for o in body["opportunities"])
     assert all(o["score"] == o["score_actual"] for o in body["opportunities"])
 
 
-def test_preview_rechaza_pesos_que_no_suman_100(session_client):
+def test_preview_rechaza_pesos_que_no_suman_100(sesion):
     """La misma validación que el guardado: lo que no se podría guardar no se prueba."""
-    client, csrf = session_client
-
-    resp = client.post(
-        "/api/v1/me/profile/preview",
-        json={"weights": {"afinidad": 10, "importe": 10, "plazo": 10}},
-        headers={"X-CSRF-Token": csrf},
-    )
-
-    assert resp.status_code == 422, resp.text
+    pesos = {"afinidad": 10, "importe": 10, "plazo": 10}
+    exigir(sesion.post("/me/profile/preview", json={"weights": pesos}), 422)
 
 
-def test_preview_sin_universo_devuelve_listas_vacias(session_client):
-    client, csrf = session_client
-
-    resp = client.post("/api/v1/me/profile/preview", json={}, headers={"X-CSRF-Token": csrf})
-
-    assert resp.status_code == 200, resp.text
-    assert resp.json() == {
+def test_preview_sin_universo_devuelve_listas_vacias(sesion):
+    assert exigir(sesion.post("/me/profile/preview", json={})) == {
         "opportunities": [],
         "salen": [],
         "total_scored": 0,
         "afinidad_origen": "ninguno",
     }
-
-
-def test_preview_exige_autenticacion(client, api_db):
-    resp = client.post("/api/v1/me/profile/preview", json={})
-
-    assert resp.status_code in (401, 403)

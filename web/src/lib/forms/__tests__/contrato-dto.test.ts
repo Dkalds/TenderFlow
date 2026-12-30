@@ -6,95 +6,62 @@ import { esquemaDeDto } from "../dto-schema";
 import { CONTRATOS_DE_FORMULARIO } from "../esquemas";
 
 /**
- * Deriva entre los esquemas de formulario y el OpenAPI generado (S7.2).
+ * Deriva entre los esquemas de formulario y el OpenAPI generado.
  *
- * Se lee `src/generated/api.d.ts` como texto, no se importan sus tipos: lo
- * que se quiere comprobar es el fichero que de verdad está en el repo (el que
- * `make check-api-contract` mantiene al día con el backend), y un tipo no
- * existe en tiempo de ejecución. Si el backend añade, quita o renombra un
- * campo de uno de estos DTO, este test lo dice aunque nadie haya recompilado
- * el formulario.
+ * `src/generated/api.d.ts` se lee como texto: un tipo no existe en tiempo de
+ * ejecución, y así el test lo dice aunque nadie haya recompilado el formulario.
  */
+const LINEAS = readFileSync(path.resolve(__dirname, "../../../generated/api.d.ts"), "utf8").split(/\r?\n/);
 
-const API_DTS = readFileSync(path.resolve(__dirname, "../../../generated/api.d.ts"), "utf8");
-
-interface ClavesDto {
-  todas: string[];
-  obligatorias: string[];
-}
-
-/** Claves de primer nivel de `components["schemas"][nombre]`. */
-function clavesDelDto(nombre: string): ClavesDto {
-  const lineas = API_DTS.split(/\r?\n/);
-  const inicio = lineas.indexOf(`        ${nombre}: {`);
+/** Campos de primer nivel de `components["schemas"][nombre]`. */
+function camposDelDto(nombre: string) {
+  const inicio = LINEAS.indexOf(`        ${nombre}: {`);
   if (inicio < 0) throw new Error(`El DTO ${nombre} no está en api.d.ts`);
-  const todas: string[] = [];
-  const obligatorias: string[] = [];
-  for (const linea of lineas.slice(inicio + 1)) {
+  const campos: { clave: string; obligatoria: boolean; conDefault: boolean }[] = [];
+  let bloque = "";
+  for (const linea of LINEAS.slice(inicio + 1)) {
     if (/^ {8}\}/.test(linea)) break;
     // Doce espacios: primer nivel. Los objetos anidados (`weights`) van más
     // adentro y sus claves no son del DTO.
     const campo = /^ {12}"?([\w-]+)"?(\?)?:/.exec(linea);
-    if (!campo) continue;
-    todas.push(campo[1]);
-    if (!campo[2]) obligatorias.push(campo[1]);
+    if (campo) campos.push({ clave: campo[1], obligatoria: !campo[2], conDefault: bloque.includes("@default") });
+    // Cada campo o comentario nuevo de primer nivel empieza un bloque limpio.
+    if (campo || /^ {12}\/\*\*/.test(linea)) bloque = "";
+    bloque += linea;
   }
-  return { todas, obligatorias };
+  return campos;
 }
 
 describe("esquemas de formulario frente al DTO generado", () => {
   it("el lector de api.d.ts encuentra claves y distingue las obligatorias", () => {
-    expect(clavesDelDto("LoginRequest")).toEqual({
-      todas: ["email", "password", "remember"],
-      obligatorias: ["email", "password", "remember"],
-    });
+    expect(camposDelDto("LoginRequest").map(({ clave, obligatoria }) => [clave, obligatoria])).toEqual([
+      ["email", true],
+      ["password", true],
+      ["remember", true],
+    ]);
     // `weights` es un objeto anidado: sus claves no deben colarse.
-    expect(clavesDelDto("UserProfileBody").todas).not.toContain("key");
-    expect(() => clavesDelDto("NoExiste")).toThrow(/NoExiste/);
+    expect(camposDelDto("UserProfileBody").map(({ clave }) => clave)).not.toContain("key");
+    expect(() => camposDelDto("NoExiste")).toThrow(/NoExiste/);
   });
 
-  for (const [formulario, contrato] of Object.entries(CONTRATOS_DE_FORMULARIO)) {
-    describe(`${formulario} (${contrato.dto})`, () => {
-      const dto = clavesDelDto(contrato.dto);
+  describe.each(Object.entries(CONTRATOS_DE_FORMULARIO))("%s", (_formulario, contrato) => {
+    const campos = camposDelDto(contrato.dto);
 
-      it("solo valida claves que el DTO tiene", () => {
-        expect(contrato.claves.filter((clave) => !dto.todas.includes(clave))).toEqual([]);
-      });
-
-      it("cada clave del DTO está validada u omitida a sabiendas, y solo una de las dos", () => {
-        const decididas = [...contrato.claves, ...contrato.omitidas].sort();
-        expect(decididas).toEqual([...dto.todas].sort());
-      });
-
-      it("no omite ninguna clave obligatoria sin default", () => {
-        // Una obligatoria omitida solo es válida si el backend le pone default
-        // (`remember`, `active`, `visibility`…); openapi-typescript las marca
-        // obligatorias igual, así que se exige la anotación `@default`.
-        const sinDefault = contrato.omitidas.filter(
-          (clave) => dto.obligatorias.includes(clave) && !tieneDefault(contrato.dto, clave),
-        );
-        expect(sinDefault).toEqual([]);
-      });
+    it("cada clave del DTO está validada u omitida a sabiendas, solo una de las dos, y no hay ajenas", () => {
+      const decididas = [...contrato.claves, ...contrato.omitidas].sort();
+      expect(decididas).toEqual(campos.map(({ clave }) => clave).sort());
     });
-  }
-});
 
-/** ¿El comentario JSDoc del campo lleva `@default`? */
-function tieneDefault(nombre: string, clave: string): boolean {
-  const lineas = API_DTS.split(/\r?\n/);
-  const inicio = lineas.indexOf(`        ${nombre}: {`);
-  const bloque: string[] = [];
-  for (const linea of lineas.slice(inicio + 1)) {
-    if (/^ {8}\}/.test(linea)) break;
-    if (new RegExp(`^ {12}"?${clave}"?\\??:`).test(linea)) {
-      return bloque.some((l) => l.includes("@default"));
-    }
-    // Cada campo o comentario nuevo de primer nivel empieza un bloque limpio.
-    if (/^ {12}(\/\*\*|"?[\w-]+"?\??:)/.test(linea)) bloque.length = 0;
-    bloque.push(linea);
-  }
-  return false;
-}
+    it("no omite ninguna clave obligatoria sin default", () => {
+      // openapi-typescript marca obligatorias también las que tienen default
+      // en el backend: por eso se exige la anotación `@default`.
+      const sinDefault = campos.filter(
+        ({ clave, obligatoria, conDefault }) => obligatoria && !conDefault && contrato.omitidas.includes(clave),
+      );
+      expect(sinDefault).toEqual([]);
+    });
+  });
+});
 
 describe("esquemaDeDto", () => {
   it("devuelve el contrato como datos junto al esquema", () => {

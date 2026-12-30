@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import textwrap
+from collections import Counter
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -46,15 +47,6 @@ from shared.dates import instante_utc as _instante
 log = get_logger(__name__)
 
 _repo = NovedadesRepository()
-
-__all__ = [
-    "NOMBRE_FASE",
-    "Novedad",
-    "NovedadesDesdeUltimaVisita",
-    "VisitaMarcada",
-    "corte_ultima_visita",
-    "desde_ultima_visita",
-]
 
 #: Ventana máxima hacia atrás. Sin tope, la primera visita de alguien que
 #: llevaba tres meses fuera traería tres meses de cambios y el diff dejaría de
@@ -116,8 +108,10 @@ class VisitaMarcada(BaseModel):
     visto_en: str
 
 
-#: Clave de orden de los ítems sin fecha legible: quedan por debajo de todos.
-_SIN_INSTANTE = datetime.min.replace(tzinfo=UTC)
+def _mas_recientes(items: list[Novedad], limit: int) -> list[Novedad]:
+    """Las ``limit`` últimas por instante (no por el texto); las ilegibles, al final."""
+    sin_instante = datetime.min.replace(tzinfo=UTC)
+    return sorted(items, key=lambda n: _instante(n.cuando) or sin_instante, reverse=True)[:limit]
 
 
 def _cuando_iso(cuando: object) -> str:
@@ -290,27 +284,11 @@ def desde_ultima_visita(
         except Exception:
             log.warning("novedades_pursuits_error", exc_info=True)
 
-    # Orden por instante descendente, no por el texto (ver `_instante`). Las
-    # que vienen sin fecha legible caen al final en vez de encabezar el diff.
-    #
-    # La clave empieza por «tiene instante» y no por «no lo tiene»: con
-    # `reverse=True` la tupla entera se invierte, así que `(True, …)` para los
-    # sin fecha los pondría **por encima** de cualquier fecha real.
-    def _clave(n: Novedad) -> tuple[bool, datetime]:
-        instante = _instante(n.cuando)
-        return (instante is not None, instante or _SIN_INSTANTE)
-
-    items.sort(key=_clave, reverse=True)
-    items = items[:limit]
-
-    por_subtipo: dict[str, int] = {}
-    for item in items:
-        por_subtipo[item.subtipo] = por_subtipo.get(item.subtipo, 0) + 1
-
+    items = _mas_recientes(items, limit)
     return NovedadesDesdeUltimaVisita(
         desde=desde_iso,
         items=items,
-        por_subtipo=por_subtipo,
+        por_subtipo=Counter(item.subtipo for item in items),
         ventana_recortada=recortada,
     )
 
@@ -383,9 +361,4 @@ def _novedades_de_ficha(licitacion_id: str, *, desde_iso: str, limit: int) -> li
     except Exception:
         log.warning("novedades_ficha_recursos_error", exc_info=True)
 
-    def _clave(n: Novedad) -> tuple[bool, datetime]:
-        instante = _instante(n.cuando)
-        return (instante is not None, instante or _SIN_INSTANTE)
-
-    items.sort(key=_clave, reverse=True)
-    return items[:limit]
+    return _mas_recientes(items, limit)

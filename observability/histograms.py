@@ -6,8 +6,7 @@ context managers.
 Métricas añadidas:
   - db_query_seconds{query}          — Tiempo de consultas a la BD
 
-Los valores se registran en structlog (siempre) y opcionalmente en
-prometheus_client si está disponible.
+Los valores se registran en structlog y en prometheus_client.
 
 Uso::
 
@@ -23,23 +22,18 @@ import time
 from collections.abc import Generator
 from contextlib import contextmanager
 
+from prometheus_client import Histogram
+
 from observability.logging import get_logger
 
 log = get_logger(__name__)
 
-# ── Prometheus opcional ──────────────────────────────────────────────────
-try:
-    from prometheus_client import Histogram
-
-    _QUERY_HIST = Histogram(
-        "db_query_seconds",
-        "Tiempo de ejecución de queries SQLite (segundos)",
-        ["query"],
-        buckets=(0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1.0, 5.0),
-    )
-    _PROM_AVAILABLE = True
-except Exception:
-    _PROM_AVAILABLE = False
+_QUERY_HIST = Histogram(
+    "db_query_seconds",
+    "Tiempo de ejecución de queries SQLite (segundos)",
+    ["query"],
+    buckets=(0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1.0, 5.0),
+)
 
 
 @contextmanager
@@ -60,8 +54,4 @@ def timed_query(query: str) -> Generator[None]:
     finally:
         elapsed = time.monotonic() - t0
         log.debug("db_query_seconds", query=query, seconds=round(elapsed, 4))
-        if _PROM_AVAILABLE:
-            try:
-                _QUERY_HIST.labels(query=query).observe(elapsed)
-            except Exception:
-                log.debug("prometheus_query_observe_failed", exc_info=True)
+        _QUERY_HIST.labels(query=query).observe(elapsed)

@@ -1,10 +1,4 @@
-"""Consultas recientes del Investigador, guardadas por usuario (v176).
-
-Hasta v176 vivían en el ``localStorage`` de cada navegador. Aquí se fija que la
-lista es de la persona —no del navegador ni de otra cuenta—, que repetir una
-consulta la sube en vez de duplicarla, que no crece más allá del tope y que el
-export y el borrado RGPD la cubren.
-"""
+"""Consultas recientes del Investigador, guardadas por usuario (v176)."""
 
 from __future__ import annotations
 
@@ -63,12 +57,13 @@ def test_se_recuerdan_las_diez_ultimas(client: TestClient, api_db: Path) -> None
     assert "consulta 0" not in consultas
 
 
-def test_una_consulta_vacia_o_enorme_se_rechaza(client: TestClient, api_db: Path) -> None:
+@pytest.mark.parametrize("consulta", ["", "   ", "x" * 501], ids=["vacia", "espacios", "enorme"])
+def test_una_consulta_vacia_o_enorme_se_rechaza(
+    client: TestClient, api_db: Path, consulta: str
+) -> None:
     ana = abrir_sesion("historial-invalida@example.com", client)
 
-    for consulta in ("", "   ", "x" * 501):
-        respuesta = ana.post("/me/consultas-recientes", json={"consulta": consulta})
-        assert respuesta.status_code == 422, (consulta[:10], respuesta.text)
+    assert ana.post("/me/consultas-recientes", json={"consulta": consulta}).status_code == 422
     assert ana.get("/me/consultas-recientes").json() == {"consultas": []}
 
 

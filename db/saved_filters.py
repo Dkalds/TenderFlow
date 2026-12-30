@@ -26,6 +26,7 @@ from __future__ import annotations
 from typing import Any
 
 from db.database import connect, connect_read, now_utc_iso
+from db.repositories.base import rows_to_dicts
 
 #: Predicado de identidad. Parámetros: ``(user_id, user_id)``.
 _IDENT = "(user_id = %s OR (user_id IS NULL AND user_key = clave_legada_de_usuario(%s)))"
@@ -109,8 +110,7 @@ def list_saved_filters(organization_id: int, *, user_id: int) -> list[dict[str, 
             "ORDER BY created_at DESC",
             (organization_id, user_id, user_id),
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return rows_to_dicts(cur)
 
 
 def list_own_saved_filters(*, user_id: int) -> list[dict[str, Any]]:
@@ -127,8 +127,7 @@ def list_own_saved_filters(*, user_id: int) -> list[dict[str, Any]]:
             f"FROM saved_filters WHERE {_IDENT} ORDER BY created_at DESC",
             (user_id, user_id),
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return rows_to_dicts(cur)
 
 
 def delete_saved_filter(filter_id: int, *, organization_id: int, user_id: int) -> bool:

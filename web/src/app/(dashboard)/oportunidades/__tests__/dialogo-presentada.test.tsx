@@ -7,11 +7,11 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { onlineManager, QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import { pursuitKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { diaISO, diaISOEnDias } from "@/lib/utils";
 import { crearQueryClientDePrueba } from "@/test/query-client";
+import { callMethod, callUrl, respuesta } from "@/test/respuesta-api";
 import TableroView from "../_components/tablero-view";
 import { FILTROS_VACIOS } from "../_lib/filtros-tablero";
 
@@ -20,6 +20,8 @@ vi.mock("@/hooks/use-organization", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/use-organization")>()),
   useActiveOrganizationId: () => 7,
 }));
+
+const jsonResponse = (cuerpo: unknown, status = 200) => respuesta(status, cuerpo);
 
 const OFERTA = {
   id: 1,

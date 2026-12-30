@@ -3,45 +3,42 @@
  * así que «seleccionar todas las filas de la página» vive aquí, solo por debajo
  * de `md`: en escritorio ya lo da la casilla de la cabecera.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { DetalleSeleccion } from "../_components/detalle-seleccion";
 
-function pintar(props: { seleccionadas: number; todasLaPagina?: boolean; onAlternarPagina?: () => void }) {
+function pintar(seleccionadas: number, todasLaPagina = false) {
+  const onAlternarPagina = vi.fn();
   render(
-    <TooltipProvider>
-      <DetalleSeleccion
-        seleccionadas={props.seleccionadas}
-        todasLaPagina={props.todasLaPagina ?? false}
-        onAlternarPagina={props.onAlternarPagina ?? vi.fn()}
-        onComparar={vi.fn()}
-        onExportar={vi.fn()}
-        onSeguir={vi.fn()}
-        onLimpiar={vi.fn()}
-      />
-    </TooltipProvider>,
+    <DetalleSeleccion
+      seleccionadas={seleccionadas}
+      todasLaPagina={todasLaPagina}
+      onAlternarPagina={onAlternarPagina}
+      onComparar={vi.fn()}
+      onExportar={vi.fn()}
+      onSeguir={vi.fn()}
+      onLimpiar={vi.fn()}
+    />,
+    { wrapper: TooltipProvider },
   );
+  return onAlternarPagina;
 }
 
-afterEach(cleanup);
+const casilla = () => screen.getByRole("checkbox", { name: "Seleccionar todas las filas de la página" });
 
 describe("DetalleSeleccion", () => {
   it("no se pinta sin filas marcadas", () => {
-    pintar({ seleccionadas: 0 });
+    pintar(0);
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("ofrece seleccionar toda la página, solo por debajo de md", () => {
-    const onAlternarPagina = vi.fn();
-    pintar({ seleccionadas: 2, onAlternarPagina });
-    const casilla = screen.getByRole("checkbox", { name: "Seleccionar todas las filas de la página" });
-    expect(casilla).toHaveAttribute("aria-checked", "false");
-    // En escritorio la da la cabecera de la tabla: aquí sería un duplicado.
-    expect(casilla).toHaveClass("md:hidden");
+    const onAlternarPagina = pintar(2);
+    expect(casilla()).toHaveAttribute("aria-checked", "false");
     // Diana de 44 px con el dedo (DESIGN.md, «Dianas táctiles»).
-    expect(casilla).toHaveClass("diana-tactil");
-    fireEvent.click(casilla);
+    expect(casilla()).toHaveClass("md:hidden", "diana-tactil");
+    fireEvent.click(casilla());
     expect(onAlternarPagina).toHaveBeenCalledOnce();
   });
 
@@ -51,33 +48,26 @@ describe("DetalleSeleccion", () => {
     fila.tabIndex = 0;
     document.body.append(fila);
     try {
-      pintar({ seleccionadas: 3, todasLaPagina: true });
-      fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todas las filas de la página" }));
-      expect(document.activeElement).toBe(fila);
+      pintar(3, true);
+      expect(casilla()).toHaveAttribute("aria-checked", "true");
+      fireEvent.click(casilla());
+      expect(fila).toHaveFocus();
 
       fila.blur();
       fireEvent.click(screen.getAllByRole("button", { name: "Limpiar selección" })[0]);
-      expect(document.activeElement).toBe(fila);
+      expect(fila).toHaveFocus();
     } finally {
       fila.remove();
     }
   });
 
   it("en móvil la X va en el DOM donde se ve: tras el recuento, antes de las acciones", () => {
-    pintar({ seleccionadas: 2 });
+    pintar(2);
     const [movil, escritorio] = screen.getAllByRole("button", { name: "Limpiar selección" });
     expect(movil).toHaveClass("md:hidden");
     expect(escritorio).toHaveClass("max-md:hidden");
     const comparar = screen.getByRole("button", { name: "Comparar (2)" });
     expect(movil.compareDocumentPosition(comparar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(escritorio.compareDocumentPosition(comparar) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
-  });
-
-  it("marca la casilla cuando toda la página está seleccionada", () => {
-    pintar({ seleccionadas: 25, todasLaPagina: true });
-    expect(screen.getByRole("checkbox", { name: "Seleccionar todas las filas de la página" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
   });
 });

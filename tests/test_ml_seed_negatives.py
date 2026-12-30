@@ -2,10 +2,28 @@
 
 from __future__ import annotations
 
+import pytest
+
 import scraper.seed_negatives as mt
 
 
-def test_seed_negatives_spreads_across_months(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    ("argumentos", "meses"),
+    [
+        # Hacia atrás desde el base, incluido, con el cupo repartido.
+        (
+            {"month": 3, "max_negatives": 300, "spread_months": 3},
+            [(2025, 3, 100), (2025, 2, 100), (2025, 1, 100)],
+        ),
+        (
+            {"month": 1, "max_negatives": 300, "spread_months": 3},
+            [(2025, 1, 100), (2024, 12, 100), (2024, 11, 100)],
+        ),
+        ({"month": 3, "max_negatives": 500}, [(2025, 3, 500)]),
+    ],
+    ids=["tres meses", "cruza el año", "un mes por defecto"],
+)
+def test_seed_negatives_reparte_el_cupo_por_meses(monkeypatch, argumentos, meses) -> None:
     calls: list[tuple[int, int, int]] = []
 
     def fake_collect(year, month, limit, *, include_ti):
@@ -15,43 +33,7 @@ def test_seed_negatives_spreads_across_months(monkeypatch) -> None:
     monkeypatch.setattr(mt, "_collect_negatives_from_month", fake_collect)
     monkeypatch.setattr("db.database.init_db", lambda: None)
 
-    result = mt.seed_negatives(year=2025, month=3, max_negatives=300, spread_months=3)
+    result = mt.seed_negatives(year=2025, **argumentos)
 
-    # Tres meses hacia atrás desde el base, incluido.
-    months = [(y, m) for y, m, _ in calls]
-    assert months == [(2025, 3), (2025, 2), (2025, 1)]
-    # Cupo repartido: 300 // 3 = 100 por mes.
-    assert all(limit == 100 for _, _, limit in calls)
+    assert calls == meses
     assert result["inserted"] == 0
-
-
-def test_seed_negatives_crosses_year_boundary(monkeypatch) -> None:
-    calls: list[tuple[int, int, int]] = []
-
-    def fake_collect(year, month, limit, *, include_ti):
-        calls.append((year, month, limit))
-        return [], 0, 0
-
-    monkeypatch.setattr(mt, "_collect_negatives_from_month", fake_collect)
-    monkeypatch.setattr("db.database.init_db", lambda: None)
-
-    mt.seed_negatives(year=2025, month=1, max_negatives=200, spread_months=3)
-
-    months = [(y, m) for y, m, _ in calls]
-    assert months == [(2025, 1), (2024, 12), (2024, 11)]
-
-
-def test_seed_negatives_single_month_backward_compat(monkeypatch) -> None:
-    calls: list[tuple[int, int, int]] = []
-
-    def fake_collect(year, month, limit, *, include_ti):
-        calls.append((year, month, limit))
-        return [], 0, 0
-
-    monkeypatch.setattr(mt, "_collect_negatives_from_month", fake_collect)
-    monkeypatch.setattr("db.database.init_db", lambda: None)
-
-    mt.seed_negatives(year=2025, month=3, max_negatives=500)
-
-    # spread_months=1 (default): un solo mes con el cupo completo.
-    assert calls == [(2025, 3, 500)]

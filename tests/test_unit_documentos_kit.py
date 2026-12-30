@@ -200,15 +200,11 @@ def test_los_motivos_de_exclusion_salen_sin_contestar() -> None:
     assert parte_3.count("☐ Sí") == parte_3.count("☐ No") == 23
 
 
-def test_las_declaraciones_salen_sin_marcar() -> None:
+def test_la_declaracion_cubre_lo_que_pide_la_ley_y_sale_sin_marcar() -> None:
+    """Artículos 140.1, 71.1.d y 159.4.c de la LCSP, consultados el 2026-12-27."""
     texto = _texto("declaracion_responsable", _COMPLETO)
     assert "☒" not in texto
     assert texto.count("☐") == 10
-
-
-def test_la_declaracion_cubre_lo_que_pide_la_ley() -> None:
-    """Artículos 140.1, 71.1.d y 159.4.c de la LCSP, consultados el 2026-12-27."""
-    texto = _texto("declaracion_responsable", _COMPLETO)
     for exigencia in (
         "válidamente constituida",  # 140.1.a.1.º
         "debida representación",
@@ -243,10 +239,7 @@ def test_el_deuc_lleva_lo_que_se_sabe() -> None:
         "Soporte <ERP> & más",
     ):
         assert dato in texto, dato
-
-
-def test_un_certificado_caducado_no_se_declara_y_se_dice() -> None:
-    texto = _texto("deuc", _COMPLETO)
+    # Un certificado caducado no se declara, y se dice.
     assert "Caducados en tu perfil, no se han incluido: ISO 9001 (hasta el 30/09/2026)." in texto
     assert "ISO 9001 (vigente" not in texto
 
@@ -323,9 +316,6 @@ def test_cada_hueco_dice_donde_se_arregla() -> None:
 def test_un_dato_guardado_no_puede_colar_marcado() -> None:
     raro = replace(_COMPLETO, licitador=DatosLicitador(domicilio="Calle <b>1</b> & \x0b 2"))
     assert "Calle <b>1</b> & 2" in _texto("deuc", raro)
-
-
-# ── El modelo del pliego ─────────────────────────────────────────────────────
 
 
 def _pagina(numero: int, texto: str, inicio: int = 0) -> PaginaConCita:

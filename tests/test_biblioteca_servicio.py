@@ -7,13 +7,16 @@ documento con el mismo id. Las consultas y las rutas, en
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
-from shared.object_store import ObjectStoreError
+import services.biblioteca as mod
+from services import pursuit_attachments as adjuntos
+from shared.object_store import NullObjectStore, ObjectStoreError
+from tests.dobles_tenencia import alcance_fijo
 
 
 class _Almacen:
@@ -27,9 +30,6 @@ class _Almacen:
     def put(self, key: str, data: bytes, *, content_type: str | None = None) -> None:
         self.objetos[key] = data
 
-    def get(self, key: str) -> bytes | None:
-        return self.objetos.get(key)
-
     def delete(self, key: str) -> bool:
         if self.falla:
             raise ObjectStoreError("el bucket no responde")
@@ -38,9 +38,9 @@ class _Almacen:
 
 
 class _Repo:
-    def __init__(self, pasos: list[str], *, documentos: int = 0) -> None:
+    def __init__(self, pasos: list[str]) -> None:
         self.pasos = pasos
-        self.documentos = documentos
+        self.documentos = 0
 
     def get(self, documento_id: int, *, organization_id: int) -> dict[str, object]:
         return {"id": documento_id, "blob_key": f"adjuntos/{organization_id}/biblioteca/x"}
@@ -60,20 +60,14 @@ class _Repo:
 
 
 @pytest.fixture
-def pasos(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    import services.biblioteca as mod
-
-    @contextmanager
-    def alcance(user_id: int, organization_id: int, *, write: bool = False) -> Any:
-        yield organization_id, "member"
-
-    monkeypatch.setattr(mod, "alcance_resuelto", alcance)
-    return []
+def repo(monkeypatch: pytest.MonkeyPatch) -> _Repo:
+    falso = _Repo([])
+    monkeypatch.setattr(mod, "alcance_resuelto", alcance_fijo(7, "member"))
+    monkeypatch.setattr(mod, "_repo", falso)
+    return falso
 
 
 def _subir() -> object:
-    import services.biblioteca as mod
-
     return mod.subir(
         1,
         7,
@@ -87,72 +81,48 @@ def _subir() -> object:
 
 
 def test_borrar_quita_el_binario_antes_que_la_fila(
-    pasos: list[str], monkeypatch: pytest.MonkeyPatch
+    repo: _Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import services.biblioteca as mod
-
-    monkeypatch.setattr(mod, "_repo", _Repo(pasos))
-    monkeypatch.setattr(mod, "get_object_store", lambda: _Almacen(pasos))
+    monkeypatch.setattr(mod, "get_object_store", lambda: _Almacen(repo.pasos))
 
     assert mod.borrar(1, 7, 3) is True
-    assert pasos == ["binario", "fila"]
+    assert repo.pasos == ["binario", "fila"]
 
 
-def test_si_el_almacen_falla_la_fila_se_queda_para_reintentar(
-    pasos: list[str], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("almacen", "error"),
+    [
+        # Al revés, el currículo seguiría en el bucket sin nada que lo señalara.
+        pytest.param(_Almacen([], falla=True), ObjectStoreError, id="el-almacen-falla"),
+        pytest.param(NullObjectStore(), adjuntos.AttachmentStoreUnavailable, id="sin-almacen"),
+    ],
+)
+def test_si_no_se_borra_el_binario_la_fila_se_queda(
+    repo: _Repo, monkeypatch: pytest.MonkeyPatch, almacen: Any, error: type[Exception]
 ) -> None:
-    """Al revés, el currículo seguiría en el bucket sin nada que lo señalara."""
-    import services.biblioteca as mod
+    monkeypatch.setattr(mod, "get_object_store", lambda: almacen)
 
-    monkeypatch.setattr(mod, "_repo", _Repo(pasos))
-    monkeypatch.setattr(mod, "get_object_store", lambda: _Almacen(pasos, falla=True))
-
-    with pytest.raises(ObjectStoreError):
+    with pytest.raises(error):
         mod.borrar(1, 7, 3)
-    assert pasos == []
-
-
-def test_sin_almacen_no_se_dice_que_se_ha_borrado(
-    pasos: list[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import services.biblioteca as mod
-    from services.pursuit_attachments import AttachmentStoreUnavailable
-    from shared.object_store import NullObjectStore
-
-    monkeypatch.setattr(mod, "_repo", _Repo(pasos))
-    monkeypatch.setattr(mod, "get_object_store", NullObjectStore)
-
-    with pytest.raises(AttachmentStoreUnavailable):
-        mod.borrar(1, 7, 3)
-    assert pasos == []
+    assert repo.pasos == []
 
 
 def test_borrar_la_cuenta_sin_almacen_cuenta_lo_pendiente_y_no_pierde_la_fila(
-    pasos: list[str], monkeypatch: pytest.MonkeyPatch
+    repo: _Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Un almacén apagado no es un almacén vacío: el binario puede seguir en el bucket."""
-    import services.biblioteca as mod
-    from shared.object_store import NullObjectStore
-
-    class _Organizaciones:
-        def personal_de(self, user_id: int) -> int:
-            return 7
-
-    monkeypatch.setattr(mod, "OrganizationRepository", _Organizaciones)
-    monkeypatch.setattr(mod, "_repo", _Repo(pasos))
+    organizaciones = SimpleNamespace(personal_de=lambda user_id: 7)
+    monkeypatch.setattr(mod, "OrganizationRepository", lambda: organizaciones)
     monkeypatch.setattr(mod, "get_object_store", NullObjectStore)
 
     assert mod.purgar_personal(1) == 1
-    assert pasos == []
+    assert repo.pasos == []
 
 
 def test_una_subida_que_no_se_registra_no_deja_el_binario(
-    pasos: list[str], monkeypatch: pytest.MonkeyPatch
+    repo: _Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import services.biblioteca as mod
-
-    almacen = _Almacen(pasos)
-    monkeypatch.setattr(mod, "_repo", _Repo(pasos))
+    almacen = _Almacen(repo.pasos)
     monkeypatch.setattr(mod.adjuntos, "almacen_con_hueco", lambda org, n: almacen)
 
     with pytest.raises(RuntimeError, match="Postgres"):
@@ -160,24 +130,14 @@ def test_una_subida_que_no_se_registra_no_deja_el_binario(
     assert almacen.objetos == {}
 
 
-def test_la_biblioteca_tiene_tope_de_documentos(
-    pasos: list[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import services.biblioteca as mod
-
-    monkeypatch.setattr(mod, "_repo", _Repo(pasos, documentos=mod.MAX_DOCUMENTOS))
+def test_la_biblioteca_tiene_tope_de_documentos(repo: _Repo) -> None:
+    repo.documentos = mod.MAX_DOCUMENTOS
     with pytest.raises(mod.BibliotecaLlena, match="Borra los que ya no uses"):
         _subir()
 
 
-def test_la_firma_de_un_adjunto_no_abre_un_documento_ni_al_reves(
-    pasos: list[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_la_firma_de_un_adjunto_no_abre_un_documento_ni_al_reves(repo: _Repo) -> None:
     """Los ids de las dos tablas coinciden: sin otro prefijo, el enlace valdría."""
-    import services.biblioteca as mod
-    from services import pursuit_attachments as adjuntos
-
-    monkeypatch.setattr(mod, "_repo", _Repo(pasos))
     documento = mod.enlace(1, 7, 3)
     assert documento is not None
     token_documento = documento.path.rpartition("&t=")[2]
@@ -193,15 +153,13 @@ def test_la_firma_de_un_adjunto_no_abre_un_documento_ni_al_reves(
 
 
 def test_la_vigencia_cuenta_los_dias_desde_el_hoy_peninsular(
-    pasos: list[str], monkeypatch: pytest.MonkeyPatch
+    repo: _Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Pasada la medianoche peninsular, lo que venció ayer ya está caducado.
 
     Contaba desde el día UTC: durante una hora (dos en verano) decía «caduca
     pronto» de un certificado que la tarjeta de Capacidad daba por caducado.
     """
-    import services.biblioteca as mod
-
     fila = {
         "id": 3,
         "organization_id": 7,
@@ -214,8 +172,7 @@ def test_la_vigencia_cuenta_los_dias_desde_el_hoy_peninsular(
         "sha256": "x",
         "created_at": datetime(2026, 1, 1, tzinfo=UTC),
     }
-    monkeypatch.setattr(mod, "_repo", _Repo(pasos))
-    monkeypatch.setattr(mod._repo, "list_for_organization", lambda *_, **__: [fila])
+    monkeypatch.setattr(repo, "list_for_organization", lambda *_, **__: [fila])
     monkeypatch.setattr(mod, "hoy_peninsular", lambda: date(2026, 10, 15))
 
     [documento] = mod.listar(1, 7)
@@ -224,10 +181,7 @@ def test_la_vigencia_cuenta_los_dias_desde_el_hoy_peninsular(
 
 
 def test_el_titulo_por_defecto_es_el_nombre_sin_extension() -> None:
-    from services.biblioteca import _titulo
-    from services.pursuit_attachments import AttachmentError
-
-    assert _titulo("  ", "ISO 27001.pdf") == "ISO 27001"
-    assert _titulo("ISO\x00 9001 ", "x.pdf") == "ISO 9001"
-    with pytest.raises(AttachmentError, match="300"):
-        _titulo("a" * 301, "x.pdf")
+    assert mod._titulo("  ", "ISO 27001.pdf") == "ISO 27001"
+    assert mod._titulo("ISO\x00 9001 ", "x.pdf") == "ISO 9001"
+    with pytest.raises(adjuntos.AttachmentError, match="300"):
+        mod._titulo("a" * 301, "x.pdf")

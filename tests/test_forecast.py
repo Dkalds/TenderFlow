@@ -1,6 +1,10 @@
-"""Tests para dashboard/forecast.py — cálculos de fecha y duración."""
+"""``build_forecast_df`` (fecha de fin estimada y estado según lo que falta) y la
+proyección de volumen cuando Holt-Winters no ajusta."""
 
 from __future__ import annotations
+
+from typing import Any
+from unittest.mock import MagicMock
 
 import pandas as pd
 import pytest
@@ -11,78 +15,78 @@ from services.analytics.forecast import (
     forecast_volume_from_monthly,
 )
 
-# ─── build_forecast_df ───────────────────────────────────────────────────────
+_SIN_ADJUDICACIONES = pd.DataFrame()
 
 
-def _lic_df(n: int = 3, tipo: str = "Mantenimiento") -> pd.DataFrame:
-    """DataFrame mínimo de licitaciones para build_forecast_df."""
-    now = pd.Timestamp("2024-06-01")
+def _licitaciones(**columnas: Any) -> pd.DataFrame:
+    """Tres contratos de 24, 12 y 36 meses, publicados con 30 días de diferencia."""
     return pd.DataFrame(
         {
-            "id_externo": [f"lic-{i}" for i in range(n)],
-            "titulo": [f"Contrato {i}" for i in range(n)],
-            "tipo_proyecto": [tipo] * n,
-            "fecha_publicacion": [(now - pd.Timedelta(days=i * 30)).isoformat() for i in range(n)],
-            "importe": [50_000.0 * (i + 1) for i in range(n)],
-            "duracion_valor": [24.0, 12.0, 36.0][:n],
-            "duracion_unidad": ["MON", "MON", "MON"][:n],
-            "fecha_inicio": [None] * n,
-            "fecha_fin": [None] * n,
+            "id_externo": ["lic-0", "lic-1", "lic-2"],
+            "tipo_proyecto": "Mantenimiento",
+            "fecha_publicacion": ["2024-06-01", "2024-05-02", "2024-04-02"],
+            "importe": [50_000.0, 100_000.0, 150_000.0],
+            "duracion_valor": [24.0, 12.0, 36.0],
+            "duracion_unidad": "MON",
+            "fecha_inicio": None,
+            "fecha_fin": None,
+            **columnas,
         }
     )
 
 
-class TestBuildForecastDf:
-    def test_empty_licitaciones_returns_empty(self):
-        result = build_forecast_df(pd.DataFrame(), pd.DataFrame())
-        assert result.empty
-
-    def test_filters_mantenimiento_by_default(self):
-        df = _lic_df(3, tipo="Desarrollo")
-        result = build_forecast_df(df, pd.DataFrame())
-        assert result.empty
-
-    def test_no_filter_when_solo_mantenimiento_false(self):
-        df = _lic_df(3, tipo="Desarrollo")
-        result = build_forecast_df(df, pd.DataFrame(), solo_mantenimiento=False)
-        assert not result.empty
-
-    def test_sorted_by_fecha_fin_estimada(self):
-        lic = _lic_df(3).assign(fecha_fin=["2027-06-01", "2027-01-01", "2028-01-01"])
-        adj = pd.DataFrame(
-            {
-                "licitacion_id": ["lic-1"],
-                "fecha_adjudicacion": ["2024-03-01"],
-                "n_ofertas_recibidas": [3],
-                "nombre": ["Empresa X"],
-            }
-        )
-
-        result = build_forecast_df(lic, adj)
-
-        assert list(result["id_externo"]) == ["lic-1", "lic-0", "lic-2"]
-        primera = result.iloc[0]
-        assert primera["fecha_fin_estimada"] == pd.Timestamp("2027-01-01")
-        assert primera["relicit_inicio"] == pd.Timestamp("2026-07-01")
+def test_sin_licitaciones_no_hay_prevision():
+    assert build_forecast_df(pd.DataFrame(), _SIN_ADJUDICACIONES).empty
 
 
-def test_sin_holt_winters_se_proyecta_la_recta_y_se_dice(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_solo_mantenimiento_salvo_que_se_pida_todo():
+    desarrollo = _licitaciones(tipo_proyecto="Desarrollo")
+    assert build_forecast_df(desarrollo, _SIN_ADJUDICACIONES).empty
+    todos = build_forecast_df(desarrollo, _SIN_ADJUDICACIONES, solo_mantenimiento=False)
+    assert len(todos) == 3
+
+
+def test_el_fin_sale_de_la_duracion_y_ordena_el_resultado():
+    result = build_forecast_df(_licitaciones(), _SIN_ADJUDICACIONES)
+
+    assert list(result["id_externo"]) == ["lic-1", "lic-0", "lic-2"]
+    assert list(result["duracion_meses"]) == [12.0, 24.0, 36.0]
+    fines = [f"{f:%Y-%m-%d}" for f in result["fecha_fin_estimada"]]
+    assert fines == ["2025-05-02", "2026-06-01", "2027-04-02"]
+    assert result["fecha_adj_calc"].isna().all()
+
+
+def test_la_adjudicacion_aporta_el_ganador():
+    adjudicacion = pd.DataFrame(
+        {"licitacion_id": ["lic-0"], "fecha_adjudicacion": "2024-03-01", "nombre": "Empresa X"}
+    )
+    result = build_forecast_df(_licitaciones(), adjudicacion).set_index("id_externo")
+
+    assert result.loc["lic-0", "adjudicatarios"] == "Empresa X"
+    assert pd.isna(result.loc["lic-1", "adjudicatarios"])
+
+
+def test_estado_segun_lo_que_falta_para_el_fin():
+    hoy = pd.Timestamp.now("UTC").tz_localize(None).normalize()
+    fines = [f"{hoy + pd.Timedelta(days=dias):%Y-%m-%d}" for dias in (-10, 30, 300)]
+    result = build_forecast_df(_licitaciones(fecha_fin=fines), _SIN_ADJUDICACIONES)
+
+    assert list(result["estado_forecast"]) == ["Ya vencido", "<3 meses", "6-12 meses"]
+    assert list(result["dias_hasta_fin"]) == pytest.approx([-10, 30, 300], abs=1)
+
+
+def test_sin_holt_winters_se_proyecta_la_recta_y_se_dice(monkeypatch: pytest.MonkeyPatch):
     """La recta sigue donde acaba la serie, y ``modelo`` dice que no es Holt-Winters."""
-
-    def _falla(*_args: object, **_kwargs: object) -> None:
-        raise ValueError("no converge")
-
-    monkeypatch.setattr("statsmodels.tsa.holtwinters.ExponentialSmoothing", _falla)
-    hist = pd.DataFrame(
-        {
-            "mes": pd.date_range("2025-01-01", periods=5, freq="MS"),
-            "valor": [1.0, 2.0, 3.0, 4.0, 5.0],
-        }
+    monkeypatch.setattr(
+        "statsmodels.tsa.holtwinters.ExponentialSmoothing",
+        MagicMock(side_effect=ValueError("no converge")),
     )
+    meses = pd.date_range("2025-01-01", periods=5, freq="MS")
+    hist = pd.DataFrame({"mes": meses, "valor": [1.0, 2.0, 3.0, 4.0, 5.0]})
 
     result = forecast_volume_from_monthly(hist, months_ahead=3)
 
     proyeccion = result[result["tipo"] == "forecast"]
     assert set(result["modelo"]) == {MODELO_LINEAL}
     assert list(proyeccion["valor"]) == pytest.approx([6.0, 7.0, 8.0])
-    assert [m.strftime("%Y-%m") for m in proyeccion["mes"]] == ["2025-06", "2025-07", "2025-08"]
+    assert [f"{m:%Y-%m}" for m in proyeccion["mes"]] == ["2025-06", "2025-07", "2025-08"]

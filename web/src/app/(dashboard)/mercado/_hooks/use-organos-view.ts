@@ -18,9 +18,11 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
+import type { PuntoMapaOrgano } from "@/components/charts/organos-charts";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { urlApi } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
+import { mediana } from "@/lib/chart-interaction";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { useDebounce } from "@/hooks/use-debounce";
 import { foldText, truncate } from "@/lib/utils";
@@ -33,23 +35,9 @@ export type TopScoredItem = Schemas["TopScored"];
 export type Adjudicatario = Schemas["TopAdjudicatario"];
 export type OrganoDetailResponse = Schemas["OrganoDetailResult"];
 
-/** Un órgano en el mapa de compradores. */
-export interface PuntoOrgano {
-  organo: string;
-  ccaa?: string | null;
-  count: number;
-  importe: number;
-  /** Importe medio por licitación: el tamaño del punto. */
-  medio: number;
-  /** Nombre corto junto al punto, sólo en los que destacan; vacío en el resto. */
-  etiqueta: string;
-  seleccionado: boolean;
-}
-
 /** Una fila del gráfico mariposa: las dos medidas a escala del máximo visible. */
 export interface FilaMariposa {
   organo: string;
-  ccaa?: string | null;
   count: number;
   importe: number;
   pctCount: number;
@@ -62,13 +50,6 @@ export const FILAS_MARIPOSA = 12;
 
 /** Cuántos puntos llevan su nombre al lado, por cada una de las dos medidas. */
 const ETIQUETAS_POR_MEDIDA = 6;
-
-function mediana(valores: number[]): number | null {
-  if (valores.length < 2) return null;
-  const ordenados = [...valores].sort((a, b) => a - b);
-  const mitad = Math.floor(ordenados.length / 2);
-  return ordenados.length % 2 === 0 ? (ordenados[mitad - 1] + ordenados[mitad]) / 2 : ordenados[mitad];
-}
 
 export function useOrganosView() {
   const searchParams = useSearchParams();
@@ -157,7 +138,7 @@ export function useOrganosView() {
     [filteredItems],
   );
 
-  const puntos = useMemo<PuntoOrgano[]>(() => {
+  const puntos = useMemo<PuntoMapaOrgano[]>(() => {
     const porCount = [...filteredItems].sort((a, b) => b.count - a.count).slice(0, ETIQUETAS_POR_MEDIDA);
     const porImporte = [...filteredItems].sort((a, b) => b.importe - a.importe).slice(0, ETIQUETAS_POR_MEDIDA);
     const conEtiqueta = new Set([...porCount, ...porImporte].map((o) => o.organo_contratacion));
@@ -165,7 +146,6 @@ export function useOrganosView() {
       const seleccionado = o.organo_contratacion === organoAbierto;
       return {
         organo: o.organo_contratacion,
-        ccaa: o.ccaa,
         count: o.count,
         importe: o.importe,
         medio: o.count > 0 ? o.importe / o.count : 0,
@@ -181,7 +161,6 @@ export function useOrganosView() {
     const maxImporte = Math.max(1, ...filas.map((o) => o.importe));
     return filas.map((o) => ({
       organo: o.organo_contratacion,
-      ccaa: o.ccaa,
       count: o.count,
       importe: o.importe,
       pctCount: (o.count / maxCount) * 100,

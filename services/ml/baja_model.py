@@ -76,7 +76,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict, cast
 
 from observability.logging import get_logger
 from services.ml.features import (
@@ -151,9 +151,6 @@ MAX_CATEGORIAS = 255
 # colisionar con un valor real (CPV, CCAA, tipo de contrato…).
 CATEGORIA_OTRAS = "__otras__"
 
-# Hiperparámetros de partida (los que estuvieron fijos desde la Fase 6.1).
-_ValorHiper = int | float | None
-
 
 class _Hiper(TypedDict):
     max_iter: int
@@ -163,6 +160,7 @@ class _Hiper(TypedDict):
     l2_regularization: float
 
 
+# Hiperparámetros de partida (los que estuvieron fijos desde la Fase 6.1).
 _HIPER_BASE: _Hiper = {
     "max_iter": 300,
     "learning_rate": 0.06,
@@ -173,7 +171,7 @@ _HIPER_BASE: _Hiper = {
 # Rejilla de la búsqueda aleatoria. Se explora solo con q=0.5 y los ganadores
 # se reutilizan en p10/p90: triplicar la búsqueda para afinar las colas no
 # compensa en un reentrenamiento mensual.
-_REJILLA: dict[str, list[_ValorHiper]] = {
+_REJILLA: dict[str, list[int | float | None]] = {
     "max_iter": [200, 300, 500],
     "learning_rate": [0.03, 0.06, 0.10],
     "max_depth": [4, 6, 8, None],
@@ -516,14 +514,8 @@ def _fechas_adjudicacion(hasta: str | None = None, *, por_lote: bool = False) ->
     from db.repositories.ml_dataset import MlDatasetRepository
 
     repo = MlDatasetRepository()
-    if not por_lote:
-        return {
-            str(row["id_externo"]): str(row["fecha_adjudicacion"])[:10]
-            for row in repo.pares_baja_agregada(hasta)
-            if row.get("fecha_adjudicacion")
-        }
     fechas: dict[str, str] = {}
-    for row in repo.pares_baja_por_lote(hasta):
+    for row in repo.pares_baja_por_lote(hasta) if por_lote else repo.pares_baja_agregada(hasta):
         if not row.get("fecha_adjudicacion"):
             continue
         clave, fecha = str(row["id_externo"]), str(row["fecha_adjudicacion"])[:10]
@@ -691,43 +683,13 @@ def _folds_rolling(
     return folds or [_split_temporal(filas, valid_meses, fechas_label)]
 
 
-def _a_hiper(crudo: Mapping[str, object]) -> _Hiper:
-    """Extrae los cinco hiperparámetros tipados desde un mapeo genérico."""
-    max_iter = crudo.get("max_iter")
-    learning_rate = crudo.get("learning_rate")
-    max_depth = crudo.get("max_depth")
-    min_samples_leaf = crudo.get("min_samples_leaf")
-    l2_regularization = crudo.get("l2_regularization")
-    return {
-        "max_iter": (
-            int(max_iter) if isinstance(max_iter, int | float) else _HIPER_BASE["max_iter"]
-        ),
-        "learning_rate": (
-            float(learning_rate)
-            if isinstance(learning_rate, int | float)
-            else _HIPER_BASE["learning_rate"]
-        ),
-        "max_depth": int(max_depth) if isinstance(max_depth, int | float) else None,
-        "min_samples_leaf": (
-            int(min_samples_leaf)
-            if isinstance(min_samples_leaf, int | float)
-            else _HIPER_BASE["min_samples_leaf"]
-        ),
-        "l2_regularization": (
-            float(l2_regularization)
-            if isinstance(l2_regularization, int | float)
-            else _HIPER_BASE["l2_regularization"]
-        ),
-    }
-
-
 def _fit_quantil(
     q: float,
     X: npt.NDArray[np.float64],
     y: npt.NDArray[np.float64],
     pesos: npt.NDArray[np.float64],
     cat_mask: list[bool],
-    hiper: Mapping[str, object],
+    hiper: _Hiper,
 ) -> HistGradientBoostingRegressor:
     from sklearn.ensemble import HistGradientBoostingRegressor
 
@@ -736,7 +698,7 @@ def _fit_quantil(
         quantile=q,
         categorical_features=cat_mask,
         random_state=42,
-        **_a_hiper(hiper),
+        **hiper,
     )
     est.fit(X, y, sample_weight=pesos)
     return est
@@ -768,7 +730,7 @@ def _fit_sin_baja(
     return est
 
 
-def _combinaciones(n: int, semilla: int = 42) -> list[_Hiper]:
+def _combinaciones(n: int) -> list[_Hiper]:
     """``n`` combinaciones distintas de :data:`_REJILLA`, más la base.
 
     Determinista: dos entrenamientos sobre el mismo dataset exploran las mismas
@@ -777,18 +739,14 @@ def _combinaciones(n: int, semilla: int = 42) -> list[_Hiper]:
     # S311: muestreo de hiperparámetros, no criptografía. La semilla fija es un
     # requisito aquí — dos entrenamientos del mismo dataset deben explorar lo
     # mismo y elegir lo mismo.
-    rng = random.Random(semilla)  # noqa: S311
-    combos: list[_Hiper] = [_HIPER_BASE.copy()]
-    vistas = {tuple(sorted(_HIPER_BASE.items(), key=lambda kv: kv[0]))}
+    rng = random.Random(42)  # noqa: S311
+    combos = [_HIPER_BASE.copy()]
     intentos = 0
     while len(combos) <= n and intentos < n * 20:
         intentos += 1
-        combo = _a_hiper({k: rng.choice(v) for k, v in sorted(_REJILLA.items())})
-        clave = tuple(sorted(combo.items(), key=lambda kv: kv[0]))
-        if clave in vistas:
-            continue
-        vistas.add(clave)
-        combos.append(combo)
+        combo = cast("_Hiper", {k: rng.choice(v) for k, v in sorted(_REJILLA.items())})
+        if combo not in combos:
+            combos.append(combo)
     return combos
 
 
@@ -880,7 +838,6 @@ def _offsets_conformal_por_lado(
     p10: npt.NDArray[np.float64],
     p90: npt.NDArray[np.float64],
     y: npt.NDArray[np.float64],
-    cola: float = _COLA_NOMINAL,
 ) -> tuple[float, float]:
     """``(inferior, superior)``: split-CQR asimétrico (Romano et al., §6).
 
@@ -889,14 +846,14 @@ def _offsets_conformal_por_lado(
     0, esos pares dan score 0 justo donde cae el cuantil del 80 %: el offset se
     quedaba clavado en 0,0 (las cinco versiones registradas) y el extremo
     superior no se podía estrechar. Por lado, cada extremo garantiza su cola
-    (``P(y < p10') <= cola`` y ``P(y > p90') <= cola``) y el superior, cuyos
+    (:data:`_COLA_NOMINAL` por debajo y por encima) y el superior, cuyos
     scores no empatan, se ajusta de verdad.
     """
     if len(y) < _MIN_VALID_SAMPLES:
         return 0.0, 0.0
     return (
-        _cuantil_conformal(p10 - y, 1.0 - cola),
-        _cuantil_conformal(y - p90, 1.0 - cola),
+        _cuantil_conformal(p10 - y, 1.0 - _COLA_NOMINAL),
+        _cuantil_conformal(y - p90, 1.0 - _COLA_NOMINAL),
     )
 
 
@@ -1002,26 +959,6 @@ def _metricas_fold(
     }
 
 
-_CLAVES_MEDIA_FOLD: tuple[str, ...] = (
-    "mae_p50",
-    "mae_baseline",
-    "mejora_relativa",
-    "pinball_p10",
-    "pinball_p50",
-    "pinball_p50_baseline",
-    "pinball_p90",
-    "mae_mediana_constante",
-    "cobertura_intervalo_80",
-    "fallo_inferior",
-    "fallo_inferior_con_empates",
-    "fallo_superior",
-    "fallo_superior_con_empates",
-    "prevalencia_sin_baja",
-    "brier_sin_baja",
-    "brier_sin_baja_constante",
-)
-
-
 @dataclass(frozen=True)
 class _DatasetPreparado:
     """Dataset filtrado listo para cortes temporales, con sus descartes contados."""
@@ -1029,16 +966,6 @@ class _DatasetPreparado:
     filas: list[FilaDataset]
     descartadas_negativas: int
     descartadas_fecha: int
-
-
-@dataclass(frozen=True)
-class _ConfigEntrenamiento:
-    """Parámetros de entrenamiento leídos de ``settings`` una sola vez."""
-
-    halflife: float
-    n_folds: int
-    n_combos: int
-    usar_conformal: bool
 
 
 @dataclass(frozen=True)
@@ -1061,11 +988,7 @@ class _AjusteFinal:
 
 def _preparar_dataset(*, hasta: str | None, por_lote: bool) -> _DatasetPreparado:
     """Construye el dataset y descarta fechas no parseables y bajas negativas."""
-    filas_todas, _ = (
-        construir_dataset_baja(hasta=hasta, por_lote=True)
-        if por_lote
-        else construir_dataset_baja(hasta=hasta)
-    )
+    filas_todas = construir_dataset_baja(hasta=hasta, por_lote=por_lote)
     # Una fila con fecha no parseable no puede caer en ningún lado de un corte
     # temporal; se descarta con log en vez de abortar el entrenamiento (ver
     # `filtrar_fechas_invalidas`).
@@ -1113,7 +1036,7 @@ def _ajustar(
     train_ajuste: list[FilaDataset],
     *,
     cat_mask: list[bool],
-    hiper: Mapping[str, object],
+    hiper: _Hiper,
     halflife: float,
 ) -> _AjusteFinal:
     """Ajusta los tres cuantiles y el clasificador auxiliar, sin conformalizar."""
@@ -1164,7 +1087,7 @@ def _ajustar_y_calibrar(
     valid_final: list[FilaDataset],
     *,
     cat_mask: list[bool],
-    hiper: Mapping[str, object],
+    hiper: _Hiper,
     halflife: float,
     valid_meses: int,
     fechas_label: Mapping[str, str],
@@ -1199,7 +1122,7 @@ def _evaluar_folds(
     ajuste: _AjusteFinal,
     *,
     cat_mask: list[bool],
-    hiper: Mapping[str, object],
+    hiper: _Hiper,
     halflife: float,
 ) -> list[dict[str, float]]:
     """Métricas rolling-origin por fold; el último usa el ajuste conformalizado.
@@ -1273,7 +1196,7 @@ def _resumir_y_decidir(
         m = sum(valores) / len(valores)
         return round(math.sqrt(sum((v - m) ** 2 for v in valores) / len(valores)), 5)
 
-    medias = {clave: _media(clave) for clave in _CLAVES_MEDIA_FOLD}
+    medias = {clave: _media(clave) for clave in por_fold[0]}
     mae_p50_std = _desv("mae_p50")
     cobertura_std = _desv("cobertura_intervalo_80")
     mejora = medias["mejora_relativa"]
@@ -1500,20 +1423,15 @@ def entrenar(
         log.warning("baja_model_insufficient_data", n=len(prep.filas), min=MIN_TRAIN_SAMPLES)
         return {"status": "datos_insuficientes", "n": len(prep.filas)}
 
-    cfg = _ConfigEntrenamiento(
-        halflife=float(getattr(settings, "ML_BAJA_HALFLIFE_MESES", 18.0)),
-        n_folds=int(getattr(settings, "ML_BAJA_FOLDS", 3)),
-        n_combos=int(getattr(settings, "ML_BAJA_SEARCH_COMBOS", 8)),
-        usar_conformal=bool(getattr(settings, "ML_BAJA_CONFORMAL", True)),
-    )
+    halflife = settings.ML_BAJA_HALFLIFE_MESES
     cat_mask = [col in CATEGORICAL_COLUMNS for col in FEATURE_COLUMNS]
     # Cuándo pasó a ser observable la etiqueta de cada fila: sin esto los folds
     # se cortan por la publicación y el train ve bajas del futuro.
     fechas_label, fechas_label_invalidas = sanear_fechas_label(
-        _fechas_adjudicacion(hasta, por_lote=True) if por_lote else _fechas_adjudicacion(hasta)
+        _fechas_adjudicacion(hasta, por_lote=por_lote)
     )
-    folds = _folds_rolling(prep.filas, valid_meses, cfg.n_folds, fechas_label)
-    hiper, n_explorados = _buscar_hiper(folds, cat_mask, cfg.n_combos, cfg.halflife)
+    folds = _folds_rolling(prep.filas, valid_meses, settings.ML_BAJA_FOLDS, fechas_label)
+    hiper, n_explorados = _buscar_hiper(folds, cat_mask, settings.ML_BAJA_SEARCH_COMBOS, halflife)
 
     train_final, valid_final = folds[-1]
     ajuste = _ajustar_y_calibrar(
@@ -1521,18 +1439,12 @@ def entrenar(
         valid_final,
         cat_mask=cat_mask,
         hiper=hiper,
-        halflife=cfg.halflife,
+        halflife=halflife,
         valid_meses=valid_meses,
         fechas_label=fechas_label,
-        usar_conformal=cfg.usar_conformal,
+        usar_conformal=settings.ML_BAJA_CONFORMAL,
     )
-    por_fold = _evaluar_folds(
-        folds,
-        ajuste,
-        cat_mask=cat_mask,
-        hiper=hiper,
-        halflife=cfg.halflife,
-    )
+    por_fold = _evaluar_folds(folds, ajuste, cat_mask=cat_mask, hiper=hiper, halflife=halflife)
     comparacion = _comparar_con_activa(
         nombre_modelo,
         valid_final,
@@ -1541,7 +1453,7 @@ def entrenar(
         fechas_label=fechas_label,
         cat_mask=cat_mask,
         hiper=hiper,
-        halflife=cfg.halflife,
+        halflife=halflife,
     )
     metricas, decision, prob_util = _resumir_y_decidir(
         prep=prep,
@@ -1551,13 +1463,13 @@ def entrenar(
         por_fold=por_fold,
         hiper=hiper,
         n_explorados=n_explorados,
-        halflife=cfg.halflife,
+        halflife=halflife,
         comparacion=comparacion,
         fechas_label=fechas_label,
     )
 
     servido = replace(
-        _ajustar(prep.filas, cat_mask=cat_mask, hiper=hiper, halflife=cfg.halflife),
+        _ajustar(prep.filas, cat_mask=cat_mask, hiper=hiper, halflife=halflife),
         offsets=ajuste.offsets,
     )
     return _guardar_y_registrar(
@@ -1587,7 +1499,7 @@ def _comparar_con_activa(
     filas: list[FilaDataset],
     fechas_label: Mapping[str, str],
     cat_mask: list[bool],
-    hiper: Mapping[str, object],
+    hiper: _Hiper,
     halflife: float,
 ) -> dict[str, float | int | str | None]:
     """MAE de la versión activa y del candidato sobre los **mismos** expedientes.

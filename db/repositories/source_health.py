@@ -83,19 +83,6 @@ class SourceHealthRepository:
             )
             return rows_to_dicts(cur)
 
-    def latency_samples(self, *, limit: int = 50_000) -> list[dict[str, Any]]:
-        """Fechas fuente→ingesta recientes para estimar detección <24h."""
-        with connect_read() as c:
-            cur = c.execute(
-                "SELECT fuente, fecha_actualizacion_fuente, fecha_extraccion "
-                "FROM licitaciones "
-                "WHERE fecha_actualizacion_fuente IS NOT NULL "
-                "AND fecha_extraccion IS NOT NULL "
-                f"ORDER BY {instante_sql('licitaciones', 'fecha_extraccion')} DESC LIMIT %s",
-                (max(1, min(int(limit), 100_000)),),
-            )
-            return rows_to_dicts(cur)
-
     def latency_summary(self, *, limit: int = 50_000) -> dict[str, tuple[int, int]]:
         """Conteos ``{fuente: (en_24h, muestra)}`` agregados en SQL sobre las últimas ``limit`` filas."""
         orden = instante_sql("licitaciones", "fecha_extraccion")

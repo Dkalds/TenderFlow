@@ -84,36 +84,8 @@ def _since_date(row: dict[str, Any], default_since: str) -> str:
 
 
 def _row_to_rule(row: dict[str, Any]) -> WatchlistRule:
-    return WatchlistRule(
-        id=row.get("id"),
-        nombre=row.get("nombre"),
-        keyword=row.get("keyword"),
-        cpv=row.get("cpv"),
-        min_importe=row.get("min_importe"),
-        ccaa=row.get("ccaa"),
-        frequency=row.get("frequency") or "daily",
-        active=True,
-        user_id=row.get("user_id"),
-        organization_id=row.get("organization_id"),
-        visibility=row.get("visibility") or "private",
-        tecnologia=row.get("tecnologia"),
-        organo=row.get("organo"),
-        procedimiento=row.get("procedimiento"),
-        tipo_contrato=row.get("tipo_contrato"),
-        banda_min=row.get("banda_min"),
-        plazo_min_dias=row.get("plazo_min_dias"),
-        max_importe=row.get("max_importe"),
-        provincia=row.get("provincia"),
-        cierre_desde=row.get("cierre_desde"),
-        cierre_hasta=row.get("cierre_hasta"),
-        ccaas=list(row.get("ccaas") or []),
-        provincias=list(row.get("provincias") or []),
-        cpvs=list(row.get("cpvs") or []),
-        tecnologias=list(row.get("tecnologias") or []),
-        excluir_organos=list(row.get("excluir_organos") or []),
-        excluir_cpvs=list(row.get("excluir_cpvs") or []),
-        webhook_id=row.get("webhook_id"),
-    )
+    # Sin los nulos: `frequency` y `visibility` caen a su valor por defecto.
+    return WatchlistRule.model_validate({k: v for k, v in row.items() if v is not None})
 
 
 def check_rules_and_notify(*, tamano_pagina: int = _TAMANO_PAGINA) -> int:

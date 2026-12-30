@@ -22,11 +22,9 @@ export const PAGE_SIZE = 25;
 /**
  * Columnas que el backend sabe ordenar, y el valor de `sort` que espera.
  *
- * `GET /licitaciones/cursor` acepta `sort` con seis valores (`db/repositories/
- * licitaciones.py::_SORT_MAP`) y **rechaza con 422 cualquier otro**. Las
- * tres de aquí se ordenan en servidor sobre el total; el resto se ordena en
- * cliente sobre la página cargada, y la tabla lo dice en vez de fingir un orden
- * global.
+ * `GET /licitaciones/cursor` rechaza con 422 cualquier otro. Las tres de aquí
+ * se ordenan en servidor sobre el total; el resto se ordena en cliente sobre la
+ * página cargada, y la tabla lo dice en vez de fingir un orden global.
  */
 export const SERVER_SORT: Record<string, string> = {
   titulo: "titulo",

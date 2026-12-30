@@ -163,7 +163,7 @@ class ScoringMixin:
 
     # ── Scoring / pipeline: proyecciones acotadas y contexto ─────────────
 
-    # Columnas que _score_row (services/analytics/scoring.py) necesita leer.
+    # Columnas que _puntuar (services/analytics/_scoring_core.py) necesita leer.
     # `descripcion` no se expone en la respuesta: es insumo de la afinidad, que
     # antes solo miraba el título — y el título de un pliego español rara vez
     # nombra la tecnología. En PLACSP viene del `<summary>` ATOM, así que son

@@ -13,9 +13,14 @@ from typing import Any, ClassVar
 import pytest
 
 import services.consenso_llm as mod
-from db.repositories.etiquetas_consenso import Lectura, ParCalibracion
+from db.repositories.etiquetas_consenso import (
+    PREFIJO_GOLDEN,
+    EjemploPendiente,
+    Lectura,
+    ParCalibracion,
+)
 from services.ml.promotion import evaluar_gate
-from services.ml_eval import GoldenEvalResult, evaluate_probas
+from services.ml_eval import GoldenEvalResult, evaluate_probas, load_golden_set
 
 _METRICAS: dict[str, Any] = {
     "f1": 0.9,
@@ -155,35 +160,24 @@ class TestLecturas:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Los del repo llevan la etiqueta y la keyword: «g-sap-nokw-01», «g-no-ti-04»."""
-        from db.repositories.etiquetas_consenso import PREFIJO_GOLDEN, EjemploPendiente
-        from services.ml_eval import load_golden_set
-
         golden = load_golden_set()
-        filas = [
-            EjemploPendiente(
-                ejemplo_id=PREFIJO_GOLDEN + e.id,
-                procedencia="golden",
-                titulo=None,
-                descripcion=None,
-                cpv=None,
-                importe=None,
-                organo_contratacion=None,
-                estado=None,
-                fecha_publicacion=None,
-            )
-            for e in golden
-        ]
-        anuncios = mod._anuncios(filas)
-        assert [id_ for id_, _ in anuncios] == [f["ejemplo_id"] for f in filas]
-        llamadas = self._responder(monkeypatch, {"es_ti": True, "sap": False})
-        for _, anuncio in anuncios:
-            mod.lectura_b(anuncio, model="m")
-        llamadas_a = self._responder(monkeypatch, _respuesta_a(es_ti=True))
-        for _, anuncio in anuncios:
-            mod.lectura_a(anuncio, model="m")
-        for lote in (llamadas, llamadas_a):
-            assert len(lote) == len(golden) > 0
-            for ejemplo, llamada in zip(golden, lote, strict=True):
+        sin_datos: dict[str, Any] = dict.fromkeys(EjemploPendiente.__annotations__)
+        anuncios = mod._anuncios(
+            [
+                {**sin_datos, "ejemplo_id": PREFIJO_GOLDEN + e.id, "procedencia": "golden"}  # type: ignore[typeddict-item]  # el resto de claves, a None
+                for e in golden
+            ]
+        )
+        assert [id_ for id_, _ in anuncios] == [PREFIJO_GOLDEN + e.id for e in golden]
+        for lectura, respuesta in (
+            (mod.lectura_b, {"es_ti": True, "sap": False}),
+            (mod.lectura_a, _respuesta_a(es_ti=True)),
+        ):
+            llamadas = self._responder(monkeypatch, respuesta)
+            for _, anuncio in anuncios:
+                lectura(anuncio, model="m")
+            assert len(llamadas) == len(golden) > 0
+            for ejemplo, llamada in zip(golden, llamadas, strict=True):
                 enviado = str(llamada["docs"])
                 assert ejemplo.titulo in enviado
                 assert ejemplo.id not in enviado
@@ -206,16 +200,15 @@ class TestLecturas:
         self._responder(monkeypatch, _respuesta_a(**respuesta))
         assert mod.lectura_a(self._LIC, model="m") == esperada
 
-    def test_la_segunda_lectura_puede_no_pronunciarse(
-        self, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(
+        "respuesta",
+        [{"objeto": "x", "es_ti": None, "sap": None}, {"es_ti": False, "sap": True}],
+        ids=["no_se_pronuncia", "sap_sin_ser_ti_se_contradice"],
+    )
+    def test_la_segunda_lectura_puede_no_contar(
+        self, monkeypatch: pytest.MonkeyPatch, respuesta: dict[str, object]
     ) -> None:
-        self._responder(monkeypatch, {"objeto": "x", "es_ti": None, "sap": None})
-        assert mod.lectura_b(self._LIC, model="m") == Lectura(None, None)
-
-    def test_sap_sin_ser_ti_se_contradice_y_no_cuenta(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        self._responder(monkeypatch, {"es_ti": False, "sap": True})
+        self._responder(monkeypatch, respuesta)
         assert mod.lectura_b(self._LIC, model="m") == Lectura(None, None)
 
     def test_una_respuesta_sin_los_campos_es_un_error_y_no_un_no(
@@ -242,28 +235,36 @@ class TestGateConConsenso:
     def test_un_consenso_calibrado_completa_el_holdout(self) -> None:
         assert self._motivos(golden_consenso=self._CONSENSO) == []
 
-    def test_no_completa_si_ni_sumando_llega(self) -> None:
-        motivos = self._motivos(golden_consenso=_medida(12, 10, aciertos=12))
-        assert any(
-            m.startswith("golden_holdout_insuficiente: 17 ejemplos humanos") for m in motivos
-        )
-
-    def test_lo_que_suspende_la_parte_humana_sigue_bloqueando(self) -> None:
-        """Recall incremental humano a cero: el consenso perfecto no lo tapa."""
-        motivos = self._motivos(
-            golden=_medida(8, 9, aciertos=0), golden_consenso=_medida(20, 60, aciertos=20)
-        )
-        assert any(m.startswith("recall_no_keyword 0.0000") for m in motivos)
-
-    def test_una_caida_humana_frente_al_activo_bloquea(self) -> None:
-        motivos = self._motivos(
-            golden_consenso=self._CONSENSO, golden_activo=_medida(8, 9, aciertos=8)
-        )
-        assert any(m.startswith("f1_golden_humano") for m in motivos)
-
-    def test_un_modelo_que_marca_de_mas_no_pasa_por_el_consenso(self) -> None:
-        motivos = self._motivos(golden_consenso=_medida(20, 60, aciertos=20, falsos=40))
-        assert any(m.startswith("precision_consenso") for m in motivos)
+    @pytest.mark.parametrize(
+        ("medidas", "motivo"),
+        [
+            (
+                {"golden_consenso": _medida(12, 10, aciertos=12)},
+                "golden_holdout_insuficiente: 17 ejemplos humanos",
+            ),
+            # Recall incremental humano a cero: el consenso perfecto no lo tapa.
+            (
+                {
+                    "golden": _medida(8, 9, aciertos=0),
+                    "golden_consenso": _medida(20, 60, aciertos=20),
+                },
+                "recall_no_keyword 0.0000",
+            ),
+            (
+                {"golden_consenso": _CONSENSO, "golden_activo": _medida(8, 9, aciertos=8)},
+                "f1_golden_humano",
+            ),
+            (
+                {"golden_consenso": _medida(20, 60, aciertos=20, falsos=40)},
+                "precision_consenso",
+            ),
+        ],
+        ids=["ni_sumando_llega", "suspende_la_humana", "cae_frente_al_activo", "marca_de_mas"],
+    )
+    def test_el_consenso_no_tapa_un_suspenso(
+        self, medidas: dict[str, GoldenEvalResult], motivo: str
+    ) -> None:
+        assert any(m.startswith(motivo) for m in self._motivos(**medidas))
 
     def test_con_holdout_humano_suficiente_el_consenso_no_pinta_nada(self) -> None:
         humano = _medida(30, 30, aciertos=25)

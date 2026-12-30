@@ -19,15 +19,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Final, Literal
 
-__all__ = [
-    "DOMINIOS_DE_CORREO_PUBLICO",
-    "AccessGrantKind",
-    "ConcesionInvalida",
-    "dominio_abierto",
-    "servidor_abierto",
-    "validar_concesion",
-]
-
 AccessGrantKind = Literal["email", "domain"]
 
 

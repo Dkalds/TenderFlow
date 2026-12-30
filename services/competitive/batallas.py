@@ -38,19 +38,6 @@ if TYPE_CHECKING:
 
 log = get_logger(__name__)
 
-__all__ = [
-    "MIN_POR_CELDA",
-    "TRAMOS_IMPORTE",
-    "Batalla",
-    "BatallasContraMi",
-    "CeldaCorte",
-    "batallas_de_usuario",
-    "construir_batallas",
-    "corte_por_procedimiento",
-    "corte_por_tramo",
-    "tramo_de",
-]
-
 #: Cierres mínimos por celda de un corte. El mismo cinco que F3.1 y F4.2.
 MIN_POR_CELDA = 5
 
@@ -397,8 +384,7 @@ def _identidad_propia(organization_id: int) -> IdentidadFiscal | None:
     from services.pursuit_awards import identidad_fiscal
 
     try:
-        identidad = identidad_fiscal(organization_id)
+        return identidad_fiscal(organization_id)
     except Exception:
         log.warning("batallas.nif_propio_no_leido", organization_id=organization_id)
         return None
-    return identidad

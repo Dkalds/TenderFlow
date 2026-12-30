@@ -34,63 +34,74 @@ def _decidir(**cambios: Any) -> plan_entrega.Plan:
     return plan_entrega.decidir(**(caso | cambios))
 
 
-# ── La decisión ──────────────────────────────────────────────────────────────
-
-
-def test_un_cambio_de_codigo_se_despliega_sin_tocar_la_bd() -> None:
-    plan = _decidir()
-    assert (plan.accion, plan.modo_bd, plan.anterior) == ("entregar", "", _SERVIDO)
-
-
-def test_lo_ya_servido_no_se_vuelve_a_desplegar() -> None:
-    assert _decidir(servido=_NUEVO).accion == "nada"
+# La decisión
 
 
 @pytest.mark.parametrize(
-    "rutas",
-    [["docs/README.md"], ["web/src/app/page.tsx", "tests/test_x.py"], ["AGENTS.md"], []],
+    ("cambios", "modo_bd", "anterior"),
+    [
+        ({}, "", _SERVIDO),
+        ({"pendientes": {"v2_columna"}, "veredictos": [_BUENA]}, "apply", _SERVIDO),
+        # La no aditiva ya se aplicó a mano: el código viejo no aguanta el esquema.
+        ({"veredictos": [_MALA]}, "", ""),
+        ({"servido": None, "cambiados": None}, "", ""),
+        ({"cambiados": [plan_entrega.GRANTS_MCP]}, "grants-mcp", _SERVIDO),
+        # Ante la duda de si llega a la imagen, se despliega.
+        ({"cambiados": ["docs/a.md", "requirements-api.txt"]}, "", _SERVIDO),
+        ({"cambiados": ["docs/a.md", "services/x/README.md"]}, "", _SERVIDO),
+        ({"cambiados": ["docs/a.md", "docker/a.md"]}, "", _SERVIDO),
+    ],
+    ids=[
+        "solo_codigo",
+        "migracion_aditiva",
+        "sin_vuelta_atras",
+        "no_se_sabe_que_cambio",
+        "permisos_del_mcp",
+        "requirements",
+        "readme_de_un_paquete",
+        "md_de_docker",
+    ],
 )
-def test_un_push_que_no_llega_a_la_imagen_no_despliega(rutas: list[str]) -> None:
-    assert _decidir(cambiados=rutas).accion == "nada"
+def test_se_entrega(cambios: dict[str, Any], modo_bd: str, anterior: str) -> None:
+    plan = _decidir(**cambios)
+    assert (plan.accion, plan.modo_bd, plan.anterior) == ("entregar", modo_bd, anterior)
 
 
-@pytest.mark.parametrize("ruta", ["requirements-api.txt", "services/x/README.md", "docker/a.md"])
-def test_ante_la_duda_se_despliega(ruta: str) -> None:
-    assert _decidir(cambiados=["docs/a.md", ruta]).accion == "entregar"
+@pytest.mark.parametrize(
+    "cambios",
+    [
+        {"servido": _NUEVO},
+        {"cambiados": ["docs/README.md"]},
+        {"cambiados": ["web/src/app/page.tsx", "tests/test_x.py"]},
+        {"cambiados": ["AGENTS.md"]},
+        {"cambiados": []},
+    ],
+    ids=str,
+)
+def test_lo_ya_servido_o_que_no_llega_a_la_imagen_no_despliega(cambios: dict[str, Any]) -> None:
+    assert _decidir(**cambios).accion == "nada"
 
 
-def test_una_migracion_aditiva_se_aplica() -> None:
-    plan = _decidir(pendientes=frozenset({"v2_columna"}), veredictos=[_BUENA])
-    assert (plan.accion, plan.modo_bd, plan.anterior) == ("entregar", "apply", _SERVIDO)
-
-
-def test_una_sola_migracion_no_aditiva_lo_para_todo() -> None:
-    plan = _decidir(pendientes=frozenset({"v2_columna", "v3_borrado"}), veredictos=[_BUENA, _MALA])
+@pytest.mark.parametrize(
+    ("cambios", "motivo"),
+    [
+        (
+            {"pendientes": {"v2_columna", "v3_borrado"}, "veredictos": [_BUENA, _MALA]},
+            "v3_borrado (borra: drop table t)",
+        ),
+        # El push anterior no llegó a entregarse: el de docs hereda su migración.
+        (
+            {"cambiados": ["docs/a.md"], "pendientes": {"v3_borrado"}, "veredictos": [_MALA]},
+            "v3_borrado",
+        ),
+        ({"pendientes": None}, "no conoce"),
+    ],
+    ids=["una_no_aditiva", "heredada_por_docs", "bd_desconocida"],
+)
+def test_se_para(cambios: dict[str, Any], motivo: str) -> None:
+    plan = _decidir(**cambios)
     assert plan.accion == "parar"
-    assert "v3_borrado (borra: drop table t)" in plan.motivo
-
-
-def test_una_migracion_pendiente_no_se_salta_por_un_push_de_docs() -> None:
-    """El push anterior no llegó a entregarse: el de docs hereda su migración."""
-    plan = _decidir(
-        cambiados=["docs/a.md"], pendientes=frozenset({"v3_borrado"}), veredictos=[_MALA]
-    )
-    assert plan.accion == "parar"
-
-
-def test_no_se_vuelve_a_un_codigo_que_no_aguanta_el_esquema() -> None:
-    """La no aditiva ya se aplicó a mano: se despliega, pero sin red."""
-    plan = _decidir(veredictos=[_MALA])
-    assert (plan.accion, plan.anterior) == ("entregar", "")
-
-
-def test_si_no_se_sabe_que_cambio_se_entrega_sin_vuelta_atras() -> None:
-    plan = _decidir(servido=None, cambiados=None)
-    assert (plan.accion, plan.anterior) == ("entregar", "")
-
-
-def test_una_bd_con_migraciones_desconocidas_para() -> None:
-    assert _decidir(pendientes=None).accion == "parar"
+    assert motivo in plan.motivo
 
 
 @pytest.mark.parametrize(
@@ -114,31 +125,31 @@ def test_la_web_no_se_publica_antes_que_su_api(caso: dict[str, Any], web: bool) 
     assert _decidir(**caso).web is web
 
 
-def test_los_permisos_del_mcp_se_reaplican_aunque_no_haya_migracion() -> None:
-    assert _decidir(cambiados=[plan_entrega.GRANTS_MCP]).modo_bd == "grants-mcp"
-
-
 def test_lo_que_se_da_por_fuera_de_la_imagen_lo_excluye_dockerignore() -> None:
     excluido = (_REPO / ".dockerignore").read_text(encoding="utf-8").splitlines()
-    assert set(plan_entrega.FUERA_DE_LA_IMAGEN) <= set(excluido)
-    assert "*.md" in excluido
+    assert {*plan_entrega.FUERA_DE_LA_IMAGEN, "*.md"} <= set(excluido)
 
 
-# ── El CLI ───────────────────────────────────────────────────────────────────
+# El CLI
 
 
 def _salida(capsys: pytest.CaptureFixture[str]) -> dict[str, str]:
     return dict(linea.split("=", 1) for linea in capsys.readouterr().out.splitlines())
 
 
+@pytest.fixture
+def configurada(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(plan_entrega, "sin_configurar", lambda _e: [])
+    monkeypatch.setenv("SMOKE_BASE_URL", "https://api.example.com")
+
+
+@pytest.mark.usefixtures("configurada")
 @pytest.mark.parametrize(("punta", "checkout"), [(_SERVIDO, _NUEVO), (_NUEVO, _SERVIDO)])
 def test_un_commit_superado_no_se_entrega(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], punta: str, checkout: str
 ) -> None:
     monkeypatch.setattr(plan_entrega, "punta_de_master", lambda: punta)
     monkeypatch.setattr(plan_entrega, "commit_del_checkout", lambda: checkout)
-    monkeypatch.setattr(plan_entrega, "sin_configurar", lambda _e: [])
-    monkeypatch.setenv("SMOKE_BASE_URL", "https://api.example.com")
 
     assert plan_entrega.main(["--commit", _NUEVO]) == 0
     salida = _salida(capsys)
@@ -158,13 +169,12 @@ def test_sin_configurar_no_hace_nada_ni_deja_master_en_rojo(
     assert "RENDER_DEPLOY_HOOK_URL" in salida["motivo"]
 
 
+@pytest.mark.usefixtures("configurada")
 def test_parar_sale_en_rojo_con_los_comandos(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     plan = plan_entrega.Plan("parar", "migración que no\npuede aplicarse sola")
-    monkeypatch.setattr(plan_entrega, "sin_configurar", lambda _e: [])
     monkeypatch.setattr(plan_entrega, "planificar", lambda _c, _b: (plan, [_MALA]))
-    monkeypatch.setenv("SMOKE_BASE_URL", "https://api.example.com")
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "resumen.md"))
 
     assert plan_entrega.main(["--commit", _NUEVO]) == 1
@@ -180,15 +190,34 @@ def test_un_commit_que_no_esta_en_el_checkout_no_tiene_diff() -> None:
     assert plan_entrega.rutas_cambiadas("0" * 40, "HEAD") is None
 
 
-# ── Esperar un hueco del plano de datos ──────────────────────────────────────
+# Esperar un hueco del plano de datos
+
+_FALLO = subprocess.CalledProcessError(1, "gh")
 
 
-def _esperar(respuestas: list[Any], minutos: float, superada: list[bool] | None = None) -> str:
+@pytest.mark.parametrize(
+    ("respuestas", "minutos", "superada", "esperado"),
+    [
+        # A mano (0 minutos) no espera.
+        ([["scrape (in_progress)"], []], 0, [], "ocupada"),
+        ([[]], 0, [], "libre"),
+        ([["x"], ["x"], []], 10, [], "libre"),
+        ([["x"]], 10, [], "ocupada"),
+        # Llega un commit más nuevo.
+        ([["x"]], 10, [False, True], "superada"),
+        # Un fallo de GitHub no da el hueco por libre.
+        ([_FALLO], 0, [], "ocupada"),
+        ([_FALLO, []], 10, [], "libre"),
+    ],
+)
+def test_espera_un_hueco_hasta_que_vence_el_plazo(
+    respuestas: list[Any], minutos: float, superada: list[bool], esperado: str
+) -> None:
     ahora = [0.0]
-    superadas = superada or []
+    pendientes, superadas = list(respuestas), list(superada)
 
     def listar() -> list[str]:
-        r = respuestas.pop(0) if len(respuestas) > 1 else respuestas[0]
+        r = pendientes.pop(0) if len(pendientes) > 1 else pendientes[0]
         if isinstance(r, Exception):
             raise r
         return list(r)
@@ -196,56 +225,33 @@ def _esperar(respuestas: list[Any], minutos: float, superada: list[bool] | None 
     def dormir(segundos: float) -> None:
         ahora[0] += segundos
 
-    return esperar_plano_de_datos.esperar(
+    resultado = esperar_plano_de_datos.esperar(
         minutos,
         listar=listar,
         superada=lambda: superadas.pop(0) if superadas else False,
         dormir=dormir,
         reloj=lambda: ahora[0],
     )
-
-
-def test_a_mano_no_espera() -> None:
-    assert _esperar([["scrape (in_progress)"], []], 0) == "ocupada"
-    assert _esperar([[]], 0) == "libre"
-
-
-def test_en_la_entrega_espera_el_hueco_y_se_rinde_al_vencer() -> None:
-    assert _esperar([["x"], ["x"], []], 10) == "libre"
-    assert _esperar([["x"]], 10) == "ocupada"
-
-
-def test_se_retira_si_llega_un_commit_mas_nuevo() -> None:
-    assert _esperar([["x"]], 10, superada=[False, True]) == "superada"
-
-
-def test_un_fallo_de_github_no_da_el_hueco_por_libre() -> None:
-    fallo = subprocess.CalledProcessError(1, "gh")
-    assert _esperar([fallo], 0) == "ocupada"
-    assert _esperar([fallo, []], 10) == "libre"
+    assert resultado == esperado
 
 
 def test_una_pasada_retenida_por_concurrency_cuenta(monkeypatch: pytest.MonkeyPatch) -> None:
     """Está en ``pending``, que un filtro ``queued``/``in_progress`` no devuelve."""
-    monkeypatch.setattr(
-        esperar_plano_de_datos,
-        "salida",
-        lambda *_o: (
-            '{"workflow_runs": [{"name": "p", "status": "pending", "html_url": "u"},'
-            ' {"name": "p", "status": "completed", "html_url": "v"}]}'
-        ),
+    respuesta = (
+        '{"workflow_runs": [{"name": "p", "status": "pending", "html_url": "u"},'
+        ' {"name": "p", "status": "completed", "html_url": "v"}]}'
     )
+    monkeypatch.setattr(esperar_plano_de_datos, "salida", lambda *_o: respuesta)
     assert set(esperar_plano_de_datos.pasadas_en_curso("o/r")) == {"p (pending): u"}
 
 
 def test_el_plano_de_datos_vigilado_existe() -> None:
-    for workflow in esperar_plano_de_datos.PLANO_DE_DATOS:
-        assert (_REPO / ".github" / "workflows" / workflow).is_file()
-    ingesta = {*reprocesos.WORKFLOWS_DE_INGESTA, "reprocesos.yml"}
-    assert ingesta <= set(esperar_plano_de_datos.PLANO_DE_DATOS)
+    vigilados = set(esperar_plano_de_datos.PLANO_DE_DATOS)
+    assert vigilados <= {f.name for f in (_REPO / ".github" / "workflows").iterdir()}
+    assert {*reprocesos.WORKFLOWS_DE_INGESTA, "reprocesos.yml"} <= vigilados
 
 
-# ── El aviso ─────────────────────────────────────────────────────────────────
+# El aviso
 
 
 def _needs(
@@ -306,17 +312,23 @@ def test_el_aviso_de_parada_lleva_el_motivo_y_los_comandos() -> None:
     assert "migrate.yml -f mode=apply" in cuerpo
 
 
-# ── El smoke de una vuelta atrás ─────────────────────────────────────────────
+# El smoke de una vuelta atrás
 
 
-def test_el_smoke_solo_tolera_ahead_en_una_vuelta_atras(monkeypatch: pytest.MonkeyPatch) -> None:
-    ahead = {"status": "degraded", "schema_revision": "ahead (v2 > v1)"}
-    behind = {"status": "degraded", "schema_revision": "behind (v1 < v2)"}
-
+@pytest.mark.parametrize(
+    ("adelantado", "revision", "tolerado"),
+    [
+        (None, "ahead (v2 > v1)", False),
+        ("false", "ahead (v2 > v1)", False),
+        ("true", "ahead (v2 > v1)", True),
+        ("true", "behind (v1 < v2)", False),
+    ],
+)
+def test_el_smoke_solo_tolera_ahead_en_una_vuelta_atras(
+    monkeypatch: pytest.MonkeyPatch, adelantado: str | None, revision: str, tolerado: bool
+) -> None:
     monkeypatch.delenv("SMOKE_ESQUEMA_ADELANTADO", raising=False)
-    assert smoke_prod._status_ok(ahead) is not None
-    monkeypatch.setenv("SMOKE_ESQUEMA_ADELANTADO", "false")
-    assert smoke_prod._status_ok(ahead) is not None
-    monkeypatch.setenv("SMOKE_ESQUEMA_ADELANTADO", "true")
-    assert smoke_prod._status_ok(ahead) is None
-    assert smoke_prod._status_ok(behind) is not None
+    if adelantado:
+        monkeypatch.setenv("SMOKE_ESQUEMA_ADELANTADO", adelantado)
+    fallo = smoke_prod._status_ok({"status": "degraded", "schema_revision": revision})
+    assert (fallo is None) is tolerado

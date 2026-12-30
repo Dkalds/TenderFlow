@@ -1,24 +1,16 @@
 """Hook que impide editar una migración que ya está en origin/master (AGENTS.md §3.3)."""
 
-import json
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-HOOK = Path(__file__).resolve().parents[1] / ".claude/hooks/pretooluse_edit_migraciones.py"
+from tests.hooks_comun import Salida, lanzar
 
 
 def _git(repo: Path, *args: str) -> None:
-    identidad = [
-        "-c",
-        "user.name=t",
-        "-c",
-        "user.email=t@example.com",
-        "-c",
-        "commit.gpgsign=false",
-    ]
+    ajustes = ("user.name=t", "user.email=t@example.com", "commit.gpgsign=false")
+    identidad = [parte for ajuste in ajustes for parte in ("-c", ajuste)]
     subprocess.run(["git", *identidad, *args], cwd=repo, check=True, capture_output=True)
 
 
@@ -39,18 +31,19 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _editar(repo: Path, ruta: str) -> subprocess.CompletedProcess[bytes]:
-    payload = json.dumps({"tool_input": {"file_path": ruta}, "cwd": str(repo)})
-    return subprocess.run(
-        [sys.executable, str(HOOK)], input=payload.encode(), capture_output=True, check=False
-    )
+def _editar(monkeypatch: pytest.MonkeyPatch, repo: Path, ruta: str) -> Salida:
+    payload = {"tool_input": {"file_path": ruta}, "cwd": str(repo)}
+    return lanzar(monkeypatch, "pretooluse_edit_migraciones.py", payload)
 
 
-def test_bloquea_una_migracion_integrada(repo: Path) -> None:
-    for ruta in ("db/alembic/versions/v1.py", str(repo / "db/alembic/versions/v1.py")):
-        proc = _editar(repo, ruta)
-        assert proc.returncode == 2
-        assert "append-only" in proc.stderr.decode("utf-8")
+@pytest.mark.parametrize("absoluta", [False, True])
+def test_bloquea_una_migracion_integrada(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, absoluta: bool
+) -> None:
+    ruta = "db/alembic/versions/v1.py"
+    salida = _editar(monkeypatch, repo, str(repo / ruta) if absoluta else ruta)
+    assert salida.codigo == 2
+    assert "append-only" in salida.stderr
 
 
 @pytest.mark.parametrize(
@@ -61,10 +54,10 @@ def test_bloquea_una_migracion_integrada(repo: Path) -> None:
         "otro.py",  # está en origin/master, pero no es una migración
     ],
 )
-def test_deja_pasar_lo_demas(repo: Path, rel: str) -> None:
-    assert _editar(repo, rel).returncode == 0
+def test_deja_pasar_lo_demas(repo: Path, monkeypatch: pytest.MonkeyPatch, rel: str) -> None:
+    assert _editar(monkeypatch, repo, rel).codigo == 0
 
 
-def test_sin_origin_master_deja_pasar(repo: Path) -> None:
+def test_sin_origin_master_deja_pasar(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _git(repo, "update-ref", "-d", "refs/remotes/origin/master")
-    assert _editar(repo, "db/alembic/versions/v1.py").returncode == 0
+    assert _editar(monkeypatch, repo, "db/alembic/versions/v1.py").codigo == 0

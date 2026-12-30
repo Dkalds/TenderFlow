@@ -121,6 +121,3 @@ def compilar(plantilla: str, datos: Mapping[str, object]) -> bytes:
 def sello(formato: str) -> str:
     """La línea «generado el…» en UTC, con el formato de ``strftime`` dado."""
     return datetime.now(UTC).strftime(formato)
-
-
-__all__ = ["compilar", "sello"]

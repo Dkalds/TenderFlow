@@ -130,6 +130,3 @@ def verify(payload: bytes, token: str) -> bool:
     except (ValueError, TypeError):
         return False
     return hmac.compare_digest(expected, provided)
-
-
-__all__ = ["reload_keys", "sign", "verify"]

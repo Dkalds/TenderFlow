@@ -10,16 +10,13 @@ from __future__ import annotations
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
-from typing import Any
 
 from db.repositories.extraction_runs import ExtractionRunRepository
-from observability.logging import get_logger
-
-log = get_logger(__name__)
 
 _repo = ExtractionRunRepository()
+load_runs = _repo.load_runs
 
 
 @dataclass
@@ -55,59 +52,4 @@ def record_run(run_id: str) -> Iterator[RunMetrics]:
     finally:
         m.ended_at = datetime.now(UTC).isoformat()
         m.duration_ms = int((time.monotonic() - t0) * 1000)
-        persist_run(
-            run_id=m.run_id,
-            started_at=m.started_at,
-            ended_at=m.ended_at,
-            duration_ms=m.duration_ms,
-            status=m.status,
-            months_attempted=m.months_attempted,
-            months_ok=m.months_ok,
-            months_failed=m.months_failed,
-            licitaciones_nuevas=m.licitaciones_nuevas,
-            licitaciones_actualizadas=m.licitaciones_actualizadas,
-            adjudicaciones=m.adjudicaciones,
-            errores_parseo=m.errores_parseo,
-            errores_descarga=m.errores_descarga,
-            notas=m.notas,
-        )
-
-
-def load_runs(limit: int = 200) -> list[dict[str, Any]]:
-    """Carga las últimas extraction runs (columnas completas para observabilidad)."""
-    return _repo.load_runs(limit)
-
-
-def persist_run(
-    run_id: str,
-    started_at: str,
-    ended_at: str | None,
-    duration_ms: int | None,
-    status: str,
-    months_attempted: int,
-    months_ok: int,
-    months_failed: int,
-    licitaciones_nuevas: int,
-    licitaciones_actualizadas: int,
-    adjudicaciones: int,
-    errores_parseo: int,
-    errores_descarga: int,
-    notas: str,
-) -> None:
-    """Persiste métricas de un run del pipeline en ``extraction_runs``."""
-    _repo.persist_run(
-        run_id=run_id,
-        started_at=started_at,
-        ended_at=ended_at,
-        duration_ms=duration_ms,
-        status=status,
-        months_attempted=months_attempted,
-        months_ok=months_ok,
-        months_failed=months_failed,
-        licitaciones_nuevas=licitaciones_nuevas,
-        licitaciones_actualizadas=licitaciones_actualizadas,
-        adjudicaciones=adjudicaciones,
-        errores_parseo=errores_parseo,
-        errores_descarga=errores_descarga,
-        notas=notas,
-    )
+        _repo.persist_run(**asdict(m))

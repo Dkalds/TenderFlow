@@ -1,16 +1,7 @@
-"""Inversión de capas entre ``observability/`` y las capas superiores (``db/``, ``shared/``).
+"""Los registros que invierten la dependencia de ``observability/`` hacia ``db/`` y ``shared/``.
 
-Verifica los cuatro registros que eliminan las últimas entradas de
-``scripts/check_layers.py`` (4 → 0):
-
-1. ``observability.ops_events.register_pg_config`` ← ``db.connection``
-2. ``observability.runtime_metrics.register_pool_stats_provider`` ← ``db.connection``
-3. ``observability.alerts.register_cooldown_locks`` ← ``db.job_locks``
-4. ``observability.mailer.register_https_transport`` ← ``shared.outbound_http``
-
-Sin BD ni red: comprueba registro por defecto, resolución dinámica frente a
-monkeypatch en el módulo proveedor, y degradación sin lanzar cuando no hay
-colaborador registrado.
+Sin BD ni red: registro por defecto, resolución dinámica frente a monkeypatch en
+el módulo proveedor, y degradación sin lanzar cuando no hay colaborador registrado.
 """
 
 from __future__ import annotations
@@ -26,18 +17,6 @@ import db.connection as db_conn
 import db.job_locks as job_locks
 import shared.outbound_http as outbound_http
 from observability import alerts, mailer, ops_events, runtime_metrics
-
-
-def _restaurar_locks(anterior: object) -> None:
-    if anterior is None:
-        alerts.register_cooldown_locks()
-    else:
-        alerts.register_cooldown_locks(
-            acquire=anterior.acquire,
-            release=anterior.release,
-            release_many=anterior.release_many,
-        )
-
 
 # ── 1. ops_events ← db.connection ────────────────────────────────────────────
 
@@ -178,7 +157,11 @@ def test_alerts_degrada_fail_open_sin_locks_registrados(monkeypatch) -> None:
         alerts._soltar_ventana("alert:inv:failopen")
         alerts.cerrar_ventanas(["inv:failopen"])
     finally:
-        _restaurar_locks(anterior)
+        alerts.register_cooldown_locks(
+            acquire=anterior.acquire,
+            release=anterior.release,
+            release_many=anterior.release_many,
+        )
 
     assert resultado == "enviada"
     assert enviados == ["Sin locks"]
@@ -208,62 +191,46 @@ class _RespuestaFalsa:
         return None
 
 
-def test_mailer_tiene_transporte_registrado_y_respeta_ambos_monkeypatches(monkeypatch) -> None:
-    assert mailer.pinned_https_request is not None
-    llamadas_outbound: list[str] = []
-    llamadas_mailer: list[str] = []
+_MENSAJE = mailer.Mensaje(to="ana@example.com", subject="s", text="t")
 
-    def _falso_outbound(method, url, *, headers, body, timeout_seconds, allowed_hosts):
-        llamadas_outbound.append(url)
+
+@pytest.fixture
+def resend(monkeypatch) -> None:
+    ns = SimpleNamespace(
+        EMAIL_BACKEND="resend",
+        EMAIL_FROM="no-reply@tenderflow.es",
+        EMAIL_FROM_NAME="TenderFlow",
+        EMAIL_REPLY_TO="",
+        EMAIL_API_KEY=SecretStr("re_test"),
+        ALERT_SMTP_USER="",
+        ALERT_SMTP_PASSWORD=SecretStr(""),
+        ALERT_SMTP_HOST="",
+        ALERT_SMTP_PORT=587,
+    )
+    monkeypatch.setattr("config.settings", ns)
+
+
+@pytest.mark.parametrize(
+    "modulo", [outbound_http, mailer], ids=["en-el-proveedor", "en-el-consumidor"]
+)
+def test_mailer_respeta_el_monkeypatch_del_transporte(monkeypatch, resend, modulo) -> None:
+    assert mailer.pinned_https_request is not None
+    llamadas: list[str] = []
+
+    def _falso(method, url, *, headers, body, timeout_seconds, allowed_hosts):
+        llamadas.append(url)
         return _RespuestaFalsa(200, json.dumps({"id": "out-1"}).encode())
 
-    def _falso_mailer(method, url, *, headers, body, timeout_seconds, allowed_hosts):
-        llamadas_mailer.append(url)
-        return _RespuestaFalsa(200, json.dumps({"id": "mail-1"}).encode())
-
-    ns = SimpleNamespace(
-        EMAIL_BACKEND="resend",
-        EMAIL_FROM="no-reply@tenderflow.es",
-        EMAIL_FROM_NAME="TenderFlow",
-        EMAIL_REPLY_TO="",
-        EMAIL_API_KEY=SecretStr("re_test"),
-        ALERT_SMTP_USER="",
-        ALERT_SMTP_PASSWORD=SecretStr(""),
-        ALERT_SMTP_HOST="",
-        ALERT_SMTP_PORT=587,
-    )
-    monkeypatch.setattr("config.settings", ns)
-
-    # 1) Parche sobre shared.outbound_http.pinned_https_request (lookup dinámico)
-    monkeypatch.setattr(outbound_http, "pinned_https_request", _falso_outbound)
-    r1 = mailer.enviar(mailer.Mensaje(to="ana@example.com", subject="s", text="t"))
-    assert r1.ok and r1.provider_id == "out-1"
-    assert llamadas_outbound == ["https://api.resend.com/emails"]
-
-    # 2) Parche directo sobre observability.mailer.pinned_https_request (tests/test_mailer.py)
-    monkeypatch.setattr(mailer, "pinned_https_request", _falso_mailer)
-    r2 = mailer.enviar(mailer.Mensaje(to="ana@example.com", subject="s", text="t"))
-    assert r2.ok and r2.provider_id == "mail-1"
-    assert llamadas_mailer == ["https://api.resend.com/emails"]
+    monkeypatch.setattr(modulo, "pinned_https_request", _falso)
+    r = mailer.enviar(_MENSAJE)
+    assert r.ok and r.provider_id == "out-1"
+    assert llamadas == ["https://api.resend.com/emails"]
 
 
-def test_mailer_sin_transporte_registrado_no_propaga(monkeypatch) -> None:
-    ns = SimpleNamespace(
-        EMAIL_BACKEND="resend",
-        EMAIL_FROM="no-reply@tenderflow.es",
-        EMAIL_FROM_NAME="TenderFlow",
-        EMAIL_REPLY_TO="",
-        EMAIL_API_KEY=SecretStr("re_test"),
-        ALERT_SMTP_USER="",
-        ALERT_SMTP_PASSWORD=SecretStr(""),
-        ALERT_SMTP_HOST="",
-        ALERT_SMTP_PORT=587,
-    )
-    monkeypatch.setattr("config.settings", ns)
-
+def test_mailer_sin_transporte_registrado_no_propaga(resend) -> None:
     anterior = mailer.register_https_transport(None)
     try:
-        resultado = mailer.enviar(mailer.Mensaje(to="ana@example.com", subject="s", text="t"))
+        resultado = mailer.enviar(_MENSAJE)
     finally:
         mailer.register_https_transport(anterior)
 

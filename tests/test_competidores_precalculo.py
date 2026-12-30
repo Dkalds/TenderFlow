@@ -11,10 +11,13 @@ from typing import Any
 
 import pytest
 
+from db.kpi_precompute import compute_and_persist_snapshots
 from services.analytics import competitors
 from services.analytics.competitors import CompetitorFilters, get_competitors
 from services.competitive import bajas, mercado
 from services.competitive.bajas import bajas_agregadas
+from services.precalculo import filas_precalculadas
+from tests.test_competitive import insert_contract, resolve
 
 PIEZAS = (
     competitors.COMPETIDORES,
@@ -23,51 +26,32 @@ PIEZAS = (
     mercado.IMPORTE_POR_EMPRESA,
     bajas.BAJAS,
 )
-GRUPOS = ("empresa", "organo", "cpv", "ccaa")
 
 
 @pytest.fixture
-def corpus(tmp_db):
+def corpus(db):
     """Dos empresas en dos CCAA, con importes que dan bajas y cuotas distintas."""
-    from db.database import now_utc_iso
-    from services.entity_resolution import resolve_all_unlinked
-
-    db_mod, _ = tmp_db
-    ahora = now_utc_iso()
-    with db_mod.connect() as c:
-        for i in range(12):
-            cpv, ccaa = ("72000000", "Madrid") if i % 3 else ("48000000", "Galicia")
-            c.execute(
-                "INSERT INTO licitaciones (id_externo, titulo, fuente, organo_contratacion, cpv, "
-                "ccaa, tecnologia, importe, estado, fecha_publicacion, fecha_extraccion) "
-                "VALUES (%s, 'Título', 'placsp', %s, %s, %s, 'SAP', 100000, 'RES', "
-                "'2026-01-10', %s)",
-                (f"CP-{i}", f"Órgano {i % 2}", cpv, ccaa, ahora),
-            )
-            nombre, nif = ("Alfa SA", "A58818501") if i % 2 else ("Beta SL", "B78596323")
-            c.execute(
-                "INSERT INTO adjudicaciones (licitacion_id, nombre, nif, importe_adjudicado, "
-                "fecha_adjudicacion, ccaa, n_ofertas_recibidas, fecha_extraccion) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                (
-                    f"CP-{i}",
-                    nombre,
-                    nif,
-                    70_000 + 1_234.5 * i,
-                    f"2026-{i % 9 + 1:02d}-15",
-                    ccaa,
-                    i % 4 + 1,
-                    ahora,
-                ),
-            )
-    resolve_all_unlinked()
-    return db_mod
+    for i in range(12):
+        cpv, ccaa = ("72000000", "Madrid") if i % 3 else ("48000000", "Galicia")
+        nombre, nif = ("Alfa SA", "A58818501") if i % 2 else ("Beta SL", "B78596323")
+        insert_contract(
+            db,
+            f"CP-{i}",
+            nombre,
+            nif=nif,
+            adjudicado=70_000 + 1_234.5 * i,
+            fecha_adjudicacion=f"2026-{i % 9 + 1:02d}-15",
+            cpv=cpv,
+            ccaa=ccaa,
+            organo=f"Órgano {i % 2}",
+            n_ofertas=i % 4 + 1,
+            tecnologia="SAP",
+        )
+    resolve(db)
+    return db
 
 
 def _precalcular() -> None:
-    from db.kpi_precompute import compute_and_persist_snapshots
-    from services.precalculo import filas_precalculadas
-
     compute_and_persist_snapshots(filas_precalculadas(PIEZAS))
 
 
@@ -80,7 +64,9 @@ def _pantalla() -> dict[str, Any]:
         "ranking": get_competitors(CompetitorFilters(limit=100)),
         "hhi": {corte: items for corte, (items, _scope) in hhi.items()},
         "scope": [s.model_dump(exclude={"computed_at"}) for _items, s in hhi.values()],
-        "bajas": {g: bajas_agregadas(group_by=g, limit=1) for g in GRUPOS},
+        "bajas": {
+            g: bajas_agregadas(group_by=g, limit=1) for g in ("empresa", "organo", "cpv", "ccaa")
+        },
     }
 
 

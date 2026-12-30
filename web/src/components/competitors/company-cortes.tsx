@@ -10,8 +10,8 @@
  * en tanto por uno.
  */
 
-import { CABECERA_COLUMNA } from "@/components/ui/table";
-import { cn, EMPTY, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
+import { Th } from "@/components/ui/table";
+import { EMPTY, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
 import type { CompanyCorte } from "./company-profile-types";
 
@@ -35,18 +35,10 @@ function TablaCorte({
           <caption className="sr-only">{titulo}</caption>
           <thead>
             <tr className="border-divider border-b">
-              <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3")}>
-                Corte
-              </th>
-              <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3 text-right")}>
-                Adjudicaciones
-              </th>
-              <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 pr-3 text-right")}>
-                Baja media
-              </th>
-              <th scope="col" className={cn(CABECERA_COLUMNA, "py-1.5 text-right")}>
-                Adjudicado
-              </th>
+              <Th className="py-1.5 pr-3">Corte</Th>
+              <Th className="py-1.5 pr-3 text-right">Adjudicaciones</Th>
+              <Th className="py-1.5 pr-3 text-right">Baja media</Th>
+              <Th className="py-1.5 text-right">Adjudicado</Th>
             </tr>
           </thead>
           <tbody>

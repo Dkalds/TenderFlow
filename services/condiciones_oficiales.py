@@ -249,22 +249,13 @@ def _es_habil(dia: date) -> bool:
 
 
 def sumar_dias_habiles(desde: date, dias: int) -> date:
-    """El día hábil número ``dias`` contando desde el siguiente a ``desde``."""
-    dia = desde
-    while dias > 0:
-        dia += timedelta(days=1)
+    """El día hábil número ``dias`` sin contar ``desde``; si es negativo, hacia atrás."""
+    dia, paso = desde, timedelta(days=1 if dias > 0 else -1)
+    faltan = abs(dias)
+    while faltan > 0:
+        dia += paso
         if _es_habil(dia):
-            dias -= 1
-    return dia
-
-
-def restar_dias_habiles(desde: date, dias: int) -> date:
-    """El día hábil número ``dias`` contando hacia atrás desde el anterior a ``desde``."""
-    dia = desde
-    while dias > 0:
-        dia -= timedelta(days=1)
-        if _es_habil(dia):
-            dias -= 1
+            faltan -= 1
     return dia
 
 

@@ -1,196 +1,229 @@
-"""Tests para db/webhooks.py – gestión de webhooks salientes."""
+"""Webhooks salientes contra Postgres: qué se guarda, cómo se firma y qué se reintenta.
+
+El vector de la firma, sin BD, está en ``tests/test_unit_webhook_firma_v2.py``.
+"""
 
 from __future__ import annotations
 
-import hashlib
-import hmac
+from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from config.settings import settings
-from db import webhooks as wh_mod
-from db.repositories.webhooks import WebhookRepository
+from config import settings
+from db import webhooks as wh
+from db.database import connect
+from db.repositories.webhooks import WebhookRepository, pendientes_de_reintento
+from shared import crypto
 
-# ── helpers ──────────────────────────────────────────────────────────────────
+_CLAVE = "clave-maestra-de-prueba-32-caracteres!!"  # pragma: allowlist secret
+_MOMENTO = "2026-09-14T10:00:00+00:00"
 
+repo = WebhookRepository()
 
-def _create_sample(db_mod) -> tuple[int, str]:
-    """Shortcut: crea un webhook de prueba y devuelve (id, secret)."""
-    return WebhookRepository().create(
-        name="test-hook",
-        url="https://example.com/hook",
-        event_types=["watchlist_match"],
-    )
+pytestmark = pytest.mark.usefixtures("tmp_db")
 
 
-class TestCreateWebhook:
-    def test_returns_id_and_secret(self, tmp_db):
-        db_mod, _ = tmp_db
-        wid, secret = _create_sample(db_mod)
-        assert isinstance(wid, int) and wid > 0
-        assert isinstance(secret, str) and len(secret) > 16
+@pytest.fixture(params=["", _CLAVE], ids=["sin-clave-maestra", "con-clave-maestra"])
+def clave(request, monkeypatch) -> str:
+    """Sin clave maestra (dev) el secret se guarda en claro; con ella, un sentinel."""
+    _poner_clave(monkeypatch, request.param)
+    return str(request.param)
 
-    def test_secret_not_stored_plaintext_with_master_key(self, tmp_db):
-        """When a master key is configured, the DB stores the sentinel."""
-        db_mod, _ = tmp_db
-        with patch(
-            "db.repositories.webhooks._get_webhook_master_key",
-            return_value="test-master-key-long!!",
-        ):
-            wid, secret = _create_sample(db_mod)
-        # Check DB has sentinel, not the actual secret
-        from db.database import connect
 
-        with connect() as c:
-            row = c.execute("SELECT secret FROM webhooks WHERE id = %s", (wid,)).fetchone()
-        assert row[0] == "derived:v1"
-        assert secret != "derived:v1"
+def _poner_clave(monkeypatch, valor: str) -> None:
+    for modulo in ("db.webhooks", "db.repositories.webhooks"):
+        monkeypatch.setattr(f"{modulo}._get_webhook_master_key", lambda: valor)
+
+
+@pytest.fixture()
+def post(dns_de_example_com):
+    """La salida HTTP, que responde 200."""
+    with patch("db.webhooks.pinned_https_request", return_value=MagicMock(status_code=200)) as p:
+        yield p
+
+
+def _crear(**campos: object) -> tuple[int, str]:
+    datos = {"name": "hook", "url": "https://example.com/hook", "event_types": ["watchlist_match"]}
+    return repo.create(**{**datos, **campos})
+
+
+def _leer(webhook_id: int) -> dict:
+    return next(w for w in repo.list_all() if w["id"] == webhook_id)
+
+
+def _columna(webhook_id: int) -> str:
+    with connect() as c:
+        fila = c.execute("SELECT secret FROM webhooks WHERE id = %s", (webhook_id,)).fetchone()
+    return str(fila[0])
 
 
 def _entregar(webhook_id: int) -> bool:
-    """Una entrega como la hace el despachador del outbox: fila de suscriptor + ``entregar_firmado``."""
-    fila = next(f for f in WebhookRepository().list_active_subscribers() if f["id"] == webhook_id)
-    return wh_mod.entregar_firmado(
+    """Una entrega como la hace el despachador: fila de suscriptor + ``entregar_firmado``."""
+    fila = next(f for f in repo.list_active_subscribers() if f["id"] == webhook_id)
+    return wh.entregar_firmado(
         webhook_id=webhook_id,
         url=str(fila["url"]),
         stored_secret=str(fila["secret"]),
         event_type="watchlist_match",
         body=b'{"event":"watchlist_match","data":{"id":1}}',
-        momento_iso=wh_mod.now_utc().isoformat(),
+        momento_iso=_MOMENTO,
     )
 
 
-class TestEntregarFirmado:
-    @patch("db.webhooks.pinned_https_request")
-    def test_successful_delivery(self, mock_post, tmp_db, dns_de_example_com):
-        db_mod, _ = tmp_db
-        wid, _ = _create_sample(db_mod)
-        mock_resp = MagicMock(status_code=200)
-        mock_post.return_value = mock_resp
+# ── El secret: qué queda en la columna y con qué se firma ────────────────────
 
-        assert _entregar(wid) is True
-        mock_post.assert_called_once()
 
-        # Verify signature header was sent
-        call_kwargs = mock_post.call_args
-        headers = call_kwargs.kwargs.get("headers") or call_kwargs[1].get("headers", {})
-        assert "X-Webhook-Signature" in headers
+def test_se_firma_con_el_secret_que_tiene_el_receptor_y_tras_rotar_con_el_nuevo(clave, post):
+    webhook_id, inicial = _crear()
+    assert len(inicial) > 16
+    assert _columna(webhook_id) == (crypto.DERIVED_SECRET_SENTINEL if clave else inicial)
+    assert _entregar(webhook_id) is True
 
-    @patch("db.webhooks.pinned_https_request")
-    def test_derived_secret_produces_valid_signature(self, mock_post, tmp_db, dns_de_example_com):
-        """Verify that derived secrets produce consistent HMAC signatures."""
-        db_mod, _ = tmp_db
-        master_key = "test-master-key-for-hmac-derivation!!"  # pragma: allowlist secret
-        with patch("db.webhooks._get_webhook_master_key", return_value=master_key):
-            wid, secret = _create_sample(db_mod)
-            mock_post.return_value = MagicMock(status_code=200)
-            _entregar(wid)
+    nuevo, _ = repo.rotate_secret(webhook_id)
+    assert nuevo != inicial
+    assert repo.get_secret(webhook_id) == nuevo
+    if clave:
+        columna = _columna(webhook_id)
+        assert columna.startswith(crypto.DERIVED_SECRET_SENTINEL_V2_PREFIX)
+        assert nuevo not in columna, "la columna no puede contener nada firmable"
+    assert _entregar(webhook_id) is True
 
-        call_kwargs = mock_post.call_args
-        headers = call_kwargs.kwargs.get("headers") or call_kwargs[1].get("headers", {})
-        sig_header = headers["X-Webhook-Signature"]
-        assert sig_header.startswith("sha256=")
-
-        # Verify the signature matches what the user would compute with their secret
-        body = call_kwargs.kwargs.get("body") or call_kwargs[1].get("body", b"")
-        expected_sig = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-        assert sig_header == f"sha256={expected_sig}"
-
-    @patch("db.webhooks.pinned_https_request")
-    def test_private_ip_rejected_at_delivery_time(self, mock_post, tmp_db):
-        """RFC llm-dependencia-gestionada §C3.0: DNS-pinning también en el envío
-        real (no solo en el ping manual). Un webhook apuntando a una IP privada
-        nunca debe llegar a ``requests.post`` — cierra la ventana TOCTOU."""
-        _db_mod, _ = tmp_db
-        wid, _ = WebhookRepository().create(
-            name="ssrf-attempt",
-            url="http://127.0.0.1:9999/hook",
-            event_types=["watchlist_match"],
+    assert post.call_count == 2
+    for llamada, secret in zip(post.call_args_list, (inicial, nuevo), strict=True):
+        firma = crypto.cabeceras_de_firma(
+            secret=secret,
+            body=llamada.kwargs["body"],
+            timestamp=crypto.segundos_unix(_MOMENTO),
         )
-
-        assert _entregar(wid) is False
-        mock_post.assert_not_called()
-        rows = WebhookRepository().list_all()
-        hook = next(r for r in rows if r["url"] == "http://127.0.0.1:9999/hook")
-        assert hook["failure_count"] == 1
-
-    @patch("db.webhooks.pinned_https_request")
-    def test_dns_rebinding_domain_rejected_at_delivery_time(self, mock_post, tmp_db):
-        """Sufijo de dominio de rebinding conocido también bloqueado en la entrega."""
-        _db_mod, _ = tmp_db
-        wid, _ = WebhookRepository().create(
-            name="rebinding-attempt",
-            url="https://10.0.0.1.nip.io/hook",
-            event_types=["*"],
-        )
-
-        assert _entregar(wid) is False
-        mock_post.assert_not_called()
-
-    @pytest.mark.parametrize("entorno", ["prod", "staging"])
-    @patch("db.webhooks._intentar_entrega", return_value=(200, None))
-    def test_sin_lista_de_hosts_no_sale_nada_en_produccion(
-        self, mock_intento, entorno, tmp_db, dns_de_example_com, monkeypatch
-    ):
-        """Con la lista vacía, la validación de URL aceptaría cualquier host público."""
-        db_mod, _ = tmp_db
-        wid, _ = _create_sample(db_mod)
-        monkeypatch.setattr(settings, "WEBHOOK_ALLOWED_HOSTS", "")
-        monkeypatch.setattr(settings, "ENV", entorno)
-
-        assert _entregar(wid) is False
-        mock_intento.assert_not_called()
-        # Tampoco queda en cola: el reintento la sacaría después.
-        with wh_mod.connect() as c:
-            assert c.execute("SELECT count(*) FROM webhook_deliveries").fetchone()[0] == 0
+        assert firma.items() <= llamada.kwargs["headers"].items()
 
 
-class TestRecordDelivery:
-    def test_resets_failure_count_on_success(self, tmp_db):
-        db_mod, _ = tmp_db
-        wid, _ = _create_sample(db_mod)
+def test_un_webhook_legacy_sale_de_la_rotacion_derivado(monkeypatch):
+    """La «rotación manual» que RFC 049 dejaba pendiente para los secrets en claro."""
+    _poner_clave(monkeypatch, "")
+    webhook_id, en_claro = _crear()
+    _poner_clave(monkeypatch, _CLAVE)
 
-        # Simulate some failures first
-        for _ in range(3):
-            wh_mod._record_delivery(wid, 500, False)
-
-        # Verify failure_count > 0
-        rows = WebhookRepository().list_all()
-        hook = next(r for r in rows if r["id"] == wid)
-        assert hook["failure_count"] == 3
-
-        # Success resets counter
-        wh_mod._record_delivery(wid, 200, True)
-        rows = WebhookRepository().list_all()
-        hook = next(r for r in rows if r["id"] == wid)
-        assert hook["failure_count"] == 0
-
-    def test_disables_after_max_failures(self, tmp_db):
-        db_mod, _ = tmp_db
-        wid, _ = _create_sample(db_mod)
-
-        for _ in range(wh_mod._MAX_FAILURES_BEFORE_DISABLE):
-            wh_mod._record_delivery(wid, 500, False)
-
-        rows = WebhookRepository().list_all()
-        hook = next(r for r in rows if r["id"] == wid)
-        assert hook["active"] == 0
-        assert hook["failure_count"] >= wh_mod._MAX_FAILURES_BEFORE_DISABLE
+    rotado, _ = repo.rotate_secret(webhook_id)
+    assert _columna(webhook_id).startswith(crypto.DERIVED_SECRET_SENTINEL_V2_PREFIX)
+    assert repo.get_secret(webhook_id) == rotado != en_claro
 
 
-class TestResolveSecret:
-    def test_legacy_secret_passthrough(self):
-        """Legacy plaintext secrets are returned as-is."""
-        result = wh_mod._resolve_secret(1, "plaintext-secret-value")
-        assert result == "plaintext-secret-value"
+def test_rotar_fuera_de_la_organizacion_no_encuentra_la_fila():
+    webhook_id, _ = _crear(organization_id=11)
+    assert repo.rotate_secret(webhook_id, organization_id=12) is None
+    assert repo.rotate_secret(999_999) is None
+    assert repo.rotate_secret(webhook_id, organization_id=11) is not None
 
-    def test_derived_secret_resolved(self):
-        """Derived sentinel triggers re-derivation from master key."""
-        master_key = "test-master-key-long-enough!!!!!"  # pragma: allowlist secret
-        with patch("db.webhooks._get_webhook_master_key", return_value=master_key):
-            result = wh_mod._resolve_secret(1, "derived:v1")
-        from shared.crypto import derive_webhook_secret
 
-        expected = derive_webhook_secret(master_key, 1)
-        assert result == expected
+# ── La entrega y su reintento ────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "url", ["http://127.0.0.1:9999/hook", "https://10.0.0.1.nip.io/hook"], ids=["ip", "rebinding"]
+)
+def test_un_destino_privado_se_rechaza_tambien_al_entregar(post, url):
+    """No solo en el alta y el ping: cierra la ventana TOCTOU del DNS."""
+    webhook_id, _ = _crear(url=url)
+
+    assert _entregar(webhook_id) is False
+    post.assert_not_called()
+    assert _leer(webhook_id)["failure_count"] == 1
+
+
+@pytest.mark.parametrize("entorno", ["prod", "staging"])
+def test_sin_lista_de_hosts_no_sale_nada_en_produccion(post, monkeypatch, entorno):
+    """Con la lista vacía, la validación de URL aceptaría cualquier host público."""
+    webhook_id, _ = _crear()
+    monkeypatch.setattr(settings, "WEBHOOK_ALLOWED_HOSTS", "")
+    monkeypatch.setattr(settings, "ENV", entorno)
+
+    assert _entregar(webhook_id) is False
+    post.assert_not_called()
+    # Tampoco queda en cola: el reintento la sacaría después.
+    assert pendientes_de_reintento(ahora="2999-01-01T00:00:00+00:00") == []
+
+
+def test_el_reintento_reenvia_la_misma_entrega_con_su_sello_original(post, monkeypatch):
+    """El sello sale de ``webhook_deliveries.created_at``: con uno regenerado, el mismo
+    evento tendría dos firmas v2 y el reintento quedaría fuera de la ventana del receptor."""
+    webhook_id, _ = _crear()
+    post.return_value.status_code = 503
+    assert _entregar(webhook_id) is False
+    primera = post.call_args.kwargs
+
+    (entrega,) = pendientes_de_reintento(ahora="2999-01-01T00:00:00+00:00")
+    sello = int(primera["headers"]["X-Webhook-Timestamp"])
+    assert crypto.segundos_unix(entrega["created_at"]) == sello == crypto.segundos_unix(_MOMENTO)
+    assert primera["headers"]["X-Webhook-Delivery"] == entrega["delivery_uid"]
+
+    # El reloj avanza un día entre el primer intento y el reintento.
+    manana = wh.now_utc() + timedelta(days=1)
+    monkeypatch.setattr(wh, "now_utc", lambda: manana)
+    post.return_value.status_code = 200
+    assert wh.reenviar(entrega) is True
+    segunda = post.call_args.kwargs
+
+    assert segunda["body"] == primera["body"]
+    iguales = ["Timestamp", "Signature", "Signature-V2", "Delivery"]
+    for cabecera in (f"X-Webhook-{sufijo}" for sufijo in iguales):
+        assert segunda["headers"][cabecera] == primera["headers"][cabecera], cabecera
+
+    with connect() as c:
+        estado = c.execute(
+            "SELECT estado, intentos FROM webhook_deliveries WHERE id = %s", (entrega["id"],)
+        ).fetchone()
+    assert tuple(estado) == ("delivered", 2)
+
+
+def test_los_fallos_seguidos_desactivan_el_webhook_y_un_exito_los_borra():
+    webhook_id, _ = _crear()
+    for _ in range(3):
+        wh._record_delivery(webhook_id, 500, False)
+    assert _leer(webhook_id)["failure_count"] == 3
+
+    wh._record_delivery(webhook_id, 200, True)
+    assert _leer(webhook_id)["failure_count"] == 0
+
+    for _ in range(wh._MAX_FAILURES_BEFORE_DISABLE):
+        wh._record_delivery(webhook_id, 500, False)
+    hook = _leer(webhook_id)
+    assert hook["active"] == 0
+    assert hook["failure_count"] >= wh._MAX_FAILURES_BEFORE_DISABLE
+
+
+# ── El repositorio ───────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "cambio",
+    [
+        {},  # sin `SET` no hay UPDATE que emitir
+        {"url": "https://otro.example/h"},
+        {"event_types": ["watchlist_match", "tender_closing"]},  # CSV en la tabla
+        {"active": False},  # 0/1 en la tabla
+    ],
+    ids=str,
+)
+def test_update_cambia_solo_lo_que_se_le_pasa(cambio):
+    webhook_id, _ = _crear()
+    antes = _leer(webhook_id)
+    campos = dict.fromkeys(("name", "url", "event_types", "active"))
+
+    assert repo.update(webhook_id, **{**campos, **cambio}) is True
+    assert _leer(webhook_id) == {**antes, **cambio}
+
+
+def test_update_de_un_id_inexistente_devuelve_false():
+    assert repo.update(999_999, name="x", url=None, event_types=None, active=None) is False
+
+
+@pytest.mark.schema_propio  # tira `webhook_deliveries`
+def test_list_deliveries_degrada_a_vacio_si_la_consulta_falla():
+    """Un error al leer el historial no tumba la respuesta."""
+    webhook_id, _ = _crear()
+    with connect() as conn:
+        conn.execute("DROP TABLE webhook_deliveries")
+
+    assert repo.list_deliveries(webhook_id) == []

@@ -35,24 +35,6 @@ from types import MappingProxyType
 
 from db import mcp_rol
 
-__all__ = [
-    "CATALOGO",
-    "COLUMNAS_REVISADAS",
-    "DOMINIOS",
-    "ESCRITURA_SERVICIO",
-    "LECTURA_SERVICIO",
-    "ROL_MCP",
-    "ROL_SERVICIO",
-    "EntradaCatalogo",
-    "Visibilidad",
-    "entrada_visible",
-    "sentencias_grants",
-    "sentencias_grants_servicio",
-    "sentencias_rol",
-    "sentencias_rol_servicio",
-    "tablas_visibles",
-]
-
 ROL_MCP = "tenderflow_mcp"
 #: Rol del proceso (su ``DATABASE_URL``): OAuth, auditoría y las tools con SQL fijo.
 ROL_SERVICIO = "tenderflow_mcp_app"

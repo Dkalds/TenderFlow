@@ -4,27 +4,44 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 import yaml
 
+from db import job_locks  # noqa: F401 — registra las ventanas
+from db.database import connect
+from db.repositories import secretos_huellas
 from db.repositories.secretos_huellas import EdadSecreto
-from services import secretos_edad
+from db.schema_revision import Diagnostico
+from mcp_server.catalogo import sentencias_grants
+from scheduler.jobs import secretos_edad as job
 from services.secretos_edad import NO_MEDIBLES, NO_ROTAN, VIGILADOS, avisar, medir, viejos
 
 _RAIZ = Path(__file__).resolve().parents[1]
-_SECURITY = (_RAIZ / "docs" / "SECURITY.md").read_text(encoding="utf-8")
 _AHORA = datetime(2026, 12, 26, tzinfo=UTC)
 
 # ── La tabla, el código y los secretos reales dicen lo mismo ─────────────────
 
 
+def _leer(ruta: str) -> str:
+    return (_RAIZ / ruta).read_text(encoding="utf-8")
+
+
+def _workflows() -> dict[str, set[str]]:
+    """Los secretos que cita cada workflow."""
+    return {
+        f.name: set(re.findall(r"secrets\.([A-Z0-9_]+)", f.read_text(encoding="utf-8")))
+        for f in (_RAIZ / ".github/workflows").glob("*.yml")
+    }
+
+
 def _tabla(titulo: str) -> set[str]:
-    seccion = _SECURITY.split(f"### {titulo}\n", 1)[1].split("\n#", 1)[0]
+    seccion = _leer("docs/SECURITY.md").split(f"### {titulo}\n", 1)[1].split("\n#", 1)[0]
     return set(re.findall(r"^\| `([A-Z0-9_]+)`", seccion, re.MULTILINE))
 
 
@@ -64,12 +81,12 @@ _CONFIGURACION = {
 
 def test_ningun_secreto_de_actions_ni_de_render_queda_sin_clasificar() -> None:
     """El que añada un secreto decide si rota: no puede olvidársele a nadie."""
-    de_actions: set[str] = set()
-    for fichero in (_RAIZ / ".github" / "workflows").glob("*.yml"):
-        de_actions |= set(re.findall(r"secrets\.([A-Z0-9_]+)", fichero.read_text(encoding="utf-8")))
-    render = yaml.safe_load((_RAIZ / "render.yaml").read_text(encoding="utf-8"))
+    de_actions = set().union(*_workflows().values())
     de_render = {
-        e["key"] for s in render["services"] for e in s.get("envVars", []) if e.get("sync") is False
+        e["key"]
+        for s in yaml.safe_load(_leer("render.yaml"))["services"]
+        for e in s.get("envVars", [])
+        if e.get("sync") is False
     }
     # Los que el código sabe leer aunque hoy nadie los tenga puestos.
     codigo = "\n".join(f.read_text(encoding="utf-8") for f in (_RAIZ / "config").glob("*.py"))
@@ -87,22 +104,13 @@ def test_ningun_secreto_de_actions_ni_de_render_queda_sin_clasificar() -> None:
 
 
 def test_el_rol_con_ddl_solo_lo_ven_los_workflows_que_lo_usan() -> None:
-    con_admin = {
-        f.name
-        for f in (_RAIZ / ".github" / "workflows").glob("*.yml")
-        if "secrets.DATABASE_ADMIN_URL" in f.read_text(encoding="utf-8")
-    }
+    con_admin = {f for f, secretos in _workflows().items() if "DATABASE_ADMIN_URL" in secretos}
     assert con_admin == {"migrate.yml", "entrega.yml", "mantenimiento-mensual.yml"}
 
 
 def test_el_workflow_mide_todo_lo_vigilado_que_vive_en_actions() -> None:
-    usados: set[str] = set()
-    for fichero in (_RAIZ / ".github" / "workflows").glob("*.yml"):
-        if fichero.name != "secretos.yml":
-            usados |= set(re.findall(r"secrets\.([A-Z0-9_]+)", fichero.read_text(encoding="utf-8")))
-    doc: dict[Any, Any] = yaml.safe_load(
-        (_RAIZ / ".github" / "workflows" / "secretos.yml").read_text(encoding="utf-8")
-    )
+    usados = set().union(*(s for f, s in _workflows().items() if f != "secretos.yml"))
+    doc: dict[Any, Any] = yaml.safe_load(_leer(".github/workflows/secretos.yml"))
     (paso,) = [s for s in doc["jobs"]["edad"]["steps"] if "secretos_edad" in str(s.get("run"))]
     assert set(VIGILADOS) & usados == set(VIGILADOS) & set(paso["env"])
     # Con todos los secretos a mano, nada que pueda lanzar un tercero.
@@ -118,8 +126,8 @@ def _ancla(titulo: str) -> str:
 @pytest.mark.parametrize("nombre", sorted(VIGILADOS))
 def test_el_enlace_del_aviso_lleva_a_un_procedimiento_que_existe(nombre: str) -> None:
     fichero, ancla = VIGILADOS[nombre].split("#")
-    texto = (_RAIZ / "docs" / fichero).read_text(encoding="utf-8")
-    assert ancla in {_ancla(t) for t in re.findall(r"^#+ (.+)$", texto, re.MULTILINE)}
+    titulos = re.findall(r"^#+ (.+)$", _leer(f"docs/{fichero}"), re.MULTILINE)
+    assert ancla in {_ancla(t) for t in titulos}
 
 
 # ── Cuándo se avisa ─────────────────────────────────────────────────────────
@@ -137,29 +145,47 @@ def _fila(
     )
 
 
-@pytest.mark.parametrize(("dias", "tramo"), [(79, None), (80, "pronto"), (89, "pronto")])
-def test_avisa_a_los_80(dias: int, tramo: str | None) -> None:
-    assert [s.tramo for s in viejos([_fila(dias)], _AHORA)] == ([tramo] if tramo else [])
+@pytest.mark.parametrize(
+    ("filas", "avisados"),
+    [
+        ([_fila(79)], []),
+        ([_fila(80)], [("DATABASE_URL", "pronto")]),
+        ([_fila(89)], [("DATABASE_URL", "pronto")]),
+        # El más viejo va primero.
+        (
+            [_fila(80), _fila(90, nombre="SMOKE_API_KEY")],
+            [("SMOKE_API_KEY", "vencido"), ("DATABASE_URL", "pronto")],
+        ),
+        # Ni lo que ya no se comprueba ni lo que no rota.
+        ([_fila(200, hace=31), _fila(200, nombre="AUDIT_HMAC_KEY")], []),
+    ],
+    ids=["79", "80", "89", "90", "no se reclaman"],
+)
+def test_avisa_a_los_80_y_vence_a_los_90(
+    filas: list[EdadSecreto], avisados: list[tuple[str, str]]
+) -> None:
+    assert [(s.nombre, s.tramo) for s in viejos(filas, _AHORA)] == avisados
 
 
-def test_vence_a_los_90_y_el_mas_viejo_va_primero() -> None:
-    lista = viejos([_fila(80), _fila(90, nombre="SMOKE_API_KEY")], _AHORA)
-    assert [(s.nombre, s.tramo) for s in lista] == [
-        ("SMOKE_API_KEY", "vencido"),
-        ("DATABASE_URL", "pronto"),
-    ]
+@pytest.fixture
+def correo() -> Iterator[MagicMock]:
+    with patch("observability.alerts._send_smtp", return_value=True) as envio:
+        yield envio
 
 
-def test_no_reclama_lo_que_ya_no_se_comprueba_ni_lo_que_no_rota() -> None:
-    assert viejos([_fila(200, hace=31), _fila(200, nombre="AUDIT_HMAC_KEY")], _AHORA) == []
+@pytest.fixture
+def edades(correo: MagicMock) -> Iterator[list[EdadSecreto]]:
+    """Las filas que ``avisar`` lee, que el test edita sobre la marcha."""
+    filas: list[EdadSecreto] = []
+    with patch.object(secretos_huellas, "edades", side_effect=lambda: filas):
+        yield filas
 
 
-def test_el_correo_dice_nombre_plano_edad_y_enlace_y_el_log_no() -> None:
-    with (
-        patch.object(secretos_edad.secretos_huellas, "edades", return_value=[_fila(91)]),
-        patch("observability.alerts._send_smtp", return_value=True) as correo,
-        patch("observability.alerts.log") as log,
-    ):
+def test_el_correo_dice_nombre_plano_edad_y_enlace_y_el_log_no(
+    edades: list[EdadSecreto], correo: MagicMock
+) -> None:
+    edades.append(_fila(91))
+    with patch("observability.alerts.log") as log:
         avisar(_AHORA)
     titulo, cuerpo = correo.call_args.args[1:3]
     assert "1" in titulo
@@ -172,79 +198,67 @@ def test_el_correo_dice_nombre_plano_edad_y_enlace_y_el_log_no() -> None:
     assert "91 días" not in str(log.mock_calls)
 
 
-def test_un_secreto_estrenado_dice_que_su_edad_real_es_mayor() -> None:
-    with (
-        patch.object(
-            secretos_edad.secretos_huellas, "edades", return_value=[_fila(80, estrenada=True)]
-        ),
-        patch("observability.alerts._send_smtp", return_value=True) as correo,
-    ):
-        avisar(_AHORA)
+def test_un_secreto_estrenado_dice_que_su_edad_real_es_mayor(
+    edades: list[EdadSecreto], correo: MagicMock
+) -> None:
+    edades.append(_fila(80, estrenada=True))
+    avisar(_AHORA)
     cuerpo = correo.call_args.args[2]
     assert "al menos 80 días, cumple 90 en 10" in cuerpo
     assert "la real es mayor" in cuerpo
 
 
 @pytest.mark.usefixtures("tmp_db")
-def test_recuerda_cada_semana_y_no_cada_dia_pero_la_escalada_sale_ya() -> None:
-    from db import job_locks
-    from db.database import connect
-
-    assert job_locks  # registra las ventanas
-    filas = [_fila(80)]
-    with (
-        patch.object(secretos_edad.secretos_huellas, "edades", side_effect=lambda: filas),
-        patch("observability.alerts._send_smtp", return_value=True) as correo,
-    ):
-        avisar(_AHORA)
-        avisar(_AHORA)
-        assert correo.call_count == 1
-        filas[:] = [_fila(90)]
-        avisar(_AHORA)
-        assert correo.call_count == 2
-        with connect() as c:
-            ventanas = c.execute(
-                "SELECT DISTINCT expires_at::timestamptz - acquired_at::timestamptz FROM job_locks"
-            ).fetchall()
-            c.execute("UPDATE job_locks SET expires_at = acquired_at")
-        assert [v[0] for v in ventanas] == [timedelta(days=7)]
-        avisar(_AHORA)
-        assert correo.call_count == 3
+def test_recuerda_cada_semana_y_no_cada_dia_pero_la_escalada_sale_ya(
+    edades: list[EdadSecreto], correo: MagicMock
+) -> None:
+    edades.append(_fila(80))
+    avisar(_AHORA)
+    avisar(_AHORA)
+    assert correo.call_count == 1
+    edades[:] = [_fila(90)]
+    avisar(_AHORA)
+    assert correo.call_count == 2
+    with connect() as c:
+        ventanas = c.execute(
+            "SELECT DISTINCT expires_at::timestamptz - acquired_at::timestamptz FROM job_locks"
+        ).fetchall()
+        c.execute("UPDATE job_locks SET expires_at = acquired_at")
+    assert [v[0] for v in ventanas] == [timedelta(days=7)]
+    avisar(_AHORA)
+    assert correo.call_count == 3
 
 
 @pytest.mark.usefixtures("tmp_db")
-def test_rotar_uno_cada_dia_no_manda_un_correo_cada_dia(capfd: pytest.CaptureFixture[str]) -> None:
+def test_rotar_uno_cada_dia_no_manda_un_correo_cada_dia(
+    edades: list[EdadSecreto], correo: MagicMock, capfd: pytest.CaptureFixture[str]
+) -> None:
     """La lista encoge porque el propietario está haciendo lo que se le pidió."""
     nombres = sorted(VIGILADOS)[:6]
-    filas = [_fila(80, nombre=n) for n in nombres]
-    with (
-        patch.object(secretos_edad.secretos_huellas, "edades", side_effect=lambda: filas),
-        patch("observability.alerts._send_smtp", return_value=True) as correo,
-    ):
-        while filas:
-            avisar(_AHORA)
-            filas.pop()
-        assert correo.call_count == 1
+    edades.extend(_fila(80, nombre=n) for n in nombres)
+    while edades:
+        avisar(_AHORA)
+        edades.pop()
+    assert correo.call_count == 1
 
-        # Uno nuevo sale ya, y renueva los demás: no llega otro correo por separado.
-        filas[:] = [_fila(80, nombre=nombres[0]), _fila(80, nombre="SMOKE_API_KEY")]
-        avisar(_AHORA)
-        avisar(_AHORA)
-        assert correo.call_count == 2
+    # Uno nuevo sale ya, y renueva los demás: no llega otro correo por separado.
+    edades[:] = [_fila(80, nombre=nombres[0]), _fila(80, nombre="SMOKE_API_KEY")]
+    avisar(_AHORA)
+    avisar(_AHORA)
+    assert correo.call_count == 2
     # El nombre del lock va a un log público.
     salida = "".join(capfd.readouterr())
     assert not any(nombre in salida for nombre in nombres)
 
 
 @pytest.mark.usefixtures("tmp_db")
-def test_un_correo_que_no_salio_no_gasta_la_ventana_de_ningun_secreto() -> None:
-    filas = [_fila(80), _fila(90, nombre="SMOKE_API_KEY")]
-    with (
-        patch.object(secretos_edad.secretos_huellas, "edades", return_value=filas),
-        patch("observability.alerts._send_smtp", side_effect=[False, True]) as correo,
-    ):
-        for _ in range(3):
-            avisar(_AHORA)
+def test_un_correo_que_no_salio_no_gasta_la_ventana_de_ningun_secreto(
+    edades: list[EdadSecreto], correo: MagicMock
+) -> None:
+    edades.extend([_fila(80), _fila(90, nombre="SMOKE_API_KEY")])
+    correo.side_effect = [False, True]
+    for _ in range(3):
+        avisar(_AHORA)
     assert correo.call_count == 2
 
 
@@ -254,22 +268,12 @@ _VALOR = "valor-sintetico-" + "a" * 20
 _OTRO = "valor-sintetico-" + "b" * 20
 
 
-def _filas() -> dict[str, dict[str, Any]]:
-    from db.database import connect
-
-    with connect() as c:
-        filas = c.execute(
-            "SELECT nombre, huella, vista_desde, estrenada, comprobada_en FROM secretos_huellas"
-        ).fetchall()
-    return {
-        str(f[0]): {"huella": f[1], "desde": f[2], "estrenada": f[3], "comprobada": f[4]}
-        for f in filas
-    }
+def _smoke() -> EdadSecreto:
+    (fila,) = [e for e in secretos_huellas.edades() if e["nombre"] == "SMOKE_API_KEY"]
+    return fila
 
 
 def _envejecer(dias: int) -> None:
-    from db.database import connect
-
     with connect() as c:
         c.execute(
             "UPDATE secretos_huellas SET vista_desde = vista_desde - make_interval(days => %s), "
@@ -283,25 +287,23 @@ def test_el_mismo_valor_no_reinicia_la_edad_y_uno_nuevo_si() -> None:
     entorno = {"SMOKE_API_KEY": _VALOR, "NVIDIA_API_KEY": "  ", "AUDIT_HMAC_KEY": _VALOR}
     assert medir("actions", entorno) == {"comprobados": 1, "nuevos": 1, "cambiados": 0}
     _envejecer(50)
-    antes = _filas()["SMOKE_API_KEY"]
+    antes = _smoke()
 
     assert medir("actions", entorno) == {"comprobados": 1, "nuevos": 0, "cambiados": 0}
-    igual = _filas()["SMOKE_API_KEY"]
-    assert igual["desde"] == antes["desde"]
+    igual = _smoke()
+    assert igual["vista_desde"] == antes["vista_desde"]
     assert igual["estrenada"] is True
-    assert igual["comprobada"] > antes["comprobada"]
+    assert igual["comprobada_en"] > antes["comprobada_en"]
 
     assert medir("actions", {"SMOKE_API_KEY": _OTRO})["cambiados"] == 1
-    nueva = _filas()["SMOKE_API_KEY"]
-    assert datetime.now(UTC) - nueva["desde"] < timedelta(minutes=5)
+    nueva = _smoke()
+    assert datetime.now(UTC) - nueva["vista_desde"] < timedelta(minutes=5)
     # Ya se conoce la edad real: se le ha visto nacer.
     assert nueva["estrenada"] is False
 
 
 @pytest.mark.usefixtures("tmp_db")
 def test_cada_plano_lleva_su_cuenta() -> None:
-    from db.repositories import secretos_huellas
-
     medir("actions", {"NVIDIA_API_KEY": _VALOR})
     medir("api", {"NVIDIA_API_KEY": _VALOR})
     assert [(e["plano"], e["nombre"]) for e in secretos_huellas.edades()] == [
@@ -323,22 +325,16 @@ def test_de_una_url_solo_cuenta_la_contrasena() -> None:
 
 @pytest.mark.usefixtures("tmp_db")
 def test_ni_la_tabla_ni_el_log_llevan_nada_del_valor(capfd: pytest.CaptureFixture[str]) -> None:
-    from db.database import connect
-
     medir("api", {"SMOKE_API_KEY": _VALOR})
     with connect() as c:
         volcado = str(c.execute("SELECT to_jsonb(s) FROM secretos_huellas s").fetchall())
-    salida = "".join(capfd.readouterr())
-    for texto in (volcado, salida):
-        assert _VALOR not in texto
-        assert _VALOR[:8] not in texto
+    # Con que no salga el principio, tampoco sale entero.
+    assert _VALOR[:8] not in volcado + "".join(capfd.readouterr())
     assert "$argon2id$" in volcado
 
 
 @pytest.mark.usefixtures("tmp_db")
 def test_la_tabla_nace_cerrada_a_los_roles_publicos_de_supabase() -> None:
-    from db.database import connect
-
     with connect() as c:
         fila = c.execute(
             "SELECT relrowsecurity FROM pg_class WHERE oid = 'secretos_huellas'::regclass"
@@ -347,52 +343,40 @@ def test_la_tabla_nace_cerrada_a_los_roles_publicos_de_supabase() -> None:
 
 
 def test_el_mcp_no_ve_la_tabla() -> None:
-    from mcp_server.catalogo import sentencias_grants
-
     assert not any("secretos_huellas" in s for s in sentencias_grants())
 
 
 # ── El job de Actions ───────────────────────────────────────────────────────
 
 
-def test_sin_la_migracion_no_mide_ni_falla() -> None:
-    from db.schema_revision import Diagnostico
-    from scheduler.jobs import secretos_edad as job
-
+@pytest.mark.parametrize(
+    ("encendido", "esquema"),
+    [(True, "behind (v1 < v2)"), (False, "ok")],
+    ids=["sin la migracion", "apagado"],
+)
+def test_cuando_no_toca_no_mide_ni_falla(
+    monkeypatch: pytest.MonkeyPatch, encendido: bool, esquema: str
+) -> None:
+    monkeypatch.setattr(job.settings, "SECRETOS_EDAD_ENABLED", encendido)
     with (
-        patch.object(job, "diagnosticar", return_value=Diagnostico("behind (v1 < v2)")),
+        patch.object(job, "diagnosticar", return_value=Diagnostico(esquema)),
         patch.object(job, "medir") as medida,
     ):
         assert job.main() == 0
     medida.assert_not_called()
 
 
-def test_se_apaga_con_su_setting(monkeypatch: pytest.MonkeyPatch) -> None:
-    from scheduler.jobs import secretos_edad as job
-
-    monkeypatch.setattr(job.settings, "SECRETOS_EDAD_ENABLED", False)
-    with patch.object(job, "medir") as medida:
-        assert job.main() == 0
-    medida.assert_not_called()
-
-
 @pytest.mark.usefixtures("tmp_db")
 def test_el_run_publico_solo_dice_recuentos(
-    monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str], correo: MagicMock
 ) -> None:
-    from scheduler.jobs import secretos_edad as job
-
     for nombre in VIGILADOS:
         monkeypatch.delenv(nombre, raising=False)
     monkeypatch.setenv("SMOKE_API_KEY", _VALOR)
     medir("actions", {"SMOKE_API_KEY": _VALOR})
     _envejecer(95)
     capfd.readouterr()
-    with (
-        patch.object(job, "diagnosticar") as schema,
-        patch("observability.alerts._send_smtp", return_value=True) as correo,
-    ):
-        schema.return_value.resultado = "ok"
+    with patch.object(job, "diagnosticar", return_value=Diagnostico("ok")):
         assert job.main() == 0
     salida = "".join(capfd.readouterr())
     assert "::warning" in salida and "1 pasan de 80 días" in salida

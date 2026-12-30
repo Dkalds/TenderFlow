@@ -8,12 +8,7 @@ from pydantic import BaseModel, ConfigDict
 class FiltrosLicitacion(BaseModel):
     """Los filtros que comparten el listado por offset, el cursor y su conteo.
 
-    Hasta 2026-10-25 viajaban como parámetros sueltos por cinco firmas hermanas
-    —las dos rutas de ``api/routes/licitaciones/listado.py`` y
-    ``list_paginated``, ``list_cursor`` y ``_list_fts`` de
-    ``db/repositories/licitaciones.py``— que había que mantener sincronizadas a
-    mano: un filtro nuevo eran cinco ediciones y un sitio donde olvidarlo. Ahora
-    la ruta lo construye una vez (con ``Depends``) y el repositorio lo recibe
+    La ruta lo construye una vez (con ``Depends``) y el repositorio lo recibe
     entero; ``_base_filters`` es el único que lo traduce a SQL.
 
     No es un modelo del contrato HTTP y no llega al OpenAPI: los parámetros de
@@ -53,6 +48,5 @@ class FiltrosLicitacion(BaseModel):
     etiqueta_id: int | None = None
     #: Organización **ya resuelta** dueña de ``etiqueta_id`` (la ruta la valida
     #: contra la membresía antes de construir el objeto). Una etiqueta sin ella
-    #: hace fallar la consulta en vez de filtrar por id a secas: ver
-    #: ``_etiqueta_requerida`` en el repositorio.
+    #: hace fallar la consulta en vez de filtrar por id a secas.
     etiqueta_organization_id: int | None = None

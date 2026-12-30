@@ -16,8 +16,8 @@ eso no ocurre de forma legítima, y el umbral deja fuera un nombre extranjero
 suelto. La sustitución es carácter a carácter, así que los offsets de cada
 página no cambian y las citas guardadas siguen apuntando al mismo sitio.
 
-Pura y sin dependencias: la usan la extracción (``scraper/document_fetcher.py``)
-y la reparación de lo ya guardado (``scripts/reparar_letras_cambiadas.py``).
+Pura y sin dependencias: la usa la extracción (``scraper/document_fetcher.py``).
+Lo ya guardado se reparó en producción el 2026-11-03.
 """
 
 from __future__ import annotations
@@ -31,9 +31,6 @@ _HUELLA: Final = re.compile(r"[a-z][ÆØœ][a-z]")
 
 #: Huellas mínimas en el documento para repararlo; los afectados tienen decenas.
 MIN_HUELLAS: Final = 3
-
-#: La misma huella en la sintaxis de Postgres, para preseleccionar en SQL.
-HUELLA_SQL: Final = "[a-z][ÆØœ][a-z]"
 
 
 def tiene_letras_cambiadas(paginas: Iterable[str]) -> bool:

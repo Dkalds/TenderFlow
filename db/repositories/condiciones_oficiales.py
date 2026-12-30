@@ -17,8 +17,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from psycopg import errors as pg_errors
-
 from db.database import connect_read
 from db.repositories.base import rows_to_dicts
 
@@ -115,10 +113,6 @@ class CondicionesOficialesRepository:
         ``"tipos_anuncio"``, con los que se calcula el plazo del recurso especial.
         ``"aviso_ted"`` es el aviso TED del que salen las filas —él mismo o el
         emparejado con un expediente que no tiene propias—, o ``None``.
-
-        Sin las tablas (código desplegado antes que v148) responde como un
-        expediente sin condiciones, que es lo cierto: no hay ninguna guardada.
-        Cualquier otro error de la base sube tal cual.
         """
         return self.get_varios([licitacion_id])[licitacion_id]
 
@@ -156,11 +150,8 @@ class CondicionesOficialesRepository:
                         **dict(zip(claves, fila[1:], strict=True)),
                     }
         existentes = [lic for lic in ids if bases[lic]["existe"]]
-        try:
-            leidos = self._leer(existentes)
-            self._completar_con_ted(leidos)
-        except pg_errors.UndefinedTable:
-            leidos = {}
+        leidos = self._leer(existentes)
+        self._completar_con_ted(leidos)
         return {lic: {**leidos.get(lic, _vacio()), **bases[lic]} for lic in ids}
 
     def _completar_con_ted(self, leidos: dict[str, _Datos]) -> None:
@@ -198,24 +189,18 @@ class CondicionesOficialesRepository:
         porque es lo único de las condiciones que el correo contrasta. La de un
         aviso TED no entra: no publica umbrales y no sirve para contrastar
         (``services.go_no_go._requisitos_oficiales``).
-
-        Sin la tabla (código desplegado antes que v148) responde vacío, igual
-        que :meth:`get`.
         """
         if not licitacion_ids:
             return {}
-        try:
-            with connect_read() as c:
-                filas = rows_to_dicts(
-                    c.execute(
-                        f"SELECT licitacion_id, {_COLUMNAS_SOLVENCIA} FROM licitacion_solvencia "
-                        "WHERE licitacion_id = ANY(%s) AND NOT starts_with(licitacion_id, 'ted:') "
-                        f"{_ORDEN}",
-                        (list(licitacion_ids),),
-                    )
+        with connect_read() as c:
+            filas = rows_to_dicts(
+                c.execute(
+                    f"SELECT licitacion_id, {_COLUMNAS_SOLVENCIA} FROM licitacion_solvencia "
+                    "WHERE licitacion_id = ANY(%s) AND NOT starts_with(licitacion_id, 'ted:') "
+                    f"{_ORDEN}",
+                    (list(licitacion_ids),),
                 )
-        except pg_errors.UndefinedTable:
-            return {}
+            )
         por_id: dict[str, list[dict[str, object]]] = {}
         for fila in filas:
             por_id.setdefault(str(fila.pop("licitacion_id")), []).append(fila)

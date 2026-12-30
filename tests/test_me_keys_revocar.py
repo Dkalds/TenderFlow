@@ -1,97 +1,81 @@
-"""Revocar una clave propia, y lo que el listado necesita para decidirlo.
-
-Ajustes › Claves solo creaba y listaba: no había forma de retirar una clave
-desde el producto. La única salida era borrar la cuenta entera (que revoca
-todas) o esperar a que caducara. Y para decidir cuál retirar el listado no
-decía cuándo se usó cada una por última vez.
-"""
+"""Revocar y rotar una clave propia, y lo que el listado necesita para decidirlo."""
 
 from __future__ import annotations
 
-from fastapi.testclient import TestClient
+import pytest
 
-from tests.escenarios import abrir_sesion
+from tests.escenarios import Sesion, abrir_sesion
+from tests.recorridos import exigir, maquina
 
-
-def _crear(sesion, nombre: str = "Integración") -> tuple[int, str]:
-    creada = sesion.post("/me/keys", json={"name": nombre})
-    assert creada.status_code == 201, creada.text
-    return int(creada.json()["id"]), str(creada.json()["api_key"])
+LICITACIONES = "/api/v1/licitaciones"
 
 
-def _maquina() -> TestClient:
-    from api.app import app
+@pytest.fixture()
+def sesion(client) -> Sesion:
+    return abrir_sesion("claves@example.com", client)
 
-    return TestClient(app, raise_server_exceptions=True)
+
+def _crear(sesion: Sesion, nombre: str = "Integración") -> tuple[int, str]:
+    creada = exigir(sesion.post("/me/keys", json={"name": nombre}), 201)
+    return int(creada["id"]), str(creada["api_key"])
 
 
-def test_revocar_una_clave_la_apaga_y_el_listado_lo_dice(client, api_db):
-    sesion = abrir_sesion("revoca@example.com", client)
+def _claves(sesion: Sesion) -> list[dict]:
+    return exigir(sesion.get("/me/keys"))["items"]
+
+
+def test_revocar_una_clave_la_apaga_y_el_listado_lo_dice(sesion):
     key_id, token = _crear(sesion)
-    maquina = _maquina()
-    assert maquina.get("/api/v1/licitaciones", headers={"X-API-Key": token}).status_code == 200
+    exigir(maquina(token).get(LICITACIONES))
 
-    revocada = sesion.delete(f"/me/keys/{key_id}")
+    exigir(sesion.delete(f"/me/keys/{key_id}"), 204)
 
-    assert revocada.status_code == 204, revocada.text
-    assert maquina.get("/api/v1/licitaciones", headers={"X-API-Key": token}).status_code == 401
-    (fila,) = sesion.get("/me/keys").json()["items"]
+    exigir(maquina(token).get(LICITACIONES), 401)
+    (fila,) = _claves(sesion)
     assert fila["id"] == key_id
     assert fila["is_active"] is False
+    # Pulsar dos veces o desde dos pestañas no es un error: ya está revocada.
+    exigir(sesion.delete(f"/me/keys/{key_id}"), 204)
 
 
-def test_revocar_dos_veces_no_falla(client, api_db):
-    """Pulsar dos veces o desde dos pestañas no es un error: ya está revocada."""
-    sesion = abrir_sesion("dos-veces@example.com", client)
-    key_id, _ = _crear(sesion)
-
-    assert sesion.delete(f"/me/keys/{key_id}").status_code == 204
-    assert sesion.delete(f"/me/keys/{key_id}").status_code == 204
-
-
-def test_la_clave_de_otro_no_se_puede_revocar(client, api_db):
+def test_la_clave_de_otro_no_se_puede_revocar(sesion):
     """404 y no 403: distinguirlos diría si el id existe."""
-    duena = abrir_sesion("duena-clave@example.com", client)
-    key_id, token = _crear(duena)
+    key_id, token = _crear(sesion)
     otra = abrir_sesion("otra-persona@example.com")
 
-    assert otra.delete(f"/me/keys/{key_id}").status_code == 404
-    assert otra.delete("/me/keys/999999").status_code == 404
-    assert _maquina().get("/api/v1/licitaciones", headers={"X-API-Key": token}).status_code == 200
+    exigir(otra.delete(f"/me/keys/{key_id}"), 404)
+    exigir(otra.delete("/me/keys/999999"), 404)
+    exigir(maquina(token).get(LICITACIONES))
 
 
-def test_una_clave_no_revoca_claves(client, api_db):
+def test_una_clave_no_revoca_claves(sesion):
     """Con una clave filtrada no se puede tumbar la integración buena."""
-    sesion = abrir_sesion("sin-sesion@example.com", client)
     buena, _ = _crear(sesion, "Buena")
     _, filtrada = _crear(sesion, "Filtrada")
 
-    resp = _maquina().delete(f"/api/v1/me/keys/{buena}", headers={"X-API-Key": filtrada})
+    resp = maquina(filtrada).delete(f"/api/v1/me/keys/{buena}")
 
     assert resp.status_code in (401, 403), resp.text
-    assert all(c["is_active"] for c in sesion.get("/me/keys").json()["items"])
+    assert all(c["is_active"] for c in _claves(sesion))
 
 
-def test_el_listado_dice_cuando_se_uso_cada_clave(client, api_db):
-    sesion = abrir_sesion("ultimo-uso@example.com", client)
+def test_el_listado_dice_cuando_se_uso_cada_clave(sesion):
     usada, token = _crear(sesion, "Usada")
     quieta, _ = _crear(sesion, "Quieta")
-    assert _maquina().get("/api/v1/licitaciones", headers={"X-API-Key": token}).status_code == 200
+    exigir(maquina(token).get(LICITACIONES))
 
-    filas = {c["id"]: c for c in sesion.get("/me/keys").json()["items"]}
+    ultimo_uso = {c["id"]: c["last_used"] for c in _claves(sesion)}
 
-    assert filas[usada]["last_used"]
-    assert filas[quieta]["last_used"] is None
+    assert ultimo_uso[usada]
+    assert ultimo_uso[quieta] is None
 
 
-def test_rotar_nombra_la_nueva_en_castellano_y_sin_acumular(client, api_db):
-    sesion = abrir_sesion("rota@example.com", client)
+def test_rotar_nombra_la_nueva_en_castellano_y_sin_acumular(sesion):
     key_id, _ = _crear(sesion, "CRM")
 
-    assert sesion.post("/me/keys/rotate", params={"key_id": key_id}).status_code == 201
-    nueva = next(c for c in sesion.get("/me/keys").json()["items"] if c["id"] != key_id)
+    exigir(sesion.post("/me/keys/rotate", params={"key_id": key_id}), 201)
+    nueva = next(c for c in _claves(sesion) if c["id"] != key_id)
     assert nueva["name"] == "CRM (rotada)"
 
-    assert sesion.post("/me/keys/rotate", params={"key_id": nueva["id"]}).status_code == 201
-    nombres = sorted(c["name"] for c in sesion.get("/me/keys").json()["items"])
-    assert nombres == ["CRM", "CRM (rotada)", "CRM (rotada)"]
+    exigir(sesion.post("/me/keys/rotate", params={"key_id": nueva["id"]}), 201)
+    assert sorted(c["name"] for c in _claves(sesion)) == ["CRM", "CRM (rotada)", "CRM (rotada)"]

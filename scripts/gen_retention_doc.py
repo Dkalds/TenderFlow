@@ -96,37 +96,7 @@ def render_block() -> str:
     return f"{_BEGIN}\n\n{cabecera}\n\n" + "\n".join(filas) + f"\n\n{_END}"
 
 
-def _reemplaza(texto: str, bloque: str) -> str:
-    inicio = texto.find(_BEGIN)
-    fin = texto.find(_END)
-    if inicio == -1 or fin == -1:
-        raise SystemExit(
-            f"{_DOC.relative_to(_REPO_ROOT)}: faltan los delimitadores del bloque de retención.\n"
-            f"Añadí {_BEGIN!r} y {_END!r} donde deba ir la tabla."
-        )
-    return texto[:inicio] + bloque + texto[fin + len(_END) :]
-
-
-def main() -> int:
-    check = "--check" in sys.argv
-    actual = _DOC.read_text(encoding="utf-8")
-    esperado = _reemplaza(actual, render_block())
-
-    if actual == esperado:
-        print(f"OK: la política de retención de {_DOC.relative_to(_REPO_ROOT)} está al día.")
-        return 0
-    if check:
-        print(
-            f"ERROR: {_DOC.relative_to(_REPO_ROOT)} publica una política de retención "
-            f"distinta de la que aplica el código.\n"
-            f"Regenerá con: python scripts/gen_retention_doc.py",
-            file=sys.stderr,
-        )
-        return 1
-    _DOC.write_text(esperado, encoding="utf-8", newline="\n")
-    print(f"Actualizada la política de retención en {_DOC.relative_to(_REPO_ROOT)}.")
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    from scripts._repo import publica_bloque
+
+    sys.exit(publica_bloque(_DOC, (_BEGIN, _END), render_block(), "gen_retention_doc.py"))

@@ -298,17 +298,7 @@ def list_detalle(*, user_id: int, organization_id: int | None = None) -> list[De
             f"WHERE {alcance} AND {VIGENTE_SQL} ORDER BY created_at DESC",
             (user_id, organization_id) if organization_id is not None else (user_id,),
         )
-        filas = cur.fetchall()
-        return [
-            {
-                "id_externo": str(row[0]),
-                "hasta": row[1].isoformat() if row[1] is not None else None,
-                "accion": row[2],
-                "score": row[3],
-                "banda": row[4],
-            }
-            for row in filas
-        ]
+        return follows.a_descartes(cur.fetchall())
 
 
 def exportar_de_usuario(user_id: int, *, limit: int) -> list[dict[str, object]]:

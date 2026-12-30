@@ -88,7 +88,7 @@ def technology_observed_sql(alias: str = "l") -> str:
     usa un índice parcial cuando demuestra que el ``WHERE`` implica su
     predicado, y no normaliza variantes del ``COALESCE``. Por eso esto emite
     para ``alias='l'`` exactamente :data:`TECHNOLOGY_OBSERVED_SQL`, carácter a
-    carácter (lo fija ``tests/test_unit_universo_sql.py``), y por eso el
+    carácter (lo fija ``tests/test_scoring_universo_index.py``), y por eso el
     alias **no puede ir vacío**: una consulta sobre ``licitaciones`` sin alias
     tiene que ponerle uno, no quitarle el prefijo al predicado.
 
@@ -928,8 +928,7 @@ def normaliza_codigo(code: str) -> str:
     """Código de lista controlada CODICE listo para comparar: sin ceros a la izquierda.
 
     La fuente publica ``01`` y ``1`` para el mismo procedimiento según el
-    emisor. Mismo criterio que ``db/repositories/licitaciones._normaliza_codigo``
-    (el listado, en SA Core) y que ``shared/procedimientos.py`` al traducir.
+    emisor. Mismo criterio que ``shared/procedimientos.py`` al traducir.
     """
     limpio = code.strip()
     # `isascii`: `"²".isdigit()` es True y `int("²")` lanza; y un dígito no
@@ -1351,7 +1350,7 @@ def rango_de_fuente_sql(alias: str = "l") -> str:
     PLACSP compitiendo como una fuente más en cuanto pasaba el bulk. Se
     compara el prefijo con ``left(..., 5)`` y no con ``LIKE 'bulk_%'`` por dos
     motivos: el ``_`` de un ``LIKE`` es comodín de un carácter, así que no diría
-    lo mismo que ``startswith("bulk_")`` en ``services.dedupe._es_placsp``; y un
+    lo mismo que ``shared.identidad_placsp.es_fuente_placsp``; y un
     ``%`` literal rompe psycopg en cuanto el fragmento viaja en una consulta con
     parámetros (``tests/test_dedupe_publico.py`` lo vigila).
 

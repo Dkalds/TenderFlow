@@ -157,11 +157,6 @@ class ParRetencion:
     # agregan las tasas históricas (la otra es ``normalize_organo(organo)``);
     # sin él, el serving del baseline no podía mirar la tasa de su segmento.
     cpv4: str | None = None
-    # Contexto para auditoría manual
-    titulo_original: str | None = None
-    titulo_sucesor: str | None = None
-    empresa_original: str | None = None
-    empresa_sucesora: str | None = None
 
 
 @dataclass(frozen=True)
@@ -597,11 +592,7 @@ def _emparejar(
     return emparejados
 
 
-def construir_pares(
-    *,
-    ventana_meses: int = VENTANA_MESES,
-    anticipacion_meses: int = VENTANA_ANTICIPACION_MESES,
-) -> list[ParRetencion]:
+def construir_pares(*, anticipacion_meses: int = VENTANA_ANTICIPACION_MESES) -> list[ParRetencion]:
     """Pares etiquetados, en orden cronológico de vencimiento."""
     adjudicaciones = _cargar_adjudicaciones()
     eventos = _eventos_por_licitacion()
@@ -632,16 +623,8 @@ def construir_pares(
                 excluir_licitaciones=frozenset({e.sucesor_id}),
             ),
             cpv4=e.cpv4,
-            titulo_original=e.adj.get("titulo"),
-            titulo_sucesor=e.sucesora.get("titulo"),
-            empresa_original=e.adj.get("nombre"),
-            empresa_sucesora=e.sucesora.get("nombre"),
         )
-        for e in _emparejar(
-            adjudicaciones,
-            ventana_meses=ventana_meses,
-            anticipacion_meses=anticipacion_meses,
-        )
+        for e in _emparejar(adjudicaciones, anticipacion_meses=anticipacion_meses)
         if e.ventana_cerrada
     ]
 
@@ -708,9 +691,6 @@ class EtiquetasPorSegmento:
 
 def etiquetas_por_segmento(
     adjudicaciones: list[AdjudicacionRetencionRow] | None = None,
-    *,
-    ventana_meses: int = VENTANA_MESES,
-    anticipacion_meses: int = VENTANA_ANTICIPACION_MESES,
 ) -> EtiquetasPorSegmento:
     """Etiquetas agregadas por segmento y expedientes con sucesora, en una pasada.
 
@@ -728,11 +708,7 @@ def etiquetas_por_segmento(
     con_sucesora: set[str] = set()
     desenlaces: list[Desenlace] = []
     corte = _corte_de_datos(adjudicaciones)
-    for e in _emparejar(
-        adjudicaciones,
-        ventana_meses=ventana_meses,
-        anticipacion_meses=anticipacion_meses,
-    ):
+    for e in _emparejar(adjudicaciones):
         con_sucesora.add(e.licitacion_id)
         if _decidido(e, corte):
             desenlaces.append(
@@ -830,8 +806,6 @@ class _Vencimiento:
             label=-1,
             features=features,
             cpv4=self.cpv4,
-            titulo_original=self.adj.get("titulo"),
-            empresa_original=self.adj.get("nombre"),
         )
 
 
@@ -879,11 +853,6 @@ def _vencimientos(
     return vencimientos
 
 
-def _acumulado_vacio() -> defaultdict[object, float]:
-    """Acumulador de importe por empresa de un segmento (base del HHI)."""
-    return defaultdict(float)
-
-
 class _IndiceServing:
     """El histórico anterior al ancla, indexado una vez para toda la población.
 
@@ -928,7 +897,7 @@ class _IndiceServing:
         self._importes: defaultdict[str, list[float]] = defaultdict(list)
         self._importes_empresa: defaultdict[tuple[str, object], list[float]] = defaultdict(list)
         self._acumulado_hhi: defaultdict[str, defaultdict[object, float]] = defaultdict(
-            _acumulado_vacio
+            lambda: defaultdict(float)
         )
         self._por_segmento: dict[str, tuple[float, float | None]] = {}
         # ``normalize_organo`` son varias pasadas de regex y el mismo órgano se
@@ -1033,24 +1002,27 @@ def vencimientos_con_features(
     return [v.par(indice.features(v, eventos)) for v in vencimientos]
 
 
+def _ficha_auditoria(e: _Emparejamiento) -> dict[str, Any]:
+    """Un emparejamiento en lo que una persona necesita para juzgarlo."""
+    return {
+        "original": e.licitacion_id,
+        "titulo_original": e.adj.get("titulo"),
+        "empresa_original": e.adj.get("nombre"),
+        "sucesor": e.sucesor_id,
+        "titulo_sucesor": e.sucesora.get("titulo"),
+        "empresa_sucesora": e.sucesora.get("nombre"),
+        "fecha_fin": e.fin[:10],
+        "fecha_sucesor": str(e.sucesora["fecha_adjudicacion"])[:10],
+        "label": e.label,
+    }
+
+
 def muestra_auditoria(n: int = 50) -> list[dict[str, Any]]:
-    """Muestra determinista para la auditoría manual previa al entrenamiento."""
-    pares = construir_pares()
+    """Muestra determinista de :func:`construir_pares` para auditarla a mano."""
+    pares = [e for e in _emparejar(_cargar_adjudicaciones()) if e.ventana_cerrada]
+    pares.sort(key=lambda e: e.fin[:10])
     paso = max(1, len(pares) // n)
-    return [
-        {
-            "original": p.licitacion_id,
-            "titulo_original": p.titulo_original,
-            "empresa_original": p.empresa_original,
-            "sucesor": p.sucesor_id,
-            "titulo_sucesor": p.titulo_sucesor,
-            "empresa_sucesora": p.empresa_sucesora,
-            "fecha_fin": p.fecha_fin,
-            "fecha_sucesor": p.fecha_sucesor,
-            "label": p.label,
-        }
-        for p in pares[::paso][:n]
-    ]
+    return [_ficha_auditoria(e) for e in pares[::paso][:n]]
 
 
 def muestra_resueltos(
@@ -1080,17 +1052,5 @@ def muestra_resueltos(
     )
     paso = max(1, len(resueltos) // n)
     return [
-        {
-            "original": e.licitacion_id,
-            "titulo_original": e.adj.get("titulo"),
-            "empresa_original": e.adj.get("nombre"),
-            "sucesor": e.sucesor_id,
-            "titulo_sucesor": e.sucesora.get("titulo"),
-            "empresa_sucesora": e.sucesora.get("nombre"),
-            "fecha_fin": e.fin[:10],
-            "fecha_sucesor": str(e.sucesora["fecha_adjudicacion"])[:10],
-            "label": e.label,
-            "ventana_cerrada": e.ventana_cerrada,
-        }
-        for e in resueltos[::paso][:n]
+        {**_ficha_auditoria(e), "ventana_cerrada": e.ventana_cerrada} for e in resueltos[::paso][:n]
     ]

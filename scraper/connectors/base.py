@@ -47,6 +47,7 @@ from db.dlq import record_failure
 from observability import get_logger
 from observability.errores import ContadorDeErrores
 from observability.runtime_metrics import scraper_conector_errores_total
+from shared.identidad_placsp import FUENTE_AGREGADAS, FUENTE_EUSKADI
 from shared.numeric import values_equal
 
 if TYPE_CHECKING:
@@ -125,10 +126,11 @@ def record_source_health(
     parsed: int = 0,
     discarded: int = 0,
     errors: int = 0,
+    cursor_de: str | None = None,
 ) -> None:
     """Escribe una fila de ``source_ingestion_health`` para una fuente.
 
-    La usan los caminos de ingesta que NO pasan por ``run_connector`` —hoy
+    La usan ``run_connector``, los caminos de ingesta que no pasan por él —hoy
     TACRC, que tiene su propio runner ligero (RFC 20260611-1 §5.3)— y los CLIs
     que terminan antes de ingerir nada porque les falta configuración
     (``record_source_disabled``). Sin esto, esas fuentes son invisibles para el
@@ -137,10 +139,9 @@ def record_source_health(
     Best-effort, como el resto de la observabilidad de este módulo.
     """
     try:
-        from db.database import get_cursor
         from db.repositories.source_health import SourceHealthRepository
 
-        cursor = get_cursor(source_id) or {}
+        cursor = get_cursor(cursor_de or source_id) or {}
         SourceHealthRepository().mark_completed(
             source=source_id,
             status=status,
@@ -207,25 +208,15 @@ def _ref_de_aviso(connector: Connector, raw: RawNotice) -> str:
 
 
 def _record_source_completed(result: ConnectorRunResult) -> None:
-    try:
-        from db.repositories.source_health import SourceHealthRepository
-
-        cursor = get_cursor(result.source_id) or {}
-        status = "failed" if result.fetch_failed else "partial" if result.errores else "success"
-        SourceHealthRepository().mark_completed(
-            source=result.pasada_id or result.source_id,
-            status=status,
-            fetched=result.fetched,
-            parsed=result.parsed,
-            discarded=result.descartadas,
-            errors=result.errores,
-            cursor_value=str(cursor.get("last_seen_updated") or "") or None,
-        )
-    except Exception:
-        # Sin esta fila el chequeo de frescura ve la fuente como caída aunque
-        # la pasada haya ido bien: best-effort, pero que se vea.
-        _contar_error("salud_fin")
-        log.warning("connector_source_health_finish_failed", source=result.source_id, exc_info=True)
+    record_source_health(
+        result.pasada_id or result.source_id,
+        status="failed" if result.fetch_failed else "partial" if result.errores else "success",
+        fetched=result.fetched,
+        parsed=result.parsed,
+        discarded=result.descartadas,
+        errors=result.errores,
+        cursor_de=result.source_id,
+    )
 
 
 @dataclass
@@ -384,21 +375,14 @@ def _persist_documentos(
     bucle, una fila problemática dejaba sin documentos a todas las que venían
     detrás en el mismo lote, y como el cursor avanza igual no se volvían a
     pedir hasta que PLACSP re-publicara el expediente."""
-    try:
-        from db.repositories.documentos import DocumentosRepository
-    except ImportError:
-        # `DocumentosRepository()` no tiene estado que pueda fallar al crearse:
-        # lo único que puede romperse aquí es el import.
-        _contar_error("documentos")
-        log.warning("connector_documentos_persist_failed", source=source_id, exc_info=True)
-        return
-    repo = DocumentosRepository()
+    from db.repositories.documentos import DocumentosRepository
+
     try:
         # Solo los conectores de PLACSP (principal y agregadas) traen documentos en el feed.
         # shortcut: sin `lista_completa`, un pliego que PLACSP sustituye no se da de baja;
         # activarlo cuando un backfill o reproceso no pueda reescribir una entry anterior
         # a la que escribió la fila (hoy la recencia solo se compara dentro del run).
-        fallos = repo.upsert_meta_batch(
+        fallos = DocumentosRepository().upsert_meta_batch(
             docs_por_lic, origen="placsp" if source_id.startswith("placsp") else None
         )
     except Exception as error_lectura:
@@ -585,18 +569,34 @@ def _cronometro(source_id: str, paso: str) -> Iterator[None]:
         )
 
 
+@contextmanager
+def _paso_fail_open(
+    source_id: str, paso: str, evento: str | None = None, *, error: str | None = None
+) -> Iterator[None]:
+    """Un paso del cierre, cronometrado, cuyo fallo no propaga pero se cuenta como *error*.
+
+    Fail-open a propósito —un dedupe roto no puede tumbar una ingesta cuyas
+    filas ya están escritas— pero NO en silencio: con solo el ``log.warning``,
+    un paso que reventara en todas las pasadas dejaba el run marcado como
+    exitoso y sin ninguna serie temporal donde se viera. El contador es lo
+    alertable.
+    """
+    try:
+        with _cronometro(source_id, paso):
+            yield
+    except Exception as e:
+        if paso.startswith("dedupe"):
+            _contar_dedupe_fallido(source_id)
+        _contar_error(error or paso)
+        evento = f"connector_{evento or error or paso}_failed"
+        log.warning(evento, source=source_id, error=str(e), exc_info=True)
+
+
 def _completar_documentos(source_id: str, paso: Callable[[], object] | None) -> None:
     """Ejecuta el paso de documentos del conector. Fail-open: nunca tumba la pasada."""
-    if paso is None:
-        return
-    try:
-        with _cronometro(source_id, "documentos"):
+    if paso is not None:
+        with _paso_fail_open(source_id, "documentos", error="completar_documentos"):
             paso()
-    except Exception as e:
-        _contar_error("completar_documentos")
-        log.warning(
-            "connector_completar_documentos_failed", source=source_id, error=str(e), exc_info=True
-        )
 
 
 def _post_ingestion(
@@ -622,7 +622,7 @@ def _post_ingestion(
     Cada paso que toca la BD va cronometrado (:func:`_cronometro`): el log dice
     cuánto tarda cada uno y, si el step se corta, en cuál estaba.
     """
-    try:
+    with _paso_fail_open(source_id, "empresas", "entity_resolution"):
         from services.entity_resolution import HOOK_TIME_BUDGET_S, resolve_all_unlinked
 
         # Acotado a la propia fuente (`scope_fuente`), reanudable (`resume`) y
@@ -635,129 +635,54 @@ def _post_ingestion(
         # de contrato de más abajo -- que estuvieron una semana sin correr.
         # `source_id` vale como ámbito porque los conectores respetan la
         # invariante `Licitacion.fuente = source_id` (ver docstring del módulo).
-        with _cronometro(source_id, "empresas"):
-            resolve_all_unlinked(
-                fuente=source_id,
-                scope_fuente=source_id,
-                resume=True,
-                time_budget_s=HOOK_TIME_BUDGET_S,
-            )
-    except Exception as e:
-        _contar_error("empresas")
-        log.warning(
-            "connector_entity_resolution_failed", source=source_id, error=str(e), exc_info=True
+        resolve_all_unlinked(
+            fuente=source_id,
+            scope_fuente=source_id,
+            resume=True,
+            time_budget_s=HOOK_TIME_BUDGET_S,
         )
-    try:
+    with _paso_fail_open(source_id, "dedupe"):
         from services.dedupe import detect_duplicates
 
-        with _cronometro(source_id, "dedupe"):
-            detect_duplicates(fuente=source_id)
-    except Exception as e:
-        # Fail-open a propósito —un dedupe roto no puede tumbar una ingesta cuyas
-        # filas ya están escritas— pero NO en silencio: hasta 2026-08 aquí sólo
-        # había el log.warning, así que un detect_duplicates que reventara en
-        # todas las pasadas dejaba el run marcado como exitoso y sin ninguna
-        # serie temporal donde se viera. El contador es lo alertable.
-        _contar_dedupe_fallido(source_id)
-        _contar_error("dedupe")
-        log.warning("connector_dedupe_failed", source=source_id, error=str(e), exc_info=True)
-    try:
+        detect_duplicates(fuente=source_id)
+    with _paso_fail_open(source_id, "dedupe_republicaciones"):
         from services.dedupe import detect_republicaciones
 
         # Antes del dedupe por referencia: si este marca `pending` un aviso TED
         # que el siguiente empareja por BT-22, BT-04 o idEvl, la marca se promueve.
-        with _cronometro(source_id, "dedupe_republicaciones"):
-            detect_republicaciones(fuente=source_id, sin_cursor_desde=extraidas_desde)
-    except Exception as e:
-        # Mismo trato que el dedupe de arriba: fail-open, pero contado.
-        _contar_dedupe_fallido(source_id)
-        _contar_error("dedupe_republicaciones")
-        log.warning(
-            "connector_dedupe_republicaciones_failed",
-            source=source_id,
-            error=str(e),
-            exc_info=True,
-        )
+        detect_republicaciones(fuente=source_id, sin_cursor_desde=extraidas_desde)
     if referencias:
-        try:
+        with _paso_fail_open(source_id, "dedupe_referencias"):
             from services.dedupe import detect_duplicados_por_referencia
 
-            with _cronometro(source_id, "dedupe_referencias"):
-                detect_duplicados_por_referencia(fuente=source_id, referencias=referencias)
-        except Exception as e:
-            # Mismo trato que el dedupe de arriba: fail-open, pero contado.
-            _contar_dedupe_fallido(source_id)
-            _contar_error("dedupe_referencias")
-            log.warning(
-                "connector_dedupe_referencias_failed",
-                source=source_id,
-                error=str(e),
-                exc_info=True,
-            )
-    try:
-        from services.dedupe import FUENTES_EUSKADI, detect_duplicados_euskadi
+            detect_duplicados_por_referencia(fuente=source_id, referencias=referencias)
+    # Tras las dos fuentes de la plataforma vasca: la agregada suele llegar días
+    # después que el RSS.
+    if source_id in (FUENTE_EUSKADI, FUENTE_AGREGADAS):
+        with _paso_fail_open(source_id, "dedupe_euskadi"):
+            from services.dedupe import detect_duplicados_euskadi
 
-        # Tras las dos fuentes: la agregada suele llegar días después que el RSS.
-        if source_id in FUENTES_EUSKADI:
-            with _cronometro(source_id, "dedupe_euskadi"):
-                detect_duplicados_euskadi()
-    except Exception as e:
-        _contar_dedupe_fallido(source_id)
-        _contar_error("dedupe_euskadi")
-        log.warning(
-            "connector_dedupe_euskadi_failed", source=source_id, error=str(e), exc_info=True
-        )
-    try:
+            detect_duplicados_euskadi()
+    with _paso_fail_open(source_id, "dedupe_marcas_que_tapan"):
         from services.dedupe import retirar_marcas_que_tapan
 
         # Después de los tres detectores: una licitación no puede quedar marcada
         # detrás de su anuncio previo, tampoco por una marca de antes.
-        with _cronometro(source_id, "dedupe_marcas_que_tapan"):
-            retirar_marcas_que_tapan()
-    except Exception as e:
-        _contar_dedupe_fallido(source_id)
-        _contar_error("dedupe_marcas_que_tapan")
-        log.warning(
-            "connector_dedupe_marcas_que_tapan_failed",
-            source=source_id,
-            error=str(e),
-            exc_info=True,
-        )
-    try:
+        retirar_marcas_que_tapan()
+    with _paso_fail_open(source_id, "dedupe_marcas_reciprocas"):
         from services.dedupe import retirar_marcas_reciprocas
 
         # Dos marcas inversas esconden las dos filas: queda la que sigue el orden de canónica.
-        with _cronometro(source_id, "dedupe_marcas_reciprocas"):
-            retirar_marcas_reciprocas()
-    except Exception as e:
-        _contar_dedupe_fallido(source_id)
-        _contar_error("dedupe_marcas_reciprocas")
-        log.warning(
-            "connector_dedupe_marcas_reciprocas_failed",
-            source=source_id,
-            error=str(e),
-            exc_info=True,
-        )
+        retirar_marcas_reciprocas()
     _completar_documentos(source_id, completar_documentos)
-    try:
+    with _paso_fail_open(source_id, "eventos_contrato", "contract_events"):
         from services.contract_events import derive_new_events
 
-        with _cronometro(source_id, "eventos_contrato"):
-            derive_new_events()
-    except Exception as e:
-        _contar_error("eventos_contrato")
-        log.warning(
-            "connector_contract_events_failed", source=source_id, error=str(e), exc_info=True
-        )
-    # `signal_cache_invalidation` no lanza (captura y avisa de lo suyo): lo único
-    # que puede fallar aquí es el import.
-    try:
-        from db.cache_signal import signal_cache_invalidation
-    except ImportError:
-        _contar_error("senal_cache")
-        log.warning("connector_cache_signal_failed", source=source_id, exc_info=True)
-    else:
-        signal_cache_invalidation()
+        derive_new_events()
+    # No lanza: captura y avisa de lo suyo.
+    from db.cache_signal import signal_cache_invalidation
+
+    signal_cache_invalidation()
 
 
 def resolver_lotes_adjudicaciones(
@@ -1240,3 +1165,30 @@ def run_connector(connector: Connector, *, batch_size: int = 200) -> ConnectorRu
     )
     _record_source_completed(result)
     return result
+
+
+def errores_de_pasada(resultado: object) -> int:
+    """Errores que declara una pasada; ``None`` es fuente apagada o sin trabajo.
+
+    TACRC, con su propio runner, devuelve un dict.
+    """
+    if isinstance(resultado, dict):
+        return int(resultado.get("errores") or 0)
+    return int(getattr(resultado, "errores", 0) or 0)
+
+
+def correr_cli(pasada: Callable[[], object]) -> int:
+    """La pasada de un CLI: abre la BD, la corre, la cierra y da el código de salida.
+
+    El resumen no se imprime: ya lo deja la pasada en el log. Abrir y cerrar va
+    aquí y no en ``ejecutar()`` de cada conector: el worker comparte el pool con
+    la cola, y ``close_pool()`` se la llevaría por delante.
+    """
+    from db.database import close_pool, init_db
+
+    init_db()
+    try:
+        resultado = pasada()
+    finally:
+        close_pool()
+    return 1 if errores_de_pasada(resultado) else 0

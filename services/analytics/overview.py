@@ -48,13 +48,14 @@ from typing import Final, Generic, Protocol, TypeVar
 from pydantic import BaseModel, Field
 
 from config import settings
-from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
+from db.repositories.aggregates import AggregateRepository
 from db.repositories.kpi_snapshots import (
     OverviewSnapshot,
     read_adj_indicadores_snapshot,
     read_overview_snapshot_for,
 )
 from observability.logging import get_logger
+from services.analytics._comun import to_repo_filters
 from shared.dto import DESCRIPCION_GRANDES_EN_PLAZO, CoberturaMetricaDTO
 
 log = get_logger(__name__)
@@ -500,22 +501,6 @@ def concentracion_top(importes: Sequence[float | None], top_n: int) -> tuple[flo
     return sum(sumas[:top_n]), sum(sumas)
 
 
-def _to_repo_filters(filters: OverviewFilters) -> LicitacionesFilters:
-    return LicitacionesFilters(
-        ccaa=filters.ccaa,
-        tecnologia=filters.tecnologia,
-        estado=filters.estado,
-        fecha_desde=filters.fecha_desde.isoformat() if filters.fecha_desde else None,
-        fecha_hasta=filters.fecha_hasta.isoformat() if filters.fecha_hasta else None,
-        importe_min=filters.importe_min,
-        q=filters.q,
-        importe_max=filters.importe_max,
-        provincia=filters.provincia,
-        procedimiento=filters.procedimiento,
-        solo_abiertas=filters.solo_abiertas,
-    )
-
-
 def _adj_indicadores() -> dict[str, float | None]:
     """HHI, % oferta única, lead time medio y % PYME — en Postgres, sin filtros."""
     try:
@@ -588,7 +573,7 @@ def _adj_precalculado(snap: OverviewSnapshot | None) -> dict[str, float | None] 
 def get_overview(filters: OverviewFilters) -> OverviewResult:
     """Compute the full overview payload — agregaciones vía SQL en Postgres."""
     log.info("analytics_overview_start", filters=filters.model_dump(exclude_none=True))
-    repo_filters = _to_repo_filters(filters)
+    repo_filters = to_repo_filters(filters)
 
     # Sin filtros, los agregados sobre la tabla completa vienen del snapshot que
     # deja el pipeline de ingesta: entre scrapes no cambian, y calcularlos aquí
@@ -605,12 +590,7 @@ def get_overview(filters: OverviewFilters) -> OverviewResult:
     desglose = snap.desglose if snap is not None else None
 
     hoy = datetime.now(UTC)
-    hace_30d_iso = (hoy - timedelta(days=30)).isoformat()
-    hace_60d_iso = (hoy - timedelta(days=60)).isoformat()
     hace_365d_iso = (hoy - timedelta(days=365)).isoformat()
-    hace_24h_iso = (hoy - timedelta(hours=24)).isoformat()
-    hoy_iso = hoy.isoformat()
-    limite_48h_iso = (hoy + timedelta(hours=48)).isoformat()
 
     # Todas las consultas de abajo son independientes entre sí; lo único que
     # comparten es el filtro. Van ordenadas de más a menos cara según lo
@@ -645,9 +625,9 @@ def get_overview(filters: OverviewFilters) -> OverviewResult:
         partial(
             _repo.overview_para_hoy,
             repo_filters,
-            hoy_iso=hoy_iso,
-            limite_48h_iso=limite_48h_iso,
-            hace_24h_iso=hace_24h_iso,
+            hoy_iso=hoy.isoformat(),
+            limite_48h_iso=(hoy + timedelta(hours=48)).isoformat(),
+            hace_24h_iso=(hoy - timedelta(hours=24)).isoformat(),
             p75=snap.importe_p75 if snap is not None else None,
             total_activas=snap.total_activas if snap is not None else None,
             vivos=snap.vivos if snap is not None else None,
@@ -657,8 +637,8 @@ def get_overview(filters: OverviewFilters) -> OverviewResult:
         partial(
             _repo.overview_yoy_and_recent,
             repo_filters,
-            hace_30d_iso=hace_30d_iso,
-            hace_60d_iso=hace_60d_iso,
+            hace_30d_iso=(hoy - timedelta(days=30)).isoformat(),
+            hace_60d_iso=(hoy - timedelta(days=60)).isoformat(),
             publicadas=snap.publicadas if snap is not None else None,
         )
     )
@@ -718,26 +698,6 @@ def get_overview(filters: OverviewFilters) -> OverviewResult:
     para_hoy = t_para_hoy.resultado()
 
     filas_estado, conteos_embudo = t_estados.resultado()
-    por_estado = [EstadoCount(estado=row["estado"], n=int(row["n"])) for row in filas_estado]
-    por_ccaa = [
-        CcaaCount(ccaa=row["ccaa"], n=int(row["n"]), importe=float(row["importe"] or 0.0))
-        for row in filas_ccaa
-    ]
-    por_mes = [
-        MesAggregate(
-            mes=row["mes"], n_licitaciones=int(row["n_licitaciones"]), importe=float(row["importe"])
-        )
-        for row in t_por_mes.resultado()
-    ]
-    top_organos = [
-        OrganoAggregate(
-            organo_contratacion=row["organo_contratacion"],
-            n=int(row["n"]),
-            importe=float(row["importe"]),
-        )
-        for row in t_top_organos.resultado()
-    ]
-
     funnel_estados, funnel_denominador, fuera_del_embudo = construir_embudo(conteos_embudo)
 
     result = OverviewResult(
@@ -748,10 +708,13 @@ def get_overview(filters: OverviewFilters) -> OverviewResult:
         yoy_delta=yoy,
         licitaciones_30d=int(v_act),
         importe_30d=yoy_data["importe_30d"],
-        por_estado=por_estado,
-        por_ccaa=por_ccaa,
-        por_mes=por_mes,
-        top_organos=top_organos,
+        por_estado=[EstadoCount(**row) for row in filas_estado],
+        por_ccaa=[
+            CcaaCount(ccaa=row["ccaa"], n=row["n"], importe=row["importe"] or 0.0)
+            for row in filas_ccaa
+        ],
+        por_mes=[MesAggregate(**row) for row in t_por_mes.resultado()],
+        top_organos=[OrganoAggregate(**row) for row in t_top_organos.resultado()],
         funnel_estados=funnel_estados,
         funnel_denominador=funnel_denominador,
         fuera_del_embudo=fuera_del_embudo,

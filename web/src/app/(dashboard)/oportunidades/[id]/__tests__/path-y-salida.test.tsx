@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Pursuit } from "@/hooks/use-pursuits";
@@ -8,16 +8,21 @@ import { crearQueryClientDePrueba } from "@/test/query-client";
 import { PathFases } from "../_components/path-fases";
 import { RevisionOferta } from "../_components/revision-oferta";
 import { SalidaDeFase } from "../_components/salida-fase";
+import { oportunidad } from "../../__tests__/oportunidad";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-const revision = vi.hoisted(() => ({
-  guardar: vi.fn(),
-  escribe: true,
-  extra: {} as object,
-  error: null as Error | null,
-  sinControl: null as Error | null,
-  releyendo: false,
-  pedido: vi.fn(),
+const { mutate, mutateAsync, revision } = vi.hoisted(() => ({
+  mutate: vi.fn(),
+  mutateAsync: vi.fn((_cambios: object) => {}),
+  revision: {
+    guardar: vi.fn(),
+    pedido: vi.fn(),
+    escribe: true,
+    extra: {} as object,
+    error: null as Error | null,
+    sinControl: null as Error | null,
+    releyendo: false,
+  },
 }));
 vi.mock("@/hooks/use-organization", () => ({
   usePuedeEscribir: () => revision.escribe,
@@ -50,71 +55,52 @@ vi.mock("@/hooks/use-pursuit-kit", () => ({
   resumenKit: () => ({ listos: 0, total: 0 }),
 }));
 vi.mock("@/hooks/use-pursuit-checklist", () => ({ usePursuitChecklist: () => ({ data: undefined }) }));
+vi.mock("@/hooks/use-pursuits", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/use-pursuits")>()),
+  usePursuit: () => ({ data: undefined }),
+  useUpdatePursuit: (_id: number, _meta?: object, alAceptar?: () => void) => ({
+    mutate,
+    mutateAsync: async (cambios: object) => {
+      mutateAsync(cambios);
+      alAceptar?.();
+    },
+    isPending: false,
+  }),
+}));
 
-const mutate = vi.fn();
-const mutateAsync = vi.fn(() => Promise.resolve());
-vi.mock("@/hooks/use-pursuits", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/hooks/use-pursuits")>();
-  return {
-    ...actual,
-    usePursuit: () => ({ data: undefined }),
-    useUpdatePursuit: (_id: number, _meta?: object, alAceptar?: () => void) => ({
-      mutate,
-      mutateAsync: (...args: Parameters<typeof mutateAsync>) => mutateAsync(...args).then(alAceptar),
-      isPending: false,
-    }),
-  };
-});
-
-const base = {
-  id: 9,
-  organization_id: 7,
-  licitacion_id: "2026/0410",
-  tender_title: "Plataforma de gestión documental",
-  status: "go_no_go",
-  decision: "pending",
-  decision_reason: null,
-  outcome: "pending",
-  offer_price_eur: null,
-  responsible_user_id: null,
-  next_action: null,
-  awarded_amount_eur: null,
-  adjudicacion: null,
-  version: 4,
-} as unknown as Pursuit;
-
-const en = (cambios: Partial<Pursuit>): Pursuit => ({ ...base, ...cambios }) as Pursuit;
-
-// El diálogo de cierre entra por `next/dynamic`. Su import en frío se paga
-// aquí, con margen propio: dentro del test competía con sus 5 s por defecto
-// (el mismo plazo que su `findBy`), y en una máquina cargada los perdía.
+// El diálogo de cierre entra por `next/dynamic`: su import en frío se paga aquí,
+// con margen propio, y no contra los 5 s del test en una máquina cargada.
 beforeAll(async () => {
   await import("../../_components/dialogo-cierre");
   await import("../../_components/dialogo-presentada");
 }, 120_000);
 
+beforeEach(() => {
+  Object.assign(revision, { escribe: true, extra: {}, error: null, sinControl: null, releyendo: false });
+});
+
 describe("PathFases", () => {
   it("marca la fase actual como paso en curso", () => {
-    render(<PathFases pursuit={en({ status: "preparing", decision: "go" })} />);
+    render(<PathFases pursuit={oportunidad({ status: "preparing", decision: "go" })} />);
     const actual = screen.getAllByRole("listitem").find((li) => li.getAttribute("aria-current") === "step");
     expect(actual).toHaveTextContent("Preparando oferta");
   });
 
   it("cerrada, la última casilla nombra el resultado", () => {
-    render(<PathFases pursuit={en({ status: "won", decision: "go", outcome: "won" })} />);
-    const casillas = screen.getAllByRole("listitem");
-    expect(casillas[casillas.length - 1]).toHaveTextContent("Ganada");
+    render(<PathFases pursuit={oportunidad({ status: "won", decision: "go", outcome: "won" })} />);
+    expect(screen.getAllByRole("listitem").at(-1)).toHaveTextContent("Ganada");
     expect(screen.queryByText("Cerrada")).not.toBeInTheDocument();
   });
 });
 
 describe("Revisión de oferta", () => {
-  afterEach(() => {
-    revision.sinControl = null;
-  });
+  const alternar = vi.fn();
+  const control = (status: Pursuit["status"] = "preparing", abierta = true) => (
+    <RevisionOferta pursuit={oportunidad({ status })} abierta={abierta} onAlternar={alternar} />
+  );
 
   it("no traslada la comprobación de firma a otra versión", () => {
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} abierta onAlternar={vi.fn()} />);
+    render(control());
     const version = screen.getByRole("combobox");
     const firma = screen.getByLabelText(/comprobado la firma/);
     fireEvent.change(version, { target: { value: "8" } });
@@ -125,7 +111,7 @@ describe("Revisión de oferta", () => {
   });
 
   it("confirma la versión que se ha revisado sin confundir cero y ausencia", () => {
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} abierta onAlternar={vi.fn()} />);
+    render(control());
     expect(screen.getByRole("status")).toHaveTextContent("Ha cambiado la oferta");
     fireEvent.change(screen.getByLabelText("Horas de preventa"), { target: { value: "0" } });
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "8" } });
@@ -155,37 +141,33 @@ describe("Revisión de oferta", () => {
 
   it("plegada, dice que no se pudo comprobar si el control falla", () => {
     revision.sinControl = new Error("500");
-    const { rerender } = render(
-      <RevisionOferta pursuit={en({ status: "preparing" })} abierta={false} onAlternar={vi.fn()} />,
-    );
+    const { rerender } = render(control("preparing", false));
     expect(screen.getByText(/No se pudo comprobar la revisión/)).toBeInTheDocument();
     // Fuera de preparación y presentada el control no se pide: no hay nada que avisar.
-    rerender(<RevisionOferta pursuit={en({ status: "qualifying" })} abierta={false} onAlternar={vi.fn()} />);
+    rerender(control("qualifying", false));
     expect(screen.queryByText(/No se pudo comprobar la revisión/)).not.toBeInTheDocument();
     expect(revision.pedido).toHaveBeenLastCalledWith(expect.anything(), false);
   });
 
   it("lo escrito sobrevive al cambio de fase", () => {
-    const { rerender } = render(<RevisionOferta pursuit={en({ status: "go_no_go" })} abierta onAlternar={vi.fn()} />);
+    const { rerender } = render(control("go_no_go"));
     fireEvent.change(screen.getByLabelText("Horas de preventa"), { target: { value: "12" } });
-    rerender(<RevisionOferta pursuit={en({ status: "preparing" })} abierta onAlternar={vi.fn()} />);
+    rerender(control());
     expect(screen.getByLabelText("Horas de preventa")).toHaveValue(12);
   });
 
   it("permite consultar, pero no confirmar, con rol de lectura", () => {
     revision.escribe = false;
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} abierta onAlternar={vi.fn()} />);
+    render(control());
     expect(screen.getByLabelText("Horas de preventa")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Confirmar revisión" })).not.toBeInTheDocument();
-    revision.escribe = true;
   });
 
   it("si la API rechaza la revisión, dice qué falta y no un aviso de filtros", () => {
     revision.error = new ApiError(422, "Comprueba la firma y marca su casilla.", undefined, "PUT /kit/control");
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} abierta onAlternar={vi.fn()} />);
+    render(control());
     expect(screen.getByText("Comprueba la firma y marca su casilla.")).toBeInTheDocument();
     expect(screen.queryByText(/filtro/)).not.toBeInTheDocument();
-    revision.error = null;
   });
 
   it("el historial nombra requisitos y archivos, también los que ya no están", () => {
@@ -203,12 +185,11 @@ describe("Revisión de oferta", () => {
         },
       ],
     };
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} abierta onAlternar={vi.fn()} />);
+    render(control());
     fireEvent.click(screen.getByText(/Historial de revisiones/));
     expect(screen.getByText("DEUC: oferta.pdf · #8")).toBeInTheDocument();
     expect(screen.getByText("memoria técnica: archivo no disponible · #5")).toBeInTheDocument();
     expect(screen.getByText(/oferta: oferta\.pdf · #8 · justificante: archivo no disponible · #5/)).toBeInTheDocument();
-    revision.extra = {};
   });
 
   it("con doble revisión pendiente, validar como segunda persona no es lo mismo que reiniciarla", () => {
@@ -217,7 +198,7 @@ describe("Revisión de oferta", () => {
       revisar: false,
       historial: [{ revision: 3, created_at: "2026-10-01T10:00:00Z", confirmada: true, doble: true, evidencias: {} }],
     };
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} abierta onAlternar={vi.fn()} />);
+    render(control());
     expect(screen.getByRole("status")).toHaveTextContent("Pendiente de revisión por otra persona");
     // Una vez exigida no se quita. Y una casilla deshabilitada no viaja en el
     // formulario: `doble` tiene que salir de la última revisión.
@@ -235,12 +216,10 @@ describe("Revisión de oferta", () => {
       expect.objectContaining({ confirmar: true, segunda: false, doble: true }),
       expect.anything(),
     );
-    revision.extra = {};
   });
 
   it("plegada, dice cómo está la revisión y qué la bloquea", () => {
-    const alternar = vi.fn();
-    render(<RevisionOferta pursuit={en({ status: "preparing" })} abierta={false} onAlternar={alternar} />);
+    render(control("preparing", false));
     const fila = screen.getByRole("button", {
       name: /Control de entrega y preventa.*Ha cambiado la oferta/,
     });
@@ -253,57 +232,11 @@ describe("Revisión de oferta", () => {
 });
 
 describe("SalidaDeFase", () => {
-  afterEach(() => {
-    revision.extra = {};
-    revision.releyendo = false;
-  });
-
-  it("no deja empezar la oferta sin GO, y dice qué falta", () => {
-    render(<SalidaDeFase pursuit={en({ status: "go_no_go" })} />);
-    expect(screen.getByRole("button", { name: /Empezar la oferta/ })).toBeDisabled();
-    expect(screen.getByText("Preparar o presentar una oferta exige la decisión GO.")).toBeInTheDocument();
-  });
-
-  it("con el GO y su motivo, avanza con la versión que tenía", () => {
-    mutate.mockClear();
-    render(
-      <SalidaDeFase pursuit={en({ status: "go_no_go", decision: "go", decision_reason: "Encaja con la práctica" })} />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: /Empezar la oferta/ }));
-    expect(mutate).toHaveBeenCalledWith({ status: "preparing", expected_version: 4 }, expect.anything());
-  });
-
-  it("cada paso pendiente lleva a donde se completa; los hechos y los de fuera, no", () => {
-    const onCompletar = vi.fn();
-    render(
-      <SalidaDeFase
-        pursuit={en({ status: "identified", tender_deadline: null } as Partial<Pursuit>)}
-        onCompletar={onCompletar}
-      />,
-    );
-
-    // El nombre empieza por el verbo visible y dice de qué paso es.
-    fireEvent.click(screen.getByRole("button", { name: "Asignar: Responsable asignado" }));
-    expect(onCompletar).toHaveBeenLastCalledWith("responsable");
-    fireEvent.click(screen.getByRole("button", { name: "Añadir: Próxima acción planificada" }));
-    expect(onCompletar).toHaveBeenLastCalledWith("proxima");
-    // La fecha límite la publica el órgano: pendiente, pero sin botón.
-    expect(screen.queryByRole("button", { name: /Fecha límite conocida/ })).not.toBeInTheDocument();
-  });
-
-  it("sin a quién avisar no pinta botones de completar", () => {
-    render(<SalidaDeFase pursuit={en({ status: "identified" })} />);
-    expect(screen.queryByRole("button", { name: /^Asignar/ })).not.toBeInTheDocument();
-  });
+  const PREPARANDO = { status: "preparing", decision: "go", decision_reason: "Encaja" } as const;
 
   it("los bloqueos que no son un paso se cuentan en una línea que lleva al control", () => {
     const onCompletar = vi.fn();
-    render(
-      <SalidaDeFase
-        pursuit={en({ status: "preparing", decision: "go", decision_reason: "Encaja" })}
-        onCompletar={onCompletar}
-      />,
-    );
+    render(<SalidaDeFase pursuit={oportunidad(PREPARANDO)} onCompletar={onCompletar} />);
     expect(screen.getByText("Un bloqueo más en Control de entrega")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Ver el control" }));
     expect(onCompletar).toHaveBeenCalledWith("entrega");
@@ -313,7 +246,7 @@ describe("SalidaDeFase", () => {
     mutate.mockClear();
     render(
       <QueryClientProvider client={crearQueryClientDePrueba()}>
-        <SalidaDeFase pursuit={en({ status: "preparing", decision: "go", decision_reason: "Encaja" })} />
+        <SalidaDeFase pursuit={oportunidad(PREPARANDO)} />
       </QueryClientProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Marcar presentada" }));
@@ -336,10 +269,10 @@ describe("SalidaDeFase", () => {
     const cliente = crearQueryClientDePrueba();
     const ficha = (cambios: Partial<Pursuit>) => (
       <QueryClientProvider client={cliente}>
-        <SalidaDeFase pursuit={en({ decision: "go", decision_reason: "Encaja", ...cambios })} />
+        <SalidaDeFase pursuit={oportunidad({ ...PREPARANDO, ...cambios })} />
       </QueryClientProvider>
     );
-    const { rerender } = render(ficha({ status: "preparing" }));
+    const { rerender } = render(ficha({}));
     fireEvent.click(screen.getByRole("button", { name: "Marcar presentada" }));
     const dialogo = within(await screen.findByRole("dialog", {}, { timeout: 5000 }));
 
@@ -353,7 +286,7 @@ describe("SalidaDeFase", () => {
       bloqueos: ["SOBRE A · DEUC: pendiente (sin asignar)."],
       requisitos: [{ clave: "0:deuc", nombre: "DEUC", sobre: "sobre_a", listo: false }],
     };
-    const ficha = <SalidaDeFase pursuit={en({ status: "preparing", decision: "go", decision_reason: "Encaja" })} />;
+    const ficha = <SalidaDeFase pursuit={oportunidad(PREPARANDO)} />;
     const { rerender } = render(ficha);
     expect(screen.getByText(/Un bloqueo más/)).toBeInTheDocument();
     revision.releyendo = true;
@@ -361,10 +294,38 @@ describe("SalidaDeFase", () => {
     expect(screen.queryByText(/Un bloqueo más/)).not.toBeInTheDocument();
   });
 
-  // El diálogo se carga bajo demanda (`next/dynamic`), para no meter el
-  // `Dialog` de Radix en el First Load de la ruta: por eso se espera.
+  it("no deja empezar la oferta sin GO, y dice qué falta", () => {
+    render(<SalidaDeFase pursuit={oportunidad({ status: "go_no_go" })} />);
+    expect(screen.getByRole("button", { name: /Empezar la oferta/ })).toBeDisabled();
+    expect(screen.getByText("Preparar o presentar una oferta exige la decisión GO.")).toBeInTheDocument();
+  });
+
+  it("con el GO y su motivo, avanza con la versión que tenía", () => {
+    render(<SalidaDeFase pursuit={oportunidad({ status: "go_no_go", decision: "go", decision_reason: "Encaja" })} />);
+    fireEvent.click(screen.getByRole("button", { name: /Empezar la oferta/ }));
+    expect(mutate).toHaveBeenCalledWith({ status: "preparing", expected_version: 4 }, expect.anything());
+  });
+
+  it("cada paso pendiente lleva a donde se completa; los hechos y los de fuera, no", () => {
+    const onCompletar = vi.fn();
+    render(<SalidaDeFase pursuit={oportunidad()} onCompletar={onCompletar} />);
+
+    // El nombre empieza por el verbo visible y dice de qué paso es.
+    fireEvent.click(screen.getByRole("button", { name: "Asignar: Responsable asignado" }));
+    expect(onCompletar).toHaveBeenLastCalledWith("responsable");
+    fireEvent.click(screen.getByRole("button", { name: "Añadir: Próxima acción planificada" }));
+    expect(onCompletar).toHaveBeenLastCalledWith("proxima");
+    // La fecha límite la publica el órgano: pendiente, pero sin botón.
+    expect(screen.queryByRole("button", { name: /Fecha límite conocida/ })).not.toBeInTheDocument();
+  });
+
+  it("sin a quién avisar no pinta botones de completar", () => {
+    render(<SalidaDeFase pursuit={oportunidad()} />);
+    expect(screen.queryByRole("button", { name: /^Asignar/ })).not.toBeInTheDocument();
+  });
+
   it("desde Presentada, la salida es registrar el resultado y abre el diálogo", async () => {
-    render(<SalidaDeFase pursuit={en({ status: "submitted", decision: "go" })} />);
+    render(<SalidaDeFase pursuit={oportunidad({ status: "submitted", decision: "go" })} />);
     fireEvent.click(screen.getByRole("button", { name: "Registrar resultado" }));
     expect(await screen.findByText("Cerrar la oportunidad", {}, { timeout: 5000 })).toBeInTheDocument();
   });

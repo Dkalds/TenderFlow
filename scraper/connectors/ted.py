@@ -1474,16 +1474,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    from db.database import close_pool, init_db
+    from scraper.connectors.base import correr_cli
 
-    init_db()
-    try:
-        result = ejecutar(cpv_families=tuple(args.cpv.split(",")), desde=args.desde)
-    finally:
-        close_pool()
-    # El resumen de la pasada ya lo deja `run_connector` en el log
-    # (`connector_run_done`, con las mismas cifras).
-    return 0 if result.errores == 0 else 1
+    return correr_cli(lambda: ejecutar(cpv_families=tuple(args.cpv.split(",")), desde=args.desde))
 
 
 if __name__ == "__main__":

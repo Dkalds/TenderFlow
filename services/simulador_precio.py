@@ -32,15 +32,6 @@ from shared.tender_facts import PriceFormulaFact, WeightedCriterion
 
 log = get_logger(__name__)
 
-__all__ = [
-    "BAJAS_POR_DEFECTO",
-    "MOTIVOS_SIN_CALCULO",
-    "EscenarioPuntos",
-    "SimulacionPrecio",
-    "simular",
-    "simular_precio_de",
-]
-
 #: Por qué no se ha podido calcular. Cerrado, para que la UI pueda escribir un
 #: texto distinto por caso en vez de un «no disponible» genérico.
 MotivoSinCalculo = Literal[
