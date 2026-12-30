@@ -138,11 +138,13 @@ esos tests lo dirían.
 
 ## Consecuencias
 
-- **Producción hoy.** El runtime aún conecta como dueño del schema (cutover
+- **Producción al decidirlo.** El runtime aún conecta como dueño del schema (cutover
   pendiente, `docs/SECURITY.md`). Si ese rol tiene `BYPASSRLS` —lo habitual
   en el `postgres` de Supabase—, el respaldo está instalado pero inerte hasta
   el cutover a `tenderflow_app`, que es cuando se ejerce. El `FORCE` cubre el
   caso de un dueño sin `BYPASSRLS`.
+  Revisión 2026-12-30: el runtime ya conecta como `tenderflow_app`; el respaldo se
+  ejerce.
 - **Coste.** Una lectura con ámbito pasa de 1 a 3 round-trips; una escritura
   añade uno. Sin ámbito no cambia nada. Se acepta: es el precio de que el
   respaldo exista, y las lecturas calientes sin organización (públicas,

@@ -314,7 +314,7 @@ _PERFIL_POR_DEFECTO = "api"
 
 
 def database_admin_url() -> str | None:
-    """DSN del rol administrador, o ``None`` si el cutover sigue pendiente.
+    """DSN del rol administrador, o ``None`` si la variable no está definida.
 
     Se lee de ``os.environ`` y no de ``Settings`` por lo explicado arriba: es la
     única vía de acceso, y refleja el entorno del proceso en el momento de la

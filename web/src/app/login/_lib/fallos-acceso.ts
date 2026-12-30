@@ -31,6 +31,8 @@ const OAUTH_FALLBACK_ERROR = "No se pudo completar el inicio de sesión. Intént
 const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   invalid_state: "La sesión de inicio caducó o ya se usó. Inténtalo de nuevo.",
   oauth_failed: OAUTH_FALLBACK_ERROR,
+  // Canceló en la pantalla del proveedor o no aceptó los permisos.
+  access_denied: "No se dio permiso para entrar con esa cuenta. Inténtalo de nuevo o entra de otra forma.",
   email_not_allowed: "Tu cuenta no tiene acceso a TenderFlow.",
   // El correo ya es de una cuenta que entra con otro proveedor (ADR-037).
   account_other_provider: "Ese correo ya tiene cuenta con otro proveedor: entra con el que usaste la primera vez.",

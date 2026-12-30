@@ -351,6 +351,8 @@ class RespuestaInvestigador(BaseModel):
     motivo: str | None = None
     asunto: Asunto | None = None
     ficha: Ficha | None = None
+    #: La frase se entendía sola y no parte de la ficha que había en pantalla.
+    otra_pregunta: bool = False
     contratos: list[ContratoEncontrado] = Field(default_factory=list)
     total: int = 0
     dudosos: list[ContratoEncontrado] = Field(default_factory=list)

@@ -12609,6 +12609,8 @@ export interface components {
             ccaa?: string | null;
             /** Cpv */
             cpv?: string | null;
+            /** Cpv Nombre */
+            cpv_nombre?: string | null;
             /** Descripcion */
             descripcion?: string | null;
             /** Duracion Unidad */
@@ -17364,6 +17366,11 @@ export interface components {
             motivo?: string | null;
             /** Organismos */
             organismos?: string[];
+            /**
+             * Otra Pregunta
+             * @default false
+             */
+            otra_pregunta: boolean;
             /** Ranking */
             ranking?: components["schemas"]["FilaRanking"][];
             /**
@@ -23300,9 +23307,10 @@ export interface operations {
     };
     google_callback_api_v1_auth_oauth_google_callback_get: {
         parameters: {
-            query: {
-                code: string;
-                state: string;
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
             };
             header?: never;
             path?: never;
@@ -23383,9 +23391,10 @@ export interface operations {
     };
     oauth_callback_api_v1_auth_oauth__provider__callback_get: {
         parameters: {
-            query: {
-                code: string;
-                state: string;
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
             };
             header?: never;
             path: {

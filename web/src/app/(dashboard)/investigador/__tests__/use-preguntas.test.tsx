@@ -117,6 +117,23 @@ describe("preguntar", () => {
     expect(result.current.preguntas.anteriores).toEqual(["SAP en defensa"]);
   });
 
+  it("si la frase era otra pregunta, ni sigue a la de antes ni la arrastra", async () => {
+    const { result } = montar();
+    await preguntar(result, "SAP en defensa");
+    respuestas = [{ otra_pregunta: true, ficha: { tecnologias: ["ORACLE"] } }];
+    await preguntar(result, "contratos de Oracle");
+    await waitFor(() => expect(result.current.preguntas.ficha).toEqual({ tecnologias: ["ORACLE"] }));
+    expect(result.current.preguntas.anteriores).toEqual([]);
+    expect(result.current.history).toContain("contratos de Oracle");
+    act(() => result.current.preguntas.corregir({ tecnologias: ["ORACLE"], ccaa: ["Madrid"] }));
+    await waitFor(() => expect(mandado(PREGUNTAR)).toHaveLength(3));
+    await waitFor(() => expect(result.current.buscando).toBe(false));
+    expect(result.current.preguntas.anteriores).toEqual([]);
+    await preguntar(result, "¿y en 2025?");
+    await waitFor(() => expect(mandado(PREGUNTAR)).toHaveLength(4));
+    expect(mandado(PREGUNTAR)[3].anteriores).toEqual(["contratos de Oracle"]);
+  });
+
   it("recuerda cinco frases como mucho, que es lo que admite la API", async () => {
     const { result } = montar();
     for (let i = 1; i <= 7; i += 1) {

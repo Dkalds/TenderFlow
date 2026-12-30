@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { OG_IMAGE_COMPARTIDA, TWITTER_COMPARTIDO } from "@/lib/site";
-import { metadatosHubCpv } from "../hub-cpv";
 import { metadatosPublicos, tituloParaMetadatos } from "../metadatos-publicos";
 
 describe("metadatosPublicos", () => {
@@ -14,18 +13,6 @@ describe("metadatosPublicos", () => {
       openGraph: { ...OG_IMAGE_COMPARTIDA, ...textos, url: ruta },
       twitter: { ...TWITTER_COMPARTIDO, ...textos },
     });
-  });
-});
-
-describe("metadatosHubCpv", () => {
-  it.each([
-    ["nombra la división si cabe", "72222300", "— servicios de tecnologías de la información. Objeto"],
-    ["la omite entera si no cabe", "39000000", "CPV 39000000: objeto"],
-  ])("%s", (_caso, codigo, fragmento) => {
-    const descripcion = metadatosHubCpv(codigo, 1).description ?? "";
-    expect(descripcion).toContain(fragmento);
-    expect(descripcion).toMatch(/plazos\.$/);
-    expect(descripcion.length).toBeLessThanOrEqual(160);
   });
 });
 

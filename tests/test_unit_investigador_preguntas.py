@@ -156,6 +156,16 @@ def test_unas_comillas_de_mas_no_invalidan_la_ficha(ia: _Ia) -> None:
     assert _traducir("otra pregunta").salida == "palabras"
 
 
+def test_un_valor_suelto_vale_por_su_lista_y_al_reves(ia: _Ia) -> None:
+    ia.eligira = Eleccion("buscar", {"texto": "prestaciones sociales", "sector": ["sanidad"]})
+    assert _traducir().ficha == Ficha(texto=("prestaciones sociales",), sector="sanidad")
+    assert ia.razonar == [False]
+    ia.eligira = Eleccion("buscar", {"tecnologias": ["Salesforce"]})
+    assert _traducir("las de Salesforce").ficha == Ficha(tecnologias=("SALESFORCE",))
+    ia.eligira = Eleccion("buscar", {"texto": '["prestaciones'})
+    assert _traducir("otra pregunta").salida == "palabras"
+
+
 @pytest.mark.parametrize(("motivo", "intentos"), [("plazo", 2), ("proveedor", 1)])
 def test_si_no_contesta_se_repite_igual_y_si_rechaza_no(
     ia: _Ia, motivo: Any, intentos: int
@@ -208,6 +218,91 @@ def test_chip_quitado_no_vuelve(ia: _Ia) -> None:
     assert "defensa" not in ultimo.lower()
 
 
+_EN_PANTALLA = Ficha(tecnologias=("SAP",), sector="defensa")
+
+
+@pytest.mark.parametrize(
+    "frase",
+    [
+        "Proyectos sap de prestaciones sociales",
+        "contratos de Oracle en Andalucía",
+        "las últimas licitaciones del INTA",
+        "en qué contratos ha ganado Indra",
+        "cuánto se ha gastado Renfe en SAP",
+        "baja media en ciberseguridad este año",
+        "servicios de limpieza en Sevilla",
+        "suministro de vacunas en Galicia",
+    ],
+)
+def test_otra_pregunta_no_hereda_los_filtros(ia: _Ia, frase: str) -> None:
+    ia.eligira = Eleccion("buscar", {"tecnologias": ["ORACLE"]})
+    t = _traducir(frase, anteriores=["SAP en defensa"], ficha=_EN_PANTALLA)
+    assert (t.ficha, t.otra_pregunta) == (Ficha(tecnologias=("ORACLE",)), True)
+    assert ia.llamadas[0][1] == [{"role": "user", "content": frase}]
+
+
+@pytest.mark.parametrize(
+    "frase",
+    [
+        "¿y en universidades?",
+        "¿y los contratos de Madrid?",
+        "solo las licitaciones de 2026",
+        "ahora las de Salesforce",
+        "Añade también Salesforce",
+        "quita lo de SAP",
+        "con una baja superior al 20%",
+        "las que ganó Indra",
+        "¿cuántas son?",
+        "¿quién las gana?",
+        "¿cuánto ha ganado Indra?",
+        "¿Madrid?",
+        "¿Salesforce?",
+        "¿cuántos de esos contratos son de 2026?",
+        "¿cuántos de ellos son de Oracle?",
+        "muéstrame solo los contratos de 2026",
+        "los mismos contratos en Madrid",
+        "lo mismo para Oracle",
+        "cambia SAP por Oracle",
+        "excluye los contratos menores",
+        "sin contratos menores",
+        "ahora los contratos de Madrid",
+        "los de mantenimiento",
+    ],
+)
+def test_una_coletilla_va_con_la_ficha_en_pantalla(ia: _Ia, frase: str) -> None:
+    t = _traducir(frase, anteriores=["SAP en defensa"], ficha=_EN_PANTALLA)
+    assert not t.otra_pregunta
+    assert '"sector": "defensa"' in ia.llamadas[0][1][-1]["content"]
+
+
+def test_un_comprador_nuevo_sustituye_al_de_antes(ia: _Ia) -> None:
+    ia.eligira = Eleccion(
+        "buscar", {"tecnologias": ["SAP"], "sector": "defensa", "organos": ["universidad"]}
+    )
+    t = _traducir("¿y en universidades?", ficha=_EN_PANTALLA)
+    assert t.ficha == Ficha(tecnologias=("SAP",), organos=("universidad",))
+    ia.eligira = Eleccion("buscar", {"tecnologias": ["SAP"], "sector": "defensa", "baja_min": 20})
+    t = _traducir("con más de un 20% de baja", ficha=_EN_PANTALLA)
+    assert t.ficha == Ficha(tecnologias=("SAP",), sector="defensa", baja_min=20)
+
+
+@pytest.mark.parametrize("frase", ["solo los hospitales", "añade también los hospitales"])
+def test_estrechar_no_suelta_al_comprador(ia: _Ia, frase: str) -> None:
+    ia.eligira = Eleccion("buscar", {"sector": "defensa", "organos": ["hospital"]})
+    t = _traducir(frase, ficha=_EN_PANTALLA)
+    assert t.ficha == Ficha(sector="defensa", organos=("hospital",))
+
+
+def test_sin_filtros_propios_cuenta_lo_que_hay_en_pantalla(ia: _Ia) -> None:
+    ia.eligira = Eleccion("buscar", {"salida": "recuento"})
+    t = _traducir("¿cuántos contratos son?", ficha=_EN_PANTALLA)
+    assert t.ficha == Ficha(tecnologias=("SAP",), sector="defensa", salida="recuento")
+    assert not t.otra_pregunta
+    ia.eligira = Eleccion("buscar", {})
+    t = _traducir("muéstrame los contratos", ficha=t.ficha)
+    assert t.ficha == _EN_PANTALLA
+
+
 @pytest.mark.parametrize(
     "argumentos",
     [
@@ -256,10 +351,11 @@ def test_cache_distingue_ficha_vigente_y_dia(ia: _Ia) -> None:
     assert not _traducir().de_cache
     assert _traducir().de_cache
     assert len(ia.llamadas) == 1
-    _traducir(ficha=Ficha(tecnologias=("ORACLE",)))
+    for codigo in ("ORACLE", "SAP"):
+        assert not _traducir("¿y en Madrid?", ficha=Ficha(tecnologias=(codigo,))).de_cache
     _traducir(anteriores=["contratos de Oracle"])
     preguntas.traducir(PreguntaIn(frase="contratos de SAP"), hoy=date(2026, 12, 31))
-    assert len(ia.llamadas) == 4
+    assert len(ia.llamadas) == 5
 
 
 # ── responder ────────────────────────────────────────────────────────────

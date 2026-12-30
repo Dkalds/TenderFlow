@@ -186,7 +186,7 @@ export function useInvestigador(): UseInvestigadorResult {
   // volver a una consulta la suba): una que falla no se queda ahí.
   const buscada = porPalabras ? busqueda.isSuccess && !busqueda.isPlaceholderData : conversacion.respondida;
   // «¿y solo en Madrid?» no dice nada sin lo que había antes.
-  const suelta = parametros.antes.length === 0;
+  const suelta = preguntas.anteriores.length === 0;
   useEffect(() => {
     if (buscada && suelta && consulta) addHistory(consulta);
   }, [buscada, suelta, consulta, addHistory]);
