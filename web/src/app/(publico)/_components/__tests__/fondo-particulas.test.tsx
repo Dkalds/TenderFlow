@@ -245,6 +245,17 @@ describe("el paso del tiempo", () => {
 });
 
 describe("al cambiar de tamaño", () => {
+  it("con la red en marcha repinta sin esperar al fotograma siguiente", async () => {
+    await montar();
+    ctx.arc.mockClear();
+
+    entorno.ancho = 600;
+    act(() => entorno.alRedimensionar?.());
+
+    // El cambio de tamaño ha borrado el lienzo después del fotograma.
+    expect(ctx.arc).toHaveBeenCalledTimes(74);
+  });
+
   it("reparte las partículas que ya había en vez de crearlas otra vez", async () => {
     // Con el bucle parado, para que lo único que mueva una partícula sea el
     // cambio de tamaño.

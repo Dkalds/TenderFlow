@@ -4,9 +4,9 @@
  * si se mueve —la pausa, `prefers-reduced-motion`— es `fondo-particulas.tsx`.
  *
  * Puntos del color de la marca que derivan, orbitan o siguen una corriente,
- * unidos por líneas finas cuando se acercan. Cada pocos segundos una onda de
- * radar sale de uno de ellos y enciende los puntos y los enlaces que alcanza:
- * la onda no se dibuja, se ve en lo que ilumina.
+ * unidos por líneas finas cuando se acercan. Una onda de radar sale de uno de
+ * ellos y enciende los puntos y los enlaces que alcanza; al apagarse sale otra
+ * (unos 11 s a 1440 × 900). No se dibuja: se ve en lo que ilumina.
  *
  * El paso se mide en tiempo (misma velocidad a 60 que a 120 Hz), cambiar el
  * tamaño reparte las partículas en vez de crearlas otra vez, y con la pestaña
@@ -232,10 +232,11 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
     if (enMarcha && !document.hidden) raf = requestAnimationFrame(fotograma);
   }
 
-  // Cambiar el tamaño borra el lienzo, y con el bucle parado nadie lo repinta.
+  // Cambiar el tamaño borra el lienzo, y el observador corre después del
+  // fotograma: sin repintar aquí, también con el bucle en marcha, sale en blanco.
   const alCambiarTamano = new ResizeObserver(() => {
     medir();
-    if (raf === 0) pintar();
+    pintar();
   });
   alCambiarTamano.observe(lienzo);
   document.addEventListener("visibilitychange", ajustarBucle);

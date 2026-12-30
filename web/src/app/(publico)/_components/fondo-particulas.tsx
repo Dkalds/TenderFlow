@@ -56,6 +56,7 @@ export function FondoParticulas() {
     return () => {
       montado = false;
       creada?.destruir();
+      setRed(null);
     };
   }, []);
 
