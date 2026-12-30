@@ -210,7 +210,7 @@
       "groupName": "node (CI + imagen web)"
     },
     {
-      "description": "La mayor de Postgres de CI y del compose local es una decisión de paridad con producción, no una actualización: no se propone.",
+      "description": "La mayor de Postgres y la versión de pgvector de CI y del compose local son una decisión de paridad con producción, no una actualización: no se propone.",
       "matchPackageNames": ["pgvector/pgvector"],
       "minimumReleaseAge": "7 days",
       "enabled": false

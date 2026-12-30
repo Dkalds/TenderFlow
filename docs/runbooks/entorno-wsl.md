@@ -26,7 +26,7 @@ MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu -u root --cd "$(cygpath -w "$PWD")" -e bash
 ```
 
 Es idempotente. Postgres 17 y no el de la distro, por paridad con producción y CI
-(`pgvector/pgvector:pg17`).
+(`pgvector/pgvector:0.8.2-pg17`).
 
 **Si la distro se preparó con Postgres 16**, hay que volver a lanzarlo una vez:
 instala la 17 en el puerto 5432 y deja la 16 parada en otro, con sus datos. Las
@@ -116,5 +116,5 @@ subconjunto de 82 tests, 97 s antes y 124 s después), así que no se dejó pues
   Postgres lo provisiona `.claude/hooks/session_start_pg.py`.
 - `.devcontainer/` sigue valiendo para Codespaces.
 - La receta anterior —un contenedor `python:3.13-slim` con `socat` hacia un
-  `pgvector/pgvector:pg17`— queda como alternativa donde Docker Desktop sea
+  `pgvector/pgvector:0.8.2-pg17`— queda como alternativa donde Docker Desktop sea
   fiable; en esta máquina no lo es.

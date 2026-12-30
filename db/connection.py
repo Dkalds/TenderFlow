@@ -358,12 +358,19 @@ def _pool_lifecycle_kwargs() -> _PoolLifecycleKwargs:
 #: Postgres 12, cualquier valor positivo da la representación exacta más corta.
 EXTRA_FLOAT_DIGITS = "3"
 
+#: ``hnsw.iterative_scan`` de cada sesión: el índice de ``documento_chunks`` sigue
+#: buscando hasta llenar el ``LIMIT``. Producción (pgvector 0.8.2) sirve ``off`` y
+#: el filtro se aplica sobre 40 vecinos: con un rango de importes, la búsqueda por
+#: significado devolvía 22 fragmentos de los 50 pedidos (medido el 2026-12-30).
+#: ``strict_order`` conserva el orden por distancia y es el defecto desde la 1.0.
+HNSW_ITERATIVE_SCAN = "strict_order"
+
 
 def _make_pg_configure(*, read_only: bool) -> Callable[[Connection[TupleRow]], None]:
     """Callback ``configure`` del pool: fija los ajustes de sesión con ``SET``.
 
-    ``extra_float_digits`` (:data:`EXTRA_FLOAT_DIGITS`) va siempre: no depende
-    de ningún ajuste y sin él los ``real`` llegan redondeados a 6 cifras.
+    ``extra_float_digits`` (:data:`EXTRA_FLOAT_DIGITS`) y ``hnsw.iterative_scan``
+    (:data:`HNSW_ITERATIVE_SCAN`) van siempre: no dependen de ningún ajuste.
 
     Duplica a propósito lo que ``_pg_connect_kwargs`` ya pide por ``options``,
     porque **ese camino no está llegando a las conexiones de la API**. Con
@@ -400,7 +407,10 @@ def _make_pg_configure(*, read_only: bool) -> Callable[[Connection[TupleRow]], N
         _marcar_actividad(conn)
         stmt_ms = int(getattr(settings, "DB_STATEMENT_TIMEOUT_MS", 30_000))
         idle_ms = int(getattr(settings, "DB_IDLE_TX_TIMEOUT_MS", 60_000))
-        ajustes: list[tuple[str, str]] = [("extra_float_digits", EXTRA_FLOAT_DIGITS)]
+        ajustes: list[tuple[str, str]] = [
+            ("extra_float_digits", EXTRA_FLOAT_DIGITS),
+            ("hnsw.iterative_scan", HNSW_ITERATIVE_SCAN),
+        ]
         if stmt_ms > 0:
             ajustes.append(("statement_timeout", str(stmt_ms)))
         if idle_ms > 0:

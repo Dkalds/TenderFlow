@@ -143,7 +143,7 @@ services:
   # red externa que interceptar; config/settings.py rechaza sslmode inseguro
   # contra cualquier host remoto, independientemente de ENV.
   postgres:
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:0.8.2-pg17
     container_name: tenderflow-postgres
     restart: unless-stopped
     environment:
