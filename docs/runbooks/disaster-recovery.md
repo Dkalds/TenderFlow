@@ -46,7 +46,7 @@ psql "$DATABASE_ADMIN_URL" -c "SELECT MAX(fecha_extraccion) FROM licitaciones;"
 | `SELECT` falla, filas corruptas, tablas desaparecidas | Pérdida o corrupción de datos | §2 |
 | Proyecto de Supabase pausado, borrado o inaccesible | Pérdida del proveedor | §3 |
 | API caída o devolviendo 5xx tras un push | Despliegue roto | §4 |
-| `schema: behind` | Migraciones sin aplicar | §5 |
+| `schema_revision: behind` | Migraciones sin aplicar | §5 |
 | Datos frescos no llegan desde hace > 36 h | Plano de cron parado | §6 |
 | Credencial expuesta | Compromiso | [SECURITY.md](../SECURITY.md) tabla de rotación, y después §7 |
 
@@ -127,7 +127,7 @@ Solo si el proyecto no vuelve (borrado, región caída sin ETA, cuenta bloqueada
 5. Rotar secretos: `DATABASE_URL` y `DATABASE_ADMIN_URL` en GitHub Secrets y en <!-- pragma: allowlist secret -->
    los cinco servicios de Render (`render.yaml` los declara `sync: false`).
 6. Redesplegar la API (`gh workflow run deploy.yml`) y esperar
-   `/health/ready → schema: ok`.
+   `/health/ready → schema_revision: ok`.
 7. Reactivar el cron (§2.5).
 
 ---
@@ -152,7 +152,7 @@ gh workflow run deploy.yml -f commit=<sha completo del bueno> -f vuelta_atras=tr
 gh workflow run deploy.yml
 gh variable delete ENTREGA_AUTOMATICA
 
-# 4.2 `schema: ahead` tras volver es lo normal: una migración aditiva no molesta al código
+# 4.2 `schema_revision: ahead` tras volver es lo normal: una migración aditiva no molesta al código
 #     anterior y no se deshace. Solo si se migró a mano algo que ese código no entiende:
 DATABASE_URL="$DATABASE_ADMIN_URL" ENV=prod APP_PROFILE=scraper python -m alembic downgrade -1
 #     Las revisiones son append-only y todas tienen downgrade (AGENTS.md §3.3);
@@ -167,7 +167,7 @@ deploy: el camino es rollback + fix + PR.
 
 ---
 
-## 5. Migraciones pendientes (`schema: behind`)
+## 5. Migraciones pendientes (`schema_revision: behind`)
 
 No es un desastre, pero aparece en todos los demás. `entrega.yml` aplica solas las
 migraciones aditivas ([ADR-042](../adr/ADR-042-entrega-automatica-tras-ci.md)); si hay

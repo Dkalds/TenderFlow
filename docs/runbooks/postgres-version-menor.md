@@ -28,26 +28,34 @@ subida menor no cambia el esquema ni el código: no lleva migración ni desplieg
 3. Database → Backups: que haya copia **de ese día**.
 4. Elegir una hora de poco uso y sin PR por fusionar.
 
-## 2. Parar lo que escribe
+## 2. Parar lo que usa la base
+
+**Primero la entrega.** Una que espere hueco para migrar lo encuentra en cuanto se
+paran las demás pasadas, justo cuando se pulsa el botón.
 
 ```bash
 gh variable set ENTREGA_AUTOMATICA --body off
 ```
 
 ```bash
-for w in rescate-turnos scrape-daily reprocesos pliegos ml-scoring healthcheck; do gh workflow disable "$w.yml"; done
+gh run list --workflow entrega.yml --limit 5
 ```
 
-Con el día 1 o 2 del mes dentro de la ventana, también `ml-entrenar` y
-`mantenimiento-mensual`. Después, comprobar que no queda nada a medias (dice a qué
-pasada esperar):
+Apagarla no para la que ya corre: si hay una sin terminar, `gh run cancel <id>`. Si su
+job «Migrar» está en `alembic upgrade`, esperar a que acabe.
+
+**Después, lo programado:**
 
 ```bash
-GITHUB_REPOSITORY=Dkalds/TenderFlow python scripts/esperar_plano_de_datos.py
+for w in rescate-turnos scrape-daily reprocesos pliegos ml-scoring ml-entrenar mantenimiento-mensual healthcheck secretos domain-truth smoke; do gh workflow disable "$w.yml"; done
 ```
 
-El vigía de la API intentará encolar los turnos que falten y GitHub se lo negará:
-es ruido en el log, y al reactivarlos los recupera solo.
+**Y comprobar que no queda nada a medias.** Deshabilitar no corta lo que ya corre. Lo
+que salga aquí se espera, salvo la CI, que no toca producción:
+
+```bash
+gh run list --limit 300 --json name,status,url --jq '.[] | select(.status != "completed") | "\(.name) · \(.status) · \(.url)"'
+```
 
 ## 3. Subir
 
@@ -93,14 +101,15 @@ SELECT current_setting('server_version') AS version,
 curl -s https://tenderflow-jrtr.onrender.com/api/v1/health/ready | python -m json.tool
 ```
 
-`db` en `ok` y `schema_revision` empezando por `ok`. La API se reconecta sola; si a los 5 minutos sigue en error,
-reiniciar el servicio en Render. Después, entrar en la web, buscar una licitación
-y hacerle una pregunta al MCP.
+`db` en `ok` y `schema_revision` empezando por `ok`. La API se reconecta sola; si a los
+5 minutos sigue en error, reiniciar el servicio en Render. Después, entrar en la web,
+buscar una licitación y hacerle una pregunta al MCP.
 
 **4.3 Rehacer los índices GIN, solo al llegar a la 17.12.** Corrige dos fallos que
 podían dejar un índice GIN devolviendo filas ajenas o perdiendo alguna, y no arregla
 los ya construidos. Son doce (los de la búsqueda por texto, unos 935 MB el
-2026-12-30). No bloquea lecturas ni escrituras. Con `psql`, de menor a mayor, en una
+2026-12-30). No bloquea lecturas ni escrituras, y necesita
+libre lo que ocupa el mayor (645 MB). Con `psql`, de menor a mayor, en una
 conexión de sesión (puerto 5432):
 
 ```bash
@@ -113,13 +122,14 @@ SELECT format('REINDEX INDEX CONCURRENTLY %s;', c.oid::regclass)
 SQL
 ```
 
-Si se corta, queda un índice inválido terminado en `_ccnew`: borrarlo con
-`DROP INDEX CONCURRENTLY` y relanzar.
+Si se corta, la consulta de 4.1 cuenta un índice inválido. Se borra con
+`DROP INDEX CONCURRENTLY`; si acaba en `_ccnew`, además se relanza (en `_ccold`, el
+nuevo ya estaba terminado).
 
 **4.4 Reactivar.**
 
 ```bash
-for w in scrape-daily reprocesos pliegos ml-scoring healthcheck rescate-turnos; do gh workflow enable "$w.yml"; done
+for w in scrape-daily reprocesos pliegos ml-scoring ml-entrenar mantenimiento-mensual healthcheck secretos domain-truth smoke rescate-turnos; do gh workflow enable "$w.yml"; done
 ```
 
 ```bash
@@ -130,13 +140,17 @@ gh variable delete ENTREGA_AUTOMATICA
 gh workflow run scrape-daily.yml
 ```
 
-Si se fusionó algo entre medias, relanzar su «Entrega continua» o `deploy.yml`.
+`ml-scoring` sale detrás del scrape, y `rescate-turnos` relanza en su hora los turnos
+perdidos de su lista. Fuera de ella quedan tres: si la ventana pisó las 09:37 UTC, lanzar
+`pliegos.yml`; `secretos` (06:17) y `domain-truth` (07:30) esperan al día siguiente.
+
+Si se fusionó algo entre medias, `migrate.yml` si traía migración y luego `deploy.yml`.
 
 **4.5 Paridad.** Si cambió la versión de `vector` (`SELECT extversion FROM
 pg_extension WHERE extname = 'vector'`), subir la constante de
 `tests/test_unit_version_postgres.py` y las imágenes que ese test recorre. Y borrar el
-párrafo «Pendiente ahora» de aquí y su línea en «Acciones del propietario» del
-backlog.
+párrafo «Pendiente ahora» de aquí, el «pendiente la 17.12» del
+[índice](README.md) y su línea en «Acciones del propietario» del backlog.
 
 ## 5. Qué se comprobó para 17.6 → 17.12
 
