@@ -267,6 +267,8 @@ describe("DialogoPresentada en el tablero", () => {
     fireEvent.click(confirmar);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(toast.success).toHaveBeenCalledWith("«Soporte SAP» pasa a Presentada");
+    // La lista aún es la vieja: la tarjeta va donde dice el aviso.
+    expect(enFase("Presentada").getByText("Soporte SAP")).toBeInTheDocument();
   });
 
   it("tras un conflicto vuelve a leer también el kit", async () => {

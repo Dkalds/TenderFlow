@@ -222,6 +222,8 @@ export default function TableroView({
           key={tablero.presentando.id}
           pursuit={tablero.presentando}
           onCerrar={tablero.terminarPresentada}
+          onAceptada={tablero.pintarPresentada}
+          onReleida={tablero.quitarOverride}
         />
       ) : null}
     </>

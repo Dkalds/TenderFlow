@@ -37,9 +37,20 @@ function disparador(): HTMLElement | null {
  * con pasos pendientes lo decide el equipo.
  *
  * La petición vive aquí, y no en quien lo abre, para que el diálogo siga abierto
- * con lo escrito si falla. Hasta que la API responde no se mueve nada.
+ * con lo escrito si falla. Hasta que la API responde no se mueve nada; desde ahí
+ * y hasta `onReleida`, la lista de quien lo abre puede traer aún la fase vieja.
  */
-export function DialogoPresentada({ pursuit: alAbrir, onCerrar }: { pursuit: Pursuit; onCerrar: () => void }) {
+export function DialogoPresentada({
+  pursuit: alAbrir,
+  onCerrar,
+  onAceptada,
+  onReleida,
+}: {
+  pursuit: Pursuit;
+  onCerrar: () => void;
+  onAceptada?: (id: number) => void;
+  onReleida?: (id: number) => void;
+}) {
   const cliente = useQueryClient();
   const id = String(alAbrir.id);
   // La del detalle y no la de quien lo abre: en un tablero filtrado, la tarjeta
@@ -60,6 +71,7 @@ export function DialogoPresentada({ pursuit: alAbrir, onCerrar }: { pursuit: Pur
   React.useEffect(releer, [releer]);
   const actualizar = useUpdatePursuit(id, META_ERROR_EN_LINEA, () => {
     toast.success(`«${titulo}» pasa a Presentada`);
+    onAceptada?.(alAbrir.id);
     onCerrar();
   });
   // En otra fase, los pasos que da `salida` son los de esa y no se pintan.
@@ -90,6 +102,7 @@ export function DialogoPresentada({ pursuit: alAbrir, onCerrar }: { pursuit: Pur
         fecha_presentacion: fecha,
         expected_version: pursuit.version,
       });
+      onReleida?.(alAbrir.id);
     } catch (error) {
       // Se pinta abajo, con el diálogo abierto. Tras un conflicto hace falta la
       // versión nueva: sin ella, cada reintento volvería a chocar.

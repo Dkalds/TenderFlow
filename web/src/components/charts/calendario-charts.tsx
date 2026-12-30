@@ -23,7 +23,7 @@ interface DowEntry {
 }
 
 /** El mismo en los dos gráficos del mes: así sus columnas caen a plomo. */
-const ANCHO_EJE = 60;
+const ANCHO_EJE = 80;
 const MARGEN = { top: 8, right: 4, bottom: 0, left: 0 };
 
 /* ── Exported chart components ─────────────────────────────────── */

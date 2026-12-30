@@ -137,5 +137,7 @@ export function useTablero() {
     confirmarCierre,
     presentando,
     terminarPresentada: () => setPresentando(null),
+    pintarPresentada: (id: number) => setOverrides((previo) => ({ ...previo, [String(id)]: "submitted" })),
+    quitarOverride,
   };
 }
