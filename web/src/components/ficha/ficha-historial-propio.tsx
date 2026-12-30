@@ -79,8 +79,8 @@ export function FichaHistorialPropio({ licitacionId }: { licitacionId: string })
           title="Declara el NIF de tu organización"
           hint="Sin él no se puede reconocer lo que has ganado."
           action={
-            <Link href="/equipo?tab=organizacion" className="text-primary text-tf-meta font-medium hover:underline">
-              Ir a la capacidad de tu organización
+            <Link href="/equipo?tab=organizacion#nif" className="text-primary text-tf-meta font-medium hover:underline">
+              Declararlo en Equipo › Organización
             </Link>
           }
         />

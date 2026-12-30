@@ -24,7 +24,7 @@ export function HistorialPublico({ historial }: { historial: Historial }) {
           Declara el NIF de tu empresa y aquí saldrán los contratos que ganó en los últimos años, según las
           adjudicaciones publicadas y sin registrar nada a mano.
         </p>
-        <EnlaceIr href="/equipo?tab=organizacion" className="mt-3">
+        <EnlaceIr href="/equipo?tab=organizacion#nif" className="mt-3">
           Declarar el NIF en Equipo
         </EnlaceIr>
       </Panel>
@@ -40,7 +40,7 @@ export function HistorialPublico({ historial }: { historial: Historial }) {
       {historial.contratos === 0 ? (
         <p className="text-tf-body">
           No hay adjudicaciones publicadas a tu NIF en ese plazo. Si tu empresa concurre con otro, añádelo en{" "}
-          <Link href="/equipo?tab=organizacion" className="text-primary hover:underline">
+          <Link href="/equipo?tab=organizacion#nif" className="text-primary hover:underline">
             Equipo
           </Link>
           .

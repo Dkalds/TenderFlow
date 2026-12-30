@@ -188,7 +188,9 @@ export function CompetidoresRanking({
                       >
                         {idx + 1}
                       </TableCell>
-                      <TableCell>
+                      {/* Con tope: el nombre de una UTE ensanchaba la tabla y
+                          sacaba del panel las últimas columnas. */}
+                      <TableCell className="max-w-70">
                         <CompetidorNombre
                           competitor={c}
                           abierta={esAbierta}

@@ -19,9 +19,10 @@
  */
 
 import { PanelError } from "@/components/console/panel";
+import { useSaltoAlPerfil } from "@/lib/llevar-a";
 
 import { useOrganosView } from "../_hooks/use-organos-view";
-import { OrganoPerfil } from "./organo-perfil";
+import { ID_CABECERA_PERFIL, OrganoPerfil } from "./organo-perfil";
 import { OrganosCabecera } from "./organos-cabecera";
 import { OrganosConcentracion } from "./organos-concentracion";
 import { OrganosMapa } from "./organos-mapa";
@@ -57,6 +58,9 @@ export default function OrganosView() {
     error,
     refetch,
   } = useOrganosView();
+  // El perfil se pinta por encima del ranking: sin el salto, pulsar una fila no
+  // parecía hacer nada.
+  const irAlPerfil = useSaltoAlPerfil(ID_CABECERA_PERFIL, organoAbierto != null);
 
   if (error) {
     return <PanelError title="No se pudieron cargar los órganos" error={error} onRetry={refetch} />;
@@ -90,7 +94,10 @@ export default function OrganosView() {
           medianas={medianas}
           filtrado={filtrado}
           isLoading={isLoading}
-          onOrganoClick={abrirOrgano}
+          onOrganoClick={(organo) => {
+            abrirOrgano(organo);
+            irAlPerfil({ siNoSeVe: true });
+          }}
         />
         <OrganosConcentracion
           concentracion={concentracion}
@@ -124,7 +131,10 @@ export default function OrganosView() {
         totalOrganos={totalOrganos}
         filtrado={filtrado}
         isLoading={isLoading}
-        onOrganoClick={abrirOrgano}
+        onOrganoClick={(organo) => {
+          abrirOrgano(organo);
+          irAlPerfil();
+        }}
       />
     </div>
   );

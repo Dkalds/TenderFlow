@@ -12153,7 +12153,7 @@ export interface components {
              * Donde
              * @enum {string}
              */
-            donde: "organizacion" | "identidad_fiscal" | "oportunidad" | "documento";
+            donde: "organizacion" | "capacidad" | "identidad_fiscal" | "oportunidad" | "documento";
         };
         /** ImpactoOut */
         ImpactoOut: {

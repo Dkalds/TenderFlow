@@ -139,7 +139,7 @@ export function DialogoCierre({
 
   return (
     <Dialog open onOpenChange={(abierto) => (abierto ? undefined : onCancelar())}>
-      <DialogContent className="w-[440px] p-5">
+      <DialogContent className="w-[min(27.5rem,calc(100vw-2rem))] p-5">
         <DialogTitle>{soloRetirar ? "Retirar la oportunidad" : "Cerrar la oportunidad"}</DialogTitle>
         <DialogDescription className="mt-1 mb-4">
           {pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`}

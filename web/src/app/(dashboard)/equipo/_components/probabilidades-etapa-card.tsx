@@ -20,7 +20,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@/lib/toast";
-import { Panel, PanelError, PanelTitle } from "@/components/console/panel";
+import { PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -30,6 +30,7 @@ import type { OrganizationSettingsOut } from "@/lib/api-types";
 import { probabilidadesEtapa } from "@/lib/forms/esquemas";
 import { numeroDeTexto } from "@/lib/forms/valores";
 import { etiquetaEtapa, ordenarEtapas } from "@/lib/pipeline-ponderado";
+import { PanelAnclado } from "./panel-anclado";
 
 interface ValoresProbabilidades {
   probabilidades_etapa: Record<string, string>;
@@ -69,8 +70,7 @@ export function ProbabilidadesEtapaCard({ organizationId, canManage }: { organiz
   const { data, isLoading, error, refetch } = useOrganizationSettings(organizationId);
 
   return (
-    <Panel>
-      <PanelTitle title="Probabilidad de cierre por etapa" />
+    <PanelAnclado id="probabilidades" title="Probabilidad de cierre por etapa">
       <p className="text-tf-meta text-muted-foreground mb-3">
         Con estos porcentajes se pondera el valor del Pipeline en Oportunidades › Rendimiento: cada oportunidad abierta
         cuenta su importe por la probabilidad de su etapa. Un campo vacío usa el valor por defecto.
@@ -92,7 +92,7 @@ export function ProbabilidadesEtapaCard({ organizationId, canManage }: { organiz
           canManage={canManage}
         />
       )}
-    </Panel>
+    </PanelAnclado>
   );
 }
 

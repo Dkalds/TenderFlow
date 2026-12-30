@@ -28,6 +28,7 @@ import {
   panelDePestana,
 } from "@/components/console/panel";
 import { ApiError } from "@/lib/api-client";
+import { formatCompactCurrency, formatCurrency } from "@/lib/utils";
 
 afterEach(() => {
   cleanup();
@@ -222,6 +223,41 @@ describe("StatCell", () => {
     const rotulo = screen.getByText("Importe total");
     expect(rotulo).toHaveClass("text-tf-micro");
     expect(rotulo.className).not.toMatch(/uppercase|font-mono|tracking-/);
+  });
+
+  it("un importe largo no se corta: dice su largo para bajar de talla y no se parte", () => {
+    // Los de verdad: `Intl` separa el € con un espacio que no parte, y «mil M €» no.
+    const casos: [string, string | null][] = [
+      ["999.999 €", null],
+      [formatCurrency(1_586_093), "medio"],
+      [formatCompactCurrency(1_500_000_000), "medio"],
+      [formatCurrency(117_228_427), "largo"],
+      [formatCurrency(-117_228_427), "maximo"],
+      [formatCurrency(1_459_873_146), "maximo"],
+    ];
+    for (const [value, largo] of casos) {
+      const { container, unmount } = render(<StatCell label="Importe" value={value} />);
+      const cifra = container.querySelector('[data-slot="stat-valor"]') as HTMLElement;
+      expect(cifra).toHaveTextContent(value.replace(/\s/g, " "));
+      expect(cifra.getAttribute("data-importe"), value).toBe(largo);
+      expect(cifra.className).not.toMatch(/truncate/);
+      if (largo) expect(cifra).toHaveClass("whitespace-nowrap");
+      unmount();
+    }
+  });
+
+  it("la destacada mira su propio importe y no baja a las demás de la tira", () => {
+    render(<StatCell destacado label="Importe" value="89.036.775 €" />);
+    const cifra = screen.getByText("89.036.775 €");
+    expect(cifra).toHaveClass("text-tf-title", "whitespace-nowrap");
+    expect(cifra).not.toHaveAttribute("data-importe");
+  });
+
+  it("un valor que es texto se parte en líneas en vez de cortarse", () => {
+    render(<StatCell label="Ganadas" value="12 · 1.459.873.146 €" />);
+    const valor = screen.getByText("12 · 1.459.873.146 €");
+    expect(valor.className).not.toMatch(/truncate|nowrap/);
+    expect(valor).not.toHaveAttribute("data-importe");
   });
 
   it("colorea la cifra con `tono`", () => {

@@ -253,8 +253,8 @@ describe("checklist go/no-go en la pestaña Decisión", () => {
     // tienen contra qué contrastarse.
     const enlaces = screen.getAllByRole("link", { name: /Completar la capacidad de tu organización/ });
     expect(enlaces).toHaveLength(1);
-    // Directo a la pestaña donde se completa, no a «Miembros».
-    expect(enlaces[0]).toHaveAttribute("href", "/equipo?tab=organizacion");
+    // Directo al panel donde se completa, no a «Miembros» ni a lo alto de la pestaña.
+    expect(enlaces[0]).toHaveAttribute("href", "/equipo?tab=organizacion#capacidad");
   });
 
   it("no pinta como cumplido un requisito que llega sin cita del pliego", async () => {

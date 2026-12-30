@@ -1,31 +1,28 @@
 "use client";
 
 /**
- * Pestaña «Organización» de `/equipo` (S2.1 y S2.2).
+ * Pestaña «Organización» de `/equipo` (S2.1 y S2.2), en cuatro secciones:
  *
- * Junta identidad fiscal y perfil de capacidad porque responden a la misma
- * pregunta —quién es esta organización y qué puede acreditar— y porque las dos
- * alimentan la misma pantalla al otro lado: el checklist de una oportunidad.
+ * - **Con qué te presentas**: identidad fiscal, datos de la oferta, capacidad y
+ *   biblioteca. Van juntas porque alimentan lo mismo al otro lado: el checklist
+ *   y los documentos de una oportunidad.
+ * - **Qué puntúas**: las tecnologías que cuentan en el Radar.
+ * - **Cómo trabajas**: tareas, probabilidades, los pesos de la matriz go/no-go
+ *   (C6.4) y el informe semanal.
+ * - **Propiedad**: salir, traspasar y borrar (CU-26). Al final porque es lo
+ *   último que se busca y lo único irreversible.
  *
- * La organización personal se queda fuera de esas dos a propósito: no concurre
- * a nada, así que declararle un NIF o un perfil de solvencia no sirve para
- * nada. La biblioteca de documentos sí la tiene (CU-45): borrar la cuenta la
- * vacía.
+ * La organización personal no declara NIF ni capacidad a propósito: no concurre
+ * a nada. La biblioteca sí la tiene (CU-45): borrar la cuenta la vacía. Y
+ * también elige tecnologías, pesos e informe, que valen para quien trabaja solo.
  *
- * Arriba van los dos ajustes que sí valen para cualquier organización, la
- * personal incluida: qué tecnologías puntúa el Radar y cuándo sale el informe
- * semanal. Estaban en Mi perfil, mezclados con los pesos de cada persona; son
- * decisiones del equipo y se guardan aparte, así que viven aquí.
- *
- * Después, los pesos de la matriz go/no-go: cómo pondera el equipo cada
- * criterio al decidir si se presenta (C6.4).
- *
- * Al final, lo que cierra el ciclo de la organización —salir, traspasarla,
- * borrarla (CU-26)—: es lo último que se busca y lo único irreversible.
+ * Cada panel tiene su `id` y el resto de la consola enlaza al que toca.
  */
 
+import * as React from "react";
 import { Aviso, PanelEmpty } from "@/components/console/panel";
 import { type OrganizacionActiva, type Organization } from "@/hooks/use-organization";
+import { useSaltoAlPanel } from "../_hooks/use-salto-al-panel";
 import { BibliotecaCard } from "./biblioteca-card";
 import { CicloOrganizacion } from "./ciclo-organizacion";
 import { DatosLicitadorCard } from "./datos-licitador-card";
@@ -36,6 +33,18 @@ import { PesosGoNoGoCard } from "./pesos-go-no-go-card";
 import { PlantillaTareasCard } from "./plantilla-tareas-card";
 import { ProbabilidadesEtapaCard } from "./probabilidades-etapa-card";
 import { TecnologiasOrganizacionCard } from "./tecnologias-organizacion-card";
+
+function Seccion({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  const id = React.useId();
+  return (
+    <section aria-labelledby={id} className="space-y-4">
+      <h2 id={id} className="font-display text-tf-title font-semibold">
+        {titulo}
+      </h2>
+      {children}
+    </section>
+  );
+}
 
 export function OrganizacionTab({
   organizationId,
@@ -49,6 +58,9 @@ export function OrganizacionTab({
   /** La activa con su nombre y tu rol; sin ella no se ofrece salir ni borrar. */
   organizacion?: Organization;
 }) {
+  const contenido = React.useRef<HTMLDivElement>(null);
+  useSaltoAlPanel(contenido, organizationId);
+
   if (organizationId == null) {
     return (
       <PanelEmpty
@@ -58,33 +70,49 @@ export function OrganizacionTab({
     );
   }
   return (
-    <div className="space-y-5">
-      <TecnologiasOrganizacionCard organizationId={organizationId} canManage={canManage} />
-      {/* Nace apagado: tiene que verse para que alguien lo encienda. */}
-      <InformeSemanalCard organizationId={organizationId} canManage={canManage} />
-      {isPersonal ? (
-        <>
+    <div ref={contenido} className="space-y-8">
+      <Seccion titulo="Con qué te presentas">
+        {isPersonal ? (
           <Aviso tone="info" role="note">
             Tu organización personal no concurre a licitaciones: la identidad fiscal, los datos para los documentos y el
             perfil de capacidad se declaran en una organización compartida.
           </Aviso>
-          {/* Quien trabaja solo repite los mismos papeles: la biblioteca sí es suya. */}
-          <BibliotecaCard organizationId={organizationId} />
-        </>
-      ) : (
-        <>
-          <OrganizacionNifsCard organizationId={organizationId} canManage={canManage} />
-          <DatosLicitadorCard organizationId={organizationId} canManage={canManage} />
-          <OrganizacionCapacidadCard organizationId={organizationId} canManage={canManage} />
-          <BibliotecaCard organizationId={organizationId} />
-          <PlantillaTareasCard organizationId={organizationId} />
-          <ProbabilidadesEtapaCard organizationId={organizationId} canManage={canManage} />
-        </>
+        ) : (
+          <>
+            <OrganizacionNifsCard organizationId={organizationId} canManage={canManage} />
+            <DatosLicitadorCard organizationId={organizationId} canManage={canManage} />
+            <OrganizacionCapacidadCard organizationId={organizationId} canManage={canManage} />
+          </>
+        )}
+        {/* También en la personal: quien trabaja solo repite los mismos papeles. */}
+        <BibliotecaCard organizationId={organizationId} />
+      </Seccion>
+
+      <Seccion titulo="Qué puntúas">
+        <TecnologiasOrganizacionCard organizationId={organizationId} canManage={canManage} />
+      </Seccion>
+
+      <Seccion titulo="Cómo trabajas">
+        {!isPersonal && (
+          <>
+            <PlantillaTareasCard organizationId={organizationId} />
+            <ProbabilidadesEtapaCard organizationId={organizationId} canManage={canManage} />
+          </>
+        )}
+        {/* También en la personal: abre oportunidades y decide con estos pesos. */}
+        <PesosGoNoGoCard organizationId={organizationId} canManage={canManage} />
+        {/* Nace apagado: tiene que verse para que alguien lo encienda. */}
+        <InformeSemanalCard organizationId={organizationId} canManage={canManage} />
+      </Seccion>
+
+      {organizacion && !organizacion.is_personal && (
+        // Quien no es propietario aquí solo puede salir.
+        <Seccion
+          titulo={organizacion.role === "owner" ? "Propiedad de la organización" : "Tu sitio en la organización"}
+        >
+          <CicloOrganizacion organizacion={organizacion} />
+        </Seccion>
       )}
-      {/* Fuera del bloque compartido: la organización personal también abre
-          oportunidades y decide go/no-go con estos pesos. */}
-      <PesosGoNoGoCard organizationId={organizationId} canManage={canManage} />
-      {organizacion && <CicloOrganizacion organizacion={organizacion} />}
     </div>
   );
 }

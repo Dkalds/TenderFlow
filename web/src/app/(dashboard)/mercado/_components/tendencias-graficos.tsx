@@ -96,7 +96,8 @@ export function TendenciasAcumulado({ data, isLoading }: { data: CumulativePoint
             <AreaChart accessibilityLayer data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="period" tickFormatter={(p: string) => formatMonth(p, true)} minTickGap={16} />
-              <YAxis width={64} tickFormatter={(v: number) => formatCompactCurrency(v)} />
+              {/* 80 px: con 64, «1,6 mil M €» perdía el primer dígito. */}
+              <YAxis width={80} tickFormatter={(v: number) => formatCompactCurrency(v)} />
               <Tooltip formatter={(value) => [formatCurrency(value as number), "Acumulado"]} />
               <Area
                 type="monotone"
