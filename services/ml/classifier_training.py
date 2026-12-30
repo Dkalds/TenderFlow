@@ -326,7 +326,8 @@ def precompute_ml_tecnologias(
     con ``force=True`` recalcula todas.
 
     Una etiqueta que pasa su umbral pero que la respuesta vigente del LLM
-    descarta (``etiqueta_vetada_por_llm``) no se escribe.
+    descarta (``etiqueta_vetada_por_llm``) no se escribe; SAP tampoco, si no lo
+    nombran ni el anuncio ni el pliego (``services/sap_sin_mencion.py``).
 
     Args:
         batch_size: Número de filas por batch (control de memoria).
@@ -358,6 +359,7 @@ def precompute_ml_tecnologias(
         TecnologiaPliegoRepository,
         etiqueta_vetada_por_llm,
     )
+    from services import sap_sin_mencion
 
     if licitacion_ids is not None:
         force = True
@@ -394,6 +396,16 @@ def precompute_ml_tecnologias(
             [str(r["id_externo"]) for r in batch]
         )
         humanas = LicitacionRepository().familias_humanas(list(respuestas))
+        sap = sap_sin_mencion.TECNOLOGIA
+        sin_sap = set(
+            sap_sin_mencion.sin_mencion(
+                [
+                    str(row["id_externo"])
+                    for row, pred in zip(batch, preds, strict=False)
+                    if pred["scores"].get(sap, 0.0) >= pred["thresholds"].get(sap, 0.5)
+                ]
+            )
+        )
         score_params: list[tuple[str, str, float, float]] = []
         sin_score: list[tuple[float, str]] = []
         for row, pred in zip(batch, preds, strict=False):
@@ -404,8 +416,11 @@ def precompute_ml_tecnologias(
                 if score <= 0.0:
                     continue
                 thr = pred["thresholds"].get(label, 0.5)
-                if score >= thr and etiqueta_vetada_por_llm(
-                    label, respuestas.get(lic_id), keywords, humanas.get(lic_id)
+                if score >= thr and (
+                    (label == sap and lic_id in sin_sap)
+                    or etiqueta_vetada_por_llm(
+                        label, respuestas.get(lic_id), keywords, humanas.get(lic_id)
+                    )
                 ):
                     continue
                 score_params.append((lic_id, label, float(score), float(thr)))

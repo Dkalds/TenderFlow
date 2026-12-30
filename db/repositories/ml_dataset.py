@@ -1318,6 +1318,7 @@ def guardar_scores_tecnologia(
       ``force=True`` del precompute). Borra también lo que fundió el pliego;
       ``tech_signal_merge`` lo repone en la pasada siguiente, y ese es
       precisamente el contador («reparaciones») que decide cuándo se retira.
+      Una etiqueta puesta que confirmó una persona se queda como estaba.
 
     Una licitación que desapareció entre la lectura del lote y esta escritura
     (purga, dedupe o re-key de la ingesta, que corren a la vez) se salta en vez
@@ -1325,8 +1326,19 @@ def guardar_scores_tecnologia(
     2026-10-31 un ``force=True`` sobre ~12.000 filas cayó en mitad por una sola.
     También la que se retiró del radar en ese rato: la etiqueta la devolvería.
     """
+    from db.repositories.tecnologia_pliego import confirmada_sql
+
     with connect() as c:
         if reemplazar:
+            confirmadas = c.execute(
+                "SELECT s.licitacion_id, s.tecnologia, s.probabilidad, s.threshold_aplicado "
+                "FROM licitacion_tecnologia_score s WHERE s.licitacion_id = ANY(%s) "
+                "AND s.probabilidad >= s.threshold_aplicado "
+                f"AND {confirmada_sql('s.licitacion_id', 's.tecnologia')}",
+                (reemplazar, list(FUENTES_HUMANAS)),
+            ).fetchall()
+            suyas = {(str(i), str(t)): (str(i), str(t), p, u) for i, t, p, u in confirmadas}
+            scores = [f for f in scores if f[:2] not in suyas] + list(suyas.values())
             c.execute(
                 "DELETE FROM licitacion_tecnologia_score WHERE licitacion_id = ANY(%s)",
                 (reemplazar,),

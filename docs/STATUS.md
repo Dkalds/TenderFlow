@@ -28,7 +28,7 @@ Los horarios son UTC. El porqué, cuando lo hay, está en la cabecera del ficher
 | [`ml-scoring.yml`](../.github/workflows/ml-scoring.yml) | ML scoring predicciones |  |  | `13 7 * * *` | sí | al terminar «Scrape PLACSP diario (ATOM live feed + conectores)» |
 | [`modelos-ia.yml`](../.github/workflows/modelos-ia.yml) | Modelos de IA (probar y relevar) |  |  | `43 5 * * *` | sí |  |
 | [`mutation-sample.yml`](../.github/workflows/mutation-sample.yml) | Mutation sample |  |  | `0 4 * * 0` | sí |  |
-| [`nivel1.yml`](../.github/workflows/nivel1.yml) | Clasificador de informática (examinar, entrenar, activar) |  |  | `8 3 * * *` | sí |  |
+| [`nivel1.yml`](../.github/workflows/nivel1.yml) | Clasificador de informática (examinar, entrenar, activar) |  |  | `8 2 * * *` | sí |  |
 | [`operaciones-datos.yml`](../.github/workflows/operaciones-datos.yml) | Operaciones manuales de datos |  |  |  | sí |  |
 | [`pliegos.yml`](../.github/workflows/pliegos.yml) | Pliegos (fetch + chunking + embeddings + fichas) |  |  | `37 9 * * *` | sí |  |
 | [`pr-title.yml`](../.github/workflows/pr-title.yml) | PR title | sí |  |  |  |  |

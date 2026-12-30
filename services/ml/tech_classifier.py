@@ -1156,7 +1156,16 @@ class TechnologyClassifier:
             raise TypeError(f"El archivo no contiene un TechnologyClassifier: {type(obj)}")
         # ``cast`` y no ``isinstance``: la comprobación es por nombre, justo para
         # admitir la clase re-importada, y mypy no la puede estrechar.
-        return cast(TechnologyClassifier, obj)
+        clf = cast(TechnologyClassifier, obj)
+        # Sus palabras viajan en el pickle: sin esto, las apagadas seguirían etiquetando.
+        from services.tecnologias_diccionario import apagados
+
+        for (tec, kw), donde in apagados().items():
+            if donde == "todo":
+                clf._fallback_keywords[tec] = [
+                    k for k in clf._fallback_keywords.get(tec, []) if k.lower() != kw
+                ]
+        return clf
 
     @classmethod
     def ensure_downloaded(

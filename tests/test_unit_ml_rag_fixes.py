@@ -249,6 +249,7 @@ def test_precompute_ml_tecnologias_consume_iter_por_lotes(monkeypatch: pytest.Mo
         "db.repositories.tecnologia_pliego.TecnologiaPliegoRepository.respuestas_llm_vigentes",
         lambda _self, _ids: {},
     )
+    monkeypatch.setattr("services.sap_sin_mencion.sin_mencion", lambda _ids: [])
 
     res = precompute_ml_tecnologias(batch_size=2, force=False)
 

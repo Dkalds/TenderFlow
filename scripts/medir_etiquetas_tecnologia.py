@@ -19,7 +19,8 @@ cifra no se sabe si un cambio de reglas ayuda. Tres subcomandos:
 ``muestra``
     Escribe un JSONL con ``--n`` licitaciones al azar (semilla fija) y, por
     cada etiqueta, ``"correcta": null`` para rellenar a mano (``true``/``false``);
-    ``"faltan"`` admite las etiquetas que deberían estar y no están.
+    ``"faltan"`` admite las etiquetas que deberían estar y no están. Cada semana la
+    lee ya ``services/muestra_tecnologias.py``; esto queda para mirar casos concretos.
 
 ``precision``
     Lee ese JSONL revisado y da la precisión por etiqueta y por fuente.
@@ -59,13 +60,11 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-#: Fuentes de una etiqueta, en el orden en que se enseñan.
-FUENTE_TITULO = "titulo"
-FUENTE_ML = "ml"
-FUENTE_PLIEGO = "pliego"
-
-#: Métodos de pliego que el bloque del detalle enseña con campo propio.
-_METODOS_PLIEGO = ("keywords", "llm")
+from services.muestra_tecnologias import (
+    FUENTE_PLIEGO,
+    METODOS_PLIEGO,
+    fuentes_por_etiqueta,
+)
 
 
 def _csv(valor: Any) -> set[str]:  # Any: celda cruda de la BD (str/None)
@@ -99,22 +98,6 @@ def vistas(fila: dict[str, Any], *, min_pliego: float) -> dict[str, set[str]]:
         "detalle_antes": titulo | puntuadas | pliego_todo,
         "detalle_ahora": set(fuentes_por_etiqueta(fila, min_pliego=min_pliego)),
     }
-
-
-def fuentes_por_etiqueta(fila: dict[str, Any], *, min_pliego: float) -> dict[str, list[str]]:
-    """``{etiqueta: [fuentes]}`` de lo que hoy se enseña en el detalle."""
-    titulo = _csv(fila.get("tecnologia"))
-    out: dict[str, set[str]] = {}
-    for tec in titulo:
-        out.setdefault(tec, set()).add(FUENTE_TITULO)
-    for s in fila.get("ml_scores") or []:
-        prob = float(s.get("probabilidad") or 0.0)
-        if prob >= float(s.get("threshold_aplicado") or 0.0):
-            out.setdefault(str(s["tecnologia"]), set()).add(FUENTE_ML)
-    for p in fila.get("pliego") or []:
-        if p.get("method") in _METODOS_PLIEGO and float(p.get("score") or 0.0) >= min_pliego:
-            out.setdefault(str(p["tecnologia"]), set()).add(FUENTE_PLIEGO)
-    return {tec: sorted(f) for tec, f in sorted(out.items())}
 
 
 def resumir(filas: list[dict[str, Any]], *, min_pliego: float) -> dict[str, Any]:
@@ -164,7 +147,7 @@ def _evidencia(fila: dict[str, Any], tec: str, *, min_pliego: float) -> dict[str
         }
         for p in fila.get("pliego") or []
         if str(p["tecnologia"]) == tec
-        and p.get("method") in _METODOS_PLIEGO
+        and p.get("method") in METODOS_PLIEGO
         and float(p.get("score") or 0.0) >= min_pliego
     ]
     if pliego:

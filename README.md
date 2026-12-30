@@ -363,8 +363,9 @@ typecheck y pre-commit; tests contra Postgres; fuzzing del contrato con
 Schemathesis; migraciones online; auditoría de dependencias y bandit; build de
 Docker + Trivy; drift de codegen; compatibilidad del contrato API; y el frontend
 (typecheck, lint, tests, build y E2E de Playwright contra un backend real).
-Un PR se salta los tests web, el fuzzing o la imagen si su diff no puede romperlos, y
-`master` no repite lo que ese PR ya probó (`scripts/alcance_ci.py`).
+Un PR se salta los tests web o la imagen si su diff no puede romperlos, y el fuzzing si
+no toca la API, `shared/`, las migraciones o las dependencias. `master` corre lo que el PR
+se saltó y no repite lo que ya probó (`scripts/alcance_ci.py`).
 `security.yml` no corre en cada PR: lo hace cada lunes (05:00 UTC) y a demanda, y
 pasa Semgrep sobre el repo entero, `pip-audit` y Trivy, con subida de SARIF y un
 aviso por email si falla. `secretos.yml` mide a diario la edad de los secretos y

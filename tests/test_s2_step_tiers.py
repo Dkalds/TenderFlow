@@ -26,6 +26,8 @@ PASOS_ADVISORY = {
     "empresas_dudosas_resolve",
     "llm_consenso",
     "tecnologias_auto",
+    # Quita etiquetas que sobran: las que no mire hoy las mira mañana.
+    "sap_sin_mencion",
     "organos_resolve",
     "duplicados_revision",
     "organos_revision",

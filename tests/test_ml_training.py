@@ -247,11 +247,13 @@ class TestPrecomputeMlProba:
 class TestPrecomputeMlTecnologias:
     @pytest.fixture(autouse=True)
     def _sin_respuesta_del_llm(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """El veto del LLM se prueba con su BD en ``test_tech_signal_db.py``."""
+        """El veto del LLM se prueba con su BD en ``test_tech_signal_db.py``, y el de SAP
+        en ``test_etiquetas_tecnologia_solas_db.py``."""
         monkeypatch.setattr(
             "db.repositories.tecnologia_pliego.TecnologiaPliegoRepository.respuestas_llm_vigentes",
             lambda _self, _ids: {},
         )
+        monkeypatch.setattr("services.sap_sin_mencion.sin_mencion", lambda _ids: [])
 
     @staticmethod
     def _precomputar(

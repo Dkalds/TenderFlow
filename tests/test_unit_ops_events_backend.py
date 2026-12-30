@@ -113,11 +113,11 @@ def test_la_conexion_propia_lleva_la_ca_de_la_conexion_del_pool(monkeypatch):
 # ── El paso tech_signal_merge deja su contador ──────────────────────────────
 
 
-@pytest.mark.parametrize("vetadas", [None, RuntimeError("statement timeout")])
-def test_tech_signal_merge_deja_las_reparaciones_en_ops_events(monkeypatch, vetadas):
+@pytest.mark.parametrize("falla", [None, "vetadas", "sin_senal"])
+def test_tech_signal_merge_deja_las_reparaciones_en_ops_events(monkeypatch, falla):
     """El paso se retira con «cero reparaciones en siete días, medido en
-    ``ops_events``». Deshacer las vetadas corre antes: su fallo no puede dejar la
-    pasada sin merge ni sin evento."""
+    ``ops_events``». Deshacer etiquetas corre antes: un fallo suyo no puede dejar la
+    pasada sin la otra mitad, sin merge ni sin un evento que lo diga."""
     merge = MagicMock(
         return_value={
             "licitaciones_merged": 3,
@@ -128,10 +128,12 @@ def test_tech_signal_merge_deja_las_reparaciones_en_ops_events(monkeypatch, veta
         }
     )
     record = MagicMock()
-    monkeypatch.setattr(
-        "services.tech_signal.deshacer_etiquetas_vetadas",
-        MagicMock(return_value=0, side_effect=vetadas),
-    )
+    for que in ("vetadas", "sin_senal"):
+        error = RuntimeError("statement timeout") if que == falla else None
+        monkeypatch.setattr(
+            f"services.tech_signal.deshacer_etiquetas_{que}",
+            MagicMock(return_value=3, side_effect=error),
+        )
     monkeypatch.setattr("services.tech_signal.merge_doc_signals", merge)
     monkeypatch.setattr(pipeline_pasos_impl, "record_event", record)
 
@@ -145,3 +147,5 @@ def test_tech_signal_merge_deja_las_reparaciones_en_ops_events(monkeypatch, veta
     detalle = json.loads(record.call_args.kwargs["detail"])
     assert detalle["licitaciones_candidatas"] == 3
     assert "elapsed_ms" in detalle
+    assert detalle["deshechas"] == {q: 3 for q in ("vetadas", "sin_senal") if q != falla}
+    assert detalle["fallos"] == ({falla: "RuntimeError: statement timeout"} if falla else {})

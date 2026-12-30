@@ -174,31 +174,43 @@ def _run_tech_signal_merge() -> None:
     import json
     import time as _time
 
-    from services.tech_signal import deshacer_etiquetas_vetadas, merge_doc_signals
+    from services import tech_signal
 
     t0 = _time.monotonic()
-    # Antes del merge: las etiquetas que el LLM descartó después de puestas se
-    # rehacen aquí, y no cuentan como reparación. No es
-    # fail-open como el merge: un fallo suyo no puede dejar sin merge ni sin el
-    # evento de reparaciones a toda la pasada.
-    try:
-        vetadas = deshacer_etiquetas_vetadas()
-    except Exception:
-        log.warning("pipeline_tech_signal_vetadas_failed", exc_info=True)
-        vetadas = 0
-    result = merge_doc_signals()
-    elapsed_ms = int((_time.monotonic() - t0) * 1000)
-    log.info(
-        "pipeline_tech_signal_merge_completed",
-        elapsed_ms=elapsed_ms,
-        vetadas_deshechas=vetadas,
+    # Antes del merge: las etiquetas que ya no se sostienen se rehacen aquí, y no
+    # cuentan como reparación. No son fail-open como el merge: un fallo de una no puede
+    # dejar a la pasada sin la otra, sin merge ni sin el evento, que dice qué falló.
+    deshechas: dict[str, int] = {}
+    fallos: dict[str, str] = {}
+    for que, deshacer in (
+        ("vetadas", tech_signal.deshacer_etiquetas_vetadas),
+        ("sin_senal", tech_signal.deshacer_etiquetas_sin_senal),
+    ):
+        try:
+            deshechas[que] = deshacer()
+        except Exception as exc:
+            log.warning("pipeline_tech_signal_deshacer_failed", que=que, exc_info=True)
+            fallos[que] = f"{type(exc).__name__}: {exc}"[:300]
+    result = tech_signal.merge_doc_signals()
+    detalle = {
         **result,
-    )
+        "elapsed_ms": int((_time.monotonic() - t0) * 1000),
+        "deshechas": deshechas,
+        "fallos": fallos,
+    }
+    log.info("pipeline_tech_signal_merge_completed", **detalle)
     record_event(
         EVENTO_TECH_SIGNAL_MERGE,
         value=float(result.get("licitaciones_reparadas", 0)),
-        detail=json.dumps({**result, "elapsed_ms": elapsed_ms}, sort_keys=True),
+        detail=json.dumps(detalle, sort_keys=True),
     )
+
+
+def _run_sap_sin_mencion() -> str:
+    """Quita SAP donde no lo nombran ni el anuncio ni el pliego (una vez al día)."""
+    from services.sap_sin_mencion import quitar
+
+    return _run_periodic("sap_sin_mencion", _SEGUNDOS_DIA, quitar)
 
 
 def _run_llm_tech_labeling() -> str:
@@ -289,7 +301,7 @@ def _run_llm_consenso() -> str:
 
 
 def _run_tecnologias_auto() -> str:
-    """Añade y retira términos automáticos del diccionario (una vez por semana).
+    """Añade, retira, apaga y enciende términos del diccionario (una vez por semana).
 
     Semanal porque cada cambio cambia el ``filter_version`` de lo que se ingiere.
     Reglas en ``services.tecnologias_auto``.
