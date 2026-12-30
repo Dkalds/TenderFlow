@@ -336,17 +336,46 @@ def test_un_apply_no_migra_sin_pasar_el_ensayo() -> None:
     assert MIGRATE["jobs"]["migrate"]["needs"] == "ensayo"
     # Lo único que lo salta: no ser un apply, o el interruptor puesto a mano.
     assert MIGRATE["jobs"]["migrate"]["if"].endswith(
+        "&& needs.ensayo.outputs.superada != 'true' "
         "&& (inputs.mode != 'apply' || vars.ENSAYO_MIGRACIONES == 'off' "
         "|| needs.ensayo.result == 'success')"
     )
 
 
-def test_el_ensayo_lee_produccion_solo_desde_master_y_migra_sin_secretos() -> None:
+def test_una_entrega_superada_ni_se_ensaya_ni_se_migra() -> None:
+    pasos = MIGRATE["jobs"]["ensayo"]["steps"]
+    hueco = [p.get("id") for p in pasos].index("hueco")
+    # Con lo mismo que mira `migrate`: el plano de datos y la punta de master.
+    en_migrate = _paso(MIGRATE, "migrate", "Apply — sin pasadas del plano de datos en curso")
+    assert (pasos[hueco]["run"], pasos[hueco]["env"]) == (en_migrate["run"], en_migrate["env"])
+    for paso in pasos[hueco + 1 :]:
+        assert paso["if"] in (
+            "steps.hueco.outputs.superada != 'true'",
+            "steps.copia.outputs.pendientes != ''",
+        ), paso["name"]
+    # `entrega.yml` lo tiene que saber: si no, desplegaría sin migrar.
+    assert MIGRATE["jobs"]["ensayo"]["outputs"]["superada"] == "${{ steps.hueco.outputs.superada }}"
+    assert MIGRATE[True]["workflow_call"]["outputs"]["superada"]["value"] == (
+        "${{ jobs.ensayo.outputs.superada || jobs.migrate.outputs.superada }}"
+    )
+
+
+@pytest.mark.parametrize("job", ["ensayo", "migrate"])
+def test_un_apply_solo_sale_de_master(job: str) -> None:
+    paso = MIGRATE["jobs"][job]["steps"][0]  # antes de leer código o producción
+    assert paso.get("if", "inputs.mode == 'apply'") == "inputs.mode == 'apply'"
+    for ref, codigo in (("refs/heads/master", 0), ("refs/heads/otra", 1)):
+        r = subprocess.run(["bash", "-c", paso["run"]], env={"REF": ref}, capture_output=True)
+        assert r.returncode == codigo
+
+
+def test_el_ensayo_lee_produccion_sin_dar_secretos_a_lo_que_migra() -> None:
     ensayo = MIGRATE["jobs"]["ensayo"]
-    assert ensayo["permissions"] == {"contents": "read"}
-    assert "refs/heads/master" in ensayo["steps"][0]["run"]
+    assert ensayo["permissions"] == {"contents": "read", "actions": "read"}
     con_secretos = [p["name"] for p in ensayo["steps"] if "secrets." in str(p)]
-    assert con_secretos == ["Comprobar producción y copiar las tablas de mercado"]
+    assert con_secretos == ["Comprobar producción y copiar el esquema"]
+    assert _paso(MIGRATE, "ensayo", "Checkout")["with"]["persist-credentials"] is False
+    assert "github.token" not in str(ensayo["steps"][-1])
     # Lo que un COPY fallido escribiría en un log público.
     servicio = ensayo["services"]["postgres"]["env"]
     assert "log_min_messages=fatal" in servicio["POSTGRES_INITDB_ARGS"]
@@ -381,14 +410,34 @@ def test_renovate_espera_a_todos_los_checks() -> None:
     assert "automerge" not in RENOVATE["vulnerabilityAlerts"]
 
 
+def test_toda_fusion_sola_dice_de_que_tipo_y_las_mayores_solo_de_python_y_la_web() -> None:
+    """Sin ``matchUpdateTypes``, una regla para parches se llevaría también las mayores."""
+    solas = [r for r in RENOVATE["packageRules"] if r.get("automerge")]
+    assert solas
+    for regla in solas:
+        assert regla.get("matchUpdateTypes"), regla
+        if "major" in regla["matchUpdateTypes"]:
+            assert set(regla.get("matchManagers", ["*"])) <= {"pip-compile", "npm"}, regla
+
+
 def _renovate(
-    paquete: str, tipo: str, gestor: str = "pip-compile", version: str = "1.2.3"
+    paquete: str,
+    tipo: str,
+    gestor: str = "pip-compile",
+    version: str = "1.2.3",
+    *,
+    de_seguridad: bool = False,
 ) -> tuple[bool, str, str | None]:
     """``(se fusiona solo, antigüedad, grupo)``: la última regla que casa gana."""
     efectiva = {k: RENOVATE[k] for k in ("automerge", "minimumReleaseAge")}
     for regla in RENOVATE["packageRules"]:
         patron = regla.get("matchCurrentVersion", "//").strip("/")
         nombres = regla.get("matchPackageNames") or regla.get("matchDepNames") or ["*"]
+        # La única expresión que se usa; otra necesitaría evaluarse aquí.
+        solo_seguridad = regla.get("matchJsonata") == ["isVulnerabilityAlert = true"]
+        assert solo_seguridad or "matchJsonata" not in regla
+        if solo_seguridad and not de_seguridad:
+            continue
         if (
             gestor in regla.get("matchManagers", [gestor])
             and tipo in regla.get("matchUpdateTypes", [tipo])
@@ -423,6 +472,9 @@ def test_renovate_exige_puntuar_igual_a_lo_que_carga_modelos() -> None:
 def test_renovate_espera_30_dias_a_credenciales_y_bd(paquete: str) -> None:
     assert _renovate(paquete, "patch") == (True, "30 days", "python credenciales y BD")
     assert _renovate(paquete, "major") == (True, "30 days", None)
+    # Un parche de seguridad no espera la antigüedad: su mayor no puede entrar sola.
+    assert _renovate(paquete, "major", de_seguridad=True)[0] is False
+    assert _renovate(paquete, "patch", de_seguridad=True)[0] is True
 
 
 def test_el_e2e_de_acceso_corre_en_todos_los_pr() -> None:

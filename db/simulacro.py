@@ -9,7 +9,7 @@ el simulacro compara las dos respuestas. Del origen solo se lee.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from time import monotonic
@@ -151,6 +151,9 @@ _VALOR_SINTETICO = {
 }
 #: Fechas que el esquema guarda como texto ISO 8601.
 _FECHA_EN_TEXTO = re.compile(r"(?:^|_)(?:at|en|on|fecha|desde|hasta|date|until)(?:_|$)")
+#: Texto que el código lee con ``json.loads``. No se sabe si espera una lista o un
+#: objeto: donde puede faltar, falta.
+_JSON_EN_TEXTO = re.compile(r"_json$|^(?:matched_terms|tecnologias_secundarias)$")
 
 
 @dataclass(frozen=True)
@@ -170,6 +173,8 @@ class _Columna:
             return f"(SELECT {columna} FROM {tabla} ORDER BY ctid OFFSET {n} % {hay} LIMIT 1)"
         if self.admitido:
             return self.admitido
+        if self.tipo == "text" and _JSON_EN_TEXTO.search(self.nombre):
+            return "'{}'" if self.obligatoria else "NULL"
         if self.tipo == "text" and _FECHA_EN_TEXTO.search(self.nombre):
             return "now()::text"
         if self.tipo.startswith("_"):
@@ -242,6 +247,22 @@ def _insertar_sinteticas(
         except psycopg.Error:
             continue  # la que no cabe en sus restricciones; si no cabe ninguna, se dice
     return entro
+
+
+def triplicar(c: _Conexion, tabla: str, distintas: Collection[str]) -> None:
+    """Dos copias más de cada fila, con otro valor en las columnas de texto ``distintas``."""
+    columnas = _columna(
+        c,
+        f"SELECT attname FROM pg_attribute WHERE attrelid = '{_ident(tabla)}'::regclass AND attnum > 0 "
+        "AND NOT attisdropped AND attgenerated = '' AND attidentity = '' ORDER BY attnum",
+    )
+    valores = (
+        f"{_ident(col)} || '-copia-' || n" if col in distintas else _ident(col) for col in columnas
+    )
+    c.execute(
+        f"INSERT INTO {_ident(tabla)} ({', '.join(map(_ident, columnas))}) "
+        f"SELECT {', '.join(valores)} FROM {_ident(tabla)}, generate_series(1, 2) n"
+    )
 
 
 def vistas_con_filas(c: _Conexion) -> frozenset[str]:

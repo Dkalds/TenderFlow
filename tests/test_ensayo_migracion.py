@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import json
+import re
+from collections.abc import Collection, Mapping
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -57,6 +60,66 @@ def test_un_error_de_la_comprobacion_no_publica_su_mensaje(tmp_path: Path) -> No
     assert "alguien" not in fallo
 
 
+#: Lo que puede identificar a alguien, por cómo se llaman las columnas del esquema.
+_DE_PERSONAS = re.compile(
+    r"nif|nombre|licitador|adjudicatari|empresa|mail|telefono|contacto|persona|usuari|user"
+    r"|actor|autor|json|texto|cita$|(?:_by|_por)$"
+)
+
+
+def _columnas_de_personas(conn: Any, tablas: Collection[str]) -> set[str]:
+    filas = conn.execute(
+        "SELECT table_name, column_name FROM information_schema.columns "
+        "WHERE table_schema = current_schema() AND table_name = ANY (%s)",
+        (sorted(tablas),),
+    ).fetchall()
+    return {f"{t}.{col}" for t, col in filas if _DE_PERSONAS.search(col)}
+
+
+def test_ninguna_tabla_con_datos_de_personas_entra_en_la_copia(tmp_db) -> None:
+    with connect() as adaptador:
+        conn = adaptador._conn
+        estructura = sql.leer_estructura(conn)
+        copiadas = ensayo.tablas_con_datos(estructura, aditivas=False)
+        # Nombres de órganos de contratación, que no son personas. Si aparece otra
+        # columna aquí, su tabla sale de `_CON_DATOS`.
+        assert _columnas_de_personas(conn, copiadas) == {
+            "organo_adscripcion.nombre",
+            "organos.nombre_canonico",
+            "organos.nombre_normalizado",
+        }
+        assert copiadas == ensayo._CON_DATOS  # existen, y ninguna depende de una que falta
+        # El filtro ve las que motivaron la regla.
+        fuera = {"adjudicaciones", "empresas", "empresa_aliases", "acta_puntuaciones"}
+        vistas = {c.split(".")[0] for c in _columnas_de_personas(conn, fuera)}
+        assert vistas == fuera
+        assert not copiadas & fuera
+        # El simulacro mensual sigue copiando los adjudicatarios.
+        assert fuera <= simulacro.tablas_con_datos(estructura)
+
+
+def test_si_todo_es_aditivo_no_se_descarga_ninguna_fila() -> None:
+    estructura = sql.Estructura(("licitaciones", "organos"), (), (), ())
+    assert ensayo.tablas_con_datos(estructura, aditivas=True) == {"alembic_version"}
+    assert "licitaciones" in ensayo.tablas_con_datos(estructura, aditivas=False)
+
+
+def test_sin_saber_que_sirve_la_api_no_hay_ensayo(monkeypatch: pytest.MonkeyPatch) -> None:
+    respuestas: list[str | None] = [None, None, "abc"]
+    monkeypatch.setattr(ensayo, "commit_servido", lambda _: respuestas.pop(0))
+    pausas: list[float] = []
+    # Dormida al principio: se reintenta.
+    assert ensayo.esperar_commit_servido("https://api", pausas.append) == "abc"
+    assert len(pausas) == 2
+
+    monkeypatch.setattr(ensayo, "commit_servido", lambda _: None)
+    with pytest.raises(FalloDeFase, match="qué commit sirve"):
+        ensayo.esperar_commit_servido("https://api", pausas.append)
+    assert sum(pausas[2:]) >= 120
+    with pytest.raises(FalloDeFase, match="SMOKE_BASE_URL"):
+        ensayo.esperar_commit_servido("")
+
+
 def _sin_bd(monkeypatch: pytest.MonkeyPatch, filas: list[dict[str, int]]) -> None:
     monkeypatch.setattr(ensayo, "preparar_codigo", lambda *_: (Path("/servido"), "py"))
     monkeypatch.setattr(ensayo, "sembrar", lambda *_: "clave")
@@ -102,8 +165,48 @@ def test_dice_si_el_fallo_es_de_la_migracion_o_venia_de_antes(
 def test_una_migracion_que_pierde_filas_no_pasa(monkeypatch: pytest.MonkeyPatch) -> None:
     # `vieja` ya no está: borrarla es asunto de la clasificación, no del recuento.
     _sin_bd(monkeypatch, [{"t": 4, "vieja": 2}, {"t": 3}])
+    monkeypatch.setattr(simulacro, "servir_y_probar", lambda *_: None)
     with pytest.raises(FalloDeFase, match=r"pierden filas al migrar: t$"):
-        ensayo.ensayar(_DESTINO, ["v2_b"], None)
+        ensayo.ensayar(_DESTINO, ["v2_b"], "abc")
+
+
+def test_lo_que_el_codigo_lee_como_json_no_se_rellena_con_texto(tmp_db) -> None:
+    """Una fila así tiraría el smoke previo por algo ajeno a la migración."""
+    with connect() as adaptador:
+        conn = adaptador._conn
+        tablas = set(sql.leer_estructura(conn).tablas) - {"alembic_version"}
+        sql.rellenar_con_sinteticos(conn, sorted(tablas))
+        columnas = conn.execute(
+            "SELECT table_name, column_name FROM information_schema.columns "
+            "WHERE table_schema = current_schema() AND data_type = 'text' "
+            "AND column_name ~ '_json$|^matched_terms$' "
+            "AND table_name = ANY (%s)",
+            (sorted(tablas),),
+        ).fetchall()
+        valores = [
+            v
+            for t, c in columnas
+            for (v,) in conn.execute(f'SELECT "{c}" FROM "{t}"').fetchall()  # noqa: S608 - nombres del catálogo
+        ]
+    assert valores
+    for valor in valores:
+        assert valor is None or json.loads(valor) == {}
+
+
+@pytest.mark.schema_propio  # crea tablas propias
+def test_las_copias_no_repiten_lo_que_las_distingue(tmp_db) -> None:
+    with connect() as adaptador:
+        conn = adaptador._conn
+        conn.execute(
+            "CREATE TABLE en_lic (id text PRIMARY KEY, titulo text, cpv text, "
+            "largo integer GENERATED ALWAYS AS (length(titulo)) STORED)"
+        )
+        conn.execute("INSERT INTO en_lic VALUES ('a', 'uno', '72')")
+        sql.triplicar(conn, "en_lic", ("id", "titulo"))
+        fila = conn.execute(
+            "SELECT count(*), count(DISTINCT titulo), count(DISTINCT cpv) FROM en_lic"
+        ).fetchone()
+        assert fila == (3, 3, 1)
 
 
 @pytest.mark.schema_propio  # crea tablas propias

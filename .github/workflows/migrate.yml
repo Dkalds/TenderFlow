@@ -67,7 +67,7 @@ on:
     outputs:
       superada:
         description: "«true» si se retiró sin migrar: llegó un commit más nuevo o alguien desplegó a mano"
-        value: ${{ jobs.migrate.outputs.superada }}
+        value: ${{ jobs.ensayo.outputs.superada || jobs.migrate.outputs.superada }}
       migrada:
         description: "«true» si `alembic upgrade` terminó, aunque después fallase otro paso"
         value: ${{ jobs.migrate.outputs.migrada }}
@@ -172,10 +172,11 @@ jobs:
 
   # ── Ensayo (ADR-047) ────────────────────────────────────────────────────────
   # Antes de cada `apply`, venga de `entrega.yml` o de una persona: cuenta en
-  # producción las filas que incumplen una restricción nueva, copia las tablas de
-  # mercado a un Postgres de este runner, aplica allí las migraciones pendientes y
-  # comprueba que el código que sirve hoy funciona con el esquema nuevo. Los
-  # usuarios son inventados: de personas y clientes solo viaja la definición.
+  # producción las filas que incumplen una restricción nueva, copia el esquema a un
+  # Postgres de este runner, aplica allí las migraciones pendientes y comprueba que
+  # el código que sirve hoy funciona con el esquema nuevo. Si alguna no es aditiva
+  # copia además las licitaciones. Las tablas con NIF o nombres de personas van
+  # siempre con filas inventadas.
   #
   # Si el ensayo falla por algo ajeno a la migración y hay prisa, la variable de
   # repo `ENSAYO_MIGRACIONES=off` lo salta.
@@ -183,9 +184,14 @@ jobs:
     name: Ensayar en una copia
     if: github.event_name != 'push' && inputs.mode == 'apply' && vars.ENSAYO_MIGRACIONES != 'off'
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    # Desde `entrega.yml` se suma la espera del hueco, como en `migrate`.
+    timeout-minutes: ${{ inputs.esperar_min && 330 || 150 }}
+    outputs:
+      superada: ${{ steps.hueco.outputs.superada }}
+    # `actions: read`: mira si hay pasadas del plano de datos en curso.
     permissions:
       contents: read
+      actions: read
     services:
       postgres:
         image: pgvector/pgvector:0.8.2-pg17
@@ -220,13 +226,28 @@ jobs:
           ref: ${{ inputs.commit || github.sha }}
           # Con historia: el ensayo saca de ella el código que sirve hoy.
           fetch-depth: 0
-          filter: blob:none
+          # Más abajo corren las migraciones y el código de otro commit, sin token.
+          persist-credentials: false
 
       - name: Preparar Python
         uses: ./.github/actions/preparar-python
 
+      # Primero el hueco: ensayar y esperar después una pasada de horas gastaría el
+      # ensayo de una entrega que `master` deja atrás. `migrate` vuelve a mirarlo.
+      - name: Esperar al plano de datos antes de ensayar
+        id: hueco
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ESPERAR_MIN: ${{ inputs.esperar_min }}
+          COMMIT_ENTREGA: ${{ inputs.commit }}
+          PLANIFICADA: ${{ inputs.planificada }}
+        run: >-
+          python scripts/esperar_plano_de_datos.py --minutos "${ESPERAR_MIN:-0}"
+          --commit "$COMMIT_ENTREGA" --desde "$PLANIFICADA" >> "$GITHUB_OUTPUT"
+
       # El mismo paso que el simulacro de `mantenimiento-mensual.yml`.
       - name: Cliente de Postgres 17
+        if: steps.hueco.outputs.superada != 'true'
         run: |
           set -euo pipefail
           if [ ! -x /usr/lib/postgresql/17/bin/pg_dump ]; then
@@ -237,8 +258,9 @@ jobs:
           fi
           echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
 
-      - name: Comprobar producción y copiar las tablas de mercado
+      - name: Comprobar producción y copiar el esquema
         id: copia
+        if: steps.hueco.outputs.superada != 'true'
         env:
           ENV: prod
           APP_PROFILE: scraper
@@ -246,6 +268,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_ADMIN_URL || secrets.DATABASE_URL }}
           DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
           SIMULACRO_DATABASE_URL: postgresql://simulacro:simulacro@localhost:5432/simulacro # pragma: allowlist secret
+          SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL }}
           TARGET: ${{ inputs.target }}
         run: python scripts/ensayo_migracion.py copiar --hasta "$TARGET" >> "$GITHUB_OUTPUT"
 
@@ -255,18 +278,19 @@ jobs:
         env:
           ENV: dev
           SIMULACRO_DATABASE_URL: postgresql://simulacro:simulacro@localhost:5432/simulacro # pragma: allowlist secret
-          SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL }}
+          SERVIDO: ${{ steps.copia.outputs.servido }}
           PENDIENTES: ${{ steps.copia.outputs.pendientes }}
         run: |
           set -euo pipefail
           read -r -a pendientes <<< "$PENDIENTES"
-          python scripts/ensayo_migracion.py ensayar "${pendientes[@]}"
+          python scripts/ensayo_migracion.py ensayar --servido "$SERVIDO" "${pendientes[@]}"
 
   migrate:
     needs: ensayo
     # `!cancelled()`: `plan` y `grants-mcp` corren con el ensayo saltado.
     if: >-
       github.event_name != 'push' && !cancelled()
+      && needs.ensayo.outputs.superada != 'true'
       && (inputs.mode != 'apply' || vars.ENSAYO_MIGRACIONES == 'off'
       || needs.ensayo.result == 'success')
     runs-on: ubuntu-latest
@@ -303,6 +327,17 @@ jobs:
       LOG_FORMAT: json
 
     steps:
+      # También aquí: con `ENSAYO_MIGRACIONES=off` no lo mira nadie más.
+      - name: Solo desde master
+        if: inputs.mode == 'apply'
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/master" ]; then
+            echo "::error::Un apply se lanza desde master, no desde $REF."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
