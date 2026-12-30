@@ -386,7 +386,7 @@ describe("RadarPage", () => {
     // `GET /analytics/scoring?limit=24`, el top-24 del corpus abierto.
     renderRadar();
 
-    expect(screen.getByText(/hasta 24 abiertas, las mejor puntuadas/)).toBeInTheDocument();
+    expect(screen.getByText(/Hasta 24 abiertas, las mejor puntuadas/)).toBeInTheDocument();
     // Y dónde están las demás, con el mismo ámbito.
     expect(screen.getByRole("link", { name: "Todas en Licitaciones" })).toHaveAttribute("href", "/detalle?ambito");
   });
@@ -448,8 +448,12 @@ describe("RadarPage", () => {
     expect(screen.queryByText("Mantenimiento SAP")).not.toBeInTheDocument();
     expect(screen.getByText("Bandeja al día")).toBeInTheDocument();
 
-    // Restaurar todas pide confirmación con el recuento, y la escritura espera
-    // a que se cierre el aviso con «Deshacer».
+    // Restaurar todas vive en su bandeja: fuera de ella no se ofrece.
+    expect(screen.queryByRole("button", { name: /Restaurar 1 descartada/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Descartadas\s*1$/ }));
+
+    // Pide confirmación con el recuento, y la escritura espera a que se cierre
+    // el aviso con «Deshacer».
     fireEvent.click(screen.getByRole("button", { name: /Restaurar 1 descartada/ }));
     const dialogo = screen.getByRole("dialog", { name: "Restaurar la descartada" });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Restaurar" }));
@@ -458,12 +462,15 @@ describe("RadarPage", () => {
     const opciones = toastCall.mock.calls.at(-1)?.[1] as { onAutoClose: () => void };
     act(() => opciones.onAutoClose());
     expect(restoreMutate).toHaveBeenCalledWith("LIC-1");
+    fireEvent.click(screen.getByRole("button", { name: /^Bandeja/ }));
     expect(screen.getAllByText("Mantenimiento SAP").length).toBeGreaterThan(0);
   });
 
   it("exige motivo para el equipo y el aviso solo se activa si se elige una condición", () => {
+    // En móvil no hay inspector: la opción va plegada en el desglose de la fila.
     decisiones = { ids: [], puede_decidir_equipo: true, historial: [] };
     renderRadar();
+    fireEvent.click(screen.getByRole("button", { name: /Ver de qué está hecha la puntuación/ }));
     fireEvent.click(screen.getByText("Descartar con motivo"));
     fireEvent.click(screen.getByRole("checkbox", { name: "Descartar para todo el equipo" }));
     const guardar = screen.getByRole("button", { name: "Descartar para el equipo" });
@@ -500,7 +507,11 @@ describe("RadarPage", () => {
       ],
     };
     renderRadar();
-    fireEvent.click(screen.getByText("Historial de descartes"));
+    // Desde cualquier bandeja se ve que hay algo que mirar; el historial, en la suya.
+    expect(screen.queryByText("Historial de descartes")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Descartadas.*con cambios por revisar/ }));
+    // Con un cambio pendiente llega desplegado.
+    expect(screen.getByText("Historial de descartes").closest("details")).toHaveAttribute("open");
     expect(screen.getByRole("link", { name: "Soporte del padrón municipal" })).toHaveAttribute(
       "href",
       "/detalle?lic=LIC-1",
@@ -575,6 +586,43 @@ describe("RadarPage", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/sin predicción de baja/);
   });
 
+  it("la fila dice la acción solo cuando es propia de esa señal", () => {
+    radarState.data = {
+      items: [
+        tender({ id_externo: "LIC-1", titulo: "Con aviso", fecha_limite: diaISOEnDias(40), risk_flags: ["x"] }),
+        tender({ id_externo: "LIC-2", titulo: "Cierra pronto", fecha_limite: diaISOEnDias(4) }),
+      ],
+      signals: SIGNALS_SANAS,
+    };
+
+    renderRadar();
+
+    expect(screen.queryByText("Revisar los avisos")).not.toBeInTheDocument();
+    expect(screen.getByText("Revisar disponibilidad")).toBeInTheDocument();
+  });
+
+  it("junta todo lo que matiza la puntuación en una sola banda, con el detalle a un clic", () => {
+    radarState.data = {
+      items: [tender({})],
+      signals: { ...SIGNALS_SANAS, competencia: "error", margen: "error", afinidad_origen: "ninguno" },
+    };
+
+    renderRadar();
+
+    const banda = screen.getByRole("status");
+    expect(banda).toHaveTextContent(
+      /Score incompleto: no mide tu encaje · sin histórico de competencia · sin predicción de baja\./,
+    );
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    expect(within(banda).getByRole("link", { name: "Completar mi perfil" })).toHaveAttribute("href", "/mi-perfil");
+    expect(screen.getByText(/no mide si el trabajo encaja/)).not.toBeVisible();
+
+    fireEvent.click(within(banda).getByRole("button", { name: "Ver detalle" }));
+
+    expect(screen.getByText(/no mide si el trabajo encaja/)).toBeVisible();
+    expect(within(banda).getByRole("button", { name: "Ocultar detalle" })).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("no avisa de nada cuando todas las señales están sanas", () => {
     renderRadar();
 
@@ -644,16 +692,16 @@ describe("RadarPage", () => {
     };
 
     renderRadar();
+    fireEvent.click(screen.getByRole("button", { name: "Acierto del Radar" }));
 
     expect(screen.getByText(/Precisión de la banda Caliente en tu organización/)).toBeInTheDocument();
     expect(screen.getByText("8/12")).toBeInTheDocument();
   });
 
-  it("sin métrica de calidad no aparece la franja", () => {
+  it("sin métrica de calidad no se ofrece el acierto", () => {
     renderRadar();
 
-    expect(screen.queryByText(/Precisión de la banda/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Ver todas las bandas/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Acierto del Radar" })).not.toBeInTheDocument();
   });
 
   it("ofrece la bandeja «Próximas» y no le inventa un contador mientras carga", () => {

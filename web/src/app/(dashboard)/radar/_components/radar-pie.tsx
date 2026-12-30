@@ -3,6 +3,8 @@
 import { EnlaceIr } from "@/components/console/panel";
 import { Kbd } from "@/components/ui/kbd";
 import { useWithFilters } from "@/lib/filters";
+import { cn } from "@/lib/utils";
+import { RadarCalidad } from "./radar-calidad";
 
 const SHORTCUTS = [
   { key: "J K", label: "navegar" },
@@ -16,19 +18,20 @@ export function RadarPie({ statusLine, ranking = true }: { statusLine: string; r
   const withFilters = useWithFilters();
   return (
     <div className="border-divider bg-card text-tf-micro text-muted-foreground flex h-[34px] min-w-0 flex-none items-center gap-3 border-t px-3 md:px-3.5">
-      <span className="tf-tnum truncate">{statusLine}</span>
+      <span className={cn("tf-tnum", ranking ? "flex-none" : "truncate")}>{statusLine}</span>
       {/* Qué lista es: el top del ranking (`limit=24`), no todas las abiertas.
           «Hasta»: el ámbito puede dejar menos, y decir «las 24» sobre 4 filas
           era falso. En Próximas no aplica: es otra bandeja, sin score. */}
       {ranking && (
         <>
-          <span className="hidden min-w-0 truncate lg:inline">· hasta 24 abiertas, las mejor puntuadas</span>
+          <span className="hidden min-w-0 truncate lg:inline">Hasta 24 abiertas, las mejor puntuadas</span>
           <EnlaceIr
             href={withFilters("/detalle")}
             className="text-tf-micro hidden flex-none whitespace-nowrap lg:inline-flex"
           >
             Todas en Licitaciones
           </EnlaceIr>
+          <RadarCalidad />
         </>
       )}
       <div className="flex-1" />

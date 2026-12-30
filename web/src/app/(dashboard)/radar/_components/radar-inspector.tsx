@@ -1,6 +1,7 @@
 "use client";
 
 import type { AccionAplazar, RadarTender } from "@/hooks/use-radar";
+import type { Descarte } from "./radar-descarte-motivo";
 import { InspectorAcciones } from "./radar-inspector-acciones";
 import { InspectorCabecera } from "./radar-inspector-cabecera";
 import { InspectorCuerpo } from "./radar-inspector-cuerpo";
@@ -28,7 +29,9 @@ export function RadarInspector({
   onOpenPursuit,
   opening,
   onClose,
+  descarte,
 }: {
+  descarte: Descarte;
   tender: RadarTender;
   /** Tras alternar «Seguir», con el estado nuevo. */
   onFollowed: (ahoraSigue: boolean) => void;
@@ -49,6 +52,7 @@ export function RadarInspector({
         onDismiss={onDismiss}
         onAplazar={onAplazar}
         onOpenPursuit={onOpenPursuit}
+        descarte={descarte}
       />
     </div>
   );

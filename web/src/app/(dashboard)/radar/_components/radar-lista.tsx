@@ -6,6 +6,7 @@ import { PanelEmpty, PanelError } from "@/components/console/panel";
 import { CABECERA_COLUMNA } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import type { RadarTender } from "@/hooks/use-radar";
+import type { Descarte } from "./radar-descarte-motivo";
 import { RadarEsqueleto } from "./radar-esqueleto";
 import { RadarFila } from "./radar-fila";
 import { RADAR_GRID } from "./radar-shared";
@@ -57,6 +58,7 @@ export function RadarLista({
   onOpenFicha,
   onExplicacion,
   afinidadOrigen,
+  descarte,
 }: {
   listRef: React.RefObject<HTMLDivElement | null>;
   rows: RadarTender[];
@@ -77,6 +79,7 @@ export function RadarLista({
   /** Origen del portfolio de afinidad (S2.4). Viaja de la respuesta a cada
    *  desglose: es de la petición, no de la fila. */
   afinidadOrigen?: string | null;
+  descarte: Descarte;
 }) {
   const showEmpty = !isLoading && !error && rows.length === 0;
 
@@ -131,6 +134,7 @@ export function RadarLista({
               onOpenFicha={onOpenFicha}
               onExplicacion={onExplicacion}
               afinidadOrigen={afinidadOrigen}
+              descarte={descarte}
             />
           );
         })

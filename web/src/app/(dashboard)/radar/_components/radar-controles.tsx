@@ -33,6 +33,7 @@ export function RadarControles({
   counts,
   sort,
   onSort,
+  hayCambios,
   dismissedCount,
   onRestoreAll,
   etiqueta,
@@ -46,6 +47,8 @@ export function RadarControles({
   counts: Record<SegmentKey, number | null>;
   sort: SortKey;
   onSort: (sort: SortKey) => void;
+  /** Una descartada cambió en lo que se pidió vigilar: se marca en su bandeja. */
+  hayCambios?: boolean;
   dismissedCount: number;
   onRestoreAll: () => void;
   /** F1.6 — filtro por etiqueta; sin etiquetas en la organización no se pinta. */
@@ -56,8 +59,22 @@ export function RadarControles({
 }) {
   const conOrden = segment !== "proximas";
   const bandejas = React.useMemo(
-    () => SEGMENTS.map((item) => ({ value: item.key, label: item.label, count: counts[item.key] ?? "—" })),
-    [counts],
+    () =>
+      SEGMENTS.map((item) => ({
+        value: item.key,
+        label:
+          hayCambios && item.key === "descartadas" ? (
+            <>
+              {item.label}
+              <span className="bg-warning ml-1 inline-block size-1.5 rounded-full align-middle" aria-hidden="true" />
+              <span className="sr-only"> con cambios por revisar</span>
+            </>
+          ) : (
+            item.label
+          ),
+        count: counts[item.key] ?? "—",
+      })),
+    [counts, hayCambios],
   );
   const ordenes = React.useMemo(() => SORTS.map((item) => ({ value: item.key, label: item.label })), []);
   const filaBandejas = React.useRef<HTMLDivElement>(null);
