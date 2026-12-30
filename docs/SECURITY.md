@@ -316,10 +316,10 @@ Límites que conviene tener presentes:
   `p/owasp-top-ten`), `pip-audit` y Trivy: lo que puede ponerse en rojo sin que cambie el
   código. Semgrep y Trivy suben su SARIF a la pestaña de seguridad.
 - **Renovate** abre las actualizaciones de versión y las de seguridad (`renovate.json`,
-  semanal). **Dependabot** solo avisa: sus *security updates* están apagadas, porque en
-  Python repetían los PR de Renovate y estropeaban los lockfiles. Eso deja un hueco:
-  Renovate no ha abierto ninguno de una dependencia **indirecta de npm**. La sube a mano
-  una sesión cuando sale el aviso o `check_npm_audit.py` pone la CI en rojo.
+  semanal). Las *security updates* de **Dependabot** siguen encendidas porque son las que abren
+  las de dependencias **indirectas de npm**, que Renovate no propone. En Python repiten
+  las suyas y estropean los lockfiles: se cierra el PR de Dependabot y se queda el de
+  Renovate, o se corre `make lock` en su rama si no hay otro.
   «Reglas del PR» no le pide a Renovate la sección `## Revisión` si el PR solo lleva
   commits suyos y ficheros de versiones. Lo que `renovate.json` deja fusionar
   solo, con todos los checks en verde

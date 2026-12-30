@@ -90,7 +90,7 @@ Dos capas ([ADR-034](adr/ADR-034-rls-por-tenant.md)):
   sobre la imagen antes de cada despliegue.
 - Fuzzing de contrato de la API sin 5xx (`scripts/fuzz_api_contract.py`),
   mutación semanal, cobertura mínima por módulo.
-- Dependencias fijadas y actualizadas por Renovate; Dependabot avisa de las vulnerables.
+- Dependencias fijadas y actualizadas por Dependabot/Renovate.
 - Cabeceras: CSP con informe de violaciones (`/api/v1/security/csp-report`),
   HSTS, `X-Frame-Options`, `Permissions-Policy`, `Referrer-Policy`.
 - SSRF: toda URL saliente pasa por `shared/ssrf.py` con allowlist por dominio

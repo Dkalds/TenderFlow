@@ -150,7 +150,7 @@ umbrales por carpeta: un test nuevo tiene que pasar en los dos.
 **CI, Vercel y Docker instalan `web/` con `npm run instalar`**: es `bun install
 --frozen-lockfile` con la versión de Bun de `web/package.json`. Lee el
 `package-lock.json` y no escribe `bun.lock`; el lockfile sigue siendo el de npm
-porque Dependabot no hace actualizaciones de seguridad para Bun (hoy apagadas). Las dependencias
+porque Dependabot no hace actualizaciones de seguridad para Bun. Las dependencias
 se añaden con `npm install`. Bun no lee `allowScripts`: qué paquetes ejecutan
 scripts al instalarse lo dice `trustedDependencies`, y las dos listas van a la par.
 En local también sirve, con dos diferencias frente a `npm ci`: no borra lo que
