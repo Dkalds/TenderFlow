@@ -4,7 +4,7 @@ title: "Entrar en la misma cuenta con Google y con Microsoft, vinculando el segu
 issue: "(sin issue: el propietario no podía entrar con Microsoft el 2026-12-30)"
 author: agent:claude-code
 date: 2026-12-30
-status: review
+status: approved
 related:
   - "[[ADR-037-correo-acreditado-y-vinculacion-por-proveedor]]"
   - "[[ADR-030-identidad-user-id-y-oidc]]"
@@ -242,3 +242,5 @@ PR propio, antes.
 2026-12-30, subagente `revisor`, sobre el primer borrador: diez hallazgos, todos
 incorporados. Cambiaron el diseño la confirmación por correo, el segundo cerrojo, lo que
 revoca desvincular, el borrado al restablecer la contraseña y el paso 0.
+
+2026-12-30, propietario: aprobado.
