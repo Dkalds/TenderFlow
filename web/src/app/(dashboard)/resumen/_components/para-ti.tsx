@@ -5,12 +5,14 @@ import { AvisoSinPerfil, faltaPerfil } from "@/components/aviso-sin-perfil";
 import { CotaScore } from "@/components/console/chip-banda";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { EnlaceIr, Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
+import { plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRadar } from "@/hooks/use-radar";
 import { useSeguimiento } from "@/hooks/use-seguimiento";
 import { useFilters } from "@/lib/filters";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import { daysLeft, EMPTY, formatCompactCurrency, formatNumber } from "@/lib/utils";
+import { cn, EMPTY, formatCompactCurrency, formatNumber } from "@/lib/utils";
 
 /** Filas que llenan el alto de «Tus oportunidades», al lado. */
 export const VISIBLES_PARA_TI = 7;
@@ -98,7 +100,7 @@ export function ParaTi({ avisarSinPerfil = true }: { avisarSinPerfil?: boolean }
         ) : (
           <ul className="flex flex-col">
             {filas.map((tender) => {
-              const dias = daysLeft(tender.fecha_limite);
+              const plazo = plazoVisual(tender.fecha_limite);
               return (
                 <li key={tender.id_externo} className="border-divider-subtle border-t">
                   <EnlaceFicha
@@ -111,7 +113,7 @@ export function ParaTi({ avisarSinPerfil = true }: { avisarSinPerfil?: boolean }
                     </span>
                     <span className="min-w-0">
                       <span className="text-tf-body block truncate font-medium">
-                        {tender.titulo ?? tender.id_externo}
+                        <TituloLicitacion titulo={tender.titulo ?? tender.id_externo} unaLinea="siempre" />
                       </span>
                       <span className="text-tf-meta text-muted-foreground block truncate">
                         {[tender.organo_contratacion, tender.ccaa].filter(Boolean).join(" · ")}
@@ -123,8 +125,13 @@ export function ParaTi({ avisarSinPerfil = true }: { avisarSinPerfil?: boolean }
                     <span className="tf-tnum text-tf-body text-right font-medium">
                       {tender.importe != null ? formatCompactCurrency(tender.importe) : EMPTY}
                     </span>
-                    <span className="tf-tnum text-tf-body text-muted-foreground hidden text-right sm:block">
-                      {dias != null && dias >= 0 ? `${dias} d` : EMPTY}
+                    <span
+                      className={cn(
+                        "tf-tnum text-tf-body hidden text-right sm:block",
+                        plazo ? tonoPlazo(plazo, "text-muted-foreground") : "text-muted-foreground",
+                      )}
+                    >
+                      {plazo && plazo.dias >= 0 ? `${plazo.dias} d` : EMPTY}
                       <span className="sr-only"> para presentar</span>
                     </span>
                   </EnlaceFicha>

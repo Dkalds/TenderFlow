@@ -26,7 +26,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { toast } from "@/lib/toast";
 import * as z from "zod/mini";
 
-import { Panel, PanelError, PanelTitle } from "@/components/console/panel";
+import { PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -36,6 +36,7 @@ import { numeroDeTexto } from "@/lib/forms/valores";
 import { formatNumber, formatPercent } from "@/lib/utils";
 
 import { type PesosGoNoGo, useGuardarPesosGoNoGo, usePesosGoNoGo } from "../_hooks/use-pesos-go-no-go";
+import { PanelAnclado } from "./panel-anclado";
 
 /** Techo del formulario: el backend no pone uno, pero 1.000 frente a 1 es una errata. */
 const PESO_MAXIMO = 100;
@@ -95,8 +96,7 @@ export function PesosGoNoGoCard({ organizationId, canManage }: { organizationId:
   const { data, isLoading, error, refetch } = usePesosGoNoGo(organizationId);
 
   return (
-    <Panel>
-      <PanelTitle title="Pesos de la matriz go/no-go" />
+    <PanelAnclado id="pesos" title="Pesos de la matriz go/no-go">
       <p className="text-tf-meta text-muted-foreground mb-3">
         Cada oportunidad se puntúa de 1 a 5 en estos criterios, y la recomendación es ir cuando la media ponderada llega
         al umbral. Con ella se marcan también las decisiones que la contradicen. Los pesos son relativos: un 2 cuenta el
@@ -119,7 +119,7 @@ export function PesosGoNoGoCard({ organizationId, canManage }: { organizationId:
           canManage={canManage}
         />
       )}
-    </Panel>
+    </PanelAnclado>
   );
 }
 

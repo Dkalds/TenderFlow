@@ -25,6 +25,7 @@ import {
   panelDePestana,
 } from "@/components/console/panel";
 import { ApiError } from "@/lib/api-client";
+import { formatCompactCurrency, formatCurrency } from "@/lib/utils";
 
 const ROTULO_DE_CODIGO = /font-mono|uppercase|tracking-/;
 
@@ -127,6 +128,37 @@ describe("StatCell", () => {
     const barra = screen.getByTestId("barra");
     expect(sigueA(cifra, barra)).toBe(true);
     expect(sigueA(barra, screen.getByText("cobertura 64%"))).toBe(true);
+  });
+
+  // Los de verdad: `Intl` separa el € con un espacio que no parte, y «mil M €» no.
+  it.each([
+    ["999.999 €", null],
+    [formatCurrency(1_586_093), "medio"],
+    [formatCompactCurrency(1_500_000_000), "medio"],
+    [formatCurrency(117_228_427), "largo"],
+    [formatCurrency(-117_228_427), "maximo"],
+    [formatCurrency(1_459_873_146), "maximo"],
+  ])("un importe largo no se corta: %s dice su largo para bajar de talla y no se parte", (value, largo) => {
+    const { container } = render(<StatCell label="Importe" value={value} />);
+    const cifra = container.querySelector('[data-slot="stat-valor"]') as HTMLElement;
+    expect(cifra).toHaveTextContent(value.replace(/\s/g, " "));
+    expect(cifra.getAttribute("data-importe")).toBe(largo);
+    expect(cifra.className).not.toMatch(/truncate/);
+    if (largo) expect(cifra).toHaveClass("whitespace-nowrap");
+  });
+
+  it("la destacada mira su propio importe y no baja a las demás de la tira", () => {
+    render(<StatCell destacado label="Importe" value="89.036.775 €" />);
+    const cifra = screen.getByText("89.036.775 €");
+    expect(cifra).toHaveClass("text-tf-title", "whitespace-nowrap");
+    expect(cifra).not.toHaveAttribute("data-importe");
+  });
+
+  it("un valor que es texto se parte en líneas en vez de cortarse", () => {
+    render(<StatCell label="Ganadas" value="12 · 1.459.873.146 €" />);
+    const valor = screen.getByText("12 · 1.459.873.146 €");
+    expect(valor.className).not.toMatch(/truncate|nowrap/);
+    expect(valor).not.toHaveAttribute("data-importe");
   });
 
   it("mientras carga oculta la cifra y su dibujo en vez de pintar un cero", () => {

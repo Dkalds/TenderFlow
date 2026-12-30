@@ -43,6 +43,9 @@ describe("pursuit presenters", () => {
     expect(tono(6)).toContain("--urgency-high");
     expect(tono(12)).toBe("text-foreground");
     expect(tono(40)).toBe("text-foreground");
+    // El neutro lo elige quien lo pinta; lo que aprieta, no.
+    expect(tonoPlazo({ banda: "medio" }, "text-muted-foreground")).toBe("text-muted-foreground");
+    expect(tonoPlazo({ banda: "alto" }, "text-muted-foreground")).toContain("--urgency-high");
   });
 
   it.each([

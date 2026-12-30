@@ -120,6 +120,8 @@ describe("DetalleFila", () => {
   it("da a la fecha límite columna propia, y pinta el score en su cota sin repetir la banda a la vista", () => {
     const celdas = pintar().en.getAllByRole("cell");
     expect(celdas[5]).toHaveTextContent(/24 d para cierre$/);
+    // Sin color más allá de la última semana: así destaca lo que aprieta.
+    expect(celdas[5].innerHTML).not.toContain("--urgency-");
     const score = celdas[COLUMNS.length - 1];
     expect(score.querySelector("[data-slot=cota-score]")).toHaveTextContent(/^72$/);
     expect(within(score).getByText("Atractiva")).toHaveClass("sr-only");

@@ -8,8 +8,8 @@ import { ScrollEdgeDelProveedor, ScrollEdgeProvider, ScrollEdgeSentinel } from "
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useActiveOrganizationId, useOrganizationMembers } from "@/hooks/use-organization";
 import { usePursuit } from "@/hooks/use-pursuits";
+import { llevarA } from "@/lib/llevar-a";
 import { cn } from "@/lib/utils";
-import { llevarA } from "../../_lib/llevar-a";
 import type { LugarPaso } from "../../_lib/salida-fase";
 import { ANCLA_CAMPOS, CamposCompletos } from "./campos-completos";
 import { ColumnaDatos, type Editable } from "./columna-datos";
@@ -118,7 +118,9 @@ export function FichaOportunidad() {
     );
   }
 
-  if (error || !pursuit) {
+  // Solo sin datos: una relectura que falla no puede tirar la ficha, con lo que
+  // haya a medio escribir en ella.
+  if (!pursuit) {
     return (
       <div className="grid h-full place-items-center p-10">
         {precarga}
@@ -145,6 +147,9 @@ export function FichaOportunidad() {
       setCamposAbiertos(true);
       // Al siguiente fotograma, con el cuerpo ya montado.
       requestAnimationFrame(() => llevarA(ANCLA_CAMPOS));
+    } else if (lugar === "entrega") {
+      setEntregaAbierta(true);
+      requestAnimationFrame(() => llevarA("ficha-entrega"));
     } else {
       llevarA(ANCLA_DE_LUGAR[lugar]);
     }
@@ -180,10 +185,7 @@ export function FichaOportunidad() {
         tab={tab}
         onTab={setTab}
         onCompletar={completar}
-        onEntrega={() => {
-          setEntregaAbierta(true);
-          requestAnimationFrame(() => llevarA("ficha-entrega"));
-        }}
+        onEntrega={() => completar("entrega")}
       />
 
       {/* Solo en `xl` es esta la caja con scroll, y solo ahí la columna de
@@ -193,6 +195,15 @@ export function FichaOportunidad() {
           y el documento medía 1356 px a 1366×768. En la raíz solo movería el
           desborde a `#main-content`. */}
       <div className="px-4 pt-5 pb-10 md:px-6 xl:relative xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+        {error ? (
+          <PanelError
+            variant="inline"
+            title="No se pudo actualizar: lo que ves puede ser antiguo"
+            error={error}
+            onRetry={() => void refetch()}
+            className="pt-0 pb-5"
+          />
+        ) : null}
         <div {...panelDePestana("ficha", tab)} className="rounded-md">
           {tab === "resumen" ? (
             <div className={cn(REJILLA, "gap-y-8")}>

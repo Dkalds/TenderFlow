@@ -1,37 +1,21 @@
+import { avanzar, MARGEN, nacer, separar, type Particula } from "./particulas";
+
 /**
  * La red de partículas del marco de la puerta, sin React: recibe un canvas y su
  * contexto 2D y devuelve con qué arrancarla, pararla y soltarla. Quién decide
- * si se mueve —la pausa, `prefers-reduced-motion`— es `fondo-particulas.tsx`.
+ * si se mueve —la pausa, `prefers-reduced-motion`— es `fondo-particulas.tsx`, y
+ * cómo se mueve cada una, `particulas.ts`.
  *
  * Puntos del color de la marca que derivan, orbitan o siguen una corriente,
- * unidos por líneas finas cuando se acercan. Una onda de radar sale de uno de
- * ellos y enciende los puntos y los enlaces que alcanza; al apagarse sale otra
- * (unos 11 s a 1440 × 900). No se dibuja: se ve en lo que ilumina.
+ * unidos por líneas finas cuando se acercan. Nacen repartidos y se apartan si
+ * se juntan demasiado: sin eso acaban en grumos y dejan huecos. Una onda de
+ * radar sale del logo al empezar, y otra cada 6,5 s, y enciende los puntos y los
+ * enlaces que alcanza. No se dibuja: se ve en lo que ilumina.
  *
  * El paso se mide en tiempo (misma velocidad a 60 que a 120 Hz), cambiar el
  * tamaño reparte las partículas en vez de crearlas otra vez, y con la pestaña
  * oculta el bucle se detiene.
  */
-
-type Patron = "deriva" | "orbita" | "corriente";
-
-interface Particula {
-  x: number;
-  y: number;
-  /** Centro de la órbita, que también deriva. */
-  anclaX: number;
-  anclaY: number;
-  vx: number;
-  vy: number;
-  r: number;
-  alfa: number;
-  fase: number;
-  brio: number;
-  radio: number;
-  patron: Patron;
-  /** Cuánto la ilumina la onda ahora mismo, de 0 a 1. */
-  brillo: number;
-}
 
 export interface Red {
   /** Arranca o detiene el bucle. Detenida, conserva el último fotograma. */
@@ -39,16 +23,17 @@ export interface Red {
   destruir(): void;
 }
 
-const PATRONES: readonly Patron[] = ["deriva", "orbita", "corriente"];
 /** Una partícula por cada tantos px², entre un mínimo y un máximo. */
 const AREA_POR_PARTICULA = 6_500;
 const MIN_PARTICULAS = 16;
 const MAX_PARTICULAS = 160;
 /** Distancia, en px, por debajo de la cual dos partículas se unen. */
-const ALCANCE_ENLACE = 130;
+const ALCANCE_ENLACE = 150;
 const OPACIDAD_ENLACE = 0.3;
-/** Px que crece el radio de la onda por fotograma. */
-const PASO_ONDA = 2.2;
+/** Px, desde donde se cambia de borde hacia dentro, en los que los enlaces pasan de apagados a enteros. */
+const FUNDIDO_BORDE = 40;
+/** Fotogramas de una onda a la siguiente, igual en el móvil que en escritorio. */
+const PERIODO_ONDA = 6.5 * 60;
 /** Px que tarda una partícula en encenderse al llegar la onda, y en apagarse. */
 const FRENTE_ONDA = 50;
 const ESTELA_ONDA = 260;
@@ -57,41 +42,8 @@ const FOTOGRAMA_MS = 1000 / 60;
 /** Tope del salto de tiempo: tras un parón, la red no da un brinco. */
 const SALTO_MAX_MS = 50;
 
-const azar = (min: number, max: number) => min + Math.random() * (max - min);
-
-function nacer(ancho: number, alto: number): Particula {
-  const x = Math.random() * ancho;
-  const y = Math.random() * alto;
-  return {
-    x,
-    y,
-    anclaX: x,
-    anclaY: y,
-    vx: azar(-0.35, 0.35),
-    vy: azar(-0.35, 0.35),
-    r: azar(0.9, 2.4),
-    alfa: azar(0.3, 0.7),
-    fase: azar(0, Math.PI * 2),
-    brio: azar(0.4, 1),
-    radio: azar(16, 70),
-    patron: PATRONES[Math.floor(Math.random() * PATRONES.length)],
-    brillo: 0,
-  };
-}
-
-/** Lo que sale por un borde entra por el contrario, con `margen` px de holgura. */
-function envolver(valor: number, limite: number, margen: number): number {
-  if (valor < -margen) return limite + margen;
-  if (valor > limite + margen) return -margen;
-  return valor;
-}
-
-/** Campo de direcciones barato y suave: da trayectorias orgánicas. */
-function rumbo(x: number, y: number, tiempo: number): number {
-  return (Math.sin(x * 0.0021 + tiempo) + Math.cos(y * 0.0019 - tiempo * 0.8)) * Math.PI;
-}
-
-export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2D): Red {
+/** `marca` es el logo, de donde salen las ondas; sin él, salen de la esquina. */
+export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2D, marca: Element | null): Red {
   const particulas: Particula[] = [];
   // El marco es `.dark` en los dos temas: el color no cambia mientras se ve.
   const color = getComputedStyle(lienzo).color;
@@ -129,51 +81,34 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
     alto = altoNuevo;
 
     const cuantas = Math.min(MAX_PARTICULAS, Math.max(MIN_PARTICULAS, Math.round((ancho * alto) / AREA_POR_PARTICULA)));
-    while (particulas.length < cuantas) particulas.push(nacer(ancho, alto));
+    while (particulas.length < cuantas) particulas.push(nacer(ancho, alto, particulas));
     particulas.length = cuantas;
-  }
-
-  function avanzar(p: Particula, dt: number) {
-    switch (p.patron) {
-      case "orbita": {
-        p.anclaX = envolver(p.anclaX + p.vx * 0.25 * dt, ancho, 80);
-        p.anclaY = envolver(p.anclaY + p.vy * 0.25 * dt, alto, 80);
-        const angulo = p.fase + t * p.brio * 0.6;
-        p.x = p.anclaX + Math.cos(angulo) * p.radio;
-        p.y = p.anclaY + Math.sin(angulo) * p.radio;
-        break;
-      }
-      case "corriente": {
-        const a = rumbo(p.x, p.y, t * 0.2);
-        p.x = envolver(p.x + Math.cos(a) * p.brio * 0.5 * dt, ancho, 10);
-        p.y = envolver(p.y + Math.sin(a) * p.brio * 0.5 * dt, alto, 10);
-        break;
-      }
-      default: {
-        p.x = envolver(p.x + p.vx * p.brio * dt, ancho, 10);
-        p.y = envolver(p.y + p.vy * p.brio * dt, alto, 10);
-      }
-    }
   }
 
   /** Lleva la onda un paso más allá y dice cuánto enciende a cada partícula. */
   function propagar(dt: number) {
     const alcance = Math.hypot(ancho, alto);
-    onda.radio += PASO_ONDA * dt;
+    onda.radio += ((FRENTE_ONDA + alcance + ESTELA_ONDA) / PERIODO_ONDA) * dt;
     // Hasta que se apaga la última estela no sale otra.
     if (onda.radio > alcance + ESTELA_ONDA) {
-      const origen = particulas[Math.floor(Math.random() * particulas.length)];
-      if (!origen) return;
-      onda.x = origen.x;
-      onda.y = origen.y;
+      const caja = lienzo.getBoundingClientRect();
+      const logo = marca?.getBoundingClientRect();
+      onda.x = logo ? logo.x + logo.width / 2 - caja.x : 0;
+      onda.y = logo ? logo.y + logo.height / 2 - caja.y : 0;
       onda.radio = -FRENTE_ONDA;
     }
     for (const p of particulas) {
       const distancia = Math.hypot(p.x - onda.x, p.y - onda.y);
       const desdeQuePaso = onda.radio - distancia;
       const cerca = desdeQuePaso < 0 ? 1 + desdeQuePaso / FRENTE_ONDA : 1 - desdeQuePaso / ESTELA_ONDA;
-      p.brillo = Math.max(0, cerca) * Math.max(0, 1 - (0.6 * distancia) / alcance);
+      p.brillo = Math.max(0, cerca) * Math.max(0, 1 - (0.35 * distancia) / alcance);
     }
+  }
+
+  /** De 0 a 1: apagada donde se cambia de borde, para que sus enlaces no aparezcan de golpe. */
+  function presencia({ x, y }: Particula): number {
+    const hastaElCambio = MARGEN + Math.min(x, y, ancho - x, alto - y);
+    return Math.min(1, Math.max(0, hastaElCambio / FUNDIDO_BORDE));
   }
 
   function pintar() {
@@ -191,7 +126,8 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
         const dy = a.y - b.y;
         const d2 = dx * dx + dy * dy;
         if (d2 >= alcance2) continue;
-        ctx.globalAlpha = (1 - d2 / alcance2) * (OPACIDAD_ENLACE + 0.5 * Math.min(a.brillo, b.brillo));
+        const borde = Math.min(presencia(a), presencia(b));
+        ctx.globalAlpha = borde * (1 - d2 / alcance2) * (OPACIDAD_ENLACE + 0.5 * Math.min(a.brillo, b.brillo));
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
@@ -218,7 +154,8 @@ export function crearRed(lienzo: HTMLCanvasElement, ctx: CanvasRenderingContext2
     const dt = anterior === null ? 1 : Math.min(ahora - anterior, SALTO_MAX_MS) / FOTOGRAMA_MS;
     anterior = ahora;
     t += 0.005 * dt;
-    for (const p of particulas) avanzar(p, dt);
+    for (const p of particulas) avanzar(p, dt, t, ancho, alto);
+    separar(particulas, dt, ancho, alto);
     propagar(dt);
     pintar();
     raf = requestAnimationFrame(fotograma);

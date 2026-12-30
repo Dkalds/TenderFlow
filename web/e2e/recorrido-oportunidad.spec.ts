@@ -40,7 +40,7 @@ test("una oportunidad va del Radar a la oferta en preparación, abriendo en su c
   await page.goto("/radar");
   const fila = await seleccionarFilaDelRadar(page, TITULO);
   const alta = await escritura(page, "POST", /\/api\/v1\/pursuits(\?|$)/, () =>
-    fila.getByRole("button", { name: "Abrir", exact: true }).click(),
+    fila.getByRole("button", { name: /^Abrir oportunidad/ }).click(),
   );
   expect(alta.status(), "POST /pursuits").toBe(201);
 
@@ -155,6 +155,20 @@ test("una oportunidad va del Radar a la oferta en preparación, abriendo en su c
   await expect(
     page.getByRole("region", { name: "Identificada", exact: true }).getByRole("link", { name: TITULO }),
   ).toHaveCount(0);
+
+  // ── Presentarla pregunta antes: no tiene vuelta atrás ────────────────────
+  await page.goto(rutaFicha);
+  await esperarFase(page, "Preparando oferta");
+  await page.getByRole("button", { name: "Marcar presentada" }).first().click();
+  const dialogo = page.getByRole("dialog", { name: "¿Marcar como presentada?" });
+  await expect(dialogo.getByText("Oferta prevista con el precio final")).toBeVisible();
+  await expect(dialogo.getByLabel("Presentada el")).not.toHaveValue("");
+  const presentada = await escritura(page, "PATCH", rutaApi(rutaFicha), () =>
+    dialogo.getByRole("button", { name: "Marcar presentada" }).click(),
+  );
+  expect(presentada.status(), "PATCH de «Marcar presentada»").toBe(200);
+  await expect(dialogo).toHaveCount(0);
+  await esperarFase(page, "Presentada");
 });
 
 test("el comité ve la oportunidad a pantalla completa y decide sin salir de ella", async ({ page }) => {
@@ -162,7 +176,7 @@ test("el comité ve la oportunidad a pantalla completa y decide sin salir de ell
   test.setTimeout(60_000);
   await page.goto("/radar");
   const fila = await seleccionarFilaDelRadar(page, TITULO);
-  await fila.getByRole("button", { name: "Abrir", exact: true }).click();
+  await fila.getByRole("button", { name: /^Abrir oportunidad/ }).click();
   await page.waitForURL(/\/oportunidades\/\d+$/);
   const rutaFicha = new URL(page.url()).pathname;
 

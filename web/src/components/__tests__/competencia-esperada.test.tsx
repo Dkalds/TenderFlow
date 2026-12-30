@@ -245,7 +245,7 @@ describe("CompetenciaEsperadaBlock", () => {
     renderBloque();
     expect(await screen.findByText(/Tu organización no ha declarado su NIF/)).toBeInTheDocument();
     const enlace = screen.getByRole("link", { name: /Declararlo en Equipo › Organización/ });
-    expect(enlace).toHaveAttribute("href", "/equipo");
+    expect(enlace).toHaveAttribute("href", "/equipo?tab=organizacion#nif");
     expect(screen.getByText(/Muestra corta: pocos expedientes en el segmento/)).toBeInTheDocument();
   });
 

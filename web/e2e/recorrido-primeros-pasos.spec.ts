@@ -28,7 +28,7 @@ test("los primeros pasos llevan a la capacidad, la alerta y la primera oportunid
   await expect(page.getByRole("heading", { name: "Primeros pasos" })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("link", { name: new RegExp(CAPACIDAD) })).toHaveAttribute(
     "href",
-    "/equipo?tab=organizacion",
+    "/equipo?tab=organizacion#capacidad",
   );
   await expect(page.getByRole("link", { name: new RegExp(OPORTUNIDAD) })).toHaveAttribute("href", "/radar");
   // La alerta, pendiente o ya revisada: la fila está, diga lo que diga.
@@ -56,7 +56,7 @@ test("los primeros pasos llevan a la capacidad, la alerta y la primera oportunid
     page.waitForResponse(
       (candidata) => /\/api\/v1\/pursuits(\?|$)/.test(candidata.url()) && candidata.request().method() === "POST",
     ),
-    fila.getByRole("button", { name: "Abrir", exact: true }).click(),
+    fila.getByRole("button", { name: /^Abrir oportunidad/ }).click(),
   ]);
   expect(alta.status(), "POST /pursuits").toBe(201);
   await page.waitForURL(/\/oportunidades\/\d+$/);

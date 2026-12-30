@@ -32,14 +32,20 @@ it.each([
   expect(anchoImporte(importe)).toBeCloseTo(ancho, 10);
 });
 
+const MEDIODIA = "2026-10-08T12:13:00+02:00";
+// En UTC todavía es 7.
+const MADRUGADA = "2026-10-08T00:10:00+02:00";
 it.each([
-  ["lo de hoy lleva la hora", new Date(2026, 9, 8, 9, 5).toISOString(), "hoy 09:05"],
-  ["lo de ayer lleva la hora", new Date(2026, 9, 7, 17, 32).toISOString(), "ayer 17:32"],
-  ["lo anterior es la fecha", new Date(2026, 9, 2, 10, 0).toISOString(), /^(?!hoy|ayer).*2026/],
-  ["sin fecha es la raya de vacío", null, "—"],
-  ["una fecha ilegible es la raya de vacío", "no es fecha", "—"],
-])("fechaPublicacionCorta: %s", (_caso, fecha, texto) => {
-  expect(fechaPublicacionCorta(fecha, new Date(2026, 9, 8, 12, 13))).toEqual(
-    texto instanceof RegExp ? expect.stringMatching(texto) : texto,
-  );
+  ["lo de hoy lleva la hora de Madrid", "2026-10-08T07:05:00+00:00", MEDIODIA, "hoy 09:05"],
+  ["lo de ayer lleva la hora", "2026-10-07T17:32:00+02:00", MEDIODIA, "ayer 17:32"],
+  ["sin hora publicada, el día a secas", "2026-10-08", MEDIODIA, "hoy"],
+  ["una medianoche sin zona es una fecha sola", "2026-10-07T00:00:00", MEDIODIA, "ayer"],
+  ["de madrugada, hoy es el día español", "2026-10-08", MADRUGADA, "hoy"],
+  ["de madrugada, ayer es el día español", "2026-10-07", MADRUGADA, "ayer"],
+  ["de madrugada, lo recién publicado es de hoy", "2026-10-07T22:05:00+00:00", MADRUGADA, "hoy 00:05"],
+  ["lo anterior es la fecha", "2026-10-02T10:00:00+02:00", MEDIODIA, "2 oct 2026"],
+  ["sin fecha es la raya de vacío", null, MEDIODIA, "—"],
+  ["una fecha ilegible es la raya de vacío", "no es fecha", MEDIODIA, "—"],
+])("fechaPublicacionCorta: %s", (_caso, fecha, ahora, texto) => {
+  expect(fechaPublicacionCorta(fecha, new Date(ahora))).toBe(texto);
 });

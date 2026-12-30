@@ -91,8 +91,9 @@ export function OrganosMariposa({
                   Licitaciones
                 </span>
               </TableHead>
-              <TableHead className="w-[40%] text-center">Órgano</TableHead>
-              <TableHead className="w-[30%]">
+              <TableHead className="w-[40%] text-center max-md:w-[36%]">Órgano</TableHead>
+              {/* En el móvil, algo más ancha que la otra ala: nueve cifras no cabían. */}
+              <TableHead className="w-[30%] max-md:w-[34%]">
                 <span className="inline-flex items-center gap-1.5">
                   <svg aria-hidden="true" className="h-2 w-2" viewBox="0 0 8 8">
                     <rect width="8" height="8" rx="2" fill={SERIES_SOBRIAS[2]} />
@@ -107,7 +108,11 @@ export function OrganosMariposa({
               <TableRow
                 key={fila.organo}
                 className={cn("cursor-pointer", fila.seleccionado && "bg-primary-selected")}
-                onClick={() => onOrganoClick(fila.organo)}
+                onClick={(e) => {
+                  // El foco va al botón de la fila: es adonde vuelve al cerrar el perfil.
+                  e.currentTarget.querySelector("button")?.focus({ preventScroll: true });
+                  onOrganoClick(fila.organo);
+                }}
               >
                 <TableCell>
                   <div className="flex items-center gap-2 max-md:flex-col max-md:items-end max-md:gap-1">
@@ -133,8 +138,10 @@ export function OrganosMariposa({
                         className="hover:text-primary block max-w-full min-w-0 cursor-pointer truncate text-left transition-colors max-md:text-balance max-md:whitespace-normal"
                         onClick={(e) => {
                           // Sin esto el clic sube al `<tr>` y el handler corre
-                          // dos veces por pulsación.
+                          // dos veces por pulsación. Safari no enfoca el botón
+                          // que se pulsa, así que se le da el foco aquí.
                           e.stopPropagation();
+                          e.currentTarget.focus({ preventScroll: true });
                           onOrganoClick(fila.organo);
                         }}
                       >
@@ -143,10 +150,10 @@ export function OrganosMariposa({
                     </Pista>
                   </div>
                 </TableCell>
-                <TableCell>
+                <TableCell className="max-md:pr-0">
                   <div className="flex items-center gap-2 max-md:flex-col-reverse max-md:items-start max-md:gap-1">
                     <Ala pct={fila.pctImporte} lado="derecha" color={SERIES_SOBRIAS[2]} />
-                    <span className="tf-tnum text-tf-meta w-20 shrink-0 font-semibold">
+                    <span className="tf-tnum text-tf-meta min-w-24 shrink-0 font-semibold whitespace-nowrap max-md:min-w-0">
                       {formatCurrency(fila.importe)}
                     </span>
                   </div>

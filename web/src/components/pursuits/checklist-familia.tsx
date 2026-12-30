@@ -33,12 +33,8 @@ const SIN_CITA =
   "Llegó marcado como cumplido pero sin ninguna cita del pliego que lo respalde, " +
   "así que no se presenta como cumplido.";
 
-/**
- * Donde se completa la capacidad: la pestaña «Organización» de `/equipo`, que
- * se abre directamente con `?tab=` (`PESTANAS_ENLAZABLES` de su página). Sin
- * el parámetro la página abría en «Miembros» y el usuario tenía que adivinar.
- */
-const COMPLETAR_CAPACIDAD = "/equipo?tab=organizacion";
+/** Donde se completa la capacidad: su panel en la pestaña «Organización» de `/equipo`. */
+const COMPLETAR_CAPACIDAD = "/equipo?tab=organizacion#capacidad";
 
 /** La plataforma de la publicación oficial de la que sale, o `null` si sale del pliego. */
 function plataforma(fuente: ChecklistItem["fuente"]): string | null {

@@ -1,15 +1,19 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { ApiError } from "@/lib/api-client";
+import { diaISO } from "@/lib/utils";
+import { crearQueryClientDePrueba } from "@/test/query-client";
 import { PathFases } from "../_components/path-fases";
 import { RevisionOferta } from "../_components/revision-oferta";
 import { SalidaDeFase } from "../_components/salida-fase";
 import { oportunidad } from "../../__tests__/oportunidad";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-const { mutate, revision } = vi.hoisted(() => ({
+const { mutate, mutateAsync, revision } = vi.hoisted(() => ({
   mutate: vi.fn(),
+  mutateAsync: vi.fn((_cambios: object) => {}),
   revision: {
     guardar: vi.fn(),
     pedido: vi.fn(),
@@ -17,6 +21,7 @@ const { mutate, revision } = vi.hoisted(() => ({
     extra: {} as object,
     error: null as Error | null,
     sinControl: null as Error | null,
+    releyendo: false,
   },
 }));
 vi.mock("@/hooks/use-organization", () => ({
@@ -29,6 +34,7 @@ vi.mock("@/hooks/use-pursuit-kit", () => ({
     return {
       consulta: {
         error: revision.sinControl,
+        isFetching: revision.releyendo,
         data: revision.sinControl
           ? undefined
           : {
@@ -51,17 +57,26 @@ vi.mock("@/hooks/use-pursuit-kit", () => ({
 vi.mock("@/hooks/use-pursuit-checklist", () => ({ usePursuitChecklist: () => ({ data: undefined }) }));
 vi.mock("@/hooks/use-pursuits", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/use-pursuits")>()),
-  useUpdatePursuit: () => ({ mutate, isPending: false }),
+  usePursuit: () => ({ data: undefined }),
+  useUpdatePursuit: (_id: number, _meta?: object, alAceptar?: () => void) => ({
+    mutate,
+    mutateAsync: async (cambios: object) => {
+      mutateAsync(cambios);
+      alAceptar?.();
+    },
+    isPending: false,
+  }),
 }));
 
 // El diálogo de cierre entra por `next/dynamic`: su import en frío se paga aquí,
 // con margen propio, y no contra los 5 s del test en una máquina cargada.
 beforeAll(async () => {
   await import("../../_components/dialogo-cierre");
+  await import("../../_components/dialogo-presentada");
 }, 120_000);
 
 beforeEach(() => {
-  Object.assign(revision, { escribe: true, extra: {}, error: null, sinControl: null });
+  Object.assign(revision, { escribe: true, extra: {}, error: null, sinControl: null, releyendo: false });
 });
 
 describe("PathFases", () => {
@@ -217,6 +232,68 @@ describe("Revisión de oferta", () => {
 });
 
 describe("SalidaDeFase", () => {
+  const PREPARANDO = { status: "preparing", decision: "go", decision_reason: "Encaja" } as const;
+
+  it("los bloqueos que no son un paso se cuentan en una línea que lleva al control", () => {
+    const onCompletar = vi.fn();
+    render(<SalidaDeFase pursuit={oportunidad(PREPARANDO)} onCompletar={onCompletar} />);
+    expect(screen.getByText("Un bloqueo más en Control de entrega")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ver el control" }));
+    expect(onCompletar).toHaveBeenCalledWith("entrega");
+  });
+
+  it("marcar presentada pregunta antes de mandar nada, y manda la fecha con la fase", async () => {
+    mutate.mockClear();
+    render(
+      <QueryClientProvider client={crearQueryClientDePrueba()}>
+        <SalidaDeFase pursuit={oportunidad(PREPARANDO)} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Marcar presentada" }));
+
+    const dialogo = within(await screen.findByRole("dialog", {}, { timeout: 5000 }));
+    expect(dialogo.getByText("Falta precio")).toBeInTheDocument();
+    expect(mutate).not.toHaveBeenCalled();
+    expect(mutateAsync).not.toHaveBeenCalled();
+
+    fireEvent.click(dialogo.getByRole("button", { name: "Marcar presentada" }));
+    expect(mutateAsync).toHaveBeenCalledWith({
+      status: "submitted",
+      fecha_presentacion: diaISO(),
+      expected_version: 4,
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("si otra persona la presenta con el diálogo abierto, lo dice en vez de cerrarse", async () => {
+    const cliente = crearQueryClientDePrueba();
+    const ficha = (cambios: Partial<Pursuit>) => (
+      <QueryClientProvider client={cliente}>
+        <SalidaDeFase pursuit={oportunidad({ ...PREPARANDO, ...cambios })} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(ficha({}));
+    fireEvent.click(screen.getByRole("button", { name: "Marcar presentada" }));
+    const dialogo = within(await screen.findByRole("dialog", {}, { timeout: 5000 }));
+
+    rerender(ficha({ status: "submitted", version: 5 }));
+    expect(dialogo.getByText(/ya la ha movido: está en «Presentada»/)).toBeInTheDocument();
+    expect(dialogo.queryByRole("button", { name: "Marcar presentada" })).not.toBeInTheDocument();
+  });
+
+  it("al completar el kit no saca un bloqueo que el control aún no ha releído", () => {
+    revision.extra = {
+      bloqueos: ["SOBRE A · DEUC: pendiente (sin asignar)."],
+      requisitos: [{ clave: "0:deuc", nombre: "DEUC", sobre: "sobre_a", listo: false }],
+    };
+    const ficha = <SalidaDeFase pursuit={oportunidad(PREPARANDO)} />;
+    const { rerender } = render(ficha);
+    expect(screen.getByText(/Un bloqueo más/)).toBeInTheDocument();
+    revision.releyendo = true;
+    rerender(<div>{ficha}</div>);
+    expect(screen.queryByText(/Un bloqueo más/)).not.toBeInTheDocument();
+  });
+
   it("no deja empezar la oferta sin GO, y dice qué falta", () => {
     render(<SalidaDeFase pursuit={oportunidad({ status: "go_no_go" })} />);
     expect(screen.getByRole("button", { name: /Empezar la oferta/ })).toBeDisabled();

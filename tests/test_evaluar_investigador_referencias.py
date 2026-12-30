@@ -55,6 +55,21 @@ def test_baja_confirmada_y_repetidos() -> None:
     assert r.debe == r.admisible == {"b40"}
 
 
+def test_un_master_de_sap_cuenta_con_cualquier_acento() -> None:
+    rectorado = {
+        "tecnologia": "SAP",
+        "raw_keywords": "sap",
+        "cpv": "80533100",
+        "organo_contratacion": "Rectorado de la Universidad de Prueba",
+    }
+    contrato("es", titulo="Docencia del Máster Propio «Consultor SAP en Finanzas»", **rectorado)
+    contrato("ca", titulo="Docència del Màster en SAP", **rectorado)
+    contrato("sin", titulo="Docencia del MASTER en SAP", **rectorado)
+    contrato("otro", titulo="Campaña de publicidad de la SAP", **rectorado)
+    r = _referencia(27)
+    assert r.debe == r.admisible == {"es", "ca", "sin"}
+
+
 def test_cifras() -> None:
     sap("a", fecha_publicacion="2025-05-01", importe_base_sin_iva=10.0, importe_tipo="sin_iva")
     sap("b", fecha_publicacion="2026-05-01", importe_base_sin_iva=20.0, importe_tipo="sin_iva")

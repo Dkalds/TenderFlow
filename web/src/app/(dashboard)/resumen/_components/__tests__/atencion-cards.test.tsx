@@ -167,6 +167,20 @@ describe("AtencionCards", () => {
     }
   });
 
+  it("de madrugada, la cola empieza en el día UTC, que es como se guarda la fecha", () => {
+    // 00:30 del 15 en Madrid: lo que cierra a las 01:59 se guarda con fecha del 14.
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-07-14T22:30:00Z"));
+    renderCards();
+    expect(hrefDe("Ver la cola de cierre")).toContain("cierre_desde=2026-07-14&cierre_hasta=2026-07-17");
+  });
+
+  it("si lo que contaba ya cerró, lo dice en vez de dejar la lista vacía", async () => {
+    servirCola([-1]);
+    renderCards({ vencen_48h: 1 });
+    expect(await screen.findByText("No queda ninguna abierta en la lista.")).toBeInTheDocument();
+    expect(screen.queryByText("Cierra en -1")).not.toBeInTheDocument();
+  });
+
   it("desglosa la cola en filas que abren su ficha, ordenadas por lo que queda y no por lo que llegó", async () => {
     servirCola([38, 9]);
     renderCards();

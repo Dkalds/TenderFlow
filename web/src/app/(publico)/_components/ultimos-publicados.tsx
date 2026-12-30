@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { ESTADO_LABELS } from "@/lib/estados";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
+import { ESTADO_LABELS, estaCerrada } from "@/lib/estados";
 import { listarLicitaciones } from "@/lib/publico-api";
 import { rutaLicitacion } from "@/lib/slug";
-import { formatCurrency, formatDate, ZONA_ES } from "@/lib/utils";
+import { cn, formatCurrency, formatDate, ZONA_ES } from "@/lib/utils";
 import { CONTENIDO } from "../_content/landing";
 import { EnlaceIrPublico } from "./enlace-ir";
 import { plazoPresentacion } from "./plazo";
+import { PlazoEnFila } from "./plazo-en-visita";
 
 /**
  * Los últimos anuncios publicados, en la hoja que monta sobre la banda del hero.
@@ -60,7 +62,8 @@ export async function UltimosPublicados() {
 
       <ul className="divide-divider-subtle border-divider-subtle divide-y border-y">
         {items.map((lic) => {
-          const plazo = plazoPresentacion(lic.fecha_limite, ahora);
+          const plazo = plazoPresentacion(lic, ahora);
+          const cerrada = plazo?.vencido || estaCerrada(lic.estado?.trim());
           const estado = ESTADO_LABELS[lic.estado?.trim() ?? ""];
           return (
             <li key={lic.ref}>
@@ -69,8 +72,13 @@ export async function UltimosPublicados() {
                 className="group hover:bg-primary-hover focus-visible:ring-ring grid gap-x-6 gap-y-1 px-5 py-3 transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset sm:grid-cols-[minmax(0,1fr)_auto] sm:px-6"
               >
                 <span className="min-w-0">
-                  <span className="group-hover:text-primary block text-sm leading-snug font-medium text-pretty transition-colors">
-                    {lic.titulo}
+                  <span
+                    className={cn(
+                      "group-hover:text-primary block text-sm leading-snug font-medium text-pretty transition-colors",
+                      cerrada && "text-muted-foreground",
+                    )}
+                  >
+                    <TituloLicitacion titulo={lic.titulo} />
                   </span>
                   <span className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs">
                     {lic.organo_contratacion && <span>{lic.organo_contratacion}</span>}
@@ -80,11 +88,17 @@ export async function UltimosPublicados() {
                 </span>
                 <span className="flex items-baseline gap-x-3 sm:flex-col sm:items-end sm:gap-y-1">
                   {lic.importe != null && (
-                    <span className="tf-tnum text-sm font-semibold">{formatCurrency(lic.importe)}</span>
+                    <span className={cn("tf-tnum text-sm font-semibold", cerrada && "text-muted-foreground")}>
+                      {formatCurrency(lic.importe)}
+                    </span>
                   )}
                   {plazo && (
                     <span className="tf-tnum text-muted-foreground text-xs">
-                      {plazo.vencido ? `Cerrado el ${plazo.fecha}` : `Hasta el ${plazo.fecha}`}
+                      <PlazoEnFila
+                        servido={plazo}
+                        lic={{ fecha_limite: lic.fecha_limite, estado: lic.estado }}
+                        cerrado="Cerrado el"
+                      />
                     </span>
                   )}
                 </span>

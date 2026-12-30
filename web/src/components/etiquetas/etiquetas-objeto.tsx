@@ -6,9 +6,11 @@
  * enseñan están en `etiqueta-chips.tsx`.
  */
 import * as React from "react";
-import { Plus, Tag } from "lucide-react";
+import { Plus } from "lucide-react";
 import { EtiquetaChip } from "@/components/etiquetas/etiqueta-chips";
+import { BotonEtiquetas } from "@/components/etiquetas/etiquetas-diferidas";
 import { Button } from "@/components/ui/button";
+import { type MontajeDiferido, useMontajeDiferido } from "@/components/ui/carga-diferida";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ETIQUETA_CAMPO } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -25,6 +27,16 @@ import {
 } from "@/hooks/use-etiquetas";
 import { cn } from "@/lib/utils";
 
+export interface EtiquetasEditorProps {
+  objetoTipo: ObjetoEtiquetable;
+  objetoId: string;
+  aplicadas: readonly EtiquetaAplicada[] | undefined;
+  /** Qué se etiqueta, para el nombre accesible del botón. */
+  descripcion: string;
+  /** Bajo una columna que ya se llama «Etiquetas». */
+  soloIcono?: boolean;
+}
+
 /**
  * Selector de etiquetas de **un** objeto. `aplicadas` viene del llamante
  * (normalmente de `useEtiquetasDe` para toda la lista), así que abrirlo no
@@ -35,17 +47,11 @@ export function EtiquetasEditor({
   objetoId,
   aplicadas,
   descripcion,
-  soloIcono = false,
-}: {
-  objetoTipo: ObjetoEtiquetable;
-  objetoId: string;
-  aplicadas: readonly EtiquetaAplicada[] | undefined;
-  /** Qué se etiqueta, para el nombre accesible del botón. */
-  descripcion: string;
-  /** Bajo una columna que ya se llama «Etiquetas». */
-  soloIcono?: boolean;
-}) {
-  const [abierto, setAbierto] = React.useState(false);
+  soloIcono,
+  ...montaje
+}: EtiquetasEditorProps & MontajeDiferido) {
+  const { disparador, abiertoAlMontar } = useMontajeDiferido(montaje);
+  const [abierto, setAbierto] = React.useState(abiertoAlMontar);
   const [nombre, setNombre] = React.useState("");
   const [color, setColor] = React.useState<string>(COLORES_ETIQUETA[0]);
   const etiquetas = useEtiquetas();
@@ -75,15 +81,7 @@ export function EtiquetasEditor({
   return (
     <Popover open={abierto} onOpenChange={setAbierto}>
       <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size={soloIcono ? "icon-sm" : "sm"}
-          aria-label={`Etiquetas de ${descripcion}`}
-        >
-          <Tag aria-hidden="true" />
-          {!soloIcono && "Etiquetas"}
-        </Button>
+        <BotonEtiquetas ref={disparador} descripcion={descripcion} soloIcono={soloIcono} />
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 p-3">
         <fieldset>

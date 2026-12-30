@@ -122,7 +122,7 @@ describe("PrimerosPasos", () => {
     await esperarResuelto(0);
 
     for (const [titulo, destino] of [
-      [CAPACIDAD, "/equipo?tab=organizacion"],
+      [CAPACIDAD, "/equipo?tab=organizacion#capacidad"],
       [ALERTA, "/mi-watchlist"],
       [OPORTUNIDAD, "/radar"],
     ]) {

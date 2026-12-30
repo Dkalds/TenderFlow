@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
-import { PursuitCommentsButton } from "@/components/pursuits/pursuit-comments";
+import { PursuitCommentsButton } from "@/components/pursuits/pursuit-comments-button";
 import {
   ChipPlazo,
   PursuitLoteBadge,
@@ -12,6 +12,7 @@ import {
   loteEtiqueta,
   plazoVisual,
 } from "@/components/pursuits/pursuit-presenters";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Pista } from "@/components/ui/pista";
 import { adjudicacionEnLinea } from "@/lib/adjudicacion-prevista";
 import { etiquetaMotivo } from "@/lib/motivos-perdida";
@@ -109,7 +110,9 @@ export function PursuitCard({
           className="hover:text-primary text-tf-meta text-foreground mt-0.5 block hover:underline"
         >
           <Pista contenido={titulo}>
-            <span className="line-clamp-2">{titulo}</span>
+            <span className="line-clamp-2">
+              <TituloLicitacion titulo={titulo} />
+            </span>
           </Pista>
         </Link>
       </div>

@@ -75,8 +75,8 @@ export function useHayCierres48h(): boolean {
  * `fecha_limite`, la misma columna sobre la que el KPI cuenta, y
  * `solo_abiertas` es la misma guardia de estado.
  *
- * El recorte es por día y el contador por hora, así que el listado va de las
- * 00:00 de hoy al final de pasado mañana: los mismos dos días, con los
+ * El recorte es por día y el contador por hora, así que el listado va del
+ * principio de hoy al final de pasado mañana: los mismos dos días, con los
  * extremos redondeados. Es la granularidad que aceptan los parámetros —una
  * fecha en la URL tiene que poder escribirla una persona— y la que mantiene
  * el enlace legible cuando se comparte.
@@ -85,7 +85,9 @@ function useVencenHref(): string {
   return useMemo(() => {
     // eslint-disable-next-line react-hooks/purity
     const ahora = Date.now();
-    const desde = diaISO(ahora);
+    // El filtro compara el texto guardado, que va en UTC: con el día de Madrid,
+    // entre las 00:00 y las 02:00 se perdería lo que cierra esa misma noche.
+    const desde = diaISO(ahora, "UTC");
     const hasta = diaISOEnDias(2, ahora);
     return `/detalle?solo_abiertas=true&cierre_desde=${desde}&cierre_hasta=${hasta}`;
   }, []);

@@ -24,7 +24,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { EnlaceIr, PanelError } from "@/components/console/panel";
 import { CUERPO_ESPACIO } from "@/components/layout/space-shell-esqueleto";
 import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
-import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
+import { EtiquetasEditorDiferido } from "@/components/etiquetas/etiquetas-diferidas";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useFichaCuenta } from "@/hooks/use-cuentas";
 import { usePuedeEscribir } from "@/hooks/use-organization";
@@ -101,7 +101,7 @@ export default function FichaCuentaPage() {
             </Link>
             <EtiquetaChips etiquetas={aplicadas} />
             {puedeEscribir && (
-              <EtiquetasEditor
+              <EtiquetasEditorDiferido
                 objetoTipo="cuenta"
                 objetoId={objetoId}
                 aplicadas={aplicadas}

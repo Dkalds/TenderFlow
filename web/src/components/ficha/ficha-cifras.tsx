@@ -4,7 +4,7 @@ import { RepartoOfertas } from "@/components/competencia-esperada";
 import { BarraPct } from "@/components/console/dibujos";
 import { StatCell, StatStrip } from "@/components/console/panel";
 import { BarraBaja } from "@/components/prediccion-baja";
-import { plazoVisual } from "@/components/pursuits/pursuit-presenters";
+import { plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import { Badge } from "@/components/ui/badge";
 import { useCompetenciaEsperada } from "@/hooks/use-competencia-esperada";
 import { usePrediccionBaja } from "@/hooks/use-prediccion-baja";
@@ -122,11 +122,11 @@ export function FichaCifras({ licitacion: l, columnas }: { licitacion: Licitacio
       value={formatFechaExpediente(l.fecha_limite)}
       grafico={
         plazo && plazo.banda !== "pasado" ? (
-          <BarraPct pct={plazo.pct} color="currentColor" className={plazo.clases.texto} />
+          <BarraPct pct={plazo.pct} color="currentColor" className={tonoPlazo(plazo, "text-muted-foreground")} />
         ) : undefined
       }
       // El color de la rampa nunca va solo: lo acompaña el texto con los días.
-      hint={plazo ? <span className={cn("font-medium", plazo.clases.texto)}>{plazo.texto}</span> : undefined}
+      hint={plazo ? <span className={cn("font-medium", tonoPlazo(plazo))}>{plazo.texto}</span> : undefined}
     />,
     <CifraBaja key="baja" licitacionId={l.id_externo} />,
     <CifraOfertas key="ofertas" licitacionId={l.id_externo} />,

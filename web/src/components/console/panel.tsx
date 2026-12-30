@@ -233,6 +233,41 @@ export function Fact({
 const PULSABLE_SOBRE_TARJETA =
   "hover:bg-[color-mix(in_oklab,hsl(var(--primary))_5%,hsl(var(--card)))] active:bg-[color-mix(in_oklab,hsl(var(--primary))_10%,hsl(var(--card)))]";
 
+type LargoImporte = "medio" | "largo" | "maximo";
+
+/**
+ * Cuánto ocupa un importe, o nada si el valor no lo es o es corto. Un importe
+ * con un dígito menos es un importe falso, así que baja de talla en vez de
+ * cortarse; en caracteres, porque las cifras son tabulares y el ancho sale de
+ * ahí: «1.586.093 €» es medio, «117.228.427 €» largo y «1.459.873.146 €» máximo.
+ */
+function largoImporte(value: React.ReactNode): LargoImporte | undefined {
+  if (typeof value !== "string" || !/^-?[\d.,]+\s(mil\s)?(M\s)?€$/.test(value)) return undefined;
+  if (value.length >= 14) return "maximo";
+  if (value.length === 13) return "largo";
+  return value.length >= 10 ? "medio" : undefined;
+}
+
+/**
+ * Los escalones de la cifra, por el ancho útil de su celda. Los dos primeros son
+ * los de siempre; el resto solo actúa si la tira trae un importe que a esa talla
+ * no cabría, y baja la tira entera: dos cifras vecinas a distinta talla leerían
+ * como dos jerarquías. La destacada ya va a otra talla y a otro ancho: ni baja a
+ * las demás ni la bajan.
+ */
+const TALLA_CIFRA = cn(
+  "text-tf-title @[11rem]:text-tf-display",
+  "group-has-[[data-importe=medio]]/tira:@max-[8.5rem]:text-tf-lede",
+  "group-has-[[data-importe=largo]]/tira:@max-[12rem]:text-tf-title group-has-[[data-importe=largo]]/tira:@max-[9.25rem]:text-tf-lede",
+  "group-has-[[data-importe=maximo]]/tira:@max-[14.5rem]:text-tf-title group-has-[[data-importe=maximo]]/tira:@max-[11rem]:text-tf-lede",
+);
+const TALLA_DESTACADA = {
+  corto: "text-tf-display @[11rem]:text-tf-hero",
+  medio: "text-tf-title @[11rem]:text-tf-display @[13.5rem]:text-tf-hero",
+  largo: "text-tf-title @[12rem]:text-tf-display @[15rem]:text-tf-hero",
+  maximo: "text-tf-lede @[11rem]:text-tf-title @[14.5rem]:text-tf-display @[18rem]:text-tf-hero",
+} as const;
+
 /**
  * Celda de una tira de estadísticas: **el KPI canónico de la consola**. Los KPIs
  * van pegados en una rejilla de 1 px (`StatStrip`), no en cuatro tarjetas
@@ -240,7 +275,8 @@ const PULSABLE_SOBRE_TARJETA =
  * compiten.
  *
  * La cifra va en la display, seminegrita y con cifras tabulares: a 26 px si la
- * celda mide 11 rem o más y a 20 si es más estrecha, para no cortar un importe.
+ * celda mide 11 rem o más y a 20 si es más estrecha. No se corta nunca: un
+ * importe largo baja de talla y un valor que es texto se parte en líneas.
  * El rótulo, a 12 px en frase (`ROTULO_DATO`).
  */
 export function StatCell({
@@ -283,7 +319,8 @@ export function StatCell({
   tono?: "success" | "destructive" | "warning";
   className?: string;
 }) {
-  const talla = destacado ? "text-tf-display @[11rem]:text-tf-hero" : "text-tf-title @[11rem]:text-tf-display";
+  const importe = largoImporte(value);
+  const talla = destacado ? TALLA_DESTACADA[importe ?? "corto"] : TALLA_CIFRA;
   const body = (
     <>
       {/* Con poco ancho el rótulo se parte en líneas en vez de cortarse: a media
@@ -299,8 +336,17 @@ export function StatCell({
           <Skeleton className="h-[0.8em] w-24 rounded-sm" />
         </div>
       ) : (
-        <div className="flex min-w-0 items-baseline gap-2">
-          <span className={cn("tf-tnum font-display truncate font-semibold", talla, tono && TEXTO_TONO[tono])}>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <span
+            data-slot="stat-valor"
+            data-importe={destacado ? undefined : importe}
+            className={cn(
+              "tf-tnum font-display min-w-0 font-semibold",
+              importe && "whitespace-nowrap",
+              talla,
+              tono && TEXTO_TONO[tono],
+            )}
+          >
             {value}
           </span>
         </div>
@@ -369,7 +415,8 @@ export function StatStrip({
         // Apretar seis KPIs en una pantalla de portátil los vuelve ilegibles
         // antes que compactos: dos columnas hasta `lg`.
         REJILLA_DATOS,
-        "grid-cols-2",
+        // El nombre del grupo es el que mira `TALLA_CIFRA`.
+        "group/tira grid-cols-2",
         COLUMNAS_LG[columns],
         sinMarco && "-mx-4 rounded-none border-0",
         // Una celda que trae su propio marco (`KpiCard` suelto) lo pierde dentro

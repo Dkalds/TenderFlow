@@ -153,10 +153,10 @@ describe("checklist go/no-go", () => {
 
     // Visible sin un clic: el motivo es lo que hace accionable un «desconocido».
     expect(await screen.findByText("La organización no ha declarado su facturación anual.")).toBeVisible();
-    // Solo el requisito sin dato propio ofrece el enlace, y directo a su pestaña.
+    // Solo el requisito sin dato propio ofrece el enlace, y directo a su panel.
     const enlaces = screen.getAllByRole("link", { name: /Completar la capacidad de tu organización/ });
     expect(enlaces).toHaveLength(1);
-    expect(enlaces[0]).toHaveAttribute("href", "/equipo?tab=organizacion");
+    expect(enlaces[0]).toHaveAttribute("href", "/equipo?tab=organizacion#capacidad");
   });
 
   it("no pinta como cumplido un requisito que llega sin cita del pliego", async () => {

@@ -41,7 +41,7 @@ vi.mock("../../direccion/_components/actividad-equipo", () => ({
 }));
 
 import EquipoPage from "@/app/(dashboard)/equipo/page";
-import { irA } from "@/test/navegacion-superficial";
+import { irA, router } from "@/test/navegacion-superficial";
 
 function fijarRol(role: string, is_personal = false) {
   organizaciones.data = [{ id: 21, name: "Equipo SAP", role, is_personal }];
@@ -71,6 +71,28 @@ describe("EquipoPage — enlace a una pestaña", () => {
     render(<EquipoPage />);
 
     expect(screen.getByRole("tab", { name: "Miembros" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it.each(["owner", "admin"])("`?tab=integraciones` abre Integraciones a un %s", async (role) => {
+    fijarRol(role);
+    irA("/equipo?tab=integraciones");
+    render(<EquipoPage />);
+
+    expect(screen.getByRole("tab", { name: "Integraciones" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
+  });
+
+  it("cambiar de pestaña la escribe en la URL sin navegar y suelta el panel del enlace", () => {
+    fijarRol("owner");
+    irA("/equipo?tab=organizacion#capacidad");
+    render(<EquipoPage />);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Actividad" }));
+
+    expect(screen.getByRole("tab", { name: "Actividad" })).toHaveAttribute("aria-selected", "true");
+    expect(window.location.search).toBe("?tab=actividad");
+    expect(window.location.hash).toBe("");
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });
 

@@ -3,9 +3,11 @@ import { fireEvent, render, screen } from "@testing-library/react";
 
 const { triggerDownload } = vi.hoisted(() => ({ triggerDownload: vi.fn() }));
 vi.mock("@/lib/export", () => ({ triggerDownload }));
+vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn() } }));
 
 import { AccionesCabecera } from "../_components/acciones-cabecera";
 import { useAsistente } from "@/lib/asistente-store";
+import { toast } from "@/lib/toast";
 import { oportunidad } from "../../__tests__/oportunidad";
 
 beforeEach(() => useAsistente.getState().reiniciar());
@@ -24,11 +26,20 @@ describe("AccionesCabecera", () => {
     expect(estado.contexto).toEqual({ expedientes: [{ id: "ES-2026-77", titulo }], origen: "oportunidad" });
   });
 
-  it("conserva el PDF, el expediente en Detalle y el cierre", () => {
+  it("si el código de descarga no llega, lo dice", async () => {
+    triggerDownload.mockRejectedValueOnce(new Error("Failed to load chunk"));
+    render(<AccionesCabecera pursuit={oportunidad()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Descargar PDF" }));
+    await vi.waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("No se pudo descargar el fichero", expect.anything()),
+    );
+  });
+
+  it("conserva el PDF, el expediente en Detalle y el cierre", async () => {
     render(<AccionesCabecera pursuit={oportunidad({ id: 42, licitacion_id: "ES-2026-77" })} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Descargar PDF" }));
-    expect(triggerDownload).toHaveBeenCalledWith("/api/v1/pursuits/42/ficha.pdf");
+    await vi.waitFor(() => expect(triggerDownload).toHaveBeenCalledWith("/api/v1/pursuits/42/ficha.pdf"));
     expect(screen.getByRole("link", { name: "Ver la licitación" })).toHaveAttribute("href", "/detalle?lic=ES-2026-77");
     expect(screen.getByRole("link", { name: "Cerrar la ficha" })).toHaveAttribute("href", "/oportunidades");
   });

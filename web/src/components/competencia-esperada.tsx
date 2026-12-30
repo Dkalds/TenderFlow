@@ -264,7 +264,7 @@ function Rivales({ data, vigiladas }: { data: CompetenciaEsperada; vigiladas: Re
       {!rivales.identidad_conocida && items.length > 0 && (
         <p className="text-tf-micro text-muted-foreground mt-1">
           Tu organización no ha declarado su NIF, así que podría aparecer en esta lista.{" "}
-          <EnlaceIr href="/equipo" className="text-tf-micro">
+          <EnlaceIr href="/equipo?tab=organizacion#nif" className="text-tf-micro">
             Declararlo en Equipo › Organización
           </EnlaceIr>
         </p>

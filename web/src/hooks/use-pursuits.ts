@@ -253,7 +253,8 @@ export function useCreatePursuit(meta?: QueryFeedbackMeta) {
   });
 }
 
-export function useUpdatePursuit(id: string | number, meta?: QueryFeedbackMeta) {
+/** `alAceptar` corre con la respuesta del PATCH; la mutación sigue pendiente hasta que acaban las relecturas. */
+export function useUpdatePursuit(id: string | number, meta?: QueryFeedbackMeta, alAceptar?: () => void) {
   const queryClient = useQueryClient();
   const pursuitId = String(id);
   const organizationId = useActiveOrganizationId();
@@ -285,6 +286,7 @@ export function useUpdatePursuit(id: string | number, meta?: QueryFeedbackMeta) 
       // detalle se sembraba en una entrada que nadie consulta y la vista se
       // quedaba esperando al refetch de la invalidación.
       queryClient.setQueryData([...pursuitKeys.detail(pursuitId), organizationId], pursuit);
+      alAceptar?.();
       return invalidatePursuits(queryClient, pursuitId);
     },
   });

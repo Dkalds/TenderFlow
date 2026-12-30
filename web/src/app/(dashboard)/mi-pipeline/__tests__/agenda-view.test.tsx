@@ -341,7 +341,17 @@ const pulsar = (name: string | RegExp, zona: Zona = screen) => fireEvent.click(z
 const escribir = (campo: string, value: string, zona: Zona = screen) =>
   fireEvent.change(zona.getByLabelText(campo), { target: { value } });
 
+/** Con el inspector al lado (`xl`) pulsar una fila la selecciona; en móvil, la abre. */
+const matchMediaBase = window.matchMedia;
+function conPantalla(ancho: "escritorio" | "movil") {
+  window.matchMedia = (query) => ({
+    ...matchMediaBase(query),
+    matches: ancho === "escritorio" && query.includes("min-width"),
+  });
+}
+
 beforeEach(() => {
+  conPantalla("escritorio");
   moverAsync.mockReset().mockResolvedValue({});
   updatePursuit.isPending = false;
   agendaState.isPending = false;
@@ -349,6 +359,52 @@ beforeEach(() => {
   filtersState.tecnologias = [];
   filtersState.ccaas = [];
   irA("/mi-pipeline");
+});
+
+describe("AgendaView — sin inspector al lado", () => {
+  beforeEach(() => conPantalla("movil"));
+
+  it("tocar la fila va a donde vive el compromiso, también en las tareas y los plazos", () => {
+    pintar({ items: [item(), { ...TAREA, pursuit_id: 12 }, hito(), CONTRATO_RENOVADO] });
+
+    const destino = (nombre: RegExp) => {
+      pulsar(nombre, filas());
+      return push.mock.lastCall?.[0];
+    };
+    expect(destino(/^Oportunidad: /)).toBe("/oportunidades/11");
+    expect(destino(/^Tarea: /)).toBe("/oportunidades/12");
+    expect(destino(/^Plazo del pliego: /)).toBe(`/oportunidades/${hito().pursuit_id}`);
+    expect(destino(/^Contrato: /)).toBe("/oportunidades/123");
+    expect(actualizarTarea).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-slot="agenda-filas"] [data-active]')).toBeNull();
+  });
+
+  it("tocar una señal o una renovación la lee: no crea la oportunidad ni con dos toques", () => {
+    const renovacion = item({ kind: "renovacion", licitacion_id: "REN-1", titulo: "Vence pronto", pursuit_id: null });
+    const { unmount } = pintar({ items: [renovacion, SENAL] });
+    const ficha = () => new URLSearchParams(window.location.search).get("ver");
+
+    const fila = filaDe("Vence pronto");
+    fireEvent.click(fila);
+    fireEvent.dblClick(fila);
+    fireEvent.keyDown(fila, { key: "Enter" });
+    expect(ficha()).toBe("REN-1");
+    unmount();
+
+    irA("/mi-pipeline?carril=triaje");
+    pintar({ items: [renovacion, SENAL] });
+    pulsar(/^Señal: /, filas());
+    expect(ficha()).toBe(SENAL.licitacion_id);
+    expect(createPursuit).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("«Editar acción» lleva a la ficha: el editor del inspector no se ve", () => {
+    pintar({ items: [{ ...TAREA, tarea_id: null }] });
+
+    pulsar("Editar acción", filas());
+    expect(push).toHaveBeenCalledWith("/oportunidades/11");
+  });
 });
 
 describe("AgendaView — carriles", () => {
@@ -742,6 +798,15 @@ describe("AgendaView — teclado", () => {
     expect(actualizarTarea).toHaveBeenCalledWith({ pursuitId: 11, taskId: 77, estado: "hecha" }, expect.anything());
   });
 
+  it("en ficha móvil los atajos no actúan: no se ve qué fila está seleccionada", () => {
+    conPantalla("movil");
+    pintar();
+
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.keyDown(window, { key: "c" });
+    expect(actualizarTarea).not.toHaveBeenCalled();
+  });
+
   it("⏎ abre la fila activa; con el foco en un botón o en otra fila, manda el foco", () => {
     pintar();
 
@@ -862,7 +927,7 @@ describe("AgendaView — lo primero que le falta a la oportunidad", () => {
     pintar({ items: [SIN_PASO] });
 
     expect(filas().queryByRole("button", { name: "Decidir" })).toBeNull();
-    // Sigue dejando abrir su ficha, que en móvil no tiene otro camino.
+    // Sigue dejando abrir su ficha.
     pulsar(/^Abrir ficha/, filas());
     expect(push).toHaveBeenCalledWith("/oportunidades/17");
 

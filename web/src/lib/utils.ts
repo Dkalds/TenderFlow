@@ -1,36 +1,4 @@
-import { type ClassValue, clsx } from "clsx";
-import { extendTailwindMerge } from "tailwind-merge";
-
-/**
- * `twMerge` con los tamaños propios de `globals.css`: la escala tipográfica
- * (`--text-tf-*`) y el de los campos de formulario (`--text-campo`).
- *
- * Sin configurar, tailwind-merge solo reconoce como tamaño los de Tailwind
- * (`text-xs`, `text-sm`…) y toma cualquier otro `text-*` por un color. Veía
- * `cn("text-tf-body", "text-muted-foreground")` como dos colores en conflicto y
- * se quedaba con el último: el tamaño desaparecía y el texto heredaba el del
- * padre. Le pasaba a todo sitio donde el tamaño compartía `cn()` con un color:
- * el path de fases, las cifras de la ficha y de la tarjeta del tablero, las
- * listas de /empresas. Declarados como tamaños, conviven con el color y se
- * resuelven contra `text-sm` y compañía como cualquier otro tamaño: gana el
- * último. Es lo que deja que el tamaño que un llamador pasa a `Input` o
- * `Textarea` sustituya a su `text-campo`.
- *
- * Un tamaño nuevo en la hoja tiene que entrar también aquí; el test de `cn`
- * lee `globals.css` y falla si falta alguno.
- */
-const twMerge = extendTailwindMerge({
-  extend: {
-    theme: {
-      // eslint-disable-next-line no-restricted-syntax -- es la talla `--text-tf-display`, no la clase retirada `tf-display`
-      text: ["tf-micro", "tf-meta", "tf-body", "tf-lede", "tf-title", "tf-display", "tf-hero", "campo"],
-    },
-  },
-});
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
+export { cn } from "./cn";
 
 /**
  * Marcador único de "sin dato" para todos los formateadores.
@@ -307,6 +275,11 @@ export function daysLeft(iso: string | null | undefined, ahora: number = Date.no
   // llevaría al día anterior en zonas al oeste de UTC.
   const diaObjetivo = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : diaISO(target);
   return Math.round((epochDelDia(diaObjetivo) - epochDelDia(diaISO(ahora))) / 86400000);
+}
+
+/** Si un plazo se publicó con su hora. Una fecha sola también puede llegar como medianoche sin zona desde el DTO. */
+export function tieneHora(value: string): boolean {
+  return /T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/.test(value);
 }
 
 /**

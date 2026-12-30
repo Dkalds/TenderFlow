@@ -49,8 +49,26 @@ describe("ListadoLicitaciones", () => {
   it("sigue anunciando como abierto el plazo que no ha vencido", () => {
     pintar({ fecha_limite: "2026-12-31" });
 
-    expect(screen.getByText("Hasta el 31 dic 2026")).toBeInTheDocument();
+    expect(screen.getByRole("link")).toHaveTextContent("Hasta el 31 dic 2026 · quedan 125 días");
     expect(screen.queryByText(/Plazo cerrado/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["vencida", { fecha_limite: "2026-03-03" }, true],
+    ["adjudicada sin fecha", { estado: "ADJ" }, true],
+    ["adjudicada antes de su fecha", { estado: "ADJ", fecha_limite: "2026-08-30" }, true],
+    ["abierta", { estado: "PUB", fecha_limite: "2026-08-28" }, false],
+    ["sin fecha", { estado: "PUB" }, false],
+  ])("una %s: tinta suave y sin prometer días solo si ya no admite ofertas", (_caso, anuncio, cerrada) => {
+    pintar(anuncio);
+
+    expect(screen.getByRole("heading").classList.contains("text-muted-foreground")).toBe(cerrada);
+    if (cerrada) expect(screen.getByRole("link")).not.toHaveTextContent(/Hasta el|quedan/);
+  });
+
+  it("de una adjudicada antes de su fecha dice que ya no admite ofertas", () => {
+    pintar({ estado: "ADJ", fecha_limite: "2026-08-30" });
+    expect(screen.getByText("Ya no admite ofertas")).toBeInTheDocument();
   });
 
   it("omite el chip de plazo cuando el anuncio no trae fecha límite", () => {
