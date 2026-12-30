@@ -14,8 +14,9 @@ from llm.client import AVAILABLE_MODELS, provider_for
 from llm.providers import LLMAuthError, LLMModelUnavailableError
 from scheduler.jobs import llm_models_canary
 from scheduler.pipeline_pasos_impl import _run_llm_models_canary
+from services.investigador.preguntas import RESERVA
 
-NIM = [m for m in AVAILABLE_MODELS if provider_for(m) == "nvidia"]
+NIM = [*(m for m in AVAILABLE_MODELS if provider_for(m) == "nvidia"), RESERVA]
 
 
 class _Canary:
@@ -80,7 +81,7 @@ def test_catalogo_ok_y_chat_ok(canary):
     assert [c["model"] for c in canary.llamadas] == NIM
     # Petición mínima y sin traza de razonamiento (registro del cliente).
     assert all(c["max_tokens"] <= 16 for c in canary.llamadas)
-    assert all(c["chat_template_kwargs"] == {"thinking": False} for c in canary.llamadas)
+    assert not any(v for c in canary.llamadas for v in c["chat_template_kwargs"].values())
 
 
 def test_sin_key_se_queda_en_el_catalogo(canary):

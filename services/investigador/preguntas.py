@@ -14,6 +14,9 @@ import json
 import re
 import threading
 import time
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed, wait
+from contextlib import suppress
+from contextvars import copy_context
 from dataclasses import dataclass, replace
 from datetime import date
 from functools import cache
@@ -42,7 +45,16 @@ from shared.texto import sin_tildes
 log = get_logger(__name__)
 
 PLAZO_IA_S = 20.0
-_PLAZO_SIN_RAZONAR_S = 8.0
+#: Sin razonar contesta en 1 s. A los 4 s se corta: 5 de 62 tardaron más, y alguna no contesta.
+_TOPE_SIN_RAZONAR_S = 4.0
+#: A ratos NVIDIA rechaza dos de cada tres peticiones a un modelo y atiende las de otro. Este
+#: aprueba el examen, pero razonando, que son unos 9 s: por eso no va primero.
+#: shortcut: puesto a mano; que salga de ``llm_modelos`` cuando el Investigador tenga ahí su
+#: examen (ADR-044). Mientras, ``llm_models_canary`` avisa si NVIDIA lo retira.
+RESERVA = "poolside/laguna-xs-2.1"
+_ESPERA_RESERVA_S = 3.0
+#: Rescates a la vez. Sobreviven a la pregunta que los pidió, así que ``LLM_TOKENS`` no los acota.
+_rescates = threading.BoundedSemaphore(8)
 _MAX_MOTIVO = 300
 
 _INSTRUCCIONES = """\
@@ -194,7 +206,9 @@ def _traducir_frase(pregunta: PreguntaIn, hoy: date) -> Traduccion:
         return Traduccion("resultado", ficha=recordada, de_cache=True)
 
     inicio = time.monotonic()
-    traduccion = _consultar_ia(system, mensajes, herramientas, lista)
+    traduccion = _consultar_ia(
+        system, mensajes, herramientas, lista, hay_ficha=pregunta.ficha is not None
+    )
     if traduccion.ficha is not None:
         ficha = _sin_plazo_inventado(traduccion.ficha, pregunta)
         traduccion = replace(traduccion, ficha=ficha)
@@ -204,31 +218,81 @@ def _traducir_frase(pregunta: PreguntaIn, hoy: date) -> Traduccion:
 
 
 def _consultar_ia(
-    system: str, mensajes: list[ChatMessage], herramientas: list[Herramienta], lista: list[str]
+    system: str,
+    mensajes: list[ChatMessage],
+    herramientas: list[Herramienta],
+    lista: list[str],
+    *,
+    hay_ficha: bool,
 ) -> Traduccion:
-    """Primero sin razonar: tarda 2 s y no 8. Lo que no sea válido se repite razonando; lo
-    que no contesta, igual: los cortes del proveedor suelen ser de una sola petición."""
+    """El modelo de siempre y, si tarda o falla, también :data:`RESERVA`. Gana el primero que
+    responda algo que se entienda."""
     limite = time.monotonic() + PLAZO_IA_S
+
+    def pide(mensajes: list[ChatMessage], modelo: str | None = None) -> Future[Traduccion]:
+        # Con su contexto: ahí va a quién se le cobra.
+        return hilos.submit(
+            copy_context().run, _preguntar, system, mensajes, herramientas, lista, limite, modelo
+        )
+
+    hilos = ThreadPoolExecutor(2, thread_name_prefix="investigador-ia")
+    try:
+        titular = pide(mensajes)
+        wait([titular], timeout=_ESPERA_RESERVA_S)
+        if titular.done():
+            primera = titular.result()
+            if primera.salida != "palabras" or primera.motivo == "presupuesto":
+                return primera
+        en_curso = [titular]
+        if _rescates.acquire(blocking=False):
+            # Copia el relleno de las frases anteriores. Con ficha sobran: la lleva la última.
+            reserva = pide(mensajes[-1:] if hay_ficha else mensajes, RESERVA)
+            reserva.add_done_callback(lambda _: _rescates.release())
+            en_curso.append(reserva)
+        with suppress(TimeoutError):
+            for hecha in as_completed(en_curso, timeout=max(0, limite - time.monotonic())):
+                if hecha.result().salida != "palabras":
+                    return hecha.result()
+        return Traduccion("palabras", motivo="ia_no_disponible")
+    finally:
+        # shortcut: la que pierde sigue hasta su plazo; cortarla si se acercan al límite de NVIDIA.
+        hilos.shutdown(wait=False)
+
+
+def _preguntar(
+    system: str,
+    mensajes: list[ChatMessage],
+    herramientas: list[Herramienta],
+    lista: list[str],
+    limite: float,
+    modelo: str | None,
+) -> Traduccion:
+    """Primero sin razonar: tarda 1 s y no 8. Lo que no sea válido se repite razonando. La
+    reserva razona siempre: sin hacerlo falla 9 de las 31 preguntas del examen."""
     nada = Traduccion("palabras", motivo="ia_no_disponible")
-    razonar = False
-    for primero in (True, False):
-        plazo_s = _PLAZO_SIN_RAZONAR_S if primero else limite - time.monotonic()
+    for razonar in (True,) if modelo else (False, True):
         try:
             eleccion = elegir_herramienta(
-                system, mensajes, herramientas, plazo_s=plazo_s, razonar=razonar
+                system,
+                mensajes,
+                herramientas,
+                plazo_s=limite - time.monotonic(),
+                razonar=razonar,
+                tope_peticion_s=None if razonar else _TOPE_SIN_RAZONAR_S,
+                modelo=modelo,
             )
         except LLMBudgetExceeded:
             return Traduccion("palabras", motivo="presupuesto")
         except SinEleccion as exc:
-            log.warning("investigador.sin_eleccion", causa=exc.motivo, razonar=razonar)
-            if exc.motivo == "proveedor":
+            log.warning(
+                "investigador.sin_eleccion", causa=exc.motivo, razonar=razonar, modelo=modelo
+            )
+            if exc.motivo in ("proveedor", "plazo"):
                 return nada
-            razonar = exc.motivo != "plazo"
             continue
         traduccion = _interpretar(eleccion, lista)
         if traduccion.salida != "palabras":
             return traduccion
-        razonar = True
     return nada
 
 

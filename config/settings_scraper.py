@@ -32,10 +32,10 @@ class ScraperSettings(EntornoSettings):
     DAILY_MAX_PAGES: int = 50
     # Pasadas seguidas del carril diario con el cursor del ATOM de PLACSP
     # parado tras las que se ingiere el ZIP mensual del mes en curso
-    # (`scheduler/respaldo_zip_placsp.py`). 6 pasadas de 4 h son un día, que es
-    # lo que tarda el ZIP en regenerarse: caer antes reprocesaría el mismo
-    # fichero. 0 apaga el respaldo.
-    PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP: int = 6
+    # (`scheduler/respaldo_zip_placsp.py`). 14 son de dos a tres días
+    # y medio, según corran 6 pasadas al día o 4: PLACSP genera el feed una vez al
+    # día y un domingo sin tanda suele dejar 11 o 12 sin avance. 0 lo apaga.
+    PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP: int = 14
     # Límite de tamaño para un adjunto individual (pliego), plan Pliegos+RAG F7.
     # Mucho más chico que MAX_DOWNLOAD_SIZE_BYTES (pensado para ZIPs mensuales
     # con miles de entries) — un PDF de pliego legítimo rara vez supera 50 MB.

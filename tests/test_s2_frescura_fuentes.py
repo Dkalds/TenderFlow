@@ -64,14 +64,14 @@ def test_el_inventario_declara_umbral_opcionalidad_y_antiguedad_del_dato() -> No
     tiempo: el resto guarda posiciones de paginación y sería una alarma permanente.
     """
     assert {s.source_id: (s.opcional, s.max_antiguedad_dato_hours) for s in REGISTERED_SOURCES} == {
-        "placsp": (False, 48),
+        "placsp": (False, 96),
         "ted": (False, 168),
         "galicia_rss": (False, None),
         "euskadi_rss": (False, None),
         "pscp": (True, None),
         "tacrc": (True, None),
-        "placsp_watched_company_awards": (True, 48),
-        "placsp_agregadas": (True, 48),
+        "placsp_watched_company_awards": (True, 96),
+        "placsp_agregadas": (True, 96),
         "placsp_menores": (True, 168),
         "placsp_consultas": (True, 168),
     }
@@ -96,9 +96,16 @@ def test_el_inventario_declara_umbral_opcionalidad_y_antiguedad_del_dato() -> No
                 "estado": "sin_datos_nuevos",
                 "lag_hours": 0.4,
                 "antiguedad_dato_hours": 384.0,
-                "max_antiguedad_dato_hours": 48,
+                "max_antiguedad_dato_hours": 96,
             },
             id="feed_congelado_con_runs_exitosos",
+        ),
+        pytest.param(
+            # Del viernes a las 19:18 a leer, ya de madrugada, la tanda del lunes.
+            _fila("placsp", horas=0.4, cursor=_hace(80)),
+            {},
+            {"estado": "fresca", "antiguedad_dato_hours": 80.0},
+            id="domingo_sin_tanda",
         ),
         pytest.param(
             _fila("placsp", horas=0.4, cursor=_hace(2)),
@@ -147,9 +154,9 @@ def test_el_inventario_declara_umbral_opcionalidad_y_antiguedad_del_dato() -> No
         ),
         pytest.param(
             # Sin el cursor vivo basta la foto que dejó el run al terminar.
-            {**_fila("placsp", horas=0.4), "cursor_value": _hace(72)},
+            {**_fila("placsp", horas=0.4), "cursor_value": _hace(16 * _DIA)},
             {"sin_datos_nuevos": ["placsp"]},
-            {},
+            {"antiguedad_dato_hours": 384.0},
             id="solo_la_foto_del_ultimo_run",
         ),
         pytest.param(
