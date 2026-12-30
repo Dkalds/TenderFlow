@@ -27,6 +27,16 @@ describe("destinoDeAviso", () => {
     ["un expediente, a su inspector", { licitacion_id: "PA-S 2026/000058" }, "/detalle?lic=PA-S%202026%2F000058"],
     ["si ya es oportunidad, a su ficha", { pursuit_id: 4, licitacion_id: "A/1" }, "/oportunidades/4"],
     [
+      "una mención, a la conversación donde está",
+      { type: "pursuit_mencion:81", pursuit_id: 4, licitacion_id: "A/1" },
+      "/oportunidades/4?tab=conversacion",
+    ],
+    [
+      "un comentario, también",
+      { type: "pursuit_comentada:81", pursuit_id: 4, licitacion_id: "A/1" },
+      "/oportunidades/4?tab=conversacion",
+    ],
+    [
       "un documento nuevo, a lo que cambió en el pliego, también si ya es oportunidad (CU-47)",
       { type: "licitacion_documento_nuevo:812", licitacion_id: "A/1", pursuit_id: 4 },
       "/detalle?lic=A%2F1&ficha=completa#ficha-cambios",

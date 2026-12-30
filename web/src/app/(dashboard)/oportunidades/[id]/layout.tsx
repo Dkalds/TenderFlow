@@ -8,9 +8,10 @@ import type { Metadata } from "next";
  * pestañas y todas se llamaban «TenderFlow», así que la pestaña, el marcador y
  * el historial no servían para volver a ninguno.
  *
- * No se resuelve el título real del anuncio a propósito: exigiría una llamada
- * autenticada desde el servidor para una cadena decorativa, y el identificador
- * ya está en la URL — no expone nada nuevo.
+ * No se resuelve aquí el título real del anuncio a propósito: exigiría una
+ * llamada autenticada desde el servidor, y el identificador ya está en la URL —
+ * no expone nada nuevo. Lo pone la ficha al recibir la oportunidad
+ * (`useTituloPestana`); éste es el valor inicial.
  */
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;

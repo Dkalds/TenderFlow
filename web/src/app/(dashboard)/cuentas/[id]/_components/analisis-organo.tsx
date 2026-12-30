@@ -73,7 +73,7 @@ export function AnalisisOrgano({
             <h2 id={`${id}-titulo`} className="font-display text-tf-lede font-semibold text-pretty">
               {organos.length > 1 ? `Histórico de ${organo}` : "Histórico del órgano"}
             </h2>
-            <p className="text-tf-meta text-muted-foreground mt-0.5">
+            <p className="text-tf-meta text-muted-foreground mt-0.5 max-w-prose">
               Las cifras de Mercado › Órganos, sin filtros de ámbito.
               {organos.length > 1 && " No se suman entre órganos: cada uno se mide sobre su propio histórico."}
             </p>
@@ -164,7 +164,9 @@ export function AnalisisOrgano({
             )}
             {(data?.estacionalidad?.length ?? 0) > 0 && (
               <section>
-                <SectionTitle as="h3">Cuándo publica</SectionTitle>
+                <SectionTitle as="h3" hint="Media de licitaciones por mes">
+                  Cuándo publica
+                </SectionTitle>
                 <OrganosEstacionalidadChart data={data?.estacionalidad ?? []} />
               </section>
             )}

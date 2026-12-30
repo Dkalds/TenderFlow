@@ -63,6 +63,8 @@ export interface NavPage {
   singleValueFilterKeys?: GlobalFilterKey[];
   /** Filtros de {@link FILTROS_OPT_IN} que la página aplica además del resto. */
   optInFilterKeys?: GlobalFilterKey[];
+  /** La comunidad del ámbito no recorta esta página, pero sí se resalta en ella. */
+  resaltaCcaa?: boolean;
 }
 
 export interface NavSection {
@@ -173,6 +175,7 @@ export const SECTIONS: NavSection[] = [
         description: "Dónde se licita: por comunidad autónoma y por importe.",
         // `GET /analytics/geography` solo filtra por fechas y tecnología.
         globalFilterKeys: ["fecha", "tecnologia"],
+        resaltaCcaa: true,
       },
       {
         label: "Tecnologías",
@@ -448,6 +451,13 @@ export function pageOptInFilterKeys(pathname: string, vista?: string | null): Gl
   return FILTROS_OPT_IN.filter(
     (clave) => absorbidas.length > 0 && absorbidas.every((item) => item.optInFilterKeys?.includes(clave)),
   );
+}
+
+/** ¿La vista resalta la comunidad del ámbito en vez de recortar por ella? (`NavPage.resaltaCcaa`). */
+export function pageResaltaCcaa(pathname: string, vista?: string | null): boolean {
+  const slug = pathname.replace(/^\//, "").split("/")[0];
+  const page = findPage(slug) ?? (vista ? paginaDeVista(slug, vista) : undefined);
+  return page?.resaltaCcaa === true;
 }
 
 /**

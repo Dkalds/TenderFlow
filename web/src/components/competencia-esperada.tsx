@@ -29,6 +29,7 @@ import * as React from "react";
 import Link from "next/link";
 import { BarraPct, BarraTramos, Muestra } from "@/components/console/dibujos";
 import { EnlaceIr, PanelError, ROTULO_DATO, SectionTitle } from "@/components/console/panel";
+import { EnlaceDeclararNif } from "@/components/enlace-declarar-nif";
 import { alPulsarFicha, rutaFicha } from "@/components/ficha/enlace-ficha";
 import { Badge } from "@/components/ui/badge";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
@@ -264,9 +265,7 @@ function Rivales({ data, vigiladas }: { data: CompetenciaEsperada; vigiladas: Re
       {!rivales.identidad_conocida && items.length > 0 && (
         <p className="text-tf-micro text-muted-foreground mt-1">
           Tu organización no ha declarado su NIF, así que podría aparecer en esta lista.{" "}
-          <EnlaceIr href="/equipo?tab=organizacion#nif" className="text-tf-micro">
-            Declararlo en Equipo › Organización
-          </EnlaceIr>
+          <EnlaceDeclararNif className="text-tf-micro" />
         </p>
       )}
     </div>

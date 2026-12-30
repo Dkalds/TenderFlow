@@ -203,7 +203,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
                     <p className={cn("text-tf-meta font-semibold", banda.tone)}>
                       {banda.label} · {filas.length}
                     </p>
-                    {banda.hint && <p className="text-tf-micro text-muted-foreground">{banda.hint}</p>}
+                    {banda.hint && <p className="text-tf-micro text-muted-foreground max-w-prose">{banda.hint}</p>}
                   </div>
                   {/* Con una sola, su propia fila ya lo ofrece. */}
                   {porCerrar.length > 1 && (

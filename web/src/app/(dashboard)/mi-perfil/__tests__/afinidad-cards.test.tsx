@@ -63,7 +63,7 @@ describe("CpvsInteresCard", () => {
     const { onRemove } = renderCard({ cpvs: ["72000000", "45000000"] });
 
     expect(
-      screen.getByRole("button", { name: "Quitar 72000000, Servicios TI: consultoría, desarrollo, internet" }),
+      screen.getByRole("button", { name: "Quitar 72000000 Servicios TI: consultoría, desarrollo, internet" }),
     ).toHaveTextContent("72000000");
     // El que el catálogo no conoce sigue ahí, solo con su código.
     fireEvent.click(screen.getByRole("button", { name: "Quitar 45000000" }));

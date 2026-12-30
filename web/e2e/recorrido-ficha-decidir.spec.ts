@@ -63,13 +63,13 @@ test("la ficha dice qué cambió, qué se cumple y qué revisar, y desde ella se
   await expect(indicio.getByText(/^Art\. 87\.1\.a\) LCSP/)).toBeVisible();
   await expect(indicio.getByText(/^Son indicios/)).toBeVisible();
 
-  // ── Competencia: sin NIF no hay ceros, hay que declararlo ────────────────
+  // ── Competencia: sin NIF no hay ceros. La cuenta solo tiene la organización
+  // personal, que no lo declara: el enlace lleva a crear la de equipo.
   const historial = page.getByRole("region", { name: "Tu historial aquí" });
   await expect(historial.getByText("Declara el NIF de tu organización")).toBeVisible();
-  await expect(historial.getByRole("link", { name: "Declararlo en Equipo › Organización" })).toHaveAttribute(
-    "href",
-    "/equipo?tab=organizacion#nif",
-  );
+  await expect(
+    historial.getByRole("link", { name: "Crear una organización de equipo para declararlo" }),
+  ).toHaveAttribute("href", "/equipo?tab=organizacion#nueva-organizacion");
   // El órgano lleva a su perfil en Mercado.
   await expect(page.getByRole("article").getByRole("link", { name: "Gobierno de Canarias" })).toHaveAttribute(
     "href",

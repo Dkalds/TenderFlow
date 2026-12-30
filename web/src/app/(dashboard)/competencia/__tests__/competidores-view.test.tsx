@@ -5,7 +5,7 @@
  * perfil y meterla en el cara a cara— llegan a donde tienen que llegar.
  */
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import type { Schemas } from "@/lib/api-types";
 import { conProveedores } from "@/test/proveedores";
@@ -116,14 +116,14 @@ describe("Competidores — la vista contra el contrato", () => {
     );
   });
 
-  it("pinta las pymes; sin cobertura del dato de ofertantes, «Oferta única» se abstiene", async () => {
+  it("sin cobertura medida, «Oferta única» y las pymes se abstienen", async () => {
     renderVista();
 
-    expect(await screen.findByText("18,0%")).toBeInTheDocument();
+    expect(await screen.findAllByText("sin cobertura medida del dato de origen")).toHaveLength(2);
     expect(screen.getByText("Adjudicaciones a pymes")).toBeInTheDocument();
-    // Un 27 % sin denominador no se publica.
-    expect(screen.getByText("sin cobertura medida del dato de origen")).toBeInTheDocument();
+    // Un 27 % o un 18 % sin denominador no se publican.
     expect(screen.queryByText("27,0%")).not.toBeInTheDocument();
+    expect(screen.queryByText("18,0%")).not.toBeInTheDocument();
     // Y con el ámbito analizado entero no se avisa de ningún recorte.
     expect(screen.queryByText("Ámbito recortado")).not.toBeInTheDocument();
   });
@@ -134,6 +134,24 @@ describe("Competidores — la vista contra el contrato", () => {
     expect(await screen.findByText("27,0%")).toBeInTheDocument();
     expect(screen.getByText("Ámbito recortado")).toBeInTheDocument();
     expect(screen.getByText(/salen de las 5\.000 más recientes/)).toBeInTheDocument();
+  });
+
+  it("las pymes salen de las adjudicaciones que declaran el dato, y solo si son bastantes", async () => {
+    // Ninguna lo declara: el 0 de `pct_pyme` es un hueco, no un mercado sin pymes.
+    renderVista({ pct_pyme: 0, pct_pyme_declaradas: null, cobertura_pyme_pct: 0 });
+    expect(await screen.findByText("solo 0,0% de las adjudicaciones traen el dato")).toBeInTheDocument();
+    expect(screen.queryByText("0,0%")).not.toBeInTheDocument();
+    cleanup();
+
+    renderVista({ pct_pyme: 18, pct_pyme_declaradas: 31, cobertura_pyme_pct: 58 });
+    expect(await screen.findByText("31,0%")).toBeInTheDocument();
+    expect(screen.getByText("de las que dicen el tamaño de la empresa · cobertura 58,0%")).toBeInTheDocument();
+    expect(screen.queryByText("18,0%")).not.toBeInTheDocument();
+  });
+
+  it("mientras carga no pinta un titular que luego cambia: el encabezado queda para el lector de pantalla", () => {
+    renderVista();
+    expect(screen.getByRole("heading", { level: 2, name: "Quién gana en el ámbito actual" })).toHaveClass("sr-only");
   });
 
   it("el perfil arranca abierto con la primera y pide todas sus identidades", async () => {

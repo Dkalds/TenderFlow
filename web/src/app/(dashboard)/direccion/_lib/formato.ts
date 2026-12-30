@@ -58,6 +58,12 @@ export function tonoDelta(tarjeta: Pick<Tarjeta, "delta" | "mejor_si" | "delta_c
   return sube === ((tarjeta.mejor_si ?? "sube") === "sube") ? "mejor" : "peor";
 }
 
+/** De cuántas oportunidades sale una cifra: «1 oportunidad», «12 oportunidades», «ninguna oportunidad». */
+export function cuantasOportunidades(n: number): string {
+  if (n === 0) return "ninguna oportunidad";
+  return `${formatNumber(n)} ${n === 1 ? "oportunidad" : "oportunidades"}`;
+}
+
 /**
  * La línea de comparación de una tarjeta, o `null` si no hay ninguna que
  * decir (sin ventana, la tarjeta no se compara).
@@ -66,7 +72,7 @@ export function lineaComparacion(tarjeta: Tarjeta): string | null {
   if (tarjeta.depende_del_periodo === false) return "Foto de hoy: no depende del periodo.";
   if (tarjeta.n_anterior == null) return null;
   if (tarjeta.anterior == null) {
-    return `Hace un año, sin base (n = ${formatNumber(tarjeta.n_anterior)}).`;
+    return `Hace un año, sin base: ${cuantasOportunidades(tarjeta.n_anterior)}.`;
   }
   const frente = `frente a ${formatoCorto(tarjeta.unidad, tarjeta.anterior)} hace un año`;
   if (tarjeta.delta == null) return frente;

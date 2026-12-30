@@ -35,16 +35,9 @@
  */
 
 import * as React from "react";
+import { EnlaceDeclararNif } from "@/components/enlace-declarar-nif";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
-import {
-  Aviso,
-  EnlaceIr,
-  PanelEmpty,
-  PanelError,
-  PanelLoading,
-  ROTULO_DATO,
-  Segmented,
-} from "@/components/console/panel";
+import { Aviso, PanelEmpty, PanelError, PanelLoading, ROTULO_DATO, Segmented } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useBatallasContraMi } from "@/hooks/use-empresa-competencia";
@@ -130,11 +123,7 @@ export function CompanyContraMi({
           )}
 
           {data.sin_nif_propio && (
-            <Aviso
-              tone="info"
-              role="note"
-              action={<EnlaceIr href="/equipo?tab=organizacion#nif">Declararlo en Equipo › Organización</EnlaceIr>}
-            >
+            <Aviso tone="info" role="note" action={<EnlaceDeclararNif />}>
               Tu organización no ha declarado su NIF, así que no sabemos cuál es tu empresa entre los adjudicatarios: de
               un cierre perdido solo se puede afirmar que tu equipo perdió, no quién ganó.
             </Aviso>

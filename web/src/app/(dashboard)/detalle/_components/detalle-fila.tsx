@@ -165,7 +165,8 @@ export function DetalleFila({
                   activo={ccaaOn}
                   onToggle={onToggleCcaa}
                   className={cn(
-                    "rounded-sm px-0.5 transition-colors",
+                    // Diana de 24 px en la tarjeta sin que la línea crezca (WCAG 2.5.8).
+                    "rounded-sm px-0.5 transition-colors max-md:-my-1 max-md:py-1",
                     ccaaOn ? "bg-primary-selected text-primary font-medium" : "hover:text-foreground",
                   )}
                 />

@@ -11,6 +11,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { SeguirBoton } from "@/components/seguir-boton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePerfilCompetidor } from "@/hooks/use-empresa-competencia";
+import { useTituloPestana } from "@/hooks/use-titulo-pestana";
 import { useFilters } from "@/lib/filters";
 import { cn, diaISO, diaISOEnDias, formatDate, formatNumber } from "@/lib/utils";
 
@@ -133,6 +134,7 @@ export function CompanyProfile({ empresaId, groupIds }: CompanyProfileProps) {
   ]);
 
   const { data: profile, isLoading, isPlaceholderData, error, refetch } = usePerfilCompetidor(empresaId, scopeQuery);
+  useTituloPestana(profile?.empresa.nombre);
 
   if (isLoading) return <ProfileSkeleton />;
 

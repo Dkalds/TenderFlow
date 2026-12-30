@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Loader2 } from "lucide-react";
+import Link from "next/link";
 import { SeguirBoton } from "@/components/seguir-boton";
 import { CompararBoton } from "@/components/pliego/comparar-boton";
 import { Button } from "@/components/ui/button";
@@ -10,8 +11,8 @@ import { DescarteConMotivoBoton, type Descarte } from "./radar-descarte-motivo";
 
 /**
  * Barra de acciones del inspector, fija al pie, en dos filas con pesos
- * distintos: arriba la decisión (abrir oportunidad, seguir, descartar), con
- * caja; debajo lo que la aplaza (comparar, silenciar, posponer), en texto. El
+ * distintos: arriba la decisión (abrir la oportunidad, o verla si el equipo ya
+ * la tiene; seguir; descartar), con caja; debajo lo que la aplaza (comparar, silenciar, posponer), en texto. El
  * anuncio original se abre desde la cabecera, junto a su expediente.
  *
  * La columna anclada mide 432 px: cada fila tiene que caber con sus etiquetas
@@ -60,15 +61,21 @@ export function InspectorAcciones({
       className="border-divider bg-card flex flex-none flex-col gap-1.5 border-t px-4.5 pt-3 pb-2"
     >
       <div className="flex items-center gap-1.5">
-        <Button
-          type="button"
-          onClick={onOpenPursuit}
-          disabled={opening}
-          className="text-tf-body h-9 flex-1 gap-1.5 px-3 font-semibold [&_svg]:size-3.5"
-        >
-          {opening && <Loader2 className="animate-spin" aria-hidden="true" />}
-          Abrir oportunidad
-        </Button>
+        {tender.pursuit_id != null ? (
+          <Button asChild variant="outline" className="text-tf-body h-9 flex-1 px-3 font-semibold">
+            <Link href={`/oportunidades/${tender.pursuit_id}`}>Ver oportunidad</Link>
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            onClick={onOpenPursuit}
+            disabled={opening}
+            className="text-tf-body h-9 flex-1 gap-1.5 px-3 font-semibold [&_svg]:size-3.5"
+          >
+            {opening && <Loader2 className="animate-spin" aria-hidden="true" />}
+            Abrir oportunidad
+          </Button>
+        )}
         {/* El control único (ADR-031 §C). Nombre accesible = el texto visible,
             como antes: «Seguir» / «Siguiendo». */}
         <SeguirBoton

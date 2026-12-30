@@ -88,9 +88,9 @@ export function RadarView() {
   const verFicha = React.useCallback(
     (index: number) => {
       setSelected(index);
-      // En móvil no hay inspector: la ficha del expediente, que ahí es el panel.
-      if (modo === "tarjeta") abrirFicha(rows[index].id_externo);
-      else setFichaAbierta(true);
+      // En móvil no hay inspector, y anclado ya está a la vista: la ficha del expediente.
+      if (modo === "sheet") setFichaAbierta(true);
+      else abrirFicha(rows[index].id_externo);
     },
     [modo, rows, setSelected],
   );
@@ -103,7 +103,7 @@ export function RadarView() {
   const enDescartadas = consola.segment === "descartadas";
   const delRanking = consola.segment === "bandeja" || consola.segment === "todas";
   const conAlertas = consola.deMisAlertas && delRanking;
-  const cargadas = consola.counts.todas ?? 0;
+  const cargadas = consola.ranking?.items.length ?? 0;
   const total = consola.ranking?.total ?? cargadas;
 
   const statusLine = enProximas
@@ -126,7 +126,7 @@ export function RadarView() {
           segment={consola.segment}
           onSegment={consola.setSegment}
           counts={consola.counts}
-          recortado={total > cargadas}
+          recortadas={consola.recortadas}
           sort={consola.sort}
           onSort={consola.setSort}
           // «Restaurar» solo se ofrece donde se ven las descartadas.
@@ -176,7 +176,7 @@ export function RadarView() {
               descarte={consola}
               // Por el recuento y no por las filas: un filtro de etiqueta también las vacía.
               primeras={
-                consola.segment === "bandeja" && total > cargadas && !consola.counts.bandeja ? cargadas : undefined
+                consola.segment === "bandeja" && total > cargadas && consola.counts.bandeja === 0 ? cargadas : undefined
               }
               alertas={
                 conAlertas
@@ -190,7 +190,11 @@ export function RadarView() {
         <RadarPie
           statusLine={statusLine}
           ranking={!enProximas}
-          alcance={delRanking && consola.ranking ? { total, cargadas, deMisAlertas: conAlertas } : undefined}
+          alcance={
+            delRanking && consola.ranking
+              ? { total, cargadas, deMisAlertas: conAlertas, conOportunidad: consola.segment === "todas" }
+              : undefined
+          }
         />
       </section>
 

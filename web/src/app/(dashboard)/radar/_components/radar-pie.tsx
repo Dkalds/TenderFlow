@@ -10,7 +10,7 @@ const SHORTCUTS = [
   { key: "J K", label: "navegar" },
   { key: "S", label: "seguir" },
   { key: "X", label: "descartar" },
-  { key: "⏎", label: "abrir ficha" },
+  { key: "⏎", label: "ver ficha" },
 ];
 
 /** Pie de la consola: qué se está viendo y con qué teclas se recorre. */
@@ -21,8 +21,8 @@ export function RadarPie({
 }: {
   statusLine: string;
   ranking?: boolean;
-  /** En las bandejas del ranking: cuántas hay, cuántas han llegado y si son las de sus alertas. */
-  alcance?: { total: number; cargadas: number; deMisAlertas: boolean };
+  /** En las bandejas del ranking: cuántas hay, cuántas han llegado y qué lista es. */
+  alcance?: { total: number; cargadas: number; deMisAlertas: boolean; conOportunidad: boolean };
 }) {
   const withFilters = useWithFilters();
   return (
@@ -38,7 +38,9 @@ export function RadarPie({
                 ? `Las ${formatNumber(alcance.cargadas)} mejores de ${formatNumber(alcance.total)}`
                 : alcance.deMisAlertas
                   ? "Todas las de tus alertas"
-                  : "El ranking entero, sin las descartadas"}
+                  : alcance.conOportunidad
+                    ? "El ranking entero, sin las descartadas"
+                    : "Todas las que quedan por revisar"}
             </span>
           )}
           <EnlaceIr

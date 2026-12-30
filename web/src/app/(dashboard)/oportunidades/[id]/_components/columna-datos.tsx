@@ -36,7 +36,7 @@ export function ColumnaDatos({
     >
       <FichaDatos pursuit={pursuit} editando={editando === "proxima" ? null : editando} onEditar={onEditar} />
       <ProximaAccion
-        key={`${pursuit.id}:${pursuit.version}`}
+        key={pursuit.id}
         pursuit={pursuit}
         editando={editando === "proxima"}
         onEditar={(abierto) => onEditar(abierto ? "proxima" : null)}

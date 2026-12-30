@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { AvisoSinPerfil } from "@/components/aviso-sin-perfil";
 import { CompetenciaEsperadaBlock } from "@/components/competencia-esperada";
 import { Panel, PanelTitle } from "@/components/console/panel";
 import { DocumentosBlock } from "@/components/documentos-block";
@@ -117,6 +118,7 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
       </header>
 
       <FichaCifras licitacion={l} columnas={4} />
+      <AvisoSinPerfil signals={l.score_signals} />
       <FichaAvisos flags={l.risk_flags} />
       <FichaNovedades licitacionId={l.id_externo} />
       <IndiceDeSecciones />

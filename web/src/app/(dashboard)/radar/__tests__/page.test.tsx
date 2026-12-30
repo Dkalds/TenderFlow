@@ -309,8 +309,60 @@ describe("RadarPage", () => {
     radarState.data = { items: [tender()], signals: SIGNALS_SANAS, total: 1 };
     renderRadar();
 
-    expect(screen.getByText("El ranking entero, sin las descartadas")).toBeInTheDocument();
+    expect(screen.getByText("Todas las que quedan por revisar")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Bandeja 1" })).toBeInTheDocument();
+    // «Todas» trae además lo que ya es oportunidad: hasta pedirla no se sabe cuántas son.
+    pulsar("Todas —");
+    expect(screen.getByText("El ranking entero, sin las descartadas")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Todas 1" })).toBeInTheDocument();
+  });
+
+  it("CU-10: lo que ya es oportunidad dice su fase y lleva a ella, sin crear otra", () => {
+    radarState.data = {
+      items: [
+        tender({ pursuit_id: 12, pursuit_status: "preparing" }),
+        tender({ id_externo: "LIC-2", titulo: "Libre" }),
+      ],
+      signals: SIGNALS_SANAS,
+    };
+    renderRadar();
+
+    expect(screen.getByText("Preparando oferta")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver oportunidad de Mantenimiento SAP" })).toHaveAttribute(
+      "href",
+      "/oportunidades/12",
+    );
+    expect(screen.queryByRole("button", { name: ABRIR })).toBeNull();
+    expect(screen.getByRole("button", { name: "Abrir oportunidad para el equipo: Libre" })).toBeInTheDocument();
+  });
+
+  it("anclado, la fila lee y el inspector crea", async () => {
+    conAnchoDePantalla(1366);
+    renderRadar();
+
+    expect(screen.queryByRole("button", { name: ABRIR })).toBeNull();
+    pulsar("Ver ficha de Mantenimiento SAP");
+    expect(fichaEnUrl()).toBe("LIC-1");
+    expect(createPursuit).not.toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: "Abrir oportunidad" })).toBeInTheDocument();
+  });
+
+  it("el inspector dice el órgano y el importe una vez, arriba, y no repite la cifra del score", async () => {
+    conAnchoDePantalla(1366);
+    radarState.data = {
+      items: [
+        tender({ risk_flags: ["fuera_de_rango"], explicacion: ["Puntúa 87 sobre 100.", "Encaja por CPV."], cpv: null }),
+      ],
+      signals: SIGNALS_SANAS,
+    };
+    const { container } = renderRadar();
+    const inspector = container.querySelector("aside")!;
+    await waitFor(() => expect(inspector).toHaveTextContent("Encaja por CPV."));
+
+    expect(within(inspector).getAllByText("Ayuntamiento de Madrid")).toHaveLength(1);
+    // Con avisos de riesgo el estado se aparta; el importe, no.
+    expect(within(inspector).getAllByText(/250\.000/)).toHaveLength(1);
+    expect(inspector).not.toHaveTextContent("Puntúa 87 sobre 100.");
   });
 
   it("si ya sigues todas las que llegaron recortadas, no dice que la bandeja esté al día", () => {
@@ -446,7 +498,8 @@ describe("RadarPage", () => {
     // En móvil no hay inspector: la opción va plegada en el desglose de la fila.
     decisiones = { ids: [], puede_decidir_equipo: true, historial: [] };
     renderRadar();
-    pulsar(/Ver de qué está hecha la puntuación/);
+    // El nombre empieza por lo que se ve (WCAG 2.5.3).
+    pulsar("87 Caliente: ver de qué está hecha la puntuación");
     fireEvent.click(screen.getByText("Descartar con motivo"));
     fireEvent.click(screen.getByRole("checkbox", { name: "Descartar para todo el equipo" }));
     const guardar = screen.getByRole("button", { name: "Descartar para el equipo" });
@@ -731,14 +784,14 @@ describe("RadarPage — foco y teclado", () => {
     expect(createPursuit).not.toHaveBeenCalled();
   });
 
-  // «Ver ficha» existe donde el inspector no está anclado; al lado de la lista
-  // no llevaría a ninguna parte.
+  // Donde el inspector es un panel, «Ver ficha» lo abre y va aparte; anclado, abre
+  // el expediente y ocupa el sitio de «Abrir», que ya está en el inspector.
   it.each([
     // En móvil la ficha la abre la propia fila: sus tres acciones son descartar, seguir y abrir.
     ["ficha móvil: las tres acciones de cada fila", 375, 3, 9],
     ["ficha con `Sheet`: esas y «Ver ficha»", 768, 3, 12],
     ["tabla: solo las cuatro de la fila activa", 1024, 3, 4],
-    ["tabla con el inspector anclado: las tres de la fila activa", 1366, 0, 3],
+    ["tabla con el inspector anclado: las tres de la fila activa", 1366, 3, 3],
   ])("acciones alcanzables con el teclado, %s (%i px)", (_caso, ancho, fichas, alcanzables) => {
     conAnchoDePantalla(ancho);
     const lista = renderTresFilas().querySelector('[data-slot="radar-lista"]')!;

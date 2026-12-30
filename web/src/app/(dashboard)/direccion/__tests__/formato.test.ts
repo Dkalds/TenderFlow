@@ -40,7 +40,8 @@ it("una diferencia que no se distingue del azar no se pinta como mejora, y se di
 
 it("sin ventana no compara; sin base el año pasado, lo dice", () => {
   expect(linea({ valor: 0.4 })).toBeNull();
-  expect(linea({ valor: 0.4, n_anterior: 2, anterior: null })).toBe("Hace un año, sin base (n = 2).");
+  expect(linea({ valor: 0.4, n_anterior: 2, anterior: null })).toBe("Hace un año, sin base: 2 oportunidades.");
+  expect(linea({ valor: 0.4, n_anterior: 0, anterior: null })).toBe("Hace un año, sin base: ninguna oportunidad.");
   expect(linea({ depende_del_periodo: false })).toBe("Foto de hoy: no depende del periodo.");
 });
 

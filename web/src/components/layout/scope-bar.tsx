@@ -7,11 +7,11 @@ import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AmbitoIntro } from "@/components/layout/ambito-intro";
 import { FranjaFuentesParadas } from "@/components/layout/franja-fuentes-paradas";
-import { BarraConAmbito, BarraSinAmbito } from "@/components/layout/scope-barras";
+import { BarraConAmbito, BarraSinAmbito, BotonBuscar, describirFueraDeAmbito } from "@/components/layout/scope-barras";
 import { BarraAmbitoMovil } from "@/components/layout/scope-movil";
 import { chipsDelAmbito } from "@/components/layout/scope-chips";
 import { ScrollEdge, useScrollEdgeState } from "@/components/layout/scroll-edge";
-import { BarraDeCuenta, UtilidadesBarra } from "@/components/layout/scope-utilidades";
+import { UtilidadesBarra } from "@/components/layout/scope-utilidades";
 import { useAnnounceOnChange } from "@/components/live-region";
 import { useValorDiferido } from "@/hooks/use-valor-diferido";
 import { useDataFreshness } from "@/hooks/use-data-freshness";
@@ -25,6 +25,7 @@ import {
   FILTROS_OPT_IN,
   pageGlobalFilterKeys,
   pageOptInFilterKeys,
+  pageResaltaCcaa,
   pageSingleValueFilterKeys,
   pathUsesGlobalFilters,
   type GlobalFilterKey,
@@ -77,7 +78,16 @@ const RETRASO_BUSQUEDA_MS = 300;
  * desplaza lo dibuja el borde de scroll (`scroll-edge.tsx`).
  */
 const CABECERA =
-  "sticky top-0 z-30 flex h-[52px] flex-none [scrollbar-width:none] items-center gap-2 overflow-x-auto bg-background px-3.5 max-md:h-12 max-md:px-3 [&::-webkit-scrollbar]:hidden";
+  "@container/barra sticky top-0 z-30 flex h-[52px] flex-none items-center gap-2 bg-background max-md:h-12";
+
+/**
+ * Lo que se desplaza cuando no cabe es el ámbito, no la barra: Buscar, Exportar y
+ * la campana van fuera de esta caja y no salen nunca de la vista. Desde `md`, el
+ * borde derecho se desvanece para decir que hay más; en móvil la fila del ámbito
+ * cabe siempre y solo lo lleva el aviso de filtros que no aplican.
+ */
+const CAJA_AMBITO =
+  "flex h-full min-w-0 flex-auto [scrollbar-width:none] items-center gap-2 overflow-x-auto pl-3.5 max-md:px-3 md:desvanecer-derecha md:pr-8 [&::-webkit-scrollbar]:hidden";
 
 export function ScopeBar() {
   const pathname = usePathname();
@@ -88,6 +98,13 @@ export function ScopeBar() {
   const { relative, fuentesParadas } = useDataFreshness();
   const { canUndo, canRedo, undo, redo } = useScopeHistory();
   const [editorOpen, setEditorOpen] = React.useState(false);
+  // Al cambiar de pantalla se cierra: el editor enlaza a Licitaciones y la barra
+  // no se desmonta al navegar.
+  const [rutaVista, setRutaVista] = React.useState(pathname);
+  if (rutaVista !== pathname) {
+    setRutaVista(pathname);
+    setEditorOpen(false);
+  }
   // La búsqueda se teclea aquí y llega a la URL con retraso. Vive en la barra,
   // que no se desmonta al navegar, y no en el editor, que sí al cerrarse.
   const busqueda = useValorDiferido(filters.q, filters.setQ, RETRASO_BUSQUEDA_MS);
@@ -165,6 +182,12 @@ export function ScopeBar() {
   // Filtros activos que esta pantalla NO aplica. Cero cuando la página consume
   // el ámbito entero.
   const outOfScopeCount = activeCount - Object.keys(scopedParams).length;
+  const fueraDeAmbito = describirFueraDeAmbito(
+    outOfScopeCount,
+    filterParams.ccaa !== undefined && pageResaltaCcaa(pathname, vista),
+  );
+  // Los filtros que el editor no ofrece aquí. Los opt-in no cuentan: faltan en casi todas.
+  const noOfrecidos = TODAS_LAS_CLAVES.filter((key) => !FILTROS_OPT_IN.includes(key) && !shows(key));
 
   /** Limpia solo lo que no aplica: lo que sí filtra la pantalla se conserva. */
   const clearOutOfScope = React.useCallback(() => {
@@ -198,6 +221,7 @@ export function ScopeBar() {
         shows={shows}
         singleTecnologia={singleValueKeys.includes("tecnologia")}
         busqueda={busqueda}
+        noOfrecidos={noOfrecidos}
       />
       {activeCount > 0 && (
         <div className="border-divider mt-1 border-t pt-2">
@@ -213,63 +237,56 @@ export function ScopeBar() {
   // Contrato de filtros por página: donde no aplican, no se pintan chips que no
   // filtran nada. Si además hay filtros activos, se dice.
   //
-  // Las dos ramas comparten cabecera y el hueco del final (exportar y campana), en la misma posición del árbol.
+  // Las dos ramas comparten cabecera, Buscar y el hueco del final (exportar y campana), en la misma posición del árbol.
   // Antes cada rama pintaba su propia `NotificationBell`: al pasar de un
   // espacio con ámbito a otro sin él, React la desmontaba y la volvía a montar
   // (entonces cerraba y reabría un SSE; hoy perdería el menú abierto).
   return (
     <>
-      {/* La barra scrollea en horizontal, así que el borde no puede vivir dentro
-          (lo recortaría el `overflow`): va como hermano, con alto cero. */}
       {/* En móvil, con ámbito, una sola fila que lo resume y abre el editor en
           una hoja (`scope-movil.tsx`). Sin ámbito solo se pinta el aviso de
           filtros que no aplican; sin él, nada: buscar y la campana van arriba. */}
       <header
         data-slot="barra-ambito"
-        className={cn(
-          CABECERA,
-          !filtersApply && "max-md:desvanecer-derecha max-md:pr-8",
-          !filtersApply && (activeCount === 0 || deCuenta) && "max-md:hidden",
-        )}
+        className={cn(CABECERA, !filtersApply && (activeCount === 0 || deCuenta) && "max-md:hidden")}
       >
-        {filtersApply ? (
-          <>
-            <BarraAmbitoMovil
-              chips={chips}
-              recuento={recuento}
-              outOfScopeCount={outOfScopeCount}
-              onClearOutOfScope={clearOutOfScope}
-              historial={historial}
-              editor={editor}
-              onAbrir={pedirCatalogo}
-              extraExport={cierreExport}
-            />
-            <div className="hidden md:contents">
-              <BarraConAmbito
+        <div
+          data-slot="ambito-desplazable"
+          className={cn(CAJA_AMBITO, !filtersApply && "max-md:desvanecer-derecha max-md:pr-8")}
+        >
+          {filtersApply ? (
+            <>
+              <BarraAmbitoMovil
                 chips={chips}
-                editor={editor}
-                editorOpen={editorOpen}
-                onEditorOpenChange={onEditorOpenChange}
-                onAcercarseAlEditor={pedirCatalogo}
-                historial={historial}
-                outOfScopeCount={outOfScopeCount}
-                onClearOutOfScope={clearOutOfScope}
                 recuento={recuento}
-                relative={relative}
-                onSearch={() => setCommandOpen(true)}
+                fueraDeAmbito={fueraDeAmbito}
+                onClearOutOfScope={clearOutOfScope}
+                historial={historial}
+                editor={editor}
+                onAbrir={pedirCatalogo}
+                extraExport={cierreExport}
               />
-            </div>
-          </>
-        ) : deCuenta ? (
-          <BarraDeCuenta onSearch={() => setCommandOpen(true)} />
-        ) : (
-          <BarraSinAmbito
-            activeCount={activeCount}
-            onReset={filters.resetFilters}
-            relative={relative}
-            onSearch={() => setCommandOpen(true)}
-          />
-        )}
+              <div className="hidden md:contents">
+                <BarraConAmbito
+                  chips={chips}
+                  editor={editor}
+                  editorOpen={editorOpen}
+                  onEditorOpenChange={onEditorOpenChange}
+                  onAcercarseAlEditor={pedirCatalogo}
+                  historial={historial}
+                  fueraDeAmbito={fueraDeAmbito}
+                  onClearOutOfScope={clearOutOfScope}
+                  recuento={recuento}
+                  relative={relative}
+                />
+              </div>
+            </>
+          ) : (
+            // En Ajustes no hay datos del mercado que filtrar ni actualizar: solo Buscar y la campana.
+            !deCuenta && <BarraSinAmbito activeCount={activeCount} onReset={filters.resetFilters} relative={relative} />
+          )}
+        </div>
+        <BotonBuscar onSearch={() => setCommandOpen(true)} />
         <UtilidadesBarra filtersApply={filtersApply} extraParams={cierreExport} />
       </header>
       <FranjaFuentesParadas fuentes={fuentesParadas} />

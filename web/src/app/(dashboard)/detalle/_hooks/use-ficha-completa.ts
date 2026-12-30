@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback } from "react";
-import { parseAsStringLiteral, useQueryState } from "nuqs";
+import { parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
+import { PARAMETRO_ORIGEN, vueltaAlOrigen } from "@/components/ficha/origen-ficha";
 import type { ModoInspector } from "../../radar/_hooks/use-media-query";
 
 /**
@@ -12,17 +13,20 @@ import type { ModoInspector } from "../../radar/_hooks/use-media-query";
  * - Siempre que haya una licitación abierta por debajo de `md` (modo
  *   `tarjeta`), donde no hay inspector: antes, abrir una fila en el móvil era
  *   un clic sin respuesta.
+ *
+ * `vuelta` es el espacio desde el que se abrió (`?origen=`), si no fue la tabla.
  */
 export function useFichaCompleta({ modo, detailId }: { modo: ModoInspector; detailId: string | null }) {
   const [ficha, setFicha] = useQueryState(
     "ficha",
     parseAsStringLiteral(["completa"] as const).withOptions({ history: "push", shallow: true }),
   );
+  const [origen] = useQueryState(PARAMETRO_ORIGEN, parseAsString);
   const enMovil = modo === "tarjeta";
   const activa = Boolean(detailId) && (ficha === "completa" || enMovil);
   const abrir = useCallback(() => void setFicha("completa"), [setFicha]);
   const cerrar = useCallback(() => void setFicha(null, { history: "replace" }), [setFicha]);
-  return { activa, enMovil, abrir, cerrar };
+  return { activa, enMovil, vuelta: vueltaAlOrigen(origen, detailId), abrir, cerrar };
 }
 
 export interface PasoDeFicha {

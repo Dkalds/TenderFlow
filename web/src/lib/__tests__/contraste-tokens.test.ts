@@ -135,6 +135,20 @@ describe("tema claro: texto sobre superficies tintadas", () => {
   });
 });
 
+describe("tema oscuro: texto sobre superficies tintadas", () => {
+  // Los chips de la Agenda, la watchlist y las decisiones: `bg-x/10 text-x` en una
+  // tarjeta o en la página. El rojo no llega en popovers ni en la fila activa, y
+  // por eso ahí va sin relleno (`ui/badge.tsx`).
+  it.each(
+    ["primary", "success", "warning", "info", "destructive", "muted-foreground"].flatMap((token) =>
+      ["card", "background"].map((superficie) => [token, superficie] as const),
+    ),
+  )("--%s pasa 4,5:1 sobre su tinte del 10 %% en --%s", (token, superficie) => {
+    const tinta = color("oscuro", token);
+    expect(ratioContraste(tinta, mezcla(tinta, color("oscuro", superficie), 0.1))).toBeGreaterThanOrEqual(AA_TEXTO);
+  });
+});
+
 describe("el marco y las cotas", () => {
   // El marco (rail, cabecera de la portada) va igual en los dos temas: sus tokens
   // solo están en `:root`. El par `sol`/`rail` es el anillo de foco.

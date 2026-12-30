@@ -13,7 +13,7 @@
  * sí, y son el camino de teclado.
  */
 
-import { Fragment } from "react";
+import { Fragment, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
 
 import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
@@ -34,6 +34,12 @@ export function TendenciasHeatmap({
 }) {
   const scopedHref = useScopedHref();
   const hayDatos = heatmapData && heatmapData.meses.length > 0 && heatmapData.estados.length > 0;
+  const cajaRef = useRef<HTMLDivElement>(null);
+  // Los meses van de antiguo a reciente: sin esto la vista se abría por los más viejos.
+  useLayoutEffect(() => {
+    const caja = cajaRef.current;
+    if (caja && !isLoading) caja.scrollLeft = caja.scrollWidth;
+  }, [heatmapData, isLoading]);
   return (
     <Panel className="min-w-0">
       <PanelTitle
@@ -47,16 +53,26 @@ export function TendenciasHeatmap({
       {isLoading ? (
         <PanelLoading height={300} />
       ) : hayDatos ? (
-        <div className="overflow-x-auto">
+        <div
+          ref={cajaRef}
+          role="region"
+          aria-label="Mapa de calor: licitaciones por mes y estado"
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- región con scroll: WCAG 2.1.1 exige que el teclado pueda desplazarla sin recorrer sus enlaces
+          tabIndex={0}
+          className="relative overflow-x-auto rounded-sm"
+        >
           {/* Una sola rejilla para cabecera y filas: con una por fila, los meses
               se iban corriendo respecto a su columna. */}
           <div
-            className="grid min-w-full items-center gap-1"
+            className="grid items-center gap-1"
             style={{
+              // Tan ancha como sus columnas: si no, los rótulos fijos se quedan atrás al desplazarla.
+              minWidth: `${8.5 + heatmapData.meses.length * 3}rem`,
               gridTemplateColumns: `8.5rem repeat(${heatmapData.meses.length}, minmax(2.75rem, 1fr))`,
             }}
           >
-            <div className="bg-card sticky left-0 z-10 h-full" />
+            {/* El anillo del color de la tarjeta tapa los meses que pasan por detrás entre fila y fila. */}
+            <div className="bg-card ring-card sticky left-0 z-10 h-full ring-2" />
             {heatmapData.meses.map((mes, i) => (
               <Link
                 key={mes}
@@ -74,7 +90,7 @@ export function TendenciasHeatmap({
                 {/* `col` viaja con el código de la columna, no con la
                     etiqueta: sin traducir, la fila del heatmap se rotula "AGR". */}
                 <Pista contenido={estadoLabel(estado)}>
-                  <div className="text-tf-meta bg-card sticky left-0 z-10 truncate py-1.5 pr-2">
+                  <div className="text-tf-meta bg-card ring-card sticky left-0 z-10 truncate pr-2 leading-8 ring-2">
                     {estadoLabel(estado)}
                   </div>
                 </Pista>

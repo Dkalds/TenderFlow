@@ -204,6 +204,10 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
               item={item}
               enfoque={agenda.focoAccion}
               soloPlazo={porCerrar}
+              // En la lista entera y no en `items`, que ya viene filtrada.
+              oportunidad={agenda.data?.items?.find(
+                (otro) => otro.kind === "pursuit" && otro.pursuit_id === item.pursuit_id,
+              )}
             />
           )}
           {esPursuitOTarea && !porCerrar && item.pursuit_id != null && <AgendaTareas pursuitId={item.pursuit_id} />}

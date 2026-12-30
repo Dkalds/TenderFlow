@@ -25,6 +25,17 @@ describe("DatosDelAnuncio", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
+  it("dice la duración en castellano y el CPV con su nombre si lo hay", () => {
+    const lic = { duracion_valor: 36, duracion_unidad: "MON", cpv: "72263000" } as unknown as LicitacionPublica;
+    const { rerender } = render(<DatosDelAnuncio lic={lic} cpvNombre="Servicios de implementación de software" />);
+    const cpv = () => screen.getByText("CPV").nextElementSibling;
+
+    expect(screen.getByText("Duración").nextElementSibling).toHaveTextContent(/^36 meses$/);
+    expect(cpv()).toHaveTextContent(/^72263000 Servicios de implementación de software$/);
+    rerender(<DatosDelAnuncio lic={lic} />);
+    expect(cpv()).toHaveTextContent(/^72263000$/);
+  });
+
   it("sin órgano no ocupa hueco", () => {
     pintar(null, null);
     expect(screen.queryByText("Órgano de contratación")).not.toBeInTheDocument();

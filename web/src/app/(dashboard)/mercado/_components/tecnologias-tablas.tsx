@@ -8,9 +8,13 @@
  * agregado completo, así que no hay nada que volver a pedir.
  */
 
+import { useState } from "react";
+
 import { CotaScore } from "@/components/console/chip-banda";
-import { Panel, PanelTitle } from "@/components/console/panel";
+import { Panel, PanelLoading, PanelTitle } from "@/components/console/panel";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Pista } from "@/components/ui/pista";
@@ -91,16 +95,30 @@ export function TecnologiasTabla({
   );
 }
 
+/** Las que caben junto al gráfico de barras; el resto, a un clic. */
+const PUNTUADAS_A_LA_VISTA = 5;
+
 /**
  * La banda la decide el backend (ADR-014): la cota pinta `band`, no un umbral
  * del score calculado aquí. El título abre la ficha como en el resto de listas.
  */
-export function TecnologiasTopScore({ items }: { items: ScoredItem[] }) {
+export function TecnologiasTopScore({ items, isLoading = false }: { items: ScoredItem[]; isLoading?: boolean }) {
+  const [todas, setTodas] = useState(false);
   return (
     <Panel className="min-w-0">
-      <PanelTitle title="Las 20 licitaciones mejor puntuadas" />
+      <PanelTitle
+        title="Mejor puntuadas"
+        actions={
+          items.length > PUNTUADAS_A_LA_VISTA && (
+            <Button variant="outline" size="sm" aria-expanded={todas} onClick={() => setTodas((t) => !t)}>
+              {todas ? `Ver solo ${PUNTUADAS_A_LA_VISTA}` : `Ver las ${formatNumber(items.length)}`}
+            </Button>
+          )
+        }
+      />
+      {isLoading && <PanelLoading height={420} />}
       <ul className="divide-divider divide-y">
-        {items.slice(0, 20).map((item) => (
+        {items.slice(0, todas ? undefined : PUNTUADAS_A_LA_VISTA).map((item) => (
           <li key={item.id_externo} className="flex items-start gap-3 py-3 first:pt-1 last:pb-0">
             <span>
               <span className="sr-only">Puntuación, banda {item.band}: </span>
@@ -112,7 +130,7 @@ export function TecnologiasTopScore({ items }: { items: ScoredItem[] }) {
                   idExterno={item.id_externo}
                   className="text-tf-body hover:text-primary line-clamp-2 font-medium"
                 >
-                  {item.titulo || item.id_externo}
+                  <TituloLicitacion titulo={item.titulo || item.id_externo} />
                 </EnlaceFicha>
               </Pista>
               <div className="text-tf-meta text-muted-foreground mt-0.5 flex flex-wrap items-baseline gap-x-3">

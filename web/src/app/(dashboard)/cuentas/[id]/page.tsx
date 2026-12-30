@@ -28,6 +28,7 @@ import { EtiquetasEditorDiferido } from "@/components/etiquetas/etiquetas-diferi
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useFichaCuenta } from "@/hooks/use-cuentas";
 import { usePuedeEscribir } from "@/hooks/use-organization";
+import { useTituloPestana } from "@/hooks/use-titulo-pestana";
 import { cn } from "@/lib/utils";
 
 import { EditarCuentaDialog } from "../_components/editar-cuenta-dialog";
@@ -52,6 +53,7 @@ export default function FichaCuentaPage() {
   const etiquetas = useEtiquetasDe("cuenta", objetoId ? [objetoId] : []);
   const { dejarDeSeguir, pendiente } = useBajaConDeshacer();
   const [editando, setEditando] = React.useState(false);
+  useTituloPestana(ficha?.cuenta.nombre);
 
   if (cuentaId == null) {
     return (
@@ -161,9 +163,12 @@ export default function FichaCuentaPage() {
         <AnalisisOrgano organos={cuenta.organos ?? []}>
           <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
             <div className="flex min-w-0 flex-col gap-4">
-              {/* Con un solo órgano, nombrarlo en cada fila es repetir la cuenta. */}
-              <BloquePublicaciones bloque={ficha.publicaciones} conOrgano={(cuenta.organos ?? []).length > 1} />
-              <BloqueVencimientos bloque={ficha.vencimientos} conOrgano={(cuenta.organos ?? []).length > 1} />
+              <BloquePublicaciones bloque={ficha.publicaciones} organos={cuenta.organos ?? []} />
+              <BloqueVencimientos
+                bloque={ficha.vencimientos}
+                conOrgano={(cuenta.organos ?? []).length > 1}
+                puedeEscribir={puedeEscribir}
+              />
             </div>
             <aside className="flex min-w-0 flex-col gap-4">
               <BloqueOportunidades bloque={ficha.oportunidades} />

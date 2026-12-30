@@ -66,7 +66,13 @@ export function DetallePie({
   return (
     // Mismo criterio que la barra de arriba: con cinco páginas en la ventana
     // la paginación no cabe a 375 px y se desplaza el pie, no el documento.
-    <div className="border-divider bg-card flex h-11 flex-none [scrollbar-width:none] items-center gap-3 overflow-x-auto border-t px-4 md:px-6 [&::-webkit-scrollbar]:hidden">
+    <div
+      className={cn(
+        "border-divider bg-card flex h-11 flex-none [scrollbar-width:none] items-center gap-3 overflow-x-auto border-t px-4 md:px-6 [&::-webkit-scrollbar]:hidden",
+        // Con el aviso, las flechas de página se salían de la pantalla del móvil: bajan a otra línea.
+        clientSorted && "max-md:h-auto max-md:flex-wrap max-md:gap-y-1.5 max-md:py-2",
+      )}
+    >
       <span className="tf-tnum text-tf-micro text-muted-foreground">{showingLine}</span>
       {/* La explicación va también en `sr-only`: con el `title` de antes solo
           la veía quien pasaba el ratón, y es justo la advertencia que dice que
@@ -90,7 +96,7 @@ export function DetallePie({
         </span>
       ))}
       <span className="bg-divider mx-0.5 hidden h-4.5 w-px xl:block" aria-hidden="true" />
-      <nav aria-label="Paginación" className="flex items-center gap-0.5">
+      <nav aria-label="Paginación" className="ml-auto flex items-center gap-0.5">
         <Tooltip>
           <TooltipTrigger asChild>
             <button

@@ -57,9 +57,12 @@ describe("titulares de Mercado", () => {
     expect(texto(titularTecnologias(tecnologias))).toBe(
       "SAP es la tecnología que más se detecta: 120 de 900 licitaciones",
     );
-    expect(texto(titularCpv({ cpv: "72000000", importe_total: 5_000_000 }))).toMatch(
-      /^El CPV 72000000 es el que más importe mueve: 5/,
+    const cpv = { cpv: "72000000", importe_total: 5_000_000 };
+    expect(texto(titularCpv(cpv, "Servicios TI"))).toMatch(
+      /^«Servicios TI» \(CPV 72000000\) es lo que más importe mueve: 5/,
     );
+    // Código fuera del catálogo: sin nombre que dar, se cita el código.
+    expect(texto(titularCpv(cpv, ""))).toMatch(/^El CPV 72000000 es el que más importe mueve: 5/);
   });
 
   it("sin líder no hay titular", () => {

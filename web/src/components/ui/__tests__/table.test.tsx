@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import {
   Table,
@@ -45,6 +45,32 @@ describe("Table", () => {
     const cabecera = screen.getByRole("columnheader", { name: "Nombre" });
     expect(cabecera).toHaveClass(...CABECERA_COLUMNA.split(" "));
     expect(cabecera.className).not.toMatch(/font-mono|text-\[/);
+  });
+
+  // jsdom no mide: el ancho del contenido se pone a mano.
+  it.each([
+    ["con su título", <TableCaption key="t">Lotes del expediente</TableCaption>, "Lotes del expediente"],
+    ["sin título", null, "Tabla con desplazamiento horizontal"],
+  ])("si no cabe, %s, se puede desplazar con el teclado y tiene nombre", (_caso, titulo, nombre) => {
+    const ancho = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
+    render(
+      <Table>
+        {titulo}
+        <TableBody />
+      </Table>,
+    );
+    expect(screen.getByRole("region", { name: nombre })).toHaveAttribute("tabindex", "0");
+    ancho.mockRestore();
+  });
+
+  it("si cabe, no añade una parada de tabulador", () => {
+    render(
+      <Table>
+        <TableBody />
+      </Table>,
+    );
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+    expect(screen.getByRole("table").parentElement).not.toHaveAttribute("tabindex");
   });
 
   it("la cabecera de columna es la única versal: sans, 12 px y un tracking corto", () => {

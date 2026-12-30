@@ -16,6 +16,8 @@
  * Funciones puras, sin `"use client"`: el prefetch en servidor de la pantalla
  * (`_lib/prefetch.ts`) calcula con ellas la misma query que el hook.
  */
+import type { SortingState } from "@tanstack/react-table";
+import { formatVentana } from "@/lib/utils";
 
 const _CIERRE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -35,9 +37,17 @@ export function cierreParams(desde: string | null, hasta: string | null): Record
 
 /** Texto del chip que declara el recorte activo, o `null` si no hay ninguno. */
 export function cierreLabel(params: Record<string, string>): string | null {
-  const { cierre_desde: desde, cierre_hasta: hasta } = params;
-  if (desde && hasta) return `Cierra ${desde} → ${hasta}`;
-  if (hasta) return `Cierra hasta ${hasta}`;
-  if (desde) return `Cierra desde ${desde}`;
-  return null;
+  const ventana = formatVentana(params.cierre_desde, params.cierre_hasta);
+  return ventana && `Cierra ${ventana}`;
+}
+
+const SIN_ORDEN: SortingState = [];
+const POR_CIERRE: SortingState = [{ id: "fecha_limite", desc: false }];
+
+/**
+ * El orden con el que se entra: quien llega por una ventana de cierre viene a
+ * ver qué vence, y sin él el listado abría por lo publicado hace menos.
+ */
+export function ordenInicial(params: Record<string, string>): SortingState {
+  return params.cierre_desde || params.cierre_hasta ? POR_CIERRE : SIN_ORDEN;
 }

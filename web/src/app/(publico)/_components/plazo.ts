@@ -43,6 +43,23 @@ export type Plazo = {
   urgente: boolean;
 };
 
+/**
+ * Cuántos anuncios de un hub admiten ofertas, o `null` si no se sabe.
+ *
+ * Lo da el índice de hubs. Un hub bajo su umbral no está en él, pero cabe entero
+ * en una página y sus filas lo dicen. Un prefijo CPV, o una API anterior al
+ * campo, se quedan sin cifra: contar solo la página a la vista sería inventarla.
+ */
+export function enPlazoDelHub(
+  hub: { en_plazo?: number | null } | undefined,
+  licitaciones: readonly Pick<LicitacionPublica, "en_plazo">[],
+  total: number,
+): number | null {
+  if (hub?.en_plazo != null) return hub.en_plazo;
+  const seSabe = licitaciones.length === total && licitaciones.every((lic) => lic.en_plazo != null);
+  return seSabe ? licitaciones.filter((lic) => lic.en_plazo).length : null;
+}
+
 const DIAS_URGENTE = 7;
 
 /**

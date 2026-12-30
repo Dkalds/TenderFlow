@@ -13,22 +13,25 @@
  *   último que se busca y lo único irreversible.
  *
  * La organización personal no declara NIF ni capacidad a propósito: no concurre
- * a nada. La biblioteca sí la tiene (CU-45): borrar la cuenta la vacía. Y
+ * a nada. En su sitio va el alta de una compartida, que al crearse lleva a su
+ * NIF. La biblioteca sí la tiene (CU-45): borrar la cuenta la vacía. Y
  * también elige tecnologías, pesos e informe, que valen para quien trabaja solo.
  *
  * Cada panel tiene su `id` y el resto de la consola enlaza al que toca.
  */
 
 import * as React from "react";
-import { Aviso, PanelEmpty } from "@/components/console/panel";
+import { PanelEmpty } from "@/components/console/panel";
 import { type OrganizacionActiva, type Organization } from "@/hooks/use-organization";
 import { useSaltoAlPanel } from "../_hooks/use-salto-al-panel";
 import { BibliotecaCard } from "./biblioteca-card";
 import { CicloOrganizacion } from "./ciclo-organizacion";
+import { CrearOrganizacion } from "./crear-organizacion";
 import { DatosLicitadorCard } from "./datos-licitador-card";
 import { InformeSemanalCard } from "./informe-semanal-card";
 import { OrganizacionCapacidadCard } from "./organizacion-capacidad-card";
 import { OrganizacionNifsCard } from "./organizacion-nifs-card";
+import { PanelAnclado } from "./panel-anclado";
 import { PesosGoNoGoCard } from "./pesos-go-no-go-card";
 import { PlantillaTareasCard } from "./plantilla-tareas-card";
 import { ProbabilidadesEtapaCard } from "./probabilidades-etapa-card";
@@ -73,10 +76,13 @@ export function OrganizacionTab({
     <div ref={contenido} className="space-y-8">
       <Seccion titulo="Con qué te presentas">
         {isPersonal ? (
-          <Aviso tone="info" role="note">
-            Tu organización personal no concurre a licitaciones: la identidad fiscal, los datos para los documentos y el
-            perfil de capacidad se declaran en una organización compartida.
-          </Aviso>
+          <PanelAnclado id="nueva-organizacion" title="Crea tu organización" tono="accent">
+            <p className="text-tf-body text-muted-foreground mb-4 max-w-[62ch]">
+              Tu organización personal no concurre a licitaciones: la identidad fiscal, los datos para los documentos y
+              el perfil de capacidad se declaran en una organización compartida.
+            </p>
+            <CrearOrganizacion />
+          </PanelAnclado>
         ) : (
           <>
             <OrganizacionNifsCard organizationId={organizationId} canManage={canManage} />

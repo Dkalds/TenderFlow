@@ -52,7 +52,7 @@ const LENTES: Record<
   { ejeX: string; ejeY: string; cuadrantes: Record<Cuadrante, string>; destacado: Cuadrante }
 > = {
   precio: {
-    ejeX: "Baja media (el eje no empieza en 0)",
+    ejeX: "Baja media",
     ejeY: "Importe medio (escala logarítmica)",
     cuadrantes: {
       arribaIzquierda: "Contratos grandes, baja contenida",
@@ -92,7 +92,8 @@ const TECHO_CLIENTES = 112;
 
 /**
  * Lo que mide cada eje. En la baja, el tramo que ocupan las empresas con una
- * quinta parte de aire a cada lado: desde 0 se apelotonaban contra el borde.
+ * quinta parte de aire a cada lado: desde 0 se apelotonaban contra el borde. El
+ * aire no baja de 0 si ninguna baja es negativa.
  */
 function dominios(
   puntos: readonly PuntoMapaCompetidor[],
@@ -104,8 +105,9 @@ function dominios(
   const maxX = Math.max(...xs);
   if (lente === "clientes") return { x: [0, Math.max(maxX, 1)], y: [0, TECHO_CLIENTES] };
   const aire = Math.max((maxX - minX) * 0.2, 1);
+  const desde = Math.floor(minX - aire);
   return {
-    x: [Math.floor(minX - aire), Math.ceil(maxX + aire)],
+    x: [minX >= 0 ? Math.max(0, desde) : desde, Math.ceil(maxX + aire)],
     y: [HOLGURA_LOG[0](Math.min(...ys)), HOLGURA_LOG[1](Math.max(...ys))],
   };
 }
@@ -159,6 +161,7 @@ export function CompetidoresMapaChart({
   const conMedianas = medianaX != null && medianaY != null;
   const enY = (y: number) => (lente === "precio" ? Math.log10(y) : y);
   const dominio = puntos.length > 0 ? dominios(puntos, lente) : undefined;
+  const ejeX = dominio && dominio.x[0] !== 0 ? `${config.ejeX} (el eje no empieza en 0)` : config.ejeX;
   const colocados = sinChoques(
     puntos,
     ({ x, y }) => ({ x, y: enY(y) }),
@@ -180,7 +183,7 @@ export function CompetidoresMapaChart({
             tick={{ fontSize: 12 }}
             tickFormatter={(v: number) => formatPercent(v, 0)}
           >
-            <Label value={config.ejeX} position="bottom" offset={6} fontSize={12} className="fill-muted-foreground" />
+            <Label value={ejeX} position="bottom" offset={6} fontSize={12} className="fill-muted-foreground" />
           </XAxis>
         ) : (
           <XAxis

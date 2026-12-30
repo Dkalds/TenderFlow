@@ -28,7 +28,10 @@ vi.mock("@/hooks/use-organization", () => ({
 }));
 vi.mock("@/lib/api-client", () => ({ apiMutate: vi.fn() }));
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
-vi.mock("@/hooks/use-avisos", () => ({ useAvisos: () => ({ data: { sin_leer: 0 } }) }));
+vi.mock("@/hooks/use-avisos", () => ({
+  useAvisos: () => ({ data: { sin_leer: 0 } }),
+  useMarcarLeidos: () => ({ mutate: vi.fn() }),
+}));
 
 import { ConsoleRail, RAIL_WIDTH } from "@/components/layout/console-rail";
 
@@ -86,6 +89,24 @@ describe("ConsoleRail", () => {
     expect(within(rail).queryAllByRole("link", { name: "Dirección" })).toHaveLength(visible ? 1 : 0);
     // Dirigir una organización no abre la administración de la plataforma.
     expect(within(rail).queryAllByRole("link", { name: "Administración" })).toHaveLength(admin ? 1 : 0);
+  });
+
+  it("trae a la vista el destino activo al entrar y al cambiar de espacio", () => {
+    // jsdom no lo implementa.
+    const traer = vi.fn();
+    HTMLElement.prototype.scrollIntoView = traer;
+    try {
+      Object.assign(estado, { ruta: "/equipo", admin: true, organizacion: ACME });
+      const { rerender } = render(<ConsoleRail />, { wrapper: conProveedores() });
+      expect(traer.mock.contexts.map((el) => (el as HTMLElement).textContent)).toEqual(["Equipo"]);
+
+      estado.ruta = "/ajustes";
+      rerender(<ConsoleRail />);
+      expect((traer.mock.contexts.at(-1) as HTMLElement).textContent).toBe("Ajustes");
+      expect(traer).toHaveBeenLastCalledWith({ block: "nearest" });
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    }
   });
 
   it.each([

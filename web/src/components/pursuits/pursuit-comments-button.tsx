@@ -35,7 +35,7 @@ export function PursuitCommentsButton({ pursuit }: { pursuit: Pursuit }) {
         onPointerEnter={adelantar}
         onFocus={adelantar}
         onClick={() => setCommentsOpen(true)}
-        aria-label={`Abrir la conversación del equipo (${label})`}
+        aria-label={`${label}: abrir la conversación del equipo`}
         className={cn(
           "tf-pressable diana-tactil text-tf-meta hover:bg-muted hover:text-foreground inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded-md px-1 font-medium",
           count > 0 ? "text-foreground" : "text-muted-foreground",

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { duracionLegible } from "@/components/ficha/ficha-fechas";
 import type { LicitacionPublica } from "@/lib/publico-api";
 import { rutaHubOrgano } from "@/lib/slug";
 import { fechaOpcional } from "./ficha-formato";
@@ -26,8 +27,14 @@ function organo(lic: LicitacionPublica): ReactNode | null {
   );
 }
 
-function codigo(cpv: LicitacionPublica["cpv"]): ReactNode | null {
-  return cpv ? <span className="font-mono">{cpv}</span> : null;
+function codigo(cpv: LicitacionPublica["cpv"], nombre: string | null | undefined): ReactNode | null {
+  if (!cpv) return null;
+  return (
+    <>
+      <span className="font-mono">{cpv}</span>
+      {nombre && ` ${nombre}`}
+    </>
+  );
 }
 
 /**
@@ -35,24 +42,31 @@ function codigo(cpv: LicitacionPublica["cpv"]): ReactNode | null {
  * plazo y publicación; la cabecera, fuente, estado y expediente). Valores del
  * endpoint tal cual (ADR-014).
  */
-function datosDeAnuncio(lic: LicitacionPublica): Par[] {
+function datosDeAnuncio(lic: LicitacionPublica, cpvNombre: string | null | undefined): Par[] {
   return [
     ["Órgano de contratación", organo(lic)],
-    ["CPV", codigo(lic.cpv)],
+    ["CPV", codigo(lic.cpv, cpvNombre)],
     ["Tipo de contrato", lic.tipo_contrato ?? null],
     ["Procedimiento", lic.procedimiento ?? null],
     ["Tramitación", lic.tramitacion ?? null],
     ["Inicio de ejecución", fechaOpcional(lic.fecha_inicio)],
     ["Fin de ejecución", fechaOpcional(lic.fecha_fin)],
-    ["Duración", lic.duracion_valor ? `${lic.duracion_valor} ${lic.duracion_unidad ?? ""}`.trim() : null],
+    ["Duración", duracionLegible(lic.duracion_valor, lic.duracion_unidad)],
     ["Provincia", lic.provincia ?? null],
     ["Comunidad autónoma", lic.ccaa ?? null],
   ];
 }
 
 /** Sólo se pintan los pares con valor: un campo vacío no ocupa hueco. */
-export function DatosDelAnuncio({ lic }: { lic: LicitacionPublica }) {
-  const datos = datosDeAnuncio(lic).filter((par): par is [string, ReactNode] => Boolean(par[1]));
+export function DatosDelAnuncio({
+  lic,
+  cpvNombre,
+}: {
+  lic: LicitacionPublica;
+  /** Nombre oficial del CPV, si el índice de hubs lo trae. */
+  cpvNombre?: string | null;
+}) {
+  const datos = datosDeAnuncio(lic, cpvNombre).filter((par): par is [string, ReactNode] => Boolean(par[1]));
 
   return (
     <section>

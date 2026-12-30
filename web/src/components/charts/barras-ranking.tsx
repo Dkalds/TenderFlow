@@ -1,6 +1,7 @@
 "use client";
 
-import { Bar, BarChart, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useState } from "react";
+import { Bar, BarChart, Cell, LabelList, ResponsiveContainer, Text, Tooltip, XAxis, YAxis } from "recharts";
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { SERIE_PRINCIPAL } from "@/lib/chart-colors";
 import { chartClickField } from "@/lib/chart-interaction";
@@ -8,7 +9,7 @@ import { chartClickField } from "@/lib/chart-interaction";
 /** La cifra escrita junto a su barra: en tinta, no en el color de la serie. */
 export const ROTULO_BARRA = { fill: "hsl(var(--foreground))", fontSize: 12 } as const;
 
-/** Ancho medio de una letra a 12 px, para recortar el nombre a lo que cabe en su columna. */
+/** Ancho medio de una letra a 12 px, para saber cuánta columna pide el nombre más largo. */
 const ANCHO_LETRA = 6.5;
 
 /**
@@ -35,15 +36,19 @@ export function BarrasRanking<T extends object>({
   detalle?: (fila: T) => string;
   /** Nombre de la magnitud en el tooltip. */
   serie: string;
+  /** Lo mínimo que ocupa la columna de nombres, que van en dos líneas como mucho. */
   anchoCategoria?: number;
   altoFila?: number;
   onSelect?: (categoria: string) => void;
 }) {
   const mayor = Math.max(...data.map((fila) => Number(fila[valor])));
-  const letras = Math.floor(anchoCategoria / ANCHO_LETRA);
+  const [anchoPanel, setAnchoPanel] = useState(0);
+  // En un panel ancho la columna crece hasta un cuarto de él, si algún nombre lo pide.
+  const masLargo = Math.max(...data.map((fila) => String(fila[categoria]).length));
+  const anchoNombre = Math.max(anchoCategoria, Math.min(masLargo * ANCHO_LETRA + 8, anchoPanel / 4));
   return (
     <ChartErrorBoundary>
-      <ResponsiveContainer width="100%" height={data.length * altoFila + 8}>
+      <ResponsiveContainer width="100%" height={data.length * altoFila + 8} onResize={setAnchoPanel}>
         <BarChart
           accessibilityLayer
           data={data}
@@ -56,8 +61,13 @@ export function BarrasRanking<T extends object>({
             dataKey={categoria as string}
             type="category"
             interval={0}
-            width={anchoCategoria}
-            tickFormatter={(v: string) => (v.length > letras ? `${v.slice(0, letras - 1)}…` : v)}
+            width={anchoNombre}
+            // `fontSize` en `style`: es con lo que Recharts mide dónde partir la línea.
+            tick={({ payload, padding: _padding, tickFormatter: _formatter, visibleTicksCount: _ticks, ...tick }) => (
+              <Text {...tick} width={anchoNombre - 8} maxLines={2} style={{ fontSize: "var(--text-tf-micro)" }}>
+                {payload.value}
+              </Text>
+            )}
           />
           <Tooltip
             cursor={{ fill: "hsl(var(--primary) / 0.06)" }}

@@ -5,10 +5,10 @@ import { toast } from "@/lib/toast";
 import { esBandaConocida } from "@/components/console/chip-banda";
 import { Aviso } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
+import { usePuntuacion } from "@/hooks/use-licitacion";
 import { useOrganizationStore } from "@/hooks/use-organization";
 import { useCreatePursuit } from "@/hooks/use-pursuits";
 import { useDismissRadarTender, useRestoreRadarTender } from "@/hooks/use-radar";
-import { usePuntuacionTriaje } from "../_hooks/use-triaje-resumen";
 import type { IntencionTriaje } from "../_lib/triaje-resumen";
 
 /**
@@ -36,7 +36,7 @@ export function TriajeResumen({
   intencion: IntencionTriaje;
   onCerrar: () => void;
 }) {
-  const { data: puntuacion } = usePuntuacionTriaje(idExterno);
+  const puntuacion = usePuntuacion(idExterno).data?.puntuada;
   const score = puntuacion?.score ?? null;
   const banda = puntuacion?.band;
   const router = useRouter();

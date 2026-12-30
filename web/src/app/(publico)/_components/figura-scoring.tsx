@@ -14,7 +14,7 @@ const PESOS = [
 
 /* Los cortes de `_band` (services/analytics/_scoring_core.py). */
 const BANDAS = [
-  { banda: "Descarte", corte: "Menos de 25", clase: "h-9 bg-cota-skip text-cota-skip-foreground" },
+  { banda: "Descarte", corte: "0 a 24", clase: "h-9 bg-cota-skip text-cota-skip-foreground" },
   { banda: "Tibia", corte: "Desde 25", clase: "h-16 bg-cota-cold text-cota-cold-foreground" },
   { banda: "Atractiva", corte: "Desde 50", clase: "h-24 bg-cota-warm text-cota-warm-foreground" },
   { banda: "Caliente", corte: "Desde 75", clase: "h-36 bg-cota-hot text-cota-hot-foreground" },

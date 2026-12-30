@@ -149,6 +149,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   propias.cartera = undefined;
   propias.pursuits = undefined;
 });
@@ -171,6 +172,39 @@ describe("Renovaciones — totales y tabla", () => {
     pintar();
     await screen.findByText("Contrato 199");
     expect(screen.getByText(/^Los 200 contratos más accionables.*No son todos los que vencen/)).toBeInTheDocument();
+  });
+
+  it("dice una vez que la fecha es calculada y marca solo la publicada; el plazo, con palabras", async () => {
+    // Al mediodía de España, para que el día no dependa de la hora a la que corre el test.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-30T11:00:00Z") });
+    const conFecha = (id: string, fecha: string, origen: string) => ({
+      ...fila(id, `Contrato ${id}`),
+      fecha_fin_efectiva: fecha,
+      fecha_fin_origen: origen,
+    });
+    servir({
+      items: [
+        conFecha("A", "2026-12-30", "estimada_inicio"),
+        conFecha("B", "2026-12-31", "estimada_adjudicacion"),
+        conFecha("C", "2027-01-20", "real"),
+      ],
+    });
+    pintar();
+
+    expect(await screen.findByText("hoy")).not.toHaveClass("text-muted-foreground");
+    expect(screen.getByText("mañana")).toBeInTheDocument();
+    // A tres semanas ya no aprieta: sin color.
+    expect(screen.getByText("en 21 días")).toHaveClass("text-muted-foreground");
+    expect(screen.queryByText("estimada")).toBeNull();
+    expect(screen.getAllByText("publicada")).toHaveLength(1);
+    expect(screen.getByText(/La fecha se calcula con la duración del contrato/)).toBeInTheDocument();
+  });
+
+  it("la lista va antes que la cartera por empresa", async () => {
+    pintar();
+    const lista = await screen.findByText("Contratos que vencen");
+    const cartera = screen.getByText("Cartera en juego por empresa");
+    expect(lista.compareDocumentPosition(cartera)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("rotula el KPI y marca las filas con el corte de riesgo del servidor", async () => {

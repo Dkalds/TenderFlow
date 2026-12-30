@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 
 /**
- * Título de la ficha abierta, con su número: quien compara tres clientes en
- * tres pestañas tiene que poder distinguirlas. El nombre real exigiría una
- * llamada autenticada desde el servidor para una cadena decorativa (ver la
- * ficha de oportunidad, que decidió lo mismo).
+ * Título inicial de la ficha, con su número. El nombre exigiría aquí una llamada
+ * autenticada desde el servidor: lo pone la página en cuanto lo tiene
+ * (`useTituloPestana`).
  */
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;

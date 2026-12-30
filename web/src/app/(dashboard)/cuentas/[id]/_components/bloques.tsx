@@ -17,12 +17,14 @@ import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Panel, PanelEmpty, PanelTitle } from "@/components/console/panel";
+import { EnlaceIr, Panel, PanelEmpty, PanelTitle } from "@/components/console/panel";
 import { ChipPlazo, plazoVisual, statusLabel } from "@/components/pursuits/pursuit-presenters";
 import { TituloLicitacion } from "@/components/titulo-licitacion";
 import type { PursuitStatus } from "@/hooks/use-pursuits";
-import type { AmbitoCifra, FichaCuenta } from "@/hooks/use-cuentas";
+import type { AmbitoCifra, CuentaOrgano, FichaCuenta } from "@/hooks/use-cuentas";
 import { cn, formatCurrency, formatDate, formatNumber } from "@/lib/utils";
+
+import { AccionVencimiento } from "./accion-vencimiento";
 
 /** Cuántas publicaciones se ven antes de «Ver»: las 20 que llegan eran dos pantallas. */
 const PUBLICACIONES_A_LA_VISTA = 6;
@@ -32,11 +34,15 @@ const FILA = "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-6 gap-y-1 py
 const TITULO = "text-tf-body leading-snug font-medium hover:underline";
 const DETALLE = "text-tf-meta text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1";
 
-function Ambito({ ambito }: { ambito: AmbitoCifra }) {
+/** El filete ocupa el panel y la nota se queda en una medida de lectura. */
+function Ambito({ ambito, abiertas }: { ambito: AmbitoCifra; abiertas?: AmbitoCifra | null }) {
   return (
-    <p className="text-tf-micro text-muted-foreground border-divider mt-3 border-t pt-3">
-      {ambito.ventana} {ambito.universo}
-    </p>
+    <div className="text-tf-micro text-muted-foreground border-divider mt-3 border-t pt-3">
+      <p className="max-w-prose">
+        {ambito.ventana} {ambito.universo}
+      </p>
+      {abiertas && <p className="mt-1 max-w-prose">Las abiertas se cuentan aparte. {abiertas.ventana}</p>}
+    </div>
   );
 }
 
@@ -85,14 +91,43 @@ function EstadoAbierta({ publicacion }: { publicacion: Publicacion }) {
   );
 }
 
+/**
+ * Lo que se puede ofertar hoy, con el enlace a esas filas en Licitaciones. No es
+ * parte del total del bloque: ese cuenta 90 días. Licitaciones busca un órgano
+ * cada vez, así que con varios hay un enlace por órgano.
+ */
+function AbiertasHoy({ abiertas, organos }: { abiertas: number; organos: readonly CuentaOrgano[] }) {
+  const varios = organos.length > 1;
+  return (
+    <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+      <p className="text-tf-body font-medium">
+        {abiertas === 0
+          ? "Ninguna abierta hoy"
+          : `${formatNumber(abiertas)} ${abiertas === 1 ? "abierta" : "abiertas"} hoy`}
+      </p>
+      {abiertas > 0 &&
+        organos.map(({ id, organo_nombre }) => (
+          <EnlaceIr
+            key={id}
+            href={`/detalle?solo_abiertas=true&q=${encodeURIComponent(organo_nombre)}`}
+            aria-label={varios ? `Ver las abiertas de ${organo_nombre}` : undefined}
+          >
+            {varios ? organo_nombre : "Ver en Licitaciones"}
+          </EnlaceIr>
+        ))}
+    </div>
+  );
+}
+
 export function BloquePublicaciones({
   bloque,
-  conOrgano,
+  organos,
 }: {
   bloque: FichaCuenta["publicaciones"];
-  /** La cuenta tiene varios órganos: cada fila dice de cuál es. */
-  conOrgano: boolean;
+  organos: readonly CuentaOrgano[];
 }) {
+  // Con un solo órgano, nombrarlo en cada fila es repetir la cuenta.
+  const conOrgano = organos.length > 1;
   const [todas, setTodas] = React.useState(false);
   // Las abiertas, delante: con la lista recortada, la única a la que se puede
   // ofertar podía quedarse escondida la última.
@@ -102,6 +137,7 @@ export function BloquePublicaciones({
   return (
     <Panel>
       <PanelTitle as="h2" title="Publicaciones recientes" actions={<Recuento>{formatNumber(bloque.total)}</Recuento>} />
+      {bloque.abiertas != null && <AbiertasHoy abiertas={bloque.abiertas} organos={organos} />}
       {items.length === 0 ? (
         <PanelEmpty size="linea" hint="Sus órganos no han publicado nada en la ventana." />
       ) : (
@@ -135,12 +171,21 @@ export function BloquePublicaciones({
         )}
         <Resto total={bloque.total} mostradas={visibles.length} nombre="publicaciones" />
       </div>
-      <Ambito ambito={bloque.ambito} />
+      <Ambito ambito={bloque.ambito} abiertas={bloque.abiertas != null ? bloque.ambito_abiertas : null} />
     </Panel>
   );
 }
 
-export function BloqueVencimientos({ bloque, conOrgano }: { bloque: FichaCuenta["vencimientos"]; conOrgano: boolean }) {
+export function BloqueVencimientos({
+  bloque,
+  conOrgano,
+  puedeEscribir,
+}: {
+  bloque: FichaCuenta["vencimientos"];
+  /** La cuenta tiene varios órganos: cada fila dice de cuál es. */
+  conOrgano: boolean;
+  puedeEscribir: boolean;
+}) {
   const items = bloque.items ?? [];
   return (
     <Panel>
@@ -150,7 +195,10 @@ export function BloqueVencimientos({ bloque, conOrgano }: { bloque: FichaCuenta[
       ) : (
         <ul className={LISTA}>
           {items.map((contrato, indice) => (
-            <li key={`${contrato.licitacion_id}-${contrato.empresa_id ?? contrato.empresa ?? indice}`} className={FILA}>
+            <li
+              key={`${contrato.licitacion_id}-${contrato.empresa_id ?? contrato.empresa ?? indice}`}
+              className={cn(FILA, "sm:grid-cols-[minmax(0,1fr)_auto_7.5rem]")}
+            >
               <div className="min-w-0">
                 <EnlaceFicha idExterno={contrato.licitacion_id} className={TITULO}>
                   <TituloLicitacion titulo={contrato.titulo ?? contrato.licitacion_id} />
@@ -172,6 +220,9 @@ export function BloqueVencimientos({ bloque, conOrgano }: { bloque: FichaCuenta[
                 </p>
               </div>
               <Importe importe={contrato.importe_adjudicado} nota="adjudicados" />
+              <div className="col-start-1 sm:col-start-3 sm:row-start-1 sm:text-right">
+                <AccionVencimiento contrato={contrato} puedeEscribir={puedeEscribir} />
+              </div>
             </li>
           ))}
         </ul>

@@ -19,7 +19,7 @@ export function MarcoPuerta({ fondo, children }: { fondo: React.ReactNode; child
       <header className="dark bg-rail text-rail-foreground relative isolate flex flex-col overflow-hidden px-6 py-6 lg:px-14 lg:py-10">
         <Link
           href="/"
-          aria-label="TenderFlow — inicio"
+          aria-label="TenderFlow Sector público · inicio"
           className="focus-visible:ring-ring w-fit rounded-sm focus-visible:ring-2 focus-visible:outline-none"
         >
           <TenderFlowLogo boxSize={30} sobreMarco />

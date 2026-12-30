@@ -69,7 +69,7 @@ describe("lo que se ofrece", () => {
     );
 
     expect(screen.getByRole("heading", { level: 1, name: "Entra en TenderFlow" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "TenderFlow — inicio" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "TenderFlow Sector público · inicio" })).toHaveAttribute("href", "/");
     expect(document.querySelector("main#main-content")).toHaveAttribute("tabindex", "-1");
     // El fondo en movimiento va en el marco, nunca detrás del formulario.
     expect(document.querySelector("header canvas")).not.toBeNull();

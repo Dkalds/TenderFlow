@@ -173,7 +173,7 @@ export function CargaEquipoView({ organizationId }: { organizationId: Organizaci
         <h2 className="font-display tf-tnum text-tf-title md:text-tf-display font-semibold">
           {`${formatNumber(data.total_abiertas ?? 0)} ${data.total_abiertas === 1 ? "oportunidad abierta" : "oportunidades abiertas"} hoy`}
         </h2>
-        <p className="text-tf-body text-muted-foreground mt-1.5">
+        <p className="text-tf-body text-muted-foreground mt-1.5 max-w-[80ch]">
           El importe y los avisos solo cuentan lo que está sin presentar. Cada aviso abre sus oportunidades en el
           tablero.
         </p>

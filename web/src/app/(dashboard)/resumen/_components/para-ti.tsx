@@ -39,8 +39,8 @@ export function useFaltaPerfil(): boolean {
  *
  * Es la misma bandeja que la del Radar, no otra: el mismo ranking
  * (`useRadar`, con la primera tecnología del ámbito, como `useRadarConsola`),
- * las descartadas fuera por el backend y las que ya sigues fuera aquí, con el
- * mismo filtro. El orden es el del backend (ADR-014): no se reordena nada.
+ * las descartadas y las que ya son una oportunidad fuera por el backend, y las
+ * que ya sigues fuera aquí, con el mismo filtro. El orden es el del backend (ADR-014): no se reordena nada.
  */
 export function ParaTi({ avisarSinPerfil = true }: { avisarSinPerfil?: boolean }) {
   const radar = useBandejaDelAmbito();

@@ -39,9 +39,16 @@ const CAPACIDAD = {
 
 const VACIA: PropuestaImportacion = { nif: null, tecnologias: [], cpvs: [], ccaas: [], referencias: [] };
 
+const NIF_PREVIO = { nif: "B12345678", razon_social: "Acme SL", principal: true }; // pragma: allowlist secret
+const RESPUESTAS: Record<string, object> = {
+  settings: AJUSTES,
+  capabilities: CAPACIDAD,
+  nifs: { organization_id: 7, nifs: [{ id: 1, ...NIF_PREVIO, created_at: "2026-10-01T00:00:00Z" }] },
+};
+
 /** Importa la propuesta con el hook real y devuelve lo que se escribió. */
 async function importar(propuesta: Partial<PropuestaImportacion>) {
-  const api = servir((url) => (url.endsWith("/settings") ? AJUSTES : CAPACIDAD));
+  const api = servir((url) => RESPUESTAS[url.split("/").at(-1)!]);
   const { result } = renderHook(() => useImportarEmpresa(), { wrapper: conProveedores() });
   await act(() => result.current.mutateAsync({ ...VACIA, ...propuesta }));
   return escrituras(api);
@@ -84,6 +91,14 @@ describe("useImportarEmpresa", () => {
         },
       ],
     ]);
+  });
+
+  it("añade el NIF con la forma de la API, sin quitar la razón social ni el principal de los que había", async () => {
+    const nuevo = "B87654321"; // pragma: allowlist secret
+    expect(await importar({ nif: nuevo })).toEqual([
+      ["PUT", "/api/v1/organizations/7/nifs", { nifs: [NIF_PREVIO, { nif: nuevo, principal: false }] }],
+    ]);
+    expect(await importar({ nif: NIF_PREVIO.nif })).toEqual([]);
   });
 
   it("si todas las referencias estaban ya, no reescribe el perfil", async () => {

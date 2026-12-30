@@ -44,6 +44,7 @@ describe("ScoreDesglose · ceros con explicación", () => {
   it("deja la cifra y la barra en un cero que sí es una mala nota", () => {
     render(<ScoreDesglose desglose={{ competencia: 0 }} pesos={{ competencia: 20 }} />);
     expect(screen.getByText(/de 20/)).toBeInTheDocument();
-    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    // En la rampa de la puntuación: el verde es de las acciones (DESIGN.md).
+    expect(screen.getByRole("progressbar").innerHTML).toContain("--score-");
   });
 });

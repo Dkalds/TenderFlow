@@ -23,8 +23,9 @@ import {
  * - el número de la derecha es el recuento de `GET /analytics/overview` con
  *   esos mismos filtros;
  * - vive en la URL (`lib/filters.ts`, nuqs), así que un enlace lo lleva puesto.
- * Que una pantalla aplique solo una parte ya lo avisa la propia barra
- * (`outOfScopeCount` y la rama «no aplica»): no hace falta anunciarlo aquí.
+ * Que una pantalla aplique solo una parte ya lo avisan la propia barra
+ * (`fueraDeAmbito` y la rama «no aplica») y el editor: no hace falta anunciarlo
+ * aquí. Tampoco «todas las pantallas»: Oportunidades o Equipo no la llevan.
  *
  * No es un `Popover` que se abre solo: movería el foco a su contenido al
  * entrar, y el foco de una pantalla recién cargada no es del onboarding.
@@ -56,8 +57,8 @@ export function AmbitoIntro() {
     >
       <Info className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
       <p className="min-w-0 flex-1">
-        <span className="font-medium">El ámbito filtra todas las pantallas.</span> Añade filtros con «+ Añadir»; el
-        número de la derecha son las licitaciones que encajan. Si compartes el enlace, compartes el ámbito.
+        <span className="font-medium">El ámbito filtra las pantallas que llevan esta barra.</span> Añade filtros con «+
+        Añadir»; el número de la derecha son las licitaciones que encajan. Si compartes el enlace, compartes el ámbito.
       </p>
       <button
         type="button"

@@ -6,8 +6,8 @@
  *
  * El titular es la conclusión, no un rótulo: «5 empresas se reparten el 45 % de
  * los 312,4 M€ adjudicados en el ámbito». La cuota sale de las que manda la API
- * y el total viene con ellas; mientras falte alguna cifra, el titular se queda
- * en la pregunta de la vista.
+ * y el total viene con ellas. Mientras cargan, un esqueleto con el alto del
+ * titular; si después falta alguna cifra, se queda en la pregunta de la vista.
  *
  * El conmutador Importe / Adjudicaciones gobierna el titular, el reparto y el
  * orden del ranking. El buscador filtra el ranking, el mapa y la matriz; el
@@ -19,6 +19,7 @@ import { Search } from "lucide-react";
 import { Segmented } from "@/components/console/panel";
 import { ExportPopover } from "@/components/export-popover";
 import { SearchAutocomplete } from "@/components/ui/search-autocomplete";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatCompactCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
 import type { Concentracion } from "../_hooks/competidores-series";
@@ -69,7 +70,15 @@ export function CompetidoresCabecera({
   return (
     <div className="space-y-4">
       <div className="min-w-0">
-        <h2 className="font-display text-tf-title md:text-tf-display max-w-6xl font-semibold text-balance">
+        {isLoading && (
+          // Tres líneas en móvil y una en escritorio, las que ocupa el titular.
+          <Skeleton className="text-tf-title md:text-tf-display h-[3lh] w-full max-w-3xl md:h-[1lh]" />
+        )}
+        <h2
+          className={
+            isLoading ? "sr-only" : "font-display text-tf-title md:text-tf-display max-w-6xl font-semibold text-balance"
+          }
+        >
           {conTitular ? (
             <>
               {una ? "Una empresa" : `${formatNumber(concentracion.n)} empresas`}{" "}

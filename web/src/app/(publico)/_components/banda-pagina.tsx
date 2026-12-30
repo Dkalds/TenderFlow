@@ -65,14 +65,21 @@ export function EntradaBanda({ children }: { children: ReactNode }) {
   );
 }
 
-/** El total de anuncios de un hub, tal como lo da el endpoint del listado. */
-export function TotalBanda({ total }: { total: number }) {
+/**
+ * Los anuncios de un hub: en grande los que admiten ofertas y detrás el total,
+ * dicho siempre como «contando las ya cerradas». Si no se sabe cuántos siguen en
+ * plazo (`null`), la cifra grande es el total.
+ */
+export function TotalBanda({ total, enPlazo }: { total: number; enPlazo: number | null }) {
   return (
-    <p className="mt-8">
+    <p className="mt-8 flex items-baseline gap-3">
       <span className="font-display tf-tnum text-5xl leading-none font-semibold tracking-[-0.03em] md:text-6xl">
-        {formatNumber(total)}
+        {formatNumber(enPlazo ?? total)}
+      </span>{" "}
+      <span className="text-muted-foreground text-base">
+        {enPlazo != null && `en plazo${enPlazo < total ? ` · ${formatNumber(total)} ` : ""}`}
+        {enPlazo !== total && "en total, contando las ya cerradas"}
       </span>
-      <span className="text-muted-foreground ml-3 text-base">{total === 1 ? "publicada" : "publicadas"}</span>
     </p>
   );
 }

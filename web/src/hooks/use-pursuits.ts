@@ -53,6 +53,11 @@ export function esTerminal(status: PursuitStatus): status is EstadoTerminal {
   return (ESTADOS_TERMINALES as readonly PursuitStatus[]).includes(status);
 }
 
+/** Si aún hay oferta que entregar: entregada o cerrada, el plazo de presentación ya no aprieta. */
+export function faltaPresentar(status: PursuitStatus): boolean {
+  return status !== "submitted" && !esTerminal(status);
+}
+
 export type PursuitDecision = Pursuit["decision"];
 export type PursuitOutcome = Pursuit["outcome"];
 export type PursuitMetrics = PursuitMetricsDTO;
@@ -281,6 +286,8 @@ export function useUpdatePursuit(id: string | number, meta?: QueryFeedbackMeta, 
           estado: input.status,
           ...(input.status === "lost" && input.outcome_reason_code ? { motivo: input.outcome_reason_code } : {}),
         });
+        // Cada fila del Radar dice en qué fase va su oportunidad.
+        void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
       }
       // La misma clave que lee `usePursuit`, organización incluida: sin ella el
       // detalle se sembraba en una entrada que nadie consulta y la vista se
@@ -329,6 +336,7 @@ export function useMoverPursuit(meta?: QueryFeedbackMeta, options?: { invalidar?
             ? { motivo: variables.outcome_reason_code }
             : {}),
         });
+        void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
       }
       const pursuitId = String(variables.id);
       queryClient.setQueryData([...pursuitKeys.detail(pursuitId), organizationId], pursuit);

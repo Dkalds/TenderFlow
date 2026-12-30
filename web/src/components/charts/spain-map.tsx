@@ -82,9 +82,13 @@ export const SpainMap = React.memo(function SpainMap({ data, metric = "Valor", a
                 aria-pressed={activa}
                 aria-label={`${nombre}: ${metric} ${valor != null ? formatNumber(valor) : "sin datos"}. Filtrar por esta comunidad`}
                 className={cn(
-                  "cursor-pointer transition-opacity duration-150 outline-none",
-                  // Con ámbito puesto, lo que queda fuera se apaga.
-                  activas && activas.size > 0 && !activa && "opacity-35",
+                  "cursor-pointer outline-none [&_circle]:transition-opacity [&_circle]:duration-150 [&_path]:transition-opacity [&_path]:duration-150",
+                  // Con ámbito puesto se apaga el relleno de lo que queda fuera, no
+                  // su cifra, que ahí ya no lleva detrás el tono de su clase.
+                  activas &&
+                    activas.size > 0 &&
+                    !activa &&
+                    "[&_text]:fill-foreground [&_circle]:opacity-35 [&_path]:opacity-35",
                 )}
                 onClick={filtrar}
                 onKeyDown={(e) => {

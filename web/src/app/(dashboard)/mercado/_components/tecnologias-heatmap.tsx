@@ -22,14 +22,23 @@ export function TecnologiasHeatmap({ heatmap, title, hint }: { heatmap: HeatmapM
   return (
     <Panel className="min-w-0">
       <PanelTitle title={title} hint={hint} actions={<LeyendaCalor max={heatmap.maxVal} />} />
-      <div className="overflow-x-auto">
+      <div
+        role="region"
+        aria-label={`Mapa de calor: ${title}`}
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- región con scroll sin controles: WCAG 2.1.1 exige que el teclado pueda desplazarla (axe scrollable-region-focusable)
+        tabIndex={0}
+        className="relative overflow-x-auto rounded-sm"
+      >
         <div
-          className="grid min-w-full items-center gap-1"
+          className="grid items-center gap-1"
           style={{
+            // Tan ancha como sus columnas: si no, los rótulos fijos se quedan atrás al desplazarla.
+            minWidth: `${7.5 + heatmap.columnas.length * 5.25}rem`,
             gridTemplateColumns: `7.5rem repeat(${heatmap.columnas.length}, minmax(5rem, 1fr))`,
           }}
         >
-          <div className="bg-card sticky left-0 z-10 h-full" />
+          {/* El anillo del color de la tarjeta tapa lo que pasa por detrás entre fila y fila. */}
+          <div className="bg-card ring-card sticky left-0 z-10 h-full ring-2" />
           {/* Cabeceras y celdas con `Pista` y no con un disparador focusable: la
               rejilla no gana paradas de tabulación. El nombre va entero en el
               DOM y lo recorta el CSS, a dos líneas. */}
@@ -45,7 +54,9 @@ export function TecnologiasHeatmap({ heatmap, title, hint }: { heatmap: HeatmapM
           {heatmap.techs.map((tech) => (
             <Fragment key={tech}>
               <Pista contenido={tech}>
-                <div className="bg-card text-tf-meta sticky left-0 z-10 truncate py-1.5 pr-2">{tech}</div>
+                <div className="bg-card ring-card text-tf-meta sticky left-0 z-10 truncate pr-2 leading-8 ring-2">
+                  {tech}
+                </div>
               </Pista>
               {heatmap.columnas.map((columna) => {
                 const val = heatmap.cell.get(`${tech}||${columna}`) ?? 0;

@@ -6,20 +6,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TableCell } from "@/components/ui/table";
 import { Pista } from "@/components/ui/pista";
-import { FechaFinOrigenBadge } from "@/components/pursuits/fecha-fin-origen-badge";
+import { cuandoToca, plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import { SERIE_PRINCIPAL } from "@/lib/chart-colors";
 import { esMarco } from "@/lib/sistema-contratacion";
 import { urlHttp } from "@/lib/url-http";
-import { formatCurrency, formatDate, formatPercent, truncate } from "@/lib/utils";
+import { cn, formatCurrency, formatDate, formatPercent, truncate } from "@/lib/utils";
 import type { MarcaPropia, RenovacionRow } from "../../_hooks/use-renovaciones";
-
-/** Semáforo del plazo: los mismos cortes de urgencia que usa el resto del producto. */
-function diasBadgeVariant(dias: number | null): "destructive" | "secondary" | "outline" {
-  if (dias == null) return "outline";
-  if (dias <= 30) return "destructive";
-  if (dias <= 90) return "secondary";
-  return "outline";
-}
 
 /**
  * Qué dice la última celda cuando el contrato ya es tuyo.
@@ -69,6 +61,7 @@ export function CeldasRenovacion({
   const relativo = maxScore > 0 ? Math.round((fila._score / maxScore) * 100) : 0;
   const propio = fila._propio ? MARCA_PROPIA[fila._propio] : null;
   const anuncio = urlHttp(fila.url);
+  const plazo = plazoVisual(fila.fecha_fin_efectiva);
 
   return (
     <>
@@ -76,16 +69,18 @@ export function CeldasRenovacion({
         <div className="flex flex-col gap-1">
           <span className="flex items-center gap-1.5">
             {formatDate(fila.fecha_fin_efectiva)}
-            {/* Sólo el ~6% de estas fechas las publica la fuente;
-                el resto sale de la duración del contrato. */}
-            <FechaFinOrigenBadge origen={fila.fecha_fin_origen} />
+            {/* Sólo el ~6% de estas fechas las publica la fuente: se marca esa,
+                y que las demás son estimadas lo dice la cabecera de la lista. */}
+            {fila.fecha_fin_origen === "real" && <Badge size="sm">publicada</Badge>}
           </span>
-          <Badge variant={diasBadgeVariant(fila.dias_restantes)} className="w-fit">
-            {fila.dias_restantes != null ? `${fila.dias_restantes} días` : "—"}
-          </Badge>
+          {plazo && (
+            <span className={cn("text-tf-meta tf-tnum", tonoPlazo(plazo, "text-muted-foreground"))}>
+              {cuandoToca(plazo.dias)}
+            </span>
+          )}
           {fila.prorroga_meses != null && (
             <span className="text-tf-micro text-muted-foreground">
-              +{fila.prorroga_meses} meses de prórroga
+              +{fila.prorroga_meses} {fila.prorroga_meses === 1 ? "mes" : "meses"} de prórroga
               {fila.fecha_fin_con_prorroga ? ` → ${formatDate(fila.fecha_fin_con_prorroga)}` : ""}
             </span>
           )}

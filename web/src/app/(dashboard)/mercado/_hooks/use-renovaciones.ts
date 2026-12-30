@@ -24,7 +24,6 @@ import { fetchWithAuth } from "@/lib/api-client";
 import type { Renovacion, RenovacionesResult, RenovacionesResumenResult } from "@/lib/api-types";
 import { renovacionesKeys } from "@/lib/query-keys";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
-import { truncate } from "@/lib/utils";
 import { opportunityScore } from "@/lib/opportunity-score";
 import { useSegmentoRenovaciones } from "./use-segmento-renovaciones";
 
@@ -234,7 +233,7 @@ export function useRenovaciones() {
   const topCartera = useMemo(
     () =>
       (resumen?.items ?? []).slice(0, 10).map((r) => ({
-        empresa: truncate(r.empresa ?? "—", 28),
+        empresa: r.empresa ?? "—",
         importe: r.importe_en_juego,
         contratos: r.contratos_venciendo,
       })),

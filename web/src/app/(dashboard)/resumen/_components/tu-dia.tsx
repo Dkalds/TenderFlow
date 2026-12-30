@@ -152,11 +152,16 @@ export function TuDia() {
             <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
               <div className="min-w-0 flex-1 basis-72">
                 {isPending ? (
+                  // En móvil el titular parte en dos líneas y los contadores van uno
+                  // bajo otro: sin ese hueco, la semana bajaba al llegar el dato.
                   <>
-                    <div className={cn(TITULAR, "flex h-[1lh] items-center")}>
-                      <Skeleton className="h-[0.8em] w-full max-w-md rounded-sm" />
+                    <div className={cn(TITULAR, "flex h-[1lh] items-center max-sm:h-[2lh]")}>
+                      <Skeleton className="h-[0.8em] w-full max-w-md rounded-sm max-sm:h-[1.8em]" />
                     </div>
-                    <Skeleton className="mt-3 h-4 w-64 rounded-sm" />
+                    <div className="text-tf-body mt-2 flex h-[1lh] flex-col justify-between py-0.5 max-sm:h-[calc(2lh+2rem)] max-sm:py-1.5">
+                      <Skeleton className="h-4 w-64 max-w-full rounded-sm" />
+                      <Skeleton className="h-4 w-52 max-w-full rounded-sm sm:hidden" />
+                    </div>
                   </>
                 ) : (
                   <p className={TITULAR}>
@@ -168,12 +173,13 @@ export function TuDia() {
                   </p>
                 )}
                 {resto.length > 0 && (
-                  <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+                  // En móvil van uno bajo otro: con menos aire, la diana de cada uno tapaba la del vecino.
+                  <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 max-md:gap-y-4">
                     {resto.map((compromiso) => (
                       <li key={compromiso.filtro}>
                         <Link
                           href={`/mi-pipeline?filtro=${compromiso.filtro}`}
-                          className="diana-tactil text-tf-body hover:text-primary tf-tnum underline decoration-[hsl(var(--border))] underline-offset-4 transition-colors"
+                          className="diana-tactil text-tf-body hover:text-primary tf-tnum underline decoration-[hsl(var(--border))] underline-offset-4 transition-colors max-md:inline-block max-md:py-1"
                         >
                           {compromiso.texto}
                         </Link>
@@ -187,7 +193,9 @@ export function TuDia() {
                   </p>
                 )}
               </div>
-              {foco ? (
+              {isPending ? (
+                <Skeleton className="h-9 w-full rounded-md sm:hidden" />
+              ) : foco ? (
                 <Button asChild className="max-sm:w-full">
                   <Link href={`/mi-pipeline?filtro=${foco.filtro}`}>{foco.accion}</Link>
                 </Button>

@@ -47,6 +47,18 @@ export function titularGeografia(comunidades: Schemas["GeoEntry"][], concentraci
   );
 }
 
+/** Con una sola comunidad en el ámbito: su fila del reparto, dicha en una frase. */
+export function titularComunidad(comunidad: Schemas["GeoEntry"] | undefined): ReactNode | null {
+  if (!comunidad) return null;
+  const { ccaa, count, pct, importe } = comunidad;
+  return (
+    <>
+      {ccaa}: <Dato>{formatNumber(count)}</Dato> {count === 1 ? "licitación" : "licitaciones"}, el {formatPercent(pct)}{" "}
+      del total{importe > 0 ? `, por ${formatCompactCurrency(importe)}` : null}
+    </>
+  );
+}
+
 export function titularVencimientos(vencen7d: number | undefined): ReactNode | null {
   if (vencen7d == null) return null;
   if (vencen7d === 0) return "Ninguna licitación cierra en los próximos 7 días";
@@ -68,11 +80,17 @@ export function titularTecnologias(data: Schemas["TecnologiasResult"] | undefine
   );
 }
 
-export function titularCpv(top: { cpv: string; importe_total: number } | undefined): ReactNode | null {
+/** `nombre` es el oficial del catálogo; vacío, solo se puede citar el código. */
+export function titularCpv(top: { cpv: string; importe_total: number } | undefined, nombre?: string): ReactNode | null {
   if (!top || top.importe_total <= 0) return null;
-  return (
+  const importe = <Dato>{formatCompactCurrency(top.importe_total)}</Dato>;
+  return nombre ? (
     <>
-      El CPV {top.cpv} es el que más importe mueve: <Dato>{formatCompactCurrency(top.importe_total)}</Dato>
+      «{nombre}» (CPV {top.cpv}) es lo que más importe mueve: {importe}
+    </>
+  ) : (
+    <>
+      El CPV {top.cpv} es el que más importe mueve: {importe}
     </>
   );
 }

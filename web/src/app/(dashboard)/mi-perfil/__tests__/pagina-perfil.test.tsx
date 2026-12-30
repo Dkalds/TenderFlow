@@ -132,7 +132,7 @@ describe("Mi perfil · qué hay en la página", () => {
     renderPagina();
 
     expect(
-      await screen.findByRole("button", { name: "Quitar 72000000, Servicios TI: consultoría, desarrollo, internet" }),
+      await screen.findByRole("button", { name: "Quitar 72000000 Servicios TI: consultoría, desarrollo, internet" }),
     ).toBeInTheDocument();
     const titulos = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(titulos).toContain("Qué te interesa");

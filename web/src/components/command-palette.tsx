@@ -47,8 +47,12 @@ import {
   type TipoResultado,
 } from "@/hooks/use-busqueda-global";
 import { PURSUIT_STATUSES } from "@/hooks/use-pursuits";
-import { statusLabel } from "@/components/pursuits/pursuit-presenters";
+import { abrirFicha } from "@/components/ficha/enlace-ficha";
+import { cuandoToca, plazoVisual, statusLabel, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Kbd } from "@/components/ui/kbd";
+import { estaCerrada, estadoLabel } from "@/lib/estados";
+import { formatCompactCurrency } from "@/lib/utils";
 
 /** Orden de los grupos de resultados: el de `TipoResultado` del backend. */
 const TIPOS_ORDEN: TipoResultado[] = ["expediente", "empresa", "organo", "oportunidad"];
@@ -98,6 +102,33 @@ function subtituloResultado(resultado: ResultadoBusqueda): string | null | undef
     return estado ? statusLabel(estado) : resultado.subtitulo;
   }
   return resultado.subtitulo;
+}
+
+/** Hasta cuándo se puede ofertar, o en qué quedó. Nada si la API no lo da. */
+function SituacionExpediente({ estado, fecha_limite }: ResultadoBusqueda) {
+  if (estaCerrada(estado)) return <span>{estadoLabel(estado)}</span>;
+  const plazo = plazoVisual(fecha_limite);
+  if (!plazo) return null;
+  return (
+    <span className={tonoPlazo(plazo)}>
+      {plazo.banda === "pasado" ? "venció" : "cierra"} {cuandoToca(plazo.dias)}
+    </span>
+  );
+}
+
+/** La segunda línea de un resultado: con qué se distingue de otro de título parecido. */
+function DatosResultado({ resultado }: { resultado: ResultadoBusqueda }) {
+  const subtitulo = subtituloResultado(resultado);
+  const esExpediente = resultado.tipo === "expediente";
+  if (!subtitulo && !esExpediente) return null;
+  return (
+    // Cede el órgano, que se recorta: el importe y el plazo van siempre enteros.
+    <span className="text-tf-meta text-muted-foreground [&>*+*]:before:text-muted-foreground flex min-w-0 gap-1 [&>*+*]:flex-none [&>*+*]:before:mr-1 [&>*+*]:before:content-['·']">
+      {subtitulo && <span className="truncate">{subtitulo}</span>}
+      {esExpediente && resultado.importe != null && <span>{formatCompactCurrency(resultado.importe)}</span>}
+      {esExpediente && <SituacionExpediente {...resultado} />}
+    </span>
+  );
 }
 
 /** «expedientes, empresas y órganos»: qué se buscó, en castellano. */
@@ -257,7 +288,10 @@ function CommandPaletteInner() {
         con_resultados: "si",
         tipo_resultado: resultado.tipo,
       });
-      run(() => router.push(destinoResultado(resultado)));
+      // Un expediente abre su ficha junto a la pantalla en la que estabas, como en las listas.
+      run(() =>
+        resultado.tipo === "expediente" ? abrirFicha(resultado.id) : router.push(destinoResultado(resultado)),
+      );
     },
     [router, run],
   );
@@ -309,7 +343,7 @@ function CommandPaletteInner() {
             ref={inputRef}
             value={search}
             onValueChange={setSearch}
-            placeholder="Buscar páginas, acciones o id de licitación…"
+            placeholder="Licitación, órgano, empresa, NIF o página…"
             className="text-campo placeholder:text-muted-foreground h-13 w-full bg-transparent focus-visible:outline-none!"
           />
           <Kbd className="text-muted-foreground hidden px-1.5 sm:inline-flex">Esc</Kbd>
@@ -383,12 +417,12 @@ function CommandPaletteInner() {
                     className={FILA}
                   >
                     <Icon className={ICONO_FILA} aria-hidden="true" />
-                    <span className="min-w-0 flex-1 truncate">{resultado.titulo}</span>
-                    {resultado.subtitulo && (
-                      <span className="text-tf-micro text-muted-foreground ml-auto max-w-[40%] truncate">
-                        {subtituloResultado(resultado)}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">
+                        <TituloLicitacion titulo={resultado.titulo} unaLinea="siempre" />
                       </span>
-                    )}
+                      <DatosResultado resultado={resultado} />
+                    </span>
                     <span className="sr-only">, {ETIQUETA_TIPO[resultado.tipo]}</span>
                   </Command.Item>
                 ))}

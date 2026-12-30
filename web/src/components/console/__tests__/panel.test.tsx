@@ -51,7 +51,8 @@ describe("PanelTitle", () => {
   it("pinta el título como encabezado, con su pista y sus acciones", () => {
     render(<PanelTitle title="Órganos" hint="clic en una barra" actions={<button type="button">Exportar</button>} />);
     expect(screen.getByRole("heading", { name: "Órganos" })).toBeInTheDocument();
-    expect(screen.getByText("clic en una barra")).toBeInTheDocument();
+    // En móvil va entera y en su propia línea: recortada no había forma de leerla.
+    expect(screen.getByText("clic en una barra")).toHaveClass("max-md:basis-full", "max-md:whitespace-normal");
     expect(screen.getByRole("button", { name: "Exportar" })).toBeInTheDocument();
   });
 

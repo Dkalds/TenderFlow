@@ -54,10 +54,13 @@ describe("PesosGoNoGoCard", () => {
     expect(screen.getByText("0% del total")).toBeInTheDocument();
     expect(screen.getByText(/media ponderada de 3,0 o más/)).toBeInTheDocument();
     expect(pedidas(fetchMock)[0]).toBe(`GET ${RUTA}`);
+    // Sin cambios no hay nada que guardar.
+    expect(screen.getByRole("button", { name: "Guardar pesos" })).toBeDisabled();
 
     // 6 de un total de 9.
     escribir("Encaje estratégico", "6");
     expect(await screen.findByText("67% del total")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Guardar pesos" })).toBeEnabled();
   });
 
   it("guarda todos los pesos como número e invalida la matriz de todas las fichas, no la lista", async () => {

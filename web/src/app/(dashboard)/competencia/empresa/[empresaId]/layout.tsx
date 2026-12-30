@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 
 /**
- * Título del dossier de empresa.
- *
- * Mismo criterio que `oportunidades/[id]`: el identificador distingue pestañas
- * sin pagar una llamada autenticada desde el servidor solo para el nombre.
+ * Título inicial del dossier, con su número. El nombre exigiría aquí una llamada
+ * autenticada desde el servidor: lo pone la ficha en cuanto lo tiene
+ * (`useTituloPestana`).
  */
 export async function generateMetadata({ params }: { params: Promise<{ empresaId: string }> }): Promise<Metadata> {
   const { empresaId } = await params;

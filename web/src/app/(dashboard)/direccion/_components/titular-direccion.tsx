@@ -33,21 +33,21 @@ function Titular({ cuadro }: { cuadro: Cuadro }) {
   const ganado = tarjeta("importe_adjudicado")?.valor;
   const ponderado = tarjeta("valor_ponderado");
   const cifra = (valor: number) => <span className="tf-tnum">{formatCompactCurrency(valor)}</span>;
+  // Con su base siempre: las abiertas sin importe no están en la cifra.
+  const n = ponderado?.n ?? 0;
+  const base = `${formatNumber(n)} ${n === 1 ? "oportunidad abierta" : "oportunidades abiertas"} con importe`;
   if (ganado && ponderado?.valor != null) {
     return (
       <>
-        <span className="text-primary">{cifra(ganado)}</span> ganados y {cifra(ponderado.valor)} ponderados en el
-        pipeline
+        <span className="text-primary">{cifra(ganado)}</span> ganados y {cifra(ponderado.valor)} ponderados en {base}
       </>
     );
   }
   if (ganado) return <>{cifra(ganado)} ganados</>;
   if (ponderado?.valor != null) {
-    const n = ponderado.n ?? 0;
     return (
       <>
-        <span className="text-primary">{cifra(ponderado.valor)}</span> ponderados en {formatNumber(n)}{" "}
-        {n === 1 ? "oportunidad abierta" : "oportunidades abiertas"} con importe
+        <span className="text-primary">{cifra(ponderado.valor)}</span> ponderados en {base}
       </>
     );
   }
@@ -70,7 +70,7 @@ export function TitularDireccion({
         <h2 className="font-display text-tf-title md:text-tf-display max-w-6xl font-semibold text-balance">
           <Titular cuadro={cuadro} />
         </h2>
-        <p className="text-tf-body text-muted-foreground mt-1.5">
+        <p className="text-tf-body text-muted-foreground mt-1.5 max-w-[80ch]">
           <Ventana cuadro={cuadro} />
           {children}
         </p>

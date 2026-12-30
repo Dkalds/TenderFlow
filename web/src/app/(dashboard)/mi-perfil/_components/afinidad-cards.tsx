@@ -77,13 +77,13 @@ function ChipQuitable({
     <button
       type="button"
       onClick={onRemove}
-      aria-label={`Quitar ${valor}${detalle ? `, ${detalle}` : ""}`}
+      aria-label={`Quitar ${valor}${detalle ? ` ${detalle}` : ""}`}
       className={cn(
         badgeVariants({ variant: "secondary" }),
         "hover:bg-destructive/10 hover:text-destructive h-auto max-w-full gap-1 pr-1.5 text-left transition-colors",
       )}
     >
-      <span className={cn(codigo && "font-mono")}>{valor}</span>
+      <span className={cn(codigo && "font-mono")}>{valor}</span>{" "}
       {detalle && <span className="text-muted-foreground min-w-0 truncate">{detalle}</span>}
       <X className="h-3 w-3 flex-none" aria-hidden="true" />
     </button>

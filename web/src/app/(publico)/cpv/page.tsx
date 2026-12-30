@@ -64,7 +64,7 @@ export default async function IndiceCpv() {
     { nombre: "CPV", ruta: "/cpv" },
   ];
   const entradas = cpv.map((hub) => ({
-    titulo: `CPV ${hub.codigo}`,
+    titulo: `CPV ${hub.codigo}${hub.nombre ? `: ${hub.nombre}` : ""}`,
     ruta: rutaHubCpv(hub.codigo),
   }));
 

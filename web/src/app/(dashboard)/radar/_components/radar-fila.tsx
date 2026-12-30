@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { BarraPct } from "@/components/console/dibujos";
-import { plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
+import { plazoVisual, statusLabel, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Badge } from "@/components/ui/badge";
 import { Pista } from "@/components/ui/pista";
@@ -78,7 +78,7 @@ export function RadarFila({
   // Sin inspector que llenar, la fila no se selecciona: pulsarla abre la ficha.
   const enMovil = modo === "tarjeta";
   const tech = nombreTecnologia(tender.tecnologia ?? tender.ml_tech_principal);
-  const quien = [tender.organo_contratacion, tender.ccaa].filter(Boolean).join(" · ");
+  const quien = Boolean(tender.organo_contratacion || tender.ccaa);
   const { accion, generica } = accionRadar(tender, plazo?.dias ?? null, plazo);
   // A menos de 56 px no caben dos líneas de título y la de datos.
   const compacta = rowHeight < 56;
@@ -165,6 +165,14 @@ export function RadarFila({
                 </Badge>
               </Pista>
             )}
+            {tender.pursuit_status && (
+              <Pista contenido="Ya es una oportunidad de tu equipo">
+                <Badge size="sm" className="relative z-10 flex-none max-md:pointer-events-none">
+                  <span className="sr-only">Oportunidad: </span>
+                  {statusLabel(tender.pursuit_status)}
+                </Badge>
+              </Pista>
+            )}
             {/* Dos líneas salvo en la fila compacta (`line-clamp-1` en vez de `truncate` para que mande `lg:`). */}
             <span
               className={cn(
@@ -176,31 +184,47 @@ export function RadarFila({
               <TituloLicitacion titulo={tender.titulo ?? tender.id_externo} unaLinea={compacta ? "lg" : undefined} />
             </span>
           </div>
-          {/* Flujo inline, no flex: `text-overflow` se ignora en un
-              contenedor flex y la línea se cortaría a medias. Va de lo que más
-              distingue a lo que menos: la acción, solo si es propia de esta señal
-              (plazo, presupuesto, órgano), y los códigos al final, que en la
-              tabla pueden cortarse porque los repite el inspector. En la ficha
-              no hay inspector al lado: llevan su propia línea. */}
-          <div className="text-tf-meta text-muted-foreground mt-0.5 block truncate">
-            {!generica && (
-              <>
-                <span className="text-foreground font-medium">{accion}</span> ·{" "}
-              </>
-            )}
-            {quien}
-            {/* Entre `lg` y `xl` la tecnología tiene columna (ver `RADAR_GRID`). */}
-            {tech ? (
-              <span className="lg:max-xl:hidden">
-                {quien && " · "}
-                {tech}
+          {/* Encoge el nombre del órgano, que el inspector repite entero. Lo que se
+              compara de fila en fila (la acción, solo si es propia de esta señal;
+              la comunidad; la tecnología) sale entero o no sale: lo que no cabe
+              salta a una segunda línea que la altura esconde. En la tabla los
+              códigos hacen lo mismo detrás; en la ficha llevan su propia línea. */}
+          <div className="text-tf-meta text-muted-foreground mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-1 lg:h-[1lh] lg:overflow-hidden">
+            <span className="flex h-[1lh] max-w-full min-w-0 flex-wrap items-baseline gap-x-1 overflow-hidden">
+              {!generica && (
+                <>
+                  <span className="text-foreground flex-none font-medium">{accion}</span>
+                  {(quien || tech) && <span className="flex-none">·</span>}
+                </>
+              )}
+              {tender.organo_contratacion && (
+                <span className="max-w-max min-w-0 grow basis-20 truncate">{tender.organo_contratacion}</span>
+              )}
+              {tender.ccaa && (
+                <span className="flex-none">
+                  {tender.organo_contratacion && "· "}
+                  {tender.ccaa}
+                </span>
+              )}
+              {/* Entre `lg` y `xl` la tecnología tiene columna (ver `RADAR_GRID`). */}
+              {tech ? (
+                <span className="flex-none lg:max-xl:hidden">
+                  {quien && "· "}
+                  {tech}
+                </span>
+              ) : null}
+            </span>
+            <span className="text-tf-micro font-mono max-lg:basis-full max-lg:truncate lg:contents">
+              <span>
+                <span className="max-lg:hidden">· </span>
+                {tender.expediente ?? tender.id_externo}
               </span>
-            ) : null}
-            <span className="max-lg:hidden"> · </span>
-            <span className="text-tf-micro font-mono max-lg:block max-lg:truncate">
-              {[tender.expediente ?? tender.id_externo, tender.cpv ? `CPV ${tender.cpv}` : null]
-                .filter(Boolean)
-                .join(" · ")}
+              {tender.cpv && (
+                <>
+                  {" "}
+                  <span>· CPV {tender.cpv}</span>
+                </>
+              )}
             </span>
           </div>
         </div>
@@ -240,7 +264,7 @@ export function RadarFila({
           tender={tender}
           isActive={isActive}
           inerte={enTabla && !isActive}
-          conFicha={modo === "sheet"}
+          modo={modo}
           onDismiss={() => onDismiss(tender)}
           onFollowed={(ahoraSigue) => onFollowed(tender, ahoraSigue)}
           onOpenPursuit={() => onOpenPursuit(tender)}

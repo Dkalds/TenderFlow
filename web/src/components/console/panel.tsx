@@ -133,14 +133,16 @@ export function PanelTitle({
   return (
     // En móvil la fila se parte: si las acciones no caben junto al título, bajan
     // a su propia línea en vez de empujar el panel (un selector de 224 px
-    // desbordaba Equipo a 375 px). La pista no fuerza el salto (`basis-0`):
-    // se queda junto al título y se recorta, como en escritorio.
-    <div className={cn("mb-3 flex items-baseline gap-2 max-md:flex-wrap max-md:gap-y-2", className)}>
-      <Nivel id={id} className="text-tf-lede flex-none font-semibold">
+    // desbordaba Equipo a 375 px). La pista va entera en la última línea: con el
+    // dedo no hay forma de leer lo que se recorta, y a menudo matiza el dato.
+    <div className={cn("mb-3 flex items-baseline gap-2 max-md:flex-wrap max-md:gap-y-1", className)}>
+      <Nivel id={id} className="text-tf-lede flex-none font-semibold max-md:shrink">
         {title}
       </Nivel>
       {hint && (
-        <span className="text-tf-meta text-muted-foreground min-w-0 truncate max-md:flex-1 max-md:basis-0">{hint}</span>
+        <span className="text-tf-meta text-muted-foreground min-w-0 truncate max-md:order-last max-md:basis-full max-md:whitespace-normal">
+          {hint}
+        </span>
       )}
       {actions && <div className="ml-auto flex flex-none items-center gap-1.5">{actions}</div>}
     </div>
@@ -325,9 +327,17 @@ export function StatCell({
     <>
       {/* Con poco ancho el rótulo se parte en líneas en vez de cortarse: a media
           columna de 375 px quedaba en «Importe de licitación ponde…», y a un
-          sexto de 1024, en «Concentración (…». La pista, solo en móvil. */}
-      <div className="mb-1 flex min-w-0 items-center gap-1.5">
-        <span className={cn("truncate max-xl:whitespace-normal", ROTULO_DATO)}>{label}</span>
+          sexto de 1024, en «Concentración (…». La pista, solo en móvil. Nunca
+          mide menos que su palabra más larga: antes baja la insignia de línea. */}
+      <div className="mb-1 flex min-w-0 items-center gap-x-1.5 gap-y-0.5 max-xl:flex-wrap">
+        <span
+          className={cn(
+            "truncate max-xl:max-w-max max-xl:min-w-min max-xl:flex-1 max-xl:whitespace-normal",
+            ROTULO_DATO,
+          )}
+        >
+          {label}
+        </span>
         {badge}
       </div>
       {loading ? (

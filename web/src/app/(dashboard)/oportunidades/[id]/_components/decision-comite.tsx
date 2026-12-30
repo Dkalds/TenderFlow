@@ -41,7 +41,11 @@ export function DecisionComite({ pursuit }: { pursuit: Pursuit }) {
   const editable = pursuit.status === "go_no_go";
   const todaviaNo =
     pursuit.decision === "pending" && (pursuit.status === "identified" || pursuit.status === "qualifying");
-  const actualizar = useUpdatePursuit(pursuit.id, { errorTitle: "No se pudo guardar la decisión" });
+  // El aviso va en el hook: guardar cambia la versión, la ficha vuelve a montar
+  // este bloque y el `onSuccess` de `mutate` ya no llegaría a correr.
+  const actualizar = useUpdatePursuit(pursuit.id, { errorTitle: "No se pudo guardar la decisión" }, () =>
+    toast.success("Decisión guardada"),
+  );
   const [decision, setDecision] = React.useState<PursuitDecision>(pursuit.decision);
   const [motivo, setMotivo] = React.useState(pursuit.decision_reason ?? "");
   const motivoId = React.useId();
@@ -55,25 +59,15 @@ export function DecisionComite({ pursuit }: { pursuit: Pursuit }) {
       : `${decisionLabel(pursuit.decision)}${pursuit.decision_at ? ` · ${formatDate(pursuit.decision_at)}` : ""}`;
 
   const guardar = () => {
-    actualizar.mutate(
-      {
-        decision,
-        decision_reason: motivo.trim() || null,
-        expected_version: pursuit.version,
-      },
-      {
-        onSuccess: () => toast.success("Decisión guardada"),
-      },
-    );
+    actualizar.mutate({
+      decision,
+      decision_reason: motivo.trim() || null,
+      expected_version: pursuit.version,
+    });
   };
 
   const decidirYa = (tomada: Decision, alGuardar: () => void) => {
-    actualizar.mutate(cambioDeDecision(tomada, pursuit.version), {
-      onSuccess: () => {
-        toast.success("Decisión guardada");
-        alGuardar();
-      },
-    });
+    actualizar.mutate(cambioDeDecision(tomada, pursuit.version), { onSuccess: alGuardar });
   };
 
   if (todaviaNo) {

@@ -63,7 +63,9 @@ export function TenderFlowLogo({ showText = true, boxSize = 32, sobreMarco = fal
 
       {showText && (
         <span className="min-w-0">
-          <span className="font-display text-tf-lede block truncate font-semibold">{MARCA_NOMBRE}</span>
+          <span className="font-display text-tf-lede block truncate font-semibold">{MARCA_NOMBRE}</span>{" "}
+          {/* El `aria-label` de un enlace que envuelva el logo lleva también esta línea (WCAG 2.5.3),
+              y el espacio de arriba evita que se lea «TenderFlowSector». */}
           <span
             className={cn(
               "text-tf-micro block truncate font-medium",

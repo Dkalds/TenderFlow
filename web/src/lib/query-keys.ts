@@ -229,6 +229,7 @@ export const radarKeys = {
     tecnologia: string | null,
     soloElegibles = false,
     deMisAlertas = false,
+    conOportunidad = false,
   ) =>
     [
       "radar",
@@ -237,12 +238,14 @@ export const radarKeys = {
       tecnologia,
       ...(soloElegibles ? ["elegibles"] : []),
       ...(deMisAlertas ? ["alertas"] : []),
+      ...(conOportunidad ? ["con-oportunidad"] : []),
     ] as const,
+  // Cuelga de `scoring`: lo que invalida el ranking (pesos, una oportunidad que cambia de fase) la alcanza.
   porIds: (
     segmento: "dismissed-tenders" | "followed-tenders",
     organizationId: OrganizacionDeClave,
     visibles: readonly string[],
-  ) => ["radar", segmento, organizationId, visibles] as const,
+  ) => ["radar", "scoring", organizationId, segmento, visibles] as const,
   dismissals: ["radar", "dismissals"] as const,
   descartes: (organizationId: OrganizacionDeClave) => ["radar", "dismissals", organizationId] as const,
   proximas: (limite: number) => ["radar", "proximas", limite] as const,

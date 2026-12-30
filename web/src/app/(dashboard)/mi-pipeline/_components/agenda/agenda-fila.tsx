@@ -28,6 +28,7 @@
  */
 
 import { cn, EMPTY, formatCompactCurrency } from "@/lib/utils";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
 import { AgendaAccion, type AccionesFila } from "./agenda-accion";
 import {
@@ -122,7 +123,12 @@ export function AgendaFila({
           <p
             className={cn("text-tf-body line-clamp-2 md:line-clamp-1", anidada ? "text-foreground/90" : "font-medium")}
           >
-            {tituloDe(item)}
+            {/* En una tarea o un plazo del pliego el título no es el del expediente. */}
+            {item.kind === "tarea" || item.hito ? (
+              tituloDe(item)
+            ) : (
+              <TituloLicitacion titulo={tituloDe(item)} unaLinea="md" />
+            )}
           </p>
           {/* La de un plazo del pliego no se recorta: de qué se ha calculado y
               que es orientativo es lo que dice si uno se puede fiar. */}

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { Check, Info } from "lucide-react";
 import { EnlaceIr, SUPERFICIE_PANEL } from "@/components/console/panel";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
   ambitoIntroVista,
@@ -31,6 +31,7 @@ import {
 } from "@/components/onboarding/pasos";
 import { registrarEvento } from "@/lib/analytics";
 import { useSenalesOnboarding } from "@/hooks/use-estado-onboarding";
+import { useOrganizacionPersonal } from "@/hooks/use-organization";
 import { useActiveOrganizationId, useRolActivo } from "@/hooks/use-organization";
 
 const Descubrir = dynamic(() => import("./descubrir"), {
@@ -71,7 +72,7 @@ const Descubrir = dynamic(() => import("./descubrir"), {
  *
  * **Un solo aviso de inicio** (2026-12-30). Arriba lleva dentro lo que antes
  * eran dos avisos más: qué es el ámbito y que no consta a qué se dedica la
- * empresa (`usePasoPideElPerfil`). A 1440 px no pasa de unos 180 px de alto,
+ * empresa (`usePasoPideElPerfil`). A 1440 px no pasa de unos 215 px de alto,
  * para que los concursos empiecen en la primera pantalla.
  */
 
@@ -96,7 +97,8 @@ function usePasos() {
   // no se pinta de todos modos, así que no hay desajuste de hidratación.
   const descartado = useSyncExternalStore(suscribirDescarte, estaDescartado, estaDescartadoEnServidor);
   const senales = useSenalesOnboarding(!descartado);
-  return { descartado, pasos: derivarPasos(senales), senales };
+  const esPersonal = useOrganizacionPersonal();
+  return { descartado, pasos: derivarPasos(senales, esPersonal), senales, esPersonal };
 }
 
 /**
@@ -120,13 +122,23 @@ const ETIQUETA: Record<EstadoPaso, string> = {
   desconocido: "sin comprobar",
 };
 
-/** Lo que dice el paso de la capacidad cuando además falta a qué se dedica la empresa. */
-const GANA_SIN_PERFIL =
-  "a qué se dedica, NIF, certificaciones y facturación: sin ellos, la puntuación no mide si el trabajo encaja y el checklist de cada pliego contesta «desconocido»";
+/** Lo que dice el paso de la organización cuando además falta a qué se dedica la empresa. */
+const ganaDelPerfil = (esPersonal: boolean) =>
+  `${esPersonal ? "en ella declaras " : ""}a qué se dedica, NIF, certificaciones y facturación: sin ellos, la puntuación no mide si el trabajo encaja y el checklist de cada pliego contesta «desconocido»`;
 
 const PASO = "block h-full px-4 py-1.5 max-md:py-3";
+const CTA = "text-primary font-medium whitespace-nowrap max-md:hidden";
+const CTA_SOLIDA = buttonVariants({ size: "sm", className: "mt-1.5 mb-1 flex w-fit" });
 
-function ContenidoPaso({ paso, sinPerfil }: { paso: PasoDerivado; sinPerfil: boolean }) {
+interface ContenidoPasoProps {
+  paso: PasoDerivado;
+  /** Lo que falta del perfil, en vez de lo que dice el paso. */
+  ganaSinPerfil: string | null;
+  /** El primero pendiente: su llamada a la acción es el botón sólido de la banda. */
+  primero: boolean;
+}
+
+function ContenidoPaso({ paso, ganaSinPerfil, primero }: ContenidoPasoProps) {
   const Icon = paso.icon;
   return (
     <>
@@ -141,20 +153,14 @@ function ContenidoPaso({ paso, sinPerfil }: { paso: PasoDerivado; sinPerfil: boo
         </span>
         <span className="text-tf-micro text-muted-foreground flex-none max-md:ml-auto">{ETIQUETA[paso.estado]}</span>
       </span>
-      {/* En móvil, solo el título: tres filas cortas y debajo ya van los
-          concursos. Lo que falta del perfil sí se dice, porque sustituye a un
-          aviso. */}
-      <span
-        className={cn(
-          "text-tf-meta text-muted-foreground block pl-5.5 first-letter:uppercase",
-          !sinPerfil && "max-md:hidden",
-        )}
-      >
-        {sinPerfil ? GANA_SIN_PERFIL : paso.gana}.{" "}
-        {/* El paso entero es el enlace: la llamada a la acción va en texto. */}
-        {paso.estado === "pendiente" && (
-          <span className="text-primary font-medium whitespace-nowrap max-md:hidden">{paso.cta}</span>
-        )}
+      {/* En móvil, el título y el botón del primero: tres filas cortas y debajo
+          ya van los concursos. Lo que falta del perfil sí se dice, porque
+          sustituye a un aviso. */}
+      <span className="text-tf-meta text-muted-foreground block pl-5.5 first-letter:uppercase">
+        <span className={cn("max-md:block", !ganaSinPerfil && "max-md:hidden")}>{ganaSinPerfil ?? paso.gana}. </span>
+        {/* El paso entero es el enlace: la llamada a la acción no lleva otro
+            dentro, aunque en el primero tenga pinta de botón. */}
+        {paso.estado === "pendiente" && <span className={primero ? CTA_SOLIDA : CTA}>{paso.cta}</span>}
       </span>
     </>
   );
@@ -166,7 +172,7 @@ export function PrimerosPasos({
   sinPerfil = false,
 }: {
   onDescartar?: () => void;
-  /** No consta a qué se dedica la empresa y lo dice el paso de la capacidad. */
+  /** No consta a qué se dedica la empresa y lo dice el paso de la organización. */
   sinPerfil?: boolean;
   /**
    * El hueco de la pantalla que ocupa esta instancia. La vista monta una en
@@ -175,7 +181,7 @@ export function PrimerosPasos({
    */
   posicion?: PosicionPrimerosPasos;
 }) {
-  const { descartado, pasos, senales } = usePasos();
+  const { descartado, pasos, senales, esPersonal } = usePasos();
   const organizacion = useActiveOrganizationId();
   const ambitoVisto = useSyncExternalStore(suscribirAmbitoIntro, ambitoIntroVista, ambitoIntroVistaEnServidor);
 
@@ -192,6 +198,7 @@ export function PrimerosPasos({
   if (posicion && sitio !== posicion) return null;
   // Al pie no se vería al entrar: ahí la explicación sigue en la franja del marco.
   const explicaAmbito = sitio === "arriba" && !ambitoVisto;
+  const primero = pasos.find((paso) => paso.estado === "pendiente")?.id;
 
   function ocultar() {
     marcarDescartado();
@@ -225,8 +232,8 @@ export function PrimerosPasos({
           >
             <Info className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
             <span>
-              El ámbito filtra todas las pantallas: añade filtros con «+ Añadir» y arriba verás cuántas licitaciones
-              encajan. Si compartes el enlace, compartes el ámbito.
+              El ámbito filtra las pantallas que llevan su barra: añade filtros con «+ Añadir» y verás cuántas
+              licitaciones encajan. Si compartes el enlace, compartes el ámbito.
             </span>
           </p>
         )}
@@ -259,7 +266,10 @@ export function PrimerosPasos({
           const contenido = (
             <ContenidoPaso
               paso={paso}
-              sinPerfil={sinPerfil && paso.id === "capacidad" && paso.estado === "pendiente"}
+              ganaSinPerfil={
+                sinPerfil && paso.id === "capacidad" && paso.estado === "pendiente" ? ganaDelPerfil(esPersonal) : null
+              }
+              primero={paso.id === primero}
             />
           );
           return (

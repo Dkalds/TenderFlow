@@ -16,6 +16,7 @@ import { useMetaFilters } from "@/hooks/use-meta-filters";
 import type { Schemas } from "@/lib/api-types";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, diaISO, formatFechaExpediente } from "@/lib/utils";
+import { CriterioSelect } from "./criterio-select";
 import { ImportarEmpresaBanda } from "./importar-empresa-banda";
 
 const CAMPOS = ["tecnologia", "ccaa", "organo", "cpv", "q"] as const;
@@ -127,36 +128,30 @@ function CriteriosBusqueda({ historial = [] }: { historial?: Adjudicacion[] }) {
           setConfirmados(filtros);
         }}
       >
-        {CAMPOS.map((clave) => {
-          const opciones = clave === "tecnologia" || clave === "ccaa" ? (catalogo?.[clave] ?? []) : [];
-          return (
-            <label key={clave} className="min-w-0 grow basis-40 space-y-1">
-              <span className={ROTULO_DATO}>{campos[clave]}</span>
-              {clave !== "tecnologia" && clave !== "ccaa" ? (
-                <Input
-                  maxLength={clave === "cpv" ? 8 : 200}
-                  pattern={clave === "cpv" ? "[0-9]{2,8}" : undefined}
-                  placeholder={clave === "cpv" ? "2 a 8 dígitos" : undefined}
-                  value={criterios[clave] ?? ""}
-                  onChange={(evento) => cambiar(clave, evento.target.value)}
-                />
-              ) : (
-                <select
-                  className="border-input bg-card text-campo h-9 w-full rounded-md border px-2"
-                  value={criterios[clave] ?? ""}
-                  onChange={(evento) => cambiar(clave, evento.target.value)}
-                >
-                  <option value="">Todas</option>
-                  {[...new Set([...sugerencias[clave], ...opciones])].map((valor) => (
-                    <option key={valor} value={valor}>
-                      {clave === "tecnologia" ? nombreTecnologia(valor) : valor}
-                    </option>
-                  ))}
-                </select>
-              )}
+        {CAMPOS.map((clave) => (
+          <div key={clave} className="flex min-w-0 grow basis-40 flex-col gap-1">
+            <label htmlFor={`criterio-${clave}`} className={cn(ROTULO_DATO, "block")}>
+              {campos[clave]}
             </label>
-          );
-        })}
+            {clave !== "tecnologia" && clave !== "ccaa" ? (
+              <Input
+                id={`criterio-${clave}`}
+                maxLength={clave === "cpv" ? 8 : 200}
+                pattern={clave === "cpv" ? "[0-9]{2,8}" : undefined}
+                placeholder={clave === "cpv" ? "2 a 8 dígitos" : undefined}
+                value={criterios[clave] ?? ""}
+                onChange={(evento) => cambiar(clave, evento.target.value)}
+              />
+            ) : (
+              <CriterioSelect
+                clave={clave}
+                valor={criterios[clave]}
+                opciones={[...sugerencias[clave], ...(catalogo?.[clave] ?? [])]}
+                onCambiar={cambiar}
+              />
+            )}
+          </div>
+        ))}
         <Button type="submit" disabled={Object.keys(filtros).length === 0}>
           Ver licitaciones
         </Button>
@@ -257,7 +252,8 @@ export default function Descubrir() {
                 setBusqueda("");
               }}
             />
-            <Button type="submit" size="sm" disabled={!texto.trim()}>
+            {/* En contorno: el botón sólido de la banda es el del primer paso pendiente. */}
+            <Button type="submit" size="sm" variant="outline" disabled={!texto.trim()}>
               Buscar empresa
             </Button>
             <Button type="button" size="sm" variant="outline" onClick={() => setEmpresa("manual")}>

@@ -85,7 +85,8 @@ export function Procedimiento({
     .join(" · ");
   return (
     <Pista contenido={pista || null}>
-      <span className="flex-none">{texto}</span>
+      {/* En la tarjeta comparte línea con el órgano, que es lo que se busca: se recorta antes que él. */}
+      <span className="flex-none max-md:max-w-[30%] max-md:truncate">{texto}</span>
     </Pista>
   );
 }
@@ -124,6 +125,8 @@ export function Tecnologia({
         onToggle={onToggle}
         className={cn(
           "text-tf-micro block max-w-full truncate rounded-md border px-1.5 py-0.5 text-left font-medium transition-colors",
+          // Diana de 24 px en la tarjeta sin que la fila crezca (WCAG 2.5.8).
+          "max-md:-my-0.5 max-md:py-1",
           // Los tonos del chip pulsable de la casa: gris en reposo, tinte al filtrar.
           activo
             ? "border-primary-line bg-primary-selected text-foreground"

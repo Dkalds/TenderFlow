@@ -20,6 +20,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiMutate, fetchWithAuth } from "@/lib/api-client";
 import { organizacionResuelta, useActiveOrganizationId } from "@/hooks/use-organization";
+import type { Pursuit } from "@/hooks/use-pursuits";
 import type { Schemas } from "@/lib/api-types";
 import { pursuitKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA, type QueryFeedbackMeta } from "@/lib/query-feedback";
@@ -51,6 +52,25 @@ export function usePursuitTasks(pursuitId: number | null) {
     staleTime: 30_000,
     meta: META_ERROR_EN_LINEA,
   });
+}
+
+/**
+ * La próxima acción de una oportunidad y de dónde sale: la primera tarea
+ * abierta —la lista llega en el orden con que la API la deriva— o, sin ninguna,
+ * el texto escrito a mano. `consulta.data` sin llegar es «todavía no se sabe».
+ */
+export function useProximaAccion(pursuit: Pick<Pursuit, "id" | "next_action" | "next_action_due">) {
+  const consulta = usePursuitTasks(pursuit.id);
+  const abiertas = consulta.data?.filter(tareaAbierta) ?? [];
+  const tarea = abiertas.at(0);
+  return {
+    consulta,
+    tarea,
+    texto: tarea ? tarea.titulo : pursuit.next_action,
+    vence: tarea ? tarea.vence : pursuit.next_action_due,
+    /** Las tareas que tienen que acabar antes: mientras haya, no se puede completar. */
+    previas: abiertas.filter((otra) => tarea?.dependencias?.includes(otra.id)),
+  };
 }
 
 /**

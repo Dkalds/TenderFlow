@@ -50,7 +50,9 @@ export function DireccionVacia({ cuadro }: { cuadro: Schemas["CuadroDireccion"] 
         {cuadro.objetivo ? (
           <ObjetivoDireccion objetivo={cuadro.objetivo} organizationId={cuadro.organization_id} sinOportunidades />
         ) : null}
-        {cuadro.historial_publico ? <HistorialPublico historial={cuadro.historial_publico} /> : null}
+        {cuadro.historial_publico ? (
+          <HistorialPublico historial={cuadro.historial_publico} organizationId={cuadro.organization_id} />
+        ) : null}
       </div>
       {cuadro.recomendaciones?.length ? (
         <Panel className="text-tf-meta">

@@ -44,6 +44,36 @@ export function BotonAnadir({ className, ...props }: React.ComponentProps<"butto
 const cargarPopoverEditor = () =>
   import("@/components/layout/popover-editor-ambito").then((modulo) => modulo.PopoverEditorAmbito);
 
+/** Los filtros puestos que la pantalla no usa para recortar, dichos a tres largos. */
+export interface FueraDeAmbito {
+  texto: string;
+  /** Para la fila de móvil, detrás de los chips. */
+  corto: string;
+  /** El botón que los quita. */
+  quitar: "Quitarlo" | "Quitarlos";
+}
+
+/**
+ * `resaltaCcaa`: la comunidad es uno de ellos y la vista la resalta entre las
+ * demás (Mercado › Geografía). Decir que «no aplica» sobre el filtro que se
+ * acaba de pulsar en el mapa lo desmentía.
+ */
+export function describirFueraDeAmbito(cuantos: number, resaltaCcaa: boolean): FueraDeAmbito | null {
+  if (cuantos === 0) return null;
+  const inertes = cuantos - (resaltaCcaa ? 1 : 0);
+  const aplica = inertes === 1 ? "aplica" : "aplican";
+  const frases = [
+    resaltaCcaa && "La comunidad se resalta aquí, no recorta",
+    inertes > 0 && `${inertes} ${inertes === 1 ? "filtro activo" : "filtros activos"} no ${aplica} en esta pantalla`,
+  ];
+  const cortos = [resaltaCcaa && "1 se resalta", inertes > 0 && `${inertes} no ${aplica}`];
+  return {
+    texto: frases.filter(Boolean).join(" · "),
+    corto: cortos.filter(Boolean).join(" · "),
+    quitar: cuantos === 1 ? "Quitarlo" : "Quitarlos",
+  };
+}
+
 /** Deshacer o rehacer el ámbito. */
 function BotonHistorial({
   nombre,
@@ -72,35 +102,22 @@ function BotonHistorial({
  * «Buscar» abre la paleta. El atajo se enseña en un `<kbd>` que el lector de
  * pantalla no lee (lo anuncia `aria-keyshortcuts`), así que el nombre
  * accesible es la palabra que se ve (WCAG 2.5.3); antes era «Abrir búsqueda y
- * comandos» sobre un botón que decía «Buscar ⌘K».
+ * comandos» sobre un botón que decía «Buscar ⌘K». Sin tooltip: qué se busca lo
+ * dice el campo de la paleta, y al cerrarla el foco vuelve aquí y lo reabría
+ * encima de la ficha que se acababa de elegir.
  */
-// Acepta `ref` y el resto de props: va dentro de un `TooltipTrigger asChild`,
-// que le pasa su ref y sus manejadores. En React 19 `ref` es una prop más.
-export function BotonBuscar({
-  onSearch,
-  onClick,
-  className,
-  ...props
-}: React.ComponentProps<"button"> & { onSearch: () => void }) {
+export function BotonBuscar({ onSearch }: { onSearch: () => void }) {
   return (
     <Button
       variant="outline"
       size="sm"
-      {...props}
-      onClick={(event) => {
-        onClick?.(event);
-        onSearch();
-      }}
+      onClick={onSearch}
       aria-keyshortcuts="Control+K Meta+K"
-      // Por debajo de `md` «Buscar» vive en la barra superior (`console-rail.tsx`):
-      // aquí, al final de una barra que se desplaza en horizontal, quedaba fuera
-      // de la pantalla.
+      // Por debajo de `md` «Buscar» vive en la barra superior (`console-rail.tsx`).
       // Con forma de campo, que es lo que abre: ancho y con el rótulo a la
-      // izquierda. Es lo que cede sitio cuando la barra lleva varios chips.
-      className={cn(
-        "text-muted-foreground hover:text-foreground hidden w-72 min-w-32 shrink justify-start md:inline-flex",
-        className,
-      )}
+      // izquierda. Es lo primero que cede sitio, hasta su mínimo, y por eso
+      // encoge mucho antes que la caja del ámbito, que se desplaza.
+      className="text-muted-foreground hover:text-foreground hidden w-72 min-w-32 shrink-[999] justify-start md:inline-flex"
     >
       <IconoBuscar aria-hidden="true" />
       Buscar
@@ -122,7 +139,7 @@ function textoActualizacion(relative: string | null): string {
 
 /**
  * Contenido de la barra en las pantallas que no aplican el ámbito. Comparte la
- * cabecera con scroll horizontal de la otra rama: sin él, a 375 px el rótulo
+ * caja con scroll horizontal de la otra rama: sin él, a 375 px el rótulo
  * «Ámbito · no aplica…» más las utilidades medían ~650 px y empujaban el
  * documento entero (el desborde de 274 px de Mi Watchlist y de la Agenda en
  * `responsive.spec.ts`). El rótulo, además, se oculta en móvil.
@@ -131,12 +148,10 @@ export function BarraSinAmbito({
   activeCount,
   onReset,
   relative,
-  onSearch,
 }: {
   activeCount: number;
   onReset: () => void;
   relative: string | null;
-  onSearch: () => void;
 }) {
   return (
     <>
@@ -149,8 +164,7 @@ export function BarraSinAmbito({
               larga ocupaba nueve líneas (144 px) en una barra de 52 que las
               recortaba, y a 375 px solo se leía «no aplica en esta». Desde
               `md` la barra mide unos 700 px o más y el aviso, como mucho, se
-              parte en dos líneas que caben: mejor eso que sacar Buscar y
-              Exportar de la vista. */}
+              parte en dos líneas que caben. */}
           <span className="text-tf-meta text-muted-foreground min-w-max md:min-w-auto">
             El ámbito global no aplica en esta pantalla ({activeCount}{" "}
             {activeCount === 1 ? "filtro activo" : "filtros activos"}).
@@ -165,7 +179,6 @@ export function BarraSinAmbito({
       <span className="text-tf-meta text-muted-foreground hidden flex-none sm:inline">
         {textoActualizacion(relative)}
       </span>
-      <BotonBuscar onSearch={onSearch} />
     </>
   );
 }
@@ -178,11 +191,10 @@ export function BarraConAmbito({
   onEditorOpenChange,
   onAcercarseAlEditor,
   historial,
-  outOfScopeCount,
+  fueraDeAmbito,
   onClearOutOfScope,
   recuento,
   relative,
-  onSearch,
 }: {
   chips: Chip[];
   editor: React.ReactNode;
@@ -191,11 +203,10 @@ export function BarraConAmbito({
   /** Puntero o foco sobre «+ Añadir»: el editor está a punto de abrirse. */
   onAcercarseAlEditor: () => void;
   historial: { canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void };
-  outOfScopeCount: number;
+  fueraDeAmbito: FueraDeAmbito | null;
   onClearOutOfScope: () => void;
   recuento: string;
   relative: string | null;
-  onSearch: () => void;
 }) {
   const { canUndo, canRedo, undo, redo } = historial;
   return (
@@ -256,41 +267,29 @@ export function BarraConAmbito({
             y sin efecto, sin que nada lo dijera. Se ofrece quitarlos por
             separado: «Limpiar el ámbito» se llevaría por delante los que sí
             filtran esta pantalla. */}
-      {outOfScopeCount > 0 && (
+      {fueraDeAmbito && (
         <div className="flex flex-none items-center gap-1.5">
           <Info className="text-muted-foreground h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="text-tf-meta text-muted-foreground">
-            {outOfScopeCount === 1
-              ? "1 filtro activo no aplica en esta pantalla"
-              : `${outOfScopeCount} filtros activos no aplican en esta pantalla`}
-          </span>
+          <span className="text-tf-meta text-muted-foreground">{fueraDeAmbito.texto}</span>
           <Button variant="ghost" size="sm" onClick={onClearOutOfScope}>
             <RotateCcw aria-hidden="true" />
-            {outOfScopeCount === 1 ? "Quitarlo" : "Quitarlos"}
+            {fueraDeAmbito.quitar}
           </Button>
         </div>
       )}
 
       <div className="flex-1" />
 
-      {/* Por debajo de `lg`, solo el recuento: la fecha de actualización empujaba
-          la campana fuera de la pantalla. */}
+      {/* En una barra estrecha, solo el recuento: la fecha es lo primero que se pliega. */}
       <div className="text-tf-meta text-muted-foreground flex flex-none items-center gap-1.5">
         <span className="tf-tnum text-foreground font-semibold">{recuento}</span>
-        <span aria-hidden="true" className="hidden lg:inline">
+        <span aria-hidden="true" className="hidden @4xl/barra:inline">
           ·
         </span>
-        <span className="hidden lg:inline">{textoActualizacion(relative)}</span>
+        <span className="hidden @4xl/barra:inline">{textoActualizacion(relative)}</span>
       </div>
 
       <VistasDiferidas />
-
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <BotonBuscar onSearch={onSearch} />
-        </TooltipTrigger>
-        <TooltipContent>Licitaciones, órganos, empresas y acciones</TooltipContent>
-      </Tooltip>
     </>
   );
 }

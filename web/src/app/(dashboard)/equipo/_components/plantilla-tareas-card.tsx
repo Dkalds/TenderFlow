@@ -83,6 +83,7 @@ function EditorPlantilla({ organizationId, plantilla }: { organizationId: number
   const [filas, setFilas] = React.useState<FilaPlantilla[]>(() => tareasAFilas(plantilla.tareas ?? []));
   const [error, setError] = React.useState<string | null>(null);
   const guardar = useGuardarPlantillaTareas(organizationId);
+  const hayCambios = JSON.stringify(filas) !== JSON.stringify(tareasAFilas(plantilla.tareas ?? []));
 
   const cambiar = (indice: number, campo: keyof FilaPlantilla, valor: string) =>
     setFilas((actuales) => actuales.map((f, i) => (i === indice ? { ...f, [campo]: valor } : f)));
@@ -164,7 +165,7 @@ function EditorPlantilla({ organizationId, plantilla }: { organizationId: number
           <Plus aria-hidden="true" />
           Añadir tarea
         </Button>
-        <Button type="submit" size="sm" disabled={guardar.isPending}>
+        <Button type="submit" size="sm" disabled={guardar.isPending || !hayCambios}>
           {guardar.isPending ? "Guardando…" : "Guardar plantilla"}
         </Button>
         <span className="text-tf-meta text-muted-foreground">

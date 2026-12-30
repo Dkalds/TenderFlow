@@ -10,6 +10,7 @@ import { licitacionKeys } from "@/lib/query-keys";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
 import { pedidas, respuesta, servir } from "@/test/respuesta-api";
+import { router } from "@/test/navegacion-superficial";
 
 const h = vi.hoisted(() => ({ modo: "anclado" as "anclado" | "tarjeta", seguir: vi.fn() }));
 
@@ -36,23 +37,23 @@ vi.mock("../_components/detalle-inspector-panel", () => ({
     onClose,
     onExpandir,
   }: {
-    licitacion: { titulo: string } | null;
+    licitacion: { titulo: string; score?: number } | null;
     onClose: () => void;
     onExpandir: () => void;
   }) =>
     licitacion && (
       <aside aria-label="Inspector">
-        {licitacion.titulo}
+        {licitacion.titulo}, {licitacion.score ?? "sin"} puntos
         <button onClick={onClose}>cerrar inspector</button>
         <button onClick={onExpandir}>expandir</button>
       </aside>
     ),
 }));
 vi.mock("../_components/detalle-ficha-completa", () => ({
-  DetalleFichaCompleta: ({ idExterno, onVolver }: { idExterno: string; onVolver: () => void }) => (
+  DetalleFichaCompleta: (props: { idExterno: string; rotuloVolver?: string; onVolver: () => void }) => (
     <article aria-label="Ficha completa">
-      {idExterno}
-      <button onClick={onVolver}>volver</button>
+      {props.idExterno}
+      <button onClick={props.onVolver}>{props.rotuloVolver ?? "volver"}</button>
     </article>
   ),
 }));
@@ -69,7 +70,10 @@ import { row } from "./detalle-fixtures";
 /** API doblada: dos páginas por cursor; con `ccaa=Ceuta` no hay nada. */
 function contestar(ruta: string) {
   const url = new URL(ruta, "http://x");
-  if (url.pathname.endsWith("/analytics/scoring")) return { opportunities: [] };
+  if (url.pathname.endsWith("/analytics/scoring")) {
+    const ids = url.searchParams.get("ids")!.split(",");
+    return { opportunities: ids.map((id_externo) => ({ id_externo, score: id_externo === "EXP-9" ? 77 : 40 })) };
+  }
   if (url.pathname.endsWith("/licitaciones/cursor")) {
     if (url.searchParams.get("ccaa") === "Ceuta") return { items: [], has_more: false, total: 0 };
     const p = url.searchParams.get("cursor") ? 2 : 1;
@@ -202,6 +206,41 @@ describe("DetalleView — ficha", () => {
     await pulsar("volver");
     expect(await screen.findByText("Licitación 1a")).toBeInTheDocument();
     await waitFor(() => expect(url().has("lic")).toBe(false));
+  });
+
+  it("la que no está en la página pide su puntuación; la que está, usa la de la tabla", async () => {
+    pintar("?lic=EXP-9");
+    await waitFor(() =>
+      expect(screen.getByRole("complementary", { name: "Inspector" })).toHaveTextContent("Ficha de EXP-9, 77 puntos"),
+    );
+
+    fireEvent.click(await screen.findByText("Licitación 1b"));
+    await waitFor(() =>
+      expect(screen.getByRole("complementary", { name: "Inspector" })).toHaveTextContent("Ficha de 1b, 40 puntos"),
+    );
+    expect(pedidas(api, "/analytics/scoring").map((p) => new URLSearchParams(p.split("?")[1]).get("ids"))).toEqual(
+      expect.arrayContaining(["1a,1b", "EXP-9"]),
+    );
+    expect(pedidas(api, "/analytics/scoring")).toHaveLength(2);
+  });
+
+  it("abierta desde el Radar, volver y Esc llevan al Radar con ella", async () => {
+    pintar("?lic=1a&ficha=completa&origen=radar");
+    await pulsar("Volver al Radar");
+    expect(router.push).toHaveBeenLastCalledWith("/radar?ver=1a");
+
+    router.push.mockClear();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(router.push).toHaveBeenLastCalledWith("/radar?ver=1a");
+  });
+
+  it("la pestaña del navegador lleva el nombre de la ficha, y al cerrarla vuelve el de la pantalla", async () => {
+    document.title = "Licitaciones | TenderFlow";
+    pintar("?lic=1a");
+    await waitFor(() => expect(document.title).toBe("Ficha de 1a · 1a | TenderFlow"));
+
+    await pulsar("cerrar inspector");
+    await waitFor(() => expect(document.title).toBe("Licitaciones | TenderFlow"));
   });
 });
 

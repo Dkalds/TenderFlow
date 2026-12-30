@@ -60,22 +60,19 @@ describe("GeografiaTablaCcaa", () => {
   });
 });
 
-it("cada provincia enlaza a Detalle con su filtro y el ámbito activo", () => {
+it("cada provincia enlaza a Detalle con el ámbito activo, menos la comunidad", () => {
   render(
     <GeografiaTablaProvincias
-      filas={[{ provincia: "Sevilla", count: 12, importe: 3_000_000 }]}
+      filas={[{ provincia: "Lugo", count: 12, importe: 3_000_000 }]}
       sortKey="count"
       sortDir="desc"
       onSort={() => {}}
       isLoading={false}
     />,
   );
-  const enlace = screen.getByRole("link", { name: "Ver las licitaciones de Sevilla" });
+  const enlace = screen.getByRole("link", { name: "Ver las licitaciones de Lugo" });
   const href = new URL(enlace.getAttribute("href")!, "http://x");
   expect(href.pathname).toBe("/detalle");
-  expect(Object.fromEntries(href.searchParams)).toMatchObject({
-    provincia: "Sevilla",
-    ccaa: "Andalucía",
-    tecnologia: "SAP",
-  });
+  // Lugo con «ccaa=Andalucía» no devolvería nada.
+  expect(Object.fromEntries(href.searchParams)).toEqual({ provincia: "Lugo", tecnologia: "SAP" });
 });

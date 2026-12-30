@@ -169,7 +169,8 @@ export function RenovacionesLista({
       <p className="text-tf-meta text-muted-foreground -mt-1.5 mb-3 max-w-[78ch] text-pretty">
         {completa
           ? "Todos los que vencen en la ventana, ordenados por riesgo × importe × urgencia."
-          : `Los ${formatNumber(TOP_OPORTUNIDADES)} contratos más accionables de la ventana, ordenados por riesgo × importe × urgencia. No son todos los que vencen: el resto queda fuera de esta lista.`}
+          : `Los ${formatNumber(TOP_OPORTUNIDADES)} contratos más accionables de la ventana, ordenados por riesgo × importe × urgencia. No son todos los que vencen: el resto queda fuera de esta lista.`}{" "}
+        La fecha se calcula con la duración del contrato, salvo la marcada como «publicada».
       </p>
       {isLoading ? (
         <PanelLoading height={ALTO} />

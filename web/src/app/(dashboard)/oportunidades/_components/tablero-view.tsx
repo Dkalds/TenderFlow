@@ -132,15 +132,17 @@ export default function TableroView({
       {/* En móvil se desplaza el tablero entero, con el selector de fase fijo
           arriba; desde `md` cada columna tiene su propio desplazamiento. */}
       <div className="flex h-full min-h-0 flex-col max-md:overflow-y-auto">
-        <TableroMetricas metrics={metrics.data} cargando={metrics.isPending} />
         {!vacio ? (
-          <TableroMovil
-            elegida={faseEnMovil}
-            onElegir={setFaseElegida}
-            recuento={recuento}
-            filtros={filtros}
-            onCambiar={onCambiar}
-          />
+          <>
+            <TableroMetricas metrics={metrics.data} cargando={metrics.isPending} />
+            <TableroMovil
+              elegida={faseEnMovil}
+              onElegir={setFaseElegida}
+              recuento={recuento}
+              filtros={filtros}
+              onCambiar={onCambiar}
+            />
+          </>
         ) : null}
 
         {pursuits.error ? (

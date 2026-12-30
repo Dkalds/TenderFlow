@@ -35,7 +35,10 @@ export function TecnologiasEvolutionChart({
           width={enEuros ? 80 : 44}
           tickFormatter={(v: number) => (enEuros ? formatCompactCurrency(v) : formatNumber(v))}
         />
-        <Tooltip formatter={(v) => (enEuros ? formatCurrency(Number(v)) : formatNumber(Number(v)))} />
+        <Tooltip
+          labelFormatter={(m) => formatMonth(String(m), true)}
+          formatter={(v) => (enEuros ? formatCurrency(Number(v)) : formatNumber(Number(v)))}
+        />
         <Legend
           itemSorter={null}
           iconSize={0}

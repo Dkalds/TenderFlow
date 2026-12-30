@@ -9,10 +9,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { CABECERA_COLUMNA } from "@/components/ui/table";
 import { CHART_SERIES } from "@/lib/chart-colors";
+import { estadoLabel } from "@/lib/estados";
 import { fuenteOrigen } from "@/lib/fuentes";
-import { EMPTY, cn, formatCompactCurrency, formatCurrency } from "@/lib/utils";
+import { EMPTY, cn, formatCompactCurrency, formatCurrency, formatFechaExpediente } from "@/lib/utils";
+import { DiasPlazo } from "../../detalle/_components/detalle-celdas";
 import { esNueva, type TimelineItem } from "./types";
-import { COLUMNAS, anchoImporte, fechaPublicacionCorta, type DireccionOrden } from "./ultimas-publicaciones-data";
+import {
+  COLUMNAS,
+  anchoImporte,
+  fechaPublicacionCorta,
+  plazoAbierto,
+  type DireccionOrden,
+} from "./ultimas-publicaciones-data";
 
 /** Punto de «nueva desde tu última visita», con su texto para el lector. */
 function PuntoNueva({ nueva }: { nueva: boolean }) {
@@ -42,6 +50,24 @@ function BarraImporte({ importe }: { importe: number | null }) {
       <rect width="100" height="4" className="fill-divider-subtle" />
       {ancho > 0 && <rect width={ancho} height="4" fill={CHART_SERIES[0]} />}
     </svg>
+  );
+}
+
+/** La chapa del estado, solo cuando cambia algo: «Publicada» es lo normal en esta lista. */
+function EstadoSiCambia({ estado }: { estado: string | null | undefined }) {
+  if (!estado || estadoLabel(estado) === "Publicada") return null;
+  return <StatusBadge value={estado} kind="estado" className="text-tf-micro h-5 flex-none px-1.5" />;
+}
+
+/** La fecha límite y, si aún admite oferta, los días que quedan. */
+function CeldaCierre({ item, ahora }: { item: TimelineItem; ahora: Date }) {
+  if (!item.fecha_limite) return EMPTY;
+  const plazo = plazoAbierto(item, ahora);
+  return (
+    <>
+      {formatFechaExpediente(item.fecha_limite)}
+      {plazo && <DiasPlazo plazo={plazo} corto className="ml-2" />}
+    </>
   );
 }
 
@@ -133,6 +159,7 @@ export function TablaPublicaciones({
                       <span className="min-w-0 truncate">
                         <TituloLicitacion titulo={item.titulo} unaLinea="siempre" />
                       </span>
+                      <EstadoSiCambia estado={item.estado} />
                     </EnlaceFicha>
                   </td>
                   <td className="text-tf-meta text-muted-foreground truncate px-1">
@@ -151,8 +178,8 @@ export function TablaPublicaciones({
                   <td className="tf-tnum text-tf-meta text-muted-foreground px-1 whitespace-nowrap">
                     {fechaPublicacionCorta(item.fecha_publicacion, ahora)}
                   </td>
-                  <td className="px-1">
-                    <StatusBadge value={item.estado} kind="estado" className="text-tf-micro h-5 px-1.5" />
+                  <td className="tf-tnum text-tf-meta text-muted-foreground px-1 whitespace-nowrap">
+                    <CeldaCierre item={item} ahora={ahora} />
                   </td>
                   <td className="px-1">
                     <CeldaOrigen fuente={item.fuente} />
@@ -182,6 +209,7 @@ export function ListaPublicacionesMovil({
     <ul className="flex flex-col">
       {filas.map((item) => {
         const origen = fuenteOrigen(item.fuente);
+        const plazo = plazoAbierto(item, ahora);
         return (
           <li key={item.id_externo} className="border-divider-subtle border-b last:border-b-0">
             <EnlaceFicha
@@ -203,7 +231,8 @@ export function ListaPublicacionesMovil({
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
-                <StatusBadge value={item.estado} kind="estado" className="text-tf-micro h-5 flex-none px-1.5" />
+                <EstadoSiCambia estado={item.estado} />
+                {plazo && <DiasPlazo plazo={plazo} corto={false} className="tf-tnum flex-none" />}
               </span>
             </EnlaceFicha>
           </li>

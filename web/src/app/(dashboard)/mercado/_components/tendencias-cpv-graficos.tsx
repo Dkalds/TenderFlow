@@ -17,7 +17,7 @@ import { getSeriesColor } from "@/lib/chart-colors";
 import { formatCurrency, formatNumber, formatCompactCurrency, formatMonth } from "@/lib/utils";
 
 import type { ForecastRow } from "../_hooks/forecast-series";
-import type { CpvChartRow, CpvSeries } from "../_hooks/use-tendencias-cpv-view";
+import { nombreCpv, type CpvChartRow, type CpvSeries } from "../_hooks/use-tendencias-cpv-view";
 import { CuerpoGrafico } from "./cuerpo-grafico";
 import { GraficoPrevision } from "./grafico-prevision";
 
@@ -64,7 +64,10 @@ export function TendenciasCpvSeries({
             <CartesianGrid vertical={false} />
             <XAxis dataKey="period" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
             <YAxis width={80} tickFormatter={(v: number) => formatCompactCurrency(v)} />
-            <Tooltip formatter={(value) => formatCurrency(value as number)} />
+            <Tooltip
+              labelFormatter={(m) => formatMonth(String(m), true)}
+              formatter={(value) => formatCurrency(value as number)}
+            />
             {allCpvs
               .filter((c) => effectiveCpvs.has(c.cpv))
               .map((c) => (
@@ -76,7 +79,7 @@ export function TendenciasCpvSeries({
                   strokeWidth={2}
                   dot={{ r: 2 }}
                   activeDot={{ r: 4 }}
-                  name={c.label || c.cpv}
+                  name={nombreCpv(c) ? `${nombreCpv(c)} (${c.cpv})` : c.cpv}
                 />
               ))}
           </LineChart>

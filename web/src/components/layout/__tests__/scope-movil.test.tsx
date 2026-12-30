@@ -6,11 +6,13 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 
+vi.mock("next/navigation", () => ({ usePathname: () => "/radar" }));
 vi.mock("@/components/layout/menus-diferidos", () => ({
   VistasDiferidas: () => <button type="button">Vistas</button>,
   ExportarDiferido: ({ label }: { label: string }) => <button type="button">{label}</button>,
 }));
 
+import { describirFueraDeAmbito } from "@/components/layout/scope-barras";
 import { BarraAmbitoMovil, type BarraAmbitoMovilProps } from "@/components/layout/scope-movil";
 
 /** Monta la barra y devuelve su fila y los avisos que emite. */
@@ -24,7 +26,7 @@ function montar(extra: Partial<BarraAmbitoMovilProps> = {}) {
         { key: "CCAA", value: "Madrid", remove: vi.fn() },
       ]}
       recuento="42 licitaciones"
-      outOfScopeCount={0}
+      fueraDeAmbito={null}
       onClearOutOfScope={vi.fn()}
       historial={{ canUndo: true, canRedo: false, undo: vi.fn(), redo: vi.fn() }}
       editor={<p>editor del ámbito</p>}
@@ -49,8 +51,14 @@ describe("BarraAmbitoMovil", () => {
     expect(fila).toHaveTextContent("Ámbito2Tecnología SAP · CCAA Madrid42 licitaciones");
   });
 
-  it("sin filtros lo dice, y avisa de los que la pantalla no aplica", () => {
-    expect(montar({ chips: [], outOfScopeCount: 1 }).fila).toHaveTextContent("Sin filtros · 1 no aplica");
+  it.each([
+    [1, false, "Sin filtros · 1 no aplica"],
+    [2, false, "Sin filtros · 2 no aplican"],
+    [1, true, "Sin filtros · 1 se resalta"],
+    [2, true, "Sin filtros · 1 se resalta · 1 no aplica"],
+  ])("sin filtros lo dice, y avisa de los %i que no recortan (resalta la comunidad: %s)", (cuantos, resalta, texto) => {
+    const fueraDeAmbito = describirFueraDeAmbito(cuantos, resalta);
+    expect(montar({ chips: [], fueraDeAmbito }).fila).toHaveTextContent(texto);
   });
 
   it("abre una hoja con los chips, el editor, deshacer, vistas, exportar y «Ver»", { timeout: 30_000 }, async () => {

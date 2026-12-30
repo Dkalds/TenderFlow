@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { listarLicitaciones } from "@/lib/publico-api";
+import { listarLicitaciones, obtenerHubs } from "@/lib/publico-api";
 import { migasJsonLd } from "@/lib/jsonld";
 import { rutaPublicaDePagina } from "@/lib/paginacion-hubs";
 import { rutaHubCpv } from "@/lib/slug";
@@ -8,8 +8,9 @@ import { BandaPagina, EntradaBanda, HOJA_BANDA, TotalBanda } from "./banda-pagin
 import { JsonLd } from "./json-ld";
 import { ListadoLicitaciones } from "./listado-licitaciones";
 import { Paginacion } from "./paginacion";
+import { enPlazoDelHub } from "./plazo";
 import { CierrePublico } from "./cierre-publico";
-import { metadatosPublicos } from "./metadatos-publicos";
+import { metadatosPublicos, tituloParaMetadatos } from "./metadatos-publicos";
 
 /**
  * Hub por código CPV.
@@ -87,14 +88,30 @@ export function descripcionDivision(codigo: string): string | null {
   return DIVISIONES[codigo.slice(0, 2)] ?? null;
 }
 
-export function metadatosHubCpv(codigo: string, pagina: number): Metadata {
-  const division = descripcionDivision(codigo);
-  const titulo = `Licitaciones CPV ${codigo}`;
-  const conDivision = `Concursos públicos con código CPV ${codigo} — ${division}. Objeto, órgano de contratación, presupuesto y plazos.`;
-  // Varias divisiones tienen un nombre que no cabe en los 160 caracteres de la descripción.
+/**
+ * La entrada del código en el índice de hubs, con su nombre oficial y su recuento.
+ * Un prefijo o un código con pocos anuncios no está, y se queda sin nombre: el de
+ * su división describe la rama, no el código.
+ */
+async function hubDe(codigo: string) {
+  return (await obtenerHubs()).cpv.find((hub) => hub.codigo === codigo);
+}
+
+const tituloDe = (codigo: string, nombre: string | null | undefined) =>
+  `Licitaciones CPV ${codigo}${nombre ? `: ${nombre}` : ""}`;
+
+const esCodigoCpv = (codigo: string) => /^\d{2,8}$/.test(codigo);
+
+export async function metadatosHubCpv(codigo: string, pagina: number): Promise<Metadata> {
+  if (!esCodigoCpv(codigo)) return {};
+  const nombre = (await hubDe(codigo))?.nombre;
+  const titulo = tituloParaMetadatos(tituloDe(codigo, nombre));
+  const materia = nombre ?? descripcionDivision(codigo);
+  const conMateria = `Concursos públicos con código CPV ${codigo} — ${materia}. Objeto, órgano de contratación, presupuesto y plazos.`;
+  // Hay nombres que no caben en los 160 caracteres de la descripción.
   const descripcion =
-    division && conDivision.length <= 160
-      ? conDivision
+    materia && conMateria.length <= 160
+      ? conMateria
       : `Concursos públicos con código CPV ${codigo}: objeto, órgano de contratación, presupuesto y plazos.`;
 
   return metadatosPublicos({
@@ -111,13 +128,12 @@ export function metadatosHubCpv(codigo: string, pagina: number): Metadata {
 export async function paginaHubCpv(codigo: string, pagina: number) {
   // El backend valida el formato, pero comprobarlo aquí evita una llamada de
   // red por cada URL inventada que un rastreador se encuentre por ahí.
-  if (!/^\d{2,8}$/.test(codigo)) notFound();
+  if (!esCodigoCpv(codigo)) notFound();
 
-  const { items: licitaciones, total } = await listarLicitaciones({
-    cpv: codigo,
-    limit: POR_PAGINA,
-    offset: (pagina - 1) * POR_PAGINA,
-  });
+  const [hub, { items: licitaciones, total }] = await Promise.all([
+    hubDe(codigo),
+    listarLicitaciones({ cpv: codigo, limit: POR_PAGINA, offset: (pagina - 1) * POR_PAGINA }),
+  ]);
   // Vacío = el backend contestó y no hay nada bajo ese prefijo (o la página
   // está más allá de la última). Un fallo de la API no llega aquí:
   // `listarLicitaciones` lanza, la regeneración ISR falla y el hub anterior se
@@ -125,6 +141,7 @@ export async function paginaHubCpv(codigo: string, pagina: number) {
   if (licitaciones.length === 0) notFound();
 
   const division = descripcionDivision(codigo);
+  const titulo = tituloDe(codigo, hub?.nombre);
   const migas = [
     { nombre: "Inicio", ruta: "/" },
     { nombre: `CPV ${codigo}`, ruta: rutaHubCpv(codigo) },
@@ -134,29 +151,27 @@ export async function paginaHubCpv(codigo: string, pagina: number) {
     <>
       <JsonLd datos={migasJsonLd(migas)} />
 
-      <BandaPagina titulo={`Licitaciones CPV ${codigo}`}>
+      {/* Espacio duro: el código no se separa de su sigla al partir el titular. */}
+      <BandaPagina titulo={titulo.replace("CPV ", "CPV\u00a0")}>
         <EntradaBanda>
-          {division ? (
+          Concursos públicos clasificados bajo el código CPV {codigo}
+          {division && (
             <>
-              Concursos públicos clasificados bajo el código CPV {codigo} —{" "}
-              <span className="text-foreground font-medium">{division}</span>—, publicados por órganos de contratación
-              españoles.
+              {" "}
+              ({codigo.length > 2 && `división ${codigo.slice(0, 2)}, `}
+              <span className="text-foreground font-medium">{division}</span>)
             </>
-          ) : (
-            <>
-              Concursos públicos clasificados bajo el código CPV {codigo}, publicados por órganos de contratación
-              españoles.
-            </>
-          )}{" "}
-          Cada ficha enlaza al anuncio original del perfil del contratante.
+          )}
+          , publicados por órganos de contratación españoles. Cada ficha enlaza al anuncio original del perfil del
+          contratante.
         </EntradaBanda>
-        <TotalBanda total={total} />
+        <TotalBanda total={total} enPlazo={enPlazoDelHub(hub, licitaciones, total)} />
       </BandaPagina>
 
       <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
         <ListadoLicitaciones
           licitaciones={licitaciones}
-          jsonLdNombre={`Licitaciones CPV ${codigo}`}
+          jsonLdNombre={titulo}
           omitir={[codigo]}
           className={HOJA_BANDA}
         />

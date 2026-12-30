@@ -202,6 +202,37 @@ describe("DialogoPresentada en el tablero", () => {
     expect(toast.success).toHaveBeenCalledWith("«Soporte SAP» pasa a Presentada");
   });
 
+  it("el precio que falta se anota ahí mismo y va en el mismo cambio", async () => {
+    const patches = montar();
+    const dialogo = await arrastrarAPresentada();
+    const confirmar = dialogo.getByRole("button", { name: "Marcar presentada" });
+    await waitFor(() => expect(confirmar).toBeEnabled());
+    const precio = dialogo.getByLabelText("Precio ofertado, sin IVA (€)");
+
+    fireEvent.change(precio, { target: { value: "-5" } });
+    expect(precio).toBeInvalid();
+    expect(confirmar).toBeDisabled();
+    expect(dialogo.getByText("Oferta prevista con el precio final")).toBeInTheDocument();
+
+    fireEvent.change(precio, { target: { value: "170.000" } });
+    // Escrito, ya no falta; y el control, que aún no lo sabe, no lo contradice.
+    expect(dialogo.queryByText("Oferta prevista con el precio final")).not.toBeInTheDocument();
+    expect(dialogo.queryByText("Falta el precio de la oferta.")).not.toBeInTheDocument();
+    fireEvent.click(confirmar);
+
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(patches()).toEqual([
+      { status: "submitted", fecha_presentacion: diaISO(), offer_price_eur: 170_000, expected_version: 3 },
+    ]);
+  });
+
+  it("con el precio puesto no lo vuelve a pedir", async () => {
+    montar({ detalle: () => ({ offer_price_eur: 170_000, version: 4 }) });
+    const dialogo = await arrastrarAPresentada();
+    await waitFor(() => expect(dialogo.getByRole("button", { name: "Marcar presentada" })).toBeEnabled());
+    expect(dialogo.queryByLabelText(/Precio ofertado/)).not.toBeInTheDocument();
+  });
+
   it("mientras comprueba no dice que no falte nada ni deja confirmar", async () => {
     let responder: (respuesta: Response) => void = () => {};
     montar({ control: () => new Promise((resolve) => (responder = resolve)) });

@@ -9,6 +9,7 @@ vi.mock("@/lib/api-client", () => ({ fetchWithAuth }));
 vi.mock("@/hooks/use-organization", () => ({
   organizacionResuelta: (id: unknown) => id !== undefined,
   useActiveOrganizationId: () => 21,
+  useOrganizacionPersonal: () => false,
 }));
 
 import { CompanyContraMi } from "../company-contra-mi";

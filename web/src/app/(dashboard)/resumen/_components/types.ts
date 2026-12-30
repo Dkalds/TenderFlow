@@ -3,6 +3,8 @@ export interface TimelineItem {
   titulo: string;
   importe: number | null;
   fecha_publicacion: string;
+  /** La columna «Cierra»; una API anterior no la manda. */
+  fecha_limite?: string | null;
   estado: string;
   organo_contratacion: string | null;
   tipo_contrato: string | null;

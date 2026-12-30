@@ -12,6 +12,7 @@ import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
 import { escrituras, pedidas, respuesta, servir as servirApi } from "@/test/respuesta-api";
 import { DialogoCierreTablero } from "../_components/dialogo-cierre";
+import { TableroAcciones } from "../_components/tablero-acciones";
 import TableroView from "../_components/tablero-view";
 import { useTablero } from "../_hooks/use-tablero";
 import { FILTROS_VACIOS, SIN_RESPONSABLE, TOPE_TABLERO, type FiltrosTablero } from "../_lib/filtros-tablero";
@@ -154,6 +155,15 @@ describe("TableroView", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Quitar filtros" }));
     expect(onLimpiar).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Todavía no hay oportunidades")).not.toBeInTheDocument();
+  });
+
+  it("sin ninguna oportunidad, solo el primer paso: ni cifras a cero ni controles", async () => {
+    servir([]);
+    montar();
+
+    await screen.findByText("Todavía no hay oportunidades");
+    expect(screen.queryByText("Previsión del trimestre")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Filtros/ })).not.toBeInTheDocument();
   });
 
   it("cada fase va por plazo, lo que no tiene fecha al final, y no por el orden en que llega", async () => {
@@ -312,6 +322,36 @@ describe("TableroView", () => {
 
     await screen.findByText("Perdida hace tiempo");
     expect(screen.getByRole("region", { name: "Cerradas" })).not.toHaveClass("md:hidden");
+  });
+});
+
+describe("TableroAcciones", () => {
+  const cabecera = async (n: number | null, filtros: Partial<FiltrosTablero> = {}) => {
+    const api = servirApi((url) => {
+      if (!url.startsWith("/api/v1/pursuits/metrics")) return [];
+      // Una API anterior no trae el reparto: no se sabe que no haya ninguna.
+      return n === null ? {} : { oportunidades_por_estado: [{ estado: "identified", n }] };
+    });
+    render(<TableroAcciones filtros={{ ...FILTROS_VACIOS, ...filtros }} onCambiar={vi.fn()} />, {
+      wrapper: conProveedores(),
+    });
+    await waitFor(() => expect(pedidas(api).some((p) => p.includes("/pursuits/metrics"))).toBe(true));
+    await act(async () => {});
+    return screen.queryByRole("button", { name: "Exportar a CRM" });
+  };
+
+  it("no ofrece filtrar ni exportar hasta que hay algo que filtrar o exportar", async () => {
+    await cabecera(0);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Exportar a CRM" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it.each<[string, number | null, Partial<FiltrosTablero>]>([
+    ["con alguna, aunque esté cerrada", 1, {}],
+    ["con un filtro puesto, que hay que poder quitar", 0, { plazo: "7d" }],
+    ["sin saber cuántas hay", null, {}],
+  ])("%s, los controles están", async (_caso, n, filtros) => {
+    expect(await cabecera(n, filtros)).toBeInTheDocument();
   });
 });
 

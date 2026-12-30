@@ -45,4 +45,13 @@ describe("BarrasRanking", () => {
     fireEvent.click(container.querySelectorAll(".recharts-bar-rectangle")[1]!);
     expect(onSelect).toHaveBeenCalledExactlyOnceWith("Galicia");
   });
+
+  it("no recorta por letras un nombre que cabe en sus dos líneas", () => {
+    const nombre = "Demo Sistemas y Soluciones de España S.L.U.";
+    const { container } = render(
+      <BarrasRanking data={[{ n: nombre, v: 1 }]} categoria="n" valor="v" serie="V" formato={String} />,
+    );
+    const lineas = [...container.querySelectorAll(".recharts-cartesian-axis-tick-value tspan")];
+    expect(lineas.map((l) => l.textContent).join(" ")).toBe(nombre);
+  });
 });

@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import type { PaginationState, RowSelectionState, SortingState } from "@tanstack/react-table";
 import type { LicitacionSummary } from "@/lib/api-types";
+import { ordenInicial } from "../_lib/cierre";
 import {
   PAGE_SIZE,
   type MergedRow,
@@ -61,7 +62,14 @@ export function useDetalleTableState({
   filterParams: Record<string, string>;
   q: string;
 }): DetalleTableState {
-  const [sorting, setSorting] = useState<SortingState>([]);
+  // `null` mientras no se elige orden: así el de partida cae solo al quitar el recorte.
+  const [elegido, setElegido] = useState<SortingState | null>(null);
+  const inicial = ordenInicial(filterParams);
+  const sorting = elegido ?? inicial;
+  const setSorting = useCallback<DetalleTableState["setSorting"]>(
+    (siguiente) => setElegido((actual) => (typeof siguiente === "function" ? siguiente(actual ?? inicial) : siguiente)),
+    [inicial],
+  );
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: PAGE_SIZE,
@@ -118,7 +126,10 @@ export function useDetalleTableState({
     [alcanzables],
   );
 
-  const toggleSort = useCallback((columnId: string) => setSorting((current) => nextSorting(current, columnId)), []);
+  const toggleSort = useCallback(
+    (columnId: string) => setSorting((current) => nextSorting(current, columnId)),
+    [setSorting],
+  );
 
   const toggleRow = useCallback((id: string) => setRowSelection((current) => toggleRowSelection(current, id)), []);
 

@@ -108,6 +108,27 @@ export function dayMapFromVencimientos(data: VencimientosResponse | undefined): 
   return map;
 }
 
+/** Suma `n` días a una fecha `YYYY-MM-DD` (aritmética en UTC, sin horas). */
+export function sumarDias(iso: string, n: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+export interface DiaProximo {
+  fecha: string;
+  count: number;
+}
+
+/** Hoy y los seis días siguientes. Sin la respuesta que los cubre, vacío: un cero diría que se midió. */
+export function sieteDias(hoy: string | undefined, data: VencimientosResponse | undefined): DiaProximo[] {
+  if (!hoy || !data) return [];
+  const porDia = dayMapFromVencimientos(data);
+  return Array.from({ length: 7 }, (_, n) => {
+    const fecha = sumarDias(hoy, n);
+    return { fecha, count: porDia.get(fecha)?.count ?? 0 };
+  });
+}
+
 /** Rejilla semanal Lun→Dom del año, con hoy y los próximos 7 días marcados. */
 export function buildCalendarGrid(
   days: Map<string, DayValue>,
@@ -210,6 +231,17 @@ export function useCalendarioView() {
     { staleTime: 5 * 60 * 1000, enabled: modo === "publicaciones", meta: META_ERROR_EN_LINEA },
   );
 
+  // «Próximos 7 días» cuenta desde hoy: si alguno cae fuera del año elegido, el rango se pide aparte.
+  const hoy = vencimientos.data?.kpis.hoy;
+  const ultimoDia = hoy && sumarDias(hoy, 6);
+  const fueraDelAnio = [hoy, ultimoDia].some((d) => d && !d.startsWith(`${selectedYear}-`));
+  const rangoSieteDias = useFilteredQuery(
+    ["analytics", "calendario-vencimientos", "siete-dias", hoy ?? ""],
+    "/api/v1/analytics/calendario/vencimientos",
+    { staleTime: 5 * 60 * 1000, enabled: modo === "vencimientos" && fueraDelAnio },
+    { desde: hoy ?? "", hasta: ultimoDia ?? "" },
+  );
+
   const activa = modo === "vencimientos" ? vencimientos : publicaciones;
 
   const dayMap = useMemo(
@@ -241,6 +273,10 @@ export function useCalendarioView() {
     () => (dayMap.size === 0 ? { weeks: [], months: [] } : buildCalendarGrid(dayMap, selectedYear, new Date())),
     [dayMap, selectedYear],
   );
+  const proximos7 = useMemo(
+    () => sieteDias(hoy, fueraDelAnio ? rangoSieteDias.data : vencimientos.data),
+    [hoy, fueraDelAnio, rangoSieteDias.data, vencimientos.data],
+  );
   const monthlyData = useMemo(() => monthlyFromDays(dayMap, selectedYear), [dayMap, selectedYear]);
   const dowData = useMemo(() => dowFromDays(dayMap, selectedYear), [dayMap, selectedYear]);
 
@@ -249,6 +285,7 @@ export function useCalendarioView() {
     setModo,
     weeks,
     months,
+    proximos7,
     monthlyData,
     dowData,
     availableYears,
