@@ -21,7 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 _ENTREGA = re.compile(
     r"(?:^|[;|&(]|\b(?:then|else|do|time)\b)\s*"
     r"(?:env\b(?:\s+-u\s+\S+|\s+-\S+)*\s+)?"
-    r"""(?:\w+=(?:"[^"]*"|'[^']*'|\S+)\s+)*"""
+    r"""(?:\w+=(?:"[^"]*"|'[^']*'|\S+)\s+)*+"""  # posesivo: sin él, 2^N con N asignaciones
     r"(?:git\s+commit|gh\s+pr\s+create)\b",
     re.MULTILINE,
 )
