@@ -259,7 +259,7 @@ todo, aunque las políticas estén instaladas. El cutover sigue cerrando el DDL
 Estos tripwires nacieron señalando que el supuesto "single writer" de
 [ADR-004](../adr/ADR-004-sqlite-turso-vs-postgres.md) ya no se sostenía y había que
 decidir si migrar a PostgreSQL — esa migración **ya ocurrió** ([ADR-016](../adr/ADR-016-destino-persistencia-supabase.md),
-cutover 2026-07-11, ver `docs/archive/runbooks/migracion-persistencia.md`). El mismo
+cutover 2026-07-11). El mismo
 invariante (¿cuántos escritores concurrentes tolera la arquitectura antes de
 necesitar revisión?) se sigue vigilando, ahora sobre el pool `psycopg_pool` de
 Postgres en vez de sobre el lock de fichero de SQLite.

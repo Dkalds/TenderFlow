@@ -151,4 +151,4 @@ LEFT JOIN licitaciones l ON l.id_externo = p.licitacion_id
 WHERE p.licitacion_id LIKE 'pscp:%' AND l.id_externo IS NULL;
 ```
 
-Tras correrla, mover este fichero a `docs/archive/runbooks/`.
+Tras correrla, borrar este fichero.

@@ -71,7 +71,7 @@ sí valen `docker logs tenderflow-api` y los `docker compose` de más abajo.
 - **Reingesta del histórico de PLACSP** (`--backfill` ascendente, con el diario pausado; ejecutada el 2026-11-01, se repite cuando cambia el parser) — [reingesta-unica-placsp.md](reingesta-unica-placsp.md)
 - **Re-key de `id_externo` PLACSP** (ejecutada; registro y lo que sigue vivo hasta el 2027-04-30; ADR-038) — [rekey-placsp-organo.md](rekey-placsp-organo.md)
 
-### Ventanas pendientes de ejecutar (archivar tras correrlas)
+### Ventanas pendientes de ejecutar (borrar tras correrlas)
 
 - **Cron al worker** (ADR-033) — [cutover-cron-al-worker.md](cutover-cron-al-worker.md)
 - **Seguimiento unificado** (ADR-031) — [cutover-follows.md](cutover-follows.md)
@@ -79,8 +79,7 @@ sí valen `docker logs tenderflow-api` y los `docker compose` de más abajo.
 - **Fechas a `timestamptz`, fase 1** (sombras `*_ts`, v159/v160) — [fechas-ts-ventana.md](fechas-ts-ventana.md)
 - **Re-key de `id_externo` PSCP** (v153; pausar la ingesta PSCP antes del merge) — [rekey-pscp-id-externo.md](rekey-pscp-id-externo.md)
 
-Los runbooks ya ejecutados (p. ej. el cutover a Supabase) viven en
-[../archive/runbooks/](../archive/runbooks/).
+Un runbook de una sola vez se borra tras ejecutarlo; queda en el historial de git.
 
 ### Entorno de trabajo
 

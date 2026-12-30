@@ -14,7 +14,7 @@ implemented_evidence: "`api/routes/exports.py` ya no declara `POST /exports` ni 
 > este fichero desde el 2026-09-03 y el fichero no se llegó a escribir (backlog
 > P3 «Cuatro módulos citan un RFC de retirada de exports que no existe»). El
 > contenido sale de la decisión D7 de
-> [2026-09-plan-arquitectura.md](../archive/plans/2026-09-plan-arquitectura.md), del
+> `2026-09-plan-arquitectura.md` (en el historial de git), del
 > commit que deprecó los endpoints (`9207bde9`) y del que los retiró
 > (`88d7c7c0`, PR #265). No añade decisiones: registra las que ya se tomaron.
 
@@ -41,7 +41,7 @@ cumple en el despliegue real**:
   distintos y el sondeo daba `404` o `403` de forma no determinista.
 
 Ese mismo `dict` fue la superficie del IDOR de
-[RFC 050](050-idor-export-jobs.md) (issue #50): un id adivinable apuntando al
+RFC 050 (issue #50): un id adivinable apuntando al
 trabajo de otro usuario.
 
 El 2026-07-28 (`9207bde9`) se añadió el camino que lo sustituye —`GET

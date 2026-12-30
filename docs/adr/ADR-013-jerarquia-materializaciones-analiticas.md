@@ -57,7 +57,7 @@ SQLite (OLTP) ──[pipeline canónica]──> KPI snapshots (SQLite, caché co
 
 2. **Parquet = snapshot offline canónico.** Producido por `run_analytics_export()`
    en la pipeline canónica. Es la única salida para análisis fuera del sistema
-   (notebooks, BI tools). El manifest de linaje ([RFC-086](../rfc/086-linaje-analitico-parquet-manifest.md)) documenta qué datos
+   (notebooks, BI tools). El manifest de linaje (RFC-086) documenta qué datos
    contiene y cuándo se generó.
 
 3. **DuckDB = motor opcional para exports Parquet pesados.** No es un read path
