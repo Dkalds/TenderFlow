@@ -1,0 +1,248 @@
+"""La ficha del Investigador → contratos, contra Postgres (spec 2026-12-30, §4 y §5.2)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from db.repositories.investigador_ficha import (
+    Listado,
+    listado,
+    nombres_sin_resolver,
+    organismos_incluidos,
+)
+from shared.dto import Ficha
+from tests.semilla_ficha import (
+    FIRMES,
+    HOY,
+    contrato,
+    duplicado,
+    empresa,
+    organismo,
+    sap,
+)
+
+pytestmark = pytest.mark.usefixtures("tmp_db")
+
+
+def _listar(*, limite: int = 50, desde: int = 0, **campos: Any) -> Listado:
+    ficha = Ficha.model_validate(campos)
+    return listado(ficha, FIRMES, hoy=HOY, limite=limite, desde=desde)
+
+
+def _ids(**campos: Any) -> set[str]:
+    r = _listar(**campos)
+    assert r.total == len(r.contratos)
+    return {c.id_externo for c in r.contratos}
+
+
+def _dudosos(r: Listado) -> set[str]:
+    assert r.total_dudosos == len(r.dudosos)
+    return {c.id_externo for c in r.dudosos}
+
+
+def _avisos(r: Listado) -> dict[str, int]:
+    return {a.tipo: a.n for a in r.avisos}
+
+
+def test_sap_en_defensa() -> None:
+    organismo("CESTIC", "Subsecretaría", ministerio="Ministerio de Defensa", sector="defensa")
+    organismo("HOSP", "Consejería de Sanidad", sector="sanidad")
+    sap("sap-cestic", organo_ref_fuente="CESTIC")
+    sap("sap-hospital", organo_ref_fuente="HOSP")
+    contrato("obra-cestic", organo_ref_fuente="CESTIC")
+    assert _ids(tecnologias=["SAP"], ministerio="Ministerio de Defensa") == {"sap-cestic"}
+    assert _ids(tecnologias=["SAP"], sector="defensa") == {"sap-cestic"}
+    assert organismos_incluidos(Ficha(sector="defensa")) == ["Organismo CESTIC"]
+
+
+def test_sap_ambiguo() -> None:
+    sap("film", raw_keywords="sap", titulo="Apartamentos de verano SAP", cpv="55000000")
+    sap("licencias", raw_keywords="sap", titulo="Licencias SAP", cpv="30200000")
+    sap("cursos", raw_keywords="sap", titulo="Màster en SAP", cpv="80000000")
+    sap("s4", titulo="Soporte S/4HANA", cpv="79000000")
+    contrato("modelo", ml_tecnologias="SAP", ml_proba=0.9)
+    r = _listar(tecnologias=["SAP"])
+    assert {c.id_externo for c in r.contratos} == {"licencias", "cursos", "s4"}
+    assert _dudosos(r) == {"film", "modelo"}
+    assert all(c.dudas == ["tecnologia_posible"] for c in r.dudosos)
+
+
+def test_ambigua_no_sap_pide_cpv_ti() -> None:
+    ambigua = {"tecnologia": "SALESFORCE", "raw_keywords": "lightning", "titulo": "Licencias"}
+    contrato("cables", cpv="30200000", **ambigua)
+    contrato("crm", cpv="48000000", **ambigua)
+    r = _listar(tecnologias=["SALESFORCE"])
+    assert {c.id_externo for c in r.contratos} == {"crm"}
+    assert _dudosos(r) == {"cables"}
+
+
+def test_keyword_firme_de_otra_etiqueta_no_vale() -> None:
+    contrato("mixto", tecnologia="SAP,ERP", raw_keywords="sap,erp", cpv="55000000")
+    assert _dudosos(_listar(tecnologias=["SAP"])) == {"mixto"}
+    assert _ids(tecnologias=["ERP"]) == {"mixto"}
+
+
+def test_inta_no_es_quintanar() -> None:
+    contrato("inta", organo_contratacion="Dirección General del INTA")
+    contrato("quintanar", organo_contratacion="Ayuntamiento de Quintanar")
+    assert _ids(organos=["INTA"]) == {"inta"}
+    assert _ids(organos_excluir=["inta"]) == {"quintanar"}
+
+
+def test_organo_con_variantes() -> None:
+    contrato("vic", organo_contratacion="Ajuntament de Vic")
+    contrato("granada", organo_contratacion="Diputación Provincial de Granada")
+    assert _ids(organos=["Ayuntamiento de Vic"]) == {"vic"}
+    assert _ids(organos=["Diputación de Granada", "Ayuntamiento de Vic"]) == {"vic", "granada"}
+
+
+def test_organo_por_su_cadena() -> None:
+    organismo("REC", "Universidad de Vigo", "Entidades públicas")
+    contrato("rectorado", organo_contratacion="Rectorado", organo_ref_fuente="REC")
+    contrato("otro", organo_contratacion="Rectorado", organo_ref_fuente="OTRO")
+    assert _ids(organos=["universidad de vigo"]) == {"rectorado"}
+
+
+def test_nombre_publicado_o_canonico() -> None:
+    contrato("everis", adjudicaciones=[{"nombre": "EVERIS SPAIN, S.L."}])
+    contrato("otra", adjudicaciones=[{"nombre": "ACME SL"}])
+    empresa("NTT DATA SPAIN", "everis")
+    for nombre in ("Everis", "NTT Data", "NTT DATA SPAIN SLU"):
+        assert _ids(empresas=[nombre]) == {"everis"}
+
+
+def test_nombre_con_simbolos() -> None:
+    contrato("cpp", adjudicaciones=[{"nombre": "C++ SYSTEMS (GRUPO) 50% SL"}])
+    contrato("otra", adjudicaciones=[{"nombre": "ACME SL"}])
+    assert _ids(empresas=["C++ Systems (Grupo) 50%"]) == {"cpp"}
+    for rara in ("((", "\\", "100%_"):
+        assert _ids(empresas=[rara]) == set()
+        assert _ids(organos=[rara]) == set()
+    ficha = Ficha(empresas=("((", "ACME"), organos=("INTA",))
+    assert nombres_sin_resolver(ficha) == ["((", "INTA"]
+
+
+def test_misma_adjudicacion() -> None:
+    contrato(
+        "dos",
+        adjudicaciones=[
+            {"nombre": "INDRA SISTEMAS SA", "fecha_adjudicacion": "2024-05-01"},
+            {"nombre": "ACCENTURE SL", "fecha_adjudicacion": "2025-05-01"},
+        ],
+    )
+    en_2025 = {"adjudicada_desde": "2025-01-01", "adjudicada_hasta": "2025-12-31"}
+    assert _ids(empresas=["Indra"], **en_2025) == set()
+    r = _listar(empresas=["Accenture"], **en_2025)
+    assert [c.adjudicatarias for c in r.contratos] == [["ACCENTURE SL"]]
+    assert r.contratos[0].fecha_adjudicacion == "2025-05-01"
+
+
+def test_ultimo_dia_incluido() -> None:
+    contrato(
+        "nochevieja",
+        fecha_publicacion="2025-12-31T20:00:00+00:00",
+        fecha_limite="2026-12-31T10:00:00+00:00",
+        adjudicaciones=[{"fecha_adjudicacion": "2025-12-31"}],
+    )
+    assert _ids(publicada_hasta="2025-12-31", adjudicada_hasta="2025-12-31") == {"nochevieja"}
+    assert _ids(cierra_desde="2026-12-31", cierra_hasta="2026-12-31") == {"nochevieja"}
+    assert _ids(publicada_hasta="2025-12-30") == set()
+
+
+def test_sin_clasificar_se_cuenta() -> None:
+    sap("suelto", organo_ref_fuente="NADIE", organo_contratacion="Nadie")
+    contrato("sin-sap", organo_ref_fuente="NADIE", organo_contratacion="Nadie")
+    r = _listar(tecnologias=["SAP"], ministerio="Ministerio de Defensa")
+    assert (r.contratos, r.total, _avisos(r)) == ([], 0, {"organismos_sin_clasificar": 1})
+
+
+def test_de_otro_ministerio_no_es_sin_clasificar() -> None:
+    organismo("AEAT", "Hacienda", ministerio="Ministerio de Hacienda")
+    organismo("AYTO", "Entidades locales")
+    sap("aeat", organo_ref_fuente="AEAT")
+    sap("ayto", organo_ref_fuente="AYTO")
+    r = _listar(tecnologias=["SAP"], ministerio="Ministerio de Defensa")
+    assert (r.total, r.avisos) == (0, [])
+    r = _listar(tecnologias=["SAP"], sector="defensa")
+    assert _avisos(r) == {"organismos_sin_clasificar": 2}
+
+
+def test_pendiente_de_duplicado() -> None:
+    sap("uno")
+    sap("repetido")
+    sap("confirmado")
+    duplicado("repetido", "uno", "pending")
+    duplicado("confirmado", "uno", "confirmed")
+    r = _listar(tecnologias=["SAP"])
+    assert [c.id_externo for c in r.contratos] == ["uno"]
+    assert _avisos(r) == {"posibles_repetidos": 1}
+
+
+def test_paginas_sin_repetir() -> None:
+    for n in range(5):
+        contrato(f"c{n}")
+    paginas = [_listar(limite=2, desde=d) for d in (0, 2, 4)]
+    assert [c.id_externo for p in paginas for c in p.contratos] == [f"c{n}" for n in range(5)]
+    assert {p.total for p in paginas} == {5}
+    assert _listar(limite=2, desde=50).total == 5
+
+
+def test_plazo_vencido_no_admite_ofertas() -> None:
+    contrato("ayer", fecha_limite="2026-12-29")
+    contrato("manana", fecha_limite="2026-12-31")
+    contrato("adjudicado", estado="ADJ", fecha_limite="2026-12-31")
+    assert _ids(situacion="admite_ofertas") == {"manana"}
+    assert _ids(situacion="adjudicada") == {"adjudicado"}
+    r = _listar(orden="plazo")
+    assert [c.id_externo for c in r.contratos] == ["adjudicado", "manana", "ayer"]
+
+
+def test_dinero_ofertas_peso_y_procedimiento() -> None:
+    contrato(
+        "grande",
+        importe=600_000.0,
+        importe_base_sin_iva=500_000.0,
+        importe_tipo="sin_iva",
+        procedimiento="01",
+        peso_precio_pct=35.0,
+        adjudicaciones=[{"importe_adjudicado": 450_000.0, "n_ofertas_recibidas": 1}],
+    )
+    contrato("con-iva", importe=700_000.0, importe_tipo="con_iva", procedimiento="6")
+    contrato("sin-importe", importe=0.0)
+    assert _ids(presupuesto_min=500_000) == {"grande"}
+    assert _ids(presupuesto_max=500_000) == {"grande"}
+    assert _ids(adjudicado_min=450_000, ofertas_max=1) == {"grande"}
+    assert _ids(peso_precio_max=40) == {"grande"}
+    assert _ids(procedimiento=["1"]) == {"grande"}
+    [c] = _listar(presupuesto_min=1).contratos
+    assert (c.presupuesto, c.adjudicado) == (500_000.0, 450_000.0)
+
+
+def test_vencimiento() -> None:
+    marcha = {"estado": "ADJ", "duracion_valor": 12.0, "duracion_unidad": "MON"}
+    contrato("vence", adjudicaciones=[{"fecha_adjudicacion": "2026-03-01"}], **marcha)
+    contrato("vencido", adjudicaciones=[{"fecha_adjudicacion": "2020-03-01"}], **marcha)
+    r = _listar(vence_desde="2026-12-30", vence_hasta="2027-06-30")
+    assert [(c.id_externo, c.vence) for c in r.contratos] == [("vence", "2027-03-01")]
+    r = _listar(orden="vencimiento")
+    assert [c.id_externo for c in r.contratos] == ["vence", "vencido"]
+
+
+def test_texto_y_lugar() -> None:
+    contrato("migra", titulo="Migración a S/4HANA", ccaa="Madrid")
+    contrato("sevilla", titulo="Limpieza", ccaa="Andalucía", provincia="Sevilla")
+    contrato("cadiz", titulo="Limpieza", ccaa="Andalucía", provincia="Cádiz")
+    assert _ids(texto=["s/4hana", "50%_"]) == {"migra"}
+    assert _ids(texto=["limpiezas"]) == {"sevilla", "cadiz"}
+    assert _ids(provincia=["Sevilla"]) == {"sevilla"}
+    # Los sitios son alternativas: «en Madrid o en Sevilla».
+    assert _ids(provincia=["Sevilla"], ccaa=["Madrid"]) == {"migra", "sevilla"}
+    # La comunidad de una provincia pedida no la ensancha.
+    assert _ids(provincia=["Sevilla"], ccaa=["Andalucía"]) == {"sevilla"}
+
+
+def test_sin_filtros_no_rompe() -> None:
+    contrato("uno")
+    assert _ids() == {"uno"}

@@ -168,6 +168,15 @@ def todas() -> list[FilaAdscripcion]:
     ]
 
 
+def ministerios() -> list[str]:
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT DISTINCT ministerio FROM organo_adscripcion "
+            "WHERE ministerio IS NOT NULL ORDER BY ministerio"
+        ).fetchall()
+    return [str(fila[0]) for fila in filas]
+
+
 @dataclass(frozen=True)
 class Cobertura:
     """Contratos de una fuente cuyo organismo se identifica, y qué se sabe de él."""

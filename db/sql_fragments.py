@@ -22,6 +22,7 @@ diverjan en silencio.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 from db import lecturas
 from shared.estados import ESTADOS_CERRADOS, ESTADOS_PRE_LICITACION
@@ -645,6 +646,49 @@ def palabras_de_organo(nombre: str) -> list[tuple[str, ...]]:
         if palabra and palabra not in _RELLENO_ORGANO:
             palabras.append(_SINONIMOS_ORGANO.get(palabra, (palabra,)))
     return palabras
+
+
+def patron_palabra(variantes: Sequence[str]) -> str:
+    """Patrón de Postgres para una palabra ya plegada, entera: «inta» no casa con «quintanar».
+
+    Con varias formas (las de :func:`palabras_de_organo`) basta el principio, porque
+    son raíces: «diputacio» es la de «diputació» y «diputación».
+    """
+    formas = "|".join(re.escape(v) for v in variantes)
+    return rf"\m({formas})" + (r"\M" if len(variantes) == 1 else "")
+
+
+def palabras_completas_sql(columna: str, n: int) -> str:
+    """``columna`` contiene ``n`` palabras: un marcador por :func:`patron_palabra`."""
+    if n == 0:
+        return "FALSE"
+    return "(" + " AND ".join([f"{fold_expr(columna)} ~ %s"] * n) + ")"
+
+
+#: Lo que en un título dice que «SAP» es el programa y no unas siglas.
+_TITULO_DE_SOFTWARE = (
+    r"\m(licencias?|llicencies|software|aplicacion(es)?|aplicativo|erp|modulos?|implantacion|"
+    r"master|curso|formacion|docencia|consultor(ia)?|programacion|informatic[oa]s?|nominas?)\M"
+)
+
+
+def tecnologia_comprobada_sql(alias: str = "l", *, sap: bool = False) -> str:
+    """¿La etiqueta de tecnología se sostiene, o puede ser una palabra ambigua?
+
+    Dos marcadores: la etiqueta y sus palabras inequívocas (``text[]``). Tiene que venir
+    del texto, no del modelo, y apoyarse en una de ellas o en un CPV de informática.
+    A «SAP» (``sap=True``) le valen además los CPV de equipos y su mantenimiento, y un
+    título que hable de software: leídos los 138 sin CPV de informática el 2026-12-30,
+    unos 110 eran SAP. A las demás no, que con el 302 entran los cables Lightning.
+    """
+    pruebas = [
+        f"string_to_array(lower(COALESCE({alias}.raw_keywords, '')), ',') && %s::text[]",
+        f"COALESCE({alias}.cpv, '') ~ '^(48|72{'|302|5032' if sap else ''})'",
+    ]
+    if sap:
+        pruebas.append(f"{fold_expr(f'{alias}.titulo')} ~ '{_TITULO_DE_SOFTWARE}'")
+    etiqueta = tecnologia_en_csv_sql(f"{alias}.tecnologia", n=1)
+    return f"({etiqueta} AND ({' OR '.join(pruebas)}))"
 
 
 def tecnologia_tokens_sql(col: str) -> str:
