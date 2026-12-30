@@ -92,9 +92,9 @@ export function AgendaAccion({
   );
 
   /**
-   * Con una acción propia delante, la ficha queda a un botón de icono: la fila
-   * se abre con doble clic o ⏎, pero en un móvil no hay ninguno de los dos y el
-   * inspector tampoco existe.
+   * Con una acción propia delante, la ficha queda a un botón de icono: con el
+   * inspector al lado, la fila solo se abre con doble clic o ⏎, y eso no se ve.
+   * En móvil sobra: allí la abre pulsar la fila.
    */
   const abrirConIcono = (nombre: string) => (
     <Button
@@ -104,7 +104,7 @@ export function AgendaAccion({
       // Con el título: el mismo icono se repite en cada fila.
       aria-label={`${nombre}: ${tituloDe(item)}`}
       onClick={detener(acciones.onAbrir)}
-      className="text-muted-foreground flex-none"
+      className="text-muted-foreground flex-none max-md:hidden"
     >
       <ArrowRight aria-hidden="true" />
     </Button>

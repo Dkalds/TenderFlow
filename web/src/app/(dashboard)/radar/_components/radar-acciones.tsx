@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils";
 import type { RadarTender } from "@/hooks/use-radar";
 
 /**
- * Acciones de una fila: descartar, seguir, abrir oportunidad y —mientras el
- * inspector no esté anclado al lado— ver la ficha.
+ * Acciones de una fila: descartar, seguir, abrir oportunidad y —donde el
+ * inspector es un panel, entre `md` y `xl`— ver la ficha.
  *
  * Tienen columna propia y no se superponen a Importe ni a Plazo: al cambiar de
  * fila nada se mueve. En móvil están siempre visibles: revelarlas al
@@ -34,7 +34,7 @@ export function RadarAcciones({
   isActive: boolean;
   /** Verdadero solo donde el bloque está oculto (`lg:opacity-0`) y no es activo. */
   inerte: boolean;
-  /** Por debajo de `xl` hace falta un disparador: sin él, en móvil no se lee nada antes de «Abrir». */
+  /** Entre `md` y `xl` el inspector es un panel y hace falta un disparador; en móvil lo es la fila entera. */
   conFicha: boolean;
   onDismiss: () => void;
   /** Tras alternar «Seguir», con el estado nuevo (el toast con deshacer). */
@@ -42,6 +42,7 @@ export function RadarAcciones({
   onOpenPursuit: () => void;
   onOpenFicha: () => void;
 }) {
+  const titulo = tender.titulo ?? tender.id_externo;
   return (
     <div
       data-slot="radar-acciones"
@@ -57,7 +58,7 @@ export function RadarAcciones({
         // (ver `radar-fila.tsx`). Sin esto, la capa se comería los clics de
         // «Seguir» y «Descartar», que es el mismo síntoma que tenía el
         // `nested-interactive` de antes por otro motivo.
-        "relative z-10 flex flex-1 items-center justify-end gap-2 lg:gap-1.5",
+        "relative z-10 flex flex-1 items-center justify-end gap-2 max-[389px]:gap-1.5 lg:gap-1.5",
         !isActive && "lg:pointer-events-none lg:opacity-0",
       )}
     >
@@ -65,7 +66,7 @@ export function RadarAcciones({
         <TooltipTrigger asChild>
           <button
             type="button"
-            aria-label={`Descartar ${tender.titulo}`}
+            aria-label={`Descartar ${titulo}`}
             onClick={(event) => {
               event.stopPropagation();
               onDismiss();
@@ -87,7 +88,7 @@ export function RadarAcciones({
           <SeguirBoton
             targetType="licitacion"
             targetId={tender.id_externo}
-            etiqueta={tender.titulo ?? tender.id_externo}
+            etiqueta={titulo}
             variante="icono"
             icono="estrella"
             clases={{
@@ -106,7 +107,7 @@ export function RadarAcciones({
           <TooltipTrigger asChild>
             <button
               type="button"
-              aria-label={`Ver ficha de ${tender.titulo}`}
+              aria-label={`Ver ficha de ${titulo}`}
               onClick={(event) => {
                 event.stopPropagation();
                 onOpenFicha();
@@ -123,6 +124,7 @@ export function RadarAcciones({
         <TooltipTrigger asChild>
           <button
             type="button"
+            aria-label={`Abrir oportunidad para el equipo: ${titulo}`}
             onClick={(event) => {
               event.stopPropagation();
               onOpenPursuit();
@@ -138,9 +140,11 @@ export function RadarAcciones({
             // de la fila activa, que ya lleva `bg-primary-selected`, y los dos tintes
             // se suman — el texto quedaba en 4,32:1 (axe, /radar). Con el 6 %
             // eran 4,84 en reposo y 4,58 en hover sobre esa fila; al 5 %, algo más.
-            className="tf-pressable border-primary-line bg-primary-hover text-tf-meta text-primary hover:bg-primary-selected lg:text-tf-micro h-9 flex-1 rounded-md border px-2.5 font-semibold whitespace-nowrap md:flex-none md:px-5 lg:h-6.5 lg:px-2.5"
+            className="tf-pressable border-primary-line bg-primary-hover text-tf-meta text-primary hover:bg-primary-selected lg:text-tf-micro h-9 flex-1 rounded-md border px-2.5 font-semibold whitespace-nowrap max-[389px]:px-2 md:flex-none md:px-5 lg:h-6.5 lg:px-2.5"
           >
-            Abrir
+            {/* En táctil no hay pista que lo aclare, y «Abrir» a secas se leía
+                como «ver»: ahí el botón dice entero lo que crea. */}
+            Abrir<span className="md:hidden"> oportunidad</span>
           </button>
         </TooltipTrigger>
         <TooltipContent>Abrir oportunidad para el equipo</TooltipContent>

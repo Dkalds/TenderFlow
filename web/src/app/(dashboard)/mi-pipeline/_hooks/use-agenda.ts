@@ -39,6 +39,7 @@ import {
   esContador,
   esRevisionDeContrato,
 } from "../_components/agenda/agenda-meta";
+import { useModoInspector } from "../../radar/_hooks/use-media-query";
 import { useAgendaAcciones } from "./use-agenda-acciones";
 
 /** Ámbito de la agenda: varias tecnologías o CCAA, separadas por comas (OR). */
@@ -138,8 +139,11 @@ export function useAgenda() {
 
   // Teclado: mismo contrato que el Radar, más `C` para cerrar la tarea activa.
   // Ignorado con el foco en un campo o dentro de un diálogo, que tienen sus
-  // propias teclas.
+  // propias teclas. Tampoco en ficha móvil: ahí no se ve qué fila está
+  // seleccionada, y `S` crearía una oportunidad a ciegas.
+  const conSeleccion = useModoInspector() !== "tarjeta";
   React.useEffect(() => {
+    if (!conSeleccion) return;
     const onKey = (event: KeyboardEvent) => {
       // El destino puede no ser un elemento (`window`, el documento): ahí no
       // hay foco en ningún control y el atajo es de la lista.
@@ -179,7 +183,7 @@ export function useAgenda() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [abrir, active, completarTarea, descartar, editarAccion, items.length, seguir]);
+  }, [abrir, active, completarTarea, conSeleccion, descartar, editarAccion, items.length, seguir]);
 
   return {
     ...acciones,

@@ -1,17 +1,20 @@
 "use client";
 
 import * as React from "react";
+import { BarraPct } from "@/components/console/dibujos";
+import { plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Badge } from "@/components/ui/badge";
 import { Pista } from "@/components/ui/pista";
 import { abrirFicha } from "@/components/ficha/enlace-ficha";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import { cn, daysLeft, formatCompactCurrency } from "@/lib/utils";
+import { cn, formatCompactCurrency } from "@/lib/utils";
 import type { RadarTender } from "@/hooks/use-radar";
 import { RadarAcciones } from "./radar-acciones";
 import { accionRadar } from "./radar-decision";
 import type { Descarte } from "./radar-descarte-motivo";
 import { RadarScore } from "./radar-score";
-import { RADAR_GRID, urgency } from "./radar-shared";
+import { RADAR_GRID } from "./radar-shared";
 import type { ModoInspector } from "../_hooks/use-media-query";
 
 /**
@@ -70,18 +73,20 @@ export function RadarFila({
   onExplicacion?: (tender: RadarTender) => void;
   descarte: Descarte;
 }) {
-  const days = daysLeft(tender.fecha_limite);
-  const urg = urgency(days);
+  const plazo = plazoVisual(tender.fecha_limite);
+  const tonoDelPlazo = plazo ? tonoPlazo(plazo, "text-muted-foreground") : "text-muted-foreground";
+  // Sin inspector que llenar, la fila no se selecciona: pulsarla abre la ficha.
+  const enMovil = modo === "tarjeta";
   const tech = nombreTecnologia(tender.tecnologia ?? tender.ml_tech_principal);
   const quien = [tender.organo_contratacion, tender.ccaa].filter(Boolean).join(" · ");
-  const { accion, generica } = accionRadar(tender, days);
+  const { accion, generica } = accionRadar(tender, plazo?.dias ?? null, plazo);
   // A menos de 56 px no caben dos líneas de título y la de datos.
   const compacta = rowHeight < 56;
 
   return (
     <div
       data-active={isActive}
-      aria-current={isActive ? "true" : undefined}
+      aria-current={isActive && !enMovil ? "true" : undefined}
       // El alto fijo de fila es de la tabla: en la ficha el título
       // ocupa dos líneas y recortarla a 44 px la dejaría sin nada.
       style={{ "--tf-radar-fila": `${rowHeight}px` } as React.CSSProperties}
@@ -89,25 +94,22 @@ export function RadarFila({
         "border-divider-subtle relative flex flex-col gap-2 border-b px-4 py-3 md:px-3.5 [@media(max-height:460px)]:gap-1 [@media(max-height:460px)]:py-1.5",
         "lg:grid lg:h-[var(--tf-radar-fila)] lg:items-center lg:py-0",
         RADAR_GRID,
+        // Pulsado: el tinte de la fila activa en el mismo frame, sin el fundido
+        // del hover. Solo el botón en capa, no «Seguir» ni «Descartar»:
+        // `:active` sube a los ancestros.
+        "has-[[data-slot=radar-fila-seleccion]:active]:bg-primary-selected has-[[data-slot=radar-fila-seleccion]:active]:duration-0",
         // `/9` y no `/10` en la fila activa: es el tinte que mide
-        // `contraste-tokens.test.ts` con las cifras de banda encima.
-        isActive
-          ? "bg-primary-selected"
-          : cn(
-              "hover:bg-primary-hover hover:transition-colors hover:duration-110",
-              // Pulsado: el tinte de la fila activa en el mismo frame, sin el
-              // fundido del hover. Solo el botón en capa, no «Seguir» ni
-              // «Descartar»: `:active` sube a los ancestros.
-              "has-[[data-slot=radar-fila-seleccion]:active]:bg-primary-selected has-[[data-slot=radar-fila-seleccion]:active]:duration-0",
-            ),
+        // `contraste-tokens.test.ts` con las cifras de banda encima. Por debajo
+        // de `md` no hay selección que enseñar.
+        isActive ? "md:bg-primary-selected" : "hover:bg-primary-hover hover:transition-colors hover:duration-110",
       )}
     >
       {/* Botón en capa (hermano, no ancestro) para evitar nested-interactive; acciones suben con z-10. */}
       <button
         type="button"
         data-slot="radar-fila-seleccion"
-        aria-label={`Seleccionar ${tender.titulo}`}
-        onClick={() => onSelect(index)}
+        aria-label={`${enMovil ? "Ver ficha de" : "Seleccionar"} ${tender.titulo ?? tender.id_externo}`}
+        onClick={() => (enMovil ? onOpenFicha(index) : onSelect(index))}
         onFocus={() => onSelect(index)}
         onKeyDown={(event) => {
           // Intro solo lee: crear la oportunidad es de todo el equipo y tiene su botón.
@@ -123,7 +125,7 @@ export function RadarFila({
         aria-hidden="true"
         className={cn(
           "pointer-events-none absolute inset-y-0 left-0 w-0.5",
-          isActive ? "bg-primary" : "bg-transparent",
+          isActive ? "md:bg-primary" : "bg-transparent",
         )}
       />
 
@@ -156,7 +158,8 @@ export function RadarFila({
                 <Badge
                   variant={tender.elegibilidad === "no_elegible" ? "destructive" : "warning"}
                   size="sm"
-                  className="relative z-10 flex-none"
+                  // En el móvil no hay pista que enseñar: el toque es de la fila.
+                  className="relative z-10 flex-none max-md:pointer-events-none"
                 >
                   {tender.elegibilidad === "no_elegible" ? "No elegible" : "Revisar acceso"}
                 </Badge>
@@ -167,10 +170,10 @@ export function RadarFila({
               className={cn(
                 "text-tf-body line-clamp-2 min-w-0 leading-tight font-medium",
                 compacta && "lg:line-clamp-1",
-                isActive && "text-foreground font-semibold",
+                isActive && "md:text-foreground md:font-semibold",
               )}
             >
-              {tender.titulo}
+              <TituloLicitacion titulo={tender.titulo ?? tender.id_externo} unaLinea={compacta ? "lg" : undefined} />
             </span>
           </div>
           {/* Flujo inline, no flex: `text-overflow` se ignora en un
@@ -214,28 +217,30 @@ export function RadarFila({
         )}
       </div>
 
-      {/* En la ficha, importe, plazo y acciones comparten línea. */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 lg:contents">
+      {/* En la ficha, importe, plazo y acciones comparten línea. Por debajo de
+          390 px se aprietan los huecos y la barra para que siga cabiendo; un
+          importe más largo baja las acciones a la suya. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 max-[389px]:gap-x-2 lg:contents">
         <span className="tf-tnum text-tf-body font-semibold lg:text-right">
           {formatCompactCurrency(tender.importe)}
         </span>
 
         <div className="flex flex-none flex-col items-end gap-1.5">
-          <span className={cn("tf-tnum text-tf-body leading-none font-semibold", urg.texto)}>
-            {days != null ? `${days} d` : "—"}
+          <span className={cn("tf-tnum text-tf-body leading-none font-semibold", tonoDelPlazo)}>
+            {plazo ? `${plazo.dias} d` : "—"}
           </span>
-          {/* La mecha se pinta ya en su valor: una transición entre dos
-              expedientes diría que uno de ellos cambió. */}
-          <span className="bg-muted-foreground/20 block h-0.5 w-14 overflow-hidden rounded-sm">
-            <span className={cn("block h-full", urg.fondo, urg.ancho)} />
-          </span>
+          <BarraPct
+            pct={plazo?.pct ?? 0}
+            color="currentColor"
+            className={cn("h-0.5 w-14 rounded-sm max-[389px]:w-10", tonoDelPlazo)}
+          />
         </div>
 
         <RadarAcciones
           tender={tender}
           isActive={isActive}
           inerte={enTabla && !isActive}
-          conFicha={modo !== "anclado"}
+          conFicha={modo === "sheet"}
           onDismiss={() => onDismiss(tender)}
           onFollowed={(ahoraSigue) => onFollowed(tender, ahoraSigue)}
           onOpenPursuit={() => onOpenPursuit(tender)}

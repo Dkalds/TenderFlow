@@ -133,6 +133,60 @@ def test_para_hoy_precalculado_cuenta_lo_mismo_que_en_vivo(snapshot_db):
     assert en_vivo["total_activas"] == 6
 
 
+@pytest.mark.parametrize(
+    ("ahora", "limite", "en_plazo", "vence"),
+    [
+        # Sin hora publicada cuenta por días: de hoy a pasado mañana.
+        ("2026-12-30T17:00:00+00:00", "2026-12-29", False, False),
+        ("2026-12-30T17:00:00+00:00", "2026-12-30", True, True),
+        ("2026-12-30T17:00:00+00:00", "2027-01-01", True, True),
+        ("2026-12-30T17:00:00+00:00", "2027-01-02", True, False),
+        # Una medianoche sin zona es una fecha sola, no una hora.
+        ("2026-12-30T17:00:00+00:00", "2026-12-30T00:00:00", True, True),
+        # Con hora, por el instante.
+        ("2026-12-30T17:00:00+00:00", "2026-12-30T16:59:00+00:00", False, False),
+        ("2026-12-30T17:00:00+00:00", "2026-12-30T17:30:00+00:00", True, True),
+        ("2026-12-30T17:00:00+00:00", "2027-01-01T17:00:00+00:00", True, True),
+        ("2026-12-30T17:00:00+00:00", "2027-01-01T17:01:00+00:00", True, False),
+        # 00:10 del 31 en Madrid, todavía 30 en UTC: ayer ya no cuenta, y lo que
+        # cierra a las 00:30 sí, aunque su texto en UTC lleve el día 30.
+        ("2026-12-30T23:10:00+00:00", "2026-12-30", False, False),
+        ("2026-12-30T23:10:00+00:00", "2026-12-30T23:30:00+00:00", True, True),
+        ("2026-12-30T23:10:00+00:00", "2027-01-02", True, True),
+        # En verano son dos horas, y el cambio de hora no mueve la cuenta de días.
+        ("2026-08-12T22:10:00+00:00", "2026-08-12", False, False),
+        ("2027-03-26T23:30:00+00:00", "2027-03-29", True, True),
+        ("2027-03-26T23:30:00+00:00", "2027-03-30", True, False),
+    ],
+)
+def test_un_plazo_sin_hora_cuenta_por_dias_en_los_tres_caminos(
+    tmp_db, ahora, limite, en_plazo, vence
+):
+    """Comparado como texto, lo que cerraba hoy sin hora salía del recuento."""
+    db_mod, _ = tmp_db
+    with db_mod.connect() as conn:
+        conn.execute(
+            "INSERT INTO licitaciones (id_externo, titulo, estado, fecha_publicacion, "
+            "fecha_limite, fecha_extraccion, importe) "
+            "VALUES ('PLAZO', 'Plazo', 'PUB', '2026-01-01', %s, '2026-01-01', 1000)",
+            (limite,),
+        )
+    repo = AggregateRepository()
+    momento = datetime.fromisoformat(ahora)
+    ventana = {
+        "hoy_iso": ahora,
+        "limite_48h_iso": (momento + timedelta(hours=48)).isoformat(),
+        "hace_24h_iso": (momento - timedelta(hours=24)).isoformat(),
+    }
+    globales = {"p75": repo.importe_p75(), "total_activas": repo.count_total_activas()}
+    vivos = repo.plazos_vivos(desde_iso=momento.date().isoformat())
+    filtros = LicitacionesFilters()
+
+    for extra in ({}, globales, {**globales, "vivos": vivos}):
+        contado = repo.overview_para_hoy(filtros, **ventana, **extra)
+        assert (contado["calientes_hoy"], contado["vencen_48h"]) == (en_plazo, vence), extra
+
+
 @pytest.mark.parametrize("status", ["pending", "confirmed"])
 def test_una_republicacion_no_mueve_ninguna_cifra(snapshot_db, status):
     """El listado esconde la copia (ADR-026 D23): ni contadores ni percentiles la ven.

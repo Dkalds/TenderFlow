@@ -157,7 +157,8 @@ export const CONTADORES: {
 }[] = [
   // «Presentar» y no «Plazos»: los demás que fija el pliego también lo son, y
   // este contador —con su importe— es solo el de la oferta.
-  { key: "plazo_semana", label: "Presentar en 7 días", tono: "destructive" },
+  // En ámbar, como el tramo «Próximos 7 días» que deja a la vista.
+  { key: "plazo_semana", label: "Presentar en 7 días", tono: "warning" },
   { key: "accion_vencida", label: "Acciones hoy o vencidas", tono: "destructive" },
   { key: "go_no_go", label: "Go/No-Go pendientes" },
   { key: "sin_paso", label: "Sin próxima acción", tono: "warning" },

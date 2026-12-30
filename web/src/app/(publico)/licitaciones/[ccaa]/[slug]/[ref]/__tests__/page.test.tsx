@@ -69,7 +69,15 @@ describe("FichaLicitacion", () => {
     render(await ficha.default(conAnuncio({ fecha_limite: "2026-12-31" })));
 
     expect(screen.getByText("Fecha límite")).toBeInTheDocument();
+    expect(screen.getByText("quedan 125 días")).toBeInTheDocument();
     expect(screen.queryByText("Plazo cerrado")).not.toBeInTheDocument();
+  });
+
+  it("no promete días en una anulada cuya fecha aún no ha pasado", async () => {
+    render(await ficha.default(conAnuncio({ estado: "ANUL", fecha_limite: "2026-08-30" })));
+
+    expect(screen.getByText("Ya no admite ofertas")).toBeInTheDocument();
+    expect(screen.queryByText(/quedan/)).not.toBeInTheDocument();
   });
 
   it("ofrece el formulario de solicitud, y /login solo como salida para quien ya tiene cuenta", async () => {

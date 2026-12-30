@@ -59,6 +59,8 @@ documento está en [DESIGN.md](../DESIGN.md) (lenguaje visual),
 - Las capturas se regeneran con `npm run capturas:landing` contra
   `npm run build && npm run start` y el seed que dice la cabecera de su spec;
   `next dev` pinta su insignia encima.
+- Una licitación abierta dice los días que quedan junto a la fecha límite
+  (`_components/plazo.ts`), en la lista y en la ficha.
 
 ### Lo que queda
 
@@ -294,6 +296,9 @@ debajo de `md`; desde el 2026-12-30 es la misma en todos los anchos. Cómo se hi
 - La tabla del Radar empieza en `lg`; entre `md` y `lg` se usa la ficha. Los umbrales
   de `use-media-query.ts` van en rem, como los de Tailwind: en px dejaban acciones
   visibles con `inert` cuando el navegador agranda la letra.
+- Tocar una fila lleva a lo que trata: en el Radar por debajo de `md`, a la ficha; en
+  la Agenda por debajo de `xl`, a su destino. En el móvil el botón del Radar dice
+  «Abrir oportunidad», porque «Abrir» se leía como abrir la ficha.
 
 **Lo que queda**: el móvil apaisado ya mide `md` y recibe el diseño de escritorio con
 375 px de alto, así que el Radar enseña pocas filas. Todo se probó con Chromium

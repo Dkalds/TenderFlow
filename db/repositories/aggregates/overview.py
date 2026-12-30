@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypedDict
+from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING, NamedTuple, TypedDict
 
 from db.database import connect_read
 from db.repositories.aggregates.filtros import (
@@ -17,9 +18,11 @@ from db.sql_fragments import (
     exclude_duplicados_presentacion_sql,
     exclude_duplicados_sql,
     importe_sql,
+    instante_plazo_sql,
     iso_guard,
     nombre_organo_agregado_sql,
 )
+from shared.dates import hoy_peninsular, instante_de_plazo
 from shared.estados import abierta_sql
 
 if TYPE_CHECKING:
@@ -52,6 +55,60 @@ def _para_hoy_vacio() -> ParaHoy:
         "total_activas": 0,
         "importe_p75": None,
     }
+
+
+# Un plazo con hora se mide por su instante y uno sin hora por su día peninsular:
+# comparados como texto, «2026-12-30» quedaba antes que cualquier hora de ese día
+# y lo que cierra hoy salía del recuento. El primer corte de cada predicado es por
+# texto, que es lo que resuelve el índice, y por eso va en el día UTC.
+_INSTANTE_SQL = instante_plazo_sql("fecha_limite")
+_EN_PLAZO_SQL = (
+    f"fecha_limite >= %s AND COALESCE({_INSTANTE_SQL} > %s::timestamptz, "
+    "LEFT(fecha_limite, 10) >= %s)"
+)
+_VENCE_SQL = (
+    f"{_EN_PLAZO_SQL} AND fecha_limite < %s "
+    f"AND COALESCE({_INSTANTE_SQL} <= %s::timestamptz, LEFT(fecha_limite, 10) <= %s)"
+)
+
+
+class _VentanaPlazo(NamedTuple):
+    """De ahora a ``fin``: los parámetros de los dos predicados y su gemelo en Python."""
+
+    ahora: datetime
+    fin: datetime
+    hoy: date
+    ultimo_dia: date
+
+    @classmethod
+    def de(cls, ahora_iso: str, fin_iso: str) -> _VentanaPlazo:
+        ahora, fin = datetime.fromisoformat(ahora_iso), datetime.fromisoformat(fin_iso)
+        hoy = hoy_peninsular(ahora)
+        return cls(ahora, fin, hoy, hoy + (fin - ahora))
+
+    def params_en_plazo(self) -> list[object]:
+        return [
+            self.ahora.astimezone(UTC).date().isoformat(),
+            self.ahora.isoformat(),
+            self.hoy.isoformat(),
+        ]
+
+    def params_vence(self) -> list[object]:
+        return [
+            *self.params_en_plazo(),
+            (self.ultimo_dia + timedelta(days=1)).isoformat(),
+            self.fin.isoformat(),
+            self.ultimo_dia.isoformat(),
+        ]
+
+    def en_plazo(self, limite: str) -> bool:
+        instante = instante_de_plazo(limite)
+        return instante > self.ahora if instante else limite[:10] >= self.hoy.isoformat()
+
+    def vence(self, limite: str) -> bool:
+        instante = instante_de_plazo(limite)
+        dentro = instante <= self.fin if instante else limite[:10] <= self.ultimo_dia.isoformat()
+        return dentro and self.en_plazo(limite)
 
 
 # ── Formas de fila ──────────────────────────────────────────────────────
@@ -557,7 +614,10 @@ class OverviewMixin:
         ``vencen_48h`` cuenta solo las **abiertas**. Contaba cualquier
         expediente con el plazo en la ventana, así que una licitación anulada o
         ya adjudicada con plazo mañana salía en la cola roja del Resumen: algo
-        que exige acción hoy y a lo que ya no se puede presentar nadie.
+        que exige acción hoy y a lo que ya no se puede presentar nadie. Un plazo
+        sin hora publicada cuenta por días —de hoy a pasado mañana, hoy
+        incluido—, la misma regla que la lista del Resumen
+        (``web/…/resumen/_components/cola-cierre-data.ts``).
 
         ``importe_p75`` es el umbral con el que se contó ``calientes_hoy``: el
         del snapshot en el camino rápido y el de la CTE ``p75`` —el del ámbito
@@ -599,19 +659,25 @@ class OverviewMixin:
             "SELECT "
             "  COUNT(*) FILTER ("
             f"    WHERE {abierta} "
-            f"     AND {lim_guard} AND fecha_limite > %s "
             "      AND importe >= (SELECT v FROM p75)"
+            f"     AND {lim_guard} AND {_EN_PLAZO_SQL}"
             "  ) AS calientes_hoy, "
             "  COUNT(*) FILTER ("
             f"    WHERE {abierta} "
-            f"     AND {lim_guard} AND fecha_limite >= %s AND fecha_limite <= %s"
+            f"     AND {lim_guard} AND {_VENCE_SQL}"
             "  ) AS vencen_48h, "
             f"  COUNT(*) FILTER (WHERE {pub_guard} AND fecha_publicacion >= %s) AS nuevas_24h, "
             f"  COUNT(*) FILTER (WHERE {abierta}) AS total_activas, "
             "  (SELECT v FROM p75) AS importe_p75 "
             "FROM filtered"
         )
-        run_params = [*params, hoy_iso, hoy_iso, limite_48h_iso, hace_24h_iso]
+        ventana = _VentanaPlazo.de(hoy_iso, limite_48h_iso)
+        run_params = [
+            *params,
+            *ventana.params_en_plazo(),
+            *ventana.params_vence(),
+            hace_24h_iso,
+        ]
         with connect_read() as c:
             row = c.execute(sql, run_params).fetchone()
         if row is None:
@@ -659,6 +725,7 @@ class OverviewMixin:
         pub_guard = iso_guard("fecha_publicacion")
         lim_guard = iso_guard("fecha_limite")
         unica = exclude_duplicados_presentacion_sql("id_externo")
+        ventana = _VentanaPlazo.de(hoy_iso, limite_48h_iso)
         sql_nuevas = (
             f"SELECT COUNT(*) FROM licitaciones WHERE {pub_guard} AND fecha_publicacion >= %s "
             f"AND {unica}"
@@ -668,9 +735,9 @@ class OverviewMixin:
                 fila = c.execute(sql_nuevas, (hace_24h_iso,)).fetchone()
             return {
                 "calientes_hoy": sum(
-                    1 for f, imp in vivos if f > hoy_iso and imp is not None and imp >= p75
+                    1 for f, imp in vivos if imp is not None and imp >= p75 and ventana.en_plazo(f)
                 ),
-                "vencen_48h": sum(1 for f, _ in vivos if hoy_iso <= f <= limite_48h_iso),
+                "vencen_48h": sum(1 for f, _ in vivos if ventana.vence(f)),
                 "nuevas_24h": int(fila[0]) if fila else 0,
                 "total_activas": total_activas,
                 "importe_p75": p75,
@@ -678,13 +745,18 @@ class OverviewMixin:
         sql = (
             "SELECT "
             "  (SELECT COUNT(*) FROM licitaciones "
-            f"    WHERE {abierta} AND {lim_guard} AND fecha_limite > %s "
+            f"    WHERE {abierta} AND {lim_guard} AND {_EN_PLAZO_SQL} "
             f"      AND importe >= %s AND {unica}) AS calientes_hoy, "
             "  (SELECT COUNT(*) FROM licitaciones "
-            f"    WHERE {abierta} AND {lim_guard} AND fecha_limite >= %s AND fecha_limite <= %s "
+            f"    WHERE {abierta} AND {lim_guard} AND {_VENCE_SQL} "
             f"     AND {unica}) AS vencen_48h,({sql_nuevas}) AS nuevas_24h"
         )
-        run_params: list[object] = [hoy_iso, p75, hoy_iso, limite_48h_iso, hace_24h_iso]
+        run_params: list[object] = [
+            *ventana.params_en_plazo(),
+            p75,
+            *ventana.params_vence(),
+            hace_24h_iso,
+        ]
         with connect_read() as c:
             row = c.execute(sql, run_params).fetchone()
         if row is None:

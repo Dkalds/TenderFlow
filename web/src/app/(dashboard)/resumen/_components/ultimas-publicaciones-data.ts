@@ -8,7 +8,7 @@
  */
 
 import { fuenteOrigen } from "@/lib/fuentes";
-import { EMPTY, formatDate, formatHoraMinuto } from "@/lib/utils";
+import { daysLeft, EMPTY, formatFechaExpediente, formatHoraMinuto, tieneHora, ZONA_ES } from "@/lib/utils";
 import type { TimelineItem } from "./types";
 
 export type DireccionOrden = "asc" | "desc";
@@ -79,22 +79,19 @@ export function anchoImporte(importe: number | null | undefined): number {
   return Math.min(100, Math.max(2, proporcion * 100));
 }
 
-function mismoDia(a: Date, b: Date): boolean {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-}
-
 /**
  * La fecha de la fila: «hoy 09:05» y «ayer 17:32» para lo reciente, que es lo
- * que la tabla enseña casi siempre, y la fecha a secas para lo anterior. En la
- * hora del navegador, como el resto de la consola.
+ * que la tabla enseña casi siempre, y la fecha a secas para lo anterior. Sin
+ * hora publicada, «hoy» y nada más: leída como medianoche salía «hoy 01:00».
+ * En el día y la hora de Madrid, como las demás fechas del expediente.
  */
 export function fechaPublicacionCorta(fecha: string | null | undefined, ahora: Date): string {
   if (!fecha) return EMPTY;
-  const d = new Date(fecha);
-  if (Number.isNaN(d.getTime())) return EMPTY;
-  const hora = formatHoraMinuto(d);
-  if (mismoDia(d, ahora)) return `hoy ${hora}`;
-  const ayer = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - 1);
-  if (mismoDia(d, ayer)) return `ayer ${hora}`;
-  return formatDate(d);
+  const conHora = tieneHora(fecha);
+  const dia = conHora ? fecha : fecha.slice(0, 10);
+  const dias = daysLeft(dia, ahora.getTime());
+  if (dias === null) return EMPTY;
+  if (dias !== 0 && dias !== -1) return formatFechaExpediente(dia);
+  const cuando = dias === 0 ? "hoy" : "ayer";
+  return conHora ? `${cuando} ${formatHoraMinuto(fecha, "es-ES", ZONA_ES)}` : cuando;
 }

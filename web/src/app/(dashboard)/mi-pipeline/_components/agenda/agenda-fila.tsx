@@ -48,6 +48,7 @@ export function AgendaFila({
   rowPad,
   filtro = null,
   onSeleccionar,
+  onLeer,
   acciones,
 }: {
   item: PipelineAgendaItem;
@@ -57,6 +58,8 @@ export function AgendaFila({
   /** El contador que filtra la lista; decide qué paso ofrece la fila primero. */
   filtro?: AgendaContador | null;
   onSeleccionar: () => void;
+  /** Solo donde no hay inspector que llenar: pulsar la fila va a donde vive el compromiso. */
+  onLeer?: () => void;
   acciones: AccionesFila;
 }) {
   // La flecha es de la tarea; el plazo del pliego conserva su icono, que es lo
@@ -90,14 +93,15 @@ export function AgendaFila({
         // de qué contrato hablaba. Lleva la línea entera aunque la fila vaya
         // anidada: quien no ve la de encima no sabe de quién es.
         aria-label={`${etiquetaKind(item)}: ${tituloDe(item)}. ${aviso ? `${aviso}. ` : ""}${metaLinea(item)}${fecha ? `. ${fecha}` : ""}`}
-        onClick={onSeleccionar}
-        onDoubleClick={acciones.onAbrir}
+        onClick={onLeer ?? onSeleccionar}
+        // Con `onLeer` el primer clic ya abre: el segundo no puede hacer otra cosa.
+        onDoubleClick={onLeer ? undefined : acciones.onAbrir}
         onKeyDown={(event) => {
-          // Espacio lo resuelve el click nativo (seleccionar). Intro abre, como
-          // en la fila de antes; `preventDefault` evita su click sintético.
+          // Espacio lo resuelve el click nativo. Intro abre, como en la fila de
+          // antes; `preventDefault` evita su click sintético.
           if (event.key !== "Enter") return;
           event.preventDefault();
-          acciones.onAbrir();
+          (onLeer ?? acciones.onAbrir)();
         }}
         className="focus-visible:ring-primary-line-strong absolute inset-0 cursor-pointer focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
       />

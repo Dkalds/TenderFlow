@@ -1,6 +1,7 @@
 "use client";
 
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { Badge } from "@/components/ui/badge";
 import { IndicadorOrden } from "@/components/ui/indicador-orden";
 import { Pista } from "@/components/ui/pista";
@@ -129,7 +130,9 @@ export function TablaPublicaciones({
                       className="text-tf-body flex min-w-0 items-center gap-2 font-medium hover:underline"
                     >
                       <PuntoNueva nueva={esNueva(item.fecha_publicacion, corteNovedades)} />
-                      <span className="min-w-0 truncate">{item.titulo}</span>
+                      <span className="min-w-0 truncate">
+                        <TituloLicitacion titulo={item.titulo} unaLinea="siempre" />
+                      </span>
                     </EnlaceFicha>
                   </td>
                   <td className="text-tf-meta text-muted-foreground truncate px-1">
@@ -187,7 +190,9 @@ export function ListaPublicacionesMovil({
             >
               <span className="flex items-center gap-2">
                 <PuntoNueva nueva={esNueva(item.fecha_publicacion, corteNovedades)} />
-                <span className="text-tf-body min-w-0 flex-1 truncate font-medium">{item.titulo}</span>
+                <span className="text-tf-body min-w-0 flex-1 truncate font-medium">
+                  <TituloLicitacion titulo={item.titulo} unaLinea="siempre" />
+                </span>
                 <span className="tf-tnum text-tf-body flex-none font-semibold">
                   {formatCompactCurrency(item.importe)}
                 </span>

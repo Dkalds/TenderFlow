@@ -33,6 +33,7 @@ import { RUTA_RADAR_ALERTAS } from "@/lib/radar-alertas";
 import { EnlaceIr, PanelEmpty, PanelTabs, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useModoInspector } from "../../../radar/_hooks/use-media-query";
 import type { Agenda } from "../../_hooks/use-agenda";
 import { AgendaFila } from "./agenda-fila";
 import { atajosPara, bandaDe, BANDAS, type Carril, claveDe, CONTADORES, tareasAnidadas } from "./agenda-meta";
@@ -54,6 +55,8 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
   // La densidad es de la tabla: la ficha móvil tiene su propio relleno, y
   // apretarla a 6 px de aire vertical no la hace más legible, solo más pequeña.
   const rowPad = compact ? "md:py-1.5" : "md:py-2.5";
+  // El inspector de la agenda aparece en el mismo `xl` que el del Radar.
+  const modo = useModoInspector();
   const { items, isLoading, activeIndex, carril, filtro } = agenda;
   const atajos = atajosPara(items);
   const filtrado = CONTADORES.find((contador) => contador.key === filtro);
@@ -219,11 +222,13 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
                   <AgendaFila
                     key={claveDe(item)}
                     item={item}
-                    activa={index === activeIndex}
+                    // En el móvil no hay selección: ni teclado que la mueva ni inspector que la lea.
+                    activa={index === activeIndex && modo !== "tarjeta"}
                     anidada={anidadas[posicion]}
                     rowPad={rowPad}
                     filtro={filtro}
                     onSeleccionar={() => agenda.setSelected(index)}
+                    onLeer={modo === "anclado" ? undefined : () => agenda.leer(item)}
                     acciones={{
                       onAbrir: () => agenda.abrir(item),
                       onSeguir: () => void agenda.seguir(item),
@@ -231,6 +236,8 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
                       onCompletar: () => agenda.completarTarea(item),
                       onVerCita: () => agenda.verCita(item),
                       onEditarAccion: () => {
+                        // El editor está en el inspector; sin él, en su ficha.
+                        if (modo !== "anclado") return agenda.leer(item);
                         agenda.setSelected(index);
                         agenda.editarAccion(item);
                       },

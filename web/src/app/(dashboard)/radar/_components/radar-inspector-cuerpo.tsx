@@ -4,12 +4,12 @@ import { CodigoLegible } from "@/components/codigo-legible";
 import { CompetenciaEsperadaBlock } from "@/components/competencia-esperada";
 import { Fact, SectionTitle } from "@/components/console/panel";
 import { FichaCalendario } from "@/components/ficha/ficha-campos";
+import { plazoVisual, tonoPlazo } from "@/components/pursuits/pursuit-presenters";
 import { ScoreDesglose } from "@/components/score-desglose";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
 import type { RadarTender } from "@/hooks/use-radar";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import { daysLeft, formatCurrency, formatFechaExpediente } from "@/lib/utils";
-import { urgency } from "./radar-shared";
+import { formatCurrency, formatFechaExpediente } from "@/lib/utils";
 import { RadarDecision } from "./radar-decision";
 
 /**
@@ -32,8 +32,7 @@ import { RadarDecision } from "./radar-decision";
  * rótulo en frase a 12 px, la mono solo para el CPV.
  */
 export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
-  const days = daysLeft(tender.fecha_limite);
-  const urg = urgency(days);
+  const plazo = plazoVisual(tender.fecha_limite);
 
   return (
     // Región con foco propio (axe `scrollable-region-focusable`): el cuerpo es
@@ -66,8 +65,8 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
         <Fact
           label="Cierre"
           value={
-            days != null ? (
-              <span className={urg.texto}>{days} días</span>
+            plazo ? (
+              <span className={tonoPlazo(plazo)}>{plazo.dias} días</span>
             ) : tender.fecha_limite ? (
               formatFechaExpediente(tender.fecha_limite)
             ) : null

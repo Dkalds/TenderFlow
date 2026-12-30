@@ -1,9 +1,10 @@
 /**
  * Vocabulario compartido de la consola del Radar.
  *
- * Colores y rampas salen de los tokens reales de `globals.css` — bandas de
- * scoring (`--score-*`) y semáforo de urgencia (`--urgency-*`) — para que la
- * consola no invente una segunda paleta paralela a la del sistema de gráficos.
+ * El color de las bandas sale de los tokens reales de `globals.css`
+ * (`--score-*`) para que la consola no invente una segunda paleta paralela a la
+ * del sistema de gráficos. El del plazo no está aquí: es `tonoPlazo`, el mismo
+ * de la ficha y el tablero.
  *
  * Se entregan como **clases** y no como colores sueltos para un `style`:
  * `style-src` no lleva `'unsafe-inline'` (C2.8,
@@ -56,49 +57,4 @@ const TEXTO_BANDA: Record<string, string> = {
 /** Clase de texto en el color de la banda (la cifra del score). */
 export function claseTextoBanda(band: string | null | undefined): string {
   return TEXTO_BANDA[band ?? ""] ?? TEXTO_BANDA.Descarte;
-}
-
-export interface Urgency {
-  /** Clase de texto del semáforo (la cifra de días). */
-  texto: string;
-  /** Clase de fondo del semáforo (la mecha). */
-  fondo: string;
-  /** Ancho de la mecha: cuánto queda. Cuatro tramos, así que una clase. */
-  ancho: string;
-}
-
-/**
- * Semáforo de plazo. Los cortes (5 · 12 · 25 días) son los mismos que usa el
- * resto del producto para hablar de urgencia; el color viene de los tokens
- * `--urgency-*`: rojo y ámbar para lo que aprieta, gris para lo que no, y no
- * cruzan la paleta categórica.
- */
-export function urgency(days: number | null): Urgency {
-  if (days == null) return { texto: "text-muted-foreground", fondo: "bg-muted-foreground", ancho: "w-0" };
-  if (days <= 5) {
-    return {
-      texto: "text-[hsl(var(--urgency-critical))]",
-      fondo: "bg-[hsl(var(--urgency-critical))]",
-      ancho: "w-[96%]",
-    };
-  }
-  if (days <= 12) {
-    return {
-      texto: "text-[hsl(var(--urgency-high))]",
-      fondo: "bg-[hsl(var(--urgency-high))]",
-      ancho: "w-[74%]",
-    };
-  }
-  if (days <= 25) {
-    return {
-      texto: "text-[hsl(var(--urgency-medium))]",
-      fondo: "bg-[hsl(var(--urgency-medium))]",
-      ancho: "w-[48%]",
-    };
-  }
-  return {
-    texto: "text-[hsl(var(--urgency-low))]",
-    fondo: "bg-[hsl(var(--urgency-low))]",
-    ancho: "w-[22%]",
-  };
 }

@@ -16,6 +16,7 @@ import type { ReactNode } from "react";
 import { FORMA_CHIP_PLAZO } from "@/app/(dashboard)/mi-pipeline/_components/agenda/agenda-meta";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { type BandaPlazo, plazoVisual } from "@/components/pursuits/pursuit-presenters";
+import { TituloLicitacion } from "@/components/titulo-licitacion";
 import { estaCerrada } from "@/lib/estados";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 
@@ -74,7 +75,7 @@ export function FilaLicitacion({
           idExterno={licitacion.id_externo}
           className="text-tf-lede lg:text-tf-body line-clamp-2 leading-snug font-semibold hover:underline"
         >
-          {licitacion.titulo ?? licitacion.id_externo}
+          <TituloLicitacion titulo={licitacion.titulo ?? licitacion.id_externo} />
         </EnlaceFicha>
         {children}
       </div>

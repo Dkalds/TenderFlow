@@ -74,7 +74,9 @@ export function RadarView() {
 
   const listRef = useRadarTeclado({
     active: consola.active,
-    filas: consola.rows.length,
+    // En ficha móvil no se ve qué fila está seleccionada (una ventana estrecha o
+    // con zoom también lo es): un atajo descartaría a ciegas.
+    filas: modo === "tarjeta" ? 0 : consola.rows.length,
     activeIndex: consola.activeIndex,
     setSelected: consola.setSelected,
     dismiss: consola.dismiss,

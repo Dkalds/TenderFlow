@@ -216,6 +216,18 @@ export function useAgendaAcciones() {
     [router, seguir],
   );
 
+  /**
+   * Pulsar la fila donde no hay inspector al lado: va a donde vive el compromiso
+   * y nunca crea nada (`abrir` anticipa la renovación que aún no lo está).
+   */
+  const leer = React.useCallback(
+    (item: PipelineAgendaItem) => {
+      if (item.kind === "senal" || item.kind === "renovacion") abrirFicha(item.licitacion_id);
+      else router.push(destinoDe(item));
+    },
+    [router],
+  );
+
   // El plazo del pliego cuya página se está leyendo.
   const [citaAbierta, setCitaAbierta] = React.useState<PipelineAgendaItem["hito"]>(null);
 
@@ -235,6 +247,7 @@ export function useAgendaAcciones() {
     fijarFechaFin,
     guardandoFechaFin: fechaFin.isPending,
     abrir,
+    leer,
     verRenovacion: (pursuitId: number) => router.push(`/oportunidades/${pursuitId}`),
     irAlRadar: (carril: Carril) => router.push(carril === "triaje" ? RUTA_RADAR_ALERTAS : "/radar"),
   };
