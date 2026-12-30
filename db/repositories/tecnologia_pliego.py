@@ -28,6 +28,7 @@ from typing import Any, NamedTuple, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.documentos import TIPOS_PLIEGO
 from db.repositories.examen_nivel1 import TUNE_CON_PLIEGO_SQL
 from db.repositories.feedback import FUENTES_HUMANAS
 from db.sql_fragments import UNIVERSOS_RETIRADOS
@@ -107,6 +108,20 @@ def _vetada_por_llm_sql(licitacion_id: str) -> str:
         f"  WHERE m2.licitacion_id = {licitacion_id} AND m2.method = 'llm_metadata' "
         "  ORDER BY m2.computed_at DESC, m2.signal_version DESC LIMIT 1"
         ")) IS TRUE"
+    )
+
+
+def confirmada_sql(licitacion_id: str, tecnologia: str) -> str:
+    """Condición SQL «la última revisión humana la nombra», de principal o entre las
+    secundarias (array JSON). Las dos columnas son alias fijos del código; su único
+    parámetro es ``FUENTES_HUMANAS``."""
+    return (
+        "EXISTS (SELECT 1 FROM ("
+        "  SELECT f.tecnologia, f.tecnologias_secundarias FROM ml_feedback f"
+        f"  WHERE f.expediente = {licitacion_id} AND f.source = ANY(%s)"
+        "  ORDER BY f.created_at DESC, f.id DESC LIMIT 1) h"
+        f"  WHERE upper(h.tecnologia) = {tecnologia}"
+        f"  OR strpos(upper(h.tecnologias_secundarias), '\"' || {tecnologia} || '\"') > 0)"
     )
 
 
@@ -448,10 +463,18 @@ class TecnologiaPliegoRepository:
         documento extraído después de su señal. La cola de descarga baja el
         PCAP y el PPT antes que los anexos, y un documento llega también bajo
         demanda o con una rectificación: sin esto, la señal se quedaba con lo
-        que hubiera la primera noche."""
+        que hubiera la primera noche.
+
+        Primero lo que no se ha puntuado nunca, luego lo que tiene un documento más nuevo que
+        su señal y al final el repaso, por la señal más antigua: repasarlo todo son semanas, y
+        lo que acaba de entrar no puede esperar detrás."""
         with connect_read() as c:
             rows = c.execute(
-                "SELECT DISTINCT d.licitacion_id FROM documentos d "
+                "WITH senal AS ("
+                "  SELECT licitacion_id, max(computed_at) AS computed_at "
+                "  FROM licitacion_tecnologia_pliego WHERE method = %s GROUP BY licitacion_id"
+                ") "
+                "SELECT d.licitacion_id FROM documentos d LEFT JOIN senal s USING (licitacion_id) "
                 # Un acta extraída no es pliego: no da señal tecnológica (spec
                 # de las puntuaciones del acta, §3.3).
                 "WHERE d.status = 'extracted' AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
@@ -462,10 +485,36 @@ class TecnologiaPliegoRepository:
                 # Texto ISO de now_utc_iso() en los dos lados: se comparan como texto.
                 "  AND p.computed_at >= coalesce(d.fetched_at, '')"
                 ") "
-                "ORDER BY d.licitacion_id LIMIT %s",
-                (method, signal_version, max(1, min(int(limit), 2000))),
+                "GROUP BY d.licitacion_id, s.computed_at "
+                "ORDER BY s.computed_at IS NOT NULL, "
+                "  coalesce(max(d.fetched_at), '') <= s.computed_at, "
+                "  s.computed_at, d.licitacion_id LIMIT %s",
+                (method, method, signal_version, max(1, min(int(limit), 2000))),
             ).fetchall()
             return [str(row[0]) for row in rows]
+
+    def heredar_version(
+        self, *, vieja: str, nueva: str, quitadas: Iterable[tuple[str, str]]
+    ) -> int:
+        """Da por vigente la señal ``keywords`` a la que quitar esas palabras no le cambia nada.
+
+        ``quitadas``: ``(tecnologia, palabra en minúsculas)``. Solo queda por volver a puntuar
+        lo que las lleva en ``matched_terms``. No se entera de una tecnología que no llegó al
+        mínimo por casar la palabra quitada y que llegaría con otra más corta.
+        """
+        pares = list(quitadas)
+        with connect() as c:
+            cur = c.execute(
+                "UPDATE licitacion_tecnologia_pliego p SET signal_version = %s "
+                "WHERE p.method = 'keywords' AND p.signal_version = %s AND NOT EXISTS ("
+                "  SELECT 1 FROM licitacion_tecnologia_pliego q "
+                "  JOIN unnest(%s::text[], %s::text[]) AS u(tecnologia, palabra) "
+                "    ON u.tecnologia = q.tecnologia "
+                "    AND jsonb_exists(q.matched_terms::jsonb, u.palabra) "
+                "  WHERE q.licitacion_id = p.licitacion_id AND q.method = 'keywords')",
+                (nueva, vieja, [t for t, _ in pares], [k for _, k in pares]),
+            )
+            return int(cur.rowcount or 0)
 
     def licitaciones_con_senal_obsoleta(
         self,
@@ -769,13 +818,7 @@ class TecnologiaPliegoRepository:
                 "AND NOT EXISTS (SELECT 1 FROM licitacion_tecnologia_pliego o "
                 "  WHERE o.licitacion_id = r.licitacion_id AND o.tecnologia = t.tecnologia "
                 "  AND o.score >= %s AND (o.method <> 'keywords' OR NOT r.no_ti)) "
-                # La última revisión humana, principal y secundarias (array JSON).
-                "AND NOT EXISTS (SELECT 1 FROM ("
-                "  SELECT f.tecnologia, f.tecnologias_secundarias FROM ml_feedback f"
-                "  WHERE f.expediente = r.licitacion_id AND f.source = ANY(%s)"
-                "  ORDER BY f.created_at DESC, f.id DESC LIMIT 1) h"
-                "  WHERE upper(h.tecnologia) = t.tecnologia"
-                "  OR strpos(upper(h.tecnologias_secundarias), '\"' || t.tecnologia || '\"') > 0) "
+                f"AND NOT {confirmada_sql('r.licitacion_id', 't.tecnologia')} "
                 "ORDER BY r.licitacion_id",
                 (
                     NO_ES_TI_SENTINEL,
@@ -789,6 +832,91 @@ class TecnologiaPliegoRepository:
                 ),
             )
             return [str(row[0]) for row in cur.fetchall()]
+
+    def licitaciones_con_etiquetas_sin_senal(self, *, min_score: float, limite: int) -> list[str]:
+        """Licitaciones con una etiqueta que puso el pliego y que, al volver a puntuarlo,
+        ya no sostiene ninguna señal: su palabra se apagó o el documento cambió.
+
+        Lo que puso el pliego lleva su mínimo como umbral. Un modelo puede usar el mismo,
+        y por eso solo cuentan las filas anteriores a la última lectura del pliego: rehacer
+        una la saca de aquí, la deje como estaba o no.
+        """
+        with connect_read() as c:
+            filas = c.execute(
+                "SELECT DISTINCT s.licitacion_id FROM licitacion_tecnologia_score s "
+                "WHERE s.threshold_aplicado = %s::real AND s.probabilidad >= s.threshold_aplicado "
+                "AND EXISTS (SELECT 1 FROM licitacion_tecnologia_pliego k "
+                "  WHERE k.licitacion_id = s.licitacion_id AND k.method = 'keywords' "
+                "  AND k.computed_at > s.computed_at) "
+                "AND NOT EXISTS (SELECT 1 FROM licitacion_tecnologia_pliego p "
+                "  WHERE p.licitacion_id = s.licitacion_id AND p.tecnologia = s.tecnologia "
+                "  AND p.score >= %s) "
+                f"AND NOT {confirmada_sql('s.licitacion_id', 's.tecnologia')} "
+                "ORDER BY s.licitacion_id LIMIT %s",
+                (min_score, min_score, list(FUENTES_HUMANAS), limite),
+            ).fetchall()
+        return [str(f[0]) for f in filas]
+
+    def posibles_sin_mencion(
+        self,
+        tecnologia: str,
+        *,
+        mencion: str,
+        max_paginas: int,
+        limite: int,
+        licitacion_ids: list[str] | None = None,
+    ) -> dict[str, str]:
+        """``{licitacion: anuncio}`` de las que no nombran ``tecnologia`` en ningún sitio.
+
+        ``mencion`` es una regex amplia y el anuncio, el título, la descripción y los lotes.
+        Sin ``licitacion_ids`` se miran las que llevan la etiqueta, cada día otras. Todo lo
+        que deja en duda el texto las saca: sin pliego técnico leído, con otro documento del
+        pliego sin leer o sin páginas, con una pasada por OCR, sin una letra, o con el
+        documento cortado por su tope de páginas.
+        """
+        with connect_read(statement_timeout_ms=_MUESTRA_STATEMENT_TIMEOUT_MS) as c:
+            filas = c.execute(
+                "WITH c AS MATERIALIZED ("
+                "  SELECT l.id_externo, a.anuncio FROM licitaciones l "
+                "  CROSS JOIN LATERAL (SELECT concat_ws(E'\\n', l.titulo, l.descripcion, ("
+                "    SELECT string_agg(o.titulo, E'\\n') FROM lotes o "
+                "    WHERE o.licitacion_id = l.id_externo)) AS anuncio) a "
+                "  WHERE CASE WHEN %(ids)s::text[] IS NULL "
+                "    THEN %(tec)s = ANY(string_to_array(l.ml_tecnologias, ',')) "
+                "    ELSE l.id_externo = ANY(%(ids)s) END "
+                "  AND a.anuncio !~* %(mencion)s "
+                "  AND EXISTS (SELECT 1 FROM documentos d WHERE d.licitacion_id = l.id_externo "
+                "    AND d.tipo = 'technical' AND d.retirado_at IS NULL) "
+                "  AND NOT EXISTS (SELECT 1 FROM documentos d WHERE d.licitacion_id = l.id_externo "
+                "    AND d.tipo = ANY(%(tipos)s) AND d.retirado_at IS NULL "
+                "    AND d.status <> 'extracted') "
+                "  ORDER BY md5(l.id_externo || current_date::text) LIMIT %(limite)s"
+                ") "
+                "SELECT c.id_externo, c.anuncio FROM c WHERE NOT EXISTS ("
+                "  SELECT 1 FROM documentos d "
+                "  LEFT JOIN documento_pages dp ON dp.documento_id = d.id "
+                "  WHERE d.licitacion_id = c.id_externo AND d.tipo = ANY(%(tipos)s) "
+                "  AND d.retirado_at IS NULL AND (dp.documento_id IS NULL OR dp.ocr OR dp.page_number >= %(max_paginas)s "
+                "    OR dp.texto !~ '[[:alpha:]]' OR dp.texto ~* %(mencion)s))",
+                {
+                    "ids": licitacion_ids,
+                    "tec": tecnologia,
+                    "mencion": mencion,
+                    "tipos": list(TIPOS_PLIEGO),
+                    "limite": limite,
+                    "max_paginas": max_paginas,
+                },
+            ).fetchall()
+        return {str(i): str(anuncio) for i, anuncio in filas}
+
+    def anular_senales_llm(self, tecnologia: str, licitacion_ids: list[str]) -> None:
+        """Deja a cero lo que dijo un modelo de ``tecnologia``: el merge no la repone."""
+        with connect() as c:
+            c.execute(
+                "UPDATE licitacion_tecnologia_pliego SET score = 0 "
+                "WHERE licitacion_id = ANY(%s) AND tecnologia = %s AND method <> 'keywords'",
+                (licitacion_ids, tecnologia),
+            )
 
     def stamp_merged(self, rows: list[tuple[str, str, str]], *, merged_at: str) -> None:
         """Marca ``merged_at`` la primera vez. Sirve para dos cosas: dedupe

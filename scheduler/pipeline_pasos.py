@@ -30,6 +30,7 @@ CANONICAL_STEPS: list[str] = [
     "ml_scoring",
     "ml_tecnologias",
     "tech_signal_merge",
+    "sap_sin_mencion",
     "llm_tech_labeling",
     "llm_consenso",
     "tecnologias_auto",
@@ -87,6 +88,8 @@ STEP_TIER: dict[str, StepTier] = {
     "ml_scoring": "bloqueante",
     "ml_tecnologias": "bloqueante",
     "tech_signal_merge": "bloqueante",
+    # advisory: quita etiquetas que sobran. Las que no mire hoy las mira mañana.
+    "sap_sin_mencion": "advisory",
     # advisory: lo que no se etiqueta hoy sigue pendiente y lo recoge la pasada
     # siguiente. El 2026-12-20 la retirada de un modelo de NVIDIA puso en rojo
     # seis pasadas cuya ingesta había terminado bien. El email sale igual.

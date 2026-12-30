@@ -29,18 +29,21 @@ _ARBOL = "a" * 40
         (["docs/x.md", "README.md"], set()),
         (["tests/test_x.py"], set()),
         (["web/src/a.tsx"], {"web"}),
-        (["db/upsert.py"], {"api"}),
-        (["docs/x.md", "db/upsert.py"], {"api"}),
+        (["api/routes/x.py"], {"api"}),
+        (["shared/dto/x.py"], {"api"}),
+        (["db/alembic/versions/x.py"], {"api"}),
+        (["docs/x.md", "scripts/seed_dev.py"], {"api"}),
         (["api/openapi.json"], {"web", "api"}),
-        (["requirements-api.txt"], {"api", "docker"}),
-        # Un Markdown fuera de la raíz y de `docs/` puede ser un prompt.
-        (["llm/prompt.md"], {"api"}),
-        (["directorio_nuevo/x"], {"api"}),
+        # El job del fuzzing instala este y no los de cada variante.
+        (["requirements.txt"], {"api", "docker"}),
+        (["requirements-mcp.txt"], {"docker"}),
+        # Pueden dar un 5xx, pero lo busca `master`: ver `API`.
+        (["db/upsert.py", "services/x.py"], set()),
         ([".github/workflows/deploy.yml"], set()),
         ([".github/workflows/ci.yml"], {"web", "api", "docker"}),
     ],
 )
-def test_un_pr_corre_lo_que_su_diff_puede_romper(rutas: list[str], hacen_falta: set[str]) -> None:
+def test_que_corre_un_pr_segun_lo_que_toca(rutas: list[str], hacen_falta: set[str]) -> None:
     alcance = alcance_ci.alcance_pr(rutas)
     assert alcance.pop("base") is True
     assert {parte for parte, si in alcance.items() if si} == hacen_falta

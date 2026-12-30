@@ -137,8 +137,12 @@ Reutiliza `llm/disponibilidad.py` y `scheduler/jobs/llm_models_canary.py`.
 > **Hecho el 2026-12-30, primera parte** ([ADR-045](../../adr/ADR-045-clasificador-ti-se-examina-y-activa-solo.md)):
 > examen, activación y vuelta atrás. Cambia una cosa: la versión se publica y se registra
 > inactiva **antes** de la sombra, porque el runner no guarda el modelo de un día para otro.
-> **Queda la segunda parte**: la muestra semanal de tecnologías, el apagado de términos y el
-> control de SAP sin IA. ADR-042 no se revisa: no habla de quién activa un modelo.
+> ADR-042 no se revisa: no habla de quién activa un modelo.
+>
+> **Hecho el 2026-12-30, segunda parte**, en el mismo ADR: la muestra semanal, el apagado de
+> palabras y el control de SAP. Se concreta lo que estaba abierto: los lectores pasan un
+> control propio de esta pregunta; una palabra se juzga con 13 semanas de muestra, 16 órganos
+> y la cota alta por debajo de 0,70; y puede apagarse solo en el texto de los pliegos.
 
 **Qué modelo.** El de nivel 1, «es TI». El binario SAP se retira, como ya decide el
 plan de tres niveles. Que un expediente sea SAP lo siguen diciendo las palabras clave,
