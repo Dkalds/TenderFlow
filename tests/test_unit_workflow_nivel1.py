@@ -76,6 +76,19 @@ def test_entrenar_no_se_come_el_tiempo_de_vigilar() -> None:
     assert modelo["timeout-minutes"] - gastan >= 15
 
 
+def test_la_muestra_de_etiquetas_no_quita_tiempo_al_examen() -> None:
+    """Va después, corre aunque el examen avise y cabe entera en el límite del job."""
+    examen = _doc()["jobs"]["examen"]
+    nombres = [s.get("name") for s in examen["steps"]]
+    muestra = _step("Leer etiquetas de tecnología", "examen")
+
+    assert nombres[-2:] == ["Leer pliegos", "Leer etiquetas de tecnología"]
+    assert "!cancelled()" in muestra["if"]
+    assert "steps.schema.outcome == 'success'" in muestra["if"]
+    gastan = sum(s.get("timeout-minutes", 0) for s in examen["steps"])
+    assert examen["timeout-minutes"] - gastan >= 3
+
+
 def test_los_scripts_no_interpolan_expresiones() -> None:
     for job in _doc()["jobs"].values():
         for step in job["steps"]:

@@ -13,7 +13,7 @@ se prueba con la siguiente.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from itertools import chain, zip_longest
 from typing import Final, get_args
@@ -89,19 +89,20 @@ def controles_por_pareja(filas: Iterable[Lectura]) -> dict[str, dict[Clase, Cont
     }
 
 
-def _aprueba(controles: dict[Clase, Control]) -> bool:
+def aprueba(controles: Iterable[Control]) -> bool:
+    """Si se les puede creer: bastantes lecturas y la cota del acuerdo en cada clase. Pura."""
     return all(
         c.leidos >= CONTROLES_POR_CLASE and c.con_consenso and c.cota >= COTA_MINIMA
-        for c in controles.values()
+        for c in controles
     )
 
 
 def parejas_aptas(filas: Iterable[Lectura]) -> list[str]:
     """Las parejas cuyas lecturas cuentan: aprobaron el control en las dos clases. Pura."""
-    return sorted(p for p, c in controles_por_pareja(filas).items() if _aprueba(c))
+    return sorted(p for p, c in controles_por_pareja(filas).items() if aprueba(c.values()))
 
 
-class _Corte(Exception):
+class Corte(Exception):
     """No tiene sentido seguir hoy. ``avisar``: tampoco mañana, si nadie hace algo."""
 
     def __init__(self, motivo: str, *, avisar: bool = False) -> None:
@@ -127,7 +128,7 @@ class Pasada:
 
 
 @dataclass
-class _Lector:
+class Lector:
     pareja: tuple[str, str]
     seguir: Callable[[], bool]
     pasada: Pasada
@@ -138,30 +139,46 @@ class _Lector:
     def clave(self) -> str:
         return "|".join(self.pareja)
 
+    def comprobar(self) -> None:
+        """Lanza :class:`Corte` si no toca preguntar nada más hoy."""
+        if not self.seguir():
+            raise Corte("sin tiempo o con su parte del presupuesto gastada")
+        if self._mudos >= _MUDOS_SEGUIDOS:
+            raise Corte("NVIDIA no contesta")
+
+    def preguntar[T](
+        self, licitacion_id: str, texto: str, lee: Callable[[str, str], T]
+    ) -> tuple[T, T] | None:
+        """``lee(texto, modelo)`` con cada lector, o ``None`` si alguno no contestó."""
+        try:
+            if texto:
+                a, b = (lee(texto, m) for m in self.pareja)
+                self._mudos = 0
+                return a, b
+        except LLMBudgetExceeded as exc:
+            raise Corte(f"presupuesto {exc.window} agotado") from exc
+        except LLMAuthError as exc:
+            raise Corte("NVIDIA rechaza la clave", avisar=True) from exc
+        except LLMModelUnavailableError as exc:
+            # Mañana lo habrá relevado `modelos-ia.yml`.
+            raise Corte(f"un lector ya no está: {str(exc)[:200]}") from exc
+        except Exception as exc:
+            log.info("examen_sin_respuesta", id=licitacion_id, error=f"{type(exc).__name__}: {exc}")
+        # Un pliego sin texto no dice nada de NVIDIA.
+        self._mudos += bool(texto)
+        return None
+
     def leer(self, licitacion_id: str, clase: Clase | None = None) -> bool:
         """Lee un pliego con los dos y lo guarda. ``False`` si alguno no contestó."""
-        if not self.seguir():
-            raise _Corte("sin tiempo o con su parte del presupuesto gastada")
+        self.comprobar()
         texto = lectura_pliego.texto_del_pliego(
             self.documentos.list_pages_by_licitacion(licitacion_id, tipos=_TECNICO)
         )
-        lecturas: tuple[bool | None, bool | None] | None = None
-        try:
-            if texto:
-                a, b = (lectura_pliego.leer(texto, model=m) for m in self.pareja)
-                lecturas = (a, b)
-        except LLMBudgetExceeded as exc:
-            raise _Corte(f"presupuesto {exc.window} agotado") from exc
-        except LLMAuthError as exc:
-            raise _Corte("NVIDIA rechaza la clave", avisar=True) from exc
-        except LLMModelUnavailableError as exc:
-            # Mañana lo habrá relevado `modelos-ia.yml`.
-            raise _Corte(f"un lector ya no está: {str(exc)[:200]}") from exc
-        except Exception as exc:
-            log.info("examen_sin_respuesta", id=licitacion_id, error=f"{type(exc).__name__}: {exc}")
+        lecturas = self.preguntar(
+            licitacion_id, texto, lambda t, m: lectura_pliego.leer(t, model=m)
+        )
         repo.guardar_lectura(licitacion_id, self.clave, clase=clase, lecturas=lecturas)
         if lecturas is not None:
-            self._mudos = 0
             if clase is None:
                 self.pasada.leidos += 1
                 self.pasada.con_consenso += consenso(*lecturas) is not None
@@ -169,10 +186,7 @@ class _Lector:
                 self.pasada.controles += 1
             return True
         self.pasada.sin_respuesta += 1
-        # Un pliego sin texto no dice nada de NVIDIA.
-        self._mudos += bool(texto)
-        if self._mudos >= _MUDOS_SEGUIDOS:
-            raise _Corte("NVIDIA no contesta")
+        self.comprobar()
         return False
 
     def control(self, hechos: dict[Clase, Control]) -> None:
@@ -198,7 +212,7 @@ class _Lector:
                 faltan -= leido
                 yield leido
         if faltan > 0:
-            raise _Corte(f"faltan {faltan} pliegos de control de la clase «{clase}»", avisar=True)
+            raise Corte(f"faltan {faltan} pliegos de control de la clase «{clase}»", avisar=True)
 
 
 def _suspensas(filas: Iterable[Lectura]) -> set[str]:
@@ -206,7 +220,7 @@ def _suspensas(filas: Iterable[Lectura]) -> set[str]:
     return {
         pareja
         for pareja, c in controles_por_pareja(filas).items()
-        if not _aprueba(c) and all(x.leidos >= CONTROLES_POR_CLASE for x in c.values())
+        if not aprueba(c.values()) and all(x.leidos >= CONTROLES_POR_CLASE for x in c.values())
     }
 
 
@@ -218,26 +232,32 @@ def ampliar(*, seguir: Callable[[], bool]) -> Pasada:
     """
     pasada = Pasada()
     try:
-        lector = _pareja_controlada(seguir, pasada)
+        lector = pareja_controlada(seguir, pasada)
         _leer_examen(lector, parejas_aptas(repo.controles()))
-    except _Corte as exc:
+    except Corte as exc:
         pasada.corte, pasada.avisar = str(exc), exc.avisar
     # Aunque lea otra pareja: que una apta suspenda dice algo de la batería que la eligió.
     pasada.avisar = pasada.avisar or bool(pasada.suspenden)
     return pasada
 
 
-def _pareja_controlada(seguir: Callable[[], bool], pasada: Pasada) -> _Lector:
+def pareja_controlada(
+    seguir: Callable[[], bool], pasada: Pasada, *, salvo: Collection[str] = ()
+) -> Lector:
+    """Los lectores de hoy, con el control aprobado; completa el que falte.
+
+    ``salvo``: las parejas que suspenden otro control, el de quien llama.
+    """
     while True:
         controles = repo.controles()
-        suspensas = _suspensas(controles)
+        suspensas = _suspensas(controles).union(salvo)
         pareja = modelos_llm.lectores(salvo={frozenset(p.split("|")) for p in suspensas})
         if pareja is None:
             if modelos_llm.lectores() is None:
-                raise _Corte("no hay dos lectores aptos de familias distintas")
-            raise _Corte("ninguna pareja aprueba el control de CPV inequívoco", avisar=True)
+                raise Corte("no hay dos lectores aptos de familias distintas")
+            raise Corte("ninguna pareja aprueba el control de CPV inequívoco", avisar=True)
         a, b = sorted(pareja)
-        lector = _Lector((a, b), seguir, pasada)
+        lector = Lector((a, b), seguir, pasada)
         pasada.lectores = lector.clave
         lector.control(controles_por_pareja(controles).get(lector.clave, {}))
         pasada.aptos = lector.clave in parejas_aptas(repo.controles())
@@ -246,6 +266,6 @@ def _pareja_controlada(seguir: Callable[[], bool], pasada: Pasada) -> _Lector:
         pasada.suspenden.append(lector.clave)
 
 
-def _leer_examen(lector: _Lector, aptas: Sequence[str]) -> None:
+def _leer_examen(lector: Lector, aptas: Sequence[str]) -> None:
     for licitacion_id in repo.pendientes(lector.clave, aptas, CUOTAS):
         lector.leer(licitacion_id)

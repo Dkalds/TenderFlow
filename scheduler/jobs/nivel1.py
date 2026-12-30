@@ -3,10 +3,13 @@
 Cada noche (``.github/workflows/nivel1.yml``), en este orden::
 
     python -m scheduler.jobs.nivel1 examen [--max-minutos 60]
+    python -m scheduler.jobs.nivel1 tecnologias [--max-minutos 15]
     python -m scheduler.jobs.nivel1 entrenar
     python -m scheduler.jobs.nivel1 revisar
 
 ``examen`` gasta la cuota de NVIDIA: los dos lectores leen pliegos de la reserva.
+``tecnologias`` también: siguen con la muestra semanal de etiquetas, que es otra medida
+y comparte aquí los lectores, su control y el presupuesto.
 ``entrenar`` solo entrena si toca, y registra sin activar. El workflow sube entonces
 el artefacto a la Release, y ``revisar`` puntúa en sombra, mide a la versión servida,
 activa o retira y deja ``ml_proba`` con lo que diga la que quede.
@@ -33,6 +36,7 @@ from llm.budget import get_budget_guard
 from llm.client import provider_key_available
 from observability.logging import configure_logging, get_logger
 from observability.ops_events import flush_events, record_event
+from services import muestra_tecnologias
 from services.examen_nivel1 import Pasada, ampliar
 from services.ml import nivel1_ciclo
 from services.ml.senal_clasificador import MODEL_NAME
@@ -41,6 +45,7 @@ log = get_logger(__name__)
 
 EVENTO: Final = "nivel1_examen"
 EVENTO_ENTRENAR: Final = "nivel1_entrenar"
+EVENTO_TECNOLOGIAS: Final = "muestra_tecnologias"
 #: Dos semanas: más de lo que tarda el etiquetado diario en ponerse al día con el examen.
 PASADAS_PARA_AVISAR: Final = 14
 #: Con esta parte del presupuesto del día o del mes gastada se deja de leer: el resto es
@@ -75,6 +80,24 @@ def examen(max_segundos: float = 3600.0) -> Pasada:
     )
     flush_events()
     log.info("nivel1_examen", **asdict(pasada))
+    return pasada
+
+
+def tecnologias(max_segundos: float = 900.0) -> muestra_tecnologias.Pasada | None:
+    """Sigue con la muestra semanal de etiquetas; ``None`` sin clave, que ya lo dijo el examen."""
+    if not provider_key_available("nvidia"):
+        return None
+    fin = time.monotonic() + max_segundos
+    pasada = muestra_tecnologias.ampliar(
+        seguir=lambda: time.monotonic() < fin and not _presupuesto_gastado()
+    )
+    record_event(
+        EVENTO_TECNOLOGIAS,
+        value=float(pasada.casos),
+        detail=json.dumps(asdict(pasada), ensure_ascii=False),
+    )
+    flush_events()
+    log.info("muestra_tecnologias", **asdict(pasada))
     return pasada
 
 
@@ -140,6 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = parser.add_subparsers(dest="paso", required=True)
     sub.add_parser("examen").add_argument("--max-minutos", type=float, default=60.0)
+    sub.add_parser("tecnologias").add_argument("--max-minutos", type=float, default=15.0)
     sub.add_parser("entrenar")
     sub.add_parser("revisar")
     args = parser.parse_args(argv)
@@ -150,6 +174,10 @@ def main(argv: list[str] | None = None) -> int:
         pasada = examen(args.max_minutos * 60)
         _escribir("GITHUB_STEP_SUMMARY", f"## Examen\n\n{pasada}")
         return int(pasada.avisar)
+    if args.paso == "tecnologias":
+        semana = tecnologias(args.max_minutos * 60)
+        _escribir("GITHUB_STEP_SUMMARY", f"## Etiquetas de tecnología\n\n{semana}")
+        return int(semana is not None and semana.avisar)
     if args.paso == "entrenar":
         hecho, avisar = entrenar()
         aviso = f"\n\nLleva {PASADAS_PARA_AVISAR} pasadas sin poder entrenar por lo mismo."

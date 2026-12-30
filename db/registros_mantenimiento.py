@@ -33,6 +33,9 @@ RELECTURA: Final = "relectura"
 #: Lo último que ``scheduler/jobs/cambios_solos.py`` dejó en una flag; el periodo es
 #: la flag.
 CAMBIO: Final = "cambio_solo"
+#: Recuentos de ``services/muestra_tecnologias.py``; el periodo es ``<lunes>|<lectores>``
+#: y ``ok``, que la semana está entera.
+MUESTRA_TECNOLOGIAS: Final = "muestra_tecnologias"
 #: Lo medido y avisado de un umbral (``services.recalibracion_verdad.Estado``); el
 #: periodo es su nombre.
 UMBRAL: Final = "umbral_verdad"
@@ -126,12 +129,13 @@ def leer(tipo: str, periodo: str) -> Registro | None:
         )
 
 
-def todos(tipo: str) -> list[Registro]:
-    """Todos los de ``tipo``, para los que guardan un estado por periodo y no una serie."""
+def todos(tipo: str, *, desde: str = "") -> list[Registro]:
+    """Todos los de ``tipo``, por periodo; con ``desde``, a partir de ese."""
     with connect_read() as conn:
         filas = conn.execute(
-            f"SELECT {_COLUMNAS} FROM registros_mantenimiento WHERE tipo = %s ORDER BY periodo",
-            (tipo,),
+            f"SELECT {_COLUMNAS} FROM registros_mantenimiento "
+            "WHERE tipo = %s AND periodo >= %s ORDER BY periodo",
+            (tipo, desde),
         ).fetchall()
     return [r for fila in filas if (r := _a_registro(fila)) is not None]
 

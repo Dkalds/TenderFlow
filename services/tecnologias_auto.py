@@ -1,4 +1,8 @@
-"""Términos del diccionario de tecnologías que se añaden y se retiran solos.
+"""Términos del diccionario de tecnologías que se añaden, se apagan y vuelven solos.
+
+Las palabras de serie se juzgan con la muestra que leen dos modelos cada semana
+(``services/muestra_tecnologias.py``, :func:`_apagar_y_encender`); lo demás de este
+módulo es cómo entran y salen las nuevas.
 
 El etiquetado diario lee ~200 anuncios y nombra tecnologías que ninguna palabra
 del diccionario vio. De ahí salen los candidatos: secuencias de una a tres
@@ -12,9 +16,9 @@ la misma plantilla hacía pasar por término lo que era su forma de escribir. Un
 
 Qué no puede hacer
 ------------------
-- Tocar una fila de la semilla o de una persona: lo impide el ``WHERE`` de
-  ``guardar_auto``. Retirar a mano un término automático lo deja en ``manual`` y
-  no se vuelve a proponer.
+- Tocar lo que puso o retiró una persona: lo impiden los ``WHERE`` de ``guardar_auto``,
+  ``apagar`` y ``encender``. Lo que alguien retira o vuelve a poner queda en ``manual``.
+- Borrar una palabra de serie: se apaga, se sigue midiendo y puede volver.
 - Sustituir a la semilla: se suma a lo que mande (``tecnologias_diccionario``).
 - Meter avisos que el CPV contradice ni etiquetar por el texto del pliego: la
   precisión se midió en títulos de anuncios ya admitidos
@@ -40,6 +44,7 @@ from config.keywords import (
 )
 from db.repositories.tecnologias_keywords import (
     ORIGEN_AUTO,
+    Apagado,
     TecnologiasKeywordsRepository,
     TituloEtiquetado,
 )
@@ -63,6 +68,8 @@ MIN_NUEVOS = 5
 MAX_VOLUMEN = 300
 #: Cada cambio cambia el ``filter_version`` de lo que se ingiere: pocos y juntos.
 MAX_ALTAS = 5
+#: Cada una obliga a volver a puntuar los pliegos donde sale.
+MAX_APAGADAS = 5
 MAX_DESCARTES = 50
 #: Un candidato por debajo no es una propuesta, es una palabra corriente.
 _MIN_PRECISION_PROPUESTA = 0.6
@@ -210,6 +217,115 @@ def _retirar_los_que_bajaron(repo: TecnologiasKeywordsRepository, corpus: _Corpu
     return retirados
 
 
+def _corregida(
+    cuenta: list[int], acierto_lectores: tuple[float, float]
+) -> tuple[float, float, dict[str, object]]:
+    """Las dos cotas de la precisión de una palabra, sin el error de los lectores, y su medida.
+
+    Los lectores dejan de ver parte de lo que sí se contrata (el control «nombrada» dice
+    cuánta) y eso baja la cuenta de una palabra buena. Cada cota se divide por el extremo de
+    esa parte que menos cambia: el bajo para apagar, el alto para encender.
+    """
+    aciertos, organos = cuenta
+    baja, alta = intervalo_wilson(aciertos, organos)
+    minimo, maximo = acierto_lectores
+    baja, alta = baja / maximo, min(1.0, alta / minimo)
+    return (
+        baja,
+        alta,
+        {
+            "organos": organos,
+            "organos_acierto": aciertos,
+            "cota": round(baja, 4),
+            "cota_alta": round(alta, 4),
+            "acierto_lectores": [round(minimo, 4), round(maximo, 4)],
+        },
+    )
+
+
+def _heredar_senal(antes: tuple[dict[str, list[str]], str]) -> None:
+    """Tras quitar palabras de los pliegos, vuelve a puntuar solo donde salen.
+
+    Con alguna añadida no hay atajo: puede salir en cualquiera.
+    """
+    from db.repositories.tecnologia_pliego import TecnologiaPliegoRepository
+    from services.tecnologias_diccionario import vigente_sin_automaticos
+
+    ahora = vigente_sin_automaticos()
+    ya, quedan = (
+        {(t, k.lower()) for t, kws in d.items() for k in kws} for d in (antes[0], ahora[0])
+    )
+    if antes[1] != ahora[1] and quedan < ya:
+        TecnologiaPliegoRepository().heredar_version(
+            vieja=antes[1], nueva=ahora[1], quitadas=ya - quedan
+        )
+
+
+def _apagar_y_encender(repo: TecnologiasKeywordsRepository) -> tuple[list[str], list[str]]:
+    """Apaga las palabras de serie que fallan y enciende las apagadas que ya no.
+
+    Cada palabra se juzga donde se midió: la que falla en los títulos se apaga en todas
+    partes, y la que solo falla en el texto de los pliegos, solo allí. Entre los dos cortes
+    no se toca: apagar pide que hasta la cota alta quede por debajo de ``COTA_BAJA``, y
+    volver, que la baja llegue. La que se recupera en los títulos y sigue fallando en los
+    pliegos vuelve solo a los títulos.
+    """
+    from services.muestra_tecnologias import ventana
+    from services.tecnologias_diccionario import con_apagados
+    from shared.audit_events import TECNOLOGIAS_KEYWORD_ADDED, TECNOLOGIAS_KEYWORD_REMOVED
+
+    leido = ventana()
+    if not leido.aptos:
+        return [], []
+    puestas = {(tec, kw.lower()) for tec, kws in con_apagados().items() for kw in kws}
+    fuera = repo.apagados()
+    ambitos: tuple[tuple[Apagado, dict[str, list[int]]], ...] = (
+        ("todo", leido.total.titulo),
+        ("pliego", leido.total.pliego),
+    )
+    malas: list[tuple[float, str, str, Apagado, dict[str, object]]] = []
+    encendidas: list[str] = []
+    for donde, votos in ambitos:
+        for clave, cuenta in votos.items():
+            tecnologia, kw = clave.split("|", 1)
+            if cuenta[1] < MIN_ORGANOS or (tecnologia, kw) not in puestas:
+                continue
+            baja, alta, medida = _corregida(cuenta, leido.acierto_lectores)
+            estado = fuera.get((tecnologia, kw))
+            if estado == donde and baja >= COTA_BAJA:
+                medida["regla"] = "auto:precision_recuperada"
+                en_pliego = leido.total.pliego.get(clave, [0, 0])
+                _, alta_pliego, medida_pliego = _corregida(en_pliego, leido.acierto_lectores)
+                if donde == "todo" and en_pliego[1] >= MIN_ORGANOS and alta_pliego < COTA_BAJA:
+                    medida["donde"], nota = "pliego", " (solo títulos)"
+                    medida_pliego["regla"] = "auto:precision_baja"
+                    hecho = repo.apagar(
+                        tecnologia=tecnologia, keyword=kw, donde="pliego", medida=medida_pliego
+                    )
+                else:
+                    nota = ""
+                    hecho = repo.encender(tecnologia=tecnologia, keyword=kw, medida=medida)
+                if hecho:
+                    _registrar(TECNOLOGIAS_KEYWORD_ADDED, tecnologia, kw, medida)
+                    encendidas.append(f"{tecnologia}:{kw}{nota}")
+            elif estado not in (donde, "todo") and alta < COTA_BAJA:
+                medida["regla"] = "auto:precision_baja"
+                malas.append((alta, tecnologia, kw, donde, medida))
+    apagadas: list[str] = []
+    hechas: set[tuple[str, str]] = set()
+    # Las que más fallan primero; a igualdad, la que lo hace en los títulos.
+    for _, tecnologia, kw, donde, medida in sorted(malas, key=lambda m: (m[0], m[3] == "pliego")):
+        if len(apagadas) >= MAX_APAGADAS:
+            break  # las demás, la semana que viene
+        if (tecnologia, kw) in hechas:
+            continue
+        if repo.apagar(tecnologia=tecnologia, keyword=kw, donde=donde, medida=medida):
+            _registrar(TECNOLOGIAS_KEYWORD_REMOVED, tecnologia, kw, {**medida, "donde": donde})
+            hechas.add((tecnologia, kw))
+            apagadas.append(f"{tecnologia}:{kw} ({donde})")
+    return apagadas, encendidas
+
+
 def _proponer(
     repo: TecnologiasKeywordsRepository, corpus: _Corpus, limite: float
 ) -> tuple[list[str], int]:
@@ -290,34 +406,44 @@ class ResumenPasada(TypedDict):
     titulos: int
     altas: list[str]
     retirados: list[str]
+    #: Palabras de serie, con dónde: ``MICROSOFT:word (pliego)``. Una encendida que en los
+    #: pliegos sigue fallando lleva ``(solo títulos)``.
+    apagadas: list[str]
+    encendidas: list[str]
     descartados: int
     cortado_por_tiempo: bool
 
 
 def ejecutar(*, presupuesto_s: float = 45.0) -> ResumenPasada:
-    """Una pasada: retira lo que bajó, añade lo que pasa y anota el resto."""
+    """Una pasada: retira o apaga lo que falla, devuelve lo que mejoró y añade lo que pasa."""
     from observability.ops_events import record_event
-    from services.tecnologias_diccionario import invalidar, vigente
+    from services.tecnologias_diccionario import invalidar, vigente, vigente_sin_automaticos
 
     limite = time.monotonic() + presupuesto_s
     repo = TecnologiasKeywordsRepository()
     vigente(forzar=True)
+    en_pliegos = vigente_sin_automaticos()
     titulos = repo.titulos_etiquetados()
     corpus = _Corpus(titulos)
     retirados = _retirar_los_que_bajaron(repo, corpus)
+    apagadas, encendidas = _apagar_y_encender(repo)
     altas, descartes = _proponer(repo, corpus, limite)
-    if altas or retirados:
+    cambios = len(altas) + len(retirados) + len(apagadas) + len(encendidas)
+    if cambios:
         invalidar()
+        _heredar_senal(en_pliegos)
     resumen: ResumenPasada = {
         "titulos": len(titulos),
         "altas": altas,
         "retirados": retirados,
+        "apagadas": apagadas,
+        "encendidas": encendidas,
         "descartados": descartes,
         "cortado_por_tiempo": time.monotonic() >= limite,
     }
     record_event(
         "tecnologias_auto",
-        value=float(len(altas) + len(retirados)),
+        value=float(cambios),
         detail=json.dumps(resumen, ensure_ascii=False),
     )
     log.info("tecnologias_auto_pasada", **resumen)

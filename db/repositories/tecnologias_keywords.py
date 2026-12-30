@@ -8,7 +8,7 @@ Aquí solo está el SQL.
 from __future__ import annotations
 
 import json
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
@@ -29,6 +29,9 @@ VENTANA_IMPACTO_DIAS = 90
 #: Los términos que añade y retira ``services.tecnologias_auto``.
 ORIGEN_AUTO = "auto"
 
+#: Dónde deja de contar una palabra que se apagó sola.
+Apagado = Literal["pliego", "todo"]
+
 _TIMEOUT_TITULOS_MS = 60_000
 
 
@@ -39,7 +42,8 @@ class DecisionKeyword(TypedDict):
     keyword: str
     activa: bool
     origen: str
-    #: ``aplicado``, ``descartado`` o ``retirado``; ``None`` en las demás.
+    #: ``aplicado``, ``descartado``, ``retirado``, ``apagado`` o ``encendido``; ``None`` en
+    #: las demás.
     decision: str | None
 
 
@@ -94,6 +98,84 @@ class TecnologiasKeywordsRepository:
                 salida.setdefault(str(f["tecnologia"]), []).append(str(f["keyword"]))
         return salida
 
+    def apagados(self) -> dict[tuple[str, str], Apagado]:
+        """``{(tecnologia, keyword en minúsculas): dónde}`` de lo que se apagó solo.
+
+        ``pliego``: no puntúa el texto de los pliegos y en los títulos sigue.
+        ``todo``: no cuenta en ningún sitio. Lo que ha tocado una persona no sale.
+        """
+        try:
+            with connect_read() as c:
+                filas = c.execute(
+                    "SELECT tecnologia, lower(keyword), medida->>'donde' "
+                    "FROM tecnologias_keywords "
+                    "WHERE origen <> 'manual' AND medida->>'decision' = 'apagado'"
+                ).fetchall()
+        except Exception:
+            log.warning("tecnologias_keywords_lectura_fallida", exc_info=True)
+            return {}
+        return {(str(t), str(k)): "pliego" if d == "pliego" else "todo" for t, k, d in filas}
+
+    def retiradas(self) -> set[tuple[str, str]]:
+        """``(tecnologia, keyword en minúsculas)`` que retiró una persona."""
+        try:
+            decisiones = self.decisiones()
+        except Exception:
+            log.warning("tecnologias_keywords_lectura_fallida", exc_info=True)
+            return set()
+        return {
+            (d["tecnologia"], d["keyword"].lower())
+            for d in decisiones
+            if d["origen"] == "manual" and not d["activa"]
+        }
+
+    def apagar(
+        self, *, tecnologia: str, keyword: str, donde: Apagado, medida: dict[str, object]
+    ) -> bool:
+        """Apaga una palabra de serie sin borrarla. ``True`` si escribió.
+
+        Con la semilla en el código no hay fila que apagar: se crea una ``auto`` inactiva
+        que el diccionario resta. El `WHERE` deja fuera lo que puso o retiró una persona.
+        Una que ya estaba apagada cambia de sitio.
+        """
+        ahora = now_utc_iso()
+        datos = {"decision": "apagado", "donde": donde, **medida}
+        with connect() as c:
+            cur = c.execute(
+                "INSERT INTO tecnologias_keywords "
+                "(tecnologia, keyword, activa, origen, medida, created_at, updated_at) "
+                "VALUES (%s, %s, false, 'auto', %s::jsonb, %s, %s) "
+                "ON CONFLICT (tecnologia, lower(keyword)) DO UPDATE SET "
+                "activa = (tecnologias_keywords.origen = 'semilla' AND %s), "
+                "medida = excluded.medida, updated_at = excluded.updated_at "
+                "WHERE tecnologias_keywords.origen = 'auto' "
+                "OR (tecnologias_keywords.origen = 'semilla' AND (tecnologias_keywords.activa "
+                "    OR tecnologias_keywords.medida->>'decision' = 'apagado') "
+                # Tocada y sin medida: la reactivó alguien cuando aún no pasaba a `manual`.
+                "    AND (tecnologias_keywords.updated_at = tecnologias_keywords.created_at "
+                "         OR tecnologias_keywords.medida IS NOT NULL))",
+                (
+                    *(tecnologia, keyword, json.dumps(datos, ensure_ascii=False), ahora, ahora),
+                    donde == "pliego",
+                ),
+            )
+            return bool(getattr(cur, "rowcount", 0))
+
+    def encender(self, *, tecnologia: str, keyword: str, medida: dict[str, object]) -> bool:
+        """Deshace :meth:`apagar`. ``True`` si estaba apagada sola."""
+        with connect() as c:
+            cur = c.execute(
+                "UPDATE tecnologias_keywords SET activa = (origen = 'semilla'), "
+                "medida = %s::jsonb, updated_at = %s "
+                "WHERE tecnologia = %s AND lower(keyword) = lower(%s) "
+                "AND origen <> 'manual' AND medida->>'decision' = 'apagado'",
+                (
+                    json.dumps({"decision": "encendido", **medida}, ensure_ascii=False),
+                    *(now_utc_iso(), tecnologia, keyword),
+                ),
+            )
+            return bool(getattr(cur, "rowcount", 0))
+
     def upsert(
         self,
         *,
@@ -107,11 +189,9 @@ class TecnologiasKeywordsRepository:
 
         `ON CONFLICT` sobre `(tecnologia, lower(keyword))`: reañadir una keyword
         desactivada la reactiva en vez de fallar, que es lo que quien la escribe
-        espera. **El `origen` no se pisa** al reactivar: una keyword que vino de
-        la semilla sigue siendo de la semilla aunque alguien la reactive a mano,
-        o una resiembra dejaría de reconocerla como suya. La excepción es una
-        `auto`: si una persona la escribe pasa a ser suya, y la automatización
-        deja de poder retirarla.
+        espera. Lo que escribe una persona pasa a ser suyo (`manual`), viniera de
+        donde viniera: la automatización ya no puede retirarlo ni apagarlo. Una
+        resiembra no lo toca.
         """
         ahora = now_utc_iso()
         with connect() as c:
@@ -122,8 +202,7 @@ class TecnologiasKeywordsRepository:
                 "VALUES (%s, %s, %s, %s, %s, %s, %s) "
                 "ON CONFLICT (tecnologia, lower(keyword)) DO UPDATE SET "
                 "activa = excluded.activa, updated_at = excluded.updated_at, "
-                "origen = CASE WHEN tecnologias_keywords.origen = 'auto' "
-                "  THEN excluded.origen ELSE tecnologias_keywords.origen END",
+                "origen = excluded.origen",
                 (tecnologia, keyword, activa, origen, user_id, ahora, ahora),
             )
             return bool(getattr(cur, "rowcount", 0))
@@ -214,14 +293,15 @@ class TecnologiasKeywordsRepository:
 
         Con `DELETE`, «esta keyword se quitó el martes» dejaría de ser una
         pregunta contestable, y retirar un término es una decisión tan revisable
-        como añadirlo. Una `auto` que retira una persona pasa a `manual`: así la
-        automatización no la vuelve a proponer.
+        como añadirlo. Lo que retira una persona pasa a `manual`: así la
+        automatización no lo vuelve a proponer ni a encender.
         """
         with connect() as c:
             cur = c.execute(
                 "UPDATE tecnologias_keywords SET activa = false, updated_at = %s, "
-                "origen = CASE WHEN origen = 'auto' THEN 'manual' ELSE origen END "
-                "WHERE tecnologia = %s AND lower(keyword) = lower(%s) AND activa",
+                "origen = 'manual' "
+                "WHERE tecnologia = %s AND lower(keyword) = lower(%s) "
+                "AND (activa OR (origen <> 'manual' AND medida->>'decision' = 'apagado'))",
                 (now_utc_iso(), tecnologia, keyword),
             )
             return bool(getattr(cur, "rowcount", 0))
@@ -233,7 +313,8 @@ class TecnologiasKeywordsRepository:
         se reactiva** al resembrar. Si lo hiciera, cada despliegue desharía en
         silencio una decisión del equipo, y la tabla dejaría de gobernar. Una
         propuesta automática que la semilla ya trae sí se convierte en semilla:
-        esa inactiva no la decidió nadie.
+        esa inactiva no la decidió nadie. Una palabra de serie que se apagó sola
+        sigue apagada: copiar la lista no dice nada de ella.
         """
         ahora = now_utc_iso()
         filas = [
@@ -246,7 +327,10 @@ class TecnologiasKeywordsRepository:
         with connect() as c:
             c.execute(
                 "UPDATE tecnologias_keywords t "
-                "SET origen = 'semilla', activa = true, medida = NULL, updated_at = %s "
+                "SET origen = 'semilla', updated_at = %s, "
+                "activa = (coalesce(t.medida->>'decision', '') <> 'apagado' "
+                "          OR t.medida->>'donde' = 'pliego'), "
+                "medida = CASE WHEN t.medida->>'decision' = 'apagado' THEN t.medida END "
                 "FROM unnest(%s::text[], %s::text[]) AS s(tecnologia, keyword) "
                 "WHERE t.origen = 'auto' AND t.tecnologia = s.tecnologia "
                 "AND lower(t.keyword) = lower(s.keyword)",

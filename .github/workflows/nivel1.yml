@@ -9,9 +9,12 @@ name: Clasificador de informática (examinar, entrenar, activar)
 
 on:
   schedule:
-    # Tras la pasada de las 00:23 de `scrape-daily.yml` y antes de la de las 04:23, con
-    # el presupuesto de IA del día sin gastar.
-    - cron: "8 3 * * *"
+    # Tras la pasada de las 00:23 de `scrape-daily.yml`, con el presupuesto de IA del día
+    # sin gastar. Los dos jobs suman 113 min como mucho: acaban antes de la de las 04:23,
+    # que también escribe `ml_proba`. Si GitHub lo arranca tarde y coinciden no se rompe
+    # nada (los dos escriben el número de la versión que leyeron), pero la noche que se
+    # activa otra, lo que ingiera esa pasada puede quedarse con el de la anterior.
+    - cron: "8 2 * * *"
   workflow_dispatch: {}
 
 permissions:
@@ -32,8 +35,8 @@ jobs:
     name: Leer pliegos de examen
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
-    # Preparación (~3) + generación (2 + 5) + preflight (3) + lecturas (35).
-    timeout-minutes: 48
+    # Preparación (~3) + generación (2 + 5) + preflight (3) + lecturas (35 + 20).
+    timeout-minutes: 68
     steps:
       # Historia entera sin blobs: `scheduler.generacion_compatible` busca en
       # ella el commit que trajo cada migración pendiente.
@@ -91,6 +94,25 @@ jobs:
             exit 0
           fi
           python -m scheduler.jobs.nivel1 examen --max-minutos 30
+
+      # También si el examen avisó de algo: es otra medida, y si no hay lectores lo
+      # dice y termina bien.
+      - name: Leer etiquetas de tecnología
+        if: ${{ !cancelled() && steps.schema.outcome == 'success' }}
+        timeout-minutes: 20
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ ! -f services/muestra_tecnologias.py ]; then
+            echo "::notice title=Sin pasada::El commit compatible con la BD aún no la trae: falta migrar."
+            exit 0
+          fi
+          python -m scheduler.jobs.nivel1 tecnologias --max-minutos 15
 
   modelo:
     name: Entrenar, vigilar y activar

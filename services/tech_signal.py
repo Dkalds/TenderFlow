@@ -107,7 +107,10 @@ def _ambigua_en_pliego(termino: str) -> bool:
     return es_ambigua(termino) or termino.casefold() in KEYWORDS_DE_TRAMITACION
 
 
-def score_documents(pages: list[PaginaConCita]) -> dict[str, TechSignal]:
+def score_documents(
+    pages: list[PaginaConCita],
+    vocabulario: tuple[dict[str, re.Pattern[str]], dict[str, list[str]]] | None = None,
+) -> dict[str, TechSignal]:
     """Puntúa cada tecnología por menciones ponderadas por tipo de documento.
 
     ``pages`` es la salida de ``DocumentosRepository.list_pages_by_licitacion``
@@ -115,14 +118,14 @@ def score_documents(pages: list[PaginaConCita]) -> dict[str, TechSignal]:
     hace falta un mapa aparte documento→tipo. Devuelve solo las tecnologías
     que pasan las reglas de precisión de arriba y superan ``_MIN_WEIGHTED_HITS``.
     ``matched_terms`` son las keywords en su forma canónica del diccionario.
+    ``vocabulario`` (patrones y palabras) sustituye al vigente: lo usa quien mide.
     """
     # Una sola lectura del diccionario para toda la pasada: pedirlo por página
     # tomaba el lock cada vez y, si su versión cambiaba a mitad del bucle, una
     # tecnología nueva hacía saltar `KeyError`. Los patrones solo descartan
     # rápido las tecnologías que no aparecen; si su versión no coincidiera con
     # la del diccionario, una tecnología sin keywords simplemente no puntúa.
-    patrones = _tech_patterns()
-    diccionario = _tech_keywords()
+    patrones, diccionario = vocabulario or (_tech_patterns(), _tech_keywords())
     por_termino: dict[str, dict[str, float]] = {tech: {} for tech in patrones}
     fuera_del_legal: set[str] = set()
     canonicas: dict[tuple[str, str], str] = {}
@@ -437,28 +440,52 @@ def merge_doc_signals(licitacion_ids: list[str] | None = None) -> dict[str, int]
     }
 
 
-def deshacer_etiquetas_vetadas() -> int:
-    """Quita de ``ml_tecnologias`` lo que pusieron el clasificador o las
-    palabras clave del pliego y la respuesta posterior del LLM descarta.
+#: Etiquetas sin señal que se deshacen por pasada: apagar una palabra corriente deja miles,
+#: y salen al ritmo al que se vuelven a puntuar los pliegos.
+_SIN_SENAL_POR_PASADA = 300
 
-    El merge nunca borra, así que la única forma de sacar esa tecnología es
+
+def deshacer_etiquetas_vetadas() -> int:
+    """Quita de ``ml_tecnologias`` lo que pusieron el clasificador o las palabras clave del
+    pliego y la respuesta posterior del LLM descarta."""
+    from config import settings
+
+    return rehacer_etiquetas(
+        TecnologiaPliegoRepository().licitaciones_con_etiquetas_vetadas(
+            min_score=settings.PLIEGO_TECH_MIN_SCORE
+        )
+    )
+
+
+def deshacer_etiquetas_sin_senal() -> int:
+    """Quita lo que puso una palabra del pliego que desde entonces se apagó o desapareció
+    del documento."""
+    from config import settings
+
+    return rehacer_etiquetas(
+        TecnologiaPliegoRepository().licitaciones_con_etiquetas_sin_senal(
+            min_score=settings.PLIEGO_TECH_MIN_SCORE, limite=_SIN_SENAL_POR_PASADA
+        )
+    )
+
+
+def rehacer_etiquetas(ids: list[str]) -> int:
+    """Rehace las etiquetas de estas licitaciones con lo que hoy las sostiene.
+
+    El merge nunca borra, así que la única forma de sacar una tecnología es
     rehacer las filas de score de la licitación (que borra también lo fundido)
     y volver a fundir: ni ``precompute_ml_tecnologias`` escribe la etiqueta
     vetada ni :func:`merge_doc_signals` recoge las palabras clave de una «no TI»
     (``TecnologiaPliegoRepository.list_signals_for_merge``), y el merge repone
-    el resto de señales. Devuelve cuántas licitaciones rehízo; 0 si
+    el resto de señales. Lo que confirmó una persona no se borra
+    (``ml_dataset.guardar_scores_tecnologia``). Devuelve cuántas licitaciones rehízo; 0 si
     el clasificador está apagado (``ML_TECH_ENABLED``), porque rehacer las
     filas con un modelo desactivado cambiaría más de lo que quita.
     """
     from config import settings
     from services.ml.classifier_training import precompute_ml_tecnologias
 
-    if not settings.ML_TECH_ENABLED:
-        return 0
-    ids = TecnologiaPliegoRepository().licitaciones_con_etiquetas_vetadas(
-        min_score=settings.PLIEGO_TECH_MIN_SCORE
-    )
-    if not ids:
+    if not ids or not settings.ML_TECH_ENABLED:
         return 0
     rehecho = precompute_ml_tecnologias(licitacion_ids=ids)
     if rehecho.get("skipped_no_model"):
