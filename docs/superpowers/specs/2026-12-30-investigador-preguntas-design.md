@@ -137,7 +137,7 @@ Reglas fijas:
 |---|---|---|
 | Ficha y vocabularios | `shared/dto/` | El contrato entre IA, API y web |
 | Llamada con herramientas | `llm/` | Función nueva, sin streaming, con el mismo proveedor, presupuesto (`BudgetGuard`) y métricas |
-| Traducción | `services/investigador/pregunta.py` | Frase → ficha validada; caché por frase, frases anteriores, ficha vigente, día y versión del catálogo |
+| Traducción | módulo nuevo en `services/investigador/` | Frase → ficha validada; caché por frase, frases anteriores, ficha vigente, día y versión del catálogo |
 | Consulta | `db/repositories/` | Ficha → SQL parametrizado → filas, total, dudosos y cobertura |
 | API | `POST /api/v1/investigador/preguntar` | Acepta una frase **o** una ficha ya corregida (sin IA) |
 | Pantalla | `/investigador`, la misma | §6 |

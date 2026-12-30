@@ -112,7 +112,7 @@ def test_sector(nombre, cadena, actividades, esperado):
 
 **Interfaces:**
 - Produces:
-  - `clave_organo_sql(alias: str = "l") -> str` en `db/sql_fragments.py`: `COALESCE(l.organo_ref_fuente, CASE WHEN l.fuente = 'pscp' THEN 'pscp:' || l.organo_contratacion END)`. `NULL` en TED y RSS.
+  - `clave_adscripcion_sql(alias: str = "l") -> str` en `db/sql_fragments.py`: `COALESCE(l.organo_ref_fuente, CASE WHEN l.fuente = 'pscp' THEN 'pscp:' || l.organo_contratacion END)`. `NULL` en TED y RSS.
   - `FilaAdscripcion` (dataclass congelada): `clave: str`, `nombre: str`, `cadena: tuple[str, ...]`, `actividades: tuple[int, ...]`, `ministerio: str | None`, `sector: str | None`, `visto_en: str`.
   - `guardar(filas: Sequence[FilaAdscripcion]) -> int` (filas escritas), `claves_pendientes() -> set[str]` (claves de `licitaciones`, sin `AGR`, que no tienen fila), `todas() -> list[FilaAdscripcion]`, `vincular_organos() -> int`.
 

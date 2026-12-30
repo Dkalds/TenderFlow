@@ -1,0 +1,120 @@
+"""La tabla ``organo_adscripcion`` y quién la lee y la escribe."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from types import ModuleType
+
+import pytest
+
+from db.repositories import organo_adscripcion as repo
+from db.repositories.organo_adscripcion import FilaAdscripcion
+
+_FILA = FilaAdscripcion(
+    clave="10000380051262",
+    nombre="Agencia Tributaria",
+    cadena=("Ministerio de Hacienda", "Sector Público"),
+    actividades=(4,),
+    ministerio="Ministerio de Hacienda",
+    sector="economia",
+    visto_en="2026-10-23T14:05:36.408+02:00",
+)
+
+
+@pytest.fixture()
+def bd(tmp_db) -> ModuleType:
+    return tmp_db[0]
+
+
+def _licitacion(bd: ModuleType, id_externo: str, **campos: object) -> None:
+    fila: dict[str, object] = {
+        "id_externo": id_externo,
+        "titulo": "x",
+        "fuente": "placsp",
+        "estado": "PUB",
+        "fecha_extraccion": "2026-12-30T00:00:00+00:00",
+        **campos,
+    }
+    with bd.connect() as c:
+        c.execute(
+            f"INSERT INTO licitaciones ({', '.join(fila)}) "  # noqa: S608 - columnas del test
+            f"VALUES ({', '.join(['%s'] * len(fila))})",
+            tuple(fila.values()),
+        )
+
+
+def test_guardar_dos_veces_no_cambia_nada(bd: ModuleType) -> None:
+    assert repo.guardar([_FILA]) == 1
+    assert repo.guardar([_FILA]) == 0
+    assert repo.todas() == [_FILA]
+
+
+def test_lo_visto_hoy_no_lo_pisa_un_anuncio_intermedio(bd: ModuleType) -> None:
+    """El mismo dato en un anuncio posterior adelanta su fecha."""
+    repo.guardar([_FILA])
+    repo.guardar([replace(_FILA, visto_en="2026-12-20T00:00:00+01:00")])
+    assert repo.guardar([replace(_FILA, visto_en="2026-11-15T00:00:00+01:00", cadena=())]) == 0
+    assert repo.todas()[0].cadena == _FILA.cadena
+
+
+def test_un_anuncio_mas_viejo_no_pisa_al_nuevo(bd: ModuleType) -> None:
+    repo.guardar([replace(_FILA, visto_en="2026-12-01T00:00:00+01:00", cadena=("Nuevo",))])
+    repo.guardar([replace(_FILA, visto_en="2025-01-01T00:00:00+01:00", cadena=("Viejo",))])
+    assert repo.todas()[0].cadena == ("Nuevo",)
+
+
+def test_uno_mas_nuevo_si_lo_cambia(bd: ModuleType) -> None:
+    repo.guardar([_FILA])
+    assert (
+        repo.guardar(
+            [replace(_FILA, visto_en="2026-12-01T00:00:00+01:00", ministerio=None, cadena=())]
+        )
+        == 1
+    )
+    assert (repo.todas()[0].ministerio, repo.todas()[0].cadena) == (None, ())
+
+
+def test_dentro_del_lote_gana_el_mas_reciente(bd: ModuleType) -> None:
+    vieja = replace(_FILA, visto_en="2025-01-01T00:00:00+01:00", nombre="Viejo")
+    assert repo.guardar([_FILA, vieja]) == 1
+    assert repo.todas() == [_FILA]
+    assert repo.guardar([]) == 0
+
+
+def test_una_fecha_ilegible_no_tumba_el_lote(bd: ModuleType) -> None:
+    assert repo.guardar([replace(_FILA, clave="X", visto_en="ayer"), _FILA]) == 1
+    assert repo.todas() == [_FILA]
+
+
+def test_pendientes_son_las_claves_del_corpus_sin_fila(bd: ModuleType) -> None:
+    repo.guardar([replace(_FILA, clave="A")])
+    _licitacion(bd, "placsp:1", organo_ref_fuente="A")
+    _licitacion(bd, "placsp:2", organo_ref_fuente="B")
+    _licitacion(bd, "pscp:1", fuente="pscp", organo_contratacion="Ajuntament de Reus")
+    _licitacion(bd, "ted:1", fuente="ted", organo_contratacion="Ajuntament de Reus")
+    _licitacion(bd, "placsp:3", organo_ref_fuente="C", estado="AGR")
+    assert repo.claves_pendientes() == {"B", "pscp:Ajuntament de Reus"}
+
+
+def test_vincular_toma_el_organo_mas_frecuente_de_la_clave(bd: ModuleType) -> None:
+    with bd.connect() as c:
+        ids = [
+            c.execute(
+                "INSERT INTO organos (nombre_canonico, nombre_normalizado) "
+                "VALUES (%s, %s) RETURNING organo_id",
+                (n, n),
+            ).fetchone()[0]
+            for n in ("uno", "dos")
+        ]
+    repo.guardar([_FILA])
+    for i, organo_id in enumerate((ids[0], ids[0], ids[1])):
+        _licitacion(bd, f"placsp:{i}", organo_ref_fuente=_FILA.clave, organo_id=organo_id)
+
+    assert repo.vincular_organos() == 1
+    assert repo.vincular_organos() == 0
+    with bd.connect() as c:
+        assert c.execute("SELECT organo_id FROM organo_adscripcion").fetchone()[0] == ids[0]
+    # El vínculo sobrevive a una reescritura de la ingesta.
+    repo.guardar([replace(_FILA, visto_en="2026-12-01T00:00:00+01:00", nombre="AEAT")])
+    with bd.connect() as c:
+        assert c.execute("SELECT organo_id FROM organo_adscripcion").fetchone()[0] == ids[0]
