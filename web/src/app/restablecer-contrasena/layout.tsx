@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { FondoParticulas } from "@/app/(publico)/_components/fondo-particulas";
 import { MarcoPuerta } from "@/app/(publico)/_components/marco-puerta";
 import { SuperficiePrivada } from "@/components/layout/superficie-privada";
 
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 export default function PasswordResetLayout({ children }: { children: React.ReactNode }) {
   return (
     <SuperficiePrivada>
-      <MarcoPuerta>{children}</MarcoPuerta>
+      <MarcoPuerta fondo={<FondoParticulas />}>{children}</MarcoPuerta>
     </SuperficiePrivada>
   );
 }

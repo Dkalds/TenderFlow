@@ -57,7 +57,7 @@ provisionales y, tras el primer deploy, fijar los reales y hacer el paso 2.
 
    Con el rol ya creado no hay que repetirlo a mano: `migrate.yml` reaplica este
    fichero detrás de cada migración, y `entrega.yml` también cuando cambia sin
-   migración ([ADR-042](../adr/ADR-042-entrega-automatica-tras-ci.md)). Para
+   migración o cuando no sabe qué sirve la API ([ADR-042](../adr/ADR-042-entrega-automatica-tras-ci.md)). Para
    forzarlo: `gh workflow run migrate.yml -f mode=grants-mcp`.
 4. Construir `MCP_DATABASE_URL` con el **session pooler de Supavisor**, donde
    el usuario lleva el ref del proyecto:

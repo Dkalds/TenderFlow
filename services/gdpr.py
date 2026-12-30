@@ -156,7 +156,8 @@ def export_account_data(user_id: int) -> dict[str, list[dict[str, object]]]:
 
     La fila de ``users`` (sin credenciales), los accesos, las sesiones activas
     (con el id público, nunca el hash), las preferencias de notificación, los
-    descartes del Radar con su motivo, los votos del asistente, las tareas asignadas,
+    descartes del Radar con su motivo y su puntuación (y las decisiones de equipo que
+    restauró, sin su contenido), los votos del asistente, las tareas asignadas,
     las empresas que vigila (con su correo de aviso), los avisos por correo
     encolados o enviados, las consultas recientes del Investigador, sus llamadas
     al MCP y las fichas de la biblioteca de su organización personal

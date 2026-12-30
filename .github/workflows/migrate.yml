@@ -448,6 +448,8 @@ jobs:
         env:
           MODE: ${{ inputs.mode }}
           EVENTO: ${{ github.event_name }}
+          # El fichero crea políticas que faltan, y eso espera a quien esté escribiendo.
+          PGOPTIONS: "-c lock_timeout=30s"
         run: |
           set -euo pipefail
           if [ -n "${DATABASE_ADMIN_URL:-}" ]; then

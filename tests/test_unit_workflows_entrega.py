@@ -125,9 +125,10 @@ def test_no_se_despliega_si_la_migracion_no_quedo_aplicada() -> None:
     assert JOBS["desplegar"]["needs"] == ["plan", "migrar"]
     assert "needs.plan.result == 'success'" in condicion
     # `migrada`: el upgrade terminó aunque después fallasen los permisos del MCP.
+    # `grants-mcp`: no había migraciones, y el deploy puede ser lo que levante la API.
     assert (
         "(needs.migrar.result == 'success' || needs.migrar.result == 'skipped' "
-        "|| needs.migrar.outputs.migrada == 'true')"
+        "|| needs.migrar.outputs.migrada == 'true' || needs.plan.outputs.modo_bd == 'grants-mcp')"
     ) in " ".join(condicion.split())
     assert "needs.migrar.outputs.superada != 'true'" in condicion
     assert MIGRATE["jobs"]["migrate"]["outputs"]["migrada"] == (
