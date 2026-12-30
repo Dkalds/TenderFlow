@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
-import { Aviso, esBandaConocida } from "@/components/console/panel";
+import { esBandaConocida } from "@/components/console/chip-banda";
+import { Aviso } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { useOrganizationStore } from "@/hooks/use-organization";
 import { useCreatePursuit } from "@/hooks/use-pursuits";

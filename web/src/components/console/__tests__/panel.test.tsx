@@ -9,9 +9,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { Star } from "lucide-react";
+import { ChipBanda } from "@/components/console/chip-banda";
 import {
   Aviso,
-  ChipBanda,
   EnlaceIr,
   Fact,
   Panel,

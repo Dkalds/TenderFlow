@@ -1,10 +1,18 @@
 "use client";
 
 import * as React from "react";
-import { PursuitActivity, type ActorConocido } from "@/components/pursuits/pursuit-activity";
+import dynamic from "next/dynamic";
+import { PanelLoading } from "@/components/console/panel";
+import type { ActorConocido } from "@/components/pursuits/pursuit-activity";
 import { usePursuitKit } from "@/hooks/use-pursuit-kit";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { FilaPlegable } from "./fila-plegable";
+
+// Va al pie del Resumen, fuera de la primera pantalla: no paga en el First Load.
+const PursuitActivity = dynamic(
+  () => import("@/components/pursuits/pursuit-activity").then((modulo) => modulo.PursuitActivity),
+  { loading: () => <PanelLoading height={140} /> },
+);
 
 /**
  * El historial de la oportunidad, con los nombres que el ledger no guarda.

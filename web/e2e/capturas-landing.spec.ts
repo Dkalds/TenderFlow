@@ -142,7 +142,8 @@ test.describe("Capturas de la landing", () => {
       if (!columna || !finDesglose) throw new Error("No se encontró el inspector del Radar");
       const png = await page.screenshot({
         animations: "disabled",
-        clip: { ...columna, height: finDesglose.y - columna.y - 8 },
+        // 24: el relleno de la caja de «Siguiente paso», que tiene fondo propio.
+        clip: { ...columna, height: finDesglose.y - columna.y - 24 },
       });
       await guardarWebp(png, `radar-hero-movil${sufijo}.webp`);
     });

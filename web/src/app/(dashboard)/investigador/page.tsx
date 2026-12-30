@@ -16,17 +16,24 @@
  * excluirse, y se marcan resultados con el asistente a la vista.
  */
 
+import dynamic from "next/dynamic";
+
 import { useInvestigador } from "./_hooks/use-investigador";
 import { InvestigadorAsistente } from "./_components/investigador-asistente";
 import { InvestigadorConfigPanel } from "./_components/investigador-config-panel";
 import { ConsultasDeEjemplo } from "./_components/investigador-empty";
 import { InvestigadorError, InvestigadorSkeleton } from "./_components/investigador-feedback";
-import { InvestigadorResults } from "./_components/investigador-results";
 import { InvestigadorSearchBar } from "./_components/investigador-search-bar";
 import { alertaDeBusqueda, avisoDeAmbito, chipsDeInterpretacion, textoBuscado } from "./_lib/interpretacion";
 import { SpaceShell } from "@/components/layout/space-shell";
 import { useAsistente } from "@/lib/asistente-store";
 import { cn } from "@/lib/utils";
+
+// Hasta que se busca no hay lista: mientras llega, el mismo esqueleto que la búsqueda.
+const InvestigadorResults = dynamic(
+  () => import("./_components/investigador-results").then((modulo) => modulo.InvestigadorResults),
+  { loading: () => <InvestigadorSkeleton /> },
+);
 
 export default function InvestigadorPage() {
   const inv = useInvestigador();

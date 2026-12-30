@@ -13,7 +13,8 @@
  * el universo entero; aquí solo se enseñan.
  */
 
-import { CotaScore, Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
+import { CotaScore } from "@/components/console/chip-banda";
+import { Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ScoringPreview, ScoringPreviewItem } from "@/lib/api-types";
 import { cn, formatCurrency } from "@/lib/utils";

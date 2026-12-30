@@ -24,10 +24,11 @@
  *   histórico, en vez de cuatro cortes vacíos.
  * - Con base: la pantalla entera.
  */
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Download } from "lucide-react";
 
-import { Panel, PanelError, PanelTitle, ROTULO_DATO } from "@/components/console/panel";
+import { Panel, PanelError, PanelLoading, PanelTitle, ROTULO_DATO } from "@/components/console/panel";
 import { PeriodoSelector } from "@/components/console/periodo-selector";
 import { Button } from "@/components/ui/button";
 import type { OrganizacionActiva } from "@/hooks/use-organization";
@@ -39,7 +40,6 @@ import { formatNumber } from "@/lib/utils";
 import { useCuadroDireccion } from "../_hooks/use-cuadro-direccion";
 import { CortesDireccion } from "./cortes-direccion";
 import { DireccionEsqueleto } from "./direccion-esqueleto";
-import { HistorialPublico } from "./historial-publico";
 import { ObjetivoDireccion } from "./objetivo-direccion";
 import { PendientesResultado, PocosCierresEnVentana, SinBaseDireccion } from "./pendientes-direccion";
 import { PerdidasDireccion } from "./perdidas-direccion";
@@ -48,6 +48,11 @@ import { RadarDireccion } from "./radar-direccion";
 import { SinPermisoDireccion } from "./sin-permiso";
 import { TarjetasDireccion, type EnlaceTarjeta } from "./tarjetas-direccion";
 import { TitularDireccion } from "./titular-direccion";
+
+// Solo sale sin base de cierres.
+const HistorialPublico = dynamic(() => import("./historial-publico").then((modulo) => modulo.HistorialPublico), {
+  loading: () => <PanelLoading height={160} />,
+});
 
 type Cuadro = Schemas["CuadroDireccion"];
 

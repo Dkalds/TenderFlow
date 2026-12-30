@@ -8,8 +8,9 @@ import { detalleTecnico, getErrorMessage } from "@/lib/query-feedback";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { clasePestana, claseContador, useTeclasPestanas } from "./pestanas";
+import { SUPERFICIE_PANEL } from "./superficie";
 
-export { ChipBanda, CotaScore, esBandaConocida, type BandaPuntuacion, type ChipBandaProps } from "./chip-banda";
+export { SUPERFICIE_PANEL } from "./superficie";
 export { Aviso, type TonoAviso } from "./aviso";
 export { clasePestana, claseContador, useTeclasPestanas } from "./pestanas";
 
@@ -88,9 +89,6 @@ export const TONO_PANEL = {
 } as const;
 
 export type TonoPanel = keyof typeof TONO_PANEL;
-
-/** La superficie de un panel, para elementos que no pueden ser un `Panel`. */
-export const SUPERFICIE_PANEL = "rounded-xl border border-divider bg-card";
 
 /**
  * Rejilla de 1 px que junta celdas `Fact` o `StatCell` en un solo bloque: el

@@ -1,4 +1,4 @@
-import { SUPERFICIE_PANEL } from "@/components/console/panel";
+import { SUPERFICIE_PANEL } from "@/components/console/superficie";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 

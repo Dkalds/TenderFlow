@@ -7,7 +7,8 @@
 
 import dynamic from "next/dynamic";
 
-import { CotaScore, PanelLoading, SectionTitle } from "@/components/console/panel";
+import { CotaScore } from "@/components/console/chip-banda";
+import { PanelLoading, SectionTitle } from "@/components/console/panel";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { Pista } from "@/components/ui/pista";
 import { SERIE_PRINCIPAL, SERIE_RESTO } from "@/lib/chart-colors";
