@@ -103,7 +103,7 @@ def cola(client, auth):
         ):
             repo.get_unlabelled_candidates.side_effect = [candidatos]
             repo.get_unlabelled_random.return_value = list(al_azar)
-            resp = client.get(f"/api/v1/feedback/queue?strategy={estrategia}&limit=5", headers=auth)
+            resp = client.get(f"/api/v1/feedback/queue?strategy={estrategia}&limit=2", headers=auth)
         assert resp.status_code == 200
         return resp.json()
 
@@ -121,7 +121,7 @@ def test_feedback_queue_uncertainty_no_candidates(cola):
 
 
 def test_feedback_queue_uncertainty_pone_delante_la_mas_dudosa(cola):
-    """Por lo que dejó guardado el clasificador; lo que no puntuó no entra."""
+    """Por lo que dejó guardado el clasificador, hasta el límite; lo que no puntuó no entra."""
     candidatos = [
         {"id_externo": i, "titulo": i, "ml_proba": p}
         for i, p in (("A", 0.9), ("B", 0.55), ("C", None), ("D", 0.3))
@@ -131,7 +131,6 @@ def test_feedback_queue_uncertainty_pone_delante_la_mas_dudosa(cola):
     assert [(i["id_externo"], i["confidence"], i["sin_confianza"]) for i in data["items"]] == [
         ("B", 0.55, False),
         ("D", 0.3, False),
-        ("A", 0.9, False),
     ]
 
 
