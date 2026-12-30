@@ -6,6 +6,7 @@ import { Plus } from "lucide-react";
 import { EnlaceIr } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { SpaceShell } from "@/components/layout/space-shell";
+import { useCuentas } from "@/hooks/use-cuentas";
 import { usePuedeEscribir, useRolActivo } from "@/hooks/use-organization";
 
 import { ListaCuentas } from "./_components/lista-cuentas";
@@ -35,6 +36,18 @@ export default function CuentasPage() {
   const puedeEscribir = usePuedeEscribir();
   const soloLectura = useRolActivo() === "viewer";
   const [creando, setCreando] = React.useState(false);
+  const { data: cuentas, isError } = useCuentas();
+  // Sin ninguna cuenta, el botón va en el vacío y no también aquí.
+  const vacia = !isError && cuentas?.length === 0;
+
+  // Al llegar la primera cuenta, el botón del vacío se va con el foco dentro:
+  // pasa al de la cabecera, que aparece en ese momento.
+  const botonNueva = React.useRef<HTMLButtonElement>(null);
+  const estabaVacia = React.useRef(vacia);
+  React.useEffect(() => {
+    if (estabaVacia.current && !vacia && document.activeElement === document.body) botonNueva.current?.focus();
+    estabaVacia.current = vacia;
+  }, [vacia]);
 
   return (
     <SpaceShell
@@ -42,8 +55,8 @@ export default function CuentasPage() {
       actions={
         <>
           <EnlaceIr href="/mercado?vista=organos">Todos los órganos</EnlaceIr>
-          {puedeEscribir && (
-            <Button size="sm" onClick={() => setCreando(true)}>
+          {puedeEscribir && !vacia && (
+            <Button ref={botonNueva} size="sm" onClick={() => setCreando(true)}>
               <Plus aria-hidden="true" />
               Nueva cuenta
             </Button>

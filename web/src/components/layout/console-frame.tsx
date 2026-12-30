@@ -8,7 +8,7 @@ import { DashboardShell } from "@/components/layout/dashboard-shell";
 import { ScrollEdgeProvider } from "@/components/layout/scroll-edge";
 
 /**
- * Marco del dashboard — rail de 84 px (icono y nombre de cada espacio) + barra
+ * Marco del dashboard — rail de 92 px (icono y nombre de cada espacio) + barra
  * de ámbito de 52 px.
  *
  * Antes se apilaban seis bandas de cromo antes de la primera fila de dato
@@ -58,8 +58,8 @@ export function ConsoleFrame({ children, lateral }: { children: React.ReactNode;
     // contenedor que scrollea (`DashboardShell`) y el cromo que dibuja el borde
     // (rail móvil y barra de ámbito) son hermanos, no antepasados.
     <ScrollEdgeProvider>
-      {/* `text-tf-body`: el texto sin clase de la consola hereda los 13 px de
-          la escala y no los 14 del `body`, que son los de la superficie
+      {/* `text-tf-body`: el texto sin clase de la consola hereda el paso de
+          la escala y no el tamaño del `body`, que es el de la superficie
           pública. Va en el marco que ya existía, no en un div nuevo que
           rompería la cadena de alturas. Los rellenos laterales son los de la
           muesca con el móvil apaisado (`viewport-fit=cover`, en el layout). */}

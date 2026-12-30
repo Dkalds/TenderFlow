@@ -16,15 +16,22 @@ import type { PursuitMetrics } from "@/hooks/use-pursuits";
 import { cn, formatNumber } from "@/lib/utils";
 
 const ETAPAS = [
-  { key: "pursuits_identified", label: "Identificadas", sobre: null },
+  {
+    key: "pursuits_identified",
+    label: "Identificadas",
+    descripcion: "Todas las que ha abierto tu equipo.",
+    sobre: null,
+  },
   {
     key: "pursuits_submitted",
     label: "Presentadas",
+    descripcion: "Las que llegaron a oferta.",
     sobre: { key: "pursuits_identified", nombre: "identificadas" },
   },
   {
     key: "pursuits_won",
     label: "Ganadas",
+    descripcion: "Las que se cerraron como ganadas.",
     sobre: { key: "pursuits_submitted", nombre: "presentadas" },
   },
 ] as const;
@@ -60,16 +67,20 @@ export function FunnelPanel({
       {cargando ? (
         <PanelLoading height={180} />
       ) : !metrics || metrics.pursuits_identified === 0 ? (
-        <PanelEmpty
-          size="pagina"
-          title="Todavía no hay oportunidades"
-          hint="El embudo se llena al convertir señales del Radar en oportunidades."
-          action={
-            <Button type="button" variant="outline" size="sm" onClick={onAbrirRadar}>
-              Abrir el Radar
-            </Button>
-          }
-        />
+        // Resta el relleno lateral de `PanelEmpty` para alinearlo con el título del panel.
+        <div className="-mx-5 md:-mx-8">
+          <PanelEmpty
+            size="pagina"
+            title="Todavía no hay oportunidades"
+            hint="El embudo se llena al convertir señales del Radar en oportunidades."
+            action={
+              <Button type="button" onClick={onAbrirRadar}>
+                Abrir el Radar
+              </Button>
+            }
+            muestra={ETAPAS.map(({ label, descripcion }) => ({ titulo: label, descripcion }))}
+          />
+        </div>
       ) : (
         <div className="space-y-4 pt-1">
           {ETAPAS.map((etapa, index) => {

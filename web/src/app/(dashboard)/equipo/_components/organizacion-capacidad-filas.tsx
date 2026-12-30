@@ -34,7 +34,7 @@ export function Campo({
 }) {
   return (
     // La etiqueta envuelve el control (nombre implícito): son filas repetidas
-    // sin id propio. Misma voz que `Field`: 12 px, por debajo del título.
+    // sin id propio. Misma voz que `Field`: 13 px, por debajo del título.
     <label className={`${ancho} text-tf-meta space-y-1.5 font-medium`}>
       <span className="block">{etiqueta}</span>
       {children}

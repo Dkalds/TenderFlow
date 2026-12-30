@@ -52,8 +52,8 @@ interface TenderFlowLogoProps {
 /**
  * Marca + wordmark. La caja es plana: sin el halo de color que la rodeaba
  * (el resplandor de «app icon» de las plantillas) y sin sombra. El wordmark va
- * en `font-display` a 15 px, el mínimo al que la regla de la casa permite la
- * display; la línea de sector, en sans a 11 px y en frase.
+ * en `font-display` a 16 px, el mínimo al que la regla de la casa permite la
+ * display; la línea de sector, en sans a 12 px y en frase.
  */
 export function TenderFlowLogo({ showText = true, boxSize = 32, sobreMarco = false, className }: TenderFlowLogoProps) {
   const iconSize = Math.round(boxSize * TF_MARK_ESCALA);

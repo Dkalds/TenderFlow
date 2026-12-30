@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Una tecla o un atajo (`⌘K`, `Esc`, `J`). Mono porque es un identificador
- * (regla 2 de la casa), 11 px y la esquina pequeña de lo que va dentro de un
+ * (regla 2 de la casa), 12 px y la esquina pequeña de lo que va dentro de un
  * control; el color lo hereda de quien lo rodea. Había siete recetas a mano,
  * con tres rellenos y dos rellenos laterales distintos.
  */

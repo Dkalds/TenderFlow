@@ -3,26 +3,18 @@ import { cn } from "@/lib/utils";
 
 /**
  * Cabecera de columna de tabla: el único rótulo de la consola que va en
- * versal. Sans, 11 px, seminegrita, con un tracking corto (0,04em) que abre la
+ * versal. Sans, 12 px, seminegrita, con un tracking corto (0,04em) que abre la
  * versal lo justo. Es `TableHead`, y lo usan también las tablas hechas a mano
  * (`<th className={CABECERA_COLUMNA}>`) y las cabeceras de lista que imitan una
  * tabla. Si la cabecera es un `<button>` (ordenable), la clase va en el botón:
  * el navegador pone `text-transform: none` a los botones y no la heredan.
- *
- * Antes era mono a 9 px con 0,1em, por debajo del suelo de 11 px de la escala.
  */
 export const CABECERA_COLUMNA = "text-tf-micro font-semibold uppercase tracking-[0.04em] text-muted-foreground";
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div className="relative w-full overflow-auto">
-      <table
-        // 13 px (tf-body), no 14: la tabla de la consola es densa y tabular, y un
-        // punto menos es lo que mete cuatro filas más en pantalla sin tocar la
-        // legibilidad.
-        className={cn("text-tf-body w-full caption-bottom", className)}
-        {...props}
-      />
+      <table className={cn("text-tf-body w-full caption-bottom", className)} {...props} />
     </div>
   );
 }

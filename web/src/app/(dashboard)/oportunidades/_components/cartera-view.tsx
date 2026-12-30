@@ -35,7 +35,7 @@
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Panel, PanelEmpty, PanelError, PanelLoading, PanelTitle } from "@/components/console/panel";
+import { Panel, PanelEmpty, PanelError, PanelLoading, PanelTitle, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { useCartera, useCarteraResumen } from "@/hooks/use-cartera";
 import { registrarEvento } from "@/lib/analytics";
 import { filtrarCartera, opcionesCartera } from "@/lib/cartera";
@@ -46,6 +46,15 @@ import { CarteraFiltros, TODOS } from "./cartera/cartera-filtros";
 import { CarteraInspector } from "./cartera/cartera-inspector";
 import { CarteraKpis } from "./cartera/cartera-kpis";
 import { ObligacionesHoja } from "./cartera/obligaciones-hoja";
+
+/** Las columnas de la tabla, para el vacío: los mismos títulos que su cabecera. */
+const COLUMNAS = [
+  { titulo: "Contrato", descripcion: "Con su órgano, su tecnología y sus obligaciones." },
+  { titulo: "Fin efectivo", descripcion: "Cuándo termina y de dónde sale esa fecha." },
+  { titulo: "Prórrogas", descripcion: "Cuántas se han aplicado." },
+  { titulo: "Relicitación esperada", descripcion: "Entre qué fechas saldría de nuevo. Es una estimación." },
+  { titulo: "Adjudicado", descripcion: "El importe de la adjudicación." },
+];
 
 /** Abre la hoja de obligaciones de un contrato, o la cierra con `null`. */
 function abrirObligaciones(pursuitId: number | null) {
@@ -87,11 +96,14 @@ export default function CarteraView() {
   const contratos = data ?? [];
   if (contratos.length === 0) {
     return (
-      <PanelEmpty
-        size="pagina"
-        title="Todavía no hay contratos en cartera"
-        hint="Cuando una oportunidad se cierra como ganada pasa aquí, con su fecha de fin y la ventana de relicitación."
-      />
+      <div className={SUPERFICIE_PANEL}>
+        <PanelEmpty
+          size="pagina"
+          title="Todavía no hay contratos en cartera"
+          hint="Cuando una oportunidad se cierra como ganada, su contrato pasa aquí."
+          muestra={COLUMNAS}
+        />
+      </div>
     );
   }
 

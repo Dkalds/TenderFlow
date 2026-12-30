@@ -1,6 +1,6 @@
 ---
 name: TenderFlow
-description: Inteligencia de licitaciones TI del sector público español; un atlas del mercado, marco verde pino y la puntuación pintada como altitud.
+description: Inteligencia de licitaciones TI del sector público español; un atlas del mercado, marco verde pino y la puntuación pintada como profundidad.
 colors:
   primary: "hsl(164 84% 22%)"
   primary-foreground: "hsl(140 40% 97%)"
@@ -26,12 +26,12 @@ colors:
   rail-muted: "hsl(150 12% 70%)"
   sol: "hsl(47 96% 60%)"
   sol-foreground: "hsl(166 60% 9%)"
-  cota-hot: "hsl(12 80% 44%)"
+  cota-hot: "hsl(218 72% 26%)"
   cota-hot-foreground: "hsl(0 0% 100%)"
-  cota-warm: "hsl(41 94% 60%)"
-  cota-warm-foreground: "hsl(30 70% 12%)"
-  cota-cold: "hsl(84 44% 74%)"
-  cota-cold-foreground: "hsl(96 60% 13%)"
+  cota-warm: "hsl(214 66% 44%)"
+  cota-warm-foreground: "hsl(0 0% 100%)"
+  cota-cold: "hsl(210 62% 84%)"
+  cota-cold-foreground: "hsl(218 72% 22%)"
   cota-skip: "hsl(176 10% 85%)"
   cota-skip-foreground: "hsl(176 12% 28%)"
   primary-dark: "hsl(154 54% 56%)"
@@ -66,33 +66,33 @@ typography:
     fontFeature: "'tnum'"
   title:
     fontFamily: "Geist, system-ui, sans-serif"
-    fontSize: "0.9375rem"
+    fontSize: "1rem"
     fontWeight: 600
     lineHeight: 1.3
     letterSpacing: "-0.005em"
   body:
     fontFamily: "Geist, system-ui, sans-serif"
-    fontSize: "0.8125rem"
+    fontSize: "0.875rem"
     lineHeight: 1.4
     fontFeature: "'tnum'"
   meta:
     fontFamily: "Geist, system-ui, sans-serif"
-    fontSize: "0.75rem"
+    fontSize: "0.8125rem"
     lineHeight: 1.35
   label:
     fontFamily: "Geist, system-ui, sans-serif"
-    fontSize: "0.6875rem"
+    fontSize: "0.75rem"
     fontWeight: 500
     lineHeight: 1.2
   label-column:
     fontFamily: "Geist, system-ui, sans-serif"
-    fontSize: "0.6875rem"
+    fontSize: "0.75rem"
     fontWeight: 600
     lineHeight: 1.2
     letterSpacing: "0.04em"
   mono:
     fontFamily: "Geist Mono, ui-monospace, monospace"
-    fontSize: "0.75rem"
+    fontSize: "0.8125rem"
     lineHeight: 1.35
 rounded:
   sm: "6px"
@@ -165,8 +165,8 @@ mismo commit. La verdad de producto (usuarios, voz, posicionamiento) está en
 
 La contratación pública es un territorio, y TenderFlow es su mapa físico: papel
 claro con un punto de verde, láminas blancas, un marco verde pino que no se mueve
-y la puntuación pintada como altitud. Lo alto es cálido y se ve desde lejos; lo
-bajo se aplana. El color hace un trabajo, que es enseñar dónde mirar, y por eso
+y la puntuación pintada como la profundidad del mar. Lo hondo es intenso y se ve
+desde lejos; la orilla se aclara. El color hace un trabajo, que es enseñar dónde mirar, y por eso
 puede ser intenso donde está y no estar donde no toca.
 
 **Aire arriba, listas densas** (decisión del dueño, 2026-12-30): la cabecera, las
@@ -182,7 +182,7 @@ está en [docs/frontend-motion.md](docs/frontend-motion.md).
 **Key Characteristics:**
 
 - Un marco oscuro (rail, barra superior e inferior del móvil) y un contenido claro.
-- Verde pino para actuar; sol solo para decir «estás aquí»; altitud para puntuar.
+- Verde pino para actuar; sol solo para decir «estás aquí»; azul de profundidad para puntuar.
 - Archivo ancha en titulares y cifras protagonistas; Geist en todo lo demás.
 - Láminas opacas con borde sobre papel; la sombra solo en lo que flota.
 - Movimiento corto (150 ms) y únicamente cuando explica un cambio.
@@ -207,10 +207,13 @@ Tailwind como `bg-background`, `text-foreground`, `bg-rail`, `bg-cota-hot`, etc.
 - **Sol** (`sol`, con `sol-foreground`): la pastilla del espacio en el que estás y
   el anillo de foco dentro del marco. Fuera del marco y de la portada no se usa.
 
-### Cota (la puntuación como altitud)
+### Cota (la puntuación como profundidad)
 
-- **Cumbre** (`cota-hot`): Caliente. **Ladera** (`cota-warm`): Atractiva.
-  **Pradera** (`cota-cold`): Tibia. **Llano** (`cota-skip`): Descarte.
+- **Fosa** (`cota-hot`): Caliente. **Mar abierto** (`cota-warm`): Atractiva.
+  **Orilla** (`cota-cold`): Tibia. **Arena** (`cota-skip`): Descarte.
+- Un solo azul: más intenso es mejor. En oscuro la rampa se invierte y lo que más
+  vale es lo que más brilla. Hasta el 2026-12-30 era cálida, y «Atractiva» se
+  confundía con un aviso y «Tibia» con un acierto.
 - Cada una lleva su `-foreground` y se pinta como relleno con la cifra encima
   (`CotaScore`, `ChipBanda`). El nombre o la cifra van siempre con el color.
 
@@ -241,7 +244,7 @@ las series categóricas que de verdad necesitan distinguirse.
 
 ### Named Rules
 
-**The Green Acts, Altitude Scores Rule.** El verde es la única voz de acción y la
+**The Green Acts, Blue Scores Rule.** El verde es la única voz de acción y la
 rampa de cota la única de puntuación. Ningún botón va en color de cota y ninguna
 banda en verde de acción.
 
@@ -278,26 +281,25 @@ de titular propios.
   vista, por debajo del `h1`.
 - **KPI** (`text-tf-title`, 20 px, Archivo): la cifra de `StatCell` en una celda
   estrecha.
-- **Title** (`text-tf-lede`, 15 px, 600): títulos de panel (`PanelTitle`), de ficha
+- **Title** (`text-tf-lede`, 16 px, 600): títulos de panel (`PanelTitle`), de ficha
   lateral y de diálogo.
-- **Body** (`text-tf-body`, 13 px): cuerpo de la consola; el body activa `tnum`.
-- **Meta** (`text-tf-meta`, 12 px): metadatos y botones `size="sm"`.
-- **Label** (`text-tf-micro`, 11 px, 500): rótulos de dato (`ROTULO_DATO`), en
+- **Body** (`text-tf-body`, 14 px): cuerpo de la consola; el body activa `tnum`.
+- **Meta** (`text-tf-meta`, 13 px): metadatos y botones `size="sm"`.
+- **Label** (`text-tf-micro`, 12 px, 500): rótulos de dato (`ROTULO_DATO`), en
   frase.
 - **Mono** (Geist Mono): expediente, CPV, ids, claves y `<kbd>`, nada más.
 - **Pesos:** tres, `font-normal`, `font-medium` y `font-semibold`; el lint
   retira `font-bold` y lo que pesa más.
 
-**En el teléfono** (por debajo de `md`) los tres pasos bajos suben un escalón:
-micro 12, meta 13 y body 14 px (decisión del dueño, 2026-11-23). Los valores de
-arriba, y los del frontmatter, son los de escritorio; el cambio vive en
-`globals.css` y no toca los titulares.
+**La misma escala en todos los anchos** (decisión del dueño, 2026-12-30): los tres
+pasos bajos eran 11, 12 y 13 px en escritorio y subían un punto en el teléfono;
+ahora van a 12, 13 y 14 siempre. Las filas conservan su alto.
 
 ### Named Rules
 
-**The Fifteen Pixel Rule.** Archivo solo a 15 px o más (D1); por debajo, Geist.
+**The Sixteen Pixel Rule.** Archivo solo a 16 px o más (D1); por debajo, Geist.
 
-**The Sentence Case Rule.** Los rótulos de dato van en sans, en frase, a 11 px
+**The Sentence Case Rule.** Los rótulos de dato van en sans, en frase, a 12 px
 (D2); la versal queda solo para cabeceras de columna (`CABECERA_COLUMNA`,
 `label-column`).
 
@@ -404,12 +406,12 @@ Antes de escribir una receta a mano, usa el primitivo. En la consola no se usan
 - **Plazo:** el chip de días de la Agenda y de «Tu día» comparte forma
   (`FORMA_CHIP_PLAZO`, 20 px, `rounded-md`); el color lo da `claseChip`.
 
-- **Cota:** `CotaScore` (la cifra sobre su altitud, `sm`, `md`, `lg`) donde manda
+- **Cota:** `CotaScore` (la cifra sobre su cota, `sm`, `md`, `lg`) donde manda
   el número, y `ChipBanda` donde manda el nombre. No van los dos juntos.
 
 ### Teclas
 
-- `Kbd` ([ui/kbd.tsx](web/src/components/ui/kbd.tsx)): mono a 11 px,
+- `Kbd` ([ui/kbd.tsx](web/src/components/ui/kbd.tsx)): mono a 12 px,
   `rounded-sm`, filete `divider` sobre `muted`; el color lo
   hereda. Nada de `<kbd>` con clases a mano.
 
@@ -436,7 +438,7 @@ Antes de escribir una receta a mano, usa el primitivo. En la consola no se usan
 ### Navigation
 
 - **Rail:** icono propio por espacio y, debajo, la palabra completa en
-  castellano; 84 px de ancho sobre pino (D3). El activo es una pastilla de sol con
+  castellano; 92 px de ancho sobre pino (D3). El activo es una pastilla de sol con
   el icono dentro; iconos a `h-5`.
 - **Barra inferior (móvil):** el mismo pino y la misma pastilla de sol, con el
   rótulo corto debajo.

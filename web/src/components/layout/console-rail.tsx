@@ -45,14 +45,14 @@ import { useUiStore } from "@/lib/ui-store";
  *
  * El marcador de activo es la pastilla detrás del icono y no una caja del
  * ancho del rail: así el nombre dispone de todo el ancho del enlace. El nombre
- * más largo, «Oportunidades», mide 77 px a 11 px en Windows (medido en
- * /radar a 1440 px); a 76 px de rail quedaban 73 y salía «Oportunidad…». A
- * 84 quedan 81, con margen para el ~1,5 % que ensancha el texto el Chromium
- * de Linux de la CI. El `truncate` se queda como red, no como plan.
+ * más largo, «Oportunidades», mide unos 84 px a 12 px en Windows (77 a 11 px,
+ * medido en /radar); a 84 px de rail salía «Oportunidad…». A 92 quedan 89, con
+ * margen para el ~1,5 % que ensancha el texto el Chromium de Linux de la CI.
+ * El `truncate` se queda como red, no como plan.
  */
 
 /** Exportado para las cuentas de ancho que dependen de él (`radar-grid.test.ts`). */
-export const RAIL_WIDTH = 84;
+export const RAIL_WIDTH = 92;
 
 /** Activo también cuando estás en una ruta heredada que este espacio absorbió. */
 export function useActiveSpaceKey(): string | undefined {
@@ -129,10 +129,10 @@ export function ConsoleRail() {
     <>
       <nav
         aria-label="Espacios"
-        // `w-[84px]` y no `style`: el rail se pinta en el HTML del servidor y una
+        // `w-[92px]` y no `style`: el rail se pinta en el HTML del servidor y una
         // CSP sin `'unsafe-inline'` bloquea ese atributo (C2.8). El test lo ata
         // a `RAIL_WIDTH`.
-        className="bg-rail sticky top-0 hidden h-dvh w-[84px] shrink-0 flex-col items-center gap-1 py-3 [--ring:var(--sol)] md:flex"
+        className="bg-rail sticky top-0 hidden h-dvh w-[92px] shrink-0 flex-col items-center gap-1 py-3 [--ring:var(--sol)] md:flex"
       >
         <Link
           href={withFilters("/resumen")}

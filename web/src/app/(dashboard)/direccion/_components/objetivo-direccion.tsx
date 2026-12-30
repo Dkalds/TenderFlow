@@ -48,7 +48,16 @@ function Frase({ objetivo }: { objetivo: Objetivo }) {
   );
 }
 
-export function ObjetivoDireccion({ objetivo, organizationId }: { objetivo: Objetivo; organizationId: number }) {
+export function ObjetivoDireccion({
+  objetivo,
+  organizationId,
+  sinOportunidades = false,
+}: {
+  objetivo: Objetivo;
+  organizationId: number;
+  /** Sin ninguna oportunidad no hay cifra que enseñar, y el primer paso es otro. */
+  sinOportunidades?: boolean;
+}) {
   const [editando, setEditando] = React.useState(false);
   const boton = React.useRef<HTMLButtonElement>(null);
   const meta = objetivo.objetivo_eur;
@@ -56,32 +65,43 @@ export function ObjetivoDireccion({ objetivo, organizationId }: { objetivo: Obje
   const previsto = meta ? Math.min(100 - ganado, (objetivo.previsto_eur / meta) * 100) : 0;
   return (
     <Panel>
-      <PanelTitle as="h2" title={`Objetivo de ${objetivo.anio}`} hint="Año natural, no depende del periodo" />
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p className="tf-tnum text-tf-body">
-          <span className="font-display text-tf-display font-semibold">{formatCurrency(objetivo.ganado_eur)}</span>
-          <span className="text-muted-foreground">
-            {meta != null ? ` ganados de ${formatCurrency(meta)}` : " ganados este año"}
-          </span>
-        </p>
-        {meta != null && objetivo.pct != null ? (
-          <p className="font-display tf-tnum text-tf-title font-semibold">{Math.round(objetivo.pct * 100)} %</p>
-        ) : null}
-      </div>
-      {meta != null ? (
-        <BarraTramos
-          className="mt-3 h-3"
-          tramos={[
-            { clave: "ganado", pct: ganado, color: "hsl(var(--success))" },
-            { clave: "previsto", pct: previsto, color: "hsl(var(--primary) / 0.35)" },
-          ]}
-        />
-      ) : null}
-      <Frase objetivo={objetivo} />
+      <PanelTitle
+        as="h2"
+        title={`Objetivo de ${objetivo.anio}`}
+        // Sin oportunidades no hay selector de periodo del que distinguirse.
+        hint={sinOportunidades ? undefined : "Año natural, no depende del periodo"}
+      />
+      {sinOportunidades && meta == null ? (
+        <p className="text-tf-body">Fija cuánto quieres ganar este año y aquí verás cuánto llevas y cuánto falta.</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <p className="tf-tnum text-tf-body">
+              <span className="font-display text-tf-display font-semibold">{formatCurrency(objetivo.ganado_eur)}</span>
+              <span className="text-muted-foreground">
+                {meta != null ? ` ganados de ${formatCurrency(meta)}` : " ganados este año"}
+              </span>
+            </p>
+            {meta != null && objetivo.pct != null ? (
+              <p className="font-display tf-tnum text-tf-title font-semibold">{Math.round(objetivo.pct * 100)} %</p>
+            ) : null}
+          </div>
+          {meta != null ? (
+            <BarraTramos
+              className="mt-3 h-3"
+              tramos={[
+                { clave: "ganado", pct: ganado, color: "hsl(var(--success))" },
+                { clave: "previsto", pct: previsto, color: "hsl(var(--primary) / 0.35)" },
+              ]}
+            />
+          ) : null}
+          <Frase objetivo={objetivo} />
+        </>
+      )}
       <Button
         ref={boton}
         // Sin objetivo, fijarlo es lo que toca hacer aquí; con él, se cambia muy poco.
-        variant={meta == null ? "default" : "outline"}
+        variant={meta == null && !sinOportunidades ? "default" : "outline"}
         size="sm"
         className="mt-4"
         aria-expanded={editando}

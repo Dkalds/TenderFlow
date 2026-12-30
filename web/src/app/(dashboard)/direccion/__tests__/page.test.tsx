@@ -273,6 +273,83 @@ describe("Dirección › Resultado", () => {
     expect(screen.getByText("Y 2 con menos de 5 cierres (3 cierres en total)")).toBeTruthy();
   });
 
+  describe("sin ninguna oportunidad", () => {
+    /** Lo que manda la API para una organización recién creada. */
+    function cuadroVacio(extra: Record<string, unknown> = {}) {
+      return cuadro({
+        cierres: 0,
+        cierres_historico: 0,
+        pipeline_sin_importe: 0,
+        pipeline_plazo_vencido: 0,
+        tarjetas: [
+          tarjeta({
+            clave: "valor_ponderado",
+            etiqueta: "Valor ponderado del pipeline",
+            valor: null,
+            unidad: "eur",
+            depende_del_periodo: false,
+            nota: "Sin base: no hay oportunidades abiertas.",
+          }),
+        ],
+        probabilidades_etapa: [
+          { etapa: "identified", usada: 10, observada: null, n: 0, ganadas: 0, n_minimo: 10 },
+          { etapa: "submitted", usada: 60, observada: null, n: 0, ganadas: 0, n_minimo: 10 },
+        ],
+        objetivo: {
+          anio: 2026,
+          objetivo_eur: null,
+          ganado_eur: 0,
+          ganadas_sin_importe: 0,
+          previsto_eur: 0,
+          falta_eur: null,
+          pct: null,
+        },
+        ...extra,
+      });
+    }
+
+    it("es un solo vacío con el primer paso, y deja lo que ya se puede usar", async () => {
+      apiGet.mockResolvedValue(
+        cuadroVacio({
+          historial_publico: { nifs: 0, desde: "2023-10-09", contratos: 0, importe_eur: 0, muestra: [] },
+          recomendaciones: ["Revisa los pesos en Mi perfil."],
+        }),
+      );
+      renderPage();
+
+      expect(await screen.findByText("Todavía no hay resultados que medir")).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Ir al Radar" }).getAttribute("href")).toBe("/radar");
+      expect(screen.queryByText("Sin base")).toBeNull();
+      expect(screen.queryByText("Dirección empieza a publicar con 5 cierres")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Histórico" })).toBeNull();
+
+      expect(screen.getByRole("link", { name: "Declarar el NIF en Equipo" })).toBeTruthy();
+      expect(screen.getByText("Revisa los pesos en Mi perfil.")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Fijar el objetivo del año" }));
+      expect(await screen.findByLabelText("Importe adjudicado que quieres ganar al año (€)")).toBeTruthy();
+    });
+
+    it.each([
+      ["una abierta sin importe", { pipeline_sin_importe: 1 }],
+      ["una abierta con el plazo pasado", { pipeline_plazo_vencido: 1 }],
+      [
+        "una retirada fuera del periodo",
+        {
+          probabilidades_etapa: [
+            { etapa: "identified", usada: 10, observada: null, n: 1, ganadas: 0, n_minimo: 10 },
+            { etapa: "submitted", usada: 60, observada: null, n: 0, ganadas: 0, n_minimo: 10 },
+          ],
+        },
+      ],
+    ])("con %s ya no es ese vacío", async (_caso, extra) => {
+      apiGet.mockResolvedValue(cuadroVacio(extra));
+      renderPage();
+
+      expect(await screen.findByText("Dirección empieza a publicar con 5 cierres")).toBeTruthy();
+      expect(screen.queryByText("Todavía no hay resultados que medir")).toBeNull();
+    });
+  });
+
   it("sin base en el histórico da un solo aviso con lo que falta registrar", async () => {
     apiGet.mockResolvedValue(
       cuadro({

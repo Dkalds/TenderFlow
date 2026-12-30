@@ -18,7 +18,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 const estado = vi.hoisted(() => ({
-  cuentas: [] as unknown[],
+  /** `undefined` mientras carga. */
+  cuentas: [] as unknown[] | undefined,
+  cuentasError: false,
   resumen: undefined as unknown,
   resumenError: false,
   puedeEscribir: true,
@@ -52,7 +54,12 @@ vi.mock("@/components/etiquetas/etiquetas-objeto", () => ({
   ),
 }));
 vi.mock("@/hooks/use-cuentas", () => ({
-  useCuentas: () => ({ data: estado.cuentas, isLoading: false, isError: false, refetch: vi.fn() }),
+  useCuentas: () => ({
+    data: estado.cuentas,
+    isPending: estado.cuentas === undefined,
+    isError: estado.cuentasError,
+    refetch: vi.fn(),
+  }),
   useCuentasResumen: () => ({
     data: estado.resumenError ? undefined : estado.resumen,
     isLoading: false,
@@ -119,6 +126,7 @@ const RESUMEN = {
 
 beforeEach(() => {
   estado.cuentas = [MADRID, GETAFE];
+  estado.cuentasError = false;
   estado.resumen = RESUMEN;
   estado.resumenError = false;
   estado.puedeEscribir = true;
@@ -193,8 +201,37 @@ describe("CuentasPage", () => {
     render(<CuentasPage />);
 
     expect(screen.getByText("Tu equipo todavía no sigue ninguna cuenta")).toBeInTheDocument();
-    // La del estado vacío y la de la cabecera.
-    expect(screen.getAllByRole("button", { name: /Nueva cuenta/ }).length).toBeGreaterThan(0);
+    // Uno solo: el del vacío, sin repetirlo en la cabecera.
+    fireEvent.click(screen.getByRole("button", { name: "Nueva cuenta" }));
+    expect(screen.getByRole("dialog", { name: "Nueva cuenta" })).toBeInTheDocument();
+  });
+
+  it("cargando, con un fallo o con cuentas, «Nueva cuenta» está una vez, en la cabecera", () => {
+    estado.cuentas = undefined;
+    const { rerender } = render(<CuentasPage />);
+    expect(screen.queryByText("Tu equipo todavía no sigue ninguna cuenta")).toBeNull();
+    expect(screen.getByRole("button", { name: "Nueva cuenta" })).toBeInTheDocument();
+
+    estado.cuentas = [];
+    estado.cuentasError = true;
+    rerender(<CuentasPage />);
+    expect(screen.getByText("No se pudieron cargar las cuentas")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nueva cuenta" })).toBeInTheDocument();
+
+    estado.cuentas = [MADRID];
+    estado.cuentasError = false;
+    rerender(<CuentasPage />);
+    expect(screen.getByRole("button", { name: "Nueva cuenta" })).toBeInTheDocument();
+  });
+
+  it("al crear la primera cuenta, el foco pasa del botón del vacío al de la cabecera", () => {
+    estado.cuentas = [];
+    const { rerender } = render(<CuentasPage />);
+    screen.getByRole("button", { name: "Nueva cuenta" }).focus();
+
+    estado.cuentas = [MADRID];
+    rerender(<CuentasPage />);
+    expect(screen.getByRole("button", { name: "Nueva cuenta" })).toHaveFocus();
   });
 
   it("dejar de seguir avisa con deshacer, que rehace la cuenta con sus órganos", async () => {

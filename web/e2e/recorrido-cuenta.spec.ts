@@ -89,9 +89,8 @@ test("un órgano del seed se convierte en cuenta, se abre su ficha y vuelve a qu
 });
 
 async function abrirAlta(page: Page): Promise<Locator> {
-  // `.first()`: con la lista vacía hay dos «Nueva cuenta», el de la cabecera
-  // y el del estado vacío, y abren el mismo diálogo.
-  await page.getByRole("button", { name: "Nueva cuenta" }).first().click();
+  // Uno solo: con la lista vacía, el del estado vacío; si no, el de la cabecera.
+  await page.getByRole("button", { name: "Nueva cuenta" }).click();
   const dialogo = page.getByRole("dialog", { name: "Nueva cuenta" });
   await expect(dialogo).toBeVisible();
   return dialogo;

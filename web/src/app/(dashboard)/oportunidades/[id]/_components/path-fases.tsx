@@ -49,7 +49,8 @@ export function PathFases({ pursuit, className }: { pursuit: Pursuit; className?
                 "text-tf-meta md:text-tf-body flex h-9 min-w-[9.75rem] flex-1 items-center pr-2.5 lg:min-w-0",
                 indice === 0 ? "pl-4" : "pl-5",
                 actual
-                  ? "bg-primary text-primary-foreground font-semibold"
+                  ? // Lo que mida su nombre: si falta sitio, se recortan las otras.
+                    "bg-primary text-primary-foreground font-semibold lg:flex-none"
                   : hecha
                     ? "bg-primary-soft text-primary font-medium"
                     : "bg-muted text-muted-foreground font-medium",

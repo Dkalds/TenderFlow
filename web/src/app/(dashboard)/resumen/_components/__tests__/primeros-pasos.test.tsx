@@ -82,7 +82,8 @@ vi.mock("@/lib/analytics", () => ({
   registrarEvento: vi.fn(),
 }));
 
-import { PrimerosPasos } from "@/app/(dashboard)/resumen/_components/primeros-pasos";
+import { PrimerosPasos, usePasoPideElPerfil } from "@/app/(dashboard)/resumen/_components/primeros-pasos";
+import { ambitoIntroVista, marcarAmbitoIntroVista } from "@/components/onboarding/ambito-intro";
 import { estaDescartado } from "@/components/onboarding/descarte";
 import { registrarEvento } from "@/lib/analytics";
 import { apiMutate } from "@/lib/api-client";
@@ -105,7 +106,7 @@ const CAPACIDAD = "Completa la capacidad de tu organización";
 const ALERTA = "Revisa tu alerta";
 const OPORTUNIDAD = "Abre tu primera oportunidad";
 
-function renderBanda(props: { onDescartar?: () => void; posicion?: "arriba" | "abajo" } = {}) {
+function renderBanda(props: React.ComponentProps<typeof PrimerosPasos> = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -426,6 +427,63 @@ describe("PrimerosPasos · posición", () => {
 
     renderBanda({ posicion: "arriba" });
     await noApareceLaBanda();
+  });
+
+  it("arriba explica el ámbito en vez de la franja del marco, y «Ocultar» cierra las dos cosas", async () => {
+    const { container } = renderBanda({ posicion: "arriba" });
+    await esperarResuelto(0);
+    // La franja se retira por CSS mirando este `data-slot` (`ambito-intro.tsx`).
+    expect(container.querySelector('[data-slot="ambito-en-pasos"]')).toHaveTextContent(
+      /El ámbito filtra todas las pantallas/,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Ocultar los primeros pasos" }));
+    expect(ambitoIntroVista()).toBe(true);
+  });
+
+  it("a quien ya cerró la explicación del ámbito no se la repite", async () => {
+    marcarAmbitoIntroVista();
+    const { container } = renderBanda({ posicion: "arriba" });
+    await esperarResuelto(0);
+    expect(container.querySelector('[data-slot="ambito-en-pasos"]')).toBeNull();
+  });
+
+  it("al pie no explica el ámbito ni lo da por visto: sigue la franja", async () => {
+    backend.reglas = REGLA_ACTIVA;
+    const { container } = renderBanda({ posicion: "abajo" });
+    await esperarResuelto(1);
+    expect(container.querySelector('[data-slot="ambito-en-pasos"]')).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ocultar los primeros pasos" }));
+    expect(ambitoIntroVista()).toBe(false);
+  });
+
+  it("sin saber a qué se dedica la empresa, lo pide el paso de la capacidad", async () => {
+    renderBanda({ posicion: "arriba", sinPerfil: true });
+    await esperarResuelto(0);
+    expect(filaDe(CAPACIDAD)).toHaveTextContent(/la puntuación no mide si el trabajo encaja/);
+    expect(filaDe(CAPACIDAD)).toHaveTextContent(/el checklist de cada pliego contesta «desconocido»/);
+    expect(filaDe(ALERTA)).not.toHaveTextContent(/la puntuación/);
+  });
+
+  it.each([
+    ["arriba y gestionando la organización", "owner", { items: [] }, true],
+    ["sin permiso para declararlo en la organización", "member", { items: [] }, false],
+    ["con la banda al pie", "owner", REGLA_ACTIVA, false],
+  ])("¿sustituye el paso al aviso de «Para ti»?: %s", async (_caso, role, reglas, esperado) => {
+    backend.organizations = [{ id: 1, name: "Acme", role }];
+    backend.reglas = reglas;
+    function Sonda() {
+      return <output>{String(usePasoPideElPerfil())}</output>;
+    }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PrimerosPasos />
+        <Sonda />
+      </QueryClientProvider>,
+    );
+    await esperarResuelto(reglas === REGLA_ACTIVA ? 1 : 0);
+    expect(screen.getByText(String(esperado), { selector: "output" })).toBeInTheDocument();
   });
 
   it("con un paso sin comprobar no sube", async () => {

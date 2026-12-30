@@ -67,9 +67,11 @@ export function ReglasLista({
       ) : hayError ? (
         <PanelError title="No se pudieron cargar tus reglas" error={error} onRetry={onRetry} />
       ) : ruleCount === 0 ? (
+        // Una línea: la pantalla no está vacía, encima va abierto el formulario.
         <PanelEmpty
-          title="No tienes reglas de seguimiento configuradas"
-          hint="Crea una regla y recibirás un aviso, con la frecuencia que elijas, cuando entren licitaciones que la cumplan. Empieza con «Nueva regla», arriba."
+          size="linea"
+          title="No tienes reglas de seguimiento configuradas."
+          hint="Crea una y recibirás un aviso cuando entren licitaciones que la cumplan."
         />
       ) : (
         <>

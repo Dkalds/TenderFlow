@@ -53,7 +53,7 @@ const MONTH_LABELS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "S
 
 /** Por debajo de 1024 los rótulos pisan burbujas y medianas: el plano se lee por los ejes y las medianas. */
 const ETIQUETA_CUADRANTE = {
-  fontSize: 11,
+  fontSize: 12,
   offset: 10,
   className: "fill-muted-foreground max-lg:hidden",
 } as const;

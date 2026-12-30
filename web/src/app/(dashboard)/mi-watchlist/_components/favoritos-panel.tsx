@@ -32,6 +32,15 @@ import { enfocarVecina, FilaLicitacion } from "./fila-licitacion";
 import { ListaCargando } from "./lista-cargando";
 import { NotaFavorito } from "./nota-favorito";
 
+/** Lo que lleva cada fila, para el vacío: con los nombres de las columnas del CSV. */
+const DE_CADA_FAVORITO = [
+  { titulo: "Fecha límite", descripcion: "Y los días que quedan." },
+  { titulo: "Título", descripcion: "Con enlace a su ficha y tus etiquetas." },
+  { titulo: "Importe", descripcion: "Si está publicado." },
+  { titulo: "Estado", descripcion: "En qué punto está el expediente." },
+  { titulo: "Nota", descripcion: "La que escribas tú." },
+];
+
 export function FavoritosPanel() {
   const { data: items, isLoading, error, refetch } = useWatchlistItems();
   const lista = React.useRef<HTMLUListElement>(null);
@@ -70,12 +79,13 @@ export function FavoritosPanel() {
         <PanelEmpty
           size="pagina"
           title="No tienes licitaciones marcadas como favoritas"
-          hint="Pulsa la estrella de una fila en Licitaciones, o la tecla S sobre la fila activa, y aparecerá aquí con su plazo, tus etiquetas y tu nota."
+          hint="Pulsa la estrella de una fila en Licitaciones, o la tecla S sobre la fila activa, y aparecerá aquí."
           action={
-            <Button asChild size="sm">
+            <Button asChild>
               <Link href="/detalle">Ir a Licitaciones</Link>
             </Button>
           }
+          muestra={DE_CADA_FAVORITO}
         />
       </div>
     );
