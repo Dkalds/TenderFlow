@@ -23,6 +23,9 @@ if TYPE_CHECKING:
 SIMULACRO: Final = "simulacro_restauracion"
 INFORME: Final = "informe_mensual"
 VIGIA: Final = "vigia_turnos"
+#: Estado de una reparación masiva (``scheduler.reparacion_protegida.Estado``);
+#: el periodo es ``<nombre>:v<versión>``.
+REPARACION: Final = "reparacion"
 
 #: Edad máxima del último simulacro bueno: el mensual más dos semanas de margen.
 SIMULACRO_MAX_DIAS: Final = 45
@@ -80,6 +83,17 @@ def registrar(
             "registrado_at = excluded.registrado_at, ok = excluded.ok, "
             "duracion_s = excluded.duracion_s, datos = excluded.datos",
             (tipo, periodo, datetime.now(UTC), ok, duracion_s, json.dumps(dict(datos or {}))),
+        )
+
+
+def leer(tipo: str, periodo: str) -> Registro | None:
+    """El registro de ese periodo."""
+    with connect_read() as conn:
+        return _a_registro(
+            conn.execute(
+                f"SELECT {_COLUMNAS} FROM registros_mantenimiento WHERE tipo = %s AND periodo = %s",
+                (tipo, periodo),
+            ).fetchone()
         )
 
 

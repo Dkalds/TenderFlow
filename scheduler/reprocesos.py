@@ -85,6 +85,8 @@ class Avance:
     cursor: str
     terminado: bool
     contadores: dict[str, int] = field(default_factory=dict)
+    #: Por esta noche ya está, aunque sobre tiempo: sigue la siguiente.
+    pausa: bool = False
 
 
 @dataclass(frozen=True)
@@ -516,6 +518,8 @@ def correr(
                     en_curso=reproceso.version,
                     cursor=cursor,
                 )
+                if avance.pausa:
+                    break
         except Exception as exc:
             ok = False
             log.exception("reproceso_fallido", reproceso=reproceso.nombre, cursor=cursor)
@@ -530,7 +534,7 @@ def correr(
             )
             continue
         log.info(
-            "reproceso_completado",
+            "reproceso_completado" if avance.terminado else "reproceso_en_pausa",
             reproceso=reproceso.nombre,
             version=reproceso.version,
             totales=totales,
