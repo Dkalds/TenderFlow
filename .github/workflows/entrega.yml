@@ -22,7 +22,7 @@ name: Entrega continua (migrar y desplegar)
 # empezar: un run en curso hay que cancelarlo aparte (`gh run cancel`).
 #
 # Una entrega que ya migró despliega aunque `master` haya avanzado, o aunque después
-# fallasen los permisos del MCP: pararse dejaría la BD por delante de lo que sirve la
+# fallasen los permisos de los roles: pararse dejaría la BD por delante de lo que sirve la
 # API hasta la entrega siguiente. Sin migraciones, que fallen los permisos tampoco para
 # el deploy: con la API caída puede ser justo el arreglo.
 #

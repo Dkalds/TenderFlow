@@ -157,13 +157,13 @@ _Sin ítems abiertos._
 - **Historial:** `git show 3691ae7:docs/IMPROVEMENT_BACKLOG.md` (ítem del mismo título).
 
 ### [P1] Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes
-- **Estado actual (2026-11-08):** `propietario` — Código cerrado. El propietario rota la contraseña del rol dueño y crea `DATABASE_ADMIN_URL`, ejecuta `setup_pg_roles.sql` y pasa la API a `tenderflow_app`, comprueba `v52_rls_lockdown` y revoca Turso (token y secrets).
+- **Estado actual (2026-12-30):** `propietario` — `migrate.yml` crea y mantiene `tenderflow_app`, sin permiso de entrada. El propietario sigue los 12 pasos de la Parte 1 del runbook: lo activa con contraseña, crea `DATABASE_ADMIN_URL`, pasa `DATABASE_URL` de GitHub y Render a ese rol y rota la contraseña del rol dueño; además comprueba `v52_rls_lockdown` y revoca Turso (token y secrets).
 - **Área:** docs/runbooks, GitHub Settings, Supabase Dashboard
 - **Problema:** mientras el runtime use el rol dueño, que bypassa la RLS, una credencial filtrada da acceso total a la base. Lo que falta pide credenciales que un agente no tiene (AGENTS.md §6).
 - **Acceptance criteria (todas acciones del usuario — checklist ejecutable en el runbook):**
   - Password del rol dueño rotada; `DATABASE_URL` reconstruida con `sslmode=verify-full`.
   - `DATABASE_ADMIN_URL` (rol dueño, solo para alembic) guardada como secret aparte.
-  - `scripts/setup_pg_roles.sql` ejecutado contra Supabase; `DATABASE_URL` de runtime apuntando al rol `tenderflow_app`; verificado que puede DML pero no DDL.
+  - `DATABASE_URL` de runtime apuntando al rol `tenderflow_app`; verificado que puede DML pero no DDL.
   - Confirmado (`psql`) que `v52_rls_lockdown` está aplicada y `has_table_privilege('anon',…)` es false.
   - Turso ya salió del código y de los workflows (ADR-020): falta revocar su token en el dashboard y borrar los GH Secrets `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN`.
 - **Files de partida:** [docs/runbooks/persistence-tripwires.md](runbooks/persistence-tripwires.md) (Partes 1 y 2: el cutover y sus controles), [docs/SECURITY.md](SECURITY.md) (rotación de la password, `verify-full` y Data API), [scripts/setup_pg_roles.sql](../scripts/setup_pg_roles.sql)
