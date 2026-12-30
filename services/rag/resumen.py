@@ -138,6 +138,7 @@ def pregenerar_resumen(id_externo: str, *, model: str) -> ResultadoPregeneracion
     decidir cortar el lote entero en vez de fallar una licitación.
     """
     from llm.client import stream_llm_response
+    from services.modelos_llm import aptos
     from shared.cache import get_cache
 
     cargado = cargar_contexto_resumen(id_externo)
@@ -159,6 +160,7 @@ def pregenerar_resumen(id_externo: str, *, model: str) -> ResultadoPregeneracion
             keywords=[],
             mode="resumen",
             max_tokens=RESUMEN_MAX_TOKENS,
+            reservas=aptos("etiquetado"),
         )
     ).strip()
     if not texto:

@@ -92,6 +92,14 @@ def test_sin_relevo_devuelve_el_pedido(sondeos) -> None:
     assert modelo_servido(DEFAULT_MODEL) == DEFAULT_MODEL
 
 
+def test_el_relevo_nunca_sale_de_nvidia(sondeos, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Aunque un día haya clave de OpenAI o de Anthropic."""
+    preguntados = sondeos(dict.fromkeys(FALLBACK_MODELS[:2], "unserved"))
+    monkeypatch.setattr("llm.client.provider_key_available", lambda provider: True)
+    assert modelo_servido(DEFAULT_MODEL) == DEFAULT_MODEL
+    assert preguntados == FALLBACK_MODELS[:2]
+
+
 def test_sin_key_no_se_pregunta_nada(sondeos, monkeypatch: pytest.MonkeyPatch) -> None:
     preguntados = sondeos({})
     monkeypatch.setattr("llm.client.provider_key_available", lambda provider: False)

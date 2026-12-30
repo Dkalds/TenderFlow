@@ -43,7 +43,8 @@ class PliegosSettings(BaseSettings):
     # el 2026-09-21; el tercero, nemotron-3-super, en 404 el 2026-10-20 sin
     # salir del catálogo (issue #523). La variable de repo del mismo nombre, si
     # existe, pisa este default en pliegos.yml: al cambiarlo, revisar también
-    # `gh variable list`.
+    # `gh variable list`. Solo cuenta mientras no haya ningún modelo apto para
+    # fichas en `llm_modelos` (ADR-044).
     PLIEGO_FACTS_MODEL: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
     # Tamaños de lote por fase del job scheduler/jobs/documentos_embeddings.py.
     # pliegos.yml propaga REDIS_URL desde el secret del mismo nombre; si el
