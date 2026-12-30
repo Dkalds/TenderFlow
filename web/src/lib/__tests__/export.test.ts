@@ -12,7 +12,6 @@ let descargas: { nombre: string; href: string }[] = [];
 let liberadas: string[] = [];
 
 beforeEach(() => {
-  vi.clearAllMocks();
   descargas = [];
   liberadas = [];
   // jsdom no implementa la Object URL API.
@@ -29,11 +28,7 @@ beforeEach(() => {
  */
 const siguienteTick = () => new Promise((listo) => setTimeout(listo, 0));
 
-afterEach(async () => {
-  await siguienteTick();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+afterEach(siguienteTick);
 
 describe("buildExportUrl", () => {
   it.each([

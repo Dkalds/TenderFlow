@@ -1,5 +1,5 @@
 // F3.3 — socios de UTE sugeridos en la ficha de la oportunidad.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
 
@@ -13,11 +13,6 @@ function pintar(cpv: string | null, respuesta: object = {}, ccaa: string | null 
   apiGet.mockResolvedValue({ socios: [], lideres: [], n_adjudicaciones: 2, sin_resultados: null, ...respuesta });
   render(<SociosUte cpv={cpv} ccaa={ccaa} />, { wrapper: conProveedores() });
 }
-
-afterEach(() => {
-  apiGet.mockReset();
-  registrarEvento.mockReset();
-});
 
 describe("prefijoCpv", () => {
   it.each([

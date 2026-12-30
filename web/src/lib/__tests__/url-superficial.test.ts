@@ -1,12 +1,8 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/mercado?vista=tiempo&ccaa=MD#tabla");
-});
-
-afterEach(() => {
-  vi.restoreAllMocks();
 });
 
 it("queryActual lee la barra de direcciones en cada llamada, no una copia", () => {

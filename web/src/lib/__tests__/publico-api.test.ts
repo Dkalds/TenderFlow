@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ErrorApiPublica,
   MIN_ANUNCIOS_INDICE_ORGANOS,
@@ -24,12 +24,6 @@ beforeEach(() => {
   vi.stubGlobal("fetch", pedidos);
   vi.stubEnv("API_BASE_URL", "http://backend:8080");
   vi.stubEnv("NEXT_PHASE", undefined);
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
 });
 
 describe("origen y política de caché", () => {

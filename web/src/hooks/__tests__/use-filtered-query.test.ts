@@ -6,18 +6,14 @@ import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { urlApi } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { debeReintentar } from "@/lib/query-feedback";
-import { limpiar, montar, pedidas, servir } from "./entorno";
-import { jsonResponse } from "./fetch-call";
+import { montar, pedidas, respuesta, servir } from "./entorno";
 
 const RUTA = "/api/v1/analytics/overview";
 
 let filtros: Record<string, string> = {};
 vi.mock("@/lib/filters", () => ({ useFilterParams: () => filtros }));
 
-afterEach(() => {
-  limpiar();
-  filtros = {};
-});
+afterEach(() => void (filtros = {}));
 
 describe("useFilteredQuery", () => {
   it("sin filtros pide la ruta tal cual, con la cookie de sesión y la señal para cancelar", async () => {
@@ -66,7 +62,7 @@ describe("useFilteredQuery", () => {
   });
 
   it("un 401 lleva a /login con la vuelta a la pantalla", async () => {
-    servir(() => jsonResponse(null, 401));
+    servir(() => respuesta(401, null));
     vi.stubGlobal("location", { href: "", pathname: "/protected", search: "" });
 
     const { result } = montar(() => useFilteredQuery(["auth"], RUTA));
@@ -76,7 +72,7 @@ describe("useFilteredQuery", () => {
   });
 
   it("un error HTTP llega como Error con el detalle de la API", async () => {
-    servir(() => jsonResponse({ detail: "Service unavailable" }, 503));
+    servir(() => respuesta(503, { detail: "Service unavailable" }));
 
     const { result } = montar(() => useFilteredQuery(["err503"], RUTA));
     await waitFor(() => expect(result.current.isError).toBe(true));

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ResultadoCombinado } from "../_hooks/watchlist-matches";
@@ -55,9 +55,7 @@ const titulos = () => screen.getAllByRole("link").map((enlace) => enlace.textCon
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-02-01T10:00:00Z") });
-  vi.clearAllMocks();
 });
-afterEach(() => void vi.useRealTimers());
 
 describe("ResultadosCombinados", () => {
   it("con todas las reglas caídas enseña el error, no el vacío", () => {

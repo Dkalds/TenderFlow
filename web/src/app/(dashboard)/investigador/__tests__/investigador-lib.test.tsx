@@ -2,7 +2,18 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { TextoResaltado } from "../_lib/highlight";
-import { DEFAULT_CONFIG, EJEMPLOS, loadConfig, loadHistory, saveConfig } from "../_lib/config-storage";
+import {
+  DEFAULT_CONFIG,
+  EJEMPLOS,
+  historialSubido,
+  historyKey,
+  historySubidoKey,
+  loadConfig,
+  loadHistory,
+  marcarHistorialSubido,
+  saveConfig,
+  saveHistory,
+} from "../_lib/config-storage";
 import { exportCSV } from "../_lib/export-csv";
 import { agrupar, encabezado } from "../_lib/grupos";
 import { alertaDeBusqueda, avisoDeAmbito, chipsDeInterpretacion, textoBuscado } from "../_lib/interpretacion";
@@ -72,6 +83,42 @@ describe("lo guardado en este navegador", () => {
     expect(loadHistory(1)).toEqual(["sap", "oracle"]);
     window.localStorage.setItem("lsap:v1:search_history:1", JSON.stringify({ sap: 1 }));
     expect(loadHistory(1)).toEqual([]);
+  });
+
+  it("aísla el historial y la marca de migración entre usuarios distintos", () => {
+    expect([historyKey(1), historySubidoKey(1)]).toEqual(["search_history:1", "search_history_subido:1"]);
+
+    saveHistory(["sap madrid", "baja temeraria"], 1);
+    marcarHistorialSubido(1);
+    saveHistory(["oracle andalucía"], 2);
+
+    expect(loadHistory(1)).toEqual(["sap madrid", "baja temeraria"]);
+    expect(historialSubido(1)).toBe(true);
+    expect(loadHistory(2)).toEqual(["oracle andalucía"]);
+    expect(historialSubido(2)).toBe(false);
+
+    // Por correo la identidad se normaliza (espacios y mayúsculas).
+    saveHistory(["s/4hana"], " Ana@Example.com ");
+    expect(loadHistory("ana@example.com")).toEqual(["s/4hana"]);
+    expect(loadHistory("bruno@example.com")).toEqual([]);
+  });
+
+  it("sin identidad no lee historial compartido ni escribe claves sin ámbito", () => {
+    const compartida = JSON.stringify(["consulta compartida"]);
+    window.localStorage.setItem("lsap:v1:search_history", compartida);
+    window.localStorage.setItem("lsap:v1:search_history_subido", "true");
+
+    for (const sinIdentidad of [undefined, null, "", "   ", Number.NaN]) {
+      expect(historyKey(sinIdentidad)).toBeNull();
+      expect(historySubidoKey(sinIdentidad)).toBeNull();
+      expect(loadHistory(sinIdentidad)).toEqual([]);
+      expect(historialSubido(sinIdentidad)).toBe(false);
+      saveHistory(["intento sin identidad"], sinIdentidad);
+      marcarHistorialSubido(sinIdentidad);
+    }
+
+    expect(window.localStorage).toHaveLength(2);
+    expect(window.localStorage.getItem("lsap:v1:search_history")).toBe(compartida);
   });
 });
 

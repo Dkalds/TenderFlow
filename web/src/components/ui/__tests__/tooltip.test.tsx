@@ -4,8 +4,8 @@
  * grupo, el foco al pasar de un disparador al siguiente y los listeners que
  * quedaban colgados tras desmontar.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -30,12 +30,6 @@ const salir = (nombre: string) => fireEvent.pointerLeave(boton(nombre), { client
 const esperar = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => {
-  // Antes de restaurar: desmontar usa los espías y los temporizadores falsos.
-  cleanup();
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
 
 describe("Tooltip", () => {
   it("el primero espera el retardo y el vecino abre al instante (retardo compartido)", () => {

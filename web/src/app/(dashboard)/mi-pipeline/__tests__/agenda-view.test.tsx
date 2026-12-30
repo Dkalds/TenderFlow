@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import type { PipelineAgenda } from "@/hooks/use-pursuits";
 
 /**
@@ -30,6 +30,7 @@ const {
   toast,
   dismissMutate,
   createPursuit,
+  updatePursuit,
   moverMutate,
   moverAsync,
   crearTarea,
@@ -43,6 +44,7 @@ const {
   toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
   dismissMutate: vi.fn((_vars?: unknown, opts?: { onSuccess?: () => void }) => opts?.onSuccess?.()),
   createPursuit: vi.fn().mockResolvedValue({ id: 42, organization_id: 3 }),
+  updatePursuit: { mutate: vi.fn<(cambio: unknown, opts: { onSuccess: () => void }) => void>(), isPending: false },
   moverMutate: vi.fn(),
   // Retirar va con `mutateAsync`: son varias seguidas y hay que saber cuáles
   // salieron. Decidir es una sola y va con `mutate`.
@@ -76,7 +78,7 @@ vi.mock("@/hooks/use-pursuits", () => ({
     return agendaState;
   },
   useCreatePursuit: () => ({ mutateAsync: createPursuit, isPending: false }),
-  useUpdatePursuit: () => ({ mutate: vi.fn(), isPending: false }),
+  useUpdatePursuit: () => updatePursuit,
   useMoverPursuit: () => ({ mutate: moverMutate, mutateAsync: moverAsync, isPending: false }),
 }));
 vi.mock("@/hooks/use-pursuit-tasks", () => ({
@@ -340,8 +342,8 @@ const escribir = (campo: string, value: string, zona: Zona = screen) =>
   fireEvent.change(zona.getByLabelText(campo), { target: { value } });
 
 beforeEach(() => {
-  vi.clearAllMocks();
   moverAsync.mockReset().mockResolvedValue({});
+  updatePursuit.isPending = false;
   agendaState.isPending = false;
   tasksState.data = [];
   filtersState.tecnologias = [];
@@ -1125,5 +1127,63 @@ describe("AgendaView — la próxima acción a medias", () => {
     rerender(<AgendaView />);
     fireEvent.click(filaDe("Lo cambió otra persona"));
     expect(campo()).toHaveValue("Lo cambió otra persona");
+  });
+
+  describe("mientras se guarda", () => {
+    const responderGuardado = () => act(() => updatePursuit.mutate.mock.lastCall![1].onSuccess());
+
+    /** Escribe `texto` y pulsa «Guardar». `llega` pinta la acción y la versión que manda después la API. */
+    function guardar(pursuitId: number, texto: string) {
+      const { rerender } = pintar({ items: [manual(pursuitId, "Enviar borrador", 1)] });
+      redactar(texto);
+      pulsar("Guardar", inspector());
+      return (accion: string, version: number) => {
+        agendaState.data = payload({ items: [manual(pursuitId, accion, version)] });
+        rerender(<AgendaView />);
+      };
+    }
+
+    it("no pierde el texto nuevo editado con el guardado pendiente", () => {
+      const llega = guardar(901, "Llamar al cliente");
+      expect(updatePursuit.mutate).toHaveBeenCalledWith(
+        { next_action: "Llamar al cliente", next_action_due: "2026-08-15", expected_version: 1 },
+        expect.objectContaining({ onSuccess: expect.any(Function) }),
+      );
+
+      updatePursuit.isPending = true;
+      llega("Enviar borrador", 1);
+      expect(inspector().getByRole("button", { name: "Guardando…" })).toBeDisabled();
+      redactar("Llamar al cliente y confirmar pliego");
+
+      updatePursuit.isPending = false;
+      responderGuardado();
+      expect(toast.success).toHaveBeenCalledWith("Próxima acción guardada");
+      expect(campo()).toHaveValue("Llamar al cliente y confirmar pliego");
+
+      llega("Llamar al cliente", 2);
+      expect(campo()).toHaveValue("Llamar al cliente y confirmar pliego");
+      expect(inspector().getByText("Borrador sin guardar, recuperado")).toBeInTheDocument();
+      expect(inspector().getByRole("button", { name: "Guardar" })).toBeEnabled();
+    });
+
+    it("conserva también el borrador si se vuelve al valor original", () => {
+      const llega = guardar(902, "Cambio temporal");
+      redactar("Enviar borrador");
+      responderGuardado();
+      llega("Cambio temporal", 2);
+
+      expect(campo()).toHaveValue("Enviar borrador");
+      expect(inspector().getByText("Borrador sin guardar, recuperado")).toBeInTheDocument();
+    });
+
+    it("limpia el borrador si no se editó nada más", () => {
+      const llega = guardar(903, "Acción guardada");
+      responderGuardado();
+      llega("Acción guardada", 2);
+
+      expect(campo()).toHaveValue("Acción guardada");
+      expect(inspector().queryByText("Borrador sin guardar, recuperado")).not.toBeInTheDocument();
+      expect(inspector().getByRole("button", { name: "Guardar" })).toBeDisabled();
+    });
   });
 });

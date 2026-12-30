@@ -1,8 +1,8 @@
 /** Equipo › Organización: salir, traspasar y borrar (CU-26). Cada rol ve solo lo que puede hacer. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import { conProveedores } from "@/test/proveedores";
+import { escrituras, respuesta, servir } from "@/test/respuesta-api";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/auth", () => ({
@@ -26,18 +26,14 @@ const MIEMBROS = [
   { user_id: 3, role: "member", status: "revoked", display_name: "Rita", email: "rita@example.com" },
 ];
 
-let respuestas: Record<string, [cuerpo: unknown, estado?: number]>;
-const fetchMock = vi.fn(async (...call: unknown[]) => {
-  const [cuerpo, estado] = respuestas[`${callMethod(call)} ${callUrl(call)}`] ?? [{}, 404];
-  return jsonResponse(cuerpo, estado);
-});
+let respuestas: Record<string, unknown>;
+let fetchMock: ReturnType<typeof servir>;
 
 /** El cuerpo del `POST` a esa ruta, cuando llega a salir. */
 async function enviado(ruta: string): Promise<unknown> {
-  const buscar = () => fetchMock.mock.calls.find((c) => callMethod(c) === "POST" && callUrl(c) === `${API}${ruta}`);
+  const buscar = () => escrituras(fetchMock).find(([metodo, url]) => metodo === "POST" && url === `${API}${ruta}`);
   await waitFor(() => expect(buscar()).toBeDefined());
-  const cuerpo = (buscar()![1] as RequestInit).body;
-  return cuerpo ? JSON.parse(String(cuerpo)) : undefined;
+  return buscar()![2];
 }
 
 const activa = () => useOrganizationStore.getState().activeOrganizationId;
@@ -53,18 +49,13 @@ async function abrirDialogo(boton: string | RegExp) {
 beforeEach(() => {
   useOrganizationStore.setState({ activeOrganizationId: 7 });
   respuestas = {
-    [`GET ${API}/members`]: [MIEMBROS],
-    [`GET ${API}/deletion-preview`]: [{ oportunidades: 14, comentarios: 37, miembros: 2, adjuntos: -1, documentos: 1 }],
-    [`POST ${API}/leave`]: [{ status: "ok" }],
-    [`POST ${API}/transfer-ownership`]: [{ status: "ok" }],
-    [`POST ${API}/delete`]: [{ oportunidades: 14, comentarios: 37, miembros: 2, adjuntos: 0 }],
+    [`GET ${API}/members`]: MIEMBROS,
+    [`GET ${API}/deletion-preview`]: { oportunidades: 14, comentarios: 37, miembros: 2, adjuntos: -1, documentos: 1 },
+    [`POST ${API}/leave`]: { status: "ok" },
+    [`POST ${API}/transfer-ownership`]: { status: "ok" },
+    [`POST ${API}/delete`]: { oportunidades: 14, comentarios: 37, miembros: 2, adjuntos: 0 },
   };
-  vi.stubGlobal("fetch", fetchMock);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
+  fetchMock = servir((url, metodo) => respuestas[`${metodo} ${url}`] ?? respuesta(404, {}));
 });
 
 describe("Ciclo de la organización: lo que ve cada rol", () => {
@@ -97,7 +88,8 @@ describe("Salir", () => {
   });
 
   it("si la API se niega, enseña su motivo en el diálogo", async () => {
-    respuestas[`POST ${API}/leave`] = [{ detail: "Eres el propietario: traspasa la propiedad antes de salir." }, 409];
+    const detail = "Eres el propietario: traspasa la propiedad antes de salir.";
+    respuestas[`POST ${API}/leave`] = respuesta(409, { detail });
     renderCiclo({ role: "admin" });
     const dialogo = await abrirDialogo(/Salir de Acme Consultores/);
     fireEvent.click(dialogo.getByRole("button", { name: "Salir" }));
@@ -146,7 +138,7 @@ describe("Borrar", () => {
 
   it("con la sesión antigua ofrece volver a entrar", async () => {
     const type = "https://licitaciones-sap/errors/reauthentication-required";
-    respuestas[`POST ${API}/delete`] = [{ type, detail: "Reauthenticate" }, 403];
+    respuestas[`POST ${API}/delete`] = respuesta(403, { type, detail: "Reauthenticate" });
     renderCiclo();
     const dialogo = await abrirDialogo("Borrar la organización…");
     fireEvent.change(dialogo.getByLabelText(/para confirmar/), { target: { value: "Acme Consultores" } });

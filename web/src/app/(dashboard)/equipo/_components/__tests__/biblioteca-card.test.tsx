@@ -1,10 +1,10 @@
 /** CU-45 — la biblioteca de documentos en Equipo, con la API doblada en `fetch` y los hooks de verdad. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import documentosApi from "@/test/fixtures/organization-documentos.json";
 import politicaApi from "@/test/fixtures/pursuit-adjuntos-politica.json";
 import { conProveedores } from "@/test/proveedores";
+import { callMethod, respuesta, servir } from "@/test/respuesta-api";
 import { BibliotecaCard } from "../biblioteca-card";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -24,30 +24,25 @@ function montar({
   documentos = documentosApi,
   estado = 200,
 }: { almacen?: boolean; documentos?: unknown[]; estado?: number } = {}) {
-  const fetchMock = vi.fn(async (...call: unknown[]) => {
-    const peticion = `${callMethod(call)} ${callUrl(call)}`;
-    if (peticion === "GET /api/v1/pursuits/adjuntos/politica")
-      return jsonResponse({ ...politicaApi, almacen_disponible: almacen });
-    if (peticion === "GET /api/v1/organizations/7/capabilities")
-      return jsonResponse({ organization_id: 7, certificaciones: [] });
-    if (peticion === `GET ${BASE}/4/enlace`) return jsonResponse({ path: `${BASE}/4/descargar?t=x`, expira_en: 9 });
+  const fetchMock = servir((url, metodo) => {
+    const peticion = `${metodo} ${url}`;
+    if (peticion === "GET /api/v1/pursuits/adjuntos/politica") return { ...politicaApi, almacen_disponible: almacen };
+    if (peticion === "GET /api/v1/organizations/7/capabilities") return { organization_id: 7, certificaciones: [] };
+    if (peticion === `GET ${BASE}/4/enlace`) return { path: `${BASE}/4/descargar?t=x`, expira_en: 9 };
     if (peticion.startsWith(`GET ${BASE}/4/descargar`)) return new Response("%PDF");
-    if (peticion === `GET ${BASE}`) return jsonResponse(estado === 200 ? documentos : { detail: "fallo" }, estado);
-    if (callMethod(call) === "DELETE") return new Response(null, { status: 204 });
-    if (callMethod(call) === "PATCH") return jsonResponse(documentosApi[0]);
-    if (callMethod(call) === "POST") return jsonResponse(documentosApi[0], 201);
+    if (peticion === `GET ${BASE}`) return respuesta(estado, estado === 200 ? documentos : { detail: "fallo" });
+    if (metodo === "DELETE") return respuesta(204);
+    if (metodo === "PATCH") return documentosApi[0];
+    if (metodo === "POST") return respuesta(201, documentosApi[0]);
     throw new Error(`petición inesperada: ${peticion}`);
   });
-  vi.stubGlobal("fetch", fetchMock);
   render(<BibliotecaCard organizationId={7} />, { wrapper: conProveedores() });
   return (metodo: string) =>
     fetchMock.mock.calls.filter((call) => callMethod(call) === metodo) as unknown as [string, RequestInit][];
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   rol.puedeEscribir = true;
-  vi.clearAllMocks();
 });
 
 describe("BibliotecaCard", () => {

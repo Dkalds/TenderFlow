@@ -2,9 +2,9 @@
  * Colas de revisión del dato y auditoría de verdad (Ops › Datos): las dos colas
  * se deciden solas en el cierre y aquí se corrigen.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { respuesta } from "@/test/respuesta-api";
 import { RevisionDuplicadosCard } from "../_components/calidad-datos/revision-duplicados-card";
 import { RevisionOrganosCard } from "../_components/calidad-datos/revision-organos-card";
 import { VerdadDominioCard } from "../_components/calidad-datos/verdad-dominio-card";
@@ -66,8 +66,6 @@ const organos = (cambios: object = {}) =>
   );
 const boton = (name: string | RegExp) => screen.getByRole("button", { name });
 const sinBoton = (name: string) => expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("RevisionDuplicadosCard", () => {
   it("enseña las dos filas del par y lo confirma sólo tras pedir confirmación", async () => {
@@ -133,7 +131,7 @@ describe("RevisionDuplicadosCard", () => {
   it("si la búsqueda no encuentra nada, no dice que la cola está vacía", async () => {
     const fetchMock = duplicados([PAR]);
     await screen.findByText("Soporte SAP (TED)");
-    fetchMock.mockImplementation(async () => jsonResponse({ total: 0, items: [] }));
+    fetchMock.mockImplementation(async () => respuesta(200, { total: 0, items: [] }));
 
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nada" } });
 
@@ -205,7 +203,7 @@ describe("sin nada que enseñar", () => {
     ["Sólo los administradores pueden revisar los duplicados.", RevisionDuplicadosCard],
     ["Sólo los administradores pueden ver la auditoría del dato.", VerdadDominioCard],
   ])("sin permisos de admin dice «%s» en vez de enseñar un error crudo", async (aviso, Tarjeta) => {
-    montarOps(<Tarjeta />, () => jsonResponse({ detail: "Admin required." }, 403));
+    montarOps(<Tarjeta />, () => respuesta(403, { detail: "Admin required." }));
     expect(await screen.findByText(aviso)).toBeInTheDocument();
   });
 });

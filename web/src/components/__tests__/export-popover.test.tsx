@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 vi.mock("@/lib/filters", () => ({ useFilterParams: () => ({ q: "obras", estado: "" }) }));
@@ -7,6 +7,7 @@ vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 import { toast } from "@/lib/toast";
 import { ExportPopover } from "@/components/export-popover";
+import { servir } from "@/test/respuesta-api";
 
 /** Radix abre con `pointerdown`, no con un `click` sintético, y solo entonces monta las opciones. */
 function exportar(formato: "CSV" | "Excel", props?: React.ComponentProps<typeof ExportPopover>) {
@@ -15,29 +16,17 @@ function exportar(formato: "CSV" | "Excel", props?: React.ComponentProps<typeof 
   fireEvent.click(screen.getByText(`Exportar ${formato}`));
 }
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: ReturnType<typeof servir>;
 const parametros = () => new URLSearchParams(String(fetchMock.mock.calls[0][0]).split("?")[1]);
 
 beforeEach(() => {
-  vi.mocked(toast.error).mockReset();
-
   // jsdom no implementa la Object URL API que usa la entrega del fichero.
   URL.createObjectURL = () => "blob:mock/0";
   URL.revokeObjectURL = () => {};
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
-  fetchMock = vi.fn().mockResolvedValue(
-    new Response("col\n1\n", {
-      status: 200,
-      headers: { "Content-Disposition": 'attachment; filename="licitaciones_20260828.csv"' },
-    }),
-  );
-  vi.stubGlobal("fetch", fetchMock);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
+  const headers = { "Content-Disposition": 'attachment; filename="licitaciones_20260828.csv"' };
+  fetchMock = servir(() => new Response("col\n1\n", { headers }));
 });
 
 describe("ExportPopover", () => {

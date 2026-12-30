@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 vi.mock("@/lib/publico-api", () => ({ listarLicitaciones: vi.fn() }));
@@ -24,11 +24,6 @@ function conAnuncios(...extras: Partial<Licitacion>[]) {
 }
 
 describe("UltimosPublicados", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
-
   it("pide cinco y los pinta en el orden en que llegan, cada uno con su órgano y el enlace a su ficha", async () => {
     // El orden lo pone el backend (ADR-014): aquí el primero es el más antiguo.
     conAnuncios({ fecha_publicacion: "2026-08-01" }, { ref: "REF-2", titulo: "Licencias Microsoft 365" });
@@ -56,8 +51,7 @@ describe("UltimosPublicados", () => {
   });
 
   it("marca como cerrado el plazo vencido, en vez de anunciarlo como abierto", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2027-01-15T10:00:00Z"));
+    vi.useFakeTimers({ now: new Date("2027-01-15T10:00:00Z") });
     conAnuncios({ fecha_limite: "2026-12-31" });
     render(await UltimosPublicados());
     expect(screen.getByText(/Cerrado el/)).toBeInTheDocument();

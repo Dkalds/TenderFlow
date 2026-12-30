@@ -4,10 +4,10 @@
  * juntos el estado de la tabla y las consultas porque la regla vive entre los dos.
  */
 import * as React from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import { conProveedores } from "@/test/proveedores";
+import { servir } from "@/test/respuesta-api";
 import { useDetalleQueries } from "../_hooks/use-detalle-queries";
 import { useDetalleTableState } from "../_hooks/use-detalle-table";
 import { row } from "./detalle-fixtures";
@@ -17,27 +17,22 @@ let listados: URLSearchParams[];
 
 beforeEach(() => {
   listados = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (...call: unknown[]) => {
-      const { pathname, searchParams } = new URL(callUrl(call), "http://localhost");
-      if (!pathname.endsWith("/licitaciones/cursor")) return jsonResponse({ opportunities: [] });
-      listados.push(searchParams);
-      const cursor = searchParams.get("cursor");
-      const prefijo = searchParams.get("ccaa") ?? "todas";
-      return jsonResponse({
-        items: [row({ id_externo: `${prefijo}-${cursor ?? "p1"}` })],
-        limit: 25,
-        has_more: true,
-        next_cursor: cursor ? `${cursor}+` : "c1",
-        // Como el backend: el total sólo si se pidió.
-        ...(searchParams.get("with_total") === "true" ? { total: prefijo === "todas" ? 812 : 40 } : {}),
-      });
-    }),
-  );
+  servir((url) => {
+    const { pathname, searchParams } = new URL(url, "http://localhost");
+    if (!pathname.endsWith("/licitaciones/cursor")) return { opportunities: [] };
+    listados.push(searchParams);
+    const cursor = searchParams.get("cursor");
+    const prefijo = searchParams.get("ccaa") ?? "todas";
+    return {
+      items: [row({ id_externo: `${prefijo}-${cursor ?? "p1"}` })],
+      limit: 25,
+      has_more: true,
+      next_cursor: cursor ? `${cursor}+` : "c1",
+      // Como el backend: el total sólo si se pidió.
+      ...(searchParams.get("with_total") === "true" ? { total: prefijo === "todas" ? 812 : 40 } : {}),
+    };
+  });
 });
-
-afterEach(() => vi.unstubAllGlobals());
 
 /** Estado de la tabla y consultas, cableados como en la página. */
 function useListado(filterParams: Record<string, string>) {

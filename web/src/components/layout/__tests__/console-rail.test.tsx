@@ -3,10 +3,10 @@
  * espacios que cada quien puede ver, y una ruta heredada marca activo el que la
  * absorbió.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { CONSOLE_SPACES } from "@/lib/console-spaces";
+import { conProveedores } from "@/test/proveedores";
 
 const { estado, initDensity } = vi.hoisted(() => ({
   estado: { ruta: "/resumen", admin: true, organizacion: { id: 1, name: "Acme", role: "admin", is_personal: false } },
@@ -37,11 +37,7 @@ const ACME = estado.organizacion;
 /** Monta el rail y devuelve el de escritorio y la barra superior de móvil. */
 function montar({ ruta = "/resumen", admin = true, organizacion = ACME } = {}) {
   Object.assign(estado, { ruta, admin, organizacion });
-  const { container } = render(
-    <TooltipProvider>
-      <ConsoleRail />
-    </TooltipProvider>,
-  );
+  const { container } = render(<ConsoleRail />, { wrapper: conProveedores() });
   return {
     container,
     rail: screen.getByRole("navigation", { name: "Espacios" }),
@@ -54,8 +50,6 @@ const espacios = (rail: HTMLElement) =>
   within(rail)
     .getAllByRole("link")
     .filter((enlace) => enlace.getAttribute("aria-label") !== "TenderFlow · ir al resumen");
-
-beforeEach(() => vi.clearAllMocks());
 
 describe("ConsoleRail", () => {
   it("enlaza todos los espacios cuando eres admin, con su nombre a la vista y nada oculto", () => {

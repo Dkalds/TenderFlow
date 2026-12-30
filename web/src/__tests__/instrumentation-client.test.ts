@@ -44,7 +44,6 @@ function errorEnWindow(error: Error) {
 
 beforeEach(() => {
   vi.resetModules();
-  vi.clearAllMocks();
   vi.spyOn(console, "debug").mockImplementation(() => {});
   vi.stubGlobal(
     "fetch",
@@ -52,12 +51,7 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
-  vi.doUnmock("@/lib/sentry-cliente");
-  vi.restoreAllMocks();
-  vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
-});
+afterEach(() => void vi.doUnmock("@/lib/sentry-cliente"));
 
 it("sin DSN ni pide el SDK ni conecta nada", async () => {
   const importado = vi.fn(() => doble);

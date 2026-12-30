@@ -22,5 +22,4 @@ it("ChartErrorBoundary: avisa del fallo del gráfico y «Reintentar» lo vuelve 
   fireEvent.click(screen.getByRole("button", { name: /Reintentar/ }));
   expect(screen.getByText("recovered")).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  vi.restoreAllMocks();
 });

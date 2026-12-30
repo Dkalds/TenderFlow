@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import { fetchPorRuta, renderConQuery } from "@/components/pliego/__tests__/pliego-render";
-import { callUrl } from "@/hooks/__tests__/fetch-call";
+import { callUrl } from "@/test/respuesta-api";
 
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 7,
@@ -29,8 +29,6 @@ function montar(respuesta: object) {
   renderConQuery(<FichaHistorialPropio licitacionId="EXP-1" />);
   return fetchMock;
 }
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("FichaHistorialPropio", () => {
   it("sin NIF declarado manda a declararlo en vez de enseñar ceros", async () => {

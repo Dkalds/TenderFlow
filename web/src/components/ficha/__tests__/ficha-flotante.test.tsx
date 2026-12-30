@@ -1,5 +1,5 @@
 /** CU-02 — la ficha flotante (`ficha-flotante.tsx`): `?ver=` pinta la ficha junto a la pantalla actual. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { withNuqsTestingAdapter, type UrlUpdateEvent } from "nuqs/adapters/testing";
 
@@ -63,11 +63,6 @@ async function esperarQueSigaAbierta(onUrlUpdate: Espia) {
 beforeEach(() => {
   consulta.estado = { data: { id_externo: "EXP-1", titulo: "Mantenimiento SAP" }, error: null };
 });
-afterEach(() => {
-  vi.restoreAllMocks();
-  push.mockReset();
-});
-
 describe("FichaFlotante", () => {
   it("en tableta pinta la ficha sin velo y pulsar fuera no la cierra", async () => {
     const onUrlUpdate = montar(TABLETA);

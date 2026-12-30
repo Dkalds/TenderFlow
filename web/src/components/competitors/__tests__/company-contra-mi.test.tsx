@@ -1,5 +1,5 @@
 // F3.2 — la pestaña «Contra mí».
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
 
@@ -57,10 +57,6 @@ function pintar(respuesta: Record<string, unknown> = {}, empresaIds?: number[]) 
 }
 
 const URL_24 = "/api/v1/competitive/empresas/42/contra-mi?meses=24&organization_id=21";
-
-afterEach(() => {
-  fetchWithAuth.mockReset();
-});
 
 describe("CompanyContraMi", () => {
   it("pide los cruces de la organización activa y separa «ganaron ellos» de «perdimos»", async () => {

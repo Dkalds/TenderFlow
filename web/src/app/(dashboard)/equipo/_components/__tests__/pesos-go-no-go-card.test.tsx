@@ -1,12 +1,12 @@
 /** Pesos de la matriz go/no-go en Equipo → Organización (CU-06): criterios, etiquetas y umbral salen de la API. */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import type { Schemas } from "@/lib/api-types";
 import { pursuitKeys } from "@/lib/query-keys";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
+import { escrituras, pedidas, respuesta, servir } from "@/test/respuesta-api";
 
 import { partesDelTotal, PesosGoNoGoCard } from "../pesos-go-no-go-card";
 
@@ -33,26 +33,19 @@ const PESOS: Schemas["GoNoGoWeightsOut"] = {
   ],
 };
 
-/** Pinta la tarjeta y devuelve las llamadas hechas con cada método. */
-function pintar({ canManage = true, api = () => jsonResponse(PESOS), client = crearQueryClientDePrueba() } = {}) {
-  const fetchMock = vi.fn(async (..._llamada: unknown[]) => api());
-  vi.stubGlobal("fetch", fetchMock);
+function pintar({ canManage = true, api = respuesta(200, PESOS), client = crearQueryClientDePrueba() } = {}) {
+  const fetchMock = servir(() => api);
   render(<PesosGoNoGoCard organizationId={7} canManage={canManage} />, { wrapper: conProveedores(client) });
-  return (metodo: string) => fetchMock.mock.calls.filter((llamada) => callMethod(llamada) === metodo);
+  return fetchMock;
 }
 
 const escribir = (etiqueta: string, value: string) =>
   fireEvent.change(screen.getByLabelText(etiqueta), { target: { value } });
 const guardar = () => fireEvent.click(screen.getByRole("button", { name: "Guardar pesos" }));
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
-});
-
 describe("PesosGoNoGoCard", () => {
   it("pinta cada peso con su parte del total, que se recalcula al escribir, y el umbral", async () => {
-    const llamadas = pintar();
+    const fetchMock = pintar();
 
     expect(await screen.findByLabelText("Encaje estratégico")).toHaveValue("2");
     expect(screen.getByLabelText("Riesgo (5 = riesgo bajo)")).toHaveValue("1");
@@ -60,7 +53,7 @@ describe("PesosGoNoGoCard", () => {
     expect(screen.getByText("40% del total")).toBeInTheDocument();
     expect(screen.getByText("0% del total")).toBeInTheDocument();
     expect(screen.getByText(/media ponderada de 3,0 o más/)).toBeInTheDocument();
-    expect(callUrl(llamadas("GET")[0])).toBe(RUTA);
+    expect(pedidas(fetchMock)[0]).toBe(`GET ${RUTA}`);
 
     // 6 de un total de 9.
     escribir("Encaje estratégico", "6");
@@ -72,41 +65,38 @@ describe("PesosGoNoGoCard", () => {
     const claves = [pursuitKeys.goNoGo(9), pursuitKeys.goNoGo(12)].map((clave) => [...clave, 7]);
     const claveLista = pursuitKeys.list({ estado: "abierto" });
     for (const clave of [...claves, claveLista]) client.setQueryData(clave, {});
-    const llamadas = pintar({ client });
+    const fetchMock = pintar({ client });
     await screen.findByLabelText("Rentabilidad esperada");
     escribir("Rentabilidad esperada", "1,5");
     guardar();
 
     await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
-    const [put] = llamadas("PUT");
-    expect(callUrl(put)).toBe(RUTA);
-    expect(JSON.parse(String((put[1] as RequestInit).body))).toEqual({
-      pesos: { encaje: 2, capacidad: 1, competencia: 1, rentabilidad: 1.5, riesgo: 1 },
-    });
+    const pesos = { encaje: 2, capacidad: 1, competencia: 1, rentabilidad: 1.5, riesgo: 1 };
+    expect(escrituras(fetchMock)).toEqual([["PUT", RUTA, { pesos }]]);
     // El total de cada ficha lo calcula el servidor con estos pesos.
     expect(claves.map((clave) => client.getQueryState(clave)?.isInvalidated)).toEqual([true, true]);
     expect(client.getQueryState(claveLista)?.isInvalidated).toBe(false);
   });
 
   it("un peso fuera de rango se explica bajo su campo y no llama a la API", async () => {
-    const llamadas = pintar();
+    const fetchMock = pintar();
     const campo = await screen.findByLabelText("Capacidad de ejecución");
     escribir("Capacidad de ejecución", "-1");
     guardar();
 
     expect(await screen.findByText("Escribe un peso entre 0 y 100.")).toBeInTheDocument();
     expect(campo).toHaveAttribute("aria-invalid", "true");
-    expect(llamadas("PUT")).toHaveLength(0);
+    expect(escrituras(fetchMock)).toEqual([]);
   });
 
   it("todos a cero no se guarda: el backend volvería en silencio a los pesos iguales", async () => {
-    const llamadas = pintar();
+    const fetchMock = pintar();
     await screen.findByLabelText("Encaje estratégico");
     for (const { etiqueta } of PESOS.criterios) escribir(etiqueta, "0");
     guardar();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/Al menos un criterio tiene que pesar algo/);
-    expect(llamadas("PUT")).toHaveLength(0);
+    expect(escrituras(fetchMock)).toEqual([]);
   });
 
   it("sin permiso se lee pero no se ofrece guardar", async () => {
@@ -117,7 +107,7 @@ describe("PesosGoNoGoCard", () => {
   });
 
   it("si la API falla, lo dice y ofrece reintentar", async () => {
-    pintar({ api: () => jsonResponse({ detail: "No sos miembro de esa organización." }, 403) });
+    pintar({ api: respuesta(403, { detail: "No sos miembro de esa organización." }) });
     const aviso = await screen.findByRole("alert");
     expect(within(aviso).getByText("No se pudieron cargar los pesos del go/no-go")).toBeInTheDocument();
     expect(within(aviso).getByRole("button", { name: /Reintentar/ })).toBeInTheDocument();

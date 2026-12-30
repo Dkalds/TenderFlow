@@ -5,21 +5,17 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ReactNode } from "react";
 import { renderHook, waitFor } from "@testing-library/react";
-import { withNuqsTestingAdapter } from "nuqs/adapters/testing";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { limpiar, pedidas, servir } from "@/hooks/__tests__/entorno";
+import { describe, expect, it, vi } from "vitest";
 import { useFilteredQuery } from "@/hooks/use-filtered-query";
 import { filterParamsFromSearch } from "@/lib/filter-params";
 import { analyticsKeys } from "@/lib/query-keys";
-import { conProveedores } from "@/test/proveedores";
+import { conAmbito } from "@/test/con-ambito";
 import { crearQueryClientDePrueba } from "@/test/query-client";
+import { pedidas, servir } from "@/test/respuesta-api";
 import { CONSULTAS_CON_AMBITO_RESUMEN, consultasResumen } from "../prefetch";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
-
-afterEach(limpiar);
 
 describe("prefetch del Resumen", () => {
   it.each(["", "?tecnologia=SAP&ccaa=MD", "?q=erp&solo_abiertas=true&importe_min=0"])(
@@ -27,16 +23,8 @@ describe("prefetch del Resumen", () => {
     async (search) => {
       const fetchMock = servir(() => ({}));
       const client = crearQueryClientDePrueba();
-      const Nuqs = withNuqsTestingAdapter({ searchParams: search });
-      const Proveedores = conProveedores(client);
-      const wrapper = ({ children }: { children: ReactNode }) => (
-        <Nuqs>
-          <Proveedores>{children}</Proveedores>
-        </Nuqs>
-      );
-
       renderHook(() => CONSULTAS_CON_AMBITO_RESUMEN.map(({ baseKey, url }) => useFilteredQuery([...baseKey], url)), {
-        wrapper,
+        wrapper: conAmbito(search, client),
       });
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(CONSULTAS_CON_AMBITO_RESUMEN.length));
 

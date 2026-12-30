@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mutate = vi.fn();
@@ -8,8 +8,6 @@ vi.mock("@/hooks/use-webhooks", () => ({
 }));
 
 import { CreateForm } from "../create-form";
-
-afterEach(() => mutate.mockReset());
 
 const nombre = () => screen.getByLabelText("Nombre del webhook");
 const url = () => screen.getByLabelText("URL de destino");
@@ -43,7 +41,7 @@ describe("CreateForm (webhooks)", () => {
   });
 
   it('sin eventos elegidos pide todos ("*") y entrega el secreto al crear', async () => {
-    mutate.mockImplementation(
+    mutate.mockImplementationOnce(
       (_body, opciones: { onSuccess: (r: { secret: string }) => void }) => opciones.onSuccess({ secret: "s3cr3t" }), // pragma: allowlist secret
     );
     const onCreated = crear(" Slack ", " https://hooks.example.test/x ");

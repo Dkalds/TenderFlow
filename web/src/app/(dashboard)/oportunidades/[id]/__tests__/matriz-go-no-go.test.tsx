@@ -3,11 +3,11 @@
  * recomendación son los del servidor, y puntuar manda un PUT por criterio.
  */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import type { PuntuacionGoNoGo } from "@/hooks/use-pursuit-go-no-go";
 import { conProveedores } from "@/test/proveedores";
+import { callUrl, escrituras, respuesta, servir } from "@/test/respuesta-api";
 
 const h = vi.hoisted(() => ({ puedeEscribir: true, toastSuccess: vi.fn() }));
 
@@ -60,13 +60,11 @@ function matriz(extra: Partial<PuntuacionGoNoGo> = {}): PuntuacionGoNoGo {
 }
 
 /** Pinta la matriz con esa respuesta (y con `tras` después del PUT) y espera a que llegue. */
-async function pintar(respuesta = matriz(), tras = respuesta) {
-  const fetchMock = vi.fn(async (...llamada: [RequestInfo | URL, RequestInit?]) =>
-    callUrl(llamada) === RUTA
-      ? jsonResponse(callMethod(llamada) === "PUT" ? tras : respuesta)
-      : jsonResponse({ detail: "no esperada" }, 404),
-  );
-  vi.stubGlobal("fetch", fetchMock);
+async function pintar(actual = matriz(), tras = actual) {
+  const fetchMock = servir((url, metodo) => {
+    if (url !== RUTA) return respuesta(404, { detail: "no esperada" });
+    return metodo === "PUT" ? tras : actual;
+  });
   render(<MatrizGoNoGo pursuit={oportunidad()} />, { wrapper: conProveedores() });
   return { fetchMock, total: await screen.findByLabelText("Puntuación total") };
 }
@@ -74,8 +72,6 @@ async function pintar(respuesta = matriz(), tras = respuesta) {
 beforeEach(() => {
   h.puedeEscribir = true;
 });
-afterEach(() => vi.unstubAllGlobals());
-
 describe("MatrizGoNoGo", () => {
   it("enseña el total, el umbral y la recomendación del servidor, sobre cuántos criterios", async () => {
     const { fetchMock, total } = await pintar(matriz({ total: 3.33 }));
@@ -153,13 +149,8 @@ describe("MatrizGoNoGo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Guardar «Rentabilidad esperada»" }));
 
     await waitFor(() => expect(screen.getByLabelText("Puntuación total")).toHaveTextContent("3,50"));
-    const put = fetchMock.mock.calls.find((llamada) => callMethod(llamada) === "PUT")!;
-    expect(callUrl(put)).toBe(RUTA);
-    expect(JSON.parse(String(put[1]?.body))).toEqual({
-      criterio: "rentabilidad",
-      puntuacion: 5,
-      motivo: "Margen alto",
-    });
+    const puntuado = { criterio: "rentabilidad", puntuacion: 5, motivo: "Margen alto" };
+    expect(escrituras(fetchMock)).toEqual([["PUT", RUTA, puntuado]]);
     expect(screen.getByText("4 de 5 puntuados")).toBeInTheDocument();
     expect(h.toastSuccess).toHaveBeenCalledWith("Puntuación guardada");
     // Ya no hay nada sin guardar.

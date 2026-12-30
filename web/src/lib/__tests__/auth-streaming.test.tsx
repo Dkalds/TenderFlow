@@ -75,11 +75,7 @@ const idsDe = (selector: string) => [...document.querySelectorAll(selector)].map
 const idsDuplicados = () => idsDe("[id]").filter((id, i, todos) => todos.indexOf(id) !== i);
 const segmentosOcultos = () => idsDe('div[hidden][id^="S:"]');
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-  document.body.innerHTML = "";
-});
+afterEach(() => void (document.body.innerHTML = ""));
 
 it("la sesión que llega antes de revelar un límite no descarta su HTML ni lo duplica", async () => {
   const html = await htmlEnStreaming();

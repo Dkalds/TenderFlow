@@ -1,5 +1,5 @@
 /** `apiGet` no se prueba aquí: lo ejercitan los tests de los hooks. */
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import {
   getCsrfToken,
@@ -24,11 +24,6 @@ function doblarLocation() {
 
 /** El error con el que rechaza la promesa. */
 const fallo = (promesa: Promise<unknown>) => promesa.catch((e: unknown) => e) as Promise<ApiError>;
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
 
 describe("getCsrfToken", () => {
   it.each([
@@ -56,7 +51,8 @@ describe("ApiError", () => {
   });
 
   it.each([
-    ["fetchWithAuth", (url: string) => fetchWithAuth(url, { signal: new AbortController().signal }), "GET"],
+    ["fetchWithAuth", (url: string) => fetchWithAuth(url), "GET"],
+    ["fetchWithAuth con signal", (url: string) => fetchWithAuth(url, { signal: new AbortController().signal }), "GET"],
     ["apiMutate", (url: string) => apiMutate("DELETE", url), "DELETE"],
   ])("%s conserva `detail` y `type`, y guarda la ruta sin origen ni query", async (_nombre, llamar, metodo) => {
     apiResponde(503, { type: TIMEOUT, title: "Query Timeout", detail: "La consulta tardó demasiado." });

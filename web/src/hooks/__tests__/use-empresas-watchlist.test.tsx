@@ -1,14 +1,11 @@
 /** El icono de «siguiendo» se pone al día solo después de alternar, también si la llamada falla. */
 import { waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { useEmpresasWatchlist, useToggleEmpresaWatch } from "@/hooks/use-empresas-watchlist";
 import { watchlistKeys } from "@/lib/query-keys";
-import { cuerpos, invalidadasPor, lanzar, limpiar, montar, pedidas, servir } from "./entorno";
-import { jsonResponse } from "./fetch-call";
+import { cuerpos, invalidadasPor, lanzar, montar, pedidas, respuesta, servir } from "./entorno";
 
 const RUTA = "/api/v1/competitive/watchlist";
-
-afterEach(limpiar);
 
 describe("useEmpresasWatchlist", () => {
   it("expone las seguidas como un conjunto: vacío al cargar y con la misma identidad entre renders", async () => {
@@ -41,7 +38,7 @@ describe("useToggleEmpresaWatch", () => {
     ],
     ["dejar de seguir manda un DELETE por empresa", true, [`DELETE ${RUTA}/7`, `DELETE ${RUTA}/9`], []],
   ])("%s", async (_caso, watched, peticiones, altas) => {
-    const fetchMock = servir(() => jsonResponse({ ok: true }));
+    const fetchMock = servir(() => ({ ok: true }));
     const { result } = montar(() => useToggleEmpresaWatch());
 
     await result.current.mutateAsync({ empresaIds: [7, 9], watched });
@@ -65,13 +62,14 @@ describe("useToggleEmpresaWatch", () => {
     expect(pedidas(fetchMock, "GET")).toHaveLength(2);
   });
 
-  it("también refresca cuando la llamada falla", async () => {
-    servir(() => jsonResponse({ detail: "no se pudo" }, 500));
+  it("también refresca cuando la llamada falla, y solo las empresas seguidas", async () => {
+    servir(() => respuesta(500, { detail: "no se pudo" }));
     const { client, result } = montar(() => useToggleEmpresaWatch());
     const alternar = lanzar(result.current, { empresaIds: [7], watched: false });
+    const { empresas, items } = watchlistKeys;
 
     expect(
-      await invalidadasPor(client, [watchlistKeys.empresas], () => expect(alternar()).rejects.toThrow("no se pudo")),
-    ).toEqual([watchlistKeys.empresas]);
+      await invalidadasPor(client, [empresas, items], () => expect(alternar()).rejects.toThrow("no se pudo")),
+    ).toEqual([empresas]);
   });
 });

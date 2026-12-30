@@ -1,14 +1,10 @@
-import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { getJSON, setJSON, remove } from "@/lib/storage";
 
 const NS = "lsap:v1:";
 
 beforeEach(() => {
   localStorage.clear();
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
 });
 
 describe("getJSON", () => {

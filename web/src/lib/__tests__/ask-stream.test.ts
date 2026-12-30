@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn() }));
 
@@ -38,12 +38,6 @@ async function preguntar(params: Partial<AskParams> = {}) {
 
 const resumir = (params: Partial<Parameters<typeof streamResumen>[0]> = {}) =>
   streamResumen({ idExterno: "EXP-1", onToken: vi.fn(), ...params });
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-  vi.clearAllMocks();
-});
 
 describe("lectura del stream", () => {
   // Con el cuerpo entero encolado todo cae en un frame: una sola entrega.

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 /** La honestidad de la franja (ADR-014): ni ceros, ni recuentos del cliente, ni fechas inventadas. */
@@ -14,8 +14,6 @@ function conDatos(total: number, ccaa: number, cpv: number, actualizado?: string
     cpv: Array.from({ length: cpv }, (_, i) => ({ codigo: `${i}`, nombre: `CPV ${i}`, total: 10 })),
   } as Awaited<ReturnType<typeof obtenerHubs>>);
 }
-
-afterEach(() => vi.restoreAllMocks());
 
 describe("FranjaDatos", () => {
   it("muestra las tres cifras tal cual las da la API, en es-ES, y sin fecha si no la da", async () => {

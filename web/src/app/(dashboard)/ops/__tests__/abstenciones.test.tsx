@@ -2,13 +2,11 @@
  * Ops no afirma lo que no ha leído (ADR-014): una lectura que falla se dice como
  * fallo, con su «Reintentar», y no como su contrario.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { AccesosDinamicos } from "../_components/solicitudes-acceso/accesos-dinamicos";
 import { DeliveriesPanel } from "../_components/webhooks/deliveries-panel";
 import { fallo, montarOps } from "./montar-ops";
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("lecturas caídas de Ops", () => {
   it("con el historial de entregas caído dice que falló, no «sin entregas»", async () => {

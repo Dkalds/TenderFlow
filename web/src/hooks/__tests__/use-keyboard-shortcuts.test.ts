@@ -19,10 +19,7 @@ function pulsar(key: string, opciones: KeyboardEventInit = {}, target: EventTarg
 
 const paletaAbierta = () => useUiStore.getState().commandOpen;
 
-beforeEach(() => {
-  push.mockClear();
-  useUiStore.setState({ commandOpen: false, shortcutsHelpOpen: false });
-});
+beforeEach(() => useUiStore.setState({ commandOpen: false, shortcutsHelpOpen: false }));
 afterEach(() => void (document.body.innerHTML = ""));
 
 describe("NUMBER_SHORTCUTS", () => {

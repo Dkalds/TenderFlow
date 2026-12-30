@@ -1,12 +1,9 @@
 /** Estadísticas de etiquetado (`GET /feedback/stats`), que pintan a la vez dos vistas de /ops. */
 import { waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { useFeedbackStats } from "@/hooks/use-feedback";
 import { feedbackKeys } from "@/lib/query-keys";
-import { limpiar, montar, pedidas, servir } from "./entorno";
-import { jsonResponse } from "./fetch-call";
-
-afterEach(limpiar);
+import { montar, pedidas, respuesta, servir } from "./entorno";
 
 describe("useFeedbackStats", () => {
   it("las dos vistas de /ops comparten una sola petición y la clave del registro", async () => {
@@ -29,7 +26,7 @@ describe("useFeedbackStats", () => {
   });
 
   it("un fallo del endpoint se propaga como error, sin dato a medias", async () => {
-    servir(() => jsonResponse({ detail: "caído" }, 503));
+    servir(() => respuesta(503, { detail: "caído" }));
 
     const { result } = montar(() => useFeedbackStats());
     await waitFor(() => expect(result.current.isError).toBe(true));

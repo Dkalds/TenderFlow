@@ -53,7 +53,6 @@ const NUEVA = fila("NUEVA", "2026-09-30T09:00:00+00:00");
 const VIEJA = fila("VIEJA", "2026-09-20T09:00:00+00:00");
 
 afterEach(() => {
-  vi.clearAllMocks();
   h.params = {};
 });
 

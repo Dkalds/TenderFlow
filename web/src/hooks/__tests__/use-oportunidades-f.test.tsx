@@ -3,7 +3,7 @@
  * expediente: qué pide cada hook, con qué organización, y qué hace con la caché.
  */
 import { act, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCambiarEtiqueta, useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useLicitacion, useMarco } from "@/hooks/use-licitacion";
 import { resumenKit, useAsignarKitItem, usePursuitKit } from "@/hooks/use-pursuit-kit";
@@ -14,7 +14,7 @@ import { filasATareas, tareasAFilas } from "@/hooks/use-plantilla-tareas";
 import { licitacionKeys, organizationKeys, pursuitKeys, simuladorKeys } from "@/lib/query-keys";
 import { registrarEvento } from "@/lib/analytics";
 import { crearQueryClientDePrueba } from "@/test/query-client";
-import { cuerpos, elegirOrganizacion, invalidadasPor, lanzar, limpiar, montar, org, pedidas, servir } from "./entorno";
+import { cuerpos, elegirOrganizacion, invalidadasPor, lanzar, montar, org, pedidas, servir } from "./entorno";
 
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn(), tramoDeItems: vi.fn(() => "1-5") }));
 
@@ -29,7 +29,6 @@ const KIT = {
 };
 
 beforeEach(() => elegirOrganizacion(7));
-afterEach(limpiar);
 
 describe("etiquetas", () => {
   it("pide las etiquetas de toda la lista en una sola petición y con la organización", async () => {
@@ -147,9 +146,8 @@ describe("kit de presentación y tareas", () => {
     // El «¿Cumplo?» y el simulador tienen 5 min de `staleTime`: sin invalidarlos
     // seguían diciendo «sin ficha» o «sin fórmula» con la ficha ya extraída.
     servir(() => ({ running: true }), [org(7)]);
-    const { client } = montar(() => useTenderFactSheetExtraction("L1"));
+    const client = crearQueryClientDePrueba();
     const estado = ["tender-fact-sheet-estado", "L1"];
-    await waitFor(() => expect(client.getQueryData(estado)).toEqual({ running: true }));
     const afectadas = [
       pursuitKeys.kit(3, 7),
       pursuitKeys.checklist(3),
@@ -157,12 +155,16 @@ describe("kit de presentación y tareas", () => {
       simuladorKeys.detail("L1", [], null),
     ];
     const claves = [...afectadas, simuladorKeys.detail("L2", [], null)];
+    const empezar = () => {
+      montar(() => useTenderFactSheetExtraction("L1"), { client });
+      return waitFor(() => expect(client.getQueryData(estado)).toEqual({ running: true }));
+    };
     const terminar = () => {
       act(() => void client.setQueryData(estado, { running: false }));
       return waitFor(() => expect(client.getQueryState(claves[0])?.isInvalidated).toBe(true));
     };
 
-    expect(await invalidadasPor(client, claves, () => undefined)).toEqual([]);
+    expect(await invalidadasPor(client, claves, empezar)).toEqual([]);
     expect(await invalidadasPor(client, claves, terminar)).toEqual(afectadas);
   });
 });

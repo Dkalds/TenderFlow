@@ -3,10 +3,10 @@
  * administrador: la caché de esta pestaña puede llevar un rato atrasada.
  */
 import { act } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { useUpdateOrganizationSettings } from "@/hooks/use-organization-settings";
 import { organizationKeys } from "@/lib/query-keys";
-import { cuerpos, limpiar, montar, pedidas, servir } from "./entorno";
+import { cuerpos, montar, pedidas, servir } from "./entorno";
 
 const EN_CACHE = { organization_id: 7, tecnologias: ["SAP"], probabilidades_etapa: { preparing: 70 } };
 const EN_SERVIDOR = { ...EN_CACHE, tecnologias: ["ORACLE"], probabilidades_etapa: { preparing: 70, identified: 5 } };
@@ -19,8 +19,6 @@ function montarAjustes() {
   montado.client.setQueryData(organizationKeys.settings(7), EN_CACHE);
   return { ...montado, fetchMock };
 }
-
-afterEach(limpiar);
 
 describe("useUpdateOrganizationSettings", () => {
   it("manda solo la clave que cambia y se queda con lo que responde el servidor", async () => {

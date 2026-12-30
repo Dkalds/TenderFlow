@@ -1,13 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
 import { FichaSimilares } from "@/components/ficha/ficha-similares";
 import { fetchPorRuta, renderConQuery } from "@/components/pliego/__tests__/pliego-render";
-import { callUrl } from "@/hooks/__tests__/fetch-call";
+import { callUrl } from "@/test/respuesta-api";
 
 // Con barra y espacio: en la URL viaja codificado.
 const ID = "PA-S 2026/000058";
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("FichaSimilares", () => {
   it("lista los parecidos con su enlace y dice sobre cuántos y cómo se ordenaron", async () => {

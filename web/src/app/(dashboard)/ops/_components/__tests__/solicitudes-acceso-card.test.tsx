@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 
 /**
@@ -14,10 +14,10 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
   apiMutate: vi.fn(),
 }));
 
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import { ApiError, apiMutate } from "@/lib/api-client";
 import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
+import { servir } from "@/test/respuesta-api";
 import type { OpcionesSolicitudesAcceso } from "../../_hooks/use-solicitudes-acceso";
 import { SolicitudesAccesoCard } from "../solicitudes-acceso-card";
 
@@ -67,19 +67,15 @@ function renderCard(
   concesiones: (typeof VIVA & { granted_by_rule?: string })[] = [],
   opciones: OpcionesSolicitudesAcceso = {},
 ) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (...call: unknown[]) => {
-      const url = callUrl(call);
-      urlsPedidas.push(url);
-      const params = new URLSearchParams(url.split("?")[1]);
-      if (url.includes("/grants")) {
-        return jsonResponse(concesiones.filter((g) => g.active || params.get("include_inactive") === "true"));
-      }
-      const estado = params.get("estado");
-      return jsonResponse(cola.filter((s) => !estado || s.estado === estado).slice(0, Number(params.get("limit"))));
-    }),
-  );
+  servir((url) => {
+    urlsPedidas.push(url);
+    const params = new URLSearchParams(url.split("?")[1]);
+    if (url.includes("/grants")) {
+      return concesiones.filter((g) => g.active || params.get("include_inactive") === "true");
+    }
+    const estado = params.get("estado");
+    return cola.filter((s) => !estado || s.estado === estado).slice(0, Number(params.get("limit")));
+  });
   render(<SolicitudesAccesoCard {...opciones} />, { wrapper: conProveedores() });
 }
 
@@ -89,10 +85,7 @@ const dialogo = async () => within(await screen.findByRole("dialog"));
 beforeEach(() => {
   urlsPedidas = [];
   mutar.mockReset().mockResolvedValue({ status: "ok", notificado: null });
-  vi.mocked(toast.error).mockClear();
 });
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("SolicitudesAccesoCard", () => {
   it("pide las pendientes al servidor, y el histórico solo si se abre", async () => {

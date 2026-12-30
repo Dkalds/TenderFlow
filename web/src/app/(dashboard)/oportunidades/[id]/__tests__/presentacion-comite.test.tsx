@@ -1,5 +1,5 @@
 /** CU-40 — la oportunidad proyectada en el comité. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Pursuit } from "@/hooks/use-pursuits";
@@ -59,8 +59,6 @@ beforeEach(() => {
   h.competencia = listo(COMPETENCIA);
   h.precio = listo(PRECIO);
 });
-afterEach(() => h.mutate.mockClear());
-
 const titulares = () => screen.getAllByRole("heading", { level: 3 }).map((t) => t.textContent);
 
 /** La presentación con el botón que la abre, como en la cabecera de la ficha. */

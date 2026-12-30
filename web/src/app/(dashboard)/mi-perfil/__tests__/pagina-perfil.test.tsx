@@ -121,7 +121,6 @@ const guardado = (cuerpo: Record<string, unknown>) =>
 beforeEach(() => {
   irA("/mi-perfil");
   window.localStorage.clear();
-  vi.clearAllMocks();
   mutar.mockResolvedValue({});
   propuesta.mockResolvedValue(SIN_PROPUESTA);
   servir({});

@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import { conProveedores } from "@/test/proveedores";
-import type { ApiRule } from "../watchlist-rule-types";
+import { callUrl, escrituras, respuesta, servir } from "@/test/respuesta-api";
+import { reglaSoloPalabra } from "../../__tests__/regla";
 
 /** El estado de Mi Watchlist sin pintar la página. */
 
@@ -18,34 +18,15 @@ import { useOrganizationStore } from "@/lib/organization-store";
 
 const REGLAS = "/api/v1/watchlist/rules";
 
-function regla(id: number, active = true): ApiRule {
-  return {
-    id,
-    nombre: `Regla ${id}`,
-    keyword: "sap",
-    cpv: null,
-    min_importe: null,
-    ccaa: null,
-    frequency: "daily",
-    active,
-    match_count: 0,
-    email: null,
-    visibility: "private",
-  } as ApiRule;
-}
+const regla = (id: number, active = true) =>
+  reglaSoloPalabra({ id, nombre: `Regla ${id}`, active, match_count: 0, email: null, visibility: "private" });
 
 /** Cuerpo por URL: gana la que lleva la query exacta. */
 let cuerpos: Record<string, unknown>;
 let putOk = true;
-const fetchMock = vi.fn(async (...call: unknown[]) => {
-  const url = callUrl(call);
-  if (callMethod(call) === "PUT") return jsonResponse({}, putOk ? 200 : 500);
-  if (url.startsWith(`${REGLAS}/3/matches`)) return jsonResponse({ detail: "boom" }, 500);
-  return jsonResponse((await (cuerpos[url] ?? cuerpos[url.split("?")[0]])) ?? {});
-});
+let fetchMock: ReturnType<typeof servir>;
 
 beforeEach(() => {
-  vi.clearAllMocks();
   irA("/mi-watchlist");
   putOk = true;
   cuerpos = {
@@ -55,16 +36,17 @@ beforeEach(() => {
       total: 2,
     },
   };
-  vi.stubGlobal("fetch", fetchMock);
+  fetchMock = servir((url, metodo) => {
+    if (metodo === "PUT") return respuesta(putOk ? 200 : 500, {});
+    if (url.startsWith(`${REGLAS}/3/matches`)) return respuesta(500, { detail: "boom" });
+    return cuerpos[url] ?? cuerpos[url.split("?")[0]] ?? {};
+  });
 });
-afterEach(() => vi.unstubAllGlobals());
-
 const montar = () => renderHook(() => useMiWatchlist(), { wrapper: conProveedores() });
 
 const peticion = (metodo: string, final = "") =>
-  fetchMock.mock.calls.find((c) => callMethod(c) === metodo && callUrl(c).endsWith(final));
-const cuerpoDe = (metodo: string, final?: string) =>
-  JSON.parse(String((peticion(metodo, final)![1] as RequestInit).body));
+  escrituras(fetchMock).find(([suyo, url]) => suyo === metodo && url.endsWith(final));
+const cuerpoDe = (metodo: string, final?: string) => peticion(metodo, final)![2];
 const coincidenciasPedidas = () => fetchMock.mock.calls.map(callUrl).filter((u) => u.includes("/matches"));
 
 describe("useMiWatchlist", () => {
@@ -124,7 +106,7 @@ describe("useMiWatchlist", () => {
     act(() => result.current.deleteRule(1));
     await waitFor(() => expect(peticion("DELETE")).toBeDefined());
     expect(cuerpoDe("PUT")).toMatchObject({ organization_id: 7 });
-    expect(callUrl(peticion("DELETE")!)).toBe(`${REGLAS}/1?organization_id=7`);
+    expect(peticion("DELETE")![1]).toBe(`${REGLAS}/1?organization_id=7`);
     // Editar y borrar las vuelven a pedir: cambian lo que trae cada regla.
     expect(new Set(coincidenciasPedidas())).toEqual(new Set([`${REGLAS}/1/matches?limit=200&organization_id=7`]));
 

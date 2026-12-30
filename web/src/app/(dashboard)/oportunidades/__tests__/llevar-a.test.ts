@@ -24,7 +24,6 @@ function montar(movimientoReducido: boolean) {
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   document.body.innerHTML = "";
 });
 

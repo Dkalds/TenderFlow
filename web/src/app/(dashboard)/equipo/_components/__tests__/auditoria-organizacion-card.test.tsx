@@ -1,10 +1,10 @@
 /** Rastro de auditoría de la organización en Equipo → Actividad (CU-32). */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import type { Schemas } from "@/lib/api-types";
 import { conProveedores } from "@/test/proveedores";
+import { callUrl, respuesta, servir } from "@/test/respuesta-api";
 
 import { filasDeCsv } from "../../_hooks/use-auditoria-organizacion";
 import { AuditoriaOrganizacionCard } from "../auditoria-organizacion-card";
@@ -45,25 +45,18 @@ const CSV = "id,ts,event_type\n1,2026-10-21,org.created\n";
 
 /** Pinta la tarjeta con la API doblada y devuelve las URLs del rastro pedidas hasta ahora. */
 function pintar({ csv = CSV, rastro }: { csv?: string; rastro?: Response } = {}) {
-  const fn = vi.fn(async (...llamada: unknown[]) => {
-    const url = callUrl(llamada);
-    if (url.startsWith("/api/v1/organizations/7/members")) return jsonResponse(MIEMBROS);
-    if (!url.startsWith("/api/v1/organizations/7/audit")) return jsonResponse({ detail: "no esperada" }, 404);
+  const fetchMock = servir((url) => {
+    if (url.startsWith("/api/v1/organizations/7/members")) return MIEMBROS;
+    if (!url.startsWith("/api/v1/organizations/7/audit")) return respuesta(404, { detail: "no esperada" });
     if (rastro) return rastro;
     if (url.includes("formato=csv")) return new Response(csv, { headers: { "Content-Type": "text/csv" } });
-    return jsonResponse(url.includes("cursor=c2") ? PAGINA_2 : PAGINA_1);
+    return url.includes("cursor=c2") ? PAGINA_2 : PAGINA_1;
   });
-  vi.stubGlobal("fetch", fn);
   render(<AuditoriaOrganizacionCard organizationId={7} />, { wrapper: conProveedores() });
-  return () => fn.mock.calls.map(callUrl).filter((url) => url.includes("/audit"));
+  return () => fetchMock.mock.calls.map(callUrl).filter((url) => url.includes("/audit"));
 }
 
 const descargar = () => screen.getByRole("button", { name: /Descargar CSV/ });
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
-});
 
 describe("AuditoriaOrganizacionCard", () => {
   it("nombra cada evento y a su actor, y pagina con el cursor de la API", async () => {
@@ -122,12 +115,12 @@ describe("AuditoriaOrganizacionCard", () => {
   });
 
   it("sin eventos lo dice", async () => {
-    pintar({ rastro: jsonResponse({ ...PAGINA_2, items: [] }) });
+    pintar({ rastro: respuesta(200, { ...PAGINA_2, items: [] }) });
     expect(await screen.findByText("Todavía no hay nada registrado")).toBeInTheDocument();
   });
 
   it("si la API lo niega, lo enseña con reintentar", async () => {
-    pintar({ rastro: jsonResponse({ detail: "Solo owner o admin pueden leer el rastro." }, 403) });
+    pintar({ rastro: respuesta(403, { detail: "Solo owner o admin pueden leer el rastro." }) });
     const aviso = await screen.findByRole("alert");
     expect(within(aviso).getByText("No se pudo cargar el rastro de auditoría")).toBeInTheDocument();
     expect(within(aviso).getByRole("button", { name: /Reintentar/ })).toBeInTheDocument();

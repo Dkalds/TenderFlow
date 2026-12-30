@@ -2,7 +2,7 @@
  * Feature flags: se guarda solo lo que cambió. Enviarlas todas pisaría el cambio
  * de otro administrador y dejaría un evento de auditoría por cada flag sin tocar.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
@@ -21,11 +21,6 @@ const montar = (flags: unknown = FLAGS) =>
 
 const guardar = () => screen.getByRole("button", { name: "Guardar cambios" });
 const interruptor = (flag: string) => screen.findByRole("switch", { name: `Activar ${flag}` });
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
-});
 
 describe("FeatureFlagsCard", () => {
   it("sin cambios no hay nada que guardar, y volver al valor original deja de contar como cambio", async () => {

@@ -1,11 +1,9 @@
 import { renderHook, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { useAdmin } from "@/hooks/use-admin";
 import { SessionProvider, useSession } from "@/lib/auth";
 import { conProveedores } from "@/test/proveedores";
 import { apiResponde } from "@/test/respuesta-api";
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("useAdmin", () => {
   it.each([

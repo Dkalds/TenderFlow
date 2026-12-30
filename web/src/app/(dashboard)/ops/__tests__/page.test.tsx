@@ -1,5 +1,5 @@
 /** El espacio Ops: cinco vistas, sus contadores y los `?vista=` que ya no son vista propia. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import { irA } from "@/test/navegacion-superficial";
 
@@ -42,8 +42,6 @@ function montar(ruta = "/ops", admin = true) {
     admin,
   );
 }
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("OpsPage", () => {
   it("ofrece cinco vistas, en el orden del turno de guardia", async () => {

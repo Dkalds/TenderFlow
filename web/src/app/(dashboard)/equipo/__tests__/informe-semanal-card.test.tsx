@@ -1,5 +1,5 @@
 /** La tarjeta que enciende el informe semanal: qué se guarda, en qué horario y quién la ve. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const { toastSuccess, toastError, fetchWithAuth, apiMutate } = vi.hoisted(() => ({
@@ -40,10 +40,6 @@ function renderCard(cambios: Record<string, unknown> = {}, canManage = true) {
 /** El `<span>` visible del trigger; Radix pinta además un `<option>` oculto. */
 const trigger = (texto: string) => screen.getByText(texto, { selector: "span" });
 const guardar = () => screen.getByRole("button", { name: /Guardar programación/ });
-
-afterEach(() => {
-  vi.clearAllMocks();
-});
 
 // En UTC a propósito: el resultado no puede depender de la zona del runner.
 it.each([

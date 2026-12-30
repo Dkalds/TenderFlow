@@ -17,10 +17,6 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
 describe("registrarEvento", () => {
   it.each([
     {

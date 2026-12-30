@@ -7,7 +7,7 @@
  * La navegación dura se comprueba con la prop `irA`: jsdom no navega.
  */
 import { StrictMode, type ReactElement } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn(), primeraVez: vi.fn() }));
@@ -33,11 +33,6 @@ async function elegir(contrasena = ELEGIDA, confirmacion = contrasena) {
 }
 
 beforeEach(() => enLaUrl(`#token=${TOKEN}`));
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.mocked(registrarEvento).mockClear();
-});
 
 it("al abrir el enlace saca el token de la URL y, sin canjearlo, pide la contraseña y explica por qué", async () => {
   // Canjearlo solo activaría la cuenta con la contraseña del alta, que pudo

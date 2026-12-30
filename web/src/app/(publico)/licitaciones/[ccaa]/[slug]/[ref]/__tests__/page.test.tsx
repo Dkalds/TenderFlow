@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import type { LicitacionPublica } from "@/lib/publico-api";
@@ -23,13 +23,7 @@ function conAnuncio(extra: Partial<LicitacionPublica> = {}) {
 }
 
 describe("FichaLicitacion", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-08-28T10:00:00+02:00"));
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  beforeEach(() => void vi.useFakeTimers({ now: new Date("2026-08-28T10:00:00+02:00") }));
 
   it("traduce el estado y rotula como cerrado el plazo vencido", async () => {
     render(await ficha.default(conAnuncio({ estado: "AGR", fecha_limite: "2026-03-03" })));

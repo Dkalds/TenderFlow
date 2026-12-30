@@ -30,10 +30,7 @@ function sinNavegar() {
   expect(router.push).not.toHaveBeenCalled();
 }
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  irA("/mercado");
-});
+beforeEach(() => irA("/mercado"));
 
 describe("useSpaceView", () => {
   it.each([

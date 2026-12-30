@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
@@ -41,10 +41,6 @@ function pulsar(nombre: string, init: MouseEventInit = {}): boolean {
   fireEvent.click(screen.getByRole("link", { name: nombre }), { button: 0, ...init });
   return cancelado;
 }
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
 
 describe("AvisoCambiosSinGuardar", () => {
   it.each([

@@ -1,16 +1,15 @@
 /** Un importe que no se entiende no pisa el guardado. */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { callMethod } from "@/hooks/__tests__/fetch-call";
+import { beforeEach, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
-import { apiResponde } from "@/test/respuesta-api";
+import { apiResponde, cuerpos } from "@/test/respuesta-api";
 import { OrganizacionCapacidadCard } from "../organizacion-capacidad-card";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 let fetchMock: ReturnType<typeof apiResponde>;
-const puts = () => fetchMock.mock.calls.filter((llamada) => callMethod(llamada) === "PUT");
+const puts = () => cuerpos(fetchMock, "PUT");
 const guardar = () => fireEvent.click(screen.getByRole("button", { name: "Guardar perfil" }));
 
 beforeEach(() => {
@@ -22,11 +21,6 @@ beforeEach(() => {
     ],
   });
   render(<OrganizacionCapacidadCard organizationId={7} canManage />, { wrapper: conProveedores() });
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
 });
 
 it("con un importe ilegible no guarda, lo dice y lleva el foco al campo", async () => {
@@ -41,8 +35,7 @@ it("con un importe ilegible no guarda, lo dice y lleva el foco al campo", async 
   fireEvent.change(importe, { target: { value: "1.200.000" } });
   guardar();
   await waitFor(() => expect(puts()).toHaveLength(1));
-  const [, init] = puts()[0] as [string, RequestInit];
-  expect(JSON.parse(String(init.body)).facturacion[0]).toEqual({ ejercicio: 2025, importe_eur: 1_200_000 });
+  expect(puts()[0]).toHaveProperty("facturacion.0", { ejercicio: 2025, importe_eur: 1_200_000 });
 });
 
 it("al quitar una fila, la siguiente no hereda el texto ilegible", async () => {

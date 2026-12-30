@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 
 /** Una conversión es un hecho que ocurre una vez, y dos resultados distintos en la misma sesión son dos hechos. */
@@ -13,11 +13,9 @@ function conNavegacion(tipo: NavigationTimingType) {
 
 describe("EventoSolicitud", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     sessionStorage.clear();
     conNavegacion("navigate");
   });
-  afterEach(() => vi.restoreAllMocks());
 
   it("cuenta una vez cada resultado, aunque se remonte", () => {
     render(<EventoSolicitud estado="email" />);

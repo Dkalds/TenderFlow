@@ -1,8 +1,8 @@
 /** El comparador de Detalle rellena con la ficha de cada expediente los campos que el listado no trae. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import { conProveedores } from "@/test/proveedores";
+import { respuesta, servir } from "@/test/respuesta-api";
 import { DetalleComparador } from "../_components/detalle-comparador";
 import { row } from "./detalle-fixtures";
 
@@ -28,29 +28,23 @@ const FICHA = {
 const A = { id_externo: "EXP-A", titulo: "Expediente EXP-A" };
 const B = { id_externo: "EXP-B", titulo: "Expediente EXP-B" };
 
-function montar(respuestaDeB: () => Response) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (...call: unknown[]) => {
-      const url = callUrl(call);
-      if (url.startsWith("/api/v1/meta/filters")) {
-        return jsonResponse({ tipo_contrato: [{ codigo: "2", etiqueta: "Servicios", descripcion: null }] });
-      }
-      if (url === "/api/v1/licitaciones/EXP-A") return jsonResponse({ ...FICHA, ...A });
-      if (url === "/api/v1/licitaciones/EXP-B") return respuestaDeB();
-      throw new Error(`petición inesperada: ${url}`);
-    }),
-  );
+function montar(respuestaDeB: unknown) {
+  servir((url) => {
+    if (url.startsWith("/api/v1/meta/filters")) {
+      return { tipo_contrato: [{ codigo: "2", etiqueta: "Servicios", descripcion: null }] };
+    }
+    if (url === "/api/v1/licitaciones/EXP-A") return { ...FICHA, ...A };
+    if (url === "/api/v1/licitaciones/EXP-B") return respuestaDeB;
+    throw new Error(`petición inesperada: ${url}`);
+  });
   render(<DetalleComparador filas={[row(A), row(B)]} onClose={() => {}} />, { wrapper: conProveedores() });
 }
 
 const fila = (rotulo: string) => within(screen.getByRole("rowheader", { name: rotulo }).closest("tr")!);
 
-afterEach(() => vi.unstubAllGlobals());
-
 describe("DetalleComparador", () => {
   it("compara también lo que solo trae la ficha", async () => {
-    montar(() => jsonResponse({ ...FICHA, ...B, fuente: "ted", provincia: "Toledo" }));
+    montar({ ...FICHA, ...B, fuente: "ted", provincia: "Toledo" });
 
     expect(await within(await screen.findByRole("dialog")).findByText("Toledo")).toBeInTheDocument();
     expect(fila("Fuente").getByText("PLACSP")).toBeInTheDocument();
@@ -64,7 +58,7 @@ describe("DetalleComparador", () => {
   });
 
   it("si una ficha falla lo dice, y esa columna se queda con lo del listado", async () => {
-    montar(() => jsonResponse({ detail: "Error interno" }, 500));
+    montar(respuesta(500, { detail: "Error interno" }));
 
     expect(
       await screen.findByText("No se pudo cargar la ficha de EXP-B: sus campos de ficha salen vacíos."),

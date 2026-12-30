@@ -10,10 +10,7 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
 
 import { FichaNovedades } from "@/components/ficha/ficha-novedades";
 
-afterEach(() => {
-  apiMutate.mockReset();
-  sessionStorage.clear();
-});
+afterEach(() => sessionStorage.clear());
 
 const cambio = (subtipo: string, titulo: string) => ({
   subtipo,

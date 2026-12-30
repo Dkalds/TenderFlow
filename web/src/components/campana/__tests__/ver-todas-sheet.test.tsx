@@ -1,5 +1,5 @@
 // CU-29 — «Ver todas»: la bandeja completa, paginada y con filtro de lectura.
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
 
@@ -36,10 +36,6 @@ const renderSheet = () =>
   render(<VerTodasSheet organizationId={7} open onOpenChange={vi.fn()} onSilenciarRegla={onSilenciar} />, {
     wrapper: conProveedores(),
   });
-
-afterEach(() => {
-  apiGet.mockReset();
-});
 
 describe("VerTodasSheet", () => {
   it("pagina con «Siguientes» y dice en qué tramo está", async () => {

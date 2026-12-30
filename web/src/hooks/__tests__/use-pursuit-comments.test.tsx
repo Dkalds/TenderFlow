@@ -1,5 +1,5 @@
 import { waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   COMMENTS_PAGE_SIZE,
   useAddPursuitComment,
@@ -7,13 +7,12 @@ import {
   usePursuitComments,
 } from "@/hooks/use-pursuit-comments";
 import { pursuitCommentKeys, pursuitKeys } from "@/lib/query-keys";
-import { cuerpos, elegirOrganizacion, invalidadasPor, limpiar, montar, org, pedidas, servir } from "./entorno";
-import { callMethod, jsonResponse } from "./fetch-call";
+import { callMethod, respuesta } from "@/test/respuesta-api";
+import { cuerpos, elegirOrganizacion, invalidadasPor, montar, org, pedidas, servir } from "./entorno";
 
 const comment = { id: 3, pursuit_id: 7, author_name: "Ana", body: "hola", can_delete: true };
 
 beforeEach(() => elegirOrganizacion(1));
-afterEach(limpiar);
 
 describe("comentarios de una oportunidad", () => {
   it("pide el hilo en la organización activa y con el tamaño de página", async () => {
@@ -39,7 +38,7 @@ describe("comentarios de una oportunidad", () => {
   });
 
   it("publicar manda la clave de idempotencia en la cabecera e invalida hilo, detalle y listado, nada más", async () => {
-    const fetchMock = servir(() => jsonResponse(comment, 201), [org(1)]);
+    const fetchMock = servir(() => respuesta(201, comment), [org(1)]);
     const { client, result } = montar(() => useAddPursuitComment(7));
     const afectadas = [
       [...pursuitCommentKeys.thread(7), 1],
@@ -62,7 +61,7 @@ describe("comentarios de una oportunidad", () => {
   });
 
   it("borrar acepta el 204 sin cuerpo", async () => {
-    const fetchMock = servir(() => new Response(null, { status: 204 }), [org(1)]);
+    const fetchMock = servir(() => respuesta(204), [org(1)]);
 
     const { result } = montar(() => useDeletePursuitComment(7));
 

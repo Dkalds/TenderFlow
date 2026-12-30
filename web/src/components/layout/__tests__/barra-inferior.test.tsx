@@ -2,7 +2,7 @@
  * La barra inferior de móvil (`components/layout/barra-inferior.tsx`): no se
  * pierde ningún espacio y se sabe dónde se está aunque no tenga botón propio.
  */
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { CONSOLE_SPACES, isSpaceVisible } from "@/lib/console-spaces";
 
@@ -32,8 +32,6 @@ const activos = (nav: HTMLElement) =>
     .getAllByRole("link")
     .filter((enlace) => enlace.hasAttribute("aria-current"))
     .map((enlace) => [enlace.textContent, enlace.getAttribute("aria-current")]);
-
-afterEach(() => registrarEvento.mockClear());
 
 describe("BarraInferior", () => {
   it("lleva fijos los cuatro espacios del triaje y «Más», y solo existe por debajo de md", () => {

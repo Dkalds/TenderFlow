@@ -3,7 +3,7 @@
  * de LLM), un punto sin cita se ve marcado y el Markdown cita documento y
  * página, no el texto citado, igual que el export del backend.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen } from "@testing-library/react";
 
 vi.mock("@/lib/analytics", async (importOriginal) => ({
@@ -19,10 +19,10 @@ vi.mock("@/lib/export", async (importOriginal) => ({
 import { registrarEvento } from "@/lib/analytics";
 import { descargarBlob } from "@/lib/export";
 import { toast } from "@/lib/toast";
-import { callMethod, callUrl } from "@/hooks/__tests__/fetch-call";
 import { GuionOfertaPanel } from "@/components/pliego/guion-oferta";
 import { guionAMarkdown, type GuionOferta } from "@/hooks/use-guion-oferta";
 import { useOrganizationStore } from "@/lib/organization-store";
+import { callMethod, callUrl } from "@/test/respuesta-api";
 import { fetchPorRuta, renderConQuery } from "./pliego-render";
 
 const CRITERIO: NonNullable<GuionOferta["criterios"]>[number] = {
@@ -80,13 +80,7 @@ function generar(...rutas: Parameters<typeof fetchPorRuta>) {
 
 const descargar = async (boton: string) => fireEvent.click(await screen.findByRole("button", { name: boton }));
 
-beforeEach(() => {
-  vi.clearAllMocks();
-});
-afterEach(() => {
-  vi.unstubAllGlobals();
-  useOrganizationStore.setState({ activeOrganizationId: null });
-});
+afterEach(() => useOrganizationStore.setState({ activeOrganizationId: null }));
 
 describe("GuionOfertaPanel", () => {
   it("no genera nada hasta que se pide", () => {
@@ -177,7 +171,6 @@ describe("GuionOfertaPanel · descargas", () => {
 
     await vi.waitFor(() => expect(aviso).toHaveBeenCalled());
     expect(aviso.mock.calls[0][1]?.description).toMatch(/Vuelve a generarlo/);
-    aviso.mockRestore();
   });
 });
 

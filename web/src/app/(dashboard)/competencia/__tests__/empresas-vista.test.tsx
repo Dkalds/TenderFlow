@@ -124,9 +124,7 @@ function pintar() {
 beforeEach(() => {
   estado.vista = "empresas";
   estado.admin = true;
-  setView.mockClear();
-  fetchWithAuth.mockReset();
-  fetchWithAuth.mockImplementation(responder);
+  fetchWithAuth.mockReset().mockImplementation(responder);
 });
 
 describe("Competencia › qué monta cada vista", () => {

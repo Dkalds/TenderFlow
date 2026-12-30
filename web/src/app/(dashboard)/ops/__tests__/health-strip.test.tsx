@@ -1,5 +1,5 @@
 /** La tira de salud de Ops: cuatro preguntas de guardia, cada una con su puerta. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
@@ -49,8 +49,6 @@ const montar = ({
 const celda = async (rotulo: string) => (await screen.findByText(rotulo)).closest("a")!;
 const pideEjecuciones = (fetchMock: ReturnType<typeof montar>) =>
   pedidas(fetchMock).some((url) => url.includes("/admin/ejecuciones"));
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("OpsHealthStrip", () => {
   it("cada celda lleva a la vista donde se actúa, y ninguna cuenta un acumulado", async () => {

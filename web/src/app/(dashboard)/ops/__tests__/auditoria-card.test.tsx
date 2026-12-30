@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fireEvent, screen } from "@testing-library/react";
 import { AuditoriaCard } from "../_components/administracion/auditoria-card";
 import { montarOps, pedidas } from "./montar-ops";
@@ -31,8 +31,6 @@ const montar = (verificacion: object = { valid: true, checked: 12000, first_tamp
     if (url.includes("/admin/users")) return [{ id: 7, email: "luis@tf.es", is_admin: true }];
     return url.includes("offset=2") ? SEGUNDA : PRIMERA;
   });
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("AuditoriaCard", () => {
   it("dice quién hizo qué y a quién, sin inventar el nombre de una cuenta anonimizada ni enseñar JSON", async () => {

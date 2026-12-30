@@ -3,7 +3,7 @@
  * que expone los filtros activos: cada uno tiene su chip, y una pantalla que no
  * los aplica ni pinta chips inertes ni se calla que los hay.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, fireEvent, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -128,14 +128,9 @@ const INICIAL: typeof estado = {
 const ver = ({ filtros, ...resto }: Partial<typeof estado>) =>
   Object.assign(estado, resto, filtros && { filtros: { ...SIN_FILTROS, ...filtros } });
 
-const barra = () => (
-  <TooltipProvider>
-    <ScopeBar />
-  </TooltipProvider>
-);
 const montar = (cambios: Partial<typeof estado> = {}) => {
   ver(cambios);
-  return render(barra());
+  return render(<ScopeBar />, { wrapper: TooltipProvider });
 };
 
 const boton = (name: string | RegExp) => screen.getByRole("button", { name });
@@ -143,13 +138,9 @@ const sinBoton = (name: string | RegExp) => expect(screen.queryByRole("button", 
 const paramsDelRecuento = () => estado.overviewKey.at(-1);
 
 beforeEach(() => {
-  vi.clearAllMocks();
   // La explicación de primer uso tiene su propio test (`ambito-intro.test.tsx`).
   marcarAmbitoIntroVista();
   ver(INICIAL);
-});
-afterEach(() => {
-  vi.useRealTimers();
 });
 
 describe("ScopeBar — en una pantalla con ámbito", () => {
@@ -365,7 +356,7 @@ describe.each(["/mercado", "/mi-perfil"])("ScopeBar — con y sin ámbito (%s)",
     expect(screen.queryByText(/llegan hasta el/)).not.toBeInTheDocument();
 
     ver({ paradas: [{ nombre: "PLACSP", ultimo_dato: "2026-12-14T20:18:00+00:00" }] });
-    rerender(barra());
+    rerender(<ScopeBar />);
     expect(screen.getByText(/Los datos de PLACSP llegan hasta el lun 14 dic/)).toBeInTheDocument();
   });
 });
@@ -377,7 +368,7 @@ it("la campana se monta una sola vez al pasar entre pantallas con y sin ámbito"
 
   for (const ruta of ["/mi-perfil", "/mercado", "/mi-perfil"]) {
     ver({ ruta });
-    rerender(barra());
+    rerender(<ScopeBar />);
     expect(screen.queryAllByRole("button", { name: "+ Añadir" })).toHaveLength(ruta === "/mercado" ? 1 : 0);
   }
 
@@ -488,7 +479,7 @@ describe("ScopeBar — búsqueda con espera", () => {
     const { rerender, teclear } = await abrirBuscador();
     teclear("sap");
     ver({ filtros: { q: "obras" } });
-    rerender(barra());
+    rerender(<ScopeBar />);
     expect(within(screen.getByRole("dialog")).getByLabelText("Buscar licitaciones")).toHaveValue("obras");
 
     // Lo que se estaba tecleando no pisa el valor que llegó de fuera.

@@ -4,7 +4,7 @@
  * nada (no hay endpoint inverso): cancela.
  */
 import * as React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiError } from "@/lib/api-client";
 import { conProveedores } from "@/test/proveedores";
@@ -92,12 +92,7 @@ const cerrarVentana = () => vi.advanceTimersByTimeAsync(UNDO_MS + 10);
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  apiMutate.mockClear();
   fetchWithAuth.mockResolvedValue({ items: ITEMS, total: ITEMS.length });
-});
-
-afterEach(() => {
-  vi.useRealTimers();
 });
 
 it.each([

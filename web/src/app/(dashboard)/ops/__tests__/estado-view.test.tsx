@@ -2,7 +2,7 @@
  * La vista Estado dice lo que la API dice, no lo que dice la red:
  * `/api/v1/health` responde 200 también cuando está degradado.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
@@ -41,8 +41,6 @@ const montar = (health: object = SANO, admin = false) =>
   );
 
 const componentes = async () => within(await screen.findByRole("region", { name: "Componentes" }));
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("Ops › Estado", () => {
   it("con todo en orden lo dice una vez, sin una celda de versión que la API nunca manda", async () => {

@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { SessionProvider } from "@/lib/auth";
 import { SPACE_VIEWS, VISTAS_FUSIONADAS, legacyRedirects } from "@/lib/space-views";
@@ -28,8 +28,6 @@ const OPS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const DASHBOARD_DIR = path.resolve(OPS_DIR, "..");
 
 const read = (...segments: string[]): string => readFileSync(path.join(OPS_DIR, ...segments), "utf8");
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("vistas de Ops", () => {
   it("cada vista declarada del espacio tiene su fichero, y la página lo monta", () => {

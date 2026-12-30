@@ -1,5 +1,5 @@
 // CU-29 — la campana enseña solo lo tuyo y marca como leído lo que abres.
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
 
@@ -83,10 +83,6 @@ const pulsar = (name: string | RegExp) => fireEvent.click(screen.getByRole("menu
 
 const eventSource = vi.fn();
 beforeEach(() => vi.stubGlobal("EventSource", eventSource));
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
-});
 
 describe("NotificationBell — solo lo tuyo", () => {
   it("cuenta lo sin leer de la organización activa, y abrirla no marca nada ni enseña el mercado ni un SSE", async () => {

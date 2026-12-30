@@ -78,7 +78,6 @@ const inspector = () => within(screen.getByRole("complementary", { name: "Detall
 const elegir = (titulo: string) => fireEvent.click(screen.getByRole("button", { name: `Ver detalle de ${titulo}` }));
 
 beforeEach(() => {
-  vi.clearAllMocks();
   servidor.resumen = {
     data: {
       organization_id: 1,

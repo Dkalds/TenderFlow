@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { AdminGuard } from "@/components/admin-guard";
 import { SessionProvider } from "@/lib/auth";
 import { respuestaDeContrato } from "@/test/contrato";
 import { conProveedores } from "@/test/proveedores";
-import { apiResponde } from "@/test/respuesta-api";
+import { apiResponde, servir } from "@/test/respuesta-api";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/admin" }));
@@ -21,11 +21,6 @@ const pintar = () =>
     </SessionProvider>,
     { wrapper: conProveedores() },
   );
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  push.mockReset();
-});
 
 describe("AdminGuard", () => {
   it("a quien administra le pinta el contenido", async () => {
@@ -57,10 +52,7 @@ describe("AdminGuard", () => {
   });
 
   it("mientras la sesión se resuelve pinta el esqueleto de la casa, no el `animate-pulse` de shadcn", () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => new Promise(() => {})),
-    );
+    servir(() => new Promise(() => {}));
     const { container } = pintar();
     expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
     expect(container.querySelector(".animate-pulse")).toBeNull();

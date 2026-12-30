@@ -7,15 +7,16 @@
 import type { ComponentType } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import { act } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SourceFreshnessPanel } from "@/components/source-freshness-panel";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { usePuedeEscribir } from "@/hooks/use-organization";
 import { analyticsKeys, metaKeys, organizationKeys } from "@/lib/query-keys";
 import { setJSON } from "@/lib/storage";
+import { conProveedores } from "@/test/proveedores";
+import { servir } from "@/test/respuesta-api";
 import { useCalidadDatos } from "@/app/(dashboard)/ops/_hooks/use-calidad-datos";
 import { useDetalleFavoritos } from "@/app/(dashboard)/detalle/_hooks/use-detalle-favoritos";
 import { useRadarConsola } from "@/app/(dashboard)/radar/_hooks/use-radar-consola";
@@ -32,27 +33,16 @@ const clienteNuevo = () => new QueryClient({ defaultOptions: { queries: { retry:
 const Rol = () => (usePuedeEscribir() ? "Nueva cuenta" : null);
 const Catalogo = () => (useMetaFilters().data ? "Abierto" : "1");
 const Calidad = () => (useCalidadDatos().isLoading ? "cargando" : "medido");
-const Frescura = () => (
-  <TooltipProvider>
-    <SourceFreshnessPanel />
-  </TooltipProvider>
-);
 // El servidor no sabe si la fila es nueva: no la anuncia.
 const VisitaDetalle = () => (useDetalleFavoritos().lastViewed < 2_000 ? "nueva" : null);
 const VisitaRadar = () => (useRadarConsola().lastVisit > 0 ? "nueva" : null);
 
 beforeEach(() => {
   localStorage.clear();
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(() => new Promise(() => {})),
-  );
+  servir(() => new Promise(() => {}));
 });
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  document.body.innerHTML = "";
-});
+afterEach(() => void (document.body.innerHTML = ""));
 
 it.each<[string, ComponentType, (cliente: QueryClient) => void, string, string]>([
   [
@@ -78,7 +68,7 @@ it.each<[string, ComponentType, (cliente: QueryClient) => void, string, string]>
   ],
   [
     "la frescura por fuente, que la tira de salud pide antes",
-    Frescura,
+    SourceFreshnessPanel,
     (c) => c.setQueryData(analyticsKeys.sourceFreshness, { sources: [] }),
     expect.any(String),
     expect.stringContaining("Aún no hay fuentes con actividad registrada"),
@@ -92,11 +82,7 @@ it.each<[string, ComponentType, (cliente: QueryClient) => void, string, string]>
   ],
   ["la última visita al Radar", VisitaRadar, () => setJSON("radar-last-visit", 1_000), "", "nueva"],
 ])("hidrata con el dato ya en el navegador: %s", async (_caso, Pantalla, yaSabido, delServidor, despues) => {
-  const pagina = (cliente: QueryClient) => (
-    <QueryClientProvider client={cliente}>
-      <Pantalla />
-    </QueryClientProvider>
-  );
+  const pagina = (cliente: QueryClient) => conProveedores(cliente)({ children: <Pantalla /> });
   const raiz = document.createElement("div");
   document.body.appendChild(raiz);
   raiz.innerHTML = renderToString(pagina(clienteNuevo()));

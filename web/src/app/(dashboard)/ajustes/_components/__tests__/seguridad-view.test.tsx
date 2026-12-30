@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
-import { apiDoble, REAUTENTICACION } from "./api-doble";
+import { apiDoble, REAUTENTICACION } from "@/test/respuesta-api";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const { sesion, refresh } = vi.hoisted(() => ({
@@ -42,7 +42,6 @@ async function activar() {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   api = apiDoble({
     [EMPEZAR]: [200, { otpauth_uri: URI }],
     [CONFIRMAR]: [200, { status: "ok", recovery_codes: RECUPERACION }],

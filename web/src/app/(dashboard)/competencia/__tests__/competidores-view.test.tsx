@@ -4,7 +4,7 @@
  * deja de compilar aquí. Fija además que las dos acciones de una fila —abrir su
  * perfil y meterla en el cara a cara— llegan a donde tienen que llegar.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import type { Schemas } from "@/lib/api-types";
@@ -32,38 +32,14 @@ vi.mock("@/components/export-popover", () => ({ ExportPopover: () => null }));
 vi.mock("@/components/charts/competitors-charts", () => ({ CompetidoresMapaChart: () => null }));
 
 import CompetidoresView from "../_components/competidores-view";
-import { competitor } from "./competidores-fixtures";
+import { ACME, BETA } from "./competidores-fixtures";
 
 type CompetitorResult = Schemas["CompetitorResult"];
 
 const COMPETIDORES: CompetitorResult = {
   competitors: [
-    competitor({
-      nombre: "Acme Sistemas",
-      empresa_id: 7,
-      empresa_ids: [7, 8],
-      es_agrupacion: true,
-      count: 10,
-      importe: 1_000_000,
-      cuota: 40,
-      importe_medio: 100_000,
-      baja_media: 20,
-      ofertas_medias: 3.5,
-      pct_monopolio: 10,
-      n_organos: 6,
-      pct_top_organo: 30,
-    }),
-    competitor({
-      nombre: "Beta Consulting",
-      empresa_id: 9,
-      count: 4,
-      importe: 400_000,
-      cuota: 16,
-      importe_medio: 100_000,
-      baja_media: 5,
-      n_organos: 2,
-      pct_top_organo: 75,
-    }),
+    { ...ACME, empresa_id: 7, empresa_ids: [7, 8], es_agrupacion: true },
+    { ...BETA, empresa_id: 9, nif: undefined, ofertas_medias: undefined, pct_monopolio: undefined },
   ],
   hhi: 1856,
   pct_oferta_unica: 27,
@@ -123,11 +99,6 @@ function renderVista(cambios: Partial<CompetitorResult> = {}) {
   );
   render(<CompetidoresView />, { wrapper: conProveedores() });
 }
-
-beforeEach(() => {
-  fetchWithAuth.mockReset();
-  apiGet.mockReset();
-});
 
 describe("Competidores — la vista contra el contrato", () => {
   it("el titular suma las cuotas de la API, y por adjudicaciones cuenta contra el total del ámbito", async () => {

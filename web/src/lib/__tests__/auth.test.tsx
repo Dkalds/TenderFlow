@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -25,10 +25,6 @@ function sesion(respuestas: Array<() => Response>, retry: false | number = false
 
 const admin = { ...YO, email: "admin@test.com", is_admin: true };
 const anonimo = { isAuthenticated: false, user: null };
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 describe("useSession", () => {
   it("fuera de SessionProvider lanza", () => {

@@ -1,9 +1,9 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import { useRadarDismissals } from "@/hooks/use-radar";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
+import { callUrl, servir } from "@/test/respuesta-api";
 import { useRadarProximas } from "../../_hooks/use-radar-proximas";
 import { consultasRadar } from "../prefetch";
 
@@ -11,8 +11,6 @@ vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 8,
   organizacionResuelta: () => true,
 }));
-
-afterEach(() => vi.unstubAllGlobals());
 
 const CUERPOS: Record<string, unknown> = {
   "/api/v1/radar/dismissals": { ids: ["A-1", "B-2"] },
@@ -22,8 +20,7 @@ const cuerpoDe = (url: string) => CUERPOS[url.split("?")[0]];
 
 // Si divergen, el cliente repite la petición o el hook lee una forma que no espera.
 it("el prefetch del Radar cachea bajo la clave de sus hooks, pide la misma ruta y guarda la misma forma", async () => {
-  const fetchMock = vi.fn(async (...call: unknown[]) => jsonResponse(cuerpoDe(callUrl(call))));
-  vi.stubGlobal("fetch", fetchMock);
+  const fetchMock = servir(cuerpoDe);
   const client = crearQueryClientDePrueba();
 
   renderHook(() => [useRadarDismissals(), useRadarProximas()], { wrapper: conProveedores(client) });

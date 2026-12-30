@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderConQuery } from "@/components/pliego/__tests__/pliego-render";
 import { AdjuntosPanel } from "@/components/pursuits/adjuntos-panel";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { callMethod, callUrl, respuesta, servir } from "@/test/respuesta-api";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("@/lib/toast", () => ({ toast }));
@@ -70,24 +70,22 @@ const EL_ADJUNTO = "/api/v1/pursuits/adjuntos/11";
 /** Monta el panel y devuelve cómo leer las peticiones de un método a una ruta. */
 function montar({ politica = {}, adjuntos = [ADJUNTO], biblioteca = [DE_BIBLIOTECA] } = {}) {
   // Gana la primera que case: método y prefijo de la URL.
-  const rutas: [string, string, () => Response][] = [
-    ["GET", BIBLIOTECA, () => jsonResponse(biblioteca)],
-    ["GET", "/api/v1/pursuits/adjuntos/politica", () => jsonResponse({ ...POLITICA, ...politica })],
-    ["POST", ADJUNTOS, () => jsonResponse(ADJUNTO, 201)],
-    ["GET", ADJUNTOS, () => jsonResponse(adjuntos)],
-    ["GET", `${EL_ADJUNTO}/enlace`, () => jsonResponse({ path: `${EL_ADJUNTO}/descargar?exp=9&t=abc`, expira_en: 9 })],
+  const rutas: [string, unknown][] = [
+    [`GET ${BIBLIOTECA}`, biblioteca],
+    ["GET /api/v1/pursuits/adjuntos/politica", { ...POLITICA, ...politica }],
+    [`POST ${ADJUNTOS}`, respuesta(201, ADJUNTO)],
+    [`GET ${ADJUNTOS}`, adjuntos],
+    [`GET ${EL_ADJUNTO}/enlace`, { path: `${EL_ADJUNTO}/descargar?exp=9&t=abc`, expira_en: 9 }],
     // Texto y no `Blob`: el de jsdom no es el que espera el `Response` de Node.
-    ["GET", `${EL_ADJUNTO}/descargar`, () => new Response("%PDF")],
-    ["PUT", `${EL_ADJUNTO}/indexable`, () => jsonResponse({ ...ADJUNTO, indexable: true, index_status: "pending" })],
-    ["DELETE", EL_ADJUNTO, () => new Response(null, { status: 204 })],
+    [`GET ${EL_ADJUNTO}/descargar`, new Response("%PDF")],
+    [`PUT ${EL_ADJUNTO}/indexable`, { ...ADJUNTO, indexable: true, index_status: "pending" }],
+    [`DELETE ${EL_ADJUNTO}`, respuesta(204)],
   ];
-  const fetchMock = vi.fn(async (...call: unknown[]) => {
-    const [url, metodo] = [callUrl(call), callMethod(call)];
-    const ruta = rutas.find(([m, prefijo]) => m === metodo && url.startsWith(prefijo));
+  const fetchMock = servir((url, metodo) => {
+    const ruta = rutas.find(([prefijo]) => `${metodo} ${url}`.startsWith(prefijo));
     if (!ruta) throw new Error(`petición inesperada: ${metodo} ${url}`);
-    return ruta[2]();
+    return ruta[1];
   });
-  vi.stubGlobal("fetch", fetchMock);
   renderConQuery(<AdjuntosPanel pursuitId={3} />);
   return (metodo: string, prefijo: string) =>
     fetchMock.mock.calls.filter((call) => callMethod(call) === metodo && callUrl(call).startsWith(prefijo)) as [
@@ -108,11 +106,7 @@ const cuerpo = (init: RequestInit) => JSON.parse(String(init.body));
 const pulsar = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }));
 const interruptor = () => screen.findByRole("switch", { name: "Permitir que se cite Propuesta técnica.pdf" });
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
-  rol.puedeEscribir = true;
-});
+afterEach(() => void (rol.puedeEscribir = true));
 
 describe("Añadir de la biblioteca (CU-45)", () => {
   it("no la pide hasta abrirla, avisa de lo caducado y manda copiar el documento", async () => {

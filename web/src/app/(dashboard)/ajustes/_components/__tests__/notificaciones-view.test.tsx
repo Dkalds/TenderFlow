@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { respuestaDeContrato } from "@/test/contrato";
 import { irA } from "@/test/navegacion-superficial";
 import { conProveedores } from "@/test/proveedores";
-import { apiDoble } from "./api-doble";
+import { apiDoble } from "@/test/respuesta-api";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));

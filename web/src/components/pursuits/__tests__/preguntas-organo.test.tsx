@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { fetchPorRuta, renderConQuery } from "@/components/pliego/__tests__/pliego-render";
+import { renderConQuery } from "@/components/pliego/__tests__/pliego-render";
 import { diaISO, diaISOEnDias } from "@/lib/utils";
-import { jsonResponse } from "@/hooks/__tests__/fetch-call";
 import escrita from "@/test/fixtures/pursuit-pregunta.json";
 import preguntas from "@/test/fixtures/pursuit-preguntas.json";
+import { escrituras, pedidas, respuesta, servir } from "@/test/respuesta-api";
 
 /** CU-48 — preguntas al órgano: propuestas con sus dos partes, estados y plazo. */
 const h = vi.hoisted(() => ({ puedeEscribir: true, copiar: vi.fn(() => Promise.resolve()), guardar: vi.fn() }));
@@ -40,31 +40,26 @@ const documento = (id: number, filename: string) => ({
 const DOCUMENTOS = { id_externo: "EXP-1", items: [documento(11, "PCAP.pdf"), documento(12, "Nota.pdf")] };
 
 function montar(cambios: Partial<PreguntasOrgano> = {}, status?: number) {
-  const fetch = fetchPorRuta(
-    [/\/preguntas/, status ? { detail: "Fallo" } : { ...DATOS, ...cambios }, status],
-    [/\/documentos$/, DOCUMENTOS],
-  );
-  // Una escritura devuelve su pregunta con lo que se le pidió, no la lista.
-  const leer = fetch.getMockImplementation()!;
-  fetch.mockImplementation((input: string, init?: RequestInit) => {
-    if (init?.method !== "POST" && init?.method !== "PATCH") return leer(input, init);
-    const { texto, estado } = JSON.parse(String(init.body)) as CambiosPregunta;
-    const clave = decodeURIComponent(/\/preguntas\/([^?]+)/.exec(input)?.[1] ?? "");
+  const fetch = servir((url, metodo, init) => {
+    if (url.endsWith("/documentos")) return DOCUMENTOS;
+    if (!url.includes("/preguntas")) return respuesta(404, { detail: `sin doble para ${url}` });
+    if (metodo === "GET") return status ? respuesta(status, { detail: "Fallo" }) : { ...DATOS, ...cambios };
+    // Una escritura devuelve su pregunta con lo que se le pidió, no la lista.
+    const { texto, estado } = JSON.parse(String(init?.body)) as CambiosPregunta;
+    const clave = decodeURIComponent(/\/preguntas\/([^?]+)/.exec(url)?.[1] ?? "");
     const previa = DATOS.preguntas?.find((pregunta) => pregunta.clave === clave) ?? escrita;
-    return Promise.resolve(jsonResponse({ ...previa, ...(texto ? { texto } : {}), ...(estado ? { estado } : {}) }));
+    return { ...previa, ...(texto ? { texto } : {}), ...(estado ? { estado } : {}) };
   });
   renderConQuery(<PreguntasOrganoPanel pursuitId={7} licitacionId="EXP-1" />);
   return fetch;
 }
 
-/** La escritura que salió por `fetch`: ruta y cuerpo. */
-async function escritura(fetch: ReturnType<typeof fetchPorRuta>, metodo: string) {
-  const [url, init] = await waitFor(() => {
-    const llamada = fetch.mock.calls.find(([, opciones]) => opciones?.method === metodo);
-    expect(llamada).toBeDefined();
-    return llamada!;
-  });
-  return { url: String(url), cuerpo: JSON.parse(String(init.body)) as unknown };
+/** La primera escritura que salió por `fetch` con ese método: ruta y cuerpo. */
+async function escritura(fetch: ReturnType<typeof servir>, metodo: string) {
+  const buscar = () => escrituras(fetch).find(([m]) => m === metodo);
+  await waitFor(() => expect(buscar()).toBeDefined());
+  const [, url, cuerpo] = buscar()!;
+  return { url, cuerpo };
 }
 
 const filaDe = (texto: string) => within(screen.getByText(texto).closest("li")!);
@@ -75,7 +70,6 @@ const escribir = (campo: string, value: string) =>
 beforeEach(() => {
   h.puedeEscribir = true;
 });
-afterEach(() => vi.unstubAllGlobals());
 
 describe("PreguntasOrganoPanel", () => {
   it("enseña el plazo y las dos partes de lo que no cuadra", async () => {
@@ -100,9 +94,7 @@ describe("PreguntasOrganoPanel", () => {
     const equipo = within(screen.getByRole("region", { name: "Preguntas del equipo" }));
     expect(equipo.getByText("¿Cuál de las dos fechas es la válida?")).toBeInTheDocument();
     expect(equipo.getByText("¿Se puede visitar la sede?")).toBeInTheDocument();
-    expect(
-      fetch.mock.calls.filter(([ruta, init]) => /\/preguntas/.test(String(ruta)) && init?.method !== "POST"),
-    ).toHaveLength(1);
+    expect(pedidas(fetch, "/preguntas").filter((p) => !p.startsWith("POST"))).toHaveLength(1);
   });
 
   it("anota una duda propia y vacía el campo", async () => {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, hydrate } from "@tanstack/react-query";
 import { apiResponde, respuesta } from "@/test/respuesta-api";
 
@@ -23,12 +23,6 @@ async function hidratar(...consultas: Parameters<typeof prefetchEnServidor>[0]):
 
 beforeEach(() => {
   cabeceras.actual = new Headers({ cookie: "session=abc; csrf_token=xyz" });
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
-  vi.restoreAllMocks();
 });
 
 describe("prefetchEnServidor", () => {

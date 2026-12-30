@@ -1,5 +1,5 @@
 /** Los dos formularios de `/equipo` con esquema: alta de organización e invitación de miembro. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -13,10 +13,6 @@ vi.mock("@/hooks/use-organization", () => ({
 import { toast } from "@/lib/toast";
 import { AnadirMiembroForm } from "../anadir-miembro-form";
 import { CrearOrganizacionForm } from "../crear-organizacion-form";
-
-afterEach(() => {
-  vi.clearAllMocks();
-});
 
 /** Escribe en el campo, pulsa el botón y devuelve el campo. */
 function enviar(etiqueta: string, value: string, boton: RegExp) {

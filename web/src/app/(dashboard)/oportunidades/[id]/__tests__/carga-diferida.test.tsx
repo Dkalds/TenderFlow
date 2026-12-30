@@ -89,7 +89,6 @@ const DESCARGA = { timeout: 15_000 };
 const TEST_LENTO = { timeout: 30_000 };
 
 beforeEach(() => {
-  vi.clearAllMocks();
   h.params.id = "9";
   h.pursuit.isPending = false;
   h.pursuit.data = oportunidad();

@@ -1,6 +1,6 @@
 /** Buscador del maestro: orden por cabecera, paginación con recuento honesto y sus estados. */
 import * as React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ApiError } from "@/lib/api-client";
 import { conProveedores } from "@/test/proveedores";
@@ -67,10 +67,6 @@ function renderLista(overrides: Partial<React.ComponentProps<typeof MaestroList>
   render(<MaestroList {...props} />, { wrapper: conProveedores() });
   return props;
 }
-
-afterEach(() => {
-  alternar.mockClear();
-});
 
 describe("ventanaDePaginas", () => {
   it.each([

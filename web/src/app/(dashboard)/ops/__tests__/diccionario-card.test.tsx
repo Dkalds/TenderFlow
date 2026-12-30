@@ -3,7 +3,7 @@
  * expedientes ajenos en el radar de todos, así que nada se guarda sin haber
  * enseñado antes cuántos traería.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
@@ -45,8 +45,6 @@ async function medir(palabra: string) {
   pulsar("Ver impacto");
   return campo;
 }
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("DiccionarioCard", () => {
   it("enseña las palabras de la tecnología elegida, y solo esas", async () => {

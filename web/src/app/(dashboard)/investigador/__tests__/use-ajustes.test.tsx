@@ -1,28 +1,37 @@
 /** `useAjustes`: las consultas recientes son de la cuenta; el navegador solo las cachea. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { investigadorKeys } from "@/lib/query-keys";
 import { conProveedores } from "@/test/proveedores";
+import { crearQueryClientDePrueba } from "@/test/query-client";
 
-const { apiGet, apiMutate } = vi.hoisted(() => ({ apiGet: vi.fn(), apiMutate: vi.fn() }));
+const { apiGet, apiMutate, sesion } = vi.hoisted(() => ({
+  apiGet: vi.fn(),
+  apiMutate: vi.fn(),
+  sesion: { user: null as { user_id: number; email: string } | null },
+}));
 vi.mock("@/lib/api-client", async (original) => ({
   ...(await original<typeof import("@/lib/api-client")>()),
   apiGet,
   apiMutate,
 }));
-vi.mock("@/lib/auth", () => ({ useSession: () => ({ user: { user_id: 1, email: "ana@example.com" } }) }));
+vi.mock("@/lib/auth", () => ({ useSession: () => ({ user: sesion.user }) }));
 
 import { arriba, useAjustes } from "../_hooks/use-ajustes";
+import { loadHistory, marcarHistorialSubido } from "../_lib/config-storage";
 
 const CACHE = "lsap:v1:search_history:1";
 const SUBIDO = "lsap:v1:search_history_subido:1";
 
-const montar = () => renderHook(() => useAjustes(), { wrapper: conProveedores() });
+const montar = (client = crearQueryClientDePrueba()) =>
+  renderHook(() => useAjustes(), { wrapper: conProveedores(client) });
 const guardar = (clave: string, valor: unknown) => window.localStorage.setItem(clave, JSON.stringify(valor));
 
 beforeEach(() => {
   window.localStorage.clear();
   apiGet.mockReset().mockResolvedValue({ consultas: [] });
   apiMutate.mockReset();
+  sesion.user = { user_id: 1, email: "ana@example.com" };
 });
 
 it("arriba sube la consulta sin repetirla y respeta el tope", () => {
@@ -103,5 +112,37 @@ describe("useAjustes · consultas recientes", () => {
 
     await waitFor(() => expect(result.current.history).toEqual([]));
     expect(apiMutate).not.toHaveBeenCalled();
+  });
+
+  it("lo que apunta A y se confirma tras cambiar la sesión no contamina a B, y sin sesión no se apunta", async () => {
+    marcarHistorialSubido(1);
+    marcarHistorialSubido(2);
+    apiGet.mockResolvedValueOnce({ consultas: ["previa A"] }).mockResolvedValueOnce({ consultas: ["propia B"] });
+    const mutacionA = Promise.withResolvers<{ consultas: string[] }>();
+    apiMutate.mockReturnValueOnce(mutacionA.promise);
+
+    const client = crearQueryClientDePrueba();
+    const enCache = (usuario: string) => client.getQueryData([...investigadorKeys.historial, usuario]);
+    const { result, rerender } = montar(client);
+
+    await waitFor(() => expect(result.current.history).toEqual(["previa A"]));
+    act(() => result.current.addHistory("secreto A"));
+    await waitFor(() => expect(apiMutate).toHaveBeenCalledTimes(1));
+
+    sesion.user = { user_id: 2, email: "bruno@example.com" };
+    rerender();
+    await waitFor(() => expect(result.current.history).toEqual(["propia B"]));
+
+    // La respuesta trae algo que la escritura optimista no puso: así se ve que llegó.
+    mutacionA.resolve({ consultas: ["secreto A", "previa A", "del servidor"] });
+    await waitFor(() => expect(enCache("1")).toEqual({ consultas: ["secreto A", "previa A", "del servidor"] }));
+    expect(result.current.history).toEqual(["propia B"]);
+    expect(enCache("2")).toEqual({ consultas: ["propia B"] });
+    expect(loadHistory(2)).toEqual(["propia B"]);
+
+    sesion.user = null;
+    rerender();
+    await act(async () => result.current.addHistory("sin sesión"));
+    expect(apiMutate).toHaveBeenCalledTimes(1);
   });
 });

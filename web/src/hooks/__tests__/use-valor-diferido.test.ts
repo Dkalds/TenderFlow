@@ -1,12 +1,11 @@
 /** El campo con espera que separa la búsqueda del ámbito de la URL. */
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useValorDiferido } from "@/hooks/use-valor-diferido";
 
 const RETRASO = 300;
 
 beforeEach(() => void vi.useFakeTimers());
-afterEach(() => void vi.useRealTimers());
 
 function montarCampo(externo = "") {
   const aplicar = vi.fn<(valor: string) => void>();

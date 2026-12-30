@@ -39,10 +39,6 @@ beforeEach(() => {
 afterEach(() => {
   Reflect.deleteProperty(window.navigator, "sendBeacon");
   conectarSumideroDeErrores(null);
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-  vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
 });
 
 describe("reportError · consola", () => {

@@ -1,9 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { callMethod, callUrl } from "@/hooks/__tests__/fetch-call";
 import type { Schemas } from "@/lib/api-types";
 import { conProveedores } from "@/test/proveedores";
-import { apiResponde, cuerpoEnviado } from "@/test/respuesta-api";
+import { apiResponde, callUrl, cuerpos } from "@/test/respuesta-api";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn(), primeraVez: () => true }));
@@ -42,9 +41,6 @@ async function montarCargado(perfil = PERFIL) {
 
 beforeEach(() => {
   organizacion.actual = 5;
-});
-afterEach(() => {
-  vi.unstubAllGlobals();
 });
 
 describe("cuerpoDePerfil", () => {
@@ -136,9 +132,8 @@ describe("usePerfilScoring", () => {
     act(() => result.current.removeKeyword("sap"));
     act(() => result.current.guardar());
 
-    const put = () => fetchMock.mock.calls.findIndex((c) => callMethod(c) === "PUT");
-    await waitFor(() => expect(put()).toBeGreaterThan(-1));
-    expect(cuerpoEnviado(fetchMock, put())).toMatchObject({
+    await waitFor(() => expect(cuerpos(fetchMock, "PUT")).not.toHaveLength(0));
+    expect(cuerpos(fetchMock, "PUT")[0]).toMatchObject({
       afinidad_keywords: null,
       cpvs: ["72000000"],
       organization_id: 5,

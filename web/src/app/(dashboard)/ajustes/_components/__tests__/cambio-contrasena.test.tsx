@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { conProveedores } from "@/test/proveedores";
-import { apiDoble } from "./api-doble";
+import { apiDoble } from "@/test/respuesta-api";
 
 const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/toast", () => ({ toast }));
@@ -30,7 +30,6 @@ function enviar(actual: string, nueva: string, confirmacion = nueva) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   api = apiDoble({ [CAMBIAR]: [200, { status: "ok" }] });
 });
 

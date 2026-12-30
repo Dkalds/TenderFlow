@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { SearchAutocomplete } from "@/components/ui/search-autocomplete";
 
@@ -17,8 +17,6 @@ function enfocar(value: string, props: Partial<ComponentProps<typeof SearchAutoc
 const tecla = (campo: HTMLElement, key: string) => fireEvent.keyDown(campo, { key });
 const activa = () => screen.getByRole("combobox").getAttribute("aria-activedescendant");
 const opciones = () => screen.queryAllByRole("option").map((opcion) => opcion.textContent);
-
-beforeEach(() => vi.clearAllMocks());
 
 describe("SearchAutocomplete", () => {
   it.each<[string, string, Partial<ComponentProps<typeof SearchAutocomplete>>, string[]]>([

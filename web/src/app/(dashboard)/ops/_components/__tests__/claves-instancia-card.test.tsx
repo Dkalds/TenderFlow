@@ -4,10 +4,10 @@
  * Los datos van tipados con el esquema generado: si el backend renombra un
  * campo, el test deja de compilar en vez de seguir pasando con una forma vieja.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import { conProveedores } from "@/test/proveedores";
+import { respuesta, servir } from "@/test/respuesta-api";
 import type { ClaveInstancia, ClavesInstancia } from "../../_hooks/use-admin-api-keys";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -55,15 +55,12 @@ const CLAVES: ClavesInstancia = {
 /** Monta la tarjeta y devuelve las peticiones que van saliendo, como «MÉTODO ruta». */
 function montar(cambios: Partial<ClavesInstancia> = {}, status = 200) {
   const peticiones: string[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (...call: unknown[]) => {
-      peticiones.push(`${callMethod(call)} ${callUrl(call).split("?")[0]}`);
-      return callMethod(call) === "DELETE"
-        ? jsonResponse({ id: 3, name: "Script antiguo", user_id: null, estado: "revocada" })
-        : jsonResponse({ ...CLAVES, ...cambios }, status);
-    }),
-  );
+  servir((url, metodo) => {
+    peticiones.push(`${metodo} ${url.split("?")[0]}`);
+    return metodo === "DELETE"
+      ? { id: 3, name: "Script antiguo", user_id: null, estado: "revocada" }
+      : respuesta(status, { ...CLAVES, ...cambios });
+  });
   render(<ClavesInstanciaCard />, { wrapper: conProveedores() });
   return peticiones;
 }
@@ -71,8 +68,6 @@ function montar(cambios: Partial<ClavesInstancia> = {}, status = 200) {
 async function fila(nombre: string) {
   return within((await screen.findByText(nombre)).closest("tr")!);
 }
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("Claves de la instancia: listado", () => {
   it("lee la ruta de administración y dice de quién es cada clave, cuándo caduca y si sigue viva", async () => {

@@ -1,14 +1,13 @@
 /** `use-follows` y el control `SeguirBoton` (ADR-031). */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SeguirBoton } from "@/components/seguir-boton";
 import { type Follow, useDejarDeSeguir, useFollows, useSeguir } from "@/hooks/use-follows";
 import { registrarEvento } from "@/lib/analytics";
 import { followKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { conProveedores } from "@/test/proveedores";
-import { limpiar, montar, partida, pedidas, servir } from "./entorno";
-import { jsonResponse } from "./fetch-call";
+import { montar, partida, pedidas, respuesta, servir } from "./entorno";
 
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn() }));
@@ -21,8 +20,6 @@ const CPV: Follow = {
   visibility: "private",
   created_at: "2026-09-01T00:00:00Z",
 };
-
-afterEach(limpiar);
 
 describe("useFollows", () => {
   it("pide sólo el tipo de la pantalla, sin los descartes, y cachea una lista por tipo", async () => {
@@ -70,7 +67,7 @@ describe("SeguirBoton", () => {
     const fetchMock = servir((_url, metodo) => {
       if (metodo === "GET") return { items: seguidos };
       seguidos.push(CPV);
-      return jsonResponse(CPV, 201);
+      return respuesta(201, CPV);
     }, []);
     render(<SeguirBoton targetType="cpv" targetId="72260000" etiqueta="el CPV 72260000" />, {
       wrapper: conProveedores(),

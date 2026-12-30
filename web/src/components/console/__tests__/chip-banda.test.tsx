@@ -3,11 +3,10 @@
  * contraste que promete su comentario (texto sobre su tinte al 10 % encima de la
  * tarjeta, en los dos temas).
  */
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { ChipBanda, esBandaConocida } from "@/components/console/chip-banda";
+import { color, mezcla, ratioContraste } from "@/test/contraste";
 
 const BANDAS = [
   ["Caliente", "score-hot"],
@@ -55,43 +54,9 @@ describe("esBandaConocida", () => {
   });
 });
 
-/* ── Contraste del chip ─────────────────────────────────────────────── */
-
-const CSS = readFileSync(path.resolve(__dirname, "../../../app/globals.css"), "utf8");
-
-type Rgb = readonly [number, number, number];
-
-function color(bloque: ":root" | ".dark", nombre: string): Rgb {
-  const inicio = CSS.indexOf(`  ${bloque} {`);
-  const cuerpo = CSS.slice(inicio, CSS.indexOf("\n  }", inicio));
-  const valor = cuerpo.match(new RegExp(`--${nombre}:\\s*([^;]+);`))?.[1];
-  if (!valor) throw new Error(`--${nombre} no está en ${bloque}`);
-  const [h, s, l] = valor.replace(/%/g, "").trim().split(/\s+/).map(Number);
-  const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
-  const canal = (n: number) => {
-    const k = (n + h / 30) % 12;
-    return l / 100 - a * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1)));
-  };
-  return [canal(0), canal(8), canal(4)];
-}
-
-function luminancia(c: Rgb): number {
-  const [r, g, b] = c.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function ratio(a: Rgb, b: Rgb): number {
-  const [claro, oscuro] = [luminancia(a), luminancia(b)].sort((x, y) => y - x);
-  return (claro + 0.05) / (oscuro + 0.05);
-}
-
-function tinte(frente: Rgb, fondo: Rgb, alfa: number): Rgb {
-  return [0, 1, 2].map((i) => frente[i] * alfa + fondo[i] * (1 - alfa)) as unknown as Rgb;
-}
-
-describe.each([":root", ".dark"] as const)("contraste del chip sobre la tarjeta (4,5:1) en %s", (tema) => {
+describe.each(["claro", "oscuro"] as const)("contraste del chip sobre la tarjeta (4,5:1) en %s", (tema) => {
   it.each(BANDAS)("%s sobre su tinte al 10 %%", (_banda, token) => {
     const texto = color(tema, token);
-    expect(ratio(texto, tinte(texto, color(tema, "card"), 0.1))).toBeGreaterThanOrEqual(4.5);
+    expect(ratioContraste(texto, mezcla(texto, color(tema, "card"), 0.1))).toBeGreaterThanOrEqual(4.5);
   });
 });

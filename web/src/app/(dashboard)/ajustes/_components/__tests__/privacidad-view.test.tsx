@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { onlineManager } from "@tanstack/react-query";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
-import { apiDoble, REAUTENTICACION } from "./api-doble";
+import { apiDoble, REAUTENTICACION } from "@/test/respuesta-api";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const session = { user: null as { email: string } | null, isLoading: false };
@@ -34,7 +34,6 @@ function eliminar(...respuesta: [status: number, cuerpo?: unknown]) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   session.user = { email: "ana@example.test" };
   vi.stubGlobal("location", {
     pathname: "/ajustes",

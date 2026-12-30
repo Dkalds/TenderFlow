@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import PasswordResetPage from "@/app/restablecer-contrasena/page";
@@ -18,8 +18,6 @@ const cambiarFragmento = (fragmento: string) => {
 const pintar = () => render(<PasswordResetPage />, { wrapper: conProveedores() });
 
 beforeEach(() => enLaUrl());
-afterEach(() => vi.unstubAllGlobals());
-
 /** Pide el enlace y espera la confirmación, que es la misma exista o no la cuenta. */
 async function pedirEnlace() {
   fireEvent.change(screen.getByLabelText("Correo electrónico"), { target: { value: "persona@example.test" } });

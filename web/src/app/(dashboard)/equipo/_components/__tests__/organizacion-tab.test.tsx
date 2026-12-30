@@ -1,8 +1,8 @@
 /** Pestaña «Organización»: marca qué falta en el perfil y no ofrece escribir a quien solo lee. */
 import { render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { describe, expect, it } from "vitest";
 import { conProveedores } from "@/test/proveedores";
+import { respuesta, servir } from "@/test/respuesta-api";
 
 import { OrganizacionTab } from "../organizacion-tab";
 
@@ -20,22 +20,15 @@ function pintar(capacidad: object | null, { canManage = true, isPersonal = false
     capabilities: capacidad,
     nifs: capacidad && { nifs: [] },
   };
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (...llamada: unknown[]) => {
-      const cuerpo = respuestas[callUrl(llamada).split("/").at(-1)!];
-      if (cuerpo === undefined) throw new Error(`URL no esperada: ${callUrl(llamada)}`);
-      return cuerpo ? jsonResponse({ organization_id: 7, ...cuerpo }) : jsonResponse({ detail: "boom" }, 500);
-    }),
-  );
+  servir((url) => {
+    const cuerpo = respuestas[url.split("/").at(-1)!];
+    if (cuerpo === undefined) throw new Error(`URL no esperada: ${url}`);
+    return cuerpo ? { organization_id: 7, ...cuerpo } : respuesta(500, { detail: "boom" });
+  });
   render(<OrganizacionTab organizationId={7} canManage={canManage} isPersonal={isPersonal} />, {
     wrapper: conProveedores(),
   });
 }
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 describe("OrganizacionTab", () => {
   it("marca las cuatro familias vacías para explicar los «desconocido»", async () => {

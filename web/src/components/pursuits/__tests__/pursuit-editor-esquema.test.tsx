@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PursuitEditor } from "@/components/pursuits/pursuit-editor";
 import type { Pursuit } from "@/hooks/use-pursuits";
@@ -20,8 +20,6 @@ const editor = (cambios: Partial<Pursuit>) => (
 const precio = () => screen.getByRole("textbox", { name: "Oferta prevista, sin IVA (€)" });
 const escribir = (campo: HTMLElement, value: string) => fireEvent.change(campo, { target: { value } });
 const guardar = () => fireEvent.click(screen.getByRole("button", { name: /Guardar cambios/ }));
-
-afterEach(() => mutateAsync.mockClear());
 
 /** Validación por esquema de la ficha de oportunidad: un importe ilegible se explica bajo su campo. */
 describe("PursuitEditor — esquema", () => {

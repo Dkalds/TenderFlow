@@ -1,9 +1,9 @@
 /** Las acciones de la cola por desacuerdo, vistas desde lo que llega a `POST /api/v1/feedback`. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import { respuestaDeContrato } from "@/test/contrato";
 import { conProveedores } from "@/test/proveedores";
+import { escrituras, pedidas, respuesta, servir } from "@/test/respuesta-api";
 import type { EtiquetaTaxonomia, QueueItem } from "../../_lib/active-learning";
 import { useActiveLearning, type ActiveLearning } from "../use-active-learning";
 
@@ -43,19 +43,16 @@ type Paso = (h: ActiveLearning) => void;
 
 /** Monta el hook con la cola ya cargada y da los pasos. */
 async function trasPasos(...pasos: Paso[]) {
-  const fetchMock = vi.fn(async (...call: unknown[]) =>
-    callMethod(call) === "POST"
-      ? jsonResponse({ status: "ok", expediente: "x", stored_at: "t" }, 201)
-      : jsonResponse(RESPUESTAS[callUrl(call).split("?")[0]] ?? {}),
+  const fetchMock = servir((url, metodo) =>
+    metodo === "POST"
+      ? respuesta(201, { status: "ok", expediente: "x", stored_at: "t" })
+      : (RESPUESTAS[url.split("?")[0]] ?? {}),
   );
-  vi.stubGlobal("fetch", fetchMock);
   const { result } = renderHook(() => useActiveLearning(), { wrapper: conProveedores() });
   await waitFor(() => expect(result.current.items).toHaveLength(3));
   for (const paso of pasos) act(() => paso(result.current));
   return { fetchMock, result };
 }
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("useActiveLearning — cola por desacuerdo", () => {
   it("empieza por la estrategia de desacuerdo, con la taxonomía de la API", async () => {
@@ -63,9 +60,7 @@ describe("useActiveLearning — cola por desacuerdo", () => {
 
     await waitFor(() => expect(result.current.taxonomia).toEqual(TAXONOMIA));
     expect(result.current.strategy).toBe("desacuerdo");
-    expect(fetchMock.mock.calls.map((call) => callUrl(call))).toContain(
-      "/api/v1/feedback/queue?strategy=desacuerdo&limit=20",
-    );
+    expect(pedidas(fetchMock)).toContain("GET /api/v1/feedback/queue?strategy=desacuerdo&limit=20");
   });
 
   it.each<[string, Paso[], object]>([
@@ -108,11 +103,8 @@ describe("useActiveLearning — cola por desacuerdo", () => {
   ])("%s", async (_caso, pasos, cuerpo) => {
     const { fetchMock } = await trasPasos(...pasos);
 
-    const envios = () => fetchMock.mock.calls.filter((call) => callMethod(call) === "POST");
-    await waitFor(() => expect(envios()).not.toHaveLength(0));
-    expect(envios().map((call) => [callUrl(call), JSON.parse(String((call[1] as RequestInit).body))])).toEqual([
-      ["/api/v1/feedback", cuerpo],
-    ]);
+    await waitFor(() => expect(escrituras(fetchMock)).not.toHaveLength(0));
+    expect(escrituras(fetchMock)).toEqual([["POST", "/api/v1/feedback", cuerpo]]);
   });
 
   it.each<[string, Paso[], string, string[]]>([

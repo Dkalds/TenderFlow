@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import { fetchPorRuta, renderConQuery } from "@/components/pliego/__tests__/pliego-render";
-import { callUrl } from "@/hooks/__tests__/fetch-call";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
+import { callUrl } from "@/test/respuesta-api";
 
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 7,
@@ -56,8 +56,6 @@ function montar(respuesta: unknown) {
   const fetchMock = fetchPorRuta([/\/checklist/, respuesta], [/./, { items: [] }]);
   return { fetchMock, ...renderConQuery(<FichaCumplo licitacion={LICITACION} />) };
 }
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("FichaCumplo", () => {
   it("pide el checklist del expediente para la organización activa y da los conteos", async () => {

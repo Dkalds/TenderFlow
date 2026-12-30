@@ -5,7 +5,7 @@
  * de sus socios, desde cualquiera de las dos.
  */
 import * as React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import type { Schemas } from "@/lib/api-types";
@@ -86,10 +86,6 @@ const textosDeLista = () =>
 /** La cifra de cada una de las dos formas en «Importe medio por contrato». */
 const importeMedio = (forma: "En UTE" | "En solitario") =>
   within(screen.getByText("Importe medio por contrato").parentElement!).getByText(forma).nextElementSibling;
-
-afterEach(() => {
-  useFilteredQuery.mockReset();
-});
 
 describe("UTE — el contrato de la API llega a pantalla", () => {
   it("pide las UTE del ámbito, y titula y compara con las cifras de la API", () => {

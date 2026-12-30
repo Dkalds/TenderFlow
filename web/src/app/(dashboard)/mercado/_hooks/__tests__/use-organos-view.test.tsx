@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act, waitFor } from "@testing-library/react";
 
 /**
@@ -49,10 +49,6 @@ async function montar(search = "", lista: unknown = LISTA) {
   const filtrados = () => vista.result.current.filteredItems.map((i) => i.organo_contratacion);
   return { ...vista, filtrados };
 }
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 describe("useOrganosView", () => {
   it("el ranking se pide con el ámbito de la URL de la página", async () => {

@@ -3,8 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useAskModels, useChat } from "@/hooks/use-ask";
 import { ApiError } from "@/lib/api-client";
 import { type AskStreamResult, streamAsk, streamResumen } from "@/lib/ask-stream";
-import { limpiar, montar, pedidas, servir } from "./entorno";
-import { jsonResponse } from "./fetch-call";
+import { montar, pedidas, respuesta as respuestaApi, servir } from "./entorno";
 
 vi.mock("@/lib/ask-stream", () => ({ streamAsk: vi.fn(), streamResumen: vi.fn() }));
 // La organización resuelta a mitad de test cambiaría la identidad de los callbacks.
@@ -35,10 +34,7 @@ function montarChat() {
   };
 }
 
-afterEach(() => {
-  limpiar();
-  vi.resetAllMocks();
-});
+afterEach(() => void vi.resetAllMocks());
 
 describe("useChat", () => {
   it("empieza vacío, y una pregunta en blanco no cambia nada", async () => {
@@ -256,7 +252,7 @@ describe("useAskModels", () => {
     // Con `staleTime: Infinity`, guardar el fallo como `[]` vaciaba el selector hasta recargar.
     let caida = true;
     const fetchMock = servir(() =>
-      caida ? jsonResponse({ detail: "boom" }, 500) : { default: "gpt-4", models: ["gpt-4", "gpt-3.5"] },
+      caida ? respuestaApi(500, { detail: "boom" }) : { default: "gpt-4", models: ["gpt-4", "gpt-3.5"] },
     );
     const { result } = montar(() => useAskModels());
 

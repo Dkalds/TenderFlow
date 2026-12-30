@@ -25,7 +25,6 @@ const ofertar = () =>
   fireEvent.change(screen.getByLabelText("Oferta prevista, sin IVA (€)"), { target: { value: "90000" } });
 
 beforeEach(() => {
-  mutateAsync.mockClear();
   miembros.data = [
     { user_id: 5, display_name: "Ana Gómez", email: "ana@example.test" },
     { user_id: 9, display_name: null, email: "solo-correo@example.test" },

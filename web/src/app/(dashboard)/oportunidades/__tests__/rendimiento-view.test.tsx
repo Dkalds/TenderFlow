@@ -74,7 +74,6 @@ const METRICS: PursuitMetrics = {
 };
 
 beforeEach(() => {
-  vi.clearAllMocks();
   irA("/oportunidades?vista=rendimiento");
   backend.data = METRICS;
   backend.rangos = [];

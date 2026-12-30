@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import type { PipelineAgenda } from "@/hooks/use-pursuits";
 
@@ -65,10 +65,6 @@ const montar = () => renderHook(() => useAgendaAcciones()).result;
 /** Pulsa «Deshacer» en el último aviso. */
 const deshacer = (aviso: typeof toast | typeof toast.success) =>
   (aviso.mock.calls[0][1] as { action: { onClick: () => void } }).action.onClick();
-
-beforeEach(() => {
-  vi.clearAllMocks();
-});
 
 describe("useAgendaAcciones", () => {
   // Abrir una señal también la sigue: no hay ficha a la que ir todavía.

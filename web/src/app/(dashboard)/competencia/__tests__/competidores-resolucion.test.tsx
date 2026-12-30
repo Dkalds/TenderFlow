@@ -1,5 +1,5 @@
 /** El aviso de cobertura del maestro en la pantalla de las cuotas, con el umbral compartido con Empresas. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { act, render, screen, waitFor } from "@testing-library/react";
@@ -12,10 +12,6 @@ import { empresasKeys } from "@/lib/query-keys";
 import { conProveedores } from "@/test/proveedores";
 import { crearQueryClientDePrueba } from "@/test/query-client";
 import { CompetidoresResolucion } from "../_components/competidores-resolucion";
-
-afterEach(() => {
-  fetchWithAuth.mockReset();
-});
 
 describe("CompetidoresResolucion", () => {
   it("por debajo del umbral avisa de las cuotas y lleva a la cola de revisión", async () => {

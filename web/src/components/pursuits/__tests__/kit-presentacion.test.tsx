@@ -40,7 +40,6 @@ function montar(items: object[], estado_ficha = "extraida") {
 }
 
 afterEach(() => {
-  vi.clearAllMocks();
   h.running = false;
   h.puedeEscribir = true;
   h.biblioteca = [];

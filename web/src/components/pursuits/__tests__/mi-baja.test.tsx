@@ -1,5 +1,5 @@
 /** Las cifras salen tal como las da el backend: aquí no se recalcula nada. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 
 vi.mock("@/hooks/use-organization", () => ({
@@ -8,25 +8,22 @@ vi.mock("@/hooks/use-organization", () => ({
 }));
 
 import { MiBajaPanel, formatDelta, ordenarSegmentos } from "@/components/pursuits/mi-baja";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import type { MiBajaSegmento } from "@/hooks/use-mi-baja";
 import { respuestaDeContrato } from "@/test/contrato";
 import { conProveedores } from "@/test/proveedores";
+import { apiResponde, callUrl } from "@/test/respuesta-api";
 
 /** Un segmento de CPV con mercado y otro de órgano con muestra corta. */
 const RESPUESTA = respuestaDeContrato("/api/v1/pursuits/mi-baja");
 const [CPV, ORGANO] = RESPUESTA.segmentos;
 
 function pintar(segmentos: MiBajaSegmento[], organo: string | null = null) {
-  const fetchMock = vi.fn((..._args: unknown[]) => Promise.resolve(jsonResponse({ ...RESPUESTA, segmentos })));
-  vi.stubGlobal("fetch", fetchMock);
+  const fetchMock = apiResponde(200, { ...RESPUESTA, segmentos });
   render(<MiBajaPanel organo={organo} />, { wrapper: conProveedores() });
   return fetchMock;
 }
 
 const filaDelCpv = async () => within((await screen.findByText("CPV 7220")).closest("tr")!);
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("MiBajaPanel", () => {
   it("pide la baja de la organización activa y pinta las cifras del backend", async () => {
