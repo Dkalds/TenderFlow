@@ -25,7 +25,8 @@ _LLM_LIMITER: CapacityLimiter | None = None
 KDF_TOKENS = 3
 
 #: Preguntas a la IA a la vez. Cada una retiene un hilo hasta 20 s si el proveedor se
-#: cuelga: en el pool general (24), dos docenas dejarían a la API sin hilos.
+#: cuelga: en el pool general (24), dos docenas dejarían a la API sin hilos. El
+#: Investigador abre además hilos propios, que pueden durar más que la pregunta.
 LLM_TOKENS = 8
 
 

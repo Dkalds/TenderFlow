@@ -5,7 +5,7 @@ anterior de ``llm/client.py``) llegó a su EOL el 2026-08-07 y devolvió 410
 durante seis días antes de que nadie lo notara — la IA entera degradada en
 silencio. La cadena de fallback de ``stream_llm_response`` mitiga el impacto;
 este canary avisa ANTES con dos comprobaciones por modelo NIM de
-``AVAILABLE_MODELS``:
+``AVAILABLE_MODELS`` y por el de reserva del Investigador:
 
 1. **Catálogo** (``GET /v1/models``, público, sin auth): el modelo sigue
    listado. Es lo que dio la alerta del EOL de deepseek.
@@ -58,7 +58,7 @@ def run() -> dict[str, Any]:
 
     Claves:
 
-    - ``checked``: modelos NIM de ``AVAILABLE_MODELS``.
+    - ``checked``: modelos NIM de ``AVAILABLE_MODELS`` y el de reserva.
     - ``missing``: modelos que ya no se pueden usar, ausentes del catálogo o
       listados pero con el chat en 404/410 (``unserved`` es el segundo grupo).
     - ``unserved``: listados en el catálogo cuyo chat responde 404/410.
@@ -74,8 +74,9 @@ def run() -> dict[str, Any]:
     """
     from llm.client import AVAILABLE_MODELS, provider_for, provider_key_available
     from llm.disponibilidad import sondear
+    from services.investigador.preguntas import RESERVA
 
-    nim_models = [m for m in AVAILABLE_MODELS if provider_for(m) == "nvidia"]
+    nim_models = [*(m for m in AVAILABLE_MODELS if provider_for(m) == "nvidia"), RESERVA]
     result: dict[str, Any] = {
         "checked": len(nim_models),
         "missing": [],
@@ -85,8 +86,6 @@ def run() -> dict[str, Any]:
         "chat_skipped": None,
         "error": None,
     }
-    if not nim_models:
-        return result
 
     try:
         catalog = leer_catalogo()

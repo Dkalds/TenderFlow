@@ -87,8 +87,11 @@ se cuenta para saber qué filtro añadir después.
 
 ```
 frase + frases anteriores
-   → IA: elige una de tres salidas (primero sin razonar, unos 2 s; si lo que
-     devuelve no es válido, otra vez razonando)
+   → IA: elige una de tres salidas (primero sin razonar, 1 o 2 s; la petición que
+     no contesta en 4 s se corta y se repite, con 8 s; si lo que devuelve no es válido, otra
+     vez razonando). A los 3 s sin respuesta, o antes si falla, se pregunta también a
+     otro modelo de NVIDIA, razonando y sin las frases anteriores si hay ficha. Gana el
+     primero que conteste
        buscar(ficha)      → validar → SQL propio → resultado con cobertura
        sin_datos(motivo)  → «Eso no se publica» + motivo
        no_cubierto(qué)   → «Todavía no sé filtrar por eso» + búsqueda por palabras
@@ -304,8 +307,8 @@ Con la pregunta real del propietario y los datos de hoy:
 - Las instrucciones no llevan el glosario de la prueba, que explicaba cómo escribir
   SQL y era casi todo su gasto (~8.000 tokens). Si el examen baja, vuelve. Con el
   presupuesto agotado se cae a la búsqueda por palabras. Una respuesta no válida y su
-  repetición se cobran las dos; una llamada cortada por plazo no se anota, porque el
-  proveedor no dice cuánto gastó.
+  repetición se cobran las dos, y también la del modelo que llega segundo; una llamada
+  cortada por plazo no se anota, porque el proveedor no dice cuánto gastó.
 
 ## 8. Cómo se sabe que funciona
 

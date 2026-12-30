@@ -93,7 +93,9 @@ def sdk(monkeypatch: pytest.MonkeyPatch, guardia: _Guardia) -> _Sdk:
     return falso
 
 
-def _elegir(plazo_s: float = 20, *, razonar: bool = False) -> Eleccion:
+def _elegir(
+    plazo_s: float = 20, *, razonar: bool = False, tope_peticion_s: float | None = None
+) -> Eleccion:
     mensajes = [{"role": "user", "content": FRASE}]
     return elegir_herramienta(
         "Eres…",
@@ -101,6 +103,7 @@ def _elegir(plazo_s: float = 20, *, razonar: bool = False) -> Eleccion:
         [BUSCAR],
         plazo_s=plazo_s,
         razonar=razonar,
+        tope_peticion_s=tope_peticion_s,
     )
 
 
@@ -157,6 +160,50 @@ def test_reintenta_dentro_del_plazo(sdk: _Sdk) -> None:
     assert [p["model"] for p in sdk.peticiones] == [SUPER, SUPER]
 
 
+def test_una_peticion_muda_se_corta_y_se_repite_sin_esperar(
+    sdk: _Sdk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """NVIDIA deja a veces una petición sin contestar; otra nueva suele contestar en 1 s. El
+    tope crece por si va lento y no mudo. Las mudas no alargan la espera de un rechazo."""
+    reloj, esperas = [1000.0], []
+    monkeypatch.setattr(time, "monotonic", lambda: reloj[0])
+    monkeypatch.setattr(openai_provider, "backoff_wait", lambda s, _: esperas.append(s))
+    guion = ["muda", "muda", _ErrorHTTP(429), _respuesta()]
+
+    def create(**_: Any) -> SimpleNamespace:
+        paso = guion.pop(0)
+        if paso == "muda":
+            reloj[0] += sdk.clientes[-1]["timeout"]
+            raise TimeoutError
+        if isinstance(paso, Exception):
+            raise paso
+        assert isinstance(paso, SimpleNamespace)
+        return paso
+
+    monkeypatch.setattr(sdk, "create", create)
+    assert _elegir(tope_peticion_s=4).nombre == "buscar"
+    assert [c["timeout"] for c in sdk.clientes] == [4, 8, 8, 8]
+    assert esperas == [1]
+
+
+def test_un_rechazo_por_ritmo_espera_cada_vez_mas(
+    sdk: _Sdk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reloj, esperas = [1000.0], []
+    monkeypatch.setattr(time, "monotonic", lambda: reloj[0])
+
+    def espera(segundos: float, _: object) -> None:
+        esperas.append(segundos)
+        reloj[0] += segundos
+
+    monkeypatch.setattr(openai_provider, "backoff_wait", espera)
+    sdk.cola = [_ErrorHTTP(429)] * 9
+    with pytest.raises(SinEleccion) as e:
+        _elegir(tope_peticion_s=4)
+    assert e.value.motivo == "plazo"
+    assert esperas == [1, 2, 4, 8]
+
+
 def test_con_el_plazo_agotado_no_abre_otro_intento(
     sdk: _Sdk, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -205,6 +252,15 @@ def test_respuesta_que_no_se_entiende(sdk: _Sdk, rara: Any) -> None:
     with pytest.raises(SinEleccion) as e:
         _elegir()
     assert e.value.motivo == "proveedor"
+
+
+def test_se_le_puede_pedir_a_un_modelo_concreto(sdk: _Sdk) -> None:
+    laguna = "poolside/laguna-xs-2.1"
+    sdk.cola = [_respuesta()]
+    elegir_herramienta("Eres…", [], [BUSCAR], plazo_s=20, razonar=True, modelo=laguna)
+    [peticion] = sdk.peticiones
+    assert peticion["model"] == laguna
+    assert peticion["extra_body"] == {"chat_template_kwargs": {"enable_thinking": True}}
 
 
 def test_sin_clave_no_llama(sdk: _Sdk, monkeypatch: pytest.MonkeyPatch) -> None:
