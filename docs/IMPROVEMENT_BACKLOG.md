@@ -38,13 +38,11 @@ Lo que un ítem atribuye al propietario y no está en esta lista no te espera a 
 
 **Permisos, secretos y variables**
 
-- Decidir si Renovate fusiona solo lo que `renovate.json` ya le permite. Hoy no puede: «Reglas del PR» exige la sección `## Revisión` y sus PR no la llevan. Hacerlo es eximir en `scripts/check_pr.py` a los PR de `renovate[bot]` que solo toquen ficheros de versiones, y eso relaja un gate ([ADR-047](adr/ADR-047-ampliar-contraer-y-ensayar.md)). Si no, cada PR suyo lo fusiona una persona.
 - `NEXT_PUBLIC_LEGAL_NIF` y `NEXT_PUBLIC_LEGAL_DOMICILIO` reales en Production del proyecto `tenderflow` de Vercel (el 2026-12-30 `/aviso-legal` dice «Pendiente de completar» en los dos); después, restaurar el `throw` del guard legal en `web/next.config.ts` (su `shortcut:` del 2026-12-05), que avisa en vez de romper el build para que `master` se despliegue.
 - `NEXT_PUBLIC_CONTACT_EMAIL` en Vercel: `/aviso-legal` publica un buzón de `tenderflow.es`, y ese dominio es de otra empresa con un producto del mismo nombre (visto el 2026-12-30), así que las peticiones de protección de datos irían a un tercero. Poner un buzón tuyo y redesplegar.
 - Check externo del latido (healthchecks.io o equivalente; periodo 6 h, gracia 2 h) con su URL en el secret de Actions `HEALTHCHECK_HEARTBEAT_URL`; lanzar `healthcheck.yml` a mano y ver `latido_enviado` en el log y el ping en el panel ([observability-alerts.md §3.1](runbooks/observability-alerts.md)). Al pasar el cron al worker, la misma URL en `tenderflow-worker`. Sin él, si el cron del healthcheck deja de correr nadie lo nota (`scheduler/latido.py`).
 - `SENTRY_DSN` en `tenderflow-worker` cuando exista, y opcional en `tenderflow-mcp` ([mcp-interno.md](runbooks/mcp-interno.md)); la API ya lo lleva. Sin probar: que un error provocado llegue sin query string, cookies ni cabeceras fuera de `host`, `user-agent` y `referer`.
 - Entrar con Microsoft: activar el proveedor. El [RFC de vinculación](rfc/2026-12-30-rfc-vincular-microsoft.md) está aprobado y su PR 2 espera a los pasos 1 a 4. El 2026-12-30 está apagado: en Render no existe `OAUTH_MICROSOFT_CLIENT_ID` (la API responde 501) ni en Vercel `NEXT_PUBLIC_OAUTH_MICROSOFT`. Sin la vinculación, una cuenta que ya entra con Google no puede entrar con Microsoft. Pasos: (1) en <https://entra.microsoft.com>, registrar una aplicación para cualquier tenant y cuentas personales, con la URL de retorno web `https://tenderflowesp.vercel.app/api/v1/auth/oauth/microsoft/callback`; (2) en *Token configuration*, añadir `email` y `xms_edov` al ID token ([ADR-037](adr/ADR-037-correo-acreditado-y-vinculacion-por-proveedor.md) §3; sin ellos no entra nadie); (3) crear un secreto y guardar `OAUTH_MICROSOFT_CLIENT_ID` y `OAUTH_MICROSOFT_CLIENT_SECRET` en el servicio `TenderFlow` de Render, que al guardarlas despliega `master`; (4) abrir `https://tenderflowesp.vercel.app/api/v1/auth/oauth/microsoft/authorize`, seguir su `authorization_url` en el mismo navegador y comprobar que el log no trae `oidc_id_token_email_not_verified`; usar un correo que ya entra con Google, y entonces acabar en `account_other_provider` es el resultado bueno: con otro correo autorizado se crearía una segunda cuenta; (5) cuando esté la vinculación en Ajustes, y no antes, poner `NEXT_PUBLIC_OAUTH_MICROSOFT=1` en Production de Vercel y redesplegar.
-- OK para tocar `.env.example`, que AGENTS.md §6 reserva — [Flecos de la rama de rendimiento](#p3-rendimiento-2026-09-flecos-de-la-rama-de-rendimiento). Y OK para `.secrets.baseline`, para poner al día `.impeccable/design.json` (paleta anterior a la de `DESIGN.md` del 2026-12-30; solo lo usa el panel en vivo de Impeccable), porque `detect-secrets` toma su huella por secreto: `/impeccable document` y después `detect-secrets scan --baseline .secrets.baseline`.
 
 **Infraestructura y pagos**
 
@@ -70,7 +68,6 @@ Sin ítem propio y sin nada que esperar del propietario. Al hacer una, se borra.
 - Corpus CODICE (`tests/fixtures/placsp/`): hay catorce casos reales y once sintéticos sin ejemplar real en el feed (su procedencia, en el README del corpus). Decidir si se queda así o se borran los dos ficticios, 01 y 12.
 - Limitar o no `hubs_cpv` (`db/repositories/publico.py`) a divisiones TI: el 2026-12-30 `/cpv` enlaza 1.014 códigos y 420 no son de las divisiones 72, 48, 32 ni 30. Son contratos con tecnología clasificados bajo otro CPV, pero un visitante ve agricultura y alimentos en un radar de TI.
 - Variable de repo `PLIEGO_FACTS_ENABLED` (coste LLM): confirmar su valor y si el lote nocturno sigue; el 2026-12-01 extraía de 12 a 23 fichas al día.
-- `.env.example`, comentario de `FOLLOWS_LECTURA`: ya no se enciende a mano; decir que sin la variable decide sola la flag `follows_lectura` ([cutover-follows.md](runbooks/cutover-follows.md)).
 
 ---
 
@@ -547,12 +544,10 @@ _Sin ítems abiertos._
 - **Riesgo:** medio — es el dato más sensible del producto.
 
 ### [P3] [Rendimiento 2026-09] Flecos de la rama de rendimiento
-- **Estado actual (2026-12-30):** `mixto` — Quedan dos flecos pequeños. Propietario: el OK para tocar `.env.example`. Código: declarar ahí las variables que faltan y comprobar si la imagen Open Graph de la ficha pública sigue siendo dinámica. Los objetivos del bundle están en el ítem del marco común.
-- **Área:** .env.example (OK humano), render.yaml, web/src/app
-- **Problema:**
-  - `.env.example` no declara `DB_POOL_MIN_SIZE`, `DB_READ_POOL_MIN_SIZE`, `API_ANALYTICS_STATEMENT_TIMEOUT_MS`, `UVICORN_LIMIT_CONCURRENCY`, `VIGIA_TURNOS_APP_ID` ni `VIGIA_TURNOS_APP_PRIVATE_KEY`, aún dice que las consultas preliminares están apagadas y que `migrate.yml` cae a `DATABASE_URL` sin `DATABASE_ADMIN_URL` (ya falla). Por eso `render.yaml` tampoco las declara: `check_env_parity` exige que todo lo suyo esté en `.env.example`.
-  - La imagen Open Graph (`opengraph-image.tsx`) constaba como dinámica y hoy declara `revalidate = 3600`; falta verlo en la salida de `next build`.
-- **Acceptance criteria:** las seis variables y los dos comentarios al día en `.env.example` y la ruta de la imagen vista como estática o con revalidación en un build.
+- **Estado actual (2026-12-30):** `medir` — Las variables que faltaban ya están en `.env.example`. Queda comprobar si la imagen Open Graph de la ficha pública sigue siendo dinámica. Los objetivos del bundle están en el ítem del marco común.
+- **Área:** web/src/app
+- **Problema:** la imagen Open Graph (`opengraph-image.tsx`) constaba como dinámica y hoy declara `revalidate = 3600`; falta verlo en la salida de `next build`.
+- **Acceptance criteria:** la ruta de la imagen vista como estática o con revalidación en un build.
 - **Riesgo:** bajo.
 
 ### [P3] Entorno de staging

@@ -316,9 +316,9 @@ Límites que conviene tener presentes:
   código. Semgrep y Trivy suben su SARIF a la pestaña de seguridad.
 - **Renovate** abre las actualizaciones de versión y las de seguridad (`renovate.json`,
   semanal). **Dependabot** solo avisa: sus *security updates* están apagadas, porque repetían
-  los PR de Renovate y estropeaban los lockfiles. Hoy las fusiona una persona: «Reglas del PR» exige la sección
-  `## Revisión`, que un PR de Renovate no lleva. Lo que `renovate.json` deja fusionar solo
-  en cuanto eso se decida, con todos los checks en verde
+  los PR de Renovate y estropeaban los lockfiles. «Reglas del PR» no le pide la sección
+  `## Revisión` si solo toca ficheros de versiones. Lo que `renovate.json` deja fusionar
+  solo, con todos los checks en verde
   ([ADR-047](adr/ADR-047-ampliar-contraer-y-ensayar.md)): las menores
   y los parches a los 7 días de publicarse; las mayores de Python y de la web, y lo que
   carga modelos entrenados, a los 14; credenciales, cifrado y capa de BD, a los 30.

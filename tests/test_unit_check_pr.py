@@ -162,3 +162,35 @@ _REVISION = "## Revisión\n\nSubagente `revisor`: dos hallazgos, los dos aplicad
 )
 def test_la_descripcion(cuerpo: str, codigo: int, fallos: int) -> None:
     assert len(gate.fallos_de_la_descripcion(cuerpo, codigo, codigo > 0)) == fallos
+
+
+@pytest.mark.parametrize(
+    ("autor", "ficheros", "salida"),
+    [
+        ("renovate[bot]", ["requirements.txt", "web/package-lock.json"], 0),
+        ("renovate[bot]", [".github/workflows/ci.yml", "docker/Dockerfile.web"], 0),
+        ("renovate[bot]", ["requirements.txt", "services/a.py"], 1),
+        ("renovate[bot]", ["scripts/requirements.txt"], 1),
+        ("Dkalds", ["requirements.txt"], 1),
+        ("", ["requirements.txt"], 1),
+    ],
+)
+def test_renovate_no_lleva_revision_si_solo_sube_versiones(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, autor: str, ficheros: list[str], salida: int
+) -> None:
+    for fichero in ficheros:
+        (repo / fichero).parent.mkdir(parents=True, exist_ok=True)
+        (repo / fichero).write_text("x\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "sube")
+    monkeypatch.setenv("PR_AUTHOR", autor)
+    monkeypatch.setenv("PR_BODY", "")
+
+    assert gate.main(["--base", "master", "--pr"], repo) == salida
+
+
+def test_el_workflow_dice_quien_abrio_el_pr() -> None:
+    doc = yaml.safe_load((gate._ROOT / ".github/workflows/pr-title.yml").read_text("utf-8"))
+    (paso,) = (p for p in doc["jobs"]["reglas"]["steps"] if "check_pr.py" in p.get("run", ""))
+    # `user.login` y no `github.actor`: este último es quien empujó el último commit.
+    assert paso["env"]["PR_AUTHOR"] == "${{ github.event.pull_request.user.login }}"

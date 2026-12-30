@@ -109,6 +109,8 @@ jobs:
         env:
           # Por env, nunca interpolada: la descripción la escribe cualquiera.
           PR_BODY: ${{ github.event.pull_request.body }}
+          # Quien abrió el PR: a Renovate no se le pide la revisión escrita.
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           BASE_REF: ${{ github.base_ref }}
           # Clasificar una migración carga la configuración, que sin esto exige la de producción.
           ENV: dev

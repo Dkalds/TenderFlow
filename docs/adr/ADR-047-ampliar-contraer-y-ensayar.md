@@ -99,10 +99,9 @@ ensayo falle por algo ajeno a la migración.
 ### Dependencias
 
 `renovate.json` permite que Renovate fusione solo, con todos los checks en verde, lo de
-la tabla. **Hoy no llega a fusionar nada**: «Reglas del PR» exige la sección `## Revisión`
-en todo PR que toque código, y los suyos no la llevan. Quitarle esa exigencia es relajar un
-gate, así que lo decide el propietario («Acciones del propietario» del
-[backlog](../IMPROVEMENT_BACKLOG.md)).
+la tabla. «Reglas del PR» no le exige la sección `## Revisión`, que los suyos no llevan, si
+el PR solo toca ficheros de versiones (`_DE_VERSIONES` en `scripts/check_pr.py`). Es relajar
+un gate, y lo aprobó el propietario el 2026-12-30. Las demás reglas se le aplican igual.
 
 | Qué | Antigüedad | Además |
 |---|---|---|

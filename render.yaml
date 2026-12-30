@@ -283,9 +283,14 @@ services:
       # despliegue del Blueprint no lo cambie sin que nadie lo decida.
       - key: JOBS_CONSUMIDOR_EN_API
         sync: false
-      # Vigía de turnos (scheduler/vigia_turnos.py): token fino de GitHub, solo
-      # de este repositorio y solo con Actions: Read and write. Sin él la API
-      # arranca igual y los turnos perdidos los cubre rescate-turnos.yml.
+      # Vigía de turnos (scheduler/vigia_turnos.py): GitHub App solo de este
+      # repositorio y solo con Actions: Read and write; sin ella, el token fino.
+      # Sin ninguno la API arranca igual y los turnos perdidos los cubre
+      # rescate-turnos.yml.
+      - key: VIGIA_TURNOS_APP_ID
+        sync: false
+      - key: VIGIA_TURNOS_APP_PRIVATE_KEY
+        sync: false
       - key: VIGIA_TURNOS_GITHUB_TOKEN
         sync: false
 
