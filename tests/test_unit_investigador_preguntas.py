@@ -25,16 +25,27 @@ class _Ia:
 
     def __init__(self) -> None:
         self.eligira: Eleccion | Exception = Eleccion("buscar", {"tecnologias": ["SAP"]})
+        #: Lo que elige cuando razona, si es otra cosa.
+        self.razonando: Eleccion | Exception | None = None
         self.llamadas: list[tuple[str, list[ChatMessage], dict[str, Herramienta], float]] = []
+        self.razonar: list[bool] = []
 
     def __call__(
-        self, system: str, messages: list[ChatMessage], herramientas: Any, *, plazo_s: float
+        self,
+        system: str,
+        messages: list[ChatMessage],
+        herramientas: Any,
+        *,
+        plazo_s: float,
+        razonar: bool,
     ) -> Eleccion:
         por_nombre = {h.nombre: h for h in herramientas}
         self.llamadas.append((system, messages, por_nombre, plazo_s))
-        if isinstance(self.eligira, Exception):
-            raise self.eligira
-        return self.eligira
+        self.razonar.append(razonar)
+        elige = self.razonando if razonar and self.razonando else self.eligira
+        if isinstance(elige, Exception):
+            raise elige
+        return elige
 
 
 @pytest.fixture
@@ -115,12 +126,43 @@ def test_la_ia_rellena_la_ficha(ia: _Ia) -> None:
     assert "2026-12-30" in system
     assert mensajes == [{"role": "user", "content": "SAP en defensa con baja superior al 20 %"}]
     assert set(herramientas) == {"buscar", "sin_datos", "no_cubierto"}
-    assert plazo == 20
+    assert plazo == 8
+    assert ia.razonar == [False]
     campos = herramientas["buscar"].parametros["properties"]
     assert isinstance(campos, dict)
     assert set(campos) == set(Ficha.model_fields)
     assert campos["ministerio"]["enum"] == ["Ministerio de Defensa"]
     assert "SAP" in campos["tecnologias"]["items"]["enum"]
+
+
+@pytest.mark.parametrize(
+    "mala",
+    [Eleccion("buscar", {"salida": "gasto"}), SinEleccion("argumentos")],
+)
+def test_lo_que_sale_mal_se_repite_razonando(ia: _Ia, mala: Eleccion | Exception) -> None:
+    ia.eligira = mala
+    ia.razonando = Eleccion("buscar", {"salida": "suma_adjudicado"})
+    t = _traducir()
+    assert t.ficha == Ficha(salida="suma_adjudicado")
+    assert ia.razonar == [False, True]
+    assert 19 < ia.llamadas[1][3] <= 20
+
+
+def test_unas_comillas_de_mas_no_invalidan_la_ficha(ia: _Ia) -> None:
+    ia.eligira = Eleccion("buscar", {"tecnologias": '["SAP"]', "salida": '"recuento"'})
+    assert _traducir().ficha == Ficha(tecnologias=("SAP",), salida="recuento")
+    assert ia.razonar == [False]
+    ia.eligira = Eleccion("buscar", {"salida": '"recuento'})
+    assert _traducir("otra pregunta").salida == "palabras"
+
+
+@pytest.mark.parametrize(("motivo", "intentos"), [("plazo", 2), ("proveedor", 1)])
+def test_si_no_contesta_se_repite_igual_y_si_rechaza_no(
+    ia: _Ia, motivo: Any, intentos: int
+) -> None:
+    ia.eligira = SinEleccion(motivo)
+    assert _traducir().motivo == "ia_no_disponible"
+    assert ia.razonar == [False] * intentos
 
 
 def test_sin_ministerios_el_campo_no_se_ofrece(ia: _Ia, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -307,7 +349,7 @@ def test_se_anota_fuera_de_la_excepcion(ia: _Ia, monkeypatch: pytest.MonkeyPatch
     )
     ia.eligira = Eleccion("buscar", {"baja_min": "Zapatillas"})
     assert _traducir().salida == "palabras"
-    assert en_curso == [None]
+    assert en_curso == [None] * 2
 
 
 @pytest.mark.parametrize("fallo", [False, True])

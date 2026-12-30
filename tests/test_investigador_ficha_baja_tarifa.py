@@ -198,6 +198,14 @@ def test_un_perfil_no_pierde_sus_simbolos() -> None:
     assert [c.id_externo for c in _listar(perfiles=["programador C++"]).contratos] == ["mas"]
 
 
+def test_un_perfil_en_plural() -> None:
+    contrato("plural")
+    _pliego("plural", _tarifas(("Jefa o jefe de proyectos", 55.0)))
+    contrato("otro")
+    _pliego("otro", _tarifas(("Jefatura de proyecto", 55.0)))
+    assert [c.id_externo for c in _listar(perfiles=["jefe de proyecto"]).contratos] == ["plural"]
+
+
 def test_data_json_no_json_no_rompe() -> None:
     contrato("roto")
     _pliego("roto", "{no es json")
