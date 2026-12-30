@@ -1,415 +1,344 @@
-"""Tests de los endpoints /api/v1/webhooks (GET, PATCH, DELETE, ping, deliveries).
+"""Las rutas ``/api/v1/webhooks`` contra Postgres, con sesiones de verdad.
 
-No se duplican:
-- SSRF validation tests (en test_api_improvements.py)
-- Scope 403 tests con API key restringida (en test_api_improvements.py)
-- Create + Idempotency-Key (en test_ola1_fixes.py)
-
-F13·C3.1 (plan Pliegos+RAG): los endpoints migraron de ``require_scope`` a
-``require_any_auth``. Los tests de sesión OAuth viven aquí; los de API key
-restringida (sin scope ``*``) siguen en test_api_improvements.py.
-
-S4.2 (plan 2026-09 v2): un webhook pertenece ahora a una **organización** y las
-rutas resuelven la del principal (``require_organization``). Eso obliga a que el
-principal de estos tests exista de verdad en ``users``: resolver la organización
-personal empieza por leer la fila del usuario, y un id inventado moría en
-``ensure_personal_organization`` con ``ValueError("Usuario no encontrado.")``,
-que ``api/errors.py`` enmascara como 400 —el 400 que vio CI en los 16 tests de
-este fichero—.
-
-Que la fixture se actualice, y no la ruta, es deliberado: en prod y staging
-``api/auth.py`` rechaza una API key sin dueño (``unbound_api_key_rejected``) y
-``create_api_key`` ni siquiera deja emitirla, así que **no existe un camino de
-producción con un principal sin usuario**. Degradar la ruta a una vista global
-para tolerarlo habría abierto un modo de acceso sin tenencia que la credencial
-real nunca puede alcanzar.
+Un webhook es de una **organización** (S4.2): lo gestiona quien la administra, y para
+las demás no existe. Fuera de aquí: el recorrido (``test_escenario_webhooks.py``,
+CU-33), los rechazos SSRF y por scope (``test_api.py``) y la ``Idempotency-Key``
+(``test_ola1_fixes.py``).
 """
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+import asyncio
+import json
+from datetime import datetime
+from typing import Any
 
 import pytest
 
-from api.app import app
-from api.routes.dual_auth import require_any_auth
+from db.database import connect_read
+from db.repositories.webhooks import WebhookRepository, crear_entrega
+from db.users import set_admin
+from shared import crypto
+from shared.events import FORMATOS, TIPOS
+from tests.escenarios import Sesion, abrir_sesion
+from tests.recorridos import crear_equipo, exigir
 
-# Fixtures client, auth, api_db se heredan de conftest.py
+_URL = "https://hooks.example.com/equipo"
+_MOTIVO = "Host resuelve a una dirección no global"
 
-_WEBHOOK_URL = "https://example.com/hook"
-
-
-def _crear_usuario(email: str) -> int:
-    from db.users import create_user
-
-    return create_user(
-        email=email,
-        password_hash="test-hash",  # pragma: allowlist secret
-        display_name=email.split("@")[0],
-    )
-
-
-def _sesion(user_id: int, email: str, *, is_admin: bool):
-    return lambda: {
-        "user_id": user_id,
-        "email": email,
-        "is_admin": is_admin,
-        "auth_method": "session",
-        "user_key": f"uk-{user_id}",
-    }
-
-
-@pytest.fixture()
-def admin_user_id(api_db) -> int:
-    """Usuario real para el principal de las pruebas generales."""
-    return _crear_usuario("admin@test.com")
+pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 
 @pytest.fixture(autouse=True)
-def _admin_principal(admin_user_id):
-    """Las pruebas generales de webhooks se ejecutan como administrador explícito."""
-    app.dependency_overrides[require_any_auth] = _sesion(
-        admin_user_id, "admin@test.com", is_admin=True
-    )
-    yield
-    app.dependency_overrides.clear()
-
-
-def _create_webhook(client, auth, monkeypatch, *, name="hook", url=_WEBHOOK_URL):
-    """Helper: crea un webhook saltándose la validación SSRF y devuelve el JSON de respuesta."""
+def _url_valida(monkeypatch):
     monkeypatch.setattr("api.routes.webhooks.validate_outbound_url", lambda url, **_: url)
-    r = client.post(
-        "/api/v1/webhooks",
-        json={"name": name, "url": url, "event_types": ["*"]},
-        headers=auth,
+
+
+@pytest.fixture()
+def ana(client) -> Sesion:
+    """La dueña de su organización; no administra la instancia."""
+    return abrir_sesion("ana@example.com", client)
+
+
+def _crear(sesion: Sesion, **campos: Any) -> dict[str, Any]:
+    cuerpo = {"name": "hook", "url": _URL, "event_types": ["*"], **campos}
+    return dict(exigir(sesion.post("/webhooks", json=cuerpo), 201))
+
+
+def _entrega(webhook_id: int, estado: str = "failed") -> int:
+    entregada = estado == "delivered"
+    delivery_id = crear_entrega(
+        webhook_id=webhook_id,
+        event_type="pursuit.updated",
+        payload_json='{"evento": "pursuit.updated"}',
+        delivery_uid=f"uid-{webhook_id}-{estado}",
+        estado=estado,
+        status_code=200 if entregada else 500,
+        success=entregada,
+        proximo_intento=None,
+        error=None,
     )
-    assert r.status_code == 201, r.text
-    return r.json()
+    assert delivery_id is not None
+    return delivery_id
 
 
-# ---------------------------------------------------------------------------
-# GET /{id}
-# ---------------------------------------------------------------------------
+def _guardado(webhook_id: int) -> list[tuple[Any, ...]]:
+    """El webhook y sus entregas tal como están en la base, secreto incluido."""
+    with connect_read() as c:
+        return c.execute(
+            "SELECT w.*, d.id, d.estado, d.proximo_intento FROM webhooks w "
+            "LEFT JOIN webhook_deliveries d ON d.webhook_id = w.id WHERE w.id = %s ORDER BY d.id",
+            (webhook_id,),
+        ).fetchall()
 
 
-def test_webhook_get_by_id(client, auth, monkeypatch):
-    """Crear webhook → GET /{id} devuelve 200 sin el campo 'secret'."""
-    created = _create_webhook(client, auth, monkeypatch)
-    wh_id = created["id"]
-
-    r = client.get(f"/api/v1/webhooks/{wh_id}", headers=auth)
-    assert r.status_code == 200, r.text
-    data = r.json()
-    assert data["id"] == wh_id
-    assert "secret" not in data, "El campo 'secret' no debe exponerse en GET detalle"
+def _reenviar(sesion: Sesion, webhook_id: int, delivery_id: int, codigo: int, **params: Any) -> Any:
+    ruta = f"/webhooks/{webhook_id}/deliveries/{delivery_id}/redeliver"
+    return exigir(sesion.post(ruta, params=params), codigo)
 
 
-def test_webhook_event_types_is_a_list_not_csv_string(client, auth, monkeypatch):
-    """Regresión: event_types se guarda como CSV en la tabla pero la API/UI
-    (F13·C3.3a, admin webhooks card) esperan una lista — no un string crudo."""
-    _create_webhook(client, auth, monkeypatch)
+# ── Alta, detalle, edición y baja ────────────────────────────────────────────
 
-    r_list = client.get("/api/v1/webhooks", headers=auth)
-    assert r_list.status_code == 200, r_list.text
-    assert isinstance(r_list.json()[0]["event_types"], list)
-    assert r_list.json()[0]["event_types"] == ["*"]
 
-    wh_id = r_list.json()[0]["id"]
-    r_get = client.get(f"/api/v1/webhooks/{wh_id}", headers=auth)
-    assert isinstance(r_get.json()["event_types"], list)
+def test_el_alta_da_el_secret_y_ninguna_vista_lo_repite(ana):
+    """Antes hacía falta ``is_admin`` de instancia para tener un canal propio."""
+    # Se guardan como CSV; la API los da como lista.
+    tipos = ["watchlist_match", "watchlist_rule.matched"]
+    creado = _crear(ana, event_types=tipos, organization_id=ana.organization_id)
+    assert creado["secret"]
+    assert (creado["organization_id"], creado["formato"]) == (ana.organization_id, "json")
 
-    monkeypatch.setattr("api.routes.webhooks.validate_outbound_url", lambda url, **_: url)
-    r_multi = client.post(
-        "/api/v1/webhooks",
-        json={
-            "name": "multi-event",
-            "url": _WEBHOOK_URL,
-            "event_types": ["watchlist_match", "watchlist_rule.matched"],
-        },
-        headers=auth,
+    (listado,) = exigir(ana.get("/webhooks"))
+    for vista in (listado, exigir(ana.get(f"/webhooks/{creado['id']}"))):
+        assert (vista["id"], vista["event_types"]) == (creado["id"], tipos)
+        assert "secret" not in vista
+
+
+@pytest.mark.parametrize(
+    "cambio", [{"name": "renombrado"}, {"formato": "slack_blocks"}, {}], ids=str
+)
+def test_el_patch_cambia_solo_lo_que_se_manda(ana, cambio):
+    ruta = f"/webhooks/{_crear(ana)['id']}"
+    antes = exigir(ana.get(ruta))
+    assert exigir(ana.patch(ruta, json=cambio)) == antes | cambio
+
+
+def test_borrado_deja_de_existir(ana):
+    ruta = f"/webhooks/{_crear(ana)['id']}"
+    exigir(ana.delete(ruta), 204)
+    exigir(ana.get(ruta), 404)
+
+
+@pytest.mark.parametrize(
+    "campo", [{"formato": "carta_certificada"}, {"event_types": ["pursuit.inventado"]}], ids=str
+)
+def test_fuera_del_catalogo_es_422(ana, campo):
+    cuerpo = {"name": "raro", "url": _URL, "event_types": ["*"], **campo}
+    exigir(ana.post("/webhooks", json=cuerpo), 422)
+
+
+def test_event_types_lista_el_catalogo_completo(ana):
+    """Declarada después de ``/{webhook_id}``, moría en la validación con un 422."""
+    catalogo = exigir(ana.get("/webhooks/event-types"))
+    assert set(catalogo["event_types"]) >= TIPOS | {
+        "*",
+        "pursuit.*",
+        "licitacion.*",
+        "adjudicacion.*",
+    }
+    assert set(catalogo["formatos"]) == set(FORMATOS)
+
+
+# ── Tenencia: lo que no es de la organización no existe ──────────────────────
+
+
+@pytest.mark.parametrize("de_quien", ["de-nadie", "de-otra-organizacion", "de-la-instancia"])
+def test_un_webhook_que_no_es_de_la_organizacion_es_404_y_no_se_toca(ana, de_quien):
+    """Los de instancia (``organization_id IS NULL``, anteriores a v108) tampoco son de un equipo."""
+    webhook_id = entrega = 999_999
+    if de_quien == "de-otra-organizacion":
+        webhook_id = _crear(abrir_sesion("berta@example.com"))["id"]
+        entrega = _entrega(webhook_id)
+    elif de_quien == "de-la-instancia":
+        webhook_id, _ = WebhookRepository().create(name="i", url=_URL, event_types=["*"])
+        entrega = _entrega(webhook_id)
+        set_admin(ana.user_id, True)  # ni para quien administra la instancia: van por `/global`
+    antes = _guardado(webhook_id)
+    ruta = f"/webhooks/{webhook_id}"
+
+    respuestas = {
+        "GET": ana.get(ruta),
+        "PATCH": ana.patch(ruta, json={"active": False}),
+        "DELETE": ana.delete(ruta),
+        "ping": ana.post(f"{ruta}/ping"),
+        "deliveries": ana.get(f"{ruta}/deliveries"),
+        "rotate-secret": ana.post(f"{ruta}/rotate-secret"),
+        "redeliver": ana.post(f"{ruta}/deliveries/{entrega}/redeliver"),
+    }
+    assert {accion: r.status_code for accion, r in respuestas.items()} == dict.fromkeys(
+        respuestas, 404
     )
-    multi_id = r_multi.json()["id"]
-    r_get_multi = client.get(f"/api/v1/webhooks/{multi_id}", headers=auth)
-    assert r_get_multi.json()["event_types"] == ["watchlist_match", "watchlist_rule.matched"]
+    assert _guardado(webhook_id) == antes
+    # Ni en su lista, donde lo suyo sí está.
+    propio = _crear(ana)["id"]
+    assert [w["id"] for w in exigir(ana.get("/webhooks"))] == [propio]
 
 
-def test_webhook_get_by_id_no_existe(client, auth):
-    """GET /99999 → 404."""
-    r = client.get("/api/v1/webhooks/99999", headers=auth)
-    assert r.status_code == 404
+def test_pedir_la_organizacion_de_otro_es_403(ana):
+    ajena = {"organization_id": abrir_sesion("berta@example.com").organization_id}
+    exigir(ana.get("/webhooks", params=ajena), 403)
+    exigir(ana.post("/webhooks/1/rotate-secret", params=ajena), 403)
 
 
-# ---------------------------------------------------------------------------
-# PATCH /{id}
-# ---------------------------------------------------------------------------
+def test_un_viewer_ni_rota_ni_reenvia(ana):
+    viewer = abrir_sesion("viewer@example.com")
+    oid = crear_equipo(ana, "Equipo", viewer=viewer)
+    webhook_id = _crear(ana, organization_id=oid)["id"]
+    entrega = _entrega(webhook_id)
+    antes = _guardado(webhook_id)
 
-
-def test_webhook_patch_nombre(client, auth, monkeypatch):
-    """Crear → PATCH con name nuevo → 200 y el nombre queda actualizado."""
-    created = _create_webhook(client, auth, monkeypatch)
-    wh_id = created["id"]
-
-    r = client.patch(
-        f"/api/v1/webhooks/{wh_id}",
-        json={"name": "hook-renombrado"},
-        headers=auth,
+    exigir(
+        viewer.post(f"/webhooks/{webhook_id}/rotate-secret", params={"organization_id": oid}), 403
     )
-    assert r.status_code == 200, r.text
-    assert r.json()["name"] == "hook-renombrado"
+    _reenviar(viewer, webhook_id, entrega, 403, organization_id=oid)
+    assert _guardado(webhook_id) == antes
 
 
-def test_webhook_patch_vacio(client, auth, monkeypatch):
-    """PATCH con body vacío {} → 200 (early return del repo, sin cambios)."""
-    created = _create_webhook(client, auth, monkeypatch)
-    wh_id = created["id"]
+def test_la_vista_global_es_del_administrador_de_instancia(ana):
+    """Enseña los de TODAS las organizaciones y los de instancia, con su nombre."""
+    WebhookRepository().create(name="de-instancia", url=_URL, event_types=["*"])
+    _crear(ana, name="de-equipo")
+    exigir(ana.get("/webhooks/global"), 403)
 
-    r = client.patch(f"/api/v1/webhooks/{wh_id}", json={}, headers=auth)
-    assert r.status_code == 200, r.text
-
-
-def test_webhook_patch_no_existe(client, auth):
-    """PATCH /99999 → 404."""
-    r = client.patch("/api/v1/webhooks/99999", json={"name": "x"}, headers=auth)
-    assert r.status_code == 404
+    set_admin(ana.user_id, True)
+    nombres = {w["name"]: w["organization_name"] for w in exigir(ana.get("/webhooks/global"))}
+    equipo = exigir(ana.get("/organizations"))[0]["name"]
+    assert nombres == {"de-instancia": None, "de-equipo": equipo}
 
 
-# ---------------------------------------------------------------------------
-# DELETE /{id}
-# ---------------------------------------------------------------------------
+# ── Ping ─────────────────────────────────────────────────────────────────────
 
 
-def test_webhook_delete(client, auth, monkeypatch):
-    """Crear → DELETE → 204, GET posterior → 404."""
-    created = _create_webhook(client, auth, monkeypatch)
-    wh_id = created["id"]
+def test_el_ping_sale_como_una_entrega_real_y_queda_en_el_historial(ana, monkeypatch):
+    """Con la plantilla elegida y las cabeceras de firma: es lo que se quiere probar antes de activar."""
+    enviados: list[tuple[bytes, dict[str, str]]] = []
 
-    r_del = client.delete(f"/api/v1/webhooks/{wh_id}", headers=auth)
-    assert r_del.status_code == 204
+    def _post(url, payload, headers):
+        enviados.append((payload, headers))
+        return 200
 
-    r_get = client.get(f"/api/v1/webhooks/{wh_id}", headers=auth)
-    assert r_get.status_code == 404
+    monkeypatch.setattr("api.routes.webhooks._post_pinned_webhook", _post)
+    creado = _crear(ana, formato="teams_adaptive_card")
+    ruta = f"/webhooks/{creado['id']}"
+    assert exigir(ana.get(f"{ruta}/deliveries")) == []
 
+    assert exigir(ana.post(f"{ruta}/ping"))["success"] is True
 
-def test_webhook_delete_no_existe(client, auth):
-    """DELETE /99999 → 404."""
-    r = client.delete("/api/v1/webhooks/99999", headers=auth)
-    assert r.status_code == 404
-
-
-# ---------------------------------------------------------------------------
-# POST /{id}/ping
-# ---------------------------------------------------------------------------
-
-
-def test_webhook_ping_exitoso(client, auth, monkeypatch):
-    """Crear → ping con mock requests.post devolviendo 200 → success=True."""
-    created = _create_webhook(client, auth, monkeypatch)
-    wh_id = created["id"]
-
-    # Evitar resolución DNS real en el momento del ping
-    monkeypatch.setattr("api.routes.webhooks._validate_webhook_url", lambda url: url)
-
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.text = "ok"
-
-    with patch("api.routes.webhooks._post_pinned_webhook", return_value=mock_resp.status_code):
-        r = client.post(f"/api/v1/webhooks/{wh_id}/ping", headers=auth)
-
-    assert r.status_code == 200, r.text
-    data = r.json()
-    assert data["success"] is True
+    ((cuerpo, cabeceras),) = enviados
+    mensaje = json.loads(cuerpo)
+    assert mensaje["type"] == "message"
+    assert mensaje["attachments"][0]["content"]["version"] == "1.5"
+    firma = crypto.cabeceras_de_firma(
+        secret=creado["secret"], body=cuerpo, timestamp=int(cabeceras["X-Webhook-Timestamp"])
+    )
+    assert firma.items() <= cabeceras.items()
+    assert [d["event_type"] for d in exigir(ana.get(f"{ruta}/deliveries"))] == ["ping"]
 
 
-@pytest.mark.parametrize("en_el_envio", [False, True])
-def test_webhook_ping_bloqueado_no_cuenta_por_que(client, auth, monkeypatch, en_el_envio):
-    """El motivo del bloqueo SSRF va al log; el cliente solo sabe que no se permite.
-
-    Con el motivo en la respuesta, un ping era un oráculo de la red interna
-    («resuelve a una dirección no global» frente a «DNS resolution failed»).
-    """
-    created = _create_webhook(client, auth, monkeypatch)
-    motivo = ValueError("Host resuelve a una dirección no global")
+@pytest.mark.parametrize("donde", ["_validate_webhook_url", "_post_pinned_webhook"])
+def test_un_ping_bloqueado_no_cuenta_por_que(ana, monkeypatch, donde):
+    """El motivo del bloqueo SSRF va al log: en la respuesta sería un oráculo de la red interna."""
 
     def _bloquear(*_args: object) -> object:
-        raise motivo
+        raise ValueError(_MOTIVO)
 
-    if en_el_envio:
-        monkeypatch.setattr("api.routes.webhooks._validate_webhook_url", lambda url: url)
-        monkeypatch.setattr("api.routes.webhooks._post_pinned_webhook", _bloquear)
-    else:
-        monkeypatch.setattr("api.routes.webhooks._validate_webhook_url", _bloquear)
+    webhook_id = _crear(ana)["id"]
+    monkeypatch.setattr(f"api.routes.webhooks.{donde}", _bloquear)
 
-    r = client.post(f"/api/v1/webhooks/{created['id']}/ping", headers=auth)
-
-    assert r.status_code == 200, r.text
-    data = r.json()
-    assert data["success"] is False
-    assert data["error"] == "La URL del webhook no está permitida."
-    assert "global" not in r.text
+    respuesta = ana.post(f"/webhooks/{webhook_id}/ping")
+    cuerpo = exigir(respuesta)
+    assert (cuerpo["success"], cuerpo["error"]) == (False, "La URL del webhook no está permitida.")
+    assert "global" not in respuesta.text
 
 
-def test_webhook_ping_no_existe(client, auth):
-    """ping /99999 → 404."""
-    r = client.post("/api/v1/webhooks/99999/ping", headers=auth)
-    assert r.status_code == 404
+# ── La URL: se resuelve fuera del event loop, tras el rol y sin oráculo ──────
 
 
-# ---------------------------------------------------------------------------
-# GET /{id}/deliveries
-# ---------------------------------------------------------------------------
+def _rechazar(monkeypatch) -> list[bool]:
+    """La resolución falla siempre; devuelve si cada una corrió en el event loop."""
+    en_el_loop: list[bool] = []
+
+    def _resolver(url: str, **_: object) -> str:
+        try:
+            asyncio.get_running_loop()
+            en_el_loop.append(True)
+        except RuntimeError:
+            en_el_loop.append(False)
+        raise ValueError(_MOTIVO)
+
+    monkeypatch.setattr("api.routes.webhooks.validate_outbound_url", _resolver)
+    return en_el_loop
 
 
-def test_webhook_deliveries_vacias(client, auth, monkeypatch):
-    """Crear → GET deliveries → 200, lista vacía (aún no hubo ping)."""
-    created = _create_webhook(client, auth, monkeypatch)
-    wh_id = created["id"]
+@pytest.mark.parametrize("metodo", ["post", "patch"])
+def test_el_rechazo_ssrf_es_un_422_generico_y_resuelve_fuera_del_loop(ana, monkeypatch, metodo):
+    cuerpo = {"name": "x", "url": "https://interno.example.test/hook", "event_types": ["*"]}
+    ruta = "/webhooks" if metodo == "post" else f"/webhooks/{_crear(ana)['id']}"
+    en_el_loop = _rechazar(monkeypatch)
 
-    r = client.get(f"/api/v1/webhooks/{wh_id}/deliveries", headers=auth)
-    assert r.status_code == 200, r.text
-    assert r.json() == []
+    respuesta = getattr(ana, metodo)(ruta, json=cuerpo)
 
-
-def test_webhook_deliveries_tras_ping(client, auth, monkeypatch):
-    """Crear → ping → GET deliveries → lista con 1 entrada de tipo 'ping'."""
-    created = _create_webhook(client, auth, monkeypatch)
-    wh_id = created["id"]
-
-    monkeypatch.setattr("api.routes.webhooks._validate_webhook_url", lambda url: url)
-
-    mock_resp = MagicMock()
-    mock_resp.status_code = 200
-    mock_resp.text = "ok"
-
-    with patch("api.routes.webhooks._post_pinned_webhook", return_value=mock_resp.status_code):
-        r_ping = client.post(f"/api/v1/webhooks/{wh_id}/ping", headers=auth)
-    assert r_ping.status_code == 200
-
-    r = client.get(f"/api/v1/webhooks/{wh_id}/deliveries", headers=auth)
-    assert r.status_code == 200, r.text
-    deliveries = r.json()
-    assert len(deliveries) == 1
-    assert deliveries[0]["event_type"] == "ping"
+    exigir(respuesta, 422)
+    assert _MOTIVO not in respuesta.text
+    assert en_el_loop == [False], "getaddrinfo no puede correr en el event loop"
 
 
-# ---------------------------------------------------------------------------
-# F13·C3.1 / S4.2: require_any_auth + tenencia por organización (sesión OAuth)
-# ---------------------------------------------------------------------------
+def test_un_miembro_sin_rol_de_gestion_no_llega_a_resolver(ana, monkeypatch):
+    miembro = abrir_sesion("miembro@example.com")
+    oid = crear_equipo(ana, "Equipo", member=miembro)
+    en_el_loop = _rechazar(monkeypatch)
+
+    cuerpo = {"name": "x", "url": _URL, "event_types": ["*"], "organization_id": oid}
+    exigir(miembro.post("/webhooks", json=cuerpo), 403)
+    assert en_el_loop == []
 
 
-def test_session_sin_admin_ve_lo_suyo_y_no_lo_ajeno(client, auth, monkeypatch):
-    """Una sesión sin ``is_admin`` gestiona los webhooks de SU organización.
-
-    La afirmación anterior de este test —«sesión sin is_admin → 403»— describía
-    el modelo previo a S4.2, en el que el webhook no tenía dueño: sin tenencia,
-    la única barrera posible era el rol de instancia, y el efecto secundario era
-    que un equipo no podía tener su canal de Slack sin pedírselo a un
-    administrador. Con el webhook ya en una organización, esa barrera la da la
-    tenencia — así que lo que hay que seguir garantizando, y es lo que se
-    comprueba aquí, no es el 403 sino el aislamiento: el principal sin admin
-    entra, pero NO ve el webhook del otro equipo.
-    """
-    creado = _create_webhook(client, auth, monkeypatch, name="del-admin")
-
-    otro_id = _crear_usuario("miembro@test.com")
-    app.dependency_overrides[require_any_auth] = _sesion(
-        otro_id, "miembro@test.com", is_admin=False
-    )
-    resp = client.get("/api/v1/webhooks")
-
-    assert resp.status_code == 200, resp.text
-    assert resp.json() == [], "un miembro de otra organización no puede ver este webhook"
-
-    # Y tampoco por el detalle, que es la vía por la que se escapan estos fallos.
-    assert client.get(f"/api/v1/webhooks/{creado['id']}").status_code == 404
+# ── Rotar el secret ──────────────────────────────────────────────────────────
 
 
-def test_la_vista_global_sigue_exigiendo_admin_de_instancia(client, api_db):
-    """El 403 no desaparece del fichero: se muda a la ruta que sí lo merece.
+def test_rotar_devuelve_cada_vez_un_secret_nuevo_y_queda_auditado(ana):
+    creado = _crear(ana)
+    ruta = f"/webhooks/{creado['id']}"
 
-    Al pasar la gestión por equipo de ``require_admin`` a
-    ``require_organization``, el único test que comprobaba que un principal sin
-    ``is_admin`` topa con una barrera de rol dejó de aplicar a ``GET
-    /webhooks``. Pero ``GET /webhooks/global`` —la vista de ``/ops`` que enseña
-    los webhooks de TODAS las organizaciones y los globales sin dueño— sigue
-    siendo de administrador, y se había quedado sin ninguna prueba que lo
-    fijara. Sin este test, degradar ese ``require_admin`` a
-    ``require_any_auth`` pasaría el CI en verde y daría a cualquier usuario la
-    lista de integraciones de todos los equipos.
-    """
-    otro_id = _crear_usuario("sin-admin@test.com")
-    app.dependency_overrides[require_any_auth] = _sesion(
-        otro_id, "sin-admin@test.com", is_admin=False
-    )
-    assert client.get("/api/v1/webhooks/global").status_code == 403
+    respuestas = [ana.post(f"{ruta}/rotate-secret") for _ in range(2)]
 
-    app.dependency_overrides[require_any_auth] = _sesion(
-        _crear_usuario("otro-admin@test.com"), "otro-admin@test.com", is_admin=True
-    )
-    assert client.get("/api/v1/webhooks/global").status_code == 200
+    rotados = [exigir(r) for r in respuestas]
+    secretos = [creado["secret"], *(r["secret"] for r in rotados)]
+    assert all(secretos) and len(set(secretos)) == 3
+    assert [r["id"] for r in rotados] == [creado["id"]] * 2
+    datetime.fromisoformat(rotados[0]["rotated_at"])  # ISO 8601 o lanza
+    assert respuestas[0].headers["cache-control"] == "no-store", "lleva un secret: no se cachea"
+    # El despachador firma desde ahora con el último, y ninguna vista lo repite.
+    assert WebhookRepository().get_secret(creado["id"]) == secretos[-1]
+    assert "secret" not in exigir(ana.get(ruta))
 
-
-def test_un_webhook_global_sin_dueno_no_entra_en_la_vista_de_ningun_equipo(client, api_db):
-    """Las filas anteriores a v108 (``organization_id IS NULL``) son de instancia.
-
-    Es la otra mitad del aislamiento de S4.2 y la que no cubre
-    ``test_s4_webhooks_organizacion.py``, que compara dos organizaciones entre
-    sí: un webhook sin dueño no pertenece a ninguna, así que no puede aparecer
-    en la lista de un equipo ni abrirse por su detalle. Incluirlo daría a
-    cualquier miembro de cualquier organización la integración de la instancia.
-    """
-    from db.repositories.webhooks import WebhookRepository
-
-    global_id, _ = WebhookRepository().create(
-        name="integracion-de-instancia",
-        url=_WEBHOOK_URL,
-        event_types=["*"],
-        organization_id=None,
-    )
-
-    assert client.get("/api/v1/webhooks").json() == []
-    assert client.get(f"/api/v1/webhooks/{global_id}").status_code == 404
-    assert client.get(f"/api/v1/webhooks/{global_id}/deliveries").status_code == 404
-    assert client.patch(f"/api/v1/webhooks/{global_id}", json={"active": False}).status_code == 404
-    assert client.delete(f"/api/v1/webhooks/{global_id}").status_code == 404
-
-    # Y sigue estando donde tiene que estar: la vista de /ops.
-    [visto] = client.get("/api/v1/webhooks/global").json()
-    assert visto["id"] == global_id
-    assert visto["organization_name"] is None
-
-    # El de una organización dice de cuál es: un id suelto no le dice nada a nadie.
-    organizacion = client.get("/api/v1/organizations").json()[0]
-    WebhookRepository().create(
-        name="de-equipo",
-        url=_WEBHOOK_URL,
-        event_types=["*"],
-        organization_id=int(organizacion["id"]),
-    )
-    nombres = {
-        w["name"]: w["organization_name"] for w in client.get("/api/v1/webhooks/global").json()
-    }
-    assert nombres["de-equipo"] == organizacion["name"]
+    with connect_read() as c:
+        rastro = c.execute(
+            "SELECT detail FROM audit_log WHERE action = 'webhook.secret_rotated'"
+        ).fetchall()
+    assert len(rastro) == 2
+    for (detalle,) in rastro:
+        assert f"resource=webhook:{creado['id']}" in detalle
+        assert "secret" not in detalle.replace("secret_rotated", "")
 
 
-def test_session_admin_can_list(client, api_db):
-    """Sesión OAuth con is_admin=True → 200, igual que una API key con scope '*'."""
-    resp = client.get("/api/v1/webhooks")
-    assert resp.status_code == 200
-    assert resp.json() == []
+# ── Reenviar una entrega ─────────────────────────────────────────────────────
 
 
-def test_session_admin_can_create_with_watchlist_rule_matched_event(client, api_db, monkeypatch):
-    """F12·C2c: 'watchlist_rule.matched' es un event_type válido al crear."""
-    monkeypatch.setattr("api.routes.webhooks.validate_outbound_url", lambda url, **_: url)
-    resp = client.post(
-        "/api/v1/webhooks",
-        json={"name": "hook", "url": _WEBHOOK_URL, "event_types": ["watchlist_rule.matched"]},
-    )
-    assert resp.status_code == 201, resp.text
+def test_solo_se_reenvia_lo_que_fallo(ana):
+    """El historial dice en qué estado está cada una: la UI ofrece reenviar las fallidas."""
+    webhook_id = _crear(ana)["id"]
+    fallida, entregada = _entrega(webhook_id), _entrega(webhook_id, "delivered")
+    historial = exigir(ana.get(f"/webhooks/{webhook_id}/deliveries"))
+    assert {d["id"]: d["estado"] for d in historial} == {fallida: "failed", entregada: "delivered"}
+
+    assert _reenviar(ana, webhook_id, fallida, 202) == {"status": "encolada"}
+    _reenviar(ana, webhook_id, entregada, 409)
+
+    with connect_read() as c:
+        filas = c.execute("SELECT id, estado, proximo_intento FROM webhook_deliveries").fetchall()
+    estados = {f[0]: (f[1], f[2] is not None) for f in filas}
+    # Sin próximo intento el job de reintento no la recoge.
+    assert estados == {fallida: ("pending", True), entregada: ("delivered", False)}
 
 
-def test_webhook_deliveries_no_existe(client, auth):
-    """GET /99999/deliveries → 404."""
-    r = client.get("/api/v1/webhooks/99999/deliveries", headers=auth)
-    assert r.status_code == 404
+@pytest.mark.parametrize("de", ["el-mismo-equipo", "otra-organizacion"])
+def test_la_entrega_de_otro_webhook_es_404_por_el_propio(ana, de):
+    """El par (webhook, entrega) tiene que casar: la ruta no es un atajo a cualquier entrega."""
+    otra = ana if de == "el-mismo-equipo" else abrir_sesion("berta@example.com")
+    uno, otro = _crear(ana)["id"], _crear(otra)["id"]
+    entrega = _entrega(otro)
+    antes = _guardado(otro)
+
+    _reenviar(ana, uno, entrega, 404)
+    assert _guardado(otro) == antes, "un 404 no puede haber reencolado nada"

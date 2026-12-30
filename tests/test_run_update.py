@@ -1,337 +1,132 @@
-"""Tests para scheduler/run_update.py — lógica de orquestación del pipeline.
-
-Actualizado para ADR-012: run_update.py ahora delega en pipeline_runs.
-"""
+"""``scheduler/run_update.py``: qué tubería lanza cada modo y con qué código sale."""
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from typing import Any
+from unittest.mock import ANY, MagicMock, call
 
 import pytest
 
-# ---------------------------------------------------------------------------
-# main() — modos de ejecución (delegando en pipeline_runs)
-# ---------------------------------------------------------------------------
+from observability import AlertLevel
+from scheduler import run_update
 
 
-def test_main_daily_returns_0_on_ok():
-    """--daily con pipeline exitosa devuelve código 0."""
-    pipeline_result = {
-        "status": "ok",
-        "ingestion_result": {"status": "ok", "inserted": [], "modified": []},
-        "steps": {},
-    }
-
-    with (
-        patch("scheduler.run_update.run_daily_pipeline", return_value=pipeline_result),
-        patch("scheduler.run_update.count_licitaciones", return_value=100),
-        patch("sys.argv", ["run_update", "--daily"]),
+@pytest.fixture
+def lanzadas(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """Las cuatro tuberías y ``notify``, sin ejecutar nada; ``mock_calls`` dice cuáles corrieron."""
+    lanzadas = MagicMock()
+    for nombre in (
+        "run_daily_pipeline",
+        "run_bulk_pipeline",
+        "run_backfill_pipeline",
+        "run_post_ingestion_only",
     ):
-        from scheduler import run_update
+        getattr(lanzadas, nombre).return_value = {"status": "ok", "steps": {}}
+        monkeypatch.setattr(run_update, nombre, getattr(lanzadas, nombre))
+    monkeypatch.setattr(run_update, "notify", lanzadas.notify)
+    monkeypatch.setattr(run_update, "count_licitaciones", lambda **_: 100)
+    return lanzadas
 
-        code = run_update.main()
 
-    assert code == 0
+def _main(monkeypatch: pytest.MonkeyPatch, argumentos: str) -> int:
+    monkeypatch.setattr("sys.argv", ["run_update", *argumentos.split()])
+    return run_update.main()
 
 
-def test_main_daily_returns_1_on_error():
-    """--daily con pipeline que lanza excepción devuelve código 1."""
-    with (
-        patch(
-            "scheduler.run_update.run_daily_pipeline",
-            side_effect=RuntimeError("ingestion failed"),
+@pytest.mark.parametrize(
+    ("argumentos", "tuberia", "args", "kwargs"),
+    [
+        # Sin declarar fase, la pasada diaria lleva el cierre.
+        pytest.param("--daily", "run_daily_pipeline", (), {"con_cierre": True}, id="diaria"),
+        pytest.param(
+            "--daily --fase ingesta",
+            "run_daily_pipeline",
+            (),
+            {"con_cierre": False},
+            id="solo-ingesta",
         ),
-        patch("scheduler.run_update.notify"),
-        patch("sys.argv", ["run_update", "--daily"]),
-    ):
-        from scheduler import run_update
-
-        code = run_update.main()
-
-    assert code == 1
-
-
-def test_main_recent_ok_returns_0():
-    """Modo reciente sin fallos devuelve 0."""
-    pipeline_result = {
-        "status": "ok",
-        "ingestion_results": [{"status": "ok", "nuevas": 5, "actualizadas": 2}],
-        "steps": {},
-    }
-
-    with (
-        patch("scheduler.run_update.run_bulk_pipeline", return_value=pipeline_result),
-        patch("scheduler.run_update.count_licitaciones", return_value=200),
-        patch("sys.argv", ["run_update"]),
-    ):
-        from scheduler import run_update
-
-        code = run_update.main()
-
-    assert code == 0
-
-
-def test_main_recent_with_failures_returns_1():
-    """Modo reciente con pipeline que falla devuelve 1 y notifica."""
-    with (
-        patch(
-            "scheduler.run_update.run_bulk_pipeline",
-            side_effect=RuntimeError("bulk failed for 1 month(s)"),
+        pytest.param(
+            "--daily --fase cierre",
+            "run_post_ingestion_only",
+            (),
+            {"lane": "daily"},
+            id="solo-cierre",
         ),
-        patch("scheduler.run_update.notify") as mock_notify,
-        patch("sys.argv", ["run_update"]),
-    ):
-        from scheduler import run_update
-
-        code = run_update.main()
-
-    assert code == 1
-    mock_notify.assert_called_once()
-
-
-def test_main_fatal_exception_returns_1():
-    """Excepción fatal en el pipeline devuelve 1 y notifica CRITICAL."""
-    with (
-        patch(
-            "scheduler.run_update.run_bulk_pipeline",
-            side_effect=RuntimeError("boom"),
+        pytest.param("", "run_bulk_pipeline", (3,), {}, id="reciente"),
+        pytest.param(
+            "--backfill 2024 1",
+            "run_backfill_pipeline",
+            (2024, 1),
+            {"hasta": None, "solo_cpv": ()},
+            id="backfill",
         ),
-        patch("scheduler.run_update.notify") as mock_notify,
-        patch("sys.argv", ["run_update"]),
-    ):
-        from scheduler import run_update
+        pytest.param(
+            "--backfill 2025 1 --hasta 2025 2",
+            "run_backfill_pipeline",
+            (2025, 1),
+            {"hasta": (2025, 2), "solo_cpv": ()},
+            id="backfill-de-un-tramo",
+        ),
+        pytest.param(
+            "--backfill 2025 1 --solo-cpv 32",
+            "run_backfill_pipeline",
+            (2025, 1),
+            {"hasta": None, "solo_cpv": ("32",)},
+            id="backfill-de-una-familia",
+        ),
+    ],
+)
+def test_cada_modo_lanza_solo_su_tuberia(
+    monkeypatch: pytest.MonkeyPatch,
+    lanzadas: MagicMock,
+    argumentos: str,
+    tuberia: str,
+    args: tuple[int, ...],
+    kwargs: dict[str, Any],
+) -> None:
+    assert _main(monkeypatch, argumentos) == 0
+    assert lanzadas.mock_calls == [getattr(call, tuberia)(*args, **kwargs)]
 
-        code = run_update.main()
 
-    assert code == 1
-    call_args = mock_notify.call_args
-    from observability import AlertLevel
+@pytest.mark.parametrize(
+    ("argumentos", "tuberia"), [("--daily", "run_daily_pipeline"), ("", "run_bulk_pipeline")]
+)
+def test_si_la_tuberia_revienta_sale_con_1_y_avisa(
+    monkeypatch: pytest.MonkeyPatch, lanzadas: MagicMock, argumentos: str, tuberia: str
+) -> None:
+    getattr(lanzadas, tuberia).side_effect = RuntimeError("boom")
 
-    assert call_args[0][0] == AlertLevel.CRITICAL
+    assert _main(monkeypatch, argumentos) == 1
+    lanzadas.notify.assert_called_once_with(AlertLevel.CRITICAL, ANY, body="boom")
 
 
-def test_main_backfill_ok():
-    """--backfill sin fallos devuelve 0."""
-    pipeline_result = {
-        "status": "ok",
-        "ingestion_results": [{"status": "ok", "nuevas": 10, "actualizadas": 5}],
-        "steps": {},
+def test_el_cierre_sale_con_1_si_un_paso_falla(
+    monkeypatch: pytest.MonkeyPatch, lanzadas: MagicMock
+) -> None:
+    lanzadas.run_post_ingestion_only.return_value = {
+        "status": "degraded",
+        "steps": {"kpi_precompute": "ok", "aggregates_precompute": "error"},
     }
-
-    with (
-        patch("scheduler.run_update.run_backfill_pipeline", return_value=pipeline_result),
-        patch("scheduler.run_update.count_licitaciones", return_value=300),
-        patch("sys.argv", ["run_update", "--backfill", "2024", "1"]),
-    ):
-        from scheduler import run_update
-
-        code = run_update.main()
-
-    assert code == 0
+    assert _main(monkeypatch, "--daily --fase cierre") == 1
 
 
-def test_main_backfill_con_hasta_pasa_el_tramo():
-    """--backfill 2025 1 --hasta 2025 2 pide solo ese tramo, en orden."""
-    pipeline_result = {"status": "ok", "ingestion_results": [], "steps": {}}
-
-    with (
-        patch(
-            "scheduler.run_update.run_backfill_pipeline", return_value=pipeline_result
-        ) as mock_backfill,
-        patch("scheduler.run_update.count_licitaciones", return_value=300),
-        patch("sys.argv", ["run_update", "--backfill", "2025", "1", "--hasta", "2025", "2"]),
-    ):
-        from scheduler import run_update
-
-        code = run_update.main()
-
-    assert code == 0
-    mock_backfill.assert_called_once_with(2025, 1, hasta=(2025, 2), solo_cpv=())
-
-
-def test_main_backfill_solo_cpv_pasa_los_prefijos():
-    """--solo-cpv 32 limita el backfill a esa familia (CPV 32, 2026-10-30)."""
-    pipeline_result = {"status": "ok", "ingestion_results": [], "steps": {}}
-
-    with (
-        patch(
-            "scheduler.run_update.run_backfill_pipeline", return_value=pipeline_result
-        ) as mock_backfill,
-        patch("scheduler.run_update.count_licitaciones", return_value=300),
-        patch("sys.argv", ["run_update", "--backfill", "2025", "1", "--solo-cpv", "32"]),
-    ):
-        from scheduler import run_update
-
-        assert run_update.main() == 0
-
-    mock_backfill.assert_called_once_with(2025, 1, hasta=None, solo_cpv=("32",))
-
-
-def test_main_solo_cpv_sin_backfill_es_error_de_uso():
-    with (
-        patch("sys.argv", ["run_update", "--solo-cpv", "32"]),
-        pytest.raises(SystemExit) as exc,
-    ):
-        from scheduler import run_update
-
-        run_update.main()
+@pytest.mark.parametrize("argumentos", ["--solo-cpv 32", "--hasta 2025 2"])
+def test_acotar_sin_backfill_es_error_de_uso(
+    monkeypatch: pytest.MonkeyPatch, argumentos: str
+) -> None:
+    with pytest.raises(SystemExit) as exc:
+        _main(monkeypatch, argumentos)
     assert exc.value.code == 2
 
 
-def test_main_hasta_sin_backfill_es_error_de_uso():
-    with (
-        patch("sys.argv", ["run_update", "--hasta", "2025", "2"]),
-        pytest.raises(SystemExit) as exc,
-    ):
-        from scheduler import run_update
-
-        run_update.main()
-
-    assert exc.value.code == 2
-
-
-# ---------------------------------------------------------------------------
-# _log_daily_summary
-# ---------------------------------------------------------------------------
-
-
-def test_log_daily_summary_notifies_on_modifications():
-    """Si hay modificaciones, se llama notify con AlertLevel.INFO."""
-    log_mock = MagicMock()
-    pipeline_result = {
-        "status": "ok",
-        "ingestion_result": {
-            "status": "ok",
-            "inserted": ["LIC-001"],
-            "modified": ["LIC-002", "LIC-003"],
-        },
-        "steps": {},
+@pytest.mark.parametrize("modificadas", [["LIC-002", "LIC-003"], []])
+def test_el_resumen_diario_avisa_solo_si_hay_modificaciones(
+    monkeypatch: pytest.MonkeyPatch, lanzadas: MagicMock, modificadas: list[str]
+) -> None:
+    lanzadas.run_daily_pipeline.return_value = {
+        "ingestion_result": {"status": "ok", "inserted": ["LIC-001"], "modified": modificadas},
     }
-
-    with (
-        patch("scheduler.run_update.count_licitaciones", return_value=50),
-        patch("scheduler.run_update.notify") as mock_notify,
-    ):
-        from scheduler import run_update
-
-        run_update._log_daily_summary(pipeline_result, log_mock)
-
-    mock_notify.assert_called_once()
-    from observability import AlertLevel
-
-    assert mock_notify.call_args[0][0] == AlertLevel.INFO
-
-
-def test_log_daily_summary_no_notify_when_no_modifications():
-    """Sin modificaciones no se llama notify."""
-    log_mock = MagicMock()
-    pipeline_result = {
-        "status": "ok",
-        "ingestion_result": {"status": "ok", "inserted": ["LIC-001"], "modified": []},
-        "steps": {},
-    }
-
-    with (
-        patch("scheduler.run_update.count_licitaciones", return_value=10),
-        patch("scheduler.run_update.notify") as mock_notify,
-    ):
-        from scheduler import run_update
-
-        run_update._log_daily_summary(pipeline_result, log_mock)
-
-    mock_notify.assert_not_called()
-
-
-# ---------------------------------------------------------------------------
-# Pasada partida: `--fase ingesta` / `--fase cierre`
-#
-# `scrape-daily.yml` ejecutaba la secuencia canónica completa —KPIs, refresco de
-# la vista pública, evaluación de reglas de vigilancia— y solo entonces lanzaba
-# TED, Galicia, Euskadi, adjudicaciones vigiladas, PSCP y TACRC. Cinco de las
-# siete fuentes ingerían después de que se calculara todo lo que las incluye.
-# Partir la pasada es lo que permite invertir ese orden en el workflow.
-# ---------------------------------------------------------------------------
-
-
-def test_fase_ingesta_no_ejecuta_los_pasos_post_ingesta():
-    pipeline_result = {
-        "status": "ok",
-        "ingestion_result": {"status": "ok", "inserted": [], "modified": []},
-        "steps": {},
-    }
-
-    with (
-        patch("scheduler.run_update.run_daily_pipeline", return_value=pipeline_result) as daily,
-        patch("scheduler.run_update.run_post_ingestion_only") as cierre,
-        patch("scheduler.run_update.count_licitaciones", return_value=100),
-        patch("sys.argv", ["run_update", "--daily", "--fase", "ingesta"]),
-    ):
-        from scheduler import run_update
-
-        code = run_update.main()
-
-    assert code == 0
-    assert daily.call_args.kwargs["con_cierre"] is False
-    cierre.assert_not_called()
-
-
-def test_fase_cierre_no_ingiere_nada():
-    with (
-        patch("scheduler.run_update.run_daily_pipeline") as daily,
-        patch(
-            "scheduler.run_update.run_post_ingestion_only",
-            return_value={"status": "ok", "steps": {"kpi_precompute": "ok"}},
-        ) as cierre,
-        patch("sys.argv", ["run_update", "--daily", "--fase", "cierre"]),
-    ):
-        from scheduler import run_update
-
-        code = run_update.main()
-
-    assert code == 0
-    daily.assert_not_called()
-    cierre.assert_called_once()
-    assert cierre.call_args.kwargs["lane"] == "daily"
-
-
-def test_fase_cierre_pone_el_job_en_rojo_si_un_paso_falla():
-    """El cierre es donde viven el refresco de la vista pública y las alertas.
-
-    Un paso roto ahí tiene que verse: es la mitad de la pasada cuyo fallo antes
-    quedaba tapado por el exit code de la ingesta.
-    """
-    with (
-        patch(
-            "scheduler.run_update.run_post_ingestion_only",
-            return_value={
-                "status": "degraded",
-                "steps": {"kpi_precompute": "ok", "aggregates_precompute": "error"},
-            },
-        ),
-        patch("sys.argv", ["run_update", "--daily", "--fase", "cierre"]),
-    ):
-        from scheduler import run_update
-
-        code = run_update.main()
-
-    assert code == 1
-
-
-def test_por_defecto_la_pasada_sigue_siendo_completa():
-    """Ningún caller que no declare fase puede perder el cierre en silencio."""
-    pipeline_result = {
-        "status": "ok",
-        "ingestion_result": {"status": "ok", "inserted": [], "modified": []},
-        "steps": {"kpi_precompute": "ok"},
-    }
-
-    with (
-        patch("scheduler.run_update.run_daily_pipeline", return_value=pipeline_result) as daily,
-        patch("scheduler.run_update.count_licitaciones", return_value=100),
-        patch("sys.argv", ["run_update", "--daily"]),
-    ):
-        from scheduler import run_update
-
-        run_update.main()
-
-    assert daily.call_args.kwargs["con_cierre"] is True
+    assert _main(monkeypatch, "--daily") == 0
+    assert [c.args[0] for c in lanzadas.notify.call_args_list] == [AlertLevel.INFO] * bool(
+        modificadas
+    )

@@ -1,15 +1,8 @@
 """El ciclo de vida de una oportunidad, como máquina de estados.
 
 ``tests/test_pursuits_rules.py`` comprueba cada guarda con el caso que la
-dispara. Aquí Hypothesis encadena parches arbitrarios —los que acepta el
-contrato ``PursuitUpdate``, ``null`` incluido— y tras cada uno que el servicio
-acepta se comprueba que la oportunidad sigue siendo coherente. Lo que busca es
-la **secuencia** que ninguna guarda mira por separado: un estado al que no se
-llega con un parche, pero sí con tres.
-
-No abre base de datos: ``_normalize_and_validate_update`` es la función que
-decide qué cambia, y es pura salvo por el responsable (que valida contra la
-organización y por eso queda fuera de los parches generados).
+dispara; aquí Hypothesis busca la **secuencia** de parches que ninguna mira por
+separado. El responsable queda fuera de los parches: se valida contra la BD.
 
 Los invariantes están escritos **sin leer** ``_TRANSITIONS``: si reutilizaran la
 tabla del servicio, un error en la tabla pasaría el test.

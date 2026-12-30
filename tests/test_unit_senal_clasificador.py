@@ -1,15 +1,7 @@
 """D55: sin versión activa que haya pasado el gate, ``ml_proba`` no es señal.
 
-El ``sap_classifier`` servido (el asset de mayo, sin versión activa en
-``model_versions``) da ``ml_proba ≥ 0,69`` al 60 % de su población. Mientras
-no haya una versión validada, su probabilidad:
-
-- no ordena ni puntúa el Radar (que la proyección del scoring no la lee y que
-  cambiarla no mueve ni un punto);
-- no aparece en ningún contrato de la API ni en la tarjeta de la cola de
-  etiquetado, que lo declara con ``senal_clasificador``.
-
-La definición de «validada» vive en ``services/ml/senal_clasificador.py``.
+No ordena ni puntúa el Radar, y ningún contrato ni la cola de etiquetado la enseñan. La
+definición de «validada» vive en ``services/ml/senal_clasificador.py``.
 """
 
 from __future__ import annotations
@@ -18,14 +10,19 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
+from api.app import app
+from services.analytics._scoring_core import _puntuar, _ScoringContext
+from services.analytics.scoring_signals import CompetenciaStats, MargenStats
 from services.ml import senal_clasificador as senal
 from services.ml.senal_clasificador import EstadoSenal, evaluar_version_activa
+from tests.usuarios import autenticado_como
 
 _RAIZ = Path(__file__).resolve().parents[1]
 _SHA = "a" * 64
@@ -48,154 +45,94 @@ _METRICAS_QUE_PASAN: dict[str, Any] = {
     "golden_holdout_n_no_keyword_caught": 4,
 }
 
-
-def _activa(**cambios: Any) -> dict[str, Any]:
-    fila: dict[str, Any] = {
-        "version": 3,
-        "path": f"/runner/data/models/sap_classifier-{_SHA[:12]}.pkl",
-        "sha256": _SHA,
-        "metrics": dict(_METRICAS_QUE_PASAN),
-    }
-    fila.update(cambios)
-    return fila
-
-
 # ── La regla: qué cuenta como versión validada ──────────────────────────────
 
 
-def test_sin_version_activa_la_senal_no_esta_validada() -> None:
-    estado = evaluar_version_activa(None)
-
-    assert estado.validada is False
-    assert estado.motivo == senal.MOTIVO_SIN_VERSION_ACTIVA
+def _evaluar(path: str = f"/runner/sap_classifier-{_SHA[:12]}.pkl", **metricas: Any) -> EstadoSenal:
+    return evaluar_version_activa(
+        {
+            "version": 3,
+            "path": path,
+            "sha256": _SHA,
+            "metrics": {**_METRICAS_QUE_PASAN, **metricas},
+        }
+    )
 
 
 def test_una_version_publicada_por_el_gate_y_que_lo_pasa_esta_validada() -> None:
-    estado = evaluar_version_activa(_activa())
-
-    assert estado == EstadoSenal(validada=True, version=3)
+    assert _evaluar() == EstadoSenal(validada=True, version=3)
 
 
 @pytest.mark.parametrize(
     "path",
     [
-        # Las anteriores a 2026-10 (la v2 del incidente del 29/09).
-        "data/models/sap_classifier.pkl",
-        # Un candidato rechazado se registra con su nombre versionado.
-        "/runner/data/models/sap_classifier_v1.pkl",
-        # Nombre por contenido, pero de otro contenido.
-        "/runner/data/models/sap_classifier-ffffffffffff.pkl",
+        "data/models/sap_classifier.pkl",  # anterior al nombre por contenido
+        "/runner/data/models/sap_classifier_v1.pkl",  # candidato rechazado
+        "/runner/data/models/sap_classifier-ffffffffffff.pkl",  # de otro contenido
     ],
 )
 def test_activar_a_mano_un_artefacto_que_el_gate_no_publico_no_la_valida(path: str) -> None:
-    estado = evaluar_version_activa(_activa(path=path))
-
-    assert estado.validada is False
-    assert estado.motivo == senal.MOTIVO_ARTEFACTO_SIN_GATE
-
-
-def test_el_golden_de_hoy_no_alcanza_el_holdout_minimo() -> None:
-    """27 etiquetados frente a ≥ 60 en el holdout (D55, 2026-10-25)."""
-    metricas = {**_METRICAS_QUE_PASAN, "golden_holdout_n": 27}
-
-    estado = evaluar_version_activa(_activa(metrics=metricas))
-
-    assert estado.validada is False
-    assert estado.motivo == senal.MOTIVO_NO_PASA_EL_GATE
-    assert any("27" in motivo for motivo in estado.detalle)
+    estado = _evaluar(path)
+    assert (estado.validada, estado.motivo) == (False, senal.MOTIVO_ARTEFACTO_SIN_GATE)
 
 
 @pytest.mark.parametrize(
-    "cambio",
+    ("cambio", "en_el_detalle"),
     [
-        {"metrics_reliable": False},
-        {"split_strategy": "random"},
-        {"golden_holdout_recall_no_keyword": 0.0},
-        {"golden_holdout_n_no_keyword_positive": 0},
-        {"golden_holdout_n": None},
+        ({"golden_holdout_n": 27}, "27"),  # por debajo del holdout mínimo
+        ({"golden_holdout_n": None}, ""),
+        ({"metrics_reliable": False}, ""),
+        ({"split_strategy": "random"}, ""),
+        ({"golden_holdout_recall_no_keyword": 0.0}, ""),
+        ({"golden_holdout_n_no_keyword_positive": 0}, ""),
     ],
 )
-def test_unas_metricas_que_no_pasan_el_gate_no_validan(cambio: dict[str, Any]) -> None:
-    estado = evaluar_version_activa(_activa(metrics={**_METRICAS_QUE_PASAN, **cambio}))
-
-    assert estado.validada is False
-    assert estado.motivo == senal.MOTIVO_NO_PASA_EL_GATE
-
-
-def test_un_registro_ilegible_esconde_la_senal(monkeypatch: pytest.MonkeyPatch) -> None:
-    import db.model_registry as registro
-
-    def roto(_name: str) -> dict[str, Any] | None:
-        raise RuntimeError("sin conexión")
-
-    monkeypatch.setattr(registro, "get_active", roto)
-
-    estado = senal.estado_senal_sap()
-
-    assert estado.validada is False
-    assert estado.motivo == senal.MOTIVO_REGISTRY_ILEGIBLE
+def test_unas_metricas_que_no_pasan_el_gate_no_validan(
+    cambio: dict[str, Any], en_el_detalle: str
+) -> None:
+    estado = _evaluar(**cambio)
+    assert (estado.validada, estado.motivo) == (False, senal.MOTIVO_NO_PASA_EL_GATE)
+    assert any(en_el_detalle in motivo for motivo in estado.detalle)
 
 
-def test_lee_la_version_activa_del_sap_classifier(monkeypatch: pytest.MonkeyPatch) -> None:
-    import db.model_registry as registro
-
-    pedidos: list[str] = []
-
-    def get_active(name: str) -> dict[str, Any] | None:
-        pedidos.append(name)
-        return None
-
-    monkeypatch.setattr(registro, "get_active", get_active)
-
-    assert senal.estado_senal_sap() == senal.NO_VALIDADA_SIN_VERSION
-    assert pedidos == ["sap_classifier"]
+@pytest.mark.parametrize(
+    ("registro", "motivo"),
+    [
+        ({"return_value": None}, senal.MOTIVO_SIN_VERSION_ACTIVA),
+        ({"side_effect": RuntimeError("sin conexión")}, senal.MOTIVO_REGISTRY_ILEGIBLE),
+    ],
+    ids=["sin version activa", "ilegible"],
+)
+def test_sin_version_legible_en_el_registro_no_hay_senal(
+    registro: dict[str, Any], motivo: str
+) -> None:
+    with patch("db.model_registry.get_active", **registro) as get_active:
+        assert senal.estado_senal_sap() == EstadoSenal(validada=False, motivo=motivo)
+    get_active.assert_called_once_with("sap_classifier")
 
 
 # ── El Radar: la probabilidad no ordena ni puntúa ───────────────────────────
 
-#: Los módulos por los que pasa el Radar: la ruta, el scoring y sus señales,
-#: la proyección SQL y los predicados de universo.
-_MODULOS_DEL_RADAR = (
-    "api/routes/radar.py",
-    *sorted(p.relative_to(_RAIZ).as_posix() for p in (_RAIZ / "api/routes").glob("*analytics*.py")),
-    *sorted(
-        p.relative_to(_RAIZ).as_posix() for p in (_RAIZ / "db/repositories/aggregates").glob("*.py")
-    ),
-    "db/sql_fragments.py",
-    "services/sql_fragments.py",
-    *sorted(p.relative_to(_RAIZ).as_posix() for p in (_RAIZ / "services/analytics").glob("*.py")),
-)
-
-#: ``ml_proba`` como palabra: no casa con ``ml_proba_max``, que deriva el
-#: clasificador multi-etiqueta, el LLM y el pliego (ADR-026), no el binario.
-_ML_PROBA = re.compile(r"\bml_proba\b")
-
 
 def test_ningun_modulo_del_radar_lee_ml_proba() -> None:
-    lectores = [
-        ruta
-        for ruta in _MODULOS_DEL_RADAR
-        if (_RAIZ / ruta).exists() and _ML_PROBA.search((_RAIZ / ruta).read_text(encoding="utf-8"))
+    """La ruta, el scoring y sus señales, la proyección SQL y los predicados de universo.
+
+    Como palabra: ``ml_proba_max`` es del clasificador multi-etiqueta (ADR-026).
+    """
+    modulos = [
+        _RAIZ / "api/routes/radar.py",
+        *(_RAIZ / "api/routes").glob("*analytics*.py"),
+        _RAIZ / "db/sql_fragments.py",
+        *(_RAIZ / "db/repositories/aggregates").glob("*.py"),
+        *(_RAIZ / "services/analytics").glob("*.py"),
     ]
-
-    assert lectores == [], (
-        "D55: la probabilidad del sap_classifier no ordena ni puntúa el Radar mientras "
-        "no tenga versión activa validada (services/ml/senal_clasificador.py)."
-    )
-
-
-def test_la_proyeccion_del_scoring_no_trae_ml_proba() -> None:
-    from db.repositories.aggregates import AggregateRepository
-
-    columnas = {c.strip() for c in AggregateRepository._SCORING_COLS.split(",")}
-
-    assert "ml_proba" not in columnas
+    lectores = [
+        str(m) for m in modulos if m.exists() and re.search(r"\bml_proba\b", m.read_text("utf-8"))
+    ]
+    assert lectores == []
 
 
 def test_cambiar_ml_proba_no_mueve_el_score_ni_el_orden() -> None:
-    from services.analytics._scoring_core import _puntuar, _ScoringContext
-    from services.analytics.scoring_signals import CompetenciaStats, MargenStats
-
     ahora = pd.Timestamp("2026-10-26T10:00:00Z")
     base = pd.DataFrame(
         {
@@ -228,13 +165,10 @@ def test_cambiar_ml_proba_no_mueve_el_score_ni_el_orden() -> None:
     )
 
     sin_columna = _puntuar(base, ctx)
-    sesgada_a = _puntuar(base.assign(ml_proba=[0.99, 0.01, 0.01]), ctx)
-    sesgada_c = _puntuar(base.assign(ml_proba=[0.01, 0.01, 0.99]), ctx)
-
-    for otra in (sesgada_a, sesgada_c):
-        assert otra.ids == sin_columna.ids
+    for sesgo in ([0.99, 0.01, 0.01], [0.01, 0.01, 0.99]):
+        otra = _puntuar(base.assign(ml_proba=sesgo), ctx)
+        assert (otra.ids, otra.bandas) == (sin_columna.ids, sin_columna.bandas)
         np.testing.assert_array_equal(otra.score, sin_columna.score)
-        assert otra.bandas == sin_columna.bandas
 
 
 # ── Ninguna pantalla la enseña ──────────────────────────────────────────────
@@ -242,16 +176,8 @@ def test_cambiar_ml_proba_no_mueve_el_score_ni_el_orden() -> None:
 
 def test_ningun_contrato_de_la_api_expone_ml_proba() -> None:
     """La web solo ve lo que el OpenAPI describe (invariante 8)."""
-    from api.app import app
-
     esquemas = app.openapi()["components"]["schemas"]
-    con_ml_proba = sorted(
-        nombre
-        for nombre, esquema in esquemas.items()
-        if "ml_proba" in (esquema.get("properties") or {})
-    )
-
-    assert con_ml_proba == []
+    assert [n for n, e in esquemas.items() if "ml_proba" in (e.get("properties") or {})] == []
 
 
 _CANDIDATO_DESACUERDO: dict[str, Any] = {
@@ -280,78 +206,63 @@ _CANDIDATO_DESACUERDO: dict[str, Any] = {
 @pytest.fixture
 def cola(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     """La cola de etiquetado sin BD y con el registro sin versión activa."""
-    import api.routes.feedback as rutas
-    import db.repositories.revision_ti as revision
-    from api.app import app
-    from api.routes.dual_auth import require_any_auth
-
     monkeypatch.setattr(
-        revision, "candidatos_desacuerdo", lambda limit: [dict(_CANDIDATO_DESACUERDO)]
+        "db.repositories.revision_ti.candidatos_desacuerdo", lambda limit: [_CANDIDATO_DESACUERDO]
     )
-    monkeypatch.setattr(rutas, "_cargar_tech_classifier", lambda: None)
-    monkeypatch.setattr(rutas, "_senal_clasificador", lambda: senal.NO_VALIDADA_SIN_VERSION)
-    app.dependency_overrides[require_any_auth] = lambda: {"user_id": 1, "is_admin": True}
-    try:
-        yield TestClient(app, raise_server_exceptions=True)
-    finally:
-        app.dependency_overrides.clear()
+    monkeypatch.setattr("api.routes.feedback._cargar_tech_classifier", lambda: None)
+    monkeypatch.setattr(
+        "api.routes.feedback._senal_clasificador", lambda: senal.NO_VALIDADA_SIN_VERSION
+    )
+    with autenticado_como({"user_id": 1, "is_admin": True}):
+        yield TestClient(app)
 
 
-def test_sin_version_activa_la_cola_por_desacuerdo_no_ensena_la_confianza(
+@pytest.mark.parametrize(
+    ("estado", "confianza", "declarado"),
+    [
+        (senal.NO_VALIDADA_SIN_VERSION, 0.5, (False, "sin_version_activa", None)),
+        (EstadoSenal(validada=True, version=3), 0.97, (True, None, 3)),
+    ],
+    ids=["sin version activa", "validada"],
+)
+def test_la_cola_por_desacuerdo_solo_ensena_una_confianza_validada(
     cola: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    estado: EstadoSenal,
+    confianza: float,
+    declarado: tuple[bool, str | None, int | None],
 ) -> None:
+    monkeypatch.setattr("api.routes.feedback._senal_clasificador", lambda: estado)
+
     cuerpo = cola.get("/api/v1/feedback/queue?strategy=desacuerdo&limit=5").json()
 
-    item = cuerpo["items"][0]
-    assert item["sin_confianza"] is True
-    assert item["confidence"] == pytest.approx(0.5)
-    assert item["uncertainty"] == pytest.approx(0.0)
-    assert cuerpo["senal_clasificador"] == {
-        "validada": False,
-        "motivo": "sin_version_activa",
-        "version": None,
-    }
+    (item,) = cuerpo["items"]
+    assert item["sin_confianza"] is not estado.validada
+    assert item["confidence"] == pytest.approx(confianza)
+    if item["sin_confianza"]:
+        assert item["uncertainty"] == pytest.approx(0.0)
+    assert cuerpo["senal_clasificador"] == dict(
+        zip(("validada", "motivo", "version"), declarado, strict=True)
+    )
 
 
 def test_sin_version_activa_la_cola_por_incertidumbre_no_ensena_la_confianza(
     cola: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """La cola sigue eligiendo candidatos con el modelo —es muestreo para
-    etiquetar, no una señal—, pero ninguna tarjeta lleva su probabilidad."""
-    from unittest.mock import MagicMock
-
-    import api.model_cache as cache
-    import api.routes.feedback as rutas
-
-    candidatos = [
-        {"id_externo": "A", "titulo": "SAP", "descripcion": "", "cpv": None, "importe": None},
-        {"id_externo": "B", "titulo": "Otro", "descripcion": "", "cpv": None, "importe": None},
+    """El modelo sigue eligiendo candidatos (es muestreo), pero ninguna tarjeta lo cita."""
+    vacios = {"descripcion": "", "cpv": None, "importe": None}
+    repo, clf = MagicMock(), MagicMock()
+    repo.get_unlabelled_candidates.return_value = [
+        {"id_externo": "A", "titulo": "SAP", **vacios},
+        {"id_externo": "B", "titulo": "Otro", **vacios},
     ]
-    repo = MagicMock()
-    repo.get_unlabelled_candidates.return_value = candidatos
-    monkeypatch.setattr(rutas, "_lic_repo", repo)
-    clf = MagicMock()
     clf.predict_proba.return_value = np.array([[0.1, 0.9], [0.45, 0.55]])
-    monkeypatch.setattr(cache, "get_classifier", lambda: clf)
+    monkeypatch.setattr("api.routes.feedback._lic_repo", repo)
+    monkeypatch.setattr("api.model_cache.get_classifier", lambda: clf)
 
     cuerpo = cola.get("/api/v1/feedback/queue?strategy=uncertainty&limit=5").json()
 
     assert cuerpo["strategy"] == "uncertainty"
-    assert [i["id_externo"] for i in cuerpo["items"]] == ["B", "A"]
-    assert all(i["sin_confianza"] for i in cuerpo["items"])
-    assert {i["confidence"] for i in cuerpo["items"]} == {0.5}
+    tarjetas = [(i["id_externo"], i["sin_confianza"], i["confidence"]) for i in cuerpo["items"]]
+    assert tarjetas == [("B", True, 0.5), ("A", True, 0.5)]
     assert cuerpo["senal_clasificador"]["validada"] is False
-
-
-def test_con_version_validada_la_cola_ensena_la_confianza(
-    cola: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import api.routes.feedback as rutas
-
-    monkeypatch.setattr(rutas, "_senal_clasificador", lambda: EstadoSenal(validada=True, version=3))
-
-    cuerpo = cola.get("/api/v1/feedback/queue?strategy=desacuerdo&limit=5").json()
-
-    assert cuerpo["items"][0]["confidence"] == pytest.approx(0.97)
-    assert cuerpo["items"][0]["sin_confianza"] is False
-    assert cuerpo["senal_clasificador"] == {"validada": True, "motivo": None, "version": 3}

@@ -1,21 +1,9 @@
 """El smoke sintético tiene que tocar la superficie pública, y no perdonarle un 401.
 
-Motivación
-----------
-El 2026-08-28 la superficie ``/api/v1/publico/*`` entera devolvió 500 durante
-horas y ``scripts/smoke_prod.py`` salió VERDE (run de las 09:44 UTC): sus cinco
-checks apuntaban a ``/health/ready``, tres endpoints de analítica y
-``/licitaciones``, ninguno público. El único tráfico que un visitante anónimo
-—o Googlebot— llega a ver no estaba cubierto.
-
-Hay un segundo filo, más sutil, y es el que fija ``test_publico_401_es_fallo``:
-``main`` trata 401/403 como "el smoke corre sin credenciales, check omitido".
-Esa indulgencia es correcta para los endpoints privados y venenosa para los
-públicos, donde un 403 es exactamente el fallo que el prefijo ``/publico``
-existe para evitar (que el catch-all autenticado de
-``/api/v1/licitaciones/{id:path}`` ensombrezca una ruta pública). Sin la
-excepción, los checks nuevos habrían pasado de verdes a "omitidos" — igual de
-silenciosos.
+``main`` trata un 401/403 como «el smoke corre sin credenciales, check omitido». Eso es
+correcto para lo privado y venenoso para ``/publico``, donde un 403 es justo el fallo
+que el prefijo existe para evitar: que el catch-all autenticado de
+``/api/v1/licitaciones/{id:path}`` ensombrezca una ruta pública.
 """
 
 from __future__ import annotations
@@ -43,26 +31,29 @@ _PAYLOADS: dict[str, Any] = {
 }
 
 
-def _instalar_fetch(monkeypatch, respuestas: dict[str, Any]) -> None:
-    """Sustituye ``_fetch`` por un doble que sirve `respuestas` (o lanza si es una excepción)."""
+@pytest.fixture
+def smoke(monkeypatch):
+    """Corre ``main`` sin credenciales, con respuestas sanas salvo las que se pasen.
 
-    def _fake(base: str, path: str) -> tuple[int, Any]:
-        payload = respuestas[path]
-        if isinstance(payload, Exception):
-            raise payload
-        return 200, payload
+    Un ``int`` en vez de un payload es el código con el que responde ese endpoint.
+    """
 
-    monkeypatch.setenv("SMOKE_BASE_URL", "https://api.example.test")
-    monkeypatch.delenv("SMOKE_API_KEY", raising=False)
-    monkeypatch.delenv("SMOKE_SESSION_COOKIE", raising=False)
-    monkeypatch.setattr(smoke_prod, "_fetch", _fake)
+    def _main(fallos: dict[str, Any], credencial: str | None = None) -> int:
+        def _fake(base: str, path: str) -> tuple[int, Any]:
+            payload = (_PAYLOADS | fallos)[path]
+            if isinstance(payload, int):
+                raise urllib.error.HTTPError(base + path, payload, "err", None, None)
+            return 200, payload
 
+        monkeypatch.setenv("SMOKE_BASE_URL", "https://api.example.test")
+        monkeypatch.delenv("SMOKE_API_KEY", raising=False)
+        monkeypatch.delenv("SMOKE_SESSION_COOKIE", raising=False)
+        if credencial:
+            monkeypatch.setenv(credencial, "valor-de-prueba")
+        monkeypatch.setattr(smoke_prod, "_fetch", _fake)
+        return smoke_prod.main()
 
-def test_los_endpoints_publicos_estan_en_checks() -> None:
-    rutas = {path for _, path, _ in smoke_prod.CHECKS}
-    assert "/api/v1/publico/sitemap/resumen" in rutas
-    assert "/api/v1/publico/hubs" in rutas
-    assert "/api/v1/publico/licitaciones?limit=1" in rutas
+    return _main
 
 
 def test_cada_check_tiene_payload_de_referencia() -> None:
@@ -72,68 +63,44 @@ def test_cada_check_tiene_payload_de_referencia() -> None:
 def test_non_empty_lists_exige_todas_las_listas() -> None:
     validar = smoke_prod._non_empty_lists("ccaa", "cpv")
     assert validar({"ccaa": [1], "cpv": [2]}) is None
-    # El hub de CPV vacío deja media superficie pública sin índice: no puede
-    # pasar sólo porque la otra lista traiga algo.
+    # Una lista vacía deja media superficie pública sin índice.
     assert validar({"ccaa": [1], "cpv": []}) is not None
     assert validar({"ccaa": [], "cpv": [2]}) is not None
 
 
-def test_todo_verde_sale_0(monkeypatch) -> None:
-    _instalar_fetch(monkeypatch, _PAYLOADS)
-    assert smoke_prod.main() == 0
+@pytest.mark.parametrize(
+    "fallos",
+    [
+        pytest.param({}, id="todo-sano"),
+        # Correr el smoke sin secretos no debe teñirlo de rojo.
+        pytest.param({"/api/v1/analytics/overview": 403}, id="privado-403-sin-credencial"),
+    ],
+)
+def test_sale_verde(smoke, fallos: dict[str, Any]) -> None:
+    assert smoke(fallos) == 0
 
 
-def test_sitemap_a_cero_es_fallo(monkeypatch) -> None:
-    """Un corpus público de 0 expedientes es la landing rota, no un dato."""
-    respuestas = dict(_PAYLOADS)
-    respuestas["/api/v1/publico/sitemap/resumen"] = {"total": 0, "actualizado": None}
-    _instalar_fetch(monkeypatch, respuestas)
-    assert smoke_prod.main() == 1
-
-
-def test_publico_en_500_es_fallo(monkeypatch) -> None:
-    """El incidente exacto: la superficie pública en 5xx y el resto en pie."""
-    respuestas = dict(_PAYLOADS)
-    respuestas["/api/v1/publico/licitaciones?limit=1"] = urllib.error.HTTPError(
-        "https://api.example.test/api/v1/publico/licitaciones?limit=1", 500, "err", None, None
-    )
-    _instalar_fetch(monkeypatch, respuestas)
-    assert smoke_prod.main() == 1
-
-
-def test_publico_401_es_fallo_y_privado_401_se_omite(monkeypatch, capsys) -> None:
-    respuestas = dict(_PAYLOADS)
-    respuestas["/api/v1/publico/hubs"] = urllib.error.HTTPError(
-        "https://api.example.test/api/v1/publico/hubs", 403, "forbidden", None, None
-    )
-    _instalar_fetch(monkeypatch, respuestas)
-    assert smoke_prod.main() == 1, "un 403 en la superficie anónima no se puede omitir"
-    assert "publico_hubs" in capsys.readouterr().err
-
-    # El mismo 403 en un endpoint que sí exige credenciales sigue siendo un
-    # check omitido: correr el smoke sin secretos no debe teñirlo de rojo.
-    respuestas = dict(_PAYLOADS)
-    respuestas["/api/v1/analytics/overview"] = urllib.error.HTTPError(
-        "https://api.example.test/api/v1/analytics/overview", 403, "forbidden", None, None
-    )
-    _instalar_fetch(monkeypatch, respuestas)
-    assert smoke_prod.main() == 0
+@pytest.mark.parametrize(
+    ("path", "respuesta", "check"),
+    [
+        # Un corpus público de 0 expedientes es la landing rota, no un dato.
+        ("/api/v1/publico/sitemap/resumen", {"total": 0, "actualizado": None}, "publico_sitemap"),
+        ("/api/v1/publico/licitaciones?limit=1", 500, "publico_licitaciones"),
+        ("/api/v1/publico/hubs", 403, "publico_hubs"),
+    ],
+)
+def test_un_fallo_publico_sale_rojo(smoke, capsys, path: str, respuesta: Any, check: str) -> None:
+    assert smoke({path: respuesta}) == 1
+    assert check in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("credencial", ["SMOKE_API_KEY", "SMOKE_SESSION_COOKIE"])
 @pytest.mark.parametrize("codigo", [401, 403])
 def test_privado_que_rechaza_la_credencial_es_fallo(
-    monkeypatch, capsys, credencial: str, codigo: int
+    smoke, capsys, credencial: str, codigo: int
 ) -> None:
-    """En diciembre de 2026 la API rechazaba la clave del smoke y este salía verde."""
-    respuestas = dict(_PAYLOADS)
-    respuestas["/api/v1/analytics/overview"] = urllib.error.HTTPError(
-        "https://api.example.test/api/v1/analytics/overview", codigo, "err", None, None
-    )
-    _instalar_fetch(monkeypatch, respuestas)
-    monkeypatch.setenv(credencial, "valor-de-prueba")
+    assert smoke({"/api/v1/analytics/overview": codigo}, credencial) == 1
 
-    assert smoke_prod.main() == 1
     err = capsys.readouterr().err
     assert f"overview: HTTP {codigo}" in err
     # El fallo nombra la credencial y los permisos que exigen las rutas: una

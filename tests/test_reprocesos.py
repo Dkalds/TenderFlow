@@ -2,19 +2,21 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-from datetime import UTC, datetime, timedelta
+from collections.abc import Callable
+from datetime import UTC, datetime
 from itertools import count
 from unittest.mock import patch
 
 import pytest
 
+from db.dlq import list_unresolved
+from db.importe_tipo import contar_candidatas
 from scheduler.reprocesos import REPROCESOS, Avance, Reproceso, correr
+from tests.analitica_comun import iso
+from tests.escenarios import sembrar_licitacion
+from tests.recorridos import sembrar_adjudicacion
 
-
-@pytest.fixture
-def bd(tmp_db):
-    return tmp_db[0]
+_ENTERO = ["", "1", "2"]
 
 
 def _de_tres_trozos(vistos: list[str]) -> Callable[[str], Avance]:
@@ -46,49 +48,51 @@ def _registro(
 
 
 def _correr(registro: tuple[Reproceso, ...], **kw) -> bool:
-    kw = {"presupuesto_s": 60.0, "ceder": lambda: False, **kw}
-    return correr(registro=registro, **kw)
+    return correr(registro=registro, **{"presupuesto_s": 60.0, "ceder": lambda: False, **kw})
 
 
-def test_al_estrenarse_no_reprocesa_lo_que_ya_estaba_hecho(bd) -> None:
+def _correr_cortado(registro: tuple[Reproceso, ...], **kw) -> bool:
+    """Cada lectura del reloj adelanta 10 s: con 45 no caben los tres trozos."""
+    pasos = count(step=10)
+    return _correr(registro, presupuesto_s=45.0, reloj=lambda: float(next(pasos)), **kw)
+
+
+def test_al_estrenarse_no_reprocesa_lo_que_ya_estaba_hecho(db) -> None:
     vistos: list[str] = []
     assert _correr(_registro(_de_tres_trozos(vistos)))
     assert vistos == []
-    assert bd.get_cursor("reproceso_prueba")["last_modified"] == "1"
+    assert db.get_cursor("reproceso_prueba")["last_modified"] == "1"
 
 
-def test_subir_la_version_reprocesa_por_trozos_una_sola_vez(bd) -> None:
+def test_subir_la_version_reprocesa_por_trozos_una_sola_vez(db) -> None:
     vistos: list[str] = []
     trozo = _de_tres_trozos(vistos)
     _correr(_registro(trozo))
     _correr(_registro(trozo, version=2))
-    assert vistos == ["", "1", "2"]
+    assert vistos == _ENTERO
     _correr(_registro(trozo, version=2))
-    assert vistos == ["", "1", "2"]
+    assert vistos == _ENTERO
 
 
-def test_sin_tiempo_sigue_la_noche_siguiente_desde_el_cursor(bd) -> None:
+@pytest.mark.parametrize(
+    ("version_siguiente", "vistos_despues"),
+    # Una versión nueva a mitad de otra empieza desde el principio.
+    [(2, ["2"]), (3, _ENTERO)],
+    ids=["la_misma_sigue_desde_el_cursor", "otra_empieza_de_cero"],
+)
+def test_sin_tiempo_sigue_la_noche_siguiente(
+    db, version_siguiente: int, vistos_despues: list[str]
+) -> None:
     vistos: list[str] = []
     trozo = _de_tres_trozos(vistos)
-    # Cada lectura del reloj adelanta 10 s: con 45 no caben los tres trozos.
-    pasos: Iterator[int] = count(step=10)
-    _correr(_registro(trozo, version=2), presupuesto_s=45.0, reloj=lambda: float(next(pasos)))
+    _correr_cortado(_registro(trozo, version=2))
     assert vistos == ["", "1"]
-    _correr(_registro(trozo, version=2))
-    assert vistos == ["", "1", "2"]
-
-
-def test_una_version_nueva_a_mitad_de_otra_empieza_desde_el_principio(bd) -> None:
-    vistos: list[str] = []
-    trozo = _de_tres_trozos(vistos)
-    pasos: Iterator[int] = count(step=10)
-    _correr(_registro(trozo, version=2), presupuesto_s=45.0, reloj=lambda: float(next(pasos)))
     vistos.clear()
-    _correr(_registro(trozo, version=3))
-    assert vistos == ["", "1", "2"]
+    _correr(_registro(trozo, version=version_siguiente))
+    assert vistos == vistos_despues
 
 
-def test_un_commit_anterior_no_deshace_ni_repite(bd) -> None:
+def test_un_commit_anterior_no_deshace_ni_repite(db) -> None:
     """ADR-041: con una migración pendiente corre código viejo, de versión menor."""
     vistos: list[str] = []
     trozo = _de_tres_trozos(vistos)
@@ -96,26 +100,27 @@ def test_un_commit_anterior_no_deshace_ni_repite(bd) -> None:
     vistos.clear()
     _correr(_registro(trozo, version=2))
     assert vistos == []
-    assert bd.get_cursor("reproceso_prueba")["last_modified"] == "3"
+    assert db.get_cursor("reproceso_prueba")["last_modified"] == "3"
 
 
-def test_suelta_el_turno_cuando_llega_una_ingesta(bd) -> None:
+def test_suelta_el_turno_cuando_llega_una_ingesta(db) -> None:
     vistos: list[str] = []
+    registro = _registro(_de_tres_trozos(vistos), version=2)
     respuestas = iter([False, True])
-    pasos: Iterator[int] = count(step=40)
+    pasos = count(step=40)
     assert _correr(
-        _registro(_de_tres_trozos(vistos), version=2),
+        registro,
         presupuesto_s=10_000.0,
         ceder=lambda: next(respuestas),
         reloj=lambda: float(next(pasos)),
     )
     assert vistos == []
     # Lo pendiente sigue pendiente.
-    _correr(_registro(_de_tres_trozos(vistos), version=2))
-    assert vistos == ["", "1", "2"]
+    _correr(registro)
+    assert vistos == _ENTERO
 
 
-def test_uno_que_falla_no_frena_a_los_demas_y_se_reintenta(bd) -> None:
+def test_uno_que_falla_no_frena_a_los_demas_y_se_reintenta(db) -> None:
     vistos: list[str] = []
 
     def roto(_cursor: str) -> Avance:
@@ -128,79 +133,67 @@ def test_uno_que_falla_no_frena_a_los_demas_y_se_reintenta(bd) -> None:
     with patch("scheduler.reprocesos.notify") as notify:
         assert _correr(registro) is False
     notify.assert_called_once()
-    assert vistos == ["", "1", "2"]
+    assert vistos == _ENTERO
 
     vistos.clear()
     assert _correr(_registro(_de_tres_trozos(vistos), version=2, nombre="roto"))
-    assert vistos == ["", "1", "2"]
+    assert vistos == _ENTERO
 
 
-def test_rehacer_repite_sin_subir_la_version_y_sigue_si_se_corta(bd) -> None:
+def test_rehacer_repite_sin_subir_la_version_y_sigue_si_se_corta(db) -> None:
     vistos: list[str] = []
     registro = _registro(_de_tres_trozos(vistos))
     _correr(registro)
-    pasos: Iterator[int] = count(step=10)
-    _correr(registro, rehacer="prueba", presupuesto_s=45.0, reloj=lambda: float(next(pasos)))
+    _correr_cortado(registro, rehacer="prueba")
     assert vistos == ["", "1"]
     _correr(registro)  # la noche siguiente, ya sin `rehacer`
-    assert vistos == ["", "1", "2"]
+    assert vistos == _ENTERO
 
 
-def test_rehacer_queda_apuntado_aunque_ceda_el_turno(bd) -> None:
+def test_rehacer_queda_apuntado_aunque_ceda_el_turno(db) -> None:
     vistos: list[str] = []
     registro = _registro(_de_tres_trozos(vistos))
     _correr(registro, rehacer="prueba", ceder=lambda: True)
     assert vistos == []
     _correr(registro)
-    assert vistos == ["", "1", "2"]
+    assert vistos == _ENTERO
 
 
-def test_el_que_se_repite_por_datos_espera_una_semana(bd) -> None:
+def test_el_que_se_repite_por_datos_espera_una_semana(db) -> None:
     vistos: list[str] = []
     registro = _registro(_de_tres_trozos(vistos), repetir_si=lambda: True)
     _correr(registro)  # sin constancia de cuándo se hizo, y con trabajo: ya
     _correr(registro)
-    assert vistos == ["", "1", "2"]
+    assert vistos == _ENTERO
 
     vistos.clear()
-    with bd.connect() as c:
+    with db.connect() as c:
         c.execute(
             "UPDATE ingestion_cursors SET updated_at = %s WHERE source = 'reproceso_prueba'",
-            ((datetime.now(UTC) - timedelta(days=8)).isoformat(),),
+            (iso(-8),),
         )
     _correr(registro)
-    assert vistos == ["", "1", "2"]
     _correr(registro)
-    assert vistos == ["", "1", "2"]
+    assert vistos == _ENTERO
 
 
-@pytest.mark.parametrize(
-    "reproceso",
-    # Los dos mensuales descargan un ZIP por trozo: con la BD vacía salen por
-    # `objetivo == 0` antes de descargar nada.
-    REPROCESOS,
-    ids=lambda r: r.nombre,
-)
-def test_cada_reproceso_registrado_corre_hasta_terminar(bd, reproceso: Reproceso) -> None:
-    """El trozo real, contra el esquema real, sin nada que corregir."""
+@pytest.mark.parametrize("reproceso", REPROCESOS, ids=lambda r: r.nombre)
+def test_cada_reproceso_registrado_corre_hasta_terminar(db, reproceso: Reproceso) -> None:
+    """El trozo real, contra el esquema real, sin nada que corregir.
+
+    Los dos mensuales descargan un ZIP por trozo: con la BD vacía salen por
+    ``objetivo == 0`` antes de descargar nada.
+    """
     with patch("scheduler.reprocesos.notify"):
         assert _correr((reproceso,), rehacer=reproceso.nombre)
-    fila = bd.get_cursor(f"reproceso_{reproceso.nombre}")
+    fila = db.get_cursor(f"reproceso_{reproceso.nombre}")
     assert (fila["last_modified"], fila["etag"]) == (str(reproceso.version), None)
 
 
-def test_ted_con_el_zip_caido_conserva_el_cursor_y_avisa(bd) -> None:
+def test_ted_con_el_zip_caido_conserva_el_cursor_y_avisa(db) -> None:
     """``run_connector`` captura el fallo de descarga: contaba como mes leído."""
-    from db.dlq import list_unresolved
-
-    with bd.connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones (id_externo, titulo, fuente, url, fecha_extraccion) "
-            "VALUES ('ted:1', 'x', 'ted', "
-            "'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion"
-            "&idEvl=ABC%%3D%%3D', %s)",
-            (datetime.now(UTC).isoformat(),),
-        )
+    url = "https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion&idEvl=ABC%3D%3D"
+    sembrar_licitacion("ted:1", "x", fuente="ted", url=url, fecha_extraccion=iso())
     registro = tuple(r for r in REPROCESOS if r.nombre == "reproceso-ted")
     with (
         patch("scraper.bulk_downloader.download_month", side_effect=ConnectionError("503")),
@@ -209,28 +202,19 @@ def test_ted_con_el_zip_caido_conserva_el_cursor_y_avisa(bd) -> None:
         assert not _correr(registro, rehacer="reproceso-ted")
 
     assert notify.called
-    fila = bd.get_cursor("reproceso_reproceso-ted")
+    fila = db.get_cursor("reproceso_reproceso-ted")
     assert (fila["last_modified"], fila["etag"]) == ("0", "1")  # sigue en curso
     # El fallo es de esta lectura parcial, no del mes entero.
     mes = datetime.now(UTC).strftime("%Y%m")
     assert [f["fuente"] for f in list_unresolved()] == [f"ted_bulk_{mes}"]
 
 
-def test_rehacer_el_importe_de_pscp_corrige_lo_guardado(bd) -> None:
+def test_rehacer_el_importe_de_pscp_corrige_lo_guardado(db) -> None:
     """El único que se estrena con trabajo pendiente en producción."""
-    from db.importe_tipo import contar_candidatas
-
-    with bd.connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones (id_externo, titulo, fuente, importe, importe_tipo, "
-            "fecha_extraccion) VALUES ('pscp:1', 'Suministro', 'pscp', 100, 'desconocido', %s)",
-            (datetime.now(UTC).isoformat(),),
-        )
-        c.execute(
-            "INSERT INTO adjudicaciones (licitacion_id, nombre, importe_adjudicado, "
-            "fecha_extraccion) VALUES ('pscp:1', 'Empresa Sintética', 100, %s)",
-            (datetime.now(UTC).isoformat(),),
-        )
+    sembrar_licitacion(
+        "pscp:1", "Suministro", fuente="pscp", importe=100, importe_tipo="desconocido"
+    )
+    sembrar_adjudicacion("pscp:1", "Empresa Sintética", importe_adjudicado=100)
     registro = tuple(r for r in REPROCESOS if r.nombre == "importe-tipo-pscp")
     _correr(registro)
     assert sum(contar_candidatas().values()) == 1

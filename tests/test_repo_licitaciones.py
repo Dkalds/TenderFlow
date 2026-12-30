@@ -1,201 +1,83 @@
-"""Tests para db/repositories/licitaciones.py — métodos no cubiertos en coverage."""
+"""Lecturas de ``db/repositories/licitaciones/`` contra Postgres."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+
+from db.connection import connect_read
+from db.database import connect
+from db.repositories.licitaciones import LicitacionRepository, licitaciones_por_lote
+from db.repositories.licitaciones import filas as f
 from shared.dto import FiltrosLicitacion
+from tests.escenarios import sembrar_licitacion
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+_AHORA = "2026-10-01T00:00:00+00:00"
+_repo = LicitacionRepository()
 
 
-def seed_licitaciones(db_mod, n: int = 5):
-    """Inserta N licitaciones de prueba con tecnologia=SAP."""
-    from db.upsert import Licitacion, upsert_licitaciones
-
-    items = [
-        Licitacion(
-            id_externo=f"L{i:03d}",
-            titulo=f"Licitacion {i} SAP FI CO mantenimiento",
-            descripcion=f"Proyecto SAP FI modulo {i} implantacion",
+@pytest.fixture()
+def tres_sap(db) -> None:
+    for i in range(3):
+        sembrar_licitacion(
+            f"L{i:03d}",
+            f"Licitacion {i} SAP FI CO mantenimiento",
+            descripcion="Implantacion",
             organo_contratacion="Ministerio",
-            estado="PUB",
-            fecha_publicacion="2026-01-01T00:00:00+00:00",
-            fecha_extraccion="2026-01-01",
+            importe=None,
             tecnologia="SAP",
-            cpv="72000000",
-            ccaa="Madrid",
         )
-        for i in range(n)
-    ]
-    upsert_licitaciones(items)
-    return items
 
 
-# ---------------------------------------------------------------------------
-# get_by_ids
-# ---------------------------------------------------------------------------
+def _score(licitacion_id: str, tecnologia: str, probabilidad: float) -> None:
+    with connect() as c:
+        c.execute(
+            "INSERT INTO licitacion_tecnologia_score (licitacion_id, tecnologia, probabilidad, "
+            "threshold_aplicado, computed_at) VALUES (%s, %s, %s, 0.5, %s)",
+            (licitacion_id, tecnologia, probabilidad, _AHORA),
+        )
 
 
-def test_repo_get_by_ids_orden(tmp_db):
-    """get_by_ids preserva el orden de entrada."""
-    db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 3)
-
-    from db.repositories.licitaciones import LicitacionRepository
-
-    repo = LicitacionRepository()
-    results = repo.get_by_ids(["L002", "L000", "L001"])
-    assert len(results) == 3
-    assert [r["id_externo"] for r in results] == ["L002", "L000", "L001"]
+def test_get_by_ids_preserva_el_orden_y_omite_lo_que_no_existe(tres_sap) -> None:
+    filas = _repo.get_by_ids(["L002", "L000", "NOPE", "L001"])
+    assert [r["id_externo"] for r in filas] == ["L002", "L000", "L001"]
+    assert _repo.get_by_ids([]) == []
 
 
-def test_repo_get_by_ids_vacio(tmp_db):
-    """get_by_ids con lista vacía devuelve []."""
-    _, _ = tmp_db
+def test_list_cursor_filtra_por_tecnologia(tres_sap) -> None:
+    sembrar_licitacion("OTRA", "Otro ERP implantacion", tecnologia="Oracle")
 
-    from db.repositories.licitaciones import LicitacionRepository
-
-    repo = LicitacionRepository()
-    results = repo.get_by_ids([])
-    assert results == []
+    sap = {"L000", "L001", "L002"}
+    assert {r["id_externo"] for r in _repo.list_cursor()} == {*sap, "OTRA"}
+    filtradas = _repo.list_cursor(FiltrosLicitacion(tecnologia="SAP"))
+    assert {r["id_externo"] for r in filtradas} == sap
 
 
-def test_repo_get_by_ids_no_existe(tmp_db):
-    """get_by_ids con id inexistente devuelve []."""
-    db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 2)
-
-    from db.repositories.licitaciones import LicitacionRepository
-
-    repo = LicitacionRepository()
-    results = repo.get_by_ids(["NOPE"])
-    assert results == []
+def test_search_fts_docs(tres_sap) -> None:
+    filas = _repo.search_fts_docs("SAP FI mantenimiento")
+    assert {r["id_externo"] for r in filas} == {"L000", "L001", "L002"}
+    assert "titulo" in filas[0]
+    assert _repo.search_fts_docs("XYZXYZXYZ123NUNCAEXISTE") == []
 
 
-# ---------------------------------------------------------------------------
-# list_cursor
-# ---------------------------------------------------------------------------
+def test_get_last_extraction_date(db) -> None:
+    assert _repo.get_last_extraction_date() is None
+    sembrar_licitacion("L1", "Soporte", fecha_extraccion="2026-01-01")
+    ultima = _repo.get_last_extraction_date()
+    assert isinstance(ultima, str)
+    assert "2026-01-01" in ultima
 
 
-def test_repo_list_cursor_sin_cursor(tmp_db):
-    """list_cursor sin cursor devuelve todas las licitaciones clasificadas."""
-    db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 5)
+def test_get_filter_options_equivale_a_distinct(db) -> None:
+    """El loose index scan (39 s -> 42 ms en prod) cambia el plan, no la semántica.
 
-    from db.repositories.licitaciones import LicitacionRepository
+    Se compara con el ``DISTINCT`` que sustituyó, no con una lista escrita a mano.
+    """
+    vacias = {"estado": [], "ccaa": [], "tecnologia": [], "cpv": []}
+    assert _repo.get_filter_options() == vacias
 
-    repo = LicitacionRepository()
-    results = repo.list_cursor()
-    assert len(results) >= 5
-    for r in results:
-        assert r["tecnologia"] is not None
-
-
-def test_repo_list_cursor_filtro_tecnologia(tmp_db):
-    """list_cursor con tecnologia filtra correctamente."""
-    from db.upsert import Licitacion, upsert_licitaciones
-
-    db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 3)
-    # Insertar una con tecnologia diferente
-    upsert_licitaciones(
-        [
-            Licitacion(
-                id_externo="OTRA-001",
-                titulo="Otro ERP implantacion",
-                tecnologia="Oracle",
-                fecha_publicacion="2026-01-01T00:00:00+00:00",
-                fecha_extraccion="2026-01-01",
-            )
-        ]
-    )
-
-    from db.repositories.licitaciones import LicitacionRepository
-
-    repo = LicitacionRepository()
-    results = repo.list_cursor(FiltrosLicitacion(tecnologia="SAP"))
-    for r in results:
-        assert r["tecnologia"] == "SAP"
-    ids = {r["id_externo"] for r in results}
-    assert "OTRA-001" not in ids
-
-
-# ---------------------------------------------------------------------------
-# search_fts_docs
-# ---------------------------------------------------------------------------
-
-
-def test_repo_search_fts_docs_devuelve_resultados(tmp_db):
-    """search_fts_docs retorna documentos que contienen la query."""
-    db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 5)
-
-    from db.repositories.licitaciones import LicitacionRepository
-
-    repo = LicitacionRepository()
-    results = repo.search_fts_docs("SAP FI mantenimiento")
-    assert isinstance(results, list)
-    # Con FTS disponible en tmp_db debe encontrar algo
-    if results:
-        assert "id_externo" in results[0]
-        assert "titulo" in results[0]
-
-
-def test_repo_search_fts_docs_sin_match(tmp_db):
-    """search_fts_docs con query sin matches devuelve lista vacía."""
-    db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 3)
-
-    from db.repositories.licitaciones import LicitacionRepository
-
-    repo = LicitacionRepository()
-    results = repo.search_fts_docs("XYZXYZXYZ123NUNCAEXISTE")
-    assert isinstance(results, list)
-    assert results == []
-
-
-# ---------------------------------------------------------------------------
-# get_last_extraction_date
-# ---------------------------------------------------------------------------
-
-
-def test_repo_get_last_extraction_date_vacio(tmp_db):
-    """get_last_extraction_date sin datos devuelve None."""
-    _, _ = tmp_db
-
-    from db.repositories.licitaciones import LicitacionRepository
-
-    repo = LicitacionRepository()
-    result = repo.get_last_extraction_date()
-    assert result is None
-
-
-def test_repo_get_last_extraction_date_con_datos(tmp_db):
-    """get_last_extraction_date con datos devuelve la fecha máxima como str."""
-    db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 3)
-
-    from db.repositories.licitaciones import LicitacionRepository
-
-    repo = LicitacionRepository()
-    result = repo.get_last_extraction_date()
-    assert result is not None
-    assert isinstance(result, str)
-    assert "2026-01-01" in result
-
-
-# ---------------------------------------------------------------------------
-# get_filter_options — loose index scan
-# ---------------------------------------------------------------------------
-
-
-def seed_filtros(db_mod):
-    """Siembra valores variados de filtro: duplicados, NULL y cadena vacía."""
-    from db.upsert import Licitacion, upsert_licitaciones
-
-    # (ccaa, estado, cpv, tecnologia) — el primero se repite a propósito para
-    # comprobar que la deduplicación del loose index scan es real.
     filas = [
         ("Madrid", "PUB", "72000000", "SAP"),
         ("Madrid", "PUB", "72000000", "SAP"),
@@ -204,82 +86,86 @@ def seed_filtros(db_mod):
         (None, None, None, None),
         ("", "", "", ""),
     ]
-    upsert_licitaciones(
-        [
-            Licitacion(
-                id_externo=f"F{i:03d}",
-                titulo=f"Licitacion filtro {i}",
-                descripcion="",
-                organo_contratacion="Ministerio",
-                estado=estado,
-                fecha_publicacion="2026-01-01T00:00:00+00:00",
-                fecha_extraccion="2026-01-01",
-                tecnologia=tecnologia,
-                cpv=cpv,
-                ccaa=ccaa,
-            )
-            for i, (ccaa, estado, cpv, tecnologia) in enumerate(filas)
-        ]
-    )
+    for i, (ccaa, estado, cpv, tecnologia) in enumerate(filas):
+        sembrar_licitacion(
+            f"F{i}", "Filtro", ccaa=ccaa, estado=estado, cpv=cpv, tecnologia=tecnologia
+        )
 
-
-def test_repo_get_filter_options_equivale_a_distinct(tmp_db):
-    """El loose index scan devuelve exactamente lo mismo que SELECT DISTINCT.
-
-    Es el invariante que justifica la reescritura: se cambió el plan de
-    ejecución (39 s -> 42 ms en prod), no la semántica. Se compara contra el
-    ``DISTINCT`` original ejecutado en el mismo test, no contra una lista
-    escrita a mano, para que el contraste siga siendo válido si cambia el seed.
-    """
-    db_mod, _ = tmp_db
-    seed_filtros(db_mod)
-
-    from db.connection import connect_read
-    from db.repositories.licitaciones import LicitacionRepository
-
-    result = LicitacionRepository().get_filter_options()
+    result = _repo.get_filter_options()
 
     with connect_read() as c:
-        for col in ("estado", "ccaa", "tecnologia", "cpv"):
-            # `col` recorre una tupla literal de este test, no entrada externa.
-            # El SQL es a propósito el original que la reescritura sustituyó: es
-            # el oráculo contra el que se compara.
+        for col in vacias:
             rows = c.execute(
-                f"SELECT DISTINCT {col} FROM licitaciones "  # noqa: S608
-                f"WHERE {col} IS NOT NULL AND {col} != '' "
-                f"ORDER BY {col}"
+                f"SELECT DISTINCT {col} FROM licitaciones "  # noqa: S608 -- columna fijada por el test
+                f"WHERE {col} IS NOT NULL AND {col} != '' ORDER BY {col}"
             ).fetchall()
             assert result[col] == [r[0] for r in rows], f"divergencia en {col}"
-
-
-def test_repo_get_filter_options_excluye_null_y_vacio(tmp_db):
-    """NULL y cadena vacía no aparecen como opciones de filtro."""
-    db_mod, _ = tmp_db
-    seed_filtros(db_mod)
-
-    from db.repositories.licitaciones import LicitacionRepository
-
-    result = LicitacionRepository().get_filter_options()
-
     assert set(result["ccaa"]) == {"Andalucía", "Cataluña", "Madrid"}
     assert set(result["tecnologia"]) == {"ORACLE", "SAP"}
-    for valores in result.values():
-        assert "" not in valores
-        assert None not in valores
-        # Sin duplicados y en orden ascendente: el CTE recursivo avanza con
-        # `> valor anterior`, así que ambas propiedades salen del propio plan.
-        assert valores == sorted(set(valores))
 
 
-def test_repo_get_filter_options_sin_datos(tmp_db):
-    """Con la tabla vacía devuelve listas vacías, no None ni error.
+def test_scores_de_una_licitacion_de_mayor_a_menor_probabilidad(db) -> None:
+    for lic in ("L1", "L2"):
+        sembrar_licitacion(lic, "Soporte")
+    _score("L1", "SAP", 0.4)
+    _score("L1", "SALESFORCE", 0.9)
+    _score("L2", "ORACLE", 0.99)
 
-    El caso base del CTE recursivo no encuentra semilla: la recursión termina
-    en la primera iteración y el filtro final descarta la fila NULL.
-    """
-    _, _ = tmp_db
+    filas = _repo.tech_scores_for("L1")
 
-    from db.repositories.licitaciones import LicitacionRepository
+    assert [(r["tecnologia"], r["probabilidad"]) for r in filas] == [
+        ("SALESFORCE", 0.9),
+        ("SAP", 0.4),
+    ]
 
-    result = LicitacionRepository().get_filter_options()
-    assert result == {"estado": [], "ccaa": [], "tecnologia": [], "cpv": []}
+
+def test_la_ventana_de_drift_incluye_ambos_extremos(db) -> None:
+    # El cpv lleva la fecha porque DriftRow no trae el id.
+    for dia in ("2026-08-31", "2026-09-01", "2026-09-30", "2026-10-01"):
+        sembrar_licitacion(dia, "Soporte", fecha_publicacion=dia, cpv=dia)
+
+    cpvs = {r["cpv"] for r in _repo.load_drift_window("2026-09-01", "2026-09-30")}
+
+    assert cpvs == {"2026-09-01", "2026-09-30"}
+
+
+_CONSULTAS: list[tuple[type[Any], Callable[[], list[Any]]]] = [
+    (f.LicitacionResumenRow, lambda: _repo.get_by_ids(["L1"])),
+    (f.ProximaRow, lambda: _repo.proximas(estados=["PRE"])[0]),
+    (f.TechScoreRow, lambda: _repo.tech_scores_for("L1")),
+    (f.CandidatoEtiquetadoRow, lambda: _repo.get_unlabelled_candidates()),
+    (f.CandidatoEtiquetadoRow, lambda: _repo.get_unlabelled_random()),
+    (f.DriftRow, lambda: _repo.load_drift_window("2026-09-01", "2026-09-30")),
+    (
+        f.RecienteRow,
+        lambda: _repo.fetch_recent(since_extraccion="2000", since_actualizacion="2000", limit=5),
+    ),
+    (f.ExportPdfRow, lambda: _repo.fetch_for_pdf()),
+    (f.HistorialRow, lambda: _repo.get_history("L1")),
+    (f.LicitacionLoteRow, lambda: licitaciones_por_lote(["L1"])),
+]
+
+
+@pytest.mark.parametrize(
+    ("forma", "consulta"),
+    _CONSULTAS,
+    ids=[f"{forma.__name__}-{i}" for i, (forma, _) in enumerate(_CONSULTAS)],
+)
+def test_cada_consulta_devuelve_exactamente_las_claves_de_su_forma(
+    db, forma: type[Any], consulta: Callable[[], list[Any]]
+) -> None:
+    """``typed_rows`` no valida en runtime: un alias del SELECT que cambie sin su
+    ``TypedDict`` deja mypy en verde y al consumidor leyendo una clave que no llega."""
+    sembrar_licitacion("L1", "Soporte SAP", estado="PRE", importe=100.0, ml_proba=0.5)
+    _score("L1", "SAP", 0.9)
+    with connect() as c:
+        c.execute(
+            "INSERT INTO licitaciones_history (id_externo, captured_at, source, snapshot_json, "
+            "changed_fields) VALUES ('L1', %s, 'placsp', '{}', '[]')",
+            (_AHORA,),
+        )
+
+    filas = consulta()
+
+    assert filas, "la siembra no llegó a la consulta: el test no comprobaría nada"
+    assert set(filas[0]) == forma.__required_keys__ | forma.__optional_keys__

@@ -1,4 +1,4 @@
-"""Tests para shared/numeric.py — igualdad tolerante al ruido de float4."""
+"""``shared/numeric.py``: igualdad tolerante al ruido de float4, e importes en texto."""
 
 from __future__ import annotations
 
@@ -27,45 +27,33 @@ def _float4_almacenado(value: float) -> float:
 def _float4_roundtrip(value: float) -> float:
     """Lo que devolvía una columna ``real`` de Postgres para ``value`` (antes de v156).
 
-    Reproduce las dos pérdidas encadenadas del camino real: el almacenamiento
-    en 4 bytes (``struct`` con formato ``f``) y la serialización a texto con 6
-    cifras significativas con la que el valor vuelve al cliente.
+    Suma al almacenamiento en 4 bytes la serialización a texto con 6 cifras
+    significativas con la que el valor vuelve al cliente.
     """
     return float(f"{_float4_almacenado(value):.6g}")
 
 
-def test_float4_promovido_no_cuenta_como_cambio_contra_la_fila_viva():
+@pytest.mark.parametrize("importe", [12_345_678.91, 87_654.32, 11_782_154.55])
+def test_float4_promovido_no_cuenta_como_cambio_contra_la_fila_viva(importe):
     """Un expediente no reingerido desde v156 guarda el float4 promovido a float8."""
-    for importe in (12_345_678.91, 87_654.32, 11_782_154.55):
-        guardado = _float4_almacenado(importe)
-        assert guardado != importe, f"{importe} no ejercita la promoción"
-        assert values_equal(guardado, importe)
+    guardado = _float4_almacenado(importe)
+    assert guardado != importe, "no ejercita la promoción"
+    assert values_equal(guardado, importe)
 
 
-def test_contra_la_fila_viva_se_ve_un_cambio_de_euro_y_medio_en_diez_millones():
-    assert not values_equal(10_000_000.0, 10_000_001.5)
-
-
-def test_roundtrip_float4_no_cuenta_como_cambio_contra_un_snapshot():
-    """El ruido existe (el valor leído difiere) pero no es un cambio de dato."""
-    # 1 000 004,5 es el caso peor: mantisa justo por encima de 1, donde el
-    # redondeo a 6 cifras significativas desvía ~4,5e-6 — el orden de magnitud
-    # del 4,96e-6 medido en producción.
-    for importe in (12_345_678.91, 1_000_004.5, 87_654.32):
-        leido = _float4_roundtrip(importe)
-        assert leido != importe, f"{importe} no ejercita el round-trip"
-        assert values_equal(importe, leido, rel_tol=FLOAT_REL_TOL_HISTORIAL)
-        # Por eso los lectores del historial no usan la cota de la fila viva.
-        assert not values_equal(importe, leido)
+# 1 000 004,5 es el caso peor: mantisa justo por encima de 1, donde redondear a 6
+# cifras desvía ~4,5e-6, el orden del 4,96e-6 medido en producción.
+@pytest.mark.parametrize("importe", [12_345_678.91, 1_000_004.5, 87_654.32])
+def test_roundtrip_float4_no_cuenta_como_cambio_contra_un_snapshot(importe):
+    leido = _float4_roundtrip(importe)
+    assert leido != importe, "no ejercita el round-trip"
+    assert values_equal(importe, leido, rel_tol=FLOAT_REL_TOL_HISTORIAL)
+    # Por eso los lectores del historial no usan la cota de la fila viva.
+    assert not values_equal(importe, leido)
 
 
 def test_tolerancia_cubre_el_desvio_maximo_medido_en_produccion():
-    """4,96e-6 fue el desvío relativo máximo entre snapshot y valor actual.
-
-    Medido el 2026-08-16 sobre las 635 filas de historial que un backfill de
-    TED escribió con ``changed_fields='importe'`` sin que ningún importe
-    hubiera cambiado.
-    """
+    """4,96e-6: el máximo en 635 filas de historial cuyo importe no había cambiado."""
     base = 1_000_000.0
     assert values_equal(base, base * (1 + 4.96e-6), rel_tol=FLOAT_REL_TOL_HISTORIAL)
 
@@ -74,8 +62,7 @@ _IMPORTES = st.floats(min_value=1.0, max_value=1e10)
 
 
 # Las cotas van en literal, no con la constante: un test que escala con ella no
-# nota que alguien la ensanche (mutation-sample lo dejó pasar con la del
-# historial).
+# nota que alguien la ensanche.
 @given(_IMPORTES, st.floats(min_value=1.5e-7, max_value=1.0))
 def test_la_cota_de_la_fila_viva_separa_el_float4_de_un_cambio_real(importe, cambio):
     """Cualquier importe: su float4 promovido es igual; un cambio desde 1,5e-7, no."""
@@ -91,56 +78,35 @@ def test_la_cota_del_historial_separa_el_roundtrip_de_un_cambio_real(importe, ca
     assert not values_equal(importe, importe * (1 + cambio), rel_tol=FLOAT_REL_TOL_HISTORIAL)
 
 
-def test_tolerancia_no_tapa_una_modificacion_real():
-    # Modificación contractual típica: +2 % sobre 500 k€.
-    assert not values_equal(500_000.0, 510_000.0)
-    # Y tampoco una mucho más fina: 50 € sobre 500 k€ (1e-4 relativo, 10x la
-    # tolerancia). El umbral separa ruido de dato, no "grande" de "pequeño".
-    assert not values_equal(500_000.0, 500_050.0)
-
-
-def test_frontera_de_la_tolerancia():
-    base = 100_000.0
-    assert values_equal(base, base * (1 + FLOAT_REL_TOL / 2))
-    assert not values_equal(base, base * (1 + FLOAT_REL_TOL * 10))
-
-
-def test_rel_tol_es_parametrizable():
-    """Un lector del historial afloja la cota; la fila viva no."""
-    base = 100_000.0
-    casi = base * (1 + 1e-6)
-    assert not values_equal(base, casi)
-    assert values_equal(base, casi, rel_tol=FLOAT_REL_TOL_HISTORIAL)
-
-
-def test_none_solo_es_igual_a_none():
-    """Semántica preservada del ``!=`` anterior: NULL no es 0."""
-    assert values_equal(None, None)
-    assert not values_equal(None, 0.0)
-    assert not values_equal(1000.0, None)
-
-
-def test_cero_es_estable():
-    """La tolerancia relativa exige igualdad exacta en 0; el suelo absoluto no."""
-    assert values_equal(0.0, 0.0)
-    assert values_equal(0.0, 1e-12)
-    assert not values_equal(0.0, 1.0)
-
-
-def test_texto_se_compara_exacto():
-    """La tolerancia es de números: estados y fechas siguen con igualdad exacta."""
-    assert values_equal("PUB", "PUB")
-    assert not values_equal("PUB", "ADJ")
-    assert not values_equal("2026-08-15T21:59:00+00:00", "2026-09-01T21:59:00+00:00")
-    # Un número y su texto no son el mismo valor (el snapshot JSON guarda el
-    # tipo original, y confundirlos ocultaría un cambio de forma del dato).
-    assert not values_equal(1000.0, "1000.0")
-
-
-def test_bool_no_entra_en_la_comparacion_numerica():
-    """``bool`` es subclase de ``int``; darle tolerancia no tendría sentido."""
-    assert values_equal(True, True)
-    assert not values_equal(True, 1.000001)
+@pytest.mark.parametrize(
+    ("a", "b", "iguales"),
+    [
+        (10_000_000.0, 10_000_001.5, False),
+        (500_000.0, 510_000.0, False),  # modificación contractual típica, +2 %
+        (500_000.0, 500_050.0, False),
+        (100_000.0, 100_000.0 * (1 + FLOAT_REL_TOL / 2), True),
+        (100_000.0, 100_000.0 * (1 + FLOAT_REL_TOL * 10), False),
+        # NULL no es 0.
+        (None, None, True),
+        (None, 0.0, False),
+        (1000.0, None, False),
+        # En 0 la tolerancia relativa exigiría igualdad exacta: hay un suelo absoluto.
+        (0.0, 0.0, True),
+        (0.0, 1e-12, True),
+        (0.0, 1.0, False),
+        # La tolerancia es de números: estados y fechas, igualdad exacta.
+        ("PUB", "PUB", True),
+        ("PUB", "ADJ", False),
+        ("2026-08-15T21:59:00+00:00", "2026-09-01T21:59:00+00:00", False),
+        # Confundirlos ocultaría un cambio de forma del dato en el snapshot.
+        (1000.0, "1000.0", False),
+        # ``bool`` es subclase de ``int``; darle tolerancia no tendría sentido.
+        (True, True, True),
+        (True, 1.0 + 1e-12, False),
+    ],
+)
+def test_values_equal(a, b, iguales):
+    assert values_equal(a, b) is iguales
 
 
 @pytest.mark.parametrize(

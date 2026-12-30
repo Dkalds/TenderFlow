@@ -1,460 +1,293 @@
-"""Reglas de watchlist con los seis criterios de S4.4.
+"""Reglas de watchlist con los seis criterios de S4.4, contra Postgres.
 
-Integración (``tmp_db``). Tres cosas que hay que garantizar y que no se ven
-mirando el código:
-
-1. **Paridad**: la vista previa y el detalle de una regla dan el mismo total.
-   Divergieron una vez porque cada uno construía su propio predicado.
-2. **A tiempo**: una regla solo trae lo que aún admite oferta, una vez por
-   expediente. ``None`` en un criterio significa «no filtra».
-3. **Universo**: ``banda_min`` puntúa sobre el mismo conjunto que el Radar
-   (``AggregateRepository.scoring_candidates``): abiertas y en plazo.
+* **Paridad**: la vista previa y el detalle de una regla dan el mismo total.
+* **A tiempo**: una regla solo trae lo que aún admite oferta, una vez por
+  expediente. ``None`` en un criterio significa «no filtra».
+* **Universo**: ``banda_min`` puntúa sobre el mismo conjunto que el Radar.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 
+from db.database import connect, connect_read
 from db.repositories.watchlist_rules import ids_que_casan
 from services.watchlist_rules import (
     WatchlistRule,
     clausulas_criterios,
     count_matches,
     count_matches_bounded,
+    create_rule,
     detalle_con_total,
     list_matches,
+    list_rules,
     matches_since,
     serie_semanal,
+    update_rule,
 )
 from shared.dates import hoy_peninsular
-
-_HOY = hoy_peninsular()
-_MANANA = (_HOY + timedelta(days=1)).isoformat()
-_EN_UN_MES = (_HOY + timedelta(days=30)).isoformat()
-_AYER = (_HOY - timedelta(days=1)).isoformat()
+from tests.escenarios import sembrar_licitacion
+from tests.usuarios import crear_usuario_con_organizacion
 
 
-def _sembrar(filas: list[dict[str, object]]) -> None:
-    from db.database import connect
-
-    columnas = (
-        "id_externo",
-        "titulo",
-        "descripcion",
-        "organo_contratacion",
-        "importe",
-        "cpv",
-        "ccaa",
-        "estado",
-        "tecnologia",
-        "procedimiento",
-        "tipo_contrato",
-        "fecha_publicacion",
-        "fecha_limite",
-        "fecha_extraccion",
-    )
-    marcadores = ", ".join(["%s"] * len(columnas))
-    with connect() as c:
-        for fila in filas:
-            c.execute(
-                f"INSERT INTO licitaciones ({', '.join(columnas)}) VALUES ({marcadores})",  # noqa: S608
-                tuple(fila.get(col) for col in columnas),
-            )
+def _dia(dias: int) -> str:
+    return (hoy_peninsular() + timedelta(days=dias)).isoformat()
 
 
-@pytest.fixture()
-def duenya(tmp_db) -> tuple[int, int]:
-    """Usuario y organización personal reales. Devuelve ``(user_id, org_id)``.
+def _sembrar(id_externo: str, titulo: str, **campos: Any) -> None:
+    """Un expediente publicado ayer, abierto y con un mes de plazo salvo que se diga otra cosa."""
+    base = {
+        "estado": "PUB",
+        "fecha_publicacion": _dia(-1),
+        "fecha_limite": _dia(30),
+        "fecha_extraccion": _dia(-1),
+    }
+    sembrar_licitacion(id_externo, titulo, **(base | campos))
 
-    ``watchlist_rules.organization_id`` tiene FK contra ``organizations`` desde
-    la revisión v64, así que el ``organization_id=1`` literal que usaban estos
-    tests solo pasaba porque la suite nunca había corrido contra Postgres. La
-    FK es correcta y se queda: una regla apunta a una organización que existe o
-    no apunta a ninguna — un id colgado dejaría filas que ninguna consulta con
-    scope organizativo puede volver a encontrar, y que ningún borrado de equipo
-    limpia (la FK es ``ON DELETE CASCADE``).
+
+_MADRID, _CERRADA = "S4-SAP-MADRID", "S4-SAP-CERRADA"
+_VENCIDA, _OTRA = "S4-SAP-SIN-PLAZO", "S4-OTRA-TECNOLOGIA"
+
+
+@pytest.fixture(autouse=True)
+def _corpus(tmp_db: Any) -> None:
+    """Cuatro expedientes que separan cada criterio de los demás.
+
+    Cada fuente escribe a su manera el órgano, el procedimiento y el tipo de contrato.
     """
-    from db.repositories.organizations import OrganizationRepository
-    from db.users import create_user
-
-    user_id = create_user(
-        email="s4-reglas@example.test",
-        password_hash="test-hash",  # pragma: allowlist secret
-        display_name="Dueña de las reglas",
-    )
-    return user_id, int(OrganizationRepository().ensure_personal_organization(user_id)["id"])
-
-
-@pytest.fixture()
-def corpus(tmp_db):
-    """Cuatro expedientes que separan cada criterio de los demás."""
     _sembrar(
-        [
-            {
-                "id_externo": "S4-SAP-MADRID",
-                "titulo": "Mantenimiento SAP para el ayuntamiento",
-                "descripcion": "Soporte funcional",
-                "organo_contratacion": "Ayuntamiento de Alcañiz",
-                "importe": 200000.0,
-                "cpv": "72000000",
-                "ccaa": "Madrid",
-                "estado": "PUB",
-                "tecnologia": "SAP,SALESFORCE",
-                "procedimiento": "01",
-                "tipo_contrato": "Serveis",
-                "fecha_publicacion": _AYER,
-                "fecha_limite": _EN_UN_MES,
-                "fecha_extraccion": _AYER,
-            },
-            {
-                "id_externo": "S4-SAP-CERRADA",
-                "titulo": "Mantenimiento SAP ya adjudicado",
-                "descripcion": "Soporte funcional",
-                "organo_contratacion": "Ayuntamiento de Alcaniz",
-                "importe": 300000.0,
-                "cpv": "72000000",
-                "ccaa": "Madrid",
-                "estado": "ADJ",
-                "tecnologia": "SAP",
-                "procedimiento": "1",
-                "tipo_contrato": "2",
-                "fecha_publicacion": _AYER,
-                "fecha_limite": _EN_UN_MES,
-                "fecha_extraccion": _AYER,
-            },
-            {
-                "id_externo": "S4-SAP-SIN-PLAZO",
-                "titulo": "Mantenimiento SAP con el plazo vencido",
-                "descripcion": "Soporte funcional",
-                "organo_contratacion": "Diputación de Teruel",
-                "importe": 150000.0,
-                "cpv": "72000000",
-                "ccaa": "Aragon",
-                "estado": "PUB",
-                "tecnologia": "SAP",
-                "procedimiento": "3",
-                "tipo_contrato": "services",
-                "fecha_publicacion": _AYER,
-                "fecha_limite": _AYER,
-                "fecha_extraccion": _AYER,
-            },
-            {
-                "id_externo": "S4-OTRA-TECNOLOGIA",
-                "titulo": "Suministro de ordenadores",
-                "descripcion": "Equipamiento",
-                "organo_contratacion": "Ayuntamiento de Alcañiz",
-                "importe": 90000.0,
-                "cpv": "30200000",
-                "ccaa": "Madrid",
-                "estado": "PUB",
-                "tecnologia": "OTROS",
-                "procedimiento": "1",
-                "tipo_contrato": "Subministraments",
-                "fecha_publicacion": _AYER,
-                "fecha_limite": _MANANA,
-                "fecha_extraccion": _AYER,
-            },
-        ]
+        _MADRID,
+        "Mantenimiento SAP para el ayuntamiento",
+        organo_contratacion="Ayuntamiento de Alcañiz",
+        importe=200000.0,
+        ccaa="Madrid",
+        tecnologia="SAP,SALESFORCE",
+        procedimiento="01",
+        tipo_contrato="Serveis",
     )
-    return tmp_db
+    _sembrar(
+        _CERRADA,
+        "Mantenimiento SAP ya adjudicado",
+        organo_contratacion="Ayuntamiento de Alcaniz",
+        importe=300000.0,
+        ccaa="Madrid",
+        estado="ADJ",
+        tecnologia="SAP",
+        procedimiento="1",
+        tipo_contrato="2",
+    )
+    _sembrar(
+        _VENCIDA,
+        "Mantenimiento SAP con el plazo vencido",
+        organo_contratacion="Diputación de Teruel",
+        importe=150000.0,
+        ccaa="Aragon",
+        tecnologia="SAP",
+        procedimiento="3",
+        tipo_contrato="services",
+        fecha_limite=_dia(-1),
+    )
+    _sembrar(
+        _OTRA,
+        "Suministro de ordenadores",
+        organo_contratacion="Ayuntamiento de Alcañiz",
+        importe=90000.0,
+        cpv="30200000",
+        ccaa="Madrid",
+        tecnologia="OTROS",
+        procedimiento="1",
+        tipo_contrato="Subministraments",
+        fecha_limite=_dia(1),
+    )
 
 
 def _ids(rule: WatchlistRule) -> set[str]:
     return {m["id_externo"] for m in list_matches(rule, limit=50)}
 
 
-def _ids_por_criterio(rule: WatchlistRule) -> set[str]:
-    """Lo que casa con los criterios, esté o no a tiempo: aísla cada filtro."""
-    return set(ids_que_casan(clausulas_criterios(rule), limit=50))
-
-
 # ── Una regla solo trae lo que sigue a tiempo ────────────────────────────────
 
 
-def test_una_regla_no_trae_lo_cerrado_ni_lo_vencido(corpus):
-    """Los criterios por defecto valen ``None`` y no filtran; el plazo y el
-    estado sí, los pida la regla o no."""
-    regla = WatchlistRule(keyword="SAP")
-    assert _ids_por_criterio(regla) == {"S4-SAP-MADRID", "S4-SAP-CERRADA", "S4-SAP-SIN-PLAZO"}
-    assert _ids(regla) == {"S4-SAP-MADRID"}
-    assert count_matches(regla) == 1
+@pytest.mark.parametrize(
+    ("criterios", "esperados"),
+    [
+        # El plazo y el estado filtran, los pida la regla o no.
+        ({"keyword": "SAP"}, {_MADRID}),
+        # Para quien no puede preparar una oferta en menos de N días.
+        ({"plazo_min_dias": 10}, {_MADRID}),
+        # Lo adjudicado o vencido no tiene banda en el Radar: aquí tampoco.
+        ({"keyword": "SAP", "banda_min": "Descarte"}, {_MADRID}),
+        ({"keyword": "SAP", "banda_min": "Caliente"}, set()),
+    ],
+)
+def test_una_regla_no_trae_lo_cerrado_ni_lo_vencido(
+    criterios: dict[str, Any], esperados: set[str]
+) -> None:
+    assert _ids(WatchlistRule(**criterios)) == esperados
 
 
-def test_el_cierre_intradia_se_aplica_antes_de_contar_listar_o_avisar(corpus):
-    _sembrar(
-        [
-            {
-                "id_externo": lic,
-                "titulo": "Intradia",
-                "estado": "PUB",
-                "fecha_publicacion": _AYER,
-                "fecha_limite": cierre,
-                "fecha_extraccion": _AYER,
-            }
-            for lic, cierre in (
-                ("YA", (datetime.now(UTC) - timedelta(minutes=1)).isoformat()),
-                ("HOY", _HOY.isoformat()),
-            )
-        ]
-    )
+def test_el_cierre_intradia_se_aplica_antes_de_contar_listar_o_avisar() -> None:
+    hace_un_minuto = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    for id_externo, cierre in (("YA", hace_un_minuto), ("HOY", _dia(0))):
+        _sembrar(id_externo, "Intradia", fecha_limite=cierre)
     regla = WatchlistRule(keyword="Intradia", plazo_min_dias=0)
+
     assert count_matches(regla) == 1
     assert _ids(regla) == {"HOY"}
-    assert [fila["id_externo"] for fila in matches_since(regla, _AYER)] == ["HOY"]
+    assert [fila["id_externo"] for fila in matches_since(regla, _dia(-1))] == ["HOY"]
     regla.banda_min = "Descarte"
     filas, total = detalle_con_total(regla, 5)
-    assert total == 1 and filas[0]["id_externo"] == "HOY"
+    assert (total, filas[0]["id_externo"]) == (1, "HOY")
     assert "/100" in filas[0]["motivo"] and "Descarte" in filas[0]["motivo"]
 
 
-def test_una_regla_no_trae_duplicados_ni_confirmados_ni_pendientes(corpus):
+def test_una_regla_no_trae_duplicados_ni_confirmados_ni_pendientes() -> None:
     """El mismo contrato por TED y por PLACSP era dos alertas."""
-    from db.database import connect
-
-    base = {
-        "titulo": "Mantenimiento SAP, aviso TED",
-        "estado": "PUB",
-        "fecha_publicacion": _AYER,
-        "fecha_limite": _EN_UN_MES,
-        "fecha_extraccion": _AYER,
-    }
-    casos = {"S4-DUP-CONF": "confirmed", "S4-DUP-PEND": "pending", "S4-DUP-RECH": "rejected"}
-    _sembrar([{**base, "id_externo": lic_id} for lic_id in casos])
-    with connect() as c:
-        for lic_id, estado in casos.items():
+    for id_externo, estado in (
+        ("S4-DUP-CONF", "confirmed"),
+        ("S4-DUP-PEND", "pending"),
+        ("S4-DUP-RECH", "rejected"),
+    ):
+        _sembrar(id_externo, "Mantenimiento SAP, aviso TED")
+        with connect() as c:
             c.execute(
                 "INSERT INTO licitaciones_duplicados "
                 "(licitacion_id, canonical_id, clave_match, confianza, status) "
-                "VALUES (%s, 'S4-SAP-MADRID', 'test', 1.0, %s)",
-                (lic_id, estado),
+                "VALUES (%s, %s, 'test', 1.0, %s)",
+                (id_externo, _MADRID, estado),
             )
-    assert _ids(WatchlistRule(keyword="SAP")) == {"S4-SAP-MADRID", "S4-DUP-RECH"}
+    assert _ids(WatchlistRule(keyword="SAP")) == {_MADRID, "S4-DUP-RECH"}
 
 
-def test_sin_fecha_limite_avisa_si_es_reciente_y_no_esta_en_evaluacion(corpus):
+def test_sin_fecha_limite_avisa_si_es_reciente_y_no_esta_en_evaluacion() -> None:
     """Un anuncio previo no trae plazo y sí interesa; un «en evaluación» sin
     plazo, o uno que nadie cerró en origen desde hace años, no."""
-    hace_dos_anyos = (_HOY - timedelta(days=730)).isoformat()
-    _sembrar(
-        [
-            {
-                "id_externo": lic_id,
-                "titulo": "Consulta SAP",
-                "estado": estado,
-                "fecha_publicacion": publicada,
-                "fecha_extraccion": _AYER,
-            }
-            for lic_id, estado, publicada in (
-                ("S4-PREVIO", "PRE", _AYER),
-                ("S4-SIN-ESTADO", None, _AYER),
-                ("S4-EVALUACION", "EV", _AYER),
-                ("S4-OLVIDADA", "PUB", hace_dos_anyos),
-            )
-        ]
-    )
+    for id_externo, estado, publicada in (
+        ("S4-PREVIO", "PRE", -1),
+        ("S4-SIN-ESTADO", None, -1),
+        ("S4-EVALUACION", "EV", -1),
+        ("S4-OLVIDADA", "PUB", -730),
+    ):
+        _sembrar(
+            id_externo,
+            "Consulta SAP",
+            estado=estado,
+            fecha_publicacion=_dia(publicada),
+            fecha_limite=None,
+        )
     assert _ids(WatchlistRule(keyword="Consulta SAP")) == {"S4-PREVIO", "S4-SIN-ESTADO"}
 
 
-def test_la_serie_semanal_cuenta_lo_que_ya_cerro_si_admitio_oferta(corpus):
-    """La serie dice cuántos avisos habría dado: si midiera lo abierto hoy, las
-    semanas viejas saldrían vacías y una regla ruidosa parecería tranquila."""
-    assert sum(s["n"] for s in serie_semanal(WatchlistRule(keyword="SAP"))) == 3
-    # «En plazo» es como llega una alerta creada desde el Investigador.
-    assert sum(s["n"] for s in serie_semanal(WatchlistRule(keyword="SAP", plazo_min_dias=0))) == 3
-    regla = WatchlistRule(keyword="SAP", plazo_min_dias=10, banda_min="Descarte")
-    assert sum(s["n"] for s in serie_semanal(regla)) == 2
+@pytest.mark.parametrize(
+    ("criterios", "avisos"),
+    [
+        ({}, 3),
+        # «En plazo» es como llega una alerta creada desde el Investigador.
+        ({"plazo_min_dias": 0}, 3),
+        ({"plazo_min_dias": 10, "banda_min": "Descarte"}, 2),
+    ],
+)
+def test_la_serie_semanal_cuenta_lo_que_ya_cerro_si_admitio_oferta(
+    criterios: dict[str, Any], avisos: int
+) -> None:
+    """Dice cuántos avisos habría dado: si midiera lo abierto hoy, las semanas
+    viejas saldrían vacías y una regla ruidosa parecería tranquila."""
+    regla = WatchlistRule(keyword="SAP", **criterios)
+    assert sum(s["n"] for s in serie_semanal(regla)) == avisos
 
 
-def test_los_criterios_nuevos_a_none_no_estrechan_nada(corpus):
-    con_nulos = WatchlistRule(
-        keyword="SAP",
-        ccaa="Madrid",
-        tecnologia=None,
-        organo=None,
-        procedimiento=None,
-        tipo_contrato=None,
-        banda_min=None,
-        plazo_min_dias=None,
-    )
-    assert count_matches(con_nulos) == count_matches(WatchlistRule(keyword="SAP", ccaa="Madrid"))
+# ── Cada criterio, por separado: esté o no a tiempo ──────────────────────────
+
+_TODAS_SAP = {_MADRID, _CERRADA, _VENCIDA}
+_DE_ALCANIZ = {_MADRID, _CERRADA, _OTRA}
+
+
+@pytest.mark.parametrize(
+    ("criterio", "valor", "esperados"),
+    [
+        ("keyword", "SAP", _TODAS_SAP),
+        ("ccaa", "Madrid", _DE_ALCANIZ),
+        # La columna es un CSV: con igualdad se perdían los multi-tecnología.
+        ("tecnologia", "SALESFORCE", {_MADRID}),
+        ("tecnologia", "SAP", _TODAS_SAP),
+        # El órgano casa pese a la tilde y a la caja, y por palabras.
+        ("organo", "AYUNTAMIENTO DE ALCAÑIZ", _DE_ALCANIZ),
+        ("organo", "Ajuntament d'Alcañiz", _DE_ALCANIZ),
+        ("organo", "Diputación Provincial de Teruel", {_VENCIDA}),
+        ("organo", "Ayuntamiento de Teruel", set()),
+        # El código CODICE, con ceros o sin ellos.
+        ("procedimiento", "1", _DE_ALCANIZ),
+        ("procedimiento", "01", _DE_ALCANIZ),
+        ("procedimiento", "3", {_VENCIDA}),
+        # El código del catálogo o la palabra del selector antiguo.
+        ("tipo_contrato", "2", _TODAS_SAP),
+        ("tipo_contrato", "servicios", _TODAS_SAP),
+        ("tipo_contrato", "1", {_OTRA}),
+        ("tipo_contrato", "suministros", {_OTRA}),
+        ("tipo_contrato", "3", set()),
+    ],
+)
+def test_cada_criterio(criterio: str, valor: str, esperados: set[str]) -> None:
+    clausulas = clausulas_criterios(WatchlistRule(**{criterio: valor}))
+    assert set(ids_que_casan(clausulas, limit=50)) == esperados
 
 
 # ── Paridad preview / matches ────────────────────────────────────────────────
 
-
-@pytest.mark.parametrize(
-    "regla",
-    [
-        WatchlistRule(keyword="SAP"),
-        WatchlistRule(tecnologia="SAP"),
-        WatchlistRule(organo="Ayuntamiento de Alcañiz"),
-        WatchlistRule(procedimiento="1"),
-        WatchlistRule(tipo_contrato="servicios"),
-        WatchlistRule(plazo_min_dias=10),
-        WatchlistRule(keyword="SAP", tecnologia="SAP", procedimiento="1"),
-    ],
-)
-def test_preview_y_matches_dan_el_mismo_total(corpus, regla):
-    """La vista previa (``POST /preview``) y el detalle (``GET /{id}/matches``)
-    llaman los dos a ``count_matches``: la paridad es por construcción y este
-    test la fija para que siga siéndolo."""
-    total = count_matches(regla)
-    assert total == count_matches(regla)
-    assert len(list_matches(regla, limit=1000)) == total
+_REGLAS = [
+    WatchlistRule(keyword="SAP"),
+    # La banda que nadie alcanza va en medio: su 0 no desplaza a las siguientes.
+    WatchlistRule(keyword="SAP", banda_min="Caliente"),
+    WatchlistRule(keyword="SAP", banda_min="Descarte"),
+    WatchlistRule(tecnologia="SAP"),
+    WatchlistRule(organo="Ayuntamiento de Alcañiz"),
+    WatchlistRule(procedimiento="1"),
+    WatchlistRule(tipo_contrato="servicios"),
+    WatchlistRule(plazo_min_dias=10),
+    WatchlistRule(keyword="SAP", tecnologia="SAP", procedimiento="1"),
+]
 
 
-def test_el_conteo_acotado_del_badge_coincide_con_el_exacto_cuando_cabe(corpus):
-    """Por debajo del techo, «al menos tantas» y «exactamente tantas» son lo
-    mismo; si divergen es que las dos rutas construyen predicados distintos."""
-    reglas = [
-        WatchlistRule(keyword="SAP"),
-        # Con banda: la que nadie alcanza va en medio para que un 0 no desplace
-        # el conteo de las siguientes.
-        WatchlistRule(keyword="SAP", banda_min="Caliente"),
-        WatchlistRule(keyword="SAP", banda_min="Descarte"),
-        WatchlistRule(tecnologia="SAP"),
-    ]
-    conteos = count_matches_bounded(reglas)
-    assert conteos == [count_matches(r) for r in reglas]
-    assert conteos[1] == 0
-    assert conteos[2] > 0
-
-
-# ── Cada criterio, por separado ──────────────────────────────────────────────
-
-
-def test_tecnologia_explota_el_csv_y_no_compara_por_igualdad(corpus):
-    """``licitaciones.tecnologia`` guarda ``"SAP,SALESFORCE"``: con igualdad,
-    filtrar por SALESFORCE escondía justo los expedientes multi-tecnología."""
-    assert _ids(WatchlistRule(tecnologia="SALESFORCE")) == {"S4-SAP-MADRID"}
-    assert "S4-SAP-MADRID" in _ids(WatchlistRule(tecnologia="SAP"))
-
-
-def test_organo_casa_pese_a_la_tilde_y_a_la_caja(corpus):
-    """Los dos lados se pliegan: «Alcañiz» y «Alcaniz» son el mismo órgano."""
-    ids = _ids_por_criterio(WatchlistRule(organo="AYUNTAMIENTO DE ALCAÑIZ"))
-    assert {"S4-SAP-MADRID", "S4-SAP-CERRADA", "S4-OTRA-TECNOLOGIA"} == ids
-
-
-def test_procedimiento_y_tipo_de_contrato_filtran(corpus):
-    assert _ids_por_criterio(WatchlistRule(procedimiento="3")) == {"S4-SAP-SIN-PLAZO"}
-    assert _ids_por_criterio(WatchlistRule(tipo_contrato="suministros")) == {"S4-OTRA-TECNOLOGIA"}
-
-
-def test_el_tipo_de_contrato_casa_con_el_codigo_y_con_el_texto_de_cada_fuente(corpus):
-    """La columna guarda «2», «Serveis» o «services» para lo mismo: la regla
-    casa con los tres, la escriba con el código del catálogo o con la palabra
-    que ofrecía el selector antiguo."""
-    servicios = {"S4-SAP-MADRID", "S4-SAP-CERRADA", "S4-SAP-SIN-PLAZO"}
-    assert _ids_por_criterio(WatchlistRule(tipo_contrato="2")) == servicios
-    assert _ids_por_criterio(WatchlistRule(tipo_contrato="servicios")) == servicios
-    assert _ids_por_criterio(WatchlistRule(tipo_contrato="1")) == {"S4-OTRA-TECNOLOGIA"}
-    assert _ids_por_criterio(WatchlistRule(tipo_contrato="3")) == set()
-
-
-def test_el_procedimiento_es_el_codigo_sin_ceros(corpus):
-    """La columna guarda el código CODICE (``01`` o ``1``), no la palabra: una
-    regla «abierto» no casaba con nada y la alerta no avisaba nunca."""
-    abiertos = {"S4-SAP-MADRID", "S4-SAP-CERRADA", "S4-OTRA-TECNOLOGIA"}
-    assert _ids_por_criterio(WatchlistRule(procedimiento="1")) == abiertos
-    assert _ids_por_criterio(WatchlistRule(procedimiento="01")) == abiertos
-
-
-def test_el_organo_casa_por_palabras_como_en_el_investigador(corpus):
-    """Lo que se escribe no es el nombre exacto de la fuente: «Diputación
-    Provincial de Teruel» es la «Diputación de Teruel», y el órgano de una
-    regla creada desde el Investigador casa con las mismas filas."""
-    provincial = WatchlistRule(organo="Diputación Provincial de Teruel")
-    assert _ids_por_criterio(provincial) == {"S4-SAP-SIN-PLAZO"}
-    assert _ids_por_criterio(WatchlistRule(organo="Ajuntament d'Alcañiz")) == {
-        "S4-SAP-MADRID",
-        "S4-SAP-CERRADA",
-        "S4-OTRA-TECNOLOGIA",
-    }
-    assert _ids_por_criterio(WatchlistRule(organo="Ayuntamiento de Teruel")) == set()
-
-
-def test_plazo_min_dias_descarta_lo_que_vence_antes(corpus):
-    """Una regla para quien no puede preparar una oferta en menos de N días."""
-    ids = _ids(WatchlistRule(plazo_min_dias=10))
-    assert "S4-SAP-MADRID" in ids
-    assert "S4-OTRA-TECNOLOGIA" not in ids, "vence mañana"
-    assert "S4-SAP-SIN-PLAZO" not in ids, "el plazo ya venció"
-
-
-def test_banda_min_acota_al_universo_puntuable_del_radar(corpus):
-    """Criterio de S4.4: el mismo universo que ``scoring_candidates``.
-
-    Un expediente adjudicado o con el plazo vencido no es una oportunidad, así
-    que no tiene banda; puntuarlo daría una que en el Radar no existe.
-    """
-    ids = _ids(WatchlistRule(keyword="SAP", banda_min="Descarte"))
-    assert "S4-SAP-CERRADA" not in ids, "estado terminal"
-    assert "S4-SAP-SIN-PLAZO" not in ids, "plazo vencido"
-    assert ids <= {"S4-SAP-MADRID"}
-
-
-def test_banda_min_alta_no_devuelve_mas_que_banda_min_baja(corpus):
-    """El orden de las bandas es monótono: exigir más nunca amplía el conjunto."""
-    baja = _ids(WatchlistRule(keyword="SAP", banda_min="Descarte"))
-    alta = _ids(WatchlistRule(keyword="SAP", banda_min="Caliente"))
-    assert alta <= baja
-
-
-def test_banda_min_mantiene_la_paridad_de_totales(corpus):
-    regla = WatchlistRule(keyword="SAP", banda_min="Descarte")
-    assert count_matches(regla) == len(list_matches(regla, limit=1000))
+def test_preview_detalle_y_badge_dan_el_mismo_total() -> None:
+    """``POST /preview`` cuenta, ``GET /{id}/matches`` lista y el badge acota:
+    por debajo del techo, los tres dicen lo mismo."""
+    conteos = [count_matches(regla) for regla in _REGLAS]
+    assert conteos == [1, 0, 1, 1, 2, 2, 1, 1, 1]
+    assert [len(list_matches(regla, limit=1000)) for regla in _REGLAS] == conteos
+    assert count_matches_bounded(_REGLAS) == conteos
 
 
 # ── Persistencia ─────────────────────────────────────────────────────────────
 
 
-def test_los_seis_criterios_sobreviven_al_crud(corpus, duenya):
-    from services.watchlist_rules import create_rule, list_rules, update_rule
+def test_los_seis_criterios_sobreviven_al_crud() -> None:
+    user_id, org_id = crear_usuario_con_organizacion("s4-reglas@example.test")
+    criterios = {
+        "tecnologia": "SAP",
+        "organo": "Ayuntamiento de Alcañiz, S.A.",
+        "procedimiento": "1",
+        "tipo_contrato": "servicios",
+        "banda_min": "Tibia",
+        "plazo_min_dias": 15,
+    }
+    regla = WatchlistRule(nombre="SAP abierto en Alcañiz", keyword="SAP", **criterios)
 
-    user_id, org_id = duenya
-    regla = WatchlistRule(
-        nombre="SAP abierto en Alcañiz",
-        keyword="SAP",
-        tecnologia="SAP",
-        organo="Ayuntamiento de Alcañiz",
-        procedimiento="1",
-        tipo_contrato="servicios",
-        banda_min="Tibia",
-        plazo_min_dias=15,
-    )
+    def guardados(rule_id: int) -> dict[str, Any]:
+        [guardada] = [r for r in list_rules(user_id, org_id) if r.id == rule_id]
+        return guardada.model_dump(include=set(criterios))
+
     rule_id = create_rule(user_id, regla, organization_id=org_id)
-    guardada = next(r for r in list_rules(user_id, org_id) if r.id == rule_id)
-    assert guardada.tecnologia == "SAP"
-    assert guardada.organo == "Ayuntamiento de Alcañiz"
-    assert guardada.procedimiento == "1"
-    assert guardada.tipo_contrato == "servicios"
-    assert guardada.banda_min == "Tibia"
-    assert guardada.plazo_min_dias == 15
+    assert guardados(rule_id) == criterios
+    # El órgano se guarda además plegado: hacerlo en cada consulta impediría usar índice.
+    with connect_read() as c:
+        [plegado] = c.execute(
+            "SELECT organo_norm FROM watchlist_rules WHERE id = %s", (rule_id,)
+        ).fetchone()
+    assert plegado and plegado == plegado.lower()
+    assert "ñ" not in plegado
 
     assert update_rule(user_id, rule_id, regla.model_copy(update={"plazo_min_dias": 5}), org_id)
-    reeditada = next(r for r in list_rules(user_id, org_id) if r.id == rule_id)
-    assert reeditada.plazo_min_dias == 5
-
-
-def test_organo_norm_se_persiste_plegado(corpus, duenya):
-    """La normalización se guarda: aplicarla en cada consulta sobre la columna
-    de la tabla grande impediría usar índice."""
-    from db.database import connect_read
-    from services.watchlist_rules import create_rule
-
-    user_id, org_id = duenya
-    rule_id = create_rule(
-        user_id,
-        WatchlistRule(organo="Ayuntamiento de Alcañiz, S.A."),
-        organization_id=org_id,
-    )
-    with connect_read() as c:
-        fila = c.execute(
-            "SELECT organo, organo_norm FROM watchlist_rules WHERE id = %s", (rule_id,)
-        ).fetchone()
-    assert fila[0] == "Ayuntamiento de Alcañiz, S.A."
-    assert fila[1] and fila[1] == fila[1].lower()
-    assert "ñ" not in fila[1]
+    assert guardados(rule_id) == criterios | {"plazo_min_dias": 5}

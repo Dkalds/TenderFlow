@@ -1,32 +1,18 @@
 """Preflight de schema de los workflows de datos (``python -m db.schema_revision``).
 
-Motivación
-----------
-El único fallo de ``ml-scoring.yml`` en sus últimos 30 runs (2026-09-19) fue
-``UndefinedColumn: column "lote_numero" of relation "predicciones_baja" does
-not exist``: código de la migración v140 contra una BD que aún no la tenía, y
-el job lo descubrió con un traceback en mitad del batch. El preflight lo
-descubre antes de escribir y dice qué hacer. Lo que se fija aquí es el contrato
-que lee el YAML: el código de salida de cada estado, el evento estructurado y
-la línea legible de stderr, más la receta de conexión que garantiza que el
-proceso no deja hilos de pool detrás.
-
-Todo corre **sin base de datos**: las fuentes de revisión se sustituyen en el
-módulo. Los dos tests de subproceso ejecutan el CLI de verdad (entry point,
-logging JSON, fin del proceso) sin llegar a Postgres: uno sin DSN y otro contra
-un puerto local cerrado.
+Descubre antes de escribir que el código va por delante (o por detrás) de la BD. Se fija
+el contrato que lee el YAML —código de salida, evento estructurado y línea de stderr— y
+la receta de conexión que no deja hilos de pool detrás. Todo corre sin base de datos.
 """
 
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import socket
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -47,13 +33,9 @@ _DSN = "postgresql://app@db.example:5432/tenderflow"
 def eventos(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     """El logger del CLI, sustituido por un doble que registra cada llamada.
 
-    Sin tocar el logging global: ``configure_logging`` reemplaza los handlers
-    del root logger, y hacerlo desde un test ata el de stderr al ``capsys`` de
-    ese test. Tampoco sirve ``structlog.testing.capture_logs``: con
-    ``cache_logger_on_first_use`` un logger usado antes de otro
-    ``configure_logging`` de la suite queda atado a la lista de processors
-    vieja y la captura deja de verlo según el orden de los tests. El camino
-    real del logging lo cubren los tests de subproceso.
+    ``configure_logging`` ataría el handler de stderr al ``capsys`` de un test, y
+    ``capture_logs`` deja de ver un logger ya cacheado según el orden de la suite. El
+    camino real del logging lo cubren los tests de subproceso.
     """
     registro = MagicMock()
     monkeypatch.setattr(schema_revision, "configure_logging", lambda **_: None)
@@ -83,11 +65,6 @@ def _fuentes(
     monkeypatch.setattr(schema_revision, "revisiones_repo", _repo)
     monkeypatch.setattr(schema_revision, "revisiones_aplicadas", _aplicadas)
     return consultadas
-
-
-# ---------------------------------------------------------------------------
-# El contrato del CLI: un código de salida por estado
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -133,13 +110,8 @@ def test_cada_estado_tiene_su_codigo_de_salida_evento_y_linea(
     resultado: str,
     pistas: tuple[str, ...],
 ) -> None:
-    """Solo ``ok`` deja pasar; el resto bloquea diciendo qué hacer.
-
-    ``behind`` y ``ahead`` se arreglan al revés (migrar frente a revisar el
-    checkout), así que el mensaje tiene que nombrar la salida correcta; y
-    ``unknown``/``unconfigured`` también bloquean: sin alineación verificada el
-    job no escribe a ciegas.
-    """
+    """Solo ``ok`` deja pasar. ``behind`` y ``ahead`` se arreglan al revés (migrar frente a
+    revisar el checkout): el mensaje nombra la salida correcta."""
     _fuentes(monkeypatch, **fuentes)
 
     assert schema_revision.main() == codigo
@@ -178,22 +150,15 @@ def test_un_fallo_del_sondeo_bloquea_con_el_motivo_en_una_linea_y_sin_credencial
     capsys: pytest.CaptureFixture[str],
     eventos: MagicMock,
 ) -> None:
-    """El motivo llega al run, pero nunca la contraseña del DSN.
-
-    Las dos formas: la de ``DATABASE_URL`` y la ``postgresql+psycopg://`` que
-    se construye para SQLAlchemy. Y en una sola
-    línea, porque una anotación de Actions solo muestra la primera.
-    """
+    """Las dos formas del DSN se redactan, y en una sola línea: una anotación de Actions
+    solo muestra la primera."""
     _fuentes(monkeypatch)
-
-    def _revienta() -> tuple[str, ...]:
-        # DSN falsos a propósito: el test comprueba que la contraseña se redacta.
-        raise RuntimeError(
-            "connection failed: postgresql+psycopg://app:secreta@db.example:5432/tf\n"  # pragma: allowlist secret
-            "retry: postgresql://app:secreta@db.example:5432/tf"  # pragma: allowlist secret
-        )
-
-    monkeypatch.setattr(schema_revision, "revisiones_aplicadas", _revienta)
+    # DSN falsos a propósito: el test comprueba que la contraseña se redacta.
+    fallo = RuntimeError(
+        "connection failed: postgresql+psycopg://app:secreta@db.example:5432/tf\n"  # pragma: allowlist secret
+        "retry: postgresql://app:secreta@db.example:5432/tf"  # pragma: allowlist secret
+    )
+    monkeypatch.setattr(schema_revision, "revisiones_aplicadas", MagicMock(side_effect=fallo))
 
     assert schema_revision.main() == 1
 
@@ -209,22 +174,11 @@ def test_un_fallo_del_sondeo_bloquea_con_el_motivo_en_una_linea_y_sin_credencial
     assert "secreta" not in campos["error"]
 
 
-# ---------------------------------------------------------------------------
-# La receta de conexión: NullPool, cerrada siempre, fuera del pool de db/
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("falla_la_conexion", [False, True])
 def test_revisiones_aplicadas_abre_una_conexion_nullpool_y_la_cierra_siempre(
     monkeypatch: pytest.MonkeyPatch, falla_la_conexion: bool
 ) -> None:
-    """Sin pool no hay hilos que esperar al salir, y el motor se libera aunque falle.
-
-    El pool de ``db.connection`` arranca un planificador y tres workers por
-    pool que alguien tiene que cerrar; ``ml-scoring.yml`` documenta un minuto
-    perdido el 2026-09-20 esperándolos. El preflight no lo toca: abre una
-    conexión ``NullPool`` con la receta de ``db/alembic/env.py`` y la suelta.
-    """
+    """Sin pool no hay hilos que esperar al salir, y el motor se libera aunque falle."""
     import sqlalchemy
     from alembic import migration
     from sqlalchemy import pool
@@ -232,30 +186,16 @@ def test_revisiones_aplicadas_abre_una_conexion_nullpool_y_la_cierra_siempre(
     from config import settings
     from db import connection
 
-    motores: list[SimpleNamespace] = []
+    motor = MagicMock()
+    motor.connect.return_value.__enter__.return_value = "conexion"
+    if falla_la_conexion:
+        motor.connect.side_effect = ConnectionRefusedError("connection refused")
+    crear_motor = MagicMock(return_value=motor)
+    contexto = MagicMock()
+    contexto.configure.return_value.get_current_heads.return_value = (_CABEZA,)
 
-    def _crear_motor(url: str, **opciones: Any) -> SimpleNamespace:
-        motor = SimpleNamespace(url=url, opciones=opciones, cerrado=False)
-
-        def _conectar() -> contextlib.AbstractContextManager[str]:
-            if falla_la_conexion:
-                raise ConnectionRefusedError("connection refused")
-            return contextlib.nullcontext("conexion")
-
-        def _cerrar() -> None:
-            motor.cerrado = True
-
-        motor.connect = _conectar
-        motor.dispose = _cerrar
-        motores.append(motor)
-        return motor
-
-    def _configurar(conexion: str) -> SimpleNamespace:
-        assert conexion == "conexion"
-        return SimpleNamespace(get_current_heads=lambda: (_CABEZA,))
-
-    monkeypatch.setattr(sqlalchemy, "create_engine", _crear_motor)
-    monkeypatch.setattr(migration, "MigrationContext", SimpleNamespace(configure=_configurar))
+    monkeypatch.setattr(sqlalchemy, "create_engine", crear_motor)
+    monkeypatch.setattr(migration, "MigrationContext", contexto)
     monkeypatch.setattr(
         settings,
         "DATABASE_URL",
@@ -272,44 +212,38 @@ def test_revisiones_aplicadas_abre_una_conexion_nullpool_y_la_cierra_siempre(
             schema_revision.revisiones_aplicadas()
     else:
         assert schema_revision.revisiones_aplicadas() == (_CABEZA,)
+        contexto.configure.assert_called_once_with("conexion")
 
-    (motor,) = motores
+    crear_motor.assert_called_once()
     # Dialecto psycopg v3 explícito: "postgresql://" resolvería a psycopg2,
     # que el proyecto no instala.
     assert (
-        motor.url
-        == "postgresql+psycopg://app:secreta@db.example:5432/tf?sslmode=verify-full"  # pragma: allowlist secret
+        crear_motor.call_args.args
+        == (
+            "postgresql+psycopg://app:secreta@db.example:5432/tf?sslmode=verify-full",  # pragma: allowlist secret
+        )
     )
-    assert motor.opciones["poolclass"] is pool.NullPool
-    assert motor.opciones["connect_args"] == {
+    opciones = crear_motor.call_args.kwargs
+    assert opciones["poolclass"] is pool.NullPool
+    assert opciones["connect_args"] == {
         "sslrootcert": "/etc/ssl/supabase-ca.crt",
         "connect_timeout": 7,
     }
-    assert motor.cerrado, "el motor no se liberó"
-    assert connection._pg_pool is pools_antes[0]
-    assert connection._pg_read_pool is pools_antes[1]
+    motor.dispose.assert_called_once()
+    assert (connection._pg_pool, connection._pg_read_pool) == pools_antes
 
 
 def test_revisiones_aplicadas_sin_dsn_no_crea_motor(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Sin DSN falla en el acto; ``diagnosticar`` ni siquiera llega a llamarla."""
-    import sqlalchemy
-
-    def _no_debe_llamarse(*_: object, **__: object) -> None:
-        raise AssertionError("create_engine sin DSN")
-
-    monkeypatch.setattr(sqlalchemy, "create_engine", _no_debe_llamarse)
+    crear_motor = MagicMock()
+    monkeypatch.setattr("sqlalchemy.create_engine", crear_motor)
 
     with pytest.raises(RuntimeError, match="DATABASE_URL vacía"):
         schema_revision.revisiones_aplicadas()
-
-
-# ---------------------------------------------------------------------------
-# El CLI de verdad, en un proceso aparte
-# ---------------------------------------------------------------------------
+    crear_motor.assert_not_called()
 
 
 def _cli(**entorno: str) -> subprocess.CompletedProcess[str]:
-    """``python -m db.schema_revision`` con logging JSON, como en CI."""
+    """``python -m db.schema_revision`` en un proceso aparte, con logging JSON como en CI."""
     env = {
         **os.environ,
         "ENV": "dev",
@@ -324,10 +258,7 @@ def _cli(**entorno: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         encoding="utf-8",
-        # Un proceso que no termina es justo el fallo que se vigila (hilos de
-        # pool vivos al salir): el timeout lo convierte en rojo en vez de en
-        # un job colgado.
-        timeout=300,
+        timeout=300,  # un proceso que no termina es justo el fallo que se vigila
     )
 
 
@@ -342,12 +273,7 @@ def _evento(stderr: str, nombre: str) -> dict[str, Any]:
 
 
 def test_el_cli_real_sin_dsn_sale_con_1_evento_json_y_anotacion() -> None:
-    """Entry point, logging de la casa y código de salida, sin red ni alembic.
-
-    ``DATABASE_URL`` vacía en el entorno gana al ``.env`` de quien corre la
-    suite (en pydantic-settings el entorno manda), así que este proceso nunca
-    toca una BD real.
-    """
+    """``DATABASE_URL`` vacía en el entorno gana al ``.env``: nunca toca una BD real."""
     proc = _cli(DATABASE_URL="")
 
     assert proc.returncode == 1, proc.stderr
@@ -364,13 +290,8 @@ def test_el_cli_real_sin_dsn_sale_con_1_evento_json_y_anotacion() -> None:
 def test_el_cli_real_contra_un_puerto_cerrado_termina_en_unknown_sin_filtrar_la_contrasena() -> (
     None
 ):
-    """El camino completo: recorre las migraciones del repo y conecta de verdad.
-
-    Contra un puerto local sin nadie escuchando: psycopg falla al conectar, el
-    CLI sale con ``1`` diciendo ``unknown`` y el proceso termina, que es la
-    prueba de que no quedan hilos vivos. ``slow`` porque recorre las ~130
-    migraciones y abre un socket; CI lo ejecuta en la suite completa.
-    """
+    """Recorre las migraciones del repo y conecta de verdad, a un puerto sin nadie: que el
+    proceso termine es la prueba de que no quedan hilos vivos."""
     with socket.socket() as sonda:
         sonda.bind(("127.0.0.1", 0))
         puerto = sonda.getsockname()[1]

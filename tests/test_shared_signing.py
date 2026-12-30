@@ -1,218 +1,81 @@
-"""Tests para shared/signing.py — HMAC sign/verify con kid rotation."""
+"""``shared/signing.py``: HMAC con rotación de claves, y falla cerrado fuera de dev."""
 
 from __future__ import annotations
 
-import os
-from unittest.mock import patch
+import base64
+import json
 
 import pytest
+from pydantic import SecretStr
 
-# ---------------------------------------------------------------------------
-# sign / verify básico
-# ---------------------------------------------------------------------------
-
-
-def test_sign_returns_string():
-    from shared.signing import sign
-
-    token = sign(b"payload")
-    assert isinstance(token, str)
-    assert "." in token
+from config import settings
+from shared import signing
 
 
-def test_verify_valid_signature():
-    from shared.signing import reload_keys, sign, verify
-
-    reload_keys()
-    payload = b"test-payload-123"
-    token = sign(payload)
-    assert verify(payload, token) is True
-
-
-def test_verify_wrong_payload():
-    from shared.signing import reload_keys, sign, verify
-
-    reload_keys()
-    token = sign(b"original")
-    assert verify(b"tampered", token) is False
-
-
-def test_verify_empty_token():
-    from shared.signing import verify
-
-    assert verify(b"data", "") is False
-
-
-def test_verify_malformed_token_no_dot():
-    from shared.signing import verify
-
-    assert verify(b"data", "nodothere") is False
-
-
-def test_verify_unknown_kid():
-    from shared.signing import verify
-
-    assert verify(b"data", "unknownkid.AAAA") is False
-
-
-# ---------------------------------------------------------------------------
-# dev ephemeral key (no SIGNING_KEY set)
-# ---------------------------------------------------------------------------
-
-
-def test_dev_mode_works_without_signing_key():
-    """En modo dev sin SIGNING_KEY, se usa clave efímera y sign+verify funciona."""
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if k not in ("SIGNING_KEY", "SIGNING_KEYS_JSON", "SIGNING_KEY_ACTIVE")
-    }
-    with patch.dict(os.environ, env, clear=True):
-        from shared import signing
-
-        signing.reload_keys()
-        token = signing.sign(b"data")
-        assert signing.verify(b"data", token) is True
-        signing.reload_keys()
-
-
-# ---------------------------------------------------------------------------
-# Multi-key rotation
-# ---------------------------------------------------------------------------
-
-
-def test_multi_key_rotation():
-    """Firma con k1, verifica que sigue funcionando tras añadir k2."""
-    import base64
-    import json
-    import os
-
-    k1 = base64.urlsafe_b64encode(b"k" * 32).decode()
-    k2 = base64.urlsafe_b64encode(b"m" * 32).decode()
-    keys_json = json.dumps({"k1": k1, "k2": k2})
-
-    with patch.dict(
-        os.environ,
-        {
-            "SIGNING_KEYS_JSON": keys_json,
-            "SIGNING_KEY_ACTIVE": "k1",
-        },
-        clear=False,
-    ):
-        from shared import signing
-
-        signing.reload_keys()
-        token = signing.sign(b"payload")
-        assert token.startswith("k1.")
-        assert signing.verify(b"payload", token) is True
-
-    # Rotar a k2 — k1 sigue siendo verificable
-    with patch.dict(
-        os.environ,
-        {
-            "SIGNING_KEYS_JSON": keys_json,
-            "SIGNING_KEY_ACTIVE": "k2",
-        },
-        clear=False,
-    ):
-        signing.reload_keys()
-        new_token = signing.sign(b"payload")
-        assert new_token.startswith("k2.")
-        # Token antiguo (k1) aún válido
-        assert signing.verify(b"payload", token) is True
-        # Token nuevo (k2) también válido
-        assert signing.verify(b"payload", new_token) is True
-        signing.reload_keys()
-
-
-def test_reload_keys_clears_cache():
-    from shared.signing import _load_keys, reload_keys
-
-    reload_keys()
-    first = _load_keys()
-    reload_keys()
-    second = _load_keys()
-    # Debe producir el mismo resultado (mismo entorno), pero limpiar cache
-    assert first[1] == second[1]
-
-
-# ---------------------------------------------------------------------------
-# Legacy SIGNING_KEY
-# ---------------------------------------------------------------------------
-
-
-def test_legacy_signing_key():
-    env = {
-        k: v for k, v in os.environ.items() if k not in ("SIGNING_KEYS_JSON", "SIGNING_KEY_ACTIVE")
-    }
-    env["SIGNING_KEY"] = "legacy-secret-key-for-testing-purposes"
-    with patch.dict(os.environ, env, clear=True):
-        from shared import signing
-
-        signing.reload_keys()
-        token = signing.sign(b"test")
-        assert token.startswith("legacy.")
-        assert signing.verify(b"test", token) is True
-        signing.reload_keys()
-
-
-# ---------------------------------------------------------------------------
-# Falla cerrado fuera de dev (cripto-config-2)
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-def sin_claves_en_el_entorno(monkeypatch: pytest.MonkeyPatch):
-    """Sin ``SIGNING_KEY*`` en el entorno ni en ``settings``; la caché se limpia al salir."""
-    from pydantic import SecretStr
-
-    from config import settings
-    from shared import signing
-
+@pytest.fixture(autouse=True)
+def _sin_claves_en_el_entorno(monkeypatch: pytest.MonkeyPatch):
+    """Dev sin ``SIGNING_KEY*`` en el entorno ni en ``settings``; la caché se limpia al salir."""
     for var in ("SIGNING_KEY", "SIGNING_KEYS_JSON", "SIGNING_KEY_ACTIVE"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setattr(settings, "SIGNING_KEY", SecretStr(""))
+    monkeypatch.setattr(settings, "ENV", "dev")
     signing.reload_keys()
-    yield settings
+    yield
     monkeypatch.undo()
     signing.reload_keys()
 
 
+def test_en_dev_sin_clave_firma_con_la_efimera():
+    token = signing.sign(b"data")
+    assert token.startswith("dev.")
+    assert signing.verify(b"data", token) is True
+    assert signing.verify(b"tampered", token) is False
+
+
+@pytest.mark.parametrize("token", ["", "nodothere", "unknownkid.AAAA"])
+def test_verify_token_invalido(token: str):
+    assert signing.verify(b"data", token) is False
+
+
+def test_multi_key_rotation(monkeypatch: pytest.MonkeyPatch):
+    """Lo firmado con k1 sigue valiendo después de rotar a k2."""
+    claves = {
+        kid: base64.urlsafe_b64encode(letra * 32).decode()
+        for kid, letra in (("k1", b"k"), ("k2", b"m"))
+    }
+    monkeypatch.setenv("SIGNING_KEYS_JSON", json.dumps(claves))
+
+    tokens = []
+    for activa in ("k1", "k2"):
+        monkeypatch.setenv("SIGNING_KEY_ACTIVE", activa)
+        signing.reload_keys()
+        tokens.append(signing.sign(b"payload"))
+        assert tokens[-1].startswith(f"{activa}.")
+
+    assert [signing.verify(b"payload", token) for token in tokens] == [True, True]
+
+
+@pytest.mark.parametrize("origen", ["entorno", "settings"])
+def test_legacy_signing_key(monkeypatch: pytest.MonkeyPatch, origen: str):
+    """``SIGNING_KEY`` en ``.env`` llega a ``settings`` pero no a ``os.environ``: valen las dos."""
+    clave = "legacy-secret-key-for-testing-purposes"
+    monkeypatch.setattr(settings, "ENV", "prod")
+    if origen == "entorno":
+        monkeypatch.setenv("SIGNING_KEY", clave)
+    else:
+        monkeypatch.setattr(settings, "SIGNING_KEY", SecretStr(clave))
+
+    token = signing.sign(b"test")
+    assert token.startswith("legacy.")
+    assert signing.verify(b"test", token) is True
+
+
 @pytest.mark.parametrize("entorno", ["prod", "staging"])
 def test_fuera_de_dev_sin_clave_no_firma_con_la_efimera(
-    sin_claves_en_el_entorno, monkeypatch: pytest.MonkeyPatch, entorno: str
+    monkeypatch: pytest.MonkeyPatch, entorno: str
 ) -> None:
-    from shared import signing
-
-    monkeypatch.setattr(sin_claves_en_el_entorno, "ENV", entorno)
-    signing.reload_keys()
+    monkeypatch.setattr(settings, "ENV", entorno)
     with pytest.raises(RuntimeError, match="Sin claves de firma"):
         signing.sign(b"data")
     with pytest.raises(RuntimeError, match="Sin claves de firma"):
         signing.verify(b"data", "dev.AAAA")
-
-
-def test_en_dev_sin_clave_sigue_firmando_con_la_efimera(
-    sin_claves_en_el_entorno, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from shared import signing
-
-    monkeypatch.setattr(sin_claves_en_el_entorno, "ENV", "dev")
-    signing.reload_keys()
-    assert signing.sign(b"data").startswith("dev.")
-
-
-def test_la_clave_de_settings_vale_si_no_esta_en_el_entorno(
-    sin_claves_en_el_entorno, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """``SIGNING_KEY`` en ``.env`` llega a ``settings`` pero no a ``os.environ``."""
-    from pydantic import SecretStr
-
-    from shared import signing
-
-    monkeypatch.setattr(sin_claves_en_el_entorno, "ENV", "prod")
-    monkeypatch.setattr(sin_claves_en_el_entorno, "SIGNING_KEY", SecretStr("k" * 40))
-    signing.reload_keys()
-    token = signing.sign(b"data")
-    assert token.startswith("legacy.")
-    assert signing.verify(b"data", token) is True

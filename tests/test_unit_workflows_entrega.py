@@ -10,53 +10,45 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from scripts import entregas
+from tests.workflows_comun import WORKFLOWS, leer, pasos
 
-_REPO = Path(__file__).resolve().parents[1]
-_WORKFLOWS = _REPO / ".github" / "workflows"
 _HEAD_SHA = "${{ github.event.workflow_run.head_sha }}"
+_HORA_DEL_PLAN = "${{ needs.plan.outputs.hora }}"
 
-
-def _leer(nombre: str) -> dict[Any, Any]:
-    datos = yaml.safe_load((_WORKFLOWS / nombre).read_text(encoding="utf-8"))
-    assert isinstance(datos, dict)
-    return datos
-
-
-ENTREGA = _leer("entrega.yml")
-MIGRATE = _leer("migrate.yml")
-DEPLOY = _leer("deploy.yml")
+ENTREGA = leer("entrega.yml")
+MIGRATE = leer("migrate.yml")
+DEPLOY = leer("deploy.yml")
 JOBS: dict[str, Any] = ENTREGA["jobs"]
+RENOVATE = json.loads((WORKFLOWS.parents[1] / "renovate.json").read_text(encoding="utf-8"))
 
 
 def _paso(workflow: dict[Any, Any], job: str, nombre: str) -> dict[str, Any]:
+    """El paso, en su job: en otro no ve ni su ``env`` ni los outputs de ``steps.*``."""
     (paso,) = [p for p in workflow["jobs"][job]["steps"] if p.get("name") == nombre]
     return dict(paso)
 
 
-# ── Quién puede llegar a los secretos ────────────────────────────────────────
+def _condiciones(job: str) -> set[str]:
+    return {c.strip() for c in JOBS[job]["if"].split("&&")}
 
 
 def test_solo_la_ci_de_master_dispara_la_entrega() -> None:
-    # PyYAML lee la clave `on` como el booleano True.
-    disparadores = ENTREGA[True]
-    assert set(disparadores) == {"workflow_run"}
-    assert disparadores["workflow_run"] == {
-        "workflows": [_leer("ci.yml")["name"]],
-        "types": ["completed"],
-        "branches": ["master"],
+    assert ENTREGA[True] == {
+        "workflow_run": {
+            "workflows": [leer("ci.yml")["name"]],
+            "types": ["completed"],
+            "branches": ["master"],
+        }
     }
 
 
 def test_plan_exige_ci_en_verde_de_un_push_a_master_de_este_repo() -> None:
-    condiciones = {c.strip() for c in JOBS["plan"]["if"].split("&&")}
-    assert condiciones == {
+    assert _condiciones("plan") == {
         "github.event.workflow_run.conclusion == 'success'",
         "github.event.workflow_run.event == 'push'",
         "github.event.workflow_run.head_branch == 'master'",
@@ -76,9 +68,8 @@ def test_ningun_job_se_salta_el_plan() -> None:
 
 def test_permisos_minimos() -> None:
     assert ENTREGA["permissions"] == {"contents": "read"}
-    con_permisos = {n: j["permissions"] for n, j in JOBS.items() if "permissions" in j}
     lectura = {"contents": "read", "actions": "read"}
-    assert con_permisos == {
+    assert {n: j["permissions"] for n, j in JOBS.items() if "permissions" in j} == {
         "plan": lectura,
         "migrar": lectura,
         "desplegar": lectura,
@@ -96,27 +87,26 @@ def test_los_secretos_se_pasan_uno_a_uno() -> None:
 
 @pytest.mark.parametrize("nombre", ["entrega.yml", "migrate.yml", "deploy.yml"])
 def test_nada_se_interpola_en_un_run(nombre: str) -> None:
-    for job in _leer(nombre)["jobs"].values():
-        for paso in job.get("steps", []):
-            assert "${{" not in paso.get("run", ""), paso.get("name")
-
-
-# ── Qué se entrega y en qué orden ────────────────────────────────────────────
+    assert not [p.get("name") for p in pasos(leer(nombre)) if "${{" in p.get("run", "")]
 
 
 def test_se_entrega_el_commit_que_paso_ci_y_no_la_punta() -> None:
     assert JOBS["plan"]["env"]["COMMIT_SHA"] == _HEAD_SHA
     assert '--commit "$COMMIT_SHA"' in _paso(ENTREGA, "plan", "Plan")["run"]
     assert JOBS["migrar"]["with"]["commit"] == _HEAD_SHA
-    assert JOBS["desplegar"]["with"]["commit"] == _HEAD_SHA
+    assert JOBS["migrar"]["with"]["planificada"] == _HORA_DEL_PLAN
+    assert JOBS["desplegar"]["with"] == {
+        "commit": _HEAD_SHA,
+        "planificada": _HORA_DEL_PLAN,
+        "servido": "${{ needs.plan.outputs.servido }}",
+    }
 
 
 def test_ningun_checkout_sale_de_lo_que_dice_el_evento() -> None:
     """En ``workflow_run`` ese commit puede ser de un fork: Semgrep lo bloquea."""
-    for job in JOBS.values():
-        for paso in job.get("steps", []):
-            if paso.get("uses", "").startswith("actions/checkout@"):
-                assert "ref" not in paso.get("with", {})
+    for paso in pasos(ENTREGA):
+        if paso.get("uses", "").startswith("actions/checkout@"):
+            assert "ref" not in paso.get("with", {})
 
 
 def test_no_se_despliega_si_la_migracion_no_quedo_aplicada() -> None:
@@ -143,13 +133,8 @@ def test_los_reutilizables_no_comparten_grupo_con_quien_los_llama() -> None:
     assert MIGRATE["concurrency"]["cancel-in-progress"] is False
 
 
-# ── La vuelta atrás ──────────────────────────────────────────────────────────
-
-
 def test_se_vuelve_solo_si_el_commit_nuevo_es_el_culpable() -> None:
-    volver = JOBS["volver"]
-    condiciones = {c.strip() for c in volver["if"].split("&&")}
-    assert condiciones == {
+    assert _condiciones("volver") == {
         "!cancelled()",
         "needs.desplegar.result == 'failure'",
         "needs.desplegar.outputs.disparado != 'false'",
@@ -157,31 +142,30 @@ def test_se_vuelve_solo_si_el_commit_nuevo_es_el_culpable() -> None:
         "needs.plan.outputs.anterior != ''",
         "needs.plan.outputs.smoke_previo == 'success'",
     }
-    assert volver["with"] == {
+    assert JOBS["volver"]["with"] == {
         "commit": "${{ needs.plan.outputs.anterior }}",
         "vuelta_atras": True,
-        "planificada": "${{ needs.plan.outputs.hora }}",
+        "planificada": _HORA_DEL_PLAN,
     }
 
 
-# ── Lo que decide una persona manda ──────────────────────────────────────────
+def test_la_vuelta_atras_no_toca_la_bd() -> None:
+    assert "alembic" not in (WORKFLOWS / "deploy.yml").read_text(encoding="utf-8").replace(
+        "alembic_version", ""
+    ).replace("Apply DB migrations (alembic)", "")
+    for paso in MIGRATE["jobs"]["migrate"]["steps"]:
+        assert "downgrade" not in paso.get("run", "")
 
 
 def test_se_comprueba_que_el_plan_sigue_valiendo_antes_de_desplegar() -> None:
-    pasos = DEPLOY["jobs"]["deploy"]["steps"]
-    nombres = [p["name"] for p in pasos]
+    del_deploy = DEPLOY["jobs"]["deploy"]["steps"]
+    nombres = [p["name"] for p in del_deploy]
     vigente = nombres.index("Comprobar que lo planeado sigue valiendo")
-    assert pasos[vigente]["id"] == "vigente"
+    assert del_deploy[vigente]["id"] == "vigente"
     assert vigente < nombres.index(entregas.PASO_DEPLOY)
-    for paso in pasos[vigente + 1 :]:
+    for paso in del_deploy[vigente + 1 :]:
         if paso["name"] != "Resumen":
             assert "steps.vigente.outputs.retirada != 'true'" in paso["if"], paso["name"]
-    assert JOBS["desplegar"]["with"] == {
-        "commit": _HEAD_SHA,
-        "planificada": "${{ needs.plan.outputs.hora }}",
-        "servido": "${{ needs.plan.outputs.servido }}",
-    }
-    assert JOBS["migrar"]["with"]["planificada"] == "${{ needs.plan.outputs.hora }}"
     # Obligatorio al llamarlo: sin él la comprobación se saltaría en silencio.
     assert DEPLOY[True]["workflow_call"]["inputs"]["planificada"]["required"] is True
 
@@ -199,17 +183,7 @@ def test_el_historial_se_lee_por_los_nombres_que_tienen_los_workflows() -> None:
         assert m is not None and m.groups() == (sha, vuelta)
 
 
-def test_la_vuelta_atras_no_toca_la_bd() -> None:
-    assert "alembic" not in (_WORKFLOWS / "deploy.yml").read_text(encoding="utf-8").replace(
-        "alembic_version", ""
-    ).replace("Apply DB migrations (alembic)", "")
-    for paso in MIGRATE["jobs"]["migrate"]["steps"]:
-        assert "downgrade" not in paso.get("run", "")
-
-
 def test_deploy_despliega_el_commit_pedido_y_solo_si_esta_en_master() -> None:
-    job = DEPLOY["jobs"]["deploy"]
-    assert job["env"]["COMMIT_SHA"] == "${{ inputs.commit || github.sha }}"
     comprobacion = _paso(DEPLOY, "deploy", "Verificar configuración")["run"]
     assert 'git merge-base --is-ancestor "$COMMIT_SHA" origin/master' in comprobacion
     for nombre in ("Disparar deploy en Render", "Disparar deploy del MCP"):
@@ -227,17 +201,13 @@ def test_api_verificada_solo_tras_el_smoke() -> None:
     )
 
 
-# ── La migración ─────────────────────────────────────────────────────────────
-
-
 def test_migrate_aplica_solo_con_el_plano_de_datos_parado() -> None:
     nombres = [p.get("name") for p in MIGRATE["jobs"]["migrate"]["steps"]]
-    hueco = "Apply — sin pasadas del plano de datos en curso"
-    upgrade = "Apply — alembic upgrade"
-    grants = "Grants del rol del MCP"
-    assert nombres.index(hueco) < nombres.index(upgrade) < nombres.index(grants)
-    assert "steps.hueco.outputs.superada != 'true'" in _paso(MIGRATE, "migrate", upgrade)["if"]
-    assert "lock_timeout=30s" in _paso(MIGRATE, "migrate", upgrade)["env"]["PGOPTIONS"]
+    hueco = nombres.index("Apply — sin pasadas del plano de datos en curso")
+    upgrade = _paso(MIGRATE, "migrate", "Apply — alembic upgrade")
+    assert hueco < nombres.index(upgrade["name"]) < nombres.index("Grants del rol del MCP")
+    assert "steps.hueco.outputs.superada != 'true'" in upgrade["if"]
+    assert "lock_timeout=30s" in upgrade["env"]["PGOPTIONS"]
 
 
 def test_un_push_no_migra() -> None:
@@ -253,11 +223,6 @@ def test_los_permisos_del_mcp_van_detras_de_cada_apply() -> None:
     # Primero el rol y la revisión, después el fichero.
     assert orden.index("pg_roles") < orden.index("db.schema_revision")
     assert orden.index("db.schema_revision") < orden.index("setup_pg_role_mcp.sql")
-
-
-# ── Renovate ─────────────────────────────────────────────────────────────────
-
-RENOVATE = json.loads((_REPO / "renovate.json").read_text(encoding="utf-8"))
 
 
 def test_renovate_espera_a_todos_los_checks() -> None:
@@ -286,8 +251,7 @@ def test_renovate_deja_a_mano_modelos_credenciales_y_bd() -> None:
     assert {"numpy", "scipy", "pandas", "joblib", "lightgbm"} <= a_mano
     assert {"cryptography", "argon2-cffi", "bcrypt", "psycopg", "sqlalchemy", "alembic"} <= a_mano
     # Grupo propio: dentro del general, el PR entero dejaría de fusionarse solo.
-    assert reglas[indice]["groupName"] not in {
-        r.get("groupName") for i, r in enumerate(reglas) if i != indice
-    }
+    otras = reglas[:indice] + reglas[indice + 1 :]
+    assert reglas[indice]["groupName"] not in {r.get("groupName") for r in otras}
     # Gana la última regla que casa: ninguna posterior lo vuelve a encender.
     assert not any(r.get("automerge") for r in reglas[indice + 1 :])

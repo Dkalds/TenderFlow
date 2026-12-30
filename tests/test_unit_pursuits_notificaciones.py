@@ -1,82 +1,74 @@
-"""Aviso de asignación y adjudicación detectada, con los repositorios sustituidos."""
+"""Aviso de asignación y adjudicación detectada, con los repositorios sustituidos.
+
+Que el aviso llegue a ``user_notifications`` lo prueba ``test_outbox_asignacion_integracion.py``.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 from unittest.mock import patch
 
+import pytest
+
 import services.pursuits as mod
+from services.jobs import solicitar_despacho_de_eventos
+from shared.events import ACTOR_ANONIMO_ASIGNACION, payload_asignacion, validar_payload
+
+_ASIGNACION = {
+    "pursuit_id": 5,
+    "licitacion_id": "LIC-1",
+    "organization_id": 7,
+    "responsible_user_id": 3,
+    "actor_user_id": 9,
+}
 
 
 def _fila(**extra: Any) -> dict[str, Any]:
-    base: dict[str, Any] = {
+    return {
         "id": 5,
         "organization_id": 7,
         "licitacion_id": "LIC-1",
         "tender_title": "Servicio TI",
         "responsible_user_id": 3,
         "status": "qualifying",
+        **extra,
     }
-    base.update(extra)
-    return base
 
 
-# El aviso de asignación sale del outbox desde 2026-10 (ADR-027): el
-# repositorio escribe `pursuit.assigned` en la transacción de la asignación y
-# el servicio solo pide una pasada a demanda del despachador. El texto de la
-# campana lo fija `shared.events.payload_asignacion`; que llegue a
-# `user_notifications` lo prueba `test_outbox_asignacion_integracion.py`.
-
-
-def test_asignarse_a_uno_mismo_no_avisa() -> None:
+@pytest.mark.parametrize(
+    ("responsable", "actor", "avisos"),
+    [(3, 3, []), (None, 3, []), (3, 9, ["pursuit.assigned"])],
+    ids=["a_uno_mismo", "a_nadie", "a_otra_persona"],
+)
+def test_solo_asignar_a_otra_persona_avisa(responsable, actor, avisos) -> None:
     with patch.object(mod, "solicitar_despacho_de_eventos") as solicitar:
-        mod._adelantar_aviso_de_asignacion(_fila(responsible_user_id=3), actor_user_id=3)
-        mod._adelantar_aviso_de_asignacion(_fila(responsible_user_id=None), actor_user_id=3)
-    solicitar.assert_not_called()
+        mod._adelantar_aviso_de_asignacion(
+            _fila(responsible_user_id=responsable), actor_user_id=actor
+        )
+    assert [llamada.args for llamada in solicitar.call_args_list] == [(a,) for a in avisos]
 
 
-def test_asignar_a_otra_persona_le_escribe_una_alerta_con_quien_lo_hizo() -> None:
-    from shared.events import payload_asignacion, validar_payload
+def test_el_aviso_dice_quien_asigno() -> None:
+    payload = payload_asignacion(**_ASIGNACION, titulo="Servicio TI", actor_nombre="Luis")
 
-    with patch.object(mod, "solicitar_despacho_de_eventos") as solicitar:
-        mod._adelantar_aviso_de_asignacion(_fila(), actor_user_id=9)
-    solicitar.assert_called_once_with("pursuit.assigned")
-
-    payload = payload_asignacion(
-        pursuit_id=5,
-        licitacion_id="LIC-1",
-        organization_id=7,
-        responsible_user_id=3,
-        actor_user_id=9,
-        titulo="Servicio TI",
-        actor_nombre="Luis",
-    )
     validar_payload("pursuit.assigned", payload)
     assert payload["aviso_titulo"] == "Te han asignado"
     assert payload["titulo"] == "Servicio TI"
     assert payload["detalle"].startswith("Luis te asignó esta oportunidad.")
 
 
-def test_el_aviso_no_guarda_el_email_del_actor_y_no_se_propaga() -> None:
+def test_el_aviso_no_guarda_el_email_del_actor() -> None:
     """El evento vive para siempre en una tabla append-only: el actor viaja por
-    nombre visible, nunca por correo. Y pedir la pasada nunca lanza: si la cola
-    no responde, el evento sale en el siguiente cierre."""
-    from services.jobs import solicitar_despacho_de_eventos
-    from shared.events import ACTOR_ANONIMO_ASIGNACION, payload_asignacion
+    nombre visible, nunca por correo."""
+    payload = payload_asignacion(**_ASIGNACION, titulo=None, actor_nombre="  ")
 
-    payload = payload_asignacion(
-        pursuit_id=5,
-        licitacion_id="LIC-1",
-        organization_id=7,
-        responsible_user_id=3,
-        actor_user_id=9,
-        titulo=None,
-        actor_nombre="  ",
-    )
     assert payload["detalle"].startswith(ACTOR_ANONIMO_ASIGNACION)
     assert payload["titulo"] == "LIC-1"
     assert "@" not in str(payload)
 
+
+def test_una_cola_caida_no_se_propaga() -> None:
+    """El evento sale en el siguiente cierre."""
     with patch("services.jobs.enqueue", side_effect=RuntimeError("cola caída")):
         assert solicitar_despacho_de_eventos("pursuit.assigned") is None
 

@@ -1,10 +1,7 @@
-"""F4.6 contra Postgres: la plantilla se instancia una vez por oportunidad.
+"""La plantilla de tareas contra Postgres: permisos, sustitución y una sola vez por oportunidad.
 
-Los tests de servicio con dobles (``test_unit_plantilla_tareas.py``) fijan la
-lógica; éste fija lo que sólo la base puede decir: que la clave de
-idempotencia en ``pursuit_events`` —con el índice único parcial de v61— impide
-la segunda instanciación, y que las tareas llegan con el plazo relativo a la
-fecha límite del expediente.
+La idempotencia la da el índice único parcial de ``pursuit_events``; la lógica con dobles
+está en ``test_unit_plantilla_tareas.py``.
 """
 
 from __future__ import annotations
@@ -23,100 +20,69 @@ from services.plantilla_tareas import (
 )
 from services.pursuits import create_pursuit, update_pursuit
 from shared.dto import PursuitCreate, PursuitUpdate
+from tests.escenarios import sembrar_licitacion
+from tests.usuarios import crear_usuario
 
 
-def _user(email: str) -> int:
-    from db.users import create_user
-
-    return create_user(email=email, password_hash="test-hash", display_name=email.split("@")[0])
-
-
-def _equipo(db_mod) -> tuple[int, int, int]:
-    owner = _user("plantilla-tareas-owner@example.test")
-    member = _user("plantilla-tareas-member@example.test")
+@pytest.fixture
+def equipo(tmp_db) -> tuple[int, dict[str, int]]:
+    """La organización y el ``user_id`` de cada rol."""
+    personas = {
+        rol: crear_usuario(f"plantilla-{rol}@example.test") for rol in ("owner", "admin", "member")
+    }
     repo = OrganizationRepository()
-    org = int(repo.create_organization("Equipo con método", owner)["id"])
-    repo.add_membership(org, member, "member")
-    with db_mod.connect() as conn:
-        conn.execute(
-            "INSERT INTO licitaciones "
-            "(id_externo, titulo, fecha_limite, fecha_extraccion) VALUES (%s, %s, %s, %s)",
-            ("LIC-PLANTILLA-1", "Servicio SAP", "2026-12-01T12:00:00+00:00", "2026-09-18"),
-        )
-    return owner, member, org
+    org = int(repo.create_organization("Equipo con método", personas["owner"])["id"])
+    for rol in ("admin", "member"):
+        repo.add_membership(org, personas[rol], rol)
+    return org, personas
 
 
-def _a_preparing(owner: int, org: int) -> int:
-    pursuit, _ = create_pursuit(
-        owner, PursuitCreate(licitacion_id="LIC-PLANTILLA-1", organization_id=org)
-    )
-    update_pursuit(owner, pursuit.id, PursuitUpdate(status="qualifying"), organization_id=org)
-    update_pursuit(
-        owner,
-        pursuit.id,
+def _plantilla(*titulos: str) -> PlantillaTareas:
+    return PlantillaTareas(tareas=[TareaPlantilla(titulo=t) for t in titulos])
+
+
+def test_pasar_a_preparing_crea_las_tareas_una_sola_vez(equipo) -> None:
+    org, personas = equipo
+    owner = personas["owner"]
+    sembrar_licitacion("LIC-1", "Servicio SAP", fecha_limite="2026-12-01T12:00:00+00:00")
+    metodo = _plantilla("Revisión legal", "Precio")
+    metodo.tareas[0].dias_antes_limite = 10
+    guardar_plantilla(owner, org, metodo)
+
+    pursuit, _ = create_pursuit(owner, PursuitCreate(licitacion_id="LIC-1", organization_id=org))
+    for cambio in (
+        PursuitUpdate(status="qualifying"),
         PursuitUpdate(status="go_no_go", decision="go", decision_reason="Encaje"),
-        organization_id=org,
-    )
-    update_pursuit(owner, pursuit.id, PursuitUpdate(status="preparing"), organization_id=org)
-    return pursuit.id
-
-
-def test_pasar_a_preparing_crea_las_tareas_una_sola_vez(tmp_db) -> None:
-    db_mod, _ = tmp_db
-    owner, _member, org = _equipo(db_mod)
-    guardar_plantilla(
-        owner,
-        org,
-        PlantillaTareas(
-            tareas=[
-                TareaPlantilla(titulo="Revisión legal", dias_antes_limite=10),
-                TareaPlantilla(titulo="Precio"),
-            ]
-        ),
+        PursuitUpdate(status="preparing"),
+    ):
+        update_pursuit(owner, pursuit.id, cambio, organization_id=org)
+    # Un reintento —o una segunda transición concurrente— no duplica.
+    repetida = instanciar_en_pursuit(
+        organization_id=org, pursuit_id=pursuit.id, actor_user_id=owner, fecha_limite="2026-12-01"
     )
 
-    pursuit_id = _a_preparing(owner, org)
-    tareas = PursuitTasksRepository().list_by_pursuit(org, pursuit_id)
+    assert repetida == 0
+    tareas = PursuitTasksRepository().list_by_pursuit(org, pursuit.id)
     assert sorted((t["titulo"], t["vence"]) for t in tareas) == [
         ("Precio", None),
         ("Revisión legal", "2026-11-21"),
     ]
 
-    # Un reintento —o una segunda transición concurrente— no duplica.
-    assert (
-        instanciar_en_pursuit(
-            organization_id=org,
-            pursuit_id=pursuit_id,
-            actor_user_id=owner,
-            fecha_limite="2026-12-01",
-        )
-        == 0
-    )
-    assert len(PursuitTasksRepository().list_by_pursuit(org, pursuit_id)) == 2
 
-
-def test_un_member_lee_la_plantilla_y_no_la_cambia(tmp_db) -> None:
-    db_mod, _ = tmp_db
-    owner, member, org = _equipo(db_mod)
-    guardar_plantilla(owner, org, PlantillaTareas(tareas=[TareaPlantilla(titulo="Solvencia")]))
-
-    leida = leer_plantilla(member, org)
-    assert [t.titulo for t in leida.tareas] == ["Solvencia"]
-    assert leida.puede_editar is False
+def test_owner_y_admin_la_sustituyen_y_un_member_solo_la_lee(tmp_db, equipo) -> None:
+    org, personas = equipo
+    for rol, titulo in (("owner", "A"), ("admin", "B")):
+        guardada = guardar_plantilla(personas[rol], org, _plantilla(titulo))
+        assert ([t.titulo for t in guardada.tareas], guardada.puede_editar) == ([titulo], True)
     with pytest.raises(OrganizationPermissionError):
-        guardar_plantilla(member, org, PlantillaTareas(tareas=[]))
+        guardar_plantilla(personas["member"], org, _plantilla())
 
-
-def test_guardar_sustituye_y_deja_una_sola_fila(tmp_db) -> None:
-    db_mod, _ = tmp_db
-    owner, _member, org = _equipo(db_mod)
-    guardar_plantilla(owner, org, PlantillaTareas(tareas=[TareaPlantilla(titulo="A")]))
-    guardar_plantilla(owner, org, PlantillaTareas(tareas=[TareaPlantilla(titulo="B")]))
-
-    with db_mod.connect_read() as conn:
-        filas = conn.execute(
-            "SELECT COUNT(*) FROM plantillas_organizacion WHERE organization_id = %s AND tipo = 'tareas'",
+    leida = leer_plantilla(personas["member"], org)
+    assert ([t.titulo for t in leida.tareas], leida.puede_editar) == (["B"], False)
+    with tmp_db[0].connect_read() as conn:
+        (filas,) = conn.execute(
+            "SELECT COUNT(*) FROM plantillas_organizacion"
+            " WHERE organization_id = %s AND tipo = 'tareas'",
             (org,),
         ).fetchone()
-    assert filas[0] == 1
-    assert [t.titulo for t in leer_plantilla(owner, org).tareas] == ["B"]
+    assert filas == 1

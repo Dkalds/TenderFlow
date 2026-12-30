@@ -1,8 +1,6 @@
-"""Contrato HTTP de organizaciones y oportunidades: permisos y códigos de error.
+"""Contrato HTTP de organizaciones y oportunidades: camino feliz, permisos y errores.
 
-``test_pursuits_api.py`` cubre el camino feliz (crear, listar, detalle,
-métricas). Aquí se fija lo que el cliente ve cuando algo va mal: qué error de
-dominio se traduce a 403, a 404, a 409 y a 422. Ese mapeo es contrato — el
+Qué error de dominio se traduce a 403, a 404, a 409 y a 422 es contrato: el
 frontend decide con él si reintenta, si refresca o si muestra un mensaje.
 """
 
@@ -10,338 +8,229 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 
-from api.routes.dual_auth import require_any_auth
 from db.repositories.organizations import OrganizationRepository
+from tests.escenarios import sembrar_licitacion
+from tests.recorridos import exigir
+from tests.usuarios import autenticado_como, crear_usuario, principal_de_sesion
+
+_LIC = "LIC-CONTRACT"
+_PURSUITS = "/api/v1/pursuits"
 
 
-def _user(email: str) -> int:
-    from db.users import create_user
+class Sesion:
+    """Autentica cada petición como el ``user_id`` que indique el test."""
 
-    return create_user(
-        email=email,
-        password_hash="test-hash",  # pragma: allowlist secret
-        display_name=email.split("@")[0],
-    )
+    user_id: int
 
+    def __init__(self) -> None:
+        self.entrar("ana")
 
-def _licitacion(id_externo: str = "LIC-CONTRACT") -> None:
-    from db.database import connect
+    def entrar(self, nombre: str) -> int:
+        """Da de alta a ``nombre`` y sigue la sesión como esa persona."""
+        self.user_id = crear_usuario(f"{nombre}@example.test")
+        return self.user_id
 
-    with connect() as conn:
-        conn.execute(
-            "INSERT INTO licitaciones "
-            "(id_externo, titulo, fecha_limite, fecha_extraccion) VALUES (%s, %s, %s, %s)",
-            (id_externo, "Migración SAP", "2026-11-01T10:00:00+00:00", "2026-07-30T10:00:00+00:00"),
-        )
+    def __call__(self) -> dict[str, Any]:
+        # Sesión recién iniciada y sin MFA pendiente: asignar un owner pide
+        # sesión reciente (`require_recent_session`).
+        ahora = datetime.now(UTC).isoformat()
+        return principal_de_sesion(self.user_id, authenticated_at=ahora, mfa_required=False)
 
 
 @pytest.fixture()
-def as_user(api_db) -> Iterator[object]:
-    """Autentica la petición como el ``user_id`` que indique cada test."""
-    from api.app import app
-
-    class _Principal:
-        user_id: int | None = None
-
-        def __call__(self) -> dict[str, object]:
-            return {
-                "user_id": self.user_id,
-                "auth_method": "session",
-                "user_key": f"contract-{self.user_id}",
-                # Sesión recién iniciada y sin MFA pendiente: asignar un owner
-                # pide sesión reciente (`require_recent_session`).
-                "authenticated_at": datetime.now(UTC).isoformat(),
-                "mfa_required": False,
-            }
-
-    principal = _Principal()
-    app.dependency_overrides[require_any_auth] = principal
-    try:
+def sesion(client) -> Iterator[Sesion]:
+    principal = Sesion()
+    with autenticado_como(principal):
         yield principal
-    finally:
-        app.dependency_overrides.pop(require_any_auth, None)
+
+
+def _organizacion(owner: int, **miembros: int) -> int:
+    """Una organización compartida, con cada persona en su rol: ``viewer=lectora``."""
+    repo = OrganizationRepository()
+    organization_id = int(repo.create_organization("Equipo", owner)["id"])
+    for rol, user_id in miembros.items():
+        repo.add_membership(organization_id, user_id, rol)
+    return organization_id
+
+
+def _abrir(client: Any, licitacion_id: str = _LIC, **campos: Any) -> str:
+    """Siembra el expediente, abre su oportunidad y devuelve su ruta."""
+    sembrar_licitacion(licitacion_id, "Migración SAP")
+    cuerpo = {"licitacion_id": licitacion_id, **campos}
+    return f"{_PURSUITS}/{exigir(client.post(_PURSUITS, json=cuerpo), 201)['id']}"
 
 
 # ── /organizations ───────────────────────────────────────────────────────
 
 
-def test_listing_organizations_materialises_the_personal_scope(client, as_user):
-    as_user.user_id = _user("contract-solo@example.test")
+def test_listing_organizations_materialises_the_personal_scope(client, sesion):
+    [personal] = exigir(client.get("/api/v1/organizations"))
 
-    listed = client.get("/api/v1/organizations")
-
-    assert listed.status_code == 200
-    body = listed.json()
-    assert len(body) == 1
-    assert body[0]["is_personal"] is True
-    assert body[0]["role"] == "owner"
+    assert personal["is_personal"] is True
+    assert personal["role"] == "owner"
 
 
-def test_creating_a_shared_organization_makes_the_creator_owner(client, as_user):
-    as_user.user_id = _user("contract-founder@example.test")
+def test_creating_a_shared_organization_makes_the_creator_owner(client, sesion):
+    created = exigir(client.post("/api/v1/organizations", json={"name": "Equipo Bid"}), 201)
 
-    created = client.post("/api/v1/organizations", json={"name": "Equipo Bid"})
-
-    assert created.status_code == 201
-    assert created.json()["name"] == "Equipo Bid"
-    assert created.json()["is_personal"] is False
-    assert created.json()["role"] == "owner"
+    assert created["name"] == "Equipo Bid"
+    assert created["is_personal"] is False
+    assert created["role"] == "owner"
 
 
-def test_members_are_listed_for_a_member_and_denied_for_an_outsider(client, as_user):
-    owner = _user("contract-list-owner@example.test")
-    member = _user("contract-list-member@example.test")
-    outsider = _user("contract-list-outsider@example.test")
-    repo = OrganizationRepository()
-    organization_id = int(repo.create_organization("Equipo", owner)["id"])
-    repo.add_membership(organization_id, member, "member")
+def test_members_are_listed_for_a_member_and_denied_for_an_outsider(client, sesion):
+    owner = sesion.user_id
+    member = sesion.entrar("member")
+    miembros = f"/api/v1/organizations/{_organizacion(owner, member=member)}/members"
 
-    as_user.user_id = member
-    listed = client.get(f"/api/v1/organizations/{organization_id}/members")
-    assert listed.status_code == 200
-    assert {row["user_id"] for row in listed.json()} == {owner, member}
+    assert {row["user_id"] for row in exigir(client.get(miembros))} == {owner, member}
 
-    as_user.user_id = outsider
-    assert client.get(f"/api/v1/organizations/{organization_id}/members").status_code == 403
+    sesion.entrar("outsider")
+    exigir(client.get(miembros), 403)
 
 
-def test_only_owner_or_admin_can_manage_members(client, as_user):
-    owner = _user("contract-mgr-owner@example.test")
-    member = _user("contract-mgr-member@example.test")
-    newcomer = _user("contract-mgr-new@example.test")
-    repo = OrganizationRepository()
-    organization_id = int(repo.create_organization("Equipo", owner)["id"])
-    repo.add_membership(organization_id, member, "member")
+def test_only_owner_or_admin_can_manage_members(client, sesion):
+    owner = sesion.user_id
+    newcomer = crear_usuario("newcomer@example.test")
+    organization_id = _organizacion(owner, member=sesion.entrar("member"))
+    ruta = f"/api/v1/organizations/{organization_id}/members/{newcomer}"
+    alta = {"user_id": newcomer, "role": "member", "status": "active"}
 
-    as_user.user_id = member
-    denied = client.put(
-        f"/api/v1/organizations/{organization_id}/members/{newcomer}",
-        json={"user_id": newcomer, "role": "member", "status": "active"},
-    )
-    assert denied.status_code == 403
+    exigir(client.put(ruta, json=alta), 403)
 
-    as_user.user_id = owner
+    sesion.user_id = owner
     # Quien no tiene fila en la organización no se da de alta por id (se
     # enumeraban cuentas con ids secuenciales): se añade por correo.
-    stranger = client.put(
-        f"/api/v1/organizations/{organization_id}/members/{newcomer}",
-        json={"user_id": newcomer, "role": "member", "status": "active"},
-    )
-    assert stranger.status_code == 404
+    exigir(client.put(ruta, json=alta), 404)
 
     # A quien ya tiene fila (aquí, retirado) sí se le cambia el estado y el rol.
-    repo.add_membership(organization_id, newcomer, "viewer", status="revoked")
-    granted = client.put(
-        f"/api/v1/organizations/{organization_id}/members/{newcomer}",
-        json={"user_id": newcomer, "role": "member", "status": "active"},
-    )
-    assert granted.status_code == 200
-    assert granted.json()["role"] == "member"
+    OrganizationRepository().add_membership(organization_id, newcomer, "viewer", status="revoked")
+    assert exigir(client.put(ruta, json=alta))["role"] == "member"
+
+    # Y el cuerpo no puede hablar de otra persona que la de la ruta.
+    exigir(client.put(ruta, json={**alta, "user_id": newcomer + 1}), 422)
 
 
-def test_only_an_owner_can_appoint_another_owner(client, as_user):
-    owner = _user("contract-owner2@example.test")
-    admin = _user("contract-admin@example.test")
-    newcomer = _user("contract-heir@example.test")
-    repo = OrganizationRepository()
-    organization_id = int(repo.create_organization("Equipo", owner)["id"])
-    repo.add_membership(organization_id, admin, "admin")
+def test_only_an_owner_can_appoint_another_owner(client, sesion):
+    owner = sesion.user_id
+    newcomer = crear_usuario("heir@example.test")
+    organization_id = _organizacion(owner, admin=sesion.entrar("admin"))
 
-    as_user.user_id = admin
     denied = client.put(
         f"/api/v1/organizations/{organization_id}/members/{newcomer}",
         json={"user_id": newcomer, "role": "owner", "status": "active"},
     )
 
-    assert denied.status_code == 403
-    assert "owner" in denied.json()["detail"]
+    assert "owner" in exigir(denied, 403)["detail"]
 
 
-def test_a_member_payload_that_contradicts_the_path_is_rejected(client, as_user):
-    owner = _user("contract-mismatch@example.test")
-    other = _user("contract-mismatch-other@example.test")
-    organization_id = int(OrganizationRepository().create_organization("Equipo", owner)["id"])
+# ── /pursuits ────────────────────────────────────────────────────────────
 
-    as_user.user_id = owner
-    mismatched = client.put(
-        f"/api/v1/organizations/{organization_id}/members/{other}",
-        json={"user_id": other + 1, "role": "member", "status": "active"},
+
+def test_pursuits_create_list_detail_and_metrics(client, sesion):
+    sembrar_licitacion(_LIC, "Migración SAP")
+    en = {"organization_id": _organizacion(sesion.user_id)}
+    creada, repetida = (
+        exigir(
+            client.post(
+                _PURSUITS,
+                json={"licitacion_id": _LIC, **en},
+                headers={"X-Idempotency-Key": "create-1"},
+            ),
+            201,
+        )
+        for _ in range(2)
     )
 
-    assert mismatched.status_code == 422
+    assert repetida["id"] == creada["id"]
+    assert exigir(client.get(_PURSUITS, params=en))["total"] == 1
+    detail = exigir(client.get(f"{_PURSUITS}/{creada['id']}", params=en))
+    assert len(detail["events"]) == 1
+    assert exigir(client.get(f"{_PURSUITS}/metrics", params=en))["pursuits_identified"] == 1
 
 
-# ── /pursuits: mapeo de errores ──────────────────────────────────────────
+def test_opening_a_pursuit_on_an_unknown_tender_is_422(client, sesion):
+    created = client.post(_PURSUITS, json={"licitacion_id": "NO-EXISTE"})
+
+    assert "licitación" in exigir(created, 422)["detail"]
 
 
-def test_opening_a_pursuit_on_an_unknown_tender_is_422(client, as_user):
-    as_user.user_id = _user("contract-unknown-tender@example.test")
+def test_a_viewer_cannot_open_a_pursuit(client, sesion):
+    owner = sesion.user_id
+    organization_id = _organizacion(owner, viewer=sesion.entrar("viewer"))
+    sembrar_licitacion(_LIC, "Migración SAP")
 
-    created = client.post("/api/v1/pursuits", json={"licitacion_id": "NO-EXISTE"})
-
-    assert created.status_code == 422
-    assert "licitación" in created.json()["detail"]
-
-
-def test_a_viewer_cannot_open_a_pursuit(client, as_user):
-    owner = _user("contract-viewer-owner@example.test")
-    viewer = _user("contract-viewer@example.test")
-    repo = OrganizationRepository()
-    organization_id = int(repo.create_organization("Equipo", owner)["id"])
-    repo.add_membership(organization_id, viewer, "viewer")
-    _licitacion()
-
-    as_user.user_id = viewer
     denied = client.post(
-        "/api/v1/pursuits",
-        json={"licitacion_id": "LIC-CONTRACT", "organization_id": organization_id},
+        _PURSUITS, json={"licitacion_id": _LIC, "organization_id": organization_id}
     )
 
-    assert denied.status_code == 403
-    assert "viewer" in denied.json()["detail"]
+    assert "viewer" in exigir(denied, 403)["detail"]
 
 
-def test_reading_a_pursuit_of_another_organization_is_403(client, as_user):
-    owner = _user("contract-read-owner@example.test")
-    outsider = _user("contract-read-outsider@example.test")
-    organization_id = int(OrganizationRepository().create_organization("Equipo", owner)["id"])
-    _licitacion()
+def test_reading_a_pursuit_of_another_organization_is_403(client, sesion):
+    en = {"organization_id": _organizacion(sesion.user_id)}
+    detalle = _abrir(client, **en)
 
-    as_user.user_id = owner
-    pursuit_id = client.post(
-        "/api/v1/pursuits",
-        json={"licitacion_id": "LIC-CONTRACT", "organization_id": organization_id},
-    ).json()["id"]
-
-    as_user.user_id = outsider
-    for path in (
-        f"/api/v1/pursuits/{pursuit_id}?organization_id={organization_id}",
-        f"/api/v1/pursuits?organization_id={organization_id}",
-        f"/api/v1/pursuits/metrics?organization_id={organization_id}",
-    ):
-        assert client.get(path).status_code == 403, path
+    sesion.entrar("outsider")
+    for ruta in (detalle, _PURSUITS, f"{_PURSUITS}/metrics"):
+        assert client.get(ruta, params=en).status_code == 403, ruta
 
 
-def test_an_unknown_pursuit_is_404(client, as_user):
-    as_user.user_id = _user("contract-404@example.test")
-
-    assert client.get("/api/v1/pursuits/424242").status_code == 404
-    assert client.patch("/api/v1/pursuits/424242", json={"status": "qualifying"}).status_code == 404
+def test_an_unknown_pursuit_is_404(client, sesion):
+    exigir(client.get(f"{_PURSUITS}/424242"), 404)
+    exigir(client.patch(f"{_PURSUITS}/424242", json={"status": "qualifying"}), 404)
 
 
-def test_an_illegal_transition_is_409_and_a_broken_rule_is_422(client, as_user):
-    as_user.user_id = _user("contract-transitions@example.test")
-    _licitacion()
-
-    pursuit_id = client.post("/api/v1/pursuits", json={"licitacion_id": "LIC-CONTRACT"}).json()[
-        "id"
-    ]
+def test_an_illegal_transition_is_409_and_a_broken_rule_is_422(client, sesion):
+    ruta = _abrir(client)
 
     # Saltarse el workflow es un conflicto de estado, no un payload inválido.
-    illegal = client.patch(f"/api/v1/pursuits/{pursuit_id}", json={"status": "submitted"})
-    assert illegal.status_code == 409
+    exigir(client.patch(ruta, json={"status": "submitted"}), 409)
 
-    assert (
-        client.patch(f"/api/v1/pursuits/{pursuit_id}", json={"status": "qualifying"}).status_code
-        == 200
-    )
-
+    exigir(client.patch(ruta, json={"status": "qualifying"}))
     # La transición es legal, la regla de negocio no se cumple.
-    unjustified = client.patch(
-        f"/api/v1/pursuits/{pursuit_id}",
-        json={"status": "go_no_go", "decision": "go"},
-    )
-    assert unjustified.status_code == 422
-    assert "motivo" in unjustified.json()["detail"]
+    decision = {"status": "go_no_go", "decision": "go"}
+    assert "motivo" in exigir(client.patch(ruta, json=decision), 422)["detail"]
+
+    # Con motivo sería válida, pero parte de una versión que ya no es la actual.
+    rancia = {**decision, "decision_reason": "x", "expected_version": 1}
+    assert "modificada" in exigir(client.patch(ruta, json=rancia), 409)["detail"]
 
 
-def test_a_stale_expected_version_is_409(client, as_user):
-    as_user.user_id = _user("contract-conflict@example.test")
-    _licitacion()
-
-    pursuit_id = client.post("/api/v1/pursuits", json={"licitacion_id": "LIC-CONTRACT"}).json()[
-        "id"
-    ]
-    assert (
-        client.patch(f"/api/v1/pursuits/{pursuit_id}", json={"status": "qualifying"}).status_code
-        == 200
-    )
-
-    conflict = client.patch(
-        f"/api/v1/pursuits/{pursuit_id}",
-        json={
-            "status": "go_no_go",
-            "decision": "go",
-            "decision_reason": "x",
-            "expected_version": 1,
-        },
-    )
-
-    assert conflict.status_code == 409
-
-
-def test_an_inverted_metrics_period_is_422(client, as_user):
-    as_user.user_id = _user("contract-period@example.test")
-
+def test_an_inverted_metrics_period_is_422(client, sesion):
     inverted = client.get(
-        "/api/v1/pursuits/metrics",
+        f"{_PURSUITS}/metrics",
         params={"period_from": "2026-07-01T00:00:00Z", "period_to": "2026-06-01T00:00:00Z"},
     )
 
-    assert inverted.status_code == 422
+    assert "period_to" in exigir(inverted, 422)["detail"]
 
 
-def test_the_metrics_route_is_not_shadowed_by_the_detail_route(client, as_user):
-    """``/pursuits/metrics`` debe resolver antes que ``/pursuits/{pursuit_id}``."""
-    as_user.user_id = _user("contract-routing@example.test")
-
-    metrics = client.get("/api/v1/pursuits/metrics")
-
-    assert metrics.status_code == 200
-    assert metrics.json()["pursuits_identified"] == 0
-
-
-def test_a_retried_patch_with_the_same_idempotency_key_does_not_advance_the_version(
-    client, as_user
-):
-    as_user.user_id = _user("contract-idempotent@example.test")
-    _licitacion()
-
-    pursuit_id = client.post("/api/v1/pursuits", json={"licitacion_id": "LIC-CONTRACT"}).json()[
-        "id"
-    ]
+def test_a_retried_patch_with_the_same_idempotency_key_does_not_advance_the_version(client, sesion):
+    ruta = _abrir(client)
     headers = {"X-Idempotency-Key": "patch-qualifying-1"}
 
-    first = client.patch(
-        f"/api/v1/pursuits/{pursuit_id}", json={"status": "qualifying"}, headers=headers
-    )
-    retry = client.patch(
-        f"/api/v1/pursuits/{pursuit_id}", json={"status": "qualifying"}, headers=headers
+    first, retry = (
+        exigir(client.patch(ruta, json={"status": "qualifying"}, headers=headers)) for _ in range(2)
     )
 
-    assert first.status_code == retry.status_code == 200
-    assert first.json()["version"] == retry.json()["version"]
-    assert len(retry.json()["events"]) == 2
+    assert first["version"] == retry["version"]
+    assert len(retry["events"]) == 2
 
 
-def test_listing_pursuits_paginates_and_filters_by_status(client, as_user):
-    as_user.user_id = _user("contract-paging@example.test")
-    _licitacion("LIC-CONTRACT-A")
-    _licitacion("LIC-CONTRACT-B")
+def test_listing_pursuits_paginates_and_filters_by_status(client, sesion):
+    primera = _abrir(client, "LIC-CONTRACT-A")
+    _abrir(client, "LIC-CONTRACT-B")
+    exigir(client.patch(primera, json={"status": "qualifying"}))
 
-    first = client.post("/api/v1/pursuits", json={"licitacion_id": "LIC-CONTRACT-A"}).json()["id"]
-    client.post("/api/v1/pursuits", json={"licitacion_id": "LIC-CONTRACT-B"})
-    assert (
-        client.patch(f"/api/v1/pursuits/{first}", json={"status": "qualifying"}).status_code == 200
-    )
-
-    qualifying = client.get("/api/v1/pursuits", params={"status": "qualifying"}).json()
-    page = client.get("/api/v1/pursuits", params={"limit": 1, "offset": 1}).json()
+    qualifying = exigir(client.get(_PURSUITS, params={"status": "qualifying"}))
+    page = exigir(client.get(_PURSUITS, params={"limit": 1, "offset": 1}))
 
     assert qualifying["total"] == 1
-    assert qualifying["items"][0]["id"] == first
+    assert primera == f"{_PURSUITS}/{qualifying['items'][0]['id']}"
     assert page["total"] == 2
     assert len(page["items"]) == 1

@@ -1,44 +1,34 @@
 """Borrado lógico en las tres hijas de la oportunidad (v131).
 
-Por qué esto necesita un test estructural
------------------------------------------
-El borrado lógico se rompe por omisión, no por error: basta con que **una**
-lectura de las diez se olvide del `deleted_at IS NULL` para que el usuario vea
-reaparecer lo que borró. Nada en el tipado ni en el linter ve esa clase, y el
-test funcional de cada endpoint pasa igual —devuelve datos correctos, sólo que
-de más—.
-
-Por eso aquí hay dos capas:
-
-1. **Funcional**, tabla por tabla: borrar deja la fila, la esconde de todas las
-   lecturas de su repositorio, y no se puede borrar dos veces.
-2. **Estructural**: un barrido sobre el SQL de los tres repositorios que exige
-   que toda consulta a esas tablas mencione `deleted_at`. Es el que atrapa la
-   lectura nueva que alguien añada dentro de seis meses.
-
-Y una tercera cosa que no es de borrado sino de recuperación: el adjunto
-conserva su objeto en el almacén, así que volver a subir el mismo fichero lo
-resucita en vez de chocar contra el `UNIQUE (blob_key)`.
+Se rompe por omisión, no por error: basta con que **una** lectura se olvide del
+`deleted_at IS NULL` para que el usuario vea reaparecer lo que borró. Por eso hay
+dos capas: la funcional, tabla por tabla, y un barrido **estructural** del SQL de
+los tres repositorios, que atrapa la lectura que alguien añada dentro de seis meses.
 """
 
 from __future__ import annotations
 
 import ast
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 
-_REPO_ROOT = Path(__file__).resolve().parents[1]
-
-#: `(módulo, tabla)` — los tres repositorios que v131 convierte a borrado lógico.
-_REPOS: tuple[tuple[str, str], ...] = (
-    ("db/repositories/pursuit_comments.py", "pursuit_comments"),
-    ("db/repositories/pursuit_tasks.py", "pursuit_tasks"),
-    ("db/repositories/pursuit_attachments.py", "pursuit_attachments"),
+from db.database import connect_read
+from db.repositories.pursuit_attachments import (
+    PursuitAttachmentExists,
+    PursuitAttachmentsRepository,
 )
+from db.repositories.pursuit_comments import PursuitCommentRepository
+from db.repositories.pursuit_tasks import PursuitTasksRepository
+from db.repositories.pursuits import PursuitRepository
+from services import pursuit_attachments as svc
+from tests.escenarios import sembrar_licitacion
+from tests.recorridos import insertar
+from tests.usuarios import crear_usuario_con_organizacion
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
 
 #: Lecturas que **deben** ver las filas borradas, con su motivo. Igual que las
 #: exclusiones de RLS: añadir una entrada aquí es una decisión que hay que poder
@@ -71,144 +61,65 @@ _LECTURAS_QUE_VEN_LO_BORRADO: dict[str, str] = {
     ),
 }
 
-#: Las altas no filtran por `deleted_at` —no hay fila todavía— salvo cuando el
-#: `ON CONFLICT` tiene que decidir si resucita (adjuntos, por el `UNIQUE
-#: (blob_key)`), y ahí sí lo mencionan. Se detectan por la forma del SQL y no
-#: por el nombre del método, que en otro repositorio podría ser otro.
+#: Las altas no filtran por `deleted_at`: no hay fila todavía. Se detectan por la
+#: forma del SQL y no por el nombre del método, que en otro repositorio podría ser otro.
 _ES_ALTA = "INSERT INTO"
 
 
-def _organizacion(db_mod: Any, correo: str) -> tuple[int, int]:
-    from db.repositories.organizations import OrganizationRepository
-    from db.users import create_user
-
-    user_id = create_user(email=correo, password_hash="x")  # pragma: allowlist secret
-    org_id = int(OrganizationRepository().ensure_personal_organization(user_id)["id"])
-    return user_id, org_id
-
-
-def _pursuit(db_mod: Any, organization_id: int, user_id: int) -> int:
-    with db_mod.connect() as c:
-        c.execute(
-            "INSERT INTO licitaciones (id_externo, titulo, fecha_extraccion) "
-            "VALUES (%s, %s, %s) ON CONFLICT (id_externo) DO NOTHING",
-            ("LIC-BORRADO", "Expediente", "2026-09-01T00:00:00+00:00"),
-        )
-        fila = c.execute(
-            "INSERT INTO pursuits (licitacion_id, organization_id, responsible_user_id, "
-            " identified_at, created_at, updated_at) "
-            "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
-            (
-                "LIC-BORRADO",
-                organization_id,
-                user_id,
-                "2026-09-01T00:00:00+00:00",
-                "2026-09-01T00:00:00+00:00",
-                "2026-09-01T00:00:00+00:00",
-            ),
-        ).fetchone()
-    return int(fila[0])
+@pytest.fixture
+def oportunidad(tmp_db: object) -> tuple[int, int, int]:
+    """``(user_id, organization_id, pursuit_id)``."""
+    user_id, org_id = crear_usuario_con_organizacion("borrado@example.test")
+    sembrar_licitacion("LIC-BORRADO", "Expediente")
+    pursuit_id = insertar(
+        "pursuits",
+        licitacion_id="LIC-BORRADO",
+        organization_id=org_id,
+        responsible_user_id=user_id,
+        **dict.fromkeys(("identified_at", "created_at", "updated_at"), "2026-09-01T00:00:00+00:00"),
+    )
+    return user_id, org_id, pursuit_id
 
 
-# ── 1. Comentarios ──────────────────────────────────────────────────────────
+def _columnas(consulta: str, id_: object) -> Any:
+    with connect_read() as c:
+        return c.execute(consulta, (id_,)).fetchone()
 
 
 def test_el_comentario_borrado_desaparece_del_hilo_pero_no_de_la_base(
-    tmp_db: tuple[ModuleType, Path],
+    oportunidad: tuple[int, int, int],
 ) -> None:
-    db_mod, _ = tmp_db
-    from db.repositories.pursuit_comments import PursuitCommentRepository
-
-    user_id, org_id = _organizacion(db_mod, "comentario@example.test")
-    pursuit_id = _pursuit(db_mod, org_id, user_id)
+    user_id, org_id, pursuit_id = oportunidad
     repo = PursuitCommentRepository()
-
-    comentario, creado = repo.create(
-        organization_id=org_id, pursuit_id=pursuit_id, author_user_id=user_id, body="Ojo al plazo"
-    )
+    alta: Any = {"organization_id": org_id, "pursuit_id": pursuit_id, "author_user_id": user_id}
+    comentario, creado = repo.create(**alta, body="Ojo al plazo")
+    vivo, _ = repo.create(**alta, body="dos")
     assert creado
+    comentario_id = int(comentario["id"])
 
-    assert repo.delete(org_id, pursuit_id, int(comentario["id"])) is True
+    assert repo.delete(org_id, pursuit_id, comentario_id) is True
+    # Un segundo 204 diría que se borró algo que ya no existía.
+    assert repo.delete(org_id, pursuit_id, comentario_id) is False
 
     items, total = repo.list_for_pursuit(org_id, pursuit_id)
-    assert items == [] and total == 0
-    assert repo.get(org_id, pursuit_id, int(comentario["id"])) is None
+    assert ([i["id"] for i in items], total) == ([vivo["id"]], 1)
+    assert repo.get(org_id, pursuit_id, comentario_id) is None
+    # La pestaña pinta `comments_count`, una subconsulta de otro repositorio.
+    ficha = PursuitRepository().get(org_id, pursuit_id)
+    assert ficha is not None and int(ficha["comments_count"]) == 1
 
-    # La fila sigue: es lo que distingue el borrado lógico de un DELETE, y lo
-    # que hace que el ledger de `pursuit_events` no quede hablando de un
-    # comentario inexistente.
-    with db_mod.connect_read() as c:
-        fila = c.execute(
-            "SELECT body, deleted_at FROM pursuit_comments WHERE id = %s",
-            (comentario["id"],),
-        ).fetchone()
+    # La fila sigue, y `pursuit_events` no habla de un comentario inexistente.
+    fila = _columnas("SELECT body, deleted_at FROM pursuit_comments WHERE id = %s", comentario_id)
     assert fila is not None and fila[0] == "Ojo al plazo" and fila[1] is not None
 
 
-def test_borrar_un_comentario_dos_veces_no_es_un_exito_dos_veces(
-    tmp_db: tuple[ModuleType, Path],
+def test_la_tarea_borrada_sale_de_todas_sus_lecturas_y_editarla_no_la_resucita(
+    oportunidad: tuple[int, int, int],
 ) -> None:
-    """El segundo borrado devuelve `False`, como cuando era un DELETE.
-
-    Sin el `deleted_at IS NULL` del `WHERE`, el `UPDATE` volvería a tocar la
-    fila y el endpoint contestaría 204 a algo que ya no existía: un cambio de
-    contrato que nadie pidió.
-    """
-    db_mod, _ = tmp_db
-    from db.repositories.pursuit_comments import PursuitCommentRepository
-
-    user_id, org_id = _organizacion(db_mod, "dos-veces@example.test")
-    pursuit_id = _pursuit(db_mod, org_id, user_id)
-    repo = PursuitCommentRepository()
-    comentario, _ = repo.create(
-        organization_id=org_id, pursuit_id=pursuit_id, author_user_id=user_id, body="x"
-    )
-
-    assert repo.delete(org_id, pursuit_id, int(comentario["id"])) is True
-    assert repo.delete(org_id, pursuit_id, int(comentario["id"])) is False
-
-
-def test_el_contador_de_la_ficha_no_cuenta_los_borrados(tmp_db: tuple[ModuleType, Path]) -> None:
-    """`comments_count` viaja en la oportunidad y lo pinta la pestaña.
-
-    Es una subconsulta en otro repositorio (`db/repositories/pursuits.py`), así
-    que es justo la lectura que se olvida.
-    """
-    db_mod, _ = tmp_db
-    from db.repositories.pursuit_comments import PursuitCommentRepository
-    from db.repositories.pursuits import PursuitRepository
-
-    user_id, org_id = _organizacion(db_mod, "contador@example.test")
-    pursuit_id = _pursuit(db_mod, org_id, user_id)
-    repo = PursuitCommentRepository()
-    uno, _ = repo.create(
-        organization_id=org_id, pursuit_id=pursuit_id, author_user_id=user_id, body="uno"
-    )
-    repo.create(organization_id=org_id, pursuit_id=pursuit_id, author_user_id=user_id, body="dos")
-
-    repo.delete(org_id, pursuit_id, int(uno["id"]))
-
-    ficha = PursuitRepository().get(org_id, pursuit_id)
-    assert ficha is not None
-    assert int(ficha["comments_count"]) == 1
-
-
-# ── 2. Tareas ───────────────────────────────────────────────────────────────
-
-
-def test_la_tarea_borrada_sale_de_todas_sus_lecturas(tmp_db: tuple[ModuleType, Path]) -> None:
-    db_mod, _ = tmp_db
-    from db.repositories.pursuit_tasks import PursuitTasksRepository
-
-    user_id, org_id = _organizacion(db_mod, "tarea@example.test")
-    pursuit_id = _pursuit(db_mod, org_id, user_id)
+    _, org_id, pursuit_id = oportunidad
     repo = PursuitTasksRepository()
-
     tarea = repo.create(
-        pursuit_id=pursuit_id,
-        organization_id=org_id,
-        titulo="Pedir el aval",
-        vence="2026-10-01",
+        pursuit_id=pursuit_id, organization_id=org_id, titulo="Pedir el aval", vence="2026-10-01"
     )
     assert tarea is not None
     task_id = int(tarea["id"])
@@ -220,36 +131,22 @@ def test_la_tarea_borrada_sale_de_todas_sus_lecturas(tmp_db: tuple[ModuleType, P
     assert repo.agenda(org_id) == []
     assert repo.siguiente_accion(org_id, pursuit_id) is None
     # Y el despachador no puede avisar de una tarea que ya nadie ve.
-    assert [t["id"] for t in repo.vencen_en(fecha="2026-10-01")] == []
+    assert list(repo.vencen_en(fecha="2026-10-01")) == []
+
+    assert repo.update(org_id, task_id, titulo="Resucitada") is None
+    fila = _columnas("SELECT titulo FROM pursuit_tasks WHERE id = %s", task_id)
+    assert fila is not None and fila[0] == "Pedir el aval"
 
 
-def test_editar_no_resucita_una_tarea_borrada(tmp_db: tuple[ModuleType, Path]) -> None:
-    db_mod, _ = tmp_db
-    from db.repositories.pursuit_tasks import PursuitTasksRepository
-
-    user_id, org_id = _organizacion(db_mod, "editar@example.test")
-    pursuit_id = _pursuit(db_mod, org_id, user_id)
-    repo = PursuitTasksRepository()
-    tarea = repo.create(pursuit_id=pursuit_id, organization_id=org_id, titulo="Original")
-    assert tarea is not None
-    repo.delete(org_id, int(tarea["id"]))
-
-    assert repo.update(org_id, int(tarea["id"]), titulo="Resucitada") is None
-    with db_mod.connect_read() as c:
-        fila = c.execute(
-            "SELECT titulo FROM pursuit_tasks WHERE id = %s", (tarea["id"],)
-        ).fetchone()
-    assert fila is not None and fila[0] == "Original"
+_CLAVE = "org/1/pliego-aaa"
 
 
-# ── 3. Adjuntos ─────────────────────────────────────────────────────────────
-
-
-def _adjunto(repo: Any, pursuit_id: int, org_id: int, user_id: int, clave: str) -> dict[str, Any]:
-    fila = repo.create(
+def _adjuntar(oportunidad: tuple[int, int, int]) -> int:
+    user_id, org_id, pursuit_id = oportunidad
+    fila = PursuitAttachmentsRepository().create(
         pursuit_id=pursuit_id,
         organization_id=org_id,
-        blob_key=clave,
+        blob_key=_CLAVE,
         filename="pliego.pdf",
         content_type="application/pdf",
         size_bytes=1024,
@@ -257,152 +154,92 @@ def _adjunto(repo: Any, pursuit_id: int, org_id: int, user_id: int, clave: str) 
         uploaded_by_user_id=user_id,
     )
     assert fila is not None
-    return dict(fila)
+    return int(fila["id"])
 
 
-def test_el_adjunto_borrado_desaparece_de_la_lista(tmp_db: tuple[ModuleType, Path]) -> None:
-    db_mod, _ = tmp_db
-    from db.repositories.pursuit_attachments import PursuitAttachmentsRepository
+def test_el_adjunto_borrado_desaparece_y_volver_a_subirlo_lo_resucita(
+    oportunidad: tuple[int, int, int],
+) -> None:
+    """`blob_key` es UNIQUE y lleva la huella del contenido.
 
-    user_id, org_id = _organizacion(db_mod, "adjunto@example.test")
-    pursuit_id = _pursuit(db_mod, org_id, user_id)
-    repo = PursuitAttachmentsRepository()
-    adjunto = _adjunto(repo, pursuit_id, org_id, user_id, "org/1/pliego-aaa")
-
-    assert repo.delete(int(adjunto["id"]), organization_id=org_id) == "org/1/pliego-aaa"
-
-    assert repo.get(int(adjunto["id"]), organization_id=org_id) is None
-    assert repo.list_for_pursuit(pursuit_id, organization_id=org_id) == []
-    # La fila sigue, y con ella la clave del objeto: es lo que permitiría
-    # restaurarlo, y lo que el barrido de huérfanos necesitará para limpiarlo.
-    assert repo.keys_de_organizacion(org_id) == ["org/1/pliego-aaa"]
-
-
-def test_el_objeto_del_almacen_no_se_borra(tmp_db: tuple[ModuleType, Path]) -> None:
-    """La mitad menos evidente de v131 y la que la hace reversible de verdad.
-
-    Con el binario borrado, restaurar la fila daría una descarga rota — o sea,
-    no sería restaurar.
+    Sin resurrección, ese fichero exacto no se podría volver a subir **nunca** a esa
+    oportunidad, con un 409 que el usuario no puede explicarse porque no ve nada.
     """
-    db_mod, _ = tmp_db
-    from db.repositories.pursuit_attachments import PursuitAttachmentsRepository
-    from services import pursuit_attachments as svc
+    _, org_id, pursuit_id = oportunidad
+    repo = PursuitAttachmentsRepository()
+    adjunto_id = _adjuntar(oportunidad)
 
-    user_id, org_id = _organizacion(db_mod, "almacen@example.test")
-    pursuit_id = _pursuit(db_mod, org_id, user_id)
-    adjunto = _adjunto(
-        PursuitAttachmentsRepository(), pursuit_id, org_id, user_id, "org/1/pliego-bbb"
-    )
+    assert repo.delete(adjunto_id, organization_id=org_id) == _CLAVE
+
+    assert repo.get(adjunto_id, organization_id=org_id) is None
+    assert repo.list_for_pursuit(pursuit_id, organization_id=org_id) == []
+    # La fila sigue, y con ella la clave del objeto que haría falta para limpiarlo.
+    assert repo.keys_de_organizacion(org_id) == [_CLAVE]
+
+    assert _adjuntar(oportunidad) == adjunto_id  # la misma fila, viva otra vez
+    assert [a["id"] for a in repo.list_for_pursuit(pursuit_id, organization_id=org_id)] == [
+        adjunto_id
+    ]
+    # La resurrección no se traga el conflicto legítimo: vivo, es un 409.
+    with pytest.raises(PursuitAttachmentExists):
+        _adjuntar(oportunidad)
+
+
+def test_el_objeto_del_almacen_no_se_borra(oportunidad: tuple[int, int, int]) -> None:
+    """Con el binario borrado, restaurar la fila daría una descarga rota."""
+    user_id, org_id, _ = oportunidad
+    adjunto_id = _adjuntar(oportunidad)
 
     with patch.object(svc, "get_object_store") as almacen:
-        assert svc.borrar(user_id, int(adjunto["id"]), organization_id=org_id) is True
+        assert svc.borrar(user_id, adjunto_id, organization_id=org_id) is True
 
     almacen.assert_not_called()
 
 
-def test_volver_a_subir_el_mismo_fichero_lo_resucita(tmp_db: tuple[ModuleType, Path]) -> None:
-    """`blob_key` es UNIQUE y lleva la huella del contenido.
-
-    Sin resurrección, borrar un adjunto haría que ese fichero exacto no se
-    pudiera volver a subir **nunca** a esa oportunidad, con un 409 que el
-    usuario no puede explicarse porque no ve nada.
-    """
-    db_mod, _ = tmp_db
-    from db.repositories.pursuit_attachments import PursuitAttachmentsRepository
-
-    user_id, org_id = _organizacion(db_mod, "resucita@example.test")
-    pursuit_id = _pursuit(db_mod, org_id, user_id)
-    repo = PursuitAttachmentsRepository()
-    primero = _adjunto(repo, pursuit_id, org_id, user_id, "org/1/pliego-ccc")
-    repo.delete(int(primero["id"]), organization_id=org_id)
-
-    segundo = _adjunto(repo, pursuit_id, org_id, user_id, "org/1/pliego-ccc")
-    assert int(segundo["id"]) == int(primero["id"])  # la misma fila, viva otra vez
-    assert repo.list_for_pursuit(pursuit_id, organization_id=org_id) != []
-
-
-def test_subir_dos_veces_un_adjunto_vivo_sigue_siendo_409(tmp_db: tuple[ModuleType, Path]) -> None:
-    """La resurrección no puede tragarse el conflicto legítimo."""
-    db_mod, _ = tmp_db
-    from db.repositories.pursuit_attachments import (
-        PursuitAttachmentExists,
-        PursuitAttachmentsRepository,
-    )
-
-    user_id, org_id = _organizacion(db_mod, "duplicado@example.test")
-    pursuit_id = _pursuit(db_mod, org_id, user_id)
-    repo = PursuitAttachmentsRepository()
-    _adjunto(repo, pursuit_id, org_id, user_id, "org/1/pliego-ddd")
-
-    with pytest.raises(PursuitAttachmentExists):
-        _adjunto(repo, pursuit_id, org_id, user_id, "org/1/pliego-ddd")
-
-
-# ── 4. Estructural: ninguna lectura se olvida del filtro ────────────────────
-
-
-def _fuente_de_las_consultas(ruta: str, tabla: str) -> list[tuple[str, str]]:
+def _consultas(ruta: str, tabla: str) -> list[tuple[str, str]]:
     """`(método, código)` de cada `execute(...)` que toque la tabla.
 
-    Se hace sobre el AST y no con una expresión regular sobre el módulo porque
-    el SQL de este repositorio se arma concatenando cadenas: la mitad de las
-    consultas nombran la tabla en una constante de módulo (`_SELECT`) y la otra
-    mitad en el literal del `execute`. Mirar la llamada entera —constante
-    incluida, por su nombre— es lo único que ve las dos.
+    Sobre el AST y no con una expresión regular: la mitad de las consultas nombran la
+    tabla en una constante de módulo (`_SELECT`) y la otra mitad en el literal del
+    `execute`. Mirar la llamada entera es lo único que ve las dos.
     """
     fuente = (_REPO_ROOT / ruta).read_text(encoding="utf-8")
     arbol = ast.parse(fuente, filename=ruta)
 
-    # Constantes de módulo cuyo texto nombra la tabla: usarlas es tocarla.
-    constantes = {
-        destino.id
-        for nodo in arbol.body
-        if isinstance(nodo, ast.Assign)
-        for destino in nodo.targets
-        if isinstance(destino, ast.Name)
-        and tabla in (ast.get_source_segment(fuente, nodo.value) or "")
-    }
+    # Lo que delata a la tabla: su nombre y el de las constantes cuyo texto la nombra.
+    delatores = [tabla]
+    for nodo in arbol.body:
+        if isinstance(nodo, ast.Assign) and tabla in (
+            ast.get_source_segment(fuente, nodo.value) or ""
+        ):
+            delatores += [d.id for d in nodo.targets if isinstance(d, ast.Name)]
 
-    encontradas: list[tuple[str, str]] = []
-
-    class _Visitante(ast.NodeVisitor):
-        def __init__(self) -> None:
-            self.metodo = "<módulo>"
-
-        def visit_FunctionDef(self, nodo: ast.FunctionDef) -> None:
-            anterior, self.metodo = self.metodo, nodo.name
-            self.generic_visit(nodo)
-            self.metodo = anterior
-
-        def visit_Call(self, nodo: ast.Call) -> None:
-            func = nodo.func
-            if isinstance(func, ast.Attribute) and func.attr == "execute":
-                codigo = ast.get_source_segment(fuente, nodo) or ""
-                if tabla in codigo or any(c in codigo for c in constantes):
-                    encontradas.append((self.metodo, codigo))
-            self.generic_visit(nodo)
-
-    _Visitante().visit(arbol)
-    return encontradas
+    llamadas = [
+        (metodo.name, ast.get_source_segment(fuente, nodo) or "")
+        for metodo in ast.walk(arbol)
+        if isinstance(metodo, ast.FunctionDef)
+        for nodo in ast.walk(metodo)
+        if isinstance(nodo, ast.Call)
+        and isinstance(nodo.func, ast.Attribute)
+        and nodo.func.attr == "execute"
+    ]
+    return [(metodo, codigo) for metodo, codigo in llamadas if any(d in codigo for d in delatores)]
 
 
-@pytest.mark.parametrize(("ruta", "tabla"), _REPOS)
-def test_toda_consulta_a_la_tabla_menciona_deleted_at(ruta: str, tabla: str) -> None:
-    """El guardarraíl que atrapa la lectura que alguien añada mañana.
-
-    No comprueba que el filtro sea *correcto* —eso lo hacen los tests
-    funcionales de arriba—, sino que la consulta se haya planteado la pregunta.
-    Una lectura nueva sin `deleted_at` a la vista es, casi siempre, una lectura
-    que enseña lo borrado.
-    """
+@pytest.mark.parametrize("tabla", ["pursuit_comments", "pursuit_tasks", "pursuit_attachments"])
+def test_toda_consulta_a_la_tabla_menciona_deleted_at(tabla: str) -> None:
+    """No comprueba que el filtro sea *correcto*, sino que la consulta se lo haya planteado."""
+    ruta = f"db/repositories/{tabla}.py"
+    consultas = _consultas(ruta, tabla)
     culpables = [
         f"{metodo}: {codigo[:110]}"
-        for metodo, codigo in _fuente_de_las_consultas(ruta, tabla)
+        for metodo, codigo in consultas
         if "deleted_at" not in codigo
         and _ES_ALTA not in codigo
         and metodo not in _LECTURAS_QUE_VEN_LO_BORRADO
     ]
 
+    assert consultas
     assert not culpables, (
         f"Consulta(s) a `{tabla}` sin `deleted_at` en {ruta}. Desde v131 el "
         "borrado es lógico: una lectura sin el filtro le enseña al usuario lo "

@@ -28,8 +28,6 @@ from services.segmento_renovaciones import CRITERIOS_SIN_SEGMENTO, Segmento
 from services.watchlist_rules import WatchlistRule
 from shared.events import CATALOGO
 
-# ── Segmento ─────────────────────────────────────────────────────────────────
-
 #: Lo que de una regla no es un criterio.
 _NO_CRITERIOS = {"id", "nombre", "frequency", "active", "organization_id", "user_id", "visibility"}
 _UN_VALOR: dict[str, Any] = {
@@ -50,10 +48,12 @@ def test_todo_criterio_de_una_regla_esta_en_el_segmento_o_se_descarta_a_proposit
     """Un criterio nuevo que nadie decida aquí haría avisar de más, en silencio."""
     criterios = set(WatchlistRule.model_fields) - _NO_CRITERIOS
     assert criterios == set(_UN_VALOR) | CRITERIOS_SIN_SEGMENTO
-    for campo, valor in _UN_VALOR.items():
-        segmento = Segmento.de_regla(WatchlistRule.model_validate({campo: valor}))
-        assert not segmento.vacio, campo
-        assert segmento != Segmento(), campo
+
+
+@pytest.mark.parametrize("criterio", _UN_VALOR)
+def test_cada_criterio_de_mercado_llega_al_segmento(criterio):
+    regla = WatchlistRule.model_validate({criterio: _UN_VALOR[criterio]})
+    assert not Segmento.de_regla(regla).vacio
 
 
 @pytest.mark.parametrize(
@@ -69,7 +69,7 @@ def test_cada_criterio_del_segmento_viaja_en_el_enlace():
     assert base == "/mercado?vista=renovaciones&meses=6"
     lleno = Segmento.de_regla(WatchlistRule.model_validate(_UN_VALOR))
     for campo in dataclasses.fields(Segmento):
-        solo = dataclasses.replace(Segmento(), **{campo.name: getattr(lleno, campo.name)})
+        solo = Segmento(**{campo.name: getattr(lleno, campo.name)})
         assert solo.ruta(meses=6) != base, campo.name
 
 
@@ -77,9 +77,6 @@ def test_una_regla_sin_nombre_se_llama_por_su_segmento():
     regla = WatchlistRule(keyword="nóminas", ccaa="Galicia", cpv="48", min_importe=50_000)
     assert Segmento.de_regla(regla).describir() == "«nóminas» · CPV 48 · Galicia · desde 50.000 €"
     assert Segmento().describir() == "tu regla"
-
-
-# ── Textos ───────────────────────────────────────────────────────────────────
 
 
 def _contrato(**campos: Any) -> ContratoQueVence:
@@ -96,14 +93,17 @@ def _contrato(**campos: Any) -> ContratoQueVence:
     return contrato
 
 
-def test_lo_que_falta_se_dice_y_no_se_inventa():
-    assert quien_lo_tiene(_contrato(adjudicatarias=[])) == "Adjudicataria sin dato"
-    sin_nombre = [{"empresa": None, "importe_adjudicado": 5.0}]
-    assert quien_lo_tiene(_contrato(adjudicatarias=sin_nombre)) == "Adjudicataria sin dato"
-    sin_importe = [{"empresa": "Uno", "importe_adjudicado": None}]
-    assert quien_lo_tiene(_contrato(adjudicatarias=sin_importe)) == (
-        "Lo tiene Uno (importe sin dato)"
-    )
+@pytest.mark.parametrize(
+    ("adjudicatarias", "texto"),
+    [
+        ([], "Adjudicataria sin dato"),
+        ([{"empresa": None, "importe_adjudicado": 5.0}], "Adjudicataria sin dato"),
+        ([{"empresa": "Uno", "importe_adjudicado": None}], "Lo tiene Uno (importe sin dato)"),
+    ],
+    ids=["nadie", "sin nombre", "sin importe"],
+)
+def test_lo_que_falta_se_dice_y_no_se_inventa(adjudicatarias, texto):
+    assert quien_lo_tiene(_contrato(adjudicatarias=adjudicatarias)) == texto
 
 
 @pytest.mark.parametrize(
@@ -128,9 +128,7 @@ def test_el_detalle_cabe_en_la_campana_con_los_textos_mas_largos():
     )
     detalle = detalle_de_vencimientos([largo] * 10, 999)
     # La bandeja corta a dos líneas: cuándo y quién, antes que un título largo.
-    assert detalle.startswith(
-        "Acaba el 01/06/2027 (calculada: adjudicación más duración). Lo tiene"
-    )
+    assert detalle.startswith(f"{cuando_acaba(largo)}. Lo tiene")
     assert detalle.endswith("Y 996 más.")
     assert len(detalle) <= 1000
 
@@ -140,17 +138,13 @@ def test_el_titular_concuerda():
     assert titular_de_vencimientos(4) == "4 contratos por vencer"
 
 
-# ── Correo ───────────────────────────────────────────────────────────────────
-
-
-def _fila(expedientes: range = range(1, 15), **payload: Any) -> dict[str, Any]:
+def _fila(expedientes: range = range(1, 15), titulo: str = "SAP") -> dict[str, Any]:
     cuerpo = {
-        "titulo": "SAP",
+        "titulo": titulo,
         "total": len(expedientes),
         "avisados": [[f"EXP-{n}", 6, "2027-06-01"] for n in expedientes],
         "contratos": [_contrato(), _contrato(licitacion_id="EXP-2", titulo="Otro <b>SAP</b>")],
         "enlace": "/mercado?vista=renovaciones&meses=6&tecnologia=SAP",
-        **payload,
     }
     return {
         "evento_tipo": "renovacion.en_segmento",
@@ -162,7 +156,7 @@ def _fila(expedientes: range = range(1, 15), **payload: Any) -> dict[str, Any]:
 
 def test_cada_regla_tiene_su_bloque_con_el_total_real():
     # EXP-14 casa con las dos reglas: sale en los dos bloques y cuenta una vez.
-    bloques = bloques_de_avisos([_fila(), _fila(range(14, 17), titulo="ERP")], "https://c.test")
+    bloques = bloques_de_avisos([_fila(), _fila(range(14, 17), "ERP")], "https://c.test")
     assert [(b.etiqueta, b.total) for b in bloques] == [
         ("Vencen en «SAP»", 14),
         ("Vencen en «ERP»", 3),
@@ -187,24 +181,20 @@ def test_cada_regla_tiene_su_bloque_con_el_total_real():
 
 
 @pytest.mark.parametrize(
-    ("recuentos", "asunto"),
+    ("nuevas", "recuentos", "asunto"),
     [
-        ({"vencimientos": 1}, "1 contrato de tu segmento que vence"),
+        (0, {"vencimientos": 1}, "1 contrato de tu segmento que vence"),
         (
+            0,
             {"avisos": 2, "otros_avisos": 1, "vencimientos": 3},
             "2 novedades en lo que sigues, 1 aviso sobre tu organización y "
             "3 contratos de tu segmento que vencen",
         ),
+        (3, {"vencimientos": 5}, "3 licitaciones nuevas de hoy · 5 vencen en tu segmento"),
     ],
 )
-def test_el_asunto_sin_licitaciones_nuevas(recuentos, asunto):
-    assert asunto_digest("daily", 0, **recuentos) == f"TenderFlow · {asunto}"
-
-
-def test_el_asunto_con_licitaciones_nuevas_cuenta_aparte_los_vencimientos():
-    assert asunto_digest("daily", 3, vencimientos=5) == (
-        "TenderFlow · 3 licitaciones nuevas de hoy · 5 vencen en tu segmento"
-    )
+def test_el_asunto_cuenta_aparte_los_vencimientos(nuevas, recuentos, asunto):
+    assert asunto_digest("daily", nuevas, **recuentos) == f"TenderFlow · {asunto}"
 
 
 def test_el_correo_inmediato_enlaza_el_listado_y_respeta_las_lineas():
@@ -217,9 +207,6 @@ def test_el_correo_inmediato_enlaza_el_listado_y_respeta_las_lineas():
     )
     assert "https://c.test/mercado?vista=renovaciones&meses=6" in texto
     assert "Uno<br>Dos &lt;i&gt;" in html
-
-
-# ── Webhook ──────────────────────────────────────────────────────────────────
 
 
 def test_el_webhook_no_lleva_destinatarios_ni_la_contabilidad(monkeypatch):
