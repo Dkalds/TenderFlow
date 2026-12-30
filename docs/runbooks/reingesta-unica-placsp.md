@@ -85,7 +85,7 @@ dos opciones están en «Pasos», paso 3.
 
 - **Código desplegado en el runner que ejecute la reingesta**: comprobar que el
   commit contiene el cambio del parser que se quiere llevar al histórico.
-- **Esquema al día**: `GET /health/ready` → `schema: ok`.
+- **Esquema al día**: `GET /health/ready` → `schema_revision: ok`.
 
 ---
 

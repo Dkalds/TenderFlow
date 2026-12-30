@@ -23,8 +23,8 @@ mirar la tabla:
 - También se cargan `pandas-pro` y `scikit-learn` cuando la
   tarea encaja con ese skill; de estos solo ves el nombre en el listado.
 - `impeccable` no termina al cargarlo: todo cambio en `web/src/` incluye mirar
-  las pantallas renderizadas, en local o en la vista previa de Vercel del PR. Si
-  no se pudo ver, se dice antes del commit.
+  las pantallas renderizadas en local. Un PR no tiene vista previa de Vercel: solo
+  las ramas `preview/…`. Si no se pudo ver, se dice antes del commit.
 - En `web/`, `ponytail` decide qué se construye y el skill de diseño, el acabado.
   Accesibilidad y estados vacíos o de error no son recortables.
 - `.claude/settings.json` oculta en `skillOverrides` los skills genéricos que
