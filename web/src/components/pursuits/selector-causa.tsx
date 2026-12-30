@@ -8,7 +8,6 @@
  * reparto de retiradas y en los pesos que se proponen para el Radar.
  */
 import { AYUDA_CAMPO, ETIQUETA_CAMPO } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import type { UpdatePursuitInput } from "@/hooks/use-pursuits";
 import { MOTIVOS_RETIRADA } from "@/lib/motivos-perdida";
 import { cn } from "@/lib/utils";
@@ -68,34 +67,5 @@ export function SelectorCausa({
         {MOTIVOS_RETIRADA.find((opcion) => opcion.codigo === codigo)?.ayuda ?? "Elige una causa para poder retirar."}
       </p>
     </fieldset>
-  );
-}
-
-/** El selector con su nota: lo que piden las vías que no tienen ya un texto propio. */
-export function CamposRetirada({
-  codigo,
-  nota,
-  onCambiar,
-  disabled,
-  className,
-}: {
-  codigo: CausaRetirada | null;
-  nota: string;
-  onCambiar: (cambio: Partial<Retirada>) => void;
-  disabled?: boolean;
-  className?: string;
-}) {
-  return (
-    <div className={cn("space-y-2", className)}>
-      <SelectorCausa codigo={codigo} onElegir={(elegido) => onCambiar({ codigo: elegido })} disabled={disabled} />
-      <Input
-        aria-label="Nota de la retirada"
-        placeholder="Algo que añadir (opcional)"
-        value={nota}
-        maxLength={2000}
-        disabled={disabled}
-        onChange={(event) => onCambiar({ nota: event.target.value })}
-      />
-    </div>
   );
 }

@@ -46,7 +46,8 @@ import {
 import { cn, diaISO, EMPTY, formatCurrency } from "@/lib/utils";
 import { formatDate } from "@/components/pursuits/pursuit-presenters";
 import { motivoSugeridoDe, PuntuacionesActa, type FilaActaRef } from "@/components/pursuits/puntuaciones-acta";
-import { CamposRetirada, cambioDeRetirada, type CausaRetirada } from "@/components/pursuits/selector-causa";
+import { CamposRetirada } from "@/components/pursuits/campos-retirada";
+import { cambioDeRetirada, type CausaRetirada } from "@/components/pursuits/selector-causa";
 
 type Resultado = "won" | "lost";
 

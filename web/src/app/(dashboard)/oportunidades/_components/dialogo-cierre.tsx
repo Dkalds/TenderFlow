@@ -16,7 +16,8 @@ import {
 } from "@/lib/fechas-cierre";
 import { importeDeTexto } from "@/lib/forms/valores";
 import { cn, diaISO } from "@/lib/utils";
-import { CamposRetirada, cambioDeRetirada, type CausaRetirada } from "@/components/pursuits/selector-causa";
+import { CamposRetirada } from "@/components/pursuits/campos-retirada";
+import { cambioDeRetirada, type CausaRetirada } from "@/components/pursuits/selector-causa";
 import { MOTIVOS_PERDIDA, type MotivoPerdida } from "@/lib/motivos-perdida";
 import { usePursuit, type Pursuit, type PursuitStatus, type UpdatePursuitInput } from "@/hooks/use-pursuits";
 import type { Resultado } from "../_lib/flujo";
