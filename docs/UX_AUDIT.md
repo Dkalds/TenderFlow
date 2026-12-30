@@ -39,7 +39,7 @@ documento está en [DESIGN.md](../DESIGN.md) (lenguaje visual),
   las pantallas miden `h-full`. Lo mide `web/e2e/responsive.spec.ts`.
 - **Accesibilidad**: los recuentos que cambian al filtrar se anuncian
   (`components/live-region.tsx`), los gráficos cartesianos llevan
-  `accessibilityLayer` y no hay `title=` nativos (`scripts/check_title_attrs.py`).
+  `accessibilityLayer` y no hay `title=` nativos (`restriccionTitleNativo` en `web/oxlint.config.ts`).
 - **Un solo dato de frescura**: `useDataFreshness`.
 
 ## Superficie pública

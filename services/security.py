@@ -3,9 +3,6 @@
 from __future__ import annotations
 
 from db.repositories.csp_violations import CspViolationRepository
-from observability.logging import get_logger
-
-log = get_logger(__name__)
 
 _repo = CspViolationRepository()
 

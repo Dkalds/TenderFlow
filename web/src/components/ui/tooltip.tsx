@@ -40,10 +40,6 @@ function TooltipProvider({
   children?: React.ReactNode;
 }) {
   const [grupo] = React.useState(() => new Grupo(delayDuration, skipDelayDuration));
-  React.useLayoutEffect(
-    () => grupo.configura(delayDuration, skipDelayDuration),
-    [grupo, delayDuration, skipDelayDuration],
-  );
   React.useEffect(() => () => grupo.desmonta(), [grupo]);
   return <GrupoContexto.Provider value={grupo}>{children}</GrupoContexto.Provider>;
 }
@@ -58,17 +54,15 @@ function useTooltip(): Estado {
 
 function Tooltip({
   open,
-  defaultOpen = false,
   onOpenChange,
   children,
 }: {
   open?: boolean;
-  defaultOpen?: boolean;
   onOpenChange?: (abierto: boolean) => void;
   children?: React.ReactNode;
 }) {
   const grupo = useGrupo();
-  const [interno, setInterno] = React.useState(defaultOpen);
+  const [interno, setInterno] = React.useState(false);
   const abierto = open ?? interno;
   const [conAnimacion, setConAnimacion] = React.useState(false);
   const id = React.useId();
@@ -217,12 +211,10 @@ function TooltipTrigger({
 function TooltipContent({
   className,
   side = "top",
-  sideOffset = 4,
   children,
 }: {
   className?: string;
   side?: Lado;
-  sideOffset?: number;
   children?: React.ReactNode;
 }) {
   const t = useTooltip();
@@ -255,13 +247,12 @@ function TooltipContent({
       { ancho: elemento.offsetWidth, alto: elemento.offsetHeight },
       { ancho: document.documentElement.clientWidth, alto: document.documentElement.clientHeight },
       side,
-      sideOffset,
     );
     elemento.style.left = `${x}px`;
     elemento.style.top = `${y}px`;
     elemento.style.setProperty("--tooltip-origen", origen);
     elemento.dataset.side = lado;
-  }, [montado, abierto, side, sideOffset, nodos]);
+  }, [montado, abierto, side, nodos]);
 
   useDescartar(abierto, cerrar, nodos);
   if (!montado) return null;

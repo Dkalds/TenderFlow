@@ -24,7 +24,6 @@ import { splitForecastSeries, type ForecastRow } from "./forecast-series";
 
 // Las formas salen del esquema generado (`useFilteredQuery` las deriva de la ruta).
 export type CpvSeries = Schemas["CpvSeries"];
-export type TopCpv = Schemas["CpvImporteRank"];
 
 /**
  * Fila del gráfico multilínea: la clave `period` más una clave por CPV

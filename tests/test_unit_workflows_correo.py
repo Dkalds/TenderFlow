@@ -1,39 +1,28 @@
 """El cierre de la pasada manda correos a personas desde GitHub Actions.
 
 Sus enlaces de baja necesitan la misma clave con la que la API los verifica y el
-origen del sitio. Los workflows no pasaban ninguno de los dos y los correos
-salían sin enlace de baja y con el resto de enlaces a ``localhost``.
+origen del sitio: sin ellos salen sin baja y el resto apunta a ``localhost``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-import yaml
 
 from services import app_urls, email_digest
 from shared import signing
+from tests.workflows_comun import pasos, todos
 
-_WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
-
-
-def _envs_de_los_cierres() -> dict[str, dict[str, Any]]:
-    """``env`` de cada step que corre el cierre: todo ``run_update`` menos la ingesta."""
-    envs: dict[str, dict[str, Any]] = {}
-    for fichero in sorted(_WORKFLOWS.glob("*.yml")):
-        for job in yaml.safe_load(fichero.read_text(encoding="utf-8"))["jobs"].values():
-            for step in job.get("steps", []):
-                orden = str(step.get("run", ""))
-                if "-m scheduler.run_update" in orden and "--fase ingesta" not in orden:
-                    envs[f"{fichero.name}: {step['name']}"] = step.get("env", {})
-    return envs
-
-
-_CIERRES = _envs_de_los_cierres()
+#: ``env`` de cada paso que corre el cierre: todo ``run_update`` menos la ingesta.
+_CIERRES: dict[str, dict[str, Any]] = {
+    f"{fichero}: {paso['name']}": paso.get("env", {})
+    for fichero, doc in todos().items()
+    for paso in pasos(doc)
+    if "-m scheduler.run_update" in paso.get("run", "") and "--fase ingesta" not in paso["run"]
+}
 
 
 @pytest.fixture()

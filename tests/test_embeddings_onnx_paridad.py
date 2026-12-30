@@ -1,21 +1,12 @@
-"""Paridad del codificador ONNX con sentence-transformers (backlog P2, 3.1).
+"""Paridad del codificador ONNX con sentence-transformers.
 
-Los vectores de ``documento_chunks`` los calculó sentence-transformers; la API
-codifica la consulta con ONNX (``services/embeddings_onnx.py``). Si los dos no
-dan el mismo vector, la búsqueda por significado compara cosas distintas y
-devuelve vecinos con aspecto de resultado. El listón —coseno ≥ 0,999 frase a
-frase— es el de dos implementaciones del mismo grafo en float32, no el de dos
-modelos «parecidos».
-
-Solo corre donde están las dos cosas:
-
-- el modelo ONNX, en ``EMBEDDINGS_ONNX_DIR`` (la imagen de la API lo trae en
-  ``/opt/modelos/…``; en local, ``python scripts/descargar_modelo_embeddings.py``);
-- sentence-transformers (extra ``[ml]``) con el modelo ya en la caché local de
-  Hugging Face: el test no descarga nada (es ``unit`` y el guard de red de
-  ``tests/conftest.py`` lo haría fallar).
-
-Cuando se salta lo dice con el motivo; un salto aquí no es un verde.
+Los vectores guardados los calculó sentence-transformers y la API codifica la
+consulta con ONNX: si no dan el mismo vector, la búsqueda por significado devuelve
+vecinos falsos. El listón (coseno ≥ 0,999) es el de dos implementaciones del mismo
+grafo en float32. Necesita el modelo ONNX en ``EMBEDDINGS_ONNX_DIR``
+(``python scripts/descargar_modelo_embeddings.py``) y sentence-transformers (extra
+``[ml]``) con el modelo ya en la caché local de Hugging Face, porque no descarga
+nada; si falta algo se salta y dice qué: un salto aquí no es un verde.
 """
 
 from __future__ import annotations
@@ -29,9 +20,7 @@ import pytest
 from config import settings
 from services.embeddings_onnx import CodificadorOnnx, modelo_onnx_presente
 
-#: Frases fijas: objetos de contrato reales en forma y vocabulario, de largo
-#: variado (una pasa del ``max_seq_length`` de 128 tokens para ejercer el
-#: truncado), con tildes, eñes, siglas y cifras.
+#: Con tildes, eñes, siglas y cifras; la última pasa de los 128 tokens y se trunca.
 FRASES = [
     "Servicio de mantenimiento evolutivo de la plataforma SAP S/4HANA del Ayuntamiento",
     "Suministro de licencias de Microsoft 365 para el personal docente",

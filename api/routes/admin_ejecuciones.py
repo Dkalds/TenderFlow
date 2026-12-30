@@ -221,6 +221,3 @@ async def resumen_ejecuciones(
         horizonte_dias=HORIZONTE_DIAS,
         ahora=ahora,
     )
-
-
-__all__ = ["EjecucionesResumen", "PasoEjecucion", "TrabajoResumen", "componer_resumen", "router"]

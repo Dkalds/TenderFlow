@@ -2,63 +2,19 @@
 
 /**
  * Las dos tablas de Geografía: el listado de CCAA —que además filtra— y el de
- * provincias. Ambas ordenan por la misma cabecera pulsable, así que el botón
- * de orden vive una sola vez aquí.
+ * provincias.
  */
 
 import Link from "next/link";
 
 import { Panel, PanelEmpty, PanelTitle } from "@/components/console/panel";
-import { IndicadorOrden } from "@/components/ui/indicador-orden";
+import { CabeceraOrdenable } from "@/components/ui/cabecera-ordenable";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CABECERA_COLUMNA, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { useScopedHref } from "@/lib/filters";
 import { cn, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
 import type { GeoItem, ProvSortKey, ProvinciaItem, SortDir, SortKey } from "../_hooks/use-geografia-view";
-
-/**
- * Cabecera ordenable: rotula la columna y anuncia por cuál se ordena. El
- * `aria-sort` va en el `<th>` y la versal en el botón (el navegador no se la
- * hereda a un `<button>`).
- */
-function SortableHead<K extends string>({
-  columnKey,
-  label,
-  numeric,
-  activeKey,
-  dir,
-  onSort,
-}: {
-  columnKey: K;
-  label: string;
-  /** Las columnas de cifras se alinean a la derecha; la de texto, no. */
-  numeric: boolean;
-  activeKey: K;
-  dir: SortDir;
-  onSort: (key: K) => void;
-}) {
-  const activa = activeKey === columnKey;
-  return (
-    <TableHead
-      aria-sort={activa ? (dir === "asc" ? "ascending" : "descending") : "none"}
-      className={cn(numeric && "text-right")}
-    >
-      <button
-        type="button"
-        onClick={() => onSort(columnKey)}
-        className={cn(
-          CABECERA_COLUMNA,
-          "group hover:text-foreground inline-flex items-center gap-1 transition-colors",
-          activa && "text-foreground",
-        )}
-      >
-        {label}
-        <IndicadorOrden direccion={activa ? dir : null} />
-      </button>
-    </TableHead>
-  );
-}
 
 function TablaSkeleton() {
   return (
@@ -105,7 +61,7 @@ export function GeografiaTablaCcaa({
           <TableHeader>
             <TableRow>
               {COLUMNAS_CCAA.map(([key, label]) => (
-                <SortableHead
+                <CabeceraOrdenable
                   key={key}
                   columnKey={key}
                   label={label}
@@ -197,7 +153,7 @@ export function GeografiaTablaProvincias({
           <TableHeader>
             <TableRow>
               {COLUMNAS_PROVINCIA.map(([key, label]) => (
-                <SortableHead
+                <CabeceraOrdenable
                   key={key}
                   columnKey={key}
                   label={label}

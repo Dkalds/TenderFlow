@@ -108,13 +108,3 @@ def tenant_scope(organization_id: int | None) -> Iterator[None]:
         yield
     finally:
         reset_organization(token)
-
-
-__all__ = [
-    "current_organization",
-    "limitar_a_organizacion",
-    "organizacion_de_la_credencial",
-    "reset_organization",
-    "set_organization",
-    "tenant_scope",
-]

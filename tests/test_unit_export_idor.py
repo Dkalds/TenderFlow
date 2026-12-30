@@ -1,25 +1,15 @@
 """Aislamiento entre usuarios en la superficie de exports (issue #50).
 
-**Reescrito el 2026-09-03.** La versión anterior sembraba trabajos en
-``api.routes.exports._store`` —un ``dict`` de proceso— y comprobaba que un
-usuario no pudiera leer el de otro. Ese store y los tres endpoints asíncronos
-que lo usaban se retiraron: la premisa que los
-hacía aceptables («una instancia única que no se reinicia») no se sostiene en
-el despliegue real, así que ``POST`` en un worker y ``GET`` en otro daba un 404
-inexplicable.
-
-La vulnerabilidad de #50 no se ha vuelto a arreglar: **desapareció con la
-superficie**. Sin estado compartido entre peticiones no hay identificador ajeno
-que adivinar. Pero el invariante que #50 defendía —nadie se descarga la
-exportación de otro— sigue vivo, así que estos tests lo fijan sobre el diseño
-de hoy en vez de desaparecer con el store.
-
-Auto-marking: nombre ``test_unit_*`` → marker ``unit`` (conftest.py).
+El fallo original era un almacén de trabajos en memoria con ids adivinables. Se
+retiró con los endpoints asíncronos; el invariante —nadie se descarga la
+exportación de otro— se fija aquí sobre el diseño síncrono.
 """
 
 from __future__ import annotations
 
 import inspect
+
+import pytest
 
 import api.routes._exports_calendario as calendario_mod
 import api.routes._exports_comun as comun_mod
@@ -29,41 +19,20 @@ import api.routes.exports as exports_mod
 #: ``exports.py`` y los submódulos entre los que se reparten sus rutas.
 _MODULOS = (exports_mod, calendario_mod, comun_mod, tablero_mod)
 
-# Nombres de los endpoints asíncronos retirados. Si reaparecen sin backend
-# compartido, vuelve la superficie del issue #50.
-_ENDPOINTS_RETIRADOS = ("create_export", "get_export", "delete_export", "download_export_job")
 
-# Parámetros que convertirían la descarga en «dame el resultado con este id»,
-# que es exactamente la forma que tenía el bug.
-_PARAMS_PROHIBIDOS = frozenset({"job_id", "export_id", "owner", "user_id"})
+def test_no_hay_almacen_de_trabajos_compartido() -> None:
+    """Un contenedor mutable de módulo que sobrevive a la petición es la forma de #50.
 
-
-def _estado_mutable_de_modulo() -> dict[str, object]:
-    """Estructuras mutables de nivel de módulo que sobreviven entre peticiones.
-
-    Las constantes en MAYÚSCULAS se excluyen: son configuración declarada, no
-    estado acumulado. Lo que se persigue aquí es lo segundo.
+    Las constantes en MAYÚSCULAS se excluyen: son configuración, no estado.
     """
-    return {
-        f"{modulo.__name__}.{nombre}": valor
+    estado = [
+        f"{modulo.__name__}.{nombre}"
         for modulo in _MODULOS
         for nombre, valor in vars(modulo).items()
         if isinstance(valor, (dict, list, set))
         and not nombre.startswith("__")
         and not nombre.isupper()
-    }
-
-
-def test_no_hay_almacen_de_trabajos_compartido() -> None:
-    """El módulo no vuelve a acumular estado entre peticiones.
-
-    Es la forma estructural de #50: el fallo no era la comprobación de dueño
-    que faltaba, era que existiera un identificador global adivinable
-    apuntando al resultado de otro usuario. Un contenedor mutable de nivel de
-    módulo que sobrevive a la petición es la firma de ese patrón, y en un
-    despliegue multi-instancia además no se comparte.
-    """
-    estado = _estado_mutable_de_modulo()
+    ]
     assert not estado, (
         f"los exports acumulan estado entre peticiones: {sorted(estado)}. "
         "Si hace falta estado compartido va a Redis con clave por usuario, no a un contenedor "
@@ -71,44 +40,22 @@ def test_no_hay_almacen_de_trabajos_compartido() -> None:
     )
 
 
-def test_los_endpoints_asincronos_siguen_retirados() -> None:
-    """La máquina 202+poll no vuelve por la puerta de atrás.
-
-    Se retiró por un motivo que no ha cambiado: el store vivía en un proceso y
-    el despliegue tiene varios. Si vuelve, que vuelva con backend compartido y
-    con este fichero reescrito a conciencia, no por descuido.
-    """
-    presentes = [
-        nombre
-        for nombre in _ENDPOINTS_RETIRADOS
-        if any(hasattr(modulo, nombre) for modulo in _MODULOS)
-    ]
-    assert not presentes, (
-        f"han reaparecido endpoints asíncronos de export ({presentes}) sin backend compartido."
-    )
+@pytest.mark.parametrize(
+    "nombre", ["create_export", "get_export", "delete_export", "download_export_job"]
+)
+def test_los_endpoints_asincronos_siguen_retirados(nombre: str) -> None:
+    """Si la máquina 202+poll vuelve, que sea con backend compartido entre instancias."""
+    assert not any(hasattr(modulo, nombre) for modulo in _MODULOS)
 
 
 def test_la_descarga_sincrona_no_acepta_identificador_ajeno() -> None:
-    """``download_export`` se parametriza por filtros, nunca por id de trabajo.
-
-    Mientras la exportación se genere desde los filtros de la propia petición
-    no hay nada de otro usuario que pedir.
-    """
-    firma = inspect.signature(exports_mod.download_export)
-    presentes = _PARAMS_PROHIBIDOS & set(firma.parameters)
-    assert not presentes, (
-        f"download_export acepta {sorted(presentes)}: la descarga vuelve a poder referirse al "
-        "trabajo de otro usuario."
-    )
+    """Se parametriza por filtros: nada de «dame el resultado con este id»."""
+    parametros = inspect.signature(exports_mod.download_export).parameters
+    assert not {"job_id", "export_id", "owner", "user_id"} & set(parametros)
 
 
 def test_la_firma_del_calendario_es_por_usuario_y_no_transferible() -> None:
-    """El enlace firmado de un usuario no vale para el calendario de otro.
-
-    Es el equivalente vigente de #50: la URL de capacidad del calendario es la
-    única entrada a este módulo sin sesión, así que su firma tiene que estar
-    ligada al usuario y no ser transferible.
-    """
+    """La URL firmada del calendario es la única entrada a este módulo sin sesión."""
     token_a = calendario_mod._firma_calendario(1)
     token_b = calendario_mod._firma_calendario(2)
 

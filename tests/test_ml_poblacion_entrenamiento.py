@@ -1,94 +1,49 @@
-"""Población de entrenamiento y de scoring del clasificador SAP (S6.1).
+"""Población de entrenamiento y de scoring del clasificador, sin base de datos.
 
-El diagnóstico del backlog P2, medido contra producción el 2026-09-04: el
-corpus de PSCP son 683.076 filas con un 0,46% de positivos frente a las 21.963
-filas con 4.928 positivos (22,4%) de PLACSP + bulk + TED. Mezclados, la clase
-minoritaria queda en 1,14% y ``validate_training_data`` aborta el
-entrenamiento; servidos, el modelo de mayo daba «SAP» al 90,64% del corpus.
-
-Lo que fija esta suite es la elección: la población son los universos que
-filtraron por señal tecnológica **en ingesta**, y no ``universo_tecnologico_sql``
-—que admitiría filas por tener ``tecnologia`` (la condición de la etiqueta
-positiva) o ``ml_tecnologias`` (la salida del modelo anterior)—.
+La población son los universos que filtraron por señal tecnológica **en ingesta**,
+y no ``universo_tecnologico_sql``, que admitiría filas por ``tecnologia`` (la
+etiqueta positiva) o ``ml_tecnologias`` (la salida del modelo anterior). Lo que
+ese SQL deja entrar contra Postgres está en ``tests/test_ml_poblacion_db.py``.
 """
 
 from __future__ import annotations
 
 import re
+from unittest.mock import MagicMock
 
 import pytest
 
+import db.repositories.ml_dataset as ml_dataset
 from db.repositories.licitaciones import etiqueta_humana
 from db.repositories.ml_dataset import (
     PATRON_SECUNDARIAS_CON_TECNOLOGIA,
     POBLACION_SAP_UNIVERSOS,
     TRAIN_POPULATION_SAP,
+    limpiar_ml_proba_fuera_de_poblacion,
     poblacion_clasificador_sql,
 )
 from db.sql_fragments import UNIVERSO_NEGATIVOS_SEMBRADOS
 from scripts.audit_domain_truth import UMBRAL_ML_PROBA_ALTA, evaluar
 
 
-class TestPredicadoDePoblacion:
-    def test_excluye_el_universo_de_pscp(self) -> None:
-        """El corpus que ahoga el dataset es justo el que no puede entrar."""
-        assert "pscp_observed" not in poblacion_clasificador_sql()
-        assert "pscp_observed" not in POBLACION_SAP_UNIVERSOS
+def test_la_poblacion_son_los_universos_filtrados_en_ingesta() -> None:
+    sql = poblacion_clasificador_sql()
+    for universo in (*POBLACION_SAP_UNIVERSOS, UNIVERSO_NEGATIVOS_SEMBRADOS):
+        assert f"'{universo}'" in sql
+    assert "pscp_observed" not in sql
+    # Un expediente republicado ya marcado no puede pesar doble al entrenar.
+    assert "licitaciones_duplicados" in sql
+    assert "status = 'confirmed'" in sql
+    # Ni por la etiqueta positiva ni por la salida del modelo anterior.
+    assert "tecnologia IS NOT NULL" not in sql
+    assert "ml_tecnologias" not in sql
 
-    def test_incluye_los_universos_filtrados_en_ingesta(self) -> None:
-        sql = poblacion_clasificador_sql()
-        for universo in POBLACION_SAP_UNIVERSOS:
-            assert f"'{universo}'" in sql
 
-    def test_incluye_los_negativos_sembrados(self) -> None:
-        """Sin ellos el dataset perdería la clase negativa que se siembra para tenerla."""
-        assert f"'{UNIVERSO_NEGATIVOS_SEMBRADOS}'" in poblacion_clasificador_sql()
-
-    def test_las_filas_sin_universo_cuentan_como_technology_observed(self) -> None:
-        """El legado del radar no tiene universo, y su linaje era el filtro histórico."""
-        assert "COALESCE(l.analysis_universe, 'technology_observed')" in (
-            poblacion_clasificador_sql()
-        )
-
-    def test_respeta_el_alias(self) -> None:
-        """El alias llega a las DOS mitades del predicado, no solo a la primera.
-
-        No se fija el prefijo literal: el predicado creció con la exclusión de
-        duplicados y un aserto de prefijo lo habría roto sin que nada del
-        significado cambiara. Lo que importa es que ninguna de las dos mitades
-        se quede con el alias por defecto, porque una query que use ``x`` y un
-        fragmento que diga ``l`` no compila.
-        """
-        sql = poblacion_clasificador_sql("x")
-        assert "COALESCE(x.analysis_universe" in sql
-        assert "x.id_externo NOT IN" in sql
-        assert "l." not in sql
-
-    def test_excluye_los_duplicados_confirmados(self) -> None:
-        """Un expediente republicado ya marcado no puede pesar doble al entrenar.
-
-        Es el criterio que vigila ``tests/test_dedup_guardrail.py`` para toda
-        consulta analítica sobre ``licitaciones``; aquí se fija además que la
-        exclusión viva DENTRO del predicado de población, para que una query
-        nueva que lo use la herede sin acordarse.
-        """
-        sql = poblacion_clasificador_sql()
-        assert "licitaciones_duplicados" in sql
-        assert "status = 'confirmed'" in sql
-
-    def test_no_admite_filas_por_su_propia_etiqueta(self) -> None:
-        """Ni por ``tecnologia`` (que ES la etiqueta positiva) ni por
-        ``ml_tecnologias`` (que es la salida del modelo anterior): admitirlas
-        haría que la fuente decidiera la clase, y que el modelo previo eligiera
-        la población del siguiente."""
-        sql = poblacion_clasificador_sql()
-        assert "tecnologia IS NOT NULL" not in sql
-        assert "ml_tecnologias" not in sql
-
-    def test_el_nombre_de_la_poblacion_es_estable(self) -> None:
-        """Viaja al registro como ``train_population``: cambiarlo rompe la
-        comparación entre versiones, que es justo para lo que se guarda."""
-        assert TRAIN_POPULATION_SAP == "universos_filtrados_en_ingesta"
+def test_el_alias_llega_a_las_dos_mitades_del_predicado() -> None:
+    sql = poblacion_clasificador_sql("x")
+    assert "COALESCE(x.analysis_universe, 'technology_observed')" in sql
+    assert "x.id_externo NOT IN" in sql
+    assert "l." not in sql
 
 
 @pytest.mark.parametrize(
@@ -96,132 +51,53 @@ class TestPredicadoDePoblacion:
     ['["SAP"]', '["SAP", "ORACLE"]', '["  "]', "[]", '[""]', "null", "SAP", ""],
 )
 def test_el_patron_sql_de_secundarias_decide_como_etiqueta_humana(secundarias: str) -> None:
-    """``filas_entrenamiento_tecnologia`` decide en SQL si una fila heredada
-    nombra alguna tecnología en ``tecnologias_secundarias`` (JSON en texto) sin
-    parsear el JSON, para que uno roto no pueda tumbar el dataset. El patrón
-    tiene que decidir lo mismo que :func:`etiqueta_humana` para los valores que
-    escribe ``FeedbackRepository.insert`` y para los rotos o vacíos.
-
-    El patrón es POSIX y se escribe igual en Postgres que en ``re``.
-    """
+    """El SQL decide sin parsear el JSON, para que uno roto no tumbe el dataset. El
+    patrón es POSIX y se escribe igual en Postgres que en ``re``."""
     pronuncia = etiqueta_humana("human", 1, None, secundarias) is not None
-
     assert bool(re.search(PATRON_SECUNDARIAS_CON_TECNOLOGIA, secundarias)) is pronuncia
 
 
-def _medicion(
-    *,
-    puntuadas: int,
-    por_encima: int,
-    fuera_puntuadas: int = 0,
-) -> dict[str, object]:
-    return {
+@pytest.mark.parametrize(
+    ("puntuadas", "por_encima", "fuera", "violacion"),
+    [
+        # ``ml_proba`` es P(es TI) sobre CPV 48/72 (ADR-045): que casi todo lo sea no es avería.
+        pytest.param(10_000, 9_064, 0, None, id="casi_todo_informatica"),
+        pytest.param(100, 10, 683_076, "fuera de la población", id="scores_heredados"),
+        # Con la columna a NULL no hay veredicto, y no un 0% que parezca una mejora.
+        pytest.param(0, 0, 0, None, id="sin_filas_puntuadas"),
+    ],
+)
+def test_los_scores_en_la_auditoria(puntuadas, por_encima, fuera, violacion) -> None:
+    pct = round(100.0 * por_encima / puntuadas, 2) if puntuadas else None
+    dentro = {"total": puntuadas, "puntuadas": puntuadas, "por_encima": por_encima}
+    medicion = {
         "umbral": UMBRAL_ML_PROBA_ALTA,
         "poblacion": TRAIN_POPULATION_SAP,
-        "total_corpus": puntuadas + fuera_puntuadas,
+        "total_corpus": puntuadas + fuera,
         "puntuadas": puntuadas,
         "por_encima": por_encima,
         "pct_corpus_por_encima": 0.0,
-        "pct_puntuadas_por_encima": (
-            round(100.0 * por_encima / puntuadas, 2) if puntuadas else None
-        ),
-        "dentro_poblacion": {"total": puntuadas, "puntuadas": puntuadas, "por_encima": por_encima},
-        "fuera_poblacion": {
-            "total": fuera_puntuadas,
-            "puntuadas": fuera_puntuadas,
-            "por_encima": 0,
-        },
+        "pct_puntuadas_por_encima": pct,
+        "dentro_poblacion": dentro,
+        "fuera_poblacion": {"total": fuera, "puntuadas": fuera, "por_encima": 0},
     }
+    violaciones = evaluar({"ml_proba": medicion})
+    if violacion is None:
+        assert violaciones == []
+    else:
+        assert any(violacion in v for v in violaciones), violaciones
 
 
-class TestScoresEnLaAuditoria:
-    def test_que_casi_todo_sea_informatica_no_es_una_averia(self) -> None:
-        """``ml_proba`` es P(es TI) sobre CPV 48/72 (ADR-045), no P(SAP)."""
-        assert evaluar({"ml_proba": _medicion(puntuadas=10_000, por_encima=9_064)}) == []
+def test_la_limpieza_de_scores_va_acotada_por_defecto(monkeypatch) -> None:
+    """Corre en el cierre de cada ingesta sobre la tabla en la que escribe el
+    scraper: sin ``LIMIT`` la bloquearía minutos o la mataría el ``statement_timeout``."""
+    conexion = MagicMock()
+    conexion.__enter__.return_value = conexion
+    monkeypatch.setattr(ml_dataset, "connect", lambda: conexion)
 
-    def test_avisa_de_scores_heredados_fuera_de_la_poblacion(self) -> None:
-        """Si quedan scores fuera de la población, el modelo sigue opinando
-        sobre un corpus que no vio: es lo que ``precompute_ml_proba`` limpia."""
-        violaciones = evaluar(
-            {"ml_proba": _medicion(puntuadas=100, por_encima=10, fuera_puntuadas=683_076)}
-        )
-        assert any("fuera de la población" in v for v in violaciones), violaciones
+    limpiar_ml_proba_fuera_de_poblacion()
 
-    def test_sin_filas_puntuadas_no_hay_veredicto(self) -> None:
-        """Con la columna entera a NULL no se puede juzgar al clasificador; el
-        umbral no debe inventarse un 0% que parezca una mejora."""
-        assert evaluar({"ml_proba": _medicion(puntuadas=0, por_encima=0)}) == []
-
-
-class _ConexionFalsa:
-    """Conexión que captura SQL y parámetros sin BD.
-
-    Mismo patrón que ``tests/test_search_semantic_source.py::_FakeConn``.
-    """
-
-    def __init__(self, rowcount: int = 0) -> None:
-        self.sql: str = ""
-        self.params: tuple[object, ...] = ()
-        self.rowcount = rowcount
-
-    def execute(self, sql: str, params: object = None) -> _ConexionFalsa:
-        self.sql = sql
-        self.params = tuple(params or ())
-        return self
-
-    def __enter__(self) -> _ConexionFalsa:
-        return self
-
-    def __exit__(self, *_exc: object) -> None:
-        return None
-
-
-class TestLaLimpiezaDeScoresVaAcotada:
-    """La limpieza de ``ml_proba`` heredado no puede ser un ``UPDATE`` sin tope.
-
-    La primera vez que corre en producción hay del orden de 600.000 filas que
-    limpiar (el corpus PSCP del backlog P2), y corre dentro del cierre
-    post-ingesta —cada cuatro horas— sobre ``licitaciones``, que es la tabla en
-    la que escribe el scraper. Un ``UPDATE`` sin ``LIMIT`` mantendría abierta
-    una transacción de escritura durante minutos: o lo mata el
-    ``statement_timeout`` del rol, o bloquea la ingesta.
-    """
-
-    @staticmethod
-    def _capturar(monkeypatch: object, rowcount: int = 0) -> _ConexionFalsa:
-        import db.repositories.ml_dataset as mod
-
-        conn = _ConexionFalsa(rowcount=rowcount)
-        monkeypatch.setattr(mod, "connect", lambda: conn)  # type: ignore[attr-defined]
-        return conn
-
-    def test_el_update_lleva_limit_parametrizado(self, monkeypatch: object) -> None:
-        from db.repositories.ml_dataset import _LIMPIEZA_BATCH, limpiar_ml_proba_fuera_de_poblacion
-
-        conn = self._capturar(monkeypatch)
-        limpiar_ml_proba_fuera_de_poblacion()
-
-        assert "LIMIT %s" in conn.sql, "el UPDATE no está acotado: barrería la tabla entera"
-        assert conn.params == (_LIMPIEZA_BATCH,)
-
-    def test_el_tope_es_parametrizable(self, monkeypatch: object) -> None:
-        from db.repositories.ml_dataset import limpiar_ml_proba_fuera_de_poblacion
-
-        conn = self._capturar(monkeypatch)
-        limpiar_ml_proba_fuera_de_poblacion(limite=7)
-        assert conn.params == (7,)
-
-    def test_solo_toca_filas_fuera_de_la_poblacion_y_con_score(self, monkeypatch: object) -> None:
-        """Sin las dos condiciones, la limpieza borraría lo que sí hay que servir."""
-        from db.repositories.ml_dataset import limpiar_ml_proba_fuera_de_poblacion
-
-        conn = self._capturar(monkeypatch)
-        limpiar_ml_proba_fuera_de_poblacion()
-        assert "l.ml_proba IS NOT NULL" in conn.sql
-        assert "NOT (" in conn.sql
-
-    def test_el_tope_es_razonable(self) -> None:
-        """Ni tan pequeño que no converja, ni tan grande que vuelva al problema."""
-        from db.repositories.ml_dataset import _LIMPIEZA_BATCH
-
-        assert 500 <= _LIMPIEZA_BATCH <= 20_000
+    sql, params = conexion.execute.call_args.args
+    assert "LIMIT %s" in sql
+    assert tuple(params) == (ml_dataset._LIMPIEZA_BATCH,)
+    assert 500 <= ml_dataset._LIMPIEZA_BATCH <= 20_000

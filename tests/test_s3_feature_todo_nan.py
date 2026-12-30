@@ -1,20 +1,16 @@
 """S3.5 — el entrenamiento no puede depender de que ninguna feature llegue vacía.
 
-``HistGradientBoostingRegressor`` no sabe binear una columna numérica que llega
-**entera** a NaN: intenta calcular cortes sobre cero valores distintos y muere
-con ``ValueError: window shape cannot be larger than input array shape``, un
-mensaje que no menciona ni la columna ni el dato. Basta con que un agregado
-histórico (``hhi_segmento``, ``plazo_dias``, ``n_ofertas_media_*``…) no tenga
-una sola observación en el corte que se ajusta.
-
-El invariante que fijan estos tests: las columnas sin ningún valor observado se
-descartan **antes** del ajuste, se registran en la metadata del modelo y
-``predict`` recorta la matriz igual que lo hizo el ajuste.
+``HistGradientBoostingRegressor`` puede morir con una columna numérica **entera** a
+NaN, y basta con que un agregado histórico no tenga una sola observación en el corte.
+Las columnas sin ningún valor se descartan **antes** del ajuste y ``predict`` recorta
+la matriz igual. No se afirma aquí que sklearn lance sin la máscara: depende de su
+versión, y lo que controla este proyecto es no entregarle esa columna.
 """
 
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -31,18 +27,14 @@ from services.ml.features import CATEGORICAL_COLUMNS, FEATURE_COLUMNS, FilaDatas
 
 # Dos numéricas que el dataset real deja vacías con facilidad.
 COLUMNAS_VACIAS = ("hhi_segmento", "plazo_dias")
+_USADAS = [c for c in FEATURE_COLUMNS if c not in COLUMNAS_VACIAS]
 
 
 def _fila(i: int) -> FilaDataset:
     """Fila con todas las features salvo :data:`COLUMNAS_VACIAS`, que van a None."""
-    features: dict[str, Any] = {}
-    for col in FEATURE_COLUMNS:
-        if col in COLUMNAS_VACIAS:
-            features[col] = None
-        elif col in CATEGORICAL_COLUMNS:
-            features[col] = f"c{i % 3}"
-        else:
-            features[col] = float(i % 7) + 0.5
+    features: dict[str, Any] = dict.fromkeys(FEATURE_COLUMNS, float(i % 7) + 0.5)
+    features.update(dict.fromkeys(CATEGORICAL_COLUMNS, f"c{i % 3}"))
+    features.update(dict.fromkeys(COLUMNAS_VACIAS))
     return FilaDataset(
         licitacion_id=f"lic-{i}",
         fecha=f"2025-{(i % 12) + 1:02d}-10",
@@ -56,112 +48,61 @@ def filas() -> list[FilaDataset]:
     return [_fila(i) for i in range(80)]
 
 
-class TestColumnasObservadas:
-    def test_marca_como_descartadas_las_columnas_sin_ningun_valor(
-        self, filas: list[FilaDataset]
-    ) -> None:
-        X, _ = _codificar(filas)
+def test_marca_como_descartadas_las_columnas_sin_ningun_valor(filas: list[FilaDataset]) -> None:
+    mask, descartadas = _columnas_observadas(_codificar(filas)[0])
 
-        mask, descartadas = _columnas_observadas(X)
-
-        assert sorted(descartadas) == sorted(COLUMNAS_VACIAS)
-        assert len(mask) == len(FEATURE_COLUMNS)
-        for col, keep in zip(FEATURE_COLUMNS, mask, strict=True):
-            assert keep is (col not in COLUMNAS_VACIAS)
-
-    def test_una_sola_observacion_basta_para_conservarla(self, filas: list[FilaDataset]) -> None:
-        """El criterio es "ningún valor", no "pocos valores": no se poda por rareza."""
-        filas[0].features["hhi_segmento"] = 1234.0
-        X, _ = _codificar(filas)
-
-        _mask, descartadas = _columnas_observadas(X)
-
-        assert descartadas == ["plazo_dias"]
-
-    def test_matriz_vacia_no_descarta_nada(self) -> None:
-        X, _ = _codificar([])
-        mask, descartadas = _columnas_observadas(X)
-        assert descartadas == []
-        assert all(mask)
-
-    def test_aplicar_mascara_recorta_las_columnas(self, filas: list[FilaDataset]) -> None:
-        X, _ = _codificar(filas)
-        mask, _descartadas = _columnas_observadas(X)
-
-        recortada = _aplicar_mascara(X, mask)
-
-        assert recortada.shape == (len(filas), len(FEATURE_COLUMNS) - len(COLUMNAS_VACIAS))
-        assert not np.isnan(recortada).all(axis=0).any()
+    assert sorted(descartadas) == sorted(COLUMNAS_VACIAS)
+    assert mask == [col not in COLUMNAS_VACIAS for col in FEATURE_COLUMNS]
 
 
-class TestAjuste:
-    """El invariante: al ajuste nunca le llega una columna sin un solo valor.
+def test_una_sola_observacion_basta_para_conservarla(filas: list[FilaDataset]) -> None:
+    """El criterio es "ningún valor", no "pocos valores": no se poda por rareza."""
+    filas[0].features["hhi_segmento"] = 1234.0
 
-    Deliberadamente NO se afirma "sklearn lanza ValueError sin la máscara": que
-    lance o no depende de la versión instalada (con 1.8 el binning tolera la
-    columna vacía; la versión del runner que tumbó el entrenamiento no lo
-    hacía, y el mensaje era ``window shape cannot be larger than input array
-    shape``). Atar el test a ese detalle lo convertiría en un test de sklearn.
-    Lo que este proyecto controla —y lo único que hace falta controlar— es no
-    entregarle esa columna.
-    """
-
-    def test_la_matriz_ajustada_no_lleva_columnas_vacias(self, filas: list[FilaDataset]) -> None:
-        X_completa, _ = _codificar(filas)
-        assert np.isnan(X_completa).all(axis=0).any(), "el fixture debe tener columnas vacías"
-
-        mask, _descartadas = _columnas_observadas(X_completa)
-        X = _aplicar_mascara(X_completa, mask)
-
-        assert not np.isnan(X).all(axis=0).any()
-
-    def test_con_mascara_el_ajuste_sale(self, filas: list[FilaDataset]) -> None:
-        X_completa, _ = _codificar(filas)
-        cat_mask = [col in CATEGORICAL_COLUMNS for col in FEATURE_COLUMNS]
-        mask, _descartadas = _columnas_observadas(X_completa)
-        X = _aplicar_mascara(X_completa, mask)
-        cat_usadas = [c for c, keep in zip(cat_mask, mask, strict=True) if keep]
-
-        est = _fit_quantil(0.5, X, _y_de(filas), np.ones(len(filas)), cat_usadas, {"max_iter": 5})
-
-        assert est.predict(X).shape == (len(filas),)
+    assert _columnas_observadas(_codificar(filas)[0])[1] == ["plazo_dias"]
 
 
-class _ModeloEspia:
-    """Registra la forma de la matriz que recibe, para comprobar el recorte."""
+def test_matriz_vacia_no_descarta_nada() -> None:
+    mask, descartadas = _columnas_observadas(_codificar([])[0])
 
-    def __init__(self) -> None:
-        self.n_columnas: int | None = None
-
-    def predict(self, X: Any) -> Any:
-        self.n_columnas = int(X.shape[1])
-        return np.full(X.shape[0], 0.1)
+    assert descartadas == []
+    assert all(mask)
 
 
-class TestPredictRecorta:
-    def _modelo(self, metadata: dict[str, Any]) -> tuple[BajaModel, _ModeloEspia]:
-        espia = _ModeloEspia()
-        categorias = {col: {"c0": 0, "c1": 1, "c2": 2} for col in CATEGORICAL_COLUMNS}
-        modelo = BajaModel(
-            modelos=dict.fromkeys((0.10, 0.50, 0.90), espia),
-            categorias=categorias,
-            metadata={"feature_columns": list(FEATURE_COLUMNS), **metadata},
-        )
-        return modelo, espia
+def test_la_matriz_recortada_no_lleva_columnas_vacias_y_se_ajusta(
+    filas: list[FilaDataset],
+) -> None:
+    completa, _ = _codificar(filas)
+    assert np.isnan(completa).all(axis=0).any(), "el fixture debe tener columnas vacías"
 
-    def test_predict_usa_solo_las_columnas_del_ajuste(self, filas: list[FilaDataset]) -> None:
-        usadas = [c for c in FEATURE_COLUMNS if c not in COLUMNAS_VACIAS]
-        modelo, espia = self._modelo({"feature_columns_usadas": usadas})
+    X = _aplicar_mascara(completa, _columnas_observadas(completa)[0])
 
-        preds = modelo.predict(filas[:5])
+    assert X.shape == (len(filas), len(_USADAS))
+    assert not np.isnan(X).all(axis=0).any()
+    categoricas = [col in CATEGORICAL_COLUMNS for col in _USADAS]
+    est = _fit_quantil(0.5, X, _y_de(filas), np.ones(len(filas)), categoricas, {"max_iter": 5})
+    assert est.predict(X).shape == (len(filas),)
 
-        assert espia.n_columnas == len(usadas)
-        assert len(preds) == 5
 
-    def test_artefacto_antiguo_sin_la_clave_usa_todas(self, filas: list[FilaDataset]) -> None:
-        """Retrocompatibilidad: un .pkl anterior se sirve como antes."""
-        modelo, espia = self._modelo({})
+@pytest.mark.parametrize(
+    ("metadata", "n_columnas"),
+    [
+        ({"feature_columns_usadas": _USADAS}, len(_USADAS)),
+        # Retrocompatibilidad: un .pkl anterior se sirve como antes.
+        ({}, len(FEATURE_COLUMNS)),
+    ],
+    ids=["columnas-del-ajuste", "artefacto-antiguo"],
+)
+def test_predict_recorta_como_el_ajuste(
+    filas: list[FilaDataset], metadata: dict[str, Any], n_columnas: int
+) -> None:
+    estimador = MagicMock()
+    estimador.predict.side_effect = lambda X: np.full(X.shape[0], 0.1)
+    modelo = BajaModel(
+        modelos=dict.fromkeys((0.10, 0.50, 0.90), estimador),
+        categorias={col: {"c0": 0, "c1": 1, "c2": 2} for col in CATEGORICAL_COLUMNS},
+        metadata={"feature_columns": list(FEATURE_COLUMNS), **metadata},
+    )
 
-        modelo.predict(filas[:5])
-
-        assert espia.n_columnas == len(FEATURE_COLUMNS)
+    assert len(modelo.predict(filas[:5])) == 5
+    assert estimador.predict.call_args.args[0].shape == (5, n_columnas)

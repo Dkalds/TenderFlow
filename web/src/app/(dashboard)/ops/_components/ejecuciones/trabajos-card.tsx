@@ -9,8 +9,8 @@
  */
 
 import { Panel, PanelEmpty, PanelTitle } from "@/components/console/panel";
+import { TablaDensa } from "@/components/console/tabla-densa";
 import { Pista } from "@/components/ui/pista";
-import { CABECERA_COLUMNA } from "@/components/ui/table";
 import { cn, formatDateTime, formatNumber } from "@/lib/utils";
 import type { EjecucionesResumen, TrabajoResumen } from "../../_hooks/use-ejecuciones";
 
@@ -64,38 +64,16 @@ export function TrabajosCard({ resumen }: { resumen: EjecucionesResumen }) {
           hint={`Nadie ha pedido una ficha de pliego ni una exportación grande en ${resumen.horizonte_dias} días.`}
         />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="text-tf-body w-full min-w-[640px] text-left">
-            <caption className="sr-only">Cola de trabajo a demanda por tipo</caption>
-            <thead className="border-divider border-y">
-              <tr>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                  Trabajo
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2 text-right")}>
-                  En cola
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2 text-right")}>
-                  En curso
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2 text-right")}>
-                  Hechos
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2 text-right")}>
-                  Fallidos
-                </th>
-                <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                  Último fallo
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {trabajos.map((trabajo) => (
-                <FilaTrabajo key={trabajo.tipo} trabajo={trabajo} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <TablaDensa
+          rotulo="Cola de trabajo a demanda por tipo"
+          columnas={["Trabajo", "En cola", "En curso", "Hechos", "Fallidos", "Último fallo"]}
+          derecha={["En cola", "En curso", "Hechos", "Fallidos"]}
+          className="min-w-[640px]"
+        >
+          {trabajos.map((trabajo) => (
+            <FilaTrabajo key={trabajo.tipo} trabajo={trabajo} />
+          ))}
+        </TablaDensa>
       )}
     </Panel>
   );

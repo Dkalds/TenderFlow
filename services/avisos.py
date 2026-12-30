@@ -28,17 +28,6 @@ from typing import Any, Final, Literal, TypedDict, get_args
 from shared.dates import instante_de_plazo, plazo_presentacion
 from shared.numeric import FLOAT_REL_TOL_HISTORIAL, formatear_euros, values_equal
 
-__all__ = [
-    "CATALOGO_AVISOS",
-    "SUBTIPOS",
-    "Aviso",
-    "SubtipoAviso",
-    "clasificar_cambio",
-    "etiqueta_de",
-    "rellena_un_hueco",
-    "texto_plazo",
-]
-
 #: Vocabulario cerrado de avisos. Los cuatro primeros son los que F5.3 nombra;
 #: `documento_nuevo` es F5.1, `recurso` F5.2, y `cambio` es el cajón.
 SubtipoAviso = Literal[
@@ -247,14 +236,9 @@ def aviso_recurso(sentido: str | None) -> Aviso:
     reabrir el plazo, y uno inadmitido no cambia nada.
     """
     normalizado = (sentido or "").strip().lower()
-    legible = {
-        "estimado": "estimado",
-        "desestimado": "desestimado",
-        "inadmitido": "inadmitido",
-    }.get(normalizado)
-    if legible is None:
+    if normalizado not in ("estimado", "desestimado", "inadmitido"):
         return Aviso("recurso", "Resolución de recurso publicada")
-    return Aviso("recurso", f"Recurso {legible}")
+    return Aviso("recurso", f"Recurso {normalizado}")
 
 
 # ── Contratos de un segmento que vencen ──────────────────────────────────────

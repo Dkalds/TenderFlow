@@ -78,13 +78,12 @@ Cada casilla marcada cita el test que la prueba. Los que llevan «(BD)» abren
 Postgres: corren en CI (`Tests (Postgres)`), no en `make test-unit`.
 
 - [x] Request responde igual exista o no la cuenta.
-  - Cuerpo y estado: `tests/test_password_reset.py::test_request_response_does_not_enumerate_accounts`
-    y `::test_request_rate_limit_keeps_generic_response`.
+  - Cuerpo y estado: `tests/test_password_reset.py::test_request_responde_lo_mismo_haya_cuenta_falle_o_este_limitada`.
   - Tiempo: `::test_request_no_hace_en_linea_nada_que_dependa_de_la_cuenta`
     (antes de responder no se consulta la cuenta, no se audita y no se envía) y
-    `::test_request_responde_igual_aunque_el_trabajo_aplazado_falle`.
+    `::test_un_fallo_del_trabajo_aplazado_no_se_propaga_ni_deja_rastro_a_medias`.
   - Las cuotas no miran si la cuenta existe (se consultan antes, por IP y por
-    hash del correo): `tests/test_password_reset_limites.py::test_pedir_el_enlace_consulta_el_cubo_de_ip_y_el_del_destinatario`.
+    hash del correo): `tests/test_password_reset_limites.py::test_cada_paso_consulta_sus_cubos`.
 - [x] El token válido cambia la contraseña exactamente una vez.
   - `tests/test_password_reset.py::test_token_is_single_use_and_revokes_sessions` (BD),
     `::test_consumir_un_enlace_invalida_los_demas_pendientes_del_usuario` (BD) y

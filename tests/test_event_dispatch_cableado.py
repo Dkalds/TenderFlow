@@ -1,16 +1,9 @@
-"""El despachador del outbox, cableado al cierre (S4.1) — sin base de datos.
+"""El despachador del outbox, cableado al cierre — sin base de datos.
 
-Hasta el 2026-09-19 ``event_dispatch.run()`` estaba escrito y probado pero no
-lo invocaba ningún plano, así que ningún evento se entregaba. Estos tests fijan
-las tres piezas del cableado:
-
-- el paso ``event_dispatch`` del cierre, con su interruptor
-  ``EVENT_DISPATCH_ENABLED``;
-- la **antigüedad máxima** (``EVENT_DISPATCH_MAX_AGE_HOURS``): la cola que se
-  acumuló mientras nadie la repartía no se entrega de golpe;
-- lo que el despachador aprendió para los avisos nuevos (F1.5, F3.4, F5.1–F5.3):
-  destinatarios sólo con ``user_id``, titulares con nombre y la codificación del
-  ``entry_id`` del digest.
+- el paso ``event_dispatch`` del cierre, con su interruptor ``EVENT_DISPATCH_ENABLED``;
+- la antigüedad máxima (``EVENT_DISPATCH_MAX_AGE_HOURS``): la cola acumulada
+  mientras nadie la repartía no se entrega de golpe;
+- destinatarios sólo con ``user_id``, titulares con nombre y el ``entry_id`` del digest.
 
 Lo que exige Postgres está en ``test_avisos_outbox_integracion.py``.
 """
@@ -22,25 +15,26 @@ from typing import Any
 
 import pytest
 
+from config.settings import event_dispatch_enabled, event_dispatch_max_age_hours
 from scheduler.jobs import event_dispatch
 from shared.events import especificacion
 
-# ── Interruptor y antigüedad máxima (config) ─────────────────────────────────
+
+def _no(*_a: object, **_k: object) -> Any:
+    raise AssertionError("con el despachador apagado no se reparte ni se emite nada")
 
 
-def test_el_despachador_esta_encendido_por_defecto(monkeypatch: pytest.MonkeyPatch) -> None:
-    from config.settings import event_dispatch_enabled
-
+@pytest.mark.parametrize(
+    ("valor", "encendido"),
+    [(None, True), *((v, False) for v in ("0", "false", "no", "off", "OFF"))],
+)
+def test_interruptor_del_despachador(
+    monkeypatch: pytest.MonkeyPatch, valor: str | None, encendido: bool
+) -> None:
     monkeypatch.delenv("EVENT_DISPATCH_ENABLED", raising=False)
-    assert event_dispatch_enabled() is True
-
-
-@pytest.mark.parametrize("valor", ["0", "false", "no", "off", "OFF"])
-def test_event_dispatch_enabled_se_apaga(monkeypatch: pytest.MonkeyPatch, valor: str) -> None:
-    from config.settings import event_dispatch_enabled
-
-    monkeypatch.setenv("EVENT_DISPATCH_ENABLED", valor)
-    assert event_dispatch_enabled() is False
+    if valor is not None:
+        monkeypatch.setenv("EVENT_DISPATCH_ENABLED", valor)
+    assert event_dispatch_enabled() is encendido
 
 
 @pytest.mark.parametrize(
@@ -50,46 +44,36 @@ def test_event_dispatch_enabled_se_apaga(monkeypatch: pytest.MonkeyPatch, valor:
 def test_antiguedad_maxima_por_defecto_y_suelo(
     monkeypatch: pytest.MonkeyPatch, valor: str | None, esperado: int
 ) -> None:
-    """Un valor ilegible no tumba el cierre: cae al defecto. Y nunca cero —con
-    cero caducaría todo, incluido lo que se acaba de escribir."""
-    from config.settings import event_dispatch_max_age_hours
-
-    if valor is None:
-        monkeypatch.delenv("EVENT_DISPATCH_MAX_AGE_HOURS", raising=False)
-    else:
+    """Nunca cero: caducaría todo, incluido lo que se acaba de escribir."""
+    monkeypatch.delenv("EVENT_DISPATCH_MAX_AGE_HOURS", raising=False)
+    if valor is not None:
         monkeypatch.setenv("EVENT_DISPATCH_MAX_AGE_HOURS", valor)
     assert event_dispatch_max_age_hours() == esperado
-
-
-# ── Caducidad ────────────────────────────────────────────────────────────────
 
 
 def test_caducar_viejos_pasa_la_marca_de_corte_y_registra_la_metrica(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    llamadas: list[str] = []
+    cortes: list[str] = []
     registrados: list[tuple[str, float | None, str | None]] = []
-
-    def _caducar(creados_antes_de: str, **_kw: object) -> dict[str, int]:
-        llamadas.append(creados_antes_de)
-        return {"pursuit.assigned": 3, "licitacion.cambiada": 2}
-
-    def _record(tipo: str, value: float | None = None, detail: str | None = None) -> None:
-        registrados.append((tipo, value, detail))
-
-    monkeypatch.setattr("db.events.caducar_pendientes", _caducar)
-    monkeypatch.setattr("observability.ops_events.record_event", _record)
+    caducados = {"pursuit.assigned": 3, "licitacion.cambiada": 2}
+    monkeypatch.setattr(
+        "db.events.caducar_pendientes", lambda corte, **_kw: cortes.append(corte) or caducados
+    )
+    monkeypatch.setattr(
+        "observability.ops_events.record_event",
+        lambda tipo, value=None, detail=None: registrados.append((tipo, value, detail)),
+    )
 
     antes = datetime.now(UTC)
-    total = event_dispatch.caducar_viejos(48)
+    assert event_dispatch.caducar_viejos(48) == 5
 
-    assert total == 5
-    corte = datetime.fromisoformat(llamadas[0])
     # El corte es «ahora menos 48 h», no la marca de otra zona horaria.
+    corte = datetime.fromisoformat(cortes[0])
     assert abs((antes - timedelta(hours=48) - corte).total_seconds()) < 5
-    assert registrados[0][0] == "domain_events_caducados"
-    assert registrados[0][1] == 5.0
-    assert "pursuit.assigned" in (registrados[0][2] or "")
+    ((tipo, valor, detalle),) = registrados
+    assert (tipo, valor) == ("domain_events_caducados", 5.0)
+    assert "pursuit.assigned" in (detalle or "")
 
 
 def test_sin_nada_que_caducar_no_se_registra_metrica(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -106,31 +90,23 @@ def test_sin_nada_que_caducar_no_se_registra_metrica(monkeypatch: pytest.MonkeyP
 def test_dispatch_pending_caduca_antes_de_repartir(monkeypatch: pytest.MonkeyPatch) -> None:
     """El lote de la pasada no se gasta en eventos que no se van a entregar."""
     orden: list[str] = []
-
-    def _caducar(_horas: int | None = None) -> int:
-        orden.append("caducar")
-        return 7
-
-    def _pendientes(_limit: int, *, tras_id: int) -> list[dict[str, Any]]:
-        orden.append("pendientes")
-        return []
-
-    monkeypatch.setattr(event_dispatch, "caducar_viejos", _caducar)
-    monkeypatch.setattr(event_dispatch, "pending_events", _pendientes)
+    monkeypatch.setattr(
+        event_dispatch, "caducar_viejos", lambda _horas=None: orden.append("caducar") or 7
+    )
+    monkeypatch.setattr(
+        event_dispatch,
+        "pending_events",
+        lambda _limit, *, tras_id: orden.append("pendientes") or [],
+    )
 
     resultado = event_dispatch.dispatch_pending()
 
     assert orden == ["caducar", "pendientes"]
-    assert resultado.caducados == 7
-    assert resultado.procesados == 0
+    assert (resultado.caducados, resultado.procesados) == (7, 0)
 
 
 def test_run_no_hace_nada_con_el_interruptor_apagado(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("EVENT_DISPATCH_ENABLED", "0")
-
-    def _no(*_a: object, **_k: object) -> object:
-        raise AssertionError("con el despachador apagado no se reparte ni se emite nada")
-
     monkeypatch.setattr(event_dispatch, "dispatch_pending", _no)
     monkeypatch.setattr("services.avisos_outbox.emitir_avisos", _no)
 
@@ -144,24 +120,18 @@ def test_run_emite_los_avisos_antes_de_repartir(monkeypatch: pytest.MonkeyPatch)
         "services.pursuit_tasks.emitir_tareas_que_vencen", lambda: orden.append("tareas") or 0
     )
     monkeypatch.setattr("services.avisos_outbox.emitir_avisos", lambda: orden.append("avisos"))
-
-    def _dispatch() -> event_dispatch.ResultadoDespacho:
-        orden.append("reparto")
-        return event_dispatch.ResultadoDespacho(procesados=4)
-
-    monkeypatch.setattr(event_dispatch, "dispatch_pending", _dispatch)
+    reparto = event_dispatch.ResultadoDespacho(procesados=4)
+    monkeypatch.setattr(
+        event_dispatch, "dispatch_pending", lambda: orden.append("reparto") or reparto
+    )
 
     assert event_dispatch.run() == 4
     assert orden == ["tareas", "avisos", "reparto"]
 
 
-# ── Paso del cierre ──────────────────────────────────────────────────────────
-
-
 def test_event_dispatch_es_un_paso_canonico_entre_notify_y_digests() -> None:
-    """Después de quienes escriben eventos (reglas y competidores; avisos de
-    fin de contrato de F4.3), y antes del digest, que así incluye en la misma
-    pasada lo que el despachador encoló."""
+    """Después de quienes escriben eventos y antes del digest, que así incluye en la
+    misma pasada lo que el despachador encoló."""
     from scheduler.pipeline_runs import CANONICAL_STEPS, STEP_DEPS, step_tier
 
     i = CANONICAL_STEPS.index("event_dispatch")
@@ -172,28 +142,21 @@ def test_event_dispatch_es_un_paso_canonico_entre_notify_y_digests() -> None:
     assert "event_dispatch" not in STEP_DEPS
 
 
-def test_el_paso_se_salta_con_el_interruptor_apagado(monkeypatch: pytest.MonkeyPatch) -> None:
-    from scheduler.pipeline_runs import STEP_SKIPPED, ejecutar_paso
+def test_el_paso_invoca_run_solo_con_el_interruptor_encendido(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scheduler.pipeline_runs import STEP_OK, STEP_SKIPPED, ejecutar_paso
 
-    monkeypatch.setenv("EVENT_DISPATCH_ENABLED", "0")
-    monkeypatch.setattr(
-        event_dispatch, "run", lambda: (_ for _ in ()).throw(AssertionError("no debe correr"))
-    )
-    assert ejecutar_paso("event_dispatch") == STEP_SKIPPED
-
-
-def test_el_paso_invoca_run_del_despachador(monkeypatch: pytest.MonkeyPatch) -> None:
-    from scheduler.pipeline_runs import STEP_OK, ejecutar_paso
-
-    monkeypatch.delenv("EVENT_DISPATCH_ENABLED", raising=False)
     llamado: list[bool] = []
     monkeypatch.setattr(event_dispatch, "run", lambda: llamado.append(True) or 0)
 
+    monkeypatch.setenv("EVENT_DISPATCH_ENABLED", "0")
+    assert ejecutar_paso("event_dispatch") == STEP_SKIPPED
+    assert llamado == []
+
+    monkeypatch.delenv("EVENT_DISPATCH_ENABLED")
     assert ejecutar_paso("event_dispatch") == STEP_OK
     assert llamado == [True]
-
-
-# ── entry_id del digest ──────────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(("event_id", "posicion"), [(1, 0), (1, 1), (4242, 99), (21_000_000, 3)])
@@ -205,8 +168,7 @@ def test_entry_id_de_digest_es_negativo_y_reversible(event_id: int, posicion: in
 
 
 def test_dos_seguidores_del_mismo_evento_no_chocan_en_el_unico_del_digest() -> None:
-    """El único de ``pending_digests`` es (entry_id, licitacion_id): con un
-    entry por evento, el segundo seguidor se perdía en silencio."""
+    """El único de ``pending_digests`` es (entry_id, licitacion_id)."""
     assert event_dispatch.entry_id_de_digest(10, 0) != event_dispatch.entry_id_de_digest(10, 1)
 
 
@@ -215,39 +177,35 @@ def test_sin_hueco_no_se_encola_con_un_id_ambiguo() -> None:
     assert event_dispatch.entry_id_de_digest(30_000_000, 0) is None
 
 
-# ── Destinatarios y texto de los avisos nuevos ───────────────────────────────
-
-
 def test_seguidores_solo_con_user_id_se_resuelven_en_el_despachador(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    resueltos: list[tuple[int, int]] = []
-
-    def _resolver(user_id: int, organization_id: int) -> event_dispatch.Destinatario:
-        resueltos.append((user_id, organization_id))
-        return event_dispatch.Destinatario(
+    monkeypatch.setattr(
+        event_dispatch,
+        "_usuario_a_destinatario",
+        lambda user_id, organization_id: event_dispatch.Destinatario(
             user_key=f"clave-{user_id}", organization_id=organization_id, user_id=user_id
-        )
-
-    monkeypatch.setattr(event_dispatch, "_usuario_a_destinatario", _resolver)
+        ),
+    )
+    seguidores = [
+        {"user_id": 3, "organization_id": 9},
+        {"user_id": 3, "organization_id": 9},
+        {"user_id": 4},
+        {"organization_id": 9},
+    ]
     evento = {
         "id": 1,
         "event_type": "cuenta.publicacion_nueva",
         "organization_id": 9,
-        "payload": {
-            "seguidores": [
-                {"user_id": 3, "organization_id": 9},
-                {"user_id": 3, "organization_id": 9},
-                {"user_id": 4},
-                {"organization_id": 9},
-            ]
-        },
+        "payload": {"seguidores": seguidores},
     }
 
     destinatarios = event_dispatch._destinatarios(evento)
 
-    assert [(d.user_id, d.organization_id) for d in destinatarios] == [(3, 9), (4, 9)]
-    assert (4, 9) in resueltos
+    assert [(d.user_key, d.user_id, d.organization_id) for d in destinatarios] == [
+        ("clave-3", 3, 9),
+        ("clave-4", 4, 9),
+    ]
 
 
 def test_el_titular_usa_el_aviso_con_nombre() -> None:
@@ -267,7 +225,6 @@ def test_el_titular_usa_el_aviso_con_nombre() -> None:
 
 
 def test_sin_aviso_el_titular_es_el_del_catalogo() -> None:
-    """Los eventos anteriores a F5.3 que queden en la cola salen como siempre."""
     evento = {"payload": {"titulo": "Soporte SAP", "detalle": "algo"}}
     titulo, cuerpo = event_dispatch._titulo_y_cuerpo(evento, especificacion("licitacion.cambiada"))
     assert titulo == "Cambio en un expediente que sigues: Soporte SAP"

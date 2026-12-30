@@ -775,27 +775,3 @@ def purge_keys(keys: list[str]) -> int:
         except Exception as exc:
             log.warning("object_store_delete_failed", key=key, error=str(exc))
     return borradas
-
-
-__all__ = [
-    "DEFAULT_MODEL_PREFIX",
-    "DEFAULT_PREFIX",
-    "FilesystemObjectStore",
-    "NullObjectStore",
-    "ObjectStore",
-    "ObjectStoreConfig",
-    "ObjectStoreError",
-    "ObjectStoreStats",
-    "S3ObjectStore",
-    "SupabaseStorageObjectStore",
-    "TransporteHttp",
-    "blob_prefix",
-    "build_object_store",
-    "document_blob_key",
-    "get_object_store",
-    "load_config",
-    "model_artifact_key",
-    "purge_keys",
-    "reset_object_store_cache",
-    "store_stats",
-]

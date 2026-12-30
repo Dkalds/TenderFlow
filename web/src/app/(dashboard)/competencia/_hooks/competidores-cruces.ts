@@ -10,6 +10,8 @@
  * Son funciones puras sobre lo que la vista ya descargó (ADR-014).
  */
 
+import type { PuntoMapaCompetidor } from "@/components/charts/competitors-charts";
+import { mediana } from "@/lib/chart-interaction";
 import { truncate } from "@/lib/utils";
 
 import type { Competitor, HeatmapEntry, Lente } from "./competidores-types";
@@ -56,22 +58,8 @@ export function buildHeatmap(entries: HeatmapEntry[] | undefined, search: string
 
 /* ── Mapa de competidores ───────────────────────────────────────────── */
 
-export interface PuntoMapa {
-  nombre: string;
-  x: number;
-  y: number;
-  /** Cuota del importe: el tamaño del punto. */
-  cuota: number;
-  /** Nombre corto junto al punto, solo en los que destacan; vacío en el resto. */
-  etiqueta: string;
-  seleccionado: boolean;
-  vigilada: boolean;
-  /** Lo que el tooltip cuenta de la empresa, tal cual llegó. */
-  empresa: Competitor;
-}
-
 export interface MapaModel {
-  puntos: PuntoMapa[];
+  puntos: PuntoMapaCompetidor[];
   /** Medianas de los puntos dibujados; `null` con menos de dos. */
   medianaX: number | null;
   medianaY: number | null;
@@ -81,13 +69,6 @@ export interface MapaModel {
 
 /** Cuántos puntos llevan su nombre al lado, además de la abierta y las vigiladas. */
 const ETIQUETAS_MAPA = 6;
-
-function mediana(valores: number[]): number | null {
-  if (valores.length < 2) return null;
-  const ordenados = [...valores].sort((a, b) => a - b);
-  const mitad = Math.floor(ordenados.length / 2);
-  return ordenados.length % 2 === 0 ? (ordenados[mitad - 1] + ordenados[mitad]) / 2 : ordenados[mitad];
-}
 
 /**
  * Los dos ejes de un competidor en una lente, o `null` si le falta alguno.

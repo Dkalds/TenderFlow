@@ -3,13 +3,11 @@
  * empresa escribe con endpoints que reemplazan listas enteras, así que lo que
  * se fija es que lo que la organización ya tenía sigue en el cuerpo del PUT.
  */
-import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import type { Schemas } from "@/lib/api-types";
-import { crearQueryClientDePrueba } from "@/test/query-client";
+import { conProveedores } from "@/test/proveedores";
+import { escrituras, servir } from "@/test/respuesta-api";
 import type { EmpresaRow } from "../../../competencia/_hooks/use-maestro";
 import { construirPropuestaEmpresa, useImportarEmpresa, type PropuestaImportacion } from "../use-importar-empresa";
 
@@ -41,37 +39,23 @@ const CAPACIDAD = {
 
 const VACIA: PropuestaImportacion = { nif: null, tecnologias: [], cpvs: [], ccaas: [], referencias: [] };
 
-/** Importa la propuesta con el hook real y devuelve los PUT, por recurso. */
+/** Importa la propuesta con el hook real y devuelve lo que se escribió. */
 async function importar(propuesta: Partial<PropuestaImportacion>) {
-  const fetchMock = vi.fn((...call: unknown[]) =>
-    Promise.resolve(jsonResponse(callUrl(call).endsWith("/settings") ? AJUSTES : CAPACIDAD)),
-  );
-  vi.stubGlobal("fetch", fetchMock);
-  const client = crearQueryClientDePrueba();
-  const { result } = renderHook(() => useImportarEmpresa(), {
-    wrapper: ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    ),
-  });
+  const api = servir((url) => (url.endsWith("/settings") ? AJUSTES : CAPACIDAD));
+  const { result } = renderHook(() => useImportarEmpresa(), { wrapper: conProveedores() });
   await act(() => result.current.mutateAsync({ ...VACIA, ...propuesta }));
-  return fetchMock.mock.calls
-    .filter((call) => callMethod(call) === "PUT")
-    .map((call) => ({
-      url: callUrl(call),
-      cuerpo: JSON.parse(((call as unknown[])[1] as RequestInit).body as string) as unknown,
-    }));
+  return escrituras(api);
 }
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("useImportarEmpresa", () => {
   it("suma tecnologías, CPV y comunidades a las que ya había, y conserva el resto del ámbito", async () => {
-    const puts = await importar({ tecnologias: ["ORACLE", "SAP"], cpvs: ["48"], ccaas: ["Aragón"] });
+    const escrito = await importar({ tecnologias: ["ORACLE", "SAP"], cpvs: ["48"], ccaas: ["Aragón"] });
 
-    expect(puts).toEqual([
-      {
-        url: "/api/v1/organizations/7/settings",
-        cuerpo: {
+    expect(escrito).toEqual([
+      [
+        "PUT",
+        "/api/v1/organizations/7/settings",
+        {
           tecnologias: ["SAP", "ORACLE"],
           cpvs: ["72", "48"],
           ccaas: ["Madrid", "Aragón"],
@@ -81,23 +65,24 @@ describe("useImportarEmpresa", () => {
           tipos_organo: ["universidad"],
           datos_licitador: AJUSTES.datos_licitador,
         },
-      },
+      ],
     ]);
   });
 
   it("añade las referencias nuevas sin perder el resto del perfil de capacidad", async () => {
-    const puts = await importar({ referencias: [PREVIA, NUEVA] });
+    const escrito = await importar({ referencias: [PREVIA, NUEVA] });
 
-    expect(puts).toEqual([
-      {
-        url: "/api/v1/organizations/7/capabilities",
-        cuerpo: {
+    expect(escrito).toEqual([
+      [
+        "PUT",
+        "/api/v1/organizations/7/capabilities",
+        {
           certificaciones: CAPACIDAD.certificaciones,
           facturacion: CAPACIDAD.facturacion,
           perfiles_equipo: CAPACIDAD.perfiles_equipo,
           referencias: [PREVIA, NUEVA],
         },
-      },
+      ],
     ]);
   });
 
@@ -111,7 +96,6 @@ describe("construirPropuestaEmpresa", () => {
 
   // Solo el reloj: «los tres últimos años» se cuentan desde hoy.
   beforeEach(() => void vi.useFakeTimers({ now: new Date("2026-06-15T12:00:00Z"), toFake: ["Date"] }));
-  afterEach(() => void vi.useRealTimers());
 
   function adjudicacion(id: string, fecha: string | null): Adjudicacion {
     return {

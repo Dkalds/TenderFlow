@@ -28,7 +28,6 @@ from __future__ import annotations
 import argparse
 import sys
 import time
-from collections.abc import Callable
 
 from db.fechas_ts import (
     TABLAS,
@@ -40,38 +39,12 @@ from db.fechas_ts import (
     tabla,
     verificar_lote,
 )
-from observability.logging import get_logger
-
-log = get_logger(__name__)
-
-_REINTENTOS = 5
+from scripts._lotes import LoteBloqueadoError, anadir_argumentos, recorrer
 
 
-def _con_reintentos(paso: Callable[[], Lote], desde: str | int) -> Lote | None:
-    """Ejecuta un lote reintentando si choca con locks o con el timeout."""
-    import psycopg
-
-    for intento in range(1, _REINTENTOS + 1):
-        try:
-            return paso()
-        except (psycopg.errors.LockNotAvailable, psycopg.errors.QueryCanceled) as exc:
-            espera = min(30.0, 2.0**intento)
-            log.warning(
-                "fechas_ts_lote_reintento",
-                desde=str(desde),
-                intento=intento,
-                espera_s=espera,
-                error=type(exc).__name__,
-            )
-            time.sleep(espera)
-    return None
-
-
-def _recorrer(
-    t: TablaFechas, desde_texto: str, *, tamano: int, pausa: float, max_lotes: int, verificar: bool
-) -> int:
-    """Recorre una tabla. Devuelve el código de salida parcial (0, 1 o 2)."""
-    desde = cursor_de_texto(t, desde_texto)
+def _recorrer(t: TablaFechas, args: argparse.Namespace) -> int:
+    """Recorre una tabla. Devuelve el código de salida parcial (0 o 1)."""
+    verificar: bool = args.verificar
     lotes = filas = afectadas = 0
     claves = detalle_verificacion(t)
     detalle = dict.fromkeys(claves, 0)
@@ -79,37 +52,24 @@ def _recorrer(
     verbo = "divergentes" if verificar else "reescritas"
     print(f"== {t.nombre}")
 
-    while True:
-        cursor = desde
+    def paso(cursor: str | int) -> Lote:
+        if verificar:
+            return verificar_lote(t.nombre, cursor, args.lote)
+        return rellenar_lote(t.nombre, cursor, args.lote)
 
-        def paso(cursor: str | int = cursor) -> Lote:
-            if verificar:
-                return verificar_lote(t.nombre, cursor, tamano)
-            return rellenar_lote(t.nombre, cursor, tamano)
-
-        lote = _con_reintentos(paso, desde)
-        if lote is None:
-            print(f"ABORTADO: el lote tras {desde!r} agotó {_REINTENTOS} reintentos.")
-            print(f"Reanudar con: --tabla {t.nombre} --desde {desde!r}")
-            return 2
-        if lote.hasta is None:
-            break
+    for lote in recorrer(
+        paso,
+        args,
+        lambda lote: f"{lote.filas} filas · {lote.afectadas} {verbo}",
+        nombre="fechas_ts",
+        desde=cursor_de_texto(t, args.desde),
+        reanudar=f"--tabla {t.nombre} ",
+    ):
         lotes += 1
         filas += lote.filas
         afectadas += lote.afectadas
         for clave, valor in lote.detalle.items():
             detalle[clave] += valor
-        desde = lote.hasta
-        # La última clave va siempre a la salida: permite reanudar con --desde.
-        print(
-            f"lote {lotes}: hasta {desde!r} · {lote.filas} filas · {lote.afectadas} {verbo}",
-            flush=True,
-        )
-        if max_lotes and lotes >= max_lotes:
-            print(f"Parado por --max-lotes. Reanudar con: --tabla {t.nombre} --desde {desde!r}")
-            break
-        if pausa > 0:
-            time.sleep(pausa)
 
     duracion = time.monotonic() - inicio
     print(f"{t.nombre}: {lotes} lotes · {filas} filas · {afectadas} {verbo} · {duracion:.0f} s")
@@ -127,10 +87,7 @@ def main(argv: list[str] | None = None) -> int:
         choices=[t.nombre for t in TABLAS],
         help="una sola tabla (default: todas las que admiten backfill)",
     )
-    parser.add_argument("--lote", type=int, default=5000, help="filas por lote (default 5000)")
-    parser.add_argument("--pausa", type=float, default=0.1, help="segundos entre lotes")
-    parser.add_argument("--desde", default="", help="clave exclusiva desde la que empezar")
-    parser.add_argument("--max-lotes", type=int, default=0, help="0 = hasta el final")
+    anadir_argumentos(parser, lote=5000, clave="valor de la clave")
     parser.add_argument(
         "--verificar", action="store_true", help="no escribe: cuenta divergencias por sombra"
     )
@@ -147,20 +104,10 @@ def main(argv: list[str] | None = None) -> int:
     else:
         elegidas = [t for t in TABLAS if t.backfill or args.verificar]
 
-    salida = 0
-    for t in elegidas:
-        parcial = _recorrer(
-            t,
-            args.desde,
-            tamano=args.lote,
-            pausa=args.pausa,
-            max_lotes=args.max_lotes,
-            verificar=args.verificar,
-        )
-        if parcial == 2:
-            return 2
-        salida = max(salida, parcial)
-    return salida
+    try:
+        return max(0, *[_recorrer(t, args) for t in elegidas])
+    except LoteBloqueadoError:
+        return 2
 
 
 if __name__ == "__main__":

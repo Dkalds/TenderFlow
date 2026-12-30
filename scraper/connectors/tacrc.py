@@ -585,18 +585,9 @@ def main(argv: list[str] | None = None) -> int:
             )
         return 0 if items else 1
 
-    from db.database import close_pool, init_db
+    from scraper.connectors.base import correr_cli
 
-    init_db()
-    try:
-        stats = ejecutar(index_url=args.url, desde_anio=args.desde_anio)
-    finally:
-        close_pool()
-    if stats is None:
-        # Sin TACRC_INDEX_URL: `record_source_disabled` ya lo dejó en el log.
-        return 0
-    # El resumen ya lo deja `ejecutar` en el log (`tacrc_run_done`).
-    return 0 if stats["errores"] == 0 else 1
+    return correr_cli(lambda: ejecutar(index_url=args.url, desde_anio=args.desde_anio))
 
 
 if __name__ == "__main__":

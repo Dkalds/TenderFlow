@@ -1,166 +1,98 @@
-"""Tests para scheduler/jobs/recent_bulk.py — pipeline canónica (ADR-012)."""
+"""El job ``recent_bulk`` y el carril bulk que lanza (ADR-012)."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from contextlib import nullcontext
 from types import SimpleNamespace
-from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-
-def _resultados_por_mes(results: list[dict[str, Any]]):
-    """``side_effect`` para ``run_connector``: un resultado por mes esperado.
-
-    Traduce el shape que devolvían los tests del camino legacy
-    (``[{"year": ..., "status": "ok"|"error_descarga"}]``) al
-    ``ConnectorRunResult`` que consume el bucle nuevo: lo único que decide el
-    estado del mes es ``fetch_failed``.
-    """
-    pendientes = list(results)
-
-    def _side_effect(connector: Any, **_: object) -> SimpleNamespace:
-        esperado = pendientes.pop(0)
-        return SimpleNamespace(
-            source_id=connector.source_id,
-            fetch_failed=esperado["status"] != "ok",
-            fetched=0,
-            parsed=0,
-            nuevas=esperado.get("nuevas", 0),
-            actualizadas=esperado.get("actualizadas", 0),
-            adjudicaciones=0,
-            errores=0,
-        )
-
-    return _side_effect
+from scheduler import run_update
+from scheduler.jobs import recent_bulk
+from scheduler.pipeline_runs import run_bulk_pipeline
 
 
-def test_run_delega_en_run_bulk_pipeline_con_tres_meses():
-    """El job llama a run_bulk_pipeline una sola vez, con tres meses."""
-    from scheduler.jobs import recent_bulk
-
-    called: list[str] = []
-
-    def mock_bulk_pipeline(months: int) -> dict:
-        called.append(f"run_bulk_pipeline({months})")
-        return {"status": "ok", "ingestion_results": [], "steps": {}}
-
-    with patch("scheduler.pipeline_runs.run_bulk_pipeline", side_effect=mock_bulk_pipeline):
-        recent_bulk.run()
-
-    assert len(called) == 1
-    assert "run_bulk_pipeline(3)" in called[0]
+def _mes(*, fetch_failed: bool = False, nuevas: int = 0) -> SimpleNamespace:
+    """Un ``ConnectorRunResult``: ``fetch_failed`` es lo único que decide el estado del mes."""
+    return SimpleNamespace(
+        source_id="placsp",
+        fetch_failed=fetch_failed,
+        fetched=0,
+        parsed=0,
+        nuevas=nuevas,
+        actualizadas=0,
+        adjudicaciones=0,
+        errores=0,
+    )
 
 
-def test_partial_failure_runs_post_ingestion_and_reports_degraded():
-    """Un mes fallido no aborta la pipeline: corre post-ingesta y reporta degraded."""
-    from scheduler.pipeline_runs import run_bulk_pipeline
-
-    results = [
-        {"year": 2026, "month": 5, "status": "ok", "nuevas": 3, "actualizadas": 1},
-        {"year": 2026, "month": 6, "status": "error_descarga"},
-    ]
-
+@pytest.fixture
+def carril() -> Iterator[SimpleNamespace]:
+    """El carril bulk sobre mayo y junio, sin red ni BD."""
+    modulo = "scheduler.pipeline_carriles."
     with (
-        patch("scheduler.pipeline_carriles.meses_a_procesar", return_value=[(2026, 5), (2026, 6)]),
-        patch("scraper.connectors.base.run_connector", side_effect=_resultados_por_mes(results)),
+        patch(modulo + "meses_a_procesar", return_value=[(2026, 5), (2026, 6)]),
         patch("observability.bind_run_context", return_value="run-test"),
         patch("services.extraction_runs.record_run", return_value=nullcontext(MagicMock())),
         patch("scraper.pipeline._summarize"),
-        patch(
-            "scheduler.pipeline_carriles._run_post_ingestion_steps",
-            return_value={"dlq_retry": "ok"},
-        ) as mock_steps,
-        patch("scheduler.pipeline_carriles._notify_degraded") as mock_notify,
+        patch("scraper.connectors.base.run_connector") as conector,
+        patch(modulo + "_run_post_ingestion_steps", return_value={"dlq_retry": "ok"}) as pasos,
+        patch(modulo + "_notify_degraded") as aviso,
     ):
-        out = run_bulk_pipeline(months=2)
+        yield SimpleNamespace(conector=conector, pasos=pasos, aviso=aviso)
 
-    mock_steps.assert_called_once()  # dlq_retry etc. sí corren
-    mock_notify.assert_called_once()
+
+@pytest.mark.parametrize(("entorno", "meses"), [(None, 3), ("5", 5)])
+def test_el_job_lanza_el_carril_bulk_con_sus_meses(
+    monkeypatch: pytest.MonkeyPatch, entorno: str | None, meses: int
+) -> None:
+    monkeypatch.delenv("SCHEDULER_BULK_MONTHS", raising=False)
+    if entorno:
+        monkeypatch.setenv("SCHEDULER_BULK_MONTHS", entorno)
+    ok = {"status": "ok"}
+    with patch(
+        "scheduler.pipeline_carriles._run_bulk_pipeline_connector", return_value=ok
+    ) as bucle:
+        recent_bulk.run()
+    bucle.assert_called_once_with(meses)
+
+
+def test_un_mes_fallido_no_aborta_el_cierre_y_queda_degradado(carril: SimpleNamespace) -> None:
+    carril.conector.side_effect = [_mes(nuevas=3), _mes(fetch_failed=True)]
+
+    out = run_bulk_pipeline(months=2)
+
+    carril.pasos.assert_called_once()  # dlq_retry etc. sí corren
+    carril.aviso.assert_called_once()
     assert out["status"] == "degraded"
     assert [(r["year"], r["month"]) for r in out["failed_months"]] == [(2026, 6)]
 
 
-def test_total_failure_raises_runtimeerror():
-    """Si fallan todos los meses, se lanza RuntimeError (fatal genuino)."""
-    from scheduler.pipeline_runs import run_bulk_pipeline
+def test_si_fallan_todos_los_meses_el_error_llega_a_quien_llama_al_job(
+    carril: SimpleNamespace,
+) -> None:
+    carril.conector.return_value = _mes(fetch_failed=True)
 
-    results = [
-        {"year": 2026, "month": 5, "status": "error_descarga"},
-        {"year": 2026, "month": 6, "status": "error_descarga"},
-    ]
+    with pytest.raises(RuntimeError, match=r"bulk refresh.* all 2 month"):
+        recent_bulk.run()
 
-    with (
-        patch("scheduler.pipeline_carriles.meses_a_procesar", return_value=[(2026, 5), (2026, 6)]),
-        patch("scraper.connectors.base.run_connector", side_effect=_resultados_por_mes(results)),
-        patch("observability.bind_run_context", return_value="run-test"),
-        patch("services.extraction_runs.record_run", return_value=nullcontext(MagicMock())),
-        patch("scraper.pipeline._summarize"),
-        patch("scheduler.pipeline_carriles._run_post_ingestion_steps") as mock_steps,
-    ):
-        with pytest.raises(RuntimeError, match="all 2 month"):
-            run_bulk_pipeline(months=2)
-
-    mock_steps.assert_not_called()  # no hay nada que post-procesar
+    carril.pasos.assert_not_called()  # no hay nada que post-procesar
 
 
-def test_run_update_returns_1_on_degraded():
-    """run_update.main devuelve 1 (no fatal) cuando el bulk queda degradado."""
-    pipeline_result = {
+def test_run_update_devuelve_1_y_no_da_error_fatal_si_el_bulk_queda_degradado() -> None:
+    resultado = {
         "status": "degraded",
         "ingestion_results": [{"status": "ok", "nuevas": 1, "actualizadas": 0}],
         "failed_months": [{"year": 2026, "month": 6, "status": "error_descarga"}],
         "steps": {"dlq_retry": "ok"},
     }
-
     with (
-        patch("scheduler.run_update.run_bulk_pipeline", return_value=pipeline_result),
+        patch("scheduler.run_update.run_bulk_pipeline", return_value=resultado),
         patch("scheduler.run_update.count_licitaciones", return_value=200),
-        patch("scheduler.run_update.notify") as mock_notify,
+        patch("scheduler.run_update.notify") as notify,
         patch("sys.argv", ["run_update"]),
     ):
-        from scheduler import run_update
-
-        code = run_update.main()
-
-    assert code == 1
-    mock_notify.assert_not_called()  # sin alerta CRITICAL "error fatal"
-
-
-# ── El job `recent_bulk` sobre el carril bulk ────────────────────────────────
-# Hasta 2026-09 estos tests ejercitaban `scraper.pipeline.update_recent` (el
-# camino legacy que gobernaba `PLACSP_CONNECTOR_ENABLED=False`). Esa rama se
-# retiró con `process_month` (S2.1): `run_bulk_pipeline` va siempre por el
-# conector, así que el punto de intercepción es el bucle por meses.
-
-
-class TestRunRecentBulk:
-    def test_failure(self) -> None:
-        """Si fallan todos los meses, el fallo llega hasta el caller del job."""
-        from scheduler.jobs.recent_bulk import run
-
-        with (
-            patch("scheduler.pipeline_carriles.meses_a_procesar", return_value=[(2026, 5)]),
-            patch(
-                "scraper.connectors.base.run_connector",
-                side_effect=_resultados_por_mes([{"year": 2026, "month": 5, "status": "error"}]),
-            ),
-            patch("observability.bind_run_context", return_value="run-test"),
-            patch("services.extraction_runs.record_run", return_value=nullcontext(MagicMock())),
-            patch("scraper.pipeline._summarize"),
-            pytest.raises(RuntimeError, match="bulk refresh"),
-        ):
-            run()
-
-
-class TestRunRecentBulkDefault:
-    @patch(
-        "scheduler.pipeline_carriles._run_bulk_pipeline_connector", return_value={"status": "ok"}
-    )
-    def test_reads_env(self, bucle: MagicMock) -> None:
-        with patch.dict("os.environ", {"SCHEDULER_BULK_MONTHS": "5"}):
-            from scheduler.jobs.recent_bulk import run
-
-            run()
-        bucle.assert_called_once_with(5)
+        assert run_update.main() == 1
+    notify.assert_not_called()

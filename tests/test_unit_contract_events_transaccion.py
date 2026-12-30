@@ -1,10 +1,7 @@
 """Un lote de eventos de contrato corre en una sola transacción, abierta en ``db/``.
 
-``services.contract_events`` ya no abre conexiones (ratchet TID251, ADR-022):
-delega en ``db.contrato_eventos.en_transaccion``. Estos tests sustituyen
-``connect`` por uno falso para comprobar, sin Postgres, que la misma conexión
-llega a la lectura del historial y a la escritura de eventos, y que el cursor
-solo avanza si la transacción terminó bien.
+Con un ``connect`` falso se comprueba que la misma conexión llega a la lectura y a
+la escritura, y que el cursor solo avanza si la transacción terminó bien.
 """
 
 from __future__ import annotations
@@ -53,7 +50,7 @@ class _Lote:
 @pytest.fixture()
 def lote(monkeypatch: pytest.MonkeyPatch) -> _Lote:
     falso = _Lote()
-    monkeypatch.setattr("db.contrato_eventos.connect", falso.connect)
+    monkeypatch.setattr("db.connection.connect", falso.connect)
     monkeypatch.setattr(contract_events, "get_cursor", lambda _source: {"last_entry_id": "10"})
     monkeypatch.setattr(
         contract_events,

@@ -1,208 +1,102 @@
-"""Tests para services/partners.py – grafo de partners y rankings."""
+"""``services/partners.py``: grafo de partners y rankings."""
 
 from __future__ import annotations
 
 import pandas as pd
+import pytest
 
-from services.partners import (
-    build_partnership_graph,
-    segment_winners,
-    suggest_partners,
-)
+from services.partners import build_partnership_graph, segment_winners, suggest_partners
 
-# ── helpers ──────────────────────────────────────────────────────────────────
-
-_COLS = [
-    "id",
-    "nombre",
-    "nombre_canonico",
-    "empresa_key",
-    "organo_contratacion",
-    "importe_adjudicado",
-    "ccaa",
-    "cpv",
-    "titulo",
-    "es_ute",
-    "es_pyme",
-    "fecha_adjudicacion",
-]
+_BASE = {
+    "organo_contratacion": "ORGANO1",
+    "importe_adjudicado": 100_000,
+    "ccaa": "Madrid",
+    "cpv": "45000000",
+    "titulo": "Obra genérica",
+    "es_ute": False,
+    "es_pyme": 0,
+    "fecha_adjudicacion": "2024-01-15",
+}
 
 
-def _make_df(rows: list[dict]) -> pd.DataFrame:
-    """Crea un DataFrame con las columnas estándar de adjudicaciones."""
-    df = pd.DataFrame(rows, columns=_COLS)
-    if "fecha_adjudicacion" in df.columns:
-        df["fecha_adjudicacion"] = pd.to_datetime(df["fecha_adjudicacion"])
+def _adjudicaciones(*filas: dict) -> pd.DataFrame:
+    """Un DataFrame de adjudicaciones; cada fila trae ``nombre`` y lo que cambie de ``_BASE``."""
+    completas = [
+        {
+            **_BASE,
+            "id": i,
+            "nombre_canonico": fila["nombre"],
+            "empresa_key": fila["nombre"].lower(),
+            **fila,
+        }
+        for i, fila in enumerate(filas)
+    ]
+    columnas = ["id", "nombre", "nombre_canonico", "empresa_key", *_BASE]
+    df = pd.DataFrame(completas, columns=columnas)
+    df["fecha_adjudicacion"] = pd.to_datetime(df["fecha_adjudicacion"])
     return df
 
 
-def _ute_row(id_: int, name: str, importe: float, **kw) -> dict:
-    """Shortcut para crear una fila UTE con nombre tipo 'UTE A / B'."""
-    return {
-        "id": id_,
-        "nombre": name,
-        "nombre_canonico": name,
-        "empresa_key": f"key_{id_}",
-        "organo_contratacion": kw.get("organo", "ORGANO1"),
-        "importe_adjudicado": importe,
-        "ccaa": kw.get("ccaa", "Madrid"),
-        "cpv": kw.get("cpv", "45000000"),
-        "titulo": kw.get("titulo", "Obra genérica"),
-        "es_ute": True,
-        "es_pyme": kw.get("es_pyme", 0),
-        "fecha_adjudicacion": kw.get("fecha", "2024-01-15"),
-    }
+def _utes(*nombres: str) -> pd.DataFrame:
+    return _adjudicaciones(*({"nombre": f"UTE {n}", "es_ute": True} for n in nombres))
 
 
-def _normal_row(id_: int, name: str, importe: float, **kw) -> dict:
-    """Fila de adjudicación individual (no UTE)."""
-    return {
-        "id": id_,
-        "nombre": name,
-        "nombre_canonico": name,
-        "empresa_key": kw.get("empresa_key", name.lower().replace(" ", "_")),
-        "organo_contratacion": kw.get("organo", "ORGANO1"),
-        "importe_adjudicado": importe,
-        "ccaa": kw.get("ccaa", "Madrid"),
-        "cpv": kw.get("cpv", "45000000"),
-        "titulo": kw.get("titulo", "Obra genérica"),
-        "es_ute": False,
-        "es_pyme": kw.get("es_pyme", 0),
-        "fecha_adjudicacion": kw.get("fecha", "2024-01-15"),
-    }
+@pytest.mark.parametrize(
+    ("adj", "min_contratos"),
+    [
+        pytest.param(_adjudicaciones(), 1, id="vacio"),
+        pytest.param(_adjudicaciones({"nombre": "ACME"}), 1, id="sin_utes"),
+        pytest.param(_utes("X / Y"), 2, id="por_debajo_del_minimo"),
+    ],
+)
+def test_grafo_vacio(adj, min_contratos):
+    assert build_partnership_graph(adj, min_contratos=min_contratos) == {"nodes": [], "edges": []}
 
 
-# ── build_partnership_graph ──────────────────────────────────────────────────
+def test_dos_utes_de_las_mismas_empresas_acumulan_contratos_e_importe():
+    """Con dos nodos no hay agrupación que mostrar: ``community`` es ``None``."""
+    adj = _utes("ACME / BETA", "ACME / BETA")
+    adj["importe_adjudicado"] = [100_000, 200_000]
+    grafo = build_partnership_graph(adj)
+    acumulado = {"contratos": 2, "importe": 300_000.0}
+    assert sorted(grafo["nodes"], key=lambda n: n["name"]) == [
+        {"name": "ACME", **acumulado, "community": None},
+        {"name": "BETA", **acumulado, "community": None},
+    ]
+    assert grafo["edges"] == [{"source": "ACME", "target": "BETA", **acumulado}]
 
 
-class TestBuildPartnershipGraph:
-    def test_dos_utes_de_las_mismas_empresas_acumulan_contratos_e_importe(self):
-        """Con dos nodos no hay agrupación que mostrar: ``community`` es ``None``."""
-        df = _make_df(
-            [
-                _ute_row(1, "UTE ACME / BETA", 100_000),
-                _ute_row(2, "UTE ACME / BETA", 200_000),
-            ]
-        )
-        result = build_partnership_graph(df)
-        acumulado = {"contratos": 2, "importe": 300_000.0}
-        assert sorted(result["nodes"], key=lambda n: n["name"]) == [
-            {"name": "ACME", **acumulado, "community": None},
-            {"name": "BETA", **acumulado, "community": None},
-        ]
-        assert result["edges"] == [{"source": "ACME", "target": "BETA", **acumulado}]
-
-    def test_empty_dataframe(self):
-        df = _make_df([])
-        result = build_partnership_graph(df)
-        assert result == {"nodes": [], "edges": []}
-
-    def test_no_utes_returns_empty(self):
-        df = _make_df([_normal_row(1, "ACME", 50_000)])
-        result = build_partnership_graph(df)
-        assert result == {"nodes": [], "edges": []}
-
-    def test_min_contratos_filter(self):
-        df = _make_df(
-            [
-                _ute_row(1, "UTE X / Y", 100_000),
-            ]
-        )
-        # Only 1 contract, require 2
-        result = build_partnership_graph(df, min_contratos=2)
-        assert result == {"nodes": [], "edges": []}
-
-    def test_community_detects_two_clusters(self):
-        """Dos tríadas densas y desconectadas → ≥2 comunidades distintas."""
-        rows = [
-            # Clúster 1: A-B, B-C, A-C (todas co-licitan entre sí, repetidas)
-            _ute_row(1, "UTE A / B", 100_000),
-            _ute_row(2, "UTE A / B", 100_000),
-            _ute_row(3, "UTE B / C", 100_000),
-            _ute_row(4, "UTE B / C", 100_000),
-            _ute_row(5, "UTE A / C", 100_000),
-            _ute_row(6, "UTE A / C", 100_000),
-            # Clúster 2: X-Y, Y-Z, X-Z (desconectado del clúster 1)
-            _ute_row(7, "UTE X / Y", 100_000),
-            _ute_row(8, "UTE X / Y", 100_000),
-            _ute_row(9, "UTE Y / Z", 100_000),
-            _ute_row(10, "UTE Y / Z", 100_000),
-            _ute_row(11, "UTE X / Z", 100_000),
-            _ute_row(12, "UTE X / Z", 100_000),
-        ]
-        result = build_partnership_graph(_make_df(rows))
-        comms = {n["name"]: n["community"] for n in result["nodes"]}
-        # Todos asignados (grafo no trivial) y ≥2 comunidades.
-        assert all(v is not None for v in comms.values())
-        assert len({v for v in comms.values()}) >= 2
-        # A, B, C en la misma comunidad; X, Y, Z en otra.
-        assert comms["A"] == comms["B"] == comms["C"]
-        assert comms["X"] == comms["Y"] == comms["Z"]
-        assert comms["A"] != comms["X"]
+def test_dos_triadas_desconectadas_son_dos_comunidades():
+    pares = ["A / B", "B / C", "A / C", "X / Y", "Y / Z", "X / Z"]
+    grafo = build_partnership_graph(_utes(*pares, *pares))
+    comunidad = {n["name"]: n["community"] for n in grafo["nodes"]}
+    assert None not in comunidad.values()
+    assert comunidad["A"] == comunidad["B"] == comunidad["C"]
+    assert comunidad["X"] == comunidad["Y"] == comunidad["Z"]
+    assert comunidad["A"] != comunidad["X"]
 
 
-# ── suggest_partners ─────────────────────────────────────────────────────────
+# Un CPV no es texto libre: como subcadena, «72» casaba con «lote 72».
+@pytest.mark.parametrize("filtro", [{"ccaa": "Madrid"}, {"cpv_prefijo": "72"}])
+def test_suggest_partners_filtra_por_ccaa_y_por_prefijo_de_cpv(filtro):
+    adj = _adjudicaciones(
+        {"nombre": "ACME", "cpv": "72200000", "titulo": "Desarrollo"},
+        {"nombre": "BETA", "ccaa": "Cataluña", "titulo": "Obra del lote 72"},
+    )
+    assert list(suggest_partners(adj, **filtro)["empresa"]) == ["ACME"]
 
 
-class TestSuggestPartners:
-    def test_ccaa_filter(self):
-        df = _make_df(
-            [
-                _normal_row(1, "ACME", 100_000, ccaa="Madrid"),
-                _normal_row(2, "BETA", 200_000, ccaa="Cataluña"),
-            ]
-        )
-        result = suggest_partners(df, ccaa="Madrid")
-        assert len(result) == 1
-
-    def test_no_matches_returns_empty(self):
-        df = _make_df(
-            [
-                _normal_row(1, "ACME", 100_000, ccaa="Madrid"),
-            ]
-        )
-        result = suggest_partners(df, ccaa="Cataluña")
-        assert result.empty
-
-    def test_el_cpv_filtra_por_prefijo_de_columna_y_no_por_el_titulo(self):
-        """Un CPV no es texto libre.
-
-        Buscarlo como subcadena casaba con «Lote 72» y «expediente 72/2026»,
-        así que el ranking salía de un segmento que no era el pedido.
-        """
-        df = _make_df(
-            [
-                _normal_row(1, "ACME", 100_000, cpv="72200000", titulo="Desarrollo"),
-                _normal_row(2, "BETA", 200_000, cpv="45000000", titulo="Obra del lote 72"),
-            ]
-        )
-        result = suggest_partners(df, cpv_prefijo="72")
-        assert list(result["empresa"]) == ["ACME"]
+def test_suggest_partners_sin_coincidencias():
+    assert suggest_partners(_adjudicaciones({"nombre": "ACME"}), ccaa="Cataluña").empty
 
 
-# ── segment_winners ──────────────────────────────────────────────────────────
+def test_segment_winners_da_las_de_mas_importe():
+    importes = {"SMALL": 10_000, "BIG": 999_000, "MEDIUM": 50_000}
+    adj = _adjudicaciones(
+        *({"nombre": n, "importe_adjudicado": importe} for n, importe in importes.items())
+    )
+    assert list(segment_winners(adj, top_n=2)["empresa_key"]) == ["big", "medium"]
 
 
-class TestSegmentWinners:
-    def test_returns_top_n(self):
-        rows = [
-            _normal_row(i, f"EMP{i}", (100 - i) * 1000, empresa_key=f"emp{i}") for i in range(5)
-        ]
-        df = _make_df(rows)
-        result = segment_winners(df, top_n=3)
-        assert len(result) == 3
-
-    def test_empty_dataframe(self):
-        df = _make_df([])
-        result = segment_winners(df)
-        assert result.empty
-
-    def test_sorted_by_importe(self):
-        df = _make_df(
-            [
-                _normal_row(1, "SMALL", 10_000, empresa_key="small"),
-                _normal_row(2, "BIG", 999_000, empresa_key="big"),
-            ]
-        )
-        result = segment_winners(df, top_n=10)
-        assert result.iloc[0]["empresa_key"] == "big"
+def test_segment_winners_sin_adjudicaciones():
+    assert segment_winners(_adjudicaciones()).empty

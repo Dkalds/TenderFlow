@@ -1,23 +1,9 @@
-"""C3.1 — la imagen de la API arranca, y sirve, sin las dependencias del pipeline.
+"""La imagen de la API arranca, y sirve, sin las dependencias del pipeline.
 
 `docker/Dockerfile.api` instala `requirements-api.txt`, que no trae lxml,
-scikit-learn, scipy, statsmodels ni networkx. Este módulo es el smoke de import
-**por entrypoint** que el backlog pedía para que el corte no se descubra en el
-primer despliegue:
-
-- **API** (`APP_PROFILE=api`, `uvicorn api.app:app`): arranca en un proceso
-  aparte cuyo `MetaPathFinder` solo deja importar lo que fija
-  `requirements-api.txt` —lo más parecido a la imagen sin construirla—, y sin
-  haber intentado siquiera importar un paquete del pipeline.
-- **Worker** (`APP_PROFILE=worker`): la misma imagen construida con
-  `REQUIREMENTS_FILE=requirements-pipeline.txt`; lo que importan su cola y su
-  plano de cron está en ese lockfile.
-- **Caminos de request que usaban el pipeline**: con los paquetes vetados, cada
-  uno degrada, y no con un 500.
-
-Por qué un subproceso y no `sys.modules`: el guarda `_la_app_es_siempre_la_misma`
-de `tests/conftest.py` documenta lo caro que sale descargar y recargar `api.app`
-dentro del proceso de pytest. Aquí el proceso hijo nace limpio y muere con lo que haya importado.
+scikit-learn, scipy, statsmodels ni networkx. Cada entrypoint se importa en un
+proceso aparte que solo ve lo que fija su lockfile: lo más parecido a la imagen
+sin construirla, y sin recargar `api.app` dentro de pytest.
 """
 
 from __future__ import annotations
@@ -32,6 +18,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
+
+from services.analytics.forecast import MODELO_LINEAL
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -59,14 +48,10 @@ _PRIMERA_PARTE = frozenset(
     {"api", "config", "db", "llm", "observability", "scheduler", "scraper", "services", "shared"}
 )
 
-#: Lo que corre el proceso hijo. Solo deja importar la biblioteca estándar, el
-#: propio repositorio y las distribuciones que fija el lockfile de la imagen:
-#: todo lo demás que el entorno de desarrollo tenga instalado (pytest, rich,
-#: scikit-learn…) se comporta como en la imagen, es decir, no existe. Así los
-#: `try: import x` opcionales toman la misma rama que en producción.
-#:
-#: Importa el entrypoint y, si se le pide, ejercita los caminos de request que
-#: usaban el pipeline. Imprime en la última línea un JSON con lo que pasó.
+#: Lo que corre el proceso hijo: importa los entrypoints y, si se le pide,
+#: ejercita los caminos de request que usaban el pipeline. Lo instalado aquí que
+#: no esté en el lockfile se comporta como en la imagen: no existe. Imprime en la
+#: última línea un JSON con lo que pasó.
 _SONDA = r"""
 import importlib, importlib.abc, json, re, sys, traceback
 from importlib.metadata import packages_distributions
@@ -159,9 +144,7 @@ def _sonda(
         "ENV": "dev",
         "APP_PROFILE": perfil,
         "PYTHONIOENCODING": "utf-8",
-        # Sin BD: el arranque no la necesita, y un DATABASE_URL heredado del
-        # entorno de quien corre los tests no debe decidir nada aquí.
-        "DATABASE_URL": "",
+        "DATABASE_URL": "",  # el arranque no la necesita
     }
     proc = subprocess.run(
         [
@@ -191,10 +174,7 @@ def _sonda(
 
 _NORMALIZA = re.compile(r"[-_.]+")
 
-#: Distribuciones que el entorno de desarrollo necesita por ser Windows y que el
-#: lockfile, compilado para Linux, omite a propósito (ver `LOCK_TARGET` en el
-#: Makefile). En la imagen no existen ni hacen falta: `tzdata` lo cubre la base
-#: de zonas del sistema y `colorama` solo lo pide la consola de Windows.
+#: Lo que solo hace falta en Windows y el lockfile, compilado para Linux, omite.
 _PLATAFORMA = frozenset({"tzdata", "colorama"})
 
 
@@ -210,13 +190,9 @@ def _pines(lockfile: Path) -> set[str]:
 def _permitidas(lockfile: Path) -> set[str]:
     """Los pines del lockfile más sus dependencias obligatorias *instaladas aquí*.
 
-    Lo que este test vigila es el código del repositorio, no los metadatos de
-    terceros. Si el entorno que corre la suite tiene otra versión de un paquete
-    —un venv local con pandas 2, que exige `pytz`, frente al pandas 3 del
-    lock—, vetar sus dependencias haría fallar el import por un motivo que en
-    la imagen no existe. Se cierra el conjunto con los `Requires-Dist` sin
-    extra de lo instalado; un import directo del repositorio a algo que no está
-    en el lock sigue vetado.
+    Un entorno con otra versión de un paquete (pandas 2, que exige `pytz`) no debe
+    fallar por un motivo que en la imagen no existe. Un import directo del
+    repositorio a algo que no está en el lock sigue vetado.
     """
     from importlib.metadata import PackageNotFoundError, requires
 
@@ -241,12 +217,8 @@ def _permitidas(lockfile: Path) -> set[str]:
     return permitidas
 
 
-# ── Entrypoint API ───────────────────────────────────────────────────────────
-
-
 #: Lo que la API importa a demanda y no al arrancar: la cola, el servicio de la
-#: ficha y el fetcher. Va en la misma sonda que `api.app` (mismo lockfile, mismo
-#: perfil) para no pagar dos veces el arranque de la app en un proceso nuevo.
+#: ficha y el fetcher.
 _CADENA_DE_LA_FICHA = ["scheduler.worker", "services.rag.fact_sheet", "scraper.document_fetcher"]
 
 
@@ -262,13 +234,7 @@ def sonda_api() -> dict[str, Any]:
 
 
 def test_la_api_arranca_solo_con_su_lockfile(sonda_api: dict[str, Any]) -> None:
-    """`_sonda` ya falla si el import revienta; aquí se mira qué se quedó fuera.
-
-    Lo vetado solo puede ser un import opcional que degradó (p. ej. `rich` en
-    el renderizador de structlog). Uno del pipeline, en cambio, significaría que
-    el arranque lo intentó: hoy funciona porque alguien lo protegió con un
-    `try`, y mañana es un 500.
-    """
+    """Intentar importar el pipeline ya es un fallo, aunque un `try` lo proteja hoy."""
     intentados = set(sonda_api["vetados"]) & PAQUETES_DEL_PIPELINE
     assert not intentados, f"api.app intentó importar {sorted(intentados)} al arrancar"
     cargados = set(sonda_api["modulos"]) & PAQUETES_DEL_PIPELINE
@@ -281,37 +247,20 @@ def test_el_lockfile_de_la_api_no_trae_el_pipeline() -> None:
     assert not colados, f"requirements-api.txt vuelve a instalar {sorted(colados)}"
 
 
-def test_cobertura_se_sirve_sin_lxml(sonda_api: dict[str, Any]) -> None:
-    """`/publico/cobertura` arrastraba lxml vía `scraper.connectors` (500 en la imagen)."""
-    assert sonda_api["caminos"]["cobertura_fuentes"] > 0
-
-
-def test_forecast_y_partners_degradan_sin_statsmodels_ni_networkx(
-    sonda_api: dict[str, Any],
-) -> None:
-    """El forecast declara que es lineal; los partners salen sin comunidades."""
-    from services.analytics.forecast import MODELO_LINEAL
-
-    assert sonda_api["caminos"]["forecast"] == [MODELO_LINEAL]
-    assert sonda_api["caminos"]["partners_comunidades"] == 0
+def test_los_caminos_de_request_responden_sin_el_pipeline(sonda_api: dict[str, Any]) -> None:
+    caminos = sonda_api["caminos"]
+    assert caminos["cobertura_fuentes"] > 0
+    # Degradan: el forecast declara que es lineal; los partners, sin comunidades.
+    assert caminos["forecast"] == [MODELO_LINEAL]
+    assert caminos["partners_comunidades"] == 0
 
 
 def test_la_api_puede_extraer_la_ficha_con_su_lockfile(sonda_api: dict[str, Any]) -> None:
-    """ADR-028 §G: la API consume la cola a demanda y descarga pliegos.
-
-    Es la cadena que corre el job ``ficha_pliego``: el handler, el servicio de la ficha y el
-    fetcher, que importa ``scraper.resilience`` al cargar. Hasta el 2026-10-01
-    ``pybreaker`` y ``tenacity`` no estaban en ``requirements-api.txt`` y toda
-    extracción en la API moría con ``No module named 'pybreaker'``; ningún test
-    lo veía porque ``api.app`` no importa nada de esto al arrancar.
-    """
+    """ADR-028 §G: la API consume la cola a demanda y descarga pliegos."""
     assert not sonda_api["fallo_despues"], (
         f"importar {_CADENA_DE_LA_FICHA} solo con lo que instala requirements-api.txt "
         f"falló — la imagen reventaría igual al ejecutar la ficha:\n{sonda_api['fallo_despues']}"
     )
-
-
-# ── Entrypoint worker ────────────────────────────────────────────────────────
 
 
 def test_el_worker_arranca_con_el_lockfile_del_pipeline() -> None:
@@ -324,14 +273,6 @@ def test_el_worker_arranca_con_el_lockfile_del_pipeline() -> None:
 
 
 def test_render_construye_la_api_con_la_variante_por_defecto() -> None:
-    """La API sale con la imagen slim del Dockerfile: sin build arg propio.
-
-    Hasta el 2026-10-19 este test leía también el bloque de
-    ``tenderflow-worker``, que se construía con ``requirements-pipeline.txt``;
-    el servicio se retiró (ver su nota en ``render.yaml``).
-    """
-    import yaml
-
     servicios = {
         s["name"]: s
         for s in yaml.safe_load((ROOT / "render.yaml").read_text(encoding="utf-8"))["services"]

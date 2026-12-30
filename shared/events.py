@@ -128,35 +128,6 @@ class EspecificacionEvento:
     webhook_en_ajustes: bool = False
 
 
-def _spec(
-    tipo: str,
-    titulo: str,
-    campos: tuple[str, ...],
-    canales: tuple[Canal, ...],
-    *,
-    tipo_notificacion: str | None = None,
-    preferencia_email: bool = False,
-    clave_ajustes: str | None = None,
-    grupo_ajustes: str = "",
-    etiqueta_ajustes: str = "",
-    email_por_defecto: FrecuenciaEmail = "daily",
-    webhook_en_ajustes: bool = False,
-) -> tuple[str, EspecificacionEvento]:
-    return tipo, EspecificacionEvento(
-        tipo=tipo,
-        titulo=titulo,
-        campos=campos,
-        canales=canales,
-        tipo_notificacion=tipo_notificacion,
-        preferencia_email=preferencia_email,
-        clave_ajustes=clave_ajustes,
-        grupo_ajustes=grupo_ajustes,
-        etiqueta_ajustes=etiqueta_ajustes,
-        email_por_defecto=email_por_defecto,
-        webhook_en_ajustes=webhook_en_ajustes,
-    )
-
-
 # Epígrafes de la pestaña Notificaciones de Ajustes, en el orden en que se pintan.
 _OPORTUNIDADES = "Tus oportunidades"
 _SEGUIDOS = "Expedientes que sigues"
@@ -167,29 +138,30 @@ GRUPOS_AJUSTES: tuple[str, ...] = (_OPORTUNIDADES, _SEGUIDOS, _MERCADO, _ORGANIZ
 
 #: El catálogo. Añadir un tipo aquí es lo único que hace falta para que el
 #: despachador lo reparta y para que un webhook pueda suscribirse a él.
-CATALOGO: dict[str, EspecificacionEvento] = dict(
-    (
+CATALOGO: dict[str, EspecificacionEvento] = {
+    e.tipo: e
+    for e in (
         # Sin canal `cache`: la señal es global, y cada cambio de una
         # oportunidad privada invalidaría la caché de todas las organizaciones.
-        _spec(
+        EspecificacionEvento(
             "pursuit.created",
             "Nueva oportunidad",
             ("pursuit_id", "licitacion_id", "organization_id"),
             ("webhook",),
         ),
-        _spec(
+        EspecificacionEvento(
             "pursuit.state_changed",
             "Cambio de estado de una oportunidad",
             ("pursuit_id", "licitacion_id", "estado_anterior", "estado_nuevo"),
             ("webhook",),
         ),
-        _spec(
+        EspecificacionEvento(
             "pursuit.decided",
             "Decisión sobre una oportunidad",
             ("pursuit_id", "licitacion_id", "decision"),
             ("webhook",),
         ),
-        _spec(
+        EspecificacionEvento(
             "pursuit.assigned",
             "Te han asignado una oportunidad",
             ("pursuit_id", "licitacion_id", "responsible_user_id", "actor_user_id"),
@@ -204,7 +176,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             # lo que hace que la gente apague todos los avisos.
             email_por_defecto="immediate",
         ),
-        _spec(
+        EspecificacionEvento(
             "pursuit.commented",
             "Comentario en una oportunidad",
             ("pursuit_id", "licitacion_id", "actor_user_id", "destinatarios"),
@@ -218,7 +190,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
         # C6.1. Lo emite `services/pursuit_tasks.emitir_tareas_que_vencen` el
         # día del vencimiento, una vez por `(tarea, fecha)`. El destinatario es
         # el responsable de la **tarea**, no el de la oportunidad.
-        _spec(
+        EspecificacionEvento(
             "pursuit.task_due",
             "Vence hoy una tarea",
             ("pursuit_id", "licitacion_id", "task_id", "vence", "destinatarios"),
@@ -234,7 +206,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
         # fuera puede estar en `destinatarios`. La clave de Ajustes se llama
         # `pursuit.mention` desde que existe la pantalla y no se renombra: puede
         # haber preferencias guardadas con ella.
-        _spec(
+        EspecificacionEvento(
             "pursuit.mentioned",
             "Te han mencionado en un comentario",
             ("pursuit_id", "licitacion_id", "comment_id", "actor_user_id", "destinatarios"),
@@ -251,7 +223,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
         # titular y el digest agrupa por `subtipo`. Sale por `digest` desde
         # F5.3 con preferencia propia (por defecto `daily`): el cambio de un
         # expediente seguido es contexto, no una acción inmediata.
-        _spec(
+        EspecificacionEvento(
             "licitacion.cambiada",
             "Cambio en un expediente que sigues",
             ("id_externo", "changed_fields"),
@@ -265,7 +237,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
         # F5.1. Lo emite `services/avisos_outbox.emitir_documentos_nuevos` con
         # el cursor de `documentos.id`; `tipo` es el del adjunto (`legal`,
         # `technical`, `additional`).
-        _spec(
+        EspecificacionEvento(
             "licitacion.documento_nuevo",
             "Documento nuevo en un expediente que sigues",
             ("id_externo", "tipo", "documento_id"),
@@ -279,7 +251,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
         # F5.2. Lo emite `services/avisos_outbox.emitir_recursos` con el cursor
         # de `resoluciones_recurso.id`. `sentido` puede llegar `None` cuando el
         # tribunal no lo publica: el aviso sale igual, sin el sentido.
-        _spec(
+        EspecificacionEvento(
             "licitacion.recurso",
             "Recurso sobre un expediente que sigues",
             ("id_externo", "sentido", "resolucion_id"),
@@ -293,7 +265,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
         # Lo emite `services/reportes_dato.cerrar` cuando un «este dato está mal»
         # se cierra. Solo la campana de quien lo envió: ni al equipo ni a sus
         # integraciones les sirve.
-        _spec(
+        EspecificacionEvento(
             "licitacion.reporte_resuelto",
             "Revisado el dato que reportaste",
             ("id_externo", "reporte_id", "estado"),
@@ -303,7 +275,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             grupo_ajustes=_SEGUIDOS,
             etiqueta_ajustes="Se revisa un dato que reportaste",
         ),
-        _spec(
+        EspecificacionEvento(
             "adjudicacion.detectada",
             "Adjudicación detectada",
             ("id_externo",),
@@ -316,7 +288,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
         # Los emite `services/deadline_reminders` a 30, 7 y 1 día del fin de un
         # contrato en favoritos. `aviso` es el `type` de la campana
         # (`renovacion_<n>`): la ventana entra en la identidad de la alerta.
-        _spec(
+        EspecificacionEvento(
             "renovacion.en_ventana",
             "Renovación en ventana",
             ("id_externo", "fecha_fin", "aviso"),
@@ -331,7 +303,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
         # 6 o 3 meses. Nace como los demás de Ajustes, campana encendida y correo
         # diario: agrupado son pocos avisos por regla, no uno por contrato. El
         # único seguidor es el dueño de la regla.
-        _spec(
+        EspecificacionEvento(
             "renovacion.en_segmento",
             "Contratos de tu segmento que vencen",
             ("rule_id", "organization_id", "total", "contratos", "avisados"),
@@ -347,7 +319,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
         # (`hito_<tipo>-<fecha>_<n>`), plazo para recurrir los pliegos de un
         # expediente con indicios (`recurso_<n>`) y aplazamiento del Radar que
         # vence (`radar_recordatorio_<fecha>`). `aviso` es el `type` de la campana.
-        _spec(
+        EspecificacionEvento(
             "plazo.recordatorio",
             "Recordatorio de plazo",
             ("id_externo", "aviso"),
@@ -357,7 +329,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             grupo_ajustes=_OPORTUNIDADES,
             etiqueta_ajustes="Recordatorios de plazos y próximas acciones",
         ),
-        _spec(
+        EspecificacionEvento(
             "ficha.extraida",
             "Ficha del pliego extraída",
             ("id_externo",),
@@ -370,14 +342,14 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
         # licitación, con `rule_id`) y el digest los escribe el despachador con
         # el dueño, el correo y la frecuencia **de la regla**, leídos al
         # despachar: en el payload, el correo llegaría al webhook.
-        _spec(
+        EspecificacionEvento(
             "watchlist_rule.matched",
             "Coincidencias de una regla de seguimiento",
             ("rule_id", "user_key", "total_matches", "licitaciones"),
             ("in_app", "digest", "webhook"),
             tipo_notificacion="rule_match",
         ),
-        _spec(
+        EspecificacionEvento(
             "watchlist_rule.sin_revision",
             "Alerta de equipo sin revisar tras 24 horas",
             ("rule_id", "aviso"),
@@ -391,7 +363,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
         # los lee el despachador, y el `recipient` del cuerpo lo añade al
         # entregar (solo a los webhooks globales: el evento no tiene
         # organización), para que el correo no quede en `domain_events`.
-        _spec(
+        EspecificacionEvento(
             "watchlist_match",
             "Coincidencias de la watchlist",
             ("total_matches", "entries"),
@@ -401,7 +373,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
         # `api/routes/publico_solicitudes.py`). Entra al catálogo para que el
         # vocabulario sea uno solo y no dos listas que se contradicen. Exige solo
         # `id`: el aviso sale del sistema por webhook y no lleva el email.
-        _spec(
+        EspecificacionEvento(
             "solicitud_acceso.creada",
             "Nueva solicitud de acceso",
             ("id",),
@@ -414,7 +386,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
         # expediente); los `seguidores` son quienes vigilan la empresa en esa
         # organización. El correo agrupado de competidores sigue saliendo por
         # su camino de siempre: esto añade la campana y el webhook.
-        _spec(
+        EspecificacionEvento(
             "competidor.adjudicacion_en_mi_segmento",
             "Un competidor vigilado gana en tu terreno",
             ("id_externo", "empresa_id", "motivo"),
@@ -427,7 +399,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
         # F1.5. Los emite `services/avisos_outbox.emitir_avisos_de_cuentas`
         # para cada órgano de `cuentas_objetivo`; los `seguidores` son los
         # miembros activos de la organización que sigue la cuenta.
-        _spec(
+        EspecificacionEvento(
             "cuenta.publicacion_nueva",
             "Publicación nueva de una cuenta que sigues",
             ("id_externo", "organo", "cuenta_id"),
@@ -437,7 +409,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             grupo_ajustes=_MERCADO,
             etiqueta_ajustes="Una cuenta que sigues publica una licitación",
         ),
-        _spec(
+        EspecificacionEvento(
             "cuenta.vencimiento_proximo",
             "Contrato de una cuenta que sigues vence en seis meses",
             ("id_externo", "organo", "cuenta_id", "fecha_fin"),
@@ -451,7 +423,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
         # y un mes del fin efectivo de un contrato ganado, una vez por
         # `(contrato, ventana, fecha de fin)`. Va al responsable de la
         # oportunidad ganada; el opt-out es la preferencia de Ajustes.
-        _spec(
+        EspecificacionEvento(
             "pursuit.cartera_vence",
             "Se acerca el fin de un contrato en cartera",
             ("pursuit_id", "licitacion_id", "cartera_id", "meses", "fecha_fin", "destinatarios"),
@@ -468,7 +440,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
         # (`umbral=0`), una vez por umbral y por documento y vigencia. Va a
         # quien puede renovarlo: owner y admin de la organización. El opt-out
         # es la preferencia de Ajustes, para la campana y para el correo.
-        _spec(
+        EspecificacionEvento(
             "organizacion.documento_caduca",
             "Caduca un documento acreditativo de tu organización",
             ("organization_id", "documento_id", "tipo", "vigente_hasta", "umbral"),
@@ -480,7 +452,7 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             webhook_en_ajustes=True,
         ),
     )
-)
+}
 
 TIPOS: frozenset[str] = frozenset(CATALOGO)
 
@@ -849,28 +821,3 @@ def normalizar_formato(valor: str | None) -> Formato:
     if valor == "teams_adaptive_card":
         return "teams_adaptive_card"
     return FORMATO_POR_DEFECTO
-
-
-__all__ = [
-    "CATALOGO",
-    "CLAVES_INTERNAS",
-    "FAMILIAS",
-    "FORMATOS",
-    "FORMATO_POR_DEFECTO",
-    "GRUPOS_AJUSTES",
-    "TIPOS",
-    "TIPOS_SIN_CADUCIDAD",
-    "Canal",
-    "EspecificacionEvento",
-    "Formato",
-    "FrecuenciaEmail",
-    "PayloadIncompleto",
-    "TipoDeEventoDesconocido",
-    "especificacion",
-    "normalizar_formato",
-    "renderizar",
-    "suscripcion_cubre",
-    "suscripciones_validas",
-    "validar_payload",
-    "validar_tipo",
-]

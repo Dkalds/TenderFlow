@@ -1,43 +1,17 @@
+/**
+ * Renovaciones: los totales son del servidor y no de las filas (ADR-014 §2), lo que ya
+ * es tuyo no se ofrece anticipar, y el corte se enlaza sin navegar.
+ */
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { conProveedores } from "@/test/proveedores";
 import type { RenovacionRow } from "../../_hooks/use-renovaciones";
 
-/** El `context` que `renovaciones-lista.tsx` le pasa a cada fila. */
-interface RenovacionesRowContext {
-  onRowActivate: (licitacionId: string) => void;
-}
-
-/**
- * Lo que fija este suite de la vista Renovaciones de Mercado:
- *
- * 1. **Los cuatro totales salen del resumen del servidor**, no de las filas.
- *    El fixture los hace incompatibles a propósito —miles de contratos y
- *    millones de euros frente a tres filas— porque el fallo que ADR-014 §2
- *    prohíbe no se ve cuando los dos números coinciden: sumar la página
- *    servida daría un número más pequeño con pinta de total.
- * 2. **Una fila que ya es tuya no ofrece «Anticipar»**. El cruce con la
- *    cartera y con las oportunidades abiertas es fila a fila y sólo decide qué
- *    se pinta en la última celda; de él no sale ningún total, y este test lo
- *    comprueba de las dos formas: la marca aparece en su fila y los KPIs no se
- *    mueven por ella.
- * 3. **Sin cruce disponible, la tabla no se bloquea**: si las dos consultas de
- *    organización no han resuelto, todas las filas vuelven a ofrecer el CTA.
- * 4. **El corte es enlazable sin navegar**: la ventana y la búsqueda se siembran
- *    desde la URL y vuelven a ella con `history.replaceState`, no con el
- *    router. Era una petición RSC por cada pausa de 300 ms al escribir.
- * 5. **El enlace del aviso filtra lo que dice**: todos los criterios de la regla
- *    llegan a la lista y a los totales, los que la barra no enseña se ven aquí y
- *    se pueden quitar, y de la vista se vuelve a la regla con los mismos.
- */
-
-// URL de jsdom y el doble de `next/navigation` que la lee como Next.
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 
-// `useFilters` lee la URL con nuqs, que pide su adaptador; aquí la lee del mismo
-// doble de navegación que el resto de la vista.
+// `useFilters` lee la URL con nuqs, que pide su adaptador; aquí la lee del mismo doble
+// de navegación que el resto de la vista.
 const resetFilters = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/filters", async () => {
   const { useSearchParams } = await import("@/test/navegacion-superficial");
@@ -77,39 +51,24 @@ vi.mock("@/hooks/use-organization", () => ({
   useOrganizationStore: (selector: (estado: unknown) => unknown) => selector({ setActiveOrganizationId: vi.fn() }),
 }));
 
+/** Sin resolver la organización, las dos consultas del cruce no tienen datos. */
 const propias = vi.hoisted(() => ({
-  cartera: [] as { licitacion_id: string }[] | undefined,
-  pursuits: undefined as { items?: { licitacion_id: string }[] } | undefined,
+  cartera: undefined as { licitacion_id: string }[] | undefined,
+  pursuits: undefined as Map<string, number> | undefined,
 }));
 vi.mock("@/hooks/use-cartera", () => ({ useCartera: () => ({ data: propias.cartera }) }));
 vi.mock("@/hooks/use-pursuits", () => ({
-  useLicitacionesConPursuit: () => ({
-    data: propias.pursuits && new Map(propias.pursuits.items?.map((p, id) => [p.licitacion_id, id])),
-  }),
+  useLicitacionesConPursuit: () => ({ data: propias.pursuits }),
   useCreatePursuit: () => ({ mutateAsync: vi.fn() }),
 }));
 
-// Recharts en jsdom mide 0×0: el ranking por empresa no es el sujeto de este
-// suite y sólo añadiría ruido y tiempo.
-vi.mock("../renovaciones/renovaciones-cartera", () => ({
-  RenovacionesCartera: () => null,
-}));
-
-/**
- * `TableVirtuoso` no pinta una sola fila en jsdom: mide el viewport y ahí todo
- * vale 0×0, así que su `tbody` sale vacío y no habría nada que afirmar sobre
- * las filas. El doble monta **el mismo contrato** —el mapa `components`, el
- * `fixedHeaderContent`, el `itemContent` y el `context` que la lista le pasa—
- * sin virtualizar, que es justo lo que no se está probando aquí.
- */
+/** En jsdom `TableVirtuoso` mide 0×0 y no pinta filas: este doble cumple su contrato sin virtualizar. */
+type Contenedor = React.ComponentType<React.PropsWithChildren>;
 interface VirtuosoFalso {
   data: RenovacionRow[];
-  context: RenovacionesRowContext;
-  components: {
-    Table: React.ComponentType<React.PropsWithChildren>;
-    TableHead: React.ComponentType<React.PropsWithChildren>;
-    TableBody: React.ComponentType<React.PropsWithChildren>;
-    TableRow: React.ComponentType<React.PropsWithChildren<{ item: RenovacionRow; context: RenovacionesRowContext }>>;
+  context: object;
+  components: Record<"Table" | "TableHead" | "TableBody", Contenedor> & {
+    TableRow: React.ComponentType<React.PropsWithChildren<{ item: RenovacionRow; context: object }>>;
   };
   fixedHeaderContent: () => React.ReactNode;
   itemContent: (index: number, item: RenovacionRow) => React.ReactNode;
@@ -136,48 +95,35 @@ vi.mock("@/lib/api-client", async (importOriginal) => ({
 }));
 
 import RenovacionesView from "../renovaciones-view";
+import { RenovacionesCartera } from "../renovaciones/renovaciones-cartera";
 import { irA, router } from "@/test/navegacion-superficial";
 
-function query(): URLSearchParams {
-  return new URLSearchParams(window.location.search);
-}
+const fila = (licitacionId: string, titulo: string) => ({
+  licitacion_id: licitacionId,
+  titulo,
+  empresa: "OTRA CONSULTORA SA",
+  empresa_id: null,
+  es_ute: 0,
+  organo_contratacion: "ÓRGANO X",
+  importe_adjudicado: 1_000_000,
+  riesgo_cambio: 0.7,
+  dias_restantes: 30,
+  fecha_fin_efectiva: "2026-12-31",
+  fecha_fin_origen: "real",
+  fecha_fin_con_prorroga: null,
+  prorroga_meses: null,
+  retencion_model_version: 3 as number | null,
+  url: null,
+  ccaa: "Madrid",
+});
 
-/** Tres contratos que vencen; ninguno de ellos suma lo que dicen los KPIs. */
 const FILAS = [
-  fila("EXP-PROPIO", "Mantenimiento SAP del hospital", "TU EMPRESA SL"),
-  fila("EXP-ANTICIPADO", "Soporte SAP del ayuntamiento", "OTRA CONSULTORA SA"),
-  fila("EXP-AJENO", "Evolutivo SAP de la diputación", "TERCERA INTEGRADORA SL"),
+  fila("EXP-PROPIO", "Mantenimiento SAP del hospital"),
+  fila("EXP-ANTICIPADO", "Soporte SAP del ayuntamiento"),
+  fila("EXP-AJENO", "Evolutivo SAP de la diputación"),
 ];
 
-function fila(licitacionId: string, titulo: string, empresa: string) {
-  return {
-    licitacion_id: licitacionId,
-    titulo,
-    empresa,
-    empresa_id: null,
-    es_ute: 0,
-    organo_contratacion: "ÓRGANO X",
-    importe_adjudicado: 1_000_000,
-    riesgo_cambio: 0.7,
-    dias_restantes: 30,
-    fecha_fin_efectiva: "2026-12-31",
-    fecha_fin_origen: "real",
-    fecha_fin_con_prorroga: null,
-    prorroga_meses: null,
-    retencion_model_version: 3,
-    url: null,
-    ccaa: "Madrid",
-    cpv: null,
-    duracion_unidad: null,
-    duracion_valor: null,
-    fecha_adjudicacion: null,
-  };
-}
-
-/**
- * Totales del dataset completo: 4812 contratos, no las tres filas servidas.
- * Si alguien vuelve a derivarlos de `items`, los números de pantalla caen a 3.
- */
+/** Los del dataset completo: si alguien los deriva de las tres filas, la pantalla cae a 3. */
 const TOTALES = {
   contratos_venciendo: 4812,
   importe_en_juego: 912_000_000,
@@ -187,110 +133,65 @@ const TOTALES = {
   riesgo_alto: 0.5,
 };
 
-function pintar() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <RenovacionesView />
-      </TooltipProvider>
-    </QueryClientProvider>,
+function servir({ items = FILAS, totales = TOTALES as typeof TOTALES | null } = {}) {
+  fetchWithAuth.mockImplementation(async (url: string) =>
+    url.includes("/resumen") ? { months_ahead: 6, totales, items: [] } : { months_ahead: 6, items },
   );
 }
 
-// La implementación se vuelve a poner en cada test y no una sola vez al cargar
-// el módulo: así el `clearAllMocks` de abajo no puede dejar el `fetch` mudo si
-// alguien lo cambia por un `resetAllMocks`.
+const pintar = () => render(<RenovacionesView />, { wrapper: conProveedores() });
+const query = () => new URLSearchParams(window.location.search);
+const anticipar = () => screen.getAllByRole("button", { name: /^Anticipar la renovación de / });
+
 beforeEach(() => {
   irA("/mercado?vista=renovaciones");
-  fetchWithAuth.mockImplementation((url: string) =>
-    Promise.resolve(
-      url.includes("/resumen")
-        ? { months_ahead: 6, totales: TOTALES, items: [] }
-        : { items: FILAS, total: FILAS.length },
-    ),
-  );
+  servir();
 });
 
 afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
-  propias.cartera = [];
+  propias.cartera = undefined;
   propias.pursuits = undefined;
 });
 
-describe("Renovaciones — los totales son del servidor", () => {
-  it("pinta los totales del resumen y no el tamaño de la página servida", async () => {
-    pintar();
-
-    // 4812 contratos con 3 filas en la tabla: el titular describe la ventana
-    // entera, que es lo que el endpoint de resumen calcula. Una vez: la tira de
-    // cifras no lo repite.
-    expect(await screen.findByText("4812")).toBeInTheDocument();
-    expect(screen.getByText("77")).toBeInTheDocument();
-    expect(screen.queryByText("3")).not.toBeInTheDocument();
-  });
-
-  it("mientras el resumen no llega pinta «…», nunca ceros", () => {
+describe("Renovaciones — totales y tabla", () => {
+  it("pinta «…» mientras no llega el resumen, y luego sus totales, no el tamaño de la página", async () => {
     pintar();
     expect(screen.getAllByText("…")).toHaveLength(2);
     expect(screen.queryByText("0")).not.toBeInTheDocument();
-  });
-});
 
-describe("Renovaciones — la tabla dice si está entera", () => {
-  it("con menos filas que el tope son todas, y con el tope se avisa del recorte", async () => {
-    pintar();
+    // Una vez, en el titular: la tira de cifras no lo repite.
+    expect(await screen.findByText("4812")).toBeInTheDocument();
+    expect(screen.getByText("77")).toBeInTheDocument();
+    expect(screen.queryByText("3")).not.toBeInTheDocument();
     expect(await screen.findByText(/^Todos los que vencen en la ventana/)).toBeInTheDocument();
-    cleanup();
+  });
 
-    const llena = Array.from({ length: 200 }, (_, i) => fila(`EXP-${i}`, `Contrato ${i}`, "EMPRESA SL"));
-    fetchWithAuth.mockImplementation((url: string) =>
-      Promise.resolve(
-        url.includes("/resumen") ? { months_ahead: 6, totales: TOTALES, items: [] } : { months_ahead: 6, items: llena },
-      ),
-    );
+  it("con el tope de filas avisa de que no son todas", async () => {
+    servir({ items: Array.from({ length: 200 }, (_, i) => fila(`EXP-${i}`, `Contrato ${i}`)) });
     pintar();
     await screen.findByText("Contrato 199");
     expect(screen.getByText(/^Los 200 contratos más accionables.*No son todos los que vencen/)).toBeInTheDocument();
   });
-});
 
-describe("Renovaciones — qué riesgo es alto", () => {
-  it("rotula el KPI y marca las filas con el corte del servidor", async () => {
-    fetchWithAuth.mockImplementation((url: string) =>
-      Promise.resolve(
-        url.includes("/resumen")
-          ? { months_ahead: 6, totales: TOTALES, items: [] }
-          : {
-              items: [
-                { ...FILAS[0], riesgo_cambio: 0.5 },
-                { ...FILAS[1], riesgo_cambio: 0.49 },
-              ],
-              months_ahead: 6,
-            },
-      ),
-    );
+  it("rotula el KPI y marca las filas con el corte de riesgo del servidor", async () => {
+    servir({
+      items: [
+        { ...FILAS[0], riesgo_cambio: 0.5 },
+        { ...FILAS[1], riesgo_cambio: 0.49 },
+      ],
+    });
     pintar();
 
     expect(await screen.findByText("Riesgo de cambio ≥ 50%")).toBeInTheDocument();
     expect(await screen.findByText("50%")).toHaveClass("text-destructive");
     expect(screen.getByText("49%")).not.toHaveClass("text-destructive");
   });
-});
 
-describe("Renovaciones — de dónde sale el riesgo", () => {
   it.each([
     [3, "Estimación del modelo de retención (v3)"],
     [null, "Estimación histórica: cuánto cambian de proveedor los contratos parecidos"],
-  ])("con versión %s dice «%s»", async (version, texto) => {
-    fetchWithAuth.mockImplementation((url: string) =>
-      Promise.resolve(
-        url.includes("/resumen")
-          ? { months_ahead: 6, totales: TOTALES, items: [] }
-          : { items: [{ ...FILAS[0], retencion_model_version: version }], total: 1 },
-      ),
-    );
+  ])("con versión de modelo %s dice que el riesgo es «%s»", async (version, texto) => {
+    servir({ items: [{ ...FILAS[0], retencion_model_version: version }] });
     pintar();
 
     fireEvent.pointerMove(await screen.findByText(/^70\s*%$/), { pointerType: "mouse" });
@@ -298,39 +199,78 @@ describe("Renovaciones — de dónde sale el riesgo", () => {
   });
 });
 
+describe("Renovaciones — la cartera en juego no se da por vacía mientras carga ni si falla", () => {
+  const VACIO = "Ninguna empresa con contratos que venzan en esta ventana";
+  const esqueleto = () => document.querySelector('[data-slot="skeleton"]');
+
+  it("cargando", () => {
+    render(<RenovacionesCartera meses="6" topCartera={[]} isLoading />);
+
+    expect(screen.getByText("Cartera en juego por empresa")).toBeInTheDocument();
+    expect(esqueleto()).toBeInTheDocument();
+    expect(screen.queryByText(VACIO)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("con error, que además se puede reintentar", () => {
+    const onRetry = vi.fn();
+    const error = new Error("Resumen no disponible");
+    render(<RenovacionesCartera meses="12" topCartera={[]} isLoading={false} error={error} onRetry={onRetry} />);
+
+    const alerta = screen.getByRole("alert");
+    expect(alerta).toHaveTextContent("No se pudo cargar la cartera en juego");
+    expect(alerta).toHaveTextContent("Resumen no disponible");
+    expect(screen.queryByText(VACIO)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("solo lo dice cuando el resumen terminó sin error y sin datos", () => {
+    render(<RenovacionesCartera meses="6" topCartera={[]} isLoading={false} error={null} />);
+
+    expect(screen.getByRole("status")).toHaveTextContent(VACIO);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(esqueleto()).not.toBeInTheDocument();
+  });
+});
+
 describe("Renovaciones — lo que ya es tuyo", () => {
   it("una fila en cartera se marca y no ofrece «Anticipar»", async () => {
     propias.cartera = [{ licitacion_id: "EXP-PROPIO" }];
-    propias.pursuits = { items: [{ licitacion_id: "EXP-ANTICIPADO" }] };
+    propias.pursuits = new Map([["EXP-ANTICIPADO", 1]]);
     pintar();
 
     await screen.findByText("En tu cartera");
     expect(screen.getByText("Anticipada")).toBeInTheDocument();
 
     // El CTA sobrevive sólo para el contrato ajeno, y se nombra por su fila.
-    const anticipar = screen.getAllByRole("button", { name: /^Anticipar la renovación de / });
-    expect(anticipar).toHaveLength(1);
-    expect(anticipar[0]).toHaveAccessibleName(/Evolutivo SAP de la diputación/);
+    expect(anticipar()).toHaveLength(1);
+    expect(anticipar()[0]).toHaveAccessibleName(/Evolutivo SAP de la diputación/);
 
     // Y el cruce no toca los totales: siguen siendo los del resumen.
     expect(screen.getByText("4812")).toBeInTheDocument();
   });
 
   it("sin cruce disponible todas las filas vuelven a ofrecer «Anticipar»", async () => {
-    // Es la degradación de una organización sin resolver: las dos consultas
-    // están deshabilitadas y `data` es `undefined`.
-    propias.cartera = undefined;
-    propias.pursuits = undefined;
     pintar();
-
-    await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: /^Anticipar la renovación de / })).toHaveLength(FILAS.length),
-    );
+    await waitFor(() => expect(anticipar()).toHaveLength(FILAS.length));
     expect(screen.queryByText("En tu cartera")).not.toBeInTheDocument();
   });
 });
 
 describe("Renovaciones — el segmento de una regla (CU-43)", () => {
+  /** Los criterios que la vista y la regla llaman igual. */
+  const COMUNES = {
+    q: "mantenimiento",
+    tecnologia: "SAP",
+    ccaa: "Andalucía",
+    provincia: "Sevilla",
+    procedimiento: "1",
+    cpv: "722",
+    organo: "Junta de Andalucía, Hacienda",
+    tipo_contrato: "2",
+  };
   /** Lo que escribe `Segmento.ruta` para una regla con todos sus criterios. */
   const ENLACE_DEL_AVISO =
     "/mercado?vista=renovaciones&meses=12&q=mantenimiento&tecnologia=SAP&ccaa=Andaluc%C3%ADa&provincia=Sevilla" +
@@ -343,34 +283,23 @@ describe("Renovaciones — el segmento de una regla (CU-43)", () => {
     return { lista: de("/renovaciones"), resumen: de("/resumen") };
   }
 
+  const enlace = () => screen.queryByRole("link", { name: "Avisarme de este segmento" });
   function prefillDelEnlace(): unknown {
-    const enlace = screen.getByRole("link", { name: "Avisarme de este segmento" });
-    const url = new URL(enlace.getAttribute("href")!, "http://web");
+    const url = new URL(enlace()!.getAttribute("href")!, "http://web");
     expect(url.pathname).toBe("/mi-watchlist");
     return JSON.parse(url.searchParams.get("prefill")!);
   }
 
-  it("el enlace del aviso filtra la lista y los totales por todos los criterios", async () => {
+  it("el enlace del aviso filtra la lista y los totales, y vuelve a la regla, con todos los criterios", async () => {
     irA(ENLACE_DEL_AVISO);
     pintar();
 
     await waitFor(() => expect(pedidas().resumen).toBeDefined());
-    const criterios = {
-      months: "12",
-      q: "mantenimiento",
-      tecnologia: "SAP",
-      ccaa: "Andalucía",
-      provincia: "Sevilla",
-      procedimiento: "1",
-      min_importe: "100000",
-      max_importe: "500000",
-      cpv: "722",
-      organo: "Junta de Andalucía, Hacienda",
-      tipo_contrato: "2",
-    };
+    const criterios = { ...COMUNES, months: "12", min_importe: "100000", max_importe: "500000" };
     expect(Object.fromEntries(pedidas().resumen!)).toEqual(criterios);
     expect(Object.fromEntries(pedidas().lista!)).toEqual({ ...criterios, order_by: "score", limit: "200" });
     expect(screen.getByText(/importe que se filtra es el adjudicado, sin IVA/)).toBeInTheDocument();
+    expect(prefillDelEnlace()).toEqual({ ...COMUNES, importe_min: "100000", importe_max: "500000" });
   });
 
   it("los criterios que la barra no tiene se ven y se quitan de uno en uno", async () => {
@@ -387,24 +316,6 @@ describe("Renovaciones — el segmento de una regla (CU-43)", () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
-  it("«Avisarme de este segmento» lleva los mismos criterios al alta de la regla", async () => {
-    irA(ENLACE_DEL_AVISO);
-    pintar();
-
-    expect(prefillDelEnlace()).toEqual({
-      q: "mantenimiento",
-      tecnologia: "SAP",
-      ccaa: "Andalucía",
-      provincia: "Sevilla",
-      procedimiento: "1",
-      importe_min: "100000",
-      importe_max: "500000",
-      cpv: "722",
-      organo: "Junta de Andalucía, Hacienda",
-      tipo_contrato: "2",
-    });
-  });
-
   it("lo que una regla no guarda se dice en vez de recortarse", () => {
     irA("/mercado?vista=renovaciones&tecnologia=SAP&ccaa=Madrid,Galicia&procedimiento=1,9");
     pintar();
@@ -415,26 +326,22 @@ describe("Renovaciones — el segmento de una regla (CU-43)", () => {
     ).toBeInTheDocument();
   });
 
-  it("si no queda nada que guardar, no ofrece el aviso y dice qué falta", () => {
-    irA("/mercado?vista=renovaciones&tecnologia=SAP,CLOUD_INFRA");
+  it.each([
+    [
+      "si no queda nada que guardar, dice qué falta",
+      "&tecnologia=SAP,CLOUD_INFRA",
+      /«SAP o Infraestructura, cloud y redes»: deja un solo valor/,
+    ],
+    ["sin filtros, explica cómo acotar", "", /Filtra por tecnología, comunidad o importe/],
+  ])("no ofrece una regla vacía: %s", (_caso, filtros, texto) => {
+    irA(`/mercado?vista=renovaciones${filtros}`);
     pintar();
-
-    expect(screen.queryByRole("link", { name: "Avisarme de este segmento" })).toBeNull();
-    expect(screen.getByText(/«SAP o Infraestructura, cloud y redes»: deja un solo valor/)).toBeInTheDocument();
-  });
-
-  it("sin filtros no hay segmento: explica cómo acotar en vez de ofrecer una regla vacía", () => {
-    pintar();
-    expect(screen.queryByRole("link", { name: "Avisarme de este segmento" })).toBeNull();
-    expect(screen.getByText(/Filtra por tecnología, comunidad o importe/)).toBeInTheDocument();
+    expect(enlace()).toBeNull();
+    expect(screen.getByText(texto)).toBeInTheDocument();
   });
 
   it("un segmento sin vencimientos lo dice y deja quitar todos los filtros", async () => {
-    fetchWithAuth.mockImplementation((url: string) =>
-      Promise.resolve(
-        url.includes("/resumen") ? { months_ahead: 6, totales: null, items: [] } : { items: [], total: 0 },
-      ),
-    );
+    servir({ items: [], totales: null });
     irA("/mercado?vista=renovaciones&meses=12&tecnologia=SAP&cpv=722");
     pintar();
 
@@ -469,11 +376,8 @@ describe("Renovaciones — el corte es enlazable", () => {
     irA("/mercado?renovacion_q=diputación");
     pintar();
 
-    // Filtra sobre las filas ya servidas: queda la que casa y desaparecen las
-    // otras dos. `q` es el ámbito global y no puede significar esto.
-    await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: /^Anticipar la renovación de / })).toHaveLength(1),
-    );
+    // Filtra sobre las filas ya servidas; `q` es el ámbito global y no puede significar esto.
+    await waitFor(() => expect(anticipar()).toHaveLength(1));
     expect(screen.getByRole("searchbox")).toHaveValue("diputación");
   });
 
@@ -483,11 +387,9 @@ describe("Renovaciones — el corte es enlazable", () => {
 
     fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "diputación" } });
 
-    // Con debounce: la URL no se toca a cada tecla, sino al pararse.
     expect(query().has("renovacion_q")).toBe(false);
     await waitFor(() => expect(query().get("renovacion_q")).toBe("diputación"));
-    // Ni `replace` ni `push`: antes cada pausa era una petición RSC. El resto
-    // del ámbito sigue ahí y el historial no crece.
+    // Con el router, cada pausa sería una petición RSC.
     expect(router.replace).not.toHaveBeenCalled();
     expect(router.push).not.toHaveBeenCalled();
     expect(query().get("vista")).toBe("renovaciones");

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TypedDict
 
-from db.database import connect, connect_read, get_table_columns, now_utc_iso
+from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
 
@@ -75,16 +75,14 @@ class CspViolationRepository:
         document_uri: str,
         source_file: str,
     ) -> None:
-        """Persiste una violación CSP (si la tabla existe)."""
+        """Persiste una violación CSP; un fallo solo queda en el log."""
         try:
-            now = now_utc_iso()
             with connect() as c:
-                if get_table_columns(c, "csp_violations"):
-                    c.execute(
-                        "INSERT INTO csp_violations "
-                        "(blocked_uri, violated_directive, document_uri, source_file, created_at) "
-                        "VALUES (%s, %s, %s, %s, %s)",
-                        (blocked_uri, violated_directive, document_uri, source_file, now),
-                    )
+                c.execute(
+                    "INSERT INTO csp_violations "
+                    "(blocked_uri, violated_directive, document_uri, source_file, created_at) "
+                    "VALUES (%s, %s, %s, %s, %s)",
+                    (blocked_uri, violated_directive, document_uri, source_file, now_utc_iso()),
+                )
         except Exception as exc:
             log.debug("csp_violation_persist_failed", error=str(exc))

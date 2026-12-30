@@ -36,6 +36,7 @@ from llm.providers import (
     LLMAuthError,
     LLMModelUnavailableError,
     backoff_wait,
+    raise_if_permanent,
     stop_requested,
 )
 from observability.logging import get_logger
@@ -71,14 +72,13 @@ def _is_retryable(exc: Exception) -> bool:
     if isinstance(exc, (ConnectionError, TimeoutError)):
         return True
     # openai.APIStatusError / httpx errors por código
-    code = getattr(exc, "status_code", None)
-    if code in _RETRYABLE_HTTP_CODES:
+    if getattr(exc, "status_code", None) in _RETRYABLE_HTTP_CODES:
         return True
     mensaje = str(exc).lower()
     if any(k in mensaje for k in _RETRYABLE_MESSAGES):
         return True
     # Nombres comunes de excepciones transitorias de openai-python
-    return any(k in name for k in ("ratelimit", "timeout", "connection", "apiconnection"))
+    return any(k in name for k in ("ratelimit", "timeout", "connection"))
 
 
 def _fill_estimated_usage(
@@ -257,17 +257,7 @@ def stream(
             # re-lanzamos para que el consumidor perciba el corte del stream.
             if yielded:
                 raise
-            status_code = getattr(exc, "status_code", None)
-            if status_code in AUTH_HTTP_CODES:
-                # Ver `LLMAuthError`: reintentar no arregla una key rechazada, y
-                # devolver vacío escondería la causa.
-                log.error("llm_openai.auth_rejected", model=model, status_code=status_code)
-                raise LLMAuthError(model=model, status_code=int(status_code)) from exc
-            if status_code in MODEL_UNAVAILABLE_HTTP_CODES:
-                # Ver `LLMModelUnavailableError`: el 410 de un modelo retirado
-                # acababa en stream vacío y el consumidor no veía la causa.
-                log.error("llm_openai.model_unavailable", model=model, status_code=status_code)
-                raise LLMModelUnavailableError(model=model, status_code=int(status_code)) from exc
+            raise_if_permanent(exc, model=model, provider="openai")
             if attempt < max_attempts and _is_retryable(exc):
                 wait = 2 ** (attempt - 1)  # 1s, 2s
                 log.warning(

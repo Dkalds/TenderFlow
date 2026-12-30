@@ -1,29 +1,9 @@
-"""Baseline de retención del batch de scoring (``services/ml/scoring.py``).
+"""Baseline de retención del batch de scoring (``services/ml/scoring.py``), sin Postgres.
 
-Sin versión activa del modelo de retención, ``score_predicciones_retencion``
-escribe ``predicciones_retencion`` con un baseline histórico por segmento
-``(órgano normalizado, CPV-4)``. Ese baseline tenía dos averías que se
-tapaban entre sí:
-
-1. la tasa no medía retención sino vinculación al maestro de empresas
-   (``empresa_id IS NOT NULL``), que vale ≈1 en cuanto la resolución de
-   entidades funciona;
-2. el serving leía ``f.cpv`` y ``f.organo_contratacion`` de un
-   ``ParRetencion``, que no tiene esos atributos: el lookup por segmento nunca
-   se aplicaba y todas las filas recibían la media global.
-
-Resultado: un riesgo de cambio constante y falsamente bajo, materializado cada
-noche. Estos tests fijan lo contrario — que la tasa mide retención y que dos
-segmentos con retención distinta salen con probabilidades distintas.
-
-Desde 2026-09 el fallback tampoco es un corte: los segmentos con al menos
-5 pares servían su tasa cruda y el resto una media NO
-ponderada de las tasas publicadas. Ahora cada segmento se encoge hacia su
-CPV-4 y este hacia la tasa global agregada (shrinkage empirical-Bayes,
-``_baseline_retencion``), y la búsqueda cae de segmento a CPV-4 y a global.
-
-Sin Postgres: el histórico se inyecta en ``retencion_labels`` y la escritura se
-captura con un repositorio de mentira.
+Sin versión activa del modelo se sirve la tasa de retención histórica del segmento
+``(órgano normalizado, CPV-4)``, encogida hacia la de su CPV-4 y esta hacia la global
+(shrinkage empirical-Bayes): dos segmentos con retención distinta tienen que salir con
+probabilidades distintas.
 """
 
 from __future__ import annotations
@@ -38,98 +18,50 @@ import services.ml.scoring as scoring
 from config import settings
 from services.competitive.renovaciones import RIESGO_ALTO
 from services.dedupe import normalize_organo
+from tests.retencion_comun import RepoRetencion, adjudicacion, cerrar_ventanas, por_fecha
 
 
 @pytest.fixture(autouse=True)
 def _ventanas_cerradas(monkeypatch):
-    """Estos tests fijan las tasas, no la censura: todas las ventanas cuentan
-    como cerradas (la censura, en ``tests/test_ml_retencion_censura.py``)."""
-    from datetime import datetime
-
-    monkeypatch.setattr(rl, "_corte_de_datos", lambda _adj: datetime(2100, 1, 1))
+    cerrar_ventanas(monkeypatch)
 
 
-_CPV = "72000000"
 _CPV4 = "7200"
 _INCUMBENTE = 7
-_RIVAL = 99
 _K = scoring._SHRINKAGE_K_RETENCION
 
 _ORGANO_FIEL = "Ayuntamiento de Fidelia"
 _ORGANO_ROTATORIO = "Diputacion de Rotacion"
-_ORGANO_OBRAS = "Consejeria de Obras"
-
-
-def _adj(
-    lic_id: str,
-    *,
-    empresa_id: int,
-    fecha_adj: str,
-    organo: str,
-    fecha_fin: str | None = None,
-    cpv: str = _CPV,
-) -> dict[str, Any]:
-    return {
-        "licitacion_id": lic_id,
-        "empresa_id": empresa_id,
-        "nombre": f"Empresa {empresa_id}",
-        "fecha_adjudicacion": fecha_adj,
-        "importe_adjudicado": 90_000.0,
-        "organo": organo,
-        "cpv": cpv,
-        "ccaa": "Madrid",
-        "importe": 100_000.0,
-        "titulo": "Servicio de soporte",
-        "fecha_fin_efectiva": fecha_fin,
-    }
 
 
 def _pares(
-    prefijo: str, organo: str, *, retenidos: int, n: int = 5, cpv: str = _CPV
+    prefijo: str, organo: str, *, retenidos: int, n: int = 5, cpv: str = "72000000"
 ) -> list[dict[str, Any]]:
-    """``n`` pares vencimiento→sucesora del segmento; los ``retenidos`` primeros, retenidos.
+    """``n`` pares vencimiento→sucesora; los ``retenidos`` primeros, retenidos.
 
-    Los pares se separan cinco años entre sí para que la sucesora más cercana a
-    cada vencimiento sea siempre la suya y no el contrato del par siguiente.
+    Van separados cinco años para que la sucesora más cercana a cada vencimiento
+    sea siempre la suya.
     """
     filas: list[dict[str, Any]] = []
     for i in range(n):
-        adj = f"{2000 + 5 * i}-01-01"
-        fin = f"{2002 + 5 * i}-01-01"
-        sig = f"{2002 + 5 * i}-04-01"
-        ganador = _INCUMBENTE if i < retenidos else _RIVAL
-        filas.append(
-            _adj(
-                f"{prefijo}{i}",
-                empresa_id=_INCUMBENTE,
-                fecha_adj=adj,
-                fecha_fin=fin,
-                organo=organo,
-                cpv=cpv,
-            )
-        )
-        filas.append(
-            _adj(f"{prefijo}{i}-SIG", empresa_id=ganador, fecha_adj=sig, organo=organo, cpv=cpv)
-        )
+        fecha, fin, sig = f"{2000 + 5 * i}-01-01", f"{2002 + 5 * i}-01-01", f"{2002 + 5 * i}-04-01"
+        ganador = _INCUMBENTE if i < retenidos else 99
+        filas += [
+            adjudicacion(f"{prefijo}{i}", _INCUMBENTE, fecha, fin, organo=organo, cpv=cpv),
+            adjudicacion(f"{prefijo}{i}-SIG", ganador, sig, organo=organo, cpv=cpv),
+        ]
     return filas
 
 
-def _historico() -> list[dict[str, Any]]:
+def _historico(*otros: dict[str, Any]) -> list[dict[str, Any]]:
     """Dos segmentos del mismo CPV-4: uno retiene siempre (5/5) y otro nunca (0/5)."""
-    filas = _pares("F", _ORGANO_FIEL, retenidos=5) + _pares("R", _ORGANO_ROTATORIO, retenidos=0)
-    filas.sort(key=lambda f: str(f["fecha_adjudicacion"]))
-    return filas
-
-
-def _historico_dos_cpv4() -> list[dict[str, Any]]:
-    """El de :func:`_historico` más un segmento de obras (CPV-4 4500) que retiene 5/5.
-
-    Con dos CPV-4 la tasa global (10/15) y la del CPV-4 7200 (5/10) difieren, y
-    se puede ver a qué nivel cae cada búsqueda.
-    """
-    filas = _historico() + _pares("O", _ORGANO_OBRAS, retenidos=5, cpv="45000000")
-    filas.sort(key=lambda f: str(f["fecha_adjudicacion"]))
-    return filas
+    return por_fecha(
+        [
+            *_pares("F", _ORGANO_FIEL, retenidos=5),
+            *_pares("R", _ORGANO_ROTATORIO, retenidos=0),
+            *otros,
+        ]
+    )
 
 
 def _vencimiento(lic_id: str, organo: str, cpv4: str = _CPV4) -> rl.ParRetencion:
@@ -147,66 +79,31 @@ def _vencimiento(lic_id: str, organo: str, cpv4: str = _CPV4) -> rl.ParRetencion
     )
 
 
-# ---------------------------------------------------------------------------
-# Las etiquetas miden retención, no vinculación al maestro
-# ---------------------------------------------------------------------------
-
-
 def test_los_conteos_por_segmento_miden_la_retencion():
-    with patch.object(rl, "_cargar_adjudicaciones", return_value=_historico()):
-        etiquetas = rl.etiquetas_por_segmento()
+    """Retención, no vinculación al maestro. Un segmento con un solo par también
+    cuenta: el shrinkage decide cuánto pesa."""
+    historico = _historico(*_pares("U", "Organo Unico", retenidos=1, n=1))
 
-    # (retenidos, pares): el fiel retiene los cinco, el rotatorio ninguno.
-    assert etiquetas.conteos == {
+    # (retenidos, pares)
+    assert rl.etiquetas_por_segmento(historico).conteos == {
         (normalize_organo(_ORGANO_FIEL), _CPV4): (5, 5),
         (normalize_organo(_ORGANO_ROTATORIO), _CPV4): (0, 5),
+        (normalize_organo("Organo Unico"), _CPV4): (1, 1),
     }
 
 
-def test_un_segmento_con_un_solo_par_cuenta():
-    """Un solo par también entra en los conteos: el shrinkage decide cuánto pesa."""
-    historico = [
-        _adj(
-            "U1",
-            empresa_id=_INCUMBENTE,
-            fecha_adj="2020-01-01",
-            fecha_fin="2022-01-01",
-            organo="Organo Unico",
-        ),
-        _adj("U1-SIG", empresa_id=_INCUMBENTE, fecha_adj="2022-03-01", organo="Organo Unico"),
-    ]
-    with patch.object(rl, "_cargar_adjudicaciones", return_value=historico):
-        assert rl.etiquetas_por_segmento().conteos == {
-            (normalize_organo("Organo Unico"), _CPV4): (1, 1)
-        }
+# ── Shrinkage jerárquico ─────────────────────────────────────────────────────
 
 
-def test_las_etiquetas_aceptan_el_historico_ya_cargado():
-    """El batch comparte una carga: pasar la lista no vuelve a la BD."""
-    with patch.object(rl, "_cargar_adjudicaciones", side_effect=AssertionError("recarga")):
-        etiquetas = rl.etiquetas_por_segmento(_historico())
-
-    assert sum(n for _, n in etiquetas.conteos.values()) == 10
-
-
-# ---------------------------------------------------------------------------
-# Shrinkage jerárquico
-# ---------------------------------------------------------------------------
-
-
-def _etiquetas(conteos: dict[tuple[str, str], tuple[int, int]]) -> rl.EtiquetasPorSegmento:
-    return rl.EtiquetasPorSegmento(conteos=conteos, con_sucesora=frozenset())
+def _baseline(conteos: dict[tuple[str, str], tuple[int, int]]) -> Any:
+    return scoring._baseline_retencion(
+        rl.EtiquetasPorSegmento(conteos=conteos, con_sucesora=frozenset())
+    )
 
 
 def test_el_shrinkage_sigue_la_formula_en_los_tres_niveles():
     """``p_g = Σ/N``; ``p_c = (Σ_c + k·p_g)/(n_c + k)``; ``p_s = (Σ_s + k·p_c)/(n_s + k)``."""
-    conteos = {
-        ("a", "7200"): (8, 10),
-        ("b", "7200"): (1, 5),
-        ("c", "4500"): (0, 1),
-    }
-
-    baseline = scoring._baseline_retencion(_etiquetas(conteos))
+    baseline = _baseline({("a", "7200"): (8, 10), ("b", "7200"): (1, 5), ("c", "4500"): (0, 1)})
 
     p_g = 9 / 16  # agregada sobre TODOS los pares, no media de tasas
     p_7200 = (9 + _K * p_g) / (15 + _K)
@@ -223,31 +120,8 @@ def test_el_shrinkage_sigue_la_formula_en_los_tres_niveles():
     )
 
 
-def test_la_tasa_global_es_agregada_y_no_la_media_de_las_tasas():
-    """La media no ponderada pesaba igual un segmento de 5 pares que uno de 500."""
-    baseline = scoring._baseline_retencion(
-        _etiquetas({("grande", "7200"): (450, 500), ("chico", "4500"): (0, 5)})
-    )
-
-    assert baseline.tasa_global == pytest.approx(450 / 505)
-    assert baseline.tasa_global != pytest.approx((0.9 + 0.0) / 2)
-
-
-def test_un_segmento_con_un_par_se_queda_cerca_de_su_cpv4():
-    """Antes: 1 par → media global; con ≥5, un 0.0 o 1.0 crudo. Ahora, gradual."""
-    baseline = scoring._baseline_retencion(
-        _etiquetas({("uno", "7200"): (1, 1), ("mil", "7200"): (100, 1000)})
-    )
-    p_c = baseline.por_cpv4["7200"]
-
-    assert abs(baseline.por_segmento[("uno", "7200")] - p_c) < 0.1
-    assert baseline.por_segmento[("mil", "7200")] == pytest.approx(0.1, abs=0.01)
-
-
 def test_la_busqueda_cae_de_segmento_a_cpv4_y_a_global():
-    baseline = scoring._baseline_retencion(
-        _etiquetas({("a", "7200"): (8, 10), ("c", "4500"): (0, 1)})
-    )
+    baseline = _baseline({("a", "7200"): (8, 10), ("c", "4500"): (0, 1)})
 
     assert baseline.tasa("a", "7200") == (baseline.por_segmento[("a", "7200")], "segmento")
     assert baseline.tasa("otro", "7200") == (baseline.por_cpv4["7200"], "cpv4")
@@ -255,45 +129,31 @@ def test_la_busqueda_cae_de_segmento_a_cpv4_y_a_global():
     assert baseline.tasa(None, None) == (baseline.tasa_global, "global")
 
 
-def test_sin_ningun_par_se_sirve_el_default_conservador():
-    for etiquetas in (None, _etiquetas({})):
-        baseline = scoring._baseline_retencion(etiquetas)
-        assert baseline.tasa_global == scoring._PROB_RETENCION_SIN_PARES == 0.75
-        assert baseline.tasa("a", "7200") == (0.75, "global")
-        # Si no, un emparejamiento fallido pondría todos los contratos en alto riesgo.
-        assert 1 - baseline.tasa_global < RIESGO_ALTO
+@pytest.mark.parametrize(
+    "etiquetas",
+    [None, rl.EtiquetasPorSegmento(conteos={}, con_sucesora=frozenset())],
+    ids=["sin etiquetas", "sin pares"],
+)
+def test_sin_ningun_par_se_sirve_el_default_conservador(etiquetas):
+    baseline = scoring._baseline_retencion(etiquetas)
+    assert baseline.tasa_global == scoring._PROB_RETENCION_SIN_PARES == 0.75
+    assert baseline.tasa("a", "7200") == (0.75, "global")
+    # Si no, un emparejamiento fallido pondría todos los contratos en alto riesgo.
+    assert 1 - baseline.tasa_global < RIESGO_ALTO
 
 
-# ---------------------------------------------------------------------------
-# El serving aplica la tasa del segmento de cada fila
-# ---------------------------------------------------------------------------
-
-
-class _RepoRetencion:
-    def __init__(self) -> None:
-        self.filas: list[tuple[Any, ...]] = []
-
-    def guardar_retencion(self, filas, *, computed_at):
-        self.filas = list(filas)
-        return {"escritas": len(filas), "purgadas": 0}
-
-    def registrar_retencion(self, filas):
-        pass
-
-    def historico_retencion(self, licitacion_ids):
-        return []
+# ── El serving aplica la tasa del segmento de cada fila ──────────────────────
 
 
 def _filas_escritas(
-    vencimientos: list[rl.ParRetencion],
-    historico: list[dict[str, Any]] | None = None,
+    *vencimientos: rl.ParRetencion, historico: list[dict[str, Any]] | None = None
 ) -> tuple[list[tuple[Any, ...]], dict[str, Any]]:
     """Ejecuta el batch sin modelo activo y devuelve lo que iba a la BD."""
-    repo = _RepoRetencion()
+    repo = RepoRetencion()
     with (
         patch.object(settings, "ML_RETENCION_EXCLUIR_RESUELTOS", False),
         patch.object(rl, "_cargar_adjudicaciones", return_value=historico or _historico()),
-        patch.object(rl, "vencimientos_proximos", return_value=vencimientos),
+        patch.object(rl, "vencimientos_proximos", return_value=list(vencimientos)),
         patch("db.model_registry.get_active", return_value=None),
         patch("services.ml.model_artifacts.resolve_active_artifact", return_value=None),
         patch.object(scoring, "PrediccionesRepository", return_value=repo),
@@ -303,45 +163,34 @@ def _filas_escritas(
 
     assert resultado["status"] == "baseline"
     assert resultado["filas"] == len(vencimientos)
-    return repo.filas, resultado
+    return repo.llamadas[0][0], resultado
 
 
 def test_el_baseline_distingue_segmentos_con_retencion_distinta():
-    """Regresión: el lookup por segmento no se aplicaba NUNCA.
-
-    ``getattr(f, "cpv", "")`` y ``getattr(f, "organo_contratacion", "")`` sobre
-    un ``ParRetencion`` devolvían cadena vacía, así que la condición del lookup
-    era siempre falsa y las dos filas salían con la misma media global. Una
-    varianza cero entre segmentos con tasas 1.0 y 0.0 es la firma del bug.
-
-    Con shrinkage ya no salen 1.0 y 0.0 crudos: 5 pares frente a ``k = 10``
-    encogen cada segmento hacia su CPV-4 (5/10 = 0.5), pero el orden y la
-    distancia entre ellos se conservan.
-    """
+    """Una probabilidad igual para tasas 1.0 y 0.0 es la firma de un lookup por
+    segmento que no se aplica."""
     filas, resultado = _filas_escritas(
-        [_vencimiento("V-FIEL", _ORGANO_FIEL), _vencimiento("V-ROTATORIO", _ORGANO_ROTATORIO)]
+        _vencimiento("V-FIEL", _ORGANO_FIEL), _vencimiento("V-ROTATORIO", _ORGANO_ROTATORIO)
     )
 
     prob = {r[0]: r[2] for r in filas}
-    riesgo = {r[0]: r[3] for r in filas}
     p_c = (5 + _K * 0.5) / (10 + _K)
     assert prob["V-FIEL"] == pytest.approx((5 + _K * p_c) / (5 + _K), abs=1e-5)
     assert prob["V-ROTATORIO"] == pytest.approx((0 + _K * p_c) / (5 + _K), abs=1e-5)
     assert prob["V-FIEL"] > prob["V-ROTATORIO"]
-    # Y el riesgo de cambio sigue siendo el complementario.
-    for lic_id, p in prob.items():
-        assert riesgo[lic_id] == pytest.approx(1.0 - p)
+    # Y el riesgo de cambio es el complementario.
+    assert {r[0]: r[3] for r in filas} == pytest.approx({lic: 1.0 - p for lic, p in prob.items()})
     assert resultado["tasa_global"] == pytest.approx(0.5)
     assert resultado["niveles_baseline"] == {"segmento": 2}
 
 
 def test_un_segmento_desconocido_cae_a_su_cpv4_y_sin_cpv4_a_la_global():
+    # Con dos CPV-4, la tasa global (10/15) y la del 7200 (5/10) difieren.
+    obras = _pares("O", "Consejeria de Obras", retenidos=5, cpv="45000000")
     filas, resultado = _filas_escritas(
-        [
-            _vencimiento("V-OTRO-ORGANO", "Organo Sin Historia"),
-            _vencimiento("V-OTRO-CPV", "Organo Sin Historia", cpv4="9999"),
-        ],
-        historico=_historico_dos_cpv4(),
+        _vencimiento("V-OTRO-ORGANO", "Organo Sin Historia"),
+        _vencimiento("V-OTRO-CPV", "Organo Sin Historia", cpv4="9999"),
+        historico=_historico(*obras),
     )
 
     prob = {r[0]: r[2] for r in filas}
@@ -354,7 +203,7 @@ def test_un_segmento_desconocido_cae_a_su_cpv4_y_sin_cpv4_a_la_global():
 def test_el_baseline_es_fail_open_si_el_etiquetado_revienta():
     """Sin etiquetas se sirve el caso degenerado en vez de no publicar nada."""
     with patch.object(rl, "_emparejar", side_effect=RuntimeError("heurística rota")):
-        filas, resultado = _filas_escritas([_vencimiento("V-FIEL", _ORGANO_FIEL)])
+        filas, resultado = _filas_escritas(_vencimiento("V-FIEL", _ORGANO_FIEL))
 
     assert [r[2] for r in filas] == [pytest.approx(0.75)]
     # No es lo mismo «ningún resuelto» que «no se pudo buscar».

@@ -12,9 +12,12 @@ import {
 } from "../_lib/filtros-tablero";
 
 describe("filtros del tablero", () => {
-  it("sin filtros pide la página entera del tablero y nada más", () => {
-    expect(hayFiltros(FILTROS_VACIOS)).toBe(false);
-    expect(consultaDelTablero(FILTROS_VACIOS)).toEqual({ limit: TOPE_TABLERO });
+  it.each([
+    ["sin filtros", FILTROS_VACIOS],
+    ["con un texto de espacios", { ...FILTROS_VACIOS, q: "   " }],
+  ])("%s pide la página entera del tablero y nada más", (_caso, filtros) => {
+    expect(hayFiltros(filtros)).toBe(false);
+    expect(consultaDelTablero(filtros)).toEqual({ limit: TOPE_TABLERO });
   });
 
   it("traduce cada control a su parámetro de `GET /pursuits`", () => {
@@ -34,12 +37,6 @@ describe("filtros del tablero", () => {
       plazo: "7d",
       accion: "sin_accion",
     });
-  });
-
-  it("un texto de espacios no es un filtro", () => {
-    const filtros = { ...FILTROS_VACIOS, q: "   " };
-    expect(hayFiltros(filtros)).toBe(false);
-    expect(consultaDelTablero(filtros)).toEqual({ limit: TOPE_TABLERO });
   });
 });
 

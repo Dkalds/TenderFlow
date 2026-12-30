@@ -1,8 +1,4 @@
-"""Extracción de PDF con pypdfium2: lo que pypdf no leía (2026-12-25).
-
-Los PDF se fabrican aquí con reportlab y, para cifrarlos o dañarlos, con pypdf,
-que solo está en las dependencias de desarrollo.
-"""
+"""Extracción de PDF con pypdfium2: lo que pypdf no leía."""
 
 from __future__ import annotations
 
@@ -67,22 +63,30 @@ def test_el_guion_de_corte_vuelve_a_ser_guion_y_salto():
 
 
 def test_un_cifrado_que_cualquier_lector_abre_se_lee():
-    """Solo lleva contraseña de propietario: 177 pliegos estaban así en ``error``."""
+    """Solo lleva contraseña de propietario."""
     assert TEXTO in _extraer(_cifrado(usuario=""))[0]
-
-
-def test_un_cifrado_que_pide_contrasena_lo_dice():
-    with pytest.raises(DocumentFetchError, match="pide una contraseña"):
-        _extraer(_cifrado(usuario="secreta"))
 
 
 def test_un_pliego_largo_con_texto_no_tiene_tope_de_paginas():
     assert len(_extraer(_pdf_de(6), max_pages=5)) == 6
 
 
-def test_un_escaneado_largo_no_va_al_ocr():
-    with pytest.raises(DocumentFetchError, match="PDF escaneado: excede el máximo de 5") as exc:
-        _extraer(_pdf_de(6, con_texto=False), max_pages=5)
+@pytest.mark.parametrize(
+    ("contenido", "limites", "motivo"),
+    [
+        (_cifrado(usuario="secreta"), {}, "pide una contraseña"),
+        (
+            _pdf_de(6, con_texto=False),
+            {"max_pages": 5},
+            "PDF escaneado: excede el máximo de 5",
+        ),
+        (_pdf_de(3), {"max_chars": 20}, "máximo de texto"),
+    ],
+    ids=["contrasena", "escaneado_largo", "demasiado_texto"],
+)
+def test_lo_que_no_se_puede_leer_lo_dice_y_no_va_al_ocr(contenido, limites, motivo):
+    with pytest.raises(DocumentFetchError, match=motivo) as exc:
+        _extraer(contenido, **limites)
     assert not isinstance(exc.value, PdfSinTextoError)
 
 
@@ -91,25 +95,26 @@ def test_un_escaneado_corto_si_va():
         _extraer(_pdf_de(2, con_texto=False), max_pages=5)
 
 
-def test_una_pagina_danada_queda_vacia_en_su_sitio(monkeypatch):
+def _danar(monkeypatch, *danadas: int) -> None:
     original = _pdf._texto_de_pagina
 
-    def _falla_la_segunda(pdf: Any, indice: int) -> str:
-        if indice == 1:
+    def _texto_de_pagina(pdf: Any, indice: int) -> str:
+        if indice in danadas:
             raise RuntimeError("Failed to load page.")
         return original(pdf, indice)
 
-    monkeypatch.setattr(_pdf, "_texto_de_pagina", _falla_la_segunda)
+    monkeypatch.setattr(_pdf, "_texto_de_pagina", _texto_de_pagina)
+
+
+def test_una_pagina_danada_queda_vacia_en_su_sitio(monkeypatch):
+    _danar(monkeypatch, 1)
     paginas = _extraer(_pdf_de(3))
     assert [bool(p) for p in paginas] == [True, False, True]
     assert paginas[2].startswith(f"{TEXTO} 3")
 
 
 def test_todas_danadas_es_un_error_y_no_un_escaneado(monkeypatch):
-    def _falla(_pdf: Any, _indice: int) -> str:
-        raise RuntimeError("Failed to load page.")
-
-    monkeypatch.setattr(_pdf, "_texto_de_pagina", _falla)
+    _danar(monkeypatch, 0, 1)
     with pytest.raises(DocumentFetchError, match="ninguna página") as exc:
         _extraer(_pdf_de(2))
     assert not isinstance(exc.value, PdfSinTextoError)
@@ -119,8 +124,3 @@ def test_hay_un_tope_de_paginas_tambien_con_texto(monkeypatch):
     monkeypatch.setattr(_pdf, "_MAX_PAGINAS", 2)
     with pytest.raises(DocumentFetchError, match="máximo de 2 páginas"):
         _extraer(_pdf_de(3))
-
-
-def test_el_tope_de_texto_sigue_cortando():
-    with pytest.raises(DocumentFetchError, match="máximo de texto"):
-        _extraer(_pdf_de(3), max_chars=20)

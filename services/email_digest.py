@@ -378,22 +378,17 @@ def importe_base(licitacion: Mapping[str, object]) -> str:
     return "base desconocida"
 
 
-def visibles_por_bloque(
-    bloques: list[BloqueDigest],
-    *,
-    max_por_bloque: int = _MAX_POR_BLOQUE,
-    max_total: int = _MAX_TOTAL,
-) -> list[int]:
+def visibles_por_bloque(bloques: list[BloqueDigest]) -> list[int]:
     """Cuántas licitaciones de cada bloque caben en el correo.
 
     Es la única definición del recorte: la usa :func:`render_digest` para
     pintar y ``services.digest_pliego`` para no cargar fichas que no se van a
     enseñar.
     """
-    restantes = max(0, max_total)
+    restantes = _MAX_TOTAL
     cuantas: list[int] = []
     for bloque in bloques:
-        n = min(len(bloque.licitaciones), max(0, max_por_bloque), restantes)
+        n = min(len(bloque.licitaciones), _MAX_POR_BLOQUE, restantes)
         cuantas.append(n)
         restantes -= n
     return cuantas
@@ -574,13 +569,11 @@ def render_digest(
     frecuencia: str,
     base_url: str | None,
     baja_url: str | None,
-    max_por_bloque: int = _MAX_POR_BLOQUE,
-    max_total: int = _MAX_TOTAL,
 ) -> tuple[str, str]:
     """Devuelve ``(texto_plano, html)`` del digest."""
     cuando = _ETIQUETA_FRECUENCIA.get(frecuencia, "")
     cabecera = _cabecera(bloques, cuando)
-    cupo = visibles_por_bloque(bloques, max_por_bloque=max_por_bloque, max_total=max_total)
+    cupo = visibles_por_bloque(bloques)
 
     texto: list[str] = [cabecera, ""]
     partes_html: list[str] = [

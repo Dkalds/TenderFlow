@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
-import { callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import { describe, expect, it, vi } from "vitest";
+import { screen } from "@testing-library/react";
+import { fetchPorRuta, renderConQuery } from "@/components/pliego/__tests__/pliego-render";
+import { callUrl } from "@/test/respuesta-api";
 
 vi.mock("@/hooks/use-organization", () => ({
   useActiveOrganizationId: () => 7,
@@ -10,39 +10,36 @@ vi.mock("@/hooks/use-organization", () => ({
 
 import { FichaHistorialPropio } from "@/components/ficha/ficha-historial-propio";
 
-function servir(respuesta: unknown) {
-  const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(respuesta)));
-  vi.stubGlobal("fetch", fetchMock);
+/** Sin nada que contar, salvo lo que diga el caso. */
+function montar(respuesta: object) {
+  const fetchMock = fetchPorRuta([
+    /./,
+    {
+      licitacion_id: "EXP-1",
+      identidad_conocida: true,
+      organo: null,
+      cpv4: null,
+      con_organo: null,
+      en_cpv4: null,
+      oportunidades: null,
+      recientes: [],
+      ...respuesta,
+    },
+  ]);
+  renderConQuery(<FichaHistorialPropio licitacionId="EXP-1" />);
   return fetchMock;
 }
 
-function montar() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <FichaHistorialPropio licitacionId="EXP-1" />
-    </QueryClientProvider>,
-  );
-}
-
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
-
 describe("FichaHistorialPropio", () => {
   it("sin NIF declarado manda a declararlo en vez de enseñar ceros", async () => {
-    const fetchMock = servir({ licitacion_id: "EXP-1", identidad_conocida: false, recientes: [] });
-    montar();
+    const fetchMock = montar({ identidad_conocida: false });
 
     expect(await screen.findByText("Declara el NIF de tu organización")).toBeInTheDocument();
     expect(callUrl(fetchMock.mock.calls[0])).toBe("/api/v1/licitaciones/EXP-1/historial-propio?organization_id=7");
   });
 
   it("enseña lo ganado con el órgano y en el CPV, y las últimas adjudicaciones", async () => {
-    servir({
-      licitacion_id: "EXP-1",
-      identidad_conocida: true,
+    montar({
       organo: "Ayuntamiento de Sevilla",
       cpv4: "7226",
       con_organo: { expedientes: 2, importe: 240000, baja_mediana_pct: 12.5, bajas_n: 2 },
@@ -61,7 +58,6 @@ describe("FichaHistorialPropio", () => {
         },
       ],
     });
-    montar();
 
     expect(await screen.findByText("2 ganadas")).toBeInTheDocument();
     // Cada ámbito dice qué cuenta: con el órgano, cualquier CPV; en el CPV, cualquier órgano.
@@ -76,34 +72,17 @@ describe("FichaHistorialPropio", () => {
   });
 
   it("concuerda en singular: una presentada, una perdida", async () => {
-    servir({
-      licitacion_id: "EXP-1",
-      identidad_conocida: true,
+    montar({
       organo: "Ayuntamiento de Sevilla",
-      cpv4: null,
-      con_organo: null,
-      en_cpv4: null,
       oportunidades: { total: 1, presentadas: 1, ganadas: 0, perdidas: 1 },
-      recientes: [],
     });
-    montar();
 
     expect(await screen.findByText("1 oportunidad")).toBeInTheDocument();
     expect(screen.getByText("1 presentada · 0 ganadas · 1 perdida")).toBeInTheDocument();
   });
 
   it("con identidad pero sin nada que contar lo dice, sin una rejilla vacía", async () => {
-    servir({
-      licitacion_id: "EXP-1",
-      identidad_conocida: true,
-      organo: null,
-      cpv4: null,
-      con_organo: null,
-      en_cpv4: null,
-      oportunidades: null,
-      recientes: [],
-    });
-    montar();
+    montar({});
 
     expect(await screen.findByText("Todavía no has ganado nada con este órgano ni en este CPV")).toBeInTheDocument();
   });

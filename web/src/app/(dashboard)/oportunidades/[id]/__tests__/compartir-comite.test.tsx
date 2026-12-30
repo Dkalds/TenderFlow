@@ -5,12 +5,11 @@
  *
  * La API va doblada en `fetch` y los hooks son los de verdad.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
 import type { EnlaceCompartido } from "@/hooks/use-enlaces-compartidos";
-import { crearQueryClientDePrueba } from "@/test/query-client";
+import { conProveedores } from "@/test/proveedores";
+import { escrituras, pedidas, respuesta, servir } from "@/test/respuesta-api";
 import { CompartirComite } from "../_components/compartir-comite";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
@@ -35,54 +34,42 @@ function enlace(id: number, etiqueta: string | null, activo = true): EnlaceCompa
 
 function montar(iniciales: EnlaceCompartido[] = []) {
   let items = iniciales;
-  const fetchMock = vi.fn((...call: unknown[]) => {
-    const metodo = callMethod(call);
-    if (metodo === "POST") {
-      return Promise.resolve(jsonResponse({ ...enlace(30, "Comité jueves"), token: "abc", path: "/compartido/abc" }));
-    }
+  const api = servir((url, metodo) => {
+    if (metodo === "POST") return { ...enlace(30, "Comité jueves"), token: "abc", path: "/compartido/abc" };
     if (metodo === "DELETE") {
-      const id = Number(/enlaces-compartidos\/(\d+)/.exec(callUrl(call))?.[1]);
+      const id = Number(/enlaces-compartidos\/(\d+)/.exec(url)?.[1]);
       items = items.map((item) => (item.id === id ? { ...item, activo: false } : item));
-      return Promise.resolve(new Response(null, { status: 204 }));
+      return respuesta(204);
     }
-    return Promise.resolve(jsonResponse({ items }));
+    return { items };
   });
-  vi.stubGlobal("fetch", fetchMock);
-  render(
-    <QueryClientProvider client={crearQueryClientDePrueba()}>
-      <CompartirComite pursuitId={12} />
-    </QueryClientProvider>,
-  );
-  return (metodo: string) => fetchMock.mock.calls.filter((call) => callMethod(call) === metodo);
+  render(<CompartirComite pursuitId={12} />, { wrapper: conProveedores() });
+  return api;
 }
 
 const abrir = () => fireEvent.click(screen.getByRole("button", { name: "Compartir dossier" }));
 
-afterEach(() => vi.unstubAllGlobals());
-
 describe("CompartirComite", () => {
   it("no pide los enlaces hasta abrirlo, y los pide de su organización", async () => {
-    const llamadas = montar([enlace(20, "Socio UTE")]);
-    expect(llamadas("GET")).toHaveLength(0);
+    const api = montar([enlace(20, "Socio UTE")]);
+    expect(api).not.toHaveBeenCalled();
 
     abrir();
     await screen.findByText("Socio UTE");
-    expect(llamadas("GET").map(callUrl)).toEqual([`${RUTA}?organization_id=7`]);
+    expect(pedidas(api)).toEqual([`GET ${RUTA}?organization_id=7`]);
   });
 
   it("crea el enlace con siete días de validez y enseña su URL completa una vez", async () => {
-    const llamadas = montar();
+    const api = montar();
     abrir();
     fireEvent.change(screen.getByPlaceholderText(/Etiqueta opcional/), { target: { value: " Comité jueves " } });
     fireEvent.click(screen.getByRole("button", { name: "Crear" }));
 
     expect(await screen.findByText(`${window.location.origin}/compartido/abc`)).toBeInTheDocument();
     expect(screen.getByText("Cópialo ahora (no se vuelve a mostrar):")).toBeInTheDocument();
-    expect(llamadas("POST").map(callUrl)).toEqual([`${RUTA}?organization_id=7`]);
-    expect(JSON.parse((llamadas("POST")[0][1] as RequestInit).body as string)).toEqual({
-      etiqueta: "Comité jueves",
-      dias_validez: 7,
-    });
+    expect(escrituras(api)).toEqual([
+      ["POST", `${RUTA}?organization_id=7`, { etiqueta: "Comité jueves", dias_validez: 7 }],
+    ]);
   });
 
   it("solo lista los enlaces que siguen abiertos", async () => {
@@ -95,12 +82,12 @@ describe("CompartirComite", () => {
   });
 
   it("revocar apaga ese enlace y no otro, y la lista se vuelve a pedir", async () => {
-    const llamadas = montar([enlace(20, "Socio UTE"), enlace(21, "Dirección")]);
+    const api = montar([enlace(20, "Socio UTE"), enlace(21, "Dirección")]);
     abrir();
     fireEvent.click(await screen.findByRole("button", { name: "Revocar Dirección" }));
 
     await waitFor(() => expect(screen.queryByText("Dirección")).not.toBeInTheDocument());
     expect(screen.getByText("Socio UTE")).toBeInTheDocument();
-    expect(llamadas("DELETE").map(callUrl)).toEqual([`${RUTA}/21?organization_id=7`]);
+    expect(pedidas(api, "DELETE")).toEqual([`DELETE ${RUTA}/21?organization_id=7`]);
   });
 });

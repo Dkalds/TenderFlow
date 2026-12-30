@@ -1,10 +1,6 @@
-"""Tests de shared/ssrf.py — validación SSRF/DNS-rebinding compartida.
+"""``shared/ssrf.py``: validación SSRF y DNS rebinding de las URLs salientes.
 
-Extraído de api/routes/webhooks.py (RFC llm-dependencia-gestionada §C3.0) para
-que db/webhooks.py::entregar_firmado use la misma validación que el ping manual.
-Los tests de comportamiento contra dominios reales/privados ya viven en
-test_ola3_security.py (vía api.routes.webhooks) y test_webhooks.py (vía
-db.webhooks.entregar_firmado); este archivo cubre el módulo compartido directo.
+Lo que hace con ella la entrega de webhooks se prueba en ``tests/test_webhooks.py``.
 """
 
 from __future__ import annotations
@@ -16,58 +12,38 @@ from unittest.mock import MagicMock
 import pytest
 
 from shared import ssrf
-from shared.ssrf import (
-    ResolucionRechazada,
-    resolve_pinned_https_target,
-    validate_outbound_url,
-)
+from shared.ssrf import ResolucionRechazada, resolve_pinned_https_target, validate_outbound_url
+
+_NO_GLOBAL = r"^Host resuelve a una dirección no global$"
+
+
+def _respuesta(*direcciones: str) -> list[tuple[object, ...]]:
+    """Lo que devuelve ``socket.getaddrinfo`` para esas direcciones IPv4."""
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 0)) for ip in direcciones]
 
 
 @pytest.fixture()
 def dns_publico(monkeypatch):
-    """Cualquier nombre resuelve a una dirección global, sin preguntar a un DNS.
-
-    Lo que se prueba es qué hace la validación con una respuesta pública, no
-    que ``example.com`` exista hoy: con el DNS real el test dependía de la red
-    y fallaba sin ella (y el guard de ``tests/conftest.py`` lo corta).
-    """
-
-    def getaddrinfo(host, *args, **kwargs):
-        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))]
-
-    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
-
-
-def is_ssrf_url(url: str) -> bool:
-    """True si ``validate_outbound_url`` rechaza la URL (http/https)."""
-    from shared.ssrf import validate_outbound_url
-
-    try:
-        validate_outbound_url(url, allowed_schemes=frozenset({"http", "https"}))
-    except ValueError:
-        return True
-    return False
-
-
-class TestIsSsrfUrl:
-    def test_private_ip_literal_blocked(self):
-        assert is_ssrf_url("http://127.0.0.1/hook") is True
-
-    def test_no_hostname_blocked(self):
-        assert is_ssrf_url("not-a-url") is True
-
-    def test_rebinding_suffix_blocked_without_dns(self):
-        # Bloqueado por sufijo antes de intentar resolver DNS.
-        assert is_ssrf_url("http://10.0.0.1.nip.io/hook") is True
-
-    def test_public_domain_allowed(self, dns_publico):
-        assert is_ssrf_url("https://example.com/webhook") is False
+    """Cualquier nombre resuelve a una dirección global, sin preguntar a un DNS."""
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: _respuesta("93.184.216.34"))
 
 
 class TestValidateOutboundUrl:
-    def test_private_ip_raises(self):
-        with pytest.raises(ValueError, match="no global"):
-            validate_outbound_url("https://192.168.1.1/hook")
+    @pytest.mark.parametrize("esquema", ["http", "https"])
+    @pytest.mark.parametrize(
+        ("destino", "motivo"),
+        [
+            ("127.0.0.1", "no global"),
+            ("192.168.1.1", "no global"),
+            # Bloqueado por sufijo antes de intentar resolver DNS.
+            ("10.0.0.1.nip.io", "DNS rebinding"),
+        ],
+    )
+    def test_rebinding_domain_raises(self, esquema, destino, motivo):
+        with pytest.raises(ValueError, match=motivo):
+            validate_outbound_url(
+                f"{esquema}://{destino}/hook", allowed_schemes=frozenset({"http", "https"})
+            )
 
     def test_no_hostname_raises(self):
         with pytest.raises(ValueError, match="sin hostname"):
@@ -116,25 +92,16 @@ class TestValidateOutboundUrl:
         with pytest.raises(ResolucionRechazada):
             validate_outbound_url("https://example.com/x")
 
-    def test_rebinding_domain_raises(self):
-        with pytest.raises(ValueError, match="DNS rebinding"):
-            validate_outbound_url("https://127.0.0.1.nip.io/hook")
-
     @pytest.mark.parametrize("validar", [validate_outbound_url, resolve_pinned_https_target])
     def test_la_ip_no_global_va_al_log_y_no_al_mensaje(self, monkeypatch, validar):
         """El mensaje puede llegar a quien configuró el webhook; el log, no."""
         registro = MagicMock()
         monkeypatch.setattr(ssrf, "log", registro)
         monkeypatch.setattr(
-            socket,
-            "getaddrinfo",
-            lambda *_a, **_k: [
-                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0)),
-                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.7", 0)),
-            ],
+            socket, "getaddrinfo", lambda *_a, **_k: _respuesta("93.184.216.34", "10.0.0.7")
         )
 
-        with pytest.raises(ResolucionRechazada, match=r"^Host resuelve a una dirección no global$"):
+        with pytest.raises(ResolucionRechazada, match=_NO_GLOBAL):
             validar("https://example.com/x")
 
         registro.warning.assert_called_once_with(
@@ -144,15 +111,9 @@ class TestValidateOutboundUrl:
     def test_la_segunda_resolucion_tambien_se_valida(self, monkeypatch):
         """DNS que cambia entre la validación y la resolución que se marca."""
         respuestas = iter(["93.184.216.34", "10.0.0.7"])
-        monkeypatch.setattr(
-            socket,
-            "getaddrinfo",
-            lambda *_a, **_k: [
-                (socket.AF_INET, socket.SOCK_STREAM, 6, "", (next(respuestas), 0)),
-            ],
-        )
+        monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: _respuesta(next(respuestas)))
 
-        with pytest.raises(ValueError, match=r"^Host resuelve a una dirección no global$"):
+        with pytest.raises(ValueError, match=_NO_GLOBAL):
             resolve_pinned_https_target("https://example.com/x")
 
     def test_public_domain_keeps_hostname_for_tls_sni(self, dns_publico):
@@ -166,11 +127,7 @@ class TestProxyDelRunnerDeActions:
     @pytest.fixture()
     def resolvectl(self, monkeypatch):
         """El DNS del proceso da el proxy; ``resolvectl`` responde lo que diga el test."""
-        monkeypatch.setattr(
-            socket,
-            "getaddrinfo",
-            lambda *_a, **_k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.2", 0))],
-        )
+        monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: _respuesta("127.0.0.2"))
         run = MagicMock()
         monkeypatch.setattr(ssrf.subprocess, "run", run)
         return run
@@ -206,7 +163,7 @@ class TestProxyDelRunnerDeActions:
     def test_sin_resolvectl_se_rechaza_como_siempre(self, resolvectl, fallo):
         resolvectl.side_effect = fallo
 
-        with pytest.raises(ResolucionRechazada, match=r"^Host resuelve a una dirección no global$"):
+        with pytest.raises(ResolucionRechazada, match=_NO_GLOBAL):
             resolve_pinned_https_target("https://api.github.com/x")
 
     def test_la_url_de_un_usuario_no_tiene_segunda_consulta(self, resolvectl):

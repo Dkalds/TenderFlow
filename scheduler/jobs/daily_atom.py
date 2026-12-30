@@ -44,6 +44,7 @@ from typing import Any
 
 from observability.logging import get_logger
 from observability.runtime_metrics import scheduler_job_duration_seconds, scheduler_job_total
+from scraper.connectors.base import errores_de_pasada
 
 log = get_logger(__name__)
 
@@ -93,15 +94,6 @@ CONECTORES: tuple[Conector, ...] = (
 _hilos: dict[str, threading.Thread] = {}
 
 
-def _errores(resultado: object) -> int:
-    """Errores que declara una pasada; ``None`` es fuente apagada o sin trabajo."""
-    if resultado is None:
-        return 0
-    if isinstance(resultado, dict):
-        return int(resultado.get("errores") or 0)
-    return int(getattr(resultado, "errores", 0) or 0)
-
-
 def _correr_conector(conector: Conector) -> str:
     """Ejecuta un conector con su presupuesto. Devuelve el estado de la pasada.
 
@@ -131,7 +123,7 @@ def _correr_conector(conector: Conector) -> str:
             )
             estado.append("error")
             return
-        errores = _errores(resultado)
+        errores = errores_de_pasada(resultado)
         log.info(
             "daily_atom_conector_completado",
             conector=conector.nombre,

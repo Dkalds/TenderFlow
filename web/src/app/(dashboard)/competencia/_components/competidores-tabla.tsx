@@ -10,9 +10,8 @@
  * con las mismas dos acciones por fila que el ranking con gráficos.
  */
 
-import { IndicadorOrden } from "@/components/ui/indicador-orden";
-import { CABECERA_COLUMNA, Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+import { CabeceraOrdenable } from "@/components/ui/cabecera-ordenable";
+import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 import type { Competitor, SortKey } from "../_hooks/competidores-types";
 import { esVigilada } from "../_hooks/vigilados";
@@ -71,32 +70,18 @@ export function CompetidoresTabla({
       <caption className="sr-only">Todos los competidores, con sus doce columnas</caption>
       <TableHeader>
         <TableRow>
-          {TABLE_COLUMNS.map(({ key, label, numeric }) => {
-            const activa = sortKey === key;
-            return (
-              <TableHead
-                key={key}
-                aria-sort={activa ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
-                className={cn("whitespace-nowrap", numeric && "text-right")}
-              >
-                {/* Botón real dentro del `<th>`: foco, Intro y Espacio sin
-                    reinventarlos. La versal va en el botón, que no la hereda
-                    del `<th>`. */}
-                <button
-                  type="button"
-                  onClick={() => onSort(key)}
-                  className={cn(
-                    CABECERA_COLUMNA,
-                    "group hover:text-foreground inline-flex items-center gap-1 transition-colors",
-                    activa && "text-foreground",
-                  )}
-                >
-                  {label}
-                  <IndicadorOrden direccion={activa ? sortDir : null} />
-                </button>
-              </TableHead>
-            );
-          })}
+          {TABLE_COLUMNS.map(({ key, label, numeric }) => (
+            <CabeceraOrdenable
+              key={key}
+              columnKey={key}
+              label={label}
+              numeric={numeric}
+              activeKey={sortKey}
+              dir={sortDir}
+              onSort={onSort}
+              className="whitespace-nowrap"
+            />
+          ))}
           <TableHead>
             <span className="sr-only">Comparar</span>
           </TableHead>

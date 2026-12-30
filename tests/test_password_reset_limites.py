@@ -1,16 +1,15 @@
 """Cuotas de la recuperación de contraseña (``_password_reset_rate_allowed``).
 
-El limitador iba siempre simulado en ``tests/test_password_reset.py``: ningún
-test miraba qué claves consulta, con qué tope ni qué pasa cuando el almacén
-falla. Aquí se fija todo eso, y que pedir el enlace y confirmarlo no comparten
-cubo: antes cada solicitud gastaba uno de los cinco intentos de confirmar.
+Qué claves consulta, con qué tope y qué pasa cuando el almacén falla. Pedir el
+enlace y confirmarlo no comparten cubo.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
-from unittest.mock import AsyncMock, MagicMock, patch
+from typing import Any
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -20,12 +19,19 @@ from api.routes.auth import comun as auth_mod
 
 _REQUEST = "/api/v1/auth/password-reset/request"
 _CONFIRM = "/api/v1/auth/password-reset/confirm"
-_NEW_PASSWORD = "NuevaClave-2026-Segura"  # pragma: allowlist secret # gitleaks:allow
+_CUERPO_CONFIRM = {
+    "token": "x" * 43,
+    "password": "NuevaClave-2026-Segura",  # pragma: allowlist secret # gitleaks:allow
+}
 _IP = "203.0.113.7"
 _EMAIL = "persona@example.com"
 _CUBO_IP_REQUEST = f"password-reset:ip:{_IP}"
 _CUBO_IP_CONFIRM = f"password-reset:confirm:ip:{_IP}"
 _CUBO_SUJETO = "password-reset:subject:" + hashlib.sha256(_EMAIL.encode()).hexdigest()[:16]
+
+#: Los argumentos con los que la ruta llama al limitador en cada paso.
+_PEDIR: dict[str, Any] = {"email": _EMAIL}
+_CONFIRMAR: dict[str, Any] = {"bucket": auth_mod._RESET_CONFIRM_BUCKET}
 
 
 class _LimitadorEspia:
@@ -44,7 +50,7 @@ class _LimitadorEspia:
         return [clave for clave, _tope, _ventana in self.consultas]
 
 
-def _permitido(limitador: object, email: str | None = None, **kwargs: object) -> bool:
+def _permitido(limitador: object, *, email: str | None = None, **kwargs: Any) -> bool:
     """Llama al limitador de la ruta con una IP de cliente fija."""
     with (
         patch("api.middleware._trusted_client_ip", return_value=_IP),
@@ -53,78 +59,57 @@ def _permitido(limitador: object, email: str | None = None, **kwargs: object) ->
         return asyncio.run(auth_mod._password_reset_rate_allowed(MagicMock(), email, **kwargs))
 
 
-def _confirm_kwargs() -> dict[str, object]:
-    return {"bucket": auth_mod._RESET_CONFIRM_BUCKET}
-
-
-def test_pedir_el_enlace_consulta_el_cubo_de_ip_y_el_del_destinatario():
+@pytest.mark.parametrize(
+    ("paso", "consultas"),
+    [
+        # Las claves acaban en `rate_limits` o en Redis: ahí va el hash del
+        # correo, y la misma cuenta escrita de dos formas cae en el mismo cubo.
+        (
+            {"email": "  Persona@Example.COM "},
+            [(_CUBO_IP_REQUEST, 5, 900), (_CUBO_SUJETO, 3, 3600)],
+        ),
+        (_CONFIRMAR, [(_CUBO_IP_CONFIRM, 5, 900)]),
+    ],
+    ids=["pedir", "confirmar"],
+)
+def test_cada_paso_consulta_sus_cubos(
+    paso: dict[str, Any], consultas: list[tuple[str, int, float]]
+):
     espia = _LimitadorEspia()
-
-    assert _permitido(espia, _EMAIL) is True
-
-    assert espia.consultas == [
-        (_CUBO_IP_REQUEST, 5, 900),
-        (_CUBO_SUJETO, 3, 3600),
-    ]
+    assert _permitido(espia, **paso) is True
+    assert espia.consultas == consultas
 
 
-def test_el_cubo_del_destinatario_es_el_hash_del_correo_no_el_correo():
-    espia = _LimitadorEspia()
-
-    _permitido(espia, "  Persona@Example.COM ")
-
-    # Las claves acaban en `rate_limits` o en Redis: ahí no se guarda la
-    # dirección, y la misma cuenta escrita de dos formas cae en el mismo cubo.
-    assert espia.claves[1] == _CUBO_SUJETO
-    assert not any("@" in clave or "persona" in clave.lower() for clave in espia.claves)
-
-
-def test_confirmar_tiene_su_propio_cubo_con_el_mismo_tope_y_ventana():
-    espia = _LimitadorEspia()
-
-    assert _permitido(espia, **_confirm_kwargs()) is True
-
-    assert espia.consultas == [(_CUBO_IP_CONFIRM, 5, 900)]
-    assert _CUBO_IP_CONFIRM != _CUBO_IP_REQUEST
-
-
-def test_agotar_las_solicitudes_no_bloquea_la_confirmacion_ni_al_reves():
-    assert _permitido(_LimitadorEspia(_CUBO_IP_REQUEST), _EMAIL) is False
-    assert _permitido(_LimitadorEspia(_CUBO_IP_REQUEST), **_confirm_kwargs()) is True
-    assert _permitido(_LimitadorEspia(_CUBO_IP_CONFIRM), **_confirm_kwargs()) is False
-    assert _permitido(_LimitadorEspia(_CUBO_IP_CONFIRM), _EMAIL) is True
+@pytest.mark.parametrize(
+    ("agotado", "paso", "permitido"),
+    [
+        (_CUBO_IP_REQUEST, _PEDIR, False),
+        (_CUBO_IP_REQUEST, _CONFIRMAR, True),
+        (_CUBO_IP_CONFIRM, _CONFIRMAR, False),
+        (_CUBO_IP_CONFIRM, _PEDIR, True),
+        (_CUBO_SUJETO, _PEDIR, False),
+    ],
+)
+def test_un_cubo_agotado_solo_deniega_su_paso(agotado: str, paso: dict[str, Any], permitido: bool):
+    assert _permitido(_LimitadorEspia(agotado), **paso) is permitido
 
 
 def test_con_la_ip_agotada_no_se_gasta_la_cuota_del_destinatario():
     espia = _LimitadorEspia(_CUBO_IP_REQUEST)
-
-    assert _permitido(espia, _EMAIL) is False
-
+    _permitido(espia, **_PEDIR)
     assert espia.claves == [_CUBO_IP_REQUEST]
 
 
-def test_el_destinatario_agotado_deniega_aunque_la_ip_tenga_cuota():
-    assert _permitido(_LimitadorEspia(_CUBO_SUJETO), _EMAIL) is False
-
-
-@pytest.mark.parametrize("confirmar", [False, True])
-def test_un_limitador_que_falla_deniega(confirmar: bool):
-    roto = MagicMock()
-    roto.check.side_effect = RuntimeError("redis y postgres caídos")
-
-    if confirmar:
-        assert _permitido(roto, **_confirm_kwargs()) is False
-    else:
-        assert _permitido(roto, _EMAIL) is False
-
-
-def test_si_el_almacen_de_cuotas_falla_el_limitador_real_deniega():
-    """Sin simular el limitador: la tabla ``rate_limits`` no responde y se deniega."""
+@pytest.mark.parametrize("paso", [_PEDIR, _CONFIRMAR], ids=["pedir", "confirmar"])
+def test_si_el_limitador_o_su_almacen_fallan_se_deniega(paso: dict[str, Any]):
     from services.rate_limiting import DbRateLimiter
 
+    roto = MagicMock()
+    roto.check.side_effect = RuntimeError("redis y postgres caídos")
+    assert _permitido(roto, **paso) is False
+    # Y con el limitador real, cuando la tabla `rate_limits` no responde.
     with patch("db.rate_limits._connect", side_effect=RuntimeError("sin base de datos")):
-        assert _permitido(DbRateLimiter(), _EMAIL) is False
-        assert _permitido(DbRateLimiter(), **_confirm_kwargs()) is False
+        assert _permitido(DbRateLimiter(), **paso) is False
 
 
 def test_por_http_cada_paso_consulta_su_cubo():
@@ -139,52 +124,12 @@ def test_por_http_cada_paso_consulta_su_cubo():
     ):
         pedido = client.post(_REQUEST, json={"email": _EMAIL})
         tras_pedir = list(espia.claves)
-        confirmacion = client.post(_CONFIRM, json={"token": "x" * 43, "password": _NEW_PASSWORD})
+        confirmacion = client.post(_CONFIRM, json=_CUERPO_CONFIRM)
 
     assert pedido.status_code == 202, pedido.text
     assert confirmacion.status_code == 400, confirmacion.text
     assert tras_pedir == [_CUBO_IP_REQUEST, _CUBO_SUJETO]
     assert espia.claves[len(tras_pedir) :] == [_CUBO_IP_CONFIRM]
-
-
-def test_por_http_un_cubo_de_solicitudes_agotado_no_da_429_al_confirmar():
-    client = TestClient(app)
-    with (
-        patch("api.middleware._trusted_client_ip", return_value=_IP),
-        patch(
-            "services.rate_limiting.get_rate_limiter",
-            return_value=_LimitadorEspia(_CUBO_IP_REQUEST),
-        ),
-        patch("services.password_reset.process_password_reset_request") as aplazado,
-        patch("db.password_reset.reset_token_vigente", return_value=True),
-        patch("db.password_reset.consume_reset_token", return_value=7),
-        patch("api.routes.auth.contrasena.log_event"),
-    ):
-        pedido = client.post(_REQUEST, json={"email": _EMAIL})
-        confirmacion = client.post(_CONFIRM, json={"token": "x" * 43, "password": _NEW_PASSWORD})
-
-    # Limitada, la solicitud responde lo de siempre y no llega a emitir nada…
-    assert pedido.status_code == 202, pedido.text
-    aplazado.assert_not_called()
-    # …y la confirmación, que va por otro cubo, sigue su curso.
-    assert confirmacion.status_code == 200, confirmacion.text
-
-
-def test_el_429_de_confirm_anuncia_la_ventana_del_cubo():
-    client = TestClient(app)
-    with patch(
-        "api.routes.auth.contrasena._password_reset_rate_allowed",
-        new=AsyncMock(return_value=False),
-    ):
-        response = client.post(_CONFIRM, json={"token": "x" * 43, "password": _NEW_PASSWORD})
-
-    assert response.status_code == 429
-    assert response.headers["Retry-After"] == str(auth_mod._RESET_IP_WINDOW_SECONDS) == "900"
-
-
-# ---------------------------------------------------------------------------
-# Con el limitador real y su tabla
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture()
@@ -196,15 +141,11 @@ def limitador_en_bd(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_el_sexto_intento_de_confirmar_en_la_ventana_responde_429(client, limitador_en_bd):
-    cuerpo = {"token": "x" * 43, "password": _NEW_PASSWORD}
+    # El token no existe, pero el intento cuenta: es lo que se limita.
+    respuestas = [client.post(_CONFIRM, json=_CUERPO_CONFIRM) for _ in range(6)]
 
-    for _ in range(5):
-        # El token no existe, pero el intento cuenta: es lo que se limita.
-        assert client.post(_CONFIRM, json=cuerpo).status_code == 400
-
-    limitado = client.post(_CONFIRM, json=cuerpo)
-    assert limitado.status_code == 429, limitado.text
-    assert limitado.headers["Retry-After"] == "900"
+    assert [r.status_code for r in respuestas] == [400] * 5 + [429]
+    assert respuestas[-1].headers["Retry-After"] == "900"
 
 
 def test_pedir_el_enlace_no_gasta_los_intentos_de_confirmarlo(client, limitador_en_bd):
@@ -219,7 +160,7 @@ def test_pedir_el_enlace_no_gasta_los_intentos_de_confirmarlo(client, limitador_
     # responde igual y ya no emite nada.
     assert aplazado.call_count == 5
     # Confirmar va por su cubo: responde por el token (400), no por la cuota.
-    confirmacion = client.post(_CONFIRM, json={"token": "x" * 43, "password": _NEW_PASSWORD})
+    confirmacion = client.post(_CONFIRM, json=_CUERPO_CONFIRM)
     assert confirmacion.status_code == 400, confirmacion.text
 
     with connect() as connection:

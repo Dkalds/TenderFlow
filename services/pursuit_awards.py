@@ -102,6 +102,22 @@ def identidad_fiscal(organization_id: int) -> IdentidadFiscal:
     )
 
 
+def identidad_fiscal_o_vacia(organization_id: int | None, *, evento: str) -> IdentidadFiscal:
+    """:func:`identidad_fiscal`, o una vacía sin organización o si falla la lectura.
+
+    Nunca lanza: acompaña a una ficha que sigue siendo útil sin saber quiénes
+    somos. Con la vacía no se propone resultado ni se excluye a la propia
+    organización de sus rivales, así que el fallo deja traza como ``evento``.
+    """
+    if organization_id is None:
+        return IdentidadFiscal()
+    try:
+        return identidad_fiscal(organization_id)
+    except Exception as exc:
+        log.warning(evento, error=str(exc)[:200])
+        return IdentidadFiscal()
+
+
 def sugerir_resultado(
     adjudicatarios: Sequence[PursuitAdjudicatario],
     identidad: IdentidadFiscal,

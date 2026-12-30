@@ -1,14 +1,14 @@
-"""Vista previa del Radar con un perfil sin guardar (``previsualizar_scoring``).
+"""Vista previa del Radar con un perfil sin guardar (``previsualizar_scoring``), sin BD.
 
-La pregunta que responde es «¿qué cambia si muevo esto?», así que cada test
-compara las dos pasadas —perfil de prueba y perfil guardado— sobre el mismo
-universo. Sin BD: el repositorio y las señales van doblados con los mismos
-helpers que ``test_analytics_scoring``.
+Responde «¿qué cambia si muevo esto?»: se comparan el perfil de prueba y el
+guardado sobre el mismo universo.
 """
 
 from __future__ import annotations
 
 from unittest.mock import patch
+
+import pytest
 
 import services.analytics.scoring as sc_mod
 from services.analytics.scoring import ScoringProfile, previsualizar_scoring
@@ -20,6 +20,13 @@ _PRUEBA = ScoringProfile(
     weights={"afinidad": 70, "importe": 30},
     afinidad_keywords=["consultoría"],
 )
+_PRUEBA_GUARDADA = {
+    "weights": {"afinidad": 70, "importe": 30},
+    "afinidad_keywords": ["consultoría"],
+    "cpvs": None,
+    "importe_min": None,
+    "importe_max": None,
+}
 
 
 def _previa(perfil: ScoringProfile, *, guardado: dict | None = None, filas: int = 30, **kwargs):
@@ -35,25 +42,28 @@ def _previa(perfil: ScoringProfile, *, guardado: dict | None = None, filas: int 
         return previsualizar_scoring(perfil, user_id=1, organization_id=4, **kwargs)
 
 
-def test_sin_cambios_cada_fila_conserva_su_puesto_y_su_score():
-    """Probar los pesos que ya aplican no mueve nada: no hay salto que enseñar."""
-    previa = _previa(ScoringProfile())
+@pytest.mark.parametrize(
+    ("perfil", "guardado"),
+    [
+        pytest.param(ScoringProfile(), None, id="los pesos globales"),
+        pytest.param(_PRUEBA, _PRUEBA_GUARDADA, id="el perfil ya guardado"),
+    ],
+)
+def test_probar_lo_que_ya_aplica_no_mueve_nada(perfil: ScoringProfile, guardado: dict | None):
+    previa = _previa(perfil, guardado=guardado)
 
-    assert len(previa.opportunities) == 10
     assert previa.total_scored == 30
     assert previa.salen == []
     assert [o.posicion for o in previa.opportunities] == list(range(1, 11))
-    for oportunidad in previa.opportunities:
-        assert oportunidad.posicion_actual == oportunidad.posicion
-        assert oportunidad.score_actual == oportunidad.score
+    assert all(o.posicion_actual == o.posicion for o in previa.opportunities)
+    assert all(o.score_actual == o.score for o in previa.opportunities)
 
 
 def test_el_perfil_de_prueba_reordena_y_dice_quien_sale():
     previa = _previa(_PRUEBA)
 
     impares = {f"L{i:03d}" for i in range(1, 30, 2)}
-    primeras = [o.id_externo for o in previa.opportunities]
-    assert set(primeras) <= impares
+    assert {o.id_externo for o in previa.opportunities} <= impares
     assert [o.posicion for o in previa.opportunities] == list(range(1, 11))
     scores = [o.score for o in previa.opportunities]
     assert scores == sorted(scores, reverse=True)
@@ -73,31 +83,12 @@ def test_el_puesto_actual_es_el_del_ranking_que_sirve_el_radar():
     comp, marg = _patch_signals()
     with _repo_data(_rows(30)), comp, marg:
         radar = sc_mod.get_scoring(sc_mod.ScoringFilters(limit=500))
-    puesto_en_radar = {o.id_externo: n for n, o in enumerate(radar.opportunities, start=1)}
-    score_en_radar = {o.id_externo: o.score for o in radar.opportunities}
+    en_radar = {o.id_externo: (n, o.score) for n, o in enumerate(radar.opportunities, start=1)}
 
     previa = _previa(_PRUEBA)
 
-    for oportunidad in [*previa.opportunities, *previa.salen]:
-        assert oportunidad.posicion_actual == puesto_en_radar[oportunidad.id_externo]
-        assert oportunidad.score_actual == score_en_radar[oportunidad.id_externo]
-
-
-def test_se_compara_contra_el_perfil_guardado_no_contra_los_pesos_globales():
-    """Con el mismo perfil ya guardado, la prueba no cambia nada."""
-    guardado = {
-        "weights": dict(_PRUEBA.weights or {}),
-        "afinidad_keywords": list(_PRUEBA.afinidad_keywords or []),
-        "cpvs": None,
-        "importe_min": None,
-        "importe_max": None,
-    }
-
-    previa = _previa(_PRUEBA, guardado=guardado)
-
-    assert previa.salen == []
-    assert all(o.posicion_actual == o.posicion for o in previa.opportunities)
-    assert all(o.score_actual == o.score for o in previa.opportunities)
+    for o in [*previa.opportunities, *previa.salen]:
+        assert (o.posicion_actual, o.score_actual) == en_radar[o.id_externo]
 
 
 def test_lo_descartado_en_el_radar_no_entra_en_la_vista_previa():
@@ -126,10 +117,6 @@ def test_fuera_de_rango_baja_el_score_de_la_prueba_y_no_el_actual():
 
 
 def test_sin_universo_la_vista_previa_sale_vacia():
-    comp, marg = _patch_signals()
-    with _repo_data([]), comp, marg:
-        previa = previsualizar_scoring(_PRUEBA, user_id=1)
+    previa = _previa(_PRUEBA, filas=0)
 
-    assert previa.opportunities == []
-    assert previa.salen == []
-    assert previa.total_scored == 0
+    assert (previa.opportunities, previa.salen, previa.total_scored) == ([], [], 0)

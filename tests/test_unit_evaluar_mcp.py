@@ -24,11 +24,6 @@ import scripts.evaluar_mcp as ev
 pytestmark = pytest.mark.anyio
 
 
-@pytest.fixture()
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def test_las_preguntas_del_repo_se_leen() -> None:
     preguntas = ev.cargar_preguntas(ev.PREGUNTAS)
     assert len(preguntas) == 10

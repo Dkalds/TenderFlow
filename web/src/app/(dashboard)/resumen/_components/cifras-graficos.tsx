@@ -101,20 +101,10 @@ export function RelojCierre({ horas, className }: { horas: readonly number[]; cl
  * universos distintos la barra mentiría. Una parte diminuta no se redondea a
  * «0,0%», que se lee como ninguna.
  */
-export function Proporcion({
-  parte,
-  total,
-  de,
-  className,
-}: {
-  parte: number;
-  total: number;
-  de: string;
-  className?: string;
-}) {
+export function Proporcion({ parte, total, de }: { parte: number; total: number; de: string }) {
   const pct = total > 0 ? (parte / total) * 100 : 0;
   return (
-    <span className={cn("flex items-center gap-2", className)}>
+    <span className="flex items-center gap-2">
       <BarraPct pct={pct} className="min-w-0 flex-1" />
       <span className="tf-tnum text-tf-micro text-muted-foreground flex-none">
         {parte > 0 && pct < 0.1 ? "<0,1%" : formatPercent(pct)} {de}

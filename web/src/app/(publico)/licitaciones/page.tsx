@@ -3,11 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { hubsOrganoAnunciables, obtenerHubs } from "@/lib/publico-api";
 import { OG_IMAGE_COMPARTIDA, TWITTER_COMPARTIDO } from "@/lib/site";
-import { listaJsonLd, migasJsonLd, serializarJsonLd } from "@/lib/jsonld";
+import { listaJsonLd, migasJsonLd } from "@/lib/jsonld";
 import { rutaHubCcaa } from "@/lib/slug";
 import { cn } from "@/lib/utils";
 import { BandaPagina, EntradaBanda, HOJA_BANDA } from "../_components/banda-pagina";
 import { CierrePublico } from "../_components/cierre-publico";
+import { JsonLd } from "../_components/json-ld";
 import { MapaBanda } from "../_components/mapa-comunidades";
 import { RankingHubs } from "../_components/ranking-hubs";
 
@@ -72,12 +73,7 @@ export default async function IndiceLicitaciones() {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: serializarJsonLd([migasJsonLd(migas), listaJsonLd("Licitaciones por comunidad autónoma", entradas)]),
-        }}
-      />
+      <JsonLd datos={[migasJsonLd(migas), listaJsonLd("Licitaciones por comunidad autónoma", entradas)]} />
 
       <BandaPagina titulo="Licitaciones públicas de tecnología en España" lado={<MapaBanda ccaa={ccaa} junto />}>
         <EntradaBanda>

@@ -1,14 +1,7 @@
-"""El login gasta el mismo KDF exista o no la cuenta (punto 7 del ítem del #243).
+"""El login gasta el mismo KDF exista o no la cuenta: el tiempo no delata qué correos la tienen.
 
-Si el correo no tenía cuenta, o la cuenta era solo-OAuth, ``POST /auth/login``
-respondía 401 sin pasar por argon2; con contraseña, tardaba lo que tarda
-``verify_password``. La diferencia de tiempo decía qué correos tienen una
-cuenta con contraseña. Ahora esas dos ramas verifican contra un hash ficticio
-del mismo KDF y coste que :func:`shared.auth_core.hash_password`.
-
-No se mide el tiempo (sería frágil en CI): se cuenta que cada rama llama una
-vez a ``PasswordHasher.verify`` y con un hash de los mismos parámetros que el
-de una cuenta recién creada.
+No se mide el tiempo (sería frágil en CI): se cuenta que cada rama llama una vez a
+``PasswordHasher.verify`` y con un hash de los parámetros de una cuenta recién creada.
 """
 
 from __future__ import annotations
@@ -36,10 +29,6 @@ def _parametros(pw_hash: str) -> tuple[str, str]:
     return partes[1], partes[3]
 
 
-def _peticion() -> Request:
-    return Request({"type": "http", "headers": [], "client": ("203.0.113.7", 4321)})
-
-
 @pytest.fixture
 def hashes_verificados() -> Iterator[list[str]]:
     """Cada hash que pasa por ``PasswordHasher.verify``, en orden."""
@@ -56,6 +45,7 @@ def hashes_verificados() -> Iterator[list[str]]:
 
 def _login_con(usuario: dict[str, Any] | None) -> HTTPException:
     """Ejecuta el handler de login con la BD sustituida y devuelve el rechazo."""
+    peticion = Request({"type": "http", "headers": [], "client": ("203.0.113.7", 4321)})
     with (
         patch.object(auth, "get_user_by_email", return_value=usuario),
         patch.object(auth, "log_event"),
@@ -65,11 +55,7 @@ def _login_con(usuario: dict[str, Any] | None) -> HTTPException:
         pytest.raises(HTTPException) as rechazo,
     ):
         asyncio.run(
-            auth.login(
-                auth.LoginRequest(email=_CORREO, password=_CONTRASENA),
-                Response(),
-                _peticion(),
-            )
+            auth.login(auth.LoginRequest(email=_CORREO, password=_CONTRASENA), Response(), peticion)
         )
     return rechazo.value
 

@@ -34,10 +34,9 @@ export interface GlosarioHintProps {
    * de `GET /meta/filters` y no del diccionario local (invariante 3).
    */
   entrada?: EntradaGlosario;
-  className?: string;
 }
 
-export function GlosarioHint({ termino, entrada, className }: GlosarioHintProps) {
+export function GlosarioHint({ termino, entrada }: GlosarioHintProps) {
   const definicion = entrada ?? glosario(termino);
   // Una vez por ayuda montada: pasar el ratón tres veces por el mismo `?` no
   // son tres consultas al glosario, y contarlas inflaría el uso.
@@ -75,7 +74,6 @@ export function GlosarioHint({ termino, entrada, className }: GlosarioHintProps)
           "-m-1 inline-flex size-6 shrink-0 items-center justify-center rounded-full align-middle",
           "text-muted-foreground/70 hover:text-foreground transition-colors",
           "focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none",
-          className,
         )}
       >
         <HelpCircle className="size-3.5" aria-hidden="true" />

@@ -1,14 +1,8 @@
-"""Predecesor y similares: la búsqueda, ejecutada (C1.3).
+"""Predecesor y expedientes similares (C1.3): ``services/similares.py`` con el repo doblado.
 
-`test_similares.py` cubre las piezas puras —`_cpv4`, `_baja`, `_solape`— y deja
-sin ejecutar `buscar()`, `_ordenar()` y `_a_candidato()`, que son las que
-deciden lo que ve el usuario. Es la parte que el propio módulo señala como la
-que no se puede equivocar: decirle a alguien que el incumbente es X cuando no lo
-es le hace preparar la oferta contra un competidor imaginario.
-
-Lo que se fija aquí es el listón —un predecesor por debajo del umbral **no** se
-propone—, que el método viaje siempre en la respuesta, y que un fallo del modelo
-degrade a términos en vez de vaciar la ficha.
+Son dos preguntas asimétricas: proponer un incumbente equivocado hace preparar la
+oferta contra un competidor que no existe; una fila de más en «similares» solo ocupa
+sitio. Las consultas se prueban contra Postgres en ``tests/test_repo_similares.py``.
 """
 
 from __future__ import annotations
@@ -17,9 +11,20 @@ from typing import Any
 
 import pytest
 
+import services.similares as mod
+from services.similares import (
+    UMBRAL_PREDECESOR,
+    UMBRAL_SOLAPE_FTS,
+    _baja,
+    _cpv4,
+    _solape,
+    _terminos,
+)
+
+_TITULO = "Servicio de mantenimiento de sistemas informáticos municipales"
 _OBJETIVO = {
     "id_externo": "EXP-2026-100",
-    "titulo": "Servicio de mantenimiento de sistemas informáticos municipales",
+    "titulo": _TITULO,
     "descripcion": "Mantenimiento evolutivo y correctivo",
     "cpv": "72500000",
     "organo_id": 5,
@@ -28,213 +33,198 @@ _OBJETIVO = {
 }
 
 
+@pytest.mark.parametrize(
+    ("texto", "terminos"),
+    [
+        # Sin quitar las palabras administrativas, todo se parecería a todo.
+        ("Servicio de limpieza", {"limpieza"}),
+        ("Mantenimiento de ascensores", {"ascensores"}),
+        ("de la el en", set()),
+        (None, set()),
+        ("", set()),
+    ],
+)
+def test_terminos(texto: str | None, terminos: set[str]) -> None:
+    assert _terminos(texto) == terminos
+
+
+def test_solape_separa_dos_redacciones_de_dos_objetos() -> None:
+    sap = "Servicio de mantenimiento de la plataforma SAP S/4HANA"
+    assert _solape(sap, "Mantenimiento evolutivo de plataforma SAP S/4HANA") >= UMBRAL_SOLAPE_FTS
+    assert _solape(sap, "Suministro de reactivos de laboratorio") < UMBRAL_SOLAPE_FTS
+    assert _solape(None, "algo") == _solape("algo", None) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("cpv", "esperado"),
+    [
+        ("72267100-0", "7226"),
+        (None, None),
+        ("", None),
+        ("72", None),
+        ("AB12", None),
+        ("72-6", None),
+    ],
+)
+def test_cpv4(cpv: str | None, esperado: str | None) -> None:
+    assert _cpv4(cpv) == esperado
+
+
+@pytest.mark.parametrize(
+    ("importe", "adjudicado", "baja"),
+    [
+        (100_000, 80_000, 20.0),
+        # Sin datos no se inventa.
+        (None, 80_000, None),
+        (100_000, None, None),
+        (0, 80_000, None),
+        (-10, 80_000, None),
+    ],
+)
+def test_baja(importe: float | None, adjudicado: float | None, baja: float | None) -> None:
+    assert _baja(importe, adjudicado) == baja
+
+
+def test_el_predecesor_exige_mas_evidencia_que_un_similar() -> None:
+    assert UMBRAL_PREDECESOR > UMBRAL_SOLAPE_FTS
+
+
 class _RepoDoble:
-    def __init__(
-        self,
-        *,
-        objetivo: dict[str, Any] | None = None,
-        previos: list[dict[str, Any]] | None = None,
-        otros: list[dict[str, Any]] | None = None,
-    ) -> None:
-        self._objetivo = objetivo
-        self._previos = previos or []
-        self._otros = otros or []
-        self.pedidos: list[dict[str, Any]] = []
+    def __init__(self) -> None:
+        self.expediente: dict[str, Any] | None = _OBJETIVO
+        self.previos: list[dict[str, Any]] = []
+        self.otros: list[dict[str, Any]] = []
+        self.pedidos: dict[str, dict[str, Any]] = {}
 
     def objetivo(self, id_externo: str) -> dict[str, Any] | None:
-        return self._objetivo
+        return self.expediente
 
     def candidatos_a_predecesor(self, **kwargs: Any) -> list[dict[str, Any]]:
-        self.pedidos.append({"tipo": "predecesor", **kwargs})
-        return self._previos
+        self.pedidos["predecesor"] = kwargs
+        return self.previos
 
     def candidatos_a_similar(self, **kwargs: Any) -> list[dict[str, Any]]:
-        self.pedidos.append({"tipo": "similar", **kwargs})
-        return self._otros
+        self.pedidos["similar"] = kwargs
+        return self.otros
 
 
-def _fila(id_externo: str, titulo: str, **extra: Any) -> dict[str, Any]:
+def _fila(id_externo: str = "EXP-2025-001", titulo: str = _TITULO, **extra: Any) -> dict[str, Any]:
     return {"id_externo": id_externo, "titulo": titulo, **extra}
 
 
 @pytest.fixture
-def mod(monkeypatch: pytest.MonkeyPatch):
-    """El módulo con los embeddings apagados: el camino por defecto en CI."""
-    import services.similares as modulo
-
-    monkeypatch.setattr(modulo, "embeddings_masivos_disponibles", lambda: False)
-    return modulo
-
-
-class TestSinExpediente:
-    def test_un_expediente_que_no_existe_devuelve_nada(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(mod, "repo", _RepoDoble(objetivo=None))
-
-        assert mod.buscar("NO-EXISTE") is None
+def repo(monkeypatch: pytest.MonkeyPatch) -> _RepoDoble:
+    """Con los embeddings apagados: el camino por defecto en CI."""
+    doble = _RepoDoble()
+    monkeypatch.setattr(mod, "repo", doble)
+    monkeypatch.setattr(mod, "embeddings_masivos_disponibles", lambda: False)
+    return doble
 
 
-class TestMetodoDeclarado:
-    def test_sin_embeddings_el_metodo_es_fts(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Una lista ordenada por un criterio que el consumidor no conoce no se
-        puede interpretar: por eso el método viaja siempre."""
-        monkeypatch.setattr(mod, "repo", _RepoDoble(objetivo=_OBJETIVO))
+def test_un_expediente_que_no_existe_devuelve_nada(repo: _RepoDoble) -> None:
+    repo.expediente = None
+    assert mod.buscar("NO-EXISTE") is None
 
-        assert mod.buscar("EXP-2026-100").metodo == "fts"
 
-    def test_con_embeddings_el_metodo_es_embedding(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import services.similares as mod
+def test_sin_candidatos_el_metodo_se_declara_igualmente(repo: _RepoDoble) -> None:
+    """Una lista ordenada por un criterio desconocido no se puede interpretar."""
+    resultado = mod.buscar("EXP-2026-100")
+    assert resultado.predecesor is None
+    assert resultado.similares == []
+    assert resultado.metodo == "fts"
+    assert resultado.n == 0
 
-        monkeypatch.setattr(mod, "embeddings_masivos_disponibles", lambda: True)
-        monkeypatch.setattr(mod, "semantic_match", lambda texto, corpus, threshold=0.0: [(0, 0.9)])
-        monkeypatch.setattr(
-            mod,
-            "repo",
-            _RepoDoble(
-                objetivo=_OBJETIVO,
-                otros=[_fila("EXP-2025-001", "Mantenimiento de sistemas informáticos")],
-            ),
-        )
 
-        resultado = mod.buscar("EXP-2026-100")
-        assert resultado.metodo == "embedding"
-        assert [c.id_externo for c in resultado.similares] == ["EXP-2025-001"]
+@pytest.mark.parametrize("falla", [False, True], ids=["modelo-sano", "modelo-caido"])
+def test_con_embeddings_ordena_el_modelo_y_si_falla_los_terminos(
+    repo: _RepoDoble, monkeypatch: pytest.MonkeyPatch, falla: bool
+) -> None:
+    """Sin el fallback, un fallo del modelo dejaría la ficha sin similares."""
 
-    def test_un_fallo_del_modelo_degrada_a_terminos_y_no_vacia_la_ficha(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Sin el fallback, un fallo del modelo dejaría la ficha sin similares."""
-        import services.similares as mod
-
-        def _explota(texto: str, corpus: list[str], threshold: float = 0.0) -> Any:
+    def _semantic_match(texto: str, corpus: list[str], threshold: float = 0.0) -> Any:
+        if falla:
             raise RuntimeError("modelo no cargado")
+        return [(0, 0.9)]
 
-        monkeypatch.setattr(mod, "embeddings_masivos_disponibles", lambda: True)
-        monkeypatch.setattr(mod, "semantic_match", _explota)
-        monkeypatch.setattr(
-            mod,
-            "repo",
-            _RepoDoble(
-                objetivo=_OBJETIVO,
-                otros=[_fila("EXP-2025-001", "Mantenimiento de sistemas informáticos")],
-            ),
-        )
+    monkeypatch.setattr(mod, "embeddings_masivos_disponibles", lambda: True)
+    monkeypatch.setattr(mod, "semantic_match", _semantic_match)
+    repo.otros = [_fila()]
 
-        resultado = mod.buscar("EXP-2026-100")
-        assert resultado.metodo == "fts"
-        assert len(resultado.similares) == 1
-
-    def test_sin_candidatos_el_metodo_se_declara_igualmente(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(mod, "repo", _RepoDoble(objetivo=_OBJETIVO))
-
-        resultado = mod.buscar("EXP-2026-100")
-        assert resultado.similares == []
-        assert resultado.metodo == "fts"
-        assert resultado.n == 0
+    resultado = mod.buscar("EXP-2026-100")
+    assert resultado.metodo == ("fts" if falla else "embedding")
+    assert [c.id_externo for c in resultado.similares] == ["EXP-2025-001"]
 
 
-class TestPredecesor:
-    def test_un_parecido_suficiente_se_propone_con_su_baja(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        previo = _fila(
-            "EXP-2022-007",
-            "Servicio de mantenimiento de sistemas informáticos municipales",
+def test_un_parecido_suficiente_se_propone_con_su_baja(repo: _RepoDoble) -> None:
+    repo.previos = [
+        _fila(
             importe_base_sin_iva=500_000.0,
             presupuesto_de_la_baja=100_000.0,
             importe_adjudicado=80_000.0,
             adjudicatario="Integradora S.A.",
             fecha_adjudicacion="2022-06-01",
         )
-        monkeypatch.setattr(mod, "repo", _RepoDoble(objetivo=_OBJETIVO, previos=[previo]))
+    ]
 
-        predecesor = mod.buscar("EXP-2026-100").predecesor
-        assert predecesor is not None
-        assert predecesor.adjudicatario == "Integradora S.A."
-        assert predecesor.baja_pct == 20.0
-
-    def test_por_debajo_del_umbral_no_se_afirma_un_incumbente(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Es la afirmación fuerte del módulo: sin evidencia, no se hace."""
-        previo = _fila("EXP-2022-007", "Obras de pavimentación del casco antiguo")
-        monkeypatch.setattr(mod, "repo", _RepoDoble(objetivo=_OBJETIVO, previos=[previo]))
-
-        assert mod.buscar("EXP-2026-100").predecesor is None
-
-    def test_el_predecesor_se_pide_acotado_al_organo_y_al_cpv4(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        repo = _RepoDoble(objetivo=_OBJETIVO)
-        monkeypatch.setattr(mod, "repo", repo)
-
-        mod.buscar("EXP-2026-100")
-        pedido = next(p for p in repo.pedidos if p["tipo"] == "predecesor")
-        assert pedido["organo_id"] == 5
-        assert pedido["cpv4"] == "7250"
-        assert pedido["antes_de"] == "2026-01-15"
-
-    def test_los_similares_no_se_acotan_al_organo(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """«Qué más se compra parecido» es de cualquier órgano."""
-        repo = _RepoDoble(objetivo=_OBJETIVO)
-        monkeypatch.setattr(mod, "repo", repo)
-
-        mod.buscar("EXP-2026-100")
-        pedido = next(p for p in repo.pedidos if p["tipo"] == "similar")
-        assert "organo_id" not in pedido
+    predecesor = mod.buscar("EXP-2026-100").predecesor
+    assert predecesor is not None
+    assert predecesor.adjudicatario == "Integradora S.A."
+    assert predecesor.baja_pct == 20.0
 
 
-class TestFormaDeSalida:
-    def test_el_tope_de_similares_se_respeta_y_n_cuenta_todo_lo_mirado(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        otros = [
-            _fila(f"EXP-2025-{i:03d}", "Mantenimiento de sistemas informáticos municipales")
-            for i in range(5)
-        ]
-        monkeypatch.setattr(
-            mod, "repo", _RepoDoble(objetivo=_OBJETIVO, previos=otros[:2], otros=otros)
-        )
+def test_por_debajo_del_umbral_no_se_afirma_un_incumbente(repo: _RepoDoble) -> None:
+    repo.previos = [_fila(titulo="Obras de pavimentación del casco antiguo")]
+    assert mod.buscar("EXP-2026-100").predecesor is None
 
-        resultado = mod.buscar("EXP-2026-100", max_similares=2)
-        assert len(resultado.similares) == 2
-        assert resultado.n == 7
 
-    def test_el_similar_no_lleva_datos_de_adjudicacion(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Solo el predecesor afirma quién ganó; un similar no."""
-        fila = _fila(
-            "EXP-2025-001",
-            "Servicio de mantenimiento de sistemas informáticos municipales",
+def test_solo_el_predecesor_se_pide_acotado_al_organo(repo: _RepoDoble) -> None:
+    mod.buscar("EXP-2026-100")
+
+    predecesor = repo.pedidos["predecesor"]
+    assert predecesor["organo_id"] == 5
+    assert predecesor["cpv4"] == "7250"
+    assert predecesor["antes_de"] == "2026-01-15"
+    assert "organo_id" not in repo.pedidos["similar"], "lo parecido es de cualquier órgano"
+
+
+def test_el_tope_de_similares_se_respeta_y_n_cuenta_todo_lo_mirado(repo: _RepoDoble) -> None:
+    repo.otros = [_fila(f"EXP-2025-{i:03d}") for i in range(5)]
+    repo.previos = repo.otros[:2]
+
+    resultado = mod.buscar("EXP-2026-100", max_similares=2)
+    assert len(resultado.similares) == 2
+    assert resultado.n == 7
+
+
+def test_el_similar_no_lleva_datos_de_adjudicacion(repo: _RepoDoble) -> None:
+    """Solo el predecesor afirma quién ganó; un similar no."""
+    repo.otros = [
+        _fila(
             importe_base_sin_iva=50_000.0,
             importe_adjudicado=40_000.0,
             adjudicatario="Otra S.L.",
             fecha_adjudicacion="2025-02-02",
         )
-        monkeypatch.setattr(mod, "repo", _RepoDoble(objetivo=_OBJETIVO, otros=[fila]))
+    ]
 
-        similar = mod.buscar("EXP-2026-100").similares[0]
-        assert similar.adjudicatario is None
-        assert similar.importe_adjudicado is None
-        assert similar.baja_pct is None
-        assert similar.importe == 50_000.0
+    similar = mod.buscar("EXP-2026-100").similares[0]
+    assert similar.adjudicatario is None
+    assert similar.importe_adjudicado is None
+    assert similar.baja_pct is None
+    assert similar.importe == 50_000.0
 
-    def test_sin_base_declarada_cae_al_importe_historico(
-        self, mod: Any, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        fila = _fila(
-            "EXP-2025-001",
-            "Servicio de mantenimiento de sistemas informáticos municipales",
-            importe=30_000.0,
-        )
-        monkeypatch.setattr(mod, "repo", _RepoDoble(objetivo=_OBJETIVO, otros=[fila]))
 
-        assert mod.buscar("EXP-2026-100").similares[0].importe == 30_000.0
+def test_sin_base_declarada_cae_al_importe_historico(repo: _RepoDoble) -> None:
+    repo.otros = [_fila(importe=30_000.0)]
+    assert mod.buscar("EXP-2026-100").similares[0].importe == 30_000.0
+
+
+def test_la_ruta_existe_y_esta_tipada_con_su_metodo_y_su_n() -> None:
+    from api.app import app
+
+    esquema = app.openapi()
+    operacion = esquema["paths"]["/api/v1/licitaciones/{id_externo}/similares"]["get"]
+    ref = operacion["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+    assert {"metodo", "n"} <= set(
+        esquema["components"]["schemas"][ref.split("/")[-1]]["properties"]
+    )

@@ -1,35 +1,22 @@
 """Eval determinista de la ficha del pliego: integridad de los casos y selector.
 
-Sin LLM, sin base de datos y sin red: es la mitad del eval de la ficha que sí
-puede vivir en el gate de CI. La otra mitad —precisión y cobertura de la
-extracción— llama al modelo y se ejecuta a mano con ``make eval-ficha``
+Sin LLM, sin base de datos y sin red: la mitad que puede vivir en CI. La precisión
+y la cobertura de la extracción se miden a mano con ``make eval-ficha``
 (``docs/plans/2026-10-eval-ficha-pliego.md``).
 
-Qué protege
------------
-1. **Los casos no se pudren.** Cada ``golden.json`` encaja en su esquema, no
-   tiene veredictos pendientes, y la cita de cada hecho cierto sigue estando
-   literalmente en su página.
+1. **Los casos no se pudren.** Sin veredictos pendientes, y con la cita de cada
+   hecho cierto literalmente en su página.
 2. **El selector de páginas no pierde lo que importa.** Lo que no entra en el
-   contexto del modelo no se puede extraer, por bueno que sea el prompt. De
-   cada hecho cierto del golden se comprueba que alguna de sus páginas citadas
-   entra en ``_select_pages``. El mínimo es un ratchet: el valor medido al
-   fijar la base (``minimos.json``), que solo sube.
+   contexto del modelo no se puede extraer. El mínimo (``minimos.json``) solo sube.
 
-Mientras no haya casos
-----------------------
-Los dos tests de datos se saltan con el motivo escrito. En cuanto existe
-``minimos.json`` dejan de poder saltarse: un control que se salta en silencio
-cuando ya debería morder no cuenta como verde.
+Mientras no haya casos, los dos tests de datos se saltan; en cuanto existe
+``minimos.json`` ya no pueden: un control que se salta en silencio no es verde.
 """
 
 from __future__ import annotations
 
 import json
-import os
-from datetime import date
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -38,32 +25,18 @@ from services.rag.ficha_eval import cobertura_selector
 from services.rag.ficha_golden import (
     FAMILIAS,
     Caso,
-    CasoGolden,
-    escribir_golden,
-    escribir_paginas,
     leer_caso,
     leer_pendientes,
     listar_casos,
     positivos,
     sin_revisar,
 )
+from tests.eval.test_eval_rag import _publicar
+from tests.eval_comun import crear_caso, criterio
 
 _RAIZ = Path(__file__).resolve().parents[1] / "fixtures" / "fichas"
 _MINIMOS = "minimos.json"
 _SIN_CASOS = "aún no hay casos capturados (docs/plans/2026-10-eval-ficha-pliego.md §8)"
-
-
-def _publicar(texto: str) -> None:
-    """Imprime y, en GitHub Actions, añade al resumen del job (como ``test_eval_rag``)."""
-    print(texto)
-    destino = os.environ.get("GITHUB_STEP_SUMMARY")
-    if not destino:
-        return
-    try:
-        with open(destino, "a", encoding="utf-8") as resumen:
-            resumen.write(f"```\n{texto.strip()}\n```\n")
-    except OSError:
-        pass
 
 
 def _casos_o_skip(raiz: Path) -> list[Caso]:
@@ -115,51 +88,6 @@ def _cobertura(casos: list[Caso]) -> dict[str, tuple[int, int]]:
 
 # ── La política y las comprobaciones, sobre casos sintéticos ────────────────
 
-_CITA = "El criterio precio tendrá una ponderación del 60 por ciento del total"
-
-
-def _caso_sintetico(
-    raiz: Path,
-    nombre: str = "caso",
-    *,
-    cita: str = _CITA,
-    pagina_citada: int = 1,
-    veredicto: str | None = "correcto",
-    paginas: list[dict[str, Any]] | None = None,
-) -> Caso:
-    golden = CasoGolden.model_validate(
-        {
-            "licitacion_id": "EXP-1",
-            "completo": True,
-            "capturado_el": date(2026, 10, 11).isoformat(),
-            "extraction_version": "tender-facts-v6",
-            "model": "modelo-x",
-            "status_origen": "extracted",
-            "hechos": {
-                "award_criteria": [
-                    {
-                        "veredicto": veredicto,
-                        "hecho": {
-                            "name": "Precio",
-                            "description": "Criterio económico",
-                            "weight_pct": 60,
-                            "confidence": 0.9,
-                            "evidence": [
-                                {"documento_id": 7, "page_number": pagina_citada, "quote": cita}
-                            ],
-                        },
-                    }
-                ]
-            },
-        }
-    )
-    escribir_golden(raiz / nombre, golden)
-    escribir_paginas(
-        raiz / nombre,
-        paginas or [{"documento_id": 7, "page_number": 1, "tipo": "legal", "texto": f"{_CITA}."}],
-    )
-    return leer_caso(raiz / nombre)
-
 
 def test_sin_casos_ni_minimos_se_salta(tmp_path: Path) -> None:
     with pytest.raises(pytest.skip.Exception, match="aún no hay casos"):
@@ -173,80 +101,65 @@ def test_con_minimos_y_sin_casos_falla(tmp_path: Path) -> None:
         _casos_o_skip(tmp_path)
 
 
-def test_con_casos_se_devuelven_haya_o_no_minimos(tmp_path: Path) -> None:
-    _caso_sintetico(tmp_path, "b")
-    _caso_sintetico(tmp_path, "a")
+def test_con_casos_se_devuelven_y_uno_sano_no_tiene_problemas(tmp_path: Path) -> None:
+    crear_caso(tmp_path, "b")
+    crear_caso(tmp_path, "a")
 
-    assert [caso.nombre for caso in _casos_o_skip(tmp_path)] == ["a", "b"]
+    casos = _casos_o_skip(tmp_path)
+
+    assert [caso.nombre for caso in casos] == ["a", "b"]
+    assert _problemas_de_integridad(casos[0]) == []
+    # Un pendiente sin resolver también impide medir contra él.
+    assert len(_problemas_de_integridad(casos[0], pendientes=2)) == 1
 
 
-def test_un_caso_sano_no_tiene_problemas_de_integridad(tmp_path: Path) -> None:
-    assert _problemas_de_integridad(_caso_sintetico(tmp_path)) == []
+def test_un_veredicto_sin_resolver_es_un_problema(tmp_path: Path) -> None:
+    assert len(_problemas_de_integridad(leer_caso(crear_caso(tmp_path, "a", veredicto=None)))) == 1
 
 
 def test_una_cita_que_ya_no_esta_en_la_pagina_es_un_problema(tmp_path: Path) -> None:
-    caso = _caso_sintetico(tmp_path, cita="Esta frase nunca estuvo en el pliego capturado")
+    ausente = criterio(60, "Precio", "Esta frase nunca estuvo en el pliego capturado")
 
-    (problema,) = _problemas_de_integridad(caso)
+    (problema,) = _problemas_de_integridad(leer_caso(crear_caso(tmp_path, "a", hechos=[ausente])))
 
     assert "award_criteria" in problema and "cita" in problema
-
-
-def test_un_veredicto_o_un_pendiente_sin_resolver_es_un_problema(tmp_path: Path) -> None:
-    sin_veredicto = _caso_sintetico(tmp_path, "a", veredicto=None)
-    revisado = _caso_sintetico(tmp_path, "b")
-
-    assert len(_problemas_de_integridad(sin_veredicto)) == 1
-    assert len(_problemas_de_integridad(revisado, pendientes=2)) == 1
 
 
 def test_la_cobertura_cuenta_el_hecho_cuya_pagina_no_cabe_en_el_contexto(tmp_path: Path) -> None:
     # Cuarenta y una páginas densas: el selector se queda con cuarenta, y la
     # que cita el hecho —sin un solo término puntuable— es la que se cae.
     densa = "criterios de adjudicación solvencia garantía penalidades " * 20
+    textos = {**dict.fromkeys(range(1, 42), densa), 99: "Lorem ipsum dolor."}
     paginas = [
-        {"documento_id": 7, "page_number": n, "tipo": "additional", "texto": densa}
-        for n in range(1, 42)
+        {"documento_id": 7, "page_number": n, "tipo": "additional", "texto": texto}
+        for n, texto in textos.items()
     ]
-    paginas.append(
-        {"documento_id": 7, "page_number": 99, "tipo": "additional", "texto": "Lorem ipsum dolor."}
-    )
-    fuera = _caso_sintetico(
-        tmp_path, "fuera", cita="Lorem ipsum dolor", pagina_citada=99, paginas=paginas
-    )
-    dentro = _caso_sintetico(tmp_path, "dentro")
+    hecho = criterio(60, "Precio", "Lorem ipsum dolor", pagina=99)
+    fuera = leer_caso(crear_caso(tmp_path, "fuera", hechos=[hecho], paginas=paginas))
+    dentro = leer_caso(crear_caso(tmp_path, "dentro"))
 
     assert _cobertura([fuera]) == {"award_criteria": (0, 1)}
-    assert _cobertura([fuera, dentro]) == {"award_criteria": (1, 2)}
+    assert _cobertura([fuera, dentro]) == {"award_criteria": (2, 3)}
 
 
 def test_los_scripts_y_este_test_miran_la_misma_carpeta_y_los_hooks_la_excluyen() -> None:
     from scripts import capturar_ficha_golden, eval_ficha, revisar_ficha_golden
 
-    raices = {
-        capturar_ficha_golden.RAIZ_POR_DEFECTO,
-        revisar_ficha_golden.RAIZ_POR_DEFECTO,
-        eval_ficha.RAIZ_POR_DEFECTO,
-        _RAIZ,
-    }
-
-    assert len(raices) == 1
-    # Bajo `tests/fixtures/`, que codespell y detect-secrets ya excluyen
-    # (`.pre-commit-config.yaml`): el texto de un pliego real no es prosa del
-    # proyecto, y pasarle un corrector en inglés lo llenaría de falsos avisos.
+    for script in (capturar_ficha_golden, revisar_ficha_golden, eval_ficha):
+        assert script.RAIZ_POR_DEFECTO == _RAIZ
+    # Bajo `tests/fixtures/`, que codespell y detect-secrets excluyen
+    # (`.pre-commit-config.yaml`): el texto de un pliego real no es prosa del proyecto.
     repo = Path(__file__).resolve().parents[2]
-    assert _RAIZ.resolve().relative_to(repo).as_posix() == "tests/fixtures/fichas"
+    assert _RAIZ.relative_to(repo).as_posix() == "tests/fixtures/fichas"
 
 
 # ── Los casos reales ────────────────────────────────────────────────────────
 
 
 def test_integridad_de_los_casos() -> None:
-    casos = _casos_o_skip(_RAIZ)
-
     problemas = [
         problema
-        for caso in casos
+        for caso in _casos_o_skip(_RAIZ)
         for problema in _problemas_de_integridad(caso, len(leer_pendientes(_RAIZ / caso.nombre)))
     ]
 

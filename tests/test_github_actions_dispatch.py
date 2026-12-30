@@ -1,7 +1,4 @@
-"""Tests de ``shared/github_actions.py`` — lanzar un workflow por dispatch.
-
-Lo usa ``scheduler.rescate_turnos`` para relanzar los turnos que GitHub descarta.
-"""
+"""``shared/github_actions.py``: lanzar un workflow por dispatch y leer sus runs."""
 
 from __future__ import annotations
 
@@ -10,7 +7,7 @@ import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 import requests
@@ -20,7 +17,8 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from shared import github_actions
 from shared.ssrf import ResolucionRechazada
 
-_URL = "https://api.github.com/repos/Dkalds/TenderFlow/actions/workflows/ml-entrenar.yml/dispatches"
+_API = "https://api.github.com/repos/Dkalds/TenderFlow/actions/workflows"
+_CAIDO = OSError("DNS caído")
 
 
 @pytest.fixture
@@ -54,15 +52,32 @@ class _Respuesta:
         return None
 
 
-def _lanzar(respuesta: Any, **kwargs: Any) -> tuple[bool, Any]:
-    argumentos = {"ref": "master", "token": "t0k3n", **kwargs}
-    with patch.object(github_actions, "pinned_https_request", side_effect=respuesta) as request:
-        aceptado = github_actions.dispatch_workflow(
-            argumentos.pop("repo", "Dkalds/TenderFlow"),
-            argumentos.pop("workflow", "ml-entrenar.yml"),
-            **argumentos,
-        )
-    return aceptado, request
+def _llamar(funcion: str, respuestas: Any, **kwargs: Any) -> tuple[Any, MagicMock]:
+    """El resultado de ``github_actions.<funcion>`` y las peticiones que hizo.
+
+    ``respuestas``: una lista en orden, o una excepción para todas.
+    """
+    argumentos = {
+        "repo": "Dkalds/TenderFlow",
+        "workflow": "scrape-daily.yml",
+        "token": "t0k3n",
+        **({"ref": "master"} if funcion == "dispatch_workflow" else {}),
+        **kwargs,
+    }
+    posicionales = argumentos.pop("repo"), argumentos.pop("workflow")
+    with patch.object(github_actions, "pinned_https_request", side_effect=respuestas) as request:
+        return getattr(github_actions, funcion)(*posicionales, **argumentos), request
+
+
+def _lanzar(respuestas: Any, **kwargs: Any) -> tuple[Any, MagicMock]:
+    return _llamar("dispatch_workflow", respuestas, **kwargs)
+
+
+def _cuerpo_enviado(request: MagicMock) -> Any:
+    return json.loads(request.call_args.kwargs["body"])
+
+
+# --- dispatch_workflow ------------------------------------------------------
 
 
 def test_un_204_es_un_workflow_encolado() -> None:
@@ -70,26 +85,32 @@ def test_un_204_es_un_workflow_encolado() -> None:
 
     assert aceptado is True
     request.assert_called_once()
-    metodo, url = request.call_args.args
-    assert (metodo, url) == ("POST", _URL)
+    assert request.call_args.args == ("POST", f"{_API}/scrape-daily.yml/dispatches")
     enviado = request.call_args.kwargs
-    assert json.loads(enviado["body"]) == {"ref": "master"}
+    # Las entradas solo viajan si las hay.
+    assert _cuerpo_enviado(request) == {"ref": "master"}
     assert enviado["headers"]["Authorization"] == "Bearer t0k3n"
     # El token solo puede salir hacia la API de GitHub.
     assert enviado["allowed_hosts"] == frozenset({"api.github.com"})
 
 
-def test_sin_permiso_devuelve_false_y_no_lanza() -> None:
-    """El caso de un token sin ``actions: write``: 403, y quien llama avisa."""
-    aceptado, _request = _lanzar([_Respuesta(403)])
+@pytest.mark.parametrize(
+    "campos",
+    [{"ref": "claude/una-rama"}, {"ref": "master", "inputs": {"modelo": "tecnologias"}}],
+    ids=["rama_con_barra", "con_entradas"],
+)
+def test_dispatch_manda_la_rama_y_las_entradas(campos: dict[str, Any]) -> None:
+    aceptado, request = _lanzar([_Respuesta(204)], **campos)
 
-    assert aceptado is False
+    assert aceptado is True
+    assert _cuerpo_enviado(request) == campos
 
 
-def test_un_fallo_de_red_devuelve_false() -> None:
-    aceptado, _request = _lanzar(OSError("DNS caído"))
-
-    assert aceptado is False
+@pytest.mark.parametrize(
+    "respuestas", [[_Respuesta(403)], _CAIDO], ids=["token_sin_actions_write", "red"]
+)
+def test_un_dispatch_fallido_devuelve_false_y_no_lanza(respuestas: Any) -> None:
+    assert _lanzar(respuestas)[0] is False
 
 
 # El rechazo del DNS ocurre antes de enviar nada: repetirlo no duplica un dispatch.
@@ -97,7 +118,6 @@ _DNS_RARO = ResolucionRechazada("Host resuelve a una dirección no global")
 
 
 def test_un_dns_que_se_recupera_no_pierde_la_peticion(esperas: list[float]) -> None:
-    """Runs del 2026-12-22 (02:24 y 17:14): el rescate salió en rojo por una respuesta del DNS."""
     aceptado, request = _lanzar([_DNS_RARO, _DNS_RARO, _Respuesta(204)])
 
     assert aceptado is True
@@ -122,13 +142,6 @@ def test_un_fallo_tras_enviar_no_se_repite(esperas: list[float]) -> None:
     assert esperas == []
 
 
-def test_sin_token_no_sale_a_la_red() -> None:
-    aceptado, request = _lanzar([_Respuesta(204)], token="")
-
-    assert aceptado is False
-    request.assert_not_called()
-
-
 @pytest.mark.parametrize(
     "argumento",
     [
@@ -151,87 +164,72 @@ def test_lo_que_no_encaja_no_sale_a_la_red(argumento: dict[str, str]) -> None:
     request.assert_not_called()
 
 
-def test_una_rama_con_barra_es_un_ref_valido() -> None:
-    aceptado, request = _lanzar([_Respuesta(204)], ref="claude/una-rama")
-
-    assert aceptado is True
-    assert json.loads(request.call_args.kwargs["body"]) == {"ref": "claude/una-rama"}
+# --- Lo común a las lecturas ------------------------------------------------
 
 
-# --- runs_sin_terminar: si hay otro run en curso o en cola ------------------
+@pytest.mark.parametrize(
+    ("funcion", "resultado"),
+    [("dispatch_workflow", False), ("ultimo_run", None), ("workflow_activo", None)],
+)
+def test_sin_token_no_sale_a_la_red(funcion: str, resultado: bool | None) -> None:
+    devuelto, request = _llamar(funcion, [_Respuesta(200, {"state": "active"})], token="")
+
+    assert devuelto is resultado
+    request.assert_not_called()
 
 
-def _sin_terminar(respuesta: Any) -> int | None:
-    with patch.object(github_actions, "pinned_https_request", side_effect=respuesta):
-        return github_actions.runs_sin_terminar(
-            "Dkalds/TenderFlow", "scrape-daily.yml", token="t0k3n"
-        )
+@pytest.mark.parametrize(
+    ("funcion", "respuestas"),
+    [
+        ("runs_sin_terminar", [_Respuesta(403)]),
+        ("ultimo_run", [_Respuesta(404)]),
+        ("ultimo_run", _CAIDO),
+        ("ultimo_run", [_Respuesta(200, {"otra": "cosa"})]),
+        ("ultimo_run", [_Respuesta(200, {"total_count": 0, "workflow_runs": []})]),
+        ("workflow_activo", [_Respuesta(404)]),
+        ("workflow_activo", _CAIDO),
+        ("workflow_activo", [_Respuesta(200, {})]),
+        ("workflow_creado", [_Respuesta(404)]),
+        ("listar_runs", [_Respuesta(404)]),
+        ("listar_runs", _CAIDO),
+    ],
+)
+def test_lo_que_no_se_pudo_leer_es_none_y_no_lanza(funcion: str, respuestas: Any) -> None:
+    assert _llamar(funcion, respuestas)[0] is None
 
 
-def test_un_run_que_espera_su_grupo_de_concurrencia_cuenta() -> None:
-    """Está en ``pending``: preguntar solo por ``in_progress`` y ``queued`` no lo ve."""
-    estados = ["pending", "in_progress", "completed", "completed"]
+def test_un_token_con_salto_de_linea_no_llega_a_la_cabecera() -> None:
+    """``http.client`` cita la cabecera entera en su error, y ese error se registra."""
+    activo, request = _llamar(
+        "workflow_activo", [_Respuesta(200, {"state": "active"})], token="t0k3n\n"
+    )
+    assert activo
+    assert request.call_args.kwargs["headers"]["Authorization"] == "Bearer t0k3n"
+
+
+# --- Cada lectura -----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("estados", "esperados"),
+    # ``pending`` es esperar el grupo de concurrencia: ni ``in_progress`` ni ``queued``.
+    [(["pending", "in_progress", "completed", "completed"], 2), ([], 0)],
+)
+def test_runs_sin_terminar_cuenta_los_que_no_han_acabado(
+    estados: list[str], esperados: int
+) -> None:
     cuerpo = {"workflow_runs": [{"status": e} for e in estados]}
-
-    assert _sin_terminar([_Respuesta(200, cuerpo)]) == 2
-    assert _sin_terminar([_Respuesta(200, {"workflow_runs": []})]) == 0
-
-
-def test_sin_poder_leer_los_runs_no_dice_cero() -> None:
-    assert _sin_terminar([_Respuesta(403)]) is None
-
-
-# --- ultimo_run: cuándo corrió un workflow por última vez -------------------
-
-_URL_RUNS = "https://api.github.com/repos/Dkalds/TenderFlow/actions/workflows/scrape-daily.yml/runs?per_page=1"
-_TOKEN = "t0k3n"
-
-
-def _ultimo(respuesta: Any, token: str = _TOKEN) -> tuple[datetime | None, Any]:
-    with patch.object(github_actions, "pinned_https_request", side_effect=respuesta) as request:
-        cuando = github_actions.ultimo_run("Dkalds/TenderFlow", "scrape-daily.yml", token=token)
-    return cuando, request
+    assert _llamar("runs_sin_terminar", [_Respuesta(200, cuerpo)])[0] == esperados
 
 
 def test_ultimo_run_lee_la_fecha_de_creacion_del_mas_reciente() -> None:
     cuerpo = {"total_count": 9, "workflow_runs": [{"created_at": "2026-12-04T01:16:29Z"}]}
 
-    cuando, request = _ultimo([_Respuesta(200, cuerpo)])
+    cuando, request = _llamar("ultimo_run", [_Respuesta(200, cuerpo)])
 
     assert cuando == datetime(2026, 12, 4, 1, 16, 29, tzinfo=UTC)
-    assert request.call_args.args == ("GET", _URL_RUNS)
+    assert request.call_args.args == ("GET", f"{_API}/scrape-daily.yml/runs?per_page=1")
     assert request.call_args.kwargs["allowed_hosts"] == frozenset({"api.github.com"})
-
-
-def test_ultimo_run_de_un_workflow_sin_runs_es_none() -> None:
-    cuando, _request = _ultimo([_Respuesta(200, {"total_count": 0, "workflow_runs": []})])
-
-    assert cuando is None
-
-
-@pytest.mark.parametrize(
-    "respuesta", [[_Respuesta(404)], OSError("DNS caído"), [_Respuesta(200, {"otra": "cosa"})]]
-)
-def test_ultimo_run_no_lanza_ante_un_fallo(respuesta: Any) -> None:
-    cuando, _request = _ultimo(respuesta)
-
-    assert cuando is None
-
-
-def _ultimo_por_job(jobs_por_run: dict[int, list[dict[str, str | None]]]) -> datetime | None:
-    """Runs del más nuevo al más viejo, creados un día antes cada uno."""
-    runs = [
-        {"id": run_id, "created_at": f"2026-12-{20 - i:02d}T03:10:00Z"}
-        for i, run_id in enumerate(jobs_por_run)
-    ]
-    respuestas = [
-        _Respuesta(200, {"workflow_runs": runs}),
-        *(_Respuesta(200, {"jobs": jobs}) for jobs in jobs_por_run.values()),
-    ]
-    with patch.object(github_actions, "pinned_https_request", side_effect=respuestas):
-        return github_actions.ultimo_run(
-            "Dkalds/TenderFlow", "ml-entrenar.yml", token=_TOKEN, job="B"
-        )
 
 
 def _jobs(a: str | None, b: str | None) -> list[dict[str, str | None]]:
@@ -242,46 +240,23 @@ def _jobs(a: str | None, b: str | None) -> list[dict[str, str | None]]:
     ("jobs_por_run", "dia"),
     [
         # El más reciente entrenó otro modelo: vale el anterior, aunque fallara.
-        ({1: _jobs("success", "skipped"), 2: _jobs("skipped", "failure")}, 19),
+        ([_jobs("success", "skipped"), _jobs("skipped", "failure")], 19),
         # En marcha (sin conclusión) y en cola (sin jobs todavía) cuentan.
-        ({1: _jobs("skipped", None), 2: _jobs("skipped", "success")}, 20),
-        ({1: [], 2: _jobs("skipped", "success")}, 20),
+        ([_jobs("skipped", None), _jobs("skipped", "success")], 20),
+        ([[], _jobs("skipped", "success")], 20),
         # Ninguno lo corrió: al menos desde el más viejo.
-        ({1: _jobs("success", "skipped"), 2: _jobs("success", "skipped")}, 19),
+        ([_jobs("success", "skipped"), _jobs("success", "skipped")], 19),
     ],
 )
 def test_ultimo_run_por_job_ignora_los_runs_que_lo_saltaron(jobs_por_run: Any, dia: int) -> None:
-    assert _ultimo_por_job(jobs_por_run) == datetime(2026, 12, dia, 3, 10, tzinfo=UTC)
-
-
-def test_dispatch_manda_las_entradas_solo_si_las_hay() -> None:
-    aceptado, request = _lanzar([_Respuesta(204)], inputs={"modelo": "tecnologias"})
-
-    assert aceptado is True
-    assert json.loads(request.call_args.kwargs["body"]) == {
-        "ref": "master",
-        "inputs": {"modelo": "tecnologias"},
-    }
-
-
-def test_ultimo_run_sin_token_no_sale_a_la_red() -> None:
-    cuando, request = _ultimo([_Respuesta(200, {"workflow_runs": []})], token="")
-
-    assert cuando is None
-    request.assert_not_called()
-
-
-# --- workflow_activo: si alguien lo deshabilitó en la pestaña Actions -------
-
-_URL_WORKFLOW = "https://api.github.com/repos/Dkalds/TenderFlow/actions/workflows/scrape-daily.yml"
-
-
-def _activo(respuesta: Any, token: str = _TOKEN) -> tuple[bool | None, Any]:
-    with patch.object(github_actions, "pinned_https_request", side_effect=respuesta) as request:
-        activo = github_actions.workflow_activo(
-            "Dkalds/TenderFlow", "scrape-daily.yml", token=token
-        )
-    return activo, request
+    """Dos runs, el más nuevo del día 20 y el otro del 19."""
+    runs = [{"id": 20 - i, "created_at": f"2026-12-{20 - i}T03:10:00Z"} for i in range(2)]
+    respuestas = [
+        _Respuesta(200, {"workflow_runs": runs}),
+        *(_Respuesta(200, {"jobs": jobs}) for jobs in jobs_por_run),
+    ]
+    cuando, _ = _llamar("ultimo_run", respuestas, job="B")
+    assert cuando == datetime(2026, 12, dia, 3, 10, tzinfo=UTC)
 
 
 @pytest.mark.parametrize(
@@ -289,70 +264,39 @@ def _activo(respuesta: Any, token: str = _TOKEN) -> tuple[bool | None, Any]:
     [("active", True), ("disabled_manually", False), ("disabled_inactivity", False)],
 )
 def test_workflow_activo_lee_el_estado(estado: str, esperado: bool) -> None:
-    activo, request = _activo(
-        [_Respuesta(200, {"path": ".github/workflows/x.yml", "state": estado})]
-    )
+    cuerpo = {"path": ".github/workflows/x.yml", "state": estado}
+    activo, request = _llamar("workflow_activo", [_Respuesta(200, cuerpo)])
 
     assert activo is esperado
-    assert request.call_args.args == ("GET", _URL_WORKFLOW)
+    assert request.call_args.args == ("GET", f"{_API}/scrape-daily.yml")
 
 
-@pytest.mark.parametrize(
-    "respuesta", [[_Respuesta(404)], OSError("DNS caído"), [_Respuesta(200, {})]]
-)
-def test_workflow_activo_no_lanza_ante_un_fallo(respuesta: Any) -> None:
-    activo, _request = _activo(respuesta)
-
-    assert activo is None
+def test_workflow_creado_lee_la_fecha_de_alta() -> None:
+    respuesta = _Respuesta(200, {"created_at": "2026-12-28T10:00:00.000Z"})
+    creado, _ = _llamar("workflow_creado", [respuesta])
+    assert creado == datetime(2026, 12, 28, 10, tzinfo=UTC)
 
 
-@pytest.mark.parametrize(
-    ("respuesta", "esperado"),
-    [
-        (
-            [_Respuesta(200, {"created_at": "2026-12-28T10:00:00.000Z"})],
-            datetime(2026, 12, 28, 10, tzinfo=UTC),
-        ),
-        ([_Respuesta(404)], None),
-    ],
-)
-def test_workflow_creado_lee_la_fecha_de_alta(respuesta: Any, esperado: datetime | None) -> None:
-    with patch.object(github_actions, "pinned_https_request", side_effect=respuesta):
-        creado = github_actions.workflow_creado("Dkalds/TenderFlow", "x.yml", token=_TOKEN)
-    assert creado == esperado
-
-
-def test_listar_runs_filtra_y_distingue_ninguno_de_no_se_sabe() -> None:
-    def listar(respuesta: Any, **filtros: Any) -> tuple[object, Any]:
-        with patch.object(github_actions, "pinned_https_request", side_effect=respuesta) as request:
-            runs = github_actions.listar_runs(
-                "Dkalds/TenderFlow", "smoke.yml", token="t0k3n", cuantos=1, **filtros
-            )
-        return runs, request
-
+def test_listar_runs_filtra_por_fecha_y_conclusion() -> None:
     run = {"id": 7, "conclusion": "success"}
-    leido, request = listar(
+    leido, request = _llamar(
+        "listar_runs",
         [_Respuesta(200, {"total_count": 42, "workflow_runs": [run]})],
+        cuantos=1,
         desde=datetime(2026, 12, 1, tzinfo=UTC),
         conclusion="success",
     )
     assert leido == (42, [run])
     assert request.call_args.args[1] == (
-        "https://api.github.com/repos/Dkalds/TenderFlow/actions/workflows/smoke.yml/runs"
+        f"{_API}/scrape-daily.yml/runs"
         "?per_page=1&page=1&created=%3E%3D2026-12-01T00%3A00%3A00Z&status=success"
     )
 
-    assert listar([_Respuesta(200, {"total_count": 0, "workflow_runs": []})])[0] == (0, [])
-    assert listar([_Respuesta(404)])[0] is None
-    assert listar(OSError("DNS caído"))[0] is None
-    assert github_actions.listar_runs("no-es-un-repo", "smoke.yml", token="t0k3n") is None
 
-
-def test_workflow_activo_sin_token_no_sale_a_la_red() -> None:
-    activo, request = _activo([_Respuesta(200, {"state": "active"})], token="")
-
-    assert activo is None
-    request.assert_not_called()
+def test_listar_runs_distingue_ninguno_de_no_se_sabe() -> None:
+    ninguno = _Respuesta(200, {"total_count": 0, "workflow_runs": []})
+    assert _llamar("listar_runs", [ninguno])[0] == (0, [])
+    assert _llamar("listar_runs", [ninguno], repo="no-es-un-repo")[0] is None
 
 
 # --- token_de_instalacion: entrar como GitHub App ---------------------------
@@ -371,6 +315,14 @@ def _pem(clave: rsa.RSAPrivateKey) -> str:
     ).decode()
 
 
+def _token_de_app(respuestas: Any, clave_pem: str) -> tuple[str, MagicMock]:
+    with patch.object(github_actions, "pinned_https_request", side_effect=respuestas) as request:
+        token = github_actions.token_de_instalacion(
+            "Dkalds/TenderFlow", app_id="123", clave_pem=clave_pem
+        )
+    return token, request
+
+
 def _de_b64url(texto: str) -> bytes:
     return base64.urlsafe_b64decode(texto + "=" * (-len(texto) % 4))
 
@@ -382,14 +334,12 @@ def test_la_app_pide_un_token_solo_de_este_repo_y_solo_de_actions(
     pem = _pem(clave_rsa)
     if en_una_linea:  # como lo guarda quien pega el PEM en una variable de una línea
         pem = pem.replace("\n", "\\n")
-    respuestas = [_Respuesta(200, {"id": 42}), _Respuesta(201, {"token": "ghs_x"})]
-    with patch.object(github_actions, "pinned_https_request", side_effect=respuestas) as peticion:
-        token = github_actions.token_de_instalacion(
-            "Dkalds/TenderFlow", app_id="123", clave_pem=pem
-        )
+    token, request = _token_de_app(
+        [_Respuesta(200, {"id": 42}), _Respuesta(201, {"token": "ghs_x"})], pem
+    )
 
     assert token == "ghs_x"
-    leer, pedir = peticion.call_args_list
+    leer, pedir = request.call_args_list
     assert leer.args == ("GET", "https://api.github.com/repos/Dkalds/TenderFlow/installation")
     assert pedir.args == ("POST", "https://api.github.com/app/installations/42/access_tokens")
     assert json.loads(pedir.kwargs["body"]) == {
@@ -415,39 +365,19 @@ def test_la_app_pide_un_token_solo_de_este_repo_y_solo_de_actions(
     [
         [_Respuesta(404)],  # la App no está instalada en este repositorio
         [_Respuesta(200, {"id": 42}), _Respuesta(422)],  # sin el permiso de Actions
-        OSError("DNS caído"),
+        _CAIDO,
     ],
 )
 def test_si_la_app_falla_no_hay_token_ni_excepcion(
     clave_rsa: rsa.RSAPrivateKey, respuestas: Any
 ) -> None:
-    with patch.object(github_actions, "pinned_https_request", side_effect=respuestas):
-        assert (
-            github_actions.token_de_instalacion(
-                "Dkalds/TenderFlow", app_id="123", clave_pem=_pem(clave_rsa)
-            )
-            == ""
-        )
+    assert _token_de_app(respuestas, _pem(clave_rsa))[0] == ""
 
 
 def test_una_clave_rota_no_sale_a_la_red_ni_al_log() -> None:
-    with (
-        patch.object(github_actions, "pinned_https_request") as peticion,
-        patch.object(github_actions, "log") as log,
-    ):
-        token = github_actions.token_de_instalacion(
-            "Dkalds/TenderFlow", app_id="123", clave_pem="c0nf1d3nc14l"
-        )
+    with patch.object(github_actions, "log") as log:
+        token, request = _token_de_app([], "c0nf1d3nc14l")
 
     assert token == ""
-    peticion.assert_not_called()
+    request.assert_not_called()
     assert "c0nf1d3nc14l" not in str(log.mock_calls)
-
-
-def test_un_token_con_salto_de_linea_no_llega_a_la_cabecera() -> None:
-    """``http.client`` cita la cabecera entera en su error, y ese error se registra."""
-    with patch.object(
-        github_actions, "pinned_https_request", side_effect=[_Respuesta(200, {"state": "active"})]
-    ) as peticion:
-        assert github_actions.workflow_activo("Dkalds/TenderFlow", "ci.yml", token="t0k3n\n")
-    assert peticion.call_args.kwargs["headers"]["Authorization"] == "Bearer t0k3n"

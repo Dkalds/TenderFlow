@@ -2,11 +2,10 @@
  * El panel de invitaciones solo ocupa sitio cuando hay algo que hacer: con
  * alguna pendiente, o si no se pudieron cargar.
  */
-import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { jsonResponse } from "@/hooks/__tests__/fetch-call";
-import { crearQueryClientDePrueba } from "@/test/query-client";
+import { describe, expect, it } from "vitest";
+import { conProveedores } from "@/test/proveedores";
+import { apiResponde } from "@/test/respuesta-api";
 import type { OrganizationInvitation } from "../../_hooks/use-invitations";
 import { InvitacionesPendientes } from "../invitaciones-pendientes";
 
@@ -21,17 +20,12 @@ const INVITACION: OrganizationInvitation = {
 };
 
 function pintar(cuerpo: unknown, estado = 200) {
-  const fetch = vi.fn(async () => jsonResponse(cuerpo, estado));
-  vi.stubGlobal("fetch", fetch);
-  const { container } = render(
-    <QueryClientProvider client={crearQueryClientDePrueba()}>
-      <InvitacionesPendientes organizationId={21} canManage />
-    </QueryClientProvider>,
-  );
+  const fetch = apiResponde(estado, cuerpo);
+  const { container } = render(<InvitacionesPendientes organizationId={21} canManage />, {
+    wrapper: conProveedores(),
+  });
   return { fetch, container };
 }
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("InvitacionesPendientes", () => {
   it("sin ninguna no pinta el panel", async () => {

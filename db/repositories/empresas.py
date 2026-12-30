@@ -14,14 +14,11 @@ ratchet TID251 tenía ese fichero en la whitelist de excepciones legacy.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from db.database import connect_read
-from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.base import refrescar_vista, rows_to_dicts, typed_rows, vista_poblada
 from db.sql_fragments import FOLD_TABLE, escape_like, exclude_duplicados_sql, fold_expr
-
-if TYPE_CHECKING:
-    from db.connection import _PgConnAdapter
 
 EmpresasOrderBy = Literal["nombre", "nif", "contratos", "importe"]
 EmpresasOrderDir = Literal["asc", "desc"]
@@ -181,34 +178,16 @@ _PAGINA_POR_AGREGADO = (
 _COUNT_SELECT = "SELECT COUNT(*) FROM empresas e "
 
 
-def _agregados_poblados(c: _PgConnAdapter) -> bool:
-    """¿Se puede leer :data:`VISTA_AGREGADOS`? No, si falta o está ``WITH NO DATA``.
-
-    Una vista recién creada sin datos (el esquema de la suite, que sale de
-    ``pg_dump --schema-only``) hace fallar cualquier ``SELECT``: entonces el
-    listado agrega como antes de ``v190``.
-    """
-    fila = c.execute(
-        "SELECT relispopulated FROM pg_class WHERE oid = to_regclass(%s)", [VISTA_AGREGADOS]
-    ).fetchone()
-    return bool(fila and fila[0])
-
-
 def refrescar_agregados_empresas() -> int:
     """Refresca :data:`VISTA_AGREGADOS` y devuelve cuántas empresas tiene.
 
-    ``CONCURRENTLY`` para que ``/empresas`` siga leyendo la versión anterior
-    mientras se construye la nueva (exige el índice único de ``v190``); el
-    primer refresco de una vista sin poblar es el normal, que es el único que
-    Postgres acepta sobre ella (mismo caso que ``refrescar_vista_canonicas``).
+    El índice único de ``v190`` es el que permite el ``CONCURRENTLY`` con el que
+    ``/empresas`` sigue leyendo la versión anterior mientras se construye la nueva.
     """
     from db.database import connect
 
     with connect() as c:
-        concurrente = "CONCURRENTLY " if _agregados_poblados(c) else ""
-        c.execute(f"REFRESH MATERIALIZED VIEW {concurrente}{VISTA_AGREGADOS}")
-        fila = c.execute(f"SELECT COUNT(*) FROM {VISTA_AGREGADOS}").fetchone()
-    return int(fila[0]) if fila else 0
+        return refrescar_vista(c, VISTA_AGREGADOS)
 
 
 class EmpresasReadRepository:
@@ -254,7 +233,7 @@ class EmpresasReadRepository:
                     orden_p=f"ORDER BY {expr.format(t='p')} {direction} NULLS LAST, "
                     "p.empresa_id ASC",
                 )
-            elif _agregados_poblados(c):
+            elif vista_poblada(c, VISTA_AGREGADOS):
                 sql = _PAGINA_POR_AGREGADO.format(
                     where=where, columna=_ORDEN_EXPR[sort], direccion=direction
                 )

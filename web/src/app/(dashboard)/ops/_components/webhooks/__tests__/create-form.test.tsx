@@ -1,7 +1,4 @@
-/**
- * Alta de webhook con el esquema de `WebhookCreate` (S7.2).
- */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mutate = vi.fn();
@@ -12,18 +9,21 @@ vi.mock("@/hooks/use-webhooks", () => ({
 
 import { CreateForm } from "../create-form";
 
-afterEach(() => {
-  mutate.mockReset();
-});
-
 const nombre = () => screen.getByLabelText("Nombre del webhook");
 const url = () => screen.getByLabelText("URL de destino");
 
+function crear(valorNombre: string, valorUrl: string) {
+  const onCreated = vi.fn();
+  render(<CreateForm organizationId={7} onCreated={onCreated} />);
+  fireEvent.change(nombre(), { target: { value: valorNombre } });
+  fireEvent.change(url(), { target: { value: valorUrl } });
+  fireEvent.click(screen.getByRole("button", { name: /Crear/ }));
+  return onCreated;
+}
+
 describe("CreateForm (webhooks)", () => {
   it("vacío no crea nada y cada error queda enlazado a su campo", async () => {
-    render(<CreateForm organizationId={7} onCreated={vi.fn()} />);
-
-    fireEvent.click(screen.getByRole("button", { name: /Crear/ }));
+    crear("", "");
 
     expect(await screen.findByText("Escribe un nombre.")).toHaveAttribute("id", "webhook-name-error");
     expect(screen.getByText("Escribe la URL de destino.")).toHaveAttribute("id", "webhook-url-error");
@@ -33,11 +33,7 @@ describe("CreateForm (webhooks)", () => {
   });
 
   it("una URL que no es https se para en cliente, como la pararía el backend", async () => {
-    render(<CreateForm organizationId={7} onCreated={vi.fn()} />);
-
-    fireEvent.change(nombre(), { target: { value: "Slack" } });
-    fireEvent.change(url(), { target: { value: "http://hooks.example.test/x" } });
-    fireEvent.click(screen.getByRole("button", { name: /Crear/ }));
+    crear("Slack", "http://hooks.example.test/x");
 
     expect(await screen.findByText("La URL debe empezar por https://")).toBeInTheDocument();
     expect(nombre()).not.toHaveAttribute("aria-invalid");
@@ -45,15 +41,10 @@ describe("CreateForm (webhooks)", () => {
   });
 
   it('sin eventos elegidos pide todos ("*") y entrega el secreto al crear', async () => {
-    const onCreated = vi.fn();
-    mutate.mockImplementation(
+    mutate.mockImplementationOnce(
       (_body, opciones: { onSuccess: (r: { secret: string }) => void }) => opciones.onSuccess({ secret: "s3cr3t" }), // pragma: allowlist secret
     );
-    render(<CreateForm organizationId={7} onCreated={onCreated} />);
-
-    fireEvent.change(nombre(), { target: { value: " Slack " } });
-    fireEvent.change(url(), { target: { value: " https://hooks.example.test/x " } });
-    fireEvent.click(screen.getByRole("button", { name: /Crear/ }));
+    const onCreated = crear(" Slack ", " https://hooks.example.test/x ");
 
     await waitFor(() =>
       expect(mutate).toHaveBeenCalledWith(

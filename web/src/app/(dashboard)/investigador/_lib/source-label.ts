@@ -2,7 +2,7 @@
  * Etiquetas visibles del campo `source` de POST /api/v1/search/semantic.
  *
  * Las claves son, exactamente, los valores que la búsqueda puede devolver
- * (`SEARCH_SOURCES` en `api/routes/search.py`). Viven en su propio módulo por
+ * (`FUENTES` en `services/investigador/busqueda.py`). Viven en su propio módulo por
  * dos razones: la página no es el sitio de un contrato, y
  * `tests/test_search_semantic_source.py` lee ESTE fichero para comprobar que
  * la UI no etiqueta una fuente que la búsqueda no emite —ni deja sin etiquetar

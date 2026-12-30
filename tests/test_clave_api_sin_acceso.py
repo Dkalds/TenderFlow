@@ -1,8 +1,6 @@
 """Una clave de API personal vale mientras su titular pueda entrar.
 
-Revocar la concesión cerraba el login, pero las claves ya emitidas seguían
-leyendo la API hasta caducar. Se mide contra Postgres porque la concesión se lee
-en la misma consulta que la clave.
+Contra Postgres: la concesión se lee en la misma consulta que la clave.
 """
 
 from __future__ import annotations
@@ -15,9 +13,10 @@ from config import settings
 from db.access_grants import is_access_granted, revoke_access
 from db.database import connect
 from db.repositories.organizations import OrganizationRepository
-from db.users import create_user, set_admin
+from db.users import set_admin
 from services.access_grants import titular_con_acceso
 from tests.claves import clave_de_prueba
+from tests.usuarios import crear_usuario
 
 pytestmark = pytest.mark.usefixtures("tmp_db")
 
@@ -38,10 +37,6 @@ def _conceder(kind: str, value: str) -> int:
     return int(fila[0])
 
 
-def _titular(email: str) -> int:
-    return create_user(email=email, password_hash="-".join(("hash", "de", "prueba")))
-
-
 def _estado(clave: str) -> int:
     try:
         auth._validar_credencial(clave, "GET", "/api/v1/licitaciones")
@@ -55,7 +50,7 @@ def _estado(clave: str) -> int:
 )
 def test_revocar_la_concesion_corta_la_clave_personal(kind: str, value: str) -> None:
     concesion = _conceder(kind, value)
-    clave = clave_de_prueba("volcado", user_id=_titular("Ana@Cliente.example"))
+    clave = clave_de_prueba("volcado", user_id=crear_usuario("Ana@Cliente.example"))
     assert _estado(clave) == 200
 
     revoke_access(concesion)
@@ -68,12 +63,12 @@ def test_quien_conserva_otra_via_de_entrada_conserva_su_clave(
 ) -> None:
     concesion = _conceder("email", "ana@cliente.example")
     _conceder("domain", "cliente.example")
-    clave = clave_de_prueba("volcado", user_id=_titular("ana@cliente.example"))
+    clave = clave_de_prueba("volcado", user_id=crear_usuario("ana@cliente.example"))
 
     revoke_access(concesion)
     assert _estado(clave) == 200  # la del dominio
 
-    estatica = clave_de_prueba("estática", user_id=_titular("eva@socio.example"))
+    estatica = clave_de_prueba("estática", user_id=crear_usuario("eva@socio.example"))
     assert _estado(estatica) == 401
     monkeypatch.setattr(settings, "OAUTH_ALLOWED_DOMAINS", "socio.example")
     assert _estado(estatica) == 200
@@ -81,7 +76,7 @@ def test_quien_conserva_otra_via_de_entrada_conserva_su_clave(
 
 def test_la_clave_de_un_administrador_no_depende_de_la_lista() -> None:
     """Igual que en el login: es la salida de emergencia."""
-    admin = _titular("operadora@tenderflow.example")
+    admin = crear_usuario("operadora@tenderflow.example")
     set_admin(admin, True)
 
     assert _estado(clave_de_prueba("panel", user_id=admin)) == 200
@@ -90,7 +85,7 @@ def test_la_clave_de_un_administrador_no_depende_de_la_lista() -> None:
 def test_la_clave_de_organizacion_sobrevive_a_quien_la_creo() -> None:
     """Es de la organización, no de la persona (ADR-030 §D)."""
     concesion = _conceder("email", "ana@cliente.example")
-    ana = _titular("ana@cliente.example")
+    ana = crear_usuario("ana@cliente.example")
     org = int(OrganizationRepository().create_organization("Cliente", ana)["id"])
     clave = auth.create_api_key("equipo", user_id=ana, organization_id=org)
 
@@ -102,7 +97,7 @@ def test_la_clave_de_organizacion_sobrevive_a_quien_la_creo() -> None:
 @pytest.mark.schema_propio
 def test_si_no_se_puede_leer_la_concesion_es_503_y_no_401() -> None:
     _conceder("email", "ana@cliente.example")
-    clave = clave_de_prueba("volcado", user_id=_titular("ana@cliente.example"))
+    clave = clave_de_prueba("volcado", user_id=crear_usuario("ana@cliente.example"))
     with connect() as c:
         c.execute("ALTER TABLE access_grants RENAME TO access_grants_caida")
 
@@ -128,7 +123,7 @@ def test_si_no_se_puede_leer_la_concesion_es_503_y_no_401() -> None:
 def test_la_clave_y_el_login_deciden_lo_mismo(kind: str, value: str, email: str) -> None:
     """La consulta de la clave repite la regla de ``is_access_granted`` en SQL."""
     _conceder(kind, value)
-    clave = clave_de_prueba("paridad", user_id=_titular(email))
+    clave = clave_de_prueba("paridad", user_id=crear_usuario(email))
     fila = auth._api_key_repo.lookup_for_auth(auth.hash_api_key(clave))
 
     assert fila is not None and fila["owner"] is not None

@@ -12,27 +12,14 @@ Módulo de funciones, no clase: mismo estrato que ``db/repositories/*``
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING
 
+from db.connection import en_transaccion as en_transaccion
 from db.connection import fila_obligatoria
-from db.database import connect, estimar_filas
+from db.database import estimar_filas
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from db.connection import _PgConnAdapter
-
-T = TypeVar("T")
-
-
-def en_transaccion(fn: Callable[[_PgConnAdapter], T]) -> T:
-    """Corre ``fn(conn)`` en una única transacción de escritura y devuelve su resultado.
-
-    Commit al salir (la retención de ``ops_events`` borra); si ``fn`` lanza,
-    rollback y la excepción sigue su curso.
-    """
-    with connect() as conn:
-        return fn(conn)
 
 
 def contar_licitaciones(c: _PgConnAdapter) -> tuple[int, bool]:

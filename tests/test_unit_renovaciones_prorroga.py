@@ -1,4 +1,4 @@
-"""Lectura de la prórroga prevista desde la ficha del pliego (funciones puras)."""
+"""La prórroga prevista: se lee de la ficha del pliego y se suma al fin del contrato."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from services.competitive.renovaciones import enriquecer_renovaciones
 from services.renovaciones_prorroga import (
     meses_de_prorroga,
     meses_de_prorroga_en_texto,
@@ -23,21 +24,13 @@ from services.renovaciones_prorroga import (
         ("prórroga de un año", 12),
         ("Prórroga de 6 (seis) meses", 6),
         ("Prórroga de 12 meses, hasta un máximo de 36", 36),
-        # Pedía 36. En los pliegos «en total» es contrato más prórrogas («12 meses
-        # con hasta 3 prórrogas […], máximo 48 meses total»), no la prórroga.
+        # En los pliegos «en total» es contrato más prórrogas («12 meses con hasta
+        # 3 prórrogas […], máximo 48 meses total»), no la prórroga.
         ("Prórroga de 12 meses, hasta un máximo de 36 meses en total", 12),
         ("No se contempla prórroga", None),
         ("", None),
         ("Prórroga de 500 años", None),
-    ],
-)
-def test_lee_la_duracion_declarada(texto: str, meses: int | None) -> None:
-    assert meses_de_prorroga_en_texto(texto) == meses
-
-
-@pytest.mark.parametrize(
-    ("texto", "meses"),
-    [
+        # La duración del contrato no es la de la prórroga.
         ("Duración de 4 años, con una prórroga de 1 año", 12),
         ("Prórroga de 1 año sobre una duración inicial de 4 años", 12),
         ("Una posible prórroga de 12 meses, duración máxima del contrato 36 meses.", 12),
@@ -51,17 +44,7 @@ def test_lee_la_duracion_declarada(texto: str, meses: int | None) -> None:
         ("sin posibilidad de prórroga", None),
         ("Contrato de 3 años sin posibilidad de prórroga", None),
         ("Contrato no susceptible de prórroga, duración máxima 8 meses", None),
-    ],
-)
-def test_no_confunde_la_duracion_del_contrato_con_la_de_la_prorroga(
-    texto: str, meses: int | None
-) -> None:
-    assert meses_de_prorroga_en_texto(texto) == meses
-
-
-@pytest.mark.parametrize(
-    ("texto", "meses"),
-    [
+        # Se multiplica por el número de prórrogas.
         ("dos prórrogas de 12 meses", 24),
         ("prórrogas: 2 x 12 meses", 24),
         ("Lote 2: hasta tres (3) prórrogas sucesivas de doce meses cada una.", 36),
@@ -83,15 +66,7 @@ def test_no_confunde_la_duracion_del_contrato_con_la_de_la_prorroga(
         ("2 prórrogas de 12 meses (24 meses)", 24),
         ("Prórroga por 2 años en 2 periodos de 1 año cada uno", 24),
         ("Se contemplan prórrogas por un total de 24 meses", 24),
-    ],
-)
-def test_multiplica_por_el_numero_de_prorrogas(texto: str, meses: int) -> None:
-    assert meses_de_prorroga_en_texto(texto) == meses
-
-
-@pytest.mark.parametrize(
-    ("texto", "meses"),
-    [
+        # Ni el preaviso ni la continuidad son prórroga.
         ("Prórroga obligatoria para el contratista con preaviso de 2 meses", None),
         ("Obligatoria la prórroga si se notifica con 2 meses de antelación", None),
         ("Una prórroga de 12 meses, preaviso de 2 meses; precio ofertado se mantiene", 12),
@@ -99,58 +74,79 @@ def test_multiplica_por_el_numero_de_prorrogas(texto: str, meses: int) -> None:
         ("Prórroga forzosa hasta 9 meses si no se formaliza nuevo contrato", None),
         ("Prórroga de 24 meses; prórroga excepcional hasta 9 meses por interés público", 24),
         ("Prórroga de 9 meses, obligatoria para el empresario", 9),
+        # Lo ambiguo no se inventa. ¿Los 4 años cuentan el inicial?
+        ("Duración de 1 año, prorrogable hasta un máximo de 4 años", None),
+        # Cuánto dura cada una, pero no cuántas caben.
+        ("Una o varias prórrogas de 12 meses cada una", None),
+        ("prorrogable por periodos de 12 meses", None),
+        ("Posibles prórrogas: 1 + 1 años", None),
+        ("Dos prórrogas de 12 meses o de 6 meses", None),
+        ("Prórroga de treinta y nueve meses", None),
+        # Un importe máximo no es un tope de meses.
+        ("Eventual prórroga de un año con importe máximo de 20.000 euros", 12),
     ],
 )
-def test_ni_el_preaviso_ni_la_continuidad_son_prorroga(texto: str, meses: int | None) -> None:
+def test_meses_de_prorroga_en_texto(texto: str, meses: int | None) -> None:
     assert meses_de_prorroga_en_texto(texto) == meses
 
 
+_DOS_PRORROGAS = {
+    "extensions": [
+        {"description": "Prórroga de 12 meses", "confidence": 0.9},
+        {"description": "Segunda prórroga de otros 12 meses", "confidence": 0.7},
+    ]
+}
+
+
 @pytest.mark.parametrize(
-    "texto",
+    ("ficha", "meses"),
     [
-        # ¿Los 4 años cuentan el inicial?
-        "Duración de 1 año, prorrogable hasta un máximo de 4 años",
-        # Cuánto dura cada una, pero no cuántas caben.
-        "Una o varias prórrogas de 12 meses cada una",
-        "prorrogable por periodos de 12 meses",
-        "Posibles prórrogas: 1 + 1 años",
-        "Dos prórrogas de 12 meses o de 6 meses",
-        "Prórroga de treinta y nueve meses",
+        (_DOS_PRORROGAS, 12),
+        (json.dumps(_DOS_PRORROGAS), 12),
+        (None, None),
+        ({}, None),
+        ({"extensions": []}, None),
+        ("{no es json", None),
+        ("[]", None),
+        ({"extensions": [{"description": None}, "texto suelto"]}, None),
     ],
 )
-def test_lo_ambiguo_no_se_inventa(texto: str) -> None:
-    assert meses_de_prorroga_en_texto(texto) is None
+def test_meses_de_prorroga_lee_la_ficha_y_tolera_las_corruptas(ficha, meses: int | None) -> None:
+    assert meses_de_prorroga(ficha) == meses
 
 
-def test_un_importe_maximo_no_es_un_tope_de_meses() -> None:
-    texto = "Eventual prórroga de un año con importe máximo de 20.000 euros"
-    assert meses_de_prorroga_en_texto(texto) == 12
+@pytest.mark.parametrize(
+    ("fecha", "meses", "esperado"),
+    [
+        ("2026-01-31", 1, "2026-02-28"),  # recorta al último día del mes
+        ("2026-11-30", 3, "2027-02-28"),
+        ("2026-06-15T00:00:00", 12, "2027-06-15"),
+        (None, 12, None),
+        ("2026-06-15", None, None),
+        ("no-fecha", 1, None),
+    ],
+)
+def test_sumar_meses(fecha: str | None, meses: int | None, esperado: str | None) -> None:
+    assert sumar_meses(fecha, meses) == esperado
 
 
-def test_meses_de_prorroga_lee_extensions_de_la_ficha() -> None:
-    ficha = {
-        "extensions": [
-            {"description": "Prórroga de 12 meses", "confidence": 0.9},
-            {"description": "Segunda prórroga de otros 12 meses", "confidence": 0.7},
-        ]
-    }
-    assert meses_de_prorroga(ficha) == 12
-    assert meses_de_prorroga(json.dumps(ficha)) == 12
+def test_enriquecer_calcula_el_fin_con_prorroga_y_no_saca_la_ficha_al_contrato() -> None:
+    ficha = json.dumps({"extensions": [{"description": "Prórroga de hasta 12 meses adicionales"}]})
+    original = {"licitacion_id": "L1", "fecha_fin_efectiva": "2026-12-31", "ficha_json": ficha}
+
+    (fila,) = enriquecer_renovaciones([original])
+
+    assert fila["prorroga_meses"] == 12
+    assert fila["fecha_fin_con_prorroga"] == "2027-12-31"
+    assert fila["fecha_fin_origen"] is None  # la fila no lo traía: se declara
+    assert "ficha_json" not in fila
+    assert "ficha_json" in original  # no muta la entrada
 
 
-def test_meses_de_prorroga_tolera_fichas_sin_clausula_o_corruptas() -> None:
-    assert meses_de_prorroga(None) is None
-    assert meses_de_prorroga({}) is None
-    assert meses_de_prorroga({"extensions": []}) is None
-    assert meses_de_prorroga("{no es json") is None
-    assert meses_de_prorroga("[]") is None
-    assert meses_de_prorroga({"extensions": [{"description": None}, "texto suelto"]}) is None
-
-
-def test_sumar_meses_recorta_al_ultimo_dia_del_mes() -> None:
-    assert sumar_meses("2026-01-31", 1) == "2026-02-28"
-    assert sumar_meses("2026-11-30", 3) == "2027-02-28"
-    assert sumar_meses("2026-06-15T00:00:00", 12) == "2027-06-15"
-    assert sumar_meses(None, 12) is None
-    assert sumar_meses("2026-06-15", None) is None
-    assert sumar_meses("no-fecha", 1) is None
+def test_enriquecer_sin_ficha_no_inventa_meses() -> None:
+    (fila,) = enriquecer_renovaciones(
+        [{"licitacion_id": "L2", "fecha_fin_efectiva": "2026-12-31", "fecha_fin_origen": "real"}]
+    )
+    assert fila["prorroga_meses"] is None
+    assert fila["fecha_fin_con_prorroga"] is None
+    assert fila["fecha_fin_origen"] == "real"

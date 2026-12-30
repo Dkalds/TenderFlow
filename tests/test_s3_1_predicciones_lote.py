@@ -1,29 +1,17 @@
-"""S3.1 — precio y baja **por lote**, sin base de datos.
+"""Precio y baja **por lote**, con repositorios falsos.
 
-El criterio del plan decía que ``escenarios-precio`` y ``prediccion-baja``
-aceptan ``lote_id``, y no lo aceptaban: los dos calculaban siempre sobre el
-expediente completo mientras ``pursuits`` ya guardaba el lote por el que se
-puja (``v110``). Estos tests fijan las dos mitades del arreglo:
-
-- **lo que no puede cambiar**: sin ``lote_id`` la respuesta de escenarios es la
-  misma que servía antes de S3.1, campo a campo, con los mismos valores y en el
-  mismo orden; lo único que se le suma son los dos campos nuevos a ``null``. El
-  golden de ``_GOLDEN_SIN_LOTE`` se capturó ejecutando la versión de ``HEAD``
-  del módulo, no la nueva, para que no se esté comparando el código consigo
-  mismo;
-- **lo que sí cambia**: con ``lote_id`` el denominador es el importe del lote,
-  y donde no hay dato del lote no se rellena con el del expediente (ADR-014).
-
-Todo corre con repositorios falsos: no hay fixtures de BD, así que ``conftest``
-los marca ``unit`` y entran en el bucle rápido.
+Sin ``lote_id``, la respuesta es la de siempre campo a campo. Con él, el
+denominador es el importe del lote, y donde no hay dato del lote no se rellena
+con el del expediente (ADR-014).
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Iterator
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi import HTTPException
@@ -37,20 +25,16 @@ from services.ml.pricing_scenarios import get_price_scenarios
 from services.ml.scoring import LoteDesconocidoError, prediccion_baja
 
 _LICITACION = "TARGET"
-_OTRO = "OTRO-EXPEDIENTE"
 
-# Los campos que se le han AÑADIDO al DTO desde que se capturó el golden. Se
-# comparan aparte para que el de abajo siga siendo, literalmente, lo que servía
-# el módulo anterior: `lote_id` y `lote_numero` los puso S3.1, y `base` lo puso
-# C1.1 para que una baja diga sobre qué base de importe se calculó —publicarla
-# sin decirlo es publicar un número que no se puede interpretar, porque el 21 %
-# de IVA cabe entero dentro del rango de bajas plausibles—.
-_ADITIVOS = ("lote_id", "lote_numero", "base", "tender_amount_base")
+# Campos añadidos al DTO desde que se capturó el golden, con lo que valen sin lote.
+_ADITIVOS = {
+    "lote_id": None,
+    "lote_numero": None,
+    "base": "sin_iva",
+    "tender_amount_base": "sin_iva",
+}
 
-# Respuesta exacta de `get_price_scenarios("TARGET", expected_competition=3)`
-# con `_historial()` como histórico, tal y como la serializaba el módulo antes
-# de que S3.1 le añadiera `lote_id`. Se compara el dict Y el orden de sus
-# claves: ningún valor de los que ya existían puede moverse.
+# Capturado con el módulo anterior a `lote_id`: se comparan los valores y el orden.
 _GOLDEN_SIN_LOTE: dict[str, Any] = {
     "licitacion_id": "TARGET",
     "tender_amount_eur": 100000.0,
@@ -105,40 +89,19 @@ _GOLDEN_SIN_LOTE: dict[str, Any] = {
 }
 
 
-def _historial() -> list[dict[str, Any]]:
-    """Cuarenta adjudicaciones del mismo órgano y CPV, bajas del 10 % al 49 %."""
-    return [
-        {
-            "licitacion_id": f"H-{index}",
-            "organo_contratacion": "Órgano A",
-            "cpv": "72000000",
-            "importe_licitacion": 100_000.0,
-            "importe_adjudicado": 100_000.0 * (1.0 - (0.10 + index * 0.01)),
-            "n_ofertas_recibidas": 3,
-        }
-        for index in range(40)
-    ]
-
-
-def _lote(
-    *,
-    lote_id: int = 7,
-    numero: str = "2",
-    importe: float | None = 40_000.0,
-    cpv_lote: str | None = "72000000",
-    licitacion_id: str = _LICITACION,
-) -> dict[str, Any]:
+def _lote(**campos: Any) -> dict[str, Any]:
     """Fila tal y como la devuelve ``PricingRepository.get_lote_target``."""
     return {
-        "id_externo": licitacion_id,
-        "lote_id": lote_id,
-        "lote_numero": numero,
+        "id_externo": _LICITACION,
+        "lote_id": 7,
+        "lote_numero": "2",
         "lote_titulo": "Migración",
         "organo_contratacion": "Órgano A",
-        "cpv_lote": cpv_lote,
+        "cpv_lote": "72000000",
         "cpv_expediente": "72000000",
-        "importe": importe,
+        "importe": 40_000.0,
         "importe_tipo": "sin_iva",
+        **campos,
     }
 
 
@@ -165,7 +128,21 @@ class _FakePricing:
         return self.lotes.get((licitacion_id, lote_id))
 
     def load_history(self, *, limit: int = 10_000) -> list[dict[str, Any]]:
-        return _historial()[:limit]
+        """Cuarenta adjudicaciones del mismo órgano y CPV, bajas del 10 % al 49 %."""
+        return [
+            {
+                "licitacion_id": f"H-{index}",
+                "organo_contratacion": "Órgano A",
+                "cpv": "72000000",
+                "importe_licitacion": 100_000.0,
+                "importe_adjudicado": 100_000.0 * (1.0 - (0.10 + index * 0.01)),
+                "n_ofertas_recibidas": 3,
+            }
+            for index in range(40)
+        ][:limit]
+
+
+_LOTE = {"id": 7, "numero": "2", "importe": 40_000.0}
 
 
 class _FakePredicciones:
@@ -174,7 +151,7 @@ class _FakePredicciones:
     def __init__(
         self,
         *,
-        lote: dict[str, Any] | None = None,
+        lote: dict[str, Any] | None = _LOTE,
         pred_lote: dict[str, Any] | None = None,
         pred_agregada: dict[str, Any] | None = None,
         baja: dict[str, Any] | None = None,
@@ -210,43 +187,33 @@ def _prediccion(p50: float = 0.20, model_version: int | None = 3) -> dict[str, A
     }
 
 
-# ---------------------------------------------------------------------------
-# escenarios-precio
-# ---------------------------------------------------------------------------
+@pytest.fixture(autouse=True)
+def tarifas() -> Iterator[MagicMock]:
+    with patch("services.ml.pricing_scenarios._tarifas_del_pliego", return_value=[]) as leer:
+        yield leer
 
 
-def test_sin_lote_la_respuesta_es_exactamente_la_de_antes_de_s3_1() -> None:
-    """El caso que S3.1 se comprometió a no tocar: el expediente completo."""
-    with patch("services.ml.pricing_scenarios._tarifas_del_pliego", return_value=[]):
-        result = get_price_scenarios(_LICITACION, expected_competition=3, repository=_FakePricing())
+# ── escenarios-precio ───────────────────────────────────────────────────────
+
+
+def test_sin_lote_la_respuesta_es_exactamente_la_de_antes() -> None:
+    result = get_price_scenarios(_LICITACION, expected_competition=3, repository=_FakePricing())
 
     assert result is not None
     servido = json.loads(result.model_dump_json())
     previos = {clave: valor for clave, valor in servido.items() if clave not in _ADITIVOS}
     assert previos == _GOLDEN_SIN_LOTE
-    # Mismo orden de claves: `json.loads` lo conserva, así que esto cierra la
-    # única diferencia que la igualdad de dicts dejaría pasar.
     assert list(previos) == list(_GOLDEN_SIN_LOTE)
-    # Y lo único que se le añadió al payload son los campos aditivos: los dos de
-    # S3.1 a `null` —no hay lote—, la base declarada de C1.1 y la del presupuesto.
-    assert {clave: servido[clave] for clave in _ADITIVOS} == {
-        "lote_id": None,
-        "lote_numero": None,
-        "base": "sin_iva",
-        "tender_amount_base": "sin_iva",
-    }
+    assert {clave: servido[clave] for clave in _ADITIVOS} == _ADITIVOS
 
 
-def test_el_escenario_del_lote_se_calcula_sobre_el_presupuesto_del_lote() -> None:
+def test_el_escenario_del_lote_se_calcula_sobre_el_presupuesto_del_lote(
+    tarifas: MagicMock,
+) -> None:
     """Mismas bajas (misma cohorte), otro denominador: el del lote."""
-    tarifas = patch("services.ml.pricing_scenarios._tarifas_del_pliego", return_value=[])
-    with tarifas as leer_tarifas:
-        result = get_price_scenarios(
-            _LICITACION,
-            lote_id=7,
-            expected_competition=3,
-            repository=_FakePricing(_lote()),
-        )
+    result = get_price_scenarios(
+        _LICITACION, lote_id=7, expected_competition=3, repository=_FakePricing(_lote())
+    )
 
     assert result is not None
     assert result.tender_amount_eur == 40_000.0
@@ -254,34 +221,28 @@ def test_el_escenario_del_lote_se_calcula_sobre_el_presupuesto_del_lote() -> Non
     assert result.lote_numero == "2"
     # Este lote publica base sin IVA.
     assert result.tender_amount_base == "sin_iva"
-    # Las bajas son las del histórico comparable, que no depende del importe
-    # del objeto; los precios sí, y por eso son 40 000 € y no 100 000 €.
     assert [s.discount for s in result.scenarios] == [0.1975, 0.295, 0.3925]
     assert [s.price_eur for s in result.scenarios] == [32_100.0, 28_200.0, 24_300.0]
     assert "el denominador es el importe del lote 2" in result.methodology
-    # F2.4 no se sirve por lote: las tarifas del pliego son del expediente.
-    assert leer_tarifas.call_count == 0
+    # Las tarifas del pliego son del expediente: no se sirven por lote.
+    assert tarifas.call_count == 0
     assert all(s.margen_implicito is None for s in result.scenarios)
 
 
-def test_no_se_generan_precios_sin_base_acreditada_del_lote() -> None:
-    for tipo in ("con_iva", "desconocido", None):
-        repo = _FakePricing({**_lote(), "importe_tipo": tipo})
-        result = get_price_scenarios(_LICITACION, lote_id=7, repository=repo)
-        assert result is not None
-        assert result.tender_amount_base == (tipo or "desconocido")
-        assert result.tender_amount_eur == 40_000
-        assert not result.scenarios and result.distribution is None
+@pytest.mark.parametrize("tipo", ["con_iva", "desconocido", None])
+def test_no_se_generan_precios_sin_base_acreditada_del_lote(tipo: str | None) -> None:
+    repo = _FakePricing(_lote(importe_tipo=tipo))
+    result = get_price_scenarios(_LICITACION, lote_id=7, repository=repo)
+    assert result is not None
+    assert result.tender_amount_base == (tipo or "desconocido")
+    assert result.tender_amount_eur == 40_000
+    assert not result.scenarios and result.distribution is None
 
 
 def test_un_lote_sin_importe_no_hereda_el_del_expediente() -> None:
-    """ADR-014: sin denominador no se pinta. Ni se reparte el del expediente."""
-    with patch("services.ml.pricing_scenarios._tarifas_del_pliego", return_value=[]):
-        result = get_price_scenarios(
-            _LICITACION,
-            lote_id=7,
-            repository=_FakePricing(_lote(importe=None)),
-        )
+    result = get_price_scenarios(
+        _LICITACION, lote_id=7, repository=_FakePricing(_lote(importe=None))
+    )
 
     assert result is not None
     assert result.tender_amount_eur == 0.0
@@ -291,14 +252,12 @@ def test_un_lote_sin_importe_no_hereda_el_del_expediente() -> None:
 
 
 def test_un_lote_sin_cpv_propio_hereda_el_del_expediente_y_lo_declara() -> None:
-    """El lote es el mismo objeto de contrato; lo que no vale es callárselo."""
-    with patch("services.ml.pricing_scenarios._tarifas_del_pliego", return_value=[]):
-        result = get_price_scenarios(
-            _LICITACION,
-            lote_id=7,
-            expected_competition=3,
-            repository=_FakePricing(_lote(cpv_lote=None)),
-        )
+    result = get_price_scenarios(
+        _LICITACION,
+        lote_id=7,
+        expected_competition=3,
+        repository=_FakePricing(_lote(cpv_lote=None)),
+    )
 
     assert result is not None
     assert "cpv4" in result.cohort
@@ -306,120 +265,109 @@ def test_un_lote_sin_cpv_propio_hereda_el_del_expediente_y_lo_declara() -> None:
 
 
 def test_el_lote_de_otro_expediente_no_tiene_escenario() -> None:
-    ajeno = _lote(lote_id=99, licitacion_id=_OTRO)
-    result = get_price_scenarios(_LICITACION, lote_id=99, repository=_FakePricing(ajeno))
-    assert result is None
+    ajeno = _lote(lote_id=99, id_externo="OTRO-EXPEDIENTE")
+    assert get_price_scenarios(_LICITACION, lote_id=99, repository=_FakePricing(ajeno)) is None
 
 
-def test_la_ruta_de_escenarios_devuelve_404_para_un_lote_ajeno() -> None:
-    with patch("api.routes.predicciones.get_price_scenarios", return_value=None):
-        with pytest.raises(HTTPException) as error:
-            asyncio.run(get_escenarios_precio(licitacion_id=_LICITACION, lote_id=99, _ctx={}))
+@pytest.mark.parametrize(
+    ("servicio", "ruta", "peticion", "detalle"),
+    [
+        (
+            "get_price_scenarios",
+            get_escenarios_precio,
+            {"lote_id": 99},
+            "Lote no encontrado en esa licitación.",
+        ),
+        ("get_price_scenarios", get_escenarios_precio, {}, "Licitación no encontrada."),
+        (
+            "prediccion_baja",
+            get_prediccion_baja,
+            {},
+            "Sin predicción ni adjudicación registrada para esa licitación.",
+        ),
+    ],
+    ids=["escenarios-lote", "escenarios-expediente", "baja-expediente"],
+)
+def test_sin_datos_la_ruta_da_un_404_que_dice_que_falta(
+    servicio: str, ruta: Any, peticion: dict[str, int], detalle: str
+) -> None:
+    with (
+        patch(f"api.routes.predicciones.{servicio}", return_value=None),
+        pytest.raises(HTTPException) as error,
+    ):
+        asyncio.run(ruta(licitacion_id=_LICITACION, _ctx={}, **peticion))
 
     assert error.value.status_code == 404
-    assert error.value.detail == "Lote no encontrado en esa licitación."
-
-
-def test_la_ruta_sin_lote_conserva_su_404_de_siempre() -> None:
-    with patch("api.routes.predicciones.get_price_scenarios", return_value=None):
-        with pytest.raises(HTTPException) as error:
-            asyncio.run(get_escenarios_precio(licitacion_id="NO-EXISTE", _ctx={}))
-
-    assert error.value.detail == "Licitación no encontrada."
+    assert error.value.detail == detalle
 
 
 def test_la_ruta_pasa_el_lote_al_servicio() -> None:
-    """Sin esto el parámetro existiría en el contrato y no haría nada."""
-    with patch("services.ml.pricing_scenarios._tarifas_del_pliego", return_value=[]):
-        with patch(
-            "api.routes.predicciones.get_price_scenarios",
-            side_effect=lambda *args, **kwargs: get_price_scenarios(
-                *args, **kwargs, repository=_FakePricing(_lote())
-            ),
-        ):
-            servido = asyncio.run(
-                get_escenarios_precio(licitacion_id=_LICITACION, lote_id=7, _ctx={})
-            )
+    with patch(
+        "api.routes.predicciones.get_price_scenarios",
+        side_effect=lambda *args, **kwargs: get_price_scenarios(
+            *args, **kwargs, repository=_FakePricing(_lote())
+        ),
+    ):
+        servido = asyncio.run(get_escenarios_precio(licitacion_id=_LICITACION, lote_id=7, _ctx={}))
 
     assert servido.lote_id == 7
     assert servido.tender_amount_eur == 40_000.0
 
 
-# ---------------------------------------------------------------------------
-# prediccion-baja
-# ---------------------------------------------------------------------------
+# ── prediccion-baja ─────────────────────────────────────────────────────────
 
 
-def test_la_prediccion_del_lote_declara_que_el_intervalo_es_del_expediente() -> None:
-    """Sin el batch por lote (``ML_BAJA_POR_LOTE``) solo existe la fila agregada.
-
-    Servirla para un lote es defendible —la baja es un ratio— pero solo si se
-    dice; lo que no vale es presentarla como una predicción de ese lote.
-    """
-    repo = _FakePredicciones(
-        lote={"id": 7, "numero": "2", "importe": 40_000.0},
-        pred_lote=None,
-        pred_agregada=_prediccion(),
-    )
-    with patch("services.ml.scoring.PrediccionesRepository", return_value=repo):
+def _baja(**repo: Any) -> dict[str, Any]:
+    with patch(
+        "services.ml.scoring.PrediccionesRepository", return_value=_FakePredicciones(**repo)
+    ):
         data = prediccion_baja(_LICITACION, 7)
-
     assert data is not None
-    assert data["prediccion_ambito"] == "expediente"
-    assert data["lote_id"] == 7
-    assert data["lote_numero"] == "2"
-    assert data["p50"] == 0.20
-    assert data["serving"] == "modelo"
+    return data
 
 
-def test_una_prediccion_materializada_del_lote_se_sirve_como_del_lote() -> None:
-    repo = _FakePredicciones(
-        lote={"id": 7, "numero": "2", "importe": 40_000.0},
-        pred_lote=_prediccion(p50=0.33, model_version=None),
-        pred_agregada=_prediccion(),
-    )
-    with patch("services.ml.scoring.PrediccionesRepository", return_value=repo):
-        data = prediccion_baja(_LICITACION, 7)
+@pytest.mark.parametrize(
+    ("pred_lote", "ambito", "p50", "serving"),
+    [
+        # Servir la agregada para un lote vale —la baja es un ratio— solo si se dice.
+        pytest.param(None, "expediente", 0.20, "modelo", id="solo_la_agregada"),
+        pytest.param(_prediccion(0.33, None), "lote", 0.33, "baseline", id="la_del_lote"),
+    ],
+)
+def test_la_prediccion_del_lote_declara_su_ambito(
+    pred_lote: dict[str, Any] | None, ambito: str, p50: float, serving: str
+) -> None:
+    data = _baja(pred_lote=pred_lote, pred_agregada=_prediccion())
 
-    assert data is not None
-    assert data["prediccion_ambito"] == "lote"
-    assert data["p50"] == 0.33
-    assert data["serving"] == "baseline"
+    assert data["prediccion_ambito"] == ambito
+    assert (data["lote_id"], data["lote_numero"]) == (7, "2")
+    assert (data["p50"], data["serving"]) == (p50, serving)
 
 
 def test_la_baja_real_del_lote_se_divide_entre_el_importe_del_lote() -> None:
-    repo = _FakePredicciones(
-        lote={"id": 7, "numero": "2", "importe": 40_000.0},
+    data = _baja(
         pred_agregada=_prediccion(),
         baja={"presupuesto": 40_000.0, "total_adjudicado": 30_000.0},
     )
-    with patch("services.ml.scoring.PrediccionesRepository", return_value=repo):
-        data = prediccion_baja(_LICITACION, 7)
 
-    assert data is not None
     # 25 % del lote. Contra el expediente (100 000 €) habría salido un 70 %.
     assert data["baja_real"] == pytest.approx(0.25)
     assert data["importe_adjudicado"] == 30_000.0
 
 
 def test_un_lote_sin_importe_publicado_no_tiene_baja_real() -> None:
-    """Sin denominador propio no se calcula con el del expediente: se omite."""
-    repo = _FakePredicciones(
-        lote={"id": 7, "numero": "2", "importe": None},
+    data = _baja(
+        lote={**_LOTE, "importe": None},
         pred_agregada=_prediccion(),
         baja={"presupuesto": None, "total_adjudicado": 30_000.0},
     )
-    with patch("services.ml.scoring.PrediccionesRepository", return_value=repo):
-        data = prediccion_baja(_LICITACION, 7)
 
-    assert data is not None
     assert "baja_real" not in data
     assert data["p50"] == 0.20
 
 
 def test_sin_prediccion_ni_adjudicacion_el_lote_da_404() -> None:
-    repo = _FakePredicciones(lote={"id": 7, "numero": "2", "importe": 40_000.0})
-    with patch("services.ml.scoring.PrediccionesRepository", return_value=repo):
+    with patch("services.ml.scoring.PrediccionesRepository", return_value=_FakePredicciones()):
         assert prediccion_baja(_LICITACION, 7) is None
 
         with pytest.raises(HTTPException) as error:
@@ -443,30 +391,13 @@ def test_un_lote_ajeno_es_un_error_distinto_de_no_tener_datos() -> None:
 
 def test_sin_lote_la_prediccion_no_emite_ninguno_de_los_campos_nuevos() -> None:
     """La ruta serializa con ``exclude_unset``: lo que no se puso, no sale."""
-    servido = PrediccionBajaResult(
-        licitacion_id="ABIERTA",
-        p10=0.1,
-        p50=0.12,
-        p90=0.2,
-        model_version=None,
-        computed_at="2026-01-01",
-        serving="baseline",
-    ).model_dump(exclude_unset=True)
-
-    assert set(servido) == {
-        "licitacion_id",
-        "p10",
-        "p50",
-        "p90",
-        "model_version",
-        "computed_at",
-        "serving",
+    datos = {
+        "licitacion_id": "ABIERTA",
+        "p10": 0.1,
+        "p50": 0.12,
+        "p90": 0.2,
+        "model_version": None,
+        "computed_at": "2026-01-01",
+        "serving": "baseline",
     }
-
-
-def test_la_ruta_sin_lote_conserva_su_404_y_su_mensaje() -> None:
-    with patch("api.routes.predicciones.prediccion_baja", return_value=None):
-        with pytest.raises(HTTPException) as error:
-            asyncio.run(get_prediccion_baja(licitacion_id="SIN-DATOS", _ctx={}))
-
-    assert error.value.detail == "Sin predicción ni adjudicación registrada para esa licitación."
+    assert set(PrediccionBajaResult(**datos).model_dump(exclude_unset=True)) == set(datos)

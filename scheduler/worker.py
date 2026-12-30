@@ -54,8 +54,8 @@ from services.jobs import (
 log = get_logger(__name__)
 
 
-def _registrar_colaboradores_observability() -> None:
-    """Garantiza los colaboradores de ``observability`` y el transporte HTTPS en el proceso."""
+def registrar_colaboradores_extraccion() -> None:
+    """Inyecta el fetcher de ``scraper`` y colaboradores de ``observability`` (inversión de capa)."""
     import db.connection
     import db.email_supresion
     import db.job_locks  # noqa: F401
@@ -65,10 +65,6 @@ def _registrar_colaboradores_observability() -> None:
     if mailer.pinned_https_request is None:
         mailer.register_https_transport(shared.outbound_http._pinned_https_request_dinamico)
 
-
-def registrar_colaboradores_extraccion() -> None:
-    """Inyecta el fetcher de ``scraper`` y colaboradores de ``observability`` (inversión de capa)."""
-    _registrar_colaboradores_observability()
     from services.rag.fact_sheet import register_document_fetcher
 
     def _descargar(documento: Mapping[str, object]) -> str:
@@ -195,12 +191,12 @@ def _paginas_de_adjunto(contenido: bytes, content_type: str) -> list[str]:
     no soportado», «PDF sin texto» o «documento ilegible» llega al servicio
     como :class:`TextoNoExtraible` con el estado que el adjunto debe enseñar.
     """
-    from scraper.document_fetcher import (
+    from scraper._document_extractors import (
         DocumentFetchError,
         PdfSinTextoError,
         UnsupportedDocumentError,
-        extraer_paginas,
     )
+    from scraper.document_fetcher import extraer_paginas
     from services.memoria_organizacion import TextoNoExtraible
 
     try:

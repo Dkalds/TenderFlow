@@ -2,21 +2,28 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { DialogoCierre } from "../_components/dialogo-cierre";
+import { oportunidad } from "./oportunidad";
 
-const pursuit = {
-  id: 9,
-  organization_id: 7,
-  licitacion_id: "2026/0410",
-  tender_title: "Plataforma de gestión documental",
-  status: "submitted",
-  decision: "go",
-  outcome: "pending",
-  version: 4,
-} as Pursuit;
+function pintar(cambios: Partial<Pursuit> = {}, resultados?: Parameters<typeof DialogoCierre>[0]["resultados"]) {
+  const onConfirmar = vi.fn();
+  render(
+    <DialogoCierre
+      pursuit={oportunidad({ status: "submitted", decision: "go", ...cambios })}
+      resultados={resultados}
+      onCancelar={vi.fn()}
+      onConfirmar={onConfirmar}
+    />,
+  );
+  return onConfirmar;
+}
+
+const pulsar = (nombre: string) => fireEvent.click(screen.getByRole("button", { name: nombre }));
+const escribir = (etiqueta: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(etiqueta), { target: { value } });
 
 describe("DialogoCierre", () => {
   it("ofrece solo los resultados que el flujo permite", () => {
-    render(<DialogoCierre pursuit={pursuit} resultados={["withdrawn"]} onCancelar={vi.fn()} onConfirmar={vi.fn()} />);
+    pintar({}, ["withdrawn"]);
     expect(screen.getByText("Retirar la oportunidad")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ganada" })).not.toBeInTheDocument();
     // Retirar sigue pidiendo el motivo: sin él, el botón no se habilita.
@@ -24,7 +31,7 @@ describe("DialogoCierre", () => {
   });
 
   it("perder y retirarse ofrecen cada uno sus causas", () => {
-    render(<DialogoCierre pursuit={pursuit} onCancelar={vi.fn()} onConfirmar={vi.fn()} />);
+    pintar();
     const causas = () => {
       fireEvent.keyDown(screen.getByRole("combobox", { name: "Motivo del cierre" }), { key: "Enter" });
       const nombres = screen.getAllByRole("option").map((opcion) => opcion.textContent);
@@ -32,28 +39,22 @@ describe("DialogoCierre", () => {
       return nombres;
     };
 
-    fireEvent.click(screen.getByRole("button", { name: "Perdida" }));
+    pulsar("Perdida");
     expect(causas()).toContain("Precio");
-    fireEvent.click(screen.getByRole("button", { name: "Retirada" }));
+    pulsar("Retirada");
     const deRetirada = causas();
     expect(deRetirada).toContain("Sin capacidad");
     expect(deRetirada).not.toContain("Precio");
   });
 
   it("al ganar pide el importe adjudicado en vez de un motivo de pérdida", () => {
-    const onConfirmar = vi.fn();
-    render(<DialogoCierre pursuit={pursuit} onCancelar={vi.fn()} onConfirmar={onConfirmar} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Ganada" }));
+    const onConfirmar = pintar();
+    pulsar("Ganada");
     expect(screen.queryByRole("combobox", { name: "Motivo del cierre" })).not.toBeInTheDocument();
-    const cerrar = screen.getByRole("button", { name: "Confirmar cierre" });
-    expect(cerrar).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Confirmar cierre" })).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText("Importe adjudicado (€)"), {
-      target: { value: "2.080.000" },
-    });
-    fireEvent.click(cerrar);
-
+    escribir("Importe adjudicado (€)", "2.080.000");
+    pulsar("Confirmar cierre");
     expect(onConfirmar).toHaveBeenCalledWith({
       status: "won",
       outcome: "won",
@@ -63,23 +64,19 @@ describe("DialogoCierre", () => {
   });
 
   it("propone la fecha publicada de la adjudicación y la manda con el cierre", () => {
-    const onConfirmar = vi.fn();
-    const adjudicada = {
-      ...pursuit,
+    const onConfirmar = pintar({
       submitted_at: "2026-05-04T10:00:00Z",
-      adjudicacion: { fecha_adjudicacion: "2026-06-15" },
-    } as Pursuit;
-    render(<DialogoCierre pursuit={adjudicada} onCancelar={vi.fn()} onConfirmar={onConfirmar} />);
-
+      adjudicacion: { fecha_adjudicacion: "2026-06-15" } as Pursuit["adjudicacion"],
+    });
     // Retirarse no tiene fecha que averiguar.
-    fireEvent.click(screen.getByRole("button", { name: "Retirada" }));
+    pulsar("Retirada");
     expect(screen.queryByLabelText("Resuelta el")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Ganada" }));
+    pulsar("Ganada");
     expect(screen.getByLabelText("Resuelta el")).toHaveValue("2026-06-15");
     expect(screen.getByLabelText("Presentada el")).toHaveValue("2026-05-04");
-    fireEvent.change(screen.getByLabelText("Importe adjudicado (€)"), { target: { value: "1000" } });
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar cierre" }));
+    escribir("Importe adjudicado (€)", "1000");
+    pulsar("Confirmar cierre");
 
     expect(onConfirmar).toHaveBeenCalledWith(
       expect.objectContaining({ fecha_cierre: "2026-06-15", expected_version: 4 }),
@@ -89,16 +86,10 @@ describe("DialogoCierre", () => {
   });
 
   it("una fecha de cierre anterior a la presentación se explica y no deja cerrar", () => {
-    render(
-      <DialogoCierre
-        pursuit={{ ...pursuit, submitted_at: "2026-05-04T10:00:00Z" } as Pursuit}
-        onCancelar={vi.fn()}
-        onConfirmar={vi.fn()}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Ganada" }));
-    fireEvent.change(screen.getByLabelText("Importe adjudicado (€)"), { target: { value: "1000" } });
-    fireEvent.change(screen.getByLabelText("Resuelta el"), { target: { value: "2026-04-01" } });
+    pintar({ submitted_at: "2026-05-04T10:00:00Z" });
+    pulsar("Ganada");
+    escribir("Importe adjudicado (€)", "1000");
+    escribir("Resuelta el", "2026-04-01");
 
     expect(screen.getByText(/Se resolvió antes de presentarla/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Confirmar cierre" })).toBeDisabled();

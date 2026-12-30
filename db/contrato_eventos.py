@@ -15,18 +15,17 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from typing import TYPE_CHECKING, TypedDict, TypeVar, cast
+from typing import TYPE_CHECKING, TypedDict, cast
 
-from db.database import connect, connect_read
+from db.connection import en_transaccion as en_transaccion
+from db.database import connect_read
 from db.repositories.aggregates import LicitacionesFilters, build_licitaciones_where
 from db.repositories.base import rows_to_dicts, typed_rows
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
 
     from db.connection import _PgConnAdapter
-
-T = TypeVar("T")
 
 
 class FilaHistorialPendiente(TypedDict):
@@ -68,20 +67,6 @@ COLUMNAS_ESTADO_ACTUAL: tuple[str, ...] = (
     "url",
     "titulo",
 )
-
-
-def en_transaccion(fn: Callable[[_PgConnAdapter], T]) -> T:
-    """Corre ``fn(conn)`` en una única transacción de escritura y devuelve su resultado.
-
-    Commit al salir; si ``fn`` lanza, rollback y la excepción sigue su curso.
-    Es la frontera con la que ``services.contract_events`` deriva un lote de
-    historial —eventos y avisos del outbox juntos— sin abrir conexiones fuera
-    de ``db/`` (ADR-022), como ``db.empresas.en_transaccion`` para la
-    resolución de empresas. ``fn`` no usa la conexión: solo la reenvía a las
-    funciones de ``db/`` que la aceptan.
-    """
-    with connect() as conn:
-        return fn(conn)
 
 
 def historial_pendiente(

@@ -1,234 +1,140 @@
 """O0.6 del plan 2026-09 v2: la superficie no promete lo que el backend no hace.
 
-Cubre los apartados b, c, d y e. Cada test corresponde a un criterio de
-aceptación literal del plan (§4).
-
-Sin BD a propósito: el esquema OpenAPI se construye en proceso, igual que hace
-``tests/test_export_openapi.py``, así que estos controles corren en el bucle
-rápido y no dependen de que ``api/openapi.json`` esté regenerado.
+El esquema OpenAPI se construye en proceso: el test falla cuando el código
+cambia, no cuando alguien olvida regenerar ``api/openapi.json``.
 """
 
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-
-
-def _cargar_script(nombre: str) -> Any:
-    """Carga un módulo de ``scripts/`` por ruta (no son un paquete importable)."""
-    spec = importlib.util.spec_from_file_location(nombre, _REPO_ROOT / "scripts" / f"{nombre}.py")
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+from api.app import app
+from api.rutas import plantilla_openapi, rutas_planas
+from scripts.check_openapi_contract import _is_opaque, find_opaque
 
 
 @pytest.fixture(scope="module")
 def spec() -> dict[str, Any]:
-    """Esquema OpenAPI construido en proceso desde la app real.
-
-    Se genera aquí en vez de leer ``api/openapi.json`` para que el test falle
-    cuando el código cambia, no cuando alguien olvida regenerar el artefacto.
-    """
-    from api.app import app
-
     resultado: dict[str, Any] = app.openapi()
     return resultado
 
 
-# ── d) El agujero del ratchet: _is_opaque no recorría arrays ────────────────
-#
-# El caso que se colaba es ``list[dict[str, Any]]``: el esquema de primer nivel
-# es un array, no un objeto, así que la comprobación antigua lo daba por bueno
-# mientras openapi-typescript emitía ``unknown[]``.
-
-_CASOS_OPACIDAD: list[tuple[str, dict[str, Any], bool]] = [
-    (
-        "list[dict[str, Any]] — el hueco del ratchet",
-        {"type": "array", "items": {"type": "object"}},
-        True,
-    ),
-    ("list[Modelo]", {"type": "array", "items": {"$ref": "#/components/schemas/X"}}, False),
-    ("list[Any] (sin items)", {"type": "array"}, True),
-    ("dict[str, Any]", {"type": "object"}, True),
-    ("Modelo por referencia", {"$ref": "#/components/schemas/X"}, False),
-    ("objeto con properties", {"type": "object", "properties": {"a": {"type": "string"}}}, False),
-    ("list[str]", {"type": "array", "items": {"type": "string"}}, False),
-    (
-        "list[list[dict]] — anidado",
-        {"type": "array", "items": {"type": "array", "items": {"type": "object"}}},
-        True,
-    ),
-    (
-        "list[dict] | None",
-        {"anyOf": [{"type": "array", "items": {"type": "object"}}, {"type": "null"}]},
-        True,
-    ),
-    (
-        "list[Modelo] | None",
-        {"anyOf": [{"type": "array", "items": {"$ref": "#/x"}}, {"type": "null"}]},
-        False,
-    ),
-    (
-        "unión con al menos una rama tipada: no se marca",
-        {"anyOf": [{"type": "object"}, {"$ref": "#/x"}]},
-        False,
-    ),
-    ("esquema vacío", {}, True),
-]
+_OBJETO = {"type": "object"}
+_REF = {"$ref": "#/components/schemas/X"}
 
 
 @pytest.mark.parametrize(
-    ("descripcion", "esquema", "esperado"),
-    _CASOS_OPACIDAD,
-    ids=[c[0] for c in _CASOS_OPACIDAD],
+    ("esquema", "esperado"),
+    [
+        # `list[dict[str, Any]]` es el hueco que tenía el ratchet: el primer
+        # nivel es un array y openapi-typescript emitía `unknown[]`.
+        pytest.param({"type": "array", "items": _OBJETO}, True, id="list[dict]"),
+        pytest.param({"type": "array", "items": _REF}, False, id="list[Modelo]"),
+        pytest.param({"type": "array"}, True, id="list[Any]"),
+        pytest.param(_OBJETO, True, id="dict"),
+        pytest.param(_REF, False, id="Modelo"),
+        pytest.param(
+            {"type": "object", "properties": {"a": {"type": "string"}}},
+            False,
+            id="objeto con properties",
+        ),
+        pytest.param({"type": "array", "items": {"type": "string"}}, False, id="list[str]"),
+        pytest.param(
+            {"type": "array", "items": {"type": "array", "items": _OBJETO}},
+            True,
+            id="list[list[dict]]",
+        ),
+        pytest.param(
+            {"anyOf": [{"type": "array", "items": _OBJETO}, {"type": "null"}]},
+            True,
+            id="list[dict] | None",
+        ),
+        pytest.param(
+            {"anyOf": [{"type": "array", "items": _REF}, {"type": "null"}]},
+            False,
+            id="list[Modelo] | None",
+        ),
+        pytest.param({"anyOf": [_OBJETO, _REF]}, False, id="union con una rama tipada"),
+        pytest.param({}, True, id="esquema vacio"),
+    ],
 )
-def test_is_opaque_recorre_arrays_y_uniones(
-    descripcion: str, esquema: dict[str, Any], esperado: bool
-) -> None:
-    contrato = _cargar_script("check_openapi_contract")
-    assert contrato._is_opaque(esquema) is esperado, descripcion
+def test_is_opaque_recorre_arrays_y_uniones(esquema: dict[str, Any], esperado: bool) -> None:
+    assert _is_opaque(esquema) is esperado
 
 
 def test_ninguna_operacion_publicada_es_opaca(spec: dict[str, Any]) -> None:
-    """Criterio del plan: cero operaciones que generen ``unknown[]``.
-
-    Con la comprobación recursiva, las tres del hecho 8 (``GET /me/keys``,
-    ``GET /models/{name}/versions`` y ``GET /webhooks``) entran en el radar del
-    ratchet; el test exige además que sigan tipadas.
-    """
-    contrato = _cargar_script("check_openapi_contract")
-    assert contrato.find_opaque(spec) == []
+    assert find_opaque(spec) == []
 
 
 @pytest.mark.parametrize(
-    ("ruta", "metodo"),
-    [
-        ("/api/v1/me/keys", "get"),
-        ("/api/v1/models/{name}/versions", "get"),
-        ("/api/v1/webhooks", "get"),
-    ],
+    "ruta", ["/api/v1/me/keys", "/api/v1/models/{name}/versions", "/api/v1/webhooks"]
 )
-def test_las_tres_operaciones_del_hecho_8_devuelven_dtos(
-    spec: dict[str, Any], ruta: str, metodo: str
-) -> None:
-    """Las tres devolvían ``list[dict[str, Any]]``; ahora llevan modelo.
+def test_las_tres_operaciones_del_hecho_8_devuelven_dtos(spec: dict[str, Any], ruta: str) -> None:
+    """Una lista de modelos, sola o dentro de un sobre.
 
-    Se comprueba la forma exacta y no solo que el ratchet pase: un ``list[str]``
-    también pasaría el ratchet y no sería lo que estas rutas tienen que
-    devolver.
-
-    Dos formas valen, y las dos son un modelo:
-
-    - array cuyos ``items`` son un ``$ref`` (``/models/{name}/versions``,
-      ``/webhooks``);
-    - un ``$ref`` a un sobre con la lista dentro (``/me/keys``, desde C2.3).
-
-    ``/me/keys`` pasó al sobre al añadir el ``tier`` de la clave: es el formato
-    que el resto del contrato usa cuando la respuesta puede crecer con
-    metadatos —``Paginated[T]``, ``WebhookEventTypes``— y añadirle un campo a un
-    array desnudo obliga a un cambio incompatible. El hook de ``/ops`` ya
-    aceptaba ``{items}`` antes de que existiera.
+    El ratchet no basta: un ``list[str]`` también lo pasaría.
     """
-    esquema = spec["paths"][ruta][metodo]["responses"]["200"]["content"]["application/json"][
-        "schema"
-    ]
-    if "$ref" in esquema:
-        modelo = esquema["$ref"].rsplit("/", 1)[-1]
-        propiedades = spec["components"]["schemas"][modelo].get("properties", {})
-        lista = next(
-            (
-                p
-                for p in propiedades.values()
-                if p.get("type") == "array" and "$ref" in p.get("items", {})
-            ),
-            None,
-        )
-        assert lista is not None, (
-            f"{metodo.upper()} {ruta} devuelve {modelo}, que no lleva ninguna "
-            "lista tipada dentro: el cliente TS no sabría qué hay en la colección"
-        )
-        return
+    respuesta = spec["paths"][ruta]["get"]["responses"]["200"]
+    candidatos = [respuesta["content"]["application/json"]["schema"]]
+    if "$ref" in candidatos[0]:
+        sobre = candidatos[0]["$ref"].rsplit("/", 1)[-1]
+        candidatos = list(spec["components"]["schemas"][sobre]["properties"].values())
 
-    assert esquema.get("type") == "array", f"{metodo.upper()} {ruta} ya no devuelve una lista"
-    assert "$ref" in esquema.get("items", {}), (
-        f"{metodo.upper()} {ruta} devuelve una lista sin modelo: el cliente TS recibiría unknown[]"
-    )
+    assert any(c.get("type") == "array" and "$ref" in c.get("items", {}) for c in candidatos)
 
 
-# ── e) Retirada anunciada (D19) ─────────────────────────────────────────────
-#
-# Qué operaciones están deprecadas y con qué fecha lo fija
-# ``tests/test_deprecacion_cabeceras.py``.
-
-
+# Qué operaciones están deprecadas, y con qué fecha: ``test_deprecacion_cabeceras.py``.
 def test_el_listado_por_cursor_no_esta_deprecado(spec: dict[str, Any]) -> None:
     """El sustituto tiene que seguir vivo: si no, la deprecación no ofrece salida."""
     assert spec["paths"]["/api/v1/licitaciones/cursor"]["get"].get("deprecated") is not True
 
 
-# ── b) Las cuatro rutas que la web no podía usar ────────────────────────────
-
-
-def test_licitaciones_no_exige_api_key_en_ninguna_ruta() -> None:
-    """Criterio literal del plan: ``grep -c require_api_key`` = 0 en ese fichero.
-
-    Es un ratchet de código y no de comportamiento a propósito: comprobar el
-    403 real exige BD y sesión, y eso vive en los tests de integración. Aquí lo
-    que se congela es que nadie vuelva a colgar de ``require_api_key`` una ruta
-    de este módulo, que es como se llegó a tener el listado recomendado
-    inaccesible desde el navegador.
-    """
-    modulos = sorted((_REPO_ROOT / "api" / "routes" / "licitaciones").glob("*.py"))
-    assert modulos, "El paquete api/routes/licitaciones no tiene módulos"
-    for modulo in modulos:
-        assert "require_api_key" not in modulo.read_text(encoding="utf-8"), modulo.name
-
-
-# ── c) Activar modelos y verificar auditoría con sesión de administrador ────
-
-
-def _cadena_de_dependencias(dependant: Any, vistos: set[int] | None = None) -> set[str]:
+def _dependencias(dependant: Any) -> set[str]:
     """Nombres de todos los callables de dependencia de una ruta, transitivos."""
-    vistos = vistos if vistos is not None else set()
-    if id(dependant) in vistos:
-        return set()
-    vistos.add(id(dependant))
     nombres: set[str] = set()
-    for sub in getattr(dependant, "dependencies", []):
-        llamable = getattr(sub, "call", None)
-        if llamable is not None:
-            nombres.add(getattr(llamable, "__name__", ""))
-        nombres |= _cadena_de_dependencias(sub, vistos)
+    for sub in dependant.dependencies:
+        nombres |= {getattr(sub.call, "__name__", ""), *_dependencias(sub)}
     return nombres
 
 
+def _dependencias_por_operacion() -> dict[tuple[str, str], set[str]]:
+    return {
+        (metodo, plantilla_openapi(ruta.plantilla)): _dependencias(ruta.dependant)
+        for ruta in rutas_planas(app.routes)
+        if ruta.dependant is not None
+        for metodo in ruta.metodos
+    }
+
+
+def test_licitaciones_no_exige_api_key_en_ninguna_ruta() -> None:
+    """Colgar una de ``require_api_key`` la deja inaccesible desde el navegador."""
+    operaciones = {
+        operacion: nombres
+        for operacion, nombres in _dependencias_por_operacion().items()
+        if operacion[1].startswith("/api/v1/licitaciones")
+    }
+    # Las dos que quedan de las que la web no podía usar.
+    assert {
+        ("GET", "/api/v1/licitaciones/cursor"),
+        ("POST", "/api/v1/licitaciones/bulk-get"),
+    } <= operaciones.keys()
+    assert [op for op, nombres in operaciones.items() if "require_api_key" in nombres] == []
+
+
 @pytest.mark.parametrize(
-    ("ruta", "metodo"),
+    "operacion",
     [
-        ("/api/v1/models/{name}/activate/{version}", "POST"),
-        ("/api/v1/security/audit/verify", "GET"),
+        ("POST", "/api/v1/models/{name}/activate/{version}"),
+        ("GET", "/api/v1/security/audit/verify"),
     ],
 )
-def test_las_dos_rutas_de_admin_aceptan_sesion(ruta: str, metodo: str) -> None:
+def test_las_dos_rutas_de_admin_aceptan_sesion(operacion: tuple[str, str]) -> None:
     """Exigían ``require_scope("admin")``, que solo entiende de API keys.
 
-    ``require_admin`` acepta sesión o key y **no relaja nada** para las keys:
-    ``require_any_auth`` solo marca ``is_admin`` si el dueño lo es y la key
-    lleva scope ``admin`` o ``*`` (api/routes/dual_auth.py).
+    ``require_admin`` acepta sesión o key sin relajar nada para las keys.
     """
-    from api.app import app
-    from api.rutas import rutas_planas
-
-    for route in rutas_planas(app.routes):
-        if route.plantilla == ruta and metodo in route.metodos:
-            nombres = _cadena_de_dependencias(route.dependant)
-            assert "require_admin" in nombres, f"{metodo} {ruta} no depende de require_admin"
-            assert "require_scope" not in nombres
-            return
-    pytest.fail(f"No se encontró la ruta {metodo} {ruta} en la app")
+    nombres = _dependencias_por_operacion()[operacion]
+    assert "require_admin" in nombres
+    assert not any(nombre.startswith("require_scope") for nombre in nombres)

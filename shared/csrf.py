@@ -70,27 +70,16 @@ def generate_csrf_token(session_id: str) -> str:
     return f"{s_hash}:{ts}:{sig}"
 
 
-def validate_csrf_token(
-    token: str,
-    session_id: str,
-    *,
-    max_age: int = DEFAULT_MAX_AGE_SECONDS,
+def csrf_token_valido(
+    token: str | None, session_id: str, *, max_age: int = DEFAULT_MAX_AGE_SECONDS
 ) -> bool:
-    """Validate a CSRF token against *session_id* and freshness.
+    """Punto de validación único del sistema: solo el formato vigente.
 
-    Checks:
-    1. Token format is correct (3+ colon-separated parts).
-    2. Session hash matches the provided *session_id*.
-    3. Timestamp is within *max_age* seconds of now.
-    4. HMAC signature is valid (via :func:`shared.signing.verify`).
+    Comprueba el formato, que el hash sea el de *session_id*, que el token
+    tenga menos de *max_age* segundos y la firma (:func:`shared.signing.verify`).
 
-    Args:
-        token: The CSRF token string to validate.
-        session_id: The raw session token from the cookie.
-        max_age: Maximum age in seconds (default 3600).
-
-    Returns:
-        ``True`` if the token is valid; ``False`` otherwise.
+    Un token vacío o ausente nunca es válido: la ausencia de credencial no es
+    un caso a tolerar, es el ataque.
     """
     if not token or not session_id:
         return False
@@ -119,27 +108,3 @@ def validate_csrf_token(
     # 3. Signature verification
     payload = f"{s_hash}:{ts_str}".encode()
     return verify(payload, sig)
-
-
-def csrf_token_valido(
-    token: str | None,
-    session_id: str,
-    *,
-    max_age: int = DEFAULT_MAX_AGE_SECONDS,
-) -> bool:
-    """Punto de validación único del sistema: solo el formato vigente.
-
-    Un token vacío o ausente nunca es válido: la ausencia de credencial no es
-    un caso a tolerar, es el ataque.
-    """
-    if not token or not session_id:
-        return False
-    return validate_csrf_token(token, session_id, max_age=max_age)
-
-
-__all__ = [
-    "DEFAULT_MAX_AGE_SECONDS",
-    "csrf_token_valido",
-    "generate_csrf_token",
-    "validate_csrf_token",
-]

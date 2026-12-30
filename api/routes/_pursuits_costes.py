@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.concurrency import run_db
@@ -14,8 +14,6 @@ from services.coste_oferta import (
     coste_de_pursuit,
     guardar_coste,
 )
-from services.organizations import OrganizationAccessError, OrganizationPermissionError
-from services.pursuits import PursuitConflictError, PursuitNotFoundError
 from shared.identity import Principal
 
 router = APIRouter()
@@ -41,14 +39,9 @@ async def get_pursuit_costes(
     ctx: Principal = Depends(require_any_auth),
 ) -> CosteOferta:
     """Sin líneas no trae margen: falta el coste. Los importes van sin IVA."""
-    try:
-        return await run_db(
-            coste_de_pursuit, int(ctx["user_id"]), pursuit_id, organization_id=organization_id
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except PursuitNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return await run_db(
+        coste_de_pursuit, int(ctx["user_id"]), pursuit_id, organization_id=organization_id
+    )
 
 
 @router.put(
@@ -65,18 +58,11 @@ async def put_pursuit_costes(
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_any_auth),
 ) -> CosteOferta:
-    try:
-        return await run_db(
-            guardar_coste,
-            int(ctx["user_id"]),
-            pursuit_id,
-            lineas=body.lineas,
-            expected_version=body.expected_version,
-            organization_id=organization_id,
-        )
-    except (OrganizationAccessError, OrganizationPermissionError) as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except PursuitNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except PursuitConflictError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return await run_db(
+        guardar_coste,
+        int(ctx["user_id"]),
+        pursuit_id,
+        lineas=body.lineas,
+        expected_version=body.expected_version,
+        organization_id=organization_id,
+    )

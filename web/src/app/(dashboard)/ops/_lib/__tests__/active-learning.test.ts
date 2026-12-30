@@ -1,7 +1,6 @@
 /**
- * La selección de familias y fabricantes del formulario de revisión (spec
- * §3.3): una lista ordenada por expediente, cuya primera etiqueta es la
- * principal (`tecnologia`) y el resto las secundarias.
+ * La selección de familias y fabricantes: una lista ordenada por expediente,
+ * cuya primera etiqueta es la principal (`tecnologia`) y el resto las secundarias.
  */
 import { describe, expect, it } from "vitest";
 import { respuestaDeContrato } from "@/test/contrato";
@@ -13,54 +12,39 @@ import {
   type QueueItem,
 } from "../active-learning";
 
-const BASE = respuestaDeContrato("/api/v1/feedback/queue").items[0];
-
 const ITEM: QueueItem = {
-  ...BASE,
-  id_externo: "EXP-1",
+  ...respuestaDeContrato("/api/v1/feedback/queue").items[0],
   llm: { es_ti: true, confianza_es_ti: 0.9, familias: ["DESARROLLO", "SAP"], sin_evidencia: false },
 };
 
 describe("seleccionInicial", () => {
-  it("arranca con la propuesta del LLM, en su orden", () => {
-    expect(seleccionInicial(ITEM)).toEqual(["DESARROLLO", "SAP"]);
-  });
-
-  it("sin propuesta arranca vacía", () => {
-    expect(seleccionInicial({ ...BASE, id_externo: "EXP-2", llm: null })).toEqual([]);
-    expect(seleccionInicial(undefined)).toEqual([]);
-  });
-
-  it("no comparte la lista de la propuesta: editarla no la toca", () => {
+  it("arranca con la propuesta del LLM, en su orden, y editarla no toca la propuesta", () => {
     const seleccion = seleccionInicial(ITEM);
+    expect(seleccion).toEqual(["DESARROLLO", "SAP"]);
     seleccion.push("ERP");
     expect(ITEM.llm?.familias).toEqual(["DESARROLLO", "SAP"]);
   });
-});
 
-describe("alternarEtiqueta", () => {
-  it("añade al final una etiqueta que no estaba", () => {
-    expect(alternarEtiqueta(["DESARROLLO"], "CLOUD_INFRA")).toEqual(["DESARROLLO", "CLOUD_INFRA"]);
-  });
-
-  it("quita una que estaba; si era la principal, la siguiente pasa a serlo", () => {
-    expect(alternarEtiqueta(["DESARROLLO", "SAP"], "DESARROLLO")).toEqual(["SAP"]);
-  });
-
-  it("en una selección vacía, la primera que se marca es la principal", () => {
-    expect(alternarEtiqueta([], "GIS")).toEqual(["GIS"]);
+  it("sin propuesta arranca vacía", () => {
+    expect(seleccionInicial({ ...ITEM, llm: null })).toEqual([]);
+    expect(seleccionInicial(undefined)).toEqual([]);
   });
 });
 
-describe("hacerPrincipal", () => {
-  it("pone la etiqueta delante sin perder las demás", () => {
-    expect(hacerPrincipal(["DESARROLLO", "SAP"], "SAP")).toEqual(["SAP", "DESARROLLO"]);
-    expect(hacerPrincipal(["DESARROLLO"], "ERP")).toEqual(["ERP", "DESARROLLO"]);
-  });
+it.each([
+  ["añade al final una etiqueta que no estaba", ["DESARROLLO"], "CLOUD_INFRA", ["DESARROLLO", "CLOUD_INFRA"]],
+  ["quita la principal, y la siguiente pasa a serlo", ["DESARROLLO", "SAP"], "DESARROLLO", ["SAP"]],
+  ["en una selección vacía, la primera es la principal", [], "GIS", ["GIS"]],
+])("alternarEtiqueta: %s", (_caso, seleccion, codigo, esperada) => {
+  expect(alternarEtiqueta(seleccion, codigo)).toEqual(esperada);
+});
 
-  it("sobre la que ya era principal, la quita", () => {
-    expect(hacerPrincipal(["DESARROLLO", "SAP"], "DESARROLLO")).toEqual(["SAP"]);
-  });
+it.each([
+  ["adelanta una que estaba, sin perder las demás", ["DESARROLLO", "SAP"], "SAP", ["SAP", "DESARROLLO"]],
+  ["pone delante una que no estaba", ["DESARROLLO"], "ERP", ["ERP", "DESARROLLO"]],
+  ["quita la que ya era principal", ["DESARROLLO", "SAP"], "DESARROLLO", ["SAP"]],
+])("hacerPrincipal: %s", (_caso, seleccion, codigo, esperada) => {
+  expect(hacerPrincipal(seleccion, codigo)).toEqual(esperada);
 });
 
 describe("leerModeloActivo", () => {
@@ -79,8 +63,7 @@ describe("leerModeloActivo", () => {
     ).toEqual({ version: 3, trained_at: "2026-10-01", metrics: { f1: 0.8 }, trained_on_n_feedbacks: null });
   });
 
-  it("sin modelo activo no hay modelo", () => {
-    expect(leerModeloActivo(null)).toBeNull();
-    expect(leerModeloActivo(undefined)).toBeNull();
+  it.each([null, undefined])("sin modelo activo (%s) no hay modelo", (activo) => {
+    expect(leerModeloActivo(activo)).toBeNull();
   });
 });

@@ -1,15 +1,7 @@
-"""SSE: con cada señal de ingesta, una consulta de novedades por proceso, no una por cliente.
+"""SSE: con cada señal de ingesta, un sondeo y una consulta por proceso, no por cliente.
 
 Sin BD: el centinela y ``_fetch_recent`` se sustituyen por dobles que cuentan
-llamadas. Lo que se fija:
-
-- N clientes que despiertan por la misma señal comparten una consulta.
-- La consulta compartida es la misma que haría cada cliente (mismo ``desde``
-  y ``batch``): quien pide otra cosa tiene la suya.
-- Una señal nueva nunca reutiliza la consulta de la anterior.
-- Que un cliente se vaya no cancela la consulta de los demás.
-- Heartbeat inicial, evento de cierre y autenticación siguen como estaban
-  (``tests/test_stream_route.py``).
+llamadas. La petición HTTP se prueba en ``tests/test_stream_route.py``.
 """
 
 from __future__ import annotations
@@ -17,6 +9,8 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+from collections.abc import Awaitable, Callable
+from contextlib import AsyncExitStack
 from types import SimpleNamespace
 from typing import Any
 
@@ -25,15 +19,15 @@ import pytest
 from api.routes import stream
 from api.routes.stream import _SignalWatcher
 
+Consultas = list[tuple[float, int]]
+
 
 @pytest.fixture(autouse=True)
 def reloj_fijo(monkeypatch: pytest.MonkeyPatch) -> float:
     """Reloj de pared fijo **solo** para ``api.routes.stream``.
 
-    El ``desde`` de la consulta va al segundo. Con el reloj real, dos clientes
-    que calculan su cursor a ambos lados de un cambio de segundo piden dos
-    consultas distintas —correcto, y raro—, y el recuento de estos tests
-    fallaría de vez en cuando. ``monotonic`` sigue siendo el real.
+    El ``desde`` de la consulta va al segundo: con el reloj real, dos clientes a ambos
+    lados de un cambio de segundo piden dos consultas y el recuento fallaría a veces.
     """
     ahora = time.time()
     monkeypatch.setattr(
@@ -50,9 +44,9 @@ def reloj_fijo(monkeypatch: pytest.MonkeyPatch) -> float:
 
 
 @pytest.fixture()
-def consultas(monkeypatch: pytest.MonkeyPatch) -> list[tuple[float, int]]:
+def consultas(monkeypatch: pytest.MonkeyPatch) -> Consultas:
     """``_fetch_recent`` de mentira: registra cada consulta y tarda un poco."""
-    registro: list[tuple[float, int]] = []
+    registro: Consultas = []
 
     def _fetch(since_ts: float, limit: int, *, ahora: float | None = None) -> list[dict[str, Any]]:
         registro.append((since_ts, limit))
@@ -63,69 +57,97 @@ def consultas(monkeypatch: pytest.MonkeyPatch) -> list[tuple[float, int]]:
     return registro
 
 
-def test_n_clientes_de_la_misma_senal_comparten_una_consulta(
-    consultas: list[tuple[float, int]],
-) -> None:
-    async def _prueba() -> list[list[dict[str, Any]]]:
+def _con_watcher(prueba: Callable[[_SignalWatcher], Awaitable[Any]]) -> Any:
+    """Ejecuta ``prueba`` con un watcher que ya vio una señal."""
+
+    async def _ejecutar() -> Any:
         watcher = _SignalWatcher()
         watcher._generacion = 1
-        return await asyncio.gather(*(watcher.recientes(0.0, 20) for _ in range(6)))
+        return await prueba(watcher)
 
-    resultados = asyncio.run(_prueba())
+    return asyncio.run(_ejecutar())
+
+
+@pytest.mark.parametrize(
+    ("cursor_hace", "desde_hace"),
+    [(None, stream._MAX_LOOKBACK_SECONDS), (3600, 3600)],
+    ids=["sin-cursor-no-consulta-desde-1970", "cursor-reciente-se-respeta"],
+)
+def test_la_ventana_hacia_atras_esta_acotada(
+    monkeypatch: pytest.MonkeyPatch, reloj_fijo: float, cursor_hace: int | None, desde_hace: int
+) -> None:
+    """Sin ``Last-Event-ID`` el cursor es 0.0, y el ``WHERE`` casaría con la tabla entera."""
+    pedidos: list[str] = []
+    monkeypatch.setattr(
+        "services.licitaciones.fetch_recent", lambda desde, limit: pedidos.append(desde) or []
+    )
+
+    stream._fetch_recent(0.0 if cursor_hace is None else reloj_fijo - cursor_hace, 20)
+
+    assert pedidos == [time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(reloj_fijo - desde_hace))]
+
+
+def test_n_suscriptores_un_sondeo_y_ninguno_sin_clientes(monkeypatch: pytest.MonkeyPatch) -> None:
+    lecturas: list[float] = []
+    monkeypatch.setattr(
+        "db.cache_signal.get_signal_timestamp", lambda: lecturas.append(123.0) or 123.0
+    )
+
+    async def _prueba(watcher: _SignalWatcher) -> float:
+        async with AsyncExitStack() as stack:
+            for _ in range(5):
+                await stack.enter_async_context(watcher.subscribe())
+            # El poller lee al arrancar y duerme ``_POLL_INTERVAL``: cualquier
+            # lectura de más sería una por cliente.
+            for _ in range(200):
+                if watcher._signal_ts:
+                    break
+                await asyncio.sleep(0.01)
+            marca = watcher._signal_ts
+            assert watcher._task is not None
+        assert watcher._task is None, "sin clientes no queda ningún poller"
+        return marca
+
+    assert _con_watcher(_prueba) == 123.0
+    assert len(lecturas) == 1
+
+
+def test_n_clientes_de_la_misma_senal_comparten_una_consulta(consultas: Consultas) -> None:
+    resultados = _con_watcher(lambda w: asyncio.gather(*(w.recientes(0.0, 20) for _ in range(6))))
 
     assert len(consultas) == 1
     assert all(r == resultados[0] for r in resultados)
     assert len(resultados[0]) == 20
 
 
-def test_quien_pide_otra_consulta_tiene_la_suya(
-    consultas: list[tuple[float, int]], reloj_fijo: float
-) -> None:
-    ahora = reloj_fijo
-
-    async def _prueba() -> None:
-        watcher = _SignalWatcher()
-        watcher._generacion = 1
-        await asyncio.gather(
-            watcher.recientes(0.0, 20),
-            watcher.recientes(0.0, 20),
-            watcher.recientes(0.0, 5),  # otro batch
-            watcher.recientes(ahora - 60, 20),  # otro checkpoint
+def test_quien_pide_otra_consulta_tiene_la_suya(consultas: Consultas, reloj_fijo: float) -> None:
+    _con_watcher(
+        lambda w: asyncio.gather(
+            w.recientes(0.0, 20),
+            w.recientes(0.0, 20),
+            w.recientes(0.0, 5),  # otro batch
+            w.recientes(reloj_fijo - 60, 20),  # otro checkpoint
         )
-
-    asyncio.run(_prueba())
+    )
 
     assert sorted(limit for _, limit in consultas) == [5, 20, 20]
 
 
-def test_una_senal_nueva_no_reutiliza_la_consulta_anterior(
-    consultas: list[tuple[float, int]],
+@pytest.mark.parametrize("motivo", ["senal-nueva", "plazo-vencido"])
+def test_cuando_no_se_reutiliza_la_consulta_anterior(
+    consultas: Consultas, monkeypatch: pytest.MonkeyPatch, motivo: str
 ) -> None:
-    async def _prueba() -> None:
-        watcher = _SignalWatcher()
-        watcher._generacion = 1
+    if motivo == "plazo-vencido":
+        monkeypatch.setattr(stream, "_LOTE_TTL_SECONDS", 0.0)
+
+    async def _prueba(watcher: _SignalWatcher) -> None:
         await watcher.recientes(0.0, 20)
-        watcher._generacion = 2  # lo que hace `_run` al ver una marca nueva
-        await watcher.recientes(0.0, 20)
-
-    asyncio.run(_prueba())
-
-    assert len(consultas) == 2
-
-
-def test_el_resultado_no_se_reutiliza_pasado_su_plazo(
-    consultas: list[tuple[float, int]], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(stream, "_LOTE_TTL_SECONDS", 0.0)
-
-    async def _prueba() -> None:
-        watcher = _SignalWatcher()
-        watcher._generacion = 1
-        await watcher.recientes(0.0, 20)
+        if motivo == "senal-nueva":
+            watcher._generacion = 2  # lo que hace `_run` al ver una marca nueva
         await asyncio.sleep(0.01)
         await watcher.recientes(0.0, 20)
 
-    asyncio.run(_prueba())
+    _con_watcher(_prueba)
 
     assert len(consultas) == 2
 
@@ -134,18 +156,16 @@ def test_que_un_cliente_se_vaya_no_cancela_la_consulta_de_los_demas(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     liberar = threading.Event()
-    llamadas = {"n": 0}
+    llamadas: list[int] = []
 
     def _fetch(since_ts: float, limit: int, *, ahora: float | None = None) -> list[dict[str, Any]]:
-        llamadas["n"] += 1
+        llamadas.append(limit)
         liberar.wait(timeout=10)
         return [{"id_externo": "L-1"}]
 
     monkeypatch.setattr(stream, "_fetch_recent", _fetch)
 
-    async def _prueba() -> list[dict[str, Any]]:
-        watcher = _SignalWatcher()
-        watcher._generacion = 1
+    async def _prueba(watcher: _SignalWatcher) -> list[dict[str, Any]]:
         primero = asyncio.create_task(watcher.recientes(0.0, 20))
         segundo = asyncio.create_task(watcher.recientes(0.0, 20))
         await asyncio.sleep(0.05)
@@ -154,23 +174,22 @@ def test_que_un_cliente_se_vaya_no_cancela_la_consulta_de_los_demas(
         liberar.set()
         return await asyncio.wait_for(segundo, timeout=10)
 
-    assert asyncio.run(_prueba()) == [{"id_externo": "L-1"}]
-    assert llamadas["n"] == 1
+    assert _con_watcher(_prueba) == [{"id_externo": "L-1"}]
+    assert len(llamadas) == 1
 
 
 def test_una_senal_ya_atendida_no_vuelve_a_despertar_al_cliente(reloj_fijo: float) -> None:
-    """Con la marca del centinela adelantada respecto al reloj de la API, el
-    cliente despertaba en cada vuelta y relanzaba la consulta sin esperar."""
+    """Con la marca adelantada al reloj de la API, relanzaba la consulta sin esperar."""
 
-    async def _prueba() -> tuple[float | None, float | None]:
-        watcher = _SignalWatcher()
+    async def _prueba(watcher: _SignalWatcher) -> list[float | None]:
         watcher._signal_ts = reloj_fijo + 3600  # marca «del futuro»
         watcher._generacion = 4
-        ya_atendida = await watcher.wait_for_signal(reloj_fijo, 0.05, generacion_servida=4)
-        nueva = await watcher.wait_for_signal(reloj_fijo, 0.05, generacion_servida=3)
-        return ya_atendida, nueva
+        return [
+            await watcher.wait_for_signal(reloj_fijo, 0.05, generacion_servida=servida)
+            for servida in (4, 3)
+        ]
 
-    ya_atendida, nueva = asyncio.run(_prueba())
+    ya_atendida, nueva = _con_watcher(_prueba)
 
     assert ya_atendida is None
     assert nueva is not None
@@ -185,7 +204,7 @@ class _Peticion:
 
 
 def test_de_extremo_a_extremo_n_conexiones_una_consulta(
-    consultas: list[tuple[float, int]], monkeypatch: pytest.MonkeyPatch
+    consultas: Consultas, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(stream, "_POLL_INTERVAL", 0.02)
     monkeypatch.setattr(stream, "_HEARTBEAT_INTERVAL", 3600.0)

@@ -42,7 +42,6 @@ async def _download_pursuits(
     es exactamente el caso en que nadie sospecha del fichero.
     """
     from services.exports import get_export_filename, render_pursuits_export
-    from services.organizations import OrganizationAccessError
 
     _exigir_lectura_del_tablero(user)
     if format == "pdf":
@@ -51,18 +50,15 @@ async def _download_pursuits(
             detail="El tablero de oportunidades se exporta en CSV o Excel, no en PDF.",
         )
 
-    try:
-        content, media_type, n_rows = await run_db(
-            render_pursuits_export,
-            int(user["user_id"]),
-            formato=format,
-            status=status_filtro,
-            responsible_user_id=responsible_user_id,
-            limit=limit,
-            organization_id=organization_id,
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    content, media_type, n_rows = await run_db(
+        render_pursuits_export,
+        int(user["user_id"]),
+        formato=format,
+        status=status_filtro,
+        responsible_user_id=responsible_user_id,
+        limit=limit,
+        organization_id=organization_id,
+    )
 
     filename = get_export_filename(format, prefix="oportunidades")
     await run_db(
@@ -116,20 +112,16 @@ async def download_crm(
     """
     from services.exports import get_export_filename
     from services.exports_crm import render_crm_export
-    from services.organizations import OrganizationAccessError
 
     _exigir_lectura_del_tablero(user)
-    try:
-        content, n_rows = await run_db(
-            render_crm_export,
-            int(user["user_id"]),
-            organization_id=organization_id,
-            status=pursuit_status,
-            responsible_user_id=responsible_user_id,
-            limit=limit,
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    content, n_rows = await run_db(
+        render_crm_export,
+        int(user["user_id"]),
+        organization_id=organization_id,
+        status=pursuit_status,
+        responsible_user_id=responsible_user_id,
+        limit=limit,
+    )
 
     await run_db(
         log_event,

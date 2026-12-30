@@ -1,9 +1,7 @@
 """ADR-028 §G: la API consume la cola a demanda mientras no exista el worker.
 
-Hasta el 2026-10-01 los jobs ``ficha_pliego`` se encolaban y no los reclamaba
-nadie: ``tenderflow-worker`` está declarado en ``render.yaml`` pero el Blueprint
-nunca se vinculó, así que el servicio no existe. La pestaña Pliego decía
-«Extrayendo…» para siempre (siete jobs ``pending`` desde el 14 de septiembre).
+Hasta el 2026-10-01 nadie reclamaba los jobs ``ficha_pliego`` y la pestaña
+Pliego decía «Extrayendo…» para siempre.
 """
 
 from __future__ import annotations

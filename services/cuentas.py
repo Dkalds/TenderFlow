@@ -138,30 +138,6 @@ AMBITO_OPORTUNIDADES = AmbitoCifra(
     ventana="Todas: primero las activas, por la próxima acción que antes vence.",
 )
 
-__all__ = [
-    "MAX_ETIQUETAS",
-    "CuentaNombreOcupadoError",
-    "EtiquetaLimiteError",
-    "OrganoEnOtraCuentaError",
-    "UltimoOrganoError",
-    "anadir_organos",
-    "aplicar_etiqueta",
-    "buscar_organos",
-    "crear_cuenta",
-    "crear_etiqueta",
-    "dejar_de_seguir",
-    "dejar_de_seguir_organo",
-    "editar_cuenta",
-    "etiquetas_de",
-    "ficha_cuenta",
-    "listar_cuentas",
-    "listar_etiquetas",
-    "quitar_etiqueta",
-    "quitar_organo",
-    "resumen_cuentas",
-    "seguir_organo",
-]
-
 
 class EtiquetaLimiteError(Exception):
     """La organización llegó al tope de etiquetas de D38."""

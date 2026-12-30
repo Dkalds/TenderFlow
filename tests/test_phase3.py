@@ -1,97 +1,61 @@
-"""Tests for Phase 3: PSI y carga desde el registro."""
+"""PSI y carga del clasificador desde el registro."""
 
 from __future__ import annotations
 
 import hashlib
 from unittest.mock import patch
 
+import joblib
 import pytest
 
-# ─── compute_psi tests ───────────────────────────────────────────────────────
+from scheduler.concept_drift import compute_psi
+from services.ml.sap_classifier import SAPClassifier
 
 
-def _ventana(n: int, paso: int = 1000) -> list[dict[str, float]]:
+def _ventana(n: int, paso: int) -> list[dict[str, float]]:
     return [{"importe": float(i * paso)} for i in range(1, n + 1)]
 
 
-class TestComputePsi:
-    def test_returns_zero_when_the_window_cannot_be_loaded(self):
-        from scheduler.concept_drift import compute_psi
-
-        with patch("services.licitaciones.load_drift_window", side_effect=ImportError):
-            psi = compute_psi()
-        assert psi == 0.0
-
-    def test_dos_ventanas_iguales_no_tienen_deriva(self):
-        from scheduler.concept_drift import compute_psi
-
-        with patch(
-            "services.licitaciones.load_drift_window", side_effect=[_ventana(49), _ventana(49)]
-        ):
-            assert compute_psi() == pytest.approx(0.0)
-
-    def test_una_ventana_desplazada_supera_el_umbral_de_deriva(self):
-        """0,25 es el corte habitual del PSI para «la distribución ha cambiado»."""
-        from scheduler.concept_drift import compute_psi
-
-        with patch(
-            "services.licitaciones.load_drift_window",
-            side_effect=[_ventana(49), _ventana(19, paso=1500)],
-        ):
-            assert compute_psi() > 0.25
-
-    @pytest.mark.parametrize(
-        ("n_ref", "n_cur"),
-        [
-            pytest.param(0, 0, id="ventanas-vacias"),
-            pytest.param(9, 19, id="referencia-corta"),
-            pytest.param(49, 4, id="actual-corta"),
-        ],
-    )
-    def test_returns_zero_with_insufficient_data(self, n_ref: int, n_cur: int):
-        from scheduler.concept_drift import compute_psi
-
-        with patch(
-            "services.licitaciones.load_drift_window",
-            side_effect=[_ventana(n_ref), _ventana(n_cur, paso=1500)],
-        ):
-            assert compute_psi() == 0.0
+@pytest.mark.parametrize(
+    "ventanas",
+    [
+        ImportError,
+        [[], []],
+        [_ventana(9, 1000), _ventana(19, 1500)],
+        [_ventana(49, 1000), _ventana(4, 1500)],
+    ],
+    ids=["no_se_puede_cargar", "vacias", "referencia_corta", "actual_corta"],
+)
+def test_el_psi_sin_datos_suficientes_es_cero(ventanas):
+    with patch("services.licitaciones.load_drift_window", side_effect=ventanas):
+        assert compute_psi() == 0.0
 
 
-# ─── registry integration: ml_classifier.load() wiring ──────────────────────
+@pytest.mark.parametrize(
+    ("actual", "deriva"), [(_ventana(49, 1000), 0.0), (_ventana(19, 1500), 4.93)]
+)
+def test_el_psi_mide_cuanto_se_movio_la_distribucion(actual, deriva):
+    with patch("services.licitaciones.load_drift_window", side_effect=[_ventana(49, 1000), actual]):
+        assert compute_psi() == pytest.approx(deriva, abs=0.01)
 
 
-class TestMlClassifierLoadRegistry:
-    def test_load_uses_registry_path(self, tmp_path):
-        """When no path given, load() should query registry and use active path."""
-        import joblib
+def test_load_sin_ruta_sirve_el_artefacto_del_registro(tmp_path):
+    clf = SAPClassifier()
+    clf._threshold = 0.123
+    artefacto = tmp_path / "model.pkl"
+    joblib.dump(clf, artefacto)
+    sha = hashlib.sha256(artefacto.read_bytes()).hexdigest()
+    artefacto.with_suffix(".sha256").write_text(sha)
 
-        from services.ml.sap_classifier import SAPClassifier
+    activa = {"version": 5, "path": str(artefacto), "metrics": {}}
+    with patch("db.model_registry.get_active", return_value=activa):
+        assert SAPClassifier.load()._threshold == 0.123
 
-        # Create a fake model file
-        clf_obj = SAPClassifier()
-        model_file = tmp_path / "model.pkl"
-        joblib.dump(clf_obj, model_file)
-        # Create matching sha256 file
-        sha = hashlib.sha256(model_file.read_bytes()).hexdigest()
-        model_file.with_suffix(".sha256").write_text(sha)
 
-        active = {"version": 5, "path": str(model_file), "metrics": {}}
-
-        with patch("db.model_registry.get_active", return_value=active):
-            loaded = SAPClassifier.load()
-
-        assert isinstance(loaded, SAPClassifier)
-
-    def test_load_falls_back_to_default_path_on_registry_error(self, tmp_path):
-        """If registry raises, load() falls back to _MODEL_PATH (FileNotFoundError expected)."""
-        from services.ml.sap_classifier import SAPClassifier
-
-        nonexistent = tmp_path / "no_such_model.pkl"  # does not exist
-
-        with (
-            patch("db.model_registry.get_active", side_effect=RuntimeError("db down")),
-            patch("services.ml.sap_classifier._MODEL_PATH", nonexistent),
-            pytest.raises(FileNotFoundError),
-        ):
-            SAPClassifier.load()
+def test_load_con_el_registro_caido_cae_a_la_ruta_por_defecto(tmp_path):
+    with (
+        patch("db.model_registry.get_active", side_effect=RuntimeError("db down")),
+        patch("services.ml.sap_classifier._MODEL_PATH", tmp_path / "no_such_model.pkl"),
+        pytest.raises(FileNotFoundError, match="no_such_model"),
+    ):
+        SAPClassifier.load()

@@ -279,15 +279,13 @@ def _duracion_meses(valor: Any, unidad: Any) -> float | None:
     return meses if meses > 0 else None
 
 
-def _shrink(
-    n: int, media: float | None, prior: float | None, k: float = _SHRINKAGE_K_DEFECTO
-) -> float | None:
-    """Media suavizada hacia ``prior`` con peso ``k`` (empirical Bayes)."""
+def _shrink(n: int, media: float | None, prior: float | None) -> float | None:
+    """Media suavizada hacia ``prior`` con peso ``_SHRINKAGE_K_DEFECTO`` (empirical Bayes)."""
     if media is None or n <= 0:
         return prior
     if prior is None:
         return media
-    return (n * media + k * prior) / (n + k)
+    return (n * media + _SHRINKAGE_K_DEFECTO * prior) / (n + _SHRINKAGE_K_DEFECTO)
 
 
 class _MediaMovil:
@@ -564,7 +562,7 @@ def _procesar(
     filas: Sequence[tuple[dict[str, Any], datetime, float | None]],
     eventos: list[_Evento],
     cuotas: list[_Cuota],
-) -> tuple[list[FilaDataset], _Acumuladores]:
+) -> list[FilaDataset]:
     """Merge de filas (por ancla) y eventos (por adjudicación), anti-fuga.
 
     ``filas`` llega ordenada por ancla ascendente. Para cada una se incorporan
@@ -610,17 +608,7 @@ def _procesar(
                 baja=target,
             )
         )
-
-    # Los eventos que quedan (posteriores al ancla de la última fila) se
-    # incorporan para que los acumuladores devueltos tengan todo el histórico:
-    # el camino de scoring los reutiliza.
-    while i_ev < len(eventos):
-        acum.incorporar(eventos[i_ev])
-        i_ev += 1
-    while i_cu < len(cuotas):
-        acum.incorporar_cuota(cuotas[i_cu])
-        i_cu += 1
-    return out, acum
+    return out
 
 
 def _como_lote(row: dict[str, Any]) -> dict[str, Any]:
@@ -646,7 +634,7 @@ def _orden(t: tuple[dict[str, Any], datetime, float | None]) -> tuple[datetime, 
 
 def construir_dataset_baja(
     hasta: str | None = None, *, por_lote: bool = False
-) -> tuple[list[FilaDataset], _Acumuladores]:
+) -> list[FilaDataset]:
     """Dataset de entrenamiento del modelo de baja, en orden de fecha ancla.
 
     Por defecto una fila por expediente adjudicado: es la granularidad que se
@@ -657,8 +645,6 @@ def construir_dataset_baja(
     (``MlDatasetRepository.pares_baja_por_lote``). Los acumuladores históricos
     se alimentan entonces de bajas **por lote**, porque las medias por
     segmento tienen que describir la misma magnitud que el target.
-
-    Devuelve también los acumuladores con todo el histórico procesado.
     """
     repo = MlDatasetRepository()
     pares = (
@@ -667,7 +653,7 @@ def construir_dataset_baja(
         else repo.pares_baja_agregada(hasta)
     )
     if not pares:
-        return [], _Acumuladores()
+        return []
     cuotas = _cuotas_de_rows(repo.adjudicaciones_por_empresa(hasta))
     eventos = _eventos_de_pares(pares)
     defecto = _fecha_opt(hasta) or datetime.now()
@@ -722,5 +708,4 @@ def features_licitaciones_abiertas(
     defecto = _fecha_opt(ahora) or datetime.now()
     filas = [(row, _ancla(row, defecto), None) for row in abiertas]
     filas.sort(key=_orden)
-    scoreadas, _ = _procesar(filas=filas, eventos=eventos, cuotas=cuotas)
-    return scoreadas
+    return _procesar(filas=filas, eventos=eventos, cuotas=cuotas)

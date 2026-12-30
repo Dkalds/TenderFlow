@@ -1,18 +1,10 @@
 /**
- * La ficha de una cuenta (`/cuentas/[id]`): la mitad de F1.5 que faltaba.
- *
- * Lo que se fija:
- *
- * 1. Cada bloque dice su universo y su ventana (ADR-014), y lo que no es un dato
- *    firme se rotula: una fecha de fin estimada dice «(estimado)».
- * 2. Enlaza a donde vive cada cosa: el expediente a Detalle, el adjudicatario a
- *    su dossier, la oportunidad a su ficha.
- * 3. Los órganos se pueden quitar mientras quede más de uno; el último no, que
- *    una cuenta sin órganos no avisaría de nada.
- * 4. Un `viewer` la lee entera pero no ve ninguna acción de escritura.
+ * La ficha de una cuenta (`/cuentas/[id]`): cada bloque dice su universo y su
+ * ventana (ADR-014), lo que no es un dato firme se rotula, el último órgano no
+ * se puede quitar y un `viewer` la lee sin acciones de escritura.
  */
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 const estado = vi.hoisted(() => ({
@@ -39,42 +31,34 @@ vi.mock("@/app/(dashboard)/cuentas/[id]/_components/analisis-organo", () => ({
     <section aria-label="Análisis por órgano">{children}</section>
   ),
 }));
-vi.mock("@/hooks/use-cuentas", () => ({
-  useFichaCuenta: () => ({
-    data: estado.ficha,
-    isPending: false,
-    error: estado.error,
-    refetch: vi.fn(),
-  }),
-  useDejarDeSeguirCuenta: () => ({ mutate: vi.fn(), isPending: false }),
-  useRecuperarCuenta: () => ({ mutate: vi.fn() }),
-  useEditarCuenta: () => ({ mutate: vi.fn(), isPending: false }),
-  useAnadirOrganos: () => ({ mutate: vi.fn(), isPending: false }),
-  useQuitarOrgano: () => ({ mutate: vi.fn(), isPending: false }),
-  useBuscarOrganos: () => ({
-    q: "",
-    activa: false,
-    pendiente: false,
-    candidatos: [],
-    isFetching: false,
-    isError: false,
-  }),
-}));
+vi.mock("@/hooks/use-cuentas", () => {
+  const mutacion = () => ({ mutate: vi.fn(), isPending: false });
+  return {
+    useFichaCuenta: () => ({ data: estado.ficha, isPending: false, error: estado.error, refetch: vi.fn() }),
+    useDejarDeSeguirCuenta: mutacion,
+    useRecuperarCuenta: mutacion,
+    useEditarCuenta: mutacion,
+    useAnadirOrganos: mutacion,
+    useQuitarOrgano: mutacion,
+    useBuscarOrganos: () => ({ q: "", candidatos: [] }),
+  };
+});
 
 import FichaCuentaPage from "@/app/(dashboard)/cuentas/[id]/page";
 
-const AMBITO_PUBLICACIONES = {
-  universo: "Licitaciones tecnológicas de los órganos de la cuenta.",
-  ventana: "Vistas por primera vez en los últimos 90 días.",
+const AMBITOS = {
+  publicaciones: {
+    universo: "Licitaciones tecnológicas de los órganos de la cuenta.",
+    ventana: "Vistas por primera vez en los últimos 90 días.",
+  },
+  vencimientos: {
+    universo: "Contratos adjudicados de los órganos de la cuenta.",
+    ventana: "Fecha de fin entre hoy y dentro de 12 meses.",
+  },
+  oportunidades: { universo: "Oportunidades de tu organización.", ventana: "Todas: primero las activas." },
 };
-const AMBITO_VENCEN = {
-  universo: "Contratos adjudicados de los órganos de la cuenta.",
-  ventana: "Fecha de fin entre hoy y dentro de 12 meses.",
-};
-const AMBITO_OPORTUNIDADES = {
-  universo: "Oportunidades de tu organización.",
-  ventana: "Todas: primero las activas.",
-};
+
+const ECONOMIA = "Área de Gobierno de Economía del Ayuntamiento de Madrid";
 
 function ficha(organos = 2) {
   return {
@@ -82,23 +66,23 @@ function ficha(organos = 2) {
       id: 1,
       organization_id: 21,
       nombre: "Ayuntamiento de Madrid",
-      organo_nombre: "Área de Gobierno de Economía del Ayuntamiento de Madrid",
+      organo_nombre: ECONOMIA,
       organo_norm: "a",
       organos: [
-        { id: 10, organo_nombre: "Área de Gobierno de Economía del Ayuntamiento de Madrid", organo_norm: "a" },
+        { id: 10, organo_nombre: ECONOMIA, organo_norm: "a" },
         { id: 11, organo_nombre: "Organismo Autónomo Informática del Ayuntamiento de Madrid", organo_norm: "b" },
       ].slice(0, organos),
       nota: "Renueva en marzo",
       created_at: "2026-09-20T00:00:00Z",
     },
     publicaciones: {
-      ambito: AMBITO_PUBLICACIONES,
+      ambito: AMBITOS.publicaciones,
       total: 25,
       items: [
         {
           id_externo: "MAD-1",
           titulo: "Soporte SAP",
-          organo: "Área de Gobierno de Economía del Ayuntamiento de Madrid",
+          organo: ECONOMIA,
           importe: 120000,
           importe_tipo: "sin_iva",
           fecha_publicacion: "2026-09-20",
@@ -108,7 +92,7 @@ function ficha(organos = 2) {
       ],
     },
     vencimientos: {
-      ambito: AMBITO_VENCEN,
+      ambito: AMBITOS.vencimientos,
       total: 1,
       items: [
         {
@@ -123,7 +107,7 @@ function ficha(organos = 2) {
       ],
     },
     oportunidades: {
-      ambito: AMBITO_OPORTUNIDADES,
+      ambito: AMBITOS.oportunidades,
       activas: 1,
       items: [
         {
@@ -136,14 +120,7 @@ function ficha(organos = 2) {
           next_action_due: "2026-09-27",
           responsable: "Ana",
         },
-        {
-          id: 8,
-          licitacion_id: "MAD-0",
-          titulo: "Licencias",
-          status: "lost",
-          activa: false,
-          responsable: null,
-        },
+        { id: 8, licitacion_id: "MAD-0", titulo: "Licencias", status: "lost", activa: false, responsable: null },
       ],
     },
   };
@@ -156,22 +133,20 @@ beforeEach(() => {
   estado.puedeEscribir = true;
 });
 
-afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
-});
-
 describe("FichaCuentaPage", () => {
-  it("cada bloque dice su universo y su ventana, y cuántas filas se ven", () => {
+  it("cada bloque dice su universo y su ventana, cuántas filas se ven y qué no es firme", () => {
     render(<FichaCuentaPage />);
 
     expect(screen.getByRole("heading", { name: "Ayuntamiento de Madrid" })).toBeInTheDocument();
     expect(screen.getByText("Renueva en marzo")).toBeInTheDocument();
-    for (const ambito of [AMBITO_PUBLICACIONES, AMBITO_VENCEN, AMBITO_OPORTUNIDADES]) {
-      expect(screen.getByText(`${ambito.ventana} ${ambito.universo}`)).toBeInTheDocument();
+    for (const { ventana, universo } of Object.values(AMBITOS)) {
+      expect(screen.getByText(`${ventana} ${universo}`)).toBeInTheDocument();
     }
     // 25 en la ventana, una en pantalla: se dice, no se deja creer que son todas.
     expect(screen.getByText("Se muestran 1 de 25 publicaciones.")).toBeInTheDocument();
+    expect(screen.getByText("Abierta")).toBeInTheDocument();
+    expect(screen.getByText(/sin IVA/)).toBeInTheDocument();
+    expect(screen.getByText(/\(estimado\)/)).toBeInTheDocument();
   });
 
   it("recortadas a seis, las abiertas van delante y el resto está a un clic", () => {
@@ -205,22 +180,12 @@ describe("FichaCuentaPage", () => {
     expect(screen.getByText("Se muestran 8 de 25 publicaciones.")).toBeInTheDocument();
   });
 
-  it("rotula lo abierto, la base del importe y la fecha estimada", () => {
-    render(<FichaCuentaPage />);
-
-    expect(screen.getByText("Abierta")).toBeInTheDocument();
-    expect(screen.getByText(/sin IVA/)).toBeInTheDocument();
-    expect(screen.getByText(/\(estimado\)/)).toBeInTheDocument();
-  });
-
   it("enlaza el expediente, el adjudicatario y la oportunidad a sus fichas", () => {
     render(<FichaCuentaPage />);
 
-    expect(screen.getByRole("link", { name: "Mantenimiento ERP" })).toHaveAttribute("href", "/detalle?lic=MAD-VENCE");
-    expect(screen.getByRole("link", { name: "Lo tiene Incumbente SA" })).toHaveAttribute(
-      "href",
-      "/competencia/empresa/44",
-    );
+    const destino = (name: string) => screen.getByRole("link", { name }).getAttribute("href");
+    expect(destino("Mantenimiento ERP")).toBe("/detalle?lic=MAD-VENCE");
+    expect(destino("Lo tiene Incumbente SA")).toBe("/competencia/empresa/44");
     const oportunidades = screen.getAllByRole("link", { name: /Soporte SAP|Licencias/ });
     expect(oportunidades.map((enlace) => enlace.getAttribute("href"))).toEqual(
       expect.arrayContaining(["/oportunidades/7", "/oportunidades/8"]),
@@ -229,9 +194,9 @@ describe("FichaCuentaPage", () => {
   });
 
   it("los órganos se pueden quitar mientras quede más de uno", () => {
-    const { unmount } = render(<FichaCuentaPage />);
+    render(<FichaCuentaPage />);
     expect(screen.getAllByRole("button", { name: /Quitar .* de la cuenta/ })).toHaveLength(2);
-    unmount();
+    cleanup();
 
     estado.ficha = ficha(1);
     render(<FichaCuentaPage />);
@@ -245,11 +210,8 @@ describe("FichaCuentaPage", () => {
     render(<FichaCuentaPage />);
 
     const cabecera = within(screen.getByRole("banner"));
-    expect(cabecera.queryByRole("button", { name: /Editar/ })).toBeNull();
-    expect(cabecera.queryByRole("button", { name: /Dejar de seguir/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Añadir/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Quitar/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Etiquetas" })).toBeNull();
+    expect(cabecera.queryByRole("button", { name: /Editar|Dejar de seguir/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Añadir|Quitar|^Etiquetas$/ })).toBeNull();
     expect(screen.getByText("Mantenimiento ERP")).toBeInTheDocument();
   });
 

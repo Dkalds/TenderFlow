@@ -1,19 +1,16 @@
 """SQL de la limpieza del ruido de float4 en ``licitaciones_history`` (Postgres).
 
-``db.historial_ruido.candidatos_ruido_importe`` lee el importe de antes del
-snapshot de la fila y el de después del snapshot siguiente o de la fila actual;
-``borrar_ruido_importe`` borra las filas y sus eventos de importe. La decisión
-de qué es ruido se prueba sin BD en ``tests/test_unit_ruido_importe.py``.
+Qué es ruido se decide y se prueba sin BD en ``tests/test_unit_ruido_importe.py``.
 """
 
 from __future__ import annotations
 
 import json
-from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import pytest
+
+from db.historial_ruido import borrar_ruido_importe, candidatos_ruido_importe
 
 _A = "ted:ruido-a"
 _B = "ted:ruido-b"
@@ -30,8 +27,7 @@ def _snapshot(id_externo: str, importe: float | None, descripcion: str = "d") ->
             "organo_contratacion": "o",
             "importe": importe,
             "estado": "PUB",
-        },
-        ensure_ascii=False,
+        }
     )
 
 
@@ -55,6 +51,7 @@ def _evento(c: Any, history_id: int, id_externo: str, tipo: str, campo: str) -> 
 
 
 def _sembrar(c: Any) -> dict[str, int]:
+    """Tres licitaciones y su historial; devuelve los ``licitaciones_history.id``."""
     # Importe actual tal como lo dejó v156: el float4 convertido a double.
     for id_externo, importe in ((_A, 12345.669921875), (_B, 200.0), (_C, 50.0)):
         c.execute(
@@ -77,45 +74,32 @@ def _sembrar(c: Any) -> dict[str, int]:
     return ids
 
 
-def test_integration_candidatos_leen_antes_y_despues(tmp_db: tuple[ModuleType, Path]) -> None:
-    from db.database import connect
-    from db.historial_ruido import candidatos_ruido_importe
+@pytest.fixture()
+def ids(db: Any) -> dict[str, int]:
+    with db.connect() as c:
+        return _sembrar(c)
 
-    with connect() as c:
-        ids = _sembrar(c)
 
-    filas = {f["history_id"]: f for f in candidatos_ruido_importe(0, 100)}
+def _columna(db: Any, sql: str) -> list[int]:
+    with db.connect_read() as c:
+        return sorted(r[0] for r in c.execute(sql).fetchall())
+
+
+def test_integration_candidatos_leen_antes_y_despues(ids: dict[str, int]) -> None:
+    filas = {f["history_id"]: (f["antes"], f["despues"]) for f in candidatos_ruido_importe(0, 100)}
 
     assert sorted(filas) == sorted([ids["a1"], ids["a3"], ids["b1"], ids["c1"]])
     # Después de a1 es el snapshot de a2 (no el texto de su descripción).
-    assert (filas[ids["a1"]]["antes"], filas[ids["a1"]]["despues"]) == (12345.67, 12345.67)
+    assert filas[ids["a1"]] == (12345.67, 12345.67)
     # La última fila toma el importe actual.
-    assert filas[ids["a3"]]["despues"] == 12345.669921875
-    assert (filas[ids["b1"]]["antes"], filas[ids["b1"]]["despues"]) == (100.0, 200.0)
-    assert filas[ids["c1"]]["antes"] is None
+    assert filas[ids["a3"]][1] == 12345.669921875
+    assert filas[ids["b1"]] == (100.0, 200.0)
+    assert filas[ids["c1"]][0] is None
+    # Pagina por id.
+    assert [f["history_id"] for f in candidatos_ruido_importe(ids["a1"], 1)] == [ids["a3"]]
 
 
-def test_integration_candidatos_paginan_por_id(tmp_db: tuple[ModuleType, Path]) -> None:
-    from db.database import connect
-    from db.historial_ruido import candidatos_ruido_importe
-
-    with connect() as c:
-        ids = _sembrar(c)
-
-    lote = candidatos_ruido_importe(ids["a1"], 1)
-
-    assert [f["history_id"] for f in lote] == [ids["a3"]]
-
-
-def test_integration_borrar_quita_filas_y_eventos_de_importe(
-    tmp_db: tuple[ModuleType, Path],
-) -> None:
-    from db.database import connect, connect_read
-    from db.historial_ruido import borrar_ruido_importe
-
-    with connect() as c:
-        ids = _sembrar(c)
-
+def test_integration_borrar_quita_filas_y_eventos_de_importe(db: Any, ids: dict[str, int]) -> None:
     respaldos: list[dict[str, list[dict[str, Any]]]] = []
     # a2 tiene otro cambio: el DELETE no la toca aunque venga en la lista.
     assert borrar_ruido_importe([ids["a1"], ids["a3"], ids["a2"]], respaldos.append) == (1, 2)
@@ -126,28 +110,17 @@ def test_integration_borrar_quita_filas_y_eventos_de_importe(
     assert {"snapshot_json", "changed_fields"} <= set(respaldo["licitaciones_history"][0])
     assert [f["campo"] for f in respaldo["contrato_eventos"]] == ["importe"]
 
-    with connect_read() as c:
-        quedan = sorted(r[0] for r in c.execute("SELECT id FROM licitaciones_history").fetchall())
-        eventos = sorted(
-            r[0] for r in c.execute("SELECT history_id FROM contrato_eventos").fetchall()
-        )
+    quedan = _columna(db, "SELECT id FROM licitaciones_history")
     assert quedan == sorted([ids["a2"], ids["b1"], ids["c1"]])
+    eventos = _columna(db, "SELECT history_id FROM contrato_eventos")
     assert eventos == sorted([ids["a2"], ids["b1"]])
 
 
-def test_integration_si_el_respaldo_falla_no_se_borra_nada(tmp_db: tuple[ModuleType, Path]) -> None:
-    from db.database import connect, connect_read
-    from db.historial_ruido import borrar_ruido_importe
-
-    with connect() as c:
-        ids = _sembrar(c)
-
+def test_integration_si_el_respaldo_falla_no_se_borra_nada(db: Any, ids: dict[str, int]) -> None:
     def _falla(_: object) -> None:
         raise OSError("disco lleno")
 
     with pytest.raises(OSError):
         borrar_ruido_importe([ids["a1"], ids["a3"]], _falla)
 
-    with connect_read() as c:
-        quedan = {r[0] for r in c.execute("SELECT id FROM licitaciones_history").fetchall()}
-    assert {ids["a1"], ids["a3"]} <= quedan
+    assert _columna(db, "SELECT id FROM licitaciones_history") == sorted(ids.values())

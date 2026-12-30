@@ -1,82 +1,22 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
-/**
- * `CONTACT_EMAIL` se resuelve **en el import** (igual que `SITE_URL`), así que
- * cada caso necesita su propio módulo recién evaluado: no basta con cambiar
- * `process.env` y volver a leer la constante.
- *
- * Lo que se fija aquí es el contrato del embudo de acceso: el CTA va siempre
- * al formulario de la portada, haya o no buzón en el entorno, y
- * `CONTACT_EMAIL` solo es la dirección que enseñan el pie y el aviso legal.
- * Una regresión silenciosa deja el CTA principal roto o sin medir.
- */
-
-const ENTORNO_ORIGINAL = { ...process.env };
-
-async function importarContacto(env: Partial<Record<string, string>>) {
+/** `CONTACT_EMAIL` se resuelve en el import: cada caso necesita su módulo recién evaluado. */
+function importarContacto(email?: string) {
   vi.resetModules();
-  delete process.env.NEXT_PUBLIC_CONTACT_EMAIL;
-  Object.assign(process.env, env);
+  vi.stubEnv("NEXT_PUBLIC_CONTACT_EMAIL", email);
   return import("../contacto");
 }
 
-afterEach(() => {
-  process.env = { ...ENTORNO_ORIGINAL };
-  vi.resetModules();
-});
+it.each([
+  ["sin definir", undefined, null],
+  ["en blanco", "   ", null],
+  ["con espacios de más", "  acceso@tenderflow.example  ", "acceso@tenderflow.example"],
+])("con la variable %s, CONTACT_EMAIL es %s, y el CTA va siempre al formulario de la portada", async (...caso) => {
+  const [, valor, email] = caso;
+  const { CONTACT_EMAIL, ANCLA_SOLICITUD, solicitarAccesoHref } = await importarContacto(valor);
 
-describe("CONTACT_EMAIL", () => {
-  it("es null cuando el entorno no define la variable", async () => {
-    const { CONTACT_EMAIL } = await importarContacto({});
-    expect(CONTACT_EMAIL).toBeNull();
-  });
-
-  it("es null cuando la variable existe pero está en blanco", async () => {
-    const { CONTACT_EMAIL } = await importarContacto({ NEXT_PUBLIC_CONTACT_EMAIL: "   " });
-    expect(CONTACT_EMAIL).toBeNull();
-  });
-
-  it("recorta los espacios accidentales del valor", async () => {
-    const { CONTACT_EMAIL } = await importarContacto({
-      NEXT_PUBLIC_CONTACT_EMAIL: "  acceso@tenderflow.example  ",
-    });
-    expect(CONTACT_EMAIL).toBe("acceso@tenderflow.example");
-  });
-});
-
-describe("solicitarAccesoHref", () => {
-  /**
-   * El CTA apuntaba a un `mailto:` cuando el entorno definía el buzón y a
-   * /login cuando no. Las dos ramas eran fondos de saco por motivos distintos:
-   * el `mailto:` no hace nada en un escritorio con webmail y no deja rastro
-   * medible, y /login responde 403 al alta. Ahora el destino es siempre el
-   * formulario de la landing, que persiste la petición en la API.
-   */
-  it("apunta al formulario de la landing, haya o no email configurado", async () => {
-    const sinEmail = await importarContacto({});
-    const conEmail = await importarContacto({
-      NEXT_PUBLIC_CONTACT_EMAIL: "acceso@tenderflow.example",
-    });
-
-    expect(sinEmail.solicitarAccesoHref()).toBe("/#solicitar-acceso");
-    expect(conEmail.solicitarAccesoHref()).toBe("/#solicitar-acceso");
-  });
-
-  it("no depende del entorno para tener destino", async () => {
-    // El fallo que motivó este módulo era exactamente ese: una variable sin
-    // documentar decidía si el CTA principal llevaba a alguna parte.
-    const { solicitarAccesoHref } = await importarContacto({});
-
-    expect(solicitarAccesoHref()).not.toContain("login");
-    expect(solicitarAccesoHref()).not.toContain("mailto");
-  });
-
-  it("sirve igual desde otra ruta que desde la portada", async () => {
-    // Desde /login tiene que navegar a la landing y saltar al ancla; desde la
-    // propia landing el navegador lo trata como salto de fragmento.
-    const { solicitarAccesoHref, ANCLA_SOLICITUD } = await importarContacto({});
-
-    expect(solicitarAccesoHref().startsWith("/#")).toBe(true);
-    expect(solicitarAccesoHref()).toBe(`/#${ANCLA_SOLICITUD}`);
-  });
+  expect(CONTACT_EMAIL).toBe(email);
+  // Con `/#` sirve también desde otra ruta, como /login.
+  expect(solicitarAccesoHref()).toBe("/#solicitar-acceso");
+  expect(ANCLA_SOLICITUD).toBe("solicitar-acceso");
 });

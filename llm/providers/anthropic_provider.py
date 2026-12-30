@@ -27,20 +27,12 @@ import threading
 from collections.abc import Iterator, MutableMapping
 
 from llm.prompts import ChatMessage
-from llm.providers import (
-    AUTH_HTTP_CODES,
-    MODEL_UNAVAILABLE_HTTP_CODES,
-    LLMAuthError,
-    LLMModelUnavailableError,
-    backoff_wait,
-    stop_requested,
-)
+from llm.providers import backoff_wait, raise_if_permanent, stop_requested
 from observability.logging import get_logger
 
 log = get_logger(__name__)
 
 _MAX_TOKENS = 1024
-_TEMPERATURE = 0.2
 _REQUEST_TIMEOUT = 30.0
 
 # El 408 lo reintentaba el SDK antes de `max_retries=0`; ver `openai_provider`.
@@ -169,17 +161,7 @@ def stream(
             # re-lanzamos para que el consumidor perciba el corte del stream.
             if yielded:
                 raise
-            status_code = getattr(exc, "status_code", None)
-            if status_code in AUTH_HTTP_CODES:
-                # Ver `LLMAuthError`: reintentar no arregla una key rechazada, y
-                # devolver vacío escondería la causa.
-                log.error("llm_anthropic.auth_rejected", model=model, status_code=status_code)
-                raise LLMAuthError(model=model, status_code=int(status_code)) from exc
-            if status_code in MODEL_UNAVAILABLE_HTTP_CODES:
-                # Ver `LLMModelUnavailableError`: un id de modelo que la API ya
-                # no conoce falla igual en cada intento.
-                log.error("llm_anthropic.model_unavailable", model=model, status_code=status_code)
-                raise LLMModelUnavailableError(model=model, status_code=int(status_code)) from exc
+            raise_if_permanent(exc, model=model, provider="anthropic")
             if attempt < max_attempts and _is_retryable(exc):
                 wait = 2 ** (attempt - 1)
                 log.warning(

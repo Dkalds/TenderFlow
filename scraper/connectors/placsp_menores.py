@@ -90,9 +90,8 @@ Uso::
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from config import settings
 from observability import get_logger
 from scraper.connectors.base import ParsedTender, RawNotice
 from scraper.connectors.sindicacion_placsp import (
@@ -128,24 +127,6 @@ _CPVS_XPATH = (
 )
 
 
-def identificador_organo(entry: Any) -> str | None:  # Any: elemento lxml, sin stubs
-    """Identificador del órgano que acota el expediente, o ``None``.
-
-    La extracción vive en ``scraper.codice_parser.identificador_organo`` desde
-    la fase A del RFC de identidad PLACSP: el feed principal y el bulk leen el
-    mismo nodo y guardan el mismo valor en ``licitaciones.organo_ref_fuente``.
-    Aquí queda el nombre que usan este conector y sus tests.
-    """
-    from scraper.codice_parser import identificador_organo as _identificador_codice
-
-    return _identificador_codice(entry)
-
-
-def id_externo_menor(organo: str, expediente: str) -> str:
-    """``placsp_menores:<órgano>:<expediente>``: el expediente solo es único por órgano."""
-    return f"{SOURCE_ID}:{organo}:{expediente}"
-
-
 def _nif_enmascarado(nif: str | None) -> bool:
     return bool(nif) and "*" in str(nif)
 
@@ -154,6 +135,8 @@ class PlacspContratosMenoresConnector(FeedSindicacionPlacsp):
     """Contratos menores TI de la sindicación 1143, como adjudicaciones cerradas."""
 
     source_id = SOURCE_ID
+    variable = VARIABLE
+    url_documentada = URL_SINDICACION_1143
 
     def __init__(self, url: str) -> None:
         super().__init__(url)
@@ -164,7 +147,12 @@ class PlacspContratosMenoresConnector(FeedSindicacionPlacsp):
         self._adjudicaciones_enmascaradas = 0
 
     def parse(self, raw: RawNotice) -> ParsedTender | None:
-        from scraper.codice_parser import NS, parse_adjudicaciones, parse_entry_unfiltered
+        from scraper.codice_parser import (
+            NS,
+            identificador_organo,
+            parse_adjudicaciones,
+            parse_entry_unfiltered,
+        )
         from scraper.lineage import current_filter_version
         from scraper.puerta_tecnologica import (
             MOTIVO_AMBIGUA_SIN_CPV_TI,
@@ -190,7 +178,8 @@ class PlacspContratosMenoresConnector(FeedSindicacionPlacsp):
             # Sin órgano no hay clave que no pueda pisar a otro expediente.
             self._sin_organo += 1
             return None
-        id_externo = id_externo_menor(organo, lic.id_externo)
+        # El expediente solo es único por órgano.
+        id_externo = f"{SOURCE_ID}:{organo}:{lic.id_externo}"
         lic.id_externo = id_externo
         lic.fuente = SOURCE_ID
         lic.analysis_universe = ANALYSIS_UNIVERSE
@@ -223,29 +212,13 @@ class PlacspContratosMenoresConnector(FeedSindicacionPlacsp):
         }
 
 
-def ejecutar(*, url: str | None = None) -> ConnectorRunResult | None:
-    """Una pasada incremental; ``None`` si la fuente está apagada (sin URL).
-
-    La usan ``main`` y el carril diario del worker
-    (``scheduler/jobs/daily_atom.py``). No abre ni cierra la BD.
-    """
-    return ejecutar_sindicacion(
-        source_id=SOURCE_ID,
-        url=url if url is not None else settings.PLACSP_MENORES_ATOM_URL,
-        variable=VARIABLE,
-        crear=PlacspContratosMenoresConnector,
-    )
+def ejecutar() -> ConnectorRunResult | None:
+    """La pasada del carril diario del worker (``scheduler/jobs/daily_atom.py``)."""
+    return ejecutar_sindicacion(PlacspContratosMenoresConnector)
 
 
 def main(argv: list[str] | None = None) -> int:
-    return main_sindicacion(
-        argv,
-        descripcion="Ingesta de contratos menores de PLACSP (sindicación 1143)",
-        source_id=SOURCE_ID,
-        variable=VARIABLE,
-        url_documentada=URL_SINDICACION_1143,
-        crear=PlacspContratosMenoresConnector,
-    )
+    return main_sindicacion(PlacspContratosMenoresConnector, argv)
 
 
 if __name__ == "__main__":

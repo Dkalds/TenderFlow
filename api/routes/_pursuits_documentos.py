@@ -5,15 +5,13 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, Query, Response
 
 from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth
 from services.documentos_kit import DocumentoKit, documento_docx, documento_kit
 from services.docx_minimo import CONTENT_TYPE_DOCX
 from services.kit_presentacion import TipoPlantilla
-from services.organizations import OrganizationAccessError
-from services.pursuits import PursuitNotFoundError
 from shared.identity import Principal
 
 router = APIRouter()
@@ -43,19 +41,14 @@ async def get_pursuit_documento_docx(
     ctx: Principal = Depends(require_any_auth),
 ) -> Response:
     """Texto fijo más los datos guardados; lo que falta va marcado «[Completar: …]»."""
-    try:
-        docx = await run_db(
-            documento_docx,
-            int(ctx["user_id"]),
-            pursuit_id,
-            plantilla,
-            iva_pct=iva_pct,
-            organization_id=organization_id,
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except PursuitNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    docx = await run_db(
+        documento_docx,
+        int(ctx["user_id"]),
+        pursuit_id,
+        plantilla,
+        iva_pct=iva_pct,
+        organization_id=organization_id,
+    )
     nombre = f"{plantilla.replace('_', '-')}-oportunidad-{pursuit_id}.docx"
     return Response(
         content=docx,
@@ -80,16 +73,11 @@ async def get_pursuit_documento(
     ctx: Principal = Depends(require_any_auth),
 ) -> DocumentoKit:
     """Los mismos huecos que saldrán marcados en el ``.docx`` con ese ``iva_pct``."""
-    try:
-        return await run_db(
-            documento_kit,
-            int(ctx["user_id"]),
-            pursuit_id,
-            plantilla,
-            iva_pct=iva_pct,
-            organization_id=organization_id,
-        )
-    except OrganizationAccessError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except PursuitNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return await run_db(
+        documento_kit,
+        int(ctx["user_id"]),
+        pursuit_id,
+        plantilla,
+        iva_pct=iva_pct,
+        organization_id=organization_id,
+    )

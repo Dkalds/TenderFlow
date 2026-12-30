@@ -1,6 +1,6 @@
 import type { PursuitMetrics } from "@/hooks/use-pursuits";
-import { CABECERA_COLUMNA } from "@/components/ui/table";
-import { cn, formatDate } from "@/lib/utils";
+import { Th } from "@/components/ui/table";
+import { formatDate } from "@/lib/utils";
 
 /**
  * Calidad del Radar: ¿lo que puso arriba es lo que el equipo ganó?
@@ -143,41 +143,25 @@ export function RadarQualityResumen({
  * las resueltas que hay sobre las que hacen falta— en vez de un número: un
  * 100 % sobre dos cierres no mide el Radar.
  */
-export function RadarQualityTabla({
-  calidad,
-  className,
-}: {
-  calidad: RadarQuality | null | undefined;
-  className?: string;
-}) {
+export function RadarQualityTabla({ calidad }: { calidad: RadarQuality | null | undefined }) {
   const bandas = calidad?.bandas ?? [];
   if (!calidad || bandas.length === 0) {
     return <SinBandaSellada />;
   }
 
   return (
-    <div className={className}>
+    <div>
       <table className="text-tf-meta w-full">
         <caption className="sr-only">
           Calidad del Radar por banda de entrada: oportunidades seguidas, cerradas, ganadas y acierto
         </caption>
         <thead>
           <tr className="text-left">
-            <th scope="col" className={cn(CABECERA_COLUMNA, "pb-1.5")}>
-              Banda
-            </th>
-            <th scope="col" className={cn(CABECERA_COLUMNA, "pb-1.5 text-right")}>
-              Seguidas
-            </th>
-            <th scope="col" className={cn(CABECERA_COLUMNA, "pb-1.5 text-right")}>
-              Cerradas
-            </th>
-            <th scope="col" className={cn(CABECERA_COLUMNA, "pb-1.5 text-right")}>
-              Ganadas
-            </th>
-            <th scope="col" className={cn(CABECERA_COLUMNA, "pb-1.5 text-right")}>
-              Acierto
-            </th>
+            <Th className="pb-1.5">Banda</Th>
+            <Th className="pb-1.5 text-right">Seguidas</Th>
+            <Th className="pb-1.5 text-right">Cerradas</Th>
+            <Th className="pb-1.5 text-right">Ganadas</Th>
+            <Th className="pb-1.5 text-right">Acierto</Th>
           </tr>
         </thead>
         <tbody>

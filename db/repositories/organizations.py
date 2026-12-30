@@ -23,6 +23,17 @@ _Conexion: TypeAlias = Connection[tuple[object, ...]]
 #: Roles que crean webhooks e invitaciones (:meth:`_retirar_huellas_de_gestor`).
 _GESTORES = frozenset({"owner", "admin"})
 
+#: Tablas con ``organization_id`` (v64) que nacieron con el scope ``user_key``.
+_TABLAS_ESCOPADAS = (
+    "watchlist_items",
+    "watchlist_rules",
+    "watchlist_empresas",
+    "watchlist_cpv",
+    "saved_filters",
+    "user_profiles",
+    "user_notifications",
+)
+
 #: Nombre con el que queda la organización personal de una cuenta anonimizada.
 NOMBRE_ORGANIZACION_ELIMINADA = "Cuenta eliminada"
 
@@ -410,16 +421,13 @@ class OrganizationRepository:
             rows = typed_rows(Invitacion, rows_to_dicts(cur))
         return rows[0]
 
-    def list_invitations(
-        self, organization_id: int, *, only_pending: bool = True
-    ) -> list[Invitacion]:
-        """Invitaciones de la organización, las vivas primero."""
+    def list_invitations(self, organization_id: int) -> list[Invitacion]:
+        """Invitaciones pendientes de la organización, la más reciente primero."""
         sql = (
-            f"SELECT {_INVITATION_COLUMNS} FROM organization_invitations WHERE organization_id = %s"
+            f"SELECT {_INVITATION_COLUMNS} FROM organization_invitations "
+            "WHERE organization_id = %s AND accepted_at IS NULL AND revoked_at IS NULL "
+            "ORDER BY created_at DESC, id DESC"
         )
-        if only_pending:
-            sql += " AND accepted_at IS NULL AND revoked_at IS NULL"
-        sql += " ORDER BY created_at DESC, id DESC"
         with connect_read() as conn:
             return typed_rows(Invitacion, rows_to_dicts(conn.execute(sql, (organization_id,))))
 
@@ -655,20 +663,11 @@ class OrganizationRepository:
         tiene trabajo pendiente (se dispara solo cuando un usuario pasa por
         una ruta org-aware, no en un backfill único).
         """
-        tables = (
-            "watchlist_items",
-            "watchlist_rules",
-            "watchlist_empresas",
-            "watchlist_cpv",
-            "saved_filters",
-            "user_profiles",
-            "user_notifications",
-        )
         # Un solo recorrido por tabla y un solo viaje: las dos cuentas salen del
         # mismo `COUNT` con `FILTER`, y las siete tablas van en un `UNION ALL`.
         consulta = " UNION ALL ".join(
             f"SELECT COUNT(*), COUNT(*) FILTER (WHERE organization_id IS NULL) FROM {table}"
-            for table in tables
+            for table in _TABLAS_ESCOPADAS
         )
         with connect_read() as conn:
             filas = conn.execute(consulta).fetchall()
@@ -688,18 +687,9 @@ class OrganizationRepository:
         """
         personal = self.ensure_personal_organization(user_id)
         organization_id = int(personal["id"])
-        tables = (
-            "watchlist_items",
-            "watchlist_rules",
-            "watchlist_empresas",
-            "watchlist_cpv",
-            "saved_filters",
-            "user_profiles",
-            "user_notifications",
-        )
         changed = 0
         with connect() as conn:
-            for table in tables:
+            for table in _TABLAS_ESCOPADAS:
                 cur = conn.execute(
                     f"UPDATE {table} SET organization_id = %s "
                     "WHERE organization_id IS NULL "

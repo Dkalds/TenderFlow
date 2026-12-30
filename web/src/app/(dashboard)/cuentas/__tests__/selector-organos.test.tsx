@@ -1,78 +1,46 @@
 /**
- * El buscador de órganos del alta: sólo se elige lo que existe.
- *
- * Sustituye al texto libre que guardaba «Ayuntamiento de Madrid» —un nombre que
- * ningún órgano tiene— y dejaba una cuenta que no avisaba de nada. Se fija que
- * se elige de la lista, con ratón y con teclado, y que un órgano de otra cuenta
- * no se puede elegir (el servidor lo rechazaría con 409).
+ * El buscador de órganos del alta: sólo se elige lo que existe, con ratón y con
+ * teclado, y un órgano de otra cuenta no se puede elegir (el servidor daría 409).
  */
 import * as React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 
-const busqueda = vi.hoisted(() => ({
-  valor: {
-    q: "",
-    activa: false,
-    pendiente: false,
-    candidatos: [] as unknown[],
-    isFetching: false,
-    isError: false,
-  },
-}));
-
-vi.mock("@/hooks/use-cuentas", () => ({ useBuscarOrganos: () => busqueda.valor }));
+const { useBuscarOrganos } = vi.hoisted(() => ({ useBuscarOrganos: vi.fn() }));
+vi.mock("@/hooks/use-cuentas", () => ({ useBuscarOrganos }));
 
 import { SelectorOrganos } from "@/app/(dashboard)/cuentas/_components/selector-organos";
 
 const ECONOMIA = {
   organo_nombre: "Área de Gobierno de Economía del Ayuntamiento de Madrid",
-  organo_norm: "area de gobierno de economia del ayuntamiento de madrid",
+  organo_norm: "a",
   expedientes: 11,
   cuenta_id: null,
   cuenta_nombre: null,
 };
 const INFORMATICA = {
+  ...ECONOMIA,
   organo_nombre: "Organismo Autónomo Informática del Ayuntamiento de Madrid",
-  organo_norm: "organismo autonomo informatica del ayuntamiento de madrid",
+  organo_norm: "b",
   expedientes: 73,
-  cuenta_id: null,
-  cuenta_nombre: null,
 };
 const DE_OTRA = {
+  ...ECONOMIA,
   organo_nombre: "Junta de Gobierno del Ayuntamiento de Madrid",
-  organo_norm: "junta de gobierno del ayuntamiento de madrid",
-  expedientes: 5,
+  organo_norm: "c",
   cuenta_id: 9,
   cuenta_nombre: "Madrid (antigua)",
 };
 
+/** El resultado de buscar «madrid». */
 function conCandidatos(...candidatos: unknown[]) {
-  busqueda.valor = {
-    q: "madrid",
-    activa: true,
-    pendiente: false,
-    candidatos,
-    isFetching: false,
-    isError: false,
-  };
+  const busqueda = { q: "madrid", activa: true, pendiente: false, candidatos, isFetching: false, isError: false };
+  useBuscarOrganos.mockReturnValue(busqueda);
 }
-
-beforeEach(() => {
-  busqueda.valor = {
-    q: "",
-    activa: false,
-    pendiente: false,
-    candidatos: [],
-    isFetching: false,
-    isError: false,
-  };
-});
-
-afterEach(() => cleanup());
 
 describe("SelectorOrganos", () => {
   it("con menos de tres letras pide más, y no enseña lista", () => {
+    useBuscarOrganos.mockReturnValue({ q: "", activa: false, candidatos: [] });
     render(<SelectorOrganos seleccionados={[]} onChange={vi.fn()} />);
 
     expect(screen.getByText(/Escribe al menos 3 letras/)).toBeInTheDocument();
@@ -84,15 +52,14 @@ describe("SelectorOrganos", () => {
     const onChange = vi.fn();
     const { rerender } = render(<SelectorOrganos seleccionados={[]} onChange={onChange} />);
 
-    const opcion = screen.getByRole("option", { name: /Organismo Autónomo Informática/ });
-    expect(opcion).toHaveTextContent("73 expedientes");
-    fireEvent.mouseDown(opcion);
+    const opcion = () => screen.getByRole("option", { name: /Organismo Autónomo Informática/ });
+    expect(opcion()).toHaveTextContent("73 expedientes");
+    fireEvent.mouseDown(opcion());
     expect(onChange).toHaveBeenLastCalledWith([INFORMATICA.organo_nombre]);
 
     rerender(<SelectorOrganos seleccionados={[INFORMATICA.organo_nombre]} onChange={onChange} />);
-    const elegida = screen.getByRole("option", { name: /Organismo Autónomo Informática/ });
-    expect(elegida).toHaveAttribute("aria-selected", "true");
-    fireEvent.mouseDown(elegida);
+    expect(opcion()).toHaveAttribute("aria-selected", "true");
+    fireEvent.mouseDown(opcion());
     expect(onChange).toHaveBeenLastCalledWith([]);
   });
 
@@ -108,35 +75,25 @@ describe("SelectorOrganos", () => {
 
     const campo = screen.getByRole("combobox");
     fireEvent.keyDown(campo, { key: "ArrowDown" });
-    const activa = campo.getAttribute("aria-activedescendant");
-    expect(activa).toBeTruthy();
-    expect(document.getElementById(activa ?? "")).toHaveTextContent(INFORMATICA.organo_nombre);
+    const activa = document.getElementById(campo.getAttribute("aria-activedescendant") ?? "");
+    expect(activa).toHaveTextContent(INFORMATICA.organo_nombre);
 
     fireEvent.keyDown(campo, { key: "Enter" });
     expect(onChange).toHaveBeenLastCalledWith([INFORMATICA.organo_nombre]);
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("un órgano de otra cuenta dice de cuál y no se puede elegir", () => {
+  it.each([
+    ["de otra cuenta dice de cuál", undefined, "aria-disabled", "ya está en la cuenta «Madrid (antigua)»"],
+    ["de la cuenta que se edita sale marcado", 9, "aria-selected", "ya está en esta cuenta"],
+  ])("un órgano %s, y no se puede elegir", (_, cuentaId, atributo, texto) => {
     conCandidatos(DE_OTRA);
     const onChange = vi.fn();
-    render(<SelectorOrganos seleccionados={[]} onChange={onChange} />);
+    render(<SelectorOrganos seleccionados={[]} onChange={onChange} cuentaId={cuentaId} />);
 
     const opcion = screen.getByRole("option", { name: /Junta de Gobierno/ });
-    expect(opcion).toHaveAttribute("aria-disabled", "true");
-    expect(opcion).toHaveTextContent("ya está en la cuenta «Madrid (antigua)»");
-    fireEvent.mouseDown(opcion);
-    expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it("al editar una cuenta, sus propios órganos salen marcados y bloqueados", () => {
-    conCandidatos({ ...DE_OTRA, cuenta_id: 9 });
-    const onChange = vi.fn();
-    render(<SelectorOrganos seleccionados={[]} onChange={onChange} cuentaId={9} />);
-
-    const opcion = screen.getByRole("option", { name: /Junta de Gobierno/ });
-    expect(opcion).toHaveAttribute("aria-selected", "true");
-    expect(opcion).toHaveTextContent("ya está en esta cuenta");
+    expect(opcion).toHaveAttribute(atributo, "true");
+    expect(opcion).toHaveTextContent(texto);
     fireEvent.mouseDown(opcion);
     expect(onChange).not.toHaveBeenCalled();
   });

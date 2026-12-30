@@ -2,10 +2,10 @@
 
 import { RefreshCw } from "lucide-react";
 import { Aviso, Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
+import { TablaDensa } from "@/components/console/tabla-densa";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CABECERA_COLUMNA } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useHidratado } from "@/hooks/use-hidratado";
 import { type SourceFreshness, useSourceFreshness } from "@/hooks/use-source-freshness";
@@ -23,22 +23,29 @@ function lagLabel(hours: number | null): string {
   return `${formatNumber(Math.round(hours * 10) / 10)} h`;
 }
 
-function sourceStatus(source: SourceFreshness) {
-  return source.is_degraded
-    ? { label: "Degradada", variant: "destructive" as const }
-    : { label: "Al día", variant: "success" as const };
-}
-
 const CELDA = "px-3 py-2.5";
 
+/** Las dos últimas celdas de toda fila: cuándo terminó bien y la observación. */
+function CeldasFinales({ source }: { source: SourceFreshness }) {
+  return (
+    <>
+      <td className={cn(CELDA, "tf-tnum text-tf-meta text-muted-foreground")}>
+        {formatDate(source.last_success_at ?? null)}
+      </td>
+      <td className={cn(CELDA, "text-tf-meta text-muted-foreground")}>
+        {source.warning ?? `${formatNumber(source.parsed)} procesadas · ${formatNumber(source.errors)} errores`}
+      </td>
+    </>
+  );
+}
+
 function SourceRow({ source }: { source: SourceFreshness }) {
-  const state = sourceStatus(source);
   return (
     <tr className={cn("border-divider border-b last:border-0", source.is_degraded && "bg-destructive/5")}>
       <td className={cn(CELDA, "font-medium")}>{source.source}</td>
       <td className={CELDA}>
-        <Badge size="sm" variant={state.variant}>
-          {state.label}
+        <Badge size="sm" variant={source.is_degraded ? "destructive" : "success"}>
+          {source.is_degraded ? "Degradada" : "Al día"}
         </Badge>
       </td>
       <td className={cn(CELDA, "tf-tnum font-semibold")}>{lagLabel(source.lag_hours ?? null)}</td>
@@ -46,12 +53,7 @@ function SourceRow({ source }: { source: SourceFreshness }) {
         {source.detected_within_24h_pct == null ? EMPTY : formatPercent(source.detected_within_24h_pct)}
         <span className="text-tf-meta text-muted-foreground ml-1">({source.sample_size})</span>
       </td>
-      <td className={cn(CELDA, "tf-tnum text-tf-meta text-muted-foreground")}>
-        {formatDate(source.last_success_at ?? null)}
-      </td>
-      <td className={cn(CELDA, "text-tf-meta text-muted-foreground")}>
-        {source.warning ?? `${formatNumber(source.parsed)} procesadas · ${formatNumber(source.errors)} errores`}
-      </td>
+      <CeldasFinales source={source} />
     </tr>
   );
 }
@@ -73,12 +75,7 @@ function LoteRow({ source }: { source: SourceFreshness }) {
           {state.label}
         </Badge>
       </td>
-      <td className={cn(CELDA, "tf-tnum text-tf-meta text-muted-foreground")}>
-        {formatDate(source.last_success_at ?? null)}
-      </td>
-      <td className={cn(CELDA, "text-tf-meta text-muted-foreground")}>
-        {source.warning ?? `${formatNumber(source.parsed)} procesadas · ${formatNumber(source.errors)} errores`}
-      </td>
+      <CeldasFinales source={source} />
     </tr>
   );
 }
@@ -157,38 +154,15 @@ export function SourceFreshnessPanel() {
             {data.healthy_sources} de {data.total_sources} fuentes al día · {formatPercent(data.healthy_sources_pct)}{" "}
             saludables.
           </Aviso>
-          <div className="overflow-x-auto">
-            <table className="text-tf-body w-full min-w-[760px] text-left">
-              <caption className="sr-only">Frescura, latencia y cobertura por fuente</caption>
-              <thead className="border-divider border-y">
-                <tr>
-                  <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                    Fuente
-                  </th>
-                  <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                    Estado
-                  </th>
-                  <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                    Latencia
-                  </th>
-                  <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                    &lt;24 h
-                  </th>
-                  <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                    Última ingesta
-                  </th>
-                  <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                    Observación
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {vivas.map((source) => (
-                  <SourceRow key={source.source} source={source} />
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <TablaDensa
+            rotulo="Frescura, latencia y cobertura por fuente"
+            columnas={["Fuente", "Estado", "Latencia", "<24 h", "Última ingesta", "Observación"]}
+            className="min-w-[760px]"
+          >
+            {vivas.map((source) => (
+              <SourceRow key={source.source} source={source} />
+            ))}
+          </TablaDensa>
         </>
       )}
       {!freshness.isLoading && !freshness.error && lotes.length > 0 && (
@@ -199,32 +173,15 @@ export function SourceFreshnessPanel() {
           <p className="text-tf-meta text-muted-foreground mt-0.5 mb-2">
             Lotes de un mes que se cargan una vez. No tienen frescura que vigilar y no cuentan arriba.
           </p>
-          <div className="overflow-x-auto">
-            <table className="text-tf-body w-full min-w-[560px] text-left">
-              <caption className="sr-only">Cargas históricas por mes</caption>
-              <thead className="border-divider border-y">
-                <tr>
-                  <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                    Lote
-                  </th>
-                  <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                    Estado
-                  </th>
-                  <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                    Terminó bien
-                  </th>
-                  <th scope="col" className={cn(CABECERA_COLUMNA, "px-3 py-2")}>
-                    Observación
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {lotes.map((source) => (
-                  <LoteRow key={source.source} source={source} />
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <TablaDensa
+            rotulo="Cargas históricas por mes"
+            columnas={["Lote", "Estado", "Terminó bien", "Observación"]}
+            className="min-w-[560px]"
+          >
+            {lotes.map((source) => (
+              <LoteRow key={source.source} source={source} />
+            ))}
+          </TablaDensa>
         </section>
       )}
     </Panel>

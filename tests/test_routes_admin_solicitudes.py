@@ -1,401 +1,243 @@
-"""Tests de ``/api/v1/admin/solicitudes-acceso`` — cola de solicitudes de acceso.
-
-Lo que importa fijar aquí es la guarda: la cola contiene datos de contacto de
-personas que han escrito desde una página pública, así que un usuario sin
-permisos de administración no puede ni listarla ni tocarla.
-"""
+"""``/admin/solicitudes-acceso`` sin BD: la cola guarda datos de contacto de terceros."""
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from collections.abc import Callable, Iterator
+from typing import Any
+from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi.testclient import TestClient
 
 from api.app import app
-from api.routes.dual_auth import require_any_auth
+from db.access_grants import normalize_grant
+from shared.concesiones_acceso import validar_concesion
+from tests.usuarios import autenticado_como, principal_de_sesion
 
 RUTA = "/api/v1/admin/solicitudes-acceso"
+_CONCEDER = {"estado": "atendida", "conceder": "email", "notificar": True}
+
+_SOLICITUD = {
+    "id": 7,
+    "email": "ana@empresa.example",
+    "empresa": "Empresa SL",
+    "mensaje": None,
+    "origen": "landing",
+    "estado": "pendiente",
+    "created_at": None,
+}
+_GRANT = {
+    "id": 11,
+    "kind": "email",
+    "value": "ana@empresa.example",
+    "active": True,
+    "granted_by": 1,
+    "created_at": "2026-09-01T00:00:00+00:00",
+    "updated_at": "2026-09-01T00:00:00+00:00",
+    "revoked_at": None,
+}
+
+_DOBLADAS = (
+    "listar_solicitudes",
+    "actualizar_estado",
+    "grant_access_request",
+    "list_access_grants",
+    "revoke_access",
+    "notificar_acceso_concedido",
+    "log_event",
+)
+
+
+@pytest.fixture(autouse=True)
+def rutas() -> Iterator[MagicMock]:
+    """Lo que la ruta lee y escribe, como hijos de un solo doble."""
+    dobles = MagicMock()
+    with patch.multiple(
+        "api.routes.admin_solicitudes", **{nombre: getattr(dobles, nombre) for nombre in _DOBLADAS}
+    ):
+        yield dobles
 
 
 @pytest.fixture()
-def client():
-    from fastapi.testclient import TestClient
-
-    return TestClient(app)
-
-
-def _admin():
-    return {"user_id": 1, "email": "admin@test.com", "is_admin": True, "auth_method": "session"}
+def client() -> Iterator[TestClient]:
+    with autenticado_como(principal_de_sesion(1, is_admin=True)):
+        yield TestClient(app)
 
 
-def _no_admin():
-    return {"user_id": 2, "email": "user@test.com", "is_admin": False, "auth_method": "session"}
+# ── Quién llega ─────────────────────────────────────────────────────────────
 
 
-def _fila(**extra):
-    base = {
-        "id": 7,
+@pytest.mark.parametrize("sesion", [None, principal_de_sesion(2)], ids=["anonimo", "no_admin"])
+@pytest.mark.parametrize(
+    ("metodo", "ruta", "cuerpo"),
+    [
+        ("GET", RUTA, None),
+        ("PATCH", f"{RUTA}/7", _CONCEDER),
+        ("GET", f"{RUTA}/grants", None),
+        ("DELETE", f"{RUTA}/grants/11", None),
+    ],
+)
+def test_solo_un_administrador_llega_a_la_cola_y_a_las_concesiones(
+    rutas, sesion, metodo, ruta, cuerpo
+):
+    cliente = TestClient(app)
+    if sesion is None:
+        resp = cliente.request(metodo, ruta, json=cuerpo)
+    else:
+        with autenticado_como(sesion):
+            resp = cliente.request(metodo, ruta, json=cuerpo)
+
+    assert resp.status_code == (401 if sesion is None else 403), resp.text
+    assert rutas.mock_calls == []
+
+
+# ── La cola ─────────────────────────────────────────────────────────────────
+
+
+def test_listar_devuelve_la_cola_y_pasa_los_filtros(client, rutas):
+    rutas.listar_solicitudes.return_value = [_SOLICITUD]
+
+    resp = client.get(RUTA, params={"estado": "pendiente", "limit": 5})
+
+    assert resp.status_code == 200
+    [fila] = resp.json()
+    assert fila["email"] == "ana@empresa.example"
+    assert fila["estado"] == "pendiente"
+    assert rutas.listar_solicitudes.call_args.kwargs == {"estado": "pendiente", "limit": 5}
+
+
+def test_un_estado_inventado_no_llega_a_la_consulta(client, rutas):
+    assert client.get(RUTA, params={"estado": "borrada"}).status_code == 422
+    assert client.patch(f"{RUTA}/7", json={"estado": "aprobada"}).status_code == 422
+    assert rutas.mock_calls == []
+
+
+@pytest.mark.parametrize("estado", ["atendida", "descartada"])
+def test_cambiar_el_estado_se_audita_con_el_id_del_admin(client, rutas, estado):
+    """``audit_log.user_id`` es la identidad del actor (ADR-030 §D): no puede ir NULL."""
+    resp = client.patch(f"{RUTA}/7", json={"estado": estado})
+
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "ok"
+    rutas.actualizar_estado.assert_called_once_with(7, estado)
+    rutas.log_event.assert_called_once_with(
+        event_type="solicitud_acceso.estado",
+        actor="1",
+        user_id=1,
+        resource="solicitud_acceso:7",
+        detail=estado,
+    )
+
+
+def test_una_solicitud_inexistente_da_404_y_no_se_audita(client, rutas):
+    rutas.actualizar_estado.return_value = False
+
+    assert client.patch(f"{RUTA}/999", json={"estado": "atendida"}).status_code == 404
+    rutas.log_event.assert_not_called()
+
+
+# ── Conceder desde la cola ──────────────────────────────────────────────────
+
+
+def test_conceder_pasa_el_actor_y_no_audita_por_su_cuenta(client, rutas):
+    """La auditoría va en la transacción de la concesión (ADR-039): la fija
+    ``tests/test_access_grants_integration.py``."""
+    rutas.grant_access_request.return_value = {
+        "grant": _GRANT,
         "email": "ana@empresa.example",
         "empresa": "Empresa SL",
-        "mensaje": None,
-        "origen": "landing",
-        "estado": "pendiente",
-        "created_at": None,
+        "previous_state": "pendiente",
     }
-    base.update(extra)
-    return base
+    rutas.notificar_acceso_concedido.return_value = True
+
+    resp = client.patch(f"{RUTA}/7", json=_CONCEDER)
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"status": "ok", "notificado": True, "grant_id": 11}
+    rutas.grant_access_request.assert_called_once_with(7, "email", granted_by=1)
+    rutas.log_event.assert_not_called()
 
 
-def _grant(**extra):
-    base = {
-        "id": 11,
-        "kind": "email",
-        "value": "ana@empresa.example",
-        "active": True,
-        "granted_by": 1,
-        "created_at": "2026-09-01T00:00:00+00:00",
-        "updated_at": "2026-09-01T00:00:00+00:00",
-        "revoked_at": None,
-    }
-    base.update(extra)
-    return base
+@pytest.mark.parametrize(
+    ("rechaza", "motivo"),
+    [
+        pytest.param(
+            lambda kind: validar_concesion(kind, "gmail.com"),
+            ("gmail.com", "email"),
+            id="correo_publico",
+        ),
+        pytest.param(
+            lambda kind: normalize_grant(kind, "localhost"), ("dominio",), id="sin_dominio"
+        ),
+    ],
+)
+def test_una_concesion_invalida_es_422_con_su_motivo_y_no_avisa(
+    client, rutas, rechaza: Callable[[str], Any], motivo: tuple[str, ...]
+):
+    """La regla de verdad, lanzada donde la lanza la BD: antes de escribir."""
+    rutas.grant_access_request.side_effect = lambda _id, kind, *, granted_by: rechaza(kind)
 
+    resp = client.patch(f"{RUTA}/7", json={**_CONCEDER, "conceder": "domain"})
 
-class TestListar:
-    def test_exige_admin(self, client):
-        app.dependency_overrides[require_any_auth] = _no_admin
-        try:
-            assert client.get(RUTA).status_code == 403
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_devuelve_la_cola(self, client):
-        app.dependency_overrides[require_any_auth] = _admin
-        try:
-            with patch("api.routes.admin_solicitudes.listar_solicitudes", return_value=[_fila()]):
-                resp = client.get(RUTA)
-        finally:
-            app.dependency_overrides.clear()
-
-        assert resp.status_code == 200
-        cuerpo = resp.json()
-        assert len(cuerpo) == 1
-        assert cuerpo[0]["email"] == "ana@empresa.example"
-        assert cuerpo[0]["estado"] == "pendiente"
-
-    def test_filtra_por_estado(self, client):
-        app.dependency_overrides[require_any_auth] = _admin
-        try:
-            with patch(
-                "api.routes.admin_solicitudes.listar_solicitudes", return_value=[]
-            ) as listar:
-                resp = client.get(RUTA, params={"estado": "atendida", "limit": 5})
-        finally:
-            app.dependency_overrides.clear()
-
-        assert resp.status_code == 200
-        assert listar.call_args.kwargs == {"estado": "atendida", "limit": 5}
-
-    def test_rechaza_un_estado_inventado(self, client):
-        """Un estado fuera del conjunto no puede llegar a la consulta."""
-        app.dependency_overrides[require_any_auth] = _admin
-        try:
-            with patch("api.routes.admin_solicitudes.listar_solicitudes") as listar:
-                resp = client.get(RUTA, params={"estado": "borrada"})
-        finally:
-            app.dependency_overrides.clear()
-
-        assert resp.status_code == 422
-        listar.assert_not_called()
-
-
-class TestCambiarEstado:
-    def test_exige_admin(self, client):
-        app.dependency_overrides[require_any_auth] = _no_admin
-        try:
-            assert client.patch(f"{RUTA}/7", json={"estado": "atendida"}).status_code == 403
-        finally:
-            app.dependency_overrides.clear()
-
-    def test_marca_como_atendida_y_lo_audita(self, client):
-        app.dependency_overrides[require_any_auth] = _admin
-        try:
-            with (
-                patch(
-                    "api.routes.admin_solicitudes.actualizar_estado", return_value=True
-                ) as actualizar,
-                patch("api.routes.admin_solicitudes.log_event") as auditar,
-            ):
-                resp = client.patch(f"{RUTA}/7", json={"estado": "atendida"})
-        finally:
-            app.dependency_overrides.clear()
-
-        assert resp.status_code == 200
-        assert resp.json()["status"] == "ok"
-        actualizar.assert_called_once_with(7, "atendida")
-        assert auditar.call_args.kwargs["event_type"] == "solicitud_acceso.estado"
-        assert auditar.call_args.kwargs["resource"] == "solicitud_acceso:7"
-
-    def test_una_solicitud_inexistente_da_404(self, client):
-        app.dependency_overrides[require_any_auth] = _admin
-        try:
-            with (
-                patch("api.routes.admin_solicitudes.actualizar_estado", return_value=False),
-                patch("api.routes.admin_solicitudes.log_event") as auditar,
-            ):
-                resp = client.patch(f"{RUTA}/999", json={"estado": "atendida"})
-        finally:
-            app.dependency_overrides.clear()
-
-        assert resp.status_code == 404
-        # Sin cambio no hay nada que auditar.
-        auditar.assert_not_called()
-
-    def test_rechaza_un_estado_inventado(self, client):
-        app.dependency_overrides[require_any_auth] = _admin
-        try:
-            with patch("api.routes.admin_solicitudes.actualizar_estado") as actualizar:
-                resp = client.patch(f"{RUTA}/7", json={"estado": "aprobada"})
-        finally:
-            app.dependency_overrides.clear()
-
-        assert resp.status_code == 422
-        actualizar.assert_not_called()
-
-    def test_el_cambio_de_estado_se_audita_con_el_id_del_admin(self, client):
-        """``audit_log.user_id`` es la identidad del actor (ADR-030 §D): no puede ir NULL."""
-        app.dependency_overrides[require_any_auth] = _admin
-        try:
-            with (
-                patch("api.routes.admin_solicitudes.actualizar_estado", return_value=True),
-                patch("api.routes.admin_solicitudes.log_event") as auditar,
-            ):
-                resp = client.patch(f"{RUTA}/7", json={"estado": "descartada"})
-        finally:
-            app.dependency_overrides.clear()
-
-        assert resp.status_code == 200
-        assert [llamada.kwargs for llamada in auditar.call_args_list] == [
-            {
-                "event_type": "solicitud_acceso.estado",
-                "actor": "1",
-                "user_id": 1,
-                "resource": "solicitud_acceso:7",
-                "detail": "descartada",
-            }
-        ]
-
-    def test_conceder_pasa_el_actor_y_no_audita_por_su_cuenta(self, client):
-        """La auditoría de conceder va en la transacción de la concesión (ADR-039).
-
-        La ruta solo tiene que pasar quién concede; lo que se escribe en
-        ``audit_log`` lo fija ``tests/test_access_grants_integration.py``.
-        """
-        app.dependency_overrides[require_any_auth] = _admin
-        try:
-            with (
-                patch(
-                    "api.routes.admin_solicitudes.grant_access_request",
-                    return_value={
-                        "grant": _grant(),
-                        "email": "ana@empresa.example",
-                        "empresa": "Empresa SL",
-                        "previous_state": "pendiente",
-                    },
-                ) as conceder,
-                patch("api.routes.admin_solicitudes.log_event") as auditar,
-                patch(
-                    "api.routes.admin_solicitudes.notificar_acceso_concedido",
-                    return_value=True,
-                ),
-            ):
-                resp = client.patch(
-                    f"{RUTA}/7",
-                    json={"estado": "atendida", "conceder": "email", "notificar": True},
-                )
-        finally:
-            app.dependency_overrides.clear()
-
-        assert resp.status_code == 200, resp.text
-        assert resp.json() == {"status": "ok", "notificado": True, "grant_id": 11}
-        conceder.assert_called_once_with(7, "email", granted_by=1)
-        auditar.assert_not_called()
-
-    def test_conceder_el_dominio_de_un_correo_publico_es_422(self, client):
-        """La regla de verdad, lanzada donde la lanza la BD: antes de escribir."""
-        from shared.concesiones_acceso import validar_concesion
-
-        def _rechaza(_solicitud_id, kind, *, granted_by):
-            validar_concesion(kind, "gmail.com")
-
-        app.dependency_overrides[require_any_auth] = _admin
-        try:
-            with (
-                patch("api.routes.admin_solicitudes.grant_access_request", side_effect=_rechaza),
-                patch("api.routes.admin_solicitudes.log_event") as auditar,
-                patch("api.routes.admin_solicitudes.notificar_acceso_concedido") as avisar,
-            ):
-                resp = client.patch(
-                    f"{RUTA}/7",
-                    json={"estado": "atendida", "conceder": "domain", "notificar": True},
-                )
-        finally:
-            app.dependency_overrides.clear()
-
-        assert resp.status_code == 422, resp.text
-        detalle = resp.json()["detail"]
-        assert "gmail.com" in detalle
-        assert "email" in detalle.lower()
-        # Nada concedido: ni rastro de una concesión ni correo de bienvenida.
-        auditar.assert_not_called()
-        avisar.assert_not_called()
-
-    def test_una_concesion_invalida_es_422_con_su_motivo(self, client):
-        """Antes caía en el manejador global de ``ValueError``: un 400 sin motivo."""
-        from db.access_grants import normalize_grant
-
-        def _rechaza(_solicitud_id, kind, *, granted_by):
-            # Lo que pasa con una solicitud cuyo correo no tiene un dominio
-            # concedible (`alguien@localhost`).
-            normalize_grant(kind, "localhost")
-
-        app.dependency_overrides[require_any_auth] = _admin
-        try:
-            with (
-                patch("api.routes.admin_solicitudes.grant_access_request", side_effect=_rechaza),
-                patch("api.routes.admin_solicitudes.log_event") as auditar,
-                patch("api.routes.admin_solicitudes.notificar_acceso_concedido") as avisar,
-            ):
-                resp = client.patch(
-                    f"{RUTA}/7",
-                    json={"estado": "atendida", "conceder": "domain", "notificar": True},
-                )
-        finally:
-            app.dependency_overrides.clear()
-
-        assert resp.status_code == 422, resp.text
-        assert "dominio" in resp.json()["detail"].lower()
-        auditar.assert_not_called()
-        avisar.assert_not_called()
-
-
-class TestSinSesion:
-    """Sin cookie ni API key no se llega a nada: ni a la cola ni a las concesiones.
-
-    Los tests de arriba cubren al usuario autenticado sin permisos (403). Este
-    cubre el escalón anterior, que es el que protege la cola —datos de contacto
-    de quien escribió desde una página pública— y la allowlist de acceso.
-    """
-
-    @pytest.mark.parametrize(
-        ("metodo", "ruta", "cuerpo"),
-        [
-            ("GET", RUTA, None),
-            ("PATCH", f"{RUTA}/7", {"estado": "atendida", "conceder": "email"}),
-            ("GET", f"{RUTA}/grants", None),
-            ("DELETE", f"{RUTA}/grants/11", None),
-        ],
-    )
-    def test_las_cuatro_rutas_exigen_autenticacion(self, client, metodo, ruta, cuerpo):
-        with (
-            patch("api.routes.admin_solicitudes.listar_solicitudes") as listar,
-            patch("api.routes.admin_solicitudes.actualizar_estado") as actualizar,
-            patch("api.routes.admin_solicitudes.grant_access_request") as conceder,
-            patch("api.routes.admin_solicitudes.list_access_grants") as listar_grants,
-            patch("api.routes.admin_solicitudes.revoke_access") as revocar,
-            patch("api.routes.admin_solicitudes.log_event") as auditar,
-        ):
-            resp = client.request(metodo, ruta, json=cuerpo)
-
-        assert resp.status_code == 401, resp.text
-        for doble in (listar, actualizar, conceder, listar_grants, revocar, auditar):
-            doble.assert_not_called()
+    assert resp.status_code == 422, resp.text
+    detalle = resp.json()["detail"].lower()
+    assert [palabra for palabra in motivo if palabra not in detalle] == []
+    rutas.log_event.assert_not_called()
+    rutas.notificar_acceso_concedido.assert_not_called()
 
 
 def test_el_aviso_comprueba_el_acceso_con_la_funcion_del_callback():
-    """Una sola definición de «puede entrar»: la que decide el login.
-
-    Si el PATCH tuviera su propia copia, el correo «ya tienes acceso» podría
-    salir para una dirección que el callback rechaza, o al revés.
-    """
+    """Con una copia propia, «ya tienes acceso» podría salir para quien el login rechaza."""
     from api.routes import admin_solicitudes
     from api.routes.auth import oauth
 
     assert admin_solicitudes._oauth_access_allowed is oauth._oauth_access_allowed
 
 
-class TestAccessGrants:
-    def test_listar_y_revocar_requiere_admin(self, client):
-        app.dependency_overrides[require_any_auth] = _no_admin
-        try:
-            assert client.get(f"{RUTA}/grants").status_code == 403
-            assert client.delete(f"{RUTA}/grants/1").status_code == 403
-        finally:
-            app.dependency_overrides.clear()
+# ── Las concesiones ─────────────────────────────────────────────────────────
 
-    def test_el_listado_pasa_include_inactive_y_devuelve_quien_concedio(self, client):
-        app.dependency_overrides[require_any_auth] = _admin
-        viva = _grant(granted_by_name="Admin 242")
-        revocada = _grant(
-            id=12,
-            value="bea@empresa.example",
-            active=False,
-            granted_by=None,
-            granted_by_name=None,
-            revoked_at="2026-09-02T00:00:00+00:00",
-        )
-        try:
-            with patch(
-                "api.routes.admin_solicitudes.list_access_grants", return_value=[viva, revocada]
-            ) as listar:
-                resp = client.get(f"{RUTA}/grants?include_inactive=true")
-        finally:
-            app.dependency_overrides.clear()
 
-        assert resp.status_code == 200, resp.text
-        listar.assert_called_once_with(include_inactive=True)
-        cuerpo = resp.json()
-        assert cuerpo[0]["granted_by_name"] == "Admin 242"
-        assert cuerpo[1]["granted_by_name"] is None
-        assert cuerpo[1]["revoked_at"] is not None
-
-    def test_revoca_y_pasa_quien_revoca(self, client):
-        app.dependency_overrides[require_any_auth] = _admin
-        grant = {
-            "id": 11,
-            "kind": "email",
-            "value": "ana@empresa.example",
+def test_el_listado_pasa_include_inactive_y_devuelve_quien_concedio(client, rutas):
+    rutas.list_access_grants.return_value = [
+        {**_GRANT, "granted_by_name": "Admin 242"},
+        {
+            **_GRANT,
+            "id": 12,
             "active": False,
-            "granted_by": 1,
-            "created_at": "2026-09-01T00:00:00+00:00",
-            "updated_at": "2026-09-01T00:01:00+00:00",
-            "revoked_at": "2026-09-01T00:01:00+00:00",
-        }
-        try:
-            with (
-                patch("api.routes.admin_solicitudes.revoke_access", return_value=grant) as revocar,
-                patch("api.routes.admin_solicitudes.log_event") as audit,
-            ):
-                resp = client.delete(f"{RUTA}/grants/11")
-        finally:
-            app.dependency_overrides.clear()
+            "granted_by": None,
+            "granted_by_name": None,
+            "revoked_at": "2026-09-02T00:00:00+00:00",
+        },
+    ]
 
-        assert resp.status_code == 200, resp.text
-        assert resp.json()["active"] is False
-        # Revocar y auditar van en una transacción dentro de `revoke_access`.
-        revocar.assert_called_once_with(11, revoked_by=1)
-        audit.assert_not_called()
+    resp = client.get(f"{RUTA}/grants?include_inactive=true")
 
-    def test_revocar_lo_que_no_existe_o_ya_estaba_revocado_no_se_audita(self, client):
-        app.dependency_overrides[require_any_auth] = _admin
-        try:
-            with (
-                patch("api.routes.admin_solicitudes.revoke_access", return_value=None),
-                patch("api.routes.admin_solicitudes.log_event") as auditar,
-            ):
-                resp = client.delete(f"{RUTA}/grants/999")
-        finally:
-            app.dependency_overrides.clear()
+    assert resp.status_code == 200, resp.text
+    rutas.list_access_grants.assert_called_once_with(include_inactive=True)
+    viva, revocada = resp.json()
+    assert viva["granted_by_name"] == "Admin 242"
+    assert revocada["granted_by_name"] is None
+    assert revocada["revoked_at"] is not None
 
-        assert resp.status_code == 404
-        auditar.assert_not_called()
+
+def test_revoca_y_pasa_quien_revoca(client, rutas):
+    """Revocar y auditar van en una transacción dentro de ``revoke_access``."""
+    rutas.revoke_access.return_value = {
+        **_GRANT,
+        "active": False,
+        "revoked_at": "2026-09-01T00:01:00+00:00",
+    }
+
+    resp = client.delete(f"{RUTA}/grants/11")
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["active"] is False
+    rutas.revoke_access.assert_called_once_with(11, revoked_by=1)
+    rutas.log_event.assert_not_called()
+
+
+def test_revocar_lo_que_no_existe_o_ya_estaba_revocado_no_se_audita(client, rutas):
+    rutas.revoke_access.return_value = None
+
+    assert client.delete(f"{RUTA}/grants/999").status_code == 404
+    rutas.log_event.assert_not_called()

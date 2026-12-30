@@ -21,7 +21,7 @@ log = get_logger(__name__)
 _BLOBS_BATCH = 500
 
 
-def _purgar_binarios_expedientes_cerrados(*, apply: bool = True) -> dict[str, int]:
+def _purgar_binarios_expedientes_cerrados() -> dict[str, int]:
     """Borra del almacén los binarios de expedientes cerrados fuera de plazo.
 
     El plazo es ``RETENTION_DOCUMENTO_BLOBS_MESES``, publicado con el resto en
@@ -62,7 +62,7 @@ def _purgar_binarios_expedientes_cerrados(*, apply: bool = True) -> dict[str, in
         repo = DocumentosRepository()
         filas = repo.list_blobs_de_expedientes_cerrados(corte, limit=_BLOBS_BATCH)
         resultado["candidatos"] = len(filas)
-        if not filas or not apply:
+        if not filas:
             return resultado
 
         claves = [str(f["blob_key"]) for f in filas if f.get("blob_key")]
@@ -117,7 +117,7 @@ def run() -> dict[str, Any]:
     # ``run_retention`` devuelve ``dict[str, int]``; el desglose de binarios es
     # un dict anidado, así que el resultado del job se ensancha a ``Any``.
     resultado: dict[str, Any] = dict(run_retention(apply=True))
-    resultado["documento_blobs"] = _purgar_binarios_expedientes_cerrados(apply=True)
+    resultado["documento_blobs"] = _purgar_binarios_expedientes_cerrados()
     resultado["sessions"] = _purgar_sesiones_caducadas()
     exigir_completa(resultado)
     return resultado

@@ -1,143 +1,77 @@
-"""Tests para db/totp.py — TOTP secrets, verificación y recovery codes."""
+"""``db/totp.py`` contra Postgres: secreto, códigos de un solo uso y de recuperación."""
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 import pytest
-from cryptography.fernet import Fernet
 
-# Los tests de códigos de recuperación hashean diez veces con argon2 de producción.
-pytestmark = pytest.mark.usefixtures("kdf_barato")
+from db import totp
+from db.database import connect, now_utc_iso
+from db.totp import (
+    confirm_totp,
+    delete_totp,
+    generate_recovery_codes,
+    get_totp_secret,
+    has_confirmed_totp,
+    is_totp_required,
+    save_totp_secret,
+    use_recovery_code,
+    use_totp_code,
+)
 
-
-@pytest.fixture(autouse=True)
-def _set_encryption_key(monkeypatch):
-    """Configura una clave Fernet válida para todos los tests de TOTP."""
-    key = Fernet.generate_key().decode()
-    monkeypatch.setenv("TOTP_ENCRYPTION_KEY", key)
-    from shared.crypto import reload_encryption_key
-
-    reload_encryption_key()
-    yield
-    reload_encryption_key()
-
-
-# ---------------------------------------------------------------------------
-# generate_totp_secret
-# ---------------------------------------------------------------------------
+pytestmark = pytest.mark.usefixtures("tmp_db", "kdf_barato")
 
 
-def test_generate_totp_secret_returns_base32(tmp_db):
-    _, _ = tmp_db
-    from db.totp import generate_totp_secret
-
-    secret = generate_totp_secret()
-    assert isinstance(secret, str)
-    assert len(secret) >= 16
+def _totp(secreto: str, *, confirmado: bool) -> dict[str, object]:
+    return {"secret": secreto, "confirmed": confirmado}
 
 
-# ---------------------------------------------------------------------------
-# get_totp_uri
-# ---------------------------------------------------------------------------
+def test_el_secreto_se_guarda_cifrado_se_confirma_se_sustituye_y_se_borra():
+    assert get_totp_secret(1) is None
 
-
-def test_get_totp_uri_format(tmp_db):
-    _, _ = tmp_db
-    from db.totp import get_totp_uri
-
-    uri = get_totp_uri("JBSWY3DPEHPK3PXP", "user@test.com")
-    assert uri.startswith("otpauth://totp/")
-    assert "JBSWY3DPEHPK3PXP" in uri
-    assert "user%40test.com" in uri or "user@test.com" in uri
-
-
-# ---------------------------------------------------------------------------
-# save / get / confirm / delete totp_secret
-# ---------------------------------------------------------------------------
-
-
-def test_save_and_get_totp_secret(tmp_db):
-    _, _ = tmp_db
-    from db.totp import get_totp_secret, save_totp_secret
-
-    save_totp_secret(1, "MYSECRET", confirmed=False)
-    result = get_totp_secret(1)
-    assert result is not None
-    assert result["secret"] == "MYSECRET"  # pragma: allowlist secret
-    assert result["confirmed"] is False
-
-
-def test_secret_stored_encrypted_in_db(tmp_db):
-    """Verifica que el secreto se almacena cifrado en la BD, no en texto plano."""
-    _, _ = tmp_db
-    from db.totp import save_totp_secret
-
-    save_totp_secret(1, "PLAINTEXT_SECRET")
-
-    from db.database import connect
-
+    save_totp_secret(1, "PRIMERO")
+    assert get_totp_secret(1) == _totp("PRIMERO", confirmado=False)
+    assert is_totp_required(1) is False
     with connect() as c:
-        row = c.execute("SELECT secret FROM totp_secrets WHERE user_id = %s", (1,)).fetchone()
-    assert row is not None
-    raw_value = row[0]
-    assert raw_value != "PLAINTEXT_SECRET"  # pragma: allowlist secret
-    assert raw_value.startswith("gAAAAA")  # Fernet prefix
+        guardado = c.execute("SELECT secret FROM totp_secrets WHERE user_id = 1").fetchone()[0]
+    assert guardado.startswith("gAAAAA")  # prefijo de Fernet
 
-
-def test_confirm_totp(tmp_db):
-    _, _ = tmp_db
-    from db.totp import confirm_totp, get_totp_secret, save_totp_secret
-
-    save_totp_secret(1, "SEC123")
     confirm_totp(1)
-    result = get_totp_secret(1)
-    assert result is not None
-    assert result["confirmed"] is True
+    assert get_totp_secret(1) == _totp("PRIMERO", confirmado=True)
+    assert is_totp_required(1) is True
 
+    save_totp_secret(1, "SEGUNDO")
+    assert get_totp_secret(1) == _totp("SEGUNDO", confirmado=False)
+    save_totp_secret(1, "TERCERO", confirmed=True)
+    assert get_totp_secret(1) == _totp("TERCERO", confirmado=True)
 
-def test_delete_totp(tmp_db):
-    _, _ = tmp_db
-    from db.totp import delete_totp, get_totp_secret, save_totp_secret
-
-    save_totp_secret(1, "DELSEC")
     delete_totp(1)
     assert get_totp_secret(1) is None
 
 
-def test_get_totp_secret_none_when_missing(tmp_db):
-    _, _ = tmp_db
-    from db.totp import get_totp_secret
-
-    assert get_totp_secret(999) is None
+def test_el_secreto_generado_no_se_acorta():
+    assert len(totp.generate_totp_secret()) >= 16
 
 
-# ---------------------------------------------------------------------------
-# is_totp_required
-# ---------------------------------------------------------------------------
+def test_un_secreto_anterior_al_cifrado_se_lee_tal_cual():
+    with connect() as c:
+        c.execute(
+            "INSERT INTO totp_secrets (user_id, secret, confirmed, created_at) "
+            "VALUES (99, 'LEGACY_PLAIN_SECRET', 1, %s)",
+            (now_utc_iso(),),
+        )
+
+    assert get_totp_secret(99) == _totp("LEGACY_PLAIN_SECRET", confirmado=True)
 
 
-def test_is_totp_required_false_when_unconfirmed(tmp_db):
-    _, _ = tmp_db
-    from db.totp import is_totp_required, save_totp_secret
-
-    save_totp_secret(1, "UNCONF")
-    assert is_totp_required(1) is False
-
-
-def test_is_totp_required_true_when_confirmed(tmp_db):
-    _, _ = tmp_db
-    from db.totp import confirm_totp, is_totp_required, save_totp_secret
-
-    save_totp_secret(1, "CONF")
-    confirm_totp(1)
-    assert is_totp_required(1) is True
-
-
-def test_has_confirmed_totp_sin_descifrar_el_secreto(tmp_db, monkeypatch):
+def test_has_confirmed_totp_sin_descifrar_el_secreto(monkeypatch):
     """El MCP no tiene ``TOTP_ENCRYPTION_KEY``: saber que hay TOTP no puede depender de descifrar."""
-    _, _ = tmp_db
-    from db import totp
-    from db.totp import confirm_totp, has_confirmed_totp, save_totp_secret
-
     assert has_confirmed_totp(1) is False  # sin fila
     save_totp_secret(1, "UNCONF")
     assert has_confirmed_totp(1) is False  # sin confirmar
@@ -152,69 +86,69 @@ def test_has_confirmed_totp_sin_descifrar_el_secreto(tmp_db, monkeypatch):
     assert has_confirmed_totp(1) is True  # ...y esta función no se entera
 
 
-# ---------------------------------------------------------------------------
-# recovery codes
-# ---------------------------------------------------------------------------
-
-
-def test_generate_recovery_codes_returns_10(tmp_db):
-    _, _ = tmp_db
-    from db.totp import generate_recovery_codes
-
+def test_cada_codigo_de_recuperacion_vale_una_vez():
     codes = generate_recovery_codes(1)
-    assert len(codes) == 10
-    assert all(isinstance(c, str) and len(c) == 16 for c in codes)  # hex(8) = 16 chars
-
-
-def test_use_recovery_code_valid(tmp_db):
-    _, _ = tmp_db
-    from db.totp import generate_recovery_codes, use_recovery_code
-
-    codes = generate_recovery_codes(1)
+    assert [len(c) for c in codes] == [16] * 10  # 8 bytes en hexadecimal
+    assert use_recovery_code(1, "totally_wrong_code") is False
     assert use_recovery_code(1, codes[0]) is True
-    # Same code should not work again
     assert use_recovery_code(1, codes[0]) is False
 
 
-def test_use_recovery_code_invalid(tmp_db):
-    _, _ = tmp_db
-    from db.totp import generate_recovery_codes, use_recovery_code
-
-    generate_recovery_codes(1)
-    assert use_recovery_code(1, "totally_wrong_code") is False
+_SECRETO = "JBSWY3DPEHPK3PXP"  # pragma: allowlist secret
+_OTRO = "KRSXG5CTMVRXEZLU"  # pragma: allowlist secret
+_CONTADOR = 58_000_000
 
 
-def test_save_totp_upsert_overwrites(tmp_db):
-    _, _ = tmp_db
-    from db.totp import get_totp_secret, save_totp_secret
-
-    save_totp_secret(1, "FIRST")
-    save_totp_secret(1, "SECOND", confirmed=True)
-    result = get_totp_secret(1)
-    assert result is not None
-    assert result["secret"] == "SECOND"  # pragma: allowlist secret
-    assert result["confirmed"] is True
+def _codigo(contador: int, secreto: str = _SECRETO) -> str:
+    """El código de una app de autenticación, calculado sin ``db.totp``."""
+    clave = base64.b32decode(secreto)
+    resumen = hmac.new(clave, contador.to_bytes(8, "big"), hashlib.sha1).digest()
+    pos = resumen[-1] & 0x0F
+    return f"{(int.from_bytes(resumen[pos : pos + 4], 'big') & 0x7FFF_FFFF) % 1_000_000:06d}"
 
 
-# ---------------------------------------------------------------------------
-# backward compatibility — legacy unencrypted secrets
-# ---------------------------------------------------------------------------
+def _usar(contador: int) -> bool:
+    return use_totp_code(1, _SECRETO, _codigo(contador))
 
 
-def test_get_totp_secret_reads_legacy_plaintext(tmp_db):
-    """Secretos legacy (sin cifrar) se leen correctamente."""
-    _, _ = tmp_db
-    from db.database import connect, now_utc_iso
-    from db.totp import get_totp_secret
+class TestUnSoloUso:
+    """RFC 6238 §5.2: la ventana de ±1 período hacía que el mismo código abriera durante
+    unos 90 segundos tantas veces como se presentara."""
 
-    # Insertar directamente sin cifrar (simula dato legacy)
-    with connect() as c:
-        c.execute(
-            "INSERT INTO totp_secrets (user_id, secret, confirmed, created_at) VALUES (%s, %s, %s, %s)",
-            (99, "LEGACY_PLAIN_SECRET", 1, now_utc_iso()),
-        )
+    @pytest.fixture(autouse=True)
+    def _alta(self, tmp_db, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(time, "time", lambda: _CONTADOR * 30 + 7.0)
+        save_totp_secret(1, _SECRETO, confirmed=True)
 
-    result = get_totp_secret(99)
-    assert result is not None
-    assert result["secret"] == "LEGACY_PLAIN_SECRET"  # pragma: allowlist secret
-    assert result["confirmed"] is True
+    def test_ni_el_mismo_ni_uno_anterior_vuelven_a_valer(self) -> None:
+        assert _usar(_CONTADOR) is True
+        assert _usar(_CONTADOR) is False
+        assert _usar(_CONTADOR + 1) is True
+        # Los dos siguen dentro de la ventana de ±1 período.
+        assert _usar(_CONTADOR) is False
+        assert _usar(_CONTADOR - 1) is False
+
+    @pytest.mark.parametrize(("desfase", "vale"), [(-2, False), (-1, True), (1, True), (2, False)])
+    def test_la_ventana_de_tolerancia_no_cambia(self, desfase: int, vale: bool) -> None:
+        assert _usar(_CONTADOR + desfase) is vale
+
+    def test_dos_peticiones_a_la_vez_con_el_mismo_codigo_solo_pasa_una(self) -> None:
+        salida = Barrier(2)
+
+        def presentar() -> bool:
+            salida.wait(timeout=10)
+            return _usar(_CONTADOR)
+
+        with ThreadPoolExecutor(2) as hilos:
+            futuros = [hilos.submit(presentar) for _ in range(2)]
+            assert sorted(f.result(timeout=20) for f in futuros) == [False, True]
+
+    def test_un_secreto_nuevo_empieza_sin_codigos_gastados(self) -> None:
+        assert _usar(_CONTADOR + 1) is True
+
+        save_totp_secret(1, _OTRO, confirmed=True)
+
+        assert use_totp_code(1, _OTRO, _codigo(_CONTADOR, _OTRO)) is True
+
+    def test_sin_secreto_guardado_no_hay_nada_que_gastar(self) -> None:
+        assert use_totp_code(2, _SECRETO, _codigo(_CONTADOR)) is False

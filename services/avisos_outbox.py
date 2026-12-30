@@ -29,7 +29,7 @@ Tres reglas comunes:
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 
 from db.database import get_cursor, set_cursor
@@ -46,20 +46,6 @@ from services.avisos import aviso_documento_nuevo, aviso_recurso
 from services.avisos_renovacion_segmento import emitir_vencimientos_de_segmentos
 
 log = get_logger(__name__)
-
-__all__ = [
-    "CURSOR_CUENTAS",
-    "CURSOR_DOCUMENTOS",
-    "CURSOR_RECURSOS",
-    "CURSOR_RECURSOS_VINCULADOS",
-    "ResumenAvisos",
-    "emitir_avisos",
-    "emitir_avisos_de_cuentas",
-    "emitir_documentos_nuevos",
-    "emitir_recursos",
-    "emitir_recursos_vinculados_tarde",
-    "emitir_vencimientos_de_cuentas",
-]
 
 CURSOR_DOCUMENTOS = "outbox_documentos_nuevos"
 CURSOR_RECURSOS = "outbox_recursos"
@@ -107,14 +93,7 @@ class ResumenAvisos:
 
     @property
     def total(self) -> int:
-        return (
-            self.documentos
-            + self.recursos
-            + self.recursos_tarde
-            + self.publicaciones
-            + self.vencimientos
-            + self.segmentos
-        )
+        return sum(asdict(self).values())
 
 
 # ── Seguidores ───────────────────────────────────────────────────────────────
@@ -523,13 +502,5 @@ def emitir_avisos() -> ResumenAvisos:
         except Exception:
             log.warning("avisos_outbox_productor_failed", productor=nombre, exc_info=True)
     if resumen.total:
-        log.info(
-            "avisos_outbox_emitidos",
-            documentos=resumen.documentos,
-            recursos=resumen.recursos,
-            recursos_tarde=resumen.recursos_tarde,
-            publicaciones=resumen.publicaciones,
-            vencimientos=resumen.vencimientos,
-            segmentos=resumen.segmentos,
-        )
+        log.info("avisos_outbox_emitidos", **asdict(resumen))
     return resumen

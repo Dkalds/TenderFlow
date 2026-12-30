@@ -1,11 +1,12 @@
-/**
- * La tabla de CCAA filtra el ámbito: con el botón o con la fila, pero una vez
- * por clic (dos aplicaciones seguidas lo dejarían como estaba), y la cabecera
- * anuncia por qué columna se ordena.
- */
+/** Las tablas de Geografía: la de CCAA filtra el ámbito y la de provincias abre Detalle sin perderlo. */
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { GeografiaTablaCcaa } from "../geografia-tablas";
+
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams("ccaa=Andaluc%C3%ADa&tecnologia=SAP"),
+}));
+
+import { GeografiaTablaCcaa, GeografiaTablaProvincias } from "../geografia-tablas";
 
 const FILAS = [
   { ccaa: "Madrid", count: 12, importe: 3000, pct: 60 },
@@ -29,6 +30,7 @@ function pintar(cambios: Partial<Parameters<typeof GeografiaTablaCcaa>[0]> = {})
 }
 
 describe("GeografiaTablaCcaa", () => {
+  // Dos aplicaciones seguidas dejarían el ámbito como estaba.
   it("el botón y la fila filtran, cada uno una sola vez", () => {
     const { onToggleCcaa } = pintar();
     const boton = screen.getByRole("button", { name: "Madrid", pressed: false });
@@ -55,5 +57,25 @@ describe("GeografiaTablaCcaa", () => {
   it("cargando no enseña ni tabla ni vacío", () => {
     pintar({ filas: [], isLoading: true });
     expect(screen.queryByRole("table")).toBeNull();
+  });
+});
+
+it("cada provincia enlaza a Detalle con su filtro y el ámbito activo", () => {
+  render(
+    <GeografiaTablaProvincias
+      filas={[{ provincia: "Sevilla", count: 12, importe: 3_000_000 }]}
+      sortKey="count"
+      sortDir="desc"
+      onSort={() => {}}
+      isLoading={false}
+    />,
+  );
+  const enlace = screen.getByRole("link", { name: "Ver las licitaciones de Sevilla" });
+  const href = new URL(enlace.getAttribute("href")!, "http://x");
+  expect(href.pathname).toBe("/detalle");
+  expect(Object.fromEntries(href.searchParams)).toMatchObject({
+    provincia: "Sevilla",
+    ccaa: "Andalucía",
+    tecnologia: "SAP",
   });
 });

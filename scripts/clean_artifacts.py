@@ -24,33 +24,8 @@ TEMP_FILES = [
 ]
 
 
-def _safe_rmtree(path: Path) -> None:
-    if path.exists() and path.is_dir():
-        shutil.rmtree(path, ignore_errors=True)
-
-
-def _safe_unlink(path: Path) -> None:
-    if path.exists() and path.is_file():
-        path.unlink(missing_ok=True)
-
-
-def _remove_pycache_dirs(root: Path) -> None:
-    for pycache in root.rglob("__pycache__"):
-        if pycache.is_dir():
-            shutil.rmtree(pycache, ignore_errors=True)
-
-
-def main() -> int:
-    _remove_pycache_dirs(ROOT)
-
-    for rel in CACHE_DIRS:
-        _safe_rmtree(ROOT / rel)
-
-    for rel in TEMP_FILES:
-        _safe_unlink(ROOT / rel)
-
-    return 0
-
-
 if __name__ == "__main__":
-    raise SystemExit(main())
+    for carpeta in [*ROOT.rglob("__pycache__"), *(ROOT / rel for rel in CACHE_DIRS)]:
+        shutil.rmtree(carpeta, ignore_errors=True)
+    for rel in TEMP_FILES:
+        (ROOT / rel).unlink(missing_ok=True)

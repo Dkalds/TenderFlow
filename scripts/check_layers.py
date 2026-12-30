@@ -48,12 +48,14 @@ from __future__ import annotations
 
 import argparse
 import ast
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
+from scripts._repo import ficheros_py  # noqa: E402
 
 #: Paquetes de producción, de la capa más baja a la más alta. La posición es
 #: el contrato: mover un paquete de sitio es una decisión de arquitectura.
@@ -114,32 +116,7 @@ CONGELADAS: frozenset[str] = frozenset()
 
 
 def _ficheros() -> list[str]:
-    """Ficheros ``.py`` versionados de los paquetes de ``CAPAS``.
-
-    Se pregunta a git (y no a un ``Path.rglob``) por la misma razón que el resto
-    de gates del repo: lo que no está versionado no es código del proyecto.
-    """
-    git = shutil.which("git")
-    if git is None:  # pragma: no cover - CI y pre-commit siempre lo tienen
-        raise RuntimeError("Este gate necesita git en el PATH para enumerar el repo.")
-    # argv fijo, sin shell y sin ninguna entrada del usuario. `--others
-    # --exclude-standard` suma los ficheros nuevos aún sin `git add`: un módulo
-    # recién creado tiene que pasar el gate antes de su primer commit, no después.
-    salida = subprocess.run(
-        [git, "ls-files", "--cached", "--others", "--exclude-standard", "--", "*.py"],
-        cwd=_ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    rutas: list[str] = []
-    for linea in salida.splitlines():
-        ruta = linea.strip()
-        if not ruta or ruta.startswith(_EXCLUIDOS):
-            continue
-        if ruta.split("/", 1)[0] in CAPAS and (_ROOT / ruta).exists():
-            rutas.append(ruta)
-    return sorted(set(rutas))
+    return [r for r in ficheros_py(*CAPAS) if not r.startswith(_EXCLUIDOS)]
 
 
 def _modulos_importados(fuente: str) -> set[str]:

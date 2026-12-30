@@ -1,9 +1,4 @@
-"""``db/repositories/medicion_etiquetas.py``: lo que mide el script de etiquetas.
-
-Contra Postgres (``tmp_db``). Solo entran las licitaciones con alguna etiqueta
-y que no son un duplicado confirmado; las que no tienen puntuaciones ni pliego
-traen listas vacías, no ``NULL``.
-"""
+"""``db/repositories/medicion_etiquetas.py``: lo que mide el script de etiquetas."""
 
 from __future__ import annotations
 
@@ -11,6 +6,7 @@ from tests.escenarios import sembrar_licitacion
 
 
 def test_solo_las_etiquetadas_y_sin_duplicados_confirmados(tmp_db):
+    """Sin puntuaciones ni pliego llegan listas vacías, no ``NULL``."""
     from db.repositories.medicion_etiquetas import filas_etiquetas_tecnologia
 
     db_mod, _ = tmp_db

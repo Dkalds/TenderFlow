@@ -20,10 +20,6 @@ Qué cuenta
   espera que escriba por ``stdout``. Un CLI con salida para personas vive en
   ``scripts/`` (``scripts/ml_clasificadores.py``).
 
-La lista ``CONGELADAS`` está vacía y solo puede seguir así: no hay deuda que
-congelar. Si un día hace falta una excepción, va con su motivo, y una entrada
-que ya no corresponde a nada también falla.
-
 Uso::
 
     python scripts/check_prints.py           # falla ante un print() fuera de __main__
@@ -34,38 +30,17 @@ from __future__ import annotations
 
 import argparse
 import ast
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
+from scripts._repo import ficheros_py  # noqa: E402
 
 #: Paquetes vigilados.
 PAQUETES: tuple[str, ...] = ("scraper", "services", "scheduler")
-
-#: ``"fichero:línea"`` permitidos. Vacía a propósito (ver docstring).
-CONGELADAS: frozenset[str] = frozenset()
-
-
-def _ficheros() -> list[str]:
-    """Ficheros ``.py`` versionados (o nuevos sin ignorar) de ``PAQUETES``."""
-    git = shutil.which("git")
-    if git is None:  # pragma: no cover - CI y pre-commit siempre lo tienen
-        raise RuntimeError("Este gate necesita git en el PATH para enumerar el repo.")
-    # argv fijo, sin shell: mismo criterio que scripts/check_layers.py.
-    salida = subprocess.run(
-        [git, "ls-files", "--cached", "--others", "--exclude-standard", "--", *PAQUETES],
-        cwd=_ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    return sorted(
-        linea.strip()
-        for linea in salida.splitlines()
-        if linea.strip().endswith(".py") and (_ROOT / linea.strip()).is_file()
-    )
 
 
 def _es_bloque_main(nodo: ast.AST) -> bool:
@@ -112,7 +87,7 @@ def prints_de(fuente: str, ruta: str) -> list[str]:
 
 def encontrar() -> list[str]:
     hallados: list[str] = []
-    for ruta in _ficheros():
+    for ruta in ficheros_py(*PAQUETES):
         fuente = (_ROOT / ruta).read_text(encoding="utf-8")
         hallados.extend(prints_de(fuente, ruta))
     return hallados
@@ -129,25 +104,15 @@ def main(argv: list[str] | None = None) -> int:
             print(h)
         return 0
 
-    nuevos = sorted(set(hallados) - CONGELADAS)
-    fosiles = sorted(CONGELADAS - set(hallados))
-    if nuevos:
+    if hallados:
         print(
-            f'{len(nuevos)} print() fuera de un bloque `if __name__ == "__main__"` en '
+            f'{len(hallados)} print() fuera de un bloque `if __name__ == "__main__"` en '
             f"{', '.join(PAQUETES)}. Usá `observability.logging.get_logger(__name__)`, "
             "o mové el CLI a scripts/:",
             file=sys.stderr,
         )
-        for n in nuevos:
-            print(f"  - {n}", file=sys.stderr)
-    if fosiles:
-        print(
-            "Entrada(s) de CONGELADAS que ya no corresponden a un print(): borralas.",
-            file=sys.stderr,
-        )
-        for f in fosiles:
-            print(f"  - {f}", file=sys.stderr)
-    if nuevos or fosiles:
+        for h in hallados:
+            print(f"  - {h}", file=sys.stderr)
         return 1
     print(f"Ratchet de print() OK: ninguno fuera de __main__ en {', '.join(PAQUETES)}.")
     return 0

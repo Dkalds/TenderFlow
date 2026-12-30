@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Literal
 
 from shared.numeric import importes_en_texto
@@ -111,17 +111,9 @@ class Cita:
     id_externo: str | None = None
 
     def as_dict(self) -> dict[str, object]:
-        datos: dict[str, object] = {
-            "documento_id": self.documento_id,
-            "page_number": self.page_number,
-            "cita": self.cita,
-            "afirmacion": self.afirmacion,
-            "naturaleza": self.naturaleza,
-            "tipo": self.tipo,
-            "filename": self.filename,
-        }
-        if self.id_externo is not None:
-            datos["id_externo"] = self.id_externo
+        datos: dict[str, object] = asdict(self)
+        if self.id_externo is None:
+            del datos["id_externo"]
         return datos
 
 

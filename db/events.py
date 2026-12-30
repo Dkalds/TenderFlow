@@ -46,13 +46,15 @@ from __future__ import annotations
 import json
 import time
 import uuid
-from collections.abc import Collection, Iterable, Sequence
+from collections import Counter
+from collections.abc import Collection
+from contextlib import nullcontext
 from contextvars import ContextVar
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, TypedDict
 
 from db.database import connect, connect_read, now_utc, now_utc_iso
-from db.repositories.base import typed_rows
+from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
 from shared.dates import instante_utc
 from shared.events import Canal, validar_payload, validar_tipo
@@ -125,6 +127,17 @@ _INSERT_EVENTO = (
     "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id"
 )
 
+_SELECT_EVENTO = (
+    "SELECT id, event_type, aggregate_id, aggregate_type, payload_json, actor_id, created_at "
+    "FROM domain_events "
+)
+
+#: La reserva ``(event_id, canal)`` sin completar y, si hay token, solo la nuestra.
+_RECLAMO_PROPIO = (
+    "event_id = %s AND canal = %s AND completed_at IS NULL "
+    "AND (%s::text IS NULL OR lease_token = %s)"
+)
+
 
 def append_event(
     event_type: str,
@@ -164,13 +177,9 @@ def append_event(
         now_utc_iso(),
         int(organization_id) if organization_id is not None else None,
     )
-    if conn is not None:
-        row = conn.execute(_INSERT_EVENTO, params).fetchone()
-        event_id: int = int(row[0]) if row else 0
-    else:
-        with connect() as c:
-            row = c.execute(_INSERT_EVENTO, params).fetchone()
-            event_id = int(row[0]) if row else 0
+    with nullcontext(conn) if conn is not None else connect() as c:
+        row = c.execute(_INSERT_EVENTO, params).fetchone()
+    event_id = int(row[0]) if row else 0
     log.debug("event_appended", event_type=event_type, aggregate_id=aggregate_id, event_id=event_id)
     return event_id
 
@@ -229,23 +238,25 @@ def get_events(
     params.append(limit)
     with connect() as c:
         cur = c.execute(
-            f"SELECT id, event_type, aggregate_id, aggregate_type, payload_json, actor_id, created_at "
-            f"FROM domain_events "
-            f"WHERE aggregate_type=%s AND aggregate_id=%s{extra} "
+            f"{_SELECT_EVENTO}WHERE aggregate_type=%s AND aggregate_id=%s{extra} "
             f"ORDER BY created_at, id LIMIT %s",
             params,
         )
-        return _con_payload([d[0] for d in cur.description], cur.fetchall())
+        return typed_rows(EventoDominio, _con_payload(cur))
 
 
-def _con_payload(cols: Sequence[str], rows: Iterable[Sequence[object]]) -> list[EventoDominio]:
+def _con_payload(cur: _PgConnAdapter) -> list[dict[str, Any]]:
     """Las filas de ``domain_events`` con ``payload_json`` ya abierto en ``payload``."""
-    events = []
-    for row in rows:
-        ev = dict(zip(cols, row, strict=False))
-        ev["payload"] = json.loads(str(ev.pop("payload_json", None) or "{}"))
-        events.append(ev)
-    return typed_rows(EventoDominio, events)
+    eventos = rows_to_dicts(cur)
+    for ev in eventos:
+        try:
+            ev["payload"] = json.loads(ev.pop("payload_json") or "{}")
+        except (TypeError, ValueError):
+            # Un payload ilegible no puede parar la cola entera: el evento se
+            # despacha con payload vacío y queda el aviso para investigarlo.
+            log.warning("domain_event_payload_ilegible", event_id=ev["id"])
+            ev["payload"] = {}
+    return eventos
 
 
 def agregados_con_evento(
@@ -280,12 +291,11 @@ def eventos_de_agregados(
         return {}
     with connect() as c:
         cur = c.execute(
-            "SELECT id, event_type, aggregate_id, aggregate_type, payload_json, actor_id, created_at "
-            "FROM domain_events "
-            "WHERE event_type=%s AND aggregate_type=%s AND aggregate_id = ANY(%s) ORDER BY id",
+            _SELECT_EVENTO
+            + "WHERE event_type=%s AND aggregate_type=%s AND aggregate_id = ANY(%s) ORDER BY id",
             (event_type, aggregate_type, list(aggregate_ids)),
         )
-        eventos = _con_payload([d[0] for d in cur.description], cur.fetchall())
+        eventos = typed_rows(EventoDominio, _con_payload(cur))
     por_agregado: dict[str, list[EventoDominio]] = {}
     for evento in eventos:
         por_agregado.setdefault(str(evento["aggregate_id"]), []).append(evento)
@@ -342,35 +352,14 @@ def agregados_pendientes(event_type: str, aggregate_type: str) -> set[str]:
     return {str(fila[0]) for fila in filas}
 
 
-def get_events_by_type(
-    event_type: str,
-    *,
-    since: str | None = None,
-    limit: int = 500,
-) -> list[EventoDominio]:
-    """Devuelve eventos de un tipo concreto, opcionalmente desde una fecha ISO."""
-    params: list[object] = [event_type]
-    extra = ""
-    if since:
-        extra = " AND created_at >= %s"
-        params.append(since)
-    params.append(limit)
+def get_events_by_type(event_type: str, *, limit: int = 500) -> list[EventoDominio]:
+    """Los eventos de un tipo concreto, del más viejo al más nuevo."""
     with connect_read() as c:
         cur = c.execute(
-            f"SELECT id, event_type, aggregate_id, aggregate_type, payload_json, actor_id, created_at "
-            f"FROM domain_events "
-            f"WHERE event_type=%s{extra} "
-            f"ORDER BY created_at, id LIMIT %s",
-            params,
+            _SELECT_EVENTO + "WHERE event_type=%s ORDER BY created_at, id LIMIT %s",
+            (event_type, limit),
         )
-        cols = [d[0] for d in cur.description]
-        rows = cur.fetchall()
-    events = []
-    for row in rows:
-        ev = dict(zip(cols, row, strict=False))
-        ev["payload"] = json.loads(ev.pop("payload_json", "{}") or "{}")
-        events.append(ev)
-    return typed_rows(EventoDominio, events)
+        return typed_rows(EventoDominio, _con_payload(cur))
 
 
 # ── Outbox: cola pendiente, reclamo por canal y métrica ──────────────────────
@@ -394,41 +383,16 @@ def pending_events(limit: int = 200, *, tras_id: int = 0) -> list[EventoPendient
             "FROM domain_events WHERE dispatched_at IS NULL AND id > %s ORDER BY id LIMIT %s",
             (tras_id, limit),
         )
-        cols = [d[0] for d in cur.description]
-        rows = cur.fetchall()
-    eventos: list[dict[str, Any]] = []
-    for row in rows:
-        ev = dict(zip(cols, row, strict=False))
-        try:
-            ev["payload"] = json.loads(ev.pop("payload_json", "{}") or "{}")
-        except (TypeError, ValueError):
-            # Un payload ilegible no puede parar la cola entera: el evento se
-            # despacha con payload vacío y queda el aviso para investigarlo.
-            log.warning("domain_event_payload_ilegible", event_id=ev.get("id"))
-            ev["payload"] = {}
-        eventos.append(ev)
-    return typed_rows(EventoPendiente, eventos)
-
-
-def _recordar_lease_token(event_id: int, canal: Canal, token: str) -> None:
-    actuales = _LEASE_TOKENS.get()
-    nuevos = dict(actuales) if actuales else {}
-    nuevos[(event_id, canal)] = token
-    _LEASE_TOKENS.set(nuevos)
+        return typed_rows(EventoPendiente, _con_payload(cur))
 
 
 def _obtener_lease_token(event_id: int, canal: Canal) -> str | None:
-    actuales = _LEASE_TOKENS.get()
-    return actuales.get((event_id, canal)) if actuales else None
+    return (_LEASE_TOKENS.get() or {}).get((event_id, canal))
 
 
 def _olvidar_lease_token(event_id: int, canal: Canal) -> None:
-    actuales = _LEASE_TOKENS.get()
-    if not actuales or (event_id, canal) not in actuales:
-        return
-    nuevos = dict(actuales)
-    nuevos.pop((event_id, canal), None)
-    _LEASE_TOKENS.set(nuevos or None)
+    actuales = _LEASE_TOKENS.get() or {}
+    _LEASE_TOKENS.set({k: v for k, v in actuales.items() if k != (event_id, canal)} or None)
 
 
 def claim_channel(
@@ -464,7 +428,7 @@ def claim_channel(
         )
         reclamado = bool(cur.rowcount > 0)
     if reclamado:
-        _recordar_lease_token(event_id, canal, lease_token)
+        _LEASE_TOKENS.set({**(_LEASE_TOKENS.get() or {}), (event_id, canal): lease_token})
     return reclamado
 
 
@@ -477,23 +441,13 @@ def complete_channel(event_id: int, canal: Canal) -> None:
     retomado por otro proceso nunca complete el reclamo ajeno.
     """
     token = _obtener_lease_token(event_id, canal)
-    ahora_iso = now_utc_iso()
     with connect() as c:
-        if token is not None:
-            c.execute(
-                "UPDATE domain_event_dispatches "
-                "SET completed_at = %s, lease_until = NULL, lease_token = NULL "
-                "WHERE event_id = %s AND canal = %s "
-                "AND completed_at IS NULL AND lease_token = %s",
-                (ahora_iso, event_id, canal, token),
-            )
-        else:
-            c.execute(
-                "UPDATE domain_event_dispatches "
-                "SET completed_at = %s, lease_until = NULL, lease_token = NULL "
-                "WHERE event_id = %s AND canal = %s AND completed_at IS NULL",
-                (ahora_iso, event_id, canal),
-            )
+        c.execute(
+            "UPDATE domain_event_dispatches "
+            "SET completed_at = %s, lease_until = NULL, lease_token = NULL "
+            f"WHERE {_RECLAMO_PROPIO}",
+            (now_utc_iso(), event_id, canal, token, token),
+        )
     _olvidar_lease_token(event_id, canal)
 
 
@@ -576,19 +530,10 @@ def release_channel(event_id: int, canal: Canal) -> None:
     """
     token = _obtener_lease_token(event_id, canal)
     with connect() as c:
-        if token is not None:
-            cur = c.execute(
-                "DELETE FROM domain_event_dispatches "
-                "WHERE event_id = %s AND canal = %s "
-                "AND completed_at IS NULL AND lease_token = %s",
-                (event_id, canal, token),
-            )
-        else:
-            cur = c.execute(
-                "DELETE FROM domain_event_dispatches "
-                "WHERE event_id = %s AND canal = %s AND completed_at IS NULL",
-                (event_id, canal),
-            )
+        cur = c.execute(
+            f"DELETE FROM domain_event_dispatches WHERE {_RECLAMO_PROPIO}",
+            (event_id, canal, token, token),
+        )
         if cur.rowcount > 0:
             c.execute(
                 "UPDATE domain_events SET dispatched_at = NULL WHERE id = %s",
@@ -668,12 +613,7 @@ def caducar_pendientes(creados_antes_de: str, *, salvo: Collection[str] = ()) ->
             "RETURNING event_type",
             (ahora, creados_antes_de, list(salvo)),
         )
-        filas = cur.fetchall()
-    conteo: dict[str, int] = {}
-    for fila in filas:
-        tipo = str(fila[0])
-        conteo[tipo] = conteo.get(tipo, 0) + 1
-    return conteo
+        return dict(Counter(str(fila[0]) for fila in cur.fetchall()))
 
 
 def count_pending_events() -> int:

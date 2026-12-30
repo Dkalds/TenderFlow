@@ -91,8 +91,8 @@ def _ks_test(ref: pd.Series, cur: pd.Series) -> dict[str, Any]:
     return {"statistic": float(stat), "p_value": float(pval), "drift": bool(pval < KS_ALPHA)}
 
 
-def _prediction_drift(window_days: int = 14) -> dict[str, Any]:
-    """KS test on ml_proba distribution: last N days vs previous N days."""
+def _prediction_drift() -> dict[str, Any]:
+    """KS test on ml_proba distribution: last 14 days vs previous 14 days."""
     from datetime import timedelta
 
     from scipy import stats as sp_stats
@@ -100,51 +100,39 @@ def _prediction_drift(window_days: int = 14) -> dict[str, Any]:
     from db.monitorizacion import ml_proba_por_ventana
 
     now = datetime.now(UTC)
-    recent_since = (now - timedelta(days=window_days)).isoformat()
-    previous_since = (now - timedelta(days=window_days * 2)).isoformat()
+    recent_since = (now - timedelta(days=14)).isoformat()
+    previous_since = (now - timedelta(days=28)).isoformat()
+    resultado: dict[str, Any] = {
+        "drift_detected": False,
+        "ks_statistic": 0.0,
+        "p_value": 1.0,
+        "mean_recent": 0.0,
+        "mean_previous": 0.0,
+        "n_recent": 0,
+        "n_previous": 0,
+    }
 
     try:
-        recent_rows, previous_rows = ml_proba_por_ventana(recent_since, previous_since)
+        recent, previous = ml_proba_por_ventana(recent_since, previous_since)
     except Exception as exc:
         log.warning("prediction_drift_query_failed", error=str(exc))
-        return {
-            "drift_detected": False,
-            "ks_statistic": 0.0,
-            "p_value": 1.0,
-            "mean_recent": 0.0,
-            "mean_previous": 0.0,
-            "n_recent": 0,
-            "n_previous": 0,
-            "error": str(exc),
-        }
+        return {**resultado, "error": str(exc)}
 
-    import numpy as np
-
-    recent = np.array(recent_rows)
-    previous = np.array(previous_rows)
+    for ventana, valores in (("recent", recent), ("previous", previous)):
+        resultado[f"n_{ventana}"] = len(valores)
+        if len(valores):
+            resultado[f"mean_{ventana}"] = sum(valores) / len(valores)
 
     if len(recent) < 5 or len(previous) < 5:
-        return {
-            "drift_detected": False,
-            "ks_statistic": 0.0,
-            "p_value": 1.0,
-            "mean_recent": float(recent.mean()) if len(recent) else 0.0,
-            "mean_previous": float(previous.mean()) if len(previous) else 0.0,
-            "n_recent": len(recent),
-            "n_previous": len(previous),
-            "reason": "insufficient_data",
-        }
+        return {**resultado, "reason": "insufficient_data"}
 
     stat, pval = sp_stats.ks_2samp(recent, previous)
+    # bool() explícito: np.bool_ no es serializable a JSON (ver _ks_test).
     return {
-        # bool() explícito: np.bool_ no es serializable a JSON (ver _ks_test).
+        **resultado,
         "drift_detected": bool(pval < KS_ALPHA),
         "ks_statistic": float(stat),
         "p_value": float(pval),
-        "mean_recent": float(recent.mean()),
-        "mean_previous": float(previous.mean()),
-        "n_recent": len(recent),
-        "n_previous": len(previous),
     }
 
 

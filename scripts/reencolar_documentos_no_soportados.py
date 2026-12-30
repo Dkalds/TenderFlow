@@ -58,13 +58,14 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 from db.repositories.documentos import DocumentosRepository  # noqa: E402
-from scraper.document_fetcher import supported_content_types  # noqa: E402
+from scraper._document_extractors import supported_content_types  # noqa: E402
 
 #: Día en que ``ocrmypdf`` entró en el runner de ``pliegos.yml`` (#274).
 OCR_EN_EL_RUNNER_DESDE = "2026-09-08"
@@ -95,48 +96,36 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="Salida en JSON")
     args = parser.parse_args(argv)
 
+    repo = DocumentosRepository()
+    filas: list[Any] = []
+    salida: dict[str, object]
     if args.fallos_pypdf:
-        total = DocumentosRepository().reencolar_fallos_de_pypdf(aplicar=args.aplicar)
-        if args.json:
-            print(json.dumps({"aplicado": args.aplicar, "fallos_pypdf": total}, indent=2))
-            return 0
-        verbo = "Reencolados" if args.aplicar else "Se reencolarían"
-        print(f"{verbo} {total} PDF que el extractor anterior no supo leer.")
-        return 0
-
-    if args.rechazados:
-        total = DocumentosRepository().reencolar_rechazos_del_cortafuegos(aplicar=args.aplicar)
-        if args.json:
-            print(json.dumps({"aplicado": args.aplicar, "rechazados": total}, indent=2))
-            return 0
-        verbo = "Reencolados" if args.aplicar else "Se reencolarían"
-        print(f"{verbo} {total} documentos que eran un rechazo del cortafuegos.")
-        return 0
-
-    if args.sin_texto:
-        total = DocumentosRepository().reencolar_sin_texto(
-            antes_de=OCR_EN_EL_RUNNER_DESDE, aplicar=args.aplicar
-        )
-        if args.json:
-            print(json.dumps({"aplicado": args.aplicar, "sin_texto": total}, indent=2))
-            return 0
-        verbo = "Reencolados" if args.aplicar else "Se reencolarían"
-        print(f"{verbo} {total} PDF sin texto leídos antes del OCR ({OCR_EN_EL_RUNNER_DESDE}).")
-        return 0
-
-    tipos = sorted(supported_content_types())
-    filas = DocumentosRepository().reencolar_formatos_soportados(tipos, aplicar=args.aplicar)
-    total = sum(int(f["total"]) for f in filas)
+        total = repo.reencolar_fallos_de_pypdf(aplicar=args.aplicar)
+        salida = {"fallos_pypdf": total}
+        que = "PDF que el extractor anterior no supo leer."
+    elif args.rechazados:
+        total = repo.reencolar_rechazos_del_cortafuegos(aplicar=args.aplicar)
+        salida = {"rechazados": total}
+        que = "documentos que eran un rechazo del cortafuegos."
+    elif args.sin_texto:
+        total = repo.reencolar_sin_texto(antes_de=OCR_EN_EL_RUNNER_DESDE, aplicar=args.aplicar)
+        salida = {"sin_texto": total}
+        que = f"PDF sin texto leídos antes del OCR ({OCR_EN_EL_RUNNER_DESDE})."
+    else:
+        tipos = sorted(supported_content_types())
+        filas = repo.reencolar_formatos_soportados(tipos, aplicar=args.aplicar)
+        total = sum(int(f["total"]) for f in filas)
+        salida = {"total": total, "por_tipo": filas}
+        que = f"documentos (formatos soportados: {', '.join(tipos)})"
 
     if args.json:
-        print(json.dumps({"aplicado": args.aplicar, "total": total, "por_tipo": filas}, indent=2))
+        print(json.dumps({"aplicado": args.aplicar, **salida}, indent=2))
         return 0
-
-    verbo = "Reencolados" if args.aplicar else "Se reencolarían"
-    print(f"{verbo} {total} documentos (formatos soportados: {', '.join(tipos)})")
+    print(f"{'Reencolados' if args.aplicar else 'Se reencolarían'} {total} {que}")
     for fila in filas:
         print(f"  {int(fila['total']):>6}  {fila['status']:<12} {fila['content_type']}")
-    if not args.aplicar and total:
+    # Solo en el modo por defecto: con otra opción, ese comando reencolaría otros documentos.
+    if not args.aplicar and filas:
         print("Sin escribir nada. Repetí con --aplicar (make reencolar-documentos APLICAR=1).")
     return 0
 

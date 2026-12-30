@@ -14,11 +14,12 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated, Self
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from api.concurrency import run_cpu, run_db
+from api.routes._cabeceras import IdempotencyKeyConRespuesta
 from api.routes.dual_auth import require_any_auth
 from api.techo_analitica import techo_sentencia_analitica
 from api.tenancy import require_organization, resolve_organization_ctx
@@ -312,15 +313,7 @@ async def get_rules(
 @router.post("", status_code=status.HTTP_201_CREATED, summary="Crear una regla")
 async def post_rule(
     body: WatchlistRuleBody,
-    idempotency_key: str | None = Header(
-        default=None,
-        alias="X-Idempotency-Key",
-        max_length=200,
-        description=(
-            "Reintentar con la misma clave devuelve la misma respuesta sin repetir el "
-            "efecto. Caduca según `IDEMPOTENCY_TTL_SECONDS`."
-        ),
-    ),
+    idempotency_key: IdempotencyKeyConRespuesta = None,
     ctx: Principal = Depends(require_any_auth),
 ) -> CreatedId:
     ctx = await resolve_organization_ctx(ctx, body.organization_id, write=True)

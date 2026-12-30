@@ -145,6 +145,3 @@ def calibrate_and_tune(
             "recall": grid_r,
         },
     )
-
-
-__all__ = ["ThresholdTuningResult", "calibrate_and_tune"]
