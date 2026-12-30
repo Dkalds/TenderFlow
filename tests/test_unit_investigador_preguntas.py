@@ -170,6 +170,7 @@ def test_chip_quitado_no_vuelve(ia: _Ia) -> None:
     [
         {"baja_min": 40, "baja_max": 20},
         {"publicada_desde": "2026-02-30"},
+        {"vence_hasta": "9999-12-31"},
         {"tecnologias": ["COBOL"]},
         {"inventado": 1},
         {"ministerio": "Ministerio de Magia"},

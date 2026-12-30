@@ -45,7 +45,7 @@ FLAGS_DECLARADAS: dict[str, str] = {
     FLAG_PREGUNTAS_INVESTIGADOR: (
         "Investigador: la IA convierte la pregunta en filtros y la respuesta sale de la base "
         "(contratos, rankings o cifras). Apagada, busca por palabras. No encender hasta que "
-        "scripts/medir_adscripcion.py dé 95 % o más en PLACSP y en PSCP."
+        "se cumplan las condiciones de «Acciones del propietario» del backlog."
     ),
     "follows_lectura": (
         "Seguimiento: favoritos, empresas vigiladas y descartes del Radar se leen de "

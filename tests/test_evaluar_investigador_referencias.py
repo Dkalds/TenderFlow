@@ -52,13 +52,19 @@ def test_baja_confirmada_y_repetidos() -> None:
         **base,
     )
     r = _referencia(3)
-    assert r.debe == r.admisible == {"b40", "ute"}
+    assert r.debe == r.admisible == {"b40"}
 
 
 def test_cifras() -> None:
-    sap("a", fecha_publicacion="2025-05-01", importe=10.0, importe_tipo="sin_iva")
+    sap("a", fecha_publicacion="2025-05-01", importe_base_sin_iva=10.0, importe_tipo="sin_iva")
     sap("b", fecha_publicacion="2026-05-01", importe_base_sin_iva=20.0, importe_tipo="sin_iva")
-    sap("agr", fecha_publicacion="2026-05-01", importe=99.0, importe_tipo="sin_iva", estado="AGR")
+    sap(
+        "agr",
+        fecha_publicacion="2026-05-01",
+        importe_base_sin_iva=99.0,
+        importe_tipo="sin_iva",
+        estado="AGR",
+    )
     assert _referencia(13).cifras == {None: 1.0}
     assert _referencia(26).cifras == {2025: 10.0, 2026: 20.0}
 

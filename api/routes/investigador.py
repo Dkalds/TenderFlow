@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
-from api.concurrency import run_db, run_io
+from api.concurrency import run_db, run_llm
 from api.tenancy import require_organization
 from config.settings import settings
 from db.connection import fijar_techo_de_sentencia
@@ -43,5 +43,5 @@ async def preguntar(
     bind_budget_subject(sujeto_del_principal(ctx))
     bind_budget_org(str(ctx["organization_id"]))
     hoy = hoy_peninsular()
-    traduccion = await run_io(preguntas.traducir, body, hoy=hoy)
+    traduccion = await run_llm(preguntas.traducir, body, hoy=hoy)
     return await run_db(preguntas.responder, body, traduccion, hoy=hoy)

@@ -317,6 +317,8 @@ def elegir(
     while (queda := limite - time.monotonic()) > 0:
         intento += 1
         try:
+            # shortcut: el SDK aplica el plazo a cada lectura y no al total, así que un
+            # proveedor que conteste a trozos lo alarga; cortar por reloj si se ve en ``ms_ia``.
             respuesta = OpenAI(
                 api_key=api_key, timeout=queda, base_url=base_url, max_retries=0
             ).chat.completions.create(
@@ -353,13 +355,18 @@ def elegir(
                 break
             backoff_wait(espera, None)
             continue
-        if usage_sink is not None and respuesta.usage:
-            usage_sink["input_tokens"] = respuesta.usage.prompt_tokens
-            usage_sink["output_tokens"] = respuesta.usage.completion_tokens
-            usage_sink["source"] = 0
-        llamadas = respuesta.choices[0].message.tool_calls if respuesta.choices else None
-        for llamada in llamadas or ():
-            if llamada.type == "function":
-                return llamada.function.name, llamada.function.arguments
+        try:
+            if usage_sink is not None and respuesta.usage:
+                usage_sink["input_tokens"] = respuesta.usage.prompt_tokens
+                usage_sink["output_tokens"] = respuesta.usage.completion_tokens
+                usage_sink["source"] = 0
+            llamadas = respuesta.choices[0].message.tool_calls if respuesta.choices else None
+            for llamada in llamadas or ():
+                if llamada.type == "function":
+                    return llamada.function.name, llamada.function.arguments
+        except (AttributeError, TypeError):
+            # El SDK no valida: un 200 con la página de una pasarela llega como texto.
+            log.warning("llm_openai.respuesta_ilegible", model=model)
+            raise ConnectionError("respuesta ilegible") from None
         return None
     raise TimeoutError

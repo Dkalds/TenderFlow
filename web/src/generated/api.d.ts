@@ -7466,7 +7466,7 @@ export interface components {
              * Tipo
              * @enum {string}
              */
-            tipo: "organismos_sin_clasificar" | "tecnologia_posible" | "baja_no_calculable" | "baja_dudosa" | "avisos_agregados" | "pliegos_leidos" | "posibles_repetidos" | "sin_fecha";
+            tipo: "organismos_sin_clasificar" | "tecnologia_posible" | "baja_no_calculable" | "baja_dudosa" | "avisos_agregados" | "pliegos_leidos" | "posibles_repetidos" | "sin_fecha" | "presupuesto_no_declarado";
         };
         /**
          * BajaAgregada
@@ -11356,7 +11356,7 @@ export interface components {
             sector?: ("administracion_general" | "defensa" | "seguridad" | "economia" | "medio_ambiente" | "vivienda" | "sanidad" | "cultura" | "educacion" | "proteccion_social" | "transporte" | "energia" | "correos" | "agua") | null;
             /**
              * Situacion
-             * @description admite_ofertas: plazo abierto hoy. en_evaluacion: cerró y no se ha resuelto. adjudicada: ya tiene ganador. anulada: desistida o anulada.
+             * @description admite_ofertas: plazo abierto hoy. en_evaluacion: el anuncio dice que se están valorando las ofertas. adjudicada: ya tiene ganador. anulada: desistida o anulada.
              */
             situacion?: ("admite_ofertas" | "en_evaluacion" | "adjudicada" | "anulada") | null;
             /**

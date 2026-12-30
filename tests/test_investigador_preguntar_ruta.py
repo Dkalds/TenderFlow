@@ -13,6 +13,7 @@ from db.feature_flags import set_flag
 from llm import budget
 from llm.herramientas import Eleccion, SinEleccion
 from services.investigador import preguntas
+from shared.concurrency import llm_limiter
 from tests.claves import clave_de_prueba, dueno_de_prueba
 from tests.semilla_ficha import contrato, organismo, sap
 
@@ -182,3 +183,20 @@ def test_consulta_lenta_es_503(
     r = client.post(RUTA, json={"ficha": {}}, headers=auth)
     assert r.status_code == 503
     assert r.json()["type"].endswith("query-timeout")
+
+
+@pytest.mark.usefixtures("encendida")
+def test_la_ia_no_ocupa_los_hilos_de_las_consultas(
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ocupados: list[int] = []
+
+    def elegir(*_: Any, **__: Any) -> Eleccion:
+        ocupados.append(llm_limiter().borrowed_tokens)
+        return Eleccion("buscar", {})
+
+    monkeypatch.setattr(preguntas, "elegir_herramienta", elegir)
+    preguntas._fichas.clear()
+    _preguntar(client, auth, frase="todos los contratos")
+    assert ocupados == [1]
+    assert llm_limiter().borrowed_tokens == 0

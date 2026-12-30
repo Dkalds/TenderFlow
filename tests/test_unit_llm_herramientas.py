@@ -185,6 +185,20 @@ def test_fallo_que_no_se_reintenta(sdk: _Sdk, codigo: int) -> None:
     assert e.value.motivo == "proveedor"
 
 
+@pytest.mark.parametrize(
+    "rara",
+    [
+        "<html>pasarela</html>",
+        SimpleNamespace(choices=[SimpleNamespace(message=None)], usage=None),
+    ],
+)
+def test_respuesta_que_no_se_entiende(sdk: _Sdk, rara: Any) -> None:
+    sdk.cola = [rara]
+    with pytest.raises(SinEleccion) as e:
+        _elegir()
+    assert e.value.motivo == "proveedor"
+
+
 def test_sin_clave_no_llama(sdk: _Sdk, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("NVIDIA_API_KEY")
     with pytest.raises(SinEleccion):
