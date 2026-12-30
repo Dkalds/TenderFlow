@@ -1,8 +1,7 @@
 """La mayor de Postgres es una sola: la de producción (Supabase), en todas partes.
 
-Con CI en la 16 y producción en la 17, la suite fallaba al azar por un límite de
-los planes paralelos que producción no tiene. Subir de mayor es un cambio a mano
-en los sitios que recorre este test; Renovate no lo propone.
+Con CI en la 16 y producción en la 17, la suite fallaba al azar por un límite de los
+planes paralelos. Subir de mayor es un cambio a mano aquí; Renovate no lo propone.
 """
 
 from __future__ import annotations
@@ -28,8 +27,8 @@ def test_ci_y_los_entornos_locales_usan_la_mayor_de_produccion() -> None:
         for fichero in ficheros
     }
 
-    for nombre in ("ci.yml", "docker-compose.yml", "docker-compose.override.yml"):
-        assert mayores[nombre], f"{nombre} ya no fija Postgres: la regex no casa"
-    assert all(mayores[guion.name] for guion in guiones)
+    obligados = {"ci.yml", "docker-compose.yml", "docker-compose.override.yml"}
+    sin_fijar = [n for n in obligados | {g.name for g in guiones} if not mayores[n]]
+    assert not sin_fijar, "ya no fijan Postgres: la regex no casa"
     distintas = {nombre: vistas for nombre, vistas in mayores.items() if vistas - {MAYOR}}
-    assert not distintas, f"producción corre Postgres {MAYOR}: {distintas}"
+    assert not distintas, f"producción corre Postgres {MAYOR}"

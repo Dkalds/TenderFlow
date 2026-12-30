@@ -1,14 +1,9 @@
 """Aislamiento entre organizaciones en los eventos y los webhooks (auditoría 2026-11).
 
-`licitacion.cambiada` se escribía sin organización y con los seguidores de todas
-las organizaciones; el despachador, para un evento sin organización, leía los
-webhooks de **todas** y les entregaba el payload íntegro. Un miembro con un
-webhook hacia un host permitido recibía quién seguía qué en las demás.
-
-Sin BD: el productor y el despachador se prueban con dobles. El SQL del
-repositorio se comprueba por su texto, porque sin Postgres no hay otra forma
-de fijar el predicado; la versión con BD está en
-`tests/test_aislamiento_webhooks_integracion.py`.
+`licitacion.cambiada` se escribía sin organización y con los seguidores de todas;
+el despachador lo entregaba íntegro a los webhooks de **todas**, y un miembro con
+un webhook recibía quién seguía qué en las demás. Sin BD: el SQL del repositorio
+está en `tests/test_aislamiento_webhooks_integracion.py`.
 """
 
 from __future__ import annotations
@@ -18,107 +13,71 @@ from typing import Any
 
 import pytest
 
+import db.repositories.webhooks as repos
+import db.webhooks as salida
+import services.contract_events as contract_events
+from config.settings import settings
+from scheduler.jobs import event_dispatch
 from shared.events import especificacion, renderizar
 
 # ── Productor: un evento por organización ────────────────────────────────────
 
 
-def _seguidor(org: int, user_id: int) -> dict[str, Any]:
-    return {"organization_id": org, "user_id": user_id}
-
-
-def _seguidor_en_cola(org: int, user_key: str, user_id: int | None = None) -> dict[str, Any]:
-    """La forma de los eventos escritos antes de 2026-11-23, que siguen en cola."""
-    return {"user_key": user_key, "organization_id": org, "user_id": user_id}
-
-
 def _emitir(
-    monkeypatch: pytest.MonkeyPatch, seguidores: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    import services.contract_events as mod
-
+    monkeypatch: pytest.MonkeyPatch, *seguidores: tuple[int, int]
+) -> tuple[bool, list[dict[str, Any]]]:
+    """Un cambio seguido por ``(organization_id, user_id)``: si se emitió, y qué se escribió."""
     escritos: list[dict[str, Any]] = []
 
-    def _append(
-        event_type: str, aggregate_id: str, aggregate_type: str, payload: dict[str, Any], **kw: Any
-    ) -> int:
+    def _append(event_type: str, _id: str, _tipo: str, payload: dict[str, Any], **kw: Any) -> int:
         escritos.append({"event_type": event_type, "payload": payload, **kw})
         return len(escritos)
 
-    monkeypatch.setattr(mod, "append_domain_event", _append)
-    emitido = mod._emitir_cambio_seguido(
+    monkeypatch.setattr(contract_events, "append_domain_event", _append)
+    emitido = contract_events._emitir_cambio_seguido(
         object(),
         id_externo="LIC-1",
         history_id=9,
         antes={"fecha_limite": "2026-11-01"},
         despues={"fecha_limite": "2026-12-01"},
         changed=["fecha_limite"],
-        seguidores=seguidores,
+        seguidores=[{"organization_id": org, "user_id": user_id} for org, user_id in seguidores],
     )
-    assert emitido is True
-    return escritos
+    return emitido, escritos
 
 
 def test_un_cambio_seguido_por_dos_organizaciones_escribe_un_evento_por_cada_una(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    escritos = _emitir(
-        monkeypatch,
-        [_seguidor(7, 1), _seguidor(8, 2), _seguidor(7, 3)],
-    )
+    emitido, escritos = _emitir(monkeypatch, (7, 1), (8, 2), (7, 3))
 
-    por_org = {e["organization_id"]: e for e in escritos}
-    assert sorted(por_org) == [7, 8]
+    assert emitido is True
     assert all(e["event_type"] == "licitacion.cambiada" for e in escritos)
-    for organization_id, evento in por_org.items():
-        assert evento["payload"]["organization_id"] == organization_id
-        assert {s["organization_id"] for s in evento["payload"]["seguidores"]} == {organization_id}
-    assert [s["user_id"] for s in por_org[7]["payload"]["seguidores"]] == [1, 3]
-    assert [s["user_id"] for s in por_org[8]["payload"]["seguidores"]] == [2]
+    assert all(e["payload"]["organization_id"] == e["organization_id"] for e in escritos)
+    seguidores = [
+        (e["organization_id"], [tuple(s.values()) for s in e["payload"]["seguidores"]])
+        for e in sorted(escritos, key=lambda e: e["organization_id"])
+    ]
+    assert seguidores == [(7, [(7, 1), (7, 3)]), (8, [(8, 2)])]
 
 
 def test_un_seguidor_sin_organizacion_no_genera_evento(monkeypatch: pytest.MonkeyPatch) -> None:
-    import services.contract_events as mod
-
-    monkeypatch.setattr(mod, "append_domain_event", lambda *a, **k: pytest.fail("no debe escribir"))
-
-    assert (
-        mod._emitir_cambio_seguido(
-            object(),
-            id_externo="LIC-1",
-            history_id=9,
-            antes={"fecha_limite": "2026-11-01"},
-            despues={"fecha_limite": "2026-12-01"},
-            changed=["fecha_limite"],
-            seguidores=[_seguidor(0, 9)],
-        )
-        is False
-    )
+    assert _emitir(monkeypatch, (0, 9)) == (False, [])
 
 
 # ── Despachador: cada webhook recibe solo lo suyo ────────────────────────────
 
-_WEBHOOKS = [
-    {"id": 1, "organization_id": 7, "url": "https://hooks.example.test/a"},
-    {"id": 2, "organization_id": 8, "url": "https://hooks.example.test/b"},
-    {"id": 3, "organization_id": None, "url": "https://hooks.example.test/global"},
-]
+_WEBHOOKS = {"a": 7, "b": 8, "global": None}
 
 
 @pytest.fixture
-def entregas(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
-    """Webhooks de dos organizaciones y uno global; la salida HTTP se graba.
+def entregas(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]]:
+    """Webhooks de dos organizaciones y uno global; graba ``(webhook, cuerpo)`` de cada envío.
 
-    El repositorio falso aplica la **misma regla** que el SQL de
-    `list_active_subscribers`: con organización, la suya más las globales; sin
-    ella, solo las globales.
+    El repositorio falso aplica la misma regla que `list_active_subscribers`: con
+    organización, la suya más las globales; sin ella, solo las globales.
     """
-    import db.repositories.webhooks as repos
-    import db.webhooks as salida
-    from config.settings import settings
-    from scheduler.jobs import event_dispatch
-
-    enviadas: list[dict[str, Any]] = []
+    enviadas: list[tuple[str, dict[str, Any]]] = []
 
     class _Repo:
         def list_active_subscribers(
@@ -126,19 +85,19 @@ def entregas(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         ) -> list[dict[str, Any]]:
             return [
                 {
-                    **w,
+                    "id": i,
+                    "organization_id": org,
+                    "url": f"https://hooks.example.test/{nombre}",
                     "secret": "s",  # pragma: allowlist secret
                     "event_types": ["*"],
                     "formato": "json",
                 }
-                for w in _WEBHOOKS
-                if w["organization_id"] is None or w["organization_id"] == organization_id
+                for i, (nombre, org) in enumerate(_WEBHOOKS.items(), start=1)
+                if org is None or org == organization_id
             ]
 
-    def _intento(
-        *, url: str, headers: dict[str, str], body: bytes, **_: object
-    ) -> tuple[int, None]:
-        enviadas.append({"url": url, "body": json.loads(body)})
+    def _intento(*, url: str, body: bytes, **_: object) -> tuple[int, None]:
+        enviadas.append((url.rsplit("/", 1)[1], json.loads(body)))
         return 200, None
 
     monkeypatch.setattr(repos, "WebhookRepository", _Repo)
@@ -153,125 +112,55 @@ def entregas(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     return enviadas
 
 
-def _cambio(organization_id: int | None, seguidores: list[dict[str, Any]]) -> dict[str, Any]:
-    return {
+def _canal(event_type: str, organization_id: int | None, payload: dict[str, Any]) -> int:
+    evento = {
         "id": 501,
-        "event_type": "licitacion.cambiada",
+        "event_type": event_type,
         "organization_id": organization_id,
         "created_at": "2026-11-01T10:00:00+00:00",
-        "payload": {
-            "id_externo": "LIC-1",
-            "changed_fields": ["fecha_limite"],
-            "seguidores": seguidores,
-        },
+        "payload": payload,
     }
+    return event_dispatch._canal_webhook(evento, especificacion(event_type))
 
 
-def _canal(evento: dict[str, Any]) -> int:
-    from scheduler.jobs import event_dispatch
-
-    return event_dispatch._canal_webhook(evento, especificacion(evento["event_type"]))
-
-
-def test_el_evento_de_una_organizacion_solo_llega_a_su_webhook_y_al_global(
-    entregas: list[dict[str, Any]],
+@pytest.mark.parametrize(
+    ("organization_id", "seguidores", "llega_a"),
+    [
+        pytest.param(7, [7], ["a", "global"], id="de-una-organizacion"),
+        # Los que ya estaban en cola: sin organización y con los seguidores de
+        # todas. Salen por las que siguen el expediente, y una vez por cada una.
+        pytest.param(None, [7], ["a", "global"], id="anterior-a-la-correccion"),
+        pytest.param(None, [7, 8], ["a", "b", "global"], id="anterior-con-dos-organizaciones"),
+    ],
+)
+def test_un_cambio_solo_llega_a_sus_organizaciones_y_no_dice_quien_lo_sigue(
+    entregas: list[tuple[str, dict[str, Any]]],
+    organization_id: int | None,
+    seguidores: list[int],
+    llega_a: list[str],
 ) -> None:
-    assert _canal(_cambio(7, [_seguidor_en_cola(7, "uk-a")])) == 2
+    payload = {
+        "id_externo": "LIC-1",
+        "changed_fields": ["fecha_limite"],
+        "seguidores": [
+            {"user_key": f"uk-{org}", "organization_id": org, "user_id": 3} for org in seguidores
+        ],
+    }
+    assert _canal("licitacion.cambiada", organization_id, payload) == len(llega_a)
 
-    assert sorted(e["url"] for e in entregas) == [
-        "https://hooks.example.test/a",
-        "https://hooks.example.test/global",
-    ]
-
-
-def test_el_cuerpo_del_webhook_no_lleva_seguidores(entregas: list[dict[str, Any]]) -> None:
-    _canal(_cambio(7, [_seguidor_en_cola(7, "uk-a", 3)]))
-
-    assert entregas, "el webhook tenía que recibir el evento"
-    for entrega in entregas:
-        assert "seguidores" not in entrega["body"]["data"]
-        assert "uk-a" not in json.dumps(entrega["body"])
-        assert entrega["body"]["data"]["id_externo"] == "LIC-1"
+    assert sorted(webhook for webhook, _ in entregas) == llega_a
+    for _, cuerpo in entregas:
+        assert "seguidores" not in cuerpo["data"]
+        assert "uk-" not in json.dumps(cuerpo)
+        assert cuerpo["data"]["id_externo"] == "LIC-1"
 
 
 def test_un_evento_de_instancia_sin_organizacion_solo_llega_a_los_globales(
-    entregas: list[dict[str, Any]],
+    entregas: list[tuple[str, dict[str, Any]]],
 ) -> None:
-    evento = {
-        "id": 502,
-        "event_type": "solicitud_acceso.creada",
-        "organization_id": None,
-        "created_at": "2026-11-01T10:00:00+00:00",
-        "payload": {"id": 5, "empresa": "ACME", "pendientes": 2},
-    }
-
-    assert _canal(evento) == 1
-    assert [e["url"] for e in entregas] == ["https://hooks.example.test/global"]
-
-
-def test_un_cambio_anterior_a_la_correccion_se_reparte_solo_por_sus_organizaciones(
-    entregas: list[dict[str, Any]],
-) -> None:
-    """Los `licitacion.cambiada` que ya estaban en cola: sin organización y con
-    los seguidores de todas. No se pierden para las organizaciones que sí
-    siguen el expediente, ni salen por las que no."""
-    legado = _cambio(None, [_seguidor_en_cola(7, "uk-a")])
-
-    assert _canal(legado) == 2
-    assert sorted(e["url"] for e in entregas) == [
-        "https://hooks.example.test/a",
-        "https://hooks.example.test/global",
-    ]
-    assert all("seguidores" not in e["body"]["data"] for e in entregas)
-
-
-def test_un_cambio_legado_con_seguidores_de_dos_organizaciones_llega_a_las_dos_una_vez(
-    entregas: list[dict[str, Any]],
-) -> None:
-    assert _canal(_cambio(None, [_seguidor_en_cola(7, "uk-a"), _seguidor_en_cola(8, "uk-b")])) == 3
-
-    assert sorted(e["url"] for e in entregas) == [
-        "https://hooks.example.test/a",
-        "https://hooks.example.test/b",
-        "https://hooks.example.test/global",
-    ]
-
-
-# ── Repositorio: el predicado SQL ────────────────────────────────────────────
-
-
-class _Conexion:
-    def __init__(self, vistas: list[tuple[str, list[object]]]) -> None:
-        self._vistas = vistas
-
-    def __enter__(self) -> _Conexion:
-        return self
-
-    def __exit__(self, *_a: object) -> bool:
-        return False
-
-    def execute(self, sql: str, params: list[object]) -> list[Any]:
-        self._vistas.append((sql, list(params)))
-        return []
-
-
-def test_sin_organizacion_el_repositorio_solo_pide_los_globales(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import db.repositories.webhooks as repos
-
-    vistas: list[tuple[str, list[object]]] = []
-    monkeypatch.setattr(repos, "connect_read", lambda: _Conexion(vistas))
-    monkeypatch.setattr(repos, "rows_to_dicts", lambda cur: cur)
-
-    repos.WebhookRepository().list_active_subscribers()
-    repos.WebhookRepository().list_active_subscribers(organization_id=7)
-
-    (sql_global, params_global), (sql_org, params_org) = vistas
-    assert sql_global.endswith("AND organization_id IS NULL")
-    assert params_global == []
-    assert "(organization_id = %s OR organization_id IS NULL)" in sql_org
-    assert params_org == [7]
+    payload = {"id": 5, "empresa": "ACME", "pendientes": 2}
+    assert _canal("solicitud_acceso.creada", None, payload) == 1
+    assert [webhook for webhook, _ in entregas] == ["global"]
 
 
 # ── Plantillas: lo que escribe un visitante no es marcado ────────────────────
@@ -279,14 +168,17 @@ def test_sin_organizacion_el_repositorio_solo_pide_los_globales(
 _HOSTIL = "<https://phish.example/login|Caducó tu sesión> <!channel> & [x](https://evil.example)"
 
 
-def test_slack_escapa_los_valores_de_usuario_en_los_campos_y_en_el_texto() -> None:
-    cuerpo = renderizar(
+def _solicitud_hostil(formato: str) -> dict[str, Any]:
+    return renderizar(
         "solicitud_acceso.creada",
         {"id": 5, "empresa": _HOSTIL, "titulo": _HOSTIL},
-        formato="slack_blocks",
+        formato=formato,
         timestamp="2026-11-01T10:00:00+00:00",
     )
 
+
+def test_slack_escapa_los_valores_de_usuario_en_los_campos_y_en_el_texto() -> None:
+    cuerpo = _solicitud_hostil("slack_blocks")
     campos = [campo["text"] for bloque in cuerpo["blocks"] for campo in bloque.get("fields", [])]
     texto = "\n".join([cuerpo["text"], *campos])
     assert "<https://" not in texto
@@ -297,28 +189,12 @@ def test_slack_escapa_los_valores_de_usuario_en_los_campos_y_en_el_texto() -> No
 
 
 def test_teams_escapa_los_corchetes_del_markdown() -> None:
-    cuerpo = renderizar(
-        "solicitud_acceso.creada",
-        {"id": 5, "empresa": _HOSTIL, "titulo": _HOSTIL},
-        formato="teams_adaptive_card",
-        timestamp="2026-11-01T10:00:00+00:00",
-    )
-
-    tarjeta = cuerpo["attachments"][0]["content"]
+    tarjeta = _solicitud_hostil("teams_adaptive_card")["attachments"][0]["content"]
     textos = [tarjeta["body"][0]["text"], *(h["value"] for h in tarjeta["body"][1]["facts"])]
     hostiles = [t for t in textos if "phish" in t]
     assert len(hostiles) == 3, "resumen, empresa y titulo"
-    for texto in hostiles:
-        assert "[x]" not in texto
-        assert "\\[x\\]" in texto
+    assert all("[x]" not in t and "\\[x\\]" in t for t in hostiles)
 
 
 def test_el_formato_json_no_cambia() -> None:
-    cuerpo = renderizar(
-        "solicitud_acceso.creada",
-        {"id": 5, "empresa": _HOSTIL},
-        formato="json",
-        timestamp="2026-11-01T10:00:00+00:00",
-    )
-
-    assert cuerpo["data"]["empresa"] == _HOSTIL
+    assert _solicitud_hostil("json")["data"]["empresa"] == _HOSTIL

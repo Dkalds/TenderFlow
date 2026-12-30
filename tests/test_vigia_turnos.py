@@ -1,7 +1,6 @@
-"""Tests de ``scheduler/vigia_turnos.py``: el hilo de la API que relanza turnos.
+"""``scheduler/vigia_turnos.py``: el hilo de la API que relanza turnos.
 
-GitHub se sustituye por respuestas fijas; el lock y la marca son los de verdad,
-en Postgres.
+GitHub se sustituye por respuestas fijas; el lock y la marca son los de Postgres.
 """
 
 from __future__ import annotations
@@ -30,15 +29,12 @@ def github() -> Iterator[MagicMock]:
     actions = MagicMock()
     actions.ultimo = {}
     actions.dispatch.return_value = True
-    with (
-        patch.object(rescate_turnos, "workflow_activo", return_value=True),
-        patch.object(
-            rescate_turnos,
-            "ultimo_run",
-            side_effect=lambda _r, wf, token, job: actions.ultimo.get(wf, _AHORA),
-        ),
-        patch.object(rescate_turnos, "listar_runs", return_value=None),
-        patch.object(rescate_turnos, "dispatch_workflow", actions.dispatch),
+    with patch.multiple(
+        rescate_turnos,
+        workflow_activo=MagicMock(return_value=True),
+        ultimo_run=lambda _r, wf, token, job: actions.ultimo.get(wf, _AHORA),
+        listar_runs=MagicMock(return_value=None),
+        dispatch_workflow=actions.dispatch,
     ):
         yield actions
 
@@ -50,21 +46,17 @@ def _vigia() -> VigiaTurnos:
 @pytest.mark.parametrize(
     ("hora", "inicio"),
     [
-        ((8, 45), (8, 23)),
-        ((8, 42), (4, 23)),  # aún en la gracia: el `schedule` puede llegar
-        ((8, 43), (8, 23)),
-        ((0, 10), None),  # el turno vigente es el de las 20:23 de ayer
+        ((6, 8, 45), (6, 8, 23)),
+        ((6, 8, 42), (6, 4, 23)),  # aún en la gracia: el `schedule` puede llegar
+        ((6, 8, 43), (6, 8, 23)),
+        ((6, 0, 10), (5, 20, 23)),  # el turno vigente es el de ayer
     ],
 )
 def test_el_vigia_mira_el_ultimo_turno_con_la_gracia_vencida(hora, inicio) -> None:
-    ahora = datetime(2026, 12, 6, *hora, tzinfo=UTC)
-    esperado = (
-        datetime(2026, 12, 6, *inicio, tzinfo=UTC)
-        if inicio
-        else datetime(2026, 12, 5, 20, 23, tzinfo=UTC)
-    )
+    ahora = datetime(2026, 12, *hora, tzinfo=UTC)
 
-    assert ahora - umbrales_del_vigia(ahora)["scrape-daily.yml"] == esperado
+    vigente = ahora - umbrales_del_vigia(ahora)["scrape-daily.yml"]
+    assert vigente == datetime(2026, 12, *inicio, tzinfo=UTC)
 
 
 def test_relanza_el_turno_perdido_y_no_el_que_ya_corrio(tmp_db, github) -> None:
@@ -130,37 +122,36 @@ def test_el_hilo_sobrevive_a_una_ronda_que_revienta_y_se_para_al_momento() -> No
     assert time.monotonic() - inicio < 2
 
 
-def _configurar(monkeypatch, *, env: str = "prod", token: str = "", minutos: int = 12) -> None:
+def _arrancar(monkeypatch, *, env: str = "prod", con_token: bool = True, minutos: int = 12):
     monkeypatch.setattr(settings, "ENV", env)
-    monkeypatch.setattr(settings, "VIGIA_TURNOS_GITHUB_TOKEN", SecretStr(token))
+    monkeypatch.setattr(
+        settings, "VIGIA_TURNOS_GITHUB_TOKEN", SecretStr("t0k3n" if con_token else "")
+    )
     monkeypatch.setattr(settings, "VIGIA_TURNOS_MINUTOS", minutos)
+    return vigia_turnos.arrancar_en_hilo()
 
 
 def test_sin_token_no_arranca_y_lo_dice_una_vez(monkeypatch) -> None:
-    _configurar(monkeypatch)
     with patch.object(vigia_turnos, "log") as log:
-        assert vigia_turnos.arrancar_en_hilo() is None
+        assert _arrancar(monkeypatch, con_token=False) is None
     log.warning.assert_called_once()
     assert log.warning.call_args.args == ("vigia_turnos_sin_token",)
 
 
 def test_fuera_de_produccion_no_arranca_ni_con_token(monkeypatch) -> None:
     """Un ``.env`` local con el token lanzaría workflows contra producción."""
-    _configurar(monkeypatch, env="dev", token="t0k3n")
-    assert vigia_turnos.arrancar_en_hilo() is None
+    assert _arrancar(monkeypatch, env="dev") is None
 
 
 def test_apagarlo_borra_la_marca(tmp_db, monkeypatch) -> None:
     registros.registrar(registros.VIGIA, registros.ULTIMA, ok=True)
-    _configurar(monkeypatch, token="t0k3n", minutos=0)
 
-    assert vigia_turnos.arrancar_en_hilo() is None
+    assert _arrancar(monkeypatch, minutos=0) is None
     assert registros.ultimo(registros.VIGIA) is None
 
 
 def test_con_token_arranca_y_se_detiene(monkeypatch) -> None:
-    _configurar(monkeypatch, token="t0k3n")
-    vigia = vigia_turnos.arrancar_en_hilo()
+    vigia = _arrancar(monkeypatch)
     assert vigia is not None
     assert vigia._hilo.is_alive()
     vigia.detener()
