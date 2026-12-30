@@ -194,7 +194,7 @@ services:
   # Prometheus/Grafana son la definición de referencia de los umbrales; alerting
   # de producción se realiza via scheduler/healthcheck.py + ops_events en BD.
   prometheus:
-    image: prom/prometheus:v2.55.1@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3
+    image: prom/prometheus:v3.13.7@sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9
     container_name: tenderflow-prometheus
     profiles: ["monitoring"]
     restart: unless-stopped
@@ -217,7 +217,8 @@ services:
       start_period: 20s
 
   grafana:
-    image: grafana/grafana-oss:11.6.5@sha256:d552f949693c54d17c6f867ff6aeb128b021e54e923895dcf9cd6aa8176c0d74
+    # `grafana/grafana`, no `grafana/grafana-oss`: el segundo ya no recibe versiones.
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
     container_name: tenderflow-grafana
     profiles: ["monitoring"]
     restart: unless-stopped
