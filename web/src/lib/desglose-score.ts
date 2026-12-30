@@ -26,6 +26,13 @@ export interface FilaDesglose {
   maximo: number | null;
   /** Cuánto de su máximo consigue, de 0 a 1; sin máximo, sobre los 100 del total. */
   parte: number;
+  /** Qué significa un cero que no es una mala nota; sustituye a la cifra. */
+  nota: string | null;
+}
+
+function notaDeCero(dimension: string, puntos: number, peso: number | undefined): string | null {
+  if (dimension === "riesgo") return puntos === 0 ? "Sin penalización" : null;
+  return peso === 0 ? "No puntúa en tu perfil" : null;
 }
 
 /** El desglose en el orden del scoring, con las dimensiones desconocidas al final. */
@@ -44,6 +51,7 @@ export function filasDesglose(
         puntos,
         maximo,
         parte: Math.max(0, Math.min(1, puntos / (maximo ?? 100))),
+        nota: notaDeCero(dimension, puntos, pesos?.[dimension]),
       };
     });
 }
