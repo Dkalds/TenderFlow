@@ -1,5 +1,5 @@
 import type { LicitacionPublica } from "@/lib/publico-api";
-import { estadoLabel } from "@/lib/estados";
+import { ESTADO_LABELS } from "@/lib/estados";
 import { listaJsonLd, serializarJsonLd } from "@/lib/jsonld";
 import { rutaLicitacion } from "@/lib/slug";
 import { cn, formatCurrency } from "@/lib/utils";
@@ -17,30 +17,32 @@ import { plazoPresentacion } from "./plazo";
  * que pinta, para que no puedan divergir.
  *
  * La fila entera es el enlace (un rastreador y un dedo agradecen lo mismo:
- * un área de toque grande con un solo destino), y por eso no lleva flecha: el
- * subrayado del título al pasar el ratón ya dice que se abre. Los metadatos del
- * anuncio van como chips en vez de un párrafo corrido. El enlace se precarga
- * solo ante una intención de abrirlo
- * (`EnlacePrecargaIntencion`): las fichas son ISR y precargar las cincuenta de
- * la página al pintarla costaría cincuenta renders en frío. Los valores son los que da el endpoint, tal cual: aquí no se
- * calcula ni se colorea nada (ADR-014).
+ * un área de toque grande con un solo destino), y por eso no lleva flecha. Tiene
+ * dos zonas: qué es y quién lo publica, y a la derecha lo que decide si interesa
+ * —cuánto y hasta cuándo—, para que las cifras se comparen en columna. El enlace
+ * se precarga solo ante una intención de abrirlo (`EnlacePrecargaIntencion`): las
+ * fichas son ISR y precargar las cincuenta de la página al pintarla costaría
+ * cincuenta renders en frío. Los valores son los que da el endpoint, tal cual:
+ * aquí no se calcula ni se colorea nada (ADR-014).
  *
  * Lo único que se traduce es la **presentación**, que no es derivar dato: el
- * código de estado se pasa por `estadoLabel` —la API devuelve `AGR`/`EJEC` en
- * crudo y ninguna respuesta los traduce— y la fecha límite por
- * `plazoPresentacion`, que dice si el plazo sigue abierto. Ambos son mapeos
- * deterministas del valor que dio el backend, sin agregarlo ni completarlo.
+ * código de estado se busca en `ESTADO_LABELS` —la API devuelve `AGR`/`EJEC` en
+ * crudo y ninguna respuesta los traduce— y la fecha límite pasa por
+ * `plazoPresentacion`, que dice si el plazo sigue abierto. Un código sin etiqueta
+ * no se pinta: a quien llega de un buscador no le dice nada.
  */
-
-/* Chip de metadato: `rounded-md` como todo chip de la casa, sin fondo. */
-const CHIP = "inline-flex items-center rounded-md border border-divider px-2 py-0.5 text-tf-meta";
 
 export function ListadoLicitaciones({
   licitaciones,
   jsonLdNombre,
+  omitir = [],
+  className,
 }: {
   licitaciones: LicitacionPublica[];
   jsonLdNombre: string;
+  /** Lo que ya dice el titular de la página: órgano, CPV o provincia que la fila no repite. */
+  omitir?: readonly string[];
+  className?: string;
 }) {
   const entradas = licitaciones.map((lic) => ({
     titulo: lic.titulo,
@@ -60,38 +62,53 @@ export function ListadoLicitaciones({
         dangerouslySetInnerHTML={{ __html: serializarJsonLd(listaJsonLd(jsonLdNombre, entradas)) }}
       />
 
-      <ul className="divide-divider border-divider mt-10 divide-y border-t">
+      <ul className={cn("divide-divider divide-y", className)}>
         {licitaciones.map((lic, indice) => {
           const plazo = plazoPresentacion(lic.fecha_limite, ahora);
+          const estado = ESTADO_LABELS[lic.estado?.trim() ?? ""];
+          const vista = (valor: string | null | undefined) => (valor && !omitir.includes(valor) ? valor : null);
+          const organo = vista(lic.organo_contratacion);
+          const cpv = vista(lic.cpv);
+          const provincia = vista(lic.provincia);
           return (
             <li key={lic.ref}>
               <EnlacePrecargaIntencion
                 href={entradas[indice].ruta}
-                className="group focus-visible:ring-ring hover:bg-primary-hover -mx-3 block rounded-md px-3 py-4 transition-colors focus-visible:ring-2 focus-visible:outline-none sm:py-5"
+                className="group focus-visible:ring-ring hover:bg-primary-hover -mx-3 grid gap-x-10 gap-y-2 rounded-md px-3 py-4 transition-colors focus-visible:ring-2 focus-visible:outline-none md:grid-cols-[minmax(0,1fr)_auto]"
               >
-                <h2 className="text-base leading-snug font-semibold underline-offset-4 group-hover:underline">
-                  {lic.titulo}
-                </h2>
-                {lic.organo_contratacion && (
-                  <p className="text-muted-foreground mt-1 text-sm">{lic.organo_contratacion}</p>
+                <div className="min-w-0">
+                  <h2 className="group-hover:text-primary text-base leading-snug font-semibold text-pretty transition-colors">
+                    {lic.titulo}
+                  </h2>
+                  {(organo || cpv || provincia || estado) && (
+                    <p className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                      {organo && <span>{organo}</span>}
+                      {provincia && <span>{provincia}</span>}
+                      {cpv && (
+                        <span>
+                          CPV&nbsp;<span className="font-mono">{cpv}</span>
+                        </span>
+                      )}
+                      {estado && (
+                        <span className="border-divider text-tf-meta inline-flex rounded-md border px-2 py-0.5">
+                          {estado}
+                        </span>
+                      )}
+                    </p>
+                  )}
+                </div>
+                {(lic.importe != null || plazo) && (
+                  <div className="flex flex-wrap items-baseline gap-x-4 md:flex-col md:items-end md:gap-y-1.5">
+                    {lic.importe != null && (
+                      <span className="tf-tnum text-lg leading-snug font-semibold">{formatCurrency(lic.importe)}</span>
+                    )}
+                    {plazo && (
+                      <span className="text-muted-foreground text-sm">
+                        {plazo.vencido ? "Plazo cerrado el" : "Hasta el"} {plazo.fecha}
+                      </span>
+                    )}
+                  </div>
                 )}
-                <p className="mt-2.5 flex flex-wrap gap-1.5">
-                  {lic.importe != null && (
-                    <span className={cn(CHIP, "tf-tnum font-medium")}>{formatCurrency(lic.importe)}</span>
-                  )}
-                  {lic.cpv && (
-                    <span className={cn(CHIP, "text-muted-foreground")}>
-                      CPV&nbsp;<span className="font-mono">{lic.cpv}</span>
-                    </span>
-                  )}
-                  {lic.provincia && <span className={cn(CHIP, "text-muted-foreground")}>{lic.provincia}</span>}
-                  {plazo && (
-                    <span className={cn(CHIP, "text-muted-foreground")}>
-                      {plazo.vencido ? "Plazo cerrado el" : "Hasta el"} {plazo.fecha}
-                    </span>
-                  )}
-                  {lic.estado && <span className={cn(CHIP, "text-muted-foreground")}>{estadoLabel(lic.estado)}</span>}
-                </p>
               </EnlacePrecargaIntencion>
             </li>
           );

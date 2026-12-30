@@ -59,7 +59,7 @@ function formFrom(pursuit: Pursuit): FormState {
  *   resultado» o «Retirar…»: aquí elegir «Ganada» desde «Identificada» era otro
  *   422, y el resultado de una cerrada ya no cambia.
  * - «Guardar cambios» solo se activa, y solo se queda fijo al pie, cuando hay
- *   algo que guardar: fijo y naranja sin cambios competía con la acción de la
+ *   algo que guardar: fijo y sólido sin cambios competía con la acción de la
  *   fase.
  */
 export function PursuitEditor({

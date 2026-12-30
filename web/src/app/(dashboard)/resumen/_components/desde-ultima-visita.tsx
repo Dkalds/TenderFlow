@@ -45,8 +45,8 @@ import { estiloSubtipo, repartoPorSubtipo, type TramoReparto } from "./novedades
 
 type Novedad = Schemas["Novedad"];
 
-/** Líneas visibles sin desplegar: las que caben en la primera pantalla. */
-const VISIBLES = 4;
+/** Líneas visibles sin desplegar: las que llenan el alto de «Mercado hoy», al lado. */
+const VISIBLES = 6;
 
 /**
  * Barra del reparto por clase de cambio, con los recuentos que trae
@@ -96,15 +96,14 @@ function LeyendaReparto({ tramos }: { tramos: TramoReparto[] }) {
 }
 
 function LineaNovedad({ novedad }: { novedad: Novedad }) {
-  // El icono va del color de su tramo en la barra: la línea y el tramo se leen juntos.
-  const { icono: Icono, color } = estiloSubtipo(novedad.subtipo);
+  const { icono: Icono } = estiloSubtipo(novedad.subtipo);
   const contenido = (
     <>
-      <Icono className="h-3.5 w-3.5 flex-none" color={color} aria-hidden="true" />
+      <Icono className="text-muted-foreground h-4 w-4 flex-none" aria-hidden="true" />
       <span className="min-w-0 flex-1">
-        <span className="text-tf-meta block truncate font-medium">{truncate(novedad.titulo, 110)}</span>
+        <span className="text-tf-body block truncate font-medium">{truncate(novedad.titulo, 110)}</span>
         {novedad.detalle && (
-          <span className="text-tf-micro text-muted-foreground block truncate">{novedad.detalle}</span>
+          <span className="text-tf-meta text-muted-foreground block truncate">{novedad.detalle}</span>
         )}
       </span>
       {novedad.cuando && (
@@ -119,12 +118,12 @@ function LineaNovedad({ novedad }: { novedad: Novedad }) {
       {novedad.licitacion_id ? (
         <EnlaceFicha
           idExterno={novedad.licitacion_id}
-          className="hover:bg-primary-hover active:bg-primary-selected flex items-center gap-2 rounded-md px-1.5 py-1 transition-colors active:duration-0"
+          className="hover:bg-primary-hover active:bg-primary-selected -mx-2 flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors active:duration-0"
         >
           {contenido}
         </EnlaceFicha>
       ) : (
-        <div className="flex items-center gap-2 px-1.5 py-1">{contenido}</div>
+        <div className="flex items-center gap-3 py-1.5">{contenido}</div>
       )}
     </li>
   );
@@ -159,10 +158,15 @@ export function DesdeUltimaVisita() {
   const hayCambios = items.length > 0;
 
   return (
-    <section aria-labelledby="desde-ultima-visita-titulo" className={cn(SUPERFICIE_PANEL, "px-4 py-3.5")}>
+    // `data-sin-cambios`: la rejilla de la vista le da entonces una fila propia.
+    <section
+      aria-labelledby="desde-ultima-visita-titulo"
+      data-sin-cambios={hayCambios ? undefined : ""}
+      className={cn(SUPERFICIE_PANEL, hayCambios ? "px-4 py-4 md:px-5" : "px-4 py-2.5 md:px-5")}
+    >
       {/* Dos columnas cuando la banda va a todo el ancho: a la izquierda
           cuánto y de qué clase, a la derecha qué en concreto. Desde `xl` va
-          en la columna estrecha junto a la cola de cierre, y ahí una sola
+          en la columna estrecha junto a «Mercado hoy», y ahí una sola
           columna. Sin cambios, una sola línea que lo dice. */}
       <div
         className={cn(
@@ -178,7 +182,10 @@ export function DesdeUltimaVisita() {
               salía «6cambios en lo que siguesdesde el…». */}
           <h2
             id="desde-ultima-visita-titulo"
-            className="font-display text-tf-lede flex flex-wrap items-baseline gap-x-2 font-semibold"
+            className={cn(
+              "flex flex-wrap items-baseline gap-x-2 gap-y-1 font-semibold",
+              hayCambios ? "font-display text-tf-lede" : "text-tf-body",
+            )}
           >
             {hayCambios ? (
               <>
@@ -188,30 +195,36 @@ export function DesdeUltimaVisita() {
             ) : (
               <span>Sin cambios en lo que sigues</span>
             )}{" "}
-            <span className="text-tf-meta text-muted-foreground w-full font-sans font-normal">desde el {desde}</span>
+            <span className={cn("text-tf-body text-muted-foreground font-sans font-normal", hayCambios && "w-full")}>
+              desde el {desde}
+            </span>
           </h2>
           {data.ventana_recortada && (
             <p className="text-tf-micro text-muted-foreground -mt-1.5">
               Tu última visita es anterior a esa fecha: no se mira más atrás.
             </p>
           )}
-          {hayCambios && tramos.length > 0 && (
+          {hayCambios && tramos.length > 1 && (
             <>
               <BarraReparto tramos={tramos} total={items.length} />
               <LeyendaReparto tramos={tramos} />
             </>
           )}
           {hayCambios && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => marcarVisto.mutate()}
-              disabled={marcarVisto.isPending}
-              className="text-muted-foreground -ml-2.5 self-start"
-            >
-              {marcarVisto.isPending ? "Marcando…" : "Marcar todo como visto"}
-            </Button>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              {/* Un solo tramo es una barra llena que no reparte nada: basta su nombre. */}
+              {tramos.length === 1 && <p className="text-tf-body font-medium">{tramos[0].etiqueta}</p>}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => marcarVisto.mutate()}
+                disabled={marcarVisto.isPending}
+                className="text-muted-foreground -mx-2.5"
+              >
+                {marcarVisto.isPending ? "Marcando…" : "Marcar todo como visto"}
+              </Button>
+            </div>
           )}
         </div>
 
@@ -225,8 +238,8 @@ export function DesdeUltimaVisita() {
 
             {items.length > VISIBLES && (
               <details className="group">
-                <summary className="text-tf-micro text-muted-foreground hover:text-foreground inline-flex min-h-6 cursor-pointer list-none items-center gap-1 px-1.5 py-1 transition-colors">
-                  <ChevronRight className="h-3 w-3 transition-[rotate] group-open:rotate-90" aria-hidden="true" />
+                <summary className="text-tf-meta text-muted-foreground hover:text-foreground inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 py-1 transition-colors md:min-h-6">
+                  <ChevronRight className="h-3.5 w-3.5 transition-[rotate] group-open:rotate-90" aria-hidden="true" />
                   Ver {items.length - VISIBLES} más
                 </summary>
                 <ul className="flex flex-col">

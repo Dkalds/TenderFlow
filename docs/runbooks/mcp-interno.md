@@ -242,7 +242,7 @@ Un `42501` en los logs del MCP es un permiso que falta en `LECTURA_SERVICIO` o
 
 **Con urgencia, en este orden:**
 
-1. Quítale `is_admin` o desactiva la cuenta desde Administración, que además revoca
+1. Quítale `is_admin` o desactiva la cuenta desde Ops › Accesos y claves, que además revoca
    sus tokens del MCP en el acto. Por SQL, o retirándola de la allowlist /
    `access_grants`, dejan de valer en ≤ 1 min (caché de 60 s). **Sin este paso puede
    volver a entrar** con el login de Google.

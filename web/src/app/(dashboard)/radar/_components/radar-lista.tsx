@@ -8,7 +8,7 @@ import type { RadarTender } from "@/hooks/use-radar";
 import type { Descarte } from "./radar-descarte-motivo";
 import { RadarEsqueleto } from "./radar-esqueleto";
 import { RadarFila } from "./radar-fila";
-import { OCULTO_SI_ESTRECHA, RADAR_GRID } from "./radar-shared";
+import { RADAR_GRID } from "./radar-shared";
 import { RadarVacio, type VacioDeAlertas } from "./radar-vacio";
 import type { ModoInspector } from "../_hooks/use-media-query";
 
@@ -30,7 +30,6 @@ export function RadarCabecera() {
     >
       <span>Score</span>
       <span>Licitación</span>
-      <span className={OCULTO_SI_ESTRECHA}>Órgano</span>
       {/* Desde `xl` la tecnología va bajo el título: ver `RADAR_GRID`. */}
       <span className="xl:hidden">Tecnología</span>
       <span className="text-right">Importe</span>
@@ -88,7 +87,7 @@ export function RadarLista({
   const showEmpty = !isLoading && !error && rows.length === 0;
 
   return (
-    <div data-slot="radar-lista" ref={listRef} className="relative min-h-0 flex-1 overflow-y-auto">
+    <div data-slot="radar-lista" ref={listRef} className="bg-card relative min-h-0 flex-1 overflow-y-auto">
       {error ? (
         // Un solo aviso por fallo (D6): el toast lo calla el `meta` de la
         // consulta, que vive en `useRadar` (`hooks/use-radar.ts`).

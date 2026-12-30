@@ -18,7 +18,7 @@ import { Pista } from "@/components/ui/pista";
 import { SearchAutocomplete } from "@/components/ui/search-autocomplete";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CHART_SERIES } from "@/lib/chart-colors";
+import { SERIES_SOBRIAS } from "@/lib/chart-colors";
 import { formatCompactCurrency, formatNumber } from "@/lib/utils";
 
 import type { FilaMariposa } from "../_hooks/utes-series";
@@ -84,14 +84,14 @@ export function UtesMariposa({
               <TableRow>
                 <TableHead className="w-[30%] text-right">
                   <span className="inline-flex items-center gap-1.5">
-                    <Muestra color={CHART_SERIES[0]} className="h-2 w-2" />
+                    <Muestra color={SERIES_SOBRIAS[0]} className="h-2 w-2" />
                     Adjudicaciones
                   </span>
                 </TableHead>
                 <TableHead className="w-[40%] text-center">UTE</TableHead>
                 <TableHead className="w-[30%]">
                   <span className="inline-flex items-center gap-1.5">
-                    <Muestra color={CHART_SERIES[1]} className="h-2 w-2" />
+                    <Muestra color={SERIES_SOBRIAS[2]} className="h-2 w-2" />
                     Importe
                   </span>
                 </TableHead>
@@ -105,7 +105,7 @@ export function UtesMariposa({
                       <span className="tf-tnum text-tf-meta w-9 shrink-0 text-right font-semibold">
                         {formatNumber(fila.count)}
                       </span>
-                      <Ala pct={fila.pctCount} lado="izquierda" color={CHART_SERIES[0]} />
+                      <Ala pct={fila.pctCount} lado="izquierda" color={SERIES_SOBRIAS[0]} />
                     </div>
                   </TableCell>
                   <TableCell>
@@ -120,7 +120,7 @@ export function UtesMariposa({
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      <Ala pct={fila.pctImporte} lado="derecha" color={CHART_SERIES[1]} />
+                      <Ala pct={fila.pctImporte} lado="derecha" color={SERIES_SOBRIAS[2]} />
                       <span className="tf-tnum text-tf-meta w-16 shrink-0 font-semibold">
                         {formatCompactCurrency(fila.importe)}
                       </span>

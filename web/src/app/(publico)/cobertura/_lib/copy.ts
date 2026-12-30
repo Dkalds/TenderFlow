@@ -24,7 +24,6 @@ export const META = {
 } as const;
 
 export const CABECERA = {
-  kicker: "Cobertura",
   titulo: "Qué entra en TenderFlow y qué queda fuera",
   introduccion:
     "La utilidad del análisis depende de declarar el universo. Estas son las fuentes, las reglas de entrada y los límites que delimitan cada cifra del producto.",

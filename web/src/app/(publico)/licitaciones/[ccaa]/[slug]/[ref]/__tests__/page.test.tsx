@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 
 import type { LicitacionPublica } from "@/lib/publico-api";
 
@@ -50,6 +50,34 @@ describe("FichaLicitacion", () => {
 
     expect(screen.getByText("Publicación agregada")).toBeInTheDocument();
     expect(screen.queryByText("AGR")).not.toBeInTheDocument();
+  });
+
+  it("un estado sin traducción no se publica: ni el código ni un rótulo inventado", async () => {
+    await pintar(anuncio({ estado: "ADM" }));
+
+    expect(screen.queryByText("ADM")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["pscp", "Plataforma de Serveis de Contractació Pública"],
+    ["ted", "Diario Oficial de la Unión Europea (TED)"],
+  ])("cita la fuente de verdad (%s), no PLACSP para todas", async (fuente, nombre) => {
+    await pintar(anuncio({ fuente }));
+
+    expect(screen.getAllByText(nombre).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/PLACSP/)).not.toBeInTheDocument();
+  });
+
+  it("el anuncio oficial se enlaza solo si la fuente dio una dirección web", async () => {
+    await pintar(anuncio({ url: "https://contrataciondelestado.es/anuncio/1" }));
+    expect(screen.getByRole("link", { name: /Ver el anuncio oficial/ })).toHaveAttribute(
+      "href",
+      "https://contrataciondelestado.es/anuncio/1",
+    );
+
+    cleanup();
+    await pintar(anuncio({ url: "javascript:alert(1)" }));
+    expect(screen.queryByRole("link", { name: /Ver el anuncio oficial/ })).not.toBeInTheDocument();
   });
 
   it("rotula como cerrado el plazo vencido, sin prometer que sigue abierto", async () => {

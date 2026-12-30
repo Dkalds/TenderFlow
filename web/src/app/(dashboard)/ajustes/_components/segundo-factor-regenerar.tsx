@@ -7,7 +7,7 @@
  */
 
 import * as React from "react";
-import { Aviso, Panel, PanelTitle } from "@/components/console/panel";
+import { Aviso } from "@/components/console/panel";
 import { AvisoReautenticacion } from "@/components/console/aviso-reautenticacion";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { pideReautenticacion } from "@/lib/reautenticacion";
 import { useRegenerarCodigos } from "../_hooks/use-segundo-factor";
 import { codigoTotpValido, limpiarCodigo, mensajeDelSegundoFactor } from "../_lib/segundo-factor";
+import { BloqueAjuste } from "./bloque-ajuste";
 
 export function SegundoFactorRegenerar({ onRegenerados }: { onRegenerados: (codigos: string[]) => void }) {
   const regenerar = useRegenerarCodigos();
@@ -24,12 +25,10 @@ export function SegundoFactorRegenerar({ onRegenerados }: { onRegenerados: (codi
   const valido = codigoTotpValido(limpio);
 
   return (
-    <Panel>
-      <PanelTitle title="Códigos de recuperación" />
-      <p className="text-tf-meta text-muted-foreground mb-3">
-        Si los perdiste o ya gastaste alguno, genera diez nuevos. Los que tienes dejarán de valer. Para confirmarlo,
-        escribe el código que te da la app.
-      </p>
+    <BloqueAjuste
+      titulo="Códigos de recuperación"
+      explicacion="Si los perdiste o ya gastaste alguno, genera diez nuevos. Los que tienes dejarán de valer. Para confirmarlo, escribe el código que te da la app."
+    >
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(evento) => {
@@ -66,6 +65,6 @@ export function SegundoFactorRegenerar({ onRegenerados }: { onRegenerados: (codi
             {mensajeDelSegundoFactor(regenerar.error)}
           </Aviso>
         ))}
-    </Panel>
+    </BloqueAjuste>
   );
 }

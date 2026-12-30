@@ -33,7 +33,7 @@ import type { ReactNode } from "react";
 import { ExternalLink } from "lucide-react";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { urlHttp } from "@/lib/url-http";
-import { cn, EMPTY, formatCompactCurrency, formatDate, truncate } from "@/lib/utils";
+import { cn, EMPTY, formatCompactCurrency, formatDate } from "@/lib/utils";
 import { estadoLabel } from "@/lib/estados";
 import { PanelEmpty, ROTULO_DATO, SectionTitle, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -46,11 +46,12 @@ import { AgendaTareas } from "./agenda-tareas";
 import { bandaDe, claseChip, claveDe, esRevisionDeContrato, etiquetaKind, FORMA_CHIP_PLAZO } from "./agenda-meta";
 import { estadoDeFila, plazoChip, tipoDeFecha, tituloDe } from "./agenda-texto";
 
-function Dato({ label, valor }: { label: string; valor: ReactNode }) {
+/** `ancho`: el nombre de un órgano o de una empresa no cabe en media columna. */
+function Dato({ label, valor, ancho }: { label: string; valor: ReactNode; ancho?: boolean }) {
   return (
-    <div className="flex justify-between gap-3">
-      <dt className="text-muted-foreground flex-none">{label}</dt>
-      <dd className="min-w-0 truncate text-right">{valor}</dd>
+    <div className={cn("min-w-0", ancho && "col-span-2")}>
+      <dt className={ROTULO_DATO}>{label}</dt>
+      <dd className="text-tf-body mt-0.5 leading-snug break-words">{valor}</dd>
     </div>
   );
 }
@@ -58,13 +59,13 @@ function Dato({ label, valor }: { label: string; valor: ReactNode }) {
 function Cabecera({ item }: { item: PipelineAgendaItem }) {
   return (
     <div>
-      <div className="mb-1.5 flex items-center gap-1.5">
+      <div className="mb-2 flex items-center gap-1.5">
         <span className={cn(FORMA_CHIP_PLAZO, claseChip(item))}>{plazoChip(item)}</span>
         <span className={ROTULO_DATO}>{etiquetaKind(item)}</span>
       </div>
-      <h3 className="text-tf-body font-semibold">{tituloDe(item)}</h3>
-      {item.hito && <p className="text-tf-meta mt-0.5">{item.titulo ?? item.licitacion_id}</p>}
-      <p className="text-tf-micro text-muted-foreground mt-1">
+      <h3 className="font-display text-tf-lede leading-snug font-semibold text-balance">{tituloDe(item)}</h3>
+      {item.hito && <p className="text-tf-body mt-1">{item.titulo ?? item.licitacion_id}</p>}
+      <p className="text-tf-meta text-muted-foreground mt-1.5">
         {tipoDeFecha(item)}
         {item.due_date ? ` · ${formatDate(item.due_date)}` : " · sin fecha"}
         {item.due_hora ? `, ${item.due_hora}` : ""}
@@ -72,8 +73,6 @@ function Cabecera({ item }: { item: PipelineAgendaItem }) {
     </div>
   );
 }
-
-const PRIMARIO = "border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary";
 
 export function AgendaInspector({ agenda }: { agenda: Agenda }) {
   const item = agenda.active;
@@ -91,19 +90,13 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
       {!item ? (
         <PanelEmpty size="sm" hint="Selecciona un compromiso para ver su detalle." />
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-5">
           <Cabecera item={item} />
 
           {(item.kind !== "senal" || item.url) && (
             <div className="flex flex-wrap gap-1.5">
               {item.kind !== "senal" && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => agenda.abrir(item)}
-                  className={cn("flex-1", PRIMARIO)}
-                >
+                <Button type="button" size="sm" onClick={() => agenda.abrir(item)} className="flex-1">
                   {esRevision
                     ? "Registrar revisión"
                     : item.kind === "renovacion"
@@ -146,7 +139,7 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
           {item.hito && (
             <div>
               <SectionTitle>Lo que dice el pliego</SectionTitle>
-              <blockquote className="text-tf-meta">«{item.hito.texto}»</blockquote>
+              <blockquote className="text-tf-body">«{item.hito.texto}»</blockquote>
               <p className="text-tf-micro text-muted-foreground mt-1.5">
                 {item.hito.explicacion ?? (item.hito.origen_fecha === "leida" ? "Fecha escrita en el pliego." : "")}
                 {item.hito.cita ? ` Página ${item.hito.cita.page_number}.` : ""}
@@ -174,8 +167,8 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
             />
           )}
 
-          <dl className="border-divider text-tf-meta space-y-1.5 border-t pt-3">
-            {item.organo && <Dato label="Órgano" valor={truncate(item.organo, 40)} />}
+          <dl className="border-divider grid grid-cols-2 gap-x-4 gap-y-3 border-t pt-4">
+            {item.organo && <Dato ancho label="Órgano" valor={item.organo} />}
             <Dato
               label="Importe"
               valor={
@@ -193,7 +186,7 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
               <Dato label="Licitación" valor={estadoLabel(item.expediente_estado) || "Cerrada"} />
             )}
             {(item.kind === "renovacion" || item.kind === "pursuit") && item.adjudicatario && (
-              <Dato label="Adjudicatario" valor={truncate(item.adjudicatario, 36)} />
+              <Dato ancho label="Adjudicatario" valor={item.adjudicatario} />
             )}
             {item.kind === "renovacion" && item.riesgo_cambio != null && (
               <Dato

@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useParams } from "next/navigation";
 import { Check, ShieldAlert } from "lucide-react";
-import { Aviso, Panel, PanelEmpty, PanelError, ROTULO_DATO, SectionTitle } from "@/components/console/panel";
+import { Aviso, Panel, PanelEmpty, PanelError, PanelTitle, ROTULO_DATO } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -86,7 +86,7 @@ export function PriceScenariosPanel({
   if (retirado) {
     return (
       <Panel>
-        <SectionTitle>Escenarios de precio</SectionTitle>
+        <PanelTitle title="Escenarios de precio" />
         <Aviso tone="info" role="note">
           El lote {numero} ya no figura publicado. No hay presupuesto para calcular sus precios.
         </Aviso>
@@ -99,7 +99,7 @@ export function PriceScenariosPanel({
   if (query.error) {
     return (
       <Panel>
-        <SectionTitle>Escenarios de precio</SectionTitle>
+        <PanelTitle title="Escenarios de precio" />
         {/* Un fallo no es «sin comparables»: eso llega como una lista vacía y
             tiene su propio vacío más abajo. */}
         <PanelError
@@ -118,7 +118,7 @@ export function PriceScenariosPanel({
     const objeto = lote == null ? "del expediente" : `del lote ${numero ?? lote}`;
     return (
       <Panel>
-        <SectionTitle>Escenarios de precio</SectionTitle>
+        <PanelTitle title="Escenarios de precio" />
         <Aviso tone="warning" role="note">
           {data.tender_amount_base === "con_iva"
             ? `El presupuesto ${objeto} incluye IVA.`
@@ -142,16 +142,15 @@ export function PriceScenariosPanel({
 
   return (
     <Panel>
-      <SectionTitle
-        hint={
-          <span className="flex flex-wrap items-center gap-1.5">
+      <PanelTitle
+        title="Escenarios de precio"
+        actions={
+          <>
             {lote != null && <Badge variant="outline">Lote {numero ?? lote}</Badge>}
             <Badge variant={qualityVariant}>Muestra {data.sample_quality}</Badge>
-          </span>
+          </>
         }
-      >
-        Escenarios de precio
-      </SectionTitle>
+      />
       <p className="text-muted-foreground text-tf-meta mb-3">
         {lote != null
           ? `Cuantiles de bajas observadas, sobre el presupuesto del lote ${numero ?? lote}.`
@@ -193,8 +192,8 @@ export function PriceScenariosPanel({
               return (
                 <div key={scenario.name} className="border-divider bg-background rounded-xl border p-3.5">
                   <p className={ROTULO_DATO}>{names[scenario.name]}</p>
-                  <p className="tf-tnum text-tf-title mt-1.5 font-semibold">{eur(scenario.price_eur)}</p>
-                  <p className="text-primary text-tf-meta mt-1 font-medium">Baja {percent(scenario.discount)}</p>
+                  <p className="tf-tnum font-display text-tf-title mt-1.5 font-semibold">{eur(scenario.price_eur)}</p>
+                  <p className="text-tf-meta mt-1 font-medium">Baja {percent(scenario.discount)}</p>
                   {/* F2.4 — sólo cuando el pliego publica tarifas y horas; la
                       API lo calcula y declara la fuente. */}
                   {scenario.margen_implicito && (

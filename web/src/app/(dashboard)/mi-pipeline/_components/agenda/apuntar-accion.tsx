@@ -28,9 +28,11 @@ export interface AccionApuntada {
 }
 
 export function ApuntarAccion({
+  variant,
   guardando,
   onGuardar,
 }: {
+  variant: "tinted" | "quiet";
   guardando: boolean;
   /** `alGuardar` se llama cuando la API confirma: es lo que cierra la capa. */
   onGuardar: (accion: AccionApuntada, alGuardar: () => void) => void;
@@ -57,10 +59,7 @@ export function ApuntarAccion({
           type="button"
           // La fila selecciona al pulsarla; el botón no tiene por qué.
           onClick={(event) => event.stopPropagation()}
-          className={cn(
-            buttonVariants({ variant: "outline", size: "sm" }),
-            "border-primary-line bg-primary-selected text-primary hover:bg-primary-soft hover:text-primary truncate",
-          )}
+          className={cn(buttonVariants({ variant, size: "sm" }), "truncate")}
         >
           Apuntar acción
         </button>

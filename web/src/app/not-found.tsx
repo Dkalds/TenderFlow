@@ -1,5 +1,8 @@
-import { EnlaceIrPublico } from "@/app/(publico)/_components/enlace-ir";
+import Link from "next/link";
+import { MarcoPuerta } from "@/app/(publico)/_components/marco-puerta";
+import { CTA_PRIMARIO, CTA_SECUNDARIO } from "@/app/(publico)/_components/piel-publica";
 import { Puerta } from "@/app/(publico)/_components/puerta";
+import { cn } from "@/lib/utils";
 
 /**
  * 404 de última instancia: URLs que no caen en ningún grupo de rutas.
@@ -12,33 +15,26 @@ import { Puerta } from "@/app/(publico)/_components/puerta";
  * son la portada y los índices públicos y no `/resumen`, que para él es otro
  * muro de login.
  *
- * Va con la carcasa de la puerta (decisión D4): la cabecera mínima con el logo
- * enlazado y la composición editorial de la portada. Era una `Card` centrada
- * con un icono de interrogación, el 404 por defecto de las plantillas.
- *
- * Las 404 de las rutas que sí existen —un hub sin resultados, una ficha
- * despublicada— las atiende `app/(publico)/not-found.tsx`, que conserva la
- * cabecera y el pie del sitio.
+ * Va con la pantalla partida de la puerta. Las 404 de las rutas que sí existen
+ * —un hub sin resultados, una ficha despublicada— las atiende
+ * `app/(publico)/not-found.tsx`, que conserva la cabecera y el pie del sitio.
  */
 export default function RootNotFound() {
   return (
-    <Puerta
-      kicker="Error 404"
-      titulo="Esta página no existe"
-      lede="Puede que el enlace sea antiguo o que la dirección esté mal escrita."
-    >
-      <ul className="space-y-3">
-        <li>
-          <EnlaceIrPublico href="/" className="text-base">
+    <MarcoPuerta>
+      <Puerta
+        titulo="Esta página no existe"
+        lede="Error 404. Puede que el enlace sea antiguo o que la dirección esté mal escrita."
+      >
+        <div className="flex flex-col gap-3">
+          <Link href="/" className={CTA_PRIMARIO}>
             Ir a la portada
-          </EnlaceIrPublico>
-        </li>
-        <li>
-          <EnlaceIrPublico href="/licitaciones" className="text-base">
+          </Link>
+          <Link href="/licitaciones" className={cn(CTA_SECUNDARIO, "px-4")}>
             Licitaciones por comunidad autónoma
-          </EnlaceIrPublico>
-        </li>
-      </ul>
-    </Puerta>
+          </Link>
+        </div>
+      </Puerta>
+    </MarcoPuerta>
   );
 }

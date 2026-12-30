@@ -124,9 +124,9 @@ test("al volver de la ficha completa siguen la bandeja, el orden y la fila", asy
   await page.goto("/radar");
   await seleccionarFilaDelRadar(page, TITULO);
   const todas = page.getByRole("group", { name: "Bandejas" }).getByRole("button", { name: /^Todas\b/ });
-  const importe = page.getByRole("group", { name: "Orden" }).getByRole("button", { name: "Importe" });
+  const orden = page.getByRole("combobox", { name: "Orden" });
   await todas.click();
-  await importe.click();
+  await orden.selectOption({ label: "Importe" });
 
   // Una que no sea la primera: esa es la de por defecto y no probaría nada.
   const segunda = page.locator("[data-active]").nth(1);
@@ -141,12 +141,12 @@ test("al volver de la ficha completa siguen la bandeja, el orden y la fila", asy
   await page.goBack();
   await expect(page).toHaveURL(/\/radar\?/);
   await expect(todas).toHaveAttribute("aria-pressed", "true");
-  await expect(importe).toHaveAttribute("aria-pressed", "true");
+  await expect(orden.locator("option:checked")).toHaveText("Importe");
   await expect(activa.getByRole("button", { name: elegida!, exact: true })).toBeVisible();
 
   // Lo que se cambia con la ficha abierta sigue al cerrarla con «atrás»: esa
   // entrada del historial guarda la lista de antes de abrirla.
-  await page.getByRole("group", { name: "Orden" }).getByRole("button", { name: "Plazo" }).click();
+  await orden.selectOption({ label: "Plazo" });
   await expect(activa.getByRole("button", { name: elegida!, exact: true })).toBeVisible();
   await page.keyboard.press("j");
   await expect(activa.getByRole("button", { name: elegida!, exact: true })).toHaveCount(0);
@@ -155,7 +155,7 @@ test("al volver de la ficha completa siguen la bandeja, el orden y la fila", asy
   await page.goBack();
   await expect(ficha).toHaveCount(0);
   await expect(page).toHaveURL(/\/radar\?.*orden=plazo/);
-  await expect(importe).toHaveAttribute("aria-pressed", "false");
+  await expect(orden.locator("option:checked")).toHaveText("Plazo");
   await expect(todas).toHaveAttribute("aria-pressed", "true");
   await expect(activa.getByRole("button", { name: otra!, exact: true })).toBeVisible();
 });

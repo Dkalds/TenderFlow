@@ -157,7 +157,7 @@ export function AtencionCards() {
   const cargando = hoy.isLoading;
 
   return (
-    <StatStrip columns={4}>
+    <StatStrip columns={4} sinMarco className="border-divider border-y">
       <StatCell
         label="Nuevas"
         loading={novedades.isLoading}

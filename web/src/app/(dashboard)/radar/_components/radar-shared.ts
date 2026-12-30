@@ -16,56 +16,34 @@
  * fila es una ficha en columna (ver `radar-fila.tsx`), y la cabecera de columnas
  * desaparece porque no habría columnas que rotular.
  *
- * Fue `md` hasta el 2026-09-27. Las columnas fijas y los huecos suman ~766 px
- * antes del título; a 768 px de pantalla, con el rail de 84, quedan 684, y
- * `#main-content` desbordaba 133 px en horizontal. A 1024 quedan 940, menos los
- * 10 de la barra de la lista: el título se lleva ~164 (medido). El umbral de
- * JS (`MQ_TABLA_RADAR`) tiene que ser el mismo `lg`, en rem como el de
- * Tailwind, y `radar-grid.test.ts` hace la cuenta.
+ * A 768 px, con el rail de 84, quedan 684: menos de lo que piden las columnas
+ * fijas y sus huecos. El umbral de JS (`MQ_TABLA_RADAR`) tiene que ser el mismo
+ * `lg`, en rem como el de Tailwind, y `radar-grid.test.ts` hace la cuenta.
  *
  * Vive aquí y no en uno de los dos componentes que la usan porque cabecera y
  * fila tienen que compartir exactamente el mismo reparto: si divergen, los
  * rótulos dejan de caer sobre sus datos.
  *
- * La columna del score mide 52 px: debajo de la cifra va la banda en frase y a
- * 11 px («Atractiva», la más ancha, son ~47 px en Geist), no el código en
- * versal de 8 px que cabía en 46. Los 6 px salen de Órgano, que ya trunca, no
- * de Licitación: el `1fr` del título queda igual.
+ * La columna del score mide 108 px: la cota (48) y, a su lado, la huella sobre
+ * la palabra de la banda («Atractiva», ~47 px a 11 px).
  *
- * La columna de acciones mide 116 px (antes 108, que se quitan de Importe):
- * descartar + seguir (26 px cada uno, `gap` de 6) + «Abrir» suman ~113 px. En
- * 108 no cabían, y como los botones de icono podían encogerse, «Descartar»
- * quedaba por debajo de los 24 px de WCAG 2.5.8 (axe `target-size`, /radar).
- * Ahora los botones de icono son `flex-none` y la columna los aloja enteros.
+ * El órgano no tiene columna: va en la segunda línea del título, y el ancho que
+ * pedía se lo queda la licitación, que es lo que se lee. Así la tabla cabe
+ * también con la ficha del expediente abierta al lado, más ancha que el
+ * inspector, sin una rejilla aparte.
  *
- * **Entre `lg` y `xl` hay un cuarto botón**: «Ver ficha», porque ahí el
- * inspector es un `Sheet` y no hay otro disparador (`conFicha`, que sale de
- * `useModoInspector()`: `Sheet` desde 768 y anclado desde 1280; por debajo de
- * 1024 el botón va en la ficha, no en la tabla). Son 3 × 26 +
- * «Abrir» + 3 huecos de 6 ≈ 143 px: en 116 los botones no encogen (son
- * `flex-none`), así que la fila desbordaba por la izquierda —`justify-end`—
- * y se montaba sobre Plazo. El E2E de accesibilidad corre a 1280, donde solo
- * hay tres, y no lo veía. En esa franja la columna pasa a 148 px y los 32 salen
- * de Órgano, que ya trunca, no de Licitación: el `1fr` del título queda igual.
- * `responsive.spec.ts` lo mide a 1024 px.
+ * La columna de acciones mide 116 px: descartar + seguir (26 px cada uno, `gap`
+ * de 6) + «Abrir» suman ~113, y los botones de icono son `flex-none` para no
+ * bajar de los 24 px de WCAG 2.5.8. **Entre `lg` y `xl` hay un cuarto botón**,
+ * «Ver ficha», porque ahí el inspector es un `Sheet` y no hay otro disparador
+ * (`conFicha`, que sale de `useModoInspector()`): son ~143 px, y la columna pasa
+ * a 148. `responsive.spec.ts` lo mide a 1024 px.
  *
- * **A partir de `xl` la tabla no lleva columna de Tecnología.** Ahí el inspector
- * va anclado y se come 432 px: a 1280, con el rail de 84, a la tabla le quedan
- * 764, y las siete columnas piden ~766 antes del título. El título se quedaba
- * en 0 px (ya estaba en ~16 con el rail de 56). La tecnología pasa a la línea
- * secundaria del título, como en la ficha, y el inspector la repite para la
- * fila activa. Órgano cede además 20 px (ya trunca): el título es lo que se
- * lee en el Radar. A 1280 le quedan ~150 px y a 1366, ~235.
- *
- * **Con la ficha del expediente abierta al lado** (más ancha que el inspector) la
- * lista baja de 46rem y cede Órgano (`OCULTO_SI_ESTRECHA`): a 1280 el título
- * medía 81 px. Lo mide el contenedor `radar` de `radar-view.tsx`.
+ * **A partir de `xl` la tabla no lleva columna de Tecnología**: el inspector
+ * anclado se come 432 px y la tecnología pasa a la segunda línea del título.
  */
 export const RADAR_GRID =
-  "lg:grid-cols-[52px_1fr_138px_132px_100px_96px_148px] xl:grid-cols-[52px_1fr_150px_100px_96px_116px] xl:@max-[46rem]/radar:grid-cols-[52px_1fr_100px_96px_116px] lg:gap-3 lg:px-3.5";
-
-/** La celda de Órgano y su rótulo, cuando la ficha estrecha la lista. */
-export const OCULTO_SI_ESTRECHA = "xl:@max-[46rem]/radar:hidden";
+  "lg:grid-cols-[108px_1fr_132px_100px_96px_148px] xl:grid-cols-[108px_1fr_100px_88px_116px] lg:gap-3 lg:px-3.5";
 
 /** Banda de scoring que devuelve el backend (`Caliente|Atractiva|Tibia|Descarte`). */
 const TEXTO_BANDA: Record<string, string> = {
@@ -75,21 +53,9 @@ const TEXTO_BANDA: Record<string, string> = {
   Descarte: "text-[hsl(var(--score-skip))]",
 };
 
-const FONDO_BANDA: Record<string, string> = {
-  Caliente: "bg-[hsl(var(--score-hot))]",
-  Atractiva: "bg-[hsl(var(--score-warm))]",
-  Tibia: "bg-[hsl(var(--score-cold))]",
-  Descarte: "bg-[hsl(var(--score-skip))]",
-};
-
 /** Clase de texto en el color de la banda (la cifra del score). */
 export function claseTextoBanda(band: string | null | undefined): string {
   return TEXTO_BANDA[band ?? ""] ?? TEXTO_BANDA.Descarte;
-}
-
-/** Clase de fondo en el color de la banda (la marca lateral de la fila activa). */
-export function claseFondoBanda(band: string | null | undefined): string {
-  return FONDO_BANDA[band ?? ""] ?? FONDO_BANDA.Descarte;
 }
 
 export interface Urgency {

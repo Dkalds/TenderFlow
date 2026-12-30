@@ -21,7 +21,8 @@ export interface EstadoSistemaCardProps {
 export function EstadoSistemaCard({ health, isLoading, isError }: EstadoSistemaCardProps) {
   return (
     <Panel>
-      <PanelTitle title="Respuesta del chequeo de salud" hint="Tal como la devuelve la API, sin interpretar" />
+      <PanelTitle title="Respuesta del chequeo de salud" as="h2" />
+      <p className="text-tf-body text-muted-foreground mb-2">Tal como la devuelve la API, sin interpretar.</p>
       {isLoading ? (
         <div className="space-y-2">
           <Skeleton className="h-5 w-full" />
@@ -36,7 +37,7 @@ export function EstadoSistemaCard({ health, isLoading, isError }: EstadoSistemaC
         />
       ) : (
         <details>
-          <summary className="text-tf-meta text-muted-foreground hover:text-foreground cursor-pointer select-none">
+          <summary className="text-tf-body hover:text-primary min-h-6 cursor-pointer content-center font-medium select-none max-md:min-h-8">
             Ver la respuesta
           </summary>
           <dl className="divide-divider mt-2 divide-y">

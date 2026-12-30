@@ -48,20 +48,18 @@ export function AmbitoIntro() {
       // Sin fundido de entrada: sale al cargar la pantalla, con el resto.
       // Tampoco con poco alto (un móvil apaisado ya mide `md` de ancho): allí
       // estos 70 px dejaban el Radar en una fila a la vista.
-      className="border-divider bg-card text-tf-meta hidden flex-none items-start gap-2 border-b px-3.5 py-2.5 md:flex [@media(max-height:30rem)]:hidden"
+      // Una línea: es una nota al margen del ámbito, no lo primero que se mira.
+      className="bg-accent text-accent-foreground text-tf-meta hidden flex-none items-center gap-2 px-3.5 py-1 md:flex [@media(max-height:30rem)]:hidden"
     >
-      <Info className="text-muted-foreground mt-0.5 h-3.5 w-3.5 flex-none" aria-hidden="true" />
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <p className="text-foreground font-medium">El ámbito filtra todas las pantallas.</p>
-        <p className="text-muted-foreground">
-          Añade filtros con «+ Añadir»; el número de la derecha son las licitaciones que encajan. Si compartes el
-          enlace, compartes el ámbito.
-        </p>
-      </div>
+      <Info className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+      <p className="min-w-0 flex-1">
+        <span className="font-medium">El ámbito filtra todas las pantallas.</span> Añade filtros con «+ Añadir»; el
+        número de la derecha son las licitaciones que encajan. Si compartes el enlace, compartes el ámbito.
+      </p>
       <button
         type="button"
         onClick={marcarAmbitoIntroVista}
-        className="text-muted-foreground hover:bg-muted hover:text-foreground grid h-6 w-6 flex-none place-items-center rounded-md transition-colors"
+        className="hover:bg-primary-hover grid h-6 w-6 flex-none place-items-center rounded-md transition-colors"
         aria-label="Entendido, no volver a mostrar"
       >
         <X className="h-3.5 w-3.5" aria-hidden="true" />

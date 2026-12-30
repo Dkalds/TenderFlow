@@ -68,7 +68,7 @@ export function SavedViewsMenu(montaje: MontajeDiferido = {}) {
           onPointerEnter={adelantar}
           onFocus={adelantar}
         >
-          <Bookmark className="text-primary" aria-hidden="true" />
+          <Bookmark aria-hidden="true" />
           Vistas
         </Button>
       </PopoverTrigger>

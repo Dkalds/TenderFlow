@@ -51,7 +51,8 @@ describe("trazo del monograma", () => {
   it("el favicon, que no puede importar el módulo, dibuja el mismo trazo con el mismo grosor", () => {
     for (const d of TF_MARK_PATHS) expect(FAVICON).toContain(`d="${d}"`);
     expect(FAVICON).toContain(`stroke-width="${TF_MARK_STROKE}"`);
-    expect(FAVICON).toContain(`fill="${MARCA_HEX.naranjaFavicon}"`);
+    expect(FAVICON).toContain(`fill="${MARCA_HEX.brand}"`);
+    expect(FAVICON).toContain(`stroke="${MARCA_HEX.brandInk}"`);
   });
 
   it("la proporción del glifo es una fracción del lado de la caja", () => {
@@ -66,8 +67,10 @@ describe("MARCA_HEX", () => {
   });
 
   it("los colores que se pintan fuera del navegador son los de los tokens de la hoja", () => {
-    expect(MARCA_HEX.naranja).toBe(hslAHex(token(".dark", "primary")));
-    expect(MARCA_HEX.oxido).toBe(hslAHex(token(":root", "primary")));
+    expect(MARCA_HEX.acento).toBe(hslAHex(token(".dark", "primary")));
+    expect(MARCA_HEX.brand).toBe(hslAHex(token(":root", "primary")));
+    expect(MARCA_HEX.brandInk).toBe(hslAHex(token(":root", "primary-foreground")));
+    expect(MARCA_HEX.gris).toBe(hslAHex(token(".dark", "muted-foreground")));
     expect(MARCA_HEX.tinta).toBe(hslAHex(token(".dark", "background")));
     expect(MARCA_HEX.papel).toBe(hslAHex(token(".dark", "foreground")));
   });
@@ -83,13 +86,13 @@ describe("MARCA_HEX", () => {
       [oscuro, "--ge-fondo", MARCA_HEX.tinta],
       [oscuro, "--ge-texto", MARCA_HEX.papel],
       [oscuro, "--ge-tenue", MARCA_HEX.gris],
-      [oscuro, "--ge-acento", MARCA_HEX.naranja],
+      [oscuro, "--ge-acento", MARCA_HEX.acento],
       [oscuro, "--ge-sobre-acento", MARCA_HEX.tinta],
       [claro, "--ge-fondo", MARCA_HEX.papel],
       [claro, "--ge-texto", MARCA_HEX.tinta],
       // La tinta al 72 %: el gris sobre papel no llega a AA.
       [claro, "--ge-tenue", `${MARCA_HEX.tinta}B8`],
-      [claro, "--ge-acento", MARCA_HEX.oxido],
+      [claro, "--ge-acento", MARCA_HEX.brand],
       [claro, "--ge-sobre-acento", MARCA_HEX.papel],
     ];
     for (const [bloque, variable, valor] of esperado) expect(bloque).toContain(`${variable}: ${valor};`);

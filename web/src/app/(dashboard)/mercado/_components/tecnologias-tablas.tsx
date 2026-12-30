@@ -1,14 +1,14 @@
 "use client";
 
 /**
- * La tabla agregada de tecnologías (con su buscador local) y la rejilla de las
+ * La tabla agregada de tecnologías (con su buscador local) y la lista de las
  * veinte licitaciones con más score.
  *
  * El buscador filtra en cliente sobre lo que ya vino: el endpoint devuelve el
  * agregado completo, así que no hay nada que volver a pedir.
  */
 
-import { ChipBanda } from "@/components/console/chip-banda";
+import { CotaScore } from "@/components/console/chip-banda";
 import { Panel, PanelTitle } from "@/components/console/panel";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -32,7 +32,7 @@ export function TecnologiasTabla({
   isLoading: boolean;
 }) {
   return (
-    <Panel>
+    <Panel className="min-w-0">
       <PanelTitle title="Todas las tecnologías" />
       <div className="relative mb-3 max-w-sm">
         <Search
@@ -92,37 +92,34 @@ export function TecnologiasTabla({
 }
 
 /**
- * La banda la decide el backend (ADR-014): el chip pinta `band`, no un umbral
+ * La banda la decide el backend (ADR-014): la cota pinta `band`, no un umbral
  * del score calculado aquí. El título abre la ficha como en el resto de listas.
  */
 export function TecnologiasTopScore({ items }: { items: ScoredItem[] }) {
   return (
-    <Panel>
+    <Panel className="min-w-0">
       <PanelTitle title="Las 20 licitaciones mejor puntuadas" />
-      <ul className="grid gap-3 sm:grid-cols-2">
+      <ul className="divide-divider divide-y">
         {items.slice(0, 20).map((item) => (
-          <li key={item.id_externo} className="border-divider space-y-1 rounded-md border p-3">
-            <div className="flex items-start justify-between gap-2">
-              <span className="text-tf-micro text-muted-foreground font-mono">{item.id_externo}</span>
-              <span className="flex items-center gap-1.5">
-                <span className="text-tf-meta font-semibold tabular-nums">
-                  <span className="sr-only">Score </span>
-                  {item.score}
-                </span>
-                <ChipBanda banda={item.band} />
-              </span>
-            </div>
-            <Pista contenido={item.titulo ?? item.id_externo}>
-              <EnlaceFicha
-                idExterno={item.id_externo}
-                className="text-tf-body hover:text-primary line-clamp-2 font-medium"
-              >
-                {item.titulo || item.id_externo}
-              </EnlaceFicha>
-            </Pista>
-            <div className="text-tf-meta text-muted-foreground flex items-center justify-between gap-2">
-              <span>{formatCurrency(item.importe)}</span>
-              {item.organo_contratacion && <span className="max-w-[50%] truncate">{item.organo_contratacion}</span>}
+          <li key={item.id_externo} className="flex items-start gap-3 py-3 first:pt-1 last:pb-0">
+            <span>
+              <span className="sr-only">Puntuación, banda {item.band}: </span>
+              <CotaScore score={item.score} banda={item.band} size="md" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <Pista contenido={item.titulo ?? item.id_externo}>
+                <EnlaceFicha
+                  idExterno={item.id_externo}
+                  className="text-tf-body hover:text-primary line-clamp-2 font-medium"
+                >
+                  {item.titulo || item.id_externo}
+                </EnlaceFicha>
+              </Pista>
+              <div className="text-tf-meta text-muted-foreground mt-0.5 flex flex-wrap items-baseline gap-x-3">
+                <span className="tf-tnum text-foreground font-medium">{formatCurrency(item.importe)}</span>
+                {item.organo_contratacion && <span className="min-w-0 truncate">{item.organo_contratacion}</span>}
+                <span className="text-tf-micro font-mono">{item.id_externo}</span>
+              </div>
             </div>
           </li>
         ))}

@@ -57,7 +57,8 @@ export function FormularioSolicitud() {
       method="post"
       action="/api/v1/publico/solicitudes-acceso"
       tabIndex={-1}
-      className="border-divider bg-card mt-10 w-full scroll-mt-40 rounded-xl border p-6 text-left focus:outline-none sm:scroll-mt-24 md:mt-0"
+      // `text-card-foreground`: el cierre lo monta sobre la banda pino, cuya tinta clara heredaría.
+      className="border-divider bg-card text-card-foreground w-full scroll-mt-24 rounded-xl border p-6 text-left focus:outline-none sm:p-8"
     >
       {/* Superficie desde la que se envía, no CTA pulsado: los tres botones
           llevan al mismo ancla de este mismo formulario, así que sin

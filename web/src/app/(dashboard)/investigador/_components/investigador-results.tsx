@@ -94,7 +94,7 @@ export function InvestigadorResults({
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {/* El recuento se anuncia al llegar: con lector de pantalla, una
               búsqueda terminada no tenía ninguna señal. */}
-          <h2 id="investigador-resultados" className="text-tf-body font-semibold" aria-live="polite">
+          <h2 id="investigador-resultados" className="font-display text-tf-title font-semibold" aria-live="polite">
             {encabezado({ enPantalla: results.length, hayMas, total, source, interpretacion })}
           </h2>
           {/* La fuente es la que llegó en la respuesta, no la que se esperaba.

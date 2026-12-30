@@ -106,7 +106,7 @@ export function KeywordsAfinidadCard({
   return (
     <Panel>
       <PanelTitle title="Palabras clave de afinidad" />
-      <p className="text-tf-meta text-muted-foreground mb-3">
+      <p className="text-tf-body text-muted-foreground mb-3">
         Se buscan completas en el título y la descripción. Cada una que aparece da un tercio de la afinidad; con tres,
         el máximo.
       </p>
@@ -174,7 +174,7 @@ export function CpvsInteresCard({
   return (
     <Panel>
       <PanelTitle title="CPV de interés" />
-      <p className="text-tf-meta text-muted-foreground mb-3">
+      <p className="text-tf-body text-muted-foreground mb-3">
         El mismo código da la afinidad máxima; otro de su rama, un 80 %. La rama de 72000000 es todo lo que empieza por
         72; la de 72267000, por 7226.
       </p>

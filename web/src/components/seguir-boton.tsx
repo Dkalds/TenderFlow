@@ -36,6 +36,7 @@
 import * as React from "react";
 import { Bell, BellRing, Eye, EyeOff, Loader2, Star } from "lucide-react";
 
+import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useSeguimiento } from "@/hooks/use-seguimiento";
 import type { FollowKind, TargetType } from "@/hooks/use-follows";
@@ -168,14 +169,14 @@ export function SeguirBoton({
 
   const piel = clases
     ? cn(clases.base, sigue ? clases.activo : clases.inactivo)
-    : cn(
-        "tf-pressable inline-flex items-center gap-1.5 rounded-md border text-tf-meta font-medium",
-        "disabled:pointer-events-none disabled:opacity-60",
-        variante === "texto" ? "h-8 px-2.5 md:h-7" : "h-7 w-7 justify-center",
-        sigue
-          ? "border-primary-line bg-primary-selected text-primary hover:bg-primary-soft"
-          : "border-divider text-muted-foreground hover:text-foreground",
-      );
+    : variante === "texto"
+      ? buttonVariants({ variant: sigue ? "tinted" : "quiet", size: "sm" })
+      : // Sin caja, como los demás iconos de una fila: encendido lo dicen el relleno y el color.
+        buttonVariants({
+          variant: "ghost",
+          size: "icon-sm",
+          className: sigue ? "text-primary hover:text-primary" : "text-muted-foreground",
+        });
 
   return (
     <button

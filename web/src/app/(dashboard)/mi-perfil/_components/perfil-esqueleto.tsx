@@ -7,10 +7,13 @@ import { Skeleton } from "@/components/ui/skeleton";
  */
 export function PerfilEsqueleto() {
   return (
-    <div className="max-w-2xl space-y-4">
-      <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-64 w-full rounded-xl" />
-      <Skeleton className="h-48 w-full rounded-xl" />
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,42rem)_minmax(0,1fr)] xl:items-start">
+      <div className="space-y-4">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-64 w-full rounded-xl" />
+        <Skeleton className="h-48 w-full rounded-xl" />
+      </div>
+      <Skeleton className="h-[420px] w-full rounded-xl max-xl:hidden" />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { MarcoPuerta } from "@/app/(publico)/_components/marco-puerta";
 import { SuperficiePrivada } from "@/components/layout/superficie-privada";
 
 /**
@@ -34,5 +35,9 @@ export const metadata: Metadata = {
  * `SuperficiePrivada` lee `headers()` para el script de tema.
  */
 export default function LoginLayout({ children }: { children: React.ReactNode }) {
-  return <SuperficiePrivada>{children}</SuperficiePrivada>;
+  return (
+    <SuperficiePrivada>
+      <MarcoPuerta>{children}</MarcoPuerta>
+    </SuperficiePrivada>
+  );
 }

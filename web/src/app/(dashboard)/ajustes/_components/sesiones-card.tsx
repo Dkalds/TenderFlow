@@ -11,8 +11,9 @@
  * que no reconoces está viva o es un portátil olvidado.
  */
 
+import * as React from "react";
 import { ErrorDeAccion } from "@/components/console/aviso-reautenticacion";
-import { Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
+import { PanelEmpty, PanelError } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,8 +21,11 @@ import { useCerrarOtrasSesiones, useRevocarSesion, useSesiones } from "@/hooks/u
 import type { SessionsResult } from "@/lib/api-types";
 import { formatDateTime, formatRelativeTime } from "@/lib/utils";
 import { dispositivo } from "../_lib/dispositivo";
+import { BloqueAjuste } from "./bloque-ajuste";
 
 type Sesion = NonNullable<SessionsResult["items"]>[number];
+
+const SESIONES_A_LA_VISTA = 5;
 
 function detalle(sesion: Sesion): string {
   const partes: string[] = [];
@@ -38,20 +42,22 @@ export function SesionesCard() {
   const cerrarOtras = useCerrarOtrasSesiones();
   const sesiones = [...(data?.items ?? [])].sort((a, b) => Number(b.actual) - Number(a.actual));
   const hayOtras = sesiones.some((sesion) => !sesion.actual);
+  const [todas, setTodas] = React.useState(false);
+  const ocultas = todas ? 0 : Math.max(0, sesiones.length - SESIONES_A_LA_VISTA);
 
   return (
-    <Panel id="sesiones" className="scroll-mt-4">
-      <PanelTitle
-        title="Sesiones abiertas"
-        as="h2"
-        actions={
-          hayOtras && (
-            <Button size="sm" variant="outline" disabled={cerrarOtras.isPending} onClick={() => cerrarOtras.mutate()}>
-              Cerrar las demás
-            </Button>
-          )
-        }
-      />
+    <BloqueAjuste
+      id="sesiones"
+      titulo="Sesiones abiertas"
+      explicacion="Los navegadores que tienen tu cuenta abierta. Si no reconoces alguno, ciérralo y cambia la contraseña."
+      lateral={
+        hayOtras && (
+          <Button size="sm" variant="outline" disabled={cerrarOtras.isPending} onClick={() => cerrarOtras.mutate()}>
+            Cerrar las demás
+          </Button>
+        )
+      }
+    >
       {isPending ? (
         <Skeleton className="h-24 w-full rounded-md" />
       ) : error ? (
@@ -67,7 +73,7 @@ export function SesionesCard() {
         <PanelEmpty size="sm" title="Sin sesiones activas" hint="Solo aparecen las sesiones abiertas y sin caducar." />
       ) : (
         <ul className="divide-divider divide-y">
-          {sesiones.map((sesion) => {
+          {sesiones.slice(0, sesiones.length - ocultas).map((sesion) => {
             const nombre = dispositivo(sesion.user_agent);
             return (
               <li key={sesion.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
@@ -98,11 +104,22 @@ export function SesionesCard() {
           })}
         </ul>
       )}
+      {sesiones.length > SESIONES_A_LA_VISTA && (
+        <Button
+          size="sm"
+          variant="quiet"
+          className="mt-3"
+          aria-expanded={todas}
+          onClick={() => setTodas((antes) => !antes)}
+        >
+          {todas ? "Ver menos" : `Ver las demás (${ocultas})`}
+        </Button>
+      )}
       {(revocar.error || cerrarOtras.error) && (
         <div className="mt-3">
           <ErrorDeAccion error={cerrarOtras.error ?? revocar.error} accion="cerrar sesiones" />
         </div>
       )}
-    </Panel>
+    </BloqueAjuste>
   );
 }

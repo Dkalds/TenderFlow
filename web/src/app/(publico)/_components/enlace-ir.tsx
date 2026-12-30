@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
  *
  * `ArrowRight` y no `ArrowUpRight`: la flecha diagonal dice «sales de
  * TenderFlow», y estos enlaces llevan a otra página del propio sitio.
+ *
+ * El relleno vertical con su margen negativo da 32 px de diana sin mover el texto.
  */
 export function EnlaceIrPublico({
   href,
@@ -24,7 +26,7 @@ export function EnlaceIrPublico({
     <Link
       href={href}
       className={cn(
-        "text-primary hover:text-foreground focus-visible:ring-ring inline-flex w-fit items-center gap-1.5 rounded-sm text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none",
+        "text-primary hover:text-foreground focus-visible:ring-ring -my-1.5 inline-flex w-fit items-center gap-1.5 rounded-sm py-1.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none",
         className,
       )}
     >

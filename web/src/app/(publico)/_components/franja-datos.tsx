@@ -1,9 +1,11 @@
+import Link from "next/link";
 import { obtenerHubs, obtenerResumenPublico } from "@/lib/publico-api";
 import { formatDate, formatNumber, ZONA_ES } from "@/lib/utils";
 import { CONTENIDO } from "../_content/landing";
 
 /**
- * Tres cifras reales del corpus y su fecha, bajo el hero.
+ * Tres cifras reales del corpus y su fecha, bajo el hero: el total manda, y las
+ * otras dos son la entrada a su índice.
  *
  * La landing no citaba ni un dato pese a tener tres agregados públicos a una
  * llamada de distancia. Una página cuyo producto vende confianza en el dato no
@@ -67,39 +69,51 @@ export async function FranjaDatos() {
   // `agruparSiempre`: las tres cifras se leen juntas, y sin él el recuento de
   // códigos CPV salía como "1038" al lado de "417.182" — mismo locale, dos
   // formatos, porque `es-ES` no agrupa los números de cuatro dígitos.
-  const cifras = [
-    { valor: formatNumber(resumen.total, "es-ES", { agruparSiempre: true }), etiqueta: CONTENIDO.franjaExpedientes },
+  const cifra = (n: number) => formatNumber(n, "es-ES", { agruparSiempre: true });
+  const indices = [
     {
-      valor: formatNumber(hubs.ccaa.length, "es-ES", { agruparSiempre: true }),
+      valor: cifra(hubs.ccaa.length),
       etiqueta: CONTENIDO.franjaComunidades,
+      href: "/licitaciones",
     },
-    { valor: formatNumber(hubs.cpv.length, "es-ES", { agruparSiempre: true }), etiqueta: CONTENIDO.franjaCpv },
+    { valor: cifra(hubs.cpv.length), etiqueta: CONTENIDO.franjaCpv, href: "/cpv" },
   ];
 
   return (
-    <section aria-label="Los datos públicos en cifras" className="border-divider bg-card border-y">
-      <div className="mx-auto w-full max-w-6xl px-6 py-8">
-        <dl className="grid gap-6 sm:grid-cols-3">
-          {cifras.map((cifra) => (
-            <div key={cifra.etiqueta}>
-              <dt className="text-muted-foreground text-sm leading-relaxed">{cifra.etiqueta}</dt>
-              <dd className="font-display tf-tnum mt-1 text-3xl font-semibold tracking-[-0.02em]">{cifra.valor}</dd>
-            </div>
-          ))}
-        </dl>
-        {/* Un corpus sin fecha no pinta fecha. El backend la declara opcional
-            justamente para que el consumidor pueda callarse en vez de inventar
-            la prueba de frescura que el dato existe para respaldar. */}
-        {resumen.actualizado && (
-          <p className="text-muted-foreground mt-6 text-sm">
-            {CONTENIDO.franjaActualizado}:{" "}
-            <time dateTime={resumen.actualizado} className="text-foreground font-medium">
-              {formatDate(resumen.actualizado, "es-ES", ZONA_ES)}
-            </time>
-          </p>
-        )}
-        <p className="text-muted-foreground mt-3 text-xs leading-relaxed">{CONTENIDO.franjaNota}</p>
-      </div>
+    <section aria-label="Los datos públicos en cifras">
+      <dl>
+        <div className="flex flex-col-reverse">
+          <dt className="text-foreground/85 mt-3 text-base">{CONTENIDO.franjaExpedientes}</dt>
+          <dd className="font-display tf-tnum text-6xl leading-none font-semibold tracking-[-0.04em] md:text-7xl">
+            {cifra(resumen.total)}
+          </dd>
+        </div>
+      </dl>
+      <dl className="border-divider divide-divider mt-8 divide-y border-y">
+        {indices.map((indice) => (
+          <div key={indice.href} className="group relative flex items-baseline justify-between gap-6 py-3">
+            <dt className="text-sm">
+              <Link
+                href={indice.href}
+                className="text-muted-foreground group-hover:text-primary focus-visible:ring-ring rounded-sm transition-colors after:absolute after:inset-0 focus-visible:ring-2 focus-visible:outline-none"
+              >
+                {indice.etiqueta}
+              </Link>
+            </dt>
+            <dd className="font-display tf-tnum text-tf-display font-semibold">{indice.valor}</dd>
+          </div>
+        ))}
+      </dl>
+      {/* Un corpus sin fecha no pinta fecha: el backend la declara opcional para que aquí no se invente. */}
+      {resumen.actualizado && (
+        <p className="text-muted-foreground mt-5 text-sm">
+          {CONTENIDO.franjaActualizado}:{" "}
+          <time dateTime={resumen.actualizado} className="text-foreground font-medium">
+            {formatDate(resumen.actualizado, "es-ES", ZONA_ES)}
+          </time>
+        </p>
+      )}
+      <p className="text-muted-foreground mt-2 max-w-[62ch] text-xs leading-relaxed">{CONTENIDO.franjaNota}</p>
     </section>
   );
 }

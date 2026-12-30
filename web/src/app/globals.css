@@ -30,109 +30,86 @@
 /*
  * Tokens de TenderFlow.
  *
- * Base neutra cálida, un único acento naranja tostado (`--primary`, lo que se
- * puede hacer), superficies opacas (la página `--background` y, encima, las
- * tarjetas `--card`), una rampa semántica y una paleta de series con el
- * contraste medido. Si cambia la paleta, cambia también este párrafo: un
- * comentario que describe otra paleta manda a buscar el token equivocado (decía
- * «indigo accent» meses después de que dejara de serlo).
+ * La paleta es la de un mapa físico. Papel frío y tarjetas blancas; el verde
+ * pino (`--primary`) es lo que se puede hacer; el marco (`--rail`) es el mismo
+ * pino en oscuro, con el amarillo `--sol` solo para el sitio donde estás; y la
+ * puntuación se pinta como la altitud (`--cota-*`, `--score-*`): bajo el nivel
+ * del mar, llano, ladera y cumbre. Encima, una rampa semántica y una paleta de
+ * series con el contraste medido. Si cambia la paleta, cambia también este
+ * párrafo: un comentario que describe otra manda a buscar el token equivocado.
  */
 
 @layer base {
   :root {
     color-scheme: light;
-    --background: 40 22% 96%;
-    --foreground: 30 14% 10%;
+    --background: 132 14% 95%;
+    --foreground: 168 30% 9%;
     --card: 0 0% 100%;
-    --card-foreground: 30 14% 10%;
+    --card-foreground: 168 30% 9%;
     --popover: 0 0% 100%;
-    --popover-foreground: 30 14% 10%;
-    --primary: 22 78% 34%;
-    --primary-foreground: 36 100% 97%;
-    --secondary: 42 14% 91%;
-    --secondary-foreground: 30 14% 12%;
-    --muted: 42 14% 91%;
-    /* 40% -> 34% (2026-09-19, axe `color-contrast` en /detalle). El gris
-     * secundario va sobre superficies que no son la página: el badge neutro
-     * (`bg-muted-foreground/10`) dentro de la fila activa (`bg-primary-selected`, 10 %; era `bg-primary/9`)
-     * daba 4,04:1. A 34 % esa misma pila da 5,05:1 y la página limpia 6,59:1,
-     * lejos aún de los ~16:1 del `--foreground`: la jerarquía primario /
-     * secundario se conserva. Lo fija `contraste-tokens.test.ts`.
-     *
-     * Tono 200 -> 34 (2026-10-18): los neutros de texto, borde y sombra eran
-     * azul pizarra sobre un papel y un acento cálidos, dos familias de gris en
-     * la misma pantalla. A la misma L el gris cálido luce un poco más
-     * (Y 0,0986 frente a 0,0968), así que los ratios bajan centésimas y siguen
-     * por encima de 4,5. */
-    --muted-foreground: 34 8% 34%;
-    --accent: 26 70% 92%;
-    --accent-foreground: 22 75% 28%;
-    --destructive: 355 75% 42%;
+    --popover-foreground: 168 30% 9%;
+    --primary: 164 84% 22%;
+    --primary-foreground: 140 40% 97%;
+    --secondary: 136 12% 89%;
+    --secondary-foreground: 168 30% 11%;
+    --muted: 136 12% 89%;
+    /* El gris secundario es el mismo pino casi sin saturar: una sola familia de
+     * neutros. Su L la manda la pila más densa donde se lee, el badge neutro
+     * (`bg-muted-foreground/10`) dentro de la fila activa. */
+    --muted-foreground: 166 8% 33%;
+    --accent: 150 28% 90%;
+    --accent-foreground: 164 70% 16%;
+    --destructive: 356 74% 42%;
     --destructive-foreground: 0 0% 98%;
     /*
-     * Rampa semántica del TEMA CLARO — luminosidades fijadas por contraste, no
+     * Rampa semántica del TEMA CLARO: luminosidades fijadas por contraste, no
      * por gusto. Estos tokens se pintan sobre todo como texto (`text-warning`,
-     * `text-success`, `text-info`) sobre `--card` o sobre el fondo de página,
-     * así que su L la manda WCAG 1.4.3 (4,5:1). Como relleno sólido solo van en
-     * puntos y barras de estado, que son objeto gráfico (1.4.11, 3:1) y ya
-     * cumplen al pasar el 4,5:1 del texto; detrás de texto, solo como tinte (de
-     * /5 a /15, ver más abajo). La paleta original —pensada en oscuro, donde
-     * estos mismos valores dan 7-12:1— se quedaba en 2,9-4,4:1 en claro.
-     * Ratios recalculados (antes -> ahora), sobre tarjeta `0 0% 100%` y sobre
-     * página `40 22% 96%`:
-     *
-     *   --warning / --score-warm  40% -> 29%   card 2,91 -> 5,13 · page 2,68 -> 4,73
-     *   --urgency-medium          38% -> 28%   card 2,96 -> 5,08 · page 2,73 -> 4,68
-     *   --urgency-high            44% -> 35%   card 3,41 -> 5,07 · page 3,14 -> 4,68
-     *   --urgency-low             32% -> 29%   card 4,34 -> 5,12 · page 4,00 -> 4,72
-     *   --success                 30% -> 28%   card 4,84 -> 5,41 · page 4,47 -> 5,00
-     *   --info                    42% -> 39%   card 5,27 -> 5,92 · page 4,86 -> 5,46
-     *   --chart-3 (1.4.11, 3:1)   44% -> 32%   card 2,17 -> 3,96 · page 2,00 -> 3,65
-     *
-     * Cada uno queda 1-3 puntos de L por debajo de lo que bastaría contra la
-     * tarjeta: el suelo real no es el blanco puro sino el fondo de página, más
-     * oscuro, que resta ~0,4 al ratio. `contraste-tokens.test.ts` recalcula
-     * estos números leyendo este fichero — si alguien aclara un token, cae.
-     *
-     * Segunda pasada (2026-09-18, remediación axe `color-contrast`): el texto
-     * sobre el **propio tinte** del token —`bg-warning/15 text-warning` del
-     * `Badge`, los chips `bg-primary/10 text-primary` del ámbito, la paginación
-     * `bg-primary/14`— seguía en 3,8-4,4:1. Cerrarlo tocando la opacidad de
-     * cada tinte eran decenas de sitios; se cierra en la rampa, bajando L hasta
-     * que un tinte de hasta el 16 % sobre el fondo de página pasa 4,5:1:
-     *
-     *   --primary / --ring        40% -> 34%   tinte 16 % page 3,76 -> 4,73
-     *   --warning / --score-warm  29% -> 25%   tinte 16 % page 3,85 -> 4,73
-     *   --success                 28% -> 25%   tinte 16 % page 4,02 -> 4,70
-     *   --info                    39% -> 37%   tinte 16 % page 4,33 -> 4,65
-     *
-     * `contraste-tokens.test.ts` lo fija también («texto sobre su propio
-     * tinte»), para que el siguiente retoque de marca no lo deshaga a ciegas.
+     * `text-success`, `text-info`) sobre `--card`, sobre la página y sobre su
+     * propio tinte de hasta el 16 %, así que su L la manda WCAG 1.4.3 (4,5:1) en
+     * el peor de los tres casos. Como relleno sólido solo van en puntos y barras
+     * de estado (1.4.11, 3:1). `contraste-tokens.test.ts` recalcula los ratios
+     * leyendo este fichero: si alguien aclara un token, cae.
      */
-    --success: 150 70% 25%;
+    --success: 150 72% 24%;
     --success-foreground: 0 0% 100%;
-    --warning: 42 95% 25%;
+    --warning: 38 96% 25%;
     --warning-foreground: 42 100% 8%;
-    --info: 210 90% 37%;
+    --info: 208 88% 35%;
     --info-foreground: 0 0% 100%;
-    --border: 30 12% 40% / 0.28;
-    /* Escala de bordes con nombre (F10, 2026-10-25). Había `border-border/N` en
-     * siete valores (/25 a /80) repartidos por ~190 ficheros; ahora son tres
-     * pasos: `border` (controles y lo que se pulsa), `divider` (≈ el /60 de
-     * antes: paneles, filas, separadores; absorbió /50, /60 y /70) y
-     * `divider-subtle` (≈ el /40: filas densas y rejillas; absorbió /25, /30 y
-     * /40). El /80 pasó a `border`. Son el mismo tono que `--border` con su
-     * alfa multiplicada (0,28 × 0,6 y × 0,4): entraron con el cambio de todos
-     * los bordes a la vez, porque una opacidad encima del divisor aclararía otra vez lo
-     * que el token ya aclara. Lo vigila `restriccionesDeAspecto`
-     * (web/oxlint.config.ts): nada de `-border/N` ni `-divider/N`. */
-    --divider: 30 12% 40% / 0.17;
-    --divider-subtle: 30 12% 40% / 0.11;
-    --input: 30 12% 40% / 0.3;
-    --ring: 22 78% 34%;
+    --border: 166 14% 34% / 0.26;
+    /* Escala de bordes con nombre: `border` (controles y lo que se pulsa),
+     * `divider` (paneles, filas, separadores) y `divider-subtle` (filas densas y
+     * rejillas). Son el mismo tono con menos alfa. Nada de `-border/N` ni
+     * `-divider/N`: una opacidad encima aclararía otra vez lo que el token ya
+     * aclara. Lo vigila `restriccionesDeAspecto` (web/oxlint.config.ts). */
+    --divider: 166 14% 34% / 0.16;
+    --divider-subtle: 166 14% 34% / 0.1;
+    --input: 166 14% 34% / 0.32;
+    --ring: 164 84% 22%;
     --radius: 0.625rem;
 
-    --shadow-ink: 30 20% 10%;
+    /* El marco: pino oscuro en los dos temas. `rail-muted` es el texto de un
+     * destino en reposo y `sol` el del destino activo y su anillo de foco. El
+     * amarillo no se usa en ningún otro sitio de la consola: si aparece, dice
+     * «estás aquí». */
+    --rail: 166 58% 11%;
+    --rail-foreground: 140 16% 90%;
+    --rail-muted: 150 12% 70%;
+    --sol: 47 96% 60%;
+    --sol-foreground: 166 60% 9%;
+
+    /* La puntuación como altitud: relleno y tinta de la cota (`console/chip-banda.tsx`).
+     * De más a menos: cumbre, ladera, llano y bajo el nivel del mar. */
+    --cota-hot: 12 80% 44%;
+    --cota-hot-foreground: 0 0% 100%;
+    --cota-warm: 41 94% 60%;
+    --cota-warm-foreground: 30 70% 12%;
+    --cota-cold: 84 44% 74%;
+    --cota-cold-foreground: 96 60% 13%;
+    --cota-skip: 176 10% 85%;
+    --cota-skip-foreground: 176 12% 28%;
+
+    --shadow-ink: 166 40% 8%;
 
     /* Escala de elevación. La sombra dice «esto flota», así que solo la llevan
      * las capas que flotan: lo anclado a un control (popover, menú, select,
@@ -146,125 +123,103 @@
     --tf-shadow-md: 0 2px 4px hsl(var(--shadow-ink) / 0.05), 0 8px 20px -10px hsl(var(--shadow-ink) / 0.18);
     --tf-shadow-lg: 0 1px 0 hsl(0 0% 100% / 0.6) inset, 0 12px 36px -12px hsl(var(--shadow-ink) / 0.22);
 
-    /* Urgency semaphore (red -> green ramps only). Ver la nota de contraste
-       de la rampa semántica más arriba: los tres tramos no críticos bajan de
-       luminosidad para pasar 4,5:1 en claro.
-     *
-     * Segunda bajada (2026-12-01, axe `color-contrast` en /detalle): el plazo
-     * («24 d para cierre») va sobre la fila marcada o en hover (`primary-hover`)
-     * y sobre la abierta (`primary-selected`), y ahí daba 4,04-4,42. Ratios en
-     * página · hover · fila abierta, antes -> ahora:
-     *
-     *   --urgency-critical  48% -> 44%   4,75 · 4,42 · 4,11 -> 5,47 · 5,09 · 4,73
-     *   --urgency-high      35% -> 32%   4,68 · 4,35 · 4,04 -> 5,39 · 5,02 · 4,66
-     *   --urgency-medium    28% -> 25%   4,68 · 4,36 · 4,05 -> 5,59 · 5,20 · 4,83
-     *   --urgency-low       29% -> 26%   4,72 · 4,39 · 4,08 -> 5,60 · 5,21 · 4,84
-     */
-    --urgency-critical: 0 75% 44%;
-    --urgency-high: 30 90% 32%;
-    --urgency-medium: 45 95% 25%;
-    /* «Sin prisa» no lleva color (2026-12-05): un plazo holgado es lo normal,
-       y el verde en cada fila competía con el acento. Es el gris de
-       `--muted-foreground` (en claro, algo más oscuro para el hover y la fila
-       abierta; en oscuro, el mismo). */
-    --urgency-low: 34 8% 30%;
+    /* El plazo. Va sobre la tarjeta, la página, la fila en hover y la abierta,
+     * y la L de cada tramo la manda la última. */
+    --urgency-critical: 0 76% 43%;
+    --urgency-high: 24 92% 32%;
+    --urgency-medium: 42 96% 24%;
+    /* «Sin prisa» no lleva color: un plazo holgado es lo normal, y el verde en
+       cada fila competía con la acción. */
+    --urgency-low: 166 8% 30%;
 
-    /* Chart colors */
-    --chart-1: 22 80% 46%;
-    --chart-2: 194 85% 38%;
-    /* El amarillo era el único de los diez por debajo del 3:1 que 1.4.11 exige
-       a un objeto gráfico; ver la nota de contraste de la rampa semántica. */
-    --chart-3: 46 95% 32%;
-    --chart-4: 95 60% 40%;
-    --chart-5: 270 60% 58%;
-    --chart-6: 160 85% 32%;
-    --chart-7: 330 70% 50%;
-    --chart-8: 36 8% 48%;
-    --chart-9: 355 75% 46%;
-    --chart-10: 218 75% 48%;
+    /* Series, en orden fijo. Los nueve tonos pasan `validate_palette` del skill
+       `dataviz` en los dos temas (luminosidad, croma, daltonismo entre vecinos y
+       3:1 sobre la tarjeta); `chart-8` es el gris de «el resto». Mover uno de
+       sitio cambia qué pares quedan juntos: hay que volver a pasarlo. */
+    --chart-1: 164 80% 30%;
+    --chart-2: 36 90% 42%;
+    --chart-3: 206 80% 42%;
+    --chart-4: 14 74% 50%;
+    --chart-5: 268 42% 54%;
+    --chart-6: 330 58% 48%;
+    --chart-7: 84 62% 32%;
+    --chart-8: 170 6% 52%;
+    --chart-9: 194 100% 32%;
+    --chart-10: 352 66% 36%;
 
-    /* Scoring bands: un solo acento (2026-12-05). Caliente lleva el naranja de
-       marca, Atractiva la tinta y Tibia y Descarte el gris cálido; el nombre de
-       la banda va siempre escrito al lado, así que el color solo ordena. Antes
-       eran rojo, ámbar, azul y gris: media bandeja se leía en azul. */
-    --score-warm: 30 14% 14%;
-    /* hot/cold/skip bajan (2026-09-19, axe `color-contrast` en /radar): la
-     * cifra del score del Radar es texto de 15 px sobre el fondo de página, no
-     * sobre la tarjeta, y daba 4,43 (cold) y 4,19 (skip); con la fila en hover
-     * (`bg-primary-hover`) o activa (`bg-primary-selected`, 10 %; era `bg-primary/9`), aún menos. Ratios en página
-     * · fila activa, antes -> ahora:
-     *
-     *   --score-hot   48% -> 42%   4,67 · 4,10 -> 5,79 · 5,08
-     *   --score-cold  45% -> 38%   4,43 · 3,89 -> 5,78 · 5,07
-     *   --score-skip  46% -> 38%   4,19 · 3,67 -> 5,67 · 4,97
-     *
-     * `--score-skip` pasa a gris cálido (2026-10-18) y baja un punto más de L
-     * para compensar la luminancia del tono 36 y no perder lo ganado.
-     */
-    --score-hot: 22 78% 34%;
-    --score-cold: 34 8% 34%;
-    --score-skip: 36 6% 37%;
+    /* La altitud escrita: la banda como texto y como raya. Los mismos tonos que
+     * `--cota-*`, oscurecidos hasta pasar 4,5:1 sobre la fila activa. */
+    --score-hot: 12 82% 36%;
+    --score-warm: 36 96% 25%;
+    --score-cold: 92 62% 21%;
+    --score-skip: 190 10% 35%;
   }
 
   .dark {
     color-scheme: dark;
-    --background: 30 8% 5%;
-    --foreground: 36 12% 93%;
-    /* Tarjeta y popover oscuros en 8 % y 10 %, no en 9 y 11: a igual L el gris
-     * cálido luce más que la pizarra que sustituyen, y a 9 % `--score-hot` y
-     * `--destructive` bajaban del suelo de `contraste-tokens.test.ts`. */
-    --card: 30 8% 8%;
-    --card-foreground: 36 14% 96%;
-    --popover: 30 8% 10%;
-    --popover-foreground: 36 14% 96%;
-    --primary: 26 88% 62%;
-    --primary-foreground: 30 30% 8%;
-    --secondary: 30 7% 13%;
-    --secondary-foreground: 36 12% 95%;
-    --muted: 30 7% 15%;
-    --muted-foreground: 34 8% 65%;
-    --accent: 24 45% 20%;
-    --accent-foreground: 28 90% 88%;
-    --destructive: 355 75% 55%;
-    --destructive-foreground: 0 0% 98%;
-    --success: 152 60% 45%;
+    /* Cuatro alturas que se distinguen de verdad: página 6 %, tarjeta 10 %,
+     * capa flotante 13 % y relleno 16 %. */
+    --background: 168 26% 6%;
+    --foreground: 132 14% 93%;
+    --card: 168 20% 10%;
+    --card-foreground: 132 14% 95%;
+    --popover: 168 18% 13%;
+    --popover-foreground: 132 14% 95%;
+    --primary: 154 54% 56%;
+    --primary-foreground: 168 60% 7%;
+    --secondary: 168 14% 16%;
+    --secondary-foreground: 132 14% 94%;
+    --muted: 168 14% 17%;
+    --muted-foreground: 150 8% 67%;
+    --accent: 162 26% 18%;
+    --accent-foreground: 150 50% 90%;
+    --destructive: 356 80% 64%;
+    --destructive-foreground: 356 60% 8%;
+    --success: 150 58% 50%;
     --success-foreground: 152 80% 6%;
-    --warning: 45 93% 56%;
+    --warning: 44 92% 58%;
     --warning-foreground: 42 100% 8%;
-    --info: 207 90% 64%;
+    --info: 204 88% 66%;
     --info-foreground: 210 100% 8%;
-    --border: 34 12% 60% / 0.22;
-    --divider: 34 12% 60% / 0.13;
-    --divider-subtle: 34 12% 60% / 0.09;
-    --input: 34 12% 60% / 0.26;
-    --ring: 26 88% 62%;
+    --border: 150 14% 70% / 0.22;
+    --divider: 150 14% 70% / 0.14;
+    --divider-subtle: 150 14% 70% / 0.09;
+    --input: 150 14% 70% / 0.28;
+    --ring: 154 54% 56%;
 
-    --shadow-ink: 30 20% 2%;
+    /* Las dos cotas bajas se apagan en oscuro: un «Descarte» no puede ser lo que
+     * más brilla de la fila. Las altas valen igual en los dos temas. */
+    --cota-cold: 84 38% 30%;
+    --cota-cold-foreground: 84 60% 90%;
+    --cota-skip: 176 10% 22%;
+    --cota-skip-foreground: 176 10% 76%;
+
+    --shadow-ink: 168 40% 2%;
 
     --tf-shadow-sm: 0 1px 2px hsl(var(--shadow-ink) / 0.5);
     --tf-shadow-md: 0 2px 6px hsl(var(--shadow-ink) / 0.45), 0 10px 24px -12px hsl(var(--shadow-ink) / 0.6);
     --tf-shadow-lg: 0 1px 0 hsl(0 0% 100% / 0.05) inset, 0 16px 40px -16px hsl(var(--shadow-ink) / 0.75);
 
-    --urgency-critical: 0 78% 58%;
-    --urgency-high: 30 92% 55%;
-    --urgency-medium: 46 92% 55%;
-    --urgency-low: 34 8% 65%;
+    --urgency-critical: 2 86% 68%;
+    --urgency-high: 26 92% 60%;
+    --urgency-medium: 44 90% 58%;
+    --urgency-low: 150 8% 67%;
 
-    --chart-1: 26 88% 62%;
-    --chart-2: 194 80% 60%;
-    --chart-3: 46 90% 58%;
-    --chart-4: 95 55% 55%;
-    --chart-5: 270 65% 72%;
-    --chart-6: 160 70% 45%;
-    --chart-7: 330 70% 65%;
-    --chart-8: 36 8% 55%;
-    --chart-9: 355 75% 58%;
-    --chart-10: 218 75% 65%;
+    --chart-1: 154 50% 45%;
+    --chart-2: 40 86% 43%;
+    --chart-3: 206 72% 56%;
+    --chart-4: 14 74% 57%;
+    --chart-5: 256 62% 71%;
+    --chart-6: 326 62% 56%;
+    --chart-7: 84 52% 44%;
+    --chart-8: 170 6% 54%;
+    --chart-9: 190 85% 38%;
+    --chart-10: 356 60% 52%;
 
-    --score-hot: 26 88% 62%;
-    --score-warm: 36 12% 93%;
-    --score-cold: 34 8% 65%;
-    --score-skip: 36 8% 62%;
+    --score-hot: 14 92% 66%;
+    --score-warm: 42 92% 60%;
+    --score-cold: 84 48% 62%;
+    --score-skip: 176 8% 64%;
   }
 }
 
@@ -283,11 +238,6 @@
     color-scheme: dark;
   }
 
-  /* Fondo liso. Llevaba dos resplandores radiales (el naranja de marca arriba a
-   * la izquierda y el cian de `--chart-2`), el acabado por defecto de los
-   * dashboards generados, y además no se veían: cada superficie los tapa con su
-   * propio `bg-background` opaco. Si algún día hace falta atmósfera, que sea una
-   * decisión, no un resto. */
   body {
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
@@ -358,11 +308,29 @@
   --color-primary-ramp-4: hsl(var(--primary) / 0.9);
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
-  /* Velo de los modales (diálogo, sheet, paleta, overlays de la consola). Era
-   * `bg-black/50`: negro puro sobre una paleta cálida, que en claro dejaba la
-   * página gris sucio. Usa la misma tinta que las sombras. */
+  /* El marco. `rail-line` y `rail-hover` son la tinta del marco rebajada: sobre
+   * el pino, un gris de la página se vería sucio. */
+  --color-rail: hsl(var(--rail));
+  --color-rail-foreground: hsl(var(--rail-foreground));
+  --color-rail-muted: hsl(var(--rail-muted));
+  --color-rail-line: hsl(var(--rail-foreground) / 0.16);
+  --color-rail-hover: hsl(var(--rail-foreground) / 0.1);
+  --color-sol: hsl(var(--sol));
+  --color-sol-foreground: hsl(var(--sol-foreground));
+  --color-cota-hot: hsl(var(--cota-hot));
+  --color-cota-hot-foreground: hsl(var(--cota-hot-foreground));
+  --color-cota-warm: hsl(var(--cota-warm));
+  --color-cota-warm-foreground: hsl(var(--cota-warm-foreground));
+  --color-cota-cold: hsl(var(--cota-cold));
+  --color-cota-cold-foreground: hsl(var(--cota-cold-foreground));
+  --color-cota-skip: hsl(var(--cota-skip));
+  --color-cota-skip-foreground: hsl(var(--cota-skip-foreground));
+  /* Velo de los modales (diálogo, sheet, paleta, overlays de la consola), con la
+   * misma tinta que las sombras. */
   --color-scrim: hsl(var(--shadow-ink) / 0.5);
 
+  /* `xs` es solo de la casilla. */
+  --radius-xs: calc(var(--radius) - 6px);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -381,7 +349,7 @@
   /* Las variables las pone `next/font` en `<html>` (lib/tipografia.ts). La de
    * titulares se llama igual que el token a propósito: la clase de `next/font`
    * no tiene capa y gana a la copia de `@layer theme`, así que `font-display`
-   * resuelve a Fraunces en toda la aplicación. */
+   * resuelve a Archivo ancha en toda la aplicación. */
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-display: var(--font-display);
@@ -410,34 +378,20 @@
 }
 
 /*
- * Escala tipográfica — seis pasos, ningún medio píxel. Es la escala de toda la
- * consola: nada de `text-[Npx]`.
+ * Escala tipográfica — siete pasos, ningún medio píxel. Es la escala de toda la
+ * consola: nada de `text-[Npx]`, que lo para `npm run lint`
+ * (`restriccionesDeAspecto` en `oxlint.config.ts`), igual que la receta de
+ * rótulo en mono versal. Nada por debajo de 11 px.
  *
- * La consola llegó a usar dieciocho tamaños distintos en valores arbitrarios
- * (`text-[8.5px]`, `text-[10.5px]`, `text-[12.5px]`…). Trece de ellos separados
- * por medio píxel no son trece niveles de jerarquía: son el rastro de haber
- * ajustado cada sitio por su cuenta hasta que quedaba bien, y el resultado es
- * que dos textos del mismo rango se pintan distinto según qué pantalla los
- * dibuje. Seis pasos separados lo suficiente como para distinguirse:
- *
- * | paso     | px | peso · tracking | para qué                                    |
- * | -------- | -- | --------------- | ------------------------------------------- |
- * | tf-micro | 11 | los del padre   | rótulo de dato, cabecera de columna, badge  |
- * | tf-meta  | 12 | los del padre   | dato secundario, pista, botón `sm`          |
- * | tf-body  | 13 | los del padre   | cuerpo: filas, celdas, controles, párrafos  |
- * | tf-lede  | 15 | 600 · -0.005em  | título de espacio, título de ficha lateral  |
- * | tf-title | 20 | 600 · -0.015em  | encabezado de ficha, cifra KPI              |
- * | tf-hero  | 32 | 650 · -0.02em   | titular de la puerta, cifra única           |
- *
- * Los 451 tamaños sueltos se migraron el 2026-09-27 con este mapa, y quedan
- * cero: de 8 a 11 px → micro; 11,5 y 12 → meta; de 12,5 a 13,5 → body; 14 →
- * `text-sm`; 15 → lede; de 16 a 22 → title (salvo que el papel pida otro); 24 o
- * más → hero o title, según el papel. Nada por debajo de 11 px: a 8,5 la
- * cabecera de una tabla deja de leerse en un monitor normal, y era el tamaño de
- * las cabeceras de media consola. Con el tamaño viejo se fueron los
- * `leading-[…]` y `tracking-[…]` que lo acompañaban. Un `text-[Npx]` nuevo lo
- * para `npm run lint` (`restriccionesDeAspecto` en `oxlint.config.ts`), igual
- * que la receta de rótulo en mono versal.
+ * | paso       | px | peso · tracking | para qué                                   |
+ * | ---------- | -- | --------------- | ------------------------------------------ |
+ * | tf-micro   | 11 | los del padre   | rótulo de dato, cabecera de columna, badge |
+ * | tf-meta    | 12 | los del padre   | dato secundario, pista, botón `sm`         |
+ * | tf-body    | 13 | los del padre   | cuerpo: filas, celdas, controles, párrafos |
+ * | tf-lede    | 15 | 600 · -0.005em  | título de panel y de ficha lateral         |
+ * | tf-title   | 20 | 600 · -0.015em  | encabezado de ficha, cifra KPI             |
+ * | tf-display | 26 | 650 · -0.02em   | título del espacio, cifra que manda        |
+ * | tf-hero    | 32 | 650 · -0.02em   | titular de la puerta, cifra única          |
  *
  * Tres familias, cada una con un papel (se declaran en `lib/tipografia.ts`):
  * - `font-sans` (Geist, la del body): todo el texto, cifras incluidas. El body
@@ -446,10 +400,9 @@
  * - `font-mono` (Geist Mono): solo identificadores y código — expediente o
  *   referencia, CPV, id externo, claves, hashes, `<code>`, `<kbd>` y atajos.
  *   Nunca cifras, importes, fechas ni palabras.
- * - `font-display` (Fraunces): solo titulares de 15 px o más (lede, title, hero
- *   y los titulares de la portada). Por debajo, sans: una serif a 13 px se lee
- *   peor y no aporta jerarquía. Lleva eje óptico, así que el corte se ajusta
- *   solo al tamaño.
+ * - `font-display` (Archivo en su corte ancho): titulares de 15 px o más y la
+ *   cifra que manda en su bloque (KPI, cota). Por debajo de 15 px, sans: el
+ *   corte ancho gasta sitio sin aportar jerarquía. La cota es la excepción.
  *
  * Rótulos de dato (la etiqueta encima o al lado de un valor): sans, en frase,
  * a 11 px (`ROTULO_DATO` de `console/panel`), sin versal, sin mono y sin
@@ -461,7 +414,7 @@
  * `h-3.5 w-3.5` en botón `sm` y en línea con meta, `h-4 w-4` por defecto. Más
  * grandes, solo en el vacío de una página entera.
  *
- * Peso y tracking viajan con el tamaño en los tres pasos altos: Tailwind los
+ * Peso y tracking viajan con el tamaño en los cuatro pasos altos: Tailwind los
  * emite como `var(--tw-font-weight, …)` y `var(--tw-tracking, …)`, así que un
  * `font-*` o `tracking-*` explícito sigue ganando (un párrafo de entrada a
  * 15 px, que no es un título, lleva `font-normal`). Los tres pasos bajos no los
@@ -498,6 +451,10 @@
   --text-tf-title--line-height: 1.2;
   --text-tf-title--letter-spacing: -0.015em;
   --text-tf-title--font-weight: 600;
+  --text-tf-display: 1.625rem;
+  --text-tf-display--line-height: 1.15;
+  --text-tf-display--letter-spacing: -0.02em;
+  --text-tf-display--font-weight: 650;
   --text-tf-hero: 2rem;
   --text-tf-hero--line-height: 1.05;
   --text-tf-hero--letter-spacing: -0.02em;
@@ -606,6 +563,10 @@
  */
 @utility desvanecer-derecha {
   mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+}
+/* Lo mismo en vertical, para el rail: quien la usa deja 1 rem abajo (`pb-4`). */
+@utility desvanecer-abajo {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1rem), transparent);
 }
 
 /*
@@ -946,20 +907,12 @@ body {
  * Vidrio: solo donde de verdad pasa contenido por debajo. Sobre un fondo plano
  * la translucidez no deja ver nada; solo produce un segundo blanco, algo más
  * sucio que el de al lado.
- * - `tf-glass`: la cabecera sticky de la superficie pública, bajo la que se
- *   desplaza la página.
- * - `tf-glass-strong`: capas flotantes no modales (popover, menú, barra de
- *   selección), que se abren sobre contenido vivo. Un modal (diálogo, sheet,
- *   paleta) va en `bg-popover` sólido: el velo ya lo separa de lo de atrás.
+ * `tf-glass-strong` es de las capas flotantes no modales (popover, menú, barra
+ * de selección), que se abren sobre contenido vivo. Un modal (diálogo, sheet,
+ * paleta) va en `bg-popover` sólido: el velo ya lo separa de lo de atrás.
  * Sin `backdrop-filter`, o con reduced-transparency o más contraste pedidos,
- * las dos caen a fondo sólido.
+ * cae a fondo sólido.
  */
-.tf-glass {
-  background: hsl(var(--card) / 0.7);
-  -webkit-backdrop-filter: blur(12px) saturate(1.4);
-  backdrop-filter: blur(12px) saturate(1.4);
-}
-
 .tf-glass-strong {
   background: hsl(var(--popover) / 0.85);
   -webkit-backdrop-filter: blur(16px) saturate(1.5);
@@ -967,9 +920,6 @@ body {
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .tf-glass {
-    background: hsl(var(--card));
-  }
   .tf-glass-strong {
     background: hsl(var(--popover));
   }
@@ -978,11 +928,6 @@ body {
 /* apple-design §14: same solid fallback, triggered by user preference
    instead of feature support. */
 @media (prefers-reduced-transparency: reduce) {
-  .tf-glass {
-    background: hsl(var(--card));
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
   .tf-glass-strong {
     background: hsl(var(--popover));
     backdrop-filter: none;
@@ -996,7 +941,6 @@ body {
  * reduced-transparency rule above (both can be true at once).
  */
 @media (prefers-contrast: more) {
-  .tf-glass,
   .tf-glass-strong {
     background: hsl(var(--background));
     backdrop-filter: none;
@@ -1075,9 +1019,10 @@ body {
  * aspecto de Recharts tal cual sale de la caja. Aquí se fija una vez: cifras de
  * eje en la talla `tf-micro` y gris, ejes sin línea ni marcas, y la rejilla en
  * filete continuo del tono de los separadores. El CSS gana al atributo SVG, así
- * que lo que cada gráfico escriba en `tick` ya no cambia el aspecto. */
+ * que lo que cada gráfico escriba en `tick` ya no cambia el aspecto; el `fill`
+ * del texto necesita `!important` porque Recharts lo pone en `style`. */
 .recharts-cartesian-axis-tick-value {
-  fill: hsl(var(--muted-foreground));
+  fill: hsl(var(--muted-foreground)) !important;
   font-size: var(--text-tf-micro);
   font-variant-numeric: tabular-nums;
 }

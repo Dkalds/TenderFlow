@@ -7,48 +7,81 @@
  * Todo lo que enseñan lo calcula la API (`GET /cuentas/{id}`, ADR-014), y
  * cada bloque dice a la vista **sobre qué universo y en qué ventana** cuenta:
  * es el criterio de aceptación de F1.5, y es lo que impide leer «3
- * publicaciones» como «el cliente sólo publicó tres cosas». Cuando el bloque
- * trae menos filas que su total, lo dice.
+ * publicaciones» como «el cliente sólo publicó tres cosas». Va al pie, detrás
+ * del dato que explica. Cuando el bloque trae menos filas que su total, lo dice.
  */
 
-import type { ReactNode } from "react";
+import * as React from "react";
 import Link from "next/link";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Panel, PanelEmpty, PanelTitle } from "@/components/console/panel";
-import { statusLabel } from "@/components/pursuits/pursuit-presenters";
+import { ChipPlazo, plazoVisual, statusLabel } from "@/components/pursuits/pursuit-presenters";
 import type { PursuitStatus } from "@/hooks/use-pursuits";
 import type { AmbitoCifra, FichaCuenta } from "@/hooks/use-cuentas";
-import { formatCurrency, formatDate, formatNumber } from "@/lib/utils";
+import { cn, formatCurrency, formatDate, formatNumber } from "@/lib/utils";
+
+/** Cuántas publicaciones se ven antes de «Ver»: las 20 que llegan eran dos pantallas. */
+const PUBLICACIONES_A_LA_VISTA = 6;
+
+const LISTA = "divide-divider flex flex-col divide-y";
+const FILA = "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-6 gap-y-1 py-2.5 first:pt-0";
+const TITULO = "text-tf-body leading-snug font-medium hover:underline";
+const DETALLE = "text-tf-meta text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1";
 
 function Ambito({ ambito }: { ambito: AmbitoCifra }) {
   return (
-    <p className="text-tf-meta text-muted-foreground -mt-1.5 mb-3">
+    <p className="text-tf-micro text-muted-foreground border-divider mt-3 border-t pt-3">
       {ambito.ventana} {ambito.universo}
     </p>
   );
 }
 
 /** El recuento del bloque, a la derecha del título. */
-function Recuento({ children }: { children: ReactNode }) {
-  return <span className="text-tf-meta text-muted-foreground">{children}</span>;
+function Recuento({ children }: { children: React.ReactNode }) {
+  return <span className="tf-tnum text-tf-lede font-display font-semibold">{children}</span>;
 }
 
 function Resto({ total, mostradas, nombre }: { total: number; mostradas: number; nombre: string }) {
   if (total <= mostradas) return null;
   return (
-    <p className="text-tf-meta text-muted-foreground mt-2">
+    <p className="text-tf-meta text-muted-foreground">
       Se muestran {mostradas} de {formatNumber(total)} {nombre}.
     </p>
   );
 }
 
-/** ADR-032 §A: el importe es la base sin IVA, y se dice cuándo no se sabe. */
-function importeConBase(importe: number | null | undefined, tipo: string | null | undefined) {
+/** El importe, alineado a la derecha para compararlo de fila a fila, y debajo qué es. */
+function Importe({ importe, nota }: { importe: number | null | undefined; nota?: string | null }) {
   if (importe == null) return null;
-  const base = tipo === "sin_iva" ? " sin IVA" : tipo === "con_iva" ? " con IVA" : "";
-  return `${formatCurrency(importe)}${base}`;
+  return (
+    <p className="text-right">
+      <span className="tf-tnum text-tf-body block font-semibold whitespace-nowrap">{formatCurrency(importe)}</span>
+      {nota && <span className="text-tf-micro text-muted-foreground block">{nota}</span>}
+    </p>
+  );
+}
+
+/** ADR-032 §A: el importe es la base sin IVA, y se dice cuándo no se sabe. */
+function baseDelImporte(tipo: string | null | undefined) {
+  return tipo === "sin_iva" ? "sin IVA" : tipo === "con_iva" ? "con IVA" : null;
+}
+
+type Publicacion = NonNullable<FichaCuenta["publicaciones"]["items"]>[number];
+
+/** Con el plazo a la vista se dice cuánto queda; sin fecha, que sigue abierta. */
+function EstadoAbierta({ publicacion }: { publicacion: Publicacion }) {
+  if (!publicacion.abierta) return null;
+  const plazo = plazoVisual(publicacion.fecha_limite);
+  return plazo && plazo.banda !== "pasado" ? (
+    <ChipPlazo plazo={plazo} />
+  ) : (
+    <Badge variant="secondary" size="sm">
+      Abierta
+    </Badge>
+  );
 }
 
 export function BloquePublicaciones({
@@ -59,45 +92,49 @@ export function BloquePublicaciones({
   /** La cuenta tiene varios órganos: cada fila dice de cuál es. */
   conOrgano: boolean;
 }) {
-  const items = bloque.items ?? [];
+  const [todas, setTodas] = React.useState(false);
+  // Las abiertas, delante: con la lista recortada, la única a la que se puede
+  // ofertar podía quedarse escondida la última.
+  const items = [...(bloque.items ?? [])].sort((a, b) => Number(b.abierta) - Number(a.abierta));
+  const visibles = todas ? items : items.slice(0, PUBLICACIONES_A_LA_VISTA);
+  const ocultas = items.length - visibles.length;
   return (
     <Panel>
       <PanelTitle as="h2" title="Publicaciones recientes" actions={<Recuento>{formatNumber(bloque.total)}</Recuento>} />
-      <Ambito ambito={bloque.ambito} />
       {items.length === 0 ? (
-        <PanelEmpty size="sm" hint="Sus órganos no han publicado nada en la ventana." />
+        <PanelEmpty size="linea" hint="Sus órganos no han publicado nada en la ventana." />
       ) : (
-        <ul className="divide-divider flex flex-col divide-y">
-          {items.map((publicacion) => (
-            <li key={publicacion.id_externo} className="py-2 first:pt-0 last:pb-0">
-              <div className="flex items-start justify-between gap-2">
+        <ul className={LISTA}>
+          {visibles.map((publicacion) => (
+            <li key={publicacion.id_externo} className={FILA}>
+              <div className="min-w-0">
                 <EnlaceFicha
                   idExterno={publicacion.id_externo}
-                  className="text-tf-body leading-tight font-medium hover:underline"
+                  className={cn(TITULO, !publicacion.abierta && "text-muted-foreground")}
                 >
                   {publicacion.titulo ?? publicacion.id_externo}
                 </EnlaceFicha>
-                {publicacion.abierta && (
-                  <Badge variant="secondary" className="flex-none">
-                    Abierta
-                  </Badge>
-                )}
+                <p className={DETALLE}>
+                  <EstadoAbierta publicacion={publicacion} />
+                  {publicacion.fecha_limite && <span>Plazo {formatDate(publicacion.fecha_limite)}</span>}
+                  <span>Publicada {formatDate(publicacion.fecha_publicacion ?? publicacion.primera_extraccion)}</span>
+                  {conOrgano && publicacion.organo && <span>{publicacion.organo}</span>}
+                </p>
               </div>
-              <p className="text-tf-meta text-muted-foreground mt-0.5 flex flex-wrap gap-x-3">
-                {conOrgano && publicacion.organo && <span>{publicacion.organo}</span>}
-                {importeConBase(publicacion.importe, publicacion.importe_tipo) && (
-                  <span className="text-foreground">
-                    {importeConBase(publicacion.importe, publicacion.importe_tipo)}
-                  </span>
-                )}
-                <span>Publicada {formatDate(publicacion.fecha_publicacion ?? publicacion.primera_extraccion)}</span>
-                {publicacion.fecha_limite && <span>Plazo {formatDate(publicacion.fecha_limite)}</span>}
-              </p>
+              <Importe importe={publicacion.importe} nota={baseDelImporte(publicacion.importe_tipo)} />
             </li>
           ))}
         </ul>
       )}
-      <Resto total={bloque.total} mostradas={items.length} nombre="publicaciones" />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {items.length > PUBLICACIONES_A_LA_VISTA && (
+          <Button variant="outline" size="sm" aria-expanded={todas} onClick={() => setTodas((previo) => !previo)}>
+            {todas ? "Ver menos" : `Ver ${ocultas} más`}
+          </Button>
+        )}
+        <Resto total={bloque.total} mostradas={visibles.length} nombre="publicaciones" />
+      </div>
+      <Ambito ambito={bloque.ambito} />
     </Panel>
   );
 }
@@ -107,45 +144,39 @@ export function BloqueVencimientos({ bloque, conOrgano }: { bloque: FichaCuenta[
   return (
     <Panel>
       <PanelTitle as="h2" title="Contratos que vencen" actions={<Recuento>{formatNumber(bloque.total)}</Recuento>} />
-      <Ambito ambito={bloque.ambito} />
       {items.length === 0 ? (
-        <PanelEmpty size="sm" hint="Ningún contrato de sus órganos vence en la ventana." />
+        <PanelEmpty size="linea" hint="Ningún contrato de sus órganos vence en la ventana." />
       ) : (
-        <ul className="divide-divider flex flex-col divide-y">
+        <ul className={LISTA}>
           {items.map((contrato, indice) => (
-            <li
-              key={`${contrato.licitacion_id}-${contrato.empresa_id ?? contrato.empresa ?? indice}`}
-              className="py-2 first:pt-0 last:pb-0"
-            >
-              <EnlaceFicha
-                idExterno={contrato.licitacion_id}
-                className="text-tf-body leading-tight font-medium hover:underline"
-              >
-                {contrato.titulo ?? contrato.licitacion_id}
-              </EnlaceFicha>
-              <p className="text-tf-meta text-muted-foreground mt-0.5 flex flex-wrap gap-x-3">
-                <span className="text-foreground">
-                  Fin {formatDate(contrato.fecha_fin)}
-                  {contrato.fecha_fin_origen !== "real" && " (estimado)"}
-                </span>
-                {contrato.empresa &&
-                  (contrato.empresa_id != null ? (
-                    <Link href={`/competencia/empresa/${contrato.empresa_id}`} className="hover:underline">
-                      Lo tiene {contrato.empresa}
-                    </Link>
-                  ) : (
-                    <span>Lo tiene {contrato.empresa}</span>
-                  ))}
-                {contrato.importe_adjudicado != null && (
-                  <span>{formatCurrency(contrato.importe_adjudicado)} adjudicados</span>
-                )}
-                {conOrgano && contrato.organo && <span>{contrato.organo}</span>}
-              </p>
+            <li key={`${contrato.licitacion_id}-${contrato.empresa_id ?? contrato.empresa ?? indice}`} className={FILA}>
+              <div className="min-w-0">
+                <EnlaceFicha idExterno={contrato.licitacion_id} className={TITULO}>
+                  {contrato.titulo ?? contrato.licitacion_id}
+                </EnlaceFicha>
+                <p className={DETALLE}>
+                  <span className="text-foreground font-medium">
+                    Fin {formatDate(contrato.fecha_fin)}
+                    {contrato.fecha_fin_origen !== "real" && " (estimado)"}
+                  </span>
+                  {contrato.empresa &&
+                    (contrato.empresa_id != null ? (
+                      <Link href={`/competencia/empresa/${contrato.empresa_id}`} className="hover:underline">
+                        Lo tiene {contrato.empresa}
+                      </Link>
+                    ) : (
+                      <span>Lo tiene {contrato.empresa}</span>
+                    ))}
+                  {conOrgano && contrato.organo && <span>{contrato.organo}</span>}
+                </p>
+              </div>
+              <Importe importe={contrato.importe_adjudicado} nota="adjudicados" />
             </li>
           ))}
         </ul>
       )}
       <Resto total={bloque.total} mostradas={items.length} nombre="contratos" />
+      <Ambito ambito={bloque.ambito} />
     </Panel>
   );
 }
@@ -163,41 +194,36 @@ export function BloqueOportunidades({ bloque }: { bloque: FichaCuenta["oportunid
           </Recuento>
         }
       />
-      <Ambito ambito={bloque.ambito} />
       {items.length === 0 ? (
-        <PanelEmpty size="sm" hint="El equipo no tiene oportunidades en expedientes de esta cuenta." />
+        <PanelEmpty size="linea" hint="El equipo no tiene oportunidades en expedientes de esta cuenta." />
       ) : (
-        <ul className="divide-divider flex flex-col divide-y">
+        <ul className={LISTA}>
           {items.map((oportunidad) => (
-            <li key={oportunidad.id} className="py-2 first:pt-0 last:pb-0">
-              <div className="flex items-start justify-between gap-2">
-                <Link
-                  href={`/oportunidades/${oportunidad.id}`}
-                  className="text-tf-body leading-tight font-medium hover:underline"
-                >
-                  {oportunidad.titulo ?? oportunidad.licitacion_id}
-                  {oportunidad.lote_numero && ` · lote ${oportunidad.lote_numero}`}
-                </Link>
-                <Badge variant={oportunidad.activa ? "secondary" : "outline"} className="flex-none">
+            <li key={oportunidad.id} className="py-3 first:pt-0">
+              <Link href={`/oportunidades/${oportunidad.id}`} className={TITULO}>
+                {oportunidad.titulo ?? oportunidad.licitacion_id}
+                {oportunidad.lote_numero && ` · lote ${oportunidad.lote_numero}`}
+              </Link>
+              {oportunidad.activa &&
+                (oportunidad.next_action ? (
+                  <p className="text-tf-meta mt-1">
+                    Próxima acción: {oportunidad.next_action}
+                    {oportunidad.next_action_due && ` · ${formatDate(oportunidad.next_action_due)}`}
+                  </p>
+                ) : (
+                  <p className="text-tf-meta text-muted-foreground mt-1">Sin próxima acción</p>
+                ))}
+              <p className={cn(DETALLE, "gap-x-2")}>
+                <Badge variant={oportunidad.activa ? "secondary" : "outline"} size="sm">
                   {statusLabel(oportunidad.status as PursuitStatus) ?? oportunidad.status}
                 </Badge>
-              </div>
-              <p className="text-tf-meta text-muted-foreground mt-0.5 flex flex-wrap gap-x-3">
-                {oportunidad.activa &&
-                  (oportunidad.next_action ? (
-                    <span className="text-foreground">
-                      Próxima acción: {oportunidad.next_action}
-                      {oportunidad.next_action_due && ` · ${formatDate(oportunidad.next_action_due)}`}
-                    </span>
-                  ) : (
-                    <span>Sin próxima acción</span>
-                  ))}
                 <span>{oportunidad.responsable ?? "Sin responsable"}</span>
               </p>
             </li>
           ))}
         </ul>
       )}
+      <Ambito ambito={bloque.ambito} />
     </Panel>
   );
 }

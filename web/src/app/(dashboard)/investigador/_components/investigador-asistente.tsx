@@ -37,7 +37,7 @@ export function InvestigadorAsistente({ consulta, filtros, seleccion, onPregunta
   return (
     <>
       <h2 className="text-tf-body font-semibold">Asistente</h2>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+      <div className="flex min-w-0 flex-1 basis-44 flex-wrap items-center gap-1.5">
         <span className={ROTULO_DATO}>Sobre</span>
         {seleccion.length === 0 ? (
           <span className="text-tf-meta text-muted-foreground">{alcanceDelCorpus(filtros)}</span>

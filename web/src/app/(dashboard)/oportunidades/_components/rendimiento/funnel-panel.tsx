@@ -61,6 +61,7 @@ export function FunnelPanel({
         <PanelLoading height={180} />
       ) : !metrics || metrics.pursuits_identified === 0 ? (
         <PanelEmpty
+          size="pagina"
           title="Todavía no hay oportunidades"
           hint="El embudo se llena al convertir señales del Radar en oportunidades."
           action={
@@ -70,24 +71,25 @@ export function FunnelPanel({
           }
         />
       ) : (
-        <div className="space-y-2 py-1">
+        <div className="space-y-4 pt-1">
           {ETAPAS.map((etapa, index) => {
             const valor = metrics[etapa.key];
             const tasa = etapa.sobre ? conversion(valor, metrics[etapa.sobre.key]) : null;
             return (
-              <div key={etapa.key} className="grid grid-cols-[128px_1fr_64px] items-center gap-3">
-                <div className="min-w-0">
-                  <span className="text-tf-meta text-muted-foreground">{etapa.label}</span>
+              <div key={etapa.key}>
+                <div className="mb-1 flex flex-wrap items-baseline gap-x-2">
+                  <span className="tf-tnum font-display text-tf-title font-semibold">{formatNumber(valor)}</span>
+                  <span className="text-tf-body">{etapa.label}</span>
                   {tasa && etapa.sobre ? (
                     // La tasa va pegada a su etapa y no en una tarjeta aparte:
                     // sin el nombre del denominador al lado, un «58 %» suelto
                     // no dice sobre qué se mide.
-                    <span className="text-tf-micro text-muted-foreground block truncate">
+                    <span className="text-tf-meta ml-auto font-semibold">
                       {tasa} de las {etapa.sobre.nombre}
                     </span>
                   ) : null}
                 </div>
-                <div className="bg-secondary/60 h-6 overflow-hidden rounded-md">
+                <div className="bg-secondary/60 h-7 overflow-hidden rounded-md">
                   {/* Sin transición: al cambiar de periodo la barra se pinta ya
                       en su valor (docs/frontend-motion.md, «Qué NO animar»). */}
                   <div
@@ -100,7 +102,6 @@ export function FunnelPanel({
                     style={{ width: `${Math.max(valor > 0 ? 2 : 0, (valor / max) * 100)}%` }}
                   />
                 </div>
-                <span className="tf-tnum text-tf-meta text-right font-semibold">{formatNumber(valor)}</span>
               </div>
             );
           })}

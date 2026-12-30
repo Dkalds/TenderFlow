@@ -8,7 +8,7 @@
  */
 
 import * as React from "react";
-import { Aviso, Panel, PanelTitle } from "@/components/console/panel";
+import { Aviso } from "@/components/console/panel";
 import { AvisoReautenticacion } from "@/components/console/aviso-reautenticacion";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -21,6 +21,7 @@ import {
   limpiarCodigo,
   mensajeDelSegundoFactor,
 } from "../_lib/segundo-factor";
+import { BloqueAjuste } from "./bloque-ajuste";
 
 export function SegundoFactorQuitar() {
   const quitar = useQuitarSegundoFactor();
@@ -30,12 +31,11 @@ export function SegundoFactorQuitar() {
   const valido = codigoTotpValido(limpio) || codigoDeRecuperacionValido(limpio);
 
   return (
-    <Panel tono="danger">
-      <PanelTitle title="Desactivar la verificación en dos pasos" />
-      <p className="text-tf-meta text-muted-foreground mb-3">
-        Tu cuenta volverá a abrirse solo con la contraseña. Para confirmarlo, escribe el código que te da la app o uno
-        de tus códigos de recuperación, que quedará gastado.
-      </p>
+    <BloqueAjuste
+      tono="danger"
+      titulo="Desactivar la verificación en dos pasos"
+      explicacion="Tu cuenta volverá a abrirse solo con la contraseña. Para confirmarlo, escribe el código que te da la app o uno de tus códigos de recuperación, que quedará gastado."
+    >
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(evento) => {
@@ -65,6 +65,6 @@ export function SegundoFactorQuitar() {
             {mensajeDelSegundoFactor(quitar.error)}
           </Aviso>
         ))}
-    </Panel>
+    </BloqueAjuste>
   );
 }

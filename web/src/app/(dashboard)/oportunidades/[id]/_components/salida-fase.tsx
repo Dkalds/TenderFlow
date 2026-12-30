@@ -76,24 +76,28 @@ export function SalidaDeFase({ pursuit, onCompletar }: { pursuit: Pursuit; onCom
   return (
     // El énfasis es el borde primario sobre la superficie de siempre, no un
     // relleno de color (regla de superficies de `console/panel`).
-    <section aria-labelledby={tituloId} className={cn(SUPERFICIE_PANEL, TONO_PANEL.accent, "px-4 py-3.5")}>
-      <div className="mb-2.5 flex items-baseline gap-2">
-        <h2 id={tituloId} className="text-tf-body font-semibold">
+    <section
+      aria-labelledby={tituloId}
+      className={cn(SUPERFICIE_PANEL, TONO_PANEL.accent, "px-4 py-4 md:px-5 md:py-5")}
+    >
+      <div className="mb-4 flex items-baseline justify-between gap-3">
+        <h2 id={tituloId} className="font-display text-tf-title font-semibold text-balance">
           {salida.titulo}
         </h2>
-        <div className="flex-1" />
-        <span className="tf-tnum text-muted-foreground text-tf-meta font-medium">
+        <span className="tf-tnum text-muted-foreground text-tf-body flex-none font-medium">
           {salida.hechos} de {salida.pasos.length}
         </span>
       </div>
 
-      <ul className="mb-3 flex flex-col gap-1.5">
+      {/* Dos columnas desde `md`: en una, el verbo de cada paso quedaba a media
+          pantalla de su texto. */}
+      <ul className="mb-5 grid gap-x-10 gap-y-3 md:grid-cols-2">
         {salida.pasos.map((paso) => (
           <li key={paso.clave} className="flex items-start gap-2">
             <span
               aria-hidden="true"
               className={cn(
-                "mt-0.5 grid h-3.5 w-3.5 flex-none place-items-center rounded-full",
+                "mt-0.5 grid h-4 w-4 flex-none place-items-center rounded-full",
                 paso.hecho === true
                   ? "bg-success text-success-foreground"
                   : paso.hecho === false
@@ -104,9 +108,7 @@ export function SalidaDeFase({ pursuit, onCompletar }: { pursuit: Pursuit; onCom
               {paso.hecho === true ? <Check className="h-2.5 w-2.5" /> : null}
             </span>
             <span className="min-w-0 flex-1">
-              <span className={cn("text-tf-body", paso.hecho === true && "text-muted-foreground line-through")}>
-                {paso.texto}
-              </span>
+              <span className={cn("text-tf-body", paso.hecho === true && "text-muted-foreground")}>{paso.texto}</span>
               {paso.requerido && paso.hecho !== true ? (
                 <span className="text-muted-foreground text-tf-micro"> · obligatorio</span>
               ) : null}
@@ -120,7 +122,7 @@ export function SalidaDeFase({ pursuit, onCompletar }: { pursuit: Pursuit; onCom
                 // distinguen nada para quien navega por controles.
                 aria-label={`${VERBO_DE_LUGAR[paso.lugar]}: ${paso.texto}`}
                 onClick={() => paso.lugar && onCompletar(paso.lugar)}
-                className="tf-pressable text-primary hover:bg-primary-selected text-tf-micro -my-0.5 inline-flex min-h-6 flex-none items-center rounded-md px-1.5 font-semibold"
+                className="tf-pressable diana-tactil text-primary hover:bg-primary-selected text-tf-meta -my-0.5 inline-flex min-h-6 flex-none items-center rounded-md px-2 font-semibold"
               >
                 {VERBO_DE_LUGAR[paso.lugar]}
               </button>
@@ -132,7 +134,6 @@ export function SalidaDeFase({ pursuit, onCompletar }: { pursuit: Pursuit; onCom
       <div className="flex flex-wrap items-center gap-2">
         {accion ? (
           <Button
-            size="sm"
             disabled={bloqueo != null || actualizar.isPending}
             onClick={() =>
               accion.tipo === "cerrar"
@@ -144,11 +145,11 @@ export function SalidaDeFase({ pursuit, onCompletar }: { pursuit: Pursuit; onCom
           </Button>
         ) : null}
         {retirarAparte ? (
-          <Button variant="ghost" size="sm" onClick={() => setCerrando(true)}>
+          <Button variant="ghost" onClick={() => setCerrando(true)}>
             Retirar…
           </Button>
         ) : null}
-        <p className="text-muted-foreground text-tf-micro min-w-[14rem] flex-1">{bloqueo ?? salida.nota}</p>
+        <p className="text-muted-foreground text-tf-meta min-w-[14rem] flex-1">{bloqueo ?? salida.nota}</p>
       </div>
 
       {cerrando ? (

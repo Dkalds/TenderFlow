@@ -79,7 +79,7 @@ function FilaCorte({ corte, fila }: { corte: Corte; fila: Fila }) {
   const posicion = fila.posicion && fila.posicion !== "en_linea" ? POSICION[fila.posicion] : null;
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-1.5 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_auto]">
-      <span className="text-tf-meta min-w-0 truncate font-medium">
+      <span className="text-tf-body min-w-0 truncate font-medium">
         {destino ? (
           <Link href={destino} className="hover:underline">
             {nombre}
@@ -91,7 +91,7 @@ function FilaCorte({ corte, fila }: { corte: Corte; fila: Fila }) {
       <span className="order-3 col-span-2 sm:order-none sm:col-span-1">
         <BarraCorte fila={fila} media={corte.media} />
       </span>
-      <span className="tf-tnum text-tf-meta text-right">
+      <span className="tf-tnum text-tf-body text-right">
         <span className="font-semibold">{Math.round((fila.valor ?? 0) * 100)} %</span>
         <span className="text-muted-foreground"> · {formatNumber(fila.n)}</span>
       </span>
@@ -169,12 +169,12 @@ export function CortePanel({ corte, minimo }: { corte: Corte; minimo: number }) 
 export function CortesDireccion({ cortes, minimo }: { cortes: Corte[]; minimo: number }) {
   if (cortes.length === 0) return null;
   return (
-    <section aria-labelledby="direccion-cortes" className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="direccion-cortes" className="text-tf-body font-semibold">
+    <section aria-labelledby="direccion-cortes" className="mt-2 flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="direccion-cortes" className="font-display text-tf-title font-semibold">
           Dónde ganamos
         </h2>
-        <p className="text-tf-micro text-muted-foreground">
+        <p className="text-tf-meta text-muted-foreground">
           Barra: tasa de éxito · línea: margen al 95 % · trazo vertical: media de la organización
         </p>
       </div>

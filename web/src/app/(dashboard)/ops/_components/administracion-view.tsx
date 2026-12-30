@@ -61,7 +61,7 @@ function AdministracionContent({ ancla }: { ancla?: string }) {
 
   return (
     <div className="space-y-6">
-      <h1 className="sr-only">Administración</h1>
+      <h2 className="sr-only">Accesos y claves</h2>
 
       {/* Cola de solicitudes de acceso llegadas desde la landing pública. Va
           primero porque es lo único de esta pantalla con trabajo pendiente

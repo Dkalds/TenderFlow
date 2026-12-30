@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { Search, X } from "lucide-react";
 import { cn, formatCurrency, formatNumber } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PanelEmpty, PanelError } from "@/components/console/panel";
 import { IndicadorOrden } from "@/components/ui/indicador-orden";
@@ -12,12 +14,16 @@ import { PAGE_SIZE, type EmpresaRow, type EmpresaSortKey } from "../_hooks/use-m
 import { Paginador } from "./paginador";
 
 /** Rejilla compartida por la cabecera y las filas: una sola definición. */
-const GRID = "grid grid-cols-[minmax(0,1fr)_100px_52px_84px_36px] items-center gap-2 px-4";
+const GRID =
+  "grid grid-cols-[minmax(0,1fr)_96px_52px] sm:grid-cols-[minmax(0,1fr)_92px_44px_96px_52px] items-center gap-2 px-4";
 
-const COLUMNAS: { key: EmpresaSortKey; label: string; right?: boolean }[] = [
+/** En el móvil el NIF y el recuento ceden el sitio al nombre: los dos están en la ficha. */
+const SOLO_ANCHO = "max-sm:hidden";
+
+const COLUMNAS: { key: EmpresaSortKey; label: string; right?: boolean; clase?: string }[] = [
   { key: "nombre", label: "Empresa" },
-  { key: "nif", label: "NIF" },
-  { key: "contratos", label: "Nº", right: true },
+  { key: "nif", label: "NIF", clase: SOLO_ANCHO },
+  { key: "contratos", label: "Nº", right: true, clase: SOLO_ANCHO },
   { key: "importe", label: "Importe", right: true },
 ];
 
@@ -67,8 +73,15 @@ export function MaestroList({
   error,
   onRetry,
 }: MaestroListProps) {
+  const vacio = !loading && !error && rows.length === 0;
   return (
-    <div className="border-divider flex w-[560px] flex-none flex-col border-r">
+    // Sin filas no hay ficha al lado: la columna se queda con todo el ancho.
+    <div
+      className={cn(
+        "border-divider flex flex-none flex-col",
+        vacio || error ? "min-h-full w-full" : "w-full max-xl:border-b xl:w-[560px] xl:border-r",
+      )}
+    >
       {/* El buscador vive en la columna que busca. Estaba en la barra del
           espacio, encima de las dos vistas, así que seguía visible en la cola
           de revisión —donde no busca nada— y parecía global. */}
@@ -110,9 +123,30 @@ export function MaestroList({
         <div className="p-4">
           <PanelError title="No se pudo cargar el maestro" error={error} onRetry={onRetry} />
         </div>
+      ) : vacio ? (
+        <PanelEmpty
+          size="pagina"
+          title={search ? "Ninguna empresa coincide con la búsqueda" : "El maestro todavía no tiene empresas"}
+          hint={
+            search
+              ? "Prueba con otro nombre, un alias o el NIF. Los adjudicatarios que aún no se han incorporado al maestro no salen aquí."
+              : "Cada adjudicatario entra aquí cuando su nombre y su NIF se resuelven a una identidad única. Mientras tanto, Competidores los cuenta tal como vienen en el anuncio."
+          }
+          action={
+            search ? (
+              <Button type="button" onClick={() => onSearchChange("")}>
+                Ver todas las empresas
+              </Button>
+            ) : (
+              <Button asChild>
+                <Link href="/competencia?vista=competidores">Ver los competidores</Link>
+              </Button>
+            )
+          }
+        />
       ) : (
         <>
-          <div className="relative min-h-0 flex-1 overflow-y-auto">
+          <div className="relative xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
             <div className={cn(GRID, "border-divider bg-background sticky top-0 z-10 h-[34px] border-b")}>
               {COLUMNAS.map((columna) => {
                 const on = columna.key === sortKey;
@@ -129,6 +163,7 @@ export function MaestroList({
                       "group hover:text-foreground inline-flex h-5 items-center gap-1 whitespace-nowrap transition-colors",
                       columna.right && "w-full justify-end",
                       on && "text-foreground",
+                      columna.clase,
                     )}
                   >
                     {columna.label}
@@ -145,11 +180,6 @@ export function MaestroList({
                   <Skeleton key={i} className="h-8 w-full rounded-md" />
                 ))}
               </div>
-            ) : rows.length === 0 ? (
-              <PanelEmpty
-                title="Sin resultados"
-                hint="Prueba con otro nombre, un alias o el NIF. Los adjudicatarios que aún no se han incorporado al maestro no salen aquí."
-              />
             ) : (
               rows.map((row) => {
                 const on = row.empresa_id === selectedId;
@@ -182,13 +212,13 @@ export function MaestroList({
                       </span>
                       {marcas && <span className="text-tf-micro text-muted-foreground flex-none">{marcas}</span>}
                     </button>
-                    <span className="text-tf-meta text-muted-foreground truncate font-mono">
+                    <span className={cn("text-tf-meta text-muted-foreground truncate font-mono", SOLO_ANCHO)}>
                       {row.nif_canonico ?? "—"}
                     </span>
-                    <span className="tf-tnum text-tf-meta text-muted-foreground text-right">
+                    <span className={cn("tf-tnum text-tf-body text-muted-foreground text-right", SOLO_ANCHO)}>
                       {formatNumber(row.n_adjudicaciones)}
                     </span>
-                    <span className="tf-tnum text-tf-meta text-foreground text-right font-medium">
+                    <span className="tf-tnum text-tf-body text-foreground text-right font-medium">
                       {formatCurrency(row.importe_total)}
                     </span>
                     {/* El control único de ADR-031 §C con la piel de siempre de

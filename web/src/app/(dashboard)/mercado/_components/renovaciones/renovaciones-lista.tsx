@@ -10,7 +10,7 @@ import { cn, formatNumber } from "@/lib/utils";
 import { TOP_OPORTUNIDADES, type RenovacionRow } from "../../_hooks/use-renovaciones";
 import { CeldasRenovacion } from "./renovaciones-fila";
 
-/** Alto de la tabla virtualizada, compartido con el esqueleto y el vacío. */
+/** Alto de la tabla virtualizada, compartido con el esqueleto. */
 const ALTO = 560;
 
 interface RenovacionesRowContext {
@@ -87,6 +87,7 @@ export function RenovacionesLista({
   maxScore,
   riesgoAlto,
   onQuitarFiltros,
+  ampliar,
   onAnticipar,
   onAbrirDetalle,
 }: {
@@ -100,9 +101,44 @@ export function RenovacionesLista({
   riesgoAlto: number | undefined;
   /** Ausente si no hay segmento: el vacío es entonces el de toda la ventana. */
   onQuitarFiltros?: () => void;
+  /** El siguiente horizonte; ausente en el más largo. */
+  ampliar?: { rotulo: string; onAmpliar: () => void };
   onAnticipar: (licitacionId: string) => void;
   onAbrirDetalle: (licitacionId: string) => void;
 }) {
+  // Sin contratos no hay tabla que buscar ni que ordenar: solo el siguiente paso.
+  if (!isLoading && items.length === 0 && !empresaSearch) {
+    return (
+      <Panel>
+        <PanelEmpty
+          size="pagina"
+          title={
+            onQuitarFiltros
+              ? "Ningún contrato de este segmento vence en esta ventana"
+              : ampliar
+                ? "Mira más lejos para encontrar los próximos"
+                : "Aún no hay contratos con fin a la vista"
+          }
+          hint="Aquí entra cada contrato adjudicado cuando le queda menos plazo que el horizonte elegido."
+          action={
+            <div className="flex flex-wrap gap-2">
+              {ampliar && (
+                <Button type="button" onClick={ampliar.onAmpliar}>
+                  Ampliar a {ampliar.rotulo}
+                </Button>
+              )}
+              {onQuitarFiltros && (
+                <Button type="button" variant="outline" onClick={onQuitarFiltros}>
+                  Quitar los filtros
+                </Button>
+              )}
+            </div>
+          }
+        />
+      </Panel>
+    );
+  }
+
   return (
     <Panel>
       <PanelTitle
@@ -139,22 +175,8 @@ export function RenovacionesLista({
         <PanelLoading height={ALTO} />
       ) : items.length === 0 ? (
         <PanelEmpty
-          title={
-            empresaSearch
-              ? "Ningún contrato de la lista coincide con el filtro"
-              : onQuitarFiltros
-                ? "Ningún contrato de este segmento vence en esta ventana"
-                : "Ningún contrato vence en esta ventana"
-          }
-          hint={empresaSearch ? "Prueba con otro nombre de empresa." : "Amplía el horizonte para ver más."}
-          action={
-            !empresaSearch && onQuitarFiltros ? (
-              <Button type="button" variant="outline" size="sm" onClick={onQuitarFiltros}>
-                Quitar los filtros
-              </Button>
-            ) : undefined
-          }
-          height={ALTO}
+          title="Ningún contrato de la lista coincide con el filtro"
+          hint="Prueba con otra empresa, otro órgano u otra palabra del título."
         />
       ) : (
         <TableVirtuoso<RenovacionRow, RenovacionesRowContext>

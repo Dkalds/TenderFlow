@@ -67,10 +67,9 @@ export function CompetidoresCabecera({
   ].filter((pieza): pieza is string => pieza != null);
 
   return (
-    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+    <div className="space-y-4">
       <div className="min-w-0">
-        <h1 className="sr-only">Competidores</h1>
-        <h2 className="font-display text-tf-title font-semibold">
+        <h2 className="font-display text-tf-title md:text-tf-display max-w-6xl font-semibold text-balance">
           {conTitular ? (
             <>
               {una ? "Una empresa" : `${formatNumber(concentracion.n)} empresas`}{" "}
@@ -90,7 +89,7 @@ export function CompetidoresCabecera({
             "Quién gana en el ámbito actual"
           )}
         </h2>
-        <p className="text-tf-meta text-muted-foreground mt-1">
+        <p className="text-tf-body text-muted-foreground mt-1.5">
           {piezas.length > 0 ? `${piezas.join(" · ")}. ` : ""}
           Pulsa una empresa en el reparto, en el mapa o en el ranking para abrir su perfil.
         </p>
@@ -109,7 +108,9 @@ export function CompetidoresCabecera({
           leftIcon={<Search className="h-4 w-4" aria-hidden="true" />}
           inputClassName="pl-9"
         />
-        <ExportPopover extraParams={{ recurso: "competidores" }} label="Exportar competidores" />
+        <div className="md:ml-auto">
+          <ExportPopover extraParams={{ recurso: "competidores" }} label="Exportar competidores" />
+        </div>
       </div>
     </div>
   );

@@ -55,7 +55,7 @@ function FilaSegmento({
 }) {
   const nombre = nombreSegmento(por, item.segmento);
   return (
-    <li>
+    <li className="min-w-0">
       <button
         type="button"
         aria-pressed={elegido}
@@ -73,12 +73,12 @@ function FilaSegmento({
             {item.hhi == null ? EMPTY : formatNumber(Math.round(item.hhi), "es-ES", { agruparSiempre: true })}
           </span>
         </span>
-        {item.hhi != null && <ReglaHhi hhi={item.hhi} compacta />}
+        {item.hhi != null && <ReglaHhi hhi={item.hhi} className="my-1 h-2" />}
         <span className="text-tf-meta text-muted-foreground mt-0.5 flex flex-wrap justify-between gap-x-3">
           <span>{item.hhi == null ? "Sin índice" : etiquetaHhi(item.hhi)}</span>
           <span className="tf-tnum">
-            {formatNumber(item.empresas)} empresas · {formatNumber(item.contratos)} contratos ·{" "}
-            {formatCurrency(item.importe_total)}
+            {formatNumber(item.empresas)} {item.empresas === 1 ? "empresa" : "empresas"} ·{" "}
+            {formatNumber(item.contratos)} contratos · {formatCurrency(item.importe_total)}
           </span>
         </span>
       </button>
@@ -107,20 +107,26 @@ export function CompetidoresSegmentos() {
       <PanelTitle
         title="Concentración por segmento"
         hint="todo el histórico observado; no sigue la barra de ámbito"
-        actions={
-          <span className="flex items-center gap-1.5">
-            <GlosarioHint termino="hhi" />
-            <Segmented
-              aria-label="Segmentar por"
-              size="xs"
-              value={por}
-              onChange={cambiarCorte}
-              options={OPCIONES_SEGMENTO}
-            />
-          </span>
-        }
-        className="flex-wrap"
+        actions={<GlosarioHint termino="hhi" />}
       />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <Segmented
+          aria-label="Segmentar por"
+          size="xs"
+          value={por}
+          onChange={cambiarCorte}
+          options={OPCIONES_SEGMENTO}
+        />
+        {items.length > 0 && (
+          <Segmented
+            aria-label="Ordenar segmentos"
+            size="xs"
+            value={orden}
+            onChange={setOrden}
+            options={OPCIONES_ORDEN}
+          />
+        )}
+      </div>
       {isLoading ? (
         <Skeleton className="h-64 w-full" />
       ) : error ? (
@@ -138,20 +144,14 @@ export function CompetidoresSegmentos() {
         />
       ) : (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-tf-meta text-muted-foreground">
-              {formatNumber(items.length)} segmentos con {formatNumber(MIN_CONTRATOS_HHI)} contratos o más. Elige uno
-              para ver quién se lo reparte y a qué baja.
-            </p>
-            <Segmented
-              aria-label="Ordenar segmentos"
-              size="xs"
-              value={orden}
-              onChange={setOrden}
-              options={OPCIONES_ORDEN}
-            />
-          </div>
-          <ul aria-label="Segmentos por concentración" className="grid gap-x-4 gap-y-1 md:grid-cols-2">
+          <p className="text-tf-body text-muted-foreground">
+            {formatNumber(items.length)} segmentos con {formatNumber(MIN_CONTRATOS_HHI)} contratos o más. Elige uno para
+            ver quién se lo reparte y a qué baja.
+          </p>
+          <ul
+            aria-label="Segmentos por concentración"
+            className="-mx-2 grid grid-cols-1 gap-x-2 gap-y-2 md:grid-cols-2"
+          >
             {visibles.map((item) => (
               <FilaSegmento
                 key={item.segmento ?? "sin-segmento"}

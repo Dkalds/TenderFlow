@@ -1,5 +1,6 @@
 "use client";
 
+import { ROTULO_DATO } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { perdidasAnteOtro } from "@/lib/motivos-perdida";
 import { etiquetaTrimestre, previsionOrdenada } from "@/lib/pipeline-ponderado";
@@ -7,8 +8,8 @@ import { cn, EMPTY, formatCompactCurrency, formatNumber, trimestreDe } from "@/l
 import { esTerminal, type PursuitMetrics } from "@/hooks/use-pursuits";
 
 /**
- * La tira del tablero, en una línea: el tablero es lo que se viene a mirar y la
- * tira no le quita alto a las tarjetas.
+ * La tira del tablero: tres cifras sueltas sobre el fondo, sin caja, y la del
+ * pipeline por delante. Debajo está lo denso; esto es lo que se lee de lejos.
  *
  * Cuenta lo mismo que el tablero, lo que hay abierto ahora, y no el embudo
  * acumulado de la organización: aquél no cuadra con el recuento de las columnas
@@ -54,18 +55,17 @@ export function TableroMetricas({
   return (
     <section
       aria-label="Pipeline de la organización"
-      className="border-divider bg-card flex flex-none flex-wrap items-baseline gap-x-8 gap-y-1 border-b px-4 py-2 max-md:justify-between"
+      className="grid flex-none grid-cols-2 gap-x-6 gap-y-2 px-4 pt-3 pb-3 md:flex md:gap-x-12 md:px-6 md:pt-4"
     >
       <Cifra
         label="Valor del pipeline"
-        corto="Pipeline"
         value={metrics ? formatCompactCurrency(metrics.pipeline_value_eur) : EMPTY}
         nota="Oferta o presupuesto sin IVA, ponderado por fase"
         cargando={cargando}
+        destacada
       />
       <Cifra
         label="Previsión del trimestre"
-        corto="Trimestre"
         value={enCurso ? formatCompactCurrency(enCurso.valor) : EMPTY}
         nota={
           !metrics
@@ -76,8 +76,6 @@ export function TableroMetricas({
                 ? `Lo próximo, ${formatCompactCurrency(proximo.valor)} en ${proximo.etiqueta}`
                 : `Nada con fecha en ${etiquetaTrimestre(actual)}`
         }
-        // Una raya a solas no dice por qué falta la cifra.
-        notaSiempre={!enCurso}
         cargando={cargando}
       />
       <Cifra
@@ -92,7 +90,7 @@ export function TableroMetricas({
         className="max-md:hidden"
       />
       {sinImporte > 0 ? (
-        <p className="text-warning text-tf-meta font-medium max-md:basis-full md:ml-auto">
+        <p className="text-warning text-tf-meta font-medium text-pretty max-md:col-span-2 md:ml-auto md:max-w-[17rem] md:self-end">
           {formatNumber(sinImporte)} de {formatNumber(abiertas)} abiertas sin importe comparable, fuera del valor y la
           previsión
         </p>
@@ -101,37 +99,35 @@ export function TableroMetricas({
   );
 }
 
-/** La nota va siempre en el texto para el lector; a la vista, donde hay sitio. */
 function Cifra({
   label,
-  corto,
   value,
   nota,
-  notaSiempre = false,
   cargando,
+  destacada = false,
   className,
 }: {
   label: string;
-  /** El rótulo en móvil, donde el largo no cabe junto a la otra cifra. */
-  corto?: string;
   value: string;
   nota: string;
-  notaSiempre?: boolean;
   cargando: boolean;
+  /** La que se viene a mirar: una talla por encima de las otras. */
+  destacada?: boolean;
   className?: string;
 }) {
+  const talla = destacada ? "text-tf-display md:text-tf-hero" : "text-tf-display";
   return (
-    <div data-slot="cifra" className={cn("text-tf-meta text-muted-foreground flex items-baseline gap-2", className)}>
-      <span className={cn("whitespace-nowrap", corto && "max-md:hidden")}>{label}</span>
-      {corto ? <span className="md:hidden">{corto}</span> : null}
+    // `justify-between`: con dos tallas, los rótulos y las notas quedan a la misma altura.
+    <div data-slot="cifra" className={cn("flex min-w-0 flex-col justify-between gap-1", className)}>
+      <span className={ROTULO_DATO}>{label}</span>
       {cargando ? (
-        <Skeleton className="h-4 w-16 self-center rounded-sm" />
+        <span className={cn("flex h-[1lh] items-center", talla)}>
+          <Skeleton className="h-[0.7em] w-28 rounded-sm" />
+        </span>
       ) : (
-        <>
-          <span className="tf-tnum text-tf-lede text-foreground font-semibold whitespace-nowrap">{value}</span>
-          <span className={cn("text-tf-micro", !notaSiempre && "sr-only 2xl:not-sr-only")}>{nota}</span>
-        </>
+        <span className={cn("tf-tnum font-display font-semibold whitespace-nowrap", talla)}>{value}</span>
       )}
+      <span className="text-muted-foreground text-tf-meta text-pretty">{cargando ? "\u00a0" : nota}</span>
     </div>
   );
 }

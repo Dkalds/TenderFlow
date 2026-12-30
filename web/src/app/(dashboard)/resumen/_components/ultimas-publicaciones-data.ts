@@ -28,7 +28,7 @@ export const COLUMNAS: {
   { key: "organo_contratacion", label: "Órgano", ancho: "w-[160px]" },
   { key: "ccaa", label: "CCAA", ancho: "w-[104px]" },
   { key: "tipo_contrato", label: "Tipo", ancho: "w-[96px]" },
-  { key: "importe", label: "Importe", ancho: "w-[168px]", align: "right" },
+  { key: "importe", label: "Importe", ancho: "w-[184px]", align: "right" },
   { key: "fecha_publicacion", label: "Fecha", ancho: "w-[96px]" },
   { key: "estado", label: "Estado", ancho: "w-[112px]" },
   { key: "fuente", label: "Origen", ancho: "w-[88px]" },

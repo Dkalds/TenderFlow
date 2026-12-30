@@ -21,11 +21,12 @@ import { DecisionAutomatica } from "./decision-automatica";
 import { DecisionPendiente } from "./decision-pendiente";
 import { Paginador } from "./paginador";
 
-// Por debajo de 680 px la tabla se desplaza en horizontal: encogida, sus columnas
-// se pisaban en el móvil.
-const GRID = "grid min-w-[680px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_140px_150px] items-center gap-4 px-5";
+// En el móvil cada fila son dos renglones, los nombres y debajo la decisión: en
+// una tabla con scroll horizontal, «Unir» y «Nueva» quedaban fuera de la vista.
+const GRID =
+  "grid grid-cols-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_140px_150px] items-center gap-x-4 gap-y-2 px-4 md:px-6";
 const GRID_AUTOMATICAS =
-  "grid min-w-[680px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_210px_90px] items-center gap-4 px-5";
+  "grid grid-cols-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_210px_90px] items-center gap-x-4 gap-y-2 px-4 md:px-6";
 
 const ESTADOS: { value: EstadoRevision; label: string }[] = [
   { value: "pendientes", label: "Pendientes" },
@@ -100,7 +101,7 @@ export function ReviewQueue({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="border-divider flex flex-none flex-wrap items-center gap-2 border-b px-5 py-3">
+      <div className="border-divider flex flex-none flex-wrap items-center gap-2 border-b px-4 py-3 md:px-6">
         <Segmented
           aria-label="Qué parte de la cola"
           value={automaticas ? "automaticas" : "pendientes"}
@@ -187,14 +188,20 @@ export function ReviewQueue({
 
       {/* Con clave: cada página empieza arriba, no donde se dejó la anterior. */}
       <div key={`${estado}-${pagina}`} className="relative min-h-0 flex-1 overflow-auto">
-        <div
-          className={cn(rejilla, CABECERA_COLUMNA, "border-divider bg-background sticky top-0 z-10 h-[34px] border-b")}
-        >
-          <span>Visto en fuente</span>
-          <span>Candidato existente</span>
-          <span>{automaticas ? "Decidido" : "Similitud"}</span>
-          <span className="text-right">{automaticas ? "Cambiar" : "Decisión"}</span>
-        </div>
+        {(loading || visibles.length > 0) && (
+          <div
+            className={cn(
+              rejilla,
+              CABECERA_COLUMNA,
+              "border-divider bg-background sticky top-0 z-10 h-[34px] border-b",
+            )}
+          >
+            <span>Visto en fuente</span>
+            <span>Candidato existente</span>
+            <span className="max-md:hidden">{automaticas ? "Decidido" : "Similitud"}</span>
+            <span className="text-right max-md:hidden">{automaticas ? "Cambiar" : "Decisión"}</span>
+          </div>
+        )}
 
         {loading ? (
           <div className="flex flex-col gap-2 px-5 py-2.5">
@@ -204,7 +211,7 @@ export function ReviewQueue({
           </div>
         ) : visibles.length === 0 ? (
           <PanelEmpty
-            className="py-20"
+            size="pagina"
             title={
               estado === "automaticas"
                 ? "Ninguna decisión automática"
@@ -230,7 +237,7 @@ export function ReviewQueue({
                 key={item.id}
                 className={cn(
                   rejilla,
-                  "border-divider-subtle hover:bg-primary-hover h-[52px] border-b transition-colors",
+                  "border-divider-subtle hover:bg-primary-hover min-h-[52px] border-b transition-colors max-md:py-3",
                 )}
               >
                 <div className="min-w-0">

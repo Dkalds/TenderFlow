@@ -10,6 +10,7 @@ import { SeccionesLanding } from "./_components/landing-secciones";
 import { FaqLanding } from "./_components/landing-faq";
 import { ExplorarLanding } from "./_components/landing-explorar";
 import { CierreLanding } from "./_components/landing-cierre";
+import { UltimosPublicados } from "./_components/ultimos-publicados";
 
 /**
  * Landing pública — la única página de TenderFlow que un buscador puede
@@ -35,27 +36,21 @@ import { CierreLanding } from "./_components/landing-cierre";
  * en `opacity: 0` para un rastreador que no scrollea. Tampoco queda ninguna
  * animación infinita.
  *
- * ## La composición, y por qué cambió (2026-09)
+ * ## La composición
  *
- * La versión anterior era el esqueleto por defecto de una landing de SaaS:
- * píldora con icono, titular centrado, dos botones, captura con cromo de
- * ventana de tres puntos, tres tarjetas con su icono en un cuadrado tintado y
- * sus numerales `01/02/03` en monoespaciada, retícula de fondo con máscara
- * radial y un resplandor en el cierre. Cada pieza estaba bien resuelta y el
- * conjunto se leía como una plantilla — que es exactamente lo que un comprador
- * de software empresarial no quiere ver antes de dejar su correo.
- *
- * Lo que hay ahora es una composición editorial: alineada a la izquierda,
- * separada por filetes en vez de tarjetas, con la tipografía y el dato haciendo
- * la jerarquía. El ornamento que se fue no se ha sustituido por otro ornamento.
+ * Se abre y se cierra con el marco pino de la consola. En medio, papel y hoja
+ * se alternan y cada bloque tiene la forma de lo que cuenta: el mapa de lo
+ * publicado, la hoja de anuncios, las tres decisiones en grande, el muro de
+ * familias, la figura de los pesos. Lo que hace de imagen es siempre dato del
+ * producto o su propia explicación, no un adorno.
  *
  * ## Qué queda en este fichero
  *
  * El orden de los bloques, los metadatos y el JSON-LD. Cada bloque vive en
  * `_components/landing-*.tsx` con el porqué de su composición al lado. La piel
- * que comparten con el resto de la superficie pública (los CTA, el rótulo de
- * sección, el titular de página) está en `_components/piel-publica.ts`, y la
- * que es solo de la portada (la entrada del hero, las filas de «Explorar») en
+ * que comparten con el resto de la superficie pública (los CTA, el titular de
+ * página) está en `_components/piel-publica.ts`, y la que es solo de la portada
+ * (el ancho, el titular de sección, la entrada del hero) en
  * `_components/landing-piel.ts`: es lo que impide que diverjan.
  *
  * `title.absolute` evita la plantilla `%s | TenderFlow` que declara el layout
@@ -155,8 +150,13 @@ export default function LandingPage() {
 
       <HeroLanding />
 
-      {/* Las tres cifras reales del corpus. */}
-      <FranjaDatos />
+      {/* La prueba, no la promesa: los expedientes reales montan sobre la banda y a su lado, las cifras del corpus. */}
+      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-end gap-x-14 gap-y-12 px-6 pb-20 md:pb-24 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
+        <div className="relative -mt-16 md:-mt-20">
+          <UltimosPublicados />
+        </div>
+        <FranjaDatos />
+      </div>
 
       <ComoFuncionaLanding />
       <SeccionesLanding />

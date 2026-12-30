@@ -23,10 +23,12 @@ export const metadata: Metadata = {
  * `safe-area-inset-*` del marco (`console-frame.tsx`) y de la barra inferior
  * (`barra-inferior.tsx`). Sin `cover` esos `env()` valen cero y, instalada como
  * app (`manifest.ts`, `standalone`), la barra inferior quedaba bajo el
- * indicador. Se hereda de `app/layout.tsx` y solo se añade este campo.
+ * indicador. El resto se hereda de `app/layout.tsx`, menos el color de la barra
+ * del navegador: aquí es el del marco (`--rail`), que es lo que toca con ella.
  */
 export const viewport: Viewport = {
   viewportFit: "cover",
+  themeColor: "#0C2C25",
 };
 
 /**

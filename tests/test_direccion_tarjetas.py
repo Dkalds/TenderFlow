@@ -177,7 +177,7 @@ class TestValorPonderado:
         tarjeta = _tarjeta(_cuadro(filas, ajustes), "valor_ponderado")
         assert tarjeta.valor == 50_000
         assert tarjeta.n == 1
-        assert tarjeta.nota is not None and "sin importe" in tarjeta.nota
+        assert tarjeta.nota == "No se cuentan: 1 abierta sin importe comparable."
 
     def test_abiertas_sin_ningun_importe_es_sin_base_no_cero(self) -> None:
         tarjeta = _tarjeta(_cuadro([_abierta("preparing", None)]), "valor_ponderado")

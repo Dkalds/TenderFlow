@@ -81,7 +81,12 @@ export function CalibracionBajaBlock() {
       ) : (
         <div className="space-y-2">
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <p className={cn("tf-tnum text-tf-title font-semibold", data.estado === "degradado" && "text-destructive")}>
+            <p
+              className={cn(
+                "font-display tf-tnum text-tf-title font-semibold",
+                data.estado === "degradado" && "text-destructive",
+              )}
+            >
               {data.cobertura != null ? pct(data.cobertura) : "Sin dato"}
             </p>
             <p className="text-tf-body text-muted-foreground">cobertura real · nominal {pct(data.cobertura_nominal)}</p>

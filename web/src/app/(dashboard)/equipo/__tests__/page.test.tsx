@@ -6,7 +6,6 @@
  * que fija este suite es el reparto de permisos de la pestaña: la ven `owner` y
  * `admin`, y un `member` ni siquiera ve el disparador.
  */
-import * as React from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -25,9 +24,6 @@ vi.mock("@/hooks/use-organization", () => ({
     selector({ setActiveOrganizationId: vi.fn() }),
 }));
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
-vi.mock("@/components/layout/space-shell", () => ({
-  SpaceShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
 vi.mock("../_components/crear-organizacion", () => ({ CrearOrganizacion: () => null }));
 vi.mock("../_components/invitaciones-pendientes", () => ({ InvitacionesPendientes: () => null }));
 vi.mock("../_components/matriz-permisos", () => ({ MatrizPermisos: () => null }));
@@ -89,9 +85,7 @@ describe("EquipoPage — pestaña Integraciones", () => {
     fijarRol(role);
     render(<EquipoPage />);
 
-    const pestana = screen.getByRole("tab", { name: "Integraciones" });
-    // Radix activa la pestaña en `mousedown`, no en `click`.
-    fireEvent.mouseDown(pestana);
+    fireEvent.click(screen.getByRole("tab", { name: "Integraciones" }));
     // `findBy`: la vista entra por `next/dynamic`, así que no está montada en
     // el mismo tick que el cambio de pestaña.
     expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
@@ -102,9 +96,21 @@ describe("EquipoPage — pestaña Integraciones", () => {
     organizaciones.data = [{ id: 21, name: "Personal", role: "owner", is_personal: true }];
     render(<EquipoPage />);
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Integraciones" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Integraciones" }));
     expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
     expect(screen.queryByText(/claves de la organización/)).not.toBeInTheDocument();
+  });
+
+  it("al perder el permiso de gestión, vuelve a Miembros en vez de quedarse en blanco", async () => {
+    fijarRol("owner");
+    const { rerender } = render(<EquipoPage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Integraciones" }));
+    expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
+
+    fijarRol("member");
+    rerender(<EquipoPage />);
+    expect(screen.getByRole("tab", { name: "Miembros" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText("webhooks del equipo")).not.toBeInTheDocument();
   });
 
   it.each(["member", "viewer"])("un %s no ve la pestaña", (role) => {
@@ -123,7 +129,7 @@ describe("EquipoPage — pestaña Actividad (F4.5)", () => {
     fijarRol(role);
     render(<EquipoPage />);
 
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Actividad" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Actividad" }));
     expect(await screen.findByText("feed de la organización 21")).toBeInTheDocument();
   });
 });

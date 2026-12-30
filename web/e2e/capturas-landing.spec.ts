@@ -138,11 +138,12 @@ test.describe("Capturas de la landing", () => {
       // pantalla de escritorio. La cabecera queda fuera de la región con
       // scroll, por eso se recorta sobre la columna y no sobre la región.
       const columna = await page.getByRole("region", { name: "Detalle de la señal" }).locator("..").boundingBox();
-      const finDesglose = await page.getByText("Línea de tiempo").boundingBox();
+      const finDesglose = await page.getByRole("heading", { name: "Siguiente paso" }).boundingBox();
       if (!columna || !finDesglose) throw new Error("No se encontró el inspector del Radar");
       const png = await page.screenshot({
         animations: "disabled",
-        clip: { ...columna, height: finDesglose.y - columna.y - 8 },
+        // 24: el relleno de la caja de «Siguiente paso», que tiene fondo propio.
+        clip: { ...columna, height: finDesglose.y - columna.y - 24 },
       });
       await guardarWebp(png, `radar-hero-movil${sufijo}.webp`);
     });

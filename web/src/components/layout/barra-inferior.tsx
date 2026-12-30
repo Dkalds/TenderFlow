@@ -41,7 +41,7 @@ function Pastilla({ activo, children }: { activo: boolean; children: React.React
       aria-hidden="true"
       className={cn(
         "grid h-7 w-12 place-items-center rounded-md transition-colors",
-        activo ? "bg-primary-selected text-primary" : "",
+        activo ? "bg-sol text-sol-foreground" : "",
       )}
     >
       {children}
@@ -84,7 +84,7 @@ export function BarraInferior() {
       <nav
         aria-label="Navegación principal"
         data-slot="barra-inferior"
-        className="border-border bg-card flex flex-none items-stretch border-t px-1 pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="bg-rail flex flex-none items-stretch px-1 pb-[env(safe-area-inset-bottom)] [--ring:var(--sol)] md:hidden"
       >
         {fijos.map((space) => {
           const Icon = space.icon;
@@ -96,7 +96,7 @@ export function BarraInferior() {
               onClick={() => registrarEvento("espacio_abierto", { espacio: space.key, origen: "barra_inferior" })}
               aria-label={space.label}
               aria-current={esteActivo ? "page" : undefined}
-              className={cn(DESTINO, "h-14", esteActivo ? "text-foreground" : "text-muted-foreground")}
+              className={cn(DESTINO, "h-14", esteActivo ? "text-rail-foreground" : "text-rail-muted")}
             >
               <Pastilla activo={esteActivo}>
                 <Icon className="h-5 w-5" />
@@ -113,7 +113,7 @@ export function BarraInferior() {
           }}
           aria-haspopup="dialog"
           aria-expanded={masAbierto}
-          className={cn(DESTINO, "h-14 cursor-pointer", enMas ? "text-foreground" : "text-muted-foreground")}
+          className={cn(DESTINO, "h-14 cursor-pointer", enMas ? "text-rail-foreground" : "text-rail-muted")}
         >
           <Pastilla activo={enMas}>
             <Ellipsis className="h-5 w-5" />

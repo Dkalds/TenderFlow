@@ -112,19 +112,19 @@ function ContenidoFila({ paso }: { paso: PasoDerivado }) {
       )}
       <span
         className={cn(
-          "text-tf-meta flex-none font-medium max-md:min-w-0 max-md:flex-1",
+          "text-tf-body flex-none font-medium max-md:min-w-0 max-md:flex-1",
           paso.estado === "hecho" && "text-muted-foreground",
         )}
       >
         {paso.titulo}
       </span>
-      <span className="text-tf-micro text-muted-foreground min-w-0 flex-1 truncate max-md:basis-full max-md:pl-29.5 max-md:whitespace-normal">
+      <span className="text-tf-meta text-muted-foreground min-w-0 flex-1 truncate max-md:basis-full max-md:pl-29.5 max-md:whitespace-normal">
         {paso.gana}
       </span>
       {/* La fila entera es el enlace: la llamada a la acción va en texto, sin
           flecha detrás. */}
       {paso.estado === "pendiente" && (
-        <span className="text-tf-micro text-primary hidden flex-none font-medium whitespace-nowrap md:inline">
+        <span className="text-tf-meta text-primary hidden flex-none font-medium whitespace-nowrap md:inline">
           {paso.cta}
         </span>
       )}
@@ -222,11 +222,11 @@ export function PrimerosPasos({
 
       {/* El equipo no es un paso: quien trabaja solo no lo hará nunca y la banda
           no podría apagarse. Va como nota, y no cuenta en el progreso. */}
-      <p className="text-tf-micro text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
+      <p className="text-tf-meta text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
         <span className="min-w-0 flex-1">
           Las reglas, las oportunidades y las decisiones son de la organización, no de tu usuario.
         </span>
-        <EnlaceIr href="/equipo" className="text-tf-micro flex-none">
+        <EnlaceIr href="/equipo" className="flex-none">
           Gestionar el equipo
         </EnlaceIr>
       </p>

@@ -125,18 +125,18 @@ describe("SpaceShell", () => {
     expect(screen.getByText("contenido")).toBeInTheDocument();
   });
 
-  it("el título manda en la pantalla: display a 15 px, con la descripción en tono meta", () => {
+  it("el título manda en la pantalla: display a 26 px (20 en móvil), con la descripción debajo en gris", () => {
     render(
       <SpaceShell spaceKey="mercado" view="tiempo">
         <p>contenido</p>
       </SpaceShell>,
     );
     const titulo = screen.getByRole("heading", { level: 1, name: "Mercado" });
-    // La display solo a partir de 15 px (decisión D1): a 13 px medía lo mismo
-    // que el texto de una fila.
-    expect(titulo).toHaveClass("font-display", "text-tf-lede", "font-semibold");
+    // La display solo a partir de 15 px (decisión D1), y por encima de los
+    // títulos de panel (15 px): si no, la pantalla no tiene titular.
+    expect(titulo).toHaveClass("font-display", "text-tf-title", "md:text-tf-display", "font-semibold");
     expect(titulo.className).not.toMatch(/text-\[/);
-    expect(screen.getByText(mercado.description)).toHaveClass("text-tf-meta", "text-muted-foreground");
+    expect(screen.getByText(mercado.description)).toHaveClass("text-tf-body", "text-muted-foreground");
   });
 
   it("las pestañas siguen el teclado de WAI-ARIA: solo la activa se tabula y las flechas cambian de vista", () => {
@@ -292,11 +292,20 @@ describe("SpaceShell", () => {
     expect(cuerpo()).toHaveClass("relative");
   });
 
-  it("sin bleed no hay borde duro: el separador es el borde de scroll, apagado en el tope", () => {
+  it("con pestañas, el filete es la base de las pestañas", () => {
+    const { container } = render(
+      <SpaceShell spaceKey="mercado" view="tiempo">
+        <p>contenido</p>
+      </SpaceShell>,
+    );
+    expect(container.querySelector("header")).toHaveClass("border-b");
+  });
+
+  it("sin bleed ni pestañas no hay borde duro: el separador es el borde de scroll, apagado en el tope", () => {
     // apple-design §12: en el tope la cabecera y el cuerpo son la misma
     // superficie y una línea fija anunciaría una profundidad que no existe.
     const { container } = render(
-      <SpaceShell spaceKey="mercado" view="tiempo">
+      <SpaceShell spaceKey="resumen">
         <p>contenido</p>
       </SpaceShell>,
     );

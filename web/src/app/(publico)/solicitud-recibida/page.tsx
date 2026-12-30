@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ANCLA_SOLICITUD } from "@/lib/contacto";
 import { cn } from "@/lib/utils";
 import { EventoSolicitud } from "../_components/evento-solicitud";
-import { CTA_SECUNDARIO, KICKER, TITULO_PAGINA } from "../_components/piel-publica";
+import { CTA_PRIMARIO, CTA_SECUNDARIO, TITULO_PAGINA } from "../_components/piel-publica";
 
 /**
  * Destino del 303 con el que responde `POST /publico/solicitudes-acceso`.
@@ -23,10 +23,8 @@ import { CTA_SECUNDARIO, KICKER, TITULO_PAGINA } from "../_components/piel-publi
  * equivocó, no lo reescribe. Lo que no vuelve son los datos: el email es un
  * dato personal y no viaja en una query string (ver el módulo de la ruta).
  *
- * Composición del resto de la superficie pública (2026-09-26): alineada a la
- * izquierda, con el rótulo de la casa y el titular en Fraunces. Era un bloque
- * centrado con el icono en un círculo tintado, la pantalla de «¡hecho!» de las
- * plantillas; el titular ya dice si salió bien o qué falló.
+ * Alineada a la izquierda y sin icono: el titular ya dice si salió bien o qué
+ * falló.
  */
 export const metadata: Metadata = {
   title: "Solicitud recibida",
@@ -66,18 +64,19 @@ export default async function SolicitudRecibida({ searchParams }: { searchParams
   const fallo = estado ? (FALLOS[estado] ?? FALLOS.error) : null;
 
   return (
-    <section className="mx-auto w-full max-w-2xl px-6 py-24">
+    <section className="mx-auto w-full max-w-6xl px-6 py-20 md:py-28">
       {/* Único punto del embudo que sabe si el POST prosperó. */}
       <EventoSolicitud estado={fallo ? (estado ?? "error") : "ok"} />
 
-      <p className={KICKER}>{fallo ? "Solicitud no enviada" : "Solicitud de acceso"}</p>
-      <h1 className={cn(TITULO_PAGINA, "mt-3")}>{fallo ? fallo.titulo : "Solicitud recibida"}</h1>
-      <p className="text-muted-foreground mt-4 max-w-[58ch] text-base leading-relaxed">
+      {/* Que no se envió va dicho aparte: el titular del fallo dice la causa, no la consecuencia. */}
+      <h1 className={cn(TITULO_PAGINA, "max-w-[20ch]")}>{fallo ? fallo.titulo : "Solicitud recibida"}</h1>
+      {fallo && <p className="text-destructive mt-4 text-base font-medium">Solicitud no enviada</p>}
+      <p className="text-muted-foreground mt-5 max-w-[58ch] text-lg leading-relaxed text-pretty">
         {fallo
           ? fallo.texto
           : "Queda anotada. El acceso se habilita a mano, con tu email o el dominio de tu empresa, así que la respuesta llega por correo y no es inmediata."}
       </p>
-      <Link href={fallo ? `/#${ANCLA_SOLICITUD}` : "/"} className={cn(CTA_SECUNDARIO, "mt-8")}>
+      <Link href={fallo ? `/#${ANCLA_SOLICITUD}` : "/"} className={cn(fallo ? CTA_PRIMARIO : CTA_SECUNDARIO, "mt-9")}>
         {fallo ? "Volver al formulario" : "Volver a la portada"}
       </Link>
     </section>

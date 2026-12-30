@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CHART_SERIES } from "@/lib/chart-colors";
+import { SERIES_SOBRIAS } from "@/lib/chart-colors";
 import { cn, EMPTY, formatCurrency, formatDate, formatNumber, formatPercent } from "@/lib/utils";
 
 import { escalasRanking } from "../_hooks/competidores-series";
@@ -49,7 +49,7 @@ function PuntoEnEscala({ valor, tope }: { valor: number; tope: number }) {
     <span aria-hidden="true" className="block min-w-12 flex-1 px-1">
       <svg className="h-3.5 w-full overflow-visible">
         <line x1="0" y1="7" x2="100%" y2="7" className="stroke-border" />
-        <circle cx={`${pct}%`} cy="7" r="4" fill={CHART_SERIES[1]} className="stroke-card" strokeWidth="1.5" />
+        <circle cx={`${pct}%`} cy="7" r="4.5" className="fill-foreground stroke-card" strokeWidth="1.5" />
       </svg>
     </span>
   );
@@ -200,7 +200,6 @@ export function CompetidoresRanking({
                         <div className="flex items-center gap-2">
                           <BarraPct
                             pct={escalas.cuota ? (c.cuota / escalas.cuota) * 100 : 0}
-                            color={CHART_SERIES[0]}
                             className="min-w-12 flex-1"
                           />
                           <span className="tf-tnum w-12 shrink-0 text-right font-semibold">
@@ -225,7 +224,7 @@ export function CompetidoresRanking({
                           <div className="flex items-center gap-2">
                             <BarraPct
                               pct={(c.ofertas_medias / escalas.ofertas) * 100}
-                              color={CHART_SERIES[2]}
+                              color={SERIES_SOBRIAS[2]}
                               className="h-1.5 min-w-8 flex-1"
                             />
                             <span className="tf-tnum w-7 shrink-0 text-right">
@@ -241,7 +240,11 @@ export function CompetidoresRanking({
                             «0 %» se leería como «nunca gana sin competencia». */}
                         {c.pct_monopolio != null ? (
                           <div className="flex items-center gap-2">
-                            <BarraPct pct={c.pct_monopolio} color={CHART_SERIES[4]} className="h-1.5 min-w-8 flex-1" />
+                            <BarraPct
+                              pct={c.pct_monopolio}
+                              color={SERIES_SOBRIAS[2]}
+                              className="h-1.5 min-w-8 flex-1"
+                            />
                             <span className="tf-tnum w-11 shrink-0 text-right">
                               {formatPercent(c.pct_monopolio, 0)}
                             </span>

@@ -50,8 +50,7 @@ function BotonPaso({
  * todas las secciones a la vez, sin pestañas.
  *
  * Se abre desde el inspector («Abrir la ficha completa», `?ficha=completa`) y
- * es la ficha de /detalle por debajo de `md`, donde antes no había ninguna: la
- * tabla mide 1358 px y el inspector no existía en un móvil. Conserva el
+ * es la ficha de /detalle por debajo de `md`, donde no cabe el inspector. Conserva el
  * permalink (`?lic=`), y J/K pasan a la licitación anterior o siguiente de la
  * página de la tabla.
  *
@@ -81,18 +80,21 @@ export function DetalleFichaCompleta({
   const anuncio = urlHttp(licitacion?.url);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="border-divider flex min-h-11 flex-none flex-wrap items-center gap-2 border-b px-3.5 py-1.5">
-        <Button type="button" variant="ghost" size="sm" onClick={onVolver} className="-ml-1.5">
+      <div className="border-divider flex min-h-11 flex-none flex-wrap items-center gap-2 border-b px-4 py-1.5 md:px-6">
+        <Button type="button" variant="ghost" size="sm" onClick={onVolver} className="-ml-2.5">
           <ArrowLeft aria-hidden="true" />
           Volver a la tabla
         </Button>
-        <span className="text-tf-micro text-muted-foreground min-w-0 truncate font-mono">
-          {licitacion?.expediente ?? idExterno}
-        </span>
+        {/* Con la ficha cargada, el expediente lo dice su cabecera. */}
+        {!licitacion && (
+          <span className="text-tf-micro text-muted-foreground min-w-0 truncate font-mono">{idExterno}</span>
+        )}
         <div className="flex-1" />
         {posicion && (
           <span className="tf-tnum text-tf-meta text-muted-foreground">
-            {formatNumber(posicion.indice + 1)} de {formatNumber(posicion.total)} en esta página
+            {formatNumber(posicion.indice + 1)} de {formatNumber(posicion.total)}
+            {/* En móvil no cabe en la línea de «Volver a la tabla». */}
+            <span className="max-md:sr-only"> en esta página</span>
           </span>
         )}
         <div className="flex gap-1.5">

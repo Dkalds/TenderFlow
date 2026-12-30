@@ -44,7 +44,7 @@ export function TecnologiasModulosSap({ filas, isLoading }: { filas: ModuloSap[]
   const { sortKey, sortDir, toggleSort } = useSortToggle<ClaveOrden>("count", "desc", SENTIDO_INICIAL);
 
   return (
-    <Panel id="modulos-sap">
+    <Panel id="modulos-sap" className="min-w-0 scroll-mt-4">
       <PanelTitle title="Importe medio por módulo SAP" />
       {isLoading ? (
         <div className="space-y-2">

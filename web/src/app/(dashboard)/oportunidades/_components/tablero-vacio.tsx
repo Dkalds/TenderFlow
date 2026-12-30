@@ -25,10 +25,11 @@ export function TableroVacio() {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-6 overflow-y-auto p-6 md:p-10">
       <PanelEmpty
+        size="pagina"
         title="Todavía no hay oportunidades"
         hint="Convierte una señal del Radar en una oportunidad de equipo para empezar a hacerle seguimiento."
         action={
-          <Link href="/radar" className={buttonVariants({ size: "sm" })}>
+          <Link href="/radar" className={buttonVariants()}>
             <RadioTower aria-hidden="true" />
             Ir al Radar
           </Link>

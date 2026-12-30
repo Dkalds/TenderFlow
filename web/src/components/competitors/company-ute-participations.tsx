@@ -28,7 +28,7 @@ export function CompanyUteParticipations({
   if (!participations.length) return null;
 
   return (
-    <Panel className="p-0">
+    <Panel className="p-0 md:px-0">
       <div className="px-4 pt-3.5">
         <PanelTitle title="Participación en UTEs" className="mb-1" />
         <p className="text-tf-meta text-muted-foreground mb-3">

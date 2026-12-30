@@ -22,7 +22,7 @@ import { HOLGURA_LOG, ladosDe, sinChoques, type Cuadrante } from "@/components/c
 import { etiquetaBurbuja } from "@/components/charts/etiqueta-burbuja";
 import type { Schemas } from "@/lib/api-types";
 import { CHART_SERIES } from "@/lib/chart-colors";
-import { formatCompactCurrency, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
+import { cn, formatCompactCurrency, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
 /* ── Mapa de competidores ──────────────────────────────────────── */
 
@@ -51,7 +51,7 @@ const LENTES: Record<
   { ejeX: string; ejeY: string; cuadrantes: Record<Cuadrante, string>; destacado: Cuadrante }
 > = {
   precio: {
-    ejeX: "Baja media: cuánto por debajo del presupuesto gana",
+    ejeX: "Baja media (el eje no empieza en 0)",
     ejeY: "Importe medio (escala logarítmica)",
     cuadrantes: {
       arribaIzquierda: "Contratos grandes, baja contenida",
@@ -85,6 +85,29 @@ const POSICION_ETIQUETA: Record<
 };
 
 const CUADRANTES: Cuadrante[] = ["arribaIzquierda", "arribaDerecha", "abajoIzquierda", "abajoDerecha"];
+
+/** Un cliente único es el 100 %: con el techo ahí, el punto salía cortado y encima del rótulo. */
+const TECHO_CLIENTES = 112;
+
+/**
+ * Lo que mide cada eje. En la baja, el tramo que ocupan las empresas con una
+ * quinta parte de aire a cada lado: desde 0 se apelotonaban contra el borde.
+ */
+function dominios(
+  puntos: readonly PuntoMapaCompetidor[],
+  lente: LenteMapa,
+): { x: [number, number]; y: [number, number] } {
+  const xs = puntos.map((punto) => punto.x);
+  const ys = puntos.map((punto) => punto.y);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  if (lente === "clientes") return { x: [0, Math.max(maxX, 1)], y: [0, TECHO_CLIENTES] };
+  const aire = Math.max((maxX - minX) * 0.2, 1);
+  return {
+    x: [Math.floor(minX - aire), Math.ceil(maxX + aire)],
+    y: [HOLGURA_LOG[0](Math.min(...ys)), HOLGURA_LOG[1](Math.max(...ys))],
+  };
+}
 
 function TooltipEmpresa({ punto, lente }: { punto: PuntoMapaCompetidor; lente: LenteMapa }) {
   const e = punto.empresa;
@@ -133,7 +156,13 @@ export function CompetidoresMapaChart({
 }) {
   const config = LENTES[lente];
   const conMedianas = medianaX != null && medianaY != null;
-  const colocados = sinChoques(puntos, ({ x, y }) => ({ x, y: lente === "precio" ? Math.log10(y) : y }));
+  const enY = (y: number) => (lente === "precio" ? Math.log10(y) : y);
+  const dominio = puntos.length > 0 ? dominios(puntos, lente) : undefined;
+  const colocados = sinChoques(
+    puntos,
+    ({ x, y }) => ({ x, y: enY(y) }),
+    dominio && { x: dominio.x, y: [enY(dominio.y[0]), enY(dominio.y[1])] },
+  );
   return (
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={ALTO_MAPA_COMPETIDORES}>
@@ -141,13 +170,13 @@ export function CompetidoresMapaChart({
             logarítmica); el gráfico se monta de nuevo en vez de interpolar
             entre dos planos que no tienen nada que ver. */}
         <ScatterChart key={lente} accessibilityLayer margin={{ top: 12, right: 28, bottom: 26, left: 8 }}>
-          <CartesianGrid />
+          <CartesianGrid vertical={false} />
           {lente === "precio" ? (
             <XAxis
               type="number"
               dataKey="x"
               name="Baja media"
-              domain={[(min: number) => Math.min(0, Math.floor(min)), "dataMax"]}
+              domain={dominio?.x}
               tick={{ fontSize: 11 }}
               tickFormatter={(v: number) => formatPercent(v, 0)}
             >
@@ -183,9 +212,7 @@ export function CompetidoresMapaChart({
               type="number"
               dataKey="y"
               name="Peso del primer cliente"
-              // Un cliente único es el 100 %: con el techo ahí, el punto salía
-              // cortado y encima del rótulo del cuadrante.
-              domain={[0, 112]}
+              domain={[0, TECHO_CLIENTES]}
               ticks={[0, 25, 50, 75, 100]}
               tick={{ fontSize: 11 }}
               tickFormatter={(v: number) => formatPercent(v, 0)}
@@ -202,13 +229,18 @@ export function CompetidoresMapaChart({
                     key={cuadrante}
                     {...ladosDe(cuadrante, medianaX, medianaY)}
                     fill={CHART_SERIES[0]}
-                    fillOpacity={destacado ? 0.06 : 0}
+                    fillOpacity={destacado ? 0.1 : 0}
                     stroke="none"
                     label={{
                       value: config.cuadrantes[cuadrante],
                       position: POSICION_ETIQUETA[cuadrante],
+                      offset: 10,
                       fontSize: 11,
-                      className: destacado ? "fill-primary" : "fill-muted-foreground",
+                      // En móvil los cuatro rótulos se pisan; el que importa va en la leyenda.
+                      className: cn(
+                        "max-sm:hidden",
+                        destacado ? "fill-foreground font-medium" : "fill-muted-foreground",
+                      ),
                     }}
                   />
                 );

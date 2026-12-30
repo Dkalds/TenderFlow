@@ -20,10 +20,10 @@ function precargar(): void {
  * licitaciones con lo escrito.
  *
  * Es un campo más de la consola. Tuvo un halo en degradado difuminado detrás,
- * sombra propia, fondo translúcido y un destello naranja: la firma de los
- * SaaS generados, y el único objeto con elevación de una pantalla plana. Ahora
- * es un campo con borde sobre la superficie opaca, el glifo de la IA en gris y
- * el botón «Preguntar» como único acento, porque es la acción.
+ * sombra propia, fondo translúcido y un destello: la firma de los SaaS
+ * generados, y el único objeto con elevación de una pantalla plana. Ahora es un
+ * campo con borde sobre la superficie opaca, el glifo de la IA en gris y el botón
+ * «Preguntar» tintado: el primario de la pantalla es la acción de «Tu día».
  */
 export function BarraAsistente({ className }: { className?: string }) {
   const [input, setInput] = React.useState("");
@@ -61,7 +61,7 @@ export function BarraAsistente({ className }: { className?: string }) {
         aria-label="Pregunta al asistente"
         className="text-campo placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent outline-none focus-visible:outline-none!"
       />
-      <Button type="submit" size="sm" className="shrink-0">
+      <Button type="submit" size="sm" variant="tinted" className="shrink-0">
         Preguntar
       </Button>
     </form>

@@ -36,8 +36,12 @@ export type CpvChartRow = Record<string, number | string>;
 export interface CpvTableRow {
   rank: number;
   cpv: string;
+  /** Vacío si la API no lo nombra. */
+  label: string;
   count: number;
   importe: number;
+  /** Su índice en `allCpvs` (el de su color); -1 si no tiene serie que pintar. */
+  indice: number;
 }
 
 /** Lo que acepta `/forecast/volume?cpv=`: 8 dígitos y dígito de control opcional. */
@@ -73,10 +77,16 @@ export function useTendenciasCpvView() {
     { staleTime: 5 * 60_000, meta: META_ERROR_EN_LINEA },
   );
 
-  const allCpvs = useMemo(() => cpvData?.series_by_cpv ?? [], [cpvData]);
   const topCpvs = useMemo(() => cpvData?.top_cpv_by_importe?.slice(0, 15) ?? [], [cpvData]);
+  // La API da las series por código. Van por importe, como la tabla: el arranque
+  // enseña los tres que más mueven, y el índice de aquí es el color del CPV en
+  // las tres piezas.
+  const allCpvs = useMemo(() => {
+    const puesto = new Map(topCpvs.map((c, i) => [c.cpv, i]));
+    const orden = (cpv: string) => puesto.get(cpv) ?? topCpvs.length;
+    return [...(cpvData?.series_by_cpv ?? [])].sort((a, b) => orden(a.cpv) - orden(b.cpv));
+  }, [cpvData, topCpvs]);
 
-  // Initialize selection to first 3 CPVs
   const effectiveCpvs = useMemo(() => {
     if (selectedCpvs.size > 0) return selectedCpvs;
     return new Set(allCpvs.slice(0, 3).map((c) => c.cpv));
@@ -134,13 +144,19 @@ export function useTendenciasCpvView() {
 
   // CPV table data from real endpoint
   const cpvTableData = useMemo<CpvTableRow[]>(() => {
-    return topCpvs.map((item, idx) => ({
-      rank: idx + 1,
-      cpv: item.cpv,
-      count: item.count,
-      importe: item.importe_total,
-    }));
-  }, [topCpvs]);
+    return topCpvs.map((item, idx) => {
+      const indice = allCpvs.findIndex((c) => c.cpv === item.cpv);
+      const label = allCpvs[indice]?.label ?? "";
+      return {
+        rank: idx + 1,
+        cpv: item.cpv,
+        label: label === item.cpv ? "" : label,
+        count: item.count,
+        importe: item.importe_total,
+        indice,
+      };
+    });
+  }, [topCpvs, allCpvs]);
 
   return {
     allCpvs,

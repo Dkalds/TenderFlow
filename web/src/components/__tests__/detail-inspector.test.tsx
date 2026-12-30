@@ -14,7 +14,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 
-const { fetchWithAuth } = vi.hoisted(() => ({ fetchWithAuth: vi.fn() }));
+const { fetchWithAuth, acciones } = vi.hoisted(() => ({
+  fetchWithAuth: vi.fn(),
+  acciones: {
+    dossier: { generando: false, descargar: vi.fn() },
+    pliego: { extrayendo: false, disponible: true, extraer: vi.fn() },
+  },
+}));
 
 vi.mock("@/lib/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api-client")>()),
@@ -38,6 +44,8 @@ vi.mock("@/components/ficha/ficha-oportunidad", () => ({
   OportunidadBoton: () => <button type="button">Abrir oportunidad</button>,
   DossierBoton: () => <button type="button">Dossier PDF</button>,
   ExtraerPliegoBoton: () => <button type="button">Extraer pliego</button>,
+  useDossier: () => acciones.dossier,
+  useExtraerPliego: () => acciones.pliego,
 }));
 
 import { DetailInspector } from "@/components/detail-inspector";
@@ -176,6 +184,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   fetchWithAuth.mockReset();
+  Object.assign(acciones.dossier, { generando: false });
+  Object.assign(acciones.pliego, { extrayendo: false, disponible: true });
 });
 
 describe("DetailInspector", () => {
@@ -192,6 +202,38 @@ describe("DetailInspector", () => {
     expect(within(ficha).getByText("Órgano que anula a menudo")).toBeInTheDocument();
   });
 
+  it("pone la puntuación en su cota junto al título y la cifra exacta en el desglose", () => {
+    pintar();
+    const cota = screen.getByText("Puntuación", { selector: ".sr-only" }).parentElement!;
+    expect(cota).toHaveTextContent("Puntuación78Caliente");
+    const desglose = screen.getByRole("region", { name: "Desglose de la puntuación" });
+    expect(desglose).toHaveTextContent("78,4 sobre 100");
+  });
+
+  it("guarda lo menos frecuente en «Más acciones»", async () => {
+    pintar();
+    expect(screen.getByRole("button", { name: "Abrir oportunidad" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Seguir" })).toBeInTheDocument();
+    expect(screen.queryByText("Reportar dato")).not.toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "Más acciones" }), { key: "Enter" });
+    const opciones = (await screen.findAllByRole("menuitem")).map((opcion) => opcion.textContent);
+    expect(opciones).toEqual(["Comparar", "Extraer pliego", "Dossier PDF", "Copiar enlace", "Reportar dato"]);
+
+    // El diálogo se monta fuera del menú: sigue abierto cuando este se cierra.
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reportar dato" }));
+    expect(await screen.findByRole("dialog", { name: "Reportar un dato incorrecto" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem")).not.toBeInTheDocument();
+  });
+
+  it("lo que está en marcha se ve fuera del menú", () => {
+    acciones.dossier.generando = true;
+    Object.assign(acciones.pliego, { extrayendo: true, disponible: false });
+    pintar();
+    expect(screen.getByRole("button", { name: "Extrayendo pliego…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Generando dossier…" })).toBeDisabled();
+  });
+
   it("enseña la baja esperada como estimación", async () => {
     pintar();
     expect(await screen.findByText("12,4%")).toBeInTheDocument();
@@ -199,7 +241,11 @@ describe("DetailInspector", () => {
     expect(screen.getAllByText("Estimación").length).toBeGreaterThan(0);
   });
 
-  it("sin puntuación, la cuarta cifra son las ofertas esperadas", async () => {
+  it("la cuarta cifra son las ofertas esperadas, y sin puntuación no hay cota", async () => {
+    pintar();
+    expect(await screen.findByText("~4")).toBeInTheDocument();
+    cleanup();
+
     pintar({}, { score: undefined, band: null, score_desglose: undefined });
     expect(screen.queryByText("Puntuación")).not.toBeInTheDocument();
     expect(await screen.findByText("~4")).toBeInTheDocument();
@@ -254,7 +300,15 @@ describe("DetailInspector", () => {
               importe_final_base: "sin_iva",
             },
           ],
-          costes: [{ lote_numero: null, adjudicado: 5600, final: 8400, variacion_pct: 50, base: "sin_iva" }],
+          costes: [
+            {
+              lote_numero: null,
+              adjudicado: 5600,
+              final: 8400,
+              variacion_pct: 50,
+              base: "sin_iva",
+            },
+          ],
           organo: { n: 1, mediana_pct: null, muestra_minima: 10, base: "sin_iva" },
         },
       },

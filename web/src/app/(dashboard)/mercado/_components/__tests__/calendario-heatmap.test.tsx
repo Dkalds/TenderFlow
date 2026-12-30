@@ -2,7 +2,7 @@
  * El heatmap del Calendario: cada celda dice su día y su cifra, el tramo de
  * color coincide con la leyenda, y solo un día con cierres lleva a algún sitio.
  */
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
@@ -68,20 +68,28 @@ describe("CalendarioHeatmap", () => {
     [0, "0"],
     [1, "1-2"],
     [2, "1-2"],
-    [3, "3-5"],
-    [5, "3-5"],
-    [6, "6-10"],
-    [10, "6-10"],
-    [11, "11-20"],
-    [20, "11-20"],
-    [21, "21-50"],
-    [50, "21-50"],
-    [51, "51+"],
+    [3, "3"],
+    [5, "4-8"],
+    [8, "4-8"],
+    [30, "9-30"],
   ])("%i se pinta con el color que la leyenda da a «%s»", (count, tramo) => {
-    pintar([dia("2026-03-02", count)]);
-    const color = (el: HTMLElement) => [...el.classList].find((c) => c.startsWith("bg-"));
-    const celda = screen.getByRole("img", { name: `${formatDate("2026-03-02")}: ${count} publicaciones` });
-    expect(color(celda)).toBe(color(screen.getByRole("img", { name: tramo })));
+    const cuentas = [0, 1, 2, 3, 5, 8, 30];
+    pintar(cuentas.map((n, i) => dia(`2026-03-0${i + 2}`, n)));
+    const color = (el: Element) => [...el.classList].find((c) => c.startsWith("bg-"));
+    const fecha = formatDate(`2026-03-0${cuentas.indexOf(count) + 2}`);
+    const celda = screen.getByRole("img", { name: `${fecha}: ${count} publicaciones` });
+    const enLeyenda = within(screen.getByRole("list", { name: "Escala, en publicaciones al día" }));
+    expect(color(celda)).toBeTruthy();
+    expect(color(celda)).toBe(color(enLeyenda.getByText(tramo).previousElementSibling!));
+  });
+
+  it("con un solo valor no inventa tramos: el que hay va en el tono más oscuro", () => {
+    pintar([dia("2026-03-02", 1), dia("2026-03-03", 1)]);
+    const tramos = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(tramos).toEqual(["0", "1", "publicaciones al día"]);
+    expect(screen.getByRole("img", { name: `${formatDate("2026-03-02")}: 1 publicaciones` })).toHaveClass(
+      "bg-primary-ramp-4",
+    );
   });
 
   it("un año sin nada lo dice con su unidad", () => {

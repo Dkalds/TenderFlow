@@ -18,7 +18,7 @@ import { Panel, PanelTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Pista } from "@/components/ui/pista";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CHART_SERIES } from "@/lib/chart-colors";
+import { SERIES_SOBRIAS } from "@/lib/chart-colors";
 import { cn, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
 import type { FilaDuelo, MedidaDuelo } from "../_hooks/competidores-series";
@@ -80,13 +80,13 @@ export function CompetidoresDuelo({
                 <Pista contenido={nombreA}>
                   <span className="min-w-0 truncate">{nombreA}</span>
                 </Pista>
-                <Muestra color={CHART_SERIES[0]} className="h-2 w-2" />
+                <Muestra color={SERIES_SOBRIAS[0]} className="h-2 w-2" />
               </span>
             </TableHead>
             <TableHead className="w-[24%] text-center">Medida</TableHead>
             <TableHead className="w-[38%]">
               <span className="flex min-w-0 items-center gap-1.5">
-                <Muestra color={CHART_SERIES[1]} className="h-2 w-2" />
+                <Muestra color={SERIES_SOBRIAS[2]} className="h-2 w-2" />
                 <Pista contenido={nombreB}>
                   <span className="min-w-0 truncate">{nombreB}</span>
                 </Pista>
@@ -102,13 +102,13 @@ export function CompetidoresDuelo({
                 <TableCell>
                   <div className="flex items-center justify-end gap-2 text-right">
                     <Cifra valor={fila.a} formato={formato} mayor={fila.mayorA} />
-                    <Ala pct={fila.pctA} lado="izquierda" color={CHART_SERIES[0]} />
+                    <Ala pct={fila.pctA} lado="izquierda" color={SERIES_SOBRIAS[0]} />
                   </div>
                 </TableCell>
                 <TableCell className="text-tf-meta text-muted-foreground text-center">{rotulo}</TableCell>
                 <TableCell>
                   <div className="flex items-center gap-2">
-                    <Ala pct={fila.pctB} lado="derecha" color={CHART_SERIES[1]} />
+                    <Ala pct={fila.pctB} lado="derecha" color={SERIES_SOBRIAS[2]} />
                     <Cifra valor={fila.b} formato={formato} mayor={fila.mayorB} />
                   </div>
                 </TableCell>

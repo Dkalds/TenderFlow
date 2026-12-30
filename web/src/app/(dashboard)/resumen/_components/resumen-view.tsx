@@ -2,6 +2,7 @@
 
 import { useCallback, useRef } from "react";
 import { ScrollEdgeDelProveedor, ScrollEdgeProvider, ScrollEdgeSentinel } from "@/components/layout/scroll-edge";
+import { CABECERA_ESPACIO } from "@/components/layout/space-shell-esqueleto";
 import { BarraAsistente } from "@/components/asistente/barra-asistente";
 import { Panel } from "@/components/console/panel";
 import { CONSOLE_SPACES } from "@/lib/console-spaces";
@@ -20,23 +21,23 @@ import { TusOportunidades, useSinOportunidades } from "./tus-oportunidades";
  * Resumen — la entrada del producto. Es la parte cliente de la pantalla; el
  * `page.tsx` de servidor la envuelve con el prefetch de sus primeros datos.
  *
- * La página va **de dentro hacia fuera**, en una rejilla de cuatro filas
- * (rediseño del 2026-11-16, que sustituye al Resumen compacto del
- * 2026-10-31). Cada bloque es un panel con su título dentro:
+ * La página tiene **un foco**, lo que hay que hacer hoy, y va **de dentro hacia
+ * fuera** (2026-12-30; antes eran cuatro paneles a mitades iguales y ninguno
+ * mandaba). Cada bloque es un panel con su título dentro:
  *
- * 1. **Lo de hoy.** «Tu día» (`GET /pursuits/agenda`: Go/No-Go, sin próxima
- *    acción y la semana por días) a cinco doceavos y «Cierran en 48 h» (la
- *    cola de cierre con su recuento) a siete.
- * 2. **Lo tuyo.** «Para ti», lo primero de la bandeja del Radar, y «Tus
- *    oportunidades», el tablero de la organización por fases
- *    (`GET /pursuits/metrics`).
+ * 1. **Lo de hoy.** «Tu día» (`GET /pursuits/agenda`) a dos tercios, con el
+ *    titular y la acción principal de la pantalla, y «Cierran en 48 h» (la
+ *    cola de cierre con su recuento) en la columna estrecha.
+ * 2. **Lo tuyo.** «Para ti», lo primero de la bandeja del Radar, a siete
+ *    doceavos, y «Tus oportunidades», el tablero de la organización por fases
+ *    (`GET /pursuits/metrics`), a cinco.
  * 3. **El mercado.** «Mercado hoy», con el ámbito de la barra: la tira de
  *    cifras y las publicaciones del periodo debajo; al lado, «Lo que sigues»
- *    (F5.4).
+ *    (F5.4), que sin cambios es una línea a todo el ancho.
  * 4. **La lista.** Últimas publicaciones a todo el ancho.
  *
  * La composición por estado, el mapa por comunidad y los movimientos del
- * mercado salieron del Resumen en ese rediseño. El análisis del ámbito sigue en
+ * mercado salieron del Resumen el 2026-11-16. El análisis del ámbito sigue en
  * Mercado, a un clic desde los atajos de «Mercado hoy»; el feed de movimientos
  * (`GET /eventos`) se quedó sin pantalla.
  *
@@ -71,16 +72,22 @@ export function ResumenView() {
     contenidoRef.current?.focus({ preventScroll: true });
   }, []);
 
-  // Fila 1: lo de hoy. Con algo que cierre en 48 h, las dos van a la par y se
-  // estiran al mismo alto (la cola crece con filas en vez de dejar un hueco).
-  // Sin nada que cierre, la cola es una línea encima de «Tu día»: un panel con
-  // un 0 de titular era el bloque más grande de la pantalla.
+  // Fila 1: lo de hoy. Con algo que cierre en 48 h, la cola va al lado y las dos
+  // se estiran al mismo alto. Sin nada que cierre, la cola es una línea encima
+  // de «Tu día»: un panel con un 0 de titular pesaba como una urgencia.
   //
   // Un solo árbol que cambia de clases: alternar entre rejilla y fragmento
   // remontaba los dos paneles en cada carga del ámbito y perdía la semana
-  // desplegada y el foco.
+  // desplegada y el foco. Con la semana desplegada, «Tu día» toma la fila entera:
+  // sus ocho carriles no caben en dos tercios.
   const filaHoy = (
-    <div key="hoy" className={cn("grid grid-cols-1 gap-3", hayCierres && "xl:grid-cols-2")}>
+    <div
+      key="hoy"
+      className={cn(
+        "grid grid-cols-1 gap-4",
+        hayCierres && "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:has-[#resumen-tu-dia-semana]:grid-cols-1",
+      )}
+    >
       <div className="flex min-w-0 flex-col [&>*]:flex-1">
         <TuDia />
       </div>
@@ -90,48 +97,52 @@ export function ResumenView() {
     </div>
   );
 
-  // Fila 2: lo tuyo, la bandeja del Radar y el tablero. Mitades iguales: la
-  // pantalla se lee por filas, no como un mosaico. Sin oportunidades el tablero
-  // es una línea, y la bandeja va a todo el ancho.
+  // Fila 2: lo tuyo, la bandeja del Radar y el tablero. Sin oportunidades el
+  // tablero es una línea, y la bandeja va a todo el ancho.
   const filaTuyo = (
-    <div key="tuyo" className={cn("grid grid-cols-1 gap-3", !sinOportunidades && "xl:grid-cols-2")}>
+    <div
+      key="tuyo"
+      className={cn("grid grid-cols-1 gap-4", !sinOportunidades && "xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}
+    >
       <ParaTi />
       <TusOportunidades />
     </div>
   );
 
-  // Borde de scroll y no `border-b` fijo (apple-design §12): quien scrollea es
-  // el cuerpo de la pantalla, no `#main-content`, así que lleva su propio
-  // proveedor y en el tope no hay línea.
-  //
-  // La cabecera es la de `SpaceShell`: título en la display a 15 px, la
-  // descripción del espacio en tono meta y el asistente. Sin «Exportar»: la barra de ámbito
-  // ya lleva «Exportar ámbito», con el mismo endpoint y los mismos filtros, y
-  // dos botones iguales a un palmo no se distinguen.
   return (
     <ScrollEdgeProvider>
       <div className="flex h-full min-h-0 flex-col">
-        {/* El asistente sube a la cabecera: era una banda propia de 60 px
-            antes de cualquier dato. */}
-        <header className="flex min-h-11 flex-none flex-wrap items-center gap-x-2 gap-y-2 px-4 py-1.5">
-          <h1 className="font-display text-tf-lede flex-none font-semibold">Resumen</h1>
-          {DESCRIPCION && (
-            <span className="text-tf-meta text-muted-foreground hidden min-w-0 truncate lg:inline">{DESCRIPCION}</span>
-          )}
-          <BarraAsistente className="h-9 w-full sm:ml-auto sm:w-[380px]" />
-        </header>
+        {/* Borde de scroll y no `border-b` fijo (apple-design §12): quien
+            scrollea es el cuerpo de la pantalla, no `#main-content`, así que
+            lleva su propio proveedor y en el tope no hay línea. */}
         <ScrollEdgeDelProveedor />
 
         {/* `relative`, como el cuerpo de `SpaceShell`: el `sr-only` de cada fila
             («Oportunidad · Plazo de presentación:») es absoluto y sin él colgaba
             del viewport; a 375×812 el último estiraba el documento 29 px. */}
-        <div
-          ref={contenidoRef}
-          tabIndex={-1}
-          className="relative min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-6 outline-none"
-        >
+        <div ref={contenidoRef} tabIndex={-1} className="relative min-h-0 flex-1 overflow-y-auto pb-8 outline-none">
           <ScrollEdgeSentinel />
-          <div className="flex flex-col gap-3">
+
+          {/* La cabecera de `SpaceShell`, con el asistente de acción. Va dentro
+              del scroll: fija, en un teléfono marca, ámbito, título y asistente
+              se quedaban con 172 px durante todo el recorrido. Sin «Exportar»:
+              la barra de ámbito ya lleva «Exportar ámbito», con el mismo
+              endpoint y los mismos filtros. */}
+          <header className={cn(CABECERA_ESPACIO, "pb-4")}>
+            <div className="min-w-0 flex-1 basis-48">
+              <h1 className="font-display text-tf-title md:text-tf-display [@media(max-height:42rem)]:text-tf-title truncate font-semibold">
+                Resumen
+              </h1>
+              {DESCRIPCION && (
+                <p className="text-tf-body text-muted-foreground hidden truncate md:block [@media(max-height:42rem)]:hidden">
+                  {DESCRIPCION}
+                </p>
+              )}
+            </div>
+            <BarraAsistente className="w-full sm:w-[380px]" />
+          </header>
+
+          <div className="flex flex-col gap-4 px-4 md:px-6">
             <PrimerosPasos posicion="arriba" onDescartar={recogerFoco} />
 
             {/* Filas 1 y 2. Sin ninguna oportunidad abierta lo de hoy está
@@ -141,8 +152,9 @@ export function ResumenView() {
             {sinOportunidades ? [filaTuyo, filaHoy] : [filaHoy, filaTuyo]}
 
             {/* Fila 3: el mercado con el ámbito de la barra y lo que cambió en
-                lo que sigues. */}
-            <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                lo que sigues. Sin cambios es una línea, y una línea en una
+                columna de 480 px era un panel en blanco: baja a su fila. */}
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:has-[[data-sin-cambios]]:grid-cols-1">
               <Panel className="flex min-w-0 flex-col gap-4">
                 <section aria-labelledby="resumen-mercado" className="contents">
                   {/* Como un `PanelTitle`, pero los atajos bajan de línea: en el
@@ -150,7 +162,7 @@ export function ResumenView() {
                       «Órganos» por la derecha y la página hacía scroll
                       horizontal. */}
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                    <h2 id="resumen-mercado" className="text-tf-body flex-none font-semibold">
+                    <h2 id="resumen-mercado" className="text-tf-lede flex-none font-semibold">
                       Mercado hoy
                     </h2>
                     <span className="text-tf-meta text-muted-foreground min-w-0">con el ámbito de la barra</span>

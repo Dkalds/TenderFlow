@@ -5,8 +5,9 @@ import { useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { registrarEvento } from "@/lib/analytics";
 import { CONSOLE_SPACES, type ConsoleSpace } from "@/lib/console-spaces";
-import { claseContador, clasePestana, useTeclasPestanas } from "@/components/console/panel";
+import { claseContador, claseVista, useTeclasPestanas } from "@/components/console/pestanas";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
+import { CABECERA_ESPACIO, CUERPO_ESPACIO } from "@/components/layout/space-shell-esqueleto";
 import { ScrollEdgeDelProveedor, ScrollEdgeProvider, ScrollEdgeSentinel } from "@/components/layout/scroll-edge";
 
 /**
@@ -64,6 +65,7 @@ function idsVista(spaceKey: string, vista: string) {
 
 export function SpaceShell({
   spaceKey,
+  pestanas,
   view,
   onViewChange,
   viewBadges,
@@ -72,6 +74,11 @@ export function SpaceShell({
   children,
 }: {
   spaceKey: string;
+  /**
+   * Las pestañas de una pantalla que no son vistas del espacio (`?vista=`):
+   * dependen del rol o viven en otro parámetro. Se pintan igual.
+   */
+  pestanas?: readonly { key: string; label: string }[];
   view?: string;
   onViewChange?: (view: string) => void;
   /**
@@ -92,7 +99,7 @@ export function SpaceShell({
   children: React.ReactNode;
 }) {
   const space = CONSOLE_SPACES.find((candidate) => candidate.key === spaceKey);
-  const views = React.useMemo(() => space?.views ?? [], [space]);
+  const views = React.useMemo(() => pestanas ?? space?.views ?? [], [pestanas, space]);
   const claves = React.useMemo(() => views.map((item) => item.key), [views]);
   const conPestanas = views.length > 1;
   // La vista activa, o la primera si la pedida no es de este espacio: alguna
@@ -116,36 +123,35 @@ export function SpaceShell({
   return (
     <ScrollEdgeProvider>
       <div className="flex h-full min-h-0 flex-col">
-        {/* Borde duro solo con `bleed`: ahí el cuerpo no scrollea (cada columna
-            lleva su scroll) y la línea separa la cabecera de una tabla pegada a
-            ella, no anuncia contenido oculto. Sin `bleed` el separador es el
+        {/* Dos alturas de lectura: arriba, dónde estás (título y descripción) con
+            las acciones de la pantalla; debajo, las vistas. El filete de abajo
+            es la base de las pestañas y, con `bleed`, el corte con una tabla
+            pegada. Sin ninguna de las dos no hay línea: el separador es el
             borde de scroll y en el tope no hay ninguno (apple-design §12). */}
-        <header
-          className={cn(
-            "max-md:desvanecer-derecha flex h-11 flex-none [scrollbar-width:none] items-center gap-2 overflow-x-auto px-4 max-md:pr-8 [&::-webkit-scrollbar]:hidden",
-            bleed && "border-divider border-b",
-          )}
-        >
-          {/* El único nivel que manda en la pantalla: la display a 15 px (por
-              debajo de 15 la casa no usa Fraunces). Antes medía 13 px, lo mismo
-              que el texto de una fila. La descripción dice qué trabajo resuelve
-              el espacio, no cómo está montada la pantalla. */}
-          <h1 className="font-display text-tf-lede flex-none font-semibold">{space?.label}</h1>
-          {/* Es lo primero que cede sitio: los controles de la derecha no pueden
-              quedar fuera de la cabecera por enseñar entera esta frase. */}
-          <span className="text-tf-meta text-muted-foreground hidden min-w-0 truncate xl:inline">
-            {space?.description}
-          </span>
+        <header className={cn("flex-none", (bleed || conPestanas) && "border-divider border-b")}>
+          <div className={cn(CABECERA_ESPACIO, conPestanas ? "pb-2" : "pb-3")}>
+            {/* La descripción dice qué trabajo resuelve el espacio, no cómo está
+                montada la pantalla. En móvil y con poco alto cede su línea. */}
+            <div className="min-w-0 flex-1 basis-48">
+              <h1 className="font-display text-tf-title md:text-tf-display [@media(max-height:42rem)]:text-tf-title truncate font-semibold">
+                {space?.label}
+              </h1>
+              <p className="text-tf-body text-muted-foreground hidden truncate md:block [@media(max-height:42rem)]:hidden">
+                {space?.description}
+              </p>
+            </div>
+            {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
+          </div>
 
           {conPestanas && (
             // Teclado del patrón de pestañas de WAI-ARIA (flechas, Inicio, Fin;
-            // solo la activa en el orden de tabulación) y la misma piel que
-            // `PanelTabs`: un solo gesto para «cambiar de vista».
+            // solo la activa en el orden de tabulación). Si no caben, se
+            // desplaza la fila de pestañas y no la cabecera entera.
             <div
               ref={refPestanas}
               role="tablist"
               aria-label={`Vistas de ${space?.label}`}
-              className="border-divider ml-2 flex items-center gap-0.5 border-l pl-2.5"
+              className="max-md:desvanecer-derecha -mb-px flex [scrollbar-width:none] gap-1 overflow-x-auto px-1 max-md:pr-8 md:px-3 [&::-webkit-scrollbar]:hidden"
             >
               {views.map((item) => {
                 const on = item.key === activa;
@@ -162,7 +168,7 @@ export function SpaceShell({
                     tabIndex={on ? 0 : -1}
                     onKeyDown={onKeyDown}
                     onClick={() => onViewChange?.(item.key)}
-                    className={cn(clasePestana(on), "flex-none")}
+                    className={claseVista(on)}
                   >
                     {item.label}
                     {/* El espacio separa etiqueta y recuento en el nombre
@@ -178,12 +184,7 @@ export function SpaceShell({
               })}
             </div>
           )}
-
-          <div className="flex-1" />
-          {actions}
         </header>
-        {/* Hermano de alto cero y no hijo: la cabecera scrollea en horizontal y
-            su `overflow` recortaría un gradiente colgado dentro. */}
         {!bleed && <ScrollEdgeDelProveedor />}
 
         {/* `relative` en las dos variantes. Sin un ancestro posicionado, los
@@ -203,7 +204,7 @@ export function SpaceShell({
                 "aria-labelledby": idsVista(spaceKey, activa).tab,
               }
             : {})}
-          className={cn("relative min-h-0 flex-1", bleed ? "overflow-hidden" : "overflow-y-auto px-4 pt-4 pb-6")}
+          className={cn("relative min-h-0 flex-1", bleed ? "overflow-hidden" : cn("overflow-y-auto", CUERPO_ESPACIO))}
         >
           {!bleed && <ScrollEdgeSentinel />}
           {children}
