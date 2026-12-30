@@ -134,6 +134,7 @@ from services.pursuits_pesos import (
     apply_weights_proposal,
     get_weights_proposal,
 )
+from shared.cache import ainvalidate_organization_scoped
 from shared.dto import (
     PipelineAgendaResponse,
     PursuitCommentCreate,
@@ -196,6 +197,8 @@ async def post_pursuit(
     except PursuitValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if created:
+        # Ya está decidida: sale de la bandeja «De mis alertas» de todo el equipo.
+        await ainvalidate_organization_scoped("analytics", "scoring", pursuit.organization_id)
         await _lanzar_ficha_si_falta(pursuit.licitacion_id, pursuit.organization_id, ctx)
     return pursuit
 

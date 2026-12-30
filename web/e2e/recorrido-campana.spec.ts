@@ -22,7 +22,7 @@ import { SEED_LICITACION } from "./fixtures";
  */
 
 const REGLA = "ERP"; // casa con un único expediente del seed: el del Radar
-const TITULO_ALERTA = `1 licitacion(es) nueva(s) para «${REGLA}»`;
+const TITULO_ALERTA = `1 licitación nueva para «${REGLA}»`;
 const MENCION = `Te han mencionado en un comentario: ${SEED_LICITACION.radarId}`;
 
 test("la campana enseña solo lo tuyo, lo marca al abrirlo y pausa la regla sin salir de ella", async ({
@@ -68,15 +68,16 @@ test("la campana enseña solo lo tuyo, lo marca al abrirlo y pausa la regla sin 
   await expect(campana(page, 2)).toBeVisible({ timeout: 20_000 });
   await campana(page, 2).click();
   const menu = page.getByRole("menu");
-  const alerta = menu.getByRole("menuitem", { name: `${TITULO_ALERTA} (sin leer)`, exact: true });
-  const mencion = menu.getByRole("menuitem", { name: `${MENCION} (sin leer)`, exact: true });
+  // El nombre sigue con el detalle del aviso: qué licitación, qué comentario.
+  const alerta = menu.getByRole("menuitem", { name: `${TITULO_ALERTA} (sin leer)` });
+  const mencion = menu.getByRole("menuitem", { name: `${MENCION} (sin leer)` });
   await expect(alerta).toBeVisible();
   await expect(mencion).toBeVisible();
   // Las dos llevan a la oportunidad: el expediente de la regla ya es una del equipo.
   await expect(mencion).toHaveAttribute("href", `/oportunidades/${pid}`);
   await expect(alerta).toHaveAttribute("href", `/oportunidades/${pid}`);
   // Solo lo suyo: los expedientes publicados estos días son del Resumen, no de aquí.
-  await expect(menu.getByRole("menuitem", { name: /\(sin leer\)$/ })).toHaveCount(2);
+  await expect(menu.getByRole("menuitem", { name: /\(sin leer\)/ })).toHaveCount(2);
   await page.keyboard.press("Escape");
   await page.reload();
   await expect(campana(page, 2)).toBeVisible({ timeout: 20_000 });

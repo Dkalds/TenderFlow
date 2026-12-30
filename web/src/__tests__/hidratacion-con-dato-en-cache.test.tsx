@@ -8,6 +8,7 @@ import type { ReactElement } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SourceFreshnessPanel } from "@/components/source-freshness-panel";
@@ -32,7 +33,8 @@ function clienteNuevo() {
 }
 
 /** Pinta en «servidor», aplica lo que el navegador ya sabe e hidrata. */
-async function hidratar(pantalla: ReactElement, yaSabido: (cliente: QueryClient) => void) {
+async function hidratar(contenido: ReactElement, yaSabido: (cliente: QueryClient) => void) {
+  const pantalla = <NuqsTestingAdapter>{contenido}</NuqsTestingAdapter>;
   const raiz = document.createElement("div");
   document.body.appendChild(raiz);
   raiz.innerHTML = renderToString(<QueryClientProvider client={clienteNuevo()}>{pantalla}</QueryClientProvider>);

@@ -109,7 +109,7 @@ vi.mock("@/hooks/use-etiquetas", () => ({
 
 const refetch = vi.fn();
 const radarState: {
-  data?: { items: RadarTender[]; signals?: ScoringSignals | null };
+  data?: { items: RadarTender[]; signals?: ScoringSignals | null; total?: number; reglasActivas?: number | null };
   isLoading: boolean;
   error: unknown;
   refetch: typeof refetch;
@@ -255,20 +255,24 @@ import { RadarView as RadarPage } from "@/app/(dashboard)/radar/_components/rada
 
 let client: QueryClient;
 
-/** `ver` es la ficha flotante que la URL trae abierta. */
-function renderRadar(ver?: string) {
+/** `ver` es la ficha flotante que la URL trae abierta; `alertas`, el filtro «De mis alertas». */
+function renderRadar(ver?: string, alertas?: string) {
   client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(arbol(ver));
+  return render(arbol(ver, alertas));
 }
 
-function arbol(ver?: string) {
+function arbol(ver?: string, alertas?: string) {
   // Las acciones de fila (seguir / descartar / abrir) llevan `Tooltip`, y
   // `Tooltip.Root` de Radix revienta sin un `TooltipProvider` por encima: en la
   // app lo pone `components/providers.tsx`, aquí hay que ponerlo a mano.
   return (
-    <NuqsTestingAdapter searchParams={ver ? { ver } : {}} onUrlUpdate={onUrlUpdate} hasMemory>
+    <NuqsTestingAdapter
+      searchParams={{ ...(ver && { ver }), ...(alertas && { alertas }) }}
+      onUrlUpdate={onUrlUpdate}
+      hasMemory
+    >
       <QueryClientProvider client={client}>
         <TooltipProvider>
           <RadarPage />
@@ -405,6 +409,38 @@ describe("RadarPage", () => {
     expect(screen.getByText(/Hasta 24 abiertas, las mejor puntuadas/)).toBeInTheDocument();
     // Y dónde están las demás, con el mismo ámbito.
     expect(screen.getByRole("link", { name: "Todas en Licitaciones" })).toHaveAttribute("href", "/detalle?ambito");
+  });
+
+  it("«De mis alertas» se pone y se quita desde la barra, y queda en la URL", async () => {
+    renderRadar();
+
+    fireEvent.click(screen.getByRole("button", { name: "De mis alertas" }));
+
+    expect(screen.getByRole("button", { name: "De mis alertas" })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());
+    expect(onUrlUpdate.mock.calls.at(-1)![0].searchParams.get("alertas")).toBe("1");
+    expect(screen.queryByText(/Hasta 24 abiertas/)).not.toBeInTheDocument();
+  });
+
+  it("con «De mis alertas» dice cuántas quedan fuera del corte", () => {
+    const dos = [tender(), tender({ id_externo: "LIC-2", titulo: "Soporte SAP" })];
+    radarState.data = { items: dos, signals: SIGNALS_SANAS, total: 130, reglasActivas: 2 };
+    renderRadar(undefined, "1");
+
+    expect(screen.getByText(/Las 2 mejores de 130/)).toBeInTheDocument();
+  });
+
+  it("vacío con «De mis alertas»: distingue no tener reglas de haberlo revisado todo", () => {
+    radarState.data = { items: [], signals: SIGNALS_SANAS, total: 0, reglasActivas: 0 };
+    const { unmount } = renderRadar(undefined, "1");
+    expect(screen.getByText("No tienes ninguna regla activa")).toBeInTheDocument();
+    unmount();
+
+    radarState.data = { items: [], signals: SIGNALS_SANAS, total: 0, reglasActivas: 2 };
+    renderRadar(undefined, "1");
+    expect(screen.getByText("Nada por revisar de tus alertas")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ver todo el Radar" }));
+    expect(screen.getByText("Bandeja al día")).toBeInTheDocument();
   });
 
   it("renders the countdown to the deadline the API now returns", () => {

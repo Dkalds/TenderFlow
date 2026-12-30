@@ -29,6 +29,7 @@
 import * as React from "react";
 import { cn, formatNumber } from "@/lib/utils";
 import { useDensity } from "@/lib/density";
+import { RUTA_RADAR_ALERTAS } from "@/lib/radar-alertas";
 import { EnlaceIr, PanelEmpty, PanelTabs, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -40,7 +41,7 @@ import { Kbd } from "@/components/ui/kbd";
 const VACIO: Record<Carril, { title: string; hint: string }> = {
   compromisos: {
     title: "Sin compromisos por delante",
-    hint: "Sigue señales desde el Radar para abrir oportunidades, o apunta una tarea en la ficha de una que ya tengas.",
+    hint: "Abre oportunidades desde el Radar, o apunta una tarea en la ficha de una que ya tengas.",
   },
   triaje: {
     title: "Nada sin triar",
@@ -116,6 +117,11 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
             : // Sin filtro, el recuento ya va en la pestaña o en el título.
               filtrado && `${formatNumber(items.length)} con el filtro «${filtrado.label}»`}
         </span>
+        {carril === "triaje" && items.length > 0 && (
+          <EnlaceIr href={RUTA_RADAR_ALERTAS} className="text-tf-micro">
+            Revisarlas en el Radar
+          </EnlaceIr>
+        )}
         {agenda.sinReglas && (
           <span className="text-tf-micro text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-1.5">
             Aún no llega nada por triar.
@@ -169,7 +175,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
             title={VACIO[carril].title}
             hint={VACIO[carril].hint}
             action={
-              <Button type="button" variant="outline" size="sm" onClick={agenda.irAlRadar}>
+              <Button type="button" variant="outline" size="sm" onClick={() => agenda.irAlRadar(carril)}>
                 Abrir el Radar
               </Button>
             }

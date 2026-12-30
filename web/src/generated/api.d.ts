@@ -7123,6 +7123,11 @@ export interface components {
             destino?: string | null;
             /** Id */
             id: number;
+            /**
+             * Ids
+             * @description Las alertas que resume esta entrada, la publicada más tarde primero: una por licitación con `agrupadas=true`, solo la suya sin él. Son las que se marcan como leídas al abrirla. Vacía en GET /notifications.
+             */
+            ids?: number[];
             /** Licitacion Id */
             licitacion_id?: string | null;
             /** Pursuit Id */
@@ -17636,6 +17641,11 @@ export interface components {
         ScoringResult: {
             /** Opportunities */
             opportunities?: components["schemas"]["ScoredOpportunity"][];
+            /**
+             * Reglas Activas
+             * @description Con `de_mis_alertas`, cuantas reglas activas se han evaluado: 0 dice que no hay alertas, no que este todo revisado. null sin ese filtro.
+             */
+            reglas_activas?: number | null;
             signals?: components["schemas"]["ScoringSignalsHealth"] | null;
             /**
              * Total Scored
@@ -22191,6 +22201,8 @@ export interface operations {
                 exclude_dismissed?: boolean;
                 /** @description Excluye las licitaciones donde consta un impedimento comprobable (basado en acuerdo marco sin admisión o solvencia económica oficial por encima de la facturación declarada). */
                 solo_elegibles?: boolean;
+                /** @description Solo lo abierto y en plazo que casa con las reglas de alerta activas del usuario o compartidas con su organizacion y aun no tiene oportunidad en ella, este o no en su ambito de mercado. Se ignora en modo ids. */
+                de_mis_alertas?: boolean;
                 /** @description Organización activa; por defecto la personal del usuario. */
                 organization_id?: number | null;
             };
@@ -29959,6 +29971,8 @@ export interface operations {
                 estado?: "todas" | "sin_leer" | "leidas";
                 limit?: number;
                 offset?: number;
+                /** @description Junta en una entrada las licitaciones que una regla encontró a la vez; `total` y `sin_leer` cuentan entonces entradas. */
+                agrupadas?: boolean;
                 /** @description Organización activa; por defecto la personal del usuario. */
                 organization_id?: number | null;
             };
