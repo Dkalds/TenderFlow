@@ -11,7 +11,7 @@ tarea no tenga ningún modelo apto, y cuando la base no contesta.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from typing import Final
 
 from db.repositories import modelos_llm as repo
@@ -101,10 +101,14 @@ def degradado(titular: ModeloEvaluado) -> bool:
     return (titular.medida or 0.0) < (titular.referencia or 0.0) - _MARGEN_DEGRADADO
 
 
+def _titular_y_reservas(tarea: Tarea) -> list[str]:
+    filas = sorted(_mejores(_filas(tarea), "apto"), key=lambda f: f.titular_desde is None)
+    return [f.modelo for f in filas]
+
+
 def _apto_servido(tarea: Tarea) -> str | None:
     """El titular de ``tarea`` o, si no contesta, el mejor de los aptos."""
-    filas = sorted(_mejores(_filas(tarea), "apto"), key=lambda f: f.titular_desde is None)
-    return disponibilidad.primero_servido(f.modelo for f in filas)
+    return disponibilidad.primero_servido(_titular_y_reservas(tarea))
 
 
 def modelo_para(tarea: Tarea, configurado: str) -> str:
@@ -112,21 +116,23 @@ def modelo_para(tarea: Tarea, configurado: str) -> str:
     return _apto_servido(tarea) or disponibilidad.modelo_servido(configurado)
 
 
-def lectores() -> tuple[str, str] | None:
+def lectores(salvo: Collection[frozenset[str]] = ()) -> tuple[str, str] | None:
     """Los dos modelos que leen por separado, de familias distintas, o ``None``.
 
     Dos de la misma familia se equivocan juntos, así que no se usan nunca; tampoco
     uno que no haya aprobado. El segundo puede ser lento: esto no lo espera nadie.
+    ``salvo`` son las parejas que ya se sabe que juntas no valen.
     """
-    a = _apto_servido("etiquetado")
-    if a is None:
-        return None
-    b = disponibilidad.primero_servido(
-        f.modelo
-        for f in _mejores(_filas("etiquetado"), "apto", "lento")
-        if familia_de(f.modelo) != familia_de(a)
-    )
-    return None if b is None else (a, b)
+    segundos = [f.modelo for f in _mejores(_filas("etiquetado"), "apto", "lento")]
+    for a in _titular_y_reservas("etiquetado"):
+        if disponibilidad.primero_servido([a]) is None:
+            continue
+        b = disponibilidad.primero_servido(
+            m for m in segundos if familia_de(m) != familia_de(a) and frozenset((a, m)) not in salvo
+        )
+        if b is not None:
+            return a, b
+    return None
 
 
 def segundo_lector(tarea: Tarea, primero: str) -> str | None:

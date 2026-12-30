@@ -56,7 +56,6 @@ CANONICAL_STEPS: list[str] = [
     "model_artifacts_canary",
     "custodia",
     "retention_cleanup",
-    "sap_active_learning",
     "drift_checks",
 ]
 
@@ -79,7 +78,7 @@ CANONICAL_STEPS: list[str] = [
 #: pueden ser el mismo rojo: el primero enseña al equipo a ignorar el segundo.
 #:
 #: Un paso es ``advisory`` si solo mira el estado del sistema (catálogo de
-#: modelos, anomalías, drift, active learning) o si lo que deja sin hacer lo
+#: modelos, anomalías, drift) o si lo que deja sin hacer lo
 #: recupera entero la pasada siguiente; el porqué de cada uno de estos va junto
 #: a su línea. Todo lo demás es bloqueante.
 StepTier = Literal["bloqueante", "advisory"]
@@ -156,17 +155,13 @@ STEP_TIER: dict[str, StepTier] = {
     # con la medición de hoy.
     "cambios_solos": "advisory",
     "llm_models_canary": "advisory",
-    # advisory: compara `model_versions` con las Releases y avisa. Si el
-    # artefacto que falta es el del clasificador SAP, quien pone la pasada en
-    # rojo es `ml_scoring`, que es el que deja de entregar; este paso explica
-    # por qué y cubre los modelos que la pasada no carga.
+    # advisory: compara `model_versions` con las Releases y avisa.
     "model_artifacts_canary": "advisory",
     # advisory: solo encola un job para la API (edad de sus secretos y cadena de
     # auditoría). Si no se encola hoy, lo hace la pasada siguiente, y el
     # healthcheck avisa cuando la cadena lleva días sin verificarse.
     "custodia": "advisory",
     "retention_cleanup": "bloqueante",
-    "sap_active_learning": "advisory",
     "drift_checks": "advisory",
 }
 

@@ -18,9 +18,9 @@ medidos en producción el 2026-09-27) y esta es la vista por defecto:
   `llm_metadata` de `licitacion_tecnologia_pliego` (~9k) y de las filas
   `human` de `ml_feedback` (59), y llega a `licitaciones` por su clave
   primaria.
-- **Fase B**, `modelo_dudoso`: solo si A no llena el cupo, sin repetir lo que A
-  ya trajo y solo lo publicado en los últimos `VENTANA_DUDOSO_DIAS` días, que
-  baja por `idx_fecha_pub`.
+- **Fase B**, `modelo_dudoso`: solo si se sirve un modelo y A no llena el cupo,
+  sin repetir lo que A ya trajo y solo lo publicado en los últimos
+  `VENTANA_DUDOSO_DIAS` días, que baja por `idx_fecha_pub`.
 
 La propuesta del LLM avisa con `llm_sin_evidencia` si sus filas vigentes
 traen `__sin_evidencia__`: afirmó familias sin una cita verificable, y esa
@@ -201,8 +201,12 @@ ORDER BY d.fecha_publicacion DESC
 """
 
 
-def candidatos_desacuerdo(limit: int) -> list[dict[str, Any]]:
-    """Hasta ``limit`` licitaciones sin revisar, primero las de desacuerdo más grave."""
+def candidatos_desacuerdo(limit: int, *, con_modelo: bool = True) -> list[dict[str, Any]]:
+    """Hasta ``limit`` licitaciones sin revisar, primero las de desacuerdo más grave.
+
+    Sin ``con_modelo`` no hay zona dudosa: no se sirve ninguna versión, y ``ml_proba``
+    puede traer aún lo que puntuó una anterior.
+    """
     from config import settings
 
     tope = max(1, min(int(limit), 200))
@@ -228,7 +232,7 @@ def candidatos_desacuerdo(limit: int) -> list[dict[str, Any]]:
             )
         )
         faltan = tope - len(filas)
-        if faltan > 0:
+        if con_modelo and faltan > 0:
             hace = datetime.now(UTC) - timedelta(days=VENTANA_DUDOSO_DIAS)
             filas += rows_to_dicts(
                 c.execute(

@@ -125,7 +125,7 @@ describe("QueueItemCard — cola por desacuerdo", () => {
     // `sin_confianza` dice que no es un dato.
     pintar({ item: { ...ITEM, confidence: 0.5, uncertainty: 0, sin_confianza: true } });
 
-    expect(screen.queryByText(/Confianza SAP/)).toBeNull();
+    expect(screen.queryByText(/Confianza en que es TI/)).toBeNull();
     expect(screen.getByText("Sin predicción del modelo para esta licitación.")).toBeInTheDocument();
   });
 
@@ -141,7 +141,7 @@ describe("QueueItemCard — cola por desacuerdo", () => {
   it("con ml_proba enseña la confianza del modelo", () => {
     pintar({ item: { ...ITEM, confidence: 0.97, uncertainty: 0.47, sin_confianza: false } });
 
-    expect(screen.getByText(/Confianza SAP/)).toBeInTheDocument();
+    expect(screen.getByText(/Confianza en que es TI/)).toBeInTheDocument();
   });
 
   it("si el LLM no dijo si es TI, enseña sus familias y no ofrece aceptar", () => {

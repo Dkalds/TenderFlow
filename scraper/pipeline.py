@@ -7,7 +7,7 @@ features nuevas de ingesta.
 
 **Qué vive aquí y por qué**:
 
-- ``_ml_classify_entry`` / ``_load_classifiers`` / ``_apply_tech_prediction``
+- ``_ml_classify_entry`` / ``_get_tech_clf`` / ``_apply_tech_prediction``
   y las constantes ``INCLUSION_*``: el fallback ML compartido, que consume
   ``scraper.connectors.placsp._PlacspParseCore``. Es código **vivo del camino
   connector**, no legacy; vive en este fichero por historia, no por diseño.
@@ -34,7 +34,6 @@ existía y hace las siete cosas.
 
 from __future__ import annotations
 
-import dataclasses
 import functools
 from typing import TYPE_CHECKING, Any
 
@@ -44,7 +43,7 @@ from observability import get_logger
 from scraper.codice_parser import NS, parse_entry_unfiltered
 
 if TYPE_CHECKING:
-    # Solo para anotar. El import real sigue dentro de ``_load_classifiers``:
+    # Solo para anotar. El import real sigue dentro de ``_get_tech_clf``:
     # perezoso, detrás de ``ML_TECH_ENABLED`` y en el ``try`` que hace fail-open
     # la carga del modelo.
     from services.ml.tech_classifier import TechnologyClassifier
@@ -54,10 +53,9 @@ log = get_logger(__name__)
 # ── ML fallback para entries sin keywords ─────────────────────────────────
 # Las entradas del universo CPV (`config.CPV_PREFIXES_UNIVERSO`: 48/72/32) que
 # no tienen keywords de tecnología se guardan como `cpv_ti_universe`; las TI
-# (48/72) pasan además por el modelo para decidir si se rescatan o se marcan
-# para revisión manual.
+# (48/72) pasan además por el modelo multi-tecnología, si está encendido.
 
-#: Población del clasificador: con lo que se entrenó. La 32 (telecomunicaciones,
+#: Población del modelo: con lo que se entrenó. La 32 (telecomunicaciones,
 #: 2026-10-30) entra en el universo pero no se puntúa: el modelo no la ha visto.
 _TI_PREFIXES = tuple(CPV_PREFIXES_TI)
 _UNIVERSO_PREFIXES = tuple(CPV_PREFIXES_UNIVERSO)
@@ -78,60 +76,14 @@ INCLUSION_CPV_TI = "cpv_ti_universe"
 INCLUSION_REFERENCIA_TED = "referencia_ted"
 
 
-@dataclasses.dataclass(frozen=True)
-class _ClassifierHolder:
-    """Contenedor inmutable de los clasificadores ML cargados para este proceso.
-
-    Reemplaza los 4 módule-level globals mutables (_ml_clf, _ml_clf_attempted,
-    _tech_clf, _tech_clf_attempted) por un dataclass thread-safe cargado una
-    sola vez via ``functools.lru_cache``. El cache puede limpiarse en tests
-    llamando a ``_load_classifiers.cache_clear()``.
-    """
-
-    ml: Any  # SAPClassifier | None
-    tech: TechnologyClassifier | None
-
-
 @functools.lru_cache(maxsize=1)
-def _load_classifiers() -> _ClassifierHolder:
-    """Carga SAPClassifier y TechnologyClassifier una sola vez por proceso.
+def _get_tech_clf() -> TechnologyClassifier | None:
+    """El TechnologyClassifier, cargado una vez por proceso. ``None`` si no lo hay.
 
-    Thread-safe gracias a ``lru_cache``: si dos hilos invocan esta función
-    simultáneamente, solo uno ejecutará el cuerpo y el otro esperará el resultado.
-    Para tests: ``_load_classifiers.cache_clear()`` antes de cada test que necesite
-    inyectar mocks.
+    Para tests: ``_get_tech_clf.cache_clear()``.
     """
     from config import settings as _settings
 
-    # ── SAP binario ────────────────────────────────────────────────────────
-    # Por `resolve_artifact`, como el `precompute` de `ml_proba`: la versión
-    # activa cotejada por sha256 y, sin versión activa, el asset de nombre fijo.
-    # Hasta 2026-10 era `ensure_downloaded()` + `load()`: bajaba el
-    # `sap_classifier.pkl` de nombre fijo y `load()` lo servía cuando el `path`
-    # de la versión activa no estaba en este runner — con nombres por
-    # contenido, siempre —, así que la ingesta puntuaba con otro modelo que el
-    # registrado sin que nada lo dijera.
-    ml: Any = None
-    try:
-        from services.ml.sap_classifier import SAPClassifier
-
-        artefacto = SAPClassifier.resolve_artifact()
-        if artefacto is not None:
-            ml = SAPClassifier.load(artefacto)
-            log.info("pipeline.ml_clf_loaded", threshold=ml._threshold, path=str(artefacto))
-    except Exception as exc:
-        # La ingesta no se para por el clasificador: sin él, las entradas TI
-        # sin keyword se guardan como `cpv_ti_universe`. Pero un artefacto que
-        # no cuadra con el registro (`ModelArtifactMismatch`) no es «no hay
-        # modelo» y no puede quedarse en un debug.
-        from services.ml.model_artifacts import ModelArtifactMismatch
-
-        if isinstance(exc, ModelArtifactMismatch):
-            log.error("pipeline.ml_clf_artifact_mismatch", error=str(exc))
-        else:
-            log.debug("pipeline.ml_clf_unavailable", error=str(exc))
-
-    # ── Multi-tecnología (solo si ML_TECH_ENABLED) ─────────────────────────
     tech: TechnologyClassifier | None = None
     if getattr(_settings, "ML_TECH_ENABLED", False):
         try:
@@ -148,17 +100,7 @@ def _load_classifiers() -> _ClassifierHolder:
         except Exception as exc:
             log.debug("pipeline.tech_clf_unavailable", error=str(exc))
 
-    return _ClassifierHolder(ml=ml, tech=tech)
-
-
-def _get_ml_clf() -> Any:
-    """Devuelve el SAPClassifier cargado. None si no disponible."""
-    return _load_classifiers().ml
-
-
-def _get_tech_clf() -> TechnologyClassifier | None:
-    """Devuelve el TechnologyClassifier cargado. None si deshabilitado o no disponible."""
-    return _load_classifiers().tech
+    return tech
 
 
 def _apply_tech_prediction(lic: Licitacion) -> dict[str, Any] | None:
@@ -184,7 +126,7 @@ def _apply_tech_prediction(lic: Licitacion) -> dict[str, Any] | None:
 
 
 def _ml_classify_entry(entry_elem: Any) -> Licitacion | None:
-    """Entradas del universo CPV (48/72/32) sin keywords: parse + score ML.
+    """Entradas del universo CPV (48/72/32) sin keywords: parse + anotación ML.
 
     Devuelve la ``Licitacion`` con ``inclusion_reason`` ya decidido, o ``None``
     sólo si la entry no es TI o no se puede parsear:
@@ -192,15 +134,12 @@ def _ml_classify_entry(entry_elem: Any) -> Licitacion | None:
       1. Comprobación rápida de CPV — descarta lo de fuera del universo sin
          parsear.
       2. Parse completo con parse_entry_unfiltered.
-      3. Score con SAPClassifier (si hay modelo):
-           - ml_proba < ML_UNCERTAINTY_LO   → se conserva como ``cpv_ti_universe``
-                                              (sin ``tecnologia``: negativo del
-                                              clasificador, pero expediente TI)
-           - [ML_UNCERTAINTY_LO, threshold) → ``ml_cpv_rescue`` para revisión manual
-           - [threshold, 1]                 → ``ml_cpv_rescue`` positivo confiable
-         Sin modelo, si el score falla o si el CPV no es 48/72 (la 32 queda
-         fuera de la población del modelo), la entry se conserva como
-         ``cpv_ti_universe``: la regla de CPV no depende del clasificador.
+      3. Se conserva como ``cpv_ti_universe``: la regla de CPV no depende de
+         ningún clasificador. Si es 48/72 y el multi-tecnología reconoce una
+         práctica activa, entra como ``ml_cpv_rescue``.
+
+    ``ml_proba`` no se escribe aquí: la pone el paso ``ml_scoring`` con la
+    versión activa del clasificador «es TI» (ADR-045).
     """
     from config import settings
 
@@ -220,59 +159,26 @@ def _ml_classify_entry(entry_elem: Any) -> Licitacion | None:
         return None
     lic.inclusion_reason = INCLUSION_CPV_TI
 
-    # 3 — Score ML con texto aumentado (si hay modelo y el CPV es de su población)
+    # 3 — Anotación multi-tecnología (no-op si ML_TECH_ENABLED=False), solo
+    # sobre la población con la que se entrenó.
     if not cpv.startswith(_TI_PREFIXES):
         return lic
-    clf = _get_ml_clf()
-    if clf is None:
-        return lic
-    try:
-        from services.ml.classifier_pipeline import _augment_text
-
-        text = _augment_text(
-            ((lic.titulo or "") + " " + (lic.descripcion or "")).strip(),
-            cpv=lic.cpv,
-            importe=lic.importe,
-        )
-        proba = float(clf.pipeline.predict_proba([text])[0][1])
-    except Exception as exc:
-        log.debug("pipeline.ml_score_failed", error=str(exc))
-        return lic
-
-    lic.ml_proba = proba
-    lic.classifier_model_version = str(getattr(clf, "metadata", {}).get("trained_at") or "unknown")
-
-    # Anotación multi-tecnología (no-op si ML_TECH_ENABLED=False).
     tech_pred = _apply_tech_prediction(lic)
-
-    # Gating extendido: aceptar si alguna práctica activa supera su threshold.
-    accepted_by_tech: str | None = None
-    if tech_pred is not None:
-        practices = set(getattr(settings, "ML_TECH_GATING_PRACTICES", []) or [])
-        # SAP siempre se decide por ``proba`` (P(SAP) del binario) — no por el
-        # tech_clf — para preservar compatibilidad con el threshold histórico.
-        for label in tech_pred.get("predicted", []):
-            if label == "SAP":
-                continue
-            if label in practices:
-                accepted_by_tech = label
-                break
-
-    if proba < settings.ML_UNCERTAINTY_LO and accepted_by_tech is None:
-        # Negativo confiable del clasificador. Antes se descartaba; ahora queda
-        # como expediente TI sin familia, que es lo que es.
-        log.debug("pipeline.cpv_ti_kept", id=lic.id_externo, ml_proba=round(proba, 3))
+    if tech_pred is None:
         return lic
 
-    lic.inclusion_reason = INCLUSION_ML_RESCUE
-    log.info(
-        "pipeline.ml_fallback_accepted",
-        id=lic.id_externo,
-        ml_proba=round(proba, 3),
-        zone="uncertain" if proba < clf._threshold else "confident",
-        accepted_by_tech=accepted_by_tech,
-        ml_tech_principal=lic.ml_tech_principal,
-    )
+    # Que algo sea SAP lo dicen las keywords, el etiquetado diario y el pliego;
+    # nunca este modelo.
+    practices = set(settings.ML_TECH_GATING_PRACTICES or []) - {"SAP"}
+    accepted_by_tech = next((t for t in tech_pred["predicted"] if t in practices), None)
+    if accepted_by_tech is not None:
+        lic.inclusion_reason = INCLUSION_ML_RESCUE
+        log.info(
+            "pipeline.ml_fallback_accepted",
+            id=lic.id_externo,
+            accepted_by_tech=accepted_by_tech,
+            ml_tech_principal=lic.ml_tech_principal,
+        )
     return lic
 
 

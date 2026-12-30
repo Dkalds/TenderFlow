@@ -72,9 +72,6 @@ ETag (``api/middleware``)      Nada en servidor: emite ``ETag`` y    El **cuerpo
 de proceso                     (claves de firma, catálogos i18n,     proceso**. Lo que sí se invalida a mano
                                versión del servicio)                 es ``shared/signing`` tras rotar clave
                                                                      (``reload_keys``).
-``api/model_cache``            El clasificador ML cargado en         La **activación de versión**
-                               memoria                               (``POST /models/{n}/activate/{v}``),
-                                                                     explícitamente. No la ingesta.
 Nonce store                    Nonces OAuth de un solo uso           TTL de ``cachetools.TTLCache`` (o la
 (``shared/auth_core``)                                               tabla equivalente). Ajeno a la ingesta.
 Rate limiting — Redis          Ventana deslizante por clave          TTL de la propia ventana.

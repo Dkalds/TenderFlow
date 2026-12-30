@@ -1,0 +1,211 @@
+name: Clasificador de informática (examinar, entrenar, activar)
+
+# Cada madrugada dos modelos de NVIDIA leen pliegos que el clasificador no ha visto
+# y, con eso, se entrena, se activa o se retira solo (ADR-045,
+# docs/runbooks/clasificador-ti.md).
+#
+# Dos jobs para no juntar permisos: el que tiene la clave de NVIDIA lee textos de
+# terceros y no puede publicar; el que publica no la tiene.
+
+on:
+  schedule:
+    # Tras la pasada de las 00:23 de `scrape-daily.yml` y antes de la de las 04:23, con
+    # el presupuesto de IA del día sin gastar.
+    - cron: "8 3 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nivel1
+  cancel-in-progress: false
+
+env:
+  ENV: prod
+  APP_PROFILE: scraper
+  SCHEDULER_PLANE: actions
+  LOG_FORMAT: json
+
+jobs:
+  examen:
+    name: Leer pliegos de examen
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    # Preparación (~3) + generación (2 + 5) + preflight (3) + lecturas (35).
+    timeout-minutes: 48
+    steps:
+      # Historia entera sin blobs: `scheduler.generacion_compatible` busca en
+      # ella el commit que trajo cada migración pendiente.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      # Los tres pasos que siguen son los de `reprocesos.yml` (ADR-041).
+      - name: Elegir la generación compatible con la BD
+        id: generacion
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+        run: python -m scheduler.generacion_compatible --workflow .github/workflows/nivel1.yml >> "$GITHUB_OUTPUT"
+
+      - name: Pasar al commit compatible
+        if: steps.generacion.outputs.cambia == 'true'
+        timeout-minutes: 5
+        env:
+          SHA: ${{ steps.generacion.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git checkout --quiet --detach "$SHA"
+          uv pip install --system --require-hashes -r requirements.txt
+
+      - name: Preflight de schema
+        id: schema
+        timeout-minutes: 3
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+        run: python -m db.schema_revision
+
+      - name: Leer pliegos
+        timeout-minutes: 35
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+          # El presupuesto de IA es el acumulado que comparten todos los procesos.
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ ! -f scheduler/jobs/nivel1.py ]; then
+            echo "::notice title=Sin pasada::El commit compatible con la BD aún no la trae: falta migrar."
+            exit 0
+          fi
+          python -m scheduler.jobs.nivel1 examen --max-minutos 30
+
+  modelo:
+    name: Entrenar, vigilar y activar
+    needs: examen
+    # También si el examen falla: la versión servida se vigila igual con lo ya leído.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    # Preparación (~3) + generación (2 + 5) + preflight (3); el resto, trabajo.
+    timeout-minutes: 45
+    permissions:
+      contents: write # subir el artefacto a la Release `ml-models`
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      # Solo si están definidas: el valor por defecto es el del código
+      # (`scripts/check_env_parity.py`).
+      - name: Exportar overrides de repositorio definidos
+        env:
+          IN_ALERT_MIN_LEVEL: ${{ vars.ALERT_MIN_LEVEL }}
+          IN_ML_PRED_AUTO_ACTIVATE: ${{ vars.ML_PRED_AUTO_ACTIVATE }}
+        run: |
+          set -u
+          for entrada in "${!IN_@}"; do
+            if [ -n "${!entrada}" ]; then
+              echo "${entrada#IN_}=${!entrada}" >> "$GITHUB_ENV"
+            fi
+          done
+
+      - name: Elegir la generación compatible con la BD
+        id: generacion
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+        run: python -m scheduler.generacion_compatible --workflow .github/workflows/nivel1.yml >> "$GITHUB_OUTPUT"
+
+      - name: Pasar al commit compatible
+        if: steps.generacion.outputs.cambia == 'true'
+        timeout-minutes: 5
+        env:
+          SHA: ${{ steps.generacion.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git checkout --quiet --detach "$SHA"
+          uv pip install --system --require-hashes -r requirements.txt
+
+      - name: Preflight de schema
+        id: schema
+        timeout-minutes: 3
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+        run: python -m db.schema_revision
+
+      # Emite `artefactos` si hay una versión nueva que pasó el gate. No la activa.
+      # Con límite propio para que siempre queden unos 15 minutos a la vigilancia.
+      - name: Entrenar si toca
+        id: entrenar
+        timeout-minutes: 15
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ ! -f scheduler/jobs/nivel1.py ]; then
+            echo "::notice title=Sin pasada::El commit compatible con la BD aún no la trae: falta migrar."
+            exit 0
+          fi
+          python -m scheduler.jobs.nivel1 entrenar
+
+      - name: Upload artifacts to release
+        if: steps.entrenar.outputs.artefactos != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ARTEFACTOS: ${{ steps.entrenar.outputs.artefactos }}
+          # Mismo literal que `shared.release_assets.ML_MODELS_RELEASE_TAG`; lo fija
+          # tests/test_unit_workflow_nivel1.py.
+          TAG: ml-models
+        run: |
+          set -euo pipefail
+          # Tag fijo y nunca *latest*, como en `ml-entrenar.yml`.
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "ML Models" \
+              --notes "Artefactos de modelo con el sha256 en el nombre. No es una release de software." \
+              --latest=false
+          fi
+          # `--clobber` solo puede reescribir los mismos bytes: el nombre lleva su hash.
+          # shellcheck disable=SC2086 -- rutas sin espacios, split intencional
+          gh release upload "$TAG" $ARTEFACTOS --clobber
+
+      # Sombra, medida, activación o retirada, y `ml_proba` al día. También si el
+      # entrenamiento falla: vigilar lo que se sirve no depende de entrenar otra.
+      - name: Vigilar y activar
+        if: ${{ !cancelled() && steps.schema.outcome == 'success' }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+          GITHUB_TOKEN: ${{ github.token }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
+          ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ ! -f scheduler/jobs/nivel1.py ]; then
+            exit 0
+          fi
+          python -m scheduler.jobs.nivel1 revisar

@@ -42,7 +42,7 @@ export function motivoLegible(motivo: string): string {
 }
 
 /**
- * Si la confianza del clasificador SAP es una señal (D55): solo con una versión
+ * Si la confianza del clasificador de informática es una señal (D55): solo con una versión
  * activa que haya pasado el gate. Sin ella, los ítems llegan con `sin_confianza`.
  */
 export type SenalClasificador = Schemas["SenalClasificadorDTO"];

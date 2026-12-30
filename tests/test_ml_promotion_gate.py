@@ -321,20 +321,20 @@ def test_si_el_gate_rechaza_no_se_publica_y_se_registra_el_versionado(tmp_path):
 # El gate no activa nunca (2026-10)
 # ---------------------------------------------------------------------------
 #
-# `ml-entrenar.yml` (modelo `sap`) sube el artefacto DESPUÉS del paso que entrena. Activando
+# `ml-entrenar.yml` sube el artefacto DESPUÉS del paso que entrena. Activando
 # dentro de `promote_if_better`, un fallo entre los dos dejaba activa una
 # versión sin artefacto publicado; y el reentrenamiento semanal la llamaba con
 # el `activar=True` por defecto dentro de un runner efímero, que es como quedó
 # activa la v2 del 2026-09-29. El candidato que pasa el gate se escribe y se
 # registra, pero inactivo; lo activa
-# `scheduler.jobs.ml_training_run.activar_publicada` tras cotejar la Release.
+# `scheduler.jobs.ml_predicciones.activar_predictivo` tras cotejar la Release.
 
 
 def test_no_hay_forma_de_pedirle_al_gate_que_active(tmp_path):
     """Ni por defecto ni pidiéndolo: el parámetro `activar` ya no existe.
 
     Un camino nuevo que quisiera activar en el acto tendría que pasar por
-    `activar_publicada`, que antes coteja el sha256 con la Release.
+    `activar_predictivo`, que antes coteja el sha256 con la Release.
     """
     with pytest.raises(TypeError):
         _promocionar(tmp_path, motivos=[], activar=True)

@@ -71,7 +71,7 @@ estás leyendo, es la otra.
 | `D52` | La ficha nocturna prioriza lo abierto que casa con alguna regla de vigilancia, con tope de gasto |
 | `D53` | Al completar el perfil de una organización se crea una regla de vigilancia por tecnología |
 | `D54` | La oportunidad abre en el checklist asistido de go/no-go; la matriz queda plegada |
-| `D55` | La probabilidad del clasificador no se enseña como señal mientras el golden no cumpla su mínimo |
+| `D55` | La probabilidad del clasificador no se enseña como señal mientras no haya una versión activa que pasó su gate |
 
 ## Plan de arquitectura v2
 

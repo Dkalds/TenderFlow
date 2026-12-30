@@ -56,6 +56,25 @@ class TestAveragePrecision:
     def test_sin_positivos_no_esta_definida(self) -> None:
         assert average_precision([False, False], [0.1, 0.9]) is None
 
+    def test_un_peso_entero_es_repetir_el_ejemplo(self) -> None:
+        """La muestra reforzada, ponderada, da lo mismo que la población entera."""
+        rng = random.Random(3)
+        y = [rng.random() < 0.4 for _ in range(60)]
+        scores = [round(0.5 * v + 0.6 * rng.random(), 1) for v in y]
+        pesos = [rng.randint(1, 5) for _ in y]
+        y_todos = [v for v, w in zip(y, pesos, strict=True) for _ in range(w)]
+        scores_todos = [s for s, w in zip(scores, pesos, strict=True) for _ in range(w)]
+        assert average_precision(y, scores, pesos) == pytest.approx(
+            average_precision(y_todos, scores_todos)
+        )
+        bandas = elegir_bandas(y, scores, pesos=pesos)
+        assert bandas == elegir_bandas(y_todos, scores_todos)
+        ponderadas = metricas_bandas(y, scores, bandas, pesos=pesos)
+        repetidas = metricas_bandas(y_todos, scores_todos, bandas)
+        assert ponderadas.precision_ti == pytest.approx(repetidas.precision_ti)
+        assert ponderadas.recall_perdido_no_ti == pytest.approx(repetidas.recall_perdido_no_ti)
+        assert average_precision(y, scores, pesos) != pytest.approx(average_precision(y, scores))
+
     def test_longitudes_distintas_es_un_error(self) -> None:
         with pytest.raises(ValueError):
             average_precision([True], [0.1, 0.2])

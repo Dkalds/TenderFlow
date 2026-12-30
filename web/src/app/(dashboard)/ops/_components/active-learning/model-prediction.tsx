@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Lo que el modelo cree de un expediente: la confianza binaria heredada del
- * clasificador SAP y, si el ítem trae `model`, una fila por familia con su
- * score, su umbral y el estado de la selección humana.
+ * Lo que el modelo cree de un expediente: la confianza en que es informática
+ * y, si el ítem trae `model`, una fila por familia con su score, su umbral y
+ * el estado de la selección humana.
  */
 
 import { Check, Circle } from "lucide-react";
@@ -15,7 +15,7 @@ import type { ModelVersionInfo, QueueItem, TechModel } from "../../_lib/active-l
 function ConfianzaBinaria({ prob }: { prob: number }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="text-tf-meta text-muted-foreground">Confianza SAP (sí/no):</span>
+      <span className="text-tf-meta text-muted-foreground">Confianza en que es TI:</span>
       <div className="bg-muted h-1.5 max-w-[200px] flex-1 overflow-hidden rounded-full">
         <div
           className={cn(

@@ -137,17 +137,12 @@ seguros. Las obligatorias en producción tienen que estar declaradas en
 python -m scheduler.run_update --backfill 2024 1   # primera carga: de enero 2024 a hoy
 python -m scheduler.run_update                     # refresca los últimos 3 meses (--months N)
 python -m scheduler.run_update --daily             # carril ligero: feed ATOM en vivo
-python scripts/ml_clasificadores.py train          # entrena un candidato de clasificador SAP
 ```
 
-Las tres órdenes de `scheduler.run_update` son **idempotentes**: el upsert va por
-`id_externo`, y repetirlas no duplica registros. `train` no ingiere datos: cada
-ejecución registra una versión nueva del modelo. Necesita al menos 50 filas de
-entrenamiento (`MIN_TRAIN_SAMPLES`) y el candidato tiene que pasar además el gate
-de promoción. Si lo pasa, escribe `data/models/sap_classifier-<sha12>.pkl`
-(joblib) y lo registra como inactivo; para servirlo hay que publicarlo y
-activarlo con el workflow `ml-entrenar.yml` (modelo `sap`), así que `train` por sí solo no cambia
-el modelo que sirve la API.
+Las tres órdenes son **idempotentes**: el upsert va por `id_externo`, y repetirlas no
+duplica registros. Los modelos se entrenan y se activan desde GitHub Actions
+([clasificador-ti.md](docs/runbooks/clasificador-ti.md),
+[model-rollback.md](docs/runbooks/model-rollback.md)).
 
 ---
 

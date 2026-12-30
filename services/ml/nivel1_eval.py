@@ -24,12 +24,11 @@ Qué decide este módulo, y nada más:
 Puro: sin BD, sin sklearn, sin numpy. Los modelos y el golden los resuelve el
 llamador (:mod:`services.ml.nivel1`, ``scripts/entrenar_nivel1.py``).
 
-Lo que estas cifras **no** son: estimaciones de la población. El golden sale
-de una muestra estratificada por raíz cuadrada del tamaño del estrato
-(``scripts/muestra_etiquetado_ti.py``) más lo que llegue de la cola por
-desacuerdo, así que sobrerrepresenta los estratos pequeños y los casos
-difíciles. Sirven para comparar puntuadores sobre el mismo conjunto y para
-fijar umbrales; la precisión real en producción la mide la semana en sombra.
+Las muestras refuerzan los casos difíciles, así que contar ejemplos no estima la
+población. Con ``CasoEval.peso`` cada uno cuenta lo que su estrato pesa de verdad:
+lo pone el examen automático (``services.ml.nivel1_ciclo``). El golden humano va
+sin pesos (``scripts/muestra_etiquetado_ti.py`` más la cola por desacuerdo): sus
+cifras solo comparan puntuadores sobre el mismo conjunto.
 """
 
 from __future__ import annotations
@@ -37,7 +36,7 @@ from __future__ import annotations
 import random
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Literal, NamedTuple
+from typing import Literal, NamedTuple, get_args
 
 #: Precisión mínima de la banda «TI» (spec §4, «Salida»).
 PRECISION_MIN_TI = 0.95
@@ -70,35 +69,47 @@ class CasoEval(NamedTuple):
     es_ti: bool
     tiene_keyword: bool
     cpv_ti: bool
+    #: Cuántos expedientes de la población representa, en proporción.
+    peso: float = 1.0
 
 
 # ── PR-AUC y bootstrap ──────────────────────────────────────────────────────
 
 
-def average_precision(y: Sequence[bool], scores: Sequence[float]) -> float | None:
+def _con_peso(
+    y: Sequence[bool], scores: Sequence[float], pesos: Sequence[float] | None
+) -> list[tuple[float, bool, float]]:
+    """``(score, es_ti, peso)`` de mayor a menor score; sin ``pesos``, todos cuentan igual."""
+    if len(y) != len(scores):
+        raise ValueError(f"y ({len(y)}) y scores ({len(scores)}) no miden lo mismo")
+    ternas = zip(scores, y, [1.0] * len(y) if pesos is None else pesos, strict=True)
+    return sorted(ternas, key=lambda t: -t[0])
+
+
+def average_precision(
+    y: Sequence[bool], scores: Sequence[float], pesos: Sequence[float] | None = None
+) -> float | None:
     """PR-AUC como ``sklearn.metrics.average_precision_score``: Σ (Rₖ - Rₖ₋₁)·Pₖ
     sobre los umbrales distintos, de mayor a menor. Los empates de score cuentan
     como un único umbral, así que un puntuador constante da la prevalencia.
 
     ``None`` si no hay ningún positivo: la métrica no está definida.
     """
-    if len(y) != len(scores):
-        raise ValueError(f"y ({len(y)}) y scores ({len(scores)}) no miden lo mismo")
-    positivos = sum(1 for v in y if v)
+    pares = _con_peso(y, scores, pesos)
+    positivos = sum(w for _, v, w in pares if v)
     if positivos == 0:
         return None
-    pares = sorted(zip(scores, y, strict=True), key=lambda par: -par[0])
     ap = 0.0
-    tp = fp = 0
+    tp = fp = 0.0
     recall_previo = 0.0
     i = 0
     while i < len(pares):
         umbral = pares[i][0]
         while i < len(pares) and pares[i][0] == umbral:
             if pares[i][1]:
-                tp += 1
+                tp += pares[i][2]
             else:
-                fp += 1
+                fp += pares[i][2]
             i += 1
         recall = tp / positivos
         ap += (recall - recall_previo) * (tp / (tp + fp))
@@ -166,16 +177,20 @@ def ap_con_intervalo(
     y: Sequence[bool],
     scores: Sequence[float],
     *,
+    pesos: Sequence[float] | None = None,
     n_bootstrap: int = N_BOOTSTRAP,
     semilla: int = SEMILLA_BOOTSTRAP,
 ) -> Intervalo | None:
     """PR-AUC con IC por bootstrap (percentiles). ``None`` sin positivos."""
-    valor = average_precision(y, scores)
+    valor = average_precision(y, scores, pesos)
     if valor is None:
         return None
+    w = [1.0] * len(y) if pesos is None else pesos
 
     def estadistico(indices: list[int]) -> float | None:
-        return average_precision([y[i] for i in indices], [scores[i] for i in indices])
+        return average_precision(
+            [y[i] for i in indices], [scores[i] for i in indices], [w[i] for i in indices]
+        )
 
     remuestreos, validos = _bootstrap(len(y), estadistico, n_bootstrap=n_bootstrap, semilla=semilla)
     return _intervalo(valor, remuestreos, validos)
@@ -186,6 +201,7 @@ def diferencia_pareada(
     scores_a: Sequence[float],
     scores_b: Sequence[float],
     *,
+    pesos: Sequence[float] | None = None,
     n_bootstrap: int = N_BOOTSTRAP,
     semilla: int = SEMILLA_BOOTSTRAP,
 ) -> Intervalo | None:
@@ -195,15 +211,16 @@ def diferencia_pareada(
     en cada remuestreo, así que la varianza que comparten (qué ejemplos
     tocaron) se cancela. ``None`` sin positivos.
     """
-    ap_a = average_precision(y, scores_a)
-    ap_b = average_precision(y, scores_b)
+    ap_a = average_precision(y, scores_a, pesos)
+    ap_b = average_precision(y, scores_b, pesos)
     if ap_a is None or ap_b is None:
         return None
+    w = [1.0] * len(y) if pesos is None else pesos
 
     def estadistico(indices: list[int]) -> float | None:
-        ys = [y[i] for i in indices]
-        a = average_precision(ys, [scores_a[i] for i in indices])
-        b = average_precision(ys, [scores_b[i] for i in indices])
+        ys, ws = [y[i] for i in indices], [w[i] for i in indices]
+        a = average_precision(ys, [scores_a[i] for i in indices], ws)
+        b = average_precision(ys, [scores_b[i] for i in indices], ws)
         return None if a is None or b is None else a - b
 
     remuestreos, validos = _bootstrap(len(y), estadistico, n_bootstrap=n_bootstrap, semilla=semilla)
@@ -260,6 +277,7 @@ def elegir_bandas(
     y: Sequence[bool],
     scores: Sequence[float],
     *,
+    pesos: Sequence[float] | None = None,
     precision_min: float = PRECISION_MIN_TI,
     perdida_recall_max: float = PERDIDA_RECALL_MAX,
 ) -> Bandas:
@@ -275,26 +293,24 @@ def elegir_bandas(
         ValueError: sin positivos no hay recall que perder y los umbrales no
             significan nada.
     """
-    if len(y) != len(scores):
-        raise ValueError(f"y ({len(y)}) y scores ({len(scores)}) no miden lo mismo")
-    positivos = sum(1 for v in y if v)
+    pares = _con_peso(y, scores, pesos)
+    positivos = sum(w for _, v, w in pares if v)
     if positivos == 0:
         raise ValueError("sin positivos no se pueden elegir umbrales")
 
-    pares = sorted(zip(scores, y, strict=True), key=lambda par: -par[0])
     umbral_ti: float | None = None
     umbral_no_ti = pares[-1][0]
     recall_min = 1.0 - perdida_recall_max
     no_ti_fijado = False
-    tp = fp = 0
+    tp = fp = 0.0
     i = 0
     while i < len(pares):
         umbral = pares[i][0]
         while i < len(pares) and pares[i][0] == umbral:
             if pares[i][1]:
-                tp += 1
+                tp += pares[i][2]
             else:
-                fp += 1
+                fp += pares[i][2]
             i += 1
         # Al bajar el umbral el recall solo crece: el primero que llega al
         # mínimo es el mayor umbral que lo cumple.
@@ -335,21 +351,27 @@ class MetricasBandas:
         }
 
 
-def metricas_bandas(y: Sequence[bool], scores: Sequence[float], bandas: Bandas) -> MetricasBandas:
-    n = len(y)
-    if n == 0:
+def metricas_bandas(
+    y: Sequence[bool],
+    scores: Sequence[float],
+    bandas: Bandas,
+    *,
+    pesos: Sequence[float] | None = None,
+) -> MetricasBandas:
+    if not y:
         return MetricasBandas(0, 0.0, 0.0, 0.0, None, None)
-    asignadas = [bandas.banda(p) for p in scores]
-    en_ti = [v for v, b in zip(y, asignadas, strict=True) if b == "ti"]
-    positivos = sum(1 for v in y if v)
-    perdidos = sum(1 for v, b in zip(y, asignadas, strict=True) if v and b == "no_ti")
+    ternas = [(bandas.banda(p), v, w) for p, v, w in _con_peso(y, scores, pesos)]
+    total = sum(w for _, _, w in ternas)
+    en = {b: sum(w for banda, _, w in ternas if banda == b) for b in get_args(Banda)}
+    ti_en = {b: sum(w for banda, v, w in ternas if v and banda == b) for b in get_args(Banda)}
+    positivos = sum(ti_en.values())
     return MetricasBandas(
-        n=n,
-        frac_ti=asignadas.count("ti") / n,
-        frac_dudoso=asignadas.count("dudoso") / n,
-        frac_no_ti=asignadas.count("no_ti") / n,
-        precision_ti=(sum(1 for v in en_ti if v) / len(en_ti)) if en_ti else None,
-        recall_perdido_no_ti=(perdidos / positivos) if positivos else None,
+        n=len(y),
+        frac_ti=en["ti"] / total,
+        frac_dudoso=en["dudoso"] / total,
+        frac_no_ti=en["no_ti"] / total,
+        precision_ti=ti_en["ti"] / en["ti"] if en["ti"] else None,
+        recall_perdido_no_ti=ti_en["no_ti"] / positivos if positivos else None,
     )
 
 
@@ -424,6 +446,7 @@ def _elegir(
     scores: Mapping[str, Sequence[float]],
     ap: Mapping[str, Intervalo],
     *,
+    pesos: Sequence[float],
     n_bootstrap: int,
     semilla: int,
 ) -> tuple[str | None, str]:
@@ -436,7 +459,12 @@ def _elegir(
     mejor = max(evaluados, key=lambda c: (ap[c].valor, -evaluados.index(c)))
     for simple in evaluados[: evaluados.index(mejor)]:
         dif = diferencia_pareada(
-            y, scores[mejor], scores[simple], n_bootstrap=n_bootstrap, semilla=semilla
+            y,
+            scores[mejor],
+            scores[simple],
+            pesos=pesos,
+            n_bootstrap=n_bootstrap,
+            semilla=semilla,
         )
         if dif is not None and dif.bajo <= 0.0:
             return simple, (
@@ -473,6 +501,7 @@ def evaluar_nivel1(
         if len(s) != len(y):
             raise ValueError(f"{nombre}: {len(s)} scores para {len(y)} ejemplos")
     positivos = sum(1 for v in y if v)
+    pesos = [c.peso for c in holdout]
     motivos: list[str] = []
 
     todos: dict[str, Sequence[float]] = dict(scores)
@@ -481,7 +510,7 @@ def evaluar_nivel1(
 
     ap: dict[str, Intervalo] = {}
     for nombre, s in todos.items():
-        iv = ap_con_intervalo(y, s, n_bootstrap=n_bootstrap, semilla=semilla)
+        iv = ap_con_intervalo(y, s, pesos=pesos, n_bootstrap=n_bootstrap, semilla=semilla)
         if iv is not None:
             ap[nombre] = iv
 
@@ -490,7 +519,12 @@ def evaluar_nivel1(
         por_baseline: dict[str, Intervalo] = {}
         for baseline in BASELINES:
             dif = diferencia_pareada(
-                y, scores[candidato], todos[baseline], n_bootstrap=n_bootstrap, semilla=semilla
+                y,
+                scores[candidato],
+                todos[baseline],
+                pesos=pesos,
+                n_bootstrap=n_bootstrap,
+                semilla=semilla,
             )
             if dif is not None:
                 por_baseline[baseline] = dif
@@ -511,10 +545,14 @@ def evaluar_nivel1(
             ),
         )
 
-    bandas_holdout = {c: metricas_bandas(y, scores[c], b) for c, b in bandas.items() if c in scores}
+    bandas_holdout = {
+        c: metricas_bandas(y, scores[c], b, pesos=pesos) for c, b in bandas.items() if c in scores
+    }
 
     candidatos_ap = {c: iv for c, iv in ap.items() if c in scores}
-    ganador, eleccion = _elegir(y, scores, candidatos_ap, n_bootstrap=n_bootstrap, semilla=semilla)
+    ganador, eleccion = _elegir(
+        y, scores, candidatos_ap, pesos=pesos, n_bootstrap=n_bootstrap, semilla=semilla
+    )
 
     if len(y) < MIN_HOLDOUT:
         motivos.append(f"holdout de {len(y)} ejemplos < {MIN_HOLDOUT}")

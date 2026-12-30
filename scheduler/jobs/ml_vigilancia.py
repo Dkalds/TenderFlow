@@ -19,9 +19,10 @@ modelo y pasada:
 Cada cambio queda en ``model_versions`` (``metrics["activaciones"]``) firmado
 ``auto:<regla>``, y avisa. ``ML_PRED_AUTO_ACTIVATE=false`` lo apaga todo.
 
-El clasificador SAP no pasa por aquí: ``ml-entrenar.yml`` ya lo activa al
-publicarlo, con la comparación con la activa dentro de su gate, y activarlo
-recalcula ``ml_proba`` entero (``ml_training_run.activar_publicada``).
+``scheduler.jobs.nivel1`` pide la misma revisión para el modelo «es TI». Cambia
+solo cuándo se activa: tras una semana en sombra
+(``services.ml.nivel1_ciclo.motivo_para_no_activar``). Lo que falla lo mide el
+examen de la noche.
 """
 
 from __future__ import annotations
@@ -47,14 +48,14 @@ class Revision(TypedDict):
     detalle: str
 
 
-def revisar_modelos() -> dict[str, object]:
-    """Revisa los dos modelos. Nunca lanza: sin revisión se sirve lo que hubiera."""
+def revisar_modelos(modelos: tuple[str, ...] = _MODELOS) -> dict[str, object]:
+    """Revisa los modelos. Nunca lanza: sin revisión se sirve lo que hubiera."""
     from config import settings
 
     if not settings.ML_PRED_AUTO_ACTIVATE:
         return {"status": "desactivado"}
     revisiones: dict[str, Revision] = {}
-    for nombre in _MODELOS:
+    for nombre in modelos:
         try:
             revisiones[nombre] = _revisar(nombre)
         except Exception as exc:
@@ -70,7 +71,8 @@ def revisar_modelos() -> dict[str, object]:
 
 def _revisar(nombre: str) -> Revision:
     from db.model_registry import list_versions
-    from services.ml import vigilancia
+    from services.ml import nivel1_ciclo, vigilancia
+    from services.ml.senal_clasificador import MODEL_NAME
 
     versiones = list_versions(nombre, limit=200)
     if not versiones:
@@ -87,7 +89,12 @@ def _revisar(nombre: str) -> Revision:
     nueva = vigilancia.candidata(versiones)
     if nueva is None:
         return pendiente or Revision(accion="sin_cambios", detalle="ningún candidato pasó su gate")
-    if motivo := vigilancia.motivo_para_no_activar(nueva, activa, ultima):
+    motivo = (
+        nivel1_ciclo.motivo_para_no_activar(nueva, activa)
+        if nombre == MODEL_NAME
+        else vigilancia.motivo_para_no_activar(nueva, activa, ultima)
+    )
+    if motivo:
         return pendiente or Revision(accion="sin_cambios", detalle=f"v{nueva['version']}: {motivo}")
     return _activar(nombre, nueva, activa)
 
@@ -127,17 +134,6 @@ def _problema(
     ]
 
 
-def _estado_publicado(version: VersionModelo) -> str | None:
-    """Qué dice la Release de los modelos del artefacto; ``None`` si no se pudo leer."""
-    from services.ml.model_artifacts import check_published_artifact, fetch_model_releases
-    from shared.release_assets import ML_MODELS_RELEASE_TAG
-
-    releases = fetch_model_releases()
-    if not any(r.get("tag_name") == ML_MODELS_RELEASE_TAG for r in releases):
-        return None
-    return check_published_artifact(version, releases).estado
-
-
 def _no_se_puede_servir(nombre: str, activa: VersionModelo) -> str | None:
     """Por qué el scoring degradaría esta versión a baseline, si es seguro que lo hará.
 
@@ -149,11 +145,12 @@ def _no_se_puede_servir(nombre: str, activa: VersionModelo) -> str | None:
         ArtefactoNoResuelto,
         cargar_version,
     )
+    from services.ml.model_artifacts import estado_publicado
 
     try:
         cargar_version(nombre, activa["version"])
     except ArtefactoNoResuelto as exc:
-        estado = _estado_publicado(activa)
+        estado = estado_publicado(activa)
         if estado in ("sin_publicar", "divergente"):
             return f"{exc} ({estado} en la Release)"
         log.warning("ml_vigilancia_artefacto_ilegible", modelo=nombre, error=str(exc))
@@ -187,6 +184,7 @@ def _volver_atras(
         activar_predictivo,
     )
     from services.ml import vigilancia
+    from services.ml.model_artifacts import estado_publicado
 
     version = activa["version"]
     cambiada = Revision(
@@ -209,7 +207,7 @@ def _volver_atras(
         except ActivacionRechazada as exc:
             log.warning("ml_vigilancia_anterior_no_sirve", modelo=nombre, error=str(exc))
             fila = next(v for v in versiones if v["version"] == destino)
-            if isinstance(exc, ArtefactoNoResuelto) and _estado_publicado(fila) in (None, "ok"):
+            if isinstance(exc, ArtefactoNoResuelto) and estado_publicado(fila) in (None, "ok"):
                 pendiente = f"no se pudo comprobar la v{destino}, se reintenta en la próxima pasada"
                 return _sigue_activa(nombre, version, pendiente, motivo)
         else:

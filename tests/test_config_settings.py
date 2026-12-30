@@ -116,32 +116,6 @@ def test_pool_size_zero_raises():
 
 
 # ---------------------------------------------------------------------------
-# ML_UNCERTAINTY_LO: una probabilidad
-# ---------------------------------------------------------------------------
-
-
-def test_ml_uncertainty_lo_valido():
-    from config.settings import Settings
-
-    assert Settings(ML_UNCERTAINTY_LO=0.2).ML_UNCERTAINTY_LO == 0.2
-
-
-@pytest.mark.parametrize("valor", [-0.1, 1.5])
-def test_ml_uncertainty_lo_fuera_de_rango_falla(valor: float):
-    from config.settings import Settings
-
-    with pytest.raises(Exception, match="ML_UNCERTAINTY_LO"):
-        Settings(ML_UNCERTAINTY_LO=valor)
-
-
-def test_ml_uncertainty_hi_ya_no_es_un_setting():
-    """Nadie leía el techo de la banda: solo existía para validar el suelo."""
-    from config.settings import Settings
-
-    assert "ML_UNCERTAINTY_HI" not in Settings.model_fields
-
-
-# ---------------------------------------------------------------------------
 # Producción: validadores de hardening
 # ---------------------------------------------------------------------------
 
@@ -155,6 +129,32 @@ def test_prod_api_hmac_secret_too_short():
             SIGNING_KEY="x" * 32,
             API_HMAC_SECRET="short",  # pragma: allowlist secret
         )
+
+
+def test_invalid_app_profile_rejected():
+    """``dashboard`` fue un perfil real (Streamlit, ADR-002) y ya no existe."""
+    from pydantic import ValidationError
+
+    from config.settings import Settings
+
+    with pytest.raises(ValidationError, match="APP_PROFILE"):
+        Settings(APP_PROFILE="dashboard")
+
+
+def test_prod_oauth_without_static_allowlists_uses_dynamic_fail_closed_path():
+    """La tabla dinámica permite arrancar sin convertir vacío en acceso abierto."""
+    from config.settings import Settings
+
+    configured = Settings(
+        ENV="prod",
+        APP_PROFILE="api",
+        DATABASE_URL="",
+        GOOGLE_CLIENT_ID="client-id.apps.googleusercontent.com",
+        OAUTH_ALLOWED_DOMAINS="",
+        OAUTH_ALLOWED_EMAILS="",
+        **_API_SECRETS,
+    )
+    assert configured.GOOGLE_CLIENT_ID
 
 
 def test_prod_valid_config():
@@ -448,16 +448,6 @@ def test_smtp_password_required_for_every_profile(profile):
         )
 
 
-def test_invalid_app_profile_rejected():
-    """``dashboard`` fue un perfil real (Streamlit, ADR-002) y ya no existe."""
-    from pydantic import ValidationError
-
-    from config.settings import Settings
-
-    with pytest.raises(ValidationError, match="APP_PROFILE"):
-        Settings(APP_PROFILE="dashboard")
-
-
 # ---------------------------------------------------------------------------
 # ensure_data_dirs
 # ---------------------------------------------------------------------------
@@ -484,22 +474,6 @@ def test_ensure_data_dirs_creates_directories(tmp_path):
 # ---------------------------------------------------------------------------
 # OAuth fail-closed en producción (allowlists vacíos con Google OAuth activo)
 # ---------------------------------------------------------------------------
-
-
-def test_prod_oauth_without_static_allowlists_uses_dynamic_fail_closed_path():
-    """La tabla dinámica permite arrancar sin convertir vacío en acceso abierto."""
-    from config.settings import Settings
-
-    configured = Settings(
-        ENV="prod",
-        APP_PROFILE="api",
-        DATABASE_URL="",
-        GOOGLE_CLIENT_ID="client-id.apps.googleusercontent.com",
-        OAUTH_ALLOWED_DOMAINS="",
-        OAUTH_ALLOWED_EMAILS="",
-        **_API_SECRETS,
-    )
-    assert configured.GOOGLE_CLIENT_ID
 
 
 def test_oauth_wildcard_domain_allows_any_email(monkeypatch):

@@ -23,19 +23,16 @@ class MLSettings(BaseSettings):
     # β<1 favorece precision. 1.5 prioriza ligeramente recall (perder una
     # licitación SAP cuesta más que una falsa alerta).
     ML_FBETA: float = 1.5
-    # Por debajo de este P(SAP) el pipeline conserva la entry como universo TI
-    # sin familia; desde aquí, ``ml_cpv_rescue`` (``scraper/pipeline.py``).
-    ML_UNCERTAINTY_LO: float = 0.30
 
     # ── ML Multi-Tecnología (OneVsRest sobre la columna `tecnologia`) ─────
     # Master switch: si False, el pipeline y el scheduler no usan el clasificador
-    # multi-tecnología; ml_proba (=P(SAP)) sigue gobernando el gating.
+    # multi-tecnología.
     # Activado en producción (2026-05-23) — requiere TechnologyClassifier en disco.
     # Si el modelo no existe, el pipeline cae silenciosamente a modo keywords.
     ML_TECH_ENABLED: bool = True
-    # Prácticas activas para gating extendido. Por defecto sólo SAP, lo que
-    # equivale al comportamiento histórico (no se aceptan licitaciones por
-    # otras tecnologías hasta que la práctica correspondiente se active).
+    # Prácticas que marcan una entrada CPV 48/72 sin keyword como
+    # ``ml_cpv_rescue`` (``scraper/pipeline.py``). SAP no cuenta: con el valor
+    # por defecto no se rescata nada.
     ML_TECH_GATING_PRACTICES: list[str] = ["SAP"]
     # Threshold por defecto cuando una tecnología no tiene threshold optimizado.
     ML_TECH_DEFAULT_THRESHOLD: float = 0.50
@@ -181,12 +178,4 @@ class MLSettings(BaseSettings):
         val = float(v)  # type: ignore[arg-type]  # mode="before": v llega crudo y float() es la comprobación
         if not (0.0 <= val <= 1.0):
             raise ValueError("ML_TECH_DEFAULT_THRESHOLD debe estar entre 0.0 y 1.0")
-        return val
-
-    @field_validator("ML_UNCERTAINTY_LO", mode="before")
-    @classmethod
-    def _validate_ml_uncertainty_lo(cls, v: object) -> float:
-        val = float(v)  # type: ignore[arg-type]  # mode="before": v llega crudo y float() es la comprobación
-        if not (0.0 <= val <= 1.0):
-            raise ValueError("ML_UNCERTAINTY_LO debe estar entre 0.0 y 1.0")
         return val

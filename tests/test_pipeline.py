@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from scraper.pipeline import _summarize
 
 # ─── _summarize ──────────────────────────────────────────────────────────────
@@ -122,9 +124,8 @@ class TestSummarize:
 
 class TestApplyTechPrediction:
     def test_no_classifier(self):
-        from scraper.pipeline import _apply_tech_prediction, _load_classifiers
+        from scraper.pipeline import _apply_tech_prediction
 
-        _load_classifiers.cache_clear()
         lic = MagicMock()
         with patch("scraper.pipeline._get_tech_clf", return_value=None):
             result = _apply_tech_prediction(lic)
@@ -193,179 +194,85 @@ class TestMlClassifyEntry:
 
     def test_no_clf_keeps_ti_entry_as_cpv_universe(self):
         """Sin modelo, una entry CPV 48/72 ya no se descarta: es expediente TI."""
-        from scraper.pipeline import INCLUSION_CPV_TI, _load_classifiers, _ml_classify_entry
-
-        _load_classifiers.cache_clear()
-        entry = MagicMock()
-        entry.xpath.return_value = ["72000000"]
-        lic = MagicMock()
-        with patch("scraper.pipeline._get_ml_clf", return_value=None):
-            with patch("scraper.pipeline.parse_entry_unfiltered", return_value=lic):
-                with patch("scraper.pipeline.log"):
-                    result = _ml_classify_entry(entry)
-        assert result is lic
-        assert lic.inclusion_reason == INCLUSION_CPV_TI
-
-    def test_low_proba_keeps_entry_without_rescue(self):
-        """Por debajo de ML_UNCERTAINTY_LO la entry se conserva como universo
-        CPV, no como rescate ML: sin `tecnologia`, pero sin perderla."""
         from scraper.pipeline import INCLUSION_CPV_TI, _ml_classify_entry
 
         entry = MagicMock()
-        entry.xpath.return_value = ["48000000"]
-        lic = MagicMock()
-        lic.titulo = "Implantación de un ERP corporativo"
-        lic.descripcion = ""
-        lic.cpv = "48000000"
-        lic.importe = 500000.0
-        clf = MagicMock()
-        clf.pipeline.predict_proba.return_value = [[0.95, 0.05]]
-        clf._threshold = 0.6
-        clf.metadata = {"trained_at": "2026-01-01"}
-        with patch("scraper.pipeline._get_ml_clf", return_value=clf):
-            with patch("scraper.pipeline.parse_entry_unfiltered", return_value=lic):
-                with patch("scraper.pipeline._apply_tech_prediction", return_value=None):
-                    with patch("scraper.pipeline.log"):
-                        result = _ml_classify_entry(entry)
-        assert result is lic
-        assert lic.inclusion_reason == INCLUSION_CPV_TI
-        assert lic.ml_proba == 0.05
-
-    def test_high_proba_is_ml_rescue(self):
-        from scraper.pipeline import INCLUSION_ML_RESCUE, _ml_classify_entry
-
-        entry = MagicMock()
         entry.xpath.return_value = ["72000000"]
         lic = MagicMock()
-        lic.titulo = "Mantenimiento de sistemas"
-        lic.descripcion = "soporte funcional"
-        lic.cpv = "72000000"
-        lic.importe = 100000.0
-        clf = MagicMock()
-        clf.pipeline.predict_proba.return_value = [[0.1, 0.9]]
-        clf._threshold = 0.6
-        clf.metadata = {"trained_at": "2026-01-01"}
-        with patch("scraper.pipeline._get_ml_clf", return_value=clf):
+        with patch("scraper.pipeline._get_tech_clf", return_value=None):
             with patch("scraper.pipeline.parse_entry_unfiltered", return_value=lic):
-                with patch("scraper.pipeline._apply_tech_prediction", return_value=None):
-                    with patch("scraper.pipeline.log"):
-                        result = _ml_classify_entry(entry)
+                result = _ml_classify_entry(entry)
         assert result is lic
-        assert lic.inclusion_reason == INCLUSION_ML_RESCUE
+        assert lic.inclusion_reason == INCLUSION_CPV_TI
+
+    @pytest.mark.parametrize(
+        ("predichas", "motivo"),
+        [
+            (["SAP"], "cpv_ti_universe"),
+            (["Oracle"], "cpv_ti_universe"),
+            (["SAP", "Salesforce"], "ml_cpv_rescue"),
+        ],
+    )
+    def test_solo_rescata_una_practica_activa_y_nunca_sap(self, monkeypatch, predichas, motivo):
+        """Que algo sea SAP no lo decide un modelo en la ingesta (ADR-045)."""
+        import config
+        from scraper.pipeline import _ml_classify_entry
+
+        monkeypatch.setattr(config.settings, "ML_TECH_GATING_PRACTICES", ["SAP", "Salesforce"])
+        entry = MagicMock()
+        entry.xpath.return_value = ["72000000"]
+        lic = MagicMock(ml_proba=None)
+        with (
+            patch("scraper.pipeline.parse_entry_unfiltered", return_value=lic),
+            patch("scraper.pipeline._apply_tech_prediction", return_value={"predicted": predichas}),
+        ):
+            assert _ml_classify_entry(entry) is lic
+        assert lic.inclusion_reason == motivo
+        assert lic.ml_proba is None
 
     def test_parse_returns_none(self):
         from scraper.pipeline import _ml_classify_entry
 
         entry = MagicMock()
         entry.xpath.return_value = ["48000000"]
-        clf = MagicMock()
-        with patch("scraper.pipeline._get_ml_clf", return_value=clf):
-            with patch("scraper.pipeline.parse_entry_unfiltered", return_value=None):
-                with patch("scraper.pipeline.log"):
-                    result = _ml_classify_entry(entry)
+        with patch("scraper.pipeline.parse_entry_unfiltered", return_value=None):
+            result = _ml_classify_entry(entry)
         assert result is None
 
 
-# ── _ClassifierHolder / _load_classifiers ────────────────────────────────────
+# ── _get_tech_clf ────────────────────────────────────────────────────────────
 
 
-class TestClassifierHolder:
-    """Verifica el refactor del singleton de clasificadores."""
-
+class TestGetTechClf:
     def setup_method(self):
         """Limpia el cache del singleton antes de cada test."""
-        from scraper.pipeline import _load_classifiers
+        from scraper.pipeline import _get_tech_clf
 
-        _load_classifiers.cache_clear()
+        _get_tech_clf.cache_clear()
 
     def teardown_method(self):
         """Limpia el cache tras el test para no contaminar otros."""
-        from scraper.pipeline import _load_classifiers
+        from scraper.pipeline import _get_tech_clf
 
-        _load_classifiers.cache_clear()
+        _get_tech_clf.cache_clear()
 
-    def test_load_classifiers_returns_none_when_unavailable(self, monkeypatch):
-        """Si los clasificadores no están disponibles, retorna holder con Nones."""
+    def test_apagado_no_carga_nada(self, monkeypatch):
         import config
+        from scraper.pipeline import _get_tech_clf
 
         monkeypatch.setattr(config.settings, "ML_TECH_ENABLED", False)
+        with patch("services.ml.tech_classifier.TechnologyClassifier") as clase:
+            assert _get_tech_clf() is None
+        clase.load.assert_not_called()
 
-        with patch("services.ml.sap_classifier.SAPClassifier") as mock_clf:
-            mock_clf.resolve_artifact = MagicMock(return_value=None)
-
-            from scraper.pipeline import _load_classifiers
-
-            _load_classifiers.cache_clear()
-            holder = _load_classifiers()
-            assert holder.ml is None
-            assert holder.tech is None
-
-    def test_load_classifiers_caches_result(self, monkeypatch):
-        """Llamadas sucesivas devuelven el mismo objeto (lru_cache)."""
-        import config
-
-        monkeypatch.setattr(config.settings, "ML_TECH_ENABLED", False)
-
-        with patch("services.ml.sap_classifier.SAPClassifier") as mock_clf:
-            mock_clf.resolve_artifact = MagicMock(return_value=None)
-
-            from scraper.pipeline import _load_classifiers
-
-            _load_classifiers.cache_clear()
-            holder1 = _load_classifiers()
-            holder2 = _load_classifiers()
-            assert holder1 is holder2  # mismo objeto — lru_cache activo
-
-    def test_cada_getter_devuelve_su_campo_del_holder(self):
+    def test_se_carga_una_vez_por_proceso(self, monkeypatch):
         """Un getter que devolviera siempre None apagaría el rescate por ML sin ruido."""
-        from scraper.pipeline import _ClassifierHolder, _get_ml_clf, _get_tech_clf
-
-        ml, tech = MagicMock(), MagicMock()
-        with patch(
-            "scraper.pipeline._load_classifiers", return_value=_ClassifierHolder(ml=ml, tech=tech)
-        ):
-            assert _get_ml_clf() is ml
-            assert _get_tech_clf() is tech
-
-    def test_la_ingesta_carga_el_artefacto_que_resuelve_el_registro(self, monkeypatch, tmp_path):
-        """`resolve_artifact` + `load(ruta)`, no `ensure_downloaded` + `load()`.
-
-        Con la versión activa nombrada por contenido, `load()` sin ruta no
-        encuentra su `path` en el runner y sirve el `sap_classifier.pkl` de
-        nombre fijo que `ensure_downloaded` acaba de bajar, sin cotejar nada.
-        """
         import config
-        from scraper.pipeline import _load_classifiers
+        from scraper.pipeline import _get_tech_clf
 
-        monkeypatch.setattr(config.settings, "ML_TECH_ENABLED", False)
-        artefacto = tmp_path / "sap_classifier-0123456789ab.pkl"
-        cargado = MagicMock(_threshold=0.5)
-
-        with patch("services.ml.sap_classifier.SAPClassifier") as mock_clf:
-            mock_clf.resolve_artifact = MagicMock(return_value=artefacto)
-            mock_clf.load = MagicMock(return_value=cargado)
-            _load_classifiers.cache_clear()
-            holder = _load_classifiers()
-
-        assert holder.ml is cargado
-        mock_clf.load.assert_called_once_with(artefacto)
-        mock_clf.ensure_downloaded.assert_not_called()
-        _load_classifiers.cache_clear()
-
-    def test_un_artefacto_que_no_cuadra_deja_la_ingesta_sin_modelo(self, monkeypatch):
-        """La ingesta sigue (las TI sin keyword van a `cpv_ti_universe`), pero
-        no sirve el modelo equivocado ni cae a otro."""
-        import config
-        from scraper.pipeline import _load_classifiers
-        from services.ml.model_artifacts import ModelArtifactMismatch
-
-        monkeypatch.setattr(config.settings, "ML_TECH_ENABLED", False)
-
-        with patch("services.ml.sap_classifier.SAPClassifier") as mock_clf:
-            mock_clf.resolve_artifact = MagicMock(side_effect=ModelArtifactMismatch("no cuadra"))
-            _load_classifiers.cache_clear()
-            holder = _load_classifiers()
-
-        assert holder.ml is None
-        mock_clf.load.assert_not_called()
-        _load_classifiers.cache_clear()
+        monkeypatch.setattr(config.settings, "ML_TECH_ENABLED", True)
+        with patch("services.ml.tech_classifier.TechnologyClassifier") as clase:
+            clase.load.return_value = MagicMock(_models={})
+            assert _get_tech_clf() is clase.load.return_value
+            assert _get_tech_clf() is clase.load.return_value
+        clase.load.assert_called_once_with()

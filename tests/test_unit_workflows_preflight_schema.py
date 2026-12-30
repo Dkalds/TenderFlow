@@ -32,6 +32,8 @@ _CARRILES = [
     ("reprocesos.yml", "reprocesos"),
     ("relectura-pscp.yml", "relectura"),
     ("modelos-ia.yml", None),
+    ("nivel1.yml", "examen"),
+    ("nivel1.yml", "modelo"),
 ]
 
 
@@ -54,6 +56,7 @@ def _escribe(step: dict[str, Any]) -> bool:
             "scheduler.run_update",
             "scheduler.jobs.documentos_embeddings",
             "scheduler.jobs.modelos_ia",
+            "scheduler.jobs.nivel1",
             "scheduler.reprocesos",
             "scheduler.dlq_retry",
         )
@@ -95,6 +98,8 @@ _PROGRAMADOS = [
     ("reprocesos.yml", "reprocesos"),
     ("relectura-pscp.yml", "relectura"),
     ("modelos-ia.yml", None),
+    ("nivel1.yml", "examen"),
+    ("nivel1.yml", "modelo"),
 ]
 _ELEGIR = "python -m scheduler.generacion_compatible"
 

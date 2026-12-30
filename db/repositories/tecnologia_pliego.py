@@ -28,6 +28,7 @@ from typing import Any, NamedTuple, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.examen_nivel1 import TUNE_CON_PLIEGO_SQL
 from db.repositories.feedback import FUENTES_HUMANAS
 from db.sql_fragments import UNIVERSOS_RETIRADOS
 from observability.logging import get_logger
@@ -503,7 +504,12 @@ class TecnologiaPliegoRepository:
             return [str(row[0]) for row in rows]
 
     def list_metadata_pending_llm_signal(
-        self, *, prefijo_version: str, method: str = "llm_metadata", limit: int = 200
+        self,
+        *,
+        prefijo_version: str,
+        method: str = "llm_metadata",
+        limit: int = 200,
+        solo_examen: bool = False,
     ) -> list[LicitacionPorEtiquetar]:
         """Licitaciones sin señal ``method`` vigente, con la metadata que basta
         para clasificarlas.
@@ -523,13 +529,17 @@ class TecnologiaPliegoRepository:
         (``NO_SIGNAL_SENTINEL``) o cuyas etiquetas no sostuvieron su cita
         (``SIN_EVIDENCIA_SENTINEL``) cuenta como procesada y no se reintenta
         hasta que cambie la pregunta.
+
+        Con ``solo_examen``, solo las del examen de «¿es TI?» que juzgan a estas mismas
+        etiquetas (ADR-045).
         """
+        del_examen = f"{TUNE_CON_PLIEGO_SQL} AND " if solo_examen else ""
         with connect_read() as c:
             cur = c.execute(
                 "SELECT l.id_externo, l.titulo, l.descripcion, l.cpv, l.importe, "
                 "l.organo_contratacion, l.estado, l.fecha_publicacion "
                 "FROM licitaciones l "
-                "WHERE NOT EXISTS ("
+                f"WHERE {del_examen}NOT EXISTS ("
                 "  SELECT 1 FROM licitacion_tecnologia_pliego p "
                 "  WHERE p.licitacion_id = l.id_externo AND p.method = %s "
                 "  AND starts_with(p.signal_version, %s)"
