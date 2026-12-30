@@ -440,7 +440,7 @@ def test_openai_sdk_timeout_is_one_http_request_per_attempt() -> None:
     ``max_retries``, este test lo detecta; el de arriba, con el SDK mockeado, no.
     """
     openai = pytest.importorskip("openai")
-    import httpx
+    import httpx2 as httpx
 
     seen: list[httpx.Request] = []
 

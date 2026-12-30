@@ -190,8 +190,24 @@ costar esos dos pasos antes de que la flag se apague.
 - Consulta HNSW de 50 vecinos sobre los fragmentos de producción, sin filtros,
   por el MCP de solo lectura: 0,9–1,6 s con el viaje del MCP incluido. Es el
   paso que se come el presupuesto; si `fusion_ms` lo supera, lo primero que
-  mirar es `hnsw.ef_search` y si los filtros del ámbito obligan a recorrer
-  más candidatos.
+  mirar es `hnsw.ef_search` y el tope `HNSW_MAX_SCAN_TUPLES` de
+  `db/connection.py`, que limita cuánto recorre el índice por los filtros.
+
+**Medido el 2026-12-30: búsqueda iterativa del índice.** Solo la lista vectorial,
+en producción (unos 535.000 fragmentos), ocho vectores por fila sin repetir zona
+del índice, así que casi todo son lecturas de disco:
+
+| Filtro | `iterative_scan` | Tope | Fragmentos (de 50) | Tiempo |
+|---|---|---|---|---|
+| Importe de 100.000 € a 5 M€ | `off` | — | 11–34 | 0,6–1,1 s |
+| Importe de 100.000 € a 5 M€ | `strict_order` | 400 | 50 | 0,6–1,3 s |
+| Importe ≥ 50 M€ | `off` | — | 0 | 0,3–1,1 s |
+| Importe ≥ 50 M€ | `strict_order` | 400 | 0–5 | 1,1–3,3 s |
+| Importe ≥ 50 M€ | `strict_order` | 2.000 | 0–8 | 3,1–5,6 s |
+| Importe ≥ 50 M€ (un vector) | `strict_order` | 20.000 (defecto) | — | cancelada a los 25 s |
+
+Se sirve la opción de 400. Con filtros que casi nada cumple, la lista sigue
+saliendo corta y en frío puede pasar del presupuesto.
 
 Pendiente tras encender la flag: P95 real de `fusion_ms` en Render, el MRR de
 `tests/eval/test_eval_rag.py` antes/después, y el RSS tras la primera

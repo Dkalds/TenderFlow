@@ -151,7 +151,7 @@ def _json_from_b64url(encoded: str) -> dict[str, object]:
 
 
 def _http_get_json(url: str) -> dict[str, object]:
-    import httpx
+    import httpx2 as httpx
 
     response = httpx.get(url, timeout=5.0)
     response.raise_for_status()

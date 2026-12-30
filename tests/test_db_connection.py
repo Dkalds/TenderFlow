@@ -340,8 +340,8 @@ def test_configure_del_pool_de_lectura_fija_el_modo_solo_lectura(monkeypatch):
     assert conn.commits == 0, "en autocommit no hay transacción que confirmar"
 
 
-def test_configure_con_timeouts_desactivados_solo_fija_la_precision(monkeypatch):
-    """A 0 (sin límite) no se emite ningún timeout; la precisión de los real, siempre."""
+def test_configure_con_timeouts_desactivados_solo_fija_lo_incondicional(monkeypatch):
+    """A 0 (sin límite) no se emite ningún timeout; la precisión y el escaneo HNSW, siempre."""
     from config import settings
     from db import connection as conn_mod
 
@@ -351,7 +351,11 @@ def test_configure_con_timeouts_desactivados_solo_fija_la_precision(monkeypatch)
     conn = _FakeConn()
     conn_mod._make_pg_configure(read_only=False)(conn)
 
-    assert _ajustes(conn) == {"extra_float_digits": "3"}
+    assert _ajustes(conn) == {
+        "extra_float_digits": "3",
+        "hnsw.iterative_scan": "strict_order",
+        "hnsw.max_scan_tuples": "400",
+    }
     assert conn.commits == 1
 
 

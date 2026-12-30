@@ -567,8 +567,8 @@ def test_una_conexion_recien_abierta_cuenta_como_activa(monkeypatch: pytest.Monk
     monkeypatch.setattr(settings, "DB_IDLE_TX_TIMEOUT_MS", 0)
     conexion = _ConexionDelPool()
 
-    # Con los timeouts a 0 solo fija `extra_float_digits`; lo que se comprueba
-    # aquí es la marca.
+    # Con los timeouts a 0 solo fija los ajustes incondicionales; lo que se
+    # comprueba aquí es la marca.
     conn_mod._make_pg_configure(read_only=False)(conexion)
 
     assert time.monotonic() - getattr(conexion, conn_mod._ATRIBUTO_ACTIVIDAD) < 1

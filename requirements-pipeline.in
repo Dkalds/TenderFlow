@@ -30,7 +30,7 @@ rapidfuzz>=4.0,<5
 # a diario. La API los tenía para cinco caminos de request que ahora degradan
 # sin ellos; el detalle y la vuelta atrás están en requirements-api.in.
 #
-# Techo <1.9 de scikit-learn por la regresión de HistGradientBoostingRegressor
+# scikit-learn salta la serie 1.9 por la regresión de HistGradientBoostingRegressor
 # con una columna entera a NaN. El detalle está en requirements.in y en
 # tests/test_s3_feature_todo_nan.py.
 scikit-learn>=1.10,<1.11

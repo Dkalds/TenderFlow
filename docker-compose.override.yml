@@ -72,7 +72,7 @@ services:
     # AUTOMÁTICAMENTE en `docker compose up`) pisaba la imagen con pgvector
     # con postgres:17-alpine sin pgvector, rompiendo `alembic upgrade head`
     # exactamente en el setup local que documenta tests/conftest.py.
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:0.8.2-pg17
     container_name: tenderflow-postgres-dev
     restart: unless-stopped
     environment:
