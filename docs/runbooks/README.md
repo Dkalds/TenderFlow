@@ -148,6 +148,7 @@ La API la verifica a diario ([SECURITY.md](../SECURITY.md#auditoría)). A mano, 
 ```bash
 python scripts/verify_audit_chain.py
 # Salida esperada: "Estado: ÍNTEGRA"; exit-code 0
+python scripts/verify_audit_chain.py --cadena mcp   # la del MCP, aparte
 ```
 
 ### Coverage por módulo bajo umbrales

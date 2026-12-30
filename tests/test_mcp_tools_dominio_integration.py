@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -127,6 +128,86 @@ def test_tool_buscar_licitaciones_encuentra_y_filtra(
     assert buscar_licitaciones("", desde="2026-01-01")["total"] == 1
     assert buscar_licitaciones("", hasta="2025-12-31")["total"] == 1
     assert buscar_licitaciones("", tecnologia=["ORACLE"])["total"] == 1
+
+
+@pytest.mark.parametrize(
+    "filtro",
+    [
+        {"tecnologia": ["sap"]},
+        {"ccaa": ["Comunidad de Madrid"]},
+        {"ccaa": ["madrid"]},
+        {"estado": ["adjudicada"]},
+        {"estado": ["adj"]},
+    ],
+)
+def test_tool_buscar_licitaciones_entiende_como_se_escribe_un_filtro(
+    licitacion_con_lote_y_adjudicacion: str, filtro: dict[str, list[str]]
+) -> None:
+    assert buscar_licitaciones("", **filtro)["total"] == 1
+
+
+@pytest.mark.parametrize(
+    ("filtro", "valido"),
+    [
+        ({"tecnologia": ["cobol"]}, "SAP"),
+        ({"ccaa": ["Madrid", "Lisboa"]}, "País Vasco"),
+        ({"estado": ["abierta"]}, "admite_ofertas=true"),
+    ],
+)
+def test_tool_buscar_licitaciones_un_filtro_desconocido_es_error_y_no_cero(
+    tmp_db: Any, filtro: dict[str, list[str]], valido: str
+) -> None:
+    with pytest.raises(ErrorHerramienta) as e:
+        buscar_licitaciones("", **filtro)
+    assert valido in (e.value.pista or "")
+
+
+def test_tool_buscar_licitaciones_plazo_organo_cpv_y_orden(tmp_db: Any) -> None:
+    hoy = datetime.now(UTC).date()
+
+    def lic(id_: str, dias: int | None, importe: float | None, **campos: str) -> Licitacion:
+        limite = None if dias is None else f"{hoy + timedelta(days=dias)}T14:00:00"
+        base: dict[str, Any] = {"estado": "PUB", "organo_contratacion": "Otro órgano"}
+        return Licitacion(
+            id_externo=id_, titulo=id_, fecha_limite=limite, importe=importe, **{**base, **campos}
+        )
+
+    upsert_licitaciones(
+        [
+            lic("A-20", 20, 10.0, cpv="72000000", organo_contratacion="Diputación de León"),
+            lic("B-5", 5, None, cpv="48000000"),
+            lic("C-VENCIDA", -5, 30.0, cpv="72200000"),
+            lic("D-RESUELTA", 5, 20.0, estado="RES"),
+            lic("E-SIN-PLAZO", None, 5.0),
+        ]
+    )
+
+    def ids(**filtros: Any) -> list[str]:
+        return [
+            str(_dict(r)["id_externo"])
+            for r in _lista(buscar_licitaciones("", **filtros)["resultados"])
+        ]
+
+    assert ids(admite_ofertas=True, orden="cierre") == ["B-5", "A-20"]
+    dia = (hoy + timedelta(days=5)).isoformat()
+    # El último día entra entero, aunque el plazo lleve hora.
+    assert set(ids(cierre_desde=dia, cierre_hasta=dia)) == {"B-5", "D-RESUELTA"}
+    assert ids(organo="diputacion de leon") == ["A-20"]
+    assert set(ids(cpv=["72"])) == {"A-20", "C-VENCIDA"}
+    # Sin importe, al final: `ORDER BY importe DESC` a secas las pondría primero.
+    assert ids(orden="importe")[0] == "C-VENCIDA"
+    assert ids(orden="importe")[-1] == "B-5"
+    with pytest.raises(ValidationError):
+        buscar_licitaciones("", cpv=["72%"])
+    with pytest.raises(ValidationError):
+        buscar_licitaciones("", cierre_desde="2026-02-01", cierre_hasta="2026-01-01")
+
+
+def test_tool_buscar_licitaciones_dice_que_base_lleva_el_importe(
+    licitacion_con_lote_y_adjudicacion: str,
+) -> None:
+    (fila,) = _lista(buscar_licitaciones("", tecnologia=["ORACLE"])["resultados"])
+    assert "importe_tipo" in _dict(fila)
 
 
 def test_tool_buscar_licitaciones_pagina_con_desplazamiento(

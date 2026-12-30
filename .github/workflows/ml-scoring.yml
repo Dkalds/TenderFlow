@@ -133,7 +133,7 @@ jobs:
         run: |
           set -euo pipefail
           git checkout --quiet --detach "$SHA"
-          pip install -r requirements.txt
+          uv pip install --system --require-hashes -r requirements.txt
 
       # Una corrida al día (UTC), dispare lo que dispare el workflow. Mira el
       # `computed_at` más reciente de `predicciones_baja`; el dispatch manual

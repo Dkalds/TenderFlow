@@ -58,6 +58,7 @@ EXPORT_TOPES: dict[str, int] = {
     "watchlist_items": 5000,
     "feedback": 10_000,
     "audit": 1000,
+    "auditoria_mcp": 5000,
     "follows": 5000,
     "notificaciones": 5000,
     "pursuits": 5000,
@@ -165,8 +166,8 @@ def export_account_data(user_id: int) -> dict[str, list[dict[str, object]]]:
     (con el id público, nunca el hash), las preferencias de notificación, los
     descartes vigentes del Radar, los votos del asistente, las tareas asignadas,
     las empresas que vigila (con su correo de aviso), los avisos por correo
-    encolados o enviados, las consultas recientes
-    del Investigador y las fichas de la biblioteca de su organización personal
+    encolados o enviados, las consultas recientes del Investigador, sus llamadas
+    al MCP y las fichas de la biblioteca de su organización personal
     (sin los ficheros, que se descargan desde ella): todo lo que el borrado alcanza.
     Las claves son nombres de fichero del ZIP.
     """
@@ -196,6 +197,7 @@ def export_account_data(user_id: int) -> dict[str, list[dict[str, object]]]:
         "consultas_recientes": [
             {"consulta": consulta} for consulta in consultas_recientes.listar(user_id)
         ],
+        "auditoria_mcp": _audit_repo.export_mcp(user_id, limit=EXPORT_TOPES["auditoria_mcp"]),
     }
 
 

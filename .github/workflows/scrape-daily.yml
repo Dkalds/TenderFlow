@@ -139,7 +139,7 @@ jobs:
         run: |
           set -euo pipefail
           git checkout --quiet --detach "$SHA"
-          pip install -r requirements.txt
+          uv pip install --system --require-hashes -r requirements.txt
 
       # Código y schema se despliegan por caminos distintos (`migrate.yml` es
       # manual) y este job hacía checkout de `master` sin más. Del

@@ -231,7 +231,10 @@ en GitHub (que además corta el aviso) y como variable de la API en Render.
 - **MCP interno**: las tools que pueden devolver texto de terceros lo marcan
   (`open_world_hint`, `contenido_no_confiable: true`); el login pide el código TOTP a las
   cuentas que lo tienen y rechaza las ligadas a otro proveedor o `sub`; el registro de
-  clientes y `/authorize` tienen cuota por IP, y `consultar_sql` corta a los 15 s. Detalle
+  clientes y `/authorize` tienen cuota por IP, y `consultar_sql` corta a los 15 s y solo
+  lee mercado: los datos de clientes piden otra tool, `consultar_sql_clientes`, con otro rol
+  y un motivo que queda auditado. Con `MCP_CIMD_HOSTS` (apagada) descarga el documento que
+  identifica al cliente, solo de esos hosts y sin redirecciones. Detalle
   en [mcp-interno.md](runbooks/mcp-interno.md) y
   [ADR-036](adr/ADR-036-acceso-interno-por-mcp.md).
 - **MCP de clientes** (`MCP_CLIENTES_ENABLED`, apagado por defecto;
@@ -266,6 +269,11 @@ guardar `DATABASE_ADMIN_URL` solo para Alembic y pasar el runtime a ese rol. El
 procedimiento y sus dos controles de aceptación están en
 [persistence-tripwires.md](runbooks/persistence-tripwires.md) (Partes 1 y 2). Cierra el
 DDL desde la app y es lo que hace efectiva la RLS por tenant de la sección siguiente.
+
+El servicio MCP tiene su propio rol, `tenderflow_mcp_app`, y su cutover no depende del
+de la API ([mcp-interno.md](runbooks/mcp-interno.md), paso 6). Mientras no se haga, el
+acceso de clientes no puede encenderse en prod: el arranque lo rechaza si el rol de
+`DATABASE_URL` se salta la RLS.
 
 Para que no se deshaga por descuido:
 
@@ -451,6 +459,13 @@ Tras el cambio y tras un reset, al titular le llega un correo de aviso, sin ning
 anterior y una cabecera firmada ancla el último hash y el número de filas, así que se detecta
 tanto una fila alterada como un borrado por la cola.
 
+El MCP tiene la suya, `mcp_audit_log` (v232), con el mismo mecanismo, otra cabecera,
+otro candado y el nombre de la cadena dentro de lo firmado: ni se esperan ni valen las
+filas de una en la otra. Lo que sigue vale para las dos; en el healthcheck la del MCP
+sale como `auditoria_mcp_rota:<id>` y el script la verifica con `--cadena mcp`. En el
+acceso de administración, una consulta cuya fila no se pudo escribir no entrega su
+respuesta.
+
 **Se verifica sola a diario**, entera, en el job `custodia` de la API
 (`scheduler/custodia.py`). No corre en Actions porque quien tiene `AUDIT_HMAC_KEY`, que vive
 solo en Render, puede reescribir la cadena. Si está rota sale una alerta crítica con el id de
@@ -560,6 +575,7 @@ producto existe para conservar.
 |---|---|---|---|
 | `extraction_runs` | 90 días (3 meses) | Diagnóstico de la ingesta. Pasado un trimestre, un run concreto ya no explica nada que la serie agregada no cuente mejor. | `python scripts/retention_cleanup.py --apply` |
 | `audit_log` | 180 días (6 meses) | Trazabilidad de acciones de usuario para investigar un incidente. Encadenado por HMAC-SHA-256: se purga por el extremo antiguo, nunca por el medio, y la purga firma un ancla para que la cadena siga verificando. En producción la hace la API, la única que tiene la clave (`scheduler/custodia.py`). | `python scripts/retention_cleanup.py --apply` |
+| `mcp_audit_log` | 180 días (6 meses) | Quién consultó qué por el MCP, en una cadena propia. Misma finalidad, mismo plazo y misma purga anclada que `audit_log`. | `python scripts/retention_cleanup.py --apply` |
 | `failed_extractions` | 30 días (1 mes) | Cola de fallos. Solo se purgan los **resueltos**: un fallo abierto no caduca por tiempo. | `python scripts/retention_cleanup.py --apply` |
 | `licitaciones_history` | 365 días (1 año) | Histórico de cambios de un expediente. Un año cubre el ciclo completo de licitación y adjudicación. | `python scripts/retention_cleanup.py --apply` |
 | `access_log` | 180 días (6 meses) | Accesos a la plataforma. Dato personal: se conserva lo mínimo para investigar abuso y no más. | `python scripts/retention_cleanup.py --apply` |

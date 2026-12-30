@@ -4,8 +4,8 @@ Cuatro handlers de la cola (ADR-028) que consume la API, en su hilo de fondo y n
 en el event loop:
 
 - :func:`ejecutar_custodia`, a diario: mide la edad de los secretos de la API
-  (``services/secretos_edad.py``), verifica la cadena de auditoría y, solo si está
-  íntegra, aplica su retención. Actions lleva el reloj (paso ``custodia`` del
+  (``services/secretos_edad.py``), verifica las dos cadenas de auditoría
+  (``audit_log`` y ``mcp_audit_log``) y, a la que esté íntegra, le aplica su retención. Actions lleva el reloj (paso ``custodia`` del
   cierre) pero no tiene ni esos secretos ni ``AUDIT_HMAC_KEY``, y así se queda:
   quien tiene la clave puede reescribir la cadena.
 - :func:`ejecutar_emitir_clave_smoke` y :func:`ejecutar_cerrar_rotacion_smoke`: la
@@ -28,6 +28,7 @@ from datetime import UTC, datetime, timedelta
 
 from config.settings import settings
 from db import job_locks  # noqa: F401 — registra las ventanas de cooldown del aviso
+from db.audit import CADENA_GENERAL, CADENA_MCP, Cadena
 from observability.alerts import COOLDOWN_MONITOR_DIARIO_S, AlertLevel, notify
 from observability.logging import get_logger, redact_dsn
 from services.jobs import TIPO_EMITIR_CLAVE_SMOKE, Job, JobSinReintento
@@ -36,13 +37,17 @@ log = get_logger(__name__)
 
 
 def ejecutar_custodia(job: Job) -> dict[str, object]:
-    """Edad de los secretos de este proceso y cadena de auditoría.
+    """Edad de los secretos de este proceso y las dos cadenas de auditoría.
 
     Los secretos van primero y su fallo no impide la verificación. Una cadena que
     no se pudo leer lanza, para que la cola lo reintente; una rota no: repetir no
     la arregla.
     """
-    return {"secretos": _medir_secretos(), "auditoria": verificar_auditoria()}
+    return {
+        "secretos": _medir_secretos(),
+        "auditoria": verificar_auditoria(),
+        "auditoria_mcp": verificar_auditoria(CADENA_MCP),
+    }
 
 
 def ejecutar_auditar_automaticas(job: Job) -> dict[str, object]:
@@ -68,8 +73,8 @@ def _medir_secretos() -> dict[str, object]:
         return {"error": type(exc).__name__}
 
 
-def verificar_auditoria() -> dict[str, object]:
-    """Verifica la cadena entera y, si está íntegra, purga lo que cumplió plazo.
+def verificar_auditoria(cadena: Cadena = CADENA_GENERAL) -> dict[str, object]:
+    """Verifica ``cadena`` entera y, si está íntegra, purga lo que cumplió plazo.
 
     El verificador es el mismo de ``GET /security/audit/verify`` y de
     ``scripts/verify_audit_chain.py``. Arranca en el ancla que firma la purga, así
@@ -84,27 +89,28 @@ def verificar_auditoria() -> dict[str, object]:
     if not settings.AUDITORIA_VERIFICACION_ENABLED:
         return {"apagada": True}
 
-    resultado = verify_hash_chain()
+    tabla = cadena.tabla
+    resultado = verify_hash_chain(cadena)
     if resultado["valid"] is None:
         raise RuntimeError(
-            f"cadena de auditoría no verificable: {redact_dsn(str(resultado['error']))[:200]}"
+            f"cadena de {tabla} no verificable: {redact_dsn(str(resultado['error']))[:200]}"
         )
     if resultado["valid"] is False:
         fila = resultado["first_tampered_id"]
         donde = f"en la fila id={fila}" if fila is not None else "en su cabecera firmada"
-        log.error("auditoria_cadena_rota", first_tampered_id=fila)
+        log.error("auditoria_cadena_rota", cadena=tabla, first_tampered_id=fila)
         notify(
             AlertLevel.CRITICAL,
-            f"Cadena de auditoría rota {donde}",
+            f"Cadena de auditoría de {tabla} rota {donde}",
             body=(
                 f"{resultado['error']}. Verificadas antes de la rotura: {resultado['checked']}.\n\n"
-                "Alguien ha cambiado o borrado filas de audit_log por fuera de la aplicación, "
+                f"Alguien ha cambiado o borrado filas de {tabla} por fuera de la aplicación, "
                 "o la clave que firma no es la de siempre. No se purga nada mientras siga así.\n\n"
                 "Qué hacer, y cómo darla por investigada para que deje de avisar: "
                 "docs/runbooks/incident-playbooks.md, «Cadena de auditoría rota»."
             ),
             # La misma rotura saldría cada día; a diario ya la recuerda el healthcheck.
-            dedup_key=f"auditoria_rota:{fila if fila is not None else 'cabecera'}",
+            dedup_key=f"{tabla}_rota:{fila if fila is not None else 'cabecera'}",
             cooldown_s=COOLDOWN_MONITOR_DIARIO_S,
         )
         return resultado
@@ -113,12 +119,13 @@ def verificar_auditoria() -> dict[str, object]:
     if dias:
         corte = (datetime.now(UTC) - timedelta(days=dias)).isoformat()
         try:
-            resultado["purgadas"] = purgar_extremo_antiguo(corte, apply=True)
+            resultado["purgadas"] = purgar_extremo_antiguo(corte, apply=True, cadena=cadena)
         except Exception as exc:
-            log.warning("auditoria_purga_fallida", exc_info=True)
+            log.warning("auditoria_purga_fallida", cadena=tabla, exc_info=True)
             resultado["purga_error"] = redact_dsn(str(exc))[:200]
     log.info(
         "auditoria_cadena_integra",
+        cadena=tabla,
         checked=resultado["checked"],
         purgadas=resultado.get("purgadas", 0),
     )

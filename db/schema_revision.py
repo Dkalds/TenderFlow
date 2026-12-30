@@ -186,8 +186,8 @@ def revisiones_aplicadas() -> tuple[str, ...]:
     url = database_url()
     if not url:
         raise RuntimeError("DATABASE_URL vacía")
-    # SQLAlchemy resuelve "postgresql://" a psycopg2, que este proyecto no
-    # declara: se fuerza el dialecto psycopg (v3), igual que en env.py.
+    # Se nombra el driver (psycopg 3), igual que en env.py: el que SQLAlchemy
+    # elige por defecto cambia de una serie a otra, y "postgres://" no lo admite.
     for prefijo in ("postgresql://", "postgres://"):
         if url.startswith(prefijo):
             url = "postgresql+psycopg://" + url[len(prefijo) :]

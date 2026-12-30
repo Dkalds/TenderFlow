@@ -280,15 +280,108 @@ def test_que_falle_la_edad_de_los_secretos_no_impide_verificar() -> None:
         patch.object(custodia, "verificar_auditoria", return_value={"valid": True}) as verificar,
     ):
         resultado = custodia.ejecutar_custodia(_JOB)
-    verificar.assert_called_once()
-    assert resultado == {"secretos": {"error": "RuntimeError"}, "auditoria": {"valid": True}}
+    assert verificar.call_count == 2
+    assert resultado == {
+        "secretos": {"error": "RuntimeError"},
+        "auditoria": {"valid": True},
+        "auditoria_mcp": {"valid": True},
+    }
 
 
 def test_los_dos_trabajos_se_apagan_por_setting(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(custodia.settings, "SECRETOS_EDAD_ENABLED", False)
     monkeypatch.setattr(custodia.settings, "AUDITORIA_VERIFICACION_ENABLED", False)
     apagada = {"apagada": True}
-    assert custodia.ejecutar_custodia(_JOB) == {"secretos": apagada, "auditoria": apagada}
+    assert custodia.ejecutar_custodia(_JOB) == {
+        "secretos": apagada,
+        "auditoria": apagada,
+        "auditoria_mcp": apagada,
+    }
+
+
+# ── La cadena del MCP es otra, y se custodia igual ──────────────────────────
+
+
+def _sembrar_mcp(n: int) -> list[int]:
+    from db.audit import registrar_mcp
+    from db.database import connect
+
+    for i in range(n):
+        registrar_mcp("anon", "mcp.consultar_sql", f'{{"args": {i}}}', user_id=None)
+    with connect() as c:
+        return [int(f[0]) for f in c.execute("SELECT id FROM mcp_audit_log ORDER BY id").fetchall()]
+
+
+@pytest.mark.usefixtures("tmp_db")
+def test_una_rotura_en_la_cadena_del_mcp_no_toca_la_general(avisos: MagicMock) -> None:
+    from db.audit import CADENA_MCP, log_action, reconocer_rotura, verify_hash_chain
+    from db.database import connect
+
+    _sembrar(2)
+    ids = _sembrar_mcp(3)
+    with connect() as c:
+        c.execute("UPDATE mcp_audit_log SET detail = 'a mano' WHERE id = %s", (ids[1],))
+
+    with patch("services.secretos_edad.medir", return_value={}):
+        resultado: dict[str, Any] = custodia.ejecutar_custodia(_JOB)
+
+    assert resultado["auditoria"]["valid"] is True
+    assert resultado["auditoria_mcp"]["first_tampered_id"] == ids[1]
+    avisos.assert_called_once()
+    assert "mcp_audit_log" in avisos.call_args.args[1]
+
+    # Se reconoce en la suya: el evento queda ahí y la general sigue sin enterarse.
+    assert reconocer_rotura(ids[1], "motivo", CADENA_MCP)["valid"] is True
+    log_action("u", "s", "otra", "d")
+    assert verify_hash_chain()["checked"] == 3
+    with connect() as c:
+        ultima = c.execute("SELECT action FROM mcp_audit_log ORDER BY id DESC LIMIT 1").fetchone()
+    assert ultima is not None and ultima[0] == "audit_chain.acknowledged"
+
+
+@pytest.mark.usefixtures("tmp_db")
+def test_una_cabecera_copiada_de_la_otra_cadena_no_vale() -> None:
+    """Sin el nombre de la cadena en la firma, vaciar la del MCP y ponerle la fila de la
+    general, con su ancla firmada, pasaría por íntegra."""
+    from db.audit import CADENA_MCP, verify_hash_chain
+    from db.database import connect
+
+    _sembrar(2)
+    _sembrar_mcp(2)
+    with connect() as c:
+        c.execute("DELETE FROM mcp_audit_log")
+        c.execute(
+            "INSERT INTO mcp_audit_log (user_key, session_hash, action, detail, created_at, "
+            "prev_hash, this_hash, hash_version) SELECT user_key, session_hash, action, detail, "
+            "created_at, prev_hash, this_hash, hash_version FROM audit_log ORDER BY id"
+        )
+        c.execute(
+            "UPDATE audit_chain_state m SET head_hash = g.head_hash, "
+            "entry_count = g.entry_count, state_hmac = g.state_hmac FROM audit_chain_state g "
+            "WHERE m.chain_name = 'mcp_audit_log' AND g.chain_name = 'audit_log'"
+        )
+    assert verify_hash_chain(CADENA_MCP)["valid"] is False
+
+
+@pytest.mark.usefixtures("tmp_db")
+def test_escribir_en_la_cadena_del_mcp_no_espera_al_candado_de_la_general() -> None:
+    from db import audit
+    from db.database import connect
+
+    with connect() as c:
+        audit._serialize_audit_chain_write(c, audit.CADENA_GENERAL)
+        assert len(_sembrar_mcp(1)) == 1
+
+
+@pytest.mark.usefixtures("tmp_db")
+def test_la_retencion_purga_la_cadena_del_mcp_y_sigue_integra() -> None:
+    from db.audit import CADENA_MCP, purgar_extremo_antiguo, verify_hash_chain
+
+    _sembrar_mcp(3)
+    assert purgar_extremo_antiguo("9999", apply=True, cadena=CADENA_MCP) == 2
+    assert verify_hash_chain(CADENA_MCP)["valid"] is True
+    _sembrar_mcp(1)
+    assert verify_hash_chain(CADENA_MCP)["checked"] == 2
 
 
 # ── Actions no tiene la clave: ni verifica ni purga la cadena ────────────────
@@ -391,6 +484,32 @@ def test_rota_es_critico_y_dice_donde(fila: int | None, codigo: str) -> None:
     assert errors == [f"auditoria_rota:{codigo}"]
     assert checks == [{"name": "auditoria_integra", "ok": False}]
     assert "cadena de auditoría rota" in _titulo_critico(errors)
+
+
+@pytest.mark.usefixtures("tmp_db")
+def test_el_healthcheck_distingue_la_cadena_del_mcp() -> None:
+    from db.database import connect
+    from scheduler.healthcheck import _titulo_critico
+
+    _terminado({"valid": True, "first_tampered_id": None, "checked": 9})
+    with connect() as c:
+        c.execute(
+            "UPDATE jobs SET resultado_json = %s",
+            (
+                json.dumps(
+                    {
+                        "auditoria": {"valid": True, "checked": 9},
+                        "auditoria_mcp": {"valid": False, "first_tampered_id": 4, "checked": 3},
+                    }
+                ),
+            ),
+        )
+    _, errors, info, checks = _salud()
+    assert errors == ["auditoria_mcp_rota:4"]
+    assert str(info["auditoria"]).startswith("íntegra")
+    assert str(info["auditoria_mcp"]).startswith("ROTA")
+    assert checks == [{"name": "auditoria_integra", "ok": False}]
+    assert "del MCP" in _titulo_critico(errors)
 
 
 @pytest.mark.usefixtures("tmp_db")

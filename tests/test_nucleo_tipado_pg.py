@@ -39,13 +39,14 @@ def db_float4(db: Any) -> Any:
     """``importe`` y ``duracion_valor`` como en producción: ``real``.
 
     Mismo motivo y misma receta que ``db_importe_float4`` en
-    ``tests/test_db_upsert.py``: la vista ``licitaciones_canonicas`` bloquea el
-    ``ALTER`` y el schema es de usar y tirar.
+    ``tests/test_db_upsert.py``: las vistas ``licitaciones_canonicas`` y
+    ``licitaciones_unicas`` bloquean el ``ALTER`` y el schema es de usar y tirar.
     """
     from db.database import connect
 
     with connect() as c:
         c.execute("DROP MATERIALIZED VIEW IF EXISTS licitaciones_canonicas")
+        c.execute("DROP VIEW IF EXISTS licitaciones_unicas")
         c.execute("ALTER TABLE licitaciones ALTER COLUMN importe TYPE real")
         c.execute("ALTER TABLE licitaciones ALTER COLUMN duracion_valor TYPE real")
     return db

@@ -54,7 +54,7 @@ Lo que el código ya no puede adelantar: cada línea enlaza al ítem cuyo **Esta
 **Ejecutar en producción**
 
 - Reset de contraseña de extremo a extremo con un buzón real — [Recuperación de contraseña: comprobar la entrega en producción y decidir lo que la auditoría dejó fuera](#p1-recuperación-de-contraseña-comprobar-la-entrega-en-producción-y-decidir-lo-que-la-auditoría-dejó-fuera)
-- Checklist F3d de Supabase (rotación, `tenderflow_app`, Turso) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes)
+- Checklist F3d de Supabase (rotación, `tenderflow_app`, Turso) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes). Aparte, y sin depender de ella: activar `tenderflow_mcp_app` en el servicio MCP ([mcp-interno.md](runbooks/mcp-interno.md), paso 6), requisito para abrir el asistente a clientes
 - OK para registrar el nivel 1 del clasificador SAP, con su semana en sombra — [Cerrar el incidente de la v2 de `sap_classifier`: ver la pasada en verde y unificar los dos caminos de entrenamiento](#p1-cerrar-el-incidente-de-la-v2-de-sap_classifier-ver-la-pasada-en-verde-y-unificar-los-dos-caminos-de-entrenamiento)
 - Fechas: comprobar `--verificar` en cero y encender `FECHAS_TS_LECTURA` — [Pasar las fechas de `text` a `timestamptz`](#p3-pasar-las-fechas-de-text-a-timestamptz)
 - RFC del payload de `watchlist_rule.matched` y dominio propio — [Identidad y equipo](#p1-ola-1--s1-identidad-y-equipo-invitar-sin-cuenta-previa-oidc-y-el-ratchet-de-user_key)

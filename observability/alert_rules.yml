@@ -422,7 +422,21 @@ groups:
           description: >
             La tasa de fallos internos o timeouts en tools del MCP supera el 20%
             sostenido (excluye errores normales del LLM al explorar SQL). Revisar
-            audit_log (action LIKE 'mcp.%') y Sentry (service=tenderflow-mcp).
+            mcp_audit_log (columna detail, campo error) y Sentry
+            (service=tenderflow-mcp).
+
+      - alert: McpSinAuditoria
+        expr: sum(increase(mcp_tool_calls_total{outcome="audit_failed"}[15m])) > 0
+        labels:
+          severity: critical
+          adr: "036"
+        annotations:
+          summary: "El MCP de administración retiene respuestas: no puede escribir su auditoría"
+          description: >
+            Cada respuesta retenida es una consulta hecha cuya fila de
+            mcp_audit_log no se pudo escribir. Comprobar la cadena con
+            scripts/verify_audit_chain.py --cadena mcp y seguir
+            docs/runbooks/incident-playbooks.md, «Cadena de auditoría rota».
 
       - alert: McpPoolSaturated
         expr: db_pool_requests_waiting{pool="mcp"} > 0

@@ -21,35 +21,23 @@ from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
 
 __all__ = ["expediente_completo"]
 
-#: Columnas que no son datos del expediente: índices de búsqueda, trazas del
-#: pipeline, `ml_proba` (no es señal sin modelo activo, D55) y la fecha duplicada.
-_COLUMNAS_INTERNAS = frozenset(
-    {
-        "search_vector",
-        "embedding",
-        "raw_keywords",
-        "filter_version",
-        "classifier_model_version",
-        "ml_proba",
-        "fecha_pub_d",
-    }
-)
+#: Lo que sale de la ficha del pliego. El modelo de LLM, la versión del extractor
+#: y el texto del último error son del pipeline: se quedan dentro.
+_CAMPOS_FICHA_PLIEGO = ("status", "extracted_at", "updated_at", "facts")
 
 
-def _fila_del_anuncio(detalle: dict[str, object]) -> dict[str, object]:
-    """La fila sin columnas internas ni las sombras ``<col>_ts`` de una fecha que ya va en texto."""
-    return {
-        k: v
-        for k, v in detalle.items()
-        if k not in _COLUMNAS_INTERNAS
-        and not (k.endswith("_ts") and k.removesuffix("_ts") in detalle)
-    }
+def _ficha_del_pliego(id_externo: str) -> dict[str, object] | None:
+    ficha = TenderFactSheetsRepository().get(id_externo)
+    return None if ficha is None else {campo: ficha[campo] for campo in _CAMPOS_FICHA_PLIEGO}
 
 
 def expediente_completo(id_externo: str) -> dict[str, Any] | None:
     """Expediente ``id_externo`` con todo lo que cuelga de él, o ``None`` si no existe.
 
-    Claves: ``licitacion`` (la fila del anuncio sin columnas internas),
+    Todo sale de listas cerradas de campos: lo lee también el perfil de cliente
+    del MCP, y una columna nueva no debe llegarle sin que alguien lo decida.
+
+    Claves: ``licitacion`` (la fila del anuncio),
     ``canonica`` (``id_externo`` del
     anuncio original si este es una republicación, si no ``None``), ``lotes``,
     ``adjudicaciones``, ``criterios``, ``solvencia``, ``garantias`` (condiciones
@@ -66,12 +54,12 @@ def expediente_completo(id_externo: str) -> dict[str, Any] | None:
         if resuelto is None:
             return None
         id_externo = resuelto.id_externo
-        detalle = LicitacionRepository().get_fila_completa(id_externo)
-        if detalle is None:
+        anuncio = LicitacionRepository().get_anuncio(id_externo)
+        if anuncio is None:
             return None
         condiciones = CondicionesOficialesRepository().get(id_externo)
         return {
-            "licitacion": _fila_del_anuncio(detalle),
+            "licitacion": anuncio,
             "canonica": dedupe.canonical_for(id_externo),
             "lotes": lotes_de(id_externo),
             "adjudicaciones": AdjudicacionRepository().list_for_licitacion(id_externo),
@@ -79,5 +67,5 @@ def expediente_completo(id_externo: str) -> dict[str, Any] | None:
             "solvencia": condiciones["solvencia"],
             "garantias": condiciones["garantias"],
             "condiciones_de": condiciones["aviso_ted"] or id_externo,
-            "ficha_pliego": TenderFactSheetsRepository().get(id_externo),
+            "ficha_pliego": _ficha_del_pliego(id_externo),
         }

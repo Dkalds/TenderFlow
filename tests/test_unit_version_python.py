@@ -42,6 +42,20 @@ def test_los_workflows_usan_la_version_de_python_version() -> None:
     assert not distintos, f".python-version dice {VERSION}: {distintos}"
 
 
+def test_la_ci_y_preparar_python_instalan_con_el_mismo_uv() -> None:
+    """Si divergen, los crons instalan con una versión que ningún PR ha probado."""
+    ficheros = (".github/workflows/ci.yml", ".github/actions/preparar-python/action.yml")
+    versiones = {
+        fichero: re.findall(
+            r'^\s*UV_VERSION: "(.+)"$', (REPO / fichero).read_text(encoding="utf-8"), re.MULTILINE
+        )
+        for fichero in ficheros
+    }
+
+    assert all(len(encontradas) == 1 for encontradas in versiones.values()), versiones
+    assert len({encontradas[0] for encontradas in versiones.values()}) == 1, versiones
+
+
 def test_la_imagen_base_es_un_parche_de_esa_version() -> None:
     lineas = (REPO / "docker" / "Dockerfile.api").read_text(encoding="utf-8").splitlines()
     etiquetas = [casa.group(1) for linea in lineas if (casa := _FROM_PYTHON.match(linea))]
