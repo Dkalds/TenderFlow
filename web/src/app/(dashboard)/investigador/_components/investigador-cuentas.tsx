@@ -32,22 +32,44 @@ function AContratos({ children, onClick }: { children: ReactNode; onClick: () =>
   );
 }
 
+/** Lo apartado de una cuenta que sí sale en el listado; a lo demás le falta un dato que la lista exige. */
+const EN_LA_LISTA: Aviso["tipo"][] = ["tecnologia_posible", "baja_dudosa", "avisos_agregados", "sin_fecha"];
+
 /** Sin nada que contar puede haber contratos que cumplen y se apartaron: no se dice que no hay. */
 function SinCuenta({ ficha, corregir }: Props) {
-  const recuento = ficha.salida === "recuento";
   // Como listado: los que entraron en la cuenta son justo los que no hay.
   const detras = () => corregir(contratosDetras({ ...ficha, salida: "listado" }));
   return (
     <>
-      <Titular>{recuento ? tituloListado(0, 1) : "No hay ningún contrato con el que calcularlo"}</Titular>
+      <Titular>No hay ningún contrato con el que calcularlo</Titular>
       <PanelEmpty
-        title={recuento ? "Los que podrían cumplir se han apartado" : "Puede que los que cumplen no publiquen el dato"}
+        title="Puede que los que cumplen no publiquen el dato"
         action={
           <Button type="button" variant="outline" size="sm" onClick={detras}>
             Ver los contratos
           </Button>
         }
       />
+    </>
+  );
+}
+
+function RecuentoACero({ ficha, avisos, corregir }: Props & { avisos: Aviso[] }) {
+  return (
+    <>
+      <Titular>{tituloListado(0, avisos.length)}</Titular>
+      {avisos.some((a) => EN_LA_LISTA.includes(a.tipo)) ? (
+        <PanelEmpty
+          title="Los que podrían cumplir se han apartado"
+          action={
+            <Button type="button" variant="outline" size="sm" onClick={() => corregir(contratosDetras(ficha))}>
+              Ver los contratos
+            </Button>
+          }
+        />
+      ) : (
+        <Vacio />
+      )}
     </>
   );
 }
@@ -109,13 +131,8 @@ export function Cifras({
   const conBase = salida !== "recuento";
 
   if (!cifras.some((c) => c.contratos > 0)) {
-    if (conBase || avisos.length > 0) return <SinCuenta ficha={ficha} corregir={corregir} />;
-    return (
-      <>
-        <Titular>{tituloListado(0, 0)}</Titular>
-        <Vacio />
-      </>
-    );
+    if (conBase) return <SinCuenta ficha={ficha} corregir={corregir} />;
+    return <RecuentoACero ficha={ficha} avisos={avisos} corregir={corregir} />;
   }
 
   if (!ficha.por_anio) {

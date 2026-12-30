@@ -148,6 +148,13 @@ export function useInvestigador(): UseInvestigadorResult {
   const [fusionDisponible, setFusionDisponible] = useState(false);
   // Se envió una frase sin saber todavía si las preguntas están encendidas.
   const [esperando, setEsperando] = useState(false);
+  const enPantalla = useRef(true);
+  useEffect(() => {
+    enPantalla.current = true;
+    return () => {
+      enPantalla.current = false;
+    };
+  }, []);
   const { data: models } = useAskModels();
 
   const { ambito, filtros } = useAmbitoBusqueda(config.aplicarAmbito);
@@ -219,6 +226,8 @@ export function useInvestigador(): UseInvestigadorResult {
     // Sin saber quién responde, la frase no va ni a la IA ni al asistente.
     setEsperando(true);
     void conversacion.esperar().then((encendidas) => {
+      // Fuera de la pantalla, enviar escribiría la consulta en la dirección de otra.
+      if (!enPantalla.current) return;
       setEsperando(false);
       enviar(q, override === undefined, encendidas);
     });

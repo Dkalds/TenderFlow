@@ -112,7 +112,8 @@ export function useConversacion(texto: string, setTexto: (texto: string) => void
       // En blanco, lo siguiente que se escriba será una pregunta.
       modo: activas && !cayo && (sePregunta || !consulta) ? "pregunta" : "palabras",
       caida: cayo ? (respuesta?.motivo ?? "ia_no_disponible") : null,
-      respuesta: sinLectura ? null : respuesta,
+      // Al corregir sigue a la vista lo que había, si eran resultados: un «eso no se publica», no.
+      respuesta: sinLectura || (pregunta.isPlaceholderData && respuesta?.salida !== "resultado") ? null : respuesta,
       contratos: pregunta.contratos,
       ficha,
       anteriores: antes,

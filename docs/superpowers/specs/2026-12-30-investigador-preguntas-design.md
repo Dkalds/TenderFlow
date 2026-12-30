@@ -273,7 +273,8 @@ Con la pregunta real del propietario y los datos de hoy:
   - Una suma, media o ranking sin contratos con los que calcularse no dice que no
     los haya: lleva a los que cumplen.
   - Una suma adjudicada o una baja media abre solo los contratos que entraron en la
-    cuenta. Una fila de ranking se abre por el nombre y puede traer más (lo que
+    cuenta (en la suma, también los avisos agregados, que la cifra ya dice que no
+    cuenta). Una fila de ranking se abre por el nombre y puede traer más (lo que
     cuelga del organismo, empresas de nombre parecido): la pantalla lo dice.
   - «Mayor baja» solo se ofrece si ya se pregunta por la baja, porque ese orden
     aparta los contratos con una baja dudosa.

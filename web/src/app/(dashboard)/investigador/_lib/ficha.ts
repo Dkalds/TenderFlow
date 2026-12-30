@@ -140,7 +140,8 @@ const enPalabras = (mapa: Record<string, string>, valor: string) => (Object.hasO
 
 /**
  * El mínimo que deja pasar cualquier baja o importe, pero no su falta: así el
- * listado de una cifra trae los contratos que entraron en la cuenta.
+ * listado de una cifra trae los contratos que entraron en la cuenta. De más, solo
+ * los avisos que agrupan contratos, que la cifra ya dice que no cuenta.
  */
 const CUALQUIER_BAJA = -100;
 const CUALQUIER_IMPORTE = 0.01;

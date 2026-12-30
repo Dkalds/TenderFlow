@@ -445,6 +445,20 @@ describe("rankings y cifras", () => {
     expect(screen.getByText("Ningún contrato cumple todo lo que pides")).toBeInTheDocument();
   });
 
+  it("si a los apartados les falta un dato que la lista exige, no se ofrece abrir una lista vacía", () => {
+    verRespuesta(
+      preguntas({
+        ficha: { salida: "recuento", sector: "defensa" },
+        respuesta: respuesta({
+          cifras: [{ anio: null, valor: 0, contratos: 0 }],
+          avisos: [{ tipo: "organismos_sin_clasificar", n: 4, de: null }],
+        }),
+      }),
+    );
+    expect(screen.getByRole("heading", { name: "Ningún contrato confirmado" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ver los contratos" })).toBeNull();
+  });
+
   it("un recuento a cero con contratos apartados lo dice y lleva a ellos", () => {
     const p = preguntas({
       ficha: { salida: "recuento", tecnologias: ["SAP"] },

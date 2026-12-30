@@ -20,7 +20,8 @@ export const MAX_ANTERIORES = 5;
 /** Lo mínimo que la API acepta como frase; por debajo se busca como palabras. */
 export const MIN_FRASE = 3;
 const TANDA = 20;
-const PLAZO_ESTADO_MS = 5000;
+/** Con margen para una API que arranca en frío: agotarlo busca por palabras aunque estén encendidas. */
+const PLAZO_ESTADO_MS = 10_000;
 
 /** Con `frase`, la lee la IA; solo con `ficha`, no. */
 export interface PeticionPregunta {
@@ -74,8 +75,8 @@ export function usePregunta(peticion: PeticionPregunta | null) {
     // Al corregir, lo que había sigue a la vista; una frase nueva es otra respuesta.
     placeholderData: peticion?.frase ? undefined : keepPreviousData,
     enabled: peticion !== null,
-    // Ni volver a la pantalla ni a la pestaña puede costar otra lectura de la IA.
-    staleTime: peticion?.frase ? Infinity : 5 * 60_000,
+    // Ni volver a la pantalla ni a la pestaña puede costar otra lectura de la IA; si no la hubo, se reintenta.
+    staleTime: ({ state }) => (peticion?.frase && state.data?.pages[0]?.salida !== "palabras" ? Infinity : 5 * 60_000),
     gcTime: 15 * 60_000,
     refetchOnWindowFocus: false,
     retry: false,

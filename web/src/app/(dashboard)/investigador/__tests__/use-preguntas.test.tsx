@@ -149,6 +149,53 @@ describe("preguntar", () => {
     expect(useAsistente.getState().abierto).toBe(!activo);
   });
 
+  it("si se sale de la pantalla mientras espera, no se envía nada en la siguiente", async () => {
+    let responder = (_: { activo: boolean }) => {};
+    estado.activo = new Promise((resolve) => (responder = resolve));
+    const { result, unmount } = montar();
+    act(() => result.current.submit("¿Qué es un PCAP?"));
+    unmount();
+    await act(async () => responder({ activo: false }));
+    expect(useAsistente.getState().abierto).toBe(false);
+  });
+
+  it("al corregir tras un «no se publica», se espera la respuesta: no se deja esa a la vista", async () => {
+    respuestas = [
+      {},
+      { salida: "sin_datos", motivo: "No se publica.", ficha: null, contratos: [], total: 0 },
+      { ficha: { tecnologias: ["SAP"] } },
+    ];
+    const { result } = montar();
+    await preguntar(result, "SAP en defensa");
+    await preguntar(result, "¿cuánto cobran sus consultores?");
+    await waitFor(() => expect(result.current.preguntas.respuesta?.salida).toBe("sin_datos"));
+    act(() => result.current.preguntas.corregir({ tecnologias: ["SAP"] }));
+    expect(result.current.preguntas.respuesta).toBeNull();
+    await waitFor(() => expect(result.current.preguntas.respuesta?.salida).toBe("resultado"));
+  });
+
+  it("volver a una frase no la lee otra vez, salvo que entonces fallara la IA", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      respuestas = [{}, { salida: "palabras", motivo: "ia_no_disponible", ficha: null, contratos: [], total: 0 }];
+      const { result } = montar();
+      const alVolver = async (frase: string) => {
+        await preguntar(result, frase);
+        await waitFor(() => expect(result.current.buscando).toBe(false));
+        act(() => result.current.preguntas.nueva());
+        vi.setSystemTime(Date.now() + 6 * 60_000);
+        await preguntar(result, frase);
+        await waitFor(() => expect(result.current.buscando).toBe(false));
+        act(() => result.current.preguntas.nueva());
+        return mandado(PREGUNTAR).filter((c) => c.frase === frase).length;
+      };
+      expect(await alVolver("SAP en defensa")).toBe(1);
+      expect(await alVolver("Oracle en sanidad")).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("tras un «no se publica», los filtros de los que partirá la siguiente siguen a la vista", async () => {
     const { result } = montar();
     await preguntar(result, "SAP en defensa");
