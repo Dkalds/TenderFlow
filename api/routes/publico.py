@@ -322,7 +322,7 @@ class HubCpv(BaseModel):
 
     codigo: str
     total: int = Field(ge=0)
-    #: ``None`` si ``CPV_NAMES`` no lo nombra: no se le pone el de su familia.
+    #: ``None`` si el código no es del vocabulario CPV: no se le pone el de su familia.
     #: Campo ADITIVO.
     nombre: str | None = None
 
